@@ -507,8 +507,8 @@ namespace list {
 
     using namespace ui::style;
 
-    // ---- Boot menu palette (darker charcoal scrim covers CSS Max Combos cleanly) ----
-    static const gfx::Rgba kBackdropDim = 0x05080DF4u;
+    // ---- Boot menu palette (shared Direction A smoked charcoal tokens from style.h) ----
+    static const gfx::Rgba kBackdropDim = kLabBackdropDim;
     static const gfx::Rgba kBannerTopCol = kLabTealTop;
     static const gfx::Rgba kBannerBotCol = kLabTealBot;
     static const gfx::Rgba kBannerSheen = kLabTealSheen;
