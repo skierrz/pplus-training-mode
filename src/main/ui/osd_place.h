@@ -29,7 +29,7 @@ namespace osd {
     static const float kDigitsTop = 415.0f;
     static const float kHudGap = 39.0f; // floor 376 px: clears portrait-docked CPU tag (y 382..395) even during glide-in
 
-    static const float kBoxWidth = 96.0f;
+    static const float kBoxWidth = 114.0f;
     static const float kBoxHeight = 46.0f;
     static const float kBoxGap = 3.0f;
     static const float kPitch = kBoxHeight + kBoxGap; // 49.0 px vertical stack pitch
