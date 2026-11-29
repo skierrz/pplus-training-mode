@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/game/status_ids.h"
 
 // Pure P+ 3.2.1 Hover / Float-Cancel and Double-Jump Cancel (DJC) detection,
@@ -294,20 +295,8 @@ namespace extra {
 
     inline void recordFcOutcome(FloatDjcSlot& st, u8 outcome, s32 frame, bool lCancelled)
     {
-        st.stats.fcAttempts++;
-        if (outcome == kFcSuccess)
-        {
-            st.stats.fcSuccesses++;
-            st.stats.fcStreak++;
-            if (st.stats.fcStreak > st.stats.fcBestStreak)
-            {
-                st.stats.fcBestStreak = st.stats.fcStreak;
-            }
-        }
-        else
-        {
-            st.stats.fcStreak = 0;
-        }
+        drillRecordAttempt(st.stats.fcAttempts, st.stats.fcSuccesses, st.stats.fcStreak, st.stats.fcBestStreak,
+                           outcome == kFcSuccess);
 
         st.last.fcOutcome = outcome;
         st.last.fcIsHover = st.isHover ? 1 : 0;
@@ -596,20 +585,8 @@ namespace extra {
                         djcF = 1;
                     }
                     u8 grade = classifyDjc(djcF);
-                    st.stats.djcAttempts++;
-                    if (grade == kDjcInstant)
-                    {
-                        st.stats.djcInstant++;
-                        st.stats.djcStreak++;
-                        if (st.stats.djcStreak > st.stats.djcBestStreak)
-                        {
-                            st.stats.djcBestStreak = st.stats.djcStreak;
-                        }
-                    }
-                    else
-                    {
-                        st.stats.djcStreak = 0;
-                    }
+                    drillRecordAttempt(st.stats.djcAttempts, st.stats.djcInstant, st.stats.djcStreak,
+                                       st.stats.djcBestStreak, grade == kDjcInstant);
 
                     st.last.djcGrade = grade;
                     st.last.djcLandOutcome = kDjcLandPending;

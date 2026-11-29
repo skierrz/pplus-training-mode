@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/math_util.h"
 
 // Shared per-fighter frame snapshot and compact helpers passed into all five
@@ -55,10 +56,7 @@ namespace extra {
 
     inline void chBumpStreak(u16& streak, u16& best)
     {
-        if (++streak > best)
-        {
-            best = streak;
-        }
+        drillBumpStreak(streak, best);
     }
 }
 }

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/game/status_ids.h"
 
 // Pure P+ 3.2.1 Powershield and PS-Drop punish detection, grading, and
@@ -187,11 +188,7 @@ namespace extra {
         {
             st.stats.lightToHardHits++;
         }
-        st.stats.streak++;
-        if (st.stats.streak > st.stats.bestStreak)
-        {
-            st.stats.bestStreak = st.stats.streak;
-        }
+        drillBumpStreak(st.stats.streak, st.stats.bestStreak);
 
         bool chained = st.psDropPendingRePs && rePs;
         st.psDropPendingRePs = false;

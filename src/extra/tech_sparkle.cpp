@@ -5,6 +5,7 @@
 #include <mt/mt_vector.h>
 #include <string.h>
 
+#include "extra/drill_frame_snapshot.h"
 #include "extra/tech_sparkle_core.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
@@ -47,21 +48,16 @@ namespace extra {
         // ef_ptc_common_smash_flash (0x10, 5f) self-terminate and roll back
         // atomically with Heaps::Effect / g_ecMgr on savestate load, so we
         // intentionally never call killEffect on saved/recycled handles.
-        void spawnCueEffect(const game::Tracked& t, int p, u8 cue, s32 frame)
+        void spawnCueEffect(const ExtraSlotSnap& ss, int p, u8 cue, s32 frame)
         {
-            if (game::outOfPlay(t.cur.status, true) || !game::isRam(g_ecMgr))
-            {
-                return;
-            }
-            game::Body body;
-            if (!game::readBody(t.fighter, body))
+            if (ss.outOfPlay != 0 || !ss.hasBody || !game::isRam(g_ecMgr))
             {
                 return;
             }
             EfID efId = cue == kSparklePerfectWavedash ? ef_ptc_common_spflash : ef_ptc_common_smash_flash;
             float yOff = cue == kSparklePerfectWavedash ? 6.0f : 5.0f;
             float scale = 0.85f;
-            Vec3f pos(body.x, body.y + yOff, 0.0f);
+            Vec3f pos(ss.body.x, ss.body.y + yOff, 0.0f);
             Vec3f rot(0.0f, 0.0f, 0.0f);
             Vec3f scl(scale, scale, scale);
             u32 handle = g_ecMgr->setEffect(efId, &pos, &rot, &scl);
@@ -115,9 +111,14 @@ namespace extra {
 
     void techSparkleFrame()
     {
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (snap == NULL)
+        {
+            return;
+        }
         const game::MatchState& match = game::matchState();
         u8 mode = main::settings().osd.techSparkle;
-        s32 f = game::trackerFrame();
+        s32 f = snap->frame;
         s_debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         s_debug.mode = mode;
 
@@ -146,11 +147,12 @@ namespace extra {
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || t->partner || t->cur.frame != f)
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || ss.tracked->partner)
             {
                 continue;
             }
+            const game::Tracked* t = ss.tracked;
             int p = t->playerNo;
             if (p < 0 || p >= game::kMaxFighters || !game::humanPlayer(p))
             {
@@ -171,7 +173,7 @@ namespace extra {
             u8 cue = stepTechSparkle(s_slots[p], in);
             if (cue != kSparkleNone)
             {
-                spawnCueEffect(*t, p, cue, f);
+                spawnCueEffect(ss, p, cue, f);
             }
         }
     }

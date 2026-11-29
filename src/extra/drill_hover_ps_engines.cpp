@@ -4,11 +4,10 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
+#include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "main/game/body.h"
-#include "main/game/fighters.h"
 #include "main/game/tracker.h"
-#include "shared/game/mem.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -16,21 +15,11 @@ namespace extra {
     struct HoverPsState {
         FloatDjcSlot floatDjc[kHoverPsMaxSlots];
         PsSlot ps[kHoverPsMaxSlots];
-        const Fighter* lastFighter[kHoverPsMaxSlots];
-        int lastEntryId[kHoverPsMaxSlots];
-        u32 lastTaskId[kHoverPsMaxSlots];
+        bool slotActive[kHoverPsMaxSlots];
         HoverPsDebugBlock debug;
-        s32 lastFrame;
     };
 
     static HoverPsState* s_state = NULL;
-
-    static void clearSlotIdentity(HoverPsState* st, int i)
-    {
-        st->lastFighter[i] = NULL;
-        st->lastEntryId[i] = -1;
-        st->lastTaskId[i] = 0;
-    }
 
     static void syncDebugSlot(int i, const game::Tracked* t, int ftKind, s16 motionKind)
     {
@@ -91,12 +80,11 @@ namespace extra {
         {
             return;
         }
-        st->lastFrame = game::kNoFrame;
         for (int i = 0; i < kHoverPsMaxSlots; i++)
         {
             floatDjcResetAll(st->floatDjc[i]);
             psResetAll(st->ps[i]);
-            clearSlotIdentity(st, i);
+            st->slotActive[i] = false;
         }
         memset(&st->debug, 0, sizeof(st->debug));
         st->debug.magic = kHoverPsDebugMagic;
@@ -114,7 +102,6 @@ namespace extra {
         {
             return;
         }
-        st->lastFrame = game::kNoFrame;
         for (int i = 0; i < kHoverPsMaxSlots; i++)
         {
             floatDjcResetTransient(st->floatDjc[i]);
@@ -146,48 +133,46 @@ namespace extra {
     void hoverPsFrame()
     {
         HoverPsState* state = s_state;
-        if (state == NULL)
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (state == NULL || snap == NULL)
         {
             return;
         }
-        const s32 frame = game::trackerFrame();
-        if (state->lastFrame != game::kNoFrame && frame <= state->lastFrame)
+        const s32 frame = snap->frame;
+        if (snap->rewound)
         {
             hoverPsResetTransient();
         }
-        state->lastFrame = frame;
         state->debug.frame = static_cast<u32>(frame >= 0 ? frame : 0);
 
         const int limit = game::kMaxTracked < kHoverPsMaxSlots ? game::kMaxTracked : kHoverPsMaxSlots;
         for (int i = 0; i < limit; i++)
         {
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || !t->used || t->cur.frame != frame || !game::isRam(t->fighter))
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid)
             {
-                if (state->debug.slots[i].used != 0 || state->lastFighter[i] != NULL)
+                if (state->debug.slots[i].used != 0 || state->slotActive[i])
                 {
                     floatDjcResetTransient(state->floatDjc[i]);
                     psResetTransient(state->ps[i]);
-                    clearSlotIdentity(state, i);
+                    state->slotActive[i] = false;
                     syncDebugSlot(i, NULL, -1, -1);
                 }
                 continue;
             }
 
-            if (state->lastFighter[i] != t->fighter || state->lastEntryId[i] != t->entryId || state->lastTaskId[i] != t->taskId)
+            if (!state->slotActive[i] || ss.identityChanged)
             {
                 floatDjcResetTransient(state->floatDjc[i]);
                 psResetTransient(state->ps[i]);
-                state->lastFighter[i] = t->fighter;
-                state->lastEntryId[i] = t->entryId;
-                state->lastTaskId[i] = t->taskId;
+                state->slotActive[i] = true;
             }
 
-            const int ftKind = game::fighterKind(t->entryId, t->partner);
-            const soModuleEnumeration* m = game::fighterModules(t->fighter);
-            game::Body body;
-            const bool haveBody = game::readBody(t->fighter, body);
-            soWorkManageModule* work = (m != NULL && game::isRam(m->m_workManageModule)) ? m->m_workManageModule : NULL;
+            const game::Tracked* t = ss.tracked;
+            const int ftKind = ss.ftKind;
+            const game::Body& body = ss.body;
+            const bool haveBody = ss.hasBody;
+            soWorkManageModule* work = ss.work;
 
             // --- Feed Engine 1: Float / Hover Cancel & DJC ---
             FloatDjcInput fdIn;
@@ -243,7 +228,7 @@ namespace extra {
                 fdIn.events[k].lCancel = t->events[k].lCancel;
                 fdIn.events[k].airborne = t->events[k].airborne;
             }
-            stepFloatDjc(fdIn, s_state->floatDjc[i]);
+            stepFloatDjc(fdIn, state->floatDjc[i]);
 
             // --- Feed Engine 2: P+ Powershield & PS-Drop ---
             PsInput psIn;
@@ -265,17 +250,11 @@ namespace extra {
                     psIn.raBasic3 = work->getInt(kPsVarRaDrop);
                     psIn.raBit10 = work->isFlag(kPsVarRaReflect) ? 1 : 0;
                 }
-                psIn.laBasic77 = game::instanceInt(m, 77);
+                psIn.laBasic77 = ss.laBasic77;
             }
 
-            const u8 psEv = t->eventCount <= kPsMaxEvents ? t->eventCount : kPsMaxEvents;
-            psIn.eventCount = psEv;
-            for (u8 k = 0; k < psEv; k++)
-            {
-                psIn.events[k].status = t->events[k].status;
-                psIn.events[k].prev = t->events[k].prev;
-            }
-            stepPowershield(psIn, s_state->ps[i]);
+            psIn.eventCount = copySimpleStatusEvents(*t, &psIn.events[0].status, kPsMaxEvents);
+            stepPowershield(psIn, state->ps[i]);
 
             syncDebugSlot(i, t, ftKind, fdIn.motionKind);
         }

@@ -3,7 +3,13 @@
 // (src/shared/drill_session.h).
 #include <string.h>
 
+#include "extra/challenge_backends.h"
+#include "extra/drill_common_core.h"
+#include "extra/drill_core_engines.h"
+#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_hud.h"
 #include "extra/drill_hud_core.h"
+#include "extra/drill_pplus_tech_engines.h"
 #include "host/test.h"
 #include "main/ui/hud_layout.h"
 #include "shared/drill_session.h"
@@ -742,4 +748,52 @@ TEST(drill_hud, title_case_names_and_mode_labels)
     CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-REP") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-REP") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeTimed60), "60s") == 0);
+}
+
+TEST(drill_hud, drill_stats_and_debug_block_layouts)
+{
+    DrillStats ds;
+    drillStatsReset(ds);
+    CHECK_EQ(0u, ds.attempts);
+    CHECK_EQ(0u, ds.hits);
+    CHECK_EQ(0u, ds.misses);
+    CHECK_EQ(0u, ds.streak);
+    CHECK_EQ(0u, ds.bestStreak);
+
+    drillStatsRecord(ds, true);
+    drillStatsRecord(ds, true);
+    drillStatsRecord(ds, true);
+    CHECK_EQ(3u, ds.attempts);
+    CHECK_EQ(3u, ds.hits);
+    CHECK_EQ(0u, ds.misses);
+    CHECK_EQ(3u, ds.streak);
+    CHECK_EQ(3u, ds.bestStreak);
+
+    drillStatsRecord(ds, false);
+    drillStatsRecord(ds, true);
+    CHECK_EQ(5u, ds.attempts);
+    CHECK_EQ(4u, ds.hits);
+    CHECK_EQ(1u, ds.misses);
+    CHECK_EQ(1u, ds.streak);
+    CHECK_EQ(3u, ds.bestStreak);
+
+    // Verify drillHudCommitRep directly.
+    DrillHudState hud;
+    drillHudInitMode(hud, drills::kDrillWavedash, 0, kDrillModeFree);
+    drillHudCommitRep(hud, 4, 1, 1);
+    CHECK_EQ(1u, static_cast<unsigned>(hud.totalAtt));
+    CHECK_EQ(1u, static_cast<unsigned>(hud.totalHit));
+    CHECK_EQ(1, static_cast<int>(hud.bestMetric));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+
+    // Preserve Dolphin DebugBlock RAM layouts bit-for-bit.
+    CHECK_EQ(28u, static_cast<unsigned>(sizeof(DrillHudDebugBlock)));
+    CHECK_EQ(152u, static_cast<unsigned>(sizeof(HoverPsDebugSlot)));
+    CHECK_EQ(152u, static_cast<unsigned>(sizeof(PPlusTechDebugSlot)));
+    CHECK_EQ(200u, static_cast<unsigned>(sizeof(ChallengeDebugSlot)));
+    CHECK_EQ(28u, static_cast<unsigned>(sizeof(CancelSprintStats)));
+    CHECK_EQ(36u, static_cast<unsigned>(sizeof(FlowCourseStats)));
+    CHECK_EQ(48u, static_cast<unsigned>(sizeof(ReactionTechchaseStats)));
+    CHECK_EQ(48u, static_cast<unsigned>(sizeof(RecoveryFloorhugStats)));
+    CHECK_EQ(32u, static_cast<unsigned>(sizeof(SnakeRecoveryStats)));
 }

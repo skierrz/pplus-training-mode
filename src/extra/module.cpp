@@ -18,6 +18,7 @@
 #include "extra/di_display.h"
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
+#include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
@@ -158,6 +159,7 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            extraFrameSnapshotCapture();
             frameDataFrame();
             actionLogFrame();
             return;
@@ -166,6 +168,7 @@ namespace extra {
         frameDataFrame();
         scenarioPresetsFrame();
         comboTrainerFrame();
+        extraFrameSnapshotCapture();
         coreDrillEnginesFrame();
         hoverPsFrame();
         pplusTechFrame();
@@ -185,6 +188,7 @@ namespace extra {
 
     static void onComboReset()
     {
+        extraFrameSnapshotReset();
         comboTrainerReset();
         coreDrillEnginesSavestateReset();
         hoverPsResetTransient();
@@ -330,6 +334,7 @@ namespace extra {
         if (s_vsReadOnly)
         {
             game::statusNamesAttach();
+            extraFrameSnapshotAttach();
             frameDataAttach();
             psaInspectorAttach();
             actionLogAttach();
@@ -340,6 +345,7 @@ namespace extra {
             return true;
         }
         game::statusNamesAttach();
+        extraFrameSnapshotAttach();
         menuDescAttach();
         stageGeomAttach();
         pplusRecoveryAttach();
@@ -386,6 +392,7 @@ namespace extra {
             actionLogDetach();
             psaInspectorDetach();
             frameDataDetach();
+            extraFrameSnapshotDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
             s_vsReadOnly = false;
@@ -428,6 +435,7 @@ namespace extra {
         pplusRecoveryDetach();
         stageGeomDetach();
         menuDescDetach();
+        extraFrameSnapshotDetach();
         game::statusNamesDetach();
         main::setExtraHooks(NULL);
         TM_LOG("extra: detaching\n");

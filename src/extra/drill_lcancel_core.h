@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 L-Cancel detection, grading, and telemetry
@@ -319,11 +320,7 @@ namespace extra {
                     st.stats.total++;
                     st.stats.successes++;
                     lcRecordContextTotals(st.stats, r.context, true);
-                    st.stats.streak++;
-                    if (st.stats.streak > st.stats.bestStreak)
-                    {
-                        st.stats.bestStreak = st.stats.streak;
-                    }
+                    drillBumpStreak(st.stats.streak, st.stats.bestStreak);
                 }
                 else if (in.autoLCancelActive != 0)
                 {
