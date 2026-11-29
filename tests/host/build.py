@@ -240,6 +240,7 @@ def build(cl, env, verbose):
         "/D_CRT_SECURE_NO_WARNINGS",
         "/FIhost_prefix.h",
         "/I" + os.path.join(HERE, "include"), "/I" + HERE, "/I" + os.path.join(ROOT, "src"),
+        "/I" + os.path.join(ROOT, "build", "gen"),
         "/Fo" + obj + os.sep, "/Fd" + os.path.join(OUT, "host_tests.pdb"), "/Fe" + exe,
     ] + files + ["/link", "/LARGEADDRESSAWARE", "/INCREMENTAL:NO"]
     if verbose:
@@ -289,7 +290,7 @@ def main(argv):
                      "gen_menu_strings.py"):
         gen_path = os.path.join(ROOT, "scripts", gen_name)
         if os.path.isfile(gen_path):
-            chk = subprocess.run([sys.executable, gen_path, "--check"], cwd=ROOT)
+            chk = subprocess.run([sys.executable, gen_path], cwd=ROOT)
             if chk.returncode != 0:
                 return chk.returncode
     pack_test = os.path.join(HERE, "test_pack_rel.py")

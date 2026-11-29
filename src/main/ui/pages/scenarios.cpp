@@ -331,7 +331,7 @@ namespace pages {
     extern const Page kScenarios = TM_PAGE("Scenarios", kRows);
 #else
 #define TM_PAGE_GEN_SCENARIOS
-#include "main/ui/pages/page_specs_gen.h"
+#include "page_specs_gen.h"
 #undef TM_PAGE_GEN_SCENARIOS
 #endif
 }

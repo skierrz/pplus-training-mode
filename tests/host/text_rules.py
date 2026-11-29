@@ -233,17 +233,24 @@ NUMBERS = {
 
 def status_names(sources):
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    src_path = os.path.join(repo_root, "src", "main", "game", "status_names.cpp")
-    text = open(src_path, "r", encoding="utf-8").read()
-    m_comp = re.search(r"kNamesComp\[[^\]]*\]\s*=\s*\{([^}]+)\}", text)
-    m_raw = re.search(r"kRawBytes\s*=\s*(\d+)", text)
-    if m_comp and m_raw:
-        comp = bytes(int(tok, 0) for tok in re.findall(r"0x[0-9A-Fa-f]+|\d+", m_comp.group(1)))
-        raw = decode_huff_lzss(comp, int(m_raw.group(1))).decode("ascii")
-        names = [n for n in raw.split("\0") if n]
-    else:
-        blob = [l for l in sources["main/game/status_names.cpp"].literals if "kNames" in l.stmt]
-        names = [n for n in blob[0].text.split("\0") if n]
+    names = None
+    for src_path in (
+        os.path.join(repo_root, "build", "gen", "status_names_data.inc"),
+        os.path.join(repo_root, "src", "main", "game", "status_names.cpp"),
+    ):
+        if not os.path.isfile(src_path):
+            continue
+        text = open(src_path, "r", encoding="utf-8").read()
+        m_comp = re.search(r"kNamesComp\[[^\]]*\]\s*=\s*\{([^}]+)\}", text)
+        m_raw = re.search(r"kRawBytes\s*=\s*(\d+)", text)
+        if m_comp and m_raw:
+            comp = bytes(int(tok, 0) for tok in re.findall(r"0x[0-9A-Fa-f]+|\d+", m_comp.group(1)))
+            raw = decode_huff_lzss(comp, int(m_raw.group(1))).decode("ascii")
+            names = [n for n in raw.split("\0") if n]
+            break
+    if names is None:
+        from gen_status_names import COMMON_STATUS_NAMES
+        names = list(COMMON_STATUS_NAMES)
     names += [l.text for l in sources["main/game/status_names.cpp"].arrays.get("kSpecialNames", [])]
     return names + ["0xFFF"]
 
