@@ -9,8 +9,9 @@
 # Training's character select. See docs/building.md.
 #
 # Targets:
-#   make          check generated tables and build build/TrainingMode.rel
-#   make check-gen verify generated compressed tables are up to date
+#   make          generate tables into build/gen and build build/TrainingMode.rel
+#   make gen      generate compressed tables into build/gen
+#   make check-gen verify generated compressed tables in build/gen are up to date
 #   make clean    remove build/
 #   make tools    populate tools/ (MWCC 4.2 + elf2rel), see scripts/fetch-tools.sh
 #   make negative build the deliberately broken plugin files test-reject uses,
@@ -195,7 +196,7 @@ MAIN_EXPORTS := $(BUILD)/main/exports.lst
 NEGATIVE := $(BUILD)/negative
 
 # Paths before -I- are searched for "quoted" includes only; the rest for both.
-INCLUDES := -Isrc -I- \
+INCLUDES := -Isrc -Ibuild/gen -I- \
             -I$(SY) \
             -I$(BH)/Brawl/Include \
             -I$(BH)/nw4r/include \
@@ -222,12 +223,18 @@ LDFLAGS  := -lcf $(LCF) -r1 -fp hard -m _prolog -g -strip_partial -code_merging 
 
 # MWCC writes dependency files with CRLF, backslashes and absolute Windows
 # paths (C:\...), which make cannot parse. Rewrite build/x.d into build/x.dep
-# with forward slashes and MSYS-style drive paths (/c/...), as one rule plus
-# an empty rule per header so a deleted header does not break the build.
+# with forward slashes, stripping the repo root so project and build/gen paths
+# match Make's relative targets, plus an empty rule per header so a deleted
+# header does not break the build.
+ROOT_DIR := $(shell pwd -W 2>/dev/null || pwd)
 FIXDEPS = tr -d '\r' < $(@:.o=.d) \
     | sed -e 's|\\$$||' -e 's|\\|/|g' \
-    | awk '{ for (i = 1; i <= NF; i++) { p = $$i; \
+    | awk -v r="$(ROOT_DIR)" \
+          'BEGIN { if (r ~ /^[A-Za-z]:\//) r = "/" tolower(substr(r, 1, 1)) substr(r, 3); \
+                   if (substr(r, length(r)) != "/") r = r "/"; rl = length(r) } \
+           { for (i = 1; i <= NF; i++) { p = $$i; \
                  if (p ~ /^[A-Za-z]:\//) p = "/" tolower(substr(p, 1, 1)) substr(p, 3); \
+                 if (tolower(substr(p, 1, rl)) == tolower(r)) p = substr(p, rl + 1); \
                  w[n++] = p } } \
            END { line = w[0]; for (i = 1; i < n; i++) line = line " " w[i]; print line; \
                  for (i = 2; i < n; i++) print w[i] ":" }' \
@@ -239,18 +246,64 @@ else
 Q := @
 endif
 
-.PHONY: all check-gen clean tools negative sd-folder install run test-load test-match test-stress \
+.PHONY: all gen check-gen clean tools negative sd-folder install run test-load test-match test-stress \
         test-reject test-lab test-displays test-osds test-drills test-cpu test-recovery-combo test-stage3f test-scenarios \
         test-display test-controls test-di test-frames test-savestate test-record test-storage \
         test-card test-extra-heaps test-fighter-sets test-fighter-sets-no-extra test-fighter-swap test-big-file test-sounds test-rng test-fighter-mechanics test-stage-options test-stage3d test-stage5d test-stage4a-core test-stage4a-hover-ps test-stage4a-pplus-tech test-stage4c test-grab-visualizer test-psa-inspector test-hud-theme-meter test-match-hud test-code-menu test-boot test-harness test-perf test-wii-strict test-torture match-baseline \
         match-compare check-host verify-release
 
+GEN_DIR := build/gen
 GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
+GEN_FILES := $(GEN_DIR)/psa_opcodes_data.inc \
+             $(GEN_DIR)/page_strings_offs.h \
+             $(GEN_DIR)/page_strings_data.inc \
+             $(GEN_DIR)/page_specs_gen.h \
+             $(GEN_DIR)/menu_descriptions_data.inc \
+             $(GEN_DIR)/status_names_data.inc \
+             $(GEN_DIR)/menu_strings_offs.h \
+             $(GEN_DIR)/menu_strings_data.inc
 
-all: check-gen $(BUILT_REL)
+PAGE_GEN_INPUTS := $(filter-out src/main/ui/pages/page_strings.cpp,$(sort $(wildcard src/main/ui/pages/*.cpp))) \
+                   src/main/ui/pages/pages.h src/main/ui/pages/cpu_rows.h
+MENU_GEN_INPUTS := src/menu/drill_list.cpp src/menu/osd_quick.cpp src/menu/names.cpp \
+                   src/menu/browser.cpp src/common/credits_modal.h
 
-check-gen:
+all: $(GEN_FILES) $(BUILT_REL)
+
+gen: $(GEN_FILES)
+
+check-gen: $(GEN_FILES)
 	$(Q)for s in $(GEN_SCRIPTS); do $(PYTHON) $$s --check || exit 1; done
+
+$(GEN_DIR)/.psa_opcodes.stamp: scripts/gen_psa_opcodes.py scripts/gen_codec.py
+	$(Q)$(PYTHON) scripts/gen_psa_opcodes.py
+	@touch $@
+$(GEN_DIR)/psa_opcodes_data.inc: $(GEN_DIR)/.psa_opcodes.stamp
+	@test -f $@ || $(PYTHON) scripts/gen_psa_opcodes.py
+
+$(GEN_DIR)/.page_strings.stamp: scripts/gen_page_strings.py scripts/gen_codec.py $(PAGE_GEN_INPUTS)
+	$(Q)$(PYTHON) scripts/gen_page_strings.py
+	@touch $@
+$(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_specs_gen.h: $(GEN_DIR)/.page_strings.stamp
+	@test -f $@ || $(PYTHON) scripts/gen_page_strings.py
+
+$(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py
+	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py
+	@touch $@
+$(GEN_DIR)/menu_descriptions_data.inc: $(GEN_DIR)/.menu_descriptions.stamp
+	@test -f $@ || $(PYTHON) scripts/gen_menu_descriptions.py
+
+$(GEN_DIR)/.status_names.stamp: scripts/gen_status_names.py scripts/gen_codec.py
+	$(Q)$(PYTHON) scripts/gen_status_names.py
+	@touch $@
+$(GEN_DIR)/status_names_data.inc: $(GEN_DIR)/.status_names.stamp
+	@test -f $@ || $(PYTHON) scripts/gen_status_names.py
+
+$(GEN_DIR)/.menu_strings.stamp: scripts/gen_menu_strings.py scripts/gen_codec.py $(MENU_GEN_INPUTS)
+	$(Q)$(PYTHON) scripts/gen_menu_strings.py
+	@touch $@
+$(GEN_DIR)/menu_strings_offs.h $(GEN_DIR)/menu_strings_data.inc: $(GEN_DIR)/.menu_strings.stamp
+	@test -f $@ || $(PYTHON) scripts/gen_menu_strings.py
 
 MODULES := --module match:$(MAIN_ID):$(MAIN_REL) --module menu:$(MENU_ID):$(MENU_REL) \
            --module extra:$(EXTRA_ID):$(EXTRA_REL)
@@ -329,13 +382,13 @@ $(BUILD)/main/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MW
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/main/main/rel.o: src/main/rel.cpp Makefile | $(MWCC)
+$(BUILD)/main/main/rel.o: src/main/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (main)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/main/%.o: src/%.cpp Makefile | $(MWCC)
+$(BUILD)/main/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (main)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_MAIN=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
@@ -347,13 +400,13 @@ $(BUILD)/menu/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MW
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/menu/menu/rel.o: src/menu/rel.cpp Makefile | $(MWCC)
+$(BUILD)/menu/menu/rel.o: src/menu/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (menu)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/menu/%.o: src/%.cpp Makefile | $(MWCC)
+$(BUILD)/menu/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (menu)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_MENU=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
@@ -365,7 +418,7 @@ $(BUILD)/extra/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(M
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/extra/rel.o: src/extra/rel.cpp Makefile | $(MWCC)
+$(BUILD)/extra/extra/rel.o: src/extra/rel.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
@@ -377,7 +430,7 @@ $(BUILD)/extra/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefi
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
-$(BUILD)/extra/%.o: src/%.cpp Makefile | $(MWCC)
+$(BUILD)/extra/%.o: src/%.cpp Makefile | $(MWCC) $(GEN_FILES)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@

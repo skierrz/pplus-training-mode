@@ -265,8 +265,16 @@ def check_or_write(files, check, script_rel, ok_msg, wrote_msg=None, encoding="a
                 return 1
         print(ok_msg)
         return 0
+    changed = False
     for path, content in files:
-        path.write_bytes(content.encode(encoding))
-    if wrote_msg is not None:
-        print(wrote_msg)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        encoded = content.encode(encoding)
+        if not path.exists() or path.read_bytes() != encoded:
+            path.write_bytes(encoded)
+            changed = True
+    if changed:
+        if wrote_msg is not None:
+            print(wrote_msg)
+    elif ok_msg is not None:
+        print(ok_msg)
     return 0

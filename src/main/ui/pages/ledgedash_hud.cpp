@@ -25,7 +25,7 @@ namespace pages {
     extern const Page kLedgedashHud = TM_PAGE("Ledgedash HUD", kRows);
 #else
 #define TM_PAGE_GEN_LEDGEDASH_HUD
-#include "main/ui/pages/page_specs_gen.h"
+#include "page_specs_gen.h"
 #undef TM_PAGE_GEN_LEDGEDASH_HUD
 #endif
 }

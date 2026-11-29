@@ -49,7 +49,7 @@ namespace pages {
     extern const Page kCpuChances = TM_PAGE("CPU Slot Chances", kCpuRows);
 #else
 #define TM_PAGE_GEN_SLOT_CHANCES
-#include "main/ui/pages/page_specs_gen.h"
+#include "page_specs_gen.h"
 #undef TM_PAGE_GEN_SLOT_CHANCES
 #endif
 }
