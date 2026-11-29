@@ -6,6 +6,7 @@
 #include "extra/stage_options_logic.h"
 #include "host/card.h"
 #include "host/fakes.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/extra.h"
 #include "main/settings.h"
@@ -16,17 +17,11 @@
 #include "main/ui/menu.h"
 #include "main/ui/pages/pages.h"
 
+using namespace host::fix;
+
 namespace {
     using namespace tm;
 
-    static void bootStorage()
-    {
-        storage::detach();
-        u8* block = host::fakes::block();
-        memset(block, 0, iface::kSettingsBlockSize);
-        main::loadSettings(block);
-        storage::attach(block);
-    }
 }
 
 TEST(stage_options, dynamic_stage_classification_and_visibility)

@@ -10,6 +10,7 @@
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/settings.h"
@@ -20,19 +21,12 @@
 #include "main/storage/storage.h"
 #include "main/ui/pages/pages.h"
 
+using namespace host::fix;
+
 using namespace tm;
 using namespace tm::extra;
 
 namespace {
-    void bootStorage()
-    {
-        storage::detach();
-        host::log::clear();
-        u8* block = host::fakes::block();
-        memset(block, 0, iface::kSettingsBlockSize);
-        main::loadSettings(block);
-        storage::attach(block);
-    }
 
     TechFrameInput makeTt(s32 frame, int ftKind, s16 status, s16 motionKind = -1, u8 air = 0, float lr = 1.0f,
                           s32 la55 = 0)
