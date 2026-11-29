@@ -4,6 +4,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Ledgedash detection, grading, and telemetry
@@ -330,43 +331,27 @@ namespace extra {
         {
             st.stats.attempts++;
         }
-        if (outcome == kLedgeOutcomeLedgedash && galint > 0 && st.hangXlu)
+        const bool okLedge = (outcome == kLedgeOutcomeLedgedash && galint > 0 && st.hangXlu);
+        if (okLedge)
         {
             st.stats.successes++;
-            st.stats.streak++;
-            if (st.stats.streak > st.stats.bestStreak)
-            {
-                st.stats.bestStreak = st.stats.streak;
-            }
-            if (!st.stats.hasBestGalint || galint > st.stats.bestGalint)
-            {
-                st.stats.bestGalint = galint;
-                st.stats.hasBestGalint = 1;
-            }
-        }
-        else if (outcome == kLedgeOutcomeLedgedash)
-        {
-            st.stats.streak = 0;
-            if (st.hangXlu && (!st.stats.hasBestGalint || galint > st.stats.bestGalint))
-            {
-                st.stats.bestGalint = galint;
-                st.stats.hasBestGalint = 1;
-            }
         }
         else if (outcome == kLedgeOutcomeTourneyWinner)
         {
             st.stats.tourneyWinners++;
-            st.stats.streak = 0;
         }
         else if (outcome == kLedgeOutcomeSd)
         {
             st.stats.sds++;
-            st.stats.streak = 0;
         }
-        else if (outcome == kLedgeOutcomeNoInvulnLimit || outcome == kLedgeOutcomeOtherGetup
-                 || outcome == kLedgeOutcomeLandedNoDodge)
+        if (outcome != kLedgeOutcomeInterrupted && outcome != kLedgeOutcomeNone)
         {
-            st.stats.streak = 0;
+            drillRecordStreak(st.stats.streak, st.stats.bestStreak, okLedge);
+        }
+        if (outcome == kLedgeOutcomeLedgedash && st.hangXlu && (!st.stats.hasBestGalint || galint > st.stats.bestGalint))
+        {
+            st.stats.bestGalint = galint;
+            st.stats.hasBestGalint = 1;
         }
 
         st.seq++;

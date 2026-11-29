@@ -1116,17 +1116,26 @@ def drill_hud_cpp(c, src):
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(9.5), 0, 110.0, 0.0)
         elif lit.func == "formatPanelBFeedback":
-            if lit.name == "strncmp" or (lit.var == "kMap" and lit.text.isupper()):
+            if lit.name == "strncmp":
                 c.take(lit)
                 continue
-            if lit.name == "snprintf" and lit.arg == 2:
+            if lit.var == "kMap" or "kMap" in lit.stmt or "\0" in lit.text:
+                parts = lit.text.split("\0")
+                for part in parts[1::2]:
+                    if part:
+                        c.item("squeeze", lit, part, scale_for_cap(13.0), 0, 108.0, 0.0)
+            elif lit.name == "snprintf" and lit.arg == 2:
                 for t in c.expand(lit, 2):
                     c.item("squeeze", lit, t, scale_for_cap(13.0), 0, 108.0, 0.0)
                     c.buffer(lit, t, 28.0)
             else:
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
-        elif lit.func == "drawLiveHud":
-            if lit.name == "snprintf" and lit.arg == 2:
+        elif lit.func in ("drawLiveHud", "formatAngleDeg"):
+            if lit.var == "kLegLbls" or "kLegLbls" in lit.stmt or "\0" in lit.text:
+                for part in lit.text.split("\0"):
+                    if part:
+                        c.item("squeeze", lit, part, scale_for_cap(13.0), 0, 108.0, 0.0)
+            elif lit.name == "snprintf" and lit.arg == 2:
                 is_cap = "caption" in lit.stmt
                 cap = 9.0 if is_cap else 13.0
                 room = 320.0 if is_cap else 108.0

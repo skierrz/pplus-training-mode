@@ -4,6 +4,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/drill_common_core.h"
 #include "shared/game/stick.h"
 #include "shared/game/status_ids.h"
 
@@ -275,17 +276,12 @@ namespace extra {
         if (kind == kWdKindWavedash || kind == kWdKindWaveland)
         {
             u16* s = (kind == kWdKindWavedash) ? &st.stats.wdAttempts : &st.stats.wlAttempts;
+            bool ok = (outcome == kWdOutcomeSuccess);
             bool perfect = (kind == kWdKindWavedash) ? (r.jumpsquatToDodge == 1) : (r.airdodgeAirFrames == 1);
-            s[0]++;
-            if (outcome == kWdOutcomeSuccess)
+            drillRecordAttempt(s[0], s[1], s[3], s[4], ok);
+            if (ok && perfect)
             {
-                s[1]++;
-                if (perfect) s[2]++;
-                if (++s[3] > s[4]) s[4] = s[3];
-            }
-            else
-            {
-                s[3] = 0;
+                s[2]++;
             }
         }
 

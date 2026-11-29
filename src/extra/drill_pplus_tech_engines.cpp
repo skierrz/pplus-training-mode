@@ -1,53 +1,41 @@
 #include "extra/drill_pplus_tech_engines.h"
 
 #include <ft/fighter.h>
-#include <so/controller/so_controller_module_impl.h>
 #include <so/motion/so_motion_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/so_value_accesser.h>
 #include <string.h>
 
+#include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "main/game/body.h"
-#include "main/game/fighters.h"
 #include "main/game/tracker.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
 // Live P+ 3.2.1 runtime adapter feeding all five pure detection backends from
-// tracker frames, controller/posture/motion modules, and LA/RA work variables.
+// the shared per-frame snapshot, motion module, and LA/RA work variables.
 // Strictly read-only: never mutates fighter state, work variables, or inputs.
 namespace tm {
 namespace extra {
     namespace {
         enum {
-            kPosturePos = 0x0C,
-            kPosturePrevPos = 0x18,
-            kPostureLr = 0x40,
             kWorkInstance = 0x20,
             kWorkStatus = 0x24,
-            kWorkInts = 0x0C,
-            kWorkIntCount = 0x10,
-            kWorkFloats = 0x14,
-            kWorkFloatCount = 0x18,
             kWorkFlags = 0x1C,
             kWorkFlagCount = 0x20,
-            kLaStartTurnFrame = 55,  // LA-Basic[55] (0x10000037): B-Reverse countdown
-            kLaAgtChainCount = 81,   // LA-Basic[81] (0x10000051): consecutive mid-air AGT count
-            kLaTauntLockout = 82,    // LA-Basic[82] (0x10000052): frames since prior taunt press
-            kLaCStickRelX = 34,      // LA-Float[34] (0x88): C-Stick relative X
-            kLaCStickY = 35,         // LA-Float[35] (0x8C): C-Stick Y
-            kRaDacusFrame = 1,       // RA-Basic[1] (0x20000001): Attack_Dash cancel counter
+            kLaAgtChainCount = 81,    // LA-Basic[81] (0x10000051): consecutive mid-air AGT count
+            kLaTauntLockout = 82,     // LA-Basic[82] (0x10000052): frames since prior taunt press
+            kLaCStickRelX = 34,       // LA-Float[34] (0x88): C-Stick relative X
+            kLaCStickY = 35,          // LA-Float[35] (0x8C): C-Stick Y
+            kRaDacusFrame = 1,        // RA-Basic[1] (0x20000001): Attack_Dash cancel counter
             kParamLandingFrame = 3074 // IC-Basic[3074]: Customize_Param_Float_Landing_Frame
         };
 
         struct SlotEngine {
             bool active;
-            s32 entryId;
             bool partner;
             s8 playerNo;
-            const Fighter* fighter;
-            u32 taskId;
             RarState rar;
             DacusState dacus;
             BReverseState brev;
@@ -55,35 +43,10 @@ namespace extra {
             FloorhugState fh;
         };
 
-        struct SlotSnap {
-            bool valid;
-            const game::Tracked* t;
-            float x, y;
-            float vx, vy;
-            float lr;
-            float stickX, stickY;
-            float cStickX, cStickY;
-            float motionFrame, motionRate;
-            float landingFrame;
-            u32 buttons;
-            u32 triggerButtons;
-            u32 raFlag0;
-            s16 motionKind;
-            s32 laBasic55;
-            s32 laBasic81;
-            s32 laBasic82;
-            s32 raBasic1;
-            u8 outOfPlay;
-            u8 hitDealt;
-            s8 hitDealtTarget;
-            s8 attackerSlot;
-        };
-
         struct PPlusTechNet {
             SlotEngine engines[game::kMaxTracked];
             PPlusTechDebugBlock debug;
             u32 resetCount;
-            s32 prevFrame;
         };
 
         PPlusTechNet* s_net = NULL;
@@ -129,11 +92,8 @@ namespace extra {
         void resetSlotEngine(SlotEngine& e)
         {
             e.active = false;
-            e.entryId = -1;
             e.partner = false;
             e.playerNo = -1;
-            e.fighter = NULL;
-            e.taskId = 0;
             rarReset(e.rar);
             dacusReset(e.dacus);
             breverseReset(e.brev);
@@ -167,79 +127,6 @@ namespace extra {
             s_net->debug.magic = kPPlusTechDebugMagic;
             s_net->debug.version = kPPlusTechDebugVersion;
             s_net->debug.resetCount = s_net->resetCount;
-        }
-
-        bool readSlotSnap(int i, s32 f, SlotSnap& out)
-        {
-            memset(&out, 0, sizeof(out));
-            out.hitDealtTarget = -1;
-            out.attackerSlot = -1;
-            out.motionKind = -1;
-            out.landingFrame = 4.0f;
-
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || !t->used || t->cur.frame != f || !game::isRam(t->fighter))
-            {
-                return false;
-            }
-            const soModuleEnumeration* m = game::fighterModules(t->fighter);
-            if (m == NULL || !game::isRam(m->m_postureModule))
-            {
-                return false;
-            }
-
-            const void* posture = m->m_postureModule;
-            out.x = floatAt(posture, kPosturePos);
-            out.y = floatAt(posture, kPosturePos + 4);
-            float prevX = floatAt(posture, kPosturePrevPos);
-            float prevY = floatAt(posture, kPosturePrevPos + 4);
-            out.vx = out.x - prevX;
-            out.vy = out.y - prevY;
-            float rawLr = floatAt(posture, kPostureLr);
-            out.lr = rawLr < 0.0f ? -1.0f : 1.0f;
-
-            game::Body body;
-            if (game::readBody(t->fighter, body))
-            {
-                out.stickX = body.stickX;
-                out.stickY = body.stickY;
-                out.buttons = body.buttons;
-                out.motionKind = static_cast<s16>(body.motionKind);
-            }
-
-            if (game::isRam(m->m_controllerModule))
-            {
-                out.triggerButtons = m->m_controllerModule->getTrigger().m_mask;
-            }
-            if (game::isRam(m->m_motionModule))
-            {
-                out.motionFrame = m->m_motionModule->getFrame();
-                out.motionRate = m->m_motionModule->getRate();
-            }
-
-            out.cStickX = instanceFloat(m, kLaCStickRelX);
-            out.cStickY = instanceFloat(m, kLaCStickY);
-            out.laBasic55 = game::instanceInt(m, kLaStartTurnFrame);
-            out.laBasic81 = game::instanceInt(m, kLaAgtChainCount);
-            out.laBasic82 = game::instanceInt(m, kLaTauntLockout);
-            out.raBasic1 = (t->cur.status == game::kStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
-            out.raFlag0 = statusFlagWord(m, 0);
-            out.landingFrame = readLandingFrame(t->fighter);
-            out.outOfPlay = game::outOfPlay(t->cur.status, true) ? 1 : 0;
-
-            if (t->lastDealt.frame == f && !t->lastDealt.shield)
-            {
-                out.hitDealt = 1;
-                out.hitDealtTarget = t->lastDealt.other;
-            }
-            if (t->lastReceived.frame == f && !t->lastReceived.shield)
-            {
-                out.attackerSlot = t->lastReceived.other;
-            }
-
-            out.t = t;
-            out.valid = true;
-            return true;
         }
 
         void mirrorToDebugSlot(int playerNo, const SlotEngine& e)
@@ -302,16 +189,6 @@ namespace extra {
             }
         }
 
-        void copySimpleEvents(const game::Tracked& t, void* dst, int evN)
-        {
-            s16* out = static_cast<s16*>(dst);
-            for (int k = 0; k < evN; k++)
-            {
-                out[2 * k] = t.events[k].status;
-                out[2 * k + 1] = t.events[k].prev;
-            }
-        }
-
         const SlotEngine* activeEngine(int trackedSlot)
         {
             return (s_net != NULL && trackedSlot >= 0 && trackedSlot < game::kMaxTracked
@@ -327,7 +204,6 @@ namespace extra {
         s_net = allocNetArray<PPlusTechNet>(1);
         if (s_net != NULL)
         {
-            s_net->prevFrame = game::kNoFrame;
             clearAllTransient(false);
             TM_LOG("pplus_tech: debug block at %08x\n", &s_net->debug);
         }
@@ -341,32 +217,22 @@ namespace extra {
 
     void pplusTechReset()
     {
-        if (s_net != NULL)
-        {
-            s_net->prevFrame = game::kNoFrame;
-        }
         clearAllTransient(true);
     }
 
     void pplusTechFrame()
     {
-        if (s_net == NULL)
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (s_net == NULL || snap == NULL)
         {
             return;
         }
-        const s32 f = game::trackerFrame();
-        if (s_net->prevFrame != game::kNoFrame && f <= s_net->prevFrame)
+        const s32 f = snap->frame;
+        if (snap->rewound)
         {
             clearAllTransient(true);
         }
-        s_net->prevFrame = f;
         s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-
-        SlotSnap snaps[game::kMaxTracked];
-        for (int i = 0; i < game::kMaxTracked; i++)
-        {
-            readSlotSnap(i, f, snaps[i]);
-        }
 
         bool slotChanged[game::kMaxTracked];
         bool anySlotChanged = false;
@@ -374,8 +240,8 @@ namespace extra {
         {
             slotChanged[i] = false;
             SlotEngine& e = s_net->engines[i];
-            const SlotSnap& sn = snaps[i];
-            if (!sn.valid)
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || !ss.hasBody)
             {
                 if (e.active)
                 {
@@ -390,9 +256,8 @@ namespace extra {
                 continue;
             }
 
-            const game::Tracked& t = *sn.t;
-            if (!e.active || e.entryId != t.entryId || e.partner != t.partner
-                || e.fighter != t.fighter || e.taskId != t.taskId || e.playerNo != t.playerNo)
+            const game::Tracked& t = *ss.tracked;
+            if (!e.active || ss.identityChanged)
             {
                 if (e.active && !e.partner)
                 {
@@ -400,11 +265,8 @@ namespace extra {
                 }
                 resetSlotEngine(e);
                 e.active = true;
-                e.entryId = t.entryId;
                 e.partner = t.partner;
                 e.playerNo = t.playerNo;
-                e.fighter = t.fighter;
-                e.taskId = t.taskId;
                 if (!t.partner)
                 {
                     clearDebugSlot(t.playerNo);
@@ -444,14 +306,30 @@ namespace extra {
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            if (!snaps[i].valid)
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || !ss.hasBody)
             {
                 continue;
             }
             SlotEngine& e = s_net->engines[i];
-            const SlotSnap& sn = snaps[i];
-            const game::Tracked& t = *sn.t;
+            const game::Tracked& t = *ss.tracked;
+            const game::Body& body = ss.body;
+            const soModuleEnumeration* m = ss.modules;
 
+            float motionFrame = 0.0f;
+            float motionRate = 0.0f;
+            if (m != NULL && game::isRam(m->m_motionModule))
+            {
+                motionFrame = m->m_motionModule->getFrame();
+                motionRate = m->m_motionModule->getRate();
+            }
+            const float cStickX = m != NULL ? instanceFloat(m, kLaCStickRelX) : 0.0f;
+            const float cStickY = m != NULL ? instanceFloat(m, kLaCStickY) : 0.0f;
+            const s32 laBasic81 = m != NULL ? game::instanceInt(m, kLaAgtChainCount) : 0;
+            const s32 laBasic82 = m != NULL ? game::instanceInt(m, kLaTauntLockout) : 0;
+            const s32 raBasic1 = (m != NULL && t.cur.status == game::kStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
+            const u32 raFlag0 = m != NULL ? statusFlagWord(m, 0) : 0u;
+            const float landingFrame = readLandingFrame(t.fighter);
             const u8 evN = t.eventCount < game::kMaxEvents ? t.eventCount : static_cast<u8>(game::kMaxEvents);
 
             // 1. RAR
@@ -459,14 +337,13 @@ namespace extra {
             memset(&rarIn, 0, sizeof(rarIn));
             rarIn.frame = f;
             rarIn.status = t.cur.status;
-            rarIn.motionKind = sn.motionKind;
+            rarIn.motionKind = static_cast<s16>(body.motionKind);
             rarIn.hitstun = t.cur.hitstun;
             rarIn.airborne = t.cur.airborne;
-            rarIn.outOfPlay = sn.outOfPlay;
-            rarIn.lr = sn.lr;
-            rarIn.vx = sn.vx;
-            rarIn.eventCount = evN;
-            copySimpleEvents(t, rarIn.events, evN);
+            rarIn.outOfPlay = ss.outOfPlay;
+            rarIn.lr = ss.lrSign;
+            rarIn.vx = ss.vx;
+            rarIn.eventCount = copySimpleStatusEvents(t, &rarIn.events[0].status, kRarMaxEvents);
             rarStep(e.rar, rarIn);
 
             // 2. DACUS & Gatling
@@ -477,17 +354,16 @@ namespace extra {
             dacusIn.hitlag = t.cur.hitlag;
             dacusIn.prevHitlag = t.prev.hitlag;
             dacusIn.hitstun = t.cur.hitstun;
-            dacusIn.outOfPlay = sn.outOfPlay;
+            dacusIn.outOfPlay = ss.outOfPlay;
             dacusIn.hasLiveRaBasic1 = (t.cur.status == game::kStatusAttackDash) ? 1 : 0;
-            dacusIn.raBasic1 = sn.raBasic1;
-            dacusIn.x = sn.x;
-            dacusIn.vx = sn.vx;
-            dacusIn.stickY = sn.stickY;
-            dacusIn.cStickY = sn.cStickY;
-            dacusIn.buttons = sn.buttons;
-            dacusIn.triggerButtons = sn.triggerButtons;
-            dacusIn.eventCount = evN;
-            copySimpleEvents(t, dacusIn.events, evN);
+            dacusIn.raBasic1 = raBasic1;
+            dacusIn.x = body.x;
+            dacusIn.vx = ss.vx;
+            dacusIn.stickY = body.stickY;
+            dacusIn.cStickY = cStickY;
+            dacusIn.buttons = body.buttons;
+            dacusIn.triggerButtons = body.triggerButtons;
+            dacusIn.eventCount = copySimpleStatusEvents(t, &dacusIn.events[0].status, kDacusMaxEvents);
             dacusStep(e.dacus, dacusIn);
 
             // 3. B-Reverse & Wavebounce
@@ -497,13 +373,12 @@ namespace extra {
             brevIn.status = t.cur.status;
             brevIn.hitstun = t.cur.hitstun;
             brevIn.airborne = t.cur.airborne;
-            brevIn.outOfPlay = sn.outOfPlay;
-            brevIn.laBasic55 = sn.laBasic55;
-            brevIn.lr = sn.lr;
-            brevIn.vx = sn.vx;
-            brevIn.stickX = sn.stickX;
-            brevIn.eventCount = evN;
-            copySimpleEvents(t, brevIn.events, evN);
+            brevIn.outOfPlay = ss.outOfPlay;
+            brevIn.laBasic55 = ss.laBasic55;
+            brevIn.lr = ss.lrSign;
+            brevIn.vx = ss.vx;
+            brevIn.stickX = body.stickX;
+            brevIn.eventCount = copySimpleStatusEvents(t, &brevIn.events[0].status, kBRevMaxEvents);
             breverseStep(e.brev, brevIn);
 
             // 4 & 5. Footstool & Lock + AGT, and Floorhug / ASDI-Down & Crouch-Cancel
@@ -514,19 +389,19 @@ namespace extra {
             faIn.status = t.cur.status;
             faIn.hitstun = t.cur.hitstun;
             faIn.airborne = t.cur.airborne;
-            faIn.outOfPlay = sn.outOfPlay;
+            faIn.outOfPlay = ss.outOfPlay;
             faIn.attackActive = t.cur.attackActive;
-            faIn.hitDealt = sn.hitDealt;
-            faIn.hitDealtTarget = sn.hitDealtTarget;
-            faIn.x = sn.x;
-            faIn.y = sn.y;
-            faIn.vx = sn.vx;
-            faIn.vy = sn.vy;
-            faIn.buttons = sn.buttons;
-            faIn.triggerButtons = sn.triggerButtons;
-            faIn.statusFlags0 = sn.raFlag0;
-            faIn.laBasic81 = sn.laBasic81;
-            faIn.laBasic82 = sn.laBasic82;
+            faIn.hitDealt = ss.hitDealt;
+            faIn.hitDealtTarget = ss.hitDealtTarget;
+            faIn.x = body.x;
+            faIn.y = body.y;
+            faIn.vx = ss.vx;
+            faIn.vy = body.vy;
+            faIn.buttons = body.buttons;
+            faIn.triggerButtons = body.triggerButtons;
+            faIn.statusFlags0 = raFlag0;
+            faIn.laBasic81 = laBasic81;
+            faIn.laBasic82 = laBasic82;
             faIn.eventCount = evN;
             copyFaEvents(t, faIn.events, evN);
 
@@ -542,29 +417,28 @@ namespace extra {
             fhIn.actionable = t.cur.actionable;
             fhIn.hitReceived = t.cur.hitReceived;
             fhIn.shieldReceived = t.cur.shieldReceived;
-            fhIn.hitDealt = sn.hitDealt;
-            fhIn.hitDealtTarget = sn.hitDealtTarget;
-            fhIn.attackerSlot = sn.attackerSlot;
-            fhIn.outOfPlay = sn.outOfPlay;
-            fhIn.lr = sn.lr;
-            fhIn.stickX = sn.stickX;
-            fhIn.stickY = sn.stickY;
-            fhIn.cStickX = sn.cStickX;
-            fhIn.cStickY = sn.cStickY;
-            fhIn.motionFrame = sn.motionFrame;
-            fhIn.motionRate = sn.motionRate;
-            fhIn.landingFrame = sn.landingFrame;
-            fhIn.eventCount = evN;
-            copySimpleEvents(t, fhIn.events, evN);
+            fhIn.hitDealt = ss.hitDealt;
+            fhIn.hitDealtTarget = ss.hitDealtTarget;
+            fhIn.attackerSlot = ss.attackerSlot;
+            fhIn.outOfPlay = ss.outOfPlay;
+            fhIn.lr = ss.lrSign;
+            fhIn.stickX = body.stickX;
+            fhIn.stickY = body.stickY;
+            fhIn.cStickX = cStickX;
+            fhIn.cStickY = cStickY;
+            fhIn.motionFrame = motionFrame;
+            fhIn.motionRate = motionRate;
+            fhIn.landingFrame = landingFrame;
+            fhIn.eventCount = copySimpleStatusEvents(t, &fhIn.events[0].status, kFhMaxEvents);
 
             for (int j = 0; j < game::kMaxTracked; j++)
             {
-                if (j == i || !snaps[j].valid || snaps[j].t->entryId == t.entryId)
+                const ExtraSlotSnap& os = snap->slots[j];
+                if (j == i || !os.valid || !os.hasBody || os.tracked->entryId == t.entryId)
                 {
                     continue;
                 }
-                const SlotSnap& os = snaps[j];
-                const game::Tracked& ot = *os.t;
+                const game::Tracked& ot = *os.tracked;
                 if (faIn.opponentCount < kFaMaxOpponents)
                 {
                     FaOpponentView& ov = faIn.opponents[faIn.opponentCount++];
@@ -576,8 +450,8 @@ namespace extra {
                     ov.hitReceived = ot.cur.hitReceived;
                     ov.shieldReceived = ot.cur.shieldReceived;
                     ov.lastReceivedOther = (ot.lastReceived.frame == f) ? ot.lastReceived.other : -1;
-                    ov.x = os.x;
-                    ov.y = os.y;
+                    ov.x = os.body.x;
+                    ov.y = os.body.y;
                     u8 oevN = ot.eventCount < kFaMaxEvents ? ot.eventCount : static_cast<u8>(kFaMaxEvents);
                     ov.eventCount = oevN;
                     copyFaEvents(ot, ov.events, oevN);

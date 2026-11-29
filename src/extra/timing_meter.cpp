@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "extra/combo_trainer.h"
+#include "extra/drill_frame_snapshot.h"
 #include "extra/frame_data.h"
 #include "extra/net_alloc.h"
 #include "main/game/body.h"
@@ -114,12 +115,13 @@ namespace extra {
     void timingMeterFrame()
     {
         TimingMeterNet* net = s_net;
-        if (net == NULL)
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (net == NULL || snap == NULL)
         {
             return;
         }
         u8 mode = main::settings().osd.timingMeter;
-        s32 f = game::trackerFrame();
+        s32 f = snap->frame;
         net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         net->debug.mode = mode;
 
@@ -135,18 +137,14 @@ namespace extra {
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || t->partner || t->cur.frame != f)
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || !ss.hasBody || ss.tracked->partner)
             {
                 continue;
             }
+            const game::Tracked* t = ss.tracked;
             int p = t->playerNo;
             if (p < 0 || p >= game::kMaxFighters)
-            {
-                continue;
-            }
-            game::Body body;
-            if (!game::readBody(t->fighter, body))
             {
                 continue;
             }
@@ -168,7 +166,7 @@ namespace extra {
                     in.jumpSquatLen = static_cast<s16>(mi.length);
                 }
             }
-            in.lCancelCounter = body.lCancel;
+            in.lCancelCounter = ss.body.lCancel;
             in.mode = mode;
             int evCount = t->eventCount < kTmMaxEvents ? static_cast<int>(t->eventCount) : kTmMaxEvents;
             in.eventCount = static_cast<u8>(evCount);
