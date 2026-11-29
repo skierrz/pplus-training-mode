@@ -27,6 +27,7 @@ namespace main {
     {
         int active = 0;
         int others = 0;
+        bool keepActive = keep >= 0 && keep < count && (enabled & (1u << keep)) != 0;
         for (int i = 0; i < count; i++)
         {
             if (!(enabled & (1u << i)))
@@ -36,23 +37,33 @@ namespace main {
             else
             {
                 active++;
-                others += i == keep ? 0 : chance[i];
+                if (i == keep)
+                {
+                    if (chance[i] > 100)
+                    {
+                        chance[i] = 100;
+                    }
+                }
+                else
+                {
+                    others += chance[i];
+                }
             }
         }
         if (active == 0)
         {
             return;
         }
-        int left = 100 - (keep >= 0 ? chance[keep] : 0);
+        int left = 100 - (keepActive ? chance[keep] : 0);
         int given = 0;
         int last = -1;
         for (int i = 0; i < count; i++)
         {
-            if (!(enabled & (1u << i)) || i == keep)
+            if (!(enabled & (1u << i)) || (keepActive && i == keep))
             {
                 continue;
             }
-            int n = keep >= 0 ? active - 1 : active;
+            int n = keepActive ? active - 1 : active;
             chance[i] = static_cast<u8>(others > 0 ? chance[i] * left / others : left / n);
             given += chance[i];
             last = i;
@@ -61,7 +72,7 @@ namespace main {
         {
             chance[last] = static_cast<u8>(chance[last] + left - given);
         }
-        else if (keep >= 0)
+        else if (keepActive)
         {
             chance[keep] = 100;
         }

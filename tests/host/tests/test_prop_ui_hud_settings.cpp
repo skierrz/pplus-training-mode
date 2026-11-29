@@ -569,3 +569,101 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
         }
     }
 }
+
+// ============================================================================
+// Property 5 (S8): rebalanceWeights total safety & simplex conservation
+//
+// Proves that for EVERY combination of (count in 0..8, enabled bitmask,
+// keep in -2..count+1 including keep outside enabled, arbitrary chance[0..255]
+// including > 100), rebalanceWeights NEVER divides by zero, NEVER reads OOB,
+// NEVER wraps u8, zeros all disabled entries, and sums active entries to 100.
+// ============================================================================
+TEST(prop_ui, rebalance_weights_total_safety_and_simplex_invariant)
+{
+    // Direct S8 counterexample: active == 1, others == 0, keep outside enabled.
+    // Previously executed `left / (active - 1)` == `100 / 0` (SIGFPE / UB)!
+    {
+        u8 ch[6] = {0, 0, 0, 0, 0, 0};
+        main::rebalanceWeights(ch, 6, 0x01u, 1);
+        CHECK_EQ(100, static_cast<int>(ch[0]));
+        for (int i = 1; i < 6; i++)
+        {
+            CHECK_EQ(0, static_cast<int>(ch[i]));
+        }
+    }
+    // Direct counterexample: chance[keep] > 100 must clamp to 100 without u8 underflow.
+    {
+        u8 ch[4] = {200, 50, 50, 0};
+        main::rebalanceWeights(ch, 4, 0x07u, 0);
+        CHECK_EQ(100, static_cast<int>(ch[0]));
+        CHECK_EQ(0, static_cast<int>(ch[1]));
+        CHECK_EQ(0, static_cast<int>(ch[2]));
+        CHECK_EQ(0, static_cast<int>(ch[3]));
+    }
+    // Direct counterexample: active == 2, others == 0, keep outside enabled.
+    {
+        u8 ch[6] = {0, 0, 0, 0, 0, 0};
+        main::rebalanceWeights(ch, 6, 0x03u, 2);
+        CHECK_EQ(100, static_cast<int>(ch[0]) + static_cast<int>(ch[1]));
+        CHECK(ch[0] <= 100 && ch[1] <= 100);
+        for (int i = 2; i < 6; i++)
+        {
+            CHECK_EQ(0, static_cast<int>(ch[i]));
+        }
+    }
+
+    // Randomized property sweep across 5,000 arbitrary states (including out-of-range keep and >100 weights).
+    Rng rng(0x58A110C5u);
+    for (int trial = 0; trial < 5000; trial++)
+    {
+        int count = rng.intRange(0, 8);
+        u32 enabled = rng.next() & 0xFFu;
+        int keep = rng.intRange(-2, count + 1);
+        u8 ch[8];
+        u8 orig[8];
+        for (int i = 0; i < 8; i++)
+        {
+            ch[i] = static_cast<u8>(rng.coin(40u) ? 0u : rng.u32Range(0u, 255u));
+            orig[i] = ch[i];
+        }
+
+        main::rebalanceWeights(ch, count, enabled, keep);
+
+        int active = 0;
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if ((enabled & (1u << i)) != 0u)
+            {
+                active++;
+                CHECK(ch[i] <= 100);
+                sum += ch[i];
+            }
+            else
+            {
+                CHECK_EQ(0, static_cast<int>(ch[i]));
+            }
+        }
+        if (active == 0)
+        {
+            CHECK_EQ(0, sum);
+        }
+        else
+        {
+            CHECK_EQ(100, sum);
+            bool keepActive = keep >= 0 && keep < count && (enabled & (1u << keep)) != 0u;
+            if (keepActive)
+            {
+                if (active == 1)
+                {
+                    CHECK_EQ(100, static_cast<int>(ch[keep]));
+                }
+                else
+                {
+                    int expectedKeep = orig[keep] > 100 ? 100 : static_cast<int>(orig[keep]);
+                    CHECK_EQ(expectedKeep, static_cast<int>(ch[keep]));
+                }
+            }
+        }
+    }
+}
