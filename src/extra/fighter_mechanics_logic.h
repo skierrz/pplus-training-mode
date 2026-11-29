@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "main/settings.h"
+#include "shared/game/status_ids.h"
 
 // Pure fighter-mechanics logic (no Brawl headers): maps FighterMechanicsSettings
 // fields to P+ 3.2.1 fighter work-variable operations, Dedede Waddle Toss
@@ -104,9 +105,6 @@ namespace extra {
         kVarLucasOffenseFlag = 0x2200006B,    // RA-Bit[107]
         kVarLucasOffenseConsume = 0x2200006C, // RA-Bit[108]
         kVarLucasOffenseProg = 0x1100003D,    // LA-Float[61], 0.0..120.0
-        kStatusAttackS4Start = 0x2A,
-        kStatusAttackS4Hold = 0x2B,
-        kStatusAttackS4 = 0x2C,
 
         // Squirtle (FitPokeZenigame.pac): Water Gun charge (0..60).
         kVarSquirtleWaterGun = 0x10000040, // LA-Basic[64]
@@ -407,7 +405,7 @@ namespace extra {
                 plan.customTier = 0;
             }
             else if (off == main::kOffenseCharged
-                     && (status < kStatusAttackS4Start || status > kStatusAttackS4))
+                     && (status < game::kStatusAttackS4Start || status > game::kStatusAttackS4))
             {
                 // FitLucas.pac 0x2df4c kills 0x1B0001 mid-smash; skip respawning until smash ends.
                 plan.customVisual = kVisLucasOffense;

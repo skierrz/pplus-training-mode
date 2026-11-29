@@ -4,41 +4,29 @@
 
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/fighter_input.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable on-ledge reversal / getup logic for Project+ 3.2.1.
 // Trigger design inspired by lil klon's PunchTraining On-Ledge reversal
 // (triggers on Cliff_Wait 0x75, never during Cliff_Catch 0x74 startup).
-// Status IDs verified against lib/BrawlHeaders/Brawl/Include/ft/fighter.h:135-143.
 namespace tm {
 namespace cpu {
-    enum {
-        kLedgeStatusCatchMove = 0x73, // Fighter::Status::Cliff_Catch_Move
-        kLedgeStatusCatch = 0x74,     // Fighter::Status::Cliff_Catch
-        kLedgeStatusWait = 0x75,      // Fighter::Status::Cliff_Wait
-        kLedgeStatusAttack = 0x76,    // Fighter::Status::Cliff_Attack
-        kLedgeStatusClimb = 0x77,     // Fighter::Status::Cliff_Climb
-        kLedgeStatusEscape = 0x78,    // Fighter::Status::Cliff_Escape
-        kLedgeStatusJump1 = 0x79,     // Fighter::Status::Cliff_Jump1
-        kLedgeStatusJump2 = 0x7A,     // Fighter::Status::Cliff_Jump2
-        kLedgeStatusJump3 = 0x7B      // Fighter::Status::Cliff_Jump3
-    };
-
     // True while hanging on the ledge before any ledge option executes.
     inline bool isCliffHoldStatus(int status)
     {
-        return status >= kLedgeStatusCatchMove && status <= kLedgeStatusWait;
+        return status >= game::kStatusCliffCatchMove && status <= game::kStatusCliffWait;
     }
 
     // True only on actionable Cliff_Wait frames (excludes Cliff_Catch startup).
     inline bool isCliffWaitStatus(int status)
     {
-        return status == kLedgeStatusWait;
+        return status == game::kStatusCliffWait;
     }
 
     // True while executing an on-stage ledge getup animation (Attack/Climb/Escape).
     inline bool isCliffGetupStatus(int status)
     {
-        return status >= kLedgeStatusAttack && status <= kLedgeStatusEscape;
+        return status >= game::kStatusCliffAttack && status <= game::kStatusCliffEscape;
     }
 
     struct LedgeState {

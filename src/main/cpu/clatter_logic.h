@@ -4,30 +4,15 @@
 
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/fighter_input.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable clatter / mash-rate engine for Project+ 3.2.1 non-grab
 // clatter states (Bury, Ice, FuraFura / Shield Break, and Sleep / DamageSong).
-// All status IDs verified against lib/BrawlHeaders/Brawl/Include/ft/fighter.h:
-//   FuraFura_Stand = 0x59, FuraFura = 0x5A, FuraFura_End = 0x5B (lines 109-111)
-//   Damage_Song_Start = 0x5C, Damage_Song = 0x5D, Damage_Song_End = 0x5E (lines 112-114)
-//   Bury = 0xC7, Bury_Wait = 0xC8, Bury_Jump = 0xC9 (lines 219-221)
-//   Ice = 0xCA, Ice_Jump = 0xCB (lines 222-223)
 // Clatter reduction is driven by soControllerModuleImpl::updateClatter
 // (sora_melee .text:0x00058488; stick clatter threshold param 3204 at 0x8076568C).
 namespace tm {
 namespace cpu {
     enum {
-        kClatterStatusFuraFuraStand = 0x59,
-        kClatterStatusFuraFura = 0x5A,
-        kClatterStatusFuraFuraEnd = 0x5B,
-        kClatterStatusDamageSongStart = 0x5C,
-        kClatterStatusDamageSong = 0x5D,
-        kClatterStatusDamageSongEnd = 0x5E,
-        kClatterStatusBury = 0xC7,
-        kClatterStatusBuryWait = 0xC8,
-        kClatterStatusBuryJump = 0xC9,
-        kClatterStatusIce = 0xCA,
-        kClatterStatusIceJump = 0xCB,
         kClatterChanceMedium = 40,
         kClatterChanceHigh = 65
     };
@@ -46,19 +31,19 @@ namespace cpu {
     // the exact frame escape succeeds.
     inline int clatterKind(int status)
     {
-        if (status == kClatterStatusBury || status == kClatterStatusBuryWait)
+        if (status == game::kStatusBury || status == game::kStatusBuryWait)
         {
             return kClatterBury;
         }
-        if (status == kClatterStatusIce)
+        if (status == game::kStatusIce)
         {
             return kClatterIce;
         }
-        if (status == kClatterStatusFuraFuraStand || status == kClatterStatusFuraFura)
+        if (status == game::kStatusFuraFuraStand || status == game::kStatusFuraFura)
         {
             return kClatterFuraFura;
         }
-        if (status == kClatterStatusDamageSongStart || status == kClatterStatusDamageSong)
+        if (status == game::kStatusDamageSongStart || status == game::kStatusDamageSong)
         {
             return kClatterSleep;
         }
@@ -72,8 +57,8 @@ namespace cpu {
 
     inline bool isClatterExitStatus(int status)
     {
-        return status == kClatterStatusBuryJump || status == kClatterStatusIceJump
-               || status == kClatterStatusFuraFuraEnd || status == kClatterStatusDamageSongEnd;
+        return status == game::kStatusBuryJump || status == game::kStatusIceJump
+               || status == game::kStatusFuraFuraEnd || status == game::kStatusDamageSongEnd;
     }
 
     // Per-frame mash probability (percent, 0..100) matching GrabEscape tiers.

@@ -40,7 +40,7 @@ namespace cpu {
         const float g = capped ? 0.0f : gravity;
         // In a damage status, the flight followed as the DI Display does.
         float kx = 0.0f, ky = 0.0f, accel = 0.0f, maxFall = 0.0f, gy = 0.0f;
-        const bool flying = v.status >= kStatusDamage && v.status <= kStatusDamageFall
+        const bool flying = v.status >= game::kStatusDamage && v.status <= game::kStatusDamageFall
                             && fallSpeeds(f, accel, maxFall, gy) && knockback(f, kx, ky);
         float kl = length(kx, ky);
         const float decay = param(kParamDecay, 0.051f);
@@ -87,7 +87,7 @@ namespace cpu {
     int Brain::framesToWall(int lead, float lift)
     {
         float kx = 0.0f, ky = 0.0f, accel = 0.0f, maxFall = 0.0f, gy = 0.0f;
-        if (!(v.status >= kStatusDamageFly && v.status <= kStatusDamageFall)
+        if (!(v.status >= game::kStatusDamageFly && v.status <= game::kStatusDamageFall)
             || !fallSpeeds(f, accel, maxFall, gy) || !knockback(f, kx, ky))
         {
             return -1;

@@ -5,6 +5,7 @@
 
 #include "extra/challenge_common_core.h"
 #include "extra/stage_geom_math.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Movement Flow Course core.
 // Dynamically computes a 4-gate movement sequence from StageGeometry:
@@ -22,17 +23,6 @@ namespace extra {
         kFlowGateCount = 4
     };
 
-    enum FlowCourseConst {
-        kFcStDash = 0x03,
-        kFcStRun = 0x04,
-        kFcStRunBrake = 0x05,
-        kFcStTurnDash = 0x07,
-        kFcStTurnRun = 0x08,
-        kFcStJumpSquat = 0x0A,
-        kFcStJump = 0x0B,
-        kFcStLandingFallSpecial = 0x19,
-        kFcStEscapeAir = 0x21
-    };
 
     struct FlowGate {
         float minX;
@@ -214,7 +204,7 @@ namespace extra {
 
         const u8 facing = (in.lr < 0.0f) ? 2u : 1u;
         const int evN = in.eventCount < kChallengeMaxEvents ? static_cast<int>(in.eventCount) : kChallengeMaxEvents;
-        u8 flags = (in.status == kFcStTurnDash) ? 1u : 0u; // bit0=turnDash, bit1=wl, bit2=rar
+        u8 flags = (in.status == game::kStatusTurnDash) ? 1u : 0u; // bit0=turnDash, bit1=wl, bit2=rar
 
         for (int k = 0; k < evN; k++)
         {
@@ -222,26 +212,26 @@ namespace extra {
             const s16 p = in.events[k].prev;
             switch (s)
             {
-            case kFcStTurnDash:
+            case game::kStatusTurnDash:
                 flags |= 1u;
                 st.sawEscapeAir = 0;
                 st.rarStage = 0;
                 break;
-            case kFcStEscapeAir:
+            case game::kStatusEscapeAir:
                 st.sawEscapeAir = 1;
                 st.rarStage = 0;
                 break;
-            case kFcStLandingFallSpecial:
-                if (p == kFcStEscapeAir || st.sawEscapeAir)
+            case game::kStatusLandingFallSpecial:
+                if (p == game::kStatusEscapeAir || st.sawEscapeAir)
                 {
                     flags |= 2u;
                 }
                 st.sawEscapeAir = 0;
                 st.rarStage = 0;
                 break;
-            case kFcStTurnRun:
+            case game::kStatusTurnRun:
                 st.sawEscapeAir = 0;
-                if (p == kFcStRun || (p == kFcStRunBrake && in.frame - st.lastRunFrame <= 4))
+                if (p == game::kStatusRun || (p == game::kStatusRunBrake && in.frame - st.lastRunFrame <= 4))
                 {
                     st.rarStage = 1;
                     st.rarRunFacing = st.prevFacing ? st.prevFacing : static_cast<u8>(3u - facing);
@@ -251,13 +241,13 @@ namespace extra {
                     st.rarStage = 0;
                 }
                 break;
-            case kFcStJumpSquat:
+            case game::kStatusJumpSquat:
                 st.sawEscapeAir = 0;
-                st.rarStage = (p == kFcStTurnRun && st.rarStage == 1) ? 2 : 0;
+                st.rarStage = (p == game::kStatusTurnRun && st.rarStage == 1) ? 2 : 0;
                 break;
-            case kFcStJump:
+            case game::kStatusJump:
                 st.sawEscapeAir = 0;
-                if (p == kFcStJumpSquat && st.rarStage == 2 && facing != st.rarRunFacing)
+                if (p == game::kStatusJumpSquat && st.rarStage == 2 && facing != st.rarRunFacing)
                 {
                     flags |= 4u;
                 }
@@ -269,11 +259,11 @@ namespace extra {
                 break;
             }
         }
-        if (in.status == kFcStEscapeAir)
+        if (in.status == game::kStatusEscapeAir)
         {
             st.sawEscapeAir = 1;
         }
-        else if (!in.airborne && in.status != kFcStLandingFallSpecial)
+        else if (!in.airborne && in.status != game::kStatusLandingFallSpecial)
         {
             st.sawEscapeAir = 0;
         }
@@ -286,7 +276,7 @@ namespace extra {
         {
             if (g == kFlowGateDashDance)
             {
-                if (chInRange(in.status, kFcStDash, kFcStRun))
+                if (chInRange(in.status, game::kStatusDash, game::kStatusRun))
                 {
                     st.dashDirs |= facing;
                 }
@@ -294,7 +284,7 @@ namespace extra {
             }
             else if (g == kFlowGateEdgeBurst)
             {
-                hit = !in.airborne && (in.vx * in.vx >= 0.49f || chInRange(in.status, kFcStDash, kFcStRun) || in.status == kFcStLandingFallSpecial);
+                hit = !in.airborne && (in.vx * in.vx >= 0.49f || chInRange(in.status, game::kStatusDash, game::kStatusRun) || in.status == game::kStatusLandingFallSpecial);
             }
             else
             {
@@ -310,7 +300,7 @@ namespace extra {
                 st.courseStartFrame = in.frame;
                 st.gateStartFrame = in.frame;
             }
-            st.out.splitFrames[g] = chClampU16(in.frame - st.gateStartFrame, 1);
+            st.out.splitFrames[g] = math::clampU16(in.frame - st.gateStartFrame, 1);
             st.gateStartFrame = in.frame;
             st.gateAdvancedThisFrame = 1;
             st.rarStage = 0;
@@ -341,7 +331,7 @@ namespace extra {
             fcSetTarget(st);
         }
 
-        if (in.status == kFcStRun)
+        if (in.status == game::kStatusRun)
         {
             st.lastRunFrame = in.frame;
         }

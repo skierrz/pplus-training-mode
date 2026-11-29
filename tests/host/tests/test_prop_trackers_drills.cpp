@@ -319,16 +319,16 @@ TEST(prop_trackers, drills_wavedash_ledgedash_float_and_practice_config)
 
         // Grab & hang on ledge.
         in.frame = f++;
-        in.status = extra::kLedgeStCliffCatch;
+        in.status = game::kStatusCliffCatch;
         in.xluFrames = xlu;
         in.eventCount = 1;
-        in.events[0].status = extra::kLedgeStCliffCatch;
+        in.events[0].status = game::kStatusCliffCatch;
         extra::ledgeCoreStep(ls, in);
 
         for (int k = 0; k < waitF; k++)
         {
             in.frame = f++;
-            in.status = extra::kLedgeStCliffWait;
+            in.status = game::kStatusCliffWait;
             in.xluFrames = xlu > 0 ? xlu-- : 0;
             in.eventCount = 0;
             extra::ledgeCoreStep(ls, in);
@@ -337,7 +337,7 @@ TEST(prop_trackers, drills_wavedash_ledgedash_float_and_practice_config)
         for (int k = 0; k < fallF; k++)
         {
             in.frame = f++;
-            in.status = extra::kLedgeStFall;
+            in.status = game::kStatusFall;
             in.airborne = 1;
             in.xluFrames = xlu > 0 ? xlu-- : 0;
             in.eventCount = 0;
@@ -347,7 +347,7 @@ TEST(prop_trackers, drills_wavedash_ledgedash_float_and_practice_config)
         for (int k = 0; k < jumpF; k++)
         {
             in.frame = f++;
-            in.status = extra::kLedgeStJumpAerial;
+            in.status = game::kStatusJumpAerial;
             in.airborne = 1;
             in.xluFrames = xlu > 0 ? xlu-- : 0;
             in.eventCount = 0;
@@ -357,30 +357,30 @@ TEST(prop_trackers, drills_wavedash_ledgedash_float_and_practice_config)
         for (int k = 0; k < dodgeAirF; k++)
         {
             in.frame = f++;
-            in.status = extra::kLedgeStEscapeAir;
+            in.status = game::kStatusEscapeAir;
             in.airborne = 1;
             in.xluFrames = xlu > 0 ? xlu-- : 0;
             in.eventCount = (k == 0) ? 1 : 0;
-            in.events[0].status = extra::kLedgeStEscapeAir;
+            in.events[0].status = game::kStatusEscapeAir;
             extra::ledgeCoreStep(ls, in);
         }
         // Frame 1 of LandingFallSpecial: even if actionable == 1 (B29 leak on horizontal
         // same-frame EscapeAir -> LandingFallSpecial!), MUST NOT fire GALINT yet!
         in.frame = f++;
-        in.status = extra::kLedgeStLandingFallSpecial;
+        in.status = game::kStatusLandingFallSpecial;
         in.airborne = 0;
         in.actionable = 1; // Adversarial B29 leak simulation!
         in.xluFrames = xlu > 0 ? xlu-- : 0;
         if (dodgeAirF == 0)
         {
             in.eventCount = 2;
-            in.events[0].status = extra::kLedgeStEscapeAir;
-            in.events[1].status = extra::kLedgeStLandingFallSpecial;
+            in.events[0].status = game::kStatusEscapeAir;
+            in.events[1].status = game::kStatusLandingFallSpecial;
         }
         else
         {
             in.eventCount = 1;
-            in.events[0].status = extra::kLedgeStLandingFallSpecial;
+            in.events[0].status = game::kStatusLandingFallSpecial;
         }
         u16 attemptsBefore = ls.stats.attempts;
         extra::ledgeCoreStep(ls, in);
@@ -390,7 +390,7 @@ TEST(prop_trackers, drills_wavedash_ledgedash_float_and_practice_config)
         for (int k = 1; k < landLag; k++)
         {
             in.frame = f++;
-            in.status = extra::kLedgeStLandingFallSpecial;
+            in.status = game::kStatusLandingFallSpecial;
             in.airborne = 0;
             in.actionable = 0;
             in.xluFrames = xlu > 0 ? xlu-- : 0;

@@ -130,30 +130,30 @@ TEST(stage4a_pplus_tech, rar_frame_perfect_bair_and_momentum_retention)
     rarReset(st);
 
     // Frame 10: Run right at vx = +2.0, lr = +1.
-    CHECK(!rarStep(st, makeRarFrame(10, kRarStatusRun, 1.0f, 2.0f)));
+    CHECK(!rarStep(st, makeRarFrame(10, tm::game::kStatusRun, 1.0f, 2.0f)));
 
     // Frame 11: Run (0x04) -> Turn_Run (0x08).
-    RarFrameInput f11 = makeRarFrame(11, kRarStatusTurnRun, -1.0f, 1.8f);
-    addRarEv(f11, kRarStatusRun, kRarStatusTurnRun);
+    RarFrameInput f11 = makeRarFrame(11, tm::game::kStatusTurnRun, -1.0f, 1.8f);
+    addRarEv(f11, tm::game::kStatusRun, tm::game::kStatusTurnRun);
     CHECK(!rarStep(st, f11));
 
     // Frame 12: Turn_Run (0x08) -> Jump_Squat (0x0A) after 1 frame (frame-perfect).
-    RarFrameInput f12 = makeRarFrame(12, kRarStatusJumpSquat, -1.0f, 1.6f);
-    addRarEv(f12, kRarStatusTurnRun, kRarStatusJumpSquat);
+    RarFrameInput f12 = makeRarFrame(12, tm::game::kStatusJumpSquat, -1.0f, 1.6f);
+    addRarEv(f12, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     CHECK(!rarStep(st, f12));
 
     // Frames 13-14: remaining Jump_Squat frames.
-    CHECK(!rarStep(st, makeRarFrame(13, kRarStatusJumpSquat, -1.0f, 1.5f)));
-    CHECK(!rarStep(st, makeRarFrame(14, kRarStatusJumpSquat, -1.0f, 1.5f)));
+    CHECK(!rarStep(st, makeRarFrame(13, tm::game::kStatusJumpSquat, -1.0f, 1.5f)));
+    CHECK(!rarStep(st, makeRarFrame(14, tm::game::kStatusJumpSquat, -1.0f, 1.5f)));
 
     // Frame 15: Jump_Squat (0x0A) -> Jump (0x0B) facing left (-1) with vx = +1.6 (backward!).
-    RarFrameInput f15 = makeRarFrame(15, kRarStatusJump, -1.0f, 1.6f, 1);
-    addRarEv(f15, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput f15 = makeRarFrame(15, tm::game::kStatusJump, -1.0f, 1.6f, 1);
+    addRarEv(f15, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     CHECK(!rarStep(st, f15));
 
     // Frame 16: Jump (0x0B) -> Attack_Air (0x33) with motionKind == Attack_Air_B (0x64).
-    RarFrameInput f16 = makeRarFrame(16, kRarStatusAttackAir, -1.0f, 1.55f, 1, kRarMotionAttackAirB);
-    addRarEv(f16, kRarStatusJump, kRarStatusAttackAir);
+    RarFrameInput f16 = makeRarFrame(16, tm::game::kStatusAttackAir, -1.0f, 1.55f, 1, kRarMotionAttackAirB);
+    addRarEv(f16, tm::game::kStatusJump, tm::game::kStatusAttackAir);
     CHECK(rarStep(st, f16));
 
     CHECK_EQ(static_cast<int>(kRarSuccessBair), static_cast<int>(st.last.outcome));
@@ -171,20 +171,20 @@ TEST(stage4a_pplus_tech, rar_jump_only_wrong_aerial_no_flip_and_walk_turn)
     rarReset(st);
 
     // 1. kRarSuccessJumpOnly: 3 frames in Turn_Run, reversed jump, lands without aerial.
-    rarStep(st, makeRarFrame(1, kRarStatusRun, 1.0f, 2.0f));
-    RarFrameInput tr = makeRarFrame(2, kRarStatusTurnRun, -1.0f, 1.7f);
-    addRarEv(tr, kRarStatusRun, kRarStatusTurnRun);
+    rarStep(st, makeRarFrame(1, tm::game::kStatusRun, 1.0f, 2.0f));
+    RarFrameInput tr = makeRarFrame(2, tm::game::kStatusTurnRun, -1.0f, 1.7f);
+    addRarEv(tr, tm::game::kStatusRun, tm::game::kStatusTurnRun);
     rarStep(st, tr);
-    rarStep(st, makeRarFrame(3, kRarStatusTurnRun, -1.0f, 1.5f));
-    rarStep(st, makeRarFrame(4, kRarStatusTurnRun, -1.0f, 1.3f));
-    RarFrameInput js = makeRarFrame(5, kRarStatusJumpSquat, -1.0f, 1.2f);
-    addRarEv(js, kRarStatusTurnRun, kRarStatusJumpSquat);
+    rarStep(st, makeRarFrame(3, tm::game::kStatusTurnRun, -1.0f, 1.5f));
+    rarStep(st, makeRarFrame(4, tm::game::kStatusTurnRun, -1.0f, 1.3f));
+    RarFrameInput js = makeRarFrame(5, tm::game::kStatusJumpSquat, -1.0f, 1.2f);
+    addRarEv(js, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     rarStep(st, js);
-    RarFrameInput jp = makeRarFrame(8, kRarStatusJump, -1.0f, 1.2f, 1);
-    addRarEv(jp, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp = makeRarFrame(8, tm::game::kStatusJump, -1.0f, 1.2f, 1);
+    addRarEv(jp, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     rarStep(st, jp);
     RarFrameInput land = makeRarFrame(20, 0x16, -1.0f, 0.0f, 0);
-    addRarEv(land, kRarStatusFall, 0x16);
+    addRarEv(land, tm::game::kStatusFall, 0x16);
     CHECK(rarStep(st, land));
     CHECK_EQ(static_cast<int>(kRarSuccessJumpOnly), static_cast<int>(st.last.outcome));
     CHECK_EQ(3, static_cast<int>(st.last.turnRunFrames));
@@ -192,18 +192,18 @@ TEST(stage4a_pplus_tech, rar_jump_only_wrong_aerial_no_flip_and_walk_turn)
     CHECK_EQ(1u, st.successJumpOnlyCount);
 
     // 2. kRarFailWrongAerial: reversed jump followed by Fair (motionKind 0x63 != 0x64).
-    rarStep(st, makeRarFrame(30, kRarStatusRun, -1.0f, -2.0f));
-    RarFrameInput tr2 = makeRarFrame(31, kRarStatusTurnRun, 1.0f, -1.8f);
-    addRarEv(tr2, kRarStatusRun, kRarStatusTurnRun);
+    rarStep(st, makeRarFrame(30, tm::game::kStatusRun, -1.0f, -2.0f));
+    RarFrameInput tr2 = makeRarFrame(31, tm::game::kStatusTurnRun, 1.0f, -1.8f);
+    addRarEv(tr2, tm::game::kStatusRun, tm::game::kStatusTurnRun);
     rarStep(st, tr2);
-    RarFrameInput js2 = makeRarFrame(32, kRarStatusJumpSquat, 1.0f, -1.7f);
-    addRarEv(js2, kRarStatusTurnRun, kRarStatusJumpSquat);
+    RarFrameInput js2 = makeRarFrame(32, tm::game::kStatusJumpSquat, 1.0f, -1.7f);
+    addRarEv(js2, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     rarStep(st, js2);
-    RarFrameInput jp2 = makeRarFrame(35, kRarStatusJump, 1.0f, -1.5f, 1);
-    addRarEv(jp2, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp2 = makeRarFrame(35, tm::game::kStatusJump, 1.0f, -1.5f, 1);
+    addRarEv(jp2, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     rarStep(st, jp2);
-    RarFrameInput fair = makeRarFrame(35, kRarStatusAttackAir, 1.0f, -1.5f, 1, 0x63);
-    addRarEv(fair, kRarStatusJump, kRarStatusAttackAir);
+    RarFrameInput fair = makeRarFrame(35, tm::game::kStatusAttackAir, 1.0f, -1.5f, 1, 0x63);
+    addRarEv(fair, tm::game::kStatusJump, tm::game::kStatusAttackAir);
     // Test frame-1 aerial on frame 36 (delay 2) vs same-frame.
     fair.frame = 36;
     CHECK(rarStep(st, fair));
@@ -212,25 +212,25 @@ TEST(stage4a_pplus_tech, rar_jump_only_wrong_aerial_no_flip_and_walk_turn)
     CHECK_NEAR(0.75f, st.last.momentumRetained, 0.001);
 
     // 3. kRarFailNoFlip: jumped straight from Run still facing run direction.
-    rarStep(st, makeRarFrame(50, kRarStatusRun, 1.0f, 2.0f));
-    RarFrameInput js3 = makeRarFrame(51, kRarStatusJumpSquat, 1.0f, 1.9f);
-    addRarEv(js3, kRarStatusRun, kRarStatusJumpSquat);
+    rarStep(st, makeRarFrame(50, tm::game::kStatusRun, 1.0f, 2.0f));
+    RarFrameInput js3 = makeRarFrame(51, tm::game::kStatusJumpSquat, 1.0f, 1.9f);
+    addRarEv(js3, tm::game::kStatusRun, tm::game::kStatusJumpSquat);
     rarStep(st, js3);
-    RarFrameInput jp3 = makeRarFrame(54, kRarStatusJump, 1.0f, 1.8f, 1);
-    addRarEv(jp3, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp3 = makeRarFrame(54, tm::game::kStatusJump, 1.0f, 1.8f, 1);
+    addRarEv(jp3, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     CHECK(rarStep(st, jp3));
     CHECK_EQ(static_cast<int>(kRarFailNoFlip), static_cast<int>(st.last.outcome));
 
     // 4. kRarFailWalkTurn: entered standing Turn (0x06) instead of Turn_Run (0x08).
-    rarStep(st, makeRarFrame(60, kRarStatusRun, 1.0f, 2.0f));
-    RarFrameInput wt = makeRarFrame(61, kRarStatusTurn, -1.0f, 0.2f);
-    addRarEv(wt, kRarStatusRunBrake, kRarStatusTurn);
+    rarStep(st, makeRarFrame(60, tm::game::kStatusRun, 1.0f, 2.0f));
+    RarFrameInput wt = makeRarFrame(61, tm::game::kStatusTurn, -1.0f, 0.2f);
+    addRarEv(wt, tm::game::kStatusRunBrake, tm::game::kStatusTurn);
     rarStep(st, wt);
-    RarFrameInput js4 = makeRarFrame(62, kRarStatusJumpSquat, -1.0f, 0.1f);
-    addRarEv(js4, kRarStatusTurn, kRarStatusJumpSquat);
+    RarFrameInput js4 = makeRarFrame(62, tm::game::kStatusJumpSquat, -1.0f, 0.1f);
+    addRarEv(js4, tm::game::kStatusTurn, tm::game::kStatusJumpSquat);
     rarStep(st, js4);
-    RarFrameInput jp4 = makeRarFrame(65, kRarStatusJump, -1.0f, 0.1f, 1);
-    addRarEv(jp4, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp4 = makeRarFrame(65, tm::game::kStatusJump, -1.0f, 0.1f, 1);
+    addRarEv(jp4, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     CHECK(rarStep(st, jp4));
     CHECK_EQ(static_cast<int>(kRarFailWalkTurn), static_cast<int>(st.last.outcome));
 }
@@ -245,14 +245,14 @@ TEST(stage4a_pplus_tech, dacus_whiff_frame2_frame3_and_slide_distance)
     dacusReset(st);
 
     // Whiff Frame 2 DACUS: da on frame 10, 0x26 -> 0x30 on frame 11.
-    DacusFrameInput f10 = makeDacusFrame(10, kDacusStatusAttackDash, 0.0f, 1.5f);
+    DacusFrameInput f10 = makeDacusFrame(10, tm::game::kStatusAttackDash, 0.0f, 1.5f);
     f10.hasLiveRaBasic1 = 1;
     f10.raBasic1 = 1;
-    addDacusEv(f10, 0x03, kDacusStatusAttackDash);
+    addDacusEv(f10, 0x03, tm::game::kStatusAttackDash);
     CHECK(!dacusStep(st, f10));
 
-    DacusFrameInput f11 = makeDacusFrame(11, kDacusStatusAttackHi4Start, 2.5f, 2.5f);
-    addDacusEv(f11, kDacusStatusAttackDash, kDacusStatusAttackHi4Start);
+    DacusFrameInput f11 = makeDacusFrame(11, tm::game::kStatusAttackHi4Start, 2.5f, 2.5f);
+    addDacusEv(f11, tm::game::kStatusAttackDash, tm::game::kStatusAttackHi4Start);
     CHECK(dacusStep(st, f11));
     CHECK_EQ(static_cast<int>(kDacusSuccess), static_cast<int>(st.last.outcome));
     CHECK_EQ(2, static_cast<int>(st.last.rawDashFrame));
@@ -261,25 +261,25 @@ TEST(stage4a_pplus_tech, dacus_whiff_frame2_frame3_and_slide_distance)
     CHECK_NEAR(2.5f, st.last.vxCarry, 0.001);
 
     // Slide continues through 0x30 / 0x31 / 0x32 (x goes 2.5 -> 5.0 -> 8.2 -> 10.5).
-    dacusStep(st, makeDacusFrame(12, kDacusStatusAttackHi4Start, 5.0f, 2.5f));
-    dacusStep(st, makeDacusFrame(13, kDacusStatusAttackHi4Hold, 8.2f, 3.2f));
-    dacusStep(st, makeDacusFrame(14, kDacusStatusAttackHi4, 10.5f, 2.3f));
+    dacusStep(st, makeDacusFrame(12, tm::game::kStatusAttackHi4Start, 5.0f, 2.5f));
+    dacusStep(st, makeDacusFrame(13, tm::game::kStatusAttackHi4Hold, 8.2f, 3.2f));
+    dacusStep(st, makeDacusFrame(14, tm::game::kStatusAttackHi4, 10.5f, 2.3f));
     CHECK_NEAR(10.5f, st.last.slideDistance, 0.01);
 
     // Whiff Frame 3 DACUS: da on frame 30, stays in 0x26 frame 31, cancels on frame 32.
-    DacusFrameInput f30 = makeDacusFrame(30, kDacusStatusAttackDash, 0.0f, 1.4f);
+    DacusFrameInput f30 = makeDacusFrame(30, tm::game::kStatusAttackDash, 0.0f, 1.4f);
     f30.hasLiveRaBasic1 = 1;
     f30.raBasic1 = 1;
-    addDacusEv(f30, 0x03, kDacusStatusAttackDash);
+    addDacusEv(f30, 0x03, tm::game::kStatusAttackDash);
     dacusStep(st, f30);
 
-    DacusFrameInput f31 = makeDacusFrame(31, kDacusStatusAttackDash, 1.5f, 1.5f);
+    DacusFrameInput f31 = makeDacusFrame(31, tm::game::kStatusAttackDash, 1.5f, 1.5f);
     f31.hasLiveRaBasic1 = 1;
     f31.raBasic1 = 2;
     dacusStep(st, f31);
 
-    DacusFrameInput f32 = makeDacusFrame(32, kDacusStatusAttackHi4Start, 3.8f, 2.3f);
-    addDacusEv(f32, kDacusStatusAttackDash, kDacusStatusAttackHi4Start);
+    DacusFrameInput f32 = makeDacusFrame(32, tm::game::kStatusAttackHi4Start, 3.8f, 2.3f);
+    addDacusEv(f32, tm::game::kStatusAttackDash, tm::game::kStatusAttackHi4Start);
     CHECK(dacusStep(st, f32));
     CHECK_EQ(static_cast<int>(kDacusSuccess), static_cast<int>(st.last.outcome));
     CHECK_EQ(3, static_cast<int>(st.last.rawDashFrame));
@@ -297,27 +297,27 @@ TEST(stage4a_pplus_tech, dacus_sonic_gatling_hitlag_freeze_up_to_raw_frame_7)
     //   f11 (f2, hits!): hitlag=5, RA-Basic[1]=2
     //   f12..f15 (f3..f6): hitlag=4,3,2,1, RA-Basic[1] frozen at 2
     //   f16 (f7, post_hitlag_f1): cancels 0x26 -> 0x30! rawDashFrame=7, nonHitlagDashFrame=3, gatling=1.
-    DacusFrameInput f10 = makeDacusFrame(10, kDacusStatusAttackDash, 0.0f, 1.6f, 0, 0);
+    DacusFrameInput f10 = makeDacusFrame(10, tm::game::kStatusAttackDash, 0.0f, 1.6f, 0, 0);
     f10.hasLiveRaBasic1 = 1;
     f10.raBasic1 = 1;
-    addDacusEv(f10, 0x03, kDacusStatusAttackDash);
+    addDacusEv(f10, 0x03, tm::game::kStatusAttackDash);
     dacusStep(st, f10);
 
-    DacusFrameInput f11 = makeDacusFrame(11, kDacusStatusAttackDash, 1.6f, 1.6f, 5, 0);
+    DacusFrameInput f11 = makeDacusFrame(11, tm::game::kStatusAttackDash, 1.6f, 1.6f, 5, 0);
     f11.hasLiveRaBasic1 = 1;
     f11.raBasic1 = 2;
     dacusStep(st, f11);
 
     for (int k = 0; k < 4; k++)
     {
-        DacusFrameInput fh = makeDacusFrame(12 + k, kDacusStatusAttackDash, 1.6f, 0.0f, 4 - k, 5 - k);
+        DacusFrameInput fh = makeDacusFrame(12 + k, tm::game::kStatusAttackDash, 1.6f, 0.0f, 4 - k, 5 - k);
         fh.hasLiveRaBasic1 = 1;
         fh.raBasic1 = 2;
         dacusStep(st, fh);
     }
 
-    DacusFrameInput f16 = makeDacusFrame(16, kDacusStatusAttackHi4Start, 3.2f, 1.6f, 0, 1);
-    addDacusEv(f16, kDacusStatusAttackDash, kDacusStatusAttackHi4Start);
+    DacusFrameInput f16 = makeDacusFrame(16, tm::game::kStatusAttackHi4Start, 3.2f, 1.6f, 0, 1);
+    addDacusEv(f16, tm::game::kStatusAttackDash, tm::game::kStatusAttackHi4Start);
     CHECK(dacusStep(st, f16));
     CHECK_EQ(static_cast<int>(kDacusSuccessGatling), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.gatling));
@@ -331,13 +331,13 @@ TEST(stage4a_pplus_tech, dacus_sonic_gatling_hitlag_freeze_up_to_raw_frame_7)
     dacusStep(st, f11);
     for (int k = 0; k < 3; k++)
     {
-        DacusFrameInput fh = makeDacusFrame(12 + k, kDacusStatusAttackDash, 1.6f, 0.0f, 4 - k, 5 - k);
+        DacusFrameInput fh = makeDacusFrame(12 + k, tm::game::kStatusAttackDash, 1.6f, 0.0f, 4 - k, 5 - k);
         fh.hasLiveRaBasic1 = 1;
         fh.raBasic1 = 2;
         dacusStep(st, fh);
     }
-    DacusFrameInput f15Cancel = makeDacusFrame(15, kDacusStatusAttackHi4Start, 3.0f, 1.4f, 0, 2);
-    addDacusEv(f15Cancel, kDacusStatusAttackDash, kDacusStatusAttackHi4Start);
+    DacusFrameInput f15Cancel = makeDacusFrame(15, tm::game::kStatusAttackHi4Start, 3.0f, 1.4f, 0, 2);
+    addDacusEv(f15Cancel, tm::game::kStatusAttackDash, tm::game::kStatusAttackHi4Start);
     CHECK(dacusStep(st, f15Cancel));
     CHECK_EQ(static_cast<int>(kDacusSuccessGatling), static_cast<int>(st.last.outcome));
     CHECK_EQ(6, static_cast<int>(st.last.rawDashFrame));
@@ -351,23 +351,23 @@ TEST(stage4a_pplus_tech, dacus_miss_late_and_jump_cancel)
     dacusReset(st);
 
     // Late miss: Up + Attack pressed on RA-Basic[1] == 4 (1f late).
-    DacusFrameInput f1 = makeDacusFrame(1, kDacusStatusAttackDash, 0.0f, 1.2f);
+    DacusFrameInput f1 = makeDacusFrame(1, tm::game::kStatusAttackDash, 0.0f, 1.2f);
     f1.hasLiveRaBasic1 = 1;
     f1.raBasic1 = 1;
-    addDacusEv(f1, 0x03, kDacusStatusAttackDash);
+    addDacusEv(f1, 0x03, tm::game::kStatusAttackDash);
     dacusStep(st, f1);
 
-    DacusFrameInput f2 = makeDacusFrame(2, kDacusStatusAttackDash, 1.2f, 1.2f);
+    DacusFrameInput f2 = makeDacusFrame(2, tm::game::kStatusAttackDash, 1.2f, 1.2f);
     f2.hasLiveRaBasic1 = 1;
     f2.raBasic1 = 2;
     dacusStep(st, f2);
 
-    DacusFrameInput f3 = makeDacusFrame(3, kDacusStatusAttackDash, 2.4f, 1.2f);
+    DacusFrameInput f3 = makeDacusFrame(3, tm::game::kStatusAttackDash, 2.4f, 1.2f);
     f3.hasLiveRaBasic1 = 1;
     f3.raBasic1 = 3;
     dacusStep(st, f3);
 
-    DacusFrameInput f4 = makeDacusFrame(4, kDacusStatusAttackDash, 3.6f, 1.2f);
+    DacusFrameInput f4 = makeDacusFrame(4, tm::game::kStatusAttackDash, 3.6f, 1.2f);
     f4.hasLiveRaBasic1 = 1;
     f4.raBasic1 = 4;
     f4.stickY = 0.90f;
@@ -378,8 +378,8 @@ TEST(stage4a_pplus_tech, dacus_miss_late_and_jump_cancel)
     CHECK_EQ(4, static_cast<int>(st.last.nonHitlagDashFrame));
 
     // Jump-Cancel Up-Smash miss: Jump_Squat (0x0A) -> Attack_Hi4_Start (0x30).
-    DacusFrameInput jc = makeDacusFrame(20, kDacusStatusAttackHi4Start, 5.0f, 1.1f);
-    addDacusEv(jc, kDacusStatusJumpSquat, kDacusStatusAttackHi4Start);
+    DacusFrameInput jc = makeDacusFrame(20, tm::game::kStatusAttackHi4Start, 5.0f, 1.1f);
+    addDacusEv(jc, tm::game::kStatusJumpSquat, tm::game::kStatusAttackHi4Start);
     CHECK(dacusStep(st, jc));
     CHECK_EQ(static_cast<int>(kDacusMissJumpCancel), static_cast<int>(st.last.outcome));
 }
@@ -506,15 +506,15 @@ TEST(stage4a_pplus_tech, footstool_grounded_airborne_tech_lock_and_taunt_lockout
     CHECK_EQ(1u, st.failLockoutCount);
 
     // 2. Grounded shorthop footstool (Tread_Jump 0x6D + RA-Bit[6], victim Tread_Damage 0x6E).
-    FootstoolAgtFrameInput gnd = makeFaFrame(35, 0, kFaStatusTreadJump, 1);
+    FootstoolAgtFrameInput gnd = makeFaFrame(35, 0, tm::game::kStatusTreadJump, 1);
     gnd.x = 12.0f;
     gnd.y = 14.0f;
     gnd.laBasic82 = 25;
     gnd.statusFlags0 = kFaShortHopFlagBit;
-    addFaEv(gnd, 0x0E, kFaStatusTreadJump, kFaShortHopFlagBit);
+    addFaEv(gnd, 0x0E, tm::game::kStatusTreadJump, kFaShortHopFlagBit);
     gnd.opponentCount = 1;
     gnd.opponents[0].slot = 2;
-    gnd.opponents[0].status = kFaStatusTreadDamage;
+    gnd.opponents[0].status = tm::game::kStatusTreadDamage;
     gnd.opponents[0].x = 12.0f;
     gnd.opponents[0].y = 0.0f;
     footstoolAgtStep(st, gnd);
@@ -524,14 +524,14 @@ TEST(stage4a_pplus_tech, footstool_grounded_airborne_tech_lock_and_taunt_lockout
     CHECK_EQ(1u, st.footstoolCount);
 
     // 3. Airborne footstool -> victim misses tech (Tread_Fall 0x71 -> Down 0x4A) -> attacker hits = Footstool Lock!
-    FootstoolAgtFrameInput airFs = makeFaFrame(60, 0, kFaStatusTreadJump, 1);
+    FootstoolAgtFrameInput airFs = makeFaFrame(60, 0, tm::game::kStatusTreadJump, 1);
     airFs.x = 20.0f;
     airFs.y = 22.0f;
     airFs.laBasic82 = 25;
-    addFaEv(airFs, 0x0E, kFaStatusTreadJump);
+    addFaEv(airFs, 0x0E, tm::game::kStatusTreadJump);
     airFs.opponentCount = 1;
     airFs.opponents[0].slot = 3;
-    airFs.opponents[0].status = kFaStatusTreadDamageAir;
+    airFs.opponents[0].status = tm::game::kStatusTreadDamageAir;
     airFs.opponents[0].airborne = 1;
     airFs.opponents[0].x = 20.0f;
     airFs.opponents[0].y = 14.0f;
@@ -543,10 +543,10 @@ TEST(stage4a_pplus_tech, footstool_grounded_airborne_tech_lock_and_taunt_lockout
     FootstoolAgtFrameInput missTech = makeFaFrame(75, 0, 0x0E, 1);
     missTech.opponentCount = 1;
     missTech.opponents[0].slot = 3;
-    missTech.opponents[0].status = kFaStatusDown;
+    missTech.opponents[0].status = tm::game::kStatusDown;
     missTech.opponents[0].eventCount = 1;
-    missTech.opponents[0].events[0].prev = kFaStatusTreadFall;
-    missTech.opponents[0].events[0].status = kFaStatusDown;
+    missTech.opponents[0].events[0].prev = tm::game::kStatusTreadFall;
+    missTech.opponents[0].events[0].status = tm::game::kStatusDown;
     footstoolAgtStep(st, missTech);
     CHECK_EQ(1, static_cast<int>(st.lastFootstool.victimMissedTech));
     CHECK_EQ(0, static_cast<int>(st.lastFootstool.victimTeched));
@@ -557,7 +557,7 @@ TEST(stage4a_pplus_tech, footstool_grounded_airborne_tech_lock_and_taunt_lockout
     lockHit.hitDealtTarget = 3;
     lockHit.opponentCount = 1;
     lockHit.opponents[0].slot = 3;
-    lockHit.opponents[0].status = kFaStatusDownDamage;
+    lockHit.opponents[0].status = tm::game::kStatusDownDamage;
     lockHit.opponents[0].hitReceived = 1;
     lockHit.opponents[0].lastReceivedOther = 0;
     footstoolAgtStep(st, lockHit);
@@ -565,20 +565,20 @@ TEST(stage4a_pplus_tech, footstool_grounded_airborne_tech_lock_and_taunt_lockout
     CHECK_EQ(1u, st.lockCount);
 
     // 4. Airborne footstool where victim techs ground impact (0x71 -> Passive 0x60).
-    FootstoolAgtFrameInput airFs2 = makeFaFrame(120, 0, kFaStatusTreadJump, 1);
+    FootstoolAgtFrameInput airFs2 = makeFaFrame(120, 0, tm::game::kStatusTreadJump, 1);
     airFs2.laBasic82 = 30;
-    addFaEv(airFs2, 0x0E, kFaStatusTreadJump);
+    addFaEv(airFs2, 0x0E, tm::game::kStatusTreadJump);
     airFs2.opponentCount = 1;
     airFs2.opponents[0].slot = 1;
-    airFs2.opponents[0].status = kFaStatusTreadDamageAir;
+    airFs2.opponents[0].status = tm::game::kStatusTreadDamageAir;
     footstoolAgtStep(st, airFs2);
     FootstoolAgtFrameInput teched = makeFaFrame(135, 0, 0x0E, 1);
     teched.opponentCount = 1;
     teched.opponents[0].slot = 1;
-    teched.opponents[0].status = kFaStatusPassive;
+    teched.opponents[0].status = tm::game::kStatusPassive;
     teched.opponents[0].eventCount = 1;
-    teched.opponents[0].events[0].prev = kFaStatusTreadFall;
-    teched.opponents[0].events[0].status = kFaStatusPassive;
+    teched.opponents[0].events[0].prev = tm::game::kStatusTreadFall;
+    teched.opponents[0].events[0].status = tm::game::kStatusPassive;
     footstoolAgtStep(st, teched);
     CHECK_EQ(1, static_cast<int>(st.lastFootstool.victimTeched));
     CHECK_EQ(0, static_cast<int>(st.lastFootstool.footstoolLockHit));
@@ -590,16 +590,16 @@ TEST(stage4a_pplus_tech, agt_chain_la81_landing_reset_and_grounded_glide_toss)
     footstoolAgtReset(st);
 
     // 1. Frame-1 AGT: Escape_Air (0x21) -> Item_Throw (0x9B) on same frame or next frame, LA-Basic[81] = 1.
-    FootstoolAgtFrameInput f1 = makeFaFrame(10, 0, kFaStatusEscapeAir, 1);
+    FootstoolAgtFrameInput f1 = makeFaFrame(10, 0, tm::game::kStatusEscapeAir, 1);
     f1.laBasic81 = 0;
-    addFaEv(f1, 0x0B, kFaStatusEscapeAir);
+    addFaEv(f1, 0x0B, tm::game::kStatusEscapeAir);
     footstoolAgtStep(st, f1);
 
-    FootstoolAgtFrameInput f2 = makeFaFrame(11, 0, kFaStatusItemThrow, 1);
+    FootstoolAgtFrameInput f2 = makeFaFrame(11, 0, tm::game::kStatusItemThrow, 1);
     f2.laBasic81 = 1;
     f2.vx = 1.775f;
     f2.vy = 1.775f;
-    addFaEv(f2, kFaStatusEscapeAir, kFaStatusItemThrow);
+    addFaEv(f2, tm::game::kStatusEscapeAir, tm::game::kStatusItemThrow);
     footstoolAgtStep(st, f2);
     CHECK_EQ(1, static_cast<int>(st.agtCompletedThisFrame));
     CHECK_EQ(1, static_cast<int>(st.lastAgt.isAerial));
@@ -610,34 +610,34 @@ TEST(stage4a_pplus_tech, agt_chain_la81_landing_reset_and_grounded_glide_toss)
     CHECK_NEAR(1.775f, st.lastAgt.vyCarry, 0.001);
 
     // 2. Second consecutive mid-air AGT (frame-1 optimal same-frame cancel): LA-Basic[81] = 2!
-    FootstoolAgtFrameInput f3 = makeFaFrame(25, 0, kFaStatusItemThrow, 1);
+    FootstoolAgtFrameInput f3 = makeFaFrame(25, 0, tm::game::kStatusItemThrow, 1);
     f3.laBasic81 = 2;
     f3.vx = 1.598f;
     f3.vy = 1.598f;
-    addFaEv(f3, 0x0E, kFaStatusEscapeAir);
-    addFaEv(f3, kFaStatusEscapeAir, kFaStatusItemThrow);
+    addFaEv(f3, 0x0E, tm::game::kStatusEscapeAir);
+    addFaEv(f3, tm::game::kStatusEscapeAir, tm::game::kStatusItemThrow);
     footstoolAgtStep(st, f3);
     CHECK_EQ(1, static_cast<int>(st.lastAgt.throwFrame));
     CHECK_EQ(2, static_cast<int>(st.lastAgt.agtChainCount));
     CHECK_EQ(2u, st.agtCount);
 
     // 3. Landing auto-resets LA-Basic[81] 2 -> 0 (VariableSet.asm:140).
-    FootstoolAgtFrameInput fLand = makeFaFrame(40, 0, kFaStatusLanding, 0);
+    FootstoolAgtFrameInput fLand = makeFaFrame(40, 0, tm::game::kStatusLanding, 0);
     fLand.laBasic81 = 0;
-    addFaEv(fLand, 0x0E, kFaStatusLanding);
+    addFaEv(fLand, 0x0E, tm::game::kStatusLanding);
     footstoolAgtStep(st, fLand);
     CHECK_EQ(0, static_cast<int>(st.currentAgtChain));
     CHECK_EQ(1u, st.agtChainResetCount);
     CHECK_EQ(40, st.lastAgtResetFrame);
 
     // 4. Grounded Glide Toss: Escape_F (0x1F) -> Item_Throw (0x9B).
-    FootstoolAgtFrameInput roll = makeFaFrame(60, 0, kFaStatusEscapeF, 0);
-    addFaEv(roll, 0x1B, kFaStatusEscapeF);
+    FootstoolAgtFrameInput roll = makeFaFrame(60, 0, tm::game::kStatusEscapeF, 0);
+    addFaEv(roll, 0x1B, tm::game::kStatusEscapeF);
     footstoolAgtStep(st, roll);
-    FootstoolAgtFrameInput gThrow = makeFaFrame(61, 0, kFaStatusItemThrow, 0);
+    FootstoolAgtFrameInput gThrow = makeFaFrame(61, 0, tm::game::kStatusItemThrow, 0);
     gThrow.vx = 2.1f;
     gThrow.vy = 0.0f;
-    addFaEv(gThrow, kFaStatusEscapeF, kFaStatusItemThrow);
+    addFaEv(gThrow, tm::game::kStatusEscapeF, tm::game::kStatusItemThrow);
     footstoolAgtStep(st, gThrow);
     CHECK_EQ(0, static_cast<int>(st.lastAgt.isAerial));
     CHECK_EQ(2, static_cast<int>(st.lastAgt.throwFrame));
@@ -689,20 +689,20 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
 
     // 1. kFhCcFloorhugCancel + frame-1 punish + True Counter-Punish!
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusSquatWait));
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
 
     // Frame 2: hit received while crouching (0x12 -> 0x44), hitlag = 2, hitstun = 16, attacker = slot 1.
-    FloorhugFrameInput h2 = makeFhFrame(2, kFhStatusDamageAir, 2, 0, 16, 0);
+    FloorhugFrameInput h2 = makeFhFrame(2, tm::game::kStatusDamageAir, 2, 0, 16, 0);
     h2.hitReceived = 1;
     h2.attackerSlot = 1;
     h2.attackerCount = 1;
     h2.attackers[0].slot = 1;
     h2.attackers[0].actionable = 0;
-    addFhEv(h2, kFhStatusSquatWait, kFhStatusDamageAir);
+    addFhEv(h2, tm::game::kStatusSquatWait, tm::game::kStatusDamageAir);
     floorhugStep(st, h2);
 
     // Frame 3: last hitlag frame (cur.hitlag == 1), C-Stick Down held!
-    FloorhugFrameInput h3 = makeFhFrame(3, kFhStatusDamageAir, 1, 2, 16, 16);
+    FloorhugFrameInput h3 = makeFhFrame(3, tm::game::kStatusDamageAir, 1, 2, 16, 16);
     h3.cStickY = -1.0f;
     h3.attackerCount = 1;
     h3.attackers[0].slot = 1;
@@ -710,14 +710,14 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     floorhugStep(st, h3);
 
     // Frame 4: hitlag ends (prevHitlag == 1 -> hitlag == 0), 0x44 -> 0x16 Landing with hitstun = 15!
-    FloorhugFrameInput h4 = makeFhFrame(4, kFhStatusLanding, 0, 1, 15, 16);
+    FloorhugFrameInput h4 = makeFhFrame(4, tm::game::kStatusLanding, 0, 1, 15, 16);
     h4.cStickY = -1.0f;
     h4.motionFrame = 0.0f;
     h4.motionRate = 1.0f;
     h4.attackerCount = 1;
     h4.attackers[0].slot = 1;
     h4.attackers[0].actionable = 0;
-    addFhEv(h4, kFhStatusDamageAir, kFhStatusLanding);
+    addFhEv(h4, tm::game::kStatusDamageAir, tm::game::kStatusLanding);
     CHECK(floorhugStep(st, h4));
     CHECK_EQ(static_cast<int>(kFhCcFloorhugCancel), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.wasCrouching));
@@ -729,7 +729,7 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     // Frames 5, 6, 7: Landing animation frames 1.0, 2.0, 3.0 (at 3.0, 3+1 > 3.01 -> Frame 8 is first actionable!).
     for (int k = 1; k <= 3; k++)
     {
-        FloorhugFrameInput lf = makeFhFrame(4 + k, kFhStatusLanding, 0, 0, 15 - k, 16 - k);
+        FloorhugFrameInput lf = makeFhFrame(4 + k, tm::game::kStatusLanding, 0, 0, 15 - k, 16 - k);
         lf.motionFrame = static_cast<float>(k);
         lf.motionRate = 1.0f;
         lf.attackerCount = 1;
@@ -739,35 +739,35 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
     }
 
     // Frame 8: Frame-perfect counter-grab (0x16 -> 0x34 Catch) while attacker still in endlag!
-    FloorhugFrameInput act8 = makeFhFrame(8, kFhStatusCatch, 0, 0, 11, 12);
+    FloorhugFrameInput act8 = makeFhFrame(8, tm::game::kStatusCatch, 0, 0, 11, 12);
     act8.attackerCount = 1;
     act8.attackers[0].slot = 1;
     act8.attackers[0].actionable = 0;
-    addFhEv(act8, kFhStatusLanding, kFhStatusCatch);
+    addFhEv(act8, tm::game::kStatusLanding, tm::game::kStatusCatch);
     floorhugStep(st, act8);
     CHECK_EQ(1, static_cast<int>(st.last.punishActFrame));
 
     // Frame 11: Catch_Pull (0x35) connects BEFORE attacker becomes actionable -> True Counter-Punish!
-    FloorhugFrameInput pull11 = makeFhFrame(11, kFhStatusCatchPull, 0, 0, 0, 0);
+    FloorhugFrameInput pull11 = makeFhFrame(11, tm::game::kStatusCatchPull, 0, 0, 0, 0);
     pull11.attackerCount = 1;
     pull11.attackers[0].slot = 1;
     pull11.attackers[0].actionable = 0;
-    addFhEv(pull11, kFhStatusCatch, kFhStatusCatchPull);
+    addFhEv(pull11, tm::game::kStatusCatch, tm::game::kStatusCatchPull);
     floorhugStep(st, pull11);
     CHECK_EQ(1, static_cast<int>(st.last.trueCounterPunish));
     CHECK_EQ(1u, st.truePunishCount);
 
     // 2. kFhStandingFloorhugCancel (Wait 0x00 before hit, Control Stick Down).
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusWait));
-    FloorhugFrameInput s2 = makeFhFrame(2, kFhStatusDamageAir, 1, 0, 14, 0);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    FloorhugFrameInput s2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
     s2.hitReceived = 1;
     s2.stickY = -1.0f;
-    addFhEv(s2, kFhStatusWait, kFhStatusDamageAir);
+    addFhEv(s2, tm::game::kStatusWait, tm::game::kStatusDamageAir);
     floorhugStep(st, s2);
-    FloorhugFrameInput s3 = makeFhFrame(3, kFhStatusLanding, 0, 1, 13, 14);
+    FloorhugFrameInput s3 = makeFhFrame(3, tm::game::kStatusLanding, 0, 1, 13, 14);
     s3.stickY = -1.0f;
-    addFhEv(s3, kFhStatusDamageAir, kFhStatusLanding);
+    addFhEv(s3, tm::game::kStatusDamageAir, tm::game::kStatusLanding);
     CHECK(floorhugStep(st, s3));
     CHECK_EQ(static_cast<int>(kFhStandingFloorhugCancel), static_cast<int>(st.last.outcome));
     CHECK_EQ(0, static_cast<int>(st.last.wasCrouching));
@@ -777,13 +777,13 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
 
     // 3. kFhGroundedCc (Squat 0x11 -> Damage 0x43, no 0x44).
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusSquat));
-    FloorhugFrameInput g2 = makeFhFrame(2, kFhStatusDamage, 1, 0, 6, 0);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquat));
+    FloorhugFrameInput g2 = makeFhFrame(2, tm::game::kStatusDamage, 1, 0, 6, 0);
     g2.hitReceived = 1;
     g2.stickY = -1.0f;
-    addFhEv(g2, kFhStatusSquat, kFhStatusDamage);
+    addFhEv(g2, tm::game::kStatusSquat, tm::game::kStatusDamage);
     floorhugStep(st, g2);
-    FloorhugFrameInput g3 = makeFhFrame(3, kFhStatusDamage, 0, 1, 5, 6);
+    FloorhugFrameInput g3 = makeFhFrame(3, tm::game::kStatusDamage, 0, 1, 5, 6);
     g3.stickY = -1.0f;
     CHECK(floorhugStep(st, g3));
     CHECK_EQ(static_cast<int>(kFhGroundedCc), static_cast<int>(st.last.outcome));
@@ -791,31 +791,31 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
 
     // 4. kFhAsdiDownGroundTech (0x45 Damage_Fly + ASDI-Down + Passive 0x60).
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusWait));
-    FloorhugFrameInput t2 = makeFhFrame(2, kFhStatusDamageFly, 1, 0, 30, 0);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    FloorhugFrameInput t2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 30, 0);
     t2.hitReceived = 1;
     t2.cStickY = -1.0f;
-    addFhEv(t2, kFhStatusWait, kFhStatusDamageFly);
+    addFhEv(t2, tm::game::kStatusWait, tm::game::kStatusDamageFly);
     floorhugStep(st, t2);
-    FloorhugFrameInput t3 = makeFhFrame(3, kFhStatusPassive, 0, 1, 0, 30);
+    FloorhugFrameInput t3 = makeFhFrame(3, tm::game::kStatusPassive, 0, 1, 0, 30);
     t3.cStickY = -1.0f;
-    addFhEv(t3, kFhStatusDamageFly, kFhStatusPassive);
+    addFhEv(t3, tm::game::kStatusDamageFly, tm::game::kStatusPassive);
     CHECK(floorhugStep(st, t3));
     CHECK_EQ(static_cast<int>(kFhAsdiDownGroundTech), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.asdiDown));
 
     // 5. kFhBrokenTumble (0x45 Damage_Fly without ground tech).
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusSquatWait));
-    FloorhugFrameInput b2 = makeFhFrame(2, kFhStatusDamageFly, 1, 0, 35, 0);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusSquatWait));
+    FloorhugFrameInput b2 = makeFhFrame(2, tm::game::kStatusDamageFly, 1, 0, 35, 0);
     b2.hitReceived = 1;
     b2.stickY = -1.0f;
-    addFhEv(b2, kFhStatusSquatWait, kFhStatusDamageFly);
+    addFhEv(b2, tm::game::kStatusSquatWait, tm::game::kStatusDamageFly);
     floorhugStep(st, b2);
     bool emittedTumble = false;
     for (int f = 3; f <= 10; f++)
     {
-        FloorhugFrameInput bf = makeFhFrame(f, kFhStatusDamageFly, 0, (f == 3 ? 1 : 0), 35 - (f - 2), 35);
+        FloorhugFrameInput bf = makeFhFrame(f, tm::game::kStatusDamageFly, 0, (f == 3 ? 1 : 0), 35 - (f - 2), 35);
         bf.airborne = 1;
         if (floorhugStep(st, bf))
         {
@@ -828,13 +828,13 @@ TEST(stage4a_pplus_tech, floorhug_all_six_outcomes_and_true_counter_punish)
 
     // 6. kFhMissedFloorhug (0x44 without cancelling into 0x16).
     floorhugReset(st);
-    floorhugStep(st, makeFhFrame(1, kFhStatusWait));
-    FloorhugFrameInput m2 = makeFhFrame(2, kFhStatusDamageAir, 1, 0, 14, 0);
+    floorhugStep(st, makeFhFrame(1, tm::game::kStatusWait));
+    FloorhugFrameInput m2 = makeFhFrame(2, tm::game::kStatusDamageAir, 1, 0, 14, 0);
     m2.hitReceived = 1;
-    addFhEv(m2, kFhStatusWait, kFhStatusDamageAir);
+    addFhEv(m2, tm::game::kStatusWait, tm::game::kStatusDamageAir);
     floorhugStep(st, m2);
-    floorhugStep(st, makeFhFrame(3, kFhStatusDamageAir, 0, 1, 13, 14));
-    CHECK(floorhugStep(st, makeFhFrame(4, kFhStatusDamageAir, 0, 0, 12, 13)));
+    floorhugStep(st, makeFhFrame(3, tm::game::kStatusDamageAir, 0, 1, 13, 14));
+    CHECK(floorhugStep(st, makeFhFrame(4, tm::game::kStatusDamageAir, 0, 0, 12, 13)));
     CHECK_EQ(static_cast<int>(kFhMissedFloorhug), static_cast<int>(st.last.outcome));
     CHECK_EQ(0, static_cast<int>(st.last.asdiDown));
 }
@@ -861,18 +861,18 @@ TEST(stage4a_pplus_tech, debug_block_layout_multi_slot_and_savestate_reset)
     }
 
     // Mutate slot 2 only; slots 0, 1, 3 must remain completely untouched.
-    rarStep(rars[2], makeRarFrame(1, kRarStatusRun, 1.0f, 2.0f));
-    RarFrameInput tr = makeRarFrame(2, kRarStatusTurnRun, -1.0f, 1.8f);
-    addRarEv(tr, kRarStatusRun, kRarStatusTurnRun);
+    rarStep(rars[2], makeRarFrame(1, tm::game::kStatusRun, 1.0f, 2.0f));
+    RarFrameInput tr = makeRarFrame(2, tm::game::kStatusTurnRun, -1.0f, 1.8f);
+    addRarEv(tr, tm::game::kStatusRun, tm::game::kStatusTurnRun);
     rarStep(rars[2], tr);
-    RarFrameInput js = makeRarFrame(3, kRarStatusJumpSquat, -1.0f, 1.7f);
-    addRarEv(js, kRarStatusTurnRun, kRarStatusJumpSquat);
+    RarFrameInput js = makeRarFrame(3, tm::game::kStatusJumpSquat, -1.0f, 1.7f);
+    addRarEv(js, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     rarStep(rars[2], js);
-    RarFrameInput jp = makeRarFrame(6, kRarStatusJump, -1.0f, 1.6f, 1);
-    addRarEv(jp, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp = makeRarFrame(6, tm::game::kStatusJump, -1.0f, 1.6f, 1);
+    addRarEv(jp, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     rarStep(rars[2], jp);
-    RarFrameInput ba = makeRarFrame(7, kRarStatusAttackAir, -1.0f, 1.5f, 1, kRarMotionAttackAirB);
-    addRarEv(ba, kRarStatusJump, kRarStatusAttackAir);
+    RarFrameInput ba = makeRarFrame(7, tm::game::kStatusAttackAir, -1.0f, 1.5f, 1, kRarMotionAttackAirB);
+    addRarEv(ba, tm::game::kStatusJump, tm::game::kStatusAttackAir);
     rarStep(rars[2], ba);
     CHECK_EQ(1u, rars[2].successBairCount);
     CHECK_EQ(0u, rars[0].attempts);
@@ -933,14 +933,14 @@ TEST(stage4a_pplus_tech, footstool_airborne_victim_interrupted_midair_clears_wat
     footstoolAgtReset(st);
 
     // Airborne footstool pairs victim in slot 1 (Tread_Damage_Air 0x70).
-    FootstoolAgtFrameInput airFs = makeFaFrame(20, 0, kFaStatusTreadJump, 1);
+    FootstoolAgtFrameInput airFs = makeFaFrame(20, 0, tm::game::kStatusTreadJump, 1);
     airFs.x = 15.0f;
     airFs.y = 22.0f;
     airFs.laBasic82 = 30;
-    addFaEv(airFs, 0x0E, kFaStatusTreadJump);
+    addFaEv(airFs, 0x0E, tm::game::kStatusTreadJump);
     airFs.opponentCount = 1;
     airFs.opponents[0].slot = 1;
-    airFs.opponents[0].status = kFaStatusTreadDamageAir;
+    airFs.opponents[0].status = tm::game::kStatusTreadDamageAir;
     airFs.opponents[0].airborne = 1;
     airFs.opponents[0].x = 15.0f;
     airFs.opponents[0].y = 14.0f;
@@ -952,7 +952,7 @@ TEST(stage4a_pplus_tech, footstool_airborne_victim_interrupted_midair_clears_wat
     FootstoolAgtFrameInput fall = makeFaFrame(25, 0, 0x0E, 1);
     fall.opponentCount = 1;
     fall.opponents[0].slot = 1;
-    fall.opponents[0].status = kFaStatusTreadFall;
+    fall.opponents[0].status = tm::game::kStatusTreadFall;
     fall.opponents[0].airborne = 1;
     footstoolAgtStep(st, fall);
     CHECK_EQ(1, static_cast<int>(st.watchingVictim));
@@ -971,7 +971,7 @@ TEST(stage4a_pplus_tech, footstool_airborne_victim_interrupted_midair_clears_wat
     FootstoolAgtFrameInput laterDown = makeFaFrame(45, 0, 0x00, 0);
     laterDown.opponentCount = 1;
     laterDown.opponents[0].slot = 1;
-    laterDown.opponents[0].status = kFaStatusDown;
+    laterDown.opponents[0].status = tm::game::kStatusDown;
     laterDown.opponents[0].airborne = 0;
     footstoolAgtStep(st, laterDown);
 
@@ -980,7 +980,7 @@ TEST(stage4a_pplus_tech, footstool_airborne_victim_interrupted_midair_clears_wat
     laterHit.hitDealtTarget = 1;
     laterHit.opponentCount = 1;
     laterHit.opponents[0].slot = 1;
-    laterHit.opponents[0].status = kFaStatusDownDamage;
+    laterHit.opponents[0].status = tm::game::kStatusDownDamage;
     laterHit.opponents[0].hitReceived = 1;
     laterHit.opponents[0].lastReceivedOther = 0;
     footstoolAgtStep(st, laterHit);
@@ -996,21 +996,21 @@ TEST(stage4a_pplus_tech, rar_brief_run_brake_gap_allowed_and_stale_rejected)
     rarReset(st);
 
     // 1. 1-frame neutral gap: Run (f10) -> Run_Brake (f11) -> Turn_Run (f12) -> Jump_Squat (f13) -> Jump (f16) -> Bair (f17).
-    CHECK(!rarStep(st, makeRarFrame(10, kRarStatusRun, 1.0f, 2.0f)));
-    RarFrameInput rb1 = makeRarFrame(11, kRarStatusRunBrake, 1.0f, 1.85f);
-    addRarEv(rb1, kRarStatusRun, kRarStatusRunBrake);
+    CHECK(!rarStep(st, makeRarFrame(10, tm::game::kStatusRun, 1.0f, 2.0f)));
+    RarFrameInput rb1 = makeRarFrame(11, tm::game::kStatusRunBrake, 1.0f, 1.85f);
+    addRarEv(rb1, tm::game::kStatusRun, tm::game::kStatusRunBrake);
     CHECK(!rarStep(st, rb1));
-    RarFrameInput tr1 = makeRarFrame(12, kRarStatusTurnRun, -1.0f, 1.70f);
-    addRarEv(tr1, kRarStatusRunBrake, kRarStatusTurnRun);
+    RarFrameInput tr1 = makeRarFrame(12, tm::game::kStatusTurnRun, -1.0f, 1.70f);
+    addRarEv(tr1, tm::game::kStatusRunBrake, tm::game::kStatusTurnRun);
     CHECK(!rarStep(st, tr1));
-    RarFrameInput js1 = makeRarFrame(13, kRarStatusJumpSquat, -1.0f, 1.60f);
-    addRarEv(js1, kRarStatusTurnRun, kRarStatusJumpSquat);
+    RarFrameInput js1 = makeRarFrame(13, tm::game::kStatusJumpSquat, -1.0f, 1.60f);
+    addRarEv(js1, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     CHECK(!rarStep(st, js1));
-    RarFrameInput jp1 = makeRarFrame(16, kRarStatusJump, -1.0f, 1.50f, 1);
-    addRarEv(jp1, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp1 = makeRarFrame(16, tm::game::kStatusJump, -1.0f, 1.50f, 1);
+    addRarEv(jp1, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     CHECK(!rarStep(st, jp1));
-    RarFrameInput ba1 = makeRarFrame(17, kRarStatusAttackAir, -1.0f, 1.48f, 1, kRarMotionAttackAirB);
-    addRarEv(ba1, kRarStatusJump, kRarStatusAttackAir);
+    RarFrameInput ba1 = makeRarFrame(17, tm::game::kStatusAttackAir, -1.0f, 1.48f, 1, kRarMotionAttackAirB);
+    addRarEv(ba1, tm::game::kStatusJump, tm::game::kStatusAttackAir);
     CHECK(rarStep(st, ba1));
     CHECK_EQ(static_cast<int>(kRarSuccessBair), static_cast<int>(st.last.outcome));
     CHECK_EQ(1, static_cast<int>(st.last.turnRunFrames));
@@ -1020,24 +1020,24 @@ TEST(stage4a_pplus_tech, rar_brief_run_brake_gap_allowed_and_stale_rejected)
     CHECK_EQ(1u, st.successBairCount);
 
     // 2. Stale Run_Brake past kRarRunBrakeGap (4 frames): Run (f30) -> Run_Brake (f31..f34) -> Turn_Run (f35).
-    CHECK(!rarStep(st, makeRarFrame(30, kRarStatusRun, 1.0f, 2.0f)));
-    RarFrameInput rb2 = makeRarFrame(31, kRarStatusRunBrake, 1.0f, 1.5f);
-    addRarEv(rb2, kRarStatusRun, kRarStatusRunBrake);
+    CHECK(!rarStep(st, makeRarFrame(30, tm::game::kStatusRun, 1.0f, 2.0f)));
+    RarFrameInput rb2 = makeRarFrame(31, tm::game::kStatusRunBrake, 1.0f, 1.5f);
+    addRarEv(rb2, tm::game::kStatusRun, tm::game::kStatusRunBrake);
     rarStep(st, rb2);
-    rarStep(st, makeRarFrame(32, kRarStatusRunBrake, 1.0f, 1.1f));
-    rarStep(st, makeRarFrame(33, kRarStatusRunBrake, 1.0f, 0.8f));
-    rarStep(st, makeRarFrame(34, kRarStatusRunBrake, 1.0f, 0.5f));
-    RarFrameInput tr2 = makeRarFrame(35, kRarStatusTurnRun, -1.0f, 0.3f);
-    addRarEv(tr2, kRarStatusRunBrake, kRarStatusTurnRun);
+    rarStep(st, makeRarFrame(32, tm::game::kStatusRunBrake, 1.0f, 1.1f));
+    rarStep(st, makeRarFrame(33, tm::game::kStatusRunBrake, 1.0f, 0.8f));
+    rarStep(st, makeRarFrame(34, tm::game::kStatusRunBrake, 1.0f, 0.5f));
+    RarFrameInput tr2 = makeRarFrame(35, tm::game::kStatusTurnRun, -1.0f, 0.3f);
+    addRarEv(tr2, tm::game::kStatusRunBrake, tm::game::kStatusTurnRun);
     rarStep(st, tr2);
-    RarFrameInput js2 = makeRarFrame(36, kRarStatusJumpSquat, -1.0f, 0.2f);
-    addRarEv(js2, kRarStatusTurnRun, kRarStatusJumpSquat);
+    RarFrameInput js2 = makeRarFrame(36, tm::game::kStatusJumpSquat, -1.0f, 0.2f);
+    addRarEv(js2, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     rarStep(st, js2);
-    RarFrameInput jp2 = makeRarFrame(39, kRarStatusJump, -1.0f, 0.2f, 1);
-    addRarEv(jp2, kRarStatusJumpSquat, kRarStatusJump);
+    RarFrameInput jp2 = makeRarFrame(39, tm::game::kStatusJump, -1.0f, 0.2f, 1);
+    addRarEv(jp2, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     rarStep(st, jp2);
-    RarFrameInput ba2 = makeRarFrame(40, kRarStatusAttackAir, -1.0f, 0.2f, 1, kRarMotionAttackAirB);
-    addRarEv(ba2, kRarStatusJump, kRarStatusAttackAir);
+    RarFrameInput ba2 = makeRarFrame(40, tm::game::kStatusAttackAir, -1.0f, 0.2f, 1, kRarMotionAttackAirB);
+    addRarEv(ba2, tm::game::kStatusJump, tm::game::kStatusAttackAir);
     CHECK(!rarStep(st, ba2));
     CHECK_EQ(1u, st.attempts);
     CHECK_EQ(1u, st.successBairCount);

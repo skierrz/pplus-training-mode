@@ -44,7 +44,7 @@ namespace cpu {
             g = g + fl.accel < -fl.maxFall ? -fl.maxFall : g + fl.accel;
             x += dx * len;
             y += dy * len + g;
-            m = lesser(lesser(m, lesser(z[1] - x, x - z[0])), lesser(z[2] - y, y - z[3]));
+            m = math::minf(math::minf(m, math::minf(z[1] - x, x - z[0])), math::minf(z[2] - y, y - z[3]));
         }
         return m;
     }

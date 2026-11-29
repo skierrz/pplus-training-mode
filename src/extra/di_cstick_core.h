@@ -4,6 +4,7 @@
 
 #include "extra/net_alloc.h"
 #include "shared/game/stick.h"
+#include "shared/math_util.h"
 
 // Pure P+ 3.2.1 C-stick binding lookup and hitlag dual-stick DI/SDI/ASDI/TDI
 // preview core. Header-only so both extra/di_display.cpp and PC host tests use
@@ -142,19 +143,6 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    inline s8 clampS8(int v)
-    {
-        if (v > 127)
-        {
-            return 127;
-        }
-        if (v < -128)
-        {
-            return -128;
-        }
-        return static_cast<s8>(v);
-    }
-
     inline void effectiveMainStickForFrame(u8 mode, s8 rawMainX, s8 rawMainY, s8 rawCx, s8 rawCy, bool freshPush,
                                            float& outX, float& outY)
     {
@@ -175,8 +163,8 @@ namespace extra {
                 float sc = (mode == kCStickTilt) ? kCStickTiltScale
                                                  : (mode == kCStickAttack ? kCStickAttackScale : 1.0f);
                 float mul = len > 0.0f ? (kCStickUnitScale * sc / len) : 0.0f;
-                effX = clampS8(f2i(fx * mul));
-                effY = clampS8(f2i(fy * mul));
+                effX = math::clampS8(f2i(fx * mul));
+                effY = math::clampS8(f2i(fy * mul));
             }
         }
         game::mainStick(effX, effY, &outX, &outY);

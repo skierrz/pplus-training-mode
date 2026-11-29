@@ -3,6 +3,9 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/math_util.h"
+#include "shared/game/status_ids.h"
+
 // Pure host-testable B-Reverse, Wavebounce, and Turnaround-B detection core for
 // Project+ 3.2.1. Zero Brawl headers so it compiles on both PowerPC (MWCC 4.2)
 // and PC host tests.
@@ -18,11 +21,6 @@
 //     (no 0.8x decay).
 namespace tm {
 namespace extra {
-    enum BReverseStatusId {
-        kBRevStatusSpecialFirst = 0x112, // SpecialN
-        kBRevStatusSpecialLast = 0x115,  // SpecialLw
-        kBRevStatusFinal = 0x116
-    };
 
     enum BReverseOutcome {
         kBRevNone = 0,
@@ -107,14 +105,9 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline float brevAbsf(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
     inline bool brevIsSpecialStatus(s16 s)
     {
-        return s >= kBRevStatusSpecialFirst && s != kBRevStatusFinal;
+        return s >= game::kStatusSpecialN && s != game::kStatusFinal;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -239,9 +232,9 @@ namespace extra {
                 float vxBefore = st.vx5;
                 float vxAfter = in.vx;
                 float ratio = 0.0f;
-                if (brevAbsf(vxBefore) > 0.01f)
+                if (math::absf(vxBefore) > 0.01f)
                 {
-                    ratio = brevAbsf(vxAfter) / brevAbsf(vxBefore);
+                    ratio = math::absf(vxAfter) / math::absf(vxBefore);
                 }
 
                 u8 earlyHint = 0;

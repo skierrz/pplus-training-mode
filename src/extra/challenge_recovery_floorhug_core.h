@@ -6,6 +6,7 @@
 #include "extra/challenge_common_core.h"
 #include "extra/drill_floorhug_core.h"
 #include "extra/stage_geom_math.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Universal Recovery Sweetspot & Floorhug /
 // ASDI-Down Tech Challenge backend cores.
@@ -24,16 +25,10 @@ namespace extra {
 
     enum RecoveryChallengeConst {
         kRecGrabLimit = 5,
-        kRecStCliffCatchMove = 0x73,
-        kRecStCliffCatch = 0x74,
-        kRecStCliffWait = 0x75,
-        kRecStDead = 0xBD,
         // Verified P+ 3.2.1 Meta Knight sticky taunt guard constants:
         // FitMetaKnight.pac AppealHi (0x1BC/0x1BD) hides body/hurtbox frames
         // 21..75 and uses ExitOverride 0x10C @ 0x1FE20; ft/fighter.h Appeal = 0x10C.
         kFhFtMetaKnight = 0x16,
-        kFhStAppeal = 0x10C,
-        kFhStSmashAppeal = 0x10D,
         kFhTauntGuardFrames = 6
     };
 
@@ -66,7 +61,7 @@ namespace extra {
 
     inline bool floorhugIsTauntStatus(s16 status)
     {
-        return status == kFhStAppeal || status == kFhStSmashAppeal;
+        return status == game::kStatusAppeal || status == game::kStatusSmashAppeal;
     }
 
     // Returns true when a fighter should be cleanly interrupted out of Appeal
@@ -211,15 +206,15 @@ namespace extra {
         const int evN = in.eventCount < kChallengeMaxEvents ? static_cast<int>(in.eventCount) : kChallengeMaxEvents;
         // Ledge.asm updates LA-Basic[79] and m_xluFrameGlobal on Cliff_Wait
         // (0x75), after Cliff_Catch_Move (0x73) and Cliff_Catch (0x74).
-        bool onLedge = chInRange(in.status, kRecStCliffCatchMove, kRecStCliffWait);
-        bool grabbed = (in.status == kRecStCliffWait);
-        bool died = (in.status == kRecStDead);
+        bool onLedge = chInRange(in.status, game::kStatusCliffCatchMove, game::kStatusCliffWait);
+        bool grabbed = (in.status == game::kStatusCliffWait);
+        bool died = (in.status == game::kStatusDead);
         for (int k = 0; k < evN; k++)
         {
             s16 es = in.events[k].status;
-            onLedge = onLedge || chInRange(es, kRecStCliffCatchMove, kRecStCliffWait);
-            grabbed = grabbed || (es == kRecStCliffWait);
-            died = died || (es == kRecStDead);
+            onLedge = onLedge || chInRange(es, game::kStatusCliffCatchMove, game::kStatusCliffWait);
+            grabbed = grabbed || (es == game::kStatusCliffWait);
+            died = died || (es == game::kStatusDead);
         }
 
         const LedgeInfo& lip = (in.x < 0.5f * (g.leftLedge.x + g.rightLedge.x)) ? g.leftLedge : g.rightLedge;

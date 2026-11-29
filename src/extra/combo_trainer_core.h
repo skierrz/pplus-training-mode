@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "extra/net_alloc.h"
 #include "main/settings.h"
 
 // Pure host-testable Combo Trainer state machine and 7-meter calculation core
@@ -143,7 +144,7 @@ namespace extra {
             return 0.0f;
         }
         float r = static_cast<float>(cur) / static_cast<float>(peak);
-        return r > 1.0f ? 1.0f : (r < 0.0f ? 0.0f : r);
+        return clampf(r, 0.0f, 1.0f);
     }
 
     inline void updateMeterPeak(int cur, int& peak, u8 bit, u8 enabled, u8& mask, float& ratio)

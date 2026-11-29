@@ -132,8 +132,8 @@ TEST(stage5d, nana_throw_override_directions_and_gating)
 
     // Default or out-of-range mode: no override.
     out = uthrow;
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDefault, cpu::kNanaStatusCatchWait, 1.0f, uthrow, out));
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowCount, cpu::kNanaStatusCatchWait, 1.0f, uthrow, out));
+    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDefault, game::kStatusCatchWait, 1.0f, uthrow, out));
+    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowCount, game::kStatusCatchWait, 1.0f, uthrow, out));
 
     // Wrong status: no override.
     CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDown, 0x00, 1.0f, uthrow, out));
@@ -141,43 +141,43 @@ TEST(stage5d, nana_throw_override_directions_and_gating)
     CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowDown, 0x3A, 1.0f, uthrow, out));
 
     // Neutral wait frame inside Catch_Wait: preserve natural 0x6100 wait timing.
-    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowForward, cpu::kNanaStatusCatchWait, 1.0f, neutral, out));
+    CHECK(!cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, 1.0f, neutral, out));
 
     // Forward throw respects facing lr (+1 right, -1 left) and clears buttons.
     out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, cpu::kNanaStatusCatchWait, 1.0f, uthrow, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, 1.0f, uthrow, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(1.0f, out.x, 0.001f);
     CHECK_NEAR(0.0f, out.y, 0.001f);
 
     out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, cpu::kNanaStatusCatchWait, -1.0f, uthrow, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowForward, game::kStatusCatchWait, -1.0f, uthrow, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(-1.0f, out.x, 0.001f);
     CHECK_NEAR(0.0f, out.y, 0.001f);
 
     // Back throw flips facing lr and suppresses attack button (no stray pummel).
     out = pummel;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, cpu::kNanaStatusCatchWait, 1.0f, pummel, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, game::kStatusCatchWait, 1.0f, pummel, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(-1.0f, out.x, 0.001f);
     CHECK_NEAR(0.0f, out.y, 0.001f);
 
     out = fthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, cpu::kNanaStatusCatchWait, -1.0f, fthrow, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowBack, game::kStatusCatchWait, -1.0f, fthrow, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(1.0f, out.x, 0.001f);
     CHECK_NEAR(0.0f, out.y, 0.001f);
 
     // Up throw and Down throw are facing-independent.
     out = fthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowUp, cpu::kNanaStatusCatchWait, -1.0f, fthrow, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowUp, game::kStatusCatchWait, -1.0f, fthrow, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(0.0f, out.x, 0.001f);
     CHECK_NEAR(1.0f, out.y, 0.001f);
 
     out = uthrow;
-    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowDown, cpu::kNanaStatusCatchWait, 1.0f, uthrow, out));
+    CHECK(cpu::applyNanaThrowOverride(main::kNanaThrowDown, game::kStatusCatchWait, 1.0f, uthrow, out));
     CHECK_EQ(0u, out.buttons);
     CHECK_NEAR(0.0f, out.x, 0.001f);
     CHECK_NEAR(-1.0f, out.y, 0.001f);

@@ -227,7 +227,7 @@ namespace extra {
                     // LA-Basic[98] is an elapsed Dead Man's Float gravity-ramp counter
                     // (FitGanon.pac CIL 0x2b270), not remaining frames; leave floatRem 0.
                 }
-                if (isDjcCapable(ftKind) && (t->cur.status == kFdStJumpAerial || t->cur.status == kFdStAttackAir))
+                if (isDjcCapable(ftKind) && (t->cur.status == game::kStatusJumpAerial || t->cur.status == game::kStatusAttackAir))
                 {
                     fdIn.djcBit = work->isFlag(kFdVarDjcBit) ? 1 : 0;
                 }
@@ -259,7 +259,7 @@ namespace extra {
             if (work != NULL)
             {
                 const int st = t->cur.status;
-                if (st == kPsStGuardOn || st == kPsStGuard || st == kPsStGuardOff || st == kPsStGuardDamage)
+                if (st == game::kStatusGuardOn || st == game::kStatusGuard || st == game::kStatusGuardOff || st == game::kStatusGuardDamage)
                 {
                     psIn.raBasic1 = work->getInt(kPsVarRaActive);
                     psIn.raBasic3 = work->getInt(kPsVarRaDrop);

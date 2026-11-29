@@ -66,7 +66,6 @@ namespace record {
         kPlayerController = 0x7,
         kStateHuman = 0,
         kStateCpu = 1,
-        kStatusCliffWait = 0x75,
         kTestMagic = 0x544D5243 // "TMRC"
     };
 
@@ -1185,7 +1184,7 @@ namespace record {
             else if (rule == kAutoCounter)
             {
                 int st = cpuStatus();
-                restore = c.counter || game::outOfPlay(st, false) || st == kStatusCliffWait;
+                restore = c.counter || game::outOfPlay(st, false) || st == game::kStatusCliffWait;
             }
             if (restore || s_restoreTimer > 0)
             {

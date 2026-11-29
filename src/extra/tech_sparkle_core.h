@@ -12,8 +12,7 @@ namespace extra {
         kTsMaxEvents = 8,
         kTsWavedashMaxAir = 30,
         kTsShorthopDeferFrames = 3,
-        kTsShortHopFlag = 1 << 6,
-        kTsStatusAirLasso = 0x7F
+        kTsShortHopFlag = 1 << 6
     };
 
     enum TechSparkleCue {
@@ -58,7 +57,7 @@ namespace extra {
 
     inline bool techSparkleIsImmediateShAction(int s)
     {
-        return s == game::kStatusAttackAirFirst || s == game::kStatusJumpAerial || s == kTsStatusAirLasso
+        return s == game::kStatusAttackAirFirst || s == game::kStatusJumpAerial || s == game::kStatusAirLasso
                || (s >= game::kStatusSpecialN && s < game::kStatusFinal);
     }
 

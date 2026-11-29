@@ -160,7 +160,7 @@ namespace extra {
             in.hitstun = t->cur.hitstun;
             int how = main::kActNone;
             in.actIn = static_cast<s16>(framesUntilActionable(t->fighter, &how));
-            if (in.status == kTmStJumpSquat)
+            if (in.status == game::kStatusJumpSquat)
             {
                 game::MotionInfo mi;
                 if (game::readMotion(t->fighter, mi) && mi.length >= 2 && mi.length <= 12)

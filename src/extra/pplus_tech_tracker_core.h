@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure host-testable 44-fighter Project+ 3.2.1 data-driven tech tracker core.
 // Zero Brawl headers; compiles identically on PowerPC (MWCC 4.2) and PC host tests.
 //
@@ -35,36 +37,6 @@ namespace extra {
 
     // Common verified Brawl/P+ status IDs used by the generic evaluator.
     enum TechStatusId {
-        kTtStRun = 0x04,
-        kTtStRunBrake = 0x05,
-        kTtStTurnRun = 0x08,
-        kTtStJumpSquat = 0x0A,
-        kTtStJump = 0x0B,
-        kTtStJumpAerial = 0x0C,
-        kTtStLanding = 0x16,
-        kTtStLandingLight = 0x17,
-        kTtStLandingAttackAir = 0x18,
-        kTtStLandingFallSpecial = 0x19,
-        kTtStEscapeF = 0x1F,
-        kTtStEscapeB = 0x20,
-        kTtStEscapeAir = 0x21,
-        kTtStAttackDash = 0x26,
-        kTtStAttackHi4Start = 0x30,
-        kTtStAttackAir = 0x33,
-        kTtStWallJump = 0x67,
-        kTtStAttachWall = 0x68,
-        kTtStAttachWallWait = 0x69,
-        kTtStAirLasso = 0x7F,
-        kTtStAirLassoHang = 0x81,
-        kTtStGlideStart = 0x84,
-        kTtStGlide = 0x85,
-        kTtStGlideAttack = 0x87,
-        kTtStItemThrow = 0x9B,
-        kTtStSpecialN = 0x112,
-        kTtStSpecialS = 0x113,
-        kTtStSpecialHi = 0x114,
-        kTtStSpecialLw = 0x115,
-        kTtStFinal = 0x116,
         kTtStPeachFloat = 0x11E,
         kTtStMewtwoHover = 0x120,
         kTtMotionAttackAirN = 0x62,
@@ -130,12 +102,12 @@ namespace extra {
             {0x30, kTechRar,         0,  0}, {0x31, kTechDacus,       0,  8}
         };
         static const u16 kKindParams[kTechKindCount][2] = {
-            {0, 0}, {kTtStSpecialLw, kTtStJumpSquat}, {kTtStPeachFloat, kTtStLanding},
-            {kTtStSpecialN, kTtStAttackAir}, {kTtStJumpAerial, kTtStAttackAir},
-            {kTtStTurnRun, kTtStAttackAir}, {kTtStAttackDash, kTtStAttackHi4Start},
-            {kTtStSpecialN, kTtStSpecialLw}, {kTtStEscapeAir, kTtStLandingFallSpecial},
-            {kTtStEscapeAir, kTtStItemThrow}, {kTtStGlideStart, kTtStAttackAir},
-            {kTtStAirLasso, kTtStAirLassoHang}, {kTtStAttachWall, kTtStWallJump}
+            {0, 0}, {game::kStatusSpecialLw, game::kStatusJumpSquat}, {kTtStPeachFloat, game::kStatusLanding},
+            {game::kStatusSpecialN, game::kStatusAttackAir}, {game::kStatusJumpAerial, game::kStatusAttackAir},
+            {game::kStatusTurnRun, game::kStatusAttackAir}, {game::kStatusAttackDash, game::kStatusAttackHi4Start},
+            {game::kStatusSpecialN, game::kStatusSpecialLw}, {game::kStatusEscapeAir, game::kStatusLandingFallSpecial},
+            {game::kStatusEscapeAir, game::kStatusItemThrow}, {game::kStatusGlideStart, game::kStatusAttackAir},
+            {game::kStatusAirLasso, game::kStatusAirLassoHang}, {game::kStatusAttachWall, game::kStatusWallJump}
         };
         static const char kLabels[] =
             "RAR Bair\0DK RAR Bair\0Bomb AGT\0Zair / Tether\0DJC Aerial\0B-Reverse\0"
@@ -156,8 +128,8 @@ namespace extra {
                 s_def.reserved = 0;
                 if (r.techKind == kTechSpecialJc)
                 {
-                    if (r.variant == 1) s_def.paramA = kTtStSpecialS;
-                    else if (r.variant == 2) { s_def.paramA = kTtStSpecialHi; s_def.paramB = kTtStAttackAir; }
+                    if (r.variant == 1) s_def.paramA = game::kStatusSpecialS;
+                    else if (r.variant == 2) { s_def.paramA = game::kStatusSpecialHi; s_def.paramB = game::kStatusAttackAir; }
                 }
                 else if (r.techKind == kTechFloatCancel)
                 {
@@ -183,50 +155,50 @@ namespace extra {
     inline const FighterTechDef* fighterTechTable()
     {
         static const FighterTechDef kTable[kTechTrackerRosterCount] = {
-            {0x00, kTechRar,         kTtStTurnRun,     kTtStAttackAir,          0,  0, "RAR Bair"},
-            {0x01, kTechRar,         kTtStTurnRun,     kTtStAttackAir,          0,  0, "DK RAR Bair"},
-            {0x02, kTechAgt,         kTtStEscapeAir,   kTtStItemThrow,          0,  0, "Bomb AGT"},
-            {0x03, kTechTetherZair,  kTtStAirLasso,    kTtStAirLassoHang,       0,  0, "Zair / Tether"},
-            {0x04, kTechDjc,         kTtStJumpAerial,  kTtStAttackAir,          0,  0, "DJC Aerial"},
-            {0x05, kTechBReverse,    kTtStSpecialN,    kTtStSpecialLw,          0,  0, "B-Reverse"},
-            {0x06, kTechSpecialJc,   kTtStSpecialLw,   kTtStJumpSquat,          0,  0, "JC Shine"},
-            {0x07, kTechBReverse,    kTtStSpecialN,    kTtStSpecialLw,          0,  0, "B-Reverse"},
-            {0x08, kTechWaveland,    kTtStEscapeAir,   kTtStLandingFallSpecial, 0,  0, "Wavedash"},
-            {0x09, kTechRar,         kTtStTurnRun,     kTtStAttackAir,          0,  0, "RAR Bair"},
-            {0x0A, kTechDjc,         kTtStJumpAerial,  kTtStAttackAir,          0,  0, "DJC Aerial"},
-            {0x0B, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"},
-            {0x0C, kTechFloatCancel, kTtStPeachFloat,  kTtStLanding,            62, 0, "Float Cancel"},
-            {0x0D, kTechBReverse,    kTtStSpecialN,    kTtStSpecialLw,          0,  0, "B-Reverse"},
-            {0x0E, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"},
-            {0x0F, kTechWaveland,    kTtStEscapeAir,   kTtStLandingFallSpecial, 0,  0, "Wavedash"},
-            {0x11, kTechWaveland,    kTtStEscapeAir,   kTtStLandingFallSpecial, 0,  0, "Waveland"},
-            {0x12, kTechWaveland,    kTtStEscapeAir,   kTtStLandingFallSpecial, 0,  0, "Waveland"},
-            {0x13, kTechSpecialJc,   kTtStSpecialLw,   kTtStJumpSquat,          0,  0, "JC Shine"},
-            {0x14, kTechFloatAerial, kTtStSpecialN,    kTtStAttackAir,          0,  0, "Float Aerial"},
-            {0x15, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"},
-            {0x16, kTechGlideCancel, kTtStGlideStart,  kTtStAttackAir,          0,  0, "Glide Cancel"},
-            {0x17, kTechGlideCancel, kTtStGlideStart,  kTtStAttackAir,          0,  0, "Glide Cancel"},
-            {0x18, kTechTetherZair,  kTtStAirLasso,    kTtStAirLassoHang,       0,  0, "Zair / Tether"},
-            {0x19, kTechTetherZair,  kTtStAirLasso,    kTtStAirLassoHang,       0,  0, "Zair / Tether"},
-            {0x1A, kTechDjc,         kTtStJumpAerial,  kTtStAttackAir,          0,  0, "DJC Aerial"},
-            {0x1B, kTechAgt,         kTtStEscapeAir,   kTtStItemThrow,          0,  0, "Banana AGT"},
-            {0x1D, kTechGlideCancel, kTtStGlideStart,  kTtStAttackAir,          0,  0, "Glide Cancel"},
-            {0x1E, kTechSpecialJc,   kTtStSpecialS,    kTtStJumpSquat,          0,  0, "Withdraw JC"},
-            {0x1F, kTechTetherZair,  kTtStAirLasso,    kTtStAirLassoHang,       0,  0, "Zair / Tether"},
-            {0x20, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"},
-            {0x21, kTechSpecialJc,   kTtStSpecialHi,   kTtStAttackAir,          0,  0, "ASC"},
-            {0x22, kTechSpecialJc,   kTtStSpecialS,    kTtStJumpSquat,          0,  0, "Quick Draw JC"},
-            {0x23, kTechAgt,         kTtStEscapeAir,   kTtStItemThrow,          0,  0, "Gyro AGT"},
-            {0x25, kTechWaveland,    kTtStEscapeAir,   kTtStLandingFallSpecial, 0,  0, "Waveland"},
-            {0x26, kTechFloatCancel, kTtStMewtwoHover, kTtStLanding,            97, 0, "Hover Cancel"},
-            {0x27, kTechRar,         kTtStTurnRun,     kTtStAttackAir,          0,  0, "RAR Bair"},
-            {0x29, kTechAgt,         kTtStEscapeAir,   kTtStItemThrow,          0,  0, "Bomb AGT"},
-            {0x2C, kTechSpecialJc,   kTtStSpecialLw,   kTtStJumpSquat,          0,  0, "JC Shine"},
-            {0x2D, kTechWallClimb,   kTtStAttachWall,  kTtStWallJump,           0,  0, "Wall Climb"},
-            {0x2E, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"},
-            {0x2F, kTechSpecialJc,   kTtStSpecialLw,   kTtStJumpSquat,          0,  0, "Spin Dash JC"},
-            {0x30, kTechRar,         kTtStTurnRun,     kTtStAttackAir,          0,  0, "RAR Bair"},
-            {0x31, kTechDacus,       kTtStAttackDash,  kTtStAttackHi4Start,     0,  0, "DACUS"}
+            {0x00, kTechRar,         game::kStatusTurnRun,     game::kStatusAttackAir,          0,  0, "RAR Bair"},
+            {0x01, kTechRar,         game::kStatusTurnRun,     game::kStatusAttackAir,          0,  0, "DK RAR Bair"},
+            {0x02, kTechAgt,         game::kStatusEscapeAir,   game::kStatusItemThrow,          0,  0, "Bomb AGT"},
+            {0x03, kTechTetherZair,  game::kStatusAirLasso,    game::kStatusAirLassoHang,       0,  0, "Zair / Tether"},
+            {0x04, kTechDjc,         game::kStatusJumpAerial,  game::kStatusAttackAir,          0,  0, "DJC Aerial"},
+            {0x05, kTechBReverse,    game::kStatusSpecialN,    game::kStatusSpecialLw,          0,  0, "B-Reverse"},
+            {0x06, kTechSpecialJc,   game::kStatusSpecialLw,   game::kStatusJumpSquat,          0,  0, "JC Shine"},
+            {0x07, kTechBReverse,    game::kStatusSpecialN,    game::kStatusSpecialLw,          0,  0, "B-Reverse"},
+            {0x08, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Wavedash"},
+            {0x09, kTechRar,         game::kStatusTurnRun,     game::kStatusAttackAir,          0,  0, "RAR Bair"},
+            {0x0A, kTechDjc,         game::kStatusJumpAerial,  game::kStatusAttackAir,          0,  0, "DJC Aerial"},
+            {0x0B, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
+            {0x0C, kTechFloatCancel, kTtStPeachFloat,  game::kStatusLanding,            62, 0, "Float Cancel"},
+            {0x0D, kTechBReverse,    game::kStatusSpecialN,    game::kStatusSpecialLw,          0,  0, "B-Reverse"},
+            {0x0E, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
+            {0x0F, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Wavedash"},
+            {0x11, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Waveland"},
+            {0x12, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Waveland"},
+            {0x13, kTechSpecialJc,   game::kStatusSpecialLw,   game::kStatusJumpSquat,          0,  0, "JC Shine"},
+            {0x14, kTechFloatAerial, game::kStatusSpecialN,    game::kStatusAttackAir,          0,  0, "Float Aerial"},
+            {0x15, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
+            {0x16, kTechGlideCancel, game::kStatusGlideStart,  game::kStatusAttackAir,          0,  0, "Glide Cancel"},
+            {0x17, kTechGlideCancel, game::kStatusGlideStart,  game::kStatusAttackAir,          0,  0, "Glide Cancel"},
+            {0x18, kTechTetherZair,  game::kStatusAirLasso,    game::kStatusAirLassoHang,       0,  0, "Zair / Tether"},
+            {0x19, kTechTetherZair,  game::kStatusAirLasso,    game::kStatusAirLassoHang,       0,  0, "Zair / Tether"},
+            {0x1A, kTechDjc,         game::kStatusJumpAerial,  game::kStatusAttackAir,          0,  0, "DJC Aerial"},
+            {0x1B, kTechAgt,         game::kStatusEscapeAir,   game::kStatusItemThrow,          0,  0, "Banana AGT"},
+            {0x1D, kTechGlideCancel, game::kStatusGlideStart,  game::kStatusAttackAir,          0,  0, "Glide Cancel"},
+            {0x1E, kTechSpecialJc,   game::kStatusSpecialS,    game::kStatusJumpSquat,          0,  0, "Withdraw JC"},
+            {0x1F, kTechTetherZair,  game::kStatusAirLasso,    game::kStatusAirLassoHang,       0,  0, "Zair / Tether"},
+            {0x20, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
+            {0x21, kTechSpecialJc,   game::kStatusSpecialHi,   game::kStatusAttackAir,          0,  0, "ASC"},
+            {0x22, kTechSpecialJc,   game::kStatusSpecialS,    game::kStatusJumpSquat,          0,  0, "Quick Draw JC"},
+            {0x23, kTechAgt,         game::kStatusEscapeAir,   game::kStatusItemThrow,          0,  0, "Gyro AGT"},
+            {0x25, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Waveland"},
+            {0x26, kTechFloatCancel, kTtStMewtwoHover, game::kStatusLanding,            97, 0, "Hover Cancel"},
+            {0x27, kTechRar,         game::kStatusTurnRun,     game::kStatusAttackAir,          0,  0, "RAR Bair"},
+            {0x29, kTechAgt,         game::kStatusEscapeAir,   game::kStatusItemThrow,          0,  0, "Bomb AGT"},
+            {0x2C, kTechSpecialJc,   game::kStatusSpecialLw,   game::kStatusJumpSquat,          0,  0, "JC Shine"},
+            {0x2D, kTechWallClimb,   game::kStatusAttachWall,  game::kStatusWallJump,           0,  0, "Wall Climb"},
+            {0x2E, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
+            {0x2F, kTechSpecialJc,   game::kStatusSpecialLw,   game::kStatusJumpSquat,          0,  0, "Spin Dash JC"},
+            {0x30, kTechRar,         game::kStatusTurnRun,     game::kStatusAttackAir,          0,  0, "RAR Bair"},
+            {0x31, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"}
         };
         return kTable;
     }
@@ -338,7 +310,7 @@ namespace extra {
 
     inline bool isTtSpecialStatus(s16 s)
     {
-        return s >= kTtStSpecialN && s != kTtStFinal;
+        return s >= game::kStatusSpecialN && s != game::kStatusFinal;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -393,8 +365,8 @@ namespace extra {
                 else if (w.phase == 1)
                 {
                     bool hitTarget = (s == pB)
-                                     || (pB == kTtStJumpSquat && (s == kTtStJump || s == kTtStJumpAerial))
-                                     || (pB == kTtStAttackAir && (s == kTtStJumpSquat || s == kTtStJumpAerial));
+                                     || (pB == game::kStatusJumpSquat && (s == game::kStatusJump || s == game::kStatusJumpAerial))
+                                     || (pB == game::kStatusAttackAir && (s == game::kStatusJumpSquat || s == game::kStatusJumpAerial));
                     if (hitTarget && (in.frame - w.startFrame) <= 180)
                     {
                         succeeded = true;
@@ -421,7 +393,7 @@ namespace extra {
                         w.sawSub = 1;
                         stats.attempts++;
                     }
-                    if (s == pB || s == kTtStLandingLight)
+                    if (s == pB || s == game::kStatusLandingLight)
                     {
                         if (w.sawSub != 0)
                         {
@@ -430,7 +402,7 @@ namespace extra {
                         w.phase = 0;
                         w.sawSub = 0;
                     }
-                    else if (s == kTtStLandingAttackAir || s != pA)
+                    else if (s == game::kStatusLandingAttackAir || s != pA)
                     {
                         w.phase = 0;
                         w.sawSub = 0;
@@ -481,24 +453,24 @@ namespace extra {
                 break;
 
             case kTechRar:
-                if (s == kTtStTurnRun
-                    && (prev == kTtStRun
-                        || (prev == kTtStRunBrake && w.lastRunFrame != kTechTrackerNoFrame
+                if (s == game::kStatusTurnRun
+                    && (prev == game::kStatusRun
+                        || (prev == game::kStatusRunBrake && w.lastRunFrame != kTechTrackerNoFrame
                             && (in.frame - w.lastRunFrame) <= 4)))
                 {
                     w.phase = 1;
                 }
-                else if (s == kTtStJumpSquat && w.phase == 1 && prev == kTtStTurnRun)
+                else if (s == game::kStatusJumpSquat && w.phase == 1 && prev == game::kStatusTurnRun)
                 {
                     w.phase = 2;
                     stats.attempts++;
                 }
-                else if (s == kTtStJump && w.phase == 2 && prev == kTtStJumpSquat)
+                else if (s == game::kStatusJump && w.phase == 2 && prev == game::kStatusJumpSquat)
                 {
                     w.phase = (in.lr * w.savedLr < 0.0f) ? 3 : 0;
                     w.startFrame = in.frame;
                 }
-                else if (s == kTtStAttackAir && w.phase == 3)
+                else if (s == game::kStatusAttackAir && w.phase == 3)
                 {
                     succeeded = (in.motionKind == kTtMotionAttackAirB);
                     w.phase = 0;
@@ -535,24 +507,24 @@ namespace extra {
                 break;
 
             case kTechAgt:
-                if (s == kTtStEscapeAir || s == kTtStEscapeF || s == kTtStEscapeB)
+                if (s == game::kStatusEscapeAir || s == game::kStatusEscapeF || s == game::kStatusEscapeB)
                 {
                     w.phase = 1;
                 }
-                else if (s == pB && (prev == kTtStEscapeAir || prev == kTtStEscapeF || prev == kTtStEscapeB || w.phase == 1))
+                else if (s == pB && (prev == game::kStatusEscapeAir || prev == game::kStatusEscapeF || prev == game::kStatusEscapeB || w.phase == 1))
                 {
                     stats.attempts++;
                     succeeded = true;
                     w.phase = 0;
                 }
-                else if (w.phase == 1 && s != kTtStEscapeAir && s != kTtStEscapeF && s != kTtStEscapeB)
+                else if (w.phase == 1 && s != game::kStatusEscapeAir && s != game::kStatusEscapeF && s != game::kStatusEscapeB)
                 {
                     w.phase = 0;
                 }
                 break;
 
             case kTechGlideCancel:
-                if (s == kTtStGlideStart || s == kTtStGlide)
+                if (s == game::kStatusGlideStart || s == game::kStatusGlide)
                 {
                     if (w.phase == 0)
                     {
@@ -562,7 +534,7 @@ namespace extra {
                 }
                 else if (w.phase == 1)
                 {
-                    succeeded = (s == kTtStAttackAir || s == kTtStJumpAerial || s == kTtStGlideAttack || s == kTtStLanding);
+                    succeeded = (s == game::kStatusAttackAir || s == game::kStatusJumpAerial || s == game::kStatusGlideAttack || s == game::kStatusLanding);
                     w.phase = 0;
                 }
                 break;
@@ -576,7 +548,7 @@ namespace extra {
                 break;
 
             case kTechWallClimb:
-                if (s == kTtStAttachWall || s == kTtStAttachWallWait)
+                if (s == game::kStatusAttachWall || s == game::kStatusAttachWallWait)
                 {
                     if (w.phase == 0)
                     {
@@ -584,7 +556,7 @@ namespace extra {
                     }
                     w.phase = 1;
                 }
-                else if (s == kTtStWallJump)
+                else if (s == game::kStatusWallJump)
                 {
                     if (w.phase == 0)
                     {
@@ -621,7 +593,7 @@ namespace extra {
         {
             if (w.phase == 3)
             {
-                if (in.status == kTtStAttackAir)
+                if (in.status == game::kStatusAttackAir)
                 {
                     succeeded = (in.motionKind == kTtMotionAttackAirB);
                     w.phase = 0;
@@ -631,7 +603,7 @@ namespace extra {
                     w.phase = 0;
                 }
             }
-            if (in.status == kTtStRun)
+            if (in.status == game::kStatusRun)
             {
                 w.lastRunFrame = in.frame;
                 w.savedLr = in.lr;
@@ -676,7 +648,7 @@ namespace extra {
             }
             else if (def->techKind == kTechGlideCancel)
             {
-                keep = in.status == kTtStGlideStart || in.status == kTtStGlide;
+                keep = in.status == game::kStatusGlideStart || in.status == game::kStatusGlide;
             }
             else if (def->techKind == kTechWallClimb)
             {

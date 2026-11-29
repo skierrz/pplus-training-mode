@@ -4,6 +4,7 @@
 
 #include "main/cpu/fighter_input.h"
 #include "main/record/slots.h"
+#include "shared/math_util.h"
 
 // SF6-style "Start On First Input" recording helpers (adapted from lil klon's
 // ProjectPunch dummy recorder; see CREDITS.md and THIRD_PARTY_NOTICES.md).
@@ -17,11 +18,6 @@ namespace record {
     static const float kNeutralStickThreshold = 12.0f / 127.0f;
     static const float kNeutralTriggerThreshold = 40.0f / 255.0f;
 
-    inline float absInputAxis(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
     // True when no non-flick-jump button is held and all sticks and analog
     // triggers sit inside their dead zones.
     inline bool isNeutralInput(const Input& in)
@@ -30,8 +26,8 @@ namespace record {
         {
             return false;
         }
-        if (absInputAxis(in.x) >= kNeutralStickThreshold || absInputAxis(in.y) >= kNeutralStickThreshold
-            || absInputAxis(in.cx) >= kNeutralStickThreshold || absInputAxis(in.cy) >= kNeutralStickThreshold)
+        if (math::absf(in.x) >= kNeutralStickThreshold || math::absf(in.y) >= kNeutralStickThreshold
+            || math::absf(in.cx) >= kNeutralStickThreshold || math::absf(in.cy) >= kNeutralStickThreshold)
         {
             return false;
         }

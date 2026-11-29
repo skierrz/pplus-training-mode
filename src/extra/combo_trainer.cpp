@@ -170,7 +170,7 @@ namespace extra {
                     {
                         float lo = plat.leftX + 2.0f;
                         float hi = plat.rightX - 2.0f;
-                        targetX = lo <= hi ? geomClamp(targetX, lo, hi) : (plat.leftX + plat.rightX) * 0.5f;
+                        targetX = lo <= hi ? clampf(targetX, lo, hi) : (plat.leftX + plat.rightX) * 0.5f;
                         targetY = plat.y;
                         onPlat = true;
                         break;
@@ -183,7 +183,7 @@ namespace extra {
             }
             if (!onPlat)
             {
-                targetX = geomClamp(targetX, geom.floor.leftX + 6.0f, geom.floor.rightX - 6.0f);
+                targetX = clampf(targetX, geom.floor.leftX + 6.0f, geom.floor.rightX - 6.0f);
             }
         }
         int p = cpuRef.playerNo;
@@ -383,9 +383,9 @@ namespace extra {
             if (haveGeom && geom.floor.valid)
             {
                 float refY = geom.hasLedges
-                                 ? geomMin(geom.floor.centerY, geomMin(geom.leftLedge.y, geom.rightLedge.y))
+                                 ? minf(geom.floor.centerY, minf(geom.leftLedge.y, geom.rightLedge.y))
                                  : geom.floor.centerY;
-                float lowY = geomMax(geom.blast.bottom + 24.0f, refY - 95.0f);
+                float lowY = maxf(geom.blast.bottom + 24.0f, refY - 95.0f);
                 in.belowRecoveryReset = fs.y < lowY;
                 bool actionable = false;
                 if (ref.cpu && cfg.recoveryTrainer && !in.air && in.hitstun == 0 && in.hitlag == 0)

@@ -5,6 +5,7 @@
 
 #include "extra/challenge_common_core.h"
 #include "extra/stage_geom_math.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Snake Infinite Recovery backend core.
 // Verified P+ 3.2.1 Snake facts (FitSnake.pac, ItmCommonParam.pac, VariableSet.asm):
@@ -29,13 +30,6 @@ namespace extra {
         kSnkDetonateWindow = 45,
         kSnkGrenadeWindow = 180,
 
-        kSnkStDamageAir = 0x44,
-        kSnkStDamageFly = 0x45,
-        kSnkStDamageFlyRoll = 0x46,
-        kSnkStCliffCatchMove = 0x73,
-        kSnkStCliffWait = 0x75,
-        kSnkStDead = 0xBD,
-        kSnkStSpecialN = 0x112,
         kSnkStCypherStart = 0x114,
         kSnkStCypherHang = 0x117,
         kSnkStCypherCut = 0x118,
@@ -105,7 +99,7 @@ namespace extra {
     inline bool snakeRecoveryStep(SnakeRecoveryState& st, const StageGeometry& g, const ChallengeFrame& in)
     {
         st.refreshedThisFrame = 0;
-        if (in.ftKind != kSnkFtSnake || in.outOfPlay || in.status == kSnkStDead)
+        if (in.ftKind != kSnkFtSnake || in.outOfPlay || in.status == game::kStatusDead)
         {
             snakeRecoveryResetTransient(st);
             return false;
@@ -117,7 +111,7 @@ namespace extra {
         const int evN = in.eventCount < kChallengeMaxEvents ? static_cast<int>(in.eventCount) : kChallengeMaxEvents;
         bool enteredCypher = false;
         bool enteredAirDmg = false;
-        bool grabbed = chInRange(in.status, kSnkStCliffCatchMove, kSnkStCliffWait);
+        bool grabbed = chInRange(in.status, game::kStatusCliffCatchMove, game::kStatusCliffWait);
 
         for (int k = 0; k < evN; k++)
         {
@@ -130,15 +124,15 @@ namespace extra {
             {
                 st.lastC4DetonateFrame = in.frame;
             }
-            else if (s == kSnkStSpecialN || s == kSnkStGrenadeThrow)
+            else if (s == game::kStatusSpecialN || s == kSnkStGrenadeThrow)
             {
                 st.lastGrenadeFrame = in.frame;
             }
-            else if (chInRange(s, kSnkStDamageAir, kSnkStDamageFlyRoll))
+            else if (chInRange(s, game::kStatusDamageAir, game::kStatusDamageFlyRoll))
             {
                 enteredAirDmg = true;
             }
-            else if (chInRange(s, kSnkStCliffCatchMove, kSnkStCliffWait))
+            else if (chInRange(s, game::kStatusCliffCatchMove, game::kStatusCliffWait))
             {
                 grabbed = true;
             }
@@ -188,7 +182,7 @@ namespace extra {
             st.refreshedThisFrame = 1;
         }
 
-        if (grabbed || (!in.airborne && in.hitstun == 0 && !chInRange(in.status, kSnkStDamageAir, kSnkStDamageFlyRoll)))
+        if (grabbed || (!in.airborne && in.hitstun == 0 && !chInRange(in.status, game::kStatusDamageAir, game::kStatusDamageFlyRoll)))
         {
             if (st.out.loopChain)
             {

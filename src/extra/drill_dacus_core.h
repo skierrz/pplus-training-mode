@@ -3,6 +3,9 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/math_util.h"
+#include "shared/game/status_ids.h"
+
 // Pure host-testable DACUS and Gatling DACUS detection and grading core for
 // Project+ 3.2.1. Zero Brawl headers so it compiles on both PowerPC (MWCC 4.2)
 // and PC host tests.
@@ -16,13 +19,6 @@
 //     hitlag up to rawDashFrame f - da + 1 == 7).
 namespace tm {
 namespace extra {
-    enum DacusStatusId {
-        kDacusStatusJumpSquat = 0x0A,
-        kDacusStatusAttackDash = 0x26,
-        kDacusStatusAttackHi4Start = 0x30,
-        kDacusStatusAttackHi4Hold = 0x31,
-        kDacusStatusAttackHi4 = 0x32
-    };
 
     enum DacusOutcome {
         kDacusNone = 0,
@@ -89,26 +85,12 @@ namespace extra {
         DacusResult last;
     };
 
-    inline float dacusAbsf(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline u8 dacusClampU8(s32 v)
-    {
-        if (v < 0)
-        {
-            return 0;
-        }
-        return v > 255 ? static_cast<u8>(255) : static_cast<u8>(v);
-    }
-
     inline bool dacusHi4Status(s16 s)
     {
-        return s == kDacusStatusAttackHi4Start || s == kDacusStatusAttackHi4Hold || s == kDacusStatusAttackHi4;
+        return s == game::kStatusAttackHi4Start || s == game::kStatusAttackHi4Hold || s == game::kStatusAttackHi4;
     }
 
     inline void dacusReset(DacusState& st)
@@ -175,7 +157,7 @@ namespace extra {
             const s16 s = in.events[k].status;
             const s16 prev = in.events[k].prev;
 
-            if (s == kDacusStatusAttackDash)
+            if (s == game::kStatusAttackDash)
             {
                 st.inDashAttack = 1;
                 st.sawHitlagInDash = 0;
@@ -185,7 +167,7 @@ namespace extra {
                 st.trackingSlide = 0;
                 enteredDashThisFrame = true;
             }
-            else if (s == kDacusStatusAttackHi4Start && prev == kDacusStatusAttackDash && st.inDashAttack)
+            else if (s == game::kStatusAttackHi4Start && prev == game::kStatusAttackDash && st.inDashAttack)
             {
                 // Valid DACUS or Gatling DACUS!
                 const bool wasHitlag = st.sawHitlagInDash != 0 || in.prevHitlag > 0;
@@ -203,34 +185,34 @@ namespace extra {
                     nhFrame = 2;
                 }
                 float slideStart = in.x - in.vx;
-                float initSlide = dacusAbsf(in.x - slideStart);
+                float initSlide = math::absf(in.x - slideStart);
                 u8 outcome = wasHitlag ? static_cast<u8>(kDacusSuccessGatling) : static_cast<u8>(kDacusSuccess);
-                dacusEmit(st, outcome, dacusClampU8(rawFrame), dacusClampU8(nhFrame), wasHitlag ? 1 : 0, 0,
+                dacusEmit(st, outcome, math::clampU8(rawFrame), math::clampU8(nhFrame), wasHitlag ? 1 : 0, 0,
                           in.vx, initSlide, in.frame);
                 st.inDashAttack = 0;
                 st.trackingSlide = 1;
                 st.slideStartX = slideStart;
                 enteredHi4ThisFrame = true;
             }
-            else if (s == kDacusStatusAttackHi4Start && prev == kDacusStatusJumpSquat)
+            else if (s == game::kStatusAttackHi4Start && prev == game::kStatusJumpSquat)
             {
                 // Jump-Cancel Up-Smash instead of DACUS.
                 float slideStart = in.x - in.vx;
-                float initSlide = dacusAbsf(in.x - slideStart);
+                float initSlide = math::absf(in.x - slideStart);
                 dacusEmit(st, kDacusMissJumpCancel, 0, 0, 0, 0, in.vx, initSlide, in.frame);
                 st.inDashAttack = 0;
                 st.trackingSlide = 1;
                 st.slideStartX = slideStart;
                 enteredHi4ThisFrame = true;
             }
-            else if (st.inDashAttack && s != kDacusStatusAttackDash)
+            else if (st.inDashAttack && s != game::kStatusAttackDash)
             {
                 st.inDashAttack = 0;
             }
         }
 
         // Advance Attack_Dash frame tracking while remaining in 0x26.
-        if (st.inDashAttack && in.status == kDacusStatusAttackDash)
+        if (st.inDashAttack && in.status == game::kStatusAttackDash)
         {
             if (in.hitlag > 0)
             {
@@ -257,12 +239,12 @@ namespace extra {
             {
                 s32 rawFrame = in.frame - st.dashStartFrame + 1;
                 s32 lateBy = effectiveRa1 - 3;
-                dacusEmit(st, kDacusMissLate, dacusClampU8(rawFrame), dacusClampU8(effectiveRa1),
-                          st.sawHitlagInDash, dacusClampU8(lateBy), in.vx, 0.0f, in.frame);
+                dacusEmit(st, kDacusMissLate, math::clampU8(rawFrame), math::clampU8(effectiveRa1),
+                          st.sawHitlagInDash, math::clampU8(lateBy), in.vx, 0.0f, in.frame);
                 st.lateMissReported = 1;
             }
         }
-        else if (in.status != kDacusStatusAttackDash)
+        else if (in.status != game::kStatusAttackDash)
         {
             st.inDashAttack = 0;
         }
@@ -272,7 +254,7 @@ namespace extra {
         {
             if (dacusHi4Status(in.status))
             {
-                float dist = dacusAbsf(in.x - st.slideStartX);
+                float dist = math::absf(in.x - st.slideStartX);
                 if (dist > st.last.slideDistance || enteredHi4ThisFrame)
                 {
                     st.last.slideDistance = dist;

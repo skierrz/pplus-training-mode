@@ -25,7 +25,7 @@ TEST(stage3f_ledge, default_passes_through_and_non_cliff_statuses_ignore)
     LedgeInput out;
 
     // kLedgeDefault (0) must never claim the frame, even on Cliff_Wait (0x75).
-    CHECK(!stepLedgeOption(kLedgeDefault, 0, kLedgeStatusWait, 1.0f, 123u, st, out));
+    CHECK(!stepLedgeOption(kLedgeDefault, 0, game::kStatusCliffWait, 1.0f, 123u, st, out));
     CHECK(!out.active);
     CHECK_EQ(0u, out.buttons);
     CHECK_EQ(0.0f, out.x);
@@ -34,7 +34,7 @@ TEST(stage3f_ledge, default_passes_through_and_non_cliff_statuses_ignore)
     // Non-cliff statuses (Wait 0x00, Fall 0x0E, Cliff_Jump1 0x79) must not fire.
     CHECK(!stepLedgeOption(kLedgeNeutral, 0, 0x00, 1.0f, 1u, st, out));
     CHECK(!stepLedgeOption(kLedgeNeutral, 0, 0x0E, 1.0f, 1u, st, out));
-    CHECK(!stepLedgeOption(kLedgeDrop, 0, kLedgeStatusJump1, -1.0f, 1u, st, out));
+    CHECK(!stepLedgeOption(kLedgeDrop, 0, game::kStatusCliffJump1, -1.0f, 1u, st, out));
     CHECK(!st.active);
 }
 
@@ -50,7 +50,7 @@ TEST(stage3f_ledge, all_concrete_options_and_facing_signs)
 
         // Neutral (Cliff_Climb): stick toward stage (+lr, 0).
         ledgeStateReset(st);
-        CHECK(stepLedgeOption(kLedgeNeutral, 0, kLedgeStatusWait, lr, 0u, st, out));
+        CHECK(stepLedgeOption(kLedgeNeutral, 0, game::kStatusCliffWait, lr, 0u, st, out));
         CHECK(out.active);
         CHECK_EQ(0u, out.buttons);
         CHECK_EQ(lr, out.x);
@@ -58,7 +58,7 @@ TEST(stage3f_ledge, all_concrete_options_and_facing_signs)
 
         // Roll (Cliff_Escape): guard button.
         ledgeStateReset(st);
-        CHECK(stepLedgeOption(kLedgeRoll, 0, kLedgeStatusWait, lr, 0u, st, out));
+        CHECK(stepLedgeOption(kLedgeRoll, 0, game::kStatusCliffWait, lr, 0u, st, out));
         CHECK(out.active);
         CHECK_EQ(static_cast<u32>(button::kGuard), out.buttons);
         CHECK_EQ(0.0f, out.x);
@@ -66,7 +66,7 @@ TEST(stage3f_ledge, all_concrete_options_and_facing_signs)
 
         // Attack (Cliff_Attack): attack button.
         ledgeStateReset(st);
-        CHECK(stepLedgeOption(kLedgeAttack, 0, kLedgeStatusWait, lr, 0u, st, out));
+        CHECK(stepLedgeOption(kLedgeAttack, 0, game::kStatusCliffWait, lr, 0u, st, out));
         CHECK(out.active);
         CHECK_EQ(static_cast<u32>(button::kAttack), out.buttons);
         CHECK_EQ(0.0f, out.x);
@@ -74,7 +74,7 @@ TEST(stage3f_ledge, all_concrete_options_and_facing_signs)
 
         // Jump (Cliff_Jump1..3): jump button.
         ledgeStateReset(st);
-        CHECK(stepLedgeOption(kLedgeJump, 0, kLedgeStatusWait, lr, 0u, st, out));
+        CHECK(stepLedgeOption(kLedgeJump, 0, game::kStatusCliffWait, lr, 0u, st, out));
         CHECK(out.active);
         CHECK_EQ(static_cast<u32>(button::kJump), out.buttons);
         CHECK_EQ(0.0f, out.x);
@@ -82,7 +82,7 @@ TEST(stage3f_ledge, all_concrete_options_and_facing_signs)
 
         // Drop (Fall without fastfall): stick away (-lr, 0).
         ledgeStateReset(st);
-        CHECK(stepLedgeOption(kLedgeDrop, 0, kLedgeStatusWait, lr, 0u, st, out));
+        CHECK(stepLedgeOption(kLedgeDrop, 0, game::kStatusCliffWait, lr, 0u, st, out));
         CHECK(out.active);
         CHECK_EQ(0u, out.buttons);
         CHECK_EQ(-lr, out.x);
@@ -100,7 +100,7 @@ TEST(stage3f_ledge, cliff_catch_startup_and_counter_delay)
     // does not tick down until Cliff_Wait (0x75) begins.
     for (int i = 0; i < 4; i++)
     {
-        CHECK(stepLedgeOption(kLedgeAttack, 3, kLedgeStatusCatch, -1.0f, 7u, st, out));
+        CHECK(stepLedgeOption(kLedgeAttack, 3, game::kStatusCliffCatch, -1.0f, 7u, st, out));
         CHECK(out.active);
         CHECK_EQ(0u, out.buttons);
         CHECK_EQ(0.0f, out.x);
@@ -110,20 +110,20 @@ TEST(stage3f_ledge, cliff_catch_startup_and_counter_delay)
     // First 3 frames of Cliff_Wait (counterDelay = 3) remain neutral.
     for (int i = 0; i < 3; i++)
     {
-        CHECK(stepLedgeOption(kLedgeAttack, 3, kLedgeStatusWait, -1.0f, 7u, st, out));
+        CHECK(stepLedgeOption(kLedgeAttack, 3, game::kStatusCliffWait, -1.0f, 7u, st, out));
         CHECK(out.active);
         CHECK_EQ(0u, out.buttons);
         CHECK(st.active);
     }
 
     // Frame 4 of Cliff_Wait fires Attack immediately.
-    CHECK(stepLedgeOption(kLedgeAttack, 3, kLedgeStatusWait, -1.0f, 7u, st, out));
+    CHECK(stepLedgeOption(kLedgeAttack, 3, game::kStatusCliffWait, -1.0f, 7u, st, out));
     CHECK_EQ(static_cast<u32>(button::kAttack), out.buttons);
 
     // Next frame pulses neutral so fresh edge retries work if still hanging.
-    CHECK(stepLedgeOption(kLedgeAttack, 3, kLedgeStatusWait, -1.0f, 7u, st, out));
+    CHECK(stepLedgeOption(kLedgeAttack, 3, game::kStatusCliffWait, -1.0f, 7u, st, out));
     CHECK_EQ(0u, out.buttons);
-    CHECK(stepLedgeOption(kLedgeAttack, 3, kLedgeStatusWait, -1.0f, 7u, st, out));
+    CHECK(stepLedgeOption(kLedgeAttack, 3, game::kStatusCliffWait, -1.0f, 7u, st, out));
     CHECK_EQ(static_cast<u32>(button::kAttack), out.buttons);
 }
 
@@ -136,12 +136,12 @@ TEST(stage3f_ledge, random_covers_all_five_options_and_locks_per_grab)
         LedgeState st;
         ledgeStateReset(st);
         LedgeInput out;
-        CHECK(stepLedgeOption(kLedgeRandom, 0, kLedgeStatusWait, 1.0f, seed, st, out));
+        CHECK(stepLedgeOption(kLedgeRandom, 0, game::kStatusCliffWait, 1.0f, seed, st, out));
         CHECK(st.chosen >= kLedgeNeutral && st.chosen <= kLedgeDrop);
         seen[st.chosen] = true;
         u8 locked = st.chosen;
         // Different RNG value on subsequent frames of the same grab keeps the choice locked.
-        CHECK(stepLedgeOption(kLedgeRandom, 0, kLedgeStatusWait, 1.0f, seed + 999u, st, out));
+        CHECK(stepLedgeOption(kLedgeRandom, 0, game::kStatusCliffWait, 1.0f, seed + 999u, st, out));
         CHECK_EQ(static_cast<int>(locked), static_cast<int>(st.chosen));
     }
     for (int opt = kLedgeNeutral; opt <= kLedgeDrop; opt++)

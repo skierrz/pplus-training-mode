@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "main/settings.h"
+#include "shared/game/status_ids.h"
 
 // Pure Olimar / Pikmin lab logic (no Brawl headers): bit-packed settings
 // helpers, legacy migration, pull-pool weights with all-0 safety clamp,
@@ -40,20 +41,6 @@ namespace extra {
 
     // Olimar & Pikmin status / work-variable IDs verified in ft_pikmin.rel.
     enum OlimarStatusAndVar {
-        kOliStatusCatchFirst = 0x34,
-        kOliStatusThrowLast = 0x40,
-        kOliStatusDamageFirst = 0x42,
-        kOliStatusDamageLast = 0x55,
-        kOliStatusAirLassoFirst = 0x7F,
-        kOliStatusAirLassoLast = 0x83,
-        kOliStatusDeadFirst = 0xBB,
-        kOliStatusRebirth = 0xBE,
-        kOliStatusEntry = 0x10E,
-        kOliStatusSpecialN = 0x112,
-        kOliStatusSpecialS = 0x113,
-        kOliStatusSpecialHi = 0x114,
-        kOliStatusSpecialLw = 0x115,
-        kOliStatusFinalFirst = 0x116,
         kOliStatusFinalLast = 0x11B,
         // Olimar pull history work variables (LA-Basic[64..65]).
         kOliVarLastPull = 0x10000040,
@@ -428,12 +415,12 @@ namespace extra {
     inline bool olimarStatusBlockedForSwap(int status)
     {
         if (status < 0) return true;
-        if (status >= kOliStatusCatchFirst && status <= kOliStatusThrowLast) return true;
-        if (status >= kOliStatusDamageFirst && status <= kOliStatusDamageLast) return true;
-        if (status >= kOliStatusAirLassoFirst && status <= kOliStatusAirLassoLast) return true;
-        if (status >= kOliStatusDeadFirst && status <= kOliStatusRebirth) return true;
-        if (status == kOliStatusEntry) return true;
-        if (status >= kOliStatusSpecialN && status <= kOliStatusFinalLast) return true;
+        if (status >= game::kStatusCatch && status <= game::kStatusCaptureCut) return true;
+        if (status >= game::kStatusCaptureThrown && status <= game::kStatusDownReflectLr) return true;
+        if (status >= game::kStatusAirLasso && status <= game::kStatusAirLassoFailure) return true;
+        if (status >= game::kStatusSwimDrown && status <= game::kStatusRebirth) return true;
+        if (status == game::kStatusEntry) return true;
+        if (status >= game::kStatusSpecialN && status <= kOliStatusFinalLast) return true;
         return false;
     }
 

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <types.h>
 
+#include "shared/math_util.h"
 #include "shared/ui_icons.h"
 #include "shared/version.h"
 
@@ -77,28 +78,6 @@ namespace extra {
         float v[4];
     };
 
-    inline u16 beU16(const u8* p)
-    {
-        return static_cast<u16>((static_cast<u16>(p[0]) << 8) | static_cast<u16>(p[1]));
-    }
-
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    inline u32 beU32(const u8* p)
-    {
-        return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16) | (static_cast<u32>(p[2]) << 8)
-               | static_cast<u32>(p[3]);
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
-    inline s32 beS32(const u8* p)
-    {
-        return static_cast<s32>(beU32(p));
-    }
-
     inline bool brresEqualsBounded(const u8* str, u32 maxBytes, const char* target)
     {
         if (str == NULL || target == NULL)
@@ -141,11 +120,11 @@ namespace extra {
         {
             return false;
         }
-        if (beU32(brres + 0x00) != kBrresMagic || beU16(brres + 0x04) != kBrresBom)
+        if (math::be32(brres + 0x00) != kBrresMagic || math::be16(brres + 0x04) != kBrresBom)
         {
             return false;
         }
-        u32 fileSize = beU32(brres + 0x08);
+        u32 fileSize = math::be32(brres + 0x08);
         if (fileSize < 0x30u || fileSize > kBrresMaxFileSize)
         {
             return false;
@@ -154,17 +133,17 @@ namespace extra {
         {
             return false;
         }
-        u16 headerSize = beU16(brres + 0x0C);
+        u16 headerSize = math::be16(brres + 0x0C);
         if (headerSize < 0x10u || static_cast<u32>(headerSize) > fileSize - 0x20u)
         {
             return false;
         }
         u32 rootOff = static_cast<u32>(headerSize);
-        if (beU32(brres + rootOff) != kBrresRootMagic)
+        if (math::be32(brres + rootOff) != kBrresRootMagic)
         {
             return false;
         }
-        u32 rootSize = beU32(brres + rootOff + 0x04);
+        u32 rootSize = math::be32(brres + rootOff + 0x04);
         if (rootSize < 0x20u || rootSize > fileSize - rootOff)
         {
             return false;
@@ -192,8 +171,8 @@ namespace extra {
             return false;
         }
         const u8* dict = view.base + dictOff;
-        u32 dictSize = beU32(dict + 0x00);
-        u32 numData = beU32(dict + 0x04);
+        u32 dictSize = math::be32(dict + 0x00);
+        u32 numData = math::be32(dict + 0x04);
         if (numData > kBrresMaxEntries)
         {
             return false;
@@ -206,8 +185,8 @@ namespace extra {
         for (u32 i = 1; i <= numData; i++)
         {
             const u8* node = dict + 8u + i * 16u;
-            s32 strRel = beS32(node + 0x08);
-            s32 dataRel = beS32(node + 0x0C);
+            s32 strRel = math::beS32(node + 0x08);
+            s32 dataRel = math::beS32(node + 0x0C);
             if (strRel == 0)
             {
                 continue;
@@ -294,24 +273,24 @@ namespace extra {
         {
             return false;
         }
-        if (beU32(tex0 + 0x00) != kTex0Magic)
+        if (math::be32(tex0 + 0x00) != kTex0Magic)
         {
             return false;
         }
-        u32 blockSize = beU32(tex0 + 0x04);
+        u32 blockSize = math::be32(tex0 + 0x04);
         if (blockSize < 0x30u || blockSize > availBytes)
         {
             return false;
         }
-        s32 ofsData = beS32(tex0 + 0x10);
+        s32 ofsData = math::beS32(tex0 + 0x10);
         if (ofsData < 0x30 || static_cast<u32>(ofsData) >= blockSize)
         {
             return false;
         }
-        u32 flag = beU32(tex0 + 0x18);
-        u16 width = beU16(tex0 + 0x1C);
-        u16 height = beU16(tex0 + 0x1E);
-        u32 gxFmt = beU32(tex0 + 0x20);
+        u32 flag = math::be32(tex0 + 0x18);
+        u16 width = math::be16(tex0 + 0x1C);
+        u16 height = math::be16(tex0 + 0x1E);
+        u32 gxFmt = math::be32(tex0 + 0x20);
         if (width == 0 || height == 0 || width > 1024u || height > 1024u)
         {
             return false;
@@ -344,22 +323,22 @@ namespace extra {
         {
             return false;
         }
-        if (beU32(plt0 + 0x00) != kPlt0Magic)
+        if (math::be32(plt0 + 0x00) != kPlt0Magic)
         {
             return false;
         }
-        u32 blockSize = beU32(plt0 + 0x04);
+        u32 blockSize = math::be32(plt0 + 0x04);
         if (blockSize < 0x20u || blockSize > availBytes)
         {
             return false;
         }
-        s32 ofsData = beS32(plt0 + 0x10);
+        s32 ofsData = math::beS32(plt0 + 0x10);
         if (ofsData < 0x20 || static_cast<u32>(ofsData) >= blockSize)
         {
             return false;
         }
-        u32 fmt = beU32(plt0 + 0x18);
-        u16 entryCount = beU16(plt0 + 0x1C);
+        u32 fmt = math::be32(plt0 + 0x18);
+        u16 entryCount = math::be16(plt0 + 0x1C);
         if (fmt > kGxTlRgb5A3 || entryCount == 0 || entryCount > 16384u)
         {
             return false;
