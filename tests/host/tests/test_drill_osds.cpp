@@ -264,11 +264,16 @@ TEST(drill_osds, effective_mask_display_states_and_toggling)
     CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, wd, noSc, 0));
     CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, sp, 4));
 
-    // Turning a bit OFF in General Lab must NOT unmute suggested bits muted inside drills.
-    ui::toggleOsdBit(s, wd, noSc, 0); // mute Wavedash again in drill 2
+    // Turning a bit OFF in General Lab must NOT unmute suggested bits muted inside drills,
+    // while clearing dangling mutes on drills that do not suggest that bit.
+    ui::toggleOsdBit(s, wd, noSc, 0); // mute Wavedash in Wavedash drill (suggested!)
+    ui::toggleOsdBit(s, drills::kDrillNone, sp, 0); // mute Wavedash in Shield Pressure (not suggested)
+    int spSlot = ui::drillOsdSlot(drills::kDrillNone, sp);
+    CHECK((s.drillOsds.slots[spSlot].mutedMask & 1u) != 0u);
     ui::toggleOsdBit(s, drills::kDrillNone, noSc, 0); // turn Wavedash OFF in Lab
     CHECK_EQ(0, static_cast<int>(s.osd.wavedash));
     CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 0));
+    CHECK_EQ(0u, s.drillOsds.slots[spSlot].mutedMask & 1u);
 }
 
 TEST(drill_osds, apply_scope_mask_and_reset_helpers)

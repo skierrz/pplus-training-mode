@@ -231,6 +231,8 @@ namespace extra {
         {
             out.cx = out.sx;
             out.cy = out.sy;
+            out.sx = 0;
+            out.sy = 0;
         }
         else if (atk && grd)
         {

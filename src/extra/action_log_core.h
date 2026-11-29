@@ -279,7 +279,7 @@ namespace extra {
                                  bool grab0 = false, bool xlu0 = false, bool ledgeEv0 = false,
                                  bool grab1 = false, bool xlu1 = false, bool ledgeEv1 = false)
     {
-        if (frame == s.lastFrame)
+        if (frame <= s.lastFrame)
         {
             return;
         }
@@ -536,7 +536,7 @@ namespace extra {
     inline void actionLogPushFrame(ActionLogState& st, s32 frame, int status, int motionKind, bool airborne,
                                    const char* statusName, const char* motionName)
     {
-        if (frame == st.lastFrame)
+        if (frame <= st.lastFrame)
         {
             return;
         }

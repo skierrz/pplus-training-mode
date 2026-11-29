@@ -40,7 +40,6 @@ namespace game {
         u8 statusChanges; // status events during the frame
         u8 airborne;
         u32 groups;        // bit g: interrupt group g enabled
-        u32 groupsEnabled; // groups an Enable Interrupt Group command turned on during the frame
         u8 cancel;      // the move's cancel window was opened (Enable Cancel)
         u8 actionable;  // could act at some point during the frame (see tracker.cpp)
         u8 attackActive; // the fighter's attack hit something during the frame
@@ -78,7 +77,6 @@ namespace game {
         s32 statusStart;     // frame the current status began
         s32 actionableSince; // first frame of the current actionable stretch, or kNoFrame
         s32 busySince;       // first frame of the current non-actionable stretch, or kNoFrame
-        s32 groupSince[32];  // per interrupt group: frame it became enabled, kNoFrame while off
         HitRecord lastDealt;
         HitRecord lastReceived;
         // cur's status changes in order; past kMaxEvents only counted.

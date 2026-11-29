@@ -570,24 +570,28 @@ TEST(olimar_lab, legacy_olimar_pikmin_migration_and_page_reset)
     main::setExtraHooks(&kOlimarTestHooks);
 
     // 3A: Pre-B4-A 25-byte save has olimarPikmin = Blue (3) and default pull pool 0x1F.
-    // Entering P_OLIMAR (olimarSyncFromSettings) must migrate it into olimarPullAndWhistle
-    // bit 2 (Blue only = 0x04) and retire olimarPikmin = 0 so Pull toggles reflect Blue immediately.
+    // sanitizeSettings() (called on load) migrates it into olimarPullAndWhistle
+    // bit 2 (Blue only = 0x04) and retires olimarPikmin = 0, while entering P_OLIMAR
+    // (olimarSyncFromSettings) stays strictly read-only on Settings (J9).
     main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
     fm.olimarPikmin = main::kPikminBlue;
     fm.olimarPullAndWhistle = main::kOlimarPullPoolAll;
+    main::sanitizeSettings(main::settings());
+    CHECK_EQ(static_cast<u32>(1u << extra::kOliColorBlue), static_cast<u32>(extra::olimarRawPullMask(fm)));
+    CHECK_EQ(static_cast<int>(main::kPikminDefault), static_cast<int>(fm.olimarPikmin));
 
     const ui::MenuDef& menu = ui::labMenu();
     ui::MenuState st;
     ui::menuReset(menu, st);
+    main::Settings snapBeforeOpen = main::settings();
     const u8 oliPath[2] = {ui::pages::P_STAGE_CAST, ui::pages::P_OLIMAR};
     REQUIRE(ui::menuJump(menu, st, oliPath, 2));
-    CHECK_EQ(static_cast<u32>(1u << extra::kOliColorBlue), static_cast<u32>(extra::olimarRawPullMask(fm)));
-    CHECK_EQ(static_cast<int>(main::kPikminDefault), static_cast<int>(fm.olimarPikmin));
+    CHECK_EQ(0, memcmp(&snapBeforeOpen, &main::settings(), sizeof(main::Settings)));
 
-    // Also verify zero-initialized raw pull mask migrates identically.
+    // Also verify zero-initialized raw pull mask migrates identically on sanitize.
     fm.olimarPikmin = main::kPikminPurple;
     fm.olimarPullAndWhistle = 0u;
-    ui::pages::olimarSyncFromSettings();
+    main::sanitizeSettings(main::settings());
     CHECK_EQ(static_cast<u32>(1u << extra::kOliColorPurple), static_cast<u32>(extra::olimarRawPullMask(fm)));
     CHECK_EQ(static_cast<int>(main::kPikminDefault), static_cast<int>(fm.olimarPikmin));
 
