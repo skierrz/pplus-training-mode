@@ -40,32 +40,13 @@ namespace cpu {
 
     // The entry's active fighter, or its partner (Nana) with `sub`.
     Fighter* fighterOf(int entryId, bool sub);
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
-    bool x_readView(Fighter* fighter, View& out);
-    void x_placeAt(Fighter* fighter, float x, float y);
-#ifndef TM_EXTRA_THUNK_IMPL
-    static inline bool readView(Fighter* fighter, View& out) { return x_readView(fighter, out); }
-#else
     bool readView(Fighter* fighter, View& out);
-#endif
-#else
-    bool readView(Fighter* fighter, View& out);
-#endif
     // The entry's active fighter kind (ftKind), -1 if unreadable.
     int fighterKind(int entryId);
 
     // No hitlag or stun, and a free status or an action interrupt group
     // of its situation enabled.
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
-    bool x_canAct(const View& v);
-#ifndef TM_EXTRA_THUNK_IMPL
-    static inline bool canAct(const View& v) { return x_canAct(v); }
-#else
     bool canAct(const View& v);
-#endif
-#else
-    bool canAct(const View& v);
-#endif
 
     // From the extra module's frame data service: 0 if it can act now, k
     // if its interrupts open during the k-th coming frame, -1 if unknown or
@@ -112,11 +93,7 @@ namespace cpu {
 
     void setMotionRate(Fighter* fighter, float rate);
     // Stops every kinetic energy first.
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__) && !defined(TM_EXTRA_THUNK_IMPL)
-    static inline void placeAt(Fighter* fighter, float x, float y) { x_placeAt(fighter, x, y); }
-#else
     void placeAt(Fighter* fighter, float x, float y);
-#endif
     void requestStatus(Fighter* fighter, int status);
 
     // soSoundModule::playSE; its handle, negative if none.
