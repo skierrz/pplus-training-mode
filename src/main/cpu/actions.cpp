@@ -524,7 +524,7 @@ namespace cpu {
 
     void poolSanitize(int list, u8 bits[8])
     {
-        if (list < 0 || list >= kListCount)
+        if (list < 0 || list >= kListCount || actionsTable() == NULL)
         {
             return;
         }
