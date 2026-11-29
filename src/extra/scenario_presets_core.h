@@ -409,7 +409,6 @@ namespace extra {
         u8 snapshotPlayerInfShields;
         u16 snapshotCpuPercent;
         u8 snapshotLockCpuPercent;
-        u8 snapshotGrabBreakoutOsd;
         u8 snapshotComboCounter;
         main::TechInvisSettings snapshotTechInvis;
 
