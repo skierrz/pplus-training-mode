@@ -1766,11 +1766,7 @@ namespace extra {
         Live av;
         bool grounded = readLive(att->fighter, av) && !av.air;
         bool shownKind = p.shield && grounded;
-        bool sugAdv = s.osd.suggestedOsds != 0
-                      && (ui::suggestedOsdMask(ui::pages::practiceMenuState()->activeDrill,
-                                               ui::pages::scenarioMenuState()->preset)
-                          & ui::kSugFrameAdvantage) != 0u;
-        bool wanted = shownKind && (s.osd.frameAdvantage != 0 || sugAdv);
+        bool wanted = shownKind && (ui::activeEffectiveOsdMask(s) & ui::kSugFrameAdvantage) != 0u;
         bool inRange = p.value > -kShownLimit && p.value < kShownLimit;
         TM_LOG("advantage predicted: P%d%s -> P%d%s on %s %+d (hit %d, attacker in %d how %d, defender in %d)%s\n",
                att->playerNo + 1, att->partner ? "b" : "", def->playerNo + 1, def->partner ? "b" : "",

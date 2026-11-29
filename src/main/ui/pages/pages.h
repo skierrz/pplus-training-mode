@@ -97,6 +97,7 @@ namespace pages {
 
     void osdSyncSaveLabel();
     void osdApplyPreset();
+    bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     void clearResetDataConfirm();
 
 #ifdef __MWERKS__

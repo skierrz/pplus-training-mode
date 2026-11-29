@@ -77,6 +77,7 @@ MOD_SOURCES = [
     "main/ui/pages/*.cpp",  # every page of the lab menu
     "main/ui/settings_modal.cpp",
     "main/ui/style.cpp",
+    "main/ui/suggested_osds.cpp",
     "main/ui/watermark.cpp",
     "menu/game/training.cpp",
     "menu/names.cpp",

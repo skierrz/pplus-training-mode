@@ -598,6 +598,21 @@ namespace main {
         u16 olimarDpadPresets;     // 4x 4-bit preset IDs (0..15): Up, Down, Left, Right
     };
 
+    enum {
+        kDrillOsdDrillCount = 17,     // drills 1..17 -> slots 0..16
+        kDrillOsdScenarioCount = 9,   // scenarios 1..9 -> slots 17..25
+        kDrillOsdSlotCount = 28       // 28 * 8 = 224 B (2 spare slots: 26..27)
+    };
+
+    struct DrillOsdSlot {
+        u32 addedMask; // 20-bit OSD mask explicitly enabled for this mode
+        u32 mutedMask; // 20-bit OSD mask explicitly muted for this mode
+    };
+
+    struct DrillOsdSettings {
+        DrillOsdSlot slots[kDrillOsdSlotCount]; // 224 B (<= 255 B u8 AreaDef limit)
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -617,12 +632,15 @@ namespace main {
         ComboTrainerSettings comboTrainer;
         FighterMechanicsSettings fighterMechanics;
         OsdPresetsSettings osdPresets;
+        DrillOsdSettings drillOsds;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
     TM_STATIC_ASSERT(sizeof(ComboTrainerSettings) == 16, tm_combo_trainer_settings_size);
     TM_STATIC_ASSERT(sizeof(FighterMechanicsSettings) == 32, tm_fighter_mechanics_settings_size);
     TM_STATIC_ASSERT(sizeof(OsdPresetsSettings) == 16, tm_osd_presets_settings_size);
+    TM_STATIC_ASSERT(sizeof(DrillOsdSlot) == 8, tm_drill_osd_slot_size);
+    TM_STATIC_ASSERT(sizeof(DrillOsdSettings) == 224, tm_drill_osd_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -687,7 +705,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarStartLineup) == 460, tm_settings_olimar_start_at_460);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarDpadPresets) == 462, tm_settings_olimar_presets_at_462);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
-    TM_STATIC_ASSERT(sizeof(Settings) == 480, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
+    TM_STATIC_ASSERT(sizeof(Settings) == 704, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).

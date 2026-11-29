@@ -709,7 +709,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(ui::pages::P_COMBO_METERS, hudOvl.options[2].max);
     CHECK(strcmp(hudOvl.options[4].name, "Offline VS Displays") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 58);
+    REQUIRE(scen.count == 60);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
     CHECK(strcmp(scen.options[3].name, "Combo Escape") == 0);
@@ -745,13 +745,16 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[40].name, "CPU Action") == 0);
     CHECK(strcmp(scen.options[41].name, "P1 Damage") == 0);
     CHECK(strcmp(scen.options[42].name, "Multi-Hit Move") == 0);
-    CHECK(strcmp(scen.options[44].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[53].name, "Target Zone") == 0);
-    CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
-    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Snake C4 Recovery") == 0);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[43].name, "Reset Now") == 0);
+    CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
+    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
+    CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);
+    CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
+    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[55].max);
+    CHECK(strcmp(scen.options[56].name, "Snake C4 Recovery") == 0);
+    CHECK(strcmp(scen.options[57].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[58].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[59].name, "Exit Drill") == 0);
 }
 
 TEST(scenario_presets, multi_hit_sdi_ignores_attacker_hitlag)

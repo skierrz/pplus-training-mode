@@ -8,6 +8,7 @@
 #include "main/ui/osd_place.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
+#include "main/ui/suggested_osds.h"
 
 namespace tm {
 namespace ui {
@@ -94,60 +95,52 @@ namespace pages {
     static void osdSavePressed()
     {
         u8 slot = osdSaveSlot();
-        u32 mask = 0u;
+        main::Settings& s = main::settings();
+        bool extraReady = main::extraLoaded();
+        u8 activeDrill = extraReady ? practiceMenuState()->activeDrill : 0;
+        u8 activeScenario = extraReady ? scenarioMenuState()->preset : 0;
+        u32 mask = ui::effectiveOsdMask(s, activeDrill, activeScenario);
         int count = 0;
-        const u8* raw = reinterpret_cast<const u8*>(&main::settings());
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < ui::kOsdToggleCount; i++)
         {
-            if (raw[kToggleOffsets[i]] != 0)
-            {
-                mask |= (1u << i);
-                count++;
-            }
+            count += static_cast<int>((mask >> i) & 1u);
         }
-        main::settings().osdPresets.customMask[slot] = main::kOsdCustomSavedBit | mask;
-        main::settings().osd.preset = static_cast<u8>(main::kOsdPresetCustom1 + slot);
+        s.osdPresets.customMask[slot] = main::kOsdCustomSavedBit | mask;
+        if (ui::drillOsdSlot(activeDrill, activeScenario) < 0)
+        {
+            s.osd.preset = static_cast<u8>(main::kOsdPresetCustom1 + slot);
+        }
         osdSyncSaveLabel();
         storage::notice(storage::kNoticeOk, "Saved %d OSDs to Custom %d", count, slot + 1);
     }
 
-    void osdApplyPreset()
+    bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario)
     {
-        u8 preset = main::settings().osd.preset;
         if (preset == main::kOsdPresetCustom || preset >= main::kOsdPresetCount)
         {
-            return;
+            return false;
         }
-        u32 mask = 0u;
         if (preset >= main::kOsdPresetCustom1)
         {
             u8 slot = static_cast<u8>(preset - main::kOsdPresetCustom1);
             ui::menuScratch()[ui::kOsdSaveSlotScratchOffset] = slot;
             osdSyncSaveLabel();
-            u32 saved = main::settings().osdPresets.customMask[slot];
-            if ((saved & main::kOsdCustomSavedBit) == 0u)
-            {
-                storage::notice(storage::kNoticeWarn, "Custom %d is empty: press Save Current OSDs", slot + 1);
-                return;
-            }
-            mask = saved & 0xFFFFFu;
         }
-        else
+        bool valid = false;
+        u32 mask = ui::osdPresetMask(preset, main::settings().osdPresets, &valid);
+        if (!valid)
         {
-            // Bitmasks matching kToggleOffsets order for Essentials / Movement / Defense / All Off.
-            static const u32 kPresetMasks[4] = {
-                0x0003Fu, // Essentials: Wavedash, L-Cancel, Ledgedash, Act OoS, Shield Adv, Hit Adv
-                0x83B47u, // Movement: Wavedash, L-Cancel, Ledgedash, Dashback, OoLag, OoAir, JC, FF, DACUS, P+ Tech
-                0x2C498u, // Defense: Act OoS, Shield Adv, Powershield, OoHitstun, SDI, Tech Lockout, Grab Escape
-                0x00000u  // All Off
-            };
-            mask = kPresetMasks[preset - 1];
+            u8 slot = static_cast<u8>(preset - main::kOsdPresetCustom1);
+            storage::notice(storage::kNoticeWarn, "Custom %d is empty: press Save Current OSDs", slot + 1);
+            return false;
         }
-        u8* raw = reinterpret_cast<u8*>(&main::settings());
-        for (int i = 0; i < 20; i++)
-        {
-            raw[kToggleOffsets[i]] = static_cast<u8>((mask >> i) & 1u);
-        }
+        ui::applyOsdMaskToScope(main::settings(), activeDrill, activeScenario, mask);
+        return true;
+    }
+
+    void osdApplyPreset()
+    {
+        osdApplyPresetToScope(main::settings().osd.preset, 0, 0);
     }
 
     static void osdPresetChanged()
@@ -157,8 +150,8 @@ namespace pages {
 
     static bool advToleranceEnabled()
     {
-        const main::OsdSettings& o = main::settings().osd;
-        return o.frameAdvantage != 0 || o.frameAdvantageOnHit != 0;
+        u32 eff = ui::activeEffectiveOsdMask(main::settings(), main::extraLoaded());
+        return (eff & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) != 0u;
     }
 
 #ifdef __MWERKS__

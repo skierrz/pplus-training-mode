@@ -333,7 +333,7 @@ namespace extra {
 
         float lx = x + 6.0f * xs;
         float rx = x + bw - 6.0f * xs;
-        drawShadowCapText(lx, y + 3.5f, activeMode ? "ADAPT" : "HABIT",
+        drawShadowCapText(lx, y + 3.5f, activeMode ? "Adaptive" : "Habit Read",
                           activeMode ? 0xFFE24AFFu : 0xF1F5F9FFu, 8.2f);
 
         char badge[16];
@@ -349,7 +349,7 @@ namespace extra {
         drawShadowCapText(rx, y + 3.5f, badge, badgeCol, 8.2f, true);
 
         static const char* const kBarLabels[3] = {"ATK", "GRB", "DEF"};
-        static const gfx::Rgba kBarCols[3] = {0xFF6B54FFu, 0xFFD300FFu, 0x38B8FFFFu};
+        static const gfx::Rgba kBarCols[3] = {0xFF6B54FFu, 0xFFD300FFu, 0x5A96C8FFu};
         const u8 pcts[3] = {v.atkPct, v.grabPct, v.defPct};
         float barX = x + 32.0f * xs;
         float barW = 42.0f * xs;
@@ -379,7 +379,7 @@ namespace extra {
             }
             else
             {
-                strcpy(foot, "Learning...");
+                strcpy(foot, "Sampling");
             }
         }
         else if (v.rpsCount > 0)
@@ -389,7 +389,7 @@ namespace extra {
         }
         else
         {
-            strcpy(foot, "Watching...");
+            strcpy(foot, "Ready");
         }
         drawShadowCapCenter(x + bw * 0.5f, y + 44.0f, foot, footCol, 8.2f, bw - 10.0f * xs);
         s_net->debug.hudDraws++;

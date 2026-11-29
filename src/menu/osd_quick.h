@@ -51,6 +51,9 @@ namespace osdQuick {
     void open(int port, u32 controllerType);
     bool isOpen();
     void setControllerType(u32 controllerType);
+    // Returns live Lab OSD status label ("All Off", preset name, or "N Active")
+    // for the Boot Menu Training Lab preview card; true when >= 1 OSD is active.
+    bool osdSummaryText(char* buf, u32 cap);
     void step(int port, const Input& in);
     void update();
     void draw();

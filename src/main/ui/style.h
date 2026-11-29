@@ -384,9 +384,11 @@ namespace style {
         kBtnA = 0,
         kBtnB = 1,
         kBtnLight = 2,
-        kBtnZ = 3
+        kBtnZ = 3,
+        kBtnAmber = 4,
+        kBtnTeal = 5
     };
-    extern const gfx::Rgba kBtnTheme[4][3];
+    extern const gfx::Rgba kBtnTheme[6][3];
 
     // Smoked-charcoal v1 Direction A modal panel specification (4:3 coordinates).
     struct ModalFrame {
@@ -464,7 +466,8 @@ namespace style {
         kBadgeRound = 1,
         kBadgeTightGap = 2, // kFibTight (5 px) gap instead of kFibGap (8 px)
         kBadgeWidePad = 4,  // kFibPad + kFibGap trailing pad instead of kFibPad
-        kBadgeDense = 8     // kTypeMicro (8 px) dense footer tier
+        kBadgeDense = 8,    // kTypeMicro (8 px) dense footer tier
+        kBadgeMicro = 16    // kTypeMicro (8 px) with standard 10 px pill pad and 5 px / 10 px gaps
     };
 
     // Draws a glossy footer button badge + label and returns the next item's x.

@@ -153,6 +153,8 @@ namespace pages {
     static void startSnakeDrill() { main::extraScenarioCall(main::kScenarioStartSnakeDrill); }
     static void startFloatDjcDrill() { main::extraScenarioCall(main::kScenarioStartFloatDjcDrill); }
     static void stopPracticeDrill() { main::extraScenarioCall(main::kScenarioStopDrill); }
+    static void resetScenarioSettings() { main::extraScenarioCall(main::kScenarioResetScenarioSettings); }
+    static void resetDrillSettings() { main::extraScenarioCall(main::kScenarioResetDrillSettings); }
 
 #ifdef __MWERKS__
     static const u16 kScenLblOffs[42] = {
@@ -180,10 +182,11 @@ namespace pages {
     };
     static void (*const kScenCbs[])() = {
         NULL, main::extraScenarioChanged, main::extraScenarioResetNow, practiceChanged,
-        startSnakeDrill, startFloatDjcDrill, stopPracticeDrill
+        startSnakeDrill, startFloatDjcDrill, stopPracticeDrill,
+        resetScenarioSettings, resetDrillSettings
     };
     enum {
-        kScenRows = 58,
+        kScenRows = 60,
         kScenFlagHide = ::tm::ui::kFlagHideWhenDisabled,
         kScenFlagSH = ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled
     };
@@ -237,6 +240,7 @@ namespace pages {
         {kKindChoice, kScenFlagSH, SC_OFF(grabPctMode), TM_CHOICE_LO, 0, 1, 26, 1, 15, 0},
         {kKindChoice, kScenFlagSH, SC_OFF(multiHitMove), TM_CHOICE_LO, 0, 8, 27, 1, 16, 0},
         {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 2, 2, 0},
+        {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 7, 2, 0},
         {kKindChoice, kScenFlagSH, PR_OFF(mode), TM_CHOICE_LO, 0, 2, 28, 3, 30, 0},
         {kKindChoice, kScenFlagSH, PR_OFF(psAttackMode), TM_CHOICE_LO, 0, 1, 29, 3, 18, 0},
         {kKindChoice, kScenFlagSH, PR_OFF(psHeight), TM_CHOICE_LO, 0, 4, 30, 3, 19, 0},
@@ -250,6 +254,7 @@ namespace pages {
         {kKindMenu,   kScenFlagHide, 0, 0, 0, P_COMBO_TRAINER, 0xFF, 0, 24, 0},
         {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 4, 28, 0},
         {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 5, 29, 0},
+        {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 8, 17, 0},
         {kKindFunc,   kScenFlagHide, 0, 0, 0, 0, 0xFF, 6, 17, 0}
     };
 #undef SC_OFF
@@ -402,6 +407,8 @@ namespace pages {
         TM_SCEN_CHOICE("Multi-Hit Move", multiHitMove, kMultiHitMoves, 9, 0, scenarioMultiHitActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Now", NULL,
                main::extraScenarioResetNow, scenarioActive),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Scenario Settings", NULL,
+               resetScenarioSettings, scenarioActive),
         // Active Tech Practice drill options (hidden unless a Tech Practice drill is running)
         TM_PRAC_CHOICE("Practice Mode", mode, kPracticeModes, 3, 0, practiceModeVisible),
         TM_PRAC_CHOICE("Attack Mode", psAttackMode, kPsAtkModes, 2, 0, practicePsActive),
@@ -419,6 +426,8 @@ namespace pages {
                NULL, startSnakeDrill, scenarioSnakeVisible),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Float / Hover & DJC",
                NULL, startFloatDjcDrill, scenarioFloatDjcVisible),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Drill Settings",
+               NULL, resetDrillSettings, practiceActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Exit Drill",
                NULL, stopPracticeDrill, practiceActive)
     };

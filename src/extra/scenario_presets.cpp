@@ -48,6 +48,7 @@
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
@@ -1014,14 +1015,16 @@ namespace extra {
         ScenarioState& s_state = net->state;
         bool wasRevival = net->revivalActive;
         if (call == main::kScenarioChanged || call == main::kScenarioResetNow || call == main::kScenarioSavestateSaving
-            || call == main::kScenarioSavestateLoaded || call == main::kScenarioSettingsReset)
+            || call == main::kScenarioSavestateLoaded || call == main::kScenarioSettingsReset
+            || call == main::kScenarioResetScenarioSettings)
         {
             int rmode = call == main::kScenarioSavestateSaving
                             ? kRestoreSaveOnly
                             : (call == main::kScenarioSavestateLoaded ? kRestoreUnconditional : kRestoreNormal);
             restoreRuntimeMods(rmode);
             if (call != main::kScenarioSavestateSaving) scenarioCpuStateReset(net->cpuState);
-            if (call == main::kScenarioChanged || call == main::kScenarioSettingsReset)
+            if (call == main::kScenarioChanged || call == main::kScenarioSettingsReset
+                || call == main::kScenarioResetScenarioSettings)
             {
                 net->spacingOffset = 0;
                 net->ledgetechWallWarned = false;
@@ -1109,6 +1112,51 @@ namespace extra {
                 sess->drillRan = 0;
             }
             break;
+        case main::kScenarioResetScenarioSettings:
+        {
+            u8 cur = ui::pages::scenarioMenuState()->preset;
+            if (cur == kScenarioOff || cur >= kScenarioCount)
+            {
+                break;
+            }
+            ui::resetDrillOsdSlot(main::settings(), drills::kDrillNone, cur);
+            initScratchDefaults();
+            ui::pages::scenarioMenuState()->preset = cur;
+            if (cur == kScenarioComboLab)
+            {
+                main::Settings& s = main::settings();
+                s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+                s.comboTrainer.resetDelay = main::kComboDelay30;
+                s.comboTrainer.resetP1 = 1;
+                s.comboTrainer.noclip = 1;
+                s.cpu.options.tdi = cpu::kTdiRandom;
+                s.cpu.options.tech = cpu::kTechRandom;
+            }
+            applyConfigAndPercents(s_state, NULL);
+            storage::notice(storage::kNoticeOk, "Scenario settings reset");
+            break;
+        }
+        case main::kScenarioResetDrillSettings:
+        {
+            ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
+            u8 cur = pm->activeDrill;
+            if (cur == drills::kDrillNone)
+            {
+                break;
+            }
+            ui::resetDrillOsdSlot(main::settings(), cur, ui::pages::kPresetOff);
+            PracticeConfig defCfg;
+            practiceConfigDefaults(defCfg);
+            pm->mode = 0u;
+            memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
+            drillPracticeApplyMenu();
+            if (cur >= 1u && cur <= 8u)
+            {
+                drillHudSetMode(0u);
+            }
+            storage::notice(storage::kNoticeOk, "Drill settings reset");
+            break;
+        }
         default:
             break;
         }
