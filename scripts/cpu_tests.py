@@ -188,9 +188,9 @@ GROUND = {"None": 0, "Spotdodge": 1, "Shield": 2, "Grab": 3, "Up Smash": 8, "Jab
           "Short Hop": 18, "Full Hop": 19,
           "SHFFL Nair": 51, "SHFFL Fair": 52, "SHFFL Bair": 53, "SHFFL Uair": 54, "SHFFL Dair": 55}
 AIR_ACTIONS = {"None": 0, "Airdodge": 1, "Jump Neutral": 4, "Tumble Fastfall": 16, "Wiggle Fastfall": 17,
-               "FFL Nair": 29, "FFL Fair": 30, "FFL Bair": 31, "FFL Uair": 32, "FFL Dair": 33}
-SHIELD_ACTIONS = {"None": 0, "Grab": 1,
-                  "SHFFL Nair": 44, "SHFFL Fair": 45, "SHFFL Bair": 46, "SHFFL Uair": 47, "SHFFL Dair": 48}
+               "FFL Nair": 27, "FFL Fair": 28, "FFL Bair": 29, "FFL Uair": 30, "FFL Dair": 31}
+SHIELD_ACTIONS = {"None": 0, "Grab": 1, "Side B Away": 8, "Side B Toward": 9, "Neutral B": 11,
+                  "SHFFL Nair": 41, "SHFFL Fair": 42, "SHFFL Bair": 43, "SHFFL Uair": 44, "SHFFL Dair": 45}
 LAB, TRAINING = 1, 0  # CPU Control
 # CPU Options rows (src/main/ui/pages/cpu_options.cpp) and Tech & Getup rows.
 CPU_CONTROL_ROW, CPU_BEHAVIOR_ROW, CPU_COUNTERS_ROW, CPU_TECH_ROW = 3, 4, 6, 7
@@ -2490,15 +2490,14 @@ SHIELD_ACTIONS_ALL = [
     (6, "Roll Towards", ("dir", ["Escape_F", "Escape_B"], -1)), (7, "Up B", ("jc", "special")),
     (8, "Side B Away", ("takeoff", "special")), (9, "Side B Towards", ("takeoff", "special")),
     (10, "Down B", ("takeoff", "special")), (11, "Neutral B", ("takeoff", "special")),
-    (12, "Up Smash", ("is", ["Jump_Squat"])), (13, "Down Smash", ("is", ["Guard_Off"])),
-    (14, "Forward Smash", ("is", ["Guard_Off"])), (15, "Neutral Air", ("takeoff", "Attack_Air")),
-    (16, "Forward Air", ("takeoff", "Attack_Air")), (17, "Back Air", ("takeoff", "Attack_Air")),
-    (18, "Up Air", ("takeoff", "Attack_Air")), (19, "Down Air", ("takeoff", "Attack_Air")),
-    (20, "Wavedash Away", ("takeoff", LANDING_FALL_SPECIAL)), (21, "Shield Drop", ("is", ["Guard_Off"])),
-    (29, "Wavedash Towards", ("takeoff", LANDING_FALL_SPECIAL)),
-    (30, "Wavedash Down", ("takeoff", LANDING_FALL_SPECIAL)), (31, "Roll Random", ("is", ["Escape_F", "Escape_B"]))]
-# 22-27 Play Slot 1-6, 28 Play Random Slot, 32 Random Advanced, 33 Random.
-SHIELD_RANDOM_POOL = {1, 2, 4, 5, 6, 7, 12, 15, 16, 20}
+    (12, "Up Smash", ("is", ["Jump_Squat"])), (13, "Neutral Air", ("takeoff", "Attack_Air")),
+    (14, "Forward Air", ("takeoff", "Attack_Air")), (15, "Back Air", ("takeoff", "Attack_Air")),
+    (16, "Up Air", ("takeoff", "Attack_Air")), (17, "Down Air", ("takeoff", "Attack_Air")),
+    (18, "Wavedash Away", ("takeoff", LANDING_FALL_SPECIAL)),
+    (26, "Wavedash Towards", ("takeoff", LANDING_FALL_SPECIAL)),
+    (27, "Wavedash Down", ("takeoff", LANDING_FALL_SPECIAL)), (28, "Roll Random", ("is", ["Escape_F", "Escape_B"]))]
+# 19-24 Play Slot 1-6, 25 Play Random Slot, 29 Random Custom, 30 Random.
+SHIELD_RANDOM_POOL = {1, 2, 4, 5, 6, 7, 12, 13, 14, 18}
 
 
 def action_start(rows, hit):
@@ -2754,25 +2753,10 @@ def o_actions_air(r, only=None):
                 bool(big) and (out_of_tumble if want_fall else True))
     for t in range(4):
         pos = len(r.emu.log_text())
-        rows, h = r.hit_run("far", FSMASH, 160, on(counterAir=28), percent=AIR_PERCENT[0], delay=t)
+        rows, h = r.hit_run("far", FSMASH, 160, on(counterAir=26), percent=AIR_PERCENT[0], delay=t)
         m = COUNTER_LOG.findall(r.emu.log_text()[pos:])
         chosen = int(m[0][1]) if m else None
         res.row(f"Random trial {t}: pick in the random pool", "yes", f"pick {chosen}", chosen in AIR_RANDOM_POOL)
-    # Wait: no tech on landing. An up smash sends the CPU up so that its
-    # hitstun ends more than the tech press's lead (5 frames) before it
-    # lands; None (control) techs. With Tech Lockout Earliest the press
-    # would come inside this hitstun, before the counter: Wait is honoured
-    # from the hit on.
-    land_st = {}
-    for idx, name in ((19, "Wait"), (0, "None")):
-        rows, h = r.hit_run("near", USMASH, 200, on(counterAir=idx, tech=TECH["In Place"]), percent=50)
-        end = first(rows, h + 1, lambda x: x[CPU]["hitstun"] == 0 and x[CPU]["hitlag"] == 0)
-        land = first(rows, h + 1, lambda x: not x[CPU]["air"])
-        land_st[name] = (sname(rows[land][CPU]["status"]) if land else None,
-                         (land - end) if land is not None and end is not None else None)
-    res.row("19 Wait vs None (Tech In Place): landing long after hitstun", "Down vs Passive",
-            f"{land_st['Wait']} vs {land_st['None']}",
-            land_st["Wait"][0] == "Down" and land_st["None"][0] == "Passive" and (land_st["Wait"][1] or 0) > 5)
     return res
 
 
@@ -2823,13 +2807,6 @@ def o_actions_shield(r, only=None):
             hops[spec[1]] = got[2]
         extra = ""
         ok = got[0]
-        if idx in (13, 14):
-            want = "Attack_Lw4_Start" if idx == 13 else "Attack_S4_Start"
-            k = first(rows, end, lambda x: x[CPU]["status"] == STATUS[want])
-            g = first(rows, end, lambda x: x[CPU]["status"] != STATUS["Guard_Off"])
-            extra = (f", {want} at stun end +{None if k is None else k - end}, "
-                     f"Guard_Off ends +{None if g is None else g - end}")
-            ok = ok and k is not None and g is not None and k == g
         if idx == 12:
             k = first(rows, end, lambda x: x[CPU]["status"] == STATUS["Attack_Hi4_Start"])
             extra = f", up smash at +{None if k is None else k - end}"
@@ -2841,7 +2818,7 @@ def o_actions_shield(r, only=None):
                 hops[True] > hops[False] + 5)
     for t in range(4):
         pos = len(r.emu.log_text())
-        rows, stun, end = shield_run(r, on(behavior=BEHAVIOR["Shield"], counterShield=33), at=40 + t)
+        rows, stun, end = shield_run(r, on(behavior=BEHAVIOR["Shield"], counterShield=30), at=40 + t)
         m = COUNTER_LOG.findall(r.emu.log_text()[pos:])
         chosen = int(m[0][1]) if m else None
         res.row(f"Random trial {t}: pick in the random pool", "yes", f"pick {chosen}", chosen in SHIELD_RANDOM_POOL)
@@ -2855,7 +2832,7 @@ def o_actions_shield(r, only=None):
 DJC_CHARACTERS = {"ness", "lucas", "mewtwo"}
 FLOAT_CHARACTERS = {"peach", "mewtwo", "ganondorf"}
 AERIALS = ("Neutral Air", "Forward Air", "Back Air", "Up Air", "Down Air")
-SHIELD_DJC, SHIELD_FLOAT, SHIELD_SHFFL = 34, 39, 44
+SHIELD_DJC, SHIELD_FLOAT, SHIELD_SHFFL = 31, 36, 41
 GROUND_DJC, GROUND_FLOAT, GROUND_SHFFL = 41, 46, 51
 SPIN_SHINE = {"fox", "falco", "wolf", "ness", "lucas"}
 COUNTER_SHIELD_ROW = 12  # CPU Options, CPU Control Lab
@@ -2958,7 +2935,7 @@ def o_oos_techniques(r):
     # first technique only if the character has it (the others are grey).
     emu, lab = r.emu, LT.Lab(r.emu, [])
     lab.find_settings()
-    r.opt.set(control=LAB, counterShield=33)
+    r.opt.set(control=LAB, counterShield=30)
     r.drv.stop()
     lab.open_menu()
     lab.menu_nav_to("CPU > Counters & Reversals > Shield Counter")
@@ -3192,14 +3169,14 @@ def o_powershield(r):
 def o_powershield_cancel(r):
     """After a powershield (RA-Basic[3] > 0), P+ opens Ground_Attack /
     Ground_Special / Guard_On on frame 1 of Guard_Off (PowerShield.asm:110-124),
-    so canAct() must let a dropped-shield attack (OOS Forward Smash) cancel
+    so canAct() must let a cued ground attack (Forward Smash) cancel
     Guard_Off immediately instead of waiting out all 15 frames as a normal
     shield drop does."""
     res = Result("Powershield Guard_Off cancel")
     got = {}
     for label, beh in (("Perfect Shield", BEHAVIOR["Perfect Shield"]), ("Shield", BEHAVIOR["Shield"])):
-        r.load("start", on(behavior=beh, counterShield=14), percent=0)
-        pressed = [None]
+        r.load("start", on(behavior=beh, counterShield=0), percent=0)
+        pressed, cued = [None], [False]
 
         def each(i, rows):
             if i == 0:
@@ -3209,28 +3186,32 @@ def o_powershield_cancel(r):
                 pressed[0] = i
             elif pressed[0] is not None and i == pressed[0] + 3:
                 r.emu.neutral(0)
+            if not cued[0] and rows and rows[-1][CPU]["status"] == STATUS["Guard_Damage"]:
+                cued[0] = True
+                r.cue.op(CueBlock.CUE, lst=LIST_GROUND, index=10)
         rows = r.record(160, players=(CPU, P1), each=each, extras=True)
         r.emu.neutral(0)
         gd = first(rows, 0, lambda x: x[CPU]["status"] == STATUS["Guard_Damage"])
-        goff = first(rows, gd or 0, lambda x: x[CPU]["status"] == STATUS["Guard_Off"]) if gd is not None else None
-        fs = first(rows, goff or 0, lambda x: x[CPU]["status"] == STATUS["Attack_S4_Start"]) \
-            if goff is not None else None
+        gd_end = first(rows, gd, lambda x: x[CPU]["status"] != STATUS["Guard_Damage"]) if gd is not None else None
+        goff = first(rows, gd_end, lambda x: x[CPU]["status"] == STATUS["Guard_Off"]) if gd_end is not None else None
+        fs = first(rows, gd_end, lambda x: x[CPU]["status"] == STATUS["Attack_S4_Start"]) \
+            if gd_end is not None else None
         psbit = rows[gd]["x"]["psbit"] if gd is not None else 0
         psdrop = rows[gd]["x"]["psdrop"] if gd is not None else 0
-        dt = (fs - goff) if fs is not None and goff is not None else None
-        got[label] = (gd, goff, fs, dt, psbit, psdrop)
-        res.note(f"{label}: gd {gd} (psbit {psbit}, psdrop {psdrop}), Guard_Off {goff}, FSmash {fs} (+{dt}f); "
+        dt = (fs - gd_end) if fs is not None and gd_end is not None else None
+        got[label] = (gd, gd_end, goff, fs, dt, psbit, psdrop)
+        res.note(f"{label}: gd {gd}..{gd_end} (psbit {psbit}, psdrop {psdrop}), Guard_Off {goff}, FSmash {fs} (+{dt}f); "
                  f"statuses {statuses(rows[gd or 0:])[:8]}")
-    _, goff_ps, fs_ps, dt_ps, psbit_ps, psdrop_ps = got["Perfect Shield"]
-    _, goff_sh, fs_sh, dt_sh, psbit_sh, _ = got["Shield"]
-    res.row("Perfect Shield + OOS FSmash: cancels Guard_Off within 3 frames",
-            "psbit 1, psdrop > 0, FSmash <= Guard_Off + 3",
+    _, _, _, _, dt_ps, psbit_ps, psdrop_ps = got["Perfect Shield"]
+    _, gd_end_sh, goff_sh, _, dt_sh, psbit_sh, _ = got["Shield"]
+    res.row("Perfect Shield + cued FSmash: cancels Guard_Off within 3 frames",
+            "psbit 1, psdrop > 0, FSmash <= stun end + 3",
             f"psbit {psbit_ps}, psdrop {psdrop_ps}, +{dt_ps}f",
             psbit_ps == 1 and psdrop_ps > 0 and dt_ps is not None and dt_ps <= 3)
-    res.row("normal Shield + OOS FSmash: still waits out full Guard_Off",
-            "psbit 0, FSmash >= Guard_Off + 13",
-            f"psbit {psbit_sh}, +{dt_sh}f",
-            psbit_sh == 0 and dt_sh is not None and dt_sh >= 13)
+    res.row("normal Shield + cued FSmash: still waits out full Guard_Off",
+            "psbit 0, Guard_Off at stun end, FSmash >= stun end + 13",
+            f"psbit {psbit_sh}, goff {goff_sh} (end {gd_end_sh}), +{dt_sh}f",
+            psbit_sh == 0 and goff_sh == gd_end_sh and dt_sh is not None and dt_sh >= 13)
     return res
 
 

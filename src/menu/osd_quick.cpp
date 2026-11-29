@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
@@ -46,6 +47,7 @@ namespace osdQuick {
         kOsdPresetsUsed = offsetof(OsdPresetsSettings, reserved),
         kCpuTechOsdOff = offsetof(main::CpuSettings, options.techTrackerOsd),
         kAreaGen = 1,
+        kCpuAreaGen = 2,
         kStickDeadZone = 40,
         kVisibleRows = 9,
         kRepeatStart = ui::style::kRepeatStart,
@@ -325,9 +327,9 @@ namespace osdQuick {
     {
         memset(&out, 0, sizeof(out));
         out.options.control = cpu::kControlLab;
-        out.options.counterGround = 1;
-        out.options.counterAir = 4;
-        out.options.counterShield = 1;
+        out.options.counterGround = cpu::kGroundSpotdodge;
+        out.options.counterAir = cpu::kAirJumpNeutral;
+        out.options.counterShield = cpu::kShieldGrab;
         out.options.infiniteShields = cpu::kShieldsUntilHit;
         out.options.shieldHealth = cpu::kShieldFull;
         for (int i = 0; i < 4; i++)
@@ -337,9 +339,9 @@ namespace osdQuick {
             out.options.revSlot2Weight[i] = 50;
         }
         out.options.advHit = 1;
-        out.options.advGround = 1;
-        out.options.advAir = 4;
-        out.options.advShield = 1;
+        out.options.advGround = cpu::kGroundSpotdodge;
+        out.options.advAir = cpu::kAirJumpNeutral;
+        out.options.advShield = cpu::kShieldGrab;
         out.options.recovery = cpu::kRecoveryPPlusAi;
         out.options.autoLCancel = 1;
         out.options.shieldTiming = cpu::kShieldTimingFullMove;
@@ -493,7 +495,7 @@ namespace osdQuick {
                 {
                     return false;
                 }
-                if (techTrackerOsd >= 0 && src.id == storage::kAreaCpu && src.generation == 1
+                if (techTrackerOsd >= 0 && src.id == storage::kAreaCpu && src.generation == kCpuAreaGen
                     && src.used > kCpuTechOsdOff)
                 {
                     outFile[dstOff + kCpuTechOsdOff] = static_cast<u8>(techTrackerOsd ? 1u : 0u);
@@ -534,7 +536,7 @@ namespace osdQuick {
                 const AreaEntry* inEntries = reinterpret_cast<const AreaEntry*>(inFile + tableOff);
                 for (u16 i = 0; i < ihead->areaCount; i++)
                 {
-                    if (inEntries[i].id == storage::kAreaCpu)
+                    if (inEntries[i].id == storage::kAreaCpu && inEntries[i].generation == kCpuAreaGen)
                     {
                         hasCpuArea = true;
                         break;
@@ -547,7 +549,7 @@ namespace osdQuick {
             {storage::kAreaGeneral, kAreaGen, kGeneralUsed, &data.general},
             {storage::kAreaDisplay, kAreaGen, kDisplayUsed, &data.display},
             {storage::kAreaOsd, kAreaGen, kOsdUsed, &data.osd},
-            {storage::kAreaCpu, kAreaGen, static_cast<u16>(sizeof(main::CpuSettings)), &cpuDef}
+            {storage::kAreaCpu, kCpuAreaGen, static_cast<u16>(sizeof(main::CpuSettings)), &cpuDef}
         };
         int patchCount = 3;
         if (!hasCpuArea && data.techTrackerOsd != 0)
@@ -772,6 +774,14 @@ namespace osdQuick {
                 for (u16 i = 0; i < head->areaCount; i++)
                 {
                     const AreaEntry& e = entries[i];
+                    if (e.id == storage::kAreaCpu)
+                    {
+                        if (e.generation == kCpuAreaGen && e.used > kCpuTechOsdOff)
+                        {
+                            s_data.techTrackerOsd = s_cardBuf[e.offset + kCpuTechOsdOff] != 0 ? 1 : 0;
+                        }
+                        continue;
+                    }
                     if (e.generation != kAreaGen) continue;
                     for (int k = 0; k < 4; k++)
                     {
@@ -780,10 +790,6 @@ namespace osdQuick {
                             u32 n = e.used < dsts[k].maxBytes ? e.used : dsts[k].maxBytes;
                             memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
                         }
-                    }
-                    if (e.id == storage::kAreaCpu && e.used > kCpuTechOsdOff)
-                    {
-                        s_data.techTrackerOsd = s_cardBuf[e.offset + kCpuTechOsdOff] != 0 ? 1 : 0;
                     }
                 }
             }

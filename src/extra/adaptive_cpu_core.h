@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/net_alloc.h"
+#include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"
 #include "shared/math_util.h"
 
@@ -648,14 +649,15 @@ namespace extra {
     // or kListShield (2); returns -1 if not applicable.
     inline int adaptiveBiasToActionIndex(u8 biasAction, int list)
     {
-        // Indices match src/main/cpu/actions.cpp kGround and kShieldList:
-        //   Ground: 1=Spotdodge, 2=Shield, 3=Grab, 13=Jab, 18=Short Hop
-        //   Shield: 1=Grab, 2=Short Hop, 4=Spotdodge
-        static const s8 kGroundIdx[6] = {-1, 2, 1, 3, 13, 18};
-        static const s8 kShieldIdx[6] = {-1, 1, 4, 1, -1, 2};
+        static const s8 kGroundIdx[6] = {
+            -1, cpu::kGroundShield, cpu::kGroundSpotdodge, cpu::kGroundGrab, cpu::kGroundJab, cpu::kGroundShortHop
+        };
+        static const s8 kShieldIdx[6] = {
+            -1, cpu::kShieldGrab, cpu::kShieldSpotdodge, cpu::kShieldGrab, -1, cpu::kShieldShortHop
+        };
         if (biasAction >= 6u) return -1;
-        if (list == 0) return kGroundIdx[biasAction];
-        if (list == 2) return kShieldIdx[biasAction];
+        if (list == cpu::kListGround) return kGroundIdx[biasAction];
+        if (list == cpu::kListShield) return kShieldIdx[biasAction];
         return -1;
     }
 

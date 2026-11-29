@@ -1,5 +1,6 @@
 #pragma once
 
+#include "main/cpu/actions.h"
 #include "main/ui/pages/pages.h"
 
 // Rows of the CPU and Tech pages that apply only while CPU Control is Lab.
@@ -8,7 +9,11 @@ namespace ui {
 namespace pages {
     bool cpuLabControl();
 
-    enum { kCounterGroundSize = 57, kCounterAirSize = 35, kCounterShieldSize = 50 };
+    enum {
+        kCounterGroundSize = cpu::kGroundActionCount,
+        kCounterAirSize = cpu::kAirActionCount,
+        kCounterShieldSize = cpu::kShieldActionCount
+    };
 #ifdef __MWERKS__
     extern const char* kTdiLabels;
     extern const char* kCounterGround;

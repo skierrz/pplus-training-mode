@@ -316,7 +316,6 @@ namespace cpu {
         s32 lastPress;  // the frame of the CPU's last guard press (any)
         s32 techFrom;   // no tech press before this frame (Simulate Tech Trap)
         bool trapPress; // Simulate Tech Trap Latest: press guard now
-        bool noTech;    // the air counter was Wait
         // getting up
         int getup;
         int downFrames;

@@ -645,7 +645,7 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
 {
     Rng rng(0xA4EA5003u);
 
-    // 1. sanitizeSettings + clampSettings + retireDroppedValues idempotence on 200 raw byte-fuzzed Settings.
+    // 1. sanitizeSettings + clampSettings idempotence on 200 raw byte-fuzzed Settings.
     for (int trial = 0; trial < 200; trial++)
     {
         host::mem::clearArena();
@@ -664,13 +664,11 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
 
         ui::clampSettings();
         main::sanitizeSettings(s);
-        ui::retireDroppedValues();
 
         main::Settings once = s;
 
         ui::clampSettings();
         main::sanitizeSettings(s);
-        ui::retireDroppedValues();
 
         CHECK_EQ(0, memcmp(&once, &s, sizeof(main::Settings)));
     }

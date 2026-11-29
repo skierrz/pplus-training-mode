@@ -299,17 +299,17 @@ TEST(cpu_shffl, action_tables_preserve_indices_fix_ganon_floats_and_expose_shffl
     CHECK_EQ(ui::pages::kCounterAirSize, cpu::actionCount(cpu::kListAir));
     CHECK_EQ(ui::pages::kCounterShieldSize, cpu::actionCount(cpu::kListShield));
     CHECK_EQ(57, cpu::actionCount(cpu::kListGround));
-    CHECK_EQ(35, cpu::actionCount(cpu::kListAir));
-    CHECK_EQ(50, cpu::actionCount(cpu::kListShield));
+    CHECK_EQ(33, cpu::actionCount(cpu::kListAir));
+    CHECK_EQ(47, cpu::actionCount(cpu::kListShield));
 
-    // Existing indices untouched: Random at 40 (ground), 28 (air), 33 (shield);
-    // DJC at 41..45 (ground), 34..38 (shield); Float at 46..50 (ground), 39..43 (shield).
-    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListGround, 40));
-    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListAir, 28));
-    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListShield, 33));
+    // Random at kGroundRandom (40), kAirRandom (26), kShieldRandom (30);
+    // DJC at 41..45 (ground), 31..35 (shield); Float at 46..50 (ground), 36..40 (shield).
+    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListGround, cpu::kGroundRandom));
+    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListAir, cpu::kAirRandom));
+    CHECK_EQ(cpu::kActionRandom, cpu::actionKind(cpu::kListShield, cpu::kShieldRandom));
 
-    const int floatStarts[2] = {46, 39};
-    const int shfflStarts[2] = {51, 44};
+    const int floatStarts[2] = {cpu::kGroundFloatNair, cpu::kShieldFloatNair};
+    const int shfflStarts[2] = {cpu::kGroundShfflNair, cpu::kShieldShfflNair};
     const int lists[2] = {cpu::kListGround, cpu::kListShield};
     const s8 wantX[5] = {0, 100, -100, 0, 0};
     const s8 wantY[5] = {0, 0, 0, 100, -100};
@@ -354,14 +354,14 @@ TEST(cpu_shffl, action_tables_preserve_indices_fix_ganon_floats_and_expose_shffl
         }
     }
 
-    // FFL actions sit at 29..33 in kListAir and fit ALL fighters.
+    // FFL actions sit at kAirFflNair (27..31) in kListAir and fit ALL fighters.
     for (int i = 0; i < 5; i++)
     {
-        const cpu::Action* ffl = cpu::actionFor(cpu::kListAir, 29 + i, kMario);
+        const cpu::Action* ffl = cpu::actionFor(cpu::kListAir, cpu::kAirFflNair + i, kMario);
         REQUIRE(ffl != NULL);
         CHECK((ffl->flags & cpu::kForFfl) != 0);
         CHECK((ffl->flags & cpu::kEndsWithSteps) != 0);
-        CHECK(cpu::actionFor(cpu::kListAir, 29 + i, kLink) == ffl);
+        CHECK(cpu::actionFor(cpu::kListAir, cpu::kAirFflNair + i, kLink) == ffl);
         CHECK_EQ(wantBtn[i], ffl->steps[0].buttons);
         CHECK_EQ(wantX[i], ffl->steps[0].x);
         CHECK_EQ(wantY[i], ffl->steps[0].y);

@@ -90,7 +90,6 @@ namespace cpu {
     static const Step kWiggleFastfall[] = {TM_STEP(0, 100, 0, kRefToward, 1), TM_STEP(0, 0, 0, kRefAbs, 1),
                                            TM_UNTIL(0, 0, 0, kRefAbs, kUntilFalling, 240), TM_FLICKS, TM_END};
     static const Step* const kTumbleFastfall = kWiggleFastfall + 2;
-    static const Step kWait[] = {TM_STEP(0, 0, 0, kRefAbs, 1), TM_END};
     // One-frame sideways wiggle out of tumble (MoveDef/Misc.asm:648-675).
     static const Step kWiggle[] = {TM_STEP(0, 100, 0, kRefToward, 1), TM_END};
 
@@ -101,22 +100,16 @@ namespace cpu {
     static const Step kOosUSmash[] = {TM_STEP(X, 0, 0, kRefAbs, 1), TM_STEP(C, 0, 100, kRefAbs, 1), TM_END};
     static const Step kOosUpB[] = {TM_STEP(X, 0, 0, kRefAbs, 1), TM_STEP(B, 0, 100, kRefAbs, 1),
                                    TM_STEP(0, 0, 100, kRefAbs, 5), TM_END};
-    // The other specials from the first airborne frame of a jump.
+    // Jump-cancel aerial specials on the first airborne frame out of shield.
     static const Step kOosSideBAway[] = {TM_TAKEOFF, TM_STEP(B, 100, 0, kRefAway, 1), TM_END};
     static const Step kOosSideBToward[] = {TM_TAKEOFF, TM_STEP(B, 100, 0, kRefToward, 1), TM_END};
     static const Step kOosDownB[] = {TM_TAKEOFF, TM_STEP(B, 0, -100, kRefAbs, 1), TM_END};
     static const Step kOosNeutralB[] = {TM_TAKEOFF, TM_STEP(B, 0, 0, kRefAbs, 1), TM_END};
-    // A smash attack needs the shield dropped first: guard let go, the
-    // smash on the first frame the fighter can act.
-    static const Step kOosDSmash[] = {TM_STEP(0, 0, 0, kRefAbs, 1), TM_UNTIL(0, 0, 0, kRefAbs, kUntilCanAct, 30),
-                                      TM_STEP(C, 0, -100, kRefAbs, 1), TM_END};
-    static const Step kOosFSmash[] = {TM_STEP(0, 0, 0, kRefAbs, 1), TM_UNTIL(0, 0, 0, kRefAbs, kUntilCanAct, 30),
-                                      TM_STEP(C, 100, 0, kRefToward, 1), TM_END};
-    // Grounded suffixes shared directly with their OoS counterparts.
+    // Grounded smashes and suffixes shared directly with their OoS counterparts.
+    static const Step kDSmash[] = {TM_STEP(C, 0, -100, kRefAbs, 1), TM_END};
+    static const Step kFSmash[] = {TM_STEP(C, 100, 0, kRefToward, 1), TM_END};
     static const Step* const kUpB = kOosUpB + 1;
     static const Step* const kUSmash = kOosUSmash + 1;
-    static const Step* const kDSmash = kOosDSmash + 2;
-    static const Step* const kFSmash = kOosFSmash + 2;
     static const Step* const kSideBAway = kOosSideBAway + 2;
     static const Step* const kSideBToward = kOosSideBToward + 2;
     static const Step* const kDownB = kOosDownB + 2;
@@ -214,10 +207,10 @@ namespace cpu {
         A_SHFFL_NAIR, A_SHFFL_FAIR, A_SHFFL_BAIR, A_SHFFL_UAIR, A_SHFFL_DAIR,
         A_CUSTOM_POOL,
         A_AIRDODGE, A_JUMP_A, A_JUMP_T, A_JUMP_N, A_UPB_A, A_UPB_T, A_FAIR, A_BAIR,
-        A_TUMBLE_FF, A_WIGGLE_FF, A_WAIT_NOTECH,
+        A_TUMBLE_FF, A_WIGGLE_FF,
         A_FFL_NAIR, A_FFL_FAIR, A_FFL_BAIR, A_FFL_UAIR, A_FFL_DAIR,
         A_OOS_UPB, A_OOS_SIDEB_A, A_OOS_SIDEB_T, A_OOS_DOWNB, A_OOS_NEUTRALB,
-        A_OOS_USMASH, A_OOS_DSMASH, A_OOS_FSMASH, A_WAIT, A_COUNT
+        A_OOS_USMASH, A_COUNT
     };
 
 #ifdef __MWERKS__
@@ -252,11 +245,9 @@ namespace cpu {
         {A_JUMP_T, kNeedsJump, kJumpToward}, {A_JUMP_N, kNeedsJump, kShortHop},
         {A_UPB_A, 0, kUpBAway}, {A_UPB_T, 0, kUpBToward},
         {A_TUMBLE_FF, kEndsWithSteps, kTumbleFastfall}, {A_WIGGLE_FF, kEndsWithSteps, kWiggleFastfall},
-        {A_WAIT_NOTECH, kNoTech | kEndsWithSteps, kWait},
         {A_OOS_UPB, 0, kOosUpB}, {A_OOS_SIDEB_A, 0, kOosSideBAway}, {A_OOS_SIDEB_T, 0, kOosSideBToward},
         {A_OOS_DOWNB, 0, kOosDownB}, {A_OOS_NEUTRALB, 0, kOosNeutralB},
-        {A_OOS_USMASH, 0, kOosUSmash}, {A_OOS_DSMASH, 0, kOosDSmash}, {A_OOS_FSMASH, 0, kOosFSmash},
-        {A_WAIT, 0, kWait}
+        {A_OOS_USMASH, 0, kOosUSmash}
     };
 
     static void setAct(Action& a, const Step* steps, u16 flags)
@@ -354,10 +345,10 @@ namespace cpu {
         {kShfflNair, kForShffl | kEndsWithSteps, 0}, {kShfflFair, kForShffl | kEndsWithSteps, 0}, {kShfflBair, kForShffl | kEndsWithSteps, 0}, {kShfflUair, kForShffl | kEndsWithSteps, 0}, {kShfflDair, kForShffl | kEndsWithSteps, 0},
         TM_CUSTOM_POOL,
         TM_DO(kAirdodge), {kJumpAway, kNeedsJump, 0}, {kJumpToward, kNeedsJump, 0}, {kShortHop, kNeedsJump, 0}, TM_DO(kUpBAway), TM_DO(kUpBToward), TM_DO(kFair), TM_DO(kBair),
-        {kTumbleFastfall, kEndsWithSteps, 0}, {kWiggleFastfall, kEndsWithSteps, 0}, {kWait, kNoTech | kEndsWithSteps, 0},
+        {kTumbleFastfall, kEndsWithSteps, 0}, {kWiggleFastfall, kEndsWithSteps, 0},
         {kFflNair, kForFfl | kEndsWithSteps, 0}, {kFflFair, kForFfl | kEndsWithSteps, 0}, {kFflBair, kForFfl | kEndsWithSteps, 0}, {kFflUair, kForFfl | kEndsWithSteps, 0}, {kFflDair, kForFfl | kEndsWithSteps, 0},
         TM_DO(kOosUpB), TM_DO(kOosSideBAway), TM_DO(kOosSideBToward), TM_DO(kOosDownB), TM_DO(kOosNeutralB),
-        TM_DO(kOosUSmash), TM_DO(kOosDSmash), TM_DO(kOosFSmash), TM_DO(kWait)
+        TM_DO(kOosUSmash)
     };
 
     static const Action kGanonFloats[] = {
@@ -391,12 +382,12 @@ namespace cpu {
     static const u8 kAir[] = {
         A_NONE, A_AIRDODGE, A_JUMP_A, A_JUMP_T, A_JUMP_N, A_UPB_A, A_UPB_T, A_NEUTRALB,
         A_SIDEB_A, A_SIDEB_T, A_DOWNB, A_JAB, A_FAIR, A_BAIR, A_USMASH, A_DSMASH,
-        A_TUMBLE_FF, A_WIGGLE_FF, A_NONE, A_WAIT_NOTECH,
+        A_TUMBLE_FF, A_WIGGLE_FF,
         A_SLOTS, A_RND_ADV, A_RND, A_FFLS, A_CUSTOM_POOL};
     static const u8 kShieldList[] = {
         A_NONE, A_GRAB, A_SH, A_FH, A_SPOTDODGE, A_ROLL_A, A_ROLL_T, A_OOS_UPB,
-        A_OOS_SIDEB_A, A_OOS_SIDEB_T, A_OOS_DOWNB, A_OOS_NEUTRALB, A_OOS_USMASH, A_OOS_DSMASH, A_OOS_FSMASH,
-        A_SHS, A_WD_A, A_WAIT, A_SLOTS, A_WD_T, A_WD_D, A_ROLL_RND, A_RND_ADV, A_RND,
+        A_OOS_SIDEB_A, A_OOS_SIDEB_T, A_OOS_DOWNB, A_OOS_NEUTRALB, A_OOS_USMASH,
+        A_SHS, A_WD_A, A_SLOTS, A_WD_T, A_WD_D, A_ROLL_RND, A_RND_ADV, A_RND,
         A_DJCS, A_FLTS, A_SHFFLS, A_CUSTOM_POOL};
 
 #undef TM_NONE
@@ -415,17 +406,30 @@ namespace cpu {
     //  - Ground: defensive options, quick pokes, and movement mixups
     //  - Air: airdodge, directional jumps, and the five aerials
     //  - Shield: grab, jumps, dodges, quick OoS attacks, and wavedash
-    static const u8 kGroundRandom[] = {1, 2, 3, 11, 12, 13, 14, 15, 16, 18, 20, 23};
-    static const u8 kAirRandom[] = {1, 2, 3, 11, 12, 13, 14, 15};
-    static const u8 kShieldRandom[] = {1, 2, 4, 5, 6, 7, 12, 15, 16, 20};
+    static const u8 kGroundRandomPool[] = {
+        kGroundSpotdodge, kGroundShield, kGroundGrab, kGroundRollAway, kGroundRollToward,
+        kGroundJab, kGroundFTilt, kGroundUTilt, kGroundDTilt, kGroundShortHop,
+        kGroundWavedashAway, kGroundDashback
+    };
+    static const u8 kAirRandomPool[] = {
+        kAirAirdodge, kAirJumpAway, kAirJumpToward,
+        kAirNair, kAirFair, kAirBair, kAirUair, kAirDair
+    };
+    static const u8 kShieldRandomPool[] = {
+        kShieldGrab, kShieldShortHop, kShieldSpotdodge, kShieldRollAway, kShieldRollToward,
+        kShieldUpB, kShieldUSmash, kShieldShNair, kShieldShFair, kShieldWavedashAway
+    };
 
     static const u8* const kLists[kListCount] = {kGround, kAir, kShieldList};
     static const u8 kCounts[kListCount] = {sizeof(kGround), sizeof(kAir), sizeof(kShieldList)};
-    TM_STATIC_ASSERT(sizeof(kGround) == ui::pages::kCounterGroundSize && sizeof(kGround) <= 64,
+    TM_STATIC_ASSERT(sizeof(kGround) == kGroundActionCount && sizeof(kGround) == ui::pages::kCounterGroundSize
+                         && sizeof(kGround) <= 64,
                      tm_cpu_actions_ground_len);
-    TM_STATIC_ASSERT(sizeof(kAir) == ui::pages::kCounterAirSize && sizeof(kAir) <= 64,
+    TM_STATIC_ASSERT(sizeof(kAir) == kAirActionCount && sizeof(kAir) == ui::pages::kCounterAirSize
+                         && sizeof(kAir) <= 64,
                      tm_cpu_actions_air_len);
-    TM_STATIC_ASSERT(sizeof(kShieldList) == ui::pages::kCounterShieldSize && sizeof(kShieldList) <= 64,
+    TM_STATIC_ASSERT(sizeof(kShieldList) == kShieldActionCount && sizeof(kShieldList) == ui::pages::kCounterShieldSize
+                         && sizeof(kShieldList) <= 64,
                      tm_cpu_actions_shield_len);
     TM_STATIC_ASSERT(A_COUNT <= 255, tm_cpu_actions_id_fits_u8);
 
@@ -481,11 +485,11 @@ namespace cpu {
         switch (list)
         {
         case kListGround:
-            return kGroundRandom[roll % sizeof(kGroundRandom)];
+            return kGroundRandomPool[roll % sizeof(kGroundRandomPool)];
         case kListAir:
-            return kAirRandom[roll % sizeof(kAirRandom)];
+            return kAirRandomPool[roll % sizeof(kAirRandomPool)];
         default:
-            return kShieldRandom[roll % sizeof(kShieldRandom)];
+            return kShieldRandomPool[roll % sizeof(kShieldRandomPool)];
         }
     }
 
@@ -500,17 +504,17 @@ namespace cpu {
         {
             bits[i] = 0;
         }
-        const u8* src = kGroundRandom;
-        u32 n = sizeof(kGroundRandom);
+        const u8* src = kGroundRandomPool;
+        u32 n = sizeof(kGroundRandomPool);
         if (list == kListAir)
         {
-            src = kAirRandom;
-            n = sizeof(kAirRandom);
+            src = kAirRandomPool;
+            n = sizeof(kAirRandomPool);
         }
         else if (list == kListShield)
         {
-            src = kShieldRandom;
-            n = sizeof(kShieldRandom);
+            src = kShieldRandomPool;
+            n = sizeof(kShieldRandomPool);
         }
         for (u32 i = 0; i < n; i++)
         {

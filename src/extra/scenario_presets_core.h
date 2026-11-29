@@ -6,6 +6,7 @@
 
 #include "extra/combo_trainer_core.h"
 #include "extra/stage_geom_math.h"
+#include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/settings.h"
 #include "shared/per_char_bests.h"
@@ -254,23 +255,22 @@ namespace extra {
         kMultiHitMoveCount = 9
     };
 
-    // Counter action indices from src/main/cpu/actions.cpp and
-    // src/main/ui/pages/cpu_options.cpp.
+    // Counter action indices from src/main/cpu/actions.h.
     enum {
-        kCounterGroundSpotdodge = 1,
-        kCounterGroundShield = 2,
-        kCounterGroundJab = 13,
-        kCounterGroundShortHop = 18,
-        kCounterGroundRollRandom = 33,
-        kCounterAirJumpNeutral = 4,
-        kCounterShieldGrab = 1,
-        kCounterShieldSpotdodge = 4,
-        kCounterShieldRollAway = 5,
-        kCounterShieldUpB = 7,
-        kCounterShieldShNair = 15,
-        kCounterShieldWavedashAway = 20,
-        kCounterShieldRandom = 33,
-        kCounterShieldCustomPool = 49
+        kCounterGroundSpotdodge = cpu::kGroundSpotdodge,
+        kCounterGroundShield = cpu::kGroundShield,
+        kCounterGroundJab = cpu::kGroundJab,
+        kCounterGroundShortHop = cpu::kGroundShortHop,
+        kCounterGroundRollRandom = cpu::kGroundRollRandom,
+        kCounterAirJumpNeutral = cpu::kAirJumpNeutral,
+        kCounterShieldGrab = cpu::kShieldGrab,
+        kCounterShieldSpotdodge = cpu::kShieldSpotdodge,
+        kCounterShieldRollAway = cpu::kShieldRollAway,
+        kCounterShieldUpB = cpu::kShieldUpB,
+        kCounterShieldShNair = cpu::kShieldShNair,
+        kCounterShieldWavedashAway = cpu::kShieldWavedashAway,
+        kCounterShieldRandom = cpu::kShieldRandom,
+        kCounterShieldCustomPool = cpu::kShieldCustomPool
     };
 
     struct ScenarioConfig {

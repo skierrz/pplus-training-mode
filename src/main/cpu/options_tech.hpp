@@ -130,13 +130,6 @@ namespace cpu {
 
     void Brain::techInput(Frame& out, const Owner& who, bool allowStick)
     {
-        // The air counter Wait means no tech: known from the hit on, as
-        // the press can come before the counter is chosen.
-        const Action* air = action(kListAir, opts().counterAir);
-        if (noTech || (air != NULL && (air->flags & kNoTech) != 0))
-        {
-            return;
-        }
         if (!techChosen)
         {
             chooseTech(who);
@@ -331,7 +324,6 @@ namespace cpu {
         script = NULL;
         pending = NULL;
         playSlot = -1;
-        noTech = false;
         revPicked = false;
         if (!isCliffWaitStatus(v.status))
         {

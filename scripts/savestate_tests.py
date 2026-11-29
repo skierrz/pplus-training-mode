@@ -104,7 +104,7 @@ CPU_LAB, BEHAVIOR_SHIELD, COUNTER_JAB, SHIELD_GRAB, AIR_JUMP_NEUTRAL = 1, 1, 13,
 CPU_TDI = 2
 CPU_RECOVERY, RECOVERY_OFF = 39, 2
 # Random is the last choice of each counter list, the first of TDI's.
-COUNTER_GROUND_RANDOM, COUNTER_SHIELD_RANDOM, TDI_RANDOM = 40, 33, 0
+COUNTER_GROUND_RANDOM, COUNTER_SHIELD_RANDOM, TDI_RANDOM = 40, 30, 0
 # Random counter action pools (src/main/cpu/actions.cpp), by the counter's list.
 GROUND_POOL = {1, 2, 3, 11, 12, 13, 14, 15, 16, 18, 20, 23}
 SHIELD_POOL = {1, 2, 4, 5, 6, 7, 12, 15, 16, 20}

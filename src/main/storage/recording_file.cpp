@@ -541,7 +541,6 @@ namespace storage {
         s.cpu.lockPercent = lock;
         ui::clampSettings();
         main::sanitizeSettings(s);
-        ui::retireDroppedValues();
         cpu::advancedAttach();
 
         record::LitePlacement place[2];
