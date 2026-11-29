@@ -1,5 +1,6 @@
 // Fighter and stage display names for Project+ 3.2.1 (src/menu/names.cpp)
 // and compressed menu string table round-trip (src/menu/menu_strings.cpp).
+#include "common/credits_modal.h"
 #include "host/test.h"
 #include "menu/menu_strings.h"
 #include "menu/names.h"
@@ -91,6 +92,22 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
     CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 7));
     CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 21));
+    CHECK_STR("Still reading the card...", menu::menuStrNth(menu::kMs_browser, 0));
+    CHECK_STR("No recordings found on the SD card.", menu::menuStrNth(menu::kMs_browser, 8));
+    CHECK_STR("Slots: P1 %s  CPU %s", menu::menuStrNth(menu::kMs_browser, 16));
+
+    // Every compressed Credits string matches credits_modal.h verbatim.
+    CHECK_STR(TM_CREDITS_TITLE, menu::menuStrNth(menu::kMs_credits, 0));
+    CHECK_STR(TM_CREDITS_SUBTITLE, menu::menuStrNth(menu::kMs_credits, 1));
+    CHECK_STR(TM_CREDITS_LICENSE, menu::menuStrNth(menu::kMs_credits, 2));
+    const common::CreditsEntry* ce = common::creditsEntries();
+    for (int i = 0; i < common::kCreditsEntryCount; i++)
+    {
+        u32 base = static_cast<u32>(3 + i * 3);
+        CHECK_STR(ce[i].name, menu::menuStrNth(menu::kMs_credits, base));
+        CHECK_STR(ce[i].role1, menu::menuStrNth(menu::kMs_credits, base + 1u));
+        CHECK_STR(ce[i].role2 != NULL ? ce[i].role2 : "", menu::menuStrNth(menu::kMs_credits, base + 2u));
+    }
 
     // Detach releases the Network heap buffer cleanly and restores safe "" fallback.
     menu::menuStringsDetach();

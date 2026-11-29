@@ -19,6 +19,7 @@ from gen_codec import check_or_write, decode_huff_lzss, encode_huff_lzss, format
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MENU_DIR = ROOT / "src" / "menu"
+CREDITS_H = ROOT / "src" / "common" / "credits_modal.h"
 OUT_H = MENU_DIR / "menu_strings.h"
 OUT_CPP = MENU_DIR / "menu_strings.cpp"
 
@@ -307,12 +308,31 @@ def _parse_names(path: pathlib.Path) -> tuple[list[tuple[str, bytes]], int, list
     return entries, len(chars), stage_kinds
 
 
+def _parse_credits(path: pathlib.Path) -> tuple[str, bytes]:
+    src = path.read_text(encoding="utf-8")
+    defines: dict[str, str] = {}
+    for m in re.finditer(r'^#define\s+(TM_CREDITS_[A-Z0-9_]+)\s+"((?:[^"\\]|\\.)*)"\s*$', src, re.M):
+        defines[m.group(1)] = _unescape_c_str(m.group(2))
+    items = [
+        defines["TM_CREDITS_TITLE"],
+        defines["TM_CREDITS_SUBTITLE"],
+        defines["TM_CREDITS_LICENSE"],
+    ]
+    for i in range(9):
+        items.append(defines[f"TM_CREDITS_N{i}"])
+        items.append(defines[f"TM_CREDITS_R{i}A"])
+        items.append(defines.get(f"TM_CREDITS_R{i}B", ""))
+    return ("credits", _pack_strings(items))
+
+
 def generate() -> tuple[str, str, int, int]:
     entries: list[tuple[str, bytes]] = []
     entries += _parse_drill_list(MENU_DIR / "drill_list.cpp")
     entries += _parse_osd_quick(MENU_DIR / "osd_quick.cpp")
     name_entries, char_count, stage_kinds = _parse_names(MENU_DIR / "names.cpp")
     entries += name_entries
+    entries.append(_parse_credits(CREDITS_H))
+    entries.append(("browser", _pack_strings(_parse_c_string_array((MENU_DIR / "browser.cpp").read_text(encoding="utf-8"), "kBrowserText"))))
 
     blob = bytearray()
     offsets: list[tuple[str, int]] = []

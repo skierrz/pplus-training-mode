@@ -6,8 +6,8 @@
 namespace tm {
 namespace menu {
     enum {
-        kMenuStringsRawBytes = 6788,
-        kMenuStringsCompBytes = 3095,
+        kMenuStringsRawBytes = 7991,
+        kMenuStringsCompBytes = 3688,
         kMenuCharCount = 54,
         kMenuStageCount = 62
     };
@@ -51,7 +51,9 @@ namespace menu {
         kMs_oq_subNames = 5224,
         kMs_oq_resetNames = 5502,
         kMs_characters = 5559,
-        kMs_stages = 5952
+        kMs_stages = 5952,
+        kMs_credits = 6788,
+        kMs_browser = 7466
     };
 
     extern const u8 kMenuStageKinds[kMenuStageCount];

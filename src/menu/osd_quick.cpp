@@ -18,6 +18,7 @@
 #include "menu/bests_file.h"
 #include "menu/game/select.h"
 #include "menu/menu_strings.h"
+#include "menu/menu_ui.h"
 #include "menu/services.h"
 #include "menu/session.h"
 #include "menu/sound.h"
@@ -387,6 +388,24 @@ namespace osdQuick {
         const void* data;
     };
 
+    static bool appendAreaEntry(u8* outFile, u32 outCap, AreaEntry* outEntries, u16& n, u32& at,
+                                u8 id, u8 gen, u16 used, const void* src)
+    {
+        u32 room = (static_cast<u32>(used) + 3u) & ~3u;
+        if (at + room > outCap) return false;
+        outEntries[n].id = id;
+        outEntries[n].generation = gen;
+        outEntries[n].used = used;
+        outEntries[n].offset = at;
+        if (used > 0)
+        {
+            memcpy(outFile + at, src, used);
+        }
+        at += room;
+        n++;
+        return true;
+    }
+
     static bool patchAreasInFile(const u8* inFile, u32 inSize, const AreaPatchSpec* patches, int patchCount,
                                  s8 techTrackerOsd, u8* outFile, u32 outCap, u32 nextSeq, u32& outSize)
     {
@@ -461,50 +480,34 @@ namespace osdQuick {
             if (match >= 0)
             {
                 const AreaPatchSpec& ps = patches[match];
-                u32 room = (static_cast<u32>(ps.used) + 3u) & ~3u;
-                if (at + room > outCap) return false;
-                outEntries[n].id = ps.id;
-                outEntries[n].generation = ps.generation;
-                outEntries[n].used = ps.used;
-                outEntries[n].offset = at;
-                memcpy(outFile + at, ps.data, ps.used);
-                at += room;
-                n++;
+                if (!appendAreaEntry(outFile, outCap, outEntries, n, at, ps.id, ps.generation, ps.used, ps.data))
+                {
+                    return false;
+                }
             }
             else
             {
-                u32 room = (static_cast<u32>(src.used) + 3u) & ~3u;
-                if (at + room > outCap) return false;
-                outEntries[n].id = src.id;
-                outEntries[n].generation = src.generation;
-                outEntries[n].used = src.used;
-                outEntries[n].offset = at;
-                if (src.used > 0)
+                u32 dstOff = at;
+                if (!appendAreaEntry(outFile, outCap, outEntries, n, at, src.id, src.generation, src.used,
+                                     inFile + src.offset))
                 {
-                    memcpy(outFile + at, inFile + src.offset, src.used);
+                    return false;
                 }
                 if (techTrackerOsd >= 0 && src.id == storage::kAreaCpu && src.generation == 1
                     && src.used > kCpuTechOsdOff)
                 {
-                    outFile[at + kCpuTechOsdOff] = static_cast<u8>(techTrackerOsd ? 1u : 0u);
+                    outFile[dstOff + kCpuTechOsdOff] = static_cast<u8>(techTrackerOsd ? 1u : 0u);
                 }
-                at += room;
-                n++;
             }
         }
         for (int p = 0; p < patchCount; p++)
         {
             if (seen[p]) continue;
             const AreaPatchSpec& ps = patches[p];
-            u32 room = (static_cast<u32>(ps.used) + 3u) & ~3u;
-            if (at + room > outCap) return false;
-            outEntries[n].id = ps.id;
-            outEntries[n].generation = ps.generation;
-            outEntries[n].used = ps.used;
-            outEntries[n].offset = at;
-            memcpy(outFile + at, ps.data, ps.used);
-            at += room;
-            n++;
+            if (!appendAreaEntry(outFile, outCap, outEntries, n, at, ps.id, ps.generation, ps.used, ps.data))
+            {
+                return false;
+            }
         }
         ohead->areaCount = n;
         ohead->layout = main::kSettingsVersion;
@@ -565,11 +568,6 @@ namespace osdQuick {
     }
 
     // ---- Runtime state (menu module) ----
-
-    struct Repeat {
-        u16 held;
-        u16 next;
-    };
 
     static bool validateQuickSettings(const u8* buf, u32 size, u16)
     {
@@ -760,31 +758,30 @@ namespace osdQuick {
                 s_hasCard = true;
                 u32 tableOff = sizeof(FileHeader) + sizeof(SettingsHead);
                 const AreaEntry* entries = reinterpret_cast<const AreaEntry*>(s_cardBuf + tableOff);
+                struct LoadDst {
+                    u8 id;
+                    u16 maxBytes;
+                    void* dst;
+                };
+                const LoadDst dsts[4] = {
+                    {storage::kAreaGeneral, kGeneralUsed, &s_data.general},
+                    {storage::kAreaDisplay, kDisplayUsed, &s_data.display},
+                    {storage::kAreaOsd, kOsdUsed, &s_data.osd},
+                    {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
+                };
                 for (u16 i = 0; i < head->areaCount; i++)
                 {
                     const AreaEntry& e = entries[i];
                     if (e.generation != kAreaGen) continue;
-                    if (e.id == storage::kAreaGeneral)
+                    for (int k = 0; k < 4; k++)
                     {
-                        u32 n = e.used < kGeneralUsed ? e.used : kGeneralUsed;
-                        memcpy(&s_data.general, s_cardBuf + e.offset, n);
+                        if (e.id == dsts[k].id)
+                        {
+                            u32 n = e.used < dsts[k].maxBytes ? e.used : dsts[k].maxBytes;
+                            memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
+                        }
                     }
-                    else if (e.id == storage::kAreaDisplay)
-                    {
-                        u32 n = e.used < kDisplayUsed ? e.used : kDisplayUsed;
-                        memcpy(&s_data.display, s_cardBuf + e.offset, n);
-                    }
-                    else if (e.id == storage::kAreaOsd)
-                    {
-                        u32 n = e.used < kOsdUsed ? e.used : kOsdUsed;
-                        memcpy(&s_data.osd, s_cardBuf + e.offset, n);
-                    }
-                    else if (e.id == storage::kAreaOsdPresets)
-                    {
-                        u32 n = e.used < kOsdPresetsUsed ? e.used : kOsdPresetsUsed;
-                        memcpy(&s_osdPresets, s_cardBuf + e.offset, n);
-                    }
-                    else if (e.id == storage::kAreaCpu && e.used > kCpuTechOsdOff)
+                    if (e.id == storage::kAreaCpu && e.used > kCpuTechOsdOff)
                     {
                         s_data.techTrackerOsd = s_cardBuf[e.offset + kCpuTechOsdOff] != 0 ? 1 : 0;
                     }
@@ -860,16 +857,6 @@ namespace osdQuick {
         s_driver.beginWrite(kSpec.names[slot], slot, nextSeq, writeBuf, outSz, true);
     }
 #pragma dont_inline reset
-
-    static int repeat(Repeat& r, bool down)
-    {
-        if (!down) { r.held = 0; return 0; }
-        r.held++;
-        if (r.held == 1) { r.next = kRepeatStart + 1; return 1; }
-        if (r.held < r.next) return 0;
-        r.next = r.held + kRepeatEvery;
-        return 1;
-    }
 
     static const QuickRow* activeRows(int& outCount)
     {
@@ -1197,7 +1184,7 @@ namespace osdQuick {
     {
         if (!s_open) return;
         s_type = in.type;
-        const game::PadMap& map = game::padMap(in.type);
+        const game::PadMap& map = menuPadMap(in.type);
         int view = static_cast<int>(s_view);
         int count = 0;
         const QuickRow* rows = activeRows(count);
@@ -1206,14 +1193,14 @@ namespace osdQuick {
         bool down = (in.held & map.down) || in.stickY < -kStickDeadZone;
         bool left = (in.held & game::kPadDLeft) || in.stickX < -kStickDeadZone;
         bool right = (in.held & game::kPadDRight) || in.stickX > kStickDeadZone;
-        if (repeat(s_rep[0], up && !down) && s_cursor[view] > 0)
+        if (stepRepeat(s_rep[0], up && !down) && s_cursor[view] > 0)
         {
             s_cursor[view]--;
             s_resetArmed = 0;
             keepVisible(view);
             sound(game::kSoundMove);
         }
-        if (repeat(s_rep[1], down && !up) && s_cursor[view] + 1 < count)
+        if (stepRepeat(s_rep[1], down && !up) && s_cursor[view] + 1 < count)
         {
             s_cursor[view]++;
             s_resetArmed = 0;
@@ -1221,11 +1208,11 @@ namespace osdQuick {
             sound(game::kSoundMove);
         }
         const QuickRow& curRow = rows[s_cursor[view]];
-        if (repeat(s_rep[2], left && !right))
+        if (stepRepeat(s_rep[2], left && !right))
         {
             adjustRow(curRow, -1);
         }
-        if (repeat(s_rep[3], right && !left))
+        if (stepRepeat(s_rep[3], right && !left))
         {
             adjustRow(curRow, 1);
         }
@@ -1305,135 +1292,148 @@ namespace osdQuick {
         }
     }
 
+    static const float kOqRowH = 25.0f;
+    static const float kOqRowPitch = 30.0f;
+    static const float kOqInL43 = 59.0f;
+    static const float kOqInR43 = 581.0f;
+    static const float kOqSbX43 = 565.0f;
+    static const float kOqHlL43 = 67.0f;
+    static const float kOqHlR43 = 560.0f;
+    static const float kOqPillL43 = 384.0f;
+    static const float kOqRowBaseTop = 93.0f; // 71 (hdrBot) + 2 (kFibHair) + 20
+
+    struct QuickRowsCtx {
+        const QuickRow* rows;
+        int cursor;
+        float rowTop;
+        float sxOff;
+        float paneAlpha;
+    };
+
+#ifdef __MWERKS__
 #pragma dont_inline on
-    static void drawQuickRowsLayer(const QuickRow* rows, int drawStart, int drawEnd, int cursor, float rowTop,
-                                   float rowH, float rowPitch, float scrollY, float nameX, float nameMaxW,
-                                   float pillLeft43, float pillRight43, float pillCenter, float valMaxW, float rowScale,
-                                   float capOff, int passMode, float lensTop, float lensBot, float paneAlpha)
+#endif
+    static void drawQuickRowsLayer(int drawStart, int drawEnd, float scrollY, const float*, int passMode,
+                                   float lensTop, float lensBot, void* rawCtx)
     {
         using namespace ui::style;
-        bool fade = paneAlpha < 0.999f;
-        // Sub-pass 1: value pills and arrows (quads/tris).
-        for (int idx = drawStart; idx < drawEnd; idx++)
+        const QuickRowsCtx& c = *static_cast<const QuickRowsCtx*>(rawCtx);
+        float pillL43 = kOqPillL43 + c.sxOff;
+        float pillR43 = kOqHlR43 + c.sxOff;
+        float nameX = cx(kOqHlL43 + c.sxOff + 26.0f);
+        float nameMaxW = w(257.0f);
+        float pillCenter = (cx(pillL43) + cx(pillR43)) * 0.5f;
+        float valMaxW = w(132.0f);
+        float rowScale = scaleForCap(kLabRowCap);
+        float capOff = (kOqRowH - kLabRowCap) * 0.5f;
+        float subArrowR = cx(pillR43 - 10.0f);
+        float subTxtR = cx(pillR43 - 25.0f);
+        float subMaxW = valMaxW - gw(20.0f);
+        for (int sub = 0; sub < 2; sub++)
         {
-            float y = rowTop + static_cast<float>(idx) * rowPitch - scrollY;
-            if (passMode == 2 && (y + rowH <= lensTop || y >= lensBot))
+            for (int idx = drawStart; idx < drawEnd; idx++)
             {
-                continue;
-            }
-            const QuickRow& row = rows[idx];
-            bool sel = passMode == 2 ? true : (passMode == 0 && idx == cursor);
-            if (row.kind == kKindSub)
-            {
-                float midY = y + rowH * 0.5f;
-                float r = cx(pillRight43 - 10.0f);
-                gfx::Rgba cc = sel ? kLabGoldInk : kLabMutedText;
-                if (fade) cc = scaleAlpha(cc, paneAlpha);
-                gfx::fillTri(r - gw(5.0f), midY, r - gw(11.0f), midY - 4.0f, r - gw(11.0f), midY + 4.0f, cc);
-                continue;
-            }
-            if (row.kind == kKindAction)
-            {
-                if (s_resetArmed == static_cast<u8>(row.offset + 1u))
+                float y = c.rowTop + static_cast<float>(idx) * kOqRowPitch - scrollY;
+                if (passMode == 2 && (y + kOqRowH <= lensTop || y >= lensBot))
                 {
-                    drawValuePill(pillLeft43, pillRight43, y, rowH, false, true, sel);
+                    continue;
                 }
-                continue;
-            }
-            bool on = rowEnabled(row);
-            bool isHi = quickRowHighlighted(row, readRowValue(row));
-            drawValuePill(pillLeft43, pillRight43, y, rowH, isHi, on, sel);
-            if (sel && on)
-            {
-                gfx::Rgba ac = isHi ? kLabFocusGold : kLabGoldInk;
-                drawValueArrows(pillLeft43, pillRight43, y, rowH, fade ? scaleAlpha(ac, paneAlpha) : ac);
-            }
-        }
-        // Sub-pass 2: labels and values (text).
-        for (int idx = drawStart; idx < drawEnd; idx++)
-        {
-            float y = rowTop + static_cast<float>(idx) * rowPitch - scrollY;
-            if (passMode == 2 && (y + rowH <= lensTop || y >= lensBot))
-            {
-                continue;
-            }
-            const QuickRow& row = rows[idx];
-            bool sel = passMode == 2 ? true : (passMode == 0 && idx == cursor);
-            bool on = rowEnabled(row);
-            u8 v = readRowValue(row);
-            bool isHi = quickRowHighlighted(row, v);
-            float ty = textYForCap(y + capOff, rowScale);
-            gfx::Rgba nameCol = sel ? (on ? kLabGoldInk : kLabGoldInkMuted) : (on ? kText : kTextDisabled);
-            if (fade) nameCol = scaleAlpha(nameCol, paneAlpha);
-            drawFitText(nameX, ty, rowName(static_cast<int>(s_view), idx), nameCol, rowScale, nameMaxW);
+                const QuickRow& row = c.rows[idx];
+                bool sel = passMode == 2 ? true : (passMode == 0 && idx == c.cursor);
+                bool on = rowEnabled(row);
+                u8 v = readRowValue(row);
+                bool isHi = quickRowHighlighted(row, v);
 
-            char buf[24];
-            const char* valTxt = buf;
-            if (row.kind == kKindSub)
-            {
-                if (row.offset == kViewAllOsds)
+                if (sub == 0)
                 {
-                    int cnt = activeIndividualOsdCount();
-                    snprintf(buf, sizeof(buf), cnt > 0 ? "%d Active" : "All Off", cnt);
-                    gfx::Rgba valCol = sel ? kLabGoldInk : kLabMutedText;
-                    if (fade) valCol = scaleAlpha(valCol, paneAlpha);
-                    float tw = gfx::textWidth(buf, rowScale);
-                    float maxW = valMaxW - gw(20.0f);
-                    float sx = (tw > maxW && tw > 0.0f) ? (rowScale * maxW / tw) : rowScale;
-                    if (tw > maxW) tw = maxW;
-                    gfx::text(cx(pillRight43 - 25.0f) - tw, ty, buf, valCol, sx, rowScale);
-                }
-                continue;
-            }
-            if (row.kind == kKindAction)
-            {
-                if (s_resetArmed == static_cast<u8>(row.offset + 1u))
-                {
-                    gfx::Rgba valCol = sel ? kLabConfirmInkOnGold : kLabFocusGold;
-                    if (fade) valCol = scaleAlpha(valCol, paneAlpha);
-                    const char* confirmTxt = s_type == gfPadType::WIIMOTE ? "2: Confirm" : "A: Confirm";
-                    drawFitText(pillCenter, ty, confirmTxt, valCol, rowScale, valMaxW, true);
-                }
-                continue;
-            }
-            if (row.kind == kKindToggle)
-            {
-                valTxt = v != 0 ? "On" : "Off";
-            }
-            else if (row.kind == kKindInt)
-            {
-                snprintf(buf, sizeof(buf),
-                         (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, advantageTolerance)) ? "%uf"
-                                                                                                           : "%u",
-                         static_cast<unsigned>(v));
-            }
-            else
-            {
-                if (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, preset)
-                    && v >= main::kOsdPresetCustom1 && v < main::kOsdPresetCount)
-                {
-                    u32 slot = static_cast<u32>(v - main::kOsdPresetCustom1);
-                    if ((s_osdPresets.customMask[slot] & main::kOsdCustomSavedBit) == 0u)
+                    if (row.kind == kKindSub)
                     {
-                        snprintf(buf, sizeof(buf), "Custom %u (Empty)", static_cast<unsigned>(slot + 1u));
-                        valTxt = buf;
+                        float midY = y + kOqRowH * 0.5f;
+                        gfx::fillTri(subArrowR - gw(5.0f), midY, subArrowR - gw(11.0f), midY - 4.0f,
+                                     subArrowR - gw(11.0f), midY + 4.0f,
+                                     scaleAlpha(sel ? kLabGoldInk : kLabMutedText, c.paneAlpha));
+                    }
+                    else if (row.kind == kKindAction)
+                    {
+                        if (s_resetArmed == static_cast<u8>(row.offset + 1u))
+                        {
+                            drawValuePill(pillL43, pillR43, y, kOqRowH, false, true, sel);
+                        }
                     }
                     else
                     {
-                        valTxt = choiceLabel(row, v);
+                        drawValuePill(pillL43, pillR43, y, kOqRowH, isHi, on, sel);
+                        if (sel && on)
+                        {
+                            drawValueArrows(pillL43, pillR43, y, kOqRowH,
+                                            scaleAlpha(isHi ? kLabFocusGold : kLabGoldInk, c.paneAlpha));
+                        }
                     }
+                    continue;
+                }
+
+                float ty = textYForCap(y + capOff, rowScale);
+                gfx::Rgba nameCol = scaleAlpha(sel ? (on ? kLabGoldInk : kLabGoldInkMuted) : (on ? kText : kTextDisabled),
+                                               c.paneAlpha);
+                drawFitText(nameX, ty, rowName(static_cast<int>(s_view), idx), nameCol, rowScale, nameMaxW);
+
+                char buf[24];
+                const char* valTxt = buf;
+                if (row.kind == kKindSub)
+                {
+                    if (row.offset == kViewAllOsds)
+                    {
+                        int cnt = activeIndividualOsdCount();
+                        snprintf(buf, sizeof(buf), cnt > 0 ? "%d Active" : "All Off", cnt);
+                        float tw = gfx::textWidth(buf, rowScale);
+                        if (tw > subMaxW) tw = subMaxW;
+                        drawFitText(subTxtR - tw, ty, buf,
+                                    scaleAlpha(sel ? kLabGoldInk : kLabMutedText, c.paneAlpha), rowScale, subMaxW);
+                    }
+                    continue;
+                }
+                if (row.kind == kKindAction)
+                {
+                    if (s_resetArmed == static_cast<u8>(row.offset + 1u))
+                    {
+                        const char* confirmTxt = s_type == gfPadType::WIIMOTE ? "2: Confirm" : "A: Confirm";
+                        drawFitText(pillCenter, ty, confirmTxt,
+                                    scaleAlpha(sel ? kLabConfirmInkOnGold : kLabFocusGold, c.paneAlpha), rowScale,
+                                    valMaxW, true);
+                    }
+                    continue;
+                }
+                if (row.kind == kKindToggle)
+                {
+                    valTxt = v != 0 ? "On" : "Off";
+                }
+                else if (row.kind == kKindInt)
+                {
+                    snprintf(buf, sizeof(buf),
+                             (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, advantageTolerance)) ? "%uf"
+                                                                                                               : "%u",
+                             static_cast<unsigned>(v));
+                }
+                else if (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, preset)
+                         && v >= main::kOsdPresetCustom1 && v < main::kOsdPresetCount
+                         && (s_osdPresets.customMask[v - main::kOsdPresetCustom1] & main::kOsdCustomSavedBit) == 0u)
+                {
+                    snprintf(buf, sizeof(buf), "Custom %u (Empty)",
+                             static_cast<unsigned>(v - main::kOsdPresetCustom1 + 1u));
                 }
                 else
                 {
                     valTxt = choiceLabel(row, v);
                 }
+                gfx::Rgba valCol = scaleAlpha(on ? ((sel && !isHi) ? kLabGoldInk : kLabWhiteText) : kTextDisabled,
+                                              c.paneAlpha);
+                drawFitText(pillCenter, ty, valTxt, valCol, rowScale, valMaxW, true);
             }
-            gfx::Rgba valCol = on ? ((sel && !isHi) ? kLabGoldInk : kLabWhiteText) : kTextDisabled;
-            if (fade) valCol = scaleAlpha(valCol, paneAlpha);
-            drawFitText(pillCenter, ty, valTxt, valCol, rowScale, valMaxW, true);
         }
     }
+#ifdef __MWERKS__
 #pragma dont_inline reset
+#endif
 
     void draw()
     {
@@ -1447,11 +1447,12 @@ namespace osdQuick {
         static const ModalFrame kFrame = {
             56.0f, 584.0f, 34.0f, 446.0f, 71.0f, 379.0f, 407.0f, 326.0f, kLabModalBackdrop
         };
-        const float inL43 = kFrame.left43 + kLabBorder;
-        const float inR43 = kFrame.right43 - kLabBorder;
+        static const SlideListGeom kListGeom = {
+            kVisibleRows, kOqHlL43, kOqHlR43, kOqRowBaseTop, kOqRowH, kOqRowPitch, 8.5f,
+            kOqInL43, 73.0f, kOqSbX43 - 2.0f, 379.0f, kOqSbX43
+        };
         const float inTop = kFrame.topY + dy + kLabBorder;
         const float inBot = kFrame.botY + dy - kLabBorder;
-        const float bodyTop = kFrame.hdrBot + dy + kFibHair;
         const float descTop = kFrame.descTop + dy;
         const float footTop = kFrame.footTop + dy;
         const char* title = s_view == kViewAllOsds ? "All OSDs"
@@ -1462,143 +1463,44 @@ namespace osdQuick {
         const char* sub = statusNoteText(s_statusNote);
         float subScale = scaleForCap(kTypeMeta);
         float subW = gfx::textWidth(sub, subScale);
-        float subMax = w(inR43 - kFrame.ribbonRight43 - kFibPad);
+        float subMax = w(kOqInR43 - kFrame.ribbonRight43 - kFibPad);
         float subDrawW = subW > subMax ? subMax : subW;
-        drawFitText(cx(inR43 - kFibPad) - subDrawW, textYForCap(hdrMid - kTypeMeta * 0.5f, subScale), sub,
+        drawFitText(cx(kOqInR43 - kFibPad) - subDrawW, textYForCap(hdrMid - kTypeMeta * 0.5f, subScale), sub,
                     s_statusNote != kNoteDefault ? kLabFocusGold : kLabMutedText, subScale, subMax);
 
         int view = static_cast<int>(s_view);
         int rowCount = 0;
         const QuickRow* rows = activeRows(rowCount);
         int cursor = s_cursor[view];
-        int scroll = s_scroll[view];
 
-        const float rowH = 25.0f;
-        const float rowPitch = rowH + kFibTight;
-        const float rowTop = bodyTop + 20.0f;
         float sxOff = 0.0f;
         float paneAlpha = 1.0f;
-        if (s_slideTick > 0 && s_slideMax > 0)
-        {
-            float frac = static_cast<float>(s_slideMax + 1 - s_slideTick) / static_cast<float>(s_slideMax);
-            bool exitSlide = s_slideDir < 0;
-            float ease = exitSlide ? easeOutQuart(frac) : easeOutCubic(frac);
-            sxOff = snapPx(static_cast<float>(s_slideDir) * (1.0f - ease) * (exitSlide ? 10.0f : 14.0f));
-            float minA = exitSlide ? 0.55f : 0.45f;
-            paneAlpha = minA + (1.0f - minA) * ease;
-            s_slideTick--;
-            if (s_slideTick == 0)
-            {
-                sxOff = 0.0f;
-                paneAlpha = 1.0f;
-            }
-        }
-        const float hlLeft43 = inL43 + kFibGap + sxOff;
-        const float sbX43 = inR43 - kFibGap - kFibGap;
-        const float hlRight43 = sbX43 - kFibTight + sxOff;
-        const float nameX = cx(hlLeft43 + 26.0f);
-        const float nameMaxW = w(257.0f);
-        const float pillLeft43 = 384.0f + sxOff;
-        const float pillRight43 = hlRight43;
-        const float pillCenter = (cx(pillLeft43) + cx(pillRight43)) * 0.5f;
-        const float valMaxW = w(132.0f);
-        float capOff = (rowH - kLabRowCap) * 0.5f;
+        stepPaneSlide(s_slideTick, s_slideMax, s_slideDir, sxOff, paneAlpha);
 
-        float targetScrollY = static_cast<float>(scroll) * rowPitch;
-        float scrollY = modalAnimScroll(s_anim, targetScrollY);
-        bool scrolling = (scrollY < targetScrollY - 0.25f || scrollY > targetScrollY + 0.25f);
-        float drawScrollY = scrolling ? scrollY : targetScrollY;
-
-        int drawStart = scroll;
-        int drawEnd = scroll + kVisibleRows;
-        if (scrolling)
-        {
-            drawStart = static_cast<int>(drawScrollY / rowPitch) - 1;
-            if (drawStart < 0) drawStart = 0;
-            drawEnd = drawStart + kVisibleRows + 3;
-        }
-        if (drawEnd > rowCount) drawEnd = rowCount;
-
-        bool hasBar = (cursor >= scroll && cursor < scroll + kVisibleRows && cursor < rowCount);
-        bool barGliding = false;
-        float barY = 0.0f;
         float stripeR = 0.0f;
-        if (hasBar)
+        if (cursor >= 0 && cursor < rowCount)
         {
-            float targetY = (kFrame.hdrBot + kFibHair + 20.0f) + (cursor - scroll) * rowPitch;
-            float animY = modalAnimCursor(s_anim, targetY);
-            barGliding = (animY < targetY - 0.25f || animY > targetY + 0.25f);
-            barY = (barGliding ? animY : snapPx(targetY)) + dy;
             const QuickRow& selRow = rows[cursor];
             stripeR = (selRow.kind == kKindSub
                        || (selRow.kind == kKindAction && s_resetArmed != static_cast<u8>(selRow.offset + 1u)))
-                          ? (hlRight43 - 18.0f)
-                          : (pillLeft43 + 4.5f);
+                          ? (kOqHlR43 + sxOff - 18.0f)
+                          : (kOqPillL43 + sxOff + 4.5f);
         }
 
-        gfx::ScissorState listSc;
-        bool listClipped = false;
-        bool listVisible = true;
-        if (scrolling || sxOff != 0.0f)
-        {
-            listClipped = gfx::pushScissor(cx(inL43), bodyTop, cx(sbX43 - 2.0f), descTop, listSc);
-            listVisible = listClipped;
-        }
-        if (listVisible)
-        {
-            setBarAlpha(paneAlpha);
-            for (int idx = drawStart; idx < drawEnd; idx++)
-            {
-                float y = rowTop + static_cast<float>(idx) * rowPitch - drawScrollY;
-                drawSlantBar(hlLeft43, hlRight43, y, rowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
-            }
-            bool lensPass = hasBar && (barGliding || scrolling);
-            if (lensPass)
-            {
-                drawQuickRowsLayer(rows, drawStart, drawEnd, cursor, rowTop, rowH, rowPitch, drawScrollY, nameX,
-                                   nameMaxW, pillLeft43, pillRight43, pillCenter, valMaxW, rowScale, capOff, 1, 0.0f,
-                                   0.0f, paneAlpha);
-            }
-            if (hasBar)
-            {
-                drawGoldBar(hlLeft43, hlRight43, barY, rowH, 8.5f, false, stripeR);
-            }
-            if (lensPass)
-            {
-                gfx::ScissorState lensSc;
-                if (gfx::pushScissor(0.0f, barY, 640.0f, barY + rowH, lensSc))
-                {
-                    drawQuickRowsLayer(rows, drawStart, drawEnd, cursor, rowTop, rowH, rowPitch, drawScrollY, nameX,
-                                       nameMaxW, pillLeft43, pillRight43, pillCenter, valMaxW, rowScale, capOff, 2,
-                                       barY, barY + rowH, paneAlpha);
-                    gfx::popScissor(lensSc);
-                }
-            }
-            else
-            {
-                drawQuickRowsLayer(rows, drawStart, drawEnd, cursor, rowTop, rowH, rowPitch, drawScrollY, nameX,
-                                   nameMaxW, pillLeft43, pillRight43, pillCenter, valMaxW, rowScale, capOff, 0, 0.0f,
-                                   0.0f, paneAlpha);
-            }
-            setBarAlpha(1.0f);
-        }
-        if (listClipped)
-        {
-            gfx::popScissor(listSc);
-        }
-
-        drawScrollBarFloat(sbX43, rowTop, (kVisibleRows - 1) * rowPitch + rowH, rowCount, drawScrollY / rowPitch,
-                           kVisibleRows, kLabDivider, kLabTealTop, kLabTealBot);
+        QuickRowsCtx rowsCtx = {rows, cursor, kOqRowBaseTop + dy, sxOff, paneAlpha};
+        SlideListDyn listDyn = {
+            rowCount, cursor, s_scroll[view], dy, sxOff, stripeR, paneAlpha, 0.0f, 0, &s_anim
+        };
+        drawSlidingList(kListGeom, listDyn, drawQuickRowsLayer, &rowsCtx);
 
         const char* help = helpText(view, cursor);
         float hScale = scaleForCap(kTypeMeta);
         float hy = textYForCap(descTop + kFibHair + (footTop - descTop - kFibHair - kTypeMeta) * 0.5f, hScale);
-        drawFitText(cx(inL43 + kFibPad), hy, help, kLabDescText, hScale, w(inR43 - inL43 - 2.0f * kFibPad));
+        drawFitText(cx(kOqInL43 + kFibPad), hy, help, kLabDescText, hScale, w(kOqInR43 - kOqInL43 - 2.0f * kFibPad));
 
-        const char* okGlyph = s_type == gfPadType::WIIMOTE ? "2" : "A";
-        const char* backGlyph = s_type == gfPadType::WIIMOTE ? "1" : "B";
+        BtnGlyphs g = btnGlyphs(s_type);
         float fy = footTop + kFibHair + (inBot - (footTop + kFibHair)) * 0.5f;
-        float fx = cx(inL43 + kFibPad);
+        float fx = cx(kOqInL43 + kFibPad);
         u8 flags = kBadgeRound | kBadgeTightGap;
         const char* okLabel = rows[cursor].kind == kKindSub
                                   ? "Open"
@@ -1607,8 +1509,8 @@ namespace osdQuick {
         const char* backLabel = s_view != kViewMain ? "Back"
                               : ((s_newerOnCard || s_olderLayoutOnCard) ? "Back" : "Back & Save");
         FooterBadgeItem foot[2] = {
-            {okGlyph, okLabel, kBtnA, flags, kLabMutedText},
-            {backGlyph, backLabel, kBtnB, flags, kLabMutedText}
+            {g.ok, okLabel, kBtnA, flags, kLabMutedText},
+            {g.back, backLabel, kBtnB, flags, kLabMutedText}
         };
         drawFooterBadges(fx, fy, 17.0f, foot, 2);
     }

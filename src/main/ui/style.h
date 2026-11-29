@@ -12,6 +12,7 @@
 namespace tm {
 namespace ui {
 namespace style {
+#ifdef TM_MODULE_EXTRA
     inline float menuScale()
     {
         return gfx::widescreen() ? 0.90f : 1.0f;
@@ -20,16 +21,6 @@ namespace style {
     inline float cx(float x)
     {
         return 320.0f + (x - 320.0f) * menuScale();
-    }
-
-    inline float lx(float x)
-    {
-        return x * gfx::xScale();
-    }
-
-    inline float rx(float x)
-    {
-        return 640.0f - (640.0f - x) * gfx::xScale();
     }
 
     inline float w(float width)
@@ -41,6 +32,23 @@ namespace style {
     inline float gw(float width)
     {
         return width * gfx::xScale();
+    }
+#else
+    float menuScale();
+    float cx(float x);
+    float w(float width);
+    // Aspect-preserving graphic width for circular badges, icons, and arrows.
+    float gw(float width);
+#endif
+
+    inline float lx(float x)
+    {
+        return x * gfx::xScale();
+    }
+
+    inline float rx(float x)
+    {
+        return 640.0f - (640.0f - x) * gfx::xScale();
     }
 
     // Pure 60fps GX motion math helpers (out-of-line in style.cpp to save PPC code size).
@@ -81,6 +89,8 @@ namespace style {
     float modalAnimStep(ModalAnim& a, float& alphaOut);
     float modalAnimCursor(ModalAnim& a, float targetY);
     float modalAnimScroll(ModalAnim& a, float targetY);
+    // Advances a directional sub-pane slide transition (enter: dir > 0 cubic, exit: dir < 0 quartic).
+    void stepPaneSlide(u8& tick, u8 maxTicks, s8 dir, float& sxOff, float& paneAlpha);
 
     // System font metrics at scale 1: capital letters are kCapHeight tall and
     // begin kCapOffset below the y passed to gfx::text.
@@ -491,12 +501,6 @@ namespace style {
     // Scrollbar at an explicit 4:3 left position, top y, height, and palette colors.
     void drawScrollBarFloat(float left43, float topY, float height, int count, float scrollF, int visible,
                             gfx::Rgba trackCol, gfx::Rgba thumbTop, gfx::Rgba thumbBot);
-    void drawScrollBarAt(float left43, float topY, float height, int count, int scroll, int visible,
-                         gfx::Rgba trackCol, gfx::Rgba thumbTop, gfx::Rgba thumbBot);
-
-#if defined(TM_MODULE_MENU) || !defined(__MWERKS__)
-    void drawScrollBar(int count, int scroll, int visible = kVisibleRows, float height = kScrollH);
-#endif
 }
 }
 }

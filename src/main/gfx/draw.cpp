@@ -159,9 +159,7 @@ namespace gfx {
 
     void fillRect(float x, float y, float width, float height, Rgba color)
     {
-        prepare();
-        GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-        quad(x, y, width, height, color);
+        fillGradV(x, y, width, height, color, color);
     }
 
 #ifdef TM_MODULE_MAIN
@@ -224,13 +222,8 @@ namespace gfx {
         vertex(x2, y2, color);
     }
 
-    static const float kCircle[24][2] = {
-        {1.00000f, 0.00000f},   {0.96593f, 0.25882f},   {0.86603f, 0.50000f},   {0.70711f, 0.70711f},
-        {0.50000f, 0.86603f},   {0.25882f, 0.96593f},   {0.00000f, 1.00000f},   {-0.25882f, 0.96593f},
-        {-0.50000f, 0.86603f},  {-0.70711f, 0.70711f},  {-0.86603f, 0.50000f},  {-0.96593f, 0.25882f},
-        {-1.00000f, 0.00000f},  {-0.96593f, -0.25882f}, {-0.86603f, -0.50000f}, {-0.70711f, -0.70711f},
-        {-0.50000f, -0.86603f}, {-0.25882f, -0.96593f}, {0.00000f, -1.00000f},  {0.25882f, -0.96593f},
-        {0.50000f, -0.86603f},  {0.70711f, -0.70711f},  {0.86603f, -0.50000f},  {0.96593f, -0.25882f}};
+    // Quarter-circle cosine table at 15-degree steps (sin(k) = kCos7[6 - k]).
+    static const float kCos7[7] = {1.00000f, 0.96593f, 0.86603f, 0.70711f, 0.50000f, 0.25882f, 0.00000f};
 
     void fillEllipse(float x, float y, float rx, float ry, Rgba color)
     {
@@ -239,8 +232,11 @@ namespace gfx {
         vertex(x, y, color);
         for (int i = 0; i <= 24; i++)
         {
-            const float* c = kCircle[i % 24];
-            vertex(x + c[0] * rx, y + c[1] * ry, color);
+            int q = (i / 6) & 3;
+            int k = i % 6;
+            float cxv = (q == 0) ? kCos7[k] : (q == 1 ? -kCos7[6 - k] : (q == 2 ? -kCos7[k] : kCos7[6 - k]));
+            float syv = (q == 0) ? kCos7[6 - k] : (q == 1 ? kCos7[k] : (q == 2 ? -kCos7[6 - k] : -kCos7[k]));
+            vertex(x + cxv * rx, y + syv * ry, color);
         }
     }
 

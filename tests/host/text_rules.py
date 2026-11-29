@@ -1317,6 +1317,7 @@ HANDLERS = [
     ("menu/bests_file.cpp", settings_file),  # its file names, never drawn
     ("menu/browser.cpp", browser),
     ("menu/drill_list.cpp", drill_list),
+    ("menu/menu_ui.cpp", walked),
     ("menu/osd_quick.cpp", osd_quick),
     ("menu/names.cpp", walked),   # words of the browser's lines
     ("shared/game/pad_map.h", pad_map_h),

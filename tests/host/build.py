@@ -81,6 +81,7 @@ MOD_SOURCES = [
     "main/ui/watermark.cpp",
     "menu/game/training.cpp",
     "menu/menu_strings.cpp",
+    "menu/menu_ui.cpp",
     "menu/names.cpp",
     "menu/bests_file.cpp",
     "menu/osd_quick.cpp",

@@ -17,6 +17,7 @@
 #include "menu/game/select.h"
 #include "menu/game/training.h"
 #include "menu/menu_strings.h"
+#include "menu/menu_ui.h"
 #include "menu/osd_quick.h"
 #include "menu/session.h"
 #include "menu/sound.h"
@@ -432,11 +433,6 @@ namespace list {
         bool connected;
     };
 
-    struct Repeat {
-        u16 held;
-        u16 next;
-    };
-
     enum {
         kTestMagic = 0x544D4D4E // "TMMN"
     };
@@ -477,16 +473,12 @@ namespace list {
     // Budgeted 20-byte boot menu motion state (<= 24 B): 9f open + 6f stagger,
     // 5f non-blocking exit -> 6f CSS pill settle, chase60 cursor & scroll, 7f L/R slide.
     struct ListAnim {
-        float barY;
+        ModalAnim list;
         float slideX;
-        float scrollY;
         u8 openTick;
         u8 closeTick;
         u8 pillTick;
         u8 modalExitTick;
-        u8 valid;
-        u8 hasScroll;
-        u8 pad[2];
     };
     static ListAnim s_anim;
 
@@ -548,27 +540,6 @@ namespace list {
             pad.m_subStickX = 0;
             pad.m_subStickY = 0;
         }
-    }
-
-    static int repeat(Repeat& r, bool down)
-    {
-        if (!down)
-        {
-            r.held = 0;
-            return 0;
-        }
-        r.held++;
-        if (r.held == 1)
-        {
-            r.next = kRepeatStart + 1;
-            return 1;
-        }
-        if (r.held < r.next)
-        {
-            return 0;
-        }
-        r.next = r.held + kRepeatEvery;
-        return 1;
     }
 
     static void keepRowVisible()
@@ -633,8 +604,8 @@ namespace list {
         s_anim.openTick = 9;
         s_anim.closeTick = 0;
         s_anim.slideX = 0.0f;
-        s_anim.valid = 0;
-        s_anim.hasScroll = 0;
+        s_anim.list.hasCursor = 0;
+        s_anim.list.hasScroll = 0;
         gfx::forgetWidths();
         TM_LOG("drills: list opened (%s) for port %d, row %d %s\n", how, s_owner + 1, s_row, rowName(current()));
     }
@@ -663,6 +634,9 @@ namespace list {
         TM_LOG("drills: list closed (%s)\n", why);
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void selectRow(u32 controllerType)
     {
         const LauncherRow& r = current();
@@ -717,8 +691,8 @@ namespace list {
         s_scroll = 0;
         s_repeat[0].held = s_repeat[1].held = 0;
         s_anim.slideX = delta > 0 ? 12.0f : -12.0f;
-        s_anim.valid = 0;
-        s_anim.hasScroll = 0;
+        s_anim.list.hasCursor = 0;
+        s_anim.list.hasScroll = 0;
         gfx::forgetWidths();
         TM_LOG("drills: page %s\n", sectionName(s_page));
         sound(game::kSoundMove);
@@ -898,7 +872,7 @@ namespace list {
             s_repeat[0].held = s_repeat[1].held = 0;
             return;
         }
-        const game::PadMap& map = game::padMap(in.type);
+        const game::PadMap& map = menuPadMap(in.type);
         if ((in.pressed & map.back) != 0)
         {
             s_bHold = 1;
@@ -961,8 +935,8 @@ namespace list {
         }
         bool up = (in.held & map.up) || in.stickY > kStickDeadZone;
         bool down = (in.held & map.down) || in.stickY < -kStickDeadZone;
-        int moveUp = repeat(s_repeat[0], up && !down);
-        int moveDown = repeat(s_repeat[1], down && !up);
+        int moveUp = stepRepeat(s_repeat[0], up && !down);
+        int moveDown = stepRepeat(s_repeat[1], down && !up);
         if (moveUp)
         {
             moveRow(-1);
@@ -995,8 +969,8 @@ namespace list {
             {
                 continue;
             }
-            const game::PadMap& map = game::padMap(s_sys[i].type);
-            if (game::reopenPressed(map, s_sys[i].held, s_sys[i].pressed))
+            const game::PadMap& map = menuPadMap(s_sys[i].type);
+            if (menuReopenPressed(map, s_sys[i].held, s_sys[i].pressed))
             {
                 open(i, map.reopenName);
                 holdBackHeld();
@@ -1121,16 +1095,12 @@ namespace list {
     static void drawBanner(u32 type)
     {
         float bLeftTop = cx(kBannerLeftTop);
-        float bLeftBot = cx(kBannerLeftBot);
         float bRightTop = cx(kBannerRightTop);
-        float bRightBot = cx(kBannerRightBot);
-        float slantPx = bRightTop - bRightBot;
+        float slantPx = bRightTop - cx(kBannerRightBot);
 
         // Crisp dark outline + emerald-teal slanted ribbon seated right of CSS BACK & TRAINING.
-        drawSlantGradV(bLeftTop - w(2.0f), bLeftBot - w(2.0f), bRightTop + w(2.0f), bRightBot + w(2.0f),
-                       kBannerTop - 2.0f, kBannerBottom + kBannerRuleH, kLabBorderColor, kLabBorderColor);
-        drawSlantGradV(bLeftTop, bLeftBot, bRightTop, bRightBot, kBannerTop, kBannerBottom, kBannerTopCol,
-                       kBannerBotCol);
+        drawSlantBar(kBannerLeftBot - 2.0f, kBannerRightTop + 2.0f, kBannerTop - 2.0f,
+                     (kBannerBottom - kBannerTop) + 4.0f, false, kBannerTopCol, kBannerBotCol, kLabBorderColor);
         drawSlantGradV(bLeftTop, bLeftTop - w(0.9f), bRightTop, bRightTop - w(0.9f), kBannerTop, kBannerTop + 2.0f,
                        kBannerSheen, kBannerSheen);
         drawDiagStripes(bRightTop - w(12.0f), kBannerTop, kBannerBottom, slantPx, w(5.0f), w(4.0f), kLabStripeCol);
@@ -1143,23 +1113,8 @@ namespace list {
         gfx::displayText(cx(kBannerTitleX), displayYForCap(midY - kBannerTitleCap * 0.5f, titleScale), "Training Mode",
                          kBannerInk, kBannerInk, titleSx, titleScale, 0.0f, 0);
 
-        bool wiiShoulder = type == gfPadType::WIIMOTE || type == gfPadType::NUNCHUK;
-        const char* prevGlyph = wiiShoulder ? "-" : "L";
-        const char* nextGlyph = wiiShoulder ? "+" : "R";
-
-        float pillScale = scaleForCap(kBannerPillCap);
-        float pillY = midY - kBannerPillH * 0.5f;
-        float pillW = gw(kBannerPillW);
-        float pillTextY = textYForCap(midY - kBannerPillCap * 0.5f, pillScale);
-
-        float prevW = gfx::textWidth(prevGlyph, pillScale);
-        float nextW = gfx::textWidth(nextGlyph, pillScale);
-        float leftPillX = cx(kBannerPillLeftX);
-        float rightPillX = cx(kBannerPillRightX);
-        drawGlossyPillBadge(leftPillX, pillY, pillW, kBannerPillH, kLabBtnLightTop, kLabBtnLightBot);
-        drawGlossyPillBadge(rightPillX, pillY, pillW, kBannerPillH, kLabBtnLightTop, kLabBtnLightBot);
-        gfx::text(leftPillX + (pillW - prevW) * 0.5f, pillTextY, prevGlyph, kLabBtnDarkText, pillScale);
-        gfx::text(rightPillX + (pillW - nextW) * 0.5f, pillTextY, nextGlyph, kLabBtnDarkText, pillScale);
+        drawHeaderShoulderPills(cx(kBannerPillLeftX), cx(kBannerPillRightX), midY, gw(kBannerPillW), kBannerPillH,
+                                type);
 
         const char* secName = sectionName(s_page);
         char secCount[8];
@@ -1189,10 +1144,19 @@ namespace list {
         boldText(cx(kCardRight) - verW, textYForCap(70.0f, verScale), TM_VERSION_MARK, kCardMuted, verScale, verScale);
     }
 
-    static void drawLeftColLabels(const LauncherSection& sec, int drawStart, int drawEnd, float drawScrollY,
-                                  const float* rowOff, float slidePx, float textX, float textMaxW, float scale,
-                                  float capOffset, int passMode, float lensTop, float lensBot)
+    struct LeftColCtx {
+        const LauncherSection* sec;
+        float textX;
+        float textMaxW;
+        float scale;
+        float capOffset;
+        float slidePx;
+    };
+
+    static void drawLeftColLabels(int drawStart, int drawEnd, float drawScrollY, const float* rowOffPx, int passMode,
+                                  float lensTop, float lensBot, void* rawCtx)
     {
+        const LeftColCtx& c = *static_cast<const LeftColCtx*>(rawCtx);
         for (int idx = drawStart; idx < drawEnd; idx++)
         {
             float y = kColTop + static_cast<float>(idx) * kColPitch - drawScrollY;
@@ -1201,155 +1165,43 @@ namespace list {
                 continue;
             }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_row);
-            float rxOff = (passMode == 2 && s_anim.openTick == 0) ? slidePx : rowOff[idx - drawStart];
-            const char* name = rowName(rowAt(sec, idx));
-            float nw = boldWidth(name, scale);
-            float sx = nw > textMaxW && nw > 0.0f ? scale * textMaxW / nw : scale;
-            boldText(textX + rxOff, textYForCap(y + capOffset, scale), name, selected ? kLabGoldInk : kText, sx, scale);
+            float rxOff = (passMode == 2 && s_anim.openTick == 0) ? c.slidePx : rowOffPx[idx - drawStart];
+            drawFitText(c.textX + rxOff, textYForCap(y + c.capOffset, c.scale), rowName(rowAt(*c.sec, idx)),
+                        selected ? kLabGoldInk : kText, c.scale, c.textMaxW);
         }
     }
 
     static void drawLeftColumn()
     {
+        static const SlideListGeom kListGeom = {
+            kVisibleRows, kColLeft, kColBarRight, kColTop, kColRowH, kColPitch, 8.0f,
+            kColLeft - 2.0f, kColTop - 2.0f, kColScrollLeft - 1.0f, kCardBottom + 2.0f, kColScrollLeft
+        };
         const LauncherSection& sec = currentSection();
-        float scale = scaleForCap(kRowCap);
-        float capOffset = (kColRowH - kRowCap) * 0.5f;
-        float slant = kColRowH * kSlantTan;
-        float x0Top = cx(kColLeft + slant);
-        float x0Bot = cx(kColLeft);
-        float x1Top = cx(kColBarRight);
-        float x1Bot = cx(kColBarRight - slant);
-        float padX = w(kFibHair);
-        float dySlant = w(kFibHair * kSlantTan);
-        float ix0Top = x0Top - dySlant + padX;
-        float ix0Bot = x0Bot + dySlant + padX;
-        float ix1Top = x1Top - dySlant - padX;
-        float ix1Bot = x1Bot + dySlant - padX;
-        float inSlantPx = w((kColRowH - 4.0f) * kSlantTan);
         float textX = cx(kColTextX);
-        float textMaxW = cx(kColBarRight - 30.0f) - textX;
-        float slidePx = w(s_anim.slideX);
-        float openElapsed = s_anim.openTick > 0 ? static_cast<float>(9 - s_anim.openTick) : 9.0f;
-
-        float targetScrollY = static_cast<float>(s_scroll) * kColPitch;
-        s_anim.scrollY = s_anim.hasScroll ? chase60(s_anim.scrollY, targetScrollY, 0.52f) : targetScrollY;
-        s_anim.hasScroll = 1;
-        bool scrolling = (s_anim.scrollY < targetScrollY - 0.25f || s_anim.scrollY > targetScrollY + 0.25f);
-        float drawScrollY = scrolling ? s_anim.scrollY : targetScrollY;
-
-        int drawStart = s_scroll;
-        int drawEnd = s_scroll + kVisibleRows;
-        if (scrolling)
-        {
-            drawStart = static_cast<int>(drawScrollY / kColPitch) - 1;
-            if (drawStart < 0)
-            {
-                drawStart = 0;
-            }
-            drawEnd = drawStart + kVisibleRows + 3;
-        }
-        if (drawEnd > sec.count)
-        {
-            drawEnd = sec.count;
-        }
-        enum { kMaxBootDraw = kVisibleRows + 4 };
-        if (drawEnd - drawStart > kMaxBootDraw)
-        {
-            drawEnd = drawStart + kMaxBootDraw;
-        }
-
-        float rowOff[kMaxBootDraw];
-        float selOff = slidePx;
-        for (int idx = drawStart; idx < drawEnd; idx++)
-        {
-            int local = idx - drawStart;
-            float staggerT = s_anim.openTick > 0 ? easeOutCubic((openElapsed - local * 0.45f) / 4.5f) : 1.0f;
-            rowOff[local] = slidePx - w((1.0f - staggerT) * 10.0f);
-            if (idx == s_row)
-            {
-                selOff = rowOff[local];
-            }
-        }
-
-        bool hasBar = (s_row >= s_scroll && s_row < s_scroll + kVisibleRows && s_row < sec.count);
-        bool barGliding = false;
-        float by = 0.0f;
-        if (hasBar)
-        {
-            float targetY = kColTop + (s_row - s_scroll) * kColPitch;
-            s_anim.barY = s_anim.valid ? chase60(s_anim.barY, targetY, 0.52f) : targetY;
-            s_anim.valid = 1;
-            barGliding = (s_anim.barY < targetY - 0.25f || s_anim.barY > targetY + 0.25f);
-            by = barGliding ? s_anim.barY : snapPx(targetY);
-        }
-
-        bool clipList = scrolling || s_anim.slideX != 0.0f || s_anim.openTick > 0;
-        gfx::ScissorState listSc;
-        bool listClipped = false;
-        bool listVisible = true;
-        if (clipList)
-        {
-            listClipped = gfx::pushScissor(cx(kColLeft - 2.0f), kColTop - 2.0f, cx(kColScrollLeft - 1.0f),
-                                           kCardBottom + 2.0f, listSc);
-            listVisible = listClipped;
-        }
-
-        if (listVisible)
-        {
-            // Draw unselected dark-slate plates first (capped <= 6f stagger on open, never blocks input).
-            for (int idx = drawStart; idx < drawEnd; idx++)
-            {
-                float rxOff = rowOff[idx - drawStart];
-                float y = kColTop + static_cast<float>(idx) * kColPitch - drawScrollY;
-                drawSlantGradV(x0Top + rxOff, x0Bot + rxOff, x1Top + rxOff, x1Bot + rxOff, y, y + kColRowH,
-                               kLabBorderColor, kLabBorderColor);
-                drawSlantGradV(ix0Top + rxOff, ix0Bot + rxOff, ix1Top + rxOff, ix1Bot + rxOff, y + kFibHair,
-                               y + kColRowH - kFibHair, kRowFillTop, kRowFillBot);
-            }
-
-            float barOff = (barGliding || scrolling) ? slidePx : selOff;
-            bool lensPass = hasBar && (barGliding || scrolling);
-            if (lensPass)
-            {
-                drawLeftColLabels(sec, drawStart, drawEnd, drawScrollY, rowOff, slidePx, textX, textMaxW, scale,
-                                  capOffset, 1, 0.0f, 0.0f);
-            }
-            if (hasBar)
-            {
-                drawSlantGradV(x0Top + barOff, x0Bot + barOff, x1Top + barOff, x1Bot + barOff, by, by + kColRowH,
-                               kLabGoldEdge, kLabGoldEdge);
-                drawSlantGradV(ix0Top + barOff, ix0Bot + barOff, ix1Top + barOff, ix1Bot + barOff, by + kFibHair,
-                               by + kColRowH - kFibHair, kLabGoldTop, kLabGoldBot);
-                drawDiagStripes(ix1Top + barOff - w(kFibTight), by + kFibHair, by + kColRowH - kFibHair, inSlantPx,
-                                w(4.5f), w(3.5f), kLabStripeCol);
-                drawCursorTri(cx(kColLeft + slant * 0.55f + 1.5f) + barOff, by + kColRowH * 0.5f, 8.0f);
-            }
-            if (lensPass)
-            {
-                gfx::ScissorState lensSc;
-                if (gfx::pushScissor(0.0f, by, 640.0f, by + kColRowH, lensSc))
-                {
-                    drawLeftColLabels(sec, drawStart, drawEnd, drawScrollY, rowOff, slidePx, textX, textMaxW, scale,
-                                      capOffset, 2, by, by + kColRowH);
-                    gfx::popScissor(lensSc);
-                }
-            }
-            else
-            {
-                drawLeftColLabels(sec, drawStart, drawEnd, drawScrollY, rowOff, slidePx, textX, textMaxW, scale,
-                                  capOffset, 0, 0.0f, 0.0f);
-            }
-        }
-        if (listClipped)
-        {
-            gfx::popScissor(listSc);
-        }
-
-        drawScrollBarFloat(kColScrollLeft, kColTop, (kVisibleRows - 1) * kColPitch + kColRowH, sec.count,
-                           drawScrollY / kColPitch, kVisibleRows, kLabDivider, kLabTealTop, kLabTealBot);
+        LeftColCtx ctx = {
+            &sec, textX, cx(kColBarRight - 30.0f) - textX, scaleForCap(kRowCap), (kColRowH - kRowCap) * 0.5f,
+            w(s_anim.slideX)
+        };
+        SlideListDyn dyn = {
+            sec.count, s_row, s_scroll, 0.0f, 0.0f, kColBarRight - 8.0f, 1.0f, s_anim.slideX, s_anim.openTick,
+            &s_anim.list
+        };
+        drawSlidingList(kListGeom, dyn, drawLeftColLabels, &ctx);
     }
 
-#pragma dont_inline on
+    static void formatBest(char* out, u32 cap, u16 val)
+    {
+        if (val == 0)
+        {
+            snprintf(out, cap, "--");
+        }
+        else
+        {
+            snprintf(out, cap, "%u", static_cast<unsigned>(val));
+        }
+    }
+
     static void drawDetailsCard(u32 type)
     {
         float left = cx(kCardLeft);
@@ -1406,9 +1258,7 @@ namespace list {
             {
                 continue;
             }
-            float lw = gfx::textWidth(line, bodyScale);
-            float lsx = lw > contentW && lw > 0.0f ? bodyScale * contentW / lw : bodyScale;
-            gfx::text(contentX, textYForCap(154.0f + i * 20.0f, bodyScale), line, kCardBody, lsx, bodyScale);
+            drawFitText(contentX, textYForCap(154.0f + i * 20.0f, bodyScale), line, kCardBody, bodyScale, contentW);
         }
 
         // Clean flat SETUP metadata text (zero clickable-looking pill boxes).
@@ -1438,9 +1288,7 @@ namespace list {
         if (caption != NULL && caption[0] != '\0')
         {
             float capScale = scaleForCap(kCardChipCap);
-            float cw = gfx::textWidth(caption, capScale);
-            float csx = cw > contentW && cw > 0.0f ? capScale * contentW / cw : capScale;
-            gfx::text(contentX, textYForCap(286.0f, capScale), caption, kCardMuted, csx, capScale);
+            drawFitText(contentX, textYForCap(286.0f, capScale), caption, kCardMuted, capScale, contentW);
         }
 
         int bestSlot = -1;
@@ -1461,14 +1309,7 @@ namespace list {
             bool osdOn = osdQuick::osdSummaryText(osdBuf, sizeof(osdBuf));
             u16 maxCombo = drills::getOverallBest(&session(), drills::kBestSlotMaxCombo);
             char comboBuf[16];
-            if (maxCombo == 0)
-            {
-                snprintf(comboBuf, sizeof(comboBuf), "--");
-            }
-            else
-            {
-                snprintf(comboBuf, sizeof(comboBuf), "%u", static_cast<unsigned>(maxCombo));
-            }
+            formatBest(comboBuf, sizeof(comboBuf), maxCombo);
 
             float colSepX = contentX + contentW * 0.56f;
             float col1W = (colSepX - contentX) - w(8.0f);
@@ -1479,16 +1320,12 @@ namespace list {
             float valY = textYForCap(309.0f, valScale);
 
             gfx::text(contentX, eyeY, "Lab OSDs", kCardMuted, metaScale);
-            float osdW = gfx::textWidth(osdBuf, valScale);
-            float osdSx = (osdW > col1W && osdW > 0.0f) ? valScale * col1W / osdW : valScale;
-            gfx::text(contentX, valY, osdBuf, osdOn ? kLabTealTop : kCardMuted, osdSx, valScale);
+            drawFitText(contentX, valY, osdBuf, osdOn ? kLabTealTop : kCardMuted, valScale, col1W);
 
             gfx::fillRect(colSepX, 294.0f, w(kFibHair), 28.0f, kRowEdge);
 
             gfx::text(col2X, eyeY, "Max Combos", kCardMuted, metaScale);
-            float cbW = boldWidth(comboBuf, valScale);
-            float cbSx = (cbW > col2W && cbW > 0.0f) ? valScale * col2W / cbW : valScale;
-            boldText(col2X, valY, comboBuf, maxCombo > 0 ? kLabFocusGold : kCardMuted, cbSx, valScale);
+            drawFitText(col2X, valY, comboBuf, maxCombo > 0 ? kLabFocusGold : kCardMuted, valScale, col2W);
 
             gfx::fillRect(contentX, 334.0f, contentW, kFibHair, kRowEdge);
 
@@ -1506,14 +1343,7 @@ namespace list {
         {
             u16 best = drills::getOverallBest(&session(), bestSlot);
             char bestText[16];
-            if (best == 0)
-            {
-                snprintf(bestText, sizeof(bestText), "--");
-            }
-            else
-            {
-                snprintf(bestText, sizeof(bestText), "%u", static_cast<unsigned>(best));
-            }
+            formatBest(bestText, sizeof(bestText), best);
             float divY = 330.0f;
             gfx::fillRect(contentX, divY, contentW, kFibHair, kRowEdge);
             float bScale = scaleForCap(kTypeBody);
@@ -1539,23 +1369,21 @@ namespace list {
                      startScale);
         }
     }
-#pragma dont_inline reset
 
     static void drawFooterStrip(u32 type)
     {
         gfx::fillGradV(0.0f, kStripTop, 640.0f, kStripH, kLabFooterTopCol, kLabFooterBotCol);
         gfx::fillRect(0.0f, kStripTop, 640.0f, 2.0f, kRowEdge);
 
+        BtnGlyphs g = btnGlyphs(type);
         const u8 kDense = kBadgeMicro | kBadgeTightGap;
         const FooterBadgeItem items[6] = {
-            {type == gfPadType::WIIMOTE ? "2" : "A", "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
-            {type == gfPadType::WIIMOTE ? "1" : "B", "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
-            {type == gfPadType::WIIMOTE ? "A" : (type == gfPadType::NUNCHUK ? "C" : "X"), "Recordings", kBtnAmber,
-             static_cast<u8>(kBadgeRound | kDense), kText},
+            {g.ok, "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
+            {g.back, "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
+            {g.alt, "Recordings", kBtnAmber, static_cast<u8>(kBadgeRound | kDense), kText},
             {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnTeal,
              static_cast<u8>((type != gfPadType::WIIMOTE ? kBadgeRound : 0) | kDense), kText},
-            {(type == gfPadType::WIIMOTE || type == gfPadType::NUNCHUK) ? "-/+" : "L/R", "Section", kBtnLight, kDense,
-             kText},
+            {g.pagePair, "Section", kBtnLight, kDense, kText},
             {type == gfPadType::WIIMOTE ? "-+2"
                                         : (type == gfPadType::NUNCHUK ? "1"
                                                                       : (type == gfPadType::WII_CLASSIC ? "+" : "Z")),
@@ -1566,6 +1394,9 @@ namespace list {
         };
         drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 6);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void draw()
     {
@@ -1626,7 +1457,7 @@ namespace list {
 
     const char* reopenHint()
     {
-        return game::padMap(preferredPadType()).reopenHint;
+        return menuPadMap(preferredPadType()).reopenHint;
     }
 
     static const char* activeModeTag()
@@ -1683,7 +1514,7 @@ namespace list {
         {
             return;
         }
-        const game::PadMap& map = game::padMap(preferredPadType());
+        const game::PadMap& map = menuPadMap(preferredPadType());
         const char* mode = activeModeTag();
         float bScale = scaleForCap(kTypeMicro);
 
