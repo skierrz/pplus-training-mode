@@ -51,6 +51,7 @@ import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
 import rng_tests as RNG  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 # P+ 3.2.1's Code Menu (built from QuickLava's generator): its "P1..P4
@@ -207,8 +208,7 @@ def live_event_managers(emu):
     return out
 
 
-def write_u8(emu, addr, val):
-    emu.h.call("write_mem", addr=addr, hex=f"{val & 0xFF:02x}")
+write_u8 = TC.write_u8
 
 
 def dpad_save(emu, tries=3):

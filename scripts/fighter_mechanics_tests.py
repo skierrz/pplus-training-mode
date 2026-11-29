@@ -1,53 +1,30 @@
-"""Emulator tests of per-fighter mechanics overrides
+"""Emulator tests of per-fighter mechanics overrides and Olimar Lab Kit
 (src/extra/fighter_mechanics.cpp, run through emu.py).
 
-  test-fighter-mechanics REL [--only NAME ...] [--keep-going]
+  test-fighter-mechanics REL [--only NAME ...] [--list] [--keep-going]
+  test-olimar-lab        REL [--list] [--keep-going]
 
 One boot on Final Destination, switching fighters via nav.start_quick_match.
 Verifies live P+ 3.2.1 behavior and work-variable state across all supported
-fighters plus Peach Float and G&W Oil Panic, plus King Dedede's .pac weight
-table detach restoration.
+fighters plus Peach Float, G&W Oil Panic, King Dedede's .pac weight table
+detach restoration, and the full 7-part Olimar Lab Kit (olimar-lab).
 """
-import argparse
-import os
 import re
 import struct
 import sys
-import time
 
 sys.dont_write_bytecode = True
 
 import charge_tests as CT  # noqa: E402
-import emu as E  # noqa: E402
 import lab_tests as LT  # noqa: E402
-import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
-from harness import HarnessError, Timeout  # noqa: E402
+import test_common as TC  # noqa: E402
 
-# (gmCharacterKind, CSS icon id) from src/menu/names.cpp and scripts/nav.py.
-CHARS = {
-    "fox": (0x07, 0x07),
-    "peach": (0x0D, 0x0D),
-    "game_and_watch": (0x14, 0x12),
-    "samus": (0x03, 0x03),
-    "mewtwo": (0x33, 0x2E),
-    "lucario": (0x24, 0x20),
-    "wario": (0x17, 0x15),
-    "donkey_kong": (0x01, 0x01),
-    "ivysaur": (0x22, 0x2C),
-    "rob": (0x26, 0x22),
-    "lucas": (0x1B, 0x19),
-    "squirtle": (0x20, 0x2B),
-    "sheik": (0x0F, 0x0F),
-    "king_dedede": (0x23, 0x1F),
-    "snake": (0x2A, 0x26),
-    "ganondorf": (0x16, 0x14),
-    "olimar": (0x1A, 0x18),
-}
+CHARS = TC.CHARS
 
 # main::Settings offsets for CharacterRngSettings (292) & FighterMechanicsSettings (432).
 S_GNW_HAMMER = 294
-S_FM = 432
+S_FM = TC.SET_FM
 S_PEACH_FLOAT = S_FM + 0
 S_GNW_BUCKET = S_FM + 1
 S_SAMUS_CHARGE = S_FM + 2
@@ -74,7 +51,15 @@ S_NANA_THROW = S_FM + 22
 S_OLIMAR_PIKMIN = S_FM + 23
 S_OLIMAR_MATURITY = S_FM + 24
 
-RIGHT, LEFT, UP, DOWN, NEUTRAL = CT.RIGHT, CT.LEFT, CT.UP, CT.DOWN, CT.NEUTRAL
+# Olimar Lab Kit offsets (aliases preserved for torture_tests.py).
+S_OLI_PIKMIN = S_OLIMAR_PIKMIN          # 455 (u8)
+S_OLI_MATURITY = S_OLIMAR_MATURITY      # 456 (u8)
+S_OLI_PULL_WHISTLE = S_FM + 25          # 457 (u8: bits 0..4 pull pool, bits 5..7 whistle color)
+S_OLI_CMAT_MODE = S_FM + 26             # 458 (u16: 5x 2-bit per-color mat + 2-bit dpad mode)
+S_OLI_START = S_FM + 28                 # 460 (u16: 4x 3-bit start slots)
+S_OLI_PRESETS = S_FM + 30               # 462 (u16: 4x 4-bit dpad presets)
+
+RIGHT, LEFT, UP, DOWN, NEUTRAL = TC.RIGHT, TC.LEFT, TC.UP, TC.DOWN, TC.NEUTRAL
 
 DEDEDE_FOUND_RE = re.compile(
     r"fighter mech: Dedede Waddle weights at ([0-9a-f]{8}) "
@@ -91,42 +76,92 @@ OLIMAR_DETACH_RE = re.compile(
     r"fighter mech: detach Olimar Pikmin weights ([0-9a-f]{8}) \(put back 1\.0/1\.0/1\.0/1\.0/1\.0,"
 )
 
+OPEN_RE = re.compile(r"lab: menu opened .* on page (\d+) \(([^)]+)\)")
+MOVE_LEAD_RE = re.compile(r"olimar: moved lead color (\d+) to front \(List0 size (\d+)\)")
+SS_SAVED_RE = re.compile(r"savestate: saved")
+SS_LOADED_RE = re.compile(r"savestate: loaded")
 
-def set_u8(emu, settings_addr, offset, value):
-    emu.h.call("write_mem", addr=settings_addr + offset, hex=f"{value:02x}")
-    CT.wait_game_frames(emu, 3)
+P_STAGE_CAST = 6
+P_OLIMAR = 29
+
+
+def set_u8(emu, settings_addr, offset, value, wait=3):
+    TC.write_u8(emu, settings_addr + offset, value)
+    TC.wait_game_frames(emu, wait)
+
+
+def set_u16(emu, settings_addr, offset, value, wait=2):
+    TC.write_u16(emu, settings_addr + offset, value)
+    TC.wait_game_frames(emu, wait)
 
 
 def clear_fm(emu, settings_addr):
     emu.h.call("write_mem", addr=settings_addr + S_FM, hex="00" * 32)
-    emu.h.call("write_mem", addr=settings_addr + S_GNW_HAMMER, hex="00")
-    CT.wait_game_frames(emu, 2)
+    TC.write_u8(emu, settings_addr + S_GNW_HAMMER, 0)
+    TC.wait_game_frames(emu, 2)
+
+
+def reset_olimar_settings(emu, settings):
+    set_u8(emu, settings, S_OLI_PIKMIN, 0, wait=2)
+    set_u8(emu, settings, S_OLI_MATURITY, 0, wait=2)
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 0, wait=2)
+    set_u16(emu, settings, S_OLI_START, 0, wait=2)
+    set_u16(emu, settings, S_OLI_PRESETS, 0, wait=2)
 
 
 def common_effect_id(emu, fv):
     """Read active common effect ID from soEffectModuleImpl + 0x74 (-1 if none)."""
-    eff = CT.u32(fv._mods(), 0x88)
+    eff = TC.u32(fv._mods(), 0x88)
     if not emu.is_ram(eff):
         return -1
-    return CT.s32(emu.read(eff + 0x74, 4), 0)
+    return TC.s32(emu.read(eff + 0x74, 4), 0)
 
 
-def pikmin_states(emu, fv):
-    """Return [(la8_maturity, la9_timer, vis_group0), ...] for all active Pikmin articles."""
-    mgr = CT.u32(fv._mods(), 0x84)
+def read_list0_colors(emu, fv):
+    """Walk ftPikmin + 0x1FD08 (soArrayList<wnPikminPikmin*, 10>) in logical order."""
+    f = fv._entry()["fighter"]
+    if not emu.is_ram(f):
+        return []
+    mgr = f + 0x1FD08
+    vptr = emu.u32(mgr)
+    if vptr != 0x80B19960:
+        return []
+    packed = emu.u32(mgr + 0x04)
+    top = (packed >> 22) & 0x1F
+    size = (packed >> 12) & 0x1F
+    if top == 0x1F or size == 0 or size > 10:
+        return []
+    units = emu.read(mgr + 0x08, 10 * 12)
+    out = []
+    idx = top
+    seen = set()
+    while 0 <= idx < 10 and idx not in seen and len(out) < size:
+        seen.add(idx)
+        base = idx * 12
+        pik = struct.unpack_from(">I", units, base + 4)[0]
+        nxt = struct.unpack_from(">b", units, base + 9)[0]
+        if emu.is_ram(pik):
+            color = TC.s32(emu.read(pik + 0x24FC, 4), 0)
+            out.append(color)
+        idx = nxt
+    return out
+
+
+def pikmin_color_and_maturity(emu, fv):
+    """Return [(color, la8_maturity, la9_timer, vis0), ...] for all active Pikmin articles."""
+    mgr = TC.u32(fv._mods(), 0x84)
     if not emu.is_ram(mgr):
         return []
     arr = emu.ptr(mgr + 0x2C)
     if not arr:
         return []
     vt = emu.ptr(arr)
-    if not vt:
-        return []
-    sz_fn = emu.ptr(vt + 0x14)
-    cap_fn = emu.ptr(vt + 0x3C)
+    sz_fn = emu.ptr(vt + 0x14) if vt else 0
+    cap_fn = emu.ptr(vt + 0x3C) if vt else 0
     if not sz_fn or not cap_fn:
         return []
-    w0, w1, w2 = struct.unpack(">3I", emu.read(sz_fn, 12))
+    _w0, w1, w2 = struct.unpack(">3I", emu.read(sz_fn, 12))
     word = emu.u32(arr + 0x08)
     if (w1 >> 26) != 21 or (w2 >> 26) != 31:
         return []
@@ -148,55 +183,63 @@ def pikmin_states(emu, fv):
         avt = emu.ptr(art)
         if not avt:
             continue
-        top_off = CT.s32(emu.read(avt + 4, 4), 0)
+        top_off = TC.s32(emu.read(avt + 4, 4), 0)
         if top_off > 0 or top_off < -0x200:
             continue
         obj = (art + top_off) & 0xFFFFFFFF
         acc = emu.ptr(obj + 0x60)
-        if not acc:
-            continue
-        enum_ptr = emu.ptr(acc + 0xD8)
+        enum_ptr = emu.ptr(acc + 0xD8) if acc else 0
         if not enum_ptr:
             continue
         mods = emu.read(enum_ptr, 0xCC)
-        wm = CT.u32(mods, 0x64)
-        vis = CT.u32(mods, 0x58)
+        wm = TC.u32(mods, 0x64)
+        vis = TC.u32(mods, 0x58)
         if not emu.is_ram(wm) or not emu.is_ram(vis):
             continue
         la = emu.ptr(wm + 0x20)
         la_ints = emu.ptr(la + 0x0C) if la else 0
         if not la_ints:
             continue
-        la8 = CT.s32(emu.read(la_ints + 8 * 4, 4), 0)
-        la9 = CT.s32(emu.read(la_ints + 9 * 4, 4), 0)
-        # soVisibilityModuleImpl: +0x20 m_data, +0x24 m_setData (byte 0 = group 0 current).
+        color = TC.s32(emu.read(la_ints + 5 * 4, 4), 0)
+        la8 = TC.s32(emu.read(la_ints + 8 * 4, 4), 0)
+        la9 = TC.s32(emu.read(la_ints + 9 * 4, 4), 0)
         set_data = emu.ptr(vis + 0x24)
         vis0 = struct.unpack(">b", emu.read(set_data, 1))[0] if set_data else -1
-        out.append((la8, la9, vis0))
+        out.append((color, la8, la9, vis0))
     return out
 
 
+def pikmin_states(emu, fv):
+    """Return [(la8_maturity, la9_timer, vis_group0), ...] for all active Pikmin articles."""
+    return [(la8, la9, vis0) for _color, la8, la9, vis0 in pikmin_color_and_maturity(emu, fv)]
+
+
 def state_path(name):
-    p = os.path.join(os.path.dirname(os.path.abspath(E.env("SD_IMAGE"))), "states", f"fm-{name}.sav")
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    return p
+    return TC.state_path(name, prefix="fm")
+
+
+def _tap_btn(emu, buttons, frames=3, wait=6):
+    emu.hold(0, buttons=list(buttons))
+    TC.wait_game_frames(emu, frames)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, wait)
+
+
+def _menu_tap(emu, buttons, hold_polls=4, release_polls=6):
+    emu.press(0, buttons=list(buttons), frames=hold_polls, after=release_polls)
 
 
 def prepare(emu, char_name, cpu_name="fox"):
-    if nav.scene(emu)[0] == "scMelee":
-        nav.finish_training(emu)
-    if nav.scene(emu)[0] != "scSelctCharacter":
-        nav.boot_to_training_css(emu)
-    emu.mark(f"fighter mechanics: {char_name} vs {cpu_name}")
-    nav.start_quick_match(emu, stage="final_destination", p1=CHARS[char_name], cpu=CHARS[cpu_name], seed_rng=True)
-    emu.neutral(0)
-    lab = LT.Lab(emu, [])
-    settings = lab.find_settings()
-    emu.h.call("write_mem", addr=settings + LT.SET_CPU_PERCENT, hex="000000")
-    emu.h.call("write_mem", addr=settings + CT.SET_CPU_OPTIONS, hex="00")
-    emu.h.call("write_mem", addr=settings + LT.SET_FRAME_ADVANCE, hex="00")
-    clear_fm(emu, settings)
-    CT.wait_game_frames(emu, 30)
+    settings, _p1, _cpu = TC.start_match(
+        emu,
+        char_name,
+        cpu_name,
+        mark=f"fighter mechanics: {char_name} vs {cpu_name}",
+        clear_fm=True,
+        wait_frames=30,
+    )
+    TC.write_u8(emu, settings + S_GNW_HAMMER, 0)
+    TC.wait_game_frames(emu, 2)
     p1 = CT.FighterView(emu, 0)
     cpu = CT.FighterView(emu, 1)
     CT.wait_idle(emu, p1, 120)
@@ -1026,6 +1069,319 @@ def sc_olimar(emu, notes):
     return fails
 
 
+def sc_olimar_lab(emu, notes):
+    """End-to-end 7-part verification of the Olimar Lab Kit (Stage & Cast > Olimar)."""
+    fails = []
+    emu.neutral(0)
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+    if nav.scene(emu)[0] != "scSelctCharacter":
+        nav.boot_to_training_css(emu)
+
+    # 1a. Stage & Cast -> Olimar > hidden for Mario vs Fox.
+    emu.mark("olimar-lab: 1a mario vs fox menu check")
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["mario"], cpu=CHARS["fox"], seed_rng=True)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 35)
+    _menu_tap(emu, ["START"])
+    for _ in range(6):
+        _menu_tap(emu, ["R"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
+    pos = len(emu.log_text())
+    _menu_tap(emu, ["START"])
+    _menu_tap(emu, ["START"])
+    m_open = OPEN_RE.findall(emu.log_text()[pos:])
+    mario_page = int(m_open[-1][0]) if m_open else -1
+    _menu_tap(emu, ["START"])
+    if mario_page != P_STAGE_CAST:
+        fails.append(f"mario vs fox entered page {mario_page} instead of staying on Stage & Cast (6)")
+    notes.append(f"olimar-lab 1a mario_vs_fox_stage_cast_page={mario_page}")
+    nav.finish_training(emu)
+
+    # 1b. Stage & Cast -> Olimar > visible & opens P_OLIMAR for Olimar.
+    pos_oli = len(emu.log_text())
+    emu.mark("olimar-lab: 1b olimar menu check")
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["olimar"], cpu=CHARS["fox"], seed_rng=True)
+    emu.neutral(0)
+    settings = TC.find_settings(emu)
+    emu.h.call("write_mem", addr=settings + TC.SET_CPU_PERCENT, hex="000000")
+    TC.write_u8(emu, settings + TC.SET_CPU_OPTIONS, 0)
+    TC.write_u8(emu, settings + TC.SET_FRAME_ADVANCE, 0)
+    reset_olimar_settings(emu, settings)
+    TC.wait_game_frames(emu, 30)
+    p1 = CT.FighterView(emu, 0)
+    CT.wait_idle(emu, p1, 120)
+
+    _menu_tap(emu, ["START"])
+    for _ in range(6):
+        _menu_tap(emu, ["R"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
+    pos = len(emu.log_text())
+    _menu_tap(emu, ["START"])
+    _menu_tap(emu, ["START"])
+    m_open = OPEN_RE.findall(emu.log_text()[pos:])
+    oli_page = int(m_open[-1][0]) if m_open else -1
+    _menu_tap(emu, ["B"])
+    _menu_tap(emu, ["START"])
+    if oli_page != P_OLIMAR:
+        fails.append(f"olimar menu did not open P_OLIMAR (29): got {oli_page}")
+    notes.append(f"olimar-lab 1b olimar_submenu_page={oli_page}")
+
+    found = OLIMAR_FOUND_RE.findall(emu.log_text()[pos_oli:]) or OLIMAR_FOUND_RE.findall(emu.log_text())
+    if not found:
+        fails.append("Olimar Pikmin weights table not validated in log")
+        w_addr = 0
+    else:
+        w_addr = int(found[-1], 16)
+
+    def read_weights():
+        return [round(v, 1) for v in struct.unpack(">5f", emu.read(w_addr, 20))] if w_addr else []
+
+    # 2. Pull Pool Filter (Purple + White only = 0x18, plus all-0 clamp).
+    emu.mark("olimar-lab: 2 pull pool filter")
+    set_u16(emu, settings, S_OLI_PRESETS, 14, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
+    _tap_btn(emu, ["DUP"], frames=3, wait=10)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 0, wait=2)
+    TC.dpad_save(emu)
+
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x18, wait=2)
+    w_pw = read_weights()
+    pw_plucks = []
+    for _ in range(3):
+        _tap_btn(emu, ["B"], frames=4, wait=4)
+        CT.wait_idle(emu, p1, 80)
+        pw_plucks.append(p1.la_int(64))
+    TC.dpad_load(emu)
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x18, wait=2)
+    for _ in range(3):
+        _tap_btn(emu, ["B"], frames=4, wait=4)
+        CT.wait_idle(emu, p1, 80)
+        pw_plucks.append(p1.la_int(64))
+    if w_pw != [0.0, 0.0, 0.0, 1.0, 1.0] or any(c not in (3, 4) for c in pw_plucks):
+        fails.append(f"pull pool P+W: weights={w_pw} plucks={pw_plucks}")
+
+    TC.dpad_load(emu)
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x00, wait=2)
+    w_zero_clamped = read_weights()
+    cnt_before = len(read_list0_colors(emu, p1))
+    _tap_btn(emu, ["B"], frames=4, wait=4)
+    CT.wait_idle(emu, p1, 80)
+    cnt_after = len(read_list0_colors(emu, p1))
+    if w_zero_clamped != [1.0, 1.0, 1.0, 1.0, 1.0] or cnt_after != cnt_before + 1:
+        fails.append(f"all-0 pull pool clamp: weights={w_zero_clamped} cnt={cnt_before}->{cnt_after}")
+    notes.append(f"olimar-lab 2 pull_pool: pw_w={w_pw} pw_plucks={pw_plucks} zero_clamp={w_zero_clamped} cnt={cnt_before}->{cnt_after}")
+
+    # 3. Per-Color Maturity Locks (Red=Flower, Blue=Leaf, Purple=Bud, Yellow=Default).
+    emu.mark("olimar-lab: 3 per-color maturity")
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F, wait=2)
+    set_u16(emu, settings, S_OLI_PRESETS, 11, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
+    _tap_btn(emu, ["DUP"], frames=3, wait=10)
+    cmat = (3 << 0) | (0 << 2) | (1 << 4) | (0 << 6) | (2 << 8)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, cmat, wait=2)
+    TC.wait_game_frames(emu, 35)
+    mat_map = {c: (la8, la9, vis0) for c, la8, la9, vis0 in pikmin_color_and_maturity(emu, p1)}
+    ok_mat = (
+        0 in mat_map and mat_map[0][0] == 2 and mat_map[0][2] == 2 and 0 <= mat_map[0][1] <= 1
+        and 2 in mat_map and mat_map[2][0] == 0 and mat_map[2][2] == 0 and 0 <= mat_map[2][1] <= 1
+        and 4 in mat_map and mat_map[4][0] == 1 and mat_map[4][2] == 1 and 0 <= mat_map[4][1] <= 1
+        and 1 in mat_map and mat_map[1][1] >= 15
+    )
+    if not ok_mat:
+        fails.append(f"per-color maturity: {mat_map}")
+    notes.append(f"olimar-lab 3 per_color_maturity={mat_map}")
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 0, wait=2)
+
+    # 4. Starting Lineup (4-slot P+Y+W+R and 2-slot P+Y) on fresh matches.
+    emu.mark("olimar-lab: 4 starting lineup")
+    start_pywr = 5 | (2 << 3) | (4 << 6) | (1 << 9)
+    set_u16(emu, settings, S_OLI_START, start_pywr, wait=2)
+    nav.finish_training(emu)
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["olimar"], cpu=CHARS["fox"], seed_rng=True)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 40)
+    p1 = CT.FighterView(emu, 0)
+    CT.wait_idle(emu, p1, 120)
+    start_list = read_list0_colors(emu, p1)
+    if start_list != [4, 1, 3, 0]:
+        fails.append(f"starting lineup 4-slot: got {start_list}, want [4, 1, 3, 0]")
+    start_py2 = 5 | (2 << 3) | (6 << 6) | (6 << 9)
+    set_u16(emu, settings, S_OLI_START, start_py2, wait=2)
+    nav.finish_training(emu)
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["olimar"], cpu=CHARS["fox"], seed_rng=True)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 40)
+    p1 = CT.FighterView(emu, 0)
+    CT.wait_idle(emu, p1, 120)
+    start_list_2 = read_list0_colors(emu, p1)
+    if start_list_2 != [4, 1]:
+        fails.append(f"starting lineup 2-slot: got {start_list_2}, want [4, 1]")
+    notes.append(f"olimar-lab 4 start_lineup_pywr={start_list} start_lineup_py2={start_list_2}")
+    set_u16(emu, settings, S_OLI_START, 0, wait=2)
+
+    # 5. Live B + D-Pad Pluck (frame-0 safe, zero savestate/taunt collisions).
+    emu.mark("olimar-lab: 5 live B+D-Pad pluck")
+    set_u16(emu, settings, S_OLI_PRESETS, 14, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
+    _tap_btn(emu, ["DUP"], frames=3, wait=10)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 0, wait=2)
+    TC.dpad_save(emu)
+
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 1 << 10, wait=2)
+    pos_ss = len(emu.log_text())
+    pluck_results = []
+    for btns, hold_f in ((["B", "DUP"], 5), (["B", "DLEFT"], 5), (["B", "DRIGHT"], 15)):
+        emu.hold(0, buttons=btns)
+        TC.wait_game_frames(emu, hold_f)
+        emu.neutral(0)
+        CT.wait_idle(emu, p1, 80)
+        pluck_results.append(p1.la_int(64))
+
+    ss_log_1 = emu.log_text()[pos_ss:]
+    if SS_SAVED_RE.search(ss_log_1) or SS_LOADED_RE.search(ss_log_1):
+        fails.append("B+D-Pad Pluck triggered savestate save/load!")
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 0, wait=2)
+    TC.dpad_load(emu)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 1 << 10, wait=2)
+    pos_ss2 = len(emu.log_text())
+    for btns, hold_f in ((["B", "DDOWN"], 5), (["B"], 5)):
+        emu.hold(0, buttons=btns)
+        TC.wait_game_frames(emu, hold_f)
+        emu.neutral(0)
+        CT.wait_idle(emu, p1, 80)
+        pluck_results.append(p1.la_int(64))
+    ss_log_2 = emu.log_text()[pos_ss2:]
+    if SS_SAVED_RE.search(ss_log_2) or SS_LOADED_RE.search(ss_log_2):
+        fails.append("B+D-Pad Pluck (Down/bare) triggered savestate!")
+    if pluck_results != [1, 2, 3, 4, 0]:
+        fails.append(f"B+D-Pad Pluck colors: got {pluck_results}, want [1, 2, 3, 4, 0]")
+    notes.append(f"olimar-lab 5 b_dpad_pluck={pluck_results} zero_ss_collision=True")
+
+    # 6. Move Lead Now & Down-B Whistle Lead (+ Magus antenna sync).
+    emu.mark("olimar-lab: 6 move lead now & whistle lead")
+    set_u16(emu, settings, S_OLI_PRESETS, 10, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
+    _tap_btn(emu, ["DUP"], frames=3, wait=10)
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F | (4 << 5), wait=2)
+    pos_ml = len(emu.log_text())
+    _menu_tap(emu, ["START"])
+    for _ in range(6):
+        _menu_tap(emu, ["R"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
+    for _ in range(7):
+        _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
+    _menu_tap(emu, ["B"])
+    _menu_tap(emu, ["START"])
+    TC.wait_game_frames(emu, 6)
+    lead_after_move = read_list0_colors(emu, p1)
+    ant_after_move = p1.la_int(93)
+    ml_logged = bool(MOVE_LEAD_RE.search(emu.log_text()[pos_ml:]))
+    if not lead_after_move or lead_after_move[0] != 3 or ant_after_move != 3 or not ml_logged:
+        fails.append(f"Move Lead Now: list0={lead_after_move} ant={ant_after_move} logged={ml_logged}")
+
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F | (2 << 5), wait=2)
+    emu.hold(0, buttons=["B"], stick=DOWN)
+    TC.wait_game_frames(emu, 6)
+    emu.neutral(0)
+    CT.wait_idle(emu, p1, 80)
+    TC.wait_game_frames(emu, 6)
+    lead_after_whistle = read_list0_colors(emu, p1)
+    ant_after_whistle = p1.la_int(93)
+    if not lead_after_whistle or lead_after_whistle[0] != 1 or ant_after_whistle != 1:
+        fails.append(f"Down-B Whistle Lead: list0={lead_after_whistle} ant={ant_after_whistle}")
+    notes.append(f"olimar-lab 6 move_lead={lead_after_move}(ant={ant_after_move}) whistle={lead_after_whistle}(ant={ant_after_whistle})")
+
+    # 7. Instant D-Pad Lineup Presets + SpecialHi gate & pending latch + 12 rapid swaps.
+    emu.mark("olimar-lab: 7 dpad presets, state gate, rapid swaps")
+    presets_word = 6 | (13 << 4) | (10 << 8) | (14 << 12)
+    set_u16(emu, settings, S_OLI_PRESETS, presets_word, wait=2)
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F, wait=2)
+    set_u16(emu, settings, S_OLI_CMAT_MODE, 2 << 10, wait=2)
+    pos_pr = len(emu.log_text())
+
+    _tap_btn(emu, ["DUP"], frames=3, wait=8)
+    p_up = read_list0_colors(emu, p1)
+    _tap_btn(emu, ["DDOWN"], frames=3, wait=8)
+    p_dn = read_list0_colors(emu, p1)
+    _tap_btn(emu, ["DLEFT"], frames=3, wait=8)
+    p_lt = read_list0_colors(emu, p1)
+    _tap_btn(emu, ["DRIGHT"], frames=15, wait=8)
+    p_rt = read_list0_colors(emu, p1)
+
+    pr_log = emu.log_text()[pos_pr:]
+    if SS_SAVED_RE.search(pr_log) or SS_LOADED_RE.search(pr_log):
+        fails.append("Lineup Presets triggered savestate save/load!")
+    if p_up != [1, 1, 4, 4] or p_dn != [4, 3] or p_lt != [4, 1, 3, 0] or p_rt != [4]:
+        fails.append(f"dpad presets: up={p_up} dn={p_dn} lt={p_lt} rt={p_rt}")
+
+    emu.hold(0, buttons=["X"])
+    TC.wait_game_frames(emu, 6)
+    emu.neutral(0)
+    TC.wait_game_frames(emu, 6)
+    emu.hold(0, buttons=["B"], stick=UP)
+    upb_statuses = []
+    for _ in range(12):
+        TC.wait_game_frames(emu, 1)
+        upb_statuses.append(p1.status())
+    emu.hold(0, buttons=["DUP"])
+    TC.wait_game_frames(emu, 3)
+    emu.neutral(0)
+    CT.wait_idle(emu, p1, 180)
+
+    _tap_btn(emu, ["DRIGHT"], frames=3, wait=8)
+    emu.hold(0, buttons=["A"])
+    TC.wait_game_frames(emu, 3)
+    emu.hold(0, buttons=["DUP"])
+    TC.wait_game_frames(emu, 3)
+    emu.neutral(0)
+    CT.wait_idle(emu, p1, 60)
+    latch_list = read_list0_colors(emu, p1)
+    if latch_list != [1, 1, 4, 4]:
+        fails.append(f"pending latch after jab: got {latch_list}, want [1, 1, 4, 4]")
+
+    rapid_seq = [
+        ("DUP", [1, 1, 4, 4]),
+        ("DDOWN", [4, 3]),
+        ("DLEFT", [4, 1, 3, 0]),
+        ("DRIGHT", [4]),
+    ] * 3
+    rapid_ok = True
+    for btn, want in rapid_seq:
+        _tap_btn(emu, [btn], frames=2, wait=5)
+        got = read_list0_colors(emu, p1)
+        art_n = p1.active_articles()
+        if got != want or art_n != len(want):
+            fails.append(f"rapid swap {btn}: list0={got} art={art_n} want={want}")
+            rapid_ok = False
+            break
+    notes.append(
+        f"olimar-lab 7 presets=(up={p_up},dn={p_dn},lt={p_lt},rt={p_rt}) upb_sts={[hex(x) for x in upb_statuses]} "
+        f"latch={latch_list} rapid12_ok={rapid_ok}"
+    )
+
+    set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x18, wait=2)
+    pos_exit = len(emu.log_text())
+    nav.finish_training(emu)
+    exit_log = emu.log_text()[pos_exit:]
+    detached = bool(OLIMAR_DETACH_RE.search(exit_log))
+    baseline_ok = "back to baseline: yes" in exit_log
+    if not detached:
+        fails.append("detach did not log restoring Olimar weights")
+    if not baseline_ok:
+        fails.append("exit did not report back to baseline: yes")
+    notes.append(f"olimar-lab exit: detach_restored={detached} back_to_baseline={baseline_ok}")
+    return fails
+
+
 SCENARIOS = [
     ("peach", sc_peach),
     ("gnw", sc_gnw),
@@ -1043,68 +1399,20 @@ SCENARIOS = [
     ("snake", sc_snake),
     ("ganondorf", sc_ganondorf),
     ("olimar", sc_olimar),
+    ("olimar-lab", sc_olimar_lab),
 ]
 
 
 def cmd_test_fighter_mechanics(rest):
-    ap = argparse.ArgumentParser(prog="emu.py test-fighter-mechanics")
-    ap.add_argument("rel")
-    ap.add_argument("--only", nargs="*", default=None)
-    ap.add_argument("--keep-going", action="store_true")
-    opts = ap.parse_args(rest)
-    label = "test-fighter-mechanics"
-    known = [name for name, _ in SCENARIOS]
-    if opts.only:
-        unknown = [n for n in opts.only if n not in known]
-        if unknown:
-            E.die(f"no scenario named {unknown}; choose from {', '.join(known)}")
-    selected = [(n, fn) for n, fn in SCENARIOS if not opts.only or n in opts.only]
+    return TC.run_scenario_suite(
+        rest,
+        prog="emu.py test-fighter-mechanics",
+        label="test-fighter-mechanics",
+        scenarios=SCENARIOS,
+        exc_types=(CT.ChargeError, LT.LabError),
+        notes_header="fighter mechanics measurements",
+    )
 
-    backend = E.headless_backend()
-    t0 = time.monotonic()
-    why, log_path = "", ""
-    notes = []
-    failed_scenarios = []
 
-    try:
-        with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
-            log_path = emu.log_path
-            for name, fn in selected:
-                s0 = time.monotonic()
-                try:
-                    fails = fn(emu, notes)
-                except (Timeout, nav.NavError, HarnessError, CT.ChargeError, LT.LabError, ValueError) as exc:
-                    fails = [f"{type(exc).__name__}: {exc}"]
-                dt = time.monotonic() - s0
-                if fails:
-                    failed_scenarios.append((name, fails))
-                    print(f"FAIL {name} ({dt:.1f}s): {'; '.join(fails)}")
-                    if not opts.keep_going:
-                        why = f"{name}: {fails[0]}"
-                        break
-                else:
-                    print(f"ok   {name} ({dt:.1f}s)")
-            if nav.scene(emu)[0] == "scMelee":
-                try:
-                    nav.finish_training(emu)
-                except (Timeout, nav.NavError, HarnessError):
-                    pass
-    except (OSError, HarnessError, Timeout, nav.NavError) as exc:
-        why = f"boot: {type(exc).__name__}: {exc}"
-
-    print("\n--- fighter mechanics measurements ---")
-    for line in notes:
-        print(" ", line)
-    bad = L.problems(E.read_log(log_path)) if log_path else []
-    for line in bad:
-        print(f"problem: {line}")
-    if not why and failed_scenarios:
-        why = f"{len(failed_scenarios)} scenario(s) failed: {', '.join(n for n, _ in failed_scenarios)}"
-        print("failed --only:", " ".join(n for n, _ in failed_scenarios))
-    if not why and bad:
-        why = "problem lines in the log"
-    print(f"time: {time.monotonic() - t0:.1f}s")
-    if why:
-        return L.report(log_path, why, label)
-    print(f"{label}: PASS")
-    return 0
+if __name__ == "__main__":
+    sys.exit(cmd_test_fighter_mechanics(sys.argv[1:]))

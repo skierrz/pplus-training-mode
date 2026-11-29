@@ -51,22 +51,15 @@ sys.dont_write_bytecode = True
 import emu as E  # noqa: E402
 import nav  # noqa: E402
 import shots  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
-NAME = None  # the plugin's log tag, escaped for regexes
-
-
-def tag():
-    global NAME
-    if NAME is None:
-        ours = E.expected_lines()[0]
-        NAME = re.escape(ours[1:ours.index("]")])
-    return NAME
-
-
-def rx(text):
-    return re.compile(text.format(name=tag()))
-
+# Re-exported from test_common so existing `L.tag/rx/problems/report` callers keep working.
+PROBLEMS = TC.PROBLEMS
+tag = TC.tag
+rx = TC.rx
+problems = TC.problems
+report = TC.report
 
 LOADED = r"\[{name}\] module MTCH: loaded v\S+ at ([0-9a-f]{{8}}) in (\w+); free (\w+) largest (\w+) blocks (\d+) -> free (\w+) largest (\w+)"
 UNLOADED = r"\[{name}\] module MTCH: unloaded at scene exit; free (\w+) largest (\w+) blocks (\d+), back to baseline: (yes|NO)"
@@ -75,19 +68,6 @@ EXTRA_LOADED = LOADED.replace("MTCH", "XTRA") + r"; (\d+) us"
 EXTRA_UNLOADED = UNLOADED.replace("MTCH", "XTRA")
 # Its one log line per match: what it read and called in the match module.
 EXTRA_PROOF = r"\[{name}\] extra: match v\S+, frame (\d+), slot 0 status (-?\d+), trace (\d+) \(render call (\d+)\)"
-# Lines that mean something went wrong, whatever the test.
-PROBLEMS = [
-    r"\[{name}\] modules?( \w+)?: (not loaded|refused|still loaded|heap has|temp heap|scene hooks)",
-    r"\[{name}\] hook [\w ]+: (stub check: unrecognised|.*not installing|removed again)",
-    r"Can't Alloc|has allocated block|OSPanic|Invalid read|Invalid write",
-]
-
-
-def problems(log):
-    found = []
-    for pattern in PROBLEMS:
-        found += [m.group(0) for m in rx(pattern).finditer(log)]
-    return found
 
 
 def check_sequence(log, steps):
@@ -103,15 +83,6 @@ def check_sequence(log, steps):
         out.append((label, m.group(0)))
         pos = m.end()
     return out, ok
-
-
-def report(log_path, why, label):
-    print(f"{label}: FAIL ({why})")
-    log = E.read_log(log_path) if log_path else ""
-    print(f"--- last 40 lines of {log_path} ---")
-    for line in log.splitlines()[-40:]:
-        print(line)
-    return 1
 
 
 def plugin_lines(log):
@@ -853,7 +824,7 @@ def boot_offline_vs_readonly(backend):
             return f"general.offlineVersus was not 0 by default ({emu.u8(settings_addr + 21)})"
 
         # Open Lab Menu via Start (lands on left rail at Lab), navigate to
-        # Display (rail 4) > Overlays & Meters (row 7) > Offline VS Displays (row 4), and toggle ON.
+        # Display (rail 4) > Overlays & Meters (visible row 6) > Offline VS Displays (row 4), and toggle ON.
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -862,7 +833,7 @@ def boot_offline_vs_readonly(backend):
         for _ in range(4):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(5):
+        for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         for _ in range(4):
@@ -871,19 +842,21 @@ def boot_offline_vs_readonly(backend):
         if emu.u8(settings_addr + 21) != 1:
             return f"Offline VS Displays toggle did not set byte +21 to 1 (got {emu.u8(settings_addr + 21)})"
 
-        # Enable OSDs (rail 5) > Individual OSDs (row 0) > Wavedash (row 4) through the real menu.
+        # Enable OSDs (rail 5) > Individual OSDs (row 8) > Wavedash (row 0) through the real menu.
         emu.press(0, ["B"], frames=2, after=6)  # Overlays & Meters -> Display
         emu.press(0, ["B"], frames=2, after=6)  # Display -> left rail (at Display = 4)
         emu.press(0, ["DDOWN"], frames=2, after=5)  # rail 4 -> 5 (OSDs)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(4):
+        for _ in range(8):
             emu.press(0, ["DDOWN"], frames=2, after=5)
+        emu.press(0, ["A"], frames=2, after=6)  # open Individual OSDs (cursor at row 0 = Wavedash)
         emu.press(0, ["DRIGHT"], frames=2, after=6)
         if emu.u8(settings_addr + 92) != 1:
             return f"Wavedash OSD toggle did not set byte +92 to 1 (got {emu.u8(settings_addr + 92)})"
 
         # Exit Training cleanly via Lab Menu left rail > Return to CSS (rail 9).
-        emu.press(0, ["B"], frames=2, after=6)
+        emu.press(0, ["B"], frames=2, after=6)  # Individual OSDs -> OSDs
+        emu.press(0, ["B"], frames=2, after=6)  # OSDs -> left rail (at OSDs = 5)
         for _ in range(4):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
@@ -1011,7 +984,7 @@ def boot_offline_vs_4p(backend):
         settings_addr = int(m_set.group(1), 16)
 
         # Open Lab Menu via Start (lands on left rail at Lab), enable
-        # Display (rail 4) > Overlays & Meters (visible row 5) > Offline VS Displays (row 4).
+        # Display (rail 4) > Overlays & Meters (visible row 6) > Offline VS Displays (row 4).
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -1020,7 +993,7 @@ def boot_offline_vs_4p(backend):
         for _ in range(4):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(5):
+        for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         for _ in range(4):

@@ -52,9 +52,8 @@ import psa_inspector_tests as PSA  # noqa: E402
 import record_tests as RT  # noqa: E402
 import savestate_tests as SS  # noqa: E402
 import skill_drills_ui_tests as SD  # noqa: E402
-import stage4a_core_tests as S4  # noqa: E402
 import storage_tests as ST  # noqa: E402
-import stream3_break_targets_tests as S3  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 SCENARIOS = [
@@ -69,9 +68,9 @@ HEAP_NETWORK = 6             # sr_common.h Heaps::Network = 0x6
 CAMERA_MGR_ADDR = 0x805B6D20 # gfCameraManager::getManager()
 SET_ACTION_LOG = 22          # main::Settings::general.actionLog
 
-TMBR_MAGIC = S3.TMBR_MAGIC
-TMBR_CMD_OFF = S3.TMBR_CMD_OFF
-RUSH_BLOCK_RE = S3.RUSH_BLOCK_RE
+TMBR_MAGIC = TC.TMBR_MAGIC
+TMBR_CMD_OFF = TC.TMBR_CMD_OFF
+RUSH_BLOCK_RE = TC.RUSH_BLOCK_RE
 
 
 class StrictError(RuntimeError):
@@ -174,12 +173,12 @@ def run_strict_mmu(rel, cpu_core=5):
         print(f"  fighter swap OK (Mario -> Peach, completed={sw['completedCount']})")
 
         # Break the Targets! DVD target texture streaming (`STGTARGET`).
-        tmbr_addr = S3.find_block(emu, RUSH_BLOCK_RE, match_pos, "TMBR")
-        emu.h.call("write_mem", addr=tmbr_addr + TMBR_CMD_OFF, hex="03")
+        tmbr_addr = TC.find_debug_block(emu, RUSH_BLOCK_RE, "TMBR", since_pos=match_pos, synced=False)
+        TC.write_u8(emu, tmbr_addr + TMBR_CMD_OFF, 3)
         t_st = None
         for _ in range(90):
             emu.advance(2)
-            t_st = S3.read_tmbr(emu, tmbr_addr)
+            t_st = TC.read_tmbr(emu, tmbr_addr)
             if t_st["active"] == 1 and t_st["texLoaded"] == 1 and t_st["activeTargets"] >= 3:
                 break
         if not t_st or t_st["active"] != 1 or t_st["texLoaded"] != 1 or t_st["activeTargets"] < 3:
@@ -358,7 +357,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
         phys_attacks, lasers = 0, 0
         for _ in range(150):
             emu.h.call("frame_advance", n=1)
-            cp = S4.read_fighter_full(emu, cpu_ptr)
+            cp = TC.read_fighter_full(emu, cpu_ptr)
             if 0x24 <= cp["status"] <= 0x33:  # Attack .. AttackAir (status_ids.h)
                 phys_attacks += 1
             elif cp["status"] >= 0x112:
@@ -381,7 +380,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
         lasers2 = 0
         for _ in range(150):
             emu.h.call("frame_advance", n=1)
-            if S4.read_fighter_full(emu, cpu_ptr)["status"] >= 0x112:
+            if TC.read_fighter_full(emu, cpu_ptr)["status"] >= 0x112:
                 lasers2 += 1
         if lasers2 == 0:
             raise StrictError("strict-ps-zoom: Fox CPU did not resume firing lasers after Physical -> Projectile")
