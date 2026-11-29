@@ -52,7 +52,7 @@ Each area represents one feature struct inside `main::Settings`, written without
 12. **CPU Tables** (98 bytes, gen 1): `ready` flag, 10 `AdvancedHit` pages (70 bytes), `poolReady`, three 64-bit Custom Counter Pool bitmasks (Ground, Air, Shield), and custom TDI stick X/Y.
 13. **Character RNG** (4 bytes, gen 1): Peach Turnip, Peach Forward Smash, Mr. Game & Watch Judge, and Luigi Misfire.
 14. **Stage Options** (4 bytes, gen 1): Stage Hazards, Moving Platforms mode, and Fountain of Dreams Left/Right heights.
-15. **Combo Trainer** (16 bytes, gen 2): Enable, No-Clip, Fix Position, Randomize Position, Ground Only, Randomize Damage, Recovery Trainer, Reset Timer Adjustment, Fixed Damage, 7-bit floating meter mask, Fixed Damage Mode, Reset P1, Reset Delay, Post-Hitstun Escape, and Recovery Mixup.
+15. **Combo Trainer** (15 bytes, gen 3): Enable, Reset Target (`P1 + CPU`, `CPU Only`, `Savestate`), Fix Position, Randomize Position, Ground Only, Randomize Damage, Recovery Trainer, Reset Timer Adjustment, Fixed Damage, 7-bit floating meter mask, Fixed Damage Mode, Reset Delay, Post-Hitstun Escape, and Recovery Mixup.
 16. **Fighter Mechanics** (32 bytes, gen 1): Per-fighter charge, resource, float, and Waddle Toss overrides, Ice Climbers Nana Throw, and bit-packed Olimar Lab Kit settings (legacy single-color/maturity, Pull Pool, Whistle Lead, per-color maturity, D-Pad Mode, 4-slot starting lineup, and 4 D-Pad preset IDs).
 17. **OSD Presets** (12 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`).
 

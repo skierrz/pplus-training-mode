@@ -23,6 +23,7 @@
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/gfx/draw.h"
+#include "main/savestate/savestate.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
 #include "main/ui/state_colors.h"
@@ -375,6 +376,7 @@ namespace extra {
             in.ignoreLedgeReset = !scenarioPresetsEdgeguardResetOnLedge();
             in.air = isFighterAir(m);
             in.outOfPlay = game::outOfPlay(fs.status, true);
+            in.hasQuickSavestate = savestate::hasQuickState();
             in.x = fs.x;
             in.y = fs.y;
             in.stickX = haveBody ? body.stickX : 0.0f;
@@ -411,7 +413,11 @@ namespace extra {
                 {
                     setFighterCorrect(ref, act.restoreCorrectKind);
                 }
-                if (act.doWarp)
+                if (act.requestSavestateLoad)
+                {
+                    savestate::requestLoad();
+                }
+                else if (act.doWarp)
                 {
                     s_rng ^= game::frameCounter() * 0x9E3779B9u;
                     float wx = st.anchorX;
@@ -451,7 +457,7 @@ namespace extra {
                     }
                     pplusRecoveryReset(p);
 
-                    // Reset P1 position + damage back to starting anchor when Reset P1 is On.
+                    // Reset P1 position + damage back to starting anchor unless Reset Target is CPU Only.
                     if (act.resetP1 && haveHmn && net->hmnAnchorValid)
                     {
                         float hmnDmg = i2f(main::settings().general.playerPercent);
@@ -465,10 +471,6 @@ namespace extra {
                             net->hmnPlacedPlayer = static_cast<s8>(hmnRef.playerNo);
                         }
                     }
-                }
-                else if (act.setCorrectNone)
-                {
-                    setFighterCorrect(ref, kCorrectNone);
                 }
             }
 

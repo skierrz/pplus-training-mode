@@ -87,6 +87,7 @@ namespace extra {
         bool outOfPlay;
         bool belowRecoveryReset;
         bool landedSafeOnStage;
+        bool hasQuickSavestate; // true when a user-saved quick savestate is valid
         float x, y;
         float stickX, stickY;
     };
@@ -98,6 +99,7 @@ namespace extra {
         bool doWarp;
         bool warpFalling;
         bool resetP1;
+        bool requestSavestateLoad;
         bool pickRandomPos;
         bool pickOffstagePos;
         bool pickRandomDamage;
@@ -168,35 +170,40 @@ namespace extra {
     }
 
     inline void emitComboWarp(const main::ComboTrainerSettings& cfg, ComboSlotState& st, ComboStepAction& act,
-                              bool isRecovery)
+                              bool isRecovery, bool hasQuickSavestate)
     {
         st.wasInHitstun = false;
         st.postResetArmed = false;
         st.comboTimer = 0;
         st.postResetTimer = 0;
-        act.doWarp = true;
         if (isRecovery)
         {
             st.recoveryResets++;
             st.recoveryAirFrames = 0;
             st.recoveryGraceFrames = 0;
+            act.doWarp = true;
             act.warpFalling = true;
             act.pickOffstagePos = true;
         }
         else
         {
             st.resetCount++;
-            act.resetP1 = cfg.resetP1 != 0;
+            if (cfg.resetTarget == main::kComboResetSavestate && hasQuickSavestate)
+            {
+                act.requestSavestateLoad = true;
+                return;
+            }
+            act.doWarp = true;
+            act.resetP1 = (cfg.resetTarget != main::kComboResetCpuOnly);
             act.warpFalling = cfg.randomizePosition ? (cfg.randOnGround == 0) : false;
             act.pickRandomPos = cfg.randomizePosition != 0;
         }
-        if (cfg.noclip)
-        {
-            act.setCorrectNone = true;
-            st.restoreCorrect = true;
-            st.restoreCorrectKind = act.warpFalling ? kCorrectAir : kCorrectGroundCliffStop;
-            st.lastCorrectWritten = kCorrectNone;
-        }
+        // Always perform a clean 1-frame Correct_None collision bypass on warps
+        // so fighters never snag on stage geometry, restoring ground/air next frame.
+        act.setCorrectNone = true;
+        st.restoreCorrect = true;
+        st.restoreCorrectKind = act.warpFalling ? kCorrectAir : kCorrectGroundCliffStop;
+        st.lastCorrectWritten = kCorrectNone;
         if (cfg.randomizeDamage)
         {
             act.pickRandomDamage = true;
@@ -327,12 +334,12 @@ namespace extra {
             }
             else if (cfg.recoveryTrainer && in.status == 0xBE)
             {
-                if (tickRecoveryGrace(st, kRecoveryGraceFrames)) emitComboWarp(cfg, st, act, true);
+                if (tickRecoveryGrace(st, kRecoveryGraceFrames)) emitComboWarp(cfg, st, act, true, false);
             }
             else if (cfg.fixPosition && !cfg.recoveryTrainer && in.status == 0xBE
                      && (st.wasInHitstun || st.postResetArmed))
             {
-                emitComboWarp(cfg, st, act, false);
+                emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
             }
             return;
         }
@@ -368,7 +375,7 @@ namespace extra {
             }
             if (needRespawn)
             {
-                emitComboWarp(cfg, st, act, true);
+                emitComboWarp(cfg, st, act, true, false);
             }
             return;
         }
@@ -379,7 +386,7 @@ namespace extra {
         {
             if (in.status == 0xBE && (st.wasInHitstun || st.postResetArmed))
             {
-                emitComboWarp(cfg, st, act, false);
+                emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                 return;
             }
             int totalDelay = comboResetDelayFrames(cfg.resetDelay) + static_cast<int>(cfg.comboTimerAdjustment);
@@ -416,7 +423,7 @@ namespace extra {
                         return;
                     }
                 }
-                emitComboWarp(cfg, st, act, false);
+                emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
             }
         }
     }
