@@ -116,6 +116,7 @@ namespace savestate {
     // s_autoHeld while the quick slot holds it so it can be dropped silently.
     static bool s_autoDone = false;
     static bool s_autoHeld = false;
+    static bool s_quickSaved = false; // true after an explicit quick save (not match-start auto-save)
     static bool s_flash = false; // a save's flash is on
     static u32 s_flashLoop = 0;  // s_loop of the pass that saved
 
@@ -398,6 +399,10 @@ namespace savestate {
             return;
         }
         s_saves++;
+        if (slot == kSlotQuick && !s_autoHeld)
+        {
+            s_quickSaved = true;
+        }
         cpu::driverSaved(slot);
         cpu::optionsSaved(slot);
         traceTop('S');
@@ -422,6 +427,7 @@ namespace savestate {
                 refusal("State cleared:\nno room beside\nthe recording");
             }
             s_autoHeld = false;
+            s_quickSaved = false;
         }
         tell(slot, kEventSaved, false, NULL);
     }
@@ -665,6 +671,7 @@ namespace savestate {
                 refusal("State cleared:\ntoo many CPUs");
             }
             s_autoHeld = false;
+            s_quickSaved = false;
         }
     }
 
@@ -865,10 +872,17 @@ namespace savestate {
         s_menuRequest = kSave;
     }
 
+#pragma force_active on
     void requestLoad()
     {
         s_menuRequest = kLoad;
     }
+
+    bool hasQuickState()
+    {
+        return s_quickSaved && slotInfo(kSlotQuick).valid;
+    }
+#pragma force_active reset
 
     void setListener(Listener listener)
     {
@@ -903,6 +917,7 @@ namespace savestate {
         release();
         s_autoDone = false;
         s_autoHeld = false;
+        s_quickSaved = false;
         s_menuRequest = kNone;
         s_recRequest = kNone;
         s_lockout = 0;
@@ -945,6 +960,7 @@ namespace savestate {
         s_flash = false;
         s_autoDone = false;
         s_autoHeld = false;
+        s_quickSaved = false;
         s_saves = s_loads = s_refusals = 0;
         memset(s_prevHeld, 0, sizeof(s_prevHeld));
         memset(s_prevType, 0xFF, sizeof(s_prevType));

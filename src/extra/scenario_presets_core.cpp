@@ -190,7 +190,6 @@ namespace extra {
             case kScenarioComboLab:
                 comboCfg.enabled = 1;
                 comboCfg.fixPosition = 1;
-                comboCfg.noclip = 0;
                 comboCfg.comboTimerAdjustment = 0;
                 if (comboCfg.enabledMeters == 0)
                 {
@@ -216,7 +215,6 @@ namespace extra {
             case kScenarioEdgeguard:
                 comboCfg.enabled = 1;
                 comboCfg.recoveryTrainer = 1;
-                comboCfg.noclip = 1;
                 comboCfg.fixPosition = 0;
                 comboCfg.recoveryMixup = cfg.edgeguardMixup;
                 cpuOpts.recovery = cpu::kRecoveryPPlusAi;
