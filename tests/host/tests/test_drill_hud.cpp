@@ -39,8 +39,8 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(17, static_cast<int>(drills::kDrillComboBreakRush));
     CHECK_EQ(18, static_cast<int>(drills::kDrillIdCount));
     CHECK(static_cast<int>(drills::kDrillIdCount) <= static_cast<int>(drills::kBestSlots));
-    CHECK_EQ(88u, static_cast<unsigned>(sizeof(drills::Session)));
-    CHECK_EQ(5, static_cast<int>(drills::kSessionVersion));
+    CHECK_EQ(100u, static_cast<unsigned>(sizeof(drills::Session)));
+    CHECK_EQ(6, static_cast<int>(drills::kSessionVersion));
 
     CHECK_EQ(6u, static_cast<unsigned>(drills::betterBest(drills::kDrillLedgedash, 0, 6)));
     CHECK_EQ(8u, static_cast<unsigned>(drills::betterBest(drills::kDrillLedgedash, 6, 8)));

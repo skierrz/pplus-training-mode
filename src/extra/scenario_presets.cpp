@@ -52,6 +52,7 @@
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/version.h"
 
 namespace tm {
@@ -308,15 +309,16 @@ namespace extra {
         scenarioStateInit(net->state);
         net->revivalPlayer = -1;
         drills::Session* sess = drills::sessionIn(main::services().settings());
+        u8 armedPreset = kScenarioOff;
         if (sess != NULL)
         {
-            net->state.techBest = sess->best[kTechBestSlot];
             u8 rawPending = sess->pendingScenario;
             u8 p = static_cast<u8>(rawPending & 0x7Fu);
             bool altRole = (rawPending & 0x80u) != 0u;
             if (p >= kScenarioComboLab && p < kScenarioCount)
             {
                 sess->pendingScenario = 0;
+                armedPreset = p;
                 ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
                 sm->preset = p;
                 if (p == kScenarioShieldPressure)
@@ -327,6 +329,7 @@ namespace extra {
                 TM_LOG("scenarios: armed preset %u from menu session\n", p);
             }
         }
+        scenarioLoadPerCharBests(net->state, armedPreset, sess, drills::liveHumanGmKind());
         syncDebugBlock(NULL, NULL);
         TM_LOG("scenarios: debug block %08x\n", &net->debug);
     }
@@ -703,6 +706,8 @@ namespace extra {
     {
         if (s_net != NULL)
         {
+            scenarioFlushPerCharBests(s_net->state, s_net->state.activePreset,
+                                      drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
             restoreRuntimeMods(kRestoreUnconditional);
             main::Settings& s = main::settings();
             bool wasActive = s_net->state.activePreset != kScenarioOff;
@@ -730,9 +735,16 @@ namespace extra {
         u8 prevPreset = st.activePreset;
         u16 prevHmn = s.general.playerPercent;
         u16 prevCpu = s.cpu.percent;
+        drills::Session* sess = drills::sessionIn(main::services().settings());
+        int gmKind = drills::liveHumanGmKind();
+        if (cfg->preset != prevPreset)
+        {
+            scenarioFlushPerCharBests(st, prevPreset, sess, gmKind);
+        }
         applyScenarioConfig(st, *cfg, s);
         if (st.activePreset != prevPreset)
         {
+            scenarioLoadPerCharBests(st, st.activePreset, sess, gmKind);
             dismissLedgedashHud();
         }
         bool leftToOff = prevPreset != kScenarioOff && st.activePreset == kScenarioOff;
@@ -751,6 +763,8 @@ namespace extra {
         restoreRuntimeMods();
         ScenarioState& s_state = net->state;
         ScenarioCpuState& s_cpuState = net->cpuState;
+        scenarioFlushPerCharBests(s_state, s_state.activePreset,
+                                  drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         bool wasActive = s_state.activePreset != kScenarioOff || m->preset != kScenarioOff || s_state.snapshotActive;
         if (s_state.restoreCorrect[0] || s_state.restoreCorrect[1])
@@ -790,6 +804,8 @@ namespace extra {
         }
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
         applyConfigAndPercents(s_net->state, NULL);
+        scenarioLoadPerCharBests(s_net->state, s_net->state.activePreset,
+                                 drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         resetScenarioAndCpu();
         syncDebugBlock(NULL, NULL);
         TM_LOG("scenarios: restored preset %u after fighter swap\n", saved.preset);
@@ -1033,6 +1049,10 @@ namespace extra {
             break;
         case main::kScenarioSavestateLoaded:
             scenarioTransientReset(s_state);
+            s_state.techStreak = 0;
+            s_state.scenarioStreak = 0;
+            s_state.scenarioRepArmed = false;
+            s_state.scenarioRepCleared = false;
             stageGeomReset();
             break;
         case main::kScenarioSettingsReset:
@@ -1351,8 +1371,32 @@ namespace extra {
             s_state.rng = 0x51A7C0DEu;
         }
 
+        drills::Session* sess = drills::sessionIn(main::services().settings());
+        int gmKind = drills::liveHumanGmKind();
+        if (sess != NULL && sess->resetBestsPending != 0u)
+        {
+            if (s_state.techBest > 0u && drills::getPerCharBest(sess, drills::kBestSlotTechchase, gmKind) == 0u)
+            {
+                s_state.techBest = 0u;
+            }
+            if (scenarioUsesPassFailStreak(s_state.activePreset) && s_state.scenarioBest > 0u)
+            {
+                int slot = drills::scenarioBestSlot(s_state.activePreset);
+                if (slot >= 0 && drills::getPerCharBest(sess, slot, gmKind) == 0u)
+                {
+                    s_state.scenarioBest = 0u;
+                }
+            }
+        }
         u8 prevPreset = s_state.activePreset;
-        u16 prevBest = s_state.techBest;
+        u32 prevCompletions = s_state.completionCount;
+        u32 prevResets = s_state.resetCount;
+        u16 prevTechBest = s_state.techBest;
+        u16 prevScenarioBest = s_state.scenarioBest;
+        if (cfg.preset != prevPreset)
+        {
+            scenarioFlushPerCharBests(s_state, prevPreset, sess, gmKind);
+        }
         ScenarioStepAction act;
         main::Settings& s = main::settings();
         stepScenario(s_state, cfg, in, s, act);
@@ -1370,13 +1414,16 @@ namespace extra {
                                 i2f(s.general.playerPercent), 1.0f);
             }
         }
-        if (s_state.techBest > prevBest)
+        if (s_state.activePreset != prevPreset)
         {
-            drills::Session* sess = drills::sessionIn(main::services().settings());
-            if (sess != NULL)
-            {
-                sess->best[kTechBestSlot] = s_state.techBest;
-            }
+            bool spawned = s_state.resetCount > prevResets;
+            scenarioLoadPerCharBests(s_state, s_state.activePreset, sess, gmKind);
+            s_state.scenarioRepArmed = spawned;
+        }
+        else if (scenarioSyncStreakAfterStep(s_state, prevPreset, prevCompletions, prevResets, prevTechBest,
+                                             prevScenarioBest))
+        {
+            scenarioFlushPerCharBests(s_state, s_state.activePreset, sess, gmKind);
         }
         applyBothPercents(act.applyHmnPercent, act.applyCpuPercent);
 
@@ -1657,6 +1704,36 @@ namespace extra {
         {
             return false;
         }
+        ScenarioState& st = s_net->state;
+        game::FighterState cpuFs;
+        if (game::readState(ref, cpuFs))
+        {
+            float refY = geom.floor.centerY;
+            if (geom.hasLedges)
+            {
+                float ly = geom.leftLedge.y < geom.rightLedge.y ? geom.leftLedge.y : geom.rightLedge.y;
+                if (ly < refY)
+                {
+                    refY = ly;
+                }
+            }
+            float lowY = geom.blast.bottom + 24.0f;
+            if (refY - 95.0f > lowY)
+            {
+                lowY = refY - 95.0f;
+            }
+            bool koClear = game::outOfPlay(cpuFs.status, true) || (geom.floor.valid && cpuFs.y < lowY);
+            if (koClear || st.sinceResetFrames >= 12u)
+            {
+                if (scenarioRecordEdgeguardResult(st, koClear))
+                {
+                    scenarioFlushPerCharBests(st, kScenarioEdgeguard,
+                                              drills::sessionIn(main::services().settings()),
+                                              drills::liveHumanGmKind());
+                }
+            }
+        }
+        st.sinceResetFrames = 0;
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
         return spawnEdgeguardCpu(ref, geom, cfg, cfg.side, rng, setNoclip, damage, NULL, true);

@@ -240,6 +240,12 @@ TABLES = {
         "Open Training Lab directly with Start or with Z in Pause.",
         "Allow L+R+D-Pad Down to open the P+ Code Menu in Training.",
         "Switch live between Category Rail and Top Tabs layout.",
+        "Reset Lab settings, Personal Bests, or all P+TMM data safely.",
+    ],
+    "kResetDataDesc": [
+        "Reset all Lab, CPU, Display, OSD, and Controls settings (keeps PBs & recordings).",
+        "Clear all per-character drill and scenario Personal Bests (keeps settings & recordings).",
+        "Reset both settings and Personal Bests (exported SD recordings stay safe).",
     ],
     "kDebugDesc": [
         "Configure live frame and physics telemetry rows for Player 1.",
@@ -532,6 +538,7 @@ PAGE_TABLES = [
     ("kRecManageDesc", "P_REC_MANAGE"),
     ("kCollisionDesc", "P_COLLISION"),
     ("kHudOverlaysDesc", "P_HUD_OVERLAYS"),
+    ("kResetDataDesc", "P_RESET_DATA"),
     ("kRailDesc", "P_COUNT (Category Rail entries)"),
 ]
 

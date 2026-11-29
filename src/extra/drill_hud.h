@@ -44,6 +44,8 @@ namespace extra {
     void drillHudStartDrill(u8 drillId);
     void drillHudSetMode(u8 mode);
     void drillHudDisable();
+    void drillHudPrepareSwap();
+    void drillHudOnFighterSwap();
 
     // Unified hook for match module: pads != NULL handles pad phase (returns 1
     // if consumed); pads == NULL returns bit 0 = active, bit 1 = modal open.

@@ -603,6 +603,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(ctrls.options[0].name, "Advance Button") == 0);
     CHECK(strcmp(ctrls.options[1].name, "Hold Repeat Delay") == 0);
     CHECK(strcmp(ctrls.options[2].name, "Rewind Button") == 0);
+    CHECK_EQ(11, static_cast<int>(ctrls.count));
+    CHECK(strcmp(ctrls.options[10].name, "Reset Data") == 0);
+    CHECK_EQ(ui::pages::P_RESET_DATA, ctrls.options[10].max);
+    const ui::Page& resetData = ui::pages::kResetData;
+    CHECK_EQ(3, static_cast<int>(resetData.count));
+    CHECK(strcmp(resetData.options[0].name, "Reset Settings") == 0);
+    CHECK(strcmp(resetData.options[1].name, "Reset Personal Bests") == 0);
+    CHECK(strcmp(resetData.options[2].name, "Reset All P+TMM Data") == 0);
 
     const ui::Page& disp = ui::pages::kDisplayOptions;
     REQUIRE(disp.count == 10);

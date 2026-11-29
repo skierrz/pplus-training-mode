@@ -24,7 +24,9 @@ namespace {
     const char kFileA[] = "bests-a.bin";
     const char kFileB[] = "bests-b.bin";
     const u32 kBestsMagic = 0x544D4246; // "TMBF"
-    const u32 kHead = sizeof(storage::FileHeader) + 4;
+    const u32 kHeadV1 = sizeof(storage::FileHeader) + 4;
+    const u32 kHead = sizeof(storage::FileHeader) + 8;
+    const u32 kBestsBufCap = 4096;
 
     // A boot: the stub's block is all zero; the drill list's first load
     // makes the session (and reads the card).
@@ -97,9 +99,9 @@ TEST(bests_file, saved_after_a_match_and_back_after_a_restart)
     backFromMatch();
     REQUIRE(host::card::has(kFileA));
     CHECK_EQ(1, header(kFileA)->sequence);
-    CHECK_EQ(storage::kOk, storage::checkHeader(host::card::data(kFileA), header(kFileA)->size, kBestsMagic, 1, true));
+    CHECK_EQ(storage::kOk, storage::checkHeader(host::card::data(kFileA), header(kFileA)->size, kBestsMagic, 2, true));
     CHECK_EQ(6, fileBests(kFileA)[kSlotA]);
-    CHECK_LOG("bests: saved to bests-a.bin (save 1, 100 bytes)");
+    CHECK_LOG("bests: saved to bests-a.bin (save 1, 3688 bytes)");
 
     // Back again with nothing new: no write.
     int writes = host::card::writes();
@@ -148,7 +150,8 @@ TEST(bests_file, a_locked_card_keeps_the_bests_for_the_session_only)
     s.best[kSlotC] = 3;
     backFromMatch();
     REQUIRE(host::card::has(kFileA));
-    u8 before[128];
+    u8 before[kBestsBufCap];
+    REQUIRE(host::card::size(kFileA) <= sizeof(before));
     memcpy(before, host::card::data(kFileA), host::card::size(kFileA));
 
     s.best[kSlotC] = 5;
@@ -183,11 +186,12 @@ TEST(bests_file, a_damaged_or_newer_file_is_not_used)
 
     // A newer format: not used, and nothing is written for the session.
     fileBests(kFileA)[kSlotD] = 4;
-    header(kFileA)->format = 2;
+    header(kFileA)->format = 3;
     header(kFileA)->sequence = 9;
     reseal(kFileA);
-    u8 newerA[128];
+    u8 newerA[kBestsBufCap];
     u32 sizeA = host::card::size(kFileA);
+    REQUIRE(sizeA <= sizeof(newerA));
     memcpy(newerA, host::card::data(kFileA), sizeA);
     Session& u = boot();
     CHECK_LOG("bests: files: a made by a newer version (9)");
@@ -201,15 +205,15 @@ TEST(bests_file, a_damaged_or_newer_file_is_not_used)
     CHECK_EQ(2, u.best[kSlotD]);
     menu::bests::detach();
 
-    // Dual-slot downgrade: valid format-1 slot A (seq 10) + valid newer-format slot B (seq 11).
-    header(kFileA)->format = 1;
+    // Dual-slot downgrade: valid format-2 slot A (seq 10) + valid newer-format slot B (seq 11).
+    header(kFileA)->format = 2;
     header(kFileA)->sequence = 10;
     reseal(kFileA);
-    u8 olderA[128];
+    u8 olderA[kBestsBufCap];
     memcpy(olderA, host::card::data(kFileA), sizeA);
-    u8 newerB[128];
+    u8 newerB[kBestsBufCap];
     memcpy(newerB, olderA, sizeA);
-    reinterpret_cast<storage::FileHeader*>(newerB)->format = 2;
+    reinterpret_cast<storage::FileHeader*>(newerB)->format = 3;
     reinterpret_cast<storage::FileHeader*>(newerB)->sequence = 11;
     host::card::put(kFileB, newerB, sizeA);
     reseal(kFileB);
@@ -249,7 +253,7 @@ TEST(bests_file, files_with_more_or_fewer_slots)
     memset(file, 0, sizeof(file));
     storage::FileHeader* h = reinterpret_cast<storage::FileHeader*>(file);
     u16* count = reinterpret_cast<u16*>(file + sizeof(storage::FileHeader));
-    u16* best = reinterpret_cast<u16*>(file + kHead);
+    u16* best = reinterpret_cast<u16*>(file + kHeadV1);
     h->magic = kBestsMagic;
     h->format = 1;
     h->headerSize = sizeof(storage::FileHeader);
@@ -257,7 +261,7 @@ TEST(bests_file, files_with_more_or_fewer_slots)
     best[kSlotA] = 8;
     best[40] = 99;
     *count = 48;
-    h->size = kHead + 48 * 2;
+    h->size = kHeadV1 + 48 * 2;
     h->checksum = storage::checksum(file + storage::kChecksumFrom, h->size - storage::kChecksumFrom);
     host::card::put(kFileA, file, h->size);
     Session& s = boot();
@@ -265,7 +269,7 @@ TEST(bests_file, files_with_more_or_fewer_slots)
 
     *count = 4; // ids 0-3: slot 7 is past them
     best[kSlotE] = 2;
-    h->size = kHead + 4 * 2;
+    h->size = kHeadV1 + 4 * 2;
     h->checksum = storage::checksum(file + storage::kChecksumFrom, h->size - storage::kChecksumFrom);
     host::card::put(kFileA, file, h->size);
     Session& t = boot();
@@ -338,7 +342,7 @@ TEST(bests_file, corrupt_sequence_is_ignored_and_wrap_around_is_harmless)
     REQUIRE(host::card::has(kFileA));
     menu::bests::detach();
     u32 size = host::card::size(kFileA);
-    u8 good[128];
+    u8 good[kBestsBufCap];
     REQUIRE(size <= sizeof(good));
     memcpy(good, host::card::data(kFileA), size);
 
