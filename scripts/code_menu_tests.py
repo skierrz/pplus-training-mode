@@ -120,7 +120,7 @@ def leave_css_to_versus_menu(emu):
         emu.press(0, ["L", "R"], frames=4, after=12)
         emu.wait_for("boot menu open before Solo exit", lambda: nav.drill_list_state(emu) == "open", 120, every=2)
     emu.advance(12)
-    emu.press(0, ["B"], frames=4, after=10)
+    emu.hold(0, buttons=["B"])
     emu.wait_for("Main Menu from Training Boot Menu", lambda: nav.scene(emu)[0] == "muMenuMain", 600, every=5)
     emu.neutral(0)
     emu.advance(25)

@@ -461,7 +461,7 @@ def sc_hit(t, name, state, buttons, x=0.0, y=0.0, total=120):
         detail = (f"predicted {checks[-1][3]}, measured {checks[-1][4]} (attacker in "
                   f"{predicted[-1][5] if predicted else '?'}, defender in {predicted[-1][7] if predicted else '?'})")
         if kind == "shield":
-            if not osd or not osd[-1][2].endswith(f"Actual: {int(checks[-1][4]):+d} f"):
+            if not osd or not osd[-1][2].endswith(f"Actual: {int(checks[-1][4]):+d}f"):
                 t.fail(name, detail + f"; and the last message is not the marked correction: {osd[-1:]}")
             else:
                 t.fail(name, detail + "; the correction was posted, marked as measured")
@@ -498,7 +498,7 @@ def sc_corrected(t):
     elif checks[-1][5] != "DIFFERENT":
         t.say(f"note {t.char} {name}: predicted {checks[-1][3]}, measured {checks[-1][4]}: the grab did not come "
               f"in time, nothing to correct")
-    elif len(osd) < 2 or not osd[-1][2].endswith(f"Actual: {int(checks[-1][4]):+d} f"):
+    elif len(osd) < 2 or not osd[-1][2].endswith(f"Actual: {int(checks[-1][4]):+d}f"):
         t.fail(name, f"predicted {checks[-1][3]}, measured {checks[-1][4]}, but the messages are {osd}")
     else:
         t.ok(name, f"predicted {checks[-1][3]} shown at the hit, measured {checks[-1][4]}"

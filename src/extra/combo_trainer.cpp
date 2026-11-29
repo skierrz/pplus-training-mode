@@ -382,7 +382,10 @@ namespace extra {
 
             if (haveGeom && geom.floor.valid)
             {
-                float lowY = geomMax(geom.blast.bottom + 24.0f, geom.floor.centerY - 95.0f);
+                float refY = geom.hasLedges
+                                 ? geomMin(geom.floor.centerY, geomMin(geom.leftLedge.y, geom.rightLedge.y))
+                                 : geom.floor.centerY;
+                float lowY = geomMax(geom.blast.bottom + 24.0f, refY - 95.0f);
                 in.belowRecoveryReset = fs.y < lowY;
                 bool actionable = false;
                 if (ref.cpu && cfg.recoveryTrainer && !in.air && in.hitstun == 0 && in.hitlag == 0)

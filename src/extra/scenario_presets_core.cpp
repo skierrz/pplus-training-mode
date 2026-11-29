@@ -137,7 +137,12 @@ namespace extra {
             float lowY = geom.blast.bottom + 28.0f;
             if (geom.floor.valid)
             {
-                lowY = maxf(lowY, geom.floor.centerY - 95.0f);
+                float refY = geom.floor.centerY;
+                if (geom.hasLedges)
+                {
+                    refY = minf(refY, minf(geom.leftLedge.y, geom.rightLedge.y));
+                }
+                lowY = maxf(lowY, refY - 95.0f);
             }
             if (y < lowY || x < geom.blast.left + 20.0f || x > geom.blast.right - 20.0f)
             {
@@ -447,6 +452,48 @@ namespace extra {
         out.hitlag = r.hitlag;
     }
 
+    void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp)
+    {
+        if (!geom.blast.valid)
+        {
+            return;
+        }
+        const float margin = 28.0f;
+        float minX = geom.blast.left + margin;
+        float maxX = geom.blast.right - margin;
+        if (minX <= maxX)
+        {
+            float roomOut = outward > 0.0f ? (maxX - lp.startX) : (lp.startX - minX);
+            if (roomOut < 65.0f)
+            {
+                float loX = minX;
+                float hiX = maxX;
+                if (geom.floor.valid && geom.floor.leftX + 10.0f <= geom.floor.rightX - 10.0f)
+                {
+                    loX = maxf(loX, geom.floor.leftX + 10.0f);
+                    hiX = minf(hiX, geom.floor.rightX - 10.0f);
+                }
+                if (loX > hiX)
+                {
+                    loX = minX;
+                    hiX = maxX;
+                }
+                float pullX = outward > 0.0f ? (maxX - 40.0f) : (minX + 40.0f);
+                lp.startX = clampf(pullX, loX, hiX);
+                float roomAfter = outward > 0.0f ? (maxX - lp.startX) : (lp.startX - minX);
+                float scale = clampf(roomAfter / 96.0f, 0.0f, 1.0f);
+                lp.kbX *= scale;
+                lp.speed = maxf(0.8f, lp.speed * maxf(scale, 0.45f));
+            }
+        }
+        float minY = geom.blast.bottom + 36.0f;
+        float maxY = geom.blast.top - 28.0f;
+        if (minY <= maxY)
+        {
+            lp.startY = clampf(lp.startY, minY, maxY);
+        }
+    }
+
     // Complete P+ 3.2.1 per-fighter multi-hit SDI table verified directly from
     // P+ 3.2.1 fighter Fit*.pac subactionMain scripts.
     u8 bestMultiHitMoveForFighter(int ftKind)
@@ -454,7 +501,7 @@ namespace extra {
         static const u8 kBest[0x32] = {
             kMultiHitDownAir,  // 0x00 Mario
             kMultiHitUpB,      // 0x01 DK
-            kMultiHitUpB,      // 0x02 Link
+            kMultiHitFair,     // 0x02 Link (2-hit Fair; grounded UpB is 1-hit)
             kMultiHitUpB,      // 0x03 Samus (Screw Attack; Uair whiffs grounded short cast)
             kMultiHitDownAir,  // 0x04 Yoshi
             kMultiHitDownAir,  // 0x05 Kirby
@@ -476,7 +523,7 @@ namespace extra {
             kMultiHitUpB,      // 0x15 Wario
             kMultiHitSideB,    // 0x16 Meta Knight
             kMultiHitNair,     // 0x17 Pit
-            kMultiHitFair,     // 0x18 ZSS
+            kMultiHitSideB,    // 0x18 ZSS (Plasma Whip; rising Fair whiffs short grounded cast)
             kMultiHitNair,     // 0x19 Olimar
             kMultiHitNair,     // 0x1A Lucas
             kMultiHitRapidJab, // 0x1B Diddy
@@ -815,7 +862,8 @@ namespace extra {
             }
             else
             {
-                sx = ledge.x + outward * clampf(38.0f, 18.0f, maxf(18.0f, ledgeMaxOut(geom, leftSide, 28.0f)));
+                float maxOut = ledgeMaxOut(geom, leftSide, 28.0f);
+                sx = ledge.x + outward * (maxOut >= 4.0f ? clampf(38.0f, minf(18.0f, maxOut), maxOut) : maxOut);
                 sy = clampBlastY(geom, ledge.y - 10.0f, 40.0f, ledge.y - 40.0f);
             }
             setSpawnPair(out, ledge.x - outward * minf(14.0f, halfW * 0.40f), ledge.y, outward, sx, sy, -outward);
@@ -874,7 +922,8 @@ namespace extra {
             float outward = leftSide ? -1.0f : 1.0f;
             u8 spawnMode = cfg.ledgetechSpawn == kLtSpawnRandom ? static_cast<u8>(geomNextRng(rng) % 4u)
                                                                 : cfg.ledgetechSpawn;
-            float outDist = clampf(i2f(kLtPos[spawnMode][0]), 6.0f, maxf(8.0f, ledgeMaxOut(geom, leftSide, 24.0f)));
+            float maxOut = ledgeMaxOut(geom, leftSide, 24.0f);
+            float outDist = maxOut >= 6.0f ? clampf(i2f(kLtPos[spawnMode][0]), 6.0f, maxOut) : maxOut;
             u8 atk = cfg.ledgetechAttack < 7 ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
             float maxInward = minf(22.0f, halfW * 0.45f);
             float inwardOff = clampf(ledgetechCpuInwardOffset(atk) + i2f(cfg.spacingOffset), 1.8f, maxInward);
@@ -940,6 +989,28 @@ namespace extra {
         default:
             out.valid = false;
             break;
+        }
+        if (out.valid && geom.blast.valid)
+        {
+            float minX = geom.blast.left + 24.0f;
+            float maxX = geom.blast.right - 24.0f;
+            if (minX <= maxX)
+            {
+                out.hmnX = clampf(out.hmnX, minX, maxX);
+                out.cpuX = clampf(out.cpuX, minX, maxX);
+            }
+            float refY = geom.floor.centerY;
+            if (geom.hasLedges)
+            {
+                refY = minf(refY, minf(geom.leftLedge.y, geom.rightLedge.y));
+            }
+            float minY = maxf(geom.blast.bottom + 32.0f, refY - 90.0f);
+            float maxY = geom.blast.top - 24.0f;
+            if (minY <= maxY)
+            {
+                out.hmnY = clampf(out.hmnY, minY, maxY);
+                out.cpuY = clampf(out.cpuY, minY, maxY);
+            }
         }
     }
 
@@ -1090,8 +1161,11 @@ namespace extra {
         bool hmnFree = in.hmnHitstun == 0 && in.hmnHitlag == 0;
         bool cpuFree = in.cpuHitstun == 0 && in.cpuHitlag == 0;
         u16 graceLim = 0;
-        bool hmnDanger = in.hmnOutOfPlay || nearBlastZone(in.geom, in.hmnX, in.hmnY, isTumbleStatus(in.hmnStatus));
-        bool cpuDanger = in.cpuOutOfPlay || nearBlastZone(in.geom, in.cpuX, in.cpuY, isTumbleStatus(in.cpuStatus));
+        bool canProactive = st.sinceResetFrames >= 2;
+        bool hmnDanger =
+            in.hmnOutOfPlay || (canProactive && nearBlastZone(in.geom, in.hmnX, in.hmnY, isTumbleStatus(in.hmnStatus)));
+        bool cpuDanger =
+            in.cpuOutOfPlay || (canProactive && nearBlastZone(in.geom, in.cpuX, in.cpuY, isTumbleStatus(in.cpuStatus)));
 
         if (autoReset && st.activePreset >= kScenarioTechchase && st.activePreset != kScenarioEdgeguard
             && (hmnDanger || cpuDanger))
