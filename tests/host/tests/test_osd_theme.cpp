@@ -366,7 +366,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleWavedash), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
 
     // Save custom Theme v2 + timing meter + tech sparkle + colorblind mode + pre-existing OSD settings and verify round-trip.
@@ -417,7 +417,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleWavedash), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
     storage::detach();
 
     // Simulate pre3 SD file where kAreaOsd had used == 22 (ending after maxMessages):

@@ -24,7 +24,7 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
-// Per-player append-only FIFO OSD stacks rendered with crisp 4-way outlined text
+// Per-player append-only FIFO OSD stacks rendered with crisp 1px drop-shadow text
 // over a subtle translucent wash and a 3px bottom lifetime countdown bar,
 // easeOutCubic stack glide transitions, and smooth 4-frame fade-out.
 // Placement geometry lives in osd_place.h.
@@ -38,10 +38,10 @@ namespace osd {
     static const float kStrip = 3.0f;
     static const float kTextCap = 9.0f;
     static const float kLinePitch = 13.5f;
-    // 4 px margin each side inside the compact 96 px card; wider lines scale down.
-    static const float kTextWidth = 88.0f;
+    // 5 px margin each side inside the 114 px card; wider lines scale down.
+    static const float kTextWidth = 104.0f;
     static const gfx::Rgba kBar = ui::style::kLabTealTop;
-    static const gfx::Rgba kOutline = 0x000000E8u;
+    static const gfx::Rgba kShadow = 0x000000E0u;
 
     static int s_position = kPositionSides;
 
@@ -406,11 +406,11 @@ namespace osd {
             float barW = w * life;
             if (t.bodyColor == 0)
             {
-                gfx::fillRect(left + xs, barY + 1.0f, barW, kStrip, fadeA(kOutline, a256));
+                gfx::fillRect(left + xs, barY + 1.0f, barW, kStrip, fadeA(kShadow, a256));
             }
             gfx::fillRect(left, barY, barW, kStrip, fadeA(kBar, a256));
         }
-        gfx::Rgba outCol = fadeA(kOutline, a256);
+        gfx::Rgba shadowCol = fadeA(kShadow, a256);
         u8 cbMode = ui::activeColorblindMode();
         // Centre the lines' capital-height block vertically inside the card body (above the 3px timer bar).
         float block = (m.lines - 1) * kLinePitch + kTextCap;
@@ -443,10 +443,7 @@ namespace osd {
                 tx = ui::style::snapPx(tx);
                 ty = ui::style::snapPx(ty);
             }
-            gfx::text(tx - xs, ty, m.text[i], outCol, sx, scale);
-            gfx::text(tx + xs, ty, m.text[i], outCol, sx, scale);
-            gfx::text(tx, ty - 1.0f, m.text[i], outCol, sx, scale);
-            gfx::text(tx, ty + 1.0f, m.text[i], outCol, sx, scale);
+            gfx::text(tx + xs, ty + 1.0f, m.text[i], shadowCol, sx, scale);
             gfx::text(tx, ty, m.text[i], fadeA(ui::remapGradeColor(m.color[i], cbMode), a256), sx, scale);
             y += kLinePitch;
         }

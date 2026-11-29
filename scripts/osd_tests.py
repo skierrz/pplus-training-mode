@@ -127,7 +127,7 @@ def osd_width_scale(squeeze):
 
 
 def osd_spot(position, player, squeeze, player_count=2):
-    half_w = 96.0 * osd_width_scale(squeeze) / 2
+    half_w = 114.0 * osd_width_scale(squeeze) / 2
     if position == POS_SIDES:
         if player_count <= 2 and player <= 2:
             margin = 46.0 if squeeze < 1.0 else 32.0
@@ -330,7 +330,7 @@ class Runner:
         path, w, h = shot
         im = Image.open(path).convert("RGB")
         sx, sy = w / 640.0, h / 480.0
-        half = 96.0 * osd_width_scale(squeeze_of(shot)) / 2
+        half = 114.0 * osd_width_scale(squeeze_of(shot)) / 2
         n = 0
         for y in range(int((cy - 23) * sy), int((cy + 23) * sy)):
             for x in range(int((cx - half + 4) * sx), int((cx + half - 4) * sx)):
@@ -1215,7 +1215,7 @@ def osd_body_mean_rgb(shot, player, position=POS_SIDES):
     im = Image.open(path).convert("RGB")
     sx, sy = w / 640.0, h / 480.0
     cx, cy = osd_spot(position, player, squeeze_of(shot))
-    half = 96.0 * osd_width_scale(squeeze_of(shot)) / 2
+    half = 114.0 * osd_width_scale(squeeze_of(shot)) / 2
     x0, x1 = int((cx - half + 3) * sx), int((cx - half + 14) * sx)
     y0, y1 = int((cy - 22) * sy), int((cy - 14) * sy)
     rs, gs, bs, n = 0, 0, 0, 0

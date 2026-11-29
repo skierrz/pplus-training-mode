@@ -183,7 +183,7 @@ namespace pages {
             {kKindChoice, 0, TM_FIELD(osd.position), TM_CHOICE_LO, osd::kPositionSides, osd::kPositionCount - 1, 2, 4, 0, 0},
             {kKindInt,    0, TM_FIELD(osd.maxMessages), 1, 4, osd::kPerPlayer, 5, 0, 0, 0},
             {kKindChoice, 0, TM_FIELD(osd.timingMeter), TM_CHOICE_LO, main::kTimingMeterOff, main::kTimingMeterCount - 1, 3, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(osd.techSparkle), TM_CHOICE_LO, main::kTechSparkleWavedash, main::kTechSparkleCount - 1, 4, 0, 1, 0},
+            {kKindChoice, 0, TM_FIELD(osd.techSparkle), TM_CHOICE_LO, main::kTechSparkleOff, main::kTechSparkleCount - 1, 4, 0, 1, 0},
             {kKindMenu,   0, 0, 0, 0, P_OSD_INDIVIDUAL, 0xFF, 0, 0, 0}
         };
         fillPageRows(kOsdMenu, buf, 8, kSpecs, kPs_osd_names, kStrs, kExtra, kCbs, kGates);
@@ -238,7 +238,7 @@ namespace pages {
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 4, "%d", NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
                         "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleWavedash,
+        TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
                         "Tech Sparkle", kTechSparkle, NULL, main::extraLoaded),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
     };
