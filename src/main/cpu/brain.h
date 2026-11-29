@@ -379,6 +379,8 @@ namespace cpu {
         void stick(Frame& out, float x, float y, int ref);
         void enterIdle(Frame& out, const Owner& who);
         void enterDown(Frame& out, const Owner& who);
+        void enterCounter(Frame& out, const Owner& who);
+        void holdShield(Frame& out);
         void clearAction(int nextState);
         void startScript(const Step* steps, bool again = false);
         bool reached(int until) const;
@@ -398,36 +400,39 @@ namespace cpu {
         static bool dirStick(int code, float away, float& x, float& y);
         static void stepKb(float& kx, float& ky, float& kl, float decay, float& gy, float accel, float maxFall);
         static void setBodiesMotion(int entryId, Fighter* main, float rate);
-        void chooseDi(const Owner&);
-        void hitlag(Frame& out);
+        void chooseDi(const CpuOptions& c);
+        void hitlag(Frame& out, const CpuOptions& c);
         void chooseTech(const Owner& who);
-        int framesToLand(int lead = kTechLead, float lift = 0.0f, bool fallbackGround = true);
-        int framesToWall(int lead, float lift);
+        int framesToSurface(int lead, float lift, int mode);
+        int framesToLand(int lead = kTechLead, float lift = 0.0f, bool fallbackGround = true)
+        {
+            return framesToSurface(lead, lift, fallbackGround ? 1 : 0);
+        }
+        int framesToWall(int lead, float lift) { return framesToSurface(lead, lift, 2); }
         float ecbLift() const;
         void techInput(Frame& out, const Owner& who, bool allowStick = true);
         bool pickMultiRev(int trigger, int entryId);
         void getupInput(Frame& out, const Owner& who);
-        void shieldTilt(Frame& out);
         bool held(Frame& out, const Owner& who);
         void idle(Frame& out, const Owner& who);
-        bool counterChoice(int list, int& index, int& delay) const;
+        bool counterChoice(const CpuOptions& c, int list, int& index, int& delay) const;
         int resolve(int list, int index, int ftKind);
         bool justOut() const;
         void counter(Frame& out, const Owner& who);
         bool takeable(const Action* a, bool airNow, bool fresh) const;
         bool cueNow(Frame& out, const Owner& who, Cue& q);
-        void applyAutoLCancel(Frame& out, const CpuOptions& c);
+        void applyAutoLCancel(Frame& out, const CpuOptions& c, u32 prevBtns);
         void start(Frame& out, const Action* a);
         void startPlay(Frame& out, int recording);
 
         bool started() const { return counterActionStarted(v.status, shieldKind); }
 
-        void grabbed(Frame& out, const CpuOptions& c);
-        void clatter(Frame& out, const CpuOptions& c);
+        void grabbed(Frame& out, const CpuOptions& c, u32 prevBtns);
+        void clatter(Frame& out, const CpuOptions& c, u32 prevBtns);
         void unfreeze(const Owner& who);
         bool tools(const Owner& who, const Frame& produced, Frame& out);
         bool stepLedge(Frame& out, const Owner& who, const CpuOptions& c, bool busy);
-        void remember();
+        inline void remember();
     };
 }
 }

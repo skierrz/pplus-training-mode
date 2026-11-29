@@ -166,14 +166,14 @@ namespace cpu {
     int Brain::randomSlot()
     {
         Frame unused;
-        bool recorded[kRecordSlots];
+        u32 mask = 0;
         int total = 0, first = -1;
         const u8* chance = main::settings().recording.cpuChance;
         for (int i = 0; i < kRecordSlots; i++)
         {
-            recorded[i] = s_slotFrame != NULL && s_slotFrame(i, 0, unused);
-            if (recorded[i])
+            if (s_slotFrame != NULL && s_slotFrame(i, 0, unused))
             {
+                mask |= 1u << i;
                 total += chance[i];
                 first = first < 0 ? i : first;
             }
@@ -185,7 +185,7 @@ namespace cpu {
         int r = cpuRndBelow(total);
         for (int i = 0; i < kRecordSlots; i++)
         {
-            if (!recorded[i])
+            if ((mask & (1u << i)) == 0u)
             {
                 continue;
             }
@@ -198,47 +198,12 @@ namespace cpu {
         return first;
     }
 
-    // Shield Angle: the stick pushed in over kTiltRamp frames once the shield is up.
-    void Brain::shieldTilt(Frame& out)
-    {
-        int angle = opts().shieldAngle;
-        if (angle == kAngleNeutral)
-        {
-            return;
-        }
-        bool up = v.status == game::kStatusGuard || v.status == game::kStatusGuardDamage;
-        if (!up)
-        {
-            tiltFrames = 0;
-            return;
-        }
-        if (tiltFrames < kTiltRamp)
-        {
-            tiltFrames++;
-        }
-        float k = game::i2fScale(tiltFrames, 1.0f / kTiltRamp);
-        switch (angle)
-        {
-        case kAngleUp:
-            out.y = k;
-            break;
-        case kAngleDown:
-            out.y = -k;
-            break;
-        case kAngleTowards:
-            out.x = k * toward;
-            break;
-        default:
-            out.x = -k * toward;
-            break;
-        }
-    }
+    // Shield Angle is applied directly by Brain::holdShield().
 
     // Resolves the counter action and delay from the base rows or the
     // Advanced Counter hit entry; false if that hit's counter is disabled.
-    inline bool Brain::counterChoice(int list, int& index, int& delay) const
+    inline bool Brain::counterChoice(const CpuOptions& c, int list, int& index, int& delay) const
     {
-        const CpuOptions& c = opts();
         index = list == kListShield ? c.counterShield : (list == kListAir ? c.counterAir : c.counterGround);
         delay = c.counterDelay;
         if (hits < 1 || hits > kAdvancedHits || actionKind(list, index) == kActionRandomAdvanced)
@@ -290,7 +255,7 @@ namespace cpu {
 
     // Injects a fresh Guard press during active non-IASA AttackAir (0x33)
     // when approaching landing to trigger P+'s 7-frame L-Cancel window.
-    inline void Brain::applyAutoLCancel(Frame& out, const CpuOptions& c)
+    inline void Brain::applyAutoLCancel(Frame& out, const CpuOptions& c, u32 prevBtns)
     {
         if (c.autoLCancel == 0 || v.status != game::kStatusAttackAirFirst || !v.air)
         {
@@ -308,7 +273,7 @@ namespace cpu {
         in.actInFrames = framesUntilActionable(f);
         in.hitlag = v.hitlag;
         in.lCancelTimer = readLCancelTimer(f);
-        in.prevGuardHeld = (lastButtons(slot) & kGuard) != 0;
+        in.prevGuardHeld = (prevBtns & kGuard) != 0;
         in.attackPressed = (out.buttons & kAttack) != 0;
         in.vy = v.vy;
         in.framesToLand = framesToLand(kAutoLCancelLead, lift, false);
@@ -376,50 +341,38 @@ namespace cpu {
     // configured share of frames. Airborne holds Y >= 0.635 (param 3141,
     // MoveDef/Grabs.asm:42-47) while swinging X past 0.5 (clatter param 3204,
     // 0x8076568C) so stick clatter still fires on mash frames.
-    inline void Brain::grabbed(Frame& out, const CpuOptions& c)
+    inline void Brain::grabbed(Frame& out, const CpuOptions& c, u32 prevBtns)
     {
         bool airborne = c.grabRelease == kReleaseAirborne;
         if (airborne)
         {
             out.y = 1.0f;
         }
-        int chance = c.grabEscape == kMashPerfect ? 100
-                                                  : (c.grabEscape == kMashHigh
-                                                         ? kMashChanceHigh
-                                                         : (c.grabEscape == kMashMedium
-                                                                ? (s_mashChance > 0 ? s_mashChance
-                                                                                    : static_cast<int>(kMashChanceMedium))
-                                                                : 0));
-        if (chance == 0 || v.hitlag > 0 || cpuRndBelow(100) >= chance)
+        if (clatterMashChance(c.grabEscape, s_mashChance) <= 0 || v.hitlag > 0)
         {
             return;
         }
-        mashFlip = !mashFlip;
-        u32 last = lastButtons(slot);
-        u32 button = mashFlip ? kAttack : kSpecial;
-        if ((last & button) != 0)
+        u32 btn = 0;
+        if (!stepMashButton(c.grabEscape, 0, prevBtns, cpuRndBelow(100), mashFlip, btn, s_mashChance))
         {
-            button = button == kAttack ? kSpecial : kAttack;
+            return;
         }
-        out.buttons = button;
+        out.buttons = btn;
+        float sx = airborne ? 0.68f : 1.0f;
+        out.x = mashFlip ? sx : -sx;
         if (airborne)
         {
-            out.x = mashFlip ? 0.68f : -0.68f;
             out.y = 0.72f;
-        }
-        else
-        {
-            out.x = mashFlip ? 1.0f : -1.0f;
         }
     }
 
     // Clatter Escape: same alternating button + horizontal stick mash cadence
     // as Grab Escape for Bury, Ice, FuraFura, and Sleep (Damage_Song).
-    inline void Brain::clatter(Frame& out, const CpuOptions& c)
+    inline void Brain::clatter(Frame& out, const CpuOptions& c, u32 prevBtns)
     {
         u32 btn = 0;
         float sx = 0.0f, sy = 0.0f;
-        if (stepClatterMash(c.clatterEscape, v.status, v.hitlag, lastButtons(slot), cpuRndBelow(100), mashFlip, btn,
+        if (stepClatterMash(c.clatterEscape, v.status, v.hitlag, prevBtns, cpuRndBelow(100), mashFlip, btn,
                             sx, sy, s_mashChance))
         {
             out.buttons = btn;
@@ -434,7 +387,8 @@ namespace cpu {
         {
             return;
         }
-        if (!v.air && !guardStatus(v.status) && canAct(v) && opts().adaptiveMode == kAdaptiveActive
+        const CpuOptions& c = opts();
+        if (!v.air && !guardStatus(v.status) && canAct(v) && c.adaptiveMode == kAdaptiveActive
             && main::extraLoaded())
         {
             int biasIdx = main::extraAdaptiveBias(who.playerNo, kListGround, false, oppDist, false);
@@ -449,13 +403,12 @@ namespace cpu {
                 }
             }
         }
-        switch (opts().behavior)
+        switch (c.behavior)
         {
         case kBehaviorShield:
             if (!v.air)
             {
-                out.buttons = kGuard;
-                shieldTilt(out);
+                holdShield(out);
             }
             break;
         case kBehaviorCrouch:
@@ -493,15 +446,12 @@ namespace cpu {
                 {
                     powershield = 0;
                     hits++;
-                    actionable = 0;
-                    revPicked = false;
                     script = NULL;
                     pending = NULL;
-                    state = kCounter;
                     shieldKind = true;
                     TM_LOG("cpu: P%d perfect shield: reflected, counter, frame %u\n", who.playerNo + 1,
                            frameOf(slot));
-                    counter(out, who);
+                    enterCounter(out, who);
                     break;
                 }
                 if (powershield++ < kPowershieldHold)
@@ -552,8 +502,7 @@ namespace cpu {
             revPicked = false;
             if (shieldKind)
             {
-                out.buttons = kGuard;
-                shieldTilt(out);
+                holdShield(out);
             }
             return;
         }
@@ -566,9 +515,10 @@ namespace cpu {
         int list = shieldKind ? kListShield : (counterAir && airNow ? kListAir : kListGround);
         int index = 0, delay = 0;
         bool comboJumpInvuln = false;
-        const main::ComboTrainerSettings& combo = main::settings().comboTrainer;
-        static const u8 kComboDelayF[main::kComboDelayCount] = {0, 15, 30, 45, 60};
-        const int comboDelayF = (combo.resetDelay < main::kComboDelayCount ? kComboDelayF[combo.resetDelay] : 30)
+        const main::Settings& st = main::settings();
+        const CpuOptions& c = st.cpu.options;
+        const main::ComboTrainerSettings& combo = st.comboTrainer;
+        const int comboDelayF = (combo.resetDelay < main::kComboDelayCount ? static_cast<int>(combo.resetDelay) * 15 : 30)
                                 + static_cast<int>(combo.comboTimerAdjustment);
         const bool comboEscapeActive = !shieldKind && combo.enabled != 0 && combo.fixPosition != 0
                                        && combo.recoveryTrainer == 0 && comboDelayF > 0
@@ -601,7 +551,7 @@ namespace cpu {
                 break;
             }
         }
-        else if (!counterChoice(list, index, delay))
+        else if (!counterChoice(c, list, index, delay))
         {
             TM_LOG("cpu: P%d counter disabled for hit %d\n", who.playerNo + 1, hits);
             revPicked = false;
@@ -638,13 +588,12 @@ namespace cpu {
             }
             if (shieldKind)
             {
-                out.buttons = kGuard;
-                shieldTilt(out);
+                holdShield(out);
             }
             return;
         }
         bool adaptiveUsed = false;
-        if (revAction == 0 && opts().adaptiveMode == kAdaptiveActive && list != kListAir && !comboEscapeActive
+        if (revAction == 0 && c.adaptiveMode == kAdaptiveActive && list != kListAir && !comboEscapeActive
             && main::extraLoaded())
         {
             int biasIdx = main::extraAdaptiveBias(who.playerNo, list, true, oppDist, false);
@@ -685,7 +634,7 @@ namespace cpu {
         start(out, a);
     }
 
-    bool Brain::cueNow(Frame& out, const Owner& who, Cue& q)
+    inline bool Brain::cueNow(Frame& out, const Owner& who, Cue& q)
     {
         s32 now = game::trackerFrame();
         bool busy = v.hitlag > 0 || state == kGrabbed || state == kClatter

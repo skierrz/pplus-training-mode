@@ -593,6 +593,8 @@ namespace lab {
         return after >= ui::style::kRepeatStart && (after - ui::style::kRepeatStart) % ui::style::kRepeatEvery == 0;
     }
 
+#pragma dont_inline reset
+
     static void syncUnlockedPercents()
     {
         u8 preset = activeScenarioPreset();
@@ -619,7 +621,23 @@ namespace lab {
 
     static bool applyStickToCustomDi(float sx, float sy, bool allowNeutral)
     {
-        return stickToCustomDi(sx, sy, allowNeutral, settings().cpuTables.customDiX, settings().cpuTables.customDiY);
+        cpu::CpuTables& t = settings().cpuTables;
+        return stickToCustomDi(sx, sy, allowNeutral, t.customDiX, t.customDiY);
+    }
+
+#pragma dont_inline on
+    static void clearMenuConfirm()
+    {
+        g_resetLabel[0] = 0;
+        record::clearDeleteConfirm();
+    }
+
+    // labelKind: 0 = "C-Stick / A", 1 = "Aiming...", 2 = "Locked".
+    static void setDiPickState(MatchPadState& st, bool active, int labelKind = 0)
+    {
+        st.diPickActive = active;
+        ui::menuScratch()[ui::kDiPickActiveScratchOffset] = active ? 1 : 0;
+        strcpy(g_diPickLabel, labelKind == 2 ? "Locked" : (labelKind == 1 ? "Aiming..." : "C-Stick / A"));
     }
 
     static void openMenu(int port, bool start)
@@ -627,13 +645,10 @@ namespace lab {
         LabNet& net = *s_net;
         MatchPadState& st = net.st;
         st.open = true;
-        g_resetLabel[0] = 0;
-        st.diPickActive = false;
         st.diCstickLocked = false;
-        ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 0;
-        strcpy(g_diPickLabel, "C-Stick / A");
+        setDiPickState(st, false);
         syncUnlockedPercents();
-        record::clearDeleteConfirm();
+        clearMenuConfirm();
         st.openStart = start;
         st.owner = port;
         st.nextCatHold = 0;
@@ -693,16 +708,14 @@ namespace lab {
         MatchPadState& st = s_net->st;
         st.open = false;
         s_net->menu.resetConfirmPage = 0;
-        g_resetLabel[0] = 0;
         if (st.diPickActive)
         {
-            settings().cpuTables.customDiX = st.diPickSavedX;
-            settings().cpuTables.customDiY = st.diPickSavedY;
-            st.diPickActive = false;
+            cpu::CpuTables& t = settings().cpuTables;
+            t.customDiX = st.diPickSavedX;
+            t.customDiY = st.diPickSavedY;
         }
-        ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 0;
-        strcpy(g_diPickLabel, "C-Stick / A");
-        record::clearDeleteConfirm();
+        setDiPickState(st, false);
+        clearMenuConfirm();
         // Whatever is still held when the menu closes stays hidden until it
         // is let go, so it neither moves Training's menu nor the fighters.
         latchReleaseWaits();
@@ -768,18 +781,16 @@ namespace lab {
             openTrainingMenu();
             return;
         }
+        main::Settings& cfg = settings();
         // Live 2D stick capture for CPU > DI & SDI > Pick DI Angle:
         // Control-Stick modal fallback when A is pressed, plus non-modal C-Stick live aiming.
         bool onCustomDi = !net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_CPU_DI
-                          && settings().cpu.options.control == cpu::kControlLab
-                          && settings().cpu.options.tdi == cpu::kTdiCustom;
+                          && cfg.cpu.options.control == cpu::kControlLab && cfg.cpu.options.tdi == cpu::kTdiCustom;
         if (st.diPickActive)
         {
             if (!onCustomDi)
             {
-                st.diPickActive = false;
-                ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 0;
-                strcpy(g_diPickLabel, "C-Stick / A");
+                setDiPickState(st, false);
             }
             else
             {
@@ -791,12 +802,10 @@ namespace lab {
                 {
                     if (!pressA)
                     {
-                        settings().cpuTables.customDiX = st.diPickSavedX;
-                        settings().cpuTables.customDiY = st.diPickSavedY;
+                        cfg.cpuTables.customDiX = st.diPickSavedX;
+                        cfg.cpuTables.customDiY = st.diPickSavedY;
                     }
-                    st.diPickActive = false;
-                    ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 0;
-                    strcpy(g_diPickLabel, pressA ? "Locked" : "C-Stick / A");
+                    setDiPickState(st, false, pressA ? 2 : 0);
                     ui::menuSound(pressA ? game::kSoundConfirm : game::kSoundMove);
                 }
                 return;
@@ -806,8 +815,8 @@ namespace lab {
         {
             float cx = 0.0f, cy = 0.0f;
             game::cStick(in.cStickX, in.cStickY, &cx, &cy);
-            s8 aimX = settings().cpuTables.customDiX;
-            s8 aimY = settings().cpuTables.customDiY;
+            s8 aimX = cfg.cpuTables.customDiX;
+            s8 aimY = cfg.cpuTables.customDiY;
             const char* lbl = NULL;
             bool soundLock = false;
             if (stickToCustomDi(cx, cy, false, aimX, aimY))
@@ -821,8 +830,8 @@ namespace lab {
                 else
                 {
                     st.diCstickLocked = false;
-                    settings().cpuTables.customDiX = aimX;
-                    settings().cpuTables.customDiY = aimY;
+                    cfg.cpuTables.customDiX = aimX;
+                    cfg.cpuTables.customDiY = aimY;
                     lbl = "Aiming...";
                     if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU_DI] == 1)
                     {
@@ -938,8 +947,7 @@ namespace lab {
         if (nextPage != prevPage || net.menu.cursor[nextPage] != prevCur || net.menu.railFocus != prevRail
             || net.menu.railCursor != prevRailCur)
         {
-            g_resetLabel[0] = 0;
-            record::clearDeleteConfirm();
+            clearMenuConfirm();
         }
     }
 
@@ -1006,6 +1014,7 @@ namespace lab {
                 }
             }
         }
+        main::Settings& cfg = settings();
         // Live Combo Lab shortcuts: L + D-Pad adjusts CPU % (+/-1% L/R, +/-10% U/D);
         // bare D-Pad Down repositions CPU anchor in front of P1 (when not bound to FA).
         bool comboL = comboLHeld(m);
@@ -1015,7 +1024,7 @@ namespace lab {
             int delta = (dp & kDpadRight) ? 1 : ((dp & kDpadLeft) ? -1 : ((dp & kDpadUp) ? 10 : ((dp & kDpadDown) ? -10 : 0)));
             if (delta != 0)
             {
-                int pct = static_cast<int>(settings().cpu.percent) + delta;
+                int pct = static_cast<int>(cfg.cpu.percent) + delta;
                 if (pct < 0)
                 {
                     pct = 0;
@@ -1024,13 +1033,13 @@ namespace lab {
                 {
                     pct = 999;
                 }
-                settings().cpu.percent = static_cast<u16>(pct);
+                cfg.cpu.percent = static_cast<u16>(pct);
                 applyPercent(main::kSideCpu);
                 storage::notice(storage::kNoticeOk, "CPU Damage: %d%%", pct);
             }
         }
         // D-Pad shortcuts when menu is closed in active training match.
-        if (!comboL && !st.open && !m.paused && m.running && m.training)
+        if (!comboL && !st.open && inMatch)
         {
             if (olimarDpadActive(m))
             {
@@ -1047,9 +1056,9 @@ namespace lab {
                     int call = -1;
                     if ((dp & kDpadDown) != 0)
                     {
-                        if (settings().controls.dpadDown == main::kDownFrameAdvance)
+                        if (cfg.controls.dpadDown == main::kDownFrameAdvance)
                         {
-                            settings().general.frameAdvance ^= 1;
+                            cfg.general.frameAdvance ^= 1;
                             frameAdvanceChanged();
                         }
                         else if (p == ui::pages::kPresetTechchase)
@@ -1090,7 +1099,7 @@ namespace lab {
         int dec = scanFa(st.sys, true);
         bool hold = frameAdvanceOn(m) && !m.paused && !st.open && st.startState == kStartIdle && st.catchUp == 0;
         st.decrementHold = hold && (dec & 1) ? static_cast<u16>(st.decrementHold + 1) : 0;
-        if (hold && ((dec & 2) || st.decrementHold > settings().controls.advanceDelay))
+        if (hold && ((dec & 2) || st.decrementHold > cfg.controls.advanceDelay))
         {
             record::rewindRequest((dec & 2) != 0);
         }
@@ -1398,6 +1407,9 @@ namespace lab {
         }
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void onSettingsUpgraded()
     {
         cpu::controlledByChanged();
@@ -1406,6 +1418,9 @@ namespace lab {
         game::codeMenuSync();
         main::extraStageOptionsChanged();
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     void onPads(u32 phase, gfPadStatus* pads)
     {
@@ -1493,8 +1508,9 @@ namespace lab {
 
     void osdSettingsChanged()
     {
-        game::advantageSetTolerance(settings().osd.advantageTolerance);
-        osd::setPosition(settings().osd.position);
+        const main::OsdSettings& o = settings().osd;
+        game::advantageSetTolerance(o.advantageTolerance);
+        osd::setPosition(o.position);
     }
 
     char g_resetLabel[12];
@@ -1509,17 +1525,14 @@ namespace lab {
         MatchPadState& st = s_net->st;
         if (!st.diPickActive)
         {
-            st.diPickSavedX = settings().cpuTables.customDiX;
-            st.diPickSavedY = settings().cpuTables.customDiY;
-            st.diPickActive = true;
-            ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 1;
-            strcpy(g_diPickLabel, "Aiming...");
+            const cpu::CpuTables& t = settings().cpuTables;
+            st.diPickSavedX = t.customDiX;
+            st.diPickSavedY = t.customDiY;
+            setDiPickState(st, true, 1);
         }
         else
         {
-            st.diPickActive = false;
-            ui::menuScratch()[ui::kDiPickActiveScratchOffset] = 0;
-            strcpy(g_diPickLabel, "C-Stick / A");
+            setDiPickState(st, false, 0);
         }
     }
 
@@ -1541,11 +1554,7 @@ namespace lab {
         storage::settingsReset();
         ui::menuScratch()[ui::kOsdSaveSlotScratchOffset] = 0;
         ui::pages::osdSyncSaveLabel();
-        cpu::controlledByChanged();
-        osdSettingsChanged();
-        frameAdvanceChanged();
-        game::codeMenuSync();
-        main::extraStageOptionsChanged();
+        onSettingsUpgraded();
         main::extraScenarioCall(main::kScenarioSettingsReset);
         if (s_net != NULL)
         {
@@ -1617,142 +1626,67 @@ namespace lab {
             return;
         }
         const u32 eff = activeEffectiveOsdMask();
-        bool enabled = r.shield ? (eff & ui::kSugFrameAdvantage) != 0u
-                                : (eff & ui::kSugFrameAdvantageHit) != 0u;
-        if (!enabled)
+        if ((eff & (r.shield ? ui::kSugFrameAdvantage : ui::kSugFrameAdvantageHit)) == 0u)
         {
             return;
         }
-        if (r.shield)
-        {
-            osd::post(r.attackerPlayer, osd::kIdFrameAdvantage, osd::frameAdvantageColor(r.value),
-                      "Shield Adv.\n%+df", r.value);
-        }
-        else
-        {
-            osd::post(r.attackerPlayer, osd::kIdFrameAdvantageHit, osd::frameAdvantageColor(r.value),
-                      "Hit Adv.\n%+df", r.value);
-        }
+        osd::post(r.attackerPlayer, r.shield ? osd::kIdFrameAdvantage : osd::kIdFrameAdvantageHit,
+                  osd::frameAdvantageColor(r.value), r.shield ? "Shield Adv.\n%+df" : "Hit Adv.\n%+df", r.value);
     }
 
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static osd::Message* postTechFrame(const game::Technique& t, osd::Id id, gfx::Rgba col, const char* title)
+    static osd::Message* postTechFrame(const game::Technique& t, osd::Id id, gfx::Rgba col, const char* title,
+                                       gfx::Rgba line1Col = 0)
     {
-        return osd::post(t.player, id, col, "%s\nFrame %d", title, t.frame);
+        osd::Message* m = osd::post(t.player, id, col, "%s\nFrame %d", title, t.frame);
+        if (line1Col != 0)
+        {
+            osd::lineColor(m, 1, line1Col);
+        }
+        return m;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
+    // Suggested-OSD bit per game::TechniqueKind (order matches techniques.h).
+    static const u32 kTechSugMask[game::kTechKindCount] = {
+        ui::kSugWavedash,      // kTechWavedash
+        ui::kSugLCancel,       // kTechLCancel
+        ui::kSugActOos,        // kTechActOos
+        ui::kSugActOoLag,      // kTechActOoLag
+        ui::kSugJumpCancel,    // kTechJumpCancel
+        ui::kSugFastfall,      // kTechFastfall
+        ui::kSugComboCounter,  // kTechCombo
+        ui::kSugSdi,           // kTechSdi
+        ui::kSugLedgedashInfo, // kTechCliffwait
+        ui::kSugLedgedashInfo, // kTechGalint
+        ui::kSugActOoHitstun,  // kTechActOoHitstun
+        ui::kSugActOoAirborne, // kTechActOoAirborne
+        ui::kSugDashback,      // kTechDashback
+        ui::kSugPowershield,   // kTechPowershield
+        ui::kSugLockoutTimers, // kTechTechLockout
+        ui::kSugItemThrow,     // kTechItemThrow
+        ui::kSugBoostGrab,     // kTechBoostGrab
+        ui::kSugGrabBreakout   // kTechGrabBreakout
+    };
+
     // Technique OSD messages for the fighter they describe (human or CPU).
     static void onTechnique(const game::Technique& t)
     {
-        const u32 eff = activeEffectiveOsdMask();
-        osd::Message* m = NULL;
-        bool first = t.frame == 1;
-        switch (t.kind)
+        if (t.kind == game::kTechCombo && t.player == 0 && t.a > 0 && game::trainingGameMode())
         {
-        case game::kTechWavedash:
-            if ((eff & ui::kSugWavedash) != 0u)
+            drills::Session* sess = drills::sessionIn(main::services().settings());
+            if (sess != NULL)
             {
-                float angle = game::i2fScale(game::f2i(t.angle * 10.0f), 0.1f);
-                m = osd::post(t.player, osd::kIdWavedash, osd::kWhite, "Wavedash: f%d\nAngle: %2.1f\n%s (%df)",
-                              t.frame, angle, t.flag ? "SH" : "FH", t.a);
-                osd::lineColor(m, 0, first ? osd::kGreen : osd::kWhite);
-                osd::lineColor(m, 1, osd::wavedashAngleColor(angle));
-                osd::lineColor(m, 2, t.flag ? osd::kGreen : osd::kWhite);
+                int hits = static_cast<int>(t.a);
+                drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(),
+                                          static_cast<u16>(hits > 65535 ? 65535 : hits));
             }
-            break;
-        case game::kTechLCancel:
-            if ((eff & ui::kSugLCancel) != 0u)
-            {
-                int rate = t.b > 0 ? t.a * 100 / t.b : 0;
-                if (t.flag == game::kLCancelAuto)
-                {
-                    m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\nALC Rule On", rate);
-                    osd::lineColor(m, 1, osd::kYellow);
-                }
-                else
-                {
-                    gfx::Rgba c = t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed;
-                    if (t.frame == game::kNoValue)
-                    {
-                        m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\nMissed", rate);
-                    }
-                    else
-                    {
-                        m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\nFrame %d/7", rate, t.frame);
-                    }
-                    osd::lineColor(m, 1, c);
-                }
-            }
-            break;
-        case game::kTechActOos:
-            if ((eff & ui::kSugActOos) != 0u)
-            {
-                postTechFrame(t, osd::kIdActOos, first ? osd::kGreen : osd::kWhite, "Act OoS");
-            }
-            break;
-        case game::kTechActOoLag:
-            if ((eff & ui::kSugActOoLag) != 0u)
-            {
-                m = postTechFrame(t, osd::kIdActOoLag, osd::kWhite, t.flag ? "Act OoAutocancel" : "Act OoWait");
-                osd::lineColor(m, 1, first ? osd::kGreen : osd::kRed);
-            }
-            break;
-        case game::kTechJumpCancel:
-            if ((eff & ui::kSugJumpCancel) != 0u)
-            {
-                postTechFrame(t, osd::kIdJumpCancel, first ? osd::kGreen : osd::kRed, "Jump Cancel");
-            }
-            break;
-        case game::kTechFastfall:
-            if ((eff & ui::kSugFastfall) != 0u)
-            {
-                m = postTechFrame(t, osd::kIdFastfall, osd::kWhite, "Fastfall");
-                osd::lineColor(m, 1, first ? osd::kGreen : osd::kWhite);
-            }
-            break;
-        case game::kTechCombo:
-            if (t.player == 0 && t.a > 0 && game::trainingGameMode())
-            {
-                drills::Session* sess = drills::sessionIn(main::services().settings());
-                if (sess != NULL)
-                {
-                    int hits = static_cast<int>(t.a);
-                    drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(),
-                                              static_cast<u16>(hits > 65535 ? 65535 : hits));
-                }
-            }
-            if ((eff & ui::kSugComboCounter) != 0u)
-            {
-                osd::post(t.player, osd::kIdCombo, t.flag != 0 ? osd::kGreen : osd::kWhite, "Combo\n%d Hits (%d%%)",
-                          t.a, t.b);
-            }
-            break;
-        case game::kTechSdi:
-            if ((eff & ui::kSugSdi) != 0u)
-            {
-                osd::post(t.player, osd::kIdSdi, t.a > 0 ? osd::kGreen : osd::kRed, "SDI\n%d/%d Shifts", t.a, t.b);
-            }
-            break;
-        case game::kTechCliffwait:
-            if ((eff & ui::kSugLedgedashInfo) != 0u)
-            {
-                if (t.frame == game::kNoValue && t.b > 5)
-                {
-                    osd::post(t.player, osd::kIdGalint, osd::kRed, "Ledgegrab Limit\nGrab %d/5", t.b);
-                }
-                else
-                {
-                    osd::post(t.player, osd::kIdCliffwait, t.flag ? osd::kGreen : osd::kRed, "Ledge Hang\n%df",
-                              t.frame);
-                }
-            }
-            break;
-        case game::kTechGalint:
+        }
+        else if (t.kind == game::kTechGalint)
         {
             // The cells as digits (game::LedgeCell), for the tests.
             const game::Ledgedash& l = game::lastLedgedashEvent();
@@ -1766,119 +1700,153 @@ namespace lab {
             TM_LOG("ledgedash: P%d galint %d ledge %d angle %.1f airdodge %d cells %s no intangibility %d grabs %d\n",
                    t.player + 1, t.frame, t.a, t.angle, l.hasAngle, cells, t.flag, l.grabCount);
         }
+        if (t.kind >= game::kTechKindCount || (activeEffectiveOsdMask() & kTechSugMask[t.kind]) == 0u)
+        {
+            return;
+        }
+        osd::Message* m = NULL;
+        bool first = t.frame == 1;
+        switch (t.kind)
+        {
+        case game::kTechWavedash:
+        {
+            float angle = game::i2fScale(game::f2i(t.angle * 10.0f), 0.1f);
+            m = osd::post(t.player, osd::kIdWavedash, osd::kWhite, "Wavedash: f%d\nAngle: %2.1f\n%s (%df)",
+                          t.frame, angle, t.flag ? "SH" : "FH", t.a);
+            osd::lineColor(m, 0, first ? osd::kGreen : osd::kWhite);
+            osd::lineColor(m, 1, osd::wavedashAngleColor(angle));
+            osd::lineColor(m, 2, t.flag ? osd::kGreen : osd::kWhite);
+            break;
+        }
+        case game::kTechLCancel:
+        {
+            int rate = t.b > 0 ? t.a * 100 / t.b : 0;
+            bool isAuto = t.flag == game::kLCancelAuto;
+            gfx::Rgba c = isAuto ? osd::kYellow : (t.flag == game::kLCancelHit ? osd::kGreen : osd::kRed);
+            if (isAuto || t.frame == game::kNoValue)
+            {
+                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite,
+                              isAuto ? "L-Cancel (%d%%)\nALC Rule On" : "L-Cancel (%d%%)\nMissed", rate);
+            }
+            else
+            {
+                m = osd::post(t.player, osd::kIdLCancel, osd::kWhite, "L-Cancel (%d%%)\nFrame %d/7", rate, t.frame);
+            }
+            osd::lineColor(m, 1, c);
+            break;
+        }
+        case game::kTechActOos:
+            postTechFrame(t, osd::kIdActOos, first ? osd::kGreen : osd::kWhite, "Act OoS");
+            break;
+        case game::kTechActOoLag:
+            postTechFrame(t, osd::kIdActOoLag, osd::kWhite, t.flag ? "Act OoAutocancel" : "Act OoWait",
+                          first ? osd::kGreen : osd::kRed);
+            break;
+        case game::kTechJumpCancel:
+            postTechFrame(t, osd::kIdJumpCancel, first ? osd::kGreen : osd::kRed, "Jump Cancel");
+            break;
+        case game::kTechFastfall:
+            postTechFrame(t, osd::kIdFastfall, osd::kWhite, "Fastfall", first ? osd::kGreen : osd::kWhite);
+            break;
+        case game::kTechCombo:
+            osd::post(t.player, osd::kIdCombo, t.flag != 0 ? osd::kGreen : osd::kWhite, "Combo\n%d Hits (%d%%)",
+                      t.a, t.b);
+            break;
+        case game::kTechSdi:
+            osd::post(t.player, osd::kIdSdi, t.a > 0 ? osd::kGreen : osd::kRed, "SDI\n%d/%d Shifts", t.a, t.b);
+            break;
+        case game::kTechCliffwait:
+            if (t.frame == game::kNoValue && t.b > 5)
+            {
+                osd::post(t.player, osd::kIdGalint, osd::kRed, "Ledgegrab Limit\nGrab %d/5", t.b);
+            }
+            else
+            {
+                osd::post(t.player, osd::kIdCliffwait, t.flag ? osd::kGreen : osd::kRed, "Ledge Hang\n%df", t.frame);
+            }
+            break;
+        case game::kTechGalint:
             // A hang with no intangibility (P+'s 5-ledge-grab limit) has no
             // GALINT: frames would count from an earlier grab.
-            if ((eff & ui::kSugLedgedashInfo) != 0u && t.flag)
+            if (t.flag)
             {
-                if (t.b > 5)
-                {
-                    osd::post(t.player, osd::kIdGalint, osd::kRed, "GALINT\nNone (Grab %d/5)", t.b);
-                }
-                else
-                {
-                    osd::post(t.player, osd::kIdGalint, osd::kRed, "GALINT\nNone (Limit)");
-                }
+                osd::post(t.player, osd::kIdGalint, osd::kRed,
+                          t.b > 5 ? "GALINT\nNone (Grab %d/5)" : "GALINT\nNone (Limit)", t.b);
             }
-            else if ((eff & ui::kSugLedgedashInfo) != 0u && t.frame >= -24)
+            else if (t.frame >= -24)
             {
-                osd::post(t.player, osd::kIdGalint, t.frame > 0 ? osd::kGreen : osd::kRed, "GALINT\n%+df",
-                          t.frame);
+                osd::post(t.player, osd::kIdGalint, t.frame > 0 ? osd::kGreen : osd::kRed, "GALINT\n%+df", t.frame);
             }
             break;
         case game::kTechActOoAirborne:
-            if ((eff & ui::kSugActOoAirborne) != 0u)
+        {
+            // A double jump out of a jump uses its own id so both can show.
+            static const char* const kFrom[] = {"", "Jump", "DJ", "Fall", "Drop"};
+            int from = t.flag & game::kAirFromMask;
+            if (from > game::kAirDrop)
             {
-                // A double jump out of a jump uses its own id so both can show.
-                static const char* const kFrom[] = {"", "Jump", "DJ", "Fall", "Drop"};
-                int from = t.flag & game::kAirFromMask;
-                if (from > game::kAirDrop)
-                {
-                    break;
-                }
-                bool dj = (t.flag & game::kAirToJump) != 0;
-                osd::post(t.player, dj ? osd::kIdMiscellaneous : osd::kIdActOoAirborne, first ? osd::kGreen : osd::kRed,
-                          "%s (%s)\nFrame %d",
-                          dj ? "DJ" : (t.flag & game::kAirSpecial) != 0 ? "Special" : "Aerial", kFrom[from],
-                          t.frame);
+                break;
             }
+            bool dj = (t.flag & game::kAirToJump) != 0;
+            osd::post(t.player, dj ? osd::kIdMiscellaneous : osd::kIdActOoAirborne, first ? osd::kGreen : osd::kRed,
+                      "%s (%s)\nFrame %d", dj ? "DJ" : (t.flag & game::kAirSpecial) != 0 ? "Special" : "Aerial",
+                      kFrom[from], t.frame);
             break;
+        }
         case game::kTechDashback:
-            if ((eff & ui::kSugDashback) != 0u)
-            {
-                static const char* const kText[] = {"Missed Dashback", "Dashback", "Slow Dashback"};
-                static const gfx::Rgba kColor[] = {osd::kRed, osd::kGreen, osd::kYellow};
-                m = osd::post(t.player, osd::kIdDashback, osd::kWhite, "%s\nRate: %d%%", kText[t.flag],
-                              t.b > 0 ? t.a * 100 / t.b : 0);
-                osd::lineColor(m, 0, kColor[t.flag]);
-            }
+        {
+            static const char* const kText[] = {"Missed Dashback", "Dashback", "Slow Dashback"};
+            static const gfx::Rgba kColor[] = {osd::kRed, osd::kGreen, osd::kYellow};
+            m = osd::post(t.player, osd::kIdDashback, osd::kWhite, "%s\nRate: %d%%", kText[t.flag],
+                          t.b > 0 ? t.a * 100 / t.b : 0);
+            osd::lineColor(m, 0, kColor[t.flag]);
             break;
+        }
         case game::kTechPowershield:
-            if ((eff & ui::kSugPowershield) != 0u)
+            if (t.flag == game::kPowershieldDone)
             {
-                if (t.flag == game::kPowershieldDone)
-                {
-                    osd::post(t.player, osd::kIdPowershield, osd::kGreen, "Powershield\nFrame %d", t.frame);
-                    break;
-                }
-                m = osd::post(t.player, osd::kIdPowershield, osd::kRed,
-                              t.flag == game::kPowershieldEarly ? "Missed PS\n%df Early" : "Missed PS\nBuffered",
-                              t.frame);
-                osd::lineColor(m, 0, osd::kWhite);
+                postTechFrame(t, osd::kIdPowershield, osd::kGreen, "Powershield");
+                break;
             }
+            m = osd::post(t.player, osd::kIdPowershield, osd::kRed,
+                          t.flag == game::kPowershieldEarly ? "Missed PS\n%df Early" : "Missed PS\nBuffered",
+                          t.frame);
+            osd::lineColor(m, 0, osd::kWhite);
             break;
         case game::kTechTechLockout:
-            if ((eff & ui::kSugLockoutTimers) != 0u)
-            {
-                osd::post(t.player, osd::kIdLockout, osd::kRed, "Tech Lockout\n%df Left", t.frame);
-            }
+            osd::post(t.player, osd::kIdLockout, osd::kRed, "Tech Lockout\n%df Left", t.frame);
             break;
         case game::kTechItemThrow:
-            if ((eff & ui::kSugItemThrow) != 0u)
-            {
-                postTechFrame(t, osd::kIdItemThrow, osd::kWhite, t.flag ? "Air Item Throw" : "Glide Toss");
-            }
+            postTechFrame(t, osd::kIdItemThrow, osd::kWhite, t.flag ? "Air Item Throw" : "Glide Toss");
             break;
         case game::kTechBoostGrab:
-            if ((eff & ui::kSugBoostGrab) != 0u)
+            if (t.flag == game::kBoostGrabDone)
             {
-                if (t.flag == game::kBoostGrabDone)
-                {
-                    postTechFrame(t, osd::kIdBoostGrab, osd::kWhite, "Boost Grab");
-                }
-                else if (t.flag == game::kDacusSuccess)
-                {
-                    osd::post(t.player, osd::kIdBoostGrab, osd::kGreen, "DACUS\nSuccess");
-                }
-                else if (t.flag == game::kDacusGatling)
-                {
-                    osd::post(t.player, osd::kIdBoostGrab, osd::kGreen, "Gatling DACUS");
-                }
-                else
-                {
-                    osd::post(t.player, osd::kIdBoostGrab, osd::kRed, "DACUS\nFailed (+%df)", t.frame);
-                }
+                postTechFrame(t, osd::kIdBoostGrab, osd::kWhite, "Boost Grab");
+            }
+            else if (t.flag == game::kDacusSuccess || t.flag == game::kDacusGatling)
+            {
+                osd::post(t.player, osd::kIdBoostGrab, osd::kGreen,
+                          t.flag == game::kDacusSuccess ? "DACUS\nSuccess" : "Gatling DACUS");
+            }
+            else
+            {
+                osd::post(t.player, osd::kIdBoostGrab, osd::kRed, "DACUS\nFailed (+%df)", t.frame);
             }
             break;
         case game::kTechGrabBreakout:
-            if ((eff & ui::kSugGrabBreakout) != 0u)
+            if (t.flag != 0)
             {
-                if (t.flag != 0)
-                {
-                    osd::post(t.player, osd::kIdGrabBreakout, t.frame <= t.a + 3 ? osd::kGreen : osd::kWhite,
-                              "Mash Out\n%d/%df (%.1f/f)", t.frame, t.a, t.angle);
-                }
-                else
-                {
-                    osd::post(t.player, osd::kIdGrabBreakout, osd::kWhite, "Mash Out\n%df (%.1f/f)", t.a,
-                              t.angle);
-                }
+                osd::post(t.player, osd::kIdGrabBreakout, t.frame <= t.a + 3 ? osd::kGreen : osd::kWhite,
+                          "Mash Out\n%d/%df (%.1f/f)", t.frame, t.a, t.angle);
+            }
+            else
+            {
+                osd::post(t.player, osd::kIdGrabBreakout, osd::kWhite, "Mash Out\n%df (%.1f/f)", t.a, t.angle);
             }
             break;
         case game::kTechActOoHitstun:
-            if ((eff & ui::kSugActOoHitstun) != 0u)
-            {
-                postTechFrame(t, osd::kIdActOoHitstun, first ? osd::kGreen : osd::kWhite, "Act OoHitstun");
-            }
+            postTechFrame(t, osd::kIdActOoHitstun, first ? osd::kGreen : osd::kWhite, "Act OoHitstun");
             break;
         default:
             break;
@@ -1911,9 +1879,10 @@ namespace lab {
 
     void frameAdvanceChanged()
     {
-        TM_LOG("lab: frame advance %s, button %d\n", settings().general.frameAdvance ? "on" : "off",
-               settings().controls.advanceButton);
-        if (!settings().general.frameAdvance)
+        const main::Settings& cfg = settings();
+        TM_LOG("lab: frame advance %s, button %d\n", cfg.general.frameAdvance ? "on" : "off",
+               cfg.controls.advanceButton);
+        if (!cfg.general.frameAdvance)
         {
             game::setFrozen(false);
             game::setGameplayPaused(false);
@@ -1928,11 +1897,10 @@ namespace lab {
     // The top band and the panel at the right as they are drawn this frame
     // (ui/hud_layout.h labBand): the Ledgedash HUD takes its room only while
     // it shows.
-    static void setLayout(bool timer)
+    static void setLayout(bool timer, int ledgeH)
     {
         using namespace ui::layout;
-        bool wide = gfx::widescreen();
-        setLabBand(labBand(timer, main::extraLedgeHud(false), wide));
+        setLabBand(labBand(timer, ledgeH, gfx::widescreen()));
     }
 
     static const char* pauseHint()
@@ -1961,18 +1929,21 @@ namespace lab {
         }
         LabNet& net = *s_net;
         MatchPadState& st = net.st;
+        const main::Settings& cfg = settings();
         bool ro = net.vsReadOnly;
         bool modal = !ro && ui::settingsModalOpen();
-        bool info = m.running && !st.open && !modal && !m.paused && main::extraInfoWanted();
-        bool messages = m.running && !m.paused && !st.open && !modal && osd::visible();
+        bool liveView = m.running && !m.paused && !st.open && !modal;
+        bool info = liveView && main::extraInfoWanted();
+        bool messages = liveView && osd::visible();
         // Z opens the lab menu from Training's pause in both modes; the hint
         // shows only where that is the way in.
         bool hint = !ro && m.running && m.training && m.paused && !st.open && !modal && !startOpensMenu();
         bool hud = ro || display::hudShown();
-        setLayout(hud);
-        bool drillHud = !ro && m.running && !m.paused && !st.open && !modal && (main::extraDrill(2, NULL) & 1u) != 0u;
-        bool ledgeVisible = main::extraLedgeHud(false) > 0;
-        bool ledge = m.running && !m.paused && !st.open && !modal && !drillHud && ledgeVisible;
+        int ledgeH = main::extraLedgeHud(false);
+        setLayout(hud, ledgeH);
+        bool drillHud = !ro && liveView && (main::extraDrill(2, NULL) & 1u) != 0u;
+        bool ledgeVisible = ledgeH > 0;
+        bool ledge = liveView && !drillHud && ledgeVisible;
         // Training leaves Brawl's own timer off: it is turned on here instead
         // (ui/match_hud.cpp), hidden while the Ledgedash HUD, Skill Drill HUD,
         // or settings update modal is shown.
@@ -1989,7 +1960,7 @@ namespace lab {
             game::resetComboDisplay();
         }
         bool comboHud = !ro && !modal && m.running && m.training && hud && !drillHud && !m.paused
-                        && settings().general.comboCounter != 0;
+                        && cfg.general.comboCounter != 0;
         if (comboHud)
         {
             ui::showComboCounter(game::comboDisplayCount(0));
@@ -2002,7 +1973,7 @@ namespace lab {
                     TM_PERF_SCOPE(kRender3d);
                     display::render3d(m);
                 }
-                if (!m.paused && settings().comboTrainer.enabledMeters != 0)
+                if (!m.paused && cfg.comboTrainer.enabledMeters != 0)
                 {
                     display::debugDrawBegin();
                     main::extraComboDraw(m);
@@ -2073,7 +2044,7 @@ namespace lab {
             }
             gfx::end();
         }
-        if (!ro && settings().display.debugOverlay)
+        if (!ro && cfg.display.debugOverlay)
         {
             TM_PERF_SCOPE(kDebugOverlay);
             main::extraDebugOverlay(call, m);
@@ -2092,11 +2063,11 @@ namespace lab {
                || ui::settingsModalOpen();
     }
 
-    // Only the extra module (fighter_swap) calls this: keep exported.
-#pragma force_active on
-    void prepareSwap()
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void resetMatchTrackers()
     {
-        game::overlaysClear();
         osd::reset();
         game::advantageReset(onAdvantage);
         game::techniquesReset(onTechnique);
@@ -2107,6 +2078,17 @@ namespace lab {
             memset(s_net->playerShieldHit, 0, sizeof(s_net->playerShieldHit));
             s_net->st.hold = 0;
         }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    // Only the extra module (fighter_swap) calls this: keep exported.
+#pragma force_active on
+    void prepareSwap()
+    {
+        game::overlaysClear();
+        resetMatchTrackers();
     }
 #pragma force_active reset
 
@@ -2123,11 +2105,7 @@ namespace lab {
     // timeline left behind go; frame advance and the percent locks stay.
     void savestateLoaded()
     {
-        osd::reset();
-        game::advantageReset(onAdvantage);
-        game::techniquesReset(onTechnique);
-        ui::matchHudResetCounterCache();
-        main::extraInfoReset();
+        resetMatchTrackers();
         main::extraDiReset();
         main::extraComboReset();
         main::extraHeatmapReset();
@@ -2138,11 +2116,6 @@ namespace lab {
         main::extraStageOptionsSavestateLoaded();
         game::reapplyFrozen();
         display::savestateLoaded();
-        if (s_net != NULL)
-        {
-            memset(s_net->playerShieldHit, 0, sizeof(s_net->playerShieldHit));
-            s_net->st.hold = 0;
-        }
     }
 
     void attach()

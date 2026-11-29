@@ -287,12 +287,8 @@ namespace record {
 
     static bool controlledByActive()
     {
-        return settings().cpu.options.control == cpu::kControlLab && settings().cpu.options.controlledBy != 0;
-    }
-
-    static bool cpuLab()
-    {
-        return settings().cpu.options.control == cpu::kControlLab && !s_cpuTrainingControl;
+        const cpu::CpuOptions& c = settings().cpu.options;
+        return c.control == cpu::kControlLab && c.controlledBy != 0;
     }
 
     static bool recordingMode(int m)
@@ -327,7 +323,7 @@ namespace record {
                 // Controlled By owns the CPU pad and bypasses recording CPU mode.
                 why = 4;
             }
-            else if (side == kCpu && !cpuLab())
+            else if (side == kCpu && !(settings().cpu.options.control == cpu::kControlLab && !s_cpuTrainingControl))
             {
                 why = 2;
             }
@@ -355,13 +351,6 @@ namespace record {
         return slotAt(side, s_side[side].playSlot);
     }
 
-    // Never Random (a mode change moves it to Slot 1; until then nothing is recorded).
-    static Slot* recordSlot(int side)
-    {
-        int s = slotSetting(side);
-        return s > 0 ? slotAt(side, s - 1) : NULL;
-    }
-
     static u32 slotEnd(Slot* s)
     {
         return s != NULL && !slotEmpty(*s) ? s->end : 0;
@@ -380,49 +369,87 @@ namespace record {
         return settings().recording.takeover;
     }
 
-    // Weighted pick among the recorded slots (Random slot mode).
-    static int randomSlot(int side)
+    static u8* sideChance(int side)
     {
-        const u8* chance = side == kHmn ? settings().recording.hmnChance : settings().recording.cpuChance;
-        int total = 0;
-        int first = -1;
+        return side == kHmn ? settings().recording.hmnChance : settings().recording.cpuChance;
+    }
+
+    static u32 slotMask(int side)
+    {
+        u32 has = 0;
         for (int i = 0; i < kSlotCount; i++)
         {
             Slot* s = slotAt(side, i);
             if (s != NULL && !slotEmpty(*s))
             {
-                total += chance[i];
-                first = first < 0 ? i : first;
+                has |= 1u << i;
             }
         }
-        if (total == 0)
-        {
-            return first < 0 ? 0 : first;
-        }
-        int r = static_cast<int>(rnd() % static_cast<u32>(total));
-        for (int i = 0; i < kSlotCount; i++)
-        {
-            Slot* s = slotAt(side, i);
-            if (s == NULL || slotEmpty(*s))
-            {
-                continue;
-            }
-            if (r < chance[i])
-            {
-                return i;
-            }
-            r -= chance[i];
-        }
-        return first;
+        return has;
     }
 
-    static void resolveSlots()
+    static void resolveSideSlot(int side, bool randomOnly)
+    {
+        int s = slotSetting(side);
+        if (!randomOnly || s == 0)
+        {
+            int pick = s - 1;
+            if (s <= 0)
+            {
+                const u8* chance = sideChance(side);
+                u32 has = slotMask(side);
+                int total = 0;
+                int first = -1;
+                for (int i = 0; i < kSlotCount; i++)
+                {
+                    if ((has & (1u << i)) != 0u)
+                    {
+                        total += chance[i];
+                        first = first < 0 ? i : first;
+                    }
+                }
+                if (total == 0)
+                {
+                    pick = first < 0 ? 0 : first;
+                }
+                else
+                {
+                    int r = static_cast<int>(rnd() % static_cast<u32>(total));
+                    pick = first;
+                    for (int i = 0; i < kSlotCount; i++)
+                    {
+                        if ((has & (1u << i)) == 0u)
+                        {
+                            continue;
+                        }
+                        if (r < chance[i])
+                        {
+                            pick = i;
+                            break;
+                        }
+                        r -= chance[i];
+                    }
+                }
+            }
+            s_side[side].playSlot = pick;
+            s_test.playSlot[side] = pick;
+        }
+    }
+
+    static void resolveSlots(bool randomOnly = false)
     {
         for (int side = 0; side < kSides; side++)
         {
-            int s = slotSetting(side);
-            s_side[side].playSlot = s > 0 ? s - 1 : randomSlot(side);
-            s_test.playSlot[side] = s_side[side].playSlot;
+            resolveSideSlot(side, randomOnly);
+        }
+    }
+
+    static void setRecArmed(bool armed)
+    {
+        s_recArmed = armed;
+        for (int side = 0; side < kSides; side++)
+        {
+            s_side[side].pendingClear = armed && mode(side) == kModeRecord;
         }
     }
 
@@ -447,12 +474,8 @@ namespace record {
 
     static void armRecordingIfNeeded()
     {
-        s_recArmed = shouldArmRecording(settings().recording.startOnFirstInput != 0, mode(kHmn) == kModeRecord,
-                                        mode(kCpu) == kModeRecord);
-        for (int side = 0; side < kSides; side++)
-        {
-            s_side[side].pendingClear = s_recArmed && mode(side) == kModeRecord;
-        }
+        setRecArmed(shouldArmRecording(settings().recording.startOnFirstInput != 0, mode(kHmn) == kModeRecord,
+                                       mode(kCpu) == kModeRecord));
     }
 
     static void resetRun()
@@ -532,15 +555,27 @@ namespace record {
         c[kPlayerController] = h[kPlayerController];
     }
 
-    static void releaseSide(int side)
+    // why: 0 = savestate loaded, 1 = fighter swap, 2 = recording ending.
+    static void releaseSide(int side, int why = 0)
     {
         for (int i = 0; i < cpu::kMaxSlots; i++)
         {
             if (cpu::sourceOf(i) == &s_source[side])
             {
-                cpu::release(i, "savestate loaded");
+                cpu::release(i, why == 0 ? "savestate loaded" : (why == 1 ? "fighter swap" : "recording ending"));
             }
         }
+    }
+
+    static void releaseAllSides(int why)
+    {
+        for (int side = 0; side < kSides; side++)
+        {
+            s_side[side].want = false;
+            releaseSide(side, why);
+        }
+        cpuReadsPad(false);
+        game::trainingControllerSuppress(game::kControllerOwnerRecord, false);
     }
 
     // Reconcile the CPU's controller byte and recording's pad-swap bookkeeping
@@ -551,33 +586,11 @@ namespace record {
     // owner bit.
     static void syncController(bool loaded)
     {
-        if (controlledByActive())
-        {
-            s_swapPad = false;
-            s_hmnNeutral = false;
-            if (loaded)
-            {
-                // cpu::optionsLoaded() already reconciled the port and type;
-                // only drop recording's own bookkeeping, patch owner bit and slots.
-                s_ctrlPlayer = -1;
-                game::trainingControllerSuppress(game::kControllerOwnerRecord, false);
-                releaseSide(kCpu);
-                if (mode(kHmn) == kModeOff)
-                {
-                    releaseSide(kHmn);
-                }
-            }
-            else
-            {
-                cpuReadsPad(false);
-                game::trainingControllerSuppress(game::kControllerOwnerRecord, false);
-            }
-            return;
-        }
-        int cm = mode(kCpu);
-        const SideState& c = s_side[kCpu];
-        s_swapPad = cm == kModeControl || cm == kModeRecord || cm == kModeReRecord
-                    || (cm == kModePlayback && (takeoverTarget() == kTakeCpu || c.takenOver));
+        const bool byOther = controlledByActive();
+        int cm = byOther ? static_cast<int>(kModeOff) : mode(kCpu);
+        s_swapPad = !byOther
+                    && (cm == kModeControl || cm == kModeRecord || cm == kModeReRecord
+                        || (cm == kModePlayback && (takeoverTarget() == kTakeCpu || s_side[kCpu].takenOver)));
         s_hmnNeutral = s_swapPad;
         if (s_swapPad)
         {
@@ -586,10 +599,10 @@ namespace record {
         }
         if (loaded)
         {
-            int cpu = s_ctrlPlayer >= 0 ? s_ctrlPlayer : s_ctrlOrigPlayer;
-            s8 orig = s_ctrlPlayer >= 0 ? s_ctrlSaved : s_ctrlOrig;
-            if (cpu >= 0)
+            if (!byOther)
             {
+                int cpu = s_ctrlPlayer >= 0 ? s_ctrlPlayer : s_ctrlOrigPlayer;
+                s8 orig = s_ctrlPlayer >= 0 ? s_ctrlSaved : s_ctrlOrig;
                 u8* p = playerData(cpu);
                 if (p != NULL)
                 {
@@ -602,7 +615,7 @@ namespace record {
             {
                 releaseSide(kCpu);
             }
-            if (mode(kHmn) == kModeOff && !s_hmnNeutral)
+            if (mode(kHmn) == kModeOff)
             {
                 releaseSide(kHmn);
             }
@@ -764,11 +777,10 @@ namespace record {
     }
 
     // Playback of frame t into `s.out` (neutral before the slot's first frame).
-    static void play(int side)
+    static void play(SideState& s, Slot& slot)
     {
-        SideState& s = s_side[side];
         s.want = true;
-        if (!slotRead(*playSlot(side), static_cast<int>(s_t), s.out))
+        if (!slotRead(slot, static_cast<int>(s_t), s.out))
         {
             s.neutral = true;
         }
@@ -780,8 +792,8 @@ namespace record {
         }
     }
 
-    // Before the driver runs on the side's input this step.
-    static void decide(int side)
+    // Before the driver runs on the side's input this step; returns mode(side).
+    static int decide(int side)
     {
         SideState& s = s_side[side];
         int m = mode(side);
@@ -793,8 +805,8 @@ namespace record {
             Slot* slot = playSlot(side);
             if (slot != NULL && s_t < slotEnd(slot))
             {
-                play(side);
-                return;
+                play(s, *slot);
+                return m;
             }
             if (side == kHmn && s_hmnNeutral)
             {
@@ -802,7 +814,7 @@ namespace record {
                 // fighter neutral even after its playback ends.
                 s.want = true;
                 s.neutral = true;
-                return;
+                return m;
             }
             if (side == kCpu && m == kModePlayback
                 && (settings().recording.cpuCounter == kCounterOff || takeoverTarget() == kTakeCpu))
@@ -811,7 +823,7 @@ namespace record {
                 // after its recording finishes.
                 s.want = true;
                 s.neutral = true;
-                return;
+                return m;
             }
             cancel(side, false, "ended");
         }
@@ -822,7 +834,7 @@ namespace record {
                 s.want = true;
                 s.neutral = true;
             }
-            return;
+            return m;
         }
         if (m == kModeControl || m == kModeRecord || ((m == kModeReRecord || m == kModePlayback) && s.takenOver)
             || (m == kModeReRecord && s.cancelled))
@@ -830,6 +842,7 @@ namespace record {
             s.want = s_swapPad;
             s.pass = s_swapPad;
         }
+        return m;
     }
 
     static int sideOf(const cpu::Owner& who)
@@ -847,6 +860,13 @@ namespace record {
             return kCpu;
         }
         return -1;
+    }
+
+    static void flushStep()
+    {
+        s_stepRan = false;
+        s_sidesRan = 0;
+        afterStep();
     }
 
     static void onFighterInput(const iface::FighterInput* call)
@@ -875,19 +895,18 @@ namespace record {
         }
         if (side >= 0 && (s_sidesRan & (1 << side)) != 0)
         {
-            s_stepRan = false;
-            s_sidesRan = 0;
-            afterStep();
+            flushStep();
             if (!s_doubleLogged)
             {
                 s_doubleLogged = true;
                 TM_LOG("record: two game steps in one pass of the main loop at frame %u\n", s_t);
             }
         }
+        int m = kModeOff;
         if (side >= 0)
         {
             s_sidesRan |= static_cast<u8>(1 << side);
-            decide(side);
+            m = decide(side);
             SideState& s = s_side[side];
             if (s.want && cpu::sourceOf(who.slot) != &s_source[side])
             {
@@ -918,6 +937,8 @@ namespace record {
                 writePp(who.entryId, in);
             }
         }
+        Input captured;
+        bool haveCaptured = false;
         if (log != NULL && s_t <= s_logged[side] && s_t < kMaxFrames && positionsSaved())
         {
             // During rewind replay frames 0..s_rewindTarget-1 are already packed in
@@ -925,29 +946,31 @@ namespace record {
             // future normally.
             if (s_rewind != kRewindReplay || s_t >= s_rewindTarget)
             {
-                Input logged;
-                readInput(call->input, who.entryId, logged);
-                runLogWrite(side, static_cast<int>(s_t), logged);
+                readInput(call->input, who.entryId, captured);
+                haveCaptured = true;
+                runLogWrite(side, static_cast<int>(s_t), captured);
             }
             s_logged[side] = s_t + 1;
         }
-        int m = mode(side);
         if (m == kModeRecord || (m == kModeReRecord && s.cancelled))
         {
-            Slot* slot = recordSlot(side);
+            int sl = slotSetting(side);
+            Slot* slot = sl > 0 ? slotAt(side, sl - 1) : NULL;
             if (slot != NULL && s_t < kMaxFrames)
             {
-                Input in;
-                readInput(call->input, who.entryId, in);
+                if (!haveCaptured)
+                {
+                    readInput(call->input, who.entryId, captured);
+                }
                 bool clearSlot = false;
-                if (consumeArmedInput(s_recArmed, in, m == kModeRecord, clearSlot))
+                if (consumeArmedInput(s_recArmed, captured, m == kModeRecord, clearSlot))
                 {
                     if (clearSlot || s.pendingClear)
                     {
                         slotClear(*slot);
                         s.pendingClear = false;
                     }
-                    slotWrite(*slot, static_cast<int>(s_t), in);
+                    slotWrite(*slot, static_cast<int>(s_t), captured);
                 }
             }
             else if (slot != NULL && !s.fullLogged)
@@ -1052,17 +1075,8 @@ namespace record {
 
     static int cpuStatus()
     {
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        for (int i = 0; i < n; i++)
-        {
-            cpu::View v;
-            if (refs[i].playerNo == s_side[kCpu].player && cpu::readView(refs[i].fighter, v))
-            {
-                return v.status;
-            }
-        }
-        return -1;
+        cpu::View v;
+        return sideView(kCpu, v) ? v.status : -1;
     }
 
     // Slot chances: a slot that gets inputs takes an equal share, and one that
@@ -1071,20 +1085,12 @@ namespace record {
     {
         for (int side = 0; side < kSides; side++)
         {
-            u32 has = 0;
-            for (int i = 0; i < kSlotCount; i++)
-            {
-                Slot* s = slotAt(side, i);
-                if (s != NULL && !slotEmpty(*s))
-                {
-                    has |= 1u << i;
-                }
-            }
+            u32 has = slotMask(side);
             if (has == s_hadInputs[side])
             {
                 continue;
             }
-            u8* chance = side == kHmn ? settings().recording.hmnChance : settings().recording.cpuChance;
+            u8* chance = sideChance(side);
             u32 added = has & ~s_hadInputs[side];
             s_hadInputs[side] = has;
             int keep = -1;
@@ -1105,34 +1111,20 @@ namespace record {
         }
     }
 
-    static u32 playbackEnd(bool& any)
-    {
-        u32 end = 0;
-        any = false;
-        for (int side = 0; side < kSides; side++)
-        {
-            if (mode(side) == kModePlayback)
-            {
-                any = true;
-                u32 e = slotEnd(playSlot(side));
-                end = e > end ? e : end;
-            }
-        }
-        return end;
-    }
-
     // After a game step ran: CPU Counter, Loop, Auto Restore.
     static void afterStep()
     {
-        bool anyPlaying = hasActivePlayback(playingMode(mode(kHmn)), s_side[kHmn].cancelled,
-                                            playingMode(mode(kCpu)), s_side[kCpu].cancelled);
+        const main::RecordingSettings& r = settings().recording;
+        const int hm = mode(kHmn);
+        const int cm = mode(kCpu);
+        bool anyPlaying = hasActivePlayback(playingMode(hm), s_side[kHmn].cancelled, playingMode(cm),
+                                            s_side[kCpu].cancelled);
         if (!shouldHoldRecordingClock(s_recArmed, anyPlaying) && s_t < 0x7FFFFFFF)
         {
             s_t++;
         }
         SideState& c = s_side[kCpu];
-        int cm = mode(kCpu);
-        int counterRule = settings().recording.cpuCounter;
+        int counterRule = r.cpuCounter;
         if (cm == kModePlayback && !c.cancelled && takeoverTarget() != kTakeCpu)
         {
             // On CPU Hit: count each hit (and grab) the CPU takes and end
@@ -1153,29 +1145,29 @@ namespace record {
                 cancel(kCpu, false, counted || cpuHit ? "countered (CPU hit)" : "countered (HMN hit)");
             }
         }
-        bool any = false;
-        u32 end = playbackEnd(any);
-        bool recording = recordingMode(mode(kHmn)) || recordingMode(cm);
-        bool allow = !recording && cm != kModeControl;
+        u32 end = 0;
+        if (hm == kModePlayback)
+        {
+            end = slotEnd(playSlot(kHmn));
+        }
+        if (cm == kModePlayback)
+        {
+            u32 e = slotEnd(playSlot(kCpu));
+            end = e > end ? e : end;
+        }
+        bool allow = !recordingMode(hm) && !recordingMode(cm) && cm != kModeControl;
         bool past = end > 0 && s_t >= end;
-        if (settings().recording.loop && allow && past)
+        if (r.loop && allow && past)
         {
             s_t = 0;
             s_looped = true;
-            for (int side = 0; side < kSides; side++)
-            {
-                if (slotSetting(side) == 0)
-                {
-                    s_side[side].playSlot = randomSlot(side);
-                    s_test.playSlot[side] = s_side[side].playSlot;
-                }
-            }
+            resolveSlots(true);
             s_test.loops++;
             TM_LOG("record: loop at frame %u\n", end);
         }
         if (allow)
         {
-            int rule = settings().recording.autoRestore;
+            int rule = r.autoRestore;
             bool restore = false;
             if (rule == kAutoPlaybackEnds)
             {
@@ -1358,6 +1350,8 @@ namespace record {
             return;
         }
         s_rewind = kRewindNone;
+        s_stepRan = false;
+        s_sidesRan = 0;
         if (s_quick.valid && s_quick.gen == s_gen)
         {
             // The match is back where the quick state was taken in this run
@@ -1369,36 +1363,29 @@ namespace record {
             s_mirrored = s_quick.mirrored;
             s_looped = s_quick.looped;
             s_holding = s_quick.holding;
+            int curMode[kSides];
+            curMode[kHmn] = mode(kHmn);
+            curMode[kCpu] = mode(kCpu);
             if (shouldRestoreQuickArmed(settings().recording.startOnFirstInput != 0,
-                                        s_quick.mode[kHmn], mode(kHmn), s_quick.mode[kCpu], mode(kCpu)))
+                                        s_quick.mode[kHmn], curMode[kHmn], s_quick.mode[kCpu], curMode[kCpu]))
             {
-                s_recArmed = s_quick.recArmed;
-                for (int side = 0; side < kSides; side++)
-                {
-                    s_side[side].pendingClear = s_recArmed && mode(side) == kModeRecord;
-                }
+                setRecArmed(s_quick.recArmed);
             }
             else
             {
-                s_recArmed = false;
-                for (int side = 0; side < kSides; side++)
-                {
-                    s_side[side].pendingClear = false;
-                }
+                setRecArmed(false);
                 if (s_t == 0)
                 {
                     armRecordingIfNeeded();
                 }
             }
-            s_stepRan = false;
-            s_sidesRan = 0;
             s_detached = false;
             s_restorePending = false;
             bool otherRun = s_quick.runId != s_runId;
             // Re-roll any Random slot on a quick savestate load.
             for (int side = 0; side < kSides; side++)
             {
-                int cur = mode(side);
+                int cur = curMode[side];
                 bool sameMode = s_quick.mode[side] == cur;
                 s_side[side].cancelled = sameMode ? s_quick.cancelled[side] : false;
                 s_side[side].takenOver = sameMode ? s_quick.takenOver[side] : false;
@@ -1415,25 +1402,15 @@ namespace record {
                     s_logged[side] = 0;
                     runLogClear(side);
                 }
-                if (slotSetting(side) == 0)
-                {
-                    s_side[side].playSlot = randomSlot(side);
-                    s_test.playSlot[side] = s_side[side].playSlot;
-                }
+                resolveSideSlot(side, true);
             }
             TM_LOG("record: quick state loaded: back to frame %u, slots %d/%d\n", s_t, s_side[kHmn].playSlot + 1,
                    s_side[kCpu].playSlot + 1);
             return;
         }
-        s_stepRan = false;
-        s_sidesRan = 0;
         s_detached = true;
         s_holding = false;
-        s_recArmed = false;
-        for (int side = 0; side < kSides; side++)
-        {
-            s_side[side].pendingClear = false;
-        }
+        setRecArmed(false);
         TM_LOG("record: quick state from other positions loaded: recording and playback stop until a restore\n");
         if (sideMode(kHmn) != kModeOff || sideMode(kCpu) != kModeOff)
         {
@@ -1445,6 +1422,20 @@ namespace record {
 
     static void onSavestate(int slot, int event, bool passing, const char* why)
     {
+        if (event == savestate::kEventLoaded)
+        {
+            if (slot == savestate::kSlotQuick)
+            {
+                onQuickLoaded();
+            }
+            else
+            {
+                afterLoad();
+            }
+            syncController(true);
+            updateTest();
+            return;
+        }
         if (slot == savestate::kSlotQuick)
         {
             if (event == savestate::kEventSaved)
@@ -1467,12 +1458,6 @@ namespace record {
                     s_quick.takeAt[side] = s_takeAt[side];
                 }
             }
-            else if (event == savestate::kEventLoaded)
-            {
-                onQuickLoaded();
-                syncController(true);
-                updateTest();
-            }
             return;
         }
         if (event == savestate::kEventSaved)
@@ -1482,12 +1467,6 @@ namespace record {
                 s_quick.valid = false;
             }
             finishSave(true, NULL);
-        }
-        else if (event == savestate::kEventLoaded)
-        {
-            afterLoad();
-            syncController(true);
-            updateTest();
         }
         else if (!passing && s_rewind == kRewindLoad)
         {
@@ -1605,14 +1584,15 @@ namespace record {
             updateTest();
             return;
         }
+        const bool ssBusy = lab::savestateBusy();
         if (s_restorePending && !s_exact)
         {
-            if (!lab::savestateBusy())
+            if (!ssBusy)
             {
                 applyRestore();
             }
         }
-        else if ((s_restorePending || s_savePending != kSaveNone) && !lab::savestateBusy())
+        else if ((s_restorePending || s_savePending != kSaveNone) && !ssBusy)
         {
             // The savestate runs at the next top of the main loop: no step
             // in between (lab menu actions and test requests arrive here).
@@ -1620,30 +1600,31 @@ namespace record {
         }
         // A replay takes no live input: it repeats the run's takeovers.
         bool live = s_live && s_rewind == kRewindNone;
+        const u32 nf = nextFrame();
         int taken = -1;
         if (live && !s_restorePending)
         {
             int target = takeoverTarget();
-            if (target == kTakeHmn && playingMode(mode(kHmn)) && !s_hmnNeutral)
+            if ((target == kTakeHmn && !s_hmnNeutral) || target == kTakeCpu)
             {
-                taken = kHmn;
-            }
-            else if (target == kTakeCpu && playingMode(mode(kCpu)))
-            {
-                taken = kCpu;
+                if (playingMode(mode(target)))
+                {
+                    taken = target;
+                }
             }
         }
         else if (s_rewind == kRewindReplay)
         {
-            taken = s_takeAt[kHmn] == nextFrame() ? kHmn : (s_takeAt[kCpu] == nextFrame() ? kCpu : -1);
+            taken = s_takeAt[kHmn] == nf ? kHmn : (s_takeAt[kCpu] == nf ? kCpu : -1);
         }
         if (taken >= 0 && !s_side[taken].cancelled)
         {
-            s_takeAt[taken] = nextFrame();
+            s_takeAt[taken] = nf;
             cancel(taken, true, "taken over");
         }
         syncController(false);
-        u8 startOnInput = settings().recording.startOnFirstInput;
+        const main::RecordingSettings& r = settings().recording;
+        u8 startOnInput = r.startOnFirstInput;
         if (startOnInput != s_prevStartOnInput)
         {
             s_prevStartOnInput = startOnInput;
@@ -1657,8 +1638,7 @@ namespace record {
             }
         }
         bool releaseHold = false;
-        if (shouldHoldStartPaused(s_holding, settings().recording.startPaused != 0, live, lab::savestateBusy(),
-                                  releaseHold))
+        if (shouldHoldStartPaused(s_holding, r.startPaused != 0, live, ssBusy, releaseHold))
         {
             game::setFrozen(true);
             s_test.held++;
@@ -1689,9 +1669,7 @@ namespace record {
         }
         if (s_stepRan)
         {
-            s_stepRan = false;
-            s_sidesRan = 0;
-            afterStep();
+            flushStep();
         }
         findPlayers();
         runRequest();
@@ -1923,13 +1901,18 @@ namespace record {
         resetRun();
         s_restorePending = false;
         s_holding = false;
-        s_recArmed = false;
-        for (int side = 0; side < kSides; side++)
-        {
-            s_side[side].pendingClear = false;
-        }
         s_mirrored = false;
         TM_LOG("record: positions deleted\n");
+    }
+
+    static void clampRecordSlot(int side)
+    {
+        main::RecordingSettings& r = settings().recording;
+        u8& sl = side == kHmn ? r.hmnSlot : r.cpuSlot;
+        if (sl == 0)
+        {
+            sl = 1;
+        }
     }
 
     // Mode changes: recording never targets Random, disables Loop and Auto
@@ -1947,14 +1930,7 @@ namespace record {
         }
         if (recordingMode(m))
         {
-            if (side == kHmn && r.hmnSlot == 0)
-            {
-                r.hmnSlot = 1;
-            }
-            if (side == kCpu && r.cpuSlot == 0)
-            {
-                r.cpuSlot = 1;
-            }
+            clampRecordSlot(side);
             r.loop = 0;
             r.autoRestore = kAutoOff;
             resolveSlots();
@@ -2005,19 +1981,7 @@ namespace record {
             return;
         }
         deletePositions();
-        for (int side = 0; side < kSides; side++)
-        {
-            s_side[side].want = false;
-            for (int slot = 0; slot < cpu::kMaxSlots; slot++)
-            {
-                if (cpu::sourceOf(slot) == &s_source[side])
-                {
-                    cpu::release(slot, "fighter swap");
-                }
-            }
-        }
-        cpuReadsPad(false);
-        game::trainingControllerSuppress(game::kControllerOwnerRecord, false);
+        releaseAllSides(1);
         s_swapPad = false;
         s_hmnNeutral = false;
         s_import.pending = false;
@@ -2030,14 +1994,12 @@ namespace record {
 
     void slotChanged()
     {
-        main::RecordingSettings& r = settings().recording;
-        if (recordingMode(sideMode(kHmn)) && r.hmnSlot == 0)
+        for (int side = 0; side < kSides; side++)
         {
-            r.hmnSlot = 1;
-        }
-        if (recordingMode(sideMode(kCpu)) && r.cpuSlot == 0)
-        {
-            r.cpuSlot = 1;
+            if (recordingMode(sideMode(side)))
+            {
+                clampRecordSlot(side);
+            }
         }
         resolveSlots();
         requestRestore("slot");
@@ -2048,15 +2010,14 @@ namespace record {
         requestRestore("mirrored playback");
     }
 
-    bool cpuRowsAvailable()
-    {
-        return positionsSaved() && settings().cpu.options.control == cpu::kControlLab
-               && settings().recording.mirrored == kMirrorOff;
-    }
-
     bool modeRowsAvailable()
     {
         return positionsSaved() && settings().recording.mirrored == kMirrorOff;
+    }
+
+    bool cpuRowsAvailable()
+    {
+        return modeRowsAvailable() && settings().cpu.options.control == cpu::kControlLab;
     }
 
     bool loopRowsAvailable()
@@ -2077,17 +2038,9 @@ namespace record {
 
     void chanceChanged(int side, int slot)
     {
-        u32 has = 0;
-        for (int i = 0; i < kSlotCount; i++)
-        {
-            if (slotHasInputs(side, i))
-            {
-                has |= 1u << i;
-            }
-        }
+        u32 has = slotMask(side);
         s_hadInputs[side] = has;
-        u8* chance = side == kHmn ? settings().recording.hmnChance : settings().recording.cpuChance;
-        main::rebalanceWeights(chance, kSlotCount, has, slot);
+        main::rebalanceWeights(sideChance(side), kSlotCount, has, slot);
     }
 
     void deleteManagedSlotPressed()
@@ -2351,11 +2304,8 @@ namespace record {
         // Recordings are match-scoped: start with modes off and Slot 1 selected.
         resetRows();
         s_storageTries = 0;
-        s_stepRan = false;
-        s_sidesRan = 0;
         s_restorePending = false;
         s_holding = false;
-        s_recArmed = false;
         s_prevStartOnInput = settings().recording.startOnFirstInput;
         s_mirrored = false;
         s_swapPad = false;
@@ -2365,7 +2315,6 @@ namespace record {
         s_ctrlOrig = 0;
         findPlayers();
         s_hmnFlick = cpu::button::kFlickJump;
-        s_restoreTimer = 0;
         s_message = NULL;
         s_messageTimer = 0;
         s_cpuTrainingControl = false;
@@ -2373,7 +2322,6 @@ namespace record {
         s_savePending = kSaveNone;
         s_gen = 0;
         s_runId = 0;
-        s_detached = false;
         s_quick.valid = false;
         s_import.pending = false;
         resetRun();
@@ -2394,19 +2342,7 @@ namespace record {
         {
             return;
         }
-        for (int side = 0; side < kSides; side++)
-        {
-            s_side[side].want = false;
-            for (int slot = 0; slot < cpu::kMaxSlots; slot++)
-            {
-                if (cpu::sourceOf(slot) == &s_source[side])
-                {
-                    cpu::release(slot, "recording ending");
-                }
-            }
-        }
-        cpuReadsPad(false);
-        game::trainingControllerSuppress(game::kControllerOwnerRecord, false);
+        releaseAllSides(2);
         savestate::setListener(NULL);
         cpu::setSlotFrame(NULL);
         s_start->clear();

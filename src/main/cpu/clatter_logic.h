@@ -52,7 +52,9 @@ namespace cpu {
 
     inline bool isClatterStatus(int status)
     {
-        return clatterKind(status) != kClatterNone;
+        const u32 u = static_cast<u32>(status);
+        return (u - game::kStatusFuraFuraStand <= 4u && u != game::kStatusFuraFuraEnd)
+               || (u - game::kStatusBury <= 3u && u != game::kStatusBuryJump);
     }
 
     inline bool isClatterExitStatus(int status)
@@ -79,6 +81,31 @@ namespace cpu {
         return 0;
     }
 
+    // Shared alternating A/B mash trigger used by both Grab Escape and Clatter Escape.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    inline bool stepMashButton(int mode, int hitlag, u32 lastButtons, int rngRoll100, bool& mashFlip, u32& outButtons,
+                               int customMediumChance = 0)
+    {
+        int chance = clatterMashChance(mode, customMediumChance);
+        if (chance <= 0 || hitlag > 0 || rngRoll100 >= chance)
+        {
+            return false;
+        }
+        mashFlip = !mashFlip;
+        u32 button = mashFlip ? button::kAttack : button::kSpecial;
+        if ((lastButtons & button) != 0u)
+        {
+            button = (button == button::kAttack) ? button::kSpecial : button::kAttack;
+        }
+        outButtons = button;
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // Generates one frame of alternating button (A/B) + horizontal stick
     // (+/-1.0) clatter mash input when in an active clatter state. Returns
     // true if mash inputs were emitted on this frame.
@@ -89,23 +116,11 @@ namespace cpu {
         outX = 0.0f;
         outY = 0.0f;
 
-        if (!isClatterStatus(status))
+        if (!isClatterStatus(status)
+            || !stepMashButton(mode, hitlag, lastButtons, rngRoll100, mashFlip, outButtons, customMediumChance))
         {
             return false;
         }
-        int chance = clatterMashChance(mode, customMediumChance);
-        if (chance <= 0 || hitlag > 0 || rngRoll100 >= chance)
-        {
-            return false;
-        }
-
-        mashFlip = !mashFlip;
-        u32 button = mashFlip ? button::kAttack : button::kSpecial;
-        if ((lastButtons & button) != 0u)
-        {
-            button = (button == button::kAttack) ? button::kSpecial : button::kAttack;
-        }
-        outButtons = button;
         outX = mashFlip ? 1.0f : -1.0f;
         outY = 0.0f;
         return true;

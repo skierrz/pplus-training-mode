@@ -86,9 +86,8 @@ namespace cpu {
         return true;
     }
 
-    inline void Brain::chooseDi(const Owner&)
+    inline void Brain::chooseDi(const CpuOptions& c)
     {
-        const CpuOptions& c = opts();
         int kind = c.tdi;
         if (kind == kTdiRandom)
         {
@@ -126,9 +125,8 @@ namespace cpu {
     // (hitlag > 1) up to sdiAmount. The last hitlag frame gets ASDI with
     // holdStill, the next gets trajectory DI:
     // docs/internals.md, "When P+ reads ASDI and trajectory DI".
-    inline void Brain::hitlag(Frame& out)
+    inline void Brain::hitlag(Frame& out, const CpuOptions& c)
     {
-        const CpuOptions& c = opts();
         // Read again each hitlag frame: the launch speed is there before
         // DI, and smash DI moves the fighter (Survival's lines).
         relativeDi();
