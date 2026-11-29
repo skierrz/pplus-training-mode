@@ -42,68 +42,7 @@ namespace pages {
         return dispActive(main::extraDiRow(), main::settings().general.diDisplay);
     }
 
-#ifdef __MWERKS__
-    extern Page kDisplayOptions = {"Display", NULL, 0, {0, 0, 0}};
-    extern Page kCollision = {"Boxes & Heatmap", NULL, 0, {0, 0, 0}};
-    extern Page kHudOverlays = {"Overlays & Meters", NULL, 0, {0, 0, 0}};
-    extern Page kDebug = {"Lab Debug", NULL, 0, {0, 0, 0}};
-
-    void initDisplayPages(Option* buf)
-    {
-        static const u16 kStrs[7] = {
-            kPs_disp_kFrameMeterModes, kPs_disp_kWho, kPs_disp_kHitboxColors,
-            kPs_disp_kDiVectors, kPs_fmt_pct, kPs_fmt_df, kPs_disp_kPsaTargets
-        };
-        static bool (*const kDispGates[6])() = {
-            NULL, main::extraLoaded, hitboxColorsEnabled, main::extraDiRow, diVectorEnabled, heatmapChildEnabled
-        };
-        const u8 kH = kFlagHideWhenDisabled;
-        static const RowSpec kSpecs[30] = {
-            // P_DISPLAY (0..10)
-            {kKindChoice, 0, TM_FIELD(general.actionLog), TM_CHOICE_LO, 0, 2, 0, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(display.inputViewer), TM_CHOICE_LO, 0, 3, 1, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(general.comboCounter), 0, 0, 1, 0xFF, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(display.hitboxes), TM_CHOICE_LO, 0, 3, 1, 0, 0, 0},
-            {kKindChoice, kH, TM_FIELD(display.hitboxColorMode), TM_CHOICE_LO, 0, 2, 2, 0, 2, 0},
-            {kKindToggle, 0, TM_FIELD(general.diDisplay), 0, 0, 1, 0xFF, 0, 3, 0},
-            {kKindChoice, kH, TM_FIELD(display.diVectorMode), TM_CHOICE_LO, 0, 8, 3, 0, 4, 0},
-            {kKindMenu,   0, 0, 0, 0, P_COLLISION, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_HUD_OVERLAYS, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_THEME, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_DEBUG, 0xFF, 0, 0, 0},
-            // P_COLLISION (11..16)
-            {kKindChoice, 0, TM_FIELD(display.heatmap), TM_CHOICE_LO, 0, 3, 1, 0, 1, 0},
-            {kKindToggle, kH, TM_FIELD(display.heatmapBounds), 0, 0, 1, 0xFF, 0, 5, 0},
-            {kKindInt,    kH, TM_FIELD(display.heatmapOpacity), 20, 60, 100, 4, 0, 5, 0},
-            {kKindInt,    kH, TM_FIELD(display.heatmapColorFrames), 1, 5, 30, 5, 0, 5, 0},
-            {kKindChoice, 0, TM_FIELD(display.grabVisualizer), TM_CHOICE_LO, 0, 3, 1, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(display.envCollision), 0, 0, 1, 0xFF, 0, 0, 0},
-            // P_HUD_OVERLAYS (17..21)
-            {kKindMenu,   0, 0, 0, 0, P_HMN_OVERLAYS, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_OVERLAYS, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_COMBO_METERS, 0xFF, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_LEDGEDASH_HUD, 0xFF, 0, 0, 0},
-            {kKindToggle, 0, TM_FIELD(general.offlineVersus), 0, 0, 1, 0xFF, 0, 0, 0},
-            // P_DEBUG (22..29)
-            {kKindMenu,   0, 0, 0, 0, P_HMN_INFO, 0xFF, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_INFO, 0xFF, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(display.psaInspector), TM_CHOICE_LO, 0, 2, 6, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(display.debugOverlay), 0, 0, 1, 0xFF, 0, 0, 0},
-            {kKindToggle, 0, TM_FIELD(display.hud), 0, 1, 1, 0xFF, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(display.models), TM_CHOICE_LO, 3, 3, 1, 0, 0, 0},
-            {kKindToggle, 0, TM_FIELD(display.stageModel), 0, 1, 1, 0xFF, 0, 0, 0},
-            {kKindToggle, 0, TM_FIELD(display.effects), 0, 1, 1, 0xFF, 0, 0, 0}
-        };
-        fillPageRows(kDisplayOptions, buf, 30, kSpecs, kPs_disp_names, kStrs, NULL, NULL, kDispGates);
-        kDisplayOptions.count = 11;
-        kCollision.options = buf + 11;
-        kCollision.count = 6;
-        kHudOverlays.options = buf + 17;
-        kHudOverlays.count = 5;
-        kDebug.options = buf + 22;
-        kDebug.count = 8;
-    }
-#else
+#ifndef __MWERKS__
     static const Option kRows[] = {
         TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 3, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
@@ -152,11 +91,18 @@ namespace pages {
         TM_TOGGLE("Stage Model", display.stageModel, 1, NULL),
         TM_TOGGLE("Effects", display.effects, 1, NULL)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCollisionRows) + TM_COUNT(kHudOverlaysRows) + TM_COUNT(kDebugRows)
+                         == kDisplayRowCount,
+                     display_row_count);
 
     extern const Page kDisplayOptions = TM_PAGE("Display", kRows);
     extern const Page kCollision = TM_PAGE("Boxes & Heatmap", kCollisionRows);
     extern const Page kHudOverlays = TM_PAGE("Overlays & Meters", kHudOverlaysRows);
     extern const Page kDebug = TM_PAGE("Lab Debug", kDebugRows);
+#else
+#define TM_PAGE_GEN_DISPLAY_OPTIONS
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_DISPLAY_OPTIONS
 #endif
 }
 }

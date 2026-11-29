@@ -411,12 +411,7 @@ namespace pages {
         return cpuLabControl() && main::settings().cpu.options.tdi == cpu::kTdiCustom;
     }
 
-#ifdef __MWERKS__
-    extern Page kCpuOptions = {"CPU", NULL, 0, {0, 0, 0}};
-    extern Page kCpuDi = {"DI & SDI", NULL, 0, {0, 0, 0}};
-    extern Page kCpuCounters = {"Counters & Reversals", NULL, 0, {0, 0, 0}};
-    extern Page kCpuDefense = {"Shield & Grab", NULL, 0, {0, 0, 0}};
-#else
+#ifndef __MWERKS__
 #define TM_COUNTER_CHOICE(name, f, labels, count, def)                                              \
     TM_ROW(::tm::ui::kKindChoice, TM_HALF(f), TM_FIELD(f), TM_CHOICE_LO, (count) - 1, def, name, labels, NULL, \
            counterLabels)
@@ -589,58 +584,7 @@ namespace pages {
     static bool revTrig2() { return revTrig(cpu::kRevOnGetup); }
     static bool revTrig3() { return revTrig(cpu::kRevOnLedge); }
 
-#ifdef __MWERKS__
-    extern Page kReversalSlots = {"Reversal Slots", NULL, 0, {0, 0, 0}};
-
-    static void initReversalPage(Option* buf)
-    {
-        static const Option kRevHead[3] = {
-            TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.multiReversal), 0, 1, 0, "Enabled", NULL, NULL,
-                   cpuExtraAvailable),
-            TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
-                            kRevTriggerScratchOffset, 4, 0, "Trigger", NULL, NULL, revEnabled),
-            TM_ROW(::tm::ui::kKindInfo, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Slot 1 (Primary)", s_revSlot1Label,
-                   NULL, revEnabled)
-        };
-        const char* kActLbls[4] = {
-            kCounterGround, kCounterShield, pageStr(kPs_cpu_kRevGetup), pageStr(kPs_cpu_kRevLedge)
-        };
-        static const u8 kActMax[4] = {kCounterGroundSize - 1, kCounterShieldSize - 1, 4, 5};
-        static bool (*const kGates[4])() = {revTrig0, revTrig1, revTrig2, revTrig3};
-        memcpy(buf, kRevHead, sizeof(kRevHead));
-        buf[1].data = pageStr(kPs_cpu_kRevTriggers);
-        for (int i = 0; i < 4; i++)
-        {
-            Option* g = buf + 3 + i * 3;
-            for (int j = 0; j < 3; j++)
-            {
-                g[j].flags = kFlagHideWhenDisabled;
-                g[j].enabled = kGates[i];
-            }
-            g[0].kind = kKindChoice;
-            g[0].offset = static_cast<u16>(TM_FIELD(cpu.options.revSlot2Action) + i);
-            g[0].min = TM_CHOICE_LO;
-            g[0].max = kActMax[i];
-            g[0].name = pageStr(kPs_rev_act);
-            g[0].data = kActLbls[i];
-
-            g[1].kind = kKindInt;
-            g[1].offset = static_cast<u16>(TM_FIELD(cpu.options.revSlot2Delay) + i);
-            g[1].max = 30;
-            g[1].name = pageStr(kPs_rev_dly);
-            g[1].data = pageStr(kPs_fmt_df);
-
-            g[2].kind = kKindInt;
-            g[2].offset = static_cast<u16>(TM_FIELD(cpu.options.revSlot2Weight) + i);
-            g[2].def = 50;
-            g[2].max = 100;
-            g[2].name = pageStr(kPs_rev_wgt);
-            g[2].data = pageStr(kPs_fmt_pct);
-        }
-        kReversalSlots.options = buf;
-        kReversalSlots.count = 15;
-    }
-#else
+#ifndef __MWERKS__
 #define TM_REV_ACT_P(idx, labels, count, gate)                                                                   \
     TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.revSlot2Action[idx]), count, 0,        \
                     "Slot 2 Action", labels, NULL, gate)
@@ -808,182 +752,7 @@ namespace pages {
     static bool poolCat2Djc() { return poolCatIs(cpu::kListShield, 1); }
     static bool poolCat2Float() { return poolCatIs(cpu::kListShield, 2); }
 
-#ifdef __MWERKS__
-    static const Option kPoolHead[4] = {
-        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, kPoolCatScratchOffset, 0, 2, 0,
-               "Category", s_poolCatPtrs, NULL, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Pool Status", s_poolStatusLabel, activateActivePool, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Pool", "Reset", resetActivePool, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Pool", "Clear", clearActivePool, poolPageActive)
-    };
-
-    static void initPoolPage(Option* buf)
-    {
-#define PBIT(idx, def) static_cast<u8>((idx) | ((def) << 7))
-        static const u8 kSpec[122] = {
-            // Ground (53)
-            PBIT(0, 0), PBIT(1, 1), PBIT(2, 1), PBIT(3, 1), PBIT(4, 0), PBIT(5, 0), PBIT(32, 0), PBIT(6, 0),
-            PBIT(7, 0), PBIT(8, 0), PBIT(9, 0), PBIT(10, 0), PBIT(11, 1), PBIT(12, 1), PBIT(33, 0), PBIT(13, 1),
-            PBIT(14, 1), PBIT(15, 1), PBIT(16, 1), PBIT(17, 0), PBIT(18, 1), PBIT(19, 0), PBIT(20, 1), PBIT(21, 0),
-            PBIT(22, 0), PBIT(23, 1), PBIT(24, 0), PBIT(34, 0), PBIT(35, 0), PBIT(36, 0), PBIT(37, 0), PBIT(38, 0),
-            PBIT(51, 0), PBIT(52, 0), PBIT(53, 0), PBIT(54, 0), PBIT(55, 0),
-            PBIT(41, 0), PBIT(42, 0), PBIT(43, 0), PBIT(44, 0), PBIT(45, 0),
-            PBIT(46, 0), PBIT(47, 0), PBIT(48, 0), PBIT(49, 0), PBIT(50, 0),
-            PBIT(25, 0), PBIT(26, 0), PBIT(27, 0), PBIT(28, 0), PBIT(29, 0), PBIT(30, 0),
-            // Air (29)
-            PBIT(0, 0), PBIT(1, 1), PBIT(2, 1), PBIT(3, 1), PBIT(4, 0), PBIT(5, 0), PBIT(6, 0), PBIT(7, 0),
-            PBIT(8, 0), PBIT(9, 0), PBIT(10, 0), PBIT(11, 1), PBIT(12, 1), PBIT(13, 1), PBIT(14, 1), PBIT(15, 1),
-            PBIT(29, 0), PBIT(30, 0), PBIT(31, 0), PBIT(32, 0), PBIT(33, 0),
-            PBIT(16, 0), PBIT(17, 0),
-            PBIT(20, 0), PBIT(21, 0), PBIT(22, 0), PBIT(23, 0), PBIT(24, 0), PBIT(25, 0),
-            // Shield (40)
-            PBIT(0, 0), PBIT(1, 1), PBIT(2, 1), PBIT(3, 0), PBIT(4, 1), PBIT(5, 1), PBIT(6, 1), PBIT(31, 0),
-            PBIT(7, 1), PBIT(10, 0), PBIT(12, 1), PBIT(15, 1), PBIT(16, 1), PBIT(17, 0), PBIT(18, 0), PBIT(19, 0),
-            PBIT(44, 0), PBIT(45, 0), PBIT(46, 0), PBIT(47, 0), PBIT(48, 0),
-            PBIT(34, 0), PBIT(35, 0), PBIT(36, 0), PBIT(37, 0), PBIT(38, 0),
-            PBIT(39, 0), PBIT(40, 0), PBIT(41, 0), PBIT(42, 0), PBIT(43, 0),
-            PBIT(20, 1), PBIT(29, 0), PBIT(30, 0),
-            PBIT(22, 0), PBIT(23, 0), PBIT(24, 0), PBIT(25, 0), PBIT(26, 0), PBIT(27, 0)
-        };
-#undef PBIT
-        static const u8 kEnds[3] = {53, 82, 122};
-        const char* kLists[3] = {kCounterGround, kCounterAir, kCounterShield};
-        typedef bool (*GateFn)();
-        static const GateFn kGates[7] = {
-            poolCat0, poolCat1, poolCat2, poolCat0Djc, poolCat0Float, poolCat2Djc, poolCat2Float
-        };
-
-        memcpy(buf, kPoolHead, sizeof(kPoolHead));
-        int cat = 0;
-        for (int i = 0; i < 122; i++)
-        {
-            while (i >= kEnds[cat])
-            {
-                cat++;
-            }
-            u8 idx = static_cast<u8>(kSpec[i] & 0x7Fu);
-            s8 def = static_cast<s8>(kSpec[i] >> 7);
-            const char* raw = idx == 0 ? pageStr(kPs_pool_nothing) : packedLabelAt(kLists[cat], idx);
-            u8 gateIdx = static_cast<u8>(cat);
-            if (raw[0] == TM_DJC_LABEL[0])
-            {
-                gateIdx = static_cast<u8>(cat == cpu::kListGround ? 3 : 5);
-            }
-            else if (raw[0] == TM_FLOAT_LABEL[0])
-            {
-                gateIdx = static_cast<u8>(cat == cpu::kListGround ? 4 : 6);
-            }
-            Option& o = buf[4 + i];
-            o.kind = ::tm::ui::kKindToggle;
-            o.flags = ::tm::ui::kFlagBit | ::tm::ui::kFlagHideWhenDisabled;
-            o.offset = static_cast<u16>(TM_FIELD(cpuTables.poolBits) + cat * 8 + (idx >> 3));
-            o.min = static_cast<u8>(1u << (idx & 7));
-            o.def = def;
-            o.max = 1;
-            o.name = stripMarker(raw);
-            o.data = NULL;
-            o.onChange = NULL;
-            o.enabled = kGates[gateIdx];
-        }
-        kCounterPool.options = buf;
-        kCounterPool.count = 126;
-    }
-
-    extern Page kCounterPool = {"Custom Pools", NULL, 0, {0, 0, 0}};
-
-    void initCpuPages(Option* buf)
-    {
-        kTdiLabels = pageStr(kPs_cpu_kTdiLabels);
-        kCounterGround = pageStr(kPs_cpu_kCounterGround);
-        kCounterAir = pageStr(kPs_cpu_kCounterAir);
-        kCounterShield = pageStr(kPs_cpu_kCounterShield);
-
-        static const u16 kStrs[23] = {
-            kPs_fmt_pct, kPs_cpu_kControl, kPs_cpu_kBehavior, kPs_cpu_kRecovery,
-            kPs_cpu_kLedgeOption, kPs_cpu_kControlledBy, kPs_cpu_kTdiLabels,
-            kPs_fmt_pd, kPs_fmt_d, kPs_cpu_kSdiDirection, kPs_cpu_kAsdi,
-            kPs_cpu_kCounterGround, kPs_cpu_kCounterAir, kPs_cpu_kCounterShield,
-            kPs_cpu_kShieldTiming, kPs_fmt_df, kPs_cpu_kAdaptiveMode,
-            kPs_cpu_kShfflTiming, kPs_cpu_kInfiniteShields, kPs_cpu_kShieldAngle,
-            kPs_cpu_kGrabEscape, kPs_cpu_kGrabRelease, kPs_cpu_kCounterModes
-        };
-        static const void* const kExtra[3] = {cpu::g_moveCpuLabel, cpu::g_freezeCpuLabel, lab::g_diPickLabel};
-        static void (*const kCbs[7])() = {
-            NULL, cpuPercent, cpu::moveCpuToggle, cpu::freezeCpuToggle, cpu::controlledByChanged,
-            lab::toggleDiStickPicker, counterModeChanged
-        };
-        static bool (*const kGates[14])() = {
-            NULL, cpuLabControl, cpuCustomDiActive, cpuSdiActive, counterLabels, cpuExtraAvailable,
-            cpuShfflActive, cpuShieldHealthActive, counterModeGate, counterSingleRows, counterNonOff,
-            counterPerHitRow, counterReversalRow, counterAdaptiveRow
-        };
-        static const RowSpec kSpecs[39] = {
-            // P_CPU (0..13)
-            {kKindInt,    kFlagHalf, TM_FIELD(cpu.percent), 0, 0, 999, 0, 1, 0, 0},
-            {kKindToggle, 0, TM_FIELD(cpu.lockPercent), 0, 0, 1, 0xFF, 1, 0, 0},
-            {kKindInt,    0, TM_FIELD(recording.randomPercent[1]), 0, 0, savestate::kMaxRandomPercent, 0, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.control), TM_CHOICE_LO, cpu::kControlLab, 1, 1, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.behavior), TM_CHOICE_LO, 0, 4, 2, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_DI, 0xFF, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_COUNTERS, 0xFF, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_TECH, 0xFF, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_DEFENSE, 0xFF, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.recovery), TM_CHOICE_LO, cpu::kRecoveryPPlusAi, 2, 3, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.ledgeOption), TM_CHOICE_LO, cpu::kLedgeDefault, 6, 4, 0, 1, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xF0, 2, 1, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xF1, 3, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.controlledBy), TM_CHOICE_LO, 0, 4, 5, 4, 1, 0},
-            // P_CPU_DI (14..19)
-            {kKindChoice, 0, TM_FIELD(cpu.options.tdi), TM_CHOICE_LO, 0, cpu::kTdiCount - 1, 6, 0, 1, 0},
-            {kKindFunc,   kFlagHideWhenDisabled, 0, 0, 0, 0, 0xF2, 5, 2, 0},
-            {kKindInt,    0, TM_FIELD(cpu.options.sdiAmount), 0, 0, 7, 8, 0, 1, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.sdiDir), TM_CHOICE_LO, 0, 7, 9, 0, 3, 0},
-            {kKindToggle, kFlagHideWhenDisabled, TM_FIELD(cpu.options.dualStickSdi), 0, 0, 1, 0xFF, 0, 3, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.asdi), TM_CHOICE_LO, 0, 6, 10, 0, 1, 0},
-            // P_CPU_COUNTERS (20..31)
-            {kKindChoice, kFlagScratch, kCounterModeScratchOffset, TM_CHOICE_LO, kCtrModeSingle, kCtrModeCount - 1, 22, 6, 8, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, 1, kCounterGroundSize - 1, 11, 0, 9, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), TM_CHOICE_LO, 4, kCounterAirSize - 1, 12, 0, 9, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, 1, kCounterShieldSize - 1, 13, 0, 9, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldTiming), TM_CHOICE_LO, cpu::kShieldTimingFullMove, 1, 14, 0, 10, 0},
-            {kKindInt,    kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 0, 99, 15, 0, 10, 0},
-            {kKindMenu,   kFlagHideWhenDisabled, 0, 0, 0, P_COUNTER_POOL, 0xFF, 0, 10, 0},
-            {kKindMenu,   kFlagHideWhenDisabled, 0, 0, 0, P_ADVANCED_COUNTER, 0xFF, 0, 11, 0},
-            {kKindMenu,   kFlagHideWhenDisabled, 0, 0, 0, P_REVERSALS, 0xFF, 0, 12, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.adaptiveMode), TM_CHOICE_LO, cpu::kAdaptiveOff, 2, 16, 0, 13, 0},
-            {kKindToggle, kFlagHideWhenDisabled, TM_FIELD(cpu.options.autoLCancel), 0, 1, 1, 0xFF, 0, 10, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.shfflTiming), TM_CHOICE_LO, cpu::kShfflFramePerfect, 4, 17, 0, 6, 0},
-            // P_CPU_DEFENSE (32..38)
-            {kKindChoice, 0, TM_FIELD(cpu.options.infiniteShields), TM_CHOICE_LO, 1, 2, 18, 0, 1, 0},
-            {kKindInt,    kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldHealth), 0, 60, 60, 8, 0, 7, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.shieldAngle), TM_CHOICE_LO, 0, 4, 19, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(cpu.options.intangible), 0, 0, 1, 0xFF, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.grabEscape), TM_CHOICE_LO, 0, 3, 20, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.grabRelease), TM_CHOICE_LO, 0, 1, 21, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.clatterEscape), TM_CHOICE_LO, cpu::kMashNone, 3, 20, 0, 1, 0}
-        };
-        fillPageRows(kCpuOptions, buf, 39, kSpecs, kPs_cpu_main_names, kStrs, kExtra, kCbs, kGates);
-        kCpuOptions.count = 14;
-        kCpuDi.options = buf + 14;
-        kCpuDi.count = 6;
-        kCpuCounters.options = buf + 20;
-        kCpuCounters.count = 12;
-        kCpuDefense.options = buf + 32;
-        kCpuDefense.count = 7;
-        buf += 39;
-        initReversalPage(buf);
-        buf += 15;
-        initPoolPage(buf);
-    }
-
-    void detachCpuPages()
-    {
-        kTdiLabels = NULL;
-        kCounterGround = NULL;
-        kCounterAir = NULL;
-        kCounterShield = NULL;
-    }
-#else
+#ifndef __MWERKS__
 #define TM_POOL_BIT(cat, idx, def, name, gate)                                                                    \
     TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit | ::tm::ui::kFlagHideWhenDisabled,                           \
            TM_FIELD(cpuTables.poolBits[cat][(idx) >> 3]), (1 << ((idx) & 7)), 1, def, name, NULL, NULL, gate)
@@ -1121,8 +890,23 @@ namespace pages {
         TM_POOL_BIT(2, 27, 0, "Slot 6", poolCat2)
     };
 #undef TM_POOL_BIT
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kDiRows) + TM_COUNT(kCounterRows) + TM_COUNT(kDefenseRows)
+                         + TM_COUNT(kRevRows) + TM_COUNT(kPoolRows) == kCpuAllRowCount,
+                     cpu_all_row_count);
 
     extern const Page kCounterPool = TM_PAGE("Custom Pools", kPoolRows);
+#else
+#define TM_PAGE_GEN_CPU_OPTIONS
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_CPU_OPTIONS
+
+    void detachCpuPages()
+    {
+        kTdiLabels = NULL;
+        kCounterGround = NULL;
+        kCounterAir = NULL;
+        kCounterShield = NULL;
+    }
 #endif
 }
 }

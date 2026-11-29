@@ -23,30 +23,7 @@ namespace pages {
         return hasInputs() && r.manageCopyTo != r.manageSlot;
     }
 
-#ifdef __MWERKS__
-    extern Page kSlotManagement = {"Slot Management", NULL, 0, {0, 0, 0}};
-
-    void initSlotManagementPage(Option* buf)
-    {
-        static const u16 kStrs[2] = {kPs_sm_kPlayer, kPs_sm_kSlot};
-        static const void* const kExtra[1] = {record::g_deleteSlotLabel};
-        static void (*const kCbs[4])() = {
-            NULL, record::clearDeleteConfirm, record::deleteManagedSlotPressed, record::copyManagedSlot
-        };
-        static bool (*const kGates[4])() = {NULL, hasInputs, canCopySlot, record::positionsSaved};
-        static const RowSpec kSpecs[8] = {
-            {kKindChoice, 0, TM_FIELD(recording.manageSide), TM_CHOICE_LO, 0, 1, 0, 1, 0, 0},
-            {kKindChoice, 0, TM_FIELD(recording.manageSlot), TM_CHOICE_LO, 0, 5, 1, 1, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_ALTER_INPUTS, 0xFF, 0, 1, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xF0, 2, 1, 0},
-            {kKindChoice, 0, TM_FIELD(recording.manageCopyTo), TM_CHOICE_LO, 0, 5, 1, 0, 0, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xFF, 3, 2, 0},
-            {kKindMenu,   0, 0, 0, 0, P_HMN_CHANCES, 0xFF, 0, 3, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_CHANCES, 0xFF, 0, 3, 0}
-        };
-        fillPageRows(kSlotManagement, buf, 8, kSpecs, kPs_sm_names, kStrs, kExtra, kCbs, kGates);
-    }
-#else
+#ifndef __MWERKS__
     static const Option kRows[] = {
         TM_CHOICE("Player", recording.manageSide, kPlayer, 0, record::clearDeleteConfirm),
         TM_CHOICE("Slot", recording.manageSlot, kSlot, 0, record::clearDeleteConfirm),
@@ -58,8 +35,13 @@ namespace pages {
         TM_MENU_IF("P1 Slot Chances", P_HMN_CHANCES, record::positionsSaved),
         TM_MENU_IF("CPU Slot Chances", P_CPU_CHANCES, record::positionsSaved)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
 
     extern const Page kSlotManagement = TM_PAGE("Slot Management", kRows);
+#else
+#define TM_PAGE_GEN_SLOT_MANAGEMENT
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_SLOT_MANAGEMENT
 #endif
 }
 }
