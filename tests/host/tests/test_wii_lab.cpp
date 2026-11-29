@@ -107,6 +107,8 @@ namespace game {
         static Ledgedash l;
         return l;
     }
+    int comboDisplayCount(int) { return 0; }
+    void resetComboDisplay() {}
     void overlaysApply(bool, const OverlayConfig&) {}
     void overlaysClear() {}
     bool overlayShowsCollision(const Fighter*) { return false; }

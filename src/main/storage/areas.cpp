@@ -22,7 +22,8 @@ namespace storage {
     // added from them extends what is stored.
 #define TM_AREA(id, field, type) {id, 1, offsetof(Settings, field), offsetof(main::type, reserved), sizeof(main::type)}
     static const AreaDef kAreas[] = {
-        TM_AREA(kAreaGeneral, general, GeneralSettings),
+        {kAreaGeneral, 1, offsetof(Settings, general), sizeof(main::GeneralSettings),
+         sizeof(main::GeneralSettings)},
         TM_AREA(kAreaControls, controls, ControlSettings),
         {kAreaDisplay, 1, offsetof(Settings, display), sizeof(main::DisplaySettings),
          sizeof(main::DisplaySettings)},
@@ -80,7 +81,7 @@ namespace storage {
     };
 #undef TM_ROOM
     TM_STATIC_ASSERT(kAreaCount == 18, tm_areas_worst_case_counts_18_rows);
-    TM_STATIC_ASSERT(offsetof(main::GeneralSettings, reserved) == 15, tm_general_area_used_bytes);
+    TM_STATIC_ASSERT(sizeof(main::GeneralSettings) == 16, tm_general_area_used_bytes);
     TM_STATIC_ASSERT(sizeof(main::FighterMechanicsSettings) == 32, tm_fighter_mechanics_area_used_bytes);
     TM_STATIC_ASSERT(kSettingsFileWorst <= kSettingsFileCap, tm_settings_file_fits_its_cap);
 

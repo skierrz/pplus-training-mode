@@ -126,6 +126,7 @@ TABLES = {
     "kDisplayDesc": [
         "Show live dual-fighter frame strip and choose who sits on top.",
         "Show live multi-controller sticks, triggers, and buttons.",
+        "Show Brawl's top-left combo hit counter (default On in Combo Lab).",
         "Draw active attack hitboxes and hurtboxes on P1, CPU, or Both.",
         "Color active hitboxes by property or priority ID.",
         "Draw real-time launch trajectory, TDI, SDI, and ASDI vectors.",

@@ -94,7 +94,11 @@ namespace {
 #define techniqueState eb_techniqueState
 #define lastLedgedash eb_lastLedgedash
 #define lastLedgedashEvent eb_lastLedgedashEvent
+#define comboDisplayCount eb_comboDisplayCount
+#define resetComboDisplay eb_resetComboDisplay
 #include "main/game/techniques.cpp"
+#undef resetComboDisplay
+#undef comboDisplayCount
 #undef lastLedgedashEvent
 #undef lastLedgedash
 #undef techniqueState

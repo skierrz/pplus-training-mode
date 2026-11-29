@@ -1,5 +1,9 @@
 #include "main/ui/match_hud.h"
 
+#ifdef __MWERKS__
+#include <gf/gf_heap_manager.h>
+#endif
+
 #include "main/services.h"
 #include "main/ui/pages/scenarios.h"
 #include "shared/drill_session.h"
@@ -14,6 +18,7 @@ namespace ui {
     enum {
         kIfMngr = 0x805A02D0,
         kMngrKind = 0x4,     // 5 in a Training match (0x800DB944: info_training)
+        kMngrResFile = 0x1C, // nw4r::g3d::ResFile for info_training.pac file 30 (0x800DBB38)
         kMngrCentre = 0x44,
         kMngrPlayers = 0x4C, // IfPlayer* [4] (0x809625D4-0x809625EC)
         kMngrPlayerSlots = 0x68, // u8 slot[4] mapping playerNo -> IfPlayer index
@@ -33,22 +38,34 @@ namespace ui {
         kMtitleObj = 0x40,   // MuObject* InfMtitle_TopN (0x800DE698)
         kReadyObj = 0x44,    // MuObject* InfReady_TopN (0x800DE64C)
         kGoObj = 0x48,       // MuObject* InfGo_TopN (0x800DE8E4)
+        kKumiteSlot75 = 0x13C, // MuObject* InfKumite0000_TopN (316(centre), 0x800DD85C)
         kMuObjScnMdl = 0x10, // ScnMdl* inside MuObject (0x800DE66C)
         kTimerMdl = 0x154,   // made for every match (0x800DD738-54)
+        kKumiteMdl = 0x160,  // ScnMdl* for InfKumite top-left counter (352(centre), 0x800DD874)
         kGoFollows = 0x16C,  // u8 flag: transition from Ready -> GO! (0x800DE760)
         kMdlParent = 0x4,    // non-zero while in a group (0x800DDD6C, 0x800DE20C)
         kGroupRemove = 0x3C, // the group's vtable: take a model out (0x800DDD8C, 0x800DF510)
+        kKumiteTable = 0x80408658,      // 2-entry model table: InfKumite0000/0001_TopN
+        kCentreLoadModels = 0x800DD960, // (centre, table, count, resFileObj)
+        kScnMdlConstruct = 0x801B4AF4,  // (allocator, 0, 4, resMdl)
         kTimerSetup = 0x800DDB54, // (centre); allocates nothing
-        kSetTime = 0x800DDCF8     // (centre, frames)
+        kSetTime = 0x800DDCF8,    // (centre, frames)
+        kSetKumite = 0x800DF4AC   // (centre, count)
     };
 
     typedef void (*CentreFn)(void* centre);
     typedef void (*CentreValueFn)(void* centre, s32 value);
+    typedef void (*CentreLoadFn)(void* centre, const void* table, s32 count, void* resFileObj);
+    typedef void* (*ScnMdlConstructFn)(void* alloc, u32 zero, u32 unk4, void* resMdl);
     typedef void (*RemoveFn)(void* group, void* model);
 
     // Asked for since the last render call.
     static bool s_wantTimer = false;
     static s32 s_frames = 0;
+    static bool s_wantCounter = false;
+    static s32 s_counterCount = 0;
+    static s32 s_lastCounterCount = -1;
+    static bool s_kumiteUnavailable = false;
     static u8 s_wantHideMask = 0;
     static u8 s_hiddenMask = 0;
 
@@ -228,10 +245,146 @@ namespace ui {
         }
     }
 
+#ifdef __MWERKS__
+    // Linear NW4R BRRES ResDic scan (guarding against custom info_training.pac
+    // missing InfKumite models, since 0x800DD960 dereferences MuObject::create unchecked).
+    static u8* findBrresDictEntry(u8* dict, const char* name, u32 maxEntries)
+    {
+        if (!game::isRam(dict))
+        {
+            return NULL;
+        }
+        u32 num = game::wordAt(dict, 4u);
+        if (num == 0u || num > maxEntries)
+        {
+            return NULL;
+        }
+        for (u32 i = 1u; i <= num; i++)
+        {
+            u32 off = 8u + i * 16u;
+            s32 strOff = static_cast<s32>(game::wordAt(dict, off + 8u));
+            s32 datOff = static_cast<s32>(game::wordAt(dict, off + 12u));
+            if (strOff <= 0 || datOff <= 0)
+            {
+                continue;
+            }
+            const char* entryName = reinterpret_cast<const char*>(dict + strOff);
+            if (game::isRam(entryName) && game::sameString(entryName, name))
+            {
+                return dict + datOff;
+            }
+        }
+        return NULL;
+    }
+
+    static bool resFileHasKumiteModels(u8* manager)
+    {
+        u8* resFileData = reinterpret_cast<u8*>(game::wordAt(manager, kMngrResFile));
+        if (!game::isRam(resFileData) || game::wordAt(resFileData, 0u) != 0x62726573u) // "bres"
+        {
+            return false;
+        }
+        u32 hdrSize = game::wordAt(resFileData, 0x0Cu) >> 16;
+        if (hdrSize < 16u || hdrSize > 64u || game::wordAt(resFileData, hdrSize) != 0x726F6F74u) // "root"
+        {
+            return false;
+        }
+        u8* modelsDict = findBrresDictEntry(resFileData + hdrSize + 8u, "3DModels(NW4R)", 32u);
+        return findBrresDictEntry(modelsDict, "InfKumite0000_TopN", 256u) != NULL
+               && findBrresDictEntry(modelsDict, "InfKumite0001_TopN", 256u) != NULL;
+    }
+
+    // Mirrors IfCenter::init (0x800DD848-874) once per Training match. Heap 40
+    // holds ~468 KiB free; IfCenter::~IfCenter (0x800DE290) frees slots 0..80
+    // and centre+0x154..+0x160 automatically on match exit.
+    static bool ensureKumiteCounter(u8* manager, u8* centre)
+    {
+        if (game::isRam(reinterpret_cast<void*>(game::wordAt(centre, kKumiteMdl))))
+        {
+            return true;
+        }
+        if (s_kumiteUnavailable || game::wordAt(centre, kKumiteSlot75) != 0u)
+        {
+            return false;
+        }
+        if (!resFileHasKumiteModels(manager))
+        {
+            s_kumiteUnavailable = true;
+            TM_LOG("match hud: InfKumite models missing in info_training.pac; combo counter unavailable\n");
+            return false;
+        }
+        void* resFileObj = manager + kMngrResFile;
+        reinterpret_cast<CentreLoadFn>(kCentreLoadModels)(
+            centre, reinterpret_cast<const void*>(kKumiteTable), 2, resFileObj);
+        u8* slot75 = reinterpret_cast<u8*>(game::wordAt(centre, kKumiteSlot75));
+        if (!game::isRam(slot75))
+        {
+            s_kumiteUnavailable = true;
+            return false;
+        }
+        void* resMdl = reinterpret_cast<void*>(game::wordAt(slot75, kMuObjScnMdl));
+        MEMAllocator* alloc40 = gfHeapManager::getMEMAllocator(static_cast<Heaps::HeapType>(40));
+        if (!game::isRam(resMdl) || !game::isRam(alloc40))
+        {
+            s_kumiteUnavailable = true;
+            return false;
+        }
+        void* scnMdl = reinterpret_cast<ScnMdlConstructFn>(kScnMdlConstruct)(alloc40, 0u, 4u, resMdl);
+        if (!game::isRam(scnMdl))
+        {
+            s_kumiteUnavailable = true;
+            return false;
+        }
+        *reinterpret_cast<void**>(centre + kKumiteMdl) = scnMdl;
+        s_lastCounterCount = -1;
+        TM_LOG("match hud: InfKumite counter created (centre %08x mdl %08x)\n", centre, scnMdl);
+        return true;
+    }
+
+    static void applyComboCounter(u8* manager, u8* centre)
+    {
+        if (s_wantCounter)
+        {
+            if (!ensureKumiteCounter(manager, centre))
+            {
+                return;
+            }
+            s32 val = s_counterCount < 0 ? 0 : (s_counterCount > 9999 ? 9999 : s_counterCount);
+            void* mdl = reinterpret_cast<void*>(game::wordAt(centre, kKumiteMdl));
+            bool attached = game::isRam(mdl) && game::wordAt(mdl, kMdlParent) != 0u;
+            if (!attached || val != s_lastCounterCount)
+            {
+                reinterpret_cast<CentreValueFn>(kSetKumite)(centre, val);
+                s_lastCounterCount = val;
+            }
+        }
+        else
+        {
+            void* mdl = reinterpret_cast<void*>(game::wordAt(centre, kKumiteMdl));
+            if (game::isRam(mdl) && game::wordAt(mdl, kMdlParent) != 0u)
+            {
+                removeFrom(centre, kGroup, kKumiteMdl);
+            }
+            s_lastCounterCount = -1;
+        }
+    }
+#endif
+
     void showMatchTimer(s32 frames)
     {
         s_wantTimer = true;
         s_frames = frames;
+    }
+
+    void showComboCounter(s32 count)
+    {
+        s_wantCounter = true;
+        s_counterCount = count;
+    }
+
+    void matchHudResetCounterCache()
+    {
+        s_lastCounterCount = -1;
     }
 
 #ifdef TM_MODULE_MAIN
@@ -256,6 +409,8 @@ namespace ui {
         if (anyCentre != s_seenCentre)
         {
             s_seenCentre = anyCentre;
+            s_lastCounterCount = -1;
+            s_kumiteUnavailable = false;
 #ifdef __MWERKS__
             s_loggedReadySuppress = false;
 #endif
@@ -273,6 +428,8 @@ namespace ui {
         {
             s_centre = centre;
             s_firstFlags = game::byteAt(centre, kFlags);
+            s_lastCounterCount = -1;
+            s_kumiteUnavailable = false;
             TM_LOG("match hud: centre %08x, flags %02x%s\n", centre, s_firstFlags,
                    (s_firstFlags & kTimerOn) ? ": the game's own timer is on, left alone" : "");
         }
@@ -280,6 +437,10 @@ namespace ui {
         if (centre != NULL)
         {
             applyTimer(centre);
+            if (manager != NULL)
+            {
+                applyComboCounter(manager, centre);
+            }
         }
 #else
         (void)m;
@@ -304,6 +465,7 @@ namespace ui {
             s_hiddenMask = 0;
         }
         s_wantTimer = false;
+        s_wantCounter = false;
         s_wantHideMask = 0;
     }
 }

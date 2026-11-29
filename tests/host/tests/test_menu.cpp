@@ -614,23 +614,26 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(resetData.options[2].name, "Reset All P+TMM Data") == 0);
 
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 10);
+    REQUIRE(disp.count == 11);
     CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
     CHECK(strcmp(disp.options[1].name, "Input Viewer") == 0);
-    CHECK(strcmp(disp.options[2].name, "Hitboxes") == 0);
-    CHECK(strcmp(disp.options[3].name, "Hitbox Colors") == 0);
-    CHECK((disp.options[3].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[4].name, "DI Display") == 0);
-    CHECK(strcmp(disp.options[5].name, "DI Vector") == 0);
-    CHECK((disp.options[5].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[6].name, "Boxes & Heatmap") == 0);
-    CHECK_EQ(ui::pages::P_COLLISION, disp.options[6].max);
-    CHECK(strcmp(disp.options[7].name, "Overlays & Meters") == 0);
-    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[7].max);
-    CHECK(strcmp(disp.options[8].name, "Theme") == 0);
-    CHECK_EQ(ui::pages::P_THEME, disp.options[8].max);
-    CHECK(strcmp(disp.options[9].name, "Lab Debug") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[9].max);
+    CHECK(strcmp(disp.options[2].name, "Combo Counter") == 0);
+    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[2].kind));
+    CHECK_EQ(0, static_cast<int>(disp.options[2].def));
+    CHECK(strcmp(disp.options[3].name, "Hitboxes") == 0);
+    CHECK(strcmp(disp.options[4].name, "Hitbox Colors") == 0);
+    CHECK((disp.options[4].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[5].name, "DI Display") == 0);
+    CHECK(strcmp(disp.options[6].name, "DI Vector") == 0);
+    CHECK((disp.options[6].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[7].name, "Boxes & Heatmap") == 0);
+    CHECK_EQ(ui::pages::P_COLLISION, disp.options[7].max);
+    CHECK(strcmp(disp.options[8].name, "Overlays & Meters") == 0);
+    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[8].max);
+    CHECK(strcmp(disp.options[9].name, "Theme") == 0);
+    CHECK_EQ(ui::pages::P_THEME, disp.options[9].max);
+    CHECK(strcmp(disp.options[10].name, "Lab Debug") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[10].max);
 
     const ui::Page& coll = ui::pages::kCollision;
     REQUIRE(coll.count == 6);
@@ -1611,19 +1614,19 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    // Row 0 Frame Meter -> 1 Input Viewer -> 2 Hitboxes -> 4 DI Display -> 6 Boxes & Heatmap -> 7 Overlays & Meters -> 8 Theme -> 9 Lab Debug
-    static const int kDispCompact[] = {0, 1, 2, 4, 6, 7, 8, 9};
+    // Row 0 Frame Meter -> 1 Input Viewer -> 2 Combo Counter -> 3 Hitboxes -> 5 DI Display -> 7 Boxes & Heatmap -> 8 Overlays & Meters -> 9 Theme -> 10 Lab Debug
+    static const int kDispCompact[] = {0, 1, 2, 3, 5, 7, 8, 9, 10};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
-    for (int i = 1; i < 8; i++)
+    for (int i = 1; i < 9; i++)
     {
         ui::menuStep(menu, st, inDown);
         CHECK_EQ(kDispCompact[i], static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     }
-    // Enable Hitboxes -> row 3 (Hitbox Colors) becomes reachable right under Hitboxes!
+    // Enable Hitboxes -> row 4 (Hitbox Colors) becomes reachable right under Hitboxes!
     main::settings().display.hitboxes = 1;
-    st.cursor[ui::pages::P_DISPLAY] = 2;
+    st.cursor[ui::pages::P_DISPLAY] = 3;
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(3, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    CHECK_EQ(4, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
 
     const u8 collPath[] = {ui::pages::P_DISPLAY, ui::pages::P_COLLISION};
     REQUIRE(ui::menuJump(menu, st, collPath, 2));
@@ -1980,8 +1983,8 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    static const char* const kExpectedDisp[8] = {
-        "Frame Meter", "Input Viewer", "Hitboxes", "DI Display",
+    static const char* const kExpectedDisp[9] = {
+        "Frame Meter", "Input Viewer", "Combo Counter", "Hitboxes", "DI Display",
         "Boxes & Heatmap", "Overlays & Meters", "Theme", "Lab Debug"
     };
     const ui::Page& disp = ui::pages::kDisplayOptions;
@@ -1992,12 +1995,12 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
                       && disp.options[i].enabled != NULL && !disp.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(vis < 8);
+            REQUIRE(vis < 9);
             CHECK(strcmp(disp.options[i].name, kExpectedDisp[vis]) == 0);
             vis++;
         }
     }
-    CHECK_EQ(8, vis);
+    CHECK_EQ(9, vis);
 
     // Display > Boxes & Heatmap exposes 3 default visible collision rows (Heatmap children stay hidden).
     static const char* const kExpectedColl[3] = {"Hitbox Heatmap", "Grab / Tether Boxes", "Stage Collision"};
@@ -2794,11 +2797,11 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(rowPillIsGreen(4)); // DI Vector = Live Stick (vis row 4 when Hitboxes Off, DI Display On)
+    CHECK(rowPillIsGreen(5)); // DI Vector = Live Stick (vis row 5 when Hitboxes Off, DI Display On)
     main::settings().display.diVectorMode = main::kDiVectorNone;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(!rowPillIsGreen(4)); // DI Vector = No DI (neutral)
+    CHECK(!rowPillIsGreen(5)); // DI Vector = No DI (neutral)
 
     // 8. CPU Trajectory DI: active DI (Random/In) highlights; None is neutral; X Reset still tracks def (Random=0).
     main::resetSettings();

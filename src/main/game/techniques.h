@@ -65,7 +65,8 @@ namespace game {
         u8 flag;    // wavedash: short hop; L-cancel: success; Act OoLag: autocancel;
                     // Act OoAirborne: kAir*; boost grab: up smash; item throw:
                     // out of an airdodge; GALINT: the hang gave no
-                    // intangibility; dashback and powershield: the enums above
+                    // intangibility; dashback and powershield: the enums above;
+                    // combo: 0 live, 1 ended
         s16 frame;  // the timing (1 = the earliest possible), or kNoValue
         s16 a, b;   // L-cancel: successes, landings; combo: hits, damage; SDI: shifts, inputs;
                     // wavedash: jump button frames; dashback: successes, tries;
@@ -122,6 +123,10 @@ namespace game {
     const Ledgedash& lastLedgedash();
     // Ledgedash of the fighter that last emitted kTechGalint (human or CPU).
     const Ledgedash& lastLedgedashEvent();
+    // Live or last held combo hit count for player 0..3 (0 after reset).
+    int comboDisplayCount(int player);
+    // Clears held combo counts and breaks active combo tracking.
+    void resetComboDisplay();
 
     // Maps a fighter status kind to its Ledgedash HUD cell type.
     // Includes kStatusFly (0x0D) alongside kStatusJumpAerial (0x0C) for

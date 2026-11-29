@@ -38,7 +38,7 @@ namespace osdQuick {
     using storage::SettingsHead;
 
     enum {
-        kGeneralUsed = offsetof(GeneralSettings, reserved),
+        kGeneralUsed = sizeof(GeneralSettings),
         kDisplayUsed = sizeof(DisplaySettings),
         kOsdUsed = sizeof(OsdSettings),
         kOsdPresetsUsed = offsetof(OsdPresetsSettings, reserved),
@@ -50,7 +50,7 @@ namespace osdQuick {
         kRepeatStart = ui::style::kRepeatStart,
         kRepeatEvery = ui::style::kRepeatEvery
     };
-    TM_STATIC_ASSERT(kGeneralUsed == 15, tm_osd_quick_general_used_bytes);
+    TM_STATIC_ASSERT(kGeneralUsed == 16, tm_osd_quick_general_used_bytes);
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
     TM_STATIC_ASSERT(kOsdPresetsUsed == 12, tm_osd_quick_presets_used_bytes);
 

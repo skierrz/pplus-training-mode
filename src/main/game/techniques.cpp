@@ -140,7 +140,12 @@ namespace game {
         u8 comboHits;
         s8 comboAttacker;
         bool comboBroken;
+        bool comboInGrab;
+        s16 comboMoveStatus;
+        s32 comboMoveStart;
+        s32 comboMoveMotion;
         float comboStart;
+        float comboGrabStart;
         // SDI (as the defender).
         bool sdiOn;
         u8 sdiInputs, sdiShifts;
@@ -164,6 +169,7 @@ namespace game {
         TechniqueState state[kMaxTracked];
         Ledgedash ledge;      // human player only (Ledgedash HUD)
         Ledgedash ledgeEvent; // last kTechGalint emitter (human or CPU)
+        u16 comboDisplay[4];
     };
 
     static TechniqueNet* s_net = NULL;
@@ -181,6 +187,9 @@ namespace game {
         w.dbSince = w.press = w.dashAttack = w.dodge = kNoFrame;
         w.comboAttacker = -1;
         w.comboBroken = true;
+        w.comboMoveStatus = -1;
+        w.comboMoveStart = kNoFrame;
+        w.comboMoveMotion = -1;
         w.sdiRegion = -1;
         w.ledgeLeft = kNoFrame;
         w.lastIntangible = kNoFrame;
@@ -218,6 +227,7 @@ namespace game {
             s_net->ledge.count = 0;
             s_net->ledgeEvent.done = kNoFrame;
             s_net->ledgeEvent.count = 0;
+            memset(s_net->comboDisplay, 0, sizeof(s_net->comboDisplay));
         }
         s_emptyLedge.done = kNoFrame;
         s_emptyLedge.count = 0;
@@ -242,6 +252,33 @@ namespace game {
     const Ledgedash& lastLedgedashEvent()
     {
         return s_net != NULL ? s_net->ledgeEvent : s_emptyLedge;
+    }
+
+    int comboDisplayCount(int player)
+    {
+        return (s_net != NULL && player >= 0 && player < 4) ? static_cast<int>(s_net->comboDisplay[player]) : 0;
+    }
+
+    void resetComboDisplay()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        memset(s_net->comboDisplay, 0, sizeof(s_net->comboDisplay));
+        for (int i = 0; i < kMaxTracked; i++)
+        {
+            Watch& w = s_net->watch[i];
+            w.comboHits = 0;
+            w.comboAttacker = -1;
+            w.comboBroken = true;
+            w.comboMoveStatus = -1;
+            w.comboMoveStart = kNoFrame;
+            w.comboMoveMotion = -1;
+            w.comboInGrab = false;
+            w.comboStart = 0.0f;
+            w.comboGrabStart = 0.0f;
+        }
     }
 
 #ifdef __MWERKS__
@@ -917,14 +954,98 @@ namespace game {
              (w.grabStart - b.clatter) / game::i2f(static_cast<int>(w.grabFrames)));
     }
 
-    static void combo(Watch& w, const Tracked& t, int i)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool comboVulnerableStatus(int s)
     {
-        if (t.cur.actionable && t.cur.hitstun == 0 && t.cur.hitlag == 0)
+        if (s >= 0x107 && s <= 0x109)
         {
+            return true;
+        }
+        if (s < 0x3D || s > 0xF1)
+        {
+            return false;
+        }
+        // Pairs of [lo, hi] Fighter::Status::Kind values in which a defender
+        // remains in an active combo sequence even when hitstun/hitlag is 0:
+        // grab hold (0x3D..0x3F), thrown/damage/down/getup/stun/tech (0x42..0x64),
+        // footstool/missfoot/slip (0x6E..0x70, 0x7E, 0x89..0x91),
+        // bury/ice/command grabs/special throws (0xC7..0xD4, 0xD6..0xDB, 0xE6..0xEC, 0xEE, 0xF1).
+        static const u8 kRanges[] = {
+            0x3D, 0x3F, 0x42, 0x64, 0x6E, 0x70, 0x7E, 0x7E, 0x89, 0x91,
+            0xC7, 0xD4, 0xD6, 0xDB, 0xE6, 0xEC, 0xEE, 0xEE, 0xF1, 0xF1
+        };
+        for (u32 k = 0; k < sizeof(kRanges); k += 2)
+        {
+            if (s >= kRanges[k] && s <= kRanges[k + 1])
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool comboGrabHoldStatus(int s)
+    {
+        return (s >= 0x3D && s <= 0x3F) || (s >= 0x107 && s <= 0x109);
+    }
+
+    static bool comboDedupMoveStatus(int s)
+    {
+        return (s >= kStatusAttack && s <= kStatusAttackAirFirst) || (s >= kStatusSpecialN && s < kStatusFinal);
+    }
+
+    static void clearComboMove(Watch& w)
+    {
+        w.comboMoveStatus = -1;
+        w.comboMoveStart = kNoFrame;
+        w.comboMoveMotion = -1;
+    }
+
+    static void emitCombo(int attacker, u8 hits, float startDmg, float endDmg, int flag)
+    {
+        if (hits < 2)
+        {
+            return;
+        }
+        const Tracked* a = tracked(attacker);
+        if (a == NULL)
+        {
+            return;
+        }
+        int dealt = game::f2i(endDmg) - game::f2i(startDmg);
+        if (dealt < 0)
+        {
+            dealt = 0;
+        }
+        emit(kTechCombo, *a, attacker, kNoValue, flag, hits, dealt, 0.0f);
+    }
+
+    static void combo(Watch& w, const Tracked& t)
+    {
+        bool dead = outOfPlay(t.cur.status, true);
+        bool vuln = !dead && (t.cur.hitstun > 0 || t.cur.hitlag > 0 || comboVulnerableStatus(t.cur.status));
+        if (!w.comboBroken && (dead || (!vuln && t.cur.actionable != 0)))
+        {
+            emitCombo(w.comboAttacker, w.comboHits, w.comboStart, w.damage, 1);
             w.comboBroken = true;
+            w.comboHits = 0;
+            w.comboAttacker = -1;
+            clearComboMove(w);
+        }
+        bool inGrab = comboGrabHoldStatus(t.cur.status);
+        if (inGrab && !w.comboInGrab)
+        {
+            w.comboInGrab = true;
+            w.comboGrabStart = w.prevDamage;
         }
         if (!t.cur.hitReceived || t.cur.shieldReceived)
         {
+            if (!inGrab && t.cur.status != 0x42)
+            {
+                w.comboInGrab = false;
+            }
             return;
         }
         // Slide-off from grounded Damage (0x43) to DamageAir (0x44) emits a
@@ -944,31 +1065,76 @@ namespace game {
             }
             if (slideOffOnly)
             {
+                if (!inGrab && t.cur.status != 0x42)
+                {
+                    w.comboInGrab = false;
+                }
                 return;
             }
         }
         int attacker = t.lastReceived.other;
+        const Tracked* a = tracked(attacker);
+        // Pummels (CaptureDamage / Catch_Attack) and mid-grab hitboxes accumulate
+        // damage without incrementing the combo hit count.
+        if (inGrab || (a != NULL && a->cur.status == 0x3A))
+        {
+            if (!w.comboBroken && attacker == w.comboAttacker && w.damage > w.prevDamage)
+            {
+                emitCombo(attacker, w.comboHits, w.comboStart, w.damage, 0);
+            }
+            return;
+        }
         if (w.comboBroken || attacker != w.comboAttacker)
         {
+            if (!w.comboBroken)
+            {
+                emitCombo(w.comboAttacker, w.comboHits, w.comboStart, w.prevDamage, 1);
+            }
             w.comboHits = 0;
-            w.comboStart = w.prevDamage;
+            w.comboStart = w.comboInGrab ? w.comboGrabStart : w.prevDamage;
             w.comboAttacker = static_cast<s8>(attacker);
+            clearComboMove(w);
         }
+        w.comboInGrab = false;
         w.comboBroken = false;
+        bool dedupEligible = a != NULL && t.lastReceived.how == kByInflict && comboDedupMoveStatus(a->cur.status);
+        s32 aMotion = (dedupEligible && attacker >= 0 && attacker < kMaxTracked && s_net->watch[attacker].valid)
+                          ? s_net->watch[attacker].body.motionKind
+                          : -1;
+        bool sameMove = dedupEligible && a->cur.status == w.comboMoveStatus && a->statusStart == w.comboMoveStart
+                        && aMotion == w.comboMoveMotion;
         // Brawl applies at most one hit per frame (soDamageModuleImpl::check
-        // 0x80767CE0); count +1 per hit frame so same-frame damage status
-        // chains (e.g. DownDamage -> DamageFly) never double-count.
-        if (w.comboHits < 255)
+        // 0x80767CE0); count +1 per distinct move instance so multi-hit moves
+        // and same-frame damage status chains never over-count.
+        if (!sameMove)
         {
-            w.comboHits++;
+            if (w.comboHits < 255)
+            {
+                w.comboHits++;
+            }
+            if (dedupEligible)
+            {
+                w.comboMoveStatus = a->cur.status;
+                w.comboMoveStart = a->statusStart;
+                w.comboMoveMotion = aMotion;
+            }
+            else
+            {
+                clearComboMove(w);
+            }
+            if (a != NULL && a->playerNo >= 0 && a->playerNo < 4)
+            {
+                s_net->comboDisplay[a->playerNo] = w.comboHits;
+            }
         }
-        const Tracked* a = tracked(attacker);
-        if (w.comboHits >= 2 && a != NULL)
+        if (!sameMove || w.damage > w.prevDamage)
         {
-            int dealt = game::f2i(w.damage) - game::f2i(w.comboStart);
-            emit(kTechCombo, *a, attacker, kNoValue, 0, w.comboHits, dealt, 0.0f);
+            emitCombo(attacker, w.comboHits, w.comboStart, w.damage, 0);
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void sdi(Watch& w, const Tracked& t, int i)
     {
@@ -1198,8 +1364,13 @@ namespace game {
         s32 f = trackerFrame();
         FighterRef refs[kMaxFighters];
         int n = listFighters(refs, kMaxFighters);
+        const Tracked* trackedSlots[kMaxTracked];
+        // Pass 1: validate slots and read Body + damage for every tracked
+        // fighter so cross-slot lookups (e.g. attacker motionKind in combo())
+        // always see current-frame values regardless of slot order.
         for (int i = 0; i < kMaxTracked; i++)
         {
+            trackedSlots[i] = NULL;
             const Tracked* t = tracked(i);
             Watch& w = s_net->watch[i];
             TechniqueState& st = s_net->state[i];
@@ -1223,9 +1394,23 @@ namespace game {
             body.vy = first ? 0.0f : body.y - w.body.y;
             w.prevBody = first ? body : w.body;
             w.body = body;
-            w.prevDamage = first ? entryDamage(t->entryId, refs, n) : w.damage;
-            w.damage = entryDamage(t->entryId, refs, n);
+            float dmg = entryDamage(t->entryId, refs, n);
+            w.prevDamage = first ? dmg : w.damage;
+            w.damage = dmg;
             w.valid = true;
+            st.valid = true;
+            st.body = body;
+            trackedSlots[i] = t;
+        }
+        // Pass 2: run per-fighter technique detectors and update state.
+        for (int i = 0; i < kMaxTracked; i++)
+        {
+            const Tracked* t = trackedSlots[i];
+            if (t == NULL)
+            {
+                continue;
+            }
+            Watch& w = s_net->watch[i];
             // Technique OSDs skip the Ice Climbers' partner so Nana does not
             // double-post onto Popo's stack or overwrite his counters.
             if (!t->partner)
@@ -1237,13 +1422,11 @@ namespace game {
                 fastfall(w, *t, i, f);
                 airborne(w, *t, i, f);
                 ground(w, *t, i, f);
-                combo(w, *t, i);
+                combo(w, *t);
                 sdi(w, *t, i);
                 ledge(w, *t, i, f);
             }
-            st.valid = true;
-            st.body = body;
-            st.missedLCancel = w.lcMissed;
+            s_net->state[i].missedLCancel = w.lcMissed;
         }
     }
 }
