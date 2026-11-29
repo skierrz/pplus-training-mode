@@ -9,6 +9,7 @@
 #include "main/record/record.h"
 #include "main/settings.h"
 #include "main/ui/pages/pages.h"
+#include "main/ui/suggested_osds.h"
 
 // Live right-aligned value summaries for Lab Menu submenu rows (extra module ->
 // ExtraHooks::submenuSummary), keeping every string <= 15 chars so Rail & Tabs
@@ -45,19 +46,7 @@ namespace extra {
 
         int countOsdToggles(const main::Settings& s)
         {
-            const main::OsdSettings& o = s.osd;
-            const u8 flags[20] = {
-                o.wavedash, o.lCancel, o.ledgedashInfo, o.actOos, o.frameAdvantage, o.frameAdvantageOnHit,
-                o.dashback, o.powershield, o.actOoLag, o.actOoAirborne, o.actOoHitstun, o.jumpCancel,
-                o.fastfall, o.boostGrab, o.sdi, o.lockoutTimers, o.comboCounter, o.grabBreakout,
-                o.itemThrow, s.cpu.options.techTrackerOsd
-            };
-            int n = 0;
-            for (int i = 0; i < 20; i++)
-            {
-                if (flags[i] != 0) n++;
-            }
-            return n;
+            return countBits32(ui::activeEffectiveOsdMask(s));
         }
 
         int countOverlayActive(const main::OverlaySettings& ov)

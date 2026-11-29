@@ -12,7 +12,7 @@ struct gfPadStatus;
 namespace tm {
 namespace iface {
     enum {
-        kVersion = 5,
+        kVersion = 6,
         kModuleMagic = 0x544D4D44, // "TMMD"
         // Module kinds, as tagged in the packed file's module table.
         kKindMatch = 0x4D544348, // "MTCH": loaded for match scenes
@@ -24,7 +24,7 @@ namespace iface {
         // it through what it registers (main/extra.h).
         kKindExtra = 0x58545241,
         // Bytes in the stub's settings block (see Services::settings).
-        kSettingsBlockSize = 768,
+        kSettingsBlockSize = 1024,
         // gfPadStatus records handed to Callbacks::pads: GameCube ports 1-4,
         // then Wii remotes 1-4, as gfPadSystem lays them out.
         kPadCount = 8

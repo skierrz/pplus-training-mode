@@ -154,7 +154,9 @@ namespace main {
         kScenarioPracticeChanged,
         kScenarioStartSnakeDrill,
         kScenarioStartFloatDjcDrill,
-        kScenarioStopDrill
+        kScenarioStopDrill,
+        kScenarioResetScenarioSettings,
+        kScenarioResetDrillSettings
     };
 
     // What the match module asks of the Character RNG / Fighter Mechanics code.

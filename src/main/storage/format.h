@@ -20,7 +20,7 @@ namespace storage {
         // The largest settings file read or written, and the size of the
         // buffers it is built and read in (settings_file.cpp). areas.cpp
         // checks at build time that the largest file it can write fits.
-        kSettingsFileCap = 768
+        kSettingsFileCap = 1024
     };
 
     struct FileHeader {

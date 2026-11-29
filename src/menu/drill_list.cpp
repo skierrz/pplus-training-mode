@@ -116,7 +116,7 @@ namespace list {
             },
             "Any Fighter",
             "Any Stage",
-            "Press Start in-match for Lab Menu"
+            ""
         },
         {
             "L-Cancel",
@@ -1520,7 +1520,7 @@ namespace list {
     }
 
 #pragma dont_inline on
-    static void drawDetailsCard()
+    static void drawDetailsCard(u32 type)
     {
         float left = cx(kCardLeft);
         float right = cx(kCardRight);
@@ -1618,7 +1618,57 @@ namespace list {
         {
             bestSlot = drills::scenarioBestSlot(static_cast<u8>(row.targetId & 0x7Fu));
         }
-        if (bestSlot >= 0)
+        if (row.kind == kRowLab)
+        {
+            float div1Y = 282.0f;
+            gfx::fillRect(contentX, div1Y, contentW, kFibHair, kRowEdge);
+
+            char osdBuf[16];
+            bool osdOn = osdQuick::osdSummaryText(osdBuf, sizeof(osdBuf));
+            u16 maxCombo = drills::getOverallBest(&session(), drills::kBestSlotMaxCombo);
+            char comboBuf[16];
+            if (maxCombo == 0)
+            {
+                snprintf(comboBuf, sizeof(comboBuf), "--");
+            }
+            else
+            {
+                snprintf(comboBuf, sizeof(comboBuf), "%u", static_cast<unsigned>(maxCombo));
+            }
+
+            float colSepX = contentX + contentW * 0.56f;
+            float col1W = (colSepX - contentX) - w(8.0f);
+            float col2X = colSepX + w(12.0f);
+            float col2W = (contentX + contentW) - col2X;
+            float valScale = scaleForCap(kTypeBody);
+            float eyeY = textYForCap(294.0f, metaScale);
+            float valY = textYForCap(309.0f, valScale);
+
+            gfx::text(contentX, eyeY, "Lab OSDs", kCardMuted, metaScale);
+            float osdW = gfx::textWidth(osdBuf, valScale);
+            float osdSx = (osdW > col1W && osdW > 0.0f) ? valScale * col1W / osdW : valScale;
+            gfx::text(contentX, valY, osdBuf, osdOn ? kLabTealTop : kCardMuted, osdSx, valScale);
+
+            gfx::fillRect(colSepX, 294.0f, w(kFibHair), 28.0f, kRowEdge);
+
+            gfx::text(col2X, eyeY, "Max Combos", kCardMuted, metaScale);
+            float cbW = boldWidth(comboBuf, valScale);
+            float cbSx = (cbW > col2W && cbW > 0.0f) ? valScale * col2W / cbW : valScale;
+            boldText(col2X, valY, comboBuf, maxCombo > 0 ? kLabFocusGold : kCardMuted, cbSx, valScale);
+
+            gfx::fillRect(contentX, 334.0f, contentW, kFibHair, kRowEdge);
+
+            if (!s_starting)
+            {
+                const bool isGcc = (type == gfPadType::GCC);
+                const bool isSideWii = (type == gfPadType::WIIMOTE);
+                drawFooterBadge(contentX, 354.0f, 16.0f, isGcc ? "Start" : "+", "Lab Menu", kBtnLight,
+                                static_cast<u8>((!isGcc ? kBadgeRound : 0) | kBadgeTightGap), kCardBody);
+                drawFooterBadge(contentX, 376.0f, 16.0f, isSideWii ? "- + D-Pad" : "D-Pad L/R", "Save / Load State",
+                                kBtnTeal, kBadgeTightGap, kCardBody);
+            }
+        }
+        else if (bestSlot >= 0)
         {
             u16 best = drills::getOverallBest(&session(), bestSlot);
             char bestText[16];
@@ -1662,66 +1712,25 @@ namespace list {
         gfx::fillGradV(0.0f, kStripTop, 640.0f, kStripH, kLabFooterTopCol, kLabFooterBotCol);
         gfx::fillRect(0.0f, kStripTop, 640.0f, 2.0f, kRowEdge);
 
-        struct BootBadge {
-            const char* glyph;
-            bool round;
-            gfx::Rgba topCol, botCol, fg;
-            const char* label;
-        };
-        const BootBadge items[6] = {
-            {type == gfPadType::WIIMOTE ? "2" : "A", true, kLabBtnATop, kLabBtnABot, kLabBtnDarkText, "Select"},
-            {type == gfPadType::WIIMOTE ? "1" : "B", true, kLabBtnBTop, kLabBtnBBot, kCardTitle, "Close"},
-            {type == gfPadType::WIIMOTE ? "A" : (type == gfPadType::NUNCHUK ? "C" : "X"), true, kBadgeImportTop,
-             kBadgeImportBot, kLabBtnDarkText, "Recordings"},
-            {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"),
-             type != gfPadType::WIIMOTE, kBadgeOsdTop, kBadgeOsdBot, kLabBtnDarkText, "Quick Setup"},
-            {(type == gfPadType::WIIMOTE || type == gfPadType::NUNCHUK) ? "-/+" : "L/R", false, kLabBtnLightTop,
-             kLabBtnLightBot, kLabBtnDarkText, "Section"},
+        const u8 kDense = kBadgeMicro | kBadgeTightGap;
+        const FooterBadgeItem items[6] = {
+            {type == gfPadType::WIIMOTE ? "2" : "A", "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
+            {type == gfPadType::WIIMOTE ? "1" : "B", "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
+            {type == gfPadType::WIIMOTE ? "A" : (type == gfPadType::NUNCHUK ? "C" : "X"), "Recordings", kBtnAmber,
+             static_cast<u8>(kBadgeRound | kDense), kText},
+            {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnTeal,
+             static_cast<u8>((type != gfPadType::WIIMOTE ? kBadgeRound : 0) | kDense), kText},
+            {(type == gfPadType::WIIMOTE || type == gfPadType::NUNCHUK) ? "-/+" : "L/R", "Section", kBtnLight, kDense,
+             kText},
             {type == gfPadType::WIIMOTE ? "-+2"
                                         : (type == gfPadType::NUNCHUK ? "1"
                                                                       : (type == gfPadType::WII_CLASSIC ? "+" : "Z")),
-             type == gfPadType::NUNCHUK || type == gfPadType::WII_CLASSIC,
-             type == gfPadType::GCC ? kLabBtnZTop : kLabBtnLightTop,
-             type == gfPadType::GCC ? kLabBtnZBot : kLabBtnLightBot,
-             type == gfPadType::GCC ? kCardTitle : kLabBtnDarkText, "Credits"}
+             "Credits", static_cast<u8>(type == gfPadType::GCC ? kBtnZ : kBtnLight),
+             static_cast<u8>(((type == gfPadType::NUNCHUK || type == gfPadType::WII_CLASSIC) ? kBadgeRound : 0)
+                             | kDense),
+             kText}
         };
-        float badgeH = 16.0f;
-        float glyphScale = scaleForCap(kTypeMicro);
-        float labelScale = scaleForCap(kTypeMicro);
-        float posX[6], badgeW[6], glyphW[6];
-        float curX = cx(kColLeft);
-        for (int i = 0; i < 6; i++)
-        {
-            float gwPx = gfx::textWidth(items[i].glyph, glyphScale);
-            float lwPx = gfx::textWidth(items[i].label, labelScale);
-            float bw = items[i].round ? gw(badgeH) : (gwPx + gw(10.0f));
-            float minW = items[i].round ? gw(badgeH) : gw(badgeH + 4.0f);
-            if (bw < minW) bw = minW;
-            posX[i] = curX;
-            badgeW[i] = bw;
-            glyphW[i] = gwPx;
-            curX += bw + gw(kFibTight) + lwPx + gw(10.0f);
-        }
-        float badgeY = kStripCenterY - badgeH * 0.5f;
-        for (int i = 0; i < 6; i++)
-        {
-            if (items[i].round)
-            {
-                drawGlossyRoundBadge(posX[i] + badgeW[i] * 0.5f, kStripCenterY, badgeH * 0.5f, items[i].topCol,
-                                     items[i].botCol);
-            }
-            else
-            {
-                drawGlossyPillBadge(posX[i], badgeY, badgeW[i], badgeH, items[i].topCol, items[i].botCol);
-            }
-        }
-        float gy = textYForCap(kStripCenterY - kTypeMicro * 0.5f, glyphScale);
-        float ly = textYForCap(kStripCenterY - kTypeMicro * 0.5f, labelScale);
-        for (int i = 0; i < 6; i++)
-        {
-            gfx::text(posX[i] + (badgeW[i] - glyphW[i]) * 0.5f, gy, items[i].glyph, items[i].fg, glyphScale);
-            gfx::text(posX[i] + badgeW[i] + gw(kFibTight), ly, items[i].label, kText, labelScale);
-        }
+        drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 6);
     }
 
     static void draw()
@@ -1744,7 +1753,7 @@ namespace list {
         gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, scaleAlpha(kBackdropDim, openA));
         drawBanner(type);
         drawLeftColumn();
-        drawDetailsCard();
+        drawDetailsCard(type);
         drawFooterStrip(type);
         if (s_anim.openTick > 0)
         {

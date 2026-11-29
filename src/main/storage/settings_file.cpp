@@ -24,7 +24,7 @@ namespace storage {
     using main::Settings;
 
     enum {
-        // Worst-case size across all 16 feature areas (checked at build time
+        // Worst-case size across all feature areas (checked at build time
         // in areas.cpp against kSettingsFileCap).
         kFileCap = kSettingsFileCap,
         kWaitMs = 3000
@@ -354,22 +354,29 @@ namespace storage {
 
     static bool isSilentV2Upgrade(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
-        if (!isSilentOsdGrowth(head, entries, stats) || stats.reset > 1)
+        if (!isSilentOsdGrowth(head, entries, stats))
         {
             return false;
         }
-        if (stats.reset == 0)
-        {
-            return stats.grown == 1;
-        }
+        bool hasOsdPresets = false;
+        bool hasDrillOsds = false;
         for (u16 i = 0; i < head->areaCount; i++)
         {
             if (entries[i].id == kAreaOsdPresets)
             {
-                return false;
+                hasOsdPresets = true;
+            }
+            else if (entries[i].id == kAreaDrillOsds)
+            {
+                hasDrillOsds = true;
             }
         }
-        return true;
+        u8 missingNew = static_cast<u8>((hasOsdPresets ? 0 : 1) + (hasDrillOsds ? 0 : 1));
+        if (stats.reset != missingNew)
+        {
+            return false;
+        }
+        return stats.reset > 0 || stats.grown > 0;
     }
 
     static void load()

@@ -1347,7 +1347,7 @@ namespace extra {
         float textMaxW = (cardX + cardW - ui::style::w(8.0f)) - tx;
         float rowStep = compact ? 22.0f : 24.0f;
         float row0 = topY + (compact ? 13.0f : 14.0f);
-        drawPickerFitLine(tx, row0, picking ? "AIMING DI ANGLE" : "CUSTOM DI ANGLE", ui::style::kLabFocusGold,
+        drawPickerFitLine(tx, row0, picking ? "Aiming DI Angle" : "Custom DI Angle", ui::style::kLabFocusGold,
                           ui::style::kTypeMeta, textMaxW);
         char line[40];
         if (hasVec)

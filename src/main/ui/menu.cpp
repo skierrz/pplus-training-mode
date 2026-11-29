@@ -19,6 +19,7 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
 
@@ -513,6 +514,68 @@ namespace ui {
 #endif
     }
 
+    static bool scopedOsdMode(u8& activeDrill, u8& activeScenario)
+    {
+        bool extraReady = main::extraLoaded();
+        activeDrill = extraReady ? pages::practiceMenuState()->activeDrill : 0;
+        activeScenario = extraReady ? pages::scenarioMenuState()->preset : 0;
+        return drillOsdSlot(activeDrill, activeScenario) >= 0;
+    }
+
+    static bool isOsdToggleOption(const MenuDef& def, const Option& o, int& bit)
+    {
+        if (!isLabMenu(def) || o.kind != kKindToggle || (o.flags & kFlagScratch) != 0)
+        {
+            bit = -1;
+            return false;
+        }
+        bit = osdBitForOffset(o.offset);
+        return bit >= 0;
+    }
+
+    static bool isOsdPresetOption(const MenuDef& def, const Option& o)
+    {
+        return isLabMenu(def) && o.kind == kKindChoice && (o.flags & kFlagScratch) == 0
+               && o.offset == static_cast<u16>(offsetof(main::Settings, osd.preset));
+    }
+
+    static const char* osdScopeSubtitle(const MenuDef& def, u8 pageId)
+    {
+        if (!isLabMenu(def) || (pageId != pages::P_OSD_MENU && pageId != pages::P_OSD_INDIVIDUAL))
+        {
+            return NULL;
+        }
+        u8 dr = 0, sc = 0;
+        if (!scopedOsdMode(dr, sc))
+        {
+            return NULL;
+        }
+        return dr != 0 ? "Drill OSDs - Lab unchanged" : "Scenario OSDs - Lab unchanged";
+    }
+
+    static bool optionCanReset(const MenuDef& def, const Option& o)
+    {
+        if (!stored(o) || (o.flags & kFlagScratch) != 0)
+        {
+            return false;
+        }
+        u8 dr = 0, sc = 0;
+        int bit = -1;
+        if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
+        {
+            int slot = drillOsdSlot(dr, sc);
+            const main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
+            return ((d.addedMask | d.mutedMask) & (1u << bit)) != 0u;
+        }
+        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
+        {
+            int slot = drillOsdSlot(dr, sc);
+            const main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
+            return (d.addedMask | d.mutedMask) != 0u;
+        }
+        return optionValue(def, o) != o.def;
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -594,6 +657,32 @@ namespace ui {
         {
             return false;
         }
+        u8 dr = 0, sc = 0;
+        int bit = -1;
+        if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
+        {
+            int slot = drillOsdSlot(dr, sc);
+            u32 b = 1u << bit;
+            main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
+            if (((d.addedMask | d.mutedMask) & b) == 0u)
+            {
+                return false;
+            }
+            d.addedMask &= ~b;
+            d.mutedMask &= ~b;
+            return true;
+        }
+        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
+        {
+            int slot = drillOsdSlot(dr, sc);
+            main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
+            if ((d.addedMask | d.mutedMask) == 0u)
+            {
+                return false;
+            }
+            resetDrillOsdSlot(main::settings(), dr, sc);
+            return true;
+        }
         bool ok = isLabMenu(def) ? main::resetSettingsOption(pageId, row) : defaultOption(def, o);
         if (ok && o.onChange != NULL)
         {
@@ -618,6 +707,24 @@ namespace ui {
         state.resetConfirmPage = 0;
         if (isLabMenu(def))
         {
+            u8 dr = 0, sc = 0;
+            if ((targetPg == pages::P_OSD_INDIVIDUAL || targetPg == pages::P_OSD_MENU) && scopedOsdMode(dr, sc))
+            {
+                resetDrillOsdSlot(main::settings(), dr, sc);
+                if (targetPg == pages::P_OSD_MENU)
+                {
+                    // Reset only global display prefs on P_OSD_MENU; never wipe Home Lab's 20 OSDs.
+                    main::OsdSettings& osd = main::settings().osd;
+                    osd.position = 1; // osd::kPositionSides
+                    osd.maxMessages = 4;
+                    osd.timingMeter = main::kTimingMeterOff;
+                    osd.techSparkle = main::kTechSparkleOff;
+                    osd.suggestedOsds = 1;
+                }
+                lab::osdSettingsChanged();
+                pages::osdSyncSaveLabel();
+                return game::kSoundConfirm;
+            }
             if (!main::resetSettingsPage(targetPg))
             {
                 return -1;
@@ -789,7 +896,22 @@ namespace ui {
         if ((pageId == pages::P_OSD_MENU || pageId == pages::P_OSD_INDIVIDUAL || pageId == pages::P_COUNTER_POOL)
             && o.kind == kKindToggle)
         {
+            u8 dr = 0, sc = 0;
+            int bit = -1;
+            if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
+            {
+                return osdDisplayState(main::settings(), dr, sc, bit) == kOsdDispOn;
+            }
             return v != 0;
+        }
+        if (isOsdPresetOption(def, o))
+        {
+            u8 dr = 0, sc = 0;
+            if (scopedOsdMode(dr, sc))
+            {
+                u32 eff = effectiveOsdMask(main::settings(), dr, sc);
+                return matchOsdPresetForMask(eff, main::settings().osdPresets) != o.def;
+            }
         }
         if (o.offset == static_cast<u16>(offsetof(main::Settings, cpu.options.tdi)))
         {
@@ -843,6 +965,46 @@ namespace ui {
     // forward wrapping back to 0 while skipping dropped/unavailable choices.
     static bool change(const MenuDef& def, const Option& o, int delta, bool wrap = false)
     {
+        int bit = -1;
+        if (isOsdToggleOption(def, o, bit))
+        {
+            u8 dr = 0, sc = 0;
+            scopedOsdMode(dr, sc);
+            toggleOsdBit(main::settings(), dr, sc, bit);
+            return true;
+        }
+        u8 dr = 0, sc = 0;
+        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
+        {
+            main::Settings& s = main::settings();
+            int v = static_cast<int>(matchOsdPresetForMask(effectiveOsdMask(s, dr, sc), s.osdPresets));
+            int next = v;
+            if (delta != 0)
+            {
+                if (wrap)
+                {
+                    int count = o.max + 1;
+                    next = (v + 1) % count;
+                    if (next == main::kOsdPresetCustom)
+                    {
+                        next = main::kOsdPresetEssentials;
+                    }
+                }
+                else
+                {
+                    next = clampTo(o, v + delta);
+                    if (next == main::kOsdPresetCustom && delta < 0)
+                    {
+                        next = v;
+                    }
+                }
+            }
+            if (next != v && next != main::kOsdPresetCustom)
+            {
+                return pages::osdApplyPresetToScope(static_cast<u8>(next), dr, sc);
+            }
+            return false;
+        }
         int v = optionValue(def, o);
         int next = o.kind == kKindToggle ? !v : clampTo(o, v + delta);
         if (o.kind == kKindChoice && delta != 0)
@@ -1117,8 +1279,7 @@ namespace ui {
                 if (in.resetOpt)
                 {
                     state.resetConfirmPage = 0;
-                    if (stored(o) && (o.flags & kFlagScratch) == 0 && optionValue(def, o) != o.def
-                        && resetMenuOption(def, pageId, cur))
+                    if (optionCanReset(def, o) && resetMenuOption(def, pageId, cur))
                     {
                         s_anim.valid = 0;
                         sound = game::kSoundConfirm;
@@ -1277,6 +1438,18 @@ namespace ui {
     {
         int v = optionValue(def, o);
         greyValue = false;
+        u8 dr = 0, sc = 0;
+        int bit = -1;
+        if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
+        {
+            OsdDisplayState st = osdDisplayState(main::settings(), dr, sc, bit);
+            return st == kOsdDispAuto ? "Auto" : (st == kOsdDispOn ? "On" : "Off");
+        }
+        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
+        {
+            u32 eff = effectiveOsdMask(main::settings(), dr, sc);
+            v = static_cast<int>(matchOsdPresetForMask(eff, main::settings().osdPresets));
+        }
         switch (o.kind)
         {
         case kKindInt:
@@ -1747,8 +1920,9 @@ namespace ui {
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
         // On subpages, widen the ribbon and draw the breadcrumb inline.
         bool utilFoc = railUtilityFocused(def, state);
+        const char* scopeTag = !utilFoc ? osdScopeSubtitle(def, state.stack[state.depth]) : NULL;
         float hdrH = kRailHeaderBottom - kLabInnerTop;
-        float ribbonRight = (!utilFoc && state.depth > 0) ? 472.0f : 292.0f;
+        float ribbonRight = (!utilFoc && state.depth > 0) ? (scopeTag != NULL ? 380.0f : 472.0f) : 292.0f;
         drawHeaderRibbon(kLabInnerLeft, ribbonRight, kLabInnerTop, hdrH, pal.accentTop, pal.accentBot);
 
         // Flush vertical left edge on active left-rail category/utility bar (slanted right edge).
@@ -1793,9 +1967,11 @@ namespace ui {
                        ribbonMaxW, 0);
         }
         float verScale = scaleForCap(kTypeMicro);
-        float verW = boldWidth(TM_VERSION_MARK, verScale);
+        const char* rightTag = scopeTag != NULL ? scopeTag : TM_VERSION_MARK;
+        gfx::Rgba rightCol = scopeTag != NULL ? pal.accentTop : pal.mutedText;
+        float verW = boldWidth(rightTag, verScale);
         boldText(cx(kLabInnerRight - kFibGap) - verW, textYForCap(headerMid - kTypeMicro * 0.5f, verScale),
-                 TM_VERSION_MARK, pal.mutedText, verScale, verScale);
+                 rightTag, rightCol, verScale, verScale);
 
         if (railGliding)
         {
@@ -1888,7 +2064,16 @@ namespace ui {
 
         if (state.depth > 0)
         {
-            drawBreadcrumb(def, state, kTabsNameX, (kTabsBodyTop + kTabsCrumbBottom) * 0.5f, kTypeMeta, 520.0f, pal);
+            const char* scopeTag = osdScopeSubtitle(def, state.stack[state.depth]);
+            float crumbMid = (kTabsBodyTop + kTabsCrumbBottom) * 0.5f;
+            drawBreadcrumb(def, state, kTabsNameX, crumbMid, kTypeMeta, scopeTag != NULL ? 330.0f : 520.0f, pal);
+            if (scopeTag != NULL)
+            {
+                float sc = scaleForCap(kTypeMicro);
+                float tw = boldWidth(scopeTag, sc);
+                boldText(cx(kLabInnerRight - kFibPad) - tw, textYForCap(crumbMid - kTypeMicro * 0.5f, sc), scopeTag,
+                         pal.accentTop, sc, sc);
+            }
         }
     }
 
@@ -1984,8 +2169,15 @@ namespace ui {
             if (hasVal)
             {
                 bool isHi = optionHighlighted(def, pageId, o);
+                u8 osdDr = 0, osdSc = 0;
+                int osdBit = -1;
+                bool isAuto = isOsdToggleOption(def, o, osdBit) && scopedOsdMode(osdDr, osdSc)
+                              && osdDisplayState(main::settings(), osdDr, osdSc, osdBit) == kOsdDispAuto;
                 gfx::Rgba valCol =
-                    (on && !grey) ? ((selected && !isHi) ? kLabGoldInk : kLabWhiteText) : kTextDisabled;
+                    (on && !grey)
+                        ? (isAuto ? (selected ? kLabGoldInk : pal.accentTop)
+                                  : ((selected && !isHi) ? kLabGoldInk : kLabWhiteText))
+                        : kTextDisabled;
                 if (fade) valCol = scaleAlpha(valCol, paneAlpha);
                 float valX = g.valCenter + sxOff + ((selected && i == cur) ? nudgeOff : 0.0f);
                 fitText(valX, ty, value, valCol, scale, g.valMaxW - 14.0f, true);

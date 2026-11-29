@@ -1596,13 +1596,9 @@ namespace lab {
                                                             : "refused (no running Training match, or it is ending)");
     }
 
-    static u32 activeSuggestedOsdMask()
+    static u32 activeEffectiveOsdMask()
     {
-        if (!settings().osd.suggestedOsds || !main::extraLoaded())
-        {
-            return 0u;
-        }
-        return ui::suggestedOsdMask(ui::pages::practiceMenuState()->activeDrill, activeScenarioPreset());
+        return ui::activeEffectiveOsdMask(settings(), main::extraLoaded());
     }
 
     // Frame advantage OSD for the attacker (human or CPU): sign-based colours
@@ -1618,10 +1614,9 @@ namespace lab {
         {
             return;
         }
-        const main::Settings& s = settings();
-        const u32 sug = activeSuggestedOsdMask();
-        bool enabled = r.shield ? (s.osd.frameAdvantage != 0 || (sug & ui::kSugFrameAdvantage) != 0u)
-                                : (s.osd.frameAdvantageOnHit != 0 || (sug & ui::kSugFrameAdvantageHit) != 0u);
+        const u32 eff = activeEffectiveOsdMask();
+        bool enabled = r.shield ? (eff & ui::kSugFrameAdvantage) != 0u
+                                : (eff & ui::kSugFrameAdvantageHit) != 0u;
         if (!enabled)
         {
             return;
@@ -1652,14 +1647,13 @@ namespace lab {
     // Technique OSD messages for the fighter they describe (human or CPU).
     static void onTechnique(const game::Technique& t)
     {
-        const main::OsdSettings& o = settings().osd;
-        const u32 sug = activeSuggestedOsdMask();
+        const u32 eff = activeEffectiveOsdMask();
         osd::Message* m = NULL;
         bool first = t.frame == 1;
         switch (t.kind)
         {
         case game::kTechWavedash:
-            if (o.wavedash || (sug & ui::kSugWavedash))
+            if ((eff & ui::kSugWavedash) != 0u)
             {
                 float angle = game::i2fScale(game::f2i(t.angle * 10.0f), 0.1f);
                 m = osd::post(t.player, osd::kIdWavedash, osd::kWhite, "Wavedash: f%d\nAngle: %2.1f\n%s (%df)",
@@ -1670,7 +1664,7 @@ namespace lab {
             }
             break;
         case game::kTechLCancel:
-            if (o.lCancel || (sug & ui::kSugLCancel))
+            if ((eff & ui::kSugLCancel) != 0u)
             {
                 int rate = t.b > 0 ? t.a * 100 / t.b : 0;
                 if (t.flag == game::kLCancelAuto)
@@ -1694,26 +1688,26 @@ namespace lab {
             }
             break;
         case game::kTechActOos:
-            if (o.actOos || (sug & ui::kSugActOos))
+            if ((eff & ui::kSugActOos) != 0u)
             {
                 postTechFrame(t, osd::kIdActOos, first ? osd::kGreen : osd::kWhite, "Act OoS");
             }
             break;
         case game::kTechActOoLag:
-            if (o.actOoLag || (sug & ui::kSugActOoLag))
+            if ((eff & ui::kSugActOoLag) != 0u)
             {
                 m = postTechFrame(t, osd::kIdActOoLag, osd::kWhite, t.flag ? "Act OoAutocancel" : "Act OoWait");
                 osd::lineColor(m, 1, first ? osd::kGreen : osd::kRed);
             }
             break;
         case game::kTechJumpCancel:
-            if (o.jumpCancel || (sug & ui::kSugJumpCancel))
+            if ((eff & ui::kSugJumpCancel) != 0u)
             {
                 postTechFrame(t, osd::kIdJumpCancel, first ? osd::kGreen : osd::kRed, "Jump Cancel");
             }
             break;
         case game::kTechFastfall:
-            if (o.fastfall || (sug & ui::kSugFastfall))
+            if ((eff & ui::kSugFastfall) != 0u)
             {
                 m = postTechFrame(t, osd::kIdFastfall, osd::kWhite, "Fastfall");
                 osd::lineColor(m, 1, first ? osd::kGreen : osd::kWhite);
@@ -1730,19 +1724,19 @@ namespace lab {
                                               static_cast<u16>(hits > 65535 ? 65535 : hits));
                 }
             }
-            if (o.comboCounter || (sug & ui::kSugComboCounter))
+            if ((eff & ui::kSugComboCounter) != 0u)
             {
                 osd::post(t.player, osd::kIdCombo, osd::kWhite, "Combo\n%d Hits (%d%%)", t.a, t.b);
             }
             break;
         case game::kTechSdi:
-            if (o.sdi || (sug & ui::kSugSdi))
+            if ((eff & ui::kSugSdi) != 0u)
             {
                 osd::post(t.player, osd::kIdSdi, t.a > 0 ? osd::kGreen : osd::kRed, "SDI\n%d/%d Shifts", t.a, t.b);
             }
             break;
         case game::kTechCliffwait:
-            if (o.ledgedashInfo || (sug & ui::kSugLedgedashInfo))
+            if ((eff & ui::kSugLedgedashInfo) != 0u)
             {
                 if (t.frame == game::kNoValue && t.b > 5)
                 {
@@ -1771,7 +1765,7 @@ namespace lab {
         }
             // A hang with no intangibility (P+'s 5-ledge-grab limit) has no
             // GALINT: frames would count from an earlier grab.
-            if ((o.ledgedashInfo || (sug & ui::kSugLedgedashInfo)) && t.flag)
+            if ((eff & ui::kSugLedgedashInfo) != 0u && t.flag)
             {
                 if (t.b > 5)
                 {
@@ -1782,14 +1776,14 @@ namespace lab {
                     osd::post(t.player, osd::kIdGalint, osd::kRed, "GALINT\nNone (Limit)");
                 }
             }
-            else if ((o.ledgedashInfo || (sug & ui::kSugLedgedashInfo)) && t.frame >= -24)
+            else if ((eff & ui::kSugLedgedashInfo) != 0u && t.frame >= -24)
             {
                 osd::post(t.player, osd::kIdGalint, t.frame > 0 ? osd::kGreen : osd::kRed, "GALINT\n%+df",
                           t.frame);
             }
             break;
         case game::kTechActOoAirborne:
-            if (o.actOoAirborne || (sug & ui::kSugActOoAirborne))
+            if ((eff & ui::kSugActOoAirborne) != 0u)
             {
                 // A double jump out of a jump uses its own id so both can show.
                 static const char* const kFrom[] = {"", "Jump", "DJ", "Fall", "Drop"};
@@ -1806,7 +1800,7 @@ namespace lab {
             }
             break;
         case game::kTechDashback:
-            if (o.dashback || (sug & ui::kSugDashback))
+            if ((eff & ui::kSugDashback) != 0u)
             {
                 static const char* const kText[] = {"Missed Dashback", "Dashback", "Slow Dashback"};
                 static const gfx::Rgba kColor[] = {osd::kRed, osd::kGreen, osd::kYellow};
@@ -1816,7 +1810,7 @@ namespace lab {
             }
             break;
         case game::kTechPowershield:
-            if (o.powershield || (sug & ui::kSugPowershield))
+            if ((eff & ui::kSugPowershield) != 0u)
             {
                 if (t.flag == game::kPowershieldDone)
                 {
@@ -1830,19 +1824,19 @@ namespace lab {
             }
             break;
         case game::kTechTechLockout:
-            if (o.lockoutTimers || (sug & ui::kSugLockoutTimers))
+            if ((eff & ui::kSugLockoutTimers) != 0u)
             {
                 osd::post(t.player, osd::kIdLockout, osd::kRed, "Tech Lockout\n%df Left", t.frame);
             }
             break;
         case game::kTechItemThrow:
-            if (o.itemThrow || (sug & ui::kSugItemThrow))
+            if ((eff & ui::kSugItemThrow) != 0u)
             {
                 postTechFrame(t, osd::kIdItemThrow, osd::kWhite, t.flag ? "Air Item Throw" : "Glide Toss");
             }
             break;
         case game::kTechBoostGrab:
-            if (o.boostGrab || (sug & ui::kSugBoostGrab))
+            if ((eff & ui::kSugBoostGrab) != 0u)
             {
                 if (t.flag == game::kBoostGrabDone)
                 {
@@ -1863,7 +1857,7 @@ namespace lab {
             }
             break;
         case game::kTechGrabBreakout:
-            if (o.grabBreakout || (sug & ui::kSugGrabBreakout))
+            if ((eff & ui::kSugGrabBreakout) != 0u)
             {
                 if (t.flag != 0)
                 {
@@ -1878,7 +1872,7 @@ namespace lab {
             }
             break;
         case game::kTechActOoHitstun:
-            if (o.actOoHitstun || (sug & ui::kSugActOoHitstun))
+            if ((eff & ui::kSugActOoHitstun) != 0u)
             {
                 postTechFrame(t, osd::kIdActOoHitstun, first ? osd::kGreen : osd::kWhite, "Act OoHitstun");
             }

@@ -8,11 +8,13 @@
 namespace tm {
 namespace ui {
 namespace style {
-    const gfx::Rgba kBtnTheme[4][3] = {
+    const gfx::Rgba kBtnTheme[6][3] = {
         {kLabBtnATop, kLabBtnABot, kLabBtnDarkText},
         {kLabBtnBTop, kLabBtnBBot, kLabWhiteText},
         {kLabBtnLightTop, kLabBtnLightBot, kLabBtnDarkText},
-        {kLabBtnZTop, kLabBtnZBot, kLabWhiteText}
+        {kLabBtnZTop, kLabBtnZBot, kLabWhiteText},
+        {kLabBadgeImportTop, kLabBadgeImportBot, kLabBtnDarkText},
+        {kLabBadgeOsdTop, kLabBadgeOsdBot, kLabBtnDarkText}
     };
 
     static inline float mapX(float x43, float ms)
@@ -306,20 +308,22 @@ namespace style {
         {
             const FooterBadgeItem& it = items[i];
             bool dense = (it.flags & kBadgeDense) != 0;
-            float cap = dense ? kTypeMicro : kTypeMeta;
+            bool micro = (it.flags & kBadgeMicro) != 0;
+            float cap = (dense || micro) ? kTypeMicro : kTypeMeta;
             float scale = scaleForCap(cap);
             float gwPx = gfx::textWidth(it.glyph, scale);
             float lwPx = gfx::textWidth(it.label, scale);
             bool round = (it.flags & kBadgeRound) != 0;
             float pillPad = (dense ? 6.0f : 10.0f) * xs;
             float bw = round ? (badgeH * xs) : (gwPx + pillPad);
-            float minW = (round ? badgeH : (badgeH + 3.0f)) * xs;
+            float minW = (round ? badgeH : (badgeH + (micro ? 4.0f : 3.0f))) * xs;
             if (bw < minW)
             {
                 bw = minW;
             }
             float gap = (dense ? 3.5f : ((it.flags & kBadgeTightGap) ? kFibTight : kFibGap)) * xs;
-            float pad = (dense ? 5.5f : ((it.flags & kBadgeWidePad) ? (kFibPad + kFibGap) : kFibPad)) * xs;
+            float pad = (dense ? 5.5f : (micro ? 10.0f : ((it.flags & kBadgeWidePad) ? (kFibPad + kFibGap) : kFibPad)))
+                        * xs;
             posX[i] = curX;
             pillW[i] = bw;
             glyphW[i] = gwPx;
@@ -328,16 +332,17 @@ namespace style {
         }
         for (int i = 0; i < count; i++)
         {
-            const gfx::Rgba* tc = kBtnTheme[items[i].theme < 4 ? items[i].theme : 0];
+            const gfx::Rgba* tc = kBtnTheme[items[i].theme < 6 ? items[i].theme : 0];
             drawGlossyPillBadge(posX[i], cy - badgeH * 0.5f, pillW[i], badgeH, tc[0], tc[1]);
         }
         for (int i = 0; i < count; i++)
         {
             const FooterBadgeItem& it = items[i];
             bool dense = (it.flags & kBadgeDense) != 0;
-            float cap = dense ? kTypeMicro : kTypeMeta;
+            bool micro = (it.flags & kBadgeMicro) != 0;
+            float cap = (dense || micro) ? kTypeMicro : kTypeMeta;
             float scale = scaleForCap(cap);
-            const gfx::Rgba* tc = kBtnTheme[it.theme < 4 ? it.theme : 0];
+            const gfx::Rgba* tc = kBtnTheme[it.theme < 6 ? it.theme : 0];
             float textY = textYForCap(cy - cap * 0.5f, scale);
             gfx::text(posX[i] + (pillW[i] - glyphW[i]) * 0.5f, textY, it.glyph, tc[2], scale);
             gfx::text(posX[i] + pillW[i] + gapArr[i], textY, it.label, it.labelCol, scale);
