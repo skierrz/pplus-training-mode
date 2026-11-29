@@ -328,4 +328,15 @@ TEST(action_log, sf6_dual_strip_phase_classification_advantage_and_ring_wrap)
              static_cast<int>(sf6ClassifyCell(kStatusStandby, true, false, false, false, false, true, false)));
     CHECK_EQ(static_cast<int>(kSf6Empty),
              static_cast<int>(sf6ClassifyCell(kStatusDead, false, false, false, false, false, true, false)));
+
+    // J9: Rewound frame (frame < lastFrame) is ignored cleanly without corrupting strip/log.
+    u8 filledBefore = sfLedge.filled;
+    sf6PushDualFrame(sfLedge, fl - 5, kStatusAttackAirFirst, false, true, false, kStatusDamage, false, false, true);
+    CHECK_EQ(static_cast<int>(filledBefore), static_cast<int>(sfLedge.filled));
+    ActionLogState al;
+    actionLogResetState(al);
+    actionLogPushFrame(al, 100, kStatusWait, 0, false, "Wait", "");
+    CHECK_EQ(1, static_cast<int>(al.count));
+    actionLogPushFrame(al, 95, kStatusDash, 0, false, "Dash", "");
+    CHECK_EQ(1, static_cast<int>(al.count));
 }

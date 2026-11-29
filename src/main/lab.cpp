@@ -441,7 +441,8 @@ namespace lab {
                     return true;
                 }
             }
-            bool dpadOk = type != gfPadType::WIIMOTE || (cur & game::kPadWiiMinus) != 0;
+            bool dpadOk = type != gfPadType::WIIMOTE
+                          || ((cur & game::kPadWiiMinus) != 0 && !minusBoundToFrameAdvance(m));
             if (dpadOk && (anyD & dMask) != 0 && (spaceOn || (anyD & kDpadRight) == 0))
             {
                 return true;
@@ -2173,7 +2174,10 @@ namespace lab {
         game::techniquesAttach();
         game::techniquesReset(onTechnique);
 #ifdef __MWERKS__
-        game::overlaysAttach();
+        if (!net.vsReadOnly)
+        {
+            game::overlaysAttach();
+        }
 #endif
         game::setFrameListener(onTrackerFrame);
         gfx::textAttach();
@@ -2211,7 +2215,10 @@ namespace lab {
         osd::detach();
         gfx::textDetach();
 #ifdef __MWERKS__
-        game::overlaysDetach();
+        if (!ro)
+        {
+            game::overlaysDetach();
+        }
 #else
         if (!ro)
         {
