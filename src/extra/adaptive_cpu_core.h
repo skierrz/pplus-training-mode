@@ -5,6 +5,7 @@
 
 #include "extra/net_alloc.h"
 #include "main/cpu/cpu_settings.h"
+#include "shared/math_util.h"
 
 // Pure host-testable adaptive CPU backend (zero Brawl headers,
 // zero heap allocation - static/stack storage only).
@@ -353,12 +354,6 @@ namespace extra {
             return (mov >= 0 && mov < kMovCount) ? kWeights[mov] : 20;
         }
 
-        static int absDiff(int a, int b)
-        {
-            int d = a - b;
-            return d < 0 ? -d : d;
-        }
-
         void invalidateCaches()
         {
             for (int i = 0; i < kMovCount; i++)
@@ -439,7 +434,7 @@ namespace extra {
                         float sim = otherMov_[startTracker] == otherMov_[offsetTracker] ? 2.0f : 0.0f;
                         for (int f = 0; f < 6; f++)
                         {
-                            int d = absDiff(featArr[f][startTracker], featArr[f][offsetTracker]);
+                            int d = math::absi(featArr[f][startTracker] - featArr[f][offsetTracker]);
                             sim += i2fScale(static_cast<int>(kFeatLim[f]) - d, kFeatCoeff[f]);
                         }
                         float weighted = toAdd * (sim * kInvTotalFeatureWeight);

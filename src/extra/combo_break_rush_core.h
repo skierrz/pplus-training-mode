@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/stage_geom_math.h"
+#include "shared/math_util.h"
 
 // Pure host-testable Break the Targets! challenge engine: stage-aware 3D target
 // spawning, live attack hitbox intersection, combo multiplier x1..x8, chain
@@ -140,17 +141,15 @@ namespace extra {
         outCompSize = 0u;
         if (hdr == NULL || hdrLen < 0xA0u) return false;
         if (hdr[0] != 'A' || hdr[1] != 'R' || hdr[2] != 'C' || hdr[3] != 0) return false;
-        u16 count = static_cast<u16>((static_cast<u16>(hdr[6]) << 8) | hdr[7]);
+        u16 count = math::be16(hdr + 6);
         if (count < 2u) return false;
         // Entry 0 header at 0x40: +4..+7 = size0 (big-endian).
-        u32 size0 = (static_cast<u32>(hdr[0x44]) << 24) | (static_cast<u32>(hdr[0x45]) << 16)
-                    | (static_cast<u32>(hdr[0x46]) << 8) | hdr[0x47];
+        u32 size0 = math::be32(hdr + 0x44);
         // Guard against u32 wrap in ((size0 + 31) & ~31) + 0x60 + 0x20.
         if (size0 > hdrLen - 0x80u || size0 > 0x00100000u) return false;
         u32 e1 = 0x60u + ((size0 + 31u) & ~31u);
         if (e1 + 0x20u > hdrLen) return false;
-        u32 compSize = (static_cast<u32>(hdr[e1 + 4]) << 24) | (static_cast<u32>(hdr[e1 + 5]) << 16)
-                       | (static_cast<u32>(hdr[e1 + 6]) << 8) | hdr[e1 + 7];
+        u32 compSize = math::be32(hdr + e1 + 4);
         if (compSize < 16u || compSize > 8u * 1024u * 1024u) return false;
         outStreamOff = e1 + 0x20u;
         outCompSize = compSize;
@@ -162,17 +161,6 @@ namespace extra {
         memset(&s, 0, sizeof(s));
         s.ring = ring4096;
         s.outTex = outTex8192;
-    }
-
-    inline u32 rushBe32(const u8* p)
-    {
-        return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16)
-               | (static_cast<u32>(p[2]) << 8) | static_cast<u32>(p[3]);
-    }
-
-    inline u16 rushBe16(const u8* p)
-    {
-        return static_cast<u16>((static_cast<u16>(p[0]) << 8) | static_cast<u16>(p[1]));
     }
 
     inline void rushTexEmitByte(RushTexStream& s, u8 b)
@@ -203,11 +191,11 @@ namespace extra {
             s.texHdr[s.texHdrPos++] = b;
             if (s.texHdrPos == 64u)
             {
-                u32 blkSz = rushBe32(s.texHdr + 4);
-                u32 ofsData = rushBe32(s.texHdr + 16);
-                u16 w = rushBe16(s.texHdr + 28);
-                u16 h = rushBe16(s.texHdr + 30);
-                u32 fmt = rushBe32(s.texHdr + 32);
+                u32 blkSz = math::be32(s.texHdr + 4);
+                u32 ofsData = math::be32(s.texHdr + 16);
+                u16 w = math::be16(s.texHdr + 28);
+                u16 h = math::be16(s.texHdr + 30);
+                u32 fmt = math::be32(s.texHdr + 32);
                 if (w == kRushTexSrcWidth && h == kRushTexSrcHeight && fmt == kRushTexFmtCmpr
                     && ofsData >= 64u && ofsData <= 128u
                     && blkSz >= ofsData + kRushTexMip0Bytes + kRushTexMip1Bytes)

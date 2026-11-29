@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/math_util.h"
+
 // A GameCube main stick (pad units) at P+'s scale, as the fighter's stick is
 // made before Brawl's dead zone: IpHuman::update -> clampStick (0x8004819C,
 // read in a P+ 3.2.1 memory dump). Beyond 100 units from the centre P+ puts
@@ -19,7 +21,7 @@ namespace game {
 
     inline float stickClamp(float v)
     {
-        return v > 1.0f ? 1.0f : (v < -1.0f ? -1.0f : v);
+        return math::clampf(v, -1.0f, 1.0f);
     }
 
     inline float stickRoot(float v)

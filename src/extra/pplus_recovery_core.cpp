@@ -4,6 +4,8 @@
 
 #include "extra/net_alloc.h"
 #include "extra/stage_geom_math.h"
+#include "shared/game/status_ids.h"
+#include "shared/math_util.h"
 #ifdef __MWERKS__
 #include "shared/game/stick.h"
 #endif
@@ -12,33 +14,6 @@ namespace tm {
 namespace extra {
     // Common fighter status IDs (BrawlHeaders ft/fighter.h).
     enum {
-        kStJump = 0x0B,
-        kStJumpAerial = 0x0C,
-        kStFly = 0x0D,
-        kStFall = 0x0E,
-        kStFallAerial = 0x0F,
-        kStFallSpecial = 0x10,
-        kStLandingFallSpecial = 0x19,
-        kStWallJump = 0x67,
-        kStAttachWall = 0x68,
-        kStAttachWallWait = 0x69,
-        kStCliffCatchMove = 0x73,
-        kStCliffCatch = 0x74,
-        kStCliffWait = 0x75,
-        kStCliffJump2 = 0x7A,
-        kStCliffLast = 0x7B,
-        kStAirLasso = 0x7F,
-        kStAirLassoReach = 0x80,
-        kStAirLassoHang = 0x81,
-        kStAirLassoRewind = 0x82,
-        kStAirLassoFailure = 0x83,
-        kStGlideStart = 0x84,
-        kStGlide = 0x85,
-        kStSpecialN = 0x112,
-        kStSpecialS = 0x113,
-        kStSpecialHi = 0x114,
-        kStSpecialLw = 0x115,
-        kStDamageFall = 0x49,
         kMixupMixed = 0,
         kMixupLow = 1,
         kMixupHigh = 2,
@@ -67,25 +42,10 @@ namespace extra {
     }
 #endif
 
-    static inline float recAbs(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
-    static inline float recSign(float v)
-    {
-        return v < 0.0f ? -1.0f : 1.0f;
-    }
-
 #pragma dont_inline on
     static void pressBtn(RecoveryOutput& out, u32 btn, u32 lastButtons)
     {
         out.buttons = (lastButtons & btn) != 0 ? 0u : btn;
-    }
-
-    static inline float recClamp(float v, float lo, float hi)
-    {
-        return clampf(v, lo, hi);
     }
 #pragma dont_inline reset
 
@@ -138,7 +98,7 @@ namespace extra {
     {
         float total = totalWeight();
         if (total <= 0.0f) return defaultOpt;
-        float u = recClamp(u01, 0.0f, 0.999999f) * total;
+        float u = clampf(u01, 0.0f, 0.999999f) * total;
         for (int i = 0; i < m_count; i++)
         {
             u -= m_entries[i].weight;
@@ -273,7 +233,7 @@ namespace extra {
 
     void clampAimNotches(float& x, float& y)
     {
-        float ax = recAbs(x);
+        float ax = math::absf(x);
         if (ax > 0.1f && ax < 0.25f) x = x < 0.0f ? -0.3f : 0.3f;
         if (y > 0.0f && y < 0.3f) y = 0.3f;
     }
@@ -309,8 +269,8 @@ namespace extra {
         {
             clampAimNotches(nx, ny);
         }
-        outX = recClamp(nx, -1.0f, 1.0f);
-        outY = recClamp(ny, -1.0f, 1.0f);
+        outX = clampf(nx, -1.0f, 1.0f);
+        outY = clampf(ny, -1.0f, 1.0f);
     }
 #pragma dont_inline reset
 
@@ -324,8 +284,8 @@ namespace extra {
                                float towardGoal, float stageCenterDir, RecoveryOutput& out)
     {
         u8 pktTime = pktOrbitTime(in.ftKind);
-        bool spawningOrHolding = in.status == kStSpecialHi || in.status == 0x11A;
-        bool wasPkt = st.prevStatus == kStSpecialHi || st.prevStatus == 0x11A;
+        bool spawningOrHolding = in.status == game::kStatusSpecialHi || in.status == 0x11A;
+        bool wasPkt = st.prevStatus == game::kStatusSpecialHi || st.prevStatus == 0x11A;
         if (!wasPkt && spawningOrHolding)
         {
             st.timer = pktTime;
@@ -366,7 +326,7 @@ namespace extra {
                               ? 26.0f
                               : (in.recoveryMixup == kMixupLow ? 4.0f : 10.0f);
         float launchY = toLedgeY + heightOff;
-        float minLaunchY = recAbs(launchX) * 0.75f;
+        float minLaunchY = math::absf(launchX) * 0.75f;
         if (minLaunchY < 24.0f) minLaunchY = 24.0f;
         if (launchY < minLaunchY) launchY = minLaunchY;
         float len = dist2D(launchX, launchY);
@@ -374,7 +334,7 @@ namespace extra {
         float orbitDist = 6.0f + (i2f(st.timer) / i2f(pktTime)) * 32.0f;
         float behindX = -(launchX / len) * orbitDist;
         float behindY = -(launchY / len) * orbitDist * 1.25f - 2.0f;
-        float padX = recAbs(behindX) < 3.0f ? 5.0f : 3.0f;
+        float padX = math::absf(behindX) < 3.0f ? 5.0f : 3.0f;
         behindX += behindX >= 0.0f ? padX : -padX;
 
         float errX = (in.x + behindX) - (in.pktX + in.pktVx * 5.0f);
@@ -393,7 +353,7 @@ namespace extra {
 
     static bool matchFtStatus(u8 kind, int ftKind, int s)
     {
-        static const u16 kBase[4] = {kStSpecialHi, kStSpecialS, kStSpecialLw, kStFallSpecial};
+        static const u16 kBase[4] = {game::kStatusSpecialHi, game::kStatusSpecialS, game::kStatusSpecialLw, game::kStatusFallSpecial};
         if (s == kBase[kind]) return true;
         int off = s - 0x110;
         if (off < 0 || off > 255) return false;
@@ -433,7 +393,7 @@ namespace extra {
 
     static bool isTetherStatus(int s)
     {
-        return (s >= kStAirLasso && s <= kStAirLassoFailure) || s == kStCliffJump2;
+        return (s >= game::kStatusAirLasso && s <= game::kStatusAirLassoFailure) || s == game::kStatusCliffJump2;
     }
 #pragma dont_inline on
 
@@ -484,7 +444,7 @@ namespace extra {
         // Vector from fighter to nearest ledge.
         float toLedgeX = in.ledgeX - in.x;
         float toLedgeY = in.ledgeY - in.y;
-        float absNCX = recAbs(toLedgeX);
+        float absNCX = math::absf(toLedgeX);
         float belowLedgeY = toLedgeY; // > 0 below ledge, < 0 above ledge
         float highBelowY = belowLedgeY + (!in.ceilingAbove ? i2f(st.highMixup) : 0.0f);
         const int ix = f2i(absNCX * 16.0f);
@@ -494,7 +454,7 @@ namespace extra {
         const int iWall = f2i(in.wallDist * 16.0f);
         float stageCenterX = 0.5f * (in.stageLeftX + in.stageRightX);
         float stageCenterDir = in.x > stageCenterX ? -1.0f : 1.0f;
-        float towardLedge = toLedgeX == 0.0f ? stageCenterDir : recSign(toLedgeX);
+        float towardLedge = toLedgeX == 0.0f ? stageCenterDir : math::signf(toLedgeX);
         bool insideStageX = in.x >= in.stageLeftX && in.x <= in.stageRightX;
         bool overStageSurface = insideStageX && !in.ceilingAbove && in.y >= in.stageY - 8.0f;
         float towardGoal = overStageSurface ? stageCenterDir : towardLedge;
@@ -508,8 +468,8 @@ namespace extra {
         }
 
         // 2b. Glide (0x84 GlideStart / 0x85 Glide): {GLIDE} pitch + cancel.
-        if (in.status == kStGlideStart) { out.stickX = towardGoal; return; }
-        if (in.status == kStGlide)
+        if (in.status == game::kStatusGlideStart) { out.stickX = towardGoal; return; }
+        if (in.status == game::kStatusGlide)
         {
             if (iy > R16(2)) out.stickX = -towardGoal;
             else if (iy < R16(-15) && in.vy > -1.25f) out.stickX = towardGoal;
@@ -525,7 +485,7 @@ namespace extra {
         {
             st.mashPhase++;
             out.stickX = towardGoal;
-            if (in.status == kStAirLassoHang || in.status == kStCliffJump2)
+            if (in.status == game::kStatusAirLassoHang || in.status == game::kStatusCliffJump2)
             {
                 if ((st.mashPhase & 1u) != 0) pressBtn(out, kRecBtnJump, lastB);
                 out.stickY = 1.0f;
@@ -557,7 +517,7 @@ namespace extra {
         }
 
         // 2e. Wall attach / wall climb (Knuckles, Lucario, etc.).
-        if (in.status == kStAttachWall || in.status == kStAttachWallWait)
+        if (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait)
         {
             out.stickX = -towardLedge;
             pressBtn(out, kRecBtnJump, lastB);
@@ -589,7 +549,7 @@ namespace extra {
                 if (insideStageX && aboveStage)
                 {
                     targetDx = stageCenterX - in.x;
-                    if (recAbs(targetDx) < 8.0f) targetDx = stageCenterDir * 8.0f;
+                    if (math::absf(targetDx) < 8.0f) targetDx = stageCenterDir * 8.0f;
                     targetDy = (in.stageY + 8.0f) - in.y;
                 }
                 else if (in.ceilingAbove) { targetDx = -stageCenterDir * 35.0f; targetDy = 12.0f; }
@@ -608,7 +568,7 @@ namespace extra {
                 {
                     targetDy += i2f(st.holdFrames) * 0.6f;
                 }
-                if (aboveStage && targetDx * stageCenterDir < 0.0f) targetDx = stageCenterDir * recAbs(targetDx);
+                if (aboveStage && targetDx * stageCenterDir < 0.0f) targetDx = stageCenterDir * math::absf(targetDx);
                 if ((flg & kRfQuickAttack) != 0)
                 {
                     if (in.subaction == 0x1DB)
@@ -630,9 +590,9 @@ namespace extra {
                 aim360(targetDx, targetDy, out.stickX, out.stickY);
                 return;
             }
-            if ((flg & kRfChargeUpB) != 0 && (in.status == kStSpecialHi || in.status == 0x125))
+            if ((flg & kRfChargeUpB) != 0 && (in.status == game::kStatusSpecialHi || in.status == 0x125))
             {
-                float wantCharge = recClamp((dist2D(toLedgeX, toLedgeY) - 30.0f) * 0.6f, 8.0f, i2f(spec.shortenFrame));
+                float wantCharge = clampf((dist2D(toLedgeX, toLedgeY) - 30.0f) * 0.6f, 8.0f, i2f(spec.shortenFrame));
                 if (in.animFrame <= wantCharge) out.buttons = kRecBtnSpecial;
                 float leanFrac = absNCX < belowLedgeY ? 0.75f : 0.30f;
                 if (in.animFrame > wantCharge * leanFrac) out.stickX = towardGoal;
@@ -652,7 +612,7 @@ namespace extra {
             if ((ft == 0x11 || ft == 0x27) && !in.ceilingAbove && !overStageSurface && mix != kMixupHigh
                 && !in.ledgeOccupied)
             {
-                out.stickX = recClamp(toLedgeX * (ft == 0x27 ? 0.035f : 0.05f), -1.0f, 1.0f);
+                out.stickX = clampf(toLedgeX * (ft == 0x27 ? 0.035f : 0.05f), -1.0f, 1.0f);
             }
             else if (iAnim <= R16(12) && in.vx * towardGoal < 0.0f) out.stickX = towardGoal;
             else if (in.ceilingAbove || ix > R16(5) || overStageSurface) out.stickX = driftX;
@@ -686,7 +646,7 @@ namespace extra {
                         pressBtn(out, kRecBtnSpecial, lastB);
                     }
                 }
-                else if ((in.status == kStSpecialS && iAnim < R16(5))
+                else if ((in.status == game::kStatusSpecialS && iAnim < R16(5))
                          || (iy < R16(-2) && (in.animFrame * 1.125f) < absNCX - 26.0f && iAnim < R16(32)))
                 {
                     out.buttons = kRecBtnSpecial;
@@ -742,7 +702,7 @@ namespace extra {
         }
 
         // 2i. Meta Knight Neutral-B (Mach Tornado mash).
-        if (ft == 0x16 && (in.status == kStSpecialN || in.status == 0x117 || in.status == 0x118))
+        if (ft == 0x16 && (in.status == game::kStatusSpecialN || in.status == 0x117 || in.status == 0x118))
         {
             st.mashPhase++;
             if ((st.mashPhase % 3u) != 2u)
@@ -754,7 +714,7 @@ namespace extra {
         }
 
         // 2j. Active aerial jump rising.
-        if ((in.status == kStJump || in.status == kStJumpAerial || in.status == kStFly)
+        if ((in.status == game::kStatusJump || in.status == game::kStatusJumpAerial || in.status == game::kStatusFly)
             && (in.vy > 0.0f || iAnim < R16(4)))
         {
             out.stickX = (in.ceilingAbove || ix > R16(5) || overStageSurface) ? driftX : 0.0f;
@@ -917,7 +877,7 @@ namespace extra {
                 else allowSideB = ok;
                 break;
             }
-            if (!matchedSb && ((ft == 0x26 && (recAbs(in.vx) <= 1.2f || iy >= 0)) || (ft == 0x22 && iy > R16(2))
+            if (!matchedSb && ((ft == 0x26 && (math::absf(in.vx) <= 1.2f || iy >= 0)) || (ft == 0x22 && iy > R16(2))
                                || (ft == 0x1B && in.laFlag)))
             {
                 allowSideB = false;
@@ -982,7 +942,7 @@ namespace extra {
 
         if (pick == kOptNone)
         {
-            if (in.status == kStDamageFall)
+            if (in.status == game::kStatusDamageFall)
             {
                 out.stickX = (st.mashPhase & 1u) != 0 ? -towardGoal * 0.95f : towardGoal * 0.95f;
                 st.mashPhase++;
@@ -1024,10 +984,10 @@ namespace extra {
         memset(&out, 0, sizeof(out));
         const FighterRecoverySpec& spec = recoverySpec(in.ftKind);
 
-        if (in.status >= kStCliffCatchMove && in.status <= kStCliffLast && in.status != kStCliffJump2)
+        if (in.status >= game::kStatusCliffCatchMove && in.status <= game::kStatusCliffJump3 && in.status != game::kStatusCliffJump2)
         {
             out.active = true;
-            if (in.status == kStCliffWait)
+            if (in.status == game::kStatusCliffWait)
             {
                 if (st.ledgeWaitFrames == 0)
                 {
@@ -1047,7 +1007,7 @@ namespace extra {
                 if (st.ledgeWaitFrames >= st.ledgeWaitTarget)
                 {
                     u8 ch = st.cliffChoice & 7u;
-                    float stageDir = in.ledgeDir != 0.0f ? in.ledgeDir : -recSign(in.x);
+                    float stageDir = in.ledgeDir != 0.0f ? in.ledgeDir : -math::signf(in.x);
                     if (ch == 4)
                     {
                         st.cliffChoice |= 0x80u;
@@ -1073,7 +1033,7 @@ namespace extra {
         bool onStageFloor = !in.air && in.x >= in.stageLeftX - 2.0f && in.x <= in.stageRightX + 2.0f;
         bool overStage = in.x >= in.stageLeftX + 2.0f && in.x <= in.stageRightX - 2.0f && in.y >= in.stageY - 6.0f;
         bool safeLandingStatus =
-            (in.status <= kStLandingFallSpecial && in.status != kStFallSpecial) || (in.ftKind == 0x26 && in.status == 0x11E);
+            (in.status <= game::kStatusLandingFallSpecial && in.status != game::kStatusFallSpecial) || (in.ftKind == 0x26 && in.status == 0x11E);
         if (onStageFloor || (overStage && in.floorBelow && !in.ceilingAbove && safeLandingStatus))
         {
             recoveryStateReset(st);

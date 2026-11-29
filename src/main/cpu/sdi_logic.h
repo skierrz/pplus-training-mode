@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/math_util.h"
+
 // Pure host-testable CPU Dual-Stick SDI vector and per-hitlag-frame cadence
 // helper. Because fn_8004897C is human-only and ButtonPresses.asm:310-341
 // zeroes LA-Float[34..35] on AI, CPU Dual-Stick SDI drives aiInput's main stick
@@ -19,11 +21,6 @@ namespace cpu {
     const float kDualMajor = 0.9539392f;
     const float kDualFlipAxis = 0.40f;
     const float kDualKeepAxis = 0.9165151f;
-
-    inline float sdiAbs(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -85,10 +82,10 @@ namespace cpu {
         }
         float px = primaryX / len;
         float py = primaryY / len;
-        float ax = sdiAbs(px);
-        float ay = sdiAbs(py);
-        float sx = px < 0.0f ? -1.0f : 1.0f;
-        float sy = py < 0.0f ? -1.0f : 1.0f;
+        float ax = math::absf(px);
+        float ay = math::absf(py);
+        float sx = math::signf(px);
+        float sy = math::signf(py);
 
         if (ay < kSdiFlickThreshold)
         {

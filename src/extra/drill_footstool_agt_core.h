@@ -3,6 +3,9 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/math_util.h"
+#include "shared/game/status_ids.h"
+
 // Pure host-testable Footstool & Lock + Aerial Glide Toss (AGT) / Grounded
 // Glide Toss detection core for Project+ 3.2.1. Zero Brawl headers so it
 // compiles on both PowerPC (MWCC 4.2) and PC host tests.
@@ -23,27 +26,6 @@
 //         and Dead (0xBD).
 namespace tm {
 namespace extra {
-    enum FootstoolAgtStatusId {
-        kFaStatusJump = 0x0B,
-        kFaStatusLanding = 0x16,
-        kFaStatusEscapeF = 0x1F,
-        kFaStatusEscapeB = 0x20,
-        kFaStatusEscapeAir = 0x21,
-        kFaStatusDamageFirst = 0x43,
-        kFaStatusDamageFlyRoll = 0x46,
-        kFaStatusDown = 0x4A,
-        kFaStatusDownWaitContinue = 0x4E,
-        kFaStatusDownDamage = 0x54,
-        kFaStatusPassive = 0x60,
-        kFaStatusPassiveFb = 0x61,
-        kFaStatusTreadJump = 0x6D,
-        kFaStatusTreadDamage = 0x6E,
-        kFaStatusTreadDamageRv = 0x6F,
-        kFaStatusTreadDamageAir = 0x70,
-        kFaStatusTreadFall = 0x71,
-        kFaStatusItemThrow = 0x9B,
-        kFaStatusDead = 0xBD
-    };
 
     enum FootstoolOutcome {
         kFootstoolNone = 0,
@@ -158,28 +140,14 @@ namespace extra {
         u32 prevButtons;
     };
 
-    inline float faAbsf(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
-    inline u8 faClampU8(s32 v)
-    {
-        if (v < 0)
-        {
-            return 0;
-        }
-        return v > 255 ? static_cast<u8>(255) : static_cast<u8>(v);
-    }
-
     inline bool faDownStatus(s16 s)
     {
-        return s >= kFaStatusDown && s <= kFaStatusDownWaitContinue;
+        return s >= game::kStatusDown && s <= game::kStatusDownWaitContinue;
     }
 
     inline bool faPassiveStatus(s16 s)
     {
-        return s == kFaStatusPassive || s == kFaStatusPassiveFb;
+        return s == game::kStatusPassive || s == game::kStatusPassiveFb;
     }
 
 #ifdef __MWERKS__
@@ -243,11 +211,11 @@ namespace extra {
                 continue;
             }
             u8 kind = kFootstoolNone;
-            if (faSawStatus(opp, kFaStatusTreadDamageAir) || faSawStatus(opp, kFaStatusTreadFall))
+            if (faSawStatus(opp, game::kStatusTreadDamageAir) || faSawStatus(opp, game::kStatusTreadFall))
             {
                 kind = kFootstoolAirborne;
             }
-            else if (faSawStatus(opp, kFaStatusTreadDamage) || faSawStatus(opp, kFaStatusTreadDamageRv))
+            else if (faSawStatus(opp, game::kStatusTreadDamage) || faSawStatus(opp, game::kStatusTreadDamageRv))
             {
                 kind = kFootstoolGrounded;
             }
@@ -255,8 +223,8 @@ namespace extra {
             {
                 continue;
             }
-            float dx = faAbsf(opp.x - in.x);
-            float dy = faAbsf(opp.y - in.y);
+            float dx = math::absf(opp.x - in.x);
+            float dy = math::absf(opp.y - in.y);
             float dist = dx + dy;
             if (dist < bestDist)
             {
@@ -296,7 +264,7 @@ namespace extra {
             {
                 continue;
             }
-            if (faAbsf(opp.x - in.x) <= kNearDx && faAbsf(opp.y - in.y) <= kNearDy)
+            if (math::absf(opp.x - in.x) <= kNearDx && math::absf(opp.y - in.y) <= kNearDy)
             {
                 return true;
             }
@@ -342,7 +310,7 @@ namespace extra {
             const s16 prev = in.events[k].prev;
 
             // --- Footstool attacker entry: Tread_Jump (0x6D) ---
-            if (s == kFaStatusTreadJump)
+            if (s == game::kStatusTreadJump)
             {
                 enteredTreadJump = true;
                 st.inTreadJump = 1;
@@ -365,7 +333,7 @@ namespace extra {
                 st.lastFootstool.tauntLockoutFrames = static_cast<s16>(in.laBasic82);
                 st.lastFootstool.frame = in.frame;
             }
-            else if (s == kFaStatusJump && prev == kFaStatusTreadJump && st.inTreadJump)
+            else if (s == game::kStatusJump && prev == game::kStatusTreadJump && st.inTreadJump)
             {
                 if ((in.events[k].flags & kFaShortHopFlagBit) != 0 || (in.statusFlags0 & kFaShortHopFlagBit) != 0)
                 {
@@ -373,22 +341,22 @@ namespace extra {
                 }
                 st.inTreadJump = 0;
             }
-            else if (st.inTreadJump && s != kFaStatusTreadJump)
+            else if (st.inTreadJump && s != game::kStatusTreadJump)
             {
                 st.inTreadJump = 0;
             }
 
             // --- AGT & Grounded Glide Toss: Escape_F/B/Air -> Item_Throw (0x9B) ---
-            if (s == kFaStatusEscapeF || s == kFaStatusEscapeB || s == kFaStatusEscapeAir)
+            if (s == game::kStatusEscapeF || s == game::kStatusEscapeB || s == game::kStatusEscapeAir)
             {
                 st.dodgeStartFrame = in.frame;
                 st.dodgeStatus = s;
             }
-            else if (s == kFaStatusItemThrow
-                     && (prev == kFaStatusEscapeF || prev == kFaStatusEscapeB || prev == kFaStatusEscapeAir)
+            else if (s == game::kStatusItemThrow
+                     && (prev == game::kStatusEscapeF || prev == game::kStatusEscapeB || prev == game::kStatusEscapeAir)
                      && st.dodgeStartFrame >= 0)
             {
-                const bool aerial = (prev == kFaStatusEscapeAir);
+                const bool aerial = (prev == game::kStatusEscapeAir);
                 s32 throwF = in.frame - st.dodgeStartFrame + 1;
                 if (throwF < 1)
                 {
@@ -404,7 +372,7 @@ namespace extra {
                 }
                 st.agtCompletedThisFrame = 1;
                 st.lastAgt.isAerial = aerial ? 1 : 0;
-                st.lastAgt.throwFrame = faClampU8(throwF);
+                st.lastAgt.throwFrame = math::clampU8(throwF);
                 st.lastAgt.agtChainCount = aerial ? curLa81 : 0;
                 st.lastAgt.vxCarry = in.vx;
                 st.lastAgt.vyCarry = in.vy;
@@ -412,8 +380,8 @@ namespace extra {
                 st.dodgeStartFrame = -1;
                 st.dodgeStatus = -1;
             }
-            else if (st.dodgeStartFrame >= 0 && s != kFaStatusEscapeF && s != kFaStatusEscapeB
-                     && s != kFaStatusEscapeAir)
+            else if (st.dodgeStartFrame >= 0 && s != game::kStatusEscapeF && s != game::kStatusEscapeB
+                     && s != game::kStatusEscapeAir)
             {
                 st.dodgeStartFrame = -1;
                 st.dodgeStatus = -1;
@@ -421,7 +389,7 @@ namespace extra {
         }
 
         // Latch RA-Bit[6] shorthop flag during Tread_Jump (0x6D).
-        if (st.inTreadJump && in.status == kFaStatusTreadJump && (in.statusFlags0 & kFaShortHopFlagBit) != 0)
+        if (st.inTreadJump && in.status == game::kStatusTreadJump && (in.statusFlags0 & kFaShortHopFlagBit) != 0)
         {
             st.lastFootstool.shortHop = 1;
         }
@@ -483,19 +451,19 @@ namespace extra {
                 {
                     if (!st.victimWasDown)
                     {
-                        if (faSawTransition(*vic, kFaStatusTreadFall, kFaStatusPassive)
-                            || faSawTransition(*vic, kFaStatusTreadFall, kFaStatusPassiveFb)
+                        if (faSawTransition(*vic, game::kStatusTreadFall, game::kStatusPassive)
+                            || faSawTransition(*vic, game::kStatusTreadFall, game::kStatusPassiveFb)
                             || faPassiveStatus(vic->status))
                         {
                             st.lastFootstool.victimTeched = 1;
                             st.watchingVictim = 0;
                         }
-                        else if (faSawTransition(*vic, kFaStatusTreadFall, kFaStatusDown) || faDownStatus(vic->status))
+                        else if (faSawTransition(*vic, game::kStatusTreadFall, game::kStatusDown) || faDownStatus(vic->status))
                         {
                             st.lastFootstool.victimMissedTech = 1;
                             st.victimWasDown = 1;
                         }
-                        else if (vic->status != kFaStatusTreadDamageAir && vic->status != kFaStatusTreadFall)
+                        else if (vic->status != game::kStatusTreadDamageAir && vic->status != game::kStatusTreadFall)
                         {
                             // Victim was interrupted mid-air or recovered without entering Passive or Down.
                             st.watchingVictim = 0;
@@ -507,7 +475,7 @@ namespace extra {
                         bool hitBySelf = (vic->hitReceived && !vic->shieldReceived
                                           && (vic->lastReceivedOther == in.selfSlot || in.attackActive
                                               || (in.hitDealt && in.hitDealtTarget == vic->slot)))
-                                         || (faSawStatus(*vic, kFaStatusDownDamage)
+                                         || (faSawStatus(*vic, game::kStatusDownDamage)
                                              && (vic->lastReceivedOther == in.selfSlot || in.hitDealt));
                         if (hitBySelf)
                         {
@@ -515,7 +483,7 @@ namespace extra {
                             st.lockCount++;
                             st.watchingVictim = 0;
                         }
-                        else if (!faDownStatus(vic->status) && vic->status != kFaStatusDownDamage)
+                        else if (!faDownStatus(vic->status) && vic->status != game::kStatusDownDamage)
                         {
                             // Victim stood up, rolled, or got up without being locked.
                             st.watchingVictim = 0;

@@ -330,7 +330,7 @@ TEST(tech_sparkle, isolation_across_multiframe_wavedashes_and_modes)
     addEv(in, game::kStatusJump, game::kStatusJumpSquat, extra::kTsShortHopFlag);
     CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, in));
     in = mkInput(444, main::kTechSparkleBoth);
-    addEv(in, extra::kTsStatusAirLasso, game::kStatusJump);
+    addEv(in, game::kStatusAirLasso, game::kStatusJump);
     CHECK_EQ(static_cast<u8>(extra::kSparkleShorthop), extra::stepTechSparkle(slot, in));
 
     // 6. Repeated frame (pause / frame-advance freeze) keeps state intact; rewind clears pendingShorthop.

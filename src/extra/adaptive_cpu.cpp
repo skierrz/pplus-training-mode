@@ -17,6 +17,7 @@
 #include "main/ui/hud_layout.h"
 #include "main/ui/style.h"
 #include "shared/log.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
@@ -63,17 +64,11 @@ namespace extra {
 #endif
     static u8 clampU8Float(float v)
     {
-        int n = f2i(v);
-        return static_cast<u8>(n <= 0 ? 0 : (n >= 255 ? 255 : n));
+        return math::clampU8(f2i(v));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
-
-    static float absF(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -235,7 +230,7 @@ namespace extra {
                     {
                         continue;
                     }
-                    float d = absF(states[op].x - st.x);
+                    float d = math::absf(states[op].x - st.x);
                     if (d < bestDist)
                     {
                         bestDist = d;

@@ -93,14 +93,14 @@ TEST(stage4c, cancel_sprint_spacies_shine_fox_falco_wolf)
     CancelSprintState fox;
     cancelSprintResetAll(fox);
     {
-        ChallengeFrame in = makeFrame(10, kCsFtFox, kCsStSpecialLw);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(10, kCsFtFox, tm::game::kStatusSpecialLw);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         CHECK(!cancelSprintStep(fox, in));
         CHECK_EQ(1, fox.out.active);
 
-        in = makeFrame(13, kCsFtFox, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStSpecialLw, kCsStSpacieShineLoop);
-        addEv(in, kCsStSpacieShineLoop, kCsStJumpSquat);
+        in = makeFrame(13, kCsFtFox, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStSpacieShineLoop);
+        addEv(in, kCsStSpacieShineLoop, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(fox, in));
         CHECK_EQ(1u, fox.out.attempts);
         CHECK_EQ(1u, fox.out.totalCancels);
@@ -110,15 +110,15 @@ TEST(stage4c, cancel_sprint_spacies_shine_fox_falco_wolf)
         CHECK_EQ(1u, fox.out.streak);
 
         // 2nd shine: 0x11A opens at 23, JC at 25 -> 3f.
-        in = makeFrame(20, kCsFtFox, kCsStSpecialLw);
-        addEv(in, 0x00, kCsStSpecialLw);
+        in = makeFrame(20, kCsFtFox, tm::game::kStatusSpecialLw);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(fox, in);
         in = makeFrame(23, kCsFtFox, kCsStSpacieShineLoop, kJumpGrp);
-        addEv(in, kCsStSpecialLw, kCsStSpacieShineLoop);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStSpacieShineLoop);
         cancelSprintStep(fox, in);
         cancelSprintStep(fox, makeFrame(24, kCsFtFox, kCsStSpacieShineLoop, kJumpGrp));
-        in = makeFrame(25, kCsFtFox, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStSpacieShineLoop, kCsStJumpSquat);
+        in = makeFrame(25, kCsFtFox, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, kCsStSpacieShineLoop, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(fox, in));
         CHECK_EQ(2u, fox.out.totalCancels);
         CHECK_EQ(1u, fox.out.perfectCount);
@@ -127,8 +127,8 @@ TEST(stage4c, cancel_sprint_spacies_shine_fox_falco_wolf)
         CHECK_NEAR(2.0f, cancelSprintAvgFrames(fox), 0.001f);
 
         // 3rd shine: dropped into 0x11C without JC -> miss.
-        in = makeFrame(30, kCsFtFox, kCsStSpecialLw);
-        addEv(in, 0x00, kCsStSpecialLw);
+        in = makeFrame(30, kCsFtFox, tm::game::kStatusSpecialLw);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(fox, in);
         in = makeFrame(33, kCsFtFox, kCsStSpacieShineEnd);
         addEv(in, kCsStSpacieShineLoop, kCsStSpacieShineEnd);
@@ -144,14 +144,14 @@ TEST(stage4c, cancel_sprint_spacies_shine_fox_falco_wolf)
     CancelSprintState falco;
     cancelSprintResetAll(falco);
     {
-        ChallengeFrame in = makeFrame(50, kCsFtFalco, kCsStSpecialLw, 0);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(50, kCsFtFalco, tm::game::kStatusSpecialLw, 0);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(falco, in);
-        cancelSprintStep(falco, makeFrame(51, kCsFtFalco, kCsStSpecialLw, 0));
-        cancelSprintStep(falco, makeFrame(52, kCsFtFalco, kCsStSpecialLw, 0));
-        cancelSprintStep(falco, makeFrame(53, kCsFtFalco, kCsStSpecialLw, kJumpGrp));
-        in = makeFrame(54, kCsFtFalco, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStSpecialLw, kCsStJumpSquat);
+        cancelSprintStep(falco, makeFrame(51, kCsFtFalco, tm::game::kStatusSpecialLw, 0));
+        cancelSprintStep(falco, makeFrame(52, kCsFtFalco, tm::game::kStatusSpecialLw, 0));
+        cancelSprintStep(falco, makeFrame(53, kCsFtFalco, tm::game::kStatusSpecialLw, kJumpGrp));
+        in = makeFrame(54, kCsFtFalco, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, tm::game::kStatusSpecialLw, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(falco, in));
         CHECK_EQ(1u, falco.out.totalCancels);
         CHECK_EQ(2u, falco.out.lastFrames);
@@ -162,12 +162,12 @@ TEST(stage4c, cancel_sprint_spacies_shine_fox_falco_wolf)
     CancelSprintState wolf;
     cancelSprintResetAll(wolf);
     {
-        ChallengeFrame in = makeFrame(70, kCsFtWolf, kCsStSpecialLw);
-        addEv(in, 0x0E, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(70, kCsFtWolf, tm::game::kStatusSpecialLw);
+        addEv(in, 0x0E, tm::game::kStatusSpecialLw);
         cancelSprintStep(wolf, in);
-        in = makeFrame(73, kCsFtWolf, kCsStJumpAerial, 1u << kCsGroupJumpAir);
-        addEv(in, kCsStSpecialLw, kCsStSpacieShineLoop);
-        addEv(in, kCsStSpacieShineLoop, kCsStJumpAerial);
+        in = makeFrame(73, kCsFtWolf, tm::game::kStatusJumpAerial, 1u << kCsGroupJumpAir);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStSpacieShineLoop);
+        addEv(in, kCsStSpacieShineLoop, tm::game::kStatusJumpAerial);
         CHECK(cancelSprintStep(wolf, in));
         CHECK_EQ(1u, wolf.out.perfectCount);
         CHECK_EQ(1u, wolf.out.lastFrames);
@@ -182,15 +182,15 @@ TEST(stage4c, cancel_sprint_pk_magnet_mewtwo_hover_lucario_asc)
     CancelSprintState ness;
     cancelSprintResetAll(ness);
     {
-        ChallengeFrame in = makeFrame(10, kCsFtNess, kCsStSpecialLw);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(10, kCsFtNess, tm::game::kStatusSpecialLw);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(ness, in);
         in = makeFrame(14, kCsFtNess, kCsStNessMagnetHold, 0);
-        addEv(in, kCsStSpecialLw, kCsStNessMagnetHold);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStNessMagnetHold);
         cancelSprintStep(ness, in);
         cancelSprintStep(ness, makeFrame(16, kCsFtNess, kCsStNessMagnetHold, kJumpGrp));
-        in = makeFrame(16, kCsFtNess, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStNessMagnetHold, kCsStJumpSquat);
+        in = makeFrame(16, kCsFtNess, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, kCsStNessMagnetHold, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(ness, in));
         CHECK_EQ(kCancelKindMagnet, ness.out.lastKind);
         CHECK_EQ(1u, ness.out.perfectCount);
@@ -200,18 +200,18 @@ TEST(stage4c, cancel_sprint_pk_magnet_mewtwo_hover_lucario_asc)
     CancelSprintState lucas;
     cancelSprintResetAll(lucas);
     {
-        ChallengeFrame in = makeFrame(20, kCsFtLucas, kCsStSpecialLw);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(20, kCsFtLucas, tm::game::kStatusSpecialLw);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(lucas, in);
         in = makeFrame(24, kCsFtLucas, kCsStLucasMagnetHold, 0);
-        addEv(in, kCsStSpecialLw, kCsStLucasMagnetHold);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStLucasMagnetHold);
         cancelSprintStep(lucas, in);
         in = makeFrame(28, kCsFtLucas, kCsStLucasMagnetEnd, 0);
         addEv(in, kCsStLucasMagnetHold, kCsStLucasMagnetEnd);
         cancelSprintStep(lucas, in);
         cancelSprintStep(lucas, makeFrame(29, kCsFtLucas, kCsStLucasMagnetEnd, kJumpGrp));
-        in = makeFrame(30, kCsFtLucas, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStLucasMagnetEnd, kCsStJumpSquat);
+        in = makeFrame(30, kCsFtLucas, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, kCsStLucasMagnetEnd, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(lucas, in));
         CHECK_EQ(kCancelKindMagnet, lucas.out.lastKind);
         CHECK_EQ(1u, lucas.out.totalCancels);
@@ -226,8 +226,8 @@ TEST(stage4c, cancel_sprint_pk_magnet_mewtwo_hover_lucario_asc)
         addEv(in, 0x0B, kCsStMewtwoHover);
         cancelSprintStep(m2, in);
         cancelSprintStep(m2, makeFrame(42, kCsFtMewtwo, kCsStMewtwoHover, 0, kCsMotAttackAirN));
-        in = makeFrame(44, kCsFtMewtwo, kCsStLanding, 0, 0x16);
-        addEv(in, kCsStMewtwoHover, kCsStLanding, kCsMotAttackAirN);
+        in = makeFrame(44, kCsFtMewtwo, tm::game::kStatusLanding, 0, 0x16);
+        addEv(in, kCsStMewtwoHover, tm::game::kStatusLanding, kCsMotAttackAirN);
         CHECK(cancelSprintStep(m2, in));
         CHECK_EQ(kCancelKindHover, m2.out.lastKind);
         CHECK_EQ(1u, m2.out.totalCancels);
@@ -239,7 +239,7 @@ TEST(stage4c, cancel_sprint_pk_magnet_mewtwo_hover_lucario_asc)
     cancelSprintResetAll(luc);
     {
         ChallengeFrame in = makeFrame(60, kCsFtLucario, kCsStLucarioCharge);
-        addEv(in, kCsStSpecialN, kCsStLucarioCharge);
+        addEv(in, tm::game::kStatusSpecialN, kCsStLucarioCharge);
         cancelSprintStep(luc, in);
         in = makeFrame(60, kCsFtLucario, kCsStLucarioAscCancel);
         addEv(in, kCsStLucarioCharge, kCsStLucarioAscCancel);
@@ -249,17 +249,17 @@ TEST(stage4c, cancel_sprint_pk_magnet_mewtwo_hover_lucario_asc)
         CHECK_EQ(1u, luc.out.streak);
 
         in = makeFrame(70, kCsFtLucario, kCsStLucarioCharge);
-        addEv(in, kCsStSpecialN, kCsStLucarioCharge);
+        addEv(in, tm::game::kStatusSpecialN, kCsStLucarioCharge);
         cancelSprintStep(luc, in);
-        in = makeFrame(71, kCsFtLucario, kCsStEscapeF);
-        addEv(in, kCsStLucarioCharge, kCsStEscapeF);
+        in = makeFrame(71, kCsFtLucario, tm::game::kStatusEscapeF);
+        addEv(in, kCsStLucarioCharge, tm::game::kStatusEscapeF);
         CHECK(cancelSprintStep(luc, in));
         CHECK_EQ(2u, luc.out.totalCancels);
         CHECK_EQ(2u, luc.out.lastFrames);
         CHECK_EQ(2u, luc.out.streak);
 
         in = makeFrame(80, kCsFtLucario, kCsStLucarioCharge);
-        addEv(in, kCsStSpecialN, kCsStLucarioCharge);
+        addEv(in, tm::game::kStatusSpecialN, kCsStLucarioCharge);
         cancelSprintStep(luc, in);
         in = makeFrame(85, kCsFtLucario, kCsStLucarioShoot);
         addEv(in, kCsStLucarioCharge, kCsStLucarioShoot);
@@ -282,67 +282,67 @@ TEST(stage4c, flow_course_dynamic_battlefield_and_fd_completion)
     CHECK_NEAR(27.2f, st.gates[kFlowGateWaveland].y, 0.01f);
 
     // Gate 0: Dash-dance turnaround near center.
-    ChallengeFrame in = makeFrame(10, kCsFtFox, kFcStDash);
+    ChallengeFrame in = makeFrame(10, kCsFtFox, tm::game::kStatusDash);
     in.x = 0.0f;
     in.vx = 1.8f;
     in.lr = 1.0f;
     CHECK(!flowCourseStep(st, in));
-    in = makeFrame(14, kCsFtFox, kFcStTurnDash);
+    in = makeFrame(14, kCsFtFox, tm::game::kStatusTurnDash);
     in.x = 5.0f;
     in.vx = -1.2f;
     in.lr = -1.0f;
-    addEv(in, kFcStDash, kFcStTurnDash);
+    addEv(in, tm::game::kStatusDash, tm::game::kStatusTurnDash);
     CHECK(flowCourseStep(st, in));
     CHECK_EQ(1, st.out.activeGate);
     CHECK_EQ(1, st.out.running);
     CHECK_NEAR(27.2f, st.out.gateY, 0.01f);
 
     // Gate 1: Platform waveland on right platform (x=35, y=27.2).
-    in = makeFrame(26, kCsFtFox, kFcStEscapeAir);
+    in = makeFrame(26, kCsFtFox, tm::game::kStatusEscapeAir);
     in.x = 35.0f;
     in.y = 29.0f;
     in.airborne = 1;
-    addEv(in, 0x0B, kFcStEscapeAir);
+    addEv(in, 0x0B, tm::game::kStatusEscapeAir);
     CHECK(!flowCourseStep(st, in));
-    in = makeFrame(28, kCsFtFox, kFcStLandingFallSpecial);
+    in = makeFrame(28, kCsFtFox, tm::game::kStatusLandingFallSpecial);
     in.x = 36.0f;
     in.y = 27.2f;
-    addEv(in, kFcStEscapeAir, kFcStLandingFallSpecial);
+    addEv(in, tm::game::kStatusEscapeAir, tm::game::kStatusLandingFallSpecial);
     CHECK(flowCourseStep(st, in));
     CHECK_EQ(2, st.out.activeGate);
     CHECK_EQ(14u, st.out.splitFrames[kFlowGateWaveland]);
 
     // Gate 2: RAR takeoff moving right (facing left, lr = -1, vx = +1.7).
-    in = makeFrame(35, kCsFtFox, kFcStRun);
+    in = makeFrame(35, kCsFtFox, tm::game::kStatusRun);
     in.x = 10.0f;
     in.vx = 2.0f;
     in.lr = 1.0f;
     flowCourseStep(st, in);
-    in = makeFrame(36, kCsFtFox, kFcStTurnRun);
+    in = makeFrame(36, kCsFtFox, tm::game::kStatusTurnRun);
     in.x = 12.0f;
     in.vx = 1.8f;
     in.lr = -1.0f;
-    addEv(in, kFcStRun, kFcStTurnRun);
+    addEv(in, tm::game::kStatusRun, tm::game::kStatusTurnRun);
     flowCourseStep(st, in);
-    in = makeFrame(37, kCsFtFox, kFcStJumpSquat);
+    in = makeFrame(37, kCsFtFox, tm::game::kStatusJumpSquat);
     in.x = 13.0f;
     in.vx = 1.7f;
     in.lr = -1.0f;
-    addEv(in, kFcStTurnRun, kFcStJumpSquat);
+    addEv(in, tm::game::kStatusTurnRun, tm::game::kStatusJumpSquat);
     flowCourseStep(st, in);
-    in = makeFrame(40, kCsFtFox, kFcStJump);
+    in = makeFrame(40, kCsFtFox, tm::game::kStatusJump);
     in.x = 14.0f;
     in.y = 2.0f;
     in.vx = 1.7f;
     in.lr = -1.0f;
     in.airborne = 1;
-    addEv(in, kFcStJumpSquat, kFcStJump);
+    addEv(in, tm::game::kStatusJumpSquat, tm::game::kStatusJump);
     CHECK(flowCourseStep(st, in));
     CHECK_EQ(3, st.out.activeGate);
     CHECK(st.gates[kFlowGateEdgeBurst].maxX >= bf.floor.rightX);
 
     // Gate 3: Opposite-edge horizontal burst near right edge.
-    in = makeFrame(55, kCsFtFox, kFcStDash);
+    in = makeFrame(55, kCsFtFox, tm::game::kStatusDash);
     in.x = 60.0f;
     in.vx = 2.1f;
     CHECK(flowCourseStep(st, in));
@@ -362,8 +362,8 @@ TEST(stage4c, flow_course_dynamic_battlefield_and_fd_completion)
     CHECK_NEAR(0.0f, fdSt.gates[kFlowGateWaveland].y, 0.01f);
 
     // Hitstun mid-course resets transient progress and breaks streak.
-    in = makeFrame(100, kCsFtFox, kFcStTurnDash);
-    addEv(in, kFcStDash, kFcStTurnDash);
+    in = makeFrame(100, kCsFtFox, tm::game::kStatusTurnDash);
+    addEv(in, tm::game::kStatusDash, tm::game::kStatusTurnDash);
     CHECK(flowCourseStep(st, in));
     CHECK_EQ(1, st.out.activeGate);
     in = makeFrame(105, kCsFtFox, 0x44);
@@ -384,19 +384,19 @@ TEST(stage4c, reaction_lab_cues_exact_median_mean_and_ring_wrap)
     frames[0] = makeFrame(10, kCsFtFox, 0x00);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
-    frames[1] = makeFrame(10, kCsFtFox, kRtStPassiveFb);
+    frames[1] = makeFrame(10, kCsFtFox, tm::game::kStatusPassiveFb);
     frames[1].entryId = 1;
     frames[1].lr = 1.0f;
-    addEv(frames[1], kRtStDamageFall, kRtStPassiveFb, kRtMotPassiveStandF);
+    addEv(frames[1], tm::game::kStatusDamageFall, tm::game::kStatusPassiveFb, kRtMotPassiveStandF);
 
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(1, st.out.rlCueActive);
     CHECK_EQ(kCueTechRollRight, st.cueKind);
 
-    frames[0] = makeFrame(24, kCsFtFox, kRtStDash);
+    frames[0] = makeFrame(24, kCsFtFox, tm::game::kStatusDash);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
-    addEv(frames[0], 0x00, kRtStDash);
+    addEv(frames[0], 0x00, tm::game::kStatusDash);
     frames[1] = makeFrame(24, kCsFtFox, 0x00);
     frames[1].entryId = 1;
 
@@ -447,17 +447,17 @@ TEST(stage4c, universal_techchase_escape_perfect_delayed_and_caught)
     ChallengeFrame f;
 
     // 1. Throw -> Passive_Fb -> 0f frame-perfect Spotdodge escape.
-    f = makeFrame(10, kCsFtFox, kRtStCaptureThrown);
-    addEv(f, kRtStCaptureWait, kRtStCaptureThrown);
+    f = makeFrame(10, kCsFtFox, tm::game::kStatusCaptureThrown);
+    addEv(f, tm::game::kStatusCaptureWait, tm::game::kStatusCaptureThrown);
     reactionTechchaseStep(st, &f, 1, 0);
     CHECK_EQ(kTcPhaseVulnerable, st.out.tcPhase);
 
-    f = makeFrame(25, kCsFtFox, kRtStPassiveFb);
+    f = makeFrame(25, kCsFtFox, tm::game::kStatusPassiveFb);
     reactionTechchaseStep(st, &f, 1, 0);
 
-    f = makeFrame(30, kCsFtFox, kRtStEscape);
+    f = makeFrame(30, kCsFtFox, tm::game::kStatusEscape);
     f.actionable = 1;
-    addEv(f, kRtStPassiveFb, kRtStEscape);
+    addEv(f, tm::game::kStatusPassiveFb, tm::game::kStatusEscape);
     reactionTechchaseStep(st, &f, 1, 0);
     CHECK_EQ(1, st.tcCompletedThisFrame);
     CHECK_EQ(1u, st.out.tcEscapes);
@@ -467,8 +467,8 @@ TEST(stage4c, universal_techchase_escape_perfect_delayed_and_caught)
     CHECK_EQ(1u, st.out.tcStreak);
 
     // 2. Capture_Cut -> 3f delayed Jump escape.
-    f = makeFrame(50, kCsFtFox, kRtStCaptureCut);
-    addEv(f, kRtStCaptureWait, kRtStCaptureCut);
+    f = makeFrame(50, kCsFtFox, tm::game::kStatusCaptureCut);
+    addEv(f, tm::game::kStatusCaptureWait, tm::game::kStatusCaptureCut);
     reactionTechchaseStep(st, &f, 1, 0);
 
     f = makeFrame(55, kCsFtFox, 0x00);
@@ -476,9 +476,9 @@ TEST(stage4c, universal_techchase_escape_perfect_delayed_and_caught)
     reactionTechchaseStep(st, &f, 1, 0);
     CHECK_EQ(kTcPhaseActionableWait, st.out.tcPhase);
 
-    f = makeFrame(58, kCsFtFox, kRtStJumpSquat);
+    f = makeFrame(58, kCsFtFox, tm::game::kStatusJumpSquat);
     f.actionable = 1;
-    addEv(f, 0x00, kRtStJumpSquat);
+    addEv(f, 0x00, tm::game::kStatusJumpSquat);
     reactionTechchaseStep(st, &f, 1, 0);
     CHECK_EQ(2u, st.out.tcEscapes);
     CHECK_EQ(1u, st.out.tcPerfectEscapes);
@@ -488,13 +488,13 @@ TEST(stage4c, universal_techchase_escape_perfect_delayed_and_caught)
     CHECK_EQ(2u, st.out.tcStreak);
 
     // 3. Knockdown -> actionable -> re-grabbed before escaping -> caughtCount++.
-    f = makeFrame(70, kCsFtFox, kRtStDownFirst);
+    f = makeFrame(70, kCsFtFox, tm::game::kStatusDown);
     reactionTechchaseStep(st, &f, 1, 0);
     f = makeFrame(75, kCsFtFox, 0x00);
     f.actionable = 1;
     reactionTechchaseStep(st, &f, 1, 0);
-    f = makeFrame(77, kCsFtFox, kRtStCapturePulled);
-    addEv(f, 0x00, kRtStCapturePulled);
+    f = makeFrame(77, kCsFtFox, tm::game::kStatusCapturePulled);
+    addEv(f, 0x00, tm::game::kStatusCapturePulled);
     reactionTechchaseStep(st, &f, 1, 0);
     CHECK_EQ(1u, st.out.tcCaughtCount);
     CHECK_EQ(0u, st.out.tcStreak);
@@ -522,18 +522,18 @@ TEST(stage4c, recovery_sweetspot_and_floorhug_challenge)
 
     // Cliff_Catch_Move (0x73) and Cliff_Catch (0x74) precede Ledge.asm's
     // LA-Basic[79]/XLU update on Cliff_Wait (0x75) and must not grade early.
-    ri = makeFrame(19, kCsFtFox, kRecStCliffCatch);
+    ri = makeFrame(19, kCsFtFox, tm::game::kStatusCliffCatch);
     ri.x = 85.0f;
     ri.y = -1.0f;
-    addEv(ri, 0x114, kRecStCliffCatch);
+    addEv(ri, 0x114, tm::game::kStatusCliffCatch);
     CHECK(!recoverySweetspotStep(rf, fd, ri));
 
-    ri = makeFrame(20, kCsFtFox, kRecStCliffWait);
+    ri = makeFrame(20, kCsFtFox, tm::game::kStatusCliffWait);
     ri.ledgeGrabs = 1;
     ri.xluFrames = 31;
     ri.x = 85.0f;
     ri.y = -1.0f;
-    addEv(ri, kRecStCliffCatch, kRecStCliffWait);
+    addEv(ri, tm::game::kStatusCliffCatch, tm::game::kStatusCliffWait);
     CHECK(recoverySweetspotStep(rf, fd, ri));
     CHECK_EQ(kRecGradeSweetspot, rf.out.recLastGrade);
     CHECK_EQ(1u, rf.out.recSweetspots);
@@ -565,7 +565,7 @@ TEST(stage4c, recovery_sweetspot_and_floorhug_challenge)
     ri.x = 95.0f;
     ri.y = -10.0f;
     recoverySweetspotStep(rf, fd, ri);
-    ri = makeFrame(75, kCsFtFox, kRecStCliffWait);
+    ri = makeFrame(75, kCsFtFox, tm::game::kStatusCliffWait);
     ri.ledgeGrabs = 6;
     ri.xluFrames = 0;
     ri.x = 85.0f;
@@ -580,7 +580,7 @@ TEST(stage4c, recovery_sweetspot_and_floorhug_challenge)
     ri.x = 120.0f;
     ri.y = -90.0f;
     recoverySweetspotStep(rf, fd, ri);
-    ri = makeFrame(96, kCsFtFox, kRecStDead);
+    ri = makeFrame(96, kCsFtFox, tm::game::kStatusDead);
     ri.outOfPlay = 1;
     ri.x = 125.0f;
     ri.y = -145.0f;
@@ -594,7 +594,7 @@ TEST(stage4c, recovery_sweetspot_and_floorhug_challenge)
     FloorhugFrameInput fi;
     memset(&fi, 0, sizeof(fi));
     fi.frame = 100;
-    fi.status = kFhStatusDamageAir;
+    fi.status = tm::game::kStatusDamageAir;
     fi.hitlag = 1;
     fi.hitstun = 14;
     fi.hitReceived = 1;
@@ -602,22 +602,22 @@ TEST(stage4c, recovery_sweetspot_and_floorhug_challenge)
     fi.cStickY = -1.0f;
     fi.landingFrame = 4.0f;
     fi.eventCount = 1;
-    fi.events[0].prev = kFhStatusWait;
-    fi.events[0].status = kFhStatusDamageAir;
+    fi.events[0].prev = tm::game::kStatusWait;
+    fi.events[0].status = tm::game::kStatusDamageAir;
     floorhugStep(fh, fi);
     floorhugChallengeObserve(rf, fh);
 
     memset(&fi, 0, sizeof(fi));
     fi.frame = 101;
-    fi.status = kFhStatusLanding;
+    fi.status = tm::game::kStatusLanding;
     fi.prevHitlag = 1;
     fi.hitstun = 14;
     fi.prevHitstun = 14;
     fi.cStickY = -1.0f;
     fi.landingFrame = 4.0f;
     fi.eventCount = 1;
-    fi.events[0].prev = kFhStatusDamageAir;
-    fi.events[0].status = kFhStatusLanding;
+    fi.events[0].prev = tm::game::kStatusDamageAir;
+    fi.events[0].status = tm::game::kStatusLanding;
     floorhugStep(fh, fi);
     CHECK(floorhugChallengeObserve(rf, fh));
     CHECK_EQ(1u, rf.out.fhReps);
@@ -670,7 +670,7 @@ TEST(stage4c, snake_infinite_recovery_c4_and_grenade_loops)
     snakeRecoveryStep(st, fd, in);
 
     // Frame 73: C4 self-hit (+15% dmg, clears LA-Bit[61]).
-    in = makeFrame(73, kSnkFtSnake, kSnkStDamageFly);
+    in = makeFrame(73, kSnkFtSnake, tm::game::kStatusDamageFly);
     in.hitstun = 18;
     in.airborne = 1;
     in.cypherLockout = 0;
@@ -678,7 +678,7 @@ TEST(stage4c, snake_infinite_recovery_c4_and_grenade_loops)
     in.damage = 35.0f;
     in.x = 122.0f;
     in.y = -60.0f;
-    addEv(in, kSnkStC4Detonate, kSnkStDamageFly);
+    addEv(in, kSnkStC4Detonate, tm::game::kStatusDamageFly);
     CHECK(snakeRecoveryStep(st, fd, in));
     CHECK_EQ(1u, st.out.refreshCount);
     CHECK_EQ(1u, st.out.loopChain);
@@ -700,17 +700,17 @@ TEST(stage4c, snake_infinite_recovery_c4_and_grenade_loops)
     CHECK_NEAR(55.0f, st.out.altitudeRecovered, 0.01f);
 
     // Grenade pull + 12% self-hit -> 2nd loop in chain!
-    in = makeFrame(110, kSnkFtSnake, kSnkStSpecialN);
+    in = makeFrame(110, kSnkFtSnake, tm::game::kStatusSpecialN);
     in.airborne = 1;
     in.cypherLockout = 1;
     in.cypherStacks = 2.0f;
     in.damage = 35.0f;
     in.x = 102.0f;
     in.y = -20.0f;
-    addEv(in, 0x0E, kSnkStSpecialN);
+    addEv(in, 0x0E, tm::game::kStatusSpecialN);
     snakeRecoveryStep(st, fd, in);
 
-    in = makeFrame(140, kSnkFtSnake, kSnkStDamageFly);
+    in = makeFrame(140, kSnkFtSnake, tm::game::kStatusDamageFly);
     in.hitstun = 16;
     in.airborne = 1;
     in.cypherLockout = 0;
@@ -718,7 +718,7 @@ TEST(stage4c, snake_infinite_recovery_c4_and_grenade_loops)
     in.damage = 47.0f;
     in.x = 102.0f;
     in.y = -20.0f;
-    addEv(in, 0x0E, kSnkStDamageFly);
+    addEv(in, 0x0E, tm::game::kStatusDamageFly);
     CHECK(snakeRecoveryStep(st, fd, in));
     CHECK_EQ(2u, st.out.refreshCount);
     CHECK_EQ(2u, st.out.loopChain);
@@ -769,7 +769,7 @@ TEST(stage4c, debug_block_layout_and_multi_slot_independence)
     const int kinds[4] = {kCsFtFox, kCsFtFalco, kCsFtLucario, kCsFtWolf};
     for (int i = 0; i < 4; i++)
     {
-        ChallengeFrame in = makeFrame(10, kinds[i], (i == 2) ? kCsStLucarioCharge : kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(10, kinds[i], (i == 2) ? kCsStLucarioCharge : tm::game::kStatusSpecialLw);
         addEv(in, 0x00, in.status);
         cancelSprintStep(slots[i], in);
     }
@@ -777,9 +777,9 @@ TEST(stage4c, debug_block_layout_and_multi_slot_independence)
         ChallengeFrame in = makeFrame(10, kCsFtLucario, kCsStLucarioAscCancel);
         addEv(in, kCsStLucarioCharge, kCsStLucarioAscCancel);
         CHECK(cancelSprintStep(slots[2], in));
-        in = makeFrame(13, kCsFtWolf, kCsStJumpSquat, 1u << kCsGroupJumpGround);
-        addEv(in, kCsStSpecialLw, kCsStSpacieShineLoop);
-        addEv(in, kCsStSpacieShineLoop, kCsStJumpSquat);
+        in = makeFrame(13, kCsFtWolf, tm::game::kStatusJumpSquat, 1u << kCsGroupJumpGround);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStSpacieShineLoop);
+        addEv(in, kCsStSpacieShineLoop, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(slots[3], in));
     }
     CHECK_EQ(0u, slots[0].out.totalCancels);
@@ -819,17 +819,17 @@ TEST(stage4c, regressions_cancel_sprint_falco_upb_and_reflect_hitlag)
     CancelSprintState fox;
     cancelSprintResetAll(fox);
     {
-        ChallengeFrame in = makeFrame(10, kCsFtFox, kCsStSpecialLw, 0);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(10, kCsFtFox, tm::game::kStatusSpecialLw, 0);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(fox, in);
         in = makeFrame(12, kCsFtFox, kCsStSpacieShineHit, 0);
-        addEv(in, kCsStSpecialLw, kCsStSpacieShineHit);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStSpacieShineHit);
         cancelSprintStep(fox, in);
         CHECK_EQ(1, fox.out.active);
         CHECK_EQ(0, fox.windowOpen);
-        in = makeFrame(16, kCsFtFox, kCsStJumpSquat, kJumpGrp);
+        in = makeFrame(16, kCsFtFox, tm::game::kStatusJumpSquat, kJumpGrp);
         addEv(in, kCsStSpacieShineHit, kCsStSpacieShineLoop);
-        addEv(in, kCsStSpacieShineLoop, kCsStJumpSquat);
+        addEv(in, kCsStSpacieShineLoop, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(fox, in));
         CHECK_EQ(1u, fox.out.totalCancels);
         CHECK_EQ(1u, fox.out.lastFrames);
@@ -840,11 +840,11 @@ TEST(stage4c, regressions_cancel_sprint_falco_upb_and_reflect_hitlag)
     CancelSprintState lucas;
     cancelSprintResetAll(lucas);
     {
-        ChallengeFrame in = makeFrame(20, kCsFtLucas, kCsStSpecialLw, 0);
-        addEv(in, 0x00, kCsStSpecialLw);
+        ChallengeFrame in = makeFrame(20, kCsFtLucas, tm::game::kStatusSpecialLw, 0);
+        addEv(in, 0x00, tm::game::kStatusSpecialLw);
         cancelSprintStep(lucas, in);
         in = makeFrame(24, kCsFtLucas, kCsStLucasMagnetHold, 0);
-        addEv(in, kCsStSpecialLw, kCsStLucasMagnetHold);
+        addEv(in, tm::game::kStatusSpecialLw, kCsStLucasMagnetHold);
         cancelSprintStep(lucas, in);
         in = makeFrame(26, kCsFtLucas, kCsStLucasMagnetHit, 0);
         addEv(in, kCsStLucasMagnetHold, kCsStLucasMagnetHit);
@@ -853,8 +853,8 @@ TEST(stage4c, regressions_cancel_sprint_falco_upb_and_reflect_hitlag)
         in = makeFrame(30, kCsFtLucas, kCsStLucasMagnetEnd, 0);
         addEv(in, kCsStLucasMagnetHit, kCsStLucasMagnetEnd);
         cancelSprintStep(lucas, in);
-        in = makeFrame(31, kCsFtLucas, kCsStJumpSquat, kJumpGrp);
-        addEv(in, kCsStLucasMagnetEnd, kCsStJumpSquat);
+        in = makeFrame(31, kCsFtLucas, tm::game::kStatusJumpSquat, kJumpGrp);
+        addEv(in, kCsStLucasMagnetEnd, tm::game::kStatusJumpSquat);
         CHECK(cancelSprintStep(lucas, in));
         CHECK_EQ(1u, lucas.out.lastFrames);
         CHECK_EQ(1u, lucas.out.perfectCount);
@@ -872,17 +872,17 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     // vx -> must use 0xC0 (rolling LEFT) AND same-frame dash on P1 must NOT
     // push a bogus 1f sample.
     ChallengeFrame frames[2];
-    frames[0] = makeFrame(10, kCsFtFox, kRtStDash);
+    frames[0] = makeFrame(10, kCsFtFox, tm::game::kStatusDash);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
     frames[0].triggerButtons = 1u;
-    addEv(frames[0], 0x00, kRtStDash);
+    addEv(frames[0], 0x00, tm::game::kStatusDash);
 
-    frames[1] = makeFrame(10, kCsFtFox, kRtStPassiveFb, 0, kRtMotPassiveStandB);
+    frames[1] = makeFrame(10, kCsFtFox, tm::game::kStatusPassiveFb, 0, kRtMotPassiveStandB);
     frames[1].entryId = 1;
     frames[1].lr = 1.0f;
     frames[1].vx = 1.8f; // opposite roll direction
-    addEv(frames[1], kRtStDamageFall, kRtStPassiveFb, 0x29); // stale Damage_Fall subaction
+    addEv(frames[1], tm::game::kStatusDamageFall, tm::game::kStatusPassiveFb, 0x29); // stale Damage_Fall subaction
 
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(1, st.out.rlCueActive);
@@ -890,10 +890,10 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     CHECK_EQ(0u, st.out.rlCount); // no same-frame 1f false sample
 
     // Real response 12 frames later produces an exact 12f sample.
-    frames[0] = makeFrame(22, kCsFtFox, kRtStJumpSquat);
+    frames[0] = makeFrame(22, kCsFtFox, tm::game::kStatusJumpSquat);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
-    addEv(frames[0], 0x00, kRtStJumpSquat);
+    addEv(frames[0], 0x00, tm::game::kStatusJumpSquat);
     frames[1] = makeFrame(22, kCsFtFox, 0x00);
     frames[1].entryId = 1;
     reactionTechchaseStep(st, frames, 2, 0);
@@ -906,17 +906,17 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     // resetting tcStreak; subsequent escape after tech increments streak.
     st.out.tcStreak = 2;
     st.out.tcBestStreak = 2;
-    frames[0] = makeFrame(50, kCsFtFox, kRtStDamageFall);
+    frames[0] = makeFrame(50, kCsFtFox, tm::game::kStatusDamageFall);
     frames[0].entryId = 0;
     frames[0].hitstun = 4;
-    addEv(frames[0], 0x45, kRtStDamageFall);
+    addEv(frames[0], 0x45, tm::game::kStatusDamageFall);
     frames[1] = makeFrame(50, kCsFtFox, 0x00);
     frames[1].entryId = 1;
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(kTcPhaseVulnerable, st.out.tcPhase);
 
     // Hitstun ends in Damage_Fall -> actionable wait.
-    frames[0] = makeFrame(54, kCsFtFox, kRtStDamageFall);
+    frames[0] = makeFrame(54, kCsFtFox, tm::game::kStatusDamageFall);
     frames[0].entryId = 0;
     frames[0].hitstun = 0;
     frames[0].actionable = 1;
@@ -925,11 +925,11 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     CHECK_EQ(kTcPhaseActionableWait, st.out.tcPhase);
 
     // Defender lands and tech-rolls (0x61) without being hit/grabbed -> NOT caught!
-    frames[0] = makeFrame(56, kCsFtFox, kRtStPassiveFb);
+    frames[0] = makeFrame(56, kCsFtFox, tm::game::kStatusPassiveFb);
     frames[0].entryId = 0;
     frames[0].hitstun = 0;
     frames[0].actionable = 0;
-    addEv(frames[0], kRtStDamageFall, kRtStPassiveFb);
+    addEv(frames[0], tm::game::kStatusDamageFall, tm::game::kStatusPassiveFb);
     frames[1].frame = 56;
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(kTcPhaseVulnerable, st.out.tcPhase);
@@ -937,10 +937,10 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     CHECK_EQ(2u, st.out.tcStreak);
 
     // Tech roll ends -> frame-0 spotdodge escape -> streak bumps to 3!
-    frames[0] = makeFrame(70, kCsFtFox, kRtStEscape);
+    frames[0] = makeFrame(70, kCsFtFox, tm::game::kStatusEscape);
     frames[0].entryId = 0;
     frames[0].actionable = 1;
-    addEv(frames[0], kRtStPassiveFb, kRtStEscape);
+    addEv(frames[0], tm::game::kStatusPassiveFb, tm::game::kStatusEscape);
     frames[1].frame = 70;
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(1u, st.out.tcEscapes);
@@ -948,9 +948,9 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     CHECK_EQ(0u, st.out.tcCaughtCount);
 
     // True re-grab (0x3D) during ActionableWait DOES count as caught and breaks streak.
-    frames[0] = makeFrame(90, kCsFtFox, kRtStPassive);
+    frames[0] = makeFrame(90, kCsFtFox, tm::game::kStatusPassive);
     frames[0].entryId = 0;
-    addEv(frames[0], kRtStDamageFall, kRtStPassive);
+    addEv(frames[0], tm::game::kStatusDamageFall, tm::game::kStatusPassive);
     frames[1].frame = 90;
     reactionTechchaseStep(st, frames, 2, 0);
     frames[0] = makeFrame(100, kCsFtFox, 0x00);
@@ -959,9 +959,9 @@ TEST(stage4c, regressions_reaction_lab_and_techchase_accuracy)
     frames[1].frame = 100;
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(kTcPhaseActionableWait, st.out.tcPhase);
-    frames[0] = makeFrame(102, kCsFtFox, kRtStCapturePulled);
+    frames[0] = makeFrame(102, kCsFtFox, tm::game::kStatusCapturePulled);
     frames[0].entryId = 0;
-    addEv(frames[0], 0x00, kRtStCapturePulled);
+    addEv(frames[0], 0x00, tm::game::kStatusCapturePulled);
     frames[1].frame = 102;
     reactionTechchaseStep(st, frames, 2, 0);
     CHECK_EQ(1u, st.out.tcCaughtCount);
@@ -1009,12 +1009,12 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
         in.x = 89.0f;
         in.y = -3.0f;
         recoverySweetspotStep(rf, fd, in);
-        in = makeFrame(50, kCsFtFox, kRecStCliffWait);
+        in = makeFrame(50, kCsFtFox, tm::game::kStatusCliffWait);
         in.ledgeGrabs = 1;
         in.xluFrames = 31;
         in.x = 85.0f;
         in.y = -1.0f;
-        addEv(in, kRecStCliffCatch, kRecStCliffWait);
+        addEv(in, tm::game::kStatusCliffCatch, tm::game::kStatusCliffWait);
         CHECK(recoverySweetspotStep(rf, fd, in));
         CHECK_EQ(kRecGradeSweetspot, rf.out.recLastGrade);
         CHECK_EQ(1u, rf.out.recSweetspots);
@@ -1058,7 +1058,7 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
         CHECK_EQ(0u, snk.out.refreshCount);
 
         // Real C4 self-hit (+15%, Damage_Fly + hitstun > 0, LA-Bit[61] cleared) -> counts!
-        in = makeFrame(35, kSnkFtSnake, kSnkStDamageFly);
+        in = makeFrame(35, kSnkFtSnake, tm::game::kStatusDamageFly);
         in.airborne = 1;
         in.hitstun = 18;
         in.cypherLockout = 0;
@@ -1066,7 +1066,7 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
         in.damage = 46.0f;
         in.x = 112.0f;
         in.y = -25.0f;
-        addEv(in, kSnkStC4Detonate, kSnkStDamageFly);
+        addEv(in, kSnkStC4Detonate, tm::game::kStatusDamageFly);
         CHECK(snakeRecoveryStep(snk, fd, in));
         CHECK_EQ(1u, snk.out.refreshCount);
         CHECK_EQ(kSnakeSelfHitC4, snk.out.lastSelfHitKind);
@@ -1097,9 +1097,9 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
     CHECK_NEAR(28.0f, fc.gates[kFlowGateWaveland].y, 0.01f);
 
     // Advance Gate 0 -> Gate 1.
-    ChallengeFrame in = makeFrame(10, kCsFtFox, kFcStTurnDash);
+    ChallengeFrame in = makeFrame(10, kCsFtFox, tm::game::kStatusTurnDash);
     in.x = 0.0f;
-    addEv(in, kFcStDash, kFcStTurnDash);
+    addEv(in, tm::game::kStatusDash, tm::game::kStatusTurnDash);
     CHECK(flowCourseStep(fc, in));
     CHECK_EQ(1, fc.out.activeGate);
     CHECK_NEAR(50.0f, fc.out.gateX, 0.01f);
@@ -1107,11 +1107,11 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
 
     // Missed mid-air airdodge -> Fall -> Up-B -> LandingFallSpecial on platform:
     // sawEscapeAir must have been cleared, so Gate 1 must NOT advance.
-    in = makeFrame(20, kCsFtFox, kFcStEscapeAir);
+    in = makeFrame(20, kCsFtFox, tm::game::kStatusEscapeAir);
     in.airborne = 1;
     in.x = 50.0f;
     in.y = 45.0f;
-    addEv(in, 0x0B, kFcStEscapeAir);
+    addEv(in, 0x0B, tm::game::kStatusEscapeAir);
     flowCourseStep(fc, in);
     in = makeFrame(35, kCsFtFox, 0x114);
     in.airborne = 1;
@@ -1119,10 +1119,10 @@ TEST(stage4c, regressions_recovery_snake_and_flow_course)
     in.y = 32.0f;
     addEv(in, 0x0E, 0x114);
     flowCourseStep(fc, in);
-    in = makeFrame(42, kCsFtFox, kFcStLandingFallSpecial);
+    in = makeFrame(42, kCsFtFox, tm::game::kStatusLandingFallSpecial);
     in.x = 50.0f;
     in.y = 28.0f;
-    addEv(in, 0x114, kFcStLandingFallSpecial);
+    addEv(in, 0x114, tm::game::kStatusLandingFallSpecial);
     CHECK(!flowCourseStep(fc, in));
     CHECK_EQ(1, fc.out.activeGate);
 
@@ -1182,8 +1182,8 @@ TEST(stage4c, recovery_sweetspot_3d_gx_guide_geometry_and_clamping)
 
 TEST(stage4c, floorhug_meta_knight_sticky_taunt_reset_guard)
 {
-    CHECK(floorhugIsTauntStatus(kFhStAppeal));
-    CHECK(floorhugIsTauntStatus(kFhStSmashAppeal));
+    CHECK(floorhugIsTauntStatus(tm::game::kStatusAppeal));
+    CHECK(floorhugIsTauntStatus(tm::game::kStatusSmashAppeal));
     CHECK(!floorhugIsTauntStatus(0x00));
     CHECK(!floorhugIsTauntStatus(0x43));
 
@@ -1191,32 +1191,32 @@ TEST(stage4c, floorhug_meta_knight_sticky_taunt_reset_guard)
     //    all other fighters completely untouched (neither taunt interrupt nor
     //    visibility/hurtbox module wipe).
     CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, 0x00, kFhTauntGuardFrames, false, false));
-    CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, kFhStAppeal, kFhTauntGuardFrames, false, false));
+    CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, tm::game::kStatusAppeal, kFhTauntGuardFrames, false, false));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(kFhFtMetaKnight, true, false, false));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(kCsFtFox, true, false, false));
 
     // 2. Non-Floorhug savestate loads that interrupted an active Meta Knight
     //    AppealHi (wasInTaunt == true) DO repair Meta Knight's taunt & modules.
-    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, kFhStAppeal, kFhTauntGuardFrames, false, true));
-    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, kFhStSmashAppeal, 1, false, true));
+    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, tm::game::kStatusAppeal, kFhTauntGuardFrames, false, true));
+    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, tm::game::kStatusSmashAppeal, 1, false, true));
     CHECK(floorhugNeedsMetaKnightModuleRestore(kFhFtMetaKnight, true, false, true));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(kFhFtMetaKnight, false, false, true));
 
     // 3. Non-Floorhug savestate loads of another fighter (e.g. Luigi 0x09 or
     //    Snake 0x2A) in taunt do NOT cancel their taunt or restore modules.
-    CHECK(!floorhugNeedsTauntInterrupt(0x09, kFhStAppeal, kFhTauntGuardFrames, false, true));
-    CHECK(!floorhugNeedsTauntInterrupt(kSnkFtSnake, kFhStAppeal, kFhTauntGuardFrames, false, true));
+    CHECK(!floorhugNeedsTauntInterrupt(0x09, tm::game::kStatusAppeal, kFhTauntGuardFrames, false, true));
+    CHECK(!floorhugNeedsTauntInterrupt(kSnkFtSnake, tm::game::kStatusAppeal, kFhTauntGuardFrames, false, true));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(0x09, true, false, true));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(kSnkFtSnake, true, false, true));
 
     // 4. Active Floorhug resets (floorhugActive == true) protect Meta Knight
     //    and other fighters during the 6-frame guard window, and stop at 0.
-    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, kFhStAppeal, kFhTauntGuardFrames, true, false));
-    CHECK(floorhugNeedsTauntInterrupt(kCsFtFox, kFhStAppeal, 3, true, false));
+    CHECK(floorhugNeedsTauntInterrupt(kFhFtMetaKnight, tm::game::kStatusAppeal, kFhTauntGuardFrames, true, false));
+    CHECK(floorhugNeedsTauntInterrupt(kCsFtFox, tm::game::kStatusAppeal, 3, true, false));
     CHECK(floorhugNeedsMetaKnightModuleRestore(kFhFtMetaKnight, true, true, false));
     CHECK(!floorhugNeedsMetaKnightModuleRestore(kCsFtFox, true, true, false));
     CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, 0x00, kFhTauntGuardFrames, true, true));
-    CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, kFhStAppeal, 0, true, true));
+    CHECK(!floorhugNeedsTauntInterrupt(kFhFtMetaKnight, tm::game::kStatusAppeal, 0, true, true));
 
     // 5. Taunt mask bit keys by HUD playerNo (0..15) + partner bit (distinct non-zero bits).
     CHECK_EQ(1u << 0, floorhugTauntMaskBit(0, false));

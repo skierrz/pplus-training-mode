@@ -113,7 +113,6 @@ namespace extra {
         kShownLimit = 50, // as the advantage tracker's
         kGiveUp = 200,    // past the tracker's own 180 frames
 
-        kStatusFallSpecial = 0x10,
         kLandingFrame = 3074,       // ftValueAccesser customize parameters (float)
         kLandingLightFrame = 3073,
         kNoLandingInterrupt = 0x12000003, // LA-Bit[3]

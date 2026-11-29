@@ -1,7 +1,7 @@
 #pragma once
 
 #include "main/cpu/cpu_settings.h"
-#include "main/game/status_ids.h"
+#include "shared/game/status_ids.h"
 
 // Pure tech and slip timing decisions shared by options.cpp and host tests.
 namespace tm {
@@ -11,16 +11,7 @@ namespace cpu {
         // (for ECB/slope prediction margin), avoiding pre-tech air drift.
         // P+ Fighter.pac Term_Passive_Fb (0x80FAB024) and Passive_Fb entry
         // (0x80FB563C) sample stickX on the landing frame itself.
-        kTechRollLead = 1,
-        kStatusSlip = 0x89,
-        kStatusSlipDown = 0x8A,
-        kStatusSlipTurn = 0x8B,
-        kStatusSlipDash = 0x8C,
-        kStatusSlipWait = 0x8D,
-        kStatusSlipStand = 0x8E,
-        kStatusSlipStandAttack = 0x8F,
-        kStatusSlipStandF = 0x90,
-        kStatusSlipStandB = 0x91
+        kTechRollLead = 1
     };
 
     // P+ Naner Tripping is now Techable v4 (Source/Injects/MoveDef/Items.asm:10-39):
@@ -30,17 +21,19 @@ namespace cpu {
 
     inline bool isSlipTechStatus(int s)
     {
-        return s == kStatusSlip || s == kStatusSlipDown;
+        return s == game::kStatusSlip || s == game::kStatusSlipDown;
     }
 
     inline bool isDownStatus(int s)
     {
-        return (s >= 0x4A && s <= 0x53) || (s >= kStatusSlipTurn && s <= kStatusSlipStandB);
+        return (s >= game::kStatusDown && s <= game::kStatusDownStandAttack)
+               || (s >= game::kStatusSlipTurn && s <= game::kStatusSlipStandB);
     }
 
     inline bool isGetupWaitStatus(int s)
     {
-        return s == 0x4D || s == 0x4E || s == 0x50 || s == kStatusSlipWait;
+        return s == game::kStatusDownWait || s == game::kStatusDownWaitContinue
+               || s == game::kStatusLayDown || s == game::kStatusSlipWait;
     }
 
     // Frames until Slip / Slip_Down reaches kSlipTechFrame (20.0), where 0

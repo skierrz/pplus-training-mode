@@ -266,15 +266,15 @@ namespace extra {
         float centerX = 0.5f * (g.floor.leftX + g.floor.rightX);
         float halfW = 0.5f * (g.floor.rightX - g.floor.leftX);
         static const float kFracs[] = {-0.55f, 0.55f, -0.35f, 0.35f, 0.0f, -0.75f, 0.75f, -0.95f, 0.95f};
-        float limitL = g.blast.valid ? geomMax(g.blast.left + 12.0f, g.floor.leftX - 30.0f) : (g.floor.leftX - 30.0f);
-        float limitR = g.blast.valid ? geomMin(g.blast.right - 12.0f, g.floor.rightX + 30.0f) : (g.floor.rightX + 30.0f);
+        float limitL = g.blast.valid ? maxf(g.blast.left + 12.0f, g.floor.leftX - 30.0f) : (g.floor.leftX - 30.0f);
+        float limitR = g.blast.valid ? minf(g.blast.right - 12.0f, g.floor.rightX + 30.0f) : (g.floor.rightX + 30.0f);
 
         for (int i = 0; i < 9 && g.platformCount < kMaxStagePlatforms; i++)
         {
             float sx = centerX + kFracs[i] * halfW;
             float solidY = g.floor.centerY;
             rayCheckGround(sx, g.floor.centerY + 25.0f, 55.0f, solidY, false);
-            float probeTop = g.blast.valid ? geomMin(g.blast.top - 15.0f, solidY + 85.0f) : (solidY + 85.0f);
+            float probeTop = g.blast.valid ? minf(g.blast.top - 15.0f, solidY + 85.0f) : (solidY + 85.0f);
             float minY = solidY + 5.0f;
             float curTop = probeTop;
             for (int layer = 0; layer < 3 && curTop > minY + 1.0f && g.platformCount < kMaxStagePlatforms; layer++)
@@ -329,7 +329,7 @@ namespace extra {
         float startX = 0.0f;
         float startY = 0.0f;
         bool foundCenter = false;
-        float probeTop = g.blast.valid ? geomMin(g.blast.top - 10.0f, 120.0f) : 120.0f;
+        float probeTop = g.blast.valid ? minf(g.blast.top - 10.0f, 120.0f) : 120.0f;
         float probeSpan = g.blast.valid ? (probeTop - g.blast.bottom) : 260.0f;
         for (int i = 0; i < 5; i++)
         {

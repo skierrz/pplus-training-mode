@@ -3,6 +3,8 @@
 #include <sr/sr_common.h>
 #include <types.h>
 
+#include "shared/math_util.h"
+
 namespace tm {
 namespace game {
     // One gfMemoryPool, read from its header and free list.
@@ -46,9 +48,9 @@ namespace game {
     inline float u2f(u32 v) { return static_cast<float>(v); }
     inline s32 f2i(float v) { return static_cast<s32>(v); }
     inline float i2fScale(s32 v, float s) { return static_cast<float>(v) * s; }
-    inline float minf(float a, float b) { return a < b ? a : b; }
-    inline float maxf(float a, float b) { return a > b ? a : b; }
-    inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    inline float minf(float a, float b) { return math::minf(a, b); }
+    inline float maxf(float a, float b) { return math::maxf(a, b); }
+    inline float clampf(float v, float lo, float hi) { return math::clampf(v, lo, hi); }
     inline float floatAt(const void* base, u32 offset)
     {
         return *reinterpret_cast<const float*>(static_cast<const u8*>(base) + offset);

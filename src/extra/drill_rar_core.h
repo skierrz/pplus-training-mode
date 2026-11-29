@@ -3,6 +3,9 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/math_util.h"
+#include "shared/game/status_ids.h"
+
 // Pure host-testable Reverse Aerial Rush (RAR) detection and grading core for
 // Project+ 3.2.1. Zero Brawl headers so it compiles on both PowerPC (MWCC 4.2)
 // and PC host tests.
@@ -13,17 +16,6 @@
 namespace tm {
 namespace extra {
     enum RarStatusId {
-        kRarStatusWalk = 0x01,
-        kRarStatusWalkBrake = 0x02,
-        kRarStatusDash = 0x03,
-        kRarStatusRun = 0x04,
-        kRarStatusRunBrake = 0x05,
-        kRarStatusTurn = 0x06,
-        kRarStatusTurnRun = 0x08,
-        kRarStatusJumpSquat = 0x0A,
-        kRarStatusJump = 0x0B,
-        kRarStatusFall = 0x0E,
-        kRarStatusAttackAir = 0x33,
         kRarMotionAttackAirB = 0x64
     };
 
@@ -102,23 +94,9 @@ namespace extra {
         RarResult last;
     };
 
-    inline float rarAbsf(float v)
-    {
-        return v < 0.0f ? -v : v;
-    }
-
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline u8 rarClampU8(s32 v)
-    {
-        if (v < 0)
-        {
-            return 0;
-        }
-        return v > 255 ? static_cast<u8>(255) : static_cast<u8>(v);
-    }
-
     inline void rarReset(RarState& st)
     {
         memset(&st, 0, sizeof(st));
@@ -157,8 +135,8 @@ namespace extra {
 
     inline bool rarWalkTurnSource(s16 prev)
     {
-        return prev == kRarStatusWalk || prev == kRarStatusWalkBrake || prev == kRarStatusDash
-               || prev == kRarStatusRun || prev == kRarStatusRunBrake;
+        return prev == game::kStatusWalk || prev == game::kStatusWalkBrake || prev == game::kStatusDash
+               || prev == game::kStatusRun || prev == game::kStatusRunBrake;
     }
 
     inline bool rarStep(RarState& st, const RarFrameInput& in)
@@ -178,9 +156,9 @@ namespace extra {
             const s16 s = in.events[k].status;
             const s16 prev = in.events[k].prev;
 
-            if (s == kRarStatusTurnRun
-                && (prev == kRarStatusRun
-                    || (prev == kRarStatusRunBrake && st.lastRunFrame >= 0
+            if (s == game::kStatusTurnRun
+                && (prev == game::kStatusRun
+                    || (prev == game::kStatusRunBrake && st.lastRunFrame >= 0
                         && (in.frame - st.lastRunFrame) <= kRarRunBrakeGap)))
             {
                 st.phase = kRarPhaseTurnRun;
@@ -191,7 +169,7 @@ namespace extra {
                 continue;
             }
 
-            if (s == kRarStatusTurn)
+            if (s == game::kStatusTurn)
             {
                 bool recentRun = st.lastRunFrame >= 0 && (in.frame - st.lastRunFrame) <= kRarRecentRunWindow;
                 if (rarWalkTurnSource(prev) || recentRun)
@@ -207,22 +185,22 @@ namespace extra {
                 continue;
             }
 
-            if (s == kRarStatusJumpSquat)
+            if (s == game::kStatusJumpSquat)
             {
-                if (st.phase == kRarPhaseTurnRun && prev == kRarStatusTurnRun)
+                if (st.phase == kRarPhaseTurnRun && prev == game::kStatusTurnRun)
                 {
                     s32 elapsed = in.frame - st.turnRunStart;
-                    st.pendingTurnRunFrames = rarClampU8(elapsed > 0 ? elapsed : 1);
+                    st.pendingTurnRunFrames = math::clampU8(elapsed > 0 ? elapsed : 1);
                     st.phase = kRarPhaseJumpSquat;
                 }
-                else if (prev == kRarStatusRun)
+                else if (prev == game::kStatusRun)
                 {
                     st.savedRunLr = st.runLr != 0.0f ? st.runLr : in.lr;
                     st.savedRunVx = st.runVx != 0.0f ? st.runVx : in.vx;
                     st.pendingTurnRunFrames = 0;
                     st.phase = kRarPhaseRunJumpSquat;
                 }
-                else if (st.phase == kRarPhaseWalkTurn && prev == kRarStatusTurn)
+                else if (st.phase == kRarPhaseWalkTurn && prev == game::kStatusTurn)
                 {
                     st.pendingTurnRunFrames = 0;
                     st.phase = kRarPhaseWalkTurnSquat;
@@ -234,7 +212,7 @@ namespace extra {
                 continue;
             }
 
-            if (s == kRarStatusJump && prev == kRarStatusJumpSquat)
+            if (s == game::kStatusJump && prev == game::kStatusJumpSquat)
             {
                 if (st.phase == kRarPhaseJumpSquat)
                 {
@@ -247,9 +225,9 @@ namespace extra {
                     {
                         bool backward = (in.lr * st.savedRunLr < 0.0f) && (in.vx * in.lr < 0.0f);
                         float retained = 0.0f;
-                        if (backward && rarAbsf(st.savedRunVx) > 0.01f)
+                        if (backward && math::absf(st.savedRunVx) > 0.01f)
                         {
-                            retained = rarAbsf(in.vx) / rarAbsf(st.savedRunVx);
+                            retained = math::absf(in.vx) / math::absf(st.savedRunVx);
                         }
                         st.phase = kRarPhaseAirborne;
                         st.jumpStart = in.frame;
@@ -276,7 +254,7 @@ namespace extra {
                 continue;
             }
 
-            if (s == kRarStatusAttackAir)
+            if (s == game::kStatusAttackAir)
             {
                 sawAttackAir = true;
                 continue;
@@ -284,7 +262,7 @@ namespace extra {
 
             if (st.phase == kRarPhaseAirborne)
             {
-                if (s != kRarStatusJump && s != kRarStatusFall)
+                if (s != game::kStatusJump && s != game::kStatusFall)
                 {
                     rarEmit(st, kRarSuccessJumpOnly, st.pendingTurnRunFrames, 0, st.pendingBackwardMomentum,
                             st.pendingMomentumRetained, st.pendingTakeoffVx, st.savedRunVx, in.frame);
@@ -298,9 +276,9 @@ namespace extra {
 
         if (st.phase == kRarPhaseAirborne)
         {
-            if (sawAttackAir || in.status == kRarStatusAttackAir)
+            if (sawAttackAir || in.status == game::kStatusAttackAir)
             {
-                u8 delay = rarClampU8(in.frame - st.jumpStart + 1);
+                u8 delay = math::clampU8(in.frame - st.jumpStart + 1);
                 if (delay < 1)
                 {
                     delay = 1;
@@ -310,7 +288,7 @@ namespace extra {
                 rarEmit(st, outcome, st.pendingTurnRunFrames, delay, st.pendingBackwardMomentum,
                         st.pendingMomentumRetained, st.pendingTakeoffVx, st.savedRunVx, in.frame);
             }
-            else if (!in.airborne || (in.status != kRarStatusJump && in.status != kRarStatusFall)
+            else if (!in.airborne || (in.status != game::kStatusJump && in.status != game::kStatusFall)
                      || (in.frame - st.jumpStart >= kRarAirTimeoutFrames))
             {
                 rarEmit(st, kRarSuccessJumpOnly, st.pendingTurnRunFrames, 0, st.pendingBackwardMomentum,
@@ -319,7 +297,7 @@ namespace extra {
         }
 
         // Snapshot Run facing and horizontal speed for the next frame's potential Turn_Run.
-        if (in.status == kRarStatusRun)
+        if (in.status == game::kStatusRun)
         {
             st.lastRunFrame = in.frame;
             st.runLr = in.lr;

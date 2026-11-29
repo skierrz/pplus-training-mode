@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/math_util.h"
+
 // Shared per-fighter frame snapshot and compact helpers passed into all five
 // Stage 4C pure challenge cores (zero Brawl headers; compiles on MWCC 4.2 and
 // PC host).
@@ -49,15 +51,6 @@ namespace extra {
     {
         return static_cast<u32>(static_cast<s32>(v) - static_cast<s32>(lo))
                <= static_cast<u32>(static_cast<s32>(hi) - static_cast<s32>(lo));
-    }
-
-    inline u16 chClampU16(s32 v, s32 lo)
-    {
-        if (v < lo)
-        {
-            v = lo;
-        }
-        return v > 65535 ? static_cast<u16>(65535) : static_cast<u16>(v);
     }
 
     inline void chBumpStreak(u16& streak, u16& best)

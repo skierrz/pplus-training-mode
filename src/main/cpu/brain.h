@@ -97,13 +97,14 @@ namespace cpu {
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/match.h"
-#include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "main/settings.h"
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/game/status_ids.h"
 #include "shared/game/stick.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace cpu {
@@ -122,25 +123,6 @@ namespace cpu {
     };
 
     enum {
-        kStatusDown = 0x4A,
-        kStatusDownWait = 0x4D,
-        kStatusDownWaitContinue = 0x4E,
-        kStatusLayDown = 0x50,
-        kStatusDownStandAttack = 0x53,
-        kStatusDamage = 0x43,
-        kStatusDamageFly = 0x45,
-        kStatusDamageFall = 0x49,
-        kStatusCapturePulled = 0x3D,
-        kStatusCaptureDamage = 0x3F,
-        kStatusCaptureCut = 0x40,
-        kStatusCaptureJump = 0x41,
-        kStatusCaptureThrown = 0x42,
-        kStatusPassive = 0x60,
-        kStatusPassiveFb = 0x61,
-        kStatusFall = 0x0E,
-        kStatusCliffFirst = 0x73,
-        kStatusCliffWait = 0x75,
-        kStatusCliffLast = 0x7B,
         // Tech window, leads and gap (params 23052/23053, not checked here):
         // docs/internals.md, "CPU tech timing".
         kTechLead = 5,
@@ -184,16 +166,6 @@ namespace cpu {
     {
         float v = *reinterpret_cast<const float*>(kParams + 4 * id);
         return v > 0.0f && v < 2.0f ? v : fallback;
-    }
-
-    static float lesser(float a, float b)
-    {
-        return a < b ? a : b;
-    }
-
-    static float sign(float v)
-    {
-        return v < 0.0f ? -1.0f : 1.0f;
     }
 
     static inline float length(float x, float y)
@@ -287,10 +259,10 @@ namespace cpu {
 
     static bool downStatus(int s) { return isDownStatus(s); }
     static bool slipTechStatus(int s) { return isSlipTechStatus(s); }
-    static bool passiveStatus(int s) { return s == kStatusPassive || s == kStatusPassiveFb; }
-    static bool tumbleStatus(int s) { return s >= kStatusDamageFly && s <= kStatusDamageFall; }
+    static bool passiveStatus(int s) { return s == game::kStatusPassive || s == game::kStatusPassiveFb; }
+    static bool tumbleStatus(int s) { return s >= game::kStatusDamageFly && s <= game::kStatusDamageFall; }
 
-    static bool cliffStatus(int s) { return s >= kStatusCliffFirst && s <= kStatusCliffLast; }
+    static bool cliffStatus(int s) { return s >= game::kStatusCliffCatchMove && s <= game::kStatusCliffJump3; }
 
     static bool guardStatus(int s)
     {

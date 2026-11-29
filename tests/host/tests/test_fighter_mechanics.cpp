@@ -407,7 +407,7 @@ TEST(fighter_mechanics, systemic_visual_sync_plans_for_common_and_custom_fighter
     extra::buildFighterPlan(extra::kFtLucas, 0, false, s, plan, true);
     CHECK_EQ(extra::kVisLucasOffense, plan.customVisual);
     CHECK_EQ(1, plan.customTier);
-    for (int st = extra::kStatusAttackS4Start; st <= extra::kStatusAttackS4; st++)
+    for (int st = game::kStatusAttackS4Start; st <= game::kStatusAttackS4; st++)
     {
         extra::buildFighterPlan(extra::kFtLucas, st, false, s, plan, false);
         CHECK_EQ(extra::kVisNone, plan.customVisual);

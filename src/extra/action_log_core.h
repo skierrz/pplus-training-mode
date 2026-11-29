@@ -199,7 +199,9 @@ namespace extra {
         {
             return static_cast<u8>(kSf6Dodge | xluFlag);
         }
-        if (fromLedge && (status == game::kStatusFall || status == 0x0F || status == 0x10))
+        if (fromLedge
+            && (status == game::kStatusFall || status == game::kStatusFallAerial
+                || status == game::kStatusFallSpecial))
         {
             return static_cast<u8>(kSf6LedgeDrop | xluFlag);
         }
@@ -262,12 +264,14 @@ namespace extra {
         {
             return;
         }
-        bool keep = status == game::kStatusFall || status == 0x0F || status == 0x10
+        bool keep = status == game::kStatusFall || status == game::kStatusFallAerial
+                    || status == game::kStatusFallSpecial
                     || status == game::kStatusJump || status == game::kStatusJumpAerial
                     || sf6IsDodgeStatus(status)
                     || status == game::kStatusLandingFallSpecial || status == game::kStatusLanding
                     || status == game::kStatusLandingLight;
-        if (!keep || (actionable && status != game::kStatusFall && status != 0x0F && status != 0x10
+        if (!keep || (actionable && status != game::kStatusFall && status != game::kStatusFallAerial
+                      && status != game::kStatusFallSpecial
                       && status != game::kStatusJump && status != game::kStatusJumpAerial))
         {
             fromLedge = 0;

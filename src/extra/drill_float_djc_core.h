@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure P+ 3.2.1 Hover / Float-Cancel and Double-Jump Cancel (DJC) detection,
 // grading, and telemetry core (no Brawl headers; host-testable on PC).
 //
@@ -30,40 +32,6 @@ namespace extra {
         kDrillFtLucas = 0x1A,
         kDrillFtMewtwo = 0x26,
 
-        kFdStWait = 0x00,
-        kFdStWalk = 0x01,
-        kFdStWalkBrake = 0x02,
-        kFdStDash = 0x03,
-        kFdStTurn = 0x06,
-        kFdStTurnDash = 0x07,
-        kFdStJumpSquat = 0x0A,
-        kFdStJump = 0x0B,
-        kFdStJumpAerial = 0x0C,
-        kFdStFly = 0x0D,
-        kFdStFall = 0x0E,
-        kFdStFallAerial = 0x0F,
-        kFdStFallSpecial = 0x10,
-        kFdStSquat = 0x11,
-        kFdStSquatWait = 0x12,
-        kFdStSquatRv = 0x15,
-        kFdStLanding = 0x16,
-        kFdStLandingLight = 0x17,
-        kFdStLandingAttackAir = 0x18,
-        kFdStLandingFallSpecial = 0x19,
-        kFdStGuardOn = 0x1A,
-        kFdStGuardOff = 0x1C,
-        kFdStEscape = 0x1E,
-        kFdStEscapeAir = 0x21,
-        kFdStAttack = 0x24,
-        kFdStAttackAir = 0x33,
-        kFdStCatch = 0x34,
-        kFdStCatchDash = 0x36,
-        kFdStDamage = 0x43,
-        kFdStDamageFlyRoll = 0x46,
-        kFdStPass = 0x72,
-        kFdStDead = 0xBD,
-        kFdStSpecialN = 0x112,
-        kFdStFinal = 0x116,
         kFdStPeachFloat = 0x11E,
         kFdStMewtwoHoverExit = 0x11E,
         kFdStMewtwoHover = 0x120,
@@ -233,7 +201,7 @@ namespace extra {
         }
         if (ftKind == kDrillFtGanondorf)
         {
-            return kFdStSpecialN;
+            return game::kStatusSpecialN;
         }
         return -1;
     }
@@ -248,26 +216,26 @@ namespace extra {
 
     inline bool isFcLandingStatus(int s)
     {
-        return s == kFdStLanding || s == kFdStLandingLight;
+        return s == game::kStatusLanding || s == game::kStatusLandingLight;
     }
 
     inline bool isFcActLookThrough(int s)
     {
-        return s == kFdStWait || s == kFdStWalkBrake || s == kFdStTurn || s == kFdStSquat
-               || s == kFdStSquatWait || s == kFdStSquatRv;
+        return s == game::kStatusWait || s == game::kStatusWalkBrake || s == game::kStatusTurn || s == game::kStatusSquat
+               || s == game::kStatusSquatWait || s == game::kStatusSquatRv;
     }
 
     inline bool isFcActStatus(int s)
     {
-        return s == kFdStWalk || s == kFdStDash || s == kFdStTurnDash || s == kFdStJumpSquat
-               || s == kFdStGuardOn || (s >= kFdStEscape && s <= kFdStEscapeAir)
-               || (s >= kFdStAttack && s <= kFdStCatchDash) || s == kFdStPass
-               || (s >= kFdStSpecialN && s < kFdStFinal);
+        return s == game::kStatusWalk || s == game::kStatusDash || s == game::kStatusTurnDash || s == game::kStatusJumpSquat
+               || s == game::kStatusGuardOn || (s >= game::kStatusEscape && s <= game::kStatusEscapeAir)
+               || (s >= game::kStatusAttack && s <= game::kStatusCatchDash) || s == game::kStatusPass
+               || (s >= game::kStatusSpecialN && s < game::kStatusFinal);
     }
 
     inline bool isFloatDropAirStatus(int ftKind, int s)
     {
-        if (s == kFdStFall || s == kFdStFallAerial || s == kFdStFallSpecial)
+        if (s == game::kStatusFall || s == game::kStatusFallAerial || s == game::kStatusFallSpecial)
         {
             return true;
         }
@@ -279,7 +247,7 @@ namespace extra {
 
     inline bool isHitOrDeadStatus(int s)
     {
-        return (s >= kFdStDamage && s <= kFdStDamageFlyRoll) || s == kFdStDead;
+        return (s >= game::kStatusDamage && s <= game::kStatusDamageFlyRoll) || s == game::kStatusDead;
     }
 
     inline u8 classifyDjc(s16 djcFrame)
@@ -400,7 +368,7 @@ namespace extra {
         // Sample post-DJC velocity one frame after Attack_Air start while still airborne.
         if (st.djcVySamplePending && f > st.djcStartFrame)
         {
-            if (in.status == kFdStAttackAir && in.airborne != 0)
+            if (in.status == game::kStatusAttackAir && in.airborne != 0)
             {
                 st.last.djcVyAfter = in.vy;
             }
@@ -495,7 +463,7 @@ namespace extra {
                         }
                         clearFloatFlight(st);
                     }
-                    else if (s == kFdStLandingAttackAir)
+                    else if (s == game::kStatusLandingAttackAir)
                     {
                         if (st.floatAerialActive)
                         {
@@ -503,7 +471,7 @@ namespace extra {
                         }
                         clearFloatFlight(st);
                     }
-                    else if (s == kFdStAttackAir)
+                    else if (s == game::kStatusAttackAir)
                     {
                         // Direct transition 0x11E/0x120 -> 0x33.
                         st.inFloat = false;
@@ -539,7 +507,7 @@ namespace extra {
                         recordFcOutcome(st, kFcSuccess, f, false);
                         clearFloatFlight(st);
                     }
-                    else if (s == kFdStLandingAttackAir)
+                    else if (s == game::kStatusLandingAttackAir)
                     {
                         // FitGanon.pac SpecialNFuwa (0x1ce) exits 0x112 into normal Attack_Air (0x33)
                         // with no float-cancel; landing in 0x18 succeeds if L-canceled and misses otherwise.
@@ -554,26 +522,26 @@ namespace extra {
                         }
                         clearFloatFlight(st);
                     }
-                    else if (s != kFdStAttackAir)
+                    else if (s != game::kStatusAttackAir)
                     {
                         clearFloatFlight(st);
                     }
                 }
                 else if (st.droppedFloatAerial)
                 {
-                    if (s == kFdStLandingAttackAir)
+                    if (s == game::kStatusLandingAttackAir)
                     {
                         recordFcOutcome(st, kFcMissFullLag, f, e.lCancel > 0);
                         clearFloatFlight(st);
                     }
-                    else if (s != kFdStAttackAir)
+                    else if (s != game::kStatusAttackAir)
                     {
                         clearFloatFlight(st);
                     }
                 }
                 else if (st.droppedFloatFrame != kFdNoFrame)
                 {
-                    if (s == kFdStAttackAir && (f - st.droppedFloatFrame) <= kFdDroppedFloatWindow)
+                    if (s == game::kStatusAttackAir && (f - st.droppedFloatFrame) <= kFdDroppedFloatWindow)
                     {
                         // Started aerial after dropping float/hover early.
                         st.droppedFloatAerial = true;
@@ -598,14 +566,14 @@ namespace extra {
                         st.last.djcLandedClean = 1;
                         st.djcLandingArmed = false;
                     }
-                    else if (s == kFdStLandingAttackAir)
+                    else if (s == game::kStatusLandingAttackAir)
                     {
                         bool ok = e.lCancel > 0;
                         st.last.djcLandOutcome = ok ? kDjcLandLCancelOk : kDjcLandLCancelMiss;
                         st.last.djcLandedClean = ok ? 1 : 0;
                         st.djcLandingArmed = false;
                     }
-                    else if (s != kFdStAttackAir)
+                    else if (s != game::kStatusAttackAir)
                     {
                         st.last.djcLandOutcome = kDjcLandAirborneEnd;
                         st.last.djcLandedClean = 0;
@@ -613,13 +581,13 @@ namespace extra {
                     }
                 }
 
-                if (s == kFdStJumpAerial)
+                if (s == game::kStatusJumpAerial)
                 {
                     st.inJumpAerial = true;
                     st.jumpAerialStartFrame = f;
                     st.jumpAerialSawBit33 = (in.djcBit != 0);
                 }
-                else if (s == kFdStAttackAir && (prev == kFdStJumpAerial || st.inJumpAerial))
+                else if (s == game::kStatusAttackAir && (prev == game::kStatusJumpAerial || st.inJumpAerial))
                 {
                     s32 startF = st.jumpAerialStartFrame != kFdNoFrame ? st.jumpAerialStartFrame : f;
                     s16 djcF = static_cast<s16>(f - startF + 1);
@@ -660,7 +628,7 @@ namespace extra {
                     st.djcStartFrame = f;
                     st.djcVySamplePending = true;
                 }
-                else if (st.inJumpAerial && s != kFdStJumpAerial)
+                else if (st.inJumpAerial && s != game::kStatusJumpAerial)
                 {
                     st.inJumpAerial = false;
                     st.jumpAerialStartFrame = kFdNoFrame;
@@ -738,19 +706,19 @@ namespace extra {
 
         // Keep motionKind updated on float/dropped-float/DJC aerials if status event
         // reported the prior subaction on the entry frame.
-        if ((st.floatAerialVia33 || st.droppedFloatAerial) && in.status == kFdStAttackAir
+        if ((st.floatAerialVia33 || st.droppedFloatAerial) && in.status == game::kStatusAttackAir
             && !isAttackAirMotion(st.floatAerialMotion) && isAttackAirMotion(in.motionKind))
         {
             st.floatAerialMotion = in.motionKind;
         }
-        if (st.djcLandingArmed && in.status == kFdStAttackAir
+        if (st.djcLandingArmed && in.status == game::kStatusAttackAir
             && !isAttackAirMotion(st.last.djcMotionKind) && isAttackAirMotion(in.motionKind))
         {
             st.last.djcMotionKind = in.motionKind;
         }
 
         // Track RA-Bit[33] while inside Jump_Aerial (0x0C).
-        if (st.inJumpAerial && in.status == kFdStJumpAerial && in.djcBit != 0)
+        if (st.inJumpAerial && in.status == game::kStatusJumpAerial && in.djcBit != 0)
         {
             st.jumpAerialSawBit33 = true;
         }

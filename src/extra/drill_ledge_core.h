@@ -4,6 +4,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure host-testable Project+ 3.2.1 Ledgedash detection, grading, and telemetry
 // core. Zero Brawl headers so all logic compiles identically on PC (`make
 // check-host`) and PowerPC (MWCC 4.2).
@@ -42,35 +44,6 @@ namespace extra {
 
     // Common Brawl/P+ fighter statuses (ft/fighter.h) used by the pure core.
     enum {
-        kLedgeStJump = 0x0B,
-        kLedgeStJumpAerial = 0x0C,
-        kLedgeStFly = 0x0D,
-        kLedgeStFall = 0x0E,
-        kLedgeStFallAerial = 0x0F,
-        kLedgeStLandingFirst = 0x16,
-        kLedgeStLandingFallSpecial = 0x19,
-        kLedgeStEscapeAir = 0x21,
-        kLedgeStAttackFirst = 0x24,
-        kLedgeStAttackAir = 0x33,
-        kLedgeStCatchFirst = 0x34,
-        kLedgeStCatchDash = 0x36,
-        kLedgeStCliffCatchMove = 0x73,
-        kLedgeStCliffCatch = 0x74,
-        kLedgeStCliffWait = 0x75,
-        kLedgeStCliffAttack = 0x76,
-        kLedgeStCliffClimb = 0x77,
-        kLedgeStCliffEscape = 0x78,
-        kLedgeStCliffJump1 = 0x79,
-        kLedgeStCliffJump2 = 0x7A,
-        kLedgeStAirLassoFirst = 0x7F, // Air_Lasso (0x7E is Miss_Foot)
-        kLedgeStAirLassoRewind = 0x82,
-        kLedgeStAirLassoLast = 0x83,  // Air_Lasso_Failure
-        kLedgeStDead = 0xBD,
-        kLedgeStRebirth = 0xBE,
-        kLedgeStStandby = 0x10B,
-        kLedgeStSpecialFirst = 0x112,
-        kLedgeStSpecialLast = 0x115,
-        kLedgeStFinal = 0x116,
         // Cliff_Jump slow subaction IDs (>= 100% damage).
         kLedgeMotCliffJumpSlow1 = 0xDF,
         kLedgeMotCliffJumpSlow2 = 0xE0
@@ -217,12 +190,12 @@ namespace extra {
 #endif
     inline bool isLedgeTetherStatus(int s)
     {
-        return s >= kLedgeStAirLassoFirst && s <= kLedgeStAirLassoLast;
+        return s >= game::kStatusAirLasso && s <= game::kStatusAirLassoFailure;
     }
 
     inline bool isLedgeHangStatus(int s)
     {
-        return s == kLedgeStCliffCatchMove || s == kLedgeStCliffCatch || s == kLedgeStCliffWait;
+        return s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch || s == game::kStatusCliffWait;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -230,7 +203,7 @@ namespace extra {
 
     inline bool isLedgeOutOfPlay(int s)
     {
-        return s == kLedgeStDead || s == kLedgeStRebirth || s == kLedgeStStandby;
+        return s == game::kStatusDead || s == game::kStatusRebirth || s == game::kStatusStandby;
     }
 
 #ifdef __MWERKS__
@@ -249,30 +222,30 @@ namespace extra {
 
     inline u8 ledgeCoreCellOf(int s)
     {
-        if (s == kLedgeStCliffWait || s == kLedgeStCliffCatch || s == kLedgeStCliffCatchMove)
+        if (s == game::kStatusCliffWait || s == game::kStatusCliffCatch || s == game::kStatusCliffCatchMove)
         {
             return kLedgeCellLedge;
         }
-        if (s == kLedgeStFall || s == kLedgeStFallAerial)
+        if (s == game::kStatusFall || s == game::kStatusFallAerial)
         {
             return kLedgeCellFall;
         }
-        if (s == kLedgeStJumpAerial || s == kLedgeStFly || s == kLedgeStJump || s == kLedgeStCliffJump1
-            || s == kLedgeStCliffJump2)
+        if (s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusJump || s == game::kStatusCliffJump1
+            || s == game::kStatusCliffJump2)
         {
             return kLedgeCellJump;
         }
-        if (s == kLedgeStEscapeAir)
+        if (s == game::kStatusEscapeAir)
         {
             return kLedgeCellAirdodge;
         }
-        if (s >= kLedgeStLandingFirst && s <= kLedgeStLandingFallSpecial)
+        if (s >= game::kStatusLanding && s <= game::kStatusLandingFallSpecial)
         {
             return kLedgeCellLanding;
         }
-        if ((s >= kLedgeStAttackFirst && s <= kLedgeStAttackAir)
-            || (s >= kLedgeStSpecialFirst && s < kLedgeStFinal)
-            || (s >= kLedgeStCatchFirst && s <= kLedgeStCatchDash))
+        if ((s >= game::kStatusAttack && s <= game::kStatusAttackAir)
+            || (s >= game::kStatusSpecialN && s < game::kStatusFinal)
+            || (s >= game::kStatusCatch && s <= game::kStatusCatchDash))
         {
             return kLedgeCellAttack;
         }
@@ -410,7 +383,7 @@ namespace extra {
         const int s = in.status;
         const int n = in.eventCount < kLedgeCoreMaxEvents ? static_cast<int>(in.eventCount) : kLedgeCoreMaxEvents;
 
-        bool grabbed = (s == kLedgeStCliffCatchMove || s == kLedgeStCliffCatch);
+        bool grabbed = (s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch);
         bool enteredFromTether = (st.prevFrameWasTether != 0) && isLedgeHangStatus(s);
         for (int k = 0; k < n; k++)
         {
@@ -463,10 +436,10 @@ namespace extra {
         }
 
         // Check SD (Dead 0xBD) before generic out-of-play abort.
-        bool died = (s == kLedgeStDead);
+        bool died = (s == game::kStatusDead);
         for (int k = 0; k < n && !died; k++)
         {
-            if (in.events[k].status == kLedgeStDead)
+            if (in.events[k].status == game::kStatusDead)
             {
                 died = true;
             }
@@ -504,7 +477,7 @@ namespace extra {
 
         if (st.phase == kLedgePhaseOnLedge)
         {
-            if (s == kLedgeStCliffWait)
+            if (s == game::kStatusCliffWait)
             {
                 if (in.ledgeGrabCount > 0)
                 {
@@ -534,7 +507,7 @@ namespace extra {
                 }
                 return false;
             }
-            if (s == kLedgeStCliffCatch || s == kLedgeStCliffCatchMove)
+            if (s == game::kStatusCliffCatch || s == game::kStatusCliffCatchMove)
             {
                 return false;
             }
@@ -574,7 +547,7 @@ namespace extra {
             st.leftFrame = in.frame;
 
             int leaveWaitFrame = st.waitFrames + 1;
-            if (firstLeaveStatus == kLedgeStCliffJump1 || firstLeaveStatus == kLedgeStCliffJump2)
+            if (firstLeaveStatus == game::kStatusCliffJump1 || firstLeaveStatus == game::kStatusCliffJump2)
             {
                 st.isTourneyWinner = 1;
                 st.dropFrame = static_cast<s16>(leaveWaitFrame - kLedgeCoreEarliestOption + 1);
@@ -586,7 +559,7 @@ namespace extra {
                     st.failFlags |= kLedgeFailTourneyWinnerSlow;
                 }
             }
-            else if (firstLeaveStatus >= kLedgeStCliffAttack && firstLeaveStatus <= kLedgeStCliffEscape)
+            else if (firstLeaveStatus >= game::kStatusCliffAttack && firstLeaveStatus <= game::kStatusCliffEscape)
             {
                 st.isOtherGetup = 1;
                 st.dropFrame = static_cast<s16>(leaveWaitFrame - kLedgeCoreEarliestOption + 1);
@@ -607,7 +580,7 @@ namespace extra {
         {
             st.ledgeAir = 1;
         }
-        if (s == kLedgeStFly)
+        if (s == game::kStatusFly)
         {
             st.usedFly = 1;
         }
@@ -623,23 +596,23 @@ namespace extra {
         {
             int es = in.events[k].status;
             int ep = in.events[k].prev;
-            if (es == kLedgeStFly)
+            if (es == game::kStatusFly)
             {
                 st.usedFly = 1;
             }
-            if (es == kLedgeStEscapeAir)
+            if (es == game::kStatusEscapeAir)
             {
                 st.usedAirdodge = 1;
                 st.airdodgeAngle = ledgeStickAngleDeg(in.stickX, in.stickY);
             }
-            if (es >= kLedgeStLandingFirst && es <= kLedgeStLandingFallSpecial)
+            if (es >= game::kStatusLanding && es <= game::kStatusLandingFallSpecial)
             {
                 enteredLanding = true;
             }
             // P+ Ledge.asm:516-530: Cliff_Jump2 (0x7A) -> Attack_Air (0x33) or
             // SpecialN..Lw (0x112..0x115) strips m_xluFrameGlobal to 0.
-            if (ep == kLedgeStCliffJump2
-                && (es == kLedgeStAttackAir || (es >= kLedgeStSpecialFirst && es <= kLedgeStSpecialLast)))
+            if (ep == game::kStatusCliffJump2
+                && (es == game::kStatusAttackAir || (es >= game::kStatusSpecialN && es <= game::kStatusSpecialLw)))
             {
                 st.ledgeJumpXluStripped = 1;
                 st.failFlags |= kLedgeFailLedgeJumpXluStrip;
@@ -648,9 +621,9 @@ namespace extra {
 
         // Grounded actionable completion check. Frame 1 of a newly entered
         // landing lag status (0x16..0x19) is never grounded-actionable.
-        bool inNewLandingLag = enteredLanding && s >= kLedgeStLandingFirst && s <= kLedgeStLandingFallSpecial;
+        bool inNewLandingLag = enteredLanding && s >= game::kStatusLanding && s <= game::kStatusLandingFallSpecial;
         bool otherGetupDone = st.isOtherGetup != 0 && !in.airborne && in.actionable != 0 && !inNewLandingLag
-                              && !(s >= kLedgeStCliffAttack && s <= kLedgeStCliffEscape);
+                              && !(s >= game::kStatusCliffAttack && s <= game::kStatusCliffEscape);
         bool airborneDone = !in.airborne && in.actionable != 0 && st.ledgeAir != 0 && !inNewLandingLag;
 
         if (airborneDone || otherGetupDone)
@@ -704,20 +677,20 @@ namespace extra {
         }
 
         // Accumulate per-frame breakdown counts and ProjectPunch-style cell.
-        if (s == kLedgeStFall || s == kLedgeStFallAerial)
+        if (s == game::kStatusFall || s == game::kStatusFallAerial)
         {
             st.fallFrames++;
         }
-        else if (s == kLedgeStJump || s == kLedgeStJumpAerial || s == kLedgeStFly || s == kLedgeStCliffJump1
-                 || s == kLedgeStCliffJump2)
+        else if (s == game::kStatusJump || s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusCliffJump1
+                 || s == game::kStatusCliffJump2)
         {
             st.jumpFrames++;
         }
-        else if (s == kLedgeStEscapeAir)
+        else if (s == game::kStatusEscapeAir)
         {
             st.airdodgeAirFrames++;
         }
-        else if (s >= kLedgeStLandingFirst && s <= kLedgeStLandingFallSpecial)
+        else if (s >= game::kStatusLanding && s <= game::kStatusLandingFallSpecial)
         {
             st.landingLagFrames++;
         }

@@ -94,10 +94,10 @@ TEST(stage4a_core, ledge_optimal_ledgedash_galint_breakdown_and_cells)
     // 6 frames of Cliff_Catch (0x74, xlu = 0) do not count as Cliff_Wait cells.
     for (s32 f = 1; f <= 6; f++)
     {
-        LedgeFrameInput in = makeLedgeIn(f, kLedgeStCliffCatch, f == 1 ? kLedgeStFall : kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(f, game::kStatusCliffCatch, f == 1 ? game::kStatusFall : game::kStatusCliffCatch);
         if (f == 1)
         {
-            addLedgeEv(in, kLedgeStFall, kLedgeStCliffCatch);
+            addLedgeEv(in, game::kStatusFall, game::kStatusCliffCatch);
         }
         CHECK(!ledgeCoreStep(st, in));
     }
@@ -106,16 +106,16 @@ TEST(stage4a_core, ledge_optimal_ledgedash_galint_breakdown_and_cells)
 
     // Cliff_Wait Frame 1 (f=7): xlu = 31, RA-Bit[19] = 0, grab #1.
     {
-        LedgeFrameInput in = makeLedgeIn(7, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(7, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
         in.neutralLatch = 0;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         CHECK(!ledgeCoreStep(st, in));
     }
     // Cliff_Wait Frame 2 (f=8): xlu = 30, RA-Bit[19] latches 1 on neutral stick.
     {
-        LedgeFrameInput in = makeLedgeIn(8, kLedgeStCliffWait, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(8, game::kStatusCliffWait, game::kStatusCliffWait);
         in.xluFrames = 30;
         in.ledgeGrabCount = 1;
         in.neutralLatch = 1;
@@ -123,46 +123,46 @@ TEST(stage4a_core, ledge_optimal_ledgedash_galint_breakdown_and_cells)
     }
     // Cliff_Wait Frame 3 (f=9): optimal drop -> Fall (0x0E), xlu = 29.
     {
-        LedgeFrameInput in = makeLedgeIn(9, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(9, game::kStatusFall, game::kStatusCliffWait);
         in.xluFrames = 29;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         CHECK(!ledgeCoreStep(st, in));
     }
     // Double jump (f=10): Jump_Aerial (0x0C), xlu = 28.
     {
-        LedgeFrameInput in = makeLedgeIn(10, kLedgeStJumpAerial, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(10, game::kStatusJumpAerial, game::kStatusFall);
         in.xluFrames = 28;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStJumpAerial, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
         CHECK(!ledgeCoreStep(st, in));
     }
     // Frame-perfect airdodge -> immediate land into 0x19 (f=11), xlu = 27.
     {
-        LedgeFrameInput in = makeLedgeIn(11, kLedgeStLandingFallSpecial, kLedgeStJumpAerial);
+        LedgeFrameInput in = makeLedgeIn(11, game::kStatusLandingFallSpecial, game::kStatusJumpAerial);
         in.xluFrames = 27;
         in.airborne = 0;
         in.stickX = 0.96f;
         in.stickY = -0.28f;
-        addLedgeEv(in, kLedgeStJumpAerial, kLedgeStEscapeAir, -1, 1);
-        addLedgeEv(in, kLedgeStEscapeAir, kLedgeStLandingFallSpecial, -1, 0);
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
         CHECK(!ledgeCoreStep(st, in));
     }
     // Remaining 9 frames of 10f landing lag (f=12..20), xlu = 26..18.
     for (s32 f = 12; f <= 20; f++)
     {
-        LedgeFrameInput in = makeLedgeIn(f, kLedgeStLandingFallSpecial, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(f, game::kStatusLandingFallSpecial, game::kStatusLandingFallSpecial);
         in.xluFrames = 38 - f;
         in.airborne = 0;
         CHECK(!ledgeCoreStep(st, in));
     }
     // First grounded actionable frame (f=21): xlu = 17!
     {
-        LedgeFrameInput in = makeLedgeIn(21, 0x00, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(21, 0x00, game::kStatusLandingFallSpecial);
         in.xluFrames = 17;
         in.airborne = 0;
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFallSpecial, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
         CHECK(ledgeCoreStep(st, in));
     }
 
@@ -203,57 +203,57 @@ TEST(stage4a_core, ledge_negative_galint_late_drop_and_late_neutral_latch)
     // Hang for 20 frames in Cliff_Wait (xlu = 31..12); RA-Bit[19] doesn't latch until frame 4.
     for (s32 f = 1; f <= 20; f++)
     {
-        LedgeFrameInput in = makeLedgeIn(f, kLedgeStCliffWait, f == 1 ? kLedgeStCliffCatch : kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(f, game::kStatusCliffWait, f == 1 ? game::kStatusCliffCatch : game::kStatusCliffWait);
         in.xluFrames = 32 - f;
         in.ledgeGrabCount = 2;
         in.neutralLatch = f >= 4 ? 1 : 0;
         if (f == 1)
         {
-            addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+            addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         }
         ledgeCoreStep(st, in);
     }
     // Drop on frame 21 (dropFrame = 21 - 3 + 1 = 19), jump f=22, airdodge f=23 (1f air), land f=24..33, act f=34.
     // Last intangible frame is f=31 (xlu=1); f=32..34 have xlu=0 -> galint = -(34 - 31) = -3.
     {
-        LedgeFrameInput in = makeLedgeIn(21, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(21, game::kStatusFall, game::kStatusCliffWait);
         in.xluFrames = 11;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(22, kLedgeStJumpAerial, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(22, game::kStatusJumpAerial, game::kStatusFall);
         in.xluFrames = 10;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStJumpAerial, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(23, kLedgeStEscapeAir, kLedgeStJumpAerial);
+        LedgeFrameInput in = makeLedgeIn(23, game::kStatusEscapeAir, game::kStatusJumpAerial);
         in.xluFrames = 9;
         in.airborne = 1;
         in.stickX = 0.8f;
         in.stickY = -0.6f;
-        addLedgeEv(in, kLedgeStJumpAerial, kLedgeStEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusEscapeAir, -1, 1);
         ledgeCoreStep(st, in);
     }
     for (s32 f = 24; f <= 33; f++)
     {
-        LedgeFrameInput in = makeLedgeIn(f, kLedgeStLandingFallSpecial,
-                                         f == 24 ? kLedgeStEscapeAir : kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(f, game::kStatusLandingFallSpecial,
+                                         f == 24 ? game::kStatusEscapeAir : game::kStatusLandingFallSpecial);
         in.xluFrames = f <= 31 ? (32 - f) : 0;
         if (f == 24)
         {
-            addLedgeEv(in, kLedgeStEscapeAir, kLedgeStLandingFallSpecial, -1, 0);
+            addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
         }
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(34, 0x00, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(34, 0x00, game::kStatusLandingFallSpecial);
         in.xluFrames = 0;
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFallSpecial, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
         CHECK(ledgeCoreStep(st, in));
     }
 
@@ -277,30 +277,30 @@ TEST(stage4a_core, ledge_five_grab_limit_and_damage_fly_non_reset)
     // Grab #5 still grants xlu (no limit hit), then gets hit into Damage_Fly (0x45)
     // which does NOT reset LA-Basic[79] in P+ 3.2.1 (RSBE01.TXT:1052).
     {
-        LedgeFrameInput in = makeLedgeIn(10, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(10, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 5;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
         CHECK_EQ(0, static_cast<int>(st.noInvulnLimit));
         CHECK_EQ(0u, static_cast<unsigned>(st.stats.noInvulnGrabs));
     }
     {
         // Knocked into Damage_Fly (0x45) while on ledge -> aborts hang cleanly.
-        LedgeFrameInput in = makeLedgeIn(11, 0x45, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(11, 0x45, game::kStatusCliffWait);
         in.hitstun = 25;
         in.airborne = 1;
         in.ledgeGrabCount = 5;
-        addLedgeEv(in, kLedgeStCliffWait, 0x45, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, 0x45, -1, 1);
         ledgeCoreStep(st, in);
         CHECK_EQ(static_cast<int>(kLedgePhaseOff), static_cast<int>(st.phase));
     }
     // Next grab is #6 (LA-Basic[79] == 6, xlu == 0) -> immediate kLedgeFailNoInvulnLimit.
     {
-        LedgeFrameInput in = makeLedgeIn(50, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(50, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 0;
         in.ledgeGrabCount = 6;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
         CHECK_EQ(1, static_cast<int>(st.noInvulnLimit));
         CHECK_EQ(1u, static_cast<unsigned>(st.stats.noInvulnGrabs));
@@ -308,34 +308,34 @@ TEST(stage4a_core, ledge_five_grab_limit_and_damage_fly_non_reset)
     }
     // Complete ledgedash from grab #6 -> outcome = kLedgeOutcomeNoInvulnLimit, galint = 0.
     {
-        LedgeFrameInput in = makeLedgeIn(51, kLedgeStCliffWait, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(51, game::kStatusCliffWait, game::kStatusCliffWait);
         in.xluFrames = 0;
         in.ledgeGrabCount = 6;
         in.neutralLatch = 1;
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(52, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(52, game::kStatusFall, game::kStatusCliffWait);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(53, kLedgeStJumpAerial, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(53, game::kStatusJumpAerial, game::kStatusFall);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStJumpAerial, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(54, kLedgeStLandingFallSpecial, kLedgeStJumpAerial);
-        addLedgeEv(in, kLedgeStJumpAerial, kLedgeStEscapeAir, -1, 1);
-        addLedgeEv(in, kLedgeStEscapeAir, kLedgeStLandingFallSpecial, -1, 0);
+        LedgeFrameInput in = makeLedgeIn(54, game::kStatusLandingFallSpecial, game::kStatusJumpAerial);
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(64, 0x00, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(64, 0x00, game::kStatusLandingFallSpecial);
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFallSpecial, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
         CHECK(ledgeCoreStep(st, in));
     }
 
@@ -355,41 +355,41 @@ TEST(stage4a_core, ledge_tourney_winner_quick_slow_and_xlu_strip)
 
     // Quick Tourney Winner (< 100%) with 0x7A -> Attack_Air (0x33) xlu strip.
     {
-        LedgeFrameInput in = makeLedgeIn(1, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(1, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
         in.damage = 45.0f;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(2, kLedgeStCliffJump1, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(2, game::kStatusCliffJump1, game::kStatusCliffWait);
         in.xluFrames = 30;
         in.damage = 45.0f;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStCliffJump1, 0xDA, 0);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusCliffJump1, 0xDA, 0);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(12, kLedgeStCliffJump2, kLedgeStCliffJump1);
+        LedgeFrameInput in = makeLedgeIn(12, game::kStatusCliffJump2, game::kStatusCliffJump1);
         in.xluFrames = 20;
         in.airborne = 1;
         in.damage = 45.0f;
-        addLedgeEv(in, kLedgeStCliffJump1, kLedgeStCliffJump2, 0xDB, 1);
+        addLedgeEv(in, game::kStatusCliffJump1, game::kStatusCliffJump2, 0xDB, 1);
         ledgeCoreStep(st, in);
     }
     {
         // Aerial out of Cliff_Jump2 strips m_xluFrameGlobal to 0 (Ledge.asm:516-530).
-        LedgeFrameInput in = makeLedgeIn(15, kLedgeStAttackAir, kLedgeStCliffJump2);
+        LedgeFrameInput in = makeLedgeIn(15, game::kStatusAttackAir, game::kStatusCliffJump2);
         in.xluFrames = 0;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffJump2, kLedgeStAttackAir, 0x62, 1);
+        addLedgeEv(in, game::kStatusCliffJump2, game::kStatusAttackAir, 0x62, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(30, 0x00, kLedgeStLandingFirst);
+        LedgeFrameInput in = makeLedgeIn(30, 0x00, game::kStatusLanding);
         in.xluFrames = 0;
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFirst, 0x00, 0, 0);
+        addLedgeEv(in, game::kStatusLanding, 0x00, 0, 0);
         CHECK(ledgeCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeTourneyWinner), static_cast<int>(st.last.outcome));
@@ -401,31 +401,31 @@ TEST(stage4a_core, ledge_tourney_winner_quick_slow_and_xlu_strip)
 
     // Slow Tourney Winner (>= 100%).
     {
-        LedgeFrameInput in = makeLedgeIn(40, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(40, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
         in.damage = 112.0f;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(41, kLedgeStCliffJump1, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(41, game::kStatusCliffJump1, game::kStatusCliffWait);
         in.xluFrames = 30;
         in.damage = 112.0f;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStCliffJump1, kLedgeMotCliffJumpSlow1, 0);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusCliffJump1, kLedgeMotCliffJumpSlow1, 0);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(60, kLedgeStCliffJump2, kLedgeStCliffJump1);
+        LedgeFrameInput in = makeLedgeIn(60, game::kStatusCliffJump2, game::kStatusCliffJump1);
         in.airborne = 1;
         in.damage = 112.0f;
-        addLedgeEv(in, kLedgeStCliffJump1, kLedgeStCliffJump2, kLedgeMotCliffJumpSlow2, 1);
+        addLedgeEv(in, game::kStatusCliffJump1, game::kStatusCliffJump2, kLedgeMotCliffJumpSlow2, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(80, 0x00, kLedgeStLandingFirst);
+        LedgeFrameInput in = makeLedgeIn(80, 0x00, game::kStatusLanding);
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFirst, 0x00, 0, 0);
+        addLedgeEv(in, game::kStatusLanding, 0x00, 0, 0);
         CHECK(ledgeCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeTourneyWinner), static_cast<int>(st.last.outcome));
@@ -442,52 +442,52 @@ TEST(stage4a_core, ledge_tether_entry_multijumper_fly_and_sd)
     // 1. Tether reel-in: Air_Lasso_Rewind (0x82) -> Cliff_Wait (0x75), then
     //    multi-jumper Fly (0x0D) ledgedash.
     {
-        LedgeFrameInput in = makeLedgeIn(1, kLedgeStAirLassoRewind, 0x81);
+        LedgeFrameInput in = makeLedgeIn(1, game::kStatusAirLassoRewind, 0x81);
         in.airborne = 1;
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(2, kLedgeStCliffWait, kLedgeStAirLassoRewind);
+        LedgeFrameInput in = makeLedgeIn(2, game::kStatusCliffWait, game::kStatusAirLassoRewind);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
-        addLedgeEv(in, kLedgeStAirLassoRewind, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusAirLassoRewind, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
         CHECK_EQ(1, static_cast<int>(st.fromTether));
     }
     {
-        LedgeFrameInput in = makeLedgeIn(3, kLedgeStCliffWait, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(3, game::kStatusCliffWait, game::kStatusCliffWait);
         in.xluFrames = 30;
         in.neutralLatch = 1;
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(4, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(4, game::kStatusFall, game::kStatusCliffWait);
         in.xluFrames = 29;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(5, kLedgeStFly, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(5, game::kStatusFly, game::kStatusFall);
         in.xluFrames = 28;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStFly, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusFly, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(6, kLedgeStLandingFallSpecial, kLedgeStFly);
+        LedgeFrameInput in = makeLedgeIn(6, game::kStatusLandingFallSpecial, game::kStatusFly);
         in.xluFrames = 27;
         in.stickX = 0.9f;
         in.stickY = -0.35f;
-        addLedgeEv(in, kLedgeStFly, kLedgeStEscapeAir, -1, 1);
-        addLedgeEv(in, kLedgeStEscapeAir, kLedgeStLandingFallSpecial, -1, 0);
+        addLedgeEv(in, game::kStatusFly, game::kStatusEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(16, 0x00, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(16, 0x00, game::kStatusLandingFallSpecial);
         in.xluFrames = 17;
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFallSpecial, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
         CHECK(ledgeCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeLedgedash), static_cast<int>(st.last.outcome));
@@ -505,22 +505,22 @@ TEST(stage4a_core, ledge_tether_entry_multijumper_fly_and_sd)
 
     // 2. SD detection: drop off ledge and enter Dead (0xBD).
     {
-        LedgeFrameInput in = makeLedgeIn(30, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(30, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(33, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(33, game::kStatusFall, game::kStatusCliffWait);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         ledgeCoreStep(st, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(60, kLedgeStDead, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(60, game::kStatusDead, game::kStatusFall);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStDead, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusDead, -1, 1);
         CHECK(ledgeCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeSd), static_cast<int>(st.last.outcome));
@@ -561,34 +561,34 @@ TEST(stage4a_core, wavedash_frame1_grounded_and_platform_waveland_distinct)
     // 1. Frame-1 grounded wavedash on FD (0x0A -> 0x0B -> 0x21 -> 0x19) with slide distance.
     for (s32 f = 1; f <= 3; f++)
     {
-        WdFrameInput in = makeWdIn(f, kWdStJumpSquat, f == 1 ? 0x00 : kWdStJumpSquat, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, game::kStatusJumpSquat, f == 1 ? 0x00 : game::kStatusJumpSquat, 0.0f, 0.0f);
         in.buttons = (f <= 2) ? kWdCoreButtonJump : 0;
         if (f == 1)
         {
-            addWdEv(in, 0x00, kWdStJumpSquat);
+            addWdEv(in, 0x00, game::kStatusJumpSquat);
         }
         CHECK(!wdCoreStep(st, in));
     }
     // Frame 4: Jump -> Escape_Air -> Landing_Fall_Special all on frame 4!
     {
-        WdFrameInput in = makeWdIn(4, kWdStLandingFallSpecial, kWdStJumpSquat, 2.5f, 0.0f);
+        WdFrameInput in = makeWdIn(4, game::kStatusLandingFallSpecial, game::kStatusJumpSquat, 2.5f, 0.0f);
         in.stickX = 0.96f;
         in.stickY = -0.28f;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
-        addWdEv(in, kWdStJump, kWdStEscapeAir, 0, 1);
-        addWdEv(in, kWdStEscapeAir, kWdStLandingFallSpecial, 0, 0);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJump, game::kStatusEscapeAir, 0, 1);
+        addWdEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     // Slide across 10 frames of 0x19 from x=2.5 to x=18.5, actionable on frame 14.
     for (s32 f = 5; f <= 13; f++)
     {
-        WdFrameInput in = makeWdIn(f, kWdStLandingFallSpecial, kWdStLandingFallSpecial, 2.5f + (f - 4) * 1.6f, 0.0f);
+        WdFrameInput in = makeWdIn(f, game::kStatusLandingFallSpecial, game::kStatusLandingFallSpecial, 2.5f + (f - 4) * 1.6f, 0.0f);
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(14, 0x00, kWdStLandingFallSpecial, 18.5f, 0.0f);
+        WdFrameInput in = makeWdIn(14, 0x00, game::kStatusLandingFallSpecial, 18.5f, 0.0f);
         in.actionable = 1;
-        addWdEv(in, kWdStLandingFallSpecial, 0x00);
+        addWdEv(in, game::kStatusLandingFallSpecial, 0x00);
         CHECK(wdCoreStep(st, in));
     }
 
@@ -607,30 +607,30 @@ TEST(stage4a_core, wavedash_frame1_grounded_and_platform_waveland_distinct)
 
     // 2. Platform waveland on Battlefield: jump from y=0.0 up onto platform at y=27.2!
     {
-        WdFrameInput in = makeWdIn(20, kWdStJumpSquat, 0x00, 10.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(20, game::kStatusJumpSquat, 0x00, 10.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(23, kWdStJump, kWdStJumpSquat, 10.0f, 1.0f);
+        WdFrameInput in = makeWdIn(23, game::kStatusJump, game::kStatusJumpSquat, 10.0f, 1.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, 0, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
         wdCoreStep(st, in);
     }
     // 14 frames later (f=37), fighter reaches platform height and airdodges onto it (frame-1 waveland).
     {
-        WdFrameInput in = makeWdIn(37, kWdStLandingFallSpecial, kWdStJump, -22.0f, 27.2f);
+        WdFrameInput in = makeWdIn(37, game::kStatusLandingFallSpecial, game::kStatusJump, -22.0f, 27.2f);
         in.onPlatform = 1;
         in.stickX = -0.92f;
         in.stickY = -0.35f;
-        addWdEv(in, kWdStJump, kWdStEscapeAir, 0, 1);
-        addWdEv(in, kWdStEscapeAir, kWdStLandingFallSpecial, 0, 0);
+        addWdEv(in, game::kStatusJump, game::kStatusEscapeAir, 0, 1);
+        addWdEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(47, 0x00, kWdStLandingFallSpecial, -35.0f, 27.2f);
+        WdFrameInput in = makeWdIn(47, 0x00, game::kStatusLandingFallSpecial, -35.0f, 27.2f);
         in.actionable = 1;
-        addWdEv(in, kWdStLandingFallSpecial, 0x00);
+        addWdEv(in, game::kStatusLandingFallSpecial, 0x00);
         CHECK(wdCoreStep(st, in));
     }
 
@@ -646,23 +646,23 @@ TEST(stage4a_core, wavedash_frame1_grounded_and_platform_waveland_distinct)
 
     // 3. Fall-based waveland with 2f airborne airdodge (non-perfect).
     {
-        WdFrameInput in = makeWdIn(60, kWdStEscapeAir, kWdStFall, 0.0f, 30.0f);
+        WdFrameInput in = makeWdIn(60, game::kStatusEscapeAir, game::kStatusFall, 0.0f, 30.0f);
         in.airborne = 1;
         in.stickX = 0.85f;
         in.stickY = -0.50f;
-        addWdEv(in, kWdStFall, kWdStEscapeAir, 0, 1);
+        addWdEv(in, game::kStatusFall, game::kStatusEscapeAir, 0, 1);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(61, kWdStLandingFallSpecial, kWdStEscapeAir, 2.0f, 27.2f);
+        WdFrameInput in = makeWdIn(61, game::kStatusLandingFallSpecial, game::kStatusEscapeAir, 2.0f, 27.2f);
         in.onPlatform = 1;
-        addWdEv(in, kWdStEscapeAir, kWdStLandingFallSpecial, 0, 0);
+        addWdEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, 0, 0);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(71, 0x00, kWdStLandingFallSpecial, 10.0f, 27.2f);
+        WdFrameInput in = makeWdIn(71, 0x00, game::kStatusLandingFallSpecial, 10.0f, 27.2f);
         in.actionable = 1;
-        addWdEv(in, kWdStLandingFallSpecial, 0x00);
+        addWdEv(in, game::kStatusLandingFallSpecial, 0x00);
         CHECK(wdCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kWdKindWaveland), static_cast<int>(st.last.kind));
@@ -678,23 +678,23 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
 
     // 1. kWdMissUpwardAirdodge: 0x0A -> 0x0B -> 0x21 -> 0x10 (Fall_Special without 0x19).
     {
-        WdFrameInput in = makeWdIn(1, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(1, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(4, kWdStEscapeAir, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(4, game::kStatusEscapeAir, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
         in.stickX = 0.7f;
         in.stickY = 0.7f;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, 0, 1);
-        addWdEv(in, kWdStJump, kWdStEscapeAir, 0, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
+        addWdEv(in, game::kStatusJump, game::kStatusEscapeAir, 0, 1);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(32, kWdStFallSpecial, kWdStEscapeAir, 10.0f, 15.0f);
+        WdFrameInput in = makeWdIn(32, game::kStatusFallSpecial, game::kStatusEscapeAir, 10.0f, 15.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStEscapeAir, kWdStFallSpecial, 0, 1);
+        addWdEv(in, game::kStatusEscapeAir, game::kStatusFallSpecial, 0, 1);
         CHECK(wdCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kWdMissUpwardAirdodge), static_cast<int>(st.last.outcome));
@@ -702,15 +702,15 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
 
     // 2. kWdMissZairTether: Link/Samus presses Z out of Jump -> Air_Lasso (0x7F).
     {
-        WdFrameInput in = makeWdIn(40, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(40, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(43, kWdStAirLassoFirst, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(43, game::kStatusAirLasso, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, 0, 1);
-        addWdEv(in, kWdStJump, kWdStAirLassoFirst, 0, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
+        addWdEv(in, game::kStatusJump, game::kStatusAirLasso, 0, 1);
         CHECK(wdCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kWdMissZairTether), static_cast<int>(st.last.outcome));
@@ -718,49 +718,49 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
 
     // 3. kWdMissLateAirdodge: landed in Landing (0x16) and pressed guard 2f later.
     {
-        WdFrameInput in = makeWdIn(60, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(60, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(63, kWdStJump, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(63, game::kStatusJump, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(75, kWdStLanding, kWdStJump, 0.0f, 0.0f);
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        WdFrameInput in = makeWdIn(75, game::kStatusLanding, game::kStatusJump, 0.0f, 0.0f);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(77, kWdStGuardOn, kWdStLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(77, game::kStatusGuardOn, game::kStatusLanding, 0.0f, 0.0f);
         in.guardEdge = 1;
-        addWdEv(in, kWdStLanding, kWdStGuardOn, 0, 0);
+        addWdEv(in, game::kStatusLanding, game::kStatusGuardOn, 0, 0);
         CHECK(wdCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kWdMissLateAirdodge), static_cast<int>(st.last.outcome));
 
     // 4. kWdMissNoAirdodge: jumped and landed with no shield press for 6 frames.
     {
-        WdFrameInput in = makeWdIn(90, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(90, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(93, kWdStJump, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(93, game::kStatusJump, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
         wdCoreStep(st, in);
     }
     {
-        WdFrameInput in = makeWdIn(105, kWdStLanding, kWdStJump, 0.0f, 0.0f);
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        WdFrameInput in = makeWdIn(105, game::kStatusLanding, game::kStatusJump, 0.0f, 0.0f);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     for (s32 f = 106; f <= 110; f++)
     {
-        WdFrameInput in = makeWdIn(f, 0x00, kWdStLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, 0x00, game::kStatusLanding, 0.0f, 0.0f);
         CHECK(!wdCoreStep(st, in));
     }
     {
@@ -782,10 +782,10 @@ TEST(stage4a_core, wavedash_early_guard_in_squat_measures_exact_frames_before_ta
     // 1. Guard pressed 1f before takeoff (frame 3 of 3f Jump_Squat, takeoff on frame 4).
     for (s32 f = 1; f <= 3; f++)
     {
-        WdFrameInput in = makeWdIn(f, kWdStJumpSquat, f == 1 ? 0x00 : kWdStJumpSquat, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, game::kStatusJumpSquat, f == 1 ? 0x00 : game::kStatusJumpSquat, 0.0f, 0.0f);
         if (f == 1)
         {
-            addWdEv(in, 0x00, kWdStJumpSquat);
+            addWdEv(in, 0x00, game::kStatusJumpSquat);
         }
         if (f == 3)
         {
@@ -794,19 +794,19 @@ TEST(stage4a_core, wavedash_early_guard_in_squat_measures_exact_frames_before_ta
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(4, kWdStJump, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(4, game::kStatusJump, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(16, kWdStLanding, kWdStJump, 0.0f, 0.0f);
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        WdFrameInput in = makeWdIn(16, game::kStatusLanding, game::kStatusJump, 0.0f, 0.0f);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     for (s32 f = 17; f <= 21; f++)
     {
-        WdFrameInput in = makeWdIn(f, 0x00, kWdStLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, 0x00, game::kStatusLanding, 0.0f, 0.0f);
         CHECK(!wdCoreStep(st, in));
     }
     {
@@ -820,28 +820,28 @@ TEST(stage4a_core, wavedash_early_guard_in_squat_measures_exact_frames_before_ta
     // 2. Guard pressed 3f before takeoff (frame 30 of 3f Jump_Squat, takeoff on frame 33).
     for (s32 f = 30; f <= 32; f++)
     {
-        WdFrameInput in = makeWdIn(f, kWdStJumpSquat, f == 30 ? 0x00 : kWdStJumpSquat, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, game::kStatusJumpSquat, f == 30 ? 0x00 : game::kStatusJumpSquat, 0.0f, 0.0f);
         if (f == 30)
         {
-            addWdEv(in, 0x00, kWdStJumpSquat);
+            addWdEv(in, 0x00, game::kStatusJumpSquat);
             in.guardEdge = 1;
         }
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(33, kWdStJump, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(33, game::kStatusJump, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
         CHECK(!wdCoreStep(st, in));
     }
     {
-        WdFrameInput in = makeWdIn(45, kWdStLanding, kWdStJump, 0.0f, 0.0f);
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        WdFrameInput in = makeWdIn(45, game::kStatusLanding, game::kStatusJump, 0.0f, 0.0f);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
     for (s32 f = 46; f <= 50; f++)
     {
-        WdFrameInput in = makeWdIn(f, 0x00, kWdStLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, 0x00, game::kStatusLanding, 0.0f, 0.0f);
         CHECK(!wdCoreStep(st, in));
     }
     {
@@ -862,19 +862,19 @@ TEST(stage4a_core, lcancel_whiff_hit_shield_digital_light_and_zpress)
 
     // 1. Whiff manual digital L-cancel (frame 3/7 -> LA-Basic[90] = 5 on landing).
     {
-        LcFrameInput in = makeLcIn(1, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(1, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(5, kLcStAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(5, game::kStatusAttackAir, game::kStatusAttackAir);
         in.digitalGuardEdge = 1;
         in.lCancelCounter = 7;
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(7, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 5, 0x62);
+        LcFrameInput in = makeLcIn(7, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 5, 0x62);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
@@ -886,12 +886,12 @@ TEST(stage4a_core, lcancel_whiff_hit_shield_digital_light_and_zpress)
 
     // 2. Hit context with hitlag + analog light-press (LA-Basic[77] == 1, counter = 8 in hitlag).
     {
-        LcFrameInput in = makeLcIn(20, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(20, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(24, kLcStAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(24, game::kStatusAttackAir, game::kStatusAttackAir);
         in.dealtHit = 1;
         in.attackActive = 1;
         in.hitlag = 6;
@@ -900,8 +900,8 @@ TEST(stage4a_core, lcancel_whiff_hit_shield_digital_light_and_zpress)
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(30, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 7, 0x63);
+        LcFrameInput in = makeLcIn(30, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 7, 0x63);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
@@ -913,12 +913,12 @@ TEST(stage4a_core, lcancel_whiff_hit_shield_digital_light_and_zpress)
 
     // 3. Shield context with Z-press (MASK_GUARD + MASK_ATTACK rising edge together).
     {
-        LcFrameInput in = makeLcIn(50, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(50, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(54, kLcStAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(54, game::kStatusAttackAir, game::kStatusAttackAir);
         in.dealtShield = 1;
         in.hitlag = 5;
         in.digitalGuardEdge = 1;
@@ -927,8 +927,8 @@ TEST(stage4a_core, lcancel_whiff_hit_shield_digital_light_and_zpress)
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(61, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 2, 0x64);
+        LcFrameInput in = makeLcIn(61, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 2, 0x64);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
@@ -956,19 +956,19 @@ TEST(stage4a_core, lcancel_early_late_nopress_alc_and_autocancel)
 
     // 1. Early miss: pressed 3 non-hitlag frames too early (LA-Basic[90] == -2 at landing).
     {
-        LcFrameInput in = makeLcIn(1, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(1, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(2, kLcStAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(2, game::kStatusAttackAir, game::kStatusAttackAir);
         in.digitalGuardEdge = 1;
         in.lCancelCounter = 7;
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(11, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -2);
+        LcFrameInput in = makeLcIn(11, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -2);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcMissEarly), static_cast<int>(st.last.outcome));
@@ -978,20 +978,20 @@ TEST(stage4a_core, lcancel_early_late_nopress_alc_and_autocancel)
 
     // 2. Late miss: missed on landing (f=25), then fresh shield press at f=28 (+3f late).
     {
-        LcFrameInput in = makeLcIn(20, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(20, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
         // Note: LA-Basic[90] decrements negative even with no press!
-        LcFrameInput in = makeLcIn(25, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -5);
+        LcFrameInput in = makeLcIn(25, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -5);
         CHECK(lcCoreStep(st, in));
         CHECK_EQ(static_cast<int>(kLcMissNoPress), static_cast<int>(st.last.outcome));
         CHECK_EQ(2u, static_cast<unsigned>(st.stats.total));
     }
     {
-        LcFrameInput in = makeLcIn(28, kLcStLandingAttackAir, kLcStLandingAttackAir);
+        LcFrameInput in = makeLcIn(28, game::kStatusLandingAttackAir, game::kStatusLandingAttackAir);
         in.digitalGuardEdge = 1;
         CHECK(lcCoreStep(st, in));
     }
@@ -1002,18 +1002,18 @@ TEST(stage4a_core, lcancel_early_late_nopress_alc_and_autocancel)
 
     // 3. Pure No-Press miss: no press for > 10f in 0x18.
     {
-        LcFrameInput in = makeLcIn(40, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(40, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(45, kLcStLandingAttackAir, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -5);
+        LcFrameInput in = makeLcIn(45, game::kStatusLandingAttackAir, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -5);
         CHECK(lcCoreStep(st, in));
     }
     {
         // Press at +11f is outside 1..10f late window.
-        LcFrameInput in = makeLcIn(56, kLcStLandingAttackAir, kLcStLandingAttackAir);
+        LcFrameInput in = makeLcIn(56, game::kStatusLandingAttackAir, game::kStatusLandingAttackAir);
         in.digitalGuardEdge = 1;
         CHECK(!lcCoreStep(st, in));
     }
@@ -1022,17 +1022,17 @@ TEST(stage4a_core, lcancel_early_late_nopress_alc_and_autocancel)
 
     // 4. Auto L-Cancel (ALC = 1, 3f Buffer = 1) with no manual press -> kLcSuccessAuto.
     {
-        LcFrameInput in = makeLcIn(70, kLcStAttackAir, 0x0B);
+        LcFrameInput in = makeLcIn(70, game::kStatusAttackAir, 0x0B);
         in.autoLCancelActive = 1;
         in.inputBuffer3fActive = 1;
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(75, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(75, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.autoLCancelActive = 1;
         in.inputBuffer3fActive = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -5);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -5);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessAuto), static_cast<int>(st.last.outcome));
@@ -1044,13 +1044,13 @@ TEST(stage4a_core, lcancel_early_late_nopress_alc_and_autocancel)
     // 5. Autocanceled aerial (0x33 -> 0x16 Landing): does NOT increment stats.total.
     u16 totalBefore = st.stats.total;
     {
-        LcFrameInput in = makeLcIn(90, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(90, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(96, kLcStLanding, kLcStAttackAir);
-        addLcEv(in, kLcStAttackAir, kLcStLanding, 0);
+        LcFrameInput in = makeLcIn(96, game::kStatusLanding, game::kStatusAttackAir);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLanding, 0);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcAutoCanceled), static_cast<int>(st.last.outcome));
@@ -1075,26 +1075,26 @@ TEST(stage4a_core, multi_fighter_four_slots_and_savestate_transient_reset)
     // Slot 2 (P3) completes a valid L-cancel while Slot 0 (P1) is mid-aerial and
     // Slot 3 (P4) is mid-ledge-hang.
     {
-        LcFrameInput in0 = makeLcIn(10, kLcStAttackAir, 0x0B);
-        addLcEv(in0, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in0 = makeLcIn(10, game::kStatusAttackAir, 0x0B);
+        addLcEv(in0, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(lc[0], in0);
 
-        LcFrameInput in2 = makeLcIn(10, kLcStAttackAir, 0x0B);
-        addLcEv(in2, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in2 = makeLcIn(10, game::kStatusAttackAir, 0x0B);
+        addLcEv(in2, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(lc[2], in2);
-        LcFrameInput in2b = makeLcIn(12, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in2b = makeLcIn(12, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in2b.digitalGuardEdge = 1;
-        addLcEv(in2b, kLcStAttackAir, kLcStLandingAttackAir, 7);
+        addLcEv(in2b, game::kStatusAttackAir, game::kStatusLandingAttackAir, 7);
         CHECK(lcCoreStep(lc[2], in2b));
 
-        LedgeFrameInput in3 = makeLedgeIn(10, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in3 = makeLedgeIn(10, game::kStatusCliffWait, game::kStatusCliffCatch);
         in3.xluFrames = 31;
         in3.ledgeGrabCount = 1;
-        addLedgeEv(in3, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in3, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(ledge[3], in3);
 
-        WdFrameInput in1 = makeWdIn(10, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in1, 0x00, kWdStJumpSquat);
+        WdFrameInput in1 = makeWdIn(10, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in1, 0x00, game::kStatusJumpSquat);
         wdCoreStep(wd[1], in1);
     }
 
@@ -1124,36 +1124,36 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     LedgeCoreState ls;
     ledgeCoreResetAll(ls);
     {
-        LedgeFrameInput in = makeLedgeIn(1, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(1, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(2, kLedgeStCliffJump1, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(2, game::kStatusCliffJump1, game::kStatusCliffWait);
         in.xluFrames = 30;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStCliffJump1, 0xDA, 0);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusCliffJump1, 0xDA, 0);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(12, kLedgeStCliffJump2, kLedgeStCliffJump1);
+        LedgeFrameInput in = makeLedgeIn(12, game::kStatusCliffJump2, game::kStatusCliffJump1);
         in.xluFrames = 20;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffJump1, kLedgeStCliffJump2, 0xDB, 1);
+        addLedgeEv(in, game::kStatusCliffJump1, game::kStatusCliffJump2, 0xDB, 1);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(14, kLedgeStSpecialFirst, kLedgeStCliffJump2);
+        LedgeFrameInput in = makeLedgeIn(14, game::kStatusSpecialN, game::kStatusCliffJump2);
         in.xluFrames = 0;
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffJump2, kLedgeStSpecialFirst, -1, 1);
+        addLedgeEv(in, game::kStatusCliffJump2, game::kStatusSpecialN, -1, 1);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(30, 0x00, kLedgeStLandingFirst);
+        LedgeFrameInput in = makeLedgeIn(30, 0x00, game::kStatusLanding);
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFirst, 0x00, 0, 0);
+        addLedgeEv(in, game::kStatusLanding, 0x00, 0, 0);
         CHECK(ledgeCoreStep(ls, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeTourneyWinner), static_cast<int>(ls.last.outcome));
@@ -1162,21 +1162,21 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
 
     // Cliff_Climb (0x77) -> kLedgeOutcomeOtherGetup (never airborne).
     {
-        LedgeFrameInput in = makeLedgeIn(40, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(40, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 31;
         in.ledgeGrabCount = 1;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(41, kLedgeStCliffClimb, kLedgeStCliffWait);
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStCliffClimb, -1, 0);
+        LedgeFrameInput in = makeLedgeIn(41, game::kStatusCliffClimb, game::kStatusCliffWait);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusCliffClimb, -1, 0);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(60, 0x00, kLedgeStCliffClimb);
+        LedgeFrameInput in = makeLedgeIn(60, 0x00, game::kStatusCliffClimb);
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStCliffClimb, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusCliffClimb, 0x00, -1, 0);
         CHECK(ledgeCoreStep(ls, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeOtherGetup), static_cast<int>(ls.last.outcome));
@@ -1185,16 +1185,16 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     LcCoreState cs;
     lcCoreResetAll(cs);
     {
-        LcFrameInput in = makeLcIn(1, kLcStAttackAir, 0x0B);
+        LcFrameInput in = makeLcIn(1, game::kStatusAttackAir, 0x0B);
         in.autoLCancelActive = 1;
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(cs, in);
     }
     {
-        LcFrameInput in = makeLcIn(5, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(5, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.autoLCancelActive = 1;
         in.digitalGuardEdge = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 6);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 6);
         CHECK(lcCoreStep(cs, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(cs.last.outcome));
@@ -1208,25 +1208,25 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     WdCoreState ws;
     wdCoreResetAll(ws);
     {
-        WdFrameInput in = makeWdIn(1, kWdStJumpSquat, 0x00, -35.0f, 27.2f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(1, game::kStatusJumpSquat, 0x00, -35.0f, 27.2f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(4, kWdStLandingFallSpecial, kWdStJumpSquat, -33.0f, 27.2f);
+        WdFrameInput in = makeWdIn(4, game::kStatusLandingFallSpecial, game::kStatusJumpSquat, -33.0f, 27.2f);
         in.onPlatform = 1;
         in.stickX = 0.96f;
         in.stickY = -0.28f;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, 0, 1);
-        addWdEv(in, kWdStJump, kWdStEscapeAir, 0, 1);
-        addWdEv(in, kWdStEscapeAir, kWdStLandingFallSpecial, 0, 0);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
+        addWdEv(in, game::kStatusJump, game::kStatusEscapeAir, 0, 1);
+        addWdEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, 0, 0);
         wdCoreStep(ws, in);
     }
     {
         // Back-to-back Jump_Squat on frame 14 finalizes previous slide AND starts next wavedash.
-        WdFrameInput in = makeWdIn(14, kWdStJumpSquat, kWdStLandingFallSpecial, -22.0f, 27.2f);
+        WdFrameInput in = makeWdIn(14, game::kStatusJumpSquat, game::kStatusLandingFallSpecial, -22.0f, 27.2f);
         in.actionable = 1;
-        addWdEv(in, kWdStLandingFallSpecial, kWdStJumpSquat);
+        addWdEv(in, game::kStatusLandingFallSpecial, game::kStatusJumpSquat);
         CHECK(wdCoreStep(ws, in));
     }
     CHECK_EQ(static_cast<int>(kWdKindWavedash), static_cast<int>(ws.last.kind));
@@ -1237,9 +1237,9 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     // Airborne Fall -> Air_Lasso (0x7F) -> waveland tether miss.
     wdCoreResetTransient(ws);
     {
-        WdFrameInput in = makeWdIn(30, kWdStAirLassoFirst, kWdStFall, 0.0f, 30.0f);
+        WdFrameInput in = makeWdIn(30, game::kStatusAirLasso, game::kStatusFall, 0.0f, 30.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStFall, kWdStAirLassoFirst, 0, 1);
+        addWdEv(in, game::kStatusFall, game::kStatusAirLasso, 0, 1);
         CHECK(wdCoreStep(ws, in));
     }
     CHECK_EQ(static_cast<int>(kWdKindWaveland), static_cast<int>(ws.last.kind));
@@ -1249,35 +1249,35 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     //    misclassify as kLedgeOutcomeNoInvulnLimit (no fabricated "GRAB 6/5").
     ledgeCoreResetAll(ls);
     {
-        LedgeFrameInput in = makeLedgeIn(1, kLedgeStCliffWait, kLedgeStCliffCatch);
+        LedgeFrameInput in = makeLedgeIn(1, game::kStatusCliffWait, game::kStatusCliffCatch);
         in.xluFrames = 0;
         in.ledgeGrabCount = 1;
-        addLedgeEv(in, kLedgeStCliffCatch, kLedgeStCliffWait);
+        addLedgeEv(in, game::kStatusCliffCatch, game::kStatusCliffWait);
         ledgeCoreStep(ls, in);
         CHECK_EQ(0, static_cast<int>(ls.noInvulnLimit));
     }
     {
-        LedgeFrameInput in = makeLedgeIn(3, kLedgeStFall, kLedgeStCliffWait);
+        LedgeFrameInput in = makeLedgeIn(3, game::kStatusFall, game::kStatusCliffWait);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStCliffWait, kLedgeStFall, -1, 1);
+        addLedgeEv(in, game::kStatusCliffWait, game::kStatusFall, -1, 1);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(4, kLedgeStJumpAerial, kLedgeStFall);
+        LedgeFrameInput in = makeLedgeIn(4, game::kStatusJumpAerial, game::kStatusFall);
         in.airborne = 1;
-        addLedgeEv(in, kLedgeStFall, kLedgeStJumpAerial, -1, 1);
+        addLedgeEv(in, game::kStatusFall, game::kStatusJumpAerial, -1, 1);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(5, kLedgeStLandingFallSpecial, kLedgeStJumpAerial);
-        addLedgeEv(in, kLedgeStJumpAerial, kLedgeStEscapeAir, -1, 1);
-        addLedgeEv(in, kLedgeStEscapeAir, kLedgeStLandingFallSpecial, -1, 0);
+        LedgeFrameInput in = makeLedgeIn(5, game::kStatusLandingFallSpecial, game::kStatusJumpAerial);
+        addLedgeEv(in, game::kStatusJumpAerial, game::kStatusEscapeAir, -1, 1);
+        addLedgeEv(in, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, -1, 0);
         ledgeCoreStep(ls, in);
     }
     {
-        LedgeFrameInput in = makeLedgeIn(15, 0x00, kLedgeStLandingFallSpecial);
+        LedgeFrameInput in = makeLedgeIn(15, 0x00, game::kStatusLandingFallSpecial);
         in.actionable = 1;
-        addLedgeEv(in, kLedgeStLandingFallSpecial, 0x00, -1, 0);
+        addLedgeEv(in, game::kStatusLandingFallSpecial, 0x00, -1, 0);
         CHECK(ledgeCoreStep(ls, in));
     }
     CHECK_EQ(static_cast<int>(kLedgeOutcomeLedgedash), static_cast<int>(ls.last.outcome));
@@ -1290,20 +1290,20 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
     //    premature guard press during JumpSquat on same floor sets earlyGuardInSquat=1.
     wdCoreResetAll(ws);
     {
-        WdFrameInput in = makeWdIn(1, kWdStJumpSquat, 0x00, -38.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(1, game::kStatusJumpSquat, 0x00, -38.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(4, kWdStJump, kWdStJumpSquat, -38.0f, 2.0f);
+        WdFrameInput in = makeWdIn(4, game::kStatusJump, game::kStatusJumpSquat, -38.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, 0, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, 0, 1);
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(18, kWdStLanding, kWdStJump, -38.0f, 27.2f);
+        WdFrameInput in = makeWdIn(18, game::kStatusLanding, game::kStatusJump, -38.0f, 27.2f);
         in.onPlatform = 1;
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(ws, in));
     }
     for (s32 f = 19; f <= 26; f++)
@@ -1316,29 +1316,29 @@ TEST(stage4a_core, edge_cases_special_xlu_strip_alc_manual_priority_and_platform
 
     // Premature guard edge during JumpSquat on same floor -> earlyGuardInSquat == 1.
     {
-        WdFrameInput in = makeWdIn(40, kWdStJumpSquat, 0x00, 0.0f, 0.0f);
-        addWdEv(in, 0x00, kWdStJumpSquat);
+        WdFrameInput in = makeWdIn(40, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
+        addWdEv(in, 0x00, game::kStatusJumpSquat);
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(41, kWdStJumpSquat, kWdStJumpSquat, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(41, game::kStatusJumpSquat, game::kStatusJumpSquat, 0.0f, 0.0f);
         in.guardEdge = 1;
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(43, kWdStJump, kWdStJumpSquat, 0.0f, 2.0f);
+        WdFrameInput in = makeWdIn(43, game::kStatusJump, game::kStatusJumpSquat, 0.0f, 2.0f);
         in.airborne = 1;
-        addWdEv(in, kWdStJumpSquat, kWdStJump, kWdCoreShortHopFlag, 1);
+        addWdEv(in, game::kStatusJumpSquat, game::kStatusJump, kWdCoreShortHopFlag, 1);
         wdCoreStep(ws, in);
     }
     {
-        WdFrameInput in = makeWdIn(55, kWdStLanding, kWdStJump, 0.0f, 0.0f);
-        addWdEv(in, kWdStJump, kWdStLanding, 0, 0);
+        WdFrameInput in = makeWdIn(55, game::kStatusLanding, game::kStatusJump, 0.0f, 0.0f);
+        addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         wdCoreStep(ws, in);
     }
     for (s32 f = 56; f <= 60; f++)
     {
-        WdFrameInput in = makeWdIn(f, 0x00, kWdStLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, 0x00, game::kStatusLanding, 0.0f, 0.0f);
         CHECK(!wdCoreStep(ws, in));
     }
     {
@@ -1358,15 +1358,15 @@ TEST(stage4a_core, lcancel_landing_frame_late_press_with_alc_off_and_on)
     //    then pressed Z late on the landing frame itself (0x33 -> 0x18 with e.lCancel <= 0).
     //    Must classify as kLcMissLate (lateFrames = 1, zPress = 1), NOT kLcMissEarly!
     {
-        LcFrameInput in = makeLcIn(1, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(1, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(13, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(13, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.digitalGuardEdge = 1;
         in.digitalAttackEdge = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -12, 0x62);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -12, 0x62);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcMissLate), static_cast<int>(st.last.outcome));
@@ -1381,7 +1381,7 @@ TEST(stage4a_core, lcancel_landing_frame_late_press_with_alc_off_and_on)
 
     // Subsequent guard press in 0x18 must NOT re-emit or double-count lateMisses.
     {
-        LcFrameInput in = makeLcIn(15, kLcStLandingAttackAir, kLcStLandingAttackAir);
+        LcFrameInput in = makeLcIn(15, game::kStatusLandingAttackAir, game::kStatusLandingAttackAir);
         in.digitalGuardEdge = 1;
         CHECK(!lcCoreStep(st, in));
     }
@@ -1389,14 +1389,14 @@ TEST(stage4a_core, lcancel_landing_frame_late_press_with_alc_off_and_on)
 
     // 2. ALC OFF: landing-frame analog light-press (LA-Basic[77] == 1) with e.lCancel == 0.
     {
-        LcFrameInput in = makeLcIn(30, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(30, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(38, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(38, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.analogLRState = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 0, 0x62);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 0, 0x62);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcMissLate), static_cast<int>(st.last.outcome));
@@ -1410,16 +1410,16 @@ TEST(stage4a_core, lcancel_landing_frame_late_press_with_alc_off_and_on)
     // 3. ALC ON: never pressed in air, landing-frame digital press with e.lCancel <= 0
     //    must emit kLcSuccessAuto with earlyFrames == 0 (no fabricated early count).
     {
-        LcFrameInput in = makeLcIn(50, kLcStAttackAir, 0x0B);
+        LcFrameInput in = makeLcIn(50, game::kStatusAttackAir, 0x0B);
         in.autoLCancelActive = 1;
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(62, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(62, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.autoLCancelActive = 1;
         in.digitalGuardEdge = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, -12, 0x62);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, -12, 0x62);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessAuto), static_cast<int>(st.last.outcome));
@@ -1431,14 +1431,14 @@ TEST(stage4a_core, lcancel_landing_frame_late_press_with_alc_off_and_on)
 
     // 4. Same-frame valid press (e.lCancel == 7 with light-press) still tags kLcSuccessManual!
     {
-        LcFrameInput in = makeLcIn(80, kLcStAttackAir, 0x0B);
-        addLcEv(in, 0x0B, kLcStAttackAir, 0);
+        LcFrameInput in = makeLcIn(80, game::kStatusAttackAir, 0x0B);
+        addLcEv(in, 0x0B, game::kStatusAttackAir, 0);
         lcCoreStep(st, in);
     }
     {
-        LcFrameInput in = makeLcIn(85, kLcStLandingAttackAir, kLcStAttackAir);
+        LcFrameInput in = makeLcIn(85, game::kStatusLandingAttackAir, game::kStatusAttackAir);
         in.analogLRState = 1;
-        addLcEv(in, kLcStAttackAir, kLcStLandingAttackAir, 7, 0x62);
+        addLcEv(in, game::kStatusAttackAir, game::kStatusLandingAttackAir, 7, 0x62);
         CHECK(lcCoreStep(st, in));
     }
     CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));

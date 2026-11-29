@@ -24,25 +24,6 @@
 namespace tm {
 namespace game {
     enum {
-        kStatusCliffCatchStart = kStatusCliffCatchMove,
-        kStatusCliffJumpStart = 0x79,
-        kStatusCliffJumpEnd = 0x7A,
-        kStatusAttackHi4Start = 0x30,
-        kStatusGuardDamageId = kStatusGuardDamage,
-        kStatusCatchDash = 0x36,
-        kStatusPassive = 0x60,
-        kStatusPassiveCeil = 0x64,
-        kStatusDamageLast = 0x5F,
-        kStatusPass = 0x72,
-        kStatusAttackDash = 0x26,
-        kStatusEscapeF = 0x1F,
-        kStatusItemThrow = 0x9B,
-        kStatusCapturePulled = 0x3D,
-        kStatusCaptureDamage = 0x3F,
-        kStatusDown = 0x4A,
-        kStatusDownStand = 0x51,
-        kStatusDownStandAttack = 0x53,
-        kStatusPassiveFb = 0x61,
         // P+ Constants.asm:121-122: powershield window (23078) 3, which is 2
         // frames (observed: a hit on the shield's 1st or 2nd frame); tech
         // window (23052) 20 frames. Early misses report up to 8 frames past
@@ -309,7 +290,7 @@ namespace game {
 
     static bool guardStatus(int s)
     {
-        return s == kStatusGuardOn || s == kStatusGuard || s == kStatusGuardDamageId;
+        return s == kStatusGuardOn || s == kStatusGuard || s == kStatusGuardDamage;
     }
 
     // Statuses only a choice enters: moving, jumping, shielding, dodging,
@@ -507,7 +488,7 @@ namespace game {
         for (int k = 0; k < t.eventCount; k++)
         {
             const StatusEvent& e = t.events[k];
-            if (e.status == kStatusGuardDamageId)
+            if (e.status == kStatusGuardDamage)
             {
                 w.oosArmed = true;
                 w.oosStart = kNoFrame;
@@ -525,7 +506,7 @@ namespace game {
                 w.oosArmed = false;
                 continue;
             }
-            if (e.prev == kStatusGuardDamageId && w.oosStart == kNoFrame)
+            if (e.prev == kStatusGuardDamage && w.oosStart == kNoFrame)
             {
                 w.oosStart = f;
             }
@@ -627,7 +608,7 @@ namespace game {
                 emit(kTechActOoHitstun, t, i, f - (w.hsStart != kNoFrame ? w.hsStart : f) + 1, 0, 0, 0, 0.0f);
                 w.hsArmed = false;
             }
-            else if ((s >= kStatusPassive && s <= kStatusPassiveCeil) || s == kStatusCliffCatchStart
+            else if ((s >= kStatusPassive && s <= kStatusPassiveCeil) || s == kStatusCliffCatchMove
                      || s == kStatusCliffCatch)
             {
                 // A tech or a ledge grab ends it.
@@ -701,7 +682,7 @@ namespace game {
     static bool fallCounts(int prev)
     {
         return prev != kStatusJump && prev != kStatusAttackAirFirst && prev != kStatusEscapeAir
-               && prev < kStatusSpecialN && (prev < kStatusDamage || prev > kStatusDamageLast);
+               && prev < kStatusSpecialN && (prev < kStatusDamage || prev > kStatusBind);
     }
 
     static void airborne(Watch& w, const Tracked& t, int i, s32 f)
@@ -825,7 +806,7 @@ namespace game {
                 w.guardArmed = true;
                 w.guardFrames = 1;
             }
-            else if (s == kStatusGuardDamageId && (prev == kStatusGuardOn || prev == kStatusGuard) && w.guardArmed)
+            else if (s == kStatusGuardDamage && (prev == kStatusGuardOn || prev == kStatusGuard) && w.guardArmed)
             {
                 int n = w.guardFrames;
                 if (n <= kPowershieldEarlyMax)
@@ -1220,11 +1201,11 @@ namespace game {
     static void ledge(Watch& w, const Tracked& t, int i, s32 f)
     {
         int s = t.cur.status;
-        bool grabbed = s == kStatusCliffCatchStart || s == kStatusCliffCatch;
+        bool grabbed = s == kStatusCliffCatchMove || s == kStatusCliffCatch;
         for (int k = 0; k < t.eventCount; k++)
         {
             int es = t.events[k].status;
-            grabbed = grabbed || es == kStatusCliffCatchStart || es == kStatusCliffCatch || es == kStatusCliffWait;
+            grabbed = grabbed || es == kStatusCliffCatchMove || es == kStatusCliffCatch || es == kStatusCliffWait;
         }
         if (grabbed && w.ledgePhase != 1)
         {
@@ -1272,7 +1253,7 @@ namespace game {
                 }
                 return;
             }
-            if (s == kStatusCliffCatch || s == kStatusCliffCatchStart)
+            if (s == kStatusCliffCatch || s == kStatusCliffCatchMove)
             {
                 return;
             }
@@ -1286,7 +1267,7 @@ namespace game {
             }
             w.ledgePhase = 2;
             w.ledgeLeft = f;
-            bool option = s > kStatusCliffWait && s <= kStatusCliffJumpEnd;
+            bool option = s > kStatusCliffWait && s <= kStatusCliffJump2;
             int earliest = option ? kEarliestOption : kEarliestDrop;
             // The CliffWait frame it left on (1 = the first).
             int left = w.waitFrames + 1;

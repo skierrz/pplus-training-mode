@@ -44,10 +44,6 @@ namespace cpu {
         kPosturePrevPos = 0x18,
         kPostureLr = 0x40,
         kAccesser = 0x60, // Fighter: its soModuleAccesser
-        kStatusPassive = 0x60,
-        kStatusPassiveFb = 0x61,
-        kStatusSlip = 0x89,
-        kStatusSlipDown = 0x8A,
         kWorkInstance = 0x20,
         kWorkFloats = 0x14,
         kWorkFloatCount = 0x18,
@@ -186,8 +182,8 @@ namespace cpu {
         // Not the game's getEndFrame: it reads the animation resource
         // unchecked and faults when a status has none.
         bool timed = out.status == game::kStatusJumpSquat || out.status == game::kStatusGuardOff
-                     || out.status == kStatusPassive || out.status == kStatusPassiveFb
-                     || out.status == kStatusSlip || out.status == kStatusSlipDown
+                     || out.status == game::kStatusPassive || out.status == game::kStatusPassiveFb
+                     || out.status == game::kStatusSlip || out.status == game::kStatusSlipDown
                      || out.status == game::kStatusLanding || out.status == game::kStatusLandingLight
                      || escape(out.status);
         game::MotionInfo info;

@@ -222,7 +222,7 @@ namespace extra {
             out.laBasic55 = game::instanceInt(m, kLaStartTurnFrame);
             out.laBasic81 = game::instanceInt(m, kLaAgtChainCount);
             out.laBasic82 = game::instanceInt(m, kLaTauntLockout);
-            out.raBasic1 = (t->cur.status == kDacusStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
+            out.raBasic1 = (t->cur.status == game::kStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
             out.raFlag0 = statusFlagWord(m, 0);
             out.landingFrame = readLandingFrame(t->fighter);
             out.outOfPlay = game::outOfPlay(t->cur.status, true) ? 1 : 0;
@@ -278,8 +278,8 @@ namespace extra {
             d.agtCurrentChain = e.fa.currentAgtChain;
             d.agtIsAerial = e.fa.lastAgt.isAerial;
             d.agtThrowFrame = e.fa.lastAgt.throwFrame;
-            d.agtLastChainCount = faClampU8(e.fa.lastAgt.agtChainCount);
-            d.agtChainResetCount = faClampU8(static_cast<s32>(e.fa.agtChainResetCount));
+            d.agtLastChainCount = math::clampU8(e.fa.lastAgt.agtChainCount);
+            d.agtChainResetCount = math::clampU8(static_cast<s32>(e.fa.agtChainResetCount));
             memcpy(&d.agtVxCarry, &e.fa.lastAgt.vxCarry, 8);
             d.footstoolFailLockoutCount = e.fa.failLockoutCount;
 
@@ -478,7 +478,7 @@ namespace extra {
             dacusIn.prevHitlag = t.prev.hitlag;
             dacusIn.hitstun = t.cur.hitstun;
             dacusIn.outOfPlay = sn.outOfPlay;
-            dacusIn.hasLiveRaBasic1 = (t.cur.status == kDacusStatusAttackDash) ? 1 : 0;
+            dacusIn.hasLiveRaBasic1 = (t.cur.status == game::kStatusAttackDash) ? 1 : 0;
             dacusIn.raBasic1 = sn.raBasic1;
             dacusIn.x = sn.x;
             dacusIn.vx = sn.vx;
