@@ -145,8 +145,8 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK(!rowVisible(ctr.options[6]));
     ui::menuStep(menu, st, inRight);
     CHECK_EQ(1, ui::optionValue(menu, ctr.options[0]));
-    CHECK_EQ(13, static_cast<int>(co.counterGround));
-    CHECK_EQ(1, static_cast<int>(co.counterAir));
+    CHECK_EQ(1, static_cast<int>(co.counterGround));
+    CHECK_EQ(4, static_cast<int>(co.counterAir));
     CHECK_EQ(1, static_cast<int>(co.counterShield));
     CHECK(rowVisible(ctr.options[6]));
 

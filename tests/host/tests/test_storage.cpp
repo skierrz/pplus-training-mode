@@ -491,18 +491,22 @@ TEST(settings_file, layout_1_auto_upgrades_to_v2_defaults_and_newer_layout_is_re
 
     // Verify fresh v2 out-of-the-box defaults.
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
-    CHECK_EQ(static_cast<int>(main::kOsdPresetEssentials), static_cast<int>(defaults.osd.preset));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetAllOff), static_cast<int>(defaults.osd.preset));
     CHECK_EQ(4, static_cast<int>(defaults.osd.maxMessages));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.wavedash));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.lCancel));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.ledgedashInfo));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.actOos));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.frameAdvantage));
-    CHECK_EQ(1, static_cast<int>(defaults.osd.frameAdvantageOnHit));
+    CHECK_EQ(1, static_cast<int>(defaults.osd.suggestedOsds));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.wavedash));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.lCancel));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.ledgedashInfo));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.actOos));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.frameAdvantage));
+    CHECK_EQ(0, static_cast<int>(defaults.osd.frameAdvantageOnHit));
     CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(defaults.osd.techSparkle));
     CHECK_EQ(static_cast<int>(cpu::kRecoveryPPlusAi), static_cast<int>(defaults.cpu.options.recovery));
     CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(defaults.cpu.options.shieldTiming));
-    CHECK_EQ(1, static_cast<int>(defaults.general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(defaults.cpu.options.counterGround));
+    CHECK_EQ(4, static_cast<int>(defaults.cpu.options.counterAir));
+    CHECK_EQ(1, static_cast<int>(defaults.cpu.options.counterShield));
+    CHECK_EQ(0, static_cast<int>(defaults.general.ledgeHud));
 
     // Rewrite settings-a.bin as an older layout 1 file holding non-default chosen values.
     storage::SettingsHead* head =
@@ -1181,7 +1185,7 @@ TEST(settings_file, quick_setup_partial_file_1_to_3_areas_only)
 TEST(settings_file, a_locked_or_full_card)
 {
     boot();
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     host::card::setLocked(true);
     closeMenu();
     CHECK_LOG("storage: notice: Lab settings not saved: the file could not be written");
@@ -1207,7 +1211,7 @@ TEST(settings_file, a_locked_or_full_card)
     host::card::setFull(false);
     boot();
     CHECK_LOG("storage: settings files: a done (1), b the file is damaged (0)");
-    CHECK_EQ(0, main::settings().general.ledgeHud);
+    CHECK_EQ(1, main::settings().general.ledgeHud);
     CHECK(main::settings().general.ledgeMaxFrames != 40);
     storage::detach();
 }
@@ -1216,7 +1220,7 @@ TEST(settings_file, a_slow_card_and_a_second_close_while_writing)
 {
     boot();
     host::card::setDelay(3);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed();
     frames(2);
     CHECK_EQ(0, host::card::fileCount()); // the folder request is still running
@@ -1240,7 +1244,7 @@ TEST(settings_file, detach_finishes_a_save)
 {
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed();
     frames(1);
     storage::detach();
@@ -1418,7 +1422,7 @@ TEST(areas, the_table_and_the_bounds)
     CHECK(storage::readAreas(file, 40 + n, 40, 17, reinterpret_cast<u8*>(&into), storage::kAllAreas, stats));
     CHECK_EQ(17, stats.copied);
     CHECK_EQ(0, stats.grown + stats.reset + stats.skipped);
-    CHECK(memcmp(&into.osd, &main::settings().osd, offsetof(main::OsdSettings, reserved)) == 0);
+    CHECK(memcmp(&into.osd, &main::settings().osd, sizeof(main::OsdSettings)) == 0);
 
     // 31-area future table (all 17 real areas + 14 future unknown areas) loads
     // all 17 real areas identically and safely skips the 14 unknown entries, while
@@ -1449,7 +1453,7 @@ TEST(areas, the_table_and_the_bounds)
     CHECK_EQ(17, stats.copied);
     CHECK_EQ(14, stats.skipped);
     CHECK_EQ(0, stats.reset);
-    CHECK(memcmp(&wideInto.osd, &main::settings().osd, offsetof(main::OsdSettings, reserved)) == 0);
+    CHECK(memcmp(&wideInto.osd, &main::settings().osd, sizeof(main::OsdSettings)) == 0);
 
     ui::MenuState menuState;
     menuState.category = 5;
@@ -3068,7 +3072,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     // 1. In-flight kFolder + rapid edit (s_again) + immediate detach().
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed(); // starts kFolder for save 1
     frames(1);                     // still in kFolder
     CHECK_EQ(0, host::card::fileCount());
@@ -3085,7 +3089,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
 
     host::card::setDelay(0);
     boot();
-    CHECK_EQ(0, static_cast<int>(main::settings().general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
     CHECK_EQ(40, static_cast<int>(main::settings().general.ledgeMaxFrames));
     storage::detach();
 
@@ -3093,7 +3097,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     boot();
     host::card::setDelay(3);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed();
     frames(4); // folder completes on poll 4 and starts kWrite
     CHECK_EQ(1, host::card::writes());
@@ -3107,7 +3111,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
 
     host::card::setDelay(0);
     boot();
-    CHECK_EQ(0, static_cast<int>(main::settings().general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
     CHECK_EQ(1, static_cast<int>(main::settings().general.cameraMode));
     storage::detach();
 
@@ -3115,7 +3119,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     boot();
     host::card::setDelay(5);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed();
     frames(1);
     storage::settingsMenuClosed(); // queues s_again with identical settings
@@ -3129,7 +3133,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     u8* block = boot();
     host::card::setDelay(3001); // kWaitMs (3000) polls 3001 times -> kBusy with 0 polls left
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed(); // starts kFolder
     main::settings().general.ledgeMaxFrames = 42;
     storage::settingsMenuClosed(); // queues s_again
@@ -3154,7 +3158,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::reset();
     block = boot();
     host::card::setDelay(3001);
-    main::settings().general.ledgeHud = 0;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed(); // starts kFolder
     storage::detach();             // times out -> s_jobStale = true, 0 polls left on folder job
     host::card::setDelay(0);
@@ -3167,7 +3171,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     REQUIRE(host::card::has(kFileA));
     CHECK_EQ(1u, header(kFileA)->sequence);
     boot();
-    CHECK_EQ(0, static_cast<int>(main::settings().general.ledgeHud));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
     CHECK_EQ(46, static_cast<int>(main::settings().general.ledgeMaxFrames));
     storage::detach();
 }

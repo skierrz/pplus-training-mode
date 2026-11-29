@@ -85,15 +85,15 @@ SET = {"playerPercent": 8, "lockPlayerPercent": 10, "frameAdvance": 11, "ledgeHu
        "wavedash": 92, "lCancel": 93, "actOos": 94, "cpuPercent": 120, "cpuLock": 122,
        "cpuControl": 123, "shieldHealth": 133, "hmnMode": 186}
 # What the first boot sets through the menu, and what the next boot must find.
-# Under v2 Essentials defaults, Wavedash / L-Cancel / Act OoS default On (1),
-# so save toggles Act OoS Off (0) to verify persisted Off overrides too.
+# Under v2 All Off Lab OSD defaults, save turns Wavedash & L-Cancel On (1)
+# and keeps Act OoS Off (0) to verify persisted On/Off states round-trip.
 PERSISTED = {"cameraMode": 1, "moveStaling": 0, "wavedash": 1, "lCancel": 1, "actOos": 0,
              "advanceButton": 2, "advanceDelay": 40}
 SESSION_SET = {"frameAdvance": 1, "playerPercent": 5, "lockPlayerPercent": 1, "gameSpeed": 1, "cpuControl": 1}
 # CPU Control starts on Lab (1); the file holds 0 for it, which a load must not take.
 SESSION_DEFAULTS = {"frameAdvance": 0, "playerPercent": 0, "lockPlayerPercent": 0, "gameSpeed": 0, "cpuControl": 1}
-DEFAULTS = {"cameraMode": 0, "moveStaling": 1, "wavedash": 1, "lCancel": 1,
-            "advanceButton": 0, "advanceDelay": 30, "ledgeHud": 1}
+DEFAULTS = {"cameraMode": 0, "moveStaling": 1, "wavedash": 0, "lCancel": 0,
+            "advanceButton": 0, "advanceDelay": 30, "ledgeHud": 0}
 HALF = {"playerPercent", "cpuPercent"}
 # Areas (src/main/storage/areas.h) and where they start in main::Settings.
 AREA_AT = {1: 8, 2: 24, 3: 40, 4: 56, 5: 72, 6: 88, 7: 120, 8: 184, 9: 248, 10: 268, 11: 288, 12: 296, 13: 292,
@@ -723,7 +723,7 @@ def prepare_migrate(ctx):
     # generation; an area this version does not know.
     gen, general = areas[AREA_GENERAL]
     general = bytearray(general[:8])
-    general[SET["ledgeHud"] - AREA_AT[AREA_GENERAL]] = 0
+    general[SET["ledgeHud"] - AREA_AT[AREA_GENERAL]] = 1
     older = []
     for aid in sorted(areas):
         g, b = areas[aid]
@@ -848,7 +848,7 @@ def s_migrate(emu, ctx):
             bool(re.search(r"notice: Lab settings from an older version", log)))
     lab = LT.Lab(emu, [])
     base = lab.find_settings()
-    want = {"ledgeHud": 0, "cameraMode": DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
+    want = {"ledgeHud": 1, "cameraMode": DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
             "wavedash": DEFAULTS["wavedash"], "lCancel": DEFAULTS["lCancel"],
             "advanceButton": DEFAULTS["advanceButton"], "advanceDelay": DEFAULTS["advanceDelay"]}
     got = read_settings(emu, base, want)

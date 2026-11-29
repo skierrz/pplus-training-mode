@@ -675,7 +675,7 @@ namespace ui {
                 }
                 else
                 {
-                    main::settings().osd.preset = main::kOsdPresetEssentials;
+                    main::settings().osd.preset = main::kOsdPresetAllOff;
                 }
                 lab::osdSettingsChanged();
                 pages::osdSyncSaveLabel();

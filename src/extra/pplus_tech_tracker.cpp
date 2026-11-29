@@ -11,6 +11,7 @@
 #include "main/game/tracker.h"
 #include "main/settings.h"
 #include "main/ui/osd.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -98,7 +99,11 @@ namespace extra {
         s_net->prevFrame = f;
         s_net->block.frame = static_cast<u32>(f >= 0 ? f : 0);
 
-        const bool postOsd = main::settings().cpu.options.techTrackerOsd != 0;
+        const bool postOsd = main::settings().cpu.options.techTrackerOsd != 0
+                             || (main::settings().osd.suggestedOsds != 0
+                                 && (ui::suggestedOsdMask(ui::pages::practiceMenuState()->activeDrill,
+                                                          ui::pages::scenarioMenuState()->preset)
+                                     & ui::kSugTechTracker) != 0u);
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {

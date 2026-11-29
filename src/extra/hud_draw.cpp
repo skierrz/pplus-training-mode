@@ -524,9 +524,9 @@ namespace extra {
     {
         // Untouched Lab defaults (cpu_options.cpp): Lab control, Stand behavior, Random/No DI,
         // no SDI/intangible/mash/adaptive/multi-reversal, shield not forced Always On,
-        // and default counter slots (Ground=13 Jab, Air=1 Airdodge, Shield=1 Grab, or None=0).
-        bool defCounters = (o.counterGround == 0 || o.counterGround == 13)
-                           && (o.counterAir == 0 || o.counterAir == 1)
+        // and default counter slots (Ground=1 Spotdodge, Air=4 Jump Neutral, Shield=1 Grab, or None=0).
+        bool defCounters = (o.counterGround == 0 || o.counterGround == 1)
+                           && (o.counterAir == 0 || o.counterAir == 4)
                            && (o.counterShield == 0 || o.counterShield == 1);
         return o.control == cpu::kControlLab && o.behavior == cpu::kBehaviorStand
                && (o.tdi == cpu::kTdiRandom || o.tdi == cpu::kTdiNone)
@@ -603,7 +603,7 @@ namespace extra {
         {
             return "CPU: Custom DI";
         }
-        if ((o.counterGround != 0 && o.counterGround != 13) || (o.counterAir != 0 && o.counterAir != 1)
+        if ((o.counterGround != 0 && o.counterGround != 1) || (o.counterAir != 0 && o.counterAir != 4)
             || (o.counterShield != 0 && o.counterShield != 1) || o.multiReversal != 0)
         {
             return "CPU: Counter";
