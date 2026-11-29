@@ -18,7 +18,7 @@ namespace pages {
         static bool (*const kGates[2])() = {NULL, ledgeHudEnabled};
         const u8 kH = kFlagHideWhenDisabled;
         static const RowSpec kSpecs[4] = {
-            {kKindToggle, 0,  TM_FIELD(general.ledgeHud), 0, 1, 1, 0xFF, 0, 0, 0},
+            {kKindToggle, 0,  TM_FIELD(general.ledgeHud), 0, 0, 1, 0xFF, 0, 0, 0},
             {kKindInt,    kH, TM_FIELD(general.ledgeMaxFrames), 30, 50, 64, 0, 0, 1, 0},
             {kKindToggle, kH, TM_FIELD(general.ledgeGalint), 0, 1, 1, 0xFF, 0, 1, 0},
             {kKindToggle, kH, TM_FIELD(general.ledgePanel), 0, 1, 1, 0xFF, 0, 1, 0}
@@ -28,7 +28,7 @@ namespace pages {
 #else
     // ProjectPunch's ledgedash frame bar settings (range 30..64, default 50).
     static const Option kRows[] = {
-        TM_TOGGLE("Enable", general.ledgeHud, 1, NULL),
+        TM_TOGGLE("Enable", general.ledgeHud, 0, NULL),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgeMaxFrames), 30, 64, 50,
                "Max Frames", "%df", NULL, ledgeHudEnabled),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgeGalint), 0, 1, 1,

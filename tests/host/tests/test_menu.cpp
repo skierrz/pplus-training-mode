@@ -662,13 +662,14 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(defP.options[defP.count - 1].name, "Bury / Stun Mash") == 0);
 
     const ui::Page& osdP = ui::pages::kOsdMenu;
-    REQUIRE(osdP.count == 8);
+    REQUIRE(osdP.count == 9);
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
     CHECK(strcmp(osdP.options[1].name, "Save Target") == 0);
     CHECK(strcmp(osdP.options[2].name, "Save Current OSDs") == 0);
     CHECK(strcmp(osdP.options[6].name, "Tech Sparkle") == 0);
-    CHECK(strcmp(osdP.options[7].name, "Individual OSDs") == 0);
-    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[7].max);
+    CHECK(strcmp(osdP.options[7].name, "Suggested OSDs") == 0);
+    CHECK(strcmp(osdP.options[8].name, "Individual OSDs") == 0);
+    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[8].max);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
     REQUIRE(osdInd.count == 21);
@@ -1686,24 +1687,25 @@ TEST(lab_menu, ux9_osd_presets_reversal_slot1_and_random_percent_mirrors)
     ui::menuReset(menu, st);
     ui::MenuInput pressRight = {0, 0, 0, 1, false, false};
 
-    // 1. OSD Preset: defaults to Essentials (all 6 core OSDs On, Max OSDs 4) and resets to Custom on manual edit.
+    // 1. OSD Preset: defaults to All Off (all 20 Lab OSDs Off, Suggested OSDs On, Max OSDs 4) and resets to Custom on manual edit.
     const u8 osdPath[] = {ui::pages::P_OSD_MENU};
     const u8 osdIndivPath[] = {ui::pages::P_OSD_MENU, ui::pages::P_OSD_INDIVIDUAL};
     REQUIRE(ui::menuJump(menu, st, osdIndivPath, 2));
-    CHECK_EQ(static_cast<int>(main::kOsdPresetEssentials), static_cast<int>(main::settings().osd.preset));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetAllOff), static_cast<int>(main::settings().osd.preset));
     CHECK_EQ(4, static_cast<int>(main::settings().osd.maxMessages));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.ledgedashInfo));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.actOos));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.frameAdvantage));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.frameAdvantageOnHit));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.lCancel));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.ledgedashInfo));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.actOos));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.frameAdvantage));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.frameAdvantageOnHit));
     CHECK_EQ(0, static_cast<int>(main::settings().osd.fastfall));
 
     // Manually toggling Wavedash (P_OSD_INDIVIDUAL row 0) resets preset back to Custom.
     st.cursor[ui::pages::P_OSD_INDIVIDUAL] = 0;
     ui::menuStep(menu, st, pressRight);
-    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(static_cast<int>(main::kOsdPresetCustom), static_cast<int>(main::settings().osd.preset));
 
     // Stepping OSD Preset right from Custom on P_OSD_MENU re-applies Essentials.
@@ -2388,8 +2390,8 @@ TEST(lab_menu, reset_page_on_advanced_counter_and_cpu_counters_resets_all_modes)
     {
         const cpu::AdvancedHit& hit = main::settings().cpuTables.hits[h];
         CHECK_EQ(static_cast<int>(cpu::kLogicDefault), static_cast<int>(hit.logic));
-        CHECK_EQ(13, static_cast<int>(hit.action[0]));
-        CHECK_EQ(1, static_cast<int>(hit.action[1]));
+        CHECK_EQ(1, static_cast<int>(hit.action[0]));
+        CHECK_EQ(4, static_cast<int>(hit.action[1]));
         CHECK_EQ(1, static_cast<int>(hit.action[2]));
         CHECK_EQ(0, static_cast<int>(hit.delay[0]));
         CHECK_EQ(0, static_cast<int>(hit.delay[1]));
@@ -2397,8 +2399,8 @@ TEST(lab_menu, reset_page_on_advanced_counter_and_cpu_counters_resets_all_modes)
     }
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.advHit));
     CHECK_EQ(static_cast<int>(cpu::kLogicDefault), static_cast<int>(main::settings().cpu.options.advLogic));
-    CHECK_EQ(13, static_cast<int>(main::settings().cpu.options.advGround));
-    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.advAir));
+    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.advGround));
+    CHECK_EQ(4, static_cast<int>(main::settings().cpu.options.advAir));
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.advShield));
     CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.advDelayGround));
 
@@ -2415,8 +2417,8 @@ TEST(lab_menu, reset_page_on_advanced_counter_and_cpu_counters_resets_all_modes)
     CHECK_EQ(0, static_cast<int>(st.resetConfirmPage));
     CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.multiReversal));
     CHECK_EQ(0, static_cast<int>(main::settings().cpu.options.counterDelay));
-    CHECK_EQ(13, static_cast<int>(main::settings().cpu.options.counterGround));
-    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(4, static_cast<int>(main::settings().cpu.options.counterAir));
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterShield));
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -2460,8 +2462,8 @@ TEST(lab_menu, reset_page_on_advanced_counter_and_cpu_counters_resets_all_modes)
     CHECK(st.resetConfirmPage != 0);
     CHECK(ui::menuStep(menu, st, inResetPage));
     CHECK_EQ(0, static_cast<int>(st.resetConfirmPage));
-    CHECK_EQ(13, static_cast<int>(main::settings().cpu.options.counterGround));
-    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(4, static_cast<int>(main::settings().cpu.options.counterAir));
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.counterShield));
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -2676,6 +2678,7 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
 
     main::settings().osd.techSparkle = main::kTechSparkleWavedash;
     main::settings().osd.wavedash = 0;
+    main::settings().osd.lCancel = 1;
     main::settings().osd.maxMessages = 6;
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -2687,7 +2690,7 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(!rowPillIsGreen(0)); // Wavedash = Off (neutral)
-    CHECK(rowPillIsGreen(1));  // L-Cancel = On (still active)
+    CHECK(rowPillIsGreen(1));  // L-Cancel = On (active)
 
     // 4. Zero override dots on Category Rail, Top Tabs, or kKindMenu submenu rows
     //    (submenu state is communicated via summaries and emerald option pills, not dots).
@@ -2749,7 +2752,7 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     CHECK(rowPillIsGreen(5));  // Spotdodge = On (row 5, default 1)
     CHECK(!rowPillIsGreen(8)); // Up B = Off (row 8, default 0)
 
-    // 7. Ledgedash HUD highlights Enable, Show GALINT, and Show Summary uniformly when On.
+    // 7. Ledgedash HUD defaults Off (neutral) and highlights Enable, Show GALINT, and Show Summary uniformly when On.
     main::resetSettings();
     const u8 ledgePath[] = {ui::pages::P_LEDGEDASH_HUD};
     st.stack[0] = ui::pages::P_DISPLAY;
@@ -2757,6 +2760,10 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     st.stack[1] = ledgePath[0];
     st.depth = 1;
     st.cursor[ui::pages::P_LEDGEDASH_HUD] = 0;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!rowPillIsGreen(0)); // Enable = Off (default)
+    main::settings().general.ledgeHud = 1;
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(rowPillIsGreen(0)); // Enable = On
@@ -2954,10 +2961,10 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
     CHECK(ui::menuStep(menu, st, inRight));
     st.cursor[ui::pages::P_OSD_MENU] = 2;
     CHECK(ui::menuStep(menu, st, inA));
-    CHECK(strcmp(static_cast<const char*>(ui::pages::kOsdMenu.options[2].data), "7 OSDs") == 0);
+    CHECK(strcmp(static_cast<const char*>(ui::pages::kOsdMenu.options[2].data), "2 OSDs") == 0);
     CHECK_EQ(static_cast<int>(main::kOsdPresetCustom2), static_cast<int>(main::settings().osd.preset));
 
-    // Change preset to All Off, then select Custom 2 -> restores the exact 7 toggles!
+    // Change preset to All Off, then select Custom 2 -> restores the exact 2 toggles!
     ui::setOptionValue(menu, ui::pages::kOsdMenu.options[0], main::kOsdPresetAllOff);
     ui::pages::kOsdMenu.options[0].onChange();
     CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));

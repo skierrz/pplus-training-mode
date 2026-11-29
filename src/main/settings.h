@@ -299,11 +299,11 @@ namespace main {
         u8 menuAccent;  // MenuAccent (0..3, default kMenuAccentTeal)
         u8 infoBgColor; // InfoBgColor (0..6, default kInfoBgDefault)
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
-        u8 timingMeter; // TimingMeterMode (0..4, default kTimingMeterOff)
-        u8 preset;      // OsdPreset (0..7, default kOsdPresetEssentials)
+        u8 timingMeter;    // TimingMeterMode (0..4, default kTimingMeterOff)
+        u8 preset;         // OsdPreset (0..7, default kOsdPresetAllOff)
         u8 techSparkle;    // TechSparkleMode (0..3, default kTechSparkleOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)
-        u8 reserved[1];
+        u8 suggestedOsds;  // 0/1 (default 1: auto-enable relevant OSDs in dedicated drills/scenarios)
     };
 
     // CPU Options and its subpages (Tech, Advanced Counter).
@@ -654,6 +654,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osd.preset) == 116, tm_settings_osd_preset_at_116);
     TM_STATIC_ASSERT(offsetof(Settings, osd.techSparkle) == 117, tm_settings_osd_tech_sparkle_at_117);
     TM_STATIC_ASSERT(offsetof(Settings, osd.colorblindMode) == 118, tm_settings_osd_colorblind_at_118);
+    TM_STATIC_ASSERT(offsetof(Settings, osd.suggestedOsds) == 119, tm_settings_osd_suggested_at_119);
     TM_STATIC_ASSERT(offsetof(Settings, general.playerInfiniteShields) == 20, tm_settings_player_infinite_shields_at_20);
     TM_STATIC_ASSERT(offsetof(Settings, general.offlineVersus) == 21, tm_settings_offline_versus_at_21);
     TM_STATIC_ASSERT(offsetof(Settings, general.actionLog) == 22, tm_settings_action_log_at_22);

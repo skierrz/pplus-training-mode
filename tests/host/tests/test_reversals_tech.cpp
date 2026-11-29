@@ -474,9 +474,11 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 8);
+    REQUIRE(osdPage.count == 9);
     CHECK(strcmp(osdPage.options[6].name, "Tech Sparkle") == 0);
     CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[6].def));
+    CHECK(strcmp(osdPage.options[7].name, "Suggested OSDs") == 0);
+    CHECK_EQ(1, static_cast<int>(osdPage.options[7].def));
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 21);
     CHECK(strcmp(osdIndiv.options[20].name, "P+ Tech OSD") == 0);

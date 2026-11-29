@@ -320,7 +320,8 @@ namespace storage {
         {
             if (entries[i].id == kAreaOsd)
             {
-                return entries[i].used == offsetof(main::OsdSettings, colorblindMode);
+                return entries[i].used == offsetof(main::OsdSettings, colorblindMode)
+                       || entries[i].used == offsetof(main::OsdSettings, suggestedOsds);
             }
         }
         return false;

@@ -28,7 +28,7 @@ namespace storage {
          sizeof(main::DisplaySettings)},
         TM_AREA(kAreaInfoHmn, info[0], InfoSettings),
         TM_AREA(kAreaInfoCpu, info[1], InfoSettings),
-        TM_AREA(kAreaOsd, osd, OsdSettings),
+        {kAreaOsd, 1, offsetof(Settings, osd), sizeof(main::OsdSettings), sizeof(main::OsdSettings)},
         {kAreaCpu, 1, offsetof(Settings, cpu), sizeof(main::CpuSettings), sizeof(main::CpuSettings)},
         TM_AREA(kAreaRecording, recording, RecordingSettings),
         TM_AREA(kAreaOverlayHmn, overlay[0], OverlaySettings),
