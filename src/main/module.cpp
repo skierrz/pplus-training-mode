@@ -313,6 +313,7 @@ namespace main {
         perf::attach();
         perf::announce("main", perf::kMainNames, perf::kMainSections);
 #endif
+        bindSettings(block);
 #ifdef __MWERKS__
         ui::pages::pagesAttach();
         cpu::actionsAttach();

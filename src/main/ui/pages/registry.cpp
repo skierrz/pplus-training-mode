@@ -55,7 +55,7 @@ namespace pages {
         kInfoRowCount = 20,                           // 10 P1 + 10 CPU
         kStageCastRowCount = 34,
         kScenariosRowCount = 60,
-        kDisplayRowCount = 29,                        // 10 display + 6 collision + 5 overlays/meters + 8 debug
+        kDisplayRowCount = 30,                        // 11 display + 6 collision + 5 overlays/meters + 8 debug
         kOsdMenuRowCount = 30,                        // 9 top + 21 individual OSDs
         kComboTrainerRowCount = 22,                   // 15 + 7 meters
         kTechOptionsRowCount = 18,                    // 9 + 9 mixup weights

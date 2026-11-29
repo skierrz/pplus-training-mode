@@ -828,7 +828,8 @@ namespace extra {
         float wH = hr > 0 ? infoWidth(s.info[0].size, wide) : 0.0f;
         float wC = cr > 0 ? infoWidth(s.info[1].size, wide) : 0.0f;
         float w = wH > wC ? wH : wC;
-        bool counter = game::trainingGameMode() && s.display.hud != 0 && ui::matchHudCounterShown();
+        bool counter = game::trainingGameMode() && s.display.hud != 0
+                       && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown());
         Box band = topBand();
         float top = infoTop(band, w, wide);
         if (counter)
@@ -872,7 +873,7 @@ namespace extra {
         {
             float infoBot = hudInfoStackBottom(wide);
             Box b = psaInspectorBox(band, vSlots, false, wide, infoBot);
-            if (infoBot <= 0.0f && sidebar)
+            if (infoBot <= 0.0f && (sidebar || ui::matchHudComboCounterShown()))
             {
                 float cX0 = wide ? 106.0f : 31.0f;
                 float cX1 = wide ? 183.0f : 130.0f;
@@ -908,6 +909,10 @@ namespace extra {
         if (!isTopRight)
         {
             sideBot = hudInfoStackBottom(wide);
+            if (ui::matchHudComboCounterShown() && sideBot < 77.0f)
+            {
+                sideBot = 77.0f;
+            }
             if (s.display.psaInspector != main::kPsaOff)
             {
                 Box psa = hudRightCardBox(kHudCardPsa, wide);

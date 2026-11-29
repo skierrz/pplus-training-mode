@@ -281,9 +281,15 @@ namespace extra {
         ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
     }
 
+    static void resetComboCounterHud()
+    {
+        ui::menuScratch()[ui::kComboResetScratchOffset]++;
+    }
+
     static void resetScenarioAndCpu()
     {
         dismissLedgedashHud();
+        resetComboCounterHud();
         requestScenarioManualReset(s_net->state);
         scenarioCpuStateReset(s_net->cpuState);
     }
@@ -1048,6 +1054,7 @@ namespace extra {
             break;
         case main::kScenarioResetNow:
             dismissLedgedashHud();
+            resetComboCounterHud();
             requestScenarioManualReset(s_state);
             break;
         case main::kScenarioSavestateLoaded:
@@ -1060,6 +1067,7 @@ namespace extra {
             break;
         case main::kScenarioSettingsReset:
             dismissLedgedashHud();
+            resetComboCounterHud();
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
             break;
@@ -1131,7 +1139,9 @@ namespace extra {
                 s.comboTrainer.noclip = 1;
                 s.cpu.options.tdi = cpu::kTdiRandom;
                 s.cpu.options.tech = cpu::kTechRandom;
+                s.general.comboCounter = 1;
             }
+            resetComboCounterHud();
             applyConfigAndPercents(s_state, NULL);
             storage::notice(storage::kNoticeOk, "Scenario settings reset");
             break;
@@ -1465,6 +1475,7 @@ namespace extra {
         if (s_state.activePreset != prevPreset)
         {
             bool spawned = s_state.resetCount > prevResets;
+            resetComboCounterHud();
             scenarioLoadPerCharBests(s_state, s_state.activePreset, sess, gmKind);
             s_state.scenarioRepArmed = spawned;
         }

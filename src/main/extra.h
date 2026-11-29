@@ -123,6 +123,11 @@ namespace main {
         // Ledgedash HUD (main/ui/ledgedash_hud.cpp, linked in extra).
         // draw == false: returns visible cell count (0 if hidden); draw == true: draws HUD.
         int (*ledgeHud)(bool draw);
+        // v1 -> v2 Settings Update modal (main/ui/settings_modal.cpp, linked in extra).
+        // op 0 = step(const SettingsModalInput*), op 1 = draw().
+        u32 (*settingsModal)(u32 op, const void* arg);
+        // Debug text overlay (main/ui/debug_overlay.cpp, linked in extra).
+        void (*debugOverlay)(u32 call, const game::MatchState& match);
     };
 
     enum CreditsOp {
@@ -348,5 +353,9 @@ namespace main {
     u32 extraCredits(u32 op, const MenuPad* pad = NULL);
     // Ledgedash HUD (linked in extra): draw == false returns visible cells (0 if hidden).
     int extraLedgeHud(bool draw);
+    // Settings Update modal (linked in extra): op 0 = step, op 1 = draw.
+    u32 extraSettingsModal(u32 op, const void* arg);
+    // Debug text overlay (linked in extra).
+    void extraDebugOverlay(u32 call, const game::MatchState& match);
 }
 }

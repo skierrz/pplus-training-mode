@@ -414,5 +414,22 @@ namespace main {
         }
         return 0;
     }
+
+    u32 extraSettingsModal(u32 op, const void* arg)
+    {
+        if (s_hooks != NULL && s_hooks->settingsModal != NULL)
+        {
+            return s_hooks->settingsModal(op, arg);
+        }
+        return 0u;
+    }
+
+    void extraDebugOverlay(u32 call, const game::MatchState& match)
+    {
+        if (s_hooks != NULL && s_hooks->debugOverlay != NULL)
+        {
+            s_hooks->debugOverlay(call, match);
+        }
+    }
 }
 }

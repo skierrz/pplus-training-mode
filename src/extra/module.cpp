@@ -51,6 +51,7 @@
 #include "main/lab.h"
 #include "main/module.h"
 #include "main/settings.h"
+#include "main/ui/debug_overlay.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
 #include "main/ui/ledgedash_hud.h"
@@ -311,6 +312,19 @@ namespace extra {
         return ui::ledgedashHudVisible() ? ui::ledgedashCells() : 0;
     }
 
+    static u32 onSettingsModal(u32 op, const void* arg)
+    {
+        if (op == 0u && arg != NULL)
+        {
+            return ui::settingsModalStep(*static_cast<const ui::SettingsModalInput*>(arg)) ? 1u : 0u;
+        }
+        if (op == 1u)
+        {
+            ui::settingsModalDraw();
+        }
+        return 0u;
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -324,7 +338,7 @@ namespace extra {
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         reversalSlotsPick, psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
-        onLedgeHud
+        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay
     };
 
     static bool attach(iface::Interface* iface)
@@ -381,6 +395,7 @@ namespace extra {
         comboBreakRushAttach();
         actionLogAttach();
         creditsModalAttach();
+        ui::settingsModalAttach();
         main::setExtraHooks(&kHooks);
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;

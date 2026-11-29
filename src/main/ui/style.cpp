@@ -214,6 +214,9 @@ namespace style {
                         3.5f * ms, kLabStripeCol);
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     void drawModalFrame(const ModalFrame& f, const char* title, float dy, float alpha)
     {
         if (f.backdrop != 0)
@@ -266,6 +269,9 @@ namespace style {
         }
         gfx::fillRect(bodyX, inBot - kFibHair, bodyW, kFibHair, scaleAlpha(kLabBevelDark, pa));
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
     void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col)
     {
@@ -440,6 +446,9 @@ namespace style {
         return (c & 0xFFFFFF00u) | (m <= 0 ? 0u : (((c & 0xFFu) * static_cast<u32>(m)) >> 8));
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     float modalAnimStep(ModalAnim& a, float& alphaOut)
     {
         if (a.enter > 0)
@@ -464,6 +473,9 @@ namespace style {
         a.hasCursor = 1;
         return a.cursorY;
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
     float modalAnimScroll(ModalAnim& a, float targetY)
     {

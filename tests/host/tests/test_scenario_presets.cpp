@@ -695,14 +695,15 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     REQUIRE(gen.count == 12);
     CHECK(strcmp(gen.options[8].name, "Controls") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 10);
+    REQUIRE(disp.count == 11);
     CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[6].name, "Boxes & Heatmap") == 0);
-    CHECK_EQ(ui::pages::P_COLLISION, disp.options[6].max);
-    CHECK(strcmp(disp.options[7].name, "Overlays & Meters") == 0);
-    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[7].max);
-    CHECK(strcmp(disp.options[9].name, "Lab Debug") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[9].max);
+    CHECK(strcmp(disp.options[2].name, "Combo Counter") == 0);
+    CHECK(strcmp(disp.options[7].name, "Boxes & Heatmap") == 0);
+    CHECK_EQ(ui::pages::P_COLLISION, disp.options[7].max);
+    CHECK(strcmp(disp.options[8].name, "Overlays & Meters") == 0);
+    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[8].max);
+    CHECK(strcmp(disp.options[10].name, "Lab Debug") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[10].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
     REQUIRE(hudOvl.count == 5);
     CHECK(strcmp(hudOvl.options[2].name, "Floating Meters") == 0);
@@ -2365,4 +2366,55 @@ TEST(scenario_presets, walkoff_and_steep_drop_stages_clamp_spawns_and_never_warp
             CHECK(endX > walkoff.blast.left + 20.0f && endX < walkoff.blast.right - 20.0f);
         }
     }
+}
+
+TEST(scenario_presets, combo_lab_combo_counter_snapshot_and_saved_view)
+{
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.general.comboCounter = 0;
+
+    ScenarioState st;
+    scenarioStateInit(st);
+
+    // Entering Combo Lab from General Lab (comboCounter=0) auto-enables comboCounter=1,
+    // while projectScenarioSavedView keeps the General Lab value (0) so SD saves never leak.
+    ScenarioConfig cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.preset = kScenarioComboLab;
+    cfg.autoReset = 1;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(1, static_cast<int>(s.general.comboCounter));
+
+    main::Settings saved = s;
+    projectScenarioSavedView(st, saved);
+    CHECK_EQ(0, static_cast<int>(saved.general.comboCounter));
+
+    // User can toggle Combo Counter Off live inside Combo Lab; switching to another
+    // scenario (Techchase) restores the pre-scenario snapshot (0).
+    s.general.comboCounter = 0;
+    cfg.preset = kScenarioTechchase;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(0, static_cast<int>(s.general.comboCounter));
+
+    // Leaving scenarios back to Off restores General Lab's 0.
+    cfg.preset = kScenarioOff;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(0, static_cast<int>(s.general.comboCounter));
+
+    // If user enabled Combo Counter in General Lab (1), entering Techchase or Combo Lab
+    // and later returning to General Lab preserves their saved General Lab On (1).
+    s.general.comboCounter = 1;
+    cfg.preset = kScenarioComboLab;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(1, static_cast<int>(s.general.comboCounter));
+
+    main::Settings savedOn = s;
+    projectScenarioSavedView(st, savedOn);
+    CHECK_EQ(1, static_cast<int>(savedOn.general.comboCounter));
+
+    s.general.comboCounter = 0; // turned off temporarily inside Combo Lab
+    cfg.preset = kScenarioOff;
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(1, static_cast<int>(s.general.comboCounter));
 }

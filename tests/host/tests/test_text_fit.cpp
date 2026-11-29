@@ -2410,4 +2410,41 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     host::fakes::setTrackerFrame(200 + osd_real::kLifetime + 4);
     CHECK(!osd_real::visible());
     osd_real::reset();
+
+    // 5. Live kIdCombo updates (white) coalesce in place until finalized (green);
+    //    a subsequent combo then starts a fresh card without overwriting the finished one.
+    host::fakes::setTrackerFrame(400);
+    osd_real::Message* c1 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n2 Hits (8%%)");
+    REQUIRE(c1 != NULL);
+    host::fakes::setTrackerFrame(410);
+    osd_real::Message* c2 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n3 Hits (14%%)");
+    CHECK(c2 == c1);
+    host::fakes::setTrackerFrame(420);
+    osd_real::Message* c3 = osd_real::post(0, osd_real::kIdCombo, osd_real::kGreen, "Combo\n3 Hits (14%%)");
+    CHECK(c3 == c1);
+    host::fakes::setTrackerFrame(430);
+    canvas::clear();
+    osd_real::draw();
+    int comboBodies = 0;
+    for (int i = 0; i < canvas::rects(); i++)
+    {
+        if (canvas::rect(i).height > 40.0f)
+        {
+            comboBodies++;
+        }
+    }
+    CHECK_EQ(1, comboBodies);
+    CHECK(runOf("3 Hits (14%)") != NULL);
+    CHECK(runOf("2 Hits (8%)") == NULL);
+    // Starting a second combo appends a new card while preserving the green finished card.
+    host::fakes::setTrackerFrame(440);
+    osd_real::Message* c4 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n2 Hits (11%%)");
+    REQUIRE(c4 != NULL);
+    CHECK(c4 != c1);
+    host::fakes::setTrackerFrame(450);
+    canvas::clear();
+    osd_real::draw();
+    CHECK(runOf("3 Hits (14%)") != NULL);
+    CHECK(runOf("2 Hits (11%)") != NULL);
+    osd_real::reset();
 }

@@ -306,31 +306,44 @@ namespace storage {
 #pragma dont_inline reset
 #endif
 
-    static bool isSilentOsdGrowth(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
+    static bool isSilentAreaGrowth(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
         if (stats.grown == 0)
         {
             return true;
         }
-        if (stats.grown != 1)
-        {
-            return false;
-        }
+        u8 silentGrown = 0;
+        bool seenGeneral = false;
+        bool seenOsd = false;
         for (u16 i = 0; i < head->areaCount; i++)
         {
-            if (entries[i].id == kAreaOsd)
+            const AreaEntry& e = entries[i];
+            if (e.id == kAreaGeneral && !seenGeneral)
             {
-                return entries[i].used == offsetof(main::OsdSettings, colorblindMode)
-                       || entries[i].used == offsetof(main::OsdSettings, suggestedOsds);
+                seenGeneral = true;
+                if (e.generation == 1 && e.used == offsetof(main::GeneralSettings, comboCounter))
+                {
+                    silentGrown++;
+                }
+            }
+            else if (e.id == kAreaOsd && !seenOsd)
+            {
+                seenOsd = true;
+                if (e.generation == 1
+                    && (e.used == offsetof(main::OsdSettings, colorblindMode)
+                        || e.used == offsetof(main::OsdSettings, suggestedOsds)))
+                {
+                    silentGrown++;
+                }
             }
         }
-        return false;
+        return silentGrown == stats.grown;
     }
 
     static bool isQuickSetupPartialFile(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
         if (head->areaCount < 1 || head->areaCount > 4 || stats.copied != head->areaCount
-            || !isSilentOsdGrowth(head, entries, stats))
+            || !isSilentAreaGrowth(head, entries, stats))
         {
             return false;
         }
@@ -354,7 +367,7 @@ namespace storage {
 
     static bool isSilentV2Upgrade(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
-        if (!isSilentOsdGrowth(head, entries, stats))
+        if (!isSilentAreaGrowth(head, entries, stats))
         {
             return false;
         }
@@ -552,6 +565,9 @@ namespace storage {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool settingsUpgradePending()
     {
         return s_v1Pending;
@@ -602,6 +618,9 @@ namespace storage {
                                                             : "Kept compatible settings (v2)"));
         startSave();
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static void commitSavedState()
     {

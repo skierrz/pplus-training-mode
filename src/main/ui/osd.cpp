@@ -191,11 +191,14 @@ namespace osd {
         s32 now = game::trackerFrame();
         bool frozen = game::frozen();
         restack(player, now);
-        // Pure append-only FIFO: every new event appends at slot 0, pushing older
-        // cards smoothly upward chronologically until count reaches maxMessages.
+        // Append-only FIFO for discrete events (new card at slot 0 pushes older
+        // cards upward until count reaches maxMessages). Live kIdCombo updates
+        // (white) coalesce in place until finalized (green) so a single combo
+        // never spams duplicate white+green cards.
         Message* oldest = NULL;
         Message* oldestExiting = NULL;
         Message* free = NULL;
+        Message* liveCombo = NULL;
         int count = 0;
         for (int i = 0; i < kPlayers * kPerPlayer; i++)
         {
@@ -217,21 +220,30 @@ namespace osd {
             {
                 count++;
                 oldest = oldest == NULL || m.born < oldest->born ? &m : oldest;
+                if (id == kIdCombo && m.id == kIdCombo && m.color[0] == kWhite)
+                {
+                    liveCombo = (liveCombo == NULL || m.born > liveCombo->born) ? &m : liveCombo;
+                }
             }
         }
-        int limit = main::settings().osd.maxMessages;
-        limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
-        Message* m = free != NULL ? free : oldestExiting;
-        if (count >= limit && oldest != NULL)
+        bool inPlace = (liveCombo != NULL);
+        Message* m = liveCombo;
+        if (!inPlace)
         {
-            if (!frozen && m != NULL)
+            int limit = main::settings().osd.maxMessages;
+            limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
+            m = free != NULL ? free : oldestExiting;
+            if (count >= limit && oldest != NULL)
             {
-                // Smoothly evict oldest card over kExitFrames while reusing a free/exiting slot.
-                oldest->born = now - kLifetime;
-            }
-            else
-            {
-                m = oldest;
+                if (!frozen && m != NULL)
+                {
+                    // Smoothly evict oldest card over kExitFrames while reusing a free/exiting slot.
+                    oldest->born = now - kLifetime;
+                }
+                else
+                {
+                    m = oldest;
+                }
             }
         }
         if (m == NULL)
@@ -270,18 +282,24 @@ namespace osd {
             }
             p = end + 1;
         }
-        m->slot = -1;
-        restack(player, now);
-        if (frozen)
+        if (!inPlace)
         {
-            // Stamp settled state so stepping 1-4 frames then unfreezing never rewinds.
-            m->from = static_cast<float>(m->slot);
-            m->moved = now - kGlideFrames;
+            m->slot = -1;
         }
-        else
+        restack(player, now);
+        if (!inPlace)
         {
-            m->from = kEnterFrom;
-            m->moved = now;
+            if (frozen)
+            {
+                // Stamp settled state so stepping 1-4 frames then unfreezing never rewinds.
+                m->from = static_cast<float>(m->slot);
+                m->moved = now - kGlideFrames;
+            }
+            else
+            {
+                m->from = kEnterFrom;
+                m->moved = now;
+            }
         }
 
         TM_LOG("osd: P%d id %d: %s%s%s%s%s\n", player + 1, id, m->text[0], m->lines > 1 ? " | " : "",

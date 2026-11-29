@@ -704,7 +704,8 @@ namespace ui {
             }
         }
         float top = layout::infoTop(layout::topBand(), width, wide);
-        if (game::trainingGameMode() && settings().display.hud != 0 && ui::matchHudCounterShown())
+        if (game::trainingGameMode() && settings().display.hud != 0
+            && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown()))
         {
             float cX0 = wide ? 106.0f : 31.0f;
             float cX1 = wide ? 183.0f : 130.0f;

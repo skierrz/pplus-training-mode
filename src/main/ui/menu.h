@@ -42,6 +42,7 @@ namespace ui {
         kLedgeDismissScratchOffset = 84,
         kDiPickActiveScratchOffset = 85,
         kCounterModeScratchOffset = 86,
+        kComboResetScratchOffset = 87,
         kOlimarScratchOffset = 88
     };
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)

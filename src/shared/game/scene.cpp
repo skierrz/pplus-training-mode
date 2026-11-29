@@ -56,10 +56,16 @@ namespace game {
         return sameString(sequenceName(), name);
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     bool inTraining()
     {
         return sequenceIs("sqTraining");
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
     bool trainingGameMode()
     {

@@ -13,8 +13,10 @@
 namespace tm {
 namespace main {
     static Settings* s_settings = NULL;
+#ifndef __MWERKS__
     // Used only if no block was handed over (never expected while attached).
     static Settings s_fallback;
+#endif
 
     static u8 clampU8(u8 v, u8 hi)
     {
@@ -115,6 +117,7 @@ namespace main {
 #define TM_CLAMP(f, lo, hi) {offsetof(Settings, f), lo, hi}
         static const U8Clamp kClamps[] = {
             TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
+            TM_CLAMP(general.comboCounter, 0, 1),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
             TM_CLAMP(display.heatmap, 0, 3),
             TM_CLAMP(display.heatmapBounds, 0, 1),
@@ -172,7 +175,11 @@ namespace main {
 
     Settings& settings()
     {
+#ifdef __MWERKS__
+        return *s_settings;
+#else
         return s_settings != NULL ? *s_settings : s_fallback;
+#endif
     }
 
     void resetSettings()
@@ -245,6 +252,11 @@ namespace main {
         return finishReset(ui::applyMenuDefaultOption(pageId, row));
     }
 #pragma force_active reset
+
+    void bindSettings(u8* block)
+    {
+        s_settings = reinterpret_cast<Settings*>(block);
+    }
 
     bool loadSettings(u8* block)
     {
