@@ -1,5 +1,6 @@
 #include "host/fakes.h"
 
+#include <cm/cm_camera_controller.h>
 #include <gf/gf_application.h>
 #include <gf/gf_file_io_manager.h>
 #include <gf/gf_heap_manager.h>
@@ -9,6 +10,10 @@
 #include <gm/gm_global.h>
 #include <if/if_mngr.h>
 #include <ip/ip_padconfig.h>
+#include <so/controller/so_controller_impl.h>
+#include <so/controller/so_controller_module_impl.h>
+#include <so/ground/so_ground_module_impl.h>
+#include <so/kinetic/so_kinetic_module_impl.h>
 
 #include "host/canvas.h"
 #include "host/card.h"
@@ -17,14 +22,18 @@
 #include "host/script.h"
 #include "host/test.h"
 #include "main/cpu/view.h"
+#include "main/game/advantage.h"
+#include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/motion.h"
+#include "main/game/techniques.h"
 #include "main/record/record.h"
 #include "main/services.h"
 #include "main/ui/osd.h"
 #include "menu/game/select.h"
 #include "menu/services.h"
+#include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
@@ -74,6 +83,14 @@ namespace fakes {
     static gfSceneManager* s_sceneManager = NULL;
     static u8* s_sequence = NULL;
     static gfScene* s_scene = NULL;
+    static u32 s_frameCounter = 0;
+    static const char* s_sceneName = "?";
+    static const char* s_sequenceName = "?";
+    static bool s_hasAdvantage = false;
+    static tm::game::Advantage s_advantage;
+    static tm::game::Ledgedash s_ledgedash;
+    static CameraController* s_camera = NULL;
+    static bool s_infoFindFighters = false;
 
     void reset()
     {
@@ -129,6 +146,16 @@ namespace fakes {
             s_padConnected[i] = (i == 0);
             s_padType[i] = i < 4 ? static_cast<u32>(gfPadType::GCC) : static_cast<u32>(gfPadType::WIIMOTE);
         }
+        s_frameCounter = 0;
+        s_sceneName = "scMelee";
+        s_sequenceName = "sqTraining";
+        s_hasAdvantage = false;
+        memset(&s_advantage, 0, sizeof(s_advantage));
+        memset(&s_ledgedash, 0, sizeof(s_ledgedash));
+        s_ledgedash.done = tm::game::kNoFrame;
+        s_camera = mem::make<CameraController>();
+        s_infoFindFighters = false;
+        tm::game::g_trackerTrace = 0;
     }
 
     FakeFighter& addFighter()
@@ -148,6 +175,11 @@ namespace fakes {
         f.stop = mem::make<soStopModule>();
         f.statusModule = mem::make<soStatusModule>();
         f.work = mem::make<soWorkManageModule>();
+        f.ground = mem::make<soGroundModule>();
+        f.controllerModule = mem::make<soControllerModule>();
+        f.controller = mem::make<soController>();
+        f.kinetic = mem::make<soKineticModule>();
+        f.extraInfoBuf = static_cast<u8*>(mem::alloc(0x40, 8));
         f.fighter->m_moduleAccesser = f.accesser;
         f.accesser->m_enumerationStart = f.modules;
         f.modules->m_motionModule = f.motion;
@@ -155,9 +187,19 @@ namespace fakes {
         f.modules->m_stopModule = f.stop;
         f.modules->m_statusModule = f.statusModule;
         f.modules->m_workManageModule = f.work;
+        f.modules->m_groundModule = f.ground;
+        f.modules->m_controllerModule = f.controllerModule;
+        f.controllerModule->m_controller = f.controller;
+        f.modules->m_kineticModule = f.kinetic;
         f.motion->m_rate = 1.0f;
         f.situation->m_kind = Situation_Ground;
         f.motionKind = -1;
+        f.motionName = NULL;
+        f.kind = 0;
+        f.isCpu = (slot > 0);
+        f.shieldHealth = 60.0f;
+        memset(&f.state, 0, sizeof(f.state));
+        memset(&f.body, 0, sizeof(f.body));
         tm::game::Tracked& t = s_tracked[slot];
         t.used = true;
         t.playerNo = static_cast<s8>(slot);
@@ -445,6 +487,8 @@ namespace cpu {
 }
 
 namespace game {
+    u8 g_trackerTrace = 0;
+
     // src/main/game/fighters.cpp. fighterModules is the same code; the three
     // readers there take the values from the game's work and status modules.
     const soModuleEnumeration* fighterModules(Fighter* fighter)
@@ -479,10 +523,74 @@ namespace game {
         return f != NULL && status == kStatusGuardDamage && f->shieldStun > 0 ? f->shieldStun : 0;
     }
 
-    // src/main/game/fighters.cpp: no match fighters here.
-    bool findFighter(bool, FighterRef&)
+    // src/main/game/fighters.cpp.
+    bool findFighter(bool cpu, FighterRef& out)
     {
+        if (!host::fakes::s_infoFindFighters)
+        {
+            return false;
+        }
+        for (int i = 0; i < host::fakes::s_fighterCount; i++)
+        {
+            host::fakes::FakeFighter& f = host::fakes::s_fighters[i];
+            if (f.isCpu == cpu)
+            {
+                memset(&out, 0, sizeof(out));
+                out.entryId = f.tracked->entryId;
+                out.playerNo = f.tracked->playerNo;
+                out.port = cpu ? -1 : f.tracked->playerNo;
+                out.cpu = cpu;
+                out.fighter = f.fighter;
+                return true;
+            }
+        }
         return false;
+    }
+
+    bool readState(const FighterRef& ref, FighterState& out)
+    {
+        host::fakes::FakeFighter* f = host::fakes::byFighter(ref.fighter);
+        if (f == NULL)
+        {
+            return false;
+        }
+        out = f->state;
+        return true;
+    }
+
+    int fighterKind(int entryId, bool)
+    {
+        for (int i = 0; i < host::fakes::s_fighterCount; i++)
+        {
+            if (host::fakes::s_fighters[i].tracked->entryId == entryId)
+            {
+                return host::fakes::s_fighters[i].kind;
+            }
+        }
+        return -1;
+    }
+
+    // src/main/game/body.cpp.
+    bool readBody(Fighter* fighter, Body& out)
+    {
+        host::fakes::FakeFighter* f = host::fakes::byFighter(fighter);
+        if (f == NULL)
+        {
+            return false;
+        }
+        out = f->body;
+        return true;
+    }
+
+    s32 instanceInt(const soModuleEnumeration* m, u32 index)
+    {
+        return (m != NULL && m->m_workManageModule != NULL) ? m->m_workManageModule->getInt(0x10000000u | index) : 0;
+    }
+
+    const void* extraInfo(const soModuleEnumeration* m)
+    {
+        host::fakes::FakeFighter* f = host::fakes::byModules(m);
+        return f != NULL ? f->extraInfoBuf : NULL;
     }
 
     // src/main/game/motion.cpp.
@@ -496,8 +604,26 @@ namespace game {
         out.kind = f->motionKind;
         out.frame = static_cast<int>(f->motion->m_frame);
         out.length = f->motionLength;
-        out.name = NULL;
+        out.name = f->motionName;
         return true;
+    }
+
+    // src/main/game/advantage.cpp.
+    const Advantage* lastAdvantage()
+    {
+        return host::fakes::s_hasAdvantage ? &host::fakes::s_advantage : NULL;
+    }
+
+    // src/extra/drill_core_engines.cpp / techniques.h.
+    const Ledgedash& lastLedgedash()
+    {
+        return host::fakes::s_ledgedash;
+    }
+
+    // src/shared/game/frame.cpp.
+    u32 frameCounter()
+    {
+        return host::fakes::s_frameCounter;
     }
 
     // src/main/game/match.cpp.
@@ -546,10 +672,32 @@ namespace game {
         return i >= 0 && i < kMaxTracked && host::fakes::s_tracked[i].used ? &host::fakes::s_tracked[i] : NULL;
     }
 
+    const Tracked* trackedEntry(int entryId)
+    {
+        for (int i = 0; i < kMaxTracked; i++)
+        {
+            if (host::fakes::s_tracked[i].used && host::fakes::s_tracked[i].entryId == entryId)
+            {
+                return &host::fakes::s_tracked[i];
+            }
+        }
+        return NULL;
+    }
+
     // src/shared/game/scene.cpp.
     gfScene* currentScene()
     {
         return host::fakes::s_trainingSelect ? host::fakes::s_scene : NULL;
+    }
+
+    const char* sceneName()
+    {
+        return host::fakes::s_sceneName;
+    }
+
+    const char* sequenceName()
+    {
+        return host::fakes::s_sequenceName;
     }
 
     bool sceneIs(const gfScene* scene, const char* name)
@@ -640,6 +788,18 @@ namespace cpu {
     {
         return false;
     }
+
+    bool shieldHealth(Fighter* fighter, float& out)
+    {
+        host::fakes::FakeFighter* f = host::fakes::byFighter(fighter);
+        if (f == NULL)
+        {
+            out = 0.0f;
+            return false;
+        }
+        out = f->shieldHealth;
+        return true;
+    }
 }
 
 namespace osd {
@@ -658,15 +818,6 @@ namespace osd {
         host::fakes::s_osdId = id;
         return NULL;
     }
-}
-
-namespace ui {
-    // src/main/ui/info_display.cpp.
-    bool infoWanted() { return false; }
-    void infoStep(bool) {}
-    void drawInfo() {}
-    void infoReset() {}
-    void applyInfoPreset(int) {}
 }
 }
 
@@ -737,7 +888,54 @@ namespace fakes {
             s_sceneManager->unk1 = 0;
         }
     }
+
+    void setFrameCounter(u32 frame)
+    {
+        s_frameCounter = frame;
+    }
+
+    void setSceneNames(const char* scene, const char* sequence)
+    {
+        s_sceneName = scene != NULL ? scene : "?";
+        s_sequenceName = sequence != NULL ? sequence : "?";
+    }
+
+    void setAdvantage(const tm::game::Advantage* adv)
+    {
+        s_hasAdvantage = (adv != NULL);
+        if (adv != NULL)
+        {
+            s_advantage = *adv;
+        }
+    }
+
+    tm::game::Ledgedash& ledgedash()
+    {
+        return s_ledgedash;
+    }
+
+    void setDeadRange(float left, float right, float top, float bottom)
+    {
+        if (s_camera != NULL)
+        {
+            float* d = reinterpret_cast<float*>(s_camera->raw + 0x158);
+            d[0] = left;
+            d[1] = right;
+            d[2] = top;
+            d[3] = bottom;
+        }
+    }
+
+    void setInfoFindFighters(bool enabled)
+    {
+        s_infoFindFighters = enabled;
+    }
 }
+}
+
+CameraController* CameraController::getInstance()
+{
+    return host::fakes::s_camera;
 }
 
 gfSceneManager* gfSceneManager::getInstance()

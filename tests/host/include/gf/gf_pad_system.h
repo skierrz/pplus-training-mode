@@ -6,6 +6,7 @@
 class gfPadSystem {
 public:
     void getSysPadStatus(int padNum, gfPadStatus* dest);
+    gfPadStatus m_gameGcnPads[4];
 };
 
 extern gfPadSystem* g_gfPadSystem;

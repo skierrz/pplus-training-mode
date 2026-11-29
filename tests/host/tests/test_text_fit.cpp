@@ -116,11 +116,6 @@ namespace {
     const Known kKnown[] = {
         // None of these can be fixed by wording: each is a number at its
         // largest, a name of the game's own, or a layout.
-        // ---- Restated places (info display)
-        // main/ui/info_display.cpp: every interrupt group open at once
-        {"squeeze", "IASA: Spc Itm Grab Atk Roll Shld Jump Move  Cancel: true"},
-        // main/ui/info_display.cpp: every interrupt group open at once
-        {"squeeze", "IASA: ASpc AItm Tthr ADodge AAtk Trd WJmp DJmp  Cancel: true"},
         {NULL, NULL}
     };
     bool s_knownHit[sizeof(kKnown) / sizeof(kKnown[0])];
