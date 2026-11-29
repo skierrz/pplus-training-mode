@@ -7,6 +7,7 @@
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/cpu/fighter_input.h"
 #include "main/extra.h"
@@ -19,6 +20,8 @@
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/drill_session.h"
+
+using namespace host::fix;
 
 using namespace tm;
 using namespace tm::extra;
@@ -826,15 +829,6 @@ namespace {
         }
     }
 
-    void bootStorage()
-    {
-        storage::detach();
-        host::log::clear();
-        u8* block = host::fakes::block();
-        memset(block, 0, iface::kSettingsBlockSize);
-        main::loadSettings(block);
-        storage::attach(block);
-    }
 }
 
 TEST(scenario_presets, saved_view_projects_snapshot_and_prevents_preset_leak_to_sd)

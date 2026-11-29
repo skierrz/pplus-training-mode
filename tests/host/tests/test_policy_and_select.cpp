@@ -1,0 +1,512 @@
+// Offline VS load policy and CSS select rules tests.
+#include "extra/menu_descriptions.h"
+#include "host/card.h"
+#include "host/fakes.h"
+#include "host/log.h"
+#include "host/mem.h"
+#include "host/fixtures.h"
+#include "host/test.h"
+#include "main/settings.h"
+#include "main/storage/areas.h"
+#include "main/storage/file_io.h"
+#include "main/storage/format.h"
+#include "main/storage/notice.h"
+#include "main/storage/settings_file.h"
+#include "main/storage/storage.h"
+#include "main/ui/pages/pages.h"
+#include "menu/names.h"
+#include "shared/block_layout.h"
+#include "shared/drill_session.h"
+#include "shared/select_rules.h"
+#include "stub/dispatch.h"
+#include "stub/load_policy_core.h"
+#include <sr/sr_common.h>
+#include <string.h>
+
+using namespace host::fix;
+
+extern "C" {
+    void tmDrillGuardBody(const u8* loader, u8* player);
+    void tmSetGuardBody(const u8* loader, u8* player);
+}
+
+// ---- test_stage6b_vs.cpp ----
+namespace s6b_unit {
+using namespace tm;
+using main::Settings;
+
+namespace {
+    const char kFileA[] = "settings-a.bin";
+    const char kFileB[] = "settings-b.bin";
+
+    policy::SceneGateInput localOfflineVs(u32 activePlayers, bool optIn, bool assistTrophies = false)
+    {
+        policy::SceneGateInput in;
+        in.sceneIsMelee = true;
+        in.trainingMode = false;
+        in.isSqVsMelee = true;
+        in.gameMode = policy::kMeleeGameMode;
+        in.isNetplayGct = false;
+        in.isNetplayVsync = false;
+        in.isReplayFlag = false;
+        in.optInEnabled = optIn;
+        in.assistTrophiesEnabled = assistTrophies;
+        in.activePlayers = activePlayers;
+        return in;
+    }
+}
+
+TEST(stage6b_vs, opt_in_default_off_loads_zero_modules_in_versus)
+{
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(localOfflineVs(2, false))));
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(localOfflineVs(3, false))));
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(localOfflineVs(4, false))));
+
+    // Resident block opt-in helper: NULL, zeroed, wrong magic, and initialized-off all return false.
+    CHECK(!policy::offlineVersusOptIn(NULL));
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    CHECK(!policy::offlineVersusOptIn(block));
+    block[block::kOfflineVersusOffset] = 1;
+    CHECK(!policy::offlineVersusOptIn(block));
+
+    main::loadSettings(block);
+    CHECK_EQ(0u, main::settings().general.offlineVersus);
+    CHECK(!policy::offlineVersusOptIn(block));
+
+    main::settings().general.offlineVersus = 1;
+    CHECK(policy::offlineVersusOptIn(block));
+}
+
+TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in)
+{
+    // Primary Netplay GCT signature ("NETBOOST.GCT" at *0x80550000).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.isNetplayGct = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Defense-in-depth Netplay vsync nop (0x80023B88 == 0x60000000).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.isNetplayVsync = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Defense-in-depth Replay flag (0x805BBFC0 == 1).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.isReplayFlag = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Non-sqVsMelee sequences (sqReplay, sqNetFriendMelee, sqNetAnyOkiraku, sqSpMelee, sqToMelee, sqQuMelee).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.isSqVsMelee = false;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Non-Melee gameMode values (modeMelee+0x08 >> 2 != 0).
+    static const int kBlockedModes[] = {-1, 1, 2, 3, 4, 0x10};
+    for (u32 i = 0; i < sizeof(kBlockedModes) / sizeof(kBlockedModes[0]); i++)
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.gameMode = kBlockedModes[i];
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+    // Non-scMelee scene.
+    {
+        policy::SceneGateInput in = localOfflineVs(2, true);
+        in.sceneIsMelee = false;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
+}
+
+TEST(stage6b_vs, allowed_offline_versus_respects_assist_and_4p_safety)
+{
+    // Assist Trophies OFF (standard competitive VS): 2P, 3P, and 4P all load
+    // match + extra into AssistFigureResource (leaving OverlayFighter1..4 untouched).
+    for (u32 players = 2; players <= 4; players++)
+    {
+        policy::SceneGateInput in = localOfflineVs(players, true, false);
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideExtraHeap(in)));
+    }
+
+    // Assist Trophies ON: 2P, 3P, and 4P all load match ONLY so Brawl keeps
+    // AssistFigureResource free for Assist Trophy preloads (extra exceeds OverlayFighter4).
+    for (u32 players = 2; players <= 4; players++)
+    {
+        policy::SceneGateInput in = localOfflineVs(players, true, true);
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(policy::decideMeleeLoad(in)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(policy::decideExtraHeap(in)));
+    }
+}
+
+TEST(stage6b_vs, training_mode_policy_unchanged)
+{
+    policy::SceneGateInput in;
+    in.sceneIsMelee = true;
+    in.trainingMode = true;
+    in.isSqVsMelee = false;
+    in.gameMode = 0xD;
+    in.isNetplayGct = false;
+    in.isNetplayVsync = false;
+    in.isReplayFlag = false;
+    in.optInEnabled = false;
+    in.assistTrophiesEnabled = true;
+    in.activePlayers = 4;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideExtraHeap(in)));
+}
+
+TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
+{
+    const ui::Page& gen = ui::pages::kGeneral;
+    REQUIRE(gen.count == 12);
+    CHECK(strcmp(gen.options[11].name, "Return to CSS") == 0);
+
+    const ui::Page& ovl = ui::pages::kHudOverlays;
+    REQUIRE(ovl.count == 5);
+    CHECK(strcmp(ovl.options[4].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ovl.options[4].kind));
+    CHECK_EQ(0, static_cast<int>(ovl.options[4].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ovl.options[4].offset);
+    CHECK((ovl.options[4].flags & ui::kFlagTabsOnly) == 0);
+
+    const char* desc = extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 4);
+    REQUIRE(desc != NULL);
+    CHECK(desc[0] != '\0');
+}
+
+TEST(stage6b_vs, storage_migrates_pre_wave3_general_area_and_roundtrips_offline_vs)
+{
+    bootStorage();
+    CHECK_EQ(0u, main::settings().general.offlineVersus);
+
+    // Save with offlineVersus = 1 and confirm it round-trips across reboot.
+    main::settings().general.offlineVersus = 1;
+    closeAndFlush();
+    storage::detach();
+
+    bootStorage();
+    CHECK_EQ(1u, main::settings().general.offlineVersus);
+    CHECK(policy::offlineVersusOptIn(host::fakes::block()));
+    storage::detach();
+
+    // Truncate kAreaGeneral.used to 13 bytes (pre-Wave-3 layout ending right after
+    // playerInfiniteShields): loading must migrate cleanly with offlineVersus = 0.
+    const char* newest = newestSettingsFile();
+    storage::AreaEntry* area = findAreaEntry(newest, storage::kAreaGeneral);
+    REQUIRE(area != NULL);
+    CHECK_EQ(16u, area->used);
+    CHECK_EQ(sizeof(main::GeneralSettings), area->used);
+    area->used = offsetof(main::GeneralSettings, offlineVersus);
+    CHECK_EQ(13u, area->used);
+    resealFile(newest);
+
+    bootStorage();
+    CHECK_LOG("18 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
+    CHECK_EQ(0u, main::settings().general.offlineVersus);
+    CHECK(!policy::offlineVersusOptIn(host::fakes::block()));
+
+    // Round-trip back to 1, then back to 0.
+    main::settings().general.offlineVersus = 1;
+    closeAndFlush();
+    storage::detach();
+    bootStorage();
+    CHECK_EQ(1u, main::settings().general.offlineVersus);
+
+    main::settings().general.offlineVersus = 0;
+    closeAndFlush();
+    storage::detach();
+    bootStorage();
+    CHECK_EQ(0u, main::settings().general.offlineVersus);
+    CHECK(!policy::offlineVersusOptIn(host::fakes::block()));
+    storage::detach();
+}
+
+namespace {
+    u8* stage6bSettingsBlock()
+    {
+        return host::fakes::block();
+    }
+}
+
+TEST(stage6b_vs, set_guard_is_inert_outside_training_mode)
+{
+    u32 globalAddr = 0x805A1000u;
+    u32 modeAddr = 0x805A2000u;
+    host::mem::setWord(0x805A00E0u, globalAddr);
+    host::mem::setWord(globalAddr + 8, modeAddr);
+    u8* players = reinterpret_cast<u8*>(modeAddr + 0x98u);
+    memset(players, 0, 4 * 0x5C);
+    u8* loader = static_cast<u8*>(host::mem::alloc(0x80, 8));
+    dispatch::table().services.settings = stage6bSettingsBlock;
+
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* s = reinterpret_cast<drills::Session*>(block + drills::kSessionOffset);
+    s->magic = drills::kSessionMagic;
+    s->version = drills::kSessionVersion;
+    s->drill = 1;
+    s->drillRan = 1;
+
+    loader[0x5A] = 0x00; // Mario
+    loader[0x5B] = 3;
+    players[0] = 0x15; // Falco (changed)
+    players[1] = 0;    // active
+    players[5] = 0;
+    players[6] = 2;
+
+    // Outside Training (Versus): both tmDrillGuardBody and tmSetGuardBody must
+    // immediately return without touching or swapping any fighter entry.
+    host::fakes::match().training = false;
+    tmDrillGuardBody(loader, players);
+    tmSetGuardBody(loader, players);
+    CHECK_EQ(0x15u, players[0]);
+    CHECK_EQ(0u, players[5]);
+    CHECK_EQ(2u, players[6]);
+}
+} // namespace s6b_unit
+
+// ---- test_select_rules.cpp ----
+namespace sel_unit {
+using namespace tm;
+
+namespace {
+    int countIcons(const u8* set)
+    {
+        int n = 0;
+        while (n < drills::kSetSize && set[n] != drills::kIconEnd)
+        {
+            n++;
+        }
+        return n;
+    }
+}
+
+TEST(select_rules, kind_of_icon_matches_source_verified_ids_and_names)
+{
+    struct Mapping {
+        int icon;
+        int kind;
+        const char* name;
+    };
+    static const Mapping kExpected[] = {
+        {drills::kIconYoshi, 5, "Yoshi"},
+        {drills::kIconFox, 7, "Fox"},
+        {drills::kIconNess, 11, "Ness"},
+        {drills::kIconPeach, 13, "Peach"},
+        {drills::kIconSheik, 15, "Sheik"},
+        {drills::kIconMarth, 19, "Marth"},
+        {drills::kIconFalco, 21, "Falco"},
+        {drills::kIconLucas, 27, "Lucas"},
+        {drills::kIconLucario, 36, "Lucario"},
+        {drills::kIconWolf, 41, "Wolf"},
+        {drills::kIconSnake, 42, "Snake"},
+        {drills::kIconMewtwo, 51, "Mewtwo"}
+    };
+
+    // Exact source-verified hex constants (mu/menu.h, CSS.ASM, CloneEngine.asm:216).
+    CHECK_EQ(0x05, static_cast<int>(drills::kIconYoshi));
+    CHECK_EQ(0x07, static_cast<int>(drills::kIconFox));
+    CHECK_EQ(0x0B, static_cast<int>(drills::kIconNess));
+    CHECK_EQ(0x0D, static_cast<int>(drills::kIconPeach));
+    CHECK_EQ(0x0F, static_cast<int>(drills::kIconSheik));
+    CHECK_EQ(0x11, static_cast<int>(drills::kIconMarth));
+    CHECK_EQ(0x13, static_cast<int>(drills::kIconFalco));
+    CHECK_EQ(0x19, static_cast<int>(drills::kIconLucas));
+    CHECK_EQ(0x20, static_cast<int>(drills::kIconLucario));
+    CHECK_EQ(0x25, static_cast<int>(drills::kIconWolf));
+    CHECK_EQ(0x26, static_cast<int>(drills::kIconSnake));
+    CHECK_EQ(0x2E, static_cast<int>(drills::kIconMewtwo));
+
+    for (u32 i = 0; i < sizeof(kExpected) / sizeof(kExpected[0]); i++)
+    {
+        int kind = drills::kindOfIcon(kExpected[i].icon);
+        CHECK_EQ(kExpected[i].kind, kind);
+        CHECK(strcmp(menu::characterName(static_cast<u32>(kind)), kExpected[i].name) == 0);
+        // Every mapped icon fits in select.cpp's 64-bit allowed/grid bitmasks.
+        CHECK(kExpected[i].icon >= 0 && kExpected[i].icon < 64);
+    }
+
+    // Unmapped / sentinel / out-of-range icons return -1.
+    CHECK_EQ(-1, drills::kindOfIcon(drills::kIconEnd));
+    CHECK_EQ(-1, drills::kindOfIcon(0x00)); // Mario (unmapped, not preset)
+    CHECK_EQ(-1, drills::kindOfIcon(0x28)); // SelectNone
+    CHECK_EQ(-1, drills::kindOfIcon(0x29)); // Random
+    CHECK_EQ(-1, drills::kindOfIcon(-1));
+    CHECK_EQ(-1, drills::kindOfIcon(64));
+}
+
+TEST(select_rules, set_helpers_handle_any_single_multi_and_full_7_icon_sets)
+{
+    u8 anySet[drills::kSetSize] = {drills::kIconEnd};
+    CHECK(drills::anyIcon(anySet));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(anySet));
+    CHECK(drills::setHas(anySet, 0x00));
+    CHECK(drills::setHas(anySet, drills::kIconMewtwo));
+    CHECK(drills::setHas(anySet, 0x29));
+
+    u8 singleSet[drills::kSetSize] = {drills::kIconSnake, drills::kIconEnd};
+    CHECK(!drills::anyIcon(singleSet));
+    CHECK_EQ(static_cast<int>(drills::kIconSnake), drills::onlyIcon(singleSet));
+    CHECK(drills::setHas(singleSet, drills::kIconSnake));
+    CHECK(!drills::setHas(singleSet, drills::kIconFox));
+
+    u8 sevenSet[drills::kSetSize] = {
+        drills::kIconFox, drills::kIconFalco, drills::kIconWolf, drills::kIconNess,
+        drills::kIconLucas, drills::kIconLucario, drills::kIconMewtwo, drills::kIconEnd
+    };
+    CHECK(!drills::anyIcon(sevenSet));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(sevenSet));
+    CHECK_EQ(7, countIcons(sevenSet));
+    CHECK(drills::setHas(sevenSet, drills::kIconFox));
+    CHECK(drills::setHas(sevenSet, drills::kIconMewtwo));
+    CHECK(!drills::setHas(sevenSet, drills::kIconPeach));
+    CHECK(!drills::setHas(sevenSet, drills::kIconSnake));
+    CHECK(!drills::setHas(sevenSet, 0x29)); // Random
+}
+
+TEST(select_rules, hover_float_is_solo_with_6_filtered_p1_icons_including_ganondorf)
+{
+    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillHoverFloat);
+    REQUIRE(r != NULL);
+    CHECK_EQ(static_cast<int>(drills::kDrillHoverFloat), static_cast<int>(r->drill));
+    // Solo CSS view trims P1 to the 6 hover/float/DJC fighters while addCpu spawns Target CPU.
+    CHECK_EQ(1, static_cast<int>(r->solo));
+    CHECK(!drills::anyIcon(r->player));
+    CHECK(drills::anyIcon(r->cpu));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(r->player));
+    CHECK_EQ(6, countIcons(r->player));
+    CHECK_EQ(static_cast<int>(drills::kIconPeach), static_cast<int>(r->player[0]));
+
+    CHECK(drills::setHas(r->player, drills::kIconPeach));
+    CHECK(drills::setHas(r->player, drills::kIconMewtwo));
+    CHECK(drills::setHas(r->player, drills::kIconGanondorf));
+    CHECK(drills::setHas(r->player, drills::kIconYoshi));
+    CHECK(drills::setHas(r->player, drills::kIconNess));
+    CHECK(drills::setHas(r->player, drills::kIconLucas));
+    CHECK_EQ(22, drills::kindOfIcon(drills::kIconGanondorf));
+
+    // Non-float/DJC fighters and Random are rejected for P1, allowed for CPU.
+    static const int kRejected[] = {0x00, drills::kIconFox, drills::kIconFalco, drills::kIconWolf,
+                                    drills::kIconLucario, drills::kIconSnake, 0x28, 0x29};
+    for (u32 i = 0; i < sizeof(kRejected) / sizeof(kRejected[0]); i++)
+    {
+        CHECK(!drills::setHas(r->player, kRejected[i]));
+        CHECK(drills::setHas(r->cpu, kRejected[i]));
+    }
+    // Preset P1 icon (player[0]) must have a valid gmCharacterKind.
+    CHECK(drills::kindOfIcon(r->player[0]) >= 0);
+}
+
+TEST(select_rules, cancel_sprint_is_solo_with_7_filtered_p1_icons)
+{
+    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillCancelSprint);
+    REQUIRE(r != NULL);
+    CHECK_EQ(static_cast<int>(drills::kDrillCancelSprint), static_cast<int>(r->drill));
+    CHECK_EQ(1, static_cast<int>(r->solo));
+    CHECK(!drills::anyIcon(r->player));
+    CHECK(drills::anyIcon(r->cpu));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(r->player));
+    CHECK_EQ(7, countIcons(r->player));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(r->player[7]));
+    CHECK_EQ(static_cast<int>(drills::kIconFox), static_cast<int>(r->player[0]));
+
+    CHECK(drills::setHas(r->player, drills::kIconFox));
+    CHECK(drills::setHas(r->player, drills::kIconFalco));
+    CHECK(drills::setHas(r->player, drills::kIconWolf));
+    CHECK(drills::setHas(r->player, drills::kIconNess));
+    CHECK(drills::setHas(r->player, drills::kIconLucas));
+    CHECK(drills::setHas(r->player, drills::kIconLucario));
+    CHECK(drills::setHas(r->player, drills::kIconMewtwo));
+
+    CHECK(!drills::setHas(r->player, drills::kIconPeach));
+    CHECK(!drills::setHas(r->player, drills::kIconYoshi));
+    CHECK(!drills::setHas(r->player, drills::kIconSnake));
+    CHECK(!drills::setHas(r->player, 0x00));
+    CHECK(!drills::setHas(r->player, 0x28));
+    CHECK(!drills::setHas(r->player, 0x29));
+    CHECK(drills::kindOfIcon(r->player[0]) >= 0);
+}
+
+TEST(select_rules, snake_recovery_is_solo_and_single_icon_locked_to_snake)
+{
+    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillSnakeRecovery);
+    REQUIRE(r != NULL);
+    CHECK_EQ(static_cast<int>(drills::kDrillSnakeRecovery), static_cast<int>(r->drill));
+    CHECK_EQ(1, static_cast<int>(r->solo));
+    CHECK(!drills::anyIcon(r->player));
+    CHECK(drills::anyIcon(r->cpu));
+    CHECK_EQ(1, countIcons(r->player));
+    CHECK_EQ(static_cast<int>(drills::kIconSnake), drills::onlyIcon(r->player));
+    CHECK(drills::setHas(r->player, drills::kIconSnake));
+    CHECK(!drills::setHas(r->player, drills::kIconFox));
+    CHECK(!drills::setHas(r->player, drills::kIconMewtwo));
+    CHECK(!drills::setHas(r->player, 0x29));
+    CHECK_EQ(42, drills::kindOfIcon(drills::onlyIcon(r->player)));
+}
+
+TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
+{
+    static const int kSoloAny[] = {
+        drills::kDrillLedgedash,
+        drills::kDrillWavedash,
+        drills::kDrillFlowCourse,
+        drills::kDrillRecoverySweetspot,
+        drills::kDrillComboBreakRush
+    };
+    for (u32 i = 0; i < sizeof(kSoloAny) / sizeof(kSoloAny[0]); i++)
+    {
+        const drills::SelectRule* r = drills::selectRuleOf(kSoloAny[i]);
+        REQUIRE(r != NULL);
+        CHECK_EQ(kSoloAny[i], static_cast<int>(r->drill));
+        CHECK_EQ(1, static_cast<int>(r->solo));
+        CHECK(drills::anyIcon(r->player));
+        CHECK(drills::anyIcon(r->cpu));
+        CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(r->player));
+        // Pointer identity stays stable for select::needsRebuild().
+        CHECK(r == drills::selectRuleOf(kSoloAny[i]));
+    }
+
+    // 2P unrestricted modes return NULL (L-Cancel supports Target = CPU).
+    static const int kTwoPlayer[] = {
+        drills::kDrillNone,
+        drills::kDrillLCancel,
+        drills::kDrillPowershield,
+        drills::kDrillRar,
+        drills::kDrillDacus,
+        drills::kDrillBReverse,
+        drills::kDrillReactionLab,
+        drills::kDrillTechchaseEscape,
+        drills::kDrillFloorhug,
+        16, // reserved kTechBestSlot
+        -1,
+        drills::kDrillIdCount,
+        255
+    };
+    for (u32 i = 0; i < sizeof(kTwoPlayer) / sizeof(kTwoPlayer[0]); i++)
+    {
+        CHECK(drills::selectRuleOf(kTwoPlayer[i]) == NULL);
+    }
+
+    // Every restricted rule's icons must all be mapped in kindOfIcon() and < 64.
+    for (int d = 0; d < drills::kDrillIdCount; d++)
+    {
+        const drills::SelectRule* r = drills::selectRuleOf(d);
+        if (r == NULL || drills::anyIcon(r->player))
+        {
+            continue;
+        }
+        int n = countIcons(r->player);
+        CHECK(n > 0 && n < drills::kSetSize);
+        CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(r->player[n]));
+        for (int k = 0; k < n; k++)
+        {
+            CHECK(r->player[k] < 64);
+            CHECK(drills::kindOfIcon(r->player[k]) >= 0);
+        }
+    }
+}
+} // namespace sel_unit
