@@ -1,5 +1,7 @@
-// Fighter and stage display names for Project+ 3.2.1 (src/menu/names.cpp).
+// Fighter and stage display names for Project+ 3.2.1 (src/menu/names.cpp)
+// and compressed menu string table round-trip (src/menu/menu_strings.cpp).
 #include "host/test.h"
+#include "menu/menu_strings.h"
 #include "menu/names.h"
 
 using namespace tm;
@@ -44,4 +46,54 @@ TEST(names, project_plus_stages_and_fallback)
     // Non-playable and unknown kinds use the numeric fallback.
     CHECK_STR("Stage 38", menu::stageName(0x26));
     CHECK_STR("Stage 255", menu::stageName(0xFF));
+}
+
+TEST(names, menu_strings_roundtrip_and_detached_safety)
+{
+    // Before attach (or on OOM), menuStr/menuStrNth return "" safely without crashing.
+    menu::menuStringsDetach();
+    CHECK(!menu::menuStringsReady());
+    CHECK_STR("", menu::menuStr(menu::kMs_row_Lab));
+    CHECK_STR("", menu::menuStrNth(menu::kMs_characters, 0));
+
+    menu::menuStringsAttach();
+    REQUIRE(menu::menuStringsReady());
+
+    // Every character slot matches characterName() (or "" for non-CSS NULL gaps).
+    for (u32 k = 0; k < menu::kMenuCharCount; k++)
+    {
+        const char* compressed = menu::menuStrNth(menu::kMs_characters, k);
+        if (k == 0x2E || k == 0x2F || k == 0x30 || k == 0x31 || k == 0x34)
+        {
+            CHECK_STR("", compressed);
+        }
+        else
+        {
+            CHECK_STR(menu::characterName(k), compressed);
+        }
+    }
+
+    // Every stage kind and compressed stage name matches stageName().
+    for (u32 i = 0; i < menu::kMenuStageCount; i++)
+    {
+        CHECK_STR(menu::stageName(menu::kMenuStageKinds[i]), menu::menuStrNth(menu::kMs_stages, i));
+    }
+
+    // Spot-check drill_list rows, sections, tags, and osd_quick tables.
+    CHECK_STR("Training Lab", menu::menuStr(menu::kMs_row_Lab));
+    CHECK_STR("", menu::menuStrNth(menu::kMs_row_Lab, 6));
+    CHECK_STR("Snake C4 Recovery", menu::menuStr(menu::kMs_row_SnakeRecovery));
+    CHECK_STR("Snake Only", menu::menuStrNth(menu::kMs_row_SnakeRecovery, 4));
+    CHECK_STR("Minigames & Tech", menu::menuStrNth(menu::kMs_sections, 3));
+    CHECK_STR("TRAINING LAB", menu::menuStr(menu::kMs_scenTags));
+    CHECK_STR("BREAK THE TARGETS!", menu::menuStrNth(menu::kMs_drillTags, 17));
+    CHECK_STR("All Off", menu::menuStrNth(menu::kMs_oq_presets, 4));
+    CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
+    CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 7));
+    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 21));
+
+    // Detach releases the Network heap buffer cleanly and restores safe "" fallback.
+    menu::menuStringsDetach();
+    CHECK(!menu::menuStringsReady());
+    CHECK_STR("", menu::menuStr(menu::kMs_row_Lab));
 }

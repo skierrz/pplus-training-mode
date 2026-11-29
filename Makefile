@@ -245,7 +245,7 @@ endif
         test-card test-extra-heaps test-fighter-sets test-fighter-sets-no-extra test-fighter-swap test-big-file test-sounds test-rng test-fighter-mechanics test-stage-options test-stage3d test-stage5d test-stage4a-core test-stage4a-hover-ps test-stage4a-pplus-tech test-stage4c test-grab-visualizer test-psa-inspector test-hud-theme-meter test-match-hud test-code-menu test-boot test-harness test-perf test-wii-strict test-torture match-baseline \
         match-compare check-host verify-release
 
-GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py
+GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
 
 all: check-gen $(BUILT_REL)
 
