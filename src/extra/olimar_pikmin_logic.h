@@ -300,6 +300,13 @@ namespace extra {
         {
             s.olimarPikmin = 0u;
         }
+        u8 rawPool = olimarRawPullMask(s);
+        if ((rawPool == 0u || rawPool == main::kOlimarPullPoolAll)
+            && s.olimarPikmin >= 1u && s.olimarPikmin < main::kOlimarPikminCount)
+        {
+            olimarSetRawPullMask(s, static_cast<u8>(1u << (s.olimarPikmin - 1u)));
+            s.olimarPikmin = main::kPikminDefault;
+        }
         if (s.olimarMaturity >= main::kOlimarMaturityCount)
         {
             s.olimarMaturity = 0u;

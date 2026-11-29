@@ -1482,7 +1482,6 @@ namespace extra {
         st.prevHmnX = in.hmnX;
         st.prevHmnY = in.hmnY;
         st.prevCpuStatus = in.cpuStatus;
-        st.prevCpuHitlag = in.cpuHitlag;
 
         if (wantReset)
         {

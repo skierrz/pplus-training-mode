@@ -457,7 +457,6 @@ namespace extra {
         float prevHmnX;
         float prevHmnY;
         int prevCpuStatus;
-        int prevCpuHitlag;
         bool prevCpuGuardDamage;
         bool sdiLatchedReset;
 

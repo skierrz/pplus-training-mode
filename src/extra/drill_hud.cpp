@@ -1305,8 +1305,9 @@ namespace extra {
                          && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
                 {
                     u32 ct = static_cast<u32>(p.m_controllerType);
+                    bool allowMinus = ct != gfPadType::WIIMOTE || !lab::minusBoundToFrameAdvance(game::matchState());
                     u32 modBit = ct == gfPadType::WIIMOTE ? game::kPadWiiMinus : game::inMatchPad(ct).prevCat;
-                    if (modBit != 0 && (held & modBit) != 0)
+                    if (allowMinus && modBit != 0 && (held & modBit) != 0)
                     {
                         if (comboBreakRushActive())
                         {

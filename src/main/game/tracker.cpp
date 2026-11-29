@@ -92,7 +92,6 @@ namespace game {
         // Collected during the frame, folded into the frame at its end.
         u8 changes;
         u8 actionable;
-        u32 groupsOn;
         s16 lastPrev;
         StatusEvent events[kMaxEvents]; // this frame's changes so far
         // Bookkeeping for the log and the test.
@@ -257,16 +256,7 @@ namespace game {
             return false;
         }
         s->animEvents++;
-        if (cmd->group == kCmdGroupStatus && (cmd->type == kCmdEnableGroup || cmd->type == kCmdDisableGroup)
-            && cmd->argNum > 0 && isRam(cmd->args))
-        {
-            s32 group = cmd->args[0].data;
-            if (cmd->type == kCmdEnableGroup && group > 0 && group < kGroupCount)
-            {
-                s->groupsOn |= 1u << group;
-            }
-        }
-        else if (static_cast<u8>(cmd->group) == kCmdGroupCancel && cmd->type == kCmdEnableCancel)
+        if (static_cast<u8>(cmd->group) == kCmdGroupCancel && cmd->type == kCmdEnableCancel)
         {
             s->cancelOpen = true;
         }
@@ -524,10 +514,6 @@ namespace game {
         t.statusStart = kNoFrame;
         t.actionableSince = kNoFrame;
         t.busySince = kNoFrame;
-        for (int g = 0; g < 32; g++)
-        {
-            t.groupSince[g] = kNoFrame;
-        }
         t.lastDealt.other = -1;
         t.lastDealt.how = kByNobody;
         t.lastDealt.frame = kNoFrame;
@@ -536,7 +522,6 @@ namespace game {
         t.lastReceived.frame = kNoFrame;
         s.changes = 0;
         s.actionable = 0;
-        s.groupsOn = 0;
         s.cancelOpen = false;
         s.lastPrev = -1;
         s.leaving = false;
@@ -729,7 +714,6 @@ namespace game {
                 f.groups |= 1u << g;
             }
         }
-        f.groupsEnabled = s.groupsOn;
         f.cancel = s.cancelOpen ? 1 : 0;
         if (isRam(m->m_collisionAttackModule))
         {
@@ -790,18 +774,6 @@ namespace game {
             }
             t.actionableSince = kNoFrame;
         }
-        for (int g = 1; g < kGroupCount; g++)
-        {
-            bool on = (f.groups & (1u << g)) != 0;
-            if (!on)
-            {
-                t.groupSince[g] = kNoFrame;
-            }
-            else if (t.groupSince[g] == kNoFrame)
-            {
-                t.groupSince[g] = s_frame;
-            }
-        }
         t.eventCount = s.changes < kMaxEvents ? s.changes : static_cast<u8>(kMaxEvents);
         t.eventsLost = static_cast<u8>(s.changes - t.eventCount);
         for (int k = 0; k < t.eventCount; k++)
@@ -817,7 +789,6 @@ namespace game {
         t.cur = f;
         s.changes = 0;
         s.actionable = 0;
-        s.groupsOn = 0;
     }
 
     // Who hit whom this frame: a defender whose hitstun or shield stun went

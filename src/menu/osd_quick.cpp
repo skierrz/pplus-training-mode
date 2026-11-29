@@ -672,6 +672,25 @@ namespace osdQuick {
     }
 
 #pragma dont_inline on
+    static u8 readRowValue(const QuickRow& r);
+    static void writeRowValue(const QuickRow& r, u8 v);
+
+#pragma dont_inline on
+    static void clampRows(const QuickRow* rows, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            const QuickRow& r = rows[i];
+            if (r.kind == kKindSub || r.kind == kKindAction) continue;
+            u8 v = readRowValue(r);
+            if (r.kind == kKindToggle) v = v != 0 ? 1 : 0;
+            else if (v < r.minVal) v = r.minVal;
+            else if (v > r.maxVal) v = r.maxVal;
+            writeRowValue(r, v);
+        }
+    }
+#pragma dont_inline reset
+
     static void loadFromCardAndLive()
     {
         finishPendingWrite();
@@ -776,6 +795,8 @@ namespace osdQuick {
             s_osdPresets = live->osdPresets;
             s_data.techTrackerOsd = live->cpu.options.techTrackerOsd != 0 ? 1 : 0;
         }
+        clampRows(kMainRows, kMainCount);
+        clampRows(kSubRows, kSubCount);
     }
 
     static void pushLive()
@@ -921,7 +942,10 @@ namespace osdQuick {
     static bool quickRowHighlighted(const QuickRow& r, u8 v)
     {
         if (r.kind == kKindSub || r.kind == kKindAction) return false;
-        if (r.kind == kKindToggle) return v != 0;
+        if (r.kind == kKindToggle)
+        {
+            return (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, suggestedOsds)) ? (v == 0) : (v != 0);
+        }
         if (r.source == kSrcOsd)
         {
             if (r.offset == offsetof(OsdSettings, preset)) return v != main::kOsdPresetAllOff;
@@ -985,6 +1009,32 @@ namespace osdQuick {
         else if (r.kind == kKindToggle && !(r.source == kSrcOsd && r.offset == offsetof(OsdSettings, suggestedOsds)))
         {
             s_data.osd.preset = main::kOsdPresetCustom;
+            if (next != 0)
+            {
+                Settings* live = liveSettings();
+                if (live != NULL)
+                {
+                    u32 bit = 0u;
+                    if (r.source == kSrcTechOsd)
+                    {
+                        bit = 1u << 19;
+                    }
+                    else if (r.source == kSrcOsd)
+                    {
+                        for (int i = 0; i < 19; i++)
+                        {
+                            if (kPresetOffsets[i] == r.offset) { bit = 1u << i; break; }
+                        }
+                    }
+                    if (bit != 0u)
+                    {
+                        for (int i = 0; i < main::kDrillOsdSlotCount; i++)
+                        {
+                            live->drillOsds.slots[i].mutedMask &= ~bit;
+                        }
+                    }
+                }
+            }
             if (!s_newerOnCard && !s_olderLayoutOnCard)
             {
                 s_statusNote = NULL;

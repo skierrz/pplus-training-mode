@@ -140,7 +140,11 @@ namespace pages {
 
     void osdApplyPreset()
     {
-        osdApplyPresetToScope(main::settings().osd.preset, 0, 0);
+        main::Settings& s = main::settings();
+        if (!osdApplyPresetToScope(s.osd.preset, 0, 0) && s.osd.preset >= main::kOsdPresetCustom1)
+        {
+            s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
+        }
     }
 
     static void osdPresetChanged()

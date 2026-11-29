@@ -258,6 +258,21 @@ namespace ui {
             {
                 clearMutedBitAcrossDrills(s, b);
             }
+            else
+            {
+                for (int i = 0; i < main::kDrillOsdSlotCount; i++)
+                {
+                    u32 sug = i < main::kDrillOsdDrillCount
+                                  ? suggestedOsdMaskForDrill(static_cast<u8>(i + 1))
+                                  : (i < main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount
+                                         ? suggestedOsdMaskForScenario(static_cast<u8>(i - main::kDrillOsdDrillCount + 1))
+                                         : 0u);
+                    if ((sug & b) == 0u)
+                    {
+                        s.drillOsds.slots[i].mutedMask &= ~b;
+                    }
+                }
+            }
             return;
         }
         u32 eff = effectiveOsdMask(s, activeDrill, activeScenario);

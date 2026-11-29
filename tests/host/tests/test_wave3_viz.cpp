@@ -247,6 +247,13 @@ TEST(wave3_viz, input_viewer_pressed_idle_sticks_triggers_and_ai_pad)
     CHECK((pad.buttons & game::kPadL) != 0);
     CHECK_EQ(75, pad.lTrig);
 
+    // J9: CPU C-stick bit (0x100) maps stick vector to C-stick and zeroes main stick.
+    viewerAiInputToPad(0x100u, 1.0f, -0.5f, 0.0f, 0.0f, pad);
+    CHECK_EQ(80, pad.cx);
+    CHECK_EQ(-40, pad.cy);
+    CHECK_EQ(0, pad.sx);
+    CHECK_EQ(0, pad.sy);
+
     char tag[8];
     viewerTagText(0, false, tag);
     CHECK_EQ(0, strcmp(tag, "P1"));

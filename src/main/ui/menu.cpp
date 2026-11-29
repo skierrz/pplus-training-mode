@@ -397,6 +397,8 @@ namespace ui {
         return ord;
     }
 
+    static void fixScroll(const Page& p, u8 cur, u8& scroll, int visRows);
+
     static void enterPage(MenuState& state, const MenuDef& def, int id)
     {
         if (id == pages::P_OLIMAR)
@@ -409,9 +411,11 @@ namespace ui {
         }
         s_rail = isRailStyle(def);
         s_allowShowInactive = allowShowInactive(def, id);
-        int first = nextRow(pageAt(def, id), -1, 1);
+        const Page& p = pageAt(def, id);
+        int first = nextRow(p, -1, 1);
         state.cursor[id] = static_cast<u8>(first < 0 ? 0 : first);
         state.scroll[id] = 0;
+        fixScroll(p, state.cursor[id], state.scroll[id], kLabVisibleRows);
     }
 
     // Budgeted 24-byte lab menu motion state (<= 28 B): 8f open, 4f non-blocking
@@ -1338,7 +1342,8 @@ namespace ui {
             else if (s_rail)
             {
                 u8 left = state.stack[0];
-                state.cursor[left] = 0;
+                int firstSel = nextRow(pageAt(def, left), -1, 1);
+                state.cursor[left] = static_cast<u8>(firstSel < 0 ? 0 : firstSel);
                 state.scroll[left] = 0;
                 state.railFocus = true;
                 state.railCursor = state.category;
@@ -2231,6 +2236,13 @@ namespace ui {
         bool railMode = isRailStyle(def);
         s_rail = railMode;
         s_allowShowInactive = allowShowInactive(def, pageId);
+        if (!state.railFocus && p.count > 0 && (cur >= p.count || !selectable(p.options[cur])))
+        {
+            cur = nearestSelectable(p, cur);
+            state.cursor[pageId] = static_cast<u8>(cur);
+            fixScroll(p, static_cast<u8>(cur), state.scroll[pageId], visRows);
+            first = state.scroll[pageId];
+        }
         bool tabsMode = isTabsStyle(def);
 
         static const LabPaneGeom kGeom[2] = {

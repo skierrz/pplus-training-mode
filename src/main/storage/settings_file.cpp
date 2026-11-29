@@ -686,7 +686,7 @@ namespace storage {
 
     void settingsMenuClosed()
     {
-        if (s_state == NULL)
+        if (s_state == NULL || s_v1Pending)
         {
             return;
         }

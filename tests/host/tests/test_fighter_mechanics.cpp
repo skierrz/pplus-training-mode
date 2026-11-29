@@ -615,7 +615,9 @@ TEST(fighter_mechanics, settings_offsets_and_storage_roundtrip)
     CHECK_EQ(main::kRobBeamSuper, loaded.robBeam);
     CHECK_EQ(main::kWaddleGordo, loaded.dededeWaddle);
     CHECK_EQ(main::kMechAlways, loaded.ganonFloat);
-    CHECK_EQ(main::kPikminPurple, loaded.olimarPikmin);
+    // Legacy olimarPikmin (Purple = 5) migrates on load/sanitize into pull pool bit 4 (0x10).
+    CHECK_EQ(main::kPikminDefault, loaded.olimarPikmin);
+    CHECK_EQ(0x10u, static_cast<u32>(loaded.olimarPullAndWhistle & main::kOlimarPullPoolAll));
     CHECK_EQ(main::kPikminFlower, loaded.olimarMaturity);
     storage::detach();
 }

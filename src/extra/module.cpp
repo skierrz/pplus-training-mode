@@ -180,7 +180,6 @@ namespace extra {
         if (s_vsReadOnly)
         {
             frameDataFrame();
-            heatmapTick();
             actionLogFrame();
             return;
         }
@@ -353,7 +352,6 @@ namespace extra {
         {
             game::statusNamesAttach();
             frameDataAttach();
-            heatmapAttach();
             psaInspectorAttach();
             actionLogAttach();
             creditsModalAttach();
@@ -408,7 +406,6 @@ namespace extra {
             creditsModalDetach();
             actionLogDetach();
             psaInspectorDetach();
-            heatmapDetach();
             frameDataDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
