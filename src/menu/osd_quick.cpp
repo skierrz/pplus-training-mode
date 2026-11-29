@@ -17,6 +17,7 @@
 #include "main/ui/style.h"
 #include "menu/bests_file.h"
 #include "menu/game/select.h"
+#include "menu/menu_strings.h"
 #include "menu/services.h"
 #include "menu/session.h"
 #include "menu/sound.h"
@@ -54,6 +55,28 @@ namespace osdQuick {
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
     TM_STATIC_ASSERT(kOsdPresetsUsed == 12, tm_osd_quick_presets_used_bytes);
 
+    enum LabelGroup {
+        kLblNone = 0,
+        kLblPresets = 1,
+        kLblPositions = 2,
+        kLblWho = 3,
+        kLblFrameMeter = 4,
+        kLblTiming = 5,
+        kLblSparkle = 6
+    };
+
+    enum StatusNoteId {
+        kNoteDefault = 0,
+        kNoteNewer = 1,
+        kNoteOlder = 2,
+        kNoteCustomEmpty = 3,
+        kNoteConfirmReset = 4,
+        kNoteResetSettings = 5,
+        kNoteResetBests = 6,
+        kNoteResetAll = 7
+    };
+
+#ifndef __MWERKS__
     static const char* const kPresets[] = {
         "Custom", "Essentials", "Movement", "Defense", "All Off", "Custom 1", "Custom 2", "Custom 3"
     };
@@ -62,17 +85,40 @@ namespace osdQuick {
     static const char* const kFrameMeter[] = {"Off", "P1 Top", "CPU Top"};
     static const char* const kTiming[] = {"Off", "All", "L-Cancel", "Wavedash", "Actionable"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
+    static const char* const kStatusNotes[] = {
+        "Saves to SD on exit",
+        "Newer save on SD: read-only",
+        "Older save on SD: upgrade in match",
+        "Custom slot empty (save in Lab Menu > OSDs).",
+        "Press again to confirm reset.",
+        "Settings reset (PBs & recordings kept).",
+        "Personal Bests cleared (recordings kept).",
+        "Settings & Personal Bests reset."
+    };
+    static const char kSubHelp[] = "Toggle individual OSDs, Max OSDs, or Tolerance.";
     TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
     TM_STATIC_ASSERT(sizeof(kFrameMeter) / sizeof(kFrameMeter[0]) == main::kActionLogTargetCount,
                      tm_osd_quick_frame_meter_len);
     TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
     TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kTechSparkleCount, tm_osd_quick_sparkle_len);
+#endif
 
     enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3, kKindAction = 4 };
     enum DataSrc { kSrcOsd = 0, kSrcDisplay = 1, kSrcGeneral = 2, kSrcTechOsd = 3, kSrcNone = 4 };
     enum QuickView { kViewMain = 0, kViewAllOsds = 1, kViewResetData = 2, kViewCount = 3 };
 
+#ifdef __MWERKS__
+    struct QuickRow {
+        u8 kind;
+        u8 source;
+        u8 offset;
+        u8 minVal;
+        u8 maxVal;
+        u8 labels;
+    };
+#define TM_QROW(name, kind, src, off, lo, hi, lblEnum, lblPtr) {kind, src, off, lo, hi, lblEnum}
+#else
     struct QuickRow {
         const char* name;
         u8 kind;
@@ -82,6 +128,8 @@ namespace osdQuick {
         u8 maxVal;
         const char* const* labels;
     };
+#define TM_QROW(name, kind, src, off, lo, hi, lblEnum, lblPtr) {name, kind, src, off, lo, hi, lblPtr}
+#endif
 
 #define TM_QOFF(f) static_cast<u8>(offsetof(OsdSettings, f))
 #define TM_DOFF(f) static_cast<u8>(offsetof(DisplaySettings, f))
@@ -89,43 +137,44 @@ namespace osdQuick {
 
     // Quick Setup main view (9 daily controls + Reset Data tucked at the very bottom).
     static const QuickRow kMainRows[] = {
-        {"OSD Preset",          kKindChoice, kSrcOsd,     TM_QOFF(preset),        0, main::kOsdPresetCount - 1,      kPresets},
-        {"OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kPositions},
-        {"Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kWho},
-        {"Frame Meter",         kKindChoice, kSrcGeneral, TM_GOFF(actionLog),     0, main::kActionLogTargetCount - 1, kFrameMeter},
-        {"Hitboxes",            kKindChoice, kSrcDisplay, TM_DOFF(hitboxes),      0, 3,                              kWho},
-        {"Overhead Timing Bar", kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kTiming},
-        {"Tech Sparkle",        kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kSparkle},
-        {"Suggested OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              NULL},
-        {"All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              NULL},
-        {"Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              NULL}
+        TM_QROW("OSD Preset",          kKindChoice, kSrcOsd,     TM_QOFF(preset),        0, main::kOsdPresetCount - 1,      kLblPresets,    kPresets),
+        TM_QROW("OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kLblPositions,  kPositions),
+        TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
+        TM_QROW("Frame Meter",         kKindChoice, kSrcGeneral, TM_GOFF(actionLog),     0, main::kActionLogTargetCount - 1, kLblFrameMeter, kFrameMeter),
+        TM_QROW("Hitboxes",            kKindChoice, kSrcDisplay, TM_DOFF(hitboxes),      0, 3,                              kLblWho,        kWho),
+        TM_QROW("Overhead Timing Bar", kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
+        TM_QROW("Tech Sparkle",        kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
+        TM_QROW("Suggested OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              kLblNone,       NULL),
+        TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
+        TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
     };
 
     static const QuickRow kSubRows[] = {
-        {"P+ Tech OSD",         kKindToggle, kSrcTechOsd, 0,                              0, 1,              NULL},
-        {"Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              NULL},
-        {"L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              NULL},
-        {"Ledgedash Info",      kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              NULL},
-        {"Act OoS",             kKindToggle, kSrcOsd,     TM_QOFF(actOos),                0, 1,              NULL},
-        {"Shield Advantage",    kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantage),        0, 1,              NULL},
-        {"Hit Advantage",       kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantageOnHit),   0, 1,              NULL},
-        {"Advantage Tolerance", kKindInt,    kSrcOsd,     TM_QOFF(advantageTolerance),    0, 5,              NULL},
-        {"Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              NULL},
-        {"Powershield",         kKindToggle, kSrcOsd,     TM_QOFF(powershield),           0, 1,              NULL},
-        {"Act OoLag",           kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              NULL},
-        {"Act OoAirborne",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              NULL},
-        {"Act OoHitstun",       kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              NULL},
-        {"Jump Cancel",         kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              NULL},
-        {"Fastfall Timing",     kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              NULL},
-        {"Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              NULL},
-        {"SDI Inputs",          kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              NULL},
-        {"Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              NULL},
-        {"Combo Counter",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              NULL},
-        {"Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              NULL},
-        {"Item Throw",          kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              NULL},
-        {"Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, NULL}
+        TM_QROW("P+ Tech OSD",         kKindToggle, kSrcTechOsd, 0,                              0, 1,              kLblNone, NULL),
+        TM_QROW("Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              kLblNone, NULL),
+        TM_QROW("L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              kLblNone, NULL),
+        TM_QROW("Ledgedash Info",      kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              kLblNone, NULL),
+        TM_QROW("Act OoS",             kKindToggle, kSrcOsd,     TM_QOFF(actOos),                0, 1,              kLblNone, NULL),
+        TM_QROW("Shield Advantage",    kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantage),        0, 1,              kLblNone, NULL),
+        TM_QROW("Hit Advantage",       kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantageOnHit),   0, 1,              kLblNone, NULL),
+        TM_QROW("Advantage Tolerance", kKindInt,    kSrcOsd,     TM_QOFF(advantageTolerance),    0, 5,              kLblNone, NULL),
+        TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
+        TM_QROW("Powershield",         kKindToggle, kSrcOsd,     TM_QOFF(powershield),           0, 1,              kLblNone, NULL),
+        TM_QROW("Act OoLag",           kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
+        TM_QROW("Act OoAirborne",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              kLblNone, NULL),
+        TM_QROW("Act OoHitstun",       kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
+        TM_QROW("Jump Cancel",         kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
+        TM_QROW("Fastfall Timing",     kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
+        TM_QROW("Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
+        TM_QROW("SDI Inputs",          kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
+        TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
+        TM_QROW("Combo Counter",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
+        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
+        TM_QROW("Item Throw",          kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
+        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
     };
 
+#ifndef __MWERKS__
     static const char* const kMainHelp[] = {
         "Apply Essentials, Movement, Defense, or Custom 1-3.",
         "Where OSD notifications appear during matches.",
@@ -138,18 +187,22 @@ namespace osdQuick {
         "Open all 20 individual OSDs, Max OSDs, and Tolerance.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely."
     };
+#endif
 
     static const QuickRow kResetRows[] = {
-        {"Reset Settings",       kKindAction, kSrcNone, 0, 0, 0, NULL},
-        {"Reset Personal Bests", kKindAction, kSrcNone, 1, 0, 0, NULL},
-        {"Reset All P+TMM Data", kKindAction, kSrcNone, 2, 0, 0, NULL}
+        TM_QROW("Reset Settings",       kKindAction, kSrcNone, 0, 0, 0, kLblNone, NULL),
+        TM_QROW("Reset Personal Bests", kKindAction, kSrcNone, 1, 0, 0, kLblNone, NULL),
+        TM_QROW("Reset All P+TMM Data", kKindAction, kSrcNone, 2, 0, 0, kLblNone, NULL)
     };
 
+#ifndef __MWERKS__
     static const char* const kResetHelp[] = {
         "Reset all Lab settings to defaults (keeps PBs & recordings).",
         "Clear all per-character Personal Bests (keeps settings & recordings).",
         "Reset settings and Personal Bests (exported recordings stay safe)."
     };
+#endif
+#undef TM_QROW
 #undef TM_QOFF
 #undef TM_DOFF
 #undef TM_GOFF
@@ -159,6 +212,66 @@ namespace osdQuick {
         kSubCount = static_cast<int>(sizeof(kSubRows) / sizeof(kSubRows[0])),
         kResetCount = static_cast<int>(sizeof(kResetRows) / sizeof(kResetRows[0]))
     };
+
+    static const char* presetLabel(u32 idx)
+    {
+#ifdef __MWERKS__
+        return menuStrNth(kMs_oq_presets, idx);
+#else
+        return kPresets[idx];
+#endif
+    }
+
+    static const char* choiceLabel(const QuickRow& r, u8 v)
+    {
+#ifdef __MWERKS__
+        static const u16 kLblOffs[7] = {
+            0, kMs_oq_presets, kMs_oq_positions, kMs_oq_who, kMs_oq_frameMeter, kMs_oq_timing, kMs_oq_sparkle
+        };
+        return (v <= r.maxVal && r.labels > 0 && r.labels < 7) ? menuStrNth(kLblOffs[r.labels], v) : "?";
+#else
+        return (v <= r.maxVal && r.labels != NULL) ? r.labels[v] : "?";
+#endif
+    }
+
+    static const char* rowName(int view, int idx)
+    {
+#ifdef __MWERKS__
+        static const u16 kViewNames[kViewCount] = {kMs_oq_mainNames, kMs_oq_subNames, kMs_oq_resetNames};
+        return menuStrNth(kViewNames[view], static_cast<u32>(idx));
+#else
+        const QuickRow* rows = view == kViewAllOsds ? kSubRows : (view == kViewResetData ? kResetRows : kMainRows);
+        return rows[idx].name;
+#endif
+    }
+
+    static const char* statusNoteText(u8 id)
+    {
+#ifdef __MWERKS__
+        return menuStrNth(kMs_oq_statusNotes, id);
+#else
+        return kStatusNotes[id];
+#endif
+    }
+
+    static const char* helpText(int view, int cursor)
+    {
+#ifdef __MWERKS__
+        if (view == kViewMain && cursor >= 0 && cursor < kMainCount)
+        {
+            return menuStrNth(kMs_oq_mainHelp, static_cast<u32>(cursor));
+        }
+        if (view == kViewResetData && cursor >= 0 && cursor < kResetCount)
+        {
+            return menuStrNth(kMs_oq_resetHelp, static_cast<u32>(cursor));
+        }
+        return menuStr(kMs_oq_subHelp);
+#else
+        if (view == kViewMain && cursor >= 0 && cursor < kMainCount) return kMainHelp[cursor];
+        if (view == kViewResetData && cursor >= 0 && cursor < kResetCount) return kResetHelp[cursor];
+        return kSubHelp;
+#endif
+    }
 
     // Matches osd_menu.cpp::kToggleOffsets[20] (bits 0..18 in OsdSettings, bit 19 in techTrackerOsd).
     static const u8 kPresetOffsets[19] = {
@@ -493,7 +606,7 @@ namespace osdQuick {
     static Repeat s_rep[4];
     static QuickSetupData s_data;
     static OsdPresetsSettings s_osdPresets;
-    static const char* s_statusNote = NULL;
+    static u8 s_statusNote = kNoteDefault;
 
     // Strict settings block validation guard (shared/block_layout.h).
     static Settings* liveSettings()
@@ -607,7 +720,7 @@ namespace osdQuick {
         s_cardSlot = 1;
         s_newerOnCard = false;
         s_olderLayoutOnCard = false;
-        s_statusNote = NULL;
+        s_statusNote = kNoteDefault;
         if (s_cardBuf == NULL)
         {
             s_cardBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
@@ -627,7 +740,7 @@ namespace osdQuick {
         if (res.newer)
         {
             s_newerOnCard = true;
-            s_statusNote = "Newer save on SD: read-only";
+            s_statusNote = kNoteNewer;
         }
         else if (res.best >= 0 && res.results[res.best] == storage::kOk && s_cardBuf != NULL)
         {
@@ -635,12 +748,12 @@ namespace osdQuick {
             if (head->layout > main::kSettingsVersion)
             {
                 s_newerOnCard = true;
-                s_statusNote = "Newer save on SD: read-only";
+                s_statusNote = kNoteNewer;
             }
             else if (head->layout < main::kSettingsVersion)
             {
                 s_olderLayoutOnCard = true;
-                s_statusNote = "Older save on SD: upgrade in match";
+                s_statusNote = kNoteOlder;
             }
             else
             {
@@ -884,11 +997,11 @@ namespace osdQuick {
                 u32 slot = static_cast<u32>(next - main::kOsdPresetCustom1);
                 bool empty = slot >= main::kOsdCustomSlotCount
                              || (s_osdPresets.customMask[slot] & main::kOsdCustomSavedBit) == 0u;
-                s_statusNote = empty ? "Custom slot empty (save in Lab Menu > OSDs)." : NULL;
+                s_statusNote = empty ? kNoteCustomEmpty : kNoteDefault;
             }
             else if (!s_newerOnCard && !s_olderLayoutOnCard)
             {
-                s_statusNote = NULL;
+                s_statusNote = kNoteDefault;
             }
         }
         else if (r.kind == kKindToggle && !(r.source == kSrcOsd && r.offset == offsetof(OsdSettings, suggestedOsds)))
@@ -922,7 +1035,7 @@ namespace osdQuick {
             }
             if (!s_newerOnCard && !s_olderLayoutOnCard)
             {
-                s_statusNote = NULL;
+                s_statusNote = kNoteDefault;
             }
         }
         pushLive();
@@ -961,7 +1074,7 @@ namespace osdQuick {
         if (s_resetArmed != static_cast<u8>(idx + 1u))
         {
             s_resetArmed = static_cast<u8>(idx + 1u);
-            s_statusNote = "Press again to confirm reset.";
+            s_statusNote = kNoteConfirmReset;
             sound(game::kSoundMove);
             return;
         }
@@ -980,12 +1093,7 @@ namespace osdQuick {
             bests::resetAndSave(session());
             select::refreshPill();
         }
-        static const char* const kNotes[3] = {
-            "Settings reset (PBs & recordings kept).",
-            "Personal Bests cleared (recordings kept).",
-            "Settings & Personal Bests reset."
-        };
-        s_statusNote = kNotes[idx < 3u ? idx : 2u];
+        s_statusNote = static_cast<u8>(kNoteResetSettings + (idx < 3u ? idx : 2u));
         TM_LOG("osdquick: reset action %u\n", static_cast<unsigned>(idx));
         sound(game::kSoundConfirm);
     }
@@ -1001,7 +1109,7 @@ namespace osdQuick {
         s_cursor[0] = s_cursor[1] = s_cursor[2] = 0;
         s_scroll[0] = s_scroll[1] = s_scroll[2] = 0;
         memset(s_rep, 0, sizeof(s_rep));
-        s_statusNote = NULL;
+        s_statusNote = kNoteDefault;
         ui::style::modalAnimReset(s_anim);
         s_slideTick = s_slideMax = 0;
         s_slideDir = 0;
@@ -1040,13 +1148,13 @@ namespace osdQuick {
         }
         if (active == 0)
         {
-            snprintf(buf, cap, "All Off");
+            snprintf(buf, cap, "%s", presetLabel(main::kOsdPresetAllOff));
             return false;
         }
         u8 p = s_data.osd.preset;
         if (p > main::kOsdPresetCustom && p < main::kOsdPresetCount && p != main::kOsdPresetAllOff)
         {
-            snprintf(buf, cap, "%s", kPresets[p]);
+            snprintf(buf, cap, "%s", presetLabel(p));
             return true;
         }
         snprintf(buf, cap, "%d Active", active);
@@ -1160,7 +1268,7 @@ namespace osdQuick {
                 s_resetArmed = 0;
                 if (!s_newerOnCard && !s_olderLayoutOnCard)
                 {
-                    s_statusNote = NULL;
+                    s_statusNote = kNoteDefault;
                 }
                 sound(game::kSoundMove);
                 return;
@@ -1257,7 +1365,7 @@ namespace osdQuick {
             float ty = textYForCap(y + capOff, rowScale);
             gfx::Rgba nameCol = sel ? (on ? kLabGoldInk : kLabGoldInkMuted) : (on ? kText : kTextDisabled);
             if (fade) nameCol = scaleAlpha(nameCol, paneAlpha);
-            drawFitText(nameX, ty, row.name, nameCol, rowScale, nameMaxW);
+            drawFitText(nameX, ty, rowName(static_cast<int>(s_view), idx), nameCol, rowScale, nameMaxW);
 
             char buf[24];
             const char* valTxt = buf;
@@ -1312,12 +1420,12 @@ namespace osdQuick {
                     }
                     else
                     {
-                        valTxt = row.labels[v];
+                        valTxt = choiceLabel(row, v);
                     }
                 }
                 else
                 {
-                    valTxt = (v <= row.maxVal && row.labels != NULL) ? row.labels[v] : "?";
+                    valTxt = choiceLabel(row, v);
                 }
             }
             gfx::Rgba valCol = on ? ((sel && !isHi) ? kLabGoldInk : kLabWhiteText) : kTextDisabled;
@@ -1351,13 +1459,13 @@ namespace osdQuick {
         drawModalFrame(kFrame, title, dy, alpha);
 
         float hdrMid = (inTop + kFrame.hdrBot + dy) * 0.5f;
-        const char* sub = s_statusNote != NULL ? s_statusNote : "Saves to SD on exit";
+        const char* sub = statusNoteText(s_statusNote);
         float subScale = scaleForCap(kTypeMeta);
         float subW = gfx::textWidth(sub, subScale);
         float subMax = w(inR43 - kFrame.ribbonRight43 - kFibPad);
         float subDrawW = subW > subMax ? subMax : subW;
         drawFitText(cx(inR43 - kFibPad) - subDrawW, textYForCap(hdrMid - kTypeMeta * 0.5f, subScale), sub,
-                    s_statusNote != NULL ? kLabFocusGold : kLabMutedText, subScale, subMax);
+                    s_statusNote != kNoteDefault ? kLabFocusGold : kLabMutedText, subScale, subMax);
 
         int view = static_cast<int>(s_view);
         int rowCount = 0;
@@ -1482,15 +1590,7 @@ namespace osdQuick {
         drawScrollBarFloat(sbX43, rowTop, (kVisibleRows - 1) * rowPitch + rowH, rowCount, drawScrollY / rowPitch,
                            kVisibleRows, kLabDivider, kLabTealTop, kLabTealBot);
 
-        const char* help = "Toggle individual OSDs, Max OSDs, or Tolerance.";
-        if (s_view == kViewMain && cursor >= 0 && cursor < kMainCount)
-        {
-            help = kMainHelp[cursor];
-        }
-        else if (s_view == kViewResetData && cursor >= 0 && cursor < kResetCount)
-        {
-            help = kResetHelp[cursor];
-        }
+        const char* help = helpText(view, cursor);
         float hScale = scaleForCap(kTypeMeta);
         float hy = textYForCap(descTop + kFibHair + (footTop - descTop - kFibHair - kTypeMeta) * 0.5f, hScale);
         drawFitText(cx(inL43 + kFibPad), hy, help, kLabDescText, hScale, w(inR43 - inL43 - 2.0f * kFibPad));

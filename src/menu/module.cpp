@@ -6,6 +6,7 @@
 
 #include "menu/bests_file.h"
 #include "menu/drill_list.h"
+#include "menu/menu_strings.h"
 #include "menu/services.h"
 #include "menu/session.h"
 #include "menu/sound.h"
@@ -66,6 +67,7 @@ namespace menu {
         TM_LOG("menu: attached in %s / %s; MenuInstance free %x largest %x, OverlayMenu free %x largest %x\n",
                game::sceneName(), game::sequenceName(), m ? menuHeap.freeBytes : 0, m ? menuHeap.largest : 0,
                o ? overlay.freeBytes : 0, o ? overlay.largest : 0);
+        menuStringsAttach();
         list::attach();
         iface->callbacks.render = onRender;
         iface->callbacks.pads = list::onPads;
@@ -77,6 +79,7 @@ namespace menu {
         list::detach();
         // A bests write in flight uses this module's memory: wait it out.
         bests::detach();
+        menuStringsDetach();
         TM_LOG("menu: detaching\n");
         s_iface = NULL;
     }
