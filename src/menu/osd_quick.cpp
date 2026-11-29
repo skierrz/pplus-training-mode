@@ -637,6 +637,9 @@ namespace osdQuick {
             {
                 st->slot = s_cardSlot;
                 st->sequence = s_cardSeq;
+                // Resident baseline hash now lags the card; force next match save so
+                // reverting back to the old match settings is never skipped.
+                st->force = 1;
             }
             TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kNames[s_cardSlot], s_cardSeq, s_cardSize);
         }
@@ -790,13 +793,20 @@ namespace osdQuick {
     static void flushChanges()
     {
         if (!s_dirty) return;
-        s_dirty = false;
         pushLive();
 
-        if (s_newerOnCard || s_olderLayoutOnCard || s_phase != kIdle || s_jobStale || s_job.busy())
+        if (s_newerOnCard || s_olderLayoutOnCard)
+        {
+            s_dirty = false;
+            return;
+        }
+        // Keep s_dirty set while an async write (e.g. post-reset save) is in
+        // flight so update()/detach() flushes the queued edit once idle.
+        if (s_phase != kIdle || s_jobStale || s_job.busy())
         {
             return;
         }
+        s_dirty = false;
         int w = storage::writable();
         if (w != storage::kOk)
         {
@@ -1066,6 +1076,7 @@ namespace osdQuick {
 
     void detach()
     {
+        finishPendingWrite();
         flushChanges();
         finishPendingWrite();
         storage::freeWriteBuffer(s_cardBuf, storage::kOk);
@@ -1239,7 +1250,11 @@ namespace osdQuick {
         int status = 0;
         if (s_jobStale)
         {
-            if (s_job.poll(result, status)) s_jobStale = false;
+            if (s_job.poll(result, status))
+            {
+                s_jobStale = false;
+                if (s_dirty) flushChanges();
+            }
             return;
         }
         if (s_phase == kIdle || !s_job.poll(result, status)) return;
@@ -1254,6 +1269,7 @@ namespace osdQuick {
             return;
         }
         completeWrite(result, status, true);
+        if (s_dirty) flushChanges();
     }
 
 #pragma dont_inline on

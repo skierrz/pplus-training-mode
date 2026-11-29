@@ -83,8 +83,9 @@ namespace drills {
         u32 cardSum;           // checksum of best[] as the card holds it
         u32 perCharPtr;        // Wii: 32-bit pointer to PerCharBests in Heaps::Network (0 if unallocated)
         u32 perCharCardSum;    // checksum of PerCharBests::val[][] as the card holds it
-        u8 resetBestsPending;  // 1: mid-match Reset Personal Bests requested; menu flushes zeroed v2 save
-        u8 pad[3];
+        u8 resetBestsPending;     // 1: mid-match Reset Personal Bests requested; menu flushes zeroed v2 save
+        u8 perCharLoadIncomplete; // 1: v2 card loaded while PerCharBests alloc failed; do not overwrite card
+        u8 pad[2];
     };
     TM_STATIC_ASSERT(sizeof(Session) == kSessionSize, tm_drill_session_size);
     TM_STATIC_ASSERT(offsetof(Session, cardNewer) == 13, tm_drill_session_card_newer_offset);
