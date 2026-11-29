@@ -830,7 +830,7 @@ def recording_file(c, src):
 
 def settings_file(c, src):
     for lit in src.literals:
-        if lit.var == "kNames":
+        if lit.var in ("kNames", "kSpec"):
             c.take(lit)
 
 

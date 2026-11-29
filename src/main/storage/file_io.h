@@ -88,7 +88,10 @@ namespace storage {
     // on an in-flight SDIO request after a kBusy timeout.
     class Job {
     public:
-        Job();
+        Job() : m_kind(kIdle), m_preset(kOk)
+        {
+            m_handle.align = NULL;
+        }
         bool busy() const
         {
             return m_kind != kIdle;
@@ -137,5 +140,119 @@ namespace storage {
     // synchronous); exists() is fileSize() >= 0.
     int fileSize(const char* name);
     bool exists(const char* name);
+
+    // Parameters for an A/B dual-slot versioned SD file pair (settings, bests,
+    // Quick Setup). `validate` checks the format-specific body after header and
+    // FNV-1a checksum verification.
+    struct DualSlotSpec {
+        const char* names[2];
+        u32 magic;
+        u16 minFormat;
+        u16 maxFormat;
+        u32 minSize;
+        u32 cap;
+        bool (*validate)(const u8* buf, u32 size, u16 format);
+    };
+
+    struct DualSlotLoad {
+        int results[2];
+        u32 seqs[2];
+        u8* buf;      // winning kOk heap read buffer (caller frees via freeReadBuffer), or NULL
+        int best;     // 0 or 1, or -1 if neither slot is usable
+        u8 nextSlot;  // newest usable slot (or fallback so nextSlot ^ 1 is written next)
+        u32 sequence; // seqs[best] when best >= 0, else 0
+        u16 format;   // format of best slot when results[best] == kOk, else 0
+        u32 size;     // file size of best slot when results[best] == kOk, else 0
+        bool newer;   // best >= 0 && results[best] == kNewer
+        bool damaged; // either slot returned kCorrupt or kOlder
+    };
+
+    // Trivially-destructible A/B dual-slot async SD file driver (safe as a
+    // static global across module unload after kBusy DMA timeouts).
+    class DualSlotFile {
+    public:
+        enum PollEvent { kPollNone = 0, kPollStaleDrained = 1, kPollWriteDone = 2 };
+
+        void resetOnAttach()
+        {
+            m_phase = kIdle;
+            m_stale = m_job.busy();
+#if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
+            if (m_ownsBuf)
+            {
+                freeWriteBuffer(m_buf, m_stale ? kBusy : kOk);
+                m_ownsBuf = false;
+            }
+#endif
+            m_buf = NULL;
+        }
+        bool active() const
+        {
+            return m_phase != kIdle;
+        }
+        bool stale() const
+        {
+            return m_stale;
+        }
+        bool busy() const
+        {
+            return m_phase != kIdle || m_stale || m_job.busy();
+        }
+        int result() const
+        {
+            return m_result;
+        }
+        int status() const
+        {
+            return m_status;
+        }
+        u8 slot() const
+        {
+            return m_slot;
+        }
+        u32 sequence() const
+        {
+            return m_sequence;
+        }
+        u32 size() const
+        {
+            return m_size;
+        }
+
+        // Blocking A/B load of both slots. Transfers ownership of the winning
+        // kOk heap read buffer to `out.buf` (caller frees with freeReadBuffer).
+        void load(const DualSlotSpec& spec, DualSlotLoad& out);
+
+        // Starts an async makeFolder + write sequence to `name`. When `ownsBuf`
+        // is true, DualSlotFile releases `buf` via freeWriteBuffer() when done
+        // or on start failure (leaving it intact on kBusy DMA timeout).
+        bool beginWrite(const char* name, u8 slot, u32 sequence, u8* buf, u32 size, bool ownsBuf);
+
+        // Advances an in-flight write or drains a timed-out stale job. On
+        // kPollWriteDone with result() == kOk, copies size() bytes into
+        // `copyOnOk` (if non-NULL) before releasing `m_buf`.
+        int poll(u8* copyOnOk = NULL);
+
+        // Synchronously waits for an active write to complete (up to 3000 ms
+        // per phase). Returns false if no write was active.
+        bool finish(u8* copyOnOk = NULL);
+
+    private:
+        enum Phase { kIdle = 0, kFolder = 1, kWrite = 2 };
+        int readSync(const char* name, u8*& buf, u32 bytes);
+        void complete(int result, int status, u8* copyOnOk);
+
+        Job m_job;
+        const char* m_name;
+        u8* m_buf;
+        int m_phase;
+        int m_result;
+        int m_status;
+        u32 m_sequence;
+        u32 m_size;
+        u8 m_slot;
+        bool m_stale;
+        bool m_ownsBuf;
+    };
 }
 }
