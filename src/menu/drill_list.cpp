@@ -154,7 +154,7 @@ namespace list {
             },
             "Any Fighter",
             "Free Practice",
-            "L + D-Pad Up: Mode | D-Pad Right: Side"
+            "L + D-Pad Up: Mode - D-Pad Right: Side"
         },
         {
             "Combo Lab",

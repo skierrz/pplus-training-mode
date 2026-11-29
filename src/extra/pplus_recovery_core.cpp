@@ -252,8 +252,8 @@ namespace extra {
         SPEC(kFamArc, kRfNone, 25, 69, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0x3D, 36),
         // 0x30 Giga Bowser
         SPEC(kFamArc, kRfNone, 65, 45, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 34),
-        // 0x31 Wario-Man
-        SPEC(kFamTether, kRfTether, 60, 60, 70, 15, 60, 40, 6, 4, 0, 0, 0, 0, 0, 0, 38)
+        // 0x31 Wario-Man (boosted Wario kit: Corkscrew + Shoulder Bash + Waft, no tether)
+        SPEC(kFamCharged, kRfWaft, 60, 60, 70, 15, 60, 40, 5, 3, 0, 0, 0, 0, 0, 0x42, 38)
     };
 #undef SPEC
 #undef UNUSED_SPEC

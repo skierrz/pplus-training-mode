@@ -847,6 +847,10 @@ namespace extra {
             out.x = out.y = 0.0f;
             return true;
         }
+        if (who.sub)
+        {
+            return false;
+        }
         const u8 d = net.debug.activeDrill;
         if (d == kPracticeDrillNone)
         {

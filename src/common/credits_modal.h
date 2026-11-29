@@ -16,8 +16,8 @@
 
 #define TM_CREDITS_RIBBON      "Credits"
 #define TM_CREDITS_TITLE       "Project+ Training Mode Mod (P+TMM)"
-#define TM_CREDITS_SUBTITLE    "v1.0.1-pre4 | discord.gg/WHNtJd2KAJ"
-#define TM_CREDITS_LICENSE     "GPL-3.0-or-later | github.com/skierrz/pplus-training-mode"
+#define TM_CREDITS_SUBTITLE    "v1.0.1-pre4 - discord.gg/WHNtJd2KAJ"
+#define TM_CREDITS_LICENSE     "GPL-3.0-or-later - github.com/skierrz/pplus-training-mode"
 #define TM_CREDITS_BTN_DPAD    "D-Pad"
 #define TM_CREDITS_HINT_SCROLL "Scroll"
 #define TM_CREDITS_HINT_CLOSE  "Close"
