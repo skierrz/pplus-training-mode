@@ -1303,6 +1303,8 @@ TEST(scenario_presets, edgeguard_side_control_ledgetech_options_shield_drop_and_
     CHECK_EQ(static_cast<u8>(kMultiHitNair), bestMultiHitMoveForFighter(0x26));  // Mewtwo -> Nair
     CHECK_EQ(static_cast<u8>(kMultiHitDownB), bestMultiHitMoveForFighter(0x08)); // Luigi -> Down B
     CHECK_EQ(static_cast<u8>(kMultiHitRapidJab), bestMultiHitMoveForFighter(0x0E)); // Sheik -> Rapid Jab
+    CHECK_EQ(static_cast<u8>(kMultiHitSideB), bestMultiHitMoveForFighter(0x18)); // ZSS -> Side B (Plasma Whip)
+    CHECK_EQ(static_cast<u8>(kMultiHitFair), bestMultiHitMoveForFighter(0x02));  // Link -> Fair (2-hit)
 
     // Verify Auto resolves and fires Up B for Wario (0x15) and Nair for Ivysaur (0x1F).
     ScenarioCpuState cs;
@@ -2234,4 +2236,130 @@ TEST(scenario_presets, ledgetech_spacing_offset_clamps_to_stage_floor_and_widens
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active);
     CHECK((co.buttons & cpu::button::kCStick) != 0);
+}
+
+TEST(scenario_presets, walkoff_and_steep_drop_stages_clamp_spawns_and_never_warp_loop)
+{
+    // Walk-off stage (e.g. Flat Zone 2 / Onett / Mario Circuit / Dinosaur Land):
+    // ledge sits just 5u inside the horizontal blast zone.
+    StageGeometry walkoff;
+    memset(&walkoff, 0, sizeof(walkoff));
+    walkoff.blast.left = -133.0f;
+    walkoff.blast.right = 133.0f;
+    walkoff.blast.top = 150.0f;
+    walkoff.blast.bottom = -120.0f;
+    walkoff.blast.valid = true;
+    walkoff.floor.leftX = -128.0f;
+    walkoff.floor.rightX = 128.0f;
+    walkoff.floor.leftY = -51.8f;
+    walkoff.floor.rightY = -51.8f;
+    walkoff.floor.centerY = -51.8f;
+    walkoff.floor.valid = true;
+    walkoff.leftLedge.x = -128.0f;
+    walkoff.leftLedge.y = -51.8f;
+    walkoff.leftLedge.dir = 1.0f;
+    walkoff.rightLedge.x = 128.0f;
+    walkoff.rightLedge.y = -51.8f;
+    walkoff.rightLedge.dir = -1.0f;
+    walkoff.hasLedges = true;
+
+    u32 rng = 0xCAFEu;
+    for (u8 preset = kScenarioComboLab; preset < kScenarioCount; preset++)
+    {
+        for (u8 side = 0; side < 2; side++)
+        {
+            ScenarioConfig cfg = makeCfg(preset, 1, side);
+            ScenarioSpawns sp;
+            computeScenarioSpawnsEx(cfg, 0x06, rng, walkoff, sp);
+            CHECK(sp.valid);
+            CHECK(sp.hmnX >= walkoff.blast.left + 23.9f && sp.hmnX <= walkoff.blast.right - 23.9f);
+            CHECK(sp.cpuX >= walkoff.blast.left + 23.9f && sp.cpuX <= walkoff.blast.right - 23.9f);
+            CHECK(sp.hmnY >= walkoff.blast.bottom + 31.9f && sp.hmnY <= walkoff.blast.top - 23.9f);
+            CHECK(sp.cpuY >= walkoff.blast.bottom + 31.9f && sp.cpuY <= walkoff.blast.top - 23.9f);
+
+            // Step 5 frames at the spawned coordinates: noclip MUST restore on frame 1
+            // and proactive blast-zone auto-reset MUST NOT loop!
+            ScenarioState st;
+            scenarioStateInit(st);
+            cpu::CpuOptions cpuOpts = makeCustomCpuOpts();
+            main::ComboTrainerSettings comboCfg = makeCustomComboCfg();
+            ScenarioStepInput in = makeIdleInput(walkoff);
+            ScenarioStepAction act;
+            stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+            CHECK_EQ(1u, st.resetCount);
+            in.hmnX = act.spawns.hmnX;
+            in.hmnY = act.spawns.hmnY;
+            in.hmnAir = act.spawns.hmnFalling;
+            in.cpuX = act.spawns.cpuX;
+            in.cpuY = act.spawns.cpuY;
+            in.cpuAir = act.spawns.cpuFalling;
+            stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+            CHECK(act.restoreCorrect[0] && act.restoreCorrect[1]);
+            CHECK(!act.warpHmn && !act.warpCpu);
+            for (int f = 0; f < 4; f++)
+            {
+                stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+                CHECK(!act.warpHmn && !act.warpCpu);
+            }
+            CHECK_EQ(1u, st.resetCount);
+        }
+    }
+
+    // Steep-drop asymmetric stage (e.g. Venom: high center bridge, low right wing ledge at -47.8):
+    // Ledgetech spawns HMN at y = -67.8 without tripping nearBlastZone!
+    StageGeometry venom = makeFdGeometry();
+    venom.blast.bottom = -135.0f;
+    venom.floor.centerY = 30.0f;
+    venom.rightLedge.x = 81.6f;
+    venom.rightLedge.y = -47.8f;
+    ScenarioConfig lt = makeCfg(kScenarioLedgetech, 1, kScenarioSideRight);
+    ScenarioState vst;
+    scenarioStateInit(vst);
+    cpu::CpuOptions vCpu = makeCustomCpuOpts();
+    main::ComboTrainerSettings vCombo = makeCustomComboCfg();
+    ScenarioStepInput vin = makeIdleInput(venom);
+    ScenarioStepAction vact;
+    stepScenario(vst, lt, vin, vCpu, vCombo, vact);
+    CHECK_EQ(1u, vst.resetCount);
+    vin.hmnX = vact.spawns.hmnX;
+    vin.hmnY = vact.spawns.hmnY;
+    vin.hmnAir = true;
+    vin.cpuX = vact.spawns.cpuX;
+    vin.cpuY = vact.spawns.cpuY;
+    stepScenario(vst, lt, vin, vCpu, vCombo, vact);
+    CHECK(vact.restoreCorrect[0] && vact.restoreCorrect[1]);
+    CHECK(!vact.warpHmn && !vact.warpCpu);
+    for (int f = 0; f < 4; f++)
+    {
+        stepScenario(vst, lt, vin, vCpu, vCombo, vact);
+        CHECK(!vact.warpHmn && !vact.warpCpu);
+    }
+    CHECK_EQ(1u, vst.resetCount);
+
+    // Edgeguard Launch clamp: unchanged on FD (plenty of offstage room),
+    // safely pulled inward & horizontally scaled on walk-offs so CPU never dies instantly.
+    StageGeometry fd = makeFdGeometry();
+    u32 lrng = 0x1234u;
+    EdgeguardLaunchParams fdLp, fdOrig;
+    computeEdgeguardLaunch(kEgStrStrong, fd.rightLedge, 1.0f, lrng, fdLp);
+    fdOrig = fdLp;
+    clampEdgeguardLaunchToBlast(fd, 1.0f, fdLp);
+    CHECK(fabsf(fdLp.startX - fdOrig.startX) < 0.001f);
+    CHECK(fabsf(fdLp.kbX - fdOrig.kbX) < 0.001f);
+
+    for (int side = 0; side < 2; side++)
+    {
+        float outward = side == 0 ? 1.0f : -1.0f;
+        const LedgeInfo& ledge = side == 0 ? walkoff.rightLedge : walkoff.leftLedge;
+        for (u8 str = kEgStrWeak; str <= kEgStrStrong; str++)
+        {
+            EdgeguardLaunchParams wlp;
+            computeEdgeguardLaunch(str, ledge, outward, lrng, wlp);
+            clampEdgeguardLaunchToBlast(walkoff, outward, wlp);
+            CHECK(wlp.startX >= walkoff.blast.left + 27.9f && wlp.startX <= walkoff.blast.right - 27.9f);
+            float travel = (wlp.kbX * wlp.kbX) / (2.0f * 0.051f);
+            float endX = wlp.startX + outward * travel;
+            CHECK(endX > walkoff.blast.left + 20.0f && endX < walkoff.blast.right - 20.0f);
+        }
+    }
 }

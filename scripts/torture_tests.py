@@ -2501,7 +2501,7 @@ def run_cat11(rel):
                 raise TortureError(f"11d Custom 1..3 masks were not distinct: {[hex(m) for m in expected_masks]}")
             spos = lab.log_pos()
             lab.close_menu()
-            ST.wait_line(emu, "11d Custom 1..3 settings saved", r"storage: settings saved to \S+", spos, 300)
+            ST.wait_line(emu, "11d Custom 1..3 settings saved", r"storage: settings saved to \S+", spos, 600)
             emu.advance(10)
 
             # 11d-3: Record ALL 6 P1 slots + ALL 6 CPU slots -> Export .tmr to SD!

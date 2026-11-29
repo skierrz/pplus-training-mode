@@ -192,6 +192,11 @@ namespace extra {
             {
                 break;
             }
+            if (!isPlat && rayCheckWall(lastX, lastY + 12.0f, stepSign, coarse))
+            {
+                left = true;
+                break;
+            }
             if (probeEdge(isPlat, curX, lastY, lastY))
             {
                 lastX = curX;
@@ -210,13 +215,15 @@ namespace extra {
             for (int iter = 0; iter < refineIters; iter++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (probeEdge(isPlat, mid, lastY, lastY))
+                float span = (mid - lo) * stepSign;
+                if ((!isPlat && span > 0.25f && rayCheckWall(lo, lastY + 12.0f, stepSign, span))
+                    || !probeEdge(isPlat, mid, lastY, lastY))
                 {
-                    lo = mid;
+                    hi = mid;
                 }
                 else
                 {
-                    hi = mid;
+                    lo = mid;
                 }
             }
             lastX = lo;
@@ -480,9 +487,38 @@ namespace extra {
         // resets grCollStatus to the new coordinates for both airborne and
         // grounded warps so Cliff_Wait never snaps back.
         f->warp(&pos, useLr, 0);
-        if (!falling && gm != NULL && gm->attachGround(0))
+        bool warpSnapped = false;
+        if (game::isRam(m->m_postureModule))
         {
-            gm->setStGroundForce(0);
+            u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+            float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - x;
+            float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - y;
+            if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
+            {
+                m->m_postureModule->initPos(&pos);
+                cpu::placeAt(f, x, y);
+                warpSnapped = true;
+            }
+        }
+        if (!falling && !warpSnapped && gm != NULL && gm->attachGround(0))
+        {
+            bool badSnap = false;
+            if (game::isRam(m->m_postureModule))
+            {
+                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+                float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - x;
+                float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - y;
+                if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
+                {
+                    m->m_postureModule->initPos(&pos);
+                    cpu::placeAt(f, x, y);
+                    badSnap = true;
+                }
+            }
+            if (!badSnap)
+            {
+                gm->setStGroundForce(0);
+            }
         }
         if (game::isRam(m->m_statusModule) && game::isRam(f->m_moduleAccesser))
         {

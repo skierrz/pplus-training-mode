@@ -332,10 +332,19 @@ namespace extra {
         bool rightSide = sideChoice < 2 ? (sideChoice == 0) : ((geomNextRng(rng) & 1u) != 0);
         const LedgeInfo& ledge = rightSide ? g.rightLedge : g.leftLedge;
         float outward = rightSide ? 1.0f : -1.0f;
-        float maxOut = geomMax(20.0f, rightSide ? (g.blast.right - ledge.x - pad) : (ledge.x - g.blast.left - pad));
-        float hiD = geomMin(b[1], maxOut);
-        float loD = geomMin(b[0], hiD * loFrac);
-        outX = ledge.x + outward * geomRandRange(rng, loD, hiD);
+        float availOut = rightSide ? (g.blast.right - ledge.x - pad) : (ledge.x - g.blast.left - pad);
+        if (availOut >= 4.0f)
+        {
+            float hiD = geomMin(b[1], availOut);
+            float loD = geomMin(b[0], hiD * loFrac);
+            outX = ledge.x + outward * geomRandRange(rng, loD, hiD);
+        }
+        else
+        {
+            float minX = g.blast.left + pad;
+            float maxX = g.blast.right - pad;
+            outX = minX <= maxX ? geomClamp(ledge.x + outward * availOut, minX, maxX) : ledge.x;
+        }
 
         float loY = geomMax(g.blast.bottom + 38.0f, ledge.y + b[2]);
         float hiY = geomMin(g.blast.top - 32.0f, ledge.y + b[3]);

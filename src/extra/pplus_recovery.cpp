@@ -261,7 +261,7 @@ namespace extra {
                 const u32* lb = reinterpret_cast<const u32*>(laArray(m, kWorkFlagCount, kWorkFlags, 0x42u >> 5));
                 in.laFlag = lb != NULL && ((lb[0x42u >> 5] >> (0x42u & 31u)) & 1u) != 0;
             }
-            else if (ftKind == 0x22 || ftKind == 0x15 || ftKind == 0x14 || ftKind == 0x2D)
+            else if (ftKind == 0x22 || ftKind == 0x15 || ftKind == 0x31 || ftKind == 0x14 || ftKind == 0x2D)
             {
                 const s32* li = reinterpret_cast<const s32*>(laArray(m, kWorkIntCount, kWorkInts, spec.laResourceIdx));
                 if (li != NULL) in.laInt = li[spec.laResourceIdx];

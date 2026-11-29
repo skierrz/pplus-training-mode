@@ -78,13 +78,17 @@ TEST(pplus_recovery, all_44_fighters_and_8_families_are_populated)
     {
         CHECK(familyCounts[f] > 0);
     }
-    // Spot-check P+ clones Mewtwo (0x26), Roy (0x27), Knuckles (0x2D).
+    // Spot-check P+ clones Mewtwo (0x26), Roy (0x27), Knuckles (0x2D), and Wario-Man (0x31).
     CHECK_EQ(static_cast<int>(kFamTeleport), static_cast<int>(recoverySpec(0x26).family));
     CHECK_EQ(0x120, static_cast<int>(recoverySpec(0x26).floatStatus));
     CHECK_EQ(0x73, static_cast<int>(recoverySpec(0x26).laResourceIdx));
     CHECK_EQ(static_cast<int>(kFamArc), static_cast<int>(recoverySpec(0x27).family));
     CHECK_EQ(static_cast<int>(kFamCharged), static_cast<int>(recoverySpec(0x2D).family));
     CHECK((recoverySpec(0x2D).flags & kRfWallClimb) != 0);
+    CHECK_EQ(static_cast<int>(kFamCharged), static_cast<int>(recoverySpec(0x31).family));
+    CHECK_EQ(0u, recoverySpec(0x31).flags & kRfTether);
+    CHECK((recoverySpec(0x31).flags & kRfWaft) != 0);
+    CHECK_EQ(0x42, static_cast<int>(recoverySpec(0x31).laResourceIdx));
 }
 
 TEST(pplus_recovery, ganondorf_float_polarity_and_mewtwo_hover_exit_actionable)

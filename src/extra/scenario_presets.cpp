@@ -32,6 +32,7 @@
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom.h"
+#include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
 #include "main/extra.h"
@@ -557,6 +558,7 @@ namespace extra {
         float outward = leftSide ? -1.0f : 1.0f;
         EdgeguardLaunchParams lp;
         computeEdgeguardLaunch(strengthMode, ledge, outward, rng, lp);
+        clampEdgeguardLaunchToBlast(geom, outward, lp);
 
         warpAirClean(ref, lp.startX, lp.startY, setNoclip, damage, -outward, true, false);
 
@@ -620,8 +622,29 @@ namespace extra {
             {
                 continue;
             }
+            float wantX = 0.0f, wantY = 0.0f;
+            bool havePos = game::isRam(m->m_postureModule);
+            if (havePos)
+            {
+                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+                wantX = *reinterpret_cast<const float*>(pmAddr + 0xC);
+                wantY = *reinterpret_cast<const float*>(pmAddr + 0x10);
+            }
             m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Ground_Cliff_Stop, 0);
             bool attached = m->m_groundModule->attachGround(0);
+            if (attached && havePos)
+            {
+                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+                float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - wantX;
+                float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - wantY;
+                if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
+                {
+                    Vec3f wantPos(wantX, wantY, 0.0f);
+                    m->m_postureModule->initPos(&wantPos);
+                    cpu::placeAt(f, wantX, wantY);
+                    attached = false;
+                }
+            }
             if (attached)
             {
                 m->m_groundModule->setStGroundForce(0);
@@ -647,6 +670,11 @@ namespace extra {
     void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
                          bool fallIfNoGround)
     {
+        float gy = y;
+        if (rayCheckGround(x, y + 20.0f, 50.0f, gy, true))
+        {
+            y = gy;
+        }
         placeStanding(ref, x, y, noclip, dmg, lr);
         finishStandingWarp(ref, noclip, fallIfNoGround);
         clearWarpIntang(ref);
@@ -1524,12 +1552,9 @@ namespace extra {
             {
                 cpu::optionsResetAll();
             }
-            for (int i = 0; i < n; i++)
+            for (int slot = 0; slot < cpu::kMaxSlots; slot++)
             {
-                if (refs[i].cpu)
-                {
-                    pplusRecoveryReset(refs[i].playerNo);
-                }
+                pplusRecoveryReset(slot);
             }
             scenarioCpuStateReset(s_cpuState);
         }
@@ -1541,7 +1566,7 @@ namespace extra {
                                 u32 lastButtons)
     {
         ScenarioNet* net = s_net;
-        if (net == NULL || !who.cpu || f == NULL)
+        if (net == NULL || !who.cpu || who.sub || f == NULL)
         {
             return false;
         }

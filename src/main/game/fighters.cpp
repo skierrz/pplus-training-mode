@@ -91,7 +91,7 @@ namespace game {
         ref.port = resolveFighterPort(ref.cpu, ref.playerNo, ref.cpu ? -1 : playerPort(ref.playerNo));
         ref.fighter = fighter;
         Fighter* partner = manager->getSubFighter(entryId);
-        ref.partner = (isRam(partner) && partner != fighter) ? partner : NULL;
+        ref.partner = (isRam(partner) && partner != fighter && fighterModules(partner) != NULL) ? partner : NULL;
         ref.owner = owner;
         return true;
     }
@@ -162,13 +162,17 @@ namespace game {
 
     int fighterHitstun(const soModuleEnumeration* m)
     {
+        if (m == NULL)
+        {
+            return 0;
+        }
         int v = isRam(m->m_workManageModule) ? workInt(m->m_workManageModule, kWorkInstance, kHitstunInt) : 0;
         return v > 0 ? v : 0;
     }
 
     int fighterShieldStun(const soModuleEnumeration* m, int status)
     {
-        if (status != kStatusGuardDamage || !isRam(m->m_workManageModule))
+        if (m == NULL || status != kStatusGuardDamage || !isRam(m->m_workManageModule))
         {
             return 0;
         }
@@ -199,7 +203,7 @@ namespace game {
 
     int fighterStatus(const soModuleEnumeration* m)
     {
-        return isRam(m->m_statusModule) ? static_cast<s32>(wordAt(m->m_statusModule, kStatusKind)) : -1;
+        return (m != NULL && isRam(m->m_statusModule)) ? static_cast<s32>(wordAt(m->m_statusModule, kStatusKind)) : -1;
     }
 
     bool outOfPlay(int status, bool platform)

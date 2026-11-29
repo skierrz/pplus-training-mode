@@ -555,6 +555,7 @@ namespace extra {
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta);
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out);
+    void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp);
 
     // True when Ledgetech Hold Active should freeze the CPU's attack animation
     // on its active hitbox frame (motionRate = 0).

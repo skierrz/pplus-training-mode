@@ -132,9 +132,7 @@ namespace style {
     static const gfx::Rgba kFooterBand = 0x10151CE0;
     static const gfx::Rgba kRowBox = 0x222C3AD0;
     static const gfx::Rgba kRowBoxOn = 0x256D4AD8;
-    static const gfx::Rgba kHighlight = 0x3B82F648;
     static const gfx::Rgba kScrollTrack = 0x64748BFF;
-    static const gfx::Rgba kScrollThumb = 0x60A5FAC0;
     static const gfx::Rgba kText = 0xF1F5F9FF;
     static const gfx::Rgba kTextDisabled = 0x7A8699FF;
     static const gfx::Rgba kInfoFill = 0x121822CC;

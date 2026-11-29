@@ -144,10 +144,11 @@ TEST(credits, verbatim_attributions_and_clean_hygiene)
     char all[4096];
     gatherAllCreditsText(all, sizeof(all));
 
-    // Header & footer exact strings.
+    // Header & footer exact strings (ASCII " - ", never Rodin broken '|' glyph).
     CHECK(std::strstr(all, "Project+ Training Mode Mod (P+TMM)") != NULL);
-    CHECK(std::strstr(all, "v1.0.1-pre4 | discord.gg/WHNtJd2KAJ") != NULL);
-    CHECK(std::strstr(all, "GPL-3.0-or-later | github.com/skierrz/pplus-training-mode") != NULL);
+    CHECK(std::strstr(all, "v1.0.1-pre4 - discord.gg/WHNtJd2KAJ") != NULL);
+    CHECK(std::strstr(all, "GPL-3.0-or-later - github.com/skierrz/pplus-training-mode") != NULL);
+    CHECK(std::strchr(all, '|') == NULL);
     CHECK(std::strstr(all, "D-Pad Scroll Close") != NULL);
 
     // All 9 mandatory attributions verbatim.
