@@ -215,11 +215,6 @@ namespace storage {
         return s.st.filesize;
     }
 
-    Job::Job() : m_kind(kIdle), m_preset(kOk)
-    {
-        memset(&m_handle, 0, sizeof(m_handle));
-    }
-
     u8* allocReadBuffer(u32 bytes)
     {
         static const Heaps::HeapType kHeaps[2] = {Heaps::Network, Heaps::MenuInstance};
@@ -480,6 +475,234 @@ namespace storage {
     bool exists(const char* name)
     {
         return fileSize(name) >= 0;
+    }
+
+    enum { kDualSlotWaitMs = 3000 };
+
+    static inline int checkSlotHeader(const DualSlotSpec& spec, const void* buf, u32 bytes, bool whole)
+    {
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+        return checkHeader(buf, bytes, spec.magic, spec.maxFormat, whole);
+#else
+        if (bytes < sizeof(FileHeader))
+        {
+            return kCorrupt;
+        }
+        u16 fmt = reinterpret_cast<const FileHeader*>(buf)->format;
+        u16 expect = (fmt >= spec.minFormat && fmt <= spec.maxFormat) ? fmt : spec.maxFormat;
+        return checkHeader(buf, bytes, spec.magic, expect, whole);
+#endif
+    }
+
+    int DualSlotFile::readSync(const char* name, u8*& buf, u32 bytes)
+    {
+        int status = 0;
+        if (!m_job.read(name, buf, bytes))
+        {
+            freeReadBuffer(buf, kOk, 0);
+            return kMissing;
+        }
+        int r = m_job.wait(kDualSlotWaitMs, status);
+        if (r != kOk)
+        {
+            if (r == kBusy)
+            {
+                m_stale = true;
+            }
+            freeReadBuffer(buf, r, status);
+        }
+        return r;
+    }
+
+    void DualSlotFile::load(const DualSlotSpec& spec, DualSlotLoad& out)
+    {
+        memset(&out, 0, sizeof(out));
+        out.best = -1;
+
+        for (int slot = 0; slot < 2; slot++)
+        {
+            int r = kMissing;
+            u32 seq = 0;
+            u8* buf = NULL;
+            if (!m_stale && !m_job.busy())
+            {
+                const char* name = spec.names[slot];
+                buf = allocReadBuffer(spec.cap);
+                r = (buf == NULL) ? kNoMemory : readSync(name, buf, sizeof(FileHeader));
+                if (r == kBusy)
+                {
+                    r = kMissing;
+                }
+                else if (r == kOk)
+                {
+                    const FileHeader* h = reinterpret_cast<const FileHeader*>(buf);
+                    r = checkSlotHeader(spec, buf, sizeof(FileHeader), false);
+                    if (r == kOk || r == kNewer)
+                    {
+                        u32 minSize = (r == kNewer) ? static_cast<u32>(sizeof(FileHeader)) : spec.minSize;
+                        u32 size = h->size;
+                        if (size < minSize)
+                        {
+                            r = kCorrupt;
+                        }
+                        else if (size > spec.cap)
+                        {
+                            int onCard = (r == kNewer) ? fileSize(name) : -1;
+                            if (onCard >= 0 && static_cast<u32>(onCard) >= size)
+                            {
+                                seq = h->sequence;
+                            }
+                            else
+                            {
+                                r = kCorrupt;
+                            }
+                        }
+                        else
+                        {
+                            r = readSync(name, buf, size);
+                            if (r == kMissing || r == kBusy)
+                            {
+                                r = kCorrupt;
+                            }
+                            else if (r == kOk)
+                            {
+                                r = checkSlotHeader(spec, buf, size, true);
+                                if (r == kOk && spec.validate != NULL && !spec.validate(buf, size, h->format))
+                                {
+                                    r = kCorrupt;
+                                }
+                                if (r == kOk || r == kNewer)
+                                {
+                                    seq = h->sequence;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out.results[slot] = r;
+            out.seqs[slot] = seq;
+            if (r == kCorrupt || r == kOlder)
+            {
+                out.damaged = true;
+            }
+            else if ((r == kOk || r == kNewer) && (out.best < 0 || sequenceNewer(seq, out.seqs[out.best])))
+            {
+                freeReadBuffer(out.buf, kOk, 0);
+                out.best = slot;
+                if (r == kOk)
+                {
+                    out.buf = buf;
+                    buf = NULL;
+                }
+            }
+            freeReadBuffer(buf, kOk, 0);
+        }
+        if (out.buf != NULL)
+        {
+            const FileHeader* h = reinterpret_cast<const FileHeader*>(out.buf);
+            out.format = h->format;
+            out.size = h->size;
+        }
+        bool onlyBDamaged = out.results[1] == kCorrupt && out.results[0] != kCorrupt;
+        out.nextSlot = static_cast<u8>(out.best >= 0 ? out.best : (onlyBDamaged ? 0 : 1));
+        out.sequence = out.best >= 0 ? out.seqs[out.best] : 0;
+        out.newer = out.best >= 0 && out.results[out.best] == kNewer;
+    }
+
+    void DualSlotFile::complete(int result, int status, u8* copyOnOk)
+    {
+        m_result = result;
+        m_status = status;
+#if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
+        if (result == kOk && copyOnOk != NULL && m_buf != NULL)
+        {
+            memcpy(copyOnOk, m_buf, m_size);
+        }
+        if (m_ownsBuf)
+        {
+            freeWriteBuffer(m_buf, result);
+            m_ownsBuf = false;
+        }
+#else
+        (void)copyOnOk;
+#endif
+        m_buf = NULL;
+        m_phase = kIdle;
+    }
+
+    bool DualSlotFile::beginWrite(const char* name, u8 slot, u32 sequence, u8* buf, u32 size, bool ownsBuf)
+    {
+        if (m_phase != kIdle || m_stale || buf == NULL || size == 0 || !m_job.makeFolder())
+        {
+#if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
+            if (ownsBuf)
+            {
+                freeWriteBuffer(buf, kWriteFailed);
+            }
+#endif
+            return false;
+        }
+        m_name = name;
+        m_buf = buf;
+        m_ownsBuf = ownsBuf;
+        m_slot = slot;
+        m_sequence = sequence;
+        m_size = size;
+        m_phase = kFolder;
+        return true;
+    }
+
+    int DualSlotFile::poll(u8* copyOnOk)
+    {
+        if (!m_stale && m_phase == kIdle)
+        {
+            return kPollNone;
+        }
+        int result = kOk;
+        int status = 0;
+        if (!m_job.poll(result, status))
+        {
+            return kPollNone;
+        }
+        if (m_stale)
+        {
+            m_stale = false;
+            return kPollStaleDrained;
+        }
+        if (m_phase == kFolder)
+        {
+            m_phase = kWrite;
+            if (m_buf == NULL || !m_job.write(m_name, m_buf, m_size))
+            {
+                complete(kWriteFailed, 0, NULL);
+                return kPollWriteDone;
+            }
+            return kPollNone;
+        }
+        complete(result, status, copyOnOk);
+        return kPollWriteDone;
+    }
+
+    bool DualSlotFile::finish(u8* copyOnOk)
+    {
+        if (m_phase == kIdle)
+        {
+            return false;
+        }
+        int status = 0;
+        int r = m_job.wait(kDualSlotWaitMs, status);
+        if (m_phase == kFolder && r != kBusy && m_buf != NULL)
+        {
+            m_phase = kWrite;
+            r = m_job.write(m_name, m_buf, m_size) ? m_job.wait(kDualSlotWaitMs, status) : kBusy;
+        }
+        if (r == kBusy)
+        {
+            m_stale = true;
+        }
+        complete(r, status, copyOnOk);
+        return true;
     }
 
 #if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)

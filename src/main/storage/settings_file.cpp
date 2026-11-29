@@ -26,10 +26,8 @@ namespace storage {
     enum {
         // Worst-case size across all feature areas (checked at build time
         // in areas.cpp against kSettingsFileCap).
-        kFileCap = kSettingsFileCap,
-        kWaitMs = 3000
+        kFileCap = kSettingsFileCap
     };
-    static const char* const kNames[2] = {"settings-a.bin", "settings-b.bin"};
 
     // Fields kept for the session only: the card never restores them, so the
     // next boot starts with their defaults. Each would surprise there: the
@@ -69,11 +67,27 @@ namespace storage {
     // (allocated in Heaps::Network on console).
     enum { kV1SessionCap = 64 };
     static State* s_state = NULL;
-    static Job s_job;
+    static DualSlotFile s_driver;
     static u8* s_file = NULL;
 #ifndef __MWERKS__
     static u8 s_fileStatic[kFileCap + kV1SessionCap];
 #endif
+
+    static bool validateSettings(const u8* buf, u32 size, u16)
+    {
+        const SettingsHead* head = reinterpret_cast<const SettingsHead*>(buf + sizeof(FileHeader));
+        return validAreas(buf, size, sizeof(FileHeader) + sizeof(SettingsHead), head->areaCount);
+    }
+
+    static const DualSlotSpec kSpec = {
+        {"settings-a.bin", "settings-b.bin"},
+        kSettingsMagic,
+        kSettingsFormat,
+        kSettingsFormat,
+        sizeof(FileHeader) + sizeof(SettingsHead),
+        kFileCap,
+        validateSettings
+    };
 
     static void ensureFileBuf()
     {
@@ -92,14 +106,8 @@ namespace storage {
         s_file = s_fileStatic;
 #endif
     }
-    enum Phase { kIdle, kFolder, kWrite };
-    static int s_phase = kIdle;
-    static bool s_again = false;    // closed again while writing
-    static bool s_jobStale = false; // timed-out request still draining
+    static bool s_again = false; // closed again while writing
     static u32 s_pendingView = 0;
-    static u32 s_pendingSequence = 0;
-    static u8 s_pendingSlot = 0;
-    static u32 s_pendingSize = 0;
 
     // Pending v1 -> v2 upgrade modal state (held in s_file until confirmed).
     static bool s_v1Pending = false;
@@ -189,208 +197,54 @@ namespace storage {
         build(view);
         return view;
     }
-
-    // Blocking read of one of the two files via a heap buffer: a Result.
-    // Copies into s_file only when this slot is valid and newer than any
-    // previous usable slot, avoiding a second static buffer.
-    static int readFile(int slot, u32& sequence, bool hasBest, u32 bestSeq)
-    {
-        int status = 0;
-        sequence = 0;
-        if (s_file == NULL)
-        {
-            return kNoMemory;
-        }
-        if (s_jobStale || s_job.busy())
-        {
-            return kMissing;
-        }
-        u8* buf = allocReadBuffer(kFileCap);
-        if (buf == NULL)
-        {
-            return kNoMemory;
-        }
-        int freeR = kOk;
-        int freeStatus = 0;
-        int r = kMissing;
-        if (!s_job.read(kNames[slot], buf, sizeof(FileHeader)))
-        {
-            goto out;
-        }
-        r = s_job.wait(kWaitMs, status);
-        if (r != kOk)
-        {
-            freeR = r;
-            freeStatus = status;
-            if (r == kBusy)
-            {
-                s_jobStale = true;
-                r = kMissing;
-            }
-            goto out;
-        }
-        {
-            const FileHeader* h = reinterpret_cast<const FileHeader*>(buf);
-            r = checkHeader(buf, sizeof(FileHeader), kSettingsMagic, kSettingsFormat, false);
-            if (r != kOk && r != kNewer)
-            {
-                goto out;
-            }
-            u32 minSize = r == kNewer ? sizeof(FileHeader) : (sizeof(FileHeader) + sizeof(SettingsHead));
-            u32 size = h->size;
-            if (size < minSize)
-            {
-                r = kCorrupt;
-                goto out;
-            }
-            if (size > kFileCap)
-            {
-                if (r == kNewer)
-                {
-                    int onCard = fileSize(kNames[slot]);
-                    if (onCard >= 0 && static_cast<u32>(onCard) >= size)
-                    {
-                        sequence = h->sequence;
-                        goto out;
-                    }
-                }
-                r = kCorrupt;
-                goto out;
-            }
-            if (!s_job.read(kNames[slot], buf, size))
-            {
-                r = kCorrupt;
-                goto out;
-            }
-            r = s_job.wait(kWaitMs, status);
-            if (r != kOk)
-            {
-                freeR = r;
-                freeStatus = status;
-                if (r == kBusy)
-                {
-                    s_jobStale = true;
-                }
-                if (r == kMissing || r == kBusy)
-                {
-                    r = kCorrupt;
-                }
-                goto out;
-            }
-            r = checkHeader(buf, size, kSettingsMagic, kSettingsFormat, true);
-            if (r == kNewer)
-            {
-                sequence = reinterpret_cast<const FileHeader*>(buf)->sequence;
-            }
-            else if (r == kOk)
-            {
-                const SettingsHead* head = reinterpret_cast<const SettingsHead*>(buf + sizeof(FileHeader));
-                if (!validAreas(buf, size, sizeof(FileHeader) + sizeof(SettingsHead), head->areaCount))
-                {
-                    r = kCorrupt;
-                }
-                else
-                {
-                    sequence = reinterpret_cast<const FileHeader*>(buf)->sequence;
-                    if (!hasBest || sequenceNewer(sequence, bestSeq))
-                    {
-                        memcpy(s_file, buf, size);
-                    }
-                }
-            }
-        }
-    out:
-        freeReadBuffer(buf, freeR, freeStatus);
-        return r;
-    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    static bool isSilentAreaGrowth(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
+    static bool isSilentForceUpgrade(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
     {
-        if (stats.grown == 0)
-        {
-            return true;
-        }
+        u32 mask = 0u;
         u8 silentGrown = 0;
-        bool seenGeneral = false;
-        bool seenOsd = false;
+        bool quickOnly = head->areaCount >= 1 && head->areaCount <= 4 && stats.copied == head->areaCount;
         for (u16 i = 0; i < head->areaCount; i++)
         {
             const AreaEntry& e = entries[i];
-            if (e.id == kAreaGeneral && !seenGeneral)
+            u8 id = e.id;
+            u32 bit = id < 32u ? areaBit(id) : 0u;
+            if ((mask & bit) == 0u && e.generation == 1)
             {
-                seenGeneral = true;
-                if (e.generation == 1 && e.used == offsetof(main::GeneralSettings, comboCounter))
+                if ((id == kAreaGeneral && e.used == offsetof(main::GeneralSettings, comboCounter))
+                    || (id == kAreaOsd
+                        && (e.used == offsetof(main::OsdSettings, colorblindMode)
+                            || e.used == offsetof(main::OsdSettings, suggestedOsds))))
                 {
                     silentGrown++;
                 }
             }
-            else if (e.id == kAreaOsd && !seenOsd)
-            {
-                seenOsd = true;
-                if (e.generation == 1
-                    && (e.used == offsetof(main::OsdSettings, colorblindMode)
-                        || e.used == offsetof(main::OsdSettings, suggestedOsds)))
-                {
-                    silentGrown++;
-                }
-            }
-        }
-        return silentGrown == stats.grown;
-    }
-
-    static bool isQuickSetupPartialFile(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
-    {
-        if (head->areaCount < 1 || head->areaCount > 4 || stats.copied != head->areaCount
-            || !isSilentAreaGrowth(head, entries, stats))
-        {
-            return false;
-        }
-        u32 mask = 0u;
-        for (u16 i = 0; i < head->areaCount; i++)
-        {
-            u8 id = entries[i].id;
+            mask |= bit;
             if (id != kAreaGeneral && id != kAreaDisplay && id != kAreaOsd && id != kAreaCpu)
             {
-                return false;
+                quickOnly = false;
             }
-            mask |= areaBit(id);
         }
-        const u32 kBase3 = areaBit(kAreaGeneral) | areaBit(kAreaDisplay) | areaBit(kAreaOsd);
-        if ((mask & areaBit(kAreaCpu)) != 0u)
-        {
-            return head->areaCount == 4 && mask == (kBase3 | areaBit(kAreaCpu));
-        }
-        return (mask & areaBit(kAreaOsd)) != 0u;
-    }
-
-    static bool isSilentV2Upgrade(const SettingsHead* head, const AreaEntry* entries, const AreaStats& stats)
-    {
-        if (!isSilentAreaGrowth(head, entries, stats))
+        if (stats.grown != 0 && silentGrown != stats.grown)
         {
             return false;
         }
-        bool hasOsdPresets = false;
-        bool hasDrillOsds = false;
-        for (u16 i = 0; i < head->areaCount; i++)
+        if (quickOnly)
         {
-            if (entries[i].id == kAreaOsdPresets)
+            const u32 kBase3 = areaBit(kAreaGeneral) | areaBit(kAreaDisplay) | areaBit(kAreaOsd);
+            bool quickOk = (mask & areaBit(kAreaCpu)) != 0u
+                               ? (head->areaCount == 4 && mask == (kBase3 | areaBit(kAreaCpu)))
+                               : ((mask & areaBit(kAreaOsd)) != 0u);
+            if (quickOk)
             {
-                hasOsdPresets = true;
-            }
-            else if (entries[i].id == kAreaDrillOsds)
-            {
-                hasDrillOsds = true;
+                return true;
             }
         }
-        u8 missingNew = static_cast<u8>((hasOsdPresets ? 0 : 1) + (hasDrillOsds ? 0 : 1));
-        if (stats.reset != missingNew)
-        {
-            return false;
-        }
-        return stats.reset > 0 || stats.grown > 0;
+        u8 missingNew = static_cast<u8>(((mask & areaBit(kAreaOsdPresets)) != 0u ? 0 : 1)
+                                        + ((mask & areaBit(kAreaDrillOsds)) != 0u ? 0 : 1));
+        return stats.reset == missingNew && (stats.reset > 0 || stats.grown > 0);
     }
 
     static void load()
@@ -399,47 +253,35 @@ namespace storage {
         {
             return;
         }
-        int results[2];
-        u32 seqs[2];
-        int best = -1;
-        for (int slot = 0; slot < 2; slot++)
+        DualSlotLoad res;
+        s_driver.load(kSpec, res);
+        if (res.buf != NULL)
         {
-            results[slot] = readFile(slot, seqs[slot], best >= 0, best >= 0 ? seqs[best] : 0);
-            bool usable = results[slot] == kOk || results[slot] == kNewer;
-            if (usable && (best < 0 || sequenceNewer(seqs[slot], seqs[best])))
-            {
-                best = slot;
-            }
+            memcpy(s_file, res.buf, res.size);
+            freeReadBuffer(res.buf, kOk, 0);
         }
-        TM_LOG("storage: settings files: a %s (%u), b %s (%u)\n", resultText(results[0]), seqs[0],
-               resultText(results[1]), seqs[1]);
-        // The next write goes to the other file than the newest usable one,
-        // so that one stays until the new one is complete.
-        // Without one, a damaged a.bin is replaced first, else b.bin.
-        bool onlyBDamaged = results[1] == kCorrupt && results[0] != kCorrupt;
-        s_state->slot = static_cast<u8>(best >= 0 ? best : (onlyBDamaged ? 0 : 1));
-        s_state->sequence = best >= 0 ? seqs[best] : 0;
-        bool damaged = results[0] == kCorrupt || results[0] == kOlder || results[1] == kCorrupt
-                       || results[1] == kOlder;
-        if (best < 0)
+        TM_LOG("storage: settings files: a %s (%u), b %s (%u)\n", resultText(res.results[0]), res.seqs[0],
+               resultText(res.results[1]), res.seqs[1]);
+        s_state->slot = res.nextSlot;
+        s_state->sequence = res.sequence;
+        if (res.best < 0)
         {
-            if (damaged)
+            if (res.damaged)
             {
                 notice(kNoticeError, "Lab settings file damaged: defaults used");
             }
             return;
         }
-        if (results[best] == kNewer)
+        if (res.newer)
         {
             s_state->newerOnCard = 1;
             notice(kNoticeWarn, "Lab settings are from a newer version: not used");
             return;
         }
+        int best = res.best;
         // Defaults first (the block was just reset or holds this session's
         // values; the file's areas replace them, the session-only fields stay).
         Settings& s = main::settings();
-        Settings before;
-        memcpy(&before, &s, sizeof(Settings));
         const FileHeader* h = reinterpret_cast<const FileHeader*>(s_file);
         const SettingsHead* head = reinterpret_cast<const SettingsHead*>(s_file + sizeof(FileHeader));
         if (head->layout > main::kSettingsVersion)
@@ -449,12 +291,12 @@ namespace storage {
             notice(kNoticeWarn, "Lab settings are from a newer version: not used");
             return;
         }
+        copySessionFields(s, s_file + kFileCap, true);
         if (head->layout < main::kSettingsVersion)
         {
             // Keep the valid v1 save intact in s_file and compute which areas
             // changed generation or used size vs current v2 so the modal can
             // offer Reset All, Reset Affected, or Keep My Settings.
-            copySessionFields(before, s_file + kFileCap, true);
             s_v1FileSize = h->size;
             s_v1UnchangedMask = 0;
             s_v1Affected = 0;
@@ -499,25 +341,19 @@ namespace storage {
         if (!readAreas(s_file, h->size, sizeof(FileHeader) + sizeof(SettingsHead), head->areaCount,
                        reinterpret_cast<u8*>(&s), kAllAreas, stats))
         {
-            memcpy(&s, &before, sizeof(Settings));
             notice(kNoticeError, "Lab settings file damaged: defaults used");
             return;
         }
-        u8* p = reinterpret_cast<u8*>(&s);
-        const u8* b = reinterpret_cast<const u8*>(&before);
-        for (int i = 0; i < kSessionCount; i++)
-        {
-            memcpy(p + kSessionOnly[i].offset, b + kSessionOnly[i].offset, kSessionOnly[i].size);
-        }
+        copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
         ui::retireDroppedValues();
         TM_LOG("storage: settings loaded from %s (save %u, layout %u): %u areas, %u with new fields, %u at defaults, "
                "%u unknown\n",
-               kNames[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
+               kSpec.names[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
         const AreaEntry* entries =
             reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
-        if (isQuickSetupPartialFile(head, entries, stats) || isSilentV2Upgrade(head, entries, stats))
+        if (isSilentForceUpgrade(head, entries, stats))
         {
             s_state->force = 1;
         }
@@ -538,9 +374,8 @@ namespace storage {
     void settingsAttach(u8* block)
     {
         s_state = blockState(block);
-        s_phase = kIdle;
+        s_driver.resetOnAttach();
         s_again = false;
-        s_jobStale = s_job.busy();
         clearV1();
         if (s_state == NULL)
         {
@@ -623,12 +458,17 @@ namespace storage {
 #pragma force_active reset
 #endif
 
-    static void commitSavedState()
+    static void commitSavedState(u8 slot, u32 sequence)
     {
-        s_state->slot = s_pendingSlot;
-        s_state->sequence = s_pendingSequence;
+        s_state->slot = slot;
+        s_state->sequence = sequence;
         s_state->baseline = s_pendingView;
         s_state->force = 0;
+    }
+
+    static void noticeNotSaved(u32 kind, int r)
+    {
+        notice(kind, "Lab settings not saved: %s", resultText(r));
     }
 
     static void startSave()
@@ -658,30 +498,24 @@ namespace storage {
         int w = writable();
         if (w != kOk)
         {
-            notice(kNoticeError, "Lab settings not saved: %s", resultText(w));
+            noticeNotSaved(kNoticeError, w);
             return;
         }
         FileHeader* h = reinterpret_cast<FileHeader*>(s_file);
         h->sequence = nextSequence(s_state->sequence);
         h->checksum = checksum(s_file + kChecksumFrom, size - kChecksumFrom);
         s_pendingView = view;
-        s_pendingSequence = h->sequence;
-        s_pendingSlot = static_cast<u8>(s_state->slot ^ 1);
-        s_pendingSize = size;
-        if (s_jobStale || s_job.busy() || !s_job.makeFolder())
+        u8 slot = static_cast<u8>(s_state->slot ^ 1);
+        bool wasBusy = s_driver.busy();
+        if (wasBusy || !s_driver.beginWrite(kSpec.names[slot], slot, h->sequence, s_file, size, false))
         {
-            if (s_jobStale || s_job.busy())
+            if (wasBusy)
             {
                 s_again = true;
             }
-            else
-            {
-                s_phase = kIdle;
-            }
-            notice(kNoticeWarn, "Lab settings not saved: %s", resultText(kBusy));
+            noticeNotSaved(kNoticeWarn, kBusy);
             return;
         }
-        s_phase = kFolder;
     }
 
     void settingsMenuClosed()
@@ -690,7 +524,7 @@ namespace storage {
         {
             return;
         }
-        if (s_phase != kIdle)
+        if (s_driver.active())
         {
             s_again = true;
             return;
@@ -708,48 +542,25 @@ namespace storage {
 
     void settingsUpdate()
     {
-        int result = kOk;
-        int status = 0;
-        if (s_jobStale)
-        {
-            if (!s_job.poll(result, status))
-            {
-                return;
-            }
-            s_jobStale = false;
-            if (s_again)
-            {
-                s_again = false;
-                startSave();
-            }
-            return;
-        }
-        if (s_phase == kIdle || !s_job.poll(result, status))
+        int ev = s_driver.poll();
+        if (ev == DualSlotFile::kPollNone)
         {
             return;
         }
-        if (s_phase == kFolder)
+        if (ev == DualSlotFile::kPollWriteDone)
         {
-            if (!s_job.write(kNames[s_pendingSlot], s_file, s_pendingSize))
+            if (s_driver.result() == kOk)
             {
-                s_phase = kIdle;
-                notice(kNoticeWarn, "Lab settings not saved: %s", resultText(kBusy));
-                return;
+                commitSavedState(s_driver.slot(), s_driver.sequence());
+                TM_LOG("storage: settings saved to %s (save %u, %u bytes)\n", kSpec.names[s_driver.slot()],
+                       s_driver.sequence(), s_driver.size());
             }
-            s_phase = kWrite;
-            return;
-        }
-        s_phase = kIdle;
-        if (result == kOk)
-        {
-            commitSavedState();
-            TM_LOG("storage: settings saved to %s (save %u, %u bytes)\n", kNames[s_pendingSlot], s_pendingSequence,
-                   s_pendingSize);
-        }
-        else
-        {
-            TM_LOG("storage: settings save to %s failed: status %d\n", kNames[s_pendingSlot], status);
-            notice(kNoticeError, "Lab settings not saved: %s", resultText(result));
+            else
+            {
+                TM_LOG("storage: settings save to %s failed: status %d\n", kSpec.names[s_driver.slot()],
+                       s_driver.status());
+                noticeNotSaved(kNoticeError, s_driver.result());
+            }
         }
         if (s_again)
         {
@@ -766,47 +577,35 @@ namespace storage {
             s_state->magic = 0;
         }
         clearV1();
-        int status = 0;
-        int r = kOk;
-        if (s_phase == kIdle && s_jobStale && s_job.poll(r, status))
+        if (!s_driver.active())
         {
-            s_jobStale = false;
-            r = kOk;
+            s_driver.poll();
         }
+        int r = kOk;
         bool flushedAgain = false;
-        while (s_phase != kIdle || (!flushedAgain && s_again))
+        while (s_driver.active() || (!flushedAgain && s_again))
         {
-            if (s_phase == kIdle)
+            if (!s_driver.active())
             {
                 flushedAgain = true;
                 s_again = false;
-                if (r != kOk || s_jobStale || s_state == NULL || s_state->magic != kStateMagic || s_file == NULL)
+                if (r != kOk || s_driver.stale() || s_state == NULL || s_state->magic != kStateMagic || s_file == NULL)
                 {
                     break;
                 }
                 startSave();
-                if (s_phase == kIdle)
+                if (!s_driver.active())
                 {
                     break;
                 }
             }
-            // Finish what was started: the folder, then the write.
-            r = s_job.wait(kWaitMs, status);
-            if (s_phase == kFolder && r != kBusy && s_file != NULL)
-            {
-                s_phase = kWrite;
-                r = s_job.write(kNames[s_pendingSlot], s_file, s_pendingSize) ? s_job.wait(kWaitMs, status) : kBusy;
-            }
+            s_driver.finish();
+            r = s_driver.result();
             if (r == kOk && s_state != NULL)
             {
-                commitSavedState();
+                commitSavedState(s_driver.slot(), s_driver.sequence());
             }
-            if (r == kBusy)
-            {
-                s_jobStale = true;
-            }
-            TM_LOG("storage: settings write finished at detach: %s (status %d)\n", resultText(r), status);
-            s_phase = kIdle;
+            TM_LOG("storage: settings write finished at detach: %s (status %d)\n", resultText(r), s_driver.status());
         }
         s_again = false;
 #ifdef __MWERKS__

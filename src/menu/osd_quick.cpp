@@ -44,7 +44,6 @@ namespace osdQuick {
         kOsdPresetsUsed = offsetof(OsdPresetsSettings, reserved),
         kCpuTechOsdOff = offsetof(main::CpuSettings, options.techTrackerOsd),
         kAreaGen = 1,
-        kWaitMs = 3000,
         kStickDeadZone = 40,
         kVisibleRows = 9,
         kRepeatStart = ui::style::kRepeatStart,
@@ -55,7 +54,6 @@ namespace osdQuick {
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
     TM_STATIC_ASSERT(kOsdPresetsUsed == 12, tm_osd_quick_presets_used_bytes);
 
-    static const char* const kNames[2] = {"settings-a.bin", "settings-b.bin"};
     static const char* const kPresets[] = {
         "Custom", "Essentials", "Movement", "Defense", "All Off", "Custom 1", "Custom 2", "Custom 3"
     };
@@ -455,27 +453,35 @@ namespace osdQuick {
 
     // ---- Runtime state (menu module) ----
 
-    enum Phase { kIdle, kFolder, kWrite };
     struct Repeat {
         u16 held;
         u16 next;
     };
 
-    static storage::Job s_job;
+    static bool validateQuickSettings(const u8* buf, u32 size, u16)
+    {
+        const SettingsHead* head = reinterpret_cast<const SettingsHead*>(buf + sizeof(FileHeader));
+        return validAreaTable(buf, size, sizeof(FileHeader) + sizeof(SettingsHead), head->areaCount);
+    }
+
+    static const storage::DualSlotSpec kSpec = {
+        {"settings-a.bin", "settings-b.bin"},
+        storage::kSettingsMagic,
+        storage::kSettingsFormat,
+        storage::kSettingsFormat,
+        sizeof(FileHeader) + sizeof(SettingsHead),
+        storage::kSettingsFileCap,
+        validateQuickSettings
+    };
+
+    static storage::DualSlotFile s_driver;
     static u8* s_cardBuf = NULL;
-    static u8* s_writeBuf = NULL;
     static u32 s_cardSize = 0;
     static u32 s_cardSeq = 0;
     static u8 s_cardSlot = 1;
     static bool s_hasCard = false;
     static bool s_newerOnCard = false;
     static bool s_olderLayoutOnCard = false;
-
-    static int s_phase = kIdle;
-    static bool s_jobStale = false;
-    static u8 s_pendingSlot = 0;
-    static u32 s_pendingSeq = 0;
-    static u32 s_pendingSize = 0;
 
     static bool s_open = false;
     static u8 s_view = kViewMain;
@@ -535,103 +541,15 @@ namespace osdQuick {
         s_data.techTrackerOsd = static_cast<s8>((mask >> 19) & 1u);
     }
 
-    static int readCardSlot(int slot, u32& seq, u32& fileSize, u8* dst)
-    {
-        int status = 0;
-        seq = 0;
-        fileSize = 0;
-        if (s_jobStale || s_job.busy()) return storage::kMissing;
-        u8* buf = storage::allocReadBuffer(storage::kSettingsFileCap);
-        if (buf == NULL) return storage::kNoMemory;
-        if (!s_job.read(kNames[slot], buf, sizeof(FileHeader)))
-        {
-            storage::freeReadBuffer(buf, storage::kOk, 0);
-            return storage::kMissing;
-        }
-        int r = s_job.wait(kWaitMs, status);
-        if (r != storage::kOk)
-        {
-            if (r == storage::kBusy) s_jobStale = true;
-            storage::freeReadBuffer(buf, r, status);
-            return r == storage::kBusy ? storage::kMissing : r;
-        }
-        const FileHeader* h = reinterpret_cast<const FileHeader*>(buf);
-        r = storage::checkHeader(buf, sizeof(FileHeader), storage::kSettingsMagic, storage::kSettingsFormat, false);
-        if (r != storage::kOk && r != storage::kNewer)
-        {
-            storage::freeReadBuffer(buf, storage::kOk, 0);
-            return r;
-        }
-        u32 minSz = r == storage::kNewer ? sizeof(FileHeader) : (sizeof(FileHeader) + sizeof(SettingsHead));
-        u32 sz = h->size;
-        if (sz < minSz)
-        {
-            storage::freeReadBuffer(buf, storage::kOk, 0);
-            return storage::kCorrupt;
-        }
-        if (sz > storage::kSettingsFileCap)
-        {
-            if (r == storage::kNewer)
-            {
-                int onCard = storage::fileSize(kNames[slot]);
-                if (onCard >= 0 && static_cast<u32>(onCard) >= sz)
-                {
-                    seq = h->sequence;
-                    storage::freeReadBuffer(buf, storage::kOk, 0);
-                    return storage::kNewer;
-                }
-            }
-            storage::freeReadBuffer(buf, storage::kOk, 0);
-            return storage::kCorrupt;
-        }
-        if (!s_job.read(kNames[slot], buf, sz))
-        {
-            storage::freeReadBuffer(buf, storage::kOk, 0);
-            return storage::kCorrupt;
-        }
-        r = s_job.wait(kWaitMs, status);
-        if (r != storage::kOk)
-        {
-            if (r == storage::kBusy) s_jobStale = true;
-            storage::freeReadBuffer(buf, r, status);
-            return (r == storage::kMissing || r == storage::kBusy) ? storage::kCorrupt : r;
-        }
-        r = storage::checkHeader(buf, sz, storage::kSettingsMagic, storage::kSettingsFormat, true);
-        if (r == storage::kNewer)
-        {
-            seq = reinterpret_cast<const FileHeader*>(buf)->sequence;
-        }
-        else if (r == storage::kOk)
-        {
-            const SettingsHead* head = reinterpret_cast<const SettingsHead*>(buf + sizeof(FileHeader));
-            if (!validAreaTable(buf, sz, sizeof(FileHeader) + sizeof(SettingsHead), head->areaCount))
-            {
-                r = storage::kCorrupt;
-            }
-            else
-            {
-                seq = reinterpret_cast<const FileHeader*>(buf)->sequence;
-                fileSize = sz;
-                memcpy(dst, buf, sz);
-            }
-        }
-        storage::freeReadBuffer(buf, storage::kOk, 0);
-        return r;
-    }
-
 #pragma dont_inline on
-    static void completeWrite(int result, int status, bool logFail)
+    static void completeWrite(bool logFail)
     {
-        if (result == storage::kOk && s_writeBuf != NULL)
+        if (s_driver.result() == storage::kOk)
         {
-            s_cardSlot = s_pendingSlot;
-            s_cardSeq = s_pendingSeq;
-            s_cardSize = s_pendingSize;
+            s_cardSlot = s_driver.slot();
+            s_cardSeq = s_driver.sequence();
+            s_cardSize = s_driver.size();
             s_hasCard = (s_cardBuf != NULL);
-            if (s_cardBuf != NULL)
-            {
-                memcpy(s_cardBuf, s_writeBuf, s_pendingSize);
-            }
             storage::State* st = storage::blockState(services().settings());
             if (st != NULL && st->magic == storage::kStateMagic)
             {
@@ -641,34 +559,21 @@ namespace osdQuick {
                 // reverting back to the old match settings is never skipped.
                 st->force = 1;
             }
-            TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kNames[s_cardSlot], s_cardSeq, s_cardSize);
+            TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kSpec.names[s_cardSlot], s_cardSeq, s_cardSize);
         }
         else if (logFail)
         {
-            TM_LOG("osdquick: save failed (status %d)\n", status);
+            TM_LOG("osdquick: save failed (status %d)\n", s_driver.status());
         }
-        storage::freeWriteBuffer(s_writeBuf, result);
-        s_phase = kIdle;
     }
 #pragma dont_inline reset
 
     static void finishPendingWrite()
     {
-        if (s_phase == kIdle)
+        if (s_driver.finish(s_cardBuf))
         {
-            storage::freeWriteBuffer(s_writeBuf, storage::kOk);
-            return;
+            completeWrite(false);
         }
-        int status = 0;
-        int r = s_job.wait(kWaitMs, status);
-        if (s_phase == kFolder && r != storage::kBusy && s_writeBuf != NULL)
-        {
-            s_phase = kWrite;
-            r = s_job.write(kNames[s_pendingSlot], s_writeBuf, s_pendingSize) ? s_job.wait(kWaitMs, status)
-                                                                              : storage::kBusy;
-        }
-        if (r == storage::kBusy) s_jobStale = true;
-        completeWrite(r, status, false);
     }
 
 #pragma dont_inline on
@@ -708,35 +613,23 @@ namespace osdQuick {
             s_cardBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
         }
 
-        u8 tmp[storage::kSettingsFileCap];
-        int results[2];
-        u32 seqs[2];
-        u32 sizes[2];
-        int best = -1;
-        for (int slot = 0; slot < 2; slot++)
+        storage::DualSlotLoad res;
+        s_driver.load(kSpec, res);
+        s_cardSlot = res.nextSlot;
+        s_cardSeq = res.sequence;
+        if (res.buf != NULL && s_cardBuf != NULL)
         {
-            results[slot] = readCardSlot(slot, seqs[slot], sizes[slot], tmp);
-            bool usable = results[slot] == storage::kOk || results[slot] == storage::kNewer;
-            if (usable && (best < 0 || storage::sequenceNewer(seqs[slot], seqs[best])))
-            {
-                best = slot;
-                if (results[slot] == storage::kOk && s_cardBuf != NULL)
-                {
-                    memcpy(s_cardBuf, tmp, sizes[slot]);
-                    s_cardSize = sizes[slot];
-                }
-            }
+            memcpy(s_cardBuf, res.buf, res.size);
+            s_cardSize = res.size;
         }
-        bool onlyBDamaged = results[1] == storage::kCorrupt && results[0] != storage::kCorrupt;
-        s_cardSlot = static_cast<u8>(best >= 0 ? best : (onlyBDamaged ? 0 : 1));
-        s_cardSeq = best >= 0 ? seqs[best] : 0;
+        storage::freeReadBuffer(res.buf, storage::kOk, 0);
 
-        if (best >= 0 && results[best] == storage::kNewer)
+        if (res.newer)
         {
             s_newerOnCard = true;
             s_statusNote = "Newer save on SD: read-only";
         }
-        else if (best >= 0 && results[best] == storage::kOk && s_cardBuf != NULL)
+        else if (res.best >= 0 && res.results[res.best] == storage::kOk && s_cardBuf != NULL)
         {
             const SettingsHead* head = reinterpret_cast<const SettingsHead*>(s_cardBuf + sizeof(FileHeader));
             if (head->layout > main::kSettingsVersion)
@@ -823,7 +716,7 @@ namespace osdQuick {
         }
         // Keep s_dirty set while an async write (e.g. post-reset save) is in
         // flight so update()/detach() flushes the queued edit once idle.
-        if (s_phase != kIdle || s_jobStale || s_job.busy())
+        if (s_driver.busy())
         {
             return;
         }
@@ -836,30 +729,22 @@ namespace osdQuick {
         }
         u32 nextSeq = storage::nextSequence(s_cardSeq);
         u32 outSz = 0;
-        storage::freeWriteBuffer(s_writeBuf, storage::kOk);
-        s_writeBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
-        if (s_writeBuf == NULL)
+        u8* writeBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
+        if (writeBuf == NULL)
         {
             TM_LOG("osdquick: not saved: %s\n", storage::resultText(storage::kNoMemory));
             return;
         }
         const u8* baseCard = (s_hasCard && s_cardBuf != NULL) ? s_cardBuf : NULL;
         if (!patchQuickSetupAreasInFile(baseCard, baseCard != NULL ? s_cardSize : 0, s_data,
-                                        s_writeBuf, storage::kSettingsFileCap, nextSeq, outSz))
+                                        writeBuf, storage::kSettingsFileCap, nextSeq, outSz))
         {
-            storage::freeWriteBuffer(s_writeBuf, storage::kOk);
+            storage::freeWriteBuffer(writeBuf, storage::kOk);
             TM_LOG("osdquick: patch failed\n");
             return;
         }
-        s_pendingSlot = static_cast<u8>(s_cardSlot ^ 1);
-        s_pendingSeq = nextSeq;
-        s_pendingSize = outSz;
-        s_phase = kFolder;
-        if (!s_job.makeFolder())
-        {
-            storage::freeWriteBuffer(s_writeBuf, storage::kWriteFailed);
-            s_phase = kIdle;
-        }
+        u8 slot = static_cast<u8>(s_cardSlot ^ 1);
+        s_driver.beginWrite(kSpec.names[slot], slot, nextSeq, writeBuf, outSz, true);
     }
 #pragma dont_inline reset
 
@@ -1112,8 +997,7 @@ namespace osdQuick {
         s_view = kViewMain;
         s_resetArmed = 0;
         s_dirty = false;
-        s_phase = kIdle;
-        s_jobStale = s_job.busy();
+        s_driver.resetOnAttach();
         s_cursor[0] = s_cursor[1] = s_cursor[2] = 0;
         s_scroll[0] = s_scroll[1] = s_scroll[2] = 0;
         memset(s_rep, 0, sizeof(s_rep));
@@ -1127,6 +1011,10 @@ namespace osdQuick {
     void detach()
     {
         finishPendingWrite();
+        if (!s_driver.active())
+        {
+            s_driver.poll();
+        }
         flushChanges();
         finishPendingWrite();
         storage::freeWriteBuffer(s_cardBuf, storage::kOk);
@@ -1296,30 +1184,17 @@ namespace osdQuick {
 
     void update()
     {
-        int result = storage::kOk;
-        int status = 0;
-        if (s_jobStale)
+        int ev = s_driver.poll(s_cardBuf);
+        if (ev == storage::DualSlotFile::kPollStaleDrained)
         {
-            if (s_job.poll(result, status))
-            {
-                s_jobStale = false;
-                if (s_dirty) flushChanges();
-            }
+            if (s_dirty) flushChanges();
             return;
         }
-        if (s_phase == kIdle || !s_job.poll(result, status)) return;
-        if (s_phase == kFolder)
+        if (ev == storage::DualSlotFile::kPollWriteDone)
         {
-            s_phase = kWrite;
-            if (s_writeBuf == NULL || !s_job.write(kNames[s_pendingSlot], s_writeBuf, s_pendingSize))
-            {
-                storage::freeWriteBuffer(s_writeBuf, storage::kWriteFailed);
-                s_phase = kIdle;
-            }
-            return;
+            completeWrite(true);
+            if (s_dirty) flushChanges();
         }
-        completeWrite(result, status, true);
-        if (s_dirty) flushChanges();
     }
 
 #pragma dont_inline on
