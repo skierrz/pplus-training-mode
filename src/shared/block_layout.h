@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared/interface.h"
+#include "shared/version.h"
 
 // The stub's settings block: iface::kSettingsBlockSize bytes the resident
 // part keeps from boot (all zero) until the game is switched off. The match
@@ -30,5 +31,8 @@ namespace block {
         kSettingsMagic = 0x544D5354, // "TMST"
         kOfflineVersusOffset = 21    // offsetof(main::Settings, general.offlineVersus)
     };
+    TM_STATIC_ASSERT(kSettings == 0 && kSettingsEnd == kStorageState && kStorageStateEnd == kStorageHandoff
+                         && kStorageHandoffEnd == kDrillSession && kDrillSessionEnd == kSize,
+                     tm_block_partition_exact);
 }
 }
