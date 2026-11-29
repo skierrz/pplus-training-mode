@@ -405,5 +405,14 @@ namespace main {
         }
         return 0u;
     }
+
+    int extraLedgeHud(bool draw)
+    {
+        if (s_hooks != NULL && s_hooks->ledgeHud != NULL)
+        {
+            return s_hooks->ledgeHud(draw);
+        }
+        return 0;
+    }
 }
 }

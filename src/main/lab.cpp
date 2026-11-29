@@ -25,6 +25,7 @@
 #include "main/gfx/text.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
+#include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
 #include "main/storage/settings_file.h"
@@ -51,6 +52,7 @@
 #include "shared/game/stick.h"
 #include "shared/interface.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/perf.h"
 
 namespace tm {
@@ -1530,6 +1532,7 @@ namespace lab {
         resetLabSettings();
     }
 
+#pragma dont_inline on
     void resetLabSettings()
     {
         main::resetSettings();
@@ -1548,6 +1551,7 @@ namespace lab {
         }
         TM_LOG("lab: settings reset to the defaults\n");
     }
+#pragma dont_inline reset
 
     void openTrainingMenu()
     {
@@ -1716,6 +1720,16 @@ namespace lab {
             }
             break;
         case game::kTechCombo:
+            if (t.player == 0 && t.a > 0 && game::trainingGameMode())
+            {
+                drills::Session* sess = drills::sessionIn(main::services().settings());
+                if (sess != NULL)
+                {
+                    int hits = static_cast<int>(t.a);
+                    drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(),
+                                              static_cast<u16>(hits > 65535 ? 65535 : hits));
+                }
+            }
             if (o.comboCounter || (sug & ui::kSugComboCounter))
             {
                 osd::post(t.player, osd::kIdCombo, osd::kWhite, "Combo\n%d Hits (%d%%)", t.a, t.b);
@@ -1921,8 +1935,7 @@ namespace lab {
     {
         using namespace ui::layout;
         bool wide = gfx::widescreen();
-        bool ledge = ui::ledgedashHudVisible();
-        setLabBand(labBand(timer, ledge ? ui::ledgedashCells() : 0, wide));
+        setLabBand(labBand(timer, main::extraLedgeHud(false), wide));
     }
 
     static const char* pauseHint()
@@ -1961,11 +1974,12 @@ namespace lab {
         bool hud = ro || display::hudShown();
         setLayout(hud);
         bool drillHud = !ro && m.running && !m.paused && !st.open && !modal && (main::extraDrill(2, NULL) & 1u) != 0u;
-        bool ledge = m.running && !m.paused && !st.open && !modal && !drillHud && ui::ledgedashHudVisible();
+        bool ledgeVisible = main::extraLedgeHud(false) > 0;
+        bool ledge = m.running && !m.paused && !st.open && !modal && !drillHud && ledgeVisible;
         // Training leaves Brawl's own timer off: it is turned on here instead
         // (ui/match_hud.cpp), hidden while the Ledgedash HUD, Skill Drill HUD,
         // or settings update modal is shown.
-        bool timer = !ro && !modal && m.running && hud && !drillHud && !ui::ledgedashHudVisible()
+        bool timer = !ro && !modal && m.running && hud && !drillHud && !ledgeVisible
                      && (!m.paused || st.open);
         if (timer)
         {
@@ -2002,7 +2016,7 @@ namespace lab {
                 if (ledge)
                 {
                     TM_PERF_SCOPE(kLedgeHud);
-                    ui::drawLedgedashHud();
+                    main::extraLedgeHud(true);
                 }
                 if (hint)
                 {

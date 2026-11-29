@@ -61,7 +61,7 @@ namespace pages {
         kTechOptionsRowCount = 18,                    // 9 + 9 mixup weights
         kRecordingRowCount = 18,                      // 9 + 9 playback & positions
         kGeneralRowCount = 12,
-        kControlsRowCount = 10,
+        kControlsRowCount = 14,                       // 11 controls + 3 reset data
         kThemeRowCount = 6,
         kAlterInputsRowCount = 16,
         kSlotManagementRowCount = 8,
@@ -144,7 +144,7 @@ namespace pages {
         &kAdvancedCounter, &kSlotManagement, &kAlterInputs, &kHmnChances, &kCpuChances,    &kHmnOverlays,
         &kCpuOverlays,  &kHmnInfo,      &kCpuInfo,        &kLedgedashHud, &kFighterSwap, &kTheme,
         &kReversalSlots, &kCpuDi,       &kCpuCounters,    &kCpuDefense,  &kCounterPool, &kOlimar,
-        &kOsdIndividual, &kTechWeights, &kRecManage,      &kCollision,   &kHudOverlays
+        &kOsdIndividual, &kTechWeights, &kRecManage,      &kCollision,   &kHudOverlays, &kResetData
     };
 }
 }

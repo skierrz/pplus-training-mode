@@ -433,9 +433,14 @@ def read_bests_file(data):
     h = ST.parse_header(data)
     if h is None or h["magic"] != ST.BESTS_MAGIC:
         return None
+    if h["format"] >= 2 and len(data) >= 40:
+        slot_count, rev, fighter_count, _res = struct.unpack_from(">HHHH", data, 32)
+        slots = list(struct.unpack_from(f">{slot_count}H", data, 40)) if 40 + 2 * slot_count <= len(data) else []
+        h.update(slot_count=slot_count, revision=rev, fighter_count=fighter_count, slots=slots)
+        return h
     slot_count, rev = struct.unpack_from(">HH", data, 32)
     slots = list(struct.unpack_from(f">{slot_count}H", data, 36)) if 36 + 2 * slot_count <= len(data) else []
-    h.update(slot_count=slot_count, revision=rev, slots=slots)
+    h.update(slot_count=slot_count, revision=rev, fighter_count=0, slots=slots)
     return h
 
 
@@ -1187,7 +1192,7 @@ def run_cat4(rel):
 
         def hop_boot_modals(aspect_tag):
             # Hop all 4 Boot tabs -> wrap around.
-            for tab in ("Scenarios", "Tech Practice", "Minigames & Tech", "Quick Start"):
+            for tab in ("Scenarios", "Tech Practice", "Minigames & Tech", "All Modes"):
                 DT.go_to_page(emu, tab, "R")
             # Z: Credits modal (open, scroll down & up, close).
             cpos = len(emu.log_text())
@@ -2157,7 +2162,7 @@ def run_cat3(rel):
         big_v99_set = bytes(big_v99_set)
 
         v99_layout_set = ST.build_settings([(1, 1, bytes(15))], 41, fmt=1, layout=99)
-        big_v99_bests = build_bests([5] * 32, 42, fmt=99, rev=99, extra_tail=bytes([0xAB] * 500))
+        big_v99_bests = build_bests([5] * 32, 42, fmt=99, rev=99, extra_tail=bytes([0xAB] * 4200))
 
         sd_put(img, {
             "settings-a.bin": big_v99_set,

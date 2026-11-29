@@ -23,6 +23,7 @@
 #include "shared/game/pad_map.h"
 #include "shared/interface.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/version.h"
 
 #ifndef TM_STAGE4C
@@ -452,9 +453,29 @@ namespace list {
 #endif
     };
 
-    // Locked 1.0 Boot Menu Architecture: 4 clean tabs, zero scrolling on default landing.
-    static const u8 kQuickStartIndices[] = {
-        kIdxLab, kIdxComboLab, kIdxTechchase, kIdxLCancel, kIdxWavedash, kIdxLedgedash
+    // Boot Menu Option 4: Tab 1 is curated All Modes (top 10 visible rows are
+    // the flagship spread, scrolling smoothly into the remaining specialty modes),
+    // with L/R switching into focused category tabs (Scenarios / Tech Practice / Minigames & Tech).
+    static const u8 kAllModesIndices[] = {
+        kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
+        kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
+        kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi
+#if TM_STAGE4C
+        , kIdxFloorhug
+#endif
+        , kIdxRar,       kIdxDacus,          kIdxBReverse,    kIdxFloatHover
+#if TM_STAGE4C
+        , kIdxSnakeRecovery
+#endif
+#if TM_BOOT_CANCEL_ENDURANCE
+        , kIdxCancelSprint
+#endif
+#if TM_BOOT_EXTRA_CHALLENGES
+        , kIdxFlowCourse
+        , kIdxReactionLab
+        , kIdxTechchaseEscape
+        , kIdxRecoverySweetspot
+#endif
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
@@ -491,7 +512,7 @@ namespace list {
     };
 
     static const LauncherSection kSections[] = {
-        {"Quick Start", kQuickStartIndices, static_cast<int>(sizeof(kQuickStartIndices) / sizeof(kQuickStartIndices[0]))},
+        {"All Modes", kAllModesIndices, static_cast<int>(sizeof(kAllModesIndices) / sizeof(kAllModesIndices[0]))},
         {"Scenarios", kScenariosIndices, static_cast<int>(sizeof(kScenariosIndices) / sizeof(kScenariosIndices[0]))},
         {"Tech Practice", kTechPracticeIndices,
          static_cast<int>(sizeof(kTechPracticeIndices) / sizeof(kTechPracticeIndices[0]))},
@@ -823,6 +844,7 @@ namespace list {
             session().drill = drills::kDrillNone;
             close("Training Lab");
             sound(game::kSoundConfirm);
+            select::refreshPill();
             rebuildIfNeeded();
             return;
         }
@@ -833,6 +855,7 @@ namespace list {
             TM_LOG("drills: scenario %u (%s) armed\n", r.targetId, r.name);
             close(r.name);
             sound(game::kSoundConfirm);
+            select::refreshPill();
             rebuildIfNeeded();
             return;
         }
@@ -844,6 +867,7 @@ namespace list {
             TM_LOG("drills: tech practice %u (%s) armed\n", r.targetId, r.name);
             close(r.name);
             sound(game::kSoundConfirm);
+            select::refreshPill();
             rebuildIfNeeded();
             return;
         }
@@ -1454,10 +1478,14 @@ namespace list {
             }
 
             float barOff = (barGliding || scrolling) ? slidePx : selOff;
-            if (hasBar && (barGliding || scrolling))
+            bool lensPass = hasBar && (barGliding || scrolling);
+            if (lensPass)
             {
                 drawLeftColLabels(sec, drawStart, drawEnd, drawScrollY, rowOff, slidePx, textX, textMaxW, scale,
                                   capOffset, 1, 0.0f, 0.0f);
+            }
+            if (hasBar)
+            {
                 drawSlantGradV(x0Top + barOff, x0Bot + barOff, x1Top + barOff, x1Bot + barOff, by, by + kColRowH,
                                kLabGoldEdge, kLabGoldEdge);
                 drawSlantGradV(ix0Top + barOff, ix0Bot + barOff, ix1Top + barOff, ix1Bot + barOff, by + kFibHair,
@@ -1465,6 +1493,9 @@ namespace list {
                 drawDiagStripes(ix1Top + barOff - w(kFibTight), by + kFibHair, by + kColRowH - kFibHair, inSlantPx,
                                 w(4.5f), w(3.5f), kLabStripeCol);
                 drawCursorTri(cx(kColLeft + slant * 0.55f + 1.5f) + barOff, by + kColRowH * 0.5f, 8.0f);
+            }
+            if (lensPass)
+            {
                 gfx::ScissorState lensSc;
                 if (gfx::pushScissor(0.0f, by, 640.0f, by + kColRowH, lensSc))
                 {
@@ -1475,16 +1506,6 @@ namespace list {
             }
             else
             {
-                if (hasBar)
-                {
-                    drawSlantGradV(x0Top + barOff, x0Bot + barOff, x1Top + barOff, x1Bot + barOff, by, by + kColRowH,
-                                   kLabGoldEdge, kLabGoldEdge);
-                    drawSlantGradV(ix0Top + barOff, ix0Bot + barOff, ix1Top + barOff, ix1Bot + barOff, by + kFibHair,
-                                   by + kColRowH - kFibHair, kLabGoldTop, kLabGoldBot);
-                    drawDiagStripes(ix1Top + barOff - w(kFibTight), by + kFibHair, by + kColRowH - kFibHair, inSlantPx,
-                                    w(4.5f), w(3.5f), kLabStripeCol);
-                    drawCursorTri(cx(kColLeft + slant * 0.55f + 1.5f) + barOff, by + kColRowH * 0.5f, 8.0f);
-                }
                 drawLeftColLabels(sec, drawStart, drawEnd, drawScrollY, rowOff, slidePx, textX, textMaxW, scale,
                                   capOffset, 0, 0.0f, 0.0f);
             }
@@ -1498,6 +1519,7 @@ namespace list {
                            drawScrollY / kColPitch, kVisibleRows, kLabDivider, kLabTealTop, kLabTealBot);
     }
 
+#pragma dont_inline on
     static void drawDetailsCard()
     {
         float left = cx(kCardLeft);
@@ -1592,13 +1614,13 @@ namespace list {
         {
             bestSlot = row.targetId;
         }
-        else if (row.kind == kRowScenario && (row.targetId & 0x7Fu) == extra::kScenarioTechchase)
+        else if (row.kind == kRowScenario)
         {
-            bestSlot = extra::kTechBestSlot;
+            bestSlot = drills::scenarioBestSlot(static_cast<u8>(row.targetId & 0x7Fu));
         }
         if (bestSlot >= 0)
         {
-            u16 best = session().best[bestSlot];
+            u16 best = drills::getOverallBest(&session(), bestSlot);
             char bestText[16];
             if (best == 0)
             {
@@ -1612,9 +1634,15 @@ namespace list {
             gfx::fillRect(contentX, divY, contentW, kFibHair, kRowEdge);
             float bScale = scaleForCap(kTypeBody);
             float textY = textYForCap(divY + kFibPad, bScale);
-            const char* bestLabel =
-                (row.kind == kRowSkillDrill && row.targetId == drills::kDrillComboBreakRush) ? "Best Score"
-                                                                                             : "Best Streak";
+            const char* bestLabel = "Best Streak";
+            if (row.kind == kRowSkillDrill && row.targetId == drills::kDrillComboBreakRush)
+            {
+                bestLabel = "Personal Best";
+            }
+            else if (bestSlot == drills::kBestSlotMaxCombo)
+            {
+                bestLabel = "Max Combos";
+            }
             gfx::text(contentX, textY, bestLabel, kCardBody, bScale);
             float bw = boldWidth(bestText, bScale);
             boldText(contentX + contentW - bw, textY, bestText, best > 0 ? kLabFocusGold : kCardMuted, bScale, bScale);
@@ -1627,6 +1655,7 @@ namespace list {
                      startScale);
         }
     }
+#pragma dont_inline reset
 
     static void drawFooterStrip(u32 type)
     {
@@ -1791,6 +1820,7 @@ namespace list {
     // Direction A smoked-charcoal CSS mode pill in the dark teal band (y 58..82)
     // above the character grid (y >= 89): crisp 2px frame border, flat smoked
     // gradient, kTypeMicro (8.0 px CRT floor) badges, clamped inside 5% safe.
+#pragma dont_inline on
     static void drawPending()
     {
         float scale = scaleForCap(8.5f);
@@ -1854,7 +1884,48 @@ namespace list {
         x += reopBw + smGap;
 
         boldText(x, ty, "Modes", kText, scale, scale);
+
+        const char* pillLabel = NULL;
+        bool pillHasVal = false;
+        u16 pillVal = 0;
+        if (select::customPill(pillLabel, pillHasVal, pillVal) && pillLabel != NULL && pillLabel[0] != '\0')
+        {
+            // Pixel-matched metallic silver capsule at Brawl's MenSelchrRec_TopN
+            // coordinates (x 256..392, y 410..426 in 4:3; centered via cx()).
+            static const float kInset[5] = {5.0f, 3.0f, 2.0f, 1.0f, 0.0f};
+            static const gfx::Rgba kSilverTop = 0xCDCDCDFF;
+            static const gfx::Rgba kSilverMid = 0xC6C6C6FF;
+            static const gfx::Rgba kSilverInk = 0x626262FF;
+            const float pL43 = 256.0f;
+            const float pR43 = 392.0f;
+            const float pTop = 410.0f;
+            for (int r = 0; r < 4; r++)
+            {
+                float xl = cx(pL43 + kInset[r]);
+                float xr = cx(pR43 - kInset[r]);
+                gfx::fillRect(xl, pTop + static_cast<float>(r), xr - xl, 1.0f, kSilverTop);
+                gfx::fillRect(xl, pTop + 15.0f - static_cast<float>(r), xr - xl, 1.0f, kSilverTop);
+            }
+            float midL = cx(pL43);
+            float midW = cx(pR43) - midL;
+            gfx::fillGradV(midL, pTop + 4.0f, midW, 4.0f, kSilverTop, kSilverMid);
+            gfx::fillGradV(midL, pTop + 8.0f, midW, 4.0f, kSilverMid, kSilverTop);
+
+            float pScale = scaleForCap(8.5f);
+            float pty = textYForCap(pTop + 3.75f, pScale);
+            drawFitText(cx(pL43 + 10.0f), pty, pillLabel, kSilverInk, pScale, w(84.0f));
+            if (pillHasVal)
+            {
+                char vbuf[8];
+                snprintf(vbuf, sizeof(vbuf), "%u", static_cast<unsigned>(pillVal));
+                float vw = gfx::textWidth(vbuf, pScale);
+                float valMaxW = w(34.0f);
+                float drawW = vw > valMaxW ? valMaxW : vw;
+                drawFitText(cx(pR43 - 10.0f) - drawW, pty, vbuf, kSilverInk, pScale, valMaxW);
+            }
+        }
     }
+#pragma dont_inline reset
 
     void onRender(u32)
     {

@@ -25,12 +25,14 @@
 #include "main/storage/format.h"
 #include "main/ui/style.h"
 #include "menu/drill_list.h"
+#include "menu/bests_file.h"
 #include "menu/game/select.h"
 #include "menu/game/training.h"
 #include "menu/osd_quick.h"
 #include "menu/session.h"
 #include "shared/game/pad_map.h"
 #include "shared/interface.h"
+#include "shared/per_char_bests.h"
 
 using namespace tm;
 
@@ -823,11 +825,11 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // GC owner draws GC footer strip, Quick Start section & L/R banner pills.
+    // GC owner draws GC footer strip, All Modes section & L/R banner pills.
     host::canvas::clear();
     menu::list::onRender(0);
     CHECK(canvasDrew("Training Mode"));
-    CHECK(canvasDrew("Quick Start"));
+    CHECK(canvasDrew("All Modes"));
     CHECK(canvasDrew("L"));
     CHECK(canvasDrew("R"));
     CHECK(canvasDrew("A"));
@@ -930,11 +932,10 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     menu::list::attach();
     stepFrame(pads); // neutral clears wait-release
 
-    // Starts on Page 0 (Quick Start, 6 zero-scroll rows:
-    // Training Lab -> Combo Lab -> Techchase -> L-Cancel -> Wavedash / Waveland -> Ledgedash).
+    // Starts on Page 0 (All Modes, 21 curated rows: top 10 flagship spread visible on frame 1).
     CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
 
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 10; i++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -943,10 +944,14 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     }
     CHECK(host::log::contains("drills: row 1 Combo Lab"));
     CHECK(host::log::contains("drills: row 2 Techchase"));
-    CHECK(host::log::contains("drills: row 3 L-Cancel"));
-    CHECK(host::log::contains("drills: row 4 Wavedash / Waveland"));
-    CHECK(host::log::contains("drills: row 5 Ledgedash"));
-    CHECK(!host::log::contains("drills: row 6 "));
+    CHECK(host::log::contains("drills: row 3 Edgeguard"));
+    CHECK(host::log::contains("drills: row 4 Shield Pressure / OoS"));
+    CHECK(host::log::contains("drills: row 5 L-Cancel"));
+    CHECK(host::log::contains("drills: row 6 Wavedash / Waveland"));
+    CHECK(host::log::contains("drills: row 7 Ledgedash"));
+    CHECK(host::log::contains("drills: row 8 Powershield"));
+    CHECK(host::log::contains("drills: row 9 Break the Targets!"));
+    CHECK(host::log::contains("drills: row 10 Shield Drop"));
 
     // X footer action opens Recording Browser directly, and B returns to Boot Menu.
     setPadInput(pads[0], game::kPadX);
@@ -1045,7 +1050,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], game::kPadR);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: page Quick Start"));
+    CHECK(host::log::contains("drills: page All Modes"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], kButtonA);
@@ -1118,7 +1123,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
 
         setPadInput(pads[4], kWiiCycles[c].prevBtn);
         stepFrame(pads);
-        CHECK(host::log::contains("drills: page Quick Start"));
+        CHECK(host::log::contains("drills: page All Modes"));
         menu::list::detach();
     }
 }
@@ -1771,7 +1776,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     CHECK(canvasDrew("Minigames & Tech"));
     CHECK(canvasDrew("Break the Targets!"));
     CHECK(canvasDrew("Target Chains"));
-    CHECK(canvasDrew("Best Score"));
+    CHECK(canvasDrew("Personal Best"));
     CHECK(canvasDrew("1250"));
 
     static const u8 kExpectedMinigames[3] = {
@@ -1848,7 +1853,7 @@ TEST(drill_list, golden_ratio_list_to_card_proportions)
         menu::list::onRender(0);
 
         // Locate the right Details Card top border rect (W = 324 * ms, y = 94, H = 3)
-        // and confirm zero-scroll tabs (Quick Start = 6 rows) omit the scrollbar track.
+        // and confirm All Modes (21 rows > 10 visible) renders the scrollbar track.
         float cardX0 = 0.0f, cardX1 = 0.0f;
         bool foundCard = false, foundScroll = false;
         for (int i = 0; i < host::canvas::rects(); i++)
@@ -1868,7 +1873,7 @@ TEST(drill_list, golden_ratio_list_to_card_proportions)
             }
         }
         CHECK(foundCard);
-        CHECK(!foundScroll);
+        CHECK(foundScroll);
         // Left column spans 36..256 (card starts 24 px right of kColBarRight: 3px gap + 8px scroll slot + 13px gutter).
         float barX0 = 320.0f + (36.0f - 320.0f) * ms;
         float barX1 = cardX0 - 24.0f * ms;
@@ -1879,4 +1884,73 @@ TEST(drill_list, golden_ratio_list_to_card_proportions)
     }
     gfx::setWidescreen(false);
     menu::list::detach();
+}
+
+TEST(drill_list, boot_quick_setup_reset_data_two_tap_and_keeps_recordings)
+{
+    host::card::reset();
+    menu::bests::detach();
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* sess = menu::attachSession(block);
+    REQUIRE(sess != NULL);
+    drills::recordPerCharBest(sess, drills::kDrillWavedash, 0x07, 9);
+    menu::attachSession(block);
+    for (int i = 0; i < 4; i++)
+    {
+        menu::bests::update();
+    }
+    REQUIRE(host::card::has("bests-a.bin"));
+    u8 dummyRec[64];
+    memset(dummyRec, 0x5A, sizeof(dummyRec));
+    host::card::put("260202-010203.tmr", dummyRec, sizeof(dummyRec));
+
+    menu::osdQuick::attach();
+    menu::osdQuick::open(0, gfPadType::GCC);
+    menu::osdQuick::Input in = {0, 0, 0, 0, gfPadType::GCC};
+    // Step down 9 times to row 9 (Reset Data) and press A to open sub-view.
+    for (int i = 0; i < 9; i++)
+    {
+        in.held = game::kPadDDown;
+        menu::osdQuick::step(0, in);
+        in.held = 0;
+        menu::osdQuick::step(0, in);
+    }
+    in.pressed = game::kPadA;
+    menu::osdQuick::step(0, in);
+    in.pressed = 0;
+
+    // Move to row 1 (Reset Personal Bests): 1st tap arms only; B disarms without leaving sub-view.
+    in.held = game::kPadDDown;
+    menu::osdQuick::step(0, in);
+    in.held = 0;
+    menu::osdQuick::step(0, in);
+    in.pressed = game::kPadA;
+    menu::osdQuick::step(0, in);
+    CHECK_EQ(9, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    in.pressed = game::kPadB;
+    menu::osdQuick::step(0, in);
+    CHECK_EQ(9, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+
+    // 2 taps on Reset Personal Bests clears RAM and writes zeroed v2 save to SD; recording stays intact.
+    in.pressed = game::kPadA;
+    menu::osdQuick::step(0, in);
+    menu::osdQuick::step(0, in);
+    for (int i = 0; i < 4; i++)
+    {
+        menu::bests::update();
+    }
+    CHECK_EQ(0, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    CHECK_EQ(0, static_cast<int>(sess->best[drills::kDrillWavedash]));
+    CHECK(host::card::has("bests-b.bin"));
+    CHECK(host::card::has("260202-010203.tmr"));
+
+    // Reboot session from SD: Fox Wavedash PB reloads as 0!
+    menu::osdQuick::detach();
+    menu::bests::detach();
+    memset(block, 0, iface::kSettingsBlockSize);
+    sess = menu::attachSession(block);
+    CHECK_EQ(0, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    CHECK_EQ(0, static_cast<int>(sess->best[drills::kDrillWavedash]));
+    menu::bests::detach();
 }

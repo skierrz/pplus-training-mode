@@ -22,8 +22,17 @@ namespace select {
     void detach(bool toStageSelect);
 
     // Every frame while the select runs: darkens the icons the held coin
-    // can't be dropped on.
+    // can't be dropped on and keeps the native CSS silver pill synced.
     void update();
+
+    // Forces the native Brawl CSS silver pill (label, per-character PB, or
+    // hidden state) to refresh on the next frame.
+    void refreshPill();
+
+    // True when a non-Max-Combos scored mode is active and the native silver
+    // pill is hidden so drill_list.cpp draws a pixel-matched silver pill with
+    // the mode-specific label ("Best Streak" / "Personal Best") and live PB.
+    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal);
 
     // The select was built for another rule than `drill`'s.
     bool needsRebuild(int drill);

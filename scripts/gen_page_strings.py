@@ -342,13 +342,16 @@ def collect_entries() -> list[tuple[str, bytes]]:
     entries += _parse_labels_from_cpp(gen, "gen", ["kInfiniteShields", "kCamera", "kGameSpeed"])
     entries.append(("gen_names", _extract_host_option_names(gen, "kRows")))
 
-    # 11. controls.cpp: 8 label tables + 10 row names
+    # 11. controls.cpp: 8 label tables + 11+3 row names (Controls + Reset Data)
     ctrl = PAGES_DIR / "controls.cpp"
     entries += _parse_labels_from_cpp(
         ctrl, "ctrl",
         ["kAdvanceButton", "kDecrementButton", "kDpadUp", "kDpadDown", "kDpadLeft", "kDpadRight", "kMenuButton", "kMenuStyle"]
     )
-    entries.append(("ctrl_names", _extract_host_option_names(ctrl, "kRows")))
+    entries.append((
+        "ctrl_names",
+        _extract_host_option_names(ctrl, "kRows") + _extract_host_option_names(ctrl, "kResetRows"),
+    ))
 
     # 12. theme.cpp: 6 label tables + 6 row names
     thm = PAGES_DIR / "theme.cpp"

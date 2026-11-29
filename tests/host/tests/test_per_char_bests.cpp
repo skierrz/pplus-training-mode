@@ -1,0 +1,675 @@
+// Host unit tests for Per-Character Personal Bests (src/shared/per_char_bests.h),
+// v2 SD persistence & v1 backward compatibility (src/menu/bests_file.cpp), and
+// Edgeguard + 5 pass/fail scenario streak/PB tracking (src/extra/scenario_presets_core.h).
+#include <sr/sr_common.h>
+#include <string.h>
+
+#include "extra/scenario_presets_core.h"
+#include "host/card.h"
+#include "host/fakes.h"
+#include "host/log.h"
+#include "host/test.h"
+#include "main/settings.h"
+#include "main/storage/file_io.h"
+#include "main/storage/format.h"
+#include "menu/bests_file.h"
+#include "menu/session.h"
+#include "shared/drill_session.h"
+#include "shared/per_char_bests.h"
+
+using namespace tm;
+
+namespace {
+    const char kFileA[] = "bests-a.bin";
+    const char kFileB[] = "bests-b.bin";
+    const u32 kBestsMagic = 0x544D4246u; // "TMBF"
+    const u32 kHeadV1 = sizeof(storage::FileHeader) + 4u;
+    const u32 kHeadV2 = sizeof(storage::FileHeader) + 8u;
+
+    enum {
+        kGmMario = 0x00,
+        kGmFox = 0x07,
+        kGmIceClimbers = 0x10,
+        kGmNana = 0x12,
+        kGmGanondorf = 0x16,
+        kGmKnuckles = 0x35
+    };
+
+    drills::Session& bootMenu()
+    {
+        menu::bests::detach();
+        host::log::clear();
+        u8* block = host::fakes::block();
+        memset(block, 0, iface::kSettingsBlockSize);
+        return *menu::attachSession(block);
+    }
+
+    drills::Session& returnFromMatch()
+    {
+        drills::Session& s = *menu::attachSession(host::fakes::block());
+        for (int i = 0; i < 4; i++)
+        {
+            menu::bests::update();
+        }
+        return s;
+    }
+
+    extra::StageGeometry makeBattlefieldGeom()
+    {
+        extra::StageGeometry g;
+        memset(&g, 0, sizeof(g));
+        g.floor.valid = true;
+        g.floor.leftX = -68.4f;
+        g.floor.rightX = 68.4f;
+        g.floor.centerY = 0.0f;
+        g.hasLedges = true;
+        g.leftLedge.x = -68.4f;
+        g.leftLedge.y = 0.0f;
+        g.leftLedge.dir = 1.0f;
+        g.rightLedge.x = 68.4f;
+        g.rightLedge.y = 0.0f;
+        g.rightLedge.dir = -1.0f;
+        g.blast.valid = true;
+        g.blast.left = -224.0f;
+        g.blast.right = 224.0f;
+        g.blast.top = 200.0f;
+        g.blast.bottom = -108.0f;
+        g.platformCount = 3;
+        g.platforms[0].valid = true;
+        g.platforms[0].leftX = -57.6f;
+        g.platforms[0].rightX = -20.0f;
+        g.platforms[0].y = 27.2f;
+        g.platforms[1].valid = true;
+        g.platforms[1].leftX = 20.0f;
+        g.platforms[1].rightX = 57.6f;
+        g.platforms[1].y = 27.2f;
+        g.platforms[2].valid = true;
+        g.platforms[2].leftX = -18.8f;
+        g.platforms[2].rightX = 18.8f;
+        g.platforms[2].y = 54.4f;
+        return g;
+    }
+
+    extra::ScenarioConfig makeScenarioCfg(u8 preset)
+    {
+        extra::ScenarioConfig cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.preset = preset;
+        cfg.autoReset = 1;
+        cfg.side = extra::kScenarioSideRight;
+        return cfg;
+    }
+
+    extra::ScenarioStepInput makeNeutralInput(const extra::StageGeometry& geom)
+    {
+        extra::ScenarioStepInput in;
+        memset(&in, 0, sizeof(in));
+        in.hmnStatus = 0x00; // Wait
+        in.hmnX = -10.0f;
+        in.hmnY = 0.0f;
+        in.hmnActionable = true;
+        in.cpuStatus = 0x00;
+        in.cpuX = 10.0f;
+        in.cpuY = 0.0f;
+        in.cpuActionable = true;
+        in.cpuFtKind = 6; // Fox
+        in.cpuTechDist = 6;
+        in.geom = geom;
+        return in;
+    }
+
+    // Steps scenario + syncs streak/PB + flushes to session on PB improvement.
+    void stepAndSync(extra::ScenarioState& st, const extra::ScenarioConfig& cfg,
+                     const extra::ScenarioStepInput& in, main::Settings& s,
+                     drills::Session* sess, int gmKind, extra::ScenarioStepAction& act)
+    {
+        u8 prevPreset = st.activePreset;
+        u32 prevComp = st.completionCount;
+        u32 prevReset = st.resetCount;
+        u16 prevTechBest = st.techBest;
+        u16 prevScenBest = st.scenarioBest;
+        if (cfg.preset != prevPreset)
+        {
+            extra::scenarioFlushPerCharBests(st, prevPreset, sess, gmKind);
+        }
+        extra::stepScenario(st, cfg, in, s, act);
+        if (st.activePreset != prevPreset)
+        {
+            bool spawned = st.resetCount > prevReset;
+            extra::scenarioLoadPerCharBests(st, st.activePreset, sess, gmKind);
+            st.scenarioRepArmed = spawned;
+        }
+        else if (extra::scenarioSyncStreakAfterStep(st, prevPreset, prevComp, prevReset, prevTechBest, prevScenBest))
+        {
+            extra::scenarioFlushPerCharBests(st, st.activePreset, sess, gmKind);
+        }
+    }
+}
+
+TEST(per_char_bests, canonical_fighter_and_all_42_css_icons)
+{
+    // canonicalBestFighter maps valid gmKinds 0..55, collapses Nana (0x12) -> Ice Climbers (0x10).
+    CHECK_EQ(kGmMario, drills::canonicalBestFighter(kGmMario));
+    CHECK_EQ(kGmFox, drills::canonicalBestFighter(kGmFox));
+    CHECK_EQ(kGmIceClimbers, drills::canonicalBestFighter(kGmIceClimbers));
+    CHECK_EQ(kGmIceClimbers, drills::canonicalBestFighter(kGmNana));
+    CHECK_EQ(kGmKnuckles, drills::canonicalBestFighter(kGmKnuckles));
+    CHECK_EQ(55, drills::canonicalBestFighter(55));
+    CHECK_EQ(-1, drills::canonicalBestFighter(-1));
+    CHECK_EQ(-1, drills::canonicalBestFighter(56));
+    CHECK_EQ(-1, drills::canonicalBestFighter(255));
+
+    // All 42 P+ 3.2.1 CSS icon mappings (MuSelchkind -> gmCharacterKind).
+    struct IconExpect {
+        int icon;
+        int gmKind;
+    };
+    static const IconExpect kAll42[42] = {
+        {0x00, 0x00}, // Mario
+        {0x01, 0x01}, // Donkey Kong
+        {0x02, 0x02}, // Link
+        {0x03, 0x03}, // Samus
+        {0x04, 0x04}, // Zero Suit Samus
+        {0x05, 0x05}, // Yoshi
+        {0x06, 0x06}, // Kirby
+        {0x07, 0x07}, // Fox
+        {0x08, 0x08}, // Pikachu
+        {0x09, 0x09}, // Luigi
+        {0x0A, 0x0A}, // Captain Falcon
+        {0x0B, 0x0B}, // Ness
+        {0x0C, 0x0C}, // Bowser
+        {0x0D, 0x0D}, // Peach
+        {0x0E, 0x0E}, // Zelda
+        {0x0F, 0x0F}, // Sheik
+        {0x10, 0x10}, // Ice Climbers
+        {0x11, 0x13}, // Marth
+        {0x12, 0x14}, // Mr. Game & Watch
+        {0x13, 0x15}, // Falco
+        {0x14, 0x16}, // Ganondorf
+        {0x15, 0x17}, // Wario
+        {0x16, 0x18}, // Meta Knight
+        {0x17, 0x19}, // Pit
+        {0x18, 0x1A}, // Olimar
+        {0x19, 0x1B}, // Lucas
+        {0x1A, 0x1C}, // Diddy Kong
+        {0x1F, 0x23}, // Dedede
+        {0x20, 0x24}, // Lucario
+        {0x21, 0x25}, // Ike
+        {0x22, 0x26}, // R.O.B.
+        {0x23, 0x27}, // Jigglypuff
+        {0x24, 0x28}, // Toon Link
+        {0x25, 0x29}, // Wolf
+        {0x26, 0x2A}, // Snake
+        {0x27, 0x2B}, // Sonic
+        {0x2A, 0x1E}, // Charizard
+        {0x2B, 0x20}, // Squirtle
+        {0x2C, 0x22}, // Ivysaur
+        {0x2D, 0x32}, // Roy
+        {0x2E, 0x33}, // Mewtwo
+        {0x30, 0x35}  // Knuckles
+    };
+    bool seenGm[drills::kPerCharBestFighters];
+    memset(seenGm, 0, sizeof(seenGm));
+    for (int i = 0; i < 42; i++)
+    {
+        int got = drills::cssIconToGmKind(kAll42[i].icon);
+        CHECK_EQ(kAll42[i].gmKind, got);
+        int canon = drills::canonicalBestFighter(got);
+        REQUIRE(canon >= 0 && canon < drills::kPerCharBestFighters);
+        CHECK(!seenGm[canon]);
+        seenGm[canon] = true;
+    }
+
+    // Empty (0x28), Random (0x29), unused gaps, and out-of-range icons -> -1.
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x28));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x29));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x1B));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x1C));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x1D));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x1E));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x2F));
+    CHECK_EQ(-1, drills::cssIconToGmKind(-1));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0x31));
+    CHECK_EQ(-1, drills::cssIconToGmKind(0xFF));
+}
+
+TEST(per_char_bests, css_pill_mode_for_every_mode_and_scenario)
+{
+    // Training Lab (General Lab)
+    drills::CssPillMode lab = drills::cssPillModeFor(drills::kDrillNone, 0);
+    CHECK(lab.visible);
+    CHECK(strcmp(lab.label, "Max Combos") == 0);
+    CHECK_EQ(static_cast<int>(drills::kBestSlotMaxCombo), lab.slot);
+
+    // Combo Lab scenario
+    drills::CssPillMode combo = drills::cssPillModeFor(drills::kDrillNone, extra::kScenarioComboLab);
+    CHECK(combo.visible);
+    CHECK(strcmp(combo.label, "Max Combos") == 0);
+    CHECK_EQ(static_cast<int>(drills::kBestSlotMaxCombo), combo.slot);
+
+    // Break the Targets
+    drills::CssPillMode btt = drills::cssPillModeFor(drills::kDrillComboBreakRush, 0);
+    CHECK(btt.visible);
+    CHECK(strcmp(btt.label, "Personal Best") == 0);
+    CHECK_EQ(static_cast<int>(drills::kBestSlotBreakTargets), btt.slot);
+
+    // Shield Pressure / OoS must hide the silver pill cleanly
+    drills::CssPillMode sp = drills::cssPillModeFor(drills::kDrillNone, extra::kScenarioShieldPressure);
+    CHECK(!sp.visible);
+    CHECK_EQ(-1, sp.slot);
+
+    // All 15 streak drills (1..15)
+    for (u8 d = drills::kDrillLedgedash; d <= drills::kDrillSnakeRecovery; d++)
+    {
+        drills::CssPillMode pm = drills::cssPillModeFor(d, 0);
+        CHECK(pm.visible);
+        CHECK(strcmp(pm.label, "Best Streak") == 0);
+        CHECK_EQ(static_cast<int>(d), pm.slot);
+    }
+
+    // Techchase + Edgeguard + all 5 pass/fail scenarios
+    struct ScenPill {
+        u8 preset;
+        int expectedSlot;
+    };
+    static const ScenPill kScens[7] = {
+        {extra::kScenarioTechchase, drills::kBestSlotTechchase},
+        {extra::kScenarioEdgeguard, drills::kBestSlotEdgeguard},
+        {extra::kScenarioShieldDrop, drills::kBestSlotShieldDrop},
+        {extra::kScenarioLedgetech, drills::kBestSlotLedgetech},
+        {extra::kScenarioSlideOff, drills::kBestSlotSlideOff},
+        {extra::kScenarioGrabEscape, drills::kBestSlotGrabDefense},
+        {extra::kScenarioMultiHitSdi, drills::kBestSlotMultiHitSdi}
+    };
+    for (int i = 0; i < 7; i++)
+    {
+        drills::CssPillMode pm = drills::cssPillModeFor(drills::kDrillNone, kScens[i].preset);
+        CHECK(pm.visible);
+        CHECK(strcmp(pm.label, "Best Streak") == 0);
+        CHECK_EQ(kScens[i].expectedSlot, pm.slot);
+    }
+
+    // Invalid scenario ID hides pill
+    drills::CssPillMode inv = drills::cssPillModeFor(drills::kDrillNone, extra::kScenarioCount);
+    CHECK(!inv.visible);
+    CHECK_EQ(-1, inv.slot);
+}
+
+TEST(per_char_bests, fox_vs_ganondorf_isolation_overall_max_and_reset)
+{
+    drills::Session sess;
+    memset(&sess, 0, sizeof(sess));
+    sess.magic = drills::kSessionMagic;
+    sess.version = drills::kSessionVersion;
+
+    drills::PerCharBests table;
+    drills::initPerCharBests(table);
+    drills::setPerCharBests(sess, &table);
+
+    // Fox records Wavedash 12; Ganondorf records 5.
+    CHECK_EQ(12u, drills::recordPerCharBest(&sess, drills::kDrillWavedash, kGmFox, 12));
+    CHECK_EQ(5u, drills::recordPerCharBest(&sess, drills::kDrillWavedash, kGmGanondorf, 5));
+    CHECK_EQ(12u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmFox));
+    CHECK_EQ(5u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmGanondorf));
+    CHECK_EQ(0u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmMario));
+    CHECK_EQ(12u, sess.best[drills::kDrillWavedash]);
+    CHECK_EQ(12u, drills::getOverallBest(&sess, drills::kDrillWavedash));
+
+    // Lower attempt does not regress Fox's PB.
+    CHECK_EQ(12u, drills::recordPerCharBest(&sess, drills::kDrillWavedash, kGmFox, 7));
+    CHECK_EQ(12u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmFox));
+
+    // Ganondorf surpasses Fox (18): overall max updates to 18 while Fox stays 12.
+    CHECK_EQ(18u, drills::recordPerCharBest(&sess, drills::kDrillWavedash, kGmGanondorf, 18));
+    CHECK_EQ(18u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmGanondorf));
+    CHECK_EQ(12u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmFox));
+    CHECK_EQ(18u, sess.best[drills::kDrillWavedash]);
+    CHECK_EQ(18u, drills::getOverallBest(&sess, drills::kDrillWavedash));
+
+    // Nana (0x12) folds cleanly into Ice Climbers (0x10).
+    CHECK_EQ(9u, drills::recordPerCharBest(&sess, drills::kBestSlotMaxCombo, kGmNana, 9));
+    CHECK_EQ(9u, drills::getPerCharBest(&sess, drills::kBestSlotMaxCombo, kGmIceClimbers));
+    CHECK_EQ(9u, drills::getPerCharBest(&sess, drills::kBestSlotMaxCombo, kGmNana));
+
+    // Reset clears both global and per-character tables and flags resetBestsPending.
+    drills::resetAllBests(&sess);
+    CHECK_EQ(1u, sess.resetBestsPending);
+    CHECK_EQ(0u, sess.best[drills::kDrillWavedash]);
+    CHECK_EQ(0u, sess.best[drills::kBestSlotMaxCombo]);
+    CHECK_EQ(0u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmFox));
+    CHECK_EQ(0u, drills::getPerCharBest(&sess, drills::kDrillWavedash, kGmGanondorf));
+    CHECK_EQ(0u, drills::getPerCharBest(&sess, drills::kBestSlotMaxCombo, kGmIceClimbers));
+    CHECK_EQ(drills::perCharChecksum(NULL), drills::perCharChecksum(&table));
+}
+
+TEST(per_char_bests, v2_sd_persistence_v1_upgrade_newer_guard_and_reset_and_save)
+{
+    // 1. Fresh boot -> record per-character PBs -> save writes v2 (3688 B) -> reboot restores both.
+    drills::Session& s = bootMenu();
+    REQUIRE(drills::perCharBestsOf(&s) != NULL);
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+
+    drills::recordPerCharBest(&s, drills::kDrillWavedash, kGmFox, 14);
+    drills::recordPerCharBest(&s, drills::kDrillWavedash, kGmGanondorf, 6);
+    drills::recordPerCharBest(&s, drills::kBestSlotMaxCombo, kGmFox, 11);
+    returnFromMatch();
+    REQUIRE(host::card::has(kFileA));
+    const storage::FileHeader* hA = reinterpret_cast<const storage::FileHeader*>(host::card::data(kFileA));
+    CHECK_EQ(2u, hA->format);
+    CHECK_EQ(1u, hA->sequence);
+    CHECK_EQ(static_cast<u32>(kHeadV2 + 64u + drills::kPerCharBestPayloadBytes), hA->size);
+    CHECK_EQ(storage::kOk, storage::checkHeader(host::card::data(kFileA), hA->size, kBestsMagic, 2, true));
+
+    // Unchanged return must NOT write again.
+    int writes = host::card::writes();
+    returnFromMatch();
+    CHECK_EQ(writes, host::card::writes());
+
+    // Reboot restores per-character and global bests accurately.
+    drills::Session& s2 = bootMenu();
+    CHECK_EQ(14u, drills::getPerCharBest(&s2, drills::kDrillWavedash, kGmFox));
+    CHECK_EQ(6u, drills::getPerCharBest(&s2, drills::kDrillWavedash, kGmGanondorf));
+    CHECK_EQ(0u, drills::getPerCharBest(&s2, drills::kDrillWavedash, kGmMario));
+    CHECK_EQ(11u, drills::getPerCharBest(&s2, drills::kBestSlotMaxCombo, kGmFox));
+    CHECK_EQ(14u, s2.best[drills::kDrillWavedash]);
+    CHECK_EQ(11u, s2.best[drills::kBestSlotMaxCombo]);
+
+    // 2. Per-char-only change (Mario 4 < overall 14): Session::best[] unchanged, MUST still save v2!
+    drills::recordPerCharBest(&s2, drills::kDrillWavedash, kGmMario, 4);
+    CHECK_EQ(14u, s2.best[drills::kDrillWavedash]);
+    writes = host::card::writes();
+    returnFromMatch();
+    CHECK_EQ(writes + 1, host::card::writes());
+    REQUIRE(host::card::has(kFileB));
+
+    drills::Session& s3 = bootMenu();
+    CHECK_EQ(4u, drills::getPerCharBest(&s3, drills::kDrillWavedash, kGmMario));
+    CHECK_EQ(14u, drills::getPerCharBest(&s3, drills::kDrillWavedash, kGmFox));
+
+    // 3. resetAndSave() on locked card keeps resetBestsPending=1 after write fails; unlocked flushes zeroed v2.
+    host::card::setLocked(true);
+    menu::bests::resetAndSave(s3);
+    for (int i = 0; i < 4; i++)
+    {
+        menu::bests::update();
+    }
+    CHECK_EQ(1u, s3.resetBestsPending);
+    CHECK_EQ(0u, s3.best[drills::kDrillWavedash]);
+    CHECK_EQ(0u, drills::getPerCharBest(&s3, drills::kDrillWavedash, kGmFox));
+    CHECK_LOG("bests: save to bests-a.bin failed");
+
+    host::card::setLocked(false);
+    returnFromMatch();
+    CHECK_EQ(0u, s3.resetBestsPending);
+
+    drills::Session& s4 = bootMenu();
+    CHECK_EQ(0u, s4.best[drills::kDrillWavedash]);
+    CHECK_EQ(0u, drills::getPerCharBest(&s4, drills::kDrillWavedash, kGmFox));
+    CHECK_EQ(0u, drills::getPerCharBest(&s4, drills::kBestSlotMaxCombo, kGmFox));
+
+    // Direct unlocked resetAndSave() returns false when busy, and true when idle.
+    drills::recordPerCharBest(&s4, drills::kDrillLCancel, kGmFox, 17);
+    host::card::setDelay(5);
+    menu::bests::save(s4);
+    CHECK(!menu::bests::resetAndSave(s4)); // busy: another write in flight
+    CHECK_EQ(1u, s4.resetBestsPending);
+    for (int i = 0; i < 16; i++)
+    {
+        menu::bests::update();
+    }
+    // Previous non-reset write finished without clearing resetBestsPending!
+    CHECK_EQ(1u, s4.resetBestsPending);
+    host::card::setDelay(0);
+    CHECK(menu::bests::resetAndSave(s4));
+    for (int i = 0; i < 4; i++)
+    {
+        menu::bests::update();
+    }
+    CHECK_EQ(0u, s4.resetBestsPending);
+    drills::Session& s5 = bootMenu();
+    CHECK_EQ(0u, s5.best[drills::kDrillLCancel]);
+    CHECK_EQ(0u, drills::getPerCharBest(&s5, drills::kDrillLCancel, kGmFox));
+    menu::bests::detach();
+
+    // 4. Backward-compatible format v1 read + clean v2 upgrade.
+    host::card::remove(kFileA);
+    host::card::remove(kFileB);
+    u8 v1[128];
+    memset(v1, 0, sizeof(v1));
+    storage::FileHeader* vh = reinterpret_cast<storage::FileHeader*>(v1);
+    u16* v1Head = reinterpret_cast<u16*>(v1 + sizeof(storage::FileHeader));
+    u16* v1Best = reinterpret_cast<u16*>(v1 + kHeadV1);
+    vh->magic = kBestsMagic;
+    vh->format = 1;
+    vh->headerSize = sizeof(storage::FileHeader);
+    vh->sequence = 5;
+    v1Head[0] = drills::kBestSlots;
+    v1Head[1] = 1;
+    v1Best[drills::kDrillLCancel] = 20;
+    vh->size = kHeadV1 + drills::kBestSlots * sizeof(u16);
+    vh->checksum = storage::checksum(v1 + storage::kChecksumFrom, vh->size - storage::kChecksumFrom);
+    host::card::put(kFileA, v1, vh->size);
+
+    drills::Session& s6 = bootMenu();
+    CHECK_EQ(0u, s6.cardNewer);
+    CHECK_EQ(20u, s6.best[drills::kDrillLCancel]);
+    CHECK_EQ(0u, drills::getPerCharBest(&s6, drills::kDrillLCancel, kGmFox));
+    // Unchanged v1 boot does not write needlessly.
+    writes = host::card::writes();
+    returnFromMatch();
+    CHECK_EQ(writes, host::card::writes());
+    // Recording a per-char PB upgrades cleanly to v2 in slot B while keeping overall 20.
+    drills::recordPerCharBest(&s6, drills::kDrillLCancel, kGmFox, 9);
+    returnFromMatch();
+    REQUIRE(host::card::has(kFileB));
+    const storage::FileHeader* hB = reinterpret_cast<const storage::FileHeader*>(host::card::data(kFileB));
+    CHECK_EQ(2u, hB->format);
+    CHECK_EQ(6u, hB->sequence);
+    drills::Session& s7 = bootMenu();
+    CHECK_EQ(20u, s7.best[drills::kDrillLCancel]);
+    CHECK_EQ(9u, drills::getPerCharBest(&s7, drills::kDrillLCancel, kGmFox));
+    menu::bests::detach();
+
+    // 5. Format v3 (> 2) must NEVER be clobbered by save() or resetAndSave().
+    host::card::remove(kFileA);
+    host::card::remove(kFileB);
+    vh->format = 3;
+    vh->sequence = 42;
+    vh->checksum = storage::checksum(v1 + storage::kChecksumFrom, vh->size - storage::kChecksumFrom);
+    host::card::put(kFileA, v1, vh->size);
+
+    drills::Session& s8 = bootMenu();
+    CHECK_EQ(1u, s8.cardNewer);
+    writes = host::card::writes();
+    drills::recordPerCharBest(&s8, drills::kDrillWavedash, kGmFox, 30);
+    returnFromMatch();
+    CHECK_EQ(writes, host::card::writes());
+    CHECK(!host::card::has(kFileB));
+    CHECK(!menu::bests::resetAndSave(s8));
+    CHECK_EQ(writes, host::card::writes());
+    CHECK(!host::card::has(kFileB));
+    menu::bests::detach();
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+}
+
+TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_fail)
+{
+    drills::Session sess;
+    memset(&sess, 0, sizeof(sess));
+    sess.magic = drills::kSessionMagic;
+    sess.version = drills::kSessionVersion;
+    drills::PerCharBests table;
+    drills::initPerCharBests(table);
+    drills::setPerCharBests(sess, &table);
+
+    extra::StageGeometry geom = makeBattlefieldGeom();
+    main::Settings settings;
+    memset(&settings, 0, sizeof(settings));
+    extra::ScenarioState st;
+    extra::ScenarioStepAction act;
+
+    // --- 1. Edgeguard: KO clears increment streak & flush PB; safe landing and P1 SD reset streak ---
+    extra::scenarioStateInit(st);
+    extra::ScenarioConfig egCfg = makeScenarioCfg(extra::kScenarioEdgeguard);
+    extra::ScenarioStepInput in = makeNeutralInput(geom);
+    stepAndSync(st, egCfg, in, settings, &sess, kGmFox, act);
+    CHECK_EQ(static_cast<u8>(extra::kScenarioEdgeguard), st.activePreset);
+    CHECK_EQ(0u, st.scenarioStreak);
+    CHECK_EQ(0u, st.scenarioBest);
+
+    // 3 KO clears in a row for Fox
+    for (int k = 1; k <= 3; k++)
+    {
+        CHECK(extra::scenarioRecordEdgeguardResult(st, true));
+        extra::scenarioFlushPerCharBests(st, extra::kScenarioEdgeguard, &sess, kGmFox);
+        CHECK_EQ(static_cast<u16>(k), st.scenarioStreak);
+        CHECK_EQ(static_cast<u16>(k), st.scenarioBest);
+    }
+    CHECK_EQ(3u, drills::getPerCharBest(&sess, drills::kBestSlotEdgeguard, kGmFox));
+    CHECK_EQ(3u, sess.best[drills::kBestSlotEdgeguard]);
+
+    // Safe landing breaks streak, keeps PB = 3
+    CHECK(!extra::scenarioRecordEdgeguardResult(st, false));
+    CHECK_EQ(0u, st.scenarioStreak);
+    CHECK_EQ(3u, st.scenarioBest);
+
+    // 1 KO clear -> streak 1, then P1 SD (hmnOutOfPlay) triggers reset -> streak back to 0
+    CHECK(!extra::scenarioRecordEdgeguardResult(st, true));
+    CHECK_EQ(1u, st.scenarioStreak);
+    in = makeNeutralInput(geom);
+    in.hmnOutOfPlay = true;
+    stepAndSync(st, egCfg, in, settings, &sess, kGmFox, act);
+    CHECK_EQ(0u, st.scenarioStreak);
+    CHECK_EQ(3u, st.scenarioBest);
+
+    // Swap P1 Fox -> Ganondorf: flush Fox, load Ganondorf (starts clean at 0)
+    extra::scenarioFlushPerCharBests(st, st.activePreset, &sess, kGmFox);
+    extra::scenarioLoadPerCharBests(st, st.activePreset, &sess, kGmGanondorf);
+    CHECK_EQ(0u, st.scenarioStreak);
+    CHECK_EQ(0u, st.scenarioBest);
+    CHECK_EQ(3u, drills::getPerCharBest(&sess, drills::kBestSlotEdgeguard, kGmFox));
+    CHECK_EQ(0u, drills::getPerCharBest(&sess, drills::kBestSlotEdgeguard, kGmGanondorf));
+
+    // --- 2. All 5 pass/fail scenarios: Shield Drop, Ledgetech, Slide-Off, Grab Defense, Multi-Hit SDI ---
+    static const u8 kFive[5] = {
+        extra::kScenarioShieldDrop,
+        extra::kScenarioLedgetech,
+        extra::kScenarioSlideOff,
+        extra::kScenarioGrabEscape,
+        extra::kScenarioMultiHitSdi
+    };
+    for (int idx = 0; idx < 5; idx++)
+    {
+        u8 p = kFive[idx];
+        int slot = drills::scenarioBestSlot(p);
+        REQUIRE(slot >= drills::kBestSlotShieldDrop && slot <= drills::kBestSlotMultiHitSdi);
+
+        extra::scenarioStateInit(st);
+        extra::ScenarioConfig cfg = makeScenarioCfg(p);
+        in = makeNeutralInput(geom);
+        // Frame 0: enters scenario and triggers initial warp (resetCount 0 -> 1).
+        stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+        CHECK_EQ(p, st.activePreset);
+        CHECK_EQ(1u, st.resetCount);
+        CHECK_EQ(0u, st.scenarioStreak);
+        CHECK_EQ(0u, st.scenarioBest);
+
+        // Two consecutive passes followed by auto-reset (must build streak 1 -> 2, NOT reset on pass auto-reset!).
+        for (int rep = 1; rep <= 2; rep++)
+        {
+            u32 startReset = st.resetCount;
+            if (p == extra::kScenarioShieldDrop)
+            {
+                in = makeNeutralInput(geom);
+                in.hmnStatus = 0x1B; // Guard
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnStatus = 0x72; // Pass
+                in.hmnEnteredPass = true;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                // Land on floor so grace countdown runs to auto-reset.
+                in = makeNeutralInput(geom);
+                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                {
+                    stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                }
+            }
+            else if (p == extra::kScenarioLedgetech)
+            {
+                in = makeNeutralInput(geom);
+                in.hmnStatus = 0x62; // PassiveWall
+                in.hmnAir = true;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in = makeNeutralInput(geom);
+                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                {
+                    stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                }
+            }
+            else if (p == extra::kScenarioSlideOff)
+            {
+                in = makeNeutralInput(geom);
+                in.hmnAir = false;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnAir = true;
+                in.hmnStatus = 0x45; // DamageFly
+                in.hmnHitstun = 15;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in = makeNeutralInput(geom);
+                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                {
+                    stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                }
+            }
+            else if (p == extra::kScenarioGrabEscape)
+            {
+                in = makeNeutralInput(geom);
+                in.hmnStatus = 0x3E; // CaptureWait
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnStatus = 0x40; // CaptureCut
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in = makeNeutralInput(geom);
+                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                {
+                    stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                }
+            }
+            else if (p == extra::kScenarioMultiHitSdi)
+            {
+                in = makeNeutralInput(geom);
+                in.hmnHitlag = 4;
+                in.hmnDamageHitlag = true;
+                in.hmnHitstun = 10;
+                in.hmnActionable = false;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnX += 3.0f;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnHitlag = 0;
+                in.hmnDamageHitlag = false;
+                in.hmnHitstun = 0;
+                in.hmnActionable = true;
+                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                {
+                    stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                }
+            }
+            CHECK_EQ(startReset + 1u, st.resetCount);
+            CHECK_EQ(static_cast<u16>(rep), st.scenarioStreak);
+            CHECK_EQ(static_cast<u16>(rep), st.scenarioBest);
+            CHECK_EQ(static_cast<u16>(rep), drills::getPerCharBest(&sess, slot, kGmFox));
+            CHECK_EQ(0u, drills::getPerCharBest(&sess, slot, kGmGanondorf));
+        }
+
+        // Fail rep 3 (out-of-play reset without passing) resets scenarioStreak -> 0, preserves PB = 2.
+        u32 beforeFail = st.resetCount;
+        in = makeNeutralInput(geom);
+        in.hmnOutOfPlay = true;
+        stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+        CHECK_EQ(beforeFail + 1u, st.resetCount);
+        CHECK_EQ(0u, st.scenarioStreak);
+        CHECK_EQ(2u, st.scenarioBest);
+        CHECK_EQ(2u, drills::getPerCharBest(&sess, slot, kGmFox));
+        CHECK_EQ(2u, sess.best[slot]);
+    }
+}

@@ -120,6 +120,9 @@ namespace main {
         const char* (*submenuSummary)(u8 targetPageId, char* buf, u32 cap);
         // Native Wii GX Credits modal (extra/credits_modal.h).
         u32 (*creditsHook)(u32 op, const MenuPad* pad);
+        // Ledgedash HUD (main/ui/ledgedash_hud.cpp, linked in extra).
+        // draw == false: returns visible cell count (0 if hidden); draw == true: draws HUD.
+        int (*ledgeHud)(bool draw);
     };
 
     enum CreditsOp {
@@ -341,5 +344,7 @@ namespace main {
     float extraOsdTopStartY(bool isTopRight);
     // In-match Credits modal single-entrypoint dispatch (0 when extra absent).
     u32 extraCredits(u32 op, const MenuPad* pad = NULL);
+    // Ledgedash HUD (linked in extra): draw == false returns visible cells (0 if hidden).
+    int extraLedgeHud(bool draw);
 }
 }

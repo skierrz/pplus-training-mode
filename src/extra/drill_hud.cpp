@@ -42,6 +42,7 @@
 #include "shared/game/pad_bits.h"
 #include "shared/interface.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/ui_icons.h"
 
 namespace tm {
@@ -1003,7 +1004,8 @@ namespace extra {
 
         u8 id = (s_rt.sess && isValidSkillDrill(s_rt.sess->drill)) ? s_rt.sess->drill
                                                                    : static_cast<u8>(drills::kDrillNone);
-        drillHudInit(s_rt.st, id, id ? s_rt.sess->best[id] : 0u);
+        u16 best = id ? drills::getPerCharBest(s_rt.sess, id, drills::liveHumanGmKind()) : 0u;
+        drillHudInit(s_rt.st, id, best);
         drillPracticeSetActiveDrill(id);
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         pm->activeDrill = id;
@@ -1027,7 +1029,7 @@ namespace extra {
         unpauseIfNeeded(s_rt);
         comboBreakRushSetActive(kRushOff);
         resetMotionState(s_rt, true);
-        u16 best = (s_rt.sess != NULL && drillId < drills::kBestSlots) ? s_rt.sess->best[drillId] : 0u;
+        u16 best = drills::getPerCharBest(s_rt.sess, drillId, drills::liveHumanGmKind());
         drillHudInit(s_rt.st, drillId, best);
         drillPracticeSetActiveDrill(drillId);
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
@@ -1095,6 +1097,13 @@ namespace extra {
         {
             syncDebug();
             return;
+        }
+        int gmKind = drills::liveHumanGmKind();
+        if (s_rt.sess != NULL && s_rt.sess->resetBestsPending != 0u && st.sessionBest > 0u
+            && drills::getPerCharBest(s_rt.sess, d, gmKind) == 0u)
+        {
+            st.sessionBest = 0u;
+            st.newBest = 0u;
         }
         int slot = -1;
         for (int i = 0; i < game::kMaxTracked; i++)
@@ -1206,8 +1215,7 @@ namespace extra {
         }
         if (saveBest && s_rt.sess)
         {
-            u16 m = drills::betterBest(d, s_rt.sess->best[d], st.sessionBest);
-            s_rt.sess->best[d] = m;
+            u16 m = drills::recordPerCharBest(s_rt.sess, d, gmKind, st.sessionBest);
             st.sessionBest = m;
         }
         syncDebug();
@@ -1532,6 +1540,35 @@ namespace extra {
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         pm->activeDrill = static_cast<u8>(drills::kDrillNone);
         pm->mode = static_cast<u8>(kDrillModeFree);
+        syncDebug();
+    }
+
+    void drillHudPrepareSwap()
+    {
+        if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
+        {
+            return;
+        }
+        Runtime& s_rt = *s_rtPtr;
+        if (s_rt.sess != NULL && s_rt.st.sessionBest > 0u)
+        {
+            drills::recordPerCharBest(s_rt.sess, s_rt.st.activeDrill, drills::liveHumanGmKind(), s_rt.st.sessionBest);
+        }
+    }
+
+    void drillHudOnFighterSwap()
+    {
+        if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
+        {
+            return;
+        }
+        Runtime& s_rt = *s_rtPtr;
+        u8 d = s_rt.st.activeDrill;
+        u8 mode = s_rt.st.mode;
+        u16 newBest = drills::getPerCharBest(s_rt.sess, d, drills::liveHumanGmKind());
+        drillHudInitMode(s_rt.st, d, newBest, mode);
+        s_rt.synced = 0;
+        resetMotionState(s_rt, false);
         syncDebug();
     }
 }

@@ -53,6 +53,7 @@
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
+#include "main/ui/ledgedash_hud.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/game/scene.h"
@@ -300,6 +301,16 @@ namespace extra {
         return optionDesc(pageId, row);
     }
 
+    static int onLedgeHud(bool draw)
+    {
+        if (draw)
+        {
+            ui::drawLedgedashHud();
+            return 1;
+        }
+        return ui::ledgedashHudVisible() ? ui::ledgedashCells() : 0;
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -312,7 +323,8 @@ namespace extra {
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         reversalSlotsPick, psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
-        osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook
+        osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
+        onLedgeHud
     };
 
     static bool attach(iface::Interface* iface)

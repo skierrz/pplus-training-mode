@@ -449,6 +449,7 @@ namespace ui {
     {
         memset(&s_anim, 0, sizeof(s_anim));
         memset(&state, 0, sizeof(state));
+        pages::clearResetDataConfirm();
         g_showInactiveRows = false;
         s_scratch[kShowInactiveScratchOffset] = 0;
         state.openStart = true;
@@ -1024,6 +1025,10 @@ namespace ui {
         }
 
         u8 pageId = state.stack[state.depth];
+        if (pageId != pages::P_RESET_DATA || in.up != 0 || in.down != 0 || in.b)
+        {
+            pages::clearResetDataConfirm();
+        }
         s_allowShowInactive = allowShowInactive(def, pageId);
         const Page& p = pageAt(def, pageId);
         u8& cur = state.cursor[pageId];

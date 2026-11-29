@@ -247,7 +247,7 @@ def _run_all(emu, results, failures):
     emu.press(0, ["L", "R"], frames=4, after=10)
     DT.wait_count(emu, "L+R from Ledgedash CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
     emu.advance(8)
-    _arm_row(emu, "Quick Start", 0, expect_rebuild=True)
+    _arm_row(emu, "All Modes", 0, expect_rebuild=True)
     rule = nav.select_rule(emu)
     p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
     _check(

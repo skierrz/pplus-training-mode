@@ -40,10 +40,25 @@ namespace drills {
         kDrillIdCount = 18
     };
 
+    // Additional stable slots in Session::best[32] / PerCharBests::val[32][56]
+    // for scored scenarios and Training Lab / Combo Lab Max Combo.
+    enum BestSlot {
+        kBestSlotTechchase = 16,
+        kBestSlotBreakTargets = 17,
+        kBestSlotMaxCombo = 18,
+        kBestSlotEdgeguard = 19,
+        kBestSlotShieldDrop = 20,
+        kBestSlotLedgetech = 21,
+        kBestSlotSlideOff = 22,
+        kBestSlotGrabDefense = 23,
+        kBestSlotMultiHitSdi = 24,
+        kBestSlotUsedCount = 25
+    };
+
     enum {
         kSessionMagic = 0x544D444C, // "TMDL"
-        kSessionVersion = 5,        // 2: drill hand-over and bests; 3: sixteen bests; 4: 32; 5: card state
-        kSessionSize = 88,
+        kSessionVersion = 6,        // 2..5: drill/best/card; 6: perCharPtr + perCharCardSum + resetBestsPending
+        kSessionSize = 100,
         kSessionOffset = block::kDrillSession,
         kBestSlots = 32
     };
@@ -61,10 +76,15 @@ namespace drills {
         u8 cardNewer;       // 1: newest bests file on the card is a newer format (no writes this session)
         u8 pendingScenario; // extra::ScenarioId (1..10) armed from boot menu; 0 = none
         u8 matchRan;        // 1: a Training match ran; auto-reopen boot menu on return to CSS
-        // Session best score per DrillId (0: none yet; higher is better).
+        // Session overall best score per slot (0: none yet; higher is better).
+        // Kept as max across fighters so legacy readers and summary cards always work.
         u16 best[kBestSlots];
-        u32 cardSequence; // of the newest bests file on the card (0: none)
-        u32 cardSum;      // checksum of best[] as the card holds it
+        u32 cardSequence;      // of the newest bests file on the card (0: none)
+        u32 cardSum;           // checksum of best[] as the card holds it
+        u32 perCharPtr;        // Wii: 32-bit pointer to PerCharBests in Heaps::Network (0 if unallocated)
+        u32 perCharCardSum;    // checksum of PerCharBests::val[][] as the card holds it
+        u8 resetBestsPending;  // 1: mid-match Reset Personal Bests requested; menu flushes zeroed v2 save
+        u8 pad[3];
     };
     TM_STATIC_ASSERT(sizeof(Session) == kSessionSize, tm_drill_session_size);
     TM_STATIC_ASSERT(offsetof(Session, cardNewer) == 13, tm_drill_session_card_newer_offset);
@@ -73,8 +93,11 @@ namespace drills {
     TM_STATIC_ASSERT(offsetof(Session, best) == 16, tm_drill_session_best_offset);
     TM_STATIC_ASSERT(offsetof(Session, cardSequence) == 80, tm_drill_session_card_seq_offset);
     TM_STATIC_ASSERT(offsetof(Session, cardSum) == 84, tm_drill_session_card_sum_offset);
+    TM_STATIC_ASSERT(offsetof(Session, perCharPtr) == 88, tm_drill_session_per_char_ptr_offset);
+    TM_STATIC_ASSERT(offsetof(Session, perCharCardSum) == 92, tm_drill_session_per_char_sum_offset);
+    TM_STATIC_ASSERT(offsetof(Session, resetBestsPending) == 96, tm_drill_session_reset_bests_offset);
     TM_STATIC_ASSERT(kSessionOffset + kSessionSize <= block::kDrillSessionEnd, tm_drill_session_in_its_range);
-    TM_STATIC_ASSERT(kDrillIdCount <= kBestSlots, tm_drill_bests_fit);
+    TM_STATIC_ASSERT(kBestSlotUsedCount <= kBestSlots, tm_drill_bests_fit);
 
     // Higher is better; 0 is "none yet".
     inline u16 betterBest(int id, u16 a, u16 b)

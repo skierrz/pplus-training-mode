@@ -15,11 +15,15 @@
 #include "main/ui/osd.h"
 #include "main/ui/osd_place.h"
 #include "main/ui/style.h"
+#include "menu/bests_file.h"
+#include "menu/game/select.h"
 #include "menu/services.h"
+#include "menu/session.h"
 #include "menu/sound.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_map.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 
 namespace tm {
 namespace menu {
@@ -60,8 +64,9 @@ namespace osdQuick {
     static const char* const kTiming[] = {"Off", "All", "L-Cancel", "Wavedash", "Actionable"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
 
-    enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3 };
+    enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3, kKindAction = 4 };
     enum DataSrc { kSrcOsd = 0, kSrcDisplay = 1, kSrcGeneral = 2, kSrcTechOsd = 3, kSrcNone = 4 };
+    enum QuickView { kViewMain = 0, kViewAllOsds = 1, kViewResetData = 2, kViewCount = 3 };
 
     struct QuickRow {
         const char* name;
@@ -77,7 +82,7 @@ namespace osdQuick {
 #define TM_DOFF(f) static_cast<u8>(offsetof(DisplaySettings, f))
 #define TM_GOFF(f) static_cast<u8>(offsetof(GeneralSettings, f))
 
-    // Tight 9-row Quick Setup + All OSDs sub-view (zero scrolling on main open).
+    // Quick Setup main view (9 daily controls + Reset Data tucked at the very bottom).
     static const QuickRow kMainRows[] = {
         {"OSD Preset",          kKindChoice, kSrcOsd,     TM_QOFF(preset),        0, main::kOsdPresetCount - 1,      kPresets},
         {"OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kPositions},
@@ -87,7 +92,8 @@ namespace osdQuick {
         {"Overhead Timing Bar", kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kTiming},
         {"Tech Sparkle",        kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kSparkle},
         {"Suggested OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              NULL},
-        {"All OSDs",            kKindSub,    kSrcNone,    0,                      0, 0,                              NULL}
+        {"All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              NULL},
+        {"Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              NULL}
     };
 
     static const QuickRow kSubRows[] = {
@@ -124,7 +130,20 @@ namespace osdQuick {
         "Floating timing bar above fighters.",
         "Visual flash on Frame-1 Wavedash or Short Hop.",
         "Auto-show relevant OSDs in drills without changing Lab OSDs.",
-        "Open all 20 individual OSDs, Max OSDs, and Tolerance."
+        "Open all 20 individual OSDs, Max OSDs, and Tolerance.",
+        "Reset Lab settings, Personal Bests, or all P+TMM data safely."
+    };
+
+    static const QuickRow kResetRows[] = {
+        {"Reset Settings",       kKindAction, kSrcNone, 0, 0, 0, NULL},
+        {"Reset Personal Bests", kKindAction, kSrcNone, 1, 0, 0, NULL},
+        {"Reset All P+TMM Data", kKindAction, kSrcNone, 2, 0, 0, NULL}
+    };
+
+    static const char* const kResetHelp[] = {
+        "Reset all Lab settings to defaults (keeps PBs & recordings).",
+        "Clear all per-character Personal Bests (keeps settings & recordings).",
+        "Reset settings and Personal Bests (exported recordings stay safe)."
     };
 #undef TM_QOFF
 #undef TM_DOFF
@@ -132,7 +151,8 @@ namespace osdQuick {
 
     enum {
         kMainCount = static_cast<int>(sizeof(kMainRows) / sizeof(kMainRows[0])),
-        kSubCount = static_cast<int>(sizeof(kSubRows) / sizeof(kSubRows[0]))
+        kSubCount = static_cast<int>(sizeof(kSubRows) / sizeof(kSubRows[0])),
+        kResetCount = static_cast<int>(sizeof(kResetRows) / sizeof(kResetRows[0]))
     };
 
     // Matches osd_menu.cpp::kToggleOffsets[20] (bits 0..18 in OsdSettings, bit 19 in techTrackerOsd).
@@ -435,7 +455,7 @@ namespace osdQuick {
     };
 
     static storage::Job s_job;
-    static u8 s_cardBuf[storage::kSettingsFileCap] __attribute__((aligned(32)));
+    static u8* s_cardBuf = NULL;
     static u8* s_writeBuf = NULL;
     static u32 s_cardSize = 0;
     static u32 s_cardSeq = 0;
@@ -451,11 +471,12 @@ namespace osdQuick {
     static u32 s_pendingSize = 0;
 
     static bool s_open = false;
-    static bool s_subView = false;
+    static u8 s_view = kViewMain;
+    static u8 s_resetArmed = 0; // 0 = idle, 1..3 = Reset Data row 0..2 armed for confirm
     static bool s_dirty = false;
     static u32 s_type = gfPadType::GCC;
-    static int s_cursor[2] = {0, 0};
-    static int s_scroll[2] = {0, 0};
+    static int s_cursor[kViewCount] = {0, 0, 0};
+    static int s_scroll[kViewCount] = {0, 0, 0};
     static Repeat s_rep[4];
     static QuickSetupData s_data;
     static OsdPresetsSettings s_osdPresets;
@@ -591,6 +612,36 @@ namespace osdQuick {
         return r;
     }
 
+#pragma dont_inline on
+    static void completeWrite(int result, int status, bool logFail)
+    {
+        if (result == storage::kOk && s_writeBuf != NULL)
+        {
+            s_cardSlot = s_pendingSlot;
+            s_cardSeq = s_pendingSeq;
+            s_cardSize = s_pendingSize;
+            s_hasCard = (s_cardBuf != NULL);
+            if (s_cardBuf != NULL)
+            {
+                memcpy(s_cardBuf, s_writeBuf, s_pendingSize);
+            }
+            storage::State* st = storage::blockState(services().settings());
+            if (st != NULL && st->magic == storage::kStateMagic)
+            {
+                st->slot = s_cardSlot;
+                st->sequence = s_cardSeq;
+            }
+            TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kNames[s_cardSlot], s_cardSeq, s_cardSize);
+        }
+        else if (logFail)
+        {
+            TM_LOG("osdquick: save failed (status %d)\n", status);
+        }
+        storage::freeWriteBuffer(s_writeBuf, result);
+        s_phase = kIdle;
+    }
+#pragma dont_inline reset
+
     static void finishPendingWrite()
     {
         if (s_phase == kIdle)
@@ -607,25 +658,10 @@ namespace osdQuick {
                                                                               : storage::kBusy;
         }
         if (r == storage::kBusy) s_jobStale = true;
-        if (r == storage::kOk && s_writeBuf != NULL)
-        {
-            s_cardSlot = s_pendingSlot;
-            s_cardSeq = s_pendingSeq;
-            s_cardSize = s_pendingSize;
-            s_hasCard = true;
-            memcpy(s_cardBuf, s_writeBuf, s_pendingSize);
-            storage::State* st = storage::blockState(services().settings());
-            if (st != NULL && st->magic == storage::kStateMagic)
-            {
-                st->slot = s_cardSlot;
-                st->sequence = s_cardSeq;
-            }
-            TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kNames[s_cardSlot], s_cardSeq, s_cardSize);
-        }
-        storage::freeWriteBuffer(s_writeBuf, r);
-        s_phase = kIdle;
+        completeWrite(r, status, false);
     }
 
+#pragma dont_inline on
     static void loadFromCardAndLive()
     {
         finishPendingWrite();
@@ -638,6 +674,10 @@ namespace osdQuick {
         s_newerOnCard = false;
         s_olderLayoutOnCard = false;
         s_statusNote = NULL;
+        if (s_cardBuf == NULL)
+        {
+            s_cardBuf = storage::allocWriteBuffer(storage::kSettingsFileCap);
+        }
 
         u8 tmp[storage::kSettingsFileCap];
         int results[2];
@@ -651,7 +691,7 @@ namespace osdQuick {
             if (usable && (best < 0 || storage::sequenceNewer(seqs[slot], seqs[best])))
             {
                 best = slot;
-                if (results[slot] == storage::kOk)
+                if (results[slot] == storage::kOk && s_cardBuf != NULL)
                 {
                     memcpy(s_cardBuf, tmp, sizes[slot]);
                     s_cardSize = sizes[slot];
@@ -667,7 +707,7 @@ namespace osdQuick {
             s_newerOnCard = true;
             s_statusNote = "Newer save on SD: read-only";
         }
-        else if (best >= 0 && results[best] == storage::kOk)
+        else if (best >= 0 && results[best] == storage::kOk && s_cardBuf != NULL)
         {
             const SettingsHead* head = reinterpret_cast<const SettingsHead*>(s_cardBuf + sizeof(FileHeader));
             if (head->layout > main::kSettingsVersion)
@@ -765,7 +805,8 @@ namespace osdQuick {
             TM_LOG("osdquick: not saved: %s\n", storage::resultText(storage::kNoMemory));
             return;
         }
-        if (!patchQuickSetupAreasInFile(s_hasCard ? s_cardBuf : NULL, s_hasCard ? s_cardSize : 0, s_data,
+        const u8* baseCard = (s_hasCard && s_cardBuf != NULL) ? s_cardBuf : NULL;
+        if (!patchQuickSetupAreasInFile(baseCard, baseCard != NULL ? s_cardSize : 0, s_data,
                                         s_writeBuf, storage::kSettingsFileCap, nextSeq, outSz))
         {
             storage::freeWriteBuffer(s_writeBuf, storage::kOk);
@@ -782,6 +823,7 @@ namespace osdQuick {
             s_phase = kIdle;
         }
     }
+#pragma dont_inline reset
 
     static int repeat(Repeat& r, bool down)
     {
@@ -795,10 +837,15 @@ namespace osdQuick {
 
     static const QuickRow* activeRows(int& outCount)
     {
-        if (s_subView)
+        if (s_view == kViewAllOsds)
         {
             outCount = kSubCount;
             return kSubRows;
+        }
+        if (s_view == kViewResetData)
+        {
+            outCount = kResetCount;
+            return kResetRows;
         }
         outCount = kMainCount;
         return kMainRows;
@@ -856,7 +903,7 @@ namespace osdQuick {
 
     static bool quickRowHighlighted(const QuickRow& r, u8 v)
     {
-        if (r.kind == kKindSub) return false;
+        if (r.kind == kKindSub || r.kind == kKindAction) return false;
         if (r.kind == kKindToggle) return v != 0;
         if (r.source == kSrcOsd)
         {
@@ -880,9 +927,10 @@ namespace osdQuick {
         s_slideDir = dir;
     }
 
+#pragma dont_inline on
     static void adjustRow(const QuickRow& r, int delta)
     {
-        if (r.kind == kKindSub) return;
+        if (r.kind == kKindSub || r.kind == kKindAction) return;
         if (s_newerOnCard || s_olderLayoutOnCard || !rowEnabled(r))
         {
             sound(game::kSoundError);
@@ -930,16 +978,77 @@ namespace osdQuick {
         s_anim.hasCursor = 0;
         sound(game::kSoundMove);
     }
+#pragma dont_inline reset
+
+#pragma dont_inline on
+    static void resetSettingsFromQuickSetup()
+    {
+        defaultQuickSetupData(s_data);
+        memset(&s_osdPresets, 0, sizeof(s_osdPresets));
+        s_hasCard = false;
+        s_cardSize = 0;
+        u8* block = services().settings();
+        if (block != NULL)
+        {
+            // Force match's settings loader to re-initialize all 17 areas from
+            // shipped defaults + the clean default file written below.
+            Settings* live = reinterpret_cast<Settings*>(block + block::kSettings);
+            live->magic = 0u;
+            storage::State* st = storage::blockState(block);
+            if (st != NULL)
+            {
+                st->magic = 0u;
+            }
+        }
+        s_dirty = true;
+        flushChanges();
+    }
+
+    static void handleResetAction(u8 idx)
+    {
+        if (s_resetArmed != static_cast<u8>(idx + 1u))
+        {
+            s_resetArmed = static_cast<u8>(idx + 1u);
+            s_statusNote = "Press again to confirm reset.";
+            sound(game::kSoundMove);
+            return;
+        }
+        s_resetArmed = 0;
+        if (idx == 0u && (s_newerOnCard || s_olderLayoutOnCard))
+        {
+            sound(game::kSoundError);
+            return;
+        }
+        if (idx != 1u && !s_newerOnCard && !s_olderLayoutOnCard)
+        {
+            resetSettingsFromQuickSetup();
+        }
+        if (idx != 0u)
+        {
+            bests::resetAndSave(session());
+            select::refreshPill();
+        }
+        static const char* const kNotes[3] = {
+            "Settings reset (PBs & recordings kept).",
+            "Personal Bests cleared (recordings kept).",
+            "Settings & Personal Bests reset."
+        };
+        s_statusNote = kNotes[idx < 3u ? idx : 2u];
+        TM_LOG("osdquick: reset action %u\n", static_cast<unsigned>(idx));
+        sound(game::kSoundConfirm);
+    }
+#pragma dont_inline reset
 
     void attach()
     {
         s_open = false;
-        s_subView = false;
+        s_view = kViewMain;
+        s_resetArmed = 0;
         s_dirty = false;
         s_phase = kIdle;
         s_jobStale = s_job.busy();
-        s_cursor[0] = s_cursor[1] = 0;
-        s_scroll[0] = s_scroll[1] = 0;
+        s_cursor[0] = s_cursor[1] = s_cursor[2] = 0;
+        s_scroll[0] = s_scroll[1] = s_scroll[2] = 0;
         memset(s_rep, 0, sizeof(s_rep));
         s_statusNote = NULL;
         ui::style::modalAnimReset(s_anim);
@@ -951,19 +1060,22 @@ namespace osdQuick {
     {
         flushChanges();
         finishPendingWrite();
+        storage::freeWriteBuffer(s_cardBuf, storage::kOk);
         s_open = false;
-        s_subView = false;
+        s_view = kViewMain;
+        s_resetArmed = 0;
     }
 
     void open(int port, u32 controllerType)
     {
         loadFromCardAndLive();
         s_open = true;
-        s_subView = false;
+        s_view = kViewMain;
+        s_resetArmed = 0;
         s_dirty = false;
         s_type = controllerType;
-        s_cursor[0] = s_cursor[1] = 0;
-        s_scroll[0] = s_scroll[1] = 0;
+        s_cursor[0] = s_cursor[1] = s_cursor[2] = 0;
+        s_scroll[0] = s_scroll[1] = s_scroll[2] = 0;
         memset(s_rep, 0, sizeof(s_rep));
         ui::style::modalAnimOpen(s_anim);
         s_slideTick = s_slideMax = 0;
@@ -991,7 +1103,7 @@ namespace osdQuick {
         if (!s_open) return;
         s_type = in.type;
         const game::PadMap& map = game::padMap(in.type);
-        int view = s_subView ? 1 : 0;
+        int view = static_cast<int>(s_view);
         int count = 0;
         const QuickRow* rows = activeRows(count);
 
@@ -1002,12 +1114,14 @@ namespace osdQuick {
         if (repeat(s_rep[0], up && !down) && s_cursor[view] > 0)
         {
             s_cursor[view]--;
+            s_resetArmed = 0;
             keepVisible(view);
             sound(game::kSoundMove);
         }
         if (repeat(s_rep[1], down && !up) && s_cursor[view] + 1 < count)
         {
             s_cursor[view]++;
+            s_resetArmed = 0;
             keepVisible(view);
             sound(game::kSoundMove);
         }
@@ -1024,14 +1138,20 @@ namespace osdQuick {
         {
             if (curRow.kind == kKindSub)
             {
-                s_subView = true;
-                s_cursor[1] = 0;
-                s_scroll[1] = 0;
+                s_view = curRow.offset;
+                s_resetArmed = 0;
+                s_cursor[s_view] = 0;
+                s_scroll[s_view] = 0;
                 s_anim.hasCursor = 0;
                 s_anim.hasScroll = 0;
                 startSlide(7, 1);
                 gfx::forgetWidths();
                 sound(game::kSoundConfirm);
+                return;
+            }
+            if (curRow.kind == kKindAction)
+            {
+                handleResetAction(curRow.offset);
                 return;
             }
             if (curRow.kind == kKindToggle)
@@ -1048,9 +1168,19 @@ namespace osdQuick {
         }
         if ((in.pressed & map.back) != 0)
         {
-            if (s_subView)
+            if (s_resetArmed != 0)
             {
-                s_subView = false;
+                s_resetArmed = 0;
+                if (!s_newerOnCard && !s_olderLayoutOnCard)
+                {
+                    s_statusNote = NULL;
+                }
+                sound(game::kSoundMove);
+                return;
+            }
+            if (s_view != kViewMain)
+            {
+                s_view = kViewMain;
                 s_anim.hasCursor = 0;
                 s_anim.hasScroll = 0;
                 startSlide(5, -1);
@@ -1085,29 +1215,10 @@ namespace osdQuick {
             }
             return;
         }
-        s_phase = kIdle;
-        if (result == storage::kOk && s_writeBuf != NULL)
-        {
-            s_cardSlot = s_pendingSlot;
-            s_cardSeq = s_pendingSeq;
-            s_cardSize = s_pendingSize;
-            s_hasCard = true;
-            memcpy(s_cardBuf, s_writeBuf, s_pendingSize);
-            storage::State* st = storage::blockState(services().settings());
-            if (st != NULL && st->magic == storage::kStateMagic)
-            {
-                st->slot = s_cardSlot;
-                st->sequence = s_cardSeq;
-            }
-            TM_LOG("osdquick: saved to %s (save %u, %u bytes)\n", kNames[s_cardSlot], s_cardSeq, s_cardSize);
-        }
-        else
-        {
-            TM_LOG("osdquick: save failed (status %d)\n", status);
-        }
-        storage::freeWriteBuffer(s_writeBuf, result);
+        completeWrite(result, status, true);
     }
 
+#pragma dont_inline on
     static void drawQuickRowsLayer(const QuickRow* rows, int drawStart, int drawEnd, int cursor, float rowTop,
                                    float rowH, float rowPitch, float scrollY, float nameX, float nameMaxW,
                                    float pillLeft43, float pillRight43, float pillCenter, float valMaxW, float rowScale,
@@ -1132,6 +1243,14 @@ namespace osdQuick {
                 gfx::Rgba cc = sel ? kLabGoldInk : kLabMutedText;
                 if (fade) cc = scaleAlpha(cc, paneAlpha);
                 gfx::fillTri(r - gw(5.0f), midY, r - gw(11.0f), midY - 4.0f, r - gw(11.0f), midY + 4.0f, cc);
+                continue;
+            }
+            if (row.kind == kKindAction)
+            {
+                if (s_resetArmed == static_cast<u8>(row.offset + 1u))
+                {
+                    drawValuePill(pillLeft43, pillRight43, y, rowH, false, true, sel);
+                }
                 continue;
             }
             bool on = rowEnabled(row);
@@ -1165,15 +1284,29 @@ namespace osdQuick {
             const char* valTxt = buf;
             if (row.kind == kKindSub)
             {
-                int cnt = activeIndividualOsdCount();
-                snprintf(buf, sizeof(buf), cnt > 0 ? "%d Active" : "All Off", cnt);
-                gfx::Rgba valCol = sel ? kLabGoldInk : kLabMutedText;
-                if (fade) valCol = scaleAlpha(valCol, paneAlpha);
-                float tw = gfx::textWidth(buf, rowScale);
-                float maxW = valMaxW - gw(20.0f);
-                float sx = (tw > maxW && tw > 0.0f) ? (rowScale * maxW / tw) : rowScale;
-                if (tw > maxW) tw = maxW;
-                gfx::text(cx(pillRight43 - 25.0f) - tw, ty, buf, valCol, sx, rowScale);
+                if (row.offset == kViewAllOsds)
+                {
+                    int cnt = activeIndividualOsdCount();
+                    snprintf(buf, sizeof(buf), cnt > 0 ? "%d Active" : "All Off", cnt);
+                    gfx::Rgba valCol = sel ? kLabGoldInk : kLabMutedText;
+                    if (fade) valCol = scaleAlpha(valCol, paneAlpha);
+                    float tw = gfx::textWidth(buf, rowScale);
+                    float maxW = valMaxW - gw(20.0f);
+                    float sx = (tw > maxW && tw > 0.0f) ? (rowScale * maxW / tw) : rowScale;
+                    if (tw > maxW) tw = maxW;
+                    gfx::text(cx(pillRight43 - 25.0f) - tw, ty, buf, valCol, sx, rowScale);
+                }
+                continue;
+            }
+            if (row.kind == kKindAction)
+            {
+                if (s_resetArmed == static_cast<u8>(row.offset + 1u))
+                {
+                    gfx::Rgba valCol = sel ? kLabConfirmInkOnGold : kLabFocusGold;
+                    if (fade) valCol = scaleAlpha(valCol, paneAlpha);
+                    const char* confirmTxt = s_type == gfPadType::WIIMOTE ? "2: Confirm" : "A: Confirm";
+                    drawFitText(pillCenter, ty, confirmTxt, valCol, rowScale, valMaxW, true);
+                }
                 continue;
             }
             if (row.kind == kKindToggle)
@@ -1213,6 +1346,7 @@ namespace osdQuick {
             drawFitText(pillCenter, ty, valTxt, valCol, rowScale, valMaxW, true);
         }
     }
+#pragma dont_inline reset
 
     void draw()
     {
@@ -1233,7 +1367,9 @@ namespace osdQuick {
         const float bodyTop = kFrame.hdrBot + dy + kFibHair;
         const float descTop = kFrame.descTop + dy;
         const float footTop = kFrame.footTop + dy;
-        drawModalFrame(kFrame, s_subView ? "All OSDs" : "Quick Setup", dy, alpha);
+        const char* title = s_view == kViewAllOsds ? "All OSDs"
+                          : (s_view == kViewResetData ? "Reset Data" : "Quick Setup");
+        drawModalFrame(kFrame, title, dy, alpha);
 
         float hdrMid = (inTop + kFrame.hdrBot + dy) * 0.5f;
         const char* sub = s_statusNote != NULL ? s_statusNote : "Saves to SD on exit";
@@ -1244,7 +1380,7 @@ namespace osdQuick {
         drawFitText(cx(inR43 - kFibPad) - subDrawW, textYForCap(hdrMid - kTypeMeta * 0.5f, subScale), sub,
                     s_statusNote != NULL ? kLabFocusGold : kLabMutedText, subScale, subMax);
 
-        int view = s_subView ? 1 : 0;
+        int view = static_cast<int>(s_view);
         int rowCount = 0;
         const QuickRow* rows = activeRows(rowCount);
         int cursor = s_cursor[view];
@@ -1307,7 +1443,10 @@ namespace osdQuick {
             barGliding = (animY < targetY - 0.25f || animY > targetY + 0.25f);
             barY = (barGliding ? animY : snapPx(targetY)) + dy;
             const QuickRow& selRow = rows[cursor];
-            stripeR = selRow.kind == kKindSub ? (hlRight43 - 18.0f) : (pillLeft43 + 4.5f);
+            stripeR = (selRow.kind == kKindSub
+                       || (selRow.kind == kKindAction && s_resetArmed != static_cast<u8>(selRow.offset + 1u)))
+                          ? (hlRight43 - 18.0f)
+                          : (pillLeft43 + 4.5f);
         }
 
         gfx::ScissorState listSc;
@@ -1326,12 +1465,19 @@ namespace osdQuick {
                 float y = rowTop + static_cast<float>(idx) * rowPitch - drawScrollY;
                 drawSlantBar(hlLeft43, hlRight43, y, rowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
             }
-            if (hasBar && (barGliding || scrolling))
+            bool lensPass = hasBar && (barGliding || scrolling);
+            if (lensPass)
             {
                 drawQuickRowsLayer(rows, drawStart, drawEnd, cursor, rowTop, rowH, rowPitch, drawScrollY, nameX,
                                    nameMaxW, pillLeft43, pillRight43, pillCenter, valMaxW, rowScale, capOff, 1, 0.0f,
                                    0.0f, paneAlpha);
+            }
+            if (hasBar)
+            {
                 drawGoldBar(hlLeft43, hlRight43, barY, rowH, 8.5f, false, stripeR);
+            }
+            if (lensPass)
+            {
                 gfx::ScissorState lensSc;
                 if (gfx::pushScissor(0.0f, barY, 640.0f, barY + rowH, lensSc))
                 {
@@ -1343,10 +1489,6 @@ namespace osdQuick {
             }
             else
             {
-                if (hasBar)
-                {
-                    drawGoldBar(hlLeft43, hlRight43, barY, rowH, 8.5f, false, stripeR);
-                }
                 drawQuickRowsLayer(rows, drawStart, drawEnd, cursor, rowTop, rowH, rowPitch, drawScrollY, nameX,
                                    nameMaxW, pillLeft43, pillRight43, pillCenter, valMaxW, rowScale, capOff, 0, 0.0f,
                                    0.0f, paneAlpha);
@@ -1361,9 +1503,15 @@ namespace osdQuick {
         drawScrollBarFloat(sbX43, rowTop, (kVisibleRows - 1) * rowPitch + rowH, rowCount, drawScrollY / rowPitch,
                            kVisibleRows, kLabDivider, kLabTealTop, kLabTealBot);
 
-        const char* help = (!s_subView && cursor >= 0 && cursor < kMainCount)
-                               ? kMainHelp[cursor]
-                               : "Toggle individual OSDs, Max OSDs, or Tolerance.";
+        const char* help = "Toggle individual OSDs, Max OSDs, or Tolerance.";
+        if (s_view == kViewMain && cursor >= 0 && cursor < kMainCount)
+        {
+            help = kMainHelp[cursor];
+        }
+        else if (s_view == kViewResetData && cursor >= 0 && cursor < kResetCount)
+        {
+            help = kResetHelp[cursor];
+        }
         float hScale = scaleForCap(kTypeMeta);
         float hy = textYForCap(descTop + kFibHair + (footTop - descTop - kFibHair - kTypeMeta) * 0.5f, hScale);
         drawFitText(cx(inL43 + kFibPad), hy, help, kLabDescText, hScale, w(inR43 - inL43 - 2.0f * kFibPad));
@@ -1373,8 +1521,12 @@ namespace osdQuick {
         float fy = footTop + kFibHair + (inBot - (footTop + kFibHair)) * 0.5f;
         float fx = cx(inL43 + kFibPad);
         u8 flags = kBadgeRound | kBadgeTightGap;
-        const char* okLabel = rows[cursor].kind == kKindSub ? "Open" : "Toggle / Cycle";
-        const char* backLabel = s_subView ? "Back" : ((s_newerOnCard || s_olderLayoutOnCard) ? "Back" : "Back & Save");
+        const char* okLabel = rows[cursor].kind == kKindSub
+                                  ? "Open"
+                                  : (rows[cursor].kind == kKindAction ? (s_resetArmed != 0 ? "Confirm" : "Select")
+                                                                      : "Toggle / Cycle");
+        const char* backLabel = s_view != kViewMain ? "Back"
+                              : ((s_newerOnCard || s_olderLayoutOnCard) ? "Back" : "Back & Save");
         FooterBadgeItem foot[2] = {
             {okGlyph, okLabel, kBtnA, flags, kLabMutedText},
             {backGlyph, backLabel, kBtnB, flags, kLabMutedText}

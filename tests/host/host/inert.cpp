@@ -13,6 +13,7 @@
 #include "main/savestate/snapshot.h"
 #include "main/extra.h"
 #include "main/settings.h"
+#include "main/storage/settings_file.h"
 #include "main/ui/info_display.h"
 #include "menu/game/training.h"
 #include "menu/sound.h"
@@ -77,6 +78,8 @@ namespace lab {
     }
     void resetLabSettings()
     {
+        main::resetSettings();
+        storage::settingsReset();
     }
 }
 
@@ -206,6 +209,16 @@ namespace select {
     }
     void update()
     {
+    }
+    void refreshPill()
+    {
+    }
+    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal)
+    {
+        outLabel = "";
+        outHasVal = false;
+        outVal = 0;
+        return false;
     }
     bool needsRebuild(int)
     {

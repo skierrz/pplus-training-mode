@@ -17,6 +17,9 @@
 #include "main/ui/pages/alter_inputs.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
+#include "menu/bests_file.h"
+#include "menu/session.h"
+#include "shared/per_char_bests.h"
 
 using namespace tm;
 using main::Settings;
@@ -640,4 +643,68 @@ TEST(settings_reset, menu_default_helpers_respect_flags_and_range_boundaries)
     CHECK_EQ(250, static_cast<int>(*reinterpret_cast<u16*>(buf + 2)));
     CHECK_EQ(0x77, static_cast<int>(ui::menuScratch()[0]));
     memset(ui::menuScratch(), 0, ui::kScratchBytes);
+}
+
+TEST(settings_reset, in_game_reset_data_requires_two_taps_and_preserves_siblings)
+{
+    bootSettings();
+    u8* block = host::fakes::block();
+    drills::Session* sess = menu::attachSession(block);
+    REQUIRE(sess != NULL);
+    drills::recordPerCharBest(sess, drills::kDrillWavedash, 0x07, 11); // Fox Wavedash = 11
+    main::settings().general.cameraMode = 2;
+
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    // Enter Controls -> Reset Data page directly via state stack.
+    st.railFocus = 0;
+    st.stack[0] = ui::pages::P_CONTROLS;
+    st.stack[1] = ui::pages::P_RESET_DATA;
+    st.depth = 1;
+    st.cursor[ui::pages::P_RESET_DATA] = 0;
+
+    ui::MenuInput tapA = {0, 0, 0, 0, true, false};
+    ui::MenuInput tapDown = {0, 1, 0, 0, false, false};
+    ui::MenuInput tapUp = {1, 0, 0, 0, false, false};
+
+    // Row 0 (Reset Settings): 1st tap arms only; moving cursor disarms without resetting.
+    ui::menuStep(menu, st, tapA);
+    CHECK_EQ(2, static_cast<int>(main::settings().general.cameraMode));
+    CHECK_EQ(11, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    CHECK(strcmp(reinterpret_cast<const char*>(ui::pages::kResetData.options[0].data), "A: Confirm") == 0);
+    ui::menuStep(menu, st, tapDown);
+    CHECK_EQ('\0', reinterpret_cast<const char*>(ui::pages::kResetData.options[0].data)[0]);
+    ui::menuStep(menu, st, tapUp);
+
+    // 2 taps on Reset Settings resets settings only; Fox PB stays intact.
+    ui::menuStep(menu, st, tapA);
+    ui::menuStep(menu, st, tapA);
+    CHECK_EQ(0, static_cast<int>(main::settings().general.cameraMode));
+    CHECK_EQ(11, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    CHECK_EQ(0, static_cast<int>(sess->resetBestsPending));
+
+    // Row 1 (Reset Personal Bests): 2 taps clears bests and flags resetBestsPending, leaves settings intact.
+    main::settings().general.cameraMode = 2;
+    ui::menuStep(menu, st, tapDown);
+    ui::menuStep(menu, st, tapA);
+    CHECK_EQ(11, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    ui::menuStep(menu, st, tapA);
+    CHECK_EQ(0, static_cast<int>(drills::getPerCharBest(sess, drills::kDrillWavedash, 0x07)));
+    CHECK_EQ(0, static_cast<int>(sess->best[drills::kDrillWavedash]));
+    CHECK_EQ(1, static_cast<int>(sess->resetBestsPending));
+    CHECK_EQ(2, static_cast<int>(main::settings().general.cameraMode));
+
+    // Row 2 (Reset All P+TMM Data): 2 taps resets both settings and bests while keeping SD recordings.
+    drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, 0x07, 14);
+    host::card::put("260101-000000.tmr", block, 64);
+    ui::menuStep(menu, st, tapDown);
+    ui::menuStep(menu, st, tapA);
+    ui::menuStep(menu, st, tapA);
+    CHECK_EQ(0, static_cast<int>(main::settings().general.cameraMode));
+    CHECK_EQ(0, static_cast<int>(drills::getPerCharBest(sess, drills::kBestSlotMaxCombo, 0x07)));
+    CHECK(host::card::has("260101-000000.tmr"));
+
+    menu::bests::detach();
+    storage::detach();
 }

@@ -8,6 +8,7 @@
 #include "extra/stage_geom_math.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/settings.h"
+#include "shared/per_char_bests.h"
 
 // Pure host-testable Unified P+ Lab Scenario Preset engine (zero Brawl
 // headers). Supports Off + 9 P+ Lab presets with settings snapshot/restore,
@@ -442,6 +443,13 @@ namespace extra {
         u16 techStreak;
         u16 techBest;
 
+        // Pass/fail streak telemetry for Edgeguard and the 5 scored scenarios
+        // (Shield Drop, Ledgetech, Slide-Off, Grab Defense, Multi-Hit SDI).
+        u16 scenarioStreak;
+        u16 scenarioBest;
+        bool scenarioRepArmed;
+        bool scenarioRepCleared;
+
         // Previous-frame snapshots (preserved across cycle reset until havePrev is set).
         int prevHmnStatus;
         int prevHmnHitlag;
@@ -622,6 +630,123 @@ namespace extra {
 
     // Steps optional CPU pressure input scripting for active scenarios.
     void stepScenarioCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out);
+
+    // True for Edgeguard and the 5 pass/fail scenarios that track scenarioStreak / scenarioBest.
+    // (Techchase tracks techStreak / techBest in kBestSlotTechchase.)
+    inline bool scenarioUsesPassFailStreak(u8 preset)
+    {
+        return preset == kScenarioEdgeguard
+               || (preset >= kScenarioShieldDrop && preset <= kScenarioMultiHitSdi);
+    }
+
+    // Resets live streaks and loads per-character PBs for Techchase and `preset`.
+    inline void scenarioLoadPerCharBests(ScenarioState& st, u8 preset, const drills::Session* sess, int gmKind)
+    {
+        st.techStreak = 0;
+        st.scenarioStreak = 0;
+        st.scenarioRepArmed = false;
+        st.scenarioRepCleared = false;
+        st.techBest = drills::getPerCharBest(sess, drills::kBestSlotTechchase, gmKind);
+        int slot = scenarioUsesPassFailStreak(preset) ? drills::scenarioBestSlot(preset) : -1;
+        st.scenarioBest = slot >= 0 ? drills::getPerCharBest(sess, slot, gmKind) : 0u;
+    }
+
+    // Flushes Techchase and/or the active pass/fail scenario PB into Session + PerCharBests.
+    inline void scenarioFlushPerCharBests(ScenarioState& st, u8 preset, drills::Session* sess, int gmKind)
+    {
+        if (sess == NULL)
+        {
+            return;
+        }
+        if (st.techBest > 0u)
+        {
+            st.techBest = drills::recordPerCharBest(sess, drills::kBestSlotTechchase, gmKind, st.techBest);
+        }
+        if (scenarioUsesPassFailStreak(preset) && st.scenarioBest > 0u)
+        {
+            int slot = drills::scenarioBestSlot(preset);
+            if (slot >= 0)
+            {
+                st.scenarioBest = drills::recordPerCharBest(sess, slot, gmKind, st.scenarioBest);
+            }
+        }
+    }
+
+    // Records an Edgeguard KO clear (koClear == true) or safe landing / fail (koClear == false).
+    // Returns true if scenarioBest improved.
+    inline bool scenarioRecordEdgeguardResult(ScenarioState& st, bool koClear)
+    {
+        if (st.activePreset != kScenarioEdgeguard)
+        {
+            return false;
+        }
+        st.resetCount++;
+        st.scenarioRepArmed = true;
+        st.scenarioRepCleared = false;
+        if (koClear)
+        {
+            st.completionCount++;
+            if (st.scenarioStreak < 65535u)
+            {
+                st.scenarioStreak++;
+            }
+            if (st.scenarioStreak > st.scenarioBest)
+            {
+                st.scenarioBest = st.scenarioStreak;
+                return true;
+            }
+            return false;
+        }
+        st.scenarioStreak = 0;
+        return false;
+    }
+
+    // Updates scenarioStreak / scenarioBest after one stepScenario() call by observing
+    // completionCount / resetCount deltas for Edgeguard and the 5 pass/fail scenarios.
+    // Returns true if techBest or scenarioBest improved.
+    inline bool scenarioSyncStreakAfterStep(ScenarioState& st, u8 prevPreset, u32 prevCompletions, u32 prevResets,
+                                            u16 prevTechBest, u16 prevScenarioBest)
+    {
+        if (st.activePreset != prevPreset)
+        {
+            st.scenarioStreak = 0;
+            st.scenarioRepArmed = (st.resetCount > prevResets);
+            st.scenarioRepCleared = false;
+            return st.techBest > prevTechBest;
+        }
+        if (scenarioUsesPassFailStreak(st.activePreset))
+        {
+            if (st.completionCount > prevCompletions)
+            {
+                if (st.scenarioStreak < 65535u)
+                {
+                    st.scenarioStreak++;
+                }
+                if (st.scenarioStreak > st.scenarioBest)
+                {
+                    st.scenarioBest = st.scenarioStreak;
+                }
+                st.scenarioRepArmed = true;
+                st.scenarioRepCleared = true;
+            }
+            if (st.resetCount > prevResets)
+            {
+                if (st.scenarioRepArmed && !st.scenarioRepCleared)
+                {
+                    st.scenarioStreak = 0;
+                }
+                if (st.activePreset == kScenarioLedgetech)
+                {
+                    // Ledgetech gates completionCount on !sawWallTech; clear it on
+                    // each new rep warp so consecutive wall techs build a streak.
+                    st.sawWallTech = false;
+                }
+                st.scenarioRepArmed = true;
+                st.scenarioRepCleared = false;
+            }
+        }
+        return (st.techBest > prevTechBest) || (st.scenarioBest > prevScenarioBest);
+    }
 
     // Pure host-testable Panel B right-margin stat plate formatter for the 7
     // non-Techchase active Lab Scenarios (Edgeguard through Multi-Hit SDI).

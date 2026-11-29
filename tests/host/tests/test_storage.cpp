@@ -2876,11 +2876,11 @@ TEST(settings_file, oversized_newer_format_preserves_sequence_and_never_clobbers
 // future-format file exceeds their local buffer cap, preventing SD clobber.
 TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequence_and_never_clobbers)
 {
-    // ---- Part A: bests_file.cpp (kCap == 320) ----
+    // ---- Part A: bests_file.cpp (kCap == 4096) ----
     const char kBestsA[] = "bests-a.bin";
     const char kBestsB[] = "bests-b.bin";
     const u32 kBestsMagic = 0x544D4246;
-    enum { kBigBestsSize = 384 };
+    enum { kBigBestsSize = 4224 };
 
     menu::bests::detach();
     host::card::reset();
@@ -2898,7 +2898,7 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     header(kBestsA)->sequence = 10;
     reseal(kBestsA);
     u32 origBestsSz = host::card::size(kBestsA);
-    u8 olderBests[128];
+    u8 olderBests[4096];
     REQUIRE(origBestsSz <= sizeof(olderBests));
     memcpy(olderBests, host::card::data(kBestsA), origBestsSz);
 
@@ -2907,13 +2907,13 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     storage::FileHeader* bbh = reinterpret_cast<storage::FileHeader*>(bigBests);
     memset(bbh, 0, sizeof(storage::FileHeader));
     bbh->magic = kBestsMagic;
-    bbh->format = 2;
+    bbh->format = 3;
     bbh->headerSize = sizeof(storage::FileHeader);
     bbh->size = kBigBestsSize;
     bbh->sequence = 11;
     bbh->checksum = storage::checksum(bigBests + storage::kChecksumFrom, kBigBestsSize - storage::kChecksumFrom);
 
-    // Dual-slot downgrade: valid format-1 bests-a (seq 10) + oversized format-2 bests-b (seq 11).
+    // Dual-slot downgrade: valid format-2 bests-a (seq 10) + oversized format-3 bests-b (seq 11).
     host::card::put(kBestsB, bigBests, kBigBestsSize);
     host::log::clear();
     memset(block, 0, iface::kSettingsBlockSize);

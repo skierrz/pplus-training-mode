@@ -26,10 +26,12 @@ namespace menu {
             s_session->magic = drills::kSessionMagic;
             s_session->version = drills::kSessionVersion;
             s_session->page = 0;
+            bests::ensureTable(*s_session);
             bests::load(*s_session);
         }
         else
         {
+            bests::ensureTable(*s_session);
             // Back from a match: what it raised goes to the card.
             bests::save(*s_session);
         }

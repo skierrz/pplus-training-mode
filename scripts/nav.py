@@ -358,7 +358,7 @@ def select_rule(emu):
 
 
 def _drill_list_on_training_lab(emu):
-    """True when the open boot menu is on Quick Start row 0 (Training Lab)."""
+    """True when the open boot menu is on All Modes row 0 (Training Lab)."""
     log = emu.log_text()
     attached = log.rfind("] menu: attached")
     if attached < 0:
@@ -368,7 +368,7 @@ def _drill_list_on_training_lab(emu):
     if not hits:
         return False
     last = hits[-1].group(1)
-    return last == "page Quick Start" or last.endswith(", row 0 Training Lab") or last == "row 0 Training Lab"
+    return last == "page All Modes" or last.endswith(", row 0 Training Lab") or last == "row 0 Training Lab"
 
 
 def close_drill_list(emu, timeout_frames=300, port=0):

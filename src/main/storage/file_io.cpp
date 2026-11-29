@@ -483,13 +483,13 @@ namespace storage {
     }
 
 #if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
-    // FAEntryInfo is large; one is enough (listing is synchronous). Spare
-    // room after it in case the library's record is longer than declared.
-    // Only the menu module (and host tests) list files on SD.
-    static struct {
+    // FAEntryInfo is large (~1.1 KiB); allocate transiently in Heaps::Network
+    // during synchronous directory listing to keep menu.rel .bss lean. Spare
+    // room after it guards against longer library records.
+    struct ListBuf {
         FAEntryInfo e;
         u8 spare[256];
-    } s_list;
+    };
 
     int listFiles(const char* suffix, ListFn each, void* ctx)
     {
@@ -503,24 +503,32 @@ namespace storage {
         {
             return -1;
         }
+        u8* raw = allocReadBuffer(static_cast<u32>(sizeof(ListBuf)));
+        if (raw == NULL)
+        {
+            return -1;
+        }
+        ListBuf* list = reinterpret_cast<ListBuf*>(raw);
         int count = 0;
         // 0x20: files (the archive attribute), as Syriinge lists plugins
         // (sy_core.cpp, FAFsfirst(tmp, 0x20, &info)).
-        if (FAFsfirst(pattern, 0x20, &s_list.e) != 0)
+        if (FAFsfirst(pattern, 0x20, &list->e) != 0)
         {
+            freeReadBuffer(raw, kOk, 0);
             return cardInserted() ? 0 : -1;
         }
         do
         {
-            bool longName = s_list.e.name[0] != '\0';
-            const char* name = longName ? s_list.e.name : s_list.e.shortname;
-            u32 nameCap = longName ? sizeof(s_list.e.name) : sizeof(s_list.e.shortname);
+            bool longName = list->e.name[0] != '\0';
+            const char* name = longName ? list->e.name : list->e.shortname;
+            u32 nameCap = longName ? sizeof(list->e.name) : sizeof(list->e.shortname);
             if (name[0] != '.' && terminated(name, nameCap))
             {
-                each(name, static_cast<u32>(s_list.e.size), ctx);
+                each(name, static_cast<u32>(list->e.size), ctx);
                 count++;
             }
-        } while (FAFsnext(&s_list.e) == 0);
+        } while (FAFsnext(&list->e) == 0);
+        freeReadBuffer(raw, kOk, 0);
         return count;
     }
 #endif

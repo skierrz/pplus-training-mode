@@ -526,6 +526,9 @@ def lab_page(c, src):
             else:
                 c.item("menu-value", lit, lit.text)
                 c.buffer(lit, lit.text, 12.0)
+        elif base == "controls.cpp" and lit.name == "strcpy" and "s_resetDataLabels" in lit.first:
+            c.item("menu-value", lit, lit.text)
+            c.buffer(lit, lit.text, 12.0)
         elif base == "info_display.cpp" and lit.func == "infoValueLabel":
             pass  # "?" for a value that is not in the table
         else:
