@@ -8,9 +8,11 @@
 #include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
+#include "extra/tech_osd_bridge.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
+#include "main/game/techniques.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -32,6 +34,7 @@ namespace extra {
             bool active;
             u32 prevButtons;
             bool hasPrevButtons;
+            bool osdLcMissed;
             LedgeCoreState ledge;
             WdCoreState wd;
             LcCoreState lc;
@@ -42,9 +45,14 @@ namespace extra {
             CoreDrillDebugBlock debug;
             bool autoLCancel;
             bool inputBuffer3f;
+            s16 osdLcHits[game::kMaxFighters];
+            s16 osdLcLandings[game::kMaxFighters];
+            game::Ledgedash ledgeHud;   // human player only (Ledgedash HUD)
+            game::Ledgedash ledgeEvent; // last kTechGalint emitter (human or CPU)
         };
 
         static CoreDrillNet* s_net = NULL;
+        static game::Ledgedash s_emptyLedge;
 
         // Reads P+ 3.2.1 Auto L-Cancel (bit 0x01) and 3-frame input buffer
         // (bit 0x02) flags via isRam()-guarded dereference (L-Cancel.asm:235-240).
@@ -102,6 +110,7 @@ namespace extra {
             slot.active = false;
             slot.prevButtons = 0;
             slot.hasPrevButtons = false;
+            slot.osdLcMissed = false;
             ledgeCoreResetAll(slot.ledge);
             wdCoreResetAll(slot.wd);
             lcCoreResetAll(slot.lc);
@@ -111,9 +120,25 @@ namespace extra {
         {
             slot.prevButtons = 0;
             slot.hasPrevButtons = false;
+            slot.osdLcMissed = false;
             ledgeCoreResetTransient(slot.ledge);
             wdCoreResetTransient(slot.wd);
             lcCoreResetTransient(slot.lc);
+        }
+
+        static void resetOsdState(CoreDrillNet& net)
+        {
+            memset(net.osdLcHits, 0, sizeof(net.osdLcHits));
+            memset(net.osdLcLandings, 0, sizeof(net.osdLcLandings));
+            net.ledgeHud.done = game::kNoFrame;
+            net.ledgeHud.count = 0;
+            net.ledgeEvent.done = game::kNoFrame;
+            net.ledgeEvent.count = 0;
+            for (int i = 0; i < game::kMaxTracked; i++)
+            {
+                net.slots[i].osdLcMissed = false;
+                game::setMissedLCancel(i, false);
+            }
         }
 
 #ifndef __MWERKS__
@@ -212,6 +237,8 @@ namespace extra {
 
     void coreDrillEnginesAttach()
     {
+        s_emptyLedge.done = game::kNoFrame;
+        s_emptyLedge.count = 0;
         freeNetPtr(s_net);
         s_net = allocNetArray<CoreDrillNet>(1);
         if (s_net != NULL)
@@ -220,6 +247,7 @@ namespace extra {
             {
                 resetSlotAll(s_net->slots[i]);
             }
+            resetOsdState(*s_net);
             memset(&s_net->debug, 0, sizeof(s_net->debug));
             s_net->debug.magic = kCoreDrillDebugMagic;
             s_net->debug.version = kCoreDrillDebugVersion;
@@ -235,6 +263,10 @@ namespace extra {
 
     void coreDrillEnginesDetach()
     {
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            game::setMissedLCancel(i, false);
+        }
         freeNetPtr(s_net);
     }
 
@@ -248,6 +280,7 @@ namespace extra {
         {
             resetSlotTransient(s_net->slots[i]);
         }
+        resetOsdState(*s_net);
         s_net->debug.savestateResets++;
     }
 
@@ -286,6 +319,7 @@ namespace extra {
                 {
                     resetSlotAll(slot);
                 }
+                game::setMissedLCancel(i, false);
                 syncDebugSlot(*net, i, NULL, slot);
                 continue;
             }
@@ -295,6 +329,7 @@ namespace extra {
                 {
                     resetSlotTransient(slot);
                 }
+                game::setMissedLCancel(i, false);
                 syncDebugSlot(*net, i, t, slot);
                 continue;
             }
@@ -308,6 +343,8 @@ namespace extra {
 
             if (!ss.hasBody)
             {
+                slot.osdLcMissed = false;
+                game::setMissedLCancel(i, false);
                 syncDebugSlot(*net, i, t, slot);
                 continue;
             }
@@ -369,7 +406,36 @@ namespace extra {
                 li.events[k].motionKind = t->events[k].motionKind;
                 li.events[k].airborne = t->events[k].airborne;
             }
-            ledgeCoreStep(slot.ledge, li);
+            LedgeFrameEvents ledgeEv;
+            ledgeCoreStep(slot.ledge, li, &ledgeEv);
+            if (!t->partner)
+            {
+                game::Technique tech;
+                if (ledgeCliffwaitToOsd(ledgeEv, t->playerNo, static_cast<s8>(i), tech))
+                {
+                    game::emitTechnique(tech);
+                }
+                game::Ledgedash le;
+                if (ledgeCoreToOsd(slot.ledge.last, ledgeEv, t->playerNo, static_cast<s8>(i), le, tech))
+                {
+                    net->ledgeEvent = le;
+                    if (!t->cpu)
+                    {
+                        net->ledgeHud = le;
+                    }
+                    char cells[game::kLedgeCells + 1];
+                    int cn = le.count < game::kLedgeCells ? static_cast<int>(le.count) : static_cast<int>(game::kLedgeCells);
+                    for (int k = 0; k < cn; k++)
+                    {
+                        cells[k] = static_cast<char>('0' + le.cells[k]);
+                    }
+                    cells[cn] = '\0';
+                    TM_LOG("ledgedash: P%d galint %d ledge %d angle %.1f airdodge %d cells %s no intangibility %d grabs %d\n",
+                           tech.player + 1, tech.frame, tech.a, tech.angle, le.hasAngle, cells, tech.flag,
+                           le.grabCount);
+                    game::emitTechnique(tech);
+                }
+            }
 
             // 2. Step Wavedash / Platform Waveland Engine.
             WdFrameInput wi;
@@ -395,7 +461,16 @@ namespace extra {
                 wi.events[k].flags = t->events[k].flags;
                 wi.events[k].airborne = t->events[k].airborne;
             }
-            wdCoreStep(slot.wd, wi);
+            WdLandEvent wdLand;
+            wdCoreStep(slot.wd, wi, &wdLand);
+            if (!t->partner)
+            {
+                game::Technique tech;
+                if (wdCoreToOsd(wdLand, t->playerNo, static_cast<s8>(i), tech))
+                {
+                    game::emitTechnique(tech);
+                }
+            }
 
             // 3. Step L-Cancel Engine.
             LcFrameInput ci;
@@ -422,7 +497,29 @@ namespace extra {
                 ci.events[k].motionKind = t->events[k].motionKind;
                 ci.events[k].lCancel = t->events[k].lCancel;
             }
-            lcCoreStep(slot.lc, ci);
+            bool lcNewLanding = false;
+            lcCoreStep(slot.lc, ci, &lcNewLanding);
+            if (!t->partner && t->playerNo >= 0 && t->playerNo < game::kMaxFighters)
+            {
+                game::Technique tech;
+                bool missedNow = false;
+                if (lcCoreToOsd(slot.lc.last, lcNewLanding, t->playerNo, static_cast<s8>(i),
+                                net->osdLcHits[t->playerNo], net->osdLcLandings[t->playerNo], missedNow, tech))
+                {
+                    slot.osdLcMissed = missedNow;
+                    game::emitTechnique(tech);
+                }
+                if (t->cur.status != game::kStatusLandingAttackAir)
+                {
+                    slot.osdLcMissed = false;
+                }
+                game::setMissedLCancel(i, slot.osdLcMissed);
+            }
+            else
+            {
+                slot.osdLcMissed = false;
+                game::setMissedLCancel(i, false);
+            }
 
             syncDebugSlot(*net, i, t, slot);
         }
@@ -454,6 +551,23 @@ namespace extra {
     bool coreDrillInputBuffer3fActive()
     {
         return s_net != NULL && s_net->inputBuffer3f;
+    }
+
+    static const game::Ledgedash& coreDrillLastLedgedashRef()
+    {
+        if (s_net != NULL)
+        {
+            return s_net->ledgeHud;
+        }
+        s_emptyLedge.done = game::kNoFrame;
+        s_emptyLedge.count = 0;
+        return s_emptyLedge;
+    }
+}
+namespace game {
+    const Ledgedash& lastLedgedash()
+    {
+        return extra::coreDrillLastLedgedashRef();
     }
 }
 }

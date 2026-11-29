@@ -6,6 +6,7 @@
 
 #include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
+#include "extra/tech_osd_bridge.h"
 #include "main/game/body.h"
 #include "main/game/tracker.h"
 #include "shared/log.h"
@@ -254,7 +255,17 @@ namespace extra {
             }
 
             psIn.eventCount = copySimpleStatusEvents(*t, &psIn.events[0].status, kPsMaxEvents);
+            u32 prevPsAttempts = state->ps[i].stats.attempts;
             stepPowershield(psIn, state->ps[i]);
+            if (!t->partner)
+            {
+                game::Technique psTech;
+                if (psCoreToOsd(state->ps[i].last, state->ps[i].stats.attempts != prevPsAttempts,
+                                t->playerNo, static_cast<s8>(i), psTech))
+                {
+                    game::emitTechnique(psTech);
+                }
+            }
 
             syncDebugSlot(i, t, ftKind, fdIn.motionKind);
         }

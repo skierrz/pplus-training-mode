@@ -102,11 +102,6 @@ namespace game {
     void techniquesDetach() {}
     void techniquesReset(void (*)(const Technique&)) {}
     void techniquesFrame() {}
-    const Ledgedash& lastLedgedashEvent()
-    {
-        static Ledgedash l;
-        return l;
-    }
     int comboDisplayCount(int) { return 0; }
     void resetComboDisplay() {}
     void overlaysApply(bool, const OverlayConfig&) {}

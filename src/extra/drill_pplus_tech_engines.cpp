@@ -8,6 +8,7 @@
 
 #include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
+#include "extra/tech_osd_bridge.h"
 #include "main/game/body.h"
 #include "main/game/tracker.h"
 #include "shared/game/mem.h"
@@ -360,11 +361,18 @@ namespace extra {
             dacusIn.x = body.x;
             dacusIn.vx = ss.vx;
             dacusIn.stickY = body.stickY;
-            dacusIn.cStickY = cStickY;
+            dacusIn.cStickY = body.cStickY;
             dacusIn.buttons = body.buttons;
             dacusIn.triggerButtons = body.triggerButtons;
             dacusIn.eventCount = copySimpleStatusEvents(t, &dacusIn.events[0].status, kDacusMaxEvents);
-            dacusStep(e.dacus, dacusIn);
+            if (dacusStep(e.dacus, dacusIn) && !t.partner)
+            {
+                game::Technique dacusTech;
+                if (dacusCoreToOsd(e.dacus.last, true, t.playerNo, static_cast<s8>(i), dacusTech))
+                {
+                    game::emitTechnique(dacusTech);
+                }
+            }
 
             // 3. B-Reverse & Wavebounce
             BReverseFrameInput brevIn;
