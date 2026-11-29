@@ -30,12 +30,15 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     namespace {
         enum {
+#if TM_TEST_TELEMETRY
             kDebugMagic = 0x544D4756,            // "TMGV"
+#endif
             kAreaSetup = 0x807AE3F8,             // soAreaModuleImpl::setup (shared by ftAreaModuleImpl)
             kAreaSlotSetup = 0x28,
             kSearchPartGroup = 0x58,             // soCollisionSearchPart::m_groupIndex (88)
@@ -58,6 +61,7 @@ namespace extra {
 
         const u8 kItemLineWidth = 18;
 
+#if TM_TEST_TELEMETRY
         // RAM telemetry block exposed for live Dolphin tests ("TMGV").
         struct GrabVizDebugBlock {
             u32 magic;            // 0x00 "TMGV"
@@ -72,18 +76,22 @@ namespace extra {
             u32 totalItemDrawn;   // 0x24
             u32 drawCalls;        // 0x28
         };
+#endif
 
         struct ItemRect {
             float xs[4];
             float ys[4];
         };
 
+        bool s_shapeOk = false;
+        bool s_bubbleOk = false;
+#if TM_TEST_TELEMETRY
         GrabVizDebugBlock* s_debug = NULL;
+#endif
 
         bool drawCollisionShape(const void* shape, u8 kind, const float viewMtx[3][4], bool& drewBubble)
         {
-            GrabVizDebugBlock& dbg = *s_debug;
-            if (!dbg.bubbleOk)
+            if (!s_bubbleOk)
             {
                 return false;
             }
@@ -92,15 +100,16 @@ namespace extra {
             {
                 return false;
             }
-            dbg.drawCalls++;
+#if TM_TEST_TELEMETRY
+            s_debug->drawCalls++;
+#endif
             return true;
         }
 
         void drawCollModule(const void* mod, bool isSearch, const float viewMtx[3][4], bool& drewBubble)
         {
-            GrabVizDebugBlock& dbg = *s_debug;
             CollPartCursor cur;
-            if (!dbg.shapeOk || !collOpenModule(mod, isSearch ? kCollModSearch : kCollModCatch, cur))
+            if (!s_shapeOk || !collOpenModule(mod, isSearch ? kCollModSearch : kCollModCatch, cur))
             {
                 return;
             }
@@ -111,16 +120,18 @@ namespace extra {
                 const void* shape = collShapeOf(cur.coll, cur.groups, id, group);
                 if (drawCollisionShape(shape, isSearch ? kGrabVizSearch : kGrabVizGrab, viewMtx, drewBubble))
                 {
+#if TM_TEST_TELEMETRY
                     if (isSearch)
                     {
-                        dbg.searchShapes++;
-                        dbg.totalSearchDrawn++;
+                        s_debug->searchShapes++;
+                        s_debug->totalSearchDrawn++;
                     }
                     else
                     {
-                        dbg.grabShapes++;
-                        dbg.totalGrabDrawn++;
+                        s_debug->grabShapes++;
+                        s_debug->totalGrabDrawn++;
                     }
+#endif
                 }
             }
         }
@@ -196,7 +207,7 @@ namespace extra {
                         rects[rectCount++] = r;
                     }
                 }
-                else if (shapeType == 1 && s_debug->bubbleOk)
+                else if (shapeType == 1 && s_bubbleOk)
                 {
                     float cx = px + collFloatAt(gf, kGfAreaShapeData);
                     float cy = py + collFloatAt(gf, kGfAreaShapeData + 4);
@@ -210,9 +221,11 @@ namespace extra {
                         collDrawBubble(static_cast<double>(radius), scaleMtx, pos, pos, c1, grabVizShadeColor(c1),
                                        viewMtx);
                         drewBubble = true;
+#if TM_TEST_TELEMETRY
                         s_debug->itemShapes++;
                         s_debug->totalItemDrawn++;
                         s_debug->drawCalls++;
+#endif
                     }
                 }
             }
@@ -249,6 +262,11 @@ namespace extra {
 #endif
     void grabVizAttach()
     {
+        bool shapeOk = collShapeSupported();
+        bool bubbleOk = collBubbleSupported();
+        s_shapeOk = shapeOk;
+        s_bubbleOk = bubbleOk;
+#if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
         s_debug = allocNetArray<GrabVizDebugBlock>(1);
         if (s_debug == NULL)
@@ -256,21 +274,25 @@ namespace extra {
             return;
         }
         s_debug->magic = kDebugMagic;
-        bool shapeOk = collShapeSupported();
-        bool bubbleOk = collBubbleSupported();
         s_debug->shapeOk = shapeOk ? 1u : 0u;
         s_debug->bubbleOk = bubbleOk ? 1u : 0u;
         TM_LOG("grabviz: debug block at %08x; shape %s, bubble %s\n", s_debug, shapeOk ? "ok" : "off",
                bubbleOk ? "ok" : "off");
+#endif
     }
 
     void grabVizDetach()
     {
+        s_shapeOk = false;
+        s_bubbleOk = false;
+#if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
+#endif
     }
 
     void grabVizDraw(const game::MatchState& match)
     {
+#if TM_TEST_TELEMETRY
         if (s_debug == NULL)
         {
             return;
@@ -279,6 +301,7 @@ namespace extra {
         dbg.grabShapes = 0;
         dbg.searchShapes = 0;
         dbg.itemShapes = 0;
+#endif
         const main::DisplaySettings& d = main::settings().display;
         if (!match.running || match.paused || d.grabVisualizer == display::kWhoNone)
         {
@@ -289,7 +312,9 @@ namespace extra {
         {
             return;
         }
+#if TM_TEST_TELEMETRY
         dbg.frame = static_cast<u32>(game::trackerFrame());
+#endif
 
         float viewMtx[3][4];
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
@@ -344,9 +369,11 @@ namespace extra {
             {
                 gfx::vertex(r.xs[k & 3], r.ys[k & 3], kGrabVizItemLineColor);
             }
+#if TM_TEST_TELEMETRY
             dbg.itemShapes++;
             dbg.totalItemDrawn++;
             dbg.drawCalls++;
+#endif
         }
     }
 #ifdef TM_MODULE_MAIN

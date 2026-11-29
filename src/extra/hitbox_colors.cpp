@@ -13,18 +13,22 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     namespace {
         enum {
+#if TM_TEST_TELEMETRY
             kDebugMagic = 0x544D4843u, // "TMHC"
+#endif
             kPartPower = 0x04,
             kPartVector = 0x18,
             kPartFlags38 = 0x38,
             kPartGroup = 0x88
         };
 
+#if TM_TEST_TELEMETRY
         struct HitboxColorDebugBlock {
             u32 magic;          // 0x00 "TMHC"
             u32 shapeOk;        // 0x04
@@ -37,6 +41,9 @@ namespace extra {
         };
 
         HitboxColorDebugBlock s_debug;
+#endif
+        bool s_shapeOk = false;
+        bool s_bubbleOk = false;
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
                               bool& drewBubble)
@@ -51,27 +58,35 @@ namespace extra {
 #endif
     void hitboxColorsAttach()
     {
-        memset(&s_debug, 0, sizeof(s_debug));
-        s_debug.magic = kDebugMagic;
         bool shapeOk = collShapeSupported();
         bool bubbleOk = collBubbleSupported();
+        s_shapeOk = shapeOk;
+        s_bubbleOk = bubbleOk;
+#if TM_TEST_TELEMETRY
+        memset(&s_debug, 0, sizeof(s_debug));
+        s_debug.magic = kDebugMagic;
         s_debug.shapeOk = shapeOk ? 1u : 0u;
         s_debug.bubbleOk = bubbleOk ? 1u : 0u;
         TM_LOG("hitbox_colors: debug block at %08x; shape %s, bubble %s\n", &s_debug, shapeOk ? "ok" : "off",
                bubbleOk ? "ok" : "off");
+#endif
     }
 
     void hitboxColorsDetach()
     {
+        s_shapeOk = false;
+        s_bubbleOk = false;
+#if TM_TEST_TELEMETRY
         s_debug.lastParts = 0;
         s_debug.lastGrabParts = 0;
+#endif
     }
 
     bool drawColoredHitboxes(Fighter* fighter)
     {
         const main::DisplaySettings& d = main::settings().display;
         u8 mode = d.hitboxColorMode;
-        if (mode == main::kHitboxColorDefault || !s_debug.shapeOk || !s_debug.bubbleOk)
+        if (mode == main::kHitboxColorDefault || !s_shapeOk || !s_bubbleOk)
         {
             return false;
         }
@@ -92,9 +107,11 @@ namespace extra {
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
 
         bool drewBubble = false;
+#if TM_TEST_TELEMETRY
         s_debug.lastMode = mode;
         s_debug.lastParts = 0;
         s_debug.lastGrabParts = 0;
+#endif
 
         CollPartCursor cur;
         if (collOpenModule(attack, kCollModAttack, cur))
@@ -122,12 +139,14 @@ namespace extra {
                 if (emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
                                      drewBubble))
                 {
+#if TM_TEST_TELEMETRY
                     if (s_debug.lastParts < 8)
                     {
                         s_debug.lastColors[s_debug.lastParts] = color;
                     }
                     s_debug.lastParts++;
                     s_debug.totalParts++;
+#endif
                 }
             }
         }
@@ -141,8 +160,10 @@ namespace extra {
             {
                 if (emitColoredShape(cur.coll, cur.groups, id, 0, kHitboxColorGrab, viewMtx, drewBubble))
                 {
+#if TM_TEST_TELEMETRY
                     s_debug.lastGrabParts++;
                     s_debug.totalParts++;
+#endif
                 }
             }
         }

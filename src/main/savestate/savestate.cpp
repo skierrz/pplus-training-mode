@@ -715,11 +715,13 @@ namespace savestate {
             pressed |= edge;
         }
         int request = kNone;
+#if TM_TEST_TELEMETRY
         if (g_probe.request == kSave || g_probe.request == kLoad)
         {
             request = g_probe.request;
         }
         g_probe.request = kNone;
+#endif
         bool live = m.running && m.training && !m.paused;
         if (live)
         {
@@ -967,7 +969,11 @@ namespace savestate {
         probeReset();
         updateStateText();
         s_random = OSGetTick() | 1;
+#if TM_TEST_TELEMETRY
         TM_LOG("savestate: test block at %08x; layout %s\n", &g_probe, s_known ? "known" : "UNKNOWN");
+#else
+        TM_LOG("savestate: layout %s\n", s_known ? "known" : "UNKNOWN");
+#endif
     }
 
     void detach()

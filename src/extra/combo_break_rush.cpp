@@ -43,6 +43,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/telemetry.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
 
@@ -77,7 +78,9 @@ namespace extra {
             ComboBreakState st;
             StageGeometry geom;
             drills::Session* sess;
+#if TM_TEST_TELEMETRY
             ComboBreakDebugBlock debug;
+#endif
             u8* targetTex; // 8 KiB GX_TF_CMPR 128x128 mip 1 from Brawl STGTARGETLv5.PAC (active only)
             u8 geomReady;
             u8 shapeOk;
@@ -263,6 +266,7 @@ namespace extra {
             if (static_cast<u32>(m) > net.st.bestScore) net.st.bestScore = static_cast<u32>(m);
         }
 
+#if TM_TEST_TELEMETRY
         void syncDebug(RushNet& net)
         {
             ComboBreakDebugBlock& d = net.debug;
@@ -295,6 +299,9 @@ namespace extra {
             d.lastSfxOk = net.lastSfxOk;
             d.lastVfxOk = net.lastVfxOk;
         }
+#else
+        inline void syncDebug(RushNet&) {}
+#endif
 
         void primaryPos(float& ox, float& oy, float& olr)
         {
@@ -514,7 +521,9 @@ namespace extra {
         if (s_net == NULL) return;
         s_net->sess = drills::sessionIn(main::services().settings());
         s_net->shapeOk = collShapeSupported() ? 1 : 0;
+#if TM_TEST_TELEMETRY
         s_net->debug.cmdMode = kRushCmdIdle;
+#endif
         u32 best = static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()));
         u8 startMode = (s_net->sess != NULL && s_net->sess->drill == drills::kDrillComboBreakRush)
                            ? static_cast<u8>(kRushFree)
@@ -529,7 +538,9 @@ namespace extra {
             drillPracticeSetExternalStandby(true);
         }
         syncDebug(*s_net);
+#if TM_TEST_TELEMETRY
         TM_LOG("combo_break_rush: debug block at %08x\n", reinterpret_cast<u32>(&s_net->debug));
+#endif
     }
 
     void comboBreakRushDetach()
@@ -644,6 +655,7 @@ namespace extra {
         {
             net.st.bestScore = 0u;
         }
+#if TM_TEST_TELEMETRY
         u8 cmd = net.debug.cmdMode;
         if (cmd != kRushCmdIdle)
         {
@@ -666,6 +678,7 @@ namespace extra {
                 t.cooldown = 0;
             }
         }
+#endif
         if (net.st.mode == kRushOff)
         {
             return;
@@ -804,7 +817,9 @@ namespace extra {
         }
 
         endWorld3dPass(camMgr, true);
+#if TM_TEST_TELEMETRY
         net.debug.draw3dCalls++;
+#endif
     }
 
     void comboBreakRushDraw(const game::MatchState& match)
@@ -888,7 +903,9 @@ namespace extra {
         {
             drawShadowText(stkX, rowY, buf, st.streak > 0 ? kHudGreen : ui::style::kLabMutedText, txtSc);
         }
+#if TM_TEST_TELEMETRY
         s_net->debug.draw2dCalls++;
+#endif
     }
 }
 }

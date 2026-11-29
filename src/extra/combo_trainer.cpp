@@ -25,16 +25,20 @@
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     enum {
+#if TM_TEST_TELEMETRY
         kComboDebugMagic = 0x544D4354, // "TMCT"
+#endif
         kCliffFirst = 0x73,
         kCliffWait = 0x75,
         kCliffLast = 0x7B
     };
 
+#if TM_TEST_TELEMETRY
     // Per-player snapshot exposed for live RAM verification in Dolphin tests.
     struct ComboDebugSlot {
         u32 resetCount;
@@ -66,6 +70,7 @@ namespace extra {
         u32 frame;
         ComboDebugSlot slots[game::kMaxFighters];
     };
+#endif
 
     struct ComboNet {
         ComboSlotState slots[game::kMaxFighters];
@@ -78,7 +83,9 @@ namespace extra {
         bool hmnRestoreCorrect;
         u8 hmnRestoreCorrectKind;
         s8 hmnPlacedPlayer;
+#if TM_TEST_TELEMETRY
         ComboDebugBlock debug;
+#endif
     };
 
     static ComboNet* s_net = NULL;
@@ -231,7 +238,9 @@ namespace extra {
         net->hmnAnchorLr = 1.0f;
         net->hmnRestoreCorrectKind = kCorrectGroundCliffStop;
         net->hmnPlacedPlayer = -1;
+#if TM_TEST_TELEMETRY
         net->debug.magic = kComboDebugMagic;
+#endif
     }
 
     void comboTrainerAttach()
@@ -244,7 +253,9 @@ namespace extra {
             return;
         }
         comboTrainerReset();
+#if TM_TEST_TELEMETRY
         TM_LOG("combo: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void comboTrainerDetach()
@@ -262,6 +273,7 @@ namespace extra {
         return &s_net->meters[playerNo];
     }
 
+#if TM_TEST_TELEMETRY
     static void copyDebugSlot(int p, Fighter* f)
     {
         ComboNet* net = s_net;
@@ -281,6 +293,9 @@ namespace extra {
             static_cast<size_t>(reinterpret_cast<const char*>(&mv + 1) - reinterpret_cast<const char*>(&mv.hitlagRatio));
         memcpy(&d.hitlagRatio, &mv.hitlagRatio, kMeterTailBytes);
     }
+#else
+    static inline void copyDebugSlot(int, Fighter*) {}
+#endif
 
     void comboTrainerFrame()
     {
@@ -290,7 +305,9 @@ namespace extra {
             return;
         }
         const main::ComboTrainerSettings& cfg = main::settings().comboTrainer;
+#if TM_TEST_TELEMETRY
         net->debug.frame = game::frameCounter();
+#endif
         memset(net->meterValid, 0, sizeof(net->meterValid));
 
         game::FighterRef refs[game::kMaxFighters];

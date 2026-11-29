@@ -44,6 +44,7 @@
 #include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
+#include "shared/telemetry.h"
 #include "shared/ui_icons.h"
 
 namespace tm {
@@ -80,7 +81,9 @@ namespace extra {
         // Motion state (ptrVisual, hitFlashTimer, modalAnim, modalNewBestPop, prevMotionDrill)
         // is strictly 8 bytes total with zero heap allocations and zero idle pulsing.
         struct Runtime {
+#if TM_TEST_TELEMETRY
             DrillHudDebugBlock debug;
+#endif
             DrillHudState st;
             DrillHudState modalSnap; // Last completed summary kept for 4f Retry fade-out after st resets.
             drills::Session* sess;
@@ -153,6 +156,7 @@ namespace extra {
             }
         }
 
+#if TM_TEST_TELEMETRY
         void syncDebug()
         {
             if (s_rtPtr == NULL)
@@ -165,6 +169,9 @@ namespace extra {
             memcpy(&s_rt.debug.activeDrill, &s_rt.st.activeDrill, 14);
             s_rt.debug.alcNotice = s_rt.st.alcNotice;
         }
+#else
+        inline void syncDebug() {}
+#endif
 
         // Compact text renderer supporting system and Brawl Display fonts with optional fade alpha.
         void label(float x, float y, const char* s, u32 col, u8 fl, float alpha = 1.0f)
@@ -1026,7 +1033,9 @@ namespace extra {
         u8 id = (s_rt.sess && isValidSkillDrill(s_rt.sess->drill)) ? s_rt.sess->drill
                                                                    : static_cast<u8>(drills::kDrillNone);
         activateDrill(s_rt, id, false);
+#if TM_TEST_TELEMETRY
         TM_LOG("drillhud: debug block at %08x\n", &s_rt.debug);
+#endif
     }
 
     void drillHudStartDrill(u8 drillId)
@@ -1072,6 +1081,7 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         DrillHudState& st = s_rt.st;
         bool saveBest = false;
+#if TM_TEST_TELEMETRY
         if (s_rt.debug.forceComplete)
         {
             s_rt.debug.forceComplete = 0;
@@ -1082,6 +1092,7 @@ namespace extra {
                 saveBest = true;
             }
         }
+#endif
         u8 d = st.activeDrill;
         if (!isValidSkillDrill(d))
         {
@@ -1461,7 +1472,9 @@ namespace extra {
                 }
             }
         }
+#if TM_TEST_TELEMETRY
         s_rt.debug.drawCalls++;
+#endif
     }
 
     u8 drillHudActiveId()

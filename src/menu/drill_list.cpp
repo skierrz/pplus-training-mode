@@ -26,6 +26,7 @@
 #include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
+#include "shared/telemetry.h"
 #include "shared/version.h"
 
 #ifndef TM_STAGE4C
@@ -433,6 +434,7 @@ namespace list {
         bool connected;
     };
 
+#if TM_TEST_TELEMETRY
     enum {
         kTestMagic = 0x544D4D4E // "TMMN"
     };
@@ -453,6 +455,7 @@ namespace list {
         u8 reserved; // 0x13
     };
     static TestBlock s_test;
+#endif
 
     static Raw s_sys[kPorts];
     static u32 s_releaseMask[kPorts];  // buttons hidden until released
@@ -1035,6 +1038,7 @@ namespace list {
         }
     }
 
+#if TM_TEST_TELEMETRY
     static void handleTestRequest()
     {
         if (s_test.request != 1 || s_starting || s_rebuilding)
@@ -1063,6 +1067,7 @@ namespace list {
         TM_LOG("drills: starting test match (p1 %u, cpu %u, stage %#x, start %u)\n", setup.p1Kind, setup.cpuKind,
                setup.stage, session().drillsStarted);
     }
+#endif
 
     void onPads(u32 phase, gfPadStatus* pads)
     {
@@ -1077,7 +1082,9 @@ namespace list {
                     s_stickWait[i] = false;
                 }
             }
+#if TM_TEST_TELEMETRY
             handleTestRequest();
+#endif
             if (s_open && !s_starting)
             {
                 step();
@@ -1666,6 +1673,7 @@ namespace list {
         s_fresh = true;
         common::creditsModalReset(s_credits);
         memset(&s_anim, 0, sizeof(s_anim));
+#if TM_TEST_TELEMETRY
         s_test.magic = kTestMagic;
         s_test.request = 0;
         s_test.result = 0;
@@ -1677,6 +1685,7 @@ namespace list {
         s_test.port = 0;
         s_test.reserved = 0;
         TM_LOG("drills: test block at %08x\n", &s_test);
+#endif
         browser::attach();
         osdQuick::attach();
         for (int i = 0; i < kPorts; i++)

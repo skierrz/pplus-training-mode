@@ -5,6 +5,7 @@
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/cue.h"
 #include "main/game/status_ids.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace cpu {
@@ -216,6 +217,7 @@ namespace cpu {
         const Action* custom; // cueAction's own action (NULL: the list's)
     };
 
+#if TM_TEST_TELEMETRY
     struct CueTestBlock {
         u32 magic;      // 0x00 kCueTestMagic
         u32 generation; // 0x04
@@ -235,12 +237,15 @@ namespace cpu {
     };
     enum { kCueTestMagic = 0x544D4355 }; // "TMCU"
     enum CueTestOp { kOpCue = 1, kOpCancel, kOpHold, kOpHoldRepeat, kOpRelease };
+#endif
 
     struct OptionsAux {
         Handed handed[kMaxSlots];
         PlaybackSeen playbackSeen[kMaxSlots];
         Cue cues[kMaxSlots];
+#if TM_TEST_TELEMETRY
         CueTestBlock cueTest;
+#endif
     };
 
     static OptionsAux* s_aux = NULL;

@@ -4,6 +4,7 @@
 
 #include "main/extra.h"
 #include "main/game/advantage.h"
+#include "shared/telemetry.h"
 
 class Fighter;
 
@@ -166,8 +167,10 @@ namespace extra {
     // was shown; a different one is then posted as "Measured: n Frames".
     bool frameDataMeasured(const game::Advantage& r);
 
+#if TM_TEST_TELEMETRY
     // Writing 1 here (the harness does) logs every tracked fighter's
     // reading each frame and every walk.
     extern u8 g_fdTrace;
+#endif
 }
 }
