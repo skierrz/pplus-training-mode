@@ -205,7 +205,6 @@ namespace extra {
                 s.general.playerInfiniteShields = st.snapshotPlayerInfShields;
                 s.cpu.percent = st.snapshotCpuPercent;
                 s.cpu.lockPercent = st.snapshotLockCpuPercent;
-                s.osd.grabBreakout = st.snapshotGrabBreakoutOsd;
                 s.general.comboCounter = st.snapshotComboCounter;
                 memcpy(&s.techInvis, &st.snapshotTechInvis, sizeof(s.techInvis));
             }
@@ -218,7 +217,6 @@ namespace extra {
                 st.snapshotPlayerInfShields = s.general.playerInfiniteShields;
                 st.snapshotCpuPercent = s.cpu.percent;
                 st.snapshotLockCpuPercent = s.cpu.lockPercent;
-                st.snapshotGrabBreakoutOsd = s.osd.grabBreakout;
                 st.snapshotComboCounter = s.general.comboCounter;
                 memcpy(&st.snapshotTechInvis, &s.techInvis, sizeof(s.techInvis));
             }
@@ -338,7 +336,6 @@ namespace extra {
                 else if (cfg.preset == kScenarioGrabEscape)
                 {
                     cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
-                    s.osd.grabBreakout = 1;
                 }
                 else
                 {

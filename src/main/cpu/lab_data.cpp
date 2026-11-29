@@ -67,9 +67,9 @@ namespace cpu {
         CpuTables& t = tables();
         if (!t.ready)
         {
-            tablesDefaults(t);
+            advancedHitsDefaults(t);
         }
-        else if (!t.poolReady)
+        if (!t.poolReady)
         {
             poolTablesDefaults(t);
         }

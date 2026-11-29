@@ -17,6 +17,8 @@
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/suggested_osds.h"
+#include "shared/drill_session.h"
 
 using namespace tm;
 using namespace tm::extra;
@@ -1438,7 +1440,18 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
     gCfg.grabAction = kGrabActHold;
     gCfg.grabPctMode = kGrabPctRandom;
     applyScenarioConfig(st, gCfg, cpuOpts, comboCfg, &gen, &cpuSet, &osd);
-    CHECK_EQ(1, static_cast<int>(osd.grabBreakout));
+    // J1/S4: Grab Defense leaves Home Lab s.osd.grabBreakout untouched and relies on Suggested OSDs.
+    CHECK_EQ(0, static_cast<int>(osd.grabBreakout));
+    {
+        main::Settings gs;
+        memset(&gs, 0, sizeof(gs));
+        gs.osd.suggestedOsds = 1;
+        CHECK((ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabEscape) & ui::kSugGrabBreakout) != 0u);
+        CHECK_EQ(static_cast<int>(ui::kOsdDispAuto),
+                 static_cast<int>(ui::osdDisplayState(gs, drills::kDrillNone, kScenarioGrabEscape, 17)));
+        gs.osd.suggestedOsds = 0;
+        CHECK_EQ(0u, ui::effectiveOsdMask(gs, drills::kDrillNone, kScenarioGrabEscape) & ui::kSugGrabBreakout);
+    }
 
     ScenarioStepInput in = makeIdleInput(fd);
     ScenarioStepAction act;
@@ -1451,7 +1464,12 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
     CHECK(st.sawGrabEscape);
     CHECK_EQ(1u, st.completionCount);
 
-    // Restore snapshot restores osd.grabBreakout back to 0.
+    // J5: reapplyActiveScenarioOverrides restores overridden CPU/General settings even if cfg is unchanged.
+    cpuOpts.grabEscape = cpu::kMashHigh;
+    reapplyActiveScenarioOverrides(st, gCfg, cpuOpts, comboCfg, &gen, &cpuSet, &osd);
+    CHECK_EQ(static_cast<int>(cpu::kMashNone), static_cast<int>(cpuOpts.grabEscape));
+
+    // Restore snapshot keeps osd.grabBreakout at 0.
     restoreScenarioSnapshot(st, cpuOpts, comboCfg, &gen, &cpuSet, &osd);
     CHECK_EQ(0, static_cast<int>(osd.grabBreakout));
 }

@@ -187,7 +187,17 @@ namespace ui {
                 const Option& o = p.options[i];
                 if (stored(o))
                 {
-                    setOptionValue(def, o, clampTo(o, reset ? o.def : optionValue(def, o)));
+                    int v = reset ? o.def : optionValue(def, o);
+                    if (!reset && !(o.flags & kFlagScratch)
+                        && o.offset == offsetof(main::Settings, stageOptions.platformMode))
+                    {
+                        int hi = main::kStagePlatMaxChoices - 1;
+                        setOptionValue(def, o, v < 0 ? 0 : (v > hi ? hi : v));
+                    }
+                    else
+                    {
+                        setOptionValue(def, o, clampTo(o, v));
+                    }
                 }
             }
         }
@@ -1006,7 +1016,8 @@ namespace ui {
             return false;
         }
         int v = optionValue(def, o);
-        int next = o.kind == kKindToggle ? !v : clampTo(o, v + delta);
+        int baseV = o.kind == kKindChoice ? clampTo(o, v) : v;
+        int next = o.kind == kKindToggle ? !v : clampTo(o, baseV + delta);
         if (o.kind == kKindChoice && delta != 0)
         {
             if (wrap)
@@ -1459,7 +1470,7 @@ namespace ui {
             return v ? "On" : "Off";
         case kKindChoice:
         {
-            const char* label = choiceLabel(o, v);
+            const char* label = choiceLabel(o, clampTo(o, v));
             greyValue = unavailableLabel(label);
             return labelText(label);
         }
