@@ -715,16 +715,7 @@ namespace main {
 
     // The settings in the stub's block, reset to the defaults if the block
     // does not hold this layout. Valid while attached.
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
-    Settings& x_settings();
-#ifndef TM_EXTRA_THUNK_IMPL
-    static inline Settings& settings() { return x_settings(); }
-#else
     Settings& settings();
-#endif
-#else
-    Settings& settings();
-#endif
 
     // Binds the settings pointer to the stub's block before loadSettings().
     void bindSettings(u8* block);

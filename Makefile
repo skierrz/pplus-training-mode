@@ -317,8 +317,8 @@ $(BUILD)/stub/%.o: src/%.cpp Makefile | $(MWCC)
 # Main and extra use -O4,s -ipa file -inline on,noauto -schedule off
 # -func_align 4 -use_lmw_stmw on -str pool,reuse,readonly -fp_contract on for
 # strong code-size headroom while keeping global_chain.cpp and rel.cpp at
-# standard CXXFLAGS. All main_thunks wrappers are static inline and verified at
-# pack time by scripts/pack-rel.py check_extra_thunks.
+# standard CXXFLAGS. External calls from extra are deduplicated into 16-byte
+# far-call trampolines at pack time by scripts/pack-rel.py --far-calls extra.
 COMMA := ,
 COMPACT_CXXFLAGS := $(subst -inline auto,-inline on$(COMMA)noauto,$(CXXFLAGS)) \
                     -ipa file -schedule off -func_align 4 -use_lmw_stmw on -str pool,reuse,readonly -fp_contract on
@@ -366,6 +366,12 @@ $(BUILD)/extra/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(M
 	$(Q)$(FIXDEPS)
 
 $(BUILD)/extra/extra/rel.o: src/extra/rel.cpp Makefile | $(MWCC)
+	@echo "c++     $< (extra)"
+	@mkdir -p $(@D)
+	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
+	$(Q)$(FIXDEPS)
+
+$(BUILD)/extra/extra/save_rest_gpr_fpr.o: src/extra/save_rest_gpr_fpr.cpp Makefile | $(MWCC)
 	@echo "c++     $< (extra)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_EXTRA=1 -MMD -gccdep $(INCLUDES) -c $< -o $@

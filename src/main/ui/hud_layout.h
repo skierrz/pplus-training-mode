@@ -316,16 +316,7 @@ namespace layout {
     }
 
     void setLabBand(const Box& band);
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
-    Box x_topBand();
-#ifndef TM_EXTRA_THUNK_IMPL
-    static inline Box topBand() { return x_topBand(); }
-#else
     Box topBand();
-#endif
-#else
-    Box topBand();
-#endif
 
     // ---- Option A Bare Frameless GC Controller (extra/input_viewer.cpp) ----
     // Unified top baseline y = 24 (SMPTE 5% safe), height F10 = 55 px, gap F6 = 8 px.
