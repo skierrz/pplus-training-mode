@@ -20,9 +20,9 @@ namespace cpu {
         // Default per-hit counter config: Default logic, Spotdodge (ground),
         // Jump Neutral (air), Grab (shield), no delay.
         h.logic = kLogicDefault;
-        h.action[0] = 1;
-        h.action[1] = 4;
-        h.action[2] = 1;
+        h.action[0] = kGroundSpotdodge;
+        h.action[1] = kAirJumpNeutral;
+        h.action[2] = kShieldGrab;
         h.delay[0] = h.delay[1] = h.delay[2] = 0;
     }
 

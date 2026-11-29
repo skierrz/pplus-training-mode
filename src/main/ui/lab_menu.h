@@ -13,8 +13,5 @@ namespace ui {
     bool applyMenuDefaultOption(int pageId, int row);
     bool applyMenuDefaultPage(int pageId);
     void applyMenuDefaultRange(u16 offset, u16 size);
-    // Loaded settings: values the menu no longer offers (dropped choices,
-    // in the rows and in the Advanced Counter pages) go to the defaults.
-    void retireDroppedValues();
 }
 }

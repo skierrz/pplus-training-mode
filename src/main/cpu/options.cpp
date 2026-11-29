@@ -305,7 +305,6 @@ namespace cpu {
         state = kIdle;
         hits = 0;
         shieldKind = false;
-        noTech = false;
         idle(out, who);
     }
 
@@ -757,7 +756,6 @@ namespace cpu {
                 }
                 state = kHit;
                 shieldKind = false;
-                noTech = false;
                 chooseDi(who);
                 sdiDone = hitlagFrame = afterHitlag = 0;
                 techChosen = false;
@@ -788,7 +786,6 @@ namespace cpu {
             playSlot = -1;
             techChosen = false;
             techPressed = false;
-            noTech = false;
         }
         // Put in tumble or down without a hit: tech and get up.
         if (state == kIdle && v.hitlag == 0)
@@ -797,7 +794,6 @@ namespace cpu {
             {
                 state = kTechFall;
                 techChosen = false;
-                noTech = false;
             }
             else if (downStatus(v.status))
             {

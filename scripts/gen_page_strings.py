@@ -31,8 +31,6 @@ OUT_SPECS = PAGES_DIR / "page_specs_gen.h"
 WII_MACROS = {
     "NA": "\x01",
     "TM_UNAVAILABLE_LABEL": "\x01",
-    "DROPPED": "\x02",
-    "TM_DROPPED_LABEL": "\x02",
     "DJC_M": "\x03",
     "TM_DJC_LABEL": "\x03",
     "FLT_M": "\x04",
@@ -1425,7 +1423,7 @@ def _emit_cpu_options(
         act_max_exprs.append(r0.hi)
         rev_gates.append(r0.enabled)
 
-    # 3. Custom Pools (kPoolRows): 4 head rows + 122 compact TM_POOL_BIT rows
+    # 3. Custom Pools (kPoolRows): 4 head rows + 125 compact TM_POOL_BIT rows
     pool_rows = arrays["kPoolRows"]
     pool_head = pool_rows[:4]
     pool_body = pool_rows[4:]

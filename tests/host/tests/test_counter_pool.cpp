@@ -196,8 +196,8 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     memset(ui::menuScratch(), 0, ui::kScratchBytes);
 
     const ui::Page& pool = ui::pages::kCounterPool;
-    // 4 head + 53 Ground + 29 Air + 40 Shield = 126 rows, all with descriptions.
-    REQUIRE(pool.count == 126);
+    // 4 head + 53 Ground + 29 Air + 43 Shield = 129 rows, all with descriptions.
+    REQUIRE(pool.count == 129);
     for (int r = 0; r < pool.count; r++)
     {
         const char* desc = extra::optionDesc(ui::pages::P_COUNTER_POOL, static_cast<u8>(r));
@@ -242,7 +242,7 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
         }
     }
 
-    // Compare against every legal non-dropped entry in kCounterGround / kCounterAir / kCounterShield.
+    // Compare against every legal concrete entry in kCounterGround / kCounterAir / kCounterShield.
     const char* const* const kLabels[3] = {
         ui::pages::kCounterGround, ui::pages::kCounterAir, ui::pages::kCounterShield
     };
@@ -254,12 +254,18 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
         CHECK(bitSet(seen[cat], 0)); // Nothing (Wait)
         for (int idx = 1; idx < kSizes[cat]; idx++)
         {
+            const char* lbl = kLabels[cat][idx];
+            REQUIRE(lbl != NULL && lbl[0] != '\0');
+            CHECK(lbl[0] != '\002'); // No legacy DROPPED markers anywhere
             int ak = cpu::actionKind(cat, idx);
-            bool dropped = ui::droppedLabel(kLabels[cat][idx]);
-            bool want = !dropped && (ak == cpu::kActionScript || ak == cpu::kActionPlaySlot);
+            bool want = (ak == cpu::kActionScript || ak == cpu::kActionPlaySlot);
             CHECK_EQ(want, bitSet(seen[cat], idx));
         }
     }
+    // The 3 newly exposed OoS aerial specials appear in the Shield Custom Pool.
+    CHECK(bitSet(seen[cpu::kListShield], cpu::kShieldSideBAway));
+    CHECK(bitSet(seen[cpu::kListShield], cpu::kShieldSideBToward));
+    CHECK(bitSet(seen[cpu::kListShield], cpu::kShieldNeutralB));
 
     // Menu defaultAll() matches cpu::poolDefaults() bit-for-bit (bit 0 defaults Off).
     ui::defaultAll(ui::labMenu());
@@ -331,7 +337,7 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     CHECK_EQ(46, cpu::randomPoolAction(cpu::kListGround, gndBits, kMewtwo, 1));
 
     // Recording Slot 1..6 in all 3 categories resolve via randomPoolAction() -> kActionPlaySlot + playSlot 1..6.
-    const int kSlotStart[3] = {25, 20, 22};
+    const int kSlotStart[3] = {cpu::kGroundSlot1, cpu::kAirSlot1, cpu::kShieldSlot1};
     for (int cat = 0; cat < 3; cat++)
     {
         for (int s = 0; s < 6; s++)
@@ -355,8 +361,8 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     // SHFFL / FFL inside an active Custom Pool reveals SHFFL Timing on P_CPU_COUNTERS.
     main::settings().cpu.options.counterAir = static_cast<u8>(cpu::customPoolIndex(cpu::kListAir));
     memset(main::settings().cpuTables.poolBits[cpu::kListAir], 0, 8);
-    setBit(main::settings().cpuTables.poolBits[cpu::kListAir], 29); // FFL Nair
-    CHECK(rowVisible(ui::pages::kCpuCounters.options[11]));         // SHFFL Timing
+    setBit(main::settings().cpuTables.poolBits[cpu::kListAir], cpu::kAirFflNair); // FFL Nair
+    CHECK(rowVisible(ui::pages::kCpuCounters.options[11]));                       // SHFFL Timing
 
     storage::detach();
 }

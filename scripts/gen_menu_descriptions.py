@@ -470,7 +470,7 @@ TABLES = {
         "Include a no-counter wait chance in this Custom Counter Pool.",
     ] + ["Toggle this move in the active Custom Counter Pool."] * 28 + [
         "Include a no-counter wait chance in this Custom Counter Pool.",
-    ] + ["Toggle this move in the active Custom Counter Pool."] * 39,
+    ] + ["Toggle this move in the active Custom Counter Pool."] * 42,
     "kOlimarDesc": [
         "Use D-pad for live B+D-Pad plucking or instant lineup presets.",
         "Allow Red Pikmin in Olimar's random Neutral-B pluck pool.",

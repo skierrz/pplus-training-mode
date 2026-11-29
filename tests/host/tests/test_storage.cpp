@@ -1199,6 +1199,48 @@ TEST(settings_file, combo_trainer_gen1_legacy_save_resets_to_safe_defaults)
     }
 }
 
+// Pre-generation-2 SD saves stored legacy Air/Shield counter indices and pool
+// bitmasks from before the 5 dead DROPPED slots were removed. Bumping both
+// kAreaCpu and kAreaCpuTables to generation 2 cleanly resets stale gen-1 blobs
+// to fresh defaults while preserving all other 16 areas.
+TEST(settings_file, cpu_and_cpu_tables_gen1_legacy_save_resets_stale_counters_and_pools)
+{
+    Settings defaults, chosen;
+    saveChosen(defaults, chosen);
+    storage::detach();
+
+    storage::AreaEntry* cpuArea = areaEntry(kFileA, storage::kAreaCpu);
+    storage::AreaEntry* tblArea = areaEntry(kFileA, storage::kAreaCpuTables);
+    REQUIRE(cpuArea != NULL && tblArea != NULL);
+    CHECK_EQ(2, cpuArea->generation);
+    CHECK_EQ(2, tblArea->generation);
+
+    cpuArea->generation = 1;
+    tblArea->generation = 1;
+    u8* cpuBytes = host::card::data(kFileA) + cpuArea->offset;
+    cpuBytes[offsetof(main::CpuSettings, options.counterAir)] = 34;    // stale pre-cleanup Air index
+    cpuBytes[offsetof(main::CpuSettings, options.counterShield)] = 49; // stale pre-cleanup Shield index
+    u8* tblBytes = host::card::data(kFileA) + tblArea->offset;
+    memset(tblBytes + offsetof(cpu::CpuTables, poolBits), 0xFF, sizeof(chosen.cpuTables.poolBits));
+    reseal(kFileA);
+
+    boot();
+    CHECK_LOG("16 areas, 0 with new fields, 2 at defaults, 0 unknown");
+    CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
+    CHECK_EQ(static_cast<int>(defaults.cpu.options.counterGround),
+             static_cast<int>(main::settings().cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(defaults.cpu.options.counterAir),
+             static_cast<int>(main::settings().cpu.options.counterAir));
+    CHECK_EQ(static_cast<int>(defaults.cpu.options.counterShield),
+             static_cast<int>(main::settings().cpu.options.counterShield));
+    CHECK(memcmp(&defaults.cpuTables, &main::settings().cpuTables, sizeof(cpu::CpuTables)) == 0);
+    Settings expected = afterReboot(chosen, defaults);
+    expected.cpu = defaults.cpu;
+    expected.cpuTables = defaults.cpuTables;
+    CHECK_SETTINGS(expected, main::settings());
+    storage::detach();
+}
+
 // Existing 16-area and 17-area v2 saves (pre-Area 17 kAreaOsdPresets and
 // pre-Area 18 kAreaDrillOsds) stay 100% backwards-compatible: they load
 // silently without triggering the v1 upgrade modal or notice, preserve all
@@ -1559,7 +1601,10 @@ TEST(areas, the_table_and_the_bounds)
     for (int i = 0; i < count; i++)
     {
         CHECK_EQ(next, table[i].offset);
-        CHECK_EQ(table[i].id == storage::kAreaComboTrainer ? 3 : 1, table[i].generation);
+        u8 wantGen = table[i].id == storage::kAreaComboTrainer
+                         ? 3
+                         : ((table[i].id == storage::kAreaCpu || table[i].id == storage::kAreaCpuTables) ? 2 : 1);
+        CHECK_EQ(wantGen, table[i].generation);
         next += (table[i].used + 3u) & ~3u;
     }
     CHECK_EQ(40 + n, next);

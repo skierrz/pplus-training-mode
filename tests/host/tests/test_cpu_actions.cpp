@@ -6,6 +6,7 @@
 #include "main/cpu/actions.h"
 #include "main/cpu/di_logic.h"
 #include "main/cpu/fighter_input.h"
+#include "main/ui/pages/cpu_rows.h"
 
 using namespace tm::cpu;
 
@@ -33,10 +34,8 @@ namespace {
 
 TEST(cpu_actions, fits_kind_for_float_and_djc)
 {
-    const int groundFloat0 = 46;
-    const int shieldFloat0 = 39;
     const int lists[2] = {kListGround, kListShield};
-    const int floatStarts[2] = {groundFloat0, shieldFloat0};
+    const int floatStarts[2] = {kGroundFloatNair, kShieldFloatNair};
 
     for (int l = 0; l < 2; l++)
     {
@@ -80,7 +79,7 @@ TEST(cpu_actions, action_for_returns_ganon_float_scripts_vs_peach_mewtwo)
         button::kAttack | button::kSmash | button::kCStick
     };
 
-    const int floatStarts[2] = {46, 39};
+    const int floatStarts[2] = {kGroundFloatNair, kShieldFloatNair};
     for (int l = 0; l < 2; l++)
     {
         int list = lists[l];
@@ -219,4 +218,92 @@ TEST(cpu_actions, tdi_ten_modes_custom_vector_and_just_out_damage_air)
     CHECK(!cpuJustOut(true, 2, 0, 0, false, tm::game::kStatusLandingLight));
     CHECK(!cpuJustOut(true, 1, 0, 1, false, tm::game::kStatusDamage));
     CHECK(!cpuJustOut(false, 1, 0, 0, false, tm::game::kStatusDamage));
+}
+
+TEST(cpu_actions, zero_dropped_labels_and_oos_aerial_specials_exposed)
+{
+    const char* const* const kLabels[kListCount] = {
+        tm::ui::pages::kCounterGround, tm::ui::pages::kCounterAir, tm::ui::pages::kCounterShield
+    };
+    const int kSizes[kListCount] = {
+        tm::ui::pages::kCounterGroundSize, tm::ui::pages::kCounterAirSize, tm::ui::pages::kCounterShieldSize
+    };
+
+    CHECK_EQ(57, kSizes[kListGround]);
+    CHECK_EQ(33, kSizes[kListAir]);
+    CHECK_EQ(47, kSizes[kListShield]);
+
+    // Every label across Ground, Air, and Shield is non-empty, has no legacy
+    // DROPPED (\002) marker, and every non-zero index maps to a valid action kind.
+    for (int list = 0; list < kListCount; list++)
+    {
+        CHECK_EQ(kSizes[list], actionCount(list));
+        for (int idx = 0; idx < kSizes[list]; idx++)
+        {
+            const char* lbl = kLabels[list][idx];
+            REQUIRE(lbl != NULL);
+            CHECK(lbl[0] != '\0');
+            CHECK(lbl[0] != '\002');
+            if (idx == 0)
+            {
+                CHECK_EQ(static_cast<int>(kActionNone), actionKind(list, idx));
+                CHECK(strcmp(lbl, "None") == 0);
+            }
+            else
+            {
+                int ak = actionKind(list, idx);
+                CHECK(ak != kActionNone);
+                if (ak == kActionScript)
+                {
+                    const Action* a = action(list, idx);
+                    REQUIRE(a != NULL && a->steps != NULL);
+                    CHECK(a->steps[0].frames > 0);
+                }
+            }
+        }
+    }
+
+    // Verify the 3 exposed jump-cancel OoS aerial specials (Side B Away, Side B Toward, Neutral B).
+    struct OosSpecialExpect {
+        int idx;
+        const char* label;
+        s8 x;
+        u8 ref;
+    };
+    static const OosSpecialExpect kSpecs[3] = {
+        {kShieldSideBAway, "Side B Away", 100, kRefAway},
+        {kShieldSideBToward, "Side B Toward", 100, kRefToward},
+        {kShieldNeutralB, "Neutral B", 0, kRefAbs}
+    };
+    u8 poolBits[8];
+    memset(poolBits, 0, sizeof(poolBits));
+    for (int i = 0; i < 3; i++)
+    {
+        const OosSpecialExpect& e = kSpecs[i];
+        CHECK(strcmp(tm::ui::pages::kCounterShield[e.idx], e.label) == 0);
+        CHECK_EQ(static_cast<int>(kActionScript), actionKind(kListShield, e.idx));
+        const Action* a = actionFor(kListShield, e.idx, kMario);
+        REQUIRE(a != NULL && a->steps != NULL);
+        // Step 0: Jump press (1f), Step 1: wait kUntilTakeoff, Step 2: B + stick dir (1f), Step 3: end.
+        CHECK_EQ(button::kJump, a->steps[0].buttons);
+        CHECK_EQ(1, a->steps[0].frames);
+        CHECK_EQ(kUntilTakeoff, a->steps[1].until);
+        CHECK_EQ(button::kSpecial, a->steps[2].buttons);
+        CHECK_EQ(e.x, a->steps[2].x);
+        CHECK_EQ(0, a->steps[2].y);
+        CHECK_EQ(e.ref, a->steps[2].ref);
+        CHECK_EQ(1, a->steps[2].frames);
+        CHECK_EQ(0, a->steps[3].frames);
+
+        poolBits[e.idx >> 3] |= static_cast<u8>(1u << (e.idx & 7));
+    }
+
+    // All 3 survive poolSanitize and roll cleanly from Custom Counter Pool.
+    poolSanitize(kListShield, poolBits);
+    for (int i = 0; i < 3; i++)
+    {
+        int idx = kSpecs[i].idx;
+        CHECK((poolBits[idx >> 3] & (1u << (idx & 7))) != 0);
+        CHECK_EQ(idx, randomPoolAction(kListShield, poolBits, kMario, static_cast<u32>(i)));
+    }
 }

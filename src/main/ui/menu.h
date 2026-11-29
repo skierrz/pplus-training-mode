@@ -57,10 +57,6 @@ namespace ui {
     // A choice label starting with this character is listed but not built yet:
     // drawn grey, without the marker.
 #define TM_UNAVAILABLE_LABEL "\001"
-    // A choice label starting with this character is retired from menu cycling
-    // while keeping stored indices stable; loaded settings holding it reset to
-    // the default (retireDropped).
-#define TM_DROPPED_LABEL "\002"
 
     struct Option {
         u8 kind;    // OptionKind
@@ -197,8 +193,5 @@ namespace ui {
     // Sets every stored non-scratch option whose storage bytes fall inside
     // `[offset, offset + size)` to its default.
     void defaultRange(const MenuDef& def, u16 offset, u16 size);
-    // Every stored choice holding a dropped value goes to its default.
-    void retireDropped(const MenuDef& def);
-    bool droppedLabel(const char* label);
 }
 }
