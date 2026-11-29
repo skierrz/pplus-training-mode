@@ -1134,6 +1134,10 @@ namespace extra {
             ui::resetDrillOsdSlot(main::settings(), drills::kDrillNone, cur);
             initScratchDefaults();
             ui::pages::scenarioMenuState()->preset = cur;
+            resetComboCounterHud();
+            ScenarioConfig cfg;
+            readMenuConfigInto(cfg);
+            reapplyActiveScenarioOverrides(s_state, cfg, main::settings());
             if (cur == kScenarioComboLab)
             {
                 main::Settings& s = main::settings();
@@ -1141,12 +1145,10 @@ namespace extra {
                 s.comboTrainer.resetDelay = main::kComboDelay30;
                 s.comboTrainer.resetP1 = 1;
                 s.comboTrainer.noclip = 1;
-                s.cpu.options.tdi = cpu::kTdiRandom;
-                s.cpu.options.tech = cpu::kTechRandom;
-                s.general.comboCounter = 1;
             }
-            resetComboCounterHud();
-            applyConfigAndPercents(s_state, NULL);
+            applyConfigAndPercents(s_state, &cfg);
+            applyBothPercents(true, true);
+            resetScenarioAndCpu();
             storage::notice(storage::kNoticeOk, "Scenario settings reset");
             break;
         }

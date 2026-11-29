@@ -302,5 +302,13 @@ TEST(stage_options, settings_storage_round_trip_and_sanitization)
     CHECK_EQ(main::kFodHeightCount - 1, dirty.stageOptions.fodLeft);
     CHECK_EQ(main::kFodHeightCount - 1, dirty.stageOptions.fodRight);
 
+    // J6: Unrelated page reset on a GenericMoving stage (row.max == 1) must NOT clobber
+    // a saved Smashville platformMode == 4.
+    main::settings().stageOptions.platformMode = 4;
+    main::setStagePlatformRowPreset(extra::kPresetGenericMoving);
+    CHECK(main::resetSettingsPage(ui::pages::P_GENERAL));
+    CHECK_EQ(4, static_cast<int>(main::settings().stageOptions.platformMode));
+    main::setStagePlatformRowPreset(extra::kPresetNone);
+
     storage::detach();
 }

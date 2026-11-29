@@ -611,4 +611,33 @@ TEST(prop_cpu, pplus_recovery_44_fighters_safety_and_weighted_die)
             CHECK(st.option != extra::kOptSideB && st.option != extra::kOptSideBShort);
         }
     }
+
+    // J8: Partial/migrated CpuTables with ready == 0 and poolReady == 1 must initialize
+    // hits without wiping customized poolBits or customDiX/Y on advancedAttach().
+    {
+        host::fakes::reset();
+        main::loadSettings(host::fakes::block());
+        cpu::CpuTables& t = main::settings().cpuTables;
+        memset(&t, 0, sizeof(t));
+        t.ready = 0;
+        t.poolReady = 1;
+        t.poolBits[cpu::kListGround][0] = 0x05u;
+        t.poolBits[cpu::kListAir][0] = 0x03u;
+        t.poolBits[cpu::kListShield][0] = 0x11u;
+        t.customDiX = -70;
+        t.customDiY = 71;
+
+        cpu::advancedAttach();
+
+        CHECK_EQ(1, static_cast<int>(t.ready));
+        CHECK_EQ(1, static_cast<int>(t.poolReady));
+        CHECK_EQ(1, static_cast<int>(t.hits[0].action[0]));
+        CHECK_EQ(4, static_cast<int>(t.hits[0].action[1]));
+        CHECK_EQ(1, static_cast<int>(t.hits[0].action[2]));
+        CHECK_EQ(0x05u, static_cast<u32>(t.poolBits[cpu::kListGround][0]));
+        CHECK_EQ(0x03u, static_cast<u32>(t.poolBits[cpu::kListAir][0]));
+        CHECK_EQ(0x11u, static_cast<u32>(t.poolBits[cpu::kListShield][0]));
+        CHECK_EQ(-70, static_cast<int>(t.customDiX));
+        CHECK_EQ(71, static_cast<int>(t.customDiY));
+    }
 }

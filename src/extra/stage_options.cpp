@@ -786,11 +786,6 @@ namespace extra {
             live.preset = classifyStagePreset(in);
             live.initialized = true;
             main::setStagePlatformRowPreset(live.preset);
-            if (presetHasPlatforms(live.preset))
-            {
-                main::StageOptionsSettings& so = main::settings().stageOptions;
-                so.platformMode = static_cast<u8>(clampPlatformMode(live.preset, so.platformMode));
-            }
             TM_LOG("stage_options: detected preset %d (stage %08x kind %x initHazOff %d moving %d)\n", live.preset,
                    stage, static_cast<int>(stage->m_stageKind), live.initialHazardOff ? 1 : 0,
                    live.movingCount);
@@ -831,10 +826,6 @@ namespace extra {
             live.forceReapply = false;
 
             u8 platMode = static_cast<u8>(clampPlatformMode(live.preset, so.platformMode));
-            if (presetHasPlatforms(live.preset) && so.platformMode != platMode)
-            {
-                so.platformMode = platMode;
-            }
 
             bool wantHazardOff = live.initialHazardOff;
             bool hazardChanged = false;
