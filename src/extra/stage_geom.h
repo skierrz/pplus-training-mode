@@ -6,9 +6,10 @@
 #include "main/game/fighters.h"
 
 class Fighter;
+struct soModuleEnumeration;
 
 // Live stage geometry queries (main floor edges, ledges, blast zones, ray
-// probes) and clean fighter warp helpers for P+ 3.2.1.
+// probes) and clean fighter warp/standby helpers for P+ 3.2.1.
 namespace tm {
 namespace extra {
     void stageGeomAttach();
@@ -65,5 +66,21 @@ namespace extra {
     // = 0, Correct_Air = 5).
     void setFighterCorrect(const game::FighterRef& ref, int correctKind);
     int getFighterCorrect(Fighter* f);
+
+    // Shared fighter warp cleanups, module state queries, and CPU standby/placement.
+    void clearWarpIntang(const game::FighterRef& ref);
+    void finishStandingWarp(const game::FighterRef& ref, bool setNoclip, bool fallIfNoGround = false);
+    void warpAirClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
+                      bool refreshAir, bool spendDj);
+    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
+                         bool fallIfNoGround = false);
+    bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
+                       bool& haveHmn, bool& haveCpu);
+    int readFighterHitlag(const soModuleEnumeration* m);
+    bool isFighterAir(const soModuleEnumeration* m);
+    float fighterFacing(const soModuleEnumeration* m);
+    void setNoReactPair(const game::FighterRef& ref, bool on);
+    void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot);
+    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom);
 }
 }

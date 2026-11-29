@@ -11,6 +11,7 @@
 // 0x805483FF == 1) and rectangular item-pickup areas via GX_LINESTRIP, restoring
 // camera GX state afterward. Zero heap allocation; zero work when disabled.
 #include "extra/grab_visualizer.h"
+#include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 
@@ -18,12 +19,9 @@
 #include <ft/fighter.h>
 #include <gf/gf_camera.h>
 #include <gf/gf_task.h>
-#include <gf/gf_task_scheduler.h>
 #include <so/so_kind.h>
 #include <so/so_module_accesser.h>
-#include <so/stageobject.h>
 #include <string.h>
-#include <wn/weapon.h>
 
 #include "main/display/display.h"
 #include "main/game/fighters.h"
@@ -41,8 +39,6 @@ namespace extra {
             kAreaSetup = 0x807AE3F8,             // soAreaModuleImpl::setup (shared by ftAreaModuleImpl)
             kAreaSlotSetup = 0x28,
             kSearchPartGroup = 0x58,             // soCollisionSearchPart::m_groupIndex (88)
-            kSearchInterval = 0xFC,              // soCollisionSearchModuleImpl::m_checkInterval (252)
-            kSearchCounter = 0x100,              // soCollisionSearchModuleImpl::m_checkCounter (256)
             kAreaInstances = 0x30,               // soAreaModuleImpl::m_areaInstanceArray
             kAreaInstData = 0x00,                // soAreaInstance::m_areaData
             kAreaInstGf = 0x04,                  // soAreaInstance::m_gfArea
@@ -56,11 +52,8 @@ namespace extra {
             kGfAreaPos = 0x20,                   // gfArea::m_pos (Vec2f)
             kGfAreaShapeData = 0x48,             // Rect: 4x Vec2f local corners; Circle: Vec2f offset + float r
             kGfAreaCircleRadius = 0x50,
-            kCategoryLists = 0x58,               // gfTaskScheduler category list heads (0x8002EFE8)
-            kTaskNext = 0x10,
             kMaxAreas = 32,
-            kMaxItemRects = 24,
-            kMaxCategoryTasks = 96
+            kMaxItemRects = 24
         };
 
         const u8 kItemLineWidth = 18;
@@ -106,41 +99,16 @@ namespace extra {
         void drawCollModule(const void* mod, bool isSearch, const float viewMtx[3][4], bool& drewBubble)
         {
             GrabVizDebugBlock& dbg = *s_debug;
-            if (!dbg.shapeOk || !game::isRam(mod))
+            CollPartCursor cur;
+            if (!dbg.shapeOk || !collOpenModule(mod, isSearch ? kCollModSearch : kCollModCatch, cur))
             {
                 return;
             }
-            const void* vt = reinterpret_cast<const void*>(game::wordAt(mod, 0));
-            u32 slotOff = isSearch ? kCollSearchSlotRenderDebug : kCollCatchSlotRenderDebug;
-            u32 renderFn = isSearch ? kCollSearchRenderDebug : kCollCatchRenderDebug;
-            if (!game::isRam(vt) || game::wordAt(vt, slotOff) != renderFn)
+            int id = 0;
+            while (const void* part = collNextActivePart(cur, id))
             {
-                return;
-            }
-            if (isSearch)
-            {
-                u32 interval = game::wordAt(mod, kSearchInterval);
-                if (interval != 0 && game::wordAt(mod, kSearchCounter) != interval)
-                {
-                    return;
-                }
-            }
-            const void* parts = NULL;
-            const void* calls = NULL;
-            const void* coll = NULL;
-            int gCount = 0;
-            int limit = collOpenParts(mod, isSearch ? kCollSearchParts : kCollCatchParts,
-                                      isSearch ? kCollSearchCollision : kCollCatchCollision,
-                                      parts, calls, coll, gCount);
-            for (int id = 0; id < limit; id++)
-            {
-                const void* part = collArrayAt(parts, calls, id);
-                if (!game::isRam(part) || game::wordAt(part, 0) != kCollPartActive)
-                {
-                    continue;
-                }
                 u32 group = isSearch ? game::wordAt(part, kSearchPartGroup) : 0u;
-                const void* shape = collShapeOf(coll, gCount, id, group);
+                const void* shape = collShapeOf(cur.coll, cur.groups, id, group);
                 if (drawCollisionShape(shape, isSearch ? kGrabVizSearch : kGrabVizGrab, viewMtx, drewBubble))
                 {
                     if (isSearch)
@@ -250,32 +218,29 @@ namespace extra {
             }
         }
 
+        struct WeaponWalkCtx {
+            u8 who;
+            const CollFighterSlot* slots;
+            const float (*viewMtx)[4];
+            bool* drewBubble;
+        };
+
+        void visitWeaponModule(const soModuleEnumeration* m, int slot, void* user)
+        {
+            WeaponWalkCtx* ctx = static_cast<WeaponWalkCtx*>(user);
+            bool drawIt = slot >= 0 ? ctx->slots[slot].wanted : (ctx->who == display::kWhoBoth);
+            if (drawIt)
+            {
+                drawCatchAndSearch(m, ctx->viewMtx, *ctx->drewBubble);
+            }
+        }
+
         void drawWeaponModules(u8 who, const CollFighterSlot slots[game::kMaxFighters], const float viewMtx[3][4],
                                bool& drewBubble)
         {
-            const void* scheduler = g_taskScheduler;
-            if (!game::isRam(scheduler))
-            {
-                return;
-            }
-            const void* task = reinterpret_cast<const void*>(
-                game::wordAt(scheduler, kCategoryLists + 4u * static_cast<u32>(gfTask::Category_Weapon)));
-            for (int n = 0; n < kMaxCategoryTasks && game::isRam(task); n++)
-            {
-                StageObject* obj = NULL;
-                const soModuleEnumeration* m = collVerifiedTaskModules(task, StageObject_Weapon, true, obj);
-                if (m != NULL && obj != NULL)
-                {
-                    int ownerTaskId = static_cast<Weapon*>(obj)->getFounderTaskId();
-                    int slot = collOwnerSlotByTaskId(slots, game::kMaxFighters, ownerTaskId);
-                    bool drawIt = slot >= 0 ? slots[slot].wanted : (who == display::kWhoBoth);
-                    if (drawIt)
-                    {
-                        drawCatchAndSearch(m, viewMtx, drewBubble);
-                    }
-                }
-                task = reinterpret_cast<const void*>(game::wordAt(task, kTaskNext));
-            }
+            WeaponWalkCtx ctx = {who, slots, viewMtx, &drewBubble};
+            collWalkCategoryTasks(gfTask::Category_Weapon, StageObject_Weapon, true, false, slots,
+                                  game::kMaxFighters, visitWeaponModule, &ctx);
         }
     }
 
@@ -345,12 +310,7 @@ namespace extra {
                 continue;
             }
             bool wanted = grabVizWhoMatches(d.grabVisualizer, refs[i].cpu);
-            slots[p].present = true;
-            slots[p].wanted = wanted;
-            slots[p].mainTaskId = game::isRam(refs[i].fighter) ? refs[i].fighter->m_taskId : 0;
-            slots[p].partnerTaskId = (refs[i].partner != NULL && game::isRam(refs[i].partner))
-                                         ? refs[i].partner->m_taskId
-                                         : 0;
+            collFillFighterSlot(slots[p], refs[i], wanted);
             if (!wanted)
             {
                 continue;
@@ -373,8 +333,7 @@ namespace extra {
         // before drawing item-pickup line outlines or any subsequent pass.
         if (drewBubble)
         {
-            camMgr->m_cameras[0].setGX();
-            gfx::forgetState();
+            endWorld3dPass(camMgr, true);
         }
 
         for (int i = 0; i < itemRectCount; i++)

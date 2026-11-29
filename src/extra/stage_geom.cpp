@@ -2,6 +2,8 @@
 #include "extra/stage_geom.h"
 
 #include <ft/fighter.h>
+#include <so/camera/so_camera_module_impl.h>
+#include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
@@ -12,16 +14,20 @@
 #include <so/so_value_accesser.h>
 #include <so/status/so_status_module_impl.h>
 #include <so/stop/so_stop_module_impl.h>
+#include <so/visibility/so_visibility_module_impl.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <st/st_utility.h>
 #include <st/stage.h>
 #include <string.h>
 
 #include "extra/net_alloc.h"
+#include "main/cpu/options.h"
 #include "main/cpu/view.h"
 #include "main/display/display.h"
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
+#include "main/settings.h"
+#include "main/ui/match_hud.h"
 #include "shared/game/mem.h"
 
 namespace tm {
@@ -416,6 +422,30 @@ namespace extra {
         return false;
     }
 
+    static Fighter* pairFighter(const game::FighterRef& ref, int idx)
+    {
+        return idx == 0 ? ref.fighter : ((ref.partner != NULL && ref.partner != ref.fighter) ? ref.partner : NULL);
+    }
+
+    static bool restoreIfSnapped(Fighter* f, const soModuleEnumeration* m, float wantX, float wantY)
+    {
+        if (!game::isRam(m->m_postureModule))
+        {
+            return false;
+        }
+        u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+        float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - wantX;
+        float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - wantY;
+        if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
+        {
+            Vec3f pos(wantX, wantY, 0.0f);
+            m->m_postureModule->initPos(&pos);
+            cpu::placeAt(f, wantX, wantY);
+            return true;
+        }
+        return false;
+    }
+
     static void setCorrectSingle(Fighter* f, int correctKind)
     {
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -428,10 +458,13 @@ namespace extra {
 
     void setFighterCorrect(const game::FighterRef& ref, int correctKind)
     {
-        setCorrectSingle(ref.fighter, correctKind);
-        if (ref.partner != NULL && ref.partner != ref.fighter)
+        for (int i = 0; i < 2; i++)
         {
-            setCorrectSingle(ref.partner, correctKind);
+            Fighter* f = pairFighter(ref, i);
+            if (f != NULL)
+            {
+                setCorrectSingle(f, correctKind);
+            }
         }
     }
 
@@ -456,6 +489,11 @@ namespace extra {
         m->m_postureModule->updateRotYLr();
     }
 
+    float fighterFacing(const soModuleEnumeration* m)
+    {
+        return (m != NULL && game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
+    }
+
     static void warpSingle(Fighter* f, float x, float y, bool falling, bool setNoclip, float lr)
     {
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -471,54 +509,17 @@ namespace extra {
         {
             m->m_workManageModule->setInt(0, kHitstunLaBasic);
         }
-        float useLr = lr;
-        if (useLr == 0.0f && game::isRam(m->m_postureModule))
-        {
-            float cur = *reinterpret_cast<const float*>(reinterpret_cast<u32>(m->m_postureModule) + 0x40);
-            useLr = cur < 0.0f ? -1.0f : 1.0f;
-        }
-        if (useLr == 0.0f)
-        {
-            useLr = 1.0f;
-        }
+        float useLr = lr != 0.0f ? lr : fighterFacing(m);
         soGroundModule* gm = game::isRam(m->m_groundModule) ? m->m_groundModule : NULL;
         Vec3f pos(x, y, 0.0f);
         // Fighter::warp atomically detaches any cliff/ground attachment and
         // resets grCollStatus to the new coordinates for both airborne and
         // grounded warps so Cliff_Wait never snaps back.
         f->warp(&pos, useLr, 0);
-        bool warpSnapped = false;
-        if (game::isRam(m->m_postureModule))
+        bool warpSnapped = restoreIfSnapped(f, m, x, y);
+        if (!falling && !warpSnapped && gm != NULL && gm->attachGround(0) && !restoreIfSnapped(f, m, x, y))
         {
-            u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
-            float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - x;
-            float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - y;
-            if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
-            {
-                m->m_postureModule->initPos(&pos);
-                cpu::placeAt(f, x, y);
-                warpSnapped = true;
-            }
-        }
-        if (!falling && !warpSnapped && gm != NULL && gm->attachGround(0))
-        {
-            bool badSnap = false;
-            if (game::isRam(m->m_postureModule))
-            {
-                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
-                float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - x;
-                float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - y;
-                if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
-                {
-                    m->m_postureModule->initPos(&pos);
-                    cpu::placeAt(f, x, y);
-                    badSnap = true;
-                }
-            }
-            if (!badSnap)
-            {
-                gm->setStGroundForce(0);
-            }
+            gm->setStGroundForce(0);
         }
         if (game::isRam(m->m_statusModule) && game::isRam(f->m_moduleAccesser))
         {
@@ -659,13 +660,13 @@ namespace extra {
 
     void refreshAirResources(const game::FighterRef& ref, bool spendDoubleJump)
     {
-        if (ref.fighter != NULL)
+        for (int i = 0; i < 2; i++)
         {
-            refreshAirSingle(ref.fighter, game::fighterKind(ref.entryId, false), false, spendDoubleJump);
-        }
-        if (ref.partner != NULL && ref.partner != ref.fighter)
-        {
-            refreshAirSingle(ref.partner, game::fighterKind(ref.entryId, true), false, spendDoubleJump);
+            Fighter* f = pairFighter(ref, i);
+            if (f != NULL)
+            {
+                refreshAirSingle(f, game::fighterKind(ref.entryId, i != 0), false, spendDoubleJump);
+            }
         }
     }
 
@@ -674,7 +675,7 @@ namespace extra {
     {
         for (int i = 0; i < 2; i++)
         {
-            Fighter* f = i == 0 ? ref.fighter : ((ref.partner != NULL && ref.partner != ref.fighter) ? ref.partner : NULL);
+            Fighter* f = pairFighter(ref, i);
             if (f == NULL)
             {
                 continue;
@@ -703,10 +704,215 @@ namespace extra {
 
     void setFighterFacing(const game::FighterRef& ref, float lr)
     {
-        setFacingSingle(ref.fighter, lr);
-        if (ref.partner != NULL && ref.partner != ref.fighter)
+        for (int i = 0; i < 2; i++)
         {
-            setFacingSingle(ref.partner, lr);
+            Fighter* f = pairFighter(ref, i);
+            if (f != NULL)
+            {
+                setFacingSingle(f, lr);
+            }
+        }
+    }
+
+    void clearWarpIntang(const game::FighterRef& ref)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Fighter* f = pairFighter(ref, i);
+            const soModuleEnumeration* m = f != NULL ? game::fighterModules(f) : NULL;
+            if (m != NULL && game::isRam(m->m_collisionHitModule))
+            {
+                m->m_collisionHitModule->setXluFrameGlobal(0, 0);
+                m->m_collisionHitModule->setInvincibleFrameGlobal(0, true, 0);
+                m->m_collisionHitModule->resetStatusGlobal(0);
+            }
+        }
+    }
+
+    void finishStandingWarp(const game::FighterRef& ref, bool setNoclip, bool fallIfNoGround)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Fighter* f = pairFighter(ref, i);
+            const soModuleEnumeration* m = f != NULL ? game::fighterModules(f) : NULL;
+            if (m == NULL || !game::isRam(m->m_groundModule) || !game::isRam(m->m_statusModule)
+                || !game::isRam(f->m_moduleAccesser))
+            {
+                continue;
+            }
+            float wantX = 0.0f, wantY = 0.0f;
+            bool havePos = game::isRam(m->m_postureModule);
+            if (havePos)
+            {
+                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
+                wantX = *reinterpret_cast<const float*>(pmAddr + 0xC);
+                wantY = *reinterpret_cast<const float*>(pmAddr + 0x10);
+            }
+            m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Ground_Cliff_Stop, 0);
+            bool attached = m->m_groundModule->attachGround(0);
+            if (attached && havePos && restoreIfSnapped(f, m, wantX, wantY))
+            {
+                attached = false;
+            }
+            if (attached)
+            {
+                m->m_groundModule->setStGroundForce(0);
+            }
+            bool useFall = fallIfNoGround && !attached;
+            m->m_statusModule->changeStatusForce(useFall ? game::kStatusFall : game::kStatusWait, f->m_moduleAccesser);
+            m->m_groundModule->setCorrect(
+                setNoclip ? soGroundShapeImpl::Correct_None
+                          : (useFall ? soGroundShapeImpl::Correct_Air : soGroundShapeImpl::Correct_Ground_Cliff_Stop),
+                0);
+        }
+    }
+
+    void warpAirClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
+                      bool refreshAir, bool spendDj)
+    {
+        placeFalling(ref, x, y, noclip, dmg, lr);
+        if (refreshAir)
+        {
+            refreshAirResources(ref, spendDj);
+        }
+        clearWarpIntang(ref);
+    }
+
+    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
+                         bool fallIfNoGround)
+    {
+        float gy = y;
+        if (rayCheckGround(x, y + 20.0f, 50.0f, gy, true))
+        {
+            y = gy;
+        }
+        placeStanding(ref, x, y, noclip, dmg, lr);
+        finishStandingWarp(ref, noclip, fallIfNoGround);
+        clearWarpIntang(ref);
+    }
+
+    bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
+                       bool& haveHmn, bool& haveCpu)
+    {
+        haveHmn = false;
+        haveCpu = false;
+        for (int i = 0; i < n; i++)
+        {
+            if (!refs[i].cpu && !haveHmn)
+            {
+                hmnRef = refs[i];
+                haveHmn = true;
+            }
+            else if (refs[i].cpu && !haveCpu)
+            {
+                cpuRef = refs[i];
+                haveCpu = true;
+            }
+        }
+        return haveHmn && haveCpu;
+    }
+
+    int readFighterHitlag(const soModuleEnumeration* m)
+    {
+        int hl = game::isRam(m->m_stopModule) ? m->m_stopModule->getHitStopRealFrame() : 0;
+        return hl > 0 ? hl : 0;
+    }
+
+    bool isFighterAir(const soModuleEnumeration* m)
+    {
+        return game::isRam(m->m_situationModule) && m->m_situationModule->getKind() == Situation_Air;
+    }
+
+    void setNoReactPair(const game::FighterRef& ref, bool on)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            Fighter* f = pairFighter(ref, k);
+            if (game::isRam(f))
+            {
+                cpu::setNoReaction(f, on);
+            }
+        }
+    }
+
+    void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot)
+    {
+        placeStanding(ref, x, y, false, i2f(main::settings().cpu.percent), lr);
+        setFighterCorrect(ref, soGroundShapeImpl::Correct_Ground_Cliff_Stop);
+        if (resetSlot && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
+        {
+            cpu::optionsResetSlot(ref.playerNo);
+        }
+    }
+
+    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom)
+    {
+        float cx = geom.floor.valid ? 0.5f * (geom.floor.leftX + geom.floor.rightX) : 0.0f;
+        float fy = geom.floor.valid ? geom.floor.centerY : 0.0f;
+        // Park strictly above camera frustum (below top blastzone) so
+        // Fighter::processFixCamera never re-enables cursors; setWhole(0)
+        // suppresses the off-screen magnifying loupe at 0x8083AA88.
+        float py = geom.blast.valid ? (geom.blast.top - 12.0f) : (fy + 140.0f);
+
+        for (int i = 0; i < n; i++)
+        {
+            if (!refs[i].cpu)
+            {
+                continue;
+            }
+            for (int k = 0; k < 2; k++)
+            {
+                Fighter* f = pairFighter(refs[i], k);
+                const soModuleEnumeration* m = f != NULL ? game::fighterModules(f) : NULL;
+                if (m == NULL)
+                {
+                    continue;
+                }
+                if (game::isRam(m->m_cameraModule))
+                {
+                    m->m_cameraModule->setEnableCamera(!want, -1);
+                }
+                if (game::isRam(m->m_visibilityModule))
+                {
+                    m->m_visibilityModule->setWhole(want ? 0 : 1);
+                }
+                // Never turn cursors on for Nana partner (k == 1 on restore).
+                if (want || k == 0)
+                {
+                    f->setCursor(!want);
+                    f->setNameCursor(!want);
+                }
+                if (game::isRam(m->m_collisionHitModule))
+                {
+                    if (want)
+                    {
+                        m->m_collisionHitModule->setXluGlobal(0);
+                    }
+                    else
+                    {
+                        m->m_collisionHitModule->cancelXluGlobal(0);
+                        m->m_collisionHitModule->resetStatusGlobal(0);
+                    }
+                    m->m_collisionHitModule->setCheckCatch(!want, 0);
+                }
+                if (want)
+                {
+                    if (game::isRam(m->m_groundModule))
+                    {
+                        m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_None, 0);
+                    }
+                    cpu::clearKnockback(f);
+                    cpu::placeAt(f, cx, py);
+                }
+            }
+            if (want)
+            {
+                ui::hidePlayerDamageHud(refs[i].playerNo);
+            }
+            else
+            {
+                placeCpuStanding(refs[i], cx + 16.0f, fy, -1.0f, true);
+            }
         }
     }
 }

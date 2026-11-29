@@ -40,17 +40,6 @@ namespace extra {
     // Returns true when grabbing ledge should trigger Recovery Trainer reset
     // (always true outside Edgeguard scenario, or when Reset On == Ledge Grab).
     bool scenarioPresetsEdgeguardResetOnLedge();
-    // Shared fighter warp cleanups and module reads (used by Combo Trainer and Scenario Presets).
-    void clearWarpIntang(const game::FighterRef& ref);
-    void finishStandingWarp(const game::FighterRef& ref, bool setNoclip, bool fallIfNoGround = false);
-    void warpAirClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                      bool refreshAir, bool spendDj);
-    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                         bool fallIfNoGround = false);
-    bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
-                       bool& haveHmn, bool& haveCpu);
-    int readFighterHitlag(const soModuleEnumeration* m);
-    bool isFighterAir(const soModuleEnumeration* m);
 
     // Runs Edgeguard scenario's configured offstage launch/spawn when active.
     bool scenarioPresetsEdgeguardRespawn(const game::FighterRef& ref, const StageGeometry& geom, u32& rng,

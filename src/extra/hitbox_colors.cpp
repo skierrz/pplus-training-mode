@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "extra/hitbox_colors_core.h"
+#include "extra/hud_draw.h"
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
 #include "main/game/fighters.h"
@@ -95,78 +96,53 @@ namespace extra {
         s_debug.lastParts = 0;
         s_debug.lastGrabParts = 0;
 
-        if ((game::wordAt(attack, kCollAttackFlags) & kCollAttackAsleep) == 0)
+        CollPartCursor cur;
+        if (collOpenModule(attack, kCollModAttack, cur))
         {
-            const void* parts = NULL;
-            const void* calls = NULL;
-            const void* coll = NULL;
-            int gCount = 0;
-            int limit = collOpenParts(attack, kCollAttackParts, kCollAttackCollision, parts, calls, coll, gCount);
-            if (limit > 0)
+            s32 minP = 0x7FFFFFFF;
+            s32 maxP = -0x7FFFFFFF;
+            int id = 0;
+            if (mode == main::kHitboxColorProperty)
             {
-                s32 minP = 0x7FFFFFFF;
-                s32 maxP = -0x7FFFFFFF;
-                if (mode == main::kHitboxColorProperty)
+                while (const void* part = collNextActivePart(cur, id))
                 {
-                    for (int id = 0; id < limit; id++)
-                    {
-                        const void* part = collArrayAt(parts, calls, id);
-                        if (!game::isRam(part) || game::wordAt(part, 0) != kCollPartActive)
-                        {
-                            continue;
-                        }
-                        s32 pwr = static_cast<s32>(game::wordAt(part, kPartPower));
-                        if (pwr < minP) minP = pwr;
-                        if (pwr > maxP) maxP = pwr;
-                    }
+                    s32 pwr = static_cast<s32>(game::wordAt(part, kPartPower));
+                    if (pwr < minP) minP = pwr;
+                    if (pwr > maxP) maxP = pwr;
                 }
-                for (int id = 0; id < limit; id++)
+                cur.nextId = 0;
+            }
+            while (const void* part = collNextActivePart(cur, id))
+            {
+                HitboxPartProps props = decodeAttackPartFlags(
+                    static_cast<s32>(game::wordAt(part, kPartPower)),
+                    static_cast<s32>(game::wordAt(part, kPartVector)),
+                    game::wordAt(part, kPartFlags38));
+                u32 color = hitboxColorForMode(mode, id, props, minP, maxP);
+                if (emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
+                                     drewBubble))
                 {
-                    const void* part = collArrayAt(parts, calls, id);
-                    if (!game::isRam(part) || game::wordAt(part, 0) != kCollPartActive)
+                    if (s_debug.lastParts < 8)
                     {
-                        continue;
+                        s_debug.lastColors[s_debug.lastParts] = color;
                     }
-                    HitboxPartProps props = decodeAttackPartFlags(
-                        static_cast<s32>(game::wordAt(part, kPartPower)),
-                        static_cast<s32>(game::wordAt(part, kPartVector)),
-                        game::wordAt(part, kPartFlags38));
-                    u32 color = hitboxColorForMode(mode, id, props, minP, maxP);
-                    if (emitColoredShape(coll, gCount, id, game::wordAt(part, kPartGroup), color, viewMtx, drewBubble))
-                    {
-                        if (s_debug.lastParts < 8)
-                        {
-                            s_debug.lastColors[s_debug.lastParts] = color;
-                        }
-                        s_debug.lastParts++;
-                        s_debug.totalParts++;
-                    }
+                    s_debug.lastParts++;
+                    s_debug.totalParts++;
                 }
             }
         }
 
         // In Property mode, draw emerald grabboxes when Grab Visualizer is Off.
         if (mode == main::kHitboxColorProperty && d.grabVisualizer == display::kWhoNone
-            && game::isRam(m->m_collisionCatchModule))
+            && collOpenModule(m->m_collisionCatchModule, kCollModCatch, cur))
         {
-            const void* catchMod = m->m_collisionCatchModule;
-            const void* cvt = reinterpret_cast<const void*>(game::wordAt(catchMod, 0));
-            if (game::isRam(cvt) && game::wordAt(cvt, kCollCatchSlotRenderDebug) == kCollCatchRenderDebug)
+            int id = 0;
+            while (collNextActivePart(cur, id) != NULL)
             {
-                const void* parts = NULL;
-                const void* calls = NULL;
-                const void* coll = NULL;
-                int gCount = 0;
-                int limit = collOpenParts(catchMod, kCollCatchParts, kCollCatchCollision, parts, calls, coll, gCount);
-                for (int id = 0; id < limit; id++)
+                if (emitColoredShape(cur.coll, cur.groups, id, 0, kHitboxColorGrab, viewMtx, drewBubble))
                 {
-                    const void* part = collArrayAt(parts, calls, id);
-                    if (game::isRam(part) && game::wordAt(part, 0) == kCollPartActive
-                        && emitColoredShape(coll, gCount, id, 0, kHitboxColorGrab, viewMtx, drewBubble))
-                    {
-                        s_debug.lastGrabParts++;
-                        s_debug.totalParts++;
-                    }
+                    s_debug.lastGrabParts++;
+                    s_debug.totalParts++;
                 }
             }
         }
@@ -174,8 +150,7 @@ namespace extra {
         // Always restore main camera GX state before returning to the fighter loop in display.cpp.
         if (drewBubble)
         {
-            camMgr->m_cameras[0].setGX();
-            gfx::forgetState();
+            endWorld3dPass(camMgr, true);
         }
         return true;
     }
