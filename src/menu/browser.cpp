@@ -12,6 +12,8 @@
 #include "main/storage/format.h"
 #include "main/ui/style.h"
 #include "menu/game/training.h"
+#include "menu/menu_strings.h"
+#include "menu/menu_ui.h"
 #include "menu/names.h"
 #include "menu/services.h"
 #include "menu/sound.h"
@@ -46,17 +48,63 @@ namespace browser {
     enum Status { kUnread, kReady, kNewer, kOlder, kDamaged };
     enum Phase { kIdle, kHeaders, kVerify, kDelete };
 
+    enum BrowserTextId {
+        kBtStillReading = 0,
+        kBtSelNewer,
+        kBtSelOlder,
+        kBtSelDamaged,
+        kBtDescNewer,
+        kBtDescOlder,
+        kBtDescDamaged,
+        kBtCantUndo,
+        kBtEmptyHead,
+        kBtEmptySub1,
+        kBtEmptySub2,
+        kBtRowNewer,
+        kBtRowOlder,
+        kBtRowDamaged,
+        kBtCostumeFmt,
+        kBtDateFmt,
+        kBtSlotsFmt
+    };
+
+#ifndef __MWERKS__
+    static const char* const kBrowserText[] = {
+        "Still reading the card...",
+        "Made by a newer version: update the mod to load it.",
+        "Made by an older version that cannot load it.",
+        "This file is damaged and cannot be loaded.",
+        "Made by a newer version of the mod.",
+        "Made by an older version that cannot load it.",
+        "This file is damaged.",
+        "This cannot be undone.",
+        "No recordings found on the SD card.",
+        "Export one in a Training match: Lab Menu,",
+        "Recording > Export Recording.",
+        "Newer version",
+        "Older version",
+        "Damaged",
+        "%s (costume %u) vs %s (costume %u)",
+        "%s, %u-%02u-%02u %02u:%02u, %s",
+        "Slots: P1 %s  CPU %s"
+    };
+#endif
+
+    static const char* btext(u32 id)
+    {
+#ifdef __MWERKS__
+        return menuStrNth(kMs_browser, id);
+#else
+        return kBrowserText[id];
+#endif
+    }
+
     struct Entry {
         char file[storage::kNameMax];
         u32 size; // from the listing
         u8 status;
         storage::RecordingInfo info;
         u32 fileSize; // from the header
-    };
-
-    struct Repeat {
-        u16 held;
-        u16 next;
     };
 
 #ifdef __MWERKS__
@@ -175,6 +223,9 @@ namespace browser {
                s_more ? ", more not shown" : "");
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void readNextHeader()
     {
         while (s_next < s_count && s_entries[s_next].status != kUnread)
@@ -359,27 +410,33 @@ namespace browser {
             return;
         }
         const Entry& e = s_entries[s_row];
-        switch (e.status)
+        if (e.status == kUnread)
         {
-        case kUnread:
+#ifdef __MWERKS__
+            s_message = btext(kBtStillReading);
+#else
             s_message = "Still reading the card...";
+#endif
             sound(game::kSoundError);
             return;
-        case kNewer:
-            s_message = "Made by a newer version: update the mod to load it.";
-            break;
-        case kOlder:
-            s_message = "Made by an older version that cannot load it.";
-            break;
-        case kDamaged:
-            s_message = "This file is damaged and cannot be loaded.";
-            break;
-        default:
-            break;
+        }
+        if (e.status >= kNewer && e.status <= kDamaged)
+        {
+#ifdef __MWERKS__
+            s_message = btext(static_cast<u32>(kBtSelNewer + (e.status - kNewer)));
+#else
+            if (e.status == kNewer) s_message = "Made by a newer version: update the mod to load it.";
+            else if (e.status == kOlder) s_message = "Made by an older version that cannot load it.";
+            else s_message = "This file is damaged and cannot be loaded.";
+#endif
         }
         if (e.status == kReady && s_phase == kHeaders && s_job.busy())
         {
+#ifdef __MWERKS__
+            s_message = btext(kBtStillReading);
+#else
             s_message = "Still reading the card...";
+#endif
         }
         else if (e.status == kReady)
         {
@@ -460,27 +517,6 @@ namespace browser {
 
     // ---- input ----
 
-    static int repeat(Repeat& r, bool down)
-    {
-        if (!down)
-        {
-            r.held = 0;
-            return 0;
-        }
-        r.held++;
-        if (r.held == 1)
-        {
-            r.next = kRepeatStart + 1;
-            return 1;
-        }
-        if (r.held < r.next)
-        {
-            return 0;
-        }
-        r.next = r.held + kRepeatEvery;
-        return 1;
-    }
-
     static void moveTo(int row)
     {
         if (s_count == 0)
@@ -512,7 +548,7 @@ namespace browser {
     {
         s_port = port;
         setControllerType(in.controllerType);
-        const game::PadMap& map = game::padMap(in.controllerType);
+        const game::PadMap& map = menuPadMap(in.controllerType);
         if (s_waitRelease)
         {
             bool still = in.held != 0 || in.stickX > kStickDeadZone || in.stickX < -kStickDeadZone
@@ -544,11 +580,11 @@ namespace browser {
         }
         bool up = (in.held & map.up) || in.stickY > kStickDeadZone;
         bool down = (in.held & map.down) || in.stickY < -kStickDeadZone;
-        if (repeat(s_repeat[0], up && !down))
+        if (stepRepeat(s_repeat[0], up && !down))
         {
             moveTo(s_row - 1);
         }
-        if (repeat(s_repeat[1], down && !up))
+        if (stepRepeat(s_repeat[1], down && !up))
         {
             moveTo(s_row + 1);
         }
@@ -684,21 +720,18 @@ namespace browser {
         if (s_confirm)
         {
             // High-contrast delete confirmation alert banner inside the description strip.
-            float bx = cx(kPanelLeft + kLabBorder + kFibGap);
-            float bw = w(kPanelRight - kPanelLeft - 2.0f * (kLabBorder + kFibGap));
+            float bL43 = kPanelLeft + kLabBorder + kFibGap;
+            float bR43 = kPanelRight - kLabBorder - kFibGap;
             float by = kRowsBandBottom + dy + kFibTight;
             float bh = kBrowserFootTop - kRowsBandBottom - 2.0f * kFibTight;
-            gfx::fillRect(bx, by, bw, kFibHair, kLabBtnBTop);
-            gfx::fillRect(bx, by + bh - kFibHair, bw, kFibHair, kLabBtnBTop);
-            gfx::fillRect(bx, by + kFibHair, w(kFibHair), bh - 2.0f * kFibHair, kLabBtnBTop);
-            gfx::fillRect(bx + bw - w(kFibHair), by + kFibHair, w(kFibHair), bh - 2.0f * kFibHair, kLabBtnBTop);
-            gfx::fillGradV(bx + w(kFibHair), by + kFibHair, bw - w(2.0f * kFibHair), bh - 2.0f * kFibHair,
-                           kLabAlertFillTop, kLabAlertFillBot);
+            drawFrameBorder(bL43, bR43, by, by + bh, kFibHair, kLabBtnBTop);
+            gfx::fillGradV(cx(bL43 + kFibHair), by + kFibHair, w(bR43 - bL43 - 2.0f * kFibHair),
+                           bh - 2.0f * kFibHair, kLabAlertFillTop, kLabAlertFillBot);
             float linePitch = kFibPad + 2.0f;
             float line0Top = by + (bh - (linePitch + kTypeMeta)) * 0.5f;
             snprintf(line, sizeof(line), "Delete %s?", s_entries[s_row].file);
             descLineAt(line0Top, line, kLabFocusGold);
-            descLineAt(line0Top + linePitch, "This cannot be undone.", kText);
+            descLineAt(line0Top + linePitch, btext(kBtCantUndo), kText);
             return;
         }
         if (s_phase == kDelete)
@@ -716,39 +749,32 @@ namespace browser {
             return;
         }
         const Entry& e = s_entries[s_row];
-        switch (e.status)
+        if (e.status == kUnread)
         {
-        case kUnread:
             descLine(0, "Reading...", kText, dy);
             return;
-        case kNewer:
-            descLine(0, "Made by a newer version of the mod.", kError, dy);
-            break;
-        case kOlder:
-            descLine(0, "Made by an older version that cannot load it.", kError, dy);
-            break;
-        case kDamaged:
-            descLine(0, "This file is damaged.", kError, dy);
-            break;
-        default:
+        }
+        if (e.status >= kNewer && e.status <= kDamaged)
+        {
+            descLine(0, btext(static_cast<u32>(kBtDescNewer + (e.status - kNewer))), kError, dy);
+        }
+        else
         {
             const storage::RecordingInfo& i = e.info;
-            snprintf(line, sizeof(line), "%s (costume %u) vs %s (costume %u)", characterName(i.hmnKind),
-                     i.hmnColor, characterName(i.cpuKind), i.cpuColor);
+            snprintf(line, sizeof(line), btext(kBtCostumeFmt), characterName(i.hmnKind), i.hmnColor,
+                     characterName(i.cpuKind), i.cpuColor);
             descLine(0, line, kText, dy);
             char length[16];
             lengthText(length, sizeof(length), i.frames);
-            snprintf(line, sizeof(line), "%s, %u-%02u-%02u %02u:%02u, %s", stageName(i.stage), i.year, i.month,
-                     i.day, i.hour, i.minute, length);
+            snprintf(line, sizeof(line), btext(kBtDateFmt), stageName(i.stage), i.year, i.month, i.day, i.hour,
+                     i.minute, length);
             descLine(1, line, kLabDescText, dy);
             char hmn[16];
             char cpu[16];
             slotsText(hmn, sizeof(hmn), i.hmnSlots);
             slotsText(cpu, sizeof(cpu), i.cpuSlots);
-            snprintf(line, sizeof(line), "Slots: P1 %s  CPU %s", hmn, cpu);
+            snprintf(line, sizeof(line), btext(kBtSlotsFmt), hmn, cpu);
             descLine(2, line, kLabDescText, dy);
-            break;
-        }
         }
         snprintf(line, sizeof(line), "File %s", e.file);
         descLine(3, line, kLabMutedText, dy);
@@ -764,32 +790,37 @@ namespace browser {
         drawModalFrame(kFrame, "Recordings", dy, alpha);
     }
 
-    static void drawBrowserRowsText(int drawStart, int drawEnd, float dy, float drawScrollY, float hlLeft43,
-                                    float sxOff, float scale, int passMode, float lensTop, float lensBot,
-                                    float paneAlpha)
+    struct BrowserRowsCtx {
+        float dy;
+        float hlLeft43;
+        float sxOff;
+        float scale;
+        float paneAlpha;
+    };
+
+    static void drawBrowserRowsText(int drawStart, int drawEnd, float drawScrollY, const float*, int passMode,
+                                    float lensTop, float lensBot, void* rawCtx)
     {
+        const BrowserRowsCtx& c = *static_cast<const BrowserRowsCtx*>(rawCtx);
         float capOffset = (kRowBoxH - kRowCap) * 0.5f;
-        bool fade = paneAlpha < 0.999f;
+        float boxRight = cx(kRowBoxRight + c.sxOff) - 4.0f;
+        float nameX = cx(c.hlLeft43 + 26.0f);
         char text[48];
         for (int idx = drawStart; idx < drawEnd; idx++)
         {
-            float rowY = kRowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + dy;
+            float rowY = kRowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + c.dy;
             if (passMode == 2 && (rowY + kRowBoxH <= lensTop || rowY >= lensBot))
             {
                 continue;
             }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_row);
             const Entry& e = s_entries[idx];
-            float y = textYForCap(rowY + capOffset, scale);
+            float y = textYForCap(rowY + capOffset, c.scale);
             title(text, sizeof(text), e);
-            gfx::Rgba nameColor = selected ? (e.status == kReady ? kLabGoldInk : kLabGoldInkMuted)
-                                           : (e.status == kReady ? kText : kTextDisabled);
-            gfx::Rgba rightColor = selected ? kLabGoldInkMuted : kLabMutedText;
-            if (fade)
-            {
-                nameColor = scaleAlpha(nameColor, paneAlpha);
-                rightColor = scaleAlpha(rightColor, paneAlpha);
-            }
+            gfx::Rgba nameColor = scaleAlpha(selected ? (e.status == kReady ? kLabGoldInk : kLabGoldInkMuted)
+                                                      : (e.status == kReady ? kText : kTextDisabled),
+                                             c.paneAlpha);
+            gfx::Rgba rightColor = scaleAlpha(selected ? kLabGoldInkMuted : kLabMutedText, c.paneAlpha);
             char name[sizeof(text)];
             snprintf(name, sizeof(name), "%s", text);
             const char* right = text;
@@ -803,22 +834,22 @@ namespace browser {
             }
             else
             {
-                right = e.status == kUnread ? "" : (e.status == kNewer ? "Newer version"
-                                                                       : (e.status == kOlder ? "Older version"
-                                                                                             : "Damaged"));
+                right = e.status == kUnread ? ""
+                                            : btext(static_cast<u32>(kBtRowNewer + (e.status >= kNewer && e.status <= kDamaged
+                                                                                        ? (e.status - kNewer)
+                                                                                        : 2)));
             }
-            float rightW = gfx::textWidth(right, scale);
-            gfx::text(cx(kRowBoxRight + sxOff) - 4.0f - rightW, y, right, rightColor, scale);
+            float rightW = gfx::textWidth(right, c.scale);
+            gfx::text(boxRight - rightW, y, right, rightColor, c.scale);
             // Keep the matchup name clear of the cursor triangle and date/duration column.
-            float nameX = cx(hlLeft43 + 26.0f);
-            float room = cx(kRowBoxRight + sxOff) - 4.0f - rightW - 9.0f - nameX;
+            float room = boxRight - rightW - 9.0f - nameX;
             if (room > 0.0f)
             {
-                drawFitText(nameX, y, name, nameColor, scale, room);
+                drawFitText(nameX, y, name, nameColor, c.scale, room);
             }
             else
             {
-                gfx::text(nameX, y, name, nameColor, scale);
+                gfx::text(nameX, y, name, nameColor, c.scale);
             }
         }
     }
@@ -834,19 +865,7 @@ namespace browser {
         float dy = modalAnimStep(s_anim, alpha);
         float sxOff = 0.0f;
         float paneAlpha = 1.0f;
-        if (s_slideTick > 0)
-        {
-            float frac = static_cast<float>(8 - s_slideTick) / 7.0f;
-            float ease = easeOutCubic(frac);
-            sxOff = snapPx((1.0f - ease) * 14.0f);
-            paneAlpha = 0.45f + 0.55f * ease;
-            s_slideTick--;
-            if (s_slideTick == 0)
-            {
-                sxOff = 0.0f;
-                paneAlpha = 1.0f;
-            }
-        }
+        stepPaneSlide(s_slideTick, 7, 1, sxOff, paneAlpha);
         drawBrowserPanel(dy, alpha);
         const float b = kLabBorder;
         const float inL43 = kPanelLeft + b;
@@ -858,50 +877,16 @@ namespace browser {
 
         int first = s_row / kPageRows * kPageRows;
         const float hlLeft43 = inL43 + kFibGap + sxOff;
-        const float hlRight43 = kScrollLeft - kFibTight + sxOff;
-        float targetScrollY = static_cast<float>(first) * kRowPitch;
-        float scrollY = modalAnimScroll(s_anim, targetScrollY);
-        bool scrolling = (scrollY < targetScrollY - 0.25f || scrollY > targetScrollY + 0.25f);
-        float drawScrollY = scrolling ? scrollY : targetScrollY;
-
-        int drawStart = first;
-        int drawEnd = first + kPageRows;
-        if (scrolling)
-        {
-            drawStart = static_cast<int>(drawScrollY / kRowPitch) - 1;
-            if (drawStart < 0) drawStart = 0;
-            drawEnd = drawStart + kPageRows + 3;
-        }
-        if (drawEnd > s_count) drawEnd = s_count;
-
-        bool hasBar = (s_count > 0 && s_row >= first && s_row < first + kPageRows);
-        bool barGliding = false;
-        float barY = 0.0f;
-        if (hasBar)
-        {
-            float targetY = kRowTop + (s_row - first) * kRowPitch;
-            float animY = modalAnimCursor(s_anim, targetY);
-            barGliding = (animY < targetY - 0.25f || animY > targetY + 0.25f);
-            barY = (barGliding ? animY : snapPx(targetY)) + dy;
-        }
 
         // Glossy shoulder pills + page readout in the header's right half (only when files exist).
-        bool wiiPage = (s_controllerType == gfPadType::WIIMOTE || s_controllerType == gfPadType::NUNCHUK);
         float pScale = scaleForCap(kTypeMeta);
         float pTextY = textYForCap(hdrMid - kTypeMeta * 0.5f, pScale);
         if (s_count > 0)
         {
-            const char* prevG = wiiPage ? "-" : "L";
-            const char* nextG = wiiPage ? "+" : "R";
-            float pillH = 18.0f;
             float pillW = gw(22.0f);
-            float pillY = hdrMid - pillH * 0.5f;
             float lPillX = cx(412.0f);
             float rPillX = cx(inR43 - kFibPad - 22.0f);
-            drawGlossyPillBadge(lPillX, pillY, pillW, pillH, kLabBtnLightTop, kLabBtnLightBot);
-            drawGlossyPillBadge(rPillX, pillY, pillW, pillH, kLabBtnLightTop, kLabBtnLightBot);
-            gfx::text(lPillX + (pillW - gfx::textWidth(prevG, pScale)) * 0.5f, pTextY, prevG, kLabBtnDarkText, pScale);
-            gfx::text(rPillX + (pillW - gfx::textWidth(nextG, pScale)) * 0.5f, pTextY, nextG, kLabBtnDarkText, pScale);
+            drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_controllerType);
 
             char page[20];
             int pages = (s_count + kPageRows - 1) / kPageRows;
@@ -917,56 +902,15 @@ namespace browser {
             gfx::text(cx(inR43 - kFibPad) - ew, pTextY, emptyTag, kLabMutedText, pScale);
         }
 
-        gfx::ScissorState listSc;
-        bool listClipped = false;
-        bool listVisible = true;
-        if (scrolling || sxOff != 0.0f)
-        {
-            listClipped = gfx::pushScissor(cx(inL43), kTitleBandBottom + dy, cx(kScrollLeft - 2.0f),
-                                           kRowsBandBottom - kFibHair + dy, listSc);
-            listVisible = listClipped;
-        }
-        if (listVisible && s_count > 0)
-        {
-            setBarAlpha(paneAlpha);
-            for (int idx = drawStart; idx < drawEnd; idx++)
-            {
-                float y = kRowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + dy;
-                drawSlantBar(hlLeft43, hlRight43, y, kRowBoxH, false, kLabRowSlateTop, kLabRowSlateBot,
-                             kLabRowSlateEdge);
-            }
-            if (hasBar && (barGliding || scrolling))
-            {
-                drawBrowserRowsText(drawStart, drawEnd, dy, drawScrollY, hlLeft43, sxOff, scale, 1, 0.0f, 0.0f,
-                                    paneAlpha);
-                drawGoldBar(hlLeft43, hlRight43, barY, kRowBoxH, 8.0f);
-                gfx::ScissorState lensSc;
-                if (gfx::pushScissor(0.0f, barY, 640.0f, barY + kRowBoxH, lensSc))
-                {
-                    drawBrowserRowsText(drawStart, drawEnd, dy, drawScrollY, hlLeft43, sxOff, scale, 2, barY,
-                                        barY + kRowBoxH, paneAlpha);
-                    gfx::popScissor(lensSc);
-                }
-            }
-            else
-            {
-                if (hasBar)
-                {
-                    drawGoldBar(hlLeft43, hlRight43, barY, kRowBoxH, 8.0f);
-                }
-                drawBrowserRowsText(drawStart, drawEnd, dy, drawScrollY, hlLeft43, sxOff, scale, 0, 0.0f, 0.0f,
-                                    paneAlpha);
-            }
-            setBarAlpha(1.0f);
-        }
-        if (listClipped)
-        {
-            gfx::popScissor(listSc);
-        }
-
-        float sbScroll = drawScrollY / kRowPitch;
-        drawScrollBarFloat(kScrollLeft, kScrollTop + dy, kScrollH, s_count, sbScroll, kVisibleRows, kLabDivider,
-                           kLabTealTop, kLabTealBot);
+        static const SlideListGeom kListGeom = {
+            kPageRows, kPanelLeft + kLabBorder + kFibGap, kScrollLeft - kFibTight, kRowTop, kRowBoxH, kRowPitch, 8.0f,
+            kPanelLeft + kLabBorder, kTitleBandBottom, kScrollLeft - 2.0f, kRowsBandBottom - kFibHair, kScrollLeft
+        };
+        BrowserRowsCtx rowsCtx = {dy, hlLeft43, sxOff, scale, paneAlpha};
+        SlideListDyn listDyn = {
+            s_count, s_row, first, dy, sxOff, 0.0f, paneAlpha, 0.0f, 0, &s_anim
+        };
+        drawSlidingList(kListGeom, listDyn, drawBrowserRowsText, &rowsCtx);
 
         if (s_count == 0 && !s_confirm && s_phase != kDelete && s_message == NULL)
         {
@@ -974,60 +918,46 @@ namespace browser {
             float midX = cx((inL43 + inR43) * 0.5f);
             float maxW = w(inR43 - inL43 - 2.0f * kFibPad);
             float headScale = scaleForCap(kTypeBody);
-            const char* emptyHead = "No recordings found on the SD card.";
-            const char* emptySub1 = "Export one in a Training match: Lab Menu,";
-            const char* emptySub2 = "Recording > Export Recording.";
-            float hw = gfx::textWidth(emptyHead, headScale);
-            float s1w = gfx::textWidth(emptySub1, pScale);
-            float s2w = gfx::textWidth(emptySub2, pScale);
-            drawFitText(midX - (hw > maxW ? maxW : hw) * 0.5f, textYForCap(listMidY - 24.0f, headScale), emptyHead,
-                        kText, headScale, maxW);
-            drawFitText(midX - (s1w > maxW ? maxW : s1w) * 0.5f, textYForCap(listMidY + 2.0f, pScale), emptySub1,
-                        kLabDescText, pScale, maxW);
-            drawFitText(midX - (s2w > maxW ? maxW : s2w) * 0.5f, textYForCap(listMidY + 18.0f, pScale), emptySub2,
-                        kLabDescText, pScale, maxW);
+            drawFitText(midX, textYForCap(listMidY - 24.0f, headScale), btext(kBtEmptyHead), kText, headScale, maxW,
+                        true);
+            drawFitText(midX, textYForCap(listMidY + 2.0f, pScale), btext(kBtEmptySub1), kLabDescText, pScale, maxW,
+                        true);
+            drawFitText(midX, textYForCap(listMidY + 18.0f, pScale), btext(kBtEmptySub2), kLabDescText, pScale, maxW,
+                        true);
         }
         drawDescription(dy);
 
         // Glossy Brawl footer control badges matching drill_list.cpp & osd_quick.cpp (2-pass batched).
         float fy = kBrowserFootTop + dy + kFibHair + (inBot - (kBrowserFootTop + dy + kFibHair)) * 0.5f;
         float fx = cx(inL43 + kFibPad);
-        const char* okG = s_controllerType == gfPadType::WIIMOTE ? "2" : "A";
-        const char* backG = s_controllerType == gfPadType::WIIMOTE ? "1" : "B";
-        FooterBadgeItem foot[4];
-        int footN = 0;
-        struct FootPush {
-            static void add(FooterBadgeItem* f, int& n, const char* g, const char* l, u8 t, u8 fl)
-            {
-                f[n].glyph = g;
-                f[n].label = l;
-                f[n].theme = t;
-                f[n].flags = fl;
-                f[n].labelCol = kLabMutedText;
-                n++;
-            }
-        };
+        BtnGlyphs g = btnGlyphs(s_controllerType);
         if (s_confirm)
         {
-            FootPush::add(foot, footN, okG, "Delete", kBtnB, kBadgeRound);
-            FootPush::add(foot, footN, backG, "Cancel", kBtnLight, kBadgeRound);
+            const FooterBadgeItem foot[2] = {
+                {g.ok, "Delete", kBtnB, kBadgeRound, kLabMutedText},
+                {g.back, "Cancel", kBtnLight, kBadgeRound, kLabMutedText}
+            };
+            drawFooterBadges(fx, fy, 18.0f, foot, 2);
         }
         else if (s_count == 0)
         {
-            FootPush::add(foot, footN, backG, "Back", kBtnB, kBadgeRound);
+            const FooterBadgeItem foot[1] = {{g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}};
+            drawFooterBadges(fx, fy, 18.0f, foot, 1);
         }
         else
         {
-            const char* delG = s_controllerType == gfPadType::WIIMOTE ? "A"
-                                                                      : (s_controllerType == gfPadType::NUNCHUK ? "C" : "X");
-            const char* pgG = wiiPage ? "-/+" : "L/R";
-            FootPush::add(foot, footN, okG, "Load", kBtnA, kBadgeRound);
-            FootPush::add(foot, footN, delG, "Delete", kBtnLight, kBadgeRound);
-            FootPush::add(foot, footN, backG, "Back", kBtnB, kBadgeRound);
-            FootPush::add(foot, footN, pgG, "Page", kBtnLight, 0);
+            const FooterBadgeItem foot[4] = {
+                {g.ok, "Load", kBtnA, kBadgeRound, kLabMutedText},
+                {g.alt, "Delete", kBtnLight, kBadgeRound, kLabMutedText},
+                {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText},
+                {g.pagePair, "Page", kBtnLight, 0, kLabMutedText}
+            };
+            drawFooterBadges(fx, fy, 18.0f, foot, 4);
         }
-        drawFooterBadges(fx, fy, 18.0f, foot, footN);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // ---- open / close ----
 
