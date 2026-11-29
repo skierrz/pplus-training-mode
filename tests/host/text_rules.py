@@ -7,22 +7,11 @@ collect() goes through every literal text_scan found and gives each one of:
   an item      the text is drawn: where (the kind of place) and, for a
                printf-style text, with its longest values filled in;
   not drawn    a log line, a log line's reason, a file name, a scene name;
-  walked       text of a table the test reads from the compiled source itself
-               (the lab menu's pages, the drill list, the character names);
+  walked       text of a table or drawing source compiled directly on PC
+               (the lab menu, info display, ledgedash HUD, debug overlay,
+               drill list, browser, recording bar, watermark);
   a problem    nothing here knows the literal, or a printf-style text has an
-               argument whose longest value nothing here knows, or a drawing
-               function whose layout is restated below was edited. A problem
-               fails the test and says what to add here.
-
-The longest values: a number is taken to have at most three digits before
-the point (a zero-padded field: its width) unless NUMBERS says otherwise; a
-%s takes each of the words it can be, found in the call itself (a choice
-of literals), in the table the argument indexes, or in WORDS.
-
-Layouts restated here (for places whose drawing code cannot be compiled on
-the PC) are tied to the source by GUARDS: a checksum of the function's
-tokens. When the function is edited, the test fails until the numbers here
-were looked at again and the checksum was updated.
+               argument whose longest value nothing here knows.
 """
 import itertools
 import os
@@ -38,8 +27,11 @@ from text_scan import conversions, render, widest_number
 
 # ---- the font and the menu's look (src/main/ui/style.h) -----------------------
 
-CAP = 15.0      # style::kCapHeight: capitals at scale 1
+CAP = 15.0  # style::kCapHeight: capitals at scale 1
 
+
+def scale_for_cap(cap):
+    return cap / CAP
 
 
 def font_advances():
@@ -61,28 +53,24 @@ def width(text):
 
 
 def widest(words):
-    """Of a long list of names only the widest is drawn by the test: the
-    others fit if it does."""
+    """Of a long list of names only the widest is drawn by the test."""
     return lambda sources: [max(words(sources), key=width)]
 
 
 # ---- literals that are never drawn --------------------------------------------
 
-# Calls whose string arguments only reach the log (each was read: the
-# function logs its `why` and draws nothing).
 LOG_CALLS = {
     "TM_LOG", "OSReport",
-    "section",                            # #pragma section names in rel.cpp
-    "sameString", "game::sameString",     # comparisons
-    "sceneIs", "game::sceneIs",           # scene names
-    "makePath", "start",                  # file names (storage/file_io.cpp)
+    "section",
+    "sameString", "game::sameString",
+    "sceneIs", "game::sceneIs",
+    "makePath", "start",
     "release", "cpu::release", "unsilence", "unregisterSlot", "cancel", "requestRestore", "restarted",
     "dumpTable", "notLoaded", "unload", "open", "close",
-    "perf::announce",                     # PERF=1 builds' block line (shared/perf.cpp)
+    "perf::announce",
 }
-# The same, for one source only: (file, call).
 LOG_CALLS_IN = {}
-# Whole sources that draw no text of their own, with the reason.
+
 NOT_DRAWN_FILES = [
     (r"stub/", "the stub draws nothing"),
     (r".*/rel\.cpp$", "module entry"),
@@ -96,7 +84,7 @@ NOT_DRAWN_FILES = [
     (r"main/storage/format\.h$", "file names"),
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
-    (r"extra/frame_data\.cpp$", None),  # its osd::post calls are handled; the rest are log reasons
+    (r"extra/frame_data\.cpp$", None),
     (r"shared/", "names for the log"),
     (r"extra/module\.cpp$", "describe() formats the frame-120 log line only"),
     (r"extra/di_display\.cpp$", "a text of the game it looks for"),
@@ -107,10 +95,31 @@ NOT_DRAWN_FILES = [
     (r"main/module\.cpp$", "logging format wrapper"),
 ]
 
+# Sources compiled directly into host_tests.exe (or tables walked directly by it).
+WALKED_FILES = {
+    "main/ui/menu.cpp",
+    "main/ui/lab_menu.cpp",
+    "main/ui/info_display.cpp",
+    "main/ui/ledgedash_hud.cpp",
+    "main/ui/debug_overlay.cpp",
+    "main/ui/settings_modal.cpp",
+    "main/ui/watermark.cpp",
+    "main/ui/match_hud.cpp",
+    "main/record/hud.cpp",
+    "main/game/status_names.cpp",
+    "main/storage/file_io.cpp",
+    "extra/menu_summaries.cpp",
+    "extra/pplus_tech_tracker_core.h",
+    "extra/psa_opcodes.cpp",
+    "extra/input_viewer.cpp",
+    "menu/drill_list.cpp",
+    "menu/menu_ui.cpp",
+    "menu/osd_quick.cpp",
+    "menu/names.cpp",
+}
+
 # ---- longest values ------------------------------------------------------------
 
-# Numbers that are not "three digits": (source's base name, format) -> one
-# value per conversion (None: the default).
 NUMBERS = {
     ("lab.cpp", "L-Cancel (%d%%)\nMissed"): ["100"],
     ("lab.cpp", "L-Cancel (%d%%)\nAuto (Rule On)"): ["100"],
@@ -122,10 +131,6 @@ NUMBERS = {
     ("lab.cpp", "Grab Escape\nTimer: %d\n%.1f / frame"): ["999", "9.9"],
     ("lab.cpp", "Grab Escape\nFrames %d / %d\n%.1f / frame"): ["999", "99", "17.0"],
     ("lab.cpp", "CPU Damage: %d%%"): ["999"],
-    ("ledgedash_hud.cpp", "None (%d/5)"): ["99"],
-    ("ledgedash_hud.cpp", "+%df"): ["31"],
-    ("ledgedash_hud.cpp", "%df"): ["99"],
-    ("ledgedash_hud.cpp", "%.1f deg"): ["90.0"],
     ("wall_info_core.h", "Can Walljump: CD %df"): ["99"],
     ("psa_inspector_core.h", "PSA P%d"): ["4"],
     ("psa_inspector_core.h", "FSM x%.2f"): ["99.99"],
@@ -194,16 +199,6 @@ NUMBERS = {
     ("drill_hud.cpp", "%u"): ["999"],
     ("savestate.cpp", "%u:%02u ago"): ["99", "59"],
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
-    ("info_display.cpp", "%s: %.0f/%.0f"): [None, "999", "999"],
-    ("info_display.cpp", "Coll: G:%d C:%d L:%d R:%d"): ["999", "999", "999", "999"],
-    ("info_display.cpp", "Sub: %.14s %d/%d"): [None, "999", "999"],
-    ("info_display.cpp", "Hit: P%d%s %df ago"): ["4", None, "99999"],
-    ("info_display.cpp", "Actionable: true, %d f"): ["99999"],
-    ("info_display.cpp", "Actionable: false, %d f"): ["99999"],
-    ("info_display.cpp", "Frame: %d"): ["99999"],
-    ("info_display.cpp", "Frame: %d/%d"): ["99999", "99999"],
-    ("info_display.cpp", "State: 0x%X"): ["FFF"],
-    ("info_display.cpp", "Sub: 0x%X %d/%d"): ["FFF", "999", "999"],
     ("status_names.cpp", "0x%X"): ["FFF"],
     ("adaptive_cpu.cpp", "%u%%"): ["100"],
     ("scenario_presets.cpp", "Plat %u"): ["4"],
@@ -221,14 +216,7 @@ NUMBERS = {
     ("scenario_presets_core.h", "%uf Held"): ["999"],
     ("scenario_presets_core.h", "%u Hits"): ["999"],
     ("scenario_presets_core.h", "%u.%u u"): ["99", "9"],
-    # Players 1 to 4, frames of the match, state numbers up to 0xFFF.
-    ("debug_overlay.cpp", "adv P%d>P%d %s %+d: hit %d, A %d %X<%X, D %d %X<%X, x%d"):
-        ["4", "4", None, "-99", "99999", "99999", "FFF", "FFF", "99999", "FFF", "FFF", "99"],
 }
-
-# What a %s argument can be, when it is neither a choice of literals in the
-# call nor an index into a table of the same source: (source's base name,
-# the argument's text) -> the words, or a callable (sources) -> words.
 
 
 def status_names(sources):
@@ -264,7 +252,6 @@ def file_results(sources):
 
 
 def returned(path, func):
-    """The literals a function returns or assigns."""
     return lambda sources: [l.text for l in sources[path].literals
                             if l.func == func and not l.calls and l.text]
 
@@ -279,22 +266,13 @@ def fail_notice_reasons(sources):
     return import_reasons(sources) + literals
 
 
-# The recording's file name as fileName() builds it: date, time, a counter.
 RECORDING_FILE = "991231-235959-99.tmr"
-
 widest_status = widest(status_names)
 
 WORDS = {
     ("lab.cpp", "kFrom[t.b]"): array("main/lab.cpp", "kFrom"),
     ("lab.cpp", "kText[t.a]"): array("main/lab.cpp", "kText"),
     ("lab.cpp", "title"): lambda sources: [l.text for l in sources["main/lab.cpp"].literals if l.name == "postTechFrame"],
-    ("info_display.cpp", "name"): widest_status,
-    ("info_display.cpp", "state"): widest_status,
-    # A subaction's name is the game's; the row shows 20 characters of it.
-    ("info_display.cpp", "mi.name"): ["LandingAttackAirHiLwN"],
-    ("info_display.cpp", "kGroupNames[i]"): array("main/ui/info_display.cpp", "kGroupNames"),
-    ("info_display.cpp", "label"): returned("main/ui/info_display.cpp", "panelLabel"),
-    ("info_display.cpp", "panelLabel(value)"): returned("main/ui/info_display.cpp", "panelLabel"),
     ("status_names.cpp", "name"): widest_status,
     ("savestate.cpp", "text"): lambda sources: [l.text for l in sources["main/savestate/savestate.cpp"].literals
                                                 if l.name == "refusal"],
@@ -313,22 +291,7 @@ WORDS = {
     ("fighter_swap.cpp", "refuseNoticeText(code)"): returned("extra/fighter_swap.cpp", "refuseNoticeText"),
     ("adaptive_cpu.cpp", "adaptiveBiasLabel(v.biasAction)"): returned("extra/adaptive_cpu_core.h", "adaptiveBiasLabel"),
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
-    ("ledgedash_hud.cpp", "gText"): ["+31f INVULN", "-24f (VULN)", "None (99/5)", "None"],
-    ("ledgedash_hud.cpp", "angleBuf"): ["", "  Angle: 90.0 deg"],
 }
-
-# ---- restated layouts ----------------------------------------------------------
-
-# function -> the checksum its tokens had when its layout was restated here.
-GUARDS = {}
-
-
-def guard(path, func, checksum):
-    GUARDS[(path, func)] = checksum
-
-
-def scale_for_cap(cap):
-    return cap / CAP
 
 
 # ---- collecting -----------------------------------------------------------------
@@ -339,8 +302,6 @@ class Collector(object):
         self.items = []
         self.problems = []
         self.done = set()
-
-    # -- results --
 
     def item(self, kind, lit, text, a=0.0, b=0.0, c=0.0, d=0.0, where=None):
         self.items.append({"kind": kind, "where": where or lit.where, "text": text, "n": (a, b, c, d)})
@@ -354,12 +315,7 @@ class Collector(object):
     def taken(self, lit):
         return id(lit) in self.done
 
-    # -- printf-style --
-
     def words(self, lit, expr):
-        """The words a %s argument `expr` of the call `lit` is in can be:
-        the literals in it, the words of the tables it indexes, and what
-        WORDS says. None (and a problem) if a part of it is not known."""
         src = self.sources[lit.file]
         base = os.path.basename(lit.file)
         index = lit.call.args.index(expr) if expr in lit.call.args else -1
@@ -372,13 +328,11 @@ class Collector(object):
             known = file_results
         if known is not None:
             return found + list(known(self.sources) if callable(known) else known)
-        # The values of a choice (a ? b : c): every part that is not a
-        # condition must be a literal or an index into a table.
         plain = re.sub(r'"(?:[^"\\]|\\.)*"', '""', expr).replace("::", "\0")
         parts = re.split(r"([?:])", plain)
         for k in range(0, len(parts), 2):
             if k + 1 < len(parts) and parts[k + 1] == "?":
-                continue  # a condition
+                continue
             value = parts[k].strip().strip("()").strip()
             m = re.match(r"^(k\w+)\[", value)
             if value == '""':
@@ -394,8 +348,6 @@ class Collector(object):
         return found
 
     def expand(self, lit, fmt_arg, digits=3):
-        """Every text the format `lit` (argument `fmt_arg` of its call) can
-        give with its longest values."""
         base = os.path.basename(lit.file)
         convs = conversions(lit.text)
         if not convs:
@@ -419,8 +371,6 @@ class Collector(object):
         for c in choices:
             total *= len(c)
         if total > 96:
-            # Too many to draw each: every word of each argument once, with
-            # the longest words (by letters) for the others.
             longest = [max(c, key=len) for c in choices]
             out = []
             for k, c in enumerate(choices):
@@ -430,93 +380,237 @@ class Collector(object):
         return sorted(set(render(lit.text, list(v)) for v in itertools.product(*choices)))
 
     def buffer(self, lit, text, size, where=None):
-        """A text written into a char array of `size` bytes: an item only
-        if it does not fit (the test then reports it)."""
         if size and len(text) + 1 > size:
             self.item("buffer", lit, text, float(size), where=where)
 
-    def capacity(self, lit, dest):
-        """The size of the char array a text is written to, 0 if not known."""
-        field = re.sub(r"\[[^\]]*\]$", "", dest).split(".")[-1].split(">")[-1].strip()
-        size = self.sources[lit.file].buffers.get(field, 0)
-        return float(size)
+
+# ---- declarative rule engine ----------------------------------------------------
+
+class Rule(object):
+    """One declarative literal matcher -> emitter for FILE_RULES."""
+    def __init__(self, match, kind=None, cap=None, weight=0, w=0.0, d=0.0, buf=0.0,
+                 expand=None, emit=None, skip_empty=False):
+        self.match = match
+        self.kind = kind
+        self.cap = cap
+        self.weight = weight
+        self.w = w
+        self.d = d
+        self.buf = buf
+        self.expand = expand
+        self.emit = emit
+        self.skip_empty = skip_empty
 
 
-def collect(sources):
-    c = Collector(sources)
-    for path in sorted(sources):
-        src = sources[path]
-        for lit in src.literals:
-            if "TM_LOG" in lit.calls or lit.stmt.endswith("extern"):
-                c.take(lit)
-            elif any(n in LOG_CALLS or (path, n) in LOG_CALLS_IN for n in lit.calls):
-                c.take(lit)
-    # Places first (they also take the words their formats use), then the
-    # sources that draw nothing.
-    for path in sorted(sources):
-        src = sources[path]
-        if path.startswith("main/ui/pages/"):
-            lab_page(c, src)
-        for handler_path, handler in HANDLERS:
-            if path == handler_path:
-                handler(c, src)
-        messages(c, src)
-    for path in sorted(sources):
-        for pattern, reason in NOT_DRAWN_FILES:
-            if re.match(pattern, path):
-                for lit in sources[path].literals:
-                    c.take(lit)
-    for (path, func), checksum in sorted(GUARDS.items()):
-        now = sources[path].functions.get(func) if path in sources else None
-        if now != checksum:
-            c.problem("%s (%s)" % (path, func),
-                      "this function's layout is restated in tests/host/text_rules.py and the function was edited "
-                      "(checksum %s, was %s): compare the numbers there with it, then update the checksum"
-                      % (now, checksum))
-    for path in sorted(sources):
-        for lit in sources[path].literals:
-            if not c.taken(lit):
-                context = lit.name and ("argument %d of %s()" % (lit.arg, lit.name)) or (
-                    lit.var and "in the table %s" % lit.var) or ("after `%s`" % lit.stmt[-40:])
-                c.problem(lit.where, 'the text "%s" (%s) is not known to tests/host/text_rules.py: say there where '
-                          "it is drawn, or that it is not" % (lit.text.replace("\n", "\\n")[:60], context))
-    return c.items, c.problems
+def _box_rule(match, cap, x, buf=0.0, expand=None):
+    return Rule(match, kind="box", cap=cap, w=x, buf=buf, expand=expand)
 
 
-# ---- the lab menu's pages (src/main/ui/pages) ----------------------------------
+def _fit_rule(match, cap, w, weight=0, buf=0.0, expand=None):
+    return Rule(match, kind="fit", cap=cap, weight=weight, w=w, buf=buf, expand=expand)
+
+
+def _squeeze_rule(match, cap, w, weight=0, buf=0.0, expand=None):
+    return Rule(match, kind="squeeze", cap=cap, weight=weight, w=w, buf=buf, expand=expand)
+
+
+def _take_rule(match):
+    return Rule(match)
+
+
+def apply_rules(c, src, rules):
+    for lit in src.literals:
+        if c.taken(lit):
+            continue
+        for r in rules:
+            if not r.match(lit):
+                continue
+            if r.emit is not None:
+                r.emit(c, lit)
+            elif r.kind is not None:
+                texts = c.expand(lit, r.expand) if r.expand is not None else [lit.text]
+                for t in texts:
+                    if r.skip_empty and not t:
+                        continue
+                    if r.kind == "box":
+                        c.item("box", lit, t, scale_for_cap(r.cap), r.w, r.d)
+                    elif r.cap is not None:
+                        c.item(r.kind, lit, t, scale_for_cap(r.cap), r.weight, r.w, r.d)
+                    else:
+                        c.item(r.kind, lit, t)
+                    if r.buf:
+                        c.buffer(lit, t, r.buf)
+            c.take(lit)
+            break
+
+
+def _emit_cpu_pool(c, lit):
+    if lit.text == "%s (%d On)":
+        for nm in ("Ground", "Air", "Shield"):
+            t = "%s (53 On)" % nm
+            c.item("menu-value", lit, t)
+            c.buffer(lit, t, 20.0)
+    elif lit.text != "%s":
+        c.item("menu-value", lit, lit.text)
+        c.buffer(lit, lit.text, 20.0)
+
+
+def _emit_action_log_fmt(c, lit):
+    if lit.text == "%s %uf":
+        c.item("fit", lit, "JumpSq 999f", scale_for_cap(7.5), 0, 96.0, 0.0)
+        c.buffer(lit, "JumpSq 999f", 20.0)
+    else:
+        for t in c.expand(lit, 2):
+            c.item("fit", lit, t, scale_for_cap(7.5), 0, 72.0, 0.0)
+            c.buffer(lit, t, 10.0)
+
+
+FILE_RULES = {
+    "extra/menu_descriptions.cpp": [
+        Rule(lambda l: True, kind="lab-desc"),
+    ],
+    "extra/lab_tools.cpp": [
+        Rule(lambda l: l.name == "record::showMessage", kind="bar-message"),
+    ],
+    "extra/fighter_swap_core.h": [
+        Rule(lambda l: True, kind="menu-value"),
+    ],
+    "main/game/pad_inmatch.cpp": [
+        _box_rule(lambda l: True, 8.0, 520.0),
+    ],
+    "shared/game/pad_map.h": [
+        Rule(lambda l: "Training Menu" in l.text, kind="list-pending"),
+        _take_rule(lambda l: True),
+    ],
+    "extra/hud_draw.cpp": [
+        _squeeze_rule(lambda l: l.func == "cpuStatusLabel", 10.5, 98.0),
+    ],
+    "main/ui/wall_info_core.h": [
+        _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 7.6, (236.0 - 16.0) * 0.86,
+                      weight=1, buf=64.0, expand=2),
+    ],
+    "extra/adaptive_cpu_core.h": [
+        _fit_rule(lambda l: l.func in ("adaptiveRpsLabel", "adaptiveBiasLabel"), 6.0, 127.0),
+    ],
+    "extra/adaptive_cpu.cpp": [
+        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.var == "kBarLabels", 8.5, 26.0),
+        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name in ("drawHudText", "drawShadowText", "drawShadowCapText"),
+                  8.5, 64.0),
+        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "strcpy" and l.text == "--", 8.5, 40.0, buf=16.0),
+        _squeeze_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "strcpy", 8.5, 108.0, buf=28.0),
+        _fit_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "snprintf" and l.arg == 2 and l.text == "%u%%",
+                  8.5, 34.0, buf=8.0, expand=2),
+        _squeeze_rule(lambda l: l.func == "adaptiveCpuDraw" and l.name == "snprintf" and l.arg == 2,
+                      8.5, 108.0, buf=28.0, expand=2),
+    ],
+    "extra/psa_inspector_core.h": [
+        _fit_rule(lambda l: l.func == "psaThreadName", 6.0, 50.0),
+        _fit_rule(lambda l: l.func == "psaFormatTitle" and l.name == "snprintf" and l.arg == 2, 6.5, 84.0, buf=16.0, expand=2),
+        _fit_rule(lambda l: l.func == "psaFormatFsm" and l.name == "snprintf" and l.arg == 2, 6.5, 84.0, buf=20.0, expand=2),
+        _fit_rule(lambda l: l.func == "psaFormatSubHeader" and l.name == "snprintf" and l.arg == 2, 5.5, 170.0, buf=40.0, expand=2),
+        _fit_rule(lambda l: l.func in ("psaFormatFrame", "psaFormatWait") and l.name == "snprintf" and l.arg == 2,
+                  6.0, 42.0, buf=12.0, expand=2),
+        _fit_rule(lambda l: l.func == "psaFormatOpcode" and l.name == "snprintf" and l.arg == 2, 6.0, 36.0, buf=12.0, expand=2),
+        _take_rule(lambda l: l.func == "psaFormatFocusCommand"),
+    ],
+    "extra/psa_inspector.cpp": [
+        _fit_rule(lambda l: l.name in ("drawShadowText", "drawShadowCapText"), 6.0, 170.0),
+        _take_rule(lambda l: l.name == "snprintf" and l.arg == 2 and l.text == "%s:%s"),
+    ],
+    "extra/scenario_presets_core.h": [
+        _take_rule(lambda l: l.func == "scenarioSetRow" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
+        _squeeze_rule(lambda l: l.func == "formatScenarioStatPlate" and l.name == "snprintf" and l.arg == 2,
+                      13.0, 108.0, buf=24.0, expand=2),
+        _squeeze_rule(lambda l: l.func == "formatScenarioStatPlate" and (l.name == "scenarioSetRow" or l.var or not l.calls),
+                      13.0, 108.0, buf=24.0),
+    ],
+    "extra/scenario_presets.cpp": [
+        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "sprintf" and l.arg == 1,
+                      13.0, 108.0, buf=24.0, expand=1),
+        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
+                      13.0, 108.0),
+    ],
+    "extra/action_log_core.h": [
+        _take_rule(lambda l: l.func == "actionLogShortLabel" and l.text == "AttackAir"),
+        Rule(lambda l: l.name == "snprintf" and l.arg == 2, emit=_emit_action_log_fmt),
+        _fit_rule(lambda l: True, 7.5, 72.0),
+    ],
+    "extra/action_log.cpp": [
+        _fit_rule(lambda l: True, 7.5, 120.0),
+    ],
+    "extra/combo_break_rush.cpp": [
+        _take_rule(lambda l: l.text.startswith("/stage/")),
+        _fit_rule(lambda l: l.name == "snprintf" and l.arg == 2, 9.0, 150.0, buf=32.0, expand=2),
+        _fit_rule(lambda l: l.text == "Break the Targets!", 9.0, 190.0),
+        _fit_rule(lambda l: True, 9.0, 90.0),
+    ],
+    "main/record/record.cpp": [
+        Rule(lambda l: l.name == "message", kind="bar-message"),
+        Rule(lambda l: l.name == "strcpy" and "g_delete" in l.first, kind="menu-value", buf=12.0),
+        _take_rule(lambda l: l.func == "savePositions" and bool(re.search(r"why =$", l.stmt))),
+    ],
+    "main/savestate/savestate.cpp": [
+        _take_rule(lambda l: l.name != "osd::post" and (l.name == "refusal" or l.func in ("blocked", "run"))),
+        Rule(lambda l: l.func == "updateStateText" and l.name == "snprintf" and l.arg == 2,
+             kind="menu-value", buf=40.0, expand=2),
+        _take_rule(lambda l: l.func == "updateStateText" and l.name == "snprintf"),
+    ],
+    "main/lab.cpp": [
+        _box_rule(lambda l: l.name == "gfx::textBox", 8.0, 520.0),
+        _take_rule(lambda l: l.var in ("kFrom", "kText") or l.name == "postTechFrame"),
+        Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
+        Rule(lambda l: (l.name == "strcpy" and "g_diPickLabel" in l.first) or "g_diPickLabel" in l.stmt or "lbl =" in l.stmt,
+             kind="menu-value", buf=16.0),
+    ],
+    "main/cpu/options.cpp": [
+        Rule(lambda l: l.name == "strcpy" and bool(re.match(r"g_\w+Label", l.first)),
+             kind="menu-value", buf=12.0, skip_empty=True),
+        _take_rule(lambda l: bool(re.search(r"char g_\w+Label\[\d+\] =$", l.stmt))),
+    ],
+    "main/ui/pages/cpu_options.cpp": [
+        Rule(lambda l: l.func in ("stripMarker", "revEnabled") or "s_revSlot1Label" in l.stmt,
+             kind="menu-value", buf=28.0),
+        Rule(lambda l: l.func == "poolPageActive" or "s_poolCatBuf" in l.stmt or "s_poolStatusLabel" in l.stmt,
+             emit=_emit_cpu_pool),
+    ],
+    "main/storage/recording_file.cpp": [
+        _take_rule(lambda l: l.func in ("fileName", "applyImport") or (l.name == "failNotice" and l.arg == 1)),
+    ],
+    "main/storage/settings_file.cpp": [
+        _take_rule(lambda l: l.var in ("kNames", "kSpec")),
+    ],
+    "menu/bests_file.cpp": [
+        _take_rule(lambda l: l.var in ("kNames", "kSpec")),
+    ],
+}
+
+
+# ---- specialized handlers (pages, messages, browser, drill HUD) ----------------
 
 def lab_page(c, src):
-    """The tables are walked by the test through the compiled pages; only
-    what a page writes into a row while the match runs is listed here."""
     base = os.path.basename(src.file)
     for lit in src.literals:
         if c.taken(lit):
             continue
         if lit.name.startswith("TM_") or lit.var:
-            pass  # walked
+            pass
         elif re.search(r"\.name = ", lit.stmt):
             c.item("menu-name", lit, lit.text)
         elif base == "osd_menu.cpp" and (lit.func == "osdSyncSaveLabel" or "s_osdSaveLabel" in lit.stmt):
-            if "%d" in lit.text:
-                c.item("menu-value", lit, "20 OSDs")
-                c.buffer(lit, "20 OSDs", 12.0)
-            else:
-                c.item("menu-value", lit, lit.text)
-                c.buffer(lit, lit.text, 12.0)
+            t = "20 OSDs" if "%d" in lit.text else lit.text
+            c.item("menu-value", lit, t)
+            c.buffer(lit, t, 12.0)
         elif base == "controls.cpp" and lit.name == "strcpy" and "s_resetDataLabels" in lit.first:
             c.item("menu-value", lit, lit.text)
             c.buffer(lit, lit.text, 12.0)
         elif base == "info_display.cpp" and lit.func == "infoValueLabel":
-            pass  # "?" for a value that is not in the table
+            pass
         else:
             continue
         c.take(lit)
 
 
-# ---- messages every module posts ------------------------------------------------
-
 def messages(c, src):
-    """osd::post and storage::notice, wherever they are called."""
     for lit in src.literals:
         if c.taken(lit):
             continue
@@ -531,322 +625,7 @@ def messages(c, src):
         c.take(lit)
 
 
-# ---- one source each ------------------------------------------------------------
-
-def menu_cpp(c, src):
-    # menu.cpp draws the rows, rail/tab chrome, breadcrumbs, and controller
-    # footer strip; test_text_fit.cpp exercises every mode and controller type.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def menu_descriptions(c, src):
-    # Every clean-room 1-line lab menu description in extra/menu_descriptions.cpp.
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.item("lab-desc", lit, lit.text)
-        c.take(lit)
-
-
-guard("main/ui/info_display.cpp", "drawSide", "9f20d00f")
-
-
-def info_display(c, src):
-    # drawSide(): a row is squeezed to the Panel B smoked plate's width less its two
-    # insets, (214 - 2 * 7.0) = 200 px at capitals kCap = 10.5 (Medium), normal weight
-    # with 1px drop shadow. Small/Medium/Large widths are 206/214/218 px on 4:3
-    # (<= 218 px clears 4:3 timer). A row's buffer has 64 bytes.
-    def row(lit, text):
-        c.item("squeeze", lit, text, scale_for_cap(10.5), 0, 214.0 - 2 * 7.0, 0.0)
-        c.buffer(lit, text, 64.0)
-
-    formats = [l for l in src.literals if l.func == "gameText" and re.search(r"format =$", l.stmt)]
-    # gameText(): a switch over the row's value; a case sets `format` (or
-    # keeps the first one, "%s: %.0f") and the label is panelLabel(value):
-    # its own short names, else the name the menu shows for the value. Each
-    # format goes with the labels of the cases above it; a case with no
-    # short name stands for the widest of the menu's names.
-    short = dict(re.findall(r'\{(kInfo\w+),\s*"([^"]*)"\}', src.text))
-    menu_names = [l.text.lstrip("\x01") for l in c.sources["main/ui/pages/info_display.cpp"].arrays.get("kValues", [])
-                  if l.text]
-    longest_menu_name = max(menu_names, key=width)
-    body = src.text[src.text.index("static bool gameText("):]
-    cases_of = {}
-    cases = []
-    fresh = True
-    for line in body.split("\n"):
-        m = re.match(r"\s*case (kInfo\w+):", line)
-        if m:
-            cases = [m.group(1)] if fresh else cases + [m.group(1)]
-            fresh = False
-            continue
-        fresh = True
-        m = re.search(r'format = "((?:[^"\\]|\\.)*)"', line)
-        if m:
-            cases_of.setdefault(m.group(1), set()).update(cases)
-        if re.match(r"    }$", line):
-            break
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit in formats:
-            # snprintf(buf, size, format, label, values...). A stick's or a
-            # trigger's value (four decimals) is between -1 and 1.
-            convs = conversions(lit.text)
-            numbers = ["-1.0000" if m.group("precision") == "4" else widest_number(m) for m in convs[1:]]
-            mine = cases_of.get(lit.text, set())
-            labels = set(short.get(case, longest_menu_name) for case in mine) or set([longest_menu_name])
-            if lit.text == "%s: %.0f":
-                labels = set([longest_menu_name])
-            for label in sorted(labels):
-                row(lit, render(lit.text, [label] + numbers))
-        elif lit.func == "rowText" and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                row(lit, t)
-        elif lit.func == "groupText":
-            if lit.text == "IASA:":
-                # groupText(): "IASA:" and a name for every group that is
-                # open, or " -", then "  Cancel: true". Taken as the longest:
-                # the eight ground groups together, or the eight air groups.
-                # All eighteen at once would not fit the row's 64 bytes (the
-                # code stops at the buffer's end) and is taken not to happen.
-                names = [l.text for l in src.arrays["kGroupNames"] if l.text]
-                row(lit, "IASA:" + "".join(" " + n for n in names[:8]) + "  Cancel: true")
-                row(lit, "IASA:" + "".join(" " + n for n in names[10:]) + "  Cancel: true")
-        elif lit.func == "panelLabel" or lit.var == "kGroupNames":
-            pass
-        else:
-            continue
-        c.take(lit)
-
-
-guard("main/ui/ledgedash_hud.cpp", "drawLedgedashHud", "7553d74b")
-
-
-def ledgedash_hud(c, src):
-    # drawLedgedashHud(): bold calm white swatch-legend row directly above bar plus
-    # Panel B right-margin smoked stat plate (118 px wide, 108 px inner text room).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "snprintf" and lit.arg == 2:
-            cap = 16.0 if lit.text == "%df" else 20.0
-            for t in c.expand(lit, 2):
-                c.item("squeeze", lit, t, scale_for_cap(13.0), 0, 108.0, 0.0)
-                c.buffer(lit, t, cap)
-        elif lit.var == "kLegNames":
-            c.item("fit", lit, lit.text, scale_for_cap(9.0), 0, 80.0, 0.0)
-        elif lit.var == "kRowLabels":
-            c.item("fit", lit, lit.text, scale_for_cap(9.0), 0, 108.0, 0.0)
-        else:
-            continue
-        c.take(lit)
-
-
-guard("main/ui/debug_overlay.cpp", "drawDebugOverlay", "38b42bd4")
-
-
-def debug_overlay(c, src):
-    # drawDebugOverlay() (Display Options > Debug Overlay): up to four lines
-    # from x 36 at kTypeMicro (8.0 px cap) in a box that follows the widest; the frame line
-    # has 24 bytes, the scene line 80, the advantage line 96. The scene and
-    # sequence names are the game's: the longest the sources and the
-    # decompilation name stand for them.
-    scene = "scSelctCharacter / sqTraining - Training match, paused"
-    texts = [(src.literals[0], "P+TM v99.99.99-pre99", 0), (src.literals[0], scene, 80)]
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "snprintf" and lit.arg == 2 and lit.text == "frame %u":
-            texts.append((lit, "frame 4294967295", 24))
-        elif lit.name == "snprintf" and lit.arg == 2 and lit.text.startswith("adv "):
-            texts += [(lit, t, 96) for t in c.expand(lit, 2)]
-        elif lit.name == "snprintf" and lit.arg == 2 or lit.func in ("matchText", "drawDebugOverlay"):
-            pass  # the scene line, above; the version
-        else:
-            continue
-        c.take(lit)
-    for lit, text, size in texts:
-        c.item("box", lit, text, scale_for_cap(8.0), 36.0, 0.0)
-        c.buffer(lit, text, float(size))
-
-
-def record_hud(c, src):
-    # hudDraw() is compiled and drawn by the test (recording_bar_and_watermark)
-    # with the largest frame count; its own texts are its numbers' formats
-    # and the mode's tags.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def record_cpp(c, src):
-    # message(): the text is shown by hud.cpp's hudDraw in a box over the
-    # bar (the test draws each through hudDraw).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "message":
-            c.item("bar-message", lit, lit.text)
-        elif lit.name == "strcpy" and "g_delete" in lit.first:
-            # Double-press "A: Confirm" labels on Delete Positions / Delete Slot (12 bytes).
-            c.item("menu-value", lit, lit.text)
-            c.buffer(lit, lit.text, 12.0)
-        elif lit.func in ("savePositions",) and re.search(r"why =$", lit.stmt):
-            pass  # a reason for the log
-        else:
-            continue
-        c.take(lit)
-
-
-def lab_tools(c, src):
-    for lit in src.literals:
-        if lit.name == "record::showMessage":
-            c.item("bar-message", lit, lit.text)
-            c.take(lit)
-
-
-def savestate(c, src):
-    # A refusal is an OSD message (osd::post in refusal(), drawn by
-    # messages() with the texts WORDS collects from the refusal() calls):
-    # those literals are taken here. g_stateText is the value of the General page's Savestate
-    # row (40 bytes, kStateTextSize).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "osd::post":
-            continue
-        if lit.name == "refusal" or lit.func in ("blocked", "run"):
-            pass
-        elif lit.func == "updateStateText" and lit.name == "snprintf":
-            if lit.arg == 2:
-                for t in c.expand(lit, 2):
-                    c.item("menu-value", lit, t)
-                    c.buffer(lit, t, 40.0)
-        else:
-            continue
-        c.take(lit)
-
-
-def pad_inmatch_cpp(c, src):
-    # Pause-menu hint texts drawn by lab.cpp (gfx::textBox right-aligned at kHintRight = 602, kTypeMicro 8.0 px cap).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.item("box", lit, lit.text, scale_for_cap(8.0), 520.0, 0.0)
-        c.take(lit)
-
-
-def lab_cpp(c, src):
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "gfx::textBox":
-            # The hint beside the pause menu: right-aligned at kHintRight = 602, kTypeMicro 8.0 px cap.
-            c.item("box", lit, lit.text, scale_for_cap(8.0), 520.0, 0.0)
-        elif lit.var in ("kFrom", "kText") or lit.name == "postTechFrame":
-            pass  # words of the messages above
-        elif lit.name == "strcpy" and "g_resetLabel" in lit.first:
-            # The Reset All Settings row's value on the Main Menu (12 bytes).
-            c.item("menu-value", lit, lit.text)
-            c.buffer(lit, lit.text, 12.0)
-        elif ((lit.name == "strcpy" and "g_diPickLabel" in lit.first) or "g_diPickLabel" in lit.stmt
-              or "lbl =" in lit.stmt):
-            # The Pick DI Angle row's value on CPU > DI & SDI (16 bytes).
-            c.item("menu-value", lit, lit.text)
-            c.buffer(lit, lit.text, 16.0)
-        else:
-            continue
-        c.take(lit)
-
-
-def settings_modal_cpp(c, src):
-    # v1 -> v2 Settings Update Modal (src/main/ui/settings_modal.cpp), drawn directly by test_text_fit.cpp.
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.take(lit)
-
-
-def watermark(c, src):
-    # drawWatermark() is compiled and drawn by the test.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def match_hud(c, src):
-    # Match timer HUD pieces (not drawn as 2D text).
-    for lit in src.literals:
-        c.take(lit)
-
-
-def cpu_options(c, src):
-    # The Move CPU and Freeze CPU rows' values (12 bytes each).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "strcpy" and re.match(r"g_\w+Label", lit.first):
-            if lit.text:
-                c.item("menu-value", lit, lit.text)
-                c.buffer(lit, lit.text, 12.0)
-            c.take(lit)
-        elif re.search(r"char g_\w+Label\[\d+\] =$", lit.stmt):
-            c.take(lit)
-
-
-def cpu_options_page(c, src):
-    # Dynamic Slot 1 (Primary) label buffer in P_REVERSALS (28 bytes) and
-    # live Custom Pool category/status buffers in P_COUNTER_POOL (20 bytes).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func in ("stripMarker", "revEnabled") or "s_revSlot1Label" in lit.stmt:
-            c.item("menu-value", lit, lit.text)
-            c.buffer(lit, lit.text, 28.0)
-            c.take(lit)
-        elif lit.func == "poolPageActive" or "s_poolCatBuf" in lit.stmt or "s_poolStatusLabel" in lit.stmt:
-            if lit.text == "%s (%d On)":
-                for nm in ("Ground", "Air", "Shield"):
-                    t = f"{nm} (53 On)"
-                    c.item("menu-value", lit, t)
-                    c.buffer(lit, t, 20.0)
-            elif lit.text != "%s":
-                c.item("menu-value", lit, lit.text)
-                c.buffer(lit, lit.text, 20.0)
-            c.take(lit)
-
-
-def status_names_cpp(c, src):
-    # Words of the info display's State row and the state messages.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def file_io(c, src):
-    # Results (words of the notices) and file names.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def recording_file(c, src):
-    for lit in src.literals:
-        if not c.taken(lit) and (lit.func in ("fileName", "applyImport")
-                                 or (lit.name == "failNotice" and lit.arg == 1)):
-            c.take(lit)  # the file's name; reasons (words of "Export/Import failed: %s")
-
-
-def settings_file(c, src):
-    for lit in src.literals:
-        if lit.var in ("kNames", "kSpec"):
-            c.take(lit)
-
-
 def browser(c, src):
-    # The recordings browser is compiled into the test and drawn by it (test
-    # recordings_browser) with recordings, file names and states it makes up.
-    # Here: the messages say() writes into s_messageText (a format with one
-    # word put in) and the others shown in place of the description, which
-    # the test draws through the browser.
     size = float(src.buffers.get("s_messageText", 0))
     for lit in src.literals:
         if c.taken(lit):
@@ -877,193 +656,8 @@ def browser(c, src):
         c.take(lit)
 
 
-def pad_map_h(c, src):
-    # Per-controller-type reopen hints drawn by menu/drill_list.cpp (drawPending).
-    # The short back and reopen names ("B", "1", "L+R", "- + B", "C+Z") only reach logs.
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if "Training Menu" in lit.text:
-            c.item("list-pending", lit, lit.text)
-        c.take(lit)
-
-
-def drill_list(c, src):
-    # Boot menu (src/menu/drill_list.cpp) is compiled into
-    # test_text_fit.cpp and every section, row, description, chip, banner and
-    # controller footer badge is walked and checked there on 4:3 and 16:9.
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.take(lit)
-
-
-def walked(c, src):
-    for lit in src.literals:
-        c.take(lit)
-
-
-def fighter_swap_core_h(c, src):
-    # Every roster name shown in the P_FIGHTER_SWAP choice rows (menu-value).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.item("menu-value", lit, lit.text)
-        c.take(lit)
-
-
-def wall_info_core_h(c, src):
-    # Info display rows formatted by main/ui/wall_info_core.h (same width and
-    # buffer rules as info_display.cpp drawSide).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("squeeze", lit, t, scale_for_cap(7.6), 1, (236.0 - 2 * 8.0) * 0.86, 0.0)
-                c.buffer(lit, t, 64.0)
-            c.take(lit)
-
-
-def psa_inspector_core_h(c, src):
-    # PSA Inspector card (kPsaWidth = 182; inner text room 170 px; column widths
-    # 50/42/42/36 px for name/frame/wait/opcode; header left 84 px, FSM 84 px).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func == "psaThreadName":
-            c.item("fit", lit, lit.text, scale_for_cap(6.0), 0, 50.0, 0.0)
-        elif lit.func == "psaFormatTitle" and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(6.5), 0, 84.0, 0.0)
-                c.buffer(lit, t, 16.0)
-        elif lit.func == "psaFormatFsm" and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(6.5), 0, 84.0, 0.0)
-                c.buffer(lit, t, 20.0)
-        elif lit.func == "psaFormatSubHeader" and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(5.5), 0, 170.0, 0.0)
-                c.buffer(lit, t, 40.0)
-        elif lit.func in ("psaFormatFrame", "psaFormatWait") and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(6.0), 0, 42.0, 0.0)
-                c.buffer(lit, t, 12.0)
-        elif lit.func == "psaFormatOpcode" and lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(6.0), 0, 36.0, 0.0)
-                c.buffer(lit, t, 12.0)
-        elif lit.func == "psaFormatFocusCommand":
-            # Formatted into focusText[48] and clipped via clipToWidth to 170 px.
-            pass
-        else:
-            continue
-        c.take(lit)
-
-
-def psa_opcodes_cpp(c, src):
-    # Opcode names and typed argument strings, clipped via clipToWidth in psa_inspector.cpp.
-    for lit in src.literals:
-        c.take(lit)
-
-
-def psa_inspector_cpp(c, src):
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.name in ("drawShadowText", "drawShadowCapText"):
-            c.item("fit", lit, lit.text, scale_for_cap(6.0), 0, 170.0, 0.0)
-            c.take(lit)
-        elif lit.name == "snprintf" and lit.arg == 2 and lit.text == "%s:%s":
-            # Focus footer strip clipped via clipToWidth to 170 px (focusLine[56]).
-            c.take(lit)
-
-
-def adaptive_cpu_core_h(c, src):
-    # Habit Readout HUD RPS & counter-bias labels (drawn via adaptive_cpu.cpp footer).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func in ("adaptiveRpsLabel", "adaptiveBiasLabel"):
-            c.item("fit", lit, lit.text, scale_for_cap(6.0), 0, 127.0, 0.0)
-            c.take(lit)
-
-
-def adaptive_cpu_cpp(c, src):
-    # Quiet Panel B Habit Readout plate (kAdaptiveHudWidth = 118, inner width 108 px).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func != "adaptiveCpuDraw":
-            continue
-        if lit.var == "kBarLabels":
-            c.item("fit", lit, lit.text, scale_for_cap(8.5), 0, 26.0, 0.0)
-        elif lit.name in ("drawHudText", "drawShadowText", "drawShadowCapText"):
-            c.item("fit", lit, lit.text, scale_for_cap(8.5), 0, 64.0, 0.0)
-        elif lit.name == "strcpy":
-            if lit.text == "--":
-                c.item("fit", lit, lit.text, scale_for_cap(8.5), 0, 40.0, 0.0)
-                c.buffer(lit, lit.text, 16.0)
-            else:
-                c.item("squeeze", lit, lit.text, scale_for_cap(8.5), 0, 108.0, 0.0)
-                c.buffer(lit, lit.text, 28.0)
-        elif lit.name == "snprintf" and lit.arg == 2:
-            if lit.text == "%u%%":
-                for t in c.expand(lit, 2):
-                    c.item("fit", lit, t, scale_for_cap(8.5), 0, 34.0, 0.0)
-                    c.buffer(lit, t, 8.0)
-            else:
-                for t in c.expand(lit, 2):
-                    c.item("squeeze", lit, t, scale_for_cap(8.5), 0, 108.0, 0.0)
-                    c.buffer(lit, t, 28.0)
-        else:
-            continue
-        c.take(lit)
-
-
-def scenario_presets_core_h(c, src):
-    # Panel B right-margin stat plates for the 7 non-Techchase Lab Scenarios (108 px inner).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func == "scenarioSetRow" and lit.name == "snprintf" and lit.arg == 2 and lit.text == "%s":
-            c.take(lit)
-            continue
-        if lit.func != "formatScenarioStatPlate":
-            continue
-        if lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("squeeze", lit, t, scale_for_cap(13.0), 0, 108.0, 0.0)
-                c.buffer(lit, t, 24.0)
-        elif lit.name == "scenarioSetRow" or lit.var or not lit.calls:
-            c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
-            c.buffer(lit, lit.text, 24.0)
-        else:
-            continue
-        c.take(lit)
-
-
-def scenario_presets_cpp(c, src):
-    # Unified Techchase timing bar legend + Panel B right-margin stat plate (108 px inner).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func != "scenarioPresetsDraw":
-            continue
-        if lit.name == "sprintf" and lit.arg == 1:
-            for t in c.expand(lit, 1):
-                c.item("squeeze", lit, t, scale_for_cap(13.0), 0, 108.0, 0.0)
-                c.buffer(lit, t, 24.0)
-        elif not lit.calls or lit.name == "drawTimingBar":
-            c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
-        else:
-            continue
-        c.take(lit)
-
-
 def drill_hud_core_h(c, src):
-    # Live Tech Practice HUD (kDrillHudWidth = 316) and End-Screen Modal (kDrillModalWidth = 384).
-    def expand_part(lit, part):
+    def expand_part(part):
         convs = conversions(part)
         if not convs:
             return [render(part, [])]
@@ -1084,22 +678,16 @@ def drill_hud_core_h(c, src):
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(10.0), 0, 185.0, 0.0)
         elif lit.func == "drillHudFormatHighlight":
-            if lit.name == "snprintf" and lit.arg == 2:
-                for t in c.expand(lit, 2):
-                    c.item("fit", lit, t, scale_for_cap(10.0), 0, 144.0, 0.0)
-                    c.buffer(lit, t, 24.0)
-            else:
-                for part in lit.text.split("\0"):
-                    for t in expand_part(lit, part):
-                        c.item("fit", lit, t, scale_for_cap(10.0), 0, 144.0, 0.0)
-                        c.buffer(lit, t, 24.0)
+            texts = c.expand(lit, 2) if (lit.name == "snprintf" and lit.arg == 2) else [
+                t for part in lit.text.split("\0") for t in expand_part(part)]
+            for t in texts:
+                c.item("fit", lit, t, scale_for_cap(10.0), 0, 144.0, 0.0)
+                c.buffer(lit, t, 24.0)
         elif lit.func in ("drillHudInit", "drillHudInitMode", "drillHudSetMode", "drillHudCycleMode",
                           "drillHudClearSet", "drillHudStep", "drillHudPoll"):
-            if lit.name == "snprintf" and lit.arg == 2:
-                pass
-            else:
+            if not (lit.name == "snprintf" and lit.arg == 2):
                 for part in lit.text.split("\0"):
-                    for t in expand_part(lit, part):
+                    for t in expand_part(part):
                         c.item("squeeze", lit, t, scale_for_cap(8.0), 0, 168.0, 0.0)
                         c.buffer(lit, t, 28.0)
         else:
@@ -1111,8 +699,7 @@ def drill_hud_cpp(c, src):
     for lit in src.literals:
         if c.taken(lit):
             continue
-        if (lit.var in ("kPromptLabels", "kPromptGlyphs")
-                or "kPromptLabels" in lit.stmt or "kPromptGlyphs" in lit.stmt):
+        if lit.var in ("kPromptLabels", "kPromptGlyphs") or "kPromptLabels" in lit.stmt or "kPromptGlyphs" in lit.stmt:
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(9.5), 0, 110.0, 0.0)
         elif lit.func == "formatPanelBFeedback":
@@ -1120,8 +707,7 @@ def drill_hud_cpp(c, src):
                 c.take(lit)
                 continue
             if lit.var == "kMap" or "kMap" in lit.stmt or "\0" in lit.text:
-                parts = lit.text.split("\0")
-                for part in parts[1::2]:
+                for part in lit.text.split("\0")[1::2]:
                     if part:
                         c.item("squeeze", lit, part, scale_for_cap(13.0), 0, 108.0, 0.0)
             elif lit.name == "snprintf" and lit.arg == 2:
@@ -1139,19 +725,16 @@ def drill_hud_cpp(c, src):
                 is_cap = "caption" in lit.stmt
                 cap = 9.0 if is_cap else 13.0
                 room = 320.0 if is_cap else 108.0
-                buf = 40.0 if is_cap else 24.0
-                if lit.text == "%s":
-                    buf = 28.0
+                buf = 40.0 if is_cap else (28.0 if lit.text == "%s" else 24.0)
                 for t in c.expand(lit, 2):
                     c.item("squeeze", lit, t, scale_for_cap(cap), 0, room, 0.0)
                     c.buffer(lit, t, buf)
             else:
-                # Panel B stat plate labels/values and top timing bar legend labels.
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
         elif lit.func == "drawEndModal":
             if lit.name == "snprintf" and lit.arg == 2:
                 is_score = "%%" in lit.text
-                is_title = "PRACTICE" in lit.text or "Practice" in lit.text or "SET COMPLETE" in lit.text or "Set Complete" in lit.text
+                is_title = any(k in lit.text for k in ("PRACTICE", "Practice", "SET COMPLETE", "Set Complete"))
                 cap = 21.0 if is_score else (13.0 if is_title else 10.5)
                 room = 351.0 if (is_score or is_title) else 160.0
                 buf = 28.0 if (is_score or is_title) else 24.0
@@ -1172,72 +755,50 @@ def drill_hud_cpp(c, src):
         c.take(lit)
 
 
-def hud_draw_cpp(c, src):
-    # Portrait-docked CPU status tag (104 px wide, 98 px inner text room at 10.5 cap, squeezed cleanly).
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func == "cpuStatusLabel":
-            c.item("squeeze", lit, lit.text, scale_for_cap(10.5), 0, 98.0, 0.0)
-            c.take(lit)
+CUSTOM_HANDLERS = {
+    "menu/browser.cpp": browser,
+    "extra/drill_hud_core.h": drill_hud_core_h,
+    "extra/drill_hud.cpp": drill_hud_cpp,
+}
 
 
-def osd_quick(c, src):
-    # Boot menu Y: OSDs quick screen (src/menu/osd_quick.cpp), drawn directly by test_text_fit.cpp.
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.take(lit)
-
-
-def action_log_core_h(c, src):
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.func == "actionLogShortLabel" and lit.text == "AttackAir":
-            c.take(lit)  # prefix comparison against motionName, not drawn
-            continue
-        if lit.name == "snprintf" and lit.arg == 2:
-            if lit.text == "%s %uf":
-                c.item("fit", lit, "JumpSq 999f", scale_for_cap(7.5), 0, 96.0, 0.0)
-                c.buffer(lit, "JumpSq 999f", 20.0)
-            else:
-                for t in c.expand(lit, 2):
-                    c.item("fit", lit, t, scale_for_cap(7.5), 0, 72.0, 0.0)
-                    c.buffer(lit, t, 10.0)
-        else:
-            c.item("fit", lit, lit.text, scale_for_cap(7.5), 0, 72.0, 0.0)
-        c.take(lit)
-
-
-def action_log_cpp(c, src):
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        c.item("fit", lit, lit.text, scale_for_cap(7.5), 0, 120.0, 0.0)
-        c.take(lit)
-
-
-def combo_break_rush_cpp(c, src):
-    for lit in src.literals:
-        if c.taken(lit):
-            continue
-        if lit.text.startswith("/stage/"):
-            c.take(lit)
-            continue
-        if lit.name == "snprintf" and lit.arg == 2:
-            for t in c.expand(lit, 2):
-                c.item("fit", lit, t, scale_for_cap(9.0), 0, 150.0, 0.0)
-                c.buffer(lit, t, 32.0)
-        elif lit.text == "Break the Targets!":
-            c.item("fit", lit, lit.text, scale_for_cap(9.0), 0, 190.0, 0.0)
-        else:
-            c.item("fit", lit, lit.text, scale_for_cap(9.0), 0, 90.0, 0.0)
-        c.take(lit)
+def collect(sources):
+    c = Collector(sources)
+    for path in sorted(sources):
+        src = sources[path]
+        for lit in src.literals:
+            if "TM_LOG" in lit.calls or lit.stmt.endswith("extern"):
+                c.take(lit)
+            elif any(n in LOG_CALLS or (path, n) in LOG_CALLS_IN for n in lit.calls):
+                c.take(lit)
+    for path in sorted(sources):
+        src = sources[path]
+        if path.startswith("main/ui/pages/"):
+            lab_page(c, src)
+        if path in WALKED_FILES:
+            for lit in src.literals:
+                c.take(lit)
+        elif path in FILE_RULES:
+            apply_rules(c, src, FILE_RULES[path])
+        elif path in CUSTOM_HANDLERS:
+            CUSTOM_HANDLERS[path](c, src)
+        messages(c, src)
+    for path in sorted(sources):
+        for pattern, _ in NOT_DRAWN_FILES:
+            if re.match(pattern, path):
+                for lit in sources[path].literals:
+                    c.take(lit)
+    for path in sorted(sources):
+        for lit in sources[path].literals:
+            if not c.taken(lit):
+                context = lit.name and ("argument %d of %s()" % (lit.arg, lit.name)) or (
+                    lit.var and "in the table %s" % lit.var) or ("after `%s`" % lit.stmt[-40:])
+                c.problem(lit.where, 'the text "%s" (%s) is not known to tests/host/text_rules.py: say there where '
+                          "it is drawn, or that it is not" % (lit.text.replace("\n", "\\n")[:60], context))
+    return c.items, c.problems
 
 
 def read_sources(root):
-    """Every source under `root` (the mod's src/), scanned."""
     from text_scan import scan
     sources = {}
     for folder, _, names in os.walk(root):
@@ -1265,7 +826,6 @@ def quoted(text):
 
 
 def table(root):
-    """The C++ source of the table the test reads (host/text_items.h)."""
     items, problems = collect(read_sources(root))
     seen = set()
     lines = ["// Written by tests/host/build.py from the mod's sources (tests/host/text_rules.py).",
@@ -1273,8 +833,6 @@ def table(root):
              "    extern const Item kItems[] = {"]
     for item in items:
         if "\0" in item["text"]:
-            # C would see the text up to the NUL only: a rule took a label
-            # with its description (or two words at once) as one text.
             problems.append((item["where"], 'the text "%s" holds a NUL: a rule in tests/host/text_rules.py took more '
                              "than one text" % item["text"].replace("\0", "\\0")[:60]))
             continue
@@ -1290,66 +848,10 @@ def table(root):
     return "\n".join(lines), items, problems
 
 
-HANDLERS = [
-    ("main/ui/menu.cpp", menu_cpp),
-    ("main/ui/lab_menu.cpp", walked),
-    ("extra/menu_descriptions.cpp", menu_descriptions),
-    ("extra/menu_summaries.cpp", walked),
-    ("main/ui/info_display.cpp", info_display),
-    ("main/ui/wall_info_core.h", wall_info_core_h),
-    ("main/ui/ledgedash_hud.cpp", ledgedash_hud),
-    ("main/ui/debug_overlay.cpp", debug_overlay),
-    ("main/record/hud.cpp", record_hud),
-    ("main/record/record.cpp", record_cpp),
-    ("extra/lab_tools.cpp", lab_tools),
-    ("extra/fighter_swap_core.h", fighter_swap_core_h),
-    ("extra/pplus_tech_tracker_core.h", walked),
-    ("extra/psa_inspector_core.h", psa_inspector_core_h),
-    ("extra/psa_opcodes.cpp", psa_opcodes_cpp),
-    ("extra/psa_inspector.cpp", psa_inspector_cpp),
-    ("extra/adaptive_cpu_core.h", adaptive_cpu_core_h),
-    ("extra/adaptive_cpu.cpp", adaptive_cpu_cpp),
-    ("extra/scenario_presets_core.h", scenario_presets_core_h),
-    ("extra/scenario_presets.cpp", scenario_presets_cpp),
-    ("extra/drill_hud_core.h", drill_hud_core_h),
-    ("extra/drill_hud.cpp", drill_hud_cpp),
-    ("extra/hud_draw.cpp", hud_draw_cpp),
-    ("extra/action_log_core.h", action_log_core_h),
-    ("extra/action_log.cpp", action_log_cpp),
-    ("extra/input_viewer.cpp", walked),
-    ("extra/combo_break_rush.cpp", combo_break_rush_cpp),
-    ("main/savestate/savestate.cpp", savestate),
-    ("main/game/pad_inmatch.cpp", pad_inmatch_cpp),
-    ("main/lab.cpp", lab_cpp),
-    ("main/ui/settings_modal.cpp", settings_modal_cpp),
-    ("main/ui/watermark.cpp", watermark),
-    ("main/ui/match_hud.cpp", match_hud),
-    ("main/cpu/options.cpp", cpu_options),
-    ("main/ui/pages/cpu_options.cpp", cpu_options_page),
-    ("main/game/status_names.cpp", status_names_cpp),
-    ("main/storage/file_io.cpp", file_io),
-    ("main/storage/recording_file.cpp", recording_file),
-    ("main/storage/settings_file.cpp", settings_file),
-    ("menu/bests_file.cpp", settings_file),  # its file names, never drawn
-    ("menu/browser.cpp", browser),
-    ("menu/drill_list.cpp", drill_list),
-    ("menu/menu_ui.cpp", walked),
-    ("menu/osd_quick.cpp", osd_quick),
-    ("menu/names.cpp", walked),   # words of the browser's lines
-    ("shared/game/pad_map.h", pad_map_h),
-]
-
-
 if __name__ == "__main__":
-    import collections
-    import sys
-    here = os.path.dirname(os.path.abspath(__file__))
-    _, found, wrong = table(os.path.join(os.path.dirname(os.path.dirname(here)), "src"))
-    for kind, count in sorted(collections.Counter(i["kind"] for i in found).items()):
-        print("%5d %s" % (count, kind))
-    for where, text in wrong:
-        print("%s: %s" % (where, text))
-    if "--list" in sys.argv:
-        for i in found:
-            print("%s|%s|%r|%s" % (i["kind"], i["where"], i["text"], i["n"]))
-    sys.exit(1 if wrong else 0)
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "src")
+    _, items, problems = table(root)
+    print("%d items, %d problems" % (len(items), len(problems)))
+    for where, text in problems:
+        print("  %s: %s" % (where, text))
+    sys.exit(1 if problems else 0)

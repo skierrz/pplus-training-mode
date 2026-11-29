@@ -70,8 +70,11 @@ MOD_SOURCES = [
     "main/storage/storage.cpp",
     "main/record/hud.cpp",
     "main/record/slots.cpp",
+    "main/ui/debug_overlay.cpp",
     "main/ui/hud_layout.cpp",
+    "main/ui/info_display.cpp",
     "main/ui/lab_menu.cpp",
+    "main/ui/ledgedash_hud.cpp",
     "main/ui/match_hud.cpp",
     "main/ui/menu.cpp",
     "main/ui/pages/*.cpp",  # every page of the lab menu

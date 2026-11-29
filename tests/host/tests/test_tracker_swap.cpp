@@ -78,7 +78,11 @@ namespace game {
 
 #define trackerFrame tracker_under_test_frame
 #define tracked tracker_under_test_tracked
+#define trackedEntry tracker_under_test_trackedEntry
+#define g_trackerTrace tracker_under_test_trace
 #include "main/game/tracker.cpp"
+#undef g_trackerTrace
+#undef trackedEntry
 #undef trackerFrame
 #undef tracked
 
