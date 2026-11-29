@@ -25,6 +25,25 @@ namespace style {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    float menuScale()
+    {
+        return gfx::widescreen() ? 0.90f : 1.0f;
+    }
+
+    float cx(float x)
+    {
+        return mapX(x, menuScale());
+    }
+
+    float w(float width)
+    {
+        return width * menuScale();
+    }
+
+    float gw(float width)
+    {
+        return width * gfx::xScale();
+    }
 #ifndef TM_MODULE_MENU
     void drawBevelBar(float x, float y, float width, float height, gfx::Rgba topCol, gfx::Rgba botCol,
                       gfx::Rgba sheenCol, gfx::Rgba edgeCol)
@@ -63,33 +82,33 @@ namespace style {
     void drawSlantBar(float x043, float x143, float y, float height, bool flushLeft, gfx::Rgba topCol,
                       gfx::Rgba botCol, gfx::Rgba edgeCol)
     {
-        if (s_barAlpha < 0.999f)
-        {
-            topCol = scaleAlpha(topCol, s_barAlpha);
-            botCol = scaleAlpha(botCol, s_barAlpha);
-            if (edgeCol != 0) edgeCol = scaleAlpha(edgeCol, s_barAlpha);
-        }
+        topCol = scaleAlpha(topCol, s_barAlpha);
+        botCol = scaleAlpha(botCol, s_barAlpha);
         float ms = menuScale();
         float slant = height * kStyleSlantTan;
         float x0Top = mapX(flushLeft ? x043 : (x043 + slant), ms);
         float x0Bot = mapX(x043, ms);
         float x1Top = mapX(x143, ms);
         float x1Bot = mapX(x143 - slant, ms);
+        float y0 = y;
+        float y1 = y + height;
         if (edgeCol != 0)
         {
-            drawSlantGradV(x0Top, x0Bot, x1Top, x1Bot, y, y + height, edgeCol, edgeCol);
+            edgeCol = scaleAlpha(edgeCol, s_barAlpha);
+            drawSlantGradV(x0Top, x0Bot, x1Top, x1Bot, y0, y1, edgeCol, edgeCol);
             float padX = 2.0f * ms;
             float dySlant = (2.0f * kStyleSlantTan) * ms;
-            float ix0Top = flushLeft ? x0Top : (x0Top - dySlant + padX);
-            float ix0Bot = flushLeft ? x0Bot : (x0Bot + dySlant + padX);
-            float ix1Top = x1Top - dySlant - padX;
-            float ix1Bot = x1Bot + dySlant - padX;
-            drawSlantGradV(ix0Top, ix0Bot, ix1Top, ix1Bot, y + 2.0f, y + height - 2.0f, topCol, botCol);
+            if (!flushLeft)
+            {
+                x0Top = x0Top - dySlant + padX;
+                x0Bot = x0Bot + dySlant + padX;
+            }
+            x1Top = x1Top - dySlant - padX;
+            x1Bot = x1Bot + dySlant - padX;
+            y0 += 2.0f;
+            y1 -= 2.0f;
         }
-        else
-        {
-            drawSlantGradV(x0Top, x0Bot, x1Top, x1Bot, y, y + height, topCol, botCol);
-        }
+        drawSlantGradV(x0Top, x0Bot, x1Top, x1Bot, y0, y1, topCol, botCol);
     }
 
     void drawValuePill(float left43, float right43, float y, float rowH, bool isOn, bool on, bool selected)
@@ -136,13 +155,11 @@ namespace style {
         float half = size * 0.58f;
         float sw = size * xs;
         float pad = 1.2f * xs;
-        bool fade = s_barAlpha < 0.999f;
         gfx::fillTri(x - pad, cy - half - 1.5f, x - pad, cy + half + 1.5f, x + sw + 1.8f * xs, cy,
-                     fade ? scaleAlpha(0x000000FFu, s_barAlpha) : 0x000000FFu);
-        gfx::fillTri(x, cy - half, x, cy + half, x + sw, cy,
-                     fade ? scaleAlpha(0xEE2218FFu, s_barAlpha) : 0xEE2218FFu);
+                     scaleAlpha(0x000000FFu, s_barAlpha));
+        gfx::fillTri(x, cy - half, x, cy + half, x + sw, cy, scaleAlpha(0xEE2218FFu, s_barAlpha));
         gfx::fillTri(x + 0.8f * xs, cy - half * 0.72f, x + 0.8f * xs, cy - 0.5f, x + sw * 0.68f, cy - 0.8f,
-                     fade ? scaleAlpha(0xFF7A66FFu, s_barAlpha) : 0xFF7A66FFu);
+                     scaleAlpha(0xFF7A66FFu, s_barAlpha));
     }
 
     void fillStadium(float x, float y, float width, float height, gfx::Rgba color)
@@ -179,16 +196,10 @@ namespace style {
         float bx = border * ms;
         float inTop = topY + border;
         float inH = botY - topY - 2.0f * border;
-        const float r[4][4] = {
-            {left, topY, panelW, border},
-            {left, botY - border, panelW, border},
-            {left, inTop, bx, inH},
-            {left + panelW - bx, inTop, bx, inH}
-        };
-        for (int i = 0; i < 4; i++)
-        {
-            gfx::fillRect(r[i][0], r[i][1], r[i][2], r[i][3], color);
-        }
+        gfx::fillRect(left, topY, panelW, border, color);
+        gfx::fillRect(left, botY - border, panelW, border, color);
+        gfx::fillRect(left, inTop, bx, inH, color);
+        gfx::fillRect(left + panelW - bx, inTop, bx, inH, color);
     }
 
     void drawGoldBar(float x043, float x143, float y, float h, float cursorSize, bool flushLeft, float stripeRight43)
@@ -236,24 +247,31 @@ namespace style {
         float inBot = botY - kLabBorder;
         float bodyX = mapX(inL43, ms);
         float bodyW = (f.right43 - f.left43 - 2.0f * kLabBorder) * ms;
-        float bodyTop = hdrBot + kFibHair;
         float bodyEnd = descTop > 0.0f ? descTop : footTop;
+        gfx::Rgba divCol = scaleAlpha(kLabDivider, pa);
 
-        gfx::fillGradV(bodyX, inTop, bodyW, hdrBot - inTop, scaleAlpha(kLabHeaderTop, pa), scaleAlpha(kLabHeaderBot, pa));
-        gfx::fillRect(bodyX, hdrBot, bodyW, kFibHair, scaleAlpha(kLabDivider, pa));
-        gfx::fillGradV(bodyX, bodyTop, bodyW, bodyEnd - bodyTop, scaleAlpha(kLabBaseTop, pa), scaleAlpha(kLabBaseBot, pa));
-#if defined(TM_MODULE_MENU) || !defined(__MWERKS__)
-        // Menu modals supply descTop > 0.0f; MAIN modals currently pass descTop = 0.0f.
-        if (descTop > 0.0f)
+        static const gfx::Rgba kBandCols[4][2] = {
+            {kLabHeaderTop, kLabHeaderBot},
+            {kLabBaseTop, kLabBaseBot},
+            {kLabDescTopCol, kLabDescBotCol},
+            {kLabFooterTopCol, kLabFooterBotCol}
+        };
+        const float ys[4][2] = {
+            {inTop, hdrBot},
+            {hdrBot + kFibHair, bodyEnd},
+            {descTop + kFibHair, footTop},
+            {footTop + kFibHair, inBot}
+        };
+        for (int i = 0; i < 4; i++)
         {
-            gfx::fillRect(bodyX, descTop, bodyW, kFibHair, scaleAlpha(kLabDivider, pa));
-            gfx::fillGradV(bodyX, descTop + kFibHair, bodyW, footTop - descTop - kFibHair,
-                           scaleAlpha(kLabDescTopCol, pa), scaleAlpha(kLabDescBotCol, pa));
+            if (i == 2 && descTop <= 0.0f) continue;
+            if (i > 0)
+            {
+                gfx::fillRect(bodyX, ys[i][0] - kFibHair, bodyW, kFibHair, divCol);
+            }
+            gfx::fillGradV(bodyX, ys[i][0], bodyW, ys[i][1] - ys[i][0],
+                           scaleAlpha(kBandCols[i][0], pa), scaleAlpha(kBandCols[i][1], pa));
         }
-#endif
-        gfx::fillRect(bodyX, footTop, bodyW, kFibHair, scaleAlpha(kLabDivider, pa));
-        gfx::fillGradV(bodyX, footTop + kFibHair, bodyW, inBot - footTop - kFibHair,
-                       scaleAlpha(kLabFooterTopCol, pa), scaleAlpha(kLabFooterBotCol, pa));
         if (f.ribbonRight43 > 0.0f)
         {
             drawHeaderRibbon(inL43, f.ribbonRight43, inTop, hdrBot - inTop, scaleAlpha(kLabTealTop, pa),
@@ -305,10 +323,11 @@ namespace style {
             count = 8;
         }
         float xs = gfx::xScale();
-        float posX[8];
-        float pillW[8];
-        float glyphW[8];
-        float gapArr[8];
+        struct BadgeSlot {
+            float x, pillW, glyphW, gap, scale, textY;
+            const gfx::Rgba* tc;
+        };
+        BadgeSlot sl[8];
         float curX = x;
         for (int i = 0; i < count; i++)
         {
@@ -320,38 +339,31 @@ namespace style {
             float gwPx = gfx::textWidth(it.glyph, scale);
             float lwPx = gfx::textWidth(it.label, scale);
             bool round = (it.flags & kBadgeRound) != 0;
-            float pillPad = (dense ? 6.0f : 10.0f) * xs;
-            float bw = round ? (badgeH * xs) : (gwPx + pillPad);
+            float bw = round ? (badgeH * xs) : (gwPx + (dense ? 6.0f : 10.0f) * xs);
             float minW = (round ? badgeH : (badgeH + (micro ? 4.0f : 3.0f))) * xs;
-            if (bw < minW)
-            {
-                bw = minW;
-            }
+            if (bw < minW) bw = minW;
             float gap = (dense ? 3.5f : ((it.flags & kBadgeTightGap) ? kFibTight : kFibGap)) * xs;
             float pad = (dense ? 5.5f : (micro ? 10.0f : ((it.flags & kBadgeWidePad) ? (kFibPad + kFibGap) : kFibPad)))
                         * xs;
-            posX[i] = curX;
-            pillW[i] = bw;
-            glyphW[i] = gwPx;
-            gapArr[i] = gap;
+            sl[i].x = curX;
+            sl[i].pillW = bw;
+            sl[i].glyphW = gwPx;
+            sl[i].gap = gap;
+            sl[i].scale = scale;
+            sl[i].textY = textYForCap(cy - cap * 0.5f, scale);
+            sl[i].tc = kBtnTheme[it.theme < 6 ? it.theme : 0];
             curX += bw + gap + lwPx + pad;
         }
         for (int i = 0; i < count; i++)
         {
-            const gfx::Rgba* tc = kBtnTheme[items[i].theme < 6 ? items[i].theme : 0];
-            drawGlossyPillBadge(posX[i], cy - badgeH * 0.5f, pillW[i], badgeH, tc[0], tc[1]);
+            drawGlossyPillBadge(sl[i].x, cy - badgeH * 0.5f, sl[i].pillW, badgeH, sl[i].tc[0], sl[i].tc[1]);
         }
         for (int i = 0; i < count; i++)
         {
             const FooterBadgeItem& it = items[i];
-            bool dense = (it.flags & kBadgeDense) != 0;
-            bool micro = (it.flags & kBadgeMicro) != 0;
-            float cap = (dense || micro) ? kTypeMicro : kTypeMeta;
-            float scale = scaleForCap(cap);
-            const gfx::Rgba* tc = kBtnTheme[it.theme < 6 ? it.theme : 0];
-            float textY = textYForCap(cy - cap * 0.5f, scale);
-            gfx::text(posX[i] + (pillW[i] - glyphW[i]) * 0.5f, textY, it.glyph, tc[2], scale);
-            gfx::text(posX[i] + pillW[i] + gapArr[i], textY, it.label, it.labelCol, scale);
+            const BadgeSlot& s = sl[i];
+            gfx::text(s.x + (s.pillW - s.glyphW) * 0.5f, s.textY, it.glyph, s.tc[2], s.scale);
+            gfx::text(s.x + s.pillW + s.gap, s.textY, it.label, it.labelCol, s.scale);
         }
         return curX;
     }
@@ -397,20 +409,6 @@ namespace style {
         float thumbY = topY + 2.0f + (inner - length) * scrollF / maxScroll;
         gfx::fillGradV(left + ms, thumbY, width - 2.0f * ms, length, thumbTop, thumbBot);
     }
-
-    void drawScrollBarAt(float left43, float topY, float height, int count, int scroll, int visible,
-                         gfx::Rgba trackCol, gfx::Rgba thumbTop, gfx::Rgba thumbBot)
-    {
-        drawScrollBarFloat(left43, topY, height, count, static_cast<float>(scroll), visible, trackCol, thumbTop,
-                           thumbBot);
-    }
-
-#if defined(TM_MODULE_MENU) || !defined(__MWERKS__)
-    void drawScrollBar(int count, int scroll, int visible, float height)
-    {
-        drawScrollBarAt(kScrollLeft, kScrollTop, height, count, scroll, visible, kLabDivider, kLabTealTop, kLabTealBot);
-    }
-#endif
 
     float easeOutCubic(float t)
     {
@@ -497,6 +495,28 @@ namespace style {
         }
         a.scrollY = chase60(a.scrollY, targetY, 0.52f);
         return a.scrollY;
+    }
+
+    void stepPaneSlide(u8& tick, u8 maxTicks, s8 dir, float& sxOff, float& paneAlpha)
+    {
+        sxOff = 0.0f;
+        paneAlpha = 1.0f;
+        if (tick == 0 || maxTicks == 0)
+        {
+            return;
+        }
+        float frac = static_cast<float>(maxTicks + 1 - tick) / static_cast<float>(maxTicks);
+        bool exitSlide = dir < 0;
+        float ease = exitSlide ? easeOutQuart(frac) : easeOutCubic(frac);
+        sxOff = snapPx(static_cast<float>(dir) * (1.0f - ease) * (exitSlide ? 10.0f : 14.0f));
+        float minA = exitSlide ? 0.55f : 0.45f;
+        paneAlpha = minA + (1.0f - minA) * ease;
+        tick--;
+        if (tick == 0)
+        {
+            sxOff = 0.0f;
+            paneAlpha = 1.0f;
+        }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
