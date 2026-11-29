@@ -38,21 +38,19 @@ namespace cpu {
         // Inwards: clockwise for an upward launch with opponent on the right,
         // counter-clockwise for a downward one.
         const float inTurn = (uy >= 0.0f ? -1.0f : 1.0f) * toward;
-        const float away = -toward;
+        float turn = 0.0f;
+        float scale = 1.0f;
         switch (diKind)
         {
         case kTdiInwards:
-            outX = -uy * inTurn;
-            outY = ux * inTurn;
-            return;
+            turn = inTurn;
+            break;
         case kTdiOutwards:
-            outX = -uy * (-inTurn);
-            outY = ux * (-inTurn);
-            return;
+            turn = -inTurn;
+            break;
         case kTdiSurvival:
-            outX = -uy * survivalTurn;
-            outY = ux * survivalTurn;
-            return;
+            turn = survivalTurn;
+            break;
         case kTdiCombo:
         {
             // Pull back toward the attacker / down into combo follow-up range.
@@ -60,14 +58,11 @@ namespace cpu {
             float absUx = ux < 0.0f ? -ux : ux;
             if (absUy >= absUx * 0.25f)
             {
-                outX = -uy * inTurn;
-                outY = ux * inTurn;
+                turn = inTurn;
+                break;
             }
-            else
-            {
-                outX = toward;
-                outY = -0.35f;
-            }
+            outX = toward;
+            outY = -0.35f;
             return;
         }
         case kTdiSlightRandom:
@@ -85,11 +80,11 @@ namespace cpu {
             return;
         }
         case kTdiSlightAway:
-            outX = (-uy * (-inTurn)) * 0.42f;
-            outY = (ux * (-inTurn)) * 0.42f;
-            return;
+            turn = -inTurn;
+            scale = 0.42f;
+            break;
         case kTdiDownAway:
-            outX = away * 0.7071f;
+            outX = -toward * 0.7071f;
             outY = -0.7071f;
             return;
         case kTdiCustom:
@@ -117,6 +112,8 @@ namespace cpu {
             outY = 0.0f;
             return;
         }
+        outX = (-uy * turn) * scale;
+        outY = (ux * turn) * scale;
     }
 }
 }

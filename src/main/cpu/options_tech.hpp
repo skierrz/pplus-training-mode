@@ -8,7 +8,7 @@
 
 namespace tm {
 namespace cpu {
-    void Brain::stepKb(float& kx, float& ky, float& kl, float decay, float& gy, float accel, float maxFall)
+    inline void Brain::stepKb(float& kx, float& ky, float& kl, float decay, float& gy, float accel, float maxFall)
     {
         float k = kl > decay ? (kl - decay) / kl : 0.0f;
         kl *= k;
@@ -17,33 +17,41 @@ namespace cpu {
         gy = gy + accel < -maxFall ? -maxFall : gy + accel;
     }
 
-    void Brain::chooseTech(const Owner& who)
+    static const u8 kTechFromRandom[4] = {kTechInPlace, kTechAway, kTechTowards, kTechNone};
+
+    inline void Brain::chooseTech(const Owner& who)
     {
         const CpuOptions& c = opts();
-        static const u8 kFromRandom[4] = {kTechInPlace, kTechAway, kTechTowards, kTechNone};
-        tech = c.tech == kTechRandom ? kFromRandom[cpuWeighted(c.techChance)] : c.tech;
+        tech = c.tech == kTechRandom ? kTechFromRandom[cpuWeighted(c.techChance)] : c.tech;
         preTechRoll = cpuRnd();
         TM_LOG("cpu: P%d tech choice %d, frame %u\n", who.playerNo + 1, tech, frameOf(slot));
         techChosen = true;
         techPressed = false;
     }
 
-    // Frames until the fighter lands, if within `lead`; -1 otherwise.
-    // `fallbackGround`: when false, only real ground rays count (no
-    // phantom `groundY` plane offstage). docs/internals.md, "CPU tech timing".
-    int Brain::framesToLand(int lead, float lift, bool fallbackGround)
+    // Frames until the fighter meets a surface within `lead`; -1 otherwise.
+    // mode: 0 = real ground ray only, 1 = ground ray with fallback groundY,
+    // 2 = solid wall or ceiling along damage flight.
+    // docs/internals.md, "CPU tech timing".
+    int Brain::framesToSurface(int lead, float lift, int mode)
     {
-        float x = v.x, y = v.y, vx = v.vx, vy = v.vy;
+        const bool wall = mode == 2;
+        float kx = 0.0f, ky = 0.0f, accel = 0.0f, maxFall = 0.0f, gy = 0.0f;
+        const int minStatus = wall ? static_cast<int>(game::kStatusDamageFly)
+                                   : static_cast<int>(game::kStatusDamage);
+        const bool flying = v.status >= minStatus && v.status <= game::kStatusDamageFall
+                            && fallSpeeds(f, accel, maxFall, gy) && knockback(f, kx, ky);
+        float kl = length(kx, ky);
+        if (wall && (!flying || kl < 0.5f))
+        {
+            return -1;
+        }
+        const float decay = param(kParamDecay, 0.051f);
         // At the fall speed cap the speed no longer grows.
         const float dv = v.vy - prevVy;
         const bool capped = havePrev && prevAir && v.vy < 0.0f && dv < 0.005f && dv > -0.005f;
         const float g = capped ? 0.0f : gravity;
-        // In a damage status, the flight followed as the DI Display does.
-        float kx = 0.0f, ky = 0.0f, accel = 0.0f, maxFall = 0.0f, gy = 0.0f;
-        const bool flying = v.status >= game::kStatusDamage && v.status <= game::kStatusDamageFall
-                            && fallSpeeds(f, accel, maxFall, gy) && knockback(f, kx, ky);
-        float kl = length(kx, ky);
-        const float decay = param(kParamDecay, 0.051f);
+        float x = v.x, y = v.y, vx = v.vx, vy = v.vy;
         for (int i = 0; i <= lead; i++)
         {
             if (flying)
@@ -56,62 +64,42 @@ namespace cpu {
             {
                 vy -= g;
             }
-            float nx = x + vx, ny = y + vy;
-            if (vy < 0.0f)
+            if (wall)
             {
-                float ground = 0.0f;
-                // Cast straight down from the collision shape's bottom (`lift` up).
-                const float b = y + lift;
-                float rayDx = 0.0f, rayDy = 0.0f;
-                groundRayDir(static_cast<float>(kRayDown), rayDx, rayDy);
-                bool found = groundBetween(f, nx, b, rayDx, rayDy, ground) && ground <= b + 0.5f;
-                if (!found && fallbackGround && groundKnown)
-                {
-                    ground = groundY;
-                    found = true;
-                }
-                // Not when already under it (Damage_Air sinks below).
-                if (found && ny + lift <= ground && y + lift > ground)
+                // Cast from body centre with a small ECB half-width margin.
+                float padX = vx > 0.0f ? 4.0f : (vx < 0.0f ? -4.0f : 0.0f);
+                if (wallOrCeilBetween(x, y + lift + 4.0f, vx + padX, vy))
                 {
                     return i;
                 }
+                x += vx;
+                y += vy;
             }
-            x = nx;
-            y = ny;
-        }
-        return -1;
-    }
-
-    // Frames until the fighter meets a solid wall or ceiling along its
-    // damage flight, if within `lead`; -1 otherwise.
-    int Brain::framesToWall(int lead, float lift)
-    {
-        float kx = 0.0f, ky = 0.0f, accel = 0.0f, maxFall = 0.0f, gy = 0.0f;
-        if (!(v.status >= game::kStatusDamageFly && v.status <= game::kStatusDamageFall)
-            || !fallSpeeds(f, accel, maxFall, gy) || !knockback(f, kx, ky))
-        {
-            return -1;
-        }
-        float kl = length(kx, ky);
-        if (kl < 0.5f)
-        {
-            return -1;
-        }
-        const float decay = param(kParamDecay, 0.051f);
-        float x = v.x, y = v.y;
-        for (int i = 0; i <= lead; i++)
-        {
-            stepKb(kx, ky, kl, decay, gy, accel, maxFall);
-            float vx = kx;
-            float vy = ky + gy;
-            // Cast from body centre with a small ECB half-width margin.
-            float padX = vx > 0.0f ? 4.0f : (vx < 0.0f ? -4.0f : 0.0f);
-            if (wallOrCeilBetween(x, y + lift + 4.0f, vx + padX, vy))
+            else
             {
-                return i;
+                float nx = x + vx, ny = y + vy;
+                if (vy < 0.0f)
+                {
+                    float ground = 0.0f;
+                    // Cast straight down from the collision shape's bottom (`lift` up).
+                    const float b = y + lift;
+                    float rayDx = 0.0f, rayDy = 0.0f;
+                    groundRayDir(static_cast<float>(kRayDown), rayDx, rayDy);
+                    bool found = groundBetween(f, nx, b, rayDx, rayDy, ground) && ground <= b + 0.5f;
+                    if (!found && mode == 1 && groundKnown)
+                    {
+                        ground = groundY;
+                        found = true;
+                    }
+                    // Not when already under it (Damage_Air sinks below).
+                    if (found && ny + lift <= ground && y + lift > ground)
+                    {
+                        return i;
+                    }
+                }
+                x = nx;
+                y = ny;
             }
-            x += vx;
-            y += vy;
         }
         return -1;
     }
@@ -201,12 +189,11 @@ namespace cpu {
             {
                 if (!checkedLand)
                 {
-                    nLand = slipping ? framesToSlipTech(v.motionFrame, v.motionRate)
-                                     : framesToLand(kTechRollLead, lift);
+                    nLand = slipping ? framesToSlipTech(v.motionFrame, v.motionRate) : framesToLand(kTechRollLead, lift);
                     checkedLand = true;
                 }
-                float rx = techRollStickX(tech, toward, nLand, techPressed, 0, allowStick,
-                                          param(kParamRollStick, 0.2f), param(kParamWiggleStick, 0.75f));
+                float rx = techRollStickX(tech, toward, nLand, true, 0, allowStick, param(kParamRollStick, 0.2f),
+                                          param(kParamWiggleStick, 0.75f));
                 if (rx != 0.0f)
                 {
                     out.x = rx;

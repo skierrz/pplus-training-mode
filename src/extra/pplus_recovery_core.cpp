@@ -42,12 +42,21 @@ namespace extra {
     }
 #endif
 
+#ifdef __MWERKS__
 #pragma dont_inline on
+#endif
     static void pressBtn(RecoveryOutput& out, u32 btn, u32 lastButtons)
     {
         out.buttons = (lastButtons & btn) != 0 ? 0u : btn;
     }
+
+    static int to16(float v)
+    {
+        return f2i(v * 16.0f);
+    }
+#ifdef __MWERKS__
 #pragma dont_inline reset
+#endif
 
     static inline float recRand01(u32& rng)
     {
@@ -244,10 +253,16 @@ namespace extra {
         st.prevStatus = -1;
     }
 
+#ifdef __MWERKS__
 #pragma dont_inline on
+#endif
     static float dist2D(float dx, float dy)
     {
+#ifdef __MWERKS__
+        return game::stickRoot(dx * dx + dy * dy);
+#else
         return recSqrt(dx * dx + dy * dy);
+#endif
     }
 
     // Aim normalized vector from fighter toward (dx, dy) with optional PPlusAI notch clamp.
@@ -447,11 +462,11 @@ namespace extra {
         float absNCX = math::absf(toLedgeX);
         float belowLedgeY = toLedgeY; // > 0 below ledge, < 0 above ledge
         float highBelowY = belowLedgeY + (!in.ceilingAbove ? i2f(st.highMixup) : 0.0f);
-        const int ix = f2i(absNCX * 16.0f);
-        const int iy = f2i(belowLedgeY * 16.0f);
-        const int iyH = f2i(highBelowY * 16.0f);
-        const int iAnim = f2i(in.animFrame * 16.0f);
-        const int iWall = f2i(in.wallDist * 16.0f);
+        const int ix = to16(absNCX);
+        const int iy = to16(belowLedgeY);
+        const int iyH = to16(highBelowY);
+        const int iAnim = to16(in.animFrame);
+        const int iWall = to16(in.wallDist);
         float stageCenterX = 0.5f * (in.stageLeftX + in.stageRightX);
         float stageCenterDir = in.x > stageCenterX ? -1.0f : 1.0f;
         float towardLedge = toLedgeX == 0.0f ? stageCenterDir : math::signf(toLedgeX);
@@ -460,167 +475,157 @@ namespace extra {
         float towardGoal = overStageSurface ? stageCenterDir : towardLedge;
         float driftX = in.ceilingAbove ? -stageCenterDir : towardGoal;
 
+        u32 press = 0;
+        bool handled = true;
         // 2a. Special Fall (0x10, Spacie 0x118, Ike 0x11D, Snake 0x118): drift directly toward stage center.
         if (matchFtStatus(kMatchSpecFall, ft, in.status))
         {
             out.stickX = in.ceilingAbove ? -stageCenterDir : stageCenterDir;
-            return;
         }
-
         // 2b. Glide (0x84 GlideStart / 0x85 Glide): {GLIDE} pitch + cancel.
-        if (in.status == game::kStatusGlideStart) { out.stickX = towardGoal; return; }
-        if (in.status == game::kStatusGlide)
+        else if (in.status == game::kStatusGlideStart)
+        {
+            out.stickX = towardGoal;
+        }
+        else if (in.status == game::kStatusGlide)
         {
             if (iy > R16(2)) out.stickX = -towardGoal;
             else if (iy < R16(-15) && in.vy > -1.25f) out.stickX = towardGoal;
-            if ((ix < R16(10) && iy < 0) || overStage || overStageSurface)
-            {
-                pressBtn(out, kRecBtnJump, lastB);
-            }
-            return;
+            if ((ix < R16(10) && iy < 0) || overStage || overStageSurface) press = kRecBtnJump;
         }
-
         // 2c. Tether hang / reel-in (0x7F..0x83, ZSS 0x7A/0x81).
-        if (isTetherStatus(in.status))
+        else if (isTetherStatus(in.status))
         {
             st.mashPhase++;
             out.stickX = towardGoal;
             if (in.status == game::kStatusAirLassoHang || in.status == game::kStatusCliffJump2)
             {
-                if ((st.mashPhase & 1u) != 0) pressBtn(out, kRecBtnJump, lastB);
+                if ((st.mashPhase & 1u) != 0) press = kRecBtnJump;
                 out.stickY = 1.0f;
             }
-            return;
         }
-
         // 2d. Peach Float (0x11E) & Mewtwo Hover (0x120).
-        if (spec.floatStatus != 0 && in.status == static_cast<int>(spec.floatStatus))
+        else if (spec.floatStatus != 0 && in.status == static_cast<int>(spec.floatStatus))
         {
             st.usedFloat = 1;
-            if (overStage || overStageSurface) return;
-            if (ft == 0x26)
+            if (!overStage && !overStageSurface)
             {
-                if (dist2D(toLedgeX, toLedgeY) > 8.0f && !(in.floorBelow && in.y >= in.stageY - 2.0f))
+                if (ft == 0x26)
+                {
+                    if (dist2D(toLedgeX, toLedgeY) > 8.0f && !(in.floorBelow && in.y >= in.stageY - 2.0f))
+                    {
+                        out.buttons = kRecBtnJump;
+                        float aimY = iy >= R16(-8) ? (toLedgeY + 14.0f) : 0.0f;
+                        if (in.ledgeOccupied && !in.ceilingAbove) aimY += 25.0f;
+                        aim360(toLedgeX, aimY, out.stickX, out.stickY);
+                    }
+                }
+                else if (ix > R16(16))
                 {
                     out.buttons = kRecBtnJump;
-                    float aimY = iy >= R16(-8) ? (toLedgeY + 14.0f) : 0.0f;
-                    if (in.ledgeOccupied && !in.ceilingAbove) aimY += 25.0f;
-                    aim360(toLedgeX, aimY, out.stickX, out.stickY);
+                    out.stickX = towardGoal;
                 }
             }
-            else if (ix > R16(16))
-            {
-                out.buttons = kRecBtnJump;
-                out.stickX = towardGoal;
-            }
-            return;
         }
-
         // 2e. Wall attach / wall climb (Knuckles, Lucario, etc.).
-        if (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait)
+        else if (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait)
         {
             out.stickX = -towardLedge;
-            pressBtn(out, kRecBtnJump, lastB);
-            return;
+            press = kRecBtnJump;
         }
-
         // 2f. Active Up-B handlers.
-        if (matchFtStatus(kMatchUpB, ft, in.status))
+        else if (matchFtStatus(kMatchUpB, ft, in.status))
         {
             if ((flg & kRfPkThunder) != 0)
             {
                 steerPkThunder(in, st, toLedgeX, toLedgeY, towardGoal, stageCenterDir, out);
-                return;
             }
-            if ((flg & kRf360Aim) != 0)
+            else if ((flg & kRf360Aim) != 0)
             {
                 if (((ft == 0x06 || ft == 0x13 || ft == 0x2C) && in.status == 0x117)
                     || ((ft == 0x0E || ft == 0x26) && in.subaction == 0x1DF)
                     || (ft == 0x0D && in.status == 0x119))
                 {
                     out.stickX = driftX;
-                    return;
                 }
-                const bool isLow = mix == kMixupLow;
-                const bool isHigh = mix == kMixupHigh;
-                const bool aboveStage = !in.ceilingAbove && in.y >= in.stageY - 4.0f;
-                float targetDx = toLedgeX;
-                float targetDy = iy >= 0 ? (toLedgeY + (isLow ? 4.0f : 8.0f)) : (isLow ? 2.0f : 4.0f);
-                if (insideStageX && aboveStage)
+                else if ((flg & kRfAuraCancel) != 0 && st.option == kOptUpBCancel && in.status == 0x11B
+                         && iAnim >= R16(15))
                 {
-                    targetDx = stageCenterX - in.x;
-                    if (math::absf(targetDx) < 8.0f) targetDx = stageCenterDir * 8.0f;
-                    targetDy = (in.stageY + 8.0f) - in.y;
-                }
-                else if (in.ceilingAbove) { targetDx = -stageCenterDir * 35.0f; targetDy = 12.0f; }
-                else if (in.wallAhead && iWall < R16(20) && iy > R16(6))
-                {
-                    targetDx = towardGoal * 4.0f;
-                    targetDy = belowLedgeY + 18.0f;
-                }
-                else if (isHigh || (mix != kMixupDirect && (in.ledgeOccupied || (!isLow && st.option == kOptUpBHigh))))
-                {
-                    float aimOff = i2f(st.holdFrames);
-                    targetDy += 16.0f + aimOff * 0.7f;
-                    targetDx += towardGoal * (8.0f + aimOff * 0.4f);
-                }
-                else if (mix == kMixupMixed && st.holdFrames > 0)
-                {
-                    targetDy += i2f(st.holdFrames) * 0.6f;
-                }
-                if (aboveStage && targetDx * stageCenterDir < 0.0f) targetDx = stageCenterDir * math::absf(targetDx);
-                if ((flg & kRfQuickAttack) != 0)
-                {
-                    if (in.subaction == 0x1DB)
-                    {
-                        targetDy += dist2D(targetDx, targetDy) > 45.0f ? 28.0f : 22.0f;
-                    }
-                    else if (in.subaction == 0x1DC)
-                    {
-                        targetDx += towardGoal * 18.0f;
-                        targetDy -= 10.0f;
-                    }
-                }
-                if ((flg & kRfAuraCancel) != 0 && st.option == kOptUpBCancel && in.status == 0x11B && iAnim >= R16(15))
-                {
-                    pressBtn(out, kRecBtnAttack, lastB);
+                    press = kRecBtnAttack;
                     out.stickX = towardGoal;
-                    return;
                 }
-                aim360(targetDx, targetDy, out.stickX, out.stickY);
-                return;
+                else
+                {
+                    const bool isLow = mix == kMixupLow;
+                    const bool isHigh = mix == kMixupHigh;
+                    const bool aboveStage = !in.ceilingAbove && in.y >= in.stageY - 4.0f;
+                    float targetDx = toLedgeX;
+                    float targetDy = iy >= 0 ? (toLedgeY + (isLow ? 4.0f : 8.0f)) : (isLow ? 2.0f : 4.0f);
+                    if (insideStageX && aboveStage)
+                    {
+                        targetDx = stageCenterX - in.x;
+                        if (math::absf(targetDx) < 8.0f) targetDx = stageCenterDir * 8.0f;
+                        targetDy = (in.stageY + 8.0f) - in.y;
+                    }
+                    else if (in.ceilingAbove) { targetDx = -stageCenterDir * 35.0f; targetDy = 12.0f; }
+                    else if (in.wallAhead && iWall < R16(20) && iy > R16(6))
+                    {
+                        targetDx = towardGoal * 4.0f;
+                        targetDy = belowLedgeY + 18.0f;
+                    }
+                    else if (isHigh || (mix != kMixupDirect && (in.ledgeOccupied || (!isLow && st.option == kOptUpBHigh))))
+                    {
+                        float aimOff = i2f(st.holdFrames);
+                        targetDy += 16.0f + aimOff * 0.7f;
+                        targetDx += towardGoal * (8.0f + aimOff * 0.4f);
+                    }
+                    else if (mix == kMixupMixed && st.holdFrames > 0)
+                    {
+                        targetDy += i2f(st.holdFrames) * 0.6f;
+                    }
+                    if (aboveStage && targetDx * stageCenterDir < 0.0f) targetDx = stageCenterDir * math::absf(targetDx);
+                    if ((flg & kRfQuickAttack) != 0)
+                    {
+                        if (in.subaction == 0x1DB)
+                        {
+                            targetDy += dist2D(targetDx, targetDy) > 45.0f ? 28.0f : 22.0f;
+                        }
+                        else if (in.subaction == 0x1DC)
+                        {
+                            targetDx += towardGoal * 18.0f;
+                            targetDy -= 10.0f;
+                        }
+                    }
+                    aim360(targetDx, targetDy, out.stickX, out.stickY);
+                }
             }
-            if ((flg & kRfChargeUpB) != 0 && (in.status == game::kStatusSpecialHi || in.status == 0x125))
+            else if ((flg & kRfChargeUpB) != 0 && (in.status == game::kStatusSpecialHi || in.status == 0x125))
             {
                 float wantCharge = clampf((dist2D(toLedgeX, toLedgeY) - 30.0f) * 0.6f, 8.0f, i2f(spec.shortenFrame));
                 if (in.animFrame <= wantCharge) out.buttons = kRecBtnSpecial;
                 float leanFrac = absNCX < belowLedgeY ? 0.75f : 0.30f;
                 if (in.animFrame > wantCharge * leanFrac) out.stickX = towardGoal;
-                return;
             }
-            if ((flg & kRfBoostUpB) != 0)
+            else if ((flg & kRfBoostUpB) != 0)
             {
                 st.mashPhase++;
                 out.stickX = driftX;
                 if (ft == 0x23) { if (iy > R16(-10) && (st.mashPhase & 1u) != 0) out.buttons = kRecBtnSpecial; }
-                else if (ft == 0x2E && iy < R16(-15) && ix < R16(20)) pressBtn(out, kRecBtnJump, lastB);
-                return;
+                else if (ft == 0x2E && iy < R16(-15) && ix < R16(20)) press = kRecBtnJump;
             }
-            if (ft == 0x16 && st.option == kOptGlide) { if (iAnim < R16(5)) out.stickX = towardGoal; return; }
-            if (ft == 0x0C && in.status >= 0x11A && ix < R16(10) && iy < R16(4)) { out.stickY = -1.0f; return; }
-            if ((ft == 0x09 || ft == 0x14) && mix == kMixupLow && ix < R16(6) && iy > R16(-4)) return;
-            if ((ft == 0x11 || ft == 0x27) && !in.ceilingAbove && !overStageSurface && mix != kMixupHigh
-                && !in.ledgeOccupied)
+            else if (ft == 0x16 && st.option == kOptGlide) { if (iAnim < R16(5)) out.stickX = towardGoal; }
+            else if (ft == 0x0C && in.status >= 0x11A && ix < R16(10) && iy < R16(4)) { out.stickY = -1.0f; }
+            else if ((ft == 0x09 || ft == 0x14) && mix == kMixupLow && ix < R16(6) && iy > R16(-4)) {}
+            else if ((ft == 0x11 || ft == 0x27) && !in.ceilingAbove && !overStageSurface && mix != kMixupHigh
+                     && !in.ledgeOccupied)
             {
                 out.stickX = clampf(toLedgeX * (ft == 0x27 ? 0.035f : 0.05f), -1.0f, 1.0f);
             }
             else if (iAnim <= R16(12) && in.vx * towardGoal < 0.0f) out.stickX = towardGoal;
             else if (in.ceilingAbove || ix > R16(5) || overStageSurface) out.stickX = driftX;
-            return;
         }
-
         // 2g. Active Side-B handlers.
-        if (matchFtStatus(kMatchSideB, ft, in.status))
+        else if (matchFtStatus(kMatchSideB, ft, in.status))
         {
             out.stickX = ((flg & kRfSideBShorten) != 0 || ft == 0x25) ? towardGoal : towardLedge;
             if ((flg & kRfSideBShorten) != 0)
@@ -628,22 +633,22 @@ namespace extra {
                 if ((st.option == kOptSideBShort || (in.floorBelow && ix < R16(12)))
                     && iAnim >= (static_cast<int>(spec.shortenFrame) << 4))
                 {
-                    pressBtn(out, kRecBtnSpecial, lastB);
+                    press = kRecBtnSpecial;
                 }
             }
             else if (ft == 0x22)
             {
                 if (in.status == 0x11B)
                 {
-                    if (in.floorBelow && in.y >= in.stageY - 4.0f) pressBtn(out, kRecBtnAttack, lastB);
+                    if (in.floorBelow && in.y >= in.stageY - 4.0f) press = kRecBtnAttack;
                     else if (st.option == kOptSideBWallJump && in.wallAhead && iWall < R16(18))
                     {
                         out.stickX = -towardLedge;
-                        pressBtn(out, kRecBtnJump, lastB);
+                        press = kRecBtnJump;
                     }
                     else if (ix <= R16(15) && iy > R16(-10) && iy < R16(10))
                     {
-                        pressBtn(out, kRecBtnSpecial, lastB);
+                        press = kRecBtnSpecial;
                     }
                 }
                 else if ((in.status == game::kStatusSpecialS && iAnim < R16(5))
@@ -660,32 +665,27 @@ namespace extra {
             else if (ft == 0x0F || ft == 0x10)
             {
                 st.mashPhase++;
-                if ((st.mashPhase & 1u) != 0) pressBtn(out, kRecBtnSpecial, lastB);
+                if ((st.mashPhase & 1u) != 0) press = kRecBtnSpecial;
             }
-            else if (ft == 0x1B && in.status == 0x124) pressBtn(out, kRecBtnJump, lastB);
-            else if ((flg & kRfSideBCancel) != 0 && in.status == 0x119) pressBtn(out, kRecBtnSpecial, lastB);
+            else if (ft == 0x1B && in.status == 0x124) press = kRecBtnJump;
+            else if ((flg & kRfSideBCancel) != 0 && in.status == 0x119) press = kRecBtnSpecial;
             else if (ft == 0x16) out.stickY = iy > 0 ? 1.0f : (iy < R16(-10) ? -1.0f : 0.0f);
             else if (ft == 0x25) out.stickY = 1.0f;
-            return;
         }
-
         // 2h. Active Down-B handlers.
-        if (matchFtStatus(kMatchDownB, ft, in.status))
+        else if (matchFtStatus(kMatchDownB, ft, in.status))
         {
             st.mashPhase++;
             out.stickX = towardGoal;
             if ((flg & kRfMashDownB) != 0)
             {
-                if ((st.mashPhase & 1u) != 0)
-                {
-                    pressBtn(out, kRecBtnSpecial, lastB);
-                }
+                if ((st.mashPhase & 1u) != 0) press = kRecBtnSpecial;
             }
             else if ((flg & kRfBombStall) != 0 && in.status == 0x11E && iAnim > R16(51) && ix > R16(25)
                      && iy > R16(-15))
             {
                 out.stickY = -1.0f;
-                pressBtn(out, kRecBtnSpecial, lastB);
+                press = kRecBtnSpecial;
             }
             else if (ft == 0x16)
             {
@@ -695,27 +695,20 @@ namespace extra {
             }
             else if ((flg & kRfAuraCancel) != 0 && st.option == kOptDownBCancel)
             {
-                pressBtn(out, kRecBtnAttack, lastB);
+                press = kRecBtnAttack;
                 out.stickY = -1.0f;
             }
-            return;
         }
-
         // 2i. Meta Knight Neutral-B (Mach Tornado mash).
-        if (ft == 0x16 && (in.status == game::kStatusSpecialN || in.status == 0x117 || in.status == 0x118))
+        else if (ft == 0x16 && (in.status == game::kStatusSpecialN || in.status == 0x117 || in.status == 0x118))
         {
             st.mashPhase++;
-            if ((st.mashPhase % 3u) != 2u)
-            {
-                pressBtn(out, kRecBtnSpecial, lastB);
-            }
+            if ((st.mashPhase % 3u) != 2u) press = kRecBtnSpecial;
             out.stickX = towardGoal;
-            return;
         }
-
         // 2j. Active aerial jump rising.
-        if ((in.status == game::kStatusJump || in.status == game::kStatusJumpAerial || in.status == game::kStatusFly)
-            && (in.vy > 0.0f || iAnim < R16(4)))
+        else if ((in.status == game::kStatusJump || in.status == game::kStatusJumpAerial || in.status == game::kStatusFly)
+                 && (in.vy > 0.0f || iAnim < R16(4)))
         {
             out.stickX = (in.ceilingAbove || ix > R16(5) || overStageSurface) ? driftX : 0.0f;
             if (st.option == kOptFloat && (flg & kRfFloat) != 0)
@@ -723,6 +716,14 @@ namespace extra {
                 out.buttons = kRecBtnJump;
                 out.stickY = -1.0f;
             }
+        }
+        else
+        {
+            handled = false;
+        }
+        if (handled)
+        {
+            if (press != 0) pressBtn(out, press, lastB);
             return;
         }
 
@@ -749,8 +750,6 @@ namespace extra {
             }
         }
 
-        float upBX = i2f(spec.upBX);
-        float upBY = i2f(spec.upBY);
         bool emergency = (in.y - in.blastBottom) <= 25.0f || iy >= ((static_cast<int>(spec.upBY) + 40) << 4);
         if (in.ceilingAbove)
         {
@@ -762,182 +761,190 @@ namespace extra {
             return;
         }
 
-        WeightedDie die;
-        die.add(kOptNone, mix == kMixupDirect ? 0.5f : 3.0f);
-        float d2 = dist2D(toLedgeX, toLedgeY);
-        const bool hasAura = in.laFloat >= 65.0f;
-
-        if (in.jumpsLeft)
-        {
-            bool preserveDj = in.vy > 0.2f
-                              || (iy < R16(-10) && ix < R16(65) && mix != kMixupHigh)
-                              || (mix == kMixupLow && iy <= R16(2) && absNCX <= upBX * 0.85f);
-            if (!preserveDj && inRect16(ix, 0, 300, iyH, -15, 150))
-            {
-                int jumpW = spec.family == kFamMultiJump ? (in.numJumps > 0 ? in.numJumps * 8 : 10)
-                                                         : (ft == 0x04 ? 25 : 8);
-                if (mix == kMixupHigh && iy < R16(10)) jumpW += 16;
-                if (iy > R16(5) && in.vy <= 0.0f) jumpW += 12;
-                addDieI(die, kOptJump, jumpW);
-            }
-        }
-
-        bool mkSaveSpecials = ft == 0x16 && in.numJumps >= 2 && iy < R16(20);
-
-        // Table-driven rect scoring for Float, Glide, Down-B, MK Neutral-B, DairStall, and Tether.
-        // Compact u8/s8 encoding: xMax 248..255 = kLim[0..7]; yMax 120..127 = kLim[0..7]; yMin -128 = -999.
-        enum {
-            kLimAltX = 248, kLimUpBX = 252, kXInf = 255,
-            kYLimAltY25 = 121, kYLimUpBYm1 = 122, kYLimUpBY14 = 123, kYLimUpBY = 125, kYLimUpBY10 = 126,
-            kYInf = 127, kYNegInf = -128
-        };
-        struct DieRule {
-            u8 optHi, w, xMin, xMax;
-            s8 yMin, yMax;
-        };
-        static const DieRule kRules[15] = {
-            {kOptFloat | 0x80, 30, 15, kLimAltX, -25, 30},           // 0: Peach Float
-            {kOptFloat | 0x80, 28, 10, kLimAltX, -20, 65},           // 1: Mewtwo Hover
-            {kOptNeutralB, 14, 26, kXInf, kYNegInf, 19},             // 2: Ganon Float
-            {kOptGlide, 14, 15, kLimAltX, -35, kYLimAltY25},         // 3: Glide
-            {kOptDownB, 14, 26, kXInf, -19, kYLimUpBYm1},            // 4: Samus Bomb
-            {kOptDownB, 16, 15, 75, -20, 35},                        // 5: ZSS Flip
-            {kOptDownB, 14, 0, kXInf, -9, kYLimUpBY14},              // 6: Mario/Luigi Mash
-            {kOptDownB, 14, 0, 90, kYNegInf, 19},                    // 7: Lucario Down-B / Cancel
-            {kOptDownB, 16, 0, 44, 16, kYInf},                       // 8: Wario Waft
-            {kOptNeutralB, 10, 10, 80, -10, 45},                     // 9: MK Mach Tornado
-            {kOptDairStall, 8, 46, kXInf, kYNegInf, -11},            // 10: Ivysaur DairStall
-            {kOptUpB, 24, 0, 30, 2, kYLimUpBY},                      // 11: Ivysaur Tether Up-B
-            {kOptUpB, 24, 0, kLimUpBX, -15, kYLimUpBY10},            // 12: Olimar Tether Up-B
-            {kOptTether, 18, 8, kLimUpBX, -15, kYLimUpBY10},         // 13: Standard Tether
-            {kOptDownB, 10, 0, 35, -35, 35}                          // 14: MK Dimensional Cape
-        };
-        u32 rMask = 0;
-        if ((flg & kRfFloat) != 0 && st.usedFloat == 0)
-        {
-            if (ft == 0x0C && !in.laFlag) rMask |= 1u << 0;
-            else if (ft == 0x26 && in.jumpsLeft && !in.laFlag) rMask |= 1u << 1;
-            else if (ft == 0x14 && in.laInt < 2) rMask |= 1u << 2;
-        }
-        if ((flg & kRfGlide) != 0 && !mkSaveSpecials) rMask |= 1u << 3;
-        if ((flg & kRfBombStall) != 0 && mix != kMixupDirect && in.vy < -1.0f) rMask |= 1u << 4;
-        if ((flg & kRfFlipDownB) != 0) rMask |= 1u << 5;
-        if ((flg & kRfMashDownB) != 0 && !in.laFlag) rMask |= 1u << 6;
-        if ((flg & kRfAuraCancel) != 0 && !in.laFlag) rMask |= 1u << 7;
-        if ((flg & kRfWaft) != 0 && in.laInt >= 2) rMask |= 1u << 8;
-        if (ft == 0x16 && !mkSaveSpecials) rMask |= (1u << 9) | (1u << 14);
-        if ((flg & kRfDairStall) != 0 && mix != kMixupDirect && in.vy < -0.5f) rMask |= 1u << 10;
-        if ((flg & kRfTether) != 0)
-        {
-            if (ft == 0x1F || ft == 0x19) { if (!in.jumpsLeft || iy > R16(20)) rMask |= 1u << (ft == 0x1F ? 11 : 12); }
-            else if (in.lr * towardLedge > 0.0f) rMask |= 1u << 13;
-        }
-        const int kLim[8] = {
-            spec.altX, spec.altY + 25, spec.upBY - 1, spec.upBY + 14, spec.upBX, spec.upBY, spec.upBY + 10, 999
-        };
-        for (int i = 0; i < 15; i++)
-        {
-            if (((rMask >> i) & 1u) == 0) continue;
-            const DieRule& r = kRules[i];
-            int xMax = r.xMax >= kLimAltX ? kLim[r.xMax - kLimAltX] : static_cast<int>(r.xMax);
-            int yMin = r.yMin == kYNegInf ? -999 : static_cast<int>(r.yMin);
-            int yMax = r.yMax >= 120 ? kLim[r.yMax - 120] : static_cast<int>(r.yMax);
-            if (inRect16(ix, r.xMin, xMax, (r.optHi & 0x80) != 0 ? iyH : iy, yMin, yMax))
-            {
-                addDieI(die, (i == 7 && hasAura) ? kOptDownBCancel : static_cast<int>(r.optHi & 0x7F), r.w);
-            }
-        }
-
-        if (spec.sideBX > 0 && !mkSaveSpecials)
-        {
-            bool allowSideB = inRect16(ix, 12, spec.sideBX, iyH, spec.sideBY - 25, spec.sideBY + 35);
-            const bool wallLow = in.wallAhead && iWall < R16(24) && iy > R16(4);
-            struct SbRect { u8 ft, mode, x0, x1; s8 y0, y1; };
-            // mode: 0=spacie, 1=falcon, 2=ganon, 3=mario, 4=marth/roy, 5=puff
-            // x1: 254=sideBX, 255=999; y0: -127=-150, -128=-999; y1: 127=sideBY
-            static const SbRect kSb[9] = {
-                {0x06, 0, 12, 62, -35, 4},   {0x13, 0, 12, 62, -35, 4},   {0x2C, 0, 12, 62, -35, 8},
-                {0x09, 1, 12, 48, -40, -4},  {0x14, 2, 12, 254, -40, 2},  {0x00, 3, 26, 255, -128, 12},
-                {0x11, 4, 25, 255, -128, 25},{0x27, 4, 25, 255, -128, 25},{0x25, 5, 0, 254, -127, 127}
-            };
-            bool matchedSb = false;
-            for (int si = 0; si < 9; si++)
-            {
-                if (kSb[si].ft != ft) continue;
-                matchedSb = true;
-                int x1 = kSb[si].x1 >= 254 ? (kSb[si].x1 == 254 ? static_cast<int>(spec.sideBX) : 999) : static_cast<int>(kSb[si].x1);
-                int y0 = kSb[si].y0 <= -127 ? (kSb[si].y0 == -127 ? -150 : -999) : static_cast<int>(kSb[si].y0);
-                int y1 = kSb[si].y1 == 127 ? static_cast<int>(spec.sideBY) : static_cast<int>(kSb[si].y1);
-                bool ok = inRect16(ix, kSb[si].x0, x1, iy, y0, y1);
-                u8 md = kSb[si].mode;
-                if (md == 0) allowSideB = ok && !(in.jumpsLeft && ix > R16(45)) && !wallLow && !(mix == kMixupLow && iy < R16(-8));
-                else if (md == 1) allowSideB = ok && !in.wallAhead;
-                else if (md == 2) allowSideB = ok && !wallLow;
-                else if (md == 3 || md == 4) allowSideB = ok && (md != 3 || in.laInt == 0) && mix != kMixupDirect && in.vy < (md == 4 ? -0.2f : 0.0f);
-                else allowSideB = ok;
-                break;
-            }
-            if (!matchedSb && ((ft == 0x26 && (math::absf(in.vx) <= 1.2f || iy >= 0)) || (ft == 0x22 && iy > R16(2))
-                               || (ft == 0x1B && in.laFlag)))
-            {
-                allowSideB = false;
-            }
-            if (allowSideB)
-            {
-                if ((flg & kRfSideBShorten) != 0)
-                {
-                    addDieI(die, kOptSideB, mix == kMixupHigh ? 14 : 4);
-                    if (ix <= R16(32) && mix != kMixupHigh) addDieI(die, kOptSideBShort, 12);
-                }
-                else if (ft == 0x22 && in.wallAhead && in.laInt > 0)
-                {
-                    addDieI(die, kOptSideBWallJump, 25);
-                    addDieI(die, kOptSideB, 15);
-                }
-                else addDieI(die, kOptSideB, 12);
-            }
-        }
-
-        bool inUpB = false;
-        if (spec.upBY > 0 && !mkSaveSpecials)
-        {
-            inUpB = (flg & kRf360Aim) != 0 ? (d2 <= upBX + 8.0f && (iy >= R16(-15) || ix > R16(25)))
-                                           : inRect16(ix, 0, spec.upBX + 8, iy, -15, spec.upBY + 15);
-        }
-        if (((ft == 0x2E || ft == 0x2F) && in.laFlag && in.jumpsLeft) || (ft == 0x1F && (iy < R16(2) || ix > R16(32)))
-            || ((flg & kRfPkThunder) != 0 && ix < R16(22) && iy < R16(-4)))
-        {
-            inUpB = false;
-        }
-        bool allowUpBWithJump = spec.family != kFamMultiJump && spec.family != kFamPkThunder
-                                && belowLedgeY > upBY * (spec.family == kFamSpacie ? 0.55f : 0.45f)
-                                && iy <= (static_cast<int>(spec.upBY) << 4);
-        if (inUpB && (!in.jumpsLeft || allowUpBWithJump))
-        {
-            if ((flg & kRfAuraCancel) != 0 && hasAura) addDieI(die, kOptUpBCancel, in.jumpsLeft ? 4 : 25);
-            int upBW = in.jumpsLeft ? 4 : (mix == kMixupHigh && spec.family == kFamSpacie ? 12 : 40);
-            addDieI(die, kOptUpB, upBW);
-            if ((spec.family == kFamSpacie || spec.family == kFamTeleport) && mix != kMixupLow && mix != kMixupDirect)
-            {
-                int highW = in.jumpsLeft ? 2 : (mix == kMixupHigh ? 40 : 15);
-                addDieI(die, kOptUpBHigh, highW);
-            }
-        }
-
+        int pick = kOptNone;
         if (emergency)
         {
-            die.clear();
-            int emOpt = kOptUpB;
+            // Keep exact RNG call parity with die.roll(recRand01(rng), kOptNone).
+            recRand01(rng);
+            pick = kOptUpB;
             if (in.jumpsLeft)
             {
-                emOpt = ((flg & kRfFloat) != 0 && ft == 0x26 && st.usedFloat == 0 && !in.laFlag) ? kOptFloat : kOptJump;
+                pick = ((flg & kRfFloat) != 0 && ft == 0x26 && st.usedFloat == 0 && !in.laFlag) ? kOptFloat : kOptJump;
             }
-            else if (ft == 0x16) emOpt = kOptGlide;
-            else if (ft == 0x04 || ft == 0x25) emOpt = kOptSideB;
-            addDieI(die, emOpt, 100);
+            else if (ft == 0x16) pick = kOptGlide;
+            else if (ft == 0x04 || ft == 0x25) pick = kOptSideB;
         }
+        else
+        {
+            float upBX = i2f(spec.upBX);
+            float upBY = i2f(spec.upBY);
+            WeightedDie die;
+            die.add(kOptNone, mix == kMixupDirect ? 0.5f : 3.0f);
+            float d2 = dist2D(toLedgeX, toLedgeY);
+            const bool hasAura = in.laFloat >= 65.0f;
 
-        int pick = die.roll(recRand01(rng), kOptNone);
+            if (in.jumpsLeft)
+            {
+                bool preserveDj = in.vy > 0.2f
+                                  || (iy < R16(-10) && ix < R16(65) && mix != kMixupHigh)
+                                  || (mix == kMixupLow && iy <= R16(2) && absNCX <= upBX * 0.85f);
+                if (!preserveDj && inRect16(ix, 0, 300, iyH, -15, 150))
+                {
+                    int jumpW = spec.family == kFamMultiJump ? (in.numJumps > 0 ? in.numJumps * 8 : 10)
+                                                             : (ft == 0x04 ? 25 : 8);
+                    if (mix == kMixupHigh && iy < R16(10)) jumpW += 16;
+                    if (iy > R16(5) && in.vy <= 0.0f) jumpW += 12;
+                    addDieI(die, kOptJump, jumpW);
+                }
+            }
+
+            bool mkSaveSpecials = ft == 0x16 && in.numJumps >= 2 && iy < R16(20);
+
+            // Table-driven rect scoring for Float, Glide, Down-B, MK Neutral-B, DairStall, and Tether.
+            // Compact u8/s8 encoding: xMax 248..255 = kLim[0..7]; yMax 120..127 = kLim[0..7]; yMin -128 = -999.
+            enum {
+                kLimAltX = 248, kLimUpBX = 252, kXInf = 255,
+                kYLimAltY25 = 121, kYLimUpBYm1 = 122, kYLimUpBY14 = 123, kYLimUpBY = 125, kYLimUpBY10 = 126,
+                kYInf = 127, kYNegInf = -128
+            };
+            struct DieRule {
+                u8 optHi, w, xMin, xMax;
+                s8 yMin, yMax;
+            };
+            static const DieRule kRules[15] = {
+                {kOptFloat | 0x80, 30, 15, kLimAltX, -25, 30},           // 0: Peach Float
+                {kOptFloat | 0x80, 28, 10, kLimAltX, -20, 65},           // 1: Mewtwo Hover
+                {kOptNeutralB, 14, 26, kXInf, kYNegInf, 19},             // 2: Ganon Float
+                {kOptGlide, 14, 15, kLimAltX, -35, kYLimAltY25},         // 3: Glide
+                {kOptDownB, 14, 26, kXInf, -19, kYLimUpBYm1},            // 4: Samus Bomb
+                {kOptDownB, 16, 15, 75, -20, 35},                        // 5: ZSS Flip
+                {kOptDownB, 14, 0, kXInf, -9, kYLimUpBY14},              // 6: Mario/Luigi Mash
+                {kOptDownB, 14, 0, 90, kYNegInf, 19},                    // 7: Lucario Down-B / Cancel
+                {kOptDownB, 16, 0, 44, 16, kYInf},                       // 8: Wario Waft
+                {kOptNeutralB, 10, 10, 80, -10, 45},                     // 9: MK Mach Tornado
+                {kOptDairStall, 8, 46, kXInf, kYNegInf, -11},            // 10: Ivysaur DairStall
+                {kOptUpB, 24, 0, 30, 2, kYLimUpBY},                      // 11: Ivysaur Tether Up-B
+                {kOptUpB, 24, 0, kLimUpBX, -15, kYLimUpBY10},            // 12: Olimar Tether Up-B
+                {kOptTether, 18, 8, kLimUpBX, -15, kYLimUpBY10},         // 13: Standard Tether
+                {kOptDownB, 10, 0, 35, -35, 35}                          // 14: MK Dimensional Cape
+            };
+            u32 rMask = 0;
+            if ((flg & kRfFloat) != 0 && st.usedFloat == 0)
+            {
+                if (ft == 0x0C && !in.laFlag) rMask |= 1u << 0;
+                else if (ft == 0x26 && in.jumpsLeft && !in.laFlag) rMask |= 1u << 1;
+                else if (ft == 0x14 && in.laInt < 2) rMask |= 1u << 2;
+            }
+            if ((flg & kRfGlide) != 0 && !mkSaveSpecials) rMask |= 1u << 3;
+            if ((flg & kRfBombStall) != 0 && mix != kMixupDirect && in.vy < -1.0f) rMask |= 1u << 4;
+            if ((flg & kRfFlipDownB) != 0) rMask |= 1u << 5;
+            if ((flg & kRfMashDownB) != 0 && !in.laFlag) rMask |= 1u << 6;
+            if ((flg & kRfAuraCancel) != 0 && !in.laFlag) rMask |= 1u << 7;
+            if ((flg & kRfWaft) != 0 && in.laInt >= 2) rMask |= 1u << 8;
+            if (ft == 0x16 && !mkSaveSpecials) rMask |= (1u << 9) | (1u << 14);
+            if ((flg & kRfDairStall) != 0 && mix != kMixupDirect && in.vy < -0.5f) rMask |= 1u << 10;
+            if ((flg & kRfTether) != 0)
+            {
+                if (ft == 0x1F || ft == 0x19) { if (!in.jumpsLeft || iy > R16(20)) rMask |= 1u << (ft == 0x1F ? 11 : 12); }
+                else if (in.lr * towardLedge > 0.0f) rMask |= 1u << 13;
+            }
+            if (rMask != 0)
+            {
+                const int kLim[8] = {
+                    spec.altX, spec.altY + 25, spec.upBY - 1, spec.upBY + 14, spec.upBX, spec.upBY, spec.upBY + 10, 999
+                };
+                for (int i = 0; i < 15; i++)
+                {
+                    if (((rMask >> i) & 1u) == 0) continue;
+                    const DieRule& r = kRules[i];
+                    int xMax = r.xMax >= kLimAltX ? kLim[r.xMax - kLimAltX] : static_cast<int>(r.xMax);
+                    int yMin = r.yMin == kYNegInf ? -999 : static_cast<int>(r.yMin);
+                    int yMax = r.yMax >= 120 ? kLim[r.yMax - 120] : static_cast<int>(r.yMax);
+                    if (inRect16(ix, r.xMin, xMax, (r.optHi & 0x80) != 0 ? iyH : iy, yMin, yMax))
+                    {
+                        addDieI(die, (i == 7 && hasAura) ? kOptDownBCancel : static_cast<int>(r.optHi & 0x7F), r.w);
+                    }
+                }
+            }
+
+            if (spec.sideBX > 0 && !mkSaveSpecials)
+            {
+                bool allowSideB = inRect16(ix, 12, spec.sideBX, iyH, spec.sideBY - 25, spec.sideBY + 35);
+                const bool wallLow = in.wallAhead && iWall < R16(24) && iy > R16(4);
+                struct SbRect { u8 ft, mode, x0, x1; s8 y0, y1; };
+                // mode: 0=spacie, 1=falcon, 2=ganon, 3=mario, 4=marth/roy, 5=puff
+                // x1: 254=sideBX, 255=999; y0: -127=-150, -128=-999; y1: 127=sideBY
+                static const SbRect kSb[9] = {
+                    {0x06, 0, 12, 62, -35, 4},   {0x13, 0, 12, 62, -35, 4},   {0x2C, 0, 12, 62, -35, 8},
+                    {0x09, 1, 12, 48, -40, -4},  {0x14, 2, 12, 254, -40, 2},  {0x00, 3, 26, 255, -128, 12},
+                    {0x11, 4, 25, 255, -128, 25},{0x27, 4, 25, 255, -128, 25},{0x25, 5, 0, 254, -127, 127}
+                };
+                bool matchedSb = false;
+                for (int si = 0; si < 9; si++)
+                {
+                    if (kSb[si].ft != ft) continue;
+                    matchedSb = true;
+                    int x1 = kSb[si].x1 >= 254 ? (kSb[si].x1 == 254 ? static_cast<int>(spec.sideBX) : 999) : static_cast<int>(kSb[si].x1);
+                    int y0 = kSb[si].y0 <= -127 ? (kSb[si].y0 == -127 ? -150 : -999) : static_cast<int>(kSb[si].y0);
+                    int y1 = kSb[si].y1 == 127 ? static_cast<int>(spec.sideBY) : static_cast<int>(kSb[si].y1);
+                    bool ok = inRect16(ix, kSb[si].x0, x1, iy, y0, y1);
+                    u8 md = kSb[si].mode;
+                    if (md == 0) allowSideB = ok && !(in.jumpsLeft && ix > R16(45)) && !wallLow && !(mix == kMixupLow && iy < R16(-8));
+                    else if (md == 1) allowSideB = ok && !in.wallAhead;
+                    else if (md == 2) allowSideB = ok && !wallLow;
+                    else if (md == 3 || md == 4) allowSideB = ok && (md != 3 || in.laInt == 0) && mix != kMixupDirect && in.vy < (md == 4 ? -0.2f : 0.0f);
+                    else allowSideB = ok;
+                    break;
+                }
+                if (!matchedSb && ((ft == 0x26 && (math::absf(in.vx) <= 1.2f || iy >= 0)) || (ft == 0x22 && iy > R16(2))
+                                   || (ft == 0x1B && in.laFlag)))
+                {
+                    allowSideB = false;
+                }
+                if (allowSideB)
+                {
+                    int sbW = 12;
+                    if ((flg & kRfSideBShorten) != 0)
+                    {
+                        sbW = mix == kMixupHigh ? 14 : 4;
+                        if (ix <= R16(32) && mix != kMixupHigh) addDieI(die, kOptSideBShort, 12);
+                    }
+                    else if (ft == 0x22 && in.wallAhead && in.laInt > 0)
+                    {
+                        addDieI(die, kOptSideBWallJump, 25);
+                        sbW = 15;
+                    }
+                    addDieI(die, kOptSideB, sbW);
+                }
+            }
+
+            bool inUpB = false;
+            if (spec.upBY > 0 && !mkSaveSpecials)
+            {
+                inUpB = (flg & kRf360Aim) != 0 ? (d2 <= upBX + 8.0f && (iy >= R16(-15) || ix > R16(25)))
+                                               : inRect16(ix, 0, spec.upBX + 8, iy, -15, spec.upBY + 15);
+            }
+            if (((ft == 0x2E || ft == 0x2F) && in.laFlag && in.jumpsLeft) || (ft == 0x1F && (iy < R16(2) || ix > R16(32)))
+                || ((flg & kRfPkThunder) != 0 && ix < R16(22) && iy < R16(-4)))
+            {
+                inUpB = false;
+            }
+            bool allowUpBWithJump = spec.family != kFamMultiJump && spec.family != kFamPkThunder
+                                    && belowLedgeY > upBY * (spec.family == kFamSpacie ? 0.55f : 0.45f)
+                                    && iy <= (static_cast<int>(spec.upBY) << 4);
+            if (inUpB && (!in.jumpsLeft || allowUpBWithJump))
+            {
+                if ((flg & kRfAuraCancel) != 0 && hasAura) addDieI(die, kOptUpBCancel, in.jumpsLeft ? 4 : 25);
+                int upBW = in.jumpsLeft ? 4 : (mix == kMixupHigh && spec.family == kFamSpacie ? 12 : 40);
+                addDieI(die, kOptUpB, upBW);
+                if ((spec.family == kFamSpacie || spec.family == kFamTeleport) && mix != kMixupLow && mix != kMixupDirect)
+                {
+                    int highW = in.jumpsLeft ? 2 : (mix == kMixupHigh ? 40 : 15);
+                    addDieI(die, kOptUpBHigh, highW);
+                }
+            }
+            pick = die.roll(recRand01(rng), kOptNone);
+        }
         if (pick != kOptNone) st.option = static_cast<u8>(pick);
 
         if (pick == kOptNone)
