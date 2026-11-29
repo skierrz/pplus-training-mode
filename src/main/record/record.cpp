@@ -400,7 +400,7 @@ namespace record {
         {
             return first < 0 ? 0 : first;
         }
-        int r = static_cast<int>(rnd() % 100u);
+        int r = static_cast<int>(rnd() % static_cast<u32>(total));
         for (int i = 0; i < kSlotCount; i++)
         {
             Slot* s = slotAt(side, i);
@@ -2078,8 +2078,17 @@ namespace record {
 
     void chanceChanged(int side, int slot)
     {
+        u32 has = 0;
+        for (int i = 0; i < kSlotCount; i++)
+        {
+            if (slotHasInputs(side, i))
+            {
+                has |= 1u << i;
+            }
+        }
+        s_hadInputs[side] = has;
         u8* chance = side == kHmn ? settings().recording.hmnChance : settings().recording.cpuChance;
-        main::rebalanceWeights(chance, kSlotCount, s_hadInputs[side], slot);
+        main::rebalanceWeights(chance, kSlotCount, has, slot);
     }
 
     void deleteManagedSlotPressed()
@@ -2101,6 +2110,7 @@ namespace record {
         if (s != NULL)
         {
             slotClear(*s);
+            updateChances();
             TM_LOG("record: %s slot %d deleted\n", r.manageSide == kHmn ? "HMN" : "CPU", r.manageSlot + 1);
         }
     }
@@ -2113,6 +2123,7 @@ namespace record {
         if (from != NULL && to != NULL)
         {
             slotCopy(*to, *from);
+            updateChances();
             TM_LOG("record: %s slot %d copied to slot %d\n", r.manageSide == kHmn ? "HMN" : "CPU", r.manageSlot + 1,
                    r.manageCopyTo + 1);
         }
