@@ -301,7 +301,7 @@ namespace main {
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
         u8 timingMeter; // TimingMeterMode (0..4, default kTimingMeterOff)
         u8 preset;      // OsdPreset (0..7, default kOsdPresetEssentials)
-        u8 techSparkle;    // TechSparkleMode (0..3, default kTechSparkleWavedash)
+        u8 techSparkle;    // TechSparkleMode (0..3, default kTechSparkleOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)
         u8 reserved[1];
     };

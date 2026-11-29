@@ -2663,8 +2663,8 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     ui::menuDraw(menu, st);
     CHECK(!menuCanvasDrew("Reset"));
 
-    // 3. OSDs page: Tech Sparkle (row 6) highlights on P_OSD_MENU while config rows (Save Target 1,
-    //    OSD Position 3, Max OSDs 4) stay neutral at default; Wavedash (0) and L-Cancel (1) highlight on P_OSD_INDIVIDUAL.
+    // 3. OSDs page: Tech Sparkle (row 6) defaults Off (neutral) and highlights emerald when active, while config rows
+    //    (Save Target 1, OSD Position 3, Max OSDs 4) stay neutral at default; Wavedash (0) and L-Cancel (1) highlight on P_OSD_INDIVIDUAL.
     const u8 osdPath[] = {ui::pages::P_OSD_MENU};
     REQUIRE(ui::menuJump(menu, st, osdPath, 1));
     host::canvas::clear();
@@ -2672,15 +2672,15 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     CHECK(!rowPillIsGreen(1)); // Save Target = Custom 1
     CHECK(!rowPillIsGreen(3)); // OSD Position = Sides (default)
     CHECK(!rowPillIsGreen(4)); // Max OSDs = 4 (default)
-    CHECK(rowPillIsGreen(6));  // Tech Sparkle = Perfect Wavedash (active aid)
+    CHECK(!rowPillIsGreen(6)); // Tech Sparkle = Off (default neutral)
 
-    main::settings().osd.techSparkle = main::kTechSparkleOff;
+    main::settings().osd.techSparkle = main::kTechSparkleWavedash;
     main::settings().osd.wavedash = 0;
     main::settings().osd.maxMessages = 6;
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(rowPillIsGreen(4));  // Max OSDs = 6 (!= def 4)
-    CHECK(!rowPillIsGreen(6)); // Tech Sparkle = Off (neutral)
+    CHECK(rowPillIsGreen(6));  // Tech Sparkle = Perfect Wavedash (active aid)
 
     const u8 osdIndivPath[] = {ui::pages::P_OSD_MENU, ui::pages::P_OSD_INDIVIDUAL};
     REQUIRE(ui::menuJump(menu, st, osdIndivPath, 2));

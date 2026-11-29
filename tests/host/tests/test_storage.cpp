@@ -499,7 +499,7 @@ TEST(settings_file, layout_1_auto_upgrades_to_v2_defaults_and_newer_layout_is_re
     CHECK_EQ(1, static_cast<int>(defaults.osd.actOos));
     CHECK_EQ(1, static_cast<int>(defaults.osd.frameAdvantage));
     CHECK_EQ(1, static_cast<int>(defaults.osd.frameAdvantageOnHit));
-    CHECK_EQ(static_cast<int>(main::kTechSparkleWavedash), static_cast<int>(defaults.osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(defaults.osd.techSparkle));
     CHECK_EQ(static_cast<int>(cpu::kRecoveryPPlusAi), static_cast<int>(defaults.cpu.options.recovery));
     CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(defaults.cpu.options.shieldTiming));
     CHECK_EQ(1, static_cast<int>(defaults.general.ledgeHud));

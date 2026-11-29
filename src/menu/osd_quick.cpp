@@ -181,7 +181,7 @@ namespace osdQuick {
         out.infoBgAlpha = main::kInfoAlphaDefault;
         out.timingMeter = main::kTimingMeterOff;
         out.preset = main::kOsdPresetEssentials;
-        out.techSparkle = main::kTechSparkleWavedash;
+        out.techSparkle = main::kTechSparkleOff;
         out.colorblindMode = main::kColorblindOff;
     }
 
