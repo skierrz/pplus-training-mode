@@ -314,6 +314,100 @@ namespace extra {
         return false;
     }
 
+    // Commits a classified drill event (`ev` 1..7, metric op `mop`, `arg`) to
+    // rep counters, streak, pip strip, personal best, and optional Set modal.
+    inline void drillHudCommitRep(DrillHudState& st, u8 ev, u8 mop, int arg)
+    {
+        if (mop == 1)
+        {
+            st.bestMetric++;
+            st.hasBestMetric = 1;
+        }
+        else if ((mop == 2 && (!st.hasBestMetric || arg > st.bestMetric))
+                 || (mop == 3 && (!st.hasBestMetric || arg < st.bestMetric)))
+        {
+            st.bestMetric = static_cast<s16>(arg);
+            st.hasBestMetric = 1;
+        }
+
+        static const u8 kEvGrade[8] = {0, kDrillGradeMiss, kDrillGradeWarn, kDrillGradeGood,
+                                       kDrillGradePerfect, kDrillGradeMiss, kDrillGradeWarn, kDrillGradePerfect};
+        static const u8 kEvPip[5] = {0, kRepPipMiss, kRepPipWarn, kRepPipGood, kRepPipPerfect};
+        st.lastGrade = kEvGrade[ev];
+        if (ev > 4)
+        {
+            return;
+        }
+        u8 target = drillModeTargetReps(st.mode);
+        if (st.totalAtt < 9999u)
+        {
+            st.totalAtt++;
+        }
+        if (target > 0)
+        {
+            if (st.repsDone < target && st.repsDone < kDrillMaxSetReps)
+            {
+                st.repPips[st.repsDone++] = kEvPip[ev];
+            }
+        }
+        else
+        {
+            if (st.repsDone < 255u)
+            {
+                st.repsDone++;
+            }
+            if (st.freePipCount < kDrillFreePips)
+            {
+                st.repPips[st.freePipCount++] = kEvPip[ev];
+            }
+            else
+            {
+                for (int k = 0; k < kDrillFreePips - 1; k++)
+                {
+                    st.repPips[k] = st.repPips[k + 1];
+                }
+                st.repPips[kDrillFreePips - 1] = kEvPip[ev];
+            }
+        }
+        if (ev >= 3)
+        {
+            if (st.totalHit < 9999u)
+            {
+                st.totalHit++;
+            }
+            if (st.repsHit < 255u)
+            {
+                st.repsHit++;
+            }
+            if (st.streakFull < 9999u)
+            {
+                st.streakFull++;
+            }
+            st.streak = static_cast<u8>(st.streakFull < 255u ? st.streakFull : 255u);
+            if (st.streakFull > st.bestStreakFull)
+            {
+                st.bestStreakFull = st.streakFull;
+                st.bestStreak = static_cast<u8>(st.bestStreakFull < 255u ? st.bestStreakFull : 255u);
+            }
+            u16 candidate = (target > 0 || st.mode == kDrillModeTimed60) ? st.totalHit : st.streakFull;
+            u16 m = drills::betterBest(st.activeDrill, st.sessionBest, candidate);
+            if (m > st.sessionBest)
+            {
+                st.sessionBest = m;
+                st.newBest = 1;
+            }
+        }
+        else
+        {
+            st.streakFull = 0;
+            st.streak = 0;
+        }
+        if (target > 0 && st.repsDone >= target)
+        {
+            drillHudComplete(st);
+        }
+    }
+
     // Shared baseline sync (syncOnly = true) and live event step (syncOnly = false).
     inline bool drillHudPoll(DrillHudState& st, const DrillEngineFeed& f, bool syncOnly)
     {
@@ -838,22 +932,7 @@ namespace extra {
         {
             return false;
         }
-        if (mop == 1)
-        {
-            st.bestMetric++;
-            st.hasBestMetric = 1;
-        }
-        else if ((mop == 2 && (!st.hasBestMetric || arg > st.bestMetric))
-                 || (mop == 3 && (!st.hasBestMetric || arg < st.bestMetric)))
-        {
-            st.bestMetric = static_cast<s16>(arg);
-            st.hasBestMetric = 1;
-        }
 
-        static const u8 kEvGrade[8] = {0, kDrillGradeMiss, kDrillGradeWarn, kDrillGradeGood,
-                                       kDrillGradePerfect, kDrillGradeMiss, kDrillGradeWarn, kDrillGradePerfect};
-        static const u8 kEvPip[5] = {0, kRepPipMiss, kRepPipWarn, kRepPipGood, kRepPipPerfect};
-        st.lastGrade = kEvGrade[ev];
         if (useWdAngle)
         {
             float ang = static_cast<int>(wdAngle * 10.0f) / 10.0f;
@@ -870,77 +949,7 @@ namespace extra {
         {
             snprintf(st.lastFeedback, sizeof(st.lastFeedback), drillNthStr(kMsg, msg), arg);
         }
-        if (ev <= 4)
-        {
-            u8 target = drillModeTargetReps(st.mode);
-            if (st.totalAtt < 9999u)
-            {
-                st.totalAtt++;
-            }
-            if (target > 0)
-            {
-                if (st.repsDone < target && st.repsDone < kDrillMaxSetReps)
-                {
-                    st.repPips[st.repsDone++] = kEvPip[ev];
-                }
-            }
-            else
-            {
-                if (st.repsDone < 255u)
-                {
-                    st.repsDone++;
-                }
-                if (st.freePipCount < kDrillFreePips)
-                {
-                    st.repPips[st.freePipCount++] = kEvPip[ev];
-                }
-                else
-                {
-                    for (int k = 0; k < kDrillFreePips - 1; k++)
-                    {
-                        st.repPips[k] = st.repPips[k + 1];
-                    }
-                    st.repPips[kDrillFreePips - 1] = kEvPip[ev];
-                }
-            }
-            if (ev >= 3)
-            {
-                if (st.totalHit < 9999u)
-                {
-                    st.totalHit++;
-                }
-                if (st.repsHit < 255u)
-                {
-                    st.repsHit++;
-                }
-                if (st.streakFull < 9999u)
-                {
-                    st.streakFull++;
-                }
-                st.streak = static_cast<u8>(st.streakFull < 255u ? st.streakFull : 255u);
-                if (st.streakFull > st.bestStreakFull)
-                {
-                    st.bestStreakFull = st.streakFull;
-                    st.bestStreak = static_cast<u8>(st.bestStreakFull < 255u ? st.bestStreakFull : 255u);
-                }
-                u16 candidate = (target > 0 || st.mode == kDrillModeTimed60) ? st.totalHit : st.streakFull;
-                u16 m = drills::betterBest(d, st.sessionBest, candidate);
-                if (m > st.sessionBest)
-                {
-                    st.sessionBest = m;
-                    st.newBest = 1;
-                }
-            }
-            else
-            {
-                st.streakFull = 0;
-                st.streak = 0;
-            }
-            if (target > 0 && st.repsDone >= target)
-            {
-                drillHudComplete(st);
-            }
-        }
+        drillHudCommitRep(st, ev, mop, arg);
         return true;
     }
 

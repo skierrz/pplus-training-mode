@@ -15,6 +15,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
+#include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/net_alloc.h"
@@ -36,22 +37,16 @@ namespace tm {
 namespace extra {
     namespace {
         enum {
-            kPosturePrevPos = 0x18,
-            kPostureLr = 0x40,
             kCollCliffBoxOffset = 0x3C,        // grCollStatus cliff-hang box floats (0x801357F0)
-            kLaBasicLedgeGrabs = 79,           // LA-Basic[79] (Ledge.asm:495-513)
             kVarSnakeCypherUses = 0x11000034u, // LA-Float[52] (FitSnake.pac 0x2CBF8)
             kVarSnakeCypherUsed = 0x1200003Du  // LA-Bit[61]   (FitSnake.pac 0x2CC18)
         };
 
         struct ChallengeSlot {
             bool active;
-            s32 entryId;
             bool partner;
             s8 playerNo;
             int ftKind;
-            const Fighter* fighter;
-            u32 taskId;
             u8 inTaunt;
             CancelSprintState cs;
             FlowCourseState fc;
@@ -70,19 +65,12 @@ namespace extra {
             u32 tauntInterrupts;
             u32 preResetTauntMask;
             u32 resetCount;
-            s32 prevFrame;
             u8 tauntGuardFrames;
             u8 floorhugGuardActive;
             u8 haveGeom;
         };
 
         NetState* s_net = NULL;
-
-        // Single out-of-line RAM check keeps readFrame() compact on MWCC.
-        bool ramOk(const void* p)
-        {
-            return game::isRam(p);
-        }
 
         void emitQuad(float x0, float x1, float yTop, float yBot, gfx::Rgba topCol, gfx::Rgba botCol)
         {
@@ -136,7 +124,6 @@ namespace extra {
                     d->playerNo = -1;
                 }
                 memset(&slot, 0, sizeof(slot));
-                slot.entryId = -1;
                 slot.playerNo = -1;
                 slot.ftKind = -1;
                 slot.cs.lastFtKind = -1;
@@ -151,71 +138,42 @@ namespace extra {
             snakeRecoveryResetTransient(slot.snk);
         }
 
-        const game::Tracked* readFrame(int i, s32 f, const game::FighterRef* refs, int refCount, ChallengeFrame& out)
+        void fillChallengeFrame(int i, s32 f, const ExtraSlotSnap& ss, ChallengeFrame& out)
         {
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || !t->used || t->cur.frame != f || !ramOk(t->fighter))
-            {
-                return NULL;
-            }
-            const soModuleEnumeration* m = game::fighterModules(t->fighter);
-            game::Body body;
-            if (m == NULL || !ramOk(m->m_postureModule) || !game::readBody(t->fighter, body))
-            {
-                return NULL;
-            }
+            const game::Tracked& t = *ss.tracked;
+            const game::Body& body = ss.body;
 
-            const void* posture = m->m_postureModule;
             out.frame = f;
-            out.entryId = t->entryId;
-            out.status = t->cur.status;
-            out.hitstun = t->cur.hitstun;
-            out.airborne = t->cur.airborne;
-            out.actionable = t->cur.actionable;
-            out.groups = t->cur.groups;
+            out.entryId = t.entryId;
+            out.status = t.cur.status;
+            out.hitstun = t.cur.hitstun;
+            out.airborne = t.cur.airborne;
+            out.actionable = t.cur.actionable;
+            out.groups = t.cur.groups;
             out.x = body.x;
             out.y = body.y;
-            out.vx = body.x - floatAt(posture, kPosturePrevPos);
-            out.lr = floatAt(posture, kPostureLr);
+            out.vx = ss.vx;
+            out.lr = ss.lr;
             out.motionKind = static_cast<s16>(body.motionKind);
             out.xluFrames = static_cast<s16>(body.xluFrames);
-            if (ramOk(m->m_controllerModule))
-            {
-                out.triggerButtons = m->m_controllerModule->getTrigger().m_mask;
-            }
-            s32 grabs = game::instanceInt(m, kLaBasicLedgeGrabs);
-            out.ledgeGrabs = static_cast<u8>(grabs > 0 ? (grabs > 255 ? 255 : grabs) : 0);
-            out.ftKind = game::fighterKind(t->entryId, t->partner);
-            for (int k = 0; k < refCount; k++)
-            {
-                if (refs[k].entryId == t->entryId)
-                {
-                    out.damage = game::damage(refs[k]);
-                    break;
-                }
-            }
-            out.outOfPlay = game::outOfPlay(t->cur.status, true) ? 1 : 0;
+            out.triggerButtons = body.triggerButtons;
+            out.ledgeGrabs = ss.ledgeGrabs;
+            out.ftKind = ss.ftKind;
+            out.damage = ss.damage;
+            out.outOfPlay = ss.outOfPlay;
             // Only treat as opponent hit when an opponent's attack actually connected
             // (kByInflict); kByElimination would misattribute C4/Grenade self-hits.
-            out.opponentDealtHit = (t->lastReceived.frame == f && t->lastReceived.how == game::kByInflict
-                                    && !t->lastReceived.shield && t->lastReceived.other != i)
+            out.opponentDealtHit = (t.lastReceived.frame == f && t.lastReceived.how == game::kByInflict
+                                    && !t.lastReceived.shield && t.lastReceived.other != i)
                                        ? 1
                                        : 0;
-            if (out.ftKind == kSnkFtSnake && ramOk(m->m_workManageModule))
+            if (out.ftKind == kSnkFtSnake && ss.work != NULL)
             {
-                out.cypherLockout = m->m_workManageModule->isFlag(kVarSnakeCypherUsed) ? 1 : 0;
-                out.cypherStacks = m->m_workManageModule->getFloat(kVarSnakeCypherUses);
+                out.cypherLockout = ss.work->isFlag(kVarSnakeCypherUsed) ? 1 : 0;
+                out.cypherStacks = ss.work->getFloat(kVarSnakeCypherUses);
             }
-            u8 evN = t->eventCount < kChallengeMaxEvents ? t->eventCount : static_cast<u8>(kChallengeMaxEvents);
-            out.eventCount = evN;
-            for (int k = 0; k < evN; k++)
-            {
-                out.events[k].status = t->events[k].status;
-                out.events[k].prev = t->events[k].prev;
-                out.events[k].motionKind = t->events[k].motionKind;
-            }
+            out.eventCount = copyMotionStatusEvents(t, &out.events[0].status, kChallengeMaxEvents);
             out.valid = 1;
-            return t;
         }
         ChallengeSlot* slotAt(int trackedSlot)
         {
@@ -227,18 +185,18 @@ namespace extra {
 
         void restoreTauntModules(const soModuleEnumeration* m)
         {
-            if (ramOk(m->m_visibilityModule))
+            if (game::isRam(m->m_visibilityModule))
             {
                 m->m_visibilityModule->setWhole(1);
                 m->m_visibilityModule->setDefaultAll();
             }
-            if (ramOk(m->m_collisionHitModule))
+            if (game::isRam(m->m_collisionHitModule))
             {
                 m->m_collisionHitModule->setWhole(0, 0);
                 m->m_collisionHitModule->resetStatusAll(0);
                 m->m_collisionHitModule->resetStatusGlobal(0);
             }
-            if (ramOk(m->m_controllerModule))
+            if (game::isRam(m->m_controllerModule))
             {
                 m->m_controllerModule->resetButton();
                 m->m_controllerModule->resetTrigger();
@@ -257,7 +215,7 @@ namespace extra {
             int st = game::fighterStatus(m);
             if (floorhugNeedsTauntInterrupt(ftKind, static_cast<s16>(st), guardFrames, floorhugActive, wasInTaunt))
             {
-                if (ramOk(m->m_statusModule) && ramOk(f->m_moduleAccesser))
+                if (game::isRam(m->m_statusModule) && game::isRam(f->m_moduleAccesser))
                 {
                     m->m_statusModule->changeStatusForce(game::kStatusWait, f->m_moduleAccesser);
                 }
@@ -286,7 +244,7 @@ namespace extra {
                 Fighter* pair[2] = {refs[i].fighter, (refs[i].partner != refs[i].fighter) ? refs[i].partner : NULL};
                 for (int k = 0; k < 2; k++)
                 {
-                    if (ramOk(pair[k]))
+                    if (game::isRam(pair[k]))
                     {
                         interruptFighterTaunt(pair[k], refs[i].playerNo, k != 0,
                                               game::fighterKind(refs[i].entryId, k != 0), s_net->tauntGuardFrames,
@@ -317,7 +275,6 @@ namespace extra {
         {
             return;
         }
-        s_net->prevFrame = game::kNoFrame;
         s_net->debug.magic = kChallengeDebugMagic;
         s_net->debug.version = kChallengeDebugVersion;
         for (int i = 0; i < game::kMaxTracked; i++)
@@ -342,7 +299,6 @@ namespace extra {
         {
             return;
         }
-        s_net->prevFrame = game::kNoFrame;
         s_net->resetCount++;
         u32 preResetTauntMask = 0u;
         for (int i = 0; i < game::kMaxTracked; i++)
@@ -361,7 +317,7 @@ namespace extra {
             {
                 preResetTauntMask |= floorhugTauntMaskBit(refs[i].playerNo, false);
             }
-            if (ramOk(refs[i].partner) && refs[i].partner != refs[i].fighter)
+            if (game::isRam(refs[i].partner) && refs[i].partner != refs[i].fighter)
             {
                 const soModuleEnumeration* mp = game::fighterModules(refs[i].partner);
                 if (mp != NULL && floorhugIsTauntStatus(static_cast<s16>(game::fighterStatus(mp))))
@@ -402,16 +358,16 @@ namespace extra {
 
     void challengeBackendsFrame()
     {
-        if (s_net == NULL)
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (s_net == NULL || snap == NULL)
         {
             return;
         }
-        const s32 f = game::trackerFrame();
-        if (s_net->prevFrame != game::kNoFrame && f <= s_net->prevFrame)
+        const s32 f = snap->frame;
+        if (snap->rewound)
         {
             challengeBackendsReset();
         }
-        s_net->prevFrame = f;
         s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
 
         if (s_net->tauntGuardFrames > 0)
@@ -425,9 +381,6 @@ namespace extra {
             }
         }
 
-        game::FighterRef refs[game::kMaxFighters];
-        int refCount = game::listFighters(refs, game::kMaxFighters);
-
         StageGeometry& geom = s_net->cachedGeom;
         memset(&geom, 0, sizeof(geom));
         bool haveGeom = queryStageGeometry(geom, false, true);
@@ -439,8 +392,8 @@ namespace extra {
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             ChallengeSlot& slot = s_net->slots[i];
-            const game::Tracked* t = readFrame(i, f, refs, refCount, frames[i]);
-            if (t == NULL)
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || !ss.hasBody)
             {
                 if (slot.active)
                 {
@@ -448,16 +401,14 @@ namespace extra {
                 }
                 continue;
             }
-            if (!slot.active || slot.entryId != t->entryId || slot.partner != t->partner
-                || slot.fighter != t->fighter || slot.taskId != t->taskId || slot.playerNo != t->playerNo)
+            const game::Tracked* t = ss.tracked;
+            fillChallengeFrame(i, f, ss, frames[i]);
+            if (!slot.active || ss.identityChanged)
             {
                 resetSlot(i, true);
                 slot.active = true;
-                slot.entryId = t->entryId;
                 slot.partner = t->partner;
                 slot.playerNo = t->playerNo;
-                slot.fighter = t->fighter;
-                slot.taskId = t->taskId;
             }
             slot.ftKind = frames[i].ftKind;
         }
@@ -505,7 +456,7 @@ namespace extra {
             return;
         }
         gfCameraManager* camMgr = gfCameraManager::getManager();
-        if (!ramOk(camMgr))
+        if (!game::isRam(camMgr))
         {
             return;
         }
@@ -520,10 +471,10 @@ namespace extra {
             {
                 hmnSlot = &s_net->slots[i];
                 const soModuleEnumeration* m = game::fighterModules(t->fighter);
-                if (m != NULL && ramOk(m->m_groundModule))
+                if (m != NULL && game::isRam(m->m_groundModule))
                 {
                     grCollStatus* cs = m->m_groundModule->getCollStatus(0);
-                    if (ramOk(cs))
+                    if (game::isRam(cs))
                     {
                         const float* f = reinterpret_cast<const float*>(reinterpret_cast<u32>(cs) + kCollCliffBoxOffset);
                         offX = f[0];

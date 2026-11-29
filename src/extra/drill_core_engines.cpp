@@ -1,11 +1,11 @@
 #include "extra/drill_core_engines.h"
 
-#include <so/controller/so_controller_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <stddef.h>
 #include <string.h>
 
+#include "extra/drill_frame_snapshot.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "main/game/body.h"
@@ -19,12 +19,8 @@ namespace extra {
     namespace {
         enum {
             // Project+ 3.2.1 work-vars and addresses:
-            //  - LA-Basic[77] (0x1000004D): new analog L/R press >= 0.3 (ButtonPresses.asm:454)
-            //  - LA-Basic[79] (0x1000004F): consecutive ledge-grab counter (Ledge.asm:495-513)
             //  - RA-Bit[19]   (0x22000013): Cliff_Wait neutral-stick latch (mem1 0x8087AA70)
             //  - 0x805A00E0 -> +0x08 -> +0xE5: ALC (bit 0x01) & 3f buffer (bit 0x02) (L-Cancel.asm:235-240, 315-319)
-            kLaBasicAnalogLR = 77,
-            kLaBasicLedgeGrabs = 79,
             kRaBitCliffNeutral = 0x22000013,
             kGameGlobalPtrAddr = 0x805A00E0u,
             kModeMeleeOffset = 0x08u,
@@ -34,9 +30,6 @@ namespace extra {
 
         struct CoreDrillSlot {
             bool active;
-            Fighter* fighter;
-            int entryId;
-            u32 taskId;
             u32 prevButtons;
             bool hasPrevButtons;
             LedgeCoreState ledge;
@@ -47,7 +40,6 @@ namespace extra {
         struct CoreDrillNet {
             CoreDrillSlot slots[game::kMaxTracked];
             CoreDrillDebugBlock debug;
-            s32 prevFrame;
             bool autoLCancel;
             bool inputBuffer3f;
         };
@@ -73,18 +65,6 @@ namespace extra {
             u8 flags = game::byteAt(modeMelee, kRuleFlagsOffset);
             autoLCancel = (flags & 0x01u) != 0;
             inputBuffer3f = (flags & 0x02u) != 0;
-        }
-
-        static float entryDamage(int entryId, const game::FighterRef* refs, int n)
-        {
-            for (int k = 0; k < n; k++)
-            {
-                if (refs[k].entryId == entryId)
-                {
-                    return game::damage(refs[k]);
-                }
-            }
-            return 0.0f;
         }
 
         static bool isLandingOnPlatform(float x, float y, bool haveGeom, const StageGeometry& geom)
@@ -120,9 +100,6 @@ namespace extra {
         static void resetSlotAll(CoreDrillSlot& slot)
         {
             slot.active = false;
-            slot.fighter = NULL;
-            slot.entryId = -1;
-            slot.taskId = 0;
             slot.prevButtons = 0;
             slot.hasPrevButtons = false;
             ledgeCoreResetAll(slot.ledge);
@@ -239,7 +216,6 @@ namespace extra {
         s_net = allocNetArray<CoreDrillNet>(1);
         if (s_net != NULL)
         {
-            s_net->prevFrame = game::kNoFrame;
             for (int i = 0; i < game::kMaxTracked; i++)
             {
                 resetSlotAll(s_net->slots[i]);
@@ -268,7 +244,6 @@ namespace extra {
         {
             return;
         }
-        s_net->prevFrame = game::kNoFrame;
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             resetSlotTransient(s_net->slots[i]);
@@ -279,24 +254,21 @@ namespace extra {
     void coreDrillEnginesFrame()
     {
         CoreDrillNet* net = s_net;
-        if (net == NULL)
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (net == NULL || snap == NULL)
         {
             return;
         }
-        s32 f = game::trackerFrame();
-        if (net->prevFrame != game::kNoFrame && f <= net->prevFrame)
+        const s32 f = snap->frame;
+        if (snap->rewound)
         {
             coreDrillEnginesSavestateReset();
         }
-        net->prevFrame = f;
 
         readPPlusRuleFlags(net->autoLCancel, net->inputBuffer3f);
         net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         net->debug.autoLCancelActive = net->autoLCancel ? 1 : 0;
         net->debug.inputBuffer3fActive = net->inputBuffer3f ? 1 : 0;
-
-        game::FighterRef refs[game::kMaxFighters];
-        int refCount = game::listFighters(refs, game::kMaxFighters);
 
         StageGeometry geom;
         bool geomQueried = false;
@@ -304,7 +276,8 @@ namespace extra {
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            const game::Tracked* t = game::tracked(i);
+            const ExtraSlotSnap& ss = snap->slots[i];
+            const game::Tracked* t = ss.rawTracked;
             CoreDrillSlot& slot = net->slots[i];
 
             if (t == NULL)
@@ -316,7 +289,7 @@ namespace extra {
                 syncDebugSlot(*net, i, NULL, slot);
                 continue;
             }
-            if (t->cur.frame != f)
+            if (!ss.valid)
             {
                 if (slot.active)
                 {
@@ -327,44 +300,27 @@ namespace extra {
             }
 
             // Fighter instance, entryId, or taskId changed (transform, fighter swap, etc.).
-            if (!slot.active || slot.fighter != t->fighter || slot.entryId != t->entryId || slot.taskId != t->taskId)
+            if (!slot.active || ss.identityChanged)
             {
                 resetSlotTransient(slot);
                 slot.active = true;
-                slot.fighter = t->fighter;
-                slot.entryId = t->entryId;
-                slot.taskId = t->taskId;
             }
 
-            const soModuleEnumeration* m = game::fighterModules(t->fighter);
-            game::Body body;
-            if (m == NULL || !game::readBody(t->fighter, body))
+            if (!ss.hasBody)
             {
                 syncDebugSlot(*net, i, t, slot);
                 continue;
             }
 
-            s32 ledgeGrabsRaw = game::instanceInt(m, kLaBasicLedgeGrabs);
-            u8 ledgeGrabs = 0;
-            if (ledgeGrabsRaw > 0)
-            {
-                ledgeGrabs = static_cast<u8>(ledgeGrabsRaw > 255 ? 255 : ledgeGrabsRaw);
-            }
-            s32 analogLR = game::instanceInt(m, kLaBasicAnalogLR);
-            bool neutralLatch = game::isRam(m->m_workManageModule)
-                                && m->m_workManageModule->isFlag(kRaBitCliffNeutral);
-
-            u32 trigMask = 0;
-            if (game::isRam(m->m_controllerModule))
-            {
-                trigMask = m->m_controllerModule->getTrigger().m_mask;
-            }
-            bool digitalGuardEdge = ((body.buttons & game::kButtonGuard) != 0
-                                     && ((slot.hasPrevButtons && (slot.prevButtons & game::kButtonGuard) == 0)
-                                         || (trigMask & game::kButtonGuard) != 0));
-            bool digitalAttackEdge = ((body.buttons & kButtonAttack) != 0
-                                      && ((slot.hasPrevButtons && (slot.prevButtons & kButtonAttack) == 0)
-                                          || (trigMask & kButtonAttack) != 0));
+            const game::Body& body = ss.body;
+            const bool neutralLatch = ss.work != NULL && ss.work->isFlag(kRaBitCliffNeutral);
+            const u32 trigMask = body.triggerButtons;
+            const bool digitalGuardEdge = ((body.buttons & game::kButtonGuard) != 0
+                                           && ((slot.hasPrevButtons && (slot.prevButtons & game::kButtonGuard) == 0)
+                                               || (trigMask & game::kButtonGuard) != 0));
+            const bool digitalAttackEdge = ((body.buttons & kButtonAttack) != 0
+                                            && ((slot.hasPrevButtons && (slot.prevButtons & kButtonAttack) == 0)
+                                                || (trigMask & kButtonAttack) != 0));
             slot.prevButtons = body.buttons;
             slot.hasPrevButtons = true;
 
@@ -398,11 +354,11 @@ namespace extra {
             li.motionKind = static_cast<s16>(body.motionKind);
             li.hitstun = t->cur.hitstun;
             li.xluFrames = body.xluFrames;
-            li.ledgeGrabCount = ledgeGrabs;
+            li.ledgeGrabCount = ss.ledgeGrabs;
             li.airborne = t->cur.airborne;
             li.actionable = t->cur.actionable;
             li.neutralLatch = neutralLatch ? 1 : 0;
-            li.damage = entryDamage(t->entryId, refs, refCount);
+            li.damage = ss.damage;
             li.stickX = body.stickX;
             li.stickY = body.stickY;
             li.eventCount = static_cast<u8>(evCount < kLedgeCoreMaxEvents ? evCount : kLedgeCoreMaxEvents);
@@ -425,7 +381,7 @@ namespace extra {
             wi.airborne = t->cur.airborne;
             wi.actionable = t->cur.actionable;
             wi.onPlatform = onPlatform ? 1 : 0;
-            wi.guardEdge = (digitalGuardEdge || analogLR == 1) ? 1 : 0;
+            wi.guardEdge = (digitalGuardEdge || ss.laBasic77 == 1) ? 1 : 0;
             wi.buttons = body.buttons;
             wi.x = body.x;
             wi.y = body.y;
@@ -450,7 +406,7 @@ namespace extra {
             ci.motionKind = static_cast<s16>(body.motionKind);
             ci.hitlag = t->cur.hitlag;
             ci.lCancelCounter = body.lCancel;
-            ci.analogLRState = analogLR;
+            ci.analogLRState = ss.laBasic77;
             ci.digitalGuardEdge = digitalGuardEdge ? 1 : 0;
             ci.digitalAttackEdge = digitalAttackEdge ? 1 : 0;
             ci.attackActive = t->cur.attackActive;

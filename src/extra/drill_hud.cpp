@@ -15,6 +15,7 @@
 #include "extra/combo_break_rush_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_djc_core.h"
+#include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_pplus_tech_engines.h"
@@ -102,28 +103,32 @@ namespace extra {
 
         static Runtime* s_rtPtr = NULL;
 
-        inline gfx::Rgba scaleAlpha(gfx::Rgba col, float a)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        void fillRectA(float x, float y, float w, float h, u32 col, float alpha)
         {
-            if (a >= 0.995f)
-            {
-                return col;
-            }
-            if (a <= 0.0f)
-            {
-                return col & 0xFFFFFF00u;
-            }
-            u32 al = static_cast<u32>(f2i(i2f(col & 0xFFu) * a + 0.5f));
-            if (al > 255u) al = 255u;
-            return (col & 0xFFFFFF00u) | al;
+            gfx::fillRect(x, y, w, h, ui::style::scaleAlpha(col, alpha));
         }
 
-        inline float easeOutCubic(float t)
+        void fillGradVA(float x, float y, float w, float h, u32 top, u32 bot, float alpha)
         {
-            if (t <= 0.0f) return 0.0f;
-            if (t >= 1.0f) return 1.0f;
-            float u = 1.0f - t;
-            return 1.0f - u * u * u;
+            gfx::fillGradV(x, y, w, h, ui::style::scaleAlpha(top, alpha), ui::style::scaleAlpha(bot, alpha));
         }
+
+        const char* formatAngleDeg(char* buf, size_t sz, float deg)
+        {
+            if (deg <= 0.0f)
+            {
+                return "--";
+            }
+            float ang = static_cast<int>(deg * 10.0f) * 0.1f;
+            snprintf(buf, sz, "%.1f deg", static_cast<double>(ang));
+            return buf;
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         void resetMotionState(Runtime& s_rt, bool clearModal)
         {
@@ -161,18 +166,6 @@ namespace extra {
             s_rt.debug.alcNotice = s_rt.st.alcNotice;
         }
 
-        // Unified 3 px (F4) outer modal frame + dark gradient body matching style.h.
-        void drawPanel(float ox, float oy, float w, float h, u32 top, u32 bot, float alpha = 1.0f)
-        {
-            float xs = s_rtPtr->xs;
-            float bw = w * xs;
-            float b = ui::style::kLabBorder;
-            float bx = b * xs;
-            gfx::fillRect(ox, oy, bw, h, scaleAlpha(ui::style::kLabBorderColor, alpha));
-            gfx::fillGradV(ox + bx, oy + b, bw - 2.0f * bx, h - 2.0f * b, scaleAlpha(top, alpha),
-                           scaleAlpha(bot, alpha));
-        }
-
         // Compact text renderer supporting system and Brawl Display fonts with optional fade alpha.
         void label(float x, float y, const char* s, u32 col, u8 fl, float alpha = 1.0f)
         {
@@ -195,12 +188,13 @@ namespace extra {
             if (disp)
             {
                 u32 bot = (fl & kDispGold) ? 0xE89B00FFu : ((fl & kDispRed) ? 0xD8483EFFu : 0xB8E0EEFFu);
-                gfx::displayText(dx, ui::style::displayYForCap(y, sc), s, scaleAlpha(col, alpha),
-                                 scaleAlpha(bot, alpha), sx, sc, 1.2f, scaleAlpha(0x050C12FFu, alpha));
+                gfx::displayText(dx, ui::style::displayYForCap(y, sc), s, ui::style::scaleAlpha(col, alpha),
+                                 ui::style::scaleAlpha(bot, alpha), sx, sc, 1.2f,
+                                 ui::style::scaleAlpha(0x050C12FFu, alpha));
             }
             else
             {
-                gfx::text(dx, ui::style::textYForCap(y, sc), s, scaleAlpha(col, alpha), sx, sc);
+                gfx::text(dx, ui::style::textYForCap(y, sc), s, ui::style::scaleAlpha(col, alpha), sx, sc);
             }
         }
 
@@ -221,7 +215,7 @@ namespace extra {
             for (int k = 0; k < count && k < kDrillMaxSetReps; k++, x += step)
             {
                 u8 p = pips[k];
-                gfx::fillRect(x, y, pw, h, scaleAlpha(kPipCols[p < 5 ? p : 0], alpha));
+                fillRectA(x, y, pw, h, kPipCols[p < 5 ? p : 0], alpha);
             }
         }
 
@@ -245,32 +239,43 @@ namespace extra {
 
         void formatPanelBFeedback(const char* fb, char* out, size_t outSize)
         {
-            static const struct {
-                const char* from;
-                const char* to;
-            } kMap[] = {
-                {"CC / ASDI-DOWN ", "ASDI-Down "}, {"PERFECT CANCEL ", "Perfect "},
-                {"GATLING DACUS ", "Gatling "}, {"SWEETSPOT ", "Sweet "},
-                {"INSTANT DJC ", "DJC "},       {"C4 REFRESH ", "C4 "},
-                {"NADE REFRESH ", "Nade "},     {"PERFECT ESC ", "Perfect "},
-                {"RECOVERED ", "Clear "},       {"COURSE ", "Clear "},
-                {"HIGH OVERSHOOT", "Overshoot"}, {"MISSED ASDI-DOWN", "Missed"},
-                {"CAN'T CC (TUMBLE)", "Tumble"}, {"SD / MISSED LEDGE", "SD / Miss"},
-                {"ASDI-DOWN TECH", "ASDI Tech"}, {"TRUE PUNISH!", "Punish!"},
-                {"DROPPED FLOAT", "Dropped"},   {"FLOAT CANCEL", "Float Ok"},
-                {"HOVER CANCEL", "Hover Ok"},   {"TURNAROUND B", "Turn-B"},
-                {"CANCEL MISS", "Missed"},      {"DACUS MISS", "Missed"},
-                {"RAR MISS", "Missed"},         {"INTO TARGET", "Target"},
-                {"READY", "Ready"}
-            };
-            for (u32 i = 0; i < sizeof(kMap) / sizeof(kMap[0]); i++)
+            // Packed NUL-separated (from, to) pairs terminated by an empty string.
+            static const char kMap[] =
+                "CC / ASDI-DOWN \0ASDI-Down \0"
+                "PERFECT CANCEL \0Perfect \0"
+                "GATLING DACUS \0Gatling \0"
+                "SWEETSPOT \0Sweet \0"
+                "INSTANT DJC \0DJC \0"
+                "C4 REFRESH \0C4 \0"
+                "NADE REFRESH \0Nade \0"
+                "PERFECT ESC \0Perfect \0"
+                "RECOVERED \0Clear \0"
+                "COURSE \0Clear \0"
+                "HIGH OVERSHOOT\0Overshoot\0"
+                "MISSED ASDI-DOWN\0Missed\0"
+                "CAN'T CC (TUMBLE)\0Tumble\0"
+                "SD / MISSED LEDGE\0SD / Miss\0"
+                "ASDI-DOWN TECH\0ASDI Tech\0"
+                "TRUE PUNISH!\0Punish!\0"
+                "DROPPED FLOAT\0Dropped\0"
+                "FLOAT CANCEL\0Float Ok\0"
+                "HOVER CANCEL\0Hover Ok\0"
+                "TURNAROUND B\0Turn-B\0"
+                "CANCEL MISS\0Missed\0"
+                "DACUS MISS\0Missed\0"
+                "RAR MISS\0Missed\0"
+                "INTO TARGET\0Target\0"
+                "READY\0Ready\0";
+            for (const char* p = kMap; *p != '\0';)
             {
-                size_t len = strlen(kMap[i].from);
-                if (strncmp(fb, kMap[i].from, len) == 0)
+                size_t len = strlen(p);
+                const char* to = p + len + 1;
+                if (strncmp(fb, p, len) == 0)
                 {
-                    snprintf(out, outSize, "%s%s", kMap[i].to, fb + len);
+                    snprintf(out, outSize, "%s%s", to, fb + len);
                     return;
                 }
+                p = to + strlen(to) + 1;
             }
             if (strncmp(fb, "GATE ", 5) == 0)
             {
@@ -284,7 +289,6 @@ namespace extra {
         {
             Runtime& s_rt = *s_rtPtr;
             bool wide = gfx::widescreen();
-            float xs = s_rt.xs;
             u8 d = st.activeDrill;
             int slot = primaryTrackedSlot();
             u8 g = st.lastGrade < 5 ? st.lastGrade : 0;
@@ -294,19 +298,15 @@ namespace extra {
             char val0[28];
             char val1[24];
             char val2[24];
+            const char* v0 = val0;
+            const char* v1 = val1;
+            const char* v2 = val2;
             u8 cbMode = ui::activeColorblindMode();
             const gfx::Rgba cbGood = ui::gradeColor(ui::kGradeGood, cbMode);
             const gfx::Rgba cbOkay = ui::gradeColor(ui::kGradeOkay, cbMode);
             const gfx::Rgba cbBad = ui::gradeColor(ui::kGradeBad, cbMode);
             const gfx::Rgba gradeLut[5] = {
                 kGradeCols[0],
-                cbMode == main::kColorblindOff ? kHudGold : cbGood,
-                cbGood,
-                cbBad,
-                cbOkay
-            };
-            const gfx::Rgba pipLut[5] = {
-                kPipCols[0],
                 cbMode == main::kColorblindOff ? kHudGold : cbGood,
                 cbGood,
                 cbBad,
@@ -325,7 +325,7 @@ namespace extra {
             }
             if (st.alcNotice)
             {
-                snprintf(val0, sizeof(val0), d == drills::kDrillLCancel ? "ALC Rule On" : "Check Cast");
+                v0 = (d == drills::kDrillLCancel) ? "ALC Rule On" : "Check Cast";
             }
             else
             {
@@ -368,7 +368,7 @@ namespace extra {
             const char* leftLbl = NULL;
             const char* rightLbl = NULL;
             char caption[40];
-            caption[0] = '\0';
+            const char* capStr = NULL;
             TimingBarFx fx;
             memset(&fx, 0, sizeof(fx));
             fx.pointerPos = -1.0f;
@@ -388,7 +388,7 @@ namespace extra {
                 cellCount = 15;
                 leftLbl = "Early";
                 rightLbl = "Late";
-                snprintf(caption, sizeof(caption), "Wavedash");
+                capStr = "Wavedash";
                 lbl0 = "Timing";
                 lbl1 = "Angle";
                 const WdCoreState* wd = slot >= 0 ? coreDrillWavedashState(slot) : NULL;
@@ -396,18 +396,20 @@ namespace extra {
                 {
                     const WdResult& r = wd->last;
                     ptrCell = wdTimingBarPointerCell(r, cellCount);
+                    col0 = kHudRed;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
                         int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
                         if (f < 1) f = 1;
                         if (f == 1)
                         {
-                            snprintf(val0, sizeof(val0), "Perfect f1");
+                            v0 = "Perfect f1";
                             col0 = kHudGreen;
                         }
                         else
                         {
                             snprintf(val0, sizeof(val0), "%df Late", f - 1);
+                            v0 = val0;
                             col0 = f <= 3 ? kHudYellow : kHudWarn;
                         }
                     }
@@ -416,51 +418,36 @@ namespace extra {
                         if (r.earlyGuardFrames > 0)
                         {
                             snprintf(val0, sizeof(val0), "Early -%df", static_cast<int>(r.earlyGuardFrames));
-                        }
-                        else if (r.earlyGuardInSquat != 0)
-                        {
-                            snprintf(val0, sizeof(val0), "Early");
+                            v0 = val0;
                         }
                         else
                         {
-                            snprintf(val0, sizeof(val0), "No Dodge");
+                            v0 = r.earlyGuardInSquat != 0 ? "Early" : "No Dodge";
                         }
-                        col0 = kHudRed;
                     }
                     else if (r.outcome == kWdMissLateAirdodge)
                     {
-                        snprintf(val0, sizeof(val0), "Late Dodge");
-                        col0 = kHudRed;
+                        v0 = "Late Dodge";
                     }
                     else if (r.outcome == kWdMissUpwardAirdodge)
                     {
-                        snprintf(val0, sizeof(val0), "Airdodge");
-                        col0 = kHudRed;
+                        v0 = "Airdodge";
                     }
                     else if (r.outcome == kWdMissZairTether)
                     {
-                        snprintf(val0, sizeof(val0), "Zair (L/R)");
+                        v0 = "Zair (L/R)";
                         col0 = kHudWarn;
                     }
                     else
                     {
-                        snprintf(val0, sizeof(val0), "Miss");
-                        col0 = kHudRed;
+                        v0 = "Miss";
                     }
-                    if (r.angleDeg > 0.0f)
-                    {
-                        float ang = static_cast<int>(r.angleDeg * 10.0f) * 0.1f;
-                        snprintf(val1, sizeof(val1), "%.1f deg", static_cast<double>(ang));
-                    }
-                    else
-                    {
-                        snprintf(val1, sizeof(val1), "--");
-                    }
+                    v1 = formatAngleDeg(val1, sizeof(val1), r.angleDeg);
                 }
                 else
                 {
-                    snprintf(val0, sizeof(val0), "Ready");
-                    snprintf(val1, sizeof(val1), "--");
+                    v0 = "Ready";
+                    v1 = "--";
                 }
             }
             else if (d == drills::kDrillLCancel)
@@ -479,7 +466,7 @@ namespace extra {
                 }
                 leftLbl = "Early";
                 rightLbl = "Late";
-                snprintf(caption, sizeof(caption), hitlagExt > 0 ? "L-Cancel +HL" : "L-Cancel");
+                capStr = hitlagExt > 0 ? "L-Cancel +HL" : "L-Cancel";
                 fx.tickStartCell = 4 + hitlagExt;
                 fx.tickEndCell = 10 + hitlagExt;
                 fx.tickStartLabel = "7f";
@@ -489,6 +476,7 @@ namespace extra {
                 if (lc != NULL && lc->seq > 0u)
                 {
                     const LcResult& r = lc->last;
+                    col0 = kHudRed;
                     if (r.outcome == kLcSuccessManual)
                     {
                         int pf = r.pressFrame < 1 ? 1 : (r.pressFrame > 7 ? 7 : r.pressFrame);
@@ -496,6 +484,7 @@ namespace extra {
                         // pf=1 is 1f before landing (latest valid, rightmost green next to Late +1f).
                         ptrCell = 4 + hitlagExt + (7 - pf);
                         snprintf(val0, sizeof(val0), "Frame %d/7", pf);
+                        v0 = val0;
                         col0 = kHudGreen;
                     }
                     else if (r.outcome == kLcMissEarly)
@@ -504,7 +493,7 @@ namespace extra {
                         ptrCell = 4 - ef;
                         if (ptrCell < 0) ptrCell = 0;
                         snprintf(val0, sizeof(val0), "Early -%df", ef);
-                        col0 = kHudRed;
+                        v0 = val0;
                     }
                     else if (r.outcome == kLcMissLate)
                     {
@@ -512,38 +501,38 @@ namespace extra {
                         ptrCell = 11 + hitlagExt + (lf - 1);
                         if (ptrCell >= cellCount) ptrCell = cellCount - 1;
                         snprintf(val0, sizeof(val0), "Late +%df", lf);
-                        col0 = kHudRed;
+                        v0 = val0;
                     }
                     else if (r.outcome == kLcSuccessAuto)
                     {
                         ptrCell = 4 + hitlagExt + 3;
-                        snprintf(val0, sizeof(val0), "ALC Rule On");
+                        v0 = "ALC Rule On";
                         col0 = kHudWarn;
                     }
                     else if (r.outcome == kLcAutoCanceled)
                     {
-                        snprintf(val0, sizeof(val0), "Autocancel");
+                        v0 = "Autocancel";
                         col0 = kHudYellow;
                     }
                     else
                     {
                         ptrCell = cellCount - 1;
-                        snprintf(val0, sizeof(val0), "Missed");
-                        col0 = kHudRed;
+                        v0 = "Missed";
                     }
                     if (r.hitlagFrames > 0)
                     {
                         snprintf(val1, sizeof(val1), "+%df", static_cast<int>(r.hitlagFrames));
+                        v1 = val1;
                     }
                     else
                     {
-                        snprintf(val1, sizeof(val1), "0f");
+                        v1 = "0f";
                     }
                 }
                 else
                 {
-                    snprintf(val0, sizeof(val0), "Ready");
-                    snprintf(val1, sizeof(val1), "0f");
+                    v0 = "Ready";
+                    v1 = "0f";
                 }
             }
             else if (d == drills::kDrillPowershield)
@@ -559,7 +548,7 @@ namespace extra {
                 cellCount = 14;
                 leftLbl = "Early";
                 rightLbl = "Late";
-                snprintf(caption, sizeof(caption), "Powershield");
+                capStr = "Powershield";
                 lbl0 = "Timing";
                 lbl1 = "Type";
                 const PsSlot* ps = slot >= 0 ? hoverPsPowershieldSlot(slot) : NULL;
@@ -572,19 +561,18 @@ namespace extra {
                         // wf=2/3 is earlier inside the PS window (next to Early -1f); wf=1 is latest (next to Late +1f).
                         ptrCell = (wf <= 1) ? 7 : 6;
                         snprintf(val0, sizeof(val0), "PS f%d", wf);
+                        v0 = val0;
                         col0 = kHudGreen;
-                        const char* typeStr = r.psDropUsed ? "PS-Drop"
-                                                           : (r.outcome == kPsReflect ? "Reflect"
-                                                                                      : (r.lightToHard ? "Light->Hard"
-                                                                                                       : "Physical"));
-                        snprintf(val1, sizeof(val1), "%s", typeStr);
+                        v1 = r.psDropUsed ? "PS-Drop"
+                                          : (r.outcome == kPsReflect ? "Reflect"
+                                                                     : (r.lightToHard ? "Light->Hard" : "Physical"));
                     }
                     else if (r.outcome == kPsMissBuffered)
                     {
                         ptrCell = 5;
-                        snprintf(val0, sizeof(val0), "Buffered");
+                        v0 = "Buffered";
                         col0 = kHudWarn;
-                        snprintf(val1, sizeof(val1), "No Hard Press");
+                        v1 = "No Hard Press";
                     }
                     else if (r.outcome == kPsMissEarly)
                     {
@@ -592,8 +580,9 @@ namespace extra {
                         ptrCell = 6 - (off < 1 ? 1 : off);
                         if (ptrCell < 0) ptrCell = 0;
                         snprintf(val0, sizeof(val0), "Early -%df", off);
+                        v0 = val0;
                         col0 = kHudWarn;
-                        snprintf(val1, sizeof(val1), "Shield");
+                        v1 = "Shield";
                     }
                     else
                     {
@@ -601,28 +590,33 @@ namespace extra {
                         ptrCell = 8 + (off - 1);
                         if (ptrCell >= cellCount) ptrCell = cellCount - 1;
                         snprintf(val0, sizeof(val0), "Late +%df", off);
+                        v0 = val0;
                         col0 = kHudRed;
-                        snprintf(val1, sizeof(val1), "Hit");
+                        v1 = "Hit";
                     }
                 }
                 else
                 {
-                    snprintf(val0, sizeof(val0), "Ready");
-                    snprintf(val1, sizeof(val1), "--");
+                    v0 = "Ready";
+                    v1 = "--";
                 }
             }
             else if (d == drills::kDrillLedgedash)
             {
                 static const u8 kLedgeStates[8] = {
-                    ui::kStateColorLedge,      ui::kStateColorDrop,  ui::kStateColorActionable, ui::kStateColorDodge,
-                    ui::kStateColorLag,        ui::kStateColorStrike, ui::kStateColorLag,       ui::kStateColorGalint
+                    ui::kStateColorLedge, ui::kStateColorDrop, ui::kStateColorActionable, ui::kStateColorDodge,
+                    ui::kStateColorLag,   ui::kStateColorStrike, ui::kStateColorLag,     ui::kStateColorGalint
                 };
-                legend[0].swatch = ui::stateColor(ui::kStateColorLedge, cbMode);      legend[0].label = "Ledge";
-                legend[1].swatch = ui::stateColor(ui::kStateColorDrop, cbMode);       legend[1].label = "Drop";
-                legend[2].swatch = ui::stateColor(ui::kStateColorActionable, cbMode); legend[2].label = "Jump";
-                legend[3].swatch = ui::stateColor(ui::kStateColorDodge, cbMode);      legend[3].label = "Dodge";
-                legend[4].swatch = ui::stateColor(ui::kStateColorLag, cbMode);        legend[4].label = "Land";
-                legend[5].swatch = ui::stateColor(ui::kStateColorGalint, cbMode);     legend[5].label = "GALINT";
+                static const u8 kLegSt[6] = {
+                    ui::kStateColorLedge, ui::kStateColorDrop, ui::kStateColorActionable,
+                    ui::kStateColorDodge, ui::kStateColorLag,  ui::kStateColorGalint
+                };
+                static const char kLegLbls[] = "Ledge\0Drop\0Jump\0Dodge\0Land\0GALINT";
+                for (int i = 0; i < 6; i++)
+                {
+                    legend[i].swatch = ui::stateColor(kLegSt[i], cbMode);
+                    legend[i].label = drillNthStr(kLegLbls, i);
+                }
                 legendCount = 6;
                 lbl0 = "GALINT";
                 lbl1 = "On Ledge";
@@ -652,32 +646,26 @@ namespace extra {
                     ptrCell = frames < cellCount ? frames : (cellCount - 1);
                     if (r.noXlu)
                     {
-                        snprintf(val0, sizeof(val0), "None");
+                        v0 = "None";
                         col0 = cbOkay;
                     }
                     else
                     {
                         snprintf(val0, sizeof(val0), r.galint > 0 ? "+%df" : "%df", static_cast<int>(r.galint));
+                        v0 = val0;
                         col0 = r.galint > 0 ? cbGood : cbBad;
                     }
                     snprintf(val1, sizeof(val1), "%df", static_cast<int>(r.cliffWaitFrames));
-                    if (r.airdodgeAngle > 0.0f)
-                    {
-                        float ang = static_cast<int>(r.airdodgeAngle * 10.0f) * 0.1f;
-                        snprintf(val2, sizeof(val2), "%.1f deg", static_cast<double>(ang));
-                    }
-                    else
-                    {
-                        snprintf(val2, sizeof(val2), "--");
-                    }
+                    v1 = val1;
+                    v2 = formatAngleDeg(val2, sizeof(val2), r.airdodgeAngle);
                 }
                 else
                 {
                     cellCount = 16;
                     for (int i = 0; i < cellCount; i++) cells[i] = kHudCellEmpty;
-                    snprintf(val0, sizeof(val0), "Ready");
-                    snprintf(val1, sizeof(val1), "--");
-                    snprintf(val2, sizeof(val2), "--");
+                    v0 = "Ready";
+                    v1 = "--";
+                    v2 = "--";
                 }
             }
             else
@@ -689,17 +677,18 @@ namespace extra {
                 for (int i = 0; i < cellCount; i++)
                 {
                     u8 p = st.repPips[i];
-                    cells[i] = p == 0 ? kHudCellEmpty : pipLut[p < 5 ? p : 0];
+                    cells[i] = p == 0 ? kHudCellEmpty : gradeLut[p < 5 ? p : 0];
                 }
                 fx.isRepStrip = true;
                 fx.repTag = target > 0 ? "Reps" : "Streak";
                 if (st.mode == kDrillModeFree)
                 {
-                    snprintf(caption, sizeof(caption), "%s", drillHudTitle(d));
+                    capStr = drillHudTitle(d);
                 }
                 else
                 {
                     snprintf(caption, sizeof(caption), "%s  -  %s", drillHudTitle(d), drillModeLabel(st.mode));
+                    capStr = caption;
                 }
             }
 
@@ -760,17 +749,17 @@ namespace extra {
             else if (s_rt.hudFade < 5u)
             {
                 s_rt.hudFade++;
-                hudAlpha = easeOutCubic(i2f(s_rt.hudFade) * 0.2f);
+                hudAlpha = ui::style::easeOutCubic(i2f(s_rt.hudFade) * 0.2f);
             }
 
             drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
-                          legendCount == 0 ? caption : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
+                          legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
 
             // Zone 2: Panel B Right-Margin Quiet Translucent Stat Plate stacked cleanly under Option A GC controller.
             StatPlateRow rows[3];
-            rows[0].label = lbl0; rows[0].value = val0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
-            rows[1].label = lbl1; rows[1].value = val1; rows[1].valueColor = kHudTextValue;
-            rows[2].label = lbl2; rows[2].value = val2; rows[2].valueColor = kHudTextValue;
+            rows[0].label = lbl0; rows[0].value = v0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
+            rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = kHudTextValue;
+            rows[2].label = lbl2; rows[2].value = v2; rows[2].valueColor = kHudTextValue;
             drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide, hudAlpha);
 
             // Floating 2D TARGET label above the Wavedash floor target zone (de-boxed outlined text).
@@ -806,7 +795,8 @@ namespace extra {
             float modalTop = ui::layout::kDrillModalTop + yOff; // 113.0f at rest
             float modalH = ui::layout::kDrillModalHeight; // 254.0f
             float ox = 320.0f - (modalW * 0.5f) * xs;
-            float ix = ox + kLabBorder * xs;
+            float bx = kLabBorder * xs;
+            float ix = ox + bx;
             float iw = (modalW - 2.0f * kLabBorder) * xs;
             float inTop = modalTop + kLabBorder;
             float inBot = modalTop + modalH - kLabBorder;
@@ -818,14 +808,15 @@ namespace extra {
             }
 
             // Pass 1: batch modal chrome, badge/pips, stat row slabs, and footer badges before text.
-            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, scaleAlpha(0x070B12B8u, eased));
-            drawPanel(ox, modalTop, modalW, modalH, kLabBaseTop, kLabBaseBot, alpha);
+            fillRectA(0.0f, 0.0f, 640.0f, 480.0f, 0x070B12B8u, eased);
+            fillRectA(ox, modalTop, modalW * xs, modalH, kLabBorderColor, alpha);
+            fillGradVA(ix, inTop, iw, modalH - 2.0f * kLabBorder, kLabBaseTop, kLabBaseBot, alpha);
 
             const float hdrH = kFibBandH + kFibHair;
             u32 accent = st.newBest ? kLabFocusGold : kLabTealTop;
-            gfx::fillGradV(ix, inTop, iw, hdrH, scaleAlpha(kLabHeaderTop, alpha), scaleAlpha(kLabHeaderBot, alpha));
-            gfx::fillRect(ix, inTop, iw, kFibHair, scaleAlpha(accent, alpha));
-            gfx::fillRect(ix, inTop + hdrH, iw, kFibHair, scaleAlpha(kLabDivider, alpha));
+            fillGradVA(ix, inTop, iw, hdrH, kLabHeaderTop, kLabHeaderBot, alpha);
+            fillRectA(ix, inTop, iw, kFibHair, accent, alpha);
+            fillRectA(ix, inTop + hdrH, iw, kFibHair, kLabDivider, alpha);
 
             float bodyY = inTop + hdrH + kFibHair;
             float badgeY = bodyY + 11.0f + kTypeHero + 11.0f;
@@ -841,8 +832,8 @@ namespace extra {
                 float pw = 104.0f * (1.0f + 0.06f * pop) * xs;
                 float extraH = pop > 0.01f ? i2f(f2i(2.0f * pop + 0.5f)) : 0.0f;
                 float topShift = i2f(f2i(extraH * 0.5f));
-                gfx::fillGradV(320.0f - pw * 0.5f, badgeY - topShift, pw, kFibRowH + extraH,
-                               scaleAlpha(kLabGoldTop, alpha), scaleAlpha(kLabGoldBot, alpha));
+                fillGradVA(320.0f - pw * 0.5f, badgeY - topShift, pw, kFibRowH + extraH, kLabGoldTop, kLabGoldBot,
+                           alpha);
             }
             else
             {
@@ -860,16 +851,14 @@ namespace extra {
             for (int r = 0; r < 3; r++)
             {
                 float ry = ry0 + i2f(r) * (24.0f + kFibTight);
-                gfx::fillGradV(rowX, ry, rowW, 24.0f, scaleAlpha(kLabRowSlateTop, alpha),
-                               scaleAlpha(kLabRowSlateBot, alpha));
-                gfx::fillRect(rowX, ry + 22.0f, rowW, kFibHair, scaleAlpha(kLabRowSlateEdge, alpha));
+                fillGradVA(rowX, ry, rowW, 24.0f, kLabRowSlateTop, kLabRowSlateBot, alpha);
+                fillRectA(rowX, ry + 22.0f, rowW, kFibHair, kLabRowSlateEdge, alpha);
             }
 
             float footTop = inBot - kFibBandH - kFibHair;
-            gfx::fillRect(ix, footTop, iw, kFibHair, scaleAlpha(kLabDivider, alpha));
-            gfx::fillGradV(ix, footTop + kFibHair, iw, kFibBandH, scaleAlpha(kLabFooterTopCol, alpha),
-                           scaleAlpha(kLabFooterBotCol, alpha));
-            gfx::fillRect(ix, inBot - kFibHair, iw, kFibHair, scaleAlpha(kLabBevelDark, alpha));
+            fillRectA(ix, footTop, iw, kFibHair, kLabDivider, alpha);
+            fillGradVA(ix, footTop + kFibHair, iw, kFibBandH, kLabFooterTopCol, kLabFooterBotCol, alpha);
+            fillRectA(ix, inBot - kFibHair, iw, kFibHair, kLabBevelDark, alpha);
 
             u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
             bool sideways = (ct == gfPadType::WIIMOTE);
@@ -987,6 +976,39 @@ namespace extra {
                 px += itemW[p] + itemGap;
             }
         }
+        void activateDrill(Runtime& s_rt, u8 id, bool fromStart)
+        {
+            resetMotionState(s_rt, true);
+            u16 best = id ? drills::getPerCharBest(s_rt.sess, id, drills::liveHumanGmKind()) : 0u;
+            drillHudInit(s_rt.st, id, best);
+            drillPracticeSetActiveDrill(id);
+            ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
+            pm->activeDrill = id;
+            pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
+            if (id)
+            {
+                if (s_rt.sess != NULL)
+                {
+                    if (fromStart)
+                    {
+                        s_rt.sess->drill = id;
+                    }
+                    s_rt.sess->drillRan = 1;
+                }
+                ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
+            }
+#if TM_STAGE4C
+            if (fromStart && isChallengeDrill(id))
+            {
+                challengeBackendsReset();
+            }
+#endif
+            if (fromStart)
+            {
+                s_rt.synced = 0;
+            }
+            syncDebug();
+        }
     }
 
     void drillHudAttach()
@@ -999,23 +1021,11 @@ namespace extra {
         }
         Runtime& s_rt = *s_rtPtr;
         s_rt.fresh = 1;
-        resetMotionState(s_rt, true);
         s_rt.sess = drills::sessionIn(main::services().settings());
 
         u8 id = (s_rt.sess && isValidSkillDrill(s_rt.sess->drill)) ? s_rt.sess->drill
                                                                    : static_cast<u8>(drills::kDrillNone);
-        u16 best = id ? drills::getPerCharBest(s_rt.sess, id, drills::liveHumanGmKind()) : 0u;
-        drillHudInit(s_rt.st, id, best);
-        drillPracticeSetActiveDrill(id);
-        ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
-        pm->activeDrill = id;
-        pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
-        if (id)
-        {
-            s_rt.sess->drillRan = 1;
-            ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-        }
-        syncDebug();
+        activateDrill(s_rt, id, false);
         TM_LOG("drillhud: debug block at %08x\n", &s_rt.debug);
     }
 
@@ -1028,27 +1038,7 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         unpauseIfNeeded(s_rt);
         comboBreakRushSetActive(kRushOff);
-        resetMotionState(s_rt, true);
-        u16 best = drills::getPerCharBest(s_rt.sess, drillId, drills::liveHumanGmKind());
-        drillHudInit(s_rt.st, drillId, best);
-        drillPracticeSetActiveDrill(drillId);
-        ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
-        pm->activeDrill = drillId;
-        pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
-        if (s_rt.sess != NULL)
-        {
-            s_rt.sess->drill = drillId;
-            s_rt.sess->drillRan = 1;
-        }
-#if TM_STAGE4C
-        if (isChallengeDrill(drillId))
-        {
-            challengeBackendsReset();
-        }
-#endif
-        s_rt.synced = 0;
-        ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-        syncDebug();
+        activateDrill(s_rt, drillId, true);
     }
 
     void drillHudDetach()
@@ -1105,24 +1095,13 @@ namespace extra {
             st.sessionBest = 0u;
             st.newBest = 0u;
         }
-        int slot = -1;
-        for (int i = 0; i < game::kMaxTracked; i++)
-        {
-            const game::Tracked* t = game::tracked(i);
-            if (t && !t->partner && (!t->cpu || slot < 0))
-            {
-                slot = i;
-                if (!t->cpu)
-                {
-                    break;
-                }
-            }
-        }
+        int slot = primaryTrackedSlot();
         if (slot >= 0)
         {
             DrillEngineFeed feed;
             memset(&feed, 0, sizeof(feed));
-            const game::Tracked* tr = game::tracked(slot);
+            const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+            int ftKind = (snap != NULL && snap->slots[slot].valid) ? snap->slots[slot].ftKind : -1;
             switch (d)
             {
             case drills::kDrillLedgedash:
@@ -1137,9 +1116,8 @@ namespace extra {
                 break;
             case drills::kDrillHoverFloat:
                 feed.fd = hoverPsFloatDjcSlot(slot);
-                if (tr != NULL)
+                if (ftKind >= 0)
                 {
-                    int ftKind = game::fighterKind(tr->entryId, tr->partner);
                     feed.ineligibleFighter = !isFloatCapable(ftKind) && !isDjcCapable(ftKind);
                 }
                 break;
@@ -1158,9 +1136,9 @@ namespace extra {
 #if TM_STAGE4C
             case drills::kDrillCancelSprint:
                 feed.cs = challengeCancelSprint(slot);
-                if (tr != NULL)
+                if (ftKind >= 0)
                 {
-                    feed.ineligibleFighter = cancelSprintSpec(game::fighterKind(tr->entryId, tr->partner)) == NULL;
+                    feed.ineligibleFighter = cancelSprintSpec(ftKind) == NULL;
                 }
                 break;
             case drills::kDrillFlowCourse:
@@ -1176,9 +1154,9 @@ namespace extra {
                 break;
             case drills::kDrillSnakeRecovery:
                 feed.snk = challengeSnakeRecovery(slot);
-                if (tr != NULL)
+                if (ftKind >= 0)
                 {
-                    feed.ineligibleFighter = game::fighterKind(tr->entryId, tr->partner) != kSnkFtSnake;
+                    feed.ineligibleFighter = ftKind != kSnkFtSnake;
                 }
                 break;
 #endif
@@ -1440,7 +1418,7 @@ namespace extra {
         {
             if (s_rt.hudExitFade > 0u && isValidSkillDrill(s_rt.modalSnap.activeDrill))
             {
-                float a = easeOutCubic(i2f(s_rt.hudExitFade) * (1.0f / 9.0f));
+                float a = ui::style::easeOutCubic(i2f(s_rt.hudExitFade) * (1.0f / 9.0f));
                 drawLiveHud(s_rt.modalSnap, a);
                 if (!game::frozen())
                 {
