@@ -31,6 +31,7 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace record {
@@ -65,10 +66,14 @@ namespace record {
         kPlayerState = 0x1,
         kPlayerController = 0x7,
         kStateHuman = 0,
-        kStateCpu = 1,
+        kStateCpu = 1
+#if TM_TEST_TELEMETRY
+        ,
         kTestMagic = 0x544D5243 // "TMRC"
+#endif
     };
 
+#if TM_TEST_TELEMETRY
     // Requests the harness writes into the test block (the menu actions).
     enum Request {
         kReqNone,
@@ -129,6 +134,7 @@ namespace record {
         kFlagMessage = 0x800,
         kFlagRecArmed = 0x1000
     };
+#endif
 
     struct SideState {
         int player;      // player number of this side's fighter, -1 if none
@@ -154,7 +160,9 @@ namespace record {
         virtual void released(const cpu::Owner& who);
     };
 
+#if TM_TEST_TELEMETRY
     static TestBlock s_test;
+#endif
     static SideState s_side[kSides];
     static RecordSource s_source[kSides];
     static StartState* s_start = NULL;
@@ -228,7 +236,9 @@ namespace record {
     enum { kNoTake = 0xFFFFFFFF };
     static int s_rewind = kRewindNone;
     static u32 s_rewindTarget = 0;
+#if TM_TEST_TELEMETRY
     static u32 s_rewindStart = 0; // OSGetTick at the press
+#endif
     static u32 s_logged[kSides];
     static u32 s_takeAt[kSides];
     static bool s_looped = false; // Loop restarted the inputs in this run
@@ -432,7 +442,9 @@ namespace record {
                 }
             }
             s_side[side].playSlot = pick;
+#if TM_TEST_TELEMETRY
             s_test.playSlot[side] = pick;
+#endif
         }
     }
 
@@ -767,7 +779,9 @@ namespace record {
         s.counter = side == kCpu && !takenOver && mode(kCpu) == kModePlayback;
         if (takenOver)
         {
+#if TM_TEST_TELEMETRY
             s_test.takeover[side] = s_t;
+#endif
         }
         else if (mode(side) == kModeReRecord && settings().recording.startOnFirstInput != 0)
         {
@@ -887,10 +901,12 @@ namespace record {
             // Training's pause stops the match but not every fighter's
             // controller update: nothing is recorded or advanced then (a
             // source keeps writing the frame it wrote last).
+#if TM_TEST_TELEMETRY
             if (side == kHmn)
             {
                 s_test.pausedCalls++;
             }
+#endif
             side = -1;
         }
         if (side >= 0 && (s_sidesRan & (1 << side)) != 0)
@@ -982,8 +998,10 @@ namespace record {
         }
         if (side == kHmn)
         {
+#if TM_TEST_TELEMETRY
             s_test.steps++;
             s_test.stepT = s_t;
+#endif
             if (!s.want)
             {
                 s_hmnFlick = game::wordAt(call->input, 0xC) & cpu::button::kFlickJump;
@@ -1162,7 +1180,9 @@ namespace record {
             s_t = 0;
             s_looped = true;
             resolveSlots(true);
+#if TM_TEST_TELEMETRY
             s_test.loops++;
+#endif
             TM_LOG("record: loop at frame %u\n", end);
         }
         if (allow)
@@ -1191,10 +1211,12 @@ namespace record {
         updateChances();
     }
 
+#if TM_TEST_TELEMETRY
     // The match's frame counter, +1 per game step (g_GameFrame +0x4, in the
     // GameGlobal heap; the address is not a symbol: measured, setup not
     // recorded; the savestate restores it). For the tests only.
     static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(0x901812A4);
+#endif
 
     // Each side's damage when the run started (`put` false), or that damage
     // given back (`put` true: a rewind's load rolled its random percent again).
@@ -1225,11 +1247,15 @@ namespace record {
     // A restore just happened (lite or savestate): the run starts again.
     static void restarted(const char* how)
     {
+#if TM_TEST_TELEMETRY
         s_test.startFrame = *kGameFrame;
+#endif
         resetRun();
         startDamages(false);
         resolveSlots();
+#if TM_TEST_TELEMETRY
         s_test.restores++;
+#endif
         bool any = playingMode(mode(kHmn)) || playingMode(mode(kCpu));
         s_holding = settings().recording.startPaused && any;
         TM_LOG("record: restored (%s%s), slots %d/%d%s\n", how, s_mirrored ? ", mirrored" : "",
@@ -1320,7 +1346,9 @@ namespace record {
         s_gen++;
         s_exact = exact;
         s_mirrored = false;
+#if TM_TEST_TELEMETRY
         s_test.startFrame = *kGameFrame;
+#endif
         resetRun();
         startDamages(false);
         resolveSlots();
@@ -1358,7 +1386,9 @@ namespace record {
             // of the positions: so is the recording. Its log holds this
             // frame's past; the next frame logged drops the rest.
             s_t = s_quick.t;
+#if TM_TEST_TELEMETRY
             s_test.startFrame = *kGameFrame - s_t;
+#endif
             s_restoreTimer = s_quick.restoreTimer;
             s_mirrored = s_quick.mirrored;
             s_looped = s_quick.looped;
@@ -1418,7 +1448,11 @@ namespace record {
         }
     }
 
+#if TM_TEST_TELEMETRY
     static void updateTest();
+#else
+    static inline void updateTest() {}
+#endif
 
     static void onSavestate(int slot, int event, bool passing, const char* why)
     {
@@ -1473,7 +1507,9 @@ namespace record {
             // The rewind is given up; the run goes on where it was.
             s_rewind = kRewindNone;
             s_restorePending = false;
+#if TM_TEST_TELEMETRY
             s_test.refused++;
+#endif
             TM_LOG("record: frame decrement refused (load: %s)\n", why);
         }
         else if (!passing)
@@ -1493,7 +1529,11 @@ namespace record {
         }
     }
 
+#if TM_TEST_TELEMETRY
     static void runRequest();
+#else
+    static inline void runRequest() {}
+#endif
 
     // An imported recording waiting for both fighters (see importStart).
     struct ImportStart {
@@ -1542,6 +1582,7 @@ namespace record {
         return !storageReady() && s_storageTries >= kStorageTries;
     }
 
+#if TM_TEST_TELEMETRY
     static void updateTest()
     {
         TestBlock& b = s_test;
@@ -1569,6 +1610,7 @@ namespace record {
             }
         }
     }
+#endif
 
     static void onGamePads(gfPadStatus* pads)
     {
@@ -1641,7 +1683,9 @@ namespace record {
         if (shouldHoldStartPaused(s_holding, r.startPaused != 0, live, ssBusy, releaseHold))
         {
             game::setFrozen(true);
+#if TM_TEST_TELEMETRY
             s_test.held++;
+#endif
         }
         else if (releaseHold)
         {
@@ -1730,7 +1774,9 @@ namespace record {
     {
         u32 left = s_rewindTarget - s_t;
         gfApplication* app = g_gfApplication;
+#if TM_TEST_TELEMETRY
         s_test.rewindPasses++;
+#endif
         if (left < 2 || !game::isRam(app))
         {
             return;
@@ -2116,17 +2162,21 @@ namespace record {
         {
             if (press)
             {
+#if TM_TEST_TELEMETRY
                 s_test.refused++;
+#endif
                 TM_LOG("record: frame decrement refused (%d)\n", why);
             }
             return false;
         }
         s_rewind = kRewindLoad;
         s_rewindTarget = s_t - 1;
+#if TM_TEST_TELEMETRY
         s_rewindStart = OSGetTick();
         s_test.rewinds++;
         s_test.rewindTarget = s_rewindTarget;
         s_test.rewindPasses = 0;
+#endif
         requestRestore("frame decrement");
         return true;
     }
@@ -2144,7 +2194,9 @@ namespace record {
         restartSides();
         s_holding = false;
         s_recArmed = false;
+#if TM_TEST_TELEMETRY
         s_test.startFrame = *kGameFrame;
+#endif
         s_rewind = kRewindReplay;
     }
 
@@ -2163,12 +2215,15 @@ namespace record {
             return kRewindRun;
         }
         s_rewind = kRewindNone;
+#if TM_TEST_TELEMETRY
         s_test.rewound++;
         s_test.rewindTicks = OSGetTick() - s_rewindStart;
+#endif
         TM_LOG("record: rewound to frame %u\n", s_rewindTarget);
         return kRewindHold;
     }
 
+#if TM_TEST_TELEMETRY
     static void runRequest()
     {
         u32 req = s_test.request;
@@ -2217,6 +2272,7 @@ namespace record {
         }
         s_test.result++;
     }
+#endif
 
     // ---- HUD ----
 
@@ -2289,8 +2345,10 @@ namespace record {
         {
             g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = false;
         }
+#if TM_TEST_TELEMETRY
         memset(&s_test, 0, sizeof(s_test));
         s_test.magic = kTestMagic;
+#endif
         for (int side = 0; side < kSides; side++)
         {
             SideState& s = s_side[side];
@@ -2333,7 +2391,11 @@ namespace record {
         iface->callbacks.fighterInput = onFighterInput;
         iface->callbacks.pads = onPads;
         s_active = true;
+#if TM_TEST_TELEMETRY
         TM_LOG("record: test block at %08x; start state %s\n", &s_test, s_start->name());
+#else
+        TM_LOG("record: start state %s\n", s_start->name());
+#endif
     }
 
     void detach()
@@ -2348,8 +2410,10 @@ namespace record {
         s_start->clear();
         storageFree();
         s_active = false;
+#if TM_TEST_TELEMETRY
         TM_LOG("record: detached after %u steps, %u restores, %u loops\n", s_test.steps, s_test.restores,
                s_test.loops);
+#endif
     }
 }
 }

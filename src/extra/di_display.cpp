@@ -94,7 +94,9 @@
 // wind, moving platforms, later hits.
 namespace tm {
 namespace extra {
+#if TM_TEST_TELEMETRY
     u8 g_diTrace = 0;
+#endif
 
     enum {
         kEnergyGravity = 0x58,
@@ -157,6 +159,7 @@ namespace extra {
         float liveX, liveY;
     };
 
+#if TM_TEST_TELEMETRY
     // RAM debug block for live Dolphin verification ("TMDP").
     struct DiPickerDebugBlock {
         u32 magic;        // 0x00 "TMDP"
@@ -168,6 +171,7 @@ namespace extra {
         float diX;        // 0x18
         float diY;        // 0x1C
     };
+#endif
 
     struct DiEnv {
         float threshold, sdi, asdi, decay;
@@ -180,14 +184,19 @@ namespace extra {
         float down, up, half, mid;
         float brake; // knockback lost per frame on the ground
         int frames;
-        bool ground, floor, trace;
+        bool ground, floor;
+#if TM_TEST_TELEMETRY
+        bool trace;
+#endif
     };
 
     struct DiNet {
         Trail trails[game::kMaxFighters];
         CStickTrack cstick[game::kMaxFighters];
         DiCompassState compass;
+#if TM_TEST_TELEMETRY
         DiPickerDebugBlock pickerDebug;
+#endif
         DiEnv env;
         DiBody body;
     };
@@ -625,6 +634,7 @@ namespace extra {
         d.y = y;
     }
 
+#if TM_TEST_TELEMETRY
     // Batches trace point lines ("di: %c %d %.3f %.3f\n" or with "+") using
     // integer fixed-point formatting so tracing a 70-150 frame arc does not
     // spend a full console frame in per-line OSReport / float formatting.
@@ -705,6 +715,7 @@ namespace extra {
         putCoord(y);
         data[len++] = '\n';
     }
+#endif
 
     // What follows a contact without a tech (rules above): the slide after
     // a landing (or from a grounded start) or the flight after a bounce,
@@ -719,8 +730,12 @@ namespace extra {
         s.x = c.x;
         s.y = c.y;
         int n = 0;
+#if TM_TEST_TELEMETRY
         TraceBuf tb;
         tb.init();
+#else
+        (void)tag;
+#endif
         if (c.land)
         {
             float b = body.brake;
@@ -743,12 +758,16 @@ namespace extra {
                 s.x += v;
                 n++;
                 dashTo(d, s.x, s.y);
+#if TM_TEST_TELEMETRY
                 if (d.draw && body.trace)
                 {
                     tb.addPoint(tag, true, c.frame + n, s.x, s.y);
                 }
+#endif
             }
+#if TM_TEST_TELEMETRY
             tb.flush();
+#endif
             return;
         }
         // Bounce (rules above): faster than Damage_Fly_Reflect_Speed into
@@ -790,13 +809,17 @@ namespace extra {
         for (int i = 0; i <= n; i++)
         {
             dashTo(d, s.x, s.y);
+#if TM_TEST_TELEMETRY
             if (d.draw && body.trace)
             {
                 tb.addPoint(tag, true, c.frame + i, s.x, s.y);
             }
+#endif
             step(s);
         }
+#if TM_TEST_TELEMETRY
         tb.flush();
+#endif
     }
 
     // The continuation from (x, y), dashed, two thirds of `width`.
@@ -834,8 +857,10 @@ namespace extra {
         }
         int end = firstContact(s, body.frames, c);
         int n = end != 0 ? end : body.frames;
+#if TM_TEST_TELEMETRY
         TraceBuf tb;
         tb.init();
+#endif
         gfx::lineBegin(GX_LINESTRIP, n + 2, width);
         gfx::vertex(body.x, body.y + lift, colour);
         gfx::vertex(s.x, s.y + lift, colourAt(s, colour));
@@ -848,23 +873,29 @@ namespace extra {
                 break;
             }
             gfx::vertex(s.x, s.y + lift, colourAt(s, colour));
+#if TM_TEST_TELEMETRY
             if (body.trace)
             {
                 tb.addPoint(tag, false, i, s.x, s.y);
             }
+#endif
         }
+#if TM_TEST_TELEMETRY
         tb.flush();
+#endif
         if (end == 0)
         {
             return;
         }
         drawFollow(s, c, body.frames - end, c.x, c.y, width, colour, tag);
         drawContact(c, lift);
+#if TM_TEST_TELEMETRY
         if (body.trace)
         {
             TM_LOG("di: %c %s %d %.3f %.3f normal %.3f %.3f speed %.3f %.3f\n", tag, c.land ? "lands" : "touches", end,
                    c.x, c.y, c.nx, c.ny, s.vx, s.vy);
         }
+#endif
     }
 
     // Alternating cyan and violet segments for smash DI shifts during hitlag.
@@ -1003,6 +1034,7 @@ namespace extra {
         bool own = hitlag > 0 && readStick(ref, partner, hitlag, st);
         float stageCenterX = (env.left + env.right) * 0.5f;
         float facing = s.vx >= 0.0f ? 1.0f : -1.0f;
+#if TM_TEST_TELEMETRY
         int player = ref.playerNo + (partner ? 4 : 0);
         body.trace = g_diTrace == player + 1;
         if (body.trace)
@@ -1010,6 +1042,7 @@ namespace extra {
             TM_LOG("di: P%d at %.3f %.3f hitlag %d hitstun %d speed %.4f %.4f stick %.3f %.3f\n", player + 1, s.x, s.y,
                    hitlag, hitstun, s.vx, s.vy, st.x, st.y);
         }
+#endif
         if (hitlag <= 0)
         {
             // Launched: the speeds already carry the DI.
@@ -1175,10 +1208,12 @@ namespace extra {
     {
         (void)m;
         (void)menuOpen;
+#if TM_TEST_TELEMETRY
         if (s_net != NULL)
         {
             s_net->pickerDebug.compassDrawn = 0;
         }
+#endif
     }
 
     static int atan2Deg360(float x, float y)
@@ -1372,12 +1407,14 @@ namespace extra {
         freeNetPtr(s_net);
         s_net = allocNetArray<DiNet>(1);
         diReset();
+#if TM_TEST_TELEMETRY
         if (s_net != NULL)
         {
             memset(&s_net->pickerDebug, 0, sizeof(s_net->pickerDebug));
             s_net->pickerDebug.magic = 0x544D4450u; // "TMDP"
         }
         g_diTrace = 0;
+#endif
         typedef bool (*RayFn)(Vec3f*, Vec3f*, Vec3f*, Vec3f*, bool, grCollision*, bool, u8);
         const u32* code = reinterpret_cast<const u32*>(static_cast<RayFn>(&stRayCheck));
         s_rays = true;
@@ -1385,11 +1422,18 @@ namespace extra {
         {
             s_rays = s_rays && (kRayWords[i] == 0 || code[i] == kRayWords[i]);
         }
+#if TM_TEST_TELEMETRY
         if (s_net != NULL)
         {
             TM_LOG("di: trace byte at %08x; picker block at %08x; stage rays %s\n", &g_diTrace, &s_net->pickerDebug,
                    s_rays ? "ok" : "not as expected: off");
         }
+#else
+        if (s_net != NULL)
+        {
+            TM_LOG("di: stage rays %s\n", s_rays ? "ok" : "not as expected: off");
+        }
+#endif
     }
 
     void diDetach()

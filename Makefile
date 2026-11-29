@@ -115,6 +115,15 @@ ifeq ($(PERF),1)
 BUILD   := build/perf
 STUB_BUDGET ?= 24576
 endif
+# TELEMETRY=1: compile test-only RAM debug/test telemetry blocks (default).
+# TELEMETRY=0: strip test-only telemetry blocks into build/release.
+TELEMETRY ?= 1
+ifeq ($(TELEMETRY),0)
+ifeq ($(PERF),1)
+$(error TELEMETRY=0 cannot be combined with PERF=1)
+endif
+BUILD   := build/release
+endif
 # STAGE4C=1: compile Stage 4C P+ challenges and character trainers into extra.
 STAGE4C ?= 1
 ifeq ($(STAGE4C),0)
@@ -217,6 +226,9 @@ CXXFLAGS += -DTM_STAGE4C=1
 endif
 ifeq ($(PERF),1)
 CXXFLAGS += -DTM_PERF=1
+endif
+ifeq ($(TELEMETRY),0)
+CXXFLAGS += -DTM_TEST_TELEMETRY=0
 endif
 # -r1: partial link (elf2rel resolves game symbols); -m: module entry point.
 LDFLAGS  := -lcf $(LCF) -r1 -fp hard -m _prolog -g -strip_partial -code_merging all,aggressive

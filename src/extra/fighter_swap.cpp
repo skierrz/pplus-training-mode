@@ -43,13 +43,16 @@
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 #include "shared/version.h"
 
 namespace tm {
 namespace extra {
     namespace {
         enum {
+#if TM_TEST_TELEMETRY
             kDebugMagic = 0x544D4653, // "TMFS"
+#endif
             // gmGlobalModeMelee + 0x98: four 0x5C-byte gmPlayerInitData structs.
             kModePlayers = 0x98,
             // gmSelCharData: +0x7 hasChoice, +0x8 icon words, +0xB8 players,
@@ -103,6 +106,7 @@ namespace extra {
             u8 wantColorFile;
         };
 
+#if TM_TEST_TELEMETRY
         // Compact RAM-inspectable telemetry block for live Dolphin tests ("TMFS").
         struct FighterSwapDebugBlock {
             u32 magic;            // +0x00 "TMFS"
@@ -124,12 +128,15 @@ namespace extra {
             u8 lastCpuColorFile;  // +0x1F last written CPU m_colorFileNo
         };
         TM_STATIC_ASSERT(sizeof(FighterSwapDebugBlock) == 0x20, tm_fighter_swap_debug_block_size);
+#endif
 
         struct FighterSwapNet {
             FighterSwapEntry roster[kFighterSwapCount];
             const char* rosterNames[kFighterSwapCount];
             PendingSlot pending[game::kMaxFighters];
+#if TM_TEST_TELEMETRY
             FighterSwapDebugBlock debug;
+#endif
             ui::pages::ScenarioMenuState savedScenarioMenu;
             u32 settleFrames;
             u32 waitFrames;
@@ -286,6 +293,7 @@ namespace extra {
             {
                 return;
             }
+#if TM_TEST_TELEMETRY
             if (side == 0)
             {
                 s_net->debug.p1MaxCostume = static_cast<u8>(maxIdx);
@@ -294,6 +302,7 @@ namespace extra {
             {
                 s_net->debug.cpuMaxCostume = static_cast<u8>(maxIdx);
             }
+#endif
             if (resetOnFighterChange && s_net->prevSelection[side] != 0xFF && s_net->prevSelection[side] != rosterIdx)
             {
                 costumeVal = 0;
@@ -316,8 +325,10 @@ namespace extra {
             int p1Slot = -1;
             int cpuSlot = -1;
             findTargetSlots(players, p1Slot, cpuSlot);
+#if TM_TEST_TELEMETRY
             net.debug.p1Slot = static_cast<s8>(p1Slot);
             net.debug.cpuSlot = static_cast<s8>(cpuSlot);
+#endif
             ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
             int slots[2] = {p1Slot, cpuSlot};
             u8* fighters[2] = {&st->p1Fighter, &st->cpuFighter};
@@ -368,11 +379,13 @@ namespace extra {
 
         void recordRefusal(u8 code, const char* why)
         {
+#if TM_TEST_TELEMETRY
             if (s_net != NULL)
             {
                 s_net->debug.refusalCount++;
                 s_net->debug.lastRefusal = code;
             }
+#endif
             TM_LOG("swap: refused: %s\n", why);
             storage::notice(storage::kNoticeError, "%s", refuseNoticeText(code));
             ui::menuSound(game::kSoundError);
@@ -443,15 +456,22 @@ namespace extra {
         net.prevSelection[0] = 0xFF;
         net.prevSelection[1] = 0xFF;
         initRoster(net);
+#if TM_TEST_TELEMETRY
         net.debug.magic = kDebugMagic;
         net.debug.scratchAddr = reinterpret_cast<u32>(ui::pages::fighterSwapMenuState());
         net.debug.costumeHelperOk = net.costumeHelperOk ? 1 : 0;
         net.debug.altCostumeOk = net.altCostumeOk ? 1 : 0;
         net.debug.p1Slot = -1;
         net.debug.cpuSlot = -1;
+#endif
         main::setFighterSwapLabels(net.rosterNames, kFighterSwapCount - 1);
+#if TM_TEST_TELEMETRY
         TM_LOG("swap: debug block %08x; costumes %s, alt %s\n", &net.debug, net.costumeHelperOk ? "ok" : "fallback",
                net.altCostumeOk ? "ok" : "off");
+#else
+        TM_LOG("swap: costumes %s, alt %s\n", net.costumeHelperOk ? "ok" : "fallback",
+               net.altCostumeOk ? "ok" : "off");
+#endif
     }
 
     void fighterSwapDetach()
@@ -475,15 +495,21 @@ namespace extra {
         }
         if (!net.swapInProgress)
         {
+#if TM_TEST_TELEMETRY
             net.debug.inProgress = 0;
+#endif
             return;
         }
+#if TM_TEST_TELEMETRY
         net.debug.inProgress = 1;
+#endif
         if (!match.running || !match.training)
         {
             net.swapInProgress = false;
             net.p1Swapped = false;
+#if TM_TEST_TELEMETRY
             net.debug.inProgress = 0;
+#endif
             return;
         }
         // Only advance swap completion tracking on simulated unpaused frames.
@@ -533,8 +559,10 @@ namespace extra {
             if (++net.settleFrames >= kSwapSettleFrames)
             {
                 net.swapInProgress = false;
+#if TM_TEST_TELEMETRY
                 net.debug.inProgress = 0;
                 net.debug.completedCount++;
+#endif
                 memset(net.pending, 0, sizeof(net.pending));
                 TM_LOG("swap: complete after %u frames\n", net.waitFrames);
                 if (net.hadActiveScenario)
@@ -556,7 +584,9 @@ namespace extra {
             if (net.waitFrames >= kSwapTimeoutFrames)
             {
                 net.swapInProgress = false;
+#if TM_TEST_TELEMETRY
                 net.debug.inProgress = 0;
+#endif
                 net.hadActiveScenario = false;
                 net.p1Swapped = false;
                 memset(net.pending, 0, sizeof(net.pending));
@@ -596,7 +626,9 @@ namespace extra {
             return;
         }
         FighterSwapNet& net = *s_net;
+#if TM_TEST_TELEMETRY
         FighterSwapDebugBlock& s_debug = net.debug;
+#endif
         PendingSlot* s_pending = net.pending;
         if (drillActive())
         {
@@ -624,8 +656,10 @@ namespace extra {
         int p1Slot = -1;
         int cpuSlot = -1;
         findTargetSlots(players, p1Slot, cpuSlot);
+#if TM_TEST_TELEMETRY
         s_debug.p1Slot = static_cast<s8>(p1Slot);
         s_debug.cpuSlot = static_cast<s8>(cpuSlot);
+#endif
         if (p1Slot < 0 && cpuSlot < 0)
         {
             recordRefusal(kRefuseState, "no active fighters");
@@ -693,7 +727,9 @@ namespace extra {
 
         if (!anyChange)
         {
+#if TM_TEST_TELEMETRY
             s_debug.lastRefusal = kRefuseNoChange;
+#endif
             TM_LOG("swap: no changes selected\n");
             lab::closeMenu();
             return;
@@ -785,6 +821,7 @@ namespace extra {
                 sel[kSelHasChoice] = 1;
             }
 
+#if TM_TEST_TELEMETRY
             if (p == p1Slot)
             {
                 s_debug.lastP1Kind = targetKinds[p];
@@ -795,6 +832,7 @@ namespace extra {
                 s_debug.lastCpuKind = targetKinds[p];
                 s_debug.lastCpuColorFile = targetColorFiles[p];
             }
+#endif
 
             TM_LOG("swap: P%d kind %u->%u costume %u (file %u, icon 0x%02x)\n", p + 1, oldKind, targetKinds[p],
                    targetCostumes[p], targetColorFiles[p], targetIcons[p]);
@@ -806,9 +844,11 @@ namespace extra {
         net.waitFrames = 0;
         net.lastGameFrame = game::frameCounter();
         net.synced = false;
+#if TM_TEST_TELEMETRY
         s_debug.inProgress = 1;
         s_debug.lastRefusal = kRefuseNone;
         s_debug.swapCount++;
+#endif
 
         // Close the lab menu cleanly so stLoaderPlayer begins the swap(s) at once.
         lab::closeMenu();

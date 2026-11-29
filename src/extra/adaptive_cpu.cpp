@@ -18,16 +18,20 @@
 #include "main/ui/style.h"
 #include "shared/log.h"
 #include "shared/math_util.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     enum {
+#if TM_TEST_TELEMETRY
         kAdaptiveDebugMagic = 0x544D4143, // "TMAC"
+#endif
         kNeutralBiasCooldown = 28
     };
 
     static const float kNeutralEngageRange = 65.0f;
 
+#if TM_TEST_TELEMETRY
     // RAM-inspectable telemetry block logged once at extra attach.
     struct AdaptiveDebugBlock {
         u32 magic;          // 0x00: kAdaptiveDebugMagic ("TMAC")
@@ -44,6 +48,7 @@ namespace extra {
         u32 biasTriggers;   // 0x2C: total adaptive bias activations
         u32 hudDraws;       // 0x30: Habit Readout HUD render calls
     };
+#endif
 
     struct AdaptiveNet {
         MovementTracker trackers[game::kMaxFighters];
@@ -54,7 +59,11 @@ namespace extra {
         u32 mixCounter[game::kMaxFighters];
         int primaryOpponent[game::kMaxFighters];
         int telemetryPlayer;
+        u32 biasAction;
+        u32 biasTriggers;
+#if TM_TEST_TELEMETRY
         AdaptiveDebugBlock debug;
+#endif
     };
 
     static AdaptiveNet* s_net = NULL;
@@ -90,8 +99,12 @@ namespace extra {
         }
         s_net->patterns.clearAll();
         s_net->telemetryPlayer = 0;
+        s_net->biasAction = 0;
+        s_net->biasTriggers = 0;
+#if TM_TEST_TELEMETRY
         memset(&s_net->debug, 0, sizeof(s_net->debug));
         s_net->debug.magic = kAdaptiveDebugMagic;
+#endif
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -106,7 +119,9 @@ namespace extra {
             return;
         }
         adaptiveCpuReset();
+#if TM_TEST_TELEMETRY
         TM_LOG("adaptive: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void adaptiveCpuDetach()
@@ -115,6 +130,7 @@ namespace extra {
         freeNetPtr(s_net);
     }
 
+#if TM_TEST_TELEMETRY
     static void updateDebugTelemetry(u8 mode)
     {
         if (s_net == NULL)
@@ -137,6 +153,7 @@ namespace extra {
         s_net->debug.p1ShieldProb = s_net->trackers[p].approxChance(kMovShield);
         s_net->debug.p1GrabProb = s_net->trackers[p].approxChance(kMovGrab);
     }
+#endif
 
     void adaptiveCpuFrame()
     {
@@ -147,7 +164,9 @@ namespace extra {
         u8 mode = main::settings().cpu.options.adaptiveMode;
         if (mode == cpu::kAdaptiveOff)
         {
+#if TM_TEST_TELEMETRY
             s_net->debug.mode = cpu::kAdaptiveOff;
+#endif
             return;
         }
 
@@ -188,7 +207,9 @@ namespace extra {
             s_net->telemetryPlayer = humanSlot;
         }
 
+#if TM_TEST_TELEMETRY
         bool telemetryDirty = (s_net->debug.mode != mode);
+#endif
 
         for (int i = 0; i < n; i++)
         {
@@ -263,16 +284,20 @@ namespace extra {
             s8 oppMov = opp >= 0 ? static_cast<s8>(s_net->trackers[opp].currentMov()) : static_cast<s8>(-1);
 
             s_net->trackers[p].updateData(yDist, xPosByte, xDistByte, ownAtk, ownShd, oppMov);
+#if TM_TEST_TELEMETRY
             if (p == s_net->telemetryPlayer)
             {
                 telemetryDirty = true;
             }
+#endif
         }
 
+#if TM_TEST_TELEMETRY
         if (telemetryDirty)
         {
             updateDebugTelemetry(mode);
         }
+#endif
     }
 
     int adaptiveCpuBias(int cpuPlayerNo, int list, bool inCounter, float opponentDist, bool commit)
@@ -294,9 +319,14 @@ namespace extra {
 
         u8 dom = s_net->patterns.dominantRps(opp);
         float conf = s_net->patterns.confidence(opp);
-        return selectAdaptiveAction(mode, dom, conf, list, inCounter, false, opponentDist, kNeutralEngageRange, commit,
-                                    s_net->mixCounter[cpuPlayerNo], s_net->neutralCooldown[cpuPlayerNo],
-                                    kNeutralBiasCooldown, s_net->debug.biasAction, s_net->debug.biasTriggers);
+        int chosen = selectAdaptiveAction(mode, dom, conf, list, inCounter, false, opponentDist, kNeutralEngageRange,
+                                          commit, s_net->mixCounter[cpuPlayerNo], s_net->neutralCooldown[cpuPlayerNo],
+                                          kNeutralBiasCooldown, s_net->biasAction, s_net->biasTriggers);
+#if TM_TEST_TELEMETRY
+        s_net->debug.biasAction = s_net->biasAction;
+        s_net->debug.biasTriggers = s_net->biasTriggers;
+#endif
+        return chosen;
     }
 
     void adaptiveCpuDraw(const game::MatchState& match)
@@ -314,8 +344,7 @@ namespace extra {
         ui::layout::Box b = hudRightCardBox(kHudCardAdaptive, wide);
 
         AdaptiveHudView v;
-        adaptiveBuildHudView(mode, s_net->patterns, s_net->telemetryPlayer, static_cast<u8>(s_net->debug.biasAction),
-                             v);
+        adaptiveBuildHudView(mode, s_net->patterns, s_net->telemetryPlayer, static_cast<u8>(s_net->biasAction), v);
 
         float x = b.x0;
         float y = b.y0;
@@ -387,7 +416,9 @@ namespace extra {
             strcpy(foot, "Ready");
         }
         drawShadowCapCenter(x + bw * 0.5f, y + 44.0f, foot, footCol, 8.2f, bw - 10.0f * xs);
+#if TM_TEST_TELEMETRY
         s_net->debug.hudDraws++;
+#endif
     }
 }
 }

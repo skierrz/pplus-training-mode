@@ -226,8 +226,10 @@ namespace extra {
     static FrameDataNet s_hostNet;
     static FrameDataNet* s_net = &s_hostNet;
 #endif
+#if TM_TEST_TELEMETRY
     static u32 s_walks = 0;
     u8 g_fdTrace = 0;
+#endif
 
     // ---- reading commands -------------------------------------------------
 
@@ -1209,6 +1211,7 @@ namespace extra {
             rec.flags &= ~kFdStatusDecides;
         }
         rec.flags |= kFdValid;
+#if TM_TEST_TELEMETRY
         s_walks++;
         if (g_fdTrace)
         {
@@ -1224,6 +1227,7 @@ namespace extra {
                        static_cast<int>(w.on * 100.0f), static_cast<int>(w.off * 100.0f));
             }
         }
+#endif
     }
 
     // ---- the fighter now --------------------------------------------------
@@ -1812,6 +1816,7 @@ namespace extra {
         return true;
     }
 
+#if TM_TEST_TELEMETRY
     // The whole-body collision state the hit module holds now (what the
     // Body Collision command sets): the body's hit group is the first of
     // the module's group array (+0x58, group at +0xC, its m_whole at +0x1C;
@@ -1862,6 +1867,7 @@ namespace extra {
                f2i(v.rate * 100.0f), v.length, v.hitlag, a.frames, a.how, a.certain, s->rec.flags,
                v.groups, t->cur.actionable, bodyWhole(v.modules), window, on, off);
     }
+#endif
 
     void frameDataFrame()
     {
@@ -1899,6 +1905,7 @@ namespace extra {
                 p.have = false;
             }
             predict(d, now);
+#if TM_TEST_TELEMETRY
             if (g_fdTrace)
             {
                 const game::Tracked* t = game::tracked(d);
@@ -1907,6 +1914,7 @@ namespace extra {
                     trace(t, t->fighter);
                 }
             }
+#endif
         }
     }
 
@@ -1930,9 +1938,11 @@ namespace extra {
         s_net = allocNetArray<FrameDataNet>(1);
 #endif
         frameDataReset();
+#if TM_TEST_TELEMETRY
         s_walks = 0;
         g_fdTrace = 0;
         TM_LOG("fd: trace byte at %08x, record %u bytes\n", &g_fdTrace, static_cast<u32>(sizeof(FrameRecord)));
+#endif
     }
 
     void frameDataDetach()

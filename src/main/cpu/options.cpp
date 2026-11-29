@@ -239,6 +239,7 @@ namespace cpu {
 
     // ---- cues and holds (cue.h) ---------------------------------------------------
 
+#if TM_TEST_TELEMETRY
     static void cueTest(int playerNo, s32 now)
     {
         if (s_aux == NULL)
@@ -274,6 +275,7 @@ namespace cpu {
         b.state = cueState(playerNo);
         b.start = cueStart(playerNo);
     }
+#endif
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -794,7 +796,9 @@ namespace cpu {
                 shieldHitRefreshed(v.status, v.hitlag, prevHitlag, v.shieldStun, prevShieldStun, prevStatus);
             bool newHit = handed || (havePrev && (damageLag || shieldLag || v.hitstun > prevHitstun) && !isGrabbed);
             Cue& q = s_aux->cues[who.playerNo & 3];
+#if TM_TEST_TELEMETRY
             cueTest(who.playerNo, now);
+#endif
 
             if (!v.air && v.hitstun == 0 && v.hitlag == 0)
             {
@@ -1485,10 +1489,12 @@ namespace cpu {
             clearAuxSlot(i);
         }
         memset(s_aux->cues, 0, sizeof(s_aux->cues));
+#if TM_TEST_TELEMETRY
         memset(&s_aux->cueTest, 0, sizeof(s_aux->cueTest));
         s_aux->cueTest.magic = kCueTestMagic;
         s_aux->cueTest.playerNo = -1;
         TM_LOG("cpu: cue test block at %08x\n", &s_aux->cueTest);
+#endif
         s_rng = game::frameCounter() | 1;
         advancedAttach();
         optionsSaved(0);

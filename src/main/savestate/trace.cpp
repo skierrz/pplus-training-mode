@@ -1,5 +1,6 @@
 #include "main/savestate/trace.h"
 
+#if TM_TEST_TELEMETRY
 #include <OS/OSTime.h>
 #include <cstdio>
 #include <ft/ft_entry.h>
@@ -138,3 +139,9 @@ namespace savestate {
     }
 }
 }
+#else
+namespace tm {
+namespace savestate {
+}
+}
+#endif

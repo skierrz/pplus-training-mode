@@ -2,7 +2,7 @@
 """Release readiness gate for Project+ Training Mode Mod (P+TMM).
 
 Runs and validates:
-  1. All 3 build configurations (Normal, PERF=1, STAGE4C=0):
+  1. All 4 build configurations (Normal, PERF=1, STAGE4C=0, TELEMETRY=0):
      - zero MWCC/MWLD compiler or linker warnings
      - stub, match, menu, extra, and load temp buffer footprints within budget
      - PERF=1 match headroom >= --min-perf-main-headroom (default 512 B)
@@ -28,6 +28,7 @@ CONFIGS = [
     ("Normal", [], os.path.join("build", "TrainingMode.rel")),
     ("PERF=1", ["PERF=1"], os.path.join("build", "perf", "TrainingMode.rel")),
     ("STAGE4C=0", ["STAGE4C=0"], os.path.join("build", "no-stage4c", "TrainingMode.rel")),
+    ("TELEMETRY=0", ["TELEMETRY=0"], os.path.join("build", "release", "TrainingMode.rel")),
 ]
 
 RE_STUB = re.compile(
@@ -333,7 +334,7 @@ def print_table(title, headers, rows):
 
 def main():
     ap = argparse.ArgumentParser(description="Verify release readiness for P+TMM.")
-    ap.add_argument("--clean", action="store_true", help="Run make clean before building all 3 configs.")
+    ap.add_argument("--clean", action="store_true", help="Run make clean before building all 4 configs.")
     ap.add_argument("--jobs", type=int, default=4, help="Parallel make jobs (default: 4).")
     ap.add_argument("--make", dest="make_cmd", default="", help="Override make executable path.")
     ap.add_argument(

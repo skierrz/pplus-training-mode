@@ -14,10 +14,12 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     namespace {
+#if TM_TEST_TELEMETRY
         enum {
             kDebugMagic = 0x544D5453u, // "TMTS"
             kDebugVersion = 1
@@ -37,9 +39,12 @@ namespace extra {
             u32 lastHandle;     // 0x1C
             s32 lastFrame;      // 0x20
         };
+#endif
 
         TechSparkleSlot s_slots[game::kMaxFighters];
+#if TM_TEST_TELEMETRY
         TechSparkleDebugBlock s_debug;
+#endif
         s32 s_prevFrame = kTsNoFrame;
 
         // Spawns a strictly non-looping (emitLife == 1) native ef_common burst
@@ -61,6 +66,7 @@ namespace extra {
             Vec3f rot(0.0f, 0.0f, 0.0f);
             Vec3f scl(scale, scale, scale);
             u32 handle = g_ecMgr->setEffect(efId, &pos, &rot, &scl);
+#if TM_TEST_TELEMETRY
             s_debug.lastPlayer = static_cast<s8>(p);
             s_debug.lastCue = cue;
             s_debug.lastEffectId = static_cast<u32>(efId);
@@ -74,6 +80,11 @@ namespace extra {
             {
                 s_debug.shorthopSparks++;
             }
+#else
+            (void)p;
+            (void)frame;
+            (void)handle;
+#endif
         }
 #pragma dont_inline on
         void resetAllSlots()
@@ -94,14 +105,18 @@ namespace extra {
 
     void techSparkleAttach()
     {
+#if TM_TEST_TELEMETRY
         memset(&s_debug, 0, sizeof(s_debug));
         s_debug.magic = kDebugMagic;
         s_debug.version = kDebugVersion;
         s_debug.lastPlayer = -1;
         s_debug.lastFrame = kTsNoFrame;
+#endif
         s_prevFrame = kTsNoFrame;
         resetAllSlots();
+#if TM_TEST_TELEMETRY
         TM_LOG("tech_sparkle: debug block at %08x\n", &s_debug);
+#endif
     }
 
     void techSparkleDetach()
@@ -119,8 +134,10 @@ namespace extra {
         const game::MatchState& match = game::matchState();
         u8 mode = main::settings().osd.techSparkle;
         s32 f = snap->frame;
+#if TM_TEST_TELEMETRY
         s_debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         s_debug.mode = mode;
+#endif
 
         if (!match.running || mode == main::kTechSparkleOff)
         {

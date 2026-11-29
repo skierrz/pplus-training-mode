@@ -15,12 +15,27 @@ namespace tm {
 namespace extra {
     namespace {
         struct TechTrackerNet {
+#if TM_TEST_TELEMETRY
             TechTrackerBlock block;
+#else
+            TechSlotStats slots[kTechTrackerMaxPlayers];
+#endif
             TechWatch watches[game::kMaxTracked];
+#if TM_TEST_TELEMETRY
             u32 resetCount;
+#endif
         };
 
         TechTrackerNet* s_net = NULL;
+
+        inline TechSlotStats* netSlots(TechTrackerNet& net)
+        {
+#if TM_TEST_TELEMETRY
+            return net.block.slots;
+#else
+            return net.slots;
+#endif
+        }
 
         void resetAll(bool countReset)
         {
@@ -32,6 +47,7 @@ namespace extra {
             {
                 techWatchReset(s_net->watches[i]);
             }
+#if TM_TEST_TELEMETRY
             if (countReset)
             {
                 s_net->resetCount++;
@@ -40,9 +56,14 @@ namespace extra {
             s_net->block.magic = kTechTrackerMagic;
             s_net->block.version = kTechTrackerVersion;
             s_net->block.resetCount = s_net->resetCount;
+#else
+            (void)countReset;
+            memset(s_net->slots, 0, sizeof(s_net->slots));
+#endif
+            TechSlotStats* slots = netSlots(*s_net);
             for (int p = 0; p < kTechTrackerMaxPlayers; p++)
             {
-                techSlotStatsReset(s_net->block.slots[p]);
+                techSlotStatsReset(slots[p]);
             }
         }
     }
@@ -56,7 +77,9 @@ namespace extra {
             return;
         }
         resetAll(false);
+#if TM_TEST_TELEMETRY
         TM_LOG("tech_tracker: debug block at %08x\n", &s_net->block);
+#endif
     }
 
     void techTrackerDetach()
@@ -82,7 +105,9 @@ namespace extra {
         {
             resetAll(true);
         }
+#if TM_TEST_TELEMETRY
         s_net->block.frame = static_cast<u32>(f >= 0 ? f : 0);
+#endif
 
         const bool postOsd = (ui::activeEffectiveOsdMask(main::settings()) & ui::kSugTechTracker) != 0u;
 
@@ -124,7 +149,7 @@ namespace extra {
             in.eventCount = copyMotionStatusEvents(*t, &in.events[0].status, kTechTrackerMaxEvents);
 
             const char* label = NULL;
-            TechSlotStats& stats = s_net->block.slots[t->playerNo];
+            TechSlotStats& stats = netSlots(*s_net)[t->playerNo];
             if (stepFighterTechDef(in, techId, def, s_net->watches[i], stats, label) && postOsd && label != NULL)
             {
                 osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
@@ -133,9 +158,11 @@ namespace extra {
         }
     }
 
+#if TM_TEST_TELEMETRY
     const TechTrackerBlock* techTrackerBlock()
     {
         return s_net != NULL ? &s_net->block : NULL;
     }
+#endif
 }
 }

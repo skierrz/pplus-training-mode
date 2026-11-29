@@ -1,5 +1,6 @@
 #include "main/cpu/script_source.h"
 
+#if TM_TEST_TELEMETRY
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <memory.h>
@@ -141,3 +142,9 @@ namespace cpu {
     }
 }
 }
+#else
+namespace tm {
+namespace cpu {
+}
+}
+#endif

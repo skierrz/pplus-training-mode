@@ -22,12 +22,15 @@
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
     namespace {
         enum {
+#if TM_TEST_TELEMETRY
             kDebugMagic = 0x544D4956u, // "TMIV"
+#endif
             kMaxCards = 2,
             kAiInputMain = 0x0C,
             kAiButtons = 0x0C,
@@ -37,6 +40,7 @@ namespace extra {
             kAiTrigR = 0x24
         };
 
+#if TM_TEST_TELEMETRY
         struct InputViewerDebugBlock {
             u32 magic;             // 0x00 "TMIV"
             u32 cardsDrawn;        // 0x04
@@ -52,6 +56,7 @@ namespace extra {
         };
 
         InputViewerDebugBlock* s_debug = NULL;
+#endif
 
         bool readFighterViewerPad(const game::FighterRef& ref, display::ViewerPad& out)
         {
@@ -415,6 +420,7 @@ namespace extra {
 
     void inputViewerAttach()
     {
+#if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
         s_debug = allocNetArray<InputViewerDebugBlock>(1);
         if (s_debug == NULL)
@@ -424,21 +430,26 @@ namespace extra {
         s_debug->magic = kDebugMagic;
         s_debug->overrideType = 0xFFu;
         TM_LOG("input_viewer: debug block at %08x\n", s_debug);
+#endif
     }
 
     void inputViewerDetach()
     {
+#if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
+#endif
     }
 
     void inputViewerDraw(const game::MatchState& match, bool menuOpen)
     {
+#if TM_TEST_TELEMETRY
         if (s_debug == NULL)
         {
             return;
         }
         InputViewerDebugBlock& dbg = *s_debug;
         dbg.cardsDrawn = 0;
+#endif
         u8 who = main::settings().display.inputViewer;
         if (!match.running || match.paused || menuOpen || who == display::kWhoNone)
         {
@@ -468,25 +479,33 @@ namespace extra {
                     }
                     display::ViewerPad pad;
                     readFighterViewerPad(refs[i], pad);
+#if TM_TEST_TELEMETRY
                     u8 type = (dbg.overrideType <= kViewerNunchuk) ? dbg.overrideType : pad.controllerType;
+#else
+                    u8 type = pad.controllerType;
+#endif
                     drawCard(hudViewerCardBox(slot, wide), refs[i].playerNo, wantCpu, showTag,
                              viewerLayoutForType(type), pad);
+#if TM_TEST_TELEMETRY
                     dbg.lastButtons[slot] = pad.buttons;
                     dbg.lastStickX[slot] = pad.sx;
                     dbg.lastStickY[slot] = pad.sy;
                     dbg.lastLTrig[slot] = pad.lTrig;
                     dbg.lastRTrig[slot] = pad.rTrig;
                     dbg.lastType[slot] = type;
+#endif
                     slot++;
                     break;
                 }
             }
         }
+#if TM_TEST_TELEMETRY
         dbg.cardsDrawn = static_cast<u32>(slot);
         if (slot > 0)
         {
             dbg.totalFramesDrawn++;
         }
+#endif
     }
 }
 }

@@ -55,7 +55,9 @@ namespace extra {
         };
 
         struct NetState {
+#if TM_TEST_TELEMETRY
             ChallengeDebugBlock debug;
+#endif
             ChallengeSlot slots[game::kMaxTracked];
             ChallengeFrame frames[game::kMaxTracked];
             u16 reactionRings[game::kMaxTracked * kReactionRingCap];
@@ -63,7 +65,9 @@ namespace extra {
             u32 guideDrawCalls;
             u32 tauntInterrupts;
             u32 preResetTauntMask;
+#if TM_TEST_TELEMETRY
             u32 resetCount;
+#endif
             u8 tauntGuardFrames;
             u8 floorhugGuardActive;
             u8 haveGeom;
@@ -71,6 +75,7 @@ namespace extra {
 
         NetState* s_net = NULL;
 
+#if TM_TEST_TELEMETRY
         ChallengeDebugSlot* debugSlotFor(const ChallengeSlot& slot)
         {
             return (!slot.partner && slot.playerNo >= 0 && slot.playerNo < kChallengeDebugSlots)
@@ -96,18 +101,23 @@ namespace extra {
             memcpy(&dp->rf, &slot.rf.out, sizeof(dp->rf));
             memcpy(&dp->snk, &slot.snk.out, sizeof(dp->snk));
         }
+#else
+        inline void mirrorSlot(const ChallengeSlot&, s32) {}
+#endif
 
         void resetSlot(int idx, bool full)
         {
             ChallengeSlot& slot = s_net->slots[idx];
             if (full)
             {
+#if TM_TEST_TELEMETRY
                 ChallengeDebugSlot* d = slot.active ? debugSlotFor(slot) : NULL;
                 if (d != NULL)
                 {
                     memset(d, 0, sizeof(*d));
                     d->playerNo = -1;
                 }
+#endif
                 memset(&slot, 0, sizeof(slot));
                 slot.playerNo = -1;
                 slot.ftKind = -1;
@@ -260,17 +270,23 @@ namespace extra {
         {
             return;
         }
+#if TM_TEST_TELEMETRY
         s_net->debug.magic = kChallengeDebugMagic;
         s_net->debug.version = kChallengeDebugVersion;
+#endif
         for (int i = 0; i < game::kMaxTracked; i++)
         {
+#if TM_TEST_TELEMETRY
             if (i < kChallengeDebugSlots)
             {
                 s_net->debug.slots[i].playerNo = -1;
             }
+#endif
             resetSlot(i, true);
         }
+#if TM_TEST_TELEMETRY
         TM_LOG("challenge4c: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void challengeBackendsDetach()
@@ -284,7 +300,9 @@ namespace extra {
         {
             return;
         }
+#if TM_TEST_TELEMETRY
         s_net->resetCount++;
+#endif
         u32 preResetTauntMask = 0u;
         for (int i = 0; i < game::kMaxTracked; i++)
         {
@@ -319,7 +337,9 @@ namespace extra {
                 mirrorSlot(s_net->slots[i], 0);
             }
         }
+#if TM_TEST_TELEMETRY
         s_net->debug.resetCount = s_net->resetCount;
+#endif
 
         // Only arm the taunt/AppealHi reset guard during Floorhug or when a
         // fighter was actually in taunt right before reset, so non-taunt
@@ -353,7 +373,9 @@ namespace extra {
         {
             challengeBackendsReset();
         }
+#if TM_TEST_TELEMETRY
         s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+#endif
 
         if (s_net->tauntGuardFrames > 0)
         {
@@ -553,9 +575,11 @@ namespace extra {
     u32 challengeRecoveryGuideDrawCalls() { return s_net != NULL ? s_net->guideDrawCalls : 0u; }
     u32 challengeTauntInterruptCount() { return s_net != NULL ? s_net->tauntInterrupts : 0u; }
 
+#if TM_TEST_TELEMETRY
     const ChallengeDebugBlock* challengeDebugBlock()
     {
         return s_net != NULL ? &s_net->debug : NULL;
     }
+#endif
 }
 }

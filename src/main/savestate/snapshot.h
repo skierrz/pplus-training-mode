@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/telemetry.h"
+
 // The savestate's memory snapshot: which memory makes up the match state
 // (the region set), copying it into a slot and back, and the checks that a
 // slot still belongs to the running match (docs/internals.md, "The
@@ -71,10 +73,12 @@ namespace savestate {
     // and bone positions) slightly different from one step per frame.
     void forgetStall();
 
+#if TM_TEST_TELEMETRY
     // For the trace: allocated blocks and bytes of every heap in the set,
     // and the fighters' instance heaps byte for byte, each folded into a hash.
     u32 usageHash();
     u32 fighterHeapHash();
+#endif
 
     // Checks the heap table holds the heaps the rules name; false disables
     // the feature for this match.

@@ -10,6 +10,7 @@
 #include "main/game/body.h"
 #include "main/game/tracker.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
@@ -17,11 +18,14 @@ namespace extra {
         FloatDjcSlot floatDjc[kHoverPsMaxSlots];
         PsSlot ps[kHoverPsMaxSlots];
         bool slotActive[kHoverPsMaxSlots];
+#if TM_TEST_TELEMETRY
         HoverPsDebugBlock debug;
+#endif
     };
 
     static HoverPsState* s_state = NULL;
 
+#if TM_TEST_TELEMETRY
     static void syncDebugSlot(int i, const game::Tracked* t, int ftKind, s16 motionKind)
     {
         HoverPsState* st = s_state;
@@ -73,6 +77,9 @@ namespace extra {
         memcpy(&d.lastPsWindowFrame, &ps.last.windowFrame, 6);
         d.lastPsEventFrame = ps.last.eventFrame;
     }
+#else
+    static inline void syncDebugSlot(int, const game::Tracked*, int, s16) {}
+#endif
 
     void hoverPsResetAll()
     {
@@ -87,6 +94,7 @@ namespace extra {
             psResetAll(st->ps[i]);
             st->slotActive[i] = false;
         }
+#if TM_TEST_TELEMETRY
         memset(&st->debug, 0, sizeof(st->debug));
         st->debug.magic = kHoverPsDebugMagic;
         st->debug.version = kHoverPsDebugVersion;
@@ -94,6 +102,7 @@ namespace extra {
         {
             syncDebugSlot(i, NULL, -1, -1);
         }
+#endif
     }
 
     void hoverPsResetTransient()
@@ -107,11 +116,15 @@ namespace extra {
         {
             floatDjcResetTransient(st->floatDjc[i]);
             psResetTransient(st->ps[i]);
+#if TM_TEST_TELEMETRY
             st->debug.slots[i].inFloat = 0;
             st->debug.slots[i].floatAerialActive = 0;
             st->debug.slots[i].guardArmed = 0;
+#endif
         }
+#if TM_TEST_TELEMETRY
         st->debug.resetCount++;
+#endif
     }
 
     void hoverPsAttach()
@@ -119,10 +132,12 @@ namespace extra {
         freeNetPtr(s_state);
         s_state = allocNetArray<HoverPsState>(1);
         hoverPsResetAll();
+#if TM_TEST_TELEMETRY
         if (s_state != NULL)
         {
             TM_LOG("hover_ps: debug block at %08x\n", &s_state->debug);
         }
+#endif
     }
 
     void hoverPsDetach()
@@ -144,7 +159,9 @@ namespace extra {
         {
             hoverPsResetTransient();
         }
+#if TM_TEST_TELEMETRY
         state->debug.frame = static_cast<u32>(frame >= 0 ? frame : 0);
+#endif
 
         const int limit = game::kMaxTracked < kHoverPsMaxSlots ? game::kMaxTracked : kHoverPsMaxSlots;
         for (int i = 0; i < limit; i++)
@@ -152,7 +169,11 @@ namespace extra {
             const ExtraSlotSnap& ss = snap->slots[i];
             if (!ss.valid)
             {
+#if TM_TEST_TELEMETRY
                 if (state->debug.slots[i].used != 0 || state->slotActive[i])
+#else
+                if (state->slotActive[i])
+#endif
                 {
                     floatDjcResetTransient(state->floatDjc[i]);
                     psResetTransient(state->ps[i]);

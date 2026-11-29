@@ -683,7 +683,11 @@ namespace savestate {
             return false;
         }
         game::HeapUsage usage;
+#if TM_TEST_TELEMETRY
         if (cls == kClassFighterInstance && !g_probe.rulesV3 && game::heapUsage(id, usage) && usage.allocated != 0)
+#else
+        if (cls == kClassFighterInstance && game::heapUsage(id, usage) && usage.allocated != 0)
+#endif
         {
             if (w != NULL)
             {
@@ -1499,6 +1503,7 @@ namespace savestate {
         return p;
     }
 
+#if TM_TEST_TELEMETRY
     u32 usageHash()
     {
         u32 h = 2166136261u;
@@ -1531,6 +1536,7 @@ namespace savestate {
         }
         return h;
     }
+#endif
 
 #ifdef TM_PERF
     // A counted loop of one instruction (bdnz) per pass.

@@ -3,6 +3,9 @@
 #include <types.h>
 
 #include "main/cpu/fighter_input.h"
+#include "shared/telemetry.h"
+
+#if TM_TEST_TELEMETRY
 
 // A scripted input source for the emulator tests (scripts/plugin_input.py):
 // the harness writes steps of controls into fixed-layout blocks in the
@@ -52,3 +55,4 @@ namespace cpu {
     void scriptClaim(const Owner& who);
 }
 }
+#endif

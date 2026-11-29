@@ -46,8 +46,10 @@ namespace extra {
 
         struct PPlusTechNet {
             SlotEngine engines[game::kMaxTracked];
+#if TM_TEST_TELEMETRY
             PPlusTechDebugBlock debug;
             u32 resetCount;
+#endif
         };
 
         PPlusTechNet* s_net = NULL;
@@ -102,6 +104,7 @@ namespace extra {
             floorhugReset(e.fh);
         }
 
+#if TM_TEST_TELEMETRY
         void clearDebugSlot(int playerNo)
         {
             if (s_net != NULL && playerNo >= 0 && playerNo < kPPlusTechDebugSlots)
@@ -109,6 +112,9 @@ namespace extra {
                 memset(&s_net->debug.slots[playerNo], 0, sizeof(s_net->debug.slots[playerNo]));
             }
         }
+#else
+        inline void clearDebugSlot(int) {}
+#endif
 
         void clearAllTransient(bool countReset)
         {
@@ -116,20 +122,27 @@ namespace extra {
             {
                 return;
             }
+#if TM_TEST_TELEMETRY
             if (countReset)
             {
                 s_net->resetCount++;
             }
+#else
+            (void)countReset;
+#endif
             for (int i = 0; i < game::kMaxTracked; i++)
             {
                 resetSlotEngine(s_net->engines[i]);
             }
+#if TM_TEST_TELEMETRY
             memset(&s_net->debug, 0, sizeof(s_net->debug));
             s_net->debug.magic = kPPlusTechDebugMagic;
             s_net->debug.version = kPPlusTechDebugVersion;
             s_net->debug.resetCount = s_net->resetCount;
+#endif
         }
 
+#if TM_TEST_TELEMETRY
         void mirrorToDebugSlot(int playerNo, const SlotEngine& e)
         {
             if (s_net == NULL || playerNo < 0 || playerNo >= kPPlusTechDebugSlots)
@@ -179,6 +192,9 @@ namespace extra {
             d.fhPad = 0;
             memcpy(&d.fhEffectiveAsdiX, &e.fh.last.effectiveAsdiX, 12);
         }
+#else
+        inline void mirrorToDebugSlot(int, const SlotEngine&) {}
+#endif
 
         void copyFaEvents(const game::Tracked& t, FaEvent* dst, int evN)
         {
@@ -206,7 +222,9 @@ namespace extra {
         if (s_net != NULL)
         {
             clearAllTransient(false);
+#if TM_TEST_TELEMETRY
             TM_LOG("pplus_tech: debug block at %08x\n", &s_net->debug);
+#endif
         }
     }
 
@@ -233,7 +251,9 @@ namespace extra {
         {
             clearAllTransient(true);
         }
+#if TM_TEST_TELEMETRY
         s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+#endif
 
         bool slotChanged[game::kMaxTracked];
         bool anySlotChanged = false;
@@ -515,9 +535,11 @@ namespace extra {
         return e != NULL ? &e->fh : NULL;
     }
 
+#if TM_TEST_TELEMETRY
     const PPlusTechDebugBlock* pplusTechDebugBlock()
     {
         return s_net != NULL ? &s_net->debug : NULL;
     }
+#endif
 }
 }

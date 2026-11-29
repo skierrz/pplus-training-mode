@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/telemetry.h"
+
 // Test aids for scripts/savestate_tests.py, driven by the emulator harness
 // through one block in this module's memory (its address is logged at
 // attach); nothing here runs unless the harness writes to it.
@@ -22,6 +24,7 @@ struct gfPadStatus;
 
 namespace tm {
 namespace savestate {
+#if TM_TEST_TELEMETRY
     struct Probe {
         u32 magic;                // 0x00 "TMSP"
         volatile u8 trace;        // 0x04 1: log a trace line per frame
@@ -49,5 +52,11 @@ namespace savestate {
     // At the top of the main loop, before the pads are read: port 1 holds
     // heldBits while heldPasses lasts.
     void heldPads(gfPadStatus* pads);
+#else
+    inline void traceTop(char) {}
+    inline bool parkTop() { return false; }
+    inline void probeReset() {}
+    inline void heldPads(gfPadStatus*) {}
+#endif
 }
 }
