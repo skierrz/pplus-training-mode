@@ -106,48 +106,7 @@ namespace pages {
         return olimarMenuState()->dpadMode == main::kOlimarDpadPresets;
     }
 
-#ifdef __MWERKS__
-    extern Page kOlimar = {"Olimar", NULL, 0, {0, 0, 0}};
-
-    void initOlimarPage(Option* buf)
-    {
-        static const u16 kStrs[5] = {
-            kPs_oli_kOlimarDpadMode, kPs_oli_kOlimarColor, kPs_oli_kOlimarMaturity,
-            kPs_oli_kOlimarStartSlot, kPs_oli_kOlimarPresets
-        };
-        static void (*const kCbs[6])() = {
-            NULL, olimarPullChanged, olimarScratchChanged, olimarAllMatChanged,
-            olimarColorMatChanged, olimarMoveLeadPressed
-        };
-        static bool (*const kGates[2])() = {NULL, olimarDpadPresets};
-        const u16 kPullOff = TM_FIELD(fighterMechanics.olimarPullAndWhistle);
-        static const RowSpec kSpecs[22] = {
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(dpadMode), TM_CHOICE_LO, 0, main::kOlimarDpadModeCount - 1, 0, 2, 0, 0},
-            {kKindToggle, kFlagBit, kPullOff, 0x01, 1, 1, 0xFF, 1, 0, 0},
-            {kKindToggle, kFlagBit, kPullOff, 0x02, 1, 1, 0xFF, 1, 0, 0},
-            {kKindToggle, kFlagBit, kPullOff, 0x04, 1, 1, 0xFF, 1, 0, 0},
-            {kKindToggle, kFlagBit, kPullOff, 0x08, 1, 1, 0xFF, 1, 0, 0},
-            {kKindToggle, kFlagBit, kPullOff, 0x10, 1, 1, 0xFF, 1, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(whistleColor), TM_CHOICE_LO, 0, main::kOlimarPikminCount - 1, 1, 2, 0, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xFF, 5, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(allMaturity), TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 3, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(colorMat) + 0, TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 4, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(colorMat) + 1, TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 4, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(colorMat) + 2, TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 4, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(colorMat) + 3, TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 4, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(colorMat) + 4, TM_CHOICE_LO, 0, main::kOlimarMaturityCount - 1, 2, 4, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(startSlot) + 0, TM_CHOICE_LO, 0, main::kOlimarStartSlotCount - 1, 3, 2, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(startSlot) + 1, TM_CHOICE_LO, 0, main::kOlimarStartSlotCount - 1, 3, 2, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(startSlot) + 2, TM_CHOICE_LO, 0, main::kOlimarStartSlotCount - 1, 3, 2, 0, 0},
-            {kKindChoice, kFlagScratch, TM_OLI_SCR(startSlot) + 3, TM_CHOICE_LO, 0, main::kOlimarStartSlotCount - 1, 3, 2, 0, 0},
-            {kKindChoice, kFlagScratch | kFlagHideWhenDisabled, TM_OLI_SCR(dpadPreset) + 0, TM_CHOICE_LO, 0, main::kOlimarPresetCount - 1, 4, 2, 1, 0},
-            {kKindChoice, kFlagScratch | kFlagHideWhenDisabled, TM_OLI_SCR(dpadPreset) + 1, TM_CHOICE_LO, 0, main::kOlimarPresetCount - 1, 4, 2, 1, 0},
-            {kKindChoice, kFlagScratch | kFlagHideWhenDisabled, TM_OLI_SCR(dpadPreset) + 2, TM_CHOICE_LO, 0, main::kOlimarPresetCount - 1, 4, 2, 1, 0},
-            {kKindChoice, kFlagScratch | kFlagHideWhenDisabled, TM_OLI_SCR(dpadPreset) + 3, TM_CHOICE_LO, 0, main::kOlimarPresetCount - 1, 4, 2, 1, 0}
-        };
-        fillPageRows(kOlimar, buf, 22, kSpecs, kPs_oli_names, kStrs, NULL, kCbs, kGates);
-    }
-#else
+#ifndef __MWERKS__
     TM_LABELS_BEGIN(kOlimarDpadMode) TM_L("Off") TM_L("B+D-Pad Pluck") TM_L("Lineup Presets") TM_LABELS_END
     TM_LABELS_BEGIN(kOlimarColor)
         TM_L("Default") TM_L("Red") TM_L("Yellow") TM_L("Blue") TM_L("White") TM_L("Purple")
@@ -205,8 +164,13 @@ namespace pages {
 #undef TM_OLI_BIT
 #undef TM_OLI_SCR_CHOICE
 #undef TM_OLI_PRESET_CHOICE
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kOlimarRowCount, olimar_row_count);
 
     extern const Page kOlimar = TM_PAGE("Olimar", kRows);
+#else
+#define TM_PAGE_GEN_OLIMAR
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_OLIMAR
 #endif
 #undef TM_OLI_SCR
 }

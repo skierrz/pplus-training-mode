@@ -87,56 +87,7 @@ namespace pages {
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
-#endif
 
-#ifdef __MWERKS__
-    extern Page kControls = {"Controls", NULL, 0, {0, 0, 0}};
-    extern Page kResetData = {"Reset Data", NULL, 0, {0, 0, 0}};
-
-    void initControlsPage(Option* buf)
-    {
-        clearResetDataConfirm();
-        static const u16 kStrs[9] = {
-            kPs_ctrl_kAdvanceButton, kPs_fmt_df, kPs_ctrl_kDecrementButton,
-            kPs_ctrl_kDpadUp, kPs_ctrl_kDpadDown, kPs_ctrl_kDpadLeft,
-            kPs_ctrl_kDpadRight, kPs_ctrl_kMenuButton, kPs_ctrl_kMenuStyle
-        };
-        static void (*const kCbs[5])() = {
-            NULL, game::codeMenuSync, resetSettingsOnlyPressed, resetBestsOnlyPressed, resetAllDataPressed
-        };
-        static const RowSpec kSpecs[11] = {
-            {kKindChoice, 0, TM_FIELD(controls.advanceButton), TM_CHOICE_LO, main::kAdvanceL, main::kAdvanceButtonCount - 1, 0, 0, 0, 0},
-            {kKindInt,    0, TM_FIELD(controls.advanceDelay), 5, 30, 60, 1, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.decrementButton), TM_CHOICE_LO, main::kDecrementNone, main::kDecrementButtonCount - 1, 2, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.dpadUp), TM_CHOICE_LO, main::kUpTaunt, 1, 3, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.dpadDown), TM_CHOICE_LO, main::kDownNone, 1, 4, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.dpadLeft), TM_CHOICE_LO, savestate::kLeftLoadState, 1, 5, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.dpadRight), TM_CHOICE_LO, savestate::kRightSaveState, 1, 6, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.startOpensMenu), TM_CHOICE_LO, main::kDefaultStartOpensMenu, 1, 7, 0, 0, 0},
-            {kKindToggle, 0, TM_FIELD(controls.allowCodeMenu), 0, 0, 1, 0xFF, 1, 0, 0},
-            {kKindChoice, 0, TM_FIELD(controls.menuStyle), TM_CHOICE_LO, main::kMenuStyleRail, main::kMenuStyleCount - 1, 8, 0, 0, 0},
-            {kKindMenu,   0, 0, 0, 0, P_RESET_DATA, 0xFF, 0, 0, 0}
-        };
-        fillPageRows(kControls, buf, 11, kSpecs, kPs_ctrl_names, kStrs, NULL, kCbs, NULL);
-        const char* nm = pageStr(kPs_ctrl_names);
-        for (int s = 0; s < 11; s++)
-        {
-            while (*nm++ != '\0') {}
-        }
-        Option* rbuf = buf + 11;
-        memset(rbuf, 0, sizeof(Option) * 3);
-        for (int i = 0; i < 3; i++)
-        {
-            rbuf[i].kind = kKindFunc;
-            rbuf[i].name = nm;
-            rbuf[i].data = s_resetDataLabels[i];
-            rbuf[i].onChange = kCbs[2 + i];
-            while (*nm++ != '\0') {}
-        }
-        kResetData.options = rbuf;
-        kResetData.count = 3;
-    }
-#else
     static const Option kRows[] = {
         TM_CHOICE_P("Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, NULL),
         TM_INT("Hold Repeat Delay", controls.advanceDelay, 5, 60, 30, "%df", NULL),
@@ -156,9 +107,14 @@ namespace pages {
         TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Personal Bests", s_resetDataLabels[1], resetBestsOnlyPressed, NULL),
         TM_ROW(ui::kKindFunc, 0, 0, 0, 0, 0, "Reset All P+TMM Data", s_resetDataLabels[2], resetAllDataPressed, NULL)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kResetRows) == kControlsRowCount, controls_row_count);
 
     extern const Page kControls = TM_PAGE("Controls", kRows);
     extern const Page kResetData = TM_PAGE("Reset Data", kResetRows);
+#else
+#define TM_PAGE_GEN_CONTROLS
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_CONTROLS
 #endif
 }
 }

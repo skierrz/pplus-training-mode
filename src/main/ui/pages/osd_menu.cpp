@@ -42,29 +42,6 @@ namespace pages {
         main::settings().osd.preset = main::kOsdPresetCustom;
     }
 
-    static const u16 kToggleOffsets[20] = {
-        TM_FIELD(osd.wavedash),
-        TM_FIELD(osd.lCancel),
-        TM_FIELD(osd.ledgedashInfo),
-        TM_FIELD(osd.actOos),
-        TM_FIELD(osd.frameAdvantage),
-        TM_FIELD(osd.frameAdvantageOnHit),
-        TM_FIELD(osd.dashback),
-        TM_FIELD(osd.powershield),
-        TM_FIELD(osd.actOoLag),
-        TM_FIELD(osd.actOoAirborne),
-        TM_FIELD(osd.actOoHitstun),
-        TM_FIELD(osd.jumpCancel),
-        TM_FIELD(osd.fastfall),
-        TM_FIELD(osd.boostGrab),
-        TM_FIELD(osd.sdi),
-        TM_FIELD(osd.lockoutTimers),
-        TM_FIELD(osd.comboCounter),
-        TM_FIELD(osd.grabBreakout),
-        TM_FIELD(osd.itemThrow),
-        TM_FIELD(cpu.options.techTrackerOsd)
-    };
-
     static u8& osdSaveSlot()
     {
         u8& slot = ui::menuScratch()[ui::kOsdSaveSlotScratchOffset];
@@ -158,73 +135,7 @@ namespace pages {
         return (eff & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) != 0u;
     }
 
-#ifdef __MWERKS__
-    extern Page kOsdMenu = {"OSDs", NULL, 0, {0, 0, 0}};
-    extern Page kOsdIndividual = {"Individual OSDs", NULL, 0, {0, 0, 0}};
-
-    void initOsdMenuPage(Option* buf)
-    {
-        static const u16 kStrs[6] = {
-            kPs_osd_kOsdPresets, kPs_osd_kOsdSaveTargets, kPs_osd_kPosition,
-            kPs_osd_kTimingMeter, kPs_osd_kTechSparkle, kPs_fmt_d
-        };
-        static const void* const kExtra[1] = {s_osdSaveLabel};
-        static void (*const kCbs[5])() = {
-            NULL, osdPresetChanged, osdSyncSaveLabel, osdSavePressed, lab::osdSettingsChanged
-        };
-        static bool (*const kGates[2])() = {NULL, main::extraLoaded};
-        static const RowSpec kSpecs[9] = {
-            {kKindChoice, 0, TM_FIELD(osd.preset), TM_CHOICE_LO, main::kOsdPresetAllOff, main::kOsdPresetCount - 1, 0, 1, 0, 0},
-            {kKindChoice, kFlagScratch, ui::kOsdSaveSlotScratchOffset, TM_CHOICE_LO, 0, main::kOsdCustomSlotCount - 1, 1, 2, 0, 0},
-            {kKindFunc,   0, 0, 0, 0, 0, 0xF0, 3, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.position), TM_CHOICE_LO, osd::kPositionSides, osd::kPositionCount - 1, 2, 4, 0, 0},
-            {kKindInt,    0, TM_FIELD(osd.maxMessages), 1, 4, osd::kPerPlayer, 5, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.timingMeter), TM_CHOICE_LO, main::kTimingMeterOff, main::kTimingMeterCount - 1, 3, 0, 1, 0},
-            {kKindChoice, 0, TM_FIELD(osd.techSparkle), TM_CHOICE_LO, main::kTechSparkleOff, main::kTechSparkleCount - 1, 4, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, 0xFF, 0, 1, 0},
-            {kKindMenu,   0, 0, 0, 0, P_OSD_INDIVIDUAL, 0xFF, 0, 0, 0}
-        };
-        fillPageRows(kOsdMenu, buf, 9, kSpecs, kPs_osd_names, kStrs, kExtra, kCbs, kGates);
-        const char* nm = pageStr(kPs_osd_names);
-        for (int s = 0; s < 9; s++)
-        {
-            while (*nm++ != '\0') {}
-        }
-        int dst = 9;
-        for (int i = 0; i < 20; i++)
-        {
-            if (i == 6)
-            {
-                Option& tol = buf[dst++];
-                tol.kind = kKindInt;
-                tol.flags = kFlagHideWhenDisabled;
-                tol.offset = TM_FIELD(osd.advantageTolerance);
-                tol.def = 1;
-                tol.max = 5;
-                tol.name = nm;
-                tol.data = pageStr(kPs_fmt_df);
-                tol.onChange = lab::osdSettingsChanged;
-                tol.enabled = advToleranceEnabled;
-                while (*nm++ != '\0') {}
-            }
-            Option& o = buf[dst++];
-            o.kind = kKindToggle;
-            o.offset = kToggleOffsets[i];
-            o.def = 0;
-            o.max = 1;
-            o.name = nm;
-            o.onChange = osdRowEdited;
-            if (i == 19)
-            {
-                o.enabled = main::extraLoaded;
-            }
-            while (*nm++ != '\0') {}
-        }
-        kOsdIndividual.options = buf + 9;
-        kOsdIndividual.count = 21;
-        osdSyncSaveLabel();
-    }
-#else
+#ifndef __MWERKS__
     static const Option kRows[] = {
         TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
                     osdPresetChanged),
@@ -270,9 +181,14 @@ namespace pages {
         TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "P+ Tech OSD", NULL, osdRowEdited,
                main::extraLoaded)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);
 
     extern const Page kOsdMenu = TM_PAGE("OSDs", kRows);
     extern const Page kOsdIndividual = TM_PAGE("Individual OSDs", kIndivRows);
+#else
+#define TM_PAGE_GEN_OSD_MENU
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_OSD_MENU
 #endif
 }
 }

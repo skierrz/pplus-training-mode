@@ -115,34 +115,34 @@ namespace pages {
     };
 
     // dataIdx: 0xFF = NULL; 0xF0..0xFE = extraData[dataIdx - 0xF0]; else pageStr(strOffs[dataIdx]).
-    void fillPageRows(Page& page, Option* buf, int count, const RowSpec* specs, u16 namesOff,
-                      const u16* strOffs, const void* const* extraData,
-                      void (*const* cbTbl)(), bool (*const* gateTbl)());
+    Option* fillPageRows(Page& page, Option* buf, int count, const RowSpec* specs, u16 namesOff,
+                         const u16* strOffs, const void* const* extraData,
+                         void (*const* cbTbl)(), bool (*const* gateTbl)());
     void pagesAttach();
     void pagesDetach();
-    void initCpuPages(Option* buf);
+    Option* initCpuPages(Option* buf);
     void detachCpuPages();
-    void initAdvancedCounterPage(Option* buf);
-    void initOverlayPages(Option* buf);
-    void initInfoPages(Option* buf);
-    void initStageCastPage(Option* buf);
+    Option* initAdvancedCounterPage(Option* buf);
+    Option* initOverlayPages(Option* buf);
+    Option* initInfoPages(Option* buf);
+    Option* initStageCastPage(Option* buf);
     void detachStageCastPage();
-    void initScenariosPage(Option* buf);
-    void initDisplayPages(Option* buf);
-    void initOsdMenuPage(Option* buf);
-    void initComboTrainerPages(Option* buf);
-    void initTechOptionsPage(Option* buf);
-    void initRecordingPage(Option* buf);
+    Option* initScenariosPage(Option* buf);
+    Option* initDisplayPages(Option* buf);
+    Option* initOsdMenuPage(Option* buf);
+    Option* initComboTrainerPages(Option* buf);
+    Option* initTechOptionsPage(Option* buf);
+    Option* initRecordingPage(Option* buf);
     void detachRecordingPage();
-    void initGeneralPage(Option* buf);
-    void initControlsPage(Option* buf);
-    void initThemePage(Option* buf);
-    void initAlterInputsPage(Option* buf);
+    Option* initGeneralPage(Option* buf);
+    Option* initControlsPage(Option* buf);
+    Option* initThemePage(Option* buf);
+    Option* initAlterInputsPage(Option* buf);
     void detachAlterInputsPage();
-    void initSlotManagementPage(Option* buf);
-    void initSlotChancesPages(Option* buf);
-    void initLedgedashHudPage(Option* buf);
-    void initOlimarPage(Option* buf);
+    Option* initSlotManagementPage(Option* buf);
+    Option* initSlotChancesPages(Option* buf);
+    Option* initLedgedashHudPage(Option* buf);
+    Option* initOlimarPage(Option* buf);
 #endif
 
     // Indexed by PageId (registry.cpp).

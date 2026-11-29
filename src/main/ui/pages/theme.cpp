@@ -41,28 +41,7 @@ namespace pages {
         TM_L("Off") TM_L("Deuteran") TM_L("Protan") TM_L("Tritan")
     TM_LABELS_END
     TM_LABELS_ASSERT(kColorblindLabels, main::kColorblindCount, tm_colorblind_labels_match);
-#endif
 
-#ifdef __MWERKS__
-    extern Page kTheme = {"Theme", NULL, 0, {0, 0, 0}};
-
-    void initThemePage(Option* buf)
-    {
-        static const u16 kStrs[6] = {
-            kPs_thm_kOsdBgLabels, kPs_thm_kOsdAlphaLabels, kPs_thm_kMenuAccentLabels,
-            kPs_thm_kInfoBgLabels, kPs_thm_kInfoAlphaLabels, kPs_thm_kColorblindLabels
-        };
-        static const RowSpec kSpecs[6] = {
-            {kKindChoice, 0, TM_FIELD(osd.bgColor), TM_CHOICE_LO, main::kOsdBgTeal, main::kOsdBgColorCount - 1, 0, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.bgAlpha), TM_CHOICE_LO, main::kDefaultOsdAlpha, main::kOsdAlphaMax, 1, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.menuAccent), TM_CHOICE_LO, main::kMenuAccentTeal, main::kMenuAccentCount - 1, 2, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.infoBgColor), TM_CHOICE_LO, main::kInfoBgDefault, main::kInfoBgColorCount - 1, 3, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.infoBgAlpha), TM_CHOICE_LO, main::kInfoAlphaDefault, main::kInfoAlphaCount - 1, 4, 0, 0, 0},
-            {kKindChoice, 0, TM_FIELD(osd.colorblindMode), TM_CHOICE_LO, main::kColorblindOff, main::kColorblindCount - 1, 5, 0, 0, 0}
-        };
-        fillPageRows(kTheme, buf, 6, kSpecs, kPs_thm_names, kStrs, NULL, NULL, NULL);
-    }
-#else
     static const Option kRows[] = {
         TM_CHOICE_P("OSD Background", osd.bgColor, kOsdBgLabels, main::kOsdBgColorCount, main::kOsdBgTeal, NULL),
         TM_CHOICE_P("OSD Opacity", osd.bgAlpha, kOsdAlphaLabels, main::kOsdAlphaMax + 1, main::kDefaultOsdAlpha, NULL),
@@ -71,8 +50,13 @@ namespace pages {
         TM_CHOICE_P("Info Opacity", osd.infoBgAlpha, kInfoAlphaLabels, main::kInfoAlphaCount, main::kInfoAlphaDefault, NULL),
         TM_CHOICE_P("Colorblind Mode", osd.colorblindMode, kColorblindLabels, main::kColorblindCount, main::kColorblindOff, NULL)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kThemeRowCount, theme_row_count);
 
     extern const Page kTheme = TM_PAGE("Theme", kRows);
+#else
+#define TM_PAGE_GEN_THEME
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_THEME
 #endif
 }
 }

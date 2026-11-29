@@ -45,72 +45,7 @@ namespace pages {
 
     static bool saveRow();
 
-#ifdef __MWERKS__
-    extern Page kRecording = {"Recording", NULL, 0, {0, 0, 0}};
-    extern Page kRecManage = {"Playback & Positions", NULL, 0, {0, 0, 0}};
-    static Option* s_recRows = NULL;
-
-    static bool saveRow()
-    {
-        if (s_recRows != NULL && pageStringsReady())
-        {
-            s_recRows[0].name = pageStr(record::positionsSaved() ? kPs_rec_restore : kPs_rec_save);
-        }
-        return true;
-    }
-
-    void initRecordingPage(Option* buf)
-    {
-        s_recRows = buf;
-        static const u16 kStrs[7] = {
-            kPs_rec_kHmnMode, kPs_rec_kSlot, kPs_rec_kCpuMode,
-            kPs_rec_kMirrored, kPs_rec_kCpuCounter, kPs_rec_kAutoRestore,
-            kPs_rec_kTakeover
-        };
-        static const void* const kExtra[1] = {record::g_deletePosLabel};
-        static void (*const kCbs[10])() = {
-            NULL, record::saveOrRestore, record::hmnModeChanged, record::slotChanged, record::cpuModeChanged,
-            record::mirroredChanged, record::resavePositions, record::prunePositions,
-            record::deletePositionsPressed, storage::exportRecording
-        };
-        static bool (*const kGates[8])() = {
-            NULL, saveRow, record::modeRowsAvailable, record::cpuRowsAvailable, record::mirrorRowAvailable,
-            record::loopRowsAvailable, record::positionsSaved, storage::exportAvailable
-        };
-        const u8 kH = kFlagHideWhenDisabled;
-        static const RowSpec kSpecs[18] = {
-            // P_RECORDING (0..8) - rows 1..8 stay visible greyed-out before Save Positions
-            {kKindFunc,   0,  0, 0, 0, 0, 0xFF, 1, 1, 0},
-            {kKindChoice, 0,  TM_FIELD(recording.hmnMode), TM_CHOICE_LO, 0, 3, 0, 2, 2, 0},
-            {kKindChoice, 0,  TM_FIELD(recording.hmnSlot), TM_CHOICE_LO, 1, 6, 1, 3, 2, 0},
-            {kKindChoice, 0,  TM_FIELD(recording.cpuMode), TM_CHOICE_LO, 0, 4, 2, 4, 3, 0},
-            {kKindChoice, 0,  TM_FIELD(recording.cpuSlot), TM_CHOICE_LO, 1, 6, 1, 3, 3, 0},
-            {kKindToggle, 0,  TM_FIELD(recording.loop), 0, 0, 1, 0xFF, 0, 5, 0},
-            {kKindChoice, 0,  TM_FIELD(recording.autoRestore), TM_CHOICE_LO, 0, 2, 5, 0, 5, 0},
-            {kKindMenu,   0,  0, 0, 0, P_SLOTS, 0xFF, 0, 6, 0},
-            {kKindMenu,   0,  0, 0, 0, P_REC_MANAGE, 0xFF, 0, 6, 0},
-            // P_REC_MANAGE (9..17)
-            {kKindChoice, kH, TM_FIELD(recording.mirrored), TM_CHOICE_LO, 0, 2, 3, 5, 4, 0},
-            {kKindChoice, kH, TM_FIELD(recording.cpuCounter), TM_CHOICE_LO, 1, 4, 4, 0, 3, 0},
-            {kKindToggle, kH, TM_FIELD(recording.startPaused), 0, 0, 1, 0xFF, 0, 6, 0},
-            {kKindChoice, kH, TM_FIELD(recording.takeover), TM_CHOICE_LO, 0, 2, 6, 0, 6, 0},
-            {kKindToggle, kH, TM_FIELD(recording.startOnFirstInput), 0, 0, 1, 0xFF, 0, 6, 0},
-            {kKindFunc,   kH, 0, 0, 0, 0, 0xFF, 6, 6, 0},
-            {kKindFunc,   kH, 0, 0, 0, 0, 0xFF, 7, 6, 0},
-            {kKindFunc,   kH, 0, 0, 0, 0, 0xF0, 8, 6, 0},
-            {kKindFunc,   kH, 0, 0, 0, 0, 0xFF, 9, 7, 0}
-        };
-        fillPageRows(kRecording, buf, 18, kSpecs, kPs_rec_names, kStrs, kExtra, kCbs, kGates);
-        kRecording.count = 9;
-        kRecManage.options = buf + 9;
-        kRecManage.count = 9;
-    }
-
-    void detachRecordingPage()
-    {
-        s_recRows = NULL;
-    }
-#else
+#ifndef __MWERKS__
     // Non-const so row 0 switches between Save Positions and Restore Positions.
     static Option kRows[] = {
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Positions", NULL, record::saveOrRestore, saveRow),
@@ -137,6 +72,7 @@ namespace pages {
                record::g_deletePosLabel, record::deletePositionsPressed, record::positionsSaved),
         TM_REC_FUNC("Export Recording", storage::exportRecording, storage::exportAvailable)
     };
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kManageRows) == kRecordingRowCount, recording_row_count);
 
     static bool saveRow()
     {
@@ -146,6 +82,26 @@ namespace pages {
 
     extern const Page kRecording = TM_PAGE("Recording", kRows);
     extern const Page kRecManage = TM_PAGE("Playback & Positions", kManageRows);
+#else
+    static Option* s_recRows = NULL;
+
+    static bool saveRow()
+    {
+        if (s_recRows != NULL && pageStringsReady())
+        {
+            s_recRows[0].name = pageStr(record::positionsSaved() ? kPs_rec_restore : kPs_rec_save);
+        }
+        return true;
+    }
+
+#define TM_PAGE_GEN_RECORDING
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_RECORDING
+
+    void detachRecordingPage()
+    {
+        s_recRows = NULL;
+    }
 #endif
 }
 }

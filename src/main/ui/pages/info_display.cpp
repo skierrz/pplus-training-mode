@@ -72,44 +72,7 @@ namespace pages {
         return infoHasRows(main::kSideCpu);
     }
 
-#ifdef __MWERKS__
-    extern Page kHmnInfo = {"P1 Info Display", NULL, 0, {0, 0, 0}};
-    extern Page kCpuInfo = {"CPU Info Display", NULL, 0, {0, 0, 0}};
-
-    void initInfoPages(Option* buf)
-    {
-        const char* nm = pageStr(kPs_info_names);
-        const char* presets = pageStr(kPs_info_kPresets);
-        const char* sizes = pageStr(kPs_info_kSizes);
-        const char* vals = pageStr(kPs_info_kValues);
-        const u16 delta = static_cast<u16>(TM_FIELD(info[1]) - TM_FIELD(info[0]));
-        for (int i = 0; i < 10; i++)
-        {
-            Option& h = buf[i];
-            h.kind = kKindChoice;
-            h.flags = 0;
-            h.offset = i == 0 ? TM_FIELD(info[0].preset)
-                              : (i == 1 ? TM_FIELD(info[0].size) : static_cast<u16>(TM_FIELD(info[0].rows[0]) + (i - 2)));
-            h.min = TM_CHOICE_LO;
-            h.def = i == 1 ? main::kInfoMedium : 0;
-            h.max = i == 0 ? (kInfoPresetCount - 1) : (i == 1 ? (main::kInfoSizeCount - 1) : (kInfoValueCount - 1));
-            h.name = nm;
-            h.data = i == 0 ? presets : (i == 1 ? sizes : vals);
-            h.onChange = i == 0 ? hmnPreset : (i >= 2 ? hmnRowEdited : NULL);
-            h.enabled = i == 1 ? hmnHasRows : NULL;
-            Option& c = buf[10 + i];
-            c = h;
-            c.offset = static_cast<u16>(h.offset + delta);
-            c.onChange = i == 0 ? cpuPreset : (i >= 2 ? cpuRowEdited : NULL);
-            c.enabled = i == 1 ? cpuHasRows : NULL;
-            while (*nm++ != '\0') {}
-        }
-        kHmnInfo.options = buf;
-        kHmnInfo.count = 10;
-        kCpuInfo.options = buf + 10;
-        kCpuInfo.count = 10;
-    }
-#else
+#ifndef __MWERKS__
 #define TM_INFO_ROW(side, n, name, onEdit) TM_CHOICE_P(name, info[side].rows[n], kValues, kInfoValueCount, kInfoNone, onEdit)
 #define TM_INFO_PAGE(side, onPreset, onEdit, hasRows)                                                         \
     TM_CHOICE_P("Preset", info[side].preset, kPresets, kInfoPresetCount, kInfoPresetNone, onPreset),          \
@@ -122,12 +85,17 @@ namespace pages {
 
     static const Option kHmnRows[] = {TM_INFO_PAGE(0, hmnPreset, hmnRowEdited, hmnHasRows)};
     static const Option kCpuRows[] = {TM_INFO_PAGE(1, cpuPreset, cpuRowEdited, cpuHasRows)};
+    TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kInfoRowCount, info_row_count);
 
     extern const Page kHmnInfo = TM_PAGE("P1 Info Display", kHmnRows);
     extern const Page kCpuInfo = TM_PAGE("CPU Info Display", kCpuRows);
-#endif
 #undef TM_INFO_PAGE
 #undef TM_INFO_ROW
+#else
+#define TM_PAGE_GEN_INFO_DISPLAY
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_INFO_DISPLAY
+#endif
 }
 
     // Linked in extra (main/ui/info_display.cpp); keep exported from match.
