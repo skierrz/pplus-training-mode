@@ -226,7 +226,10 @@ def check_host_tests(make_cmd, env, host_dump):
 
 
 def check_generators(env):
-    scripts = sorted(glob.glob(os.path.join(REPO_ROOT, "scripts", "gen_*.py")))
+    scripts = sorted(
+        sp for sp in glob.glob(os.path.join(REPO_ROOT, "scripts", "gen_*.py"))
+        if os.path.basename(sp) != "gen_codec.py"
+    )
     if not scripts:
         return False, [("generators", "FAIL", "no scripts/gen_*.py found")]
     all_ok = True

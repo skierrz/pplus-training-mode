@@ -9,7 +9,8 @@
 # Training's character select. See docs/building.md.
 #
 # Targets:
-#   make          build build/TrainingMode.rel (stub + modules + table)
+#   make          check generated tables and build build/TrainingMode.rel
+#   make check-gen verify generated compressed tables are up to date
 #   make clean    remove build/
 #   make tools    populate tools/ (MWCC 4.2 + elf2rel), see scripts/fetch-tools.sh
 #   make negative build the deliberately broken plugin files test-reject uses,
@@ -88,14 +89,6 @@
 #                     fit today are listed in tests/host/tests/test_text_fit.cpp
 #                     (HOST_ARGS="--only text_fit --log" prints each with its numbers)
 #
-# `make EXPERIMENTS=1 ...` builds into build/experiments with the code under
-# src/*/experiments/ (measurements only; never in a normal build).
-# `make EXPERIMENTS=1 PAD_KIB=n ...` also pads the main module with n KiB of
-# filler (into build/experiments-padn) to test loading at that size, and
-# ANY_MATCH=1 loads it for every offline match, not only Training ones.
-# EXTRA_PAD_KIB=n adds n KiB of zero-filled storage to the extra module, and
-# EXTRA_HEAP=id (a g_HeapInfos index, e.g. 56 for OverlayFighter4) loads it
-# into that heap instead of AssistFigureResource.
 # `make PERF=1 ...` builds into build/perf with the time measurements of
 # src/shared/perf.h; `make PERF=1 test-perf` plays the scenarios of
 # scripts/perf_tests.py and prints the times (PERF_ARGS, e.g. "--only idle").
@@ -113,34 +106,13 @@ STUB_ID := 21581
 MAIN_ID := 21582
 MENU_ID := 21583
 EXTRA_ID := 21584
-EXPERIMENTS ?= 0
-PAD_KIB ?= 0
-ANY_MATCH ?= 0
-EXTRA_PAD_KIB ?= 0
-EXTRA_HEAP ?=
-ifeq ($(EXPERIMENTS),1)
-BUILD   := build/experiments$(if $(filter-out 0,$(PAD_KIB)),-pad$(PAD_KIB))$(if $(filter 1,$(ANY_MATCH)),-any)$(if \
-           $(filter-out 0,$(EXTRA_PAD_KIB)),-xpad$(EXTRA_PAD_KIB))$(if $(EXTRA_HEAP),-xheap$(EXTRA_HEAP))
-else
 BUILD   := build
-ifneq ($(PAD_KIB)$(ANY_MATCH)$(EXTRA_PAD_KIB)$(EXTRA_HEAP),000)
-$(error PAD_KIB, ANY_MATCH, EXTRA_PAD_KIB and EXTRA_HEAP need EXPERIMENTS=1)
-endif
-endif
 # PERF=1: the time measurements of src/shared/perf.h (into build/perf);
 # make PERF=1 test-perf runs them (scripts/perf_tests.py).
 PERF ?= 0
 ifeq ($(PERF),1)
-ifeq ($(EXPERIMENTS),1)
-$(error PERF=1 and EXPERIMENTS=1 build into different folders; use one)
-endif
 BUILD   := build/perf
 STUB_BUDGET ?= 24576
-endif
-# EXTRA_PROOF=1: the extra module also draws its log line in the match.
-EXTRA_PROOF ?= 0
-ifeq ($(EXTRA_PROOF),1)
-BUILD   := $(BUILD)/proof
 endif
 # STAGE4C=1: compile Stage 4C P+ challenges and character trainers into extra.
 STAGE4C ?= 1
@@ -160,14 +132,9 @@ PYTHON  ?= py -3
 # block the stub keeps for the main module. The number is the largest block that passed the
 # stress tests in its heap (Training with 1 and 3 CPUs, items, and 2- and
 # 4-player Versus through the results screen).
-ifeq ($(EXPERIMENTS),1)
-# Measurement code (module-load log) lives in the stub too.
-STUB_BUDGET ?= 24576
-else
 # With Project+ 3.2.1's stock plugins loaded the heap has about 50 KiB free
 # before the stub; 20 KiB leaves room for other plugins.
 STUB_BUDGET ?= 20480
-endif
 MAIN_BUDGET ?= 292832
 # The menu module (its block, as above), loaded for Training's character
 # select into OverlayMenu (293,728 bytes free on CSS; match is not loaded).
@@ -209,10 +176,6 @@ EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS),$(sort $(call rwildcard,src/extra
 ifneq ($(STAGE4C),1)
 EXTRA_SRCS  := $(filter-out src/extra/challenge_backends.cpp,$(EXTRA_SRCS))
 endif
-ifneq ($(EXPERIMENTS),1)
-STUB_SRCS := $(filter-out src/stub/experiments/%,$(STUB_SRCS))
-MAIN_SRCS := $(filter-out src/main/experiments/%,$(MAIN_SRCS))
-endif
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),
 # so objects mirror the tree under $(BUILD)/stub/ and $(BUILD)/main/.
 STUB_OBJS := $(patsubst src/%.cpp,$(BUILD)/stub/%.o,$(STUB_SRCS))
@@ -248,18 +211,6 @@ CFLAGS   := -msgstyle gcc -Cpp_exceptions off -proc gekko -nostdinc \
             -opt level=4,space,peephole,nostrength \
             -inline auto -fp hard -enum int -sdata 0 -sdata2 0 -func_align 4
 CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID)
-ifeq ($(EXPERIMENTS),1)
-CXXFLAGS += -DTM_EXPERIMENTS=1 -DTM_PAD_BYTES=$(PAD_KIB)*1024 -DTM_EXTRA_PAD_BYTES=$(EXTRA_PAD_KIB)*1024
-ifneq ($(EXTRA_HEAP),)
-CXXFLAGS += -DTM_EXTRA_HEAP=$(EXTRA_HEAP)
-endif
-ifeq ($(ANY_MATCH),1)
-CXXFLAGS += -DTM_LOAD_ANY_MATCH=1
-endif
-endif
-ifeq ($(EXTRA_PROOF),1)
-CXXFLAGS += -DTM_EXTRA_PROOF=1
-endif
 ifeq ($(STAGE4C),1)
 CXXFLAGS += -DTM_STAGE4C=1
 endif
@@ -288,13 +239,18 @@ else
 Q := @
 endif
 
-.PHONY: all clean tools negative sd-folder install run test-load test-match test-stress \
+.PHONY: all check-gen clean tools negative sd-folder install run test-load test-match test-stress \
         test-reject test-lab test-displays test-osds test-drills test-cpu test-recovery-combo test-stage3f test-scenarios \
         test-display test-controls test-di test-frames test-savestate test-record test-storage \
         test-card test-extra-heaps test-fighter-sets test-fighter-sets-no-extra test-fighter-swap test-big-file test-sounds test-rng test-fighter-mechanics test-stage-options test-stage3d test-stage5d test-stage4a-core test-stage4a-hover-ps test-stage4a-pplus-tech test-stage4c test-grab-visualizer test-psa-inspector test-hud-theme-meter test-match-hud test-code-menu test-boot test-harness test-perf test-wii-strict test-torture match-baseline \
         match-compare check-host verify-release
 
-all: $(BUILT_REL)
+GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py
+
+all: check-gen $(BUILT_REL)
+
+check-gen:
+	$(Q)for s in $(GEN_SCRIPTS); do $(PYTHON) $$s --check || exit 1; done
 
 MODULES := --module match:$(MAIN_ID):$(MAIN_REL) --module menu:$(MENU_ID):$(MENU_REL) \
            --module extra:$(EXTRA_ID):$(EXTRA_REL)
@@ -527,7 +483,6 @@ test-record: install
 	$(Q)$(EMU) test-record $(REL) $(RECORD_ARGS)
 
 # EXTRA_HEAPS_ARGS, e.g. EXTRA_HEAPS_ARGS="--stages 0,4,14 --victims ice_climbers,mario".
-# Use EXPERIMENTS=1 for the log of every module the game loads.
 test-extra-heaps: install
 	$(Q)$(EMU) test-extra-heaps $(REL) $(EXTRA_HEAPS_ARGS)
 

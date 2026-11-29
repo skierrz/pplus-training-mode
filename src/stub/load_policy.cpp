@@ -18,11 +18,7 @@ namespace policy {
     // and opted-in local offline Versus when Assist Trophies are off (2P-4P).
     // When Assist Trophies are on in local offline Versus, load match only so
     // Brawl keeps AssistFigureResource free for Assist Trophy preloads.
-#ifdef TM_EXTRA_HEAP
-    static const Heaps::HeapType kExtraHeap = static_cast<Heaps::HeapType>(TM_EXTRA_HEAP);
-#else
     static const Heaps::HeapType kExtraHeap = Heaps::AssistFigureResource;
-#endif
 
     // P+ 3.2.1 ground-truth addresses for Netplay, Replay, items, and players:
     //  - 0x80550000: MultiGCT filename pointer ("BOOST.GCT" offline in
@@ -73,11 +69,7 @@ namespace policy {
                 || *reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop
                 || *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
             {
-#ifdef TM_LOAD_ANY_MATCH
-                return kPlanMatchOnly;
-#else
                 return kPlanNone;
-#endif
             }
             bool assistEnabled =
                 mode[kItemFrequencyOffset] != 0 && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;

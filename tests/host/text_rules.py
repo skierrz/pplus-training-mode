@@ -27,7 +27,13 @@ were looked at again and the checksum was updated.
 import itertools
 import os
 import re
+import sys
 
+_SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gen_codec import decode_huff_lzss
 from text_scan import conversions, render, widest_number
 
 # ---- the font and the menu's look (src/main/ui/style.h) -----------------------
@@ -80,7 +86,6 @@ LOG_CALLS_IN = {}
 NOT_DRAWN_FILES = [
     (r"stub/", "the stub draws nothing"),
     (r".*/rel\.cpp$", "module entry"),
-    (r".*/experiments/", "measurement code, never in a normal build"),
     (r"main/savestate/snapshot\.cpp$", "heap names and results for the log"),
     (r"main/savestate/trace\.cpp$", "log lines"),
     (r"main/record/start_state\.cpp$", "reasons for the log"),
@@ -93,8 +98,7 @@ NOT_DRAWN_FILES = [
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
     (r"extra/frame_data\.cpp$", None),  # its osd::post calls are handled; the rest are log reasons
     (r"shared/", "names for the log"),
-    # The proof line of `make EXTRA_PROOF=1`.
-    (r"extra/module\.cpp$", "only drawn in an EXTRA_PROOF build"),
+    (r"extra/module\.cpp$", "describe() formats the frame-120 log line only"),
     (r"extra/di_display\.cpp$", "a text of the game it looks for"),
     (r"extra/stage_options\.cpp$", "stage module and bone names matched in RAM"),
     (r"extra/fighter_swap\.cpp$", "swap refusal reasons for the log"),
@@ -227,49 +231,15 @@ NUMBERS = {
 # the argument's text) -> the words, or a callable (sources) -> words.
 
 
-def _decode_lz77_ascii(comp):
-    out = bytearray()
-    i = 0
-    n = len(comp)
-    while i < n:
-        b = comp[i]
-        i += 1
-        if (b & 0x80) == 0:
-            out.append(b)
-        elif (b & 0x40) == 0:
-            ln = ((b >> 3) & 7) + 3
-            dist = (((b & 7) << 8) | comp[i]) + 1
-            i += 1
-            for _ in range(ln):
-                out.append(out[-dist])
-        else:
-            ln = (b & 0x3F) + 3
-            dist = ((comp[i] << 8) | comp[i + 1]) + 1
-            i += 2
-            for _ in range(ln):
-                out.append(out[-dist])
-    return bytes(out)
-
-
 def status_names(sources):
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     src_path = os.path.join(repo_root, "src", "main", "game", "status_names.cpp")
     text = open(src_path, "r", encoding="utf-8").read()
     m_comp = re.search(r"kNamesComp\[[^\]]*\]\s*=\s*\{([^}]+)\}", text)
     m_raw = re.search(r"kRawBytes\s*=\s*(\d+)", text)
-    m_lz = re.search(r"kNamesLz77\[[^\]]*\]\s*=\s*\{([^}]+)\}", text)
     if m_comp and m_raw:
-        import importlib.util
-        gmd_path = os.path.join(repo_root, "scripts", "gen_menu_descriptions.py")
-        spec = importlib.util.spec_from_file_location("gen_menu_descriptions", gmd_path)
-        gmd = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gmd)
         comp = bytes(int(tok, 0) for tok in re.findall(r"0x[0-9A-Fa-f]+|\d+", m_comp.group(1)))
-        raw = gmd.decode_huff_lzss(comp, int(m_raw.group(1))).decode("ascii")
-        names = [n for n in raw.split("\0") if n]
-    elif m_lz:
-        comp = bytes(int(tok, 0) for tok in re.findall(r"0x[0-9A-Fa-f]+|\d+", m_lz.group(1)))
-        raw = _decode_lz77_ascii(comp).decode("ascii")
+        raw = decode_huff_lzss(comp, int(m_raw.group(1))).decode("ascii")
         names = [n for n in raw.split("\0") if n]
     else:
         blob = [l for l in sources["main/game/status_names.cpp"].literals if "kNames" in l.stmt]

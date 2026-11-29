@@ -41,12 +41,6 @@
 #include "shared/game/stick.h"
 #include "shared/log.h"
 
-#ifdef TM_EXPERIMENTS
-#include <revolution/OS/OSTime.h>
-
-#include "main/experiments/ray_probe.h"
-#endif
-
 // Flight (measured):
 //  - Kinetic module (soModuleEnumeration +0x7C): energies from +0x4C, 12
 //    bytes each (pointer, id); id 1 gravity, id 4 knockback (kEnergy*; fall
@@ -462,9 +456,6 @@ namespace extra {
         Vec3f pos(ox, oy, 0.0f);
         Vec3f dir(dx, dy, 0.0f);
         Vec3f hit, normal;
-#ifdef TM_EXPERIMENTS
-        experiments::g_rayCount++;
-#endif
         if (!extraRayCheck(&pos, &dir, &hit, &normal, true, NULL, false, kRayFighter))
         {
             return;
@@ -1092,9 +1083,6 @@ namespace extra {
 
     void diDraw(const game::MatchState& m)
     {
-#ifdef TM_EXPERIMENTS
-        experiments::rayProbeRun();
-#endif
         if (s_net != NULL)
         {
             s_net->compass.active = false;
@@ -1108,18 +1096,7 @@ namespace extra {
         int n = game::listFighters(refs, game::kMaxFighters);
         for (int i = 0; i < n; i++)
         {
-#ifdef TM_EXPERIMENTS
-            u32 start = OSGetTick();
-            experiments::g_rayCount = 0;
-#endif
             fighter(refs[i], refs[i].fighter, false, s_net != NULL ? &s_net->trails[i] : NULL);
-#ifdef TM_EXPERIMENTS
-            if (experiments::g_rayProbe.ecb & 2)
-            {
-                u32 ticks = OSGetTick() - start;
-                TM_LOG("di: time P%d %u ticks %u rays\n", refs[i].playerNo + 1, ticks, experiments::g_rayCount);
-            }
-#endif
             if (refs[i].partner != NULL)
             {
                 fighter(refs[i], refs[i].partner, true, NULL);
