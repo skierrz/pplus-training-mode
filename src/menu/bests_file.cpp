@@ -317,6 +317,7 @@ namespace bests {
                     }
                 }
                 cardPerCharSum = hash;
+                s.perCharLoadIncomplete = (t == NULL) ? 1u : 0u;
             }
         }
         storage::freeReadBuffer(newestBuf, storage::kOk, 0);
@@ -354,6 +355,7 @@ namespace bests {
             if (s_pendingResetClear)
             {
                 s_session->resetBestsPending = 0u;
+                s_session->perCharLoadIncomplete = 0u;
             }
             TM_LOG("bests: saved to %s (save %u, %u bytes)\n", kNames[s_pendingSlot], s_pendingSequence,
                    s_pendingSize);
@@ -381,6 +383,13 @@ namespace bests {
         if (s.cardNewer != 0)
         {
             TM_LOG("bests: not saved: newer format on the card\n");
+            return false;
+        }
+        // Never overwrite a v2 card with an all-zero per-char matrix after an
+        // allocation failure (unless the user explicitly requested a full reset).
+        if (s.resetBestsPending == 0u && (t == NULL || s.perCharLoadIncomplete != 0u))
+        {
+            TM_LOG("bests: not saved: per-character table incomplete\n");
             return false;
         }
         // A locked card keeps the bests for the session; nothing to tell

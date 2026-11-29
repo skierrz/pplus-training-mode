@@ -28,9 +28,11 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "menu/bests_file.h"
+#include "menu/osd_quick.h"
 #include "menu/session.h"
 #include "shared/drill_session.h"
 #include "shared/game/mem.h"
+#include "shared/game/pad_map.h"
 #include "shared/per_char_bests.h"
 #include "stub/packed_file.h"
 
@@ -1174,6 +1176,146 @@ TEST(prop_storage, per_char_bests_and_rle_slots_alter_inputs)
         CHECK(!record::slotRead(*as, st + 12, got));
         record::storageFree();
     }
+
+    host::mem::clearArena();
+    host::fakes::reset();
+    host::card::reset();
+    drainAllDrivers();
+}
+
+// Counterexample regression for S1 & S2:
+//  - S1: Quick Setup updating SD while resident storage::State holds old baseline
+//        must mark State::force so reverting back to S0 in the next match writes to SD.
+//  - S2: Post-reset Quick Setup edit while reset write is still in flight must NOT
+//        be dropped when flushChanges() runs while s_phase != kIdle.
+TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
+{
+    using menu::osdQuick::Input;
+    Input none;
+    memset(&none, 0, sizeof(none));
+    none.type = gfPadType::GCC;
+
+    Input pressDown = none;
+    pressDown.held = pressDown.pressed = game::kPadDDown;
+    Input pressUp = none;
+    pressUp.held = pressUp.pressed = game::kPadDUp;
+    Input pressRight = none;
+    pressRight.held = pressRight.pressed = game::kPadDRight;
+    Input pressA = none;
+    pressA.held = pressA.pressed = game::kPadA;
+    Input pressB = none;
+    pressB.held = pressB.pressed = game::kPadB;
+
+    // ---- S1: Match 1 (S0: hitboxes=0) -> Quick Setup (S1: hitboxes=1) -> Match 2 revert to S0 ----
+    host::mem::clearArena();
+    host::fakes::reset();
+    host::card::reset();
+    drainAllDrivers();
+
+    u8* block = bootMatchFresh();
+    main::settings().general.cameraMode = 1;
+    main::settings().display.hitboxes = 0;
+    storage::settingsMenuClosed();
+    tickMatch(6);
+    storage::detach();
+
+    menu::osdQuick::attach();
+    menu::osdQuick::open(0, gfPadType::GCC);
+    for (int i = 0; i < 4; i++)
+    {
+        menu::osdQuick::step(0, pressDown);
+        menu::osdQuick::step(0, none);
+    }
+    menu::osdQuick::step(0, pressRight);
+    menu::osdQuick::step(0, none);
+    menu::osdQuick::step(0, pressB);
+    for (int i = 0; i < 6; i++) menu::osdQuick::update();
+    menu::osdQuick::detach();
+
+    main::loadSettings(block);
+    storage::attach(block);
+    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+
+    main::settings().display.hitboxes = 0;
+    storage::settingsMenuClosed();
+    tickMatch(6);
+    storage::detach();
+
+    bootMatchFresh();
+    CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.cameraMode));
+    storage::detach();
+
+    // ---- S2: Quick Setup Reset Lab Settings (in-flight async write) -> immediate Hitboxes edit -> detach ----
+    host::mem::clearArena();
+    host::fakes::reset();
+    host::card::reset();
+    drainAllDrivers();
+
+    block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    host::card::setDelay(3);
+    menu::osdQuick::attach();
+    menu::osdQuick::open(0, gfPadType::GCC);
+    for (int i = 0; i < 9; i++)
+    {
+        menu::osdQuick::step(0, pressDown);
+        menu::osdQuick::step(0, none);
+    }
+    menu::osdQuick::step(0, pressA);
+    menu::osdQuick::step(0, none);
+    menu::osdQuick::step(0, pressA);
+    menu::osdQuick::step(0, none);
+    menu::osdQuick::step(0, pressA);
+    menu::osdQuick::step(0, none);
+    menu::osdQuick::step(0, pressB);
+    menu::osdQuick::step(0, none);
+    for (int i = 0; i < 5; i++)
+    {
+        menu::osdQuick::step(0, pressUp);
+        menu::osdQuick::step(0, none);
+    }
+    menu::osdQuick::step(0, pressRight);
+    menu::osdQuick::step(0, none);
+    menu::osdQuick::step(0, pressB);
+    menu::osdQuick::detach();
+
+    host::card::setDelay(0);
+    bootMatchFresh();
+    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+    storage::detach();
+
+    // ---- S3: Incomplete PerCharBests load (OOM on initial load) must never overwrite v2 card ----
+    host::mem::clearArena();
+    host::fakes::reset();
+    host::card::reset();
+    drainAllDrivers();
+
+    block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session* sess = menu::attachSession(block);
+    REQUIRE(sess != NULL);
+    drills::recordPerCharBest(sess, 1, 7, 42);
+    menu::attachSession(block);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    menu::bests::detach();
+    REQUIRE(host::card::has(kBestsA));
+    u32 savedSz = host::card::size(kBestsA);
+    static u8 savedCard[4096];
+    REQUIRE(savedSz <= sizeof(savedCard));
+    memcpy(savedCard, host::card::data(kBestsA), savedSz);
+
+    // Simulate a session where v2 load hit OOM (perCharLoadIncomplete == 1, empty table, non-zero perCharCardSum).
+    sess->perCharLoadIncomplete = 1u;
+    drills::PerCharBests* t = drills::perCharBestsOf(sess);
+    REQUIRE(t != NULL);
+    memset(t->val, 0, sizeof(t->val));
+    int writesBefore = host::card::writes();
+    menu::bests::save(*sess);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    CHECK_EQ(writesBefore, host::card::writes());
+    CHECK_EQ(0, memcmp(host::card::data(kBestsA), savedCard, savedSz));
+    menu::bests::detach();
 
     host::mem::clearArena();
     host::fakes::reset();
