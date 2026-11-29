@@ -144,8 +144,10 @@ namespace extra {
         }
 
         const bool freshAttack = ((in.buttons & kDacusBtnAttack) != 0 && (st.prevButtons & kDacusBtnAttack) == 0)
-                                 || ((in.triggerButtons & kDacusBtnAttack) != 0);
-        const bool freshCStickUp = (in.cStickY >= kUpSmashStick && st.prevCStickY < kUpSmashStick);
+                                 || ((in.triggerButtons & kDacusBtnAttack) != 0)
+                                 || (((in.buttons & kDacusBtnAttack) != 0) && ((in.triggerButtons & 8u) != 0));
+        const bool freshCStickUp = (in.cStickY >= kUpSmashStick && st.prevCStickY < kUpSmashStick)
+                                   || ((in.triggerButtons & 0x100u) != 0 && ((in.triggerButtons >> 6) & 3u) == 2u);
         const bool upSmashInput = (freshAttack && in.stickY >= kUpSmashStick) || freshCStickUp;
 
         const int evCount = in.eventCount < kDacusMaxEvents ? in.eventCount : kDacusMaxEvents;

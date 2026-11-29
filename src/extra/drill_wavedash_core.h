@@ -128,6 +128,17 @@ namespace extra {
         u16 wlBestStreak;
     };
 
+    struct WdLandEvent {
+        u8 landed;               // 1 if Escape_Air -> Landing_Fall_Special occurred this frame
+        u8 fromJumpSquat;        // 1 if entered Escape_Air from Jump_Squat -> Jump
+        u8 shortHop;             // 1 if short hop
+        s16 jumpsquatToDodge;    // 1 = frame-perfect wavedash
+        s16 jumpHoldFrames;      // frames jump was held in Jump_Squat
+        float deltaY;            // |in.y - jumpTakeoffY|
+        float stickYAtDodge;     // stickY sampled when entering Escape_Air
+        float angleDeg;          // degrees below horizontal at Escape_Air
+    };
+
     struct WdCoreState {
         // Active transient state.
         u8 phase;
@@ -147,6 +158,7 @@ namespace extra {
         s16 airdodgeAirFrames;
         float jumpTakeoffY;
         float xAtLand;
+        float stickYAtDodge;
         float angleDeg;
         float signedAngleDeg;
         float expectedSpeed;
@@ -294,8 +306,14 @@ namespace extra {
 
     // Steps one finished game frame for one tracked fighter. Returns true if a
     // wavedash/waveland attempt finalized on this frame (result in st.last).
-    inline bool wdCoreStep(WdCoreState& st, const WdFrameInput& in)
+    // If `landOut` is non-NULL, populates landing-frame transient data on the
+    // exact Escape_Air -> Landing_Fall_Special frame (before the 10f slide ends).
+    inline bool wdCoreStep(WdCoreState& st, const WdFrameInput& in, WdLandEvent* landOut = NULL)
     {
+        if (landOut != NULL)
+        {
+            memset(landOut, 0, sizeof(*landOut));
+        }
         const int n = in.eventCount < kWdCoreMaxEvents ? static_cast<int>(in.eventCount) : kWdCoreMaxEvents;
         bool finalized = false;
 
@@ -433,6 +451,7 @@ namespace extra {
                 }
                 st.phase = kWdPhaseAirdodge;
                 st.airdodgeFrame = in.frame;
+                st.stickYAtDodge = in.stickY;
                 st.angleDeg = wdStickAngleDeg(in.stickX, in.stickY);
                 st.signedAngleDeg = wdSignedAngleDeg(in.stickX, in.stickY);
                 st.expectedSpeed = wdAirdodgeSpeed(in.stickX, in.stickY);
@@ -451,6 +470,17 @@ namespace extra {
                 if (dy < 0.0f)
                 {
                     dy = -dy;
+                }
+                if (landOut != NULL)
+                {
+                    landOut->landed = 1;
+                    landOut->fromJumpSquat = st.fromJumpSquat;
+                    landOut->shortHop = st.shortHop;
+                    landOut->jumpsquatToDodge = st.jumpsquatToDodge;
+                    landOut->jumpHoldFrames = st.jumpHoldFrames;
+                    landOut->deltaY = dy;
+                    landOut->stickYAtDodge = st.stickYAtDodge;
+                    landOut->angleDeg = st.angleDeg;
                 }
                 bool elevatedJumpToPlatform = (st.fromJumpSquat != 0 && dy >= kWdPlatformDeltaY);
 

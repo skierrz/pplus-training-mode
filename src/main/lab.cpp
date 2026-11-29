@@ -1686,20 +1686,6 @@ namespace lab {
                                           static_cast<u16>(hits > 65535 ? 65535 : hits));
             }
         }
-        else if (t.kind == game::kTechGalint)
-        {
-            // The cells as digits (game::LedgeCell), for the tests.
-            const game::Ledgedash& l = game::lastLedgedashEvent();
-            char cells[game::kLedgeCells + 1];
-            int n = l.count < game::kLedgeCells ? l.count : game::kLedgeCells;
-            for (int k = 0; k < n; k++)
-            {
-                cells[k] = static_cast<char>('0' + l.cells[k]);
-            }
-            cells[n] = '\0';
-            TM_LOG("ledgedash: P%d galint %d ledge %d angle %.1f airdodge %d cells %s no intangibility %d grabs %d\n",
-                   t.player + 1, t.frame, t.a, t.angle, l.hasAngle, cells, t.flag, l.grabCount);
-        }
         if (t.kind >= game::kTechKindCount || (activeEffectiveOsdMask() & kTechSugMask[t.kind]) == 0u)
         {
             return;

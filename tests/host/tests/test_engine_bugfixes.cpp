@@ -15,6 +15,7 @@
 #include <so/status/so_status_event_presenter.h>
 #include <string.h>
 
+#include "extra/tech_osd_bridge.h"
 #include "host/fakes.h"
 #include "host/mem.h"
 #include "host/test.h"
@@ -91,17 +92,17 @@ namespace {
 #define techniquesDetach eb_techniquesDetach
 #define techniquesReset eb_techniquesReset
 #define techniquesFrame eb_techniquesFrame
+#define emitTechnique eb_emitTechnique
+#define setMissedLCancel eb_setMissedLCancel
 #define techniqueState eb_techniqueState
-#define lastLedgedash eb_lastLedgedash
-#define lastLedgedashEvent eb_lastLedgedashEvent
 #define comboDisplayCount eb_comboDisplayCount
 #define resetComboDisplay eb_resetComboDisplay
 #include "main/game/techniques.cpp"
 #undef resetComboDisplay
 #undef comboDisplayCount
-#undef lastLedgedashEvent
-#undef lastLedgedash
 #undef techniqueState
+#undef setMissedLCancel
+#undef emitTechnique
 #undef techniquesFrame
 #undef techniquesReset
 #undef techniquesDetach
@@ -157,6 +158,7 @@ namespace {
         game::Technique lastDacus;
     };
     static EbSink s_ebSink;
+    static extra::DacusState s_ebDacus;
 
     static void ebRecord(const game::Technique& t)
     {
@@ -219,6 +221,7 @@ namespace {
         memset(&s_ebBody, 0, sizeof(s_ebBody));
         memset(s_ebDamage, 0, sizeof(s_ebDamage));
         memset(&s_ebSink, 0, sizeof(s_ebSink));
+        extra::dacusReset(s_ebDacus);
 
         soEventSystem::getInstance()->reset();
         g_ftEntryManager = host::mem::make<ftEntryManager>();
@@ -270,6 +273,37 @@ namespace {
     {
         game::trackerStepRuns(true);
         game::trackerHandOver();
+        const game::Tracked* t = game::tracker_under_test_tracked(0);
+        if (t != NULL && t->used)
+        {
+            extra::DacusFrameInput di;
+            memset(&di, 0, sizeof(di));
+            di.frame = t->cur.frame;
+            di.status = t->cur.status;
+            di.hitlag = t->cur.hitlag;
+            di.prevHitlag = t->prev.hitlag;
+            di.hitstun = t->cur.hitstun;
+            di.x = s_ebBody.x;
+            di.stickY = s_ebBody.stickY;
+            di.cStickY = s_ebBody.cStickY;
+            di.buttons = s_ebBody.buttons;
+            di.triggerButtons = s_ebBody.triggerButtons;
+            int evCount = t->eventCount < extra::kDacusMaxEvents ? t->eventCount : extra::kDacusMaxEvents;
+            di.eventCount = static_cast<u8>(evCount);
+            for (int k = 0; k < evCount; k++)
+            {
+                di.events[k].status = t->events[k].status;
+                di.events[k].prev = t->events[k].prev;
+            }
+            if (extra::dacusStep(s_ebDacus, di) && !t->partner)
+            {
+                game::Technique tech;
+                if (extra::dacusCoreToOsd(s_ebDacus.last, true, t->playerNo, 0, tech))
+                {
+                    game::eb_emitTechnique(tech);
+                }
+            }
+        }
         game::eb_techniquesFrame();
         game::trackerStep(true);
     }

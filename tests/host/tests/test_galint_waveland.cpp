@@ -10,6 +10,7 @@
 
 #include <ft/ft_entry_manager.h>
 #include <ft/ft_manager.h>
+#include <gm/gm_global.h>
 #include <so/collision/so_collision_attack_module_impl.h>
 #include <so/event/so_event_manage_module_impl.h>
 #include <so/event/so_event_system.h>
@@ -17,6 +18,7 @@
 #include <string.h>
 
 #include "extra/drill_ledge_core.h"
+#include "extra/tech_osd_bridge.h"
 #include "host/fakes.h"
 #include "host/mem.h"
 #include "host/test.h"
@@ -101,17 +103,17 @@ namespace {
 #define techniquesDetach galint_techniquesDetach
 #define techniquesReset galint_techniquesReset
 #define techniquesFrame galint_techniquesFrame
+#define emitTechnique galint_emitTechnique
+#define setMissedLCancel galint_setMissedLCancel
 #define techniqueState galint_techniqueState
-#define lastLedgedash galint_lastLedgedash
-#define lastLedgedashEvent galint_lastLedgedashEvent
 #define comboDisplayCount galint_comboDisplayCount
 #define resetComboDisplay galint_resetComboDisplay
 #include "main/game/techniques.cpp"
 #undef resetComboDisplay
 #undef comboDisplayCount
-#undef lastLedgedashEvent
-#undef lastLedgedash
 #undef techniqueState
+#undef setMissedLCancel
+#undef emitTechnique
 #undef techniquesFrame
 #undef techniquesReset
 #undef techniquesDetach
@@ -148,6 +150,18 @@ namespace {
         game::Technique lastCombo;
     };
     static SinkLog s_sinkLog;
+    static extra::WdCoreState s_testWd;
+    static extra::LcCoreState s_testLc;
+    static extra::LedgeCoreState s_testLedge;
+    static s16 s_testOsdLcHits = 0;
+    static s16 s_testOsdLcLandings = 0;
+    static bool s_testOsdLcMissed = false;
+    static game::Ledgedash s_testLastLedgedash;
+
+    static const game::Ledgedash& galint_lastLedgedash()
+    {
+        return s_testLastLedgedash;
+    }
 
     static void recordTechnique(const game::Technique& t)
     {
@@ -181,6 +195,14 @@ namespace {
         memset(s_testDamage, 0, sizeof(s_testDamage));
         s_testLedgeGrabs = 1;
         memset(&s_sinkLog, 0, sizeof(s_sinkLog));
+        extra::wdCoreResetAll(s_testWd);
+        extra::lcCoreResetAll(s_testLc);
+        extra::ledgeCoreResetAll(s_testLedge);
+        s_testOsdLcHits = 0;
+        s_testOsdLcLandings = 0;
+        s_testOsdLcMissed = false;
+        memset(&s_testLastLedgedash, 0, sizeof(s_testLastLedgedash));
+        s_testLastLedgedash.done = game::kNoFrame;
 
         soEventSystem::getInstance()->reset();
         g_ftEntryManager = host::mem::make<ftEntryManager>();
@@ -262,10 +284,11 @@ namespace {
         }
     }
 
-    // Mirrors src/extra/drill_core_engines.cpp:393-416 so the Ledgedash Drill
-    // core receives the exact Tracked frame that tracker.cpp produced.
+    // Mirrors src/extra/drill_core_engines.cpp so the unified extra engines
+    // consume the exact Tracked frame that tracker.cpp produced and feed the
+    // OSD bridge + missed L-cancel overlay flag into main's techniques sink.
     static bool feedLedgeCore(extra::LedgeCoreState& st, const game::Tracked* t, const game::Body& body,
-                              u8 ledgeGrabs)
+                              u8 ledgeGrabs, extra::LedgeFrameEvents* evOut = NULL)
     {
         extra::LedgeFrameInput li;
         memset(&li, 0, sizeof(li));
@@ -289,7 +312,114 @@ namespace {
             li.events[k].motionKind = t->events[k].motionKind;
             li.events[k].airborne = t->events[k].airborne;
         }
-        return extra::ledgeCoreStep(st, li);
+        return extra::ledgeCoreStep(st, li, evOut);
+    }
+
+    static void feedUnifiedCoreOsds(const game::Tracked* t, extra::LedgeCoreState* ledgeSt, bool* ledgeDone)
+    {
+        if (t == NULL || !t->used)
+        {
+            return;
+        }
+        int evCount = t->eventCount < game::kMaxEvents ? static_cast<int>(t->eventCount) : game::kMaxEvents;
+
+        // 1. Ledgedash core + OSD bridge
+        extra::LedgeCoreState& lSt = ledgeSt != NULL ? *ledgeSt : s_testLedge;
+        extra::LedgeFrameEvents lEv;
+        bool done = feedLedgeCore(lSt, t, s_testBody, static_cast<u8>(s_testLedgeGrabs), &lEv);
+        if (ledgeDone != NULL)
+        {
+            *ledgeDone = done;
+        }
+        if (!t->partner)
+        {
+            game::Technique tech;
+            if (extra::ledgeCliffwaitToOsd(lEv, t->playerNo, 0, tech))
+            {
+                game::galint_emitTechnique(tech);
+            }
+            game::Ledgedash le;
+            if (extra::ledgeCoreToOsd(lSt.last, lEv, t->playerNo, 0, le, tech))
+            {
+                if (!t->cpu)
+                {
+                    s_testLastLedgedash = le;
+                }
+                game::galint_emitTechnique(tech);
+            }
+        }
+
+        // 2. Wavedash core + landing-frame OSD bridge
+        extra::WdFrameInput wi;
+        memset(&wi, 0, sizeof(wi));
+        wi.frame = t->cur.frame;
+        wi.status = t->cur.status;
+        wi.prevStatus = t->prev.status;
+        wi.hitstun = t->cur.hitstun;
+        wi.airborne = t->cur.airborne;
+        wi.actionable = t->cur.actionable;
+        wi.buttons = s_testBody.buttons;
+        wi.x = s_testBody.x;
+        wi.y = s_testBody.y;
+        wi.stickX = s_testBody.stickX;
+        wi.stickY = s_testBody.stickY;
+        wi.eventCount = static_cast<u8>(evCount < extra::kWdCoreMaxEvents ? evCount : extra::kWdCoreMaxEvents);
+        for (int k = 0; k < wi.eventCount; k++)
+        {
+            wi.events[k].status = t->events[k].status;
+            wi.events[k].prev = t->events[k].prev;
+            wi.events[k].flags = t->events[k].flags;
+            wi.events[k].airborne = t->events[k].airborne;
+        }
+        extra::WdLandEvent wdLand;
+        extra::wdCoreStep(s_testWd, wi, &wdLand);
+        if (!t->partner)
+        {
+            game::Technique tech;
+            if (extra::wdCoreToOsd(wdLand, t->playerNo, 0, tech))
+            {
+                game::galint_emitTechnique(tech);
+            }
+        }
+
+        // 3. L-Cancel core + OSD bridge + overlay coupling
+        bool autoLc = (g_GameGlobal != NULL && g_GameGlobal->m_modeMelee != NULL
+                       && (g_GameGlobal->m_modeMelee->raw[0xE5] & 0x01u) != 0u);
+        extra::LcFrameInput ci;
+        memset(&ci, 0, sizeof(ci));
+        ci.frame = t->cur.frame;
+        ci.status = t->cur.status;
+        ci.prevStatus = t->prev.status;
+        ci.motionKind = static_cast<s16>(s_testBody.motionKind);
+        ci.hitlag = t->cur.hitlag;
+        ci.lCancelCounter = s_testBody.lCancel;
+        ci.autoLCancelActive = autoLc ? 1 : 0;
+        ci.eventCount = static_cast<u8>(evCount < extra::kLcCoreMaxEvents ? evCount : extra::kLcCoreMaxEvents);
+        for (int k = 0; k < ci.eventCount; k++)
+        {
+            ci.events[k].status = t->events[k].status;
+            ci.events[k].prev = t->events[k].prev;
+            ci.events[k].motionKind = t->events[k].motionKind;
+            ci.events[k].lCancel = t->events[k].lCancel;
+        }
+        bool isNewLanding = false;
+        extra::lcCoreStep(s_testLc, ci, &isNewLanding);
+        if (!t->partner)
+        {
+            game::Technique tech;
+            bool missedNow = false;
+            if (extra::lcCoreToOsd(s_testLc.last, isNewLanding, t->playerNo, 0,
+                                   s_testOsdLcHits, s_testOsdLcLandings, missedNow, tech))
+            {
+                s_testOsdLcMissed = missedNow;
+                game::galint_emitTechnique(tech);
+            }
+            if (t->cur.status != game::kStatusLandingAttackAir)
+            {
+                s_testOsdLcMissed = false;
+            }
+            game::galint_setMissedLCancel(0, s_testOsdLcMissed);
+        }
     }
 
     static const game::Tracked* finishAndStep(extra::LedgeCoreState* ledgeSt, bool* ledgeDone = NULL)
@@ -297,15 +427,9 @@ namespace {
         game::trackerStepRuns(true);
         game::trackerHandOver();
         const game::Tracked* t = game::tracker_under_test_tracked(0);
+        // Mirror Wii lab.cpp::onTrackerFrame order: extraFrameData() runs BEFORE techniquesFrame().
+        feedUnifiedCoreOsds(t, ledgeSt, ledgeDone);
         game::galint_techniquesFrame();
-        if (ledgeSt != NULL)
-        {
-            bool done = feedLedgeCore(*ledgeSt, t, s_testBody, static_cast<u8>(s_testLedgeGrabs));
-            if (ledgeDone != NULL)
-            {
-                *ledgeDone = done;
-            }
-        }
         // Advance tracker frame counter as the next step's pad hook does.
         game::trackerStep(true);
         return t;
@@ -425,7 +549,7 @@ TEST(galint_waveland, horizontal_frame1_waveland_waits_10f_landing_lag_for_galin
     CHECK_EQ(4, static_cast<int>(s_sinkLog.lastGalint.a));
 
     // Lab Ledgedash HUD cells: 4 ledge + 1 fall + 1 jump + 1 airdodge + 9 landing = 16 cells.
-    const game::Ledgedash& ld = game::galint_lastLedgedash();
+    const game::Ledgedash& ld = galint_lastLedgedash();
     CHECK_EQ(15, static_cast<int>(ld.galint));
     CHECK_EQ(16, static_cast<int>(ld.count));
     CHECK_EQ(static_cast<int>(game::kCellAirdodge), static_cast<int>(ld.cells[6]));
@@ -1222,7 +1346,7 @@ TEST(galint_waveland, no_xlu_6th_grab_clears_stale_last_intangible_and_blocks_s1
 
     CHECK_EQ(1, s_sinkLog.galintCount);
     CHECK(ledgeDone);
-    const game::Ledgedash& ld = game::galint_lastLedgedash();
+    const game::Ledgedash& ld = galint_lastLedgedash();
     CHECK_EQ(1, static_cast<int>(ld.noXlu));
     CHECK_EQ(0, static_cast<int>(ld.galint));
     CHECK_EQ(0, s_sinkLog.lastGalint.frame);
@@ -1260,7 +1384,7 @@ TEST(galint_waveland, no_xlu_6th_grab_clears_stale_last_intangible_and_blocks_s1
 
     CHECK_EQ(1, s_sinkLog.galintCount);
     CHECK(ledgeDone);
-    const game::Ledgedash& ld2 = game::galint_lastLedgedash();
+    const game::Ledgedash& ld2 = galint_lastLedgedash();
     CHECK_EQ(0, static_cast<int>(ld2.noXlu));
     CHECK(ld2.galint < 0);
     CHECK_EQ(-9999, static_cast<int>(ld2.galint));
@@ -1268,4 +1392,194 @@ TEST(galint_waveland, no_xlu_6th_grab_clears_stale_last_intangible_and_blocks_s1
     CHECK_EQ(-9999, static_cast<int>(ledgeSt.last.galint));
 
     teardownWorld();
+}
+
+TEST(galint_waveland, tech_osd_bridge_all_five_detectors_invariants)
+{
+    game::Technique tech;
+
+    // 1. Wavedash bridge: landing frame emits, upward stick / >10f / platform |dy|>=3 rejected.
+    {
+        extra::WdLandEvent ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.landed = 1;
+        ev.fromJumpSquat = 1;
+        ev.shortHop = 1;
+        ev.jumpsquatToDodge = 1;
+        ev.jumpHoldFrames = 2;
+        ev.deltaY = 0.5f;
+        ev.stickYAtDodge = -0.28f;
+        ev.angleDeg = 16.3f;
+        CHECK(extra::wdCoreToOsd(ev, 0, 0, tech));
+        CHECK_EQ(static_cast<int>(game::kTechWavedash), static_cast<int>(tech.kind));
+        CHECK_EQ(1, static_cast<int>(tech.frame));
+        CHECK_EQ(1, static_cast<int>(tech.flag));
+        CHECK_EQ(2, static_cast<int>(tech.a));
+
+        ev.stickYAtDodge = 0.1f;
+        CHECK(!extra::wdCoreToOsd(ev, 0, 0, tech));
+        ev.stickYAtDodge = -0.28f;
+        ev.jumpsquatToDodge = 11;
+        CHECK(!extra::wdCoreToOsd(ev, 0, 0, tech));
+        ev.jumpsquatToDodge = 10;
+        ev.deltaY = 3.0f;
+        CHECK(!extra::wdCoreToOsd(ev, 0, 0, tech));
+    }
+
+    // 2. L-Cancel bridge: early cap at 23 (frame 30/7), very early >23 -> Missed,
+    //    landing-frame late -> Missed, post-landing late upgrade (isNewLanding=false) -> no re-emit.
+    {
+        s16 hits = 0, landings = 0;
+        bool missedOverlay = false;
+        extra::LcResult r;
+        memset(&r, 0, sizeof(r));
+
+        // Early at cap boundary: earlyFrames = 23 -> frame 30/7.
+        r.outcome = extra::kLcMissEarly;
+        r.earlyFrames = 23;
+        CHECK(extra::lcCoreToOsd(r, true, 1, 1, hits, landings, missedOverlay, tech));
+        CHECK_EQ(30, static_cast<int>(tech.frame));
+        CHECK_EQ(static_cast<int>(game::kLCancelMissed), static_cast<int>(tech.flag));
+        CHECK(missedOverlay);
+        CHECK_EQ(0, static_cast<int>(hits));
+        CHECK_EQ(1, static_cast<int>(landings));
+
+        // Very early past cap: earlyFrames = 24 -> kNoValue ("Missed").
+        r.earlyFrames = 24;
+        CHECK(extra::lcCoreToOsd(r, true, 1, 1, hits, landings, missedOverlay, tech));
+        CHECK_EQ(static_cast<int>(game::kNoValue), static_cast<int>(tech.frame));
+        CHECK(missedOverlay);
+        CHECK_EQ(2, static_cast<int>(landings));
+
+        // Landing-frame late press -> Missed.
+        r.outcome = extra::kLcMissLate;
+        r.lateFrames = 1;
+        CHECK(extra::lcCoreToOsd(r, true, 1, 1, hits, landings, missedOverlay, tech));
+        CHECK_EQ(static_cast<int>(game::kNoValue), static_cast<int>(tech.frame));
+        CHECK(missedOverlay);
+        CHECK_EQ(3, static_cast<int>(landings));
+
+        // Post-landing late upgrade (isNewLanding=false) -> MUST NOT re-emit or bump landings!
+        CHECK(!extra::lcCoreToOsd(r, false, 1, 1, hits, landings, missedOverlay, tech));
+        CHECK_EQ(3, static_cast<int>(landings));
+
+        // Autocancel -> MUST NOT emit.
+        r.outcome = extra::kLcAutoCanceled;
+        CHECK(!extra::lcCoreToOsd(r, true, 1, 1, hits, landings, missedOverlay, tech));
+        CHECK_EQ(3, static_cast<int>(landings));
+    }
+
+    // 3. Ledgedash bridge: grab limit warning, CliffWait <= 24 vs > 24, airborne-only GALINT.
+    {
+        extra::LedgeFrameEvents ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.grabLimitHit = 1;
+        ev.grabCount = 6;
+        CHECK(extra::ledgeCliffwaitToOsd(ev, 0, 0, tech));
+        CHECK_EQ(static_cast<int>(game::kTechCliffwait), static_cast<int>(tech.kind));
+        CHECK_EQ(static_cast<int>(game::kNoValue), static_cast<int>(tech.frame));
+        CHECK_EQ(6, static_cast<int>(tech.b));
+
+        memset(&ev, 0, sizeof(ev));
+        ev.leftLedge = 1;
+        ev.leftOption = 0;
+        ev.leaveWaitFrame = 3;
+        ev.grabCount = 2;
+        CHECK(extra::ledgeCliffwaitToOsd(ev, 0, 0, tech));
+        CHECK_EQ(3, static_cast<int>(tech.frame));
+        CHECK_EQ(1, static_cast<int>(tech.flag));
+
+        ev.leaveWaitFrame = 25;
+        CHECK(!extra::ledgeCliffwaitToOsd(ev, 0, 0, tech));
+
+        extra::LedgeResult lr;
+        memset(&lr, 0, sizeof(lr));
+        lr.outcome = extra::kLedgeOutcomeOtherGetup;
+        ev.finalizedAirborne = 0;
+        game::Ledgedash ld;
+        CHECK(!extra::ledgeCoreToOsd(lr, ev, 0, 0, ld, tech));
+    }
+
+    // 4. Powershield bridge: physical, reflect, buffered, early emitted; kPsMissLate suppressed.
+    {
+        extra::PsResult pr;
+        memset(&pr, 0, sizeof(pr));
+        pr.outcome = extra::kPsPhysical;
+        pr.windowFrame = 2;
+        CHECK(extra::psCoreToOsd(pr, true, 1, 1, tech));
+        CHECK_EQ(static_cast<int>(game::kPowershieldDone), static_cast<int>(tech.flag));
+        CHECK_EQ(2, static_cast<int>(tech.frame));
+
+        pr.outcome = extra::kPsReflect;
+        pr.windowFrame = 1;
+        CHECK(extra::psCoreToOsd(pr, true, 1, 1, tech));
+        CHECK_EQ(static_cast<int>(game::kPowershieldDone), static_cast<int>(tech.flag));
+        CHECK_EQ(1, static_cast<int>(tech.frame));
+
+        pr.outcome = extra::kPsMissBuffered;
+        pr.windowFrame = 2;
+        CHECK(extra::psCoreToOsd(pr, true, 1, 1, tech));
+        CHECK_EQ(static_cast<int>(game::kPowershieldBuffered), static_cast<int>(tech.flag));
+        CHECK_EQ(2, static_cast<int>(tech.frame));
+
+        pr.outcome = extra::kPsMissEarly;
+        pr.offsetFrames = -5;
+        CHECK(extra::psCoreToOsd(pr, true, 1, 1, tech));
+        CHECK_EQ(static_cast<int>(game::kPowershieldEarly), static_cast<int>(tech.flag));
+        CHECK_EQ(5, static_cast<int>(tech.frame));
+
+        pr.outcome = extra::kPsMissLate;
+        pr.offsetFrames = 3;
+        CHECK(!extra::psCoreToOsd(pr, true, 1, 1, tech));
+    }
+
+    // 5. DACUS bridge: success, Gatling, late 1..11 emitted; late 12 and JC Up-Smash suppressed;
+    //    C-stick flick trigger bit (0x100 with dir bits 6..7 == 2) triggers late miss in dacusStep.
+    {
+        extra::DacusResult dr;
+        memset(&dr, 0, sizeof(dr));
+        dr.outcome = extra::kDacusSuccess;
+        dr.rawDashFrame = 2;
+        CHECK(extra::dacusCoreToOsd(dr, true, 0, 0, tech));
+        CHECK_EQ(static_cast<int>(game::kTechBoostGrab), static_cast<int>(tech.kind));
+        CHECK_EQ(static_cast<int>(game::kDacusSuccess), static_cast<int>(tech.flag));
+
+        dr.outcome = extra::kDacusSuccessGatling;
+        dr.rawDashFrame = 6;
+        CHECK(extra::dacusCoreToOsd(dr, true, 0, 0, tech));
+        CHECK_EQ(static_cast<int>(game::kDacusGatling), static_cast<int>(tech.flag));
+
+        dr.outcome = extra::kDacusMissLate;
+        dr.lateByFrames = 11;
+        CHECK(extra::dacusCoreToOsd(dr, true, 0, 0, tech));
+        CHECK_EQ(static_cast<int>(game::kDacusFailed), static_cast<int>(tech.flag));
+        CHECK_EQ(11, static_cast<int>(tech.frame));
+
+        dr.lateByFrames = 12;
+        CHECK(!extra::dacusCoreToOsd(dr, true, 0, 0, tech));
+
+        dr.outcome = extra::kDacusMissJumpCancel;
+        CHECK(!extra::dacusCoreToOsd(dr, true, 0, 0, tech));
+
+        extra::DacusState ds;
+        extra::dacusReset(ds);
+        extra::DacusFrameInput di;
+        memset(&di, 0, sizeof(di));
+        di.frame = 1;
+        di.status = game::kStatusAttackDash;
+        di.eventCount = 1;
+        di.events[0].prev = game::kStatusDash;
+        di.events[0].status = game::kStatusAttackDash;
+        CHECK(!extra::dacusStep(ds, di));
+        di.eventCount = 0;
+        di.frame = 2;
+        CHECK(!extra::dacusStep(ds, di));
+        di.frame = 3;
+        CHECK(!extra::dacusStep(ds, di));
+        di.frame = 4;
+        di.triggerButtons = 0x100u | (2u << 6); // C-stick Up flick
+        CHECK(extra::dacusStep(ds, di));
+        CHECK_EQ(static_cast<int>(extra::kDacusMissLate), static_cast<int>(ds.last.outcome));
+        CHECK_EQ(1, static_cast<int>(ds.last.lateByFrames));
+    }
 }

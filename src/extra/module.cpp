@@ -161,6 +161,9 @@ namespace extra {
         {
             extraFrameSnapshotCapture();
             frameDataFrame();
+            coreDrillEnginesFrame();
+            hoverPsFrame();
+            pplusTechFrame();
             actionLogFrame();
             return;
         }
@@ -335,6 +338,10 @@ namespace extra {
         {
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
+            stageGeomAttach();
+            coreDrillEnginesAttach();
+            hoverPsAttach();
+            pplusTechAttach();
             frameDataAttach();
             psaInspectorAttach();
             actionLogAttach();
@@ -392,6 +399,10 @@ namespace extra {
             actionLogDetach();
             psaInspectorDetach();
             frameDataDetach();
+            pplusTechDetach();
+            hoverPsDetach();
+            coreDrillEnginesDetach();
+            stageGeomDetach();
             extraFrameSnapshotDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
