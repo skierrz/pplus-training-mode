@@ -286,12 +286,12 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 1. Fox (0x06) JC Shine: 0x115 -> 0x0A
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput f1 = makeTt(10, 0x06, kTtStSpecialLw);
-    addTtEv(f1, kTtStSpecialLw, 0x00);
+    TechFrameInput f1 = makeTt(10, 0x06, game::kStatusSpecialLw);
+    addTtEv(f1, game::kStatusSpecialLw, 0x00);
     CHECK(!stepFighterTech(f1, w, st, label));
     CHECK_EQ(1u, st.attempts);
-    TechFrameInput f2 = makeTt(14, 0x06, kTtStJumpSquat);
-    addTtEv(f2, kTtStJumpSquat, kTtStSpecialLw);
+    TechFrameInput f2 = makeTt(14, 0x06, game::kStatusJumpSquat);
+    addTtEv(f2, game::kStatusJumpSquat, game::kStatusSpecialLw);
     CHECK(stepFighterTech(f2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "JC Shine") == 0);
@@ -299,12 +299,12 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 1b. Ike (0x22) charged Quick Draw JC held 90 frames (within 180f window):
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput iq1 = makeTt(10, 0x22, kTtStSpecialS);
-    addTtEv(iq1, kTtStSpecialS, 0x00);
+    TechFrameInput iq1 = makeTt(10, 0x22, game::kStatusSpecialS);
+    addTtEv(iq1, game::kStatusSpecialS, 0x00);
     CHECK(!stepFighterTech(iq1, w, st, label));
     CHECK_EQ(1u, st.attempts);
-    TechFrameInput iq2 = makeTt(100, 0x22, kTtStJumpSquat);
-    addTtEv(iq2, kTtStJumpSquat, 0x11B);
+    TechFrameInput iq2 = makeTt(100, 0x22, game::kStatusJumpSquat);
+    addTtEv(iq2, game::kStatusJumpSquat, 0x11B);
     CHECK(stepFighterTech(iq2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Quick Draw JC") == 0);
@@ -313,13 +313,13 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     techWatchReset(w);
     techSlotStatsReset(st);
     TechFrameInput p1 = makeTt(20, 0x0C, kTtStPeachFloat, 0x1E0, 1);
-    addTtEv(p1, kTtStPeachFloat, kTtStJump);
+    addTtEv(p1, kTtStPeachFloat, game::kStatusJump);
     CHECK(!stepFighterTech(p1, w, st, label));
     TechFrameInput p2 = makeTt(22, 0x0C, kTtStPeachFloat, kTtMotionAttackAirN, 1);
     CHECK(!stepFighterTech(p2, w, st, label));
     CHECK_EQ(1u, st.attempts);
-    TechFrameInput p3 = makeTt(26, 0x0C, kTtStLanding, kTtMotionAttackAirN, 0);
-    addTtEv(p3, kTtStLanding, kTtStPeachFloat, kTtMotionAttackAirN);
+    TechFrameInput p3 = makeTt(26, 0x0C, game::kStatusLanding, kTtMotionAttackAirN, 0);
+    addTtEv(p3, game::kStatusLanding, kTtStPeachFloat, kTtMotionAttackAirN);
     CHECK(stepFighterTech(p3, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Float Cancel") == 0);
@@ -328,12 +328,12 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     techWatchReset(w);
     techSlotStatsReset(st);
     TechFrameInput m1 = makeTt(30, 0x26, kTtStMewtwoHover, 0x1F0, 1);
-    addTtEv(m1, kTtStMewtwoHover, kTtStJump);
+    addTtEv(m1, kTtStMewtwoHover, game::kStatusJump);
     CHECK(!stepFighterTech(m1, w, st, label));
     TechFrameInput m2 = makeTt(32, 0x26, kTtStMewtwoHover, 0x63, 1);
     CHECK(!stepFighterTech(m2, w, st, label));
-    TechFrameInput m3 = makeTt(35, 0x26, kTtStLanding, 0x63, 0);
-    addTtEv(m3, kTtStLanding, kTtStMewtwoHover, 0x63);
+    TechFrameInput m3 = makeTt(35, 0x26, game::kStatusLanding, 0x63, 0);
+    addTtEv(m3, game::kStatusLanding, kTtStMewtwoHover, 0x63);
     CHECK(stepFighterTech(m3, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Hover Cancel") == 0);
@@ -341,11 +341,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 4. Ness (0x0A) DJC: Jump_Aerial (0x0C) -> Attack_Air (0x33) within 6f
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput n1 = makeTt(40, 0x0A, kTtStJumpAerial, -1, 1);
-    addTtEv(n1, kTtStJumpAerial, kTtStJump);
+    TechFrameInput n1 = makeTt(40, 0x0A, game::kStatusJumpAerial, -1, 1);
+    addTtEv(n1, game::kStatusJumpAerial, game::kStatusJump);
     CHECK(!stepFighterTech(n1, w, st, label));
-    TechFrameInput n2 = makeTt(42, 0x0A, kTtStAttackAir, 0x62, 1);
-    addTtEv(n2, kTtStAttackAir, kTtStJumpAerial, 0x62);
+    TechFrameInput n2 = makeTt(42, 0x0A, game::kStatusAttackAir, 0x62, 1);
+    addTtEv(n2, game::kStatusAttackAir, game::kStatusJumpAerial, 0x62);
     CHECK(stepFighterTech(n2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "DJC Aerial") == 0);
@@ -353,19 +353,19 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 5. Mario (0x00) RAR Bair: Run -> Turn_Run -> Jump_Squat -> Jump (flipped lr) -> Attack_Air (0x64)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput r0 = makeTt(50, 0x00, kTtStRun, -1, 0, 1.0f);
+    TechFrameInput r0 = makeTt(50, 0x00, game::kStatusRun, -1, 0, 1.0f);
     CHECK(!stepFighterTech(r0, w, st, label));
-    TechFrameInput r1 = makeTt(51, 0x00, kTtStTurnRun, -1, 0, 1.0f);
-    addTtEv(r1, kTtStTurnRun, kTtStRun);
+    TechFrameInput r1 = makeTt(51, 0x00, game::kStatusTurnRun, -1, 0, 1.0f);
+    addTtEv(r1, game::kStatusTurnRun, game::kStatusRun);
     CHECK(!stepFighterTech(r1, w, st, label));
-    TechFrameInput r2 = makeTt(52, 0x00, kTtStJumpSquat, -1, 0, -1.0f);
-    addTtEv(r2, kTtStJumpSquat, kTtStTurnRun);
+    TechFrameInput r2 = makeTt(52, 0x00, game::kStatusJumpSquat, -1, 0, -1.0f);
+    addTtEv(r2, game::kStatusJumpSquat, game::kStatusTurnRun);
     CHECK(!stepFighterTech(r2, w, st, label));
-    TechFrameInput r3 = makeTt(55, 0x00, kTtStJump, -1, 1, -1.0f);
-    addTtEv(r3, kTtStJump, kTtStJumpSquat);
+    TechFrameInput r3 = makeTt(55, 0x00, game::kStatusJump, -1, 1, -1.0f);
+    addTtEv(r3, game::kStatusJump, game::kStatusJumpSquat);
     CHECK(!stepFighterTech(r3, w, st, label));
-    TechFrameInput r4 = makeTt(56, 0x00, kTtStAttackAir, kTtMotionAttackAirB, 1, -1.0f);
-    addTtEv(r4, kTtStAttackAir, kTtStJump, kTtMotionAttackAirB);
+    TechFrameInput r4 = makeTt(56, 0x00, game::kStatusAttackAir, kTtMotionAttackAirB, 1, -1.0f);
+    addTtEv(r4, game::kStatusAttackAir, game::kStatusJump, kTtMotionAttackAirB);
     CHECK(stepFighterTech(r4, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "RAR Bair") == 0);
@@ -373,12 +373,12 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 6. Pikachu (0x07) B-Reverse: SpecialN + LA-Basic[55] 4 -> 1 -> 0 with lr flip
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput b1 = makeTt(60, 0x07, kTtStSpecialN, -1, 1, 1.0f, 4);
-    addTtEv(b1, kTtStSpecialN, kTtStJump);
+    TechFrameInput b1 = makeTt(60, 0x07, game::kStatusSpecialN, -1, 1, 1.0f, 4);
+    addTtEv(b1, game::kStatusSpecialN, game::kStatusJump);
     CHECK(!stepFighterTech(b1, w, st, label));
-    TechFrameInput b2 = makeTt(63, 0x07, kTtStSpecialN, -1, 1, 1.0f, 1);
+    TechFrameInput b2 = makeTt(63, 0x07, game::kStatusSpecialN, -1, 1, 1.0f, 1);
     CHECK(!stepFighterTech(b2, w, st, label));
-    TechFrameInput b3 = makeTt(64, 0x07, kTtStSpecialN, -1, 1, -1.0f, 0);
+    TechFrameInput b3 = makeTt(64, 0x07, game::kStatusSpecialN, -1, 1, -1.0f, 0);
     CHECK(stepFighterTech(b3, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "B-Reverse") == 0);
@@ -386,11 +386,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 7. Snake (0x2E) DACUS: Attack_Dash (0x26) -> Attack_Hi4_Start (0x30)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput d1 = makeTt(70, 0x2E, kTtStAttackDash);
-    addTtEv(d1, kTtStAttackDash, kTtStRun);
+    TechFrameInput d1 = makeTt(70, 0x2E, game::kStatusAttackDash);
+    addTtEv(d1, game::kStatusAttackDash, game::kStatusRun);
     CHECK(!stepFighterTech(d1, w, st, label));
-    TechFrameInput d2 = makeTt(72, 0x2E, kTtStAttackHi4Start);
-    addTtEv(d2, kTtStAttackHi4Start, kTtStAttackDash);
+    TechFrameInput d2 = makeTt(72, 0x2E, game::kStatusAttackHi4Start);
+    addTtEv(d2, game::kStatusAttackHi4Start, game::kStatusAttackDash);
     CHECK(stepFighterTech(d2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "DACUS") == 0);
@@ -398,11 +398,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 8. Knuckles (0x2D) Wall Climb -> Walljump: Attach_Wall (0x68) -> Wall_Jump (0x67)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput k1 = makeTt(80, 0x2D, kTtStAttachWall, -1, 1);
-    addTtEv(k1, kTtStAttachWall, 0x0E);
+    TechFrameInput k1 = makeTt(80, 0x2D, game::kStatusAttachWall, -1, 1);
+    addTtEv(k1, game::kStatusAttachWall, 0x0E);
     CHECK(!stepFighterTech(k1, w, st, label));
-    TechFrameInput k2 = makeTt(84, 0x2D, kTtStWallJump, -1, 1);
-    addTtEv(k2, kTtStWallJump, kTtStAttachWall);
+    TechFrameInput k2 = makeTt(84, 0x2D, game::kStatusWallJump, -1, 1);
+    addTtEv(k2, game::kStatusWallJump, game::kStatusAttachWall);
     CHECK(stepFighterTech(k2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Wall Climb") == 0);
@@ -410,11 +410,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 9. Luigi (0x08) Wavedash: Escape_Air (0x21) -> Landing_Fall_Special (0x19)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput l1 = makeTt(90, 0x08, kTtStEscapeAir, -1, 1);
-    addTtEv(l1, kTtStEscapeAir, kTtStJump);
+    TechFrameInput l1 = makeTt(90, 0x08, game::kStatusEscapeAir, -1, 1);
+    addTtEv(l1, game::kStatusEscapeAir, game::kStatusJump);
     CHECK(!stepFighterTech(l1, w, st, label));
-    TechFrameInput l2 = makeTt(91, 0x08, kTtStLandingFallSpecial, -1, 0);
-    addTtEv(l2, kTtStLandingFallSpecial, kTtStEscapeAir);
+    TechFrameInput l2 = makeTt(91, 0x08, game::kStatusLandingFallSpecial, -1, 0);
+    addTtEv(l2, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
     CHECK(stepFighterTech(l2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Wavedash") == 0);
@@ -422,11 +422,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 10. Link (0x02) Bomb AGT: Escape_Air (0x21) -> Item_Throw (0x9B)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput a1 = makeTt(100, 0x02, kTtStEscapeAir, -1, 1);
-    addTtEv(a1, kTtStEscapeAir, kTtStJump);
+    TechFrameInput a1 = makeTt(100, 0x02, game::kStatusEscapeAir, -1, 1);
+    addTtEv(a1, game::kStatusEscapeAir, game::kStatusJump);
     CHECK(!stepFighterTech(a1, w, st, label));
-    TechFrameInput a2 = makeTt(101, 0x02, kTtStItemThrow, -1, 1);
-    addTtEv(a2, kTtStItemThrow, kTtStEscapeAir);
+    TechFrameInput a2 = makeTt(101, 0x02, game::kStatusItemThrow, -1, 1);
+    addTtEv(a2, game::kStatusItemThrow, game::kStatusEscapeAir);
     CHECK(stepFighterTech(a2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Bomb AGT") == 0);
@@ -434,11 +434,11 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     // 11. Ganondorf (0x14) Float Aerial: airborne SpecialN (0x112) -> Attack_Air (0x33)
     techWatchReset(w);
     techSlotStatsReset(st);
-    TechFrameInput g1 = makeTt(110, 0x14, kTtStSpecialN, -1, 1);
-    addTtEv(g1, kTtStSpecialN, kTtStJump);
+    TechFrameInput g1 = makeTt(110, 0x14, game::kStatusSpecialN, -1, 1);
+    addTtEv(g1, game::kStatusSpecialN, game::kStatusJump);
     CHECK(!stepFighterTech(g1, w, st, label));
-    TechFrameInput g2 = makeTt(114, 0x14, kTtStAttackAir, 0x62, 1);
-    addTtEv(g2, kTtStAttackAir, kTtStSpecialN);
+    TechFrameInput g2 = makeTt(114, 0x14, game::kStatusAttackAir, 0x62, 1);
+    addTtEv(g2, game::kStatusAttackAir, game::kStatusSpecialN);
     CHECK(stepFighterTech(g2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Float Aerial") == 0);

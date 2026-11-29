@@ -32,8 +32,7 @@ namespace game {
         // (setNameCursor); verified in 0x8083CBF0-0x8083CD2C.
         kFighterCursorFlags = 0x138,
         kCursorBit = 0x04,
-        kNameCursorBit = 0x02,
-        kStatusCliffWaitId = 0x75
+        kNameCursorBit = 0x02
     };
 
     struct Applied {
@@ -280,7 +279,7 @@ namespace game {
         case kGroupInvincible:
             return st.body.intangible != 0;
         case kGroupLedgeActionable:
-            return s == kStatusCliffWaitId;
+            return s == kStatusCliffWait;
         case kGroupMissedLCancel:
             return st.missedLCancel;
         case kGroupCanFastfall:

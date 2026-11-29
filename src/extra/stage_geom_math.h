@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "extra/net_alloc.h"
+
 // Pure host-testable stage geometry structures and sampling helpers (zero
 // Brawl headers).
 namespace tm {
@@ -54,21 +56,6 @@ namespace extra {
         kPlatSlotTop = 2,
         kPlatSlotRandom = 3
     };
-
-    inline float geomClamp(float v, float lo, float hi)
-    {
-        return v < lo ? lo : (v > hi ? hi : v);
-    }
-
-    inline float geomMax(float a, float b)
-    {
-        return a > b ? a : b;
-    }
-
-    inline float geomMin(float a, float b)
-    {
-        return a < b ? a : b;
-    }
 
     inline bool isOffstageGeom(const StageGeometry& g, float x, float y, float margin = 0.0f)
     {
@@ -288,8 +275,8 @@ namespace extra {
         {
             return false;
         }
-        float loX = onGround ? (g.floor.leftX + 10.0f) : geomMax(g.blast.left + 25.0f, g.floor.leftX - 30.0f);
-        float hiX = onGround ? (g.floor.rightX - 10.0f) : geomMin(g.blast.right - 25.0f, g.floor.rightX + 30.0f);
+        float loX = onGround ? (g.floor.leftX + 10.0f) : maxf(g.blast.left + 25.0f, g.floor.leftX - 30.0f);
+        float hiX = onGround ? (g.floor.rightX - 10.0f) : minf(g.blast.right - 25.0f, g.floor.rightX + 30.0f);
         if (hiX <= loX)
         {
             loX = g.floor.leftX;
@@ -301,8 +288,8 @@ namespace extra {
             outY = g.floor.centerY + 45.0f;
             return true;
         }
-        float loY = geomMax(g.blast.bottom + 35.0f, g.floor.centerY + 8.0f);
-        float hiY = geomMin(g.blast.top - 30.0f, g.floor.centerY + 75.0f);
+        float loY = maxf(g.blast.bottom + 35.0f, g.floor.centerY + 8.0f);
+        float hiY = minf(g.blast.top - 30.0f, g.floor.centerY + 75.0f);
         if (hiY <= loY)
         {
             hiY = loY + 10.0f;
@@ -335,19 +322,19 @@ namespace extra {
         float availOut = rightSide ? (g.blast.right - ledge.x - pad) : (ledge.x - g.blast.left - pad);
         if (availOut >= 4.0f)
         {
-            float hiD = geomMin(b[1], availOut);
-            float loD = geomMin(b[0], hiD * loFrac);
+            float hiD = minf(b[1], availOut);
+            float loD = minf(b[0], hiD * loFrac);
             outX = ledge.x + outward * geomRandRange(rng, loD, hiD);
         }
         else
         {
             float minX = g.blast.left + pad;
             float maxX = g.blast.right - pad;
-            outX = minX <= maxX ? geomClamp(ledge.x + outward * availOut, minX, maxX) : ledge.x;
+            outX = minX <= maxX ? clampf(ledge.x + outward * availOut, minX, maxX) : ledge.x;
         }
 
-        float loY = geomMax(g.blast.bottom + 38.0f, ledge.y + b[2]);
-        float hiY = geomMin(g.blast.top - 32.0f, ledge.y + b[3]);
+        float loY = maxf(g.blast.bottom + 38.0f, ledge.y + b[2]);
+        float hiY = minf(g.blast.top - 32.0f, ledge.y + b[3]);
         if (hiY <= loY) hiY = loY + 4.0f;
         outY = geomRandRange(rng, loY, hiY);
         return true;

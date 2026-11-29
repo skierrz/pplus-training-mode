@@ -4,70 +4,12 @@
 
 #include "extra/net_alloc.h"
 #include "main/cpu/fighter_input.h"
+#include "shared/game/status_ids.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
     namespace {
-        // Common Brawl/P+ Fighter::Status::Kind values (lib/BrawlHeaders
-        // ft/fighter.h:16-143, verified against src/main/game/status_names.cpp).
-        enum {
-            kStWait = 0x00,
-            kStWalk = 0x01,
-            kStWalkBrake = 0x02,
-            kStJumpSquat = 0x0A,
-            kStJump = 0x0B,
-            kStJumpAerial = 0x0C,
-            kStFly = 0x0D,
-            kStFall = 0x0E,
-            kStFallAerial = 0x0F,
-            kStSquat = 0x11,
-            kStSquatWait = 0x12,
-            kStGuardOn = 0x1A,
-            kStGuard = 0x1B,
-            kStGuardOff = 0x1C,
-            kStGuardDamage = 0x1D,
-            kStEscapeAir = 0x21,
-            kStAttackFirst = 0x24,
-            kStAttackS3 = 0x27,
-            kStAttackAir = 0x33,
-            kStCatch = 0x34,
-            kStCatchPull = 0x35,
-            kStCatchDash = 0x36,
-            kStCatchDashPull = 0x37,
-            kStCatchWait = 0x39,
-            kStThrow = 0x3C,
-            kStCapturePulled = 0x3D,
-            kStCaptureWait = 0x3E,
-            kStCaptureDamage = 0x3F,
-            kStCaptureCut = 0x40,
-            kStCaptureJump = 0x41,
-            kStCaptureThrown = 0x42,
-            kStCapturePulledYoshi = 0x107,
-            kStCaptureWaitYoshi = 0x108,
-            kStCaptureDamageYoshi = 0x109,
-            kStCaptureCutYoshi = 0x10A,
-            kStDamage = 0x43,
-            kStDamageFly = 0x45,
-            kStDamageFall = 0x49,
-            kStDownFirst = 0x4A,
-            kStDownLast = 0x55,
-            kStShieldBreakFly = 0x56,
-            kStFuraFuraEnd = 0x5B,
-            kStPassive = 0x60,
-            kStPassiveFb = 0x61,
-            kStPassiveWall = 0x62,
-            kStPassiveWallJump = 0x63,
-            kStPass = 0x72,
-            kStCliffCatch = 0x74,
-            kStCliffWait = 0x75,
-            kStCliffLast = 0x7B,
-            kStSlipFirst = 0x89,
-            kStSlipLast = 0x92,
-            kStDead = 0xBD,
-            kStRebirth = 0xBE,
-            kStStandby = 0x10B,
-            kStSpecialFirst = 0x112
-        };
 
         enum {
             kTechGraceFrames = 42,
@@ -88,42 +30,37 @@ namespace extra {
             kUpAirAirborneDelay = 2
         };
 
-        inline float absf(float v)
-        {
-            return v < 0.0f ? -v : v;
-        }
-
 #pragma dont_inline on
         bool isGuardStatus(int s)
         {
-            return s >= kStGuardOn && s <= kStGuardDamage;
+            return s >= game::kStatusGuardOn && s <= game::kStatusGuardDamage;
         }
 
         bool isTumbleStatus(int s)
         {
-            return s >= kStDamageFly && s <= kStDamageFall;
+            return s >= game::kStatusDamageFly && s <= game::kStatusDamageFall;
         }
 
         bool isDeadOrStandby(int s)
         {
-            return s == kStDead || s == kStStandby;
+            return s == game::kStatusDead || s == game::kStatusStandby;
         }
 
         bool isDownOrTechStatus(int s)
         {
-            return (s >= kStDownFirst && s <= kStDownLast) || s == kStPassive || s == kStPassiveFb
-                   || (s >= kStSlipFirst && s <= kStSlipLast);
+            return (s >= game::kStatusDown && s <= game::kStatusDownReflectLr) || s == game::kStatusPassive || s == game::kStatusPassiveFb
+                   || (s >= game::kStatusSlip && s <= game::kStatusLadderCatch);
         }
 
         bool isCaptureHoldStatus(int s)
         {
-            return (s >= kStCapturePulled && s <= kStCaptureDamage)
-                   || (s >= kStCapturePulledYoshi && s <= kStCaptureDamageYoshi);
+            return (s >= game::kStatusCapturePulled && s <= game::kStatusCaptureDamage)
+                   || (s >= game::kStatusCapturePulledYoshi && s <= game::kStatusCaptureDamageYoshi);
         }
 
         bool isAttackOrSpecial(int s)
         {
-            return (s >= kStAttackFirst && s <= kStThrow) || s >= kStSpecialFirst;
+            return (s >= game::kStatusAttack && s <= game::kStatusThrow) || s >= game::kStatusSpecialN;
         }
 
         // True when a fighter is approaching a blast zone so auto-reset can warp
@@ -161,12 +98,12 @@ namespace extra {
 
         inline bool isShieldBreakStatus(int s)
         {
-            return s >= kStShieldBreakFly && s <= kStFuraFuraEnd;
+            return s >= game::kStatusShieldBreakFly && s <= game::kStatusFuraFuraEnd;
         }
 
         inline bool isAirEscapeStatus(int s)
         {
-            return (s >= kStJump && s <= kStFallAerial) || s == kStEscapeAir;
+            return (s >= game::kStatusJump && s <= game::kStatusFallAerial) || s == game::kStatusEscapeAir;
         }
 
         inline bool isNeutralGrounded(int s, bool air, int hitstun, int hitlag)
@@ -175,22 +112,22 @@ namespace extra {
             {
                 return false;
             }
-            return s <= kStWalkBrake || s == kStSquat || s == kStSquatWait || s == kStGuardOn || s == kStGuard;
+            return s <= game::kStatusWalkBrake || s == game::kStatusSquat || s == game::kStatusSquatWait || s == game::kStatusGuardOn || s == game::kStatusGuard;
         }
 
         inline bool isCaptureEscapeStatus(int s)
         {
-            return s == kStCaptureCut || s == kStCaptureJump || s == kStCaptureCutYoshi;
+            return s == game::kStatusCaptureCut || s == game::kStatusCaptureJump || s == game::kStatusCaptureCutYoshi;
         }
 
         inline bool isWallTechStatus(int s)
         {
-            return s == kStPassiveWall || s == kStPassiveWallJump;
+            return s == game::kStatusPassiveWall || s == game::kStatusPassiveWallJump;
         }
 
         inline bool isLedgeStatus(int s)
         {
-            return s == kStCliffCatch || s == kStCliffWait;
+            return s == game::kStatusCliffCatch || s == game::kStatusCliffWait;
         }
 
 #pragma dont_inline on
@@ -910,7 +847,7 @@ namespace extra {
                 static const u8 kSdOff[4] = {0, 6, 0, 14};
                 float cx = clampFloorX(
                     geom, platMid + inward * i2f((spaceMode < 4 ? kSdOff[spaceMode] : 0) + cfg.spacingOffset), 10.0f);
-                float towardP1 = absf(platMid - cx) > 0.5f ? (platMid >= cx ? 1.0f : -1.0f) : -inward;
+                float towardP1 = math::absf(platMid - cx) > 0.5f ? (platMid >= cx ? 1.0f : -1.0f) : -inward;
                 u8 faceMode = cfg.shieldDropFacing == kSdFaceRandom ? static_cast<u8>(geomNextRng(rng) & 1u)
                                                                     : cfg.shieldDropFacing;
                 setSpawnPair(out, platMid, plat.y, inward, cx, floorY, faceMode == kSdFaceAway ? -towardP1 : towardP1);
@@ -1187,10 +1124,10 @@ namespace extra {
 
         case kScenarioTechchase:
         {
-            bool inPassiveTech = in.cpuStatus == kStPassive || in.cpuStatus == kStPassiveFb;
+            bool inPassiveTech = in.cpuStatus == game::kStatusPassive || in.cpuStatus == game::kStatusPassiveFb;
             bool inTechOrDown = isDownOrTechStatus(in.cpuStatus);
             bool inTumble = in.cpuAir && isTumbleStatus(in.cpuStatus);
-            bool cpuStruck = !cpuFree || isCaptureHoldStatus(in.cpuStatus) || in.cpuStatus == kStCaptureThrown;
+            bool cpuStruck = !cpuFree || isCaptureHoldStatus(in.cpuStatus) || in.cpuStatus == game::kStatusCaptureThrown;
             bool hmnSwungNow = isAttackOrSpecial(in.hmnStatus) && !isAttackOrSpecial(st.prevHmnStatus);
 
             if (st.techEngaged && cpuStruck)
@@ -1298,8 +1235,8 @@ namespace extra {
         {
             bool activeExchange = !hmnFree || !cpuFree || isAttackOrSpecial(in.cpuStatus) || isAttackOrSpecial(in.hmnStatus);
             bool isDef = cfg.shieldRole == kShieldRoleDefense;
-            bool blocked = isDef ? (in.hmnStatus == kStGuardDamage || in.hmnShieldStun > 0)
-                                 : (in.cpuStatus == kStGuardDamage || in.cpuShieldStun > 0);
+            bool blocked = isDef ? (in.hmnStatus == game::kStatusGuardDamage || in.hmnShieldStun > 0)
+                                 : (in.cpuStatus == game::kStatusGuardDamage || in.cpuShieldStun > 0);
             if (blocked && !st.prevCpuGuardDamage)
             {
                 st.shieldHitCount++;
@@ -1327,14 +1264,14 @@ namespace extra {
             if (isShieldBreakStatus(in.cpuStatus)) { st.shieldEngaged = true; graceLim = 12; }
             else if (st.shieldEngaged)
             {
-                if (isAttackOrSpecial(in.cpuStatus) || in.cpuStatus == kStGuardOff
+                if (isAttackOrSpecial(in.cpuStatus) || in.cpuStatus == game::kStatusGuardOff
                     || (in.cpuStatus >= 0x1E && in.cpuStatus <= 0x20)
-                    || in.cpuStatus == kStJumpSquat || in.cpuStatus == kStJump)
+                    || in.cpuStatus == game::kStatusJumpSquat || in.cpuStatus == game::kStatusJump)
                 {
                     st.oosCountered = true;
                 }
                 if (activeExchange || blocked) st.graceFrames = 0;
-                else if (st.oosCountered || !isGuardStatus(in.cpuStatus) || in.cpuStatus == kStGuardOff)
+                else if (st.oosCountered || !isGuardStatus(in.cpuStatus) || in.cpuStatus == game::kStatusGuardOff)
                 {
                     graceLim = kShieldGraceFrames;
                 }
@@ -1347,7 +1284,7 @@ namespace extra {
         {
             if (isGuardStatus(in.hmnStatus)) st.hmnGuardWindow = 4;
             else if (st.hmnGuardWindow > 0) st.hmnGuardWindow--;
-            bool passNow = in.hmnStatus == kStPass || in.hmnEnteredPass;
+            bool passNow = in.hmnStatus == game::kStatusPass || in.hmnEnteredPass;
             if (!st.shieldDropDone && passNow && (st.hmnGuardWindow > 0 || isGuardStatus(st.prevHmnStatus)))
             {
                 st.sawShieldDrop = true;
@@ -1403,7 +1340,7 @@ namespace extra {
         {
             bool anyHeld = isCaptureHoldStatus(in.hmnStatus) || isCaptureHoldStatus(in.cpuStatus);
             bool anyEscaped = isCaptureEscapeStatus(in.hmnStatus) || isCaptureEscapeStatus(in.cpuStatus);
-            bool anyThrown = in.hmnStatus == kStCaptureThrown || in.cpuStatus == kStCaptureThrown;
+            bool anyThrown = in.hmnStatus == game::kStatusCaptureThrown || in.cpuStatus == game::kStatusCaptureThrown;
             if (anyHeld)
             {
                 if (!st.grabActive) { st.grabActive = true; st.activeGrabFrames = 0; }
@@ -1447,14 +1384,14 @@ namespace extra {
                 {
                     float dx = in.hmnX - st.prevHmnX;
                     float dy = in.hmnY - st.prevHmnY;
-                    if (absf(dx) < 15.0f && absf(dy) < 15.0f) { st.sdiDispX += dx; st.sdiDispY += dy; }
+                    if (math::absf(dx) < 15.0f && math::absf(dy) < 15.0f) { st.sdiDispX += dx; st.sdiDispY += dy; }
                 }
             }
             if (st.sdiSequenceActive && !hmnInDamageLag)
             {
-                float totalSdi = absf(st.sdiDispX) + absf(st.sdiDispY);
+                float totalSdi = math::absf(st.sdiDispX) + math::absf(st.sdiDispY);
                 if ((in.hmnHitstun == 0 && in.hmnActionable)
-                    || (totalSdi >= 0.5f && (absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f)))
+                    || (totalSdi >= 0.5f && (math::absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f)))
                 {
                     if (!st.sdiEscaped && (totalSdi >= 0.5f || st.sdiHitCount >= 1))
                     {
@@ -1678,7 +1615,7 @@ namespace extra {
 
         float dx = in.hmnX - in.cpuX;
         float toward = dx >= 0.0f ? 1.0f : -1.0f;
-        float absDx = absf(dx);
+        float absDx = math::absf(dx);
         const bool cpuGndAct = !in.cpuAir && in.cpuCanAct;
 
         switch (in.preset)
@@ -1903,7 +1840,7 @@ namespace extra {
                 }
                 return;
             }
-            bool repeatS3 = !in.cpuAir && in.cpuStatus == kStAttackS3 && (in.lastButtons & cpu::button::kAttack) == 0;
+            bool repeatS3 = !in.cpuAir && in.cpuStatus == game::kStatusAttackS3 && (in.lastButtons & cpu::button::kAttack) == 0;
             if (repeatS3 || (!tickCooldown(st) && cpuGndAct && !in.hmnAir && absDx < 22.0f && in.hmnHitstun == 0))
             {
                 out.active = true;
@@ -1918,8 +1855,8 @@ namespace extra {
         {
             if (in.grabAction == kGrabActStand) return;
             out.active = true;
-            bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == kStCatchPull
-                              || in.cpuStatus == kStCatchDashPull || in.cpuStatus == kStCatchWait;
+            bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == game::kStatusCatchPull
+                              || in.cpuStatus == game::kStatusCatchDashPull || in.cpuStatus == game::kStatusCatchWait;
             if (holdingHmn)
             {
                 if (st.phase != 2)
@@ -1932,7 +1869,7 @@ namespace extra {
                 }
                 else if (st.timer < 255) st.timer++;
                 if (in.grabAction != kGrabActRandThrow) st.resolvedThrow = in.grabAction;
-                if (in.grabAction != kGrabActHold && in.cpuStatus == kStCatchWait && st.timer >= 2)
+                if (in.grabAction != kGrabActHold && in.cpuStatus == game::kStatusCatchWait && st.timer >= 2)
                 {
                     if (st.resolvedThrow == kGrabActFThrow) out.stickX = in.cpuLr;
                     else if (st.resolvedThrow == kGrabActBThrow) out.stickX = -in.cpuLr;

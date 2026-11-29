@@ -73,11 +73,8 @@
 namespace tm {
 namespace extra {
     enum {
-        kStatusSmashStart = 0x2A,
-        kStatusSmashHold = 0x2B,
-        kStatusSmash = 0x2C,
-        kStatusJudge = 0x113,
-        kStatusPull = 0x115,
+        kStatusJudge = game::kStatusSpecialS,
+        kStatusPull = game::kStatusSpecialLw,
         // The script's weapon flags, as its commands name them.
         kFlagGolfClub = 0x20000068,
         kFlagFryingPan = 0x20000069,
@@ -251,7 +248,8 @@ namespace extra {
             return;
         }
         // The smash's scripts read the flags: hands off until it has ended.
-        if (status == kStatusSmashStart || status == kStatusSmashHold || status == kStatusSmash)
+        if (status == game::kStatusAttackS4Start || status == game::kStatusAttackS4Hold
+            || status == game::kStatusAttackS4)
         {
             return;
         }

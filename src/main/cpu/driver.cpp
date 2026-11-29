@@ -301,7 +301,7 @@ namespace cpu {
         }
         Fighter* nana = fighterOf(who.entryId, true);
         View v;
-        if (nana == NULL || !readView(nana, v) || v.status != kNanaStatusCatchWait)
+        if (nana == NULL || !readView(nana, v) || v.status != game::kStatusCatchWait)
         {
             return;
         }

@@ -128,9 +128,9 @@ namespace game {
     float u2f(u32 v) { return static_cast<float>(v); }
     s32 f2i(float v) { return static_cast<s32>(v); }
     float i2fScale(s32 v, float s) { return static_cast<float>(v) * s; }
-    float minf(float a, float b) { return a < b ? a : b; }
-    float maxf(float a, float b) { return a > b ? a : b; }
-    float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    float minf(float a, float b) { return math::minf(a, b); }
+    float maxf(float a, float b) { return math::maxf(a, b); }
+    float clampf(float v, float lo, float hi) { return math::clampf(v, lo, hi); }
     float floatAt(const void* base, u32 offset)
     {
         return *reinterpret_cast<const float*>(reinterpret_cast<u32>(base) + offset);

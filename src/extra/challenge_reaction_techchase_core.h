@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/challenge_common_core.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Situational Reaction Lab & Universal
 // Techchase Escape backend cores.
@@ -47,42 +48,6 @@ namespace extra {
         kReactionTimeoutFrames = 90,
         kTcEscapeTimeoutFrames = 30,
 
-        kRtStDash = 0x03,
-        kRtStRun = 0x04,
-        kRtStTurnDash = 0x07,
-        kRtStJumpSquat = 0x0A,
-        kRtStFly = 0x0D,
-        kRtStFall = 0x0E,
-        kRtStGuardOn = 0x1A,
-        kRtStGuard = 0x1B,
-        kRtStEscape = 0x1E,
-        kRtStEscapeF = 0x1F,
-        kRtStEscapeB = 0x20,
-        kRtStEscapeAir = 0x21,
-        kRtStAttackFirst = 0x24,
-        kRtStAttackAir = 0x33,
-        kRtStCatch = 0x34,
-        kRtStCatchDash = 0x36,
-        kRtStCapturePulled = 0x3D,
-        kRtStCaptureWait = 0x3E,
-        kRtStCaptureCut = 0x40,
-        kRtStCaptureThrown = 0x42,
-        kRtStDamageFirst = 0x43,
-        kRtStDamageFlyRoll = 0x46,
-        kRtStDamageFall = 0x49,
-        kRtStDownFirst = 0x4A,
-        kRtStDownWaitCont = 0x4E,
-        kRtStDownStand = 0x51,
-        kRtStDownStandFb = 0x52,
-        kRtStDownStandAttack = 0x53,
-        kRtStDamageSong = 0x54,
-        kRtStPassive = 0x60,
-        kRtStPassiveFb = 0x61,
-        kRtStCliffWait = 0x75,
-        kRtStCliffAttack = 0x76,
-        kRtStCliffJump2 = 0x7A,
-        kRtStSpecialN = 0x112,
-        kRtStFinal = 0x116,
         kRtMotPassiveStandF = 0xBF,
         kRtMotPassiveStandB = 0xC0
     };
@@ -134,14 +99,14 @@ namespace extra {
             u8 tool;
         };
         static const ToolRange kRanges[8] = {
-            {kRtStEscape,      kRtStEscape,                           kTcToolSpotdodge},
-            {kRtStEscapeF,     kRtStEscapeB,                          kTcToolRoll},
-            {kRtStJumpSquat,   kRtStFly,                              kTcToolJump},
-            {kRtStDash,        kRtStRun,                              kTcToolDash},
-            {kRtStTurnDash,    kRtStTurnDash,                         kTcToolDash},
-            {kRtStGuardOn,     kRtStGuard,                            kTcToolShield},
-            {kRtStEscapeAir,   kRtStEscapeAir,                        kTcToolAirdodge},
-            {kRtStAttackFirst, kRtStAttackAir,                        kTcToolAttack}
+            {game::kStatusEscape,      game::kStatusEscape,                           kTcToolSpotdodge},
+            {game::kStatusEscapeF,     game::kStatusEscapeB,                          kTcToolRoll},
+            {game::kStatusJumpSquat,   game::kStatusFly,                              kTcToolJump},
+            {game::kStatusDash,        game::kStatusRun,                              kTcToolDash},
+            {game::kStatusTurnDash,    game::kStatusTurnDash,                         kTcToolDash},
+            {game::kStatusGuardOn,     game::kStatusGuard,                            kTcToolShield},
+            {game::kStatusEscapeAir,   game::kStatusEscapeAir,                        kTcToolAirdodge},
+            {game::kStatusAttack, game::kStatusAttackAir,                        kTcToolAttack}
         };
         for (int i = 0; i < 8; i++)
         {
@@ -150,8 +115,8 @@ namespace extra {
                 return kRanges[i].tool;
             }
         }
-        if (s == kRtStCatch || s == kRtStCatchDash
-            || chInRange(s, kRtStSpecialN, static_cast<s16>(kRtStFinal - 1)))
+        if (s == game::kStatusCatch || s == game::kStatusCatchDash
+            || chInRange(s, game::kStatusSpecialN, static_cast<s16>(game::kStatusFinal - 1)))
         {
             return kTcToolAttack;
         }
@@ -160,45 +125,45 @@ namespace extra {
 
     inline bool tcIsKnockdownOrTech(s16 s)
     {
-        return chInRange(s, kRtStDownFirst, kRtStDownWaitCont)
-               || chInRange(s, kRtStDownStand, kRtStDownStandAttack)
-               || chInRange(s, kRtStPassive, kRtStPassiveFb);
+        return chInRange(s, game::kStatusDown, game::kStatusDownWaitContinue)
+               || chInRange(s, game::kStatusDownStand, game::kStatusDownStandAttack)
+               || chInRange(s, game::kStatusPassive, game::kStatusPassiveFb);
     }
 
     inline bool tcIsReCatchStatus(s16 s)
     {
-        return chInRange(s, kRtStCapturePulled, kRtStCaptureThrown)
-               || chInRange(s, kRtStDamageFirst, kRtStDamageFlyRoll)
-               || s == kRtStDamageSong;
+        return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
+               || chInRange(s, game::kStatusDamage, game::kStatusDamageFlyRoll)
+               || s == game::kStatusDownDamage;
     }
 
     inline bool tcIsVulnerableStatus(s16 s)
     {
-        return chInRange(s, kRtStCapturePulled, kRtStCaptureThrown)
-               || s == kRtStDamageFall
+        return chInRange(s, game::kStatusCapturePulled, game::kStatusCaptureThrown)
+               || s == game::kStatusDamageFall
                || tcIsKnockdownOrTech(s);
     }
 
     inline u8 rtClassifyOpponentCue(s16 s, s16 prev, s16 mk, float lr, float vx)
     {
-        if (s == kRtStPassive)
+        if (s == game::kStatusPassive)
         {
             return kCueTechNeutral;
         }
-        if (s == kRtStPassiveFb)
+        if (s == game::kStatusPassiveFb)
         {
             float dir = (mk == kRtMotPassiveStandF) ? lr : ((mk == kRtMotPassiveStandB) ? -lr : vx);
             return dir >= 0.0f ? static_cast<u8>(kCueTechRollRight) : static_cast<u8>(kCueTechRollLeft);
         }
-        if (s == kRtStDownStandAttack)
+        if (s == game::kStatusDownStandAttack)
         {
             return kCueGetupAttack;
         }
-        if (chInRange(s, kRtStDownStand, kRtStDownStandFb))
+        if (chInRange(s, game::kStatusDownStand, game::kStatusDownStandFb))
         {
             return kCueGetupRoll;
         }
-        if (chInRange(s, kRtStCliffAttack, kRtStCliffJump2) || (prev == kRtStCliffWait && s == kRtStFall))
+        if (chInRange(s, game::kStatusCliffAttack, game::kStatusCliffJump2) || (prev == game::kStatusCliffWait && s == game::kStatusFall))
         {
             return kCueLedgeOption;
         }
@@ -335,7 +300,7 @@ namespace extra {
                     if (resp)
                     {
                         st.out.rlCueActive = 0;
-                        reactionLabPushSample(st, chClampU16(in.frame - st.cueFrame, 1), st.cueKind);
+                        reactionLabPushSample(st, math::clampU16(in.frame - st.cueFrame, 1), st.cueKind);
                     }
                 }
             }
@@ -407,7 +372,7 @@ namespace extra {
             }
             if (!caught && tool != kTcToolNone)
             {
-                u16 tf = chClampU16(in.frame - st.firstActionableFrame, 0);
+                u16 tf = math::clampU16(in.frame - st.firstActionableFrame, 0);
                 st.out.tcEscapes++;
                 if (tf == 0)
                 {

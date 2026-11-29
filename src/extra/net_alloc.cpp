@@ -191,9 +191,9 @@ namespace extra {
     float u2f(u32 v) { return game::u2f(v); }
     s32 f2i(float v) { return game::f2i(v); }
     float i2fScale(s32 v, float s) { return game::i2fScale(v, s); }
-    float minf(float a, float b) { return game::minf(a, b); }
-    float maxf(float a, float b) { return game::maxf(a, b); }
-    float clampf(float v, float lo, float hi) { return game::clampf(v, lo, hi); }
+    float minf(float a, float b) { return math::minf(a, b); }
+    float maxf(float a, float b) { return math::maxf(a, b); }
+    float clampf(float v, float lo, float hi) { return math::clampf(v, lo, hi); }
     float floatAt(const void* base, u32 offset) { return game::floatAt(base, offset); }
 
     const void* workBank(const soModuleEnumeration* m, u32 which)

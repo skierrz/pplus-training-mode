@@ -5,6 +5,7 @@
 #include <types.h>
 
 #include "shared/game/stick.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Wavedash & Platform Waveland detection,
 // grading, and telemetry core. Zero Brawl headers so all logic compiles
@@ -38,30 +39,6 @@ namespace extra {
         kWdCoreButtonGuard = 1 << 3    // ipPadButton::MASK_GUARD
     };
 
-    // Common Brawl/P+ fighter statuses (ft/fighter.h).
-    enum {
-        kWdStJumpSquat = 0x0A,
-        kWdStJump = 0x0B,
-        kWdStJumpAerial = 0x0C,
-        kWdStFly = 0x0D,
-        kWdStFall = 0x0E,
-        kWdStFallAerial = 0x0F,
-        kWdStFallSpecial = 0x10,
-        kWdStLanding = 0x16,
-        kWdStLandingLight = 0x17,
-        kWdStLandingAttackAir = 0x18,
-        kWdStLandingFallSpecial = 0x19,
-        kWdStGuardOn = 0x1A,
-        kWdStEscapeAir = 0x21,
-        kWdStAttackAir = 0x33,
-        kWdStPass = 0x72,
-        kWdStAirLassoFirst = 0x7F, // Air_Lasso (0x7E is Miss_Foot)
-        kWdStAirLassoLast = 0x83,
-        kWdStItemThrow = 0x9B,
-        kWdStDead = 0xBD,
-        kWdStRebirth = 0xBE,
-        kWdStStandby = 0x10B
-    };
 
     const float kWdDeadzone = 0.28f;
     const float kWdSpeedScale = 1.28f; // AirDodge.asm:117 (0x3FA3D70A)
@@ -235,18 +212,18 @@ namespace extra {
 
     inline bool isWdAirSource(int s)
     {
-        return s == kWdStJump || s == kWdStJumpAerial || s == kWdStFly || s == kWdStFall || s == kWdStFallAerial
-               || s == kWdStAttackAir || s == kWdStPass;
+        return s == game::kStatusJump || s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusFall || s == game::kStatusFallAerial
+               || s == game::kStatusAttackAir || s == game::kStatusPass;
     }
 
     inline bool isWdTetherStatus(int s)
     {
-        return s >= kWdStAirLassoFirst && s <= kWdStAirLassoLast;
+        return s >= game::kStatusAirLasso && s <= game::kStatusAirLassoFailure;
     }
 
     inline bool isWdOutOfPlay(int s)
     {
-        return s == kWdStDead || s == kWdStRebirth || s == kWdStStandby;
+        return s == game::kStatusDead || s == game::kStatusRebirth || s == game::kStatusStandby;
     }
 
     inline void wdCoreResetTransient(WdCoreState& st)
@@ -335,7 +312,7 @@ namespace extra {
                 wdCoreFinalize(st, in.frame, st.pendingKind, st.pendingOutcome, in.x - st.xAtLand);
                 return true;
             }
-            if (st.phase == kWdPhaseAirdodge && in.status == kWdStDead)
+            if (st.phase == kWdPhaseAirdodge && in.status == game::kStatusDead)
             {
                 u8 kind = (st.fromJumpSquat && st.jumpsquatToDodge <= kWdCoreMaxGoodDelay) ? kWdKindWavedash
                                                                                            : kWdKindWaveland;
@@ -352,12 +329,12 @@ namespace extra {
         // starts the next wavedash cleanly.
         if (st.phase == kWdPhaseSliding)
         {
-            bool leftSlide = (in.status != kWdStLandingFallSpecial) || (in.actionable != 0);
+            bool leftSlide = (in.status != game::kStatusLandingFallSpecial) || (in.actionable != 0);
             if (!leftSlide)
             {
                 for (int k = 0; k < n; k++)
                 {
-                    if (in.events[k].prev == kWdStLandingFallSpecial && in.events[k].status != kWdStLandingFallSpecial)
+                    if (in.events[k].prev == game::kStatusLandingFallSpecial && in.events[k].status != game::kStatusLandingFallSpecial)
                     {
                         leftSlide = true;
                         break;
@@ -375,10 +352,10 @@ namespace extra {
         // to distinguish kWdMissLateAirdodge vs kWdMissNoAirdodge.
         if (st.phase == kWdPhaseMissedLandWait)
         {
-            bool sawGuard = (in.guardEdge != 0) || (in.status == kWdStGuardOn);
+            bool sawGuard = (in.guardEdge != 0) || (in.status == game::kStatusGuardOn);
             for (int k = 0; k < n && !sawGuard; k++)
             {
-                if (in.events[k].status == kWdStGuardOn)
+                if (in.events[k].status == game::kStatusGuardOn)
                 {
                     sawGuard = true;
                 }
@@ -388,7 +365,7 @@ namespace extra {
                 wdCoreFinalize(st, in.frame, kWdKindWavedash, kWdMissLateAirdodge, 0.0f);
                 finalized = true;
             }
-            else if (in.frame - st.landFrame >= kWdCoreLateGuardWindow || in.status == kWdStJumpSquat)
+            else if (in.frame - st.landFrame >= kWdCoreLateGuardWindow || in.status == game::kStatusJumpSquat)
             {
                 wdCoreFinalize(st, in.frame, kWdKindWavedash, kWdMissNoAirdodge, 0.0f);
                 finalized = true;
@@ -401,7 +378,7 @@ namespace extra {
             int s = e.status;
             int prev = e.prev;
 
-            if (s == kWdStJumpSquat)
+            if (s == game::kStatusJumpSquat)
             {
                 wdCoreResetTransient(st);
                 st.phase = kWdPhaseSquat;
@@ -411,7 +388,7 @@ namespace extra {
                 continue;
             }
 
-            if (s == kWdStJump && prev == kWdStJumpSquat && st.phase == kWdPhaseSquat)
+            if (s == game::kStatusJump && prev == game::kStatusJumpSquat && st.phase == kWdPhaseSquat)
             {
                 st.phase = kWdPhaseJumpAir;
                 st.airFrame = in.frame;
@@ -420,7 +397,7 @@ namespace extra {
             }
 
             // Tether Z-input miss: entered Air_Lasso (0x7F..0x83) from Jump/Fall/EscapeAir.
-            if (isWdTetherStatus(s) && (isWdAirSource(prev) || prev == kWdStEscapeAir))
+            if (isWdTetherStatus(s) && (isWdAirSource(prev) || prev == game::kStatusEscapeAir))
             {
                 bool groundedAttempt = (st.fromJumpSquat != 0 && st.airFrame != kWdCoreNoFrame
                                         && in.frame - st.airFrame < kWdCoreAirWindow);
@@ -438,7 +415,7 @@ namespace extra {
             }
 
             // Entering Escape_Air (0x21).
-            if (s == kWdStEscapeAir)
+            if (s == game::kStatusEscapeAir)
             {
                 bool groundedWd = (st.fromJumpSquat != 0 && st.phase == kWdPhaseJumpAir
                                    && st.airFrame != kWdCoreNoFrame && in.frame - st.airFrame < kWdCoreAirWindow);
@@ -467,7 +444,7 @@ namespace extra {
             }
 
             // Landing out of Escape_Air (0x21 -> 0x19 Landing_Fall_Special).
-            if (s == kWdStLandingFallSpecial && prev == kWdStEscapeAir && st.phase == kWdPhaseAirdodge)
+            if (s == game::kStatusLandingFallSpecial && prev == game::kStatusEscapeAir && st.phase == kWdPhaseAirdodge)
             {
                 st.landFrame = in.frame;
                 st.airdodgeAirFrames = static_cast<s16>(in.frame - st.airdodgeFrame + 1);
@@ -501,9 +478,9 @@ namespace extra {
             }
 
             // Exiting Escape_Air without landing into 0x19.
-            if (prev == kWdStEscapeAir && st.phase == kWdPhaseAirdodge && s != kWdStLandingFallSpecial)
+            if (prev == game::kStatusEscapeAir && st.phase == kWdPhaseAirdodge && s != game::kStatusLandingFallSpecial)
             {
-                if (s == kWdStItemThrow)
+                if (s == game::kStatusItemThrow)
                 {
                     // Aerial Glide Toss (0x21 -> 0x9B): not a failed wavedash.
                     wdCoreResetTransient(st);
@@ -521,7 +498,7 @@ namespace extra {
             // Grounded Jump_Squat -> Jump -> [Fall] -> Landing (0x16/0x17) without airdodge.
             if (st.phase == kWdPhaseJumpAir && st.fromJumpSquat != 0)
             {
-                if (s == kWdStFall || s == kWdStFallAerial)
+                if (s == game::kStatusFall || s == game::kStatusFallAerial)
                 {
                     // Stay in JumpAir watch if falling back down from a short/full hop.
                     if (in.frame - st.airFrame >= kWdCoreAirWindow)
@@ -530,7 +507,7 @@ namespace extra {
                     }
                     continue;
                 }
-                if (s == kWdStLanding || s == kWdStLandingLight)
+                if (s == game::kStatusLanding || s == game::kStatusLandingLight)
                 {
                     float dy = in.y - st.jumpTakeoffY;
                     if (dy < 0.0f)
@@ -554,7 +531,7 @@ namespace extra {
             }
 
             // Any unexpected exit from Jump_Squat (e.g., JC grab/up-smash) aborts quietly.
-            if (st.phase == kWdPhaseSquat && s != kWdStJumpSquat)
+            if (st.phase == kWdPhaseSquat && s != game::kStatusJumpSquat)
             {
                 wdCoreResetTransient(st);
             }
@@ -562,7 +539,7 @@ namespace extra {
 
         // Count Jump_Squat button hold frames (matches techniques.cpp:329-333)
         // and flag premature shield presses during Jump_Squat.
-        if (st.phase == kWdPhaseSquat && in.status == kWdStJumpSquat && st.jumpSquatFrame != kWdCoreNoFrame)
+        if (st.phase == kWdPhaseSquat && in.status == game::kStatusJumpSquat && st.jumpSquatFrame != kWdCoreNoFrame)
         {
             if (in.guardEdge != 0)
             {

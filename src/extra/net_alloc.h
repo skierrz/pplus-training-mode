@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/math_util.h"
+
 class Stage;
 class ftEntry;
 class ftEntryManager;
@@ -93,15 +95,15 @@ namespace extra {
     }
     inline float minf(float a, float b)
     {
-        return a < b ? a : b;
+        return math::minf(a, b);
     }
     inline float maxf(float a, float b)
     {
-        return a > b ? a : b;
+        return math::maxf(a, b);
     }
     inline float clampf(float v, float lo, float hi)
     {
-        return v < lo ? lo : (v > hi ? hi : v);
+        return math::clampf(v, lo, hi);
     }
     inline float floatAt(const void* base, u32 offset)
     {

@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/net_alloc.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Overhead Timing Helper Meter core (L-Cancel, Wavedash,
 // Act-Out). Zero Brawl headers so logic compiles identically on PC (`make
@@ -49,21 +50,9 @@ namespace extra {
         kTmModeAll = 1,
         kTmModeLCancel = 2,
         kTmModeWavedash = 3,
-        kTmModeActOut = 4,
+        kTmModeActOut = 4
 
         // Common Brawl/P+ fighter statuses (ft/fighter.h).
-        kTmStJumpSquat = 0x0A,
-        kTmStJump = 0x0B,
-        kTmStFall = 0x0E,
-        kTmStLanding = 0x16,
-        kTmStLandingLight = 0x17,
-        kTmStLandingAttackAir = 0x18,
-        kTmStLandingFallSpecial = 0x19,
-        kTmStEscapeAir = 0x21,
-        kTmStAttackAir = 0x33,
-        kTmStDead = 0xBD,
-        kTmStRebirth = 0xBE,
-        kTmStStandby = 0x10B
     };
 
     // High-contrast RGBA palette for the 3D overhead timing bar.
@@ -155,12 +144,7 @@ namespace extra {
 
     inline bool tmOutOfPlay(int s)
     {
-        return s == kTmStDead || s == kTmStRebirth || s == kTmStStandby;
-    }
-
-    inline float tmClamp01(float v)
-    {
-        return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+        return s == game::kStatusDead || s == game::kStatusRebirth || s == game::kStatusStandby;
     }
 
     inline void tmResetSlot(TimingSlotState& st)
@@ -245,11 +229,11 @@ namespace extra {
         bool lcJustTriggered = false;
         if (wantLc && !abortState)
         {
-            bool aerial = (st.lcInAerial != 0) || (in.prevStatus == kTmStAttackAir);
+            bool aerial = (st.lcInAerial != 0) || (in.prevStatus == game::kStatusAttackAir);
             for (int k = 0; k < n; k++)
             {
                 const TimingStatusEv& e = in.events[k];
-                if (e.status == kTmStAttackAir)
+                if (e.status == game::kStatusAttackAir)
                 {
                     aerial = true;
                     st.lcInAerial = 1;
@@ -258,7 +242,7 @@ namespace extra {
                     st.lcWindowLeft = 0;
                     st.lcEarlyFrames = 0;
                 }
-                else if (e.status == kTmStLandingAttackAir && e.prev == kTmStAttackAir && aerial)
+                else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
                 {
                     if (e.lCancel > 0)
                     {
@@ -304,7 +288,7 @@ namespace extra {
                 }
             }
 
-            if (aerial && in.status == kTmStAttackAir)
+            if (aerial && in.status == game::kStatusAttackAir)
             {
                 st.lcInAerial = 1;
                 if (in.lCancelCounter > 0)
@@ -325,7 +309,7 @@ namespace extra {
                     }
                 }
             }
-            else if (in.status != kTmStAttackAir)
+            else if (in.status != game::kStatusAttackAir)
             {
                 st.lcInAerial = 0;
             }
@@ -342,24 +326,24 @@ namespace extra {
             for (int k = 0; k < n; k++)
             {
                 const TimingStatusEv& e = in.events[k];
-                if (e.status == kTmStJumpSquat)
+                if (e.status == game::kStatusJumpSquat)
                 {
                     st.wdPhase = 1;
                     st.wdSquatFrames = 1;
                     st.wdSquatLen = (in.jumpSquatLen >= 2 && in.jumpSquatLen <= 12) ? in.jumpSquatLen : 4;
                     st.wdDelay = 0;
                 }
-                else if (e.status == kTmStJump && e.prev == kTmStJumpSquat && st.wdPhase == 1)
+                else if (e.status == game::kStatusJump && e.prev == game::kStatusJumpSquat && st.wdPhase == 1)
                 {
                     st.wdPhase = 2;
                     st.wdAirStartFrame = in.frame;
                 }
-                else if (e.status == kTmStEscapeAir && st.wdPhase == 2 && (in.frame - st.wdAirStartFrame) <= 12)
+                else if (e.status == game::kStatusEscapeAir && st.wdPhase == 2 && (in.frame - st.wdAirStartFrame) <= 12)
                 {
                     st.wdPhase = 3;
                     st.wdDelay = static_cast<s16>(in.frame - st.wdAirStartFrame + 1);
                 }
-                else if (e.status == kTmStLandingFallSpecial && e.prev == kTmStEscapeAir && st.wdPhase == 3)
+                else if (e.status == game::kStatusLandingFallSpecial && e.prev == game::kStatusEscapeAir && st.wdPhase == 3)
                 {
                     if (st.wdDelay <= 2)
                     {
@@ -378,18 +362,18 @@ namespace extra {
                     st.wdPhase = 0;
                     wdJustTriggered = true;
                 }
-                else if (e.prev == kTmStEscapeAir && st.wdPhase == 3 && e.status != kTmStLandingFallSpecial)
+                else if (e.prev == game::kStatusEscapeAir && st.wdPhase == 3 && e.status != game::kStatusLandingFallSpecial)
                 {
                     tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
                     st.wdPhase = 0;
                     wdJustTriggered = true;
                 }
-                else if (st.wdPhase == 2 && e.status != kTmStJump && e.status != kTmStFall)
+                else if (st.wdPhase == 2 && e.status != game::kStatusJump && e.status != game::kStatusFall)
                 {
                     // Normal aerial, special, double jump, or landing without airdodge.
                     st.wdPhase = 0;
                 }
-                else if (st.wdPhase == 1 && e.status != kTmStJumpSquat)
+                else if (st.wdPhase == 1 && e.status != game::kStatusJumpSquat)
                 {
                     st.wdPhase = 0;
                 }
@@ -397,7 +381,7 @@ namespace extra {
 
             if (st.wdPhase == 1)
             {
-                if (in.status == kTmStJumpSquat)
+                if (in.status == game::kStatusJumpSquat)
                 {
                     if (st.wdSquatFrames < st.wdSquatLen)
                     {
@@ -411,7 +395,7 @@ namespace extra {
             }
             else if (st.wdPhase == 2)
             {
-                if ((in.status != kTmStJump && in.status != kTmStFall) || (in.frame - st.wdAirStartFrame) > 10)
+                if ((in.status != game::kStatusJump && in.status != game::kStatusFall) || (in.frame - st.wdAirStartFrame) > 10)
                 {
                     st.wdPhase = 0;
                 }
@@ -425,7 +409,7 @@ namespace extra {
         // ---- 3. Act-Out lag countdown + exact first-actionable flash ----
         if (wantAct && !abortState)
         {
-            if (in.actIn > 0 && in.status != kTmStJumpSquat)
+            if (in.actIn > 0 && in.status != game::kStatusJumpSquat)
             {
                 if (st.actTracking == 0 || in.status != st.actStatus)
                 {

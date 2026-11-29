@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "extra/challenge_common_core.h"
+#include "shared/game/status_ids.h"
 
 // Pure host-testable Project+ 3.2.1 Cancel Sprint backend core.
 // Verified P+ 3.2.1 status IDs and cancel windows:
@@ -34,20 +35,6 @@ namespace extra {
         kCsFtLucario = 0x21,
         kCsFtMewtwo = 0x26,
         kCsFtWolf = 0x2C,
-        kCsStDash = 0x03,
-        kCsStTurnDash = 0x07,
-        kCsStJumpSquat = 0x0A,
-        kCsStJump = 0x0B,
-        kCsStJumpAerial = 0x0C,
-        kCsStFly = 0x0D,
-        kCsStLanding = 0x16,
-        kCsStLandingLight = 0x17,
-        kCsStLandingAttackAir = 0x18,
-        kCsStGuardOn = 0x1A,
-        kCsStEscapeF = 0x1F,
-        kCsStEscapeB = 0x20,
-        kCsStSpecialN = 0x112,
-        kCsStSpecialLw = 0x115,
         kCsStLucarioCharge = 0x117,
         kCsStLucarioChargeMax = 0x118,
         kCsStLucarioShoot = 0x119,
@@ -108,11 +95,11 @@ namespace extra {
     inline const CancelSpec* cancelSprintSpec(int ftKind)
     {
         static const CancelSpec kSpecs[7] = {
-            {kCsFtFox,     kCancelKindShine,  {kCsStSpecialLw, kCsStSpacieShineLoop, kCsStSpacieShineHit, 0},              kCsStSpacieShineLoop, 0, 0xFF},
-            {kCsFtFalco,   kCancelKindShine,  {kCsStSpecialLw, kCsStFalcoShineHit, 0, 0},                                  kCsStSpecialLw,       3, 0xFF},
-            {kCsFtWolf,    kCancelKindShine,  {kCsStSpecialLw, kCsStSpacieShineLoop, kCsStSpacieShineHit, 0},              kCsStSpacieShineLoop, 0, 0xFF},
-            {kCsFtNess,    kCancelKindMagnet, {kCsStSpecialLw, kCsStNessMagnetHold, kCsStNessMagnetHit, kCsStNessMagnetEnd}, kCsStNessMagnetHold, 2, 3},
-            {kCsFtLucas,   kCancelKindMagnet, {kCsStSpecialLw, kCsStLucasMagnetHold, kCsStLucasMagnetHit, kCsStLucasMagnetEnd}, kCsStLucasMagnetEnd, 1, 0xFF},
+            {kCsFtFox,     kCancelKindShine,  {game::kStatusSpecialLw, kCsStSpacieShineLoop, kCsStSpacieShineHit, 0},              kCsStSpacieShineLoop, 0, 0xFF},
+            {kCsFtFalco,   kCancelKindShine,  {game::kStatusSpecialLw, kCsStFalcoShineHit, 0, 0},                                  game::kStatusSpecialLw,       3, 0xFF},
+            {kCsFtWolf,    kCancelKindShine,  {game::kStatusSpecialLw, kCsStSpacieShineLoop, kCsStSpacieShineHit, 0},              kCsStSpacieShineLoop, 0, 0xFF},
+            {kCsFtNess,    kCancelKindMagnet, {game::kStatusSpecialLw, kCsStNessMagnetHold, kCsStNessMagnetHit, kCsStNessMagnetEnd}, kCsStNessMagnetHold, 2, 3},
+            {kCsFtLucas,   kCancelKindMagnet, {game::kStatusSpecialLw, kCsStLucasMagnetHold, kCsStLucasMagnetHit, kCsStLucasMagnetEnd}, kCsStLucasMagnetEnd, 1, 0xFF},
             {kCsFtMewtwo,  kCancelKindHover,  {kCsStMewtwoHover, 0, 0, 0},                                                 kCsStMewtwoHover,     0, 0xFF},
             {kCsFtLucario, kCancelKindAsc,    {kCsStLucarioCharge, kCsStLucarioChargeMax, 0, 0},                           kCsStLucarioCharge,   0, 1}
         };
@@ -240,19 +227,19 @@ namespace extra {
                     continue;
                 }
                 bool ok = (kind == kCancelKindHover)
-                              ? (s == kCsStLanding || s == kCsStLandingLight)
-                              : (chInRange(s, kCsStJumpSquat, kCsStFly)
+                              ? (s == game::kStatusLanding || s == game::kStatusLandingLight)
+                              : (chInRange(s, game::kStatusJumpSquat, game::kStatusFly)
                                  || (kind == kCancelKindAsc
-                                     && (s == kCsStLucarioAscCancel || s == kCsStGuardOn
-                                         || chInRange(s, kCsStEscapeF, kCsStEscapeB)
-                                         || s == kCsStDash || s == kCsStTurnDash)));
+                                     && (s == kCsStLucarioAscCancel || s == game::kStatusGuardOn
+                                         || chInRange(s, game::kStatusEscapeF, game::kStatusEscapeB)
+                                         || s == game::kStatusDash || s == game::kStatusTurnDash)));
                 st.out.attempts++;
                 st.out.lastKind = kind;
                 st.out.lastSuccess = ok ? 1 : 0;
                 st.completedThisFrame = 1;
                 if (ok)
                 {
-                    u16 fd = chClampU16((st.windowOpenFrame != kChallengeNoFrame ? (in.frame - st.windowOpenFrame) : 0) + 1, 1);
+                    u16 fd = math::clampU16((st.windowOpenFrame != kChallengeNoFrame ? (in.frame - st.windowOpenFrame) : 0) + 1, 1);
                     st.out.totalCancels++;
                     if (fd == 1)
                     {

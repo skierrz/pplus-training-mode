@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure host-testable Floorhug / ASDI-Down and Crouch-Cancel detection, hitstun
 // saved, and counter-punish grading core for Project+ 3.2.1. Zero Brawl headers
 // so it compiles on both PowerPC (MWCC 4.2) and PC host tests.
@@ -20,41 +22,6 @@
 //   - Hitstun Saved = max(0, hitstunAtLanding - (floor(landingFrame) + 1)).
 namespace tm {
 namespace extra {
-    enum FloorhugStatusId {
-        kFhStatusWait = 0x00,
-        kFhStatusWalk = 0x01,
-        kFhStatusWalkBrake = 0x02,
-        kFhStatusDash = 0x03,
-        kFhStatusRun = 0x04,
-        kFhStatusTurn = 0x06,
-        kFhStatusTurnDash = 0x07,
-        kFhStatusJumpSquat = 0x0A,
-        kFhStatusJumpAerial = 0x0C,
-        kFhStatusFly = 0x0D,
-        kFhStatusSquat = 0x11,
-        kFhStatusSquatWait = 0x12,
-        kFhStatusSquatRv = 0x15,
-        kFhStatusLanding = 0x16,
-        kFhStatusGuardOn = 0x1A,
-        kFhStatusEscape = 0x1E,
-        kFhStatusEscapeAir = 0x21,
-        kFhStatusAttackFirst = 0x24,
-        kFhStatusAttackAir = 0x33,
-        kFhStatusCatch = 0x34,
-        kFhStatusCatchPull = 0x35,
-        kFhStatusCatchDash = 0x36,
-        kFhStatusCatchDashPull = 0x37,
-        kFhStatusDamage = 0x43,
-        kFhStatusDamageAir = 0x44,
-        kFhStatusDamageFly = 0x45,
-        kFhStatusDamageFlyRoll = 0x46,
-        kFhStatusDamageFall = 0x49,
-        kFhStatusDown = 0x4A,
-        kFhStatusPassive = 0x60,
-        kFhStatusPassiveFb = 0x61,
-        kFhStatusSpecialN = 0x112,
-        kFhStatusFinal = 0x116
-    };
 
     enum FloorhugOutcome {
         kFhNone = 0,
@@ -180,12 +147,12 @@ namespace extra {
 
     inline bool fhDamageStatus(s16 s)
     {
-        return s >= kFhStatusDamage && s <= kFhStatusDamageFlyRoll;
+        return s >= game::kStatusDamage && s <= game::kStatusDamageFlyRoll;
     }
 
     inline bool fhCrouchStatus(s16 s)
     {
-        return s == kFhStatusSquat || s == kFhStatusSquatWait;
+        return s == game::kStatusSquat || s == game::kStatusSquatWait;
     }
 
 #ifdef __MWERKS__
@@ -193,11 +160,11 @@ namespace extra {
 #endif
     inline bool fhCounterActionStatus(s16 s)
     {
-        return s == kFhStatusDash || s == kFhStatusTurnDash || s == kFhStatusJumpSquat
-               || s == kFhStatusJumpAerial || s == kFhStatusFly || s == kFhStatusGuardOn
-               || (s >= kFhStatusEscape && s <= kFhStatusEscapeAir)
-               || (s >= kFhStatusAttackFirst && s <= kFhStatusCatchDash)
-               || (s >= kFhStatusSpecialN && s < kFhStatusFinal);
+        return s == game::kStatusDash || s == game::kStatusTurnDash || s == game::kStatusJumpSquat
+               || s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusGuardOn
+               || (s >= game::kStatusEscape && s <= game::kStatusEscapeAir)
+               || (s >= game::kStatusAttack && s <= game::kStatusCatchDash)
+               || (s >= game::kStatusSpecialN && s < game::kStatusFinal);
     }
 
     // Exact P+ 3.2.1 ASDI stick evaluation (DirectionalInfluence.asm:52-88):
@@ -365,16 +332,16 @@ namespace extra {
 
             // Record all damage statuses and transitions seen during this hit.
             bool saw44To16 = false;
-            bool sawPassive = (in.status == kFhStatusPassive || in.status == kFhStatusPassiveFb);
-            if (in.status == kFhStatusDamage)
+            bool sawPassive = (in.status == game::kStatusPassive || in.status == game::kStatusPassiveFb);
+            if (in.status == game::kStatusDamage)
             {
                 st.sawDamage43 = 1;
             }
-            else if (in.status == kFhStatusDamageAir)
+            else if (in.status == game::kStatusDamageAir)
             {
                 st.sawDamage44 = 1;
             }
-            else if (in.status == kFhStatusDamageFly || in.status == kFhStatusDamageFlyRoll)
+            else if (in.status == game::kStatusDamageFly || in.status == game::kStatusDamageFlyRoll)
             {
                 st.sawTumble = 1;
             }
@@ -382,24 +349,24 @@ namespace extra {
             {
                 const s16 s = in.events[k].status;
                 const s16 prev = in.events[k].prev;
-                if (s == kFhStatusDamage)
+                if (s == game::kStatusDamage)
                 {
                     st.sawDamage43 = 1;
                 }
-                else if (s == kFhStatusDamageAir)
+                else if (s == game::kStatusDamageAir)
                 {
                     st.sawDamage44 = 1;
                 }
-                else if (s == kFhStatusDamageFly || s == kFhStatusDamageFlyRoll)
+                else if (s == game::kStatusDamageFly || s == game::kStatusDamageFlyRoll)
                 {
                     st.sawTumble = 1;
                 }
-                else if (s == kFhStatusLanding && prev == kFhStatusDamageAir)
+                else if (s == game::kStatusLanding && prev == game::kStatusDamageAir)
                 {
                     st.sawDamage44 = 1;
                     saw44To16 = true;
                 }
-                else if (s == kFhStatusPassive || s == kFhStatusPassiveFb)
+                else if (s == game::kStatusPassive || s == game::kStatusPassiveFb)
                 {
                     sawPassive = true;
                 }
@@ -434,7 +401,7 @@ namespace extra {
                     {
                         fhEmitOutcome(st, kFhAsdiDownGroundTech, 0, in.landingFrame, in.frame, false, false);
                     }
-                    else if (in.status == kFhStatusDown || in.status == kFhStatusDamageFall
+                    else if (in.status == game::kStatusDown || in.status == game::kStatusDamageFall
                              || st.postHitlagFrames >= kFhTumbleTechWindow
                              || (in.hitstun == 0 && !sawPassive))
                     {
@@ -450,7 +417,7 @@ namespace extra {
                                                      : static_cast<u8>(kFhStandingFloorhugCancel);
                         fhEmitOutcome(st, outcome, hsAtLand, in.landingFrame, in.frame, true, true);
                     }
-                    else if (st.postHitlagFrames >= 2 || (in.status != kFhStatusDamageAir && !saw44To16))
+                    else if (st.postHitlagFrames >= 2 || (in.status != game::kStatusDamageAir && !saw44To16))
                     {
                         fhEmitOutcome(st, kFhMissedFloorhug, 0, in.landingFrame, in.frame, false, false);
                     }
@@ -479,7 +446,7 @@ namespace extra {
         {
             // Detect whether defender started a counter-action on this frame.
             bool startedAction = false;
-            bool grabPulled = (in.status == kFhStatusCatchPull || in.status == kFhStatusCatchDashPull);
+            bool grabPulled = (in.status == game::kStatusCatchPull || in.status == game::kStatusCatchDashPull);
             for (int k = 0; k < evCount; k++)
             {
                 const s16 s = in.events[k].status;
@@ -487,7 +454,7 @@ namespace extra {
                 {
                     startedAction = true;
                 }
-                if (s == kFhStatusCatchPull || s == kFhStatusCatchDashPull)
+                if (s == game::kStatusCatchPull || s == game::kStatusCatchDashPull)
                 {
                     grabPulled = true;
                 }
@@ -501,7 +468,7 @@ namespace extra {
                     {
                         st.firstActionableFrame = in.frame;
                     }
-                    else if (in.status == kFhStatusLanding && in.motionRate > 0.0f)
+                    else if (in.status == game::kStatusLanding && in.motionRate > 0.0f)
                     {
                         // view.cpp:284-288 & docs/internals.md:519-524:
                         // Landing opens interrupts on the frame where motionFrame advances
@@ -515,7 +482,7 @@ namespace extra {
                             st.firstActionableFrame = in.frame + 1;
                         }
                     }
-                    else if (in.status != kFhStatusLanding && in.actionable)
+                    else if (in.status != game::kStatusLanding && in.actionable)
                     {
                         st.firstActionableFrame = in.frame;
                     }

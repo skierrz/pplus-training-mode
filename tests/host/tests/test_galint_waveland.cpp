@@ -692,38 +692,38 @@ TEST(galint_waveland, ledge_core_direct_guard_blocks_stale_actionable_on_landing
     extra::LedgeFrameInput in;
     memset(&in, 0, sizeof(in));
     in.frame = 1;
-    in.status = extra::kLedgeStCliffWait;
-    in.prevStatus = extra::kLedgeStCliffCatch;
+    in.status = game::kStatusCliffWait;
+    in.prevStatus = game::kStatusCliffCatch;
     in.xluFrames = 31;
     in.ledgeGrabCount = 1;
     in.eventCount = 1;
-    in.events[0].prev = extra::kLedgeStCliffCatch;
-    in.events[0].status = extra::kLedgeStCliffWait;
+    in.events[0].prev = game::kStatusCliffCatch;
+    in.events[0].status = game::kStatusCliffWait;
     CHECK(!extra::ledgeCoreStep(st, in));
 
     memset(&in, 0, sizeof(in));
     in.frame = 2;
-    in.status = extra::kLedgeStFall;
-    in.prevStatus = extra::kLedgeStCliffWait;
+    in.status = game::kStatusFall;
+    in.prevStatus = game::kStatusCliffWait;
     in.airborne = 1;
     in.xluFrames = 30;
     in.eventCount = 1;
-    in.events[0].prev = extra::kLedgeStCliffWait;
-    in.events[0].status = extra::kLedgeStFall;
+    in.events[0].prev = game::kStatusCliffWait;
+    in.events[0].status = game::kStatusFall;
     CHECK(!extra::ledgeCoreStep(st, in));
 
     memset(&in, 0, sizeof(in));
     in.frame = 3;
-    in.status = extra::kLedgeStLandingFallSpecial;
-    in.prevStatus = extra::kLedgeStFall;
+    in.status = game::kStatusLandingFallSpecial;
+    in.prevStatus = game::kStatusFall;
     in.airborne = 0;
     in.actionable = 1; // Stale airborne actionable flag!
     in.xluFrames = 29;
     in.eventCount = 2;
-    in.events[0].prev = extra::kLedgeStFall;
-    in.events[0].status = extra::kLedgeStEscapeAir;
-    in.events[1].prev = extra::kLedgeStEscapeAir;
-    in.events[1].status = extra::kLedgeStLandingFallSpecial;
+    in.events[0].prev = game::kStatusFall;
+    in.events[0].status = game::kStatusEscapeAir;
+    in.events[1].prev = game::kStatusEscapeAir;
+    in.events[1].status = game::kStatusLandingFallSpecial;
     CHECK(!extra::ledgeCoreStep(st, in));
     CHECK_EQ(1, static_cast<int>(st.landingLagFrames));
 
@@ -731,8 +731,8 @@ TEST(galint_waveland, ledge_core_direct_guard_blocks_stale_actionable_on_landing
     {
         memset(&in, 0, sizeof(in));
         in.frame = f;
-        in.status = extra::kLedgeStLandingFallSpecial;
-        in.prevStatus = extra::kLedgeStLandingFallSpecial;
+        in.status = game::kStatusLandingFallSpecial;
+        in.prevStatus = game::kStatusLandingFallSpecial;
         in.xluFrames = 32 - f;
         CHECK(!extra::ledgeCoreStep(st, in));
     }
@@ -740,11 +740,11 @@ TEST(galint_waveland, ledge_core_direct_guard_blocks_stale_actionable_on_landing
     memset(&in, 0, sizeof(in));
     in.frame = 13;
     in.status = 0x00;
-    in.prevStatus = extra::kLedgeStLandingFallSpecial;
+    in.prevStatus = game::kStatusLandingFallSpecial;
     in.actionable = 1;
     in.xluFrames = 19;
     in.eventCount = 1;
-    in.events[0].prev = extra::kLedgeStLandingFallSpecial;
+    in.events[0].prev = game::kStatusLandingFallSpecial;
     in.events[0].status = 0x00;
     CHECK(extra::ledgeCoreStep(st, in));
     CHECK_EQ(19, static_cast<int>(st.last.galint));

@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure P+ 3.2.1 Powershield and PS-Drop punish detection, grading, and
 // telemetry core (no Brawl headers; host-testable on PC).
 //
@@ -26,22 +28,6 @@
 namespace tm {
 namespace extra {
     enum PsConst {
-        kPsStWait = 0x00,
-        kPsStGuardOn = 0x1A,
-        kPsStGuard = 0x1B,
-        kPsStGuardOff = 0x1C,
-        kPsStGuardDamage = 0x1D,
-        kPsStAttackFirst = 0x24,
-        kPsStAttackLast = 0x32,
-        kPsStCatchFirst = 0x34,
-        kPsStCatchLast = 0x38,
-        kPsStDamageFirst = 0x43,
-        kPsStDamageLast = 0x46,
-        kPsStItemThrowFirst = 0x9B,
-        kPsStItemSwingLast = 0xA5,
-        kPsStDead = 0xBD,
-        kPsStSpecialN = 0x112,
-        kPsStFinal = 0x116,
 
         kPsVarRaActive = 0x20000001,  // RA-Basic[1]
         kPsVarRaDrop = 0x20000003,    // RA-Basic[3]
@@ -149,16 +135,16 @@ namespace extra {
 
     inline bool isPsDropActionStatus(int s)
     {
-        return (s >= kPsStAttackFirst && s <= kPsStAttackLast)
-               || (s >= kPsStCatchFirst && s <= kPsStCatchLast)
-               || (s >= kPsStItemThrowFirst && s <= kPsStItemSwingLast)
-               || (s >= kPsStSpecialN && s < kPsStFinal)
-               || s == kPsStGuardOn;
+        return (s >= game::kStatusAttack && s <= game::kStatusAttackHi4)
+               || (s >= game::kStatusCatch && s <= game::kStatusCatchTurn)
+               || (s >= game::kStatusItemThrow && s <= game::kStatusItemShootWalkF)
+               || (s >= game::kStatusSpecialN && s < game::kStatusFinal)
+               || s == game::kStatusGuardOn;
     }
 
     inline bool isPsDamageStatus(int s)
     {
-        return s >= kPsStDamageFirst && s <= kPsStDamageLast;
+        return s >= game::kStatusDamage && s <= game::kStatusDamageFlyRoll;
     }
 
 #ifdef __MWERKS__
@@ -309,9 +295,9 @@ namespace extra {
             const int prev = e.prev;
 
             // --- PS-Drop 5-frame window tracking ---
-            if (st.psDropPhase == kPsDropInGuardDamage && prev == kPsStGuardDamage)
+            if (st.psDropPhase == kPsDropInGuardDamage && prev == game::kStatusGuardDamage)
             {
-                if (s == kPsStGuardOff)
+                if (s == game::kStatusGuardOff)
                 {
                     bool open = (in.raBasic3 > 0) || (st.prevRaBasic3 > 0);
                     if (open)
@@ -327,13 +313,13 @@ namespace extra {
                         st.psDropWindowOpen = false;
                     }
                 }
-                else if (s == kPsStGuard)
+                else if (s == game::kStatusGuard)
                 {
                     st.psDropPhase = kPsDropInGuard;
                     st.psDropDamageEndFrame = f;
                     st.psDropWindowOpen = (in.raBasic3 > 0) || (st.prevRaBasic3 > 0);
                 }
-                else if (s != kPsStGuardDamage)
+                else if (s != game::kStatusGuardDamage)
                 {
                     st.psDropPhase = kPsDropIdle;
                     st.psDropWindowOpen = false;
@@ -341,7 +327,7 @@ namespace extra {
             }
             else if (st.psDropPhase == kPsDropInGuard)
             {
-                if (s == kPsStGuardOff && prev == kPsStGuard)
+                if (s == game::kStatusGuardOff && prev == game::kStatusGuard)
                 {
                     bool open = (in.raBasic3 > 0) || (st.prevRaBasic3 > 0);
                     if (open)
@@ -356,7 +342,7 @@ namespace extra {
                         st.psDropWindowOpen = false;
                     }
                 }
-                else if (s != kPsStGuard)
+                else if (s != game::kStatusGuard)
                 {
                     st.psDropPhase = kPsDropIdle;
                     st.psDropWindowOpen = false;
@@ -364,7 +350,7 @@ namespace extra {
             }
             else if (st.psDropPhase == kPsDropInGuardOff)
             {
-                if (prev == kPsStGuardOff && st.psDropWindowOpen && isPsDropActionStatus(s)
+                if (prev == game::kStatusGuardOff && st.psDropWindowOpen && isPsDropActionStatus(s)
                     && st.psDropGuardOffFrames < kPsGuardOffLag)
                 {
                     s32 endF = st.psDropDamageEndFrame != kPsNoFrame ? st.psDropDamageEndFrame : f;
@@ -376,11 +362,11 @@ namespace extra {
                     st.stats.psDropCancels++;
                     st.last.psDropUsed = 1;
                     st.last.psDropActFrame = actF;
-                    st.psDropPendingRePs = (s == kPsStGuardOn);
+                    st.psDropPendingRePs = (s == game::kStatusGuardOn);
                     st.psDropPhase = kPsDropIdle;
                     st.psDropWindowOpen = false;
                 }
-                else if (s != kPsStGuardOff)
+                else if (s != game::kStatusGuardOff)
                 {
                     st.psDropPhase = kPsDropIdle;
                     st.psDropWindowOpen = false;
@@ -388,18 +374,18 @@ namespace extra {
             }
 
             // --- Guard_On / Guard_Damage / Damage transitions ---
-            if (s == kPsStGuardOn)
+            if (s == game::kStatusGuardOn)
             {
                 st.guardArmed = true;
                 st.guardFrames = 1;
-                st.guardRePs = (prev == kPsStGuardOff);
+                st.guardRePs = (prev == game::kStatusGuardOff);
                 st.lightToHard = false;
                 st.windowEnd = kPsBaseWindow;
                 st.f1RaBasic1 = -1;
                 st.lateMissArmed = false;
                 st.lateMissHitFrame = kPsNoFrame;
             }
-            else if (s == kPsStGuardDamage && (prev == kPsStGuardOn || prev == kPsStGuard) && st.guardArmed)
+            else if (s == game::kStatusGuardDamage && (prev == game::kStatusGuardOn || prev == game::kStatusGuard) && st.guardArmed)
             {
                 if (in.laBit96 != 0)
                 {
@@ -437,7 +423,7 @@ namespace extra {
                 st.lateMissArmed = false;
                 st.lateMissHitFrame = kPsNoFrame;
             }
-            else if (st.guardArmed && s != kPsStGuard && s != kPsStGuardOn)
+            else if (st.guardArmed && s != game::kStatusGuard && s != game::kStatusGuardOn)
             {
                 st.guardArmed = false;
                 st.psDropPendingRePs = false;
@@ -451,7 +437,7 @@ namespace extra {
                 st.psDropWindowOpen = false;
                 st.psDropPendingRePs = false;
             }
-            else if (s == kPsStDead)
+            else if (s == game::kStatusDead)
             {
                 st.guardArmed = false;
                 st.lateMissArmed = false;
@@ -466,7 +452,7 @@ namespace extra {
         // projectile reflection via RA-Bit[10] (verified frame-end reliable).
         if (st.guardArmed)
         {
-            if (in.status == kPsStGuardOn || in.status == kPsStGuard)
+            if (in.status == game::kStatusGuardOn || in.status == game::kStatusGuard)
             {
                 if (st.guardFrames == 1 && st.f1RaBasic1 < 0)
                 {
@@ -503,17 +489,17 @@ namespace extra {
         }
 
         // Disarm PS-Drop in Guard once RA-Basic[3] expires.
-        if (st.psDropPhase == kPsDropInGuard && in.status == kPsStGuard && in.raBasic3 <= 0)
+        if (st.psDropPhase == kPsDropInGuard && in.status == game::kStatusGuard && in.raBasic3 <= 0)
         {
             st.psDropPhase = kPsDropIdle;
             st.psDropWindowOpen = false;
         }
-        else if (st.psDropPhase == kPsDropInGuardDamage && in.status != kPsStGuardDamage)
+        else if (st.psDropPhase == kPsDropInGuardDamage && in.status != game::kStatusGuardDamage)
         {
             st.psDropPhase = kPsDropIdle;
             st.psDropWindowOpen = false;
         }
-        else if (st.psDropPhase == kPsDropInGuardOff && in.status != kPsStGuardOff)
+        else if (st.psDropPhase == kPsDropInGuardOff && in.status != game::kStatusGuardOff)
         {
             st.psDropPhase = kPsDropIdle;
             st.psDropWindowOpen = false;
@@ -521,7 +507,7 @@ namespace extra {
 
         // Track RA-Basic[3] while inside guard statuses so same-frame transitions
         // out of Guard_Damage / Guard into Guard_Off -> Action still know it was > 0.
-        if (in.status == kPsStGuardDamage || in.status == kPsStGuard || in.status == kPsStGuardOff)
+        if (in.status == game::kStatusGuardDamage || in.status == game::kStatusGuard || in.status == game::kStatusGuardOff)
         {
             st.prevRaBasic3 = in.raBasic3;
         }

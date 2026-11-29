@@ -440,7 +440,7 @@ namespace cpu {
             }
             if (!v.air)
             {
-                requestStatus(f, kStatusFall);
+                requestStatus(f, game::kStatusFall);
             }
             moveX += s_moveX * kMoveSpeed;
             moveY += s_moveY * kMoveSpeed;
@@ -611,7 +611,7 @@ namespace cpu {
 #endif
     static bool grabbedStatus(int s)
     {
-        return (s >= kStatusCapturePulled && s <= kStatusCaptureDamage)
+        return (s >= game::kStatusCapturePulled && s <= game::kStatusCaptureDamage)
                || (s >= 0xCC && s <= 0xDB && s != 0xD5 && s != 0xD8) || (s >= 0xE6 && s <= 0xEB) || s == 0xEE
                || s == 0xFA || (s >= 0x102 && s <= 0x10A);
     }
@@ -633,8 +633,8 @@ namespace cpu {
         out.y = 0.0f;
         float ox = opponentX(who, v.x + v.lr);
         float dx = ox - v.x;
-        oppDist = dx < 0.0f ? -dx : dx;
-        toward = ox == v.x ? v.lr : sign(dx);
+        oppDist = math::absf(dx);
+        toward = ox == v.x ? v.lr : math::signf(dx);
 
         // Tech Sound: fires on the tech's distinguishable frame without Tech
         // Invisibility Delay.
@@ -858,7 +858,7 @@ namespace cpu {
                             && framesToWall(kTechLead, ecbLift()) >= 0;
         bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
                            || state == kDown || state == kCounter || wallTechSoon
-                           || v.status == kStatusCaptureThrown || downStatus(v.status)
+                           || v.status == game::kStatusCaptureThrown || downStatus(v.status)
                            || (state == kTechFall && (slipTechStatus(v.status) || !v.air))
                            || q.state != kCueNone || q.hold
                            || (state == kAfter && (script != NULL || pending != NULL || playSlot >= 0));
@@ -936,11 +936,11 @@ namespace cpu {
             {
                 grabbed(out, c);
             }
-            else if (v.status == kStatusCaptureCut || v.status == kStatusCaptureJump)
+            else if (v.status == game::kStatusCaptureCut || v.status == game::kStatusCaptureJump)
             {
                 // released: the counter follows once actionable (release counts as a hit)
             }
-            else if (prevStatus == kStatusCaptureCut || prevStatus == kStatusCaptureJump)
+            else if (prevStatus == game::kStatusCaptureCut || prevStatus == game::kStatusCaptureJump)
             {
                 hits++;
                 shieldKind = false;

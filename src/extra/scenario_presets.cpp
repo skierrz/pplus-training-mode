@@ -64,10 +64,6 @@ namespace extra {
 
     enum {
         kScenarioDebugMagic = 0x544D5343, // "TMSC"
-        kStatusPassId = 0x72,             // Fighter::Status::Pass (ft/fighter.h:134)
-        kStatusDamageFlyId = 0x45,
-        kStatusDamageFallId = 0x49,
-        kStatusDownWaitId = 0x4D,
         kHitstunBasicId = 0x10000038,     // LA-Basic[0x38] hitstun
         kLaBitRebirthDesc = 0x12000001,   // LA-Bit[1]: Rebirth descending
         kLaBitRebirthNoInv = 0x12000023,  // LA-Bit[35]: skip Rebirth lift & exit invuln
@@ -599,7 +595,7 @@ namespace extra {
                 }
             }
             m->m_workManageModule->setInt(lp.hitstun, kHitstunBasicId);
-            forceStatus(ref.fighter, kStatusDamageFlyId);
+            forceStatus(ref.fighter, game::kStatusDamageFly);
             // Write knockback speed directly into Brawl's damage kinetic energy.
             if (game::isRam(m->m_kineticModule))
             {
@@ -1377,7 +1373,7 @@ namespace extra {
         }
 
         // Clear Techchase initial Tumble Drop intangibility once CPU leaves DamageFall.
-        if (net->dropIntangActive && cpuFs.status != kStatusDamageFallId)
+        if (net->dropIntangActive && cpuFs.status != game::kStatusDamageFall)
         {
             clearWarpIntang(cpuRef);
             net->dropIntangActive = false;
@@ -1404,7 +1400,7 @@ namespace extra {
         in.hmnAir = isFighterAir(hm);
         in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
         in.hmnActionable = readCanAct(hmnRef.fighter, in.hmnHitlag, in.hmnHitstun);
-        in.hmnEnteredPass = hmnFs.status == kStatusPassId || sawIntraFrameStatus(hmnRef.playerNo, kStatusPassId);
+        in.hmnEnteredPass = hmnFs.status == game::kStatusPass || sawIntraFrameStatus(hmnRef.playerNo, game::kStatusPass);
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);
@@ -1566,7 +1562,7 @@ namespace extra {
             }
             else if (!isFighterAir(hm))
             {
-                forceStatus(hmnRef.fighter, kStatusDownWaitId);
+                forceStatus(hmnRef.fighter, game::kStatusDownWait);
                 net->hmnPendingDownWait = false;
             }
         }
@@ -1591,7 +1587,7 @@ namespace extra {
                              act.hmnSpendDj);
                 if (sp.hmnTumbleDrop)
                 {
-                    forceStatus(hmnRef.fighter, kStatusDamageFallId);
+                    forceStatus(hmnRef.fighter, game::kStatusDamageFall);
                 }
             }
             else
@@ -1599,7 +1595,7 @@ namespace extra {
                 warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], hmnDmg, sp.hmnLr);
                 if (sp.hmnDownWait)
                 {
-                    forceStatus(hmnRef.fighter, kStatusDownWaitId);
+                    forceStatus(hmnRef.fighter, game::kStatusDownWait);
                     // Re-apply after 1-frame noclip restore if platform snap briefly fell on frame 0.
                     net->hmnPendingDownWait = true;
                 }
@@ -1635,7 +1631,7 @@ namespace extra {
                 warpAirClean(cpuRef, sp.cpuX, sp.cpuY, act.setNoclip[1], cpuDmg, sp.cpuLr, act.refreshCpuAir, false);
                 if (sp.cpuTumbleDrop)
                 {
-                    forceStatus(cpuRef.fighter, kStatusDamageFallId);
+                    forceStatus(cpuRef.fighter, game::kStatusDamageFall);
                     setXlu(cm, 28);
                     net->dropIntangActive = true;
                 }
@@ -1645,7 +1641,7 @@ namespace extra {
                 warpGroundClean(cpuRef, sp.cpuX, sp.cpuY, act.setNoclip[1], cpuDmg, sp.cpuLr);
                 if (act.cpuDownWait)
                 {
-                    forceStatus(cpuRef.fighter, kStatusDownWaitId);
+                    forceStatus(cpuRef.fighter, game::kStatusDownWait);
                 }
             }
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);

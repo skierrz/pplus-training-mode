@@ -822,7 +822,7 @@ namespace extra {
                 // so arm Starting Lineup on every newly-seen Olimar instance too.
                 ps.startSwapPending = olimarStartLineupEnabled(s);
             }
-            if (status == kOliStatusEntry)
+            if (status == game::kStatusEntry)
             {
                 ps.startSwapPending = true;
                 ps.rebirthPending = false;
@@ -844,7 +844,7 @@ namespace extra {
                     }
                 }
             }
-            else if (status == kOliStatusRebirth)
+            else if (status == game::kStatusRebirth)
             {
                 ps.rebirthPending = true;
                 ps.rebirthFrames = 0;

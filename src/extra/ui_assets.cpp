@@ -96,7 +96,7 @@ namespace extra {
             {
                 return;
             }
-            u32 fileSize = beU32(brres + 0x08);
+            u32 fileSize = math::be32(brres + 0x08);
             if (fileSize < 0x30u || fileSize > kBrresMaxFileSize || !game::isRam(brres + fileSize - 1))
             {
                 return;

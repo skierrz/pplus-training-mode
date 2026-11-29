@@ -3,6 +3,8 @@
 #include <string.h>
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 // Pure host-testable Project+ 3.2.1 L-Cancel detection, grading, and telemetry
 // core. Zero Brawl headers so all logic compiles identically on PC (`make
 // check-host`) and PowerPC (MWCC 4.2).
@@ -33,13 +35,6 @@ namespace extra {
         kLcCoreLateMaxFrames = 10   // 1..10f after entering 0x18 -> kLcMissLate
     };
 
-    // Common Brawl/P+ fighter statuses (ft/fighter.h).
-    enum {
-        kLcStLanding = 0x16,
-        kLcStLandingLight = 0x17,
-        kLcStLandingAttackAir = 0x18,
-        kLcStAttackAir = 0x33
-    };
 
     enum LcOutcome {
         kLcOutcomeNone = 0,
@@ -226,7 +221,7 @@ namespace extra {
         if (st.lateWatchActive != 0)
         {
             s32 dt = in.frame - st.lateWatchStart;
-            if (in.status != kLcStLandingAttackAir || dt > kLcCoreLateMaxFrames)
+            if (in.status != game::kStatusLandingAttackAir || dt > kLcCoreLateMaxFrames)
             {
                 st.lateWatchActive = 0;
             }
@@ -245,7 +240,7 @@ namespace extra {
         }
 
         // 2. Process ordered status transitions during this frame.
-        bool aerial = (st.inAerial != 0) || (in.prevStatus == kLcStAttackAir);
+        bool aerial = (st.inAerial != 0) || (in.prevStatus == game::kStatusAttackAir);
         bool startedThisFrame = false;
 
         if (aerial)
@@ -260,7 +255,7 @@ namespace extra {
         for (int k = 0; k < n; k++)
         {
             const LcStatusEv& e = in.events[k];
-            if (e.status == kLcStAttackAir)
+            if (e.status == game::kStatusAttackAir)
             {
                 aerial = true;
                 startedThisFrame = true;
@@ -274,7 +269,7 @@ namespace extra {
                 st.lateWatchActive = 0;
                 lcUpdateContext(st, in);
             }
-            else if (e.status == kLcStLandingAttackAir && e.prev == kLcStAttackAir && aerial)
+            else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
             {
                 // Only treat a landing-frame trigKind as an in-aerial press when
                 // e.lCancel > 0; a landing-frame trigger with e.lCancel <= 0 is
@@ -398,7 +393,7 @@ namespace extra {
                 st.seq++;
                 emitted = true;
             }
-            else if ((e.status == kLcStLanding || e.status == kLcStLandingLight) && e.prev == kLcStAttackAir && aerial)
+            else if ((e.status == game::kStatusLanding || e.status == game::kStatusLandingLight) && e.prev == game::kStatusAttackAir && aerial)
             {
                 // Autocanceled aerial (0x33 -> 0x16/0x17): not L-cancelable.
                 LcResult& r = st.last;
@@ -431,7 +426,7 @@ namespace extra {
         }
 
         // 3. Mid-aerial press tracking & non-hitlag countdown.
-        if (aerial && in.status == kLcStAttackAir)
+        if (aerial && in.status == game::kStatusAttackAir)
         {
             st.inAerial = 1;
             if (in.motionKind >= 0 && st.aerialMotionKind < 0)
@@ -458,7 +453,7 @@ namespace extra {
                 st.nonHitlagSincePress++;
             }
         }
-        else if (in.status != kLcStAttackAir)
+        else if (in.status != game::kStatusAttackAir)
         {
             st.inAerial = 0;
         }
