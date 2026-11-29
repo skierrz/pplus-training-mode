@@ -861,6 +861,60 @@ TEST(prop_storage, binary_parsers_adversarial_tmr_brres_tmpk_arc_lz77)
         }
     }
 
+    // 3b. BRRES ResDic negative offsets (both strRel & dataRel), INT32_MIN UB guard, and EOF string bound (S5).
+    {
+        static u8 negBrres[0x160];
+        memset(negBrres, 0, sizeof(negBrres));
+        putBe32(negBrres + 0x00, 0x62726573u); // "bres"
+        putBe16(negBrres + 0x04, 0xFEFFu);
+        putBe32(negBrres + 0x08, sizeof(negBrres));
+        putBe16(negBrres + 0x0C, 0x0010u);
+        putBe16(negBrres + 0x0E, 1u);
+        putBe32(negBrres + 0x10, 0x726F6F74u); // "root"
+        putBe32(negBrres + 0x14, sizeof(negBrres) - 0x10u);
+        // Root ResDic at 0x18 (1 entry -> 0x28 bytes)
+        putBe32(negBrres + 0x18, 0x28u);
+        putBe32(negBrres + 0x1C, 1u);
+        putBe32(negBrres + 0x38, 0x48u); // strRel -> 0x60 ("3DModels(NW4R)")
+        putBe32(negBrres + 0x3C, 0x88u); // dataRel -> 0xA0 (sub-ResDic)
+        // Strings placed BEFORE sub-ResDic at 0xA0
+        memcpy(negBrres + 0x60, "3DModels(NW4R)", 15);
+        memcpy(negBrres + 0x70, "InfKumite0000_TopN", 19);
+        memcpy(negBrres + 0x88, "InfKumite0001_TopN", 19);
+        // Sub-ResDic at 0xA0 (5 entries -> 0x68 bytes -> ends at 0x108)
+        putBe32(negBrres + 0xA0, 0x68u);
+        putBe32(negBrres + 0xA4, 5u);
+        // Entry 1: strRel = INT32_MIN, dataRel = INT32_MIN
+        putBe32(negBrres + 0xB8 + 8u, 0x80000000u);
+        putBe32(negBrres + 0xB8 + 12u, 0x80000000u);
+        // Entry 2: negative strRel (-0x30 -> 0x70) and negative dataRel (-0x60 -> 0x40)
+        putBe32(negBrres + 0xC8 + 8u, static_cast<u32>(-0x30));
+        putBe32(negBrres + 0xC8 + 12u, static_cast<u32>(-0x60));
+        // Entry 3: negative strRel (-0x18 -> 0x88) and negative dataRel (-0x50 -> 0x50)
+        putBe32(negBrres + 0xD8 + 8u, static_cast<u32>(-0x18));
+        putBe32(negBrres + 0xD8 + 12u, static_cast<u32>(-0x50));
+        // Entry 4: valid name at 0x108 ("BadData") with dataRel = INT32_MIN
+        memcpy(negBrres + 0x108, "BadData", 8);
+        putBe32(negBrres + 0xE8 + 8u, 0x68u);
+        putBe32(negBrres + 0xE8 + 12u, 0x80000000u);
+        // Entry 5: unterminated string running to EOF (0x110..0x15F)
+        memset(negBrres + 0x110, 'X', sizeof(negBrres) - 0x110u);
+        putBe32(negBrres + 0xF8 + 8u, 0x70u);
+        putBe32(negBrres + 0xF8 + 12u, 0x10u);
+
+        extra::BrresView nv;
+        REQUIRE(extra::brresOpen(negBrres, sizeof(negBrres), nv));
+        extra::BrresEntry e0;
+        extra::BrresEntry e1;
+        CHECK(extra::brresFindInGroup(nv, "3DModels(NW4R)", "InfKumite0000_TopN", e0));
+        CHECK(extra::brresFindInGroup(nv, "3DModels(NW4R)", "InfKumite0001_TopN", e1));
+        CHECK_EQ(negBrres + 0x40, e0.data);
+        CHECK_EQ(negBrres + 0x50, e1.data);
+        extra::BrresEntry bad;
+        CHECK(!extra::brresFindInGroup(nv, "3DModels(NW4R)", "BadData", bad));
+        CHECK(!extra::brresFindInGroup(nv, "3DModels(NW4R)", "XXXXX", bad));
+    }
+
     // 4. ARC entry-1 u32 wraparound + streaming LZ77 chunk equivalence & OOB guard (B8).
     static u8 arcHdr[256];
     for (int trial = 0; trial < 200; trial++)

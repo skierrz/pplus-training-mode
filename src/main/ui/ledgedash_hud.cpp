@@ -84,7 +84,7 @@ namespace ui {
     {
         const game::Ledgedash& l = game::lastLedgedash();
         const main::GeneralSettings& g = settings().general;
-        int galint = g.ledgeGalint && l.galint > 0 ? l.galint : 0;
+        int galint = g.ledgeGalint && !l.noXlu && l.galint > 0 ? l.galint : 0;
         int max = ledgedashCells();
         int frames = l.count;
         int first = 0;

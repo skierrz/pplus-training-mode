@@ -644,7 +644,7 @@ def info_display(c, src):
         c.take(lit)
 
 
-guard("main/ui/ledgedash_hud.cpp", "drawLedgedashHud", "700ce235")
+guard("main/ui/ledgedash_hud.cpp", "drawLedgedashHud", "7553d74b")
 
 
 def ledgedash_hud(c, src):

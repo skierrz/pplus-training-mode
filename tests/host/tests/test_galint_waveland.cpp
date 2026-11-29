@@ -1176,3 +1176,96 @@ TEST(galint_waveland, combo_display_count_holds_resets_on_new_combo_and_clears_o
 
     teardownWorld();
 }
+
+TEST(galint_waveland, no_xlu_6th_grab_clears_stale_last_intangible_and_blocks_s16_wrap)
+{
+    TestUnit u = setupWorld();
+    extra::LedgeCoreState ledgeSt;
+    extra::ledgeCoreResetAll(ledgeSt);
+
+    // Earlier frame had XLU (e.g., grab #1 or respawn), recording lastIntangible at an early frame.
+    s_testBody.xluFrames = 20;
+    u.ff->status = game::kStatusWait;
+    u.ff->situation->m_kind = Situation_Ground;
+    u.ff->statusModule->m_groups = 1u << 2;
+    finishAndStep(&ledgeSt);
+
+    // Advance past 32,768 frames (~9.1 min) with no XLU so -(f - staleLastIntangible) would wrap s16 positive!
+    s_testBody.xluFrames = 0;
+    for (int f = 0; f < 33000; f++)
+    {
+        game::trackerStepRuns(true);
+        game::trackerHandOver();
+        game::trackerStep(true);
+    }
+
+    // 6th ledge grab (grab limit exceeded): CliffCatch -> CliffWait -> drop -> jump -> airdodge -> land -> actionable.
+    s_testLedgeGrabs = 6;
+    u.ff->statusModule->m_groups = 0;
+    fireStatusChange(u, game::kStatusFall, game::kStatusCliffCatch, Situation_Cliff);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusCliffCatch, game::kStatusCliffWait, Situation_Cliff);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusCliffWait, game::kStatusFall, Situation_Air);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusFall, game::kStatusJumpAerial, Situation_Air);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusJumpAerial, game::kStatusEscapeAir, Situation_Air);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, Situation_Ground);
+    finishAndStep(&ledgeSt);
+
+    bool ledgeDone = false;
+    u.ff->statusModule->m_groups = 1u << 2;
+    fireStatusChange(u, game::kStatusLandingFallSpecial, game::kStatusWait, Situation_Ground);
+    finishAndStep(&ledgeSt, &ledgeDone);
+
+    CHECK_EQ(1, s_sinkLog.galintCount);
+    CHECK(ledgeDone);
+    const game::Ledgedash& ld = game::galint_lastLedgedash();
+    CHECK_EQ(1, static_cast<int>(ld.noXlu));
+    CHECK_EQ(0, static_cast<int>(ld.galint));
+    CHECK_EQ(0, s_sinkLog.lastGalint.frame);
+    CHECK_EQ(1, static_cast<int>(ledgeSt.last.noXlu));
+    CHECK_EQ(0, static_cast<int>(ledgeSt.last.galint));
+
+    // Also test a long-delayed vulnerable landing after a valid grab #1 (hangXlu == 1) with > 32,768 frames elapsed
+    // never wraps s16 positive (clamped negative in [-9999, 9999]).
+    s_sinkLog.galintCount = 0;
+    s_testLedgeGrabs = 1;
+    s_testBody.xluFrames = 10;
+    u.ff->statusModule->m_groups = 0;
+    fireStatusChange(u, game::kStatusFall, game::kStatusCliffCatch, Situation_Cliff);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusCliffCatch, game::kStatusCliffWait, Situation_Cliff);
+    finishAndStep(&ledgeSt);
+    // Hang on ledge for 33,000 frames after XLU ends (e.g., edge-case long hang) then ledgedash.
+    s_testBody.xluFrames = 0;
+    for (int f = 0; f < 33000; f++)
+    {
+        game::trackerStepRuns(true);
+        game::trackerHandOver();
+        game::trackerStep(true);
+    }
+    fireStatusChange(u, game::kStatusCliffWait, game::kStatusFall, Situation_Air);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusFall, game::kStatusEscapeAir, Situation_Air);
+    finishAndStep(&ledgeSt);
+    fireStatusChange(u, game::kStatusEscapeAir, game::kStatusLandingFallSpecial, Situation_Ground);
+    finishAndStep(&ledgeSt);
+    ledgeDone = false;
+    u.ff->statusModule->m_groups = 1u << 2;
+    fireStatusChange(u, game::kStatusLandingFallSpecial, game::kStatusWait, Situation_Ground);
+    finishAndStep(&ledgeSt, &ledgeDone);
+
+    CHECK_EQ(1, s_sinkLog.galintCount);
+    CHECK(ledgeDone);
+    const game::Ledgedash& ld2 = game::galint_lastLedgedash();
+    CHECK_EQ(0, static_cast<int>(ld2.noXlu));
+    CHECK(ld2.galint < 0);
+    CHECK_EQ(-9999, static_cast<int>(ld2.galint));
+    CHECK(ledgeSt.last.galint < 0);
+    CHECK_EQ(-9999, static_cast<int>(ledgeSt.last.galint));
+
+    teardownWorld();
+}

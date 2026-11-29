@@ -246,52 +246,73 @@ namespace ui {
     }
 
 #ifdef __MWERKS__
-    // Linear NW4R BRRES ResDic scan (guarding against custom info_training.pac
-    // missing InfKumite models, since 0x800DD960 dereferences MuObject::create unchecked).
-    static u8* findBrresDictEntry(u8* dict, const char* name, u32 maxEntries)
+    // Bounds-checked NW4R BRRES ResDic scan (guarding against custom
+    // info_training.pac missing InfKumite models, since 0x800DD960 dereferences
+    // MuObject::create unchecked). Accepts signed negative/positive ResDic
+    // offsets without UB and bounds every string read to `fileSize`.
+    static u32 findBrresDictEntry(const u8* base, u32 fileSize, u32 dictOff, const char* name, u32 maxEntries)
     {
-        if (!game::isRam(dict))
+        if (dictOff >= fileSize || fileSize - dictOff < 0x18u)
         {
-            return NULL;
+            return 0u;
         }
+        const u8* dict = base + dictOff;
         u32 num = game::wordAt(dict, 4u);
-        if (num == 0u || num > maxEntries)
+        if (num == 0u || num > maxEntries || 8u + (num + 1u) * 16u > fileSize - dictOff)
         {
-            return NULL;
+            return 0u;
         }
         for (u32 i = 1u; i <= num; i++)
         {
             u32 off = 8u + i * 16u;
-            s32 strOff = static_cast<s32>(game::wordAt(dict, off + 8u));
-            s32 datOff = static_cast<s32>(game::wordAt(dict, off + 12u));
-            if (strOff <= 0 || datOff <= 0)
+            s32 strRel = static_cast<s32>(game::wordAt(dict, off + 8u));
+            s32 datRel = static_cast<s32>(game::wordAt(dict, off + 12u));
+            if (strRel == 0 || datRel == 0)
             {
                 continue;
             }
-            const char* entryName = reinterpret_cast<const char*>(dict + strOff);
-            if (game::isRam(entryName) && game::sameString(entryName, name))
+            if (strRel < 0 ? (0u - static_cast<u32>(strRel)) >= dictOff : static_cast<u32>(strRel) >= fileSize - dictOff)
             {
-                return dict + datOff;
+                continue;
+            }
+            if (datRel < 0 ? (0u - static_cast<u32>(datRel)) >= dictOff : static_cast<u32>(datRel) >= fileSize - dictOff)
+            {
+                continue;
+            }
+            u32 strOff = dictOff + static_cast<u32>(strRel);
+            const char* entryName = reinterpret_cast<const char*>(base + strOff);
+            u32 rem = fileSize - strOff;
+            u32 j = 0u;
+            while (j < rem && entryName[j] == name[j])
+            {
+                if (name[j] == '\0')
+                {
+                    return dictOff + static_cast<u32>(datRel);
+                }
+                j++;
             }
         }
-        return NULL;
+        return 0u;
     }
 
     static bool resFileHasKumiteModels(u8* manager)
     {
-        u8* resFileData = reinterpret_cast<u8*>(game::wordAt(manager, kMngrResFile));
-        if (!game::isRam(resFileData) || game::wordAt(resFileData, 0u) != 0x62726573u) // "bres"
+        const u8* base = reinterpret_cast<const u8*>(game::wordAt(manager, kMngrResFile));
+        if (!game::isRam(base) || !game::isRam(base + 0x2Fu) || game::wordAt(base, 0u) != 0x62726573u) // "bres"
         {
             return false;
         }
-        u32 hdrSize = game::wordAt(resFileData, 0x0Cu) >> 16;
-        if (hdrSize < 16u || hdrSize > 64u || game::wordAt(resFileData, hdrSize) != 0x726F6F74u) // "root"
+        u32 fileSize = game::wordAt(base, 0x08u);
+        u32 hdrSize = game::wordAt(base, 0x0Cu) >> 16;
+        if (fileSize < 0x30u || fileSize > 16u * 1024u * 1024u || !game::isRam(base + fileSize - 1u)
+            || hdrSize < 16u || hdrSize > fileSize - 0x20u || game::wordAt(base, hdrSize) != 0x726F6F74u) // "root"
         {
             return false;
         }
-        u8* modelsDict = findBrresDictEntry(resFileData + hdrSize + 8u, "3DModels(NW4R)", 32u);
-        return findBrresDictEntry(modelsDict, "InfKumite0000_TopN", 256u) != NULL
-               && findBrresDictEntry(modelsDict, "InfKumite0001_TopN", 256u) != NULL;
+        u32 modelsOff = findBrresDictEntry(base, fileSize, hdrSize + 8u, "3DModels(NW4R)", 32u);
+        return modelsOff != 0u
+               && findBrresDictEntry(base, fileSize, modelsOff, "InfKumite0000_TopN", 256u) != 0u
+               && findBrresDictEntry(base, fileSize, modelsOff, "InfKumite0001_TopN", 256u) != 0u;
     }
 
     // Mirrors IfCenter::init (0x800DD848-874) once per Training match. Heap 40

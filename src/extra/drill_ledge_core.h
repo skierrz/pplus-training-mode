@@ -410,11 +410,6 @@ namespace extra {
         const int s = in.status;
         const int n = in.eventCount < kLedgeCoreMaxEvents ? static_cast<int>(in.eventCount) : kLedgeCoreMaxEvents;
 
-        if (in.xluFrames > 0)
-        {
-            st.lastIntangible = in.frame;
-        }
-
         bool grabbed = (s == kLedgeStCliffCatchMove || s == kLedgeStCliffCatch);
         bool enteredFromTether = (st.prevFrameWasTether != 0) && isLedgeHangStatus(s);
         for (int k = 0; k < n; k++)
@@ -439,13 +434,16 @@ namespace extra {
         {
             // Entering a fresh ledge hang (including ledge-hop regrabs).
             u8 savedPrevTether = st.prevFrameWasTether;
-            s32 savedLastIntang = st.lastIntangible;
             ledgeCoreResetTransient(st);
             st.prevFrameWasTether = savedPrevTether;
-            st.lastIntangible = savedLastIntang;
             st.phase = kLedgePhaseOnLedge;
             st.hangXlu = 1;
             st.fromTether = enteredFromTether ? 1 : 0;
+        }
+
+        if (in.xluFrames > 0)
+        {
+            st.lastIntangible = in.frame;
         }
 
         // Track whether this frame ended in an Air_Lasso status for next frame.
@@ -663,6 +661,14 @@ namespace extra {
                          : (in.xluFrames > 0) ? in.xluFrames
                          : (st.lastIntangible != kLedgeCoreNoFrame) ? -(in.frame - st.lastIntangible)
                                                                     : 0;
+            if (galint > 9999)
+            {
+                galint = 9999;
+            }
+            else if (galint < -9999)
+            {
+                galint = -9999;
+            }
             u8 outcome = kLedgeOutcomeLedgedash;
             if (st.isTourneyWinner)
             {
