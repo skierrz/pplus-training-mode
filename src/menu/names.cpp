@@ -2,8 +2,11 @@
 
 #include <cstdio>
 
+#include "menu/menu_strings.h"
+
 namespace tm {
 namespace menu {
+#ifndef __MWERKS__
     // Indexed by gmCharacterKind (BrawlHeaders gm/gm_lib.h:68-136).
     // P+ changes 0x23 to "Dedede" (RSBE01.TXT:2795-2799), makes Giga Bowser
     // (0x2C), Wario-Man (0x2D) and Popo (0x11) selectable via Hold L
@@ -54,6 +57,7 @@ namespace menu {
         {0x4E, "Subspace"},            {0x4F, "Rainbow Cruise"},     {0x50, "Poke Floats"},
         {0x51, "Pirate Ship"},         {0x52, "Venom"}
     };
+#endif
 
     // Two of each, so both fighters of a title can be numbers.
     static char s_number[3][16];
@@ -69,15 +73,40 @@ namespace menu {
 
     const char* characterName(u32 kind)
     {
+#ifdef __MWERKS__
+        if (kind < kMenuCharCount)
+        {
+            const char* name = menuStrNth(kMs_characters, kind);
+            if (name[0] != '\0')
+            {
+                return name;
+            }
+        }
+#else
         if (kind < sizeof(kCharacters) / sizeof(kCharacters[0]) && kCharacters[kind] != NULL)
         {
             return kCharacters[kind];
         }
+#endif
         return number("Fighter %u", kind);
     }
 
     const char* stageName(u32 kind)
     {
+#ifdef __MWERKS__
+        for (u32 i = 0; i < kMenuStageCount; i++)
+        {
+            if (kMenuStageKinds[i] == kind)
+            {
+                const char* name = menuStrNth(kMs_stages, i);
+                if (name[0] != '\0')
+                {
+                    return name;
+                }
+                break;
+            }
+        }
+#else
         for (u32 i = 0; i < sizeof(kStages) / sizeof(kStages[0]); i++)
         {
             if (kStages[i].kind == kind)
@@ -85,6 +114,7 @@ namespace menu {
                 return kStages[i].name;
             }
         }
+#endif
         return number("Stage %u", kind);
     }
 }
