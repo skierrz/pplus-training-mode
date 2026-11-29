@@ -2350,8 +2350,9 @@ def run_cat11(rel):
             qpos = len(emu.log_text())
             emu.press(0, ["Y"], frames=4, after=8)
             ST.wait_line(emu, "11c Quick Setup open", r"osdquick: opened", qpos, 180)
-            # Row 0 is OSD Preset (starts on Essentials=1 -> press Right once for Movement=2, which enables P+ Tech OSD!).
-            emu.press(0, ["DRIGHT"], frames=3, after=8)
+            # Row 0 is OSD Preset (starts on All Off=4 -> press Left twice for Movement=2, which enables P+ Tech OSD!).
+            emu.press(0, ["DLEFT"], frames=3, after=8)
+            emu.press(0, ["DLEFT"], frames=3, after=8)
             # Close Quick Setup -> writes partial 4-area settings-a.bin!
             emu.press(0, ["B"], frames=4, after=12)
             ST.wait_line(emu, "11c Quick Setup saved", r"osdquick: saved", qpos, 300)

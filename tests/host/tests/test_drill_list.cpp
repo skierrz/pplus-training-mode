@@ -1405,7 +1405,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    // Edit main-view row 4 (Hitboxes: 0 -> 1), then enter All OSDs > (row 7), move to bottom (Max OSDs: 4 -> 5), back out and save.
+    // Edit main-view row 4 (Hitboxes: 0 -> 1), then enter All OSDs > (row 8), move to bottom (Max OSDs: 4 -> 5), back out and save.
     for (int i = 0; i < 4; i++)
     {
         setPadInput(pads[0], kDpadDown);
@@ -1419,7 +1419,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 4; i++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -1531,7 +1531,7 @@ TEST(drill_list, y_quick_osds_blocks_edits_on_v1_and_newer_saves)
         CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
         setPadInput(pads[0], 0);
         stepFrame(pads);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             setPadInput(pads[0], kDpadDown);
             stepFrame(pads);
@@ -1672,7 +1672,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     REQUIRE(menu::osdQuick::isOpen());
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    for (int i = main::kOsdPresetEssentials; i < main::kOsdPresetCustom1; i++)
+    for (int i = main::kOsdPresetAllOff; i < main::kOsdPresetCustom1; i++)
     {
         setPadInput(pads[0], game::kPadDRight);
         stepFrame(pads);

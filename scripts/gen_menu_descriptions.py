@@ -141,6 +141,7 @@ TABLES = {
         "Limit how many notifications display at once per player.",
         "3D timing bar above fighters (independent of text OSD toggles).",
         "Show a native sparkle cue on Perfect Wavedash or Short Hop.",
+        "Auto-show relevant OSDs in dedicated drills without changing Lab OSDs.",
         "Toggle individual frame data and technique OSD readouts.",
     ],
     "kOsdIndividualDesc": [

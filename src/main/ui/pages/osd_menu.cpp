@@ -176,23 +176,24 @@ namespace pages {
             NULL, osdPresetChanged, osdSyncSaveLabel, osdSavePressed, lab::osdSettingsChanged
         };
         static bool (*const kGates[2])() = {NULL, main::extraLoaded};
-        static const RowSpec kSpecs[8] = {
-            {kKindChoice, 0, TM_FIELD(osd.preset), TM_CHOICE_LO, main::kOsdPresetEssentials, main::kOsdPresetCount - 1, 0, 1, 0, 0},
+        static const RowSpec kSpecs[9] = {
+            {kKindChoice, 0, TM_FIELD(osd.preset), TM_CHOICE_LO, main::kOsdPresetAllOff, main::kOsdPresetCount - 1, 0, 1, 0, 0},
             {kKindChoice, kFlagScratch, ui::kOsdSaveSlotScratchOffset, TM_CHOICE_LO, 0, main::kOsdCustomSlotCount - 1, 1, 2, 0, 0},
             {kKindFunc,   0, 0, 0, 0, 0, 0xF0, 3, 0, 0},
             {kKindChoice, 0, TM_FIELD(osd.position), TM_CHOICE_LO, osd::kPositionSides, osd::kPositionCount - 1, 2, 4, 0, 0},
             {kKindInt,    0, TM_FIELD(osd.maxMessages), 1, 4, osd::kPerPlayer, 5, 0, 0, 0},
             {kKindChoice, 0, TM_FIELD(osd.timingMeter), TM_CHOICE_LO, main::kTimingMeterOff, main::kTimingMeterCount - 1, 3, 0, 1, 0},
             {kKindChoice, 0, TM_FIELD(osd.techSparkle), TM_CHOICE_LO, main::kTechSparkleOff, main::kTechSparkleCount - 1, 4, 0, 1, 0},
+            {kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, 0xFF, 0, 1, 0},
             {kKindMenu,   0, 0, 0, 0, P_OSD_INDIVIDUAL, 0xFF, 0, 0, 0}
         };
-        fillPageRows(kOsdMenu, buf, 8, kSpecs, kPs_osd_names, kStrs, kExtra, kCbs, kGates);
+        fillPageRows(kOsdMenu, buf, 9, kSpecs, kPs_osd_names, kStrs, kExtra, kCbs, kGates);
         const char* nm = pageStr(kPs_osd_names);
-        for (int s = 0; s < 8; s++)
+        for (int s = 0; s < 9; s++)
         {
             while (*nm++ != '\0') {}
         }
-        int dst = 8;
+        int dst = 9;
         for (int i = 0; i < 20; i++)
         {
             if (i == 6)
@@ -212,7 +213,7 @@ namespace pages {
             Option& o = buf[dst++];
             o.kind = kKindToggle;
             o.offset = kToggleOffsets[i];
-            o.def = i < 6 ? 1 : 0;
+            o.def = 0;
             o.max = 1;
             o.name = nm;
             o.onChange = osdRowEdited;
@@ -222,13 +223,13 @@ namespace pages {
             }
             while (*nm++ != '\0') {}
         }
-        kOsdIndividual.options = buf + 8;
+        kOsdIndividual.options = buf + 9;
         kOsdIndividual.count = 21;
         osdSyncSaveLabel();
     }
 #else
     static const Option kRows[] = {
-        TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetEssentials,
+        TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
                     osdPresetChanged),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, ui::kOsdSaveSlotScratchOffset, main::kOsdCustomSlotCount, 0,
                         "Save Target", kOsdSaveTargets, osdSyncSaveLabel, NULL),
@@ -240,17 +241,19 @@ namespace pages {
                         "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
                         "Tech Sparkle", kTechSparkle, NULL, main::extraLoaded),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Suggested OSDs", NULL, NULL,
+               main::extraLoaded),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
     };
 
     static const Option kIndivRows[] = {
-        // Highest-use P+ competitive OSDs (Essentials defaults On).
-        TM_TOGGLE("Wavedash", osd.wavedash, 1, osdRowEdited),
-        TM_TOGGLE("L-Cancel", osd.lCancel, 1, osdRowEdited),
-        TM_TOGGLE("Ledgedash Info", osd.ledgedashInfo, 1, osdRowEdited),
-        TM_TOGGLE("Act OoS", osd.actOos, 1, osdRowEdited),
-        TM_TOGGLE("Shield Advantage", osd.frameAdvantage, 1, osdRowEdited),
-        TM_TOGGLE("Hit Advantage", osd.frameAdvantageOnHit, 1, osdRowEdited),
+        // Competitive OSDs (Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Suggested OSDs).
+        TM_TOGGLE("Wavedash", osd.wavedash, 0, osdRowEdited),
+        TM_TOGGLE("L-Cancel", osd.lCancel, 0, osdRowEdited),
+        TM_TOGGLE("Ledgedash Info", osd.ledgedashInfo, 0, osdRowEdited),
+        TM_TOGGLE("Act OoS", osd.actOos, 0, osdRowEdited),
+        TM_TOGGLE("Shield Advantage", osd.frameAdvantage, 0, osdRowEdited),
+        TM_TOGGLE("Hit Advantage", osd.frameAdvantageOnHit, 0, osdRowEdited),
         TM_ROW(kKindInt, kFlagHideWhenDisabled, TM_FIELD(osd.advantageTolerance), 0, 5, 1, "Advantage Tolerance",
                "%df", lab::osdSettingsChanged, advToleranceEnabled),
         // Remaining technique & defensive OSDs.

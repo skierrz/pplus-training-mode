@@ -240,8 +240,8 @@ namespace pages {
                        && cpu::actionKind(cpu::kListShield, c.counterShield) == cpu::kActionCustomPool;
         if (allOff || allPool)
         {
-            c.counterGround = 13;
-            c.counterAir = 1;
+            c.counterGround = 1;
+            c.counterAir = 4;
             c.counterShield = 1;
         }
     }
@@ -460,9 +460,9 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCounterModeScratchOffset, kCtrModeCount, kCtrModeSingle,
                         "Counter Mode", kCounterModes, counterModeChanged, counterModeGate),
         TM_ROW(::tm::ui::kKindChoice, TM_HALF(cpu.options.counterGround) | ::tm::ui::kFlagHideWhenDisabled,
-               TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, kCounterGroundSize - 1, 13,
+               TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, kCounterGroundSize - 1, 1,
                "Ground Counter", kCounterGround, NULL, counterSingleRows),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), kCounterAirSize, 1,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), kCounterAirSize, 4,
                         "Air Counter", kCounterAir, NULL, counterSingleRows),
         TM_ROW(::tm::ui::kKindChoice, TM_HALF(cpu.options.counterShield) | ::tm::ui::kFlagHideWhenDisabled,
                TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, kCounterShieldSize - 1, 1,
@@ -524,7 +524,7 @@ namespace pages {
     TM_LABELS_ASSERT(kRevSlot1Getup, 5, tm_rev_s1_getup_match);
     TM_LABELS_ASSERT(kRevLedge, 6, tm_rev_ledge_match);
 #endif
-    static char s_revSlot1Label[28] = "Jab";
+    static char s_revSlot1Label[28] = "Spotdodge";
 
     static const char* stripMarker(const char* s)
     {
@@ -942,8 +942,8 @@ namespace pages {
             {kKindChoice, 0, TM_FIELD(cpu.options.asdi), TM_CHOICE_LO, 0, 6, 10, 0, 1, 0},
             // P_CPU_COUNTERS (20..31)
             {kKindChoice, kFlagScratch, kCounterModeScratchOffset, TM_CHOICE_LO, kCtrModeSingle, kCtrModeCount - 1, 22, 6, 8, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, 13, kCounterGroundSize - 1, 11, 0, 9, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), TM_CHOICE_LO, 1, kCounterAirSize - 1, 12, 0, 9, 0},
+            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterGround), TM_CHOICE_LO, 1, kCounterGroundSize - 1, 11, 0, 9, 0},
+            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterAir), TM_CHOICE_LO, 4, kCounterAirSize - 1, 12, 0, 9, 0},
             {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, 1, kCounterShieldSize - 1, 13, 0, 9, 0},
             {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldTiming), TM_CHOICE_LO, cpu::kShieldTimingFullMove, 1, 14, 0, 10, 0},
             {kKindInt,    kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 0, 99, 15, 0, 10, 0},

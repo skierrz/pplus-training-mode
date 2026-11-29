@@ -14,10 +14,12 @@
 #include "main/storage/block.h"
 #include "main/storage/file_io.h"
 #include "main/storage/format.h"
+#include "main/storage/notice.h"
 #include "main/storage/settings_file.h"
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
+#include "main/ui/suggested_osds.h"
 #include "main/ui/menu_theme_core.h"
 #include "main/ui/osd_theme_core.h"
 #include "main/ui/pages/pages.h"
@@ -354,8 +356,9 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(116u, offsetof(Settings, osd.preset));
     CHECK_EQ(117u, offsetof(Settings, osd.techSparkle));
     CHECK_EQ(118u, offsetof(Settings, osd.colorblindMode));
+    CHECK_EQ(119u, offsetof(Settings, osd.suggestedOsds));
     CHECK_EQ(22u, offsetof(main::OsdSettings, bgColor));
-    CHECK_EQ(31u, offsetof(main::OsdSettings, reserved));
+    CHECK_EQ(31u, offsetof(main::OsdSettings, suggestedOsds));
 
     // Boot clean and verify defaults.
     bootStorage();
@@ -368,9 +371,10 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
     CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
 
-    // Save custom Theme v2 + timing meter + tech sparkle + colorblind mode + pre-existing OSD settings and verify round-trip.
-    main::settings().osd.wavedash = 0;
+    // Save custom Theme v2 + timing meter + tech sparkle + colorblind mode + suggestedOsds + pre-existing OSD settings and verify round-trip.
+    main::settings().osd.wavedash = 1;
     main::settings().osd.maxMessages = 3;
     main::settings().osd.bgColor = main::kOsdBgCrimson;
     main::settings().osd.bgAlpha = 2;
@@ -380,17 +384,18 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     main::settings().osd.timingMeter = main::kTimingMeterAll;
     main::settings().osd.techSparkle = main::kTechSparkleBoth;
     main::settings().osd.colorblindMode = main::kColorblindDeuteran;
+    main::settings().osd.suggestedOsds = 0;
     saveStorage();
     storage::detach();
 
     REQUIRE(host::card::has(kFileA));
     storage::AreaEntry* osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(osdArea != NULL);
-    CHECK_EQ(31u, osdArea->used);
+    CHECK_EQ(32u, osdArea->used);
 
     bootStorage();
     CHECK_LOG("17 areas, 0 with new fields, 0 at defaults, 0 unknown");
-    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(3, static_cast<int>(main::settings().osd.maxMessages));
     CHECK_EQ(static_cast<int>(main::kOsdBgCrimson), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.bgAlpha));
@@ -399,6 +404,20 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoAlpha20), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterAll), static_cast<int>(main::settings().osd.timingMeter));
     CHECK_EQ(static_cast<int>(main::kTechSparkleBoth), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.suggestedOsds));
+    storage::detach();
+
+    // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31:
+    // upgrades silently with suggestedOsds defaulting to On (1) and zero notice.
+    osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
+    REQUIRE(osdArea != NULL);
+    osdArea->used = 31;
+    resealFile(kFileA);
+    storage::noticeClear();
+    bootStorage();
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
     storage::detach();
 
@@ -431,7 +450,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     bootStorage();
     CHECK_LOG("17 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
-    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(3, static_cast<int>(main::settings().osd.maxMessages));
     CHECK_EQ(static_cast<int>(main::kOsdBgTeal), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
@@ -439,6 +458,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
     storage::detach();
 
     // Corrupt / out-of-range theme bytes in kAreaOsd are clamped on load.
@@ -486,4 +506,59 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(0x4ADE80FFu, ui::remapGradeColor(0x4ADE80FFu, main::kColorblindOff));
     CHECK_EQ(0x33C4FFFFu, ui::remapGradeColor(0x4ADE80FFu, main::kColorblindDeuteran));
     CHECK_EQ(0xE82A74FFu, ui::remapGradeColor(0xFF948AFFu, main::kColorblindDeuteran));
+}
+
+TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
+{
+    // Training Lab (neither drill nor scenario active) gets zero suggested OSDs.
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetOff));
+
+    // Dedicated Skill Drills enable only their relevant OSDs.
+    CHECK_EQ(static_cast<u32>(ui::kSugLedgedashInfo),
+             ui::suggestedOsdMask(drills::kDrillLedgedash, ui::pages::kPresetOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugWavedash),
+             ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugLCancel),
+             ui::suggestedOsdMask(drills::kDrillLCancel, ui::pages::kPresetOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugPowershield),
+             ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugBoostGrab),
+             ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+             ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillComboBreakRush, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
+
+    // Dedicated Scenarios enable only their relevant OSDs.
+    CHECK_EQ(static_cast<u32>(ui::kSugComboCounter),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetComboLab));
+    CHECK_EQ(static_cast<u32>(ui::kSugLockoutTimers),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetTechchase));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetEdgeguard));
+    CHECK_EQ(static_cast<u32>(ui::kSugFrameAdvantage | ui::kSugActOos),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetShieldPressure));
+    CHECK_EQ(static_cast<u32>(ui::kSugActOos),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetShieldDrop));
+    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugLockoutTimers),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetLedgetech));
+    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetSlideOff));
+    CHECK_EQ(static_cast<u32>(ui::kSugGrabBreakout),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabEscape));
+    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
+
+    // Active drill takes precedence over any stale scenario value.
+    CHECK_EQ(static_cast<u32>(ui::kSugWavedash),
+             ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetShieldPressure));
+
+    // Menu row description exists and Suggested OSDs is enabled by default without enabling Lab OSDs.
+    const char* desc = extra::optionDesc(ui::pages::P_OSD_MENU, 7);
+    REQUIRE(desc != NULL);
+    CHECK(desc[0] != '\0');
+    main::resetSettings();
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetAllOff), static_cast<int>(main::settings().osd.preset));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.lCancel));
 }
