@@ -180,6 +180,10 @@ namespace savestate {
     void requestSave()
     {
     }
+    bool hasQuickState()
+    {
+        return false;
+    }
     u32 boundBits()
     {
         const main::ControlSettings& c = main::settings().controls;

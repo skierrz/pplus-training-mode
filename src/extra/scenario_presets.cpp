@@ -1139,8 +1139,7 @@ namespace extra {
                 main::Settings& s = main::settings();
                 s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
                 s.comboTrainer.resetDelay = main::kComboDelay30;
-                s.comboTrainer.resetP1 = 1;
-                s.comboTrainer.noclip = 1;
+                s.comboTrainer.resetTarget = main::kComboResetBoth;
             }
             applyConfigAndPercents(s_state, &cfg);
             applyBothPercents(true, true);

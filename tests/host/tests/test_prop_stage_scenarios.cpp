@@ -87,7 +87,7 @@ namespace {
         s.cpu.options.tech = static_cast<u8>(rng.u32Range(0u, 4u));
         s.cpu.options.recovery = static_cast<u8>(rng.u32Range(0u, 2u));
         s.comboTrainer.enabled = static_cast<u8>(rng.u32Range(0u, 1u));
-        s.comboTrainer.noclip = static_cast<u8>(rng.u32Range(0u, 1u));
+        s.comboTrainer.resetTarget = static_cast<u8>(rng.u32Range(0u, main::kComboResetTargetCount - 1u));
         s.comboTrainer.fixedDamageMode = static_cast<u8>(rng.u32Range(0u, 2u));
         s.osd.grabBreakout = static_cast<u8>(rng.u32Range(0u, 1u));
         s.techInvis.mode = static_cast<u8>(rng.u32Range(0u, 3u));
@@ -338,7 +338,8 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
         main::ComboTrainerSettings cfg;
         memset(&cfg, 0, sizeof(cfg));
         cfg.enabled = 1;
-        cfg.noclip = 1;
+        cfg.fixPosition = 1;
+        cfg.resetTarget = static_cast<u8>(rng.u32Range(0u, main::kComboResetTargetCount - 1u));
         cfg.resetDelay = static_cast<u8>(rng.u32Range(0u, main::kComboDelayCount - 1u));
         cfg.enabledMeters = main::kMeterAll;
 
@@ -359,6 +360,7 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
             in.bodyIntangible = rng.coin(20u);
             in.air = rng.coin(40u);
             in.outOfPlay = rng.coin(10u);
+            in.hasQuickSavestate = rng.coin(50u);
             in.stickX = rng.floatRange(-1.0f, 1.0f);
             in.stickY = rng.floatRange(-1.0f, 1.0f);
 

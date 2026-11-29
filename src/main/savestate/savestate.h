@@ -24,9 +24,11 @@ namespace savestate {
     // From the render hook, before the lab draws: the save's screen flash.
     void onRender(const game::MatchState& match);
 
-    // Lab menu actions: carried out the next time the match runs unpaused.
+    // Lab menu / Combo Lab actions: carried out the next time the match runs unpaused.
     void requestSave();
     void requestLoad();
+    // True when a user-saved quick savestate (D-pad Right / Save State) is valid.
+    bool hasQuickState();
     // D-pad bits currently bound to Load State / Save State (0 when menu/drill active).
     u32 boundBits();
 

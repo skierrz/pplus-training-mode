@@ -209,6 +209,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPracticeTargets) TM_L("Off") TM_L("Stationary CPU") TM_L("Shielding CPU") TM_L("Moving CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kComboPostEscapes) TM_L("Dodge") TM_L("Jump Out") TM_L("Counter") TM_L("Custom Pool") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kComboResetDelays) TM_L("Instant") TM_L("15f") TM_L("30f") TM_L("45f") TM_L("60f") TM_LABELS_END
+    TM_LABELS_BEGIN(kComboResetTargets) TM_L("P1 + CPU") TM_L("CPU Only") TM_L("Savestate") TM_LABELS_END
     TM_LABELS_BEGIN(kComboTechLabels) TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_LABELS_END
 
 #define TM_SCEN_OFF(f) static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, f))
@@ -241,10 +242,9 @@ namespace pages {
                         "DI", kTdiLabels, NULL, scenarioComboLabActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.tech), 5, 0,
                         "Tech Option", kComboTechLabels, NULL, scenarioComboLabActive),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetP1), 0, 1, 1,
-               "Reset P1 Position", NULL, NULL, scenarioComboLabActive),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.noclip), 0, 1, 1,
-               "Noclip Reset", NULL, NULL, scenarioComboLabActive),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetTarget),
+                        main::kComboResetTargetCount, main::kComboResetBoth, "Reset Target", kComboResetTargets, NULL,
+                        scenarioComboLabActive),
         // Techchase inline rows
         TM_SCEN_CHOICE("Setup", techSetup, kTechSetups, 2, 0, scenarioTechchaseActive),
         TM_SCEN_CHOICE("Position", techPosition, kTechPositions, 5, 0, scenarioTechchaseActive),

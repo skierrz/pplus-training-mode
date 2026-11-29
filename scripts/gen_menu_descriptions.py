@@ -24,6 +24,7 @@ DESC_TECH_INVIS = "Hide models during techs, or Flash on the distinguishable fra
 DESC_TECH_DELAY = "Frames after the distinguishable tech frame before hiding model."
 DESC_TECH_SOUND = "Play a sound cue when the CPU commits to a tech option."
 DESC_TECH_DRIFT = "Drift horizontally in tumble before landing to mix up spacing."
+DESC_RESET_TARGET = "Reset P1 + CPU, CPU Only, or load your saved quick savestate."
 
 TABLES = {
     "kGeneralDesc": [
@@ -49,8 +50,7 @@ TABLES = {
         "Wait this long after hitstun ends before warping (hits cancel timer).",
         "Set how the CPU angles survival, combo, or custom DI (Trajectory DI).",
         "Choose how the CPU techs knockdowns (or Random weights).",
-        "Restore Player 1 position and starting damage on every combo reset.",
-        "Temporarily disable stage clipping on reset for clean warps.",
+        DESC_RESET_TARGET,
         "Start Techchase via Tumble Drop or Free Hit.",
         "Ground or Platform 1-4 (D-Pad Up/Down steps).",
         "Flashes the CPU when they become actionable instead of escaping.",
@@ -268,9 +268,8 @@ TABLES = {
     ],
     "kComboTrainerDesc": [
         "Enable automatic combo reset tracking and recovery looping.",
-        "Temporarily disable stage clipping on reset for clean warps.",
         "Return the CPU to its anchor point when hitstun ends.",
-        "Restore Player 1 position and starting damage on every combo reset.",
+        DESC_RESET_TARGET,
         "Wait this long after hitstun ends before warping (hits cancel timer).",
         "CPU escape action during the post-hitstun Combo Lab reset window.",
         "Open DI, Custom 2D DI Angle, SDI, and ASDI options.",

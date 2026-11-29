@@ -257,7 +257,7 @@ namespace {
 
         // Area 15: Combo Trainer
         s.comboTrainer.enabled = 1;
-        s.comboTrainer.noclip = 1;
+        s.comboTrainer.resetTarget = main::kComboResetSavestate;
         s.comboTrainer.fixPosition = 1;
         s.comboTrainer.randomizePosition = 1;
         s.comboTrainer.randOnGround = 1;
@@ -547,7 +547,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     CHECK_BYTES("single u16 option", &expected, &main::settings(), sizeof(Settings));
 
     main::settings() = dirty;
-    CHECK(main::resetSettingsOption(ui::pages::P_COMBO_TRAINER, 12)); // Timer Adjust (s8)
+    CHECK(main::resetSettingsOption(ui::pages::P_COMBO_TRAINER, 11)); // Timer Adjust (s8)
     expected = dirty;
     expected.comboTrainer.comboTimerAdjustment = defaults.comboTrainer.comboTimerAdjustment;
     CHECK_BYTES("single s8 option", &expected, &main::settings(), sizeof(Settings));

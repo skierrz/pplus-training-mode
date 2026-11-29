@@ -35,7 +35,6 @@ TEST(combo_trainer, noclip_sets_correct_none_on_reset_and_restores_grounded_corr
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
-    cfg.noclip = 1;
     cfg.fixedDamage = 42;
 
     ComboSlotState st;
@@ -132,7 +131,6 @@ TEST(combo_trainer, recovery_trainer_loops_offstage_and_restores_correct)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.recoveryTrainer = 1;
-    cfg.noclip = 1;
     cfg.randomizeDamage = 1;
 
     ComboSlotState st;
@@ -247,7 +245,7 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
 {
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
-    cfg.resetP1 = 1;
+    cfg.resetTarget = main::kComboResetBoth;
     cfg.resetDelay = main::kComboDelay30; // 30f post-hitstun escape window
 
     ComboSlotState st;
@@ -504,4 +502,133 @@ TEST(combo_trainer, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
     stepComboTrainer(cfg, in, st, act);
     CHECK(act.doWarp);
     CHECK_EQ(1u, st.recoveryResets);
+}
+
+TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_loop)
+{
+    // 1. P1 + CPU (default = 0): warps both P1 and CPU with unconditional 1-frame Correct_None bypass.
+    main::ComboTrainerSettings cfg = defaultCfg();
+    cfg.fixPosition = 1;
+    cfg.resetTarget = main::kComboResetBoth;
+    ComboSlotState st;
+    comboSlotReset(st);
+    ComboStepAction act;
+    ComboStepInput in = baseInput();
+
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x45;
+    in.hitstun = 6;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x00;
+    in.hitstun = 0;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.doWarp);
+    CHECK(act.resetP1);
+    CHECK(!act.requestSavestateLoad);
+    CHECK(act.setCorrectNone);
+    CHECK(st.restoreCorrect);
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.restoreCorrectKind));
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.restoreCorrect);
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(act.restoreCorrectKind));
+    CHECK(!act.doWarp);
+
+    // 2. CPU Only (1): warps CPU only (resetP1 == false) with unconditional 1-frame Correct_None bypass.
+    cfg.resetTarget = main::kComboResetCpuOnly;
+    comboSlotReset(st);
+    in = baseInput();
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x45;
+    in.hitstun = 6;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x00;
+    in.hitstun = 0;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.doWarp);
+    CHECK(!act.resetP1);
+    CHECK(!act.requestSavestateLoad);
+    CHECK(act.setCorrectNone);
+    CHECK(st.restoreCorrect);
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.restoreCorrect);
+    CHECK(!act.doWarp);
+
+    // 3. Savestate (2) with hasQuickSavestate == true: requests savestate load (no warp/noclip),
+    //    clears drop state immediately, and NEVER loops after savestate load completes.
+    cfg.resetTarget = main::kComboResetSavestate;
+    comboSlotReset(st);
+    in = baseInput();
+    in.hasQuickSavestate = true;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x45;
+    in.hitstun = 8;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(st.wasInHitstun);
+    in.status = 0x00;
+    in.hitstun = 0;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.requestSavestateLoad);
+    CHECK(!act.doWarp);
+    CHECK(!act.resetP1);
+    CHECK(!act.setCorrectNone);
+    CHECK(!st.restoreCorrect);
+    CHECK(!st.wasInHitstun);
+    CHECK(!st.postResetArmed);
+    CHECK_EQ(1u, st.resetCount);
+
+    // Next frame before savestate load even finishes must NOT double-trigger.
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(!act.requestSavestateLoad);
+    CHECK(!act.doWarp);
+
+    // Simulate lab::savestateLoaded() -> comboTrainerReset() completing:
+    // neutral frames AND Rebirth (0xBE) frames must NOT trigger a reload loop!
+    comboSlotReset(st);
+    for (int f = 0; f < 10; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.requestSavestateLoad);
+        CHECK(!act.doWarp);
+    }
+    in.status = 0xBE;
+    in.outOfPlay = true;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(!act.requestSavestateLoad);
+    CHECK(!act.doWarp);
+
+    // KO (Rebirth 0xBE) after hitstun with Savestate + hasQuickSavestate == true requests load cleanly.
+    comboSlotReset(st);
+    in = baseInput();
+    in.hasQuickSavestate = true;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x45;
+    in.hitstun = 10;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0xBE;
+    in.outOfPlay = true;
+    in.hitstun = 0;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.requestSavestateLoad);
+    CHECK(!act.doWarp);
+
+    // 4. Savestate (2) with hasQuickSavestate == false: falls back cleanly to P1 + CPU warp!
+    comboSlotReset(st);
+    in = baseInput();
+    in.hasQuickSavestate = false;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x45;
+    in.hitstun = 6;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x00;
+    in.hitstun = 0;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(!act.requestSavestateLoad);
+    CHECK(act.doWarp);
+    CHECK(act.resetP1);
+    CHECK(act.setCorrectNone);
+    CHECK(st.restoreCorrect);
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.restoreCorrectKind));
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.restoreCorrect);
+    CHECK(!act.doWarp);
 }

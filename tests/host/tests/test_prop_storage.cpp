@@ -694,7 +694,7 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
         src.osd.lCancel = static_cast<u8>(rng.u32Range(0u, 1u));
         src.controls.advanceButton = static_cast<u8>(rng.u32Range(0u, 3u));
         src.controls.advanceDelay = static_cast<u8>(rng.u32Range(10u, 60u));
-        src.comboTrainer.noclip = static_cast<u8>(rng.u32Range(0u, 1u));
+        src.comboTrainer.resetTarget = static_cast<u8>(rng.u32Range(0u, main::kComboResetTargetCount - 1u));
 
         u32 mask = storage::areaBit(storage::kAreaControls);
         for (int id = storage::kAreaGeneral; id <= storage::kAreaLast; id++)
@@ -716,7 +716,7 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
         {
             if (entries[i].id == storage::kAreaComboTrainer && rng.coin(50u))
             {
-                entries[i].generation = 1u;
+                entries[i].generation = static_cast<u8>(rng.u32Range(1u, 2u));
                 brokeComboGen = true;
             }
             else if (entries[i].id == storage::kAreaGeneral && rng.coin(40u))
@@ -736,8 +736,8 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
                      static_cast<int>(main::settings().controls.advanceDelay));
             if (brokeComboGen)
             {
-                CHECK_EQ(static_cast<int>(def.comboTrainer.noclip),
-                         static_cast<int>(main::settings().comboTrainer.noclip));
+                CHECK_EQ(static_cast<int>(def.comboTrainer.resetTarget),
+                         static_cast<int>(main::settings().comboTrainer.resetTarget));
             }
             u8 nextCam = static_cast<u8>((main::settings().general.cameraMode + 1u) % 3u);
             u8 nextCc = static_cast<u8>(main::settings().general.comboCounter ^ 1u);

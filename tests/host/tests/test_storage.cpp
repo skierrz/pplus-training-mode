@@ -140,7 +140,7 @@ namespace {
         s.cpu.options.clatterEscape = cpu::kMashHigh;
         s.cpu.options.adaptiveMode = cpu::kAdaptiveTrack;
         s.comboTrainer.enabled = 1;
-        s.comboTrainer.noclip = 1;
+        s.comboTrainer.resetTarget = main::kComboResetSavestate;
         s.comboTrainer.fixPosition = 1;
         s.comboTrainer.comboTimerAdjustment = -4;
         s.comboTrainer.fixedDamage = 35;
@@ -655,7 +655,8 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     // Affected areas (General, ComboTrainer) reset to v2 defaults; untouched areas (Controls, OSD) preserved!
     CHECK_EQ(static_cast<int>(defaults.general.ledgeMaxFrames),
              static_cast<int>(main::settings().general.ledgeMaxFrames));
-    CHECK_EQ(static_cast<int>(defaults.comboTrainer.noclip), static_cast<int>(main::settings().comboTrainer.noclip));
+    CHECK_EQ(static_cast<int>(defaults.comboTrainer.resetTarget),
+             static_cast<int>(main::settings().comboTrainer.resetTarget));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
     CHECK_EQ(static_cast<int>(chosen.osd.wavedash), static_cast<int>(main::settings().osd.wavedash));
@@ -682,7 +683,8 @@ TEST(settings_file, v1_to_v2_upgrade_modal_three_choices_and_input_flow)
     CHECK_EQ(static_cast<int>(chosen.general.ledgeMaxFrames),
              static_cast<int>(main::settings().general.ledgeMaxFrames));
     CHECK_EQ(static_cast<int>(defaults.general.diDisplay), static_cast<int>(main::settings().general.diDisplay));
-    CHECK_EQ(static_cast<int>(defaults.comboTrainer.noclip), static_cast<int>(main::settings().comboTrainer.noclip));
+    CHECK_EQ(static_cast<int>(defaults.comboTrainer.resetTarget),
+             static_cast<int>(main::settings().comboTrainer.resetTarget));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
     CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
@@ -1160,11 +1162,10 @@ TEST(settings_file, combo_meters_corrupt_bit7_is_masked_on_load_and_round_trips)
     storage::detach();
 }
 
-// Pre-generation-2 SD saves wrote enabledMeters = 0x7F (all 7 meters on) while
-// floating meters were hidden behind comboTrainer.enabled. Bumping
-// kAreaComboTrainer to generation 2 resets legacy gen-1 blobs to safe defaults
-// (enabledMeters == 0, noclip == 1, fixedDamageMode == 0) while preserving all
-// other 15 areas.
+// Pre-generation-3 SD saves used legacy noclip/resetP1 layout (gen 1 and gen 2).
+// Bumping kAreaComboTrainer to generation 3 resets legacy gen-1 and gen-2 blobs
+// to safe defaults (enabledMeters == 0, resetTarget == P1 + CPU,
+// fixedDamageMode == 0) while preserving all other areas.
 TEST(settings_file, combo_trainer_gen1_legacy_save_resets_to_safe_defaults)
 {
     Settings defaults, chosen;
@@ -1173,24 +1174,29 @@ TEST(settings_file, combo_trainer_gen1_legacy_save_resets_to_safe_defaults)
 
     storage::AreaEntry* comboArea = areaEntry(kFileA, storage::kAreaComboTrainer);
     REQUIRE(comboArea != NULL);
-    CHECK_EQ(2, comboArea->generation);
-    comboArea->generation = 1;
-    comboArea->used = offsetof(main::ComboTrainerSettings, fixedDamageMode);
-    u8* comboBytes = host::card::data(kFileA) + comboArea->offset;
-    comboBytes[offsetof(main::ComboTrainerSettings, noclip)] = 0;
-    comboBytes[offsetof(main::ComboTrainerSettings, enabledMeters)] = main::kMeterAll;
-    reseal(kFileA);
+    CHECK_EQ(3, comboArea->generation);
+    for (u8 oldGen = 1; oldGen <= 2; oldGen++)
+    {
+        comboArea = areaEntry(kFileA, storage::kAreaComboTrainer);
+        REQUIRE(comboArea != NULL);
+        comboArea->generation = oldGen;
+        comboArea->used = offsetof(main::ComboTrainerSettings, fixedDamageMode);
+        u8* comboBytes = host::card::data(kFileA) + comboArea->offset;
+        comboBytes[offsetof(main::ComboTrainerSettings, resetTarget)] = main::kComboResetSavestate;
+        comboBytes[offsetof(main::ComboTrainerSettings, enabledMeters)] = main::kMeterAll;
+        reseal(kFileA);
 
-    boot();
-    CHECK_LOG("17 areas, 0 with new fields, 1 at defaults, 0 unknown");
-    CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
-    CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
-    CHECK_EQ(1, static_cast<int>(main::settings().comboTrainer.noclip));
-    CHECK_EQ(static_cast<int>(main::kComboDmgCpu), static_cast<int>(main::settings().comboTrainer.fixedDamageMode));
-    Settings expected = afterReboot(chosen, defaults);
-    expected.comboTrainer = defaults.comboTrainer;
-    CHECK_SETTINGS(expected, main::settings());
-    storage::detach();
+        boot();
+        CHECK_LOG("17 areas, 0 with new fields, 1 at defaults, 0 unknown");
+        CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
+        CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
+        CHECK_EQ(static_cast<int>(main::kComboResetBoth), static_cast<int>(main::settings().comboTrainer.resetTarget));
+        CHECK_EQ(static_cast<int>(main::kComboDmgCpu), static_cast<int>(main::settings().comboTrainer.fixedDamageMode));
+        Settings expected = afterReboot(chosen, defaults);
+        expected.comboTrainer = defaults.comboTrainer;
+        CHECK_SETTINGS(expected, main::settings());
+        storage::detach();
+    }
 }
 
 // Existing 16-area and 17-area v2 saves (pre-Area 17 kAreaOsdPresets and
@@ -1553,7 +1559,7 @@ TEST(areas, the_table_and_the_bounds)
     for (int i = 0; i < count; i++)
     {
         CHECK_EQ(next, table[i].offset);
-        CHECK_EQ(table[i].id == storage::kAreaComboTrainer ? 2 : 1, table[i].generation);
+        CHECK_EQ(table[i].id == storage::kAreaComboTrainer ? 3 : 1, table[i].generation);
         next += (table[i].used + 3u) & ~3u;
     }
     CHECK_EQ(40 + n, next);

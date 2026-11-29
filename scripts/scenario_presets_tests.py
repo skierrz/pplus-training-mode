@@ -279,7 +279,7 @@ def scenario_off_snapshot_restore(r, sb):
     r.opt.set(control=CT.LAB, behavior=CT.BEHAVIOR["Crouch"], tdi=CT.TDI["Outwards"],
               sdiAmount=2, counterGround=9, counterAir=11, counterShield=4,
               tech=CT.TECH["In Place"], getup=CT.GETUP["Attack"], grabEscape=1)
-    RC.write_combo_settings(r.emu, r.opt.base, enabled=0, noclip=0, fix_pos=0, rand_pos=1,
+    RC.write_combo_settings(r.emu, r.opt.base, enabled=0, reset_target=1, fix_pos=0, rand_pos=1,
                             rand_ground=1, rand_dmg=1, recovery_trainer=0, timer_adj=7,
                             fixed_dmg=55, enabled_meters=RC.METER_HITSTUN | RC.METER_DI)
     r.emu.advance(4)
@@ -317,6 +317,7 @@ def scenario_combo_lab(r, sb, cb):
     sb.set_menu(SCEN_OFF)
     r.emu.advance(3)
     r.opt.cpu_percent(0, False)
+    RC.write_combo_settings(r.emu, r.opt.base, enabled=0, reset_target=0)
 
     sb.set_menu(SCEN_COMBO_LAB, auto_reset=1, side=SIDE_RIGHT)
     r.emu.advance(1)
@@ -324,9 +325,9 @@ def scenario_combo_lab(r, sb, cb):
     r.emu.advance(1)
     d_next = sb.read()
 
-    res.row("Combo Lab sets comboTrainer & CPU options", "en=1 fix=1 nc=0 rec=1",
+    res.row("Combo Lab sets comboTrainer & CPU options", "en=1 fix=1 tgt=0 rec=1",
             f"en={read_combo_cfg(r.emu, r.opt.base)[0]} fix={read_combo_cfg(r.emu, r.opt.base)[2]} "
-            f"nc={read_combo_cfg(r.emu, r.opt.base)[1]} rec={read_cpu_opts(r.emu, r.opt.base)[39]}",
+            f"tgt={read_combo_cfg(r.emu, r.opt.base)[1]} rec={read_cpu_opts(r.emu, r.opt.base)[39]}",
             read_combo_cfg(r.emu, r.opt.base)[0] == 1 and read_combo_cfg(r.emu, r.opt.base)[2] == 1
             and read_combo_cfg(r.emu, r.opt.base)[1] == 0 and read_cpu_opts(r.emu, r.opt.base)[39] == 1)
     res.row("grounded 1-frame noclip 0->2 on warp", "warp=(0,0) next=(2,2)",

@@ -312,3 +312,47 @@ TEST(wii_savestate, sideways_bare_dpad_untouched_minus_chord_saves_and_loads)
     CHECK_EQ(static_cast<u32>(game::kPadWiiMinus | game::kPadDLeft), pads[4].m_buttonsCurrentFrame.bits);
     savestate_uut::detach();
 }
+
+TEST(wii_savestate, has_quick_state_ignores_autosave_tracks_manual_save_and_request_load)
+{
+    setupSavestateWorld();
+    gfPadStatus pads[iface::kPadCount];
+    initSsPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+
+    // 1. Fresh attach: no quick state yet.
+    CHECK(!savestate_uut::hasQuickState());
+
+    // 2. Match-start auto-save captures kSlotQuick, but hasQuickState() stays false
+    //    until the player explicitly saves a quick savestate.
+    savestate_uut::s_autoDone = false;
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(1, s_ss.captures);
+    CHECK(s_ss.info.valid);
+    CHECK(!savestate_uut::hasQuickState());
+
+    // 3. Holding D-pad Right 12 frames performs a manual save -> hasQuickState() becomes true!
+    for (int f = 0; f < 12; f++)
+    {
+        setSsPad(pads[0], game::kPadDRight);
+        savestate_uut::onPads(iface::kPadsSystem, pads);
+    }
+    CHECK_EQ(2, s_ss.captures);
+    CHECK(savestate_uut::hasQuickState());
+
+    // 4. Programmatic requestLoad() (used by Combo Lab Reset Target == Savestate) loads cleanly
+    //    on the next system pad pass and keeps hasQuickState() true for subsequent resets.
+    setSsPad(pads[0], 0);
+    savestate_uut::requestLoad();
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(1, s_ss.restores);
+    CHECK(savestate_uut::hasQuickState());
+    // Following pass with no new request must NOT reload again.
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(1, s_ss.restores);
+
+    // 5. Fighter swap clears buffers -> hasQuickState() returns false cleanly.
+    savestate_uut::resetForSwap();
+    CHECK(!savestate_uut::hasQuickState());
+    savestate_uut::detach();
+}

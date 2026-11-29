@@ -2089,7 +2089,7 @@ namespace lab {
         const MatchPadState& st = s_net->st;
         return st.open || st.exiting || st.startState != kStartIdle || st.catchUp > 0
                || game::categoriesPaused() || main::extraFighterSwapBusy() || (main::extraDrill(0, NULL) & 2u) != 0u
-               || ui::settingsModalOpen() || comboLHeld(game::matchState());
+               || ui::settingsModalOpen();
     }
 
     // Only the extra module (fighter_swap) calls this: keep exported.

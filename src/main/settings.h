@@ -490,10 +490,18 @@ namespace main {
         kRecMixupCount
     };
 
+    // Combo Trainer reset target when a combo drops or resets.
+    enum ComboResetTarget {
+        kComboResetBoth = 0,      // P1 + CPU (default: restore both anchors & damage)
+        kComboResetCpuOnly = 1,   // CPU Only (leave P1 where they are)
+        kComboResetSavestate = 2, // Savestate (load quick savestate if saved, else P1 + CPU)
+        kComboResetTargetCount
+    };
+
     // Combo Trainer backend settings (src/extra/combo_trainer.*).
     struct ComboTrainerSettings {
         u8 enabled;              // 0/1
-        u8 noclip;               // 0/1: set Correct_None on reset, restore ground/air next frame
+        u8 resetTarget;          // ComboResetTarget (default 0 = P1 + CPU)
         u8 fixPosition;          // 0/1: reset on hitstun drop
         u8 randomizePosition;    // 0/1: pick random safe stage position on reset
         u8 randOnGround;         // 0/1: constrain random reset position to floor/platforms
@@ -503,10 +511,10 @@ namespace main {
         u16 fixedDamage;         // 0..999 fixed damage applied on reset when fixedDamageMode == Custom
         u8 enabledMeters;        // 7-bit ComboMeterBit mask (independent of comboTrainer.enabled)
         u8 fixedDamageMode;      // ComboDamageMode (0 Use CPU %, 1 Custom %)
-        u8 resetP1;              // 0/1 (default 1: restore P1 anchor & damage on combo reset)
         u8 resetDelay;           // ComboResetDelay (default 2 = 30f)
         u8 postHitstunEscape;    // ComboPostEscape (default 0 = Dodge)
         u8 recoveryMixup;        // RecoveryMixup (default 0 = Mixed)
+        u8 reserved;             // spare byte for future Combo Trainer settings
     };
 
     // Fighter Mechanics (extra/fighter_mechanics.*): per-fighter charge,

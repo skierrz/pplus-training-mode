@@ -222,18 +222,18 @@
 
     Option* initScenariosPage(Option* buf)
     {
-        static const u16 kStrs[42] = {
+        static const u16 kStrs[43] = {
             kPs_scen_kPresets, kPs_scen_kSides, kPs_scen_kComboPostEscapes, kPs_scen_kComboResetDelays,
-            kPs_cpu_kTdiLabels, kPs_scen_kComboTechLabels, kPs_scen_kTechSetups, kPs_scen_kTechPositions,
-            kPs_scen_kTechEscapes, kPs_tech_kTechInvisLabels, kPs_fmt_df, kPs_tech_kPreTechDriftLabels,
-            kPs_scen_kTechTdis, kPs_scen_kEdgeSetups, kPs_scen_kEdgeStrengths, kPs_scen_kEdgeDists,
-            kPs_scen_kEdgeDjs, kPs_scen_kEdgeMixups, kPs_scen_kEdgeResets, kPs_scen_kShieldRoles,
-            kPs_scen_kOosActions, kPs_scen_kShieldDefAttacks, kPs_scen_kLtStarts, kPs_scen_kLtTimings,
-            kPs_scen_kLedgetechSpawns, kPs_scen_kLedgetechAttacks, kPs_scen_kShieldDropPlats, kPs_scen_kShieldDropAttacks,
-            kPs_scen_kShieldDropSpacing, kPs_scen_kShieldDropFacing, kPs_scen_kSlideOffStarts, kPs_scen_kSlideOffAttacks,
-            kPs_scen_kGrabActions, kPs_scen_kGrabPctModes, kPs_scen_kMultiHitMoves, kPs_scen_kPracticeModes,
-            kPs_scen_kPsAtkModes, kPs_scen_kPsHeights, kPs_scen_kPsCadences, kPs_scen_kLedgeSides,
-            kPs_scen_kLedgeInvulns, kPs_scen_kPracticeTargets
+            kPs_cpu_kTdiLabels, kPs_scen_kComboTechLabels, kPs_scen_kComboResetTargets, kPs_scen_kTechSetups,
+            kPs_scen_kTechPositions, kPs_scen_kTechEscapes, kPs_tech_kTechInvisLabels, kPs_fmt_df,
+            kPs_tech_kPreTechDriftLabels, kPs_scen_kTechTdis, kPs_scen_kEdgeSetups, kPs_scen_kEdgeStrengths,
+            kPs_scen_kEdgeDists, kPs_scen_kEdgeDjs, kPs_scen_kEdgeMixups, kPs_scen_kEdgeResets,
+            kPs_scen_kShieldRoles, kPs_scen_kOosActions, kPs_scen_kShieldDefAttacks, kPs_scen_kLtStarts,
+            kPs_scen_kLtTimings, kPs_scen_kLedgetechSpawns, kPs_scen_kLedgetechAttacks, kPs_scen_kShieldDropPlats,
+            kPs_scen_kShieldDropAttacks, kPs_scen_kShieldDropSpacing, kPs_scen_kShieldDropFacing, kPs_scen_kSlideOffStarts,
+            kPs_scen_kSlideOffAttacks, kPs_scen_kGrabActions, kPs_scen_kGrabPctModes, kPs_scen_kMultiHitMoves,
+            kPs_scen_kPracticeModes, kPs_scen_kPsAtkModes, kPs_scen_kPsHeights, kPs_scen_kPsCadences,
+            kPs_scen_kLedgeSides, kPs_scen_kLedgeInvulns, kPs_scen_kPracticeTargets
         };
         static void (*const kCbs[9])() = {
             NULL, main::extraScenarioChanged, main::extraScenarioResetNow, resetScenarioSettings,
@@ -250,7 +250,7 @@
             practiceLcActive, practiceFloatActive, practiceWdActive, comboTrainerRowVisible,
             scenarioSnakeVisible, scenarioFloatDjcVisible, practiceActive
         };
-        static const RowSpec kSpecs[60] = {
+        static const RowSpec kSpecs[59] = {
             {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, preset)), TM_CHOICE_LO, 0, 9, 0, 1, 1, 0},
             {kKindToggle, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, autoReset)), 0, 1, 1, 0xFF, 1, 2, 0},
             {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, side)), TM_CHOICE_LO, 0, 2, 1, 1, 3, 0},
@@ -259,52 +259,51 @@
             {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetDelay), TM_CHOICE_LO, static_cast<s8>(main::kComboDelay30), static_cast<s16>(main::kComboDelayCount - 1), 3, 0, 4, 0},
             {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.tdi), TM_CHOICE_LO, 0, static_cast<s16>(cpu::kTdiCount - 1), 4, 0, 4, 0},
             {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(cpu.options.tech), TM_CHOICE_LO, 0, 4, 5, 0, 4, 0},
-            {kKindToggle, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetP1), 0, 1, 1, 0xFF, 0, 4, 0},
-            {kKindToggle, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.noclip), 0, 1, 1, 0xFF, 0, 4, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techSetup)), TM_CHOICE_LO, 0, 1, 6, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techPosition)), TM_CHOICE_LO, 0, 4, 7, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techEscape)), TM_CHOICE_LO, 0, 6, 8, 1, 6, 0},
+            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetTarget), TM_CHOICE_LO, static_cast<s8>(main::kComboResetBoth), static_cast<s16>(main::kComboResetTargetCount - 1), 6, 0, 4, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techSetup)), TM_CHOICE_LO, 0, 1, 7, 1, 6, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techPosition)), TM_CHOICE_LO, 0, 4, 8, 1, 6, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techEscape)), TM_CHOICE_LO, 0, 6, 9, 1, 6, 0},
             {kKindToggle, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techShowReaction)), 0, 0, 1, 0xFF, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techInvisMode)), TM_CHOICE_LO, 0, 3, 9, 1, 6, 0},
-            {kKindInt, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techInvisDelay)), 0, 0, 15, 10, 1, 7, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techInvisMode)), TM_CHOICE_LO, 0, 3, 10, 1, 6, 0},
+            {kKindInt, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techInvisDelay)), 0, 0, 15, 11, 1, 7, 0},
             {kKindToggle, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techSound)), 0, 0, 1, 0xFF, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techPreDrift)), TM_CHOICE_LO, 0, 5, 11, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techTdi)), TM_CHOICE_LO, 0, 4, 12, 1, 6, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardSetup)), TM_CHOICE_LO, 0, 1, 13, 1, 8, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardStrength)), TM_CHOICE_LO, 1, 3, 14, 1, 9, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardDist)), TM_CHOICE_LO, 0, 3, 15, 1, 10, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardDj)), TM_CHOICE_LO, 0, 2, 16, 1, 10, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardMixup)), TM_CHOICE_LO, 0, 3, 17, 1, 8, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardReset)), TM_CHOICE_LO, 0, 1, 18, 1, 8, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldRole)), TM_CHOICE_LO, 0, 1, 19, 1, 11, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, oosAction)), TM_CHOICE_LO, 0, 7, 20, 1, 12, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techPreDrift)), TM_CHOICE_LO, 0, 5, 12, 1, 6, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, techTdi)), TM_CHOICE_LO, 0, 4, 13, 1, 6, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardSetup)), TM_CHOICE_LO, 0, 1, 14, 1, 8, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardStrength)), TM_CHOICE_LO, 1, 3, 15, 1, 9, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardDist)), TM_CHOICE_LO, 0, 3, 16, 1, 10, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardDj)), TM_CHOICE_LO, 0, 2, 17, 1, 10, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardMixup)), TM_CHOICE_LO, 0, 3, 18, 1, 8, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, edgeguardReset)), TM_CHOICE_LO, 0, 1, 19, 1, 8, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldRole)), TM_CHOICE_LO, 0, 1, 20, 1, 11, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, oosAction)), TM_CHOICE_LO, 0, 7, 21, 1, 12, 0},
             {kKindMenu, kFlagHideWhenDisabled, 0, 0, 0, static_cast<s16>(P_COUNTER_POOL), 0xFF, 0, 13, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDefAttack)), TM_CHOICE_LO, 0, 5, 21, 1, 14, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechStart)), TM_CHOICE_LO, 0, 1, 22, 1, 15, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechTiming)), TM_CHOICE_LO, 0, 1, 23, 1, 15, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechSpawn)), TM_CHOICE_LO, 0, 4, 24, 1, 15, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechDj)), TM_CHOICE_LO, 0, 1, 16, 1, 15, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechAttack)), TM_CHOICE_LO, static_cast<s8>(3), 7, 25, 1, 15, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropPlat)), TM_CHOICE_LO, 0, 3, 26, 1, 16, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropAttack)), TM_CHOICE_LO, 0, 3, 27, 1, 16, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropSpacing)), TM_CHOICE_LO, 0, 3, 28, 1, 16, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropFacing)), TM_CHOICE_LO, 0, 2, 29, 1, 16, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffStart)), TM_CHOICE_LO, 0, 2, 30, 1, 17, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffAttack)), TM_CHOICE_LO, 0, 3, 31, 1, 17, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, grabAction)), TM_CHOICE_LO, 0, 6, 32, 1, 18, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, grabPctMode)), TM_CHOICE_LO, 0, 1, 33, 1, 18, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, multiHitMove)), TM_CHOICE_LO, 0, 8, 34, 1, 19, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDefAttack)), TM_CHOICE_LO, 0, 5, 22, 1, 14, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechStart)), TM_CHOICE_LO, 0, 1, 23, 1, 15, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechTiming)), TM_CHOICE_LO, 0, 1, 24, 1, 15, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechSpawn)), TM_CHOICE_LO, 0, 4, 25, 1, 15, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechDj)), TM_CHOICE_LO, 0, 1, 17, 1, 15, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, ledgetechAttack)), TM_CHOICE_LO, static_cast<s8>(3), 7, 26, 1, 15, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropPlat)), TM_CHOICE_LO, 0, 3, 27, 1, 16, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropAttack)), TM_CHOICE_LO, 0, 3, 28, 1, 16, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropSpacing)), TM_CHOICE_LO, 0, 3, 29, 1, 16, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, shieldDropFacing)), TM_CHOICE_LO, 0, 2, 30, 1, 16, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffStart)), TM_CHOICE_LO, 0, 2, 31, 1, 17, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffAttack)), TM_CHOICE_LO, 0, 3, 32, 1, 17, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, grabAction)), TM_CHOICE_LO, 0, 6, 33, 1, 18, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, grabPctMode)), TM_CHOICE_LO, 0, 1, 34, 1, 18, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, multiHitMove)), TM_CHOICE_LO, 0, 8, 35, 1, 19, 0},
             {kKindFunc, kFlagHideWhenDisabled, 0, 0, 0, 0, 0xFF, 2, 2, 0},
             {kKindFunc, kFlagHideWhenDisabled, 0, 0, 0, 0, 0xFF, 3, 2, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, mode)), TM_CHOICE_LO, 0, 2, 35, 4, 20, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psAttackMode)), TM_CHOICE_LO, 0, 1, 36, 4, 21, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psHeight)), TM_CHOICE_LO, 0, 4, 37, 4, 22, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psCadence)), TM_CHOICE_LO, 1, 3, 38, 4, 21, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, ledgeResetSide)), TM_CHOICE_LO, 0, 2, 39, 4, 23, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, mode)), TM_CHOICE_LO, 0, 2, 36, 4, 20, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psAttackMode)), TM_CHOICE_LO, 0, 1, 37, 4, 21, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psHeight)), TM_CHOICE_LO, 0, 4, 38, 4, 22, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, psCadence)), TM_CHOICE_LO, 1, 3, 39, 4, 21, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, ledgeResetSide)), TM_CHOICE_LO, 0, 2, 40, 4, 23, 0},
             {kKindToggle, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, ledgeAutoReset)), 0, 1, 1, 0xFF, 4, 23, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, ledgeInvulnLimit)), TM_CHOICE_LO, 0, 1, 40, 4, 23, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, lcancelTarget)), TM_CHOICE_LO, 1, 3, 41, 4, 24, 0},
-            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, floatDjcTarget)), TM_CHOICE_LO, 1, 3, 41, 4, 25, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, ledgeInvulnLimit)), TM_CHOICE_LO, 0, 1, 41, 4, 23, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, lcancelTarget)), TM_CHOICE_LO, 1, 3, 42, 4, 24, 0},
+            {kKindChoice, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, floatDjcTarget)), TM_CHOICE_LO, 1, 3, 42, 4, 25, 0},
             {kKindToggle, static_cast<u8>(kFlagScratch | kFlagHideWhenDisabled), static_cast<u16>(kPracticeScratchOffset + offsetof(PracticeMenuState, wdTargetZone)), 0, 0, 1, 0xFF, 4, 26, 0},
             {kKindMenu, kFlagHideWhenDisabled, 0, 0, 0, static_cast<s16>(P_COMBO_TRAINER), 0xFF, 0, 27, 0},
             {kKindFunc, kFlagHideWhenDisabled, 0, 0, 0, 0, 0xFF, 5, 28, 0},
@@ -322,31 +321,30 @@
 
     Option* initComboTrainerPages(Option* buf)
     {
-        static const u16 kStrs[6] = {
-            kPs_ct_kResetDelays, kPs_ct_kPostEscapes, kPs_ct_kResetDamageMode, kPs_fmt_pct,
-            kPs_fmt_pdf, kPs_ct_kRecMixups
+        static const u16 kStrs[7] = {
+            kPs_ct_kResetTargets, kPs_ct_kResetDelays, kPs_ct_kPostEscapes, kPs_ct_kResetDamageMode,
+            kPs_fmt_pct, kPs_fmt_pdf, kPs_ct_kRecMixups
         };
         static bool (*const kGates[11])() = {
-            NULL, comboActive, comboAnyResetEnabled, comboFixPosEligible,
-            comboFixPosChildEnabled, comboRandGroundEnabled, comboDamageSourceEnabled, comboFixedDmgEnabled,
+            NULL, comboActive, comboFixPosEligible, comboFixPosChildEnabled,
+            comboRandGroundEnabled, comboAnyResetEnabled, comboDamageSourceEnabled, comboFixedDmgEnabled,
             comboOptionEnabled, comboRecChildEnabled, main::extraLoaded
         };
-        static const RowSpec kSpecs[22] = {
+        static const RowSpec kSpecs[21] = {
             {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.enabled)), TM_FIELD(comboTrainer.enabled), 0, 0, 1, 0xFF, 0, 1, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.noclip)), TM_FIELD(comboTrainer.noclip), 0, 1, 1, 0xFF, 0, 2, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.fixPosition)), TM_FIELD(comboTrainer.fixPosition), 0, 0, 1, 0xFF, 0, 3, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.resetP1)), TM_FIELD(comboTrainer.resetP1), 0, 1, 1, 0xFF, 0, 4, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.resetDelay), TM_CHOICE_LO, static_cast<s8>(main::kComboDelay30), static_cast<s16>(main::kComboDelayCount - 1), 0, 0, 4, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.postHitstunEscape), TM_CHOICE_LO, static_cast<s8>(main::kComboEscapeDodge), static_cast<s16>(main::kComboEscapeCount - 1), 1, 0, 4, 0},
-            {kKindMenu, 0, 0, 0, 0, static_cast<s16>(P_CPU_DI), 0xFF, 0, 4, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randomizePosition)), TM_FIELD(comboTrainer.randomizePosition), 0, 0, 1, 0xFF, 0, 4, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randOnGround)), TM_FIELD(comboTrainer.randOnGround), 0, 0, 1, 0xFF, 0, 5, 0},
-            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randomizeDamage)), TM_FIELD(comboTrainer.randomizeDamage), 0, 0, 1, 0xFF, 0, 2, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.fixedDamageMode), TM_CHOICE_LO, static_cast<s8>(main::kComboDmgCpu), static_cast<s16>(main::kComboDmgModeCount - 1), 2, 0, 6, 0},
-            {kKindInt, static_cast<u8>(TM_HALF(comboTrainer.fixedDamage) | kFlagHideWhenDisabled), TM_FIELD(comboTrainer.fixedDamage), 0, 0, 999, 3, 0, 7, 0},
-            {kKindInt, static_cast<u8>(TM_HALF(comboTrainer.comboTimerAdjustment) | kFlagSigned), TM_FIELD(comboTrainer.comboTimerAdjustment), static_cast<s8>(-60), 0, 60, 4, 0, 4, 0},
+            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.fixPosition)), TM_FIELD(comboTrainer.fixPosition), 0, 0, 1, 0xFF, 0, 2, 0},
+            {kKindChoice, 0, TM_FIELD(comboTrainer.resetTarget), TM_CHOICE_LO, static_cast<s8>(main::kComboResetBoth), static_cast<s16>(main::kComboResetTargetCount - 1), 0, 0, 3, 0},
+            {kKindChoice, 0, TM_FIELD(comboTrainer.resetDelay), TM_CHOICE_LO, static_cast<s8>(main::kComboDelay30), static_cast<s16>(main::kComboDelayCount - 1), 1, 0, 3, 0},
+            {kKindChoice, 0, TM_FIELD(comboTrainer.postHitstunEscape), TM_CHOICE_LO, static_cast<s8>(main::kComboEscapeDodge), static_cast<s16>(main::kComboEscapeCount - 1), 2, 0, 3, 0},
+            {kKindMenu, 0, 0, 0, 0, static_cast<s16>(P_CPU_DI), 0xFF, 0, 3, 0},
+            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randomizePosition)), TM_FIELD(comboTrainer.randomizePosition), 0, 0, 1, 0xFF, 0, 3, 0},
+            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randOnGround)), TM_FIELD(comboTrainer.randOnGround), 0, 0, 1, 0xFF, 0, 4, 0},
+            {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.randomizeDamage)), TM_FIELD(comboTrainer.randomizeDamage), 0, 0, 1, 0xFF, 0, 5, 0},
+            {kKindChoice, 0, TM_FIELD(comboTrainer.fixedDamageMode), TM_CHOICE_LO, static_cast<s8>(main::kComboDmgCpu), static_cast<s16>(main::kComboDmgModeCount - 1), 3, 0, 6, 0},
+            {kKindInt, static_cast<u8>(TM_HALF(comboTrainer.fixedDamage) | kFlagHideWhenDisabled), TM_FIELD(comboTrainer.fixedDamage), 0, 0, 999, 4, 0, 7, 0},
+            {kKindInt, static_cast<u8>(TM_HALF(comboTrainer.comboTimerAdjustment) | kFlagSigned), TM_FIELD(comboTrainer.comboTimerAdjustment), static_cast<s8>(-60), 0, 60, 5, 0, 3, 0},
             {kKindToggle, static_cast<u8>(TM_HALF(comboTrainer.recoveryTrainer)), TM_FIELD(comboTrainer.recoveryTrainer), 0, 0, 1, 0xFF, 0, 8, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.recoveryMixup), TM_CHOICE_LO, static_cast<s8>(main::kRecMixupMixed), static_cast<s16>(main::kRecMixupCount - 1), 5, 0, 9, 0},
+            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.recoveryMixup), TM_CHOICE_LO, static_cast<s8>(main::kRecMixupMixed), static_cast<s16>(main::kRecMixupCount - 1), 6, 0, 9, 0},
             {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), static_cast<s8>(main::kMeterHitlag), 0, 1, 0xFF, 0, 10, 0},
             {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), static_cast<s8>(main::kMeterHitstun), 0, 1, 0xFF, 0, 10, 0},
             {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), static_cast<s8>(main::kMeterShieldstun), 0, 1, 0xFF, 0, 10, 0},
@@ -356,8 +354,8 @@
             {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), static_cast<s8>(main::kMeterIntang), 0, 1, 0xFF, 0, 10, 0}
         };
         Option* end = fillPageRows(kComboTrainer, buf, kComboTrainerRowCount, kSpecs, kPs_ct_names, kStrs, NULL, NULL, kGates);
-        kComboTrainer.count = 15;
-        kComboMeters.options = buf + 15;
+        kComboTrainer.count = 14;
+        kComboMeters.options = buf + 14;
         kComboMeters.count = 7;
         return end;
     }

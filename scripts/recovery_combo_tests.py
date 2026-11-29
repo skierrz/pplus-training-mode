@@ -122,16 +122,16 @@ def write_cpu_recovery(emu, settings_base, mode):
                hex=bytes([mode]).hex())
 
 
-def write_combo_settings(emu, settings_base, *, enabled=0, noclip=0, fix_pos=0, rand_pos=0,
+def write_combo_settings(emu, settings_base, *, enabled=0, reset_target=0, fix_pos=0, rand_pos=0,
                          rand_ground=1, rand_dmg=0, recovery_trainer=0, timer_adj=0,
                          fixed_dmg=0, enabled_meters=METER_ALL, fixed_dmg_mode=0,
-                         reset_p1=1, reset_delay=0, post_escape=0, rec_mixup=0):
+                         reset_delay=0, post_escape=0, rec_mixup=0):
     payload = struct.pack(">BBBBBBBbHBBBBBB",
-                          int(enabled), int(noclip), int(fix_pos), int(rand_pos),
+                          int(enabled), int(reset_target), int(fix_pos), int(rand_pos),
                           int(rand_ground), int(rand_dmg), int(recovery_trainer),
                           int(timer_adj), int(fixed_dmg), int(enabled_meters),
-                          int(fixed_dmg_mode), int(reset_p1), int(reset_delay),
-                          int(post_escape), int(rec_mixup))
+                          int(fixed_dmg_mode), int(reset_delay), int(post_escape),
+                          int(rec_mixup), 0)
     emu.h.call("write_mem", addr=settings_base + SET_COMBO, hex=payload.hex())
 
 
@@ -352,7 +352,7 @@ def scenario_combo_reset_noclip(r, cb):
     res = CT.Result("combo-reset-noclip")
     configure_lab_cpu(r, RECOVERY_PPLUS_AI)
     r.opt.cpu_percent(0, False)
-    write_combo_settings(r.emu, r.opt.base, enabled=1, noclip=1, fix_pos=1,
+    write_combo_settings(r.emu, r.opt.base, enabled=1, reset_target=0, fix_pos=1,
                          rand_pos=0, rand_ground=1, rand_dmg=0, recovery_trainer=0,
                          timer_adj=0, fixed_dmg=35, enabled_meters=METER_ALL, fixed_dmg_mode=1)
     r.emu.advance(12)
@@ -414,11 +414,113 @@ def scenario_combo_reset_noclip(r, cb):
     return res
 
 
+def scenario_combo_reset_target(r, cb):
+    """Verify Reset Target: CPU Only, Savestate fallback (no manual save), and Savestate auto-load with no loop."""
+    res = CT.Result("combo-reset-target")
+    configure_lab_cpu(r, RECOVERY_PPLUS_AI)
+    r.opt.cpu_percent(0, False)
+    write_combo_settings(r.emu, r.opt.base, enabled=0)
+    r.emu.advance(8)
+    wait_cpu_grounded_center(r)
+
+    p1_en = r.g.entry(CT.P1)
+    cpu_en = r.g.entry(CT.CPU)
+
+    # Walk P1 away from CPU before enabling so P1 anchor is clearly distinct from hit spot.
+    cpu_f = r.g.fighter(cpu_en)
+    walk_sx = 28 if cpu_f["x"] >= 0.0 else 228
+    r.emu.hold(0, stick=(walk_sx, 128))
+    for _ in range(45):
+        r.emu.advance(1)
+        p1_f = r.g.fighter(p1_en)
+        cpu_f = r.g.fighter(cpu_en)
+        if abs(p1_f["x"] - cpu_f["x"]) >= 36.0 and abs(p1_f["x"]) < 72.0:
+            break
+    r.emu.neutral(0)
+    r.emu.advance(12)
+
+    p1_anchor_x = r.g.fighter(p1_en)["x"]
+    cpu_anchor_x = r.g.fighter(cpu_en)["x"]
+    res.check(f"distinct anchors p1={p1_anchor_x:.1f} cpu={cpu_anchor_x:.1f}",
+              abs(p1_anchor_x - cpu_anchor_x) >= 24.0)
+
+    # 1. CPU Only (1): CPU warps back to anchor while P1 stays where P1 moved.
+    write_combo_settings(r.emu, r.opt.base, enabled=1, reset_target=1, fix_pos=1,
+                         fixed_dmg=25, fixed_dmg_mode=1, reset_delay=0)
+    r.emu.advance(6)
+    base_resets = cb.slot(CT.CPU)["resetCount"]
+    hit1 = move_p1_to_cpu_and_hit(r, CT.FSMASH)
+    fired1 = False
+    for _ in range(180):
+        r.emu.advance(1)
+        if cb.slot(CT.CPU)["resetCount"] > base_resets:
+            r.emu.advance(2)
+            fired1 = True
+            break
+    p1_after_cpu_only = r.g.fighter(p1_en)
+    cpu_after_cpu_only = r.g.fighter(cpu_en)
+    res.row("CPU Only leaves P1 and warps CPU", "fired & p1!=anc & cpu~anc",
+            f"hit={hit1} fired={fired1} p1Dx={abs(p1_after_cpu_only['x'] - p1_anchor_x):.1f} "
+            f"cpuDx={abs(cpu_after_cpu_only['x'] - cpu_anchor_x):.1f}",
+            hit1 and fired1 and abs(p1_after_cpu_only["x"] - p1_anchor_x) > 10.0
+            and abs(cpu_after_cpu_only["x"] - cpu_anchor_x) < 2.5)
+
+    # 2. Savestate (2) before any manual save: falls back cleanly to P1 + CPU warp!
+    log_before_fb = len(r.emu.log_text())
+    write_combo_settings(r.emu, r.opt.base, enabled=1, reset_target=2, fix_pos=1,
+                         fixed_dmg=20, fixed_dmg_mode=1, reset_delay=0)
+    r.emu.advance(4)
+    base_resets = cb.slot(CT.CPU)["resetCount"]
+    hit2 = move_p1_to_cpu_and_hit(r, CT.FSMASH)
+    fired2 = False
+    for _ in range(180):
+        r.emu.advance(1)
+        if cb.slot(CT.CPU)["resetCount"] > base_resets:
+            r.emu.advance(2)
+            fired2 = True
+            break
+    p1_after_fb = r.g.fighter(p1_en)
+    cpu_after_fb = r.g.fighter(cpu_en)
+    fb_log = r.emu.log_text()[log_before_fb:]
+    res.row("Savestate without save falls back to P1+CPU", "p1~anc & cpu~anc & no load",
+            f"hit={hit2} fired={fired2} p1Dx={abs(p1_after_fb['x'] - p1_anchor_x):.1f} "
+            f"cpuDx={abs(cpu_after_fb['x'] - cpu_anchor_x):.1f} loads={fb_log.count('savestate: loaded frame')}",
+            hit2 and fired2 and abs(p1_after_fb["x"] - p1_anchor_x) < 2.5
+            and abs(cpu_after_fb["x"] - cpu_anchor_x) < 2.5
+            and "savestate: loaded frame" not in fb_log)
+
+    # 3. Take a manual D-pad Right quick savestate, then verify Savestate auto-load and zero reload loop!
+    r.emu.advance(8)
+    saved_cpu_dmg = r.g.fighter(cpu_en)["damage"]
+    log_before_save = len(r.emu.log_text())
+    r.emu.press(0, ["DRIGHT"], frames=18, after=26)
+    save_log = r.emu.log_text()[log_before_save:]
+    saved_ok = "savestate: saved frame" in save_log
+    res.row("manual D-pad Right quick savestate captured", "saved", str(saved_ok), saved_ok)
+
+    log_before_load = len(r.emu.log_text())
+    hit3 = move_p1_to_cpu_and_hit(r, CT.FSMASH)
+    loaded_ok = False
+    for _ in range(180):
+        r.emu.advance(1)
+        if "savestate: loaded frame" in r.emu.log_text()[log_before_load:]:
+            loaded_ok = True
+            break
+    r.emu.advance(45)
+    load_log = r.emu.log_text()[log_before_load:]
+    load_count = load_log.count("savestate: loaded frame")
+    cpu_after_load = r.g.fighter(cpu_en)
+    res.row("Savestate auto-loads once with no loop", "loads=1 & dmg restored",
+            f"hit={hit3} loaded={loaded_ok} loads={load_count} dmg={cpu_after_load['damage']:.1f} (saved={saved_cpu_dmg:.1f})",
+            hit3 and loaded_ok and load_count == 1 and abs(cpu_after_load["damage"] - saved_cpu_dmg) < 0.5)
+    return res
+
+
 def scenario_combo_random(r, cb):
     """Verify randomizePosition + randOnGround + randomizeDamage across resets."""
     res = CT.Result("combo-random")
     configure_lab_cpu(r, RECOVERY_PPLUS_AI)
-    write_combo_settings(r.emu, r.opt.base, enabled=1, noclip=1, fix_pos=1,
+    write_combo_settings(r.emu, r.opt.base, enabled=1, reset_target=0, fix_pos=1,
                          rand_pos=1, rand_ground=1, rand_dmg=1, recovery_trainer=0,
                          timer_adj=-2, fixed_dmg=0, enabled_meters=METER_ALL)
     r.emu.advance(10)
@@ -454,7 +556,7 @@ def scenario_combo_recovery_trainer(r, cb):
     """Verify recoveryTrainer loops offstage spawns with PPlusAI + Correct_Air restore."""
     res = CT.Result("combo-recovery-trainer")
     configure_lab_cpu(r, RECOVERY_GAME_AI)  # Recovery Trainer must override with PPlusAI!
-    write_combo_settings(r.emu, r.opt.base, enabled=1, noclip=1, fix_pos=0,
+    write_combo_settings(r.emu, r.opt.base, enabled=1, fix_pos=0,
                          rand_pos=0, rand_ground=1, rand_dmg=0, recovery_trainer=1,
                          timer_adj=0, fixed_dmg=40, enabled_meters=METER_ALL)
     r.emu.advance(5)
@@ -498,7 +600,7 @@ def scenario_combo_meters(r, cb):
     res = CT.Result("combo-meters")
     configure_lab_cpu(r, RECOVERY_PPLUS_AI, behavior=CT.BEHAVIOR["Stand"], tdi=CT.TDI["Inwards"])
     r.opt.cpu_percent(30, True)
-    write_combo_settings(r.emu, r.opt.base, enabled=1, noclip=0, fix_pos=0,
+    write_combo_settings(r.emu, r.opt.base, enabled=1, fix_pos=0,
                          rand_pos=0, rand_ground=1, rand_dmg=0, recovery_trainer=0,
                          timer_adj=0, fixed_dmg=0, enabled_meters=METER_ALL)
     r.emu.advance(10)
@@ -651,7 +753,8 @@ PPLUS_FIGHTERS = [
 ]
 
 ALL_SCENARIOS = (
-    ["game-ai-rebirth-cliff", "combo-reset-noclip", "combo-random", "combo-recovery-trainer", "combo-meters"]
+    ["game-ai-rebirth-cliff", "combo-reset-noclip", "combo-reset-target", "combo-random", "combo-recovery-trainer",
+     "combo-meters"]
     + [f"pplus-{f}" for f in PPLUS_FIGHTERS]
 )
 
@@ -720,7 +823,7 @@ def cmd_test_recovery_combo(rest):
 
                 # Group Fox scenarios together in one Fox match.
                 fox_scenarios = [s for s in wanted if s in (
-                    "game-ai-rebirth-cliff", "combo-reset-noclip", "combo-random",
+                    "game-ai-rebirth-cliff", "combo-reset-noclip", "combo-reset-target", "combo-random",
                     "combo-recovery-trainer", "combo-meters", "pplus-fox"
                 )]
                 for name in fox_scenarios:
@@ -730,6 +833,8 @@ def cmd_test_recovery_combo(rest):
                         run_one(name, lambda: scenario_game_ai_rebirth_cliff(r))
                     elif name == "combo-reset-noclip":
                         run_one(name, lambda: scenario_combo_reset_noclip(r, cb))
+                    elif name == "combo-reset-target":
+                        run_one(name, lambda: scenario_combo_reset_target(r, cb))
                     elif name == "combo-random":
                         run_one(name, lambda: scenario_combo_random(r, cb))
                     elif name == "combo-recovery-trainer":

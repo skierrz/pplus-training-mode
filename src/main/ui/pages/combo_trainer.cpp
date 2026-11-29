@@ -7,6 +7,8 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
+    TM_LABELS_BEGIN(kResetTargets) TM_L("P1 + CPU") TM_L("CPU Only") TM_L("Savestate") TM_LABELS_END
+    TM_LABELS_ASSERT(kResetTargets, main::kComboResetTargetCount, tm_combo_reset_target_labels_match);
     TM_LABELS_BEGIN(kResetDamageMode) TM_L("Use CPU %") TM_L("Custom %") TM_LABELS_END
     TM_LABELS_ASSERT(kResetDamageMode, main::kComboDmgModeCount, tm_combo_dmg_mode_labels_match);
     TM_LABELS_BEGIN(kResetDelays) TM_L("Instant") TM_L("15f") TM_L("30f") TM_L("45f") TM_L("60f") TM_LABELS_END
@@ -74,9 +76,9 @@ namespace pages {
 
     static const Option kRows[] = {
         TM_COMBO_TOGGLE("Enabled", comboTrainer.enabled, 0, comboActive),
-        TM_COMBO_TOGGLE("Noclip Reset", comboTrainer.noclip, 1, comboAnyResetEnabled),
         TM_COMBO_TOGGLE("Reset CPU Position", comboTrainer.fixPosition, 0, comboFixPosEligible),
-        TM_COMBO_TOGGLE("Reset P1 Position", comboTrainer.resetP1, 1, comboFixPosChildEnabled),
+        TM_ROW_CHOICE_P(0, TM_FIELD(comboTrainer.resetTarget), main::kComboResetTargetCount,
+                        main::kComboResetBoth, "Reset Target", kResetTargets, NULL, comboFixPosChildEnabled),
         TM_ROW_CHOICE_P(0, TM_FIELD(comboTrainer.resetDelay), main::kComboDelayCount,
                         main::kComboDelay30, "Reset Delay", kResetDelays, NULL, comboFixPosChildEnabled),
         TM_ROW_CHOICE_P(0, TM_FIELD(comboTrainer.postHitstunEscape), main::kComboEscapeCount,
