@@ -18,114 +18,7 @@ namespace pages {
         g_showInactiveRows = menuScratch()[kShowInactiveScratchOffset] != 0;
     }
 
-#ifdef __MWERKS__
-    enum { kStageCastRows = 34 };
-    static Option* s_stageCastRows = NULL;
-
-    static const u16 kCastLblOffs[18] = {
-        kPs_cast_kHazards, kPs_cast_kPlatDefault, kPs_cast_kFodHeight, kPs_cast_kTurnip, kPs_cast_kPeachSmash,
-        kPs_cast_kUnlimited, kPs_cast_kMisfire, kPs_cast_kHammer, kPs_cast_kGnwBucket, kPs_cast_kCharge3,
-        kPs_cast_kSamusBeam, kPs_cast_kLucarioAura, kPs_cast_kCharge2, kPs_cast_kRobBeam, kPs_cast_kLucasOffense,
-        kPs_cast_kSheikNeedles, kPs_cast_kDededeWaddle, kPs_cast_kNanaThrow
-    };
-    static bool (*const kCastGates[])() = {
-        main::extraStageHazardsRow, main::extraStagePlatformsRow, main::extraStageFodRow,
-        main::extraPeachRows, main::extraLuigiRows, main::extraGameWatchRows, main::extraSamusRows,
-        main::extraMewtwoRows, main::extraLucarioRows, main::extraWarioRows, main::extraDonkeyKongRows,
-        main::extraIvysaurRows, main::extraRobRows, main::extraLucasRows, main::extraSquirtleRows,
-        main::extraSheikRows, main::extraDededeRows, main::extraSnakeRows, main::extraGanondorfRows,
-        main::extraIceClimbersRows
-    };
-    struct CastRowSpec {
-        u16 offset;
-        u8 count;
-        u8 labelIdx;
-        u8 gateIdx;
-        u8 isStage;
-    };
-    static const CastRowSpec kCastSpecs[31] = {
-        {TM_FIELD(stageOptions.hazards), main::kStageHazardCount, 0, 0, 1},
-        {TM_FIELD(stageOptions.platformMode), main::kStagePlatMaxChoices, 1, 1, 1},
-        {TM_FIELD(stageOptions.fodLeft), main::kFodHeightCount, 2, 2, 1},
-        {TM_FIELD(stageOptions.fodRight), main::kFodHeightCount, 2, 2, 1},
-        {TM_FIELD(characterRng.peachTurnip), main::kPeachTurnipCount, 3, 3, 0},
-        {TM_FIELD(characterRng.peachSmash), main::kPeachSmashCount, 4, 3, 0},
-        {TM_FIELD(fighterMechanics.peachFloat), main::kMechToggleCount, 5, 3, 0},
-        {TM_FIELD(characterRng.luigiMisfire), main::kLuigiMisfireCount, 6, 4, 0},
-        {TM_FIELD(characterRng.gnwHammer), main::kGnwHammerCount, 7, 5, 0},
-        {TM_FIELD(fighterMechanics.gnwBucket), main::kGnwBucketCount, 8, 5, 0},
-        {TM_FIELD(fighterMechanics.samusCharge), main::kCharge3Count, 9, 6, 0},
-        {TM_FIELD(fighterMechanics.samusBeam), main::kSamusBeamCount, 10, 6, 0},
-        {TM_FIELD(fighterMechanics.samusAirBombs), main::kMechToggleCount, 5, 6, 0},
-        {TM_FIELD(fighterMechanics.mewtwoShadowBall), main::kCharge3Count, 9, 7, 0},
-        {TM_FIELD(fighterMechanics.mewtwoHover), main::kMechToggleCount, 5, 7, 0},
-        {TM_FIELD(fighterMechanics.lucarioAura), main::kLucarioAuraCount, 11, 8, 0},
-        {TM_FIELD(fighterMechanics.lucarioSphere), main::kCharge2Count, 12, 8, 0},
-        {TM_FIELD(fighterMechanics.warioWaft), main::kCharge3Count, 9, 9, 0},
-        {TM_FIELD(fighterMechanics.dkPunch), main::kCharge2Count, 12, 10, 0},
-        {TM_FIELD(fighterMechanics.ivysaurSolarbeam), main::kCharge3Count, 9, 11, 0},
-        {TM_FIELD(fighterMechanics.robAirBoosts), main::kMechToggleCount, 5, 12, 0},
-        {TM_FIELD(fighterMechanics.robGyro), main::kCharge2Count, 12, 12, 0},
-        {TM_FIELD(fighterMechanics.robBeam), main::kRobBeamCount, 13, 12, 0},
-        {TM_FIELD(fighterMechanics.lucasOffenseUp), main::kLucasOffenseCount, 14, 13, 0},
-        {TM_FIELD(fighterMechanics.squirtleWaterGun), main::kCharge2Count, 12, 14, 0},
-        {TM_FIELD(fighterMechanics.sheikNeedles), main::kSheikNeedlesCount, 15, 15, 0},
-        {TM_FIELD(fighterMechanics.dededeWaddle), main::kDededeWaddleCount, 16, 16, 0},
-        {TM_FIELD(fighterMechanics.snakeTranq), main::kMechToggleCount, 5, 17, 0},
-        {TM_FIELD(fighterMechanics.snakeCypher), main::kMechToggleCount, 5, 17, 0},
-        {TM_FIELD(fighterMechanics.ganonFloat), main::kMechToggleCount, 5, 18, 0},
-        {TM_FIELD(fighterMechanics.nanaThrow), main::kNanaThrowCount, 17, 19, 0}
-    };
-
-    extern Page kStageCast = {"Stage & Cast", NULL, 0, {0, 0, 0}};
-
-    void initStageCastPage(Option* buf)
-    {
-        s_stageCastRows = buf;
-        static const Option kHead[2] = {
-            TM_MENU_IF("Fighter Swap", P_FIGHTER_SWAP, main::extraFighterSwapRow),
-            TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch, kShowInactiveScratchOffset, 0, 1, 0,
-                   "Show Inactive Fighters", NULL, showInactiveChanged, NULL)
-        };
-        buf[0] = kHead[0];
-        buf[1] = kHead[1];
-        const char* nm = pageStr(kPs_cast_names);
-        for (int i = 0; i < 31; i++)
-        {
-            const CastRowSpec& sp = kCastSpecs[i];
-            Option& o = buf[2 + i];
-            o.kind = ::tm::ui::kKindChoice;
-            o.flags = ::tm::ui::kFlagHideWhenDisabled;
-            o.offset = sp.offset;
-            o.min = TM_CHOICE_LO;
-            o.def = 0;
-            o.max = static_cast<s16>(sp.count - 1);
-            o.name = nm;
-            o.data = pageStr(kCastLblOffs[sp.labelIdx]);
-            o.onChange = sp.isStage ? main::extraStageOptionsChanged : main::extraCharacterRng;
-            o.enabled = kCastGates[sp.gateIdx];
-            while (*nm++ != '\0') {}
-        }
-        Option& oli = buf[33];
-        oli.kind = ::tm::ui::kKindMenu;
-        oli.flags = ::tm::ui::kFlagHideWhenDisabled;
-        oli.offset = 0;
-        oli.min = 0;
-        oli.def = 0;
-        oli.max = P_OLIMAR;
-        oli.name = nm;
-        oli.data = NULL;
-        oli.onChange = NULL;
-        oli.enabled = main::extraOlimarRows;
-        kStageCast.options = buf;
-        kStageCast.count = kStageCastRows;
-    }
-
-    void detachStageCastPage()
-    {
-        s_stageCastRows = NULL;
-    }
-#else
+#ifndef __MWERKS__
     // Stage Options choice tables.
     TM_LABELS_BEGIN(kHazards) TM_L("Default") TM_L("On") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kFodHeight)
@@ -228,8 +121,20 @@ namespace pages {
     };
 #undef TM_SROW_P
 #undef TM_FROW
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kStageCastRowCount, stage_cast_row_count);
 
     extern const Page kStageCast = TM_PAGE("Stage & Cast", kRows);
+#else
+    static Option* s_stageCastRows = NULL;
+
+#define TM_PAGE_GEN_STAGE_CAST
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_STAGE_CAST
+
+    void detachStageCastPage()
+    {
+        s_stageCastRows = NULL;
+    }
 #endif
 }
 }

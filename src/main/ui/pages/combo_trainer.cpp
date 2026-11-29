@@ -64,51 +64,7 @@ namespace pages {
         return comboOptionEnabled() && main::settings().comboTrainer.recoveryTrainer != 0;
     }
 
-#ifdef __MWERKS__
-    extern Page kComboTrainer = {"Combo Trainer", NULL, 0, {0, 0, 0}};
-    extern Page kComboMeters = {"Floating Meters", NULL, 0, {0, 0, 0}};
-
-    void initComboTrainerPages(Option* buf)
-    {
-        static const u16 kStrs[6] = {
-            kPs_ct_kResetDelays, kPs_ct_kPostEscapes, kPs_ct_kResetDamageMode,
-            kPs_fmt_pct, kPs_fmt_pdf, kPs_ct_kRecMixups
-        };
-        static bool (*const kGates[11])() = {
-            NULL, comboActive, comboAnyResetEnabled, comboFixPosEligible, comboFixPosChildEnabled,
-            comboRandGroundEnabled, comboDamageSourceEnabled, comboFixedDmgEnabled, comboOptionEnabled,
-            comboRecChildEnabled, main::extraLoaded
-        };
-        static const RowSpec kCt[22] = {
-            {kKindToggle, 0, TM_FIELD(comboTrainer.enabled), 0, 0, 1, 0xFF, 0, 1, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.noclip), 0, 1, 1, 0xFF, 0, 2, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.fixPosition), 0, 0, 1, 0xFF, 0, 3, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.resetP1), 0, 1, 1, 0xFF, 0, 4, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.resetDelay), TM_CHOICE_LO, main::kComboDelay30, main::kComboDelayCount - 1, 0, 0, 4, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.postHitstunEscape), TM_CHOICE_LO, main::kComboEscapeDodge, main::kComboEscapeCount - 1, 1, 0, 4, 0},
-            {kKindMenu,   0, 0, 0, 0, P_CPU_DI, 0xFF, 0, 4, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.randomizePosition), 0, 0, 1, 0xFF, 0, 4, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.randOnGround), 0, 0, 1, 0xFF, 0, 5, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.randomizeDamage), 0, 0, 1, 0xFF, 0, 2, 0},
-            {kKindChoice, 0, TM_FIELD(comboTrainer.fixedDamageMode), TM_CHOICE_LO, main::kComboDmgCpu, main::kComboDmgModeCount - 1, 2, 0, 6, 0},
-            {kKindInt,    kFlagHalf | kFlagHideWhenDisabled, TM_FIELD(comboTrainer.fixedDamage), 0, 0, 999, 3, 0, 7, 0},
-            {kKindInt,    kFlagSigned, TM_FIELD(comboTrainer.comboTimerAdjustment), -60, 0, 60, 4, 0, 4, 0},
-            {kKindToggle, 0, TM_FIELD(comboTrainer.recoveryTrainer), 0, 0, 1, 0xFF, 0, 8, 0},
-            {kKindChoice, kFlagHideWhenDisabled, TM_FIELD(comboTrainer.recoveryMixup), TM_CHOICE_LO, main::kRecMixupMixed, main::kRecMixupCount - 1, 5, 0, 9, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterHitlag, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterHitstun, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterShieldstun, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterDi, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterIasa, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterLedgeIntang, 0, 1, 0xFF, 0, 10, 0},
-            {kKindToggle, kFlagBit, TM_FIELD(comboTrainer.enabledMeters), main::kMeterIntang, 0, 1, 0xFF, 0, 10, 0}
-        };
-        fillPageRows(kComboTrainer, buf, 22, kCt, kPs_ct_names, kStrs, NULL, NULL, kGates);
-        kComboTrainer.count = 15;
-        kComboMeters.options = buf + 15;
-        kComboMeters.count = 7;
-    }
-#else
+#ifndef __MWERKS__
 #define TM_COMBO_TOGGLE(name, f, def, en) \
     TM_ROW(::tm::ui::kKindToggle, TM_HALF(f), TM_FIELD(f), 0, 1, def, name, NULL, NULL, en)
 #define TM_COMBO_INT(name, f, lo, hi, def, format, en) \
@@ -152,9 +108,14 @@ namespace pages {
 #undef TM_COMBO_TOGGLE
 #undef TM_COMBO_INT
 #undef TM_COMBO_BIT
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kMeterRows) == kComboTrainerRowCount, combo_trainer_row_count);
 
     extern const Page kComboTrainer = TM_PAGE("Combo Trainer", kRows);
     extern const Page kComboMeters = TM_PAGE("Floating Meters", kMeterRows);
+#else
+#define TM_PAGE_GEN_COMBO_TRAINER
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_COMBO_TRAINER
 #endif
 }
 }

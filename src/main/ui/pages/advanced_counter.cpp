@@ -6,9 +6,9 @@
 namespace tm {
 namespace ui {
 namespace pages {
+    enum { kLogicCount = 3 };
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kLogic) TM_L("Default") TM_L("Off") TM_L("Custom") TM_LABELS_END
-    enum { kLogicCount = 3 };
     TM_LABELS_ASSERT(kLogic, kLogicCount, tm_adv_logic_labels_match);
 #endif
 
@@ -27,30 +27,7 @@ namespace pages {
         return counterLabels() && main::settings().cpu.options.advLogic == cpu::kLogicCustom;
     }
 
-#ifdef __MWERKS__
-    extern Page kAdvancedCounter = {"Per-Hit Counters", NULL, 0, {0, 0, 0}};
-
-    void initAdvancedCounterPage(Option* buf)
-    {
-        static const u16 kStrs[6] = {
-            kPs_fmt_d, kPs_ac_kLogic, kPs_cpu_kCounterGround, kPs_cpu_kCounterAir,
-            kPs_cpu_kCounterShield, kPs_fmt_df
-        };
-        static void (*const kCbs[3])() = {NULL, hitChanged, valueChanged};
-        static bool (*const kGates[3])() = {NULL, cpuLabControl, custom};
-        static const RowSpec kSpecs[8] = {
-            {kKindInt,    0, TM_FIELD(cpu.options.advHit), 1, 1, cpu::kAdvancedHits, 0, 1, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.advLogic), TM_CHOICE_LO, 0, 2, 1, 2, 1, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.advGround), TM_CHOICE_LO, 1, kCounterGroundSize - 1, 2, 2, 2, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.advAir), TM_CHOICE_LO, 4, kCounterAirSize - 1, 3, 2, 2, 0},
-            {kKindChoice, 0, TM_FIELD(cpu.options.advShield), TM_CHOICE_LO, 1, kCounterShieldSize - 1, 4, 2, 2, 0},
-            {kKindInt,    0, TM_FIELD(cpu.options.advDelayGround), 0, 0, 99, 5, 2, 2, 0},
-            {kKindInt,    0, TM_FIELD(cpu.options.advDelayAir), 0, 0, 99, 5, 2, 2, 0},
-            {kKindInt,    0, TM_FIELD(cpu.options.advDelayShield), 0, 0, 99, 5, 2, 2, 0}
-        };
-        fillPageRows(kAdvancedCounter, buf, 8, kSpecs, kPs_ac_names, kStrs, NULL, kCbs, kGates);
-    }
-#else
+#ifndef __MWERKS__
 #define TM_ADV_CHOICE(name, f, labels, count, def) \
     TM_ROW_CHOICE_P(0, TM_FIELD(f), count, def, name, labels, valueChanged, custom)
 #define TM_ADV_DELAY(name, f) \
@@ -71,8 +48,13 @@ namespace pages {
     };
 #undef TM_ADV_CHOICE
 #undef TM_ADV_DELAY
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kAdvCounterRowCount, adv_counter_row_count);
 
     extern const Page kAdvancedCounter = TM_PAGE("Per-Hit Counters", kRows);
+#else
+#define TM_PAGE_GEN_ADVANCED_COUNTER
+#include "main/ui/pages/page_specs_gen.h"
+#undef TM_PAGE_GEN_ADVANCED_COUNTER
 #endif
 }
 }
