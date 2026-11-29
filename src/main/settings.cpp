@@ -161,6 +161,12 @@ namespace main {
         {
             s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0xFFFFFu);
         }
+        for (int i = 0; i < kDrillOsdSlotCount; i++)
+        {
+            s.drillOsds.slots[i].addedMask &= 0xFFFFFu;
+            s.drillOsds.slots[i].mutedMask &= 0xFFFFFu;
+            s.drillOsds.slots[i].addedMask &= ~s.drillOsds.slots[i].mutedMask;
+        }
         extra::olimarSanitizeSettings(s.fighterMechanics);
     }
 

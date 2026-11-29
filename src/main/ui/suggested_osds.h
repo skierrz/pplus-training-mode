@@ -1,17 +1,33 @@
 #pragma once
 
+#include <stddef.h>
 #include <types.h>
 
+#include "main/settings.h"
 #include "main/ui/pages/scenarios.h"
 #include "shared/drill_session.h"
 
-// Non-destructive Suggested OSDs for dedicated skill drills and scenarios.
+// Non-destructive Suggested OSDs and per-drill/per-scenario OSD delta masks.
 // When `settings().osd.suggestedOsds` is enabled and a dedicated drill or
-// scenario is active, these bits are OR'd with the player's personal Lab OSDs
-// at runtime without modifying or overwriting saved settings. Returning to
-// Training Lab immediately restores the player's own Lab OSD layout.
+// scenario is active, suggested bits combine with the player's Home Lab OSDs
+// and per-mode `addedMask` / `mutedMask` deltas (`settings().drillOsds`):
+//   effective = ((home | suggested | added) & ~muted) & kOsdMaskAll
+// Editing OSDs inside a drill/scenario updates only that mode's delta without
+// overwriting Home Lab OSDs. Implementations live in `suggested_osds.cpp` so
+// `main` and `extra` share one compact copy instead of inlining 20-bit loops.
 namespace tm {
 namespace ui {
+    enum {
+        kOsdToggleCount = 20,
+        kOsdMaskAll = 0xFFFFFu
+    };
+
+    enum OsdDisplayState {
+        kOsdDispOff = 0,
+        kOsdDispOn = 1,
+        kOsdDispAuto = 2
+    };
+
     // Bit positions match `osd_menu.cpp::kToggleOffsets[20]`.
     enum SuggestedOsdBit {
         kSugWavedash          = 1u << 0,
@@ -36,77 +52,26 @@ namespace ui {
         kSugTechTracker       = 1u << 19
     };
 
-    inline u32 suggestedOsdMaskForDrill(u8 activeDrill)
-    {
-        switch (activeDrill)
-        {
-        case drills::kDrillLedgedash:
-            return kSugLedgedashInfo;
-        case drills::kDrillWavedash:
-            return kSugWavedash;
-        case drills::kDrillLCancel:
-            return kSugLCancel;
-        case drills::kDrillHoverFloat:
-            return kSugActOoLag | kSugActOoAirborne;
-        case drills::kDrillPowershield:
-            return kSugPowershield;
-        case drills::kDrillRar:
-            return kSugActOoAirborne;
-        case drills::kDrillDacus:
-            return kSugBoostGrab;
-        case drills::kDrillBReverse:
-            return kSugActOoAirborne;
-        case drills::kDrillCancelSprint:
-        case drills::kDrillFlowCourse:
-            return kSugWavedash | kSugLCancel;
-        case drills::kDrillTechchaseEscape:
-            return kSugLockoutTimers | kSugActOoHitstun;
-        case drills::kDrillRecoverySweetspot:
-            return kSugLedgedashInfo;
-        case drills::kDrillFloorhug:
-            return kSugSdi | kSugActOoHitstun;
-        case drills::kDrillReactionLab:
-        case drills::kDrillSnakeRecovery:
-        case drills::kDrillComboBreakRush:
-        default:
-            return 0u;
-        }
-    }
+    TM_STATIC_ASSERT(drills::kDrillIdCount - 1 == main::kDrillOsdDrillCount, tm_drill_osd_drill_count_matches);
+    TM_STATIC_ASSERT(pages::kPresetMultiHitSdi == main::kDrillOsdScenarioCount, tm_drill_osd_scenario_count_matches);
 
-    inline u32 suggestedOsdMaskForScenario(u8 activeScenario)
-    {
-        switch (activeScenario)
-        {
-        case pages::kPresetComboLab:
-            return kSugComboCounter;
-        case pages::kPresetTechchase:
-            return kSugLockoutTimers;
-        case pages::kPresetShieldPressure:
-            return kSugFrameAdvantage | kSugActOos;
-        case pages::kPresetShieldDrop:
-            return kSugActOos;
-        case pages::kPresetLedgetech:
-            return kSugSdi | kSugLockoutTimers;
-        case pages::kPresetSlideOff:
-            return kSugSdi | kSugActOoHitstun;
-        case pages::kPresetGrabEscape:
-            return kSugGrabBreakout;
-        case pages::kPresetMultiHitSdi:
-            return kSugSdi | kSugActOoHitstun;
-        case pages::kPresetEdgeguard:
-        case pages::kPresetOff:
-        default:
-            return 0u;
-        }
-    }
-
-    inline u32 suggestedOsdMask(u8 activeDrill, u8 activeScenario)
-    {
-        if (activeDrill != drills::kDrillNone)
-        {
-            return suggestedOsdMaskForDrill(activeDrill);
-        }
-        return suggestedOsdMaskForScenario(activeScenario);
-    }
+    u32 suggestedOsdMaskForDrill(u8 activeDrill);
+    u32 suggestedOsdMaskForScenario(u8 activeScenario);
+    u32 suggestedOsdMask(u8 activeDrill, u8 activeScenario);
+    int drillOsdSlot(u8 activeDrill, u8 activeScenario);
+    const u16* osdToggleOffsets();
+    int osdBitForOffset(u16 offset);
+    u32 homeLabOsdMask(const main::Settings& s);
+    void writeHomeLabOsdMask(main::Settings& s, u32 mask);
+    u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings& presets, bool* validCustom = NULL);
+    u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings& presets);
+    u32 effectiveOsdMask(const main::Settings& s, u8 activeDrill, u8 activeScenario);
+    OsdDisplayState osdDisplayState(const main::Settings& s, u8 activeDrill, u8 activeScenario, int bit);
+    void clearMutedBitAcrossDrills(main::Settings& s, u32 bits);
+    void toggleOsdBit(main::Settings& s, u8 activeDrill, u8 activeScenario, int bit);
+    void applyOsdMaskToScope(main::Settings& s, u8 activeDrill, u8 activeScenario, u32 targetMask);
+    void resetDrillOsdSlot(main::Settings& s, u8 activeDrill, u8 activeScenario);
+    void resetAllDrillOsds(main::Settings& s);
+    u32 activeEffectiveOsdMask(const main::Settings& s, bool extraReady = true);
 }
 }

@@ -79,6 +79,7 @@ TABLES = {
         "Random 0-79% or Current P1 % on Grab resets.",
         "Auto (best for CPU fighter) or specific multi-hit move.",
         "Warp fighters back to the active scenario start.",
+        "Reset this scenario's options and OSD overrides (keeps Lab and PBs).",
         "L + D-Pad Up or menu: switch Free, 10-Rep, and 20-Rep practice.",
         "Powershield CPU attack: Neutral B projectile or physical jab.",
         "Short-hop projectile height (Low, Mid, High, Ground, or Random).",
@@ -92,6 +93,7 @@ TABLES = {
         "Hitstun auto-reset, recovery looping, and 3D meters.",
         "Launch the P+ Snake C4 Recovery character drill.",
         "Launch the P+ Float / Hover & DJC character drill.",
+        "Reset this drill's options and OSD overrides (keeps Lab and PBs).",
         "Exit the active practice drill and return to Training Lab.",
     ],
     "kCpuDesc": [

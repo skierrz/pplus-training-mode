@@ -2152,13 +2152,13 @@ def run_cat3(rel):
 
         # ---- Boot B: Future-version (v99) & oversized (> cap) settings + bests -> ZERO CLOBBERING! ----
         print("  [cat3-BootB] Future-version (v99) oversized settings & bests -> zero clobbering (kNewer)")
-        # Oversized v99 settings-a.bin (1024 B > kSettingsFileCap 768) + v99-layout settings-b.bin + oversized v99 bests-a.bin.
-        big_v99_set = bytearray(1024)
-        for i in range(32, 1024):
+        # Oversized v99 settings-a.bin (1280 B > kSettingsFileCap 1024) + v99-layout settings-b.bin + oversized v99 bests-a.bin.
+        big_v99_set = bytearray(1280)
+        for i in range(32, 1280):
             big_v99_set[i] = (i * 37) & 0xFF
-        struct.pack_into(">IHHII", big_v99_set, 0, ST.SETTINGS_MAGIC, 99, 32, 1024, 0)
+        struct.pack_into(">IHHII", big_v99_set, 0, ST.SETTINGS_MAGIC, 99, 32, 1280, 0)
         struct.pack_into(">I", big_v99_set, 16, 42)  # sequence = 42
-        struct.pack_into(">I", big_v99_set, 12, ST.fnv(bytes(big_v99_set[16:1024])))
+        struct.pack_into(">I", big_v99_set, 12, ST.fnv(bytes(big_v99_set[16:1280])))
         big_v99_set = bytes(big_v99_set)
 
         v99_layout_set = ST.build_settings([(1, 1, bytes(15))], 41, fmt=1, layout=99)
@@ -2293,21 +2293,21 @@ def run_cat11(rel):
             if not any(p and p["checksum_ok"] and p["layout"] == 2 and p["sequence"] > 3 for p in ps):
                 raise TortureError(f"11a choice {choice} did not persist upgraded v2 file: {ps}")
 
-        # ---- 11b. 16-area v2 silent Area 17 migration (zero repeat boot toast) ----
-        print("  [11b] 16-area v2 silent Area 17 migration -> zero boot toast + cold reboot verify")
-        # Take the freshly saved 17-area settings file and strip Area 17 to construct an authentic 16-area v2 file!
+        # ---- 11b. 16-area v2 silent Area 17/18 migration (zero repeat boot toast) ----
+        print("  [11b] 16-area v2 silent Area 17/18 migration -> zero boot toast + cold reboot verify")
+        # Take the freshly saved 18-area settings file and strip Areas 17 & 18 to construct an authentic 16-area v2 file!
         fs_prev = ST.tm_files(img)
         newest_p = max(
             (p for p in (ST.parse_settings(fs_prev.get(n)) for n in ST.SETTINGS_FILES) if p and p["checksum_ok"]),
             key=lambda p: p["sequence"],
         )
-        areas_16 = [(aid, gen, raw_b) for aid, (gen, raw_b) in sorted(newest_p["areas"].items()) if aid != 17]
+        areas_16 = [(aid, gen, raw_b) for aid, (gen, raw_b) in sorted(newest_p["areas"].items()) if aid not in (17, 18)]
         if len(areas_16) != 16:
-            raise TortureError(f"11b expected 16 areas after stripping Area 17, got {len(areas_16)}")
+            raise TortureError(f"11b expected 16 areas after stripping Areas 17 & 18, got {len(areas_16)}")
         v2_16_bytes = ST.build_settings(areas_16, 10, fmt=1, layout=2)
         sd_put(img, {"settings-a.bin": v2_16_bytes}, clear=True)
 
-        # Boot 1: load 16-area v2 -> ZERO "older version" toast -> close menu (force save writes 17 areas!).
+        # Boot 1: load 16-area v2 -> ZERO "older version" toast -> close menu (force save writes 18 areas!).
         with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True,
                            writable_image=img, locked=False) as (_proc, emu):
             pos0 = len(emu.log_text())
@@ -2316,7 +2316,7 @@ def run_cat11(rel):
             emu.advance(25)
             log1 = emu.log_text()[pos0:]
             if "older version" in log1:
-                raise TortureError(f"11b unexpected older-version toast on silent Area 17 migration!")
+                raise TortureError(f"11b unexpected older-version toast on silent Area 17/18 migration!")
             lab = LT.Lab(emu, [])
             lab.find_settings()
             lab.open_menu()
@@ -2326,9 +2326,9 @@ def run_cat11(rel):
             nav.finish_training(emu)
             emu.advance(20)
             check_no_problems(emu, pos0, "cat11b-boot1")
-        p17 = ST.parse_settings(ST.tm_files(img).get("settings-b.bin"))
-        if not p17 or len(p17["areas"]) != 17:
-            raise TortureError(f"11b did not flush 17 areas to settings-b.bin: {p17}")
+        p18 = ST.parse_settings(ST.tm_files(img).get("settings-b.bin"))
+        if not p18 or len(p18["areas"]) != ST.AREA_COUNT:
+            raise TortureError(f"11b did not flush {ST.AREA_COUNT} areas to settings-b.bin: {p18}")
 
         # Boot 2 (cold reboot): zero migration toast & zero spurious write!
         with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True,
@@ -2339,7 +2339,7 @@ def run_cat11(rel):
             emu.advance(25)
             log2 = emu.log_text()[pos0:]
             if "older version" in log2 or "0 with new fields, 0 at defaults" not in log2:
-                raise TortureError(f"11b cold reboot did not reload 17 areas cleanly: {log2[-600:]}")
+                raise TortureError(f"11b cold reboot did not reload {ST.AREA_COUNT} areas cleanly: {log2[-600:]}")
             nav.finish_training(emu)
             emu.advance(20)
             check_no_problems(emu, pos0, "cat11b-boot2")

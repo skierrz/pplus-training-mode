@@ -6,7 +6,7 @@
 #ifdef __MWERKS__
 #include <OS/OSError.h>
 #endif
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#if (defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && defined(__MWERKS__)
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <memory.h>
@@ -18,8 +18,8 @@
 
 namespace tm {
 namespace perf {
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
-    // Allocated in Heaps::Network on attach so PERF=1 keeps full MEM1 match headroom.
+#if (defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && defined(__MWERKS__)
+    // Allocated in Heaps::Network on attach so PERF=1 keeps full MEM1 match/menu headroom.
     static Block* s_blockPtr = NULL;
 #else
     static Block s_block;
@@ -77,7 +77,7 @@ namespace perf {
         return s_blockPtr != NULL && (s_blockPtr->control & kControlLegacy) != 0;
     }
 
-#ifndef TM_MODULE_MAIN
+#if !defined(TM_MODULE_MAIN) && !defined(TM_MODULE_MENU)
     Block& block()
     {
         return s_block;

@@ -141,7 +141,7 @@ namespace perf {
     void detach();
     Block* blockPtr();
     bool legacy();
-#ifndef TM_MODULE_MAIN
+#if !defined(TM_MODULE_MAIN) && !defined(TM_MODULE_MENU)
     // This module's block.
     Block& block();
 #endif

@@ -1054,6 +1054,7 @@ namespace osdQuick {
         ui::style::modalAnimReset(s_anim);
         s_slideTick = s_slideMax = 0;
         s_slideDir = 0;
+        loadFromCardAndLive();
     }
 
     void detach()
@@ -1064,6 +1065,36 @@ namespace osdQuick {
         s_open = false;
         s_view = kViewMain;
         s_resetArmed = 0;
+    }
+
+    bool osdSummaryText(char* buf, u32 cap)
+    {
+        if (buf == NULL || cap == 0u)
+        {
+            return false;
+        }
+        const u8* raw = reinterpret_cast<const u8*>(&s_data.osd);
+        int active = s_data.techTrackerOsd > 0 ? 1 : 0;
+        for (int i = 0; i < 19; i++)
+        {
+            if (raw[kPresetOffsets[i]] != 0)
+            {
+                active++;
+            }
+        }
+        if (active == 0)
+        {
+            snprintf(buf, cap, "All Off");
+            return false;
+        }
+        u8 p = s_data.osd.preset;
+        if (p > main::kOsdPresetCustom && p < main::kOsdPresetCount && p != main::kOsdPresetAllOff)
+        {
+            snprintf(buf, cap, "%s", kPresets[p]);
+            return true;
+        }
+        snprintf(buf, cap, "%d Active", active);
+        return true;
     }
 
     void open(int port, u32 controllerType)

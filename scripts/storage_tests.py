@@ -71,7 +71,7 @@ FOLDER = E.STORAGE_FOLDER
 SETTINGS_FILES = ("settings-a.bin", "settings-b.bin")
 # Session bests storage (src/menu/bests_file.cpp, src/shared/drill_session.h).
 BESTS_MAGIC, BESTS_HEAD, BESTS_SLOTS = 0x544D4246, 36, 32
-SESSION_OFFSET = 640
+SESSION_OFFSET = 832
 BEST_SLOT = 1
 
 
@@ -97,7 +97,7 @@ DEFAULTS = {"cameraMode": 0, "moveStaling": 1, "wavedash": 0, "lCancel": 0,
 HALF = {"playerPercent", "cpuPercent"}
 # Areas (src/main/storage/areas.h) and where they start in main::Settings.
 AREA_AT = {1: 8, 2: 24, 3: 40, 4: 56, 5: 72, 6: 88, 7: 120, 8: 184, 9: 248, 10: 268, 11: 288, 12: 296, 13: 292,
-           14: 400, 15: 416, 16: 432, 17: 464}
+           14: 400, 15: 416, 16: 432, 17: 464, 18: 480}
 AREA_COUNT = len(AREA_AT)
 AREA_GENERAL, AREA_CONTROLS, AREA_OSD = 1, 2, 6
 SETTINGS_MAGIC, RECORDING_MAGIC = 0x544D5346, 0x544D5246
