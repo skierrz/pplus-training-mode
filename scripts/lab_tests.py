@@ -91,10 +91,10 @@ CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
 CPU_DEFENSE_ROW, CPU_SHIELD_HEALTH_ROW = 8, 1
 INFO_PRESET, INFO_SIZE = 0, 1
 CONTROLS_MENU_BUTTON, CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8, 9
-OSD_POWERSHIELD = 8   # visible row in OSDs > Individual OSDs at default
-OSD_ROWS = 21         # visible Individual OSDs rows at default (Wavedash .. P+ Tech OSD)
-DISPLAY_DEBUG = 7     # visible Display row at default (Lab Debug is last visible row)
-DISPLAY_ROWS = 8      # visible Display rows at default (Frame Meter .. Lab Debug; Hitbox Colors & DI Vector hidden until enabled)
+OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs at default (Advantage Tolerance hidden)
+OSD_ROWS = 20         # visible Individual OSDs rows at default (Wavedash .. P+ Tech OSD; Advantage Tolerance hidden)
+DISPLAY_DEBUG = 8     # visible Display row at default (Lab Debug is last visible row)
+DISPLAY_ROWS = 9      # visible Display rows at default (Frame Meter .. Lab Debug; Hitbox Colors & DI Vector hidden until enabled)
 DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 0, 1, 3  # Display > Lab Debug: P1 Info, CPU Info, PSA, Debug Overlay
 PRESETS = {"none": 0, "state": 1, "ledge": 2, "damage": 3, "debug": 4}
 SIZES = {"small": 0, "medium": 1, "large": 2}
@@ -2397,7 +2397,7 @@ def cmd_test_lab(rest):
                         f"menu_nav_to OSDs > Individual OSDs > Powershield landed on row {ps_row}, "
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
-                # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > VISIBLE_ROWS = 10).
+                # Scroll to the last row of Individual OSDs (OSD_ROWS = 20 > VISIBLE_ROWS = 10).
                 # Visible row 0 (Act OoHitstun) has no descenders for glyph measurement.
                 lab.menu_select_row("P+ Tech OSD")
                 opened = shot("restyle-scrolled")
