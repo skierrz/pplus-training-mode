@@ -197,14 +197,39 @@ namespace cpu {
         }
     }
 
+    static void restoreAllPorts(bool suppressOff)
+    {
+        for (int i = 0; i < kMaxSlots; i++)
+        {
+            restorePort(i, false);
+        }
+        if (suppressOff)
+        {
+            game::trainingControllerSuppress(game::kControllerOwnerControlledBy, false);
+        }
+    }
+
+    static void clearTools(bool clearLabels)
+    {
+        s_moving = false;
+        s_freezeRequest = false;
+        if (clearLabels)
+        {
+            g_moveCpuLabel[0] = g_freezeCpuLabel[0] = '\0';
+        }
+    }
+
+    static void clearAuxSlot(int i)
+    {
+        s_aux->handed[i].frame = game::kNoFrame;
+        s_aux->playbackSeen[i].frame = game::kNoFrame;
+    }
+
     void controlledByChanged()
     {
         if (opts().controlledBy == 0)
         {
-            for (int i = 0; i < kMaxSlots; i++)
-            {
-                restorePort(i, false);
-            }
+            restoreAllPorts(false);
             // Let recording claim the port and patch owner bit before dropping
             // ours, so 0x80962d0c never unpatches when CPU Mode stays active.
             record::reconcileController();
@@ -316,6 +341,56 @@ namespace cpu {
         getupInput(out, who);
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void Brain::enterCounter(Frame& out, const Owner& who)
+    {
+        actionable = 0;
+        revPicked = false;
+        state = kCounter;
+        counter(out, who);
+    }
+
+    void Brain::holdShield(Frame& out)
+    {
+        out.buttons = kGuard;
+        int angle = opts().shieldAngle;
+        if (angle == kAngleNeutral)
+        {
+            return;
+        }
+        bool up = v.status == game::kStatusGuard || v.status == game::kStatusGuardDamage;
+        if (!up)
+        {
+            tiltFrames = 0;
+            return;
+        }
+        if (tiltFrames < kTiltRamp)
+        {
+            tiltFrames++;
+        }
+        float k = game::i2fScale(tiltFrames, 1.0f / kTiltRamp);
+        switch (angle)
+        {
+        case kAngleUp:
+            out.y = k;
+            break;
+        case kAngleDown:
+            out.y = -k;
+            break;
+        case kAngleTowards:
+            out.x = k * toward;
+            break;
+        default:
+            out.x = -k * toward;
+            break;
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     void Brain::clearAction(int nextState)
     {
         resetActionState(state, shieldKind, powershield, nextState);
@@ -347,7 +422,7 @@ namespace cpu {
         return q.hold;
     }
 
-    void Brain::remember()
+    inline void Brain::remember()
     {
         havePrev = true;
         prevHitlag = v.hitlag;
@@ -370,7 +445,7 @@ namespace cpu {
         TM_LOG("cpu: P%d unfrozen\n", who.playerNo + 1);
     }
 
-    bool Brain::tools(const Owner& who, const Frame& produced, Frame& out)
+    inline bool Brain::tools(const Owner& who, const Frame& produced, Frame& out)
     {
         const CpuOptions& c = opts();
         if (c.controlledBy != 0)
@@ -610,9 +685,11 @@ namespace cpu {
 #endif
     static bool grabbedStatus(int s)
     {
-        return (s >= game::kStatusCapturePulled && s <= game::kStatusCaptureDamage)
-               || (s >= 0xCC && s <= 0xDB && s != 0xD5 && s != 0xD8) || (s >= 0xE6 && s <= 0xEB) || s == 0xEE
-               || s == 0xFA || (s >= 0x102 && s <= 0x10A);
+        const u32 u = static_cast<u32>(s);
+        return (u - game::kStatusCapturePulled
+                <= static_cast<u32>(game::kStatusCaptureDamage - game::kStatusCapturePulled))
+               || (u - 0xCCu <= 0x0Fu && u != 0xD5u && u != 0xD8u) || (u - 0xE6u <= 0x05u) || u == 0xEEu || u == 0xFAu
+               || (u - 0x102u <= 0x08u);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -626,7 +703,8 @@ namespace cpu {
         {
             return false;
         }
-        const CpuOptions& c = opts();
+        const main::Settings& st = main::settings();
+        const CpuOptions& c = st.cpu.options;
         out.buttons = 0;
         out.x = 0.0f;
         out.y = 0.0f;
@@ -635,9 +713,10 @@ namespace cpu {
         oppDist = math::absf(dx);
         toward = ox == v.x ? v.lr : math::signf(dx);
 
+        const bool isPassive = passiveStatus(v.status);
         // Tech Sound: fires on the tech's distinguishable frame without Tech
         // Invisibility Delay.
-        if (c.techSound && passiveStatus(v.status))
+        if (c.techSound && isPassive)
         {
             int dist = game::techDistinguishable(game::fighterKind(who.entryId, who.sub));
             // v.motionFrame is the 0-indexed frame the previous step ended on;
@@ -669,481 +748,480 @@ namespace cpu {
                    frameOf(slot));
             reset();
         }
-        // Cleanly drop off the respawn halo (Rebirth = 0xBE) instead of waiting
-        // out the full platform timer.
-        if (v.status == game::kStatusRebirth && !held(out, who))
+        bool ret = true;
+        do
         {
-            out.y = -1.0f;
-            remember();
-            return true;
-        }
-        // A hit the recording handed over: the options have the CPU again.
-        const s32 now = game::trackerFrame();
-        Handed& hand = s_aux->handed[who.playerNo & 3];
-        bool handed = false;
-        bool handedCounter = false;
-        if (hand.frame != game::kNoFrame)
-        {
-            s32 age = now - hand.frame;
-            if (age >= 0 && age <= kHandFrames && !grabbedStatus(v.status))
+            // Cleanly drop off the respawn halo (Rebirth = 0xBE) instead of waiting
+            // out the full platform timer.
+            if (v.status == game::kStatusRebirth && !held(out, who))
             {
-                handed = true;
-                handedCounter = hand.counter;
-                if (hand.counter && hand.hits > 0)
-                {
-                    hits = hand.hits - 1; // counted again below
-                }
-            }
-            hand.frame = game::kNoFrame;
-        }
-        // Only victim hitlag counts as a hit: attacker hitlag has isDamage()
-        // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
-        // also has isDamage() false (0x80840690) and keys on Guard_Damage.
-        // Pummels while held and hits under Intangibility are not counted.
-        bool damageLag = v.damageHitlag && (v.hitlag > prevHitlag || !prevDamageHitlag) && !noReaction;
-        bool shieldLag = shieldHitRefreshed(v.status, v.hitlag, prevHitlag, v.shieldStun, prevShieldStun, prevStatus);
-        bool newHit = handed
-                      || (havePrev && (damageLag || shieldLag || v.hitstun > prevHitstun) && !grabbedStatus(v.status));
-        Cue& q = s_aux->cues[who.playerNo & 3];
-        cueTest(who.playerNo, now);
-
-        if (!v.air && v.hitstun == 0 && v.hitlag == 0)
-        {
-            groundY = v.y;
-            groundKnown = true;
-        }
-        if (v.air && prevAir)
-        {
-            float g = prevVy - v.vy;
-            if (g > 0.02f && g < 0.5f)
-            {
-                gravity = g;
-            }
-        }
-
-        if (newHit)
-        {
-            actionable = 0;
-            revPicked = false;
-            script = NULL;
-            pending = NULL;
-            powershield = 0;
-            hits++;
-            if (v.status == game::kStatusGuardDamage)
-            {
-                state = kShieldStun;
-                shieldKind = true;
-                if (c.shieldTiming == kShieldTimingFullMove)
-                {
-                    main::extraShieldHoldFullMove(who.playerNo, who.entryId, v, true);
-                }
-            }
-            else if (handedCounter)
-            {
-                // On CPU Hit: count the hit and move straight to the counter state.
-                state = kCounter;
-                shieldKind = false;
-                TM_LOG("cpu: P%d hit %d handed over by the playback: counter, hitlag %d hitstun %d, frame %u\n",
-                       who.playerNo + 1, hits, v.hitlag, v.hitstun, frameOf(slot));
-            }
-            else
-            {
-                // Simulate Tech Trap: docs/internals.md, "CPU tech timing".
-                if (tumbleStatus(prevStatus) && c.techTrap != kTrapOff)
-                {
-                    trapPress = c.techTrap == kTrapLatest;
-                    techFrom = now + kTechGap - kTrapEarly;
-                }
-                state = kHit;
-                shieldKind = false;
-                chooseDi(who);
-                sdiDone = hitlagFrame = afterHitlag = 0;
-                techChosen = false;
-                TM_LOG("cpu: P%d hit %d: hitlag %d hitstun %d, di %d,%d sdi %d,%d asdi %d,%d, frame %u\n",
-                       who.playerNo + 1, hits, v.hitlag, v.hitstun, game::f2i(tdiX * 100.0f),
-                       game::f2i(tdiY * 100.0f), game::f2i(sdiX * 100.0f), game::f2i(sdiY * 100.0f),
-                       haveAsdi ? game::f2i(asdiX * 100.0f) : 0, haveAsdi ? game::f2i(asdiY * 100.0f) : 0,
-                       frameOf(slot));
-                TM_LOG("cpu: P%d hit %d: di kind %d, status %x after %x\n", who.playerNo + 1, hits, diKind, v.status,
-                       prevStatus);
-            }
-        }
-        if (grabbedStatus(v.status) && state != kGrabbed)
-        {
-            clearAction(kGrabbed);
-        }
-        if (c.clatterEscape != kMashNone && isClatterStatus(v.status) && state != kClatter)
-        {
-            clearAction(kClatter);
-            playSlot = -1;
-        }
-        // Entering a techable slip (Slip 0x89 / Slip_Down 0x8A) without a
-        // damage hit (e.g. stepping onto a grounded banana): handle via
-        // kTechFall so Tech and Slip_Wait Get Up options both run.
-        if (slipTechStatus(v.status) && !slipTechStatus(prevStatus) && !newHit && state != kHit)
-        {
-            clearAction(kTechFall);
-            playSlot = -1;
-            techChosen = false;
-            techPressed = false;
-        }
-        // Put in tumble or down without a hit: tech and get up.
-        if (state == kIdle && v.hitlag == 0)
-        {
-            if (v.air && tumbleStatus(v.status))
-            {
-                state = kTechFall;
-                techChosen = false;
-            }
-            else if (downStatus(v.status))
-            {
-                state = kDown;
-                downFrames = 0;
-                missWait = 0;
-            }
-        }
-
-        if (c.infiniteShields == kShieldsOn || (c.infiniteShields == kShieldsUntilHit && hits == 0))
-        {
-            float health = c.shieldHealth;
-            setShieldHealth(f, health);
-            Fighter* nana = fighterOf(who.entryId, true);
-            if (nana != NULL && nana != f)
-            {
-                setShieldHealth(nana, health);
-            }
-        }
-        if (c.intangible == kIntangiblePassThrough)
-        {
-            setIntangible(f, 2);
-        }
-        noReactionOn(who, c.intangible == kIntangibleNoReaction);
-
-        // Active Tech Practice drivers (Solo Standby, Powershield projectiles,
-        // L-Cancel / Float-DJC targets) preempt Lab recovery, ledge, and counter
-        // behaviors while they claim the CPU.
-        if ((main::extraDrill(0, NULL) & 1u) != 0u
-            && main::extraScenarioCpuStep(who, v, f, out, lastButtons(slot)))
-        {
-            state = kIdle;
-            remember();
-            return true;
-        }
-
-        // On-ledge reversal / getup option (ledge_logic.h): preempts Game AI /
-        // PPlusAI recovery only while hanging on the ledge or completing an
-        // on-stage getup. Once airborne after Drop or Jump, normal recovery /
-        // lab state resumes cleanly.
-        bool busyForLedge = (state == kHit && (v.hitstun > 0 || v.hitlag > 0)) || state == kGrabbed
-                            || state == kClatter || v.hitlag > 0 || q.state != kCueNone || q.hold;
-        if (stepLedge(out, who, c, busyForLedge))
-        {
-            remember();
-            return true;
-        }
-
-        // Offstage / ledge recovery routing (Game AI, PPlusAI, or Off).
-        // Runs only after hitlag/hitstun, grabs, cues, and active counter
-        // scripts finish so DI/SDI and counter actions are never interrupted.
-        int recMode = c.recovery;
-        if (main::settings().comboTrainer.enabled && main::settings().comboTrainer.recoveryTrainer)
-        {
-            recMode = kRecoveryPPlusAi;
-        }
-        bool wallTechSoon = state == kTechFall && c.tech != kTechNone && v.air && tumbleStatus(v.status)
-                            && framesToWall(kTechLead, ecbLift()) >= 0;
-        bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
-                           || state == kDown || state == kCounter || wallTechSoon
-                           || v.status == game::kStatusCaptureThrown || downStatus(v.status)
-                           || (state == kTechFall && (slipTechStatus(v.status) || !v.air))
-                           || q.state != kCueNone || q.hold
-                           || (state == kAfter && (script != NULL || pending != NULL || playSlot >= 0));
-        if (recMode != kRecoveryOff && !busyWithLab)
-        {
-            bool onCliff = cliffStatus(v.status);
-            float floorY = 0.0f;
-            bool hasFloor = !v.air || groundBetween(f, v.x, v.y + 4.0f, 0.0f, -kRayDown, floorY);
-            if (onCliff || (v.air && (!hasFloor || recovering)))
-            {
-                if (canSpoofWallTech(onCliff, hasFloor, c, now, techFrom))
-                {
-                    spoofWallTechTrigger(f);
-                }
-                if (recMode == kRecoveryPPlusAi && main::extraLoaded())
-                {
-                    if (main::extraPPlusRecovery(who, v, f, out, lastButtons(slot)))
-                    {
-                        recovering = true;
-                        remember();
-                        return true;
-                    }
-                    recovering = false;
-                }
-                else
-                {
-                    // Game AI (default, or PPlusAI fallback when extra is absent):
-                    // returning false unsilences the slot so Brawl/P+'s native AI
-                    // recovers and exits CliffWait cleanly.
-                    recovering = true;
-                    remember();
-                    return false;
-                }
-            }
-        }
-        if (recovering)
-        {
-            recovering = false;
-            main::extraPPlusRecoveryReset(slot);
-        }
-
-        // A cue that starts has this frame, whatever the state.
-        bool playingRec = false;
-        if (!cueNow(out, who, q))
-        {
-            switch (state)
-            {
-            case kIdle:
-            if (!main::extraScenarioCpuStep(who, v, f, out, lastButtons(slot)))
-            {
-                idle(out, who);
-            }
-            break;
-        case kShieldStun:
-            if (v.air || !guardStatus(v.status))
-            {
-                enterIdle(out, who);
+                out.y = -1.0f;
                 break;
             }
-            out.buttons = kGuard;
-            shieldTilt(out);
-            if (canAct(v))
+            const bool isGrabbed = grabbedStatus(v.status);
+            const bool isDown = downStatus(v.status);
+            const bool isTumble = tumbleStatus(v.status);
+            const bool isAirTumble = v.air && isTumble;
+            const bool isSlip = slipTechStatus(v.status);
+            const bool isClatter = isClatterStatus(v.status);
+            const u32 prevBtns = lastButtons(slot);
+
+            // A hit the recording handed over: the options have the CPU again.
+            const s32 now = game::trackerFrame();
+            Handed& hand = s_aux->handed[who.playerNo & 3];
+            bool handed = false;
+            bool handedCounter = false;
+            if (hand.frame != game::kNoFrame)
             {
-                if (c.shieldTiming == kShieldTimingFullMove
-                    && main::extraShieldHoldFullMove(who.playerNo, who.entryId, v, false))
+                s32 age = now - hand.frame;
+                if (age >= 0 && age <= kHandFrames && !isGrabbed)
                 {
-                    break;
+                    handed = true;
+                    handedCounter = hand.counter;
+                    if (hand.counter && hand.hits > 0)
+                    {
+                        hits = hand.hits - 1; // counted again below
+                    }
                 }
-                state = kCounter;
-                counter(out, who);
+                hand.frame = game::kNoFrame;
             }
-            break;
-        case kGrabbed:
-            if (grabbedStatus(v.status))
+            // Only victim hitlag counts as a hit: attacker hitlag has isDamage()
+            // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
+            // also has isDamage() false (0x80840690) and keys on Guard_Damage.
+            // Pummels while held and hits under Intangibility are not counted.
+            bool damageLag = v.damageHitlag && (v.hitlag > prevHitlag || !prevDamageHitlag) && !noReaction;
+            bool shieldLag =
+                shieldHitRefreshed(v.status, v.hitlag, prevHitlag, v.shieldStun, prevShieldStun, prevStatus);
+            bool newHit = handed || (havePrev && (damageLag || shieldLag || v.hitstun > prevHitstun) && !isGrabbed);
+            Cue& q = s_aux->cues[who.playerNo & 3];
+            cueTest(who.playerNo, now);
+
+            if (!v.air && v.hitstun == 0 && v.hitlag == 0)
             {
-                grabbed(out, c);
+                groundY = v.y;
+                groundKnown = true;
             }
-            else if (v.status == game::kStatusCaptureCut || v.status == game::kStatusCaptureJump)
+            if (v.air && prevAir)
             {
-                // released: the counter follows once actionable (release counts as a hit)
+                float g = prevVy - v.vy;
+                if (g > 0.02f && g < 0.5f)
+                {
+                    gravity = g;
+                }
             }
-            else if (prevStatus == game::kStatusCaptureCut || prevStatus == game::kStatusCaptureJump)
+
+            if (newHit)
             {
-                hits++;
-                shieldKind = false;
                 actionable = 0;
                 revPicked = false;
-                state = kCounter;
-                TM_LOG("cpu: P%d released from a grab (%x), hit %d, frame %u\n", who.playerNo + 1, prevStatus, hits,
-                       frameOf(slot));
-                counter(out, who);
-            }
-            else if (!newHit)
-            {
-                state = kAfter;
-            }
-            break;
-        case kClatter:
-            if (c.clatterEscape != kMashNone && isClatterStatus(v.status))
-            {
-                clatter(out, c);
-            }
-            else
-            {
-                enterIdle(out, who);
-            }
-            break;
-        case kHit:
-            if (v.hitlag > 0)
-            {
-                out.buttons = trapPress ? kGuard : 0;
-                trapPress = false;
-                hitlag(out);
-                if ((v.air && tumbleStatus(v.status)) || slipTechStatus(v.status))
+                script = NULL;
+                pending = NULL;
+                powershield = 0;
+                hits++;
+                if (v.status == game::kStatusGuardDamage)
                 {
-                    // P+ allows tech presses during hitlag (MoveDef/Misc.asm:714-806).
-                    techInput(out, who, false);
+                    state = kShieldStun;
+                    shieldKind = true;
+                    if (c.shieldTiming == kShieldTimingFullMove)
+                    {
+                        main::extraShieldHoldFullMove(who.playerNo, who.entryId, v, true);
+                    }
                 }
-                break;
-            }
-            afterHitlag++;
-            if (afterHitlag <= kDiHold)
-            {
-                out.x = tdiX;
-                out.y = tdiY;
-            }
-            if (downStatus(v.status))
-            {
-                enterDown(out, who);
-            }
-            else if (passiveStatus(v.status))
-            {
-                state = kCounter;
-            }
-            else if (slipTechStatus(v.status))
-            {
-                techInput(out, who, afterHitlag > kDiHold);
-            }
-            else if (canAct(v) || justOut())
-            {
-                state = kCounter;
-                out.x = out.y = 0.0f;
-                counter(out, who);
-            }
-            else if (v.air && tumbleStatus(v.status))
-            {
-                techInput(out, who, afterHitlag > kDiHold);
-            }
-            break;
-        case kTechFall:
-            if (slipTechStatus(v.status))
-            {
-                techInput(out, who);
-            }
-            else if (!v.air)
-            {
-                if (downStatus(v.status))
+                else if (handedCounter)
                 {
-                    enterDown(out, who);
+                    // On CPU Hit: count the hit and move straight to the counter state.
+                    state = kCounter;
+                    shieldKind = false;
+                    TM_LOG("cpu: P%d hit %d handed over by the playback: counter, hitlag %d hitstun %d, frame %u\n",
+                           who.playerNo + 1, hits, v.hitlag, v.hitstun, frameOf(slot));
                 }
                 else
                 {
-                    state = passiveStatus(v.status) ? kCounter : kAfter;
+                    // Simulate Tech Trap: docs/internals.md, "CPU tech timing".
+                    if (tumbleStatus(prevStatus) && c.techTrap != kTrapOff)
+                    {
+                        trapPress = c.techTrap == kTrapLatest;
+                        techFrom = now + kTechGap - kTrapEarly;
+                    }
+                    state = kHit;
+                    shieldKind = false;
+                    chooseDi(c);
+                    sdiDone = hitlagFrame = afterHitlag = 0;
+                    techChosen = false;
+                    TM_LOG("cpu: P%d hit %d: hitlag %d hitstun %d, di %d,%d sdi %d,%d asdi %d,%d, frame %u\n",
+                           who.playerNo + 1, hits, v.hitlag, v.hitstun, game::f2i(tdiX * 100.0f),
+                           game::f2i(tdiY * 100.0f), game::f2i(sdiX * 100.0f), game::f2i(sdiY * 100.0f),
+                           haveAsdi ? game::f2i(asdiX * 100.0f) : 0, haveAsdi ? game::f2i(asdiY * 100.0f) : 0,
+                           frameOf(slot));
+                    TM_LOG("cpu: P%d hit %d: di kind %d, status %x after %x\n", who.playerNo + 1, hits, diKind,
+                           v.status, prevStatus);
+                }
+            }
+            if (isGrabbed && state != kGrabbed)
+            {
+                clearAction(kGrabbed);
+            }
+            if (c.clatterEscape != kMashNone && isClatter && state != kClatter)
+            {
+                clearAction(kClatter);
+                playSlot = -1;
+            }
+            // Entering a techable slip (Slip 0x89 / Slip_Down 0x8A) without a
+            // damage hit (e.g. stepping onto a grounded banana): handle via
+            // kTechFall so Tech and Slip_Wait Get Up options both run.
+            if (isSlip && !slipTechStatus(prevStatus) && !newHit && state != kHit)
+            {
+                clearAction(kTechFall);
+                playSlot = -1;
+                techChosen = false;
+                techPressed = false;
+            }
+            // Put in tumble or down without a hit: tech and get up.
+            if (state == kIdle && v.hitlag == 0)
+            {
+                if (isAirTumble)
+                {
+                    state = kTechFall;
+                    techChosen = false;
+                }
+                else if (isDown)
+                {
+                    state = kDown;
                     downFrames = 0;
                     missWait = 0;
                 }
             }
-            else if (!tumbleStatus(v.status))
+
+            if (c.infiniteShields == kShieldsOn || (c.infiniteShields == kShieldsUntilHit && hits == 0))
             {
-                state = kAfter;
-            }
-            else
-            {
-                techInput(out, who);
-            }
-            break;
-        case kDown:
-            if (!downStatus(v.status))
-            {
-                actionable = 0;
-                revPicked = false;
-                state = kCounter;
-                counter(out, who);
-            }
-            else if (!held(out, who))
-            {
-                getupInput(out, who);
-            }
-            break;
-        case kCounter:
-            if (!v.air && downStatus(v.status))
-            {
-                // Missed tech while waiting out Counter Delay: run Get Up.
-                actionable = 0;
-                revPicked = false;
-                enterDown(out, who);
-            }
-            else
-            {
-                counter(out, who);
-                if (state == kCounter && v.air && tumbleStatus(v.status))
+                float health = c.shieldHealth;
+                setShieldHealth(f, health);
+                Fighter* nana = fighterOf(who.entryId, true);
+                if (nana != NULL && nana != f)
                 {
-                    techInput(out, who);
+                    setShieldHealth(nana, health);
                 }
             }
-            break;
-        case kAfter:
-            if (runPlay(out))
+            if (c.intangible == kIntangiblePassThrough)
             {
-                playingRec = true;
-                break;
+                setIntangible(f, 2);
             }
-            if (runScript(out))
+            noReactionOn(who, c.intangible == kIntangibleNoReaction);
+
+            // Active Tech Practice drivers (Solo Standby, Powershield projectiles,
+            // L-Cancel / Float-DJC targets) preempt Lab recovery, ledge, and counter
+            // behaviors while they claim the CPU.
+            if ((main::extraDrill(0, NULL) & 1u) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
             {
-                break;
-            }
-            // A press the game did not take is made again once the CPU can
-            // act, for up to kMaxWait; meanwhile the CPU is not free, so no
-            // recovery starts. Actions no status change shows (kEndsWithSteps)
-            // are done when their steps are.
-            if (pending != NULL)
-            {
-                bool shown = (pending->flags & kEndsWithSteps) || started();
-                if (shown || ++tries > kMaxWait)
-                {
-                    pending = NULL;
-                    if (q.state == kCueRunning)
-                    {
-                        q.state = shown ? kCueDone : kCueMissed;
-                    }
-                }
-                else
-                {
-                    if (canAct(v))
-                    {
-                        TM_LOG("cpu: P%d counter not taken (status %x), again, frame %u\n", who.playerNo + 1,
-                               v.status, frameOf(slot));
-                        startScript(pending->steps, true);
-                        runScript(out);
-                    }
-                    break;
-                }
-            }
-            if (q.state == kCueRunning)
-            {
-                q.state = kCueDone;
-            }
-            if (canAct(v) && !v.air)
-            {
-                enterIdle(out, who);
-            }
-            else if (v.air && tumbleStatus(v.status))
-            {
-                techInput(out, who);
-            }
-            else if (!v.air && downStatus(v.status))
-            {
-                // Missed tech after the counter action: run Get Up.
-                enterDown(out, who);
-            }
-            else if (!v.air && passiveStatus(v.status))
-            {
-                // Successful tech after an air counter also runs the ground counter.
-                state = kCounter;
-                actionable = 0;
-                revPicked = false;
-            }
-            break;
-            default:
                 state = kIdle;
                 break;
             }
-        }
-        if (!playingRec && playSlot < 0 && !q.hold)
-        {
-            applyAutoLCancel(out, c);
-        }
-        if ((out.buttons & kGuard) != 0 && (lastButtons(slot) & kGuard) == 0)
-        {
-            lastPress = now;
-        }
-        // A hit or a grab took the CPU out of the cue's action.
-        if (q.state == kCueRunning && state != kAfter)
-        {
-            q.state = kCueMissed;
-        }
+
+            // On-ledge reversal / getup option (ledge_logic.h): preempts Game AI /
+            // PPlusAI recovery only while hanging on the ledge or completing an
+            // on-stage getup. Once airborne after Drop or Jump, normal recovery /
+            // lab state resumes cleanly.
+            bool busyForLedge = (state == kHit && (v.hitstun > 0 || v.hitlag > 0)) || state == kGrabbed
+                                || state == kClatter || v.hitlag > 0 || q.state != kCueNone || q.hold;
+            if (stepLedge(out, who, c, busyForLedge))
+            {
+                break;
+            }
+
+            // Offstage / ledge recovery routing (Game AI, PPlusAI, or Off).
+            // Runs only after hitlag/hitstun, grabs, cues, and active counter
+            // scripts finish so DI/SDI and counter actions are never interrupted.
+            int recMode = c.recovery;
+            if (st.comboTrainer.enabled && st.comboTrainer.recoveryTrainer)
+            {
+                recMode = kRecoveryPPlusAi;
+            }
+            bool wallTechSoon = state == kTechFall && c.tech != kTechNone && isAirTumble
+                                && framesToWall(kTechLead, ecbLift()) >= 0;
+            bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
+                               || state == kDown || state == kCounter || wallTechSoon
+                               || v.status == game::kStatusCaptureThrown || isDown
+                               || (state == kTechFall && (isSlip || !v.air)) || q.state != kCueNone || q.hold
+                               || (state == kAfter && (script != NULL || pending != NULL || playSlot >= 0));
+            if (recMode != kRecoveryOff && !busyWithLab)
+            {
+                bool onCliff = cliffStatus(v.status);
+                float floorY = 0.0f;
+                bool hasFloor = !v.air || groundBetween(f, v.x, v.y + 4.0f, 0.0f, -kRayDown, floorY);
+                if (onCliff || (v.air && (!hasFloor || recovering)))
+                {
+                    if (canSpoofWallTech(onCliff, hasFloor, c, now, techFrom))
+                    {
+                        spoofWallTechTrigger(f);
+                    }
+                    if (recMode == kRecoveryPPlusAi && main::extraLoaded())
+                    {
+                        if (main::extraPPlusRecovery(who, v, f, out, prevBtns))
+                        {
+                            recovering = true;
+                            break;
+                        }
+                        recovering = false;
+                    }
+                    else
+                    {
+                        // Game AI (default, or PPlusAI fallback when extra is absent):
+                        // returning false unsilences the slot so Brawl/P+'s native AI
+                        // recovers and exits CliffWait cleanly.
+                        recovering = true;
+                        ret = false;
+                        break;
+                    }
+                }
+            }
+            if (recovering)
+            {
+                recovering = false;
+                main::extraPPlusRecoveryReset(slot);
+            }
+
+            // A cue that starts has this frame, whatever the state.
+            bool playingRec = false;
+            if (!cueNow(out, who, q))
+            {
+                const bool actable = canAct(v);
+                switch (state)
+                {
+                case kIdle:
+                    if (!main::extraScenarioCpuStep(who, v, f, out, prevBtns))
+                    {
+                        idle(out, who);
+                    }
+                    break;
+                case kShieldStun:
+                    if (v.air || !guardStatus(v.status))
+                    {
+                        enterIdle(out, who);
+                        break;
+                    }
+                    holdShield(out);
+                    if (actable)
+                    {
+                        if (c.shieldTiming == kShieldTimingFullMove
+                            && main::extraShieldHoldFullMove(who.playerNo, who.entryId, v, false))
+                        {
+                            break;
+                        }
+                        enterCounter(out, who);
+                    }
+                    break;
+                case kGrabbed:
+                    if (isGrabbed)
+                    {
+                        grabbed(out, c, prevBtns);
+                    }
+                    else if (v.status == game::kStatusCaptureCut || v.status == game::kStatusCaptureJump)
+                    {
+                        // released: the counter follows once actionable (release counts as a hit)
+                    }
+                    else if (prevStatus == game::kStatusCaptureCut || prevStatus == game::kStatusCaptureJump)
+                    {
+                        hits++;
+                        shieldKind = false;
+                        TM_LOG("cpu: P%d released from a grab (%x), hit %d, frame %u\n", who.playerNo + 1, prevStatus,
+                               hits, frameOf(slot));
+                        enterCounter(out, who);
+                    }
+                    else if (!newHit)
+                    {
+                        state = kAfter;
+                    }
+                    break;
+                case kClatter:
+                    if (c.clatterEscape != kMashNone && isClatter)
+                    {
+                        clatter(out, c, prevBtns);
+                    }
+                    else
+                    {
+                        enterIdle(out, who);
+                    }
+                    break;
+                case kHit:
+                    if (v.hitlag > 0)
+                    {
+                        out.buttons = trapPress ? kGuard : 0;
+                        trapPress = false;
+                        hitlag(out, c);
+                        if (isAirTumble || isSlip)
+                        {
+                            // P+ allows tech presses during hitlag (MoveDef/Misc.asm:714-806).
+                            techInput(out, who, false);
+                        }
+                        break;
+                    }
+                    afterHitlag++;
+                    if (afterHitlag <= kDiHold)
+                    {
+                        out.x = tdiX;
+                        out.y = tdiY;
+                    }
+                    if (isDown)
+                    {
+                        enterDown(out, who);
+                    }
+                    else if (isPassive)
+                    {
+                        state = kCounter;
+                    }
+                    else if (isSlip)
+                    {
+                        techInput(out, who, afterHitlag > kDiHold);
+                    }
+                    else if (actable || justOut())
+                    {
+                        state = kCounter;
+                        out.x = out.y = 0.0f;
+                        counter(out, who);
+                    }
+                    else if (isAirTumble)
+                    {
+                        techInput(out, who, afterHitlag > kDiHold);
+                    }
+                    break;
+                case kTechFall:
+                    if (isSlip)
+                    {
+                        techInput(out, who);
+                    }
+                    else if (!v.air)
+                    {
+                        if (isDown)
+                        {
+                            enterDown(out, who);
+                        }
+                        else
+                        {
+                            state = isPassive ? kCounter : kAfter;
+                            downFrames = 0;
+                            missWait = 0;
+                        }
+                    }
+                    else if (!isTumble)
+                    {
+                        state = kAfter;
+                    }
+                    else
+                    {
+                        techInput(out, who);
+                    }
+                    break;
+                case kDown:
+                    if (!isDown)
+                    {
+                        enterCounter(out, who);
+                    }
+                    else if (!held(out, who))
+                    {
+                        getupInput(out, who);
+                    }
+                    break;
+                case kCounter:
+                    if (!v.air && isDown)
+                    {
+                        // Missed tech while waiting out Counter Delay: run Get Up.
+                        actionable = 0;
+                        revPicked = false;
+                        enterDown(out, who);
+                    }
+                    else
+                    {
+                        counter(out, who);
+                        if (state == kCounter && isAirTumble)
+                        {
+                            techInput(out, who);
+                        }
+                    }
+                    break;
+                case kAfter:
+                    if (runPlay(out))
+                    {
+                        playingRec = true;
+                        break;
+                    }
+                    if (runScript(out))
+                    {
+                        break;
+                    }
+                    // A press the game did not take is made again once the CPU can
+                    // act, for up to kMaxWait; meanwhile the CPU is not free, so no
+                    // recovery starts. Actions no status change shows (kEndsWithSteps)
+                    // are done when their steps are.
+                    if (pending != NULL)
+                    {
+                        bool shown = (pending->flags & kEndsWithSteps) || started();
+                        if (shown || ++tries > kMaxWait)
+                        {
+                            pending = NULL;
+                            if (q.state == kCueRunning)
+                            {
+                                q.state = shown ? kCueDone : kCueMissed;
+                            }
+                        }
+                        else
+                        {
+                            if (actable)
+                            {
+                                TM_LOG("cpu: P%d counter not taken (status %x), again, frame %u\n", who.playerNo + 1,
+                                       v.status, frameOf(slot));
+                                startScript(pending->steps, true);
+                                runScript(out);
+                            }
+                            break;
+                        }
+                    }
+                    if (q.state == kCueRunning)
+                    {
+                        q.state = kCueDone;
+                    }
+                    if (actable && !v.air)
+                    {
+                        enterIdle(out, who);
+                    }
+                    else if (isAirTumble)
+                    {
+                        techInput(out, who);
+                    }
+                    else if (!v.air && isDown)
+                    {
+                        // Missed tech after the counter action: run Get Up.
+                        enterDown(out, who);
+                    }
+                    else if (!v.air && isPassive)
+                    {
+                        // Successful tech after an air counter also runs the ground counter.
+                        state = kCounter;
+                        actionable = 0;
+                        revPicked = false;
+                    }
+                    break;
+                default:
+                    state = kIdle;
+                    break;
+                }
+            }
+            if (!playingRec && playSlot < 0 && !q.hold)
+            {
+                applyAutoLCancel(out, c, prevBtns);
+            }
+            if ((out.buttons & kGuard) != 0 && (prevBtns & kGuard) == 0)
+            {
+                lastPress = now;
+            }
+            // A hit or a grab took the CPU out of the cue's action.
+            if (q.state == kCueRunning && state != kAfter)
+            {
+                q.state = kCueMissed;
+            }
+        } while (false);
 
         remember();
-        return true;
+        return ret;
     }
 
     // What a savestate keeps besides the brains: the random generator, the
@@ -1245,6 +1323,7 @@ namespace cpu {
             rebaseFrame(s_brains[i].techFrom, delta);
             Cue& q = s_aux->cues[i];
             rebaseCueFrames(q.state, q.frame, q.start, delta);
+            s_portChanged[i] = false;
             void* input = liveCpuInput(i);
             if (ctrlPort != 0 && input != NULL)
             {
@@ -1265,10 +1344,6 @@ namespace cpu {
                 {
                     applyControlledPort(i, sp, st, ctrlPort, input);
                 }
-                else
-                {
-                    s_portChanged[i] = false;
-                }
             }
             else if (c.portChanged[i])
             {
@@ -1276,10 +1351,6 @@ namespace cpu {
                 s_savedType[i] = c.savedType[i];
                 s_portChanged[i] = true;
                 restorePort(i, false);
-            }
-            else
-            {
-                s_portChanged[i] = false;
             }
         }
         game::trainingControllerSuppress(game::kControllerOwnerControlledBy, anyPortChanged());
@@ -1391,9 +1462,7 @@ namespace cpu {
                 s_aux = &s_heap->aux;
             }
         }
-        s_moving = false;
-        s_freezeRequest = false;
-        g_moveCpuLabel[0] = g_freezeCpuLabel[0] = '\0';
+        clearTools(true);
         for (int i = 0; i < kMaxSlots; i++)
         {
             s_portChanged[i] = false;
@@ -1413,8 +1482,7 @@ namespace cpu {
             s_brains[i].revAction = 0;
             s_brains[i].revDelay = 0;
             s_brains[i].reset();
-            s_aux->handed[i].frame = game::kNoFrame;
-            s_aux->playbackSeen[i].frame = game::kNoFrame;
+            clearAuxSlot(i);
         }
         memset(s_aux->cues, 0, sizeof(s_aux->cues));
         memset(&s_aux->cueTest, 0, sizeof(s_aux->cueTest));
@@ -1429,13 +1497,8 @@ namespace cpu {
 
     void optionsDetach()
     {
-        for (int i = 0; i < kMaxSlots; i++)
-        {
-            restorePort(i, false);
-        }
-        game::trainingControllerSuppress(game::kControllerOwnerControlledBy, false);
-        s_moving = false;
-        s_freezeRequest = false;
+        restoreAllPorts(true);
+        clearTools(false);
         if (s_heap != NULL)
         {
             free(s_heap);
@@ -1471,19 +1534,15 @@ namespace cpu {
                 s_brains[i].player = -1;
                 s_brains[i].noReaction = false;
             }
-            restorePort(i, false);
             if (s_aux != NULL)
             {
-                s_aux->handed[i].frame = game::kNoFrame;
-                s_aux->playbackSeen[i].frame = game::kNoFrame;
+                clearAuxSlot(i);
             }
         }
-        game::trainingControllerSuppress(game::kControllerOwnerControlledBy, false);
-        s_moving = false;
+        restoreAllPorts(true);
+        clearTools(true);
         s_mover.playerNo = -1;
         s_moveX = s_moveY = 0.0f;
-        s_freezeRequest = false;
-        g_moveCpuLabel[0] = g_freezeCpuLabel[0] = '\0';
         if (s_aux != NULL)
         {
             memset(s_aux->cues, 0, sizeof(s_aux->cues));
@@ -1525,8 +1584,7 @@ namespace cpu {
         }
         if (s_aux != NULL)
         {
-            s_aux->handed[playerNo].frame = game::kNoFrame;
-            s_aux->playbackSeen[playerNo].frame = game::kNoFrame;
+            clearAuxSlot(playerNo);
             memset(&s_aux->cues[playerNo], 0, sizeof(s_aux->cues[playerNo]));
         }
     }

@@ -2,6 +2,9 @@
 
 #include <types.h>
 
+#ifdef __MWERKS__
+#include "shared/game/stick.h"
+#endif
 #include "shared/math_util.h"
 
 // Pure host-testable CPU Dual-Stick SDI vector and per-hitlag-frame cadence
@@ -23,8 +26,11 @@ namespace cpu {
     const float kDualKeepAxis = 0.9165151f;
 
 #ifdef __MWERKS__
-#pragma dont_inline on
-#endif
+    inline float sdiSqrt(float v)
+    {
+        return v <= 0.0f ? 0.0f : game::stickRoot(v);
+    }
+#else
     inline float sdiSqrt(float v)
     {
         if (v <= 0.0f)
@@ -38,8 +44,6 @@ namespace cpu {
         }
         return r;
     }
-#ifdef __MWERKS__
-#pragma dont_inline reset
 #endif
 
     // One of 8 directions (0 for the centre); within 22.5 degrees of an axis
@@ -70,18 +74,9 @@ namespace cpu {
     //  3) crosses Brawl's +-0.35f axis flick threshold in BOTH transitions
     //     (primary -> secondary and secondary -> primary),
     //  4) avoids downward Y when grounded and primary is horizontal or upward.
-    inline void dualStickSecondaryVector(float primaryX, float primaryY, bool grounded, float awayDir, float& outX,
-                                         float& outY)
+    // Computes secondary vector from a pre-normalized primary unit vector (px, py).
+    inline void dualStickSecondaryUnit(float px, float py, bool grounded, float awayDir, float& outX, float& outY)
     {
-        float len = sdiSqrt(primaryX * primaryX + primaryY * primaryY);
-        if (len < 0.01f)
-        {
-            outX = 0.0f;
-            outY = 0.0f;
-            return;
-        }
-        float px = primaryX / len;
-        float py = primaryY / len;
         float ax = math::absf(px);
         float ay = math::absf(py);
         float sx = math::signf(px);
@@ -125,6 +120,19 @@ namespace cpu {
                 outY = -sy * kDualFlipAxis;
             }
         }
+    }
+
+    inline void dualStickSecondaryVector(float primaryX, float primaryY, bool grounded, float awayDir, float& outX,
+                                         float& outY)
+    {
+        float len = sdiSqrt(primaryX * primaryX + primaryY * primaryY);
+        if (len < 0.01f)
+        {
+            outX = 0.0f;
+            outY = 0.0f;
+            return;
+        }
+        dualStickSecondaryUnit(primaryX / len, primaryY / len, grounded, awayDir, outX, outY);
     }
 
     struct HitlagSdiInput {
@@ -176,14 +184,16 @@ namespace cpu {
         {
             return out;
         }
+        float px = in.sdiX / len;
+        float py = in.sdiY / len;
         if ((in.hitlagFrame & 1) == 0)
         {
-            out.x = in.sdiX / len;
-            out.y = in.sdiY / len;
+            out.x = px;
+            out.y = py;
         }
         else
         {
-            dualStickSecondaryVector(in.sdiX, in.sdiY, in.grounded, in.awayDir, out.x, out.y);
+            dualStickSecondaryUnit(px, py, in.grounded, in.awayDir, out.x, out.y);
         }
         out.consumedSdi = true;
         return out;
