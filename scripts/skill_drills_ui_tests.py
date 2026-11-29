@@ -259,7 +259,7 @@ class Runner:
         tail = log[log.rfind("] menu: attached"):]
         pages = re.findall(r"\] drills: page ([^\r\n]+)", tail)
         page_patterns = {
-            "Quick Start": r"(?:Training Lab|Combo Lab|Techchase|L-Cancel|Wavedash|Ledgedash)",
+            "All Modes": r"(?:Training Lab|Combo Lab|Techchase|Edgeguard|Shield Pressure|L-Cancel|Wavedash|Ledgedash|Powershield|Break the Targets!)",
             "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|Multi-Hit SDI|CC / ASDI-Down)",
             "Tech Practice": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield|RAR|DACUS|B-Reverse)",
             "Minigames & Tech": r"(?:Break the Targets!|Float / Hover|Snake C4 Recovery)",

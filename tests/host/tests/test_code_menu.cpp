@@ -244,7 +244,7 @@ TEST(code_menu, controls_row_placement_and_lab_reachability)
     {
         ui::menuStep(controlsMenu, st, down);
     }
-    CHECK_EQ(9, static_cast<int>(st.cursor[0])); // clamps on Menu Style (row 9)
+    CHECK_EQ(10, static_cast<int>(st.cursor[0])); // clamps on Reset Data (row 10)
 
     game::codeMenuMatchDetach();
 }

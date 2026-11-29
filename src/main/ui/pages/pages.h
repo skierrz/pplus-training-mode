@@ -46,6 +46,7 @@ namespace pages {
         P_REC_MANAGE,
         P_COLLISION,
         P_HUD_OVERLAYS,
+        P_RESET_DATA,
         P_COUNT
     };
     enum { kCategoryCount = 7 };
@@ -92,9 +93,11 @@ namespace pages {
     extern TM_PAGE_QUAL Page kRecManage;
     extern TM_PAGE_QUAL Page kCollision;
     extern TM_PAGE_QUAL Page kHudOverlays;
+    extern TM_PAGE_QUAL Page kResetData;
 
     void osdSyncSaveLabel();
     void osdApplyPreset();
+    void clearResetDataConfirm();
 
 #ifdef __MWERKS__
     struct RowSpec {

@@ -8,8 +8,8 @@ namespace tm {
 namespace ui {
 namespace pages {
     enum {
-        kPageStringsRawBytes = 10940,
-        kPageStringsCompBytes = 4197
+        kPageStringsRawBytes = 11008,
+        kPageStringsCompBytes = 4223
     };
 
     enum PageStrOff {
@@ -159,33 +159,33 @@ namespace pages {
         kPs_ctrl_kMenuButton = 9808,
         kPs_ctrl_kMenuStyle = 9825,
         kPs_ctrl_names = 9848,
-        kPs_thm_kOsdBgLabels = 9981,
-        kPs_thm_kOsdAlphaLabels = 10041,
-        kPs_thm_kMenuAccentLabels = 10085,
-        kPs_thm_kInfoBgLabels = 10134,
-        kPs_thm_kInfoAlphaLabels = 10194,
-        kPs_thm_kColorblindLabels = 10229,
-        kPs_thm_names = 10256,
-        kPs_alt_kPressed = 10340,
-        kPs_alt_names = 10347,
-        kPs_sm_kPlayer = 10479,
-        kPs_sm_kSlot = 10486,
-        kPs_sm_names = 10528,
-        kPs_sc_names = 10621,
-        kPs_ac_kLogic = 10678,
-        kPs_ac_names = 10697,
-        kPs_ld_names = 10791,
-        kPs_fmt_d = 10834,
-        kPs_fmt_pd = 10837,
-        kPs_fmt_df = 10841,
-        kPs_fmt_pdf = 10845,
-        kPs_fmt_pct = 10850,
-        kPs_rev_act = 10855,
-        kPs_rev_dly = 10869,
-        kPs_rev_wgt = 10882,
-        kPs_rec_save = 10896,
-        kPs_rec_restore = 10911,
-        kPs_pool_nothing = 10929
+        kPs_thm_kOsdBgLabels = 10049,
+        kPs_thm_kOsdAlphaLabels = 10109,
+        kPs_thm_kMenuAccentLabels = 10153,
+        kPs_thm_kInfoBgLabels = 10202,
+        kPs_thm_kInfoAlphaLabels = 10262,
+        kPs_thm_kColorblindLabels = 10297,
+        kPs_thm_names = 10324,
+        kPs_alt_kPressed = 10408,
+        kPs_alt_names = 10415,
+        kPs_sm_kPlayer = 10547,
+        kPs_sm_kSlot = 10554,
+        kPs_sm_names = 10596,
+        kPs_sc_names = 10689,
+        kPs_ac_kLogic = 10746,
+        kPs_ac_names = 10765,
+        kPs_ld_names = 10859,
+        kPs_fmt_d = 10902,
+        kPs_fmt_pd = 10905,
+        kPs_fmt_df = 10909,
+        kPs_fmt_pdf = 10913,
+        kPs_fmt_pct = 10918,
+        kPs_rev_act = 10923,
+        kPs_rev_dly = 10937,
+        kPs_rev_wgt = 10950,
+        kPs_rec_save = 10964,
+        kPs_rec_restore = 10979,
+        kPs_pool_nothing = 10997
     };
 
     void pageStringsAttach();

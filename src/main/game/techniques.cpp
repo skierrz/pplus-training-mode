@@ -228,10 +228,16 @@ namespace game {
         return s_net != NULL && i >= 0 && i < kMaxTracked && s_net->state[i].valid ? &s_net->state[i] : NULL;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const Ledgedash& lastLedgedash()
     {
         return s_net != NULL ? s_net->ledge : s_emptyLedge;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     const Ledgedash& lastLedgedashEvent()
     {

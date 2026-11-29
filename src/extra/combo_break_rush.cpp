@@ -43,6 +43,7 @@
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 
 namespace tm {
 namespace extra {
@@ -257,8 +258,7 @@ namespace extra {
         {
             if (net.sess == NULL || net.st.bestScore == 0u) return;
             u16 cap = net.st.bestScore > 65535u ? 65535u : static_cast<u16>(net.st.bestScore);
-            u16 m = drills::betterBest(kRushBestSlot, net.sess->best[kRushBestSlot], cap);
-            net.sess->best[kRushBestSlot] = m;
+            u16 m = drills::recordPerCharBest(net.sess, kRushBestSlot, drills::liveHumanGmKind(), cap);
             if (static_cast<u32>(m) > net.st.bestScore) net.st.bestScore = static_cast<u32>(m);
         }
 
@@ -526,7 +526,7 @@ namespace extra {
         s_net->sess = drills::sessionIn(main::services().settings());
         s_net->shapeOk = collShapeSupported() ? 1 : 0;
         s_net->debug.cmdMode = kRushCmdIdle;
-        u32 best = s_net->sess != NULL ? static_cast<u32>(s_net->sess->best[kRushBestSlot]) : 0u;
+        u32 best = static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()));
         u8 startMode = (s_net->sess != NULL && s_net->sess->drill == drills::kDrillComboBreakRush)
                            ? static_cast<u8>(kRushFree)
                            : static_cast<u8>(kRushOff);
@@ -566,12 +566,13 @@ namespace extra {
     void comboBreakRushSetActive(u8 mode)
     {
         if (s_net == NULL) return;
-        saveBest(*s_net);
-        u32 best = s_net->st.bestScore;
-        if (s_net->sess != NULL && static_cast<u32>(s_net->sess->best[kRushBestSlot]) > best)
+        if (s_net->st.mode != kRushOff)
         {
-            best = static_cast<u32>(s_net->sess->best[kRushBestSlot]);
+            saveBest(*s_net);
         }
+        u32 best = s_net->sess != NULL
+                       ? static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()))
+                       : s_net->st.bestScore;
         u8 clean = mode < kRushModeCount ? mode : static_cast<u8>(kRushOff);
         rushInit(s_net->st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
         if (clean != kRushOff)
@@ -612,10 +613,48 @@ namespace extra {
         return s_net != NULL && s_net->st.mode != kRushOff;
     }
 
+    void comboBreakRushPrepareSwap()
+    {
+        if (s_net != NULL && s_net->st.mode != kRushOff)
+        {
+            saveBest(*s_net);
+        }
+    }
+
+    void comboBreakRushOnFighterSwap()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        u32 newBest = static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()));
+        if (s_net->st.mode == kRushOff)
+        {
+            s_net->st.bestScore = newBest;
+            syncDebug(*s_net);
+            return;
+        }
+        u8 mode = s_net->st.mode;
+        rushInit(s_net->st, mode, newBest, game::frameCounter() ^ 0x9E3779B9u);
+        if (queryStageGeometry(s_net->geom, false, true)) s_net->geomReady = 1;
+        float fx, fy, flr;
+        primaryPos(fx, fy, flr);
+        for (int i = 0; i < kRushActiveSlots; i++)
+        {
+            rushSpawnOne(s_net->st, i, s_net->geom, fx, fy);
+        }
+        syncDebug(*s_net);
+    }
+
     void comboBreakRushFrame()
     {
         if (s_net == NULL) return;
         RushNet& net = *s_net;
+        if (net.sess != NULL && net.sess->resetBestsPending != 0u && net.st.bestScore > 0u
+            && drills::getPerCharBest(net.sess, kRushBestSlot, drills::liveHumanGmKind()) == 0u)
+        {
+            net.st.bestScore = 0u;
+        }
         u8 cmd = net.debug.cmdMode;
         if (cmd != kRushCmdIdle)
         {

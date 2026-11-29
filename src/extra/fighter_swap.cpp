@@ -11,10 +11,12 @@
 
 #include "extra/adaptive_cpu.h"
 #include "extra/character_rng.h"
+#include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
 #include "extra/di_display.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/fighter_swap_core.h"
 #include "extra/frame_data.h"
@@ -138,6 +140,7 @@ namespace extra {
             bool synced;
             bool swapInProgress;
             bool hadActiveScenario;
+            bool p1Swapped;
         };
 
         FighterSwapNet* s_net = NULL;
@@ -479,6 +482,7 @@ namespace extra {
         if (!match.running || !match.training)
         {
             net.swapInProgress = false;
+            net.p1Swapped = false;
             net.debug.inProgress = 0;
             return;
         }
@@ -538,6 +542,12 @@ namespace extra {
                     net.hadActiveScenario = false;
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu);
                 }
+                if (net.p1Swapped)
+                {
+                    net.p1Swapped = false;
+                    drillHudOnFighterSwap();
+                    comboBreakRushOnFighterSwap();
+                }
             }
         }
         else
@@ -548,6 +558,7 @@ namespace extra {
                 net.swapInProgress = false;
                 net.debug.inProgress = 0;
                 net.hadActiveScenario = false;
+                net.p1Swapped = false;
                 memset(net.pending, 0, sizeof(net.pending));
                 TM_LOG("swap: wait timed out after %u frames\n", net.waitFrames);
             }
@@ -710,6 +721,8 @@ namespace extra {
             net.savedScenarioMenu = *curScen;
         }
         scenarioPresetsPrepareSwap();
+        drillHudPrepareSwap();
+        comboBreakRushPrepareSwap();
         record::prepareSwap();
         savestate::resetForSwap();
         cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
@@ -787,6 +800,7 @@ namespace extra {
                    targetCostumes[p], targetColorFiles[p], targetIcons[p]);
         }
 
+        net.p1Swapped = (p1Slot >= 0 && wantChange[p1Slot]);
         net.swapInProgress = true;
         net.settleFrames = 0;
         net.waitFrames = 0;

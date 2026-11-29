@@ -10,11 +10,13 @@
 #include <gf/gf_scene.h>
 #include <gm/gm_global.h>
 
+#include "main/storage/file_io.h"
 #include "menu/game/training.h"
 #include "menu/session.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/select_rules.h"
 
 // Bit n set: the coin of player area n can't be picked up (read by lockHook).
@@ -287,6 +289,160 @@ namespace select {
         blr
     }
 
+    // ---- native Training CSS silver pill (MenSelchrRec_TopN) ------------
+    //
+    // In sora_menu_sel_char (RSBE01 rev 2, P+ 3.2.1):
+    //  - task + 0x3FC: MuObject* silver pill capsule (baked "Max Combos" label texture)
+    //  - task + 0x5C4: MuMsg* pill text object (slot 5 = Training numeric value)
+    //  - 0x800B6E08: MuObject::setObjScale(MuObject*, const Vec3f*)
+    //  - 0x800B9230: MuMsg::printf(msg, slot, fmt, ...)
+    //  - 0x8068DC04: hover update call to 0x806927A0(task, slot=5, score, fmt)
+    //  - 0x8068DC14: empty/Random hover call to 0x80692C48(task, slot=5)
+    enum {
+        kTaskPillObj = 0x3FC,
+        kTaskPillMsg = 0x5C4,
+        kObjScnMdl = 0x10,
+        kAreaHoverIcon = 0x1B8,
+        kPillValueSlot = 5
+    };
+
+    struct PillVec3 {
+        float x, y, z;
+    };
+
+    typedef void (*SetObjScaleFn)(void* muObj, const PillVec3* scl);
+    typedef void (*MuMsgPrintfFn)(void* muMsg, u32 slot, const char* fmt, ...);
+    typedef void (*PillScoreFn)(u8* task, u32 slot, u32 val, u32 fmt);
+    typedef void (*PillClearFn)(u8* task, u32 slot);
+
+    static const u32 kSetObjScale = 0x800B6E08;
+    static const u32 kMuMsgPrintf = 0x800B9230;
+    static const u32 kPillScoreOrig = 0x806927A0;
+    static const u32 kPillClearOrig = 0x80692C48;
+
+    static Patch s_pillScore = {"pill score", 0x8068DC04, 0x48004B9D, 0x7FE4FB78, 0x8068DC00, false, 0};
+    static Patch s_pillClear = {"pill clear", 0x8068DC14, 0x48005035, 0x7FE4FB78, 0x8068DC10, false, 0};
+
+    static s8 s_pillVis = -1; // -1 unknown, 0 native hidden, 1 native visible
+    static u8 s_pillDrill = 0xFF;
+    static u8 s_pillScen = 0xFF;
+    static int s_pillIcon = -2;
+    static u16 s_pillVal = 0xFFFF;
+    static bool s_pillDirty = true;
+    static bool s_customPillActive = false;
+    static const char* s_customPillLabel = "";
+    static bool s_customPillHasVal = false;
+    static u16 s_customPillVal = 0;
+
+    static u32 codeAt(u32 at);
+    static u8* areaAt(u8* task, int i);
+
+    static bool pillCallsFound()
+    {
+        return codeAt(kSetObjScale) == 0x9421FFF0u && codeAt(kSetObjScale + 4) == 0x7C0802A6u
+            && codeAt(kMuMsgPrintf) == 0x9421FF80u && codeAt(kMuMsgPrintf + 4) == 0x7C0802A6u;
+    }
+
+    static void setPillNativeVisible(void* pillObj, bool show)
+    {
+        if (!isRam(pillObj) || !isRam(reinterpret_cast<void*>(game::wordAt(pillObj, kObjScnMdl))))
+        {
+            return;
+        }
+        float v = show ? 1.0f : 0.0f;
+        PillVec3 scl = {v, v, v};
+        reinterpret_cast<SetObjScaleFn>(kSetObjScale)(pillObj, &scl);
+    }
+
+#pragma dont_inline on
+    static void applyPill(u8* task, bool force)
+    {
+        if (!isRam(task) || !pillCallsFound())
+        {
+            s_customPillActive = false;
+            return;
+        }
+        void* pillObj = reinterpret_cast<void*>(game::wordAt(task, kTaskPillObj));
+        void* pillMsg = reinterpret_cast<void*>(game::wordAt(task, kTaskPillMsg));
+        if (!isRam(pillObj) || !isRam(pillMsg))
+        {
+            s_customPillActive = false;
+            return;
+        }
+        const drills::Session& sess = session();
+        drills::CssPillMode mode = drills::cssPillModeFor(sess.drill, sess.pendingScenario);
+        u8* area0 = areaAt(task, 0);
+        int icon = area0 != NULL ? static_cast<int>(game::wordAt(area0, kAreaHoverIcon)) : -1;
+        int gmKind = drills::cssIconToGmKind(icon);
+        u16 val = (mode.visible && gmKind >= 0) ? drills::getPerCharBest(&sess, mode.slot, gmKind) : 0u;
+        bool wantNative = mode.visible && mode.slot == drills::kBestSlotMaxCombo;
+        bool wantCustom = mode.visible && mode.slot != drills::kBestSlotMaxCombo;
+        if (!force && !s_pillDirty && s_pillDrill == sess.drill && s_pillScen == sess.pendingScenario
+            && s_pillIcon == icon && s_pillVal == val && s_pillVis == (wantNative ? 1 : 0))
+        {
+            return;
+        }
+        MuMsgPrintfFn mprintf = reinterpret_cast<MuMsgPrintfFn>(kMuMsgPrintf);
+        if (wantNative)
+        {
+            if (s_pillVis != 1)
+            {
+                setPillNativeVisible(pillObj, true);
+                s_pillVis = 1;
+            }
+            if (gmKind >= 0)
+            {
+                mprintf(pillMsg, kPillValueSlot, "%u", static_cast<unsigned>(val));
+            }
+            else
+            {
+                mprintf(pillMsg, kPillValueSlot, "");
+            }
+            s_customPillActive = false;
+        }
+        else
+        {
+            mprintf(pillMsg, kPillValueSlot, "");
+            if (s_pillVis != 0)
+            {
+                setPillNativeVisible(pillObj, false);
+                s_pillVis = 0;
+            }
+            s_customPillActive = wantCustom;
+            s_customPillLabel = wantCustom ? mode.label : "";
+            s_customPillHasVal = wantCustom && gmKind >= 0;
+            s_customPillVal = val;
+        }
+        s_pillDrill = sess.drill;
+        s_pillScen = sess.pendingScenario;
+        s_pillIcon = icon;
+        s_pillVal = val;
+        s_pillDirty = false;
+    }
+#pragma dont_inline reset
+
+    extern "C" void tmSelectPillScore(u8* task, u32 slot, u32 val, u32 fmt)
+    {
+        if (slot == kPillValueSlot)
+        {
+            s_pillDirty = true;
+            applyPill(task, true);
+            return;
+        }
+        reinterpret_cast<PillScoreFn>(kPillScoreOrig)(task, slot, val, fmt);
+    }
+
+    extern "C" void tmSelectPillClear(u8* task, u32 slot)
+    {
+        if (slot == kPillValueSlot)
+        {
+            s_pillDirty = true;
+            applyPill(task, true);
+            return;
+        }
+        reinterpret_cast<PillClearFn>(kPillClearOrig)(task, slot);
+    }
+
     static const SelectRule* s_built = NULL; // the rule the select was built with
     static bool s_reopening = false;
 
@@ -525,6 +681,23 @@ namespace select {
         return drill != drills::kDrillNone ? drill : static_cast<int>(session().drill);
     }
 
+    static void installPillHooks()
+    {
+        s_pillVis = -1;
+        s_pillDrill = 0xFF;
+        s_pillScen = 0xFF;
+        s_pillIcon = -2;
+        s_pillVal = 0xFFFF;
+        s_pillDirty = true;
+        s_customPillActive = false;
+        if (!pillCallsFound())
+        {
+            return;
+        }
+        putCall(s_pillScore, reinterpret_cast<void (*)()>(tmSelectPillScore));
+        putCall(s_pillClear, reinterpret_cast<void (*)()>(tmSelectPillClear));
+    }
+
     void attach(int drill)
     {
         s_reopening = false;
@@ -534,6 +707,7 @@ namespace select {
         {
             s_dark[i] = false;
         }
+        installPillHooks();
         int activeDrill = effectiveDrill(drill);
         s_built = drills::selectRuleOf(activeDrill);
         const SelectRule* r = s_built;
@@ -649,7 +823,7 @@ namespace select {
         u32 control;
         u32 ambient;
     };
-    static Saved s_saved[kRosterMax][kMaterials];
+    static Saved* s_saved = NULL;
 
     static bool tintCallsFound()
     {
@@ -660,6 +834,19 @@ namespace select {
     // Darkens or restores the model of icon slot `slot`.
     static void tint(u8* task, u32 slot, bool dark)
     {
+        if (s_saved == NULL)
+        {
+            if (!dark)
+            {
+                return;
+            }
+            s_saved = reinterpret_cast<Saved*>(
+                storage::allocWriteBuffer(static_cast<u32>(sizeof(Saved) * kRosterMax * kMaterials)));
+            if (s_saved == NULL)
+            {
+                return;
+            }
+        }
         void* object = reinterpret_cast<void*>(game::wordAt(task, kTaskIcons + 4 * slot));
         void* model = isRam(object) ? reinterpret_cast<void*>(game::wordAt(object, kObjectModel)) : NULL;
         if (!isRam(model))
@@ -678,7 +865,7 @@ namespace select {
             }
             u32* control = reinterpret_cast<u32*>(chan + kChanControl);
             u32* ambient = reinterpret_cast<u32*>(chan + kChanAmbient);
-            Saved& saved = s_saved[slot][m];
+            Saved& saved = s_saved[slot * kMaterials + m];
             if (dark)
             {
                 if (!s_dark[slot])
@@ -717,12 +904,25 @@ namespace select {
         return isRam(area) ? area : NULL;
     }
 
+    void refreshPill()
+    {
+        s_pillDirty = true;
+    }
+
+    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal)
+    {
+        if (!s_customPillActive)
+        {
+            return false;
+        }
+        outLabel = s_customPillLabel;
+        outHasVal = s_customPillHasVal;
+        outVal = s_customPillVal;
+        return true;
+    }
+
     void update()
     {
-        if (!s_hover.on || !tintCallsFound())
-        {
-            return;
-        }
         gfSceneManager* m = gfSceneManager::getInstance();
         if (!isRam(m) || !isRam(m->m_currentScene) || !training::selectRunning())
         {
@@ -730,6 +930,11 @@ namespace select {
         }
         u8* task = reinterpret_cast<u8*>(game::wordAt(m->m_currentScene, kSceneTask));
         if (!isRam(task))
+        {
+            return;
+        }
+        applyPill(task, false);
+        if (!s_hover.on || !tintCallsFound())
         {
             return;
         }
@@ -757,6 +962,9 @@ namespace select {
 
     void detach(bool toStageSelect)
     {
+        undo(s_pillScore);
+        undo(s_pillClear);
+        s_customPillActive = false;
         undo(s_oneArea);
         undo(s_lock);
         undo(s_recall);
@@ -772,6 +980,9 @@ namespace select {
         }
         s_built = NULL;
         s_reopening = false;
+        u8* savedBuf = reinterpret_cast<u8*>(s_saved);
+        storage::freeWriteBuffer(savedBuf, storage::kOk);
+        s_saved = NULL;
     }
 
     bool needsRebuild(int drill)

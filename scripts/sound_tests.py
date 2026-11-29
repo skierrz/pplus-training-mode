@@ -125,9 +125,9 @@ def run(emu, s, state):
     s.expect("menu", "launcher: R to Minigames & Tech page", lambda: press(["R"]), [MOVE])
     if DT.last_page(emu) != "Minigames & Tech":
         raise SoundError(f"expected Minigames & Tech after R, got {DT.last_page(emu)!r}")
-    s.expect("menu", "launcher: R wraps to Quick Start page", lambda: press(["R"]), [MOVE])
-    if DT.last_page(emu) != "Quick Start":
-        raise SoundError(f"expected Quick Start after R wrap, got {DT.last_page(emu)!r}")
+    s.expect("menu", "launcher: R wraps to All Modes page", lambda: press(["R"]), [MOVE])
+    if DT.last_page(emu) != "All Modes":
+        raise SoundError(f"expected All Modes after R wrap, got {DT.last_page(emu)!r}")
 
     s.expect("menu", "launcher: Y opens Quick Setup", lambda: press(["Y"]), [CONFIRM])
     s.expect("menu", "Quick Setup: B returns to launcher", lambda: press(["B"]), [MOVE])

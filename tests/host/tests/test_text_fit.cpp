@@ -1277,14 +1277,14 @@ TEST(text_fit, drill_list)
             CHECK(hintSeen[h]);
         }
 
-        // Also check Y: Quick Setup (and All OSDs sub-view) fits cleanly inside 5% CRT safe area across all 4 controller types.
+        // Also check Y: Quick Setup (All OSDs + Reset Data sub-views) fits cleanly inside 5% CRT safe area across all 4 controller types.
         static const u32 kOsdCtrlTypes[4] = {gfPadType::GCC, gfPadType::WII_CLASSIC, gfPadType::WIIMOTE,
                                              gfPadType::NUNCHUK};
         for (int ct = 0; ct < 4; ct++)
         {
             const game::PadMap& pmap = game::padMap(kOsdCtrlTypes[ct]);
             menu::osdQuick::open(0, kOsdCtrlTypes[ct]);
-            for (int view = 0; view < 5; view++)
+            for (int view = 0; view < 6; view++)
             {
                 if (view == 1)
                 {
@@ -1312,9 +1312,9 @@ TEST(text_fit, drill_list)
                 }
                 else if (view == 2)
                 {
-                    // Navigate down to row 7 (All OSDs) and open sub-view.
+                    // Navigate down to row 8 (All OSDs) and open sub-view.
                     menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
-                    for (int s = 0; s < 4; s++)
+                    for (int s = 0; s < 5; s++)
                     {
                         in.held = pmap.down;
                         menu::osdQuick::step(0, in);
@@ -1348,10 +1348,27 @@ TEST(text_fit, drill_list)
                         menu::osdQuick::step(0, in);
                     }
                 }
+                else if (view == 5)
+                {
+                    // Back to main (row 8), step down to row 9 (Reset Data), open sub-view, and arm confirm.
+                    menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
+                    in.pressed = pmap.back;
+                    menu::osdQuick::step(0, in);
+                    in.pressed = 0;
+                    in.held = pmap.down;
+                    menu::osdQuick::step(0, in);
+                    in.held = 0;
+                    menu::osdQuick::step(0, in);
+                    in.pressed = pmap.confirm;
+                    menu::osdQuick::step(0, in);
+                    // Arm row 0 ("A: Confirm" / "2: Confirm") to verify pill + footer text fit.
+                    in.pressed = pmap.confirm;
+                    menu::osdQuick::step(0, in);
+                }
                 canvas::clear();
                 menu::osdQuick::draw();
                 CHECK(canvas::runs() >= 8);
-                CHECK(runOf(view <= 1 ? "Quick Setup" : "All OSDs") != NULL);
+                CHECK(runOf(view <= 1 ? "Quick Setup" : (view == 5 ? "Reset Data" : "All OSDs")) != NULL);
                 for (int k = 0; k < canvas::runs(); k++)
                 {
                     const canvas::Run& run = canvas::run(k);
