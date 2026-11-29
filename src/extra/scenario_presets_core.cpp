@@ -206,6 +206,7 @@ namespace extra {
                 s.cpu.percent = st.snapshotCpuPercent;
                 s.cpu.lockPercent = st.snapshotLockCpuPercent;
                 s.osd.grabBreakout = st.snapshotGrabBreakoutOsd;
+                s.general.comboCounter = st.snapshotComboCounter;
                 memcpy(&s.techInvis, &st.snapshotTechInvis, sizeof(s.techInvis));
             }
             else
@@ -218,6 +219,7 @@ namespace extra {
                 st.snapshotCpuPercent = s.cpu.percent;
                 st.snapshotLockCpuPercent = s.cpu.lockPercent;
                 st.snapshotGrabBreakoutOsd = s.osd.grabBreakout;
+                st.snapshotComboCounter = s.general.comboCounter;
                 memcpy(&st.snapshotTechInvis, &s.techInvis, sizeof(s.techInvis));
             }
         }
@@ -259,6 +261,7 @@ namespace extra {
                 {
                     comboCfg.enabledMeters = main::kMeterHitstun | main::kMeterDi;
                 }
+                s.general.comboCounter = 1;
                 cpuOpts.tdi = cpu::kTdiRandom;
                 cpuOpts.recovery = cpu::kRecoveryPPlusAi;
                 cpuOpts.tech = cpu::kTechRandom;

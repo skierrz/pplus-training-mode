@@ -45,6 +45,9 @@ namespace game {
 
 namespace {
     static tm::game::Body s_testBody;
+    static tm::game::Body s_testP2Body;
+    static Fighter* s_testP2Fighter = NULL;
+    static float s_testDamage[4];
     static s32 s_testLedgeGrabs = 1;
     static void* s_testNetBuf = NULL;
 
@@ -67,10 +70,15 @@ namespace {
         s_testNetBuf = NULL;
     }
 
-    static bool galint_readBody(Fighter*, tm::game::Body& out)
+    static bool galint_readBody(Fighter* f, tm::game::Body& out)
     {
-        out = s_testBody;
+        out = (f != NULL && f == s_testP2Fighter) ? s_testP2Body : s_testBody;
         return true;
+    }
+
+    static float galint_damage(const tm::game::FighterRef& ref)
+    {
+        return (ref.playerNo >= 0 && ref.playerNo < 4) ? s_testDamage[ref.playerNo] : 0.0f;
     }
 
     static s32 galint_instanceInt(const soModuleEnumeration*, u32 index)
@@ -86,6 +94,7 @@ namespace {
 #define tracked(i) tracker_under_test_tracked(i)
 #define readBody galint_readBody
 #define instanceInt galint_instanceInt
+#define damage galint_damage
 #define allocNetworkZero galint_allocNetworkZero
 #define freeNetworkSlot galint_freeNetworkSlot
 #define techniquesAttach galint_techniquesAttach
@@ -95,7 +104,11 @@ namespace {
 #define techniqueState galint_techniqueState
 #define lastLedgedash galint_lastLedgedash
 #define lastLedgedashEvent galint_lastLedgedashEvent
+#define comboDisplayCount galint_comboDisplayCount
+#define resetComboDisplay galint_resetComboDisplay
 #include "main/game/techniques.cpp"
+#undef resetComboDisplay
+#undef comboDisplayCount
 #undef lastLedgedashEvent
 #undef lastLedgedash
 #undef techniqueState
@@ -105,6 +118,7 @@ namespace {
 #undef techniquesAttach
 #undef freeNetworkSlot
 #undef allocNetworkZero
+#undef damage
 #undef instanceInt
 #undef readBody
 #undef tracked
@@ -162,6 +176,9 @@ namespace {
     static TestUnit setupWorld()
     {
         memset(&s_testBody, 0, sizeof(s_testBody));
+        memset(&s_testP2Body, 0, sizeof(s_testP2Body));
+        s_testP2Fighter = NULL;
+        memset(s_testDamage, 0, sizeof(s_testDamage));
         s_testLedgeGrabs = 1;
         memset(&s_sinkLog, 0, sizeof(s_sinkLog));
 
@@ -292,6 +309,42 @@ namespace {
         // Advance tracker frame counter as the next step's pad hook does.
         game::trackerStep(true);
         return t;
+    }
+
+    static TestUnit addSecondUnit()
+    {
+        host::fakes::FakeFighter& ff2 = host::fakes::addFighter();
+        TestUnit u;
+        u.ff = &ff2;
+        u.fighter = ff2.fighter;
+        u.fighter->m_taskId = 502;
+        u.eventMod = host::mem::make<soEventManageModuleImpl>();
+        u.eventMod->m_manageID = 11;
+        ff2.modules->m_eventManageModule = u.eventMod;
+        ff2.modules->m_collisionAttackModule = host::mem::make<soCollisionAttackModuleImpl>();
+        u.eventMgr = host::mem::make<soEventManager>();
+        u.eventMgr->reset();
+        u.manageId = 11;
+        soEventSystem::getInstance()->registerManager(11, u.eventMgr);
+
+        soStatusEventObserver* fs2 = static_cast<soStatusEventObserver*>(u.fighter);
+        soAnimCmdEventObserver* fa2 = static_cast<soAnimCmdEventObserver*>(static_cast<StageObject*>(u.fighter));
+        fs2->m_unitID = 4;
+        fs2->addObserver(11, -1);
+        fa2->m_unitID = 5;
+        fa2->addObserver(11, 0);
+
+        ftEntry* e2 = host::mem::make<ftEntry>();
+        e2->m_entryId = 0x20001;
+        e2->m_playerNo = 1;
+        e2->m_activeInstanceIndex = 0;
+        e2->m_instances[0].m_fighter = u.fighter;
+        e2->m_owner = host::mem::make<ftOwner>();
+        g_ftEntryManager->setSlot(1, e2);
+
+        s_testP2Fighter = u.fighter;
+        game::trackerStep(true);
+        return u;
     }
 }
 
@@ -818,6 +871,308 @@ TEST(galint_waveland, wavedash_rejects_platform_waveland_high_air_and_upward_ang
     finishAndStep(NULL);
     CHECK_EQ(1, s_sinkLog.wavedashCount);
     CHECK_EQ(1, static_cast<int>(s_sinkLog.lastWavedash.frame));
+
+    teardownWorld();
+}
+
+TEST(galint_waveland, combo_continues_through_vulnerable_states_and_emits_finish_on_break)
+{
+    TestUnit p1 = setupWorld();
+    TestUnit p2 = addSecondUnit();
+
+    // Baseline frame at 0%.
+    s_testDamage[0] = 0.0f;
+    finishAndStep(NULL);
+
+    // Hit 1: P2 sends P1 into DamageFly (0x45), 10%.
+    s_testDamage[0] = 10.0f;
+    p1.ff->hitstun = 10;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, 0x45, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(0, s_sinkLog.comboCount);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    // Missed tech (Down 0x4A -> DownWait 0x4D), even with ground action groups
+    // enabled (actionable == 1) and hitstun == 0: combo continues without breaking.
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, 0x45, 0x4A, Situation_Ground);
+    finishAndStep(NULL);
+    p1.ff->statusModule->m_groups = 1u << game::kGroupGroundAttack;
+    fireStatusChange(p1, 0x4A, 0x4D, Situation_Ground);
+    const game::Tracked* t = finishAndStep(NULL);
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK_EQ(0, s_sinkLog.comboCount);
+
+    // Hit 2: DownDamage (0x54) -> DamageFly (0x45), 20% -> live 2-hit combo.
+    s_testDamage[0] = 20.0f;
+    p1.ff->hitstun = 12;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, 0x4D, game::kStatusDownDamage, Situation_Ground);
+    fireStatusChange(p1, game::kStatusDownDamage, 0x45, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(20, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(1, static_cast<int>(s_sinkLog.lastCombo.player));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    // Tech roll (PassiveFb 0x61) and slow getup (DownStand 0x51) stay vulnerable.
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 1u << game::kGroupGroundAttack;
+    fireStatusChange(p1, 0x45, 0x61, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+    fireStatusChange(p1, 0x61, 0x51, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+
+    // Grab -> pummel -> throw inside active combo: pummel adds damage without
+    // incrementing hit count; throw launch increments to 3 hits with total %.
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, 0x51, 0x3D, Situation_Ground); // CapturePulled
+    finishAndStep(NULL);
+    s_testDamage[0] = 23.0f;
+    fireStatusChange(p2, game::kStatusWait, 0x3A, Situation_Ground); // Catch_Attack
+    fireStatusChange(p1, 0x3D, 0x3F, Situation_Ground);              // CaptureDamage
+    finishAndStep(NULL);
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+    CHECK_EQ(1, s_sinkLog.comboCount);
+
+    fireStatusChange(p2, 0x3A, game::kStatusThrow, Situation_Ground);
+    fireStatusChange(p1, 0x3F, 0x42, Situation_Ground); // CaptureThrown
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+
+    s_testDamage[0] = 31.0f;
+    p1.ff->hitstun = 14;
+    fireStatusChange(p1, 0x42, 0x45, Situation_Air); // DamageFly from throw
+    finishAndStep(NULL);
+    CHECK_EQ(2, s_sinkLog.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(3, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(31, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(3, game::galint_comboDisplayCount(1));
+
+    // Defender escapes to Wait (actionable outside vulnerable states): emits
+    // exactly one final kTechCombo with flag == 1, and holds comboDisplay at 3.
+    p1.ff->hitstun = 0;
+    fireStatusChange(p1, 0x45, game::kStatusWait, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(3, s_sinkLog.comboCount);
+    CHECK_EQ(1, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(3, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(31, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(3, game::galint_comboDisplayCount(1));
+
+    // Staying in Wait must not re-emit finished combo.
+    finishAndStep(NULL);
+    CHECK_EQ(3, s_sinkLog.comboCount);
+
+    // Grab started outside an active combo captures pre-grab damage (31%) so
+    // pummels + throw + follow-up damage (57% - 31% = 26%) is preserved, and
+    // KO (kStatusDead) emits flag == 1 cleanly.
+    fireStatusChange(p2, game::kStatusThrow, game::kStatusCatch, Situation_Ground);
+    fireStatusChange(p1, game::kStatusWait, 0x3D, Situation_Ground);
+    finishAndStep(NULL);
+    s_testDamage[0] = 34.0f;
+    fireStatusChange(p1, 0x3D, 0x3F, Situation_Ground);
+    finishAndStep(NULL);
+    s_testDamage[0] = 37.0f;
+    fireStatusChange(p1, 0x3F, 0x3F, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(3, game::galint_comboDisplayCount(1)); // still holds prior 3 until throw connects
+
+    fireStatusChange(p2, game::kStatusCatch, game::kStatusThrow, Situation_Ground);
+    fireStatusChange(p1, 0x3F, 0x42, Situation_Ground);
+    finishAndStep(NULL);
+    s_testDamage[0] = 45.0f;
+    p1.ff->hitstun = 15;
+    fireStatusChange(p1, 0x42, 0x45, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+    CHECK_EQ(3, s_sinkLog.comboCount);
+
+    s_testDamage[0] = 57.0f;
+    p1.ff->hitstun = 20;
+    fireStatusChange(p1, 0x45, 0x45, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(4, s_sinkLog.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(26, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    // Defender dies (kStatusDead 0xBD): breaks active combo with flag == 1 and holds display.
+    fireStatusChange(p1, 0x45, game::kStatusDead, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(5, s_sinkLog.comboCount);
+    CHECK_EQ(1, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(26, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    teardownWorld();
+}
+
+TEST(galint_waveland, combo_dedups_multihit_move_and_counts_distinct_motions_and_recasts)
+{
+    TestUnit p1 = setupWorld();
+    TestUnit p2 = addSecondUnit();
+    soCollisionAttackModuleImpl* p2Atk =
+        static_cast<soCollisionAttackModuleImpl*>(p2.ff->modules->m_collisionAttackModule);
+
+    s_testDamage[0] = 0.0f;
+    finishAndStep(NULL);
+
+    // Multi-hit AttackAir (same status, statusStart, motionKind = 0x45) with
+    // attackActive = 1 (kByInflict): 3 hits of one aerial stay at hit count 1
+    // while accumulating total damage to 12%.
+    s_testP2Body.motionKind = 0x45;
+    p2Atk->m_isInflict = 1;
+    fireStatusChange(p2, game::kStatusJump, game::kStatusAttackAirFirst, Situation_Air);
+    s_testDamage[0] = 4.0f;
+    p1.ff->hitstun = 10;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    const game::Tracked* t = finishAndStep(NULL);
+    CHECK_EQ(static_cast<int>(game::kByInflict), static_cast<int>(t->lastReceived.how));
+    CHECK_EQ(0, s_sinkLog.comboCount);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    p2Atk->m_isInflict = 1;
+    s_testDamage[0] = 8.0f;
+    p1.ff->hitstun = 10;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(0, s_sinkLog.comboCount);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    p2Atk->m_isInflict = 1;
+    s_testDamage[0] = 12.0f;
+    p1.ff->hitstun = 12;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(0, s_sinkLog.comboCount);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    // Recasting a new aerial (statusStart changes) increments hit count to 2;
+    // a 2nd multi-hit of that aerial stays at 2 hits while updating total damage to 25%.
+    p2Atk->m_isInflict = 0;
+    fireStatusChange(p2, game::kStatusAttackAirFirst, game::kStatusLanding, Situation_Ground);
+    p1.ff->hitstun = 11;
+    finishAndStep(NULL);
+
+    p2Atk->m_isInflict = 1;
+    s_testP2Body.motionKind = 0x45;
+    fireStatusChange(p2, game::kStatusLanding, game::kStatusAttackAirFirst, Situation_Air);
+    s_testDamage[0] = 18.0f;
+    p1.ff->hitstun = 14;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(18, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    p2Atk->m_isInflict = 1;
+    s_testDamage[0] = 25.0f;
+    p1.ff->hitstun = 14;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(2, s_sinkLog.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(25, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    // Distinct motionKind within the same Attack status & statusStart (jab 1 -> jab 2)
+    // increments hit count (also verifying two-pass fresh attacker body read from slot 1).
+    p2Atk->m_isInflict = 1;
+    s_testP2Body.motionKind = 0x2A;
+    fireStatusChange(p2, game::kStatusAttackAirFirst, game::kStatusAttack, Situation_Ground);
+    s_testDamage[0] = 28.0f;
+    p1.ff->hitstun = 10;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(3, s_sinkLog.comboCount);
+    CHECK_EQ(3, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(28, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(3, game::galint_comboDisplayCount(1));
+
+    p2Atk->m_isInflict = 1;
+    s_testP2Body.motionKind = 0x2B;
+    s_testDamage[0] = 32.0f;
+    p1.ff->hitstun = 10;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(4, s_sinkLog.comboCount);
+    CHECK_EQ(4, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(32, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(4, game::galint_comboDisplayCount(1));
+
+    teardownWorld();
+}
+
+TEST(galint_waveland, combo_display_count_holds_resets_on_new_combo_and_clears_on_reset)
+{
+    TestUnit p1 = setupWorld();
+    addSecondUnit();
+
+    CHECK_EQ(0, game::galint_comboDisplayCount(-1));
+    CHECK_EQ(0, game::galint_comboDisplayCount(0));
+    CHECK_EQ(0, game::galint_comboDisplayCount(1));
+    CHECK_EQ(0, game::galint_comboDisplayCount(4));
+
+    s_testDamage[0] = 0.0f;
+    finishAndStep(NULL);
+
+    // Build a 3-hit combo: display updates from hit 1 -> 2 -> 3.
+    p1.ff->statusModule->m_groups = 0;
+    for (int h = 1; h <= 3; h++)
+    {
+        s_testDamage[0] = static_cast<float>(h * 7);
+        p1.ff->hitstun = 12;
+        fireStatusChange(p1, h == 1 ? game::kStatusWait : game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+        finishAndStep(NULL);
+        CHECK_EQ(h, game::galint_comboDisplayCount(1));
+    }
+
+    // Combo drops: display holds 3.
+    p1.ff->hitstun = 0;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusWait, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(3, game::galint_comboDisplayCount(1));
+
+    // Next combo's first hit resets display to 1, then increments to 2.
+    s_testDamage[0] = 30.0f;
+    p1.ff->hitstun = 12;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    s_testDamage[0] = 38.0f;
+    p1.ff->hitstun = 12;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    // resetComboDisplay() zeroes held display AND breaks active combo tracking.
+    game::galint_resetComboDisplay();
+    CHECK_EQ(0, game::galint_comboDisplayCount(1));
+
+    s_testDamage[0] = 45.0f;
+    p1.ff->hitstun = 12;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    // techniquesReset() also clears held combo display to 0.
+    game::galint_techniquesReset(recordTechnique);
+    CHECK_EQ(0, game::galint_comboDisplayCount(1));
 
     teardownWorld();
 }

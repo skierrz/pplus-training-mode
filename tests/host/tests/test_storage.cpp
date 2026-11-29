@@ -724,7 +724,7 @@ TEST(settings_file, an_area_from_an_older_version_keeps_new_fields_at_their_defa
     storage::AreaEntry* general = areaEntry(kFileA, storage::kAreaGeneral);
     storage::AreaEntry* osd = areaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(general != NULL && osd != NULL);
-    CHECK_EQ(offsetof(main::GeneralSettings, reserved), general->used);
+    CHECK_EQ(sizeof(main::GeneralSettings), general->used);
     general->used = offsetof(main::GeneralSettings, diDisplay);
     osd->used = offsetof(main::OsdSettings, itemThrow);
     reseal(kFileA);
@@ -855,7 +855,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* area = areaEntry(newest, storage::kAreaGeneral);
     REQUIRE(area != NULL);
-    CHECK_EQ(offsetof(main::GeneralSettings, reserved), area->used);
+    CHECK_EQ(sizeof(main::GeneralSettings), area->used);
     area->used = offsetof(main::GeneralSettings, playerInfiniteShields);
     CHECK_EQ(12u, area->used);
     reseal(newest);
@@ -864,6 +864,123 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     CHECK_LOG("18 areas, 1 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit),
              static_cast<int>(main::settings().general.playerInfiniteShields));
+    storage::detach();
+}
+
+// Existing v2 saves with kAreaGeneral.used == 15 (before comboCounter) upgrade
+// silently without warning notices, keeping comboCounter at its default 0 and
+// preserving earlier General fields; older truncated General areas still warn.
+TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_default)
+{
+    CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
+    CHECK_EQ(16u, sizeof(main::GeneralSettings));
+    CHECK_EQ(704u, sizeof(main::Settings));
+    CHECK_EQ(23u, offsetof(main::Settings, general.comboCounter));
+
+    Settings defaults, chosen;
+    saveChosen(defaults, chosen);
+    CHECK_EQ(0, static_cast<int>(defaults.general.comboCounter));
+    main::settings().general.playerInfiniteShields = cpu::kShieldsOn;
+    main::settings().general.actionLog = main::kActionLogCpu;
+    main::settings().general.comboCounter = 1;
+    closeMenu();
+    storage::detach();
+
+    const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
+    storage::AreaEntry* area = areaEntry(newest, storage::kAreaGeneral);
+    REQUIRE(area != NULL);
+    CHECK_EQ(16u, area->used);
+
+    // 1. Current 16-byte General area round-trips comboCounter = 1 and clamps out-of-range values.
+    boot();
+    CHECK_EQ(1, static_cast<int>(main::settings().general.comboCounter));
+    main::settings().general.comboCounter = 7;
+    main::sanitizeSettings(main::settings());
+    CHECK_EQ(1, static_cast<int>(main::settings().general.comboCounter));
+    storage::detach();
+
+    // 2. Truncate kAreaGeneral.used to 15 (pre-comboCounter): upgrades silently (no notice, force = 1).
+    area = areaEntry(newest, storage::kAreaGeneral);
+    REQUIRE(area != NULL);
+    area->used = offsetof(main::GeneralSettings, comboCounter);
+    CHECK_EQ(15u, area->used);
+    reseal(newest);
+
+    storage::noticeClear();
+    u8* blk = boot();
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
+    CHECK_LOG("18 areas, 1 with new fields, 0 at defaults, 0 unknown");
+    CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
+    CHECK_EQ(static_cast<int>(chosen.general.ledgeMaxFrames),
+             static_cast<int>(main::settings().general.ledgeMaxFrames));
+    CHECK_EQ(static_cast<int>(chosen.general.diDisplay), static_cast<int>(main::settings().general.diDisplay));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(main::kActionLogCpu), static_cast<int>(main::settings().general.actionLog));
+    storage::detach();
+
+    // 3. Combined silent growth (kAreaGeneral.used == 15 + kAreaOsd.used == 30) also upgrades silently.
+    storage::AreaEntry* osdArea = areaEntry(newest, storage::kAreaOsd);
+    REQUIRE(osdArea != NULL);
+    osdArea->used = offsetof(main::OsdSettings, colorblindMode);
+    reseal(newest);
+
+    storage::noticeClear();
+    blk = boot();
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
+    CHECK_LOG("18 areas, 2 with new fields, 0 at defaults, 0 unknown");
+    CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
+    CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
+    storage::detach();
+
+    // 4. Quick Setup partial save with kAreaGeneral.used == 15 also boots silently.
+    host::card::reset();
+    menu::osdQuick::QuickSetupData qd;
+    menu::osdQuick::defaultQuickSetupData(qd);
+    qd.general.actionLog = main::kActionLogP1;
+    qd.general.comboCounter = 1;
+    u8 qfile[storage::kSettingsFileCap];
+    u32 qsz = 0;
+    REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 3, qsz));
+    {
+        storage::SettingsHead* qhd = reinterpret_cast<storage::SettingsHead*>(qfile + sizeof(storage::FileHeader));
+        storage::AreaEntry* qtbl =
+            reinterpret_cast<storage::AreaEntry*>(qfile + sizeof(storage::FileHeader) + sizeof(storage::SettingsHead));
+        for (u16 k = 0; k < qhd->areaCount; k++)
+        {
+            if (qtbl[k].id == storage::kAreaGeneral)
+            {
+                qtbl[k].used = offsetof(main::GeneralSettings, comboCounter);
+            }
+        }
+        storage::FileHeader* qh = reinterpret_cast<storage::FileHeader*>(qfile);
+        qh->checksum = storage::checksum(qfile + storage::kChecksumFrom, qh->size - storage::kChecksumFrom);
+        host::card::put(kFileA, qfile, qsz);
+    }
+    storage::noticeClear();
+    blk = boot();
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
+    CHECK_EQ(0, static_cast<int>(main::settings().general.comboCounter));
+    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(main::settings().general.actionLog));
+    storage::detach();
+
+    // 5. Negative control: older truncated General area (used == 13) still emits the warning notice.
+    host::card::reset();
+    saveChosen(defaults, chosen);
+    storage::detach();
+    area = areaEntry(kFileA, storage::kAreaGeneral);
+    REQUIRE(area != NULL);
+    area->used = offsetof(main::GeneralSettings, offlineVersus);
+    CHECK_EQ(13u, area->used);
+    reseal(kFileA);
+
+    storage::noticeClear();
+    boot();
+    CHECK(storage::noticeActive());
+    CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     storage::detach();
 }
 

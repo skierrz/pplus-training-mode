@@ -69,10 +69,16 @@ namespace game {
         s_tolerance = frames < 0 ? 0 : frames;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const Advantage* lastAdvantage()
     {
         return s_net != NULL && s_haveLast ? &s_net->last : NULL;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static void finish(int d, const Exchange& ex)
     {

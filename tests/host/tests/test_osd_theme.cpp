@@ -181,8 +181,8 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     const ui::Page& displayPage = *menu.pages[ui::pages::P_DISPLAY];
     const ui::Page& themePage = *menu.pages[ui::pages::P_THEME];
 
-    // Progressive-disclosure Display places Theme at raw row 8 (visible row 6 at default).
-    const u8 themeRow = 8;
+    // Progressive-disclosure Display places Theme at raw row 9 (visible row 7 at default).
+    const u8 themeRow = 9;
     CHECK_STR("Theme", displayPage.options[themeRow].name);
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(displayPage.options[themeRow].kind));
     CHECK_EQ(static_cast<int>(ui::pages::P_THEME), static_cast<int>(displayPage.options[themeRow].max));
@@ -530,8 +530,7 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
 
     // Dedicated Scenarios enable only their relevant OSDs.
-    CHECK_EQ(static_cast<u32>(ui::kSugComboCounter),
-             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetComboLab));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetComboLab));
     CHECK_EQ(static_cast<u32>(ui::kSugLockoutTimers),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetTechchase));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetEdgeguard));

@@ -36,11 +36,6 @@ namespace ui {
         }
     }
 
-    bool settingsModalOpen()
-    {
-        return storage::settingsUpgradePending();
-    }
-
     int settingsModalCursor()
     {
         return s_cursor;

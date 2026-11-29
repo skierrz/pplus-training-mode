@@ -158,6 +158,7 @@ namespace lab {
         bool prevRan;
         bool fightersLogged;
         bool vsReadOnly;
+        u8 comboResetGen;
         u32 systemCalls;
         u32 gameCalls;
         u32 frozenGameCalls;
@@ -1442,7 +1443,7 @@ namespace lab {
                 {
                     const Raw& r = st.sys[active];
                     ui::SettingsModalInput mi = {r.held, r.pressed, r.stickX, r.stickY, r.controllerType};
-                    confirmed = ui::settingsModalStep(mi);
+                    confirmed = main::extraSettingsModal(0u, &mi) != 0u;
                 }
             }
             else if (phase == iface::kPadsGame)
@@ -1726,7 +1727,8 @@ namespace lab {
             }
             if ((eff & ui::kSugComboCounter) != 0u)
             {
-                osd::post(t.player, osd::kIdCombo, osd::kWhite, "Combo\n%d Hits (%d%%)", t.a, t.b);
+                osd::post(t.player, osd::kIdCombo, t.flag != 0 ? osd::kGreen : osd::kWhite, "Combo\n%d Hits (%d%%)",
+                          t.a, t.b);
             }
             break;
         case game::kTechSdi:
@@ -1979,6 +1981,18 @@ namespace lab {
         {
             ui::showMatchTimer(game::trackerFrame());
         }
+        u8 comboGen = ui::menuScratch()[ui::kComboResetScratchOffset];
+        if (comboGen != net.comboResetGen)
+        {
+            net.comboResetGen = comboGen;
+            game::resetComboDisplay();
+        }
+        bool comboHud = !ro && !modal && m.running && m.training && hud && !drillHud && !m.paused
+                        && settings().general.comboCounter != 0;
+        if (comboHud)
+        {
+            ui::showComboCounter(game::comboDisplayCount(0));
+        }
         if (m.running)
         {
             if (!ro)
@@ -2044,7 +2058,7 @@ namespace lab {
                     {
                         ui::menuDrawClosing();
                     }
-                    ui::settingsModalDraw();
+                    main::extraSettingsModal(1u, NULL);
                 }
                 else if (!m.paused && !st.open)
                 {
@@ -2061,7 +2075,7 @@ namespace lab {
         if (!ro && settings().display.debugOverlay)
         {
             TM_PERF_SCOPE(kDebugOverlay);
-            ui::drawDebugOverlay(call, m);
+            main::extraDebugOverlay(call, m);
         }
     }
 
@@ -2085,6 +2099,7 @@ namespace lab {
         osd::reset();
         game::advantageReset(onAdvantage);
         game::techniquesReset(onTechnique);
+        ui::matchHudResetCounterCache();
         main::extraInfoReset();
         if (s_net != NULL)
         {
@@ -2110,6 +2125,7 @@ namespace lab {
         osd::reset();
         game::advantageReset(onAdvantage);
         game::techniquesReset(onTechnique);
+        ui::matchHudResetCounterCache();
         main::extraInfoReset();
         main::extraDiReset();
         main::extraComboReset();
@@ -2148,6 +2164,7 @@ namespace lab {
         net.prevRan = true;
         net.menuFresh = true;
         net.vsReadOnly = !game::trainingGameMode();
+        net.comboResetGen = ui::menuScratch()[ui::kComboResetScratchOffset];
         game::trackerAttach();
 #ifdef __MWERKS__
         game::advantageAttach();
@@ -2162,7 +2179,6 @@ namespace lab {
         gfx::textAttach();
         osd::attach();
         osdSettingsChanged();
-        ui::settingsModalAttach();
         if (!net.vsReadOnly)
         {
             display::attach();

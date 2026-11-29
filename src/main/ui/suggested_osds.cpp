@@ -9,66 +9,49 @@ namespace ui {
 #endif
     u32 suggestedOsdMaskForDrill(u8 activeDrill)
     {
-        switch (activeDrill)
-        {
-        case drills::kDrillLedgedash:
-            return kSugLedgedashInfo;
-        case drills::kDrillWavedash:
-            return kSugWavedash;
-        case drills::kDrillLCancel:
-            return kSugLCancel;
-        case drills::kDrillHoverFloat:
-            return kSugActOoLag | kSugActOoAirborne;
-        case drills::kDrillPowershield:
-            return kSugPowershield;
-        case drills::kDrillRar:
-            return kSugActOoAirborne;
-        case drills::kDrillDacus:
-            return kSugBoostGrab;
-        case drills::kDrillBReverse:
-            return kSugActOoAirborne;
-        case drills::kDrillCancelSprint:
-        case drills::kDrillFlowCourse:
-            return kSugWavedash | kSugLCancel;
-        case drills::kDrillTechchaseEscape:
-            return kSugLockoutTimers | kSugActOoHitstun;
-        case drills::kDrillRecoverySweetspot:
-            return kSugLedgedashInfo;
-        case drills::kDrillFloorhug:
-            return kSugSdi | kSugActOoHitstun;
-        case drills::kDrillReactionLab:
-        case drills::kDrillSnakeRecovery:
-        case drills::kDrillComboBreakRush:
-        default:
-            return 0u;
-        }
+        TM_STATIC_ASSERT(drills::kDrillReactionLab == 11, tm_sug_drill_reaction_11);
+        TM_STATIC_ASSERT(drills::kDrillTechchaseEscape == 12, tm_sug_drill_techchase_12);
+        TM_STATIC_ASSERT(drills::kDrillRecoverySweetspot == 13, tm_sug_drill_recovery_13);
+        TM_STATIC_ASSERT(drills::kDrillFloorhug == 14, tm_sug_drill_floorhug_14);
+        TM_STATIC_ASSERT(drills::kDrillIdCount == 18, tm_sug_drill_count_18);
+        static const u32 kDrillMasks[drills::kDrillIdCount] = {
+            0u,                                 // kDrillNone (0)
+            kSugLedgedashInfo,                  // kDrillLedgedash (1)
+            kSugWavedash,                       // kDrillWavedash (2)
+            kSugLCancel,                        // kDrillLCancel (3)
+            kSugActOoLag | kSugActOoAirborne,   // kDrillHoverFloat (4)
+            kSugPowershield,                    // kDrillPowershield (5)
+            kSugActOoAirborne,                  // kDrillRar (6)
+            kSugBoostGrab,                      // kDrillDacus (7)
+            kSugActOoAirborne,                  // kDrillBReverse (8)
+            kSugWavedash | kSugLCancel,         // kDrillCancelSprint (9)
+            kSugWavedash | kSugLCancel,         // kDrillFlowCourse (10)
+            0u,                                 // kDrillReactionLab (11)
+            kSugLockoutTimers | kSugActOoHitstun, // kDrillTechchaseEscape (12)
+            kSugLedgedashInfo,                  // kDrillRecoverySweetspot (13)
+            kSugSdi | kSugActOoHitstun,         // kDrillFloorhug (14)
+            0u,                                 // kDrillSnakeRecovery (15)
+            0u,                                 // reserved (16)
+            0u                                  // kDrillComboBreakRush (17)
+        };
+        return activeDrill < drills::kDrillIdCount ? kDrillMasks[activeDrill] : 0u;
     }
 
     u32 suggestedOsdMaskForScenario(u8 activeScenario)
     {
-        switch (activeScenario)
-        {
-        case pages::kPresetComboLab:
-            return kSugComboCounter;
-        case pages::kPresetTechchase:
-            return kSugLockoutTimers;
-        case pages::kPresetShieldPressure:
-            return kSugFrameAdvantage | kSugActOos;
-        case pages::kPresetShieldDrop:
-            return kSugActOos;
-        case pages::kPresetLedgetech:
-            return kSugSdi | kSugLockoutTimers;
-        case pages::kPresetSlideOff:
-            return kSugSdi | kSugActOoHitstun;
-        case pages::kPresetGrabEscape:
-            return kSugGrabBreakout;
-        case pages::kPresetMultiHitSdi:
-            return kSugSdi | kSugActOoHitstun;
-        case pages::kPresetEdgeguard:
-        case pages::kPresetOff:
-        default:
-            return 0u;
-        }
+        static const u32 kScenMasks[10] = {
+            0u,                                 // kPresetOff (0)
+            0u,                                 // kPresetComboLab (1): native top-left counter
+            kSugLockoutTimers,                  // kPresetTechchase (2)
+            0u,                                 // kPresetEdgeguard (3)
+            kSugFrameAdvantage | kSugActOos,    // kPresetShieldPressure (4)
+            kSugActOos,                         // kPresetShieldDrop (5)
+            kSugSdi | kSugLockoutTimers,        // kPresetLedgetech (6)
+            kSugSdi | kSugActOoHitstun,         // kPresetSlideOff (7)
+            kSugGrabBreakout,                   // kPresetGrabEscape (8)
+            kSugSdi | kSugActOoHitstun          // kPresetMultiHitSdi (9)
+        };
+        return activeScenario < 10u ? kScenMasks[activeScenario] : 0u;
     }
 
     u32 suggestedOsdMask(u8 activeDrill, u8 activeScenario)
