@@ -3,9 +3,19 @@
 #include <ft/fighter.h>
 #include <types.h>
 
+#include "main/game/advantage.h"
+#include "main/game/body.h"
+#include "main/game/fighters.h"
 #include "main/game/match.h"
+#include "main/game/techniques.h"
 #include "main/game/tracker.h"
 #include "main/record/start_state.h"
+
+class CameraController;
+class soController;
+class soControllerModule;
+class soGroundModule;
+class soKineticModule;
 
 // What the tested sources call in sources that are not in the PC build (they
 // call the game), answered from values a test sets. Every function defined
@@ -29,11 +39,22 @@ namespace fakes {
         soStopModule* stop;
         soStatusModule* statusModule;
         soWorkManageModule* work;
+        soGroundModule* ground;
+        soControllerModule* controllerModule;
+        soController* controller;
+        soKineticModule* kinetic;
+        u8* extraInfoBuf;
         int status;       // game::fighterStatus
         int hitstun;      // game::fighterHitstun
         int shieldStun;   // game::fighterShieldStun (in GuardDamage)
         int motionKind;   // game::readMotion: the subaction
         int motionLength; // and its animation's frame count
+        const char* motionName;
+        int kind;         // game::fighterKind
+        bool isCpu;       // game::findFighter(cpu)
+        float shieldHealth;
+        tm::game::FighterState state;
+        tm::game::Body body;
         tm::game::Tracked* tracked; // its tracker slot (game::tracked)
     };
 
@@ -105,5 +126,13 @@ namespace fakes {
     void setPlayerPort(int playerNo, u8 port);
     // Toggle a running Training character select for training::startMatch().
     void setTrainingSelectRunning(bool running);
+
+    // Debug overlay, ledgedash HUD, and info display hooks.
+    void setFrameCounter(u32 frame);
+    void setSceneNames(const char* scene, const char* sequence);
+    void setAdvantage(const tm::game::Advantage* adv);
+    tm::game::Ledgedash& ledgedash();
+    void setDeadRange(float left, float right, float top, float bottom);
+    void setInfoFindFighters(bool enabled);
 }
 }

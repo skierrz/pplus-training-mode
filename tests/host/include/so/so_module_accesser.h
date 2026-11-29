@@ -184,8 +184,11 @@ private:
 class soAnimCmdModule;
 class soCollisionAttackModule;
 class soCollisionHitModule;
+class soControllerModule;
 class soEventManageModule;
+class soGroundModule;
 class soItemManageModule;
+class soKineticModule;
 class soPostureModule;
 
 class soModuleEnumeration {
@@ -194,7 +197,7 @@ public:
     void* m_modelModule;
     soMotionModule* m_motionModule;
     soPostureModule* m_postureModule;
-    void* m_groundModule;
+    soGroundModule* m_groundModule;
     soSituationModule* m_situationModule;
     void* m_teamModule;
     soCollisionAttackModule* m_collisionAttackModule;
@@ -213,7 +216,7 @@ public:
     void* m_soundModule;
     void* m_linkModule;
     void* m_visibilityModule;
-    void* m_controllerModule;
+    soControllerModule* m_controllerModule;
     void* m_cameraModule;
     soWorkManageModule* m_workManageModule;
     void* m_debugModule;
@@ -221,7 +224,7 @@ public:
     soStatusModule* m_statusModule;
     void* m_generalTermDecideModule;
     void* m_switchDecideModule;
-    void* m_kineticModule;
+    soKineticModule* m_kineticModule;
     soEventManageModule* m_eventManageModule;
     void* m_generateArticleManageModule;
     soEffectModuleImpl* m_effectModule;

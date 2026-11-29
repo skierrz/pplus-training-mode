@@ -1,0 +1,310 @@
+// Direct host-compiled tests for main/ui/debug_overlay.cpp,
+// main/ui/ledgedash_hud.cpp, and main/ui/info_display.cpp.
+// Replaces the restated layout GUARDS previously maintained in text_rules.py.
+#include <string.h>
+
+#include <gf/gf_pad_system.h>
+#include <so/controller/so_controller_impl.h>
+#include <so/controller/so_controller_module_impl.h>
+#include <so/ground/so_ground_module_impl.h>
+#include <so/kinetic/so_kinetic_module_impl.h>
+#include <so/so_module_accesser.h>
+
+#include "host/canvas.h"
+#include "host/fakes.h"
+#include "host/test.h"
+#include "main/gfx/draw.h"
+#include "main/gfx/text.h"
+#include "main/settings.h"
+#include "main/ui/debug_overlay.h"
+#include "main/ui/hud_layout.h"
+#include "main/ui/info_display.h"
+#include "main/ui/ledgedash_hud.h"
+#include "main/ui/style.h"
+
+using namespace tm;
+namespace canvas = host::canvas;
+
+namespace {
+    bool hasRunContaining(const char* sub)
+    {
+        for (int i = 0; i < canvas::runs(); i++)
+        {
+            if (strstr(canvas::run(i).text, sub) != NULL)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool allRunsInsideX(float xMin, float xMax)
+    {
+        for (int i = 0; i < canvas::runs(); i++)
+        {
+            const canvas::Run& r = canvas::run(i);
+            if (r.x < xMin - 2.0f || r.right > xMax + 2.0f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+TEST(hud_compiled, debug_overlay_lines_box_width_and_fit)
+{
+    game::MatchState m;
+    m.running = true;
+    m.training = true;
+    m.paused = true;
+    host::fakes::setFrameCounter(4294967295u);
+    host::fakes::setSceneNames("scSelctCharacter", "sqTraining");
+
+    // 3 lines when no Advantage has been recorded yet.
+    gfx::setWidescreen(false);
+    gfx::forgetWidths();
+    canvas::clear();
+    ui::drawDebugOverlay(1, m);
+    CHECK_EQ(3, canvas::runs());
+    CHECK(hasRunContaining("frame 4294967295"));
+    CHECK(hasRunContaining("scSelctCharacter / sqTraining - Training match, paused"));
+
+    // 4 lines once Advantage exists, and box width tracks widest line on the next draw.
+    game::Advantage adv;
+    memset(&adv, 0, sizeof(adv));
+    adv.attackerPlayer = 3;
+    adv.defenderPlayer = 1;
+    adv.shield = 1;
+    adv.hits = 12;
+    adv.value = -19;
+    adv.hitFrame = 99999;
+    adv.attackerFrame = 99999;
+    adv.attackerStatus = 0x1FF;
+    adv.attackerPrev = 0x1EE;
+    adv.defenderFrame = 99999;
+    adv.defenderStatus = 0x1DD;
+    adv.defenderPrev = 0x1CC;
+    host::fakes::setAdvantage(&adv);
+
+    for (int a = 0; a < 2; a++)
+    {
+        gfx::setWidescreen(a == 1);
+        gfx::forgetWidths();
+        canvas::clear();
+        ui::drawDebugOverlay(2, m);
+        CHECK_EQ(4, canvas::runs());
+        CHECK(hasRunContaining("adv P4>P2 shield -19:"));
+        CHECK(allRunsInsideX(28.0f, 616.0f));
+    }
+
+    // Second frame box width reflects the widest line from the first frame.
+    canvas::clear();
+    ui::drawDebugOverlay(3, m);
+    REQUIRE(canvas::rects() >= 1);
+    CHECK(canvas::rect(0).width > 120.0f);
+
+    // Non-training match text branch.
+    m.training = false;
+    host::fakes::setAdvantage(NULL);
+    canvas::clear();
+    ui::drawDebugOverlay(4, m);
+    CHECK_EQ(3, canvas::runs());
+    CHECK(hasRunContaining(" - match"));
+}
+
+TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
+{
+    main::loadSettings(host::fakes::block());
+    main::GeneralSettings& g = main::settings().general;
+    g.ledgeHud = 1;
+    g.ledgeGalint = 1;
+    g.ledgePanel = 1;
+
+    // Clamping bounds of ledgedashCells(): [30..64].
+    g.ledgeMaxFrames = 5;
+    CHECK_EQ(30, ui::ledgedashCells());
+    g.ledgeMaxFrames = 120;
+    CHECK_EQ(64, ui::ledgedashCells());
+
+    struct Case {
+        s8 galint;
+        u8 noXlu;
+        u8 grabCount;
+        u8 hasAngle;
+        float angle;
+        const char* expectGalint;
+        const char* expectAngle;
+    };
+    const Case kCases[] = {
+        {31, 0, 1, 1, 90.0f, "+31f", "90.0 deg"},
+        {-24, 0, 2, 0, 0.0f, "-24f", "--"},
+        {0, 1, 6, 1, 17.5f, "None (6/5)", "17.5 deg"},
+        {0, 1, 3, 1, 45.0f, "None", "45.0 deg"},
+    };
+
+    for (unsigned c = 0; c < sizeof(kCases) / sizeof(kCases[0]); c++)
+    {
+        game::Ledgedash& ld = host::fakes::ledgedash();
+        memset(&ld, 0, sizeof(ld));
+        ld.done = 200;
+        ld.count = 64;
+        ld.galint = kCases[c].galint;
+        ld.ledgeFrames = 99;
+        ld.noXlu = kCases[c].noXlu;
+        ld.grabCount = kCases[c].grabCount;
+        ld.hasAngle = kCases[c].hasAngle;
+        ld.angle = kCases[c].angle;
+        for (int i = 0; i < game::kLedgeCells; i++)
+        {
+            ld.cells[i] = static_cast<u8>(i % game::kCellTypes);
+        }
+        host::fakes::setTrackerFrame(210);
+
+        for (int a = 0; a < 2; a++)
+        {
+            gfx::setWidescreen(a == 1);
+            gfx::forgetWidths();
+            canvas::clear();
+            ui::drawLedgedashHud();
+            CHECK(hasRunContaining(kCases[c].expectGalint));
+            CHECK(hasRunContaining(kCases[c].expectAngle));
+            CHECK(hasRunContaining("99f"));
+            CHECK(allRunsInsideX(16.0f, 624.0f));
+        }
+    }
+}
+
+TEST(hud_compiled, info_display_all_values_presets_and_clock)
+{
+    main::loadSettings(host::fakes::block());
+    host::fakes::setInfoFindFighters(true);
+    host::fakes::setDeadRange(-246.25f, 246.25f, 188.0f, -140.0f);
+
+    host::fakes::FakeFighter& p1 = host::fakes::addFighter();
+    p1.isCpu = false;
+    p1.kind = 0;
+    p1.status = 0x0E;
+    p1.state.x = -123.45f;
+    p1.state.y = 67.89f;
+    p1.state.vx = 3.25f;
+    p1.state.vy = -2.50f;
+    p1.state.status = 0x0E;
+    p1.state.damage = 142.5f;
+    p1.state.hitstun = 24;
+    p1.state.shieldStun = 12;
+    p1.motionKind = 0x45;
+    p1.motion->m_frame = 11.0f;
+    p1.motionLength = 35;
+    p1.motionName = "AttackAirNLongSubactionName";
+    p1.body.stickX = -0.875f;
+    p1.body.stickY = 0.625f;
+    p1.body.xluFrames = 14;
+    p1.shieldHealth = 48.75f;
+    p1.kinetic->m_selfSpeed.m_x = 1.5f;
+    p1.kinetic->m_selfSpeed.m_y = -0.5f;
+    p1.kinetic->m_kbSpeed.m_x = -4.2f;
+    p1.kinetic->m_kbSpeed.m_y = 3.8f;
+    p1.controller->m_lr = 0.75f;
+    p1.ground->m_downPos.m_y = 70.0f;
+    p1.ground->m_touchMask = grCollStatus::TOUCH_MASK_DOWN | grCollStatus::TOUCH_MASK_RIGHT;
+    p1.ground->m_downLineId = 12;
+    p1.ground->m_rightLineId = 34;
+    p1.accesser->setConstant(23003, 2.0f);
+    p1.accesser->setConstant(23189, 1.0f);
+    p1.accesser->setConstant(23190, 1.0f);
+    p1.work->set(0x10000001u, 1); // jumps
+    p1.work->set(0x10000002u, 9); // ledgegrab timer
+    p1.work->set(0x10000003u, 1); // walljumps
+    p1.tracked->cur.frame = 500;
+    p1.tracked->cur.actionable = 1;
+    p1.tracked->cur.hitlag = 4;
+    p1.tracked->cur.airborne = 1;
+    p1.tracked->cur.cancel = 1;
+    p1.tracked->cur.groups = 0xFFu; // all 8 ground groups open
+    p1.tracked->actionableSince = 480;
+    p1.tracked->busySince = 490;
+    p1.tracked->statusStart = 470;
+    p1.tracked->lastReceived.other = 1;
+    p1.tracked->lastReceived.frame = 460;
+    p1.tracked->lastReceived.shield = 1;
+
+    host::fakes::FakeFighter& cpu = host::fakes::addFighter();
+    cpu.isCpu = true;
+    cpu.state.status = 0x00;
+    cpu.state.damage = 55.0f;
+    cpu.tracked->cur.frame = 500;
+    cpu.tracked->cur.actionable = 0;
+    cpu.tracked->busySince = 488;
+
+    // Status clock & shieldstun total tracking.
+    ui::infoReset();
+    ui::infoStep(false);
+    CHECK_EQ(1, ui::statusFrames(main::kSideHuman));
+    ui::infoStep(true);
+    CHECK_EQ(2, ui::statusFrames(main::kSideHuman));
+    p1.state.shieldStun = 8;
+    ui::infoStep(true);
+    CHECK_EQ(3, ui::statusFrames(main::kSideHuman));
+
+    // Apply preset populates rows and marks infoWanted() true.
+    main::settings().info[main::kSideHuman].preset = ui::kInfoPresetDebug;
+    ui::applyInfoPreset(main::kSideHuman);
+    CHECK(ui::infoWanted());
+
+    // Render every single kInfo* value in batches of 8 across all 3 sizes and both aspects.
+    for (int a = 0; a < 2; a++)
+    {
+        bool wide = (a == 1);
+        gfx::setWidescreen(wide);
+        gfx::forgetWidths();
+        for (int sz = 0; sz < main::kInfoSizeCount; sz++)
+        {
+            main::InfoSettings& is = main::settings().info[main::kSideHuman];
+            is.size = static_cast<u8>(sz);
+            main::settings().info[main::kSideCpu].size = static_cast<u8>(sz);
+            main::settings().info[main::kSideCpu].rows[0] = ui::kInfoActionable;
+            for (int k = 1; k < main::kInfoRows; k++)
+            {
+                main::settings().info[main::kSideCpu].rows[k] = ui::kInfoNone;
+            }
+            float left = ui::layout::infoLeft(wide);
+            float right = left + ui::layout::infoWidth(sz, wide);
+            for (int base = 1; base < ui::kInfoValueCount; base += main::kInfoRows)
+            {
+                for (int r = 0; r < main::kInfoRows; r++)
+                {
+                    int v = base + r;
+                    is.rows[r] = static_cast<u8>(v < ui::kInfoValueCount ? v : ui::kInfoNone);
+                }
+                canvas::clear();
+                ui::drawInfo();
+                REQUIRE(canvas::runs() > 0);
+                CHECK(allRunsInsideX(left, right));
+            }
+        }
+    }
+
+    // Verify exact current string formatting (including real "Cancel: Yes" and "Actionable: Yes/No").
+    main::InfoSettings& is = main::settings().info[main::kSideHuman];
+    is.size = main::kInfoMedium;
+    is.rows[0] = ui::kInfoActionable;
+    is.rows[1] = ui::kInfoCancelFlags;
+    is.rows[2] = ui::kInfoShieldStun;
+    is.rows[3] = ui::kInfoLineInfo;
+    is.rows[4] = ui::kInfoLastHit;
+    is.rows[5] = ui::kInfoSubaction;
+    is.rows[6] = ui::kInfoNone;
+    is.rows[7] = ui::kInfoNone;
+    gfx::setWidescreen(false);
+    gfx::forgetWidths();
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Actionable: Yes (21f)"));
+    CHECK(hasRunContaining("Actionable: No (13f)"));
+    CHECK(hasRunContaining("Cancel: Yes"));
+    CHECK(hasRunContaining("Shieldstun: 8/12"));
+    CHECK(hasRunContaining("Coll: G:12 C:-1 L:-1 R:34"));
+    CHECK(hasRunContaining("Hit: P2 shld 40f ago"));
+    CHECK(hasRunContaining("Sub: AttackAirNLongSubac 11/35"));
+}

@@ -158,12 +158,6 @@ namespace record {
         return true;
     }
 }
-namespace ui {
-    void drawDebugOverlay(u32, const game::MatchState&) {}
-    bool ledgedashHudVisible() { return false; }
-    int ledgedashCells() { return 0; }
-    void drawLedgedashHud() {}
-}
 namespace osd {
     void reset() {}
     void setPosition(u8) {}

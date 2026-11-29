@@ -39,31 +39,12 @@
 #include "main/settings.h"
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/ledgedash_hud.h"
 #include "main/ui/match_hud.h"
+#include "main/ui/menu.h"
 #include "main/ui/osd_place.h"
 #include "main/ui/style.h"
 #include "main/ui/watermark.h"
-
-namespace {
-    static tm::game::Ledgedash s_testLedgedash;
-}
-
-namespace tm {
-namespace game {
-    const Ledgedash& lastLedgedash()
-    {
-        return s_testLedgedash;
-    }
-}
-}
-
-#define ledgedashHudVisible hudLayoutLedgedashVisible
-#define ledgedashCells hudLayoutLedgedashCells
-#define drawLedgedashHud hudLayoutDrawLedgedashHud
-#include "main/ui/ledgedash_hud.cpp"
-#undef drawLedgedashHud
-#undef ledgedashCells
-#undef ledgedashHudVisible
 
 using namespace tm;
 using ui::layout::Box;
@@ -235,17 +216,18 @@ namespace {
         g.ledgeMaxFrames = static_cast<u8>(cells);
         g.ledgeGalint = 1;
         g.ledgePanel = panel ? 1 : 0;
-        memset(&s_testLedgedash, 0, sizeof(s_testLedgedash));
-        s_testLedgedash.done = 100;
-        s_testLedgedash.count = static_cast<u8>(cells);
-        s_testLedgedash.galint = noXlu ? 0 : -20;
-        s_testLedgedash.ledgeFrames = 99;
-        s_testLedgedash.noXlu = noXlu ? 1 : 0;
-        s_testLedgedash.hasAngle = 1;
-        s_testLedgedash.angle = 45.5f;
+        game::Ledgedash& ld = host::fakes::ledgedash();
+        memset(&ld, 0, sizeof(ld));
+        ld.done = 100;
+        ld.count = static_cast<u8>(cells);
+        ld.galint = noXlu ? 0 : -20;
+        ld.ledgeFrames = 99;
+        ld.noXlu = noXlu ? 1 : 0;
+        ld.hasAngle = 1;
+        ld.angle = 45.5f;
         for (int i = 0; i < cells && i < game::kLedgeCells; i++)
         {
-            s_testLedgedash.cells[i] = static_cast<u8>(i % game::kCellTypes);
+            ld.cells[i] = static_cast<u8>(i % game::kCellTypes);
         }
         host::fakes::setTrackerFrame(100);
     }
@@ -254,7 +236,7 @@ namespace {
     {
         seedLedgedash(cells, false);
         canvas::clear();
-        ui::hudLayoutDrawLedgedashHud();
+        ui::drawLedgedashHud();
         return drawnBox();
     }
 
@@ -262,7 +244,7 @@ namespace {
     {
         seedLedgedash(cells, true, noXlu);
         canvas::clear();
-        ui::hudLayoutDrawLedgedashHud();
+        ui::drawLedgedashHud();
         // Top-center calm white swatch-legend row sits in y < kBarTop, left of the right column.
         float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(gfx::widescreen()) - 2.0f;
         Box out = layout::none();
@@ -288,7 +270,7 @@ namespace {
     {
         seedLedgedash(cells, true, noXlu);
         canvas::clear();
-        ui::hudLayoutDrawLedgedashHud();
+        ui::drawLedgedashHud();
         // Right-margin Panel B quiet smoked stat plate sits at x >= plateSplit.
         float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(gfx::widescreen()) - 2.0f;
         Box out = layout::none();
@@ -598,24 +580,24 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
 TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
 {
     seedLedgedash(30, true, false);
-    CHECK(ui::hudLayoutLedgedashVisible());
+    CHECK(ui::ledgedashHudVisible());
     // Mode switch or scenario reset bumps the dismissal counter: stale bar hides immediately.
     ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-    CHECK(!ui::hudLayoutLedgedashVisible());
+    CHECK(!ui::ledgedashHudVisible());
     // A brand-new ledgedash finishing on a later frame becomes visible again.
-    s_testLedgedash.done = 220;
+    host::fakes::ledgedash().done = 220;
     host::fakes::setTrackerFrame(220);
-    CHECK(ui::hudLayoutLedgedashVisible());
+    CHECK(ui::ledgedashHudVisible());
 
     // Smooth 5f fade-in, hold, and 9f fade-out (respecting game::frozen()).
     gfx::setWidescreen(true);
     gfx::forgetWidths();
     canvas::clear();
-    ui::hudLayoutDrawLedgedashHud();
+    ui::drawLedgedashHud();
     u32 alphaIn0 = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     host::fakes::setTrackerFrame(224);
     canvas::clear();
-    ui::hudLayoutDrawLedgedashHud();
+    ui::drawLedgedashHud();
     u32 alphaFull = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK(alphaIn0 > 0u && alphaIn0 < alphaFull);
 
@@ -624,26 +606,26 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
     for (int f = 0; f < 9; f++)
     {
         host::fakes::setTrackerFrame(220 + 300 + f);
-        CHECK(ui::hudLayoutLedgedashVisible());
+        CHECK(ui::ledgedashHudVisible());
         canvas::clear();
-        ui::hudLayoutDrawLedgedashHud();
+        ui::drawLedgedashHud();
         REQUIRE(canvas::rects() > 0);
         u32 a = canvas::rect(0).color & 0xFFu;
         CHECK(a > 0u && a < prevOut);
         prevOut = a;
     }
     host::fakes::setTrackerFrame(220 + 309);
-    CHECK(!ui::hudLayoutLedgedashVisible());
+    CHECK(!ui::ledgedashHudVisible());
 
     // During Frame Advance (game::frozen()), fade-in snaps to full alpha immediately and ends cleanly at kLifetime.
     host::fakes::setFrozen(true);
     host::fakes::setTrackerFrame(220);
     canvas::clear();
-    ui::hudLayoutDrawLedgedashHud();
+    ui::drawLedgedashHud();
     u32 alphaFrozen = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK_EQ(alphaFull, alphaFrozen);
     host::fakes::setTrackerFrame(220 + 300);
-    CHECK(!ui::hudLayoutLedgedashVisible());
+    CHECK(!ui::ledgedashHudVisible());
     host::fakes::setFrozen(false);
 }
 

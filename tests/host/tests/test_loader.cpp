@@ -238,13 +238,6 @@ namespace policy {
         return s_placementCount;
     }
 }
-
-namespace game {
-    const char* sceneName()
-    {
-        return "scMelee";
-    }
-}
 }
 
 extern "C" int OSLinkFixed(OSModuleInfo* newModule, void* bss)
