@@ -899,7 +899,7 @@ namespace pages {
     extern const Page kCounterPool = TM_PAGE("Custom Pools", kPoolRows);
 #else
 #define TM_PAGE_GEN_CPU_OPTIONS
-#include "main/ui/pages/page_specs_gen.h"
+#include "page_specs_gen.h"
 #undef TM_PAGE_GEN_CPU_OPTIONS
 
     void detachCpuPages()

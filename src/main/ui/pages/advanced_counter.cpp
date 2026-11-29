@@ -53,7 +53,7 @@ namespace pages {
     extern const Page kAdvancedCounter = TM_PAGE("Per-Hit Counters", kRows);
 #else
 #define TM_PAGE_GEN_ADVANCED_COUNTER
-#include "main/ui/pages/page_specs_gen.h"
+#include "page_specs_gen.h"
 #undef TM_PAGE_GEN_ADVANCED_COUNTER
 #endif
 }
