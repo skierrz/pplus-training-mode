@@ -150,6 +150,15 @@ namespace extra {
         u16 bestStreak;
     };
 
+    struct LedgeFrameEvents {
+        u8 grabLimitHit;      // 1 if first Cliff_Wait frame had no XLU and grabCount > 5
+        u8 leftLedge;         // 1 if transitioned off OnLedge -> Airborne this frame
+        u8 leftOption;        // 1 if left via ledge option (CliffAttack..CliffJump2)
+        u8 grabCount;         // LA-Basic[79]
+        s16 leaveWaitFrame;   // st.waitFrames + 1 (1 = first Cliff_Wait frame)
+        u8 finalizedAirborne; // 1 if grounded actionable after going airborne (not OtherGetup/Sd/Interrupted)
+    };
+
     struct LedgeCoreState {
         // Active transient state.
         u8 phase;                // LedgeCorePhase
@@ -363,8 +372,14 @@ namespace extra {
 
     // Steps one finished game frame for one tracked fighter. Returns true if a
     // ledge attempt finalized on this frame (result available in st.last).
-    inline bool ledgeCoreStep(LedgeCoreState& st, const LedgeFrameInput& in)
+    // If `eventsOut` is non-NULL, populates mid-sequence Cliff_Wait events and
+    // whether completion was airborne-grounded (eligible for GALINT OSD / HUD).
+    inline bool ledgeCoreStep(LedgeCoreState& st, const LedgeFrameInput& in, LedgeFrameEvents* eventsOut = NULL)
     {
+        if (eventsOut != NULL)
+        {
+            memset(eventsOut, 0, sizeof(*eventsOut));
+        }
         const int s = in.status;
         const int n = in.eventCount < kLedgeCoreMaxEvents ? static_cast<int>(in.eventCount) : kLedgeCoreMaxEvents;
 
@@ -489,6 +504,11 @@ namespace extra {
                         st.countedNoInvulnGrab = 1;
                         st.stats.noInvulnGrabs++;
                     }
+                    if (eventsOut != NULL)
+                    {
+                        eventsOut->grabLimitHit = 1;
+                        eventsOut->grabCount = st.grabCount;
+                    }
                 }
                 return false;
             }
@@ -532,6 +552,14 @@ namespace extra {
             st.leftFrame = in.frame;
 
             int leaveWaitFrame = st.waitFrames + 1;
+            if (eventsOut != NULL)
+            {
+                eventsOut->leftLedge = 1;
+                eventsOut->leftOption = (firstLeaveStatus > game::kStatusCliffWait
+                                         && firstLeaveStatus <= game::kStatusCliffJump2) ? 1 : 0;
+                eventsOut->grabCount = st.grabCount;
+                eventsOut->leaveWaitFrame = static_cast<s16>(leaveWaitFrame);
+            }
             if (firstLeaveStatus == game::kStatusCliffJump1 || firstLeaveStatus == game::kStatusCliffJump2)
             {
                 st.isTourneyWinner = 1;
@@ -656,6 +684,10 @@ namespace extra {
                 {
                     st.failFlags |= kLedgeFailNoGalint;
                 }
+            }
+            if (eventsOut != NULL)
+            {
+                eventsOut->finalizedAirborne = (airborneDone && !st.isOtherGetup) ? 1 : 0;
             }
             ledgeCoreFinalize(st, in.frame, outcome, static_cast<s16>(galint));
             return true;

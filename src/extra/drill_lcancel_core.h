@@ -212,8 +212,14 @@ namespace extra {
 
     // Steps one finished game frame for one tracked fighter. Returns true when
     // an L-cancel result is emitted or upgraded (kLcMissNoPress -> kLcMissLate).
-    inline bool lcCoreStep(LcCoreState& st, const LcFrameInput& in)
+    // If `isNewLandingOut` is non-NULL, sets it to true strictly on a fresh
+    // Attack_Air -> Landing_Attack_Air landing (false on late upgrades or autocancels).
+    inline bool lcCoreStep(LcCoreState& st, const LcFrameInput& in, bool* isNewLandingOut = NULL)
     {
+        if (isNewLandingOut != NULL)
+        {
+            *isNewLandingOut = false;
+        }
         const int n = in.eventCount < kLcCoreMaxEvents ? static_cast<int>(in.eventCount) : kLcCoreMaxEvents;
         const u8 trigKind = lcDetectTriggerKind(in);
         bool emitted = false;
@@ -389,6 +395,10 @@ namespace extra {
                 aerial = false;
                 st.seq++;
                 emitted = true;
+                if (isNewLandingOut != NULL)
+                {
+                    *isNewLandingOut = true;
+                }
             }
             else if ((e.status == game::kStatusLanding || e.status == game::kStatusLandingLight) && e.prev == game::kStatusAttackAir && aerial)
             {

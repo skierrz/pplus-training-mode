@@ -1,54 +1,30 @@
 #include "main/game/techniques.h"
 
-#include <gf/gf_heap_manager.h>
-#include <gf/gf_memory_pool.h>
-#include <gm/gm_global.h>
 #include <math.h>
-#include <memory.h>
-#include <so/so_module_accesser.h>
-#include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "shared/game/heap.h"
-#include "shared/game/mem.h"
 #include "shared/log.h"
 
 // Technique timings worked out from the trackers' frames and passed to the
 // sink; changes no game state. What each technique is and how it is timed:
-// docs/internals.md, "Technique timings". Wavedash adapted from ProjectPunch's
-// wavedash_info.cpp, the ledgedash cells and drop-off rule from its
-// ledge_tech.cpp (MIT; see THIRD_PARTY_NOTICES.md).
+// docs/internals.md, "Technique timings". Wavedash, L-Cancel, Ledgedash,
+// Powershield, and DACUS are unified in extra's drill engines and feed the
+// same sink via emitTechnique().
 namespace tm {
 namespace game {
     enum {
-        // P+ Constants.asm:121-122: powershield window (23078) 3, which is 2
-        // frames (observed: a hit on the shield's 1st or 2nd frame); tech
-        // window (23052) 20 frames. Early misses report up to 8 frames past
-        // the window (10 non-hitlag shield frames).
-        kPowershieldFrames = 2,
-        kPowershieldEarlyMax = 10,
-        kReflectBit = 0x2200000A, // RA-Bit[10]: P+ RSBE01.TXT:1266-1281, PowerShield.asm:97-104
+        // P+ Constants.asm:121-122: tech window (23052) 20 frames.
         kTechWindow = 20,
         // Observed on the Fox CPU; not found in P+'s source.
         kTechLockout = 41,
-        kGiveUp = 60,         // frames an Act Oo* timing waits for the action
-        kActOoLagShown = 15,  // 0.25 s cap for reporting post-lag actions
-        kLCancelShown = 30,   // 0.5 s pre-landing L-cancel press window
-        kLedgeGiveUp = 120,   // frames from leaving the ledge to landing
-        kWavedashAir = 10,    // airborne frames before the airdodge at most (matches drill_wavedash_core.h)
-        kCliffwaitShown = 24, // 0.4 s cap for reporting ledge-hang duration
-        kFallShown = 10,      // Act OoAirborne: frames into a fall
-        kPeakShown = 5,       // and frames past a jump's peak
-        // ProjectPunch's ledge_tech.cpp: dropping off is possible from the
-        // 3rd CliffWait frame, the ledge options from the 1st.
-        kEarliestDrop = 3,
-        kEarliestOption = 1,
-        kLedgeGrabsInt = 79,    // LA-Basic[79] (0x1000004F): P+ Ledge.asm:495-513
-        kLedgeGrabLimit = 5,
-        kShortHopFlag = 1 << 6, // status work flag word 0
+        kGiveUp = 60,        // frames an Act Oo* timing waits for the action
+        kActOoLagShown = 15, // 0.25 s cap for reporting post-lag actions
+        kFallShown = 10,     // Act OoAirborne: frames into a fall
+        kPeakShown = 5,      // and frames past a jump's peak
         kGroundActionGroups = (1 << kGroupGroundSpecial) | (1 << kGroupGroundCatch) | (1 << kGroupGroundAttack)
                               | (1 << kGroupGroundEscape) | (1 << kGroupGroundGuard) | (1 << kGroupGroundJump)
     };
@@ -59,20 +35,8 @@ namespace game {
         Body prevBody;
         float damage;
         float prevDamage;
-        // Wavedash.
-        s32 jumpSquat;
-        s32 air;
-        s32 airdodge;
-        u8 jumpHeld;
-        u8 shortHop;
-        float angle;
-        float wdTakeoffY;
         // Jump cancel.
         s32 jcSquat;
-        // L-cancel.
-        bool lcPressed;
-        bool lcMissed;
-        s16 lcHits, lcLandings;
         // Act out of shield / lag / hitstun.
         bool oosArmed;
         s32 oosStart;
@@ -97,21 +61,13 @@ namespace game {
         bool dbLeft;
         s32 dbSince;
         s16 dbHits, dbTries;
-        // Powershield: armed until the first hit/reflect of this shield, and
-        // non-hitlag frames spent in GuardOn/Guard (1 = GuardOn's first frame).
-        bool guardArmed;
-        u16 guardFrames;
         // Tech lockout: the last shield press, whether the lockout refused
         // it and how many lockout frames were left then.
         s32 press;
         bool pressRefused;
         s16 pressLeft;
-        // Boost grab / DACUS: dash attack start frame + non-hitlag cancel tracking
-        // (matching P+ MoveDef/Misc.asm:565-572, RA-Basic[1] < 4 -> frames 2-3).
+        // Boost grab / glide toss: dash attack and dodge start frames.
         s32 dashAttack;
-        u8 daHitlag;
-        u8 daNonHitlag;
-        u8 daMissSent;
         s32 dodge;
         // Grab breakout: grabbed since the frame before; the timer then.
         bool grabbed;
@@ -131,36 +87,20 @@ namespace game {
         bool sdiOn;
         u8 sdiInputs, sdiShifts;
         s8 sdiRegion;
-        // Ledge.
-        u8 ledgePhase; // 0 off, 1 on the ledge, 2 left it
-        bool ledgeAir;
-        s32 ledgeLeft;
-        s32 lastIntangible;
-        bool hangXlu; // false: CliffWait started with no intangibility and got none
-        s16 waitFrames;
-        u8 ledgeGrabs; // P+ LA-Basic[79] consecutive ledge-grab counter on this hang
-        u8 adHas;
-        float adAngle;
-        u16 cellCount;
-        u8 cells[kLedgeCells];
     };
 
     struct TechniqueNet {
         Watch watch[kMaxTracked];
         TechniqueState state[kMaxTracked];
-        Ledgedash ledge;      // human player only (Ledgedash HUD)
-        Ledgedash ledgeEvent; // last kTechGalint emitter (human or CPU)
         u16 comboDisplay[4];
     };
 
     static TechniqueNet* s_net = NULL;
-    static Ledgedash s_emptyLedge;
     static TechniqueSink s_sink = NULL;
 
     static void clearWatch(Watch& w)
     {
         memset(&w, 0, sizeof(w));
-        w.jumpSquat = w.air = w.airdodge = kNoFrame;
         w.jcSquat = kNoFrame;
         w.oosStart = w.lagFirst = w.hsStart = kNoFrame;
         w.fallStart = kNoFrame;
@@ -172,8 +112,6 @@ namespace game {
         w.comboMoveStart = kNoFrame;
         w.comboMoveMotion = -1;
         w.sdiRegion = -1;
-        w.ledgeLeft = kNoFrame;
-        w.lastIntangible = kNoFrame;
     }
 
     void techniquesAttach()
@@ -203,15 +141,10 @@ namespace game {
             {
                 clearWatch(s_net->watch[i]);
                 s_net->state[i].valid = false;
+                s_net->state[i].missedLCancel = false;
             }
-            s_net->ledge.done = kNoFrame;
-            s_net->ledge.count = 0;
-            s_net->ledgeEvent.done = kNoFrame;
-            s_net->ledgeEvent.count = 0;
             memset(s_net->comboDisplay, 0, sizeof(s_net->comboDisplay));
         }
-        s_emptyLedge.done = kNoFrame;
-        s_emptyLedge.count = 0;
     }
 
     const TechniqueState* techniqueState(int i)
@@ -222,18 +155,24 @@ namespace game {
 #ifdef __MWERKS__
 #pragma force_active on
 #endif
-    const Ledgedash& lastLedgedash()
+    void emitTechnique(const Technique& t)
     {
-        return s_net != NULL ? s_net->ledge : s_emptyLedge;
+        if (s_sink != NULL)
+        {
+            s_sink(t);
+        }
+    }
+
+    void setMissedLCancel(int i, bool missed)
+    {
+        if (s_net != NULL && i >= 0 && i < kMaxTracked)
+        {
+            s_net->state[i].missedLCancel = missed;
+        }
     }
 #ifdef __MWERKS__
 #pragma force_active reset
 #endif
-
-    const Ledgedash& lastLedgedashEvent()
-    {
-        return s_net != NULL ? s_net->ledgeEvent : s_emptyLedge;
-    }
 
     int comboDisplayCount(int player)
     {
@@ -329,18 +268,6 @@ namespace game {
         return s != kStatusGuardOn && (actionStatus(s) || s == kStatusPass);
     }
 
-    // Degrees below horizontal of a stick position.
-    static float stickAngle(float x, float y)
-    {
-        float ax = x < 0.0f ? -x : x;
-        float ay = y < 0.0f ? -y : y;
-        if (ax < 0.0001f && ay < 0.0001f)
-        {
-            return 0.0f;
-        }
-        return static_cast<float>(atan2(ay, ax) * 57.29577951308232);
-    }
-
     // One of 8 directions, or -1 inside the dead zone.
     static int stickRegion(float x, float y)
     {
@@ -351,135 +278,9 @@ namespace game {
         float a = static_cast<float>(atan2(y, x) * 57.29577951308232) + 360.0f + 22.5f;
         return game::f2i(a * (1.0f / 45.0f)) % 8;
     }
-
-    static u8 cellOf(int s)
-    {
-        return ledgeCellOf(s);
-    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
-
-    static bool pplusAutoLCancel()
-    {
-        if (!isRam(g_GameGlobal) || !isRam(g_GameGlobal->m_modeMelee))
-        {
-            return false;
-        }
-        return (byteAt(g_GameGlobal->m_modeMelee, 0xE5) & 0x01u) != 0u;
-    }
-
-    static void wavedash(Watch& w, const Tracked& t, int i, s32 f)
-    {
-        for (int k = 0; k < t.eventCount; k++)
-        {
-            const StatusEvent& e = t.events[k];
-            int s = e.status;
-            if (s == kStatusJumpSquat)
-            {
-                w.jumpSquat = f;
-                w.air = w.airdodge = kNoFrame;
-                w.jumpHeld = 0;
-                w.wdTakeoffY = w.body.y;
-            }
-            else if (s == kStatusJump && e.prev == kStatusJumpSquat && w.jumpSquat != kNoFrame)
-            {
-                w.air = f;
-                w.shortHop = (e.flags & kShortHopFlag) != 0 ? 1 : 0;
-            }
-            else if (s == kStatusEscapeAir && w.air != kNoFrame && f - w.air < kWavedashAir && w.body.stickY <= 0.0f)
-            {
-                w.airdodge = f;
-                w.angle = stickAngle(w.body.stickX, w.body.stickY);
-            }
-            else if (s == kStatusLandingFallSpecial && e.prev == kStatusEscapeAir && w.airdodge != kNoFrame)
-            {
-                float dy = w.body.y - w.wdTakeoffY;
-                if (dy < 0.0f)
-                {
-                    dy = -dy;
-                }
-                int wdFrame = w.airdodge - w.air + 1;
-                if (dy < 3.0f && wdFrame <= kWavedashAir)
-                {
-                    emit(kTechWavedash, t, i, wdFrame, w.shortHop, w.jumpHeld, 0, w.angle);
-                }
-                w.jumpSquat = w.air = w.airdodge = kNoFrame;
-            }
-            else if (s != kStatusJump && s != kStatusEscapeAir)
-            {
-                w.jumpSquat = w.air = w.airdodge = kNoFrame;
-            }
-        }
-        if (t.cur.status == kStatusJumpSquat && w.jumpSquat != kNoFrame && (w.body.buttons & kButtonJump)
-            && w.jumpHeld == f - w.jumpSquat)
-        {
-            w.jumpHeld++;
-        }
-    }
-
-    static void lCancel(Watch& w, const Tracked& t, int i)
-    {
-        // In an aerial at the start of the frame, or since entering one in it.
-        bool aerial = t.prev.status == kStatusAttackAirFirst;
-        bool started = false;
-        for (int k = 0; k < t.eventCount; k++)
-        {
-            const StatusEvent& e = t.events[k];
-            if (e.status == kStatusAttackAirFirst)
-            {
-                aerial = true;
-                started = true;
-                w.lcPressed = false;
-            }
-            else if (e.status == kStatusLandingAttackAir && e.prev == kStatusAttackAirFirst && aerial)
-            {
-                // P+ L-Cancel.asm:64,97,105,145,194: LA-Basic[90] is set to 7 on
-                // a press in initStatus/execStatus, 8 in execStop (hitlag), and
-                // decremented only in execStatus (not in hitlag), so 8 - counter
-                // is the P+ window frame at landing.
-                if (e.lCancel >= 7 || (started && e.lCancel > 0))
-                {
-                    w.lcPressed = true;
-                }
-                bool ok = e.lCancel > 0;
-                bool autoLc = !ok && pplusAutoLCancel();
-                int flag = ok ? kLCancelHit : (autoLc ? kLCancelAuto : kLCancelMissed);
-                w.lcLandings++;
-                w.lcHits += ok ? 1 : 0;
-                w.lcMissed = !ok && !autoLc;
-                int frame = kNoValue;
-                if (w.lcPressed)
-                {
-                    frame = 8 - e.lCancel;
-                    if (frame < 1)
-                    {
-                        frame = 1;
-                    }
-                    else if (frame > kLCancelShown)
-                    {
-                        frame = kNoValue;
-                    }
-                }
-                emit(kTechLCancel, t, i, frame, flag, w.lcHits, w.lcLandings, 0.0f);
-                w.lcPressed = false;
-                aerial = false;
-            }
-            else
-            {
-                aerial = false;
-            }
-        }
-        if (aerial && t.cur.status == kStatusAttackAirFirst
-            && (w.body.lCancel >= 7 || (started && w.body.lCancel > 0)))
-        {
-            w.lcPressed = true;
-        }
-        if (t.cur.status != kStatusLandingAttackAir)
-        {
-            w.lcMissed = false;
-        }
-    }
 
     static void actOutOf(Watch& w, const Tracked& t, int i, s32 f)
     {
@@ -749,23 +550,11 @@ namespace game {
         emit(kTechDashback, t, i, kNoValue, how, w.dbHits, w.dbTries, 0.0f);
     }
 
-    static bool shieldReflected(Fighter* fighter)
-    {
-        const soModuleEnumeration* m = fighterModules(fighter);
-        return m != NULL && isRam(m->m_workManageModule) && m->m_workManageModule->isFlag(kReflectBit);
-    }
-
     // Techniques that follow statuses and the shield button: dashback,
-    // powershield, tech lockout, item throws out of a roll or airdodge,
-    // boost grab, grab breakout.
+    // tech lockout, item throws out of a roll or airdodge, boost grab,
+    // grab breakout. (Powershield and DACUS live in extra's unified engines.)
     static void ground(Watch& w, const Tracked& t, int i, s32 f)
     {
-        // P+ RSBE01.TXT:793-796: the powershield window does not decrement in
-        // hitlag (execStop runs when hitlag is nonzero before and after).
-        if (w.guardArmed && !(t.prev.hitlag > 0 && t.cur.hitlag > 0))
-        {
-            w.guardFrames++;
-        }
         const Body& b = w.body;
         if ((b.buttons & kButtonGuard) != 0 && (w.prevBody.buttons & kButtonGuard) == 0)
         {
@@ -801,27 +590,6 @@ namespace game {
                 }
                 w.dbTurn = false;
             }
-            if (s == kStatusGuardOn)
-            {
-                w.guardArmed = true;
-                w.guardFrames = 1;
-            }
-            else if (s == kStatusGuardDamage && (prev == kStatusGuardOn || prev == kStatusGuard) && w.guardArmed)
-            {
-                int n = w.guardFrames;
-                if (n <= kPowershieldEarlyMax)
-                {
-                    int how = b.powershield ? kPowershieldDone : n <= kPowershieldFrames ? kPowershieldBuffered
-                                                                                         : kPowershieldEarly;
-                    emit(kTechPowershield, t, i, how == kPowershieldEarly ? n - kPowershieldFrames : n, how, 0, 0,
-                         0.0f);
-                }
-                w.guardArmed = false;
-            }
-            else if (w.guardArmed && s != kStatusGuard)
-            {
-                w.guardArmed = false;
-            }
             if (s >= kStatusEscapeF && s <= kStatusEscapeAir)
             {
                 w.dodge = f;
@@ -833,20 +601,10 @@ namespace game {
             if (s == kStatusAttackDash)
             {
                 w.dashAttack = f;
-                w.daHitlag = 0;
-                w.daNonHitlag = 1;
-                w.daMissSent = 0;
             }
-            else if (prev == kStatusAttackDash && w.dashAttack != kNoFrame
-                     && (s == kStatusCatchDash || s == kStatusAttackHi4Start))
+            else if (s == kStatusCatchDash && prev == kStatusAttackDash && w.dashAttack != kNoFrame)
             {
-                u8 flag = kBoostGrabDone;
-                if (s == kStatusAttackHi4Start)
-                {
-                    bool gatling = w.daHitlag != 0 || t.prev.hitlag > 0;
-                    flag = gatling ? static_cast<u8>(kDacusGatling) : static_cast<u8>(kDacusSuccess);
-                }
-                emit(kTechBoostGrab, t, i, f - w.dashAttack + 1, flag, 0, 0, 0.0f);
+                emit(kTechBoostGrab, t, i, f - w.dashAttack + 1, kBoostGrabDone, 0, 0, 0.0f);
                 w.dashAttack = kNoFrame;
             }
             if (s == kStatusDown && w.pressRefused && f - w.press < kTechWindow)
@@ -854,44 +612,7 @@ namespace game {
                 emit(kTechTechLockout, t, i, w.pressLeft, 0, 0, 0, 0.0f);
             }
         }
-        // P+ RSBE01.TXT:1266-1281, PowerShield.asm:97-104: a powershielded
-        // projectile reflects (RA-Bit[10]) without entering GuardDamage.
-        if (w.guardArmed)
-        {
-            if ((t.cur.status == kStatusGuardOn || t.cur.status == kStatusGuard) && shieldReflected(t.fighter))
-            {
-                emit(kTechPowershield, t, i, w.guardFrames, kPowershieldDone, 0, 0, 0.0f);
-                w.guardArmed = false;
-            }
-            else if (t.cur.status != kStatusGuardOn && t.cur.status != kStatusGuard)
-            {
-                w.guardArmed = false;
-            }
-        }
-        // Detect late DACUS attempt (fresh Attack/Z/C-Stick-Up past the f2-3 cancel window).
-        if (w.dashAttack != kNoFrame && t.cur.status == kStatusAttackDash)
-        {
-            if (t.cur.hitlag > 0)
-            {
-                w.daHitlag = 1;
-            }
-            if (f > w.dashAttack && !(t.prev.hitlag > 0 && t.cur.hitlag > 0) && w.daNonHitlag < 250)
-            {
-                w.daNonHitlag++;
-            }
-            bool freshAttack = ((b.buttons & 1u) != 0 && (w.prevBody.buttons & 1u) == 0)
-                               || ((b.triggerButtons & 1u) != 0)
-                               || (((b.buttons & 1u) != 0) && ((b.triggerButtons & 8u) != 0));
-            bool freshCStickUp = (b.cStickY >= 0.73f && w.prevBody.cStickY < 0.73f)
-                                 || ((b.triggerButtons & 0x100u) != 0 && ((b.triggerButtons >> 6) & 3u) == 2u);
-            if (!w.daMissSent && w.daNonHitlag >= 4 && w.daNonHitlag <= 14
-                && ((freshAttack && b.stickY >= 0.73f) || freshCStickUp))
-            {
-                emit(kTechBoostGrab, t, i, static_cast<int>(w.daNonHitlag) - 3, kDacusFailed, 0, 0, 0.0f);
-                w.daMissSent = 1;
-            }
-        }
-        else if (t.cur.status != kStatusAttackDash)
+        if (t.cur.status != kStatusAttackDash)
         {
             w.dashAttack = kNoFrame;
         }
@@ -1153,189 +874,6 @@ namespace game {
         }
     }
 
-    static void addCell(Watch& w, u8 cell)
-    {
-        if (w.cellCount == kLedgeCells)
-        {
-            for (int k = 1; k < kLedgeCells; k++)
-            {
-                w.cells[k - 1] = w.cells[k];
-            }
-            w.cellCount--;
-        }
-        w.cells[w.cellCount++] = cell;
-    }
-
-    // The frame's cell: where it ended, except that a jump or an airdodge
-    // begun during the frame shows as that even if the fighter was already
-    // past it when the frame ended (a frame-perfect airdodge lands at once).
-    static u8 frameCell(const Tracked& t)
-    {
-        u8 cell = cellOf(t.cur.status);
-        for (int k = 0; k < t.eventCount; k++)
-        {
-            u8 c = cellOf(t.events[k].status);
-            if ((c == kCellJump || c == kCellAirdodge) && cell != kCellJump && cell != kCellAirdodge)
-            {
-                cell = c;
-            }
-        }
-        return cell;
-    }
-
-    static u8 readLedgeGrabs(Fighter* fighter)
-    {
-        const soModuleEnumeration* m = fighterModules(fighter);
-        if (m == NULL)
-        {
-            return 0;
-        }
-        s32 g = instanceInt(m, kLedgeGrabsInt);
-        if (g <= 0)
-        {
-            return 0;
-        }
-        return static_cast<u8>(g > 255 ? 255 : g);
-    }
-
-    static void ledge(Watch& w, const Tracked& t, int i, s32 f)
-    {
-        int s = t.cur.status;
-        bool grabbed = s == kStatusCliffCatchMove || s == kStatusCliffCatch;
-        for (int k = 0; k < t.eventCount; k++)
-        {
-            int es = t.events[k].status;
-            grabbed = grabbed || es == kStatusCliffCatchMove || es == kStatusCliffCatch || es == kStatusCliffWait;
-        }
-        if (grabbed && w.ledgePhase != 1)
-        {
-            w.ledgePhase = 1;
-            w.cellCount = 0;
-            w.waitFrames = 0;
-            w.ledgeGrabs = 0;
-            w.ledgeAir = false;
-            w.adHas = 0;
-            w.hangXlu = true;
-            w.lastIntangible = kNoFrame;
-        }
-        if (w.body.xluFrames > 0)
-        {
-            w.lastIntangible = f;
-        }
-        if (w.ledgePhase == 0)
-        {
-            return;
-        }
-        if (outOfPlay(s) || t.cur.hitstun > 0
-            || (w.ledgePhase == 2 && f - w.ledgeLeft > kLedgeGiveUp))
-        {
-            w.ledgePhase = 0;
-            return;
-        }
-        if (w.ledgePhase == 1)
-        {
-            if (s == kStatusCliffWait)
-            {
-                u8 grabs = readLedgeGrabs(t.fighter);
-                if (grabs > 0)
-                {
-                    w.ledgeGrabs = grabs;
-                }
-                // Past 5 grabs P+ writes 0 on entering CliffWait, wiping
-                // what an earlier grab left (ProjectM/Ledge.asm:495-513).
-                bool firstWait = w.waitFrames == 0;
-                w.hangXlu = (w.waitFrames > 0 && w.hangXlu) || w.body.xluFrames > 0;
-                w.waitFrames++;
-                addCell(w, kCellLedge);
-                if (firstWait && !w.hangXlu && w.ledgeGrabs > kLedgeGrabLimit)
-                {
-                    emit(kTechCliffwait, t, i, kNoValue, 0, 0, w.ledgeGrabs, 0.0f);
-                }
-                return;
-            }
-            if (s == kStatusCliffCatch || s == kStatusCliffCatchMove)
-            {
-                return;
-            }
-            if (w.ledgeGrabs == 0)
-            {
-                w.ledgeGrabs = readLedgeGrabs(t.fighter);
-            }
-            if (w.waitFrames == 0 && w.ledgeGrabs > kLedgeGrabLimit && w.body.xluFrames == 0)
-            {
-                w.hangXlu = false;
-            }
-            w.ledgePhase = 2;
-            w.ledgeLeft = f;
-            bool option = s > kStatusCliffWait && s <= kStatusCliffJump2;
-            int earliest = option ? kEarliestOption : kEarliestDrop;
-            // The CliffWait frame it left on (1 = the first).
-            int left = w.waitFrames + 1;
-            if (left <= kCliffwaitShown)
-            {
-                emit(kTechCliffwait, t, i, left, left <= earliest, earliest, w.ledgeGrabs, 0.0f);
-            }
-        }
-        if (t.cur.airborne)
-        {
-            w.ledgeAir = true;
-        }
-        bool enteredLanding = false;
-        for (int k = 0; k < t.eventCount; k++)
-        {
-            int es = t.events[k].status;
-            if (es == kStatusEscapeAir)
-            {
-                w.adHas = 1;
-                w.adAngle = stickAngle(w.body.stickX, w.body.stickY);
-            }
-            if (landingStatus(es))
-            {
-                enteredLanding = true;
-            }
-        }
-        bool inNewLandingLag = enteredLanding && landingStatus(s);
-        if (!t.cur.airborne && t.cur.actionable && w.ledgeAir && !inNewLandingLag)
-        {
-            // Positive = intangible frames remaining on first actionable frame;
-            // negative = vulnerable frames elapsed since intangibility ended
-            // (counting the current frame, so the first vulnerable frame is -1).
-            // A grab without hang XLU (grab limit) reports 0 rather than a stale
-            // elapsed count; clamp to [-9999, 9999] so s16 can never wrap positive.
-            int galint = !w.hangXlu ? 0
-                         : w.body.xluFrames > 0 ? w.body.xluFrames
-                         : w.lastIntangible != kNoFrame ? -(f - w.lastIntangible)
-                                                        : 0;
-            if (galint > 9999)
-            {
-                galint = 9999;
-            }
-            else if (galint < -9999)
-            {
-                galint = -9999;
-            }
-            Ledgedash& le = s_net->ledgeEvent;
-            le.done = f;
-            le.player = t.playerNo;
-            le.count = static_cast<u8>(w.cellCount);
-            memcpy(le.cells, w.cells, w.cellCount);
-            le.galint = static_cast<s16>(galint);
-            le.ledgeFrames = w.waitFrames;
-            le.hasAngle = w.adHas;
-            le.angle = w.adAngle;
-            le.noXlu = !w.hangXlu;
-            le.grabCount = w.ledgeGrabs;
-            if (!t.cpu)
-            {
-                s_net->ledge = le;
-            }
-            emit(kTechGalint, t, i, galint, !w.hangXlu, w.waitFrames, w.ledgeGrabs, w.adAngle);
-            w.ledgePhase = 0;
-            return;
-        }
-        addCell(w, frameCell(t));
-    }
-
     static float entryDamage(int entryId, const FighterRef* refs, int n)
     {
         for (int k = 0; k < n; k++)
@@ -1374,6 +912,7 @@ namespace game {
                     clearWatch(w);
                 }
                 st.valid = false;
+                st.missedLCancel = false;
                 continue;
             }
             Body body;
@@ -1409,17 +948,13 @@ namespace game {
             if (!t->partner)
             {
                 jumpCancel(w, *t, i, f);
-                wavedash(w, *t, i, f);
-                lCancel(w, *t, i);
                 actOutOf(w, *t, i, f);
                 fastfall(w, *t, i, f);
                 airborne(w, *t, i, f);
                 ground(w, *t, i, f);
                 combo(w, *t);
                 sdi(w, *t, i);
-                ledge(w, *t, i, f);
             }
-            s_net->state[i].missedLCancel = w.lcMissed;
         }
     }
 }

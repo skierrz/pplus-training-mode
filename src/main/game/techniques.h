@@ -118,11 +118,14 @@ namespace game {
     void techniquesReset(TechniqueSink sink);
     // Once per finished tracker frame, after the trackers' frame.
     void techniquesFrame();
+    // Posts one technique event to the active sink (called by extra's unified
+    // Wavedash, L-Cancel, Ledgedash, Powershield, and DACUS detectors).
+    void emitTechnique(const Technique& t);
+    // Updates the per-slot missed L-cancel overlay flag read by overlays.cpp.
+    void setMissedLCancel(int tracked, bool missed);
     const TechniqueState* techniqueState(int tracked);
-    // Human player's last ledgedash (for the Ledgedash HUD and drill).
+    // Human player's last ledgedash (owned by extra for the Ledgedash HUD).
     const Ledgedash& lastLedgedash();
-    // Ledgedash of the fighter that last emitted kTechGalint (human or CPU).
-    const Ledgedash& lastLedgedashEvent();
     // Live or last held combo hit count for player 0..3 (0 after reset).
     int comboDisplayCount(int player);
     // Clears held combo counts and breaks active combo tracking.
