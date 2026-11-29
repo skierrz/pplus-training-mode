@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdio>
+#include <stddef.h>
 #include <string.h>
 #include <types.h>
 
 #include "main/game/status_ids.h"
 #include "main/ui/state_colors.h"
+#include "shared/version.h"
 
 // Pure host-testable Live State Strip (Action Log) ring buffer, state-class
 // classifier, and compact label formatter (zero Brawl headers).
@@ -111,6 +113,13 @@ namespace extra {
         u8 sf6Pad[2];         // 0xAE
         u8 sf6Cells[2][kSf6MaxCells]; // 0xB0 chronological oldest..newest
     };
+    TM_STATIC_ASSERT((kActionLogCap & (kActionLogCap - 1)) == 0 && (kSf6MaxCells & (kSf6MaxCells - 1)) == 0,
+                     tm_action_log_pow2_caps);
+    TM_STATIC_ASSERT(sizeof(ActionLogEntry) == 18 && offsetof(ActionLogDebugBlock, entries) == 0x18
+                         && offsetof(ActionLogDebugBlock, sf6Advantage) == 0xA8
+                         && offsetof(ActionLogDebugBlock, sf6Cells) == 0xB0
+                         && sizeof(ActionLogDebugBlock) == 0xF0,
+                     tm_action_log_debug_block_abi);
 
     inline void sf6ResetState(Sf6StripState& s)
     {

@@ -62,6 +62,7 @@ namespace storage {
     };
 #undef TM_SESSION
     enum { kSessionCount = sizeof(kSessionOnly) / sizeof(kSessionOnly[0]) };
+    TM_STATIC_ASSERT(kSessionCount == 14, tm_v1_session_count_match);
 
     // Single 32-byte aligned file buffer used for builds, writes, and holding
     // the newest loaded file, with 64-byte tail for v1 session preservation

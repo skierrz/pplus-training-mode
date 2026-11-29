@@ -107,6 +107,7 @@ namespace storage {
 
     TM_STATIC_ASSERT(sizeof(FileHeader) == 32, tm_file_header_size);
     TM_STATIC_ASSERT(sizeof(AreaEntry) == 8, tm_area_entry_size);
+    TM_STATIC_ASSERT(sizeof(SettingsHead) == 8, tm_settings_head_size);
     TM_STATIC_ASSERT(sizeof(RecordingInfo) == 64, tm_recording_info_size);
     TM_STATIC_ASSERT(sizeof(RecordingHead) == 8, tm_recording_head_size);
     TM_STATIC_ASSERT(sizeof(Placement) == 32, tm_placement_size);

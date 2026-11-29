@@ -201,7 +201,7 @@ namespace pages {
 #define TM_L(s) s,
 #define TM_LABELS_BEGIN(name) static const char* const name[] = {
 #define TM_LABELS_EXTERN_DECL(name, n) extern const char* const name[n]
-#define TM_LABELS_EXTERN_BEGIN(name, n) extern const char* const name[n] = {
+#define TM_LABELS_EXTERN_BEGIN(name, n) extern const char* const name[] = {
 #define TM_LABELS_END };
 #define TM_CHOICE_LO 0
 #define TM_LABELS_ASSERT(name, n, msg) TM_STATIC_ASSERT(TM_COUNT(name) == (n), msg)

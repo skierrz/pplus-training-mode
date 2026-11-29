@@ -1,6 +1,8 @@
 #include "main/cpu/actions.h"
 
 #include "main/cpu/fighter_input.h"
+#include "main/ui/pages/cpu_rows.h"
+#include "shared/version.h"
 #ifdef __MWERKS__
 #include "shared/game/heap.h"
 #endif
@@ -419,6 +421,13 @@ namespace cpu {
 
     static const u8* const kLists[kListCount] = {kGround, kAir, kShieldList};
     static const u8 kCounts[kListCount] = {sizeof(kGround), sizeof(kAir), sizeof(kShieldList)};
+    TM_STATIC_ASSERT(sizeof(kGround) == ui::pages::kCounterGroundSize && sizeof(kGround) <= 64,
+                     tm_cpu_actions_ground_len);
+    TM_STATIC_ASSERT(sizeof(kAir) == ui::pages::kCounterAirSize && sizeof(kAir) <= 64,
+                     tm_cpu_actions_air_len);
+    TM_STATIC_ASSERT(sizeof(kShieldList) == ui::pages::kCounterShieldSize && sizeof(kShieldList) <= 64,
+                     tm_cpu_actions_shield_len);
+    TM_STATIC_ASSERT(A_COUNT <= 255, tm_cpu_actions_id_fits_u8);
 
     int actionKind(int list, int index)
     {

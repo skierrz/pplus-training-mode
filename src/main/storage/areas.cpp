@@ -50,6 +50,8 @@ namespace storage {
 #undef TM_AREA
     enum { kAreaCount = sizeof(kAreas) / sizeof(kAreas[0]) };
     TM_STATIC_ASSERT(kAreaCount <= kMaxAreas, tm_areas_fit);
+    TM_STATIC_ASSERT(kAreaCount == kAreaLast, tm_area_count_eq_last);
+    TM_STATIC_ASSERT(kAllAreas == ((1u << (kAreaLast + 1)) - 2u), tm_all_areas_mask);
     TM_STATIC_ASSERT(sizeof(main::GeneralSettings) <= 255 && sizeof(main::ControlSettings) <= 255
                          && sizeof(main::DisplaySettings) <= 255 && sizeof(main::InfoSettings) <= 255
                          && sizeof(main::OsdSettings) <= 255 && sizeof(main::CpuSettings) <= 255

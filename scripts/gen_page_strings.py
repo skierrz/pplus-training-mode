@@ -411,6 +411,8 @@ def generate() -> tuple[str, str, int, int]:
         offsets.append((sym, len(blob)))
         blob.extend(data)
     raw = bytes(blob)
+    if len(raw) > 65535:
+        raise RuntimeError(f"page_strings raw blob {len(raw)} B exceeds u16 offset limit (65535)")
     comp = _gmd.encode_huff_lzss(raw)
     if _gmd.decode_huff_lzss(comp, len(raw)) != raw:
         raise RuntimeError("Huff+LZSS round-trip verification failed")

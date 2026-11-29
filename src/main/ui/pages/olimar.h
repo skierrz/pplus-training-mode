@@ -18,8 +18,8 @@ namespace pages {
         u8 dpadPreset[4]; // 0..15 per D-pad dir (Up, Down, Left, Right)
     };
 
-    TM_STATIC_ASSERT(kOlimarScratchOffset > kCounterModeScratchOffset,
-                     tm_olimar_scratch_after_counter_mode);
+    TM_STATIC_ASSERT(kOlimarScratchOffset > kComboResetScratchOffset,
+                     tm_olimar_scratch_after_combo_reset);
     TM_STATIC_ASSERT(kOlimarScratchOffset + sizeof(OlimarMenuState) <= kScratchBytes,
                      tm_olimar_scratch_fits_menu_scratch);
 

@@ -649,6 +649,13 @@ namespace extra {
 
         if (cfg.preset == st.activePreset)
         {
+            TM_STATIC_ASSERT(kTechBestSlot == drills::kBestSlotTechchase, tm_scen_tech_best_slot_match);
+            TM_STATIC_ASSERT(offsetof(ScenarioConfig, techEscape) == 15
+                                 && offsetof(ScenarioConfig, techShowReaction) == 21
+                                 && offsetof(ScenarioConfig, edgeguardMixup) == 26
+                                 && offsetof(ScenarioConfig, edgeguardReset) == 34
+                                 && offsetof(ScenarioConfig, spacingOffset) == 35,
+                             tm_scen_nonlayout_field_offsets);
             if (cfg.preset == kScenarioOff || !bytesDiffer(&prev, &cfg, 35))
             {
                 return false;
