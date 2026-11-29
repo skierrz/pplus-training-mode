@@ -11,6 +11,7 @@
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
@@ -24,65 +25,14 @@
 #include "main/ui/osd_place.h"
 #include "main/ui/style.h"
 
+using namespace host::fix;
+
 using namespace tm;
 using namespace tm::extra;
 using tm::ui::layout::Box;
 
 namespace {
     const float kTol = 0.001f;
-
-    bool insideBox(const Box& a, const Box& room)
-    {
-        return a.x0 >= room.x0 - 0.5f && a.y0 >= room.y0 - 0.5f && a.x1 <= room.x1 + 0.5f && a.y1 <= room.y1 + 0.5f;
-    }
-
-    bool overlapsBox(const Box& a, const Box& b)
-    {
-        float dx = (a.x1 < b.x1 ? a.x1 : b.x1) - (a.x0 > b.x0 ? a.x0 : b.x0);
-        float dy = (a.y1 < b.y1 ? a.y1 : b.y1) - (a.y0 > b.y0 ? a.y0 : b.y0);
-        return dx > 0.5f && dy > 0.5f;
-    }
-
-    Box osdStackBox(int position, int player, int count, bool wide, float floorY = 0.0f)
-    {
-        float xs = wide ? 0.75f : 1.0f;
-        osd::StackPlace at = osd::stackPlace(position, player, xs, floorY);
-        float w = osd::kBoxWidth * xs;
-        Box all = ui::layout::none();
-        for (int slot = 0; slot < count; slot++)
-        {
-            float cx = at.x + slot * at.dx;
-            float cy = at.y + slot * at.dy;
-            Box one = {cx - w * 0.5f, cy - osd::kBoxHeight * 0.5f, cx + w * 0.5f, cy + osd::kBoxHeight * 0.5f};
-            all = ui::layout::unite(all, one);
-        }
-        return all;
-    }
-
-    void bootStorage()
-    {
-        storage::detach();
-        host::log::clear();
-        u8* block = host::fakes::block();
-        memset(block, 0, iface::kSettingsBlockSize);
-        main::loadSettings(block);
-        storage::attach(block);
-    }
-
-    void pumpStorage(int n = 4)
-    {
-        for (int i = 0; i < n; i++)
-        {
-            storage::onRender(host::fakes::match());
-        }
-    }
-
-    void resealFile(const char* name)
-    {
-        u8* buf = host::card::data(name);
-        storage::FileHeader* h = reinterpret_cast<storage::FileHeader*>(buf);
-        h->checksum = storage::checksum(buf + storage::kChecksumFrom, h->size - storage::kChecksumFrom);
-    }
 }
 
 TEST(psa_inspector, eleven_thread_decoding_and_priority_selection)

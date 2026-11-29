@@ -8,6 +8,7 @@
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/sdi_logic.h"
@@ -18,6 +19,8 @@
 #include "main/storage/settings_file.h"
 #include "main/storage/storage.h"
 #include "main/ui/pages/pages.h"
+
+using namespace host::fix;
 
 using namespace tm;
 
@@ -44,15 +47,6 @@ namespace {
         return in;
     }
 
-    void bootStorage()
-    {
-        storage::detach();
-        host::log::clear();
-        u8* block = host::fakes::block();
-        memset(block, 0, iface::kSettingsBlockSize);
-        main::loadSettings(block);
-        storage::attach(block);
-    }
 }
 
 // ---- ipPadConfig C-stick binding lookup & state bytes -----------------------
