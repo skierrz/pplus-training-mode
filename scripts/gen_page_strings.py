@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Generates compressed Wii page label and row-name strings (LZ77 ASCII).
+"""Generates Canonical Huffman + LZSS compressed Wii page label and row-name strings.
 
 Single source of truth: parses the host-side TM_LABELS_* tables and row-name
 lists directly from src/main/ui/pages/*.cpp so Wii compressed strings and host
 test tables can never drift. Run with --check in check-host.
 """
-import importlib.util
 import pathlib
 import re
 import sys
+
+_SCRIPT_DIR = str(pathlib.Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from gen_codec import check_or_write, decode_huff_lzss, encode_huff_lzss, format_u8_array
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES_DIR = ROOT / "src" / "main" / "ui" / "pages"
 OUT_H = PAGES_DIR / "page_strings.h"
 OUT_CPP = PAGES_DIR / "page_strings.cpp"
-
-# Load encode/decode helpers from gen_menu_descriptions.py (shared Huff+LZSS format).
-_spec = importlib.util.spec_from_file_location("gen_menu_descriptions", ROOT / "scripts" / "gen_menu_descriptions.py")
-_gmd = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_gmd)
 
 # Macro substitutions used inside TM_L(...) on Wii (__MWERKS__).
 WII_MACROS = {
@@ -413,8 +413,8 @@ def generate() -> tuple[str, str, int, int]:
     raw = bytes(blob)
     if len(raw) > 65535:
         raise RuntimeError(f"page_strings raw blob {len(raw)} B exceeds u16 offset limit (65535)")
-    comp = _gmd.encode_huff_lzss(raw)
-    if _gmd.decode_huff_lzss(comp, len(raw)) != raw:
+    comp = encode_huff_lzss(raw)
+    if decode_huff_lzss(comp, len(raw)) != raw:
         raise RuntimeError("Huff+LZSS round-trip verification failed")
 
     # Header
@@ -479,7 +479,7 @@ def generate() -> tuple[str, str, int, int]:
         "namespace pages {",
         f"    // Compressed lab menu page strings ({len(comp)} B vs {len(raw)} B raw).",
         "    static const u8 kPageStringsComp[kPageStringsCompBytes] = {",
-        _gmd.format_u8_array(comp),
+        format_u8_array(comp),
         "    };",
         "",
         "    static char* s_pageStrBuf = NULL;",
@@ -526,24 +526,15 @@ def generate() -> tuple[str, str, int, int]:
 
 
 def main() -> int:
-    check = "--check" in sys.argv[1:]
     h_text, cpp_text, raw_n, comp_n = generate()
-    if check:
-        ok = (
-            OUT_H.exists()
-            and OUT_CPP.exists()
-            and OUT_H.read_text(encoding="utf-8") == h_text
-            and OUT_CPP.read_text(encoding="utf-8") == cpp_text
-        )
-        if not ok:
-            print("page_strings: OUT OF DATE - run py -3.10 scripts/gen_page_strings.py", file=sys.stderr)
-            return 1
-        print(f"page_strings: up to date ({comp_n} B compressed / {raw_n} B raw)")
-        return 0
-    OUT_H.write_text(h_text, encoding="utf-8", newline="\n")
-    OUT_CPP.write_text(cpp_text, encoding="utf-8", newline="\n")
-    print(f"page_strings: wrote {OUT_H.name} & {OUT_CPP.name} ({comp_n} B compressed / {raw_n} B raw, saves {raw_n - comp_n} B)")
-    return 0
+    return check_or_write(
+        [(OUT_H, h_text), (OUT_CPP, cpp_text)],
+        check="--check" in sys.argv[1:],
+        script_rel="scripts/gen_page_strings.py",
+        ok_msg=f"page_strings: up to date ({comp_n} B compressed / {raw_n} B raw)",
+        wrote_msg=f"page_strings: wrote {OUT_H.name} & {OUT_CPP.name} ({comp_n} B compressed / {raw_n} B raw, saves {raw_n - comp_n} B)",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
 // Fighter set guard. Each different character in a match gets one of four
 // fighter heap sets; set n loads its code module into OverlayFighter(n+1).
-// By default the extra module lives in AssistFigureResource (MEM2), so
-// tmSetGuardBody self-disables (heap not in OverlayFighter1..4) and all four
-// distinct characters load cleanly in Training. If the extra module is placed
-// in an OverlayFighter heap (e.g. EXTRA_HEAP=56 or fallback), a character that
-// would take that set is swapped just before it loads for one already loaded
-// (preventing "gfModule::create Error : Can't Alloc Heap Buffer" and a freeze).
+// The extra module lives in AssistFigureResource (MEM2), so tmSetGuardBody
+// self-disables (heap not in OverlayFighter1..4) and all four distinct
+// characters load cleanly in Training. If the extra module is ever placed in
+// an OverlayFighter heap, a character that would take that set is swapped
+// just before it loads for one already loaded (preventing "gfModule::create
+// Error : Can't Alloc Heap Buffer" and a freeze).
 // Changes that fit, and matches without the extra module in OverlayFighter1..4,
 // are left alone. Covered by make test-fighter-sets.
 //

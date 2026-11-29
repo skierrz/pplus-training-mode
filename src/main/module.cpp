@@ -39,10 +39,6 @@
 #include "main/gfx/text.h"
 #include "main/savestate/snapshot.h"
 #endif
-#ifdef TM_EXPERIMENTS
-#include "main/experiments/heap_stats.h"
-#include "main/experiments/padding.h"
-#endif
 
 namespace tm {
 namespace main {
@@ -130,10 +126,6 @@ namespace main {
     {
         game::MatchState match = game::matchState();
         game::logMatchChange(match, call);
-#ifdef TM_EXPERIMENTS
-        experiments::heapStatsOnRender(call, match);
-        experiments::touchPadding(call);
-#endif
         // The frame just drawn goes to the trackers, displays and drills before
         // we draw, so what it causes is on its own picture; a frame held by
         // frame advance or Training's pause is handed over once
@@ -360,17 +352,11 @@ namespace main {
         record::attach(iface);
         s_recordPads = iface->callbacks.pads;
         iface->callbacks.pads = onPadsOuter;
-#ifdef TM_EXPERIMENTS
-        experiments::logPadding();
-#endif
         return true;
     }
 
     static void detach()
     {
-#ifdef TM_EXPERIMENTS
-        experiments::heapStatsOnDetach();
-#endif
         if (s_vsReadOnly)
         {
             lab::detach();

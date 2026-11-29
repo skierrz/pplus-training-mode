@@ -15,10 +15,6 @@
 #include "stub/scene_hooks.h"
 #include "stub/set_guard.h"
 
-#ifdef TM_EXPERIMENTS
-#include "stub/experiments/module_log.h"
-#endif
-
 namespace tm {
 namespace stub {
     // Version has a constructor, so META is filled in by a static
@@ -49,9 +45,6 @@ namespace stub {
         {
             TM_LOG("modules: scene hooks missing; none will be loaded\n");
         }
-#ifdef TM_EXPERIMENTS
-        experiments::logModuleLoads(api);
-#endif
         return &META;
     }
 }

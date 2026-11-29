@@ -47,7 +47,7 @@
 #include "main/game/match.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
-#include "main/gfx/text.h"
+#include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/module.h"
 #include "main/settings.h"
@@ -65,11 +65,7 @@
 // linked against it (the Makefile hands elf2rel the match module's symbols),
 // so it calls and reads the match module directly. It registers its services
 // with the extra hooks, and logs one line per match from what it reads in the
-// match module (drawn too with EXTRA_PROOF=1).
-
-#ifndef TM_EXTRA_PAD_BYTES
-#define TM_EXTRA_PAD_BYTES 0
-#endif
+// match module.
 
 namespace tm {
 namespace extra {
@@ -77,12 +73,6 @@ namespace extra {
         kLogAtFrame = 120, // tracker frame of the one log line per match
         kLineSize = 96
     };
-
-#if TM_EXTRA_PAD_BYTES > 0
-    // Experiments only: zero-filled room, to make the module take more of
-    // its heap.
-    static u8 s_padding[TM_EXTRA_PAD_BYTES];
-#endif
 
     static bool s_logged = false;
     static bool s_vsReadOnly = false;
@@ -100,9 +90,6 @@ namespace extra {
 
     static void onRender(u32 call, const game::MatchState& match)
     {
-#if TM_EXTRA_PAD_BYTES > 0
-        s_padding[call % sizeof(s_padding)] = 1;
-#endif
         if (!s_vsReadOnly)
         {
             fighterSwapTick(match);
@@ -164,14 +151,6 @@ namespace extra {
             }
             gfx::end();
         }
-#ifdef TM_EXTRA_PROOF
-        // Off by default (make EXTRA_PROOF=1): the line would change the
-        // screenshots the other tests compare.
-        describe(line);
-        gfx::begin();
-        gfx::text(16.0f, 444.0f, line, 0xFFFF40FF, 0.5f);
-        gfx::end();
-#endif
     }
 
     // Once per finished tracker frame.
