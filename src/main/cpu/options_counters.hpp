@@ -50,8 +50,6 @@ namespace cpu {
             return v.status >= game::kStatusSpecialN;
         case kUntilFastfall:
             return v.air && havePrev && prevVy - v.vy > kFastfallJump;
-        case kUntilCanAct:
-            return canAct(v) || (v.status == game::kStatusGuardOff && animationEndsNext(v));
         default:
             return false;
         }
@@ -342,7 +340,6 @@ namespace cpu {
             startPlay(out, a->playSlot - 1);
             return;
         }
-        noTech = (a->flags & kNoTech) != 0;
         state = kAfter;
         playSlot = -1;
         pending = a;
@@ -582,16 +579,16 @@ namespace cpu {
             switch (combo.postHitstunEscape)
             {
             case main::kComboEscapeDodge:
-                index = 1; // Ground: Spotdodge (1), Air: Airdodge (1)
+                index = (list == kListAir) ? kAirAirdodge : kGroundSpotdodge;
                 break;
             case main::kComboEscapeJumpInvuln:
                 if (list == kListAir && !jumpLeft(f))
                 {
-                    index = 1; // No double jump left: fall back to Airdodge without phantom intangibility
+                    index = kAirAirdodge; // No double jump left: fall back to Airdodge without phantom intangibility
                 }
                 else
                 {
-                    index = (list == kListAir) ? 2 : 18; // Air: Jump Away (2), Ground: Short Hop (18)
+                    index = (list == kListAir) ? kAirJumpAway : kGroundShortHop;
                     comboJumpInvuln = true;
                 }
                 break;

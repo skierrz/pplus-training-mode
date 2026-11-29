@@ -426,43 +426,6 @@ TEST(menu, a_choice_steps_over_values_not_built_yet)
     CHECK_EQ(0, sounds(game::kSoundMove));
 }
 
-// A retired choice value keeps its index: stepping never stops on it, a value
-// holding it shows its name, and retireDropped resets it to the row's default.
-namespace {
-    u8 s_dropValues[2];
-    u8* dropValues()
-    {
-        return s_dropValues;
-    }
-    const char* const kDropLabels[] = {"A", TM_DROPPED_LABEL "B", "C", TM_DROPPED_LABEL "D"};
-    const ui::Option kDropRows[] = {
-        {ui::kKindChoice, 0, 0, 0, 3, 2, 0, "Drop", "", kDropLabels, NULL, NULL},
-    };
-    const ui::Page kDropPage = {"Drop", kDropRows, 1, {0, 0, 0}};
-    const ui::Page* const kDropPages[] = {&kDropPage};
-    const ui::MenuDef kDrop = {kDropPages, 1, dropValues};
-}
-
-TEST(menu, a_choice_steps_over_dropped_values_and_loading_retires_them)
-{
-    ui::MenuState state;
-    ui::g_menuQuiet = true;
-    s_dropValues[0] = 0;
-    ui::menuReset(kDrop, state);
-    ui::MenuInput right = {0, 0, 0, 1, false, false};
-    ui::MenuInput left = {0, 0, 1, 0, false, false};
-    ui::menuStep(kDrop, state, right);
-    CHECK_EQ(2, s_dropValues[0]); // A to C, past B
-    ui::menuStep(kDrop, state, right);
-    CHECK_EQ(2, s_dropValues[0]); // D is the last: stays on C
-    ui::menuStep(kDrop, state, left);
-    CHECK_EQ(0, s_dropValues[0]);
-    s_dropValues[0] = 3; // set by other code (a drill)
-    ui::retireDropped(kDrop);
-    CHECK_EQ(2, s_dropValues[0]); // the row's default
-    ui::g_menuQuiet = false;
-}
-
 TEST(menu, the_cursor_skips_rows_that_are_disabled_or_hidden)
 {
     open();
@@ -2531,23 +2494,35 @@ TEST(menu, a_cycles_and_wraps_choices_skipping_unavailable_and_dropped_while_lr_
     CHECK_EQ(beforeChanges, s_changes);
     CHECK_EQ(0, sounds(game::kSoundMove));
 
-    // Dropped choices: A skips retired entries and wraps back to 0 while Right clamps.
+    // Unavailable choices: A skips unavailable entries and wraps back to 0 while Right clamps.
+    static u8 s_skipValues[2];
+    struct SkipVals {
+        static u8* ptr() { return s_skipValues; }
+    };
+    static const char* const kSkipLabels[] = {"A", TM_UNAVAILABLE_LABEL "B", "C", TM_UNAVAILABLE_LABEL "D"};
+    static const ui::Option kSkipRows[] = {
+        {ui::kKindChoice, 0, 0, 0, 3, 2, 0, "Skip", "", kSkipLabels, NULL, NULL},
+    };
+    static const ui::Page kSkipPage = {"Skip", kSkipRows, 1, {0, 0, 0}};
+    static const ui::Page* const kSkipPages[] = {&kSkipPage};
+    static const ui::MenuDef kSkipDef = {kSkipPages, 1, SkipVals::ptr};
+
     ui::MenuState dState;
     ui::g_menuQuiet = false;
-    s_dropValues[0] = 0;
-    ui::menuReset(kDrop, dState);
+    s_skipValues[0] = 0;
+    ui::menuReset(kSkipDef, dState);
     ui::MenuInput inA = {0, 0, 0, 0, true, false};
     ui::MenuInput inRight = {0, 0, 0, 1, false, false};
     host::log::clear();
-    ui::menuStep(kDrop, dState, inA);
-    CHECK_EQ(2, static_cast<int>(s_dropValues[0])); // A -> C, skipping dropped B
-    ui::menuStep(kDrop, dState, inA);
-    CHECK_EQ(0, static_cast<int>(s_dropValues[0])); // C -> A, skipping dropped D and wrapping
+    ui::menuStep(kSkipDef, dState, inA);
+    CHECK_EQ(2, static_cast<int>(s_skipValues[0])); // A -> C, skipping unavailable B
+    ui::menuStep(kSkipDef, dState, inA);
+    CHECK_EQ(0, static_cast<int>(s_skipValues[0])); // C -> A, skipping unavailable D and wrapping
     CHECK_EQ(2, sounds(game::kSoundMove));
-    ui::menuStep(kDrop, dState, inRight);
-    CHECK_EQ(2, static_cast<int>(s_dropValues[0]));
-    ui::menuStep(kDrop, dState, inRight);
-    CHECK_EQ(2, static_cast<int>(s_dropValues[0])); // Right clamps at C
+    ui::menuStep(kSkipDef, dState, inRight);
+    CHECK_EQ(2, static_cast<int>(s_skipValues[0]));
+    ui::menuStep(kSkipDef, dState, inRight);
+    CHECK_EQ(2, static_cast<int>(s_skipValues[0])); // Right clamps at C
 }
 
 TEST(lab_menu, footer_honesty_for_rail_close_choice_cycle_and_noop_rows)

@@ -347,7 +347,6 @@ namespace storage {
         copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
-        ui::retireDroppedValues();
         TM_LOG("storage: settings loaded from %s (save %u, layout %u): %u areas, %u with new fields, %u at defaults, "
                "%u unknown\n",
                kSpec.names[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
@@ -441,7 +440,6 @@ namespace storage {
         copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
-        ui::retireDroppedValues();
 
         clearV1();
 

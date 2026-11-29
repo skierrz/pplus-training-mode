@@ -27,7 +27,6 @@ namespace cpu {
                        // step lands on the first airborne frame)
         kUntilDash,    // in an initial dash
         kUntilFalling, // airborne and no longer rising
-        kUntilCanAct,  // able to start an action
         kUntilJumped,  // in a jump (aerial jump included)
         kUntilSpecial, // in a special (a fighter's own status)
         kUntilFastfall // falling faster than a frame before by a fastfall's jump
@@ -43,9 +42,8 @@ namespace cpu {
     };
 
     enum ActionFlags {
-        kNoTech = 0x1, // after it the CPU does not tech (Wait)
-        // Taken once its steps are written: a wiggle ends in Fall and Wait
-        // changes nothing, so no status change can confirm them.
+        // Taken once its steps are written: a wiggle ends in Fall, so no
+        // status change can confirm it.
         kEndsWithSteps = 0x2,
         // Only for characters that have the technique (fitsKind): Ness's,
         // Lucas's and Mewtwo's double jump cancel, Peach's, Ganondorf's and
@@ -70,6 +68,110 @@ namespace cpu {
     };
 
     enum ActionList { kListGround, kListAir, kListShield, kListCount };
+
+    // Canonical counter list indices (1:1 with actions.cpp tables and
+    // ui/pages/cpu_options.cpp choice labels).
+    enum GroundActionIndex {
+        kGroundNone = 0,
+        kGroundSpotdodge = 1,
+        kGroundShield = 2,
+        kGroundGrab = 3,
+        kGroundUpB = 4,
+        kGroundSideBToward = 5,
+        kGroundDownB = 6,
+        kGroundNeutralB = 7,
+        kGroundUSmash = 8,
+        kGroundDSmash = 9,
+        kGroundFSmash = 10,
+        kGroundRollAway = 11,
+        kGroundRollToward = 12,
+        kGroundJab = 13,
+        kGroundFTilt = 14,
+        kGroundUTilt = 15,
+        kGroundDTilt = 16,
+        kGroundDashAttack = 17,
+        kGroundShortHop = 18,
+        kGroundFullHop = 19,
+        kGroundWavedashAway = 20,
+        kGroundWavedashToward = 21,
+        kGroundWavedashDown = 22,
+        kGroundDashback = 23,
+        kGroundDashThrough = 24,
+        kGroundSlot1 = 25,
+        kGroundPlayRandomSlot = 31,
+        kGroundSideBAway = 32,
+        kGroundRollRandom = 33,
+        kGroundShNair = 34,
+        kGroundRandomCustom = 39,
+        kGroundRandom = 40,
+        kGroundDjcNair = 41,
+        kGroundFloatNair = 46,
+        kGroundShfflNair = 51,
+        kGroundCustomPool = 56,
+        kGroundActionCount = 57
+    };
+
+    enum AirActionIndex {
+        kAirNone = 0,
+        kAirAirdodge = 1,
+        kAirJumpAway = 2,
+        kAirJumpToward = 3,
+        kAirJumpNeutral = 4,
+        kAirUpBAway = 5,
+        kAirUpBToward = 6,
+        kAirNeutralB = 7,
+        kAirSideBAway = 8,
+        kAirSideBToward = 9,
+        kAirDownB = 10,
+        kAirNair = 11,
+        kAirFair = 12,
+        kAirBair = 13,
+        kAirUair = 14,
+        kAirDair = 15,
+        kAirTumbleFastfall = 16,
+        kAirWiggleFastfall = 17,
+        kAirSlot1 = 18,
+        kAirPlayRandomSlot = 24,
+        kAirRandomCustom = 25,
+        kAirRandom = 26,
+        kAirFflNair = 27,
+        kAirCustomPool = 32,
+        kAirActionCount = 33
+    };
+
+    enum ShieldActionIndex {
+        kShieldNone = 0,
+        kShieldGrab = 1,
+        kShieldShortHop = 2,
+        kShieldFullHop = 3,
+        kShieldSpotdodge = 4,
+        kShieldRollAway = 5,
+        kShieldRollToward = 6,
+        kShieldUpB = 7,
+        kShieldSideBAway = 8,
+        kShieldSideBToward = 9,
+        kShieldDownB = 10,
+        kShieldNeutralB = 11,
+        kShieldUSmash = 12,
+        kShieldShNair = 13,
+        kShieldShFair = 14,
+        kShieldShBair = 15,
+        kShieldShUair = 16,
+        kShieldShDair = 17,
+        kShieldWavedashAway = 18,
+        kShieldSlot1 = 19,
+        kShieldPlayRandomSlot = 25,
+        kShieldWavedashToward = 26,
+        kShieldWavedashDown = 27,
+        kShieldRollRandom = 28,
+        kShieldRandomCustom = 29,
+        kShieldRandom = 30,
+        kShieldDjcNair = 31,
+        kShieldFloatNair = 36,
+        kShieldShfflNair = 41,
+        kShieldCustomPool = 46,
+        kShieldActionCount = 47
+    };
 
     // What an index of a list stands for.
     enum ActionKind {

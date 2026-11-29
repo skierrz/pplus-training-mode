@@ -260,11 +260,6 @@ namespace ui {
         defaultInPages(def, 0, def.pageCount, offset, static_cast<u32>(offset) + size);
     }
 
-    bool droppedLabel(const char* label)
-    {
-        return label != NULL && label[0] == TM_DROPPED_LABEL[0];
-    }
-
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -287,27 +282,6 @@ namespace ui {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
-
-    void retireDropped(const MenuDef& def)
-    {
-        for (int pg = 0; pg < def.pageCount; pg++)
-        {
-            const Page& p = pageAt(def, pg);
-            for (int i = 0; i < p.count; i++)
-            {
-                const Option& o = p.options[i];
-                if (o.kind != kKindChoice || !stored(o) || (o.flags & kFlagScratch))
-                {
-                    continue;
-                }
-                int v = optionValue(def, o);
-                if (v >= 0 && v <= o.max && droppedLabel(choiceLabel(o, v)))
-                {
-                    setOptionValue(def, o, o.def);
-                }
-            }
-        }
-    }
 
     // Rows omitted while unused, Rail-only-duplicate utilities, or dynamically
     // compacted while disabled.
@@ -1035,7 +1009,7 @@ namespace ui {
                     {
                         int cand = (base + s) % count;
                         const char* lbl = choiceLabel(o, cand);
-                        if (!droppedLabel(lbl) && !unavailableLabel(lbl))
+                        if (!unavailableLabel(lbl))
                         {
                             next = cand;
                             break;
@@ -1045,11 +1019,10 @@ namespace ui {
             }
             else
             {
-                // Step over retired or unavailable choices.
+                // Step over unavailable choices.
                 int step = delta > 0 ? 1 : -1;
                 const char* lbl;
-                while (next != v && (lbl = choiceLabel(o, next)) != NULL
-                       && (droppedLabel(lbl) || unavailableLabel(lbl)))
+                while (next != v && (lbl = choiceLabel(o, next)) != NULL && unavailableLabel(lbl))
                 {
                     int further = clampTo(o, next + step);
                     next = further == next ? v : further;
@@ -1438,7 +1411,7 @@ namespace ui {
 
     static const char* labelText(const char* s)
     {
-        if (s != NULL && (s[0] == TM_UNAVAILABLE_LABEL[0] || s[0] == TM_DROPPED_LABEL[0]
+        if (s != NULL && (s[0] == TM_UNAVAILABLE_LABEL[0]
 #ifdef __MWERKS__
                           || s[0] == TM_DJC_LABEL[0] || s[0] == TM_FLOAT_LABEL[0]
 #endif
