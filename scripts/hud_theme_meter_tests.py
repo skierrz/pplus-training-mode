@@ -25,13 +25,10 @@ import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
 import plugin_input as PI  # noqa: E402
 import shots  # noqa: E402
-import stage4a_core_tests as S4A  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
-CHARS = {
-    "mario": (0x00, 0x00),
-    "fox": (0x07, 0x07),
-}
+CHARS = TC.CHARS
 
 # Settings offsets (src/main/settings.h).
 S_LEDGE_HUD = 12
@@ -83,12 +80,8 @@ class HudThemeMeterError(RuntimeError):
     pass
 
 
-def u32(b, o):
-    return struct.unpack_from(">I", b, o)[0]
-
-
-def f32(b, o):
-    return struct.unpack_from(">f", b, o)[0]
+u32 = TC.u32
+f32 = TC.f32
 
 
 def find_tmtm(emu):
@@ -344,31 +337,31 @@ def do_shorthop_nair(emu, p1_ptr, press_lcancel):
 
 def trigger_ledgedash_for_hud(emu, p1_ptr):
     """Performs a clean Fox ledgedash on Final Destination so Ledgedash HUD + GALINT OSD appear."""
-    posture = S4A.read_fighter_full(emu, p1_ptr)["posture"]
-    S4A.grab_fd_right_ledge(emu, p1_ptr, posture, start_from_stage=True)
+    posture = TC.read_fighter_full(emu, p1_ptr)["posture"]
+    TC.grab_fd_right_ledge(emu, p1_ptr, posture, start_from_stage=True)
     emu.neutral(0)
-    emu.h.call("frame_advance", n=1)
-    emu.hold(0, stick=S4A.DOWN)
+    TC.step(emu, 1)
+    emu.hold(0, stick=TC.DOWN)
     for _ in range(8):
-        emu.h.call("frame_advance", n=1)
-        if S4A.read_fighter_full(emu, p1_ptr)["status"] == S4A.ST_FALL:
+        TC.step(emu, 1)
+        if TC.read_fighter_full(emu, p1_ptr)["status"] == TC.ST_FALL:
             break
-    emu.hold(0, ["X"], stick=S4A.LEFT)
-    emu.h.call("frame_advance", n=2)
-    emu.hold(0, stick=S4A.LEFT)
+    emu.hold(0, ["X"], stick=TC.LEFT)
+    TC.step(emu, 2)
+    emu.hold(0, stick=TC.LEFT)
     for _ in range(18):
-        emu.h.call("frame_advance", n=1)
-        if S4A.read_fighter_full(emu, p1_ptr)["y"] > 1.0:
+        TC.step(emu, 1)
+        if TC.read_fighter_full(emu, p1_ptr)["y"] > 1.0:
             break
     emu.hold(0, ["R"], stick=(38, 60))
-    emu.h.call("frame_advance", n=3)
+    TC.step(emu, 3)
     emu.neutral(0)
     for _ in range(35):
-        emu.h.call("frame_advance", n=1)
-        cur = S4A.read_fighter_full(emu, p1_ptr)
-        if not cur["air"] and cur["status"] == S4A.ST_WAIT:
+        TC.step(emu, 1)
+        cur = TC.read_fighter_full(emu, p1_ptr)
+        if not cur["air"] and cur["status"] == TC.ST_WAIT:
             break
-    emu.h.call("frame_advance", n=2)
+    TC.step(emu, 2)
 
 
 def enable_multi_hud(emu, settings):
@@ -514,7 +507,7 @@ def run_hud_and_meter_4x3(backend, notes, shots_taken):
 
 def cmd_test_hud_theme_meter(rest):
     ap = argparse.ArgumentParser(prog="emu.py test-hud-theme-meter")
-    ap.add_argument("rel")
+    ap.add_argument("rel", nargs="?", default=None)
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--list", action="store_true")
     opts = ap.parse_args(rest)
@@ -522,6 +515,8 @@ def cmd_test_hud_theme_meter(rest):
         for name in SCENARIOS:
             print(name)
         return 0
+    if not opts.rel:
+        E.die("emu.py test-hud-theme-meter requires REL unless --list is given")
 
     wanted = opts.only if opts.only else list(SCENARIOS)
     for name in wanted:

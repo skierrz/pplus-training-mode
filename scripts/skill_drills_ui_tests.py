@@ -46,7 +46,7 @@ import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
 import plugin_input as PI  # noqa: E402
-import stage4a_core_tests as S4  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 TMDH_MAGIC = 0x544D4448  # "TMDH"
@@ -169,38 +169,38 @@ def perform_fd_ledgedash(emu, p1_ptr, tmpd_addr=None):
         emu.neutral(0)
         for _ in range(40):
             step(1)
-            cur = S4.read_fighter_full(emu, p1_ptr)
-            if cur["status"] == S4.ST_CLIFF_WAIT and cur["x"] > 70.0:
+            cur = TC.read_fighter_full(emu, p1_ptr)
+            if cur["status"] == TC.ST_CLIFF_WAIT and cur["x"] > 70.0:
                 break
         else:
             raise SkillDrillsUiError(
-                f"D-Pad Right never snapped P1 to FD right ledge (last={S4.read_fighter_full(emu, p1_ptr)}, "
+                f"D-Pad Right never snapped P1 to FD right ledge (last={TC.read_fighter_full(emu, p1_ptr)}, "
                 f"tmpd={read_tmpd(emu, tmpd_addr)})"
             )
     else:
-        posture_p1 = S4.read_fighter_full(emu, p1_ptr)["posture"]
-        S4.grab_fd_right_ledge(emu, p1_ptr, posture_p1, start_from_stage=True)
+        posture_p1 = TC.read_fighter_full(emu, p1_ptr)["posture"]
+        TC.grab_fd_right_ledge(emu, p1_ptr, posture_p1, start_from_stage=True)
     emu.neutral(0)
     step(2)
-    emu.hold(0, stick=S4.DOWN)
+    emu.hold(0, stick=TC.DOWN)
     for _ in range(8):
         step(1)
-        if S4.read_fighter_full(emu, p1_ptr)["status"] == S4.ST_FALL:
+        if TC.read_fighter_full(emu, p1_ptr)["status"] == TC.ST_FALL:
             break
-    emu.hold(0, ["X"], stick=S4.LEFT)
+    emu.hold(0, ["X"], stick=TC.LEFT)
     step(2)
-    emu.hold(0, stick=S4.LEFT)
+    emu.hold(0, stick=TC.LEFT)
     for _ in range(18):
         step(1)
-        if S4.read_fighter_full(emu, p1_ptr)["y"] > 1.0:
+        if TC.read_fighter_full(emu, p1_ptr)["y"] > 1.0:
             break
     emu.hold(0, ["R"], stick=(38, 60))
     step(3)
     emu.neutral(0)
     for _ in range(45):
         step(1)
-        cur = S4.read_fighter_full(emu, p1_ptr)
-        if not cur["air"] and cur["status"] == S4.ST_WAIT:
+        cur = TC.read_fighter_full(emu, p1_ptr)
+        if not cur["air"] and cur["status"] == TC.ST_WAIT:
             break
     step(3)
 
@@ -513,23 +513,23 @@ def sc_lcancel_lab(t):
 
     p1_ptr = p1["fighter"]
     cpu_ptr = cpu["fighter"]
-    posture_p1 = S4.read_fighter_full(e, p1_ptr)["posture"]
-    posture_cpu = S4.read_fighter_full(e, cpu_ptr)["posture"]
+    posture_p1 = TC.read_fighter_full(e, p1_ptr)["posture"]
+    posture_cpu = TC.read_fighter_full(e, cpu_ptr)["posture"]
 
     def step(n=1):
         e.h.call("frame_advance", n=n)
 
-    S4.put_fighter(e, posture_p1, -40.0, 0.0)
-    S4.put_fighter(e, posture_cpu, 40.0, 0.0)
+    TC.put_fighter(e, posture_p1, -40.0, 0.0)
+    TC.put_fighter(e, posture_cpu, 40.0, 0.0)
     step(4)
 
-    # Short-hop Nair manual L-cancel on whiff (exact sequence from stage4a_core_tests).
+    # Short-hop Nair manual L-cancel on whiff (exact sequence from drill_engines_tests).
     e.hold(0, ["X"])
     step(2)
     e.neutral(0)
     for _ in range(8):
         step(1)
-        if S4.read_fighter_full(e, p1_ptr)["air"]:
+        if TC.read_fighter_full(e, p1_ptr)["air"]:
             break
     e.hold(0, ["A"])
     step(2)
@@ -538,7 +538,7 @@ def sc_lcancel_lab(t):
     land_frame = None
     prev_y = -100.0
     for i in range(60):
-        cur = S4.read_fighter_full(e, p1_ptr)
+        cur = TC.read_fighter_full(e, p1_ptr)
         falling = cur["y"] < prev_y
         prev_y = cur["y"]
         if not pressed and cur["air"] and falling and cur["y"] < 4.5:
@@ -547,7 +547,7 @@ def sc_lcancel_lab(t):
             e.neutral(0)
             pressed = True
             continue
-        if cur["status"] == S4.ST_LANDING_ATTACK_AIR and land_frame is None:
+        if cur["status"] == TC.ST_LANDING_ATTACK_AIR and land_frame is None:
             land_frame = i
         if land_frame is not None and i - land_frame >= 6:
             break
@@ -555,8 +555,8 @@ def sc_lcancel_lab(t):
     e.neutral(0)
     for _ in range(30):
         step(1)
-        cur = S4.read_fighter_full(e, p1_ptr)
-        if not cur["air"] and cur["status"] == S4.ST_WAIT:
+        cur = TC.read_fighter_full(e, p1_ptr)
+        if not cur["air"] and cur["status"] == TC.ST_WAIT:
             break
     step(2)
 
@@ -625,7 +625,7 @@ def sc_powershield_cpu(t):
     # or fighter-specific SpecialN sub-states >= 0x112) at least twice.
     for _ in range(240):
         e.h.call("frame_advance", n=1)
-        cp = S4.read_fighter_full(e, cpu_ptr)
+        cp = TC.read_fighter_full(e, cpu_ptr)
         in_special_n = cp["status"] >= 0x112
         if in_special_n and not prev_special_n:
             laser_entries += 1
@@ -651,7 +651,6 @@ def sc_powershield_cpu(t):
 
 def sc_challenges_hud(t):
     e = t.e
-    import stage4c_tests as S4C  # noqa: E402
 
     def step(n=1):
         e.h.call("frame_advance", n=n)
@@ -671,18 +670,18 @@ def sc_challenges_hud(t):
             f"drill={d0['activeDrill']} draws={d0['drawCalls']}",
         )
         # Ground-level Peach Float Cancel: Down + X -> Float (0x11E) -> A (float aerial) -> release X -> Landing.
-        e.hold(0, ["X"], stick=S4C.DOWN)
+        e.hold(0, ["X"], stick=TC.DOWN)
         for _ in range(25):
-            if S4C.read_fighter(e, p1_ptr)["status"] == 0x11E:
+            if TC.read_fighter_full(e, p1_ptr)["status"] == 0x11E:
                 break
             step(1)
-        e.hold(0, ["X"], stick=S4C.NEUTRAL)
+        e.hold(0, ["X"], stick=TC.NEUTRAL)
         step(2)
-        e.hold(0, ["X", "A"], stick=S4C.NEUTRAL)
+        e.hold(0, ["X", "A"], stick=TC.NEUTRAL)
         step(2)
         e.neutral(0)
         for _ in range(45):
-            st = S4C.read_fighter(e, p1_ptr)["status"]
+            st = TC.read_fighter_full(e, p1_ptr)["status"]
             if st in (0x16, 0x17, 0x00) and read_tmdh(e, tmdh)["repsHit"] >= 1:
                 break
             step(1)
@@ -703,7 +702,7 @@ def sc_challenges_hud(t):
             2, 15, "snake", "fox", aspect=aspect, page_name="Minigames & Tech"
         )
         p1_ptr = p1["fighter"]
-        S4C.walk_p1_to(e, p1_ptr, 80.0, face_dir=1.0)
+        TC.walk_p1_to(e, p1_ptr, 80.0, face_dir=1.0)
         e.h.call("pause")
         step(2)
         d0 = read_tmdh(e, tmdh)
@@ -713,36 +712,36 @@ def sc_challenges_hud(t):
             f"drill={d0['activeDrill']} draws={d0['drawCalls']}",
         )
         # Jump off right edge -> Cypher -> jump-cut -> air C4 drop -> detonate self-hit refresh.
-        e.hold(0, ["X"], stick=S4C.RIGHT)
+        e.hold(0, ["X"], stick=TC.RIGHT)
         step(4)
         e.hold(0, stick=(185, 128))
         for _ in range(40):
-            sf = S4C.read_fighter(e, p1_ptr)
+            sf = TC.read_fighter_full(e, p1_ptr)
             if sf["air"] and sf["x"] > 95.0:
                 break
             step(1)
         e.neutral(0)
         step(4)
-        e.hold(0, ["B"], stick=S4C.UP)
+        e.hold(0, ["B"], stick=TC.UP)
         step(4)
         e.neutral(0)
         step(22)
-        e.hold(0, ["X"], stick=S4C.NEUTRAL)
+        e.hold(0, ["X"], stick=TC.NEUTRAL)
         step(4)
         e.neutral(0)
         step(4)
-        e.hold(0, ["B"], stick=S4C.DOWN)
+        e.hold(0, ["B"], stick=TC.DOWN)
         step(4)
         e.neutral(0)
         saw_drop = False
         for _ in range(40):
-            sf = S4C.read_fighter(e, p1_ptr)
+            sf = TC.read_fighter_full(e, p1_ptr)
             if sf["status"] == 0x11D:
                 saw_drop = True
             elif saw_drop and sf["status"] != 0x11D:
                 break
             step(1)
-        e.hold(0, ["B"], stick=S4C.DOWN)
+        e.hold(0, ["B"], stick=TC.DOWN)
         step(4)
         e.neutral(0)
         for _ in range(55):
@@ -766,8 +765,8 @@ def sc_challenges_hud(t):
         )
         p1_ptr = p1["fighter"]
         cpu_ptr = cpu["fighter"]
-        cpu_x = S4C.read_fighter(e, cpu_ptr)["x"]
-        S4C.walk_p1_to(e, p1_ptr, cpu_x - 7.5, face_dir=1.0)
+        cpu_x = TC.read_fighter_full(e, cpu_ptr)["x"]
+        TC.walk_p1_to(e, p1_ptr, cpu_x - 7.5, face_dir=1.0)
         e.press(0, ["DRIGHT"], frames=25, after=12)
 
         # Enter Meta Knight Up Taunt (0x10C) and load savestate (DLEFT) -> verify no sticky taunt loop.
@@ -781,7 +780,7 @@ def sc_challenges_hud(t):
         e.hold(0, ["DUP"])
         for _ in range(30):
             step(1)
-            if S4C.read_fighter(e, p1_ptr)["status"] in (0x10C, 0x10D):
+            if TC.read_fighter_full(e, p1_ptr)["status"] in (0x10C, 0x10D):
                 break
         e.neutral(0)
         step(20)
@@ -792,7 +791,7 @@ def sc_challenges_hud(t):
         taunt_bad = 0
         for _ in range(15):
             step(1)
-            if S4C.read_fighter(e, p1_ptr)["status"] in (0x10C, 0x10D):
+            if TC.read_fighter_full(e, p1_ptr)["status"] in (0x10C, 0x10D):
                 taunt_bad += 1
         t.check(
             taunt_bad == 0,
@@ -801,15 +800,15 @@ def sc_challenges_hud(t):
         )
 
         # Perform live Floorhug / ASDI-Down rep as Meta Knight vs Fox Down-Tilt.
-        e.h.call("write_mem", addr=t.settings + S4C.S_PLAYER_PERCENT, hex="0000")
+        TC.write_u16(e, t.settings + TC.SET_PLAYER_PERCENT, 0)
         step(4)
         inp = PI.PluginInput(e)
         fox_dtilt = PI.frames_to_steps({2: (PI.B_ATTACK, 0.0, -0.55)}, 3)
 
         def track_fh(_idx=None):
-            sf = S4C.read_fighter(e, p1_ptr)
+            sf = TC.read_fighter_full(e, p1_ptr)
             if sf["hitlag"] > 0:
-                e.hold(0, stick=S4C.NEUTRAL, cstick=S4C.DOWN)
+                e.hold(0, stick=TC.NEUTRAL, cstick=TC.DOWN)
 
         try:
             inp.run({1: fox_dtilt}, read=track_fh, extra=28)
@@ -878,7 +877,7 @@ DISPATCH = {
 
 def cmd_test_skill_drills_ui(rest):
     ap = argparse.ArgumentParser(prog="emu.py test-skill-drills-ui")
-    ap.add_argument("rel")
+    ap.add_argument("rel", nargs="?", default=None)
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--keep-going", action="store_true")
@@ -887,6 +886,8 @@ def cmd_test_skill_drills_ui(rest):
         for name in SCENARIOS:
             print(name)
         return 0
+    if not opts.rel:
+        E.die("emu.py test-skill-drills-ui requires REL unless --list is given")
     selected = opts.only if opts.only else list(SCENARIOS)
     unknown = [n for n in selected if n not in DISPATCH]
     if unknown:
@@ -906,7 +907,7 @@ def cmd_test_skill_drills_ui(rest):
                     t.step_name = name
                     DISPATCH[name](t)
             except (Timeout, nav.NavError, HarnessError, SkillDrillsUiError, DO.DisplayError, LT.LabError,
-                    S4.Stage4aCoreError, struct.error, KeyError, TypeError, IndexError, ValueError) as exc:
+                    TC.TestError, struct.error, KeyError, TypeError, IndexError, ValueError) as exc:
                 why = f"{t.step_name}: {type(exc).__name__}: {exc}"
             finally:
                 try:

@@ -43,31 +43,19 @@ import emu as E  # noqa: E402
 import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
+import test_common as TC  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
-# (gmCharacterKind, CSS icon id) from lib/BrawlHeaders gm/gm_lib.h and nav.CSS_ID.
-CHARS = {
-    "fox": (0x07, 0x07),
-    "lucas": (0x1B, 0x19),
-    "samus": (0x03, 0x03),
-    "mewtwo": (0x33, 0x2E),
-    "lucario": (0x24, 0x20),
-    "donkey_kong": (0x01, 0x01),
-    "squirtle": (0x20, 0x2B),
-    "ivysaur": (0x22, 0x2C),
-    "rob": (0x26, 0x22),
-    "wario": (0x17, 0x15),
-    "game_and_watch": (0x14, 0x12),
-}
+CHARS = TC.CHARS
 
-SAVED = re.compile(r"savestate: saved frame (\d+): [^\r\n]+")
-LOADED = re.compile(r"savestate: loaded frame (\d+) \(load (\d+)\): [^\r\n]+")
+SAVED = TC.SAVED_RE
+LOADED = TC.LOADED_RE
 REC_SAVED = re.compile(r"record: positions saved(?: again)? \(([^)]+)\)")
 REC_RESTORED = re.compile(r"record: restored \(([^)]+)\)")
 
-RIGHT, LEFT, UP, DOWN = (228, 128), (28, 128), (128, 228), (128, 28)
-NEUTRAL = (128, 128)
-ST_WAIT = 0x0
+RIGHT, LEFT, UP, DOWN = TC.RIGHT, TC.LEFT, TC.UP, TC.DOWN
+NEUTRAL = TC.NEUTRAL
+ST_WAIT = TC.ST_WAIT
 
 # Settings offsets (src/main/settings.h): D-pad bindings, Random Percent.
 SET_SS_LEFT = 27
@@ -79,16 +67,15 @@ class ChargeError(RuntimeError):
     pass
 
 
-def u32(b, o):
-    return struct.unpack_from(">I", b, o)[0]
-
-
-def s32(b, o):
-    return struct.unpack_from(">i", b, o)[0]
-
-
-def f32(b, o):
-    return struct.unpack_from(">f", b, o)[0]
+# Re-exported from test_common so existing callers of CT.* stay intact.
+u32 = TC.u32
+s32 = TC.s32
+f32 = TC.f32
+wait_until_frame = TC.wait_until_frame
+wait_game_frames = TC.wait_game_frames
+wait_cond = TC.wait_cond
+dpad_save = TC.dpad_save
+dpad_load = TC.dpad_load
 
 
 class FighterView:
@@ -215,23 +202,6 @@ def run_pad_script(emu, steps, port=0):
     emu.wait_polls(int(result["ends_at"]))
 
 
-def wait_until_frame(emu, target, timeout_s=30.0):
-    """Wait until nav.game_frame(emu) reaches `target`."""
-    t0 = time.monotonic()
-    while True:
-        cur = nav.game_frame(emu)
-        if cur >= target:
-            return cur
-        if time.monotonic() - t0 > timeout_s:
-            raise Timeout(f"game frame did not reach {target} (at {cur})")
-        gap = target - cur
-        emu.advance(min(gap - 1, 4) if gap > 2 else 1)
-
-
-def wait_game_frames(emu, n):
-    wait_until_frame(emu, nav.game_frame(emu) + n)
-
-
 def wait_idle(emu, p1, timeout=180):
     t0 = nav.game_frame(emu)
     while nav.game_frame(emu) - t0 < timeout:
@@ -241,61 +211,6 @@ def wait_idle(emu, p1, timeout=180):
                 return True
         emu.advance(2)
     return p1.status() == ST_WAIT
-
-
-def wait_cond(emu, what, fn, timeout=240, step=2):
-    t0 = nav.game_frame(emu)
-    p0 = emu.polls()
-    poll_limit = max(timeout * 2, timeout + 120)
-    while True:
-        v = fn()
-        if v:
-            return v
-        cur = nav.game_frame(emu)
-        # Bound by both game frames and input polls: savestate loads move
-        # nav.game_frame backwards and paused menus freeze it.
-        if (cur >= t0 and cur - t0 >= timeout) or (emu.polls() - p0 >= poll_limit):
-            raise Timeout(f"timed out waiting for {what} after {timeout} frames")
-        emu.advance(step)
-
-
-def dpad_save(emu, extra=(), stick=NEUTRAL, release_all=True):
-    """Hold D-pad right (plus any `extra` buttons/stick) until the plugin logs
-    the save. With release_all=True, returns to neutral and waits past
-    savestate.cpp's 24-frame D-pad lockout anchored to the saved frame."""
-    pos = len(emu.synced_log_text() if release_all else emu.log_text())
-    btns = list(extra) + ["DRIGHT"]
-    emu.hold(0, buttons=btns, stick=stick)
-    m = wait_cond(emu, "D-pad right save", lambda: SAVED.search(emu.log_text(), pos), timeout=90, step=1)
-    saved_frame = int(m.group(1))
-    if release_all:
-        emu.neutral(0)
-        wait_game_frames(emu, 4)
-        wait_until_frame(emu, saved_frame + 30)
-    else:
-        if extra or stick != NEUTRAL:
-            emu.hold(0, buttons=list(extra), stick=stick)
-        else:
-            emu.neutral(0)
-    return saved_frame, m.group(0)
-
-
-def dpad_load(emu, extra=(), stick=NEUTRAL, release_all=True):
-    """Press D-pad left (plus any `extra` buttons/stick) until the plugin logs
-    the load."""
-    pos = len(emu.synced_log_text() if release_all else emu.log_text())
-    btns = list(extra) + ["DLEFT"]
-    emu.hold(0, buttons=btns, stick=stick)
-    m = wait_cond(emu, "D-pad left load", lambda: LOADED.search(emu.log_text(), pos), timeout=90, step=1)
-    if release_all:
-        emu.neutral(0)
-        wait_game_frames(emu, 4)
-    else:
-        if extra or stick != NEUTRAL:
-            emu.hold(0, buttons=list(extra), stick=stick)
-        else:
-            emu.neutral(0)
-    return int(m.group(1)), m.group(0)
 
 
 def wait_cpu_standing(emu, cpu, timeout=420):
