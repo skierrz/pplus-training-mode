@@ -1220,10 +1220,6 @@ namespace game {
     static void ledge(Watch& w, const Tracked& t, int i, s32 f)
     {
         int s = t.cur.status;
-        if (w.body.xluFrames > 0)
-        {
-            w.lastIntangible = f;
-        }
         bool grabbed = s == kStatusCliffCatchStart || s == kStatusCliffCatch;
         for (int k = 0; k < t.eventCount; k++)
         {
@@ -1239,6 +1235,11 @@ namespace game {
             w.ledgeAir = false;
             w.adHas = 0;
             w.hangXlu = true;
+            w.lastIntangible = kNoFrame;
+        }
+        if (w.body.xluFrames > 0)
+        {
+            w.lastIntangible = f;
         }
         if (w.ledgePhase == 0)
         {
@@ -1318,9 +1319,20 @@ namespace game {
             // Positive = intangible frames remaining on first actionable frame;
             // negative = vulnerable frames elapsed since intangibility ended
             // (counting the current frame, so the first vulnerable frame is -1).
-            int galint = w.body.xluFrames > 0 ? w.body.xluFrames
+            // A grab without hang XLU (grab limit) reports 0 rather than a stale
+            // elapsed count; clamp to [-9999, 9999] so s16 can never wrap positive.
+            int galint = !w.hangXlu ? 0
+                         : w.body.xluFrames > 0 ? w.body.xluFrames
                          : w.lastIntangible != kNoFrame ? -(f - w.lastIntangible)
-                                                         : 0;
+                                                        : 0;
+            if (galint > 9999)
+            {
+                galint = 9999;
+            }
+            else if (galint < -9999)
+            {
+                galint = -9999;
+            }
             Ledgedash& le = s_net->ledgeEvent;
             le.done = f;
             le.player = t.playerNo;

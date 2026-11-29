@@ -631,7 +631,7 @@ namespace extra {
                 if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
                 {
                     const LedgeResult& r = lg->last;
-                    int gal = r.galint > 0 ? r.galint : 0;
+                    int gal = !r.noXlu && r.galint > 0 ? r.galint : 0;
                     int frames = r.cellCount;
                     int maxC = 54;
                     int first = 0;
@@ -1245,7 +1245,7 @@ namespace extra {
                     const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
                     if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
                     {
-                        int gal = lg->last.galint > 0 ? lg->last.galint : 0;
+                        int gal = !lg->last.noXlu && lg->last.galint > 0 ? lg->last.galint : 0;
                         cells = static_cast<int>(lg->last.cellCount) + gal;
                         if (cells > 54)
                         {
