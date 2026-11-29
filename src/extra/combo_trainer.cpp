@@ -2,13 +2,8 @@
 
 #include <GX/GXTypes.h>
 #include <ft/fighter.h>
-#include <so/collision/so_collision_hit_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
-#include <so/posture/so_posture_module_impl.h>
-#include <so/situation/so_situation_module_impl.h>
 #include <so/so_module_accesser.h>
-#include <so/status/so_status_module_impl.h>
-#include <so/stop/so_stop_module_impl.h>
 #include <string.h>
 
 #include "extra/frame_data.h"
@@ -141,15 +136,7 @@ namespace extra {
         {
             return;
         }
-        float lr = 1.0f;
-        if (game::isRam(hm->m_postureModule))
-        {
-            float rawLr = hm->m_postureModule->getLr();
-            if (rawLr < 0.0f)
-            {
-                lr = -1.0f;
-            }
-        }
+        float lr = fighterFacing(hm);
         float targetX = hmnFs.x + lr * 10.0f;
         float targetY = hmnFs.y;
         StageGeometry geom;
@@ -335,9 +322,7 @@ namespace extra {
             {
                 net->hmnAnchorX = hfs.x;
                 net->hmnAnchorY = hfs.y;
-                net->hmnAnchorLr = (game::isRam(hm->m_postureModule) && hm->m_postureModule->getLr() < 0.0f)
-                                       ? -1.0f
-                                       : 1.0f;
+                net->hmnAnchorLr = fighterFacing(hm);
                 net->hmnAnchorValid = true;
             }
         }
@@ -384,10 +369,7 @@ namespace extra {
 
             if (haveGeom && geom.floor.valid)
             {
-                float refY = geom.hasLedges
-                                 ? minf(geom.floor.centerY, minf(geom.leftLedge.y, geom.rightLedge.y))
-                                 : geom.floor.centerY;
-                float lowY = maxf(geom.blast.bottom + 24.0f, refY - 95.0f);
+                float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
                 in.belowRecoveryReset = fs.y < lowY;
                 bool actionable = false;
                 if (ref.cpu && cfg.recoveryTrainer && !in.air && in.hitstun == 0 && in.hitlag == 0)

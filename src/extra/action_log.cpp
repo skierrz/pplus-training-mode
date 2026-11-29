@@ -73,31 +73,11 @@ namespace extra {
             return false;
         }
 
-        bool collModHasActivePart(const void* mod, u32 slotOff, u32 renderFn, u32 partsOff, u32 collOff)
+        bool collModHasActivePart(const void* mod, int kind)
         {
-            if (!game::isRam(mod))
-            {
-                return false;
-            }
-            const void* vt = reinterpret_cast<const void*>(game::wordAt(mod, 0));
-            if (!game::isRam(vt) || game::wordAt(vt, slotOff) != renderFn)
-            {
-                return false;
-            }
-            const void* parts = NULL;
-            const void* calls = NULL;
-            const void* coll = NULL;
-            int gCount = 0;
-            int limit = collOpenParts(mod, partsOff, collOff, parts, calls, coll, gCount);
-            for (int id = 0; id < limit; id++)
-            {
-                const void* part = collArrayAt(parts, calls, id);
-                if (game::isRam(part) && game::wordAt(part, 0) == kCollPartActive)
-                {
-                    return true;
-                }
-            }
-            return false;
+            CollPartCursor cur;
+            int id = 0;
+            return collOpenModule(mod, kind, cur, false) && collNextActivePart(cur, id) != NULL;
         }
 
         // Checks m_collisionCatchModule (standard grabs) and m_collisionSearchModule
@@ -114,16 +94,14 @@ namespace extra {
             {
                 return false;
             }
-            if (collModHasActivePart(m->m_collisionCatchModule, kCollCatchSlotRenderDebug, kCollCatchRenderDebug,
-                                     kCollCatchParts, kCollCatchCollision))
+            if (collModHasActivePart(m->m_collisionCatchModule, kCollModCatch))
             {
                 return true;
             }
             int st = static_cast<int>(t->cur.status);
             if ((st >= 0x34 && st <= 0x3B) || st == 0x7F)
             {
-                return collModHasActivePart(m->m_collisionSearchModule, kCollSearchSlotRenderDebug,
-                                            kCollSearchRenderDebug, kCollSearchParts, kCollSearchCollision);
+                return collModHasActivePart(m->m_collisionSearchModule, kCollModSearch);
             }
             return false;
         }

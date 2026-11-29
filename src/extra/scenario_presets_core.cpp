@@ -74,12 +74,7 @@ namespace extra {
             float lowY = geom.blast.bottom + 28.0f;
             if (geom.floor.valid)
             {
-                float refY = geom.floor.centerY;
-                if (geom.hasLedges)
-                {
-                    refY = minf(refY, minf(geom.leftLedge.y, geom.rightLedge.y));
-                }
-                lowY = maxf(lowY, refY - 95.0f);
+                lowY = maxf(lowY, stageLowestFloorY(geom) - 95.0f);
             }
             if (y < lowY || x < geom.blast.left + 20.0f || x > geom.blast.right - 20.0f)
             {
@@ -179,12 +174,40 @@ namespace extra {
             {
                 return;
             }
+            const ScenarioSpec& spec = kScenarioSpecs[cfg.preset];
+            const u8 fl = spec.flags;
             cpu::CpuOptions& cpuOpts = s.cpu.options;
             main::ComboTrainerSettings& comboCfg = s.comboTrainer;
             comboCfg.enabled = 0;
             comboCfg.recoveryTrainer = 0;
             cpuOpts.control = cpu::kControlLab;
             cpuOpts.behavior = cpu::kBehaviorStand;
+            if ((fl & kScenarioFlagClearCounters) != 0u)
+            {
+                cpuOpts.counterGround = 0;
+                cpuOpts.counterAir = 0;
+                cpuOpts.counterShield = 0;
+            }
+            if ((fl & kScenarioFlagRecoveryAi) != 0u)
+            {
+                cpuOpts.recovery = cpu::kRecoveryPPlusAi;
+            }
+            if ((fl & kScenarioFlagTdiNone) != 0u)
+            {
+                cpuOpts.tdi = cpu::kTdiNone;
+            }
+            if ((fl & kScenarioFlagPlayerInfShld) != 0u)
+            {
+                s.general.playerInfiniteShields = cpu::kShieldsOn;
+            }
+            if (spec.minPctSide == kMinPctHmn)
+            {
+                raiseMinPct(s.general.playerPercent, s.general.lockPlayerPercent, spec.minPct, spec.targetPct);
+            }
+            else if (spec.minPctSide == kMinPctCpu)
+            {
+                raiseMinPct(s.cpu.percent, s.cpu.lockPercent, spec.minPct, spec.targetPct);
+            }
             switch (cfg.preset)
             {
             case kScenarioComboLab:
@@ -197,7 +220,6 @@ namespace extra {
                 }
                 s.general.comboCounter = 1;
                 cpuOpts.tdi = cpu::kTdiRandom;
-                cpuOpts.recovery = cpu::kRecoveryPPlusAi;
                 cpuOpts.tech = cpu::kTechRandom;
                 break;
 
@@ -217,9 +239,7 @@ namespace extra {
                 comboCfg.recoveryTrainer = 1;
                 comboCfg.fixPosition = 0;
                 comboCfg.recoveryMixup = cfg.edgeguardMixup;
-                cpuOpts.recovery = cpu::kRecoveryPPlusAi;
                 cpuOpts.tdi = cpu::kTdiSurvival;
-                raiseMinPct(s.cpu.percent, s.cpu.lockPercent, kEdgeguardMinCpuPercent, kEdgeguardTargetCpuPercent);
                 break;
 
             case kScenarioShieldPressure:
@@ -243,40 +263,15 @@ namespace extra {
                 break;
 
             case kScenarioShieldDrop:
-                cpuOpts.tdi = cpu::kTdiNone;
                 if (cfg.shieldDropAttack != kSdAtkOff) cpuOpts.autoLCancel = 1;
-                s.general.playerInfiniteShields = cpu::kShieldsOn;
                 break;
 
             case kScenarioLedgetech:
-            case kScenarioSlideOff:
+                cpuOpts.tech = cpu::kTechNone;
+                break;
+
             case kScenarioGrabEscape:
-            case kScenarioMultiHitSdi:
-                cpuOpts.counterGround = 0;
-                cpuOpts.counterAir = 0;
-                cpuOpts.counterShield = 0;
-                if (cfg.preset == kScenarioLedgetech)
-                {
-                    cpuOpts.tech = cpu::kTechNone;
-                    cpuOpts.recovery = cpu::kRecoveryPPlusAi;
-                    raiseMinPct(s.general.playerPercent, s.general.lockPlayerPercent, kLedgetechMinPercent,
-                                kLedgetechTargetPercent);
-                }
-                else if (cfg.preset == kScenarioSlideOff)
-                {
-                    cpuOpts.tdi = cpu::kTdiNone;
-                    raiseMinPct(s.general.playerPercent, s.general.lockPlayerPercent, kSlideOffMinPercent,
-                                kSlideOffTargetPercent);
-                }
-                else if (cfg.preset == kScenarioGrabEscape)
-                {
-                    cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
-                }
-                else
-                {
-                    cpuOpts.tdi = cpu::kTdiNone;
-                    cpuOpts.recovery = cpu::kRecoveryPPlusAi;
-                }
+                cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
                 break;
 
             default:
@@ -309,6 +304,33 @@ namespace extra {
             return false;
         }
     }
+
+    const ScenarioSpec kScenarioSpecs[kScenarioCount] = {
+        // flags, graceFrames, minPctSide, minPct, targetPct, floorSpan4, floorRatio20
+        {0u, 0u, kMinPctNone, 0u, 0u, 0u, 0u}, // Off
+        {kScenarioFlagRecoveryAi, 0u, kMinPctNone, 0u, 0u, 48u, 6u}, // ComboLab (12.0u, 0.30*halfW)
+        {kScenarioFlagTopBand | kScenarioFlagStatPlate | kScenarioFlagDangerResetAny,
+         kTechGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u}, // Techchase
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagRecoveryAi,
+         0u, kMinPctCpu, kEdgeguardMinCpuPercent, kEdgeguardTargetCpuPercent, 0u, 0u}, // Edgeguard
+        {kScenarioFlagStatPlate | kScenarioFlagDangerResetAny,
+         kShieldGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u}, // ShieldPressure
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny | kScenarioFlagTdiNone
+             | kScenarioFlagPlayerInfShld,
+         kShieldDropGraceFrames, kMinPctNone, 0u, 0u, 40u, 6u}, // ShieldDrop (fallback 10.0u, 0.30*halfW)
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
+             | kScenarioFlagClearCounters | kScenarioFlagRecoveryAi,
+         kLedgetechGraceFrames, kMinPctHmn, kLedgetechMinPercent, kLedgetechTargetPercent, 0u, 0u}, // Ledgetech
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
+             | kScenarioFlagClearCounters | kScenarioFlagTdiNone,
+         kSlideOffGraceFrames, kMinPctHmn, kSlideOffMinPercent, kSlideOffTargetPercent, 0u, 0u}, // SlideOff
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
+             | kScenarioFlagClearCounters,
+         kGrabGraceFrames, kMinPctNone, 0u, 0u, 13u, 4u}, // GrabEscape (3.25u, 0.20*halfW)
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
+             | kScenarioFlagClearCounters | kScenarioFlagRecoveryAi | kScenarioFlagTdiNone,
+         kSdiEscapeGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u} // MultiHitSdi
+    };
 
     u8 resolveOosCounterShield(u8 oosAction)
     {
@@ -735,6 +757,10 @@ namespace extra {
         }
         ScenarioConfig cfg;
         sanitizeScenarioConfigInto(rawCfg, cfg);
+        if (cfg.preset == kScenarioOff || cfg.preset >= kScenarioCount)
+        {
+            return;
+        }
         u8 effSide = cfg.side == kScenarioSideRandom ? static_cast<u8>(geomNextRng(rng) & 1u) : cfg.side;
         bool leftSide = effSide == kScenarioSideLeft;
         float dir = leftSide ? -1.0f : 1.0f;
@@ -745,12 +771,15 @@ namespace extra {
         out.valid = true;
         out.resolvedPlatformSlot = kPlatSlotLeft;
 
+        const ScenarioSpec& spec = kScenarioSpecs[cfg.preset];
+        if (spec.floorSpan4 != 0u)
+        {
+            setSymmetricFloor(out, centerX, floorY, dir,
+                              minf(i2fScale(spec.floorSpan4, 0.25f), halfW * i2fScale(spec.floorRatio20, 0.05f)));
+        }
+
         switch (cfg.preset)
         {
-        case kScenarioComboLab:
-            setSymmetricFloor(out, centerX, floorY, dir, minf(12.0f, halfW * 0.30f));
-            break;
-
         case kScenarioTechchase:
         {
             StagePlatform sortedPlats[kMaxStagePlatforms];
@@ -850,10 +879,6 @@ namespace extra {
                                                                     : cfg.shieldDropFacing;
                 setSpawnPair(out, platMid, plat.y, inward, cx, floorY, faceMode == kSdFaceAway ? -towardP1 : towardP1);
             }
-            else
-            {
-                setSymmetricFloor(out, centerX, floorY, dir, minf(10.0f, halfW * 0.30f));
-            }
             break;
         }
 
@@ -915,10 +940,6 @@ namespace extra {
             break;
         }
 
-        case kScenarioGrabEscape:
-            setSymmetricFloor(out, centerX, floorY, dir, minf(3.25f, halfW * 0.20f));
-            break;
-
         case kScenarioMultiHitSdi:
         {
             static const u8 kSdiSp2[kMultiHitMoveCount] = {11, 12, 15, 11, 10, 14, 11, 21, 11};
@@ -929,7 +950,6 @@ namespace extra {
         }
 
         default:
-            out.valid = false;
             break;
         }
         if (out.valid && geom.blast.valid)
@@ -941,12 +961,7 @@ namespace extra {
                 out.hmnX = clampf(out.hmnX, minX, maxX);
                 out.cpuX = clampf(out.cpuX, minX, maxX);
             }
-            float refY = geom.floor.centerY;
-            if (geom.hasLedges)
-            {
-                refY = minf(refY, minf(geom.leftLedge.y, geom.rightLedge.y));
-            }
-            float minY = maxf(geom.blast.bottom + 32.0f, refY - 90.0f);
+            float minY = maxf(geom.blast.bottom + 32.0f, stageLowestFloorY(geom) - 90.0f);
             float maxY = geom.blast.top - 24.0f;
             if (minY <= maxY)
             {
@@ -1102,6 +1117,8 @@ namespace extra {
         bool autoReset = cfg.autoReset != 0;
         bool hmnFree = in.hmnHitstun == 0 && in.hmnHitlag == 0;
         bool cpuFree = in.cpuHitstun == 0 && in.cpuHitlag == 0;
+        const ScenarioSpec& spec = kScenarioSpecs[st.activePreset];
+        const u16 specGrace = spec.graceFrames;
         u16 graceLim = 0;
         bool canProactive = st.sinceResetFrames >= 2;
         bool hmnDanger =
@@ -1109,8 +1126,7 @@ namespace extra {
         bool cpuDanger =
             in.cpuOutOfPlay || (canProactive && nearBlastZone(in.geom, in.cpuX, in.cpuY, isTumbleStatus(in.cpuStatus)));
 
-        if (autoReset && st.activePreset >= kScenarioTechchase && st.activePreset != kScenarioEdgeguard
-            && (hmnDanger || cpuDanger))
+        if (autoReset && (spec.flags & kScenarioFlagDangerResetAny) != 0u && (hmnDanger || cpuDanger))
         {
             wantReset = true;
         }
@@ -1206,7 +1222,7 @@ namespace extra {
                         st.techStreak = 0;
                     }
                     if (st.graceFrames == 0) st.completionCount++;
-                    if (tickGrace(st, autoReset, kTechGraceFrames))
+                    if (tickGrace(st, autoReset, specGrace))
                     {
                         if (!st.techCoveredThisRep && !st.techLateRecorded)
                         {
@@ -1250,7 +1266,7 @@ namespace extra {
                 if (st.shieldEngaged && st.shieldDefSwung)
                 {
                     if (activeExchange || blocked) st.graceFrames = 0;
-                    else if (tickGrace(st, true, kShieldGraceFrames))
+                    else if (tickGrace(st, true, specGrace))
                     {
                         st.shieldDefSwung = false;
                         if (autoReset) wantReset = true;
@@ -1271,7 +1287,7 @@ namespace extra {
                 if (activeExchange || blocked) st.graceFrames = 0;
                 else if (st.oosCountered || !isGuardStatus(in.cpuStatus) || in.cpuStatus == game::kStatusGuardOff)
                 {
-                    graceLim = kShieldGraceFrames;
+                    graceLim = specGrace;
                 }
                 else st.graceFrames = 0;
             }
@@ -1294,7 +1310,7 @@ namespace extra {
                      && ((!in.hmnAir && in.hmnY <= in.geom.floor.centerY + 4.0f && hmnFree && in.hmnActionable)
                          || st.graceFrames > 0))
             {
-                graceLim = kShieldDropGraceFrames;
+                graceLim = specGrace;
             }
             break;
         }
@@ -1311,7 +1327,7 @@ namespace extra {
             {
                 st.ledgetechDone = true;
             }
-            if (st.ledgetechDone) graceLim = kLedgetechGraceFrames;
+            if (st.ledgetechDone) graceLim = specGrace;
             break;
 
         case kScenarioSlideOff:
@@ -1330,7 +1346,7 @@ namespace extra {
                           && (in.hmnActionable || isDownOrTechStatus(in.hmnStatus) || isTumbleStatus(in.hmnStatus)))
                          || st.graceFrames > 0))
             {
-                graceLim = kSlideOffGraceFrames;
+                graceLim = specGrace;
             }
             break;
 
@@ -1360,7 +1376,7 @@ namespace extra {
             else if (anyThrown) { st.grabActive = false; st.grabDone = true; st.graceFrames = 0; }
             else if (st.grabDone && ((hmnFree && cpuFree && !in.hmnAir && !in.cpuAir) || st.graceFrames > 0))
             {
-                graceLim = kGrabGraceFrames;
+                graceLim = specGrace;
             }
             break;
         }
@@ -1396,7 +1412,7 @@ namespace extra {
                         st.sdiEscaped = true;
                         st.completionCount++;
                     }
-                    graceLim = kSdiEscapeGraceFrames;
+                    graceLim = specGrace;
                 }
             }
             break;
@@ -1457,6 +1473,16 @@ namespace extra {
         st.timer = timer;
     }
 
+    static inline bool cpuFaceTarget(const ScenarioCpuInput& in, float toward, ScenarioCpuOutput& out)
+    {
+        if (in.cpuLr * toward < 0.0f)
+        {
+            out.stickX = toward * 0.45f;
+            return true;
+        }
+        return false;
+    }
+
 #pragma dont_inline on
     static bool tickCooldown(ScenarioCpuState& st)
     {
@@ -1510,12 +1536,7 @@ namespace extra {
             out.stickX = toward * walkSpd;
             return true;
         }
-        if (needFace && in.cpuLr * toward < 0.0f)
-        {
-            out.stickX = toward * 0.45f;
-            return true;
-        }
-        return false;
+        return needFace && cpuFaceTarget(in, toward, out);
     }
 
     static bool cpuWaitDelay(ScenarioCpuState& st, u32 rng, u8 base, u8 span)
@@ -1640,7 +1661,7 @@ namespace extra {
                             out.stickX = stickDivClamp(dx, 5.0f, 0.55f);
                             return;
                         }
-                        if (move == kMultiHitFair && in.cpuLr * toward < 0.0f) { out.stickX = toward * 0.45f; return; }
+                        if (move == kMultiHitFair && cpuFaceTarget(in, toward, out)) return;
                         cpuEmit(out, cpu::button::kJump, takeoffSteerX, 0.0f);
                         cpuSetPhase(st, 1);
                     }
@@ -1741,7 +1762,7 @@ namespace extra {
             if (cpuGndAct && inLedgeWindow && in.hmnHitstun == 0)
             {
                 out.active = true;
-                if (in.cpuLr * toward < 0.0f) { out.stickX = toward * 0.45f; return; }
+                if (cpuFaceTarget(in, toward, out)) return;
                 if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
                 struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
                 static const LtAtkSpec kLt[7] = {

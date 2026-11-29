@@ -6,6 +6,7 @@
 
 #include "main/services.h"
 #include "main/ui/pages/scenarios.h"
+#include "shared/brres_dict.h"
 #include "shared/drill_session.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -252,47 +253,7 @@ namespace ui {
     // offsets without UB and bounds every string read to `fileSize`.
     static u32 findBrresDictEntry(const u8* base, u32 fileSize, u32 dictOff, const char* name, u32 maxEntries)
     {
-        if (dictOff >= fileSize || fileSize - dictOff < 0x18u)
-        {
-            return 0u;
-        }
-        const u8* dict = base + dictOff;
-        u32 num = game::wordAt(dict, 4u);
-        if (num == 0u || num > maxEntries || 8u + (num + 1u) * 16u > fileSize - dictOff)
-        {
-            return 0u;
-        }
-        for (u32 i = 1u; i <= num; i++)
-        {
-            u32 off = 8u + i * 16u;
-            s32 strRel = static_cast<s32>(game::wordAt(dict, off + 8u));
-            s32 datRel = static_cast<s32>(game::wordAt(dict, off + 12u));
-            if (strRel == 0 || datRel == 0)
-            {
-                continue;
-            }
-            if (strRel < 0 ? (0u - static_cast<u32>(strRel)) >= dictOff : static_cast<u32>(strRel) >= fileSize - dictOff)
-            {
-                continue;
-            }
-            if (datRel < 0 ? (0u - static_cast<u32>(datRel)) >= dictOff : static_cast<u32>(datRel) >= fileSize - dictOff)
-            {
-                continue;
-            }
-            u32 strOff = dictOff + static_cast<u32>(strRel);
-            const char* entryName = reinterpret_cast<const char*>(base + strOff);
-            u32 rem = fileSize - strOff;
-            u32 j = 0u;
-            while (j < rem && entryName[j] == name[j])
-            {
-                if (name[j] == '\0')
-                {
-                    return dictOff + static_cast<u32>(datRel);
-                }
-                j++;
-            }
-        }
-        return 0u;
+        return brres::dictLookup(base, fileSize, dictOff, name, maxEntries, false);
     }
 
     static bool resFileHasKumiteModels(u8* manager)

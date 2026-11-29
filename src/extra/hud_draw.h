@@ -8,8 +8,11 @@
 #include "main/ui/hud_layout.h"
 #include "main/ui/style.h"
 
-// Shared 2D HUD chrome and circle-math helpers for the extra module, avoiding
-// duplicated GX call sites and kept match-module relocations across overlays.
+class gfCameraManager;
+
+// Shared 2D HUD chrome, 3D world-pass GX helpers, and circle-math helpers for
+// the extra module, avoiding duplicated GX call sites and kept match-module
+// relocations across overlays.
 namespace tm {
 namespace extra {
     void drawShadowText(float x, float y, const char* text, gfx::Rgba color, float scale);
@@ -148,5 +151,13 @@ namespace extra {
     // Out-of-line OSD top-start Y hook shared by extra/module.cpp so
     // ui::layout right-column geometry is compiled once in hud_draw.o.
     float hudOsdTopStartY(bool isTopRight, bool vsReadOnly);
+
+    // Shared 3D world-space GX pass setup/teardown and primitive emitters
+    // (main camera 0). Call only from render3d() / kMainCamera passes.
+    gfCameraManager* beginWorld3dPass();
+    void endWorld3dPass(gfCameraManager* camMgr = NULL, bool resetCamGx = false);
+    void emitQuad3d(float x0, float x1, float yTop, float yBot, gfx::Rgba topCol, gfx::Rgba botCol);
+    void emitLine3d(float x0, float y0, float x1, float y1, gfx::Rgba col);
+    void emitLineRect3d(float x0, float y0, float x1, float y1, gfx::Rgba col, u8 lineWidth);
 }
 }

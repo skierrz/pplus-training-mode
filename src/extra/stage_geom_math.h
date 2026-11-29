@@ -67,6 +67,7 @@ namespace extra {
     }
 
 #if defined(__MWERKS__) && !defined(TM_STAGE_GEOM_IMPL)
+    float stageLowestFloorY(const StageGeometry& g);
     u32 geomNextRng(u32& state);
     float geomRand01(u32& state);
     float geomRandRange(u32& state, float lo, float hi);
@@ -87,6 +88,16 @@ namespace extra {
 #else
 #define TM_GEOM_FN inline
 #endif
+    TM_GEOM_FN float stageLowestFloorY(const StageGeometry& g)
+    {
+        float refY = g.floor.centerY;
+        if (g.hasLedges)
+        {
+            refY = minf(refY, minf(g.leftLedge.y, g.rightLedge.y));
+        }
+        return refY;
+    }
+
     TM_GEOM_FN u32 geomNextRng(u32& state)
     {
         u32 x = state != 0 ? state : 0x6D2B79F5u;

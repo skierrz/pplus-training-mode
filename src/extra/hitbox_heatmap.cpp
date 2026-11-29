@@ -8,6 +8,7 @@
 // display::render3d() via stock P+ 3.2.1's resident kBubble (0x80541FA0,
 // gated on 0x805483FF == 1), restoring the camera GX state afterward.
 #include "extra/hitbox_heatmap.h"
+#include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 
@@ -15,16 +16,11 @@
 #include <ft/fighter.h>
 #include <gf/gf_camera.h>
 #include <gf/gf_task.h>
-#include <gf/gf_task_scheduler.h>
-#include <it/item.h>
-#include <so/collision/so_collision_attack_module_impl.h>
 #include <so/motion/so_motion_module_impl.h>
 #include <so/posture/so_posture_module_impl.h>
 #include <so/so_kind.h>
 #include <so/so_module_accesser.h>
-#include <so/stageobject.h>
 #include <string.h>
-#include <wn/weapon.h>
 
 #include "main/display/display.h"
 #include "main/game/fighters.h"
@@ -40,9 +36,6 @@ namespace extra {
             kDebugMagic = 0x544D484D, // "TMHM"
             kPosturePos = 0x0C,
             kPartGroup = 0x88,
-            kCategoryLists = 0x58,            // gfTaskScheduler category list heads (0x8002EFE8)
-            kTaskNext = 0x10,
-            kMaxCategoryTasks = 96,
             kUnownedSlot = 0xFF
         };
 
@@ -80,30 +73,15 @@ namespace extra {
         void sampleAttackModule(const soModuleEnumeration* m, u8 playerSlot, u8 frameOffset, bool updateBounds,
                                 float originX, float originY)
         {
-            if (m == NULL || !game::isRam(m->m_collisionAttackModule))
+            CollPartCursor cur;
+            if (m == NULL || !collOpenModule(m->m_collisionAttackModule, kCollModAttack, cur))
             {
                 return;
             }
-            const void* attack = m->m_collisionAttackModule;
-            const void* vt = reinterpret_cast<const void*>(game::wordAt(attack, 0));
-            if (!game::isRam(vt) || game::wordAt(vt, kCollAttackSlotRenderDebug) != kCollAttackRenderDebug
-                || (game::wordAt(attack, kCollAttackFlags) & kCollAttackAsleep) != 0)
+            int id = 0;
+            while (const void* part = collNextActivePart(cur, id))
             {
-                return;
-            }
-            const void* parts = NULL;
-            const void* calls = NULL;
-            const void* atkColl = NULL;
-            int gCount = 0;
-            int limit = collOpenParts(attack, kCollAttackParts, kCollAttackCollision, parts, calls, atkColl, gCount);
-            for (int id = 0; id < limit; id++)
-            {
-                const void* part = collArrayAt(parts, calls, id);
-                if (!game::isRam(part) || game::wordAt(part, 0) != kCollPartActive)
-                {
-                    continue;
-                }
-                const void* shape = collShapeOf(atkColl, gCount, id, game::wordAt(part, kPartGroup));
+                const void* shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup));
                 if (!game::isRam(shape) || game::byteAt(shape, kCollShapeActive) != 1)
                 {
                     continue;
@@ -160,51 +138,34 @@ namespace extra {
             }
         }
 
+        struct CategoryWalkCtx {
+            u8 heatmapWho;
+            const CollFighterSlot* slots;
+        };
+
+        void visitCategoryTask(const soModuleEnumeration* m, int slot, void* user)
+        {
+            const CategoryWalkCtx* ctx = static_cast<const CategoryWalkCtx*>(user);
+            if (slot >= 0)
+            {
+                if (ctx->slots[slot].wanted && s_net != NULL)
+                {
+                    sampleAttackModule(m, static_cast<u8>(slot), s_net->framesAfterActionable[slot], true,
+                                       ctx->slots[slot].originX, ctx->slots[slot].originY);
+                }
+            }
+            else if (ctx->heatmapWho == display::kWhoBoth)
+            {
+                sampleAttackModule(m, kUnownedSlot, 0, false, 0.0f, 0.0f);
+            }
+        }
+
         void sampleCategoryTasks(gfTask::Category category, soKind expectedKind, u8 heatmapWho,
                                  const CollFighterSlot slots[kHeatmapMaxFighters])
         {
-            const void* scheduler = g_taskScheduler;
-            if (!game::isRam(scheduler))
-            {
-                return;
-            }
-            const void* task = reinterpret_cast<const void*>(
-                game::wordAt(scheduler, kCategoryLists + 4u * static_cast<u32>(category)));
-            for (int n = 0; n < kMaxCategoryTasks && game::isRam(task); n++)
-            {
-                StageObject* obj = NULL;
-                const soModuleEnumeration* m = collVerifiedTaskModules(task, expectedKind, false, obj);
-                if (m != NULL && obj != NULL)
-                {
-                    int ownerTaskId = -1;
-                    if (expectedKind == StageObject_Weapon)
-                    {
-                        ownerTaskId = static_cast<Weapon*>(obj)->getFounderTaskId();
-                    }
-                    else if (expectedKind == StageObject_Item)
-                    {
-                        ownerTaskId = static_cast<BaseItem*>(obj)->m_createOwnerTaskId;
-                    }
-                    if (ownerTaskId <= 0 && game::isRam(m->m_collisionAttackModule))
-                    {
-                        ownerTaskId = m->m_collisionAttackModule->getIndirectTaskId();
-                    }
-                    int slot = collOwnerSlotByTaskId(slots, kHeatmapMaxFighters, ownerTaskId);
-                    if (slot >= 0)
-                    {
-                        if (slots[slot].wanted && s_net != NULL)
-                        {
-                            sampleAttackModule(m, static_cast<u8>(slot), s_net->framesAfterActionable[slot], true,
-                                               slots[slot].originX, slots[slot].originY);
-                        }
-                    }
-                    else if (heatmapWho == display::kWhoBoth)
-                    {
-                        sampleAttackModule(m, kUnownedSlot, 0, false, 0.0f, 0.0f);
-                    }
-                }
-                task = reinterpret_cast<const void*>(game::wordAt(task, kTaskNext));
-            }
+            CategoryWalkCtx ctx = {heatmapWho, slots};
+            collWalkCategoryTasks(category, expectedKind, false, true, slots, kHeatmapMaxFighters,
+                                  visitCategoryTask, &ctx);
         }
     }
 
@@ -297,13 +258,8 @@ namespace extra {
                 continue;
             }
             CollFighterSlot& info = slots[p];
-            info.present = true;
-            info.wanted = whoMatches(d.heatmap, refs[i].cpu);
+            collFillFighterSlot(info, refs[i], whoMatches(d.heatmap, refs[i].cpu));
             s_net->playerWanted[p] = info.wanted;
-            info.mainTaskId = game::isRam(refs[i].fighter) ? refs[i].fighter->m_taskId : 0;
-            info.partnerTaskId = (refs[i].partner != NULL && game::isRam(refs[i].partner))
-                                     ? refs[i].partner->m_taskId
-                                     : 0;
 
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
             if (m != NULL)
@@ -403,8 +359,7 @@ namespace extra {
             }
             // kBubble alters GX TEV/blend/matrix state; restore main camera GX
             // and invalidate our 2D/line GX cache for any subsequent draws.
-            camMgr->m_cameras[0].setGX();
-            gfx::forgetState();
+            endWorld3dPass(camMgr, true);
         }
 
         if (d.heatmapBounds != 0)
@@ -416,13 +371,7 @@ namespace extra {
                 {
                     continue;
                 }
-                const float bx[2] = {b.worldXMin, b.worldXMax};
-                const float by[2] = {b.worldYMin, b.worldYMax};
-                gfx::lineBegin(GX_LINESTRIP, 5, kBoundsLineWidth);
-                for (int k = 0; k < 5; k++)
-                {
-                    gfx::vertex(bx[(k == 1 || k == 2) ? 1 : 0], by[(k == 2 || k == 3) ? 1 : 0], kBoundsColor);
-                }
+                emitLineRect3d(b.worldXMin, b.worldYMin, b.worldXMax, b.worldYMax, kBoundsColor, kBoundsLineWidth);
                 s_net->debug.boundsDrawn++;
             }
         }

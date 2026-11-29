@@ -1,9 +1,15 @@
 #include "extra/pplus_collision.h"
 
+#include <ft/fighter.h>
+#include <gf/gf_task.h>
+#include <gf/gf_task_scheduler.h>
+#include <it/item.h>
+#include <so/collision/so_collision_attack_module_impl.h>
 #include <so/so_kind.h>
 #include <so/so_module_accesser.h>
 #include <so/stageobject.h>
 #include <string.h>
+#include <wn/weapon.h>
 
 #include "shared/game/mem.h"
 
@@ -96,8 +102,8 @@ namespace extra {
         return game::isRam(fn) ? reinterpret_cast<ArrayAtFn>(fn)(arr, idx) : NULL;
     }
 
-    int collOpenParts(const void* mod, u32 partsOff, u32 collOff, const void*& outParts,
-                      const void*& outCalls, const void*& outColl, int& outGroups)
+    static int collOpenParts(const void* mod, u32 partsOff, u32 collOff, const void*& outParts,
+                             const void*& outCalls, const void*& outColl, int& outGroups)
     {
         outParts = reinterpret_cast<const void*>(game::wordAt(mod, partsOff));
         outCalls = game::isRam(outParts) ? reinterpret_cast<const void*>(game::wordAt(outParts, 0)) : NULL;
@@ -123,6 +129,66 @@ namespace extra {
             return 0;
         }
         return count < kCollMaxParts ? count : kCollMaxParts;
+    }
+
+    bool collOpenModule(const void* mod, int kind, CollPartCursor& cur, bool checkGate)
+    {
+        struct ModSpec {
+            u32 slotOff;
+            u32 renderFn;
+            u32 partsOff;
+            u32 collOff;
+        };
+        static const ModSpec kSpecs[3] = {
+            {kCollAttackSlotRenderDebug, kCollAttackRenderDebug, kCollAttackParts, kCollAttackCollision},
+            {kCollCatchSlotRenderDebug, kCollCatchRenderDebug, kCollCatchParts, kCollCatchCollision},
+            {kCollSearchSlotRenderDebug, kCollSearchRenderDebug, kCollSearchParts, kCollSearchCollision}
+        };
+        cur.parts = NULL;
+        cur.calls = NULL;
+        cur.coll = NULL;
+        cur.groups = 0;
+        cur.limit = 0;
+        cur.nextId = 0;
+        if (kind < 0 || kind >= 3 || !game::isRam(mod))
+        {
+            return false;
+        }
+        const ModSpec& sp = kSpecs[kind];
+        const void* vt = reinterpret_cast<const void*>(game::wordAt(mod, 0));
+        if (!game::isRam(vt) || game::wordAt(vt, sp.slotOff) != sp.renderFn)
+        {
+            return false;
+        }
+        if (checkGate && kind == kCollModAttack && (game::wordAt(mod, kCollAttackFlags) & kCollAttackAsleep) != 0)
+        {
+            return false;
+        }
+        if (checkGate && kind == kCollModSearch)
+        {
+            u32 interval = game::wordAt(mod, kCollSearchInterval);
+            if (interval != 0 && game::wordAt(mod, kCollSearchCounter) != interval)
+            {
+                return false;
+            }
+        }
+        cur.limit = collOpenParts(mod, sp.partsOff, sp.collOff, cur.parts, cur.calls, cur.coll, cur.groups);
+        return cur.limit > 0;
+    }
+
+    const void* collNextActivePart(CollPartCursor& cur, int& outId)
+    {
+        while (cur.nextId < cur.limit)
+        {
+            int id = cur.nextId++;
+            const void* part = collArrayAt(cur.parts, cur.calls, id);
+            if (game::isRam(part) && game::wordAt(part, 0) == kCollPartActive)
+            {
+                outId = id;
+                return part;
+            }
+        }
+        return NULL;
     }
 
     const void* collShapeOf(const void* coll, int gCount, int id, u32 group)
@@ -215,6 +281,14 @@ namespace extra {
         return accesser->m_enumerationStart;
     }
 
+    void collFillFighterSlot(CollFighterSlot& dst, const game::FighterRef& ref, bool wanted)
+    {
+        dst.present = true;
+        dst.wanted = wanted;
+        dst.mainTaskId = game::isRam(ref.fighter) ? ref.fighter->m_taskId : 0u;
+        dst.partnerTaskId = (ref.partner != NULL && game::isRam(ref.partner)) ? ref.partner->m_taskId : 0u;
+    }
+
     int collOwnerSlotByTaskId(const CollFighterSlot* slots, int count, int taskId)
     {
         if (taskId <= 0)
@@ -230,6 +304,47 @@ namespace extra {
             }
         }
         return -1;
+    }
+
+    void collWalkCategoryTasks(int category, int expectedKind, bool requireWork, bool fallbackIndirectOwner,
+                               const CollFighterSlot* slots, int slotCount, CollTaskVisitor visitor, void* user)
+    {
+        enum {
+            kCategoryLists = 0x58, // gfTaskScheduler category list heads (0x8002EFE8)
+            kTaskNext = 0x10,
+            kMaxCategoryTasks = 96
+        };
+        const void* scheduler = g_taskScheduler;
+        if (!game::isRam(scheduler) || visitor == NULL)
+        {
+            return;
+        }
+        const void* task = reinterpret_cast<const void*>(
+            game::wordAt(scheduler, kCategoryLists + 4u * static_cast<u32>(category)));
+        for (int n = 0; n < kMaxCategoryTasks && game::isRam(task); n++)
+        {
+            StageObject* obj = NULL;
+            const soModuleEnumeration* m = collVerifiedTaskModules(task, expectedKind, requireWork, obj);
+            if (m != NULL && obj != NULL)
+            {
+                int ownerTaskId = -1;
+                if (expectedKind == StageObject_Weapon)
+                {
+                    ownerTaskId = static_cast<Weapon*>(obj)->getFounderTaskId();
+                }
+                else if (expectedKind == StageObject_Item)
+                {
+                    ownerTaskId = static_cast<BaseItem*>(obj)->m_createOwnerTaskId;
+                }
+                if (fallbackIndirectOwner && ownerTaskId <= 0 && game::isRam(m->m_collisionAttackModule))
+                {
+                    ownerTaskId = m->m_collisionAttackModule->getIndirectTaskId();
+                }
+                int slot = collOwnerSlotByTaskId(slots, slotCount, ownerTaskId);
+                visitor(m, slot, user);
+            }
+            task = reinterpret_cast<const void*>(game::wordAt(task, kTaskNext));
+        }
     }
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset

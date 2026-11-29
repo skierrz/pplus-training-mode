@@ -2,24 +2,20 @@
 
 #include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
-#include <GX/GXVert.h>
 #include <ft/fighter.h>
-#include <gf/gf_camera.h>
 #include <gf/gf_pad_status.h>
 #include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
-#include <so/posture/so_posture_module_impl.h>
-#include <so/situation/so_situation_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/so_value_accesser.h>
-#include <so/visibility/so_visibility_module_impl.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <stddef.h>
 #include <string.h>
 
 #include "extra/drill_core_engines.h"
+#include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "main/cpu/fighter_input.h"
@@ -97,33 +93,6 @@ namespace extra {
                        : (d == kPracticeDrillHoverFloat ? net.cfg.floatDjcTarget : static_cast<u8>(kTargetOff));
         }
 
-        static float hmnFacing(const soModuleEnumeration* m)
-        {
-            return (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
-        }
-
-        static void placeCpu(const game::FighterRef& r, float x, float y, float lr, bool resetSlot)
-        {
-            placeStanding(r, x, y, false, i2f(main::settings().cpu.percent), lr);
-            setFighterCorrect(r, soGroundShapeImpl::Correct_Ground_Cliff_Stop);
-            if (resetSlot && r.playerNo >= 0 && r.playerNo < game::kMaxFighters)
-            {
-                cpu::optionsResetSlot(r.playerNo);
-            }
-        }
-
-        static void setNoReactPair(const game::FighterRef& r, bool on)
-        {
-            Fighter* p[2] = {r.fighter, (r.partner != r.fighter) ? r.partner : NULL};
-            for (int k = 0; k < 2; k++)
-            {
-                if (game::isRam(p[k]))
-                {
-                    cpu::setNoReaction(p[k], on);
-                }
-            }
-        }
-
         static void applyCameraRect(Fighter* f, float l, float r, float t, float b)
         {
             const soModuleEnumeration* m = game::fighterModules(f);
@@ -153,10 +122,9 @@ namespace extra {
                     }
                     continue;
                 }
-                if ((todo & kFlagPsIntang) != 0u && m != NULL && game::isRam(m->m_collisionHitModule))
+                if ((todo & kFlagPsIntang) != 0u)
                 {
-                    m->m_collisionHitModule->setXluFrameGlobal(0, 0);
-                    m->m_collisionHitModule->resetStatusGlobal(0);
+                    clearWarpIntang(refs[i]);
                 }
                 if ((todo & kFlagNoReact) != 0u)
                 {
@@ -174,73 +142,7 @@ namespace extra {
                 return;
             }
             net.flags = want ? static_cast<u8>(net.flags | kFlagStandby) : static_cast<u8>(net.flags & ~kFlagStandby);
-            float cx = geom.floor.valid ? 0.5f * (geom.floor.leftX + geom.floor.rightX) : 0.0f;
-            float fy = geom.floor.valid ? geom.floor.centerY : 0.0f;
-            // Park strictly above camera frustum (below top blastzone) so
-            // Fighter::processFixCamera never re-enables cursors; setWhole(0)
-            // suppresses the off-screen magnifying loupe at 0x8083AA88.
-            float py = geom.blast.valid ? (geom.blast.top - 12.0f) : (fy + 140.0f);
-
-            for (int i = 0; i < n; i++)
-            {
-                if (!refs[i].cpu)
-                {
-                    continue;
-                }
-                Fighter* pair[2] = {refs[i].fighter, (refs[i].partner != refs[i].fighter) ? refs[i].partner : NULL};
-                for (int k = 0; k < 2; k++)
-                {
-                    const soModuleEnumeration* m = game::fighterModules(pair[k]);
-                    if (m == NULL)
-                    {
-                        continue;
-                    }
-                    if (game::isRam(m->m_cameraModule))
-                    {
-                        m->m_cameraModule->setEnableCamera(!want, -1);
-                    }
-                    if (game::isRam(m->m_visibilityModule))
-                    {
-                        m->m_visibilityModule->setWhole(want ? 0 : 1);
-                    }
-                    // Never turn cursors on for Nana partner (k == 1 on restore).
-                    if (want || k == 0)
-                    {
-                        pair[k]->setCursor(!want);
-                        pair[k]->setNameCursor(!want);
-                    }
-                    if (game::isRam(m->m_collisionHitModule))
-                    {
-                        if (want)
-                        {
-                            m->m_collisionHitModule->setXluGlobal(0);
-                        }
-                        else
-                        {
-                            m->m_collisionHitModule->cancelXluGlobal(0);
-                            m->m_collisionHitModule->resetStatusGlobal(0);
-                        }
-                        m->m_collisionHitModule->setCheckCatch(!want, 0);
-                    }
-                    if (want)
-                    {
-                        if (game::isRam(m->m_groundModule))
-                        {
-                            m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_None, 0);
-                        }
-                        cpu::clearKnockback(pair[k]);
-                        cpu::placeAt(pair[k], cx, py);
-                    }
-                }
-                if (want)
-                {
-                    ui::hidePlayerDamageHud(refs[i].playerNo);
-                }
-                if (!want)
-                {
-                    placeCpu(refs[i], cx + 16.0f, fy, -1.0f, true);
-                }
-            }
+            putCpuStandby(refs, n, want, geom);
         }
 
         static void snapHumanToLedge(const game::FighterRef& hmn, const LedgeInfo& ledge, bool zeroGrabs)
@@ -739,7 +641,7 @@ namespace extra {
                         brake = extraConstFloat(hmn->fighter->m_moduleAccesser, kParamGroundBrake);
                         walkMax = extraConstFloat(hmn->fighter->m_moduleAccesser, kParamWalkSpeedMax);
                     }
-                    spawnWavedashZone(z, hmnFs.x, hmnFs.y, hmnFacing(hm), brake, geom, walkMax);
+                    spawnWavedashZone(z, hmnFs.x, hmnFs.y, fighterFacing(hm), brake, geom, walkMax);
                 }
                 if (ws != NULL && ws->seq != z.lastSeenWdSeq)
                 {
@@ -782,8 +684,8 @@ namespace extra {
                                                         : NULL;
                     float dist = prof != NULL ? static_cast<float>(prof->spacing) : psPhysicalJabRange(cKind);
                     float ax = 0.0f, ay = 0.0f, alr = -1.0f;
-                    computeTargetAnchor(hmnFs.x, hmnFacing(hm), dist, geom, ax, ay, alr);
-                    placeCpu(refs[i], ax, ay, alr, false);
+                    computeTargetAnchor(hmnFs.x, fighterFacing(hm), dist, geom, ax, ay, alr);
+                    placeCpuStanding(refs[i], ax, ay, alr, false);
                     ps.placed = 1u;
                 }
             }
@@ -791,7 +693,7 @@ namespace extra {
         // ---- 5. L-Cancel & Float/Hover/DJC: Target Management ---------------
         else if (tMode != kTargetOff)
         {
-            bool hmnAir = game::isRam(hm->m_situationModule) && hm->m_situationModule->getKind() == Situation_Air;
+            bool hmnAir = isFighterAir(hm);
             bool doRepos = ((net.pendingDpad & 4u) != 0u) && !hmnAir
                            && (tMode == kTargetStationary || tMode == kTargetShielding);
             net.pendingDpad &= static_cast<u8>(~4u);
@@ -816,7 +718,7 @@ namespace extra {
                 bool needPlace = doRepos || ((tMode == kTargetStationary || tMode == kTargetShielding) && !ts.anchorValid);
                 if (needPlace)
                 {
-                    computeTargetAnchor(hmnFs.x, hmnFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);
+                    computeTargetAnchor(hmnFs.x, fighterFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);
                     ts.anchorValid = true;
                 }
                 else if (tMode == kTargetStationary || tMode == kTargetShielding)
@@ -827,7 +729,7 @@ namespace extra {
                 }
                 if (needPlace)
                 {
-                    placeCpu(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, doRepos);
+                    placeCpuStanding(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, doRepos);
                 }
             }
         }
@@ -970,8 +872,7 @@ namespace extra {
         {
             return;
         }
-        gfCameraManager* camMgr = gfCameraManager::getManager();
-        if (!game::isRam(camMgr))
+        if (beginWorld3dPass() == NULL)
         {
             return;
         }
@@ -991,55 +892,24 @@ namespace extra {
         const float postW = 0.42f;
         const gfx::Rgba darkEdge = 0x0A1016F0u;
 
-        camMgr->m_cameras[0].setGX();
-        gfx::forgetState();
-        gfx::prepare();
-
         // 1. Subtle translucent emerald-teal vertical landing beam above floor bar.
         GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-        gfx::vertex(x0 + postW, yBeam, pal[0]);
-        gfx::vertex(x1 - postW, yBeam, pal[0]);
-        gfx::vertex(x1 - postW, yBar, pal[1]);
-        gfx::vertex(x0 + postW, yBar, pal[1]);
+        emitQuad3d(x0 + postW, x1 - postW, yBeam, yBar, pal[0], pal[1]);
         GXEnd();
 
         // 2. Dark 480i casing behind the gold floor bar and upward end caps.
         const float pad = 0.24f;
         GXBegin(GX_QUADS, GX_VTXFMT1, 12);
-        // Floor bar casing
-        gfx::vertex(x0 - pad, yBar + pad, darkEdge);
-        gfx::vertex(x1 + pad, yBar + pad, darkEdge);
-        gfx::vertex(x1 + pad, y0 - pad, darkEdge);
-        gfx::vertex(x0 - pad, y0 - pad, darkEdge);
-        // Left upward end-cap casing
-        gfx::vertex(x0 - pad, yCap + pad, darkEdge);
-        gfx::vertex(x0 + postW + pad, yCap + pad, darkEdge);
-        gfx::vertex(x0 + postW + pad, y0 - pad, darkEdge);
-        gfx::vertex(x0 - pad, y0 - pad, darkEdge);
-        // Right upward end-cap casing
-        gfx::vertex(x1 - postW - pad, yCap + pad, darkEdge);
-        gfx::vertex(x1 + pad, yCap + pad, darkEdge);
-        gfx::vertex(x1 + pad, y0 - pad, darkEdge);
-        gfx::vertex(x1 - postW - pad, y0 - pad, darkEdge);
+        emitQuad3d(x0 - pad, x1 + pad, yBar + pad, y0 - pad, darkEdge, darkEdge);
+        emitQuad3d(x0 - pad, x0 + postW + pad, yCap + pad, y0 - pad, darkEdge, darkEdge);
+        emitQuad3d(x1 - postW - pad, x1 + pad, yCap + pad, y0 - pad, darkEdge, darkEdge);
         GXEnd();
 
         // 3. Solid gold floor bar + crisp upward end caps (>= 2px thick on 480i CRT).
         GXBegin(GX_QUADS, GX_VTXFMT1, 12);
-        // Floor bar fill
-        gfx::vertex(x0, yBar, pal[3]);
-        gfx::vertex(x1, yBar, pal[3]);
-        gfx::vertex(x1, y0, pal[2]);
-        gfx::vertex(x0, y0, pal[2]);
-        // Left upward end cap
-        gfx::vertex(x0, yCap, pal[3]);
-        gfx::vertex(x0 + postW, yCap, pal[3]);
-        gfx::vertex(x0 + postW, y0, pal[2]);
-        gfx::vertex(x0, y0, pal[2]);
-        // Right upward end cap
-        gfx::vertex(x1 - postW, yCap, pal[3]);
-        gfx::vertex(x1, yCap, pal[3]);
-        gfx::vertex(x1, y0, pal[2]);
-        gfx::vertex(x1 - postW, y0, pal[2]);
+        emitQuad3d(x0, x1, yBar, y0, pal[3], pal[2]);
+        emitQuad3d(x0, x0 + postW, yCap, y0, pal[3], pal[2]);
+        emitQuad3d(x1 - postW, x1, yCap, y0, pal[3], pal[2]);
         GXEnd();
 
         // Crisp floor rail & upward cap strokes (width 16 = 2.67 px).
@@ -1050,8 +920,7 @@ namespace extra {
         gfx::vertex(x1 - 0.5f * postW, yCap, pal[3]);
         GXEnd();
 
-        GXSetLineWidth(6, 0);
-        gfx::forgetState();
+        endWorld3dPass();
         net.debug.drawCalls++;
     }
 }

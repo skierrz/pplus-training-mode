@@ -22,6 +22,7 @@
 #include <so/so_module_accesser.h>
 #include <string.h>
 
+#define TM_COMBO_BREAK_CORE_IMPL 1
 #include "extra/combo_break_rush_core.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
@@ -311,7 +312,7 @@ namespace extra {
                         const float* p = reinterpret_cast<const float*>(reinterpret_cast<u32>(m->m_postureModule) + kPosturePos);
                         ox = p[0];
                         oy = p[1];
-                        olr = m->m_postureModule->getLr() < 0.0f ? -1.0f : 1.0f;
+                        olr = fighterFacing(m);
                         return;
                     }
                 }
@@ -358,24 +359,12 @@ namespace extra {
 
         void checkAttackHits(RushNet& net, const soModuleEnumeration* m)
         {
-            if (m == NULL || !game::isRam(m->m_collisionAttackModule)) return;
-            const void* atk = m->m_collisionAttackModule;
-            const void* vt = reinterpret_cast<const void*>(game::wordAt(atk, 0));
-            if (!game::isRam(vt) || game::wordAt(vt, kCollAttackSlotRenderDebug) != kCollAttackRenderDebug
-                || (game::wordAt(atk, kCollAttackFlags) & kCollAttackAsleep) != 0)
+            CollPartCursor cur;
+            if (m == NULL || !collOpenModule(m->m_collisionAttackModule, kCollModAttack, cur)) return;
+            int id = 0;
+            while (const void* part = collNextActivePart(cur, id))
             {
-                return;
-            }
-            const void* parts = NULL;
-            const void* calls = NULL;
-            const void* coll = NULL;
-            int gCount = 0;
-            int limit = collOpenParts(atk, kCollAttackParts, kCollAttackCollision, parts, calls, coll, gCount);
-            for (int id = 0; id < limit; id++)
-            {
-                const void* part = collArrayAt(parts, calls, id);
-                if (!game::isRam(part) || game::wordAt(part, 0) != kCollPartActive) continue;
-                const void* shape = collShapeOf(coll, gCount, id, game::wordAt(part, kPartGroup));
+                const void* shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup));
                 if (!game::isRam(shape) || game::byteAt(shape, kCollShapeActive) != 1) continue;
                 const float* sf = static_cast<const float*>(shape);
                 float r = sf[3]; // kCollShapeRadius = 0x0C
@@ -718,18 +707,14 @@ namespace extra {
     void comboBreakRushDraw3d(const game::MatchState& match)
     {
         if (s_net == NULL || s_net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()) return;
-        gfCameraManager* camMgr = gfCameraManager::getManager();
-        if (!game::isRam(camMgr)) return;
+        gfCameraManager* camMgr = beginWorld3dPass();
+        if (camMgr == NULL) return;
         RushNet& net = *s_net;
 
         float rads[kRushActiveSlots];
         float cosY[kRushActiveSlots];
         float sinY[kRushActiveSlots];
         const float halfD = 0.65f;
-
-        camMgr->m_cameras[0].setGX();
-        gfx::forgetState();
-        gfx::prepare();
 
         // Pass 1: 3D beveled cylindrical rims, bonus halos, procedural fallback faces, and shatter shards.
         for (int i = 0; i < kRushActiveSlots; i++)
@@ -818,9 +803,7 @@ namespace extra {
                        rads[i] * 1.02f, sinY[i], rimCol, 12);
         }
 
-        GXSetLineWidth(6, 0);
-        camMgr->m_cameras[0].setGX();
-        gfx::forgetState();
+        endWorld3dPass(camMgr, true);
         net.debug.draw3dCalls++;
     }
 
