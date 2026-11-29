@@ -2434,3 +2434,33 @@ TEST(scenario_presets, combo_lab_combo_counter_snapshot_and_saved_view)
     CHECK(applyScenarioConfig(st, cfg, s));
     CHECK_EQ(1, static_cast<int>(s.general.comboCounter));
 }
+
+TEST(scenario_presets, scenario_spec_descriptor_table)
+{
+    CHECK_EQ(0u, static_cast<unsigned>(scenarioPresetFlags(kScenarioOff)));
+    CHECK_EQ(0u, static_cast<unsigned>(scenarioPresetFlags(kScenarioCount)));
+    CHECK_EQ(0u, static_cast<unsigned>(scenarioPresetFlags(255u)));
+
+    for (u8 p = 0; p < kScenarioCount; p++)
+    {
+        CHECK_EQ(p == kScenarioTechchase, scenarioHasTopBand(p));
+        CHECK_EQ(p >= kScenarioTechchase && p < kScenarioCount, scenarioHasStatPlate(p));
+        CHECK_EQ(p == kScenarioEdgeguard || (p >= kScenarioShieldDrop && p <= kScenarioMultiHitSdi),
+                 scenarioUsesPassFailStreak(p));
+        const ScenarioSpec& sp = kScenarioSpecs[p];
+        if (sp.minPctSide != kMinPctNone)
+        {
+            CHECK(sp.targetPct >= sp.minPct);
+        }
+        if (sp.floorSpan4 != 0u)
+        {
+            CHECK(sp.floorRatio20 > 0u);
+        }
+    }
+    CHECK_EQ(static_cast<int>(kMinPctCpu), static_cast<int>(kScenarioSpecs[kScenarioEdgeguard].minPctSide));
+    CHECK_EQ(static_cast<int>(kMinPctHmn), static_cast<int>(kScenarioSpecs[kScenarioLedgetech].minPctSide));
+    CHECK_EQ(static_cast<int>(kMinPctHmn), static_cast<int>(kScenarioSpecs[kScenarioSlideOff].minPctSide));
+    CHECK(kScenarioSpecs[kScenarioTechchase].graceFrames == 42u);
+    CHECK(kScenarioSpecs[kScenarioShieldPressure].graceFrames == 32u);
+    CHECK(kScenarioSpecs[kScenarioMultiHitSdi].graceFrames == 26u);
+}

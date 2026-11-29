@@ -346,23 +346,6 @@ namespace extra {
         return idx == 0 ? ref.fighter : ((ref.partner != NULL && ref.partner != ref.fighter) ? ref.partner : NULL);
     }
 
-    // Clears lingering respawn or ledge intangibility/invincibility when a
-    // scenario warps a fighter into a fresh rep (soCollisionHitModule).
-    void clearWarpIntang(const game::FighterRef& ref)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Fighter* f = pairFighter(ref, i);
-            const soModuleEnumeration* m = f != NULL ? game::fighterModules(f) : NULL;
-            if (m != NULL && game::isRam(m->m_collisionHitModule))
-            {
-                m->m_collisionHitModule->setXluFrameGlobal(0, 0);
-                m->m_collisionHitModule->setInvincibleFrameGlobal(0, true, 0);
-                m->m_collisionHitModule->resetStatusGlobal(0);
-            }
-        }
-    }
-
     static void clearRevivalFlags(Fighter* f, bool killEffect)
     {
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -396,17 +379,6 @@ namespace extra {
         {
             m->m_statusModule->changeStatusForce(status, f->m_moduleAccesser);
         }
-    }
-
-    void warpAirClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                      bool refreshAir, bool spendDj)
-    {
-        placeFalling(ref, x, y, noclip, dmg, lr);
-        if (refreshAir)
-        {
-            refreshAirResources(ref, spendDj);
-        }
-        clearWarpIntang(ref);
     }
 
     static void setTechFlashTint(Fighter* f, bool on)
@@ -621,53 +593,6 @@ namespace extra {
         cpu::optionsResetSlot(ref.playerNo);
     }
 
-    void finishStandingWarp(const game::FighterRef& ref, bool setNoclip, bool fallIfNoGround)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Fighter* f = pairFighter(ref, i);
-            const soModuleEnumeration* m = f != NULL ? game::fighterModules(f) : NULL;
-            if (m == NULL || !game::isRam(m->m_groundModule) || !game::isRam(m->m_statusModule)
-                || !game::isRam(f->m_moduleAccesser))
-            {
-                continue;
-            }
-            float wantX = 0.0f, wantY = 0.0f;
-            bool havePos = game::isRam(m->m_postureModule);
-            if (havePos)
-            {
-                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
-                wantX = *reinterpret_cast<const float*>(pmAddr + 0xC);
-                wantY = *reinterpret_cast<const float*>(pmAddr + 0x10);
-            }
-            m->m_groundModule->setCorrect(soGroundShapeImpl::Correct_Ground_Cliff_Stop, 0);
-            bool attached = m->m_groundModule->attachGround(0);
-            if (attached && havePos)
-            {
-                u32 pmAddr = reinterpret_cast<u32>(m->m_postureModule);
-                float dx = *reinterpret_cast<const float*>(pmAddr + 0xC) - wantX;
-                float dy = *reinterpret_cast<const float*>(pmAddr + 0x10) - wantY;
-                if (dx < -8.0f || dx > 8.0f || dy < -24.0f || dy > 24.0f)
-                {
-                    Vec3f wantPos(wantX, wantY, 0.0f);
-                    m->m_postureModule->initPos(&wantPos);
-                    cpu::placeAt(f, wantX, wantY);
-                    attached = false;
-                }
-            }
-            if (attached)
-            {
-                m->m_groundModule->setStGroundForce(0);
-            }
-            bool useFall = fallIfNoGround && !attached;
-            m->m_statusModule->changeStatusForce(useFall ? game::kStatusFall : game::kStatusWait, f->m_moduleAccesser);
-            m->m_groundModule->setCorrect(
-                setNoclip ? soGroundShapeImpl::Correct_None
-                          : (useFall ? soGroundShapeImpl::Correct_Air : soGroundShapeImpl::Correct_Ground_Cliff_Stop),
-                0);
-        }
-    }
-
 #pragma dont_inline on
     static void setXlu(const soModuleEnumeration* m, int frames)
     {
@@ -675,19 +600,6 @@ namespace extra {
         {
             m->m_collisionHitModule->setXluFrameGlobal(frames, 0);
         }
-    }
-
-    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                         bool fallIfNoGround)
-    {
-        float gy = y;
-        if (rayCheckGround(x, y + 20.0f, 50.0f, gy, true))
-        {
-            y = gy;
-        }
-        placeStanding(ref, x, y, noclip, dmg, lr);
-        finishStandingWarp(ref, noclip, fallIfNoGround);
-        clearWarpIntang(ref);
     }
 #pragma dont_inline reset
 
@@ -1194,44 +1106,10 @@ namespace extra {
         return ui::pages::scenarioMenuState()->edgeguardReset == kEgResetLedgeGrab;
     }
 
-#pragma dont_inline on
-    int readFighterHitlag(const soModuleEnumeration* m)
-    {
-        int hl = game::isRam(m->m_stopModule) ? m->m_stopModule->getHitStopRealFrame() : 0;
-        return hl > 0 ? hl : 0;
-    }
-
-    bool isFighterAir(const soModuleEnumeration* m)
-    {
-        return game::isRam(m->m_situationModule) && m->m_situationModule->getKind() == Situation_Air;
-    }
-#pragma dont_inline reset
-
     static bool readCanAct(Fighter* f, int hitlag, int hitstun)
     {
         cpu::View vw;
         return cpu::readView(f, vw) ? cpu::canAct(vw) : (hitlag == 0 && hitstun == 0);
-    }
-
-    bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
-                       bool& haveHmn, bool& haveCpu)
-    {
-        haveHmn = false;
-        haveCpu = false;
-        for (int i = 0; i < n; i++)
-        {
-            if (!refs[i].cpu && !haveHmn)
-            {
-                hmnRef = refs[i];
-                haveHmn = true;
-            }
-            else if (refs[i].cpu && !haveCpu)
-            {
-                cpuRef = refs[i];
-                haveCpu = true;
-            }
-        }
-        return haveHmn && haveCpu;
     }
 
     static void cancelLandingLag(const game::FighterRef& target)
@@ -1768,20 +1646,7 @@ namespace extra {
         game::FighterState cpuFs;
         if (game::readState(ref, cpuFs))
         {
-            float refY = geom.floor.centerY;
-            if (geom.hasLedges)
-            {
-                float ly = geom.leftLedge.y < geom.rightLedge.y ? geom.leftLedge.y : geom.rightLedge.y;
-                if (ly < refY)
-                {
-                    refY = ly;
-                }
-            }
-            float lowY = geom.blast.bottom + 24.0f;
-            if (refY - 95.0f > lowY)
-            {
-                lowY = refY - 95.0f;
-            }
+            float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
             bool koClear = game::outOfPlay(cpuFs.status, true) || (geom.floor.valid && cpuFs.y < lowY);
             if (koClear || st.sinceResetFrames >= 12u)
             {

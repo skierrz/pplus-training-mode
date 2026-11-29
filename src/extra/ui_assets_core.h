@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <types.h>
 
+#include "shared/brres_dict.h"
 #include "shared/math_util.h"
 #include "shared/ui_icons.h"
 #include "shared/version.h"
@@ -80,26 +81,7 @@ namespace extra {
 
     inline bool brresEqualsBounded(const u8* str, u32 maxBytes, const char* target)
     {
-        if (str == NULL || target == NULL)
-        {
-            return false;
-        }
-        u32 i = 0;
-        while (i < maxBytes)
-        {
-            char a = static_cast<char>(str[i]);
-            char b = target[i];
-            if (a != b)
-            {
-                return false;
-            }
-            if (a == '\0')
-            {
-                return true;
-            }
-            i++;
-        }
-        return false;
+        return brres::equalsBounded(str, maxBytes, target);
     }
 
 #ifdef __MWERKS__
@@ -165,55 +147,8 @@ namespace extra {
     // `view.fileSize`.
     inline bool brresDictLookup(const BrresView& view, u32 dictOff, const char* name, u32& outDataOff)
     {
-        outDataOff = 0;
-        if (view.base == NULL || name == NULL || dictOff >= view.fileSize || view.fileSize - dictOff < 0x18u)
-        {
-            return false;
-        }
-        const u8* dict = view.base + dictOff;
-        u32 dictSize = math::be32(dict + 0x00);
-        u32 numData = math::be32(dict + 0x04);
-        if (numData > kBrresMaxEntries)
-        {
-            return false;
-        }
-        u32 needed = 8u + (numData + 1u) * 16u;
-        if (dictSize < needed || needed > view.fileSize - dictOff)
-        {
-            return false;
-        }
-        for (u32 i = 1; i <= numData; i++)
-        {
-            const u8* node = dict + 8u + i * 16u;
-            s32 strRel = math::beS32(node + 0x08);
-            s32 dataRel = math::beS32(node + 0x0C);
-            if (strRel == 0)
-            {
-                continue;
-            }
-            if (strRel < 0 ? (0u - static_cast<u32>(strRel)) >= dictOff
-                           : static_cast<u32>(strRel) >= view.fileSize - dictOff)
-            {
-                continue;
-            }
-            u32 strOff = dictOff + static_cast<u32>(strRel);
-            if (!brresEqualsBounded(view.base + strOff, view.fileSize - strOff, name))
-            {
-                continue;
-            }
-            if (dataRel == 0)
-            {
-                return false;
-            }
-            if (dataRel < 0 ? (0u - static_cast<u32>(dataRel)) >= dictOff
-                            : static_cast<u32>(dataRel) >= view.fileSize - dictOff)
-            {
-                return false;
-            }
-            outDataOff = dictOff + static_cast<u32>(dataRel);
-            return true;
-        }
-        return false;
+        outDataOff = brres::dictLookup(view.base, view.fileSize, dictOff, name, kBrresMaxEntries, true);
+        return outDataOff != 0u;
     }
 
     inline bool brresFindInGroup(const BrresView& view, const char* groupName, const char* entryName,

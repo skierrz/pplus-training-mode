@@ -32,6 +32,40 @@ namespace extra {
         kScenarioCount = 10
     };
 
+    enum ScenarioFlag {
+        kScenarioFlagTopBand = 1u << 0,        // Zone 1 top-center timing band
+        kScenarioFlagStatPlate = 1u << 1,      // Zone 2 Panel B stat plate
+        kScenarioFlagPassFailStreak = 1u << 2, // Tracks scenarioStreak / scenarioBest
+        kScenarioFlagDangerResetAny = 1u << 3, // Auto-reset on hmnDanger || cpuDanger
+        kScenarioFlagClearCounters = 1u << 4,  // Zero CPU ground/air/shield counters
+        kScenarioFlagRecoveryAi = 1u << 5,     // Force P+ recovery AI
+        kScenarioFlagTdiNone = 1u << 6,        // Force TDI None
+        kScenarioFlagPlayerInfShld = 1u << 7   // Force player infinite shields
+    };
+
+    enum ScenarioMinPctSide {
+        kMinPctNone = 0,
+        kMinPctHmn = 1,
+        kMinPctCpu = 2
+    };
+
+    struct ScenarioSpec {
+        u8 flags;        // bitmask of ScenarioFlag
+        u8 graceFrames;  // auto-reset grace window (0 = custom / none)
+        u8 minPctSide;   // ScenarioMinPctSide
+        u8 minPct;       // floor threshold when minPctSide != kMinPctNone
+        u8 targetPct;    // target percent applied when below minPct
+        u8 floorSpan4;   // symmetric floor half-span * 4 (0 = custom spawn logic)
+        u8 floorRatio20; // symmetric floor halfW ratio * 20
+    };
+
+    extern const ScenarioSpec kScenarioSpecs[kScenarioCount];
+
+    inline u8 scenarioPresetFlags(u8 preset)
+    {
+        return preset < kScenarioCount ? kScenarioSpecs[preset].flags : 0u;
+    }
+
     enum ScenarioSide {
         kScenarioSideRight = 0,
         kScenarioSideLeft = 1,
@@ -634,8 +668,7 @@ namespace extra {
     // (Techchase tracks techStreak / techBest in kBestSlotTechchase.)
     inline bool scenarioUsesPassFailStreak(u8 preset)
     {
-        return preset == kScenarioEdgeguard
-               || (preset >= kScenarioShieldDrop && preset <= kScenarioMultiHitSdi);
+        return (scenarioPresetFlags(preset) & kScenarioFlagPassFailStreak) != 0u;
     }
 
     // Resets live streaks and loads per-character PBs for Techchase and `preset`.
@@ -772,12 +805,12 @@ namespace extra {
 
     inline bool scenarioHasTopBand(u8 preset)
     {
-        return preset == kScenarioTechchase;
+        return (scenarioPresetFlags(preset) & kScenarioFlagTopBand) != 0u;
     }
 
     inline bool scenarioHasStatPlate(u8 preset)
     {
-        return preset >= kScenarioTechchase && preset < kScenarioCount;
+        return (scenarioPresetFlags(preset) & kScenarioFlagStatPlate) != 0u;
     }
 
 #ifdef __MWERKS__

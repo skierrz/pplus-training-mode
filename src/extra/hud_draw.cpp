@@ -1,6 +1,8 @@
 #include "extra/hud_draw.h"
 
+#include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
+#include <gf/gf_camera.h>
 #include <ip/ip_padconfig.h>
 #include <string.h>
 
@@ -954,6 +956,53 @@ namespace extra {
             y = sideBot + kStepGap;
         }
         return y > 345.0f ? 345.0f : y;
+    }
+
+    gfCameraManager* beginWorld3dPass()
+    {
+        gfCameraManager* camMgr = gfCameraManager::getManager();
+        if (!game::isRam(camMgr))
+        {
+            return NULL;
+        }
+        camMgr->m_cameras[0].setGX();
+        gfx::forgetState();
+        gfx::prepare();
+        return camMgr;
+    }
+
+    void endWorld3dPass(gfCameraManager* camMgr, bool resetCamGx)
+    {
+        GXSetLineWidth(6, 0);
+        if (resetCamGx && game::isRam(camMgr))
+        {
+            camMgr->m_cameras[0].setGX();
+        }
+        gfx::forgetState();
+    }
+
+    void emitQuad3d(float x0, float x1, float yTop, float yBot, gfx::Rgba topCol, gfx::Rgba botCol)
+    {
+        gfx::vertex(x0, yTop, topCol);
+        gfx::vertex(x1, yTop, topCol);
+        gfx::vertex(x1, yBot, botCol);
+        gfx::vertex(x0, yBot, botCol);
+    }
+
+    void emitLine3d(float x0, float y0, float x1, float y1, gfx::Rgba col)
+    {
+        gfx::vertex(x0, y0, col);
+        gfx::vertex(x1, y1, col);
+    }
+
+    void emitLineRect3d(float x0, float y0, float x1, float y1, gfx::Rgba col, u8 lineWidth)
+    {
+        gfx::lineBegin(GX_LINESTRIP, 5, lineWidth);
+        gfx::vertex(x0, y0, col);
+        gfx::vertex(x1, y0, col);
+        gfx::vertex(x1, y1, col);
+        gfx::vertex(x0, y1, col);
+        gfx::vertex(x0, y0, col);
     }
 }
 }

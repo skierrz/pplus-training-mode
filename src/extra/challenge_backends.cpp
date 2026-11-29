@@ -2,9 +2,7 @@
 
 #include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
-#include <GX/GXVert.h>
 #include <ft/fighter.h>
-#include <gf/gf_camera.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
@@ -18,6 +16,7 @@
 #include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
+#include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "main/game/body.h"
@@ -71,20 +70,6 @@ namespace extra {
         };
 
         NetState* s_net = NULL;
-
-        void emitQuad(float x0, float x1, float yTop, float yBot, gfx::Rgba topCol, gfx::Rgba botCol)
-        {
-            gfx::vertex(x0, yTop, topCol);
-            gfx::vertex(x1, yTop, topCol);
-            gfx::vertex(x1, yBot, botCol);
-            gfx::vertex(x0, yBot, botCol);
-        }
-
-        void emitLine(float x0, float y0, float x1, float y1, gfx::Rgba col)
-        {
-            gfx::vertex(x0, y0, col);
-            gfx::vertex(x1, y1, col);
-        }
 
         ChallengeDebugSlot* debugSlotFor(const ChallengeSlot& slot)
         {
@@ -455,11 +440,6 @@ namespace extra {
         {
             return;
         }
-        gfCameraManager* camMgr = gfCameraManager::getManager();
-        if (!game::isRam(camMgr))
-        {
-            return;
-        }
 
         float offX = -4.0f, offY = 9.0f, cw = 10.0f, ch = 10.0f;
         bool overshoot = false;
@@ -497,6 +477,10 @@ namespace extra {
         {
             return;
         }
+        if (beginWorld3dPass() == NULL)
+        {
+            return;
+        }
 
         const gfx::Rgba kBoxTop = 0x22B8CC48u;
         const gfx::Rgba kBoxBot = 0x0C48589Cu;
@@ -505,17 +489,13 @@ namespace extra {
         const gfx::Rgba kRailCol = overshoot ? 0xFF6658F0u : 0xFFD300F0u;
         const gfx::Rgba kLipCol = 0xFFFFFFFFu;
 
-        camMgr->m_cameras[0].setGX();
-        gfx::forgetState();
-        gfx::prepare();
-
         // Translucent ledge-grab pocket + sweetspot band on both ledges.
         GXBegin(GX_QUADS, GX_VTXFMT1, 16);
         for (int s = 0; s < 2; s++)
         {
             const RecoveryLedgeGuide& d = guide.sides[s];
-            emitQuad(d.grabMinX, d.grabMaxX, d.grabMaxY, d.grabMinY, kBoxTop, kBoxBot);
-            emitQuad(d.sweetMinX, d.sweetMaxX, d.sweetCeilY, d.lipY, kBandFill, kBandFill);
+            emitQuad3d(d.grabMinX, d.grabMaxX, d.grabMaxY, d.grabMinY, kBoxTop, kBoxBot);
+            emitQuad3d(d.sweetMinX, d.sweetMaxX, d.sweetCeilY, d.lipY, kBandFill, kBandFill);
         }
         GXEnd();
 
@@ -524,20 +504,19 @@ namespace extra {
         for (int s = 0; s < 2; s++)
         {
             const RecoveryLedgeGuide& d = guide.sides[s];
-            emitLine(d.grabMinX, d.grabMaxY, d.grabMaxX, d.grabMaxY, kBoxEdge);
-            emitLine(d.grabMinX, d.grabMinY, d.grabMaxX, d.grabMinY, kBoxEdge);
-            emitLine(d.grabMinX, d.grabMinY, d.grabMinX, d.grabMaxY, kBoxEdge);
-            emitLine(d.grabMaxX, d.grabMinY, d.grabMaxX, d.grabMaxY, kBoxEdge);
-            emitLine(d.sweetMinX, d.sweetCeilY, d.sweetMaxX, d.sweetCeilY, kRailCol);
-            emitLine(d.sweetMinX, d.lipY, d.sweetMinX, d.sweetCeilY, kRailCol);
-            emitLine(d.sweetMaxX, d.lipY, d.sweetMaxX, d.sweetCeilY, kRailCol);
-            emitLine(d.lipX - 2.0f, d.lipY, d.lipX + 2.0f, d.lipY, kLipCol);
-            emitLine(d.lipX, d.lipY - 2.0f, d.lipX, d.lipY + 2.0f, kLipCol);
+            emitLine3d(d.grabMinX, d.grabMaxY, d.grabMaxX, d.grabMaxY, kBoxEdge);
+            emitLine3d(d.grabMinX, d.grabMinY, d.grabMaxX, d.grabMinY, kBoxEdge);
+            emitLine3d(d.grabMinX, d.grabMinY, d.grabMinX, d.grabMaxY, kBoxEdge);
+            emitLine3d(d.grabMaxX, d.grabMinY, d.grabMaxX, d.grabMaxY, kBoxEdge);
+            emitLine3d(d.sweetMinX, d.sweetCeilY, d.sweetMaxX, d.sweetCeilY, kRailCol);
+            emitLine3d(d.sweetMinX, d.lipY, d.sweetMinX, d.sweetCeilY, kRailCol);
+            emitLine3d(d.sweetMaxX, d.lipY, d.sweetMaxX, d.sweetCeilY, kRailCol);
+            emitLine3d(d.lipX - 2.0f, d.lipY, d.lipX + 2.0f, d.lipY, kLipCol);
+            emitLine3d(d.lipX, d.lipY - 2.0f, d.lipX, d.lipY + 2.0f, kLipCol);
         }
         GXEnd();
 
-        GXSetLineWidth(6, 0);
-        gfx::forgetState();
+        endWorld3dPass();
         s_net->guideDrawCalls++;
     }
 
