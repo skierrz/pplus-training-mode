@@ -58,6 +58,10 @@
 
 namespace tm {
 namespace extra {
+    TM_STATIC_ASSERT(kScenarioCount == ui::pages::kPresetMultiHitSdi + 1, tm_scen_enum_matches_pages);
+    TM_STATIC_ASSERT(offsetof(ScenarioConfig, spacingOffset) == sizeof(ui::pages::ScenarioMenuState),
+                     tm_scen_cfg_menu_prefix_match);
+
     enum {
         kScenarioDebugMagic = 0x544D5343, // "TMSC"
         kStatusPassId = 0x72,             // Fighter::Status::Pass (ft/fighter.h:134)

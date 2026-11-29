@@ -51,11 +51,12 @@ namespace osdQuick {
         kRepeatEvery = ui::style::kRepeatEvery
     };
     TM_STATIC_ASSERT(kGeneralUsed == 16, tm_osd_quick_general_used_bytes);
+    TM_STATIC_ASSERT(kDisplayUsed == sizeof(main::DisplaySettings), tm_osd_quick_display_used_bytes);
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
     TM_STATIC_ASSERT(kOsdPresetsUsed == 12, tm_osd_quick_presets_used_bytes);
 
     static const char* const kNames[2] = {"settings-a.bin", "settings-b.bin"};
-    static const char* const kPresets[main::kOsdPresetCount] = {
+    static const char* const kPresets[] = {
         "Custom", "Essentials", "Movement", "Defense", "All Off", "Custom 1", "Custom 2", "Custom 3"
     };
     static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
@@ -63,6 +64,12 @@ namespace osdQuick {
     static const char* const kFrameMeter[] = {"Off", "P1 Top", "CPU Top"};
     static const char* const kTiming[] = {"Off", "All", "L-Cancel", "Wavedash", "Actionable"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
+    TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
+    TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
+    TM_STATIC_ASSERT(sizeof(kFrameMeter) / sizeof(kFrameMeter[0]) == main::kActionLogTargetCount,
+                     tm_osd_quick_frame_meter_len);
+    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
+    TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kTechSparkleCount, tm_osd_quick_sparkle_len);
 
     enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3, kKindAction = 4 };
     enum DataSrc { kSrcOsd = 0, kSrcDisplay = 1, kSrcGeneral = 2, kSrcTechOsd = 3, kSrcNone = 4 };

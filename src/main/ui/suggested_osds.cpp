@@ -39,7 +39,7 @@ namespace ui {
 
     u32 suggestedOsdMaskForScenario(u8 activeScenario)
     {
-        static const u32 kScenMasks[10] = {
+        static const u32 kScenMasks[] = {
             0u,                                 // kPresetOff (0)
             0u,                                 // kPresetComboLab (1): native top-left counter
             kSugLockoutTimers,                  // kPresetTechchase (2)
@@ -51,7 +51,9 @@ namespace ui {
             kSugGrabBreakout,                   // kPresetGrabEscape (8)
             kSugSdi | kSugActOoHitstun          // kPresetMultiHitSdi (9)
         };
-        return activeScenario < 10u ? kScenMasks[activeScenario] : 0u;
+        TM_STATIC_ASSERT(sizeof(kScenMasks) / sizeof(kScenMasks[0]) == main::kDrillOsdScenarioCount + 1,
+                         tm_sug_scen_masks_count);
+        return activeScenario < (sizeof(kScenMasks) / sizeof(kScenMasks[0])) ? kScenMasks[activeScenario] : 0u;
     }
 
     u32 suggestedOsdMask(u8 activeDrill, u8 activeScenario)

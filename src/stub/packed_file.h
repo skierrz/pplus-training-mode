@@ -3,6 +3,8 @@
 #include <OS/OSLink.h>
 #include <types.h>
 
+#include "shared/version.h"
+
 // The plugin file is the stub REL followed by the modules the stub can load,
 // a table describing them and a trailer (written by scripts/pack-rel.py;
 // keep both in step):
@@ -34,6 +36,8 @@ namespace packed {
         u32 checksum; // FNV-1a (32-bit) of those `size` bytes
         u32 reserved[3];
     };
+    TM_STATIC_ASSERT(sizeof(Trailer) == kTrailerSize, tm_packed_trailer_size);
+    TM_STATIC_ASSERT(sizeof(Entry) == kEntrySize, tm_packed_entry_size);
 
     // One table entry as checked at boot, plus what loading it needs.
     struct Image {
