@@ -98,7 +98,7 @@ namespace game {
         u8 count;        // cells[0..count)
         s16 galint;      // intangible frames left when it could act on the ground
         s16 ledgeFrames; // frames in CliffWait
-        u8 noXlu;        // the hang gave no intangibility: galint is from an earlier one
+        u8 noXlu;        // the hang gave no intangibility (grab limit): galint is 0
         u8 hasAngle;
         u8 grabCount;    // P+ consecutive ledge-grab counter (LA-Basic[79])
         float angle;     // airdodge angle, degrees below horizontal

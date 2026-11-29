@@ -212,11 +212,12 @@ namespace extra {
             {
                 continue;
             }
-            if (strRel < 0 ? static_cast<u32>(-strRel) >= dictOff : static_cast<u32>(strRel) >= view.fileSize - dictOff)
+            if (strRel < 0 ? (0u - static_cast<u32>(strRel)) >= dictOff
+                           : static_cast<u32>(strRel) >= view.fileSize - dictOff)
             {
                 continue;
             }
-            u32 strOff = static_cast<u32>(static_cast<s32>(dictOff) + strRel);
+            u32 strOff = dictOff + static_cast<u32>(strRel);
             if (!brresEqualsBounded(view.base + strOff, view.fileSize - strOff, name))
             {
                 continue;
@@ -225,12 +226,12 @@ namespace extra {
             {
                 return false;
             }
-            if (dataRel < 0 ? static_cast<u32>(-dataRel) >= dictOff
+            if (dataRel < 0 ? (0u - static_cast<u32>(dataRel)) >= dictOff
                             : static_cast<u32>(dataRel) >= view.fileSize - dictOff)
             {
                 return false;
             }
-            outDataOff = static_cast<u32>(static_cast<s32>(dictOff) + dataRel);
+            outDataOff = dictOff + static_cast<u32>(dataRel);
             return true;
         }
         return false;
