@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/game/match.h"
+#include "shared/telemetry.h"
 
 // General > DI Display: in hitlag, the path a fighter will fly for the stick
 // held now (trajectory DI and ASDI); grey: no DI; yellow and orange: smash
@@ -27,8 +28,10 @@ namespace extra {
     // Draws the live 2D unit-circle Custom CPU DI picker preview inside P_CPU_DI.
     void diDrawCustomPickerOverlay(bool railMode);
 
+#if TM_TEST_TELEMETRY
     // Writing a fighter's player number + 1 here (the harness does) logs the
     // predicted points of that fighter's paths every time they are drawn.
     extern u8 g_diTrace;
+#endif
 }
 }

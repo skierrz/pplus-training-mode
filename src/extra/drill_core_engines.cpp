@@ -15,6 +15,7 @@
 #include "main/game/techniques.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
@@ -42,7 +43,9 @@ namespace extra {
 
         struct CoreDrillNet {
             CoreDrillSlot slots[game::kMaxTracked];
+#if TM_TEST_TELEMETRY
             CoreDrillDebugBlock debug;
+#endif
             bool autoLCancel;
             bool inputBuffer3f;
             s16 osdLcHits[game::kMaxFighters];
@@ -162,6 +165,7 @@ namespace extra {
                          tm_cd_lc_stats_span);
 #endif
 
+#if TM_TEST_TELEMETRY
         static void syncDebugSlot(CoreDrillNet& net, int idx, const game::Tracked* t, const CoreDrillSlot& slot)
         {
             CoreDrillDebugSlot& d = net.debug.slots[idx];
@@ -226,6 +230,9 @@ namespace extra {
             memcpy(&d.lcPressFrame, &c.last.pressFrame, 3 * sizeof(s16));
             memcpy(&d.lcTotal, &c.stats, sizeof(c.stats));
         }
+#else
+        static inline void syncDebugSlot(CoreDrillNet&, int, const game::Tracked*, const CoreDrillSlot&) {}
+#endif
 
         static const CoreDrillSlot* activeSlot(int tracked)
         {
@@ -248,6 +255,7 @@ namespace extra {
                 resetSlotAll(s_net->slots[i]);
             }
             resetOsdState(*s_net);
+#if TM_TEST_TELEMETRY
             memset(&s_net->debug, 0, sizeof(s_net->debug));
             s_net->debug.magic = kCoreDrillDebugMagic;
             s_net->debug.version = kCoreDrillDebugVersion;
@@ -258,6 +266,7 @@ namespace extra {
                 s_net->debug.slots[i].playerNo = -1;
             }
             TM_LOG("drill4c: debug block at %08x\n", &s_net->debug);
+#endif
         }
     }
 
@@ -281,7 +290,9 @@ namespace extra {
             resetSlotTransient(s_net->slots[i]);
         }
         resetOsdState(*s_net);
+#if TM_TEST_TELEMETRY
         s_net->debug.savestateResets++;
+#endif
     }
 
     void coreDrillEnginesFrame()
@@ -299,9 +310,11 @@ namespace extra {
         }
 
         readPPlusRuleFlags(net->autoLCancel, net->inputBuffer3f);
+#if TM_TEST_TELEMETRY
         net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         net->debug.autoLCancelActive = net->autoLCancel ? 1 : 0;
         net->debug.inputBuffer3fActive = net->inputBuffer3f ? 1 : 0;
+#endif
 
         StageGeometry geom;
         bool geomQueried = false;

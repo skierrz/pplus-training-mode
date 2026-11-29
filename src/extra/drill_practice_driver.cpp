@@ -35,6 +35,7 @@
 #include "shared/game/pad_bits.h"
 #include "shared/interface.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
@@ -71,6 +72,7 @@ namespace extra {
 
         struct PracticeNet {
             PracticeConfig cfg;
+            u8 activeDrill;
             u8 flags;
             u8 pendingDpad;
             u8 padFresh;
@@ -80,14 +82,16 @@ namespace extra {
             SubState sub;
             StageGeometry cachedGeom;
             game::FighterState cachedHmn;
+#if TM_TEST_TELEMETRY
             DrillPracticeDebugBlock debug;
+#endif
         };
 
         static PracticeNet* s_net = NULL;
 
         static u8 getTargetMode(const PracticeNet& net)
         {
-            u8 d = net.debug.activeDrill;
+            u8 d = net.activeDrill;
             return (d == kPracticeDrillLCancel)
                        ? net.cfg.lcancelTarget
                        : (d == kPracticeDrillHoverFloat ? net.cfg.floatDjcTarget : static_cast<u8>(kTargetOff));
@@ -256,7 +260,7 @@ namespace extra {
         static void syncPracticeMenuFromCfg(const PracticeNet& net)
         {
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
-            pm->activeDrill = net.debug.activeDrill;
+            pm->activeDrill = net.activeDrill;
             memcpy(&pm->psAttackMode, &net.cfg.psAttackMode, 9);
         }
     }
@@ -271,11 +275,15 @@ namespace extra {
         }
         memset(s_net, 0, sizeof(*s_net));
         practiceConfigDefaults(s_net->cfg);
+#if TM_TEST_TELEMETRY
         s_net->debug.magic = kPracticeDebugMagic;
         s_net->debug.version = kPracticeDebugVersion;
+#endif
         resetSubsystems(false);
         syncPracticeMenuFromCfg(*s_net);
+#if TM_TEST_TELEMETRY
         TM_LOG("drill_practice: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void drillPracticeDetach()
@@ -299,10 +307,12 @@ namespace extra {
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         StageGeometry& geom = net.cachedGeom;
-        liveGeometry(geom, net.debug.activeDrill == kPracticeDrillLedgedash, false);
-        bool wantStandby = shouldSoloCpuStandby(net.debug.activeDrill, net.cfg, net.externalStandby != 0u);
+        liveGeometry(geom, net.activeDrill == kPracticeDrillLedgedash, false);
+        bool wantStandby = shouldSoloCpuStandby(net.activeDrill, net.cfg, net.externalStandby != 0u);
         updateStandby(net, wantStandby, refs, n, geom);
+#if TM_TEST_TELEMETRY
         net.debug.cpuInStandby = (net.flags & kFlagStandby) != 0u ? 1u : 0u;
+#endif
     }
 
     bool drillPracticeCpuInStandby()
@@ -323,9 +333,12 @@ namespace extra {
             return;
         }
         u8 clean = drillId < kPracticeDrillCount ? drillId : static_cast<u8>(kPracticeDrillNone);
-        if (clean != s_net->debug.activeDrill)
+        if (clean != s_net->activeDrill)
         {
+            s_net->activeDrill = clean;
+#if TM_TEST_TELEMETRY
             s_net->debug.activeDrill = clean;
+#endif
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             resetSubsystems(clean == kPracticeDrillNone);
         }
@@ -368,7 +381,7 @@ namespace extra {
         return s_net->cfg;
     }
 
-    bool drillPracticeClaimsDpadLR() { return s_net != NULL && s_net->debug.activeDrill == kPracticeDrillLedgedash; }
+    bool drillPracticeClaimsDpadLR() { return s_net != NULL && s_net->activeDrill == kPracticeDrillLedgedash; }
     bool drillPracticeClaimsDpadDown()
     {
         if (s_net == NULL)
@@ -380,7 +393,9 @@ namespace extra {
                && main::settings().controls.dpadDown != main::kDownFrameAdvance;
     }
     const WdZoneState* drillPracticeWdZone() { return s_net != NULL ? &s_net->sub.wdZone : NULL; }
+#if TM_TEST_TELEMETRY
     const DrillPracticeDebugBlock* drillPracticeDebugBlock() { return s_net != NULL ? &s_net->debug : NULL; }
+#endif
 
     bool drillPracticeOnPad(u32 phase, gfPadStatus* pads)
     {
@@ -390,7 +405,7 @@ namespace extra {
         }
         PracticeNet& net = *s_net;
         const u8 tMode = getTargetMode(net);
-        u32 mask = (net.debug.activeDrill == kPracticeDrillLedgedash) ? (game::kPadDLeft | game::kPadDRight) : 0u;
+        u32 mask = (net.activeDrill == kPracticeDrillLedgedash) ? (game::kPadDLeft | game::kPadDRight) : 0u;
         if ((tMode == kTargetStationary || tMode == kTargetShielding)
             && main::settings().controls.dpadDown != main::kDownFrameAdvance)
         {
@@ -439,12 +454,14 @@ namespace extra {
             return;
         }
         PracticeNet& net = *s_net;
+#if TM_TEST_TELEMETRY
         DrillPracticeDebugBlock& dbg = net.debug;
+#endif
         sanitizePracticeConfig(net.cfg);
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        const u8 d = dbg.activeDrill;
+        const u8 d = net.activeDrill;
         const u8 tMode = getTargetMode(net);
         StageGeometry& geom = net.cachedGeom;
         liveGeometry(geom, d == kPracticeDrillLedgedash, false);
@@ -479,9 +496,11 @@ namespace extra {
         bool snapOk = (hmn != NULL) && game::readState(*hmn, net.cachedHmn);
         net.flags = snapOk ? static_cast<u8>(net.flags | kFlagFrameSnap) : static_cast<u8>(net.flags & ~kFlagFrameSnap);
         const soModuleEnumeration* hm = snapOk ? game::fighterModules(hmn->fighter) : NULL;
+#if TM_TEST_TELEMETRY
         dbg.cpuInStandby = (net.flags & kFlagStandby) != 0u ? 1u : 0u;
         dbg.targetModeActive = tMode;
         dbg.psResolvedMode = anyProj ? static_cast<u8>(kPsAtkProjectile) : static_cast<u8>(kPsAtkPhysical);
+#endif
         if (d == kPracticeDrillNone || hm == NULL)
         {
             if (d == kPracticeDrillNone)
@@ -575,8 +594,10 @@ namespace extra {
 
             LedgeDriverAction lact;
             stepLedgeDriver(lin, net.cfg, ldg, lact);
+#if TM_TEST_TELEMETRY
             dbg.ledgeActiveSide = ldg.activeSide;
             dbg.ledgeSnapCount = ldg.snapCount;
+#endif
 
             if (game::isRam(hm->m_workManageModule))
             {
@@ -655,6 +676,7 @@ namespace extra {
                                     (hmnFs.x > z.maxX ? hmnFs.x : z.maxX) + 18.0f, by + 36.0f, by - 12.0f);
                 }
             }
+#if TM_TEST_TELEMETRY
             dbg.wdZoneActive = z.active;
             dbg.wdZoneLastOutcome = z.lastOutcome;
             dbg.wdZoneAttempts = z.attempts;
@@ -664,6 +686,7 @@ namespace extra {
             dbg.wdZoneMinX = z.minX;
             dbg.wdZoneMaxX = z.maxX;
             dbg.wdZoneY = z.y;
+#endif
         }
         // ---- 4. Powershield: Instant Initial Rep Spacing --------------------
         else if (d == kPracticeDrillPowershield)
@@ -753,7 +776,7 @@ namespace extra {
         {
             return false;
         }
-        const u8 d = net.debug.activeDrill;
+        const u8 d = net.activeDrill;
         if (d == kPracticeDrillNone)
         {
             return false;
@@ -794,7 +817,9 @@ namespace extra {
             in.floorRight = floorR;
             PsCpuOutput po;
             stepPsPracticeCpu(in, net.cfg, ps, po);
+#if TM_TEST_TELEMETRY
             net.debug.psResolvedHeight = ps.resolvedHeight;
+#endif
             act = po.active;
             btn = po.buttons;
             sx = po.stickX;
@@ -868,7 +893,7 @@ namespace extra {
         }
         PracticeNet& net = *s_net;
         const WdZoneState& z = net.sub.wdZone;
-        if (net.debug.activeDrill != kPracticeDrillWavedash || net.cfg.wdTargetZone == 0u || !z.active)
+        if (net.activeDrill != kPracticeDrillWavedash || net.cfg.wdTargetZone == 0u || !z.active)
         {
             return;
         }
@@ -921,7 +946,9 @@ namespace extra {
         GXEnd();
 
         endWorld3dPass();
+#if TM_TEST_TELEMETRY
         net.debug.drawCalls++;
+#endif
     }
 }
 }

@@ -4,6 +4,7 @@
 
 #include "extra/drill_practice_core.h"
 #include "main/game/match.h"
+#include "shared/telemetry.h"
 
 class Fighter;
 struct gfPadStatus;
@@ -79,6 +80,8 @@ namespace extra {
     bool drillPracticeCpuInStandby();
 
     const WdZoneState* drillPracticeWdZone();
+#if TM_TEST_TELEMETRY
     const DrillPracticeDebugBlock* drillPracticeDebugBlock();
+#endif
 }
 }

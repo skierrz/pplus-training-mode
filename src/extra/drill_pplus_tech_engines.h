@@ -7,6 +7,7 @@
 #include "extra/drill_floorhug_core.h"
 #include "extra/drill_footstool_agt_core.h"
 #include "extra/drill_rar_core.h"
+#include "shared/telemetry.h"
 
 // Live P+ 3.2.1 runtime adapter and RAM debug telemetry block ("TM4T") for
 // the five pure P+-exclusive tech and Floorhug / ASDI-Down detection engines.
@@ -111,6 +112,8 @@ namespace extra {
     const BReverseState* pplusTechBReverse(int trackedSlot);
     const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot);
     const FloorhugState* pplusTechFloorhug(int trackedSlot);
+#if TM_TEST_TELEMETRY
     const PPlusTechDebugBlock* pplusTechDebugBlock();
+#endif
 }
 }

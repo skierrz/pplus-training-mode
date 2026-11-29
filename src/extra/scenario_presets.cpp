@@ -54,6 +54,7 @@
 #include "shared/game/mem.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
+#include "shared/telemetry.h"
 #include "shared/version.h"
 
 namespace tm {
@@ -63,7 +64,9 @@ namespace extra {
                      tm_scen_cfg_menu_prefix_match);
 
     enum {
+#if TM_TEST_TELEMETRY
         kScenarioDebugMagic = 0x544D5343, // "TMSC"
+#endif
         kHitstunBasicId = 0x10000038,     // LA-Basic[0x38] hitstun
         kLaBitRebirthDesc = 0x12000001,   // LA-Bit[1]: Rebirth descending
         kLaBitRebirthNoInv = 0x12000023,  // LA-Bit[35]: skip Rebirth lift & exit invuln
@@ -76,6 +79,7 @@ namespace extra {
         kEnergySpeedOff = 0x08            // Vec2f speed inside energy
     };
 
+#if TM_TEST_TELEMETRY
     // Compact RAM-inspectable telemetry block for live Dolphin tests.
     struct ScenarioDebugBlock {
         u32 magic;                // +0x00: kScenarioDebugMagic
@@ -112,11 +116,14 @@ namespace extra {
         u8 resolvedLedgetechAtk;  // +0x4F
     };
     TM_STATIC_ASSERT(sizeof(ScenarioDebugBlock) == 0x50, tm_scenario_debug_block_size);
+#endif
 
     struct ScenarioNet {
         ScenarioState state;
         ScenarioCpuState cpuState;
+#if TM_TEST_TELEMETRY
         ScenarioDebugBlock debug;
+#endif
         bool revivalActive;
         s8 revivalPlayer;
         bool cpuMotionFrozen;
@@ -182,6 +189,7 @@ namespace extra {
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
     }
 
+#if TM_TEST_TELEMETRY
     static void syncDebugBlock(Fighter* hmn, Fighter* cpu)
     {
         ScenarioNet* net = s_net;
@@ -227,6 +235,9 @@ namespace extra {
         s_debug.resolvedPlatformSlot = s_state.resolvedPlatformSlot;
         s_debug.resolvedLedgetechAtk = s_state.resolvedLedgetechAttack;
     }
+#else
+    static inline void syncDebugBlock(Fighter*, Fighter*) {}
+#endif
 
     static bool sawIntraFrameStatus(int playerNo, int targetStatus)
     {
@@ -338,7 +349,9 @@ namespace extra {
         }
         scenarioLoadPerCharBests(net->state, armedPreset, sess, drills::liveHumanGmKind());
         syncDebugBlock(NULL, NULL);
+#if TM_TEST_TELEMETRY
         TM_LOG("scenarios: debug block %08x\n", &net->debug);
+#endif
     }
 
     static Fighter* pairFighter(const game::FighterRef& ref, int idx)
@@ -1170,15 +1183,19 @@ namespace extra {
         }
         ScenarioState& s_state = net->state;
         ScenarioCpuState& s_cpuState = net->cpuState;
+#if TM_TEST_TELEMETRY
         ScenarioDebugBlock& s_debug = net->debug;
+#endif
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
         // Fast path when Off: zero per-frame fighter reads, writes, or overrides.
         if (cfg.preset == kScenarioOff && s_state.activePreset == kScenarioOff && !s_state.restoreCorrect[0]
             && !s_state.restoreCorrect[1] && !net->pendingRevivalExit)
         {
+#if TM_TEST_TELEMETRY
             s_debug.frame = game::frameCounter();
             s_debug.activePreset = kScenarioOff;
+#endif
             s_resumeFromPause = false;
             return;
         }

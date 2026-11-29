@@ -8,6 +8,7 @@
 #include "extra/challenge_recovery_floorhug_core.h"
 #include "extra/challenge_snake_recovery_core.h"
 #include "main/game/match.h"
+#include "shared/telemetry.h"
 
 // Live Project+ 3.2.1 runtime adapter and "TM4X" RAM debug telemetry block for
 // the five Stage 4C Track D novel P+ challenge backends. Strictly read-only
@@ -61,6 +62,8 @@ namespace extra {
     u32 challengeRecoveryGuideDrawCalls();
     u32 challengeTauntInterruptCount();
 
+#if TM_TEST_TELEMETRY
     const ChallengeDebugBlock* challengeDebugBlock();
+#endif
 }
 }

@@ -25,6 +25,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
@@ -32,7 +33,9 @@ namespace extra {
         struct ActionLogNet {
             ActionLogState st;
             Sf6StripState sf6;
+#if TM_TEST_TELEMETRY
             ActionLogDebugBlock debug;
+#endif
             u8 topIsCpu;
             u8 botIsCpu;
         };
@@ -150,6 +153,7 @@ namespace extra {
             return maxP;
         }
 
+#if TM_TEST_TELEMETRY
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -192,6 +196,9 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+#else
+        inline void syncDebug(u8, u8) {}
+#endif
     }
 
 #ifdef __MWERKS__
@@ -210,7 +217,9 @@ namespace extra {
         actionLogResetState(s_net->st);
         sf6ResetState(s_net->sf6);
         syncDebug(main::settings().general.actionLog, 0xFF);
+#if TM_TEST_TELEMETRY
         TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&s_net->debug));
+#endif
     }
 
     void actionLogDetach()
@@ -440,9 +449,11 @@ namespace extra {
         float advY = stripMidY - 10.5f - 2.0f * advSc;
         gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.6f, kHudOutlineEdge);
 
+#if TM_TEST_TELEMETRY
         s_net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
         s_net->debug.sf6RelocatedTop = players > 2 ? 1u : 0u;
         s_net->debug.drawCalls++;
+#endif
     }
 #ifdef __MWERKS__
 #pragma force_active reset

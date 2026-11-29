@@ -17,9 +17,11 @@
 #include "main/ui/state_colors.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace extra {
+#if TM_TEST_TELEMETRY
     enum {
         kTimingMeterDebugMagic = 0x544D544Du, // "TMTM"
         kTimingMeterDebugVersion = 1
@@ -50,14 +52,18 @@ namespace extra {
         u8 pad[3];
         TimingMeterDebugSlot slots[game::kMaxFighters];
     };
+#endif
 
     struct TimingMeterNet {
         TimingSlotState slots[game::kMaxFighters];
+#if TM_TEST_TELEMETRY
         TimingMeterDebugBlock debug;
+#endif
     };
 
     static TimingMeterNet* s_net = NULL;
 
+#if TM_TEST_TELEMETRY
     static void syncDebugSlot(int p, s16 actIn)
     {
         if (s_net == NULL)
@@ -78,6 +84,9 @@ namespace extra {
         d.wavedashHits = st.wavedashHits;
         d.actOutFlashes = st.actOutFlashes;
     }
+#else
+    static inline void syncDebugSlot(int, s16) {}
+#endif
 
     void timingMeterReset()
     {
@@ -89,9 +98,11 @@ namespace extra {
         {
             tmResetSlot(s_net->slots[i]);
         }
+#if TM_TEST_TELEMETRY
         memset(&s_net->debug, 0, sizeof(s_net->debug));
         s_net->debug.magic = kTimingMeterDebugMagic;
         s_net->debug.version = kTimingMeterDebugVersion;
+#endif
     }
 
     void timingMeterAttach()
@@ -103,7 +114,9 @@ namespace extra {
             return;
         }
         timingMeterReset();
+#if TM_TEST_TELEMETRY
         TM_LOG("timing_meter: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void timingMeterDetach()
@@ -122,15 +135,19 @@ namespace extra {
         }
         u8 mode = main::settings().osd.timingMeter;
         s32 f = snap->frame;
+#if TM_TEST_TELEMETRY
         net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
         net->debug.mode = mode;
+#endif
 
         if (mode == main::kTimingMeterOff)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
             {
                 net->slots[i].view.phase = kTmPhaseHidden;
+#if TM_TEST_TELEMETRY
                 net->debug.slots[i].active = kTmPhaseHidden;
+#endif
             }
             return;
         }
@@ -284,9 +301,11 @@ namespace extra {
             float cx = top.m_x;
             float cy = top.m_y + 10.5f + comboMeterClearance(p);
             drawOverheadBar(cx, cy, v);
+#if TM_TEST_TELEMETRY
             net->debug.slots[p].worldX = cx;
             net->debug.slots[p].worldY = cy;
             net->debug.slots[p].drawCount++;
+#endif
         }
     }
 }

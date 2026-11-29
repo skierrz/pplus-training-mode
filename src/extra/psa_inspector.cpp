@@ -17,6 +17,7 @@
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 // Live read-only PSA AnimCmd 11-Thread & FSM Inspector (RSBE01 rev 2, P+ 3.2.1).
 // Concept adapted from fudgepop01's SuperTraining / FudgeMenu PSA inspector
@@ -103,10 +104,14 @@ namespace extra {
                 return;
             }
             PsaDebugBlock* dbg = &s_net->debug;
+#if TM_TEST_TELEMETRY
             u32 calls = dbg->drawCalls;
             memset(dbg, 0, sizeof(*dbg));
             dbg->magic = kPsaDebugMagic;
             dbg->drawCalls = calls;
+#else
+            memset(dbg, 0, sizeof(*dbg));
+#endif
             dbg->playerNo = -1;
             dbg->status = -1;
             dbg->subaction = -1;
@@ -501,7 +506,9 @@ namespace extra {
             return;
         }
         clearSnapshot();
+#if TM_TEST_TELEMETRY
         TM_LOG("psa: debug block at %08x\n", &s_net->debug);
+#endif
     }
 
     void psaInspectorDetach()
@@ -543,7 +550,9 @@ namespace extra {
         float infoBot = hudInfoStackBottom(wide);
         bool stacked = (infoBot > 0.0f && box.x0 < 320.0f);
         drawCard(box, target == main::kPsaCpu, stacked);
+#if TM_TEST_TELEMETRY
         dbg->drawCalls++;
+#endif
     }
 }
 }
