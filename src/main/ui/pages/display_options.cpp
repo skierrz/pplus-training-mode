@@ -54,7 +54,7 @@ namespace pages {
         TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 3, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
-                        "Viewer Mode", kViewerModes, NULL, inputViewerChildEnabled),
+                        "Input Mapping", kViewerModes, NULL, inputViewerChildEnabled),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
         TM_TOGGLE("Combo Counter", general.comboCounter, 0, NULL),

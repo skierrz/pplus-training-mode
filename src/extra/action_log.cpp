@@ -32,49 +32,13 @@
 namespace tm {
 namespace extra {
     namespace {
-        static const float kQCos[4] = {1.0f, 0.866025f, 0.5f, 0.0f};
-        static const float kQSin[4] = {0.0f, 0.5f, 0.866025f, 1.0f};
-
-        // 16-point clockwise perimeter of a subtly rounded rectangle (4 smooth quarter-arcs).
-        void roundedRectPerimeter(float x, float y, float w, float h, float r, float xs, float* ox, float* oy)
+        // Razor-sharp 90-degree SF6-style precision frame rail (zero rounded web-pill corners):
+        // 1px dark outer knockout + 1px cool-steel hairline frame + deep matte obsidian bed.
+        void drawSharpFrameRail(float x, float y, float w, float h, float xs)
         {
-            float ry = r;
-            float rx = r * xs;
-            float maxRy = h * 0.5f;
-            float maxRx = w * 0.5f;
-            if (ry > maxRy) ry = maxRy;
-            if (rx > maxRx) rx = maxRx;
-            float xL = x + rx, xR = x + w - rx;
-            float yT = y + ry, yB = y + h - ry;
-            int n = 0;
-            // Top-right (90 -> 0 deg), Bottom-right (0 -> -90), Bottom-left (-90 -> -180), Top-left (180 -> 90).
-            for (int k = 0; k < 4; k++) { ox[n] = xR + rx * kQSin[k]; oy[n++] = yT - ry * kQCos[k]; }
-            for (int k = 0; k < 4; k++) { ox[n] = xR + rx * kQCos[k]; oy[n++] = yB + ry * kQSin[k]; }
-            for (int k = 0; k < 4; k++) { ox[n] = xL - rx * kQSin[k]; oy[n++] = yB + ry * kQCos[k]; }
-            for (int k = 0; k < 4; k++) { ox[n] = xL - rx * kQCos[k]; oy[n++] = yT - ry * kQSin[k]; }
-        }
-
-        // Single-pass slightly-rounded matte trough + watertight 1px outer halo ring (zero overlap).
-        void drawRoundedTrough(float x, float y, float w, float h, float r, float xs, gfx::Rgba bg, gfx::Rgba halo)
-        {
-            float ix[16], iy[16], ox[16], oy[16];
-            roundedRectPerimeter(x, y, w, h, r, xs, ix, iy);
-            roundedRectPerimeter(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, r + 1.0f, xs, ox, oy);
-            gfx::prepare();
-            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, 34);
-            for (int i = 0; i <= 16; i++)
-            {
-                int k = i & 15;
-                gfx::vertex(ox[k], oy[k], halo);
-                gfx::vertex(ix[k], iy[k], halo);
-            }
-            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 18);
-            gfx::vertex(x + w * 0.5f, y + h * 0.5f, bg);
-            for (int i = 0; i <= 16; i++)
-            {
-                int k = i & 15;
-                gfx::vertex(ix[k], iy[k], bg);
-            }
+            gfx::fillRect(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, 0x04070CE8u);
+            gfx::fillRect(x, y, w, h, 0xDCE8F446u);
+            gfx::fillRect(x + xs, y + 1.0f, w - 2.0f * xs, h - 2.0f, 0x060A10F0u);
         }
 
         struct ActionLogNet {
@@ -410,17 +374,30 @@ namespace extra {
         int startIdx = filled > visibleCells ? (filled - visibleCells) : 0;
         const float tagCap = 9.0f;
         const float trackW = static_cast<float>(visibleCells) * cellPitch - (cellPitch - cellFillW);
-        const float troughPadX = 2.5f * xs;
-        const float troughPadY = 2.0f;
+        const float troughPadX = 3.0f * xs;
+        const float troughPadY = 3.0f;
         const float troughX = cellsX - troughPadX;
         const float troughY = rowY[0] - troughPadY;
         const float troughW = trackW + 2.0f * troughPadX;
         const float troughH = (rowY[1] + rowH) - rowY[0] + 2.0f * troughPadY;
 
-        // Pass 1: unified subtly rounded dark recessed trough + semantic frame cells.
+        // Pass 1: razor-sharp 90-degree SF6 precision rail + 5f/10f caliper ticks + semantic cells.
         u8 cbMode = ui::activeColorblindMode();
         gfx::Rgba xluCapCol = ui::stateColor(ui::kStateColorGalint, cbMode);
-        drawRoundedTrough(troughX, troughY, troughW, troughH, 3.0f, xs, 0x090F17ECu, 0x04070CE0u);
+        drawSharpFrameRail(troughX, troughY, troughW, troughH, xs);
+        // Subtle 1px horizontal seam rule aligning P1 & CPU columns cleanly.
+        gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xDCE8F428u);
+        // Precision 5-frame / 10-frame caliper notch ticks inside the top & bottom rail bevel.
+        float gutterHalf = (cellPitch - cellFillW) * 0.5f;
+        for (int c = 5; c < visibleCells; c += 5)
+        {
+            bool major = (c % 10) == 0;
+            float tickW = major ? (1.2f * xs) : (0.9f * xs);
+            float tx = cellsX + static_cast<float>(c) * cellPitch - gutterHalf - tickW * 0.5f;
+            gfx::Rgba tCol = major ? 0xDCE8F49Au : 0xDCE8F446u;
+            gfx::fillRect(tx, troughY + 1.0f, tickW, 2.0f, tCol);
+            gfx::fillRect(tx, troughY + troughH - 3.0f, tickW, 2.0f, tCol);
+        }
 
         for (int r = 0; r < 2; r++)
         {

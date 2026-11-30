@@ -580,7 +580,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     REQUIRE(disp.count == 13);
     CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
     CHECK(strcmp(disp.options[1].name, "Input Viewer") == 0);
-    CHECK(strcmp(disp.options[2].name, "Viewer Mode") == 0);
+    CHECK(strcmp(disp.options[2].name, "Input Mapping") == 0);
     CHECK((disp.options[2].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK_EQ(0, static_cast<int>(disp.options[2].def));
     CHECK(strcmp(disp.options[3].name, "Button Labels") == 0);
