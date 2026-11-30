@@ -456,8 +456,8 @@ def build_bests(slots, sequence, fmt=1, rev=1, extra_tail=b""):
 def build_valid_v1_settings(seq=1):
     """Build a genuine v1 (layout=1) settings file with non-default General (unchanged
     layout) + older-length OsdSettings (changed layout, affected area count >= 1)."""
-    # Area 1 (General): 15 bytes -> set cameraMode (offset 8) = 1 (Zoom), moveStaling (offset 10) = 0.
-    gen = bytearray(15)
+    # Area 1 (General): 16 bytes (matches current GeneralSettings -> unchanged area!).
+    gen = bytearray(16)
     gen[4] = 1     # ledgeHud
     gen[5] = 50    # ledgeMaxFrames
     gen[6] = 1     # ledgeGalint
@@ -1209,9 +1209,9 @@ def run_cat4(rel):
             emu.press(0, ["Y"], frames=4, after=8)
             ST.wait_line(emu, f"{aspect_tag} Quick Setup open", r"osdquick: opened", qpos, 180)
             emu.press(0, ["DRIGHT"], frames=3, after=6)
-            for _ in range(7):
+            for _ in range(8):
                 emu.press(0, ["DDOWN"], frames=2, after=4)
-            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view
+            emu.press(0, ["A"], frames=3, after=6)  # All OSDs sub-view (row 8)
             emu.press(0, ["B"], frames=3, after=6)  # back to Quick Setup root
             emu.press(0, ["B"], frames=4, after=10) # close Quick Setup
             # X: Recordings Browser (open, close).
@@ -2275,16 +2275,16 @@ def run_cat11(rel):
                 base = lab.find_settings()
                 cam = u8(emu, base + S_CAMERA)          # unchanged Area 1: v1 had 1 (Zoom), default 0
                 staling = u8(emu, base + 18)            # unchanged Area 1: v1 had 0, default 1
-                lcan = u8(emu, base + 93)               # affected Area 6: v1 had 0, v2 default 1
+                wd = u8(emu, base + 92)                 # affected Area 6: v1 had 1 (On), v2 default 0 (All Off)
                 if choice == 0:
-                    if cam != 0 or staling != 1 or lcan != 1:
-                        raise TortureError(f"11a choice 0 expected v2 defaults (0,1,1), got ({cam},{staling},{lcan})")
+                    if cam != 0 or staling != 1 or wd != 0:
+                        raise TortureError(f"11a choice 0 expected v2 defaults (0,1,0), got ({cam},{staling},{wd})")
                 elif choice == 1:
-                    if cam != 1 or staling != 0 or lcan != 1:
-                        raise TortureError(f"11a choice 1 expected unchanged kept & affected reset (1,0,1), got ({cam},{staling},{lcan})")
+                    if cam != 1 or staling != 0 or wd != 0:
+                        raise TortureError(f"11a choice 1 expected unchanged kept & affected reset (1,0,0), got ({cam},{staling},{wd})")
                 else:
-                    if cam != 1 or staling != 0 or lcan != 0:
-                        raise TortureError(f"11a choice 2 expected all compatible kept (1,0,0), got ({cam},{staling},{lcan})")
+                    if cam != 1 or staling != 0 or wd != 1:
+                        raise TortureError(f"11a choice 2 expected all compatible kept (1,0,1), got ({cam},{staling},{wd})")
                 nav.finish_training(emu)
                 emu.advance(20)
                 check_no_problems(emu, pos0, f"cat11a-choice-{choice}")

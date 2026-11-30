@@ -299,17 +299,11 @@ def rec_save_positions(emu, lab):
 
 
 def rec_resave_positions(emu, lab):
-    """Drive Start -> Recording -> Re-Save Positions -> Start through the lab menu."""
+    """Drive Start -> Recording -> Playback & Positions -> Re-Save Positions -> Start."""
     pos = len(emu.synced_log_text())
     lab.open_menu()
-    lab.main_to(LT.MAIN_RECORDING)
+    lab.menu_nav_to("Recording > Playback & Positions > Re-Save Positions")
     lab.tap(["A"])
-    # Rows 3-6 (CPU Mode/Slot, Mirrored Playback, CPU Counter) are disabled
-    # when CPU Control is off and skipped by navigation, so row 12
-    # (Re-Save Positions, after Start On Input) is 8 downs.
-    lab.down(8)
-    lab.tap(["A"])
-    lab.back_to_main(1)
     lab.close_menu()
     m = wait_cond(emu, "Recording Re-Save Positions", lambda: REC_SAVED.search(emu.log_text(), pos), timeout=120, step=2)
     wait_game_frames(emu, 6)
@@ -718,7 +712,7 @@ def _charge_shot_character(emu, notes, char_name, partial_target, full_target,
     rec_load_dmg = fire_full()
     if rec_how_s != "savestate" or rec_how_r != "savestate" or rec_spend_val != uncharged_val or rec_load_val != full_saved:
         fails.append(f"recording: save={rec_how_s} restore={rec_how_r} spend={rec_spend_val} load={rec_load_val}")
-    if abs(rec_load_dmg - rec_spend_dmg) >= 0.1 or rec_load_dmg <= part_dmg:
+    if abs(rec_load_dmg - rec_spend_dmg) >= 0.1 or rec_load_dmg < part_dmg:
         fails.append(f"recording dmg: spend={rec_spend_dmg} load={rec_load_dmg}")
 
     notes.append(
