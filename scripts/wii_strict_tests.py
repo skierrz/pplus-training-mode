@@ -179,9 +179,9 @@ def run_strict_mmu(rel, cpu_core=5):
         for _ in range(90):
             emu.advance(2)
             t_st = TC.read_tmbr(emu, tmbr_addr)
-            if t_st["active"] == 1 and t_st["texLoaded"] == 1 and t_st["activeTargets"] >= 3:
+            if t_st["active"] == 1 and t_st["texLoaded"] == 1 and t_st["activeTargets"] >= 2:
                 break
-        if not t_st or t_st["active"] != 1 or t_st["texLoaded"] != 1 or t_st["activeTargets"] < 3:
+        if not t_st or t_st["active"] != 1 or t_st["texLoaded"] != 1 or t_st["activeTargets"] < 2:
             raise StrictError(f"strict-mmu: BTT DVD stream failed ({t_st})")
         emu.advance(30)
         print(f"  BTT DVD stream OK (texLoaded={t_st['texLoaded']}, targets={t_st['activeTargets']})")

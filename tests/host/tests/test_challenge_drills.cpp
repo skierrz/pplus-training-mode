@@ -1351,6 +1351,18 @@ TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
     rushBreakTarget(st, 1); // x5 -> normal break (1) must not downgrade milestone chime (2)
     CHECK_EQ(5, static_cast<int>(st.multiplier));
     CHECK_EQ(2, static_cast<int>(st.hitEvent));
+
+    // Native target camera goal averages the 2 live targets (and returns false when none are live).
+    float gx = 0.0f, gy = 0.0f;
+    CHECK(!rushCameraGoal(st, gx, gy));
+    st.targets[0].active = 1;
+    st.targets[0].x = -20.0f;
+    st.targets[0].y = 14.0f;
+    st.targets[1].active = 1;
+    st.targets[1].x = 40.0f;
+    st.targets[1].y = 30.0f;
+    CHECK(rushCameraGoal(st, gx, gy));
+    CHECK(fabsf(gx - 10.0f) < 0.01f && fabsf(gy - 22.0f) < 0.01f);
 }
 
 TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0)

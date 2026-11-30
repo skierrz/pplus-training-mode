@@ -863,7 +863,7 @@ def run_break_targets(t, aspect):
         s1["magic"] == TMBR_MAGIC
         and s1["active"] == 1
         and s1["mode"] == 3
-        and s1["activeTargets"] == 3
+        and s1["activeTargets"] == 2
         and s1["stagePlatforms"] >= 3
         and s1["texLoaded"] == 1
         and s1["cpuHidden"] == 1
@@ -1244,12 +1244,12 @@ def sc_combo_break_fd(t):
     t.check(s0["magic"] == TMBR_MAGIC and s0["active"] == 0, "fd-idle", f"magic={s0['magic']:#x} act={s0['active']}")
 
     s1 = t.activate_rush(1)
-    valid_spawns = sum(1 for r in s1["targetR"][:3] if r >= 3.5)
+    valid_spawns = sum(1 for r in s1["targetR"][:2] if r >= 3.5)
     t.check(
         s1["active"] == 1
         and s1["mode"] == 1
-        and s1["activeTargets"] == 3
-        and valid_spawns == 3
+        and s1["activeTargets"] == 2
+        and valid_spawns == 2
         and s1["timerFrames"] > 0
         and s1["shapeOk"] == 1
         and s1["draw3dCalls"] > 0
@@ -1282,7 +1282,7 @@ def sc_combo_break_fd(t):
         sf["active"] == 1
         and sf["mode"] == 3
         and sf["timerFrames"] == 0
-        and sf["activeTargets"] == 3
+        and sf["activeTargets"] == 2
         and sf["bestScore"] >= s3["score"],
         "fd-free-practice",
         f"mode={sf['mode']} timer={sf['timerFrames']} targets={sf['activeTargets']} best={sf['bestScore']}",
@@ -1299,9 +1299,9 @@ def sc_combo_break_bf(t):
     t.start_match("battlefield")
     s1 = t.activate_rush(1)
     t.check(
-        s1["active"] == 1 and s1["stagePlatforms"] >= 3 and s1["activeTargets"] == 3,
+        s1["active"] == 1 and s1["stagePlatforms"] >= 3 and s1["activeTargets"] == 2,
         "bf-platform-aware-spawns",
-        f"plats={s1['stagePlatforms']} targets={s1['activeTargets']} y={s1['targetY'][:3]}",
+        f"plats={s1['stagePlatforms']} targets={s1['activeTargets']} y={s1['targetY'][:2]}",
     )
 
     t.hit_snapped_capsule()

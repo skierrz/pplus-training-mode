@@ -536,16 +536,6 @@ namespace extra {
                                                           : cur);
     }
 
-    inline void computeLedgeCameraRect(float ledgeX, float ledgeY, float ledgeDir, float& left, float& right,
-                                       float& top, float& bottom)
-    {
-        float cx = ledgeX + (ledgeDir >= 0.0f ? 12.0f : -12.0f);
-        left = cx - 34.0f;
-        right = cx + 34.0f;
-        bottom = ledgeY - 14.0f;
-        top = ledgeY + 36.0f;
-    }
-
     struct LedgeDriverState {
         u8 activeSide;
         u8 snapPending;
@@ -574,7 +564,6 @@ namespace extra {
         u8 snapSide;
         bool holdCliffTimer;
         bool clearGrabCounter;
-        bool applyCamera;
     };
 
     inline void ledgeDriverReset(LedgeDriverState& st)
@@ -593,7 +582,6 @@ namespace extra {
         act.doSnap = false;
         act.holdCliffTimer = (in.hmnStatus == 0x75);
         act.clearGrabCounter = unlim && !act.holdCliffTimer;
-        act.applyCamera = true;
 
         if (!st.syncedSeq)
         {
@@ -902,14 +890,30 @@ namespace extra {
         return false;
     }
 
-    inline void computeWavedashCameraRect(float p1X, float p1Y, const WdZoneState& z, float& left, float& right,
-                                          float& top, float& bottom)
+    // Exponentially damped, velocity-clamped anchor filter for native spatial-target
+    // camera subjects (Break the Targets!, Wavedash Target Zone). Never teleports on
+    // target break/respawn so Brawl's native cmAIController frames P1 + target like a
+    // relaxed 1v1 without Din's Fire camera whip.
+    inline void stepSmoothCameraAnchor(float goalX, float goalY, bool& valid, float& curX, float& curY)
     {
-        left = (p1X < z.minX ? p1X : z.minX) - 18.0f;
-        right = (p1X > z.maxX ? p1X : z.maxX) + 18.0f;
-        float baseY = z.y < p1Y ? z.y : p1Y;
-        bottom = baseY - 12.0f;
-        top = baseY + 36.0f;
+        if (!valid)
+        {
+            curX = goalX;
+            curY = goalY;
+            valid = true;
+            return;
+        }
+        const float kRate = 0.08f;
+        const float kMaxStepX = 1.8f;
+        const float kMaxStepY = 1.4f;
+        float sx = (goalX - curX) * kRate;
+        float sy = (goalY - curY) * kRate;
+        if (sx > kMaxStepX) sx = kMaxStepX;
+        else if (sx < -kMaxStepX) sx = -kMaxStepX;
+        if (sy > kMaxStepY) sy = kMaxStepY;
+        else if (sy < -kMaxStepY) sy = -kMaxStepY;
+        curX += sx;
+        curY += sy;
     }
 
     // -------------------------------------------------------------------------

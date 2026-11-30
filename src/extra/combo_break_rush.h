@@ -21,6 +21,7 @@ namespace extra {
     void comboBreakRushSetActive(u8 mode);
     void comboBreakRushCycleMode();
     bool comboBreakRushActive();
+    bool comboBreakRushCameraGoal(float& outX, float& outY);
     void comboBreakRushPrepareSwap();
     void comboBreakRushOnFighterSwap();
 }

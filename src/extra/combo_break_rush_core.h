@@ -22,7 +22,7 @@ namespace extra {
 
     enum {
         kRushMaxTargets = 4,
-        kRushActiveSlots = 3,
+        kRushActiveSlots = 2,
         kRushMaxMult = 8,
         kRushChainMaxFrames = 210, // 3.5 seconds at 60fps
         kRushTimed30Frames = 1800, // 30 seconds
@@ -469,6 +469,31 @@ namespace extra {
             if (st.targets[i].active == 1) n++;
         }
         return n;
+    }
+
+    // Pure centroid of live targets for native smoothed camera-subject framing
+    // (100% independent of P1 movement so walking/dashing never kicks the target anchor).
+    inline bool rushCameraGoal(const ComboBreakState& st, float& outX, float& outY)
+    {
+        float sx = 0.0f, sy = 0.0f;
+        int n = 0;
+        for (int i = 0; i < kRushActiveSlots; i++)
+        {
+            if (st.targets[i].active == 1)
+            {
+                sx += st.targets[i].x;
+                sy += st.targets[i].y;
+                n++;
+            }
+        }
+        if (n == 0)
+        {
+            return false;
+        }
+        float inv = 1.0f / i2f(n);
+        outX = sx * inv;
+        outY = sy * inv;
+        return true;
     }
 
     TM_RUSH_CORE_FN void rushBreakTarget(ComboBreakState& st, int slot)

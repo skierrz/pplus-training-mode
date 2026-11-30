@@ -845,7 +845,8 @@ namespace extra {
         }
     }
 
-    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom)
+    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom,
+                       bool keepPrimaryCam)
     {
         float cx = geom.floor.valid ? 0.5f * (geom.floor.leftX + geom.floor.rightX) : 0.0f;
         float fy = geom.floor.valid ? geom.floor.centerY : 0.0f;
@@ -870,7 +871,13 @@ namespace extra {
                 }
                 if (game::isRam(m->m_cameraModule))
                 {
-                    m->m_cameraModule->setEnableCamera(!want, -1);
+                    // When a spatial-target drill drives the primary CPU's native
+                    // cmSubject smoothly, leave k == 0 camera enabled (partner k == 1
+                    // always stays disabled).
+                    if (!want || !keepPrimaryCam || k != 0)
+                    {
+                        m->m_cameraModule->setEnableCamera(!want, -1);
+                    }
                 }
                 if (game::isRam(m->m_visibilityModule))
                 {
