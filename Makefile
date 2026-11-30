@@ -223,6 +223,8 @@ CFLAGS   := -msgstyle gcc -Cpp_exceptions off -proc gekko -nostdinc \
 CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID)
 ifeq ($(STAGE4C),1)
 CXXFLAGS += -DTM_STAGE4C=1
+else
+CXXFLAGS += -DTM_STAGE4C=0
 endif
 ifeq ($(PERF),1)
 CXXFLAGS += -DTM_PERF=1

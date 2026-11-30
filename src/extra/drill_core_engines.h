@@ -129,6 +129,7 @@ namespace extra {
     void coreDrillEnginesDetach();
     void coreDrillEnginesFrame();
     void coreDrillEnginesSavestateReset();
+    void coreDrillEnginesRepReset();
 
     // Read-only accessors for downstream drill orchestrators / UIs.
     const LedgeCoreState* coreDrillLedgeState(int tracked);
