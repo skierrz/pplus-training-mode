@@ -41,10 +41,6 @@ namespace gfx {
     void fillRect(float x, float y, float width, float height, Rgba color);
     // Vertical two-stop gradient rectangle (top colour on upper edge, bot on lower edge).
     void fillGradV(float x, float y, float width, float height, Rgba top, Rgba bot);
-    // A one-pixel-wide outline just inside the rectangle.
-    void frameRect(float x, float y, float width, float height, Rgba color);
-    // A small triangle pointing up (dir < 0) or down (dir > 0), centred on x.
-    void arrow(float x, float y, float size, int dir, Rgba color);
     // A filled triangle in 2D space.
     void fillTri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba color);
     // Lines in the current camera (2D, or the main camera for the stage):

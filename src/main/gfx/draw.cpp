@@ -178,41 +178,6 @@ namespace gfx {
 #pragma force_active reset
 #endif
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
-    void frameRect(float x, float y, float width, float height, Rgba color)
-    {
-        if (TM_PERF_LEGACY())
-        {
-            fillRect(x, y, width, 1.0f, color);
-            fillRect(x, y + height - 1.0f, width, 1.0f, color);
-            fillRect(x, y, 1.0f, height, color);
-            fillRect(x + width - 1.0f, y, 1.0f, height, color);
-            return;
-        }
-        prepare();
-        GXBegin(GX_QUADS, GX_VTXFMT1, 16);
-        quad(x, y, width, 1.0f, color);
-        quad(x, y + height - 1.0f, width, 1.0f, color);
-        quad(x, y, 1.0f, height, color);
-        quad(x + width - 1.0f, y, 1.0f, height, color);
-    }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
-
-    void arrow(float x, float y, float size, int dir, Rgba color)
-    {
-        float tip = dir < 0 ? y : y + size;
-        float base = dir < 0 ? y + size : y;
-        prepare();
-        GXBegin(GX_TRIANGLES, GX_VTXFMT1, 3);
-        vertex(x, tip, color);
-        vertex(x + size, base, color);
-        vertex(x - size, base, color);
-    }
-
     void fillTri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba color)
     {
         prepare();

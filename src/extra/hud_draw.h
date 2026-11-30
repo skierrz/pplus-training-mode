@@ -21,10 +21,6 @@ namespace extra {
     // is the right edge.
     void drawShadowCapText(float x, float capY, const char* text, gfx::Rgba color, float cap, bool rightAlign = false);
 
-    // Filled unit-circle dial with axes and 16-segment rim (shared by DI
-    // compass, custom DI picker, and stick gates).
-    void drawUnitDial(float cx, float cy, float rx, float ry, gfx::Rgba fillCol, gfx::Rgba rimCol);
-
     // Draws a dial vector ray (when `drawRay`) plus a dark-rimmed tip dot.
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,
                         float xs, gfx::Rgba rayCol, gfx::Rgba dotCol, u8 lineW, bool drawRay);
@@ -43,15 +39,12 @@ namespace extra {
 
     enum HudRightCard {
         kHudCardPsa = 1,
-        kHudCardAdaptive = 2,
-        kHudCardTechchase = 3
+        kHudCardAdaptive = 2
     };
 
     // Shared semantic HUD scrim and feedback tokens for live extra/ overlays
     // (~77% dark smoked slate for >= 4.5:1 text contrast over bright stages).
     static const gfx::Rgba kSmokedPlateBg = ui::style::kSmokedPlateBg;
-    static const gfx::Rgba kSmokedPlateEdge = ui::style::kSmokedPlateEdge;
-    static const gfx::Rgba kSmokedPlateSheen = ui::style::kSmokedPlateSheen;
     static const gfx::Rgba kSmokedDivider = ui::style::kSmokedDivider;
     static const gfx::Rgba kHudOutlineEdge = ui::style::kHudOutlineEdge;
     static const gfx::Rgba kHudShadow = ui::style::kHudShadow;
@@ -64,7 +57,6 @@ namespace extra {
     static const gfx::Rgba kHudGold = ui::style::kHudGold;
     static const gfx::Rgba kHudYellow = ui::style::kHudYellow;
     static const gfx::Rgba kHudGreen = ui::style::kHudGreen;
-    static const gfx::Rgba kHudGreenHi = 0x3CE890FFu;
     static const gfx::Rgba kHudWarn = ui::style::kHudWarn;
     static const gfx::Rgba kHudRed = ui::style::kHudRed;
     static const gfx::Rgba kHudSteelBorder = 0x3A4656FFu;
@@ -74,8 +66,6 @@ namespace extra {
     static const gfx::Rgba kHudAxisLine = 0x3E4958C0u;
 
     void drawSmokedPlate(float x, float y, float w, float h, gfx::Rgba bg = kSmokedPlateBg);
-    // Smoked glass scrim card strictly within [x..x+w, y..y+h] with crisp 2px dark edge and subtle top sheen.
-    void drawSmokedCard(float x, float y, float w, float h, float xs, gfx::Rgba bg = kSmokedPlateBg);
     void drawPlateDivider(float x, float y, float w, float xs, float alpha = 1.0f);
 
     // Draws centered shadowed text sized to `cap` pixels around horizontal `cx`.
