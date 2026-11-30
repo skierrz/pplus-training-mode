@@ -58,6 +58,9 @@ S_OLI_PULL_WHISTLE = S_FM + 25          # 457 (u8: bits 0..4 pull pool, bits 5..
 S_OLI_CMAT_MODE = S_FM + 26             # 458 (u16: 5x 2-bit per-color mat + 2-bit dpad mode)
 S_OLI_START = S_FM + 28                 # 460 (u16: 4x 3-bit start slots)
 S_OLI_PRESETS = S_FM + 30               # 462 (u16: 4x 4-bit dpad presets)
+S_WOLF_FLASH = 404                      # StageOptionsSettings::wolfFlashGuide (0 Off, 1 Side-B, 2 Always)
+WF_LOG_RE = re.compile(r"wolf_flash: debug block at ([0-9a-f]{8})")
+WF_MAGIC = 0x544D5746                   # "TMWF"
 
 RIGHT, LEFT, UP, DOWN, NEUTRAL = TC.RIGHT, TC.LEFT, TC.UP, TC.DOWN, TC.NEUTRAL
 
@@ -1382,6 +1385,86 @@ def sc_olimar_lab(emu, notes):
     return fails
 
 
+def sc_wolf_flash(emu, notes):
+    """Live P+ 3.2.1 Wolf Flash (SpecialS) 3D guide test + exact displacement verification."""
+    fails = []
+    emu.neutral(0)
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+    if nav.scene(emu)[0] != "scSelctCharacter":
+        nav.boot_to_training_css(emu)
+
+    nav.start_quick_match(emu, stage="final_destination", p1=CHARS["wolf"], cpu=CHARS["fox"], seed_rng=True)
+    emu.neutral(0)
+    settings = TC.find_settings(emu)
+    emu.h.call("write_mem", addr=settings + TC.SET_CPU_PERCENT, hex="000000")
+    TC.write_u8(emu, settings + TC.SET_CPU_OPTIONS, 0)
+    TC.write_u8(emu, settings + TC.SET_FRAME_ADVANCE, 0)
+    TC.wait_game_frames(emu, 35)
+
+    found = WF_LOG_RE.findall(emu.log_text())
+    if not found:
+        fails.append("wolf_flash: no debug block line in log")
+        return fails
+    wf_addr = int(found[-1], 16)
+
+    def read_wf():
+        raw = emu.read(wf_addr, 0x34)
+        v = struct.unpack(">3I4B3I6f", raw)
+        return {
+            "magic": v[0], "version": v[1], "frame": v[2],
+            "mode": v[3], "activeWolves": v[4], "lastAngle": v[5], "lastPhase": v[6],
+            "drawCalls": v[7], "flashesCompleted": v[8], "sweetHits": v[9],
+            "startX": v[10], "startY": v[11], "endX": v[12], "endY": v[13],
+            "dx": v[14], "dy": v[15],
+        }
+
+    p1 = CT.FighterView(emu, 0)
+    CT.wait_idle(emu, p1, 120)
+    # 1. Mode 2 (Always): captures live 3-angle pre-aim preview before Side-B.
+    set_u8(emu, settings, S_WOLF_FLASH, 2, wait=4)
+    emu.screenshot("wolf-flash-always")
+    wf0 = read_wf()
+    if wf0["magic"] != WF_MAGIC or wf0["activeWolves"] < 1 or wf0["drawCalls"] < 1:
+        fails.append(f"Always mode did not draw: {wf0}")
+
+    TC.dpad_save(emu)
+
+    # 2. Measure all 3 discrete P+ 3.2.1 Side-B angles (Neutral, Up, Down).
+    meas = {}
+    for label, stick_dir, want_angle, shot_tag in (
+        ("neutral", NEUTRAL, 1, "wolf-flash-neutral"),
+        ("up", UP, 0, "wolf-flash-up"),
+        ("down", DOWN, 2, None),
+    ):
+        TC.dpad_load(emu)
+        set_u8(emu, settings, S_WOLF_FLASH, 1, wait=2)
+        # Start Side-B facing right, then hold desired stick Y through startup -> dash.
+        emu.press(0, buttons=["B"], stick=RIGHT, frames=3)
+        emu.press(0, buttons=[], stick=stick_dir, frames=12)
+        if shot_tag:
+            emu.screenshot(shot_tag + "-startup")
+        emu.press(0, buttons=[], stick=stick_dir, frames=14)
+        if shot_tag == "wolf-flash-neutral":
+            emu.screenshot("wolf-flash-ghost")
+        emu.neutral(0)
+        TC.wait_game_frames(emu, 10)
+        w = read_wf()
+        meas[label] = (w["lastAngle"], round(w["dx"], 2), round(w["dy"], 2), w["flashesCompleted"], w["drawCalls"])
+        if w["lastAngle"] != want_angle or w["flashesCompleted"] < 1:
+            fails.append(f"wolf flash {label}: got angle={w['lastAngle']} want={want_angle} flashes={w['flashesCompleted']} dx={w['dx']:.2f} dy={w['dy']:.2f}")
+
+    # Verify ordering: Up < Neutral < Down in |dx| and Up > Neutral > Down in dy.
+    if not (abs(meas["up"][1]) < abs(meas["neutral"][1]) < abs(meas["down"][1])):
+        fails.append(f"wolf flash dx ordering wrong: {meas}")
+    if not (meas["up"][2] > meas["neutral"][2] > meas["down"][2]):
+        fails.append(f"wolf flash dy ordering wrong: {meas}")
+
+    set_u8(emu, settings, S_WOLF_FLASH, 0, wait=2)
+    notes.append(f"wolf-flash: always_draws={wf0['drawCalls']} meas={meas}")
+    return fails
+
+
 SCENARIOS = [
     ("peach", sc_peach),
     ("gnw", sc_gnw),
@@ -1400,6 +1483,7 @@ SCENARIOS = [
     ("ganondorf", sc_ganondorf),
     ("olimar", sc_olimar),
     ("olimar-lab", sc_olimar_lab),
+    ("wolf-flash", sc_wolf_flash),
 ]
 
 

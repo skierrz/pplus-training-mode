@@ -44,6 +44,7 @@
 #include "extra/tech_sparkle.h"
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
+#include "extra/wolf_flash.h"
 #include "main/extra.h"
 #include "main/game/match.h"
 #include "main/game/status_names.h"
@@ -182,6 +183,7 @@ namespace extra {
         drillPracticeFrame();
         techTrackerFrame();
         techSparkleFrame();
+        wolfFlashFrame();
         timingMeterFrame();
         heatmapTick();
         adaptiveCpuFrame();
@@ -203,6 +205,7 @@ namespace extra {
         drillPracticeReset();
         techTrackerReset();
         techSparkleReset();
+        wolfFlashReset();
         timingMeterReset();
         comboBreakRushReset();
         actionLogReset();
@@ -225,6 +228,7 @@ namespace extra {
     static void onTimingAndPracticeDraw(const game::MatchState& match)
     {
         timingMeterDraw(match);
+        wolfFlashDraw3d(match);
         drillPracticeDraw(match);
         comboBreakRushDraw3d(match);
 #if TM_STAGE4C
@@ -378,6 +382,7 @@ namespace extra {
         hitboxColorsAttach();
         reversalSlotsAttach();
         techSparkleAttach();
+        wolfFlashAttach();
         psaInspectorAttach();
         timingMeterAttach();
         drillPracticeAttach();
@@ -417,6 +422,7 @@ namespace extra {
         drillPracticeDetach();
         timingMeterDetach();
         psaInspectorDetach();
+        wolfFlashDetach();
         techSparkleDetach();
         reversalSlotsReset();
         hitboxColorsDetach();

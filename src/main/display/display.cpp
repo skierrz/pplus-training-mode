@@ -410,6 +410,7 @@ namespace display {
         bool grabViz = d.grabVisualizer != kWhoNone && main::extraLoaded();
         bool timingMeter = main::extraLoaded()
                            && (settings().osd.timingMeter != main::kTimingMeterOff
+                               || settings().stageOptions.wolfFlashGuide != main::kWolfFlashOff
                                || (main::extraDrill(0, NULL) & 8u) != 0u);
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);

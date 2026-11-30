@@ -256,9 +256,20 @@ namespace main {
         kOsdCustomSavedBit = 0x80000000u
     };
 
+    // OSDs > Sparkle Style (self-terminating native ef_common particle styles).
+    enum TechSparkleStyle {
+        kSparkleStyleFlash = 0,    // Minimal Brawl flash (spflash / smash_flash)
+        kSparkleStyleStarlight,    // Small, subtle pre2-style star sparkle
+        kSparkleStyleBlossomSmall, // Compact Lip's Stick floral + star sparkle
+        kSparkleStyleBlossom,      // Full Lip's Stick floral + star burst
+        kSparkleStyleWarpStar,     // Full pre2-style Warp Star sparkle burst
+        kSparkleStyleCount
+    };
+
     struct OsdPresetsSettings {
         u32 customMask[kOsdCustomSlotCount]; // bit n = row n (< 31); bit 31 = kOsdCustomSavedBit
-        u8 reserved[4];
+        u8 techSparkleStyle;                 // TechSparkleStyle (0..4, default kSparkleStyleFlash)
+        u8 reserved[3];
     };
 
     // OSDs > Tech Sparkle (clean-room native ef_common visual cue).
@@ -435,12 +446,21 @@ namespace main {
         kStagePlatMaxChoices = 5
     };
 
+    // Stage & Cast > Wolf Flash Guide (3D Side-B trajectory & sweetspot visual).
+    enum WolfFlashGuideMode {
+        kWolfFlashOff = 0,
+        kWolfFlashSideB,  // Active during Side-B startup/dash + 45f post-flash sweetspot ghost
+        kWolfFlashAlways, // Live 3-angle aim preview (great off F-Throw) + Side-B + result ghost
+        kWolfFlashCount
+    };
+
     struct StageOptionsSettings {
-        u8 hazards;      // StageHazardMode (0 Default, 1 On, 2 Off)
-        u8 platformMode; // 0 Cycle, 1 Freeze, 2..4 per-stage preset
-        u8 fodLeft;      // StageFodHeight (0..6)
-        u8 fodRight;     // StageFodHeight (0..6)
-        u8 reserved[12];
+        u8 hazards;        // StageHazardMode (0 Default, 1 On, 2 Off)
+        u8 platformMode;   // 0 Cycle, 1 Freeze, 2..4 per-stage preset
+        u8 fodLeft;        // StageFodHeight (0..6)
+        u8 fodRight;       // StageFodHeight (0..6)
+        u8 wolfFlashGuide; // WolfFlashGuideMode (0 Off, 1 Side-B, 2 Always)
+        u8 reserved[11];
     };
 
     // Combo Trainer floating meter bitmask (7 bits).
@@ -705,6 +725,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, characterRng) == 292, tm_settings_character_rng_at_292);
     TM_STATIC_ASSERT(offsetof(Settings, cpuTables) == 296, tm_settings_cpu_tables_at_296);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions) == 400, tm_settings_stage_options_at_400);
+    TM_STATIC_ASSERT(offsetof(Settings, stageOptions.wolfFlashGuide) == 404, tm_settings_wolf_flash_at_404);
     TM_STATIC_ASSERT(offsetof(Settings, comboTrainer) == 416, tm_settings_combo_trainer_at_416);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics) == 432, tm_settings_fighter_mechanics_at_432);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.nanaThrow) == 454, tm_settings_nana_throw_at_454);
@@ -715,6 +736,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarStartLineup) == 460, tm_settings_olimar_start_at_460);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarDpadPresets) == 462, tm_settings_olimar_presets_at_462);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.techSparkleStyle) == 476, tm_settings_sparkle_style_at_476);
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
     TM_STATIC_ASSERT(sizeof(Settings) == 704, tm_settings_size_unchanged);
 
