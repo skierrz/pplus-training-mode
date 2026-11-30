@@ -10,6 +10,7 @@
 
 #include "extra/action_log_core.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/frame_data.h"
 #include "extra/hud_draw.h"
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
@@ -33,6 +34,7 @@ namespace extra {
         struct ActionLogNet {
             ActionLogState st;
             Sf6StripState sf6;
+            MoveFrameCard moveCard;
 #if TM_TEST_TELEMETRY
             ActionLogDebugBlock debug;
 #endif
@@ -216,6 +218,7 @@ namespace extra {
         }
         actionLogResetState(s_net->st);
         sf6ResetState(s_net->sf6);
+        memset(&s_net->moveCard, 0, sizeof(s_net->moveCard));
         syncDebug(main::settings().general.actionLog, 0xFF);
 #if TM_TEST_TELEMETRY
         TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&s_net->debug));
@@ -233,6 +236,7 @@ namespace extra {
         {
             actionLogResetState(s_net->st);
             sf6ResetState(s_net->sf6);
+            memset(&s_net->moveCard, 0, sizeof(s_net->moveCard));
             syncDebug(main::settings().general.actionLog, 0xFF);
         }
     }
@@ -249,6 +253,7 @@ namespace extra {
         {
             actionLogResetState(s_net->st);
             sf6ResetState(s_net->sf6);
+            memset(&s_net->moveCard, 0, sizeof(s_net->moveCard));
             s_net->st.activeTarget = mode;
         }
         if (mode == main::kActionLogOff)
@@ -320,6 +325,34 @@ namespace extra {
                                           botS->cur.shieldReceived);
         sf6PushDualFrame(s_net->sf6, game::trackerFrame(), st0, act0, hit0, stun0, st1, act1, hit1, stun1,
                          grab0, xlu0, ledge0, grab1, xlu1, ledge1);
+        if (topS != NULL && topS->fighter != NULL)
+        {
+            const FrameRecord* fr = frameRecord(topS->fighter);
+            game::MotionInfo mi;
+            bool gotM = game::readMotion(topS->fighter, mi);
+            if (fr != NULL && (fr->flags & kFdValid) != 0)
+            {
+                float hOn[kFdMaxHit], hOff[kFdMaxHit];
+                u8 hKind[kFdMaxHit];
+                int hc = fr->hitCount < kFdMaxHit ? fr->hitCount : kFdMaxHit;
+                for (int k = 0; k < hc; k++)
+                {
+                    hOn[k] = fr->hit[k].on;
+                    hOff[k] = fr->hit[k].off;
+                    hKind[k] = fr->hit[k].kind;
+                }
+                float bOn[kFdMaxBody], bOff[kFdMaxBody];
+                int bc = fr->bodyCount < kFdMaxBody ? fr->bodyCount : kFdMaxBody;
+                for (int k = 0; k < bc; k++)
+                {
+                    bOn[k] = fr->body[k].on;
+                    bOff[k] = fr->body[k].off;
+                }
+                moveFrameCardLatch(s_net->moveCard, st0, gotM ? mi.kind : static_cast<int>(fr->motionKind),
+                                   gotM ? mi.name : NULL, gotM ? mi.length : 0, hc, hOn, hOff, hKind, bc, bOn, bOff,
+                                   fr->openTime);
+            }
+        }
         syncDebug(mode, slot);
     }
 
@@ -347,8 +380,9 @@ namespace extra {
         // then text pass (P1/CPU tags and Brawl Display Font advantage readout).
         const float tagRight = ox + (wide ? 24.0f : 30.0f);
         const float cellsX = tagRight + 3.5f * xs;
-        const float rowH = 10.0f;
-        const float rowY[2] = {oy + 6.0f, oy + 19.0f};
+        const bool hasCard = s_net->moveCard.valid != 0u;
+        const float rowH = hasCard ? 9.0f : 10.0f;
+        const float rowY[2] = {oy + (hasCard ? 4.0f : 6.0f), oy + (hasCard ? 15.0f : 19.0f)};
         const bool swapCpu = (mode == main::kActionLogCpu);
         const char* topTag = s_net->topIsCpu ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = s_net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
@@ -448,6 +482,24 @@ namespace extra {
         float stripMidY = (rowY[0] + rowY[1] + rowH) * 0.5f;
         float advY = stripMidY - 10.5f - 2.0f * advSc;
         gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.6f, kHudOutlineEdge);
+
+        // Integrated Live Move Frame-Data footer bar inside actionLogBox (zero external footprint).
+        if (hasCard)
+        {
+            float divY = rowY[1] + rowH + 2.0f;
+            gfx::fillRect(ox + 4.0f * xs, divY, bw - 8.0f * xs, 1.0f, kSmokedDivider);
+            char cardBuf[56];
+            formatMoveFrameCard(s_net->moveCard, cardBuf, sizeof(cardBuf));
+            if (cardBuf[0] != '\0')
+            {
+                float cardSc = ui::style::scaleForCap(8.0f);
+                float maxW = bw - 10.0f * xs;
+                float tw = gfx::textWidth(cardBuf, cardSc);
+                float sx = (tw > maxW && tw > 0.0f) ? (cardSc * maxW / tw) : cardSc;
+                float cy = ui::style::textYForCap(divY + 2.5f, cardSc);
+                drawOutlinedText(ox + 5.0f * xs, cy, cardBuf, 0xE2EEFAFFu, sx, cardSc);
+            }
+        }
 
 #if TM_TEST_TELEMETRY
         s_net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);

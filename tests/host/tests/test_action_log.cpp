@@ -340,3 +340,49 @@ TEST(action_log, sf6_dual_strip_phase_classification_advantage_and_ring_wrap)
     actionLogPushFrame(al, 95, kStatusDash, 0, false, "Dash", "");
     CHECK_EQ(1, static_cast<int>(al.count));
 }
+
+TEST(action_log, live_move_frame_data_card_latches_and_formats_moves)
+{
+    using namespace tm::extra;
+    using namespace tm::game;
+    MoveFrameCard card;
+    memset(&card, 0, sizeof(card));
+
+    // Wait status without hitboxes is ignored and never overwrites a latched card.
+    CHECK(!moveFrameCardLatch(card, kStatusWait, 0, "Wait1", 60, 0, NULL, NULL, NULL, 0, NULL, NULL, -1.0f));
+    CHECK_EQ(0u, static_cast<unsigned>(card.valid));
+
+    // Aerial attack (Fair): hit frames 6-15 (script 5.0..15.0), IASA 36 (35.0), total 44.
+    float hOn[1] = {5.0f};
+    float hOff[1] = {15.0f};
+    u8 hKind[1] = {0u};
+    CHECK(moveFrameCardLatch(card, kStatusAttackAirFirst, 50, "AttackAirF", 44, 1, hOn, hOff, hKind, 0, NULL, NULL,
+                             35.0f));
+    CHECK_EQ(1u, static_cast<unsigned>(card.valid));
+    CHECK_EQ(6u, static_cast<unsigned>(card.startup));
+    CHECK_EQ(15u, static_cast<unsigned>(card.activeEnd));
+    CHECK_EQ(36u, static_cast<unsigned>(card.iasa));
+    CHECK_EQ(44u, static_cast<unsigned>(card.total));
+    char buf[56];
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK(strcmp(buf, "Fair  Hit 6-15  IASA 36  Tot 44") == 0);
+
+    // Returning to Wait keeps Fair latched for easy reading.
+    CHECK(!moveFrameCardLatch(card, kStatusWait, 0, "Wait1", 60, 0, NULL, NULL, NULL, 0, NULL, NULL, -1.0f));
+    CHECK_EQ(6u, static_cast<unsigned>(card.startup));
+
+    // Spotdodge with XLU frames 2-16 (script 1.0..16.0), total 25.
+    float bOn[1] = {1.0f};
+    float bOff[1] = {16.0f};
+    CHECK(moveFrameCardLatch(card, 0x1E, 28, "EscapeN", 25, 0, NULL, NULL, NULL, 1, bOn, bOff, -1.0f));
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK(strcmp(buf, "Dodge  XLU 2-16  Tot 25") == 0);
+
+    // Standing Grab with catch frames 7-8 (script 6.0..8.0), total 30.
+    float gOn[1] = {6.0f};
+    float gOff[1] = {8.0f};
+    u8 gKind[1] = {1u};
+    CHECK(moveFrameCardLatch(card, 0x34, 60, "Catch", 30, 1, gOn, gOff, gKind, 0, NULL, NULL, -1.0f));
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK(strcmp(buf, "Grab  Grab 7-8  Tot 30") == 0);
+}

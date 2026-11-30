@@ -456,7 +456,10 @@ def _emit_cpu_pool(c, lit):
 
 
 def _emit_action_log_fmt(c, lit):
-    if lit.text == "%s %uf":
+    if lit.func == "formatMoveFrameCard":
+        c.item("squeeze", lit, "F-Tilt  Hit 255-255  XLU 255-255  IASA 255  Tot 255", scale_for_cap(8.0), 0, 260.0, 0.0)
+        c.buffer(lit, "F-Tilt  Hit 255-255  XLU 255-255  IASA 255  Tot 255", 56.0)
+    elif lit.text == "%s %uf":
         c.item("fit", lit, "JumpSq 999f", scale_for_cap(7.5), 0, 96.0, 0.0)
         c.buffer(lit, "JumpSq 999f", 20.0)
     else:
@@ -534,6 +537,7 @@ FILE_RULES = {
     "extra/action_log_core.h": [
         _take_rule(lambda l: l.func == "actionLogShortLabel" and l.text == "AttackAir"),
         Rule(lambda l: l.name == "snprintf" and l.arg == 2, emit=_emit_action_log_fmt),
+        _fit_rule(lambda l: l.func == "formatMoveFrameCard", 8.0, 260.0),
         _fit_rule(lambda l: True, 7.5, 72.0),
     ],
     "extra/action_log.cpp": [

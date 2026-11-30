@@ -590,6 +590,156 @@ namespace extra {
     {
         snprintf(out, size, "%s %uf", e.label, static_cast<unsigned>(e.frames));
     }
+
+    // Compact live Move Frame-Data Card latched per attack / grab / special / evade
+    // from frame_data::FrameRecord + MotionInfo and rendered in the Frame Meter footer.
+    struct MoveFrameCard {
+        u8 valid;
+        u8 startup;   // 1-indexed first active hitbox/grabbox frame (0 if none)
+        u8 activeEnd; // 1-indexed last active hitbox/grabbox frame (0 if none)
+        u8 isGrab;    // 1 if catch window instead of strike
+        u8 iasa;      // 1-indexed first Allow Interrupt frame (0 if none)
+        u8 xluStart;  // 1-indexed first body invuln/intang frame (0 if none)
+        u8 xluEnd;    // 1-indexed last body invuln/intang frame (0 if none)
+        u8 total;     // total animation frames (clamped 0..255)
+        s16 status;
+        s16 motionKind;
+        char label[kActionLogLabelSize];
+    };
+
+    inline bool moveCardInterestingStatus(int status)
+    {
+        return (status >= 0x1E && status <= 0x21) // Dodge, RollF, RollB, AirDodge
+               || (status >= 0x24 && status <= 0x3C) // Attacks, Aerials, Grabs, Throws
+               || status >= 0x112; // Fighter Specials
+    }
+
+    inline u8 moveCardClampU8(int v)
+    {
+        if (v < 0) return 0u;
+        if (v > 255) return 255u;
+        return static_cast<u8>(v);
+    }
+
+    // Updates `card` when the fighter enters a trackable move with valid script data.
+    // Leaves previously latched move intact during Wait/Walk/Run/Fall so players can
+    // read frame data comfortably after throwing a move.
+    inline bool moveFrameCardLatch(MoveFrameCard& card, int status, int motionKind, const char* motionName,
+                                   int animLength, int hitCount, const float* hitOn, const float* hitOff,
+                                   const u8* hitKind, int bodyCount, const float* bodyOn, const float* bodyOff,
+                                   float openTime)
+    {
+        bool hasHit = hitCount > 0;
+        bool hasBody = bodyCount > 0;
+        if (!moveCardInterestingStatus(status) && !hasHit && !hasBody)
+        {
+            return false;
+        }
+        if (card.valid != 0u && card.status == static_cast<s16>(status)
+            && card.motionKind == static_cast<s16>(motionKind))
+        {
+            return false;
+        }
+
+        u8 startup = 0u;
+        u8 activeEnd = 0u;
+        u8 isGrab = 0u;
+        for (int i = 0; i < hitCount; i++)
+        {
+            int s = static_cast<int>(hitOn[i] + 0.5f) + 1;
+            int e = hitOff[i] >= 0.0f ? static_cast<int>(hitOff[i] + 0.5f) : (animLength > 0 ? animLength : s);
+            if (e < s) e = s;
+            u8 su = moveCardClampU8(s);
+            u8 eu = moveCardClampU8(e);
+            if (startup == 0u || su < startup)
+            {
+                startup = su;
+                isGrab = (hitKind != NULL && hitKind[i] == 1u) ? 1u : 0u;
+            }
+            if (eu > activeEnd)
+            {
+                activeEnd = eu;
+            }
+        }
+
+        u8 xluStart = 0u;
+        u8 xluEnd = 0u;
+        for (int i = 0; i < bodyCount; i++)
+        {
+            int s = static_cast<int>(bodyOn[i] + 0.5f) + 1;
+            int e = bodyOff[i] >= 0.0f ? static_cast<int>(bodyOff[i] + 0.5f) : (animLength > 0 ? animLength : s);
+            if (e < s) e = s;
+            u8 su = moveCardClampU8(s);
+            u8 eu = moveCardClampU8(e);
+            if (xluStart == 0u || su < xluStart) xluStart = su;
+            if (eu > xluEnd) xluEnd = eu;
+        }
+
+        u8 iasa = openTime >= 0.0f ? moveCardClampU8(static_cast<int>(openTime + 0.5f) + 1) : 0u;
+        u8 total = animLength > 0 ? moveCardClampU8(animLength) : 0u;
+        if (startup == 0u && xluStart == 0u && iasa == 0u && total == 0u)
+        {
+            return false;
+        }
+
+        card.valid = 1u;
+        card.startup = startup;
+        card.activeEnd = activeEnd;
+        card.isGrab = isGrab;
+        card.iasa = iasa;
+        card.xluStart = xluStart;
+        card.xluEnd = xluEnd;
+        card.total = total;
+        card.status = static_cast<s16>(status);
+        card.motionKind = static_cast<s16>(motionKind);
+        actionLogShortLabel(status, NULL, motionName, card.label);
+        return true;
+    }
+
+    inline void formatMoveFrameCard(const MoveFrameCard& c, char* out, u32 size)
+    {
+        if (size == 0u)
+        {
+            return;
+        }
+        if (c.valid == 0u)
+        {
+            out[0] = '\0';
+            return;
+        }
+        int n = snprintf(out, size, "%s", c.label);
+        if (n < 0 || static_cast<u32>(n) >= size) return;
+        if (c.startup > 0u)
+        {
+            int k = c.activeEnd > c.startup
+                        ? snprintf(out + n, size - static_cast<u32>(n), c.isGrab ? "  Grab %u-%u" : "  Hit %u-%u",
+                                   static_cast<unsigned>(c.startup), static_cast<unsigned>(c.activeEnd))
+                        : snprintf(out + n, size - static_cast<u32>(n), c.isGrab ? "  Grab %u" : "  Hit %u",
+                                   static_cast<unsigned>(c.startup));
+            if (k > 0) n += k;
+            if (static_cast<u32>(n) >= size) return;
+        }
+        if (c.xluStart > 0u)
+        {
+            int k = c.xluEnd > c.xluStart
+                        ? snprintf(out + n, size - static_cast<u32>(n), "  XLU %u-%u",
+                                   static_cast<unsigned>(c.xluStart), static_cast<unsigned>(c.xluEnd))
+                        : snprintf(out + n, size - static_cast<u32>(n), "  XLU %u",
+                                   static_cast<unsigned>(c.xluStart));
+            if (k > 0) n += k;
+            if (static_cast<u32>(n) >= size) return;
+        }
+        if (c.iasa > 0u)
+        {
+            int k = snprintf(out + n, size - static_cast<u32>(n), "  IASA %u", static_cast<unsigned>(c.iasa));
+            if (k > 0) n += k;
+            if (static_cast<u32>(n) >= size) return;
+        }
+        if (c.total > 0u)
+        {
+            snprintf(out + n, size - static_cast<u32>(n), "  Tot %u", static_cast<unsigned>(c.total));
+        }
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
