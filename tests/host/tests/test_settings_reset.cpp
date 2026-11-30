@@ -6,6 +6,7 @@
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/test.h"
+#include "main/cpu/actions.h"
 #include "main/cpu/lab_data.h"
 #include "main/game/overlays.h"
 #include "main/settings.h"
@@ -17,7 +18,9 @@
 #include "main/ui/pages/alter_inputs.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/suggested_osds.h"
 #include "menu/bests_file.h"
+#include "menu/osd_quick.h"
 #include "menu/session.h"
 #include "shared/per_char_bests.h"
 
@@ -76,7 +79,7 @@ namespace {
         s.general.playerPercent = 123;
         s.general.lockPlayerPercent = 1;
         s.general.frameAdvance = 1;
-        s.general.ledgeHud = 0;
+        s.general.ledgeHud = 1;
         s.general.ledgeMaxFrames = 42;
         s.general.ledgeGalint = 0;
         s.general.ledgePanel = 0;
@@ -85,6 +88,9 @@ namespace {
         s.general.moveStaling = 0;
         s.general.diDisplay = 1;
         s.general.playerInfiniteShields = cpu::kShieldsOn;
+        s.general.offlineVersus = 1;
+        s.general.actionLog = main::kActionLogP1;
+        s.general.comboCounter = 1;
 
         // Area 2: Controls
         s.controls.advanceButton = main::kAdvanceY;
@@ -124,18 +130,18 @@ namespace {
 
         // Area 6: OSD
         s.osd.position = osd::kPositionTopLeft;
-        s.osd.frameAdvantage = 0;
-        s.osd.frameAdvantageOnHit = 0;
+        s.osd.frameAdvantage = 1;
+        s.osd.frameAdvantageOnHit = 1;
         s.osd.advantageTolerance = 4;
-        s.osd.wavedash = 0;
-        s.osd.lCancel = 0;
-        s.osd.actOos = 0;
+        s.osd.wavedash = 1;
+        s.osd.lCancel = 1;
+        s.osd.actOos = 1;
         s.osd.actOoLag = 1;
         s.osd.jumpCancel = 1;
         s.osd.fastfall = 1;
         s.osd.comboCounter = 1;
         s.osd.sdi = 1;
-        s.osd.ledgedashInfo = 0;
+        s.osd.ledgedashInfo = 1;
         s.osd.actOoHitstun = 1;
         s.osd.actOoAirborne = 1;
         s.osd.dashback = 1;
@@ -146,7 +152,8 @@ namespace {
         s.osd.itemThrow = 1;
         s.osd.maxMessages = 3;
         s.osd.preset = main::kOsdPresetCustom;
-        s.osd.techSparkle = main::kTechSparkleOff;
+        s.osd.techSparkle = main::kTechSparkleBoth;
+        s.osd.suggestedOsds = 0;
 
         // Area 7: CPU
         s.cpu.percent = 77;
@@ -254,6 +261,7 @@ namespace {
         s.stageOptions.platformMode = main::kStagePlatFreeze;
         s.stageOptions.fodLeft = main::kFodHidden;
         s.stageOptions.fodRight = main::kFodHighest;
+        s.stageOptions.wolfFlashGuide = main::kWolfFlashAlways;
 
         // Area 15: Combo Trainer
         s.comboTrainer.enabled = 1;
@@ -280,6 +288,8 @@ namespace {
         // Area 17: OSD Custom Presets
         s.osdPresets.customMask[0] = main::kOsdCustomSavedBit | 0x3Fu;
         s.osdPresets.customMask[1] = main::kOsdCustomSavedBit | 0x83B47u;
+        s.osdPresets.techSparkleStyle = main::kSparkleStyleWarpStar;
+        s.osdPresets.missesOnly = 1;
 
         // Area 18: Per-Drill OSD Deltas
         s.drillOsds.slots[0].addedMask = 0x00003u;
@@ -711,4 +721,148 @@ TEST(settings_reset, in_game_reset_data_requires_two_taps_and_preserves_siblings
 
     menu::bests::detach();
     storage::detach();
+}
+
+TEST(settings_reset, sensible_defaults_contract)
+{
+    bootSettings();
+    main::resetSettings();
+    const Settings& s = main::settings();
+
+    // 1. Clean Training Lab baseline: zero visualizers, zero OSDs, zero particles, vanilla Brawl match visuals.
+    CHECK_EQ(0, static_cast<int>(s.general.playerPercent));
+    CHECK_EQ(0, static_cast<int>(s.general.lockPlayerPercent));
+    CHECK_EQ(0, static_cast<int>(s.general.frameAdvance));
+    CHECK_EQ(0, static_cast<int>(s.general.ledgeHud));
+    CHECK_EQ(0, static_cast<int>(s.general.cameraMode));
+    CHECK_EQ(0, static_cast<int>(s.general.gameSpeed));
+    CHECK_EQ(1, static_cast<int>(s.general.moveStaling));
+    CHECK_EQ(0, static_cast<int>(s.general.diDisplay));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(s.general.playerInfiniteShields));
+    CHECK_EQ(0, static_cast<int>(s.general.offlineVersus));
+    CHECK_EQ(static_cast<int>(main::kActionLogOff), static_cast<int>(s.general.actionLog));
+    CHECK_EQ(0, static_cast<int>(s.general.comboCounter));
+
+    CHECK_EQ(0, static_cast<int>(s.display.debugOverlay));
+    CHECK_EQ(1, static_cast<int>(s.display.hud));
+    CHECK_EQ(0, static_cast<int>(s.display.hitboxes));
+    CHECK_EQ(3, static_cast<int>(s.display.models));
+    CHECK_EQ(0, static_cast<int>(s.display.envCollision));
+    CHECK_EQ(1, static_cast<int>(s.display.stageModel));
+    CHECK_EQ(1, static_cast<int>(s.display.effects));
+    CHECK_EQ(0, static_cast<int>(s.display.heatmap));
+    CHECK_EQ(0, static_cast<int>(s.display.heatmapBounds));
+    CHECK_EQ(60, static_cast<int>(s.display.heatmapOpacity));
+    CHECK_EQ(5, static_cast<int>(s.display.heatmapColorFrames));
+    CHECK_EQ(0, static_cast<int>(s.display.grabVisualizer));
+    CHECK_EQ(0, static_cast<int>(s.display.inputViewer));
+    CHECK_EQ(static_cast<int>(main::kHitboxColorDefault), static_cast<int>(s.display.hitboxColorMode));
+    CHECK_EQ(static_cast<int>(main::kDiVectorLive), static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kPsaOff), static_cast<int>(s.display.psaInspector));
+
+    for (int side = 0; side < main::kSideCount; side++)
+    {
+        CHECK_EQ(0, static_cast<int>(s.info[side].preset));
+        for (int r = 0; r < main::kInfoRows; r++)
+        {
+            CHECK_EQ(0, static_cast<int>(s.info[side].rows[r]));
+        }
+        CHECK_EQ(0, static_cast<int>(s.overlay[side].preset));
+        for (int g = 0; g < main::kOverlayGroups; g++)
+        {
+            CHECK_EQ(0, static_cast<int>(s.overlay[side].groups[g]));
+        }
+    }
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.enabled));
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.enabledMeters));
+
+    // 2. OSDs & Theme: All Off in Home Lab, non-destructive Suggested OSDs On, Misses Only Off, SD Custom opt-in.
+    CHECK_EQ(static_cast<int>(main::kOsdPresetAllOff), static_cast<int>(s.osd.preset));
+    CHECK_EQ(0u, ui::homeLabOsdMask(s));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, 0));
+    CHECK_EQ(1, static_cast<int>(s.osd.suggestedOsds));
+    CHECK_EQ(static_cast<int>(osd::kPositionSides), static_cast<int>(s.osd.position));
+    CHECK_EQ(4, static_cast<int>(s.osd.maxMessages));
+    CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(s.osd.bgColor));
+    CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(s.osd.bgAlpha));
+    CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(s.osd.menuAccent));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(s.osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(s.osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(s.osdPresets.techSparkleStyle));
+    CHECK_EQ(0, static_cast<int>(s.osdPresets.missesOnly));
+    CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(s.osd.colorblindMode));
+
+    // 3. All Stage Options & all 19 Character-Specific settings (including Wolf Flash Guide) strictly Default / Off.
+    CHECK_EQ(static_cast<int>(main::kStageHazardDefault), static_cast<int>(s.stageOptions.hazards));
+    CHECK_EQ(0, static_cast<int>(s.stageOptions.platformMode));
+    CHECK_EQ(static_cast<int>(main::kFodDefault), static_cast<int>(s.stageOptions.fodLeft));
+    CHECK_EQ(static_cast<int>(main::kFodDefault), static_cast<int>(s.stageOptions.fodRight));
+    CHECK_EQ(static_cast<int>(main::kWolfFlashOff), static_cast<int>(s.stageOptions.wolfFlashGuide));
+
+    CHECK_EQ(static_cast<int>(main::kTurnipDefault), static_cast<int>(s.characterRng.peachTurnip));
+    CHECK_EQ(static_cast<int>(main::kSmashDefault), static_cast<int>(s.characterRng.peachSmash));
+    CHECK_EQ(static_cast<int>(main::kHammerDefault), static_cast<int>(s.characterRng.gnwHammer));
+    CHECK_EQ(static_cast<int>(main::kMisfireDefault), static_cast<int>(s.characterRng.luigiMisfire));
+
+    main::FighterMechanicsSettings expectedMech;
+    memset(&expectedMech, 0, sizeof(expectedMech));
+    expectedMech.olimarPullAndWhistle = main::kOlimarPullPoolAll; // All 5 Pikmin colors enabled = vanilla P+ pool.
+    CHECK_BYTES("fighterMechanics defaults", &expectedMech, &s.fighterMechanics, sizeof(expectedMech));
+
+    // 4. Competitive CPU Lab defaults & specialty modes strictly Off / None.
+    CHECK_EQ(static_cast<int>(cpu::kControlLab), static_cast<int>(s.cpu.options.control));
+    CHECK_EQ(static_cast<int>(cpu::kBehaviorStand), static_cast<int>(s.cpu.options.behavior));
+    CHECK_EQ(static_cast<int>(cpu::kTdiRandom), static_cast<int>(s.cpu.options.tdi));
+    CHECK_EQ(0, static_cast<int>(s.cpu.options.sdiAmount));
+    CHECK_EQ(0, static_cast<int>(s.cpu.options.asdi));
+    CHECK_EQ(static_cast<int>(cpu::kTechRandom), static_cast<int>(s.cpu.options.tech));
+    CHECK_EQ(static_cast<int>(cpu::kGetupRandom), static_cast<int>(s.cpu.options.getup));
+    CHECK_EQ(static_cast<int>(cpu::kGroundSpotdodge), static_cast<int>(s.cpu.options.counterGround));
+    CHECK_EQ(static_cast<int>(cpu::kAirJumpNeutral), static_cast<int>(s.cpu.options.counterAir));
+    CHECK_EQ(static_cast<int>(cpu::kShieldGrab), static_cast<int>(s.cpu.options.counterShield));
+    CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(s.cpu.options.shieldTiming));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(s.cpu.options.infiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldFull), static_cast<int>(s.cpu.options.shieldHealth));
+    CHECK_EQ(static_cast<int>(cpu::kRecoveryPPlusAi), static_cast<int>(s.cpu.options.recovery));
+    CHECK_EQ(1, static_cast<int>(s.cpu.options.autoLCancel));
+    CHECK_EQ(0, static_cast<int>(s.cpu.options.techTrackerOsd));
+    CHECK_EQ(0, static_cast<int>(s.cpu.options.multiReversal));
+    CHECK_EQ(static_cast<int>(cpu::kAdaptiveOff), static_cast<int>(s.cpu.options.adaptiveMode));
+    CHECK_EQ(static_cast<int>(cpu::kMashNone), static_cast<int>(s.cpu.options.grabEscape));
+    CHECK_EQ(static_cast<int>(cpu::kMashNone), static_cast<int>(s.cpu.options.clatterEscape));
+    CHECK_EQ(0, static_cast<int>(s.cpu.options.intangible));
+    CHECK_EQ(0, static_cast<int>(s.techInvis.mode));
+
+    // 5. 1.0/1.1 Scenario defaults: Side = Right (Alternate opt-in), Variance = Off, Footstool & AGT slot clean.
+    const ui::Page& scen = ui::pages::kScenarios;
+    bool checkedSide = false;
+    bool checkedVar = false;
+    for (int i = 0; i < scen.count; i++)
+    {
+        if (strcmp(scen.options[i].name, "Side") == 0)
+        {
+            CHECK_EQ(0, static_cast<int>(scen.options[i].def));
+            checkedSide = true;
+        }
+        else if (strcmp(scen.options[i].name, "Variance") == 0)
+        {
+            CHECK_EQ(0, static_cast<int>(scen.options[i].def));
+            checkedVar = true;
+        }
+    }
+    CHECK(checkedSide && checkedVar);
+    CHECK_EQ(0u, s.drillOsds.slots[26].addedMask);
+    CHECK_EQ(0u, s.drillOsds.slots[26].mutedMask);
+
+    // 6. Boot Menu Quick Setup defaults match in-match Lab defaults byte-for-byte.
+    menu::osdQuick::QuickSetupData qd;
+    menu::osdQuick::defaultQuickSetupData(qd);
+    CHECK_BYTES("osdQuick general parity", &s.general, &qd.general, sizeof(s.general));
+    CHECK_BYTES("osdQuick display parity", &s.display, &qd.display, sizeof(s.display));
+    CHECK_BYTES("osdQuick osd parity", &s.osd, &qd.osd, sizeof(s.osd));
+    CHECK_EQ(static_cast<int>(s.cpu.options.techTrackerOsd), static_cast<int>(qd.techTrackerOsd));
+
+    main::CpuSettings qCpu;
+    menu::osdQuick::defaultCpuSettings(qCpu);
+    CHECK_BYTES("osdQuick cpu parity", &s.cpu, &qCpu, sizeof(s.cpu));
 }
