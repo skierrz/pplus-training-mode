@@ -1845,7 +1845,7 @@ def cmd_test_pplus_features(rest):
             prog="emu.py test-stage5d",
             label="test-stage5d",
             scenarios=STAGE5D_SCENARIOS,
-            backend=E.headless_backend,
+            backend=E.headless_backend(),
             exc_types=(CHG.ChargeError, LT.LabError, PI.InputError, PplusFeaturesError),
             notes_header="stage5d measurements",
             shots_arg=True,
