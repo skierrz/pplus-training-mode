@@ -38,6 +38,7 @@
 #include "main/extra.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -134,6 +135,9 @@ namespace extra {
         bool hmnPendingDownWait;
         u8 techFlashFrames;
         s8 spacingOffset;
+        u8 prevHintPreset;
+        u8 prevHintRole;
+        u16 shortcutHintTimer;
     };
 
     static ScenarioNet* s_net = NULL;
@@ -773,6 +777,32 @@ namespace extra {
         return scenarioPresetsWantsDraw(match) ? 3 : 0;
     }
 
+    static void tickAndDrawScenarioHint(ScenarioNet* net, const ScenarioState& st, u8 shieldRole, bool wide)
+    {
+        if (st.activePreset != net->prevHintPreset
+            || (st.activePreset == kScenarioShieldPressure && shieldRole != net->prevHintRole))
+        {
+            net->prevHintPreset = st.activePreset;
+            net->prevHintRole = shieldRole;
+            net->shortcutHintTimer = st.activePreset != kScenarioOff ? kShortcutHintFrames : 0u;
+        }
+        if (net->shortcutHintTimer == 0)
+        {
+            return;
+        }
+        if (st.completionCount > 0 || st.resetCount > 1 || lab::menuOpen())
+        {
+            net->shortcutHintTimer = 0;
+            return;
+        }
+        bool dpadDownIsFa = main::settings().controls.dpadDown == main::kDownFrameAdvance;
+        drawShortcutHint(shortcutHintLabel(0, st.activePreset, shieldRole, dpadDownIsFa), net->shortcutHintTimer, wide);
+        if (!game::frozen())
+        {
+            net->shortcutHintTimer--;
+        }
+    }
+
     void scenarioPresetsDraw(const game::MatchState& match)
     {
         if (!scenarioPresetsWantsDraw(match))
@@ -781,6 +811,8 @@ namespace extra {
         }
         const ScenarioState& st = s_net->state;
         bool wide = gfx::widescreen();
+        const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        tickAndDrawScenarioHint(s_net, st, m->shieldRole, wide);
         if (st.activePreset != kScenarioTechchase)
         {
             ScenarioConfig cfg;
@@ -800,7 +832,6 @@ namespace extra {
             drawStatPlate(rows, plate.count, hudViewerColumnBottom(wide), wide);
             return;
         }
-        const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
 
         // Zone 1: Calm 3-zone symmetric timing bar (Early | Techchase | Late) with ^ pointer.
         static const gfx::Rgba kTcCells[11] = {
@@ -1410,7 +1441,7 @@ namespace extra {
         // Under-Platform Slide-Off: disable CPU platform pass-through landing
         // while airborne so CPU drops cleanly back to the floor after AttackAir.
         bool wantNoPass = s_state.activePreset == kScenarioSlideOff && s_state.hasPlatform
-                          && cfg.slideOffAttack != kSlideAtkOnPlatFtilt && in.cpuAir;
+                          && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir;
         setSlideNoPass(cm, wantNoPass);
 
         // Apply 1-frame noclip restores and frames 2..3 spurious Landing lag cancellation.
@@ -1605,7 +1636,7 @@ namespace extra {
         in.shieldRole = cfg.shieldRole;
         in.shieldDefAttack = s_state.resolvedShieldDefAtk;
         in.shieldDropAttack = cfg.shieldDropAttack;
-        in.slideOffAttack = cfg.slideOffAttack;
+        in.slideOffAttack = s_state.resolvedSlideOffAtk;
         in.grabAction = cfg.grabAction;
         in.spacingOffset = net->spacingOffset;
         in.hasPlatform = s_state.hasPlatform;

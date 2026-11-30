@@ -192,7 +192,9 @@ namespace pages {
     TM_LABELS_BEGIN(kShieldDropSpacing) TM_L("Random") TM_L("Close") TM_L("Under") TM_L("Far") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropFacing) TM_L("Toward") TM_L("Away") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kSlideOffStarts) TM_L("Knockdown") TM_L("Tumble") TM_L("Standing") TM_LABELS_END
-    TM_LABELS_BEGIN(kSlideOffAttacks) TM_L("Under Uair") TM_L("Under Fair") TM_L("Under Nair") TM_L("On-Plat F-Tilt") TM_LABELS_END
+    TM_LABELS_BEGIN(kSlideOffAttacks)
+        TM_L("Under Uair") TM_L("Under Fair") TM_L("Under Nair") TM_L("On-Plat F-Tilt") TM_L("Random")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kGrabActions)
         TM_L("Hold (Mash Out)") TM_L("Random Throw") TM_L("F-Throw") TM_L("B-Throw") TM_L("U-Throw") TM_L("D-Throw") TM_L("Stand (P1 Grabs)")
     TM_LABELS_END
@@ -289,7 +291,7 @@ namespace pages {
         TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioShieldDropActive),
         // Slide-Off rows
         TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 0, scenarioSlideOffActive),
-        TM_SCEN_CHOICE("CPU Attack", slideOffAttack, kSlideOffAttacks, 4, 0, scenarioSlideOffActive),
+        TM_SCEN_CHOICE("CPU Attack", slideOffAttack, kSlideOffAttacks, 5, 0, scenarioSlideOffActive),
         // Grab Defense rows
         TM_SCEN_CHOICE("CPU Action", grabAction, kGrabActions, 7, 0, scenarioGrabActive),
         TM_SCEN_CHOICE("P1 Damage", grabPctMode, kGrabPctModes, 2, 0, scenarioGrabActive),

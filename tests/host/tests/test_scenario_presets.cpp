@@ -2458,3 +2458,50 @@ TEST(scenario_presets, scenario_spec_descriptor_table)
     CHECK(kScenarioSpecs[kScenarioShieldPressure].graceFrames == 32u);
     CHECK(kScenarioSpecs[kScenarioMultiHitSdi].graceFrames == 26u);
 }
+
+TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
+{
+    ScenarioConfig cfg = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight);
+    cfg.slideOffAttack = kSlideAtkRandom;
+    ScenarioConfig clean;
+    sanitizeScenarioConfigInto(cfg, clean);
+    CHECK_EQ(static_cast<int>(kSlideAtkRandom), static_cast<int>(clean.slideOffAttack));
+
+    ScenarioState st;
+    scenarioStateInit(st);
+    cpu::CpuOptions cpuOpts;
+    memset(&cpuOpts, 0, sizeof(cpuOpts));
+    main::ComboTrainerSettings comboCfg;
+    memset(&comboCfg, 0, sizeof(comboCfg));
+
+    ScenarioStepInput in;
+    memset(&in, 0, sizeof(in));
+    in.geom = makeBfGeom();
+    in.hmnStatus = game::kStatusWait;
+    in.cpuStatus = game::kStatusWait;
+
+    u32 seenMask = 0u;
+    bool sawOnPlatSpawn = false;
+    bool sawUnderSpawn = false;
+    for (int rep = 0; rep < 32; rep++)
+    {
+        st.pendingReset = true;
+        ScenarioStepAction act;
+        stepScenario(st, cfg, in, cpuOpts, comboCfg, act);
+        CHECK(act.warpHmn && act.warpCpu);
+        CHECK(st.resolvedSlideOffAtk < kSlideAtkRandom);
+        seenMask |= (1u << st.resolvedSlideOffAtk);
+        if (st.resolvedSlideOffAtk == kSlideAtkOnPlatFtilt)
+        {
+            CHECK(act.spawns.cpuY > 20.0f);
+            sawOnPlatSpawn = true;
+        }
+        else
+        {
+            CHECK(act.spawns.cpuY < 1.0f);
+            sawUnderSpawn = true;
+        }
+    }
+    CHECK_EQ(0xFu, seenMask);
+    CHECK(sawOnPlatSpawn && sawUnderSpawn);
+}

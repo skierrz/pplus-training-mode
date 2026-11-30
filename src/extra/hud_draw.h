@@ -134,6 +134,13 @@ namespace extra {
     // drawn above the CPU portrait in Training Lab (hidden in Versus).
     void drawCpuStatusTag(const game::MatchState& match, bool menuOpen);
 
+    // Quiet fading on-load shortcut hint (6f fade-in + 2.5s hold + 24f fade-out).
+    enum {
+        kShortcutHintFrames = 180
+    };
+    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa);
+    void drawShortcutHint(const char* text, u16 framesLeft, bool wide);
+
     // Bottom y of active top-left Info Display panels (for PSA stacking).
     float hudInfoStackBottom(bool wide);
 

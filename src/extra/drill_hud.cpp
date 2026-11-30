@@ -32,6 +32,7 @@
 #include "main/gfx/text.h"
 #include "main/lab.h"
 #include "main/services.h"
+#include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/menu.h"
 #include "main/ui/pages/scenarios.h"
@@ -102,6 +103,7 @@ namespace extra {
             u8 fresh;
             u8 synced;
             u8 pausedByUs;
+            u16 shortcutHintTimer;
         };
 
         static Runtime* s_rtPtr = NULL;
@@ -788,6 +790,23 @@ namespace extra {
                     }
                 }
             }
+
+            if (s_rt.shortcutHintTimer > 0 && alphaOverride < 0.0f)
+            {
+                if (st.totalAtt > 0 || st.modalOpen || lab::menuOpen())
+                {
+                    s_rt.shortcutHintTimer = 0;
+                }
+                else
+                {
+                    bool dpadDownIsFa = main::settings().controls.dpadDown == main::kDownFrameAdvance;
+                    drawShortcutHint(shortcutHintLabel(d, 0, 0, dpadDownIsFa), s_rt.shortcutHintTimer, wide);
+                    if (!game::frozen())
+                    {
+                        s_rt.shortcutHintTimer--;
+                    }
+                }
+            }
         }
 
         void drawEndModal(float animT, const DrillHudState& st, bool exiting)
@@ -994,6 +1013,7 @@ namespace extra {
             pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
             if (id)
             {
+                s_rt.shortcutHintTimer = kShortcutHintFrames;
                 if (s_rt.sess != NULL)
                 {
                     if (fromStart)
