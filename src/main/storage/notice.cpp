@@ -14,7 +14,7 @@ namespace storage {
         kFrames = 240,
         kSlot = gfx::kTextSlots - 6
     };
-    static const gfx::Rgba kBox = 0x000000C0;
+    static const gfx::Rgba kBox = 0x0B1018D8;
 
     static char s_text[64];
     static gfx::Rgba s_color = kNoticeOk;

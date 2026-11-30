@@ -73,8 +73,25 @@ namespace extra {
         float inset = 8.0f * xs;
         if (w > 2.0f * inset)
         {
-            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, ui::style::scaleAlpha(kSmokedDivider, alpha));
+            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, ui::style::scaleAlpha(0xDCE8F428u, alpha));
         }
+    }
+
+    static void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
+                                         float maxW, float alpha)
+    {
+        float sc = ui::style::scaleForCap(cap);
+        float tw = gfx::textWidth(text, sc);
+        float sx = sc;
+        if (maxW > 0.0f && tw > maxW && tw > 0.0f)
+        {
+            sx = sc * maxW / tw;
+            tw = maxW;
+        }
+        float dx = cx - tw * 0.5f;
+        float dy = ui::style::textYForCap(capY, sc);
+        gfx::text(dx + gfx::xScale(), dy + 1.0f, text, ui::style::scaleAlpha(0x000000D4u, alpha), sx, sc);
+        gfx::text(dx, dy, text, ui::style::scaleAlpha(color, alpha), sx, sc);
     }
 
     void drawOutlinedText(float x, float y, const char* text, gfx::Rgba color, float sx, float sy, float alpha)
@@ -365,9 +382,13 @@ namespace extra {
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
             if (repStrip)
             {
-                gfx::fillRect(cx - 1.0f * xs, cellTop - 1.0f, cellW + 2.0f * xs, cellH + 2.0f, troughCol);
-                gfx::fillRect(cx, cellTop, cellW, cellH, col);
-                if (!isEmpty && !isMatteLag)
+                gfx::Rgba pipCol = isEmpty ? ui::style::scaleAlpha(0x283848D4u, alpha) : col;
+                gfx::fillRect(cx, cellTop, cellW, cellH, pipCol);
+                if (isEmpty)
+                {
+                    gfx::fillRect(cx, cellTop, cellW, 1.0f, ui::style::scaleAlpha(0xDCE8F424u, alpha));
+                }
+                else if (!isMatteLag)
                 {
                     gfx::fillRect(cx, cellTop, cellW, 2.0f, sheenCol);
                 }
@@ -481,25 +502,25 @@ namespace extra {
         float cx = (b.x0 + b.x1) * 0.5f;
         float maxW = bw - 2.0f * ui::style::kFibTight * xs;
 
-        // Pass 1: all quads (matte airy translucent plate + row dividers, zero accent bars).
-        drawSmokedPlate(b.x0, b.y0, bw, bh, ui::style::scaleAlpha(kSmokedPlateBg, alpha));
+        // Pass 1: all quads (lean airy smoked slate plate + subtle hairline dividers, zero box bloat).
+        drawSmokedPlate(b.x0, b.y0, bw, bh, ui::style::scaleAlpha(0x0B101890u, alpha));
         for (int i = 1; i < count; i++)
         {
-            float ry = b.y0 + 4.0f + i2f(i) * kDrillPlateRowH;
+            float ry = b.y0 + 3.0f + i2f(i) * kDrillPlateRowH;
             drawPlateDivider(b.x0, ry - 1.5f, bw, xs, alpha);
         }
-        // Pass 2: crisp 4-way outlined labels and values.
+        // Pass 2: crisp 1px drop-shadow labels and values with clear descender breathing room.
         for (int i = 0; i < count; i++)
         {
-            float ry = b.y0 + 4.0f + i2f(i) * kDrillPlateRowH;
+            float ry = b.y0 + 3.0f + i2f(i) * kDrillPlateRowH;
             if (rows[i].label != NULL && rows[i].label[0] != '\0')
             {
-                drawOutlinedCapCenter(cx, ry + 4.0f, rows[i].label, kHudTextLabel, 8.5f, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, ry + 2.5f, rows[i].label, 0xB8C8D8FFu, 8.0f, maxW, alpha);
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
                 gfx::Rgba vc = rows[i].valueColor != 0u ? rows[i].valueColor : kHudTextValue;
-                drawOutlinedCapCenter(cx, ry + 15.0f, rows[i].value, vc, 12.5f, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, ry + 15.5f, rows[i].value, vc, 12.0f, maxW, alpha);
             }
         }
     }

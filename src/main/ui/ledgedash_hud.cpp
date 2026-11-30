@@ -290,35 +290,38 @@ namespace ui {
             float ph = plate.y1 - plate.y0;
             float pcx = (plate.x0 + plate.x1) * 0.5f;
             float maxW = pw - 2.0f * style::kFibTight * xs;
-            // Pass 1: subtle translucent plate + dividers batched before text pass (zero accent bars).
-            gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(style::kHudPlateAlphaBg, alpha));
-            gfx::Rgba divCol = style::scaleAlpha(style::kSmokedDivider, alpha);
+            // Pass 1: lean airy smoked slate plate + subtle dividers batched before text pass.
+            gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(0x0B101890u, alpha));
+            gfx::Rgba divCol = style::scaleAlpha(0xDCE8F428u, alpha);
             for (int r = 1; r < 3; r++)
             {
-                float ry = plate.y0 + 4.0f + r * layout::kDrillPlateRowH;
-                gfx::fillRect(plate.x0 + 8.0f * xs, ry - 1.0f, pw - 16.0f * xs, 2.0f, divCol);
+                float ry = plate.y0 + 3.0f + r * layout::kDrillPlateRowH;
+                gfx::fillRect(plate.x0 + 8.0f * xs, ry - 1.5f, pw - 16.0f * xs, 2.0f, divCol);
             }
 
-            // Pass 2: crisp 4-way outlined labels and values.
+            // Pass 2: crisp 1px drop-shadow labels and values with clear descender clearance.
             static const char* const kRowLabels[3] = {"GALINT", "On Ledge", "Angle"};
             const char* rowVals[3] = {galintBuf, ledgeBuf, angleBuf};
             const gfx::Rgba rowCols[3] = {galintCol, style::kHudTextValue, style::kHudTextValue};
-            float lblSc = style::scaleForCap(style::kTypeMeta);
-            float valSc = style::scaleForCap(style::kTypeHeading);
-            gfx::Rgba lblCol = style::scaleAlpha(style::kHudTextLabel, alpha);
+            float lblSc = style::scaleForCap(style::kTypeMicro);
+            float valSc = style::scaleForCap(12.0f);
+            gfx::Rgba lblCol = style::scaleAlpha(0xB8C8D8FFu, alpha);
+            gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, alpha);
             for (int r = 0; r < 3; r++)
             {
-                float ry = plate.y0 + 4.0f + r * layout::kDrillPlateRowH;
+                float ry = plate.y0 + 3.0f + r * layout::kDrillPlateRowH;
                 float lw = gfx::textWidth(kRowLabels[r], lblSc);
                 float lx = pcx - lw * 0.5f;
-                float ly = style::textYForCap(ry + 3.0f, lblSc);
-                drawOutlined(lx, ly, kRowLabels[r], lblCol, outCol, lblSc, lblSc, xs);
+                float ly = style::textYForCap(ry + 2.5f, lblSc);
+                gfx::text(lx + xs, ly + 1.0f, kRowLabels[r], shCol, lblSc, lblSc);
+                gfx::text(lx, ly, kRowLabels[r], lblCol, lblSc, lblSc);
 
                 float vw = gfx::textWidth(rowVals[r], valSc);
                 float sx = (vw > maxW && vw > 0.0f) ? (valSc * maxW / vw) : valSc;
                 float vx = pcx - (vw > maxW ? maxW : vw) * 0.5f;
-                float vy = style::textYForCap(ry + 16.0f, valSc);
-                drawOutlined(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), outCol, sx, valSc, xs);
+                float vy = style::textYForCap(ry + 15.5f, valSc);
+                gfx::text(vx + xs, vy + 1.0f, rowVals[r], shCol, sx, valSc);
+                gfx::text(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), sx, valSc);
             }
         }
     }
