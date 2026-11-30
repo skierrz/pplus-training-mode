@@ -63,7 +63,7 @@ namespace pages {
         u8 shieldDefAttack;   // 0 = Aerial [def], 1 = Tilt, 2 = Smash, 3 = Dash Attack, 4 = Getup Attack, 5 = Random
         // Active Shield Drop & Under-Platform Slide-Off
         u8 shieldDropAttack;  // 0 = SH Aerial [def], 1 = Tilt, 2 = Down Smash, 3 = Off
-        u8 slideOffAttack;    // 0 = Under Up Air [def], 1 = Under Fair, 2 = Under Nair, 3 = On-Plat Ftilt
+        u8 slideOffAttack;    // 0 = Under Up Air [def], 1 = Under Fair, 2 = Under Nair, 3 = On-Plat Ftilt, 4 = Random
         u8 slideOffStart;     // 0 = Knockdown [def], 1 = Tumble, 2 = Standing
         u8 edgeguardReset;    // 0 = Stage Safe [def], 1 = Ledge Grab
 
