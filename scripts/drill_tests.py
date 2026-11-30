@@ -153,8 +153,8 @@ def shot(emu, taken, name):
 
 
 def check_list_screens(emu, taken, notes):
-    """4-tab boot menu (All Modes: 21 curated rows with scrolling, Scenarios: 10 rows,
-    Tech Practice: 7 rows, Minigames & Tech: 3 rows), section switching,
+    """4-tab boot menu (All Modes: 26 curated rows with scrolling, Scenarios: 10 rows,
+    Tech Practice: 7 rows, Minigames & Tech: 8 rows), section switching,
     Recordings browser (X), Quick Setup (Y), and the character select left
     alone under it."""
     emu.advance(40)
@@ -178,19 +178,19 @@ def check_list_screens(emu, taken, notes):
     if hi0 or not hi1:
         raise nav.NavError(f"the highlight is not on Combo Lab alone (row 0 {c0}, row 1 {c1})")
 
-    # Hold Down with key repeat to bottom of All Modes (row 20: Snake C4 Recovery) and verify clamp.
+    # Hold Down with key repeat to bottom of All Modes (row 25: Universal Recovery Sweetspot) and verify clamp.
     emu.hold(0, stick=DOWN)
-    emu.advance(200)
+    emu.advance(270)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 20:
-        raise nav.NavError(f"Down repeat did not reach bottom All Modes row 20, at {last_row(emu)}")
+    if last_row(emu) != 25:
+        raise nav.NavError(f"Down repeat did not reach bottom All Modes row 25, at {last_row(emu)}")
     emu.hold(0, stick=DOWN)
     emu.advance(20)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 20:
-        raise nav.NavError(f"Down at bottom row moved off row 20 to {last_row(emu)}")
+    if last_row(emu) != 25:
+        raise nav.NavError(f"Down at bottom row moved off row 25 to {last_row(emu)}")
     path = shot(emu, taken, "drills-list-all-bottom")
     hi9, c9 = row_highlighted(path, 9)
     hi8, c8 = row_highlighted(path, 8)
@@ -238,7 +238,7 @@ def check_list_screens(emu, taken, notes):
     if last_row(emu) != 6:
         raise nav.NavError(f"Down repeat did not reach bottom Tech Practice row 6, at {last_row(emu)}")
 
-    # Switch to Minigames & Tech (Page 3, 3 default rows), then wrap to All Modes.
+    # Switch to Minigames & Tech (Page 3, 8 rows), then wrap to All Modes.
     go_to_page(emu, "Minigames & Tech", "R")
     emu.advance(10)
     path = shot(emu, taken, "drills-list-minigames")
@@ -247,11 +247,11 @@ def check_list_screens(emu, taken, notes):
     if not hi0 or hi1:
         raise nav.NavError(f"the highlight is not on Minigames & Tech row 0 alone (row 0 {c0}, row 1 {c1})")
     emu.hold(0, stick=DOWN)
-    emu.advance(40)
+    emu.advance(100)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 2:
-        raise nav.NavError(f"Down repeat did not reach bottom Minigames & Tech row 2, at {last_row(emu)}")
+    if last_row(emu) != 7:
+        raise nav.NavError(f"Down repeat did not reach bottom Minigames & Tech row 7, at {last_row(emu)}")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 
