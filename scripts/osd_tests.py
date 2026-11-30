@@ -1705,30 +1705,46 @@ def sc_actoohitstun_exact(r, delay, name):
 
 
 def sc_combo_hits(r, name):
-    """Mario's down special: several hits, the first without hitstun
-    (observed). Each message must count the hits and the damage in memory
-    since the hit that began the combo, none missed."""
+    """Multi-hit dedup + 3-hit true combo:
+    1) Mario's down special (Tornado) deals >= 3 damage ticks in one move and
+       must deduplicate to 1 combo hit (0 Combo OSDs).
+    2) Mario's 3-hit jab combo (Jab 1 -> Jab 2 -> Jab 3) must count 2 Hits and
+       3 Hits with exact cumulative damage from memory."""
+    # 1. Single multi-hit special deduplicates to 1 hit (no Combo OSD).
     rows, text = r.play(r.states["control"], {0: ({n: (B_SPECIAL, 0.0, -1.0) for n in range(2, 32)}, 32)},
                         extra=40)
     dmg = [x["c"]["damage"] for x in rows]
+    tornado_hits = [n for n in range(1, len(rows)) if dmg[n] > dmg[n - 1]]
+    tornado_msgs = [m[1] for m in r.messages(text, 1, ID_COMBO)]
+    if len(tornado_hits) < 3:
+        raise OsdError(f"{name}: tornado only landed {len(tornado_hits)} damage ticks")
+    if tornado_msgs:
+        raise OsdError(f"{name}: single multi-hit tornado inflated into combo OSDs {tornado_msgs}")
+
+    # 2. Distinct 3-hit jab combo (Jab 1 -> Jab 2 -> Jab 3) reports 2 Hits and 3 Hits accurately.
+    jab3 = {2: (B_ATTACK, 0.0, 0.0), 3: (B_ATTACK, 0.0, 0.0),
+            10: (B_ATTACK, 0.0, 0.0), 11: (B_ATTACK, 0.0, 0.0),
+            19: (B_ATTACK, 0.0, 0.0), 20: (B_ATTACK, 0.0, 0.0)}
+    rows, text = r.play(r.states["control"], {0: (jab3, 22)}, extra=35)
+    dmg = [x["c"]["damage"] for x in rows]
     hits = [n for n in range(1, len(rows)) if dmg[n] > dmg[n - 1]]
     shown = [m[1] for m in r.messages(text, 1, ID_COMBO)]
-    got = [int(m.split(" Hits")[0]) for m in shown]
-    if len(hits) < 3 or not got:
-        raise OsdError(f"{name}: {len(hits)} hits in memory, messages {shown}")
-    start = len(hits) - got[-1]
-    if got != list(range(got[0], got[-1] + 1)) or start < 0:
-        raise OsdError(f"{name}: messages {shown} for {len(hits)} hits")
-    for g, msg in zip(got, shown):
-        want = f"{g} Hits ({int(dmg[hits[start + g - 1]]) - int(dmg[hits[start] - 1])}%)"
+    # Finalized green summary repeats the last hit count; verify live sequence 2..3 and exact damage.
+    live = []
+    for m in shown:
+        if not live or live[-1] != m:
+            live.append(m)
+    got = [int(m.split(" Hits")[0]) for m in live]
+    if len(hits) < 3 or got != [2, 3]:
+        raise OsdError(f"{name}: jab3 landed {len(hits)} hits in memory, messages {shown}")
+    start_dmg = int(dmg[hits[0] - 1])
+    for idx, msg in enumerate(live):
+        g = idx + 2
+        want = f"{g} Hits ({int(dmg[hits[g - 1]]) - start_dmg}%)"
         if msg != want:
             raise OsdError(f"{name}: message {msg}, memory gives {want}")
-    if start > 0:
-        gap = range(hits[start - 1] + 1, hits[start])
-        if not any(rows[n]["c"]["hitstun"] == 0 and rows[n]["c"]["hitlag"] == 0 for n in gap):
-            raise OsdError(f"{name}: the combo restarted at hit {start + 1} though the CPU stayed in stun")
-    r.results.append((name, f"{len(hits)} hits in memory", shown[-1]))
-    r.note(f"{name}: hits on {hits}, damage {dmg[hits[0] - 1]} -> {dmg[hits[-1]]}; messages {shown}")
+    r.results.append((name, f"tornado {len(tornado_hits)} ticks -> 0 OSD; jab3", live[-1]))
+    r.note(f"{name}: tornado {len(tornado_hits)} ticks deduped; jab3 hits on {hits}, messages {shown}")
 
 
 def sc_sdi_exact(r, offset, name):
