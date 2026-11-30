@@ -1347,7 +1347,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     u16 areaCount = 0;
     u32 bodyBytes = storage::writeAreas(origFile + at, sizeof(origFile) - at, at,
                                         reinterpret_cast<const u8*>(&main::settings()), storage::kAllAreas, areaCount);
-    REQUIRE(bodyBytes > 0 && areaCount == 18);
+    REQUIRE(bodyBytes > 0 && areaCount == 19);
     ohead->areaCount = areaCount;
     ohead->layout = main::kSettingsVersion;
     oh->magic = storage::kSettingsMagic;
@@ -1371,7 +1371,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
              storage::checkHeader(patched, patchedSize, storage::kSettingsMagic, storage::kSettingsFormat, true));
 
     const storage::SettingsHead* phead = reinterpret_cast<const storage::SettingsHead*>(patched + sizeof(storage::FileHeader));
-    CHECK_EQ(18, static_cast<int>(phead->areaCount));
+    CHECK_EQ(19, static_cast<int>(phead->areaCount));
     CHECK_EQ(static_cast<int>(main::kSettingsVersion), static_cast<int>(phead->layout));
 
     // Read patched file back into fresh defaults and confirm EVERY non-OSD area survived verbatim.
@@ -1382,7 +1382,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     REQUIRE(storage::readAreas(patched, patchedSize, at, phead->areaCount,
                                reinterpret_cast<u8*>(&main::settings()), storage::kAllAreas, stats));
     restored = main::settings();
-    CHECK_EQ(18u, stats.copied);
+    CHECK_EQ(19u, stats.copied);
     CHECK_EQ(0u, stats.grown);
     CHECK_EQ(0u, stats.reset);
     CHECK_EQ(55, static_cast<int>(restored.general.ledgeMaxFrames));
@@ -1631,7 +1631,7 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     u16 ac = 0;
     u32 body = storage::writeAreas(fullFile + at, sizeof(fullFile) - at, at,
                                    reinterpret_cast<const u8*>(&main::settings()), storage::kAllAreas, ac);
-    REQUIRE(body > 0 && ac == 18);
+    REQUIRE(body > 0 && ac == 19);
     fhead->areaCount = ac;
     fhead->layout = main::kSettingsVersion;
     fh->magic = storage::kSettingsMagic;
@@ -1649,11 +1649,11 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     main::resetSettings();
     const storage::SettingsHead* outHead =
         reinterpret_cast<const storage::SettingsHead*>(patched + sizeof(storage::FileHeader));
-    CHECK_EQ(18, static_cast<int>(outHead->areaCount));
+    CHECK_EQ(19, static_cast<int>(outHead->areaCount));
     storage::AreaStats fstats;
     REQUIRE(storage::readAreas(patched, patchedSize, at, outHead->areaCount,
                                reinterpret_cast<u8*>(&main::settings()), storage::kAllAreas, fstats));
-    CHECK_EQ(18u, fstats.copied);
+    CHECK_EQ(19u, fstats.copied);
     CHECK_EQ(static_cast<int>(main::kAdvanceZ), static_cast<int>(main::settings().controls.advanceButton));
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.techTrackerOsd));
     CHECK_EQ(main::settings().osdPresets.customMask[0], (1u << 19) | (1u << 7) | main::kOsdCustomSavedBit);
