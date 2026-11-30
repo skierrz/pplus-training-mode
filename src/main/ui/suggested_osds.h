@@ -54,9 +54,9 @@ namespace ui {
 
     TM_STATIC_ASSERT(kOsdMaskAll == ((1u << kOsdToggleCount) - 1u), tm_osd_mask_all_exact);
     TM_STATIC_ASSERT(kSugTechTracker == (1u << (kOsdToggleCount - 1)), tm_sug_tech_bit_exact);
-    TM_STATIC_ASSERT(main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount <= main::kDrillOsdSlotCount,
+    TM_STATIC_ASSERT(main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount + 1 <= main::kDrillOsdSlotCount,
                      tm_drill_osd_slots_fit);
-    TM_STATIC_ASSERT(drills::kDrillIdCount - 1 == main::kDrillOsdDrillCount, tm_drill_osd_drill_count_matches);
+    TM_STATIC_ASSERT(drills::kDrillIdCount - 2 == main::kDrillOsdDrillCount, tm_drill_osd_drill_count_matches);
     TM_STATIC_ASSERT(pages::kPresetMultiHitSdi == main::kDrillOsdScenarioCount, tm_drill_osd_scenario_count_matches);
 
     u32 suggestedOsdMaskForDrill(u8 activeDrill);

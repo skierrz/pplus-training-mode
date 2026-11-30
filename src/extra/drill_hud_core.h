@@ -12,6 +12,7 @@
 #include "extra/drill_breverse_core.h"
 #include "extra/drill_dacus_core.h"
 #include "extra/drill_float_djc_core.h"
+#include "extra/drill_footstool_agt_core.h"
 #include "extra/drill_lcancel_core.h"
 #include "extra/drill_ledge_core.h"
 #include "extra/drill_powershield_core.h"
@@ -69,6 +70,7 @@ namespace extra {
         const RarState* rar;
         const DacusState* dacus;
         const BReverseState* brev;
+        const FootstoolAgtState* fa;
         const CancelSprintState* cs;
         const FlowCourseState* fc;
         const ReactionTechchaseState* rt;
@@ -113,7 +115,8 @@ namespace extra {
 
     inline bool isValidSkillDrill(u8 drillId)
     {
-        return drillId >= drills::kDrillLedgedash && drillId <= drills::kDrillSnakeRecovery;
+        return (drillId >= drills::kDrillLedgedash && drillId <= drills::kDrillSnakeRecovery)
+               || drillId == drills::kDrillFootstoolAgt;
     }
 
 #ifdef __MWERKS__
@@ -156,7 +159,7 @@ namespace extra {
             "Tech Practice\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
             "Powershield\0RAR\0DACUS\0B-Reverse\0Cancel Endurance\0"
             "Movement Flow\0Reaction Lab\0Techchase Esc\0Sweetspot\0CC / ASDI-Down\0"
-            "Snake C4 Recovery\0Techchase\0Break the Targets!";
+            "Snake C4 Recovery\0Techchase\0Break the Targets!\0Footstool & AGT";
         return drillNthStr(kNames, drillId < drills::kDrillIdCount ? drillId : 0);
     }
 
@@ -168,7 +171,7 @@ namespace extra {
             "Fastest Turn\0Gatling Cancels\0Wavebounces\0"
             "Fastest Cancel\0Fastest Course\0Fastest Reaction\0"
             "Tightest Escape\0Sweetspot Grabs\0Max Hitstun Saved\0"
-            "Best Loop Chain\0Highlight\0Best Chain";
+            "Best Loop Chain\0Highlight\0Best Chain\0Max AGT Chain";
         return drillNthStr(kLabels, drillId < drills::kDrillIdCount ? drillId : 0);
     }
 
@@ -192,7 +195,7 @@ namespace extra {
         static const char kFmt[] =
             "--\0None\0%+df\0%d\0Frame %d/7\0%d clean\0Frame %d\0%df\0+%df\0%d loops";
         static const u8 kRule[drills::kDrillIdCount] = {
-            0, 0x82, 3, 0x84, 0x85, 3, 0x86, 3, 3, 0x86, 0x87, 0x87, 0x88, 3, 0x87, 9, 0, 0
+            0, 0x82, 3, 0x84, 0x85, 3, 0x86, 3, 3, 0x86, 0x87, 0x87, 0x88, 3, 0x87, 9, 0, 0, 3
         };
         u8 r = d < drills::kDrillIdCount ? kRule[d] : 0u;
         int fi = r & 0x7Fu;
@@ -482,7 +485,13 @@ namespace extra {
             "SELF-HIT x%d\0"          // 60
             "RECOVERED x%d\0"         // 61
             "PICK CANCEL CAST\0"      // 62
-            "PICK SNAKE";             // 63
+            "PICK SNAKE\0"            // 63
+            "FOOTSTOOL LOCK!\0"       // 64
+            "AIR FOOTSTOOL\0"         // 65
+            "FOOTSTOOL\0"             // 66
+            "TAUNT LOCKOUT %df\0"     // 67
+            "AGT f%d\0"               // 68
+            "GLIDE TOSS f%d";         // 69
 
         int msg = -1;
         int arg = 0;
@@ -735,6 +744,51 @@ namespace extra {
                     }
                 }
                 st.prev[0] = c;
+            }
+            break;
+        case drills::kDrillFootstoolAgt:
+            if (f.fa)
+            {
+                u32 fs = f.fa->footstoolCount;
+                u32 lk = f.fa->lockCount;
+                u32 agt = f.fa->agtCount + f.fa->groundedGlideTossCount;
+                u32 fail = f.fa->failLockoutCount;
+                u32 packedFsLk = (fs & 0xFFFFu) | ((lk & 0xFFFFu) << 16);
+                if (!syncOnly)
+                {
+                    if (lk != (st.prev[0] >> 16))
+                    {
+                        ev = 4;
+                        msg = 64;
+                    }
+                    else if (agt != st.prev[1])
+                    {
+                        const AgtResult& ar = f.fa->lastAgt;
+                        arg = ar.throwFrame > 0 ? static_cast<int>(ar.throwFrame) : 1;
+                        ev = (ar.isAerial && ar.throwFrame <= 1) ? 4 : 3;
+                        msg = ar.isAerial ? 68 : 69;
+                        if (ar.agtChainCount > st.bestMetric)
+                        {
+                            st.bestMetric = ar.agtChainCount;
+                            st.hasBestMetric = 1;
+                        }
+                    }
+                    else if (fs != (st.prev[0] & 0xFFFFu))
+                    {
+                        bool air = f.fa->lastFootstool.outcome == kFootstoolAirborne;
+                        ev = air ? 4 : 3;
+                        msg = air ? 65 : 66;
+                    }
+                    else if (fail != st.prev[2])
+                    {
+                        ev = 1;
+                        msg = 67;
+                        arg = f.fa->lastFootstool.tauntLockoutFrames;
+                    }
+                }
+                st.prev[0] = packedFsLk;
+                st.prev[1] = agt;
+                st.prev[2] = fail;
             }
             break;
         case drills::kDrillCancelSprint:

@@ -98,6 +98,7 @@ namespace list {
         kIdxRar,
         kIdxDacus,
         kIdxBReverse,
+        kIdxFootstoolAgt,
         kIdxFloatHover,
 #if TM_STAGE4C
         kIdxFloorhug,
@@ -203,6 +204,11 @@ namespace list {
                 "B-Reverse momentum flips, and",
                 "combined Wavebounce spacing.",
                 "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
+        TM_LROW(FootstoolAgt, "Footstool & AGT", kRowSkillDrill, drills::kDrillFootstoolAgt,
+                "Practice taunt-trigger footstools,",
+                "footstool locks, and Frame-1",
+                "Aerial Glide Toss (AGT) chains.",
+                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(HoverFloat, "Float / Hover & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
@@ -269,7 +275,7 @@ namespace list {
 #if TM_STAGE4C
         , kIdxFloorhug
 #endif
-        , kIdxRar,       kIdxDacus,          kIdxBReverse,    kIdxFloatHover
+        , kIdxRar,       kIdxDacus,          kIdxBReverse,    kIdxFootstoolAgt,  kIdxFloatHover
 #if TM_STAGE4C
         , kIdxSnakeRecovery
 #endif
@@ -292,7 +298,7 @@ namespace list {
     };
     static const u8 kTechPracticeIndices[] = {
         kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield,
-        kIdxRar,     kIdxDacus,    kIdxBReverse
+        kIdxRar,     kIdxDacus,    kIdxBReverse,  kIdxFootstoolAgt
     };
     static const u8 kMinigamesTechIndices[] = {
         kIdxComboBreakRush,
@@ -1299,9 +1305,9 @@ namespace list {
         }
 
         int bestSlot = -1;
-        if (row.kind == kRowSkillDrill && row.targetId > 0 && row.targetId < drills::kBestSlots)
+        if (row.kind == kRowSkillDrill && row.targetId > 0 && row.targetId < drills::kDrillIdCount)
         {
-            bestSlot = row.targetId;
+            bestSlot = drills::drillBestSlot(row.targetId);
         }
         else if (row.kind == kRowScenario)
         {
@@ -1498,7 +1504,7 @@ namespace list {
                 "FLOAT / HOVER",     "POWERSHIELD",       "RAR",           "DACUS",
                 "B-REVERSE",         "CANCEL PRACTICE: ENDURANCE", "MOVEMENT FLOW COURSE", "REACTION LAB",
                 "TECHCHASE ESCAPE",  "RECOVERY SWEETSPOT","CC / ASDI-DOWN","SNAKE C4 RECOVERY",
-                "TRAINING LAB",      "BREAK THE TARGETS!"
+                "TRAINING LAB",      "BREAK THE TARGETS!","FOOTSTOOL & AGT"
             };
             return kDrillTags[dr];
 #endif

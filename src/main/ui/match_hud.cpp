@@ -183,7 +183,8 @@ namespace ui {
         {
             // Focused Tech Practice drills & challenges (1..15). Leave normal
             // Training Lab (0) and Break the Targets! (17) countdown intact.
-            if (ds->drill >= drills::kDrillLedgedash && ds->drill <= drills::kDrillSnakeRecovery)
+            if ((ds->drill >= drills::kDrillLedgedash && ds->drill <= drills::kDrillSnakeRecovery)
+                || ds->drill == drills::kDrillFootstoolAgt)
             {
                 return true;
             }

@@ -43,7 +43,10 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(14, static_cast<int>(drills::kDrillFloorhug));
     CHECK_EQ(15, static_cast<int>(drills::kDrillSnakeRecovery));
     CHECK_EQ(17, static_cast<int>(drills::kDrillComboBreakRush));
-    CHECK_EQ(18, static_cast<int>(drills::kDrillIdCount));
+    CHECK_EQ(18, static_cast<int>(drills::kDrillFootstoolAgt));
+    CHECK_EQ(19, static_cast<int>(drills::kDrillIdCount));
+    CHECK_EQ(static_cast<int>(drills::kBestSlotFootstoolAgt), drills::drillBestSlot(drills::kDrillFootstoolAgt));
+    CHECK_EQ(25, drills::drillBestSlot(drills::kDrillFootstoolAgt));
     CHECK(static_cast<int>(drills::kDrillIdCount) <= static_cast<int>(drills::kBestSlots));
     CHECK_EQ(100u, static_cast<unsigned>(sizeof(drills::Session)));
     CHECK_EQ(6, static_cast<int>(drills::kSessionVersion));
@@ -796,4 +799,57 @@ TEST(drill_hud, drill_stats_and_debug_block_layouts)
     CHECK_EQ(48u, static_cast<unsigned>(sizeof(ReactionTechchaseStats)));
     CHECK_EQ(48u, static_cast<unsigned>(sizeof(RecoveryFloorhugStats)));
     CHECK_EQ(32u, static_cast<unsigned>(sizeof(SnakeRecoveryStats)));
+}
+
+TEST(drill_hud, footstool_and_agt_drill_grades_chains_and_best_slot)
+{
+    CHECK(isValidSkillDrill(drills::kDrillFootstoolAgt));
+    CHECK(!isChallengeDrill(drills::kDrillFootstoolAgt));
+    CHECK(strcmp(drillHudTitle(drills::kDrillFootstoolAgt), "Footstool & AGT") == 0);
+    CHECK(strcmp(drillHighlightLabel(drills::kDrillFootstoolAgt), "Max AGT Chain") == 0);
+    CHECK_EQ(static_cast<int>(drills::kBestSlotFootstoolAgt), drills::drillBestSlot(drills::kDrillFootstoolAgt));
+
+    DrillHudState hud;
+    drillHudInit(hud, drills::kDrillFootstoolAgt, 1);
+
+    FootstoolAgtState fa;
+    footstoolAgtReset(fa);
+    DrillEngineFeed f = emptyFeed();
+    f.fa = &fa;
+    drillHudSyncBaselines(hud, f);
+
+    // 1. Frame-1 Aerial Glide Toss -> Perfect + updates Max AGT Chain highlight.
+    fa.agtCount = 1;
+    fa.lastAgt.isAerial = 1;
+    fa.lastAgt.throwFrame = 1;
+    fa.lastAgt.agtChainCount = 3;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "AGT f1") == 0);
+    char hl[kDrillHighlightBuf];
+    drillHudFormatHighlight(hud, hl, sizeof(hl));
+    CHECK(strcmp(hl, "3") == 0);
+
+    // 2. Airborne Footstool -> Perfect, streak grows to 2 (new best!).
+    fa.footstoolCount = 1;
+    fa.lastFootstool.outcome = kFootstoolAirborne;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "AIR FOOTSTOOL") == 0);
+    CHECK_EQ(2u, static_cast<unsigned>(hud.sessionBest));
+
+    // 3. Footstool Lock -> Perfect, streak grows to 3.
+    fa.lockCount = 1;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradePerfect), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "FOOTSTOOL LOCK!") == 0);
+    CHECK_EQ(3u, static_cast<unsigned>(hud.streakFull));
+
+    // 4. Taunt lockout fail -> Miss, streak resets to 0.
+    fa.failLockoutCount = 1;
+    fa.lastFootstool.tauntLockoutFrames = 14;
+    CHECK(drillHudStep(hud, f));
+    CHECK_EQ(static_cast<int>(kDrillGradeMiss), static_cast<int>(hud.lastGrade));
+    CHECK(strcmp(hud.lastFeedback, "TAUNT LOCKOUT 14f") == 0);
+    CHECK_EQ(0u, static_cast<unsigned>(hud.streakFull));
 }

@@ -37,7 +37,8 @@ namespace drills {
         // Slot 16 is occupied by scenario_presets_core.h (kTechBestSlot = 16).
         // Reserved enum ID for Combo-Break Rush (attached into Challenges at merge).
         kDrillComboBreakRush = 17,
-        kDrillIdCount = 18
+        kDrillFootstoolAgt = 18,
+        kDrillIdCount = 19
     };
 
     // Additional stable slots in Session::best[32] / PerCharBests::val[32][56]
@@ -52,7 +53,8 @@ namespace drills {
         kBestSlotSlideOff = 22,
         kBestSlotGrabDefense = 23,
         kBestSlotMultiHitSdi = 24,
-        kBestSlotUsedCount = 25
+        kBestSlotFootstoolAgt = 25,
+        kBestSlotUsedCount = 26
     };
 
     enum {
@@ -62,6 +64,16 @@ namespace drills {
         kSessionOffset = block::kDrillSession,
         kBestSlots = 32
     };
+
+    // Maps a DrillId to its non-colliding Session::best / PerCharBests slot.
+    inline int drillBestSlot(u8 drillId)
+    {
+        if (drillId == kDrillFootstoolAgt)
+        {
+            return static_cast<int>(kBestSlotFootstoolAgt);
+        }
+        return (drillId > kDrillNone && drillId < kBestSlots) ? static_cast<int>(drillId) : -1;
+    }
 
     struct Session {
         u32 magic;      // kSessionMagic
