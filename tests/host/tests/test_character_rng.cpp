@@ -293,3 +293,37 @@ TEST(character_rng, gnw_judge_preserves_visible_digit_during_status_0x113)
         CHECK_EQ(choice - 1, work->getInt(extra::kJudgeBefore));
     }
 }
+
+namespace {
+    static u32 fakeStandbyDrillHook(u32, gfPadStatus*)
+    {
+        return 32u; // bit 5: CPU parked in Solo Standby
+    }
+}
+
+TEST(character_rng, solo_standby_ignores_parked_cpu_fighter)
+{
+    setupRngWorld();
+    PeachDataBlock* peachPac = makePeachData(80);
+    g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
+    addEntry(0, 0, 0x10000, Fighter_Fox, 0);
+    addEntry(1, 1, 0x20001, Fighter_Peach, 80);
+    s_lastFake->isCpu = true;
+
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.drillHook = fakeStandbyDrillHook;
+    main::setExtraHooks(&hooks);
+
+    CHECK(!extra::characterRng(main::kRngPeach));
+    CHECK(!extra::characterRng(main::kRngAny));
+    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK_EQ(80, peachPac->odds);
+
+    main::setExtraHooks(NULL);
+    CHECK(extra::characterRng(main::kRngPeach));
+    CHECK(extra::characterRng(main::kRngAny));
+    CHECK(extra::characterRng(main::kRngApply));
+    CHECK_EQ(-1, peachPac->odds);
+    extra::characterRngDetach();
+}

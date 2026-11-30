@@ -540,11 +540,16 @@ namespace extra {
         int misfire = s.luigiMisfire < main::kLuigiMisfireCount ? s.luigiMisfire : main::kMisfireDefault;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = main::extraCpuInStandby();
         bool matched = false;
         bool peach = false;
         bool olimar = false;
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int kind = activeKind(refs[i]);
             if (kind < 0)
             {

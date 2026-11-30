@@ -1323,10 +1323,13 @@ namespace extra {
             bool recGuide = false;
 #endif
             return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (drillPracticeClaimsDpadLR() ? 4u : 0u)
-                   | ((wdZone || recGuide) ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u);
+                   | ((wdZone || recGuide) ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
+                   | (drillPracticeCpuInStandby() ? 32u : 0u);
         }
         if (phase == iface::kPadsSystem)
         {
+            game::MatchState m = game::matchState();
+            bool liveMatch = m.running && m.training && !m.paused;
             bool anyHeld = false;
             bool sawConn = false;
             int act = 0;
@@ -1355,11 +1358,11 @@ namespace extra {
                         s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
                     }
                 }
-                else if (!st.modalOpen && (isValidSkillDrill(st.activeDrill) || comboBreakRushActive())
+                else if (!st.modalOpen && liveMatch && (isValidSkillDrill(st.activeDrill) || comboBreakRushActive())
                          && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
                 {
                     u32 ct = static_cast<u32>(p.m_controllerType);
-                    bool allowMinus = ct != gfPadType::WIIMOTE || !lab::minusBoundToFrameAdvance(game::matchState());
+                    bool allowMinus = ct != gfPadType::WIIMOTE || !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = ct == gfPadType::WIIMOTE ? game::kPadWiiMinus : game::inMatchPad(ct).prevCat;
                     if (allowMinus && modBit != 0 && (held & modBit) != 0)
                     {
@@ -1400,6 +1403,7 @@ namespace extra {
                 else if (act)
                 {
                     memcpy(s_rt.releaseMask, s_rt.prevHeld, sizeof(s_rt.releaseMask));
+                    lab::latchButtonsUntilReleased(pads);
                     unpauseIfNeeded(s_rt);
                     if (act == 1)
                     {

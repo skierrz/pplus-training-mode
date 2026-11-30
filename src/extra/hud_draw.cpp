@@ -730,6 +730,10 @@ namespace extra {
     int countInputViewerSlots(const game::FighterRef* refs, int n)
     {
         u8 who = main::settings().display.inputViewer;
+        if (drillPracticeCpuInStandby())
+        {
+            who &= static_cast<u8>(~display::kWhoCpu);
+        }
         if (who == display::kWhoNone)
         {
             return 0;
@@ -808,7 +812,7 @@ namespace extra {
         using namespace ui::layout;
         const main::Settings& s = main::settings();
         int hr = hudInfoRowCount(s.info[0]);
-        int cr = hudInfoRowCount(s.info[1]);
+        int cr = drillPracticeCpuInStandby() ? 0 : hudInfoRowCount(s.info[1]);
         if (hr <= 0 && cr <= 0)
         {
             return 0.0f;
@@ -845,7 +849,12 @@ namespace extra {
             return 0.0f;
         }
         const main::Settings& s = main::settings();
-        int vSlots = ui::layout::inputViewerSlotCount(s.display.inputViewer);
+        u8 who = s.display.inputViewer;
+        if (drillPracticeCpuInStandby())
+        {
+            who &= static_cast<u8>(~display::kWhoCpu);
+        }
+        int vSlots = ui::layout::inputViewerSlotCount(who);
         return viewerColumnBottomFor(vSlots, ui::layout::topBand(), wide, hudTrainingSidebarShown());
     }
 
@@ -855,7 +864,12 @@ namespace extra {
         using namespace ui::layout;
         const main::Settings& s = main::settings();
         Box band = topBand();
-        int vSlots = viewerSlotsOverride >= 0 ? viewerSlotsOverride : inputViewerSlotCount(s.display.inputViewer);
+        u8 who = s.display.inputViewer;
+        if (drillPracticeCpuInStandby())
+        {
+            who &= static_cast<u8>(~display::kWhoCpu);
+        }
+        int vSlots = viewerSlotsOverride >= 0 ? viewerSlotsOverride : inputViewerSlotCount(who);
         bool sidebar = hudTrainingSidebarShown();
         if (kind == kHudCardPsa)
         {
@@ -913,8 +927,14 @@ namespace extra {
         else
         {
             bool training = game::trainingGameMode();
-            int vSlots = training ? inputViewerSlotCount(s.display.inputViewer) : 0;
-            bool hasAdaptive = training && s.cpu.options.control == cpu::kControlLab
+            bool cpuStandby = drillPracticeCpuInStandby();
+            u8 viewerWho = s.display.inputViewer;
+            if (cpuStandby)
+            {
+                viewerWho &= static_cast<u8>(~display::kWhoCpu);
+            }
+            int vSlots = training ? inputViewerSlotCount(viewerWho) : 0;
+            bool hasAdaptive = training && !cpuStandby && s.cpu.options.control == cpu::kControlLab
                                && s.cpu.options.adaptiveMode != cpu::kAdaptiveOff;
             int plateRows = 0;
             if (!vsReadOnly && training)

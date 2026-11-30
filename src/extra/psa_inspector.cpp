@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "extra/di_picker_core.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/psa_inspector_core.h"
@@ -125,6 +126,10 @@ namespace extra {
         bool selectTargetFighter(u8 target, const game::FighterRef* refs, int count, game::FighterRef& out)
         {
             bool wantCpu = (target == main::kPsaCpu);
+            if (wantCpu && drillPracticeCpuInStandby())
+            {
+                return false;
+            }
             for (int p = 0; p < game::kMaxFighters; p++)
             {
                 for (int i = 0; i < count; i++)

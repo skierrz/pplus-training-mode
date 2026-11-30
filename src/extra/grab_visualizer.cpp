@@ -10,6 +10,7 @@
 // Renders capsules/spheres via stock P+ 3.2.1's kBubble (0x80541FA0, gated on
 // 0x805483FF == 1) and rectangular item-pickup areas via GX_LINESTRIP, restoring
 // camera GX state afterward. Zero heap allocation; zero work when disabled.
+#include "extra/drill_practice_driver.h"
 #include "extra/grab_visualizer.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -327,6 +328,7 @@ namespace extra {
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
             int p = refs[i].playerNo;
@@ -334,7 +336,7 @@ namespace extra {
             {
                 continue;
             }
-            bool wanted = grabVizWhoMatches(d.grabVisualizer, refs[i].cpu);
+            bool wanted = !(cpuStandby && refs[i].cpu) && grabVizWhoMatches(d.grabVisualizer, refs[i].cpu);
             collFillFighterSlot(slots[p], refs[i], wanted);
             if (!wanted)
             {

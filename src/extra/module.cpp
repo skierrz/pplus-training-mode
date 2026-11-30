@@ -112,6 +112,7 @@ namespace extra {
         bool modalUp = ui::settingsModalOpen();
         bool drawDrill = !s_vsReadOnly && !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
         bool drawAdap = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen()
+                        && !drillPracticeCpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawScen = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen() && scenarioPresetsWantsDraw(match);

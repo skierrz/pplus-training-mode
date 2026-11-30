@@ -30,6 +30,10 @@ namespace lab {
     void onRender(u32 call, const game::MatchState& match);
     // True while the lab menu is open (other displays hide then).
     bool menuOpen();
+    // Marks currently held buttons on `pads` to stay hidden from fighters (including
+    // P+'s onFighterPad copy) until released, preventing modal-close presses (such as
+    // A on Drill Retry) from leaking into frame 1 of live gameplay.
+    void latchButtonsUntilReleased(const gfPadStatus* pads);
     // True when Frame Advance is active and sideways Wii Remote '-' is bound to
     // Frame Advance or Frame Decrement (gates out sideways - + D-pad chords).
     bool minusBoundToFrameAdvance(const game::MatchState& match);

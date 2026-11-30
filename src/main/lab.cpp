@@ -371,7 +371,7 @@ namespace lab {
     static bool comboShortcutActive()
     {
         const main::ComboTrainerSettings& ct = settings().comboTrainer;
-        return main::extraLoaded() && ct.enabled != 0 && ct.recoveryTrainer == 0;
+        return main::extraLoaded() && ct.enabled != 0 && ct.recoveryTrainer == 0 && !main::extraCpuInStandby();
     }
 
     static bool comboLHeld(const game::MatchState& m)
@@ -691,11 +691,27 @@ namespace lab {
     }
 #pragma dont_inline reset
 
-    // Also called from the extra module (fighter_swap): keep exported.
+    // Also called from the extra module (fighter_swap, drill_hud): keep exported.
 #pragma force_active on
     bool menuOpen()
     {
         return s_net != NULL && s_net->st.open;
+    }
+
+    void latchButtonsUntilReleased(const gfPadStatus* pads)
+    {
+        if (s_net == NULL || pads == NULL)
+        {
+            return;
+        }
+        MatchPadState& st = s_net->st;
+        for (int i = 0; i < kPorts; i++)
+        {
+            if (game::padConnectedInMatch(i, pads[i]))
+            {
+                st.releaseMask[i] |= pads[i].m_buttonsCurrentFrame.bits;
+            }
+        }
     }
 
     void closeMenu()
