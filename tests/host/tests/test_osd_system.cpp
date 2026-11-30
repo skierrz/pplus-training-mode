@@ -341,10 +341,10 @@ TEST(osd_theme, presets_opacity_track_darkening_and_drop_shadow)
         CHECK((dark & 0xFFu) < (rgb & 0xFFu));
 
         osd::ThemeColors tDef = osd::resolveTheme(c, main::kDefaultOsdAlpha);
-        CHECK_EQ((rgb << 8) | 102u, tDef.bodyColor);
+        CHECK_EQ((rgb << 8) | 204u, tDef.bodyColor);
         CHECK_EQ(dark, (tDef.trackColor >> 8) & 0xFFFFFFu);
-        CHECK((tDef.trackColor & 0xFFu) >= 102u);
-        CHECK_EQ(0x00000090u, tDef.shadowColor);
+        CHECK((tDef.trackColor & 0xFFu) >= 204u);
+        CHECK_EQ(0x00000050u, tDef.shadowColor);
     }
 
     // All 11 opacity steps (0%..100%) and always-on 1px drop-shadow whenever < 100%.
@@ -416,7 +416,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_STR("Info Background", themePage.options[3].name);
     CHECK_STR("Info Opacity", themePage.options[4].name);
     CHECK_STR("Colorblind Mode", themePage.options[5].name);
-    CHECK_EQ(static_cast<int>(main::kOsdBgTeal), static_cast<int>(main::settings().osd.bgColor));
+    CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
@@ -446,8 +446,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(1, static_cast<int>(state.depth));
     CHECK_EQ(0, static_cast<int>(state.cursor[ui::pages::P_THEME]));
 
-    // Step Right twice on OSD Background: Teal (0) -> Dark Slate (1) -> Brawl Navy (2).
-    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
+    // Step Right once on OSD Background: Dark Slate (1) -> Brawl Navy (2).
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kOsdBgBrawlNavy), static_cast<int>(main::settings().osd.bgColor));
 
@@ -583,7 +582,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     // Boot clean and verify defaults.
     bootStorage();
     CHECK_EQ(4, static_cast<int>(main::settings().osd.maxMessages));
-    CHECK_EQ(static_cast<int>(main::kOsdBgTeal), static_cast<int>(main::settings().osd.bgColor));
+    CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));
@@ -672,7 +671,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_LOG("storage: notice: Lab settings from an older version: new ones at defaults");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(3, static_cast<int>(main::settings().osd.maxMessages));
-    CHECK_EQ(static_cast<int>(main::kOsdBgTeal), static_cast<int>(main::settings().osd.bgColor));
+    CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgDefault), static_cast<int>(main::settings().osd.infoBgColor));

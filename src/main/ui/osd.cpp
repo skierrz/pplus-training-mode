@@ -24,9 +24,10 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
-// Per-player append-only FIFO OSD stacks rendered with crisp 1px drop-shadow text
-// over a subtle translucent wash and a 3px bottom lifetime countdown bar,
-// easeOutCubic stack glide transitions, and smooth 4-frame fade-out.
+// Per-player OSD stacks using per-ID replace-and-promote with unidirectional
+// lockstep motion (instant in-place slot-0 update; SDI stays append-only FIFO),
+// crisp 1px drop-shadow text over high-contrast dark slate (default 80%),
+// 3px bottom lifetime countdown bar, easeOutCubic glide, and 4-frame fade exit.
 // Placement geometry lives in osd_place.h.
 namespace tm {
 namespace osd {
@@ -44,6 +45,7 @@ namespace osd {
     static const gfx::Rgba kShadow = 0x000000E0u;
 
     static int s_position = kPositionSides;
+    static u32 s_seq = 0;
 
     struct Message {
         bool used;
@@ -54,6 +56,7 @@ namespace osd {
         s16 slot;     // place in the stack, 0 = newest
         s32 born;     // tracker frame
         s32 moved;    // tracker frame the glide to `slot` began
+        u32 seq;      // monotonic post order tie-breaker on same-frame posts
         float from;   // stack place the glide started from (kEnterFrom = below)
         float width[kMaxLines];
         gfx::Rgba color[kMaxLines];
@@ -93,6 +96,7 @@ namespace osd {
 
     void reset()
     {
+        s_seq = 0;
         if (s_messages == NULL)
         {
             return;
@@ -155,7 +159,9 @@ namespace osd {
                 continue;
             }
             int j = n++;
-            while (j > 0 && order[j - 1]->born < m.born)
+            while (j > 0
+                   && (order[j - 1]->born < m.born
+                       || (order[j - 1]->born == m.born && order[j - 1]->seq < m.seq)))
             {
                 order[j] = order[j - 1];
                 j--;
@@ -191,14 +197,17 @@ namespace osd {
         s32 now = game::trackerFrame();
         bool frozen = game::frozen();
         restack(player, now);
-        // Append-only FIFO for discrete events (new card at slot 0 pushes older
-        // cards upward until count reaches maxMessages). Live kIdCombo updates
-        // (white) coalesce in place until finalized (green) so a single combo
-        // never spams duplicate white+green cards.
+        // Per-ID replace-and-promote with unidirectional lockstep motion:
+        //  - kIdSdi stays append-only FIFO so consecutive SDI inputs stack.
+        //  - Every other ID replaces any active card of the same ID:
+        //      * slot 0 -> instant in-place update (zero slide, zero fade).
+        //      * slot k > 0 -> retire old slot k; cards 0..k-1 glide upward +1,
+        //        cards > k stay still, and the new card enters upward at slot 0.
+        bool dedupe = (id != kIdSdi);
+        int replacedSlot = -1;
         Message* oldest = NULL;
         Message* oldestExiting = NULL;
         Message* free = NULL;
-        Message* liveCombo = NULL;
         int count = 0;
         for (int i = 0; i < kPlayers * kPerPlayer; i++)
         {
@@ -218,32 +227,36 @@ namespace osd {
             }
             if (m.player == player)
             {
-                count++;
-                oldest = oldest == NULL || m.born < oldest->born ? &m : oldest;
-                if (id == kIdCombo && m.id == kIdCombo && m.color[0] == kWhite)
+                if (dedupe && m.id == id)
                 {
-                    liveCombo = (liveCombo == NULL || m.born > liveCombo->born) ? &m : liveCombo;
+                    if (replacedSlot < 0 || m.slot < replacedSlot)
+                    {
+                        replacedSlot = m.slot;
+                    }
+                    m.used = false;
+                    free = free == NULL ? &m : free;
+                    continue;
                 }
+                count++;
+                oldest = oldest == NULL || m.born < oldest->born
+                             || (m.born == oldest->born && m.seq < oldest->seq)
+                             ? &m
+                             : oldest;
             }
         }
-        bool inPlace = (liveCombo != NULL);
-        Message* m = liveCombo;
-        if (!inPlace)
+        int limit = main::settings().osd.maxMessages;
+        limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
+        Message* m = free != NULL ? free : oldestExiting;
+        if (count >= limit && oldest != NULL)
         {
-            int limit = main::settings().osd.maxMessages;
-            limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
-            m = free != NULL ? free : oldestExiting;
-            if (count >= limit && oldest != NULL)
+            if (!frozen && m != NULL)
             {
-                if (!frozen && m != NULL)
-                {
-                    // Smoothly evict oldest card over kExitFrames while reusing a free/exiting slot.
-                    oldest->born = now - kLifetime;
-                }
-                else
-                {
-                    m = oldest;
-                }
+                // Smoothly evict oldest card over kExitFrames while reusing a free/exiting slot.
+                oldest->born = now - kLifetime;
+            }
+            else
+            {
+                m = oldest;
             }
         }
         if (m == NULL)
@@ -260,6 +273,7 @@ namespace osd {
         m->player = static_cast<s8>(player);
         m->id = static_cast<s16>(id);
         m->born = now;
+        m->seq = ++s_seq;
         m->measured = 0;
         m->lines = 0;
         const char* p = buf;
@@ -282,24 +296,19 @@ namespace osd {
             }
             p = end + 1;
         }
-        if (!inPlace)
-        {
-            m->slot = -1;
-        }
+        m->slot = -1;
         restack(player, now);
-        if (!inPlace)
+        if (frozen || replacedSlot == 0)
         {
-            if (frozen)
-            {
-                // Stamp settled state so stepping 1-4 frames then unfreezing never rewinds.
-                m->from = static_cast<float>(m->slot);
-                m->moved = now - kGlideFrames;
-            }
-            else
-            {
-                m->from = kEnterFrom;
-                m->moved = now;
-            }
+            // Instant in-place settle for Frame Advance or slot-0 same-ID refresh:
+            // zero slide and zero entrance alpha fade.
+            m->from = static_cast<float>(m->slot);
+            m->moved = now - kGlideFrames;
+        }
+        else
+        {
+            m->from = kEnterFrom;
+            m->moved = now;
         }
 
         TM_LOG("osd: P%d id %d: %s%s%s%s%s\n", player + 1, id, m->text[0], m->lines > 1 ? " | " : "",
@@ -484,7 +493,7 @@ namespace osd {
         float scale = ui::style::scaleForCap(kTextCap);
         const main::Settings& s = main::settings();
         ThemeColors theme;
-        resolveThemeTo(s.size ? s.osd.bgColor : static_cast<u8>(main::kOsdBgTeal),
+        resolveThemeTo(s.size ? s.osd.bgColor : static_cast<u8>(main::kDefaultOsdBgColor),
                        s.size ? s.osd.bgAlpha : static_cast<u8>(main::kDefaultOsdAlpha), theme);
         const main::RecordingSettings& rec = s.recording;
         bool recBar = record::positionsSaved()

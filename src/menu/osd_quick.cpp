@@ -311,7 +311,7 @@ namespace osdQuick {
         out.position = osd::kPositionSides;
         out.advantageTolerance = 1;
         out.maxMessages = 4;
-        out.bgColor = main::kOsdBgTeal;
+        out.bgColor = main::kDefaultOsdBgColor;
         out.bgAlpha = main::kDefaultOsdAlpha;
         out.menuAccent = main::kMenuAccentTeal;
         out.infoBgColor = main::kInfoBgDefault;
