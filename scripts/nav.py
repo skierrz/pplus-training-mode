@@ -520,7 +520,10 @@ def _pick_up_token(emu, character, area):
           lambda: (a := css_area(emu, 0)) is not None and a["target"] == 3
                   and math.hypot(a["x"] - tx, a["y"] - ty) < 2.0)
     emu.press(0, ["A"])
-    emu.wait_for(f"the token on {character} to be picked up", lambda: css_area(emu, area)["held"], 30)
+    try:
+        emu.wait_for(f"the token on {character} to be picked up", lambda: css_area(emu, area)["held"], 30)
+    except Timeout:
+        raise Timeout(f"the token on {character} to be picked up (area={area}, a0={css_area(emu, 0)}, a1={css_area(emu, 1)}, rule={select_rule(emu)})")
 
 
 def _drop_cpu_token(emu, character):
@@ -638,10 +641,10 @@ def choose_on_css(emu, p1, cpu, p1_costume=0):
         pick_characters(emu, None, None, p1_costume)
         return
     if not area["held"]:
-        on = CSS_NAME.get(area["character"])
-        if on is None:
-            raise NavError(f"P1's token on unknown icon {area['character']:#x}")
-        _pick_up_token(emu, on, 0)
+        # B recalls P1's own token straight to P1's hand, which works even when
+        # the CPU token sits on the same icon (e.g. returning from a solo drill).
+        emu.press(0, ["B"])
+        emu.wait_for("P1's token to be recalled", lambda: css_area(emu, 0)["held"], 30)
     pick_characters(emu, p1, cpu, p1_costume)
 
 
