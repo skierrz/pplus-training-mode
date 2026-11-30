@@ -156,6 +156,8 @@ namespace main {
             TM_CLAMP(comboTrainer.recoveryMixup, 0, kRecMixupCount - 1),
             TM_CLAMP(techInvis.mode, 0, kTechInvisCount - 1),
             TM_CLAMP(techInvis.preTechDrift, 0, kPreTechDriftCount - 1),
+            TM_CLAMP(inputViewerOpts.mode, 0, kViewerModeCount - 1),
+            TM_CLAMP(inputViewerOpts.labels, 0, 1),
         };
 #undef TM_CLAMP
         u8* raw = reinterpret_cast<u8*>(&s);

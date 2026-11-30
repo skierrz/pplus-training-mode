@@ -642,6 +642,19 @@ namespace main {
         DrillOsdSlot slots[kDrillOsdSlotCount]; // 224 B (<= 255 B u8 AreaDef limit)
     };
 
+    // Input Viewer options (Area 19, appended with zero existing offset shifts).
+    enum InputViewerMode {
+        kViewerModeActions = 0, // Post-remapping fighter actions on canonical GCC
+        kViewerModeRawPad,      // Literal physical polled pad and native layout
+        kViewerModeCount
+    };
+
+    struct InputViewerSettings {
+        u8 mode;   // InputViewerMode (0 Actions, 1 Raw Pad)
+        u8 labels; // 0 Off (shapes and colors only), 1 On (button letters)
+        u8 reserved[6];
+    };
+
     struct Settings {
         u32 magic;   // kSettingsMagic
         u16 version; // kSettingsVersion
@@ -662,6 +675,7 @@ namespace main {
         FighterMechanicsSettings fighterMechanics;
         OsdPresetsSettings osdPresets;
         DrillOsdSettings drillOsds;
+        InputViewerSettings inputViewerOpts;
     };
     TM_STATIC_ASSERT(sizeof(CharacterRngSettings) == 4, tm_character_rng_settings_size);
     TM_STATIC_ASSERT(sizeof(StageOptionsSettings) == 16, tm_stage_options_settings_size);
@@ -670,6 +684,7 @@ namespace main {
     TM_STATIC_ASSERT(sizeof(OsdPresetsSettings) == 16, tm_osd_presets_settings_size);
     TM_STATIC_ASSERT(sizeof(DrillOsdSlot) == 8, tm_drill_osd_slot_size);
     TM_STATIC_ASSERT(sizeof(DrillOsdSettings) == 224, tm_drill_osd_settings_size);
+    TM_STATIC_ASSERT(sizeof(InputViewerSettings) == 8, tm_input_viewer_settings_size);
 
     TM_STATIC_ASSERT(sizeof(GeneralSettings) == 16, tm_general_settings_size);
     TM_STATIC_ASSERT(sizeof(ControlSettings) == 16, tm_control_settings_size);
@@ -738,7 +753,10 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.techSparkleStyle) == 476, tm_settings_sparkle_style_at_476);
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
-    TM_STATIC_ASSERT(sizeof(Settings) == 704, tm_settings_size_unchanged);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);
+    TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.labels) == 705, tm_settings_input_viewer_labels_at_705);
+    TM_STATIC_ASSERT(sizeof(Settings) == 712, tm_settings_size_unchanged);
 
     // Lab Menu Button's default: Start in the match opens the menu (0 keeps it
     // inside Training's pause, where Z opens it).
