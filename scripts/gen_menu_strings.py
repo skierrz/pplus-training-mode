@@ -50,24 +50,8 @@ def _unescape_c_str(raw: str) -> str:
 
 
 def _strip_disabled_boot_blocks(src: str) -> str:
-    """Drop #if TM_BOOT_CANCEL_ENDURANCE / #if TM_BOOT_EXTRA_CHALLENGES blocks (default 0)."""
-    out = []
-    skip_depth = 0
-    for line in src.splitlines(keepends=True):
-        s = line.strip()
-        if skip_depth > 0:
-            if s.startswith("#if"):
-                skip_depth += 1
-            elif s.startswith("#endif"):
-                skip_depth -= 1
-            continue
-        if re.match(r"^#if\s+(?:TM_BOOT_CANCEL_ENDURANCE|TM_BOOT_EXTRA_CHALLENGES)\b", s):
-            skip_depth = 1
-            continue
-        out.append(line)
-    if skip_depth != 0:
-        raise ValueError("Unbalanced #if block while stripping disabled boot drills")
-    return "".join(out)
+    """Keep all TM_STAGE4C boot challenge blocks (both flags default to TM_STAGE4C = 1)."""
+    return src
 
 
 def _strip_line_comments(text: str) -> str:

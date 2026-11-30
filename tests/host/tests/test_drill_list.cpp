@@ -1779,10 +1779,12 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     CHECK(canvasDrew("Personal Best"));
     CHECK(canvasDrew("1250"));
 
-    static const u8 kExpectedMinigames[3] = {
-        drills::kDrillComboBreakRush, drills::kDrillHoverFloat, drills::kDrillSnakeRecovery
+    static const u8 kExpectedMinigames[8] = {
+        drills::kDrillComboBreakRush, drills::kDrillHoverFloat, drills::kDrillSnakeRecovery,
+        drills::kDrillCancelSprint,   drills::kDrillFlowCourse, drills::kDrillReactionLab,
+        drills::kDrillTechchaseEscape, drills::kDrillRecoverySweetspot
     };
-    for (int r = 0; r < 3; r++)
+    for (int r = 0; r < 8; r++)
     {
         if (r > 0)
         {
@@ -1812,6 +1814,13 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
             CHECK(canvasDrew("Snake Only"));
             CHECK(canvasDrew("4"));
         }
+        if (r == 7)
+        {
+            host::canvas::clear();
+            menu::list::onRender(0);
+            CHECK(canvasDrew("Universal Recovery Sweetspot"));
+            CHECK(canvasDrew("3D Ledge Guides"));
+        }
         setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         CHECK_EQ(static_cast<int>(kExpectedMinigames[r]), static_cast<int>(menu::session().drill));
@@ -1821,9 +1830,9 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
 
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("SNAKE C4 RECOVERY"));
+    CHECK(canvasDrew("RECOVERY SWEETSPOT"));
 
-    // Verify Minigames & Tech clamps at row 2 (3 default rows; extra challenges gated out).
+    // Verify Minigames & Tech clamps at row 7 (8 rows including all 5 Stage 4C challenges).
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);
@@ -1831,7 +1840,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     host::log::clear();
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
-    CHECK(!host::log::contains("drills: row 3 "));
+    CHECK(!host::log::contains("drills: row 8 "));
     menu::list::detach();
 }
 

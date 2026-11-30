@@ -262,7 +262,7 @@ class Runner:
             "All Modes": r"(?:Training Lab|Combo Lab|Techchase|Edgeguard|Shield Pressure|L-Cancel|Wavedash|Ledgedash|Powershield|Break the Targets!)",
             "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|Multi-Hit SDI|CC / ASDI-Down)",
             "Tech Practice": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield|RAR|DACUS|B-Reverse)",
-            "Minigames & Tech": r"(?:Break the Targets!|Float / Hover|Snake C4 Recovery)",
+            "Minigames & Tech": r"(?:Break the Targets!|Float / Hover|Snake C4 Recovery|Cancel Practice|Movement Flow|Situational Reaction|Universal Techchase|Universal Recovery)",
         }
         pat = page_patterns.get(page_name, "")
         already = (pages and pages[-1].strip() == page_name) or (
