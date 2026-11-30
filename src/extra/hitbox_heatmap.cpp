@@ -7,6 +7,7 @@
 // Heaps::Network on attach/detach, and renders capsules/spheres during
 // display::render3d() via stock P+ 3.2.1's resident kBubble (0x80541FA0,
 // gated on 0x805483FF == 1), restoring the camera GX state afterward.
+#include "extra/drill_practice_driver.h"
 #include "extra/hitbox_heatmap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -281,6 +282,7 @@ namespace extra {
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
             int p = refs[i].playerNo;
@@ -289,7 +291,8 @@ namespace extra {
                 continue;
             }
             CollFighterSlot& info = slots[p];
-            collFillFighterSlot(info, refs[i], whoMatches(d.heatmap, refs[i].cpu));
+            bool wanted = !(cpuStandby && refs[i].cpu) && whoMatches(d.heatmap, refs[i].cpu);
+            collFillFighterSlot(info, refs[i], wanted);
             s_net->playerWanted[p] = info.wanted;
 
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);

@@ -420,11 +420,16 @@ namespace display {
             return;
         }
         debugDrawBegin();
+        bool cpuStandby = main::extraCpuInStandby();
         if (d.envCollision)
         {
             drawStageCollision();
             for (int i = 0; i < n; i++)
             {
+                if (cpuStandby && cpuPlayer(refs[i]))
+                {
+                    continue;
+                }
                 drawEcb(refs[i].fighter);
                 if (refs[i].partner != NULL)
                 {
@@ -435,6 +440,10 @@ namespace display {
         for (int i = 0; i < n; i++)
         {
             bool cpu = cpuPlayer(refs[i]);
+            if (cpuStandby && cpu)
+            {
+                continue;
+            }
             if (boxesFor(refs[i].fighter, d.hitboxes, cpu))
             {
                 drawBoxes(refs[i].fighter);
@@ -489,11 +498,17 @@ namespace display {
     {
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = main::extraCpuInStandby();
         u8 hidden = 0;
         for (int i = 0; i < n; i++)
         {
+            bool cpu = cpuPlayer(refs[i]);
+            if (cpuStandby && cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
-            if (p >= 0 && p < 8 && !shows(settings().display.models, cpuPlayer(refs[i])))
+            if (p >= 0 && p < 8 && !shows(settings().display.models, cpu))
             {
                 hidden |= static_cast<u8>(1 << p);
             }

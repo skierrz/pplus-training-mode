@@ -9,6 +9,7 @@
 #include <so/so_module_accesser.h>
 #include <string.h>
 
+#include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/input_viewer_core.h"
 #include "extra/net_alloc.h"
@@ -975,6 +976,10 @@ namespace extra {
         dbg.cardsDrawn = 0;
 #endif
         u8 who = main::settings().display.inputViewer;
+        if (drillPracticeCpuInStandby())
+        {
+            who &= static_cast<u8>(~display::kWhoCpu);
+        }
         if (!match.running || match.paused || menuOpen || who == display::kWhoNone)
         {
             return;

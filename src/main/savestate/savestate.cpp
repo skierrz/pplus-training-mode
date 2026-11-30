@@ -34,6 +34,7 @@
 #include "main/settings.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd.h"
+#include "main/ui/settings_modal.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
@@ -614,11 +615,11 @@ namespace savestate {
     // ---- input -------------------------------------------------------------
 
     // D-pad directions bound to Load State and Save State (none while the lab
-    // menu is open, since the D-pad navigates the menu).
+    // menu or a blocking modal is open, since the D-pad navigates the modal).
     u32 boundBits()
     {
         u32 bits = 0;
-        if (lab::menuOpen())
+        if (lab::menuOpen() || ui::settingsModalOpen() || (main::extraDrill(0u, NULL) & 2u) != 0u)
         {
             return 0;
         }

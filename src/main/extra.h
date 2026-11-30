@@ -334,7 +334,18 @@ namespace main {
     // Overhead 3D Timing Helper Meter (extra/timing_meter.h).
     void extraTimingMeterDraw(const game::MatchState& match);
     // Native Skill Drill HUD & End-Screen Modal (extra/drill_hud.h).
+    // Status query bits (pads == NULL):
+    //   bit 0 (1u): top drill/scenario HUD active
+    //   bit 1 (2u): drill end-screen modal open
+    //   bit 2 (4u): drill claims D-Pad Left/Right
+    //   bit 3 (8u): 3D drill/target guides active
+    //   bit 4 (16u): drill claims D-Pad Down
+    //   bit 5 (32u): CPU fighter is parked in Solo Standby (hidden offstage)
     u32 extraDrill(u32 phase, gfPadStatus* pads);
+    inline bool extraCpuInStandby()
+    {
+        return (extraDrill(0u, NULL) & 32u) != 0u;
+    }
     // TopLeft/TopRight OSD start Y stepped below active extra overlays (0 when extra absent).
     float extraOsdTopStartY(bool isTopRight);
     // In-match Credits modal single-entrypoint dispatch (0 when extra absent).
