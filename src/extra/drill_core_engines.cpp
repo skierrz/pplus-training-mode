@@ -279,7 +279,7 @@ namespace extra {
         freeNetPtr(s_net);
     }
 
-    void coreDrillEnginesSavestateReset()
+    void coreDrillEnginesRepReset()
     {
         if (s_net == NULL)
         {
@@ -289,6 +289,15 @@ namespace extra {
         {
             resetSlotTransient(s_net->slots[i]);
         }
+    }
+
+    void coreDrillEnginesSavestateReset()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        coreDrillEnginesRepReset();
         resetOsdState(*s_net);
 #if TM_TEST_TELEMETRY
         s_net->debug.savestateResets++;
