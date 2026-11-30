@@ -2353,11 +2353,60 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     CHECK(slot1Age0Top < slot0RestTop - 10.0f);
     CHECK(slot1RestTop == ui::style::snapPx(slot1RestTop));
 
-    // 3. Pure append-only FIFO: posting the same id again appends a new card at slot 0,
-    //    pushing older cards smoothly upward without overwriting or jumping slots.
-    host::fakes::setTrackerFrame(118);
-    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "Third\nCard") != NULL);
+    // 3. Per-ID replace-and-promote with unidirectional lockstep motion:
+    //    - Replacing slot 0 updates instantly in place (0 slide, 0 alpha fade, slots >= 1 untouched).
+    //    - Promoting slot k > 0 retires old slot k, glides 0..k-1 upward +1, keeps > k still,
+    //      and enters the new card upward from below (never crossing downward through other cards).
+    osd_real::reset();
+    host::fakes::setTrackerFrame(100);
+    REQUIRE(osd_real::post(0, osd_real::kIdFastfall, osd_real::kWhite, "Top\nCard") != NULL);
+    host::fakes::setTrackerFrame(105);
+    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "Old\nWave") != NULL);
+    host::fakes::setTrackerFrame(110);
+    REQUIRE(osd_real::post(0, osd_real::kIdLCancel, osd_real::kWhite, "Mid\nLC") != NULL);
+    // Settled stack: slot 0 = Mid LC, slot 1 = Old Wave, slot 2 = Top Card.
+    host::fakes::setTrackerFrame(120);
+    canvas::clear();
+    osd_real::draw();
+    const canvas::Run* topBefore = runOf("Top");
+    const canvas::Run* midBefore = runOf("Mid");
+    REQUIRE(topBefore != NULL && midBefore != NULL);
+    float topYBefore = topBefore->y;
+    float midYBefore = midBefore->y;
+
+    // 3a. Replace slot 0 (kIdLCancel) -> instant in-place update, full alpha on frame 0,
+    //     zero motion on slot 0 or higher slots.
+    REQUIRE(osd_real::post(0, osd_real::kIdLCancel, osd_real::kWhite, "Fresh\nLC") != NULL);
+    canvas::clear();
+    osd_real::draw();
+    const canvas::Run* freshLc = runOf("Fresh");
+    const canvas::Run* topAfterSlot0 = runOf("Top");
+    REQUIRE(freshLc != NULL && topAfterSlot0 != NULL);
+    CHECK(runOf("Mid") == NULL);
+    CHECK(fabsf(freshLc->y - midYBefore) <= 0.01f);
+    CHECK_EQ(0xFFu, freshLc->color & 0xFFu);
+    CHECK(fabsf(topAfterSlot0->y - topYBefore) <= 0.01f);
+
+    // 3b. Promote slot 1 (kIdWavedash) -> old slot 1 retires, slot 0 (Fresh LC) glides UPWARD
+    //     into slot 1, slot 2 (Top Card) stays COMPLETELY STILL, new Wave enters UPWARD at slot 0.
     host::fakes::setTrackerFrame(125);
+    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "New\nWave") != NULL);
+    // Mid-glide (frame 2 of 7): slot 1 is still moving upward, slot 0 emerges cleanly below it.
+    host::fakes::setTrackerFrame(127);
+    canvas::clear();
+    osd_real::draw();
+    const canvas::Run* newWaveMid = runOf("New");
+    const canvas::Run* lcGliding = runOf("Fresh");
+    const canvas::Run* topStill = runOf("Top");
+    REQUIRE(newWaveMid != NULL && lcGliding != NULL && topStill != NULL);
+    CHECK(runOf("Old") == NULL);
+    // Slot 2 (Top Card) did not budge by even 0.01 px.
+    CHECK(fabsf(topStill->y - topYBefore) <= 0.01f);
+    // Slot 0 (Fresh LC) is gliding upward (smaller y than midYBefore) and stays strictly above New Wave.
+    CHECK(lcGliding->y < midYBefore - 1.0f);
+    CHECK(newWaveMid->y > lcGliding->y + 10.0f);
+    // Once settled, exactly 3 cards remain: slot 0 = New Wave, slot 1 = Fresh LC, slot 2 = Top Card.
+    host::fakes::setTrackerFrame(135);
     canvas::clear();
     osd_real::draw();
     int fullBodies = 0;
@@ -2369,9 +2418,22 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
         }
     }
     CHECK_EQ(3, fullBodies);
-    CHECK(runOf("Wavedash") != NULL);
-    CHECK(runOf("Second") != NULL);
-    CHECK(runOf("Third") != NULL);
+    CHECK(runOf("New") != NULL);
+    CHECK(runOf("Fresh") != NULL);
+    CHECK(runOf("Top") != NULL);
+    CHECK(runOf("Old") == NULL);
+
+    // 3c. kIdSdi stays append-only FIFO: consecutive SDI cards stack without overwriting.
+    osd_real::reset();
+    host::fakes::setTrackerFrame(150);
+    REQUIRE(osd_real::post(0, osd_real::kIdSdi, osd_real::kGreen, "SDI\n1/1 Shifts") != NULL);
+    host::fakes::setTrackerFrame(155);
+    REQUIRE(osd_real::post(0, osd_real::kIdSdi, osd_real::kGreen, "SDI\n2/2 Shifts") != NULL);
+    host::fakes::setTrackerFrame(165);
+    canvas::clear();
+    osd_real::draw();
+    CHECK(runOf("1/1 Shifts") != NULL);
+    CHECK(runOf("2/2 Shifts") != NULL);
 
     // 4. 4f alpha + gentle slide exit renders across all 4 frames (f=0..3) with monotonically
     //    decreasing alpha, preserves scaleY, and clears cleanly on f=4.
@@ -2406,40 +2468,34 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     CHECK(!osd_real::visible());
     osd_real::reset();
 
-    // 5. Live kIdCombo updates (white) coalesce in place until finalized (green);
-    //    a subsequent combo then starts a fresh card without overwriting the finished one.
+    // 5. kIdCombo updates cleanly with the same replace-and-promote rule:
+    //    - Live white updates and final green replace slot 0 instantly in place.
+    //    - If another OSD fires between hits (pushing Combo to slot 1), the next hit promotes
+    //      unidirectionally (Combo enters upward at slot 0, other OSD glides upward 0 -> 1) without crossing.
     host::fakes::setTrackerFrame(400);
     osd_real::Message* c1 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n2 Hits (8%%)");
     REQUIRE(c1 != NULL);
     host::fakes::setTrackerFrame(410);
     osd_real::Message* c2 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n3 Hits (14%%)");
-    CHECK(c2 == c1);
-    host::fakes::setTrackerFrame(420);
-    osd_real::Message* c3 = osd_real::post(0, osd_real::kIdCombo, osd_real::kGreen, "Combo\n3 Hits (14%%)");
-    CHECK(c3 == c1);
-    host::fakes::setTrackerFrame(430);
+    REQUIRE(c2 != NULL);
+    host::fakes::setTrackerFrame(415);
+    REQUIRE(osd_real::post(0, osd_real::kIdLCancel, osd_real::kWhite, "Between\nHits") != NULL);
+    host::fakes::setTrackerFrame(425);
     canvas::clear();
     osd_real::draw();
-    int comboBodies = 0;
-    for (int i = 0; i < canvas::rects(); i++)
-    {
-        if (canvas::rect(i).height > 40.0f)
-        {
-            comboBodies++;
-        }
-    }
-    CHECK_EQ(1, comboBodies);
-    CHECK(runOf("3 Hits (14%)") != NULL);
-    CHECK(runOf("2 Hits (8%)") == NULL);
-    // Starting a second combo appends a new card while preserving the green finished card.
-    host::fakes::setTrackerFrame(440);
-    osd_real::Message* c4 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n2 Hits (11%%)");
-    REQUIRE(c4 != NULL);
-    CHECK(c4 != c1);
-    host::fakes::setTrackerFrame(450);
+    const canvas::Run* betweenBefore = runOf("Between");
+    REQUIRE(betweenBefore != NULL);
+    float betweenY = betweenBefore->y;
+    // Final green Combo promotes cleanly from slot 1 -> slot 0 while Between glides upward 0 -> 1.
+    REQUIRE(osd_real::post(0, osd_real::kIdCombo, osd_real::kGreen, "Combo\n4 Hits (21%%)") != NULL);
+    host::fakes::setTrackerFrame(427);
     canvas::clear();
     osd_real::draw();
-    CHECK(runOf("3 Hits (14%)") != NULL);
-    CHECK(runOf("2 Hits (11%)") != NULL);
+    const canvas::Run* comboFinal = runOf("4 Hits (21%)");
+    const canvas::Run* betweenGliding = runOf("Between");
+    REQUIRE(comboFinal != NULL && betweenGliding != NULL);
+    CHECK(runOf("3 Hits (14%)") == NULL);
+    CHECK(betweenGliding->y < betweenY - 1.0f);
+    CHECK(comboFinal->y > betweenGliding->y + 10.0f);
     osd_real::reset();
 }
