@@ -842,7 +842,7 @@ class BreakTargetsRunner:
         lab.open_menu()
         lab.main_to(LT.MAIN_SCENARIOS)
         lab.tap(["A"])
-        lab.down(1)
+        lab.down(2)
         lab.tap(stick=LT.RIGHT)
         lab.close_menu()
         e.advance(10)
