@@ -16,6 +16,7 @@
 #include "extra/net_alloc.h"
 #include "extra/ui_assets_core.h"
 #include "main/gfx/draw.h"
+#include "main/gfx/text.h"
 #include "main/ui/menu.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
@@ -24,7 +25,6 @@
 #include "shared/ui_icons.h"
 
 // Native Brawl / Project+ UI button emblem and MEM2 stock-icon renderer.
-// Draws zero text of its own (only shapes and resident CI8/CI4 textures).
 namespace tm {
 namespace extra {
     namespace {
@@ -231,15 +231,17 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        // Clean Brawl Lab card frame: crisp outer border + subtle 4-sided port-tinted
-        // inner frame + calm dark charcoal gradient (zero top color bar or top sheen).
+        // Clean Brawl Lab card frame: crisp obsidian outer border + clear port-colored
+        // 4-sided frame + subtle inner dark lip + calm dark charcoal gradient.
         void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameCol)
         {
             float px2 = ui::style::w(2.0f);
-            gfx::fillRect(x, y, tw, th, 0x05080DF0u);
+            float px1 = ui::style::w(1.0f);
+            gfx::fillRect(x, y, tw, th, 0x05080DF8u);
             gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameCol);
-            gfx::fillGradV(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, ui::style::kLabCardTop,
-                           ui::style::kLabCardBot);
+            gfx::fillRect(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, 0x05080DF0u);
+            gfx::fillGradV(x + 2.0f * px2 + px1, y + 5.0f, tw - 4.0f * px2 - 2.0f * px1, th - 10.0f,
+                           ui::style::kLabCardTop, ui::style::kLabCardBot);
         }
     }
 
@@ -318,8 +320,9 @@ namespace extra {
         float cardX[2] = {ui::style::cx(paneCenter - gap * 0.5f - tileW), ui::style::cx(paneCenter + gap * 0.5f)};
         float tw = ui::style::w(tileW);
 
-        // 1. Batched geometric chrome: framed P1/CPU cards and center diamond divider.
-        static const gfx::Rgba kFrameCol[2] = {0x96383CE0u, 0x3A6890E0u};
+        // 1. Batched geometric chrome: clear P1 crimson & CPU cobalt framed cards
+        //    (mystery center diamond removed in favor of honest Smash VS mark).
+        static const gfx::Rgba kFrameCol[2] = {0xE03E46FFu, 0x3E96ECFFu};
         for (int s = 0; s < 2; s++)
         {
             drawStockCard(cardX[s], topY, tw, tileH, kFrameCol[s]);
@@ -327,20 +330,11 @@ namespace extra {
 
         float midX = ui::style::cx(paneCenter);
         float midY = topY + tileH * 0.5f;
-        float diaRx = ui::style::w(6.0f);
-        float wingW = ui::style::w(7.0f);
-        float wingGap = ui::style::w(3.0f);
-        gfx::fillRect(midX - diaRx - wingGap - wingW, midY - 1.0f, wingW, 2.0f, 0x3A5868CC);
-        gfx::fillRect(midX + diaRx + wingGap, midY - 1.0f, wingW, 2.0f, 0x3A5868CC);
-        static const float kDiaR[2] = {6.0f, 3.5f};
-        static const gfx::Rgba kDiaCol[2][2] = {{0x2A4656FF, 0x162A36FF}, {ui::style::kHudGold, 0xC89E00FF}};
-        for (int d = 0; d < 2; d++)
-        {
-            float rx = ui::style::w(kDiaR[d]);
-            float ry = kDiaR[d];
-            gfx::fillTri(midX, midY - ry, midX + rx, midY, midX - rx, midY, kDiaCol[d][0]);
-            gfx::fillTri(midX, midY + ry, midX - rx, midY, midX + rx, midY, kDiaCol[d][1]);
-        }
+        const float vsCap = 11.5f;
+        float vsSc = ui::style::displayScaleForCap(vsCap);
+        float vsW = gfx::displayTextWidth("VS", vsSc);
+        float vsY = ui::style::displayYForCap(midY - vsCap * 0.5f, vsSc);
+        gfx::displayText(midX - vsW * 0.5f, vsY, "VS", 0xE6F0F8FFu, 0x8FA4B8FFu, vsSc, vsSc, 1.25f, 0x05080DF0u);
 
         // 2. Live 32x32 stock icons from permanent MEM2 StockFaceTex.brres (GX_NEAR).
         BrresView stockView;

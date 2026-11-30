@@ -113,6 +113,7 @@ namespace extra {
 
             void flush(float xs) const
             {
+                (void)xs;
                 for (int i = 0; i < count; i++)
                 {
                     const QueuedLabel& q = items[i];
@@ -120,10 +121,6 @@ namespace extra {
                     float tw = gfx::textWidth(q.text, sc);
                     float dx = q.cx - tw * 0.5f;
                     float dy = ui::style::textYForCap(q.cy - q.cap * 0.5f, sc);
-                    if (q.shadow)
-                    {
-                        gfx::text(dx + 0.7f * xs, dy + 0.8f, q.text, 0x000000D4u, sc, sc);
-                    }
                     gfx::text(dx, dy, q.text, q.col, sc, sc);
                 }
             }
@@ -354,7 +351,7 @@ namespace extra {
                            float capSize, LabelBatch& labels)
         {
             float rx = r * xs;
-            const float rim = (r >= 7.5f) ? 1.45f : 1.35f;
+            const float rim = (r >= 7.5f) ? 1.35f : 1.2f;
             const float halo = 1.0f;
             drawPolyRing(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, 24, kColHalo);
             if (pressed)
@@ -513,7 +510,7 @@ namespace extra {
         void drawBeanBtn(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, gfx::Rgba col,
                          bool pressed, const char* label, float capSize, LabelBatch& labels)
         {
-            const float rim = 1.3f;
+            const float rim = 1.15f;
             const float halo = 1.0f;
             drawBeanRing(acx, acy, arcR, halfT + halo, halfT - 0.3f, xs, idx0, idx1, kColHalo);
             if (pressed)
@@ -534,8 +531,7 @@ namespace extra {
                 unitPoint72(m1, c1, s1);
                 float mc = 0.5f * (c0 + c1);
                 float ms = 0.5f * (s0 + s1);
-                float lr = arcR - 0.55f;
-                labels.push(acx + lr * mc * xs, acy - lr * ms, label, capSize, pressed ? kColCutout : col,
+                labels.push(acx + arcR * mc * xs, acy - arcR * ms, label, capSize, pressed ? kColCutout : col,
                             !pressed);
             }
         }
@@ -546,14 +542,13 @@ namespace extra {
         {
             float x = cx - w * 0.5f;
             float y = cy - h * 0.5f;
-            const float rim = (h <= 9.5f) ? 1.25f : 1.35f;
+            const float rim = (h <= 9.5f) ? 1.15f : 1.3f;
             const float halo = 0.95f;
-            float ly = (h <= 8.5f) ? (cy - 0.35f) : cy;
             drawStadiumRing(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f, kColHalo);
             if (pressed)
             {
                 fillStadium(x, y, w, h, xs, col);
-                labels.push(cx, ly, label, capSize, kColCutout, false);
+                labels.push(cx, cy, label, capSize, kColCutout, false);
             }
             else
             {
@@ -561,7 +556,7 @@ namespace extra {
                 float iy = rim - 0.2f;
                 fillStadium(x + ix, y + iy, w - 2.0f * ix, h - 2.0f * iy, xs, kColInterior);
                 drawStadiumRing(x, y, w, h, xs, rim, col);
-                labels.push(cx, ly, label, capSize, col, true);
+                labels.push(cx, cy, label, capSize, col, true);
             }
         }
 
@@ -777,40 +772,41 @@ namespace extra {
             LabelBatch labels;
             labels.clear();
 
-            // Shoulder rail (v=2.0..9.4): L flush over Control Stick, center wing for
-            // P1/CPU dual tag, R + straight purple Z pill paired over the right shoulder.
-            drawTriggerBar(x + 3.0f * xs, y + 2.0f, 30.0f * xs, 7.4f, xs, pad.lTrig,
+            // Shoulder rail: L centered cleanly over Control Stick, P1/CPU dual tag in
+            // the center bridge, R + straight purple Z pill paired over the right shoulder.
+            drawTriggerBar(x + 2.5f * xs, y + 1.8f, 29.5f * xs, 7.6f, xs, pad.lTrig,
                            (pad.buttons & game::kPadL) != 0, false);
-            drawTriggerBar(x + 58.0f * xs, y + 2.0f, 30.0f * xs, 7.4f, xs, pad.rTrig,
+            drawTriggerBar(x + 58.0f * xs, y + 1.8f, 29.5f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true);
-            drawStadiumBtn(x + 103.5f * xs, y + 5.7f, 21.0f * xs, 7.4f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.5f, labels);
+            drawStadiumBtn(x + 103.5f * xs, y + 5.6f, 21.0f * xs, 7.8f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.2f, labels);
 
-            // Real GCC stick & D-Pad rhythm: taller Control Stick left, D-Pad tucked in
-            // its lower-right pocket, C-Stick slightly lower center-right. Start omitted.
-            drawStickGate(x + 18.0f * xs, y + 31.5f, 14.8f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
-                          kColStemWhite, 3.7f);
-            drawStickGate(x + 57.5f * xs, y + 36.5f, 10.8f, xs, 8, pad.cx, pad.cy, kColYellowC, kColYellowC,
-                          kColStemYellow, 3.0f);
-            drawDpadCross(x + 37.5f * xs, y + 44.5f, 5.3f, 3.2f, xs, pad.buttons);
+            // Real OEM GCC vertical tiers: Control Stick + A on upper tier, D-Pad + C-Stick
+            // symmetrically on lower tier. Start omitted so the layout breathes.
+            drawStickGate(x + 17.2f * xs, y + 31.5f, 14.2f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 3.55f);
+            drawStickGate(x + 56.5f * xs, y + 42.5f, 10.2f, xs, 8, pad.cx, pad.cy, kColYellowC, kColYellowC,
+                          kColStemYellow, 2.85f);
+            drawDpadCross(x + 35.5f * xs, y + 44.5f, 5.2f, 3.1f, xs, pad.buttons);
 
-            // Real GCC face-cluster ratios & uniform ~4u radial breathing air around A:
-            // Y centered at 107.5 deg (top-left), X at 12.5 deg (right), B at 204 deg (8 o'clock).
-            float ax = x + 94.5f * xs;
-            float ay = y + 36.0f;
-            drawBeanBtn(ax, ay, 16.3f, 3.75f, xs, 18, 25, kColWhite, (pad.buttons & game::kPadY) != 0,
-                        showLabels ? "Y" : NULL, 4.5f, labels);
-            drawBeanBtn(ax, ay, 16.3f, 3.75f, xs, -1, 6, kColWhite, (pad.buttons & game::kPadX) != 0,
-                        showLabels ? "X" : NULL, 4.5f, labels);
-            drawCircleBtn(ax, ay, 8.1f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
-                          showLabels ? "A" : NULL, 7.4f, labels);
-            drawCircleBtn(x + 79.0f * xs, y + 42.8f, 5.0f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
-                          showLabels ? "B" : NULL, 4.8f, labels);
+            // Real OEM GCC center-to-center face cluster ratios anchored at A (rA=8.4):
+            // 30-deg concentric kidney beans Y (90..120 deg, mid 105) & X (-5..25 deg, mid 10)
+            // at arcR = 1.95*rA (16.4), B at 2.18*rA (18.35) @ 206.9 deg with rB = 0.63*rA (5.3).
+            float ax = x + 95.0f * xs;
+            float ay = y + 35.0f;
+            drawBeanBtn(ax, ay, 16.4f, 3.8f, xs, 18, 24, kColWhite, (pad.buttons & game::kPadY) != 0,
+                        showLabels ? "Y" : NULL, 4.2f, labels);
+            drawBeanBtn(ax, ay, 16.4f, 3.8f, xs, -1, 5, kColWhite, (pad.buttons & game::kPadX) != 0,
+                        showLabels ? "X" : NULL, 4.2f, labels);
+            drawCircleBtn(ax, ay, 8.4f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
+                          showLabels ? "A" : NULL, 6.8f, labels);
+            drawCircleBtn(x + 78.6f * xs, y + 43.3f, 5.3f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
+                          showLabels ? "B" : NULL, 4.5f, labels);
 
             labels.flush(xs);
             if (showTag)
             {
-                drawDualTag(x + 45.5f * xs, y + 1.6f, playerNo, cpu);
+                drawDualTag(x + 45.0f * xs, y + 1.6f, playerNo, cpu);
             }
         }
 
