@@ -230,8 +230,6 @@ namespace style {
     // ---- Shared semantic HUD scrim and feedback tokens (live match + extra overlays) ----
     // Subtle P+-native airy transparency (~42% wash) paired with 4-way outlined text.
     static const gfx::Rgba kSmokedPlateBg = 0x0D131C6Cu;
-    static const gfx::Rgba kSmokedPlateEdge = 0x05080DE8u;
-    static const gfx::Rgba kSmokedPlateSheen = 0xFFFFFF22u;
     static const gfx::Rgba kSmokedDivider = 0xFFFFFF38u;
     static const gfx::Rgba kHudPlateAlphaBg = 0x1117206Cu;
     static const gfx::Rgba kHudOutlineEdge = 0x04070CE8u;
@@ -463,13 +461,6 @@ namespace style {
     // Sculpted glossy rounded-pill GX button emblem (black rim + dome + specular).
     // When width <= height * xScale(), fillStadium renders a true circular dome.
     void drawGlossyPillBadge(float x, float y, float width, float height, gfx::Rgba topCol, gfx::Rgba botCol);
-
-    // Sculpted glossy circular GX button emblem (black rim + dome + specular).
-    inline void drawGlossyRoundBadge(float cxPos, float cyPos, float radius, gfx::Rgba topCol, gfx::Rgba botCol)
-    {
-        float rx = radius * gfx::xScale();
-        drawGlossyPillBadge(cxPos - rx, cyPos - radius, 2.0f * rx, 2.0f * radius, topCol, botCol);
-    }
 
     // Flags for drawFooterBadge.
     enum FooterBadgeFlags {

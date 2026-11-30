@@ -676,28 +676,6 @@ namespace gfx {
     }
 #endif
 
-    void textRight(int slot, float right, float y, const char* str, Rgba color, float scale)
-    {
-        float* widths = widthSlots();
-        if (widths == NULL || slot < 0 || slot >= kTextSlots)
-        {
-            return;
-        }
-        float x = right - widths[slot];
-        widths[slot] = text(x, y, str, color, scale) - x;
-    }
-
-    void textCentered(int slot, float centre, float y, const char* str, Rgba color, float scale)
-    {
-        float* widths = widthSlots();
-        if (widths == NULL || slot < 0 || slot >= kTextSlots)
-        {
-            return;
-        }
-        float x = centre - widths[slot] * 0.5f;
-        widths[slot] = text(x, y, str, color, scale) - x;
-    }
-
     void textBox(int slot, float x, float y, const char* str, Rgba color, Rgba box, float scale, bool centre)
     {
         float* widths = widthSlots();
