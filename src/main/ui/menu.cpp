@@ -15,6 +15,7 @@
 #include "main/record/record.h"
 #include "main/settings.h"
 #include "main/ui/menu_theme_core.h"
+#include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/olimar.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
@@ -1663,6 +1664,11 @@ namespace ui {
         return pageId == pages::P_CPU_DI && !state.railFocus && s_scratch[kDiPickActiveScratchOffset] != 0;
     }
 
+    static bool swapGridActiveFor(u8 pageId, const MenuState& state)
+    {
+        return pageId == pages::P_FIGHTER_SWAP && !state.railFocus && pages::fighterSwapMenuState()->gridOpen != 0;
+    }
+
     static bool railUtilityFocused(const MenuDef& def, const MenuState& state)
     {
         return isRailStyle(def) && state.railFocus && state.railCursor >= def.categoryCount
@@ -1707,6 +1713,10 @@ namespace ui {
             snprintf(diBuf, sizeof(diBuf), "Tilt control stick to aim DI, then press %s to lock or %s to cancel.",
                      cs.txtA, cs.txtB);
             desc = diBuf;
+        }
+        else if (swapGridActiveFor(pageId, state))
+        {
+            desc = "Move to pick fighter, L/R or X/Y for costume, A to select, B to cancel.";
         }
         else if (isRailStyle(def) && state.railFocus)
         {
@@ -2385,7 +2395,8 @@ namespace ui {
                 listVisible = listClipped;
             }
 
-            if (listVisible)
+            bool swapGridOpen = swapGridActiveFor(pageId, state);
+            if (listVisible && !swapGridOpen)
             {
                 LabRowsCtx rctx = {
                     &def, &state, &p, &g, &pal, visIdx, visOrd, visN, rowTop, drawScrollY,
@@ -2424,9 +2435,12 @@ namespace ui {
             {
                 gfx::popScissor(listSc);
             }
-            drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
+            if (!swapGridOpen)
+            {
+                drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
+            }
 
-            // 4. Optional page-specific overlay from extra (e.g. Fighter Swap stock icon).
+            // 4. Optional page-specific overlay from extra (e.g. Fighter Swap stock icon / 8x6 grid).
             main::extraDrawPageOverlay(pageId, railMode);
         }
 

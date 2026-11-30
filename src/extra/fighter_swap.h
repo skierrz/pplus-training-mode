@@ -4,11 +4,10 @@
 
 #include "main/game/match.h"
 
-// Mid-session fighter swap runtime (src/extra/): runs a complete pre-swap
-// teardown barrier, writes gmPlayerInitData + gmSelCharData (and clears P+
-// AltZ/AltR), and lets Brawl's stLoaderPlayer + stOperatorFighterChange
-// execute the async remove/load/spawn pipeline.
 namespace tm {
+namespace main {
+    struct MenuPad;
+}
 namespace extra {
     void fighterSwapAttach();
     void fighterSwapDetach();
@@ -19,5 +18,7 @@ namespace extra {
     void fighterSwapChanged();
     void fighterSwapApply();
     bool fighterSwapBusy();
+    u32 fighterSwapGrid(u32 op, const main::MenuPad* pad);
+    u8 fighterSwapMaxCostume(int side);
 }
 }

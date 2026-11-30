@@ -318,6 +318,14 @@ namespace main {
     void extraFighterSwapChanged() { callVoid(offsetof(ExtraHooks, fighterSwapChanged)); }
     void extraFighterSwapApply() { callVoid(offsetof(ExtraHooks, fighterSwapApply)); }
     bool extraFighterSwapBusy() { return callBool(offsetof(ExtraHooks, fighterSwapBusy)); }
+    u32 extraFighterSwapGrid(u32 op, const MenuPad* pad)
+    {
+        if (s_hooks != NULL && s_hooks->fighterSwapGrid != NULL)
+        {
+            return s_hooks->fighterSwapGrid(op, pad);
+        }
+        return 0u;
+    }
 
     const char* extraOptionDesc(u8 pageId, u8 row)
     {

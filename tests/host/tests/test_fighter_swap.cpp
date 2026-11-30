@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "extra/fighter_swap_core.h"
+#include "extra/mini_css_core.h"
 #include "host/test.h"
 #include "main/cpu/actions.h"
 #include "main/extra.h"
@@ -176,4 +177,55 @@ TEST(fighter_swap, page_uses_disjoint_scratch_and_updates_dynamic_bounds)
     CHECK_EQ(0, page.options[1].max);
     CHECK_EQ(0, page.options[2].max);
     CHECK_EQ(0, page.options[3].max);
+}
+
+TEST(fighter_swap, mini_css_8x6_grid_bijection_navigation_and_layout)
+{
+    CHECK_EQ(45, extra::kMiniCssCount);
+    CHECK_EQ(48, extra::kMiniCssSlots);
+
+    // 1. Exact 1-to-1 bijection between the 45 8x6 grid cells and fighterSwapRoster().
+    bool seenRoster[extra::kFighterSwapCount];
+    memset(seenRoster, 0, sizeof(seenRoster));
+    for (int c = 0; c < extra::kMiniCssCount; c++)
+    {
+        int rIdx = extra::miniCssRosterIndex(c);
+        REQUIRE(rIdx >= 0 && rIdx < extra::kFighterSwapCount);
+        CHECK(!seenRoster[rIdx]);
+        seenRoster[rIdx] = true;
+        CHECK_EQ(c, static_cast<int>(extra::miniCssCellForRoster(static_cast<u8>(rIdx))));
+    }
+    for (int i = 0; i < extra::kFighterSwapCount; i++)
+    {
+        CHECK(seenRoster[i]);
+    }
+
+    // 2. Navigation wraps cleanly on full rows, partial row 5 (cells 40..44), and vertical columns.
+    CHECK_EQ(7, static_cast<int>(extra::miniCssMove(0, -1, 0)));
+    CHECK_EQ(0, static_cast<int>(extra::miniCssMove(7, 1, 0)));
+    CHECK_EQ(40, static_cast<int>(extra::miniCssMove(44, 1, 0)));
+    CHECK_EQ(44, static_cast<int>(extra::miniCssMove(40, -1, 0)));
+    // Column 5 (cell 37 on row 4) skips empty cell 45 and wraps cleanly to cell 5 on row 0.
+    CHECK_EQ(5, static_cast<int>(extra::miniCssMove(37, 0, 1)));
+    CHECK_EQ(37, static_cast<int>(extra::miniCssMove(5, 0, -1)));
+    // Column 4 (cell 36 on row 4) lands on cell 44 (Wario-Man) on row 5.
+    CHECK_EQ(44, static_cast<int>(extra::miniCssMove(36, 0, 1)));
+    CHECK_EQ(4, static_cast<int>(extra::miniCssMove(44, 0, 1)));
+
+    // 3. Layout fits cleanly inside Rail and Tabs panes with zero cell overlap.
+    for (int m = 0; m < 2; m++)
+    {
+        extra::MiniCssLayout lo = extra::miniCssLayout(m == 0);
+        CHECK(lo.panelL < lo.panelR);
+        CHECK(lo.panelT + lo.hdrH < lo.gridY);
+        for (int c = 0; c < extra::kMiniCssCount; c++)
+        {
+            float x = 0.0f, y = 0.0f;
+            extra::miniCssCellRect(lo, c, x, y);
+            CHECK(x >= lo.panelL + 2.0f);
+            CHECK(x + lo.cellW <= lo.panelR - 2.0f);
+            CHECK(y >= lo.panelT + lo.hdrH + 2.0f);
+            CHECK(y + lo.cellH <= lo.panelB - 2.0f);
+        }
+    }
 }

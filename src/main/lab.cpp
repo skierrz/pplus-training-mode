@@ -37,6 +37,7 @@
 #include "main/ui/match_hud.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd.h"
+#include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/olimar.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/pages/pages.h"
@@ -647,6 +648,7 @@ namespace lab {
         st.open = true;
         st.diCstickLocked = false;
         setDiPickState(st, false);
+        main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
         syncUnlockedPercents();
         clearMenuConfirm();
         st.openStart = start;
@@ -705,6 +707,7 @@ namespace lab {
             return;
         }
         main::extraCredits(main::kCreditsForceClose);
+        main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
         MatchPadState& st = s_net->st;
         st.open = false;
         s_net->menu.resetConfirmPage = 0;
@@ -864,6 +867,24 @@ namespace lab {
         else
         {
             st.diCstickLocked = false;
+        }
+        if (!net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_FIGHTER_SWAP)
+        {
+            const ui::pages::FighterSwapMenuState* fsw = ui::pages::fighterSwapMenuState();
+            if (fsw->gridOpen != 0)
+            {
+                main::extraFighterSwapGrid(main::kSwapGridStep, &in);
+                return;
+            }
+            if ((in.pressed & kButtonA) != 0)
+            {
+                u8 row = net.menu.cursor[ui::pages::P_FIGHTER_SWAP];
+                if ((row == 0 || row == 2)
+                    && main::extraFighterSwapGrid(row == 0 ? main::kSwapGridOpenP1 : main::kSwapGridOpenCpu, NULL) != 0u)
+                {
+                    return;
+                }
+            }
         }
         ui::MenuInput mi;
         bool up = (in.held & kDpadUp) || in.stickY > kStickDeadZone;

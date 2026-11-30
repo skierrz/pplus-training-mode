@@ -21,6 +21,7 @@
 #include "extra/fighter_swap_core.h"
 #include "extra/frame_data.h"
 #include "extra/hitbox_heatmap.h"
+#include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets.h"
@@ -29,6 +30,7 @@
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/match.h"
+#include "main/game/pad_inmatch.h"
 #include "main/lab.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
@@ -37,11 +39,13 @@
 #include "main/ui/menu.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/style.h"
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/game/pad_bits.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
 #include "shared/version.h"
@@ -142,6 +146,8 @@ namespace extra {
             u32 waitFrames;
             u32 lastGameFrame;
             u8 prevSelection[2];
+            u8 maxCostume[2];
+            u8 gridRepeat[4];
             bool costumeHelperOk;
             bool altCostumeOk;
             bool synced;
@@ -293,6 +299,7 @@ namespace extra {
             {
                 return;
             }
+            s_net->maxCostume[side == 0 ? 0 : 1] = static_cast<u8>(maxIdx);
 #if TM_TEST_TELEMETRY
             if (side == 0)
             {
@@ -360,6 +367,7 @@ namespace extra {
                 updateSideCostumeBound(side, static_cast<u8>(idx), *costumes[side], false);
             }
             net.synced = true;
+            st->gridOpen = 0;
         }
 
         const char* refuseNoticeText(u8 code)
@@ -857,6 +865,169 @@ namespace extra {
     bool fighterSwapBusy()
     {
         return s_net != NULL && s_net->swapInProgress;
+    }
+
+    u8 fighterSwapMaxCostume(int side)
+    {
+        return s_net != NULL ? s_net->maxCostume[side == 0 ? 0 : 1] : 0u;
+    }
+
+    static bool gridRepeatTick(u8& counter, bool held)
+    {
+        if (!held)
+        {
+            counter = 0;
+            return false;
+        }
+        if (counter == 0)
+        {
+            counter = 1;
+            return true;
+        }
+        if (counter < 255)
+        {
+            counter++;
+        }
+        int after = static_cast<int>(counter) - ui::style::kRepeatStart;
+        return after > 0 && (after % ui::style::kRepeatEvery) == 0;
+    }
+
+    u32 fighterSwapGrid(u32 op, const main::MenuPad* pad)
+    {
+        ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
+        if (st == NULL)
+        {
+            return 0u;
+        }
+        if (op == main::kSwapGridForceClose)
+        {
+            if (st->gridOpen != 0 && s_net != NULL)
+            {
+                int side = st->gridOpen == 1 ? 0 : 1;
+                if (side == 0)
+                {
+                    st->p1Fighter = st->gridSavedFighter;
+                    st->p1Costume = st->gridSavedCostume;
+                }
+                else
+                {
+                    st->cpuFighter = st->gridSavedFighter;
+                    st->cpuCostume = st->gridSavedCostume;
+                }
+                fighterSwapChanged();
+            }
+            st->gridOpen = 0;
+            if (s_net != NULL)
+            {
+                memset(s_net->gridRepeat, 0, sizeof(s_net->gridRepeat));
+            }
+            return 0u;
+        }
+        if (s_net == NULL || !canSwapNow())
+        {
+            st->gridOpen = 0;
+            return 0u;
+        }
+        if (!s_net->synced)
+        {
+            syncMenuToLive();
+        }
+        if (op == main::kSwapGridOpenP1 || op == main::kSwapGridOpenCpu)
+        {
+            bool isP1 = (op == main::kSwapGridOpenP1);
+            st->gridOpen = isP1 ? 1u : 2u;
+            u8 curF = isP1 ? st->p1Fighter : st->cpuFighter;
+            u8 curC = isP1 ? st->p1Costume : st->cpuCostume;
+            st->gridSavedFighter = curF;
+            st->gridSavedCostume = curC;
+            st->gridCursor = miniCssCellForRoster(curF);
+            memset(s_net->gridRepeat, 0, sizeof(s_net->gridRepeat));
+            ui::menuSound(game::kSoundConfirm);
+            return 1u;
+        }
+        if (op != main::kSwapGridStep || st->gridOpen == 0)
+        {
+            return 0u;
+        }
+        if (pad == NULL)
+        {
+            st->gridOpen = 0;
+            return 1u;
+        }
+
+        const int kStickDeadZone = 40;
+        const bool isP1 = (st->gridOpen == 1);
+        const int side = isP1 ? 0 : 1;
+        u8& targetF = isP1 ? st->p1Fighter : st->cpuFighter;
+        u8& targetC = isP1 ? st->p1Costume : st->cpuCostume;
+
+        bool up = (pad->held & game::kPadDUp) != 0 || pad->stickY > kStickDeadZone;
+        bool down = (pad->held & game::kPadDDown) != 0 || pad->stickY < -kStickDeadZone;
+        bool left = (pad->held & game::kPadDLeft) != 0 || pad->stickX < -kStickDeadZone;
+        bool right = (pad->held & game::kPadDRight) != 0 || pad->stickX > kStickDeadZone;
+
+        int dRow = 0;
+        int dCol = 0;
+        if (gridRepeatTick(s_net->gridRepeat[0], up && !down))
+        {
+            dRow = -1;
+        }
+        else if (gridRepeatTick(s_net->gridRepeat[1], down && !up))
+        {
+            dRow = 1;
+        }
+        if (gridRepeatTick(s_net->gridRepeat[2], left && !right))
+        {
+            dCol = -1;
+        }
+        else if (gridRepeatTick(s_net->gridRepeat[3], right && !left))
+        {
+            dCol = 1;
+        }
+
+        if (dCol != 0 || dRow != 0)
+        {
+            u8 nextCell = miniCssMove(st->gridCursor, dCol, dRow);
+            if (nextCell != st->gridCursor)
+            {
+                st->gridCursor = nextCell;
+                targetF = static_cast<u8>(miniCssRosterIndex(nextCell));
+                updateSideCostumeBound(side, targetF, targetC, true);
+                ui::menuSound(game::kSoundMove);
+            }
+        }
+
+        const game::InMatchPad& map = game::inMatchPad(pad->controllerType);
+        u32 prevCosMask = map.prevCat | game::kPadX;
+        u32 nextCosMask = map.nextCat | game::kPadY;
+        if ((pad->pressed & (prevCosMask | nextCosMask)) != 0)
+        {
+            u8 maxC = s_net->maxCostume[side];
+            if (maxC > 0)
+            {
+                bool prev = (pad->pressed & prevCosMask) != 0;
+                targetC = prev ? (targetC == 0 ? maxC : static_cast<u8>(targetC - 1))
+                               : (targetC >= maxC ? 0u : static_cast<u8>(targetC + 1));
+                ui::menuSound(game::kSoundMove);
+            }
+        }
+
+        if ((pad->pressed & game::kPadA) != 0)
+        {
+            st->gridOpen = 0;
+            ui::menuSound(game::kSoundConfirm);
+            return 1u;
+        }
+        if ((pad->pressed & game::kPadB) != 0)
+        {
+            targetF = st->gridSavedFighter;
+            targetC = st->gridSavedCostume;
+            updateSideCostumeBound(side, targetF, targetC, false);
+            st->gridOpen = 0;
+            ui::menuSound(game::kSoundBack);
+            return 1u;
+        }
+        return 1u;
     }
 }
 }

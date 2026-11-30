@@ -128,6 +128,8 @@ namespace main {
         u32 (*settingsModal)(u32 op, const void* arg);
         // Debug text overlay (main/ui/debug_overlay.cpp, linked in extra).
         void (*debugOverlay)(u32 call, const game::MatchState& match);
+        // Interactive 8x6 Mini-CSS grid for Fighter Swap (extra/fighter_swap.h).
+        u32 (*fighterSwapGrid)(u32 op, const MenuPad* pad);
     };
 
     enum CreditsOp {
@@ -301,11 +303,19 @@ namespace main {
     void extraScenarioResetNow();
     bool extraScenarioCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons);
     void extraScenarioSavedView(Settings& out);
+    enum SwapGridOp {
+        kSwapGridStep = 0,
+        kSwapGridOpenP1 = 1,
+        kSwapGridOpenCpu = 2,
+        kSwapGridForceClose = 3
+    };
+
     // Mid-session Fighter Swap (extra/fighter_swap.h).
     bool extraFighterSwapRow();
     void extraFighterSwapChanged();
     void extraFighterSwapApply();
     bool extraFighterSwapBusy();
+    u32 extraFighterSwapGrid(u32 op, const MenuPad* pad = NULL);
     // Binds the roster choice labels (stored in extra) and per-side costume
     // upper bounds onto the P_FIGHTER_SWAP page (implemented in
     // main/ui/pages/fighter_swap.cpp, called by extra/fighter_swap.cpp).

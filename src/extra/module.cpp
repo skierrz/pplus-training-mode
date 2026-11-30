@@ -327,7 +327,7 @@ namespace extra {
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         reversalSlotsPick, psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
-        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay
+        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay, fighterSwapGrid
     };
 
     static bool attach(iface::Interface* iface)
