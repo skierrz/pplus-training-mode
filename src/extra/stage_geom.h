@@ -81,6 +81,7 @@ namespace extra {
     float fighterFacing(const soModuleEnumeration* m);
     void setNoReactPair(const game::FighterRef& ref, bool on);
     void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot);
-    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom);
+    void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom,
+                       bool keepPrimaryCam = false);
 }
 }

@@ -307,11 +307,6 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     CHECK_EQ(static_cast<u8>(1), pickNextLedgeSide(0, kLedgeSideOpposite, rng));
     CHECK_EQ(static_cast<u8>(0), pickNextLedgeSide(1, kLedgeSideOpposite, rng));
 
-    // Steady ledge camera rect frames ledge and adjacent stage lip cleanly.
-    float cl = 0.0f, cr = 0.0f, ct = 0.0f, cb = 0.0f;
-    computeLedgeCameraRect(-68.4f, 0.0f, 1.0f, cl, cr, ct, cb);
-    CHECK(cl < -68.4f && cr > -40.0f && cb < 0.0f && ct > 20.0f);
-
     // Ledgedash driver state machine: initial snap, RA-Basic[0] hold, D-Pad switch,
     // Opposite Auto-Reset, Unlimited LA-Basic[79] clear, Dead deferral, and retry cap.
     PracticeConfig cfg;
@@ -335,7 +330,6 @@ TEST(tech_practice, ledgedash_cliff_box_snap_camera_and_driver)
     CHECK(act.doSnap);
     CHECK_EQ(static_cast<u8>(0), act.snapSide);
     CHECK(act.clearGrabCounter);
-    CHECK(act.applyCamera);
 
     // Fighter catches ledge (Cliff_Wait = 0x75): hold cliff timer, don't clear LA-Basic[79] while hanging.
     in.hmnStatus = 0x75;
@@ -534,10 +528,21 @@ TEST(tech_practice, wavedash_gx_target_zone_physics_and_scoring)
     CHECK_EQ(static_cast<u8>(kWdZoneOvershoot), scoreWavedashZone(z, z.maxX + 2.0f, true));
     CHECK_EQ(4u, z.attempts);
 
-    // Camera rect encloses both P1 and the target zone with margin.
-    float cl = 0.0f, cr = 0.0f, ct = 0.0f, cb = 0.0f;
-    computeWavedashCameraRect(0.0f, 0.0f, z, cl, cr, ct, cb);
-    CHECK(cl < 0.0f && cr > z.maxX && cb < 0.0f && ct > 25.0f);
+    // Native target camera anchor initializes smoothly and clamps speed on respawn jumps.
+    bool camValid = false;
+    float camX = 0.0f, camY = 0.0f;
+    stepSmoothCameraAnchor(-30.0f, 10.0f, camValid, camX, camY);
+    CHECK(camValid);
+    CHECK(fabsf(camX - (-30.0f)) < 0.01f && fabsf(camY - 10.0f) < 0.01f);
+    stepSmoothCameraAnchor(50.0f, 40.0f, camValid, camX, camY);
+    // Clamped to <= 1.8u/frame X and <= 1.4u/frame Y so target respawns never whip the camera.
+    CHECK(camX > -30.0f && camX <= -30.0f + 1.81f);
+    CHECK(camY > 10.0f && camY <= 10.0f + 1.41f);
+    for (int f = 0; f < 180; f++)
+    {
+        stepSmoothCameraAnchor(50.0f, 40.0f, camValid, camX, camY);
+    }
+    CHECK(fabsf(camX - 50.0f) < 0.1f && fabsf(camY - 40.0f) < 0.1f);
 }
 
 TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
