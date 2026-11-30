@@ -627,26 +627,36 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(0, static_cast<int>(main::settings().osd.suggestedOsds));
     storage::detach();
 
-    // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31 and kAreaOsdPresets had used == 12:
-    // upgrades silently with suggestedOsds defaulting to On (1) and techSparkleStyle defaulting to Flash (0), zero notice.
+    // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31 and kAreaOsdPresets had used == 12/13:
+    // upgrades silently with suggestedOsds defaulting to On (1), techSparkleStyle to Flash (0), missesOnly to All (0).
     osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(osdArea != NULL);
     osdArea->used = 31;
     storage::AreaEntry* presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    CHECK_EQ(13u, presetsArea->used);
-    presetsArea->used = 12;
+    CHECK_EQ(14u, presetsArea->used);
+    presetsArea->used = 13;
     resealFile(kFileA);
     storage::noticeClear();
     bootStorage();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(main::settings().osdPresets.techSparkleStyle));
+    CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.missesOnly));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
     storage::detach();
     presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    presetsArea->used = 13;
+    presetsArea->used = 12;
+    resealFile(kFileA);
+    storage::noticeClear();
+    bootStorage();
+    CHECK(!storage::noticeActive());
+    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(main::settings().osdPresets.techSparkleStyle));
+    CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.missesOnly));
+    storage::detach();
+    presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
+    REQUIRE(presetsArea != NULL);
+    presetsArea->used = 14;
 
     // Simulate Theme v1 SD file where kAreaOsd had used == 24 (ending after bgAlpha):
     // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + techSparkle fields.
@@ -1179,5 +1189,70 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
         CHECK_EQ(0u, main::settings().drillOsds.slots[i].mutedMask);
     }
     storage::detach();
+}
+
+TEST(osd_system, misses_only_filter_classifies_clean_tech_hits_vs_misses)
+{
+    game::Technique t;
+    memset(&t, 0, sizeof(t));
+
+    // L-Cancel: manual hit is suppressed; miss & ALC warning stay visible.
+    t.kind = game::kTechLCancel;
+    t.flag = game::kLCancelHit;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kLCancelMissed;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.flag = game::kLCancelAuto;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Wavedash & Act OoS: frame 1 suppressed; frame >= 2 visible.
+    t.kind = game::kTechWavedash;
+    t.frame = 1;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.frame = 3;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    t.kind = game::kTechActOos;
+    t.frame = 1;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.frame = 2;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // GALINT: positive GALINT suppressed; 0/negative/grab-limit visible.
+    t.kind = game::kTechGalint;
+    t.flag = 0;
+    t.frame = 8;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.frame = 0;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.flag = 1;
+    t.frame = 5;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Dashback: direct suppressed; slow & missed visible.
+    t.kind = game::kTechDashback;
+    t.flag = game::kDashbackDirect;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kDashbackSlowTurn;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.flag = game::kDashbackFailed;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Powershield: done suppressed; early/buffered visible.
+    t.kind = game::kTechPowershield;
+    t.flag = game::kPowershieldDone;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kPowershieldEarly;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Informational / warning OSDs are NEVER suppressed.
+    t.kind = game::kTechCombo;
+    t.frame = 1;
+    t.flag = 1;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.kind = game::kTechSdi;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.kind = game::kTechTechLockout;
+    CHECK(!game::techniqueIsCleanSuccess(t));
 }
 } // namespace drill_osds_unit

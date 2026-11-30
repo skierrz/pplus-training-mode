@@ -145,6 +145,7 @@ namespace main {
             TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
             TM_CLAMP(osd.techSparkle, 0, kTechSparkleCount - 1),
             TM_CLAMP(osdPresets.techSparkleStyle, 0, kSparkleStyleCount - 1),
+            TM_CLAMP(osdPresets.missesOnly, 0, 1),
             TM_CLAMP(osd.colorblindMode, 0, kColorblindCount - 1),
             TM_CLAMP(osd.suggestedOsds, 0, 1),
             TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),

@@ -468,7 +468,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 10);
+    REQUIRE(osdPage.count == 11);
     CHECK(strcmp(osdPage.options[6].name, "Tech Sparkle") == 0);
     CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[6].def));
     CHECK(strcmp(osdPage.options[7].name, "Sparkle Style") == 0);

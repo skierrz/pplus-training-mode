@@ -153,6 +153,7 @@ TABLES = {
         "Show a native sparkle cue on Perfect Wavedash or Short Hop.",
         "Choose the visual particle style for Tech Sparkle cues.",
         "Auto-show relevant OSDs in dedicated drills without changing Lab OSDs.",
+        "Show All OSDs, or Misses Only (hide clean tech hits to reduce clutter).",
         "Toggle individual frame data and technique OSD readouts.",
     ],
     "kOsdIndividualDesc": [

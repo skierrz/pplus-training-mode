@@ -217,7 +217,9 @@ namespace storage {
                     || (id == kAreaOsd
                         && (e.used == offsetof(main::OsdSettings, colorblindMode)
                             || e.used == offsetof(main::OsdSettings, suggestedOsds)))
-                    || (id == kAreaOsdPresets && e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle))
+                    || (id == kAreaOsdPresets
+                        && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
+                            || e.used == offsetof(main::OsdPresetsSettings, missesOnly)))
                     || (id == kAreaStageOptions && e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)))
                 {
                     silentGrown++;

@@ -272,7 +272,8 @@ namespace main {
     struct OsdPresetsSettings {
         u32 customMask[kOsdCustomSlotCount]; // bit n = row n (< 31); bit 31 = kOsdCustomSavedBit
         u8 techSparkleStyle;                 // TechSparkleStyle (0..4, default kSparkleStyleFlash)
-        u8 reserved[3];
+        u8 missesOnly;                       // 0 = All OSDs [def], 1 = Misses Only (suppress clean tech successes)
+        u8 reserved[2];
     };
 
     // OSDs > Tech Sparkle (clean-room native ef_common visual cue).

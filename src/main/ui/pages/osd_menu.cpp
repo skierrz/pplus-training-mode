@@ -39,6 +39,9 @@ namespace pages {
         TM_L("Flash") TM_L("Starlight") TM_L("Blossom (Small)") TM_L("Blossom") TM_L("Warp Star")
     TM_LABELS_END
     TM_LABELS_ASSERT(kSparkleStyle, main::kSparkleStyleCount, tm_tech_sparkle_style_labels_match);
+
+    TM_LABELS_BEGIN(kOsdFilter) TM_L("All") TM_L("Misses Only") TM_LABELS_END
+    TM_LABELS_ASSERT(kOsdFilter, 2, tm_osd_filter_labels_match);
 #endif
 
     static char s_osdSaveLabel[12] = "Empty";
@@ -165,6 +168,7 @@ namespace pages {
                         techSparkleStyleEnabled),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Suggested OSDs", NULL, NULL,
                main::extraLoaded),
+        TM_CHOICE_P("OSD Filter", osdPresets.missesOnly, kOsdFilter, 2, 0, NULL),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
     };
 

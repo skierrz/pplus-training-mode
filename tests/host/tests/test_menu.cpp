@@ -637,7 +637,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(defP.options[defP.count - 1].name, "Bury / Stun Mash") == 0);
 
     const ui::Page& osdP = ui::pages::kOsdMenu;
-    REQUIRE(osdP.count == 10);
+    REQUIRE(osdP.count == 11);
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
     CHECK(strcmp(osdP.options[1].name, "Save Target") == 0);
     CHECK(strcmp(osdP.options[2].name, "Save Current OSDs") == 0);
@@ -645,8 +645,9 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdP.options[7].name, "Sparkle Style") == 0);
     CHECK((osdP.options[7].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK(strcmp(osdP.options[8].name, "Suggested OSDs") == 0);
-    CHECK(strcmp(osdP.options[9].name, "Individual OSDs") == 0);
-    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[9].max);
+    CHECK(strcmp(osdP.options[9].name, "OSD Filter") == 0);
+    CHECK(strcmp(osdP.options[10].name, "Individual OSDs") == 0);
+    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[10].max);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
     REQUIRE(osdInd.count == 21);

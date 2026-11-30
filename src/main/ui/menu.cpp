@@ -709,6 +709,7 @@ namespace ui {
                     osd.techSparkle = main::kTechSparkleOff;
                     osd.suggestedOsds = 1;
                     main::settings().osdPresets.techSparkleStyle = main::kSparkleStyleFlash;
+                    main::settings().osdPresets.missesOnly = 0;
                 }
                 lab::osdSettingsChanged();
                 pages::osdSyncSaveLabel();

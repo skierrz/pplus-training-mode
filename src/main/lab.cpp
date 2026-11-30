@@ -1690,6 +1690,10 @@ namespace lab {
         {
             return;
         }
+        if (main::settings().osdPresets.missesOnly != 0 && game::techniqueIsCleanSuccess(t))
+        {
+            return;
+        }
         osd::Message* m = NULL;
         bool first = t.frame == 1;
         switch (t.kind)

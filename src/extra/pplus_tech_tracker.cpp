@@ -151,6 +151,7 @@ namespace extra {
             const char* label = NULL;
             TechSlotStats& stats = netSlots(*s_net)[t->playerNo];
             if (stepFighterTechDef(in, techId, def, s_net->watches[i], stats, label) && postOsd && label != NULL)
+            if (main::settings().osdPresets.missesOnly == 0)
             {
                 osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
                 stats.osdPosted++;

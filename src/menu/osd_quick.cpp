@@ -56,7 +56,7 @@ namespace osdQuick {
     TM_STATIC_ASSERT(kGeneralUsed == 16, tm_osd_quick_general_used_bytes);
     TM_STATIC_ASSERT(kDisplayUsed == sizeof(main::DisplaySettings), tm_osd_quick_display_used_bytes);
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
-    TM_STATIC_ASSERT(kOsdPresetsUsed == 13, tm_osd_quick_presets_used_bytes);
+    TM_STATIC_ASSERT(kOsdPresetsUsed == 14, tm_osd_quick_presets_used_bytes);
 
     enum LabelGroup {
         kLblNone = 0,
