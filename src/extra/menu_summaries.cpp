@@ -200,7 +200,7 @@ namespace extra {
 
         case ui::pages::P_THEME:
         {
-            if (s.osd.bgColor == main::kOsdBgTeal && s.osd.bgAlpha == main::kDefaultOsdAlpha
+            if (s.osd.bgColor == main::kDefaultOsdBgColor && s.osd.bgAlpha == main::kDefaultOsdAlpha
                 && s.osd.menuAccent == main::kMenuAccentTeal && s.osd.infoBgColor == main::kInfoBgDefault
                 && s.osd.infoBgAlpha == main::kInfoAlphaDefault
                 && s.osd.colorblindMode == main::kColorblindOff)
