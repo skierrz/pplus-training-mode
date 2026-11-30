@@ -1,5 +1,7 @@
 #include "extra/action_log.h"
 
+#include <GX/GXGeometry.h>
+#include <GX/GXTypes.h>
 #include <cstdio>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
@@ -30,6 +32,51 @@
 namespace tm {
 namespace extra {
     namespace {
+        static const float kQCos[4] = {1.0f, 0.866025f, 0.5f, 0.0f};
+        static const float kQSin[4] = {0.0f, 0.5f, 0.866025f, 1.0f};
+
+        // 16-point clockwise perimeter of a subtly rounded rectangle (4 smooth quarter-arcs).
+        void roundedRectPerimeter(float x, float y, float w, float h, float r, float xs, float* ox, float* oy)
+        {
+            float ry = r;
+            float rx = r * xs;
+            float maxRy = h * 0.5f;
+            float maxRx = w * 0.5f;
+            if (ry > maxRy) ry = maxRy;
+            if (rx > maxRx) rx = maxRx;
+            float xL = x + rx, xR = x + w - rx;
+            float yT = y + ry, yB = y + h - ry;
+            int n = 0;
+            // Top-right (90 -> 0 deg), Bottom-right (0 -> -90), Bottom-left (-90 -> -180), Top-left (180 -> 90).
+            for (int k = 0; k < 4; k++) { ox[n] = xR + rx * kQSin[k]; oy[n++] = yT - ry * kQCos[k]; }
+            for (int k = 0; k < 4; k++) { ox[n] = xR + rx * kQCos[k]; oy[n++] = yB + ry * kQSin[k]; }
+            for (int k = 0; k < 4; k++) { ox[n] = xL - rx * kQSin[k]; oy[n++] = yB + ry * kQCos[k]; }
+            for (int k = 0; k < 4; k++) { ox[n] = xL - rx * kQCos[k]; oy[n++] = yT - ry * kQSin[k]; }
+        }
+
+        // Single-pass slightly-rounded matte trough + watertight 1px outer halo ring (zero overlap).
+        void drawRoundedTrough(float x, float y, float w, float h, float r, float xs, gfx::Rgba bg, gfx::Rgba halo)
+        {
+            float ix[16], iy[16], ox[16], oy[16];
+            roundedRectPerimeter(x, y, w, h, r, xs, ix, iy);
+            roundedRectPerimeter(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, r + 1.0f, xs, ox, oy);
+            gfx::prepare();
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, 34);
+            for (int i = 0; i <= 16; i++)
+            {
+                int k = i & 15;
+                gfx::vertex(ox[k], oy[k], halo);
+                gfx::vertex(ix[k], iy[k], halo);
+            }
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 18);
+            gfx::vertex(x + w * 0.5f, y + h * 0.5f, bg);
+            for (int i = 0; i <= 16; i++)
+            {
+                int k = i & 15;
+                gfx::vertex(ix[k], iy[k], bg);
+            }
+        }
+
         struct ActionLogNet {
             ActionLogState st;
             Sf6StripState sf6;
@@ -342,37 +389,41 @@ namespace extra {
         const float cellPitch = wide ? 6.0f : 8.0f;
         const float cellFillW = wide ? 4.8f : 6.4f;
 
-        // Cohesive smoked-glass SF6 Dual Frame Strip strictly inside actionLogBox:
-        // batched quad pass first (scrim card, cell troughs/cells/sheen/gaps, active-frame tick),
-        // then text pass (P1/CPU tags and Brawl Display Font advantage readout).
+        // Frameless SF6-style Dual Frame Strip strictly inside actionLogBox:
+        // zero outer slab box and zero top sheen bar. One unified recessed dark trough
+        // holds both rows seamlessly (clearing the bottom-right version watermark by ~19px),
+        // flanked by bare shadowed P1/CPU tags and a proportional DisplayFont advantage readout.
         const float tagRight = ox + (wide ? 24.0f : 30.0f);
-        const float cellsX = tagRight + 3.5f * xs;
+        const float cellsX = tagRight + 4.0f * xs;
         const float rowH = 10.0f;
-        const float rowY[2] = {oy + 6.0f, oy + 19.0f};
+        const float rowGap = 2.0f;
+        const float rowY[2] = {oy + 4.0f, oy + 4.0f + rowH + rowGap};
         const bool swapCpu = (mode == main::kActionLogCpu);
         const char* topTag = s_net->topIsCpu ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = s_net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
         const char* const rowTags[2] = {topTag, botTag};
-        const gfx::Rgba tagCols[2] = {s_net->topIsCpu ? 0xC6F0FFFFu : 0xFFE2E2FFu,
-                                      s_net->botIsCpu ? 0xC6F0FFFFu : 0xFFE2E2FFu};
+        const gfx::Rgba tagCols[2] = {s_net->topIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu,
+                                      s_net->botIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu};
 
         const Sf6StripState& sf = s_net->sf6;
         int filled = static_cast<int>(sf.filled);
         int startIdx = filled > visibleCells ? (filled - visibleCells) : 0;
-        const float tagSc = ui::style::scaleForCap(9.5f);
-        const float trackW = static_cast<float>(visibleCells) * cellPitch + (cellPitch - cellFillW);
+        const float tagCap = 9.0f;
+        const float trackW = static_cast<float>(visibleCells) * cellPitch - (cellPitch - cellFillW);
+        const float troughPadX = 2.5f * xs;
+        const float troughPadY = 2.0f;
+        const float troughX = cellsX - troughPadX;
+        const float troughY = rowY[0] - troughPadY;
+        const float troughW = trackW + 2.0f * troughPadX;
+        const float troughH = (rowY[1] + rowH) - rowY[0] + 2.0f * troughPadY;
 
-        // Pass 1: subtle translucent glass container + matte recessed troughs + semantic cells.
-        // Outer container gets a clean 2px white-alpha top bevel (nothing sits on top of it);
-        // cell troughs stay matte dark; Dead Ash Lag cells stay flat matte (zero sheen).
+        // Pass 1: unified subtly rounded dark recessed trough + semantic frame cells.
         u8 cbMode = ui::activeColorblindMode();
         gfx::Rgba xluCapCol = ui::stateColor(ui::kStateColorGalint, cbMode);
-        gfx::fillRect(ox, oy, bw, bh, 0x0C121B80u);
-        gfx::fillRect(ox, oy, bw, 2.0f, kHudCellSheen);
+        drawRoundedTrough(troughX, troughY, troughW, troughH, 3.0f, xs, 0x090F17ECu, 0x04070CE0u);
 
         for (int r = 0; r < 2; r++)
         {
-            gfx::fillRect(cellsX - 1.0f * xs, rowY[r] - 1.0f, trackW + 1.0f * xs, rowH + 2.0f, kHudTroughBg);
             for (int c = 0; c < visibleCells; c++)
             {
                 int src = startIdx + c;
@@ -395,20 +446,14 @@ namespace extra {
             }
         }
 
-        // Pass 2: all text (P1/CPU tags + Brawl Display Font frame advantage readout).
+        // Pass 2: all text (bare 1px-shadowed P1/CPU tags + proportional DisplayFont advantage readout).
         for (int r = 0; r < 2; r++)
         {
-            float tw = gfx::textWidth(rowTags[r], tagSc);
-            float tx = tagRight - tw;
-            if (tx < ox + 3.0f * xs)
-            {
-                tx = ox + 3.0f * xs;
-            }
-            float ty = ui::style::textYForCap(rowY[r] + (rowH - 9.5f) * 0.5f, tagSc);
-            drawOutlinedText(tx, ty, rowTags[r], tagCols[r], tagSc, tagSc);
+            float capTop = rowY[r] + (rowH - tagCap) * 0.5f;
+            drawShadowCapText(tagRight, capTop, rowTags[r], tagCols[r], tagCap, true);
         }
 
-        // Bold Brawl Display Font (0x80497DA4, 21 scanlines) frame advantage readout on right.
+        // Proportional Brawl Display Font (15 scanlines, matches +0f sign of Frame Advantage OSD).
         char advBuf[12];
         gfx::Rgba topCol = kHudTextValue;
         gfx::Rgba botCol = kHudTextLabel;
@@ -429,7 +474,7 @@ namespace extra {
             }
             else
             {
-                strcpy(advBuf, "0f");
+                strcpy(advBuf, "+0f");
                 topCol = ui::gradeColor(ui::kGradeOkay, cbMode);
                 botCol = cbMode == main::kColorblindOff ? 0xD89B00FFu : topCol;
             }
@@ -438,16 +483,17 @@ namespace extra {
         {
             strcpy(advBuf, "--");
         }
-        float advSc = 21.0f / 24.0f;
-        float advAreaX = cellsX + static_cast<float>(visibleCells) * cellPitch + 4.0f * xs;
-        float advAreaW = (ox + bw - 3.5f * xs) - advAreaX;
+        const float advCap = 15.0f;
+        float advSc = ui::style::displayScaleForCap(advCap);
+        float advAreaX = troughX + troughW + 4.0f * xs;
+        float advAreaW = (ox + bw - 2.0f * xs) - advAreaX;
         float advW = gfx::displayTextWidth(advBuf, advSc);
         float advSx = (advW > advAreaW && advW > 0.0f) ? (advSc * advAreaW / advW) : advSc;
         float drawW = advW > advAreaW ? advAreaW : advW;
         float advX = advAreaX + (advAreaW - drawW) * 0.5f;
         float stripMidY = (rowY[0] + rowY[1] + rowH) * 0.5f;
-        float advY = stripMidY - 10.5f - 2.0f * advSc;
-        gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.6f, kHudOutlineEdge);
+        float advY = ui::style::displayYForCap(stripMidY - advCap * 0.5f, advSc);
+        gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.25f, kHudOutlineEdge);
 
 #if TM_TEST_TELEMETRY
         s_net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
