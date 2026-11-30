@@ -29,15 +29,9 @@ namespace gfx {
     float displayText(float x, float y, const char* text, Rgba color, float scale);
     float displayTextWidth(const char* text, float scale);
 
-    // Right- or centre-aligned text. ms::CharWriter has no measuring call
-    // (ms_text_writer_base.h's CalcStringWidth is not used), so the width is
-    // that of the last draw in the same `slot` (a changed text is drawn once
-    // at its old width). Slots are 0..kTextSlots-1.
-    enum { kTextSlots = 48 };
-    void textRight(int slot, float right, float y, const char* text, Rgba color, float scale);
-    void textCentered(int slot, float centre, float y, const char* text, Rgba color, float scale);
     // Text on a box that fits it (the box follows the text's width one frame
-    // late, as above). `centre` true centres the box on x.
+    // late using slots 0..kTextSlots-1). `centre` true centres the box on x.
+    enum { kTextSlots = 48 };
     void textBox(int slot, float x, float y, const char* text, Rgba color, Rgba box, float scale, bool centre);
     // Forget every remembered width (e.g. when a different page is shown).
     void forgetWidths();

@@ -68,25 +68,6 @@ namespace extra {
         }
     }
 
-    void drawSmokedCard(float x, float y, float w, float h, float xs, gfx::Rgba bg)
-    {
-        if (w <= 0.0f || h <= 0.0f)
-        {
-            return;
-        }
-        float ex = 2.0f * xs;
-        float ey = 2.0f;
-        gfx::fillRect(x, y, w, h, kSmokedPlateEdge);
-        if (w > 2.0f * ex && h > 2.0f * ey)
-        {
-            gfx::fillRect(x + ex, y + ey, w - 2.0f * ex, h - 2.0f * ey, bg);
-            if (h > 6.0f)
-            {
-                gfx::fillRect(x + ex, y + ey, w - 2.0f * ex, 2.0f, kSmokedPlateSheen);
-            }
-        }
-    }
-
     void drawPlateDivider(float x, float y, float w, float xs, float alpha)
     {
         float inset = 8.0f * xs;
@@ -674,23 +655,6 @@ namespace extra {
         // Clean floating outlined tag above the CPU portrait (zero dark backing box).
         drawOutlinedText((b.x0 + b.x1) * 0.5f - drawW * 0.5f, ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc),
                          label, kHudTextPrimary, sx, sc);
-    }
-
-    void drawUnitDial(float cx, float cy, float rx, float ry, gfx::Rgba fillCol, gfx::Rgba rimCol)
-    {
-        gfx::fillEllipse(cx, cy, rx, ry, fillCol);
-        gfx::lineBegin(GX_LINES, 4, 12);
-        gfx::vertex(cx - rx, cy, 0x3A586860u);
-        gfx::vertex(cx + rx, cy, 0x3A586860u);
-        gfx::vertex(cx, cy - ry, 0x3A586860u);
-        gfx::vertex(cx, cy + ry, 0x3A586860u);
-        gfx::lineBegin(GX_LINESTRIP, 17, 12);
-        for (int i = 0; i < 17; i++)
-        {
-            float ux, uy;
-            unitPoint16(i, ux, uy);
-            gfx::vertex(cx + ux * rx, cy - uy * ry, rimCol);
-        }
     }
 
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,
