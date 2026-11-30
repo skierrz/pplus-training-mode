@@ -708,6 +708,7 @@ namespace ui {
                     osd.timingMeter = main::kTimingMeterOff;
                     osd.techSparkle = main::kTechSparkleOff;
                     osd.suggestedOsds = 1;
+                    main::settings().osdPresets.techSparkleStyle = main::kSparkleStyleFlash;
                 }
                 lab::osdSettingsChanged();
                 pages::osdSyncSaveLabel();

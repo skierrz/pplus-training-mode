@@ -637,14 +637,16 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(defP.options[defP.count - 1].name, "Bury / Stun Mash") == 0);
 
     const ui::Page& osdP = ui::pages::kOsdMenu;
-    REQUIRE(osdP.count == 9);
+    REQUIRE(osdP.count == 10);
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
     CHECK(strcmp(osdP.options[1].name, "Save Target") == 0);
     CHECK(strcmp(osdP.options[2].name, "Save Current OSDs") == 0);
     CHECK(strcmp(osdP.options[6].name, "Tech Sparkle") == 0);
-    CHECK(strcmp(osdP.options[7].name, "Suggested OSDs") == 0);
-    CHECK(strcmp(osdP.options[8].name, "Individual OSDs") == 0);
-    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[8].max);
+    CHECK(strcmp(osdP.options[7].name, "Sparkle Style") == 0);
+    CHECK((osdP.options[7].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(osdP.options[8].name, "Suggested OSDs") == 0);
+    CHECK(strcmp(osdP.options[9].name, "Individual OSDs") == 0);
+    CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[9].max);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
     REQUIRE(osdInd.count == 21);
@@ -662,12 +664,13 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
-    REQUIRE(sc.count == 34);
+    REQUIRE(sc.count == 35);
     CHECK(strcmp(sc.options[0].name, "Fighter Swap") == 0);
     CHECK_EQ(ui::pages::P_FIGHTER_SWAP, sc.options[0].max);
     CHECK(strcmp(sc.options[1].name, "Show Inactive Fighters") == 0);
-    CHECK(strcmp(sc.options[33].name, "Olimar") == 0);
-    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[33].max);
+    CHECK(strcmp(sc.options[33].name, "Wolf Flash Guide") == 0);
+    CHECK(strcmp(sc.options[34].name, "Olimar") == 0);
+    CHECK_EQ(ui::pages::P_OLIMAR, sc.options[34].max);
     storage::detach();
 }
 
@@ -1557,6 +1560,8 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 10),
                  "Switch directly to Brawl's built-in Training pause menu.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 33),
+                 "Show Wolf Flash 3D angle lines, shorten ticks, and sweetspot ring.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 34),
                  "Configure Olimar pull pool, maturity, lineup, whistle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 9),
                  "End this session and return to the Character Select Screen.") == 0);

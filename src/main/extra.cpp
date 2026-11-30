@@ -198,6 +198,7 @@ namespace main {
     bool extraGanondorfRows() { return rngCall(kRngGanondorf); }
     bool extraIceClimbersRows() { return rngCall(kRngIceClimbers); }
     bool extraOlimarRows() { return rngCall(kRngOlimar); }
+    bool extraWolfRows() { return rngCall(kRngWolf); }
     bool extraOlimarP1() { return rngCall(kRngOlimarP1); }
     bool extraSnakeP1() { return rngCall(kRngSnakeP1); }
     bool extraFloatDjcP1() { return rngCall(kRngFloatDjcP1); }
