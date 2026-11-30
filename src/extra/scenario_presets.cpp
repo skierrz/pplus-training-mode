@@ -138,6 +138,8 @@ namespace extra {
         u8 prevHintPreset;
         u8 prevHintRole;
         u16 shortcutHintTimer;
+        u32 hintArmResetCount;
+        u32 hintArmCompletions;
     };
 
     static ScenarioNet* s_net = NULL;
@@ -769,12 +771,23 @@ namespace extra {
 
     bool scenarioPresetsWantsDraw(const game::MatchState& match)
     {
-        return s_net != NULL && match.running && !match.paused && scenarioHasStatPlate(s_net->state.activePreset);
+        if (s_net == NULL || !match.running || match.paused)
+        {
+            return false;
+        }
+        u8 preset = s_net->state.activePreset;
+        if (preset == kScenarioOff)
+        {
+            return false;
+        }
+        return scenarioHasStatPlate(preset) || s_net->shortcutHintTimer > 0 || preset != s_net->prevHintPreset;
     }
 
     int scenarioPresetsPlateRows(const game::MatchState& match)
     {
-        return scenarioPresetsWantsDraw(match) ? 3 : 0;
+        return (s_net != NULL && match.running && !match.paused && scenarioHasStatPlate(s_net->state.activePreset))
+                   ? 3
+                   : 0;
     }
 
     static void tickAndDrawScenarioHint(ScenarioNet* net, const ScenarioState& st, u8 shieldRole, bool wide)
@@ -785,12 +798,15 @@ namespace extra {
             net->prevHintPreset = st.activePreset;
             net->prevHintRole = shieldRole;
             net->shortcutHintTimer = st.activePreset != kScenarioOff ? kShortcutHintFrames : 0u;
+            net->hintArmResetCount = st.resetCount;
+            net->hintArmCompletions = st.completionCount;
         }
         if (net->shortcutHintTimer == 0)
         {
             return;
         }
-        if (st.completionCount > 0 || st.resetCount > 1 || lab::menuOpen())
+        if (st.completionCount > net->hintArmCompletions || st.resetCount > net->hintArmResetCount + 1u
+            || lab::menuOpen())
         {
             net->shortcutHintTimer = 0;
             return;
@@ -813,6 +829,10 @@ namespace extra {
         bool wide = gfx::widescreen();
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         tickAndDrawScenarioHint(s_net, st, m->shieldRole, wide);
+        if (!scenarioHasStatPlate(st.activePreset))
+        {
+            return;
+        }
         if (st.activePreset != kScenarioTechchase)
         {
             ScenarioConfig cfg;
@@ -1578,7 +1598,7 @@ namespace extra {
             {
                 comboTrainerSetAnchors(sp.hmnX, sp.hmnY, sp.hmnLr, sp.cpuX, sp.cpuY);
             }
-            coreDrillEnginesSavestateReset();
+            coreDrillEnginesRepReset();
             hoverPsResetTransient();
             pplusTechReset();
             if (!cpuLaunchedEdgeguard)
