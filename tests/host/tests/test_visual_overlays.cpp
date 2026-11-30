@@ -363,7 +363,7 @@ TEST(wave3_viz, di_picker_all_nine_modes_and_unit_circle)
     CHECK_NEAR(-1.0f, survUp.dx, kTol);
     CHECK_NEAR(0.0f, survUp.dy, kTol);
 
-    // Compact readout labels for all 9 modes.
+    // Compact readout labels for all 10 modes (including Full Fan).
     for (u8 m = 0; m < main::kDiVectorModeCount; m++)
     {
         char buf[16];
@@ -371,6 +371,70 @@ TEST(wave3_viz, di_picker_all_nine_modes_and_unit_circle)
         CHECK(strncmp(buf, "DI: ", 4) == 0);
         CHECK(strlen(buf) >= 6 && strlen(buf) <= 10);
     }
+
+    // 9: Full Fan preserves live stick in resolveDiVector and pairs exact opposite Max Combo DI.
+    DiVectorResult fanLive = resolveDiVector(main::kDiVectorFan, 3.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.5f, -0.5f);
+    CHECK(!fanLive.overridden);
+    CHECK_NEAR(0.5f, fanLive.dx, kTol);
+    CHECK_NEAR(-0.5f, fanLive.dy, kTol);
+
+    DiVectorResult comboR = resolveMaxComboDi(3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
+    CHECK(comboR.overridden);
+    CHECK_NEAR(-survR.dx, comboR.dx, kTol);
+    CHECK_NEAR(-survR.dy, comboR.dy, kTol);
+    CHECK(comboR.dx > 0.0f && comboR.dy < 0.0f); // Down-Out for rightward launch
+
+    DiVectorResult comboL = resolveMaxComboDi(-3.0f, 1.0f, 0.0f, 0.0f, -1.0f);
+    CHECK_NEAR(-survL.dx, comboL.dx, kTol);
+    CHECK_NEAR(-survL.dy, comboL.dy, kTol);
+    CHECK(comboL.dx < 0.0f && comboL.dy < 0.0f); // Down-Out for leftward launch
+}
+
+TEST(wave3_viz, hitbox_launch_angle_arrows_math_and_modes)
+{
+    CHECK(!hitboxColorUsesArrows(main::kHitboxColorDefault));
+    CHECK(!hitboxColorUsesArrows(main::kHitboxColorProperty));
+    CHECK(!hitboxColorUsesArrows(main::kHitboxColorPriority));
+    CHECK(hitboxColorUsesArrows(main::kHitboxColorPropArrows));
+    CHECK(hitboxColorUsesArrows(main::kHitboxColorPrioArrows));
+
+    HitboxPartProps meteor = decodeAttackPartFlags(14, 270, (3u << 23) | (1u << 21));
+    CHECK_EQ(static_cast<u32>(kHitboxColorMeteor),
+             hitboxColorForMode(main::kHitboxColorPropArrows, 2, meteor, 10, 14));
+    CHECK_EQ(hitboxPriorityColor(2),
+             hitboxColorForMode(main::kHitboxColorPrioArrows, 2, meteor, 10, 14));
+
+    // Standard 0 deg facing right -> points +X; facing left -> points -X.
+    HitboxArrowSpec r0 = computeHitboxLaunchArrow(0, 1.0f, 10.0f, 5.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowFixed), static_cast<int>(r0.kind));
+    CHECK(r0.tipX > r0.cx + 5.0f);
+    CHECK_NEAR(r0.cy, r0.tipY, 0.02f);
+
+    HitboxArrowSpec l0 = computeHitboxLaunchArrow(0, -1.0f, 10.0f, 5.0f, 4.0f);
+    CHECK(l0.tipX < l0.cx - 5.0f);
+    CHECK_NEAR(l0.cy, l0.tipY, 0.02f);
+
+    // Meteor 270 deg -> straight down in vivid magenta/violet.
+    HitboxArrowSpec m270 = computeHitboxLaunchArrow(270, 1.0f, 0.0f, 0.0f, 3.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowFixed), static_cast<int>(m270.kind));
+    CHECK_EQ(0xE879F9FFu, m270.color);
+    CHECK_NEAR(0.0f, m270.tipX, 0.02f);
+    CHECK(m270.tipY < -4.0f);
+
+    // Sakurai 361 -> 44 deg gold vector flipped cleanly by facing.
+    HitboxArrowSpec sakR = computeHitboxLaunchArrow(361, 1.0f, 0.0f, 0.0f, 4.0f);
+    HitboxArrowSpec sakL = computeHitboxLaunchArrow(361, -1.0f, 0.0f, 0.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowSakurai), static_cast<int>(sakR.kind));
+    CHECK_EQ(0xFACC15FFu, sakR.color);
+    CHECK(sakR.tipX > 3.0f && sakR.tipY > 3.0f);
+    CHECK_NEAR(-sakR.tipX, sakL.tipX, 0.02f);
+    CHECK_NEAR(sakR.tipY, sakL.tipY, 0.02f);
+
+    // Autolink 365 -> cyan diamond marker at center.
+    HitboxArrowSpec autoL = computeHitboxLaunchArrow(365, 1.0f, 2.0f, 3.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowAutolink), static_cast<int>(autoL.kind));
+    CHECK_EQ(0x38E8FFFFu, autoL.color);
+    CHECK(autoL.markHalf > 1.0f);
 }
 
 // ---- Layout: 0-Overlap & 5% CRT Safe Area in 16:9 AND 4:3 -----------------

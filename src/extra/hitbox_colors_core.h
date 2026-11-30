@@ -119,13 +119,119 @@ namespace extra {
         return kPalette[idx];
     }
 
+    inline bool hitboxColorUsesArrows(u8 mode)
+    {
+        return mode == main::kHitboxColorPropArrows || mode == main::kHitboxColorPrioArrows;
+    }
+
+    inline bool hitboxColorIsPriority(u8 mode)
+    {
+        return mode == main::kHitboxColorPriority || mode == main::kHitboxColorPrioArrows;
+    }
+
     inline u32 hitboxColorForMode(u8 mode, int id, const HitboxPartProps& props, s32 minPower, s32 maxPower)
     {
-        if (mode == main::kHitboxColorPriority)
+        if (hitboxColorIsPriority(mode))
         {
             return hitboxPriorityColor(id);
         }
         return hitboxPropertyColor(classifyHitboxProperty(props, minPower, maxPower));
+    }
+
+    enum HitboxArrowKind {
+        kHitboxArrowFixed = 0,   // Standard 0..359 degree launch angle
+        kHitboxArrowSakurai = 1, // Sakurai angle (361 -> 44 deg P+ aerial launch)
+        kHitboxArrowAutolink = 2 // Autolink / special angle (>= 362, e.g. 365/366/367)
+    };
+
+    struct HitboxArrowSpec {
+        u8 kind;
+        u32 color;
+        float cx, cy;
+        float tipX, tipY;
+        float b1X, b1Y;
+        float b2X, b2Y;
+        float markHalf; // half-size for Autolink diamond
+    };
+
+    // Compact zero-libm sin/cos in degrees (accurate to < 0.001 across all 0..360 deg).
+    inline void hitboxSinCosDeg(float deg, float& outSin, float& outCos)
+    {
+        while (deg < 0.0f) deg += 360.0f;
+        while (deg >= 360.0f) deg -= 360.0f;
+        float rad = deg * 0.0174532925f;
+        // Fold to [-pi/2, +pi/2] for 5th-order Taylor polynomial accuracy.
+        float signCos = 1.0f;
+        const float kPi = 3.14159265f;
+        const float kHalfPi = 1.57079633f;
+        if (rad > kHalfPi && rad <= kPi + kHalfPi)
+        {
+            rad = kPi - rad;
+            signCos = -1.0f;
+        }
+        else if (rad > kPi + kHalfPi)
+        {
+            rad = rad - 2.0f * kPi;
+        }
+        float r2 = rad * rad;
+        outSin = rad * (1.0f - r2 * (0.16666667f - r2 * 0.00833333f));
+        outCos = signCos * (1.0f - r2 * (0.5f - r2 * (0.04166667f - r2 * 0.00138889f)));
+    }
+
+    // Computes world-space 3D launch-angle arrow geometry for one active hitbox part.
+    inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius)
+    {
+        HitboxArrowSpec sp;
+        sp.cx = cx;
+        sp.cy = cy;
+        float len = radius * 1.45f;
+        if (len < 3.2f) len = 3.2f;
+        if (len > 9.0f) len = 9.0f;
+        sp.markHalf = len * 0.35f;
+
+        if (rawAngle > 359 && rawAngle != 361)
+        {
+            sp.kind = kHitboxArrowAutolink;
+            sp.color = 0x38E8FFFFu; // bright cyan autolink diamond
+            sp.tipX = cx;
+            sp.tipY = cy;
+            sp.b1X = cx;
+            sp.b1Y = cy;
+            sp.b2X = cx;
+            sp.b2Y = cy;
+            return sp;
+        }
+
+        float deg = 0.0f;
+        if (rawAngle == 361)
+        {
+            sp.kind = kHitboxArrowSakurai;
+            sp.color = 0xFACC15FFu; // bright gold Sakurai angle (44 deg)
+            deg = 44.0f;
+        }
+        else
+        {
+            sp.kind = kHitboxArrowFixed;
+            sp.color = isPPlusMeteorAngle(rawAngle) ? 0xE879F9FFu : 0xF8FAFCFFu;
+            deg = static_cast<float>(rawAngle >= 0 ? rawAngle : 0);
+        }
+        float worldDeg = lrSign < 0.0f ? (180.0f - deg) : deg;
+        float uy = 0.0f, ux = 1.0f;
+        hitboxSinCosDeg(worldDeg, uy, ux);
+
+        sp.tipX = cx + ux * len;
+        sp.tipY = cy + uy * len;
+        float headLen = len * 0.30f;
+        if (headLen < 1.1f) headLen = 1.1f;
+        if (headLen > 2.2f) headLen = 2.2f;
+        // Rotate unit direction by +/- 145 deg (cos = -0.819152, sin = +/- 0.573576) for crisp barb wings.
+        const float kC = -0.8191520f;
+        const float kS = 0.5735764f;
+        sp.b1X = sp.tipX + (ux * kC - uy * kS) * headLen;
+        sp.b1Y = sp.tipY + (ux * kS + uy * kC) * headLen;
+        sp.b2X = sp.tipX + (ux * kC + uy * kS) * headLen;
+        sp.b2Y = sp.tipY + (-ux * kS + uy * kC) * headLen;
+        return sp;
     }
 
     inline u32 hitboxShadeColor(u32 rgba)

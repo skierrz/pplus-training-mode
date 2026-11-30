@@ -1,6 +1,9 @@
 #include "extra/hitbox_colors.h"
 
+#include <GX/GXGeometry.h>
+#include <GX/GXTypes.h>
 #include <gf/gf_camera.h>
+#include <so/posture/so_posture_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <string.h>
 
@@ -46,10 +49,57 @@ namespace extra {
         bool s_bubbleOk = false;
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
-                              bool& drewBubble)
+                              bool& drewBubble, const void** outShape = NULL)
         {
             const void* shape = collShapeOf(coll, gCount, id, group);
+            if (outShape != NULL)
+            {
+                *outShape = shape;
+            }
             return collEmitShapeBubble(shape, c1, hitboxShadeColor(c1), viewMtx, drewBubble);
+        }
+
+        void drawLaunchArrows3d(const HitboxArrowSpec* arrows, int count)
+        {
+            if (count <= 0 || beginWorld3dPass() == NULL)
+            {
+                return;
+            }
+            const gfx::Rgba kOutline = 0x0B1018D8u;
+            for (int i = 0; i < count; i++)
+            {
+                const HitboxArrowSpec& a = arrows[i];
+                if (a.kind == kHitboxArrowAutolink)
+                {
+                    float h = a.markHalf;
+                    gfx::lineBegin(GX_LINES, 8, 20);
+                    emitLine3d(a.cx, a.cy + h, a.cx + h, a.cy, kOutline);
+                    emitLine3d(a.cx + h, a.cy, a.cx, a.cy - h, kOutline);
+                    emitLine3d(a.cx, a.cy - h, a.cx - h, a.cy, kOutline);
+                    emitLine3d(a.cx - h, a.cy, a.cx, a.cy + h, kOutline);
+                    GXEnd();
+                    gfx::lineBegin(GX_LINES, 8, 12);
+                    emitLine3d(a.cx, a.cy + h, a.cx + h, a.cy, a.color);
+                    emitLine3d(a.cx + h, a.cy, a.cx, a.cy - h, a.color);
+                    emitLine3d(a.cx, a.cy - h, a.cx - h, a.cy, a.color);
+                    emitLine3d(a.cx - h, a.cy, a.cx, a.cy + h, a.color);
+                    GXEnd();
+                }
+                else
+                {
+                    gfx::lineBegin(GX_LINES, 6, 22);
+                    emitLine3d(a.cx, a.cy, a.tipX, a.tipY, kOutline);
+                    emitLine3d(a.tipX, a.tipY, a.b1X, a.b1Y, kOutline);
+                    emitLine3d(a.tipX, a.tipY, a.b2X, a.b2Y, kOutline);
+                    GXEnd();
+                    gfx::lineBegin(GX_LINES, 6, 12);
+                    emitLine3d(a.cx, a.cy, a.tipX, a.tipY, a.color);
+                    emitLine3d(a.tipX, a.tipY, a.b1X, a.b1Y, a.color);
+                    emitLine3d(a.tipX, a.tipY, a.b2X, a.b2Y, a.color);
+                    GXEnd();
+                }
+            }
+            endWorld3dPass();
         }
     }
 
@@ -107,6 +157,11 @@ namespace extra {
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
 
         bool drewBubble = false;
+        bool wantArrows = hitboxColorUsesArrows(mode);
+        bool isProp = !hitboxColorIsPriority(mode);
+        float lrSign = (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
+        HitboxArrowSpec arrows[16];
+        int arrowCount = 0;
 #if TM_TEST_TELEMETRY
         s_debug.lastMode = mode;
         s_debug.lastParts = 0;
@@ -119,7 +174,7 @@ namespace extra {
             s32 minP = 0x7FFFFFFF;
             s32 maxP = -0x7FFFFFFF;
             int id = 0;
-            if (mode == main::kHitboxColorProperty)
+            if (isProp)
             {
                 while (const void* part = collNextActivePart(cur, id))
                 {
@@ -136,9 +191,17 @@ namespace extra {
                     static_cast<s32>(game::wordAt(part, kPartVector)),
                     game::wordAt(part, kPartFlags38));
                 u32 color = hitboxColorForMode(mode, id, props, minP, maxP);
+                const void* shape = NULL;
                 if (emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
-                                     drewBubble))
+                                     drewBubble, &shape))
                 {
+                    if (wantArrows && arrowCount < 16 && game::isRam(shape))
+                    {
+                        float cx = collFloatAt(shape, 0);
+                        float cy = collFloatAt(shape, 4);
+                        float r = collFloatAt(shape, kCollShapeRadius);
+                        arrows[arrowCount++] = computeHitboxLaunchArrow(props.angle, lrSign, cx, cy, r);
+                    }
 #if TM_TEST_TELEMETRY
                     if (s_debug.lastParts < 8)
                     {
@@ -151,8 +214,8 @@ namespace extra {
             }
         }
 
-        // In Property mode, draw emerald grabboxes when Grab Visualizer is Off.
-        if (mode == main::kHitboxColorProperty && d.grabVisualizer == display::kWhoNone
+        // In Property modes, draw emerald grabboxes when Grab Visualizer is Off.
+        if (isProp && d.grabVisualizer == display::kWhoNone
             && collOpenModule(m->m_collisionCatchModule, kCollModCatch, cur))
         {
             int id = 0;
@@ -172,6 +235,10 @@ namespace extra {
         if (drewBubble)
         {
             endWorld3dPass(camMgr, true);
+        }
+        if (arrowCount > 0)
+        {
+            drawLaunchArrows3d(arrows, arrowCount);
         }
         return true;
     }

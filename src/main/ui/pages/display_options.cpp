@@ -10,16 +10,18 @@ namespace pages {
     TM_LABELS_BEGIN(kWho) TM_L("Off") TM_L("P1") TM_L("CPU") TM_L("Both") TM_LABELS_END
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
-    TM_LABELS_BEGIN(kHitboxColors) TM_L("Default") TM_L("Property") TM_L("Priority") TM_LABELS_END
+    TM_LABELS_BEGIN(kHitboxColors)
+        TM_L("Default") TM_L("Property") TM_L("Priority") TM_L("Prop + Arrows") TM_L("Prio + Arrows")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kDiVectors)
         TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
-        TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival")
+        TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival") TM_L("Full Fan")
     TM_LABELS_END
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
-    TM_LABELS_ASSERT(kHitboxColors, 3, tm_disp_hbcol_match);
-    TM_LABELS_ASSERT(kDiVectors, 9, tm_disp_divec_match);
+    TM_LABELS_ASSERT(kHitboxColors, 5, tm_disp_hbcol_match);
+    TM_LABELS_ASSERT(kDiVectors, 10, tm_disp_divec_match);
 #endif
 
     static bool dispActive(bool on, u8 val)
@@ -48,11 +50,11 @@ namespace pages {
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
         TM_TOGGLE("Combo Counter", general.comboCounter, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, NULL),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 3, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 5, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
         TM_ROW(::tm::ui::kKindToggle, TM_HALF(general.diDisplay), TM_FIELD(general.diDisplay), 0, 1, 0, "DI Display",
                NULL, NULL, main::extraDiRow),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.diVectorMode), 9, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.diVectorMode), 10, 0,
                         "DI Vector", kDiVectors, NULL, diVectorEnabled),
         TM_MENU("Boxes & Heatmap", P_COLLISION),
         TM_MENU("Overlays & Meters", P_HUD_OVERLAYS),
