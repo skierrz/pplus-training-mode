@@ -8,12 +8,14 @@
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
+#include <so/posture/so_posture_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <so/so_value_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <stddef.h>
 #include <string.h>
 
+#include "extra/combo_break_rush.h"
 #include "extra/drill_core_engines.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -57,7 +59,7 @@ namespace extra {
             kParamGroundBrake = 3004,
             kCollCliffBoxOffset = 0x3C,
             kFlagStandby = 1 << 0,
-            kFlagCamOverride = 1 << 1,
+            kFlagTargetCam = 1 << 1,
             kFlagPsIntang = 1 << 2,
             kFlagNoReact = 1 << 3,
             kFlagFrameSnap = 1 << 4
@@ -77,8 +79,14 @@ namespace extra {
             u8 pendingDpad;
             u8 padFresh;
             u8 externalStandby;
+            u8 camAnchorValid;
             u32 prevHeld[kPorts];
             u32 suppressMask[kPorts];
+            Fighter* camAnchorCpu;
+            float camAnchorX;
+            float camAnchorY;
+            float camPrevX;
+            float camPrevY;
             SubState sub;
             StageGeometry cachedGeom;
             game::FighterState cachedHmn;
@@ -97,15 +105,118 @@ namespace extra {
                        : (d == kPracticeDrillHoverFloat ? net.cfg.floatDjcTarget : static_cast<u8>(kTargetOff));
         }
 
-        static void applyCameraRect(Fighter* f, float l, float r, float t, float b)
+        // Restores the hidden CPU's native soCameraModule defaults after a
+        // spatial-target drill finishes driving its smoothed cmSubject.
+        static void releaseTargetCameraSubject(PracticeNet& net, const game::FighterRef* refs, int n)
         {
-            const soModuleEnumeration* m = game::fighterModules(f);
-            if (m != NULL && game::isRam(m->m_cameraModule) && game::isRam(f->m_moduleAccesser))
+            if ((net.flags & kFlagTargetCam) != 0u)
             {
-                Rect2D rc = {l, r, t, b};
-                m->m_cameraModule->setCameraRangeGlobalRect(&rc, f->m_moduleAccesser, 0);
-                s_net->flags |= kFlagCamOverride;
+                for (int i = 0; i < n; i++)
+                {
+                    if (!refs[i].cpu || !game::isRam(refs[i].fighter))
+                    {
+                        continue;
+                    }
+                    const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
+                    if (m != NULL && game::isRam(m->m_cameraModule))
+                    {
+                        m->m_cameraModule->setEnableUpdatePos(true, 0);
+                        m->m_cameraModule->setEnableInterpolatePos(false, 0);
+                        m->m_cameraModule->resetCameraRange(0);
+                        if ((net.flags & kFlagStandby) != 0u)
+                        {
+                            m->m_cameraModule->setEnableCamera(false, -1);
+                        }
+                    }
+                }
+                net.flags &= static_cast<u8>(~kFlagTargetCam);
             }
+            net.camAnchorValid = 0u;
+            net.camAnchorCpu = NULL;
+        }
+
+        // Drives the hidden standby CPU's existing native Brawl cmSubject smoothly
+        // toward a spatial target (Break the Targets! centroid or Wavedash Target
+        // Zone) while keeping the CPU fighter parked off-stage and P1's own
+        // soCameraModule 100% untouched.
+        static void applyTargetCameraSubject(PracticeNet& net, const game::FighterRef* refs, int n, bool hasGoal,
+                                             float goalX, float goalY)
+        {
+            Fighter* cpuF = NULL;
+            for (int i = 0; i < n; i++)
+            {
+                if (refs[i].cpu && game::isRam(refs[i].fighter))
+                {
+                    cpuF = refs[i].fighter;
+                    break;
+                }
+            }
+            if (cpuF == NULL)
+            {
+                return;
+            }
+            const soModuleEnumeration* m = game::fighterModules(cpuF);
+            if (m == NULL || !game::isRam(m->m_cameraModule))
+            {
+                return;
+            }
+            if (hasGoal)
+            {
+                bool valid = (net.camAnchorValid != 0u);
+                stepSmoothCameraAnchor(goalX, goalY, valid, net.camAnchorX, net.camAnchorY);
+                if (net.camAnchorValid == 0u)
+                {
+                    net.camPrevX = net.camAnchorX;
+                    net.camPrevY = net.camAnchorY;
+                }
+                net.camAnchorValid = valid ? 1u : 0u;
+            }
+            if (net.camAnchorValid == 0u)
+            {
+                return;
+            }
+
+            soCameraModule* cam = m->m_cameraModule;
+            float scale = 1.0f;
+            if (game::isRam(m->m_postureModule))
+            {
+                float s = m->m_postureModule->getScale();
+                if (s > 0.25f && s < 4.0f)
+                {
+                    scale = s;
+                }
+            }
+            if ((net.flags & kFlagTargetCam) == 0u || net.camAnchorCpu != cpuF)
+            {
+                cam->setEnableCamera(true, 0);
+                cam->setEnableInterpolatePos(false, 0);
+                cam->resetCameraRange(0);
+                const soCameraRange* base = cam->getCameraRangeData(0);
+                if (game::isRam(base))
+                {
+                    float inv = 1.0f / scale;
+                    // Compact symmetric world-space bubble around the target anchor:
+                    // [-16, +16] horizontally, [-10, +14] vertically.
+                    Rect2D delta;
+                    delta.m_right = 16.0f * inv - base->m_range.m_left;
+                    delta.m_left = -16.0f * inv - base->m_range.m_right;
+                    delta.m_up = 14.0f * inv - base->m_range.m_up;
+                    delta.m_down = -10.0f * inv - base->m_range.m_down;
+                    cam->addCameraRangeRect(&delta, 0);
+                }
+                net.camAnchorCpu = cpuF;
+                net.flags |= kFlagTargetCam;
+            }
+
+            float offY = cam->getSubjectOffsetY(0) * scale;
+            Vec3f pos(net.camAnchorX, net.camAnchorY - offY, 0.0f);
+            Vec3f prev(net.camPrevX, net.camPrevY - offY, 0.0f);
+            cam->setEnableCamera(true, 0);
+            cam->setEnableUpdatePos(true, 0);
+            cam->updateForce(0, &pos, &prev);
+            cam->setEnableUpdatePos(false, 0);
+            net.camPrevX = net.camAnchorX;
+            net.camPrevY = net.camAnchorY;
         }
 
         static void clearTransient(PracticeNet& net, const game::FighterRef* refs, int n, u8 mask)
@@ -115,15 +226,15 @@ namespace extra {
             {
                 return;
             }
+            if ((todo & kFlagTargetCam) != 0u)
+            {
+                releaseTargetCameraSubject(net, refs, n);
+                todo &= static_cast<u8>(~kFlagTargetCam);
+            }
             for (int i = 0; i < n; i++)
             {
-                const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
                 if (!refs[i].cpu)
                 {
-                    if ((todo & kFlagCamOverride) != 0u && m != NULL && game::isRam(m->m_cameraModule))
-                    {
-                        m->m_cameraModule->resetCameraRange(0);
-                    }
                     continue;
                 }
                 if ((todo & kFlagPsIntang) != 0u)
@@ -139,14 +250,18 @@ namespace extra {
         }
 
         static void updateStandby(PracticeNet& net, bool want, const game::FighterRef* refs, int n,
-                                  const StageGeometry& geom)
+                                  const StageGeometry& geom, bool keepPrimaryCam = false)
         {
             if (!want && (net.flags & kFlagStandby) == 0u)
             {
                 return;
             }
+            if (!want)
+            {
+                releaseTargetCameraSubject(net, refs, n);
+            }
             net.flags = want ? static_cast<u8>(net.flags | kFlagStandby) : static_cast<u8>(net.flags & ~kFlagStandby);
-            putCpuStandby(refs, n, want, geom);
+            putCpuStandby(refs, n, want, geom, keepPrimaryCam);
         }
 
         static void snapHumanToLedge(const game::FighterRef& hmn, const LedgeInfo& ledge, bool zeroGrabs)
@@ -230,7 +345,9 @@ namespace extra {
                 liveGeometry(geom, false, false);
                 updateStandby(net, false, refs, n, geom);
             }
-            clearTransient(net, refs, n, kFlagCamOverride | kFlagPsIntang | kFlagNoReact);
+            clearTransient(net, refs, n, kFlagTargetCam | kFlagPsIntang | kFlagNoReact);
+            net.camAnchorValid = 0u;
+            net.camAnchorCpu = NULL;
             memset(&net.sub, 0, sizeof(net.sub));
             for (int i = 0; i < game::kMaxFighters; i++)
             {
@@ -467,7 +584,8 @@ namespace extra {
         liveGeometry(geom, d == kPracticeDrillLedgedash, false);
 
         bool wantStandby = shouldSoloCpuStandby(d, net.cfg, net.externalStandby != 0u);
-        updateStandby(net, wantStandby, refs, n, geom);
+        bool keepTargetCam = wantStandby && ((net.flags & kFlagTargetCam) != 0u);
+        updateStandby(net, wantStandby, refs, n, geom, keepTargetCam);
 
         const game::FighterRef* hmn = NULL;
         bool anyProj = false;
@@ -505,30 +623,20 @@ namespace extra {
         {
             if (d == kPracticeDrillNone)
             {
-                if (net.externalStandby != 0u && hmn != NULL && snapOk)
+                if (net.externalStandby != 0u && wantStandby && hmn != NULL && snapOk)
                 {
-                    // Stage-framing camera rect for Break the Targets! keeps live targets
-                    // comfortably between bottom % portraits and top HUD bar on 16:9 and 4:3.
-                    float fl = geom.floor.valid ? geom.floor.leftX : -68.0f;
-                    float fr = geom.floor.valid ? geom.floor.rightX : 68.0f;
-                    float fy = geom.floor.valid ? geom.floor.centerY : 0.0f;
-                    float cx = 0.5f * (fl + fr);
-                    float camL = cx - 56.0f;
-                    float camR = cx + 56.0f;
-                    if (net.cachedHmn.x - 36.0f < camL) camL = net.cachedHmn.x - 36.0f;
-                    if (net.cachedHmn.x + 36.0f > camR) camR = net.cachedHmn.x + 36.0f;
-                    if (camL < fl - 8.0f) camL = fl - 8.0f;
-                    if (camR > fr + 8.0f) camR = fr + 8.0f;
-                    float camT = fy + 74.0f;
-                    if (net.cachedHmn.y + 30.0f > camT) camT = net.cachedHmn.y + 30.0f;
-                    float camB = fy - 24.0f;
-                    if (net.cachedHmn.y - 20.0f < camB) camB = net.cachedHmn.y - 20.0f;
-                    applyCameraRect(hmn->fighter, camL, camR, camT, camB);
+                    // Option C (Break the Targets!): leave P1's soCameraModule 100%
+                    // untouched and smoothly glide the hidden CPU's native cmSubject
+                    // to the live targets' centroid so Brawl's cmAIController frames
+                    // P1 + targets like a relaxed 1v1 with zero wobble or whip.
+                    float gx = 0.0f, gy = 0.0f;
+                    bool hasGoal = comboBreakRushCameraGoal(gx, gy);
+                    applyTargetCameraSubject(net, refs, n, hasGoal, gx, gy);
                     clearTransient(net, refs, n, kFlagPsIntang | kFlagNoReact);
                 }
                 else
                 {
-                    clearTransient(net, refs, n, kFlagCamOverride | kFlagPsIntang | kFlagNoReact);
+                    clearTransient(net, refs, n, kFlagTargetCam | kFlagPsIntang | kFlagNoReact);
                 }
             }
             return;
@@ -543,21 +651,11 @@ namespace extra {
                 cpu::setShieldHealth(hmn->partner, static_cast<float>(cpu::kShieldFull));
             }
         }
-        bool soloZoomCam = ((net.flags & kFlagStandby) != 0u) && d != kPracticeDrillLedgedash
-                           && !(d == kPracticeDrillWavedash && net.cfg.wdTargetZone != 0u);
+        bool wantWdZoneCam = (wantStandby && d == kPracticeDrillWavedash && net.cfg.wdTargetZone != 0u);
         clearTransient(net, refs, n,
-                       static_cast<u8>(((!soloZoomCam && d != kPracticeDrillLedgedash
-                                         && !(d == kPracticeDrillWavedash && net.cfg.wdTargetZone != 0u))
-                                            ? kFlagCamOverride
-                                            : 0u)
+                       static_cast<u8>((!wantWdZoneCam ? kFlagTargetCam : 0u)
                                        | (!anyProj ? kFlagPsIntang : 0u)
                                        | (tMode != kTargetStationary ? kFlagNoReact : 0u)));
-        if (soloZoomCam)
-        {
-            // Keep vanilla Brawl fighter-centered camera tracking with balanced
-            // solo framing that keeps fighter + wavedash/ledge space crisp in 16:9 and 4:3.
-            applyCameraRect(hmn->fighter, hmnFs.x - 33.0f, hmnFs.x + 33.0f, hmnFs.y + 30.0f, hmnFs.y - 14.0f);
-        }
 
         int p1Slot = -1;
         if (d == kPracticeDrillLedgedash || d == kPracticeDrillWavedash)
@@ -573,7 +671,7 @@ namespace extra {
             }
         }
 
-        // ---- 2. Ledgedash: Active Cliff-Hang Box Snap & Camera Framing ------
+        // ---- 2. Ledgedash: Active Cliff-Hang Box Snap (Pure Native 1P Cam) --
         if (d == kPracticeDrillLedgedash)
         {
             LedgeDriverState& ldg = net.sub.ledge;
@@ -614,21 +712,13 @@ namespace extra {
                     hm->m_workManageModule->setInt(0, kLaLedgeGrabs);
                 }
             }
-            if (geom.hasLedges)
+            if (geom.hasLedges && lact.doSnap)
             {
                 const LedgeInfo& clg = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
-                if (lact.doSnap)
-                {
-                    snapHumanToLedge(*hmn, clg, net.cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
-                }
-                if (lact.applyCamera)
-                {
-                    float cx = clg.x + (clg.dir >= 0.0f ? 12.0f : -12.0f);
-                    applyCameraRect(hmn->fighter, cx - 34.0f, cx + 34.0f, clg.y + 36.0f, clg.y - 14.0f);
-                }
+                snapHumanToLedge(*hmn, clg, net.cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
             }
         }
-        // ---- 3. Wavedash / Waveland: GX Target Zone & Steady Framing --------
+        // ---- 3. Wavedash / Waveland: GX Target Zone & Native Target Subject -
         else if (d == kPracticeDrillWavedash)
         {
             WdZoneState& z = net.sub.wdZone;
@@ -669,11 +759,13 @@ namespace extra {
                     z.lastSeenWdSeq = ws->seq;
                     scoreWavedashZone(z, hmnFs.x, ws->last.outcome == kWdOutcomeSuccess);
                 }
-                if (z.active)
+                if (z.active && wantWdZoneCam)
                 {
-                    float by = z.y < hmnFs.y ? z.y : hmnFs.y;
-                    applyCameraRect(hmn->fighter, (hmnFs.x < z.minX ? hmnFs.x : z.minX) - 18.0f,
-                                    (hmnFs.x > z.maxX ? hmnFs.x : z.maxX) + 18.0f, by + 36.0f, by - 12.0f);
+                    applyTargetCameraSubject(net, refs, n, true, 0.5f * (z.minX + z.maxX), z.y + 8.0f);
+                }
+                else
+                {
+                    releaseTargetCameraSubject(net, refs, n);
                 }
             }
 #if TM_TEST_TELEMETRY
@@ -861,12 +953,33 @@ namespace extra {
     }
 
     // Called from extra::onRender on every 2D render frame (before matchHudApply)
-    // so P2's 0% / portrait stays hidden during gameplay, Frame Advance freezes,
-    // and behind the Drill End-Screen Modal, and restores on the first render
-    // after solo standby ends.
+    // so solo modes park the CPU and suppress its 0% / portrait as soon as
+    // fighters spawn (even during "READY... GO!", before match.running flips),
+    // keep P2's HUD hidden during Frame Advance freezes and behind the Drill
+    // End-Screen Modal, and restore cleanly after solo standby ends.
     void drillPracticeApplyHudVisibility(const game::MatchState& match)
     {
-        if (s_net == NULL || !match.running || (s_net->flags & kFlagStandby) == 0u)
+        if (s_net == NULL)
+        {
+            return;
+        }
+        PracticeNet& net = *s_net;
+        if (!match.running)
+        {
+            bool wantStandby = shouldSoloCpuStandby(net.activeDrill, net.cfg, net.externalStandby != 0u);
+            if (wantStandby)
+            {
+                game::FighterRef refs[game::kMaxFighters];
+                int n = game::listFighters(refs, game::kMaxFighters);
+                if (n > 0)
+                {
+                    liveGeometry(net.cachedGeom, net.activeDrill == kPracticeDrillLedgedash, false);
+                    updateStandby(net, true, refs, n, net.cachedGeom, false);
+                }
+            }
+            return;
+        }
+        if ((net.flags & kFlagStandby) == 0u)
         {
             return;
         }

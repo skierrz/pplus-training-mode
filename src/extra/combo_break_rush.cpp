@@ -613,6 +613,15 @@ namespace extra {
         return s_net != NULL && s_net->st.mode != kRushOff;
     }
 
+    bool comboBreakRushCameraGoal(float& outX, float& outY)
+    {
+        if (s_net == NULL || s_net->st.mode == kRushOff)
+        {
+            return false;
+        }
+        return rushCameraGoal(s_net->st, outX, outY);
+    }
+
     void comboBreakRushPrepareSwap()
     {
         if (s_net != NULL && s_net->st.mode != kRushOff)
