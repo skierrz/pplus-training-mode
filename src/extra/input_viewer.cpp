@@ -1,20 +1,22 @@
 #include "extra/input_viewer.h"
 
+#include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
 #include <ft/ft_entry.h>
 #include <ft/ft_entry_manager.h>
 #include <ip/ip_padconfig.h>
+#include <so/controller/so_controller_module_impl.h>
+#include <so/so_module_accesser.h>
 #include <string.h>
 
-#include "extra/di_cstick_core.h"
 #include "extra/hud_draw.h"
 #include "extra/input_viewer_core.h"
 #include "extra/net_alloc.h"
-#include "extra/ui_assets.h"
 #include "main/cpu/driver.h"
 #include "main/display/display.h"
 #include "main/display/input_display.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -32,6 +34,8 @@ namespace extra {
             kDebugMagic = 0x544D4956u, // "TMIV"
 #endif
             kMaxCards = 2,
+            kMaxQueuedLabels = 16,
+            kStadiumPts = 14,
             kAiInputMain = 0x0C,
             kAiButtons = 0x0C,
             kAiStickX = 0x10,
@@ -39,6 +43,26 @@ namespace extra {
             kAiTrigL = 0x20,
             kAiTrigR = 0x24
         };
+
+        // Bare floating wireframe palette (zero outer card box; per-shape dark
+        // halo + smoked interior hold contrast over bright skies and 480i CRTs).
+        static const gfx::Rgba kColHalo = 0x05080EDCu;
+        static const gfx::Rgba kColInterior = 0x080D14B0u;
+        static const gfx::Rgba kColCrosshair = 0xDCE8F430u;
+        static const gfx::Rgba kColCutout = 0x060C12FFu;
+        static const gfx::Rgba kColWhite = 0xF4F8FCFFu;
+        static const gfx::Rgba kColWhiteDim = 0xDCE8F4D8u;
+        static const gfx::Rgba kColDpadIdle = 0xDCE8F4B8u;
+        static const gfx::Rgba kColGreenA = 0x16E89CFFu;
+        static const gfx::Rgba kColRedB = 0xF23636FFu;
+        static const gfx::Rgba kColPurpleZ = 0xA86CF0FFu;
+        static const gfx::Rgba kColYellowC = 0xFFE01AFFu;
+        static const gfx::Rgba kColTrigAnalog = 0xE6F2FCE0u;
+        static const gfx::Rgba kColTrigTick = 0xDCE8F4B0u;
+        static const gfx::Rgba kColStemWhite = 0xF4F8FC88u;
+        static const gfx::Rgba kColStemYellow = 0xFFE01A88u;
+        static const gfx::Rgba kColTagP1 = 0xFF9494FFu;
+        static const gfx::Rgba kColTagCpu = 0x7CE6FFFFu;
 
 #if TM_TEST_TELEMETRY
         struct InputViewerDebugBlock {
@@ -58,18 +82,89 @@ namespace extra {
         InputViewerDebugBlock* s_debug = NULL;
 #endif
 
-        bool readFighterViewerPad(const game::FighterRef& ref, display::ViewerPad& out)
+        struct QueuedLabel {
+            float cx;
+            float cy;
+            const char* text;
+            float cap;
+            gfx::Rgba col;
+            bool shadow;
+        };
+
+        struct LabelBatch {
+            QueuedLabel items[kMaxQueuedLabels];
+            int count;
+
+            void clear() { count = 0; }
+
+            void push(float cx, float cy, const char* text, float cap, gfx::Rgba col, bool shadow)
+            {
+                if (count < kMaxQueuedLabels && text != NULL && text[0] != '\0')
+                {
+                    QueuedLabel& q = items[count++];
+                    q.cx = cx;
+                    q.cy = cy;
+                    q.text = text;
+                    q.cap = cap;
+                    q.col = col;
+                    q.shadow = shadow;
+                }
+            }
+
+            void flush(float xs) const
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    const QueuedLabel& q = items[i];
+                    float sc = ui::style::scaleForCap(q.cap);
+                    float tw = gfx::textWidth(q.text, sc);
+                    float dx = q.cx - tw * 0.5f;
+                    float dy = ui::style::textYForCap(q.cy - q.cap * 0.5f, sc);
+                    if (q.shadow)
+                    {
+                        gfx::text(dx + 0.7f * xs, dy + 0.8f, q.text, 0x000000D4u, sc, sc);
+                    }
+                    gfx::text(dx, dy, q.text, q.col, sc, sc);
+                }
+            }
+        };
+
+        bool readFighterViewerPad(const game::FighterRef& ref, bool rawMode, display::ViewerPad& out)
         {
             memset(&out, 0, sizeof(out));
             ftEntry* entry = extraEntry(ref.entryId);
             int slot = game::isRam(entry) ? entry->m_slotIndex : -1;
+            bool isHumanPad = !ref.cpu && !(slot >= 0 && cpu::controlled(slot));
+            display::ViewerPad rawPad;
+            memset(&rawPad, 0, sizeof(rawPad));
+            bool hasRaw = isHumanPad && display::inputViewerPad(extraHumanPort(ref), rawPad);
 
-            if (!ref.cpu && !(slot >= 0 && cpu::controlled(slot)))
+            if (!rawMode)
             {
-                if (display::inputViewerPad(extraHumanPort(ref), out))
+                bool simStopped = game::frozen() || game::heldByOthers() || game::categoriesPaused()
+                                  || game::otherStopBits() != 0u;
+                if (simStopped && hasRaw)
                 {
+                    out = rawPad;
+                    out.controllerType = kViewerGcc;
                     return true;
                 }
+                const soModuleEnumeration* m = game::fighterModules(ref.fighter);
+                if (m != NULL && game::isRam(m->m_controllerModule))
+                {
+                    soControllerModule* cm = m->m_controllerModule;
+                    soController* sc = cm->getController();
+                    float lr = game::isRam(sc) ? sc->getLr() : 0.0f;
+                    viewerActionInputToPad(cm->getButton().m_mask, lr, cm->getStickX(), cm->getStickY(),
+                                           cm->getSubStickX(), cm->getSubStickY(), hasRaw ? &rawPad : NULL, out);
+                    return true;
+                }
+            }
+
+            if (hasRaw)
+            {
+                out = rawPad;
+                return true;
             }
             if (game::isRam(entry) && game::isRam(entry->m_input))
             {
@@ -86,334 +181,764 @@ namespace extra {
             return true;
         }
 
-        void fillOctagon(float cx, float cy, float rx, float ry, gfx::Rgba col)
+        // 24-segment unit circle starting at North (0, +1) clockwise (15 deg/step).
+        // Stride 1 = smooth 24-gon circle; stride 3 = exact 8-notch GC octagon.
+        void unitPoint24(int idx, float& ox, float& oy)
         {
-            float vx[8], vy[8];
-            for (int i = 0; i < 8; i++)
+            static const float kSin7[7] = {0.0f, 0.258819f, 0.500000f, 0.707107f, 0.866025f, 0.965926f, 1.0f};
+            int i = idx % 24;
+            if (i < 0)
+            {
+                i += 24;
+            }
+            int q = i / 6;
+            int k = i % 6;
+            if (q == 0)
+            {
+                ox = kSin7[k];
+                oy = kSin7[6 - k];
+            }
+            else if (q == 1)
+            {
+                ox = kSin7[6 - k];
+                oy = -kSin7[k];
+            }
+            else if (q == 2)
+            {
+                ox = -kSin7[k];
+                oy = -kSin7[6 - k];
+            }
+            else
+            {
+                ox = -kSin7[6 - k];
+                oy = kSin7[k];
+            }
+        }
+
+        // Single-pass convex regular polygon (segs = 8 or 24): zero overlapping alpha.
+        void fillPoly(float cx, float cy, float rx, float ry, int segs, gfx::Rgba col)
+        {
+            int stride = 24 / segs;
+            gfx::prepare();
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, static_cast<u16>(segs + 2));
+            gfx::vertex(cx, cy, col);
+            for (int i = 0; i <= segs; i++)
             {
                 float ux, uy;
-                unitPoint16(i * 2, ux, uy);
-                vx[i] = cx + ux * rx;
-                vy[i] = cy - uy * ry;
+                unitPoint24((i % segs) * stride, ux, uy);
+                gfx::vertex(cx + ux * rx, cy - uy * ry, col);
             }
-            for (int i = 0; i < 8; i++)
+        }
+
+        // Single-pass watertight mitered ring (segs = 8 or 24): zero corner gaps, zero seams.
+        void drawPolyRing(float cx, float cy, float outRx, float outRy, float inRx, float inRy, int segs,
+                          gfx::Rgba col)
+        {
+            int stride = 24 / segs;
+            gfx::prepare();
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, static_cast<u16>((segs + 1) * 2));
+            for (int i = 0; i <= segs; i++)
             {
-                int next = (i + 1) & 7;
-                gfx::fillTri(cx, cy, vx[i], vy[i], vx[next], vy[next], col);
+                float ux, uy;
+                unitPoint24((i % segs) * stride, ux, uy);
+                gfx::vertex(cx + ux * outRx, cy - uy * outRy, col);
+                gfx::vertex(cx + ux * inRx, cy - uy * inRy, col);
             }
         }
 
-        void drawOctagonGate(float cx, float cy, float rx, float ry, s8 rawX, s8 rawY, float xs, bool isCStick,
-                             gfx::Rgba rimCol)
+        // 14-point convex stadium perimeter (horizontal or vertical), clockwise.
+        void stadiumPerimeter(float x, float y, float w, float h, float xs, float* outX, float* outY)
         {
-            // True octagonal 3-layer silhouette: dark outer frame, crisp rim, deep smoked interior.
-            fillOctagon(cx, cy, rx + 2.2f * xs, ry + 2.2f, 0x05090FF4u);
-            fillOctagon(cx, cy, rx + 0.6f * xs, ry + 0.6f, rimCol);
-            fillOctagon(cx, cy, rx - 1.1f * xs, ry - 1.1f, 0x101822DCu);
-
-            // Subtle crosshairs for 480i cardinal readability.
-            gfx::lineBegin(GX_LINES, 4, 9);
-            gfx::vertex(cx - rx * 0.78f, cy, 0x98B0C458u);
-            gfx::vertex(cx + rx * 0.78f, cy, 0x98B0C458u);
-            gfx::vertex(cx, cy - ry * 0.78f, 0x98B0C458u);
-            gfx::vertex(cx, cy + ry * 0.78f, 0x98B0C458u);
-
-            float nx, ny;
-            viewerStickNorm(rawX, rawY, nx, ny);
-            bool tilted = nx != 0.0f || ny != 0.0f;
-            drawDialRayDot(cx, cy, rx, ry, nx, ny, 0.84f, isCStick ? 3.2f : 3.6f, xs,
-                           isCStick ? 0xFFD300E0u : 0x70E6F2E8u, isCStick ? 0xFFD300FFu : 0xFFFFFFFFu, 12, tilted);
-        }
-
-        void fillStadiumShape(float x, float y, float w, float h, float xs, gfx::Rgba col)
-        {
-            if (w >= h * xs)
+            float safeXs = xs > 0.01f ? xs : 1.0f;
+            if (w >= h * safeXs)
             {
                 float ry = h * 0.5f;
-                float rx = ry * xs;
-                float cy = y + ry;
-                if (w <= 2.0f * rx + 0.5f)
+                float rx = ry * safeXs;
+                if (rx > w * 0.5f)
                 {
-                    gfx::fillEllipse(x + w * 0.5f, cy, w * 0.5f, ry, col);
-                    return;
+                    rx = w * 0.5f;
                 }
-                gfx::fillEllipse(x + rx, cy, rx, ry, col);
-                gfx::fillEllipse(x + w - rx, cy, rx, ry, col);
-                gfx::fillRect(x + rx, y, w - 2.0f * rx, h, col);
+                float cy = y + ry;
+                float rcx = x + w - rx;
+                float lcx = x + rx;
+                for (int k = 0; k < 7; k++)
+                {
+                    float ux, uy;
+                    unitPoint24(k * 2, ux, uy);
+                    outX[k] = rcx + ux * rx;
+                    outY[k] = cy - uy * ry;
+                }
+                for (int k = 0; k < 7; k++)
+                {
+                    float ux, uy;
+                    unitPoint24((12 + k * 2) % 24, ux, uy);
+                    outX[7 + k] = lcx + ux * rx;
+                    outY[7 + k] = cy - uy * ry;
+                }
             }
             else
             {
                 float rx = w * 0.5f;
-                float ry = rx / (xs > 0.01f ? xs : 1.0f);
+                float ry = rx / safeXs;
+                if (ry > h * 0.5f)
+                {
+                    ry = h * 0.5f;
+                }
                 float cx = x + rx;
-                if (h <= 2.0f * ry + 0.5f)
+                float tcy = y + ry;
+                float bcy = y + h - ry;
+                for (int k = 0; k < 7; k++)
                 {
-                    gfx::fillEllipse(cx, y + h * 0.5f, rx, h * 0.5f, col);
-                    return;
+                    float ux, uy;
+                    unitPoint24((18 + k * 2) % 24, ux, uy);
+                    outX[k] = cx + ux * rx;
+                    outY[k] = tcy - uy * ry;
                 }
-                gfx::fillEllipse(cx, y + ry, rx, ry, col);
-                gfx::fillEllipse(cx, y + h - ry, rx, ry, col);
-                gfx::fillRect(x, y + ry, w, h - 2.0f * ry, col);
+                for (int k = 0; k < 7; k++)
+                {
+                    float ux, uy;
+                    unitPoint24(6 + k * 2, ux, uy);
+                    outX[7 + k] = cx + ux * rx;
+                    outY[7 + k] = bcy - uy * ry;
+                }
             }
         }
 
-        void drawPillSilhouette(float x, float y, float w, float h, float xs, gfx::Rgba fillCol, gfx::Rgba rimCol)
+        // Single-pass convex stadium fill (zero overlapping circles/rects).
+        void fillStadium(float x, float y, float w, float h, float xs, gfx::Rgba col)
         {
-            float px = 1.6f * xs;
-            fillStadiumShape(x - px * 0.5f, y - 0.8f, w + px, h + 1.6f, xs, 0x05090FF2u);
-            fillStadiumShape(x + px * 0.35f, y + 0.6f, w - 0.7f * px, h - 1.2f, xs, rimCol);
-            fillStadiumShape(x + px * 0.95f, y + 1.6f, w - 1.9f * px, h - 3.2f, xs, fillCol);
-        }
-
-        void drawBareGcc(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag,
-                         const display::ViewerPad& pad)
-        {
-            float xs = gfx::xScale();
-            float x = b.x0;
-            float y = b.y0;
-            float bw = b.x1 - b.x0;
-            float bh = b.y1 - b.y0;
-
-            // Smoked glass scrim card strictly within hudViewerCardBox bounds so
-            // triggers, stick rays, and button labels hold >= 4.5:1 contrast over bright stages.
-            drawSmokedCard(x, y, bw, bh, xs);
-
-            // Rounded stadium L & R shoulder triggers aligned tightly above the stick & face cluster.
-            const float trigH = 7.4f;
-            const float trigY = y + 3.0f;
-            const float trigW = bw * 0.28f;
-            for (int t = 0; t < 2; t++)
-            {
-                bool isR = (t == 1);
-                float rx = isR ? (x + bw - trigW - 2.0f * xs) : (x + 2.0f * xs);
-                bool dig = (pad.buttons & (isR ? game::kPadR : game::kPadL)) != 0;
-                float fill = viewerTriggerFill(isR ? pad.rTrig : pad.lTrig, dig);
-                float bx = 1.6f * xs;
-                fillStadiumShape(rx - bx * 0.5f, trigY - 0.8f, trigW + bx, trigH + 1.6f, xs, kHudTroughBg);
-                fillStadiumShape(rx + bx * 0.3f, trigY + 0.6f, trigW - 0.6f * bx, trigH - 1.2f, xs,
-                                 dig ? 0xFFF4A8FFu : 0xB8CAD8ECu);
-                fillStadiumShape(rx + bx * 0.9f, trigY + 1.6f, trigW - 1.8f * bx, trigH - 3.2f, xs, 0x1A2430E8u);
-                if (fill > 0.01f)
-                {
-                    float iw = (trigW - 2.2f * bx) * fill;
-                    float ix = isR ? (rx + trigW - 1.1f * bx - iw) : (rx + 1.1f * bx);
-                    gfx::fillRect(ix, trigY + 1.8f, iw, trigH - 3.6f, dig ? kHudGold : 0x4CE2D2FFu);
-                }
-            }
-
-            // Z indigo stadium pill tucked cleanly directly below R, clearing Y and A on 480i.
-            {
-                bool zOn = (pad.buttons & game::kPadZ) != 0;
-                float zw = bw * 0.25f;
-                float zx = x + bw - zw - 3.0f * xs;
-                float zy = y + 13.0f;
-                drawPillSilhouette(zx, zy, zw, 6.4f, xs, zOn ? 0xB8A6FFFFu : 0x5E4EC8E8u,
-                                   zOn ? 0xFFFFFFFFu : 0x9E90F0F0u);
-            }
-
-            // True octagonal L-stick gate (left) and unmistakable gold C-stick octagon (lower-center).
-            gfx::Rgba lRim = showTag ? (cpu ? 0x76D4ECFFu : 0xF27474FFu) : 0xDCE8F2F0u;
-            drawOctagonGate(x + bw * 0.19f, y + bh * 0.55f, 14.5f * xs, 14.5f, pad.sx, pad.sy, xs, false, lRim);
-            drawOctagonGate(x + bw * 0.48f, y + bh * 0.78f, 8.6f * xs, 8.6f, pad.cx, pad.cy, xs, true, 0xFFD300F8u);
-
-            // Compact Start pill + crisp outlined D-pad cross.
-            {
-                bool stOn = (pad.buttons & game::kPadStart) != 0;
-                float scx = x + bw * 0.48f;
-                float scy = y + bh * 0.42f;
-                gfx::fillEllipse(scx, scy, 3.2f * xs, 3.2f, kHudTroughBg);
-                gfx::fillEllipse(scx, scy, 2.1f * xs, 2.1f, stOn ? 0xFFFFFFFFu : 0x9AAAB8D0u);
-            }
-            {
-                float dcx = x + bw * 0.33f;
-                float dcy = y + bh * 0.83f;
-                float arm = 6.6f;
-                float th = 3.8f;
-                gfx::fillRect(dcx - arm * xs, dcy - th * 0.5f, 2.0f * arm * xs, th, kHudTroughBg);
-                gfx::fillRect(dcx - th * 0.5f * xs, dcy - arm, th * xs, 2.0f * arm, kHudTroughBg);
-                gfx::fillRect(dcx - (arm - 1.3f) * xs, dcy - 1.0f, 2.0f * (arm - 1.3f) * xs, 2.0f, 0x96AABCE4u);
-                gfx::fillRect(dcx - 1.0f * xs, dcy - (arm - 1.3f), 2.0f * xs, 2.0f * (arm - 1.3f), 0x96AABCE4u);
-                int dx, dy;
-                viewerDpadDir(pad.buttons, dx, dy);
-                if (dx != 0 || dy != 0)
-                {
-                    gfx::fillEllipse(dcx + i2f(dx) * 4.0f * xs, dcy - i2f(dy) * 4.0f, 2.6f * xs, 2.6f, kHudGold);
-                }
-            }
-
-            // Iconic GameCube right face cluster (shapes first, text batched last):
-            {
-                bool yOn = (pad.buttons & game::kPadY) != 0;
-                float yw = 15.0f * xs;
-                drawPillSilhouette(x + bw * 0.77f - yw * 0.5f, y + 23.0f, yw, 5.6f, xs,
-                                   yOn ? 0xFFFFFFFFu : 0x62707EE8u, yOn ? 0xFFFFFFFFu : 0xBCCAD8E8u);
-            }
-            bool aOn = (pad.buttons & game::kPadA) != 0;
-            float acx = x + bw * 0.78f;
-            float acy = y + 39.5f;
-            {
-                if (aOn)
-                {
-                    gfx::fillEllipse(acx, acy, 10.4f * xs, 10.4f, 0x48FFA870u);
-                }
-                gfx::fillEllipse(acx, acy, 9.2f * xs, 9.2f, kHudTroughBg);
-                gfx::fillEllipse(acx, acy, 7.7f * xs, 7.7f, aOn ? 0x9AFFD0FFu : 0x4CE2B4F0u);
-                gfx::fillEllipse(acx, acy, 6.5f * xs, 6.5f, aOn ? 0x46F09CFFu : 0x1E8F64E8u);
-            }
-            {
-                bool bOn = (pad.buttons & game::kPadB) != 0;
-                float bcx = x + bw * 0.65f;
-                float bcy = y + 48.5f;
-                if (bOn)
-                {
-                    gfx::fillEllipse(bcx, bcy, 7.3f * xs, 7.3f, 0xFF5A5A70u);
-                }
-                gfx::fillEllipse(bcx, bcy, 6.2f * xs, 6.2f, kHudTroughBg);
-                gfx::fillEllipse(bcx, bcy, 5.0f * xs, 5.0f, bOn ? 0xFF8C8CFFu : 0xF05454F0u);
-                gfx::fillEllipse(bcx, bcy, 4.1f * xs, 4.1f, bOn ? 0xFF4242FFu : 0xC82828E8u);
-            }
-            {
-                bool xOn = (pad.buttons & game::kPadX) != 0;
-                float xw = 5.8f * xs;
-                drawPillSilhouette(x + bw * 0.93f - xw * 0.5f, y + 32.0f, xw, 14.2f, xs,
-                                   xOn ? 0xFFFFFFFFu : 0x62707EE8u, xOn ? 0xFFFFFFFFu : 0xBCCAD8E8u);
-            }
-
-            // Batched text pass: P1/CPU dual tag (>= 8.5 px cap) and centered 'A' glyph.
-            if (showTag)
-            {
-                char tag[8];
-                viewerTagText(playerNo, cpu, tag);
-                drawShadowCapCenter(x + bw * 0.48f, y + 2.5f, tag, cpu ? 0x86DCEEFFu : 0xFF8C8CFFu, 9.5f);
-            }
-            {
-                float aCap = 8.4f;
-                float aSc = ui::style::scaleForCap(aCap);
-                float aW = gfx::textWidth("A", aSc);
-                float aX = acx - aW * 0.5f;
-                float aY = ui::style::textYForCap(acy - aCap * 0.5f, aSc);
-                gfx::text(aX + 0.6f * xs, aY + 0.8f, "A", 0x04120CE0u, aSc);
-                gfx::text(aX, aY, "A", aOn ? 0x041C12FFu : 0xE8FFF4FFu, aSc);
-            }
-        }
-
-        void drawStickGate(const ui::layout::Box& b, const ViewerStickSpec& spec, s8 rawX, s8 rawY, float xs)
-        {
-            if (!spec.present)
+            if (w <= 0.5f || h <= 0.5f)
             {
                 return;
             }
-            float cx = b.x0 + i2fScale(spec.nxPct, 0.01f) * (b.x1 - b.x0);
-            float cy = b.y0 + i2fScale(spec.nyPct, 0.01f) * (b.y1 - b.y0);
-            float ry = i2fScale(spec.r2, 0.5f);
-            float rx = ry * xs;
-
-            gfx::fillEllipse(cx, cy, rx + 1.5f * xs, ry + 1.5f, 0x050B10DCu);
-            gfx::fillEllipse(cx, cy, rx, ry, 0x0E161EC0u);
-            int step = spec.octagonal ? 2 : 1;
-            int verts = spec.octagonal ? 9 : 17;
-            gfx::Rgba rim = spec.isCStick ? 0xE8C238E0u : 0xB8CCD8DCu;
-            gfx::lineBegin(GX_LINESTRIP, verts, 10);
-            for (int i = 0; i < verts; i++)
+            float px[kStadiumPts], py[kStadiumPts];
+            stadiumPerimeter(x, y, w, h, xs, px, py);
+            gfx::prepare();
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, static_cast<u16>(kStadiumPts + 2));
+            gfx::vertex(x + w * 0.5f, y + h * 0.5f, col);
+            for (int i = 0; i <= kStadiumPts; i++)
             {
-                float ux, uy;
-                unitPoint16(i * step, ux, uy);
-                gfx::vertex(cx + ux * rx, cy - uy * ry, rim);
+                int idx = i % kStadiumPts;
+                gfx::vertex(px[idx], py[idx], col);
             }
+        }
+
+        // Single-pass watertight stadium outline ring.
+        void drawStadiumRing(float x, float y, float w, float h, float xs, float thick, gfx::Rgba col)
+        {
+            float tx = thick * xs;
+            float iw = w - 2.0f * tx;
+            float ih = h - 2.0f * thick;
+            if (iw <= 0.4f || ih <= 0.4f)
+            {
+                fillStadium(x, y, w, h, xs, col);
+                return;
+            }
+            float ox[kStadiumPts], oy[kStadiumPts];
+            float ix[kStadiumPts], iy[kStadiumPts];
+            stadiumPerimeter(x, y, w, h, xs, ox, oy);
+            stadiumPerimeter(x + tx, y + thick, iw, ih, xs, ix, iy);
+            gfx::prepare();
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, static_cast<u16>((kStadiumPts + 1) * 2));
+            for (int i = 0; i <= kStadiumPts; i++)
+            {
+                int idx = i % kStadiumPts;
+                gfx::vertex(ox[idx], oy[idx], col);
+                gfx::vertex(ix[idx], iy[idx], col);
+            }
+        }
+
+        // Hollow-to-solid circular button: colored ring + optional label idle,
+        // solid colored disc + optional crisp dark cutout label when pressed.
+        void drawCircleBtn(float cx, float cy, float r, float xs, gfx::Rgba col, bool pressed, const char* label,
+                           float capSize, LabelBatch& labels)
+        {
+            float rx = r * xs;
+            const float rim = (r >= 7.5f) ? 1.45f : 1.35f;
+            const float halo = 1.0f;
+            drawPolyRing(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, 24, kColHalo);
+            if (pressed)
+            {
+                fillPoly(cx, cy, rx, r, 24, col);
+                labels.push(cx, cy, label, capSize, kColCutout, false);
+            }
+            else
+            {
+                fillPoly(cx, cy, rx - (rim - 0.2f) * xs, r - (rim - 0.2f), 24, kColInterior);
+                drawPolyRing(cx, cy, rx, r, rx - rim * xs, r - rim, 24, col);
+                labels.push(cx, cy, label, capSize, col, true);
+            }
+        }
+
+        // 72-segment unit circle (5 deg/step, 0 = East, 18 = North, CCW) for smooth
+        // concentric GameCube kidney-bean X/Y arcs and semicircular end-caps.
+        void unitPoint72(int idx, float& ox, float& oy)
+        {
+            static const float kSin19[19] = {
+                0.000000f, 0.087156f, 0.173648f, 0.258819f, 0.342020f, 0.422618f, 0.500000f,
+                0.573576f, 0.642788f, 0.707107f, 0.766044f, 0.819152f, 0.866025f, 0.906308f,
+                0.939693f, 0.965926f, 0.984808f, 0.996195f, 1.000000f
+            };
+            int i = idx % 72;
+            if (i < 0)
+            {
+                i += 72;
+            }
+            int q = i / 18;
+            int k = i % 18;
+            if (q == 0)
+            {
+                ox = kSin19[18 - k];
+                oy = kSin19[k];
+            }
+            else if (q == 1)
+            {
+                ox = -kSin19[k];
+                oy = kSin19[18 - k];
+            }
+            else if (q == 2)
+            {
+                ox = -kSin19[18 - k];
+                oy = -kSin19[k];
+            }
+            else
+            {
+                ox = kSin19[k];
+                oy = -kSin19[18 - k];
+            }
+        }
+
+        // Closed counter-clockwise perimeter of a rounded annular kidney-bean arc
+        // concentric with (acx, acy) from idx0..idx1 (5 deg/step, idx1 > idx0).
+        int beanPerimeter(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, float* outX,
+                          float* outY)
+        {
+            int n = 0;
+            float rOut = arcR + halfT;
+            float rIn = arcR - halfT;
+            for (int i = idx0; i <= idx1; i++)
+            {
+                float c, s;
+                unitPoint72(i, c, s);
+                outX[n] = acx + rOut * c * xs;
+                outY[n] = acy - rOut * s;
+                n++;
+            }
+            float c1, s1;
+            unitPoint72(idx1, c1, s1);
+            for (int k = 1; k <= 5; k++)
+            {
+                float c, s;
+                unitPoint72(idx1 + k * 6, c, s);
+                outX[n] = acx + (arcR * c1 + halfT * c) * xs;
+                outY[n] = acy - (arcR * s1 + halfT * s);
+                n++;
+            }
+            for (int i = idx1; i >= idx0; i--)
+            {
+                float c, s;
+                unitPoint72(i, c, s);
+                outX[n] = acx + rIn * c * xs;
+                outY[n] = acy - rIn * s;
+                n++;
+            }
+            float c0, s0;
+            unitPoint72(idx0, c0, s0);
+            for (int k = 1; k <= 5; k++)
+            {
+                float c, s;
+                unitPoint72(idx0 + 36 + k * 6, c, s);
+                outX[n] = acx + (arcR * c0 + halfT * c) * xs;
+                outY[n] = acy - (arcR * s0 + halfT * s);
+                n++;
+            }
+            return n;
+        }
+
+        // Zero-overlap fill of a rounded annular kidney-bean (curved strip + 2 disjoint end-cap fans).
+        void fillBean(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, gfx::Rgba col)
+        {
+            int steps = idx1 - idx0 + 1;
+            float rOut = arcR + halfT;
+            float rIn = arcR - halfT;
+            gfx::prepare();
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, static_cast<u16>(steps * 2));
+            for (int i = idx0; i <= idx1; i++)
+            {
+                float c, s;
+                unitPoint72(i, c, s);
+                gfx::vertex(acx + rOut * c * xs, acy - rOut * s, col);
+                gfx::vertex(acx + rIn * c * xs, acy - rIn * s, col);
+            }
+            float c1, s1;
+            unitPoint72(idx1, c1, s1);
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 8);
+            gfx::vertex(acx + arcR * c1 * xs, acy - arcR * s1, col);
+            for (int k = 0; k <= 6; k++)
+            {
+                float c, s;
+                unitPoint72(idx1 + k * 6, c, s);
+                gfx::vertex(acx + (arcR * c1 + halfT * c) * xs, acy - (arcR * s1 + halfT * s), col);
+            }
+            float c0, s0;
+            unitPoint72(idx0, c0, s0);
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 8);
+            gfx::vertex(acx + arcR * c0 * xs, acy - arcR * s0, col);
+            for (int k = 0; k <= 6; k++)
+            {
+                float c, s;
+                unitPoint72(idx0 + 36 + k * 6, c, s);
+                gfx::vertex(acx + (arcR * c0 + halfT * c) * xs, acy - (arcR * s0 + halfT * s), col);
+            }
+        }
+
+        // Single-pass watertight constant-width outline ring around a curved kidney-bean arc.
+        void drawBeanRing(float acx, float acy, float arcR, float outT, float inT, float xs, int idx0, int idx1,
+                          gfx::Rgba col)
+        {
+            float ox[36], oy[36], ix[36], iy[36];
+            int n = beanPerimeter(acx, acy, arcR, outT, xs, idx0, idx1, ox, oy);
+            beanPerimeter(acx, acy, arcR, inT, xs, idx0, idx1, ix, iy);
+            gfx::prepare();
+            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, static_cast<u16>((n + 1) * 2));
+            for (int i = 0; i <= n; i++)
+            {
+                int k = i % n;
+                gfx::vertex(ox[k], oy[k], col);
+                gfx::vertex(ix[k], iy[k], col);
+            }
+        }
+
+        // Hollow-to-solid concentric GameCube kidney-bean button (X / Y).
+        void drawBeanBtn(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, gfx::Rgba col,
+                         bool pressed, const char* label, float capSize, LabelBatch& labels)
+        {
+            const float rim = 1.35f;
+            const float halo = 1.0f;
+            drawBeanRing(acx, acy, arcR, halfT + halo, halfT - 0.3f, xs, idx0, idx1, kColHalo);
+            if (pressed)
+            {
+                fillBean(acx, acy, arcR, halfT, xs, idx0, idx1, col);
+            }
+            else
+            {
+                fillBean(acx, acy, arcR, halfT - (rim - 0.2f), xs, idx0, idx1, kColInterior);
+                drawBeanRing(acx, acy, arcR, halfT, halfT - rim, xs, idx0, idx1, col);
+            }
+            if (label != NULL && label[0] != '\0')
+            {
+                float mc, ms;
+                unitPoint72((idx0 + idx1) / 2, mc, ms);
+                float lr = arcR - 0.65f;
+                labels.push(acx + lr * mc * xs, acy - lr * ms, label, capSize, pressed ? kColCutout : col,
+                            !pressed);
+            }
+        }
+
+        // Hollow-to-solid rounded stadium button (GC Z, Classic ZL/ZR, Nunchuk Z, Wii B).
+        void drawStadiumBtn(float cx, float cy, float w, float h, float xs, gfx::Rgba col, bool pressed,
+                            const char* label, float capSize, LabelBatch& labels)
+        {
+            float x = cx - w * 0.5f;
+            float y = cy - h * 0.5f;
+            const float rim = (h <= 9.5f) ? 1.25f : 1.35f;
+            const float halo = 0.95f;
+            float ly = (h <= 8.5f) ? (cy - 0.35f) : cy;
+            drawStadiumRing(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f, kColHalo);
+            if (pressed)
+            {
+                fillStadium(x, y, w, h, xs, col);
+                labels.push(cx, ly, label, capSize, kColCutout, false);
+            }
+            else
+            {
+                float ix = (rim - 0.2f) * xs;
+                float iy = rim - 0.2f;
+                fillStadium(x + ix, y + iy, w - 2.0f * ix, h - 2.0f * iy, xs, kColInterior);
+                drawStadiumRing(x, y, w, h, xs, rim, col);
+                labels.push(cx, ly, label, capSize, col, true);
+            }
+        }
+
+        // Convex rounded-outer / flat-inner bar fill for smooth analog trigger progress.
+        void fillHalfRoundedBar(float ix, float iy, float iw, float ih, float fw, float xs, bool fillRightToLeft,
+                                gfx::Rgba col)
+        {
+            if (fw <= 0.35f || ih <= 0.5f)
+            {
+                return;
+            }
+            float ry = ih * 0.5f;
+            float rx = ry * xs;
+            float cy = iy + ry;
+            if (fw <= rx)
+            {
+                // Very light analog pull: stay strictly inside the semicircular outer tip.
+                float inset = rx * 0.22f;
+                float sw = fw - inset * 0.5f;
+                if (sw < 0.8f * xs)
+                {
+                    sw = 0.8f * xs;
+                }
+                float sx = fillRightToLeft ? (ix + iw - inset - sw) : (ix + inset);
+                gfx::fillRect(sx, iy + ih * 0.18f, sw, ih * 0.64f, col);
+                return;
+            }
+            gfx::prepare();
+            GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 11);
+            if (!fillRightToLeft)
+            {
+                float lcx = ix + rx;
+                float edgeX = ix + fw;
+                gfx::vertex(ix + fw * 0.5f, cy, col);
+                for (int k = 0; k < 7; k++)
+                {
+                    float ux, uy;
+                    unitPoint24((12 + k * 2) % 24, ux, uy);
+                    gfx::vertex(lcx + ux * rx, cy - uy * ry, col);
+                }
+                gfx::vertex(edgeX, iy, col);
+                gfx::vertex(edgeX, iy + ih, col);
+                gfx::vertex(lcx, iy + ih, col);
+            }
+            else
+            {
+                float rcx = ix + iw - rx;
+                float edgeX = ix + iw - fw;
+                gfx::vertex(ix + iw - fw * 0.5f, cy, col);
+                for (int k = 0; k < 7; k++)
+                {
+                    float ux, uy;
+                    unitPoint24(k * 2, ux, uy);
+                    gfx::vertex(rcx + ux * rx, cy - uy * ry, col);
+                }
+                gfx::vertex(edgeX, iy + ih, col);
+                gfx::vertex(edgeX, iy, col);
+                gfx::vertex(rcx, iy, col);
+            }
+        }
+
+        // Two-stage mirrored analog + digital trigger bar (L fills L->R with click cap
+        // on right; R mirrors R->L with click cap on left).
+        void drawTriggerBar(float x, float y, float w, float h, float xs, u8 analog, bool digital,
+                            bool fillRightToLeft)
+        {
+            const float rim = 1.25f;
+            const float halo = 0.95f;
+            drawStadiumRing(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f, kColHalo);
+
+            float ix = x + (rim - 0.25f) * xs;
+            float iy = y + (rim - 0.25f);
+            float iw = w - 2.0f * (rim - 0.25f) * xs;
+            float ih = h - 2.0f * (rim - 0.25f);
+
+            if (digital)
+            {
+                fillStadium(x, y, w, h, xs, kColWhite);
+                return;
+            }
+
+            fillStadium(ix, iy, iw, ih, xs, kColInterior);
+
+            // Analog zone (84%) + inner digital-click zone (16%), separated by a crisp tick.
+            const float kAnalogFrac = 0.84f;
+            float analogW = iw * kAnalogFrac;
+            float clickW = iw - analogW;
+            float divX = fillRightToLeft ? (ix + clickW) : (ix + analogW);
+
+            float aFrac = viewerTriggerFill(analog, false);
+            if (aFrac > 0.01f)
+            {
+                fillHalfRoundedBar(ix, iy, iw, ih, analogW * aFrac, xs, fillRightToLeft, kColTrigAnalog);
+            }
+
+            // Crisp vertical digital-click divider tick.
+            gfx::fillRect(divX - 0.45f * xs, iy + 0.25f, 0.9f * xs, ih - 0.5f, kColTrigTick);
+            // Outer white stadium ring drawn on top so ends stay mathematically crisp.
+            drawStadiumRing(x, y, w, h, xs, rim, kColWhiteDim);
+        }
+
+        // Bare hollow stick gate (segs = 8 for GC/Nunchuk octagon, 24 for Classic circle).
+        void drawStickGate(float cx, float cy, float r, float xs, int segs, s8 rawX, s8 rawY, gfx::Rgba rimCol,
+                           gfx::Rgba dotCol, gfx::Rgba stemCol, float dotR)
+        {
+            float rx = r * xs;
+            const float rim = 1.6f;
+            const float halo = 1.05f;
+            drawPolyRing(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, segs, kColHalo);
+            fillPoly(cx, cy, rx - (rim - 0.25f) * xs, r - (rim - 0.25f), segs, kColInterior);
+            drawPolyRing(cx, cy, rx, r, rx - rim * xs, r - rim, segs, rimCol);
+
+            // Subtle cardinal reference crosshairs inside gate.
+            float crx = rx * 0.72f;
+            float cry = r * 0.72f;
+            gfx::lineBegin(GX_LINES, 4, 6);
+            gfx::vertex(cx - crx, cy, kColCrosshair);
+            gfx::vertex(cx + crx, cy, kColCrosshair);
+            gfx::vertex(cx, cy - cry, kColCrosshair);
+            gfx::vertex(cx, cy + cry, kColCrosshair);
 
             float nx, ny;
             viewerStickNorm(rawX, rawY, nx, ny);
-            drawDialRayDot(cx, cy, rx, ry, nx, ny, 0.84f, spec.isCStick ? 2.6f : 3.2f, xs,
-                           spec.isCStick ? 0xFFD300C0u : 0x60DCE8D8u, spec.isCStick ? 0xFFD300FFu : 0xF8FAFCFFu, 10,
-                           nx != 0.0f || ny != 0.0f);
+            float travel = r * 0.74f;
+            float tx = cx + nx * travel * xs;
+            float ty = cy - ny * travel;
+            if (nx != 0.0f || ny != 0.0f)
+            {
+                gfx::lineBegin(GX_LINES, 2, 10);
+                gfx::vertex(cx, cy, stemCol);
+                gfx::vertex(tx, ty, stemCol);
+            }
+            // Dark-rimmed stick cap stays readable even when resting over the white/yellow gate rim.
+            fillPoly(tx, ty, (dotR + 1.0f) * xs, dotR + 1.0f, 24, 0x060A10E8u);
+            fillPoly(tx, ty, dotR * xs, dotR, 24, dotCol);
         }
 
-        void drawCard(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, const ViewerLayout& layout,
-                      const display::ViewerPad& pad)
+        // Zero-overlap 5-part D-Pad cross: subtle hollow frame when idle, individual
+        // directional arms light solid crisp white on press.
+        void drawDpadCross(float cx, float cy, float arm, float thick, float xs, u32 buttons)
         {
-            if (layout.kind == kViewerGcc)
-            {
-                drawBareGcc(b, playerNo, cpu, showTag, pad);
-                return;
-            }
+            int dx, dy;
+            viewerDpadDir(buttons, dx, dy);
+            float hA = arm;
+            float hAx = arm * xs;
+            float hT = thick * 0.5f;
+            float hTx = hT * xs;
+            float stub = hA - hT;
+            float stubX = stub * xs;
+            float b = 1.15f;
+            float bx = b * xs;
+
+            // Pass 1: dark outer silhouette (2 disjoint bars + halo margin -> no alpha seam because opaque-ish halo
+            // is drawn via 5 disjoint rects!).
+            float oh = 1.0f;
+            float ohx = oh * xs;
+            // Center + 4 outer-halo rects (strictly non-overlapping!)
+            gfx::fillRect(cx - hTx - ohx, cy - hT - oh, 2.0f * (hTx + ohx), 2.0f * (hT + oh), kColHalo);
+            gfx::fillRect(cx - hTx - ohx, cy - hA - oh, 2.0f * (hTx + ohx), stub, kColHalo);
+            gfx::fillRect(cx - hTx - ohx, cy + hT + oh, 2.0f * (hTx + ohx), stub, kColHalo);
+            gfx::fillRect(cx - hAx - ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), kColHalo);
+            gfx::fillRect(cx + hTx + ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), kColHalo);
+
+            // Pass 2: 5 strictly disjoint interior regions (center + U/D/L/R arms).
+            // Keep center dark so only the active directional arm(s) pop crisp white.
+            bool any = (dx != 0 || dy != 0);
+            gfx::Rgba cCol = kColInterior;
+            gfx::Rgba uCol = (dy > 0) ? kColWhite : kColInterior;
+            gfx::Rgba dCol = (dy < 0) ? kColWhite : kColInterior;
+            gfx::Rgba lCol = (dx < 0) ? kColWhite : kColInterior;
+            gfx::Rgba rCol = (dx > 0) ? kColWhite : kColInterior;
+
+            gfx::fillRect(cx - hTx, cy - hT, 2.0f * hTx, 2.0f * hT, cCol);
+            gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, stub, uCol);
+            gfx::fillRect(cx - hTx, cy + hT, 2.0f * hTx, stub, dCol);
+            gfx::fillRect(cx - hAx, cy - hT, stubX, 2.0f * hT, lCol);
+            gfx::fillRect(cx + hTx, cy - hT, stubX, 2.0f * hT, rCol);
+
+            // Pass 3: crisp outer perimeter rim around the 12-edge cross silhouette (zero internal cross lines!).
+            gfx::Rgba rim = any ? kColWhite : kColDpadIdle;
+            // Top cap + left/right sides of top arm
+            gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, b, rim);
+            gfx::fillRect(cx - hTx, cy - hA + b, bx, stub - b, rim);
+            gfx::fillRect(cx + hTx - bx, cy - hA + b, bx, stub - b, rim);
+            // Bottom cap + left/right sides of bottom arm
+            gfx::fillRect(cx - hTx, cy + hA - b, 2.0f * hTx, b, rim);
+            gfx::fillRect(cx - hTx, cy + hT, bx, stub - b, rim);
+            gfx::fillRect(cx + hTx - bx, cy + hT, bx, stub - b, rim);
+            // Left cap + top/bottom sides of left arm
+            gfx::fillRect(cx - hAx, cy - hT, bx, 2.0f * hT, rim);
+            gfx::fillRect(cx - hAx + bx, cy - hT, stubX, b, rim);
+            gfx::fillRect(cx - hAx + bx, cy + hT - b, stubX, b, rim);
+            // Right cap + top/bottom sides of right arm
+            gfx::fillRect(cx + hAx - bx, cy - hT, bx, 2.0f * hT, rim);
+            gfx::fillRect(cx + hTx - bx, cy - hT, stubX, b, rim);
+            gfx::fillRect(cx + hTx - bx, cy + hT - b, stubX, b, rim);
+        }
+
+        void drawDualTag(float cx, float y, int playerNo, bool cpu)
+        {
+            char tag[8];
+            viewerTagText(playerNo, cpu, tag);
+            drawShadowCapCenter(cx, y, tag, cpu ? kColTagCpu : kColTagP1, 7.2f);
+        }
+
+        // ---- 1. GameCube Controller (118u x 55v bare wireframe) ------------------
+        void drawGccViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
+                           const display::ViewerPad& pad)
+        {
             float xs = gfx::xScale();
             float x = b.x0;
             float y = b.y0;
-            float bw = b.x1 - b.x0;
-            float bh = b.y1 - b.y0;
+            LabelBatch labels;
+            labels.clear();
 
-            // Ground non-GC layouts (Classic / Wiimote / Nunchuk) on the same smoked glass scrim card.
-            drawSmokedCard(x, y, bw, bh, xs);
+            // Side-by-side mirrored two-stage analog + digital L & R triggers on the v=1.8..9.4 top rail.
+            drawTriggerBar(x + 2.0f * xs, y + 1.8f, 32.0f * xs, 7.6f, xs, pad.lTrig,
+                           (pad.buttons & game::kPadL) != 0, false);
+            drawTriggerBar(x + 38.0f * xs, y + 1.8f, 32.0f * xs, 7.6f, xs, pad.rTrig,
+                           (pad.buttons & game::kPadR) != 0, true);
 
-            for (int t = 0; t < 2; t++)
-            {
-                const ViewerTriggerSpec& tr = layout.triggers[t];
-                if (!tr.present)
-                {
-                    continue;
-                }
-                float rx = x + i2fScale(tr.nxPct, 0.01f) * bw;
-                float ry = y + i2fScale(tr.nyPct, 0.01f) * bh;
-                float rw = i2fScale(tr.nwPct, 0.01f) * bw;
-                float rh = 6.5f;
-                bool dig = (pad.buttons & tr.digitalMask) != 0;
-                float fill = viewerTriggerFill(tr.isRight ? pad.rTrig : pad.lTrig, dig);
-                float bx = 1.8f * xs;
-                gfx::fillRect(rx, ry, rw, rh, kHudTroughBg);
-                gfx::fillRect(rx + bx, ry + 1.6f, rw - 2.0f * bx, rh - 3.2f, 0x16222CC8u);
-                if (fill > 0.01f)
-                {
-                    float iw = (rw - 2.0f * bx) * fill;
-                    float ix = tr.isRight ? (rx + rw - bx - iw) : (rx + bx);
-                    gfx::fillRect(ix, ry + 1.6f, iw, rh - 3.2f, dig ? kViewerColorTrigClick : kViewerColorTrigFill);
-                }
-            }
+            // Big white octagonal Control Stick (left) + yellow octagonal C-Stick (middle).
+            // Start is omitted so the silhouette breathes cleanly.
+            drawStickGate(x + 19.0f * xs, y + 32.0f, 16.0f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 4.0f);
+            drawStickGate(x + 55.5f * xs, y + 34.0f, 11.5f, xs, 8, pad.cx, pad.cy, kColYellowC, kColYellowC,
+                          kColStemYellow, 3.2f);
 
-            drawStickGate(b, layout.sticks[0], pad.sx, pad.sy, xs);
-            drawStickGate(b, layout.sticks[1], pad.cx, pad.cy, xs);
+            // Compact non-overlapping D-Pad tucked cleanly between lower sticks.
+            drawDpadCross(x + 39.0f * xs, y + 46.5f, 4.8f, 3.0f, xs, pad.buttons);
 
-            const ViewerButtonSpec* btns = viewerLayoutButtons(layout);
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (u8 i = 0; i < layout.buttonCount; i++)
-                {
-                    const ViewerButtonSpec& btn = btns[i];
-                    bool pressed = viewerButtonPressed(pad.buttons, btn);
-                    if (pass == 0 && !pressed)
-                    {
-                        continue;
-                    }
-                    float cx = x + i2fScale(btn.nxPct, 0.01f) * bw;
-                    float cy = y + i2fScale(btn.nyPct, 0.01f) * bh;
-                    float ih = i2fScale(btn.h2, 0.5f);
-                    float iw = ih * ui::uiIconAspect(btn.iconId) * xs;
-                    if (pass == 0)
-                    {
-                        gfx::fillEllipse(cx, cy, iw * 0.62f, ih * 0.62f, kViewerColorGlow);
-                        continue;
-                    }
-                    if (!uiAssetsDrawIcon(btn.iconId, cx - iw * 0.5f, cy - ih * 0.5f, iw, ih, viewerIconTint(pressed)))
-                    {
-                        gfx::fillEllipse(cx, cy, iw * 0.42f, ih * 0.42f, pressed ? kHudGold : 0x5A6B78A0u);
-                    }
-                    if (pressed && viewerIsDpadIcon(btn.iconId))
-                    {
-                        int dx, dy;
-                        viewerDpadDir(pad.buttons, dx, dy);
-                        if (dx != 0 || dy != 0)
-                        {
-                            gfx::fillEllipse(cx + i2f(dx) * iw * 0.30f, cy - i2f(dy) * ih * 0.30f, 2.2f * xs, 2.2f,
-                                             kHudGold);
-                        }
-                    }
-                }
-            }
+            // Authentic GCC silhouette: big green A, smaller red B, concentric curved
+            // kidney-bean Y (top) and X (right), straight purple Z pill aligned on the
+            // same top rail as L and R. Labels are opt-in (Button Labels = Off default).
+            float ax = x + 93.5f * xs;
+            float ay = y + 34.0f;
+            drawStadiumBtn(x + 104.5f * xs, y + 5.6f, 19.0f * xs, 7.6f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.8f, labels);
+            drawBeanBtn(ax, ay, 16.4f, 4.2f, xs, 16, 24, kColWhite, (pad.buttons & game::kPadY) != 0,
+                        showLabels ? "Y" : NULL, 5.0f, labels);
+            drawBeanBtn(ax, ay, 16.4f, 4.2f, xs, -2, 6, kColWhite, (pad.buttons & game::kPadX) != 0,
+                        showLabels ? "X" : NULL, 5.0f, labels);
+            drawCircleBtn(ax, ay, 9.6f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
+                          showLabels ? "A" : NULL, 8.4f, labels);
+            drawCircleBtn(x + 77.0f * xs, y + 44.5f, 5.6f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
+                          showLabels ? "B" : NULL, 5.4f, labels);
 
+            labels.flush(xs);
             if (showTag)
             {
-                char tag[8];
-                viewerTagText(playerNo, cpu, tag);
-                drawShadowCapCenter(x + bw * 0.5f, y + 2.5f, tag, cpu ? 0x86D4E8F0u : 0xFF9494F0u, 9.0f);
+                drawDualTag(x + 82.5f * xs, y + 1.5f, playerNo, cpu);
+            }
+        }
+
+        // ---- 2. Classic Controller (118u x 55v bare wireframe) -------------------
+        void drawClassicViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
+                               const display::ViewerPad& pad)
+        {
+            float xs = gfx::xScale();
+            float x = b.x0;
+            float y = b.y0;
+            LabelBatch labels;
+            labels.clear();
+
+            // Mirrored analog/digital L & R + ZL / ZR shoulder pills (- / + omitted to breathe).
+            drawTriggerBar(x + 2.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.lTrig,
+                           (pad.buttons & game::kPadL) != 0, false);
+            drawTriggerBar(x + 90.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.rTrig,
+                           (pad.buttons & game::kPadR) != 0, true);
+            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 18.0f * xs, 7.6f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 4.8f, labels);
+            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 18.0f * xs, 7.6f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 4.8f, labels);
+
+            // Left D-Pad + dual circular stick gates + right diamond X/Y/A/B.
+            drawDpadCross(x + 12.5f * xs, y + 32.5f, 8.2f, 5.0f, xs, pad.buttons);
+            drawStickGate(x + 37.5f * xs, y + 36.5f, 12.0f, xs, 24, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 3.3f);
+            drawStickGate(x + 64.5f * xs, y + 36.5f, 12.0f, xs, 24, pad.cx, pad.cy, kColYellowC, kColYellowC,
+                          kColStemYellow, 3.1f);
+
+            drawCircleBtn(x + 98.4f * xs, y + 20.0f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadX) != 0,
+                          showLabels ? "X" : NULL, 5.4f, labels);
+            drawCircleBtn(x + 86.0f * xs, y + 31.5f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadY) != 0,
+                          showLabels ? "Y" : NULL, 5.4f, labels);
+            drawCircleBtn(x + 110.8f * xs, y + 31.5f, 5.8f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
+                          showLabels ? "A" : NULL, 5.4f, labels);
+            drawCircleBtn(x + 98.4f * xs, y + 43.0f, 5.8f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
+                          showLabels ? "B" : NULL, 5.4f, labels);
+
+            labels.flush(xs);
+            if (showTag)
+            {
+                drawDualTag(x + 59.0f * xs, y + 1.5f, playerNo, cpu);
+            }
+        }
+
+        // ---- 3. Sideways Wii Remote (118u x 55v bare wireframe) ------------------
+        void drawSidewaysViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
+                                const display::ViewerPad& pad)
+        {
+            float xs = gfx::xScale();
+            float x = b.x0;
+            float y = b.y0;
+            LabelBatch labels;
+            labels.clear();
+
+            // - / + omitted so D-Pad, A/B, and 1/2 breathe across the 118u canvas.
+            drawDpadCross(x + 19.5f * xs, y + 30.0f, 11.4f, 6.8f, xs, pad.buttons);
+            drawCircleBtn(x + 52.0f * xs, y + 20.0f, 7.0f, xs, kColGreenA, (pad.buttons & game::kPadWiiA) != 0,
+                          showLabels ? "A" : NULL, 6.4f, labels);
+            drawStadiumBtn(x + 52.0f * xs, y + 41.0f, 12.0f * xs, 14.8f, xs, kColRedB,
+                           (pad.buttons & game::kPadWiiB) != 0, showLabels ? "B" : NULL, 6.4f, labels);
+
+            drawCircleBtn(x + 81.0f * xs, y + 30.0f, 8.2f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
+                          showLabels ? "1" : NULL, 7.6f, labels);
+            drawCircleBtn(x + 103.5f * xs, y + 30.0f, 8.2f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
+                          showLabels ? "2" : NULL, 7.6f, labels);
+
+            labels.flush(xs);
+            if (showTag)
+            {
+                drawDualTag(x + 59.0f * xs, y + 1.0f, playerNo, cpu);
+            }
+        }
+
+        // ---- 4. Wii Remote + Nunchuk (118u x 55v bare wireframe) -----------------
+        void drawNunchukViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
+                               const display::ViewerPad& pad)
+        {
+            float xs = gfx::xScale();
+            float x = b.x0;
+            float y = b.y0;
+            LabelBatch labels;
+            labels.clear();
+
+            // Left Nunchuk: C, Z, octagonal Control Stick.
+            drawCircleBtn(x + 12.0f * xs, y + 10.0f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadNunchukC) != 0,
+                          showLabels ? "C" : NULL, 5.4f, labels);
+            drawStadiumBtn(x + 31.0f * xs, y + 10.0f, 17.5f * xs, 8.4f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 5.4f, labels);
+            drawStickGate(x + 21.5f * xs, y + 36.5f, 14.5f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 3.6f);
+
+            // Center D-Pad.
+            drawDpadCross(x + 52.0f * xs, y + 32.0f, 8.6f, 5.2f, xs, pad.buttons);
+
+            // Right Wiimote: A/B + 1/2 (- / + omitted to breathe cleanly).
+            drawCircleBtn(x + 76.5f * xs, y + 20.5f, 6.8f, xs, kColGreenA,
+                          (pad.buttons & (game::kPadWiiA | game::kPadA)) != 0, showLabels ? "A" : NULL, 6.2f, labels);
+            drawStadiumBtn(x + 76.5f * xs, y + 41.0f, 11.8f * xs, 14.6f, xs, kColRedB,
+                           (pad.buttons & (game::kPadWiiB | game::kPadB)) != 0, showLabels ? "B" : NULL, 6.2f, labels);
+            drawCircleBtn(x + 100.5f * xs, y + 20.5f, 6.8f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
+                          showLabels ? "1" : NULL, 6.2f, labels);
+            drawCircleBtn(x + 100.5f * xs, y + 41.0f, 6.8f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
+                          showLabels ? "2" : NULL, 6.2f, labels);
+
+            labels.flush(xs);
+            if (showTag)
+            {
+                drawDualTag(x + 56.0f * xs, y + 1.0f, playerNo, cpu);
+            }
+        }
+
+        void drawCard(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
+                      const ViewerLayout& layout, const display::ViewerPad& pad)
+        {
+            if (layout.kind == kViewerClassic)
+            {
+                drawClassicViewer(b, playerNo, cpu, showTag, showLabels, pad);
+            }
+            else if (layout.kind == kViewerWiimote)
+            {
+                drawSidewaysViewer(b, playerNo, cpu, showTag, showLabels, pad);
+            }
+            else if (layout.kind == kViewerNunchuk)
+            {
+                drawNunchukViewer(b, playerNo, cpu, showTag, showLabels, pad);
+            }
+            else
+            {
+                drawGccViewer(b, playerNo, cpu, showTag, showLabels, pad);
             }
         }
     }
@@ -459,7 +984,19 @@ namespace extra {
         int n = game::listFighters(refs, game::kMaxFighters);
         int totalSlots = countInputViewerSlots(refs, n);
         bool showTag = totalSlots > 1;
+        bool rawMode = (main::settings().inputViewerOpts.mode == main::kViewerModeRawPad);
+        bool showLabels = (main::settings().inputViewerOpts.labels != 0);
         bool wide = gfx::widescreen();
+        // When dual viewers sit side-by-side horizontally (slot 0 on right, slot 1 on left),
+        // flip visual slot order so P1 reads on the left and CPU on the right (matching portraits).
+        bool flipSideBySide = false;
+        if (totalSlots == 2)
+        {
+            ui::layout::Box b0 = hudViewerCardBox(0, wide);
+            ui::layout::Box b1 = hudViewerCardBox(1, wide);
+            flipSideBySide = (b0.x0 > b1.x0);
+        }
+
         int slot = 0;
         // Draw human fighters first, then CPU fighters, ordered by playerNo so P1 is always slot 0.
         for (int pass = 0; pass < 2 && slot < kMaxCards; pass++)
@@ -478,13 +1015,14 @@ namespace extra {
                         continue;
                     }
                     display::ViewerPad pad;
-                    readFighterViewerPad(refs[i], pad);
+                    readFighterViewerPad(refs[i], rawMode, pad);
 #if TM_TEST_TELEMETRY
                     u8 type = (dbg.overrideType <= kViewerNunchuk) ? dbg.overrideType : pad.controllerType;
 #else
                     u8 type = pad.controllerType;
 #endif
-                    drawCard(hudViewerCardBox(slot, wide), refs[i].playerNo, wantCpu, showTag,
+                    int boxSlot = flipSideBySide ? (1 - slot) : slot;
+                    drawCard(hudViewerCardBox(boxSlot, wide), refs[i].playerNo, wantCpu, showTag, showLabels,
                              viewerLayoutForType(type), pad);
 #if TM_TEST_TELEMETRY
                     dbg.lastButtons[slot] = pad.buttons;

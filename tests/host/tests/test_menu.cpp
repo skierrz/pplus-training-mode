@@ -577,26 +577,33 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(resetData.options[2].name, "Reset All P+TMM Data") == 0);
 
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 11);
+    REQUIRE(disp.count == 13);
     CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
     CHECK(strcmp(disp.options[1].name, "Input Viewer") == 0);
-    CHECK(strcmp(disp.options[2].name, "Combo Counter") == 0);
-    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[2].kind));
+    CHECK(strcmp(disp.options[2].name, "Viewer Mode") == 0);
+    CHECK((disp.options[2].flags & ui::kFlagHideWhenDisabled) != 0);
     CHECK_EQ(0, static_cast<int>(disp.options[2].def));
-    CHECK(strcmp(disp.options[3].name, "Hitboxes") == 0);
-    CHECK(strcmp(disp.options[4].name, "Hitbox Colors") == 0);
-    CHECK((disp.options[4].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[5].name, "DI Display") == 0);
-    CHECK(strcmp(disp.options[6].name, "DI Vector") == 0);
+    CHECK(strcmp(disp.options[3].name, "Button Labels") == 0);
+    CHECK((disp.options[3].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[3].kind));
+    CHECK_EQ(0, static_cast<int>(disp.options[3].def));
+    CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
+    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[4].kind));
+    CHECK_EQ(0, static_cast<int>(disp.options[4].def));
+    CHECK(strcmp(disp.options[5].name, "Hitboxes") == 0);
+    CHECK(strcmp(disp.options[6].name, "Hitbox Colors") == 0);
     CHECK((disp.options[6].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(strcmp(disp.options[7].name, "Boxes & Heatmap") == 0);
-    CHECK_EQ(ui::pages::P_COLLISION, disp.options[7].max);
-    CHECK(strcmp(disp.options[8].name, "Overlays & Meters") == 0);
-    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[8].max);
-    CHECK(strcmp(disp.options[9].name, "Theme") == 0);
-    CHECK_EQ(ui::pages::P_THEME, disp.options[9].max);
-    CHECK(strcmp(disp.options[10].name, "Lab Debug") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[10].max);
+    CHECK(strcmp(disp.options[7].name, "DI Display") == 0);
+    CHECK(strcmp(disp.options[8].name, "DI Vector") == 0);
+    CHECK((disp.options[8].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(strcmp(disp.options[9].name, "Boxes & Heatmap") == 0);
+    CHECK_EQ(ui::pages::P_COLLISION, disp.options[9].max);
+    CHECK(strcmp(disp.options[10].name, "Overlays & Meters") == 0);
+    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[10].max);
+    CHECK(strcmp(disp.options[11].name, "Theme") == 0);
+    CHECK_EQ(ui::pages::P_THEME, disp.options[11].max);
+    CHECK(strcmp(disp.options[12].name, "Lab Debug") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
 
     const ui::Page& coll = ui::pages::kCollision;
     REQUIRE(coll.count == 6);
@@ -1579,22 +1586,31 @@ TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
     ui::menuReset(menu, st);
     const u8 dispPath[] = {ui::pages::P_DISPLAY};
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
+    main::settings().display.inputViewer = 0;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;
-    // Row 0 Frame Meter -> 1 Input Viewer -> 2 Combo Counter -> 3 Hitboxes -> 5 DI Display -> 7 Boxes & Heatmap -> 8 Overlays & Meters -> 9 Theme -> 10 Lab Debug
-    static const int kDispCompact[] = {0, 1, 2, 3, 5, 7, 8, 9, 10};
+    // Row 0 Frame Meter -> 1 Input Viewer -> 4 Combo Counter -> 5 Hitboxes -> 7 DI Display -> 9 Boxes & Heatmap -> 10 Overlays & Meters -> 11 Theme -> 12 Lab Debug
+    static const int kDispCompact[] = {0, 1, 4, 5, 7, 9, 10, 11, 12};
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     for (int i = 1; i < 9; i++)
     {
         ui::menuStep(menu, st, inDown);
         CHECK_EQ(kDispCompact[i], static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
     }
-    // Enable Hitboxes -> row 4 (Hitbox Colors) becomes reachable right under Hitboxes!
-    main::settings().display.hitboxes = 1;
-    st.cursor[ui::pages::P_DISPLAY] = 3;
+    // Enable Input Viewer -> rows 2 (Viewer Mode) and 3 (Button Labels) become reachable!
+    main::settings().display.inputViewer = 1;
+    st.cursor[ui::pages::P_DISPLAY] = 1;
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(4, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    CHECK_EQ(2, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(3, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
+    main::settings().display.inputViewer = 0;
+    // Enable Hitboxes -> row 6 (Hitbox Colors) becomes reachable right under Hitboxes!
+    main::settings().display.hitboxes = 1;
+    st.cursor[ui::pages::P_DISPLAY] = 5;
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(6, static_cast<int>(st.cursor[ui::pages::P_DISPLAY]));
 
     const u8 collPath[] = {ui::pages::P_DISPLAY, ui::pages::P_COLLISION};
     REQUIRE(ui::menuJump(menu, st, collPath, 2));
@@ -1947,7 +1963,8 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
         CHECK(strcmp(di.options[i].name, "Custom DI Y") != 0);
     }
 
-    // Display default visible list is exact 8-row progressive-disclosure order.
+    // Display default visible list is exact 9-row progressive-disclosure order.
+    main::settings().display.inputViewer = 0;
     main::settings().display.hitboxes = 0;
     main::settings().display.heatmap = 0;
     main::settings().general.diDisplay = 0;

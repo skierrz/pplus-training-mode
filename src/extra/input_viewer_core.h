@@ -282,6 +282,210 @@ namespace extra {
         }
     }
 
+    // Maps post-remapping fighter controller action bits (ipPadButton::Mask) and
+    // shield analog pressure (`lr` in 0..1) onto the canonical vanilla GameCube
+    // silhouette. When `rawHint` is a live GameCube pad, smooth physical sticks
+    // and X/Y, L/R, and Shield-Grab tiebreaks are preserved without leaking
+    // remapped buttons; non-GCC pads drive sticks from the engine's stick floats.
+    inline void viewerActionInputToPad(u32 actButtons, float lr, float stickX, float stickY, float subX, float subY,
+                                       const display::ViewerPad* rawHint, display::ViewerPad& out)
+    {
+        out.buttons = 0;
+        bool rawGcc = (rawHint != NULL && rawHint->controllerType == kViewerGcc);
+        if (rawGcc)
+        {
+            out.sx = rawHint->sx;
+            out.sy = rawHint->sy;
+            out.cx = rawHint->cx;
+            out.cy = rawHint->cy;
+        }
+        else
+        {
+            out.sx = viewerFloatToStick(stickX);
+            out.sy = viewerFloatToStick(stickY);
+            out.cx = viewerFloatToStick(subX);
+            out.cy = viewerFloatToStick(subY);
+        }
+        out.lTrig = 0;
+        out.rTrig = 0;
+        out.controllerType = kViewerGcc;
+        out.connected = 1;
+
+        u32 rawBtn = rawGcc ? rawHint->buttons : 0u;
+        // Pure C-Stick flick/hold with zero physical buttons pressed: keep the
+        // yellow C-Stick movement clean without falsely lighting A/B/Y/L from
+        // Brawl's synthetic C-Stick action bits.
+        if ((actButtons & 0x0100u) != 0u && rawHint != NULL && (rawHint->buttons & ~game::kPadStart) == 0u)
+        {
+            actButtons &= ~0x000Fu;
+        }
+
+        bool atk = (actButtons & 0x0001u) != 0u;
+        bool grd = (actButtons & 0x0008u) != 0u;
+        bool rawDigL = rawGcc && (rawBtn & game::kPadL) != 0u;
+        bool rawDigR = rawGcc && (rawBtn & game::kPadR) != 0u;
+        bool rawAnaL = rawGcc && rawHint->lTrig > 20u;
+        bool rawAnaR = rawGcc && rawHint->rTrig > 20u;
+        bool rawAnyL = rawDigL || rawAnaL;
+        bool rawAnyR = rawDigR || rawAnaR;
+
+        if (atk && grd)
+        {
+            if (rawGcc && (rawBtn & game::kPadZ) != 0u)
+            {
+                out.buttons |= game::kPadZ;
+                if ((rawBtn & game::kPadA) != 0u)
+                {
+                    out.buttons |= game::kPadA;
+                }
+                if (rawDigL)
+                {
+                    out.buttons |= game::kPadL;
+                    out.lTrig = 150;
+                }
+                if (rawDigR)
+                {
+                    out.buttons |= game::kPadR;
+                    out.rTrig = 150;
+                }
+            }
+            else if (rawGcc && (rawAnyL || rawAnyR) && (rawBtn & game::kPadA) != 0u)
+            {
+                out.buttons |= game::kPadA;
+                if (rawDigL)
+                {
+                    out.buttons |= game::kPadL;
+                    out.lTrig = 150;
+                }
+                if (rawDigR)
+                {
+                    out.buttons |= game::kPadR;
+                    out.rTrig = 150;
+                }
+            }
+            else
+            {
+                out.buttons |= game::kPadZ;
+            }
+        }
+        else
+        {
+            if (atk)
+            {
+                out.buttons |= game::kPadA;
+            }
+            if (grd)
+            {
+                if (rawDigL || rawDigR)
+                {
+                    if (rawDigL)
+                    {
+                        out.buttons |= game::kPadL;
+                        out.lTrig = 150;
+                    }
+                    if (rawDigR)
+                    {
+                        out.buttons |= game::kPadR;
+                        out.rTrig = 150;
+                    }
+                }
+                else if (rawAnaL || rawAnaR)
+                {
+                    // Soft analog light-shield: preserve smooth analog bar without digital click.
+                    if (rawAnaL)
+                    {
+                        out.lTrig = rawHint->lTrig > 150u ? 150u : rawHint->lTrig;
+                    }
+                    if (rawAnaR)
+                    {
+                        out.rTrig = rawHint->rTrig > 150u ? 150u : rawHint->rTrig;
+                    }
+                }
+                else
+                {
+                    // Digital shield via remapped face button or non-GCC pad -> canonical L click.
+                    out.buttons |= game::kPadL;
+                    out.lTrig = 150;
+                }
+            }
+        }
+
+        if (lr > 0.02f)
+        {
+            int lv = static_cast<int>(lr * 150.0f + 0.5f);
+            if (lv > 150)
+            {
+                lv = 150;
+            }
+            u8 v = static_cast<u8>(lv);
+            if (rawAnaL || rawAnaR)
+            {
+                if (rawAnaL)
+                {
+                    u8 rl = rawHint->lTrig > 150u ? 150u : rawHint->lTrig;
+                    if (out.lTrig < rl)
+                    {
+                        out.lTrig = rl;
+                    }
+                }
+                if (rawAnaR)
+                {
+                    u8 rr = rawHint->rTrig > 150u ? 150u : rawHint->rTrig;
+                    if (out.rTrig < rr)
+                    {
+                        out.rTrig = rr;
+                    }
+                }
+            }
+            else if (out.lTrig < v)
+            {
+                out.lTrig = v;
+            }
+        }
+
+        if ((actButtons & 0x0002u) != 0u)
+        {
+            out.buttons |= game::kPadB;
+        }
+        if ((actButtons & 0x0004u) != 0u)
+        {
+            bool rawX = rawGcc && (rawBtn & game::kPadX) != 0u;
+            bool rawY = rawGcc && (rawBtn & game::kPadY) != 0u;
+            if (rawX && rawY)
+            {
+                out.buttons |= (game::kPadX | game::kPadY);
+            }
+            else if (rawX)
+            {
+                out.buttons |= game::kPadX;
+            }
+            else
+            {
+                out.buttons |= game::kPadY;
+            }
+        }
+        if ((actButtons & 0x0400u) != 0u)
+        {
+            out.buttons |= game::kPadDUp;
+        }
+        if ((actButtons & 0x1000u) != 0u)
+        {
+            out.buttons |= game::kPadDDown;
+        }
+        if ((actButtons & 0x2000u) != 0u)
+        {
+            out.buttons |= game::kPadDLeft;
+        }
+        if ((actButtons & 0x4000u) != 0u)
+        {
+            out.buttons |= game::kPadDRight;
+        }
+        else if ((actButtons & 0x0800u) != 0u && (actButtons & 0x2000u) == 0u)
+        {
+            out.buttons |= game::kPadDRight;
+        }
+    }
+
     inline void viewerTagText(int playerNo, bool cpu, char out[8])
     {
         if (cpu)

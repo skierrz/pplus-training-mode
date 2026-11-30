@@ -217,6 +217,97 @@ TEST(wave3_viz, input_viewer_pressed_idle_sticks_triggers_and_ai_pad)
     CHECK_EQ(0, strcmp(tag, "CPU"));
 }
 
+TEST(wave3_viz, input_viewer_actions_mode_normalizes_remapped_controls)
+{
+    display::ViewerPad raw, out;
+
+    // 1. L remapped to Jump: MASK_JUMP set, lr == 0 -> lights Y bean, zero L trigger fill.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadL;
+    raw.lTrig = 150;
+    raw.sx = 50;
+    raw.sy = -20;
+    viewerActionInputToPad(0x0004u, 0.0f, 0.6f, -0.25f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(kViewerGcc, static_cast<int>(out.controllerType));
+    CHECK_EQ(game::kPadY, out.buttons);
+    CHECK_EQ(0u, static_cast<u32>(out.lTrig));
+    CHECK_EQ(50, static_cast<int>(out.sx));
+    CHECK_EQ(-20, static_cast<int>(out.sy));
+
+    // 2. X remapped to Grab: MASK_ATTACK | MASK_GUARD set -> lights purple Z pill, X idle.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadX;
+    viewerActionInputToPad(0x0001u | 0x0008u, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(game::kPadZ, out.buttons);
+
+    // 3. Y remapped to Footstool (Down Taunt = 0x1000): lights D-Down, Y idle.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadY;
+    viewerActionInputToPad(0x1000u, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(game::kPadDDown, out.buttons);
+
+    // 4. Z remapped to Attack (0x0001 only): lights green A, Z idle.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadZ;
+    viewerActionInputToPad(0x0001u, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(game::kPadA, out.buttons);
+
+    // 5. Vanilla Shield-Grab (R + A): keeps R + A distinct (not collapsed into Z).
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadR | game::kPadA;
+    raw.rTrig = 150;
+    viewerActionInputToPad(0x0001u | 0x0008u, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(game::kPadR | game::kPadA, out.buttons);
+    CHECK_EQ(150u, static_cast<u32>(out.rTrig));
+    CHECK_EQ(0u, static_cast<u32>(out.lTrig));
+
+    // 6. Tap Jump (MASK_FLICK_JUMP = 0x8000 alone) does NOT falsely light X or Y.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.sy = 80;
+    viewerActionInputToPad(0x8000u, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(0u, out.buttons);
+    CHECK_EQ(80, static_cast<int>(out.sy));
+
+    // 7. Pure C-Stick flick (MASK_CSTICK + MASK_ATTACK, zero physical buttons) keeps A idle.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.cx = 80;
+    viewerActionInputToPad(0x0100u | 0x0020u | 0x0001u, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, &raw, out);
+    CHECK_EQ(0u, out.buttons);
+    CHECK_EQ(80, static_cast<int>(out.cx));
+
+    // 8. Vanilla X jump preserves X tiebreak; Sideways Wiimote uses engine stick floats on GCC layout.
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.buttons = game::kPadX;
+    viewerActionInputToPad(0x0004u, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(game::kPadX, out.buttons);
+
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerWiimote;
+    raw.buttons = game::kPadWii2;
+    viewerActionInputToPad(0x0001u, 0.0f, -1.0f, 0.5f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(kViewerGcc, static_cast<int>(out.controllerType));
+    CHECK_EQ(game::kPadA, out.buttons);
+    CHECK_EQ(-80, static_cast<int>(out.sx));
+    CHECK_EQ(40, static_cast<int>(out.sy));
+
+    // 9. Soft analog light-shield (L=95, no digital click): fills L analog bar without digital click!
+    memset(&raw, 0, sizeof(raw));
+    raw.controllerType = kViewerGcc;
+    raw.lTrig = 95;
+    viewerActionInputToPad(0x0008u, 0.65f, 0.0f, 0.0f, 0.0f, 0.0f, &raw, out);
+    CHECK_EQ(0u, out.buttons);
+    CHECK_EQ(95u, static_cast<u32>(out.lTrig));
+    CHECK_EQ(0u, static_cast<u32>(out.rTrig));
+}
+
 // ---- Tool 2: P+-Native Hitbox Color Modes ---------------------------------
 
 TEST(wave3_viz, hitbox_color_property_classifier_and_pplus_meteor_window)
@@ -575,7 +666,7 @@ TEST(grab_visualizer, display_settings_defaults_and_sanitization)
 
     CHECK_EQ(0u, static_cast<unsigned>(main::settings().display.grabVisualizer));
     CHECK_EQ(16u, sizeof(main::DisplaySettings));
-    CHECK_EQ(704u, sizeof(main::Settings));
+    CHECK_EQ(712u, sizeof(main::Settings));
 
     main::settings().display.grabVisualizer = 99;
     main::sanitizeSettings(main::settings());

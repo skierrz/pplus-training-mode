@@ -293,12 +293,16 @@ namespace {
         // Area 18: Per-Drill OSD Deltas
         s.drillOsds.slots[0].addedMask = 0x00003u;
         s.drillOsds.slots[1].mutedMask = 0x00004u;
+
+        // Area 19: Input Viewer Options
+        s.inputViewerOpts.mode = main::kViewerModeRawPad;
+        s.inputViewerOpts.labels = 1;
     }
 }
 
-TEST(settings_reset, area_bounds_cover_all_18_areas_with_no_gaps_or_overlaps)
+TEST(settings_reset, area_bounds_cover_all_19_areas_with_no_gaps_or_overlaps)
 {
-    CHECK_EQ(704u, static_cast<u32>(sizeof(Settings)));
+    CHECK_EQ(712u, static_cast<u32>(sizeof(Settings)));
 
     u16 off = 0xBEEFu;
     u16 sz = 0xCAFEu;
@@ -424,7 +428,7 @@ TEST(settings_reset, invalid_area_ids_and_empty_mask_do_nothing)
     CHECK(!main::resetSettingsArea(33));
     CHECK_EQ(0u, main::resetSettingsAreas(0));
     CHECK_EQ(0u, main::resetSettingsAreas(1u << 0));
-    CHECK_EQ(0u, main::resetSettingsAreas(0xFFF80000u));
+    CHECK_EQ(0u, main::resetSettingsAreas(0xFFF00000u));
 
     CHECK_BYTES("invalid area reset must not mutate", &before, &main::settings(), sizeof(Settings));
 }

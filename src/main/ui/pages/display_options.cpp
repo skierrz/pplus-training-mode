@@ -10,6 +10,7 @@ namespace pages {
     TM_LABELS_BEGIN(kWho) TM_L("Off") TM_L("P1") TM_L("CPU") TM_L("Both") TM_LABELS_END
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
+    TM_LABELS_BEGIN(kViewerModes) TM_L("Actions") TM_L("Raw Pad") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors) TM_L("Default") TM_L("Property") TM_L("Priority") TM_LABELS_END
     TM_LABELS_BEGIN(kDiVectors)
         TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
@@ -18,6 +19,7 @@ namespace pages {
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
+    TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
     TM_LABELS_ASSERT(kHitboxColors, 3, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiVectors, 9, tm_disp_divec_match);
 #endif
@@ -25,6 +27,11 @@ namespace pages {
     static bool dispActive(bool on, u8 val)
     {
         return on && val != 0;
+    }
+
+    static bool inputViewerChildEnabled()
+    {
+        return dispActive(main::extraLoaded(), main::settings().display.inputViewer);
     }
 
     static bool hitboxColorsEnabled()
@@ -46,6 +53,10 @@ namespace pages {
     static const Option kRows[] = {
         TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 3, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
+                        "Viewer Mode", kViewerModes, NULL, inputViewerChildEnabled),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
+               "Button Labels", NULL, NULL, inputViewerChildEnabled),
         TM_TOGGLE("Combo Counter", general.comboCounter, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, NULL),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 3, 0,
