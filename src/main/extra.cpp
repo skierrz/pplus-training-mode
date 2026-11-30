@@ -380,6 +380,8 @@ namespace main {
         callMatch(offsetof(ExtraHooks, timingMeterDraw), match);
     }
 
+    // Also called from extra-linked UI files (info_display.cpp via extraCpuInStandby): keep exported.
+#pragma force_active on
     u32 extraDrill(u32 phase, gfPadStatus* pads)
     {
         if (s_hooks != NULL && s_hooks->drillHook != NULL)
@@ -388,6 +390,7 @@ namespace main {
         }
         return 0u;
     }
+#pragma force_active reset
 
     float extraOsdTopStartY(bool isTopRight)
     {

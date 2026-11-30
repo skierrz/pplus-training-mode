@@ -13,6 +13,7 @@
 #include "host/canvas.h"
 #include "host/fakes.h"
 #include "host/test.h"
+#include "main/extra.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -307,4 +308,26 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
     CHECK(hasRunContaining("Coll: G:12 C:-1 L:-1 R:34"));
     CHECK(hasRunContaining("Hit: P2 shld 40f ago"));
     CHECK(hasRunContaining("Sub: AttackAirNLongSubac 11/35"));
+
+    // Solo standby hides CPU Info Display cleanly while keeping P1 Info Display live.
+    struct StandbyHook {
+        static u32 drill(u32, gfPadStatus*) { return 32u; }
+    };
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.drillHook = StandbyHook::drill;
+    main::setExtraHooks(&hooks);
+
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Actionable: Yes (21f)"));
+    CHECK(!hasRunContaining("Actionable: No (13f)"));
+
+    for (int r = 0; r < main::kInfoRows; r++)
+    {
+        is.rows[r] = ui::kInfoNone;
+    }
+    CHECK(!ui::infoWanted());
+    main::setExtraHooks(NULL);
+    CHECK(ui::infoWanted());
 }

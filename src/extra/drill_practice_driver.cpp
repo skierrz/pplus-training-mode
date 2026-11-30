@@ -520,6 +520,11 @@ namespace extra {
         {
             return false;
         }
+        game::MatchState m = game::matchState();
+        if (!m.running || !m.training || m.paused)
+        {
+            return false;
+        }
         PracticeNet& net = *s_net;
         const u8 tMode = getTargetMode(net);
         u32 mask = (net.activeDrill == kPracticeDrillLedgedash) ? (game::kPadDLeft | game::kPadDRight) : 0u;
@@ -533,6 +538,7 @@ namespace extra {
             return false;
         }
 
+        bool allowMinus = !lab::minusBoundToFrameAdvance(m);
         bool consumed = false;
         for (int i = 0; i < kPorts; i++)
         {
@@ -544,7 +550,8 @@ namespace extra {
                 net.prevHeld[i] = held;
                 net.suppressMask[i] &= held;
                 if ((held & (game::kPadL | game::kPadR)) == 0u
-                    && (pads[i].m_controllerType != gfPadType::WIIMOTE || (held & game::kPadWiiMinus) != 0u))
+                    && (pads[i].m_controllerType != gfPadType::WIIMOTE
+                        || (allowMinus && (held & game::kPadWiiMinus) != 0u)))
                 {
                     u32 hit = pressed & mask;
                     net.pendingDpad |= static_cast<u8>(hit & 7u);

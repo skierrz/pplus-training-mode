@@ -116,6 +116,10 @@ namespace ui {
 
     static int rowCount(int side)
     {
+        if (side == main::kSideCpu && main::extraCpuInStandby())
+        {
+            return 0;
+        }
         const main::InfoSettings& s = settings().info[side];
         int n = 0;
         for (int r = 0; r < main::kInfoRows; r++)
