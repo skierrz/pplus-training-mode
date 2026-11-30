@@ -231,15 +231,15 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        void drawStockCard(float x, float y, float tw, float th, gfx::Rgba accent, gfx::Rgba accentHi)
+        // Clean Brawl Lab card frame: crisp outer border + subtle 4-sided port-tinted
+        // inner frame + calm dark charcoal gradient (zero top color bar or top sheen).
+        void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameCol)
         {
             float px2 = ui::style::w(2.0f);
-            gfx::fillRect(x, y, tw, th, 0x000000E8);
-            gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, 0x3A5868FF);
-            gfx::fillGradV(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, 0x182E3AF0, 0x0A151DF0);
-            gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, 4.0f, accent);
-            gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, 2.0f, accentHi);
-            gfx::fillRect(x + px2, y + th - 4.0f, tw - 2.0f * px2, 2.0f, 0x264454B0);
+            gfx::fillRect(x, y, tw, th, 0x05080DF0u);
+            gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameCol);
+            gfx::fillGradV(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, ui::style::kLabCardTop,
+                           ui::style::kLabCardBot);
         }
     }
 
@@ -319,10 +319,10 @@ namespace extra {
         float tw = ui::style::w(tileW);
 
         // 1. Batched geometric chrome: framed P1/CPU cards and center diamond divider.
-        static const gfx::Rgba kAcc[2][2] = {{0xD83838FF, 0xFF7A7AC0}, {0x4E86B8FF, 0x8AC0ECC0}};
+        static const gfx::Rgba kFrameCol[2] = {0x96383CE0u, 0x3A6890E0u};
         for (int s = 0; s < 2; s++)
         {
-            drawStockCard(cardX[s], topY, tw, tileH, kAcc[s][0], kAcc[s][1]);
+            drawStockCard(cardX[s], topY, tw, tileH, kFrameCol[s]);
         }
 
         float midX = ui::style::cx(paneCenter);
@@ -360,7 +360,7 @@ namespace extra {
 
         float iconW = ui::style::w(32.0f);
         float iconH = 32.0f;
-        float iconY = topY + 4.0f + (tileH - 5.0f - iconH) * 0.5f;
+        float iconY = topY + (tileH - iconH) * 0.5f;
         setupTexturedQuadGx();
         for (int s = 0; s < 2; s++)
         {

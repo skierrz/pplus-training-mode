@@ -1,5 +1,7 @@
 #include "extra/drill_hud.h"
 
+#include <GX/GXGeometry.h>
+#include <GX/GXTypes.h>
 #include <cstdio>
 #include <gf/gf_camera.h>
 #include <gf/gf_pad_status.h>
@@ -809,6 +811,29 @@ namespace extra {
             }
         }
 
+        void drawSlantGoldBadge(float cx, float y, float w, float h, float xs, float alpha)
+        {
+            float slant = h * 0.445f * xs;
+            float x0 = cx - w * 0.5f;
+            float x1 = cx + w * 0.5f;
+            gfx::Rgba edge = ui::style::scaleAlpha(ui::style::kLabGoldEdge, alpha);
+            gfx::Rgba topC = ui::style::scaleAlpha(ui::style::kLabGoldTop, alpha);
+            gfx::Rgba botC = ui::style::scaleAlpha(ui::style::kLabGoldBot, alpha);
+            gfx::prepare();
+            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+            gfx::vertex(x0 + slant, y, edge);
+            gfx::vertex(x1, y, edge);
+            gfx::vertex(x1 - slant, y + h, edge);
+            gfx::vertex(x0, y + h, edge);
+            float bx = 2.0f * xs;
+            float dyS = 2.0f * 0.445f * xs;
+            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+            gfx::vertex(x0 + slant - dyS + bx, y + 2.0f, topC);
+            gfx::vertex(x1 - dyS - bx, y + 2.0f, topC);
+            gfx::vertex(x1 - slant + dyS - bx, y + h - 2.0f, botC);
+            gfx::vertex(x0 + dyS + bx, y + h - 2.0f, botC);
+        }
+
         void drawEndModal(float animT, const DrillHudState& st, bool exiting)
         {
             using namespace ui::style;
@@ -821,9 +846,6 @@ namespace extra {
             float modalTop = ui::layout::kDrillModalTop + yOff; // 113.0f at rest
             float modalH = ui::layout::kDrillModalHeight; // 254.0f
             float ox = 320.0f - (modalW * 0.5f) * xs;
-            float bx = kLabBorder * xs;
-            float ix = ox + bx;
-            float iw = (modalW - 2.0f * kLabBorder) * xs;
             float inTop = modalTop + kLabBorder;
             float inBot = modalTop + modalH - kLabBorder;
             bool timed = st.mode == kDrillModeTimed60;
@@ -833,19 +855,28 @@ namespace extra {
                 target = kDrillSetReps10;
             }
 
-            // Pass 1: batch modal chrome, badge/pips, stat row slabs, and footer badges before text.
-            fillRectA(0.0f, 0.0f, 640.0f, 480.0f, 0x070B12B8u, eased);
-            fillRectA(ox, modalTop, modalW * xs, modalH, kLabBorderColor, alpha);
-            fillGradVA(ix, inTop, iw, modalH - 2.0f * kLabBorder, kLabBaseTop, kLabBaseBot, alpha);
+            // Authentic Brawl modal frame with slanted cyan header ribbon + diagonal stripes
+            // (matches Settings Upgrade, Quick Setup, and Recordings Browser; zero gold top bar).
+            static const ModalFrame kFrame = {
+                320.0f - ui::layout::kDrillModalWidth * 0.5f,
+                320.0f + ui::layout::kDrillModalWidth * 0.5f,
+                ui::layout::kDrillModalTop,
+                ui::layout::kDrillModalTop + ui::layout::kDrillModalHeight,
+                ui::layout::kDrillModalTop + kLabBorder + kFibBandH,
+                0.0f,
+                ui::layout::kDrillModalTop + ui::layout::kDrillModalHeight - kLabBorder - kFibBandH - kFibHair,
+                422.0f,
+                0x070B12B8u
+            };
+            char titleBuf[28];
+            snprintf(titleBuf, sizeof(titleBuf), "%s Practice", drillHudTitle(st.activeDrill));
+            drawModalFrame(kFrame, titleBuf, yOff, alpha);
 
-            const float hdrH = kFibBandH + kFibHair;
-            u32 accent = st.newBest ? kLabFocusGold : kLabTealTop;
-            fillGradVA(ix, inTop, iw, hdrH, kLabHeaderTop, kLabHeaderBot, alpha);
-            fillRectA(ix, inTop, iw, kFibHair, accent, alpha);
-            fillRectA(ix, inTop + hdrH, iw, kFibHair, kLabDivider, alpha);
-
-            float bodyY = inTop + hdrH + kFibHair;
-            float badgeY = bodyY + 11.0f + kTypeHero + 11.0f;
+            // Pass 1: badge/pips, stat row slabs, and footer badges before body/footer text.
+            float bodyY = inTop + kFibBandH + kFibHair;
+            float subY = bodyY + 6.0f;
+            float scoreY = subY + 14.0f;
+            float badgeY = scoreY + kTypeHero + 6.0f;
             if (st.newBest)
             {
                 float pop = 0.0f;
@@ -855,11 +886,10 @@ namespace extra {
                     pop = 4.0f * u * (1.0f - u);
                     s_rt.modalNewBestPop--;
                 }
-                float pw = 104.0f * (1.0f + 0.06f * pop) * xs;
+                float pw = 114.0f * (1.0f + 0.06f * pop) * xs;
                 float extraH = pop > 0.01f ? i2f(f2i(2.0f * pop + 0.5f)) : 0.0f;
                 float topShift = i2f(f2i(extraH * 0.5f));
-                fillGradVA(320.0f - pw * 0.5f, badgeY - topShift, pw, kFibRowH + extraH, kLabGoldTop, kLabGoldBot,
-                           alpha);
+                drawSlantGoldBadge(320.0f, badgeY - topShift, pw, 20.0f + extraH, xs, alpha);
             }
             else
             {
@@ -873,7 +903,7 @@ namespace extra {
             float rowW = (modalW - 2.0f * rowPad) * xs;
             float lx = rowX + kFibPad * xs;
             float rx = rowX + rowW - kFibPad * xs;
-            float ry0 = badgeY + kFibRowH + 11.0f;
+            float ry0 = badgeY + 20.0f + 9.0f;
             for (int r = 0; r < 3; r++)
             {
                 float ry = ry0 + i2f(r) * (24.0f + kFibTight);
@@ -882,10 +912,6 @@ namespace extra {
             }
 
             float footTop = inBot - kFibBandH - kFibHair;
-            fillRectA(ix, footTop, iw, kFibHair, kLabDivider, alpha);
-            fillGradVA(ix, footTop + kFibHair, iw, kFibBandH, kLabFooterTopCol, kLabFooterBotCol, alpha);
-            fillRectA(ix, inBot - kFibHair, iw, kFibHair, kLabBevelDark, alpha);
-
             u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
             bool sideways = (ct == gfPadType::WIIMOTE);
             const char* glyphs[3] = {
@@ -929,17 +955,15 @@ namespace extra {
                 px += itemW[p] + itemGap;
             }
 
-            // Pass 2: batched text (Title Case header/subtitle, hero score, badge, 3 stat rows, footer labels).
+            // Pass 2: batched body & footer text.
             char buf[28];
-            snprintf(buf, sizeof(buf), "%s Practice", drillHudTitle(st.activeDrill));
-            label(320.0f, inTop + 6.0f, buf, 0xFFFFFFFFu, kAlignCenter | kSzDisp13, alpha);
             const char* subTitle = "60s Run Complete";
             if (!timed)
             {
                 snprintf(buf, sizeof(buf), "%u-Rep Set Complete", static_cast<unsigned>(target));
                 subTitle = buf;
             }
-            label(320.0f, inTop + 23.0f, subTitle, 0xFFF5B8FFu, kAlignCenter, alpha);
+            label(320.0f, subY, subTitle, kLabDescText, kAlignCenter, alpha);
 
             unsigned denom = timed ? (st.totalAtt > 0u ? static_cast<unsigned>(st.totalAtt) : 1u)
                                    : static_cast<unsigned>(target);
@@ -948,12 +972,12 @@ namespace extra {
             unsigned pct = (timed && st.totalAtt == 0u) ? 0u : (hits * 100u) / denom;
             snprintf(buf, sizeof(buf), "%u / %u  (%u%%)", hits, timed ? static_cast<unsigned>(st.totalAtt) : denom, pct);
             u8 scFl = kAlignCenter | kSzDisp20 | (pct >= 80u ? kDispGold : (pct < 50u ? kDispRed : 0));
-            label(320.0f, bodyY + 11.0f, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
+            label(320.0f, scoreY, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
                   scFl, alpha);
 
             if (st.newBest)
             {
-                label(320.0f, badgeY + (kFibRowH - kTypeMicro) * 0.5f, "New Best!", kLabGoldInk, kAlignCenter, alpha);
+                label(320.0f, badgeY + (20.0f - kTypeMicro) * 0.5f, "New Best!", kLabGoldInk, kAlignCenter, alpha);
             }
 
             for (int r = 0; r < 3; r++)
@@ -984,7 +1008,7 @@ namespace extra {
                 else
                 {
                     drillHudFormatHighlight(st, buf, sizeof(buf));
-                    vc = kLabTealTop;
+                    vc = 0x6EEAE0FFu;
                 }
                 label(lx, ry + (24.0f - kTypeBody) * 0.5f, lbl, kGradeCols[0], kSz10, alpha);
                 label(rx, ry + (24.0f - kTypeBody) * 0.5f, val, vc, kSz10 | kAlignRight, alpha);
