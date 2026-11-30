@@ -65,6 +65,10 @@ TMBR_CMD_OFF = TC.TMBR_CMD_OFF
 RUSH_BLOCK_RE = TC.RUSH_BLOCK_RE
 read_tmbr = TC.read_tmbr
 
+
+def find_block(emu, rx, since_pos, label):
+    return TC.find_debug_block(emu, rx, label, since_pos=since_pos, synced=False)
+
 # Stage 4C live RAM debug block ("TM4X").
 TM4X_MAGIC = 0x544D3458  # "TM4X"
 TM4X_LOG_RE = re.compile(r"challenge4c: debug block at ([0-9a-f]{8})")

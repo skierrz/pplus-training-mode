@@ -258,11 +258,9 @@ else
 Q := @
 endif
 
-.PHONY: all gen check-gen clean tools negative sd-folder install run test-load test-match test-stress \
-        test-reject test-lab test-displays test-osds test-drills test-cpu test-recovery-combo test-stage3f test-scenarios \
-        test-display test-controls test-di test-frames test-savestate test-record test-storage \
-        test-card test-extra-heaps test-fighter-sets test-fighter-sets-no-extra test-fighter-swap test-big-file test-sounds test-rng test-fighter-mechanics test-stage-options test-stage3d test-stage5d test-stage4a-core test-stage4a-hover-ps test-stage4a-pplus-tech test-stage4c test-grab-visualizer test-psa-inspector test-hud-theme-meter test-match-hud test-code-menu test-boot test-harness test-perf test-wii-strict test-torture match-baseline \
-        match-compare check-host verify-release
+.PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
+        test-reject test-storage test-card test-fighter-sets-no-extra test-stage4c \
+        test-perf test-big-file match-baseline match-compare check-host verify-release
 
 GEN_DIR := build/gen
 GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
@@ -502,73 +500,66 @@ run: install
 test-load: install
 	$(Q)$(EMU) test-load $(REL)
 
-# MATCH_ARGS picks the match, e.g. MATCH_ARGS="--p1 samus --p1-costume 9 --cpu fox".
-test-match: install
-	$(Q)$(EMU) test-match $(REL) $(MATCH_ARGS)
+# Standard Dolphin suites: table-driven so every target stays .PHONY and
+# preserves its exact make test-* name and *_ARGS variable.
+define EMU_TEST_TARGET
+.PHONY: $(1)
+$(1): install
+	$$(Q)$$(EMU) $(1) $$(REL) $(if $(2),$$($(2)))
+endef
 
-# STRESS_ARGS, e.g. STRESS_ARGS="--cycles 5 --cpus 3 --items".
-test-stress: install
-	$(Q)$(EMU) test-stress $(REL) $(STRESS_ARGS)
+STANDARD_EMU_TESTS := \
+	test-match:MATCH_ARGS \
+	test-stress:STRESS_ARGS \
+	test-lab:LAB_ARGS \
+	test-displays:DISPLAYS_ARGS \
+	test-osds:OSDS_ARGS \
+	test-drills:DRILLS_ARGS \
+	test-select:SELECT_ARGS \
+	test-cpu:CPU_ARGS \
+	test-recovery-combo:RECOVERY_COMBO_ARGS \
+	test-stage3f:STAGE3F_ARGS \
+	test-scenarios:SCENARIOS_ARGS \
+	test-savestate:SAVESTATE_ARGS \
+	test-charges:CHARGES_ARGS \
+	test-record:RECORD_ARGS \
+	test-extra-heaps:EXTRA_HEAPS_ARGS \
+	test-fighter-sets: \
+	test-fighter-swap:FIGHTER_SWAP_ARGS \
+	test-display:DISPLAY_ARGS \
+	test-controls:CONTROLS_ARGS \
+	test-di:DI_ARGS \
+	test-frames:FRAMES_ARGS \
+	test-sounds: \
+	test-rng:RNG_ARGS \
+	test-fighter-mechanics:FIGHTER_MECH_ARGS \
+	test-olimar-lab:OLIMAR_LAB_ARGS \
+	test-stage-options:STAGE_OPTIONS_ARGS \
+	test-stage3d:STAGE3D_ARGS \
+	test-stage5d:STAGE5D_ARGS \
+	test-stage4a-core:STAGE4A_CORE_ARGS \
+	test-stage4a-hover-ps:STAGE4A_HOVER_PS_ARGS \
+	test-stage4a-pplus-tech:STAGE4A_PPLUS_TECH_ARGS \
+	test-drill-engines:DRILL_ENGINES_ARGS \
+	test-skill-drills-ui:SKILL_DRILLS_UI_ARGS \
+	test-grab-visualizer:GRAB_VIZ_ARGS \
+	test-psa-inspector:PSA_ARGS \
+	test-overnight-tools:OVERNIGHT_TOOLS_ARGS \
+	test-break-targets:BREAK_TARGETS_ARGS \
+	test-hud-theme-meter:HUD_THEME_METER_ARGS \
+	test-match-hud:MATCH_HUD_ARGS \
+	test-code-menu:CODE_MENU_ARGS \
+	test-boot:BOOT_ARGS \
+	test-harness:HARNESS_ARGS \
+	test-wii-strict:WII_STRICT_ARGS \
+	test-torture:TORTURE_ARGS
 
-# LAB_ARGS, e.g. LAB_ARGS="--presses 40".
-test-lab: install
-	$(Q)$(EMU) test-lab $(REL) $(LAB_ARGS)
+$(foreach entry,$(STANDARD_EMU_TESTS),$(eval $(call EMU_TEST_TARGET,$(word 1,$(subst :, ,$(entry))),$(word 2,$(subst :, ,$(entry))))))
 
-# DISPLAYS_ARGS, e.g. DISPLAYS_ARGS="--only jab-hit".
-test-displays: install
-	$(Q)$(EMU) test-displays $(REL) $(DISPLAYS_ARGS)
-
-# OSDS_ARGS, e.g. OSDS_ARGS="--only wavedash-1 ledgedash-early".
-test-osds: install
-	$(Q)$(EMU) test-osds $(REL) $(OSDS_ARGS)
-
-# DRILLS_ARGS, e.g. DRILLS_ARGS="--cycles 10".
-test-drills: install
-	$(Q)$(EMU) test-drills $(REL) $(DRILLS_ARGS)
-
-test-select: install
-	$(Q)$(EMU) test-select $(REL) $(SELECT_ARGS)
-
-# CPU_ARGS, e.g. CPU_ARGS="--only c1 counter-ground".
-test-cpu: install
-	$(Q)$(EMU) test-cpu $(REL) $(CPU_ARGS)
-# RECOVERY_COMBO_ARGS, e.g. RECOVERY_COMBO_ARGS="--only pplus-fox combo-reset-noclip".
-test-recovery-combo: install
-	$(Q)$(EMU) test-recovery-combo $(REL) $(RECOVERY_COMBO_ARGS)
-# STAGE3F_ARGS, e.g. STAGE3F_ARGS="--only ledge-options clatter-escape adaptive-cpu".
-test-stage3f: install
-	$(Q)$(EMU) test-stage3f $(REL) $(STAGE3F_ARGS)
-# SCENARIOS_ARGS, e.g. SCENARIOS_ARGS="--only multi-hit-sdi battlefield-platforms".
-test-scenarios: install
-	$(Q)$(EMU) test-scenarios $(REL) $(SCENARIOS_ARGS)
-# SAVESTATE_ARGS, e.g. SAVESTATE_ARGS="--long" or "--only basic dpad".
-test-savestate: install
-	$(Q)$(EMU) test-savestate $(REL) $(SAVESTATE_ARGS)
-
-# CHARGES_ARGS, e.g. CHARGES_ARGS="--only lucas samus mewtwo lucario".
-test-charges: install
-	$(Q)$(EMU) test-charges $(REL) $(CHARGES_ARGS)
-
-# RECORD_ARGS, e.g. RECORD_ARGS="--only hmn takeover".
-test-record: install
-	$(Q)$(EMU) test-record $(REL) $(RECORD_ARGS)
-
-# EXTRA_HEAPS_ARGS, e.g. EXTRA_HEAPS_ARGS="--stages 0,4,14 --victims ice_climbers,mario".
-test-extra-heaps: install
-	$(Q)$(EMU) test-extra-heaps $(REL) $(EXTRA_HEAPS_ARGS)
-
-# Code Menu character changes in a Training match with three CPUs: with the
-# extra module in AssistFigureResource, all four distinct fighter heap sets
-# load cleanly with zero refusals.
-test-fighter-sets: install
-	$(Q)$(EMU) test-fighter-sets $(REL)
-
-# The same without the extra module: nothing is refused.
+# Special-dependency Dolphin targets (negative builds, custom SD image, or build-flag gates).
 test-fighter-sets-no-extra: install negative
 	$(Q)$(EMU) test-fighter-sets $(REL) --without-extra $(NEGATIVE)/$(TARGET)-extra-corrupt.rel
-# FIGHTER_SWAP_ARGS, e.g. FIGHTER_SWAP_ARGS="--only p1-swap-and-costume stress-swaps".
-test-fighter-swap: install
-	$(Q)$(EMU) test-fighter-swap $(REL) $(FIGHTER_SWAP_ARGS)
+
 # STORAGE_ARGS, e.g. STORAGE_ARGS="--only save load" or "--evaluate". Uses
 # its own copy of SD_IMAGE (see scripts/emu.py, storage_image), not SD_FOLDER.
 test-storage: $(REL)
@@ -583,61 +574,6 @@ test-card: $(if $(filter $(BUILT_REL),$(REL)),$(BUILT_REL))
 	@if [ -z "$(CARD)" ]; then echo "error: test-card needs CARD=<path to sd.raw>" >&2; exit 2; fi
 	$(Q)$(EMU) test-card "$(CARD)" --rel "$(REL)" $(if $(REF),--ref "$(REF)") $(CARD_ARGS)
 
-# DISPLAY_ARGS, e.g. DISPLAY_ARGS="--only hitboxes speed".
-test-display: install
-	$(Q)$(EMU) test-display $(REL) $(DISPLAY_ARGS)
-
-# CONTROLS_ARGS, e.g. CONTROLS_ARGS="--only advance-z shortcuts".
-test-controls: install
-	$(Q)$(EMU) test-controls $(REL) $(CONTROLS_ARGS)
-
-# DI_ARGS, e.g. DI_ARGS="--only fsmash" or "--measure".
-test-di: install
-	$(Q)$(EMU) test-di $(REL) $(DI_ARGS)
-
-# FRAMES_ARGS, e.g. FRAMES_ARGS="--chars bowser jigglypuff --only rollf rollb" or "--keep-going".
-test-frames: install
-	$(Q)$(EMU) test-frames $(REL) $(FRAMES_ARGS)
-
-test-sounds: install
-	$(Q)$(EMU) test-sounds $(REL)
-
-# RNG_ARGS, e.g. RNG_ARGS="--only smash-pan turnip-stitch" or "--keep-going".
-test-rng: install
-	$(Q)$(EMU) test-rng $(REL) $(RNG_ARGS)
-
-# FIGHTER_MECH_ARGS, e.g. FIGHTER_MECH_ARGS="--only samus mewtwo dedede" or "--keep-going".
-test-fighter-mechanics: install
-	$(Q)$(EMU) test-fighter-mechanics $(REL) $(FIGHTER_MECH_ARGS)
-
-# STAGE_OPTIONS_ARGS, e.g. STAGE_OPTIONS_ARGS="--only luigis-mansion fod".
-test-stage-options: install
-	$(Q)$(EMU) test-stage-options $(REL) $(STAGE_OPTIONS_ARGS)
-
-# STAGE3D_ARGS, e.g. STAGE3D_ARGS="--only start-on-input cc-hitstun heatmap".
-test-stage3d: install
-	$(Q)$(EMU) test-stage3d $(REL) $(STAGE3D_ARGS)
-
-# STAGE5D_ARGS, e.g. STAGE5D_ARGS="--only ledge-5-grab wall-info nana-throw".
-test-stage5d: install
-	$(Q)$(EMU) test-stage5d $(REL) $(STAGE5D_ARGS)
-
-# STAGE4A_CORE_ARGS, e.g. STAGE4A_CORE_ARGS="--only ledge-core wavedash-waveland".
-test-stage4a-core: install
-	$(Q)$(EMU) test-stage4a-core $(REL) $(STAGE4A_CORE_ARGS)
-
-# STAGE4A_HOVER_PS_ARGS, e.g. STAGE4A_HOVER_PS_ARGS="--only peach-fc mewtwo-hc".
-test-stage4a-hover-ps: install
-	$(Q)$(EMU) test-stage4a-hover-ps $(REL) $(STAGE4A_HOVER_PS_ARGS)
-
-# STAGE4A_PPLUS_TECH_ARGS, e.g. STAGE4A_PPLUS_TECH_ARGS="--only rar dacus-gatling".
-test-stage4a-pplus-tech: install
-	$(Q)$(EMU) test-stage4a-pplus-tech $(REL) $(STAGE4A_PPLUS_TECH_ARGS)
-
-# SKILL_DRILLS_UI_ARGS, e.g. SKILL_DRILLS_UI_ARGS="--only boot-menu ledgedash-hud".
-test-skill-drills-ui: install
-	$(Q)$(EMU) test-skill-drills-ui $(REL) $(SKILL_DRILLS_UI_ARGS)
-
 # STAGE4C_ARGS, e.g. STAGE4C_ARGS="--only cancel-sprint flow-course snake-recovery". Needs STAGE4C=1.
 test-stage4c: install
 ifneq ($(STAGE4C),1)
@@ -645,53 +581,12 @@ ifneq ($(STAGE4C),1)
 endif
 	$(Q)$(EMU) test-stage4c $(REL) $(STAGE4C_ARGS)
 
-# GRAB_VIZ_ARGS, e.g. GRAB_VIZ_ARGS="--only off-noop standard-grab".
-test-grab-visualizer: install
-	$(Q)$(EMU) test-grab-visualizer $(REL) $(GRAB_VIZ_ARGS)
-
-# PSA_ARGS, e.g. PSA_ARGS="--aspect 4:3 --only live-threads".
-test-psa-inspector: install
-	$(Q)$(EMU) test-psa-inspector $(REL) $(PSA_ARGS)
-
-# OVERNIGHT_TOOLS_ARGS, e.g. OVERNIGHT_TOOLS_ARGS="--aspect 4:3".
-test-overnight-tools: install
-	$(Q)$(EMU) test-overnight-tools $(REL) $(OVERNIGHT_TOOLS_ARGS)
-
-# HUD_THEME_METER_ARGS, e.g. HUD_THEME_METER_ARGS="--only theme-v2-persist".
-test-hud-theme-meter: install
-	$(Q)$(EMU) test-hud-theme-meter $(REL) $(HUD_THEME_METER_ARGS)
-
 # PERF_ARGS, e.g. PERF_ARGS="--only idle fight --frames 300". Needs PERF=1.
 test-perf: install
 ifneq ($(PERF),1)
 	$(error test-perf needs the PERF=1 build: make PERF=1 test-perf)
 endif
 	$(Q)$(EMU) test-perf $(REL) $(PERF_ARGS)
-
-# MATCH_HUD_ARGS, e.g. MATCH_HUD_ARGS="--only lab gametimer".
-test-match-hud: install
-	$(Q)$(EMU) test-match-hud $(REL) $(MATCH_HUD_ARGS)
-
-# CODE_MENU_ARGS, e.g. CODE_MENU_ARGS="--only hide-hud --aspect 4:3".
-test-code-menu: install
-	$(Q)$(EMU) test-code-menu $(REL) $(CODE_MENU_ARGS)
-
-# Boots with no button (port 1, then port 2), X and L held, 4-port drill list
-# hand-over, and a regular offline Versus match with no match module loaded.
-test-boot: install
-	$(Q)$(EMU) test-boot $(REL) $(BOOT_ARGS)
-
-# HARNESS_ARGS, e.g. HARNESS_ARGS="--bench".
-test-harness: install
-	$(Q)$(EMU) test-harness $(REL) $(HARNESS_ARGS)
-
-# Strict Wii-compat verification (MMU, no-Fastmem, non-JIT CPUCore, DSP LLE, 4P MEM2 heap).
-test-wii-strict: install
-	$(Q)$(EMU) test-wii-strict $(REL) $(WII_STRICT_ARGS)
-
-# 11-category live Dolphin torture & stress suite (TORTURE_ARGS, e.g. --bucket 1 or --case <name>).
-test-torture: install
-	$(Q)$(EMU) test-torture $(REL) $(TORTURE_ARGS)
 
 KIND ?= badversion
 test-reject: install negative
