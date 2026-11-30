@@ -1321,9 +1321,9 @@ def sc_osd_theme(r, name):
     emu.h.call("load_state", path=r.states["control"])
     lab.open_menu(keep=True)
     lab.menu_nav_to("Display > Theme > OSD Background")
-    if lab.setting(S_OSD_BG_COLOR) != 0 or lab.setting(S_OSD_BG_ALPHA) != 4:
+    if lab.setting(S_OSD_BG_COLOR) != 1 or lab.setting(S_OSD_BG_ALPHA) != 8:
         raise OsdError(f"{name}: Theme defaults ({lab.setting(S_OSD_BG_COLOR)}, {lab.setting(S_OSD_BG_ALPHA)}), "
-                       f"wanted (0, 4)")
+                       f"wanted (1, 8)")
     r.shots.append(emu.screenshot("osds-menu-theme"))
     lab.set_choice(S_OSD_BG_COLOR, 2)
     lab.menu_select_row("OSD Opacity")
