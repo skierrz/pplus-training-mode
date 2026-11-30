@@ -484,6 +484,7 @@ FILE_RULES = {
     ],
     "extra/hud_draw.cpp": [
         _squeeze_rule(lambda l: l.func == "cpuStatusLabel", 10.5, 98.0),
+        _squeeze_rule(lambda l: l.func == "shortcutHintLabel", 8.5, 420.0),
     ],
     "main/ui/wall_info_core.h": [
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 7.6, (236.0 - 16.0) * 0.86,

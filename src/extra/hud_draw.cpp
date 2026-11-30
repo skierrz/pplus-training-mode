@@ -22,6 +22,7 @@
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
+#include "shared/drill_session.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 
@@ -956,6 +957,79 @@ namespace extra {
             y = sideBot + kStepGap;
         }
         return y > 345.0f ? 345.0f : y;
+    }
+
+    const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
+    {
+        if (activeDrill != 0)
+        {
+            if (activeDrill == drills::kDrillLCancel || activeDrill == drills::kDrillHoverFloat)
+            {
+                return dpadDownIsFa ? "L+Up: Cycle Mode" : "D-Down: Move CPU   L+Up: Mode";
+            }
+            if (activeDrill == drills::kDrillLedgedash)
+            {
+                return "D-Left/Right: Snap Ledge   L+Up: Mode";
+            }
+            return "L+Up: Cycle Mode";
+        }
+        switch (activeScenario)
+        {
+        case ui::pages::kPresetComboLab:
+            return dpadDownIsFa ? "L+D-Pad: CPU %" : "L+D-Pad: CPU %   D-Down: Move CPU";
+        case ui::pages::kPresetTechchase:
+            return dpadDownIsFa ? "D-Up: Platform   D-Left: Reset" : "D-Up/Down: Platform   D-Left: Reset";
+        case ui::pages::kPresetShieldDrop:
+            return "D-Up: Platform   D-Left/Right: Spacing";
+        case ui::pages::kPresetLedgetech:
+            return "D-Left/Right: Spacing";
+        case ui::pages::kPresetShieldPressure:
+            return shieldRole == 1 ? "D-Left/Right: Spacing" : "D-Left: Reset";
+        case ui::pages::kPresetEdgeguard:
+        case ui::pages::kPresetSlideOff:
+        case ui::pages::kPresetGrabEscape:
+        case ui::pages::kPresetMultiHitSdi:
+            return "D-Left: Reset";
+        default:
+            return NULL;
+        }
+    }
+
+    void drawShortcutHint(const char* text, u16 framesLeft, bool wide)
+    {
+        if (text == NULL || text[0] == '\0' || framesLeft == 0)
+        {
+            return;
+        }
+        float alpha = 0.88f;
+        if (framesLeft > kShortcutHintFrames - 6)
+        {
+            float t = i2f(kShortcutHintFrames - framesLeft + 1) / 6.0f;
+            alpha *= ui::style::easeOutCubic(t);
+        }
+        else if (framesLeft < 24)
+        {
+            float u = i2f(framesLeft) / 24.0f;
+            alpha *= u * u;
+        }
+        if (alpha <= 0.01f)
+        {
+            return;
+        }
+        float xs = ui::layout::xsOf(wide);
+        float sc = ui::style::scaleForCap(8.5f);
+        float maxW = 420.0f * xs;
+        float tw = gfx::textWidth(text, sc);
+        float sx = sc;
+        if (tw > maxW && tw > 0.0f)
+        {
+            sx = sc * maxW / tw;
+            tw = maxW;
+        }
+        float dx = ui::style::snapPx(320.0f - tw * 0.5f);
+        float dy = ui::style::snapPx(ui::style::textYForCap(78.0f, sc));
+        gfx::text(dx + xs, dy + 1.0f, text, ui::style::scaleAlpha(0x000000D8u, alpha), sx, sc);
+        gfx::text(dx, dy, text, ui::style::scaleAlpha(0xDCE6F0FFu, alpha), sx, sc);
     }
 
     gfCameraManager* beginWorld3dPass()

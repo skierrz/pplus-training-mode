@@ -194,7 +194,8 @@ namespace extra {
         kSlideAtkUnderFair = 1,
         kSlideAtkUnderNair = 2,
         kSlideAtkOnPlatFtilt = 3,
-        kSlideAtkCount = 4
+        kSlideAtkRandom = 4,
+        kSlideAtkCount = 5
     };
 
     enum SlideOffStart {
@@ -459,6 +460,7 @@ namespace extra {
         u8 resolvedPlatformSlot;
         u8 resolvedTechPos;
         u8 resolvedShieldDefAtk;
+        u8 resolvedSlideOffAtk;
 
         float hmnSpawnX;
         float hmnSpawnY;

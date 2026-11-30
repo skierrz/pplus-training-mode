@@ -982,6 +982,9 @@ namespace extra {
         st.resolvedShieldDefAtk = cfg.shieldDefAttack == kShieldDefRandom
                                       ? static_cast<u8>(geomNextRng(st.rng) % 4u)
                                       : cfg.shieldDefAttack;
+        st.resolvedSlideOffAtk = cfg.slideOffAttack == kSlideAtkRandom
+                                     ? static_cast<u8>(geomNextRng(st.rng) % 4u)
+                                     : cfg.slideOffAttack;
         st.resolvedSide = cfg.side == kScenarioSideRandom ? static_cast<u8>(geomNextRng(st.rng) & 1u) : cfg.side;
 
         ScenarioConfig resolvedCfg;
@@ -989,6 +992,7 @@ namespace extra {
         resolvedCfg.side = st.resolvedSide;
         resolvedCfg.ledgetechAttack = st.resolvedLedgetechAttack;
         resolvedCfg.shieldDefAttack = st.resolvedShieldDefAtk;
+        resolvedCfg.slideOffAttack = st.resolvedSlideOffAtk;
         ScenarioSpawns sp;
         computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp);
         if (!sp.valid)
