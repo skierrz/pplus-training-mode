@@ -44,7 +44,8 @@ TABLES = {
     "kScenariosDesc": [
         "Load a P+ practice scenario with auto-resetting positions.",
         "Auto-reset fighters when the drill completes.",
-        "Right, Left, or Random spawn side.",
+        "Right, Left, Random, or Alternate (auto-mirrors each rep).",
+        "Add spacing and percent jitter across reps (Off, Low, Med, High).",
         "CPU escape action during the post-hitstun Combo Lab reset window.",
         "Edit the Air Custom Counter Pool used when Combo Lab escapes.",
         "Wait this long after hitstun ends before warping (hits cancel timer).",

@@ -161,7 +161,8 @@ namespace pages {
         TM_L("Off") TM_L("Combo Lab") TM_L("Techchase") TM_L("Edgeguard") TM_L("Shield Pressure / OoS")
         TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense / Throw DI") TM_L("P+ Multi-Hit SDI")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_LABELS_END
+    TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_L("Alternate") TM_LABELS_END
+    TM_LABELS_BEGIN(kVariances) TM_L("Off") TM_L("Low") TM_L("Med") TM_L("High") TM_LABELS_END
     TM_LABELS_BEGIN(kTechSetups) TM_L("Tumble Drop") TM_L("Free Hit") TM_LABELS_END
     TM_LABELS_BEGIN(kTechPositions) TM_L("Ground") TM_L("Platform 1") TM_L("Platform 2") TM_L("Platform 3") TM_L("Platform 4") TM_LABELS_END
     TM_LABELS_BEGIN(kTechEscapes) TM_L("Flash on Miss") TM_L("Spotdodge") TM_L("Jab") TM_L("Jump") TM_L("Shield") TM_L("Roll") TM_L("None") TM_LABELS_END
@@ -231,7 +232,8 @@ namespace pages {
                         "Preset", kPresets, main::extraScenarioChanged, presetRowVisible),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(autoReset),
                0, 1, 1, "Auto-Reset", NULL, main::extraScenarioChanged, scenarioActive),
-        TM_SCEN_CHOICE("Side", side, kSides, 3, 0, scenarioSideActive),
+        TM_SCEN_CHOICE("Side", side, kSides, 4, 0, scenarioSideActive),
+        TM_SCEN_CHOICE("Variance", variance, kVariances, 4, 0, scenarioActive),
         // Combo Lab inline quick-knobs
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.postHitstunEscape),
                         main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes, NULL,

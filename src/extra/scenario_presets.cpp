@@ -147,7 +147,7 @@ namespace extra {
     static bool s_wasPaused = false;
     static bool s_resumeFromPause = false;
 
-    TM_STATIC_ASSERT(sizeof(ui::pages::ScenarioMenuState) == 35, tm_scenario_menu_state_size);
+    TM_STATIC_ASSERT(sizeof(ui::pages::ScenarioMenuState) == 36, tm_scenario_menu_state_size);
 
     static void readMenuConfigInto(ScenarioConfig& out)
     {
@@ -190,7 +190,8 @@ namespace extra {
             kSdAtkShAerial,      // shieldDropAttack
             kSlideAtkUnderUair,  // slideOffAttack
             kSlideStartKnockdown,// slideOffStart
-            kEgResetStageSafe    // edgeguardReset
+            kEgResetStageSafe,   // edgeguardReset
+            kScenarioVarOff      // variance
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
     }
@@ -1158,6 +1159,10 @@ namespace extra {
         }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
+        if (cfg.side == kScenarioSideAlternate)
+        {
+            return static_cast<int>(s_net->state.resolvedSide);
+        }
         return cfg.side < kScenarioSideCount ? static_cast<int>(cfg.side) : static_cast<int>(kScenarioSideRandom);
     }
 
@@ -1729,7 +1734,62 @@ namespace extra {
         st.sinceResetFrames = 0;
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
-        return spawnEdgeguardCpu(ref, geom, cfg, cfg.side, rng, setNoclip, damage, NULL, true);
+        st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
+        float effDmg = damage;
+        if (cfg.variance != kScenarioVarOff)
+        {
+            float baseDmg = damage >= 0.0f ? damage : i2f(main::settings().cpu.percent);
+            effDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+        }
+        if (cfg.edgeguardSetup == kEgSetupSpawn && cfg.variance != kScenarioVarOff)
+        {
+            ScenarioConfig resolvedCfg;
+            memcpy(&resolvedCfg, &cfg, sizeof(cfg));
+            resolvedCfg.side = st.resolvedSide;
+            ScenarioSpawns sp;
+            computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
+            if (sp.valid)
+            {
+                return spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, &sp, true);
+            }
+        }
+        return spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, NULL, true);
+    }
+
+    bool scenarioPresetsComboLabNextAnchors(const StageGeometry& geom, u32& rng, float& hmnX, float& hmnY,
+                                            float& cpuX, float& cpuY, float& cpuDmg)
+    {
+        if (s_net == NULL || s_net->state.activePreset != kScenarioComboLab || !geom.floor.valid)
+        {
+            return false;
+        }
+        ScenarioConfig cfg;
+        readMenuConfigInto(cfg);
+        if (cfg.side != kScenarioSideAlternate && cfg.side != kScenarioSideRandom && cfg.variance == kScenarioVarOff)
+        {
+            return false;
+        }
+        ScenarioState& st = s_net->state;
+        st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
+        ScenarioConfig resolvedCfg;
+        memcpy(&resolvedCfg, &cfg, sizeof(cfg));
+        resolvedCfg.side = st.resolvedSide;
+        ScenarioSpawns sp;
+        computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
+        if (!sp.valid)
+        {
+            return false;
+        }
+        hmnX = sp.hmnX;
+        hmnY = sp.hmnY;
+        cpuX = sp.cpuX;
+        cpuY = sp.cpuY;
+        if (cfg.variance != kScenarioVarOff)
+        {
+            float baseDmg = cpuDmg >= 0.0f ? cpuDmg : i2f(main::settings().cpu.percent);
+            cpuDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+        }
+        return true;
     }
 }
 }

@@ -442,6 +442,17 @@ namespace extra {
                     bool customEdgeguard = act.pickOffstagePos && haveGeom
                                            && scenarioPresetsEdgeguardRespawn(ref, geom, s_rng, act.setCorrectNone,
                                                                               dmg);
+                    if (!customEdgeguard && !act.pickOffstagePos && !act.pickRandomPos && haveGeom)
+                    {
+                        float nextHx = net->hmnAnchorX;
+                        float nextHy = net->hmnAnchorY;
+                        if (scenarioPresetsComboLabNextAnchors(geom, s_rng, nextHx, nextHy, wx, wy, dmg))
+                        {
+                            net->hmnAnchorX = nextHx;
+                            net->hmnAnchorY = nextHy;
+                            net->hmnAnchorValid = true;
+                        }
+                    }
                     if (!customEdgeguard)
                     {
                         if (act.warpFalling)

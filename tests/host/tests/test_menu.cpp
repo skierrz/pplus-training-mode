@@ -653,15 +653,16 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdInd.options[4].name, "Shield Advantage") == 0);
 
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
-    CHECK(strcmp(scen.options[43].name, "Reset Scenario Settings") == 0);
-    CHECK(strcmp(scen.options[44].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
-    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Snake C4 Recovery") == 0);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    REQUIRE(scen.count == 60);
+    CHECK(strcmp(scen.options[3].name, "Variance") == 0);
+    CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
+    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
+    CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
+    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[55].max);
+    CHECK(strcmp(scen.options[56].name, "Snake C4 Recovery") == 0);
+    CHECK(strcmp(scen.options[57].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[58].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[59].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
     REQUIRE(sc.count == 35);
@@ -1190,35 +1191,35 @@ TEST(lab_menu, show_inactive_fighters_scoped_to_stage_cast_only)
     }
     CHECK(static_cast<int>(st.cursor[ui::pages::P_STAGE_CAST]) > 8);
 
-    // Scenarios MUST still compact hidden preset/drill rows (only Preset [0] and More Combo Options [54] visible here).
+    // Scenarios MUST still compact hidden preset/drill rows (only Preset [0] and More Combo Options [55] visible here).
     const u8 scenPath[] = {ui::pages::P_SCENARIOS};
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(54, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(55, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(54, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(55, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
 
     // Context-scoped Tab 1: when a Tech Practice drill is active, Preset [0] stays accessible
-    // alongside the active drill's rows (Ledgedash: Practice Mode [44], Reset Ledge [48],
-    // Ledge Auto-Reset [49], Ledge Invuln [50]) plus Reset Drill Settings [57] and Exit Drill [58].
+    // alongside the active drill's rows (Ledgedash: Practice Mode [45], Reset Ledge [49],
+    // Ledge Auto-Reset [50], Ledge Invuln [51]) plus Reset Drill Settings [58] and Exit Drill [59].
     ui::pages::practiceMenuState()->activeDrill = 1;
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(44, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
-    ui::menuStep(menu, st, inDown);
-    CHECK_EQ(48, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(45, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(49, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(50, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(57, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(51, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(59, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    ui::menuStep(menu, st, inDown);
+    CHECK_EQ(59, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::pages::practiceMenuState()->activeDrill = 0;
 
     // CPU > Counters & Reversals: Counter Mode starts at Single Action (1), keeping Ground/Air/Shield
@@ -1823,31 +1824,31 @@ TEST(menu, tech_practice_lab_rows_gate_by_active_drill)
     ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
     memset(pm, 0, sizeof(*pm));
     const ui::Page& scen = ui::pages::kScenarios;
-    // Rows 44..53 are the 10 conditional Tech Practice rows.
-    for (int r = 44; r <= 53; r++)
+    // Rows 45..54 are the 10 conditional Tech Practice rows.
+    for (int r = 45; r <= 54; r++)
     {
         CHECK((scen.options[r].flags & (ui::kFlagScratch | ui::kFlagHideWhenDisabled))
               == (ui::kFlagScratch | ui::kFlagHideWhenDisabled));
         CHECK(!scen.options[r].enabled());
     }
-    // Powershield (5): Mode (44), Attack Mode (45), Shot Height (46, proj only), Cadence (47).
+    // Powershield (5): Mode (45), Attack Mode (46), Shot Height (47, proj only), Cadence (48).
     pm->activeDrill = 5;
     pm->psAttackMode = 0;
-    CHECK(scen.options[44].enabled() && scen.options[45].enabled() && scen.options[46].enabled()
-          && scen.options[47].enabled() && !scen.options[48].enabled());
+    CHECK(scen.options[45].enabled() && scen.options[46].enabled() && scen.options[47].enabled()
+          && scen.options[48].enabled() && !scen.options[49].enabled());
     pm->psAttackMode = 1;
-    CHECK(scen.options[45].enabled() && !scen.options[46].enabled() && scen.options[47].enabled());
-    // Ledgedash (1): Mode (44), Reset Ledge (48), Ledge Auto-Reset (49), Ledge Invuln (50).
+    CHECK(scen.options[46].enabled() && !scen.options[47].enabled() && scen.options[48].enabled());
+    // Ledgedash (1): Mode (45), Reset Ledge (49), Ledge Auto-Reset (50), Ledge Invuln (51).
     pm->activeDrill = 1;
-    CHECK(scen.options[44].enabled() && !scen.options[45].enabled() && scen.options[48].enabled()
-          && scen.options[49].enabled() && scen.options[50].enabled() && !scen.options[51].enabled());
-    // L-Cancel (3) -> row 51; Float/Hover (4) -> row 52; Wavedash (2) -> row 53.
+    CHECK(scen.options[45].enabled() && !scen.options[46].enabled() && scen.options[49].enabled()
+          && scen.options[50].enabled() && scen.options[51].enabled() && !scen.options[52].enabled());
+    // L-Cancel (3) -> row 52; Float/Hover (4) -> row 53; Wavedash (2) -> row 54.
     pm->activeDrill = 3;
-    CHECK(scen.options[44].enabled() && scen.options[51].enabled() && !scen.options[52].enabled());
+    CHECK(scen.options[45].enabled() && scen.options[52].enabled() && !scen.options[53].enabled());
     pm->activeDrill = 4;
-    CHECK(scen.options[44].enabled() && !scen.options[51].enabled() && scen.options[52].enabled());
+    CHECK(scen.options[45].enabled() && !scen.options[52].enabled() && scen.options[53].enabled());
     pm->activeDrill = 2;
-    CHECK(scen.options[44].enabled() && scen.options[53].enabled() && !scen.options[51].enabled());
+    CHECK(scen.options[45].enabled() && scen.options[54].enabled() && !scen.options[52].enabled());
     memset(pm, 0, sizeof(*pm));
     main::setExtraHooks(NULL);
 }
@@ -2031,8 +2032,8 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
     main::settings().cpu.options.control = cpu::kControlLab;
 
     const ui::Page& scen = ui::pages::kScenarios;
-    static const char* const kExpectedComboLab[11] = {
-        "Preset", "Auto-Reset", "Side",
+    static const char* const kExpectedComboLab[12] = {
+        "Preset", "Auto-Reset", "Side", "Variance",
         "Combo Escape", "Reset Delay", "DI", "Tech Option", "Reset Target",
         "Reset Now", "Reset Scenario Settings", "More Combo Options"
     };
@@ -2043,24 +2044,24 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
                       && scen.options[i].enabled != NULL && !scen.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(vis < 11);
+            REQUIRE(vis < 12);
             CHECK(strcmp(scen.options[i].name, kExpectedComboLab[vis]) == 0);
             vis++;
         }
     }
-    CHECK_EQ(11, vis);
+    CHECK_EQ(12, vis);
 
     // Editing inline Combo Escape and Reset Target mutates main::settings().comboTrainer directly.
     const u8 scenPath[] = {ui::pages::P_SCENARIOS};
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
-    st.cursor[ui::pages::P_SCENARIOS] = 3; // Combo Escape
+    st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kComboEscapeJumpInvuln),
              static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
 
-    st.cursor[ui::pages::P_SCENARIOS] = 8; // Reset Target
+    st.cursor[ui::pages::P_SCENARIOS] = 9; // Reset Target
     main::settings().comboTrainer.resetTarget = main::kComboResetBoth;
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(static_cast<int>(main::kComboResetCpuOnly),
@@ -3004,21 +3005,21 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
     const u8 scenPath[] = {ui::pages::P_SCENARIOS};
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     ui::pages::scenarioMenuState()->preset = ui::pages::kPresetShieldPressure;
-    st.cursor[ui::pages::P_SCENARIOS] = 43;
+    st.cursor[ui::pages::P_SCENARIOS] = 44;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioResetScenarioSettings), s_streamBLastScenarioCall);
     ui::pages::scenarioMenuState()->preset = ui::pages::kPresetOff;
-    st.cursor[ui::pages::P_SCENARIOS] = 55;
+    st.cursor[ui::pages::P_SCENARIOS] = 56;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStartSnakeDrill), s_streamBLastScenarioCall);
-    st.cursor[ui::pages::P_SCENARIOS] = 56;
+    st.cursor[ui::pages::P_SCENARIOS] = 57;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStartFloatDjcDrill), s_streamBLastScenarioCall);
     ui::pages::practiceMenuState()->activeDrill = 1;
-    st.cursor[ui::pages::P_SCENARIOS] = 57;
+    st.cursor[ui::pages::P_SCENARIOS] = 58;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioResetDrillSettings), s_streamBLastScenarioCall);
-    st.cursor[ui::pages::P_SCENARIOS] = 58;
+    st.cursor[ui::pages::P_SCENARIOS] = 59;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStopDrill), s_streamBLastScenarioCall);
     ui::pages::practiceMenuState()->activeDrill = 0;

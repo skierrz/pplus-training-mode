@@ -714,51 +714,55 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(ui::pages::P_COMBO_METERS, hudOvl.options[2].max);
     CHECK(strcmp(hudOvl.options[4].name, "Offline VS Displays") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 60);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
-    CHECK(strcmp(scen.options[3].name, "Combo Escape") == 0);
-    CHECK(strcmp(scen.options[4].name, "Edit Air Pool") == 0);
-    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[4].max);
-    CHECK(strcmp(scen.options[5].name, "Reset Delay") == 0);
-    CHECK(strcmp(scen.options[6].name, "DI") == 0);
-    CHECK(strcmp(scen.options[7].name, "Tech Option") == 0);
-    CHECK(strcmp(scen.options[8].name, "Reset Target") == 0);
-    CHECK(strcmp(scen.options[9].name, "Setup") == 0);
-    CHECK(strcmp(scen.options[10].name, "Position") == 0);
-    CHECK(strcmp(scen.options[11].name, "Escape") == 0);
-    CHECK(strcmp(scen.options[23].name, "Reset On") == 0);
-    CHECK(strcmp(scen.options[24].name, "Role") == 0);
-    CHECK(strcmp(scen.options[25].name, "CPU OoS") == 0);
-    CHECK_EQ(kOosCount - 1, scen.options[25].max);
-    CHECK(strcmp(scen.options[26].name, "Edit Shield Pool") == 0);
-    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[26].max);
-    CHECK(strcmp(scen.options[27].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[28].name, "Start") == 0);
-    CHECK(strcmp(scen.options[29].name, "Timing") == 0);
-    CHECK(strcmp(scen.options[30].name, "Spawn Position") == 0);
-    CHECK(strcmp(scen.options[31].name, "P1 Double Jump") == 0);
-    CHECK(strcmp(scen.options[32].name, "CPU Edgeguard") == 0);
-    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(scen.options[32].def));
-    CHECK(strcmp(scen.options[33].name, "Platform") == 0);
-    CHECK(strcmp(scen.options[34].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[35].name, "CPU Spacing") == 0);
-    CHECK(strcmp(scen.options[36].name, "CPU Facing") == 0);
-    CHECK(strcmp(scen.options[37].name, "P1 Start") == 0);
-    CHECK(strcmp(scen.options[38].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[39].name, "CPU Action") == 0);
-    CHECK(strcmp(scen.options[40].name, "P1 Damage") == 0);
-    CHECK(strcmp(scen.options[41].name, "Multi-Hit Move") == 0);
-    CHECK(strcmp(scen.options[42].name, "Reset Now") == 0);
-    CHECK(strcmp(scen.options[43].name, "Reset Scenario Settings") == 0);
-    CHECK(strcmp(scen.options[44].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[53].name, "Target Zone") == 0);
-    CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
-    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Snake C4 Recovery") == 0);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[2].name, "Side") == 0);
+    CHECK_EQ(kScenarioSideCount - 1, scen.options[2].max);
+    CHECK(strcmp(scen.options[3].name, "Variance") == 0);
+    CHECK_EQ(kScenarioVarCount - 1, scen.options[3].max);
+    CHECK(strcmp(scen.options[4].name, "Combo Escape") == 0);
+    CHECK(strcmp(scen.options[5].name, "Edit Air Pool") == 0);
+    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[5].max);
+    CHECK(strcmp(scen.options[6].name, "Reset Delay") == 0);
+    CHECK(strcmp(scen.options[7].name, "DI") == 0);
+    CHECK(strcmp(scen.options[8].name, "Tech Option") == 0);
+    CHECK(strcmp(scen.options[9].name, "Reset Target") == 0);
+    CHECK(strcmp(scen.options[10].name, "Setup") == 0);
+    CHECK(strcmp(scen.options[11].name, "Position") == 0);
+    CHECK(strcmp(scen.options[12].name, "Escape") == 0);
+    CHECK(strcmp(scen.options[24].name, "Reset On") == 0);
+    CHECK(strcmp(scen.options[25].name, "Role") == 0);
+    CHECK(strcmp(scen.options[26].name, "CPU OoS") == 0);
+    CHECK_EQ(kOosCount - 1, scen.options[26].max);
+    CHECK(strcmp(scen.options[27].name, "Edit Shield Pool") == 0);
+    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[27].max);
+    CHECK(strcmp(scen.options[28].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[29].name, "Start") == 0);
+    CHECK(strcmp(scen.options[30].name, "Timing") == 0);
+    CHECK(strcmp(scen.options[31].name, "Spawn Position") == 0);
+    CHECK(strcmp(scen.options[32].name, "P1 Double Jump") == 0);
+    CHECK(strcmp(scen.options[33].name, "CPU Edgeguard") == 0);
+    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(scen.options[33].def));
+    CHECK(strcmp(scen.options[34].name, "Platform") == 0);
+    CHECK(strcmp(scen.options[35].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[36].name, "CPU Spacing") == 0);
+    CHECK(strcmp(scen.options[37].name, "CPU Facing") == 0);
+    CHECK(strcmp(scen.options[38].name, "P1 Start") == 0);
+    CHECK(strcmp(scen.options[39].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[40].name, "CPU Action") == 0);
+    CHECK(strcmp(scen.options[41].name, "P1 Damage") == 0);
+    CHECK(strcmp(scen.options[42].name, "Multi-Hit Move") == 0);
+    CHECK(strcmp(scen.options[43].name, "Reset Now") == 0);
+    CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
+    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
+    CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);
+    CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
+    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[55].max);
+    CHECK(strcmp(scen.options[56].name, "Snake C4 Recovery") == 0);
+    CHECK(strcmp(scen.options[57].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[58].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[59].name, "Exit Drill") == 0);
 }
 
 TEST(scenario_presets, multi_hit_sdi_ignores_attacker_hitlag)
@@ -2504,4 +2508,131 @@ TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
     }
     CHECK_EQ(0xFu, seenMask);
     CHECK(sawOnPlatSpawn && sawUnderSpawn);
+}
+
+TEST(scenario_presets, alternate_side_auto_mirrors_strictly_each_rep)
+{
+    ScenarioConfig cfg = makeCfg(kScenarioComboLab, 1, kScenarioSideAlternate);
+    ScenarioConfig clean;
+    sanitizeScenarioConfigInto(cfg, clean);
+    CHECK_EQ(static_cast<int>(kScenarioSideAlternate), static_cast<int>(clean.side));
+
+    ScenarioState st;
+    scenarioStateInit(st);
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioStepInput in;
+    memset(&in, 0, sizeof(in));
+    in.geom = makeFdGeom();
+    in.hmnStatus = game::kStatusWait;
+    in.cpuStatus = game::kStatusWait;
+
+    u8 sides[4] = {0, 0, 0, 0};
+    float hmnXs[4] = {0, 0, 0, 0};
+    for (int rep = 0; rep < 4; rep++)
+    {
+        if (rep > 0)
+        {
+            st.pendingReset = true;
+        }
+        ScenarioStepAction act;
+        stepScenario(st, cfg, in, s, act);
+        CHECK(act.warpHmn && act.warpCpu);
+        sides[rep] = st.resolvedSide;
+        hmnXs[rep] = act.spawns.hmnX;
+    }
+    CHECK_EQ(static_cast<int>(kScenarioSideRight), static_cast<int>(sides[0]));
+    CHECK_EQ(static_cast<int>(kScenarioSideLeft), static_cast<int>(sides[1]));
+    CHECK_EQ(static_cast<int>(kScenarioSideRight), static_cast<int>(sides[2]));
+    CHECK_EQ(static_cast<int>(kScenarioSideLeft), static_cast<int>(sides[3]));
+    // Right side spawns P1 left of center facing right; Left side mirrors across x = 0.
+    CHECK(hmnXs[0] < 0.0f);
+    CHECK(hmnXs[1] > 0.0f);
+    CHECK(fabsf(hmnXs[0] + hmnXs[1]) < 0.01f);
+}
+
+TEST(scenario_presets, variance_bounds_positions_and_percents_across_levels)
+{
+    StageGeometry fd = makeFdGeom();
+    StageGeometry bf = makeBfGeom();
+
+    // Off variance produces identical grounded spawns and does not emit explicit percent override.
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioComboLab, 1, kScenarioSideRight);
+        cfg.variance = kScenarioVarOff;
+        ScenarioState st;
+        scenarioStateInit(st);
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        s.cpu.percent = 40;
+        ScenarioStepInput in;
+        memset(&in, 0, sizeof(in));
+        in.geom = fd;
+        in.hmnStatus = game::kStatusWait;
+        in.cpuStatus = game::kStatusWait;
+        ScenarioStepAction a1, a2;
+        stepScenario(st, cfg, in, s, a1);
+        st.pendingReset = true;
+        stepScenario(st, cfg, in, s, a2);
+        CHECK(!a1.useExplicitCpuDmg && !a2.useExplicitCpuDmg);
+        CHECK(fabsf(a1.spawns.hmnX - a2.spawns.hmnX) < 0.001f);
+        CHECK(fabsf(a1.spawns.cpuX - a2.spawns.cpuX) < 0.001f);
+    }
+
+    // High variance varies grounded spawns and CPU percent within safe stage & [0, 150] limits.
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioComboLab, 1, kScenarioSideRight);
+        cfg.variance = kScenarioVarHigh;
+        ScenarioState st;
+        scenarioStateInit(st);
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        s.cpu.percent = 40;
+        ScenarioStepInput in;
+        memset(&in, 0, sizeof(in));
+        in.geom = fd;
+        in.hmnStatus = game::kStatusWait;
+        in.cpuStatus = game::kStatusWait;
+
+        float minX = 999.0f, maxX = -999.0f;
+        float minPct = 999.0f, maxPct = -999.0f;
+        for (int rep = 0; rep < 24; rep++)
+        {
+            if (rep > 0) st.pendingReset = true;
+            ScenarioStepAction act;
+            stepScenario(st, cfg, in, s, act);
+            CHECK(act.warpHmn && act.warpCpu);
+            CHECK(act.useExplicitCpuDmg);
+            CHECK(act.cpuDmg >= 15.0f && act.cpuDmg <= 65.0f);
+            CHECK(act.spawns.hmnX >= fd.floor.leftX + 7.9f && act.spawns.hmnX <= fd.floor.rightX - 7.9f);
+            CHECK(act.spawns.cpuX >= fd.floor.leftX + 7.9f && act.spawns.cpuX <= fd.floor.rightX - 7.9f);
+            if (act.spawns.hmnX < minX) minX = act.spawns.hmnX;
+            if (act.spawns.hmnX > maxX) maxX = act.spawns.hmnX;
+            if (act.cpuDmg < minPct) minPct = act.cpuDmg;
+            if (act.cpuDmg > maxPct) maxPct = act.cpuDmg;
+        }
+        CHECK(maxX - minX > 8.0f);
+        CHECK(maxPct - minPct > 10.0f);
+    }
+
+    // Defense scenario (Slide-Off on BF) targets HMN percent and keeps fighters in bounds.
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight);
+        cfg.variance = kScenarioVarMed;
+        ScenarioState st;
+        scenarioStateInit(st);
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        s.general.playerPercent = 95;
+        ScenarioStepInput in;
+        memset(&in, 0, sizeof(in));
+        in.geom = bf;
+        in.hmnStatus = game::kStatusWait;
+        in.cpuStatus = game::kStatusWait;
+        ScenarioStepAction act;
+        stepScenario(st, cfg, in, s, act);
+        CHECK(act.useExplicitHmnDmg && !act.useExplicitCpuDmg);
+        CHECK(act.hmnDmg >= 81.0f && act.hmnDmg <= 109.0f);
+        CHECK(act.spawns.cpuX >= bf.floor.leftX + 7.9f && act.spawns.cpuX <= bf.floor.rightX - 7.9f);
+    }
 }

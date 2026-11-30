@@ -44,5 +44,10 @@ namespace extra {
     // Runs Edgeguard scenario's configured offstage launch/spawn when active.
     bool scenarioPresetsEdgeguardRespawn(const game::FighterRef& ref, const StageGeometry& geom, u32& rng,
                                          bool setNoclip, float damage);
+
+    // When Combo Lab uses Alternate/Random side or Variance != Off, computes
+    // fresh mirrored/varied P1 + CPU reset anchors and CPU percent.
+    bool scenarioPresetsComboLabNextAnchors(const StageGeometry& geom, u32& rng, float& hmnX, float& hmnY,
+                                            float& cpuX, float& cpuY, float& cpuDmg);
 }
 }
