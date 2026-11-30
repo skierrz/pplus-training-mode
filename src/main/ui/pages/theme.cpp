@@ -20,7 +20,7 @@ namespace pages {
 
     // In main::MenuAccent order (main/settings.h).
     TM_LABELS_BEGIN(kMenuAccentLabels)
-        TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel")
+        TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel") TM_L("SD Custom")
     TM_LABELS_END
     TM_LABELS_ASSERT(kMenuAccentLabels, main::kMenuAccentCount, tm_menu_accent_labels_match);
 

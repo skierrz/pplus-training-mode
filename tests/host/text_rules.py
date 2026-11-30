@@ -91,6 +91,8 @@ NOT_DRAWN_FILES = [
     (r"extra/stage_options\.cpp$", "stage module and bone names matched in RAM"),
     (r"extra/fighter_swap\.cpp$", "swap refusal reasons for the log"),
     (r"extra/ui_assets\.cpp$", "BRRES texture and palette names matched in RAM"),
+    (r"extra/theme_ini\.cpp$", "SD theme file paths and log lines"),
+    (r"extra/theme_ini_core\.h$", "INI key names for custom SD themes"),
     (r"extra/net_alloc\.cpp$", "logging format wrapper"),
     (r"main/module\.cpp$", "logging format wrapper"),
 ]

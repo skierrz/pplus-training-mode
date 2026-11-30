@@ -195,6 +195,7 @@ namespace main {
         kMenuAccentNavy,     // Brawl Navy
         kMenuAccentViolet,   // Subspace Violet
         kMenuAccentCrimson,  // Crimson Steel
+        kMenuAccentCustom,   // SD Custom (/Project+/tm/themes/custom.ini)
         kMenuAccentCount
     };
 

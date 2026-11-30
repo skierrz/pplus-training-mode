@@ -1,6 +1,7 @@
 // OSD placement, theming, and per-drill OSD delta tests.
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/theme_ini_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
@@ -714,7 +715,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     bootStorage();
     CHECK_EQ(static_cast<int>(main::kOsdBgViolet), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kOsdAlphaMax), static_cast<int>(main::settings().osd.bgAlpha));
-    CHECK_EQ(static_cast<int>(main::kMenuAccentCrimson), static_cast<int>(main::settings().osd.menuAccent));
+    CHECK_EQ(static_cast<int>(main::kMenuAccentCustom), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgCrimson), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlpha100), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterActOut), static_cast<int>(main::settings().osd.timingMeter));
@@ -1255,5 +1256,47 @@ TEST(osd_system, misses_only_filter_classifies_clean_tech_hits_vs_misses)
     CHECK(!game::techniqueIsCleanSuccess(t));
     t.kind = game::kTechTechLockout;
     CHECK(!game::techniqueIsCleanSuccess(t));
+}
+
+TEST(osd_theme, sd_custom_theme_ini_parser_and_palette_override)
+{
+    ui::resetCustomMenuPalette();
+    // Fallback SD Custom preset is distinct from Teal/Navy/Violet/Crimson.
+    const ui::MenuPalette fallback = ui::menuPalette(main::kMenuAccentCustom);
+    CHECK(fallback.accentTop != ui::menuPalette(main::kMenuAccentTeal).accentTop);
+    CHECK(fallback.accentTop != ui::menuPalette(main::kMenuAccentCrimson).accentTop);
+
+    // Minimal .ini with accent= auto-derives bottom, sheen, and edge shades.
+    static const char kMinimal[] =
+        "; P+TMM Custom Theme\r\n"
+        "[theme]\r\n"
+        "name = Cyber Mint\r\n"
+        "accent = #30E0A0 ; neon mint\r\n"
+        "divider = 0x406050FF # inline comment\r\n"
+        "bogus_key = #123456\r\n"
+        "header_top = not_a_color\r\n";
+    extra::ThemeIniResult r;
+    REQUIRE(extra::themeIniParse(kMinimal, static_cast<u32>(strlen(kMinimal)), r));
+    CHECK(strcmp(r.name, "Cyber Mint") == 0);
+    CHECK_EQ(3u, r.keysApplied);
+    CHECK_EQ(0x30E0A0FFu, r.palette.accentTop);
+    CHECK(r.palette.accentBot != ui::menuPalette(main::kMenuAccentTeal).accentBot);
+    CHECK(r.palette.accentSheen != ui::menuPalette(main::kMenuAccentTeal).accentSheen);
+    CHECK_EQ(0x406050FFu, r.palette.divider);
+    // Unspecified chrome inherits P+ Teal safely.
+    CHECK_EQ(ui::menuPalette(main::kMenuAccentTeal).headerTop, r.palette.headerTop);
+
+    // Live palette override applies only to kMenuAccentCustom and resets cleanly.
+    ui::setCustomMenuPalette(r.palette);
+    CHECK_EQ(0x30E0A0FFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+    CHECK_EQ(ui::menuPalette(main::kMenuAccentTeal).accentTop, ui::menuPalette(main::kMenuAccentTeal).accentTop);
+    ui::resetCustomMenuPalette();
+    CHECK_EQ(fallback.accentTop, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+
+    // Empty or garbage input returns false cleanly.
+    extra::ThemeIniResult bad;
+    CHECK(!extra::themeIniParse("", 0u, bad));
+    static const char kGarbage[] = "# comment only\nno_equals_here\naccent = #ZZZZZZ\n";
+    CHECK(!extra::themeIniParse(kGarbage, static_cast<u32>(strlen(kGarbage)), bad));
 }
 } // namespace drill_osds_unit

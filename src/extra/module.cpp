@@ -42,6 +42,7 @@
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
 #include "extra/tech_sparkle.h"
+#include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
 #include "extra/wolf_flash.h"
@@ -94,6 +95,7 @@ namespace extra {
     {
         if (!s_vsReadOnly)
         {
+            themeIniStep();
             fighterSwapTick(match);
             scenarioPresetsOnRender(match);
             drillPracticeApplyHudVisibility(match);
@@ -377,6 +379,7 @@ namespace extra {
         heatmapAttach();
         grabVizAttach();
         fighterSwapAttach();
+        themeIniAttach();
         uiAssetsAttach();
         inputViewerAttach();
         hitboxColorsAttach();
@@ -428,6 +431,7 @@ namespace extra {
         hitboxColorsDetach();
         inputViewerDetach();
         uiAssetsDetach();
+        themeIniDetach();
         techTrackerDetach();
 #if TM_STAGE4C
         challengeBackendsDetach();
