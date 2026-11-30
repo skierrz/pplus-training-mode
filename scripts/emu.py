@@ -1364,62 +1364,32 @@ def cmd_self_check():
             check("hold_file_present", c == 2 and "on hold" in e, f"code={c} err={e!r}")
             os.remove(hold)
 
-            # Memory below default (1500), at default, custom, switch-off (0), unknown.
-            set_env()
-            c, o, e = run_guard(tmp, mem=1499)
-            check("memory_below_default", c == 2 and "EMU_MIN_FREE_MB" in e, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, mem=1500)
-            check("memory_at_default", c == 0, f"code={c} err={e!r}")
-
-            set_env(EMU_MIN_FREE_MB="2048")
-            c, o, e = run_guard(tmp, mem=2047)
-            check("memory_below_custom", c == 2 and "2048" in e, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, mem=2048)
-            check("memory_at_custom", c == 0, f"code={c} err={e!r}")
-
-            set_env(EMU_MIN_FREE_MB="0")
-            c, o, e = run_guard(tmp, mem=1)
-            check("memory_switch_off", c == 0, f"code={c} err={e!r}")
-
-            set_env()
-            c, o, e = run_guard(tmp, mem=None)
-            check("memory_unknown", c == 0 and "unknown, not checked" in o, f"code={c} out={o!r} err={e!r}")
-
-            # Disk below default (1000 normal, 6000 copy_card), at default, custom, switch-off (0), unknown.
-            set_env()
-            c, o, e = run_guard(tmp, copy_card=False, disk=999)
-            check("disk_below_default", c == 2 and "EMU_MIN_FREE_DISK_MB" in e, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, copy_card=False, disk=1000)
-            check("disk_at_default", c == 0, f"code={c} err={e!r}")
-
-            c, o, e = run_guard(tmp, copy_card=True, disk=5999)
-            check("disk_below_copy_default", c == 2 and "6000" in e, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, copy_card=True, disk=6000)
-            check("disk_at_copy_default", c == 0, f"code={c} err={e!r}")
-
-            set_env(EMU_MIN_FREE_DISK_MB="2500")
-            c, o, e = run_guard(tmp, copy_card=True, disk=2499)
-            check("disk_below_custom", c == 2 and "2500" in e, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, copy_card=True, disk=2500)
-            check("disk_at_custom", c == 0, f"code={c} err={e!r}")
-
-            set_env(EMU_MIN_FREE_DISK_MB="0")
-            c, o, e = run_guard(tmp, copy_card=False, disk=1)
-            check("disk_switch_off_normal", c == 0, f"code={c} err={e!r}")
-            c, o, e = run_guard(tmp, copy_card=True, disk=1)
-            check("disk_switch_off_copy", c == 0, f"code={c} err={e!r}")
-
-            set_env()
-            c, o, e = run_guard(tmp, disk=None)
-            check("disk_unknown", c == 0 and "unknown, not checked" in o, f"code={c} out={o!r} err={e!r}")
-
-            # Invalid threshold values.
-            set_env(EMU_MIN_FREE_MB="-1")
-            c, o, e = run_guard(tmp)
-            check("invalid_min_mem", c == 2 and "EMU_MIN_FREE_MB" in e, f"code={c} err={e!r}")
-            set_env(EMU_MIN_FREE_DISK_MB="abc")
-            c, o, e = run_guard(tmp)
-            check("invalid_min_disk", c == 2 and "EMU_MIN_FREE_DISK_MB" in e, f"code={c} err={e!r}")
+            # Memory, disk, and invalid threshold guard cases (table-driven).
+            guard_cases = [
+                ("memory_below_default", {}, False, 1499, 10000, 2, "EMU_MIN_FREE_MB", True),
+                ("memory_at_default", {}, False, 1500, 10000, 0, "", True),
+                ("memory_below_custom", {"EMU_MIN_FREE_MB": "2048"}, False, 2047, 10000, 2, "2048", True),
+                ("memory_at_custom", {"EMU_MIN_FREE_MB": "2048"}, False, 2048, 10000, 0, "", True),
+                ("memory_switch_off", {"EMU_MIN_FREE_MB": "0"}, False, 1, 10000, 0, "", True),
+                ("memory_unknown", {}, False, None, 10000, 0, "unknown, not checked", False),
+                ("disk_below_default", {}, False, 4096, 999, 2, "EMU_MIN_FREE_DISK_MB", True),
+                ("disk_at_default", {}, False, 4096, 1000, 0, "", True),
+                ("disk_below_copy_default", {}, True, 4096, 5999, 2, "6000", True),
+                ("disk_at_copy_default", {}, True, 4096, 6000, 0, "", True),
+                ("disk_below_custom", {"EMU_MIN_FREE_DISK_MB": "2500"}, True, 4096, 2499, 2, "2500", True),
+                ("disk_at_custom", {"EMU_MIN_FREE_DISK_MB": "2500"}, True, 4096, 2500, 0, "", True),
+                ("disk_switch_off_normal", {"EMU_MIN_FREE_DISK_MB": "0"}, False, 4096, 1, 0, "", True),
+                ("disk_switch_off_copy", {"EMU_MIN_FREE_DISK_MB": "0"}, True, 4096, 1, 0, "", True),
+                ("disk_unknown", {}, False, 4096, None, 0, "unknown, not checked", False),
+                ("invalid_min_mem", {"EMU_MIN_FREE_MB": "-1"}, False, 4096, 10000, 2, "EMU_MIN_FREE_MB", True),
+                ("invalid_min_disk", {"EMU_MIN_FREE_DISK_MB": "abc"}, False, 4096, 10000, 2, "EMU_MIN_FREE_DISK_MB", True),
+            ]
+            for name, env_kw, cc, mem_v, disk_v, want_c, want_sub, in_err in guard_cases:
+                set_env(**env_kw)
+                c, o, e = run_guard(tmp, copy_card=cc, mem=mem_v, disk=disk_v)
+                hay = e if in_err else o
+                check(name, c == want_c and (not want_sub or want_sub in hay),
+                      f"code={c} out={o!r} err={e!r}")
 
             # Leftover copy cleanup: removes only STORAGE_IMAGE_NAME / CARD_IMAGE_NAME.
             for fn in (STORAGE_IMAGE_NAME, CARD_IMAGE_NAME, RUN_IMAGE_NAME, "sd.raw", "keep.txt"):
@@ -1694,11 +1664,76 @@ def cmd_self_check():
             else:
                 os.environ[k] = v
 
+    # Every registered TEST_SUITES entry imports cleanly and resolves a callable.
+    import importlib
+    bad_suites = []
+    for s_cmd, (s_mod, s_fn, _preset) in sorted(TEST_SUITES.items()):
+        try:
+            mod = importlib.import_module(s_mod)
+            if not callable(getattr(mod, s_fn, None)):
+                bad_suites.append(f"{s_cmd}: missing {s_mod}.{s_fn}")
+        except Exception as exc:
+            bad_suites.append(f"{s_cmd}: {exc}")
+    check("test_suites_resolve", not bad_suites, "; ".join(bad_suites))
+
     print(f"emu.py self-check: {passed} passed, {len(failed)} failed")
     return 1 if failed else 0
 
 
+# Declarative test-suite dispatch table: cmd -> (module_name, func_name, preset_args).
+TEST_SUITES = {
+    "test-lab": ("lab_tests", "cmd_test_lab", ()),
+    "test-displays": ("display_tests", "cmd_test_displays", ()),
+    "test-osds": ("osd_tests", "cmd_test_osds", ()),
+    "test-drills": ("drill_tests", "cmd_test_drills", ()),
+    "test-select": ("select_rules_tests", "cmd_test_select", ()),
+    "test-cpu": ("cpu_tests", "cmd_test_cpu", ()),
+    "test-recovery-combo": ("recovery_combo_tests", "cmd_test_recovery_combo", ()),
+    "test-scenarios": ("scenario_presets_tests", "cmd_test_scenarios", ()),
+    "test-display": ("display_options_tests", "cmd_test_display", ()),
+    "test-controls": ("control_tests", "cmd_test_controls", ()),
+    "test-di": ("di_tests", "cmd_test_di", ()),
+    "test-frames": ("frame_tests", "cmd_test_frames", ()),
+    "test-savestate": ("savestate_tests", "cmd_test_savestate", ()),
+    "test-charges": ("charge_tests", "cmd_test_charges", ()),
+    "test-record": ("record_tests", "cmd_test_record", ()),
+    "test-extra-heaps": ("extra_tests", "cmd_test_extra_heaps", ()),
+    "test-fighter-sets": ("fighter_set_tests", "cmd_test_fighter_sets", ()),
+    "test-fighter-swap": ("fighter_swap_tests", "cmd_test_fighter_swap", ()),
+    "test-storage": ("storage_tests", "cmd_test_storage", ()),
+    "test-card": ("card_tests", "cmd_test_card", ()),
+    "test-sounds": ("sound_tests", "cmd_test_sounds", ()),
+    "test-rng": ("rng_tests", "cmd_test_rng", ()),
+    "test-fighter-mechanics": ("fighter_mechanics_tests", "cmd_test_fighter_mechanics", ()),
+    "test-olimar-lab": ("fighter_mechanics_tests", "cmd_test_fighter_mechanics", ("--only", "olimar-lab")),
+    "test-stage-options": ("stage_options_tests", "cmd_test_stage_options", ()),
+    "test-stage3d": ("pplus_features_tests", "cmd_test_pplus_features", ("--group", "stage3d")),
+    "test-stage3f": ("pplus_features_tests", "cmd_test_pplus_features", ("--group", "stage3f")),
+    "test-stage5d": ("pplus_features_tests", "cmd_test_pplus_features", ("--group", "stage5d")),
+    "test-pplus-features": ("pplus_features_tests", "cmd_test_pplus_features", ()),
+    "test-stage4a-core": ("drill_engines_tests", "cmd_test_drill_engines", ("--group", "core")),
+    "test-stage4a-hover-ps": ("drill_engines_tests", "cmd_test_drill_engines", ("--group", "hover-ps")),
+    "test-stage4a-pplus-tech": ("drill_engines_tests", "cmd_test_drill_engines", ("--group", "pplus-tech")),
+    "test-drill-engines": ("drill_engines_tests", "cmd_test_drill_engines", ()),
+    "test-skill-drills-ui": ("skill_drills_ui_tests", "cmd_test_skill_drills_ui", ()),
+    "test-stage4c": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "stage4c")),
+    "test-overnight-tools": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "overnight")),
+    "test-break-targets": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "break-targets")),
+    "test-challenge-drills": ("challenge_drills_tests", "cmd_test_challenge_drills", ()),
+    "test-grab-visualizer": ("grab_visualizer_tests", "cmd_test_grab_visualizer", ()),
+    "test-psa-inspector": ("psa_inspector_tests", "cmd_test_psa_inspector", ()),
+    "test-hud-theme-meter": ("hud_theme_meter_tests", "cmd_test_hud_theme_meter", ()),
+    "test-match-hud": ("match_hud_tests", "cmd_test_match_hud", ()),
+    "test-code-menu": ("code_menu_tests", "cmd_test_code_menu", ()),
+    "test-perf": ("perf_tests", "cmd_test_perf", ()),
+    "test-harness": ("harness_tests", "cmd_test_harness", ()),
+    "test-wii-strict": ("wii_strict_tests", "cmd_test_wii_strict", ()),
+    "test-torture": ("torture_tests", "cmd_test_torture", ()),
+}
+
+
 def main():
+    import importlib
     sys.stdout.reconfigure(line_buffering=True)
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
@@ -1716,132 +1751,10 @@ def main():
     import loader_tests
     if cmd in loader_tests.COMMANDS and rest:
         return loader_tests.COMMANDS[cmd](rest)
-    if cmd == "test-lab" and rest:
-        import lab_tests
-        return lab_tests.cmd_test_lab(rest)
-    if cmd == "test-displays" and rest:
-        import display_tests
-        return display_tests.cmd_test_displays(rest)
-    if cmd == "test-osds" and rest:
-        import osd_tests
-        return osd_tests.cmd_test_osds(rest)
-    if cmd == "test-drills" and rest:
-        import drill_tests
-        return drill_tests.cmd_test_drills(rest)
-    if cmd == "test-select" and rest:
-        import select_rules_tests
-        return select_rules_tests.cmd_test_select(rest)
-    if cmd == "test-cpu" and rest:
-        import cpu_tests
-        return cpu_tests.cmd_test_cpu(rest)
-    if cmd == "test-recovery-combo" and rest:
-        import recovery_combo_tests
-        return recovery_combo_tests.cmd_test_recovery_combo(rest)
-    if cmd == "test-stage3f" and rest:
-        import stage3f_tests
-        return stage3f_tests.cmd_test_stage3f(rest)
-    if cmd == "test-scenarios" and rest:
-        import scenario_presets_tests
-        return scenario_presets_tests.cmd_test_scenarios(rest)
-    if cmd == "test-display" and rest:
-        import display_options_tests
-        return display_options_tests.cmd_test_display(rest)
-    if cmd == "test-controls" and rest:
-        import control_tests
-        return control_tests.cmd_test_controls(rest)
-    if cmd == "test-di" and rest:
-        import di_tests
-        return di_tests.cmd_test_di(rest)
-    if cmd == "test-frames" and rest:
-        import frame_tests
-        return frame_tests.cmd_test_frames(rest)
-    if cmd == "test-savestate" and rest:
-        import savestate_tests
-        return savestate_tests.cmd_test_savestate(rest)
-    if cmd == "test-charges" and rest:
-        import charge_tests
-        return charge_tests.cmd_test_charges(rest)
-    if cmd == "test-record" and rest:
-        import record_tests
-        return record_tests.cmd_test_record(rest)
-    if cmd == "test-extra-heaps" and rest:
-        import extra_tests
-        return extra_tests.cmd_test_extra_heaps(rest)
-    if cmd == "test-fighter-sets" and rest:
-        import fighter_set_tests
-        return fighter_set_tests.cmd_test_fighter_sets(rest)
-    if cmd == "test-fighter-swap" and rest:
-        import fighter_swap_tests
-        return fighter_swap_tests.cmd_test_fighter_swap(rest)
-    if cmd == "test-storage" and rest:
-        import storage_tests
-        return storage_tests.cmd_test_storage(rest)
-    if cmd == "test-card" and rest:
-        import card_tests
-        return card_tests.cmd_test_card(rest)
-    if cmd == "test-sounds" and rest:
-        import sound_tests
-        return sound_tests.cmd_test_sounds(rest)
-    if cmd == "test-rng" and rest:
-        import rng_tests
-        return rng_tests.cmd_test_rng(rest)
-    if cmd == "test-fighter-mechanics" and rest:
-        import fighter_mechanics_tests
-        return fighter_mechanics_tests.cmd_test_fighter_mechanics(rest)
-    if cmd == "test-stage-options" and rest:
-        import stage_options_tests
-        return stage_options_tests.cmd_test_stage_options(rest)
-    if cmd == "test-stage3d" and rest:
-        import stage3d_tests
-        return stage3d_tests.cmd_test_stage3d(rest)
-    if cmd == "test-stage5d" and rest:
-        import stage5d_tests
-        return stage5d_tests.cmd_test_stage5d(rest)
-    if cmd == "test-stage4a-core" and rest:
-        import stage4a_core_tests
-        return stage4a_core_tests.cmd_test_stage4a_core(rest)
-    if cmd == "test-stage4a-hover-ps" and rest:
-        import stage4a_hover_ps_tests
-        return stage4a_hover_ps_tests.cmd_test_stage4a_hover_ps(rest)
-    if cmd == "test-stage4a-pplus-tech" and rest:
-        import stage4a_pplus_tech_tests
-        return stage4a_pplus_tech_tests.cmd_test_stage4a_pplus_tech(rest)
-    if cmd == "test-skill-drills-ui" and rest:
-        import skill_drills_ui_tests
-        return skill_drills_ui_tests.cmd_test_skill_drills_ui(rest)
-    if cmd == "test-stage4c" and rest:
-        import stage4c_tests
-        return stage4c_tests.cmd_test_stage4c(rest)
-    if cmd == "test-grab-visualizer" and rest:
-        import grab_visualizer_tests
-        return grab_visualizer_tests.cmd_test_grab_visualizer(rest)
-    if cmd == "test-psa-inspector" and rest:
-        import psa_inspector_tests
-        return psa_inspector_tests.cmd_test_psa_inspector(rest)
-    if cmd == "test-overnight-tools" and rest:
-        import overnight_tools_tests
-        return overnight_tools_tests.cmd_test_overnight_tools(rest)
-    if cmd == "test-hud-theme-meter" and rest:
-        import hud_theme_meter_tests
-        return hud_theme_meter_tests.cmd_test_hud_theme_meter(rest)
-    if cmd == "test-match-hud" and rest:
-        import match_hud_tests
-        return match_hud_tests.cmd_test_match_hud(rest)
-    if cmd == "test-code-menu" and rest:
-        import code_menu_tests
-        return code_menu_tests.cmd_test_code_menu(rest)
-    if cmd == "test-perf" and rest:
-        import perf_tests
-        return perf_tests.cmd_test_perf(rest)
-    if cmd == "test-harness" and rest:
-        import harness_tests
-        return harness_tests.cmd_test_harness(rest)
-    if cmd == "test-wii-strict" and rest:
-        import wii_strict_tests
-        return wii_strict_tests.cmd_test_wii_strict(rest)
-    if cmd == "test-torture" and rest:
-        import torture_tests
-        return torture_tests.cmd_test_torture(rest)
+    if cmd in TEST_SUITES and rest:
+        mod_name, fn_name, preset = TEST_SUITES[cmd]
+        mod = importlib.import_module(mod_name)
+        return getattr(mod, fn_name)(list(rest) + list(preset))
     raise SystemExit(__doc__)
 
 

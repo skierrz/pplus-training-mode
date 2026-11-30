@@ -72,9 +72,11 @@ sys.dont_write_bytecode = True
 import charge_tests as CHG  # noqa: E402
 import cpu_tests as CT  # noqa: E402
 import display_options_tests as DO  # noqa: E402
+import challenge_drills_tests as S4C  # noqa: E402
 import drill_tests as DT  # noqa: E402
 import emu as E  # noqa: E402
 import fatimage  # noqa: E402
+import fighter_mechanics_tests as OL  # noqa: E402
 import fighter_set_tests as FS  # noqa: E402
 import fighter_swap_tests as FSW  # noqa: E402
 import grab_visualizer_tests as GV  # noqa: E402
@@ -82,20 +84,19 @@ import hud_theme_meter_tests as HTM  # noqa: E402
 import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
-import olimar_lab_tests as OL  # noqa: E402
+import pplus_features_tests as S3D  # noqa: E402
 import psa_inspector_tests as PSA  # noqa: E402
 import record_tests as RT  # noqa: E402
 import recovery_combo_tests as RC  # noqa: E402
 import shots  # noqa: E402
 import skill_drills_ui_tests as SD  # noqa: E402
-import stage3d_tests as S3D  # noqa: E402
-import stage3f_tests as S3F  # noqa: E402
-import stage4c_tests as S4C  # noqa: E402
 import stage_options_tests as SO  # noqa: E402
 import storage_tests as ST  # noqa: E402
-import stream3_break_targets_tests as S3B  # noqa: E402
 import wii_strict_tests as WS  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
+
+S3F = S3D
+S3B = S4C
 
 # Stage IDs (srStageKind, src/menu/names.cpp).
 STAGE_BF = 0x01
