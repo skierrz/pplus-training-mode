@@ -103,7 +103,9 @@ S_OSD_BG_COLOR, S_OSD_BG_ALPHA = 110, 111
 S_TECH_SPARKLE = 117
 TS_MAGIC = 0x544D5453  # "TMTS" (src/extra/tech_sparkle.cpp)
 TS_LOG = re.compile(r"tech_sparkle: debug block at ([0-9a-f]{8})")
+S_SPARKLE_STYLE = 476
 TS_EF_SPFLASH, TS_EF_SMASH_FLASH = 0x7D, 0x10
+TS_EF_RIP_STICK, TS_EF_STAR_ROD_SHOT, TS_EF_WARP_STAR_BREAK = 0x5A, 0x5C, 0x7E
 POS_HUD, POS_SIDES, POS_TOP_LEFT, POS_TOP_RIGHT = 0, 1, 2, 3
 SIDES_X, SIDES_Y = (96.0, 245.0, 395.0, 544.0), 360.0
 # TopLeft / TopRight step below timerRoom (y1=65) + kStepGap (6) = 71 -> centre 94, pitch 56.
@@ -1277,18 +1279,34 @@ def sc_tech_sparkle(r, name):
             or ts_sh["lastHandle"] == 0):
         raise OsdError(f"{name}: shorthop sparkle failed: after={ts_sh}")
 
-    # 3. Mode 0 (Off): Frame-1 wavedash spawns zero sparkles.
+    # 3. Pre2 pretty finite particle styles (Starlight, Blossom Small, Blossom, Warp Star):
+    # verify exact ef_common IDs & capture D3D visual proofs right after perfect wavedash spawn.
+    for style_val, want_ef, tag in (
+        (1, TS_EF_STAR_ROD_SHOT, "osds-sparkle-starlight"),
+        (2, TS_EF_RIP_STICK, "osds-sparkle-blossom-small"),
+        (3, TS_EF_RIP_STICK, "osds-sparkle-blossom"),
+        (4, TS_EF_WARP_STAR_BREAK, "osds-sparkle-warp-star"),
+    ):
+        r.play(r.states["control"], {0: (fr_wd, js + 2)}, extra=6,
+               settings=[(S_TECH_SPARKLE, "01"), (S_SPARKLE_STYLE, f"{style_val:02x}")],
+               shot=tag, osd_player=1)
+        ts_st = read_ts()
+        if ts_st["wavedashSparks"] != 1 or ts_st["lastEffectId"] != want_ef or ts_st["lastHandle"] == 0:
+            raise OsdError(f"{name}: style {style_val} ({tag}) failed: after={ts_st}")
+
+    # 4. Mode 0 (Off): Frame-1 wavedash spawns zero sparkles.
     r.play(r.states["control"], {0: (fr_wd, js + 2)}, extra=18,
-           settings=[(S_TECH_SPARKLE, "00")])
+           settings=[(S_TECH_SPARKLE, "00"), (S_SPARKLE_STYLE, "00")])
     ts_off = read_ts()
     if ts_off["wavedashSparks"] != 0 or ts_off["shorthopSparks"] != 0:
         raise OsdError(f"{name}: Off mode spawned sparkle: after={ts_off}")
 
-    # 4. In-match savestate safety (D-Pad Right save -> spawn sparkle -> D-Pad Left load):
+    # 5. In-match savestate safety (D-Pad Right save -> spawn Blossom sparkle -> D-Pad Left load):
     # exercises savestate::doLoad() -> lab::savestateLoaded() -> techSparkleReset() live.
     import fighter_set_tests as FS  # noqa: E402
     emu.h.call("load_state", path=r.states["control"])
     emu.h.call("write_mem", addr=r.lab.settings + S_TECH_SPARKLE, hex="01")
+    emu.h.call("write_mem", addr=r.lab.settings + S_SPARKLE_STYLE, hex="03")
     emu.advance(4)
     saved_f, serr = FS.dpad_save(emu)
     if saved_f is None:

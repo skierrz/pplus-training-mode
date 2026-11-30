@@ -55,6 +55,7 @@ namespace pages {
     TM_LABELS_BEGIN(kSheikNeedles) TM_L("Default") TM_L("0") TM_L("6") TM_LABELS_END
     TM_LABELS_BEGIN(kDededeWaddle) TM_L("Default") TM_L("Waddle Dee") TM_L("Waddle Doo") TM_L("Gordo") TM_LABELS_END
     TM_LABELS_BEGIN(kNanaThrow) TM_L("Default") TM_L("F-Throw") TM_L("B-Throw") TM_L("U-Throw") TM_L("D-Throw") TM_LABELS_END
+    TM_LABELS_BEGIN(kWolfFlash) TM_L("Off") TM_L("Side-B") TM_L("Always") TM_LABELS_END
 
     TM_LABELS_ASSERT(kTurnip, main::kPeachTurnipCount, tm_turnip_labels_match_the_setting);
     TM_LABELS_ASSERT(kPeachSmash, main::kPeachSmashCount, tm_smash_labels_match_the_setting);
@@ -71,6 +72,7 @@ namespace pages {
     TM_LABELS_ASSERT(kSheikNeedles, main::kSheikNeedlesCount, tm_sheik_needles_labels_match_the_setting);
     TM_LABELS_ASSERT(kDededeWaddle, main::kDededeWaddleCount, tm_dedede_waddle_labels_match_the_setting);
     TM_LABELS_ASSERT(kNanaThrow, main::kNanaThrowCount, tm_nana_throw_labels_match_the_setting);
+    TM_LABELS_ASSERT(kWolfFlash, main::kWolfFlashCount, tm_wolf_flash_labels_match_the_setting);
 
 #define TM_SROW_P(field, labels, count, name, gate)                                                            \
     TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(field), count, 0,                                \
@@ -116,6 +118,7 @@ namespace pages {
         TM_FROW(fighterMechanics.snakeCypher, kUnlimited, main::kMechToggleCount, "Snake Cypher", main::extraSnakeRows),
         TM_FROW(fighterMechanics.ganonFloat, kUnlimited, main::kMechToggleCount, "Ganon Float", main::extraGanondorfRows),
         TM_FROW(fighterMechanics.nanaThrow, kNanaThrow, main::kNanaThrowCount, "Nana Throw", main::extraIceClimbersRows),
+        TM_FROW(stageOptions.wolfFlashGuide, kWolfFlash, main::kWolfFlashCount, "Wolf Flash Guide", main::extraWolfRows),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_OLIMAR, 0,
                "Olimar", NULL, NULL, main::extraOlimarRows)
     };

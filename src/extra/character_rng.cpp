@@ -180,7 +180,8 @@ namespace extra {
         }
         static const u8 kKinds[] = {
             kFtPeach, kFtGameWatch, kFtLuigi, kFtSamus, kFtMewtwo, kFtLucario, kFtWario, kFtDonkeyKong,
-            kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar
+            kFtIvysaur, kFtRob, kFtLucas, kFtSquirtle, kFtSheik, kFtDedede, kFtSnake, kFtGanondorf, 0xFF, kFtOlimar,
+            kFtWolf
         };
         int idx = call - main::kRngPeach;
         return idx >= 0 && idx < static_cast<int>(sizeof(kKinds)) && kind == static_cast<int>(kKinds[idx]);

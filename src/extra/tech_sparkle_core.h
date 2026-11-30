@@ -21,6 +21,64 @@ namespace extra {
         kSparkleShorthop = 2
     };
 
+    // Verified strictly self-terminating (emitLife != 0xFFFF) ef_common IDs
+    // from P+ 3.2.1 COMMON3.PAC BREFF v7:
+    //   0x10 ef_ptc_common_smash_flash      (emitLife=1, ptclLife=5)
+    //   0x5A ef_ptc_common_rip_stick        (Lip's Stick petals/stars: max 12+15f / 8+30f)
+    //   0x5C ef_ptc_common_star_rod_shot    (Star Rod burst: max 12+15f / 1+30f)
+    //   0x5D ef_ptc_common_star_rod_shibuki (Star Rod shimmer: 16+20f)
+    //   0x7D ef_ptc_common_spflash          (emitLife=1, ptclLife=12)
+    //   0x7E ef_ptc_common_warp_star_break  (Warp Star burst w/o infinite loop: max 15+25f)
+    enum {
+        kTsEfSmashFlash = 0x10u,
+        kTsEfRipStick = 0x5Au,
+        kTsEfStarRodShot = 0x5Cu,
+        kTsEfStarRodShibuki = 0x5Du,
+        kTsEfSpFlash = 0x7Du,
+        kTsEfWarpStarBreak = 0x7Eu
+    };
+
+    struct TechSparkleEffectSpec {
+        u32 effectId;
+        float yOff;
+        float scale;
+    };
+
+    inline TechSparkleEffectSpec resolveTechSparkleEffect(u8 cue, u8 style)
+    {
+        TechSparkleEffectSpec sp;
+        bool isWd = cue == kSparklePerfectWavedash;
+        switch (style)
+        {
+        case main::kSparkleStyleStarlight:
+            sp.effectId = isWd ? kTsEfStarRodShot : kTsEfStarRodShibuki;
+            sp.yOff = isWd ? 6.0f : 5.5f;
+            sp.scale = isWd ? 0.48f : 0.44f;
+            break;
+        case main::kSparkleStyleBlossomSmall:
+            sp.effectId = kTsEfRipStick;
+            sp.yOff = isWd ? 6.0f : 5.5f;
+            sp.scale = isWd ? 0.42f : 0.30f;
+            break;
+        case main::kSparkleStyleBlossom:
+            sp.effectId = kTsEfRipStick;
+            sp.yOff = isWd ? 6.5f : 6.0f;
+            sp.scale = isWd ? 0.78f : 0.52f;
+            break;
+        case main::kSparkleStyleWarpStar:
+            sp.effectId = isWd ? kTsEfWarpStarBreak : kTsEfStarRodShot;
+            sp.yOff = isWd ? 6.5f : 6.0f;
+            sp.scale = isWd ? 0.68f : 0.58f;
+            break;
+        default:
+            sp.effectId = isWd ? kTsEfSpFlash : kTsEfSmashFlash;
+            sp.yOff = isWd ? 6.0f : 5.0f;
+            sp.scale = 0.85f;
+            break;
+        }
+        return sp;
+    }
+
     struct TechSparkleEvent {
         s16 status;
         s16 prev;

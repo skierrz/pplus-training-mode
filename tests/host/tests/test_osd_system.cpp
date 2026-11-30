@@ -627,18 +627,26 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(0, static_cast<int>(main::settings().osd.suggestedOsds));
     storage::detach();
 
-    // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31:
-    // upgrades silently with suggestedOsds defaulting to On (1) and zero notice.
+    // Simulate pre-SuggestedOSDs v2 SD file where kAreaOsd had used == 31 and kAreaOsdPresets had used == 12:
+    // upgrades silently with suggestedOsds defaulting to On (1) and techSparkleStyle defaulting to Flash (0), zero notice.
     osdArea = findAreaEntry(kFileA, storage::kAreaOsd);
     REQUIRE(osdArea != NULL);
     osdArea->used = 31;
+    storage::AreaEntry* presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
+    REQUIRE(presetsArea != NULL);
+    CHECK_EQ(13u, presetsArea->used);
+    presetsArea->used = 12;
     resealFile(kFileA);
     storage::noticeClear();
     bootStorage();
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
+    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(main::settings().osdPresets.techSparkleStyle));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
     storage::detach();
+    presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
+    REQUIRE(presetsArea != NULL);
+    presetsArea->used = 13;
 
     // Simulate Theme v1 SD file where kAreaOsd had used == 24 (ending after bgAlpha):
     // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + techSparkle fields.

@@ -36,6 +36,7 @@ namespace extra {
         kFtRob = 0x23,
         kFtMewtwo = 0x26,
         kFtRoy = 0x27,
+        kFtWolf = 0x2C,
         kFtKnuckles = 0x2D,
         kFtSnake = 0x2E
     };
@@ -215,7 +216,7 @@ namespace extra {
                                | (1u << kFtSheik) | (1u << kFtGameWatch) | (1u << kFtGanondorf) | (1u << kFtWario)
                                | (1u << kFtOlimar) | (1u << kFtLucas) | (1u << kFtSquirtle) | (1u << kFtIvysaur);
         static const u32 kHi = (1u << (kFtDedede - 32)) | (1u << (kFtLucario - 32)) | (1u << (kFtRob - 32))
-                               | (1u << (kFtMewtwo - 32)) | (1u << (kFtSnake - 32));
+                               | (1u << (kFtMewtwo - 32)) | (1u << (kFtWolf - 32)) | (1u << (kFtSnake - 32));
         if (ftKind < 0 || ftKind >= 64)
         {
             return false;

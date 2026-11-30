@@ -357,3 +357,33 @@ TEST(tech_sparkle, isolation_across_multiframe_wavedashes_and_modes)
     CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(450, main::kTechSparkleBoth)));
     CHECK_EQ(static_cast<u8>(extra::kSparkleNone), extra::stepTechSparkle(slot, mkInput(455, main::kTechSparkleBoth)));
 }
+
+TEST(tech_sparkle, resolve_effect_covers_all_five_finite_styles)
+{
+    extra::TechSparkleEffectSpec wdFlash = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleFlash);
+    extra::TechSparkleEffectSpec shFlash = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleFlash);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfSpFlash), wdFlash.effectId);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfSmashFlash), shFlash.effectId);
+
+    extra::TechSparkleEffectSpec wdStar = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleStarlight);
+    extra::TechSparkleEffectSpec shStar = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleStarlight);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShot), wdStar.effectId);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShibuki), shStar.effectId);
+    CHECK(wdStar.scale < 0.5f);
+
+    extra::TechSparkleEffectSpec wdBlSm = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleBlossomSmall);
+    extra::TechSparkleEffectSpec wdBl = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleBlossom);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfRipStick), wdBlSm.effectId);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfRipStick), wdBl.effectId);
+    CHECK(wdBlSm.scale < wdBl.scale);
+
+    extra::TechSparkleEffectSpec wdWs = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, main::kSparkleStyleWarpStar);
+    extra::TechSparkleEffectSpec shWs = extra::resolveTechSparkleEffect(extra::kSparkleShorthop, main::kSparkleStyleWarpStar);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfWarpStarBreak), wdWs.effectId);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfStarRodShot), shWs.effectId);
+    CHECK(wdWs.scale > wdStar.scale);
+
+    // Out-of-range style falls back to Flash.
+    extra::TechSparkleEffectSpec fb = extra::resolveTechSparkleEffect(extra::kSparklePerfectWavedash, 99);
+    CHECK_EQ(static_cast<u32>(extra::kTsEfSpFlash), fb.effectId);
+}

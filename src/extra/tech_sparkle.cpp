@@ -47,24 +47,23 @@ namespace extra {
 #endif
         s32 s_prevFrame = kTsNoFrame;
 
-        // Spawns a strictly non-looping (emitLife == 1) native ef_common burst
+        // Spawns a strictly non-looping (emitLife != 0xFFFF) native ef_common burst
         // in world space via g_ecMgr->setEffect (direct RSBE01.lst symbol,
-        // zero vtable dispatch). Both ef_ptc_common_spflash (0x7D, 12f) and
-        // ef_ptc_common_smash_flash (0x10, 5f) self-terminate and roll back
-        // atomically with Heaps::Effect / g_ecMgr on savestate load, so we
-        // intentionally never call killEffect on saved/recycled handles.
+        // zero vtable dispatch). Every style in resolveTechSparkleEffect() uses
+        // finite BREFF emitters verified in P+ 3.2.1 COMMON3.PAC that self-terminate
+        // and roll back atomically with Heaps::Effect / g_ecMgr on savestate load,
+        // so we intentionally never call killEffect on saved/recycled handles.
         void spawnCueEffect(const ExtraSlotSnap& ss, int p, u8 cue, s32 frame)
         {
             if (ss.outOfPlay != 0 || !ss.hasBody || !game::isRam(g_ecMgr))
             {
                 return;
             }
-            EfID efId = cue == kSparklePerfectWavedash ? ef_ptc_common_spflash : ef_ptc_common_smash_flash;
-            float yOff = cue == kSparklePerfectWavedash ? 6.0f : 5.0f;
-            float scale = 0.85f;
-            Vec3f pos(ss.body.x, ss.body.y + yOff, 0.0f);
+            TechSparkleEffectSpec sp = resolveTechSparkleEffect(cue, main::settings().osdPresets.techSparkleStyle);
+            EfID efId = static_cast<EfID>(sp.effectId);
+            Vec3f pos(ss.body.x, ss.body.y + sp.yOff, 0.0f);
             Vec3f rot(0.0f, 0.0f, 0.0f);
-            Vec3f scl(scale, scale, scale);
+            Vec3f scl(sp.scale, sp.scale, sp.scale);
             u32 handle = g_ecMgr->setEffect(efId, &pos, &rot, &scl);
 #if TM_TEST_TELEMETRY
             s_debug.lastPlayer = static_cast<s8>(p);

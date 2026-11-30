@@ -150,6 +150,7 @@ TABLES = {
         "Limit how many notifications display at once per player.",
         "3D timing bar above fighters (independent of text OSD toggles).",
         "Show a native sparkle cue on Perfect Wavedash or Short Hop.",
+        "Choose the visual particle style for Tech Sparkle cues.",
         "Auto-show relevant OSDs in dedicated drills without changing Lab OSDs.",
         "Toggle individual frame data and technique OSD readouts.",
     ],
@@ -236,6 +237,7 @@ TABLES = {
         "Allow Snake unlimited Cypher uses without landing resets.",
         "Grant Ganondorf unlimited aerial float duration.",
         "Force Ice Climbers Nana grab throws in a chosen direction.",
+        "Show Wolf Flash 3D angle lines, shorten ticks, and sweetspot ring.",
         "Configure Olimar pull pool, maturity, lineup, whistle, and presets.",
     ],
     "kControlsDesc": [

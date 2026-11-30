@@ -33,6 +33,12 @@ namespace pages {
     // In main::TechSparkleMode order (main/settings.h).
     TM_LABELS_BEGIN(kTechSparkle) TM_L("Off") TM_L("Perfect Wavedash") TM_L("Short Hop") TM_L("Both") TM_LABELS_END
     TM_LABELS_ASSERT(kTechSparkle, main::kTechSparkleCount, tm_tech_sparkle_labels_match);
+
+    // In main::TechSparkleStyle order (main/settings.h).
+    TM_LABELS_BEGIN(kSparkleStyle)
+        TM_L("Flash") TM_L("Starlight") TM_L("Blossom (Small)") TM_L("Blossom") TM_L("Warp Star")
+    TM_LABELS_END
+    TM_LABELS_ASSERT(kSparkleStyle, main::kSparkleStyleCount, tm_tech_sparkle_style_labels_match);
 #endif
 
     static char s_osdSaveLabel[12] = "Empty";
@@ -135,6 +141,11 @@ namespace pages {
         return (eff & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) != 0u;
     }
 
+    static bool techSparkleStyleEnabled()
+    {
+        return main::extraLoaded() && main::settings().osd.techSparkle != main::kTechSparkleOff;
+    }
+
 #ifndef __MWERKS__
     static const Option kRows[] = {
         TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
@@ -149,6 +160,9 @@ namespace pages {
                         "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
                         "Tech Sparkle", kTechSparkle, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.techSparkleStyle),
+                        main::kSparkleStyleCount, main::kSparkleStyleFlash, "Sparkle Style", kSparkleStyle, NULL,
+                        techSparkleStyleEnabled),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Suggested OSDs", NULL, NULL,
                main::extraLoaded),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
