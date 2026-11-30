@@ -59,7 +59,7 @@ TEST(drill_hud, free_practice_default_runs_infinite_reps_and_persists_best_strea
     drillHudInit(hud, drills::kDrillLedgedash, 5);
     CHECK_EQ(static_cast<int>(kDrillModeFree), static_cast<int>(hud.mode));
     CHECK_EQ(0, static_cast<int>(drillModeTargetReps(hud.mode)));
-    CHECK(strcmp(drillModeLabel(hud.mode), "FREE") == 0);
+    CHECK(strcmp(drillModeLabel(hud.mode), "Free") == 0);
 
     LedgeCoreState ledge;
     ledgeCoreResetAll(ledge);
@@ -745,8 +745,8 @@ TEST(drill_hud, title_case_names_and_mode_labels)
     CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "CC / ASDI-Down") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillSnakeRecovery), "Snake C4 Recovery") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillComboBreakRush), "Break the Targets!") == 0);
-    CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-REP") == 0);
-    CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-REP") == 0);
+    CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-Rep") == 0);
+    CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-Rep") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeTimed60), "60s") == 0);
 }
 

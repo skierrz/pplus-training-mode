@@ -427,6 +427,7 @@ namespace osd {
             gfx::fillRect(left, top, w, h - kStrip, fadeA(t.bodyColor, a256));
             gfx::fillRect(left, barY, w, kStrip, fadeA(t.trackColor, a256));
         }
+        u8 cbMode = ui::activeColorblindMode();
         float life = age < kLifetime ? 1.0f - static_cast<float>(age) / kLifetime : 0.0f;
         if (life > 0.0f)
         {
@@ -435,10 +436,10 @@ namespace osd {
             {
                 gfx::fillRect(left + xs, barY + 1.0f, barW, kStrip, fadeA(kShadow, a256));
             }
-            gfx::fillRect(left, barY, barW, kStrip, fadeA(kBar, a256));
+            gfx::Rgba barCol = cbMode == main::kColorblindOff ? kBar : ui::gradeColor(ui::kGradeGood, cbMode);
+            gfx::fillRect(left, barY, barW, kStrip, fadeA(barCol, a256));
         }
         gfx::Rgba shadowCol = fadeA(kShadow, a256);
-        u8 cbMode = ui::activeColorblindMode();
         // Centre the lines' capital-height block vertically inside the card body (above the 3px timer bar).
         float block = (m.lines - 1) * kLinePitch + kTextCap;
         float capTop = top + (h - kStrip - block) * 0.5f;

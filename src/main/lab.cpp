@@ -1878,7 +1878,21 @@ namespace lab {
     // Text-width slot (gfx::textBox) of the pause-menu hint.
     enum { kSlotHint = gfx::kTextSlots - 2 };
     static const gfx::Rgba kYellow = 0xF2D45CFF;
-    static const gfx::Rgba kBox = 0x000000C0;
+    static const gfx::Rgba kBox = 0x0B1018D8;
+
+    // 3P/4P matches place P4's portrait and damage readout in the bottom-right corner.
+    static bool multiPlayerCornerOccupied()
+    {
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            const game::Tracked* t = game::tracked(i);
+            if (t != NULL && t->used && !t->partner && t->playerNo >= 2)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // The top band and the panel at the right as they are drawn this frame
     // (ui/hud_layout.h labBand): the Ledgedash HUD takes its room only while
@@ -2022,7 +2036,7 @@ namespace lab {
                 {
                     main::extraPsaInspectorDraw(m, st.open);
                 }
-                if (hud && !ro && !modal && !st.open)
+                if (hud && !ro && !modal && !st.open && !multiPlayerCornerOccupied())
                 {
                     TM_PERF_SCOPE(kWatermark);
                     ui::drawWatermark();

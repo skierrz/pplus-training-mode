@@ -275,6 +275,8 @@ namespace extra {
                 "CANCEL MISS\0Missed\0"
                 "DACUS MISS\0Missed\0"
                 "RAR MISS\0Missed\0"
+                "EARLY \0Early \0"
+                "LATE \0Late \0"
                 "INTO TARGET\0Target\0"
                 "READY\0Ready\0";
             for (const char* p = kMap; *p != '\0';)
@@ -379,6 +381,7 @@ namespace extra {
             const char* leftLbl = NULL;
             const char* rightLbl = NULL;
             char caption[40];
+            char repTagBuf[24];
             const char* capStr = NULL;
             TimingBarFx fx;
             memset(&fx, 0, sizeof(fx));
@@ -691,15 +694,33 @@ namespace extra {
                     cells[i] = p == 0 ? kHudCellEmpty : gradeLut[p < 5 ? p : 0];
                 }
                 fx.isRepStrip = true;
-                fx.repTag = target > 0 ? "Reps" : "Streak";
-                if (st.mode == kDrillModeFree)
+                if (target > 0)
                 {
                     capStr = drillHudTitle(d);
+                    snprintf(repTagBuf, sizeof(repTagBuf), "%u/%u Reps", static_cast<unsigned>(st.repsDone),
+                             static_cast<unsigned>(target));
+                    fx.repTag = repTagBuf;
                 }
                 else
                 {
-                    snprintf(caption, sizeof(caption), "%s  -  %s", drillHudTitle(d), drillModeLabel(st.mode));
-                    capStr = caption;
+                    if (st.mode == kDrillModeFree)
+                    {
+                        capStr = drillHudTitle(d);
+                    }
+                    else
+                    {
+                        snprintf(caption, sizeof(caption), "%s  -  %s", drillHudTitle(d), drillModeLabel(st.mode));
+                        capStr = caption;
+                    }
+                    if (st.streakFull > 0u)
+                    {
+                        snprintf(repTagBuf, sizeof(repTagBuf), "Streak %u", static_cast<unsigned>(st.streakFull));
+                        fx.repTag = repTagBuf;
+                    }
+                    else
+                    {
+                        fx.repTag = "Streak";
+                    }
                 }
             }
 

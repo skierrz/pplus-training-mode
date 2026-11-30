@@ -146,7 +146,7 @@ namespace extra {
 
     inline const char* drillModeLabel(u8 mode)
     {
-        static const char kLabels[] = "FREE\0" "10-REP\0" "20-REP\0" "60s";
+        static const char kLabels[] = "Free\0" "10-Rep\0" "20-Rep\0" "60s";
         return drillNthStr(kLabels, mode < kDrillModeCount ? mode : 0);
     }
 

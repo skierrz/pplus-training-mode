@@ -9,12 +9,12 @@
 namespace tm {
 namespace ui {
     static const char kText[] = TM_VERSION_MARK;
-    static const gfx::Rgba kOutline = 0x000000F8;
+    static const gfx::Rgba kShadow = 0x000000D4;
 
     void drawWatermark()
     {
-        // Keep at kTypeMicro (8.0 px CRT cap floor) inside y <= 456.0 (5% CRT safe,
-        // including 1 px outline + descender room) while clearing actionLog (y <= 438).
+        // Keep at kTypeMicro (8.0 px CRT cap floor) inside y <= 456.0 (5% CRT safe)
+        // with a crisp 1px drop shadow (replaces chunky 5-pass outline).
         const float cap = style::kTypeMicro;
         const float capTop = layout::kWatermarkCapTop - 1.0f;
         float scale = style::scaleForCap(cap);
@@ -23,11 +23,8 @@ namespace ui {
         float xs = gfx::xScale();
         float x = layout::kWatermarkRight - padX - width;
         float y = style::textYForCap(capTop, scale);
-        style::boldText(x - xs, y, kText, kOutline, scale, scale);
-        style::boldText(x + xs, y, kText, kOutline, scale, scale);
-        style::boldText(x, y - 1.0f, kText, kOutline, scale, scale);
-        style::boldText(x, y + 1.0f, kText, kOutline, scale, scale);
-        style::boldText(x, y, kText, 0xF2F7FBFF, scale, scale);
+        style::boldText(x + xs, y + 1.0f, kText, kShadow, scale, scale);
+        style::boldText(x, y, kText, 0xEEF4F8DC, scale, scale);
     }
 }
 }

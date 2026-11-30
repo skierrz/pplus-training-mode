@@ -688,8 +688,9 @@ namespace gfx {
         float left = centre ? x - w * 0.5f : x;
         if (w > 0.0f)
         {
-            fillRect(left - pad, y - pad * 0.5f, w + 2 * pad, lineHeight(scale) + pad, box);
+            fillRect(left - pad, y, w + 2 * pad, lineHeight(scale) + 3.0f, box);
         }
+        text(left + xScale(), y + 1.0f, str, 0x000000D4u, scale);
         widths[slot] = text(left, y, str, color, scale) - left;
     }
 
