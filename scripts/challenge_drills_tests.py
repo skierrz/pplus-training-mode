@@ -1545,7 +1545,7 @@ def cmd_test_challenge_drills(rest):
             prog="emu.py test-stage4c",
             label="test-stage4c",
             scenarios=STAGE4C_SCENARIOS,
-            backend=E.headless_backend,
+            backend=E.headless_backend(),
             exc_types=(CT.ChargeError, LT.LabError, PI.InputError, ChallengeDrillsError),
             finish_advance=30,
             notes_header="stage4c measurements",
