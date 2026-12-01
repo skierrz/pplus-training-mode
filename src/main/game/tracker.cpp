@@ -30,6 +30,7 @@
 #include "main/game/status_ids.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/telemetry.h"
 
 // Per-fighter frame trackers fed by observers they add to each fighter's
 // event units; the observers must be off whenever the game may remove a
@@ -850,6 +851,7 @@ namespace game {
         }
     }
 
+#if TM_TEST_TELEMETRY
     // One line per tracked fighter per frame while g_trackerTrace is set
     // (scripts/display_tests.py); `at`: the callback that handed it over.
     static void trace(const char* at)
@@ -880,6 +882,7 @@ namespace game {
             }
         }
     }
+#endif
 
     static void countOwed()
     {
@@ -912,10 +915,12 @@ namespace game {
         if (any)
         {
             attributeHits();
+#if TM_TEST_TELEMETRY
             if (g_trackerTrace)
             {
                 trace(render ? "render" : "pad");
             }
+#endif
             if (s_listener != NULL)
             {
                 s_listener();
@@ -977,7 +982,9 @@ namespace game {
         s_removeWatch.m_manageID = -1;
         s_removeWatch.m_sendID = -1;
         g_trackerTrace = 0;
+#if TM_TEST_TELEMETRY
         TM_LOG("tracker: trace byte at %08x\n", &g_trackerTrace);
+#endif
 #ifdef __MWERKS__
         if (s_slots == NULL)
         {
