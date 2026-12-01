@@ -301,8 +301,7 @@ namespace game {
         case kGroupShortHop:
             return s == kStatusJump && st.body.shortHop;
         case kGroupIasa:
-            return t.cur.actionable && ((s >= kStatusAttack && s <= kStatusAttackAirFirst)
-                                         || (s >= kStatusSpecialN && s < kStatusFinal));
+            return overlayIasaActive(t.cur);
         case kGroupShieldStun:
             return s == kStatusGuardDamage && t.cur.shieldStun > 0;
         default:
