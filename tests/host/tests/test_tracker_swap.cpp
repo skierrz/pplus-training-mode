@@ -402,3 +402,94 @@ TEST(tracker_swap, iasa_overlay_suppresses_frame1_attack_entry_and_fires_on_real
 
     game::trackerDetach();
 }
+
+TEST(tracker_swap, floorhug_leftover_hitstun_cleared_outside_damage_statuses)
+{
+    // Pure helper checks across all hitstun vs non-hitstun statuses.
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDamage, 14)));
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDamageAir, 14)));
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDamageFly, 14)));
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDamageFlyRoll, 14)));
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(0x47, 14))); // DamageFlyReflectLr
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(0x48, 14))); // DamageFlyReflectU
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDownDamage, 14)));
+    CHECK_EQ(14, static_cast<int>(game::effectiveHitstun(game::kStatusDownReflectLr, 14)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusDamage, 0)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusDamage, -3)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusDamageFall, 10)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusLanding, 12)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusWait, 9)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusGuard, 7)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusAttackLw3, 5)));
+    CHECK_EQ(0, static_cast<int>(game::effectiveHitstun(game::kStatusJump, 4)));
+
+    // End-to-end floorhug timeline through real tracker.cpp:
+    // Damage_Air (0x44, hitstun 14) -> Landing (0x16, leftover LA-Int[0x38] 13..10)
+    // -> Wait (leftover 9) -> counter-attack AttackLw3 with IASA (leftover 5).
+    setupTrackerWorld();
+    FakeFighterUnit p1 = makeTrackedFighter(410, 26);
+    bindEntry(0, 0, 0x10000, p1);
+    p1.ff->status = game::kStatusDamageAir;
+    p1.ff->situation->m_kind = Situation_Air;
+    p1.ff->hitstun = 14;
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    p1.ff->statusModule->m_groups = 0u;
+
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    game::trackerHandOver();
+    const game::Tracked* t = game::tracker_under_test_tracked(0);
+    REQUIRE(t != NULL);
+    CHECK_EQ(14, static_cast<int>(t->cur.hitstun));
+    CHECK_EQ(0, static_cast<int>(t->cur.actionable));
+
+    // Floorhug landing: 0x44 -> 0x16 with leftover LA-Int[0x38] == 13.
+    // prev.hitstun preserves 14 (for floorhug drill hitstunSaved), while
+    // cur.hitstun is 0 on Landing.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->status = game::kStatusLanding;
+    p1.ff->situation->m_kind = Situation_Ground;
+    p1.ff->hitstun = 13;
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    p1.ff->statusModule->m_groups = 0u;
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusLanding, game::kStatusDamageAir, NULL,
+                                                    p1.ff->accesser);
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.hitstun));
+    CHECK_EQ(14, static_cast<int>(t->prev.hitstun));
+    CHECK_EQ(0, static_cast<int>(t->cur.actionable));
+
+    // Landing interruptible frame (frame 5, ground groups open) while leftover LA-Int[0x38] == 10:
+    // fighter MUST be actionable immediately!
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->hitstun = 10;
+    p1.ff->statusModule->m_groups = 0x001feu;
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.hitstun));
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+
+    // Wait while leftover LA-Int[0x38] == 9: actionable == 1, hitstun == 0, no phantom hit.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->status = game::kStatusWait;
+    p1.ff->hitstun = 9;
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusWait, game::kStatusLanding, NULL, p1.ff->accesser);
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.hitstun));
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK_EQ(0, static_cast<int>(t->cur.hitReceived));
+
+    // Counter-attack IASA while leftover LA-Int[0x38] == 5: overlayIasaActive MUST be true!
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->status = game::kStatusAttackLw3;
+    p1.ff->hitstun = 5;
+    p1.ff->statusModule->m_groups = 0x001feu;
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.hitstun));
+    CHECK(game::overlayIasaActive(t->cur));
+
+    game::trackerDetach();
+}
