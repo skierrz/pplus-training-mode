@@ -46,25 +46,354 @@ namespace savestate {
     typedef void (*RleYieldFn)(void* ctx);
     typedef void (*RleTileFn)(void* ctx, u32* tileDst, u32 tileWords, bool dirty);
 
-    inline u32 rleWordAt(const u32* src, const u32* base, u32 idx)
+    inline u32 rleYieldBudgetWords(u32* sinceYieldBytes, u32 irqYieldBytes, RleYieldFn yieldFn, void* yieldCtx)
     {
-        return base != NULL ? (src[idx] ^ base[idx]) : src[idx];
-    }
-
-    inline void rleAccountScan(u32 wordsScanned, u32* sinceYieldBytes, u32 irqYieldBytes,
-                               RleYieldFn yieldFn, void* yieldCtx)
-    {
-        if (yieldFn == NULL || sinceYieldBytes == NULL || irqYieldBytes == 0u)
+        if (yieldFn == NULL || sinceYieldBytes == NULL || irqYieldBytes < 4u)
         {
-            return;
+            return 0x3FFFFFFFu;
         }
-        u32 add = wordsScanned << 2;
-        *sinceYieldBytes += add;
         if (*sinceYieldBytes >= irqYieldBytes)
         {
             yieldFn(yieldCtx);
             *sinceYieldBytes = 0u;
         }
+        u32 rem = (irqYieldBytes - *sinceYieldBytes) >> 2;
+        return rem > 0u ? rem : 1u;
+    }
+
+    inline void rleChargeScanWords(u32 words, u32* sinceYieldBytes, u32 irqYieldBytes,
+                                   RleYieldFn yieldFn, void* yieldCtx)
+    {
+        if (yieldFn == NULL || sinceYieldBytes == NULL || irqYieldBytes < 4u)
+        {
+            return;
+        }
+        *sinceYieldBytes += (words << 2);
+        if (*sinceYieldBytes >= irqYieldBytes)
+        {
+            yieldFn(yieldCtx);
+            *sinceYieldBytes = 0u;
+        }
+    }
+
+    // Specialized fast path for plain Word-RLE (base == NULL): single-pass direct
+    // write into dst with chunked IRQ-yield bounds (0 per-word yield checks).
+    inline RleEncodeResult encodeWordRlePlain(const u32* src, u32 totalWords, u32* dst, u32 dstCapWords,
+                                              RleYieldFn yieldFn, void* yieldCtx,
+                                              u32* sinceYieldBytes, u32 irqYieldBytes)
+    {
+        RleEncodeResult res = {0u, 0u, false};
+        u32 i = 0u;
+        u32 outPos = 0u;
+        while (i < totalWords)
+        {
+            u32 v = src[i];
+            if (v == 0u && i + 1u < totalWords && src[i + 1u] == 0u)
+            {
+                if (dstCapWords - outPos < 1u)
+                {
+                    break;
+                }
+                u32 runCap = totalWords - i;
+                if (runCap > kRleCountMask)
+                {
+                    runCap = kRleCountMask;
+                }
+                u32 run = 2u;
+                rleChargeScanWords(2u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                while (run < runCap)
+                {
+                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    u32 step = runCap - run;
+                    if (step > bud)
+                    {
+                        step = bud;
+                    }
+                    const u32* p = src + i + run;
+                    const u32* e = p + step;
+                    while (p < e && *p == 0u)
+                    {
+                        p++;
+                    }
+                    u32 got = static_cast<u32>(p - (src + i + run));
+                    run += got;
+                    bool stopped = (p < e);
+                    rleChargeScanWords(got + (stopped ? 1u : 0u), sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    if (stopped)
+                    {
+                        break;
+                    }
+                }
+                dst[outPos++] = (kRleOpZero << kRleOpShift) | run;
+                i += run;
+                continue;
+            }
+            if (v != 0u && i + 2u < totalWords && src[i + 1u] == v && src[i + 2u] == v)
+            {
+                if (dstCapWords - outPos < 2u)
+                {
+                    break;
+                }
+                u32 runCap = totalWords - i;
+                if (runCap > kRleCountMask)
+                {
+                    runCap = kRleCountMask;
+                }
+                u32 run = 3u;
+                rleChargeScanWords(3u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                while (run < runCap)
+                {
+                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    u32 step = runCap - run;
+                    if (step > bud)
+                    {
+                        step = bud;
+                    }
+                    const u32* p = src + i + run;
+                    const u32* e = p + step;
+                    while (p < e && *p == v)
+                    {
+                        p++;
+                    }
+                    u32 got = static_cast<u32>(p - (src + i + run));
+                    run += got;
+                    bool stopped = (p < e);
+                    rleChargeScanWords(got + (stopped ? 1u : 0u), sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    if (stopped)
+                    {
+                        break;
+                    }
+                }
+                dst[outPos++] = (kRleOpConst << kRleOpShift) | run;
+                dst[outPos++] = v;
+                i += run;
+                continue;
+            }
+
+            if (dstCapWords - outPos < 2u)
+            {
+                break;
+            }
+            u32 maxLit = dstCapWords - outPos - 1u;
+            if (maxLit > kRleCountMask)
+            {
+                maxLit = kRleCountMask;
+            }
+            if (maxLit > totalWords - i)
+            {
+                maxLit = totalWords - i;
+            }
+            u32 tagPos = outPos++;
+            u32 lit = 1u;
+            dst[outPos++] = v;
+            rleChargeScanWords(1u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+            while (lit < maxLit)
+            {
+                u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                u32 step = maxLit - lit;
+                if (step > bud)
+                {
+                    step = bud;
+                }
+                u32 k = i + lit;
+                u32 kEnd = k + step;
+                u32* outP = dst + outPos;
+                while (k < kEnd)
+                {
+                    u32 wk = src[k];
+                    if (wk == 0u)
+                    {
+                        if (k + 1u < totalWords && src[k + 1u] == 0u)
+                        {
+                            break;
+                        }
+                    }
+                    else if (k + 2u < totalWords && src[k + 1u] == wk && src[k + 2u] == wk)
+                    {
+                        break;
+                    }
+                    *outP++ = wk;
+                    k++;
+                }
+                u32 got = k - (i + lit);
+                outPos += got;
+                lit += got;
+                rleChargeScanWords(got, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                if (k < kEnd)
+                {
+                    break;
+                }
+            }
+            dst[tagPos] = (kRleOpLiteral << kRleOpShift) | lit;
+            i += lit;
+        }
+        res.inWords = i;
+        res.outWords = outPos;
+        res.complete = (i == totalWords);
+        return res;
+    }
+
+    // Specialized fast path for XOR-baseline-diff Word-RLE (base != NULL).
+    inline RleEncodeResult encodeWordRleDiff(const u32* src, const u32* base, u32 totalWords,
+                                             u32* dst, u32 dstCapWords,
+                                             RleYieldFn yieldFn, void* yieldCtx,
+                                             u32* sinceYieldBytes, u32 irqYieldBytes)
+    {
+        RleEncodeResult res = {0u, 0u, false};
+        u32 i = 0u;
+        u32 outPos = 0u;
+        while (i < totalWords)
+        {
+            u32 v = src[i] ^ base[i];
+            if (v == 0u && i + 1u < totalWords && src[i + 1u] == base[i + 1u])
+            {
+                if (dstCapWords - outPos < 1u)
+                {
+                    break;
+                }
+                u32 runCap = totalWords - i;
+                if (runCap > kRleCountMask)
+                {
+                    runCap = kRleCountMask;
+                }
+                u32 run = 2u;
+                rleChargeScanWords(2u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                while (run < runCap)
+                {
+                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    u32 step = runCap - run;
+                    if (step > bud)
+                    {
+                        step = bud;
+                    }
+                    const u32* ps = src + i + run;
+                    const u32* pb = base + i + run;
+                    const u32* pe = ps + step;
+                    while (ps < pe && *ps == *pb)
+                    {
+                        ps++;
+                        pb++;
+                    }
+                    u32 got = static_cast<u32>(ps - (src + i + run));
+                    run += got;
+                    bool stopped = (ps < pe);
+                    rleChargeScanWords(got + (stopped ? 1u : 0u), sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    if (stopped)
+                    {
+                        break;
+                    }
+                }
+                dst[outPos++] = (kRleOpZero << kRleOpShift) | run;
+                i += run;
+                continue;
+            }
+            if (v != 0u && i + 2u < totalWords && (src[i + 1u] ^ base[i + 1u]) == v
+                && (src[i + 2u] ^ base[i + 2u]) == v)
+            {
+                if (dstCapWords - outPos < 2u)
+                {
+                    break;
+                }
+                u32 runCap = totalWords - i;
+                if (runCap > kRleCountMask)
+                {
+                    runCap = kRleCountMask;
+                }
+                u32 run = 3u;
+                rleChargeScanWords(3u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                while (run < runCap)
+                {
+                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    u32 step = runCap - run;
+                    if (step > bud)
+                    {
+                        step = bud;
+                    }
+                    const u32* ps = src + i + run;
+                    const u32* pb = base + i + run;
+                    const u32* pe = ps + step;
+                    while (ps < pe && (*ps ^ *pb) == v)
+                    {
+                        ps++;
+                        pb++;
+                    }
+                    u32 got = static_cast<u32>(ps - (src + i + run));
+                    run += got;
+                    bool stopped = (ps < pe);
+                    rleChargeScanWords(got + (stopped ? 1u : 0u), sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                    if (stopped)
+                    {
+                        break;
+                    }
+                }
+                dst[outPos++] = (kRleOpConst << kRleOpShift) | run;
+                dst[outPos++] = v;
+                i += run;
+                continue;
+            }
+
+            if (dstCapWords - outPos < 2u)
+            {
+                break;
+            }
+            u32 maxLit = dstCapWords - outPos - 1u;
+            if (maxLit > kRleCountMask)
+            {
+                maxLit = kRleCountMask;
+            }
+            if (maxLit > totalWords - i)
+            {
+                maxLit = totalWords - i;
+            }
+            u32 tagPos = outPos++;
+            u32 lit = 1u;
+            dst[outPos++] = v;
+            rleChargeScanWords(1u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+            while (lit < maxLit)
+            {
+                u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                u32 step = maxLit - lit;
+                if (step > bud)
+                {
+                    step = bud;
+                }
+                u32 k = i + lit;
+                u32 kEnd = k + step;
+                u32* outP = dst + outPos;
+                while (k < kEnd)
+                {
+                    u32 wk = src[k] ^ base[k];
+                    if (wk == 0u)
+                    {
+                        if (k + 1u < totalWords && src[k + 1u] == base[k + 1u])
+                        {
+                            break;
+                        }
+                    }
+                    else if (k + 2u < totalWords && (src[k + 1u] ^ base[k + 1u]) == wk
+                             && (src[k + 2u] ^ base[k + 2u]) == wk)
+                    {
+                        break;
+                    }
+                    *outP++ = wk;
+                    k++;
+                }
+                u32 got = k - (i + lit);
+                outPos += got;
+                lit += got;
+                rleChargeScanWords(got, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+                if (k < kEnd)
+                {
+                    break;
+                }
+            }
+            dst[tagPos] = (kRleOpLiteral << kRleOpShift) | lit;
+            i += lit;
+        }
+        res.inWords = i;
+        res.outWords = outPos;
+        res.complete = (i == totalWords);
+        return res;
     }
 
     // Single-pass bounded encoder writing directly into dst[0..dstCapWords).
@@ -84,117 +413,13 @@ namespace savestate {
             res.complete = true;
             return res;
         }
-
-        u32 i = 0u;
-        u32 outPos = 0u;
-        u32 yieldChunkWords = (yieldFn != NULL && sinceYieldBytes != NULL && irqYieldBytes >= 4u)
-                                  ? (irqYieldBytes >> 2)
-                                  : 0u;
-
-        while (i < totalWords)
+        if (base != NULL)
         {
-            u32 v = rleWordAt(src, base, i);
-            // Measure run length capped to kRleCountMask, yielding on source bytes scanned.
-            u32 run = 1u;
-            u32 runCap = totalWords - i;
-            if (runCap > kRleCountMask)
-            {
-                runCap = kRleCountMask;
-            }
-            u32 scanSince = 1u;
-            while (run < runCap && rleWordAt(src, base, i + run) == v)
-            {
-                run++;
-                scanSince++;
-                if (yieldChunkWords != 0u && scanSince >= yieldChunkWords)
-                {
-                    rleAccountScan(scanSince, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-                    scanSince = 0u;
-                }
-            }
-            if (scanSince > 0u)
-            {
-                rleAccountScan(scanSince, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-            }
-
-            if (v == 0u && run >= 2u)
-            {
-                if (dstCapWords - outPos < 1u)
-                {
-                    break;
-                }
-                dst[outPos++] = (kRleOpZero << kRleOpShift) | run;
-                i += run;
-                continue;
-            }
-            if (v != 0u && run >= 3u)
-            {
-                if (dstCapWords - outPos < 2u)
-                {
-                    break;
-                }
-                dst[outPos++] = (kRleOpConst << kRleOpShift) | run;
-                dst[outPos++] = v;
-                i += run;
-                continue;
-            }
-
-            // Literal run: needs at least 2 output words (1 tag + >= 1 literal).
-            if (dstCapWords - outPos < 2u)
-            {
-                break;
-            }
-            u32 maxLit = dstCapWords - outPos - 1u;
-            if (maxLit > kRleCountMask)
-            {
-                maxLit = kRleCountMask;
-            }
-            u32 litStart = i;
-            // We already scanned `run` words (1 if v==0, 1..2 if v!=0) that did not form a compressible run.
-            u32 k = i + run;
-            if (k - litStart > maxLit)
-            {
-                k = litStart + maxLit;
-            }
-            u32 litScan = 0u;
-            while (k < totalWords && (k - litStart) < maxLit)
-            {
-                u32 wk = rleWordAt(src, base, k);
-                if (wk == 0u && k + 1u < totalWords && rleWordAt(src, base, k + 1u) == 0u)
-                {
-                    break;
-                }
-                if (wk != 0u && k + 2u < totalWords && rleWordAt(src, base, k + 1u) == wk
-                    && rleWordAt(src, base, k + 2u) == wk)
-                {
-                    break;
-                }
-                k++;
-                litScan++;
-                if (yieldChunkWords != 0u && litScan >= yieldChunkWords)
-                {
-                    rleAccountScan(litScan, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-                    litScan = 0u;
-                }
-            }
-            if (litScan > 0u)
-            {
-                rleAccountScan(litScan, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-            }
-
-            u32 litCount = k - litStart;
-            dst[outPos++] = (kRleOpLiteral << kRleOpShift) | litCount;
-            for (u32 j = 0u; j < litCount; j++)
-            {
-                dst[outPos++] = rleWordAt(src, base, litStart + j);
-            }
-            i = k;
+            return encodeWordRleDiff(src, base, totalWords, dst, dstCapWords,
+                                     yieldFn, yieldCtx, sinceYieldBytes, irqYieldBytes);
         }
-
-        res.inWords = i;
-        res.outWords = outPos;
-        res.complete = (i == totalWords);
-        return res;
+        return encodeWordRlePlain(src, totalWords, dst, dstCapWords,
+                                  yieldFn, yieldCtx, sinceYieldBytes, irqYieldBytes);
     }
 
     // O(tokens) pre-restore validator: inspects only tag words and jumps over literals.
@@ -284,7 +509,8 @@ namespace savestate {
                     if (base != NULL)
                     {
                         const u32* b = base + outPos;
-                        for (u32 j = 0u; j < n; j++)
+                        u32 j = 0u;
+                        for (; j < n; j++)
                         {
                             u32 want = b[j];
                             if (d[j] != want)
@@ -296,9 +522,16 @@ namespace savestate {
                     }
                     else
                     {
-                        for (u32 j = 0u; j < n; j++)
+                        u32* p = d;
+                        u32 w = n;
+                        for (; w >= 8u; w -= 8u, p += 8)
                         {
-                            d[j] = 0u;
+                            p[0] = 0u; p[1] = 0u; p[2] = 0u; p[3] = 0u;
+                            p[4] = 0u; p[5] = 0u; p[6] = 0u; p[7] = 0u;
+                        }
+                        for (; w > 0u; w--)
+                        {
+                            *p++ = 0u;
                         }
                         dirty = true;
                     }
@@ -332,9 +565,16 @@ namespace savestate {
                     }
                     else
                     {
-                        for (u32 j = 0u; j < n; j++)
+                        u32* p = d;
+                        u32 w = n;
+                        for (; w >= 8u; w -= 8u, p += 8)
                         {
-                            d[j] = val;
+                            p[0] = val; p[1] = val; p[2] = val; p[3] = val;
+                            p[4] = val; p[5] = val; p[6] = val; p[7] = val;
+                        }
+                        for (; w > 0u; w--)
+                        {
+                            *p++ = val;
                         }
                     }
                     if (tileFn != NULL)
@@ -367,9 +607,19 @@ namespace savestate {
                     }
                     else
                     {
-                        for (u32 j = 0u; j < n; j++)
+                        u32* p = d;
+                        const u32* q = s;
+                        u32 w = n;
+                        for (; w >= 8u; w -= 8u, p += 8, q += 8)
                         {
-                            d[j] = s[j];
+                            u32 a0 = q[0], a1 = q[1], a2 = q[2], a3 = q[3];
+                            u32 a4 = q[4], a5 = q[5], a6 = q[6], a7 = q[7];
+                            p[0] = a0; p[1] = a1; p[2] = a2; p[3] = a3;
+                            p[4] = a4; p[5] = a5; p[6] = a6; p[7] = a7;
+                        }
+                        for (; w > 0u; w--)
+                        {
+                            *p++ = *q++;
                         }
                     }
                     if (tileFn != NULL)
