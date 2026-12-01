@@ -5,26 +5,9 @@
 
 namespace tm {
 namespace extra {
-    static ReversalTable s_extraSlots;
+    void reversalSlotsAttach() {}
 
-    void reversalSlotsAttach()
-    {
-        reversalTableClear(s_extraSlots);
-    }
-
-    void reversalSlotsReset()
-    {
-        reversalTableClear(s_extraSlots);
-    }
-
-    void reversalSlotsSetExtra(int trigger, int slotIndex, const ReversalSlot& slot)
-    {
-        if (trigger < 0 || trigger >= cpu::kRevTriggerCount || slotIndex < 2 || slotIndex >= kRevSlotsPerTrigger)
-        {
-            return;
-        }
-        s_extraSlots.slots[trigger][slotIndex] = slot;
-    }
+    void reversalSlotsReset() {}
 
     static bool validForFighter(int trigger, int actionIndex, int fighterKind)
     {
@@ -57,12 +40,12 @@ namespace extra {
     bool reversalSlotsPick(int trigger, int fighterKind, u32 roll, int& outAction, int& outDelay)
     {
         const cpu::CpuOptions& opts = main::settings().cpu.options;
-        if (opts.multiReversal == 0 || !hasSecondaryReversal(trigger, opts, &s_extraSlots))
+        if (opts.multiReversal == 0 || !hasSecondaryReversal(trigger, opts, NULL))
         {
             return false;
         }
         ReversalSlot slots[kRevSlotsPerTrigger];
-        buildReversalSlots(trigger, opts, &s_extraSlots, roll, slots);
+        buildReversalSlots(trigger, opts, NULL, roll, slots);
         for (int i = 0; i < kRevSlotsPerTrigger; i++)
         {
             if ((slots[i].flags & kRevFlagEnabled) != 0 && !validForFighter(trigger, slots[i].action, fighterKind))

@@ -124,8 +124,8 @@ namespace game {
     // Updates the per-slot missed L-cancel overlay flag read by overlays.cpp.
     void setMissedLCancel(int tracked, bool missed);
     const TechniqueState* techniqueState(int tracked);
-    // Human player's last ledgedash (owned by extra for the Ledgedash HUD).
-    const Ledgedash& lastLedgedash();
+    // Human player's last ledgedash (owned by extra for the Ledgedash HUD; NULL when unattached).
+    const Ledgedash* lastLedgedash();
     // Live or last held combo hit count for player 0..3 (0 after reset).
     int comboDisplayCount(int player);
     // Clears held combo counts and breaks active combo tracking.

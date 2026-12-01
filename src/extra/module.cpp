@@ -87,12 +87,17 @@ namespace extra {
     // The match module's version and interface version (its data), the
     // tracker's frame and slot 0's status (its functions), and the trace
     // switch (its zero-filled data).
-    static void describe(char* out)
+    static void describe(char* out, u32 cap)
     {
         const iface::ModuleInfo& match = main::kModule;
         const game::Tracked* t = game::tracked(0);
-        sprintf(out, "extra: match v%s/%u, frame %d, slot 0 status %d, trace %u", match.buildVersion,
-                match.version, game::trackerFrame(), t != NULL ? t->cur.status : -1, game::g_trackerTrace);
+#if TM_TEST_TELEMETRY
+        u32 traceFlag = game::g_trackerTrace;
+#else
+        u32 traceFlag = 0u;
+#endif
+        snprintf(out, cap, "extra: match v%s/%u, frame %d, slot 0 status %d, trace %u", match.buildVersion,
+                 match.version, game::trackerFrame(), t != NULL ? t->cur.status : -1, traceFlag);
     }
 
     static void onRender(u32 call, const game::MatchState& match)
@@ -111,7 +116,7 @@ namespace extra {
         if (!s_logged && game::trackerFrame() >= kLogAtFrame)
         {
             s_logged = true;
-            describe(line);
+            describe(line, sizeof(line));
             TM_LOG("%s (render call %u)\n", line, call);
         }
         bool modalUp = ui::settingsModalOpen();

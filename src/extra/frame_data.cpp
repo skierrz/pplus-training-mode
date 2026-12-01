@@ -807,7 +807,8 @@ namespace extra {
         }
         AltEnd found[kMaxAlts];
         FrameRecord r2;
-        State first = st;
+        State first;
+        memcpy(&first, &st, sizeof(first));
         int firstHits = 0, firstBodies = 0;
         bool firstThrow = false;
         bool same = true;
@@ -819,7 +820,8 @@ namespace extra {
         bool branchOpenEnd = false;
         for (int i = 0; i < count; i++)
         {
-            State s2 = st;
+            State s2;
+            memcpy(&s2, &st, sizeof(s2));
             clearRecord(r2);
             bool ended = true;
             if (alts[i].start != NULL)
@@ -1138,7 +1140,8 @@ namespace extra {
                         FrameRecord r2;
                         for (int i = 0; i < count; i++)
                         {
-                            State s2 = st;
+                            State s2;
+                            memcpy(&s2, &st, sizeof(s2));
                             clearRecord(r2);
                             if (alts[i].start != NULL)
                             {

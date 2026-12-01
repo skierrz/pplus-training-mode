@@ -625,9 +625,9 @@ namespace game {
     }
 
     // src/extra/drill_core_engines.cpp / techniques.h.
-    const Ledgedash& lastLedgedash()
+    const Ledgedash* lastLedgedash()
     {
-        return host::fakes::s_ledgedash;
+        return &host::fakes::s_ledgedash;
     }
 
     // src/shared/game/frame.cpp.

@@ -55,7 +55,6 @@ namespace extra {
         };
 
         static CoreDrillNet* s_net = NULL;
-        static game::Ledgedash s_emptyLedge;
 
         // Reads P+ 3.2.1 Auto L-Cancel (bit 0x01) and 3-frame input buffer
         // (bit 0x02) flags via isRam()-guarded dereference (L-Cancel.asm:235-240).
@@ -244,8 +243,6 @@ namespace extra {
 
     void coreDrillEnginesAttach()
     {
-        s_emptyLedge.done = game::kNoFrame;
-        s_emptyLedge.count = 0;
         freeNetPtr(s_net);
         s_net = allocNetArray<CoreDrillNet>(1);
         if (s_net != NULL)
@@ -575,21 +572,15 @@ namespace extra {
         return s_net != NULL && s_net->inputBuffer3f;
     }
 
-    static const game::Ledgedash& coreDrillLastLedgedashRef()
+    static const game::Ledgedash* coreDrillLastLedgedashPtr()
     {
-        if (s_net != NULL)
-        {
-            return s_net->ledgeHud;
-        }
-        s_emptyLedge.done = game::kNoFrame;
-        s_emptyLedge.count = 0;
-        return s_emptyLedge;
+        return s_net != NULL ? &s_net->ledgeHud : NULL;
     }
 }
 namespace game {
-    const Ledgedash& lastLedgedash()
+    const Ledgedash* lastLedgedash()
     {
-        return extra::coreDrillLastLedgedashRef();
+        return extra::coreDrillLastLedgedashPtr();
     }
 }
 }

@@ -392,12 +392,12 @@ namespace style {
         float width = kScrollW * ms;
         gfx::fillRect(left, topY, width, height, trackCol);
         float inner = height - 4.0f;
-        float length = inner * visible / count;
+        float length = inner * i2f(visible) / i2f(count);
         if (length < kFibRowH)
         {
             length = kFibRowH;
         }
-        float maxScroll = static_cast<float>(count - visible);
+        float maxScroll = i2f(count - visible);
         if (scrollF < 0.0f)
         {
             scrollF = 0.0f;
@@ -408,6 +408,11 @@ namespace style {
         }
         float thumbY = topY + 2.0f + (inner - length) * scrollF / maxScroll;
         gfx::fillGradV(left + ms, thumbY, width - 2.0f * ms, length, thumbTop, thumbBot);
+    }
+
+    float i2f(s32 v)
+    {
+        return static_cast<float>(v);
     }
 
     float easeOutCubic(float t)
@@ -431,7 +436,7 @@ namespace style {
 
     float snapPx(float v)
     {
-        return static_cast<float>(static_cast<int>(v + 1024.5f) - 1024);
+        return i2f(static_cast<int>(v + 1024.5f) - 1024);
     }
 
     gfx::Rgba scaleAlpha(gfx::Rgba c, float a)
@@ -451,15 +456,15 @@ namespace style {
     {
         if (a.enter > 0)
         {
-            float t = easeOutCubic(static_cast<float>(9 - a.enter--) / 8.0f);
+            float t = easeOutCubic(i2f(9 - a.enter--) / 8.0f);
             alphaOut = 0.25f + 0.75f * t;
-            return static_cast<float>(-static_cast<int>((1.0f - t) * 6.0f + 0.5f));
+            return i2f(-static_cast<int>((1.0f - t) * 6.0f + 0.5f));
         }
         if (a.exit > 0)
         {
-            float t = easeOutQuart(static_cast<float>(5 - a.exit--) / 4.0f);
+            float t = easeOutQuart(i2f(5 - a.exit--) / 4.0f);
             alphaOut = 1.0f - t;
-            return static_cast<float>(static_cast<int>(t * 4.0f + 0.5f));
+            return i2f(static_cast<int>(t * 4.0f + 0.5f));
         }
         alphaOut = 1.0f;
         return 0.0f;
@@ -505,10 +510,10 @@ namespace style {
         {
             return;
         }
-        float frac = static_cast<float>(maxTicks + 1 - tick) / static_cast<float>(maxTicks);
+        float frac = i2f(maxTicks + 1 - tick) / i2f(maxTicks);
         bool exitSlide = dir < 0;
         float ease = exitSlide ? easeOutQuart(frac) : easeOutCubic(frac);
-        sxOff = snapPx(static_cast<float>(dir) * (1.0f - ease) * (exitSlide ? 10.0f : 14.0f));
+        sxOff = snapPx(i2f(dir) * (1.0f - ease) * (exitSlide ? 10.0f : 14.0f));
         float minA = exitSlide ? 0.55f : 0.45f;
         paneAlpha = minA + (1.0f - minA) * ease;
         tick--;

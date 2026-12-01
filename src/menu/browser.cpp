@@ -191,14 +191,15 @@ namespace browser {
     {
         for (int i = 1; i < s_count; i++)
         {
-            Entry e = s_entries[i];
+            Entry e;
+            memcpy(&e, &s_entries[i], sizeof(Entry));
             int j = i - 1;
             while (j >= 0 && compareNames(s_entries[j].file, e.file) < 0)
             {
-                s_entries[j + 1] = s_entries[j];
+                memcpy(&s_entries[j + 1], &s_entries[j], sizeof(Entry));
                 j--;
             }
-            s_entries[j + 1] = e;
+            memcpy(&s_entries[j + 1], &e, sizeof(Entry));
         }
     }
 
@@ -499,7 +500,7 @@ namespace browser {
         }
         for (int i = s_busyRow; i + 1 < s_count; i++)
         {
-            s_entries[i] = s_entries[i + 1];
+            memcpy(&s_entries[i], &s_entries[i + 1], sizeof(Entry));
         }
         s_count--;
         if (s_next > s_busyRow)
@@ -529,8 +530,7 @@ namespace browser {
             s_row = row;
             s_message = NULL;
             s_confirm = false;
-            gfx::forgetWidths();
-            TM_LOG("browser: row %d %s\n", s_row, s_entries[s_row].file);
+                TM_LOG("browser: row %d %s\n", s_row, s_entries[s_row].file);
             sound(game::kSoundMove);
         }
     }
@@ -540,8 +540,7 @@ namespace browser {
         if (controllerType != s_controllerType)
         {
             s_controllerType = controllerType;
-            gfx::forgetWidths();
-        }
+            }
     }
 
     void step(int port, const Input& in, bool& starting)
@@ -984,7 +983,6 @@ namespace browser {
 #endif
         modalAnimOpen(s_anim);
         s_slideTick = 0;
-        gfx::forgetWidths();
         if (s_phase == kIdle || s_phase == kHeaders)
         {
             if (s_job.busy())

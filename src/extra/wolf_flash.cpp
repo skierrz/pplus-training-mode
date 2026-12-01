@@ -7,6 +7,7 @@
 
 #include "extra/drill_frame_snapshot.h"
 #include "extra/hud_draw.h"
+#include "extra/net_alloc.h"
 #include "extra/wolf_flash_core.h"
 #include "main/game/fighters.h"
 #include "main/game/match.h"
@@ -47,17 +48,25 @@ namespace extra {
         };
 #endif
 
-        WolfFlashSlot s_slots[game::kMaxFighters];
+        struct WolfFlashNet {
+            WolfFlashSlot slots[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
-        WolfFlashDebugBlock s_debug;
+            WolfFlashDebugBlock debug;
 #endif
+        };
+
+        WolfFlashNet* s_net = NULL;
         s32 s_prevFrame = -1;
 
         void resetAll()
         {
+            if (s_net == NULL)
+            {
+                return;
+            }
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                wolfFlashResetSlot(s_slots[i]);
+                wolfFlashResetSlot(s_net->slots[i]);
             }
         }
 
@@ -184,28 +193,34 @@ namespace extra {
 
     void wolfFlashAttach()
     {
-#if TM_TEST_TELEMETRY
-        memset(&s_debug, 0, sizeof(s_debug));
-        s_debug.magic = kDebugMagic;
-        s_debug.version = kDebugVersion;
-        s_debug.lastAngle = kWolfAngleNeutral;
-#endif
+        freeNetPtr(s_net);
+        s_net = allocNetArray<WolfFlashNet>(1);
         s_prevFrame = -1;
+        if (s_net == NULL)
+        {
+            return;
+        }
+#if TM_TEST_TELEMETRY
+        s_net->debug.magic = kDebugMagic;
+        s_net->debug.version = kDebugVersion;
+        s_net->debug.lastAngle = kWolfAngleNeutral;
+#endif
         resetAll();
 #if TM_TEST_TELEMETRY
-        TM_LOG("wolf_flash: debug block at %08x\n", &s_debug);
+        TM_LOG("wolf_flash: debug block at %08x\n", &s_net->debug);
 #endif
     }
 
     void wolfFlashDetach()
     {
-        wolfFlashReset();
+        s_prevFrame = -1;
+        freeNetPtr(s_net);
     }
 
     void wolfFlashFrame()
     {
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (snap == NULL)
+        if (snap == NULL || s_net == NULL)
         {
             return;
         }
@@ -213,8 +228,8 @@ namespace extra {
         u8 mode = main::settings().stageOptions.wolfFlashGuide;
         s32 f = snap->frame;
 #if TM_TEST_TELEMETRY
-        s_debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-        s_debug.mode = mode;
+        s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        s_net->debug.mode = mode;
 #endif
         if (!match.running || mode == main::kWolfFlashOff)
         {
@@ -275,40 +290,41 @@ namespace extra {
             }
             in.hasOpp = findClosestOpponent(*snap, p, in.x, in.y, in.oppX, in.oppY);
 
-            bool completed = stepWolfFlashSlot(s_slots[p], in);
+            WolfFlashSlot& slot = s_net->slots[p];
+            bool completed = stepWolfFlashSlot(slot, in);
 #if TM_TEST_TELEMETRY
             if (in.status == kWolfFlashStatus)
             {
-                s_debug.lastAngle = s_slots[p].angle;
-                s_debug.lastPhase = s_slots[p].lastPhase;
+                s_net->debug.lastAngle = slot.angle;
+                s_net->debug.lastPhase = slot.lastPhase;
             }
             if (completed)
             {
-                s_debug.flashesCompleted++;
-                if (s_slots[p].ghost.hitConnected)
+                s_net->debug.flashesCompleted++;
+                if (slot.ghost.hitConnected)
                 {
-                    s_debug.sweetHits++;
+                    s_net->debug.sweetHits++;
                 }
-                s_debug.lastStartX = s_slots[p].dashStartX;
-                s_debug.lastStartY = s_slots[p].dashStartY;
-                s_debug.lastEndX = s_slots[p].lastEndX;
-                s_debug.lastEndY = s_slots[p].lastEndY;
-                s_debug.lastDx = s_slots[p].lastDx;
-                s_debug.lastDy = s_slots[p].lastDy;
+                s_net->debug.lastStartX = slot.dashStartX;
+                s_net->debug.lastStartY = slot.dashStartY;
+                s_net->debug.lastEndX = slot.lastEndX;
+                s_net->debug.lastEndY = slot.lastEndY;
+                s_net->debug.lastDx = slot.lastDx;
+                s_net->debug.lastDy = slot.lastDy;
             }
 #else
             (void)completed;
 #endif
         }
 #if TM_TEST_TELEMETRY
-        s_debug.activeWolves = wolves;
+        s_net->debug.activeWolves = wolves;
 #endif
     }
 
     void wolfFlashDraw3d(const game::MatchState& match)
     {
         u8 mode = main::settings().stageOptions.wolfFlashGuide;
-        if (!match.running || match.paused || lab::menuOpen() || mode == main::kWolfFlashOff)
+        if (s_net == NULL || !match.running || match.paused || lab::menuOpen() || mode == main::kWolfFlashOff)
         {
             return;
         }
@@ -318,8 +334,7 @@ namespace extra {
             return;
         }
 
-        // Quick scan: skip beginWorld3dPass() unless at least one Wolf needs drawing.
-        bool anyDraw = false;
+        bool begun = false;
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
@@ -332,39 +347,26 @@ namespace extra {
             {
                 continue;
             }
-            bool inActiveFlash = ss.tracked->cur.status == kWolfFlashStatus && s_slots[p].lastPhase < 2;
-            if (mode == main::kWolfFlashAlways || inActiveFlash || s_slots[p].ghost.active)
-            {
-                anyDraw = true;
-                break;
-            }
-        }
-        if (!anyDraw || beginWorld3dPass() == NULL)
-        {
-            return;
-        }
-
-        for (int i = 0; i < game::kMaxTracked; i++)
-        {
-            const ExtraSlotSnap& ss = snap->slots[i];
-            if (!ss.valid || !ss.hasBody || ss.outOfPlay != 0 || ss.tracked->partner || ss.ftKind != kWolfFtKind)
+            const WolfFlashSlot& slot = s_net->slots[p];
+            bool inFlash = ss.tracked->cur.status == kWolfFlashStatus;
+            bool showActive = inFlash && slot.lastPhase < 2;
+            bool showAim = !inFlash && mode == main::kWolfFlashAlways;
+            if (!slot.ghost.active && !showActive && !showAim)
             {
                 continue;
             }
-            int p = ss.tracked->playerNo;
-            if (p < 0 || p >= game::kMaxFighters)
+            if (!begun)
             {
-                continue;
+                if (beginWorld3dPass() == NULL)
+                {
+                    return;
+                }
+                begun = true;
             }
-            const WolfFlashSlot& slot = s_slots[p];
             if (slot.ghost.active)
             {
                 drawResultGhost(slot.ghost);
             }
-
-            bool inFlash = ss.tracked->cur.status == kWolfFlashStatus;
-            bool showActive = inFlash && slot.lastPhase < 2;
-            bool showAim = !inFlash && mode == main::kWolfFlashAlways;
             if (!showActive && !showAim)
             {
                 continue;
@@ -392,10 +394,13 @@ namespace extra {
             drawRayPreview(selRay, true, showActive, hasOpp, ox, oy);
         }
 
-        endWorld3dPass();
+        if (begun)
+        {
+            endWorld3dPass();
 #if TM_TEST_TELEMETRY
-        s_debug.drawCalls++;
+            s_net->debug.drawCalls++;
 #endif
+        }
     }
 }
 }

@@ -13,6 +13,7 @@
 #include "extra/action_log_core.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
+#include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
 #include "main/game/body.h"
@@ -185,7 +186,7 @@ namespace extra {
                 const ActionLogEntry* e = actionLogAt(st, i);
                 if (e != NULL)
                 {
-                    d.entries[i] = *e;
+                    memcpy(&d.entries[i], e, sizeof(*e));
                 }
                 else
                 {
@@ -210,13 +211,35 @@ namespace extra {
 #else
         inline void syncDebug(u8, u8) {}
 #endif
+        struct Sf6SideSample {
+            int st;
+            bool act;
+            bool hit;
+            bool grab;
+            bool xlu;
+            bool ledge;
+            bool stun;
+        };
+
+        void sampleSf6Side(const game::Tracked* tr, Sf6SideSample& out)
+        {
+            out.st = tr != NULL ? static_cast<int>(tr->cur.status) : 0;
+            out.act = tr == NULL || tr->cur.actionable != 0;
+            out.hit = trackedHasActiveHitbox(tr);
+            out.grab = trackedHasActiveGrab(tr);
+            out.xlu = trackedHasXlu(tr);
+            out.ledge = trackedSawLedgeEvent(tr);
+            out.stun = tr != NULL
+                       && sf6IsDefenderStun(out.st, tr->cur.hitstun, tr->cur.shieldStun, tr->cur.hitReceived,
+                                            tr->cur.shieldReceived);
+        }
     }
 
     void actionLogAttach()
     {
         if (s_net == NULL)
         {
-            s_net = static_cast<ActionLogNet*>(game::allocNetworkZero(static_cast<u32>(sizeof(ActionLogNet))));
+            s_net = allocNetArray<ActionLogNet>(1);
         }
         if (s_net == NULL)
         {
@@ -232,7 +255,7 @@ namespace extra {
 
     void actionLogDetach()
     {
-        game::freeNetworkSlot(reinterpret_cast<void**>(&s_net));
+        freeNetPtr(s_net);
     }
 
     void actionLogReset()
@@ -308,26 +331,12 @@ namespace extra {
         bool standby = drillPracticeCpuInStandby();
         const game::Tracked* topS = (standby && s_net->topIsCpu != 0u) ? NULL : topRow;
         const game::Tracked* botS = (standby && s_net->botIsCpu != 0u) ? NULL : botRow;
-        int st0 = topS != NULL ? static_cast<int>(topS->cur.status) : 0;
-        bool act0 = topS == NULL || topS->cur.actionable != 0;
-        bool hit0 = trackedHasActiveHitbox(topS);
-        bool grab0 = trackedHasActiveGrab(topS);
-        bool xlu0 = trackedHasXlu(topS);
-        bool ledge0 = trackedSawLedgeEvent(topS);
-        bool stun0 = topS != NULL
-                     && sf6IsDefenderStun(st0, topS->cur.hitstun, topS->cur.shieldStun, topS->cur.hitReceived,
-                                          topS->cur.shieldReceived);
-        int st1 = botS != NULL ? static_cast<int>(botS->cur.status) : 0;
-        bool act1 = botS == NULL || botS->cur.actionable != 0;
-        bool hit1 = trackedHasActiveHitbox(botS);
-        bool grab1 = trackedHasActiveGrab(botS);
-        bool xlu1 = trackedHasXlu(botS);
-        bool ledge1 = trackedSawLedgeEvent(botS);
-        bool stun1 = botS != NULL
-                     && sf6IsDefenderStun(st1, botS->cur.hitstun, botS->cur.shieldStun, botS->cur.hitReceived,
-                                          botS->cur.shieldReceived);
-        sf6PushDualFrame(s_net->sf6, game::trackerFrame(), st0, act0, hit0, stun0, st1, act1, hit1, stun1,
-                         grab0, xlu0, ledge0, grab1, xlu1, ledge1);
+        Sf6SideSample s0;
+        Sf6SideSample s1;
+        sampleSf6Side(topS, s0);
+        sampleSf6Side(botS, s1);
+        sf6PushDualFrame(s_net->sf6, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
+                         s1.stun, s0.grab, s0.xlu, s0.ledge, s1.grab, s1.xlu, s1.ledge);
         syncDebug(mode, slot);
     }
 
