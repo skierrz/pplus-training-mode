@@ -53,7 +53,7 @@ namespace savestate {
 
     // Takes the slot buffers if they are not held yet (mandatory primary heaps
     // plus opportunistic Tier-1 spare heaps) and copies the region set into `which`.
-    Result capture(int which, u32 loopPass);
+    Result capture(int which, u32 loopPass, bool allowEvict = true);
     // Checks the slot against the running match and copies it back;
     // `beforeCopy` runs once every check has passed, before memory changes.
     Result restore(int which, void (*beforeCopy)());

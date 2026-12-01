@@ -54,7 +54,8 @@ namespace savestate {
     // The recording code listens to both slots (snapshot.h kSlot*).
     void setListener(Listener listener);
     // `feedback`: play the save or load confirmation sound; false stays silent.
-    void requestRecordingSave(bool feedback = false);
+    // `allowEvict`: when false (silent freeplay FA anchor), refuse rather than evicting user quick slots.
+    void requestRecordingSave(bool feedback = false, bool allowEvict = true);
     void requestRecordingLoad(bool feedback = false);
     bool recordingStateValid();
     void dropRecordingState();

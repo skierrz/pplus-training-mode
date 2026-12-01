@@ -182,18 +182,20 @@ namespace code_probe {
 #endif
 
     // Aggregate check required before savestate snapshot/restore touches P+ I/O
-    // exclusions (0x805A7450), LA_region (0x935F0000), or TRISS (0x807824D4).
+    // exclusions (0x805A7450), LA_region (0x935F0000), TRISS (0x807824D4), or
+    // HoldStart scratch (0x80584080).
     inline bool hasSavestatePrereqs()
     {
-        static const C2Sig4 kSigs[5] = {
+        static const C2Sig4 kSigs[6] = {
             {addrs::pplus::kFpcHook,         {0x2C030001u, 0x408200E8u, 0x9421FF00u, 0x7C0802A6u}},
             {addrs::pplus::kRsbeHook,        {0x38C00200u, 0x9421FF80u, 0xBC610008u, 0x3C60805Au}},
             {addrs::pplus::kAisAllocHook,    {0x2C1A2329u, 0x40A200A8u, 0x7D9E6378u, 0x3D80935Fu}},
             {addrs::pplus::kAisAccessorHook, {0x819E0060u, 0x818C0070u, 0x818C0020u, 0x818C000Cu}},
-            {addrs::pplus::kTrissHook,       {0x900104F8u, 0x3F608078u, 0x909B24D4u, 0x7CBB2B78u}}
+            {addrs::pplus::kTrissHook,       {0x900104F8u, 0x3F608078u, 0x909B24D4u, 0x7CBB2B78u}},
+            {addrs::pplus::kHoldStartHook,   {0x3D608058u, 0x616B4080u, 0x818B0004u, 0x2C0C0002u}}
         };
         static const u32 kSkip[1] = {0x48000008u};
-        return matchC2List(kSigs, 5u) && matchWords(addrs::pplus::kTrissSkipBranch, kSkip, 1u);
+        return matchC2List(kSigs, 6u) && matchWords(addrs::pplus::kTrissSkipBranch, kSkip, 1u);
     }
 }
 }

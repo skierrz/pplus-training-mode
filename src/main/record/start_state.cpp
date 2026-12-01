@@ -350,6 +350,7 @@ namespace record {
         }
         s_lite.side[0] = next[0];
         s_lite.side[1] = next[1];
+        s_lite.extraCount = 0;
         s_lite.have = true;
         return true;
     }
