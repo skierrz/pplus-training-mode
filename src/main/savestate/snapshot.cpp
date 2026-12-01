@@ -113,16 +113,17 @@ namespace savestate {
         {Heaps::AssistFigureResource, kClassResource},
         {Heaps::CommonResource, kClassResource}
     };
-    // Names matching kRules in g_HeapInfos order (NUL-separated).
-    static const char kRuleNames[] =
-        "System\0Effect\0FighterEffect\0StageInstance\0ItemInstance\0Physics\0InfoInstance\0"
-        "GameGlobal\0GlobalMode\0Tmp\0MenuInstance\0"
-        "Fighter1Instance\0Fighter2Instance\0Fighter3Instance\0Fighter4Instance\0"
-        "Fighter1Resoruce\0Fighter2Resoruce\0Fighter3Resoruce\0Fighter4Resoruce\0"
-        "Fighter1Resoruce2\0Fighter2Resoruce2\0Fighter3Resoruce2\0Fighter4Resoruce2\0"
-        "FighterTechqniq\0FighterKirbyResource1\0FighterKirbyResource2\0FighterKirbyResource3\0"
-        "StageResoruce\0IteamResource\0ItemExtraResource\0PokemonResource\0AssistFigureResource\0CommonResource\0";
+    // FNV-1a hashes of the 33 expected g_HeapInfos[id].m_name strings in kRules order.
+    static const u32 kRuleNameHashes[] = {
+        0x8F3184BCu, 0x6EBC2674u, 0x28C7E9AFu, 0xEA78C16Au, 0x059757C1u, 0x0DC58442u,
+        0x474AFED2u, 0x06A4353Cu, 0x559C8835u, 0x15A003EEu, 0x86D7C2E5u, 0x6A9FBA96u,
+        0x5FD5B8CBu, 0x3D3DC1A0u, 0xB61B5FBDu, 0xDC62C487u, 0xEB9E5CA2u, 0x4798A775u,
+        0x955607D0u, 0xA47BA8EFu, 0x7A4BB6B0u, 0xFC4F54C5u, 0xF86E68C6u, 0xE94C1473u,
+        0x2FCA3F28u, 0x32CA43E1u, 0x31CA424Eu, 0x0BBB1F9Bu, 0x4480CBD5u, 0x4B436680u,
+        0x034D8446u, 0x7D354562u, 0xD8A838E8u
+    };
     enum { kRuleCount = sizeof(kRules) / sizeof(kRules[0]) };
+    TM_STATIC_ASSERT(sizeof(kRuleNameHashes) / sizeof(kRuleNameHashes[0]) == kRuleCount, tm_rule_hashes_match);
 
     // The slot lives in these heaps, which a match with two fighters leaves
     // empty (each holds one fighter's files when there are three or four).
@@ -1627,19 +1628,26 @@ namespace savestate {
     }
 #endif
 
+    static u32 fnv1aStr(const char* s)
+    {
+        u32 h = 0x811C9DC5u;
+        while (*s != '\0')
+        {
+            h = (h ^ static_cast<u8>(*s++)) * 0x01000193u;
+        }
+        return h;
+    }
+
     bool layoutKnown()
     {
-        const char* name = kRuleNames;
         for (u32 r = 0; r < kRuleCount; r++)
         {
             u32 id = kRules[r].id;
-            if (poolOf(id) != 0 && (g_HeapInfos[id].m_name == NULL ||
-                                    !game::sameString(g_HeapInfos[id].m_name, name)))
+            if (poolOf(id) != 0 && (g_HeapInfos[id].m_name == NULL || fnv1aStr(g_HeapInfos[id].m_name) != kRuleNameHashes[r]))
             {
-                TM_LOG("savestate: heap %u is not %s; savestates off\n", id, name);
+                TM_LOG("savestate: heap %u name mismatch (%08x); savestates off\n", id, kRuleNameHashes[r]);
                 return false;
             }
-            while (*name++ != '\0') {}
         }
         return true;
     }

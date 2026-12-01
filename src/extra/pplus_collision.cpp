@@ -65,9 +65,6 @@ namespace extra {
         }
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     bool collShapeSupported()
     {
         return wordsMatch(kShapeOfAddr, kGetShapeWords, static_cast<int>(sizeof(kGetShapeWords) / 4));
@@ -346,8 +343,5 @@ namespace extra {
             task = reinterpret_cast<const void*>(game::wordAt(task, kTaskNext));
         }
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 }
 }

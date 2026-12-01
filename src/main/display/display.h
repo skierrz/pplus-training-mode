@@ -62,7 +62,10 @@ namespace display {
     // Whether the fighter's player is a CPU in the match setup. A CPU with its
     // AI off (Training's Control, the lab's CPU control) is operated like a
     // human (ftManager's operation type), but keeps the CPU's options.
-    bool cpuPlayer(const game::FighterRef& ref);
+    inline bool cpuPlayer(const game::FighterRef& ref)
+    {
+        return ref.cpu;
+    }
 
     // The game's CameraController (its blast zones at +0x158: left, right,
     // top, bottom), or NULL if its code was not as expected.

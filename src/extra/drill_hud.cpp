@@ -1407,7 +1407,7 @@ namespace extra {
                     unpauseIfNeeded(s_rt);
                     if (act == 1)
                     {
-                        s_rt.modalSnap = st;
+                        memcpy(&s_rt.modalSnap, &st, sizeof(st));
                         drillHudRetry(st);
                         drillPracticeReset();
 #if TM_STAGE4C
