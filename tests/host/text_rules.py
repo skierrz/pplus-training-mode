@@ -92,6 +92,8 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_swap\.cpp$", "swap refusal reasons for the log"),
     (r"extra/ui_assets\.cpp$", "BRRES texture and palette names matched in RAM"),
     (r"extra/net_alloc\.cpp$", "logging format wrapper"),
+    (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
+    (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
     (r"main/module\.cpp$", "logging format wrapper"),
 ]
 

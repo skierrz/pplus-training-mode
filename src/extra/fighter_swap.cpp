@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "extra/adaptive_cpu.h"
+#include "extra/attack_editor.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -793,8 +794,10 @@ namespace extra {
         {
             pplusRecoveryReset(slot);
         }
-        // Detach/restore Peach FitPeach.pac odds & Dedede FitDedede.pac Waddle
-        // weights BEFORE stLoaderPlayer frees the outgoing fighter's .pac files.
+        // Detach/restore Peach FitPeach.pac odds, Dedede FitDedede.pac Waddle
+        // weights, and live Attack Editor PSA edits BEFORE stLoaderPlayer frees
+        // the outgoing fighter's .pac files.
+        attackEditorPrepareSwap();
         characterRngPrepareSwap();
 
         // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----

@@ -42,6 +42,7 @@ OUT = os.path.join(ROOT, "build", "host")
 # src/main/ui/osd.cpp, src/menu/drill_list.cpp and src/menu/browser.cpp are
 # included by tests/host/tests/test_text_fit.cpp for the same reason.
 MOD_SOURCES = [
+    "extra/attack_editor.cpp",
     "extra/fighter_mechanics.cpp",
     "extra/lab_tools.cpp",
     "extra/menu_descriptions.cpp",
