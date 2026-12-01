@@ -293,7 +293,7 @@ namespace game {
         case kGroupWalk:
             return s == kStatusWalk || s == kStatusWalkBrake;
         case kGroupDash:
-            return s == kStatusDash;
+            return s == kStatusDash || s == kStatusTurnDash;
         case kGroupRun:
             return s == kStatusRun || s == kStatusRunBrake;
         case kGroupFullHop:
