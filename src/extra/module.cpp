@@ -357,7 +357,6 @@ namespace extra {
             frameDataAttach();
             psaInspectorAttach();
             actionLogAttach();
-            creditsModalAttach();
             ui::infoReset();
             main::setExtraHooks(&kHooks);
             TM_LOG("extra: attached (read-only VS) v%s\n", main::kModule.buildVersion);
@@ -409,7 +408,6 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
-            creditsModalDetach();
             actionLogDetach();
             psaInspectorDetach();
             frameDataDetach();

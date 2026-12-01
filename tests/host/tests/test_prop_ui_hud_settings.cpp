@@ -516,7 +516,7 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
             policy::MatchPlan plan = policy::decideMeleeLoad(in);
             policy::ExtraHeapChoice heap = policy::decideExtraHeap(in);
 
-            if (!in.sceneIsMelee)
+            if (!in.sceneIsMelee || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
             {
                 CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(plan));
                 CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(heap));

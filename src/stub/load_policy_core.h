@@ -51,7 +51,7 @@ namespace policy {
     // Pure scMelee extra-heap selection.
     static inline ExtraHeapChoice decideExtraHeap(const SceneGateInput& in)
     {
-        if (!in.sceneIsMelee)
+        if (!in.sceneIsMelee || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
         {
             return kExtraHeapNone;
         }
@@ -59,8 +59,7 @@ namespace policy {
         {
             return kExtraHeapAssist;
         }
-        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode
-            || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
+        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
         {
             return kExtraHeapNone;
         }
@@ -70,7 +69,7 @@ namespace policy {
     // Pure scMelee load decision.
     static inline MatchPlan decideMeleeLoad(const SceneGateInput& in)
     {
-        if (!in.sceneIsMelee)
+        if (!in.sceneIsMelee || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
         {
             return kPlanNone;
         }
@@ -78,8 +77,7 @@ namespace policy {
         {
             return kPlanMatchAndExtra;
         }
-        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode
-            || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
+        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
         {
             return kPlanNone;
         }
