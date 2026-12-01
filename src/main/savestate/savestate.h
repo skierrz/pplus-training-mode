@@ -31,6 +31,10 @@ namespace savestate {
     bool hasQuickState();
     // D-pad bits currently bound to Load State / Save State (0 when menu/drill active).
     u32 boundBits();
+    // Inactive opt-in seam for curated modes that disallow quick savestate
+    // save/load during an active run (false by default; reset on attach/detach).
+    void setModeBlocked(bool blocked);
+    bool modeBlocked();
 
     // The recording's start state (Save / Restore Positions), in its own
     // slot: at the next top of the main loop, before that pass's quick state

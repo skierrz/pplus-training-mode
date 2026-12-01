@@ -614,12 +614,14 @@ namespace savestate {
 
     // ---- input -------------------------------------------------------------
 
+    static bool s_modeBlocked = false;
+
     // D-pad directions bound to Load State and Save State (none while the lab
     // menu or a blocking modal is open, since the D-pad navigates the modal).
     u32 boundBits()
     {
         u32 bits = 0;
-        if (lab::menuOpen() || ui::settingsModalOpen() || (main::extraDrill(0u, NULL) & 2u) != 0u)
+        if (s_modeBlocked || lab::menuOpen() || ui::settingsModalOpen() || (main::extraDrill(0u, NULL) & 2u) != 0u)
         {
             return 0;
         }
@@ -872,18 +874,39 @@ namespace savestate {
 
     void requestSave()
     {
-        s_menuRequest = kSave;
+        if (!s_modeBlocked)
+        {
+            s_menuRequest = kSave;
+        }
     }
 
 #pragma force_active on
     void requestLoad()
     {
-        s_menuRequest = kLoad;
+        if (!s_modeBlocked)
+        {
+            s_menuRequest = kLoad;
+        }
     }
 
     bool hasQuickState()
     {
         return s_quickSaved && slotInfo(kSlotQuick).valid;
+    }
+
+    void setModeBlocked(bool blocked)
+    {
+        s_modeBlocked = blocked;
+        if (blocked)
+        {
+            s_menuRequest = kNone;
+            s_heldRight = 0;
+        }
+    }
+
+    bool modeBlocked()
+    {
+        return s_modeBlocked;
     }
 #pragma force_active reset
 
@@ -955,6 +978,7 @@ namespace savestate {
     void attach()
     {
         s_known = layoutKnown();
+        s_modeBlocked = false;
         s_loop = 0;
         s_heldRight = 0;
         s_lockout = 0;
@@ -979,6 +1003,7 @@ namespace savestate {
 
     void detach()
     {
+        s_modeBlocked = false;
         bool held = holdingBuffers();
         release();
         TM_LOG("savestate: %u saves, %u loads, %u refused; slot %s\n", s_saves, s_loads, s_refusals,
