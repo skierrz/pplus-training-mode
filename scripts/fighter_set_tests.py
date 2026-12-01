@@ -536,11 +536,10 @@ def cmd_test_fighter_sets(rest):
     opts = ap.parse_args(rest)
     label = "test-fighter-sets" + (" (no extra module)" if opts.without_extra else "")
     backend = E.headless_backend()
-    installed = None
+    plugin_name = None
     if opts.without_extra:
-        installed = os.path.join(E.plugins_dir(os.path.abspath(E.env("SD_FOLDER"))), os.path.basename(opts.rel))
-        shutil.copyfile(opts.without_extra, installed)
-        print(f"installed {opts.without_extra} as {installed}")
+        plugin_name = os.path.basename(opts.rel)
+        E.install_plugin(opts.without_extra, dest_name=plugin_name)
     t0 = time.monotonic()
     state = {"step": "boot"}
     why, log_path, checks = "", "", []
@@ -571,8 +570,8 @@ def cmd_test_fighter_sets(rest):
     except (OSError, HarnessError, Timeout, ValueError) as e:
         why = why or f"{state['step']}: {e}"
     finally:
-        if installed:
-            shutil.copyfile(opts.rel, installed)
+        if plugin_name:
+            E.install_plugin(opts.rel, dest_name=plugin_name)
             print(f"put {opts.rel} back")
     log = E.read_log(log_path) if log_path else ""
     print()

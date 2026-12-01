@@ -145,12 +145,12 @@ def cmd_test_match(rest):
     label = "test-match"
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
     kind = "noplugin" if opts.without_plugin else "plugin"
-    installed = os.path.join(E.plugins_dir(os.path.abspath(E.env("SD_FOLDER"))), os.path.basename(opts.rel))
-    if opts.without_plugin and os.path.exists(installed):
-        os.remove(installed)
+    plugin_name = os.path.basename(opts.rel)
+    if opts.without_plugin:
+        E.remove_plugin(plugin_name)
     if opts.install:
-        shutil.copyfile(opts.install, installed)
-        print(f"installed {opts.install} ({os.path.getsize(opts.install)} bytes) as {installed}")
+        E.install_plugin(opts.install, dest_name=plugin_name)
+        print(f"installed {opts.install} ({os.path.getsize(opts.install)} bytes) as {plugin_name}")
     t0 = time.monotonic()
     taken, why, step, log_path = [], "", "boot", ""
     try:
@@ -192,7 +192,7 @@ def cmd_test_match(rest):
         why = why or f"{step}: {e}"
     finally:
         if opts.without_plugin or opts.install:
-            shutil.copyfile(opts.rel, installed)
+            E.install_plugin(opts.rel, dest_name=plugin_name)
             if opts.install:
                 print(f"put {opts.rel} back")
     log = E.read_log(log_path) if log_path else ""
@@ -527,9 +527,8 @@ def cmd_test_reject(rest):
     opts = ap.parse_args(rest)
     label = f"test-reject {opts.kind}"
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
-    installed = os.path.join(E.plugins_dir(os.path.abspath(E.env("SD_FOLDER"))), os.path.basename(opts.restore))
-    shutil.copyfile(opts.broken, installed)
-    print(f"installed {opts.broken} as {installed}")
+    plugin_name = os.path.basename(opts.restore)
+    E.install_plugin(opts.broken, dest_name=plugin_name)
     why, step, log_path, taken = "", "boot", "", []
     try:
         with E.harness_run(backend, css_cache=False) as (proc, emu):
@@ -547,7 +546,7 @@ def cmd_test_reject(rest):
     except (OSError, HarnessError, Timeout, ValueError) as e:
         why = why or f"{step}: {e}"
     finally:
-        shutil.copyfile(opts.restore, installed)
+        E.install_plugin(opts.restore, dest_name=plugin_name)
         print(f"put {opts.restore} back")
     log = E.read_log(log_path) if log_path else ""
     print()
