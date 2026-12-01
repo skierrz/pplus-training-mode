@@ -146,19 +146,20 @@ namespace extra {
         void drawItemAreas(const soModuleEnumeration* m, const float viewMtx[3][4], bool& drewBubble,
                            bool drawRectLines, int& rectCount)
         {
-            if (m == NULL || !game::isRam(m->m_areaModule))
+            if (m == NULL || !game::isRamWord(m->m_areaModule, kAreaInstances))
             {
                 return;
             }
             const void* areaMod = m->m_areaModule;
             const void* vt = reinterpret_cast<const void*>(game::wordAt(areaMod, 0));
-            if (!game::isRam(vt) || game::wordAt(vt, kAreaSlotSetup) != kAreaSetup)
+            if (!game::isRamWord(vt, kAreaSlotSetup) || game::wordAt(vt, kAreaSlotSetup) != kAreaSetup)
             {
                 return;
             }
             const void* instArr = reinterpret_cast<const void*>(game::wordAt(areaMod, kAreaInstances));
-            const void* calls = game::isRam(instArr) ? reinterpret_cast<const void*>(game::wordAt(instArr, 0)) : NULL;
-            if (!game::isRam(calls))
+            const void* calls =
+                game::isRamWord(instArr) ? reinterpret_cast<const void*>(game::wordAt(instArr, 0)) : NULL;
+            if (!game::isRamWord(calls))
             {
                 return;
             }
@@ -170,13 +171,14 @@ namespace extra {
             for (int i = 0; i < count && i < kMaxAreas; i++)
             {
                 const void* inst = collArrayAt(instArr, calls, i);
-                if (!game::isRam(inst) || (game::byteAt(inst, kAreaInstFlags) & kAreaInstInitBit) == 0)
+                if (!game::isRamWord(inst, kAreaInstFlags & ~3u)
+                    || (game::byteAt(inst, kAreaInstFlags) & kAreaInstInitBit) == 0)
                 {
                     continue;
                 }
                 const void* data = reinterpret_cast<const void*>(game::wordAt(inst, kAreaInstData));
                 const void* gf = reinterpret_cast<const void*>(game::wordAt(inst, kAreaInstGf));
-                if (!game::isRam(data) || !game::isRam(gf))
+                if (!game::isRamWord(data) || !game::isRamWord(gf, kGfAreaShapeData + 28u))
                 {
                     continue;
                 }

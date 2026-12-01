@@ -253,12 +253,12 @@ namespace extra {
             kAccesserOffset = 0x60
         };
         outObj = NULL;
-        if (!game::isRam(task) || (game::wordAt(task, kTaskFlags) & kTaskAlive) == 0)
+        if (!game::isRamWord(task, kAccesserOffset) || (game::wordAt(task, kTaskFlags) & kTaskAlive) == 0)
         {
             return NULL;
         }
         const void* vt = reinterpret_cast<const void*>(game::wordAt(task, kStageObjVptr));
-        if (!game::isRam(vt) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
+        if (!game::isRamWord(vt, kSlotProcessAnim) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
         {
             return NULL;
         }
@@ -269,8 +269,11 @@ namespace extra {
         }
         const soModuleAccesser* accesser =
             reinterpret_cast<const soModuleAccesser*>(game::wordAt(task, kAccesserOffset));
-        if (!game::isRam(accesser) || !game::isRam(accesser->m_enumerationStart)
-            || (requireWork && !game::isRam(accesser->m_enumerationStart->m_workManageModule)))
+        const u32 kAccLastWord = static_cast<u32>(sizeof(*accesser) - 4);
+        const u32 kEnumLastWord = static_cast<u32>(sizeof(*accesser->m_enumerationStart) - 4);
+        if (!game::isRamWord(accesser, kAccLastWord)
+            || !game::isRamWord(accesser->m_enumerationStart, kEnumLastWord)
+            || (requireWork && !game::isRamWord(accesser->m_enumerationStart->m_workManageModule)))
         {
             return NULL;
         }

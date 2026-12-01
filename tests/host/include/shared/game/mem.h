@@ -25,6 +25,21 @@ namespace game {
                || (a >= host::mem::kMem2 && a < 0x93600000u) || host::mem::inArena(a);
     }
 
+    inline bool isRamWord(const void* base, u32 offset = 0u)
+    {
+        u32 b = reinterpret_cast<u32>(base);
+        u32 a = b + offset;
+        if (a < b || (a & 3u) != 0u)
+        {
+            return false;
+        }
+        bool m1 = b >= host::mem::kMem1 && b < host::mem::kMem1 + host::mem::kMem1Size
+                  && a < host::mem::kMem1 + host::mem::kMem1Size;
+        bool m2 = b >= host::mem::kMem2 && b < 0x93600000u && a < 0x93600000u;
+        bool ar = host::mem::inArena(b) && host::mem::inArena(a) && host::mem::inArena(a + 3u);
+        return m1 || m2 || ar;
+    }
+
     inline bool sameString(const char* a, const char* b)
     {
         while (*a != '\0' && *a == *b)
