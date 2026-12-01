@@ -69,3 +69,12 @@
 801f54b0:GXGetViewportv
 801f5500:GXSetScissor
 801f5568:GXGetScissor
+
+// Full __GXInitGX state restoration at 2D/3D pass exit (src/main/gfx/draw.cpp):
+// Verified against RSBE01 rev 2 mem1.bin (__GXInitGX 0x801EE180+, Message::drawBoxLine 0x8006B15C).
+801f0480:GXSetNumTexGens
+801f3b9c:GXSetTevOp
+801f46cc:GXSetBlendMode
+801f471c:GXSetColorUpdate
+801f4748:GXSetAlphaUpdate
+801f55ec:GXSetClipMode

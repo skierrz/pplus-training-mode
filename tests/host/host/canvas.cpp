@@ -280,6 +280,9 @@ namespace gfx {
     void end()
     {
     }
+    void restoreGxDefaults()
+    {
+    }
     void prepare()
     {
     }
