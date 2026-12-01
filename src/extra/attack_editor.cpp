@@ -276,7 +276,7 @@ namespace extra {
 
     u16 attackEditorDirtyCount()
     {
-        return (s_net != NULL && pacResident(*s_net)) ? s_net->core.patchCount : 0u;
+        return (s_net != NULL && pacResident(*s_net)) ? atkDirtyCount(s_net->core) : 0u;
     }
 
     int attackEditorFormatDiff(const char* fighterName, char* out, int outSize)

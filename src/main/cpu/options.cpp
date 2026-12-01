@@ -1662,11 +1662,11 @@ namespace cpu {
 
     void optionsClaim(const Owner& who)
     {
-        if (who.slot < 0 || who.slot >= kMaxSlots || opts().control != kControlLab)
+        bool replayLab = game::replayIsLabCpu(who.playerNo);
+        if (who.slot < 0 || who.slot >= kMaxSlots || (!replayLab && opts().control != kControlLab))
         {
             return;
         }
-        bool replayLab = game::replayIsLabCpu(who.playerNo);
         if (!replayLab && humanPlayer(who.playerNo))
         {
             if (s_moving && !controlled(who.slot))
