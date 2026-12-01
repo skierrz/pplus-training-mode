@@ -403,10 +403,11 @@ def s_play(emu, ctx):
     res.row("settings saved to card", "settings-a.bin, save 1", saved.group(0),
             saved.group(2) == "settings-a.bin" and saved.group(3) == "1")
 
-    # Leave the Training Lab match back to Training's character select.
+    # Leave the Training Lab match back to Training's character select
+    # (returning after a match reopens the boot launcher on Training CSS).
     nav.finish_training(emu)
-    emu.wait_for("the drill list to stay closed after leaving Training Lab",
-                 lambda: nav.drill_list_state(emu) == "closed", 300, every=5)
+    emu.wait_for("the drill list to reopen after leaving Training Lab",
+                 lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(30)
     at_css = nav.scene(emu)[:2] == ("scSelctCharacter", "sqTraining")
     res.row("Training Lab match left", "scSelctCharacter / sqTraining", nav.scene(emu)[:2], at_css)
@@ -417,8 +418,8 @@ def check_card_after_play(ctx):
     res = Result("play: the card")
     files = ST.tm_files(ctx["img"])
     s = ST.parse_settings(files.get("settings-a.bin"))
-    ok = s is not None and s["checksum_ok"] and s["format"] == 1 and s["sequence"] == 1 and s["layout"] == 1
-    res.row("settings-a.bin on the card", "format 1, save 1, layout 1, checksum good",
+    ok = s is not None and s["checksum_ok"] and s["format"] == 1 and s["sequence"] == 1 and s["layout"] == 2
+    res.row("settings-a.bin on the card", "format 1, save 1, layout 2, checksum good",
             s and (s["format"], s["sequence"], s["layout"], s["checksum_ok"]), ok)
     if s:
         got = {n: setting_in_file(s, n) for n in FRESH_CHANGES}
@@ -435,9 +436,9 @@ def s_persist(emu, ctx):
     emu.advance(30)
     log = ST.log_since(emu, pos0)
     loaded = re.search(r"storage: settings loaded from ([^\r\n]*)", log)
-    res.row("settings loaded on second boot", "settings-a.bin (save 1, layout 1)",
+    res.row("settings loaded on second boot", "settings-a.bin (save 1, layout 2)",
             loaded.group(1) if loaded else None,
-            loaded is not None and loaded.group(1).startswith("settings-a.bin (save 1, layout 1):"))
+            loaded is not None and loaded.group(1).startswith("settings-a.bin (save 1, layout 2):"))
     notices = re.findall(r"storage: notice: (Lab settings[^\r\n]*)", log)
     res.row("no Lab settings error notice", "none", notices or "none", not notices)
     lab = LT.Lab(emu, [])
