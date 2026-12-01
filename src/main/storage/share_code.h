@@ -3,6 +3,7 @@
 #include <string.h>
 #include <types.h>
 
+#include "main/cpu/actions.h"
 #include "main/settings.h"
 #include "main/storage/areas.h"
 
@@ -349,15 +350,314 @@ namespace storage {
         p[1] = static_cast<u8>(v & 0xFFu);
     }
 
+    // Caller-owned scratch buffers (2,432 B). Allocate in Heaps::Network on Wii
+    // (never on Brawl's thread stack) so encode/inspect/apply keep stack < 128 B.
+    struct ShareCodeScratch {
+        u8 raw[kShareMaxRaw];
+        u8 rle[kShareMaxRaw];
+        u8 wire[kShareMaxWire];
+    };
+
+    inline bool shareHostIsLittleEndian()
+    {
+        const u16 probe = 1u;
+        return *reinterpret_cast<const u8*>(&probe) == 1u;
+    }
+
+    inline void shareSwap16At(u8* buf, u16 len, u16 off)
+    {
+        if (static_cast<u32>(off) + 2u <= len)
+        {
+            u8 t = buf[off];
+            buf[off] = buf[off + 1u];
+            buf[off + 1u] = t;
+        }
+    }
+
+    inline void shareSwap32At(u8* buf, u16 len, u16 off)
+    {
+        if (static_cast<u32>(off) + 4u <= len)
+        {
+            u8 t0 = buf[off];
+            u8 t1 = buf[off + 1u];
+            buf[off] = buf[off + 3u];
+            buf[off + 1u] = buf[off + 2u];
+            buf[off + 2u] = t1;
+            buf[off + 3u] = t0;
+        }
+    }
+
+    // Canonicalizes multi-byte Settings fields to big-endian on the wire so x86 host/web
+    // tools and big-endian PowerPC Wii produce bit-for-bit identical share codes.
+    inline void shareSwapAreaEndianIfLE(u8 id, u8* buf, u16 len)
+    {
+        if (!shareHostIsLittleEndian())
+        {
+            return;
+        }
+        switch (id)
+        {
+        case kAreaGeneral:
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::GeneralSettings, playerPercent)));
+            break;
+        case kAreaCpu:
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::CpuSettings, percent)));
+            break;
+        case kAreaComboTrainer:
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::ComboTrainerSettings, fixedDamage)));
+            break;
+        case kAreaFighterMechanics:
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::FighterMechanicsSettings, olimarColorMatAndMode)));
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::FighterMechanicsSettings, olimarStartLineup)));
+            shareSwap16At(buf, len, static_cast<u16>(offsetof(main::FighterMechanicsSettings, olimarDpadPresets)));
+            break;
+        case kAreaOsdPresets:
+            for (u16 i = 0u; i < main::kOsdCustomSlotCount; i++)
+            {
+                shareSwap32At(buf, len, static_cast<u16>(i * 4u));
+            }
+            break;
+        case kAreaDrillOsds:
+            for (u16 i = 0u; i < main::kDrillOsdSlotCount; i++)
+            {
+                u16 base = static_cast<u16>(i * sizeof(main::DrillOsdSlot));
+                shareSwap32At(buf, len, base);
+                shareSwap32At(buf, len, static_cast<u16>(base + 4u));
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    inline u8 shareClampU8(u8 v, u8 lo, u8 hi)
+    {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    inline u16 shareClampU16(u16 v, u16 hi)
+    {
+        return v > hi ? hi : v;
+    }
+
+    // Clamps menu-bound Settings fields that main::sanitizeSettings() leaves to
+    // ui::clampSettings(), so untrusted share codes can never inject out-of-range
+    // menu indices even when applied outside the lab menu.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    inline void shareClampMenuSettings(main::Settings& s)
+    {
+        s.general.playerPercent = shareClampU16(s.general.playerPercent, 999u);
+        s.general.lockPlayerPercent = shareClampU8(s.general.lockPlayerPercent, 0u, 1u);
+        s.general.frameAdvance = shareClampU8(s.general.frameAdvance, 0u, 1u);
+        s.general.ledgeHud = shareClampU8(s.general.ledgeHud, 0u, 1u);
+        s.general.ledgeMaxFrames = shareClampU8(s.general.ledgeMaxFrames, 30u, 64u);
+        s.general.ledgeGalint = shareClampU8(s.general.ledgeGalint, 0u, 1u);
+        s.general.ledgePanel = shareClampU8(s.general.ledgePanel, 0u, 1u);
+        s.general.cameraMode = shareClampU8(s.general.cameraMode, 0u, 2u);
+        s.general.gameSpeed = shareClampU8(s.general.gameSpeed, 0u, 6u);
+        s.general.moveStaling = shareClampU8(s.general.moveStaling, 0u, 1u);
+        s.general.diDisplay = shareClampU8(s.general.diDisplay, 0u, 1u);
+        s.general.playerInfiniteShields = shareClampU8(s.general.playerInfiniteShields, 0u, 2u);
+        s.general.offlineVersus = shareClampU8(s.general.offlineVersus, 0u, 1u);
+
+        s.controls.advanceButton = shareClampU8(s.controls.advanceButton, 0u, main::kAdvanceButtonCount - 1u);
+        s.controls.advanceDelay = shareClampU8(s.controls.advanceDelay, 0u, 60u);
+        s.controls.startOpensMenu = shareClampU8(s.controls.startOpensMenu, 0u, 1u);
+        s.controls.dpadLeft = shareClampU8(s.controls.dpadLeft, 0u, 2u);
+        s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 2u);
+        s.controls.decrementButton = shareClampU8(s.controls.decrementButton, 0u, main::kDecrementButtonCount - 1u);
+        s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
+        s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, 1u);
+        s.controls.allowCodeMenu = shareClampU8(s.controls.allowCodeMenu, 0u, 1u);
+
+        s.display.debugOverlay = shareClampU8(s.display.debugOverlay, 0u, 1u);
+        s.display.hud = shareClampU8(s.display.hud, 0u, 1u);
+        s.display.hitboxes = shareClampU8(s.display.hitboxes, 0u, 3u);
+        s.display.models = shareClampU8(s.display.models, 0u, 3u);
+        s.display.envCollision = shareClampU8(s.display.envCollision, 0u, 1u);
+        s.display.stageModel = shareClampU8(s.display.stageModel, 0u, 1u);
+        s.display.effects = shareClampU8(s.display.effects, 0u, 1u);
+        s.display.inputViewer = shareClampU8(s.display.inputViewer, 0u, 3u);
+
+        for (int side = 0; side < main::kSideCount; side++)
+        {
+            s.info[side].preset = shareClampU8(s.info[side].preset, 0u, 5u);
+            s.info[side].size = shareClampU8(s.info[side].size, 0u, main::kInfoSizeCount - 1u);
+            s.overlay[side].preset = shareClampU8(s.overlay[side].preset, 0u, 1u);
+        }
+
+        s.osd.position = shareClampU8(s.osd.position, 0u, 3u);
+        s.osd.frameAdvantage = shareClampU8(s.osd.frameAdvantage, 0u, 1u);
+        s.osd.frameAdvantageOnHit = shareClampU8(s.osd.frameAdvantageOnHit, 0u, 1u);
+        s.osd.advantageTolerance = shareClampU8(s.osd.advantageTolerance, 0u, 5u);
+        s.osd.wavedash = shareClampU8(s.osd.wavedash, 0u, 1u);
+        s.osd.lCancel = shareClampU8(s.osd.lCancel, 0u, 1u);
+        s.osd.actOos = shareClampU8(s.osd.actOos, 0u, 1u);
+        s.osd.actOoLag = shareClampU8(s.osd.actOoLag, 0u, 1u);
+        s.osd.jumpCancel = shareClampU8(s.osd.jumpCancel, 0u, 1u);
+        s.osd.fastfall = shareClampU8(s.osd.fastfall, 0u, 1u);
+        s.osd.comboCounter = shareClampU8(s.osd.comboCounter, 0u, 1u);
+        s.osd.sdi = shareClampU8(s.osd.sdi, 0u, 1u);
+        s.osd.ledgedashInfo = shareClampU8(s.osd.ledgedashInfo, 0u, 1u);
+        s.osd.actOoHitstun = shareClampU8(s.osd.actOoHitstun, 0u, 1u);
+        s.osd.actOoAirborne = shareClampU8(s.osd.actOoAirborne, 0u, 1u);
+        s.osd.dashback = shareClampU8(s.osd.dashback, 0u, 1u);
+        s.osd.powershield = shareClampU8(s.osd.powershield, 0u, 1u);
+        s.osd.lockoutTimers = shareClampU8(s.osd.lockoutTimers, 0u, 1u);
+        s.osd.boostGrab = shareClampU8(s.osd.boostGrab, 0u, 1u);
+        s.osd.grabBreakout = shareClampU8(s.osd.grabBreakout, 0u, 1u);
+        s.osd.itemThrow = shareClampU8(s.osd.itemThrow, 0u, 1u);
+        s.osd.maxMessages = shareClampU8(s.osd.maxMessages, 1u, 6u);
+        s.osd.bgColor = shareClampU8(s.osd.bgColor, 0u, main::kOsdBgColorCount - 1u);
+        s.osd.bgAlpha = shareClampU8(s.osd.bgAlpha, 0u, main::kOsdAlphaMax);
+        s.osd.infoBgColor = shareClampU8(s.osd.infoBgColor, 0u, main::kInfoBgColorCount - 1u);
+        s.osd.infoBgAlpha = shareClampU8(s.osd.infoBgAlpha, 0u, main::kInfoAlphaCount - 1u);
+        s.osd.timingMeter = shareClampU8(s.osd.timingMeter, 0u, main::kTimingMeterCount - 1u);
+
+        s.cpu.percent = shareClampU16(s.cpu.percent, 999u);
+        s.cpu.lockPercent = shareClampU8(s.cpu.lockPercent, 0u, 1u);
+        cpu::CpuOptions& o = s.cpu.options;
+        u8 maxGround = cpu::actionCount(cpu::kListGround) > 0 ? static_cast<u8>(cpu::actionCount(cpu::kListGround) - 1) : 0u;
+        u8 maxAir = cpu::actionCount(cpu::kListAir) > 0 ? static_cast<u8>(cpu::actionCount(cpu::kListAir) - 1) : 0u;
+        u8 maxShield = cpu::actionCount(cpu::kListShield) > 0 ? static_cast<u8>(cpu::actionCount(cpu::kListShield) - 1) : 0u;
+        o.control = shareClampU8(o.control, 0u, 1u);
+        o.behavior = shareClampU8(o.behavior, 0u, 4u);
+        o.sdiAmount = shareClampU8(o.sdiAmount, 0u, 7u);
+        o.sdiDir = shareClampU8(o.sdiDir, 0u, 7u);
+        o.counterGround = shareClampU8(o.counterGround, 0u, maxGround);
+        o.counterAir = shareClampU8(o.counterAir, 0u, maxAir);
+        o.counterShield = shareClampU8(o.counterShield, 0u, maxShield);
+        o.counterDelay = shareClampU8(o.counterDelay, 0u, 30u);
+        o.infiniteShields = shareClampU8(o.infiniteShields, 0u, 2u);
+        o.shieldHealth = shareClampU8(o.shieldHealth, 0u, cpu::kShieldFull);
+        o.intangible = shareClampU8(o.intangible, 0u, 2u);
+        o.tech = shareClampU8(o.tech, 0u, 4u);
+        o.getup = shareClampU8(o.getup, 0u, 4u);
+        o.asdi = shareClampU8(o.asdi, 0u, 6u);
+        o.shieldAngle = shareClampU8(o.shieldAngle, 0u, 4u);
+        o.grabEscape = shareClampU8(o.grabEscape, 0u, 3u);
+        o.grabRelease = shareClampU8(o.grabRelease, 0u, 1u);
+        o.controlledBy = shareClampU8(o.controlledBy, 0u, 4u);
+        o.techSound = shareClampU8(o.techSound, 0u, 1u);
+        o.techTrap = shareClampU8(o.techTrap, 0u, 2u);
+        o.techLockout = shareClampU8(o.techLockout, 0u, 1u);
+        o.missTechWait = shareClampU8(o.missTechWait, 0u, 100u);
+        o.advHit = shareClampU8(o.advHit, 0u, cpu::kAdvancedHits - 1u);
+        o.advLogic = shareClampU8(o.advLogic, 0u, 2u);
+        o.advGround = shareClampU8(o.advGround, 0u, maxGround);
+        o.advAir = shareClampU8(o.advAir, 0u, maxAir);
+        o.advShield = shareClampU8(o.advShield, 0u, maxShield);
+        o.advDelayGround = shareClampU8(o.advDelayGround, 0u, 30u);
+        o.advDelayAir = shareClampU8(o.advDelayAir, 0u, 30u);
+        o.advDelayShield = shareClampU8(o.advDelayShield, 0u, 30u);
+        o.recovery = shareClampU8(o.recovery, 0u, cpu::kRecoveryCount - 1u);
+        o.ledgeOption = shareClampU8(o.ledgeOption, 0u, cpu::kLedgeOptionCount - 1u);
+        o.clatterEscape = shareClampU8(o.clatterEscape, 0u, 3u);
+        o.adaptiveMode = shareClampU8(o.adaptiveMode, 0u, cpu::kAdaptiveModeCount - 1u);
+        o.dualStickSdi = shareClampU8(o.dualStickSdi, 0u, 1u);
+        o.autoLCancel = shareClampU8(o.autoLCancel, 0u, 1u);
+        o.shfflTiming = shareClampU8(o.shfflTiming, 0u, cpu::kShfflTimingCount - 1u);
+        o.multiReversal = shareClampU8(o.multiReversal, 0u, 1u);
+        for (int tr = 0; tr < cpu::kRevTriggerCount; tr++)
+        {
+            o.revSlot2Delay[tr] = shareClampU8(o.revSlot2Delay[tr], 0u, 30u);
+            o.revSlot2Weight[tr] = shareClampU8(o.revSlot2Weight[tr], 0u, 100u);
+        }
+        o.techTrackerOsd = shareClampU8(o.techTrackerOsd, 0u, 1u);
+
+        s.recording.randomPercent[0] = shareClampU8(s.recording.randomPercent[0], 0u, 99u);
+        s.recording.randomPercent[1] = shareClampU8(s.recording.randomPercent[1], 0u, 99u);
+        s.recording.hmnMode = shareClampU8(s.recording.hmnMode, 0u, 3u);
+        s.recording.hmnSlot = shareClampU8(s.recording.hmnSlot, 0u, 12u);
+        s.recording.cpuMode = shareClampU8(s.recording.cpuMode, 0u, 4u);
+        s.recording.cpuSlot = shareClampU8(s.recording.cpuSlot, 0u, 12u);
+        s.recording.mirrored = shareClampU8(s.recording.mirrored, 0u, 2u);
+        s.recording.cpuCounter = shareClampU8(s.recording.cpuCounter, 0u, 4u);
+        s.recording.loop = shareClampU8(s.recording.loop, 0u, 1u);
+        s.recording.autoRestore = shareClampU8(s.recording.autoRestore, 0u, 2u);
+        s.recording.startPaused = shareClampU8(s.recording.startPaused, 0u, 1u);
+        s.recording.takeover = shareClampU8(s.recording.takeover, 0u, 2u);
+        s.recording.manageSide = shareClampU8(s.recording.manageSide, 0u, 1u);
+        s.recording.manageSlot = shareClampU8(s.recording.manageSlot, 0u, 11u);
+        s.recording.manageCopyTo = shareClampU8(s.recording.manageCopyTo, 0u, 11u);
+
+        s.techInvis.delay = shareClampU8(s.techInvis.delay, 0u, 15u);
+        s.characterRng.peachTurnip = shareClampU8(s.characterRng.peachTurnip, 0u, main::kPeachTurnipCount - 1u);
+        s.characterRng.peachSmash = shareClampU8(s.characterRng.peachSmash, 0u, main::kPeachSmashCount - 1u);
+        s.characterRng.gnwHammer = shareClampU8(s.characterRng.gnwHammer, 0u, main::kGnwHammerCount - 1u);
+        s.characterRng.luigiMisfire = shareClampU8(s.characterRng.luigiMisfire, 0u, main::kLuigiMisfireCount - 1u);
+
+        s.comboTrainer.enabled = shareClampU8(s.comboTrainer.enabled, 0u, 1u);
+        s.comboTrainer.fixPosition = shareClampU8(s.comboTrainer.fixPosition, 0u, 1u);
+        s.comboTrainer.randomizePosition = shareClampU8(s.comboTrainer.randomizePosition, 0u, 1u);
+        s.comboTrainer.randOnGround = shareClampU8(s.comboTrainer.randOnGround, 0u, 1u);
+        s.comboTrainer.randomizeDamage = shareClampU8(s.comboTrainer.randomizeDamage, 0u, 1u);
+        s.comboTrainer.recoveryTrainer = shareClampU8(s.comboTrainer.recoveryTrainer, 0u, 1u);
+        if (s.comboTrainer.comboTimerAdjustment < -60)
+        {
+            s.comboTrainer.comboTimerAdjustment = -60;
+        }
+        else if (s.comboTrainer.comboTimerAdjustment > 60)
+        {
+            s.comboTrainer.comboTimerAdjustment = 60;
+        }
+        s.comboTrainer.fixedDamage = shareClampU16(s.comboTrainer.fixedDamage, 999u);
+
+        main::FighterMechanicsSettings& fm = s.fighterMechanics;
+        fm.peachFloat = shareClampU8(fm.peachFloat, 0u, main::kMechToggleCount - 1u);
+        fm.gnwBucket = shareClampU8(fm.gnwBucket, 0u, main::kGnwBucketCount - 1u);
+        fm.samusCharge = shareClampU8(fm.samusCharge, 0u, main::kCharge3Count - 1u);
+        fm.samusBeam = shareClampU8(fm.samusBeam, 0u, main::kSamusBeamCount - 1u);
+        fm.samusAirBombs = shareClampU8(fm.samusAirBombs, 0u, main::kMechToggleCount - 1u);
+        fm.mewtwoShadowBall = shareClampU8(fm.mewtwoShadowBall, 0u, main::kCharge3Count - 1u);
+        fm.mewtwoHover = shareClampU8(fm.mewtwoHover, 0u, main::kMechToggleCount - 1u);
+        fm.lucarioAura = shareClampU8(fm.lucarioAura, 0u, main::kLucarioAuraCount - 1u);
+        fm.lucarioSphere = shareClampU8(fm.lucarioSphere, 0u, main::kCharge2Count - 1u);
+        fm.warioWaft = shareClampU8(fm.warioWaft, 0u, main::kCharge3Count - 1u);
+        fm.dkPunch = shareClampU8(fm.dkPunch, 0u, main::kCharge2Count - 1u);
+        fm.ivysaurSolarbeam = shareClampU8(fm.ivysaurSolarbeam, 0u, main::kCharge3Count - 1u);
+        fm.robAirBoosts = shareClampU8(fm.robAirBoosts, 0u, main::kMechToggleCount - 1u);
+        fm.robGyro = shareClampU8(fm.robGyro, 0u, main::kCharge2Count - 1u);
+        fm.robBeam = shareClampU8(fm.robBeam, 0u, main::kRobBeamCount - 1u);
+        fm.lucasOffenseUp = shareClampU8(fm.lucasOffenseUp, 0u, main::kLucasOffenseCount - 1u);
+        fm.squirtleWaterGun = shareClampU8(fm.squirtleWaterGun, 0u, main::kCharge2Count - 1u);
+        fm.sheikNeedles = shareClampU8(fm.sheikNeedles, 0u, main::kSheikNeedlesCount - 1u);
+        fm.dededeWaddle = shareClampU8(fm.dededeWaddle, 0u, main::kDededeWaddleCount - 1u);
+        fm.snakeTranq = shareClampU8(fm.snakeTranq, 0u, main::kMechToggleCount - 1u);
+        fm.snakeCypher = shareClampU8(fm.snakeCypher, 0u, main::kMechToggleCount - 1u);
+        fm.ganonFloat = shareClampU8(fm.ganonFloat, 0u, main::kMechToggleCount - 1u);
+        fm.nanaThrow = shareClampU8(fm.nanaThrow, 0u, main::kNanaThrowCount - 1u);
+        fm.olimarPikmin = shareClampU8(fm.olimarPikmin, 0u, main::kOlimarPikminCount - 1u);
+        fm.olimarMaturity = shareClampU8(fm.olimarMaturity, 0u, main::kOlimarMaturityCount - 1u);
+
+        for (int h = 0; h < cpu::kAdvancedHits; h++)
+        {
+            s.cpuTables.hits[h].logic = shareClampU8(s.cpuTables.hits[h].logic, 0u, 2u);
+            s.cpuTables.hits[h].action[0] = shareClampU8(s.cpuTables.hits[h].action[0], 0u, maxGround);
+            s.cpuTables.hits[h].action[1] = shareClampU8(s.cpuTables.hits[h].action[1], 0u, maxAir);
+            s.cpuTables.hits[h].action[2] = shareClampU8(s.cpuTables.hits[h].action[2], 0u, maxShield);
+            for (int k = 0; k < 3; k++)
+            {
+                s.cpuTables.hits[h].delay[k] = shareClampU8(s.cpuTables.hits[h].delay[k], 0u, 30u);
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // Decodes wire text, verifies header, CRC-16, RLE stream, and every area frame.
-    inline ShareCodeResult shareDecodeAndVerify(const char* code, u8 rawOut[kShareMaxRaw], ShareCodeInfo& info)
+    inline ShareCodeResult shareDecodeAndVerify(const char* code, ShareCodeScratch& scratch, ShareCodeInfo& info)
     {
         memset(&info, 0, sizeof(info));
         if (code == NULL)
         {
             return kShareErrNull;
         }
-        u8 wire[kShareMaxWire];
+        u8* wire = scratch.wire;
+        u8* rawOut = scratch.raw;
         u32 wireLen = 0u;
         ShareCodeResult dr = shareBase32Decode(code, wire, kShareMaxWire, wireLen);
         if (dr != kShareOk)
@@ -455,8 +755,9 @@ namespace storage {
     }
 
     // Encodes the selected areas (`areaMask & kAllAreas`) from `settings` into `outCode`.
+    // Multi-byte Settings fields are canonicalized to big-endian on the wire.
     inline ShareCodeResult encodeShareCode(const main::Settings& settings, u32 areaMask, char* outCode, u32 outCap,
-                                           ShareCodeStats* stats = NULL)
+                                           ShareCodeScratch& scratch, ShareCodeStats* stats = NULL)
     {
         if (stats != NULL)
         {
@@ -473,7 +774,7 @@ namespace storage {
         }
 
         const u8* src = reinterpret_cast<const u8*>(&settings);
-        u8 raw[kShareMaxRaw];
+        u8* raw = scratch.raw;
         u32 rawLen = 0u;
         u32 encodedMask = 0u;
         for (int id = 1; id <= kAreaLast; id++)
@@ -500,6 +801,7 @@ namespace storage {
             raw[rawLen++] = gen;
             raw[rawLen++] = static_cast<u8>(used);
             memcpy(raw + rawLen, src + offset, used);
+            shareSwapAreaEndianIfLE(static_cast<u8>(id), raw + rawLen, used);
             rawLen += used;
             encodedMask |= bit;
         }
@@ -508,7 +810,7 @@ namespace storage {
             return kShareErrEmptyMask;
         }
 
-        u8 rle[kShareMaxRaw];
+        u8* rle = scratch.rle;
         u32 rleLen = shareZeroRleEncode(raw, rawLen, rle, kShareMaxRaw);
         bool useRle = (rleLen > 0u && rleLen < rawLen);
         const u8* pay = useRle ? rle : raw;
@@ -519,7 +821,7 @@ namespace storage {
         {
             return kShareErrBufTooSmall;
         }
-        u8 wire[kShareMaxWire];
+        u8* wire = scratch.wire;
         wire[0] = kShareMagic;
         wire[1] = static_cast<u8>(kShareVersion | (useRle ? kShareFlagRle : 0u));
         shareWriteBe32(wire + 2u, encodedMask);
@@ -544,29 +846,29 @@ namespace storage {
     }
 
     // Validates a share code and returns its header metadata without mutating Settings.
-    inline ShareCodeResult inspectShareCode(const char* code, ShareCodeInfo& outInfo)
+    inline ShareCodeResult inspectShareCode(const char* code, ShareCodeInfo& outInfo, ShareCodeScratch& scratch)
     {
-        u8 raw[kShareMaxRaw];
-        return shareDecodeAndVerify(code, raw, outInfo);
+        return shareDecodeAndVerify(code, scratch, outInfo);
     }
 
     // Atomically validates and applies only the areas in `allowedMask` to `settings`.
     // Excluded areas and areas with mismatched generations are left untouched.
-    // On success, sanitizes `settings` via main::sanitizeSettings().
+    // On success, clamps all menu-bound fields and sanitizes via main::sanitizeSettings().
     inline ShareCodeResult applyShareCode(const char* code, main::Settings& settings, u32 allowedMask,
-                                          ShareCodeStats* stats = NULL, const main::Settings* areaDefaults = NULL)
+                                          ShareCodeScratch& scratch, ShareCodeStats* stats = NULL,
+                                          const main::Settings* areaDefaults = NULL)
     {
         if (stats != NULL)
         {
             memset(stats, 0, sizeof(*stats));
         }
-        u8 raw[kShareMaxRaw];
         ShareCodeInfo info;
-        ShareCodeResult vr = shareDecodeAndVerify(code, raw, info);
+        ShareCodeResult vr = shareDecodeAndVerify(code, scratch, info);
         if (vr != kShareOk)
         {
             return vr;
         }
+        const u8* raw = scratch.raw;
 
         u8* dst = reinterpret_cast<u8*>(&settings);
         const u8* defBytes = areaDefaults != NULL ? reinterpret_cast<const u8*>(areaDefaults) : NULL;
@@ -606,6 +908,7 @@ namespace storage {
             }
             u16 copyLen = static_cast<u16>(len) < curUsed ? static_cast<u16>(len) : curUsed;
             memcpy(dst + offset, data, copyLen);
+            shareSwapAreaEndianIfLE(id, dst + offset, copyLen);
             if (static_cast<u16>(len) < curUsed)
             {
                 u16 tail = static_cast<u16>(curUsed - len);
@@ -624,6 +927,7 @@ namespace storage {
 
         if (appliedMask != 0u)
         {
+            shareClampMenuSettings(settings);
             main::sanitizeSettings(settings);
         }
         if (stats != NULL)
