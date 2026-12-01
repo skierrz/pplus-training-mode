@@ -27,8 +27,16 @@ namespace savestate {
     // Lab menu / Combo Lab actions: carried out the next time the match runs unpaused.
     void requestSave();
     void requestLoad();
-    // True when a user-saved quick savestate (D-pad Right / Save State) is valid.
+    // True when a user-saved quick savestate (D-pad Right / Save State) is valid
+    // in the currently selected quick slot.
     bool hasQuickState();
+    // Multi-slot bank control (default selected slot = 0 on attach/resetForSwap;
+    // D-pad Left/Right, requestSave(), requestLoad(), hasQuickState(), and
+    // g_stateText operate on the currently selected slot).
+    bool selectSlot(int slot);
+    int selectedSlot();
+    int slotCount();
+    bool slotHasState(int slot);
     // D-pad bits currently bound to Load State / Save State (0 when menu/drill active).
     u32 boundBits();
     // Inactive opt-in seam for curated modes that disallow quick savestate

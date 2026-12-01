@@ -22,6 +22,7 @@
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
 #include "main/record/record.h"
+#include "main/savestate/snapshot.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -1247,7 +1248,7 @@ namespace cpu {
     };
     struct OptionsHeap {
         Brain brains[kMaxSlots];
-        Saved saved[2];
+        Saved saved[savestate::kSlotCount];
         OptionsAux aux;
     };
     static OptionsHeap* s_heap = NULL;
@@ -1273,11 +1274,11 @@ namespace cpu {
 
     void optionsSaved(int which)
     {
-        if (s_brains == NULL || s_saved == NULL)
+        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
         {
             return;
         }
-        Saved& c = s_saved[which & 1];
+        Saved& c = s_saved[which];
         for (int i = 0; i < kMaxSlots; i++)
         {
             copyBrainState(c.brains[i], s_brains[i]);
@@ -1306,11 +1307,11 @@ namespace cpu {
 
     void optionsLoaded(int which)
     {
-        if (s_brains == NULL || s_saved == NULL)
+        if (s_brains == NULL || s_saved == NULL || which < 0 || which >= savestate::kSlotCount)
         {
             return;
         }
-        const Saved& c = s_saved[which & 1];
+        const Saved& c = s_saved[which];
         const s32 delta = nextStepFrame() - c.savedFrame;
         s_rng = c.rng;
         s_moving = c.moving;
@@ -1453,8 +1454,10 @@ namespace cpu {
                 for (int i = 0; i < kMaxSlots; i++)
                 {
                     new (&s_heap->brains[i]) Brain;
-                    new (&s_heap->saved[0].brains[i]) Brain;
-                    new (&s_heap->saved[1].brains[i]) Brain;
+                    for (int s = 0; s < savestate::kSlotCount; s++)
+                    {
+                        new (&s_heap->saved[s].brains[i]) Brain;
+                    }
                 }
                 s_brains = s_heap->brains;
                 s_saved = s_heap->saved;
@@ -1492,8 +1495,10 @@ namespace cpu {
 #endif
         s_rng = game::frameCounter() | 1;
         advancedAttach();
-        optionsSaved(0);
-        optionsSaved(1);
+        for (int s = 0; s < savestate::kSlotCount; s++)
+        {
+            optionsSaved(s);
+        }
     }
 
     void optionsDetach()
