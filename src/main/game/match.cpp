@@ -5,6 +5,7 @@
 #include <if/if_mngr.h>
 #include <types.h>
 
+#include "main/game/freeze.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 
@@ -71,6 +72,10 @@ namespace game {
         {
             const void* info = reinterpret_cast<const void*>(wordAt(scene, kSceneInfoOperator));
             state.paused = isRam(info) && byteAt(info, kTrainingInfoMenuOpen) != 0;
+        }
+        else
+        {
+            state.paused = heldByOthers() || otherStopBits() != 0u;
         }
         return state;
     }

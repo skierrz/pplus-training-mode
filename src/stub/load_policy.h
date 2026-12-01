@@ -18,6 +18,10 @@ namespace policy {
         bool onlyIfEmpty;
     };
 
+    // True when P+ Netplay GCT/vsync markers are active (0x80550000 "NET*"
+    // or 0x80023B88 == nop). Used to keep Netplay at zero patched instructions.
+    bool isNetplay();
+
     // Asked just before `scene` starts. Fills `out` with the modules to load
     // for it, in load order, and returns how many. A module after the first
     // may be linked against the ones before it, so the loader stops at the

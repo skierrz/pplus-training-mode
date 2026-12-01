@@ -8,6 +8,7 @@
 #include "shared/version.h"
 #include "stub/boot_target.h"
 #include "stub/input_hook.h"
+#include "stub/load_policy.h"
 #include "stub/loader.h"
 #include "stub/pad_hooks.h"
 #include "stub/plugin.h"
@@ -29,6 +30,11 @@ namespace stub {
 
     const Syringe::PluginMeta* init(CoreApi* api)
     {
+        if (policy::isNetplay())
+        {
+            TM_LOG("v" TM_VERSION " netplay detected; plugin disabled\n");
+            return &META;
+        }
         TM_LOG("v" TM_VERSION " loaded\n");
         game::logHeap(Heaps::Syringe);
         installRenderHook(api);
