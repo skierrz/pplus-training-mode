@@ -1438,12 +1438,13 @@ namespace record {
     static void onQuickLoaded(int slot)
     {
         clearFaAnchor(false);
+        s_rewind = kRewindNone;
+        s_restorePending = false;
         if (!positionsSaved() || slot < 0 || slot >= savestate::kMaxQuickSlots)
         {
             return;
         }
         const QuickMark& qm = s_quick[slot];
-        s_rewind = kRewindNone;
         s_stepRan = false;
         s_sidesRan = 0;
         if (qm.valid && qm.gen == s_gen)
@@ -1575,6 +1576,7 @@ namespace record {
             {
                 s_faAnchorPending = false;
                 s_faAnchor = true;
+                startDamages(false);
                 s_t = 0;
                 s_looped = false;
                 s_stepRan = false;
@@ -1858,7 +1860,7 @@ namespace record {
         }
         else if (s_faAnchorPending && !positionsSaved())
         {
-            savestate::requestRecordingSave(false);
+            savestate::requestRecordingSave(false, false);
         }
         else if (s_restorePending && (s_exact || (s_faAnchor && !positionsSaved())))
         {
@@ -2357,7 +2359,12 @@ namespace record {
     {
         if (!on)
         {
+            bool hadFa = s_faAnchor || s_faAnchorPending;
             clearFaAnchor(true);
+            if (hadFa && !positionsSaved())
+            {
+                savestate::dropRecordingState();
+            }
             return;
         }
         if (!positionsSaved() && settings().controls.decrementButton != main::kDecrementNone
@@ -2373,6 +2380,7 @@ namespace record {
     {
         if (s_faAnchor && !positionsSaved())
         {
+            startDamages(true);
             s_t = 0;
             s_stepRan = false;
             s_sidesRan = 0;

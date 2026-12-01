@@ -81,7 +81,11 @@ namespace game {
         {
             return kActivationLineDefault + kLineValueOffset;
         }
-        for (u32 addr = kScanStart; addr + kLineSize <= kScanEnd; addr += 4)
+        u32 root = wordAt(reinterpret_cast<const void*>(kCodeMenuBase), kCodeMenuRootOffset);
+        u32 scanStart = ((root & 3u) == 0u && root >= addrs::pplus::kCodeMenuRootMin && root < kScanEnd)
+                            ? root
+                            : static_cast<u32>(kScanStart);
+        for (u32 addr = scanStart; addr + kLineSize <= kScanEnd; addr += 4)
         {
             if (isActivationLine(addr))
             {

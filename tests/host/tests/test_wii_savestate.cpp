@@ -94,8 +94,9 @@ namespace savestate {
     void probeReset() { memset(&g_probe, 0, sizeof(g_probe)); }
     void heldPads(gfPadStatus*) {}
     bool layoutKnown() { return true; }
-    Result capture(int which, u32 loopPass)
+    Result capture(int which, u32 loopPass, bool allowEvict)
     {
+        (void)allowEvict;
         s_ss.captures++;
         s_ss.lastCapturedSlot = which;
         s_ss.buffersHeld = true;

@@ -1509,8 +1509,10 @@ namespace savestate {
             c.exclusiveHeap = true;
             c.exclSlot = kNoExclSlot;
         }
-        // Upfront Tier-1 zero-side-effect spare heaps (ItemExtraResource + StockResource 0x3D).
-        // PokemonResource and FighterTechqniq tail are harvested lazily only if the bank fills.
+        // Upfront Tier-1 zero-side-effect spare heaps: ItemExtraResource (0x24,
+        // used only for Subspace/Classic trophy/sticker/CD drops) and StockResource
+        // (0x3D free tail). PokemonResource (0x26) and FighterTechqniq (0x1F) are
+        // left untouched for Pokemon restores and Recording slots.
         harvestOptionalRange(2, 4);
         u32 cap = totalBankCapacity();
         for (u32 k = 0; k < kSlotCount; k++)
@@ -1707,7 +1709,16 @@ namespace savestate {
                 while (srcPos + kRecordHeader <= slot.hi[srcC])
                 {
                     const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
+                    u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
+                    if (head->storedLen > avail || head->storedLen > 0x7FFFFFF0u)
+                    {
+                        return false;
+                    }
                     u32 recTotal = kRecordHeader + ((head->storedLen + 7u) & ~7u);
+                    if (recTotal > slot.hi[srcC] - srcPos)
+                    {
+                        return false;
+                    }
                     while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
                     {
                         dstC++;
@@ -1722,7 +1733,8 @@ namespace savestate {
                         newLo[dstC] = dstPos;
                         started = true;
                     }
-                    if (srcC == slot.tailChunk && srcPos == slot.tailPos)
+                    if (newTailChunk == kMaxChunks
+                        && (srcC > slot.tailChunk || (srcC == slot.tailChunk && srcPos >= slot.tailPos)))
                     {
                         newTailChunk = dstC;
                         newTailPos = dstPos;
@@ -1760,7 +1772,8 @@ namespace savestate {
         return true;
     }
 
-    static bool placeAndWrite(int which, bool legacy, Writer& w, bool& walked, u32* layout, u32* archives)
+    static bool placeAndWrite(int which, bool legacy, bool allowEvict, Writer& w, bool& walked, u32* layout,
+                              u32* archives)
     {
         Slot& slot = s_net->slot[which];
         u32 endChunk = s_chunkCount - 1;
@@ -1843,7 +1856,7 @@ namespace savestate {
                            legacy ? NULL : archives);
             }
         }
-        if (!ok && walked && which == kSlotRecording)
+        if (!ok && walked && which == kSlotRecording && allowEvict)
         {
             // Evict quick slots one by one (oldest non-0 slot first, slot 0 last)
             // until the recording's start state fits cleanly.
@@ -2004,7 +2017,7 @@ namespace savestate {
     // Places slot `which` into the largest free gap (compacting if fragmented);
     // recording capture may evict quick slots if room is tight, while quick
     // captures never evict recording or other user-saved quick slots.
-    Result capture(int which, u32 loopPass)
+    Result capture(int which, u32 loopPass, bool allowEvict)
     {
         TM_PERF_SCOPE(kSaveCapture);
         if (which < 0 || which >= kSlotCount)
@@ -2051,7 +2064,7 @@ namespace savestate {
         u32 t0 = OSGetTick();
         {
             TM_PERF_SCOPE(kSaveWrite);
-            ok = placeAndWrite(which, legacy, w, walked, &layout, &archives);
+            ok = placeAndWrite(which, legacy, allowEvict, w, walked, &layout, &archives);
         }
         u32 t1 = OSGetTick();
         if (!walked)

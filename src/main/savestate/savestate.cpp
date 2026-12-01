@@ -108,6 +108,7 @@ namespace savestate {
     static int s_menuRequest = kNone;
     static int s_recRequest = kNone;
     static bool s_recFeedback = false;
+    static bool s_recAllowEvict = true;
     static int s_feedback = kQuiet; // of the save or load running now
     static Listener s_listener = NULL;
     static u32 s_saves = 0;
@@ -425,7 +426,8 @@ namespace savestate {
         bool isRec = (slot == kSlotRecording);
         lab::savestateCopying();
         game::trackerSuspend();
-        Result r = capture(slot, s_loop);
+        bool allowEvict = !isRec || s_recAllowEvict;
+        Result r = capture(slot, s_loop, allowEvict);
         game::trackerResume(false);
         if (r != kOk)
         {
@@ -732,7 +734,7 @@ namespace savestate {
     static void giveUpForMoreFighters(const game::MatchState& m)
     {
         if (holdingBuffers() && m.running
-            && (trainingCpus() > 1 || (game::isRam(g_ftManager) && g_ftManager->getEntryCount() > 2)))
+            && ((m.training && trainingCpus() > 1) || (game::isRam(g_ftManager) && g_ftManager->getEntryCount() > 2)))
         {
             // read before release() clears it
             bool hadRecording = recordingStateValid();
@@ -827,7 +829,7 @@ namespace savestate {
                 runRecording(m);
                 stalled = true;
             }
-            if (!s_autoDone && request == kNone && s_menuRequest == kNone)
+            if (m.training && !s_autoDone && request == kNone && s_menuRequest == kNone)
             {
                 autoSave(m);
                 stalled |= s_autoDone;
@@ -879,7 +881,7 @@ namespace savestate {
             return;
         }
         game::MatchState m = game::matchState();
-        if (m.running && m.training && !m.paused)
+        if (m.running && (m.training || game::replayActive()) && !m.paused)
         {
             hide(pads, boundBits(), m);
         }
@@ -925,7 +927,7 @@ namespace savestate {
             return;
         }
         game::MatchState m = game::matchState();
-        if (!m.running || !m.training || m.paused)
+        if (!m.running || (!m.training && !game::replayActive()) || m.paused)
         {
             return;
         }
@@ -1014,10 +1016,11 @@ namespace savestate {
         s_listener = listener;
     }
 
-    void requestRecordingSave(bool feedback)
+    void requestRecordingSave(bool feedback, bool allowEvict)
     {
         s_recRequest = kSave;
         s_recFeedback = feedback;
+        s_recAllowEvict = allowEvict;
     }
 
     void requestRecordingLoad(bool feedback)
