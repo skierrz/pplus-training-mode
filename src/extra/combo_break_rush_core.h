@@ -360,6 +360,50 @@ namespace extra {
         return (dx * dx + dy * dy) <= (sumR * sumR);
     }
 
+    // Computes platform eligibility and vertical spawn ceiling for Break the Targets!,
+    // keeping open-floor airspace capped at floorY + 46 while allowing accessible
+    // stage platforms (e.g. Battlefield 54.4, Dream Land 51.4, Yoshi's 42.0, FoD 42.75)
+    // to spawn targets 7.5..14.5 units above them well below the top blastzone.
+    inline float rushSpawnPlatLimitY(const StageGeometry& g)
+    {
+        float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
+        float minY = floorY + 12.0f;
+        float blastCeil = g.blast.valid ? g.blast.top - 32.0f : floorY + 96.0f;
+        if (blastCeil < minY + 10.0f) blastCeil = minY + 10.0f;
+        float platLimitY = floorY + 72.0f;
+        if (blastCeil - 16.0f < platLimitY) platLimitY = blastCeil - 16.0f;
+        return platLimitY;
+    }
+
+    inline bool rushPlatformEligible(const StageGeometry& g, const StagePlatform& p, float platLimitY)
+    {
+        float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
+        return p.valid && p.rightX > p.leftX + 4.0f && p.y >= floorY - 4.0f && p.y <= platLimitY;
+    }
+
+    inline float rushSpawnMaxY(const StageGeometry& g)
+    {
+        float floorY = g.floor.valid ? g.floor.centerY : 0.0f;
+        float minY = floorY + 12.0f;
+        float blastCeil = g.blast.valid ? g.blast.top - 32.0f : floorY + 96.0f;
+        if (blastCeil < minY + 10.0f) blastCeil = minY + 10.0f;
+        float maxY = floorY + 46.0f;
+        if (maxY > blastCeil) maxY = blastCeil;
+        float platLimitY = rushSpawnPlatLimitY(g);
+        int lim = g.platformCount > kMaxStagePlatforms ? kMaxStagePlatforms : g.platformCount;
+        for (int i = 0; i < lim; i++)
+        {
+            if (rushPlatformEligible(g, g.platforms[i], platLimitY))
+            {
+                float platTop = g.platforms[i].y + 14.5f;
+                if (platTop > maxY) maxY = platTop;
+            }
+        }
+        if (maxY > blastCeil) maxY = blastCeil;
+        if (maxY < minY + 10.0f) maxY = minY + 10.0f;
+        return maxY;
+    }
+
     // Spawns one target inside reachable live StageGeometry airspace/platform arcs.
     TM_RUSH_CORE_FN bool rushSpawnOne(ComboBreakState& st, int slot, const StageGeometry& g, float fighterX,
                                       float fighterY)
@@ -379,19 +423,17 @@ namespace extra {
             if (g.blast.right - 28.0f < safeR) safeR = g.blast.right - 28.0f;
         }
         if (safeR <= safeL + 8.0f) { safeL = floorL; safeR = floorR; }
-        // Keep vertical target airspace comfortably between bottom % portraits and top HUD plate.
+        // Keep vertical target airspace comfortably between bottom % portraits and top blastzone.
         float minY = floorY + 12.0f;
-        float maxY = floorY + 46.0f;
-        if (g.blast.valid && g.blast.top - 32.0f < maxY) maxY = g.blast.top - 32.0f;
-        if (maxY < minY + 10.0f) maxY = minY + 10.0f;
+        float platLimitY = rushSpawnPlatLimitY(g);
+        float maxY = rushSpawnMaxY(g);
 
         int lim = g.platformCount > kMaxStagePlatforms ? kMaxStagePlatforms : g.platformCount;
         int eligPlats[kMaxStagePlatforms];
         int eligCount = 0;
         for (int i = 0; i < lim; i++)
         {
-            if (g.platforms[i].valid && g.platforms[i].rightX > g.platforms[i].leftX + 4.0f
-                && g.platforms[i].y <= maxY - 8.5f)
+            if (rushPlatformEligible(g, g.platforms[i], platLimitY))
             {
                 eligPlats[eligCount++] = i;
             }
