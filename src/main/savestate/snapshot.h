@@ -41,28 +41,58 @@ namespace savestate {
 #endif
     };
 
-    // Two slots share the buffers: the quick state (D-pad, Save State) and
-    // the recording's start state (Save Positions); capture() places them.
-    enum { kSlotQuick = 0, kSlotRecording = 1, kSlotCount = 2 };
+    // Up to 4 quick slots share the harvested MEM2 bank alongside the
+    // recording's start state (Save Positions) in slot 4; capture() packs
+    // variable-size compressed snapshots and compacts on demand.
+    enum {
+        kMaxQuickSlots = 4,
+        kSlotQuick = 0,
+        kSlotRecording = kMaxQuickSlots,
+        kSlotCount = kMaxQuickSlots + 1
+    };
 
-    // Takes the slot buffers if they are not held yet (only from heaps with
-    // no block in them) and copies the region set into slot `which`.
+    // Takes the slot buffers if they are not held yet (mandatory primary heaps
+    // plus opportunistic Tier-1 spare heaps) and copies the region set into `which`.
     Result capture(int which, u32 loopPass);
     // Checks the slot against the running match and copies it back;
     // `beforeCopy` runs once every check has passed, before memory changes.
     Result restore(int which, void (*beforeCopy)());
     void invalidate(int which);
-    // True if the last capture of the recording's state dropped the quick state.
+    // True if the last capture of the recording's state dropped any quick slot.
     bool droppedOther();
+    // Bitmask (bits 0..kMaxQuickSlots-1) of quick slots evicted on the last capture.
+    u8 droppedQuickMask();
     // Frees the slot buffers (match end, or the fighters' heaps are needed).
     void release();
     bool holdingBuffers();
 
     const SlotInfo& slotInfo(int which);
+    // Live or read-only probed MEM2 bank metrics for dynamic quick-slot clamping.
+    u32 bankCapacityBytes();
+    u32 probeEligibleBankBytes();
+    u32 dataBaselineBytes();
+    u32 maxObservedSlotBytes();
+
+    inline int computeSlotCount(u32 totalBankBytes, u32 baseBytes, u32 maxObservedBytes)
+    {
+        enum { kDefaultEstBytes = 2621440u }; // 2.50 MiB conservative estimate
+        if (totalBankBytes < kDefaultEstBytes)
+        {
+            return 0;
+        }
+        u32 usable = totalBankBytes > baseBytes ? (totalBankBytes - baseBytes) : 0u;
+        u32 est = maxObservedBytes > kDefaultEstBytes ? maxObservedBytes : kDefaultEstBytes;
+        int n = static_cast<int>(usable / est);
+        if (n > kMaxQuickSlots)
+        {
+            n = kMaxQuickSlots;
+        }
+        return n < 0 ? 0 : n;
+    }
 
     // Buffers of ours inside heaps of the set (e.g. recorded inputs): never
     // copied, so a load leaves them as they are. Slot 0 is setOwnExclusion().
-    enum { kMaxOwnExclusions = 4 };
+    enum { kMaxOwnExclusions = 8 };
     void setOwnExclusion(u32 addr, u32 len);
     void setOwnExclusionAt(u32 index, u32 addr, u32 len);
     const char* resultText(Result r);

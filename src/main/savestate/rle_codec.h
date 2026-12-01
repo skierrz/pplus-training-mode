@@ -111,6 +111,11 @@ namespace savestate {
                     }
                     const u32* p = src + i + run;
                     const u32* e = p + step;
+                    const u32* e4 = p + (step & ~3u);
+                    while (p < e4 && (p[0] | p[1] | p[2] | p[3]) == 0u)
+                    {
+                        p += 4;
+                    }
                     while (p < e && *p == 0u)
                     {
                         p++;
@@ -197,23 +202,41 @@ namespace savestate {
                 }
                 u32 k = i + lit;
                 u32 kEnd = k + step;
+                u32 safeEnd = (totalWords >= 2u && kEnd > totalWords - 2u) ? (totalWords - 2u) : kEnd;
                 u32* outP = dst + outPos;
-                while (k < kEnd)
+                const u32* sp = src + k;
+                const u32* spSafe = src + safeEnd;
+                while (sp < spSafe)
                 {
-                    u32 wk = src[k];
-                    if (wk == 0u)
-                    {
-                        if (k + 1u < totalWords && src[k + 1u] == 0u)
-                        {
-                            break;
-                        }
-                    }
-                    else if (k + 2u < totalWords && src[k + 1u] == wk && src[k + 2u] == wk)
+                    u32 w0 = sp[0];
+                    u32 w1 = sp[1];
+                    if (w0 == w1 && (w0 == 0u || sp[2] == w0))
                     {
                         break;
                     }
-                    *outP++ = wk;
-                    k++;
+                    *outP++ = w0;
+                    sp++;
+                }
+                k = static_cast<u32>(sp - src);
+                if (sp == spSafe)
+                {
+                    while (k < kEnd)
+                    {
+                        u32 wk = src[k];
+                        if (wk == 0u)
+                        {
+                            if (k + 1u < totalWords && src[k + 1u] == 0u)
+                            {
+                                break;
+                            }
+                        }
+                        else if (k + 2u < totalWords && src[k + 1u] == wk && src[k + 2u] == wk)
+                        {
+                            break;
+                        }
+                        *outP++ = wk;
+                        k++;
+                    }
                 }
                 u32 got = k - (i + lit);
                 outPos += got;
@@ -269,6 +292,12 @@ namespace savestate {
                     const u32* ps = src + i + run;
                     const u32* pb = base + i + run;
                     const u32* pe = ps + step;
+                    const u32* pe4 = ps + (step & ~3u);
+                    while (ps < pe4 && ((ps[0] ^ pb[0]) | (ps[1] ^ pb[1]) | (ps[2] ^ pb[2]) | (ps[3] ^ pb[3])) == 0u)
+                    {
+                        ps += 4;
+                        pb += 4;
+                    }
                     while (ps < pe && *ps == *pb)
                     {
                         ps++;

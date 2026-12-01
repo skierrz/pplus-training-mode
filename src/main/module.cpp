@@ -378,8 +378,8 @@ namespace main {
             return;
         }
         storage::detach();
-        record::detach();
         savestate::detach();
+        record::detach();
         cpu::moduleDetach();
         lab::detach();
 #ifdef __MWERKS__

@@ -209,7 +209,15 @@ namespace record {
         bool holding;
         bool recArmed;
     };
-    static QuickMark s_quick;
+    static QuickMark s_quick[savestate::kMaxQuickSlots];
+
+    static void clearQuickMarks()
+    {
+        for (int i = 0; i < savestate::kMaxQuickSlots; i++)
+        {
+            s_quick[i].valid = false;
+        }
+    }
     static bool s_holding = false;
     static bool s_recArmed = false;
     static u8 s_prevStartOnInput = 0;
@@ -1372,35 +1380,36 @@ namespace record {
         }
     }
 
-    static void onQuickLoaded()
+    static void onQuickLoaded(int slot)
     {
-        if (!positionsSaved())
+        if (!positionsSaved() || slot < 0 || slot >= savestate::kMaxQuickSlots)
         {
             return;
         }
+        const QuickMark& qm = s_quick[slot];
         s_rewind = kRewindNone;
         s_stepRan = false;
         s_sidesRan = 0;
-        if (s_quick.valid && s_quick.gen == s_gen)
+        if (qm.valid && qm.gen == s_gen)
         {
             // The match is back where the quick state was taken in this run
             // of the positions: so is the recording. Its log holds this
             // frame's past; the next frame logged drops the rest.
-            s_t = s_quick.t;
+            s_t = qm.t;
 #if TM_TEST_TELEMETRY
             s_test.startFrame = *kGameFrame - s_t;
 #endif
-            s_restoreTimer = s_quick.restoreTimer;
-            s_mirrored = s_quick.mirrored;
-            s_looped = s_quick.looped;
-            s_holding = s_quick.holding;
+            s_restoreTimer = qm.restoreTimer;
+            s_mirrored = qm.mirrored;
+            s_looped = qm.looped;
+            s_holding = qm.holding;
             int curMode[kSides];
             curMode[kHmn] = mode(kHmn);
             curMode[kCpu] = mode(kCpu);
             if (shouldRestoreQuickArmed(settings().recording.startOnFirstInput != 0,
-                                        s_quick.mode[kHmn], curMode[kHmn], s_quick.mode[kCpu], curMode[kCpu]))
+                                        qm.mode[kHmn], curMode[kHmn], qm.mode[kCpu], curMode[kCpu]))
             {
-                setRecArmed(s_quick.recArmed);
+                setRecArmed(qm.recArmed);
             }
             else
             {
@@ -1412,16 +1421,16 @@ namespace record {
             }
             s_detached = false;
             s_restorePending = false;
-            bool otherRun = s_quick.runId != s_runId;
+            bool otherRun = qm.runId != s_runId;
             // Re-roll any Random slot on a quick savestate load.
             for (int side = 0; side < kSides; side++)
             {
                 int cur = curMode[side];
-                bool sameMode = s_quick.mode[side] == cur;
-                s_side[side].cancelled = sameMode ? s_quick.cancelled[side] : false;
-                s_side[side].takenOver = sameMode ? s_quick.takenOver[side] : false;
-                s_side[side].counter = sameMode ? s_quick.counter[side] : false;
-                s_takeAt[side] = sameMode ? s_quick.takeAt[side] : static_cast<u32>(kNoTake);
+                bool sameMode = qm.mode[side] == cur;
+                s_side[side].cancelled = sameMode ? qm.cancelled[side] : false;
+                s_side[side].takenOver = sameMode ? qm.takenOver[side] : false;
+                s_side[side].counter = sameMode ? qm.counter[side] : false;
+                s_takeAt[side] = sameMode ? qm.takeAt[side] : static_cast<u32>(kNoTake);
                 if (side == kCpu && cur == kModePlayback && takeoverTarget() == kTakeCpu
                     && s_side[side].cancelled && !s_side[side].takenOver)
                 {
@@ -1459,9 +1468,9 @@ namespace record {
     {
         if (event == savestate::kEventLoaded)
         {
-            if (slot == savestate::kSlotQuick)
+            if (slot != savestate::kSlotRecording)
             {
-                onQuickLoaded();
+                onQuickLoaded(slot);
             }
             else
             {
@@ -1471,35 +1480,40 @@ namespace record {
             updateTest();
             return;
         }
-        if (slot == savestate::kSlotQuick)
+        if (slot != savestate::kSlotRecording)
         {
-            if (event == savestate::kEventSaved)
+            if (event == savestate::kEventSaved && slot >= 0 && slot < savestate::kMaxQuickSlots)
             {
-                s_quick.valid = true;
-                s_quick.gen = s_gen;
-                s_quick.runId = s_runId;
-                s_quick.t = s_t;
-                s_quick.restoreTimer = s_restoreTimer;
-                s_quick.mirrored = s_mirrored;
-                s_quick.looped = s_looped;
-                s_quick.holding = s_holding;
-                s_quick.recArmed = s_recArmed;
+                QuickMark& qm = s_quick[slot];
+                qm.valid = true;
+                qm.gen = s_gen;
+                qm.runId = s_runId;
+                qm.t = s_t;
+                qm.restoreTimer = s_restoreTimer;
+                qm.mirrored = s_mirrored;
+                qm.looped = s_looped;
+                qm.holding = s_holding;
+                qm.recArmed = s_recArmed;
                 for (int side = 0; side < kSides; side++)
                 {
-                    s_quick.mode[side] = mode(side);
-                    s_quick.cancelled[side] = s_side[side].cancelled;
-                    s_quick.takenOver[side] = s_side[side].takenOver;
-                    s_quick.counter[side] = s_side[side].counter;
-                    s_quick.takeAt[side] = s_takeAt[side];
+                    qm.mode[side] = mode(side);
+                    qm.cancelled[side] = s_side[side].cancelled;
+                    qm.takenOver[side] = s_side[side].takenOver;
+                    qm.counter[side] = s_side[side].counter;
+                    qm.takeAt[side] = s_takeAt[side];
                 }
             }
             return;
         }
         if (event == savestate::kEventSaved)
         {
-            if (savestate::droppedOther())
+            u8 dm = savestate::droppedQuickMask();
+            for (int s = 0; s < savestate::kMaxQuickSlots; s++)
             {
-                s_quick.valid = false;
+                if ((dm & (1u << s)) != 0u)
+                {
+                    s_quick[s].valid = false;
+                }
             }
             finishSave(true, NULL);
         }
@@ -1532,6 +1546,7 @@ namespace record {
 
 #if TM_TEST_TELEMETRY
     static void runRequest();
+    static void finishTestRequest();
 #else
     static inline void runRequest() {}
 #endif
@@ -1799,6 +1814,9 @@ namespace record {
         }
         if (s_active && phase == iface::kPadsSystem)
         {
+#if TM_TEST_TELEMETRY
+            finishTestRequest();
+#endif
             // The fighters' controllers read this pass's system pads (a
             // press reached the player's input a step before the game pads
             // showed it; measured, setup not recorded), so live input is
@@ -1942,7 +1960,7 @@ namespace record {
         savestate::dropRecordingState();
         s_exact = false;
         s_savePending = kSaveNone;
-        s_quick.valid = false;
+        clearQuickMarks();
         clearSlots();
         resetRows();
         resetRun();
@@ -2225,14 +2243,26 @@ namespace record {
     }
 
 #if TM_TEST_TELEMETRY
+    static bool s_testReqPending = false;
+
+    static void finishTestRequest()
+    {
+        if (s_testReqPending)
+        {
+            s_testReqPending = false;
+            s_test.request = kReqNone;
+            s_test.result++;
+        }
+    }
+
     static void runRequest()
     {
         u32 req = s_test.request;
-        if (req == kReqNone)
+        if (req == kReqNone || s_testReqPending)
         {
             return;
         }
-        s_test.request = kReqNone;
+        s_testReqPending = true;
         switch (req)
         {
         case kReqSaveOrRestore:
@@ -2271,7 +2301,6 @@ namespace record {
         default:
             break;
         }
-        s_test.result++;
     }
 #endif
 
@@ -2381,7 +2410,7 @@ namespace record {
         s_savePending = kSaveNone;
         s_gen = 0;
         s_runId = 0;
-        s_quick.valid = false;
+        clearQuickMarks();
         s_import.pending = false;
         resetRun();
         savestate::setListener(onSavestate);
@@ -2393,6 +2422,7 @@ namespace record {
         iface->callbacks.pads = onPads;
         s_active = true;
 #if TM_TEST_TELEMETRY
+        s_testReqPending = false;
         TM_LOG("record: test block at %08x; start state %s\n", &s_test, s_start->name());
 #else
         TM_LOG("record: start state %s\n", s_start->name());
