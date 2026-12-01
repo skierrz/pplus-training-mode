@@ -2294,17 +2294,17 @@ def run_cat11(rel):
             if not any(p and p["checksum_ok"] and p["layout"] == 2 and p["sequence"] > 3 for p in ps):
                 raise TortureError(f"11a choice {choice} did not persist upgraded v2 file: {ps}")
 
-        # ---- 11b. 16-area v2 silent Area 17/18 migration (zero repeat boot toast) ----
-        print("  [11b] 16-area v2 silent Area 17/18 migration -> zero boot toast + cold reboot verify")
-        # Take the freshly saved 18-area settings file and strip Areas 17 & 18 to construct an authentic 16-area v2 file!
+        # ---- 11b. 16-area v2 silent Area 17/18/19 migration (zero repeat boot toast) ----
+        print("  [11b] 16-area v2 silent Area 17/18/19 migration -> zero boot toast + cold reboot verify")
+        # Take the freshly saved 19-area settings file and strip Areas 17..19 to construct an authentic 16-area v2 file!
         fs_prev = ST.tm_files(img)
         newest_p = max(
             (p for p in (ST.parse_settings(fs_prev.get(n)) for n in ST.SETTINGS_FILES) if p and p["checksum_ok"]),
             key=lambda p: p["sequence"],
         )
-        areas_16 = [(aid, gen, raw_b) for aid, (gen, raw_b) in sorted(newest_p["areas"].items()) if aid not in (17, 18)]
+        areas_16 = [(aid, gen, raw_b) for aid, (gen, raw_b) in sorted(newest_p["areas"].items()) if aid <= 16]
         if len(areas_16) != 16:
-            raise TortureError(f"11b expected 16 areas after stripping Areas 17 & 18, got {len(areas_16)}")
+            raise TortureError(f"11b expected 16 areas after stripping Areas 17..19, got {len(areas_16)}")
         v2_16_bytes = ST.build_settings(areas_16, 10, fmt=1, layout=2)
         sd_put(img, {"settings-a.bin": v2_16_bytes}, clear=True)
 
