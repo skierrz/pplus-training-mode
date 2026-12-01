@@ -301,6 +301,43 @@ def low_priority():
     return {}
 
 
+def demote_priority(pid):
+    """Re-apply BELOW_NORMAL_PRIORITY_CLASS on Windows after Dolphin boots.
+
+    P+ Dolphin promotes its own process to HIGH_PRIORITY_CLASS during startup,
+    undoing the creationflags passed to Popen. Best-effort and idempotent; no-op
+    on non-Windows hosts."""
+    flag = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", None)
+    if os.name != "nt" or not pid or flag is None:
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    kernel32.GetPriorityClass.restype = wintypes.DWORD
+    kernel32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.SetPriorityClass.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    PROCESS_SET_INFORMATION = 0x0200
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    handle = kernel32.OpenProcess(
+        PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid)
+    )
+    if not handle:
+        return False
+    try:
+        if kernel32.GetPriorityClass(handle) == flag:
+            return True
+        return bool(kernel32.SetPriorityClass(handle, flag))
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def read_ini_value(path, section, key):
     current = None
     if os.path.exists(path):
@@ -1213,6 +1250,7 @@ def harness_run(backend, extra_args=(), writable_image=None, locked=False, speed
     try:
         if not harness.connect(proc, 120):
             raise HarnessError("could not connect to the harness (is this the Brawl Online Dolphin build?)")
+        demote_priority(proc.pid)
         emu = Emu(harness, log_path, shots, headless=(backend == "Null"))
         if css_cache and css_cache_enabled() and writable_image is None and not (wiimotes and any(wiimotes)):
             emu.css_cache = CssCache(
@@ -1223,6 +1261,7 @@ def harness_run(backend, extra_args=(), writable_image=None, locked=False, speed
         # The SD repack can take minutes on a busy machine; wait_running fails
         # earlier if nothing progresses.
         emu.wait_running(proc, 1800)
+        demote_priority(proc.pid)
         yield proc, emu
         if emu.audit:
             print(f"harness audit: {emu.audited[0]} batches, {emu.audited[1]} reads, each equal to the same read "
@@ -1344,6 +1383,7 @@ def cmd_test_load(rel):
     last, size = time.monotonic(), -1
     try:
         while time.monotonic() - t0 < LOAD_CEILING_S and time.monotonic() - last < timeout:
+            demote_priority(proc.pid)
             log = read_log(log_path)
             if len(log) != size:
                 size, last = len(log), time.monotonic()
