@@ -440,3 +440,55 @@ TEST(lucario_asc, normal_play_silence_non_lucario_and_savestate_reset)
     CHECK_EQ(1u, st.stats.hits);
     CHECK_EQ(1u, st.stats.streak);
 }
+
+TEST(lucario_asc, chained_asc_within_45f_and_hit_interrupt_after_held_b_trap)
+{
+    AscState st;
+    ascReset(st);
+    s32 f = 100;
+
+    // Complete ASC #1 (stays in kAscCancelAnim watching IASA/defender).
+    AscFrameInput in = makeAscIn(f++, game::kStatusAttackAir, 0x062);
+    in.hitDealt = 1u;
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNCancel, 0x1D4);
+    in.buttons = kAscBtnGuard;
+    addAscEv(in, kAscStSpecialNHold, kAscStSpecialNStart, 0x1D0, 0u);
+    addAscEv(in, kAscStSpecialNCancel, kAscStSpecialNHold, 0x1D4, 0u);
+    CHECK(ascStep(st, in));
+    CHECK_EQ(kAscCancelAnim, st.phase);
+    CHECK_EQ(1u, st.stats.hits);
+
+    // 10 frames later (well under 45f timeout), Lucario acts with Dash Attack and chains ASC #2!
+    f += 9;
+    in = makeAscIn(f++, game::kStatusAttackDash, 0x04E);
+    in.actionable = 1u;
+    in.hitDealt = 1u;
+    ascStep(st, in);
+    CHECK_EQ(kAscHitWindow, st.phase);
+    in = makeAscIn(f++, kAscStSpecialNStart, 0x1CE);
+    ascStep(st, in);
+    in = makeAscIn(f++, kAscStSpecialNCancel, 0x1D4);
+    in.buttons = kAscBtnGuard;
+    addAscEv(in, kAscStSpecialNHold, kAscStSpecialNStart, 0x1D0, 0u);
+    addAscEv(in, kAscStSpecialNCancel, kAscStSpecialNHold, 0x1D4, 0u);
+    CHECK(ascStep(st, in));
+    CHECK_EQ(2u, st.stats.hits);
+    CHECK_EQ(2u, st.stats.streak);
+
+    // Getting hit during kAscHitWindow after sawHeldBTrap grades as Interrupted, not Early (Held B).
+    ascReset(st);
+    f = 200;
+    in = makeAscIn(f++, game::kStatusAttack, 0x048);
+    in.hitDealt = 1u;
+    in.raBit35 = 1u;
+    ascStep(st, in);
+    in = makeAscIn(f++, game::kStatusDamage, 0x06A);
+    in.hitstun = 12;
+    CHECK(ascStep(st, in));
+    CHECK_EQ(kAscGradeDropped, st.last.grade);
+    CHECK((st.last.flags & kAscFlagInterrupted) != 0u);
+    CHECK((st.last.flags & kAscFlagHeldBTrap) == 0u);
+}

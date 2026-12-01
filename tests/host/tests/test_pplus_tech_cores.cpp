@@ -491,4 +491,73 @@ TEST(pplus_tech_cores, meteor_cancel_non_meteor_hit_and_expired_ko)
     CHECK_EQ(1u, st.attempts);
     CHECK_EQ(0u, st.successes);
 }
+
+TEST(pplus_tech_cores, live_delay_open_frames_single_attempt_and_same_frame_edge_nil)
+{
+    // 1. Live LA-Basic[57] delay tracks late cancelFrame accurately (cancelFrame == 3 on 2f-late cancel).
+    MeteorCancelState mc;
+    meteorCancelReset(mc);
+    s32 f = 1;
+    for (int i = 15; i >= 0; i--, f++)
+    {
+        MeteorCancelFrameInput in = makeMcIn(f, kStatusDamageFly, 0, 35, 1);
+        in.hasLiveDelay = 1;
+        in.laBasic57 = i;
+        CHECK(!meteorCancelStep(mc, in));
+    }
+    // 2 extra open frames in DamageFly with laBasic57 == 0 -> openFrames reaches 2 -> cancelFrame == 3.
+    for (int i = 0; i < 2; i++, f++)
+    {
+        MeteorCancelFrameInput in = makeMcIn(f, kStatusDamageFly, 0, 18, 1);
+        in.hasLiveDelay = 1;
+        in.laBasic57 = 0;
+        CHECK(!meteorCancelStep(mc, in));
+    }
+    MeteorCancelFrameInput cancelIn = makeMcIn(f++, kStatusJumpAerial, 0, 16, 1);
+    cancelIn.hasLiveDelay = 1;
+    cancelIn.laBasic57 = 0;
+    CHECK(meteorCancelStep(mc, cancelIn));
+    CHECK_EQ(static_cast<int>(kMcSuccessJump), static_cast<int>(mc.lastResult.outcome));
+    CHECK_EQ(3, static_cast<int>(mc.lastResult.cancelFrame));
+
+    // 2. Early lockout followed by KO must count as 1 attempt, not 2.
+    meteorCancelReset(mc);
+    f = 50;
+    for (int i = 0; i < 11; i++, f++)
+    {
+        CHECK(!meteorCancelStep(mc, makeMcIn(f, kStatusDamageFly, 0, 35, 1)));
+    }
+    MeteorCancelFrameInput early = makeMcIn(f++, kStatusDamageFly, 0, 24, 1);
+    early.triggerButtons = kMcBtnJump;
+    CHECK(meteorCancelStep(mc, early));
+    CHECK_EQ(1u, mc.attempts);
+    CHECK(meteorCancelStep(mc, makeMcIn(f++, kStatusDead, 0, 0, 1)));
+    CHECK_EQ(static_cast<int>(kMcFailExpired), static_cast<int>(mc.lastResult.outcome));
+    CHECK_EQ(1u, mc.attempts);
+
+    // 3. Same-frame buffered NIL (Fall -> Wait -> Dash in events[]) and 0-frame Edge Cancel.
+    EdgeNilState en;
+    edgeNilReset(en);
+    CHECK(!edgeNilStep(en, makeEnIn(1, kStatusFall, 1, -0.80f, 0)));
+    EdgeNilFrameInput nilDash = makeEnIn(2, kStatusDash, 0, 0.0f, 0);
+    nilDash.eventCount = 2;
+    nilDash.events[0].prev = kStatusFall;
+    nilDash.events[0].status = kStatusWait;
+    nilDash.events[1].prev = kStatusWait;
+    nilDash.events[1].status = kStatusDash;
+    CHECK(edgeNilStep(en, nilDash));
+    CHECK_EQ(static_cast<int>(kEnNoImpactLand), static_cast<int>(en.lastResult.outcome));
+    CHECK_EQ(1u, en.nils);
+
+    EdgeNilFrameInput zeroEc = makeEnIn(10, kStatusFall, 1, -0.1f, 12);
+    zeroEc.eventCount = 2;
+    zeroEc.events[0].prev = kStatusAttackAir;
+    zeroEc.events[0].status = kStatusLandingAttackAir;
+    zeroEc.events[1].prev = kStatusLandingAttackAir;
+    zeroEc.events[1].status = kStatusFall;
+    CHECK(edgeNilStep(en, zeroEc));
+    CHECK_EQ(static_cast<int>(kEnEdgeCancelAerial), static_cast<int>(en.lastResult.outcome));
+    CHECK_EQ(0, static_cast<int>(en.lastResult.lagFramesSpent));
+    CHECK_EQ(12, static_cast<int>(en.lastResult.lagFramesSaved));
+}
 }

@@ -148,6 +148,10 @@ def check_pragmas_and_rel24(errors):
             resets = len(re.findall(r"#pragma\s+force_active\s+reset\b", text))
             if ons != resets:
                 errors.append(f"pragma-balance: {rel} has {ons} 'force_active on' vs {resets} 'reset'")
+            di_ons = len(re.findall(r"#pragma\s+dont_inline\s+on\b", text))
+            di_resets = len(re.findall(r"#pragma\s+dont_inline\s+reset\b", text))
+            if di_ons != di_resets:
+                errors.append(f"pragma-balance: {rel} has {di_ons} 'dont_inline on' vs {di_resets} 'reset'")
 
     # Check packed extra REL inside build/TrainingMode.rel has zero external
     # R_PPC_REL24 relocations (type 10, imp module != self; MEM2 cannot branch

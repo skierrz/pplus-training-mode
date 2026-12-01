@@ -354,7 +354,12 @@ namespace extra {
         }
 
         // Phase 0 -> 1: arm on eligible attack hit/shield/RA-Bit[33]/RA-Bit[35].
-        if (st.phase == kAscIdle)
+        // Also allow chaining directly out of kAscCancelAnim once a new eligible hit lands
+        // after cancelStartFrame so rapid back-to-back ASCs are never swallowed.
+        const bool canChainFromCancel =
+            (st.phase == kAscCancelAnim && in.frame > st.cancelStartFrame
+             && (st.attackerActFrame != kAscNoFrame || in.actionable != 0u || ascIsFollowupActStatus(in.status)));
+        if (st.phase == kAscIdle || canChainFromCancel)
         {
             if (ascIsEligibleSubaction(effMotion)
                 && (in.hitDealt != 0u || in.shieldDealt != 0u || in.raBit33 != 0u || in.raBit35 != 0u))
@@ -577,18 +582,34 @@ namespace extra {
         // Per-phase steady-state checks.
         if (st.phase == kAscHitWindow)
         {
-            bool leftAttack = !ascIsEligibleSubaction(in.motionKind) && in.hitlag == 0 && in.frame > st.hitFrame;
-            if (leftAttack || st.postHitlagWindowFrames > kAscHitWindowFrames)
+            if (in.hitstun > 0 || ascIsDamageStatus(in.status))
             {
                 if (st.sawHeldBTrap != 0u)
                 {
-                    ascEmitGrade(st, kAscGradeEarly, -1, 0, kAscFlagHeldBTrap, in.frame);
+                    ascEmitGrade(st, kAscGradeDropped, 0, 0, kAscFlagInterrupted, in.frame);
                     ascResetTransient(st);
                     st.completedThisFrame = 1u;
                 }
                 else
                 {
                     ascResetTransient(st);
+                }
+            }
+            else
+            {
+                bool leftAttack = !ascIsEligibleSubaction(in.motionKind) && in.hitlag == 0 && in.frame > st.hitFrame;
+                if (leftAttack || st.postHitlagWindowFrames > kAscHitWindowFrames)
+                {
+                    if (st.sawHeldBTrap != 0u)
+                    {
+                        ascEmitGrade(st, kAscGradeEarly, -1, 0, kAscFlagHeldBTrap, in.frame);
+                        ascResetTransient(st);
+                        st.completedThisFrame = 1u;
+                    }
+                    else
+                    {
+                        ascResetTransient(st);
+                    }
                 }
             }
         }
