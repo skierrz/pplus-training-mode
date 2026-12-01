@@ -14,9 +14,13 @@ namespace addrs {
 
     // Stock Brawl DOL symbols and data (RSBE01 rev 2).
     namespace dol {
+        static const u32 kIpPadConfigRebuild = 0x8004A5D8u; // ipPadConfig reverse port->player rebuild
+        static const u32 kIpSwitchStopPlay = 0x8004AD24u;   // ipSwitch::stopPlay()
         static const u32 kGxInitTexObj = 0x801F28F0u;
         static const u32 kCharWriterTexCache = 0x80497EC8u; // ms::CharWriter loaded GXTexMapID cache
         static const u32 kGrCollisionList = 0x8049E57Cu;    // g_grCollisionList
+        static const u32 kIpPadConfigPtr = 0x805A00C8u;     // ipPadConfig* singleton (-0x4358(r13))
+        static const u32 kIpSwitchPtr = 0x805A00D0u;        // g_ipSwitch*
         static const u32 kGameGlobalPtr = 0x805A00E0u;      // g_GameGlobal*
         static const u32 kIfMngrPtr = 0x805A02D0u;          // g_IfMngr*
         static const u32 kGameFrameCounter = 0x901812A4u;   // g_GameFrame + 0x4 (GameGlobal heap)

@@ -26,10 +26,11 @@ namespace block {
         kStorageHandoffEnd = 832,
         kDrillSession = 832,
         kDrillSessionEnd = kSize,
-        // Mirrored from main::Settings so the stub can read the opt-in toggle
+        // Mirrored from main::Settings so the stub can read opt-in toggles
         // from its resident settings block without depending on main/settings.h.
         kSettingsMagic = 0x544D5354, // "TMST"
-        kOfflineVersusOffset = 21    // offsetof(main::Settings, general.offlineVersus)
+        kOfflineVersusOffset = 21,   // offsetof(main::Settings, general.offlineVersus)
+        kReplayTakeoverOffset = 35   // offsetof(main::Settings, controls.replayTakeover)
     };
     TM_STATIC_ASSERT(kSettings == 0 && kSettingsEnd == kStorageState && kStorageStateEnd == kStorageHandoff
                          && kStorageHandoffEnd == kDrillSession && kDrillSessionEnd == kSize,

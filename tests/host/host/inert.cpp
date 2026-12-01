@@ -184,6 +184,10 @@ namespace savestate {
     {
         return false;
     }
+    bool loadingFiles()
+    {
+        return false;
+    }
     u32 boundBits()
     {
         const main::ControlSettings& c = main::settings().controls;

@@ -24,6 +24,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/pad_inmatch.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -298,7 +299,8 @@ namespace savestate {
         {
             return "unknown memory layout";
         }
-        if (!m.running || !m.training || m.paused)
+        bool replayOn = game::replayActive();
+        if (!m.running || (!m.training && !replayOn) || m.paused)
         {
             return "not in a running Training match";
         }
@@ -307,7 +309,7 @@ namespace savestate {
             return "busy";
         }
         ftManager* manager = g_ftManager;
-        if (!game::isRam(manager) || manager->getEntryCount() != 2 || trainingCpus() != 1)
+        if (!game::isRam(manager) || manager->getEntryCount() != 2 || (!replayOn && trainingCpus() != 1))
         {
             return "needs exactly 2 fighters";
         }
@@ -793,7 +795,7 @@ namespace savestate {
         }
         g_probe.request = kNone;
 #endif
-        bool live = m.running && m.training && !m.paused;
+        bool live = m.running && (m.training || game::replayActive()) && !m.paused;
         if (live)
         {
             bool olimarDpad = extra::olimarDpadMode(settings().fighterMechanics) != main::kOlimarDpadOff

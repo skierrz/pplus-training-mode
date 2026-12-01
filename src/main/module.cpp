@@ -17,6 +17,7 @@
 #include "main/game/match_log.h"
 #include "main/game/overlays.h"
 #include "main/game/ready_go_skip.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
 #include "main/game/training_damage.h"
@@ -56,6 +57,7 @@ namespace main {
     static const iface::Services kNoServices = {ignoreLog, noSettings};
     static iface::Interface* s_iface = NULL;
     static bool s_vsReadOnly = false;
+    static bool s_replaySession = false;
     static bool s_vsPrevRan = false;
 
 #pragma force_active on
@@ -138,7 +140,7 @@ namespace main {
             game::trackerHandOver();
         }
         // Draw the save flash first so the HUD and overlays render above it.
-        if (!s_vsReadOnly)
+        if (!s_vsReadOnly && (!s_replaySession || game::replayActive()))
         {
             TM_PERF_SCOPE(kSavestateRender);
             savestate::onRender(match);
@@ -147,8 +149,8 @@ namespace main {
             TM_PERF_SCOPE(kLabRender);
             lab::onRender(call, match);
         }
-        if (!s_vsReadOnly && match.running && !match.paused && !lab::menuOpen() && !ui::settingsModalOpen()
-            && record::hudVisible())
+        if (!s_vsReadOnly && !s_replaySession && match.running && !match.paused && !lab::menuOpen()
+            && !ui::settingsModalOpen() && record::hudVisible())
         {
             TM_PERF_SCOPE(kRecordHud);
             gfx::begin();
@@ -160,12 +162,12 @@ namespace main {
             extraRender(call, match);
         }
         // after everything that asks for the match timer
-        if (!s_vsReadOnly)
+        if (!s_vsReadOnly && !s_replaySession)
         {
             TM_PERF_SCOPE(kMatchHud);
             extraMatchHud(3u, 0, &match);
         }
-        if (!s_vsReadOnly)
+        if (!s_vsReadOnly && !s_replaySession)
         {
             TM_PERF_SCOPE(kStorage);
             storage::onRender(match);
@@ -290,6 +292,44 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
+    // Two-phase sqReplay callback: strictly passive read-only observation while
+    // watching (zero RNG/heap/pad mutations), transitioning cleanly to savestates
+    // and Lab CPU once Takeover triggers.
+    static void onPadsReplay(u32 phase, gfPadStatus* pads)
+    {
+        if (game::codeMenuOpen())
+        {
+            if (phase == iface::kPadsGame)
+            {
+                game::trackerStepRuns(false);
+            }
+            return;
+        }
+        game::MatchState m = game::matchState();
+        game::replayStepPads(phase, pads, m);
+        if (game::replayActive())
+        {
+            savestate::onPads(phase, pads);
+        }
+        if (phase == iface::kPadsGame)
+        {
+            onPadsReadOnly(phase, pads);
+        }
+    }
+
+    static void onFighterInputReplay(const iface::FighterInput* call)
+    {
+        if (!game::replayActive())
+        {
+            return;
+        }
+        if (s_cpuInput != NULL)
+        {
+            s_cpuInput(call);
+        }
+        savestate::onFighterInput(call);
+    }
+
     static void onFighterFixCamera(void* fighter)
     {
         extraOverlaysFixCamera(fighter);
@@ -307,13 +347,29 @@ namespace main {
             return false;
         }
         s_iface = iface;
-        s_vsReadOnly = !game::trainingGameMode();
+        s_replaySession = game::sequenceIs("sqReplay");
+        s_vsReadOnly = !game::trainingGameMode() && !s_replaySession;
         s_vsPrevRan = false;
 #ifdef TM_PERF
         perf::attach();
         perf::announce("main", perf::kMainNames, perf::kMainSections);
 #endif
         bindSettings(block);
+        if (s_replaySession)
+        {
+            sanitizeSettings(settings());
+            game::replayAttach(true);
+            lab::attach();
+            savestate::attach();
+            cpu::moduleAttach(iface);
+            s_cpuInput = iface->callbacks.fighterInput;
+            iface->callbacks.render = onRender;
+            iface->callbacks.pads = onPadsReplay;
+            iface->callbacks.fighterPad = NULL;
+            iface->callbacks.fighterInput = onFighterInputReplay;
+            iface->callbacks.fighterFixCamera = NULL;
+            return true;
+        }
         if (s_vsReadOnly)
         {
             sanitizeSettings(settings());
@@ -368,6 +424,22 @@ namespace main {
     static void detach()
     {
         game::endFighterCache();
+        if (s_replaySession)
+        {
+            game::replayDetach();
+            savestate::detach();
+            cpu::moduleDetach();
+            lab::detach();
+            TM_LOG("main: detaching\n");
+#ifdef TM_PERF
+            perf::detach();
+#endif
+            s_replaySession = false;
+            s_vsPrevRan = false;
+            s_cpuInput = NULL;
+            s_iface = NULL;
+            return;
+        }
         if (s_vsReadOnly)
         {
             lab::detach();
