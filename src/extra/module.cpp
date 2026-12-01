@@ -15,6 +15,7 @@
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
 #include "extra/credits_modal.h"
+#include "extra/curated_isolation.h"
 #include "extra/di_display.h"
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
@@ -315,13 +316,19 @@ namespace extra {
         return 0u;
     }
 
+    static void onSavedView(main::Settings& out)
+    {
+        scenarioPresetsSavedView(out);
+        curatedIsolationSavedView(out);
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
         frameDataMeasured, frameDataShieldHoldFullMove, characterRng, stageOptions,
         pplusRecoveryStep, pplusRecoveryReset, comboTrainerDraw,   onComboReset,
         heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
-        scenarioPresetsCall, onCpuStep,        scenarioPresetsSavedView, grabVizDraw,
+        scenarioPresetsCall, onCpuStep,        onSavedView,        grabVizDraw,
         fighterSwapRow,    fighterSwapChanged, fighterSwapApply,   fighterSwapBusy,
         onOptionDesc,      uiAssetsDrawPageOverlay,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
@@ -370,6 +377,7 @@ namespace extra {
 #endif
         techTrackerAttach();
         adaptiveCpuAttach();
+        curatedIsolationAttach();
         scenarioPresetsAttach();
         diAttach();
         frameDataAttach();
@@ -435,8 +443,10 @@ namespace extra {
 #endif
         pplusTechDetach();
         fighterSwapDetach();
-        // Restore any active Scenario Preset settings snapshot before unloading.
+        // Restore any active Scenario Preset settings snapshot before unloading,
+        // then restore any active Curated Mode Home Lab snapshot on top.
         scenarioPresetsDetach();
+        curatedIsolationDetach();
         // Project+'s own Draw DI is put back as it was.
         diHideDrawDi(false);
         diDetach();
