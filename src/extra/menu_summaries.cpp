@@ -125,17 +125,25 @@ namespace extra {
         {
             const cpu::CpuOptions& c = s.cpu.options;
             const cpu::CpuTables& t = s.cpuTables;
-            if (c.adaptiveMode != cpu::kAdaptiveOff) return copyStr(buf, cap, "Adaptive");
-            if (c.multiReversal != 0) return copyStr(buf, cap, "Reversals");
-            for (int h = 0; h < cpu::kAdvancedHits; h++)
+            const char* lit = NULL;
+            if (c.adaptiveMode != cpu::kAdaptiveOff) lit = "Adaptive";
+            else if (c.multiReversal != 0) lit = "Reversals";
+            else
             {
-                if (t.hits[h].logic != cpu::kLogicDefault) return copyStr(buf, cap, "Per-Hit");
+                for (int h = 0; h < cpu::kAdvancedHits; h++)
+                {
+                    if (t.hits[h].logic != cpu::kLogicDefault)
+                    {
+                        lit = "Per-Hit";
+                        break;
+                    }
+                }
+                if (lit == NULL)
+                {
+                    lit = (c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0) ? "Off" : "Active";
+                }
             }
-            if (c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0)
-            {
-                return copyStr(buf, cap, "Off");
-            }
-            return copyStr(buf, cap, "Active");
+            return copyStr(buf, cap, lit);
         }
 
         int activeCpuFtKind()
@@ -182,11 +190,13 @@ namespace extra {
         buf[0] = '\0';
         const main::Settings& s = main::settings();
         const cpu::CpuOptions& c = s.cpu.options;
+        const char* lit = NULL;
 
         switch (targetPageId)
         {
         case ui::pages::P_CONTROLS:
-            return copyStr(buf, cap, s.controls.menuStyle == main::kMenuStyleTabs ? "Top Tabs" : "Category Rail");
+            lit = s.controls.menuStyle == main::kMenuStyleTabs ? "Top Tabs" : "Category Rail";
+            break;
 
         case ui::pages::P_COLLISION:
         {
@@ -195,10 +205,8 @@ namespace extra {
             bool env = s.display.envCollision != 0;
             int n = (heat ? 1 : 0) + (grab ? 1 : 0) + (env ? 1 : 0);
             if (n > 1) return activeOrOff(buf, cap, n, "Off");
-            if (heat) return copyStr(buf, cap, "Heatmap");
-            if (grab) return copyStr(buf, cap, "Grab Boxes");
-            if (env) return copyStr(buf, cap, "Stage Coll");
-            return copyStr(buf, cap, "Off");
+            lit = heat ? "Heatmap" : (grab ? "Grab Boxes" : (env ? "Stage Coll" : "Off"));
+            break;
         }
 
         case ui::pages::P_HUD_OVERLAYS:
@@ -211,29 +219,37 @@ namespace extra {
                 && s.osd.infoBgAlpha == main::kInfoAlphaDefault
                 && s.osd.colorblindMode == main::kColorblindOff)
             {
-                return copyStr(buf, cap, "Default");
+                lit = "Default";
             }
-            if (s.osd.menuAccent == main::kMenuAccentTeal)
+            else if (s.osd.menuAccent == main::kMenuAccentTeal)
             {
-                return copyStr(buf, cap, "Custom");
+                lit = "Custom";
             }
-            static const char* const kAccents[main::kMenuAccentCount] = {
-                "P+ Teal", "Brawl Navy", "Violet", "Crimson"
-            };
-            u8 acc = s.osd.menuAccent < main::kMenuAccentCount ? s.osd.menuAccent : 0;
-            return copyStr(buf, cap, kAccents[acc]);
+            else
+            {
+                static const char* const kAccents[main::kMenuAccentCount] = {
+                    "P+ Teal", "Brawl Navy", "Violet", "Crimson"
+                };
+                u8 acc = s.osd.menuAccent < main::kMenuAccentCount ? s.osd.menuAccent : 0;
+                lit = kAccents[acc];
+            }
+            break;
         }
 
         case ui::pages::P_DEBUG:
-            if (s.display.psaInspector == main::kPsaP1) return copyStr(buf, cap, "PSA: P1");
-            if (s.display.psaInspector == main::kPsaCpu) return copyStr(buf, cap, "PSA: CPU");
-            if (countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0) return copyStr(buf, cap, "Info HUD");
-            if (s.display.debugOverlay != 0) return copyStr(buf, cap, "Debug HUD");
-            if (s.display.hud == 0 || s.display.models != 3 || s.display.stageModel == 0 || s.display.effects == 0)
+            if (s.display.psaInspector == main::kPsaP1) lit = "PSA: P1";
+            else if (s.display.psaInspector == main::kPsaCpu) lit = "PSA: CPU";
+            else if (countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0) lit = "Info HUD";
+            else if (s.display.debugOverlay != 0) lit = "Debug HUD";
+            else if (s.display.hud == 0 || s.display.models != 3 || s.display.stageModel == 0 || s.display.effects == 0)
             {
-                return copyStr(buf, cap, "Custom");
+                lit = "Custom";
             }
-            return copyStr(buf, cap, "Off");
+            else
+            {
+                lit = "Off";
+            }
+            break;
 
         case ui::pages::P_HMN_OVERLAYS:
             return summarizeOverlays(s.overlay[0], buf, cap);
@@ -243,12 +259,17 @@ namespace extra {
         case ui::pages::P_COMBO_METERS:
         {
             int n = countBits32(s.comboTrainer.enabledMeters & main::kMeterAll);
-            if (n == 7) return copyStr(buf, cap, "All On");
+            if (n == 7)
+            {
+                lit = "All On";
+                break;
+            }
             return activeOrOff(buf, cap, n, "Off");
         }
 
         case ui::pages::P_LEDGEDASH_HUD:
-            return copyStr(buf, cap, s.general.ledgeHud != 0 ? "On" : "Off");
+            lit = s.general.ledgeHud != 0 ? "On" : "Off";
+            break;
 
         case ui::pages::P_HMN_INFO:
             return summarizeInfo(s.info[0], buf, cap);
@@ -266,11 +287,11 @@ namespace extra {
             };
             bool hasSdi = c.sdiAmount != 0;
             bool hasAsdi = c.asdi != cpu::kAsdiAuto;
-            if (hasSdi && hasAsdi) return copyStr(buf, cap, "SDI + ASDI");
-            if (hasSdi) return copyStr(buf, cap, c.tdi == cpu::kTdiNone ? "SDI" : "DI + SDI");
-            if (hasAsdi && (c.tdi == cpu::kTdiRandom || c.tdi == cpu::kTdiNone)) return copyStr(buf, cap, "ASDI");
-            u8 tdi = c.tdi < cpu::kTdiCount ? c.tdi : 0;
-            return copyStr(buf, cap, kTdi[tdi]);
+            if (hasSdi && hasAsdi) lit = "SDI + ASDI";
+            else if (hasSdi) lit = c.tdi == cpu::kTdiNone ? "SDI" : "DI + SDI";
+            else if (hasAsdi && (c.tdi == cpu::kTdiRandom || c.tdi == cpu::kTdiNone)) lit = "ASDI";
+            else lit = kTdi[c.tdi < cpu::kTdiCount ? c.tdi : 0];
+            break;
         }
 
         case ui::pages::P_CPU_COUNTERS:
@@ -285,19 +306,22 @@ namespace extra {
                           || s.techInvis.preTechDrift != 0 || techWeightsCustom(c);
             if (t == cpu::kTechRandom && extras)
             {
-                if (s.techInvis.mode != 0 && c.getup == cpu::kGetupRandom && c.techSound == 0
-                    && c.techTrap == cpu::kTrapOff && c.techLockout == cpu::kLockoutEarliest
-                    && s.techInvis.preTechDrift == 0 && !techWeightsCustom(c))
-                {
-                    return copyStr(buf, cap, "Invis");
-                }
-                return copyStr(buf, cap, "Custom");
+                lit = (s.techInvis.mode != 0 && c.getup == cpu::kGetupRandom && c.techSound == 0
+                       && c.techTrap == cpu::kTrapOff && c.techLockout == cpu::kLockoutEarliest
+                       && s.techInvis.preTechDrift == 0 && !techWeightsCustom(c))
+                          ? "Invis"
+                          : "Custom";
             }
-            return copyStr(buf, cap, kTech[t]);
+            else
+            {
+                lit = kTech[t];
+            }
+            break;
         }
 
         case ui::pages::P_TECH_WEIGHTS:
-            return copyStr(buf, cap, techWeightsCustom(c) ? "Custom" : "Default");
+            lit = techWeightsCustom(c) ? "Custom" : "Default";
+            break;
 
         case ui::pages::P_CPU_DEFENSE:
         {
@@ -307,15 +331,20 @@ namespace extra {
                 && c.clatterEscape == cpu::kMashNone;
             if (otherDef && c.intangible == 0)
             {
-                if (c.infiniteShields == cpu::kShieldsOff) return copyStr(buf, cap, "Off");
-                if (c.infiniteShields == cpu::kShieldsUntilHit) return copyStr(buf, cap, "Until Hit");
-                if (c.infiniteShields == cpu::kShieldsOn) return copyStr(buf, cap, "Infinite");
+                if (c.infiniteShields == cpu::kShieldsOff) lit = "Off";
+                else if (c.infiniteShields == cpu::kShieldsUntilHit) lit = "Until Hit";
+                else if (c.infiniteShields == cpu::kShieldsOn) lit = "Infinite";
+                else lit = "Custom";
             }
-            if (otherDef && c.intangible != 0 && c.infiniteShields == cpu::kShieldsUntilHit)
+            else if (otherDef && c.intangible != 0 && c.infiniteShields == cpu::kShieldsUntilHit)
             {
-                return copyStr(buf, cap, "No KB");
+                lit = "No KB";
             }
-            return copyStr(buf, cap, "Custom");
+            else
+            {
+                lit = "Custom";
+            }
+            break;
         }
 
         case ui::pages::P_COUNTER_POOL:
@@ -332,7 +361,8 @@ namespace extra {
         }
 
         case ui::pages::P_REVERSALS:
-            return copyStr(buf, cap, c.multiReversal != 0 ? "On" : "Off");
+            lit = c.multiReversal != 0 ? "On" : "Off";
+            break;
 
         case ui::pages::P_SLOTS:
         {
@@ -344,42 +374,55 @@ namespace extra {
                     if (record::slotHasInputs(side, sl)) used++;
                 }
             }
-            if (used <= 0) return copyStr(buf, cap, "Empty");
+            if (used <= 0)
+            {
+                lit = "Empty";
+                break;
+            }
             snprintf(buf, cap, "%d Saved", used);
             return buf;
         }
 
         case ui::pages::P_REC_MANAGE:
-            if (s.recording.mirrored != 0) return copyStr(buf, cap, "Mirrored");
-            if (s.recording.cpuCounter != 1 || s.recording.takeover != 0 || s.recording.startPaused != 0
-                || s.recording.startOnFirstInput != 0)
+            if (s.recording.mirrored != 0) lit = "Mirrored";
+            else if (s.recording.cpuCounter != 1 || s.recording.takeover != 0 || s.recording.startPaused != 0
+                     || s.recording.startOnFirstInput != 0)
             {
-                return copyStr(buf, cap, "Custom");
+                lit = "Custom";
             }
-            return copyStr(buf, cap, "Default");
+            else
+            {
+                lit = "Default";
+            }
+            break;
 
         case ui::pages::P_COMBO_TRAINER:
-            if (s.comboTrainer.enabled == 0) return copyStr(buf, cap, "Off");
-            return copyStr(buf, cap, s.comboTrainer.recoveryTrainer != 0 ? "Recovery" : "On");
+            lit = s.comboTrainer.enabled == 0 ? "Off" : (s.comboTrainer.recoveryTrainer != 0 ? "Recovery" : "On");
+            break;
 
         case ui::pages::P_OLIMAR:
         {
             const main::FighterMechanicsSettings& fm = s.fighterMechanics;
             u8 mode = olimarDpadMode(fm);
-            if (mode == main::kOlimarDpadPluck) return copyStr(buf, cap, "D-Pad Pluck");
-            if (mode == main::kOlimarDpadPresets) return copyStr(buf, cap, "Presets");
-            if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
-                || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
-                || (fm.olimarStartLineup & 0x0FFFu) != 0u)
+            if (mode == main::kOlimarDpadPluck) lit = "D-Pad Pluck";
+            else if (mode == main::kOlimarDpadPresets) lit = "Presets";
+            else if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
+                     || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
+                     || (fm.olimarStartLineup & 0x0FFFu) != 0u)
             {
-                return copyStr(buf, cap, "Custom");
+                lit = "Custom";
             }
-            return copyStr(buf, cap, "Default");
+            else
+            {
+                lit = "Default";
+            }
+            break;
         }
 
         default:
             return NULL;
         }
+        return lit != NULL ? copyStr(buf, cap, lit) : NULL;
     }
 }
 }

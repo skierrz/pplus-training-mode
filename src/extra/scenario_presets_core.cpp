@@ -1919,8 +1919,7 @@ namespace extra {
     static void scenarioSetRow(ScenarioHudRow& row, const char* label, const char* val, u32 col)
     {
         row.label = label;
-        strncpy(row.value, val, sizeof(row.value) - 1);
-        row.value[sizeof(row.value) - 1] = '\0';
+        snprintf(row.value, sizeof(row.value), "%s", val);
         row.valueColor = col;
     }
 

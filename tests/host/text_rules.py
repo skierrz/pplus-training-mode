@@ -528,8 +528,8 @@ FILE_RULES = {
                       13.0, 108.0, buf=24.0),
     ],
     "extra/scenario_presets.cpp": [
-        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "sprintf" and l.arg == 1,
-                      13.0, 108.0, buf=24.0, expand=1),
+        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,
+                      13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
                       13.0, 108.0),
     ],

@@ -323,6 +323,9 @@ namespace extra {
             writeWeights(c.weights, want, kDededeWeightCount);
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         void executePlan(soWorkManageModule* work, const FighterPlan& plan)
         {
             for (int i = 0; i < plan.count; i++)
@@ -355,6 +358,9 @@ namespace extra {
                 }
             }
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
     }
 
     void fighterMechanicsAttach()

@@ -246,7 +246,14 @@ namespace select {
         kRosterMax = 50
     };
 
-    static bool s_dark[kRosterMax]; // icon slot n is darkened
+    static u32 s_dark[2]; // bit slot is set while icon slot is darkened
+    static inline bool isDark(u32 slot) { return (s_dark[slot >> 5] & (1u << (slot & 31))) != 0u; }
+    static inline void setDark(u32 slot, bool on)
+    {
+        u32 mask = 1u << (slot & 31);
+        if (on) s_dark[slot >> 5] |= mask;
+        else s_dark[slot >> 5] &= ~mask;
+    }
 
     u32 tmSelectFilterRoster(u8* task, u32 count)
     {
@@ -509,7 +516,7 @@ namespace select {
             player(sel, i)[kPlayerColor] = 0;
         }
         sel[kSelIcons + 4 * i + 2] = static_cast<u8>(icon);
-        int kind = drills::kindOfIcon(icon);
+        int kind = drills::cssIconToGmKind(icon);
         if (kind >= 0)
         {
             player(sel, i)[kPlayerKind] = static_cast<u8>(kind);
@@ -703,10 +710,8 @@ namespace select {
         s_reopening = false;
         tmSelectLockMask = 0;
         allowAll();
-        for (u32 i = 0; i < kRosterMax; i++)
-        {
-            s_dark[i] = false;
-        }
+        s_dark[0] = 0;
+        s_dark[1] = 0;
         installPillHooks();
         int activeDrill = effectiveDrill(drill);
         s_built = drills::selectRuleOf(activeDrill);
@@ -868,7 +873,7 @@ namespace select {
             Saved& saved = s_saved[slot * kMaterials + m];
             if (dark)
             {
-                if (!s_dark[slot])
+                if (!isDark(slot))
                 {
                     saved.control = *control;
                     saved.ambient = *ambient;
@@ -880,13 +885,13 @@ namespace select {
                     dirty[m] &= ~kDirtyChan;
                 }
             }
-            else if (s_dark[slot])
+            else if (isDark(slot))
             {
                 *control = saved.control;
                 *ambient = saved.ambient;
             }
         }
-        s_dark[slot] = dark;
+        setDark(slot, dark);
     }
 
     static bool allowed(int area, int icon)
@@ -953,7 +958,7 @@ namespace select {
         {
             int icon = static_cast<int>(game::wordAt(task, kTaskRoster + 4 * i));
             bool dark = idx >= 0 && !allowed(idx, icon);
-            if (dark || s_dark[i])
+            if (dark || isDark(i))
             {
                 tint(task, i, dark);
             }
@@ -962,14 +967,14 @@ namespace select {
 
     void detach(bool toStageSelect)
     {
-        undo(s_pillScore);
-        undo(s_pillClear);
+        static Patch* const kPatches[7] = {
+            &s_pillScore, &s_pillClear, &s_oneArea, &s_lock, &s_recall, &s_drop, &s_hover
+        };
+        for (u32 i = 0; i < 7; i++)
+        {
+            undo(*kPatches[i]);
+        }
         s_customPillActive = false;
-        undo(s_oneArea);
-        undo(s_lock);
-        undo(s_recall);
-        undo(s_drop);
-        undo(s_hover);
         undoGrid();
         tmSelectLockMask = 0;
         allowAll();
