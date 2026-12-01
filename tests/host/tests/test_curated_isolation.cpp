@@ -1,14 +1,22 @@
 // Pure host tests for curated-mode bidirectional settings isolation
-// (src/extra/curated_isolation_core.h).
+// (src/extra/curated_isolation_core.h and src/extra/curated_isolation.cpp).
 #include <string.h>
 
-#include "extra/curated_isolation_core.h"
+#include "extra/curated_isolation.cpp"
+#include "extra/scenario_presets_core.h"
+#include "host/card.h"
 #include "host/fakes.h"
+#include "host/fixtures.h"
 #include "host/test.h"
 #include "main/display/display.h"
+#include "main/extra.h"
 #include "main/settings.h"
+#include "main/storage/format.h"
+#include "main/storage/settings_file.h"
+#include "main/storage/storage.h"
 
 using namespace tm;
+using namespace host::fix;
 
 namespace {
     void populateDirtyHomeLab(main::Settings& s)
@@ -174,4 +182,156 @@ TEST(curated_isolation, sd_projection_blocks_mode_clobber_but_persists_global_pr
     CHECK_EQ(main::kColorblindProtan, static_cast<int>(live.osd.colorblindMode));
     CHECK_EQ(main::kMenuStyleRail, static_cast<int>(live.controls.menuStyle));
     CHECK_EQ(0x7u, live.drillOsds.slots[16].addedMask);
+}
+
+namespace {
+    static extra::ScenarioState* s_layeredScenario = NULL;
+
+    static void combinedSavedViewHook(main::Settings& out)
+    {
+        if (s_layeredScenario != NULL)
+        {
+            extra::projectScenarioSavedView(*s_layeredScenario, out);
+        }
+        extra::curatedIsolationSavedView(out);
+    }
+}
+
+TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists_global_prefs)
+{
+    host::card::reset();
+    bootStorage();
+
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.scenarioSavedView = combinedSavedViewHook;
+    s_layeredScenario = NULL;
+    main::setExtraHooks(&hooks);
+    extra::curatedIsolationAttach();
+    CHECK(!extra::curatedIsolationIsActive());
+
+    // Populate persisted Home Lab settings and save baseline to settings-a.bin.
+    main::Settings& live = main::settings();
+    populateDirtyHomeLab(live);
+    storage::settingsMenuClosed();
+    pumpStorage(6);
+
+    REQUIRE(host::card::has("settings-a.bin"));
+    CHECK(!host::card::has("settings-b.bin"));
+    u32 baselineSeq = reinterpret_cast<storage::FileHeader*>(host::card::data("settings-a.bin"))->sequence;
+
+    // Enter isolated curated mode with stage + speed allowed.
+    CHECK(extra::curatedIsolationEnterRuntime(extra::kCuratedAllowStageOptions | extra::kCuratedAllowGameSpeed));
+    CHECK(extra::curatedIsolationIsActive());
+    CHECK_EQ(1, static_cast<int>(live.general.moveStaling));
+    CHECK_EQ(0, static_cast<int>(live.fighterMechanics.peachFloat));
+    CHECK_EQ(0, static_cast<int>(live.techInvis.mode));
+    CHECK_EQ(2, static_cast<int>(live.stageOptions.hazards));
+    CHECK_EQ(3, static_cast<int>(live.general.gameSpeed));
+
+    // Mutate mode-local visuals and allowed stage/speed options; closing menu must NOT write to SD.
+    live.display.inputViewer = display::kWhoHuman;
+    live.display.hitboxes = display::kWhoNone;
+    live.display.models = display::kWhoCpu;
+    live.general.actionLog = main::kActionLogOff;
+    live.stageOptions.hazards = 1;
+    live.general.gameSpeed = 4;
+    storage::settingsMenuClosed();
+    pumpStorage(6);
+    CHECK(!host::card::has("settings-b.bin"));
+    CHECK_EQ(baselineSeq, reinterpret_cast<storage::FileHeader*>(host::card::data("settings-a.bin"))->sequence);
+
+    // Edit Tier-1 Global Prefs while isolated; closing menu writes settings-b.bin.
+    live.osd.menuAccent = main::kMenuAccentCrimson;
+    live.osd.colorblindMode = main::kColorblindProtan;
+    live.controls.menuStyle = main::kMenuStyleRail;
+    live.inputViewerOpts.labels = 0;
+    live.drillOsds.slots[16].addedMask = 0x7u;
+    storage::settingsMenuClosed();
+    pumpStorage(6);
+    REQUIRE(host::card::has("settings-b.bin"));
+
+    // Reboot from SD: Home Lab visuals/stage/RNG/mechanics are intact; Tier-1 prefs persisted.
+    extra::curatedIsolationExitRuntime();
+    CHECK(!extra::curatedIsolationIsActive());
+    main::setExtraHooks(NULL);
+    bootStorage();
+    const main::Settings& reloaded = main::settings();
+    CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.inputViewer));
+    CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.hitboxes));
+    CHECK_EQ(main::kActionLogP1, static_cast<int>(reloaded.general.actionLog));
+    CHECK_EQ(2, static_cast<int>(reloaded.stageOptions.hazards));
+    CHECK_EQ(1, static_cast<int>(reloaded.fighterMechanics.peachFloat));
+    CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(reloaded.characterRng.peachTurnip));
+    CHECK_EQ(main::kTechInvisAll, static_cast<int>(reloaded.techInvis.mode));
+    CHECK_EQ(main::kMenuAccentCrimson, static_cast<int>(reloaded.osd.menuAccent));
+    CHECK_EQ(main::kColorblindProtan, static_cast<int>(reloaded.osd.colorblindMode));
+    CHECK_EQ(main::kMenuStyleRail, static_cast<int>(reloaded.controls.menuStyle));
+    CHECK_EQ(0, static_cast<int>(reloaded.inputViewerOpts.labels));
+    CHECK_EQ(0x7u, reloaded.drillOsds.slots[16].addedMask);
+
+    storage::detach();
+    host::card::reset();
+}
+
+TEST(curated_isolation, detach_order_and_scenario_layering_flush_clean_home_lab)
+{
+    host::card::reset();
+    bootStorage();
+
+    extra::ScenarioState sc;
+    extra::scenarioStateInit(sc);
+    s_layeredScenario = &sc;
+
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.scenarioSavedView = combinedSavedViewHook;
+    main::setExtraHooks(&hooks);
+    extra::curatedIsolationAttach();
+
+    main::Settings& live = main::settings();
+    populateDirtyHomeLab(live);
+    live.cpu.options.tdi = cpu::kTdiOutwards;
+    live.comboTrainer.fixedDamage = 55;
+    storage::settingsMenuClosed();
+    pumpStorage(6);
+    REQUIRE(host::card::has("settings-a.bin"));
+
+    // Enter curated isolation, then layer a scenario preset mutation on top.
+    CHECK(extra::curatedIsolationEnterRuntime(extra::kCuratedAllowNone));
+    extra::ScenarioConfig cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.preset = extra::kScenarioComboLab;
+    extra::applyScenarioConfig(sc, cfg, live);
+    live.display.inputViewer = display::kWhoNone;
+
+    // Delay async card writes so a second Tier-1 edit queues s_again before Wii detach order runs.
+    host::card::setDelay(2);
+    live.osd.menuAccent = main::kMenuAccentNavy;
+    storage::settingsMenuClosed();
+    live.osd.colorblindMode = main::kColorblindTritan;
+    storage::settingsMenuClosed();
+
+    // Exact Wii unload order: extra detaches (scenario -> curated -> setExtraHooks(NULL)), then storage::detach().
+    extra::restoreScenarioSnapshot(sc, live);
+    extra::curatedIsolationDetach();
+    CHECK(!extra::curatedIsolationIsActive());
+    s_layeredScenario = NULL;
+    main::setExtraHooks(NULL);
+    storage::detach();
+
+    // Reboot from SD: both queued Tier-1 prefs persisted; Home Lab visuals, CPU TDI, and Combo Trainer intact.
+    host::card::setDelay(0);
+    bootStorage();
+    const main::Settings& reloaded = main::settings();
+    CHECK_EQ(main::kMenuAccentNavy, static_cast<int>(reloaded.osd.menuAccent));
+    CHECK_EQ(main::kColorblindTritan, static_cast<int>(reloaded.osd.colorblindMode));
+    CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.inputViewer));
+    CHECK_EQ(cpu::kTdiOutwards, static_cast<int>(reloaded.cpu.options.tdi));
+    CHECK_EQ(55, static_cast<int>(reloaded.comboTrainer.fixedDamage));
+    CHECK_EQ(0, static_cast<int>(reloaded.comboTrainer.fixPosition));
+    CHECK_EQ(1, static_cast<int>(reloaded.fighterMechanics.peachFloat));
+
+    storage::detach();
+    host::card::reset();
 }
