@@ -12,6 +12,7 @@
 #include "main/display/display.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/match_log.h"
 #include "main/game/overlays.h"
@@ -124,6 +125,7 @@ namespace main {
 
     static void onRender(u32 call)
     {
+        game::ScopedFighterCache fighterCache;
         game::MatchState match = game::matchState();
         game::logMatchChange(match, call);
         // The frame just drawn goes to the trackers, displays and drills before
@@ -358,6 +360,7 @@ namespace main {
 
     static void detach()
     {
+        game::endFighterCache();
         if (s_vsReadOnly)
         {
             lab::detach();

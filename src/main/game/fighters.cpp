@@ -96,8 +96,69 @@ namespace game {
         return true;
     }
 
+    static bool s_cacheActive = false;
+    static bool s_cacheFilled = false;
+    static int s_cachedCount = 0;
+    static FighterRef s_cachedRefs[kMaxFighters];
+
+    void beginFighterCache()
+    {
+        s_cacheActive = true;
+        s_cacheFilled = false;
+        s_cachedCount = 0;
+    }
+
+    void endFighterCache()
+    {
+        s_cacheActive = false;
+        s_cacheFilled = false;
+        s_cachedCount = 0;
+    }
+
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
+    void invalidateFighterCache()
+    {
+        s_cacheFilled = false;
+        s_cachedCount = 0;
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+
     int listFighters(FighterRef* out, int max)
     {
+        if (max <= 0)
+        {
+            return 0;
+        }
+        if (s_cacheActive)
+        {
+            if (!s_cacheFilled)
+            {
+                s_cachedCount = 0;
+                ftManager* manager = g_ftManager;
+                if (isRam(manager))
+                {
+                    int count = manager->getEntryCount();
+                    for (int i = 0; i < count && s_cachedCount < kMaxFighters; i++)
+                    {
+                        if (fill(manager->getEntryIdFromIndex(i), s_cachedRefs[s_cachedCount]))
+                        {
+                            s_cachedCount++;
+                        }
+                    }
+                }
+                s_cacheFilled = true;
+            }
+            int n = s_cachedCount < max ? s_cachedCount : max;
+            for (int i = 0; i < n; i++)
+            {
+                out[i] = s_cachedRefs[i];
+            }
+            return n;
+        }
         ftManager* manager = g_ftManager;
         if (!isRam(manager))
         {
