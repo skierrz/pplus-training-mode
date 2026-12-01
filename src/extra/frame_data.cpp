@@ -1332,6 +1332,37 @@ namespace extra {
         return NULL;
     }
 
+    // Fast steady-state check for frameDataFrame(): avoids 20+ Brawl virtual
+    // calls in readLive() (isEnableTransitionTermGroup, readMotion, getFrame,
+    // getRate) on the 95%+ of frames where status and script pointers did not
+    // change since the cached FrameRecord was built.
+    static bool cacheValidFor(const Slot& s, Fighter* fighter)
+    {
+        if ((s.rec.flags & kFdValid) == 0)
+        {
+            return false;
+        }
+        const soModuleEnumeration* m = game::fighterModules(fighter);
+        if (m == NULL || !game::isRam(m->m_animCmdModule) || !game::isRam(m->m_statusModule))
+        {
+            return false;
+        }
+        const void* threads = reinterpret_cast<const void*>(game::wordAt(m->m_animCmdModule, kThreads));
+        if (!game::isRam(threads))
+        {
+            return false;
+        }
+        const void* act = interpreter(threads, kUnitActionMain);
+        const void* sub = interpreter(threads, kUnitSubactionMain);
+        const void* loop = interpreter(threads, kUnitLoop);
+        if (act == NULL || sub == NULL || loop == NULL)
+        {
+            return false;
+        }
+        return s.rec.status == game::fighterStatus(m) && s.rec.subStart == scriptAt(sub, kInterpStart)
+               && s.rec.actStart == scriptAt(act, kInterpStart) && s.rec.loopStart == scriptAt(loop, kInterpStart);
+    }
+
     // Walks again only if the fighter's status or one of its scripts changed.
     static void ensure(Slot& s, const Live& v)
     {
@@ -1893,10 +1924,13 @@ namespace extra {
                 continue;
             }
             Slot* s = slotOf(t->fighter);
-            Live v;
-            if (s != NULL && readLive(t->fighter, v))
+            if (s != NULL && !cacheValidFor(*s, t->fighter))
             {
-                ensure(*s, v);
+                Live v;
+                if (readLive(t->fighter, v))
+                {
+                    ensure(*s, v);
+                }
             }
         }
         for (int d = 0; d < game::kMaxTracked; d++)

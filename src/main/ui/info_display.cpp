@@ -690,16 +690,11 @@ namespace ui {
                 {
                     TM_LOG("info P%d: %s\n", ref.playerNo + 1, buf);
                 }
-                float textW = gfx::textWidth(buf, scale);
-                float sx = textW > maxW && textW > 0.0f ? scale * maxW / textW : scale;
                 float tx = left + inset;
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
                 gfx::Rgba outCol = theme.shadowColor != 0 ? theme.shadowColor : style::kHudOutlineEdge;
-                gfx::text(tx - xs, ty, buf, outCol, sx, scale);
-                gfx::text(tx + xs, ty, buf, outCol, sx, scale);
-                gfx::text(tx, ty - 1.0f, buf, outCol, sx, scale);
-                gfx::text(tx, ty + 1.0f, buf, outCol, sx, scale);
-                gfx::text(tx, ty, buf, built ? style::kText : style::kTextDisabled, sx, scale);
+                gfx::textOutlinedFit(tx, ty, maxW, buf, built ? style::kText : style::kTextDisabled, outCol, scale, xs,
+                                     1.0f);
             }
         }
         return top + height;

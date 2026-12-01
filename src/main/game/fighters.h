@@ -38,6 +38,17 @@ namespace game {
     // entries whose fighter or owner is not readable yet. Returns n.
     int listFighters(FighterRef* out, int max);
 
+    // Optional per-pass fighter list cache (enabled strictly inside onRender(),
+    // cleared on exit and on any fighter-table mutation like swap/savestate).
+    void beginFighterCache();
+    void endFighterCache();
+    void invalidateFighterCache();
+
+    struct ScopedFighterCache {
+        ScopedFighterCache() { beginFighterCache(); }
+        ~ScopedFighterCache() { endFighterCache(); }
+    };
+
     // The first human (cpu false) or CPU fighter, in entry order; false if none.
     bool findFighter(bool cpu, FighterRef& out);
 
