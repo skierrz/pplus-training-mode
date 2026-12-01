@@ -89,8 +89,11 @@ namespace extra {
             kRefuseState = 2,
             kRefuseLoading = 3,
             kRefuseSetBudget = 4,
-            kRefuseNoChange = 5
+            kRefuseNoChange = 5,
+            kRefuseCastFilter = 6
         };
+
+        static FighterSwapAllowFn s_castFilter = NULL;
 
         const u32 kGetNumColorWords[4] = {0x3C808058u, 0x546025B6u, 0x38845B00u, 0x38600000u};
         const u32 kGetColorFileWords[4] = {0x3CA08058u, 0x54632036u, 0x38A55B00u, 0x5480083Cu};
@@ -439,6 +442,7 @@ namespace extra {
 
     void fighterSwapAttach()
     {
+        s_castFilter = NULL;
         freeNetPtr(s_net);
         s_net = allocNetArray<FighterSwapNet>(1);
         memset(ui::pages::fighterSwapMenuState(), 0, sizeof(ui::pages::FighterSwapMenuState));
@@ -476,6 +480,7 @@ namespace extra {
 
     void fighterSwapDetach()
     {
+        s_castFilter = NULL;
         main::setFighterSwapLabels(NULL, 0);
         main::setFighterSwapCostumeMax(0, 0);
         main::setFighterSwapCostumeMax(1, 0);
@@ -735,6 +740,18 @@ namespace extra {
             return;
         }
 
+        if (s_castFilter != NULL)
+        {
+            for (int p = 0; p < game::kMaxFighters; p++)
+            {
+                if (active[p] && !fighterSwapTargetAllowed(s_castFilter, p, targetKinds[p]))
+                {
+                    recordRefusal(kRefuseCastFilter, "fighter disallowed by active mode cast filter");
+                    return;
+                }
+            }
+        }
+
         // Enforce <= 3 distinct fighter sets only when extra resides in OverlayFighter4.
         bool extraHoldsSet3 = false;
         game::HeapUsage of4;
@@ -857,6 +874,16 @@ namespace extra {
     bool fighterSwapBusy()
     {
         return s_net != NULL && s_net->swapInProgress;
+    }
+
+    void fighterSwapSetCastFilter(FighterSwapAllowFn filter)
+    {
+        s_castFilter = filter;
+    }
+
+    FighterSwapAllowFn fighterSwapCastFilter()
+    {
+        return s_castFilter;
     }
 }
 }

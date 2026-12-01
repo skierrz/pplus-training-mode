@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "extra/fighter_swap_core.h"
 #include "main/game/match.h"
 
 // Mid-session fighter swap runtime (src/extra/): runs a complete pre-swap
@@ -19,5 +20,9 @@ namespace extra {
     void fighterSwapChanged();
     void fighterSwapApply();
     bool fighterSwapBusy();
+
+    // Inactive cast-restriction predicate seam for curated modes (NULL = allow all).
+    void fighterSwapSetCastFilter(FighterSwapAllowFn filter);
+    FighterSwapAllowFn fighterSwapCastFilter();
 }
 }

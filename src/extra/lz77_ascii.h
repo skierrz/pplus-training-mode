@@ -70,7 +70,7 @@ namespace extra {
         {
             code = (code << 1) | huffReadBit(src, bp);
             int d = code - static_cast<int>(t.firstCode[b]);
-            if (d < static_cast<int>(t.count[b]))
+            if (static_cast<u32>(d) < static_cast<u32>(t.count[b]))
             {
                 return t.syms[t.firstSym[b] + d];
             }
