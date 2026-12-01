@@ -258,9 +258,6 @@ namespace extra {
         }
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     void grabVizAttach()
     {
         bool shapeOk = collShapeSupported();
@@ -378,8 +375,5 @@ namespace extra {
 #endif
         }
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 }
 }

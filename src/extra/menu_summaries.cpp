@@ -17,11 +17,17 @@
 namespace tm {
 namespace extra {
     namespace {
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         const char* copyStr(char* buf, u32 cap, const char* s)
         {
             snprintf(buf, cap, "%s", s);
             return buf;
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         const char* activeOrOff(char* buf, u32 cap, int count, const char* zero = "All Off")
         {

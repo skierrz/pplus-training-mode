@@ -348,12 +348,12 @@ namespace cpu {
         {
             out.y = 1.0f;
         }
-        if (clatterMashChance(c.grabEscape, s_mashChance) <= 0 || v.hitlag > 0)
+        if (clatterMashChance(c.grabEscape, 0) <= 0 || v.hitlag > 0)
         {
             return;
         }
         u32 btn = 0;
-        if (!stepMashButton(c.grabEscape, 0, prevBtns, cpuRndBelow(100), mashFlip, btn, s_mashChance))
+        if (!stepMashButton(c.grabEscape, 0, prevBtns, cpuRndBelow(100), mashFlip, btn, 0))
         {
             return;
         }
@@ -373,7 +373,7 @@ namespace cpu {
         u32 btn = 0;
         float sx = 0.0f, sy = 0.0f;
         if (stepClatterMash(c.clatterEscape, v.status, v.hitlag, prevBtns, cpuRndBelow(100), mashFlip, btn,
-                            sx, sy, s_mashChance))
+                            sx, sy, 0))
         {
             out.buttons = btn;
             out.x = sx;

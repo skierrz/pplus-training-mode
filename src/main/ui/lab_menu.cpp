@@ -39,7 +39,6 @@ namespace ui {
         return s_labMenu;
     }
 
-#pragma force_active on
     void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
                           const MenuAction* utilities)
     {
@@ -58,7 +57,6 @@ namespace ui {
         s_labMenu.utilityCount = static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0]));
         s_labMenu.utilities = kRailUtilities;
     }
-#pragma force_active reset
 
     void clampSettings()
     {

@@ -1379,11 +1379,6 @@ namespace cpu {
         return true;
     }
 
-    void setMashChance(int percent)
-    {
-        s_mashChance = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
-    }
-
     static void handHit(int playerNo, bool counter, int hits)
     {
         if (s_aux == NULL)

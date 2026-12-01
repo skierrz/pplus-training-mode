@@ -250,7 +250,6 @@ namespace cpu {
 
     static OptionsAux* s_aux = NULL;
     static SlotFrame s_slotFrame = NULL;
-    static int s_mashChance = 0;
 
     static u32 cpuRnd();
     static int cpuRndBelow(int n);

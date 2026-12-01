@@ -306,7 +306,6 @@ namespace extra {
 #else
 #ifdef __MWERKS__
 #define TM_RUSH_CORE_FN
-#pragma force_active on
 #pragma dont_inline on
 #else
 #define TM_RUSH_CORE_FN inline
@@ -564,7 +563,6 @@ namespace extra {
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
-#pragma force_active reset
 #endif
 #undef TM_RUSH_CORE_FN
 #endif

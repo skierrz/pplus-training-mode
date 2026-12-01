@@ -40,11 +40,6 @@ namespace cpu {
     bool playbackCounterHit(int playerNo, int hitlag, int hitstun, int status);
     void playbackHitHanded(int playerNo);
 
-    // Custom mash rate override: when above 0, Medium Grab Escape and
-    // Clatter Escape mash on `percent` of frames; 0 restores the default
-    // Medium rate.
-    void setMashChance(int percent);
-
     // Menu actions (CPU Options page); the labels are the rows' values.
     extern char g_moveCpuLabel[];
     extern char g_freezeCpuLabel[];

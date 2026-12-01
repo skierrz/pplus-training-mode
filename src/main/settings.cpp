@@ -135,6 +135,8 @@ namespace main {
             TM_CLAMP(display.heatmapOpacity, 20, 100),
             TM_CLAMP(display.heatmapColorFrames, 1, 30),
             TM_CLAMP(display.grabVisualizer, 0, 3),
+            TM_CLAMP(display.hitboxColorMode, 0, kHitboxColorModeCount - 1),
+            TM_CLAMP(display.diVectorMode, 0, kDiVectorModeCount - 1),
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
             TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),
@@ -142,6 +144,7 @@ namespace main {
             TM_CLAMP(stageOptions.fodLeft, 0, kFodHeightCount - 1),
             TM_CLAMP(stageOptions.fodRight, 0, kFodHeightCount - 1),
             TM_CLAMP(stageOptions.wolfFlashGuide, 0, kWolfFlashCount - 1),
+            TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
             TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
             TM_CLAMP(osd.techSparkle, 0, kTechSparkleCount - 1),
             TM_CLAMP(osdPresets.techSparkleStyle, 0, kSparkleStyleCount - 1),
@@ -248,15 +251,6 @@ namespace main {
         return done;
     }
 
-    bool resetSettingsArea(int areaId)
-    {
-        if (static_cast<u32>(areaId - 1) >= static_cast<u32>(storage::kAreaLast))
-        {
-            return false;
-        }
-        return resetSettingsAreas(storage::areaBit(areaId)) != 0;
-    }
-
     bool resetSettingsPage(int pageId)
     {
         return finishReset(ui::applyMenuDefaultPage(pageId));
@@ -267,6 +261,15 @@ namespace main {
         return finishReset(ui::applyMenuDefaultOption(pageId, row));
     }
 #pragma force_active reset
+
+    bool resetSettingsArea(int areaId)
+    {
+        if (static_cast<u32>(areaId - 1) >= static_cast<u32>(storage::kAreaLast))
+        {
+            return false;
+        }
+        return resetSettingsAreas(storage::areaBit(areaId)) != 0;
+    }
 
     void bindSettings(u8* block)
     {

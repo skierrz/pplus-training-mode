@@ -17,6 +17,11 @@
 
 #include "main/cpu/view.h"
 #include "main/extra.h"
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+#include "extra/drill_practice_driver.h"
+#include "extra/frame_data.h"
+#include "extra/net_alloc.h"
+#endif
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
@@ -116,7 +121,11 @@ namespace ui {
 
     static int rowCount(int side)
     {
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        if (side == main::kSideCpu && extra::drillPracticeCpuInStandby())
+#else
         if (side == main::kSideCpu && main::extraCpuInStandby())
+#endif
         {
             return 0;
         }
@@ -251,8 +260,18 @@ namespace ui {
 
     static inline float i2f(s32 v)
     {
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        return extra::i2f(v);
+#else
         return game::i2f(v);
+#endif
     }
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+    static inline s32 constInt(soModuleAccesser* acc, u32 id)
+    {
+        return extra::extraConstInt(acc, id);
+    }
+#else
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -262,6 +281,7 @@ namespace ui {
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
+#endif
 #endif
 
     // Formats direct game-module values; returns false if unhandled or unreadable.
@@ -512,7 +532,11 @@ namespace ui {
             // Read ahead from the move's scripts by the frame data service; blank
             // when the scripts do not settle it.
             int how = main::kActNone;
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+            int n = extra::framesUntilActionable(ref.fighter, &how);
+#else
             int n = main::extraActIn(ref.fighter, &how);
+#endif
             snprintf(buf, size, n >= 0 ? "Actionable In: %d" : "Actionable In: -", n);
             return true;
         }

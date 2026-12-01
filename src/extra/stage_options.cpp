@@ -21,6 +21,7 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
@@ -352,7 +353,7 @@ namespace extra {
             if (target >= 0.0f)
             {
                 if (force || live.appliedPlatformMode != platMode
-                    || fabsf(g->getMotionFrame(trackIdx) - target) > 0.05f)
+                    || math::absf(g->getMotionFrame(trackIdx) - target) > 0.05f)
                 {
                     jumpGround(g, target, minFrames);
                     if (hasAux) jumpGround(aux, target, 0);
@@ -433,7 +434,7 @@ namespace extra {
                 *targetFrame = wantedFrame;
                 setPauseAnim(spout, false);
                 float cur = spout->getMotionFrame(0);
-                if (force || switchedAnim || live.appliedFod[side] != heightChoice || fabsf(cur - wantedFrame) > 0.05f)
+                if (force || switchedAnim || live.appliedFod[side] != heightChoice || math::absf(cur - wantedFrame) > 0.05f)
                 {
                     setFrame(spout, wantedFrame);
                     clearCarryVelocity(spout);

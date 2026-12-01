@@ -46,7 +46,17 @@ namespace ui {
         return mode < main::kColorblindCount ? mode : static_cast<u8>(main::kColorblindOff);
     }
 
-    static inline gfx::Rgba gradeColor(u8 grade, u8 mode)
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__) && !defined(TM_DEFINE_STATE_COLORS_EXTRA)
+    gfx::Rgba gradeColor(u8 grade, u8 mode);
+    gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode);
+    gfx::Rgba stateColor(u8 state, u8 mode);
+#else
+#ifdef TM_DEFINE_STATE_COLORS_EXTRA
+#define TM_STATE_COLOR_FN
+#else
+#define TM_STATE_COLOR_FN static inline
+#endif
+    TM_STATE_COLOR_FN gfx::Rgba gradeColor(u8 grade, u8 mode)
     {
         static const gfx::Rgba kGrade[main::kColorblindCount][kGradeCount] = {
             // Off (Standard locked palette; exact match to osd::kGreen/kYellow/kRed/kWhite)
@@ -65,7 +75,7 @@ namespace ui {
 
     // Remaps standard OSD/HUD grading colors (kGreen/kYellow/kRed/kHudGreen/kHudWarn/kHudRed)
     // to the active Colorblind Mode while passing Off and neutral colors through unchanged.
-    static inline gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode)
+    TM_STATE_COLOR_FN gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode)
     {
         u8 m = clampColorblindMode(mode);
         if (m == main::kColorblindOff)
@@ -89,7 +99,7 @@ namespace ui {
         return c;
     }
 
-    static inline gfx::Rgba stateColor(u8 state, u8 mode)
+    TM_STATE_COLOR_FN gfx::Rgba stateColor(u8 state, u8 mode)
     {
         static const gfx::Rgba kState[main::kColorblindCount][kStateColorCount] = {
             // Off (Standard locked action-state valence palette)
@@ -126,6 +136,8 @@ namespace ui {
         u8 s = state < kStateColorCount ? state : static_cast<u8>(kStateColorEmpty);
         return kState[m][s];
     }
+#undef TM_STATE_COLOR_FN
+#endif
 
     // Active Colorblind Mode from live settings (0 when uninitialized).
     static inline u8 activeColorblindMode()
