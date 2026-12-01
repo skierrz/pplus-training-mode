@@ -520,16 +520,96 @@ def same_file(a, b):
         return fa.read() == fb.read()
 
 
-def cmd_install(rel):
+def _fast_patch_sd_image(sd_folder, sd_image, rel_name, data):
+    """If `sd_image` is already a clean, stamped FAT32 snapshot of `sd_folder`,
+    patch `STORAGE_PLUGIN_PATH + rel_name` in-place (put `data`, or remove when
+    `data is None`) and refresh the pack stamp so Dolphin skips a full 2 GiB
+    folder repack. Falls back cleanly (drops the stamp) on any mismatch."""
+    if env("EMU_FAST_SD_PATCH", required=False) == "0":
+        return False
+    sd_source = env("SD_SOURCE", required=False)
+    if sd_source and os.path.normcase(os.path.abspath(sd_source)) == os.path.normcase(sd_image):
+        return False
+    import fatimage
+    img_path = STORAGE_PLUGIN_PATH + rel_name
+    try:
+        w = fatimage.FatWriter(sd_image)
+        try:
+            if data is None:
+                w.remove(img_path)
+            else:
+                w.put(img_path, data)
+        finally:
+            w.close()
+        got = fatimage.read_file(sd_image, img_path)
+        if (data is None and got is not None) or (data is not None and got != data):
+            raise IOError("readback mismatch")
+        # Ensure the pack stamp is strictly newer than both SD_FOLDER and SD_IMAGE.
+        newest = max(newest_mtime(sd_folder), os.stat(sd_image).st_mtime)
+        while time.time() <= newest:
+            time.sleep(0.01)
+        with open(stamp_path(sd_image), "w", encoding="utf-8") as f:
+            f.write(f"{sd_folder}|{SD_IMAGE_BYTES}\n")
+        if sd_needs_pack(sd_folder, sd_image):
+            raise IOError("stamp did not clear sd_needs_pack")
+        return True
+    except Exception as exc:
+        print(f"fast SD image patch skipped ({exc}); Dolphin will repack SD_FOLDER")
+        try:
+            os.remove(stamp_path(sd_image))
+        except OSError:
+            pass
+        return False
+
+
+def install_plugin(rel, dest_name=None):
+    """Copy `rel` into SD_FOLDER's plugins folder (as `dest_name` or rel's
+    basename) and fast-patch SD_IMAGE in-place when SD_IMAGE was already
+    cleanly packed from SD_FOLDER."""
     if not os.path.isfile(rel):
         die(f"{rel} not found; run make")
-    dest = os.path.join(plugins_dir(os.path.abspath(env("SD_FOLDER"))), os.path.basename(rel))
+    sd_folder = os.path.abspath(env("SD_FOLDER"))
+    name = dest_name or os.path.basename(rel)
+    dest = os.path.join(plugins_dir(sd_folder), name)
     if same_file(rel, dest):
         # Left untouched, so the SD image need not be packed again (see sd_needs_pack).
         print(f"{dest} already holds {rel}")
-        return 0
+        return False
+    sd_image_raw = env("SD_IMAGE", required=False)
+    sd_image = os.path.abspath(sd_image_raw) if sd_image_raw else ""
+    can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
     shutil.copyfile(rel, dest)
+    if can_fast:
+        with open(rel, "rb") as f:
+            data = f.read()
+        if _fast_patch_sd_image(sd_folder, sd_image, name, data):
+            print(f"installed {rel} -> {dest} (fast-patched {sd_image})")
+            return True
     print(f"installed {rel} -> {dest}")
+    return True
+
+
+def remove_plugin(dest_name):
+    """Remove `dest_name` from SD_FOLDER's plugins folder (if present) and
+    fast-patch SD_IMAGE in-place when it was already cleanly packed."""
+    sd_folder = os.path.abspath(env("SD_FOLDER"))
+    dest = os.path.join(plugins_dir(sd_folder), dest_name)
+    if not os.path.exists(dest):
+        return False
+    sd_image_raw = env("SD_IMAGE", required=False)
+    sd_image = os.path.abspath(sd_image_raw) if sd_image_raw else ""
+    can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
+    os.remove(dest)
+    if can_fast:
+        if _fast_patch_sd_image(sd_folder, sd_image, dest_name, None):
+            print(f"removed {dest} (fast-patched {sd_image})")
+            return True
+    print(f"removed {dest}")
+    return True
+
+
+def cmd_install(rel):
+    install_plugin(rel)
     return 0
 
 
@@ -819,7 +899,7 @@ def headless_backend():
 # so concurrent sandboxes never race. Older keys are pruned automatically.
 CSS_CACHE_PREFIX = "tm-css-"
 CSS_CACHE_VERSION = 1
-CSS_CACHE_MAX_PER_SANDBOX = 2
+CSS_CACHE_MAX_PER_SANDBOX = 6
 
 
 def css_cache_enabled():
