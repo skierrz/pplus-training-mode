@@ -104,16 +104,26 @@ namespace storage {
 
     bool areaBounds(int id, u16& offset, u16& size)
     {
-        for (int i = 0; i < kAreaCount; i++)
+        const AreaDef* a = findArea(id);
+        if (a == NULL)
         {
-            if (kAreas[i].id == id)
-            {
-                offset = kAreas[i].offset;
-                size = kAreas[i].size;
-                return true;
-            }
+            return false;
         }
-        return false;
+        offset = a->offset;
+        size = a->size;
+        return true;
+    }
+
+    bool areaMeta(int id, u8& generation, u16& used)
+    {
+        const AreaDef* a = findArea(id);
+        if (a == NULL)
+        {
+            return false;
+        }
+        generation = a->generation;
+        used = a->used;
+        return true;
     }
 
     u32 areasRoom(u32 mask)

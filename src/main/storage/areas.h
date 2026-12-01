@@ -43,6 +43,8 @@ namespace storage {
     // Byte range of area `id` in main::Settings (including its reserved tail).
     // Returns false for invalid or unknown ids.
     bool areaBounds(int id, u16& offset, u16& size);
+    // Current generation and stored `used` byte count of area `id`.
+    bool areaMeta(int id, u8& generation, u16& used);
 
     // Writes the area table and the areas in `mask` taken from `settings`
     // (a main::Settings) at `out`; `fileOffset` is where `out` is in the

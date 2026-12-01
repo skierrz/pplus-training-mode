@@ -146,6 +146,74 @@ namespace extra {
         curatedIsolationSanitizeLive(live, allowFlags);
     }
 
+    struct CuratedGlobalPrefs {
+        u8 startOpensMenu;
+        u8 allowCodeMenu;
+        u8 menuStyle;
+        u8 advanceButton;
+        u8 advanceDelay;
+        u8 decrementButton;
+        u8 osdPosition;
+        u8 osdMaxMessages;
+        u8 osdBgColor;
+        u8 osdBgAlpha;
+        u8 osdMenuAccent;
+        u8 osdInfoBgColor;
+        u8 osdInfoBgAlpha;
+        u8 osdColorblindMode;
+        u8 osdSuggestedOsds;
+        u8 offlineVersus;
+        main::OsdPresetsSettings osdPresets;
+        main::DrillOsdSettings drillOsds;
+        main::InputViewerSettings inputViewerOpts;
+    };
+
+    inline void curatedIsolationSaveGlobalPrefs(CuratedGlobalPrefs& dst, const main::Settings& src)
+    {
+        dst.startOpensMenu = src.controls.startOpensMenu;
+        dst.allowCodeMenu = src.controls.allowCodeMenu;
+        dst.menuStyle = src.controls.menuStyle;
+        dst.advanceButton = src.controls.advanceButton;
+        dst.advanceDelay = src.controls.advanceDelay;
+        dst.decrementButton = src.controls.decrementButton;
+        dst.osdPosition = src.osd.position;
+        dst.osdMaxMessages = src.osd.maxMessages;
+        dst.osdBgColor = src.osd.bgColor;
+        dst.osdBgAlpha = src.osd.bgAlpha;
+        dst.osdMenuAccent = src.osd.menuAccent;
+        dst.osdInfoBgColor = src.osd.infoBgColor;
+        dst.osdInfoBgAlpha = src.osd.infoBgAlpha;
+        dst.osdColorblindMode = src.osd.colorblindMode;
+        dst.osdSuggestedOsds = src.osd.suggestedOsds;
+        dst.offlineVersus = src.general.offlineVersus;
+        dst.osdPresets = src.osdPresets;
+        dst.drillOsds = src.drillOsds;
+        dst.inputViewerOpts = src.inputViewerOpts;
+    }
+
+    inline void curatedIsolationApplyGlobalPrefs(main::Settings& dst, const CuratedGlobalPrefs& src)
+    {
+        dst.controls.startOpensMenu = src.startOpensMenu;
+        dst.controls.allowCodeMenu = src.allowCodeMenu;
+        dst.controls.menuStyle = src.menuStyle;
+        dst.controls.advanceButton = src.advanceButton;
+        dst.controls.advanceDelay = src.advanceDelay;
+        dst.controls.decrementButton = src.decrementButton;
+        dst.osd.position = src.osdPosition;
+        dst.osd.maxMessages = src.osdMaxMessages;
+        dst.osd.bgColor = src.osdBgColor;
+        dst.osd.bgAlpha = src.osdBgAlpha;
+        dst.osd.menuAccent = src.osdMenuAccent;
+        dst.osd.infoBgColor = src.osdInfoBgColor;
+        dst.osd.infoBgAlpha = src.osdInfoBgAlpha;
+        dst.osd.colorblindMode = src.osdColorblindMode;
+        dst.osd.suggestedOsds = src.osdSuggestedOsds;
+        dst.general.offlineVersus = src.offlineVersus;
+        dst.osdPresets = src.osdPresets;
+        dst.drillOsds = src.drillOsds;
+        dst.inputViewerOpts = src.inputViewerOpts;
+    }
+
     // Projects `out` (initially a copy of `live` inside storage::savedView) back
     // to Home Lab's snapshot plus any Tier-1 Global Prefs edited in this session.
     inline void curatedIsolationProjectSavedView(const CuratedIsolationState& iso, main::Settings& out)
@@ -154,10 +222,10 @@ namespace extra {
         {
             return;
         }
-        main::Settings liveCopy;
-        memcpy(&liveCopy, &out, sizeof(liveCopy));
+        CuratedGlobalPrefs prefs;
+        curatedIsolationSaveGlobalPrefs(prefs, out);
         memcpy(&out, &iso.homeSnapshot, sizeof(out));
-        curatedIsolationSyncGlobalPrefs(out, liveCopy);
+        curatedIsolationApplyGlobalPrefs(out, prefs);
     }
 
     // Restores Home Lab's exact settings into `live` while retaining any Tier-1
@@ -168,10 +236,10 @@ namespace extra {
         {
             return;
         }
-        main::Settings liveCopy;
-        memcpy(&liveCopy, &live, sizeof(liveCopy));
+        CuratedGlobalPrefs prefs;
+        curatedIsolationSaveGlobalPrefs(prefs, live);
         memcpy(&live, &iso.homeSnapshot, sizeof(live));
-        curatedIsolationSyncGlobalPrefs(live, liveCopy);
+        curatedIsolationApplyGlobalPrefs(live, prefs);
         iso.active = 0u;
         iso.allowFlags = kCuratedAllowNone;
     }

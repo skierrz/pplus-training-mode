@@ -787,6 +787,9 @@ namespace extra {
     // variants of one move): the first is the record. Else the record is
     // uncertain and the walk goes on from the latest time, so a reported
     // frame is never early. Returns the command to go on from, NULL to stop.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static const u32* conditional(const u32* pc, int depth, Budget& b, State& st, FrameRecord& rec, bool isSwitch)
     {
         Alt alts[kMaxAlts];
@@ -915,6 +918,9 @@ namespace extra {
         mergeEnds(rec, found, count);
         return after;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Walks a command list of the subaction script from `pc` to `end`, to
     // the list's End or to a Return (true), or stops (false).

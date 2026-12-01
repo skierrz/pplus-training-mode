@@ -304,35 +304,32 @@ namespace storage {
             s_v1UnchangedMask = 0;
             s_v1Affected = 0;
 
-            TM_STATIC_ASSERT((kFileCap & 3u) == 0u, tm_settings_file_cap_word_aligned);
-            u32 refWords[kFileCap / 4];
-            u8* refBuf = reinterpret_cast<u8*>(refWords);
             u32 tableOff = sizeof(FileHeader) + sizeof(SettingsHead);
-            u16 refCount = 0;
-            if (writeAreas(refBuf, kFileCap, 0, reinterpret_cast<const u8*>(&s), kAllAreas, refCount) > 0)
+            const AreaEntry* oldTable = reinterpret_cast<const AreaEntry*>(s_file + tableOff);
+            for (int id = 1; id <= kAreaLast; id++)
             {
-                const AreaEntry* refTable = reinterpret_cast<const AreaEntry*>(refBuf);
-                const AreaEntry* oldTable = reinterpret_cast<const AreaEntry*>(s_file + tableOff);
-                for (u16 r = 0; r < refCount; r++)
+                u8 refGen = 0;
+                u16 refUsed = 0;
+                if (!areaMeta(id, refGen, refUsed))
                 {
-                    bool same = false;
-                    for (u16 o = 0; o < head->areaCount; o++)
+                    continue;
+                }
+                bool same = false;
+                for (u16 o = 0; o < head->areaCount; o++)
+                {
+                    if (oldTable[o].id == static_cast<u16>(id))
                     {
-                        if (oldTable[o].id == refTable[r].id)
-                        {
-                            same = (oldTable[o].generation == refTable[r].generation
-                                    && oldTable[o].used == refTable[r].used);
-                            break;
-                        }
+                        same = (oldTable[o].generation == refGen && oldTable[o].used == refUsed);
+                        break;
                     }
-                    if (same)
-                    {
-                        s_v1UnchangedMask |= areaBit(refTable[r].id);
-                    }
-                    else
-                    {
-                        s_v1Affected++;
-                    }
+                }
+                if (same)
+                {
+                    s_v1UnchangedMask |= areaBit(id);
+                }
+                else
+                {
+                    s_v1Affected++;
                 }
             }
             s_v1Pending = true;

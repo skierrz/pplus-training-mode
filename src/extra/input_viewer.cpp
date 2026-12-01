@@ -763,6 +763,9 @@ namespace extra {
             drawShadowCapCenter(cx, y, tag, cpu ? kColTagCpu : kColTagP1, 7.2f);
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         // ---- 1. GameCube Controller (118u x 55v bare wireframe) ------------------
         void drawGccViewer(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
                            const display::ViewerPad& pad)
@@ -920,6 +923,9 @@ namespace extra {
                 drawDualTag(x + 56.0f * xs, y + 1.0f, playerNo, cpu);
             }
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         void drawCard(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
                       const ViewerLayout& layout, const display::ViewerPad& pad)
