@@ -5,6 +5,7 @@
 #include "main/settings.h"
 #include "shared/game/code_menu.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
@@ -21,9 +22,9 @@
 namespace tm {
 namespace game {
     enum {
-        kActivationLineDefault = 0x804E0C24, // data.cmnu and data_AUTOSAVE_ON.cmnu (value at 0x804E0C2C)
-        kScanStart = 0x804E07D8,
-        kScanEnd = 0x804E3000,
+        kActivationLineDefault = addrs::pplus::kCodeMenuActivationDefault, // data.cmnu and data_AUTOSAVE_ON.cmnu (value at 0x804E0C2C)
+        kScanStart = addrs::pplus::kCodeMenuRootDefault,
+        kScanEnd = addrs::pplus::kCodeMenuScanEnd,
         kLineSize = 0x58,
         kLineKindSelection = 0,
         kLineTextOffset = 0x28,

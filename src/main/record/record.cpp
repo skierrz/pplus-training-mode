@@ -28,6 +28,7 @@
 #include "main/settings.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
@@ -1273,7 +1274,7 @@ namespace record {
     // The match's frame counter, +1 per game step (g_GameFrame +0x4, in the
     // GameGlobal heap; the address is not a symbol: measured, setup not
     // recorded; the savestate restores it). For the tests only.
-    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(0x901812A4);
+    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(addrs::dol::kGameFrameCounter);
 #endif
 
     // Each side's damage when the run started (`put` false), or that damage

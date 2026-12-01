@@ -12,8 +12,10 @@
 #include <sr/sr_common.h>
 #include <types.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "main/savestate/rle_codec.h"
 #include "main/savestate/snd_reconcile.h"
 #include "main/savestate/trace.h"
@@ -79,11 +81,11 @@ namespace savestate {
         kPlayers = 4
     };
 
-    static OSModuleInfo* const* const kModuleHead = reinterpret_cast<OSModuleInfo* const*>(0x800030C8);
+    static OSModuleInfo* const* const kModuleHead = reinterpret_cast<OSModuleInfo* const*>(addrs::os::kModuleHead);
     // The match's frame counter, +1 per simulated game step (g_GameFrame
     // +0x4, a GameGlobal heap block created at boot; the address is not a
     // symbol; both measured, setup not recorded).
-    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(0x901812A4);
+    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(addrs::dol::kGameFrameCounter);
 
     enum HeapClass { kClassGameplay, kClassFighterInstance, kClassResource };
 
@@ -159,7 +161,7 @@ namespace savestate {
         0x8059FF58, // libc rand state
         0x804977B4, // g_mtPrngLogManager
         0x8059C668, // task id counters (gfTask ctor + updateId: 0x8059C668..0x8059C66F)
-        0x807824D4, // a Project+ variable in sora_melee .text
+        addrs::pplus::kTrissCodeWord, // a Project+ variable in sora_melee .text
         0x80494E00, // scene/model render records
         0x804953B0, // s_gfSlowManager
         0x805A0080, // gfSlowManager s_needsUpdate
@@ -198,9 +200,9 @@ namespace savestate {
         0x805B6D20, // gfCameraManager
         0x805B69E0, // camera quake controller
         0x805B6200, // AreaManager
-        0x80584080, // Project+ hold-to-pause / scratch / per-port records
-        0x805A7400,
-        0x935F0000
+        addrs::pplus::kHoldStartScratch, // Project+ hold-to-pause / scratch / per-port records
+        addrs::pplus::kIdleAudioScratch,
+        addrs::pplus::kLaRegion
     };
     static const u16 kFixedLen[] = {
         0x8, 0x8, 0x4, 0xC, 0x8, 0x4, 0x3C0, 0x20, 0x8, 0x8, 0xC, 0x40, 0x30, 0x5068,
@@ -221,14 +223,14 @@ namespace savestate {
         {0x805B7660, 0x20},  // a thread stack's bottom
         {0x804A3E90, 0x578}, // nw4r::ef draw strategies
         {0x805B5034, 0x20},  // frame buffer slot bookkeeping
-        {0x805A7450, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
-        {0x805A9350, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
+        {addrs::pplus::kFpcRsbeExclude, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
+        {addrs::pplus::kSdhcFlagExclude, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
     };
     TM_STATIC_ASSERT(sizeof(kExcluded) / sizeof(kExcluded[0]) <= kMaxExcluded, tm_excluded_fit);
 
     // A Project+ variable inside code: written as data, but invalidated from
     // the instruction cache too after a load in case a fetch ever reads it.
-    static const u32 kCodeWord = 0x807824D4;
+    static const u32 kCodeWord = addrs::pplus::kTrissCodeWord;
     // RSBE01 rev 2 Revolution OS scheduler lock: hardware ISRs (AI/AX audio
     // DMA, VI, SI, IOS IPC) still fire during 64 KiB IRQ yields, while no
     // OSThread (such as gfPadSystem) can preempt and touch half-copied heaps.
@@ -2621,6 +2623,13 @@ namespace savestate {
 
     bool layoutKnown()
     {
+        if (!game::code_probe::hasSavestatePrereqs())
+        {
+            TM_LOG("savestate: P+ codeset signatures missing (fpc/rsbe=%d ais=%d triss=%d); savestates off\n",
+                   game::code_probe::hasFpcRsbe() ? 1 : 0, game::code_probe::hasAis() ? 1 : 0,
+                   game::code_probe::hasTriss() ? 1 : 0);
+            return false;
+        }
         for (u32 r = 0; r < kRuleCount; r++)
         {
             u32 id = kRules[r].id;

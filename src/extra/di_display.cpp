@@ -38,6 +38,7 @@
 #include "main/ui/menu.h"
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/stick.h"
 #include "shared/log.h"
 
@@ -1105,7 +1106,7 @@ namespace extra {
     // +0x10/+0x14, text +0x1C); not found, it is left alone. Hidden while the
     // DI Display is on: with both on it read the human's pad under frame
     // advance and left lines on screen (seen; setup not recorded).
-    enum { kMenuData = 0x804E0000, kMenuScan = 0x3000, kLineText = 0x1C, kLineValue = 8 };
+    enum { kMenuData = addrs::pplus::kCodeMenuBase, kMenuScan = 0x3000, kLineText = 0x1C, kLineValue = 8 };
     static u32* s_drawDi = NULL;
     static bool s_drawDiSearched = false;
     static bool s_drawDiHidden = false;
