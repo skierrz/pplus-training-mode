@@ -53,9 +53,6 @@ namespace extra {
         }
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     void hitboxColorsAttach()
     {
         bool shapeOk = collShapeSupported();
@@ -175,8 +172,5 @@ namespace extra {
         }
         return true;
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 }
 }

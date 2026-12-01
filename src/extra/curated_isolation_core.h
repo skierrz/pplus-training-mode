@@ -127,7 +127,7 @@ namespace extra {
     {
         if (iso.active == 0u)
         {
-            iso.homeSnapshot = live;
+            memcpy(&iso.homeSnapshot, &live, sizeof(live));
             iso.active = 1u;
         }
         iso.allowFlags = allowFlags;
@@ -154,8 +154,9 @@ namespace extra {
         {
             return;
         }
-        main::Settings liveCopy = out;
-        out = iso.homeSnapshot;
+        main::Settings liveCopy;
+        memcpy(&liveCopy, &out, sizeof(liveCopy));
+        memcpy(&out, &iso.homeSnapshot, sizeof(out));
         curatedIsolationSyncGlobalPrefs(out, liveCopy);
     }
 
@@ -167,8 +168,9 @@ namespace extra {
         {
             return;
         }
-        main::Settings liveCopy = live;
-        live = iso.homeSnapshot;
+        main::Settings liveCopy;
+        memcpy(&liveCopy, &live, sizeof(liveCopy));
+        memcpy(&live, &iso.homeSnapshot, sizeof(live));
         curatedIsolationSyncGlobalPrefs(live, liveCopy);
         iso.active = 0u;
         iso.allowFlags = kCuratedAllowNone;

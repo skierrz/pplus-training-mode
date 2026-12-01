@@ -211,13 +211,13 @@ NUMBERS = {
     ("scenario_presets.cpp", "%u"): ["999"],
     ("scenario_presets.cpp", "Techchase: Platform %u"): ["4"],
     ("scenario_presets.cpp", "Spacing: %+d"): ["+12"],
-    ("scenario_presets_core.h", "%u / %u"): ["999", "999"],
-    ("scenario_presets_core.h", "%u"): ["999"],
-    ("scenario_presets_core.h", "Plat %u"): ["4"],
-    ("scenario_presets_core.h", "%uf Out"): ["999"],
-    ("scenario_presets_core.h", "%uf Held"): ["999"],
-    ("scenario_presets_core.h", "%u Hits"): ["999"],
-    ("scenario_presets_core.h", "%u.%u u"): ["99", "9"],
+    ("scenario_presets_core.cpp", "%u / %u"): ["999", "999"],
+    ("scenario_presets_core.cpp", "%u"): ["999"],
+    ("scenario_presets_core.cpp", "Plat %u"): ["4"],
+    ("scenario_presets_core.cpp", "%uf Out"): ["999"],
+    ("scenario_presets_core.cpp", "%uf Held"): ["999"],
+    ("scenario_presets_core.cpp", "%u Hits"): ["999"],
+    ("scenario_presets_core.cpp", "%u.%u u"): ["99", "9"],
 }
 
 
@@ -520,7 +520,7 @@ FILE_RULES = {
         _fit_rule(lambda l: l.name in ("drawShadowText", "drawShadowCapText"), 6.0, 170.0),
         _take_rule(lambda l: l.name == "snprintf" and l.arg == 2 and l.text == "%s:%s"),
     ],
-    "extra/scenario_presets_core.h": [
+    "extra/scenario_presets_core.cpp": [
         _take_rule(lambda l: l.func == "scenarioSetRow" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
         _squeeze_rule(lambda l: l.func == "formatScenarioStatPlate" and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),

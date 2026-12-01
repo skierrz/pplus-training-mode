@@ -212,9 +212,6 @@ namespace extra {
 #endif
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     void actionLogAttach()
     {
         if (s_net == NULL)
@@ -478,8 +475,5 @@ namespace extra {
         s_net->debug.drawCalls++;
 #endif
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 }
 }

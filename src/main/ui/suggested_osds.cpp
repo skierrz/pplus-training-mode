@@ -332,15 +332,6 @@ namespace ui {
         }
     }
 
-    void resetAllDrillOsds(main::Settings& s)
-    {
-        for (int i = 0; i < main::kDrillOsdSlotCount; i++)
-        {
-            s.drillOsds.slots[i].addedMask = 0u;
-            s.drillOsds.slots[i].mutedMask = 0u;
-        }
-    }
-
     u32 activeEffectiveOsdMask(const main::Settings& s, bool extraReady)
     {
         if (!extraReady)
@@ -351,6 +342,17 @@ namespace ui {
     }
 #ifdef __MWERKS__
 #pragma force_active reset
+#endif
+
+    void resetAllDrillOsds(main::Settings& s)
+    {
+        for (int i = 0; i < main::kDrillOsdSlotCount; i++)
+        {
+            s.drillOsds.slots[i].addedMask = 0u;
+            s.drillOsds.slots[i].mutedMask = 0u;
+        }
+    }
+#ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 }

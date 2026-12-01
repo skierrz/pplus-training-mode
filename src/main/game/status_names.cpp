@@ -48,9 +48,6 @@ namespace game {
                && extra::indexPackedStrings(net->text, kRawBytes, net->offsets, kCommonStatusCount);
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     void statusNamesAttach()
     {
 #ifdef __MWERKS__
@@ -95,21 +92,5 @@ namespace game {
         }
         return NULL;
     }
-
-    void statusText(int status, char* buf, u32 size)
-    {
-        const char* name = statusName(status);
-        if (name != NULL)
-        {
-            snprintf(buf, size, "%s", name);
-        }
-        else
-        {
-            snprintf(buf, size, "0x%X", status);
-        }
-    }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 }
 }

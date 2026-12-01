@@ -26,6 +26,9 @@
 #include "extra/fighter_swap.h"
 #include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+#include "extra/drill_practice_driver.h"
+#endif
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/settings.h"
@@ -540,7 +543,11 @@ namespace extra {
         int misfire = s.luigiMisfire < main::kLuigiMisfireCount ? s.luigiMisfire : main::kMisfireDefault;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        bool cpuStandby = drillPracticeCpuInStandby();
+#else
         bool cpuStandby = main::extraCpuInStandby();
+#endif
         bool matched = false;
         bool peach = false;
         bool olimar = false;
