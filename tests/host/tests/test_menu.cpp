@@ -16,6 +16,7 @@
 #include "host/test.h"
 #include "main/cpu/lab_data.h"
 #include "main/cpu/options.h"
+#include "main/display/display.h"
 #include "main/extra.h"
 #include "main/gfx/text.h"
 #include "main/lab.h"
@@ -3345,6 +3346,113 @@ TEST(lab_menu, scoped_drill_osds_auto_label_preset_and_reset)
     CHECK(menuCanvasDrew("Drill OSDs - Lab unchanged"));
 
     ui::pages::practiceMenuState()->activeDrill = 0;
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+namespace {
+    static bool testHideComboCounter(u8 pageId, const ui::Option& o)
+    {
+        return pageId == ui::pages::P_DISPLAY
+               && o.offset == static_cast<u16>(offsetof(main::Settings, general.comboCounter));
+    }
+
+    static void testDummyAction() {}
+}
+
+TEST(lab_menu, menu_scope_filters_categories_rows_solo_p1_values_and_tab_widths)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    main::setExtraHooks(&hooks);
+
+    // Standard 7-tab widths stay exact.
+    float w7[7];
+    ui::computeTabWidths(ui::labMenu(), w7);
+    CHECK_EQ(44, static_cast<int>(w7[0]));
+    CHECK_EQ(88, static_cast<int>(w7[6]));
+
+    // Install a filtered 4-category layout landing on P_SCENARIOS as Tab 0.
+    static const u8 kCats[4] = {
+        ui::pages::P_SCENARIOS, ui::pages::P_DISPLAY, ui::pages::P_OSD_MENU, ui::pages::P_STAGE_CAST
+    };
+    static const char* const kTabs[4] = {"Targets", "Display", "OSDs", "Stage/Cast"};
+    static const ui::MenuAction kUtils[1] = {{"Return to CSS", NULL, testDummyAction}};
+    ui::setLabMenuLayout(4, kCats, kTabs, 1, kUtils);
+
+    float w4[7];
+    ui::computeTabWidths(ui::labMenu(), w4);
+    float sum4 = w4[0] + w4[1] + w4[2] + w4[3] + 3.0f * ui::style::kFibTight;
+    CHECK(sum4 > 487.5f && sum4 < 488.5f);
+    CHECK(w4[0] > 80.0f && w4[1] > 80.0f && w4[2] > 60.0f && w4[3] > 80.0f);
+
+    ui::MenuScope scope;
+    memset(&scope, 0, sizeof(scope));
+    ui::menuScopeHidePage(scope, ui::pages::P_CPU_OVERLAYS);
+    ui::menuScopeHidePage(scope, ui::pages::P_CPU_INFO);
+    scope.hideOption = testHideComboCounter;
+    scope.soloP1Values = true;
+    scope.hideBrawlTraining = true;
+    scope.hideCredits = true;
+    ui::setMenuScope(&scope);
+
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    // Landing page is category 0 (P_SCENARIOS), NOT P_GENERAL.
+    CHECK_EQ(static_cast<int>(ui::pages::P_SCENARIOS), static_cast<int>(ui::currentPage(st)));
+
+    // L/R cycles cleanly across the 4 filtered categories only.
+    ui::MenuInput inNext = {0, 0, 0, 0, false, false, false, true, false, false};
+    CHECK(ui::menuStep(menu, st, inNext));
+    CHECK_EQ(static_cast<int>(ui::pages::P_DISPLAY), static_cast<int>(ui::currentPage(st)));
+
+    // Hidden row (Combo Counter) and hidden submenu (P_CPU_OVERLAYS) are skipped / unreachable.
+    const u8 cpuOvPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_CPU_OVERLAYS};
+    CHECK(!ui::menuJump(menu, st, cpuOvPath, 3));
+    const u8 hmnOvPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_HMN_OVERLAYS};
+    CHECK(ui::menuJump(menu, st, hmnOvPath, 3));
+
+    // Solo P1 value adapter: Input Viewer stored as CPU-only (2) appears Off and hides children,
+    // toggling flips bit 0 -> Both (3) preserving CPU bit 1, and X reset clears only bit 0 -> CPU (2).
+    main::settings().display.inputViewer = display::kWhoCpu;
+    main::settings().display.models = display::kWhoBoth; // Default = 3 (P1 On)
+    const u8 dispPath[] = {ui::pages::P_DISPLAY};
+    REQUIRE(ui::menuJump(menu, st, dispPath, 1));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Brawl Training"));
+    CHECK(!menuCanvasDrew("Combo Counter"));
+    CHECK(!menuCanvasDrew("Input Mapping"));
+
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false};
+    st.cursor[ui::pages::P_DISPLAY] = 1; // Input Viewer
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(display::kWhoBoth), static_cast<int>(main::settings().display.inputViewer));
+
+    ui::MenuInput inResetOpt = {0, 0, 0, 0, false, false, false, false, true, false};
+    CHECK(ui::menuStep(menu, st, inResetOpt));
+    CHECK_EQ(static_cast<int>(display::kWhoCpu), static_cast<int>(main::settings().display.inputViewer));
+
+    // Models (default 3 = Both): toggling in solo mode clears bit 0 -> 2 (Off for P1, CPU bit preserved),
+    // and X reset restores bit 0 -> 3 (On for P1).
+    const u8 dbgPath[] = {ui::pages::P_DISPLAY, ui::pages::P_DEBUG};
+    REQUIRE(ui::menuJump(menu, st, dbgPath, 2));
+    st.cursor[ui::pages::P_DEBUG] = 5; // Fighter Models
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(static_cast<int>(display::kWhoCpu), static_cast<int>(main::settings().display.models));
+    CHECK(ui::menuStep(menu, st, inResetOpt));
+    CHECK_EQ(static_cast<int>(display::kWhoBoth), static_cast<int>(main::settings().display.models));
+
+    // Top Tabs draw with filtered 4-tab layout renders cleanly without crashing or overflowing.
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Targets"));
+
+    ui::setMenuScope(NULL);
+    ui::resetLabMenuLayout();
     main::setExtraHooks(NULL);
     storage::detach();
 }

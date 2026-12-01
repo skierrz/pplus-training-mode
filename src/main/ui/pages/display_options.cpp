@@ -29,19 +29,29 @@ namespace pages {
         return on && val != 0;
     }
 
+    static bool dispActiveWho(bool on, u8 val)
+    {
+        if (!on)
+        {
+            return false;
+        }
+        const MenuScope* sc = menuScope();
+        return (sc != NULL && sc->soloP1Values) ? ((val & display::kWhoHuman) != 0) : (val != 0);
+    }
+
     static bool inputViewerChildEnabled()
     {
-        return dispActive(main::extraLoaded(), main::settings().display.inputViewer);
+        return dispActiveWho(main::extraLoaded(), main::settings().display.inputViewer);
     }
 
     static bool hitboxColorsEnabled()
     {
-        return dispActive(main::extraLoaded(), main::settings().display.hitboxes);
+        return dispActiveWho(main::extraLoaded(), main::settings().display.hitboxes);
     }
 
     static bool heatmapChildEnabled()
     {
-        return dispActive(main::extraLoaded(), main::settings().display.heatmap);
+        return dispActiveWho(main::extraLoaded(), main::settings().display.heatmap);
     }
 
     static bool diVectorEnabled()

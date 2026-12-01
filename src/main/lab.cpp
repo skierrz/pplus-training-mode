@@ -790,12 +790,17 @@ namespace lab {
         net.menu.controllerType = in.controllerType;
         const game::InMatchPad& map = game::inMatchPad(in.controllerType);
         // Z (Classic ZL/ZR, sideways -) jumps to Training's pause menu either
-        // way: from over it, by closing; opened with Start, via openTrainingMenu.
+        // way: from over it, by closing; opened with Start, via openTrainingMenu
+        // (unless the active MenuScope disables Brawl Training).
         if ((in.pressed & map.pauseLab) != 0)
         {
-            ui::menuSound(game::kSoundClose);
-            openTrainingMenu();
-            return;
+            const ui::MenuScope* sc = ui::menuScope();
+            if (!(st.openStart && sc != NULL && sc->hideBrawlTraining))
+            {
+                ui::menuSound(game::kSoundClose);
+                openTrainingMenu();
+                return;
+            }
         }
         main::Settings& cfg = settings();
         // Live 2D stick capture for CPU > DI & SDI > Pick DI Angle:
@@ -2191,6 +2196,8 @@ namespace lab {
 
     void detach()
     {
+        ui::setMenuScope(NULL);
+        ui::resetLabMenuLayout();
         if (s_net == NULL)
         {
             return;

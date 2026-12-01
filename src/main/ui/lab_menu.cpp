@@ -28,7 +28,7 @@ namespace ui {
         {"Return to CSS", NULL, lab::exitMatch}
     };
 
-    static const MenuDef kLabMenu = {
+    static MenuDef s_labMenu = {
         kPages, P_COUNT, values,
         kCategoryCount, kCategoryPages, kTabLabels,
         static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0])), kRailUtilities
@@ -36,17 +36,38 @@ namespace ui {
 
     const MenuDef& labMenu()
     {
-        return kLabMenu;
+        return s_labMenu;
     }
+
+#pragma force_active on
+    void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
+                          const MenuAction* utilities)
+    {
+        s_labMenu.categoryCount = categoryCount;
+        s_labMenu.categoryPages = categoryPages;
+        s_labMenu.tabLabels = tabLabels;
+        s_labMenu.utilityCount = utilityCount;
+        s_labMenu.utilities = utilities;
+    }
+
+    void resetLabMenuLayout()
+    {
+        s_labMenu.categoryCount = kCategoryCount;
+        s_labMenu.categoryPages = kCategoryPages;
+        s_labMenu.tabLabels = kTabLabels;
+        s_labMenu.utilityCount = static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0]));
+        s_labMenu.utilities = kRailUtilities;
+    }
+#pragma force_active reset
 
     void clampSettings()
     {
-        clampAll(kLabMenu);
+        clampAll(s_labMenu);
     }
 
     void applyMenuDefaults()
     {
-        defaultAll(kLabMenu);
+        defaultAll(s_labMenu);
     }
 
     bool applyMenuDefaultOption(int pageId, int row)
@@ -56,7 +77,7 @@ namespace ui {
             const Page& p = *kPages[pageId];
             if (static_cast<u32>(row) < p.count)
             {
-                return defaultOption(kLabMenu, p.options[row]);
+                return defaultOption(s_labMenu, p.options[row]);
             }
         }
         return false;
@@ -64,12 +85,12 @@ namespace ui {
 
     bool applyMenuDefaultPage(int pageId)
     {
-        return defaultPage(kLabMenu, pageId);
+        return defaultPage(s_labMenu, pageId);
     }
 
     void applyMenuDefaultRange(u16 offset, u16 size)
     {
-        defaultRange(kLabMenu, offset, size);
+        defaultRange(s_labMenu, offset, size);
     }
 }
 }

@@ -31,8 +31,63 @@ namespace ui {
     static u8 s_scratch[kScratchBytes];
     static bool s_rail = false;
     static bool s_allowShowInactive = false;
+    static u8 s_pageId = 0;
+    static const MenuScope* s_scope = NULL;
     bool g_menuQuiet = false;
     bool g_showInactiveRows = false;
+
+#pragma force_active on
+    void setMenuScope(const MenuScope* scope)
+    {
+        s_scope = scope;
+    }
+
+    const MenuScope* menuScope()
+    {
+        return s_scope;
+    }
+#pragma force_active reset
+
+    enum SoloChoiceKind {
+        kSoloNone = 0,
+        kSoloWho,
+        kSoloModels,
+        kSoloP1Target
+    };
+
+    static bool isLabMenu(const MenuDef& def);
+
+    static SoloChoiceKind soloChoiceKind(const MenuDef& def, const Option& o)
+    {
+        if (s_scope == NULL || !s_scope->soloP1Values || !isLabMenu(def) || o.kind != kKindChoice
+            || (o.flags & kFlagScratch) != 0)
+        {
+            return kSoloNone;
+        }
+        u16 off = o.offset;
+        if (off == static_cast<u16>(offsetof(main::Settings, display.inputViewer))
+            || off == static_cast<u16>(offsetof(main::Settings, display.hitboxes))
+            || off == static_cast<u16>(offsetof(main::Settings, display.heatmap))
+            || off == static_cast<u16>(offsetof(main::Settings, display.grabVisualizer)))
+        {
+            return kSoloWho;
+        }
+        if (off == static_cast<u16>(offsetof(main::Settings, display.models)))
+        {
+            return kSoloModels;
+        }
+        if (off == static_cast<u16>(offsetof(main::Settings, display.psaInspector))
+            || off == static_cast<u16>(offsetof(main::Settings, general.actionLog)))
+        {
+            return kSoloP1Target;
+        }
+        return kSoloNone;
+    }
+
+    static bool soloValueOn(SoloChoiceKind kind, int v)
+    {
+        return kind == kSoloP1Target ? (v == 1) : ((v & 1) != 0);
+    }
 
     static bool allowShowInactive(const MenuDef& def, int pageId)
     {
@@ -283,8 +338,8 @@ namespace ui {
 #pragma dont_inline reset
 #endif
 
-    // Rows omitted while unused, Rail-only-duplicate utilities, or dynamically
-    // compacted while disabled.
+    // Rows omitted while unused, Rail-only-duplicate utilities, dynamically
+    // compacted while disabled, or filtered out by the active MenuScope.
     static bool hidden(const Option& o)
     {
         if ((o.flags & kFlagHidden) && o.name == NULL)
@@ -294,6 +349,22 @@ namespace ui {
         if (s_rail && (o.flags & kFlagTabsOnly) != 0)
         {
             return true;
+        }
+        if (s_scope != NULL)
+        {
+            if (o.kind == kKindMenu && o.max >= 0 && o.max < 64)
+            {
+                u32 pg = static_cast<u32>(o.max);
+                u32 mask = pg < 32u ? s_scope->hiddenPagesLo : s_scope->hiddenPagesHi;
+                if ((mask & (1u << (pg & 31u))) != 0u)
+                {
+                    return true;
+                }
+            }
+            if (s_scope->hideOption != NULL && s_scope->hideOption(s_pageId, o))
+            {
+                return true;
+            }
         }
         return !s_allowShowInactive && (o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled();
     }
@@ -384,6 +455,7 @@ namespace ui {
             pages::osdSyncSaveLabel();
         }
         s_rail = isRailStyle(def);
+        s_pageId = static_cast<u8>(id);
         s_allowShowInactive = allowShowInactive(def, id);
         const Page& p = pageAt(def, id);
         int first = nextRow(p, -1, 1);
@@ -561,6 +633,12 @@ namespace ui {
             const main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
             return (d.addedMask | d.mutedMask) != 0u;
         }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            bool on = soloValueOn(sk, optionValue(def, o));
+            return sk == kSoloModels ? !on : on;
+        }
         return optionValue(def, o) != o.def;
     }
 
@@ -569,7 +647,9 @@ namespace ui {
 #endif
     static int railUtilCount(const MenuDef& def)
     {
-        return def.utilityCount + ((isLabMenu(def) && main::extraCredits(main::kCreditsAvailable) != 0u) ? 1 : 0);
+        bool showCredits = isLabMenu(def) && (s_scope == NULL || !s_scope->hideCredits)
+                           && main::extraCredits(main::kCreditsAvailable) != 0u;
+        return def.utilityCount + (showCredits ? 1 : 0);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -596,7 +676,9 @@ namespace ui {
         }
         bool savedRail = s_rail;
         bool savedAllow = s_allowShowInactive;
+        u8 savedPageId = s_pageId;
         s_rail = isRailStyle(def);
+        s_pageId = static_cast<u8>(pageId);
         s_allowShowInactive = allowShowInactive(def, pageId);
         const Page& p = pageAt(def, pageId);
         bool found = false;
@@ -625,6 +707,7 @@ namespace ui {
         }
         s_rail = savedRail;
         s_allowShowInactive = savedAllow;
+        s_pageId = savedPageId;
         return found;
     }
 
@@ -669,6 +752,23 @@ namespace ui {
                 return false;
             }
             resetDrillOsdSlot(main::settings(), dr, sc);
+            return true;
+        }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            int v = optionValue(def, o);
+            int next = (sk == kSoloModels) ? (v | 1) : (sk == kSoloWho ? (v & ~1) : 0);
+            if (next == v)
+            {
+                return false;
+            }
+            setOptionValue(def, o, next);
+            if (o.onChange != NULL)
+            {
+                s_activeRow = row;
+                o.onChange();
+            }
             return true;
         }
         bool ok = isLabMenu(def) ? main::resetSettingsOption(pageId, row) : defaultOption(def, o);
@@ -874,6 +974,12 @@ namespace ui {
         {
             return v != o.def;
         }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            bool on = soloValueOn(sk, v);
+            return sk == kSoloModels ? !on : on;
+        }
         if (pageId == pages::P_FIGHTER_SWAP)
         {
             return false;
@@ -993,6 +1099,25 @@ namespace ui {
                 return pages::osdApplyPresetToScope(static_cast<u8>(next), dr, sc);
             }
             return false;
+        }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            if (delta == 0)
+            {
+                return false;
+            }
+            int v = optionValue(def, o);
+            int next = (sk == kSoloP1Target) ? (v == 1 ? 0 : 1) : (v ^ 1);
+            if (next != v)
+            {
+                setOptionValue(def, o, next);
+                if (o.onChange != NULL)
+                {
+                    o.onChange();
+                }
+            }
+            return optionValue(def, o) != v;
         }
         int v = optionValue(def, o);
         int baseV = o.kind == kKindChoice ? clampTo(o, v) : v;
@@ -1154,6 +1279,7 @@ namespace ui {
             }
             u8 shown = state.stack[state.depth];
             s_rail = isRailStyle(def);
+            s_pageId = shown;
             s_allowShowInactive = allowShowInactive(def, shown);
             if (!s_rail)
             {
@@ -1180,6 +1306,7 @@ namespace ui {
         {
             pages::clearResetDataConfirm();
         }
+        s_pageId = pageId;
         s_allowShowInactive = allowShowInactive(def, pageId);
         const Page& p = pageAt(def, pageId);
         u8& cur = state.cursor[pageId];
@@ -1280,6 +1407,7 @@ namespace ui {
                 }
             }
             s_rail = isRailStyle(def);
+            s_pageId = pageId;
             s_allowShowInactive = allowShowInactive(def, pageId);
             if (!s_rail)
             {
@@ -1304,6 +1432,7 @@ namespace ui {
                 s_anim.valid = 0;
                 s_anim.hasScroll = 0;
                 u8 parentId = state.stack[state.depth];
+                s_pageId = parentId;
                 s_allowShowInactive = allowShowInactive(def, parentId);
                 const Page& parent = pageAt(def, parentId);
                 if (parent.count > 0
@@ -1316,6 +1445,7 @@ namespace ui {
             else if (s_rail)
             {
                 u8 left = state.stack[0];
+                s_pageId = left;
                 int firstSel = nextRow(pageAt(def, left), -1, 1);
                 state.cursor[left] = static_cast<u8>(firstSel < 0 ? 0 : firstSel);
                 state.scroll[left] = 0;
@@ -1339,6 +1469,7 @@ namespace ui {
         }
         u8 shown = state.stack[state.depth];
         s_rail = isRailStyle(def);
+        s_pageId = shown;
         s_allowShowInactive = allowShowInactive(def, shown);
         fixScroll(pageAt(def, shown), state.cursor[shown], state.scroll[shown], visibleRowLimit(def, state));
         return true;
@@ -1382,6 +1513,7 @@ namespace ui {
         for (int k = start; k < count; k++)
         {
             u8 from = next.stack[next.depth];
+            s_pageId = from;
             s_allowShowInactive = allowShowInactive(def, from);
             const Page& p = pageAt(def, from);
             int row = -1;
@@ -1439,6 +1571,11 @@ namespace ui {
         {
             u32 eff = effectiveOsdMask(main::settings(), dr, sc);
             v = static_cast<int>(matchOsdPresetForMask(eff, main::settings().osdPresets));
+        }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            return soloValueOn(sk, v) ? "On" : "Off";
         }
         switch (o.kind)
         {
@@ -1709,7 +1846,28 @@ namespace ui {
         }
         else if (isRailStyle(def) && state.railFocus)
         {
-            desc = main::extraOptionDesc(def.pageCount, state.railCursor);
+            u8 descRow = state.railCursor;
+            if (state.railCursor < def.categoryCount)
+            {
+                descRow = def.categoryPages[state.railCursor];
+            }
+            else
+            {
+                int u = state.railCursor - def.categoryCount;
+                if (u == def.utilityCount)
+                {
+                    descRow = 10u;
+                }
+                else if (u >= 0 && u < def.utilityCount)
+                {
+                    void (*fn)() = def.utilities[u].onSelect;
+                    if (fn == lab::resetAllPressed) descRow = 7u;
+                    else if (fn == lab::openTrainingMenu) descRow = 8u;
+                    else if (fn == lab::exitMatch) descRow = 9u;
+                    else descRow = static_cast<u8>(7 + u);
+                }
+            }
+            desc = main::extraOptionDesc(def.pageCount, descRow);
         }
         else if (p.count > 0 && cur < p.count)
         {
@@ -1739,6 +1897,7 @@ namespace ui {
         const CtrlSpec& cs = ctrlSpec(state.controllerType);
         bool railMode = isRailStyle(def);
         s_rail = railMode;
+        s_pageId = pageId;
         s_allowShowInactive = allowShowInactive(def, pageId);
         bool diPicking = diPickerActiveFor(pageId, state);
 
@@ -1769,7 +1928,7 @@ namespace ui {
                 {
                     aLabel = "Reset 0%";
                 }
-                else if (o.kind == kKindToggle)
+                else if (o.kind == kKindToggle || soloChoiceKind(def, o) != kSoloNone)
                 {
                     aLabel = "Toggle";
                 }
@@ -1805,8 +1964,11 @@ namespace ui {
             {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 1) ? 0x80u : 0u)), cs.txtStart, "Close", lc);
             }
-            pushFooter(fl, static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u)),
-                       cs.txtZ, state.openStart ? "Brawl Training" : "Close", lc);
+            if (!state.openStart || s_scope == NULL || !s_scope->hideBrawlTraining)
+            {
+                pushFooter(fl, static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u)),
+                           cs.txtZ, state.openStart ? "Brawl Training" : "Close", lc);
+            }
             if (def.categoryCount > 1 && isTabsStyle(def))
             {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Tab", lc);
@@ -1824,7 +1986,7 @@ namespace ui {
             else
             {
                 if (cs.txtResetOpt != NULL && p.count > 0 && cur < p.count && resettableOption(p.options[cur])
-                    && optionValue(def, p.options[cur]) != p.options[cur].def)
+                    && optionCanReset(def, p.options[cur]))
                 {
                     pushFooter(fl, resetStyle, cs.txtResetOpt, "Reset", lc);
                 }
@@ -1972,6 +2134,42 @@ namespace ui {
         }
     }
 
+    void computeTabWidths(const MenuDef& def, float* outWidths)
+    {
+        // Standard 7-tab Home Lab widths spanning x 76..564 (sum 458 + 6*5 gaps = 488).
+        static const float kTabWidths[7] = {44.0f, 82.0f, 46.0f, 82.0f, 64.0f, 52.0f, 88.0f};
+        u8 n = def.categoryCount > 7 ? 7 : def.categoryCount;
+        if (n == 0)
+        {
+            return;
+        }
+        if (n == 7 && def.categoryPages != NULL && def.categoryPages[0] == pages::P_GENERAL
+            && def.categoryPages[6] == pages::P_STAGE_CAST)
+        {
+            for (u8 i = 0; i < 7; i++)
+            {
+                outWidths[i] = kTabWidths[i];
+            }
+            return;
+        }
+        float totalWeight = 0.0f;
+        float weights[7];
+        for (u8 i = 0; i < n; i++)
+        {
+            u8 pg = def.categoryPages != NULL ? def.categoryPages[i] : i;
+            weights[i] = pg < 7 ? kTabWidths[pg] : 68.0f;
+            totalWeight += weights[i];
+        }
+        float avail = 488.0f - static_cast<float>(n - 1) * kFibTight;
+        float used = 0.0f;
+        for (u8 i = 0; i < n; i++)
+        {
+            float tw = (i + 1 == n) ? (avail - used) : (avail * weights[i] / totalWeight);
+            outWidths[i] = tw;
+            used += tw;
+        }
+    }
+
     static void drawTabsChrome(const MenuDef& def, const MenuState& state, const MenuPalette& pal)
     {
         float innerW = kLabInnerRight - kLabInnerLeft;
@@ -1987,8 +2185,8 @@ namespace ui {
         }
         gradBox(kLabInnerLeft, paneTop, innerW, kLabDescTop - paneTop, pal.baseTop, pal.baseBot);
 
-        // Proportional 7-tab widths spanning x 76..564 (sum 458 + 6*5 gaps = 488).
-        static const float kTabWidths[7] = {44.0f, 82.0f, 46.0f, 82.0f, 64.0f, 52.0f, 88.0f};
+        float tabWidths[7];
+        computeTabWidths(def, tabWidths);
         float tabY = 36.0f;
         float tabH = kFibRowH;
         float tabMidY = tabY + tabH * 0.5f;
@@ -2008,7 +2206,7 @@ namespace ui {
         float tx = 76.0f;
         for (u8 i = 0; i < def.categoryCount && i < 7; i++)
         {
-            float tw = kTabWidths[i];
+            float tw = tabWidths[i];
             bool activeTab = i == state.category;
             bevelBox(tx, tabY, tw, tabH, activeTab ? accentBevel : tabBevel);
             tx += tw + kFibTight;
@@ -2026,7 +2224,7 @@ namespace ui {
         tx = 76.0f;
         for (u8 i = 0; i < def.categoryCount && i < 7; i++)
         {
-            float tw = kTabWidths[i];
+            float tw = tabWidths[i];
             int catPage = def.categoryPages[i];
             const char* label = NULL;
             if (catPage == pages::P_SCENARIOS
@@ -2206,6 +2404,7 @@ namespace ui {
         int visRows = visibleRowLimit(def, state);
         bool railMode = isRailStyle(def);
         s_rail = railMode;
+        s_pageId = pageId;
         s_allowShowInactive = allowShowInactive(def, pageId);
         if (!state.railFocus && p.count > 0 && (cur >= p.count || !selectable(p.options[cur])))
         {

@@ -6,6 +6,11 @@
 namespace tm {
 namespace ui {
     const MenuDef& labMenu();
+    // Dynamically swaps the top-level category list and left-rail utility slice
+    // inside labMenu()'s fixed 32-byte MenuDef without changing its RAM address.
+    void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
+                          const MenuAction* utilities);
+    void resetLabMenuLayout();
 
     void clampSettings();
     // Sets every setting a menu row shows to that row's default.
