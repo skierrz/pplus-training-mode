@@ -64,7 +64,7 @@ In `gfApplication`'s main loop (`0x800171B4`..`0x80017508`):
 - **Act OoS / Act OoLag / Act OoHitstun / Act OoAirborne:** Counts frames from the earliest actionable frame out of shield stun (through `Guard_Off`), landing/throw/getup/tech lag (shown up to `kActOoLagShown = 15`), hitstun, or airborne jump/fall/platform drop/ledge drop.
 - **Jump Cancel:** Grab, up smash, or special directly out of `JumpSquat` (earliest on squat frame 2 = frame 1).
 - **Fastfall:** From first airborne frame with `vy <= 0` to P+'s fastfall flag (RA-Bit 2).
-- **Combo Counter & SDI:** Hits landed without an actionable frame in between, plus distinct stick directions and actual position shifts during hitlag (excluding final-frame ASDI).
+- **Combo Counter & SDI:** Hits landed without an actionable frame in between, plus distinct stick directions and actual SDI shifts during hitlag (gated on Brawl's flick-reset proof and subtracting moving-platform ground motion, excluding final-frame ASDI).
 - **Dashback:** P+ `TurnDash` or `SlowTurn.asm` 2-frame turn-into-dash success rate per fighter and match.
 - **Powershield:** Shield hit on `GuardOn` frame 1-2 with LA-Bit 96 set (fresh press); reports early frames or held-press misses.
 - **Tech Lockout:** Reports remaining frames of the 40-frame lockout (`kTechLockout`, 41f apart techs) when a missed tech had a refused guard press within the 20-frame window.

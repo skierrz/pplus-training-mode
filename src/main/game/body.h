@@ -33,6 +33,20 @@ namespace game {
 
     bool readBody(Fighter* fighter, Body& out);
 
+    // Per-frame moving-ground and controller flick-counter snapshot sampled
+    // during hitlag by techniques.cpp::sdi().
+    struct SdiSample {
+        float groundDx, groundDy; // soKineticEnergyGroundMovement speed
+        float floorDx, floorDy;   // touched floor/platform step (0 if no floor touch)
+        u8 touchDown;             // ground module isTouch(TOUCH_MASK_DOWN, 0)
+        u8 flickX, flickY;        // soControllerModule::getFlickX/Y (254 = reset)
+        u8 flickNoResetX;         // soControllerModule::getFlickNoResetX
+        u8 flickNoResetY;         // soControllerModule::getFlickNoResetY
+        u8 valid;                 // 1 when controller flick counters were read
+    };
+
+    bool readSdiSample(Fighter* fighter, SdiSample& out);
+
     // The status work's flag word 0 and P+'s L-cancel counter, as in Body
     // (0 when not readable), for sampling at a status change.
     void readWorkValues(const soModuleEnumeration* m, u32& flags, s32& lCancel);
