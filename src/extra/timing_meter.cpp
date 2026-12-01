@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "extra/combo_trainer.h"
+#include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/frame_data.h"
 #include "extra/net_alloc.h"
@@ -185,6 +186,7 @@ namespace extra {
                 }
             }
             in.lCancelCounter = ss.body.lCancel;
+            in.autoLCancel = coreDrillAutoLCancelActive() ? 1u : 0u;
             in.mode = mode;
             int evCount = t->eventCount < kTmMaxEvents ? static_cast<int>(t->eventCount) : kTmMaxEvents;
             in.eventCount = static_cast<u8>(evCount);
