@@ -599,12 +599,20 @@ namespace extra {
         gfx::Rgba colour;
     };
 
+    static const int kMaxDashPieces = 1024;
+
     static void dashTo(Dash& d, float x, float y)
     {
         float dx = x - d.x;
         float dy = y - d.y;
         float len = root(dx * dx + dy * dy);
-        for (float done = 0.0f; done < len;)
+        if (!(len > 0.0f) || len > 2000.0f || d.pieces >= kMaxDashPieces)
+        {
+            d.x = x;
+            d.y = y;
+            return;
+        }
+        for (float done = 0.0f; done < len && d.pieces < kMaxDashPieces;)
         {
             bool on = d.phase < kDashOn;
             float span = (on ? kDashOn : kDashOn + kDashOff) - d.phase;
