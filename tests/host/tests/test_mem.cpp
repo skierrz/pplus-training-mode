@@ -51,6 +51,42 @@ TEST(memory, the_stand_in_helpers_agree_with_the_mods_own)
     memcpy(object, bytes, 4);
     CHECK_EQ(1, standin::byteAt(object, 0));
     CHECK_EQ(4, standin::byteAt(object, 3));
+
+    // isRamWord checks 4-byte alignment, no address wrap, and same-bank end bounds.
+    struct WordCase {
+        u32 base;
+        u32 offset;
+        bool want;
+    };
+    static const WordCase kWordCases[] = {
+        {0x80000000u, 0x00u, true},
+        {0x80000001u, 0x00u, false},          // misaligned
+        {0x80000000u, 0x02u, false},          // misaligned offset
+        {0x817FFFFCu, 0x00u, true},           // exact last aligned word in MEM1
+        {0x817FFFFDu, 0x00u, false},          // unaligned tail of MEM1
+        {0x817FFFC0u, 0x60u, false},          // base in MEM1, base+0x60 past MEM1 end
+        {0x817FFF80u, 0xD8u, false},          // base in MEM1, base+0xD8 past MEM1 end
+        {0x817FFF00u, 0xD8u, true},           // base+0xD8 safely inside MEM1
+        {0x81000000u, 0x0F000000u, false},    // crosses unmapped hole MEM1 -> MEM2
+        {0x90000000u, 0x00u, true},
+        {0x935FFFFCu, 0x00u, true},           // exact last aligned word in safe MEM2
+        {0x935FFFC0u, 0x60u, false},          // base in MEM2, base+0x60 hits IOS top MEM2
+        {0x93600000u, 0x00u, false},          // IOS top MEM2
+        {0x90000000u, 0x80000000u, false},    // u32 wrap-around
+        {0x00000000u, 0x00u, false}
+    };
+    for (u32 i = 0; i < sizeof(kWordCases) / sizeof(kWordCases[0]); i++)
+    {
+        const void* p = reinterpret_cast<const void*>(kWordCases[i].base);
+        bool r = real::isRamWord(p, kWordCases[i].offset);
+        bool s = standin::isRamWord(p, kWordCases[i].offset);
+        CHECK_EQ(kWordCases[i].want, r);
+        CHECK_EQ(r, s);
+    }
+    CHECK(standin::isRamWord(object, 0u));
+    CHECK(standin::isRamWord(object, 12u));
+    CHECK(!standin::isRamWord(object, 2u));
+    CHECK(!real::isRamWord(object, 0u));
 }
 
 // A big-endian word 0x11223344 at an address holds the bytes 11 22 33 44 at

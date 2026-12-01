@@ -123,13 +123,13 @@ namespace extra {
         }
         const void* heads = reinterpret_cast<const void*>(reinterpret_cast<u32>(sched) + kCategoryLists);
         void* task = reinterpret_cast<void*>(game::wordAt(heads, gfTask::Category_Weapon * 4));
-        for (int i = 0; i < kMaxWeaponWalk && game::isRam(task); i++)
+        for (int i = 0; i < kMaxWeaponWalk && game::isRamWord(task, kAccesserOffset); i++)
         {
             void* next = reinterpret_cast<void*>(game::wordAt(task, kTaskNext));
             if ((game::wordAt(task, kTaskFlags) & kTaskAlive) != 0)
             {
                 const void* vt = reinterpret_cast<const void*>(game::wordAt(task, kStageObjVptr));
-                if (game::isRam(vt) && game::wordAt(vt, kSlotProcessAnim) == kStageObjProcessAnim)
+                if (game::isRamWord(vt, kSlotProcessAnim) && game::wordAt(vt, kSlotProcessAnim) == kStageObjProcessAnim)
                 {
                     StageObject* obj = reinterpret_cast<StageObject*>(task);
                     if (obj->soGetKind() == StageObject_Weapon)
@@ -140,8 +140,11 @@ namespace extra {
                         {
                             const soModuleAccesser* acc =
                                 reinterpret_cast<const soModuleAccesser*>(game::wordAt(task, kAccesserOffset));
-                            if (game::isRam(acc) && game::isRam(acc->m_enumerationStart)
-                                && game::isRam(acc->m_enumerationStart->m_postureModule))
+                            const u32 kAccLastWord = static_cast<u32>(sizeof(*acc) - 4);
+                            const u32 kEnumLastWord = static_cast<u32>(sizeof(*acc->m_enumerationStart) - 4);
+                            if (game::isRamWord(acc, kAccLastWord)
+                                && game::isRamWord(acc->m_enumerationStart, kEnumLastWord)
+                                && game::isRamWord(acc->m_enumerationStart->m_postureModule, kPosturePrevPos + 4))
                             {
                                 const void* posture = acc->m_enumerationStart->m_postureModule;
                                 outX = floatAt(posture, kPosturePos);
