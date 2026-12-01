@@ -538,7 +538,13 @@ def evaluate_budget(results, caps=None, require_any=True):
                                    "actual": actual, "cap": limit, "delta": delta})
         for key, limit in (cap.get("sections_avg_us") or {}).items():
             limit = float(limit)
-            actual = m["sections"].get(key, {}).get("avg_us", 0.0)
+            sec = m["sections"].get(key)
+            if sec is None:
+                lines.append(f"  FAIL  {scen:18} {key:22} MISSING      cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".missing",
+                                   "actual": None, "cap": limit, "delta": None})
+                continue
+            actual = sec.get("avg_us", 0.0)
             delta = actual - limit
             status = "PASS" if actual <= limit else "FAIL"
             lines.append(f"  {status}  {scen:18} {key:22} avg={actual:7.1f} us  cap={limit:7.1f} us  "
@@ -548,7 +554,18 @@ def evaluate_budget(results, caps=None, require_any=True):
                                    "actual": actual, "cap": limit, "delta": delta})
         for key, limit in (cap.get("sections_worst_call_us") or {}).items():
             limit = float(limit)
-            actual = m["sections"].get(key, {}).get("worst_call_us", 0.0)
+            sec = m["sections"].get(key)
+            if sec is None:
+                lines.append(f"  FAIL  {scen:18} {key:22} MISSING      cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".missing",
+                                   "actual": None, "cap": limit, "delta": None})
+                continue
+            if sec.get("calls", 0) <= 0:
+                lines.append(f"  FAIL  {scen:18} {key:22} ZERO CALLS   cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".zero_calls",
+                                   "actual": 0, "cap": 1, "delta": -1})
+                continue
+            actual = sec.get("worst_call_us", 0.0)
             delta = actual - limit
             status = "PASS" if actual <= limit else "FAIL"
             lines.append(f"  {status}  {scen:18} {key:22} max={actual:7.1f} us  cap={limit:7.1f} us  "
@@ -566,7 +583,7 @@ def evaluate_budget(results, caps=None, require_any=True):
 
 def cmd_test_perf(rest):
     ap = argparse.ArgumentParser(prog="emu.py test-perf")
-    ap.add_argument("rel")
+    ap.add_argument("rel", nargs="?", default=None)
     ap.add_argument("--frames", type=int, default=600)
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--skip-drills", action="store_true")
@@ -590,6 +607,8 @@ def cmd_test_perf(rest):
         ok, report, _ = evaluate_budget(saved, caps=caps)
         print("\n".join(report))
         return 0 if ok else 1
+    if not opts.rel:
+        ap.error("rel is required unless --check-json is passed")
     label = "test-perf"
     backend = (E.env("VIDEO_BACKEND", required=False) or "D3D") if opts.shots else E.headless_backend()
     t0 = time.monotonic()

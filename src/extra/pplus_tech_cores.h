@@ -698,6 +698,62 @@ namespace extra {
 
         bool emitted = false;
 
+        // 0. Check 0-frame same-frame Edge Cancel / Teeter Cancel via events[] (e.g. Landing* -> Fall/Ottoto).
+        if (st.inLanding == 0 && in.eventCount > 0)
+        {
+            const u8 evN = in.eventCount > kTechCoreMaxEvents ? static_cast<u8>(kTechCoreMaxEvents) : in.eventCount;
+            for (u8 i = 0; i < evN; i++)
+            {
+                const s16 evPrev = in.events[i].prev;
+                const s16 evSt = in.events[i].status;
+                if (!enIsLandingStatus(evPrev))
+                {
+                    continue;
+                }
+                const bool evFall = (evSt == game::kStatusFall);
+                const bool evTeeter = (evSt == game::kStatusOttoto || evSt == game::kStatusOttotoWait);
+                if (!evFall && !evTeeter)
+                {
+                    continue;
+                }
+                const u8 expLag = (in.expectedLandingLag > 0)
+                                      ? in.expectedLandingLag
+                                      : static_cast<u8>((evPrev == game::kStatusLandingFallSpecial)
+                                                            ? kEdgeWavelandLag
+                                                            : kEdgeDefaultLandingLag);
+                u8 outKind = kEnTeeterCancel;
+                if (evFall)
+                {
+                    if (evPrev == game::kStatusLandingAttackAir)
+                    {
+                        outKind = kEnEdgeCancelAerial;
+                    }
+                    else if (evPrev == game::kStatusLandingFallSpecial)
+                    {
+                        outKind = kEnEdgeCancelWaveland;
+                    }
+                    else
+                    {
+                        outKind = kEnEdgeCancelLanding;
+                    }
+                    st.edgeCancels++;
+                }
+                else
+                {
+                    st.teeterCancels++;
+                }
+                st.lastResult.outcome = outKind;
+                st.lastResult.sourceStatus = evPrev;
+                st.lastResult.lagFramesSpent = 0;
+                st.lastResult.lagFramesSaved = expLag;
+                st.lastResult.vyAtLand = 0.0f;
+                st.lastResult.nilMargin = 0.0f;
+                st.lastResult.frame = in.frame;
+                emitted = true;
+                break;
+            }
+        }
+
         // 1. Check Edge Cancel / Teeter Cancel out of active landing lag.
         if (st.inLanding != 0 && !enIsLandingStatus(in.status))
         {
@@ -774,7 +830,10 @@ namespace extra {
         if (!emitted && st.prevAirborne != 0 && in.airborne == 0 && enIsNilEligibleAirStatus(st.prevStatus)
             && !techCoreEventMatches(in.events, in.eventCount, game::kStatusAttackAir, in.status))
         {
-            if (in.status == game::kStatusWait && st.prevVy > kNilVyThreshold)
+            const bool enteredWait =
+                (in.status == game::kStatusWait)
+                || techCoreEventMatches(in.events, in.eventCount, -1, game::kStatusWait);
+            if (enteredWait && st.prevVy > kNilVyThreshold)
             {
                 st.lastResult.outcome = kEnNoImpactLand;
                 st.lastResult.sourceStatus = st.prevStatus;
@@ -909,6 +968,7 @@ namespace extra {
         u8 belowTumble;
         u8 hitWallBounce;
         u8 lockedOut;
+        u8 attemptCounted;
         u8 delayRemaining;
         u8 openFrames;
         u8 lockoutRemaining;
@@ -954,6 +1014,7 @@ namespace extra {
                 st.belowTumble = (in.status == game::kStatusDamageAir) ? 1 : 0;
                 st.hitWallBounce = 0;
                 st.lockedOut = 0;
+                st.attemptCounted = 0;
                 st.lockoutRemaining = 0;
                 st.openFrames = 0;
                 st.delayRemaining = (in.hasLiveDelay != 0) ? math::clampU8(in.laBasic57)
@@ -979,7 +1040,11 @@ namespace extra {
             st.lastResult.earlyByFrames = 0;
             st.lastResult.hitstunSaved = 0;
             st.lastResult.frame = in.frame;
-            st.attempts++;
+            if (st.attemptCounted == 0)
+            {
+                st.attempts++;
+                st.attemptCounted = 1;
+            }
             st.active = 0;
             st.prevHitstun = in.hitstun;
             st.prevStatus = in.status;
@@ -1009,7 +1074,11 @@ namespace extra {
                 st.lastResult.earlyByFrames = 0;
                 st.lastResult.hitstunSaved = saved;
                 st.lastResult.frame = in.frame;
-                st.attempts++;
+                if (st.attemptCounted == 0)
+                {
+                    st.attempts++;
+                    st.attemptCounted = 1;
+                }
                 st.successes++;
                 emitted = true;
             }
@@ -1050,7 +1119,12 @@ namespace extra {
 
             if (in.hasLiveDelay != 0)
             {
+                const u8 prevDelay = st.delayRemaining;
                 st.delayRemaining = math::clampU8(in.laBasic57);
+                if (prevDelay == 0 && st.delayRemaining == 0 && st.openFrames < 255)
+                {
+                    st.openFrames++;
+                }
             }
             else if (st.delayRemaining > 0)
             {
@@ -1082,7 +1156,11 @@ namespace extra {
                         st.lastResult.earlyByFrames = st.delayRemaining;
                         st.lastResult.hitstunSaved = 0;
                         st.lastResult.frame = in.frame;
-                        st.attempts++;
+                        if (st.attemptCounted == 0)
+                        {
+                            st.attempts++;
+                            st.attemptCounted = 1;
+                        }
                         emitted = true;
                     }
                     else
