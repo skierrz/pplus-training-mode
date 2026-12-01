@@ -273,7 +273,7 @@ namespace game {
         switch (g)
         {
         case kGroupActionable:
-            return t.cur.actionable != 0;
+            return overlayActionableActive(t.cur);
         case kGroupHitstun:
             return t.cur.hitstun > 0;
         case kGroupInvincible:
