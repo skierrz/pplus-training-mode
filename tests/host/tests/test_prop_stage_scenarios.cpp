@@ -407,9 +407,7 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
         }
         if (safeR <= safeL + 8.0f) { safeL = g.floor.leftX; safeR = g.floor.rightX; }
         float minY = g.floor.centerY + 12.0f;
-        float maxY = g.floor.centerY + 46.0f;
-        if (g.blast.valid && g.blast.top - 32.0f < maxY) maxY = g.blast.top - 32.0f;
-        if (maxY < minY + 10.0f) maxY = minY + 10.0f;
+        float maxY = extra::rushSpawnMaxY(g);
 
         for (int s = 0; s < extra::kRushActiveSlots; s++)
         {

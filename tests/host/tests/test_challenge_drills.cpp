@@ -1211,22 +1211,49 @@ TEST(combo_break_rush, spawns_inside_fd_and_bf_stage_airspace)
     }
     CHECK_EQ(static_cast<int>(kRushActiveSlots), static_cast<int>(rushCountLive(st)));
 
-    // Battlefield spawns include platform arcs (tier 1 / elevated Y above platforms).
+    // Battlefield spawns include both side-platform and top-platform (y=54.4) arcs.
     rushInit(st, kRushFree, 0u, 0x87654321u);
     int sawPlatformArc = 0;
-    for (int trial = 0; trial < 30; trial++)
+    int sawTopPlatformArc = 0;
+    float bfMaxY = rushSpawnMaxY(bf);
+    CHECK_NEAR(54.4f + 14.5f, bfMaxY, 0.01f);
+    CHECK_NEAR(46.0f, rushSpawnMaxY(fd), 0.01f);
+    for (int trial = 0; trial < 48; trial++)
     {
         int slot = trial % kRushActiveSlots;
         CHECK(rushSpawnOne(st, slot, bf, -20.0f, 0.0f));
         const RushTarget& t = st.targets[slot];
         CHECK(t.x >= bf.floor.leftX && t.x <= bf.floor.rightX);
-        CHECK(t.y >= bf.floor.centerY + 11.9f && t.y <= bf.floor.centerY + 46.1f);
+        CHECK(t.y >= bf.floor.centerY + 11.9f && t.y <= bfMaxY + 0.1f);
         if (t.y > 32.0f)
         {
             sawPlatformArc++;
         }
+        if (t.y >= 54.4f + 7.4f && t.y <= 54.4f + 14.6f && t.x >= -18.8f && t.x <= 18.8f)
+        {
+            sawTopPlatformArc++;
+        }
     }
     CHECK(sawPlatformArc > 0);
+    CHECK(sawTopPlatformArc > 0);
+
+    // Legal tri-plat top heights (Dream Land 51.4, Yoshi's 42.0, FoD 42.75) are eligible,
+    // while unreachable sky ledges (y=95) and sunken under-stage ledges (y=-15) are excluded.
+    StageGeometry tri = makeFdGeom();
+    tri.platforms[0].leftX = -20.0f; tri.platforms[0].rightX = 20.0f; tri.platforms[0].y = 51.4f; tri.platforms[0].valid = true;
+    tri.platforms[1].leftX = -20.0f; tri.platforms[1].rightX = 20.0f; tri.platforms[1].y = 42.0f; tri.platforms[1].valid = true;
+    tri.platforms[2].leftX = -20.0f; tri.platforms[2].rightX = 20.0f; tri.platforms[2].y = 42.75f; tri.platforms[2].valid = true;
+    tri.platforms[3].leftX = -20.0f; tri.platforms[3].rightX = 20.0f; tri.platforms[3].y = 95.0f; tri.platforms[3].valid = true;
+    tri.platformCount = 4;
+    float limY = rushSpawnPlatLimitY(tri);
+    CHECK(rushPlatformEligible(tri, tri.platforms[0], limY));
+    CHECK(rushPlatformEligible(tri, tri.platforms[1], limY));
+    CHECK(rushPlatformEligible(tri, tri.platforms[2], limY));
+    CHECK(!rushPlatformEligible(tri, tri.platforms[3], limY));
+    StagePlatform sunken;
+    sunken.leftX = -20.0f; sunken.rightX = 20.0f; sunken.y = -15.0f; sunken.valid = true;
+    CHECK(!rushPlatformEligible(tri, sunken, limY));
+    CHECK_NEAR(51.4f + 14.5f, rushSpawnMaxY(tri), 0.01f);
 }
 
 TEST(combo_break_rush, hitbox_capsule_intersection_detects_direct_and_swept_hits)
