@@ -21,6 +21,7 @@
 #include "host/fakes.h"
 #include "host/mem.h"
 #include "host/test.h"
+#include "main/game/advantage.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
@@ -954,4 +955,55 @@ TEST(engine_bugfixes, body_read_sdi_sample_reads_ground_floor_and_flick_counters
     ff.modules->m_controllerModule = NULL;
     CHECK(!game::eb_bodyReadSdiSample(ff.fighter, out));
     CHECK_EQ(0, static_cast<int>(out.valid));
+}
+
+TEST(engine_bugfixes, advantage_blocks_frame1_direct_hit_latch_and_ignores_slideoff)
+{
+    using namespace tm::game;
+
+    // Frame-1 direct hits (Shine, Rest) enter with intra-frame actionable=1 and
+    // kByInflict on now==hitFrame: MUST NOT latch attackerFrame on the hit frame.
+    FighterFrame att;
+    memset(&att, 0, sizeof(att));
+    att.status = kStatusSpecialLw;
+    att.actionable = 1;
+    att.hitlag = 4;
+    CHECK(!advantageAttackerCanLatch(100, 100, kByInflict, att));
+    att.hitlag = 0;
+    CHECK(!advantageAttackerCanLatch(100, 100, kByInflict, att));
+
+    // Later frames (now > hitFrame) with genuine actionability DO latch.
+    CHECK(advantageAttackerCanLatch(104, 100, kByInflict, att));
+
+    // Projectile hits (kByElimination) where attacker is already idle (hitlag==0)
+    // STILL latch on now==hitFrame, unless attacker happens to be in hitlag.
+    att.status = kStatusWait;
+    att.hitlag = 0;
+    CHECK(advantageAttackerCanLatch(100, 100, kByElimination, att));
+    att.hitlag = 3;
+    CHECK(!advantageAttackerCanLatch(100, 100, kByElimination, att));
+
+    // Platform slide-off (Damage 0x43 -> DamageAir 0x44, no hitlag/hitstun rise) is ignored.
+    Tracked def;
+    memset(&def, 0, sizeof(def));
+    def.prev.hitlag = 0;
+    def.prev.hitstun = 18;
+    def.cur.hitlag = 0;
+    def.cur.hitstun = 17;
+    def.cur.hitReceived = 1;
+    def.eventCount = 1;
+    def.events[0].prev = kStatusDamage;
+    def.events[0].status = kStatusDamage + 1;
+    CHECK(advantageIsSlideOff(def));
+
+    // Real follow-up hit during slide-off (hitlag or hitstun increases) is NOT ignored.
+    def.cur.hitlag = 5;
+    CHECK(!advantageIsSlideOff(def));
+    def.cur.hitlag = 0;
+    def.cur.hitstun = 24;
+    CHECK(!advantageIsSlideOff(def));
+    // Shield hit is never a slide-off.
+    def.cur.hitstun = 17;
+    def.cur.shieldReceived = 1;
+    CHECK(!advantageIsSlideOff(def));
 }
