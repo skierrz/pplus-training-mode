@@ -87,6 +87,7 @@ namespace game {
         bool sdiOn;
         u8 sdiInputs, sdiShifts;
         s8 sdiRegion;
+        SdiSample sdiPrev;
     };
 
     struct TechniqueNet {
@@ -838,6 +839,57 @@ namespace game {
 #pragma dont_inline reset
 #endif
 
+    static inline float absf(float v)
+    {
+        return v < 0.0f ? -v : v;
+    }
+
+    // Brawl's ftStatusUniqProcessDamage::execStop (0x80876A58) and electric
+    // extra hitlag (0x80876800) only apply damage SDI when
+    // getFlickX() < 4 || getFlickY() < 4 (param 23041) and |stick| >= 0.7,
+    // after which they unconditionally call resetFlickX() and resetFlickY()
+    // (setting m_flickX/Y = 254 while leaving m_flickNoResetX/Y untouched).
+    // Meanwhile StageObject::updatePosture (0x8070F1FC) and processMapCorrection
+    // (soGroundModuleImpl::apply 0x8073111C) still apply moving-platform motion
+    // (soKineticEnergyGroundMovement + floor snap) during hitlag, while wind
+    // (soKineticEnergyWindNormal, attr 4) is frozen.
+    static bool sdiShifted(float dx, float dy, bool grounded, const SdiSample& prev, const SdiSample& cur)
+    {
+        static const u8 kFlickReset = 254;
+        static const u8 kSdiFlickWindow = 4;
+        float envDx = cur.groundDx;
+        float envDy = cur.groundDy;
+        if (cur.valid)
+        {
+            if (prev.valid)
+            {
+                bool flickedX = cur.flickNoResetX == 0
+                                || (prev.flickX < kSdiFlickWindow - 1 && cur.flickNoResetX < kSdiFlickWindow);
+                bool flickedY = cur.flickNoResetY == 0
+                                || (prev.flickY < kSdiFlickWindow - 1 && cur.flickNoResetY < kSdiFlickWindow);
+                if (cur.flickX != kFlickReset || cur.flickY != kFlickReset || (!flickedX && !flickedY))
+                {
+                    return false;
+                }
+            }
+            if (cur.touchDown)
+            {
+                if (grounded)
+                {
+                    envDx = cur.floorDx;
+                    envDy = cur.floorDy;
+                }
+                else if (absf(cur.floorDy) > absf(cur.groundDy))
+                {
+                    envDy = cur.floorDy;
+                }
+            }
+        }
+        float sdx = dx - envDx;
+        float sdy = dy - envDy;
+        return sdx > 0.01f || sdx < -0.01f || sdy > 0.01f || sdy < -0.01f;
+    }
+
     static void sdi(Watch& w, const Tracked& t, int i)
     {
         if (t.cur.hitReceived && !t.cur.shieldReceived)
@@ -845,6 +897,7 @@ namespace game {
             w.sdiOn = true;
             w.sdiInputs = w.sdiShifts = 0;
             w.sdiRegion = static_cast<s8>(stickRegion(w.body.stickX, w.body.stickY));
+            readSdiSample(t.fighter, w.sdiPrev);
             return;
         }
         if (!w.sdiOn)
@@ -859,12 +912,15 @@ namespace game {
                 w.sdiInputs++;
             }
             w.sdiRegion = static_cast<s8>(region);
+            SdiSample curSdi;
+            readSdiSample(t.fighter, curSdi);
             float dx = w.body.x - w.prevBody.x;
             float dy = w.body.y - w.prevBody.y;
-            if ((dx > 0.01f || dx < -0.01f || dy > 0.01f || dy < -0.01f) && w.sdiShifts < 255)
+            if (sdiShifted(dx, dy, !t.cur.airborne, w.sdiPrev, curSdi) && w.sdiShifts < 255)
             {
                 w.sdiShifts++;
             }
+            w.sdiPrev = curSdi;
             return;
         }
         w.sdiOn = false;

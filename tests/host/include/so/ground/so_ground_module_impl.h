@@ -25,6 +25,10 @@ public:
     {
         return m_downPos;
     }
+    Vec2f getDownMovementSpeed(u32 = 0) const
+    {
+        return m_downMovementSpeed;
+    }
     bool isTouch(u32 mask, u32 = 0) const
     {
         return (m_touchMask & mask) != 0;
@@ -35,6 +39,7 @@ public:
     u32 getRightLineId(u32 = 0) const { return m_rightLineId; }
 
     Vec2f m_downPos;
+    Vec2f m_downMovementSpeed;
     u32 m_touchMask;
     u32 m_downLineId;
     u32 m_upLineId;

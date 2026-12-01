@@ -5,6 +5,8 @@
 //  4. Combo multi-hit same-frame status chains, slide-off Damage->DamageAir, pummel
 //  5. CPU shieldLag detection on 0-hitlag and shorter-hitlag shield transitions
 //  6. Hurtbox state 3 (None / disabled) never marks Body::intangible = 1
+//  7. SDI ignores moving-platform displacement during hitlag while preserving
+//     real shifts, 0-shift forbidden/0x-mul flicks, and slow flick ramps
 #define TM_MODULE_MAIN 1
 
 #include <ft/ft_entry_manager.h>
@@ -41,6 +43,7 @@ namespace game {
 
 namespace {
     static tm::game::Body s_ebBody;
+    static tm::game::SdiSample s_ebSdi;
     static float s_ebDamage[4];
     static void* s_ebNetBuf = NULL;
 
@@ -69,6 +72,12 @@ namespace {
         return true;
     }
 
+    static bool eb_readSdiSample(Fighter*, tm::game::SdiSample& out)
+    {
+        out = s_ebSdi;
+        return s_ebSdi.valid != 0;
+    }
+
     static s32 eb_instanceInt(const soModuleEnumeration*, u32)
     {
         return 0;
@@ -84,6 +93,7 @@ namespace {
 #define trackerFrame() tracker_under_test_frame()
 #define tracked(i) tracker_under_test_tracked(i)
 #define readBody eb_readBody
+#define readSdiSample eb_readSdiSample
 #define instanceInt eb_instanceInt
 #define damage eb_damage
 #define allocNetworkZero eb_allocNetworkZero
@@ -111,6 +121,7 @@ namespace {
 #undef allocNetworkZero
 #undef damage
 #undef instanceInt
+#undef readSdiSample
 #undef readBody
 #undef tracked
 #undef trackerFrame
@@ -128,9 +139,11 @@ namespace {
 #define extraInfo eb_bodyExtraInfo
 #define readWorkValues eb_bodyReadWorkValues
 #define readBody eb_bodyReadBody
+#define readSdiSample eb_bodyReadSdiSample
 #define readMotion eb_bodyReadMotion
 #include "main/game/body.cpp"
 #undef readMotion
+#undef readSdiSample
 #undef readBody
 #undef readWorkValues
 #undef extraInfo
@@ -156,6 +169,8 @@ namespace {
         game::Technique lastCombo;
         int dacusCount;
         game::Technique lastDacus;
+        int sdiCount;
+        game::Technique lastSdi;
     };
     static EbSink s_ebSink;
     static extra::DacusState s_ebDacus;
@@ -181,6 +196,11 @@ namespace {
         {
             s_ebSink.dacusCount++;
             s_ebSink.lastDacus = t;
+        }
+        else if (t.kind == game::kTechSdi)
+        {
+            s_ebSink.sdiCount++;
+            s_ebSink.lastSdi = t;
         }
     }
 
@@ -219,6 +239,12 @@ namespace {
     static void setupEbWorld(EbUnit& p1, EbUnit& p2)
     {
         memset(&s_ebBody, 0, sizeof(s_ebBody));
+        memset(&s_ebSdi, 0, sizeof(s_ebSdi));
+        s_ebSdi.flickX = 254;
+        s_ebSdi.flickY = 254;
+        s_ebSdi.flickNoResetX = 254;
+        s_ebSdi.flickNoResetY = 254;
+        s_ebSdi.valid = 1;
         memset(s_ebDamage, 0, sizeof(s_ebDamage));
         memset(&s_ebSink, 0, sizeof(s_ebSink));
         extra::dacusReset(s_ebDacus);
@@ -649,4 +675,283 @@ TEST(engine_bugfixes, hurtbox_disabled_state_3_does_not_mark_body_intangible)
         CHECK_EQ(c.wantXlu, out.xluFrames);
         CHECK_EQ(static_cast<int>(c.wantInv), static_cast<int>(out.invFrames));
     }
+}
+
+namespace {
+    static tm::game::SdiSample makeSdi(float gx, float gy, float fx, float fy, u8 touchDown,
+                                       u8 flickX, u8 flickY, u8 nrX, u8 nrY)
+    {
+        tm::game::SdiSample s;
+        s.groundDx = gx;
+        s.groundDy = gy;
+        s.floorDx = fx;
+        s.floorDy = fy;
+        s.touchDown = touchDown;
+        s.flickX = flickX;
+        s.flickY = flickY;
+        s.flickNoResetX = nrX;
+        s.flickNoResetY = nrY;
+        s.valid = 1;
+        return s;
+    }
+}
+
+TEST(engine_bugfixes, sdi_ignores_moving_platform_displacement_during_hitlag)
+{
+    EbUnit p1, p2;
+    setupEbWorld(p1, p2);
+
+    // 1. Grounded on horizontal moving platform (Smashville -0.49/f), no stick input.
+    // Every hitlag frame moves x by -0.49, but must emit ZERO SDI OSD!
+    s_ebBody.x = 10.0f;
+    s_ebBody.y = 20.0f;
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 254, 254);
+    p1.ff->hitstun = 12;
+    p1.ff->stop->m_hitStopRealFrame = 5;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    for (int hl = 4; hl >= 1; hl--)
+    {
+        p1.ff->stop->m_hitStopRealFrame = hl;
+        s_ebBody.x -= 0.49f;
+        stepEb();
+    }
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(0, s_ebSink.sdiCount);
+
+    // 2. Airborne launch off horizontal moving platform (soKineticEnergyGroundMovement
+    // decaying by 0.045/f during hitlag), no stick input -> ZERO SDI OSD!
+    p1.ff->hitstun = 20;
+    p1.ff->stop->m_hitStopRealFrame = 6;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 254);
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    float kspd = -0.49f;
+    for (int hl = 5; hl >= 1; hl--)
+    {
+        kspd += 0.045f;
+        p1.ff->stop->m_hitStopRealFrame = hl;
+        s_ebBody.x += kspd;
+        s_ebSdi = makeSdi(kspd, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 254);
+        stepEb();
+    }
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(0, s_ebSink.sdiCount);
+
+    // 3. Airborne resting on rising vertical platform (FoD +0.0565/f): ground
+    // kinetic energy decays to 0 while ground.apply() keeps pushing y up by
+    // +0.0565/f (floorDy = +0.0565, touchDown = 1), no stick input -> ZERO SDI!
+    p1.ff->hitstun = 20;
+    p1.ff->stop->m_hitStopRealFrame = 6;
+    s_ebSdi = makeSdi(0.0f, 0.0565f, 0.0f, 0.0565f, 1, 254, 254, 254, 254);
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    for (int hl = 5; hl >= 1; hl--)
+    {
+        p1.ff->stop->m_hitStopRealFrame = hl;
+        s_ebBody.y += 0.0565f;
+        float ky = hl == 5 ? 0.0115f : 0.0f;
+        s_ebSdi = makeSdi(0.0f, ky, 0.0f, 0.0565f, 1, 254, 254, 254, 254);
+        stepEb();
+    }
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(0, s_ebSink.sdiCount);
+
+    // 4. Moving platform + stick already held before hitlag (no flick reset) -> ZERO SDI!
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 20, 254, 20, 254);
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    for (int hl = 3; hl >= 1; hl--)
+    {
+        p1.ff->stop->m_hitStopRealFrame = hl;
+        s_ebBody.x -= 0.49f;
+        s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, static_cast<u8>(24 - hl), 254, static_cast<u8>(24 - hl), 254);
+        stepEb();
+    }
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(0, s_ebSink.sdiCount);
+
+    // 5. Moving platform + grounded forbidden straight-down SDI: execStop consumes
+    // flick (flick=254, nrY=0), but ground-clamped shift is 0 (dx == floorDx) -> 0/1 Shifts!
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 254, 254);
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    // Frame hl=3: flick straight down -> consumed by execStop, 0 SDI shift, platform moves -0.49.
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    s_ebBody.stickY = -1.0f;
+    s_ebBody.x -= 0.49f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 254, 0);
+    stepEb();
+    // Frames hl=2, 1: keep holding down, platform moves -0.49 each frame.
+    for (int hl = 2; hl >= 1; hl--)
+    {
+        p1.ff->stop->m_hitStopRealFrame = hl;
+        s_ebBody.x -= 0.49f;
+        s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 254, static_cast<u8>(3 - hl));
+        stepEb();
+    }
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(1, s_ebSink.sdiCount);
+    CHECK_EQ(0, static_cast<int>(s_ebSink.lastSdi.a)); // 0 shifts
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.b)); // 1 input
+
+    // 6. Airborne moving-platform carryover + 0x SDI multiplier hitbox -> 0/1 Shifts!
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 254);
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 2;
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.x -= 0.445f;
+    s_ebSdi = makeSdi(-0.445f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 0, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 1;
+    s_ebBody.x -= 0.400f;
+    s_ebSdi = makeSdi(-0.400f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 1, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(2, s_ebSink.sdiCount);
+    CHECK_EQ(0, static_cast<int>(s_ebSink.lastSdi.a));
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.b));
+
+    // 7. Airborne moving platform + real 3-input SDI (Right, hold, Up, hold, Right)
+    // across 6 hitlag frames -> exact 3/3 Shifts (non-flick drift frames ignored)!
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 254);
+    p1.ff->stop->m_hitStopRealFrame = 7;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    // hl=6: Right (+6.0 - 0.445)
+    p1.ff->stop->m_hitStopRealFrame = 6;
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebBody.x += 6.0f - 0.445f;
+    s_ebSdi = makeSdi(-0.445f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 0, 254);
+    stepEb();
+    // hl=5: Hold Right (platform drift only: -0.400)
+    p1.ff->stop->m_hitStopRealFrame = 5;
+    s_ebBody.x -= 0.400f;
+    s_ebSdi = makeSdi(-0.400f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 1, 254);
+    stepEb();
+    // hl=4: Up (dx = -0.355, dy = +6.0)
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 1.0f;
+    s_ebBody.x -= 0.355f;
+    s_ebBody.y += 6.0f;
+    s_ebSdi = makeSdi(-0.355f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 0);
+    stepEb();
+    // hl=3: Hold Up (platform drift only: -0.310)
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    s_ebBody.x -= 0.310f;
+    s_ebSdi = makeSdi(-0.310f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 254, 1);
+    stepEb();
+    // hl=2: Right (+6.0 - 0.265)
+    p1.ff->stop->m_hitStopRealFrame = 2;
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebBody.x += 6.0f - 0.265f;
+    s_ebSdi = makeSdi(-0.265f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 0, 254);
+    stepEb();
+    // hl=1: Hold Right (platform drift only: -0.220)
+    p1.ff->stop->m_hitStopRealFrame = 1;
+    s_ebBody.x -= 0.220f;
+    s_ebSdi = makeSdi(-0.220f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 1, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(3, s_ebSink.sdiCount);
+    CHECK_EQ(3, static_cast<int>(s_ebSink.lastSdi.a));
+    CHECK_EQ(3, static_cast<int>(s_ebSink.lastSdi.b));
+
+    // 8. Slow 3-frame ramp into SDI (cross 0.35 on hit frame -> stay 0.5 for 2f ->
+    // push 1.0 on frame 3 while flickX == 3 < 4) MUST count as 1/1 Shifts!
+    s_ebBody.stickX = 0.5f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 0, 254, 0, 254);
+    p1.ff->stop->m_hitStopRealFrame = 5;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    s_ebBody.x -= 0.49f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 1, 254, 1, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    s_ebBody.x -= 0.49f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 2, 254, 2, 254);
+    stepEb();
+    // hl=2: stick hits 1.0 while flickX==3 < 4 -> execStop shifts +6.0 and resets flickX=254!
+    p1.ff->stop->m_hitStopRealFrame = 2;
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.x += 6.0f - 0.49f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 3, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 1;
+    s_ebBody.x -= 0.49f;
+    s_ebSdi = makeSdi(-0.49f, 0.0f, -0.49f, 0.0f, 1, 254, 254, 4, 254);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(4, s_ebSink.sdiCount);
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.a));
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.b));
+
+    teardownEbWorld();
+}
+
+TEST(engine_bugfixes, body_read_sdi_sample_reads_ground_floor_and_flick_counters)
+{
+    host::fakes::FakeFighter& ff = host::fakes::addFighter();
+    ff.kinetic->m_groundSpeed.m_x = -0.49f;
+    ff.kinetic->m_groundSpeed.m_y = 0.0115f;
+    ff.ground->m_touchMask = grCollStatus::TOUCH_MASK_DOWN;
+    ff.ground->m_downMovementSpeed.m_x = -0.49f;
+    ff.ground->m_downMovementSpeed.m_y = 0.0565f;
+    ff.controllerModule->m_flickX = 254;
+    ff.controllerModule->m_flickY = 254;
+    ff.controllerModule->m_flickNoResetX = 0;
+    ff.controllerModule->m_flickNoResetY = 254;
+
+    game::SdiSample out;
+    CHECK(game::eb_bodyReadSdiSample(ff.fighter, out));
+    CHECK_EQ(1, static_cast<int>(out.valid));
+    CHECK_EQ(1, static_cast<int>(out.touchDown));
+    CHECK_NEAR(-0.49f, out.groundDx, 1e-5f);
+    CHECK_NEAR(0.0115f, out.groundDy, 1e-5f);
+    CHECK_NEAR(-0.49f, out.floorDx, 1e-5f);
+    CHECK_NEAR(0.0565f, out.floorDy, 1e-5f);
+    CHECK_EQ(254, static_cast<int>(out.flickX));
+    CHECK_EQ(254, static_cast<int>(out.flickY));
+    CHECK_EQ(0, static_cast<int>(out.flickNoResetX));
+    CHECK_EQ(254, static_cast<int>(out.flickNoResetY));
+
+    // When not touching floor, touchDown == 0 and floorDx/Dy stay 0 even if cached.
+    ff.ground->m_touchMask = 0;
+    CHECK(game::eb_bodyReadSdiSample(ff.fighter, out));
+    CHECK_EQ(0, static_cast<int>(out.touchDown));
+    CHECK_NEAR(0.0f, out.floorDx, 1e-5f);
+    CHECK_NEAR(0.0f, out.floorDy, 1e-5f);
+    CHECK_NEAR(-0.49f, out.groundDx, 1e-5f);
+
+    // Missing controller module fails safely with valid == 0.
+    ff.modules->m_controllerModule = NULL;
+    CHECK(!game::eb_bodyReadSdiSample(ff.fighter, out));
+    CHECK_EQ(0, static_cast<int>(out.valid));
 }

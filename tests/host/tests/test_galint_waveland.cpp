@@ -78,6 +78,16 @@ namespace {
         return true;
     }
 
+    static bool galint_readSdiSample(Fighter*, tm::game::SdiSample& out)
+    {
+        memset(&out, 0, sizeof(out));
+        out.flickX = 254;
+        out.flickY = 254;
+        out.flickNoResetX = 254;
+        out.flickNoResetY = 254;
+        return false;
+    }
+
     static float galint_damage(const tm::game::FighterRef& ref)
     {
         return (ref.playerNo >= 0 && ref.playerNo < 4) ? s_testDamage[ref.playerNo] : 0.0f;
@@ -95,6 +105,7 @@ namespace {
 #define trackerFrame() tracker_under_test_frame()
 #define tracked(i) tracker_under_test_tracked(i)
 #define readBody galint_readBody
+#define readSdiSample galint_readSdiSample
 #define instanceInt galint_instanceInt
 #define damage galint_damage
 #define allocNetworkZero galint_allocNetworkZero
@@ -122,6 +133,7 @@ namespace {
 #undef allocNetworkZero
 #undef damage
 #undef instanceInt
+#undef readSdiSample
 #undef readBody
 #undef tracked
 #undef trackerFrame

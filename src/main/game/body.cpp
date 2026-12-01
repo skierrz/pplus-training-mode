@@ -2,10 +2,10 @@
 // details: docs/internals.md, "Fighter body values".
 #include "main/game/body.h"
 
-#include <so/so_module_accesser.h>
-#ifdef __MWERKS__
 #include <so/controller/so_controller_module_impl.h>
-#endif
+#include <so/ground/so_ground_module_impl.h>
+#include <so/kinetic/so_kinetic_module_impl.h>
+#include <so/so_module_accesser.h>
 
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
@@ -212,6 +212,52 @@ namespace game {
             out.motionKind = -1;
             out.motionFrame = 0;
         }
+        return true;
+    }
+
+    bool readSdiSample(Fighter* fighter, SdiSample& out)
+    {
+        out.groundDx = 0.0f;
+        out.groundDy = 0.0f;
+        out.floorDx = 0.0f;
+        out.floorDy = 0.0f;
+        out.touchDown = 0;
+        out.flickX = 254;
+        out.flickY = 254;
+        out.flickNoResetX = 254;
+        out.flickNoResetY = 254;
+        out.valid = 0;
+
+        const soModuleEnumeration* m = fighterModules(fighter);
+        if (m == NULL)
+        {
+            return false;
+        }
+        soKineticModule* k = m->m_kineticModule;
+        if (isRam(k))
+        {
+            Vec2f gs = k->getSumSpeed(soKineticEnergy::ATTRIBUTE_MASK_GROUND);
+            out.groundDx = gs.m_x;
+            out.groundDy = gs.m_y;
+        }
+        soGroundModule* g = m->m_groundModule;
+        if (isRam(g) && g->isTouch(grCollStatus::TOUCH_MASK_DOWN, 0))
+        {
+            Vec2f ds = g->getDownMovementSpeed(0);
+            out.floorDx = ds.m_x;
+            out.floorDy = ds.m_y;
+            out.touchDown = 1;
+        }
+        soControllerModule* c = m->m_controllerModule;
+        if (!isRam(c))
+        {
+            return false;
+        }
+        out.flickX = c->getFlickX();
+        out.flickY = c->getFlickY();
+        out.flickNoResetX = c->getFlickNoResetX();
+        out.flickNoResetY = c->getFlickNoResetY();
+        out.valid = 1;
         return true;
     }
 }

@@ -15,7 +15,8 @@ public:
     enum AttributeFlag {
         Attribute_None = 0,
         Attribute_Self = 1,
-        Attribute_Knockback = 2
+        Attribute_Knockback = 2,
+        ATTRIBUTE_MASK_GROUND = 8
     };
 };
 
@@ -27,8 +28,13 @@ public:
         {
             return m_kbSpeed;
         }
+        if (attr == soKineticEnergy::ATTRIBUTE_MASK_GROUND)
+        {
+            return m_groundSpeed;
+        }
         return m_selfSpeed;
     }
     Vec2f m_selfSpeed;
     Vec2f m_kbSpeed;
+    Vec2f m_groundSpeed;
 };
