@@ -11,8 +11,12 @@ namespace brres {
     inline u32 readBe32(const u8* p)
     {
 #ifdef __MWERKS__
-        // Wii PowerPC is big-endian; NW4R ResDic fields are 4-byte aligned.
-        return *reinterpret_cast<const u32*>(p);
+        // Wii PowerPC is big-endian; fall back to byte reads if a custom asset is unaligned.
+        if ((reinterpret_cast<u32>(p) & 3u) == 0u)
+        {
+            return *reinterpret_cast<const u32*>(p);
+        }
+        return math::be32(p);
 #else
         return math::be32(p);
 #endif

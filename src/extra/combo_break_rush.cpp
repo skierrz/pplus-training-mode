@@ -70,8 +70,9 @@ namespace extra {
             kSfxGuardBreak = 0x0062      // snd_se_common_GuardBreak
         };
 
-        struct DvdFileInfoRaw {
-            u8 raw[0x3C]; // sizeof(DVDFileInfo) == 0x3C (OpenRVL DVD/dvd.h)
+        union DvdFileInfoRaw {
+            u32 align;
+            u8 raw[0x3C]; // sizeof(DVDFileInfo) == 0x3C (OpenRVL DVD/dvd.h), 4-byte aligned for DI
         };
 
         struct RushNet {
@@ -789,6 +790,8 @@ namespace extra {
                                                                 GX_TF_CMPR, GX_CLAMP, GX_CLAMP, FALSE);
             GXInitTexObjLOD(&texObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, FALSE, FALSE, GX_ANISO_1);
             GXLoadTexObj(&texObj, GX_TEXMAP0);
+            // Overwriting GX_TEXMAP0 invalidates Brawl's ms::CharWriter static font texture cache.
+            *reinterpret_cast<volatile u32*>(0x80497EC8) = GX_TEXMAP_NULL;
 
             for (int i = 0; i < kRushActiveSlots; i++)
             {

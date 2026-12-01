@@ -215,6 +215,8 @@ namespace extra {
                            static_cast<GXTexFmt>(asset.tex.gxFmt), GX_CLAMP, GX_CLAMP, FALSE, GX_TLUT0);
             GXInitTexObjLOD(&texObj, filter, filter, 0.0f, 0.0f, 0.0f, FALSE, FALSE, GX_ANISO_1);
             GXLoadTexObj(&texObj, GX_TEXMAP0);
+            // Overwriting GX_TEXMAP0 invalidates Brawl's ms::CharWriter static font texture cache.
+            *reinterpret_cast<volatile u32*>(0x80497EC8) = GX_TEXMAP_NULL;
 
             GXBegin(GX_QUADS, GX_VTXFMT1, 4);
             for (int i = 0; i < 4; i++)

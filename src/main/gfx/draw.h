@@ -9,9 +9,13 @@ namespace gfx {
     typedef u32 Rgba; // 0xRRGGBBAA
 
     // Bracket every overlay pass: begin() selects the game's 2D camera,
-    // end() puts back the main camera.
+    // end() restores Brawl's GX defaults and puts back the main camera.
     void begin();
     void end();
+    // Restores Brawl's __GXInitGX pipeline defaults (PE color/alpha write
+    // masks, alpha compare, Z mode/compLoc, clip/cull mode, TEV stage 0,
+    // blend mode, line width) after 2D or 3D custom GX passes.
+    void restoreGxDefaults();
 
     // The GX state the shapes below are drawn with, the camera's view matrix
     // included; each calls it. Text calls it before its own setup, which keeps

@@ -3,7 +3,10 @@
 #include <GX/GXGeometry.h>
 #include <GX/GXHardware.h>
 #ifdef __MWERKS__
+#include <GX/GXAttr.h>
+#include <GX/GXPixel.h>
 #include <GX/GXTev.h>
+#include <GX/GXTypes.h>
 #endif
 #include <GX/GXTransform.h>
 #include <gf/gf_camera.h>
@@ -57,16 +60,39 @@ namespace gfx {
         s_state = kStateNone;
     }
 
-    void end()
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
+    void restoreGxDefaults()
     {
-        // Camera 0 is the main camera. Always restore 1 TEV stage, 1px line
-        // width (6 sixths-px, offset 0) and back-face culling (__GXInitGX
-        // defaults: 0x801EE028, 0x801EE184) so 2D passes never leak GX state.
+        // Restore Brawl's __GXInitGX defaults (0x801EE028..0x801EE190) so
+        // 2D/3D overlays (crisp 2-stage TEV, textured alpha-compare, Z-off,
+        // alpha-update-off, wide lines, cull-none) never leak into Brawl's
+        // subsequent passes (such as IfPlayer's EFB-to-I4 nametag bake).
 #ifdef __MWERKS__
+        GXSetColorUpdate(TRUE);
+        GXSetAlphaUpdate(TRUE);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetZMode(TRUE, GX_LEQUAL, TRUE);
+        GXSetZCompLoc(TRUE);
+        GXSetClipMode(GX_CLIP_ENABLE);
         GXSetNumTevStages(1);
+        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+        GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+        GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GXSetNumTexGens(1);
+        GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
         GXSetLineWidth(6, 0);
         GXSetCullMode(GX_CULL_BACK);
 #endif
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+
+    void end()
+    {
+        restoreGxDefaults();
         s_camera = kMainCamera;
         s_state = kStateNone;
         gfCameraManager::getManager()->m_cameras[kMainCamera].setGX();
