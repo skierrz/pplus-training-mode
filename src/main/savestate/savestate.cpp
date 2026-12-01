@@ -410,15 +410,16 @@ namespace savestate {
         const SlotInfo& info = slotInfo(slot);
 #ifdef TM_PERF
         TM_LOG("savestate: %ssaved frame %u: %u bytes in %u segments (without fighter free space %u), slot %u, "
-               "copy %.2f ms, maxIrqOff %.3f ms (%u ticks)%s\n",
+               "copy %.2f ms, maxIrqOff %.3f ms (%u ticks), stored %u B%s\n",
                slot == kSlotQuick ? "" : "recording state ", info.frame, info.bytes, info.segments, info.setBytesV3,
                info.capacity, ms(info.saveTicks), ms(info.saveMaxIrqOffTicks), info.saveMaxIrqOffTicks,
-               droppedOther() ? "; quick state dropped for room" : "");
+               info.storedBytes, droppedOther() ? "; quick state dropped for room" : "");
 #else
         TM_LOG("savestate: %ssaved frame %u: %u bytes in %u segments (without fighter free space %u), slot %u, "
-               "copy %.2f ms%s\n",
+               "copy %.2f ms, stored %u B%s\n",
                slot == kSlotQuick ? "" : "recording state ", info.frame, info.bytes, info.segments, info.setBytesV3,
-               info.capacity, ms(info.saveTicks), droppedOther() ? "; quick state dropped for room" : "");
+               info.capacity, ms(info.saveTicks), info.storedBytes,
+               droppedOther() ? "; quick state dropped for room" : "");
 #endif
         savedFeedback();
         if (slot != kSlotQuick && droppedOther())

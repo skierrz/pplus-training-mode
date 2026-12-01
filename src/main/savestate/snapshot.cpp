@@ -13,6 +13,7 @@
 
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "main/savestate/rle_codec.h"
 #include "main/savestate/trace.h"
 #include "shared/log.h"
 #include "shared/perf.h"
@@ -44,9 +45,12 @@ namespace savestate {
         kBlockHeader = 0x20,
         kArchiveMagic = 0x41524300, // "ARC\0"
         kMaxChunks = 2,
-        kRecordHeader = 8,  // per segment in the slot: address, length
-        kMinRoom = kRecordHeader + 0x40,
         kMaxExcluded = 8,
+        // Shared REL .data baseline limits (in s_chunks[0] prefix when bank >= 6.5 MiB).
+        kMaxDataSlices = 16,
+        kMaxDataBaseBytes = 917504u,      // 896 KiB cap
+        kMinDataBaseBankBytes = 6815744u, // 6.5 MiB minimum bank
+        kMinDataBaseSliceBytes = 16384u,  // >= 16 KiB REL .data sections only
         // Chunked real-Wii restore/capture bounds (Broadway L1D is 32 KiB):
         // 16 KiB copy+dcbst tiles stay L1-hot; 64 KiB IRQ yields keep
         // MSR[EE]=0 spans well under the 3-5 ms AX audio DMA period.
@@ -226,10 +230,20 @@ namespace savestate {
         u32 len;
     };
 
+    struct DataSlice {
+        u32 modId;
+        u32 addr;
+        u32 len;
+        u32 bufOff;
+        u32 checksum;
+    };
+
     // Two slots share the buffers (kSlotQuick, kSlotRecording): each lies in
     // [lo[c], hi[c]) of chunk c, one after the other in chunk order.
     struct Slot {
         bool valid;
+        bool usesDataBase;
+        u32 baseGen;
         u32 lo[kMaxChunks];
         u32 hi[kMaxChunks];
         u32 tailChunk; // first record of the atomic kFixed tail
@@ -246,6 +260,11 @@ namespace savestate {
     static SlotInfo s_info[kSlotCount];
     static Range s_own[kMaxOwnExclusions]; // buffers of ours inside heaps of the set
     static bool s_dropped = false;
+    static DataSlice s_dataBase[kMaxDataSlices];
+    static u32 s_dataBaseCount = 0;
+    static u32 s_baseEndPos = 0;
+    static u32 s_dataBaseGen = 0;
+    static u32 s_dataBaseChecksum = 0;
 
     static inline void yieldIrq(BOOL& level, u32& irqStart, u32& maxIrqOff)
     {
@@ -463,11 +482,9 @@ namespace savestate {
     // itself (9 ms of a 15 ms load, Mario and Fox on Final Destination).
     enum { kSampleWords = 64 };
 
-    static inline u32 hashRecord(u32 h, u32 addr, u32 n, const u32* data)
+    static inline u32 hashPayload(u32 h, u32 bytes, const u32* data)
     {
-        h = ((h << 1) | (h >> 31)) + addr;
-        h = ((h << 1) | (h >> 31)) + n;
-        u32 words = n >> 2;
+        u32 words = (bytes + 3u) >> 2;
         u32 i = 0;
         for (; i + 3 * kSampleWords < words; i += 4 * kSampleWords)
         {
@@ -480,7 +497,20 @@ namespace savestate {
         {
             h = ((h << 1) | (h >> 31)) + data[i];
         }
+        if (words > 0u)
+        {
+            h = ((h << 1) | (h >> 31)) + data[words - 1u];
+        }
         return h;
+    }
+
+    static inline u32 hashRecord(u32 h, const RecordHeader& head, const u32* data)
+    {
+        h = ((h << 1) | (h >> 31)) + head.addr;
+        h = ((h << 1) | (h >> 31)) + head.rawLen;
+        h = ((h << 1) | (h >> 31)) + head.storedLen;
+        h = ((h << 1) | (h >> 31)) + head.flags;
+        return hashPayload(h, head.storedLen, data);
     }
 
     static bool overlapsExcluded(u32 lo, u32 hi)
@@ -510,7 +540,10 @@ namespace savestate {
         bool overflow;
         bool measureOnly; // count bytes, copy nothing
         bool needV3Walk;  // fallback if an excluded range or 512+ free blocks hit a fighter heap
+        bool legacy;
+        bool usesDataBase;
         u32 bytes;
+        u32 storedBytes;
         u32 segments;
         u32 checksum;
         u32 fighterFreeBytes;
@@ -521,7 +554,53 @@ namespace savestate {
         u32 maxIrqOffTicks;
     };
 
-    static void emit(Writer& w, u32 addr, u32 len)
+    static void writerYieldCallback(void* ctx)
+    {
+        Writer* w = static_cast<Writer*>(ctx);
+        yieldIrq(w->irqLevel, w->irqStart, w->maxIrqOffTicks);
+    }
+
+    static void copyYielded(Writer& w, void* dst, const void* src, u32 n)
+    {
+        if (!w.yieldEnabled)
+        {
+            copy(dst, src, n);
+            return;
+        }
+        u32 done = 0;
+        while (done < n)
+        {
+            u32 step = n - done;
+            u32 budget = w.sinceYield < kIrqYieldBytes ? (kIrqYieldBytes - w.sinceYield) : kIrqYieldBytes;
+            if (step > budget)
+            {
+                step = budget;
+            }
+            if (done + step < n)
+            {
+                step &= ~7u;
+                if (step == 0)
+                {
+                    yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
+                    w.sinceYield = 0;
+                    continue;
+                }
+            }
+            copy(static_cast<u8*>(dst) + done, static_cast<const u8*>(src) + done, step);
+            done += step;
+            w.sinceYield += step;
+            if (w.sinceYield >= kIrqYieldBytes)
+            {
+                yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
+                w.sinceYield = 0;
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void emitRange(Writer& w, u32 addr, u32 len, const u32* base, u8 baseIdx)
     {
         if (w.measureOnly)
         {
@@ -545,62 +624,82 @@ namespace savestate {
                 w.pos = 0;
                 continue;
             }
-            u32 n = len < room - kRecordHeader ? len : (room - kRecordHeader) & ~7u;
-            u32* head = reinterpret_cast<u32*>(c.addr + w.pos);
-            head[0] = addr;
-            head[1] = n;
-            if (!w.yieldEnabled)
+            u32 availBytes = (room - kRecordHeader) & ~7u;
+            u32 availWords = availBytes >> 2;
+            RecordHeader* head = reinterpret_cast<RecordHeader*>(c.addr + w.pos);
+            u32* payload = reinterpret_cast<u32*>(c.addr + w.pos + kRecordHeader);
+            u32 rawBytes = 0;
+            u32 storedBytes = 0;
+            RecordEncoding mode = kEncRaw;
+            u8 recBaseIdx = 0;
+
+            bool canCompress = !w.legacy && ((addr | len) & 3u) == 0u && len >= 16u && availWords >= 2u;
+            if (canCompress)
             {
-                copy(head + 2, reinterpret_cast<const void*>(addr), n);
-            }
-            else
-            {
-                u32 done = 0;
-                while (done < n)
+                u32 totalWords = len >> 2;
+                u32 capWords = totalWords <= availWords ? (totalWords - 1u) : availWords;
+                if (capWords >= 1u)
                 {
-                    u32 step = n - done;
-                    u32 budget = w.sinceYield < kIrqYieldBytes ? (kIrqYieldBytes - w.sinceYield) : kIrqYieldBytes;
-                    if (step > budget)
+                    RleEncodeResult res = encodeWordRleBounded(
+                        reinterpret_cast<const u32*>(addr), base, totalWords, payload, capWords,
+                        w.yieldEnabled ? writerYieldCallback : NULL, &w, &w.sinceYield, kIrqYieldBytes);
+                    if ((res.complete && res.outWords < totalWords)
+                        || (!res.complete && res.inWords > 0u && res.outWords < res.inWords))
                     {
-                        step = budget;
-                    }
-                    if (done + step < n)
-                    {
-                        step &= ~7u;
-                        if (step == 0)
+                        rawBytes = res.inWords << 2;
+                        storedBytes = res.outWords << 2;
+                        mode = base != NULL ? kEncDataDiffRle : kEncWordRle;
+                        recBaseIdx = base != NULL ? baseIdx : 0u;
+                        if (mode == kEncDataDiffRle)
                         {
-                            yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
-                            w.sinceYield = 0;
-                            continue;
+                            w.usesDataBase = true;
                         }
-                    }
-                    copy(reinterpret_cast<u8*>(head + 2) + done,
-                         reinterpret_cast<const u8*>(addr) + done, step);
-                    done += step;
-                    w.sinceYield += step;
-                    if (w.sinceYield >= kIrqYieldBytes)
-                    {
-                        yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
-                        w.sinceYield = 0;
                     }
                 }
             }
-            u32 padded = (n + 7u) & ~7u;
-            if (padded > n)
+            if (mode == kEncRaw)
             {
-                u8* tail = reinterpret_cast<u8*>(head + 2) + n;
-                for (u32 z = 0; z < padded - n; z++)
+                rawBytes = len < availBytes ? len : availBytes;
+                storedBytes = rawBytes;
+                copyYielded(w, payload, reinterpret_cast<const void*>(addr), rawBytes);
+            }
+
+            head->addr = addr;
+            head->rawLen = rawBytes;
+            head->storedLen = storedBytes;
+            head->flags = kRecFlagsMagic | (static_cast<u32>(recBaseIdx) << kRecBaseShift)
+                          | static_cast<u32>(mode);
+
+            u32 padded = (storedBytes + 7u) & ~7u;
+            if (padded > storedBytes)
+            {
+                u8* tail = reinterpret_cast<u8*>(payload) + storedBytes;
+                for (u32 z = 0; z < padded - storedBytes; z++)
                 {
                     tail[z] = 0;
                 }
             }
-            w.checksum = hashRecord(w.checksum, addr, n, head + 2);
-            w.pos += kRecordHeader + padded;
-            w.bytes += n;
+            w.checksum = hashRecord(w.checksum, *head, payload);
+            u32 recBytes = kRecordHeader + padded;
+            w.pos += recBytes;
+            w.bytes += rawBytes;
+            w.storedBytes += recBytes;
             w.segments++;
-            addr += n;
-            len -= n;
+            addr += rawBytes;
+            len -= rawBytes;
+            if (base != NULL)
+            {
+                base += (rawBytes >> 2);
+            }
         }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    static inline void emit(Writer& w, u32 addr, u32 len)
+    {
+        emitRange(w, addr, len, NULL, 0u);
     }
 
     // [lo, hi) minus the excluded ranges.
@@ -764,6 +863,18 @@ namespace savestate {
                || sectionHolds(m, reinterpret_cast<u32>(&s_slot[0]));
     }
 
+    static int findDataSlice(u32 modId, u32 addr, u32 len)
+    {
+        for (u32 i = 0; i < s_dataBaseCount; i++)
+        {
+            if (s_dataBase[i].modId == modId && s_dataBase[i].addr == addr && s_dataBase[i].len == len)
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
     // The data sections (.data and .bss: sections 5 and 6) of every loaded
     // module but ours; `layout` collects where they are.
     static void walkModules(Writer* w, u32* layout)
@@ -782,7 +893,19 @@ namespace savestate {
                     {
                         if (w != NULL)
                         {
-                            add(*w, off, secs[i].size);
+                            int si = (i == 5 && !w->measureOnly && !w->legacy && s_dataBaseCount > 0)
+                                         ? findDataSlice(m->id, off, secs[i].size)
+                                         : -1;
+                            if (si >= 0 && !overlapsExcluded(off, off + secs[i].size))
+                            {
+                                flush(*w);
+                                const u32* base = reinterpret_cast<const u32*>(s_chunks[0].addr + s_dataBase[si].bufOff);
+                                emitRange(*w, off, secs[i].size, base, static_cast<u8>(si));
+                            }
+                            else
+                            {
+                                add(*w, off, secs[i].size);
+                            }
                         }
                         if (layout != NULL)
                         {
@@ -936,8 +1059,120 @@ namespace savestate {
         }
     }
 
-    // False if a record runs past its slot's end (a length overwritten):
-    // nothing past it is read.
+    static u32 checksumDataBaseline()
+    {
+        u32 h = 0;
+        for (u32 i = 0; i < s_dataBaseCount; i++)
+        {
+            const DataSlice& sl = s_dataBase[i];
+            h = ((h << 1) | (h >> 31)) + sl.modId;
+            h = ((h << 1) | (h >> 31)) + sl.addr;
+            h = ((h << 1) | (h >> 31)) + sl.len;
+            h = hashPayload(h, sl.len, reinterpret_cast<const u32*>(s_chunks[0].addr + sl.bufOff));
+        }
+        return h;
+    }
+
+    static bool anyValidSlot()
+    {
+        for (u32 k = 0; k < kSlotCount; k++)
+        {
+            if (s_slot[k].valid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static u32 totalBankCapacity()
+    {
+        u32 total = 0;
+        for (u32 i = 0; i < s_chunkCount; i++)
+        {
+            total += s_chunks[i].len;
+        }
+        return total;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void ensureDataBaseline(bool legacy)
+    {
+        if (legacy || s_dataBaseCount != 0 || s_baseEndPos != 0 || s_chunkCount == 0 || anyValidSlot())
+        {
+            return;
+        }
+        if (totalBankCapacity() < kMinDataBaseBankBytes)
+        {
+            return;
+        }
+        u32 maxCap = kMaxDataBaseBytes;
+        u32 halfChunk0 = s_chunks[0].len >> 1;
+        if (maxCap > halfChunk0)
+        {
+            maxCap = halfChunk0;
+        }
+        Writer bw = {NULL, 0, 0, 0, 0, 0, 0, false, false, false, false, false, 0, 0, 0, 0, 0, 0, true, 0, 0, 0};
+        kOSDisableScheduler();
+        bw.irqLevel = OSDisableInterrupts();
+#ifdef TM_PERF
+        bw.irqStart = OSGetTick();
+#endif
+        u32 pos = 0;
+        u32 sliceCount = 0;
+        OSModuleInfo* m = *kModuleHead;
+        for (u32 count = 0; game::isRam(m) && count < 64 && sliceCount < kMaxDataSlices; count++)
+        {
+            if (!ours(m) && game::isRam(reinterpret_cast<void*>(m->sectionInfoOffset)))
+            {
+                OSSectionInfo* secs = reinterpret_cast<OSSectionInfo*>(m->sectionInfoOffset);
+                if (5 < m->numSections)
+                {
+                    u32 off = secs[5].offset;
+                    u32 sz = secs[5].size;
+                    if ((off & OS_SECTIONINFO_EXEC) == 0 && sz >= kMinDataBaseSliceBytes && ((off | sz) & 3u) == 0u
+                        && game::isRam(reinterpret_cast<void*>(off)) && !overlapsExcluded(off, off + sz))
+                    {
+                        u32 padded = (sz + 7u) & ~7u;
+                        if (padded <= maxCap - pos)
+                        {
+                            u8* dst = reinterpret_cast<u8*>(s_chunks[0].addr + pos);
+                            copyYielded(bw, dst, reinterpret_cast<const void*>(off), sz);
+                            if (padded > sz)
+                            {
+                                for (u32 z = sz; z < padded; z++)
+                                {
+                                    dst[z] = 0;
+                                }
+                            }
+                            DataSlice& sl = s_dataBase[sliceCount++];
+                            sl.modId = m->id;
+                            sl.addr = off;
+                            sl.len = sz;
+                            sl.bufOff = pos;
+                            sl.checksum = hashPayload(0, sz, reinterpret_cast<const u32*>(dst));
+                            pos += padded;
+                        }
+                    }
+                }
+            }
+            m = m->link.next;
+        }
+        OSRestoreInterrupts(bw.irqLevel);
+        kOSEnableScheduler();
+        s_dataBaseCount = sliceCount;
+        s_baseEndPos = pos;
+        s_dataBaseChecksum = checksumDataBaseline();
+        if (sliceCount > 0)
+        {
+            TM_LOG("savestate: .data baseline %u slices, %u B in chunk 0\n", sliceCount, pos);
+        }
+    }
+
+    // False if any record header, compressed token stream, or .data baseline is
+    // malformed or overwritten: zero bytes of live RAM are touched on failure.
     static bool checkSlot(const Slot& slot, u32& sum)
     {
         u32 h = 0;
@@ -946,19 +1181,76 @@ namespace savestate {
             u32 pos = slot.lo[c];
             while (pos + kRecordHeader <= slot.hi[c])
             {
-                const u32* head = reinterpret_cast<const u32*>(s_chunks[c].addr + pos);
-                u32 n = head[1];
-                if (n > slot.hi[c] - pos - kRecordHeader)
+                const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[c].addr + pos);
+                u32 rawLen = head->rawLen;
+                u32 storedLen = head->storedLen;
+                u32 flags = head->flags;
+                if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader)
                 {
                     return false;
                 }
-                h = hashRecord(h, head[0], n, head + 2);
-                pos += kRecordHeader + ((n + 7u) & ~7u);
+                if ((flags & 0xFFFF0000u) != kRecFlagsMagic)
+                {
+                    return false;
+                }
+                u32 mode = flags & kRecModeMask;
+                const u32* payload = reinterpret_cast<const u32*>(s_chunks[c].addr + pos + kRecordHeader);
+                if (mode == kEncRaw)
+                {
+                    if (storedLen != rawLen)
+                    {
+                        return false;
+                    }
+                }
+                else if (mode == kEncWordRle || mode == kEncDataDiffRle)
+                {
+                    if (((head->addr | rawLen | storedLen) & 3u) != 0u)
+                    {
+                        return false;
+                    }
+                    if (!validateWordRle(payload, storedLen >> 2, rawLen >> 2))
+                    {
+                        return false;
+                    }
+                    if (mode == kEncDataDiffRle)
+                    {
+                        u32 baseIdx = (flags & kRecBaseMask) >> kRecBaseShift;
+                        if (!slot.usesDataBase || slot.baseGen != s_dataBaseGen || baseIdx >= s_dataBaseCount)
+                        {
+                            return false;
+                        }
+                        const DataSlice& sl = s_dataBase[baseIdx];
+                        if (head->addr < sl.addr || rawLen > sl.len || (head->addr - sl.addr) > (sl.len - rawLen))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+                h = hashRecord(h, *head, payload);
+                pos += kRecordHeader + ((storedLen + 7u) & ~7u);
+            }
+            if (pos != slot.hi[c])
+            {
+                return false;
+            }
+        }
+        if (slot.usesDataBase)
+        {
+            if (slot.baseGen != s_dataBaseGen || checksumDataBaseline() != s_dataBaseChecksum)
+            {
+                return false;
             }
         }
         sum = h;
         return true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
 #ifdef TM_PERF
     // The whole-slot pass the check replaced, kept for the calibration.
@@ -1052,8 +1344,8 @@ namespace savestate {
 
     // Writes the region set into `slot` from (chunk, pos), never reaching
     // (limitChunk, limitPos), while computing layout, archives, and checksum.
-    static bool write(Slot& slot, u32 chunk, u32 pos, u32 limitChunk, u32 limitPos, Writer& w, bool& walked,
-                      u32* layout, u32* archives)
+    static bool write(Slot& slot, u32 chunk, u32 pos, u32 limitChunk, u32 limitPos, bool legacy, Writer& w,
+                      bool& walked, u32* layout, u32* archives)
     {
         for (u32 c = 0; c < kMaxChunks; c++)
         {
@@ -1063,8 +1355,10 @@ namespace savestate {
         slot.lo[chunk] = pos;
         slot.tailChunk = kMaxChunks;
         slot.tailPos = 0;
-        Writer fresh = {&slot, limitChunk, limitPos, chunk, pos, 0, 0, false, false, false, 0, 0, 0, 0, 0,
-                        !TM_PERF_LEGACY(), 0, 0, 0};
+        slot.usesDataBase = false;
+        slot.baseGen = s_dataBaseGen;
+        Writer fresh = {&slot, limitChunk, limitPos, chunk, pos, 0, 0, false, false, false, legacy, false, 0, 0, 0, 0,
+                        0, 0, !legacy, 0, 0, 0};
         w = fresh;
         kOSDisableScheduler();
         w.irqLevel = OSDisableInterrupts();
@@ -1076,6 +1370,7 @@ namespace savestate {
         {
             slot.hi[w.chunk] = w.pos;
         }
+        slot.usesDataBase = w.usesDataBase;
 #ifdef TM_PERF
         u32 tailDelta = OSGetTick() - w.irqStart;
         if (tailDelta > w.maxIrqOffTicks)
@@ -1156,6 +1451,7 @@ namespace savestate {
             TM_PERF_SCOPE(kSaveWaitGpu);
             waitGpuIdle();
         }
+        ensureDataBaseline(legacy);
         u32 endChunk = s_chunkCount - 1;
         u32 endPos = s_chunks[endChunk].len;
         u32 oc0 = 0, op0 = 0, oc1 = 0, op1 = 0;
@@ -1170,7 +1466,8 @@ namespace savestate {
             // state's the last), so two sets that each fit a chunk never move;
             // a larger set goes wherever it fits next to the other.
             u32 home = which == kSlotRecording ? 0 : endChunk;
-            u32 starts[3][2] = {{home, 0}, {0, 0}, {oc1, op1}};
+            u32 homePos = home == 0 ? s_baseEndPos : 0;
+            u32 starts[3][2] = {{home, homePos}, {0, s_baseEndPos}, {oc1, op1}};
             u32 tries = otherThere ? 3 : 2;
             for (u32 k = 0; k < tries && !ok && walked; k++)
             {
@@ -1190,13 +1487,14 @@ namespace savestate {
                         lp = op0;
                     }
                 }
-                ok = write(slot, sc, sp, lc, lp, w, walked, legacy ? NULL : &layout, legacy ? NULL : &archives);
+                ok = write(slot, sc, sp, lc, lp, legacy, w, walked, legacy ? NULL : &layout, legacy ? NULL : &archives);
             }
             if (!ok && walked && otherThere && which == kSlotRecording)
             {
                 invalidate(1 - which);
                 s_dropped = true;
-                ok = write(slot, 0, 0, endChunk, endPos, w, walked, legacy ? NULL : &layout, legacy ? NULL : &archives);
+                ok = write(slot, 0, s_baseEndPos, endChunk, endPos, legacy, w, walked, legacy ? NULL : &layout,
+                           legacy ? NULL : &archives);
             }
         }
         u32 t1 = OSGetTick();
@@ -1232,7 +1530,7 @@ namespace savestate {
         if (legacy || w.needV3Walk)
         {
             // Fallback or legacy measurement walk for setBytesV3.
-            Writer m = {NULL, 0, 0, 0, 0, 0, 0, false, true, false, 0, 0, 0, 0, 0, false, 0, 0, 0};
+            Writer m = {NULL, 0, 0, 0, 0, 0, 0, false, true, false, false, false, 0, 0, 0, 0, 0, 0, false, 0, 0, 0};
             {
                 TM_PERF_SCOPE(kSaveMeasureV3);
                 for (u32 r = 0; r < kRuleCount; r++)
@@ -1253,6 +1551,7 @@ namespace savestate {
         info.frame = *kGameFrame;
         info.loopPass = loopPass;
         info.bytes = w.bytes;
+        info.storedBytes = w.storedBytes;
         info.segments = w.segments;
         info.setBytesV3 = setBytesV3;
         info.saveTicks = t1 - t0;
@@ -1262,6 +1561,156 @@ namespace savestate {
 #endif
         return kOk;
     }
+
+    struct RestoreCtx {
+        BOOL level;
+        bool legacyFlush;
+        bool inAtomicTail;
+        u32 irqStart;
+        u32 maxIrqOff;
+        u32 sinceYield;
+#ifdef TM_PERF
+        u32 copyTicks;
+        u32 flushTicks;
+        u32 yieldTicks;
+#endif
+    };
+
+    static void restoreTileCallback(void* ctx, u32* tileDst, u32 tileWords, bool dirty)
+    {
+        RestoreCtx* r = static_cast<RestoreCtx*>(ctx);
+        u32 tileBytes = tileWords << 2;
+        if (dirty)
+        {
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            if (r->legacyFlush)
+            {
+                DCFlushRange(tileDst, tileBytes);
+            }
+            else
+            {
+                storeCacheRangeNoSync(reinterpret_cast<u32>(tileDst), tileBytes);
+            }
+#ifdef TM_PERF
+            r->flushTicks += OSGetTick() - st0;
+#endif
+        }
+        if (!r->inAtomicTail)
+        {
+            r->sinceYield += tileBytes;
+            if (r->sinceYield >= kIrqYieldBytes)
+            {
+#ifdef TM_PERF
+                u32 yt0 = OSGetTick();
+#endif
+                yieldIrq(r->level, r->irqStart, r->maxIrqOff);
+#ifdef TM_PERF
+                r->yieldTicks += OSGetTick() - yt0;
+#endif
+                r->sinceYield = 0;
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void restoreRecord(const RecordHeader& head, const u32* payload, RestoreCtx& r)
+    {
+        u32 mode = head.flags & kRecModeMask;
+        u32 addr = head.addr;
+        u32 n = head.rawLen;
+        if (mode == kEncWordRle || mode == kEncDataDiffRle)
+        {
+            const u32* base = NULL;
+            if (mode == kEncDataDiffRle)
+            {
+                u32 baseIdx = (head.flags & kRecBaseMask) >> kRecBaseShift;
+                const DataSlice& sl = s_dataBase[baseIdx];
+                base = reinterpret_cast<const u32*>(s_chunks[0].addr + sl.bufOff + (addr - sl.addr));
+            }
+#ifdef TM_PERF
+            u32 d0 = OSGetTick();
+            u32 f0 = r.flushTicks;
+            u32 y0 = r.yieldTicks;
+#endif
+            decodeWordRleTiled(payload, head.storedLen >> 2, reinterpret_cast<u32*>(addr), base, n >> 2,
+                               kRestoreTileBytes >> 2, restoreTileCallback, &r);
+#ifdef TM_PERF
+            u32 elapsed = OSGetTick() - d0;
+            u32 nonCopy = (r.flushTicks - f0) + (r.yieldTicks - y0);
+            r.copyTicks += elapsed > nonCopy ? (elapsed - nonCopy) : 0u;
+#endif
+            return;
+        }
+        const u8* src = reinterpret_cast<const u8*>(payload);
+        if (r.legacyFlush)
+        {
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            copy(reinterpret_cast<void*>(addr), src, n);
+#ifdef TM_PERF
+            u32 st1 = OSGetTick();
+#endif
+            DCFlushRange(reinterpret_cast<void*>(addr), n);
+#ifdef TM_PERF
+            u32 st2 = OSGetTick();
+            r.copyTicks += st1 - st0;
+            r.flushTicks += st2 - st1;
+#endif
+            return;
+        }
+        // Tile bulk Tier 1 segments into 16 KiB L1-hot copy+dcbst
+        // chunks and yield IRQs every 64 KiB; hold interrupts off
+        // uninterrupted only across the short kFixed atomic tail.
+        u32 done = 0;
+        while (done < n)
+        {
+            u32 tile = n - done;
+            if (!r.inAtomicTail && tile > kRestoreTileBytes)
+            {
+                tile = kRestoreTileBytes;
+            }
+            if (done + tile < n && (tile & 7u) != 0u)
+            {
+                tile &= ~7u;
+                if (tile == 0)
+                {
+                    tile = n - done;
+                }
+            }
+            u32 tileAddr = addr + done;
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            copy(reinterpret_cast<void*>(tileAddr), src + done, tile);
+#ifdef TM_PERF
+            u32 st1 = OSGetTick();
+#endif
+            storeCacheRangeNoSync(tileAddr, tile);
+#ifdef TM_PERF
+            u32 st2 = OSGetTick();
+            r.copyTicks += st1 - st0;
+            r.flushTicks += st2 - st1;
+#endif
+            done += tile;
+            if (!r.inAtomicTail)
+            {
+                r.sinceYield += tile;
+                if (r.sinceYield >= kIrqYieldBytes)
+                {
+                    yieldIrq(r.level, r.irqStart, r.maxIrqOff);
+                    r.sinceYield = 0;
+                }
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     Result restore(int which, void (*beforeCopy)())
     {
@@ -1324,16 +1773,18 @@ namespace savestate {
             beforeCopy();
         }
         kOSDisableScheduler();
-        BOOL level = OSDisableInterrupts();
-        bool legacyFlush = TM_PERF_LEGACY();
-        u32 irqStart = 0;
-        u32 maxIrqOff = 0;
-        u32 sinceYield = 0;
-        bool inAtomicTail = legacyFlush;
+        RestoreCtx r;
+        r.level = OSDisableInterrupts();
+        r.legacyFlush = TM_PERF_LEGACY();
+        r.inAtomicTail = r.legacyFlush;
+        r.irqStart = 0;
+        r.maxIrqOff = 0;
+        r.sinceYield = 0;
 #ifdef TM_PERF
-        u32 copyTicks = 0;
-        u32 flushTicks = 0;
-        irqStart = OSGetTick();
+        r.copyTicks = 0;
+        r.flushTicks = 0;
+        r.yieldTicks = 0;
+        r.irqStart = OSGetTick();
 #endif
         u32 t0 = OSGetTick();
         for (u32 c = 0; c < s_chunkCount; c++)
@@ -1341,86 +1792,22 @@ namespace savestate {
             u32 pos = slot.lo[c];
             while (pos + kRecordHeader <= slot.hi[c])
             {
-                if (!inAtomicTail && (c > slot.tailChunk || (c == slot.tailChunk && pos >= slot.tailPos)))
+                if (!r.inAtomicTail && (c > slot.tailChunk || (c == slot.tailChunk && pos >= slot.tailPos)))
                 {
-                    if (sinceYield > 0)
+                    if (r.sinceYield > 0)
                     {
-                        yieldIrq(level, irqStart, maxIrqOff);
-                        sinceYield = 0;
+                        yieldIrq(r.level, r.irqStart, r.maxIrqOff);
+                        r.sinceYield = 0;
                     }
-                    inAtomicTail = true;
+                    r.inAtomicTail = true;
                 }
-                const u32* head = reinterpret_cast<const u32*>(s_chunks[c].addr + pos);
-                u32 addr = head[0];
-                u32 n = head[1];
-                const u8* src = reinterpret_cast<const u8*>(head + 2);
-                if (legacyFlush)
-                {
-#ifdef TM_PERF
-                    u32 st0 = OSGetTick();
-#endif
-                    copy(reinterpret_cast<void*>(addr), src, n);
-#ifdef TM_PERF
-                    u32 st1 = OSGetTick();
-#endif
-                    DCFlushRange(reinterpret_cast<void*>(addr), n);
-#ifdef TM_PERF
-                    u32 st2 = OSGetTick();
-                    copyTicks += st1 - st0;
-                    flushTicks += st2 - st1;
-#endif
-                }
-                else
-                {
-                    // Tile bulk Tier 1 segments into 16 KiB L1-hot copy+dcbst
-                    // chunks and yield IRQs every 64 KiB; hold interrupts off
-                    // uninterrupted only across the short kFixed atomic tail.
-                    u32 done = 0;
-                    while (done < n)
-                    {
-                        u32 tile = n - done;
-                        if (!inAtomicTail && tile > kRestoreTileBytes)
-                        {
-                            tile = kRestoreTileBytes;
-                        }
-                        if (done + tile < n && (tile & 7u) != 0u)
-                        {
-                            tile &= ~7u;
-                            if (tile == 0)
-                            {
-                                tile = n - done;
-                            }
-                        }
-                        u32 tileAddr = addr + done;
-#ifdef TM_PERF
-                        u32 st0 = OSGetTick();
-#endif
-                        copy(reinterpret_cast<void*>(tileAddr), src + done, tile);
-#ifdef TM_PERF
-                        u32 st1 = OSGetTick();
-#endif
-                        storeCacheRangeNoSync(tileAddr, tile);
-#ifdef TM_PERF
-                        u32 st2 = OSGetTick();
-                        copyTicks += st1 - st0;
-                        flushTicks += st2 - st1;
-#endif
-                        done += tile;
-                        if (!inAtomicTail)
-                        {
-                            sinceYield += tile;
-                            if (sinceYield >= kIrqYieldBytes)
-                            {
-                                yieldIrq(level, irqStart, maxIrqOff);
-                                sinceYield = 0;
-                            }
-                        }
-                    }
-                }
-                pos += kRecordHeader + ((n + 7u) & ~7u);
+                const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[c].addr + pos);
+                const u32* payload = reinterpret_cast<const u32*>(s_chunks[c].addr + pos + kRecordHeader);
+                restoreRecord(*head, payload, r);
+                pos += kRecordHeader + ((head->storedLen + 7u) & ~7u);
             }
         }
-        if (!legacyFlush)
+        if (!r.legacyFlush)
         {
 #ifdef TM_PERF
             u32 st0 = OSGetTick();
@@ -1428,25 +1815,25 @@ namespace savestate {
             // One Revolution OS cache sync barrier (dcbf + sc) after all dcbst ranges.
             DCFlushRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
 #ifdef TM_PERF
-            flushTicks += OSGetTick() - st0;
+            r.flushTicks += OSGetTick() - st0;
 #endif
         }
         ICInvalidateRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
         u32 t1 = OSGetTick();
 #ifdef TM_PERF
-        u32 tailDelta = t1 - irqStart;
-        if (tailDelta > maxIrqOff)
+        u32 tailDelta = t1 - r.irqStart;
+        if (tailDelta > r.maxIrqOff)
         {
-            maxIrqOff = tailDelta;
+            r.maxIrqOff = tailDelta;
         }
 #endif
-        OSRestoreInterrupts(level);
+        OSRestoreInterrupts(r.level);
         kOSEnableScheduler();
 #ifdef TM_PERF
-        info.loadMaxIrqOffTicks = maxIrqOff;
-        perf::add(perf::kLoadCopy, copyTicks);
-        perf::add(perf::kLoadFlush, flushTicks);
-        perf::add(perf::kLoadMaxIrqOff, maxIrqOff);
+        info.loadMaxIrqOffTicks = r.maxIrqOff;
+        perf::add(perf::kLoadCopy, r.copyTicks);
+        perf::add(perf::kLoadFlush, r.flushTicks);
+        perf::add(perf::kLoadMaxIrqOff, r.maxIrqOff);
 #endif
         // Vertex and texture caches may hold what the GPU read before.
         GXInvalidateVtxCache();
@@ -1464,6 +1851,10 @@ namespace savestate {
             s_chunks[i].len = 0;
         }
         s_chunkCount = 0;
+        s_dataBaseCount = 0;
+        s_baseEndPos = 0;
+        s_dataBaseChecksum = 0;
+        s_dataBaseGen++;
         for (u32 k = 0; k < kSlotCount; k++)
         {
             invalidate(k);
@@ -1563,11 +1954,15 @@ namespace savestate {
         u32* head = reinterpret_cast<u32*>(s_chunks[c].addr + pos);
         if (how == 1)
         {
-            head[1] = 0x7FFFFFF0;
+            head[2] = 0x7FFFFFF0;
+        }
+        else if (head[2] >= 4u)
+        {
+            head[4] ^= 1;
         }
         else
         {
-            head[2] ^= 1;
+            head[3] ^= 1;
         }
         TM_LOG("perf: damage: quick state's slot, kind %u, at %08x\n", how, head);
     }
