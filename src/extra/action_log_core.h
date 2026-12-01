@@ -278,10 +278,35 @@ namespace extra {
         }
     }
 
+    // End-of-frame cell actionability for the SF6 strip.
+    // tracker.cpp marks FighterFrame::actionable on frame 1 of an attack, grab,
+    // or special entered from an actionable status so Frame Advantage and Act
+    // Oo* detect frame-1 choices. For visual cell classification, those moves
+    // are only actionable during their actual end-of-frame IASA window (outside
+    // hitlag/hitstun), so frame 1 classifies as Startup instead of Empty.
+    inline bool sf6CellActionable(int status, bool airborne, u32 groups, u8 cancel, s16 hitlag, s16 hitstun,
+                                  bool intraActionable)
+    {
+        bool move = (status >= game::kStatusAttack && status <= game::kStatusAttackAirFirst)
+                    || (status >= game::kStatusCatch && status <= game::kStatusCatch + 2)
+                    || (status >= game::kStatusSpecialN && status < game::kStatusFinal);
+        if (!move)
+        {
+            return intraActionable;
+        }
+        if (hitlag > 0 || hitstun > 0)
+        {
+            return false;
+        }
+        u32 actionGroups = airborne ? game::kAirActionGroups : game::kGroundActionGroups;
+        return (groups & actionGroups) != 0 || cancel != 0;
+    }
+
     inline void sf6PushDualFrame(Sf6StripState& s, s32 frame, int st0, bool act0, bool hit0, bool stun0,
                                  int st1, bool act1, bool hit1, bool stun1,
                                  bool grab0 = false, bool xlu0 = false, bool ledgeEv0 = false,
-                                 bool grab1 = false, bool xlu1 = false, bool ledgeEv1 = false)
+                                 bool grab1 = false, bool xlu1 = false, bool ledgeEv1 = false,
+                                 int cellAct0 = -1, int cellAct1 = -1)
     {
         if (frame <= s.lastFrame)
         {
@@ -300,11 +325,14 @@ namespace extra {
             s.prevStatus[1] = static_cast<s16>(st1);
         }
 
-        sf6UpdateLedgeTrack(s.fromLedge[0], st0, act0, ledgeEv0);
-        sf6UpdateLedgeTrack(s.fromLedge[1], st1, act1, ledgeEv1);
+        bool ca0 = cellAct0 < 0 ? act0 : (cellAct0 != 0);
+        bool ca1 = cellAct1 < 0 ? act1 : (cellAct1 != 0);
 
-        u8 c0 = sf6ClassifyCell(st0, act0, hit0, stun0, s.sawActive[0] != 0, grab0, xlu0, s.fromLedge[0] != 0);
-        u8 c1 = sf6ClassifyCell(st1, act1, hit1, stun1, s.sawActive[1] != 0, grab1, xlu1, s.fromLedge[1] != 0);
+        sf6UpdateLedgeTrack(s.fromLedge[0], st0, ca0, ledgeEv0);
+        sf6UpdateLedgeTrack(s.fromLedge[1], st1, ca1, ledgeEv1);
+
+        u8 c0 = sf6ClassifyCell(st0, ca0, hit0, stun0, s.sawActive[0] != 0, grab0, xlu0, s.fromLedge[0] != 0);
+        u8 c1 = sf6ClassifyCell(st1, ca1, hit1, stun1, s.sawActive[1] != 0, grab1, xlu1, s.fromLedge[1] != 0);
         u8 k0 = sf6CellKind(c0);
         u8 k1 = sf6CellKind(c1);
         if (k0 == kSf6Active || k0 == kSf6Grab)
