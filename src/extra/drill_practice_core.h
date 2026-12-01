@@ -35,8 +35,20 @@ namespace extra {
         kPracticeDrillRar = 6,
         kPracticeDrillDacus = 7,
         kPracticeDrillBReverse = 8,
-        kPracticeDrillCount = 9
+        kPracticeDrillCancelSprint = 9,
+        kPracticeDrillFlowCourse = 10,
+        kPracticeDrillReactionLab = 11,
+        kPracticeDrillTechchaseEscape = 12,
+        kPracticeDrillRecoverySweetspot = 13,
+        kPracticeDrillFloorhug = 14,
+        kPracticeDrillSnakeRecovery = 15,
+        kPracticeDrillCount = 16
     };
+
+    inline u8 clampPracticeDrillId(u8 drillId)
+    {
+        return drillId < kPracticeDrillCount ? drillId : static_cast<u8>(kPracticeDrillNone);
+    }
 
     enum PsAttackMode {
         kPsAtkProjectile = 0,
@@ -931,7 +943,9 @@ namespace extra {
         }
         return activeDrill == kPracticeDrillLedgedash || activeDrill == kPracticeDrillWavedash
                || activeDrill == kPracticeDrillRar || activeDrill == kPracticeDrillDacus
-               || activeDrill == kPracticeDrillBReverse;
+               || activeDrill == kPracticeDrillBReverse || activeDrill == kPracticeDrillCancelSprint
+               || activeDrill == kPracticeDrillFlowCourse || activeDrill == kPracticeDrillRecoverySweetspot
+               || activeDrill == kPracticeDrillSnakeRecovery;
     }
 
     inline u8 stepStandbyState(bool wantStandby, bool& isStandby)

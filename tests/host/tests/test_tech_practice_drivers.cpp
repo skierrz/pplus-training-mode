@@ -550,16 +550,31 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
     PracticeConfig cfg;
     practiceConfigDefaults(cfg);
 
-    // Always Solo Standby for solo tech drills.
+    // Always Solo Standby for solo tech drills (including 1P challenges 9, 10, 13, 15).
     CHECK(shouldCpuStandby(kPracticeDrillLedgedash, cfg));
     CHECK(shouldCpuStandby(kPracticeDrillWavedash, cfg));
     CHECK(shouldCpuStandby(kPracticeDrillRar, cfg));
     CHECK(shouldCpuStandby(kPracticeDrillDacus, cfg));
     CHECK(shouldCpuStandby(kPracticeDrillBReverse, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillCancelSprint, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillFlowCourse, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillRecoverySweetspot, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillSnakeRecovery, cfg));
 
-    // Powershield & None NEVER enter Solo Standby.
+    // Powershield, None, and 2P challenge observers (11, 12, 14) NEVER enter Solo Standby.
     CHECK(!shouldCpuStandby(kPracticeDrillPowershield, cfg));
     CHECK(!shouldCpuStandby(kPracticeDrillNone, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillReactionLab, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillTechchaseEscape, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillFloorhug, cfg));
+
+    // Practice drill ID clamp accepts 0..15 and clamps out-of-range IDs to None (0).
+    for (u8 id = 0; id < kPracticeDrillCount; id++)
+    {
+        CHECK_EQ(static_cast<int>(id), static_cast<int>(clampPracticeDrillId(id)));
+    }
+    CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(16)));
+    CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(17)));
 
     // L-Cancel & Float/Hover/DJC enter Solo Standby ONLY when Target == Off.
     CHECK(!shouldCpuStandby(kPracticeDrillLCancel, cfg));
@@ -618,4 +633,11 @@ TEST(tech_practice, shared_solo_standby_for_break_the_targets_and_human_shield_r
     CHECK(!shouldRefillHumanShield(kPracticeDrillRar));
     CHECK(!shouldRefillHumanShield(kPracticeDrillDacus));
     CHECK(!shouldRefillHumanShield(kPracticeDrillBReverse));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillCancelSprint));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillFlowCourse));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillReactionLab));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillTechchaseEscape));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillRecoverySweetspot));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillFloorhug));
+    CHECK(!shouldRefillHumanShield(kPracticeDrillSnakeRecovery));
 }
