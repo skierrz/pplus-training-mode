@@ -118,6 +118,23 @@ TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in
         in.sceneIsMelee = false;
         CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
     }
+    // Netplay and Replay hard-block Training mode as well (zero desync risk).
+    {
+        policy::SceneGateInput in = localOfflineVs(2, false);
+        in.trainingMode = true;
+        in.gameMode = policy::kTrainingGameMode;
+        in.isSqVsMelee = false;
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+        in.isNetplayGct = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(policy::decideExtraHeap(in)));
+        in.isNetplayGct = false;
+        in.isNetplayVsync = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+        in.isNetplayVsync = false;
+        in.isReplayFlag = true;
+        CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
+    }
 }
 
 TEST(stage6b_vs, allowed_offline_versus_respects_assist_and_4p_safety)

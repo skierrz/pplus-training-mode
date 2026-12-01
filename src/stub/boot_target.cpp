@@ -14,6 +14,7 @@
 #include "shared/game/mem.h"
 #include "shared/log.h"
 #include "stub/hook_entry.h"
+#include "stub/load_policy.h"
 #include "stub/module_hook.h"
 
 namespace tm {
@@ -44,6 +45,10 @@ namespace stub {
     // `saved` is the inline stub's copy of r3-r31; r4 is restored from it.
     extern "C" void tmBootTargetBody(u32* saved)
     {
+        if (policy::isNetplay())
+        {
+            return;
+        }
         const char* next = reinterpret_cast<const char*>(saved[1]);
         if (!game::isRam(next) || strcmp(next, "sqVsMelee") != 0)
         {

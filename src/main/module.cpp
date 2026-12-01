@@ -274,7 +274,7 @@ namespace main {
         }
         display::capturePads(pads);
         game::MatchState m = game::matchState();
-        bool live = m.running && !m.paused && !game::heldByOthers();
+        bool live = m.running && !m.paused && !game::heldByOthers() && game::otherStopBits() == 0u;
         {
             TM_PERF_SCOPE(kTrackerStep);
             game::trackerStep(live);
@@ -306,13 +306,9 @@ namespace main {
         perf::announce("main", perf::kMainNames, perf::kMainSections);
 #endif
         bindSettings(block);
-#ifdef __MWERKS__
-        ui::pages::pagesAttach();
-        cpu::actionsAttach();
-#endif
-        bool reset = loadSettings(block);
         if (s_vsReadOnly)
         {
+            sanitizeSettings(settings());
             lab::attach();
             iface->callbacks.render = onRender;
             iface->callbacks.pads = onPadsReadOnly;
@@ -322,6 +318,11 @@ namespace main {
             TM_LOG("main: read-only offline Versus displays attached\n");
             return true;
         }
+#ifdef __MWERKS__
+        ui::pages::pagesAttach();
+        cpu::actionsAttach();
+#endif
+        bool reset = loadSettings(block);
         TM_LOG("main: attached in %s / %s; settings v%d at %08x %s\n", game::sceneName(), game::sequenceName(),
                kSettingsVersion, block, reset ? "set to defaults" : "kept");
         // Mark that a Training match ran so returning to Training CSS reopens
@@ -360,10 +361,6 @@ namespace main {
         if (s_vsReadOnly)
         {
             lab::detach();
-#ifdef __MWERKS__
-            cpu::actionsDetach();
-            ui::pages::pagesDetach();
-#endif
             TM_LOG("main: detaching\n");
 #ifdef TM_PERF
             perf::detach();

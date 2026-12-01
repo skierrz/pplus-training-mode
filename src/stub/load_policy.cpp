@@ -42,8 +42,19 @@ namespace policy {
         kAssistTrophyMask = 0x02
     };
 
+    bool isNetplay()
+    {
+        const char* gct = *reinterpret_cast<const char* const*>(kMultiGctPtr);
+        return (game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T')
+               || *reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop;
+    }
+
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
+        if (isNetplay())
+        {
+            return kPlanNone;
+        }
         out[0].heap = kOverlayMenu;
         out[0].onlyIfEmpty = false;
         if (game::sceneIs(scene, "scMelee"))
@@ -52,7 +63,8 @@ namespace policy {
             out[1].kind = iface::kKindExtra;
             out[1].heap = kExtraHeap;
             out[1].onlyIfEmpty = true;
-            if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
+            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u || !game::isRam(g_GameGlobal)
+                || !game::isRam(g_GameGlobal->m_modeMelee))
             {
                 return kPlanNone;
             }
@@ -63,11 +75,7 @@ namespace policy {
                 return kPlanMatchAndExtra;
             }
             const u8* block = dispatch::table().services.settings();
-            const char* gct = *reinterpret_cast<const char* const*>(kMultiGctPtr);
-            if (gm != kMeleeGameMode || !offlineVersusOptIn(block) || !game::sequenceIs("sqVsMelee")
-                || (game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T')
-                || *reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop
-                || *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
+            if (gm != kMeleeGameMode || !offlineVersusOptIn(block) || !game::sequenceIs("sqVsMelee"))
             {
                 return kPlanNone;
             }

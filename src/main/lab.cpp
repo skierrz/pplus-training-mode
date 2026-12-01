@@ -1993,69 +1993,74 @@ namespace lab {
                     display::debugDrawEnd();
                 }
             }
-            gfx::begin();
-            if (gfx::lineHeight(0.5f) > 0.0f)
+            bool draw2d = !ro || messages || info || ledge
+                          || (!m.paused && !st.open && cfg.display.psaInspector != 0);
+            if (draw2d)
             {
-                if (messages)
+                gfx::begin();
+                if (gfx::lineHeight(0.5f) > 0.0f)
                 {
-                    TM_PERF_SCOPE(kOsdDraw);
-                    osd::draw();
-                }
-                if (info)
-                {
-                    TM_PERF_SCOPE(kInfoDraw);
-                    main::extraInfoDraw();
-                }
-                if (ledge)
-                {
-                    TM_PERF_SCOPE(kLedgeHud);
-                    main::extraLedgeHud(true);
-                }
-                if (hint)
-                {
-                    const char* text = pauseHint();
-                    if (text != st.lastHint)
+                    if (messages)
                     {
-                        gfx::forgetWidths();
-                        st.lastHint = text;
+                        TM_PERF_SCOPE(kOsdDraw);
+                        osd::draw();
                     }
-                    const float hintScale = ui::style::scaleForCap(ui::style::kTypeMicro);
-                    float hx = ui::layout::kHintRight - gfx::textWidth(text, hintScale);
-                    gfx::textBox(kSlotHint, hx, ui::layout::kHintY, text, kYellow, kBox, hintScale, false);
-                }
-                if (!ro)
-                {
-                    if (!modal)
+                    if (info)
                     {
-                        display::render2d(m, st.open);
-                        if (!m.paused && !st.open)
+                        TM_PERF_SCOPE(kInfoDraw);
+                        main::extraInfoDraw();
+                    }
+                    if (ledge)
+                    {
+                        TM_PERF_SCOPE(kLedgeHud);
+                        main::extraLedgeHud(true);
+                    }
+                    if (hint)
+                    {
+                        const char* text = pauseHint();
+                        if (text != st.lastHint)
                         {
-                            main::extraInputViewerDraw(m, st.open);
-                            main::extraDiCompassDraw(m, st.open);
+                            gfx::forgetWidths();
+                            st.lastHint = text;
                         }
+                        const float hintScale = ui::style::scaleForCap(ui::style::kTypeMicro);
+                        float hx = ui::layout::kHintRight - gfx::textWidth(text, hintScale);
+                        gfx::textBox(kSlotHint, hx, ui::layout::kHintY, text, kYellow, kBox, hintScale, false);
                     }
-                    if (st.open)
+                    if (!ro)
                     {
-                        TM_PERF_SCOPE(kMenuDraw);
-                        ui::menuDraw(ui::labMenu(), net.menu);
+                        if (!modal)
+                        {
+                            display::render2d(m, st.open);
+                            if (!m.paused && !st.open)
+                            {
+                                main::extraInputViewerDraw(m, st.open);
+                                main::extraDiCompassDraw(m, st.open);
+                            }
+                        }
+                        if (st.open)
+                        {
+                            TM_PERF_SCOPE(kMenuDraw);
+                            ui::menuDraw(ui::labMenu(), net.menu);
+                        }
+                        else if (!modal)
+                        {
+                            ui::menuDrawClosing();
+                        }
+                        main::extraSettingsModal(1u, NULL);
                     }
-                    else if (!modal)
+                    else if (!m.paused && !st.open)
                     {
-                        ui::menuDrawClosing();
+                        main::extraPsaInspectorDraw(m, st.open);
                     }
-                    main::extraSettingsModal(1u, NULL);
+                    if (hud && !ro && !modal && !st.open && !multiPlayerCornerOccupied())
+                    {
+                        TM_PERF_SCOPE(kWatermark);
+                        ui::drawWatermark();
+                    }
                 }
-                else if (!m.paused && !st.open)
-                {
-                    main::extraPsaInspectorDraw(m, st.open);
-                }
-                if (hud && !ro && !modal && !st.open && !multiPlayerCornerOccupied())
-                {
-                    TM_PERF_SCOPE(kWatermark);
-                    ui::drawWatermark();
-                }
+                gfx::end();
             }
-            gfx::end();
         }
         if (!ro && cfg.display.debugOverlay)
         {
