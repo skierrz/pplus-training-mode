@@ -16,6 +16,7 @@
 #include "shared/game/stick.h"
 
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/extra.h"
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #include "extra/drill_practice_driver.h"
@@ -284,6 +285,9 @@ namespace ui {
 #endif
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     // Formats direct game-module values; returns false if unhandled or unreadable.
     static bool gameText(int value, const game::FighterState& st, const game::FighterRef& ref, int side, char* buf,
                          u32 size)
@@ -453,7 +457,11 @@ namespace ui {
         case kInfoBlastzoneLeftRight:
         case kInfoBlastzoneUpDown:
         {
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+            const void* cam = display::cameraController();
+#else
             const CameraController* cam = CameraController::getInstance();
+#endif
             if (!game::isRam(cam))
             {
                 return false;
@@ -641,6 +649,9 @@ namespace ui {
         }
         return true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // One side's quiet Panel B smoked-plate panel from `top`; returns its bottom (`top` if nothing drawn).
     static float drawSide(int side, float top, float width, bool drawTopDivider)
@@ -686,10 +697,12 @@ namespace ui {
             if (value != kInfoNone)
             {
                 bool built = rowText(value, st, ref, t, side, buf, sizeof(buf));
+#if TM_TEST_TELEMETRY
                 if (game::g_trackerTrace)
                 {
                     TM_LOG("info P%d: %s\n", ref.playerNo + 1, buf);
                 }
+#endif
                 float tx = left + inset;
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
                 gfx::Rgba outCol = theme.shadowColor != 0 ? theme.shadowColor : style::kHudOutlineEdge;

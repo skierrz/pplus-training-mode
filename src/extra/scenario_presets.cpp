@@ -158,6 +158,9 @@ namespace extra {
         sanitizeScenarioConfigInto(raw, out);
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void initScratchDefaults()
     {
         static const ui::pages::ScenarioMenuState kDef = {
@@ -194,6 +197,9 @@ namespace extra {
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
 #if TM_TEST_TELEMETRY
     static void syncDebugBlock(Fighter* hmn, Fighter* cpu)
@@ -282,6 +288,9 @@ namespace extra {
         return false;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void applyBothPercents(bool hmn, bool cpu)
     {
         if (hmn)
@@ -302,6 +311,9 @@ namespace extra {
     {
         ui::menuScratch()[ui::kComboResetScratchOffset]++;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void resetScenarioAndCpu()
     {
@@ -870,7 +882,7 @@ namespace extra {
             resCol = 0x4CE688FFu;
             if (m->techShowReaction != 0 && st.techReactionFrames >= 0)
             {
-                sprintf(resBuf, "%df React", static_cast<int>(st.techReactionFrames));
+                snprintf(resBuf, sizeof(resBuf), "%df React", static_cast<int>(st.techReactionFrames));
                 resStr = resBuf;
             }
             else
@@ -887,7 +899,7 @@ namespace extra {
             if (ptrCell < 0) ptrCell = 0;
             if (ptrCell > 10) ptrCell = 10;
             resCol = early ? 0xFFB848FFu : 0xFF6658FFu;
-            sprintf(resBuf, early ? "%df Early" : "%df Late", d);
+            snprintf(resBuf, sizeof(resBuf), early ? "%df Early" : "%df Late", d);
             resStr = resBuf;
         }
         drawTimingBar(kTcCells, 11, ptrCell, NULL, 0, "Techchase", wide, "Early", "Late");
@@ -897,18 +909,18 @@ namespace extra {
         const char* posStr = "Ground";
         if (st.resolvedTechPos != 0)
         {
-            sprintf(posBuf, "Plat %u", static_cast<unsigned>(st.resolvedTechPos));
+            snprintf(posBuf, sizeof(posBuf), "Plat %u", static_cast<unsigned>(st.resolvedTechPos));
             posStr = posBuf;
         }
         char streakBuf[20];
         if (st.techBest > 0)
         {
-            sprintf(streakBuf, "%u (Best %u)", static_cast<unsigned>(st.techStreak),
-                    static_cast<unsigned>(st.techBest));
+            snprintf(streakBuf, sizeof(streakBuf), "%u (Best %u)", static_cast<unsigned>(st.techStreak),
+                     static_cast<unsigned>(st.techBest));
         }
         else
         {
-            sprintf(streakBuf, "%u", static_cast<unsigned>(st.techStreak));
+            snprintf(streakBuf, sizeof(streakBuf), "%u", static_cast<unsigned>(st.techStreak));
         }
         StatPlateRow rows[3];
         rows[0].label = "Timing"; rows[0].value = resStr;    rows[0].valueColor = resCol;

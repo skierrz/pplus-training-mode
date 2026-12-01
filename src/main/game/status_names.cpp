@@ -5,6 +5,9 @@
 #include <cstdio>
 
 #include "extra/lz77_ascii.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/net_alloc.h"
+#endif
 #ifdef __MWERKS__
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
@@ -52,7 +55,11 @@ namespace game {
     {
 #ifdef __MWERKS__
         statusNamesDetach();
+#ifdef TM_MODULE_EXTRA
+        s_net = extra::allocNetArray<StatusNamesNet>(1);
+#else
         s_net = static_cast<StatusNamesNet*>(allocNetworkZero(static_cast<u32>(sizeof(StatusNamesNet))));
+#endif
         if (!populate(s_net))
         {
             statusNamesDetach();
@@ -68,7 +75,11 @@ namespace game {
     void statusNamesDetach()
     {
 #ifdef __MWERKS__
+#ifdef TM_MODULE_EXTRA
+        extra::freeNetPtr(s_net);
+#else
         freeNetworkSlot(reinterpret_cast<void**>(&s_net));
+#endif
 #else
         s_net = NULL;
 #endif

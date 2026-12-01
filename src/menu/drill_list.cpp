@@ -609,7 +609,6 @@ namespace list {
         s_anim.slideX = 0.0f;
         s_anim.list.hasCursor = 0;
         s_anim.list.hasScroll = 0;
-        gfx::forgetWidths();
         TM_LOG("drills: list opened (%s) for port %d, row %d %s\n", how, s_owner + 1, s_row, rowName(current()));
     }
 
@@ -696,7 +695,6 @@ namespace list {
         s_anim.slideX = delta > 0 ? 12.0f : -12.0f;
         s_anim.list.hasCursor = 0;
         s_anim.list.hasScroll = 0;
-        gfx::forgetWidths();
         TM_LOG("drills: page %s\n", sectionName(s_page));
         sound(game::kSoundMove);
     }
@@ -786,8 +784,7 @@ namespace list {
                 s_repeat[0].held = s_repeat[1].held = 0;
                 if (s_sys[s_owner].type != oldType)
                 {
-                    gfx::forgetWidths();
-                }
+                        }
                 if (browser::isOpen())
                 {
                     browser::setControllerType(s_sys[s_owner].type);
@@ -826,8 +823,7 @@ namespace list {
                 s_anim.slideX = -10.0f;
                 s_bHold = 0;
                 resetWaitRelease();
-                gfx::forgetWidths();
-            }
+                }
             return;
         }
         if (osdQuick::isOpen())
@@ -844,8 +840,7 @@ namespace list {
                 s_anim.slideX = -10.0f;
                 s_bHold = 0;
                 resetWaitRelease();
-                gfx::forgetWidths();
-            }
+                }
             return;
         }
         if (s_credits.open)
@@ -864,8 +859,7 @@ namespace list {
                 s_anim.modalExitTick = 0;
                 s_bHold = 0;
                 resetWaitRelease();
-                gfx::forgetWidths();
-                TM_LOG("drills: credits closed\n");
+                    TM_LOG("drills: credits closed\n");
             }
             return;
         }
@@ -1003,8 +997,7 @@ namespace list {
                 s_releaseMask[i] = 0;
                 if (i == s_owner)
                 {
-                    gfx::forgetWidths();
-                    if (browser::isOpen())
+                            if (browser::isOpen())
                     {
                         browser::setControllerType(type);
                     }
@@ -1665,7 +1658,6 @@ namespace list {
     void attach()
     {
         gfx::setWidescreen(training::widescreen());
-        gfx::forgetWidths();
         s_open = false;
         s_starting = false;
         s_rebuilding = false;

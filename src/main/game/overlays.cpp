@@ -13,6 +13,9 @@
 #include "main/game/tech_frames.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/net_alloc.h"
+#endif
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
@@ -58,14 +61,22 @@ namespace game {
     {
         if (s_applied == NULL)
         {
+#ifdef TM_MODULE_EXTRA
+            s_applied = extra::allocNetArray<Applied>(kMaxTracked);
+#else
             s_applied = static_cast<Applied*>(allocNetworkZero(static_cast<u32>(sizeof(Applied) * kMaxTracked)));
+#endif
         }
     }
 
     void overlaysDetach()
     {
         overlaysClear();
+#ifdef TM_MODULE_EXTRA
+        extra::freeNetPtr(s_applied);
+#else
         freeNetworkSlot(reinterpret_cast<void**>(&s_applied));
+#endif
     }
 
     // High-contrast P+ state-overlay tint palette (RGBA).
