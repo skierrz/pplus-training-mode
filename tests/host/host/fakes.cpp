@@ -582,6 +582,16 @@ namespace game {
         return true;
     }
 
+    bool readSdiSample(Fighter*, SdiSample& out)
+    {
+        memset(&out, 0, sizeof(out));
+        out.flickX = 254;
+        out.flickY = 254;
+        out.flickNoResetX = 254;
+        out.flickNoResetY = 254;
+        return false;
+    }
+
     s32 instanceInt(const soModuleEnumeration* m, u32 index)
     {
         return (m != NULL && m->m_workManageModule != NULL) ? m->m_workManageModule->getInt(0x10000000u | index) : 0;
