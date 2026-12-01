@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/game/fighters.h"
+#include "shared/pplus_addrs.h"
 
 class StageObject;
 struct soModuleEnumeration;
@@ -12,7 +13,7 @@ struct soModuleEnumeration;
 namespace tm {
 namespace extra {
     enum {
-        kCollAttackRenderDebug = 0x8074BDB0,  // soCollisionAttackModuleImpl::renderDebug
+        kCollAttackRenderDebug = addrs::pplus::kAttackRenderDebug,  // soCollisionAttackModuleImpl::renderDebug
         kCollAttackSlotRenderDebug = 0x120,
         kCollAttackParts = 0x30,
         kCollAttackCollision = 0x68,
@@ -35,7 +36,7 @@ namespace extra {
         kCollShapeBefore = 0x34,
         kCollCapsuleMatrix = 0x40,
         kCollCapsuleScale = 0x70,
-        kCollCapsuleVtable = 0x80ADEEE8,      // clCapsule
+        kCollCapsuleVtable = addrs::rel::kClCapsuleVtable,      // clCapsule
         kCollMaxParts = 32
     };
 

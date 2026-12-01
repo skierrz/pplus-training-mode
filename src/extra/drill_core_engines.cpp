@@ -14,6 +14,7 @@
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
 
@@ -25,7 +26,7 @@ namespace extra {
             //  - RA-Bit[19]   (0x22000013): Cliff_Wait neutral-stick latch (mem1 0x8087AA70)
             //  - 0x805A00E0 -> +0x08 -> +0xE5: ALC (bit 0x01) & 3f buffer (bit 0x02) (L-Cancel.asm:235-240, 315-319)
             kRaBitCliffNeutral = 0x22000013,
-            kGameGlobalPtrAddr = 0x805A00E0u,
+            kGameGlobalPtrAddr = addrs::dol::kGameGlobalPtr,
             kModeMeleeOffset = 0x08u,
             kRuleFlagsOffset = 0xE5u,
             kButtonAttack = 1 << 0

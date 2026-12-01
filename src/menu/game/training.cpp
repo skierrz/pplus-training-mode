@@ -4,7 +4,9 @@
 #include <gf/gf_scene.h>
 #include <gm/gm_global.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
 #include "shared/interface.h"
@@ -68,8 +70,8 @@ namespace training {
     // Project+: the alternate-stage button word (0 = the normal stage) and
     // My Music's flag word (1 = leave the stage select for My Music, which
     // its hook in sqTraining::setNext acts on in state 6).
-    static u16* const kAltStageButtons = reinterpret_cast<u16*>(0x800B9EA2);
-    static const u32* const kMyMusicFlag = reinterpret_cast<const u32*>(0x80002810);
+    static u16* const kAltStageButtons = reinterpret_cast<u16*>(addrs::pplus::kAslButtons);
+    static const u32* const kMyMusicFlag = reinterpret_cast<const u32*>(addrs::pplus::kMusicSelectStep);
 
     struct Word {
         u32 address;
@@ -189,7 +191,10 @@ namespace training {
         *reinterpret_cast<u16*>(data + kStageKind) = stage;
         data[kSubStageKind] = 0;
         data[kStageHazardOff] = hazardOff ? 1 : 0;
-        *kAltStageButtons = altStage;
+        if (game::code_probe::hasAslHelper())
+        {
+            *kAltStageButtons = altStage;
+        }
     }
 
     const char* startMatch(const MatchSetup& setup, int port, const Looks* looks)
@@ -203,7 +208,7 @@ namespace training {
         {
             return "the character select is not running";
         }
-        if (*kMyMusicFlag == 1)
+        if (game::code_probe::hasMusicSelect() && *kMyMusicFlag == 1)
         {
             return "My Music is pending";
         }
@@ -258,7 +263,7 @@ namespace training {
         {
             return "the character select is not leaving for the stage select";
         }
-        if (*kMyMusicFlag == 1)
+        if (game::code_probe::hasMusicSelect() && *kMyMusicFlag == 1)
         {
             return "My Music is pending";
         }

@@ -31,6 +31,7 @@
 #include "main/game/status_ids.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // What the CPU Options read on a fighter, and the little they write.
 // Status, hitstun and the work layout: main/game/fighters.cpp; hitlag and
@@ -307,7 +308,7 @@ namespace cpu {
 #endif
     static u8* controllerBase(Fighter* fighter)
     {
-        enum { kControllerVtable = 0x80AE4EF0 };
+        enum { kControllerVtable = addrs::rel::kSoControllerImplVtable };
         const soModuleEnumeration* m = game::fighterModules(fighter);
         if (m == NULL || !game::isRam(m->m_controllerModule))
         {
@@ -618,15 +619,15 @@ namespace cpu {
     namespace {
         enum {
             kReflectBit = 0x2200000A,        // RA-Bit[10]: set on powershield reflect (PowerShield.asm)
-            kShapeOf = 0x80740A3C,           // soCollision::getShape(coll, id, group)
-            kAttackRenderDebug = 0x8074BDB0, // soCollisionAttackModuleImpl::renderDebug
+            kShapeOf = addrs::rel::kSoCollisionGetShape,           // soCollision::getShape(coll, id, group)
+            kAttackRenderDebug = addrs::pplus::kAttackRenderDebug, // soCollisionAttackModuleImpl::renderDebug
             kSlotRenderDebug = 0x120,
             kShieldModuleVtable = 0x80AE31C0, // soCollisionShieldModuleImpl (Null is 0x80AEA730)
             kHitModuleVtable = 0x80AE2B60,    // soCollisionHitModuleImpl (Null is 0x80AEA808)
             kStageObjVptr = 0x3C,             // gfTask vptr (sizeof(gfTask) == 0x40)
             kSlotProcessAnim = 0x10,
-            kStageObjProcessAnim = 0x8070F444, // StageObject::processAnim
-            kCapsuleVtable = 0x80ADEEE8,     // clCapsule (unswept capsule hitbox)
+            kStageObjProcessAnim = addrs::rel::kStageObjectProcessAnim, // StageObject::processAnim
+            kCapsuleVtable = addrs::rel::kClCapsuleVtable,     // clCapsule (unswept capsule hitbox)
             kAttackParts = 0x30,
             kAttackCollision = 0x68,
             kAttackFlags = 0x9C,

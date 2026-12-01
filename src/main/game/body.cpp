@@ -10,6 +10,7 @@
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // Values of one fighter read from its modules; reads only. Where each comes
 // from: docs/internals.md, "Fighter body values".
@@ -84,7 +85,7 @@ namespace game {
         const void* w = work(m, kWorkInstance);
         const u32* ints = w != NULL ? reinterpret_cast<const u32*>(wordAt(w, kWorkInts)) : NULL;
         const void* p = isRam(ints) ? reinterpret_cast<const void*>(ints[kExtraInfoInt]) : NULL;
-        return isRam(p) ? p : NULL;
+        return (isRam(p) && wordAt(p, 0) == addrs::pplus::kAisTag) ? p : NULL;
     }
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset

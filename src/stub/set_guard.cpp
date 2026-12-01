@@ -33,6 +33,7 @@
 #include "shared/drill_session.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "stub/dispatch.h"
@@ -63,14 +64,14 @@ namespace stub {
     };
     // sora_melee is module 27; its .text started at 0x8070AA14 in every boot
     // logged so far (the sites are given relative to it).
-    static const hook::ModuleSite kSite = {"fighter set guard", 27, 0x80946160 - 0x8070AA14, kSiteWords, 4};
-    static const hook::ModuleSite kDrillSite = {"drill swap guard", 27, 0x80946348 - 0x8070AA14, kDrillSiteWords, 3};
+    static const hook::ModuleSite kSite = {"fighter set guard", 27, 0x80946160 - addrs::rel::kSoraMeleeText, kSiteWords, 4};
+    static const hook::ModuleSite kDrillSite = {"drill swap guard", 27, 0x80946348 - addrs::rel::kSoraMeleeText, kDrillSiteWords, 3};
 
     enum {
         kSlotManagerPtr = 0x80B87C50,
         kSets = 4,
         kFirstResource2 = 22,
-        kGameGlobal = 0x805A00E0, // +8 modeMelee
+        kGameGlobal = addrs::dol::kGameGlobalPtr, // +8 modeMelee
         kPlayers = 0x98,          // modeMelee + 0x98: four playerInitData entries
         kPlayerSize = 0x5C,
         kPlayerColorFile = 5,
