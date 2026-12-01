@@ -72,17 +72,20 @@ namespace extra {
     };
 #endif
 
+    struct HmnAnchor {
+        float x;
+        float y;
+        float lr;
+        bool valid;
+        bool restoreCorrect;
+        u8 restoreCorrectKind;
+    };
+
     struct ComboNet {
         ComboSlotState slots[game::kMaxFighters];
         ComboMeterValues meters[game::kMaxFighters];
         bool meterValid[game::kMaxFighters];
-        float hmnAnchorX;
-        float hmnAnchorY;
-        float hmnAnchorLr;
-        bool hmnAnchorValid;
-        bool hmnRestoreCorrect;
-        u8 hmnRestoreCorrectKind;
-        s8 hmnPlacedPlayer;
+        HmnAnchor hmnAnchors[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         ComboDebugBlock debug;
 #endif
@@ -98,20 +101,28 @@ namespace extra {
         {
             return;
         }
-        net->hmnAnchorX = hmnX;
-        net->hmnAnchorY = hmnY;
-        net->hmnAnchorLr = hmnLr != 0.0f ? hmnLr : 1.0f;
-        net->hmnAnchorValid = true;
+        float lr = hmnLr != 0.0f ? hmnLr : 1.0f;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         for (int i = 0; i < n; i++)
         {
             int p = refs[i].playerNo;
-            if (refs[i].cpu && p >= 0 && p < game::kMaxFighters)
+            if (p < 0 || p >= game::kMaxFighters)
+            {
+                continue;
+            }
+            if (refs[i].cpu)
             {
                 net->slots[p].anchorX = cpuX;
                 net->slots[p].anchorY = cpuY;
                 net->slots[p].anchorValid = true;
+            }
+            else
+            {
+                net->hmnAnchors[p].x = hmnX;
+                net->hmnAnchors[p].y = hmnY;
+                net->hmnAnchors[p].lr = lr;
+                net->hmnAnchors[p].valid = true;
             }
         }
     }
@@ -197,10 +208,14 @@ namespace extra {
             st.restoreCorrectKind = kCorrectGroundCliffStop;
             st.lastCorrectWritten = kCorrectNone;
         }
-        net->hmnAnchorX = hmnFs.x;
-        net->hmnAnchorY = hmnFs.y;
-        net->hmnAnchorLr = lr;
-        net->hmnAnchorValid = true;
+        int hp = hmnRef.playerNo;
+        if (hp >= 0 && hp < game::kMaxFighters)
+        {
+            net->hmnAnchors[hp].x = hmnFs.x;
+            net->hmnAnchors[hp].y = hmnFs.y;
+            net->hmnAnchors[hp].lr = lr;
+            net->hmnAnchors[hp].valid = true;
+        }
         float cpuDmg = i2f(main::settings().cpu.percent);
         warpGroundClean(cpuRef, targetX, targetY, true, cpuDmg, -lr, true);
         cpu::optionsResetSlot(p);
@@ -220,13 +235,16 @@ namespace extra {
         for (int i = 0; i < n; i++)
         {
             int p = refs[i].playerNo;
-            if (p >= 0 && p < game::kMaxFighters && net->slots[p].restoreCorrect)
+            if (p >= 0 && p < game::kMaxFighters)
             {
-                setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
-            }
-            if (net->hmnRestoreCorrect && p == net->hmnPlacedPlayer)
-            {
-                setFighterCorrect(refs[i], net->hmnRestoreCorrectKind);
+                if (net->slots[p].restoreCorrect)
+                {
+                    setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
+                }
+                if (net->hmnAnchors[p].restoreCorrect)
+                {
+                    setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
+                }
             }
         }
         memset(net, 0, sizeof(*net));
@@ -234,10 +252,9 @@ namespace extra {
         {
             net->slots[i].restoreCorrectKind = kCorrectAir;
             net->slots[i].lastCorrectWritten = 0xFF;
+            net->hmnAnchors[i].lr = 1.0f;
+            net->hmnAnchors[i].restoreCorrectKind = kCorrectGroundCliffStop;
         }
-        net->hmnAnchorLr = 1.0f;
-        net->hmnRestoreCorrectKind = kCorrectGroundCliffStop;
-        net->hmnPlacedPlayer = -1;
 #if TM_TEST_TELEMETRY
         net->debug.magic = kComboDebugMagic;
 #endif
@@ -312,35 +329,34 @@ namespace extra {
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        game::FighterRef hmnRef;
-        bool haveHmn = false;
         for (int i = 0; i < n; i++)
         {
-            if (!refs[i].cpu && !haveHmn)
+            int p = refs[i].playerNo;
+            if (p < 0 || p >= game::kMaxFighters)
             {
-                hmnRef = refs[i];
-                haveHmn = true;
+                continue;
             }
-            if (net->hmnRestoreCorrect && refs[i].playerNo == net->hmnPlacedPlayer)
+            if (net->hmnAnchors[p].restoreCorrect)
             {
-                setFighterCorrect(refs[i], net->hmnRestoreCorrectKind);
-                net->hmnRestoreCorrect = false;
+                setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
+                net->hmnAnchors[p].restoreCorrect = false;
             }
-        }
-        if (!cfg.enabled)
-        {
-            net->hmnAnchorValid = false;
-        }
-        else if (haveHmn && !net->hmnAnchorValid)
-        {
-            game::FighterState hfs;
-            const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
-            if (hm != NULL && !isFighterAir(hm) && game::readState(hmnRef, hfs) && !game::outOfPlay(hfs.status, true))
+            if (!cfg.enabled)
             {
-                net->hmnAnchorX = hfs.x;
-                net->hmnAnchorY = hfs.y;
-                net->hmnAnchorLr = fighterFacing(hm);
-                net->hmnAnchorValid = true;
+                net->hmnAnchors[p].valid = false;
+            }
+            else if (!refs[i].cpu && !net->hmnAnchors[p].valid)
+            {
+                game::FighterState hfs;
+                const soModuleEnumeration* hm = game::fighterModules(refs[i].fighter);
+                if (hm != NULL && !isFighterAir(hm) && game::readState(refs[i], hfs)
+                    && !game::outOfPlay(hfs.status, true))
+                {
+                    net->hmnAnchors[p].x = hfs.x;
+                    net->hmnAnchors[p].y = hfs.y;
+                    net->hmnAnchors[p].lr = fighterFacing(hm);
+                    net->hmnAnchors[p].valid = true;
+                }
             }
         }
         StageGeometry geom;
@@ -456,18 +472,25 @@ namespace extra {
                     }
                     pplusRecoveryReset(p);
 
-                    // Reset P1 position + damage back to starting anchor unless Reset Target is CPU Only.
-                    if (act.resetP1 && haveHmn && net->hmnAnchorValid)
+                    // Reset active human position(s) + damage back to starting anchors unless Reset Target is CPU Only.
+                    if (act.resetP1)
                     {
                         float hmnDmg = i2f(main::settings().general.playerPercent);
-                        float hlr = wx >= net->hmnAnchorX ? 1.0f : -1.0f;
-                        warpGroundClean(hmnRef, net->hmnAnchorX, net->hmnAnchorY, act.setCorrectNone, hmnDmg, hlr,
-                                        true);
-                        if (act.setCorrectNone)
+                        for (int h = 0; h < n; h++)
                         {
-                            net->hmnRestoreCorrect = true;
-                            net->hmnRestoreCorrectKind = kCorrectGroundCliffStop;
-                            net->hmnPlacedPlayer = static_cast<s8>(hmnRef.playerNo);
+                            int hp = refs[h].playerNo;
+                            if (refs[h].cpu || hp < 0 || hp >= game::kMaxFighters || !net->hmnAnchors[hp].valid)
+                            {
+                                continue;
+                            }
+                            HmnAnchor& anc = net->hmnAnchors[hp];
+                            float hlr = wx >= anc.x ? 1.0f : -1.0f;
+                            warpGroundClean(refs[h], anc.x, anc.y, act.setCorrectNone, hmnDmg, hlr, true);
+                            if (act.setCorrectNone)
+                            {
+                                anc.restoreCorrect = true;
+                                anc.restoreCorrectKind = kCorrectGroundCliffStop;
+                            }
                         }
                     }
                 }

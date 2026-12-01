@@ -121,10 +121,15 @@ namespace cpu {
     }
 
     static bool s_freezeRequest = false;
+    static u32 s_freezeGen = 0;
 
     void freezeCpuToggle()
     {
         s_freezeRequest = !s_freezeRequest;
+        if (s_freezeRequest)
+        {
+            s_freezeGen++;
+        }
         strcpy(g_freezeCpuLabel, s_freezeRequest ? "Frozen" : "");
         TM_LOG("cpu: freeze CPU %s\n", s_freezeRequest ? "on" : "off");
     }
@@ -292,7 +297,10 @@ namespace cpu {
         randomSide = 1.0f;
         frozenStatus = -1;
         ledgeStateReset(ledgeState);
-        main::extraPPlusRecoveryReset(slot);
+        if (player >= 0)
+        {
+            main::extraPPlusRecoveryReset(player);
+        }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -304,6 +312,7 @@ namespace cpu {
         restorePort(who.playerNo);
         unfreeze(who);
         reset();
+        player = -1;
     }
 
     void Brain::noReactionOn(const Owner& who, bool on)
@@ -417,7 +426,11 @@ namespace cpu {
 
     bool Brain::held(Frame& out, const Owner& who)
     {
-        const Cue& q = s_aux->cues[who.playerNo & 3];
+        if (who.playerNo < 0 || who.playerNo >= kMaxSlots)
+        {
+            return false;
+        }
+        const Cue& q = s_aux->cues[who.playerNo];
         if (q.hold)
         {
             out.buttons = q.repeat && (lastButtons(slot) & q.holdButtons) != 0 ? 0 : q.holdButtons;
@@ -452,7 +465,7 @@ namespace cpu {
     inline bool Brain::tools(const Owner& who, const Frame& produced, Frame& out)
     {
         const CpuOptions& c = opts();
-        if (c.controlledBy != 0)
+        if (c.controlledBy != 0 && who.playerNo >= 0 && who.playerNo < kMaxSlots)
         {
             if (!s_portChanged[who.playerNo])
             {
@@ -482,8 +495,9 @@ namespace cpu {
         {
             s_origPort[who.playerNo] = static_cast<s8>(controllerOf(who.playerNo));
         }
-        if (s_freezeRequest && !frozen && frozenStatus != v.status)
+        if (s_freezeRequest && !frozen && freezeGen != s_freezeGen)
         {
+            freezeGen = s_freezeGen;
             frozen = true;
             frozenStatus = v.status;
             TM_LOG("cpu: P%d frozen in status %x\n", who.playerNo + 1, v.status);
@@ -495,8 +509,23 @@ namespace cpu {
             unfreeze(who);
             if (s_freezeRequest)
             {
-                s_freezeRequest = false;
-                g_freezeCpuLabel[0] = '\0';
+                bool anyFrozen = false;
+                if (s_brains != NULL)
+                {
+                    for (int i = 0; i < kMaxSlots; i++)
+                    {
+                        if (s_brains[i].frozen)
+                        {
+                            anyFrozen = true;
+                            break;
+                        }
+                    }
+                }
+                if (!anyFrozen)
+                {
+                    s_freezeRequest = false;
+                    g_freezeCpuLabel[0] = '\0';
+                }
             }
         }
         if (!s_freezeRequest)
@@ -652,27 +681,40 @@ namespace cpu {
         }
     }
 
-    // The opponent the CPU orients to: the human first, else any other.
-    static float opponentX(const Owner& who, float fallback)
+    // The opponent the CPU orients to: recent attacker first, else nearest human, else nearest other.
+    static float opponentX(const Owner& who, float selfX, float fallback)
     {
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        for (int pass = 0; pass < 2; pass++)
+        int recentAttackerEntryId = -1;
+        const game::Tracked* self = game::trackedEntry(who.entryId);
+        if (self != NULL && self->lastReceived.other >= 0 && self->lastReceived.frame != game::kNoFrame
+            && (game::trackerFrame() - self->lastReceived.frame) <= 90)
         {
-            for (int i = 0; i < n; i++)
+            const game::Tracked* atk = game::tracked(self->lastReceived.other);
+            if (atk != NULL && atk->used)
             {
-                if (refs[i].entryId == who.entryId || (pass == 0 && !humanPlayer(refs[i].playerNo)))
-                {
-                    continue;
-                }
-                game::FighterState st;
-                if (game::readState(refs[i], st))
-                {
-                    return st.x;
-                }
+                recentAttackerEntryId = atk->entryId;
             }
         }
-        return fallback;
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        OpponentCandidate cands[game::kMaxFighters];
+        int count = 0;
+        for (int i = 0; i < n; i++)
+        {
+            game::FighterState st;
+            if (!game::readState(refs[i], st))
+            {
+                continue;
+            }
+            cands[count].entryId = refs[i].entryId;
+            cands[count].playerNo = refs[i].playerNo;
+            cands[count].human = humanPlayer(refs[i].playerNo);
+            cands[count].outOfPlay = game::outOfPlay(st.status, true);
+            cands[count].sameTeam = false;
+            cands[count].x = st.x;
+            count++;
+        }
+        return selectOpponentX(cands, count, who.entryId, recentAttackerEntryId, selfX, fallback);
     }
 
 }
@@ -712,7 +754,7 @@ namespace cpu {
         out.buttons = 0;
         out.x = 0.0f;
         out.y = 0.0f;
-        float ox = opponentX(who, v.x + v.lr);
+        float ox = opponentX(who, v.x, v.x + v.lr);
         float dx = ox - v.x;
         oppDist = math::absf(dx);
         toward = ox == v.x ? v.lr : math::signf(dx);
@@ -772,22 +814,26 @@ namespace cpu {
 
             // A hit the recording handed over: the options have the CPU again.
             const s32 now = game::trackerFrame();
-            Handed& hand = s_aux->handed[who.playerNo & 3];
+            const bool validPno = who.playerNo >= 0 && who.playerNo < kMaxSlots;
             bool handed = false;
             bool handedCounter = false;
-            if (hand.frame != game::kNoFrame)
+            if (validPno)
             {
-                s32 age = now - hand.frame;
-                if (age >= 0 && age <= kHandFrames && !isGrabbed)
+                Handed& hand = s_aux->handed[who.playerNo];
+                if (hand.frame != game::kNoFrame)
                 {
-                    handed = true;
-                    handedCounter = hand.counter;
-                    if (hand.counter && hand.hits > 0)
+                    s32 age = now - hand.frame;
+                    if (age >= 0 && age <= kHandFrames && !isGrabbed)
                     {
-                        hits = hand.hits - 1; // counted again below
+                        handed = true;
+                        handedCounter = hand.counter;
+                        if (hand.counter && hand.hits > 0)
+                        {
+                            hits = hand.hits - 1; // counted again below
+                        }
                     }
+                    hand.frame = game::kNoFrame;
                 }
-                hand.frame = game::kNoFrame;
             }
             // Only victim hitlag counts as a hit: attacker hitlag has isDamage()
             // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
@@ -797,7 +843,9 @@ namespace cpu {
             bool shieldLag =
                 shieldHitRefreshed(v.status, v.hitlag, prevHitlag, v.shieldStun, prevShieldStun, prevStatus);
             bool newHit = handed || (havePrev && (damageLag || shieldLag || v.hitstun > prevHitstun) && !isGrabbed);
-            Cue& q = s_aux->cues[who.playerNo & 3];
+            Cue dummyCue;
+            memset(&dummyCue, 0, sizeof(dummyCue));
+            Cue& q = validPno ? s_aux->cues[who.playerNo] : dummyCue;
 #if TM_TEST_TELEMETRY
             cueTest(who.playerNo, now);
 #endif
@@ -983,7 +1031,10 @@ namespace cpu {
             if (recovering)
             {
                 recovering = false;
-                main::extraPPlusRecoveryReset(slot);
+                if (player >= 0)
+                {
+                    main::extraPPlusRecoveryReset(player);
+                }
             }
 
             // A cue that starts has this frame, whatever the state.
@@ -1240,6 +1291,7 @@ namespace cpu {
         bool moving;
         int moverPlayer;
         bool freezeRequest;
+        u32 freezeGen;
         char moveLabel[12];
         char freezeLabel[12];
         Cue cues[kMaxSlots];
@@ -1292,6 +1344,7 @@ namespace cpu {
         c.moving = s_moving;
         c.moverPlayer = s_mover.playerNo;
         c.freezeRequest = s_freezeRequest;
+        c.freezeGen = s_freezeGen;
         memcpy(c.moveLabel, g_moveCpuLabel, sizeof(c.moveLabel));
         memcpy(c.freezeLabel, g_freezeCpuLabel, sizeof(c.freezeLabel));
         memcpy(c.cues, s_aux->cues, sizeof(s_aux->cues));
@@ -1318,6 +1371,7 @@ namespace cpu {
         s_moving = c.moving;
         s_mover.playerNo = c.moverPlayer;
         s_freezeRequest = c.freezeRequest;
+        s_freezeGen = c.freezeGen;
         memcpy(g_moveCpuLabel, c.moveLabel, sizeof(c.moveLabel));
         memcpy(g_freezeCpuLabel, c.freezeLabel, sizeof(c.freezeLabel));
         memcpy(s_aux->cues, c.cues, sizeof(s_aux->cues));
@@ -1383,11 +1437,11 @@ namespace cpu {
 
     static void handHit(int playerNo, bool counter, int hits)
     {
-        if (s_aux == NULL)
+        if (s_aux == NULL || playerNo < 0 || playerNo >= kMaxSlots)
         {
             return;
         }
-        Handed& h = s_aux->handed[playerNo & 3];
+        Handed& h = s_aux->handed[playerNo];
         h.frame = game::trackerFrame();
         h.counter = counter;
         h.hits = hits;
@@ -1581,7 +1635,7 @@ namespace cpu {
         {
             for (int i = 0; i < kMaxSlots; i++)
             {
-                if (i == playerNo || s_brains[i].player == playerNo)
+                if (s_brains[i].player == playerNo)
                 {
                     s_brains[i].reset();
                     s_brains[i].revAction = 0;
@@ -1589,6 +1643,7 @@ namespace cpu {
                 }
             }
         }
+        main::extraPPlusRecoveryReset(playerNo);
         if (s_aux != NULL)
         {
             clearAuxSlot(playerNo);
@@ -1632,6 +1687,7 @@ namespace cpu {
             return;
         }
         Brain& b = s_brains[who.slot];
+        b.player = who.playerNo;
         b.reset();
         take(who, &b, kSilenceAi | kWithNana);
     }

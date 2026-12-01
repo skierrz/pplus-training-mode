@@ -174,7 +174,8 @@ STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
                    src/main/record/hud.cpp src/main/ui/match_hud.cpp \
-                   src/main/game/code_menu.cpp src/main/game/overlays.cpp
+                   src/main/game/code_menu.cpp src/main/game/overlays.cpp \
+                   src/main/storage/recording_file.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) $(SHARED_SRCS)
 # The menu module draws with the main module's 2D helpers and reads the SD

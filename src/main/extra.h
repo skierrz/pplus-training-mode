@@ -146,6 +146,9 @@ namespace main {
         void (*overlaysApply)(bool live, const game::OverlayConfig* config);
         void (*overlaysFixCamera)(void* fighter);
         bool (*overlayShowsCollision)(const Fighter* fighter);
+        // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
+        // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
+        u32 (*recordingFile)(u32 op);
     };
 
     enum CreditsOp {
@@ -385,5 +388,9 @@ namespace main {
     void extraOverlaysClear();
     void extraOverlaysFixCamera(void* fighter);
     bool extraOverlayShowsCollision(const Fighter* fighter);
+    // Recording SD export/import (linked in extra).
+    void extraRecordingUpdate();
+    void extraExportRecording();
+    bool extraExportAvailable();
 }
 }

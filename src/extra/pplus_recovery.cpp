@@ -179,17 +179,17 @@ namespace extra {
         freeNetPtr(s_states);
     }
 
-    void pplusRecoveryReset(int slot)
+    void pplusRecoveryReset(int playerNo)
     {
-        if (s_states != NULL && slot >= 0 && slot < cpu::kMaxSlots)
+        if (s_states != NULL && playerNo >= 0 && playerNo < cpu::kMaxSlots)
         {
-            recoveryStateReset(s_states[slot]);
+            recoveryStateReset(s_states[playerNo]);
         }
     }
 
     bool pplusRecoveryStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
-        if (s_states == NULL || who.slot < 0 || who.slot >= cpu::kMaxSlots || f == NULL)
+        if (s_states == NULL || who.playerNo < 0 || who.playerNo >= cpu::kMaxSlots || f == NULL)
         {
             return false;
         }
@@ -291,7 +291,7 @@ namespace extra {
 
         s_rng ^= game::frameCounter() * 0x9E3779B9u;
         RecoveryOutput recOut;
-        stepRecovery(in, s_states[who.slot], s_rng, recOut);
+        stepRecovery(in, s_states[who.playerNo], s_rng, recOut);
         if (!recOut.active)
         {
             return false;

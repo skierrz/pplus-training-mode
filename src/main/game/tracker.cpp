@@ -8,6 +8,7 @@
 #include <ft/ft_manager.h>
 #include <so/anim/so_anim_cmd_event_presenter.h>
 #include <so/collision/so_collision_attack_module_impl.h>
+#include <so/damage/so_damage_module_impl.h>
 #include <so/event/so_event_manage_module_impl.h>
 #include <so/event/so_event_system.h>
 #include <so/situation/so_situation_module_impl.h>
@@ -28,6 +29,7 @@
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
 #include "main/game/status_ids.h"
+#include "main/game/tracker_attribution.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
@@ -101,6 +103,11 @@ namespace game {
         s16 firstAnimSend;
         u32 statusEvents;
         u32 animEvents;
+        // Per-frame position & damage-module attacker hints for 4P attribution.
+        bool hasPos;
+        float posX;
+        float posY;
+        AttrDamageHint dmgHint;
     };
 
 #ifdef __MWERKS__
@@ -754,6 +761,35 @@ namespace game {
                                        || f.hitlag > t.cur.hitlag)
                                ? 1
                                : 0;
+        s.hasPos = isRam(m->m_postureModule);
+        if (s.hasPos)
+        {
+            u32 base = reinterpret_cast<u32>(m->m_postureModule);
+            s.posX = *reinterpret_cast<const float*>(base + 0x0Cu);
+            s.posY = *reinterpret_cast<const float*>(base + 0x10u);
+        }
+        attrHintClear(s.dmgHint);
+        if (f.hitReceived != 0 && isRam(m->m_damageModule))
+        {
+            soDamageModule* dm = static_cast<soDamageModule*>(m->m_damageModule);
+            soDamageAttackerInfo* ai = dm->getAttackerInfo();
+            if (isRam(ai))
+            {
+                s.dmgHint.directTaskId = ai->m_directTaskId;
+                s.dmgHint.indirectTaskId = ai->m_indirectTaskId;
+                s.dmgHint.indirectEntryId = ai->m_indirectEntryId;
+                s.dmgHint.valid = true;
+            }
+            if (s.dmgHint.directTaskId < 0)
+            {
+                soDamageLog* dl = dm->getDamageLog();
+                if (isRam(dl) && dl->m_attackerTaskId >= 0)
+                {
+                    s.dmgHint.directTaskId = dl->m_attackerTaskId;
+                    s.dmgHint.valid = true;
+                }
+            }
+        }
 
         if (first || s.changes > 0 || f.status != t.cur.status)
         {
@@ -803,6 +839,19 @@ namespace game {
         {
             return;
         }
+        AttrCandidate cand[kMaxTracked];
+        for (int i = 0; i < kMaxTracked; i++)
+        {
+            const Tracked& t = s_slots[i].t;
+            cand[i].used = t.used;
+            cand[i].partner = t.partner;
+            cand[i].attackActive = t.cur.attackActive != 0;
+            cand[i].hasPos = s_slots[i].hasPos;
+            cand[i].entryId = t.entryId;
+            cand[i].taskId = t.taskId;
+            cand[i].x = s_slots[i].posX;
+            cand[i].y = s_slots[i].posY;
+        }
         for (int d = 0; d < kMaxTracked; d++)
         {
             Tracked& def = s_slots[d].t;
@@ -810,41 +859,17 @@ namespace game {
             {
                 continue;
             }
-            int attacker = -1;
-            int how = kByInflict;
-            int others = 0;
-            int lastOther = -1;
-            for (int a = 0; a < kMaxTracked; a++)
-            {
-                const Tracked& at = s_slots[a].t;
-                if (a == d || !at.used || at.entryId == def.entryId)
-                {
-                    continue;
-                }
-                if (!at.partner)
-                {
-                    others++;
-                    lastOther = a;
-                }
-                if (attacker < 0 && at.cur.attackActive)
-                {
-                    attacker = a;
-                }
-            }
-            if (attacker < 0 && others == 1)
-            {
-                attacker = lastOther;
-                how = kByElimination;
-            }
+            u8 how = static_cast<u8>(kByNobody);
+            int attacker = resolveHitAttacker(cand, kMaxTracked, d, def.cur.shieldReceived != 0, s_slots[d].dmgHint, how);
             def.lastReceived.other = static_cast<s8>(attacker);
-            def.lastReceived.how = static_cast<u8>(attacker >= 0 ? how : kByNobody);
+            def.lastReceived.how = how;
             def.lastReceived.shield = def.cur.shieldReceived;
             def.lastReceived.frame = s_frame;
             if (attacker >= 0)
             {
                 HitRecord& r = s_slots[attacker].t.lastDealt;
                 r.other = static_cast<s8>(d);
-                r.how = static_cast<u8>(how);
+                r.how = how;
                 r.shield = def.cur.shieldReceived;
                 r.frame = s_frame;
             }
