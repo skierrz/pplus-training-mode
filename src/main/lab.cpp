@@ -1228,7 +1228,7 @@ namespace lab {
         config.techDelay = s.techInvis.delay;
         config.hideModels = display::hiddenModels();
         config.quiet = ui::g_menuQuiet;
-        game::overlaysApply(live, config);
+        main::extraOverlaysApply(live, config);
     }
 
     void onFighterInput(const iface::FighterInput* call)
@@ -1428,7 +1428,7 @@ namespace lab {
         cpu::controlledByChanged();
         osdSettingsChanged();
         frameAdvanceChanged();
-        game::codeMenuSync();
+        main::extraCodeMenuSync();
         main::extraStageOptionsChanged();
     }
 #ifdef __MWERKS__
@@ -1964,7 +1964,7 @@ namespace lab {
                      && (!m.paused || st.open);
         if (timer)
         {
-            ui::showMatchTimer(game::trackerFrame());
+            main::extraMatchHud(0u, game::trackerFrame(), NULL);
         }
         u8 comboGen = ui::menuScratch()[ui::kComboResetScratchOffset];
         if (comboGen != net.comboResetGen)
@@ -1976,7 +1976,7 @@ namespace lab {
                         && cfg.general.comboCounter != 0;
         if (comboHud)
         {
-            ui::showComboCounter(game::comboDisplayCount(0));
+            main::extraMatchHud(1u, game::comboDisplayCount(0), NULL);
         }
         if (m.running)
         {
@@ -2089,7 +2089,7 @@ namespace lab {
         osd::reset();
         game::advantageReset(onAdvantage);
         game::techniquesReset(onTechnique);
-        ui::matchHudResetCounterCache();
+        main::extraMatchHud(2u, 0, NULL);
         main::extraInfoReset();
         if (s_net != NULL)
         {
@@ -2105,7 +2105,7 @@ namespace lab {
 #pragma force_active on
     void prepareSwap()
     {
-        game::overlaysClear();
+        main::extraOverlaysClear();
         resetMatchTrackers();
     }
 #pragma force_active reset
@@ -2114,7 +2114,7 @@ namespace lab {
     // put back (a slot never holds them); the next step applies them again.
     void savestateCopying()
     {
-        game::overlaysClear();
+        main::extraOverlaysClear();
         main::extraScenarioCall(main::kScenarioSavestateSaving);
     }
 
@@ -2164,12 +2164,6 @@ namespace lab {
         game::advantageReset(onAdvantage);
         game::techniquesAttach();
         game::techniquesReset(onTechnique);
-#ifdef __MWERKS__
-        if (!net.vsReadOnly)
-        {
-            game::overlaysAttach();
-        }
-#endif
         game::setFrameListener(onTrackerFrame);
         gfx::textAttach();
         osd::attach();
@@ -2207,17 +2201,6 @@ namespace lab {
         }
         osd::detach();
         gfx::textDetach();
-#ifdef __MWERKS__
-        if (!ro)
-        {
-            game::overlaysDetach();
-        }
-#else
-        if (!ro)
-        {
-            game::overlaysClear();
-        }
-#endif
         game::techniquesDetach();
 #ifdef __MWERKS__
         game::advantageDetach();

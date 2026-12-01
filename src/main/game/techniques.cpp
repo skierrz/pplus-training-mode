@@ -147,14 +147,14 @@ namespace game {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const TechniqueState* techniqueState(int i)
     {
         return s_net != NULL && i >= 0 && i < kMaxTracked && s_net->state[i].valid ? &s_net->state[i] : NULL;
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     void emitTechnique(const Technique& t)
     {
         if (s_sink != NULL)

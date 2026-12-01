@@ -432,5 +432,56 @@ namespace main {
             s_hooks->debugOverlay(call, match);
         }
     }
+
+    void extraRecordHudDraw(const record::HudInfo& info)
+    {
+        if (s_hooks != NULL && s_hooks->recordHudDraw != NULL)
+        {
+            s_hooks->recordHudDraw(info);
+        }
+    }
+
+    void extraMatchHud(u32 op, s32 arg, const game::MatchState* match)
+    {
+        if (s_hooks != NULL && s_hooks->matchHud != NULL)
+        {
+            s_hooks->matchHud(op, arg, match);
+        }
+    }
+
+    void extraCodeMenuSync() { callVoid(offsetof(ExtraHooks, codeMenuSync)); }
+
+    void extraOverlaysApply(bool live, const game::OverlayConfig& config)
+    {
+        if (s_hooks != NULL && s_hooks->overlaysApply != NULL)
+        {
+            s_hooks->overlaysApply(live, &config);
+        }
+    }
+
+    void extraOverlaysClear()
+    {
+        if (s_hooks != NULL && s_hooks->overlaysApply != NULL)
+        {
+            s_hooks->overlaysApply(false, NULL);
+        }
+    }
+
+    void extraOverlaysFixCamera(void* fighter)
+    {
+        if (s_hooks != NULL && s_hooks->overlaysFixCamera != NULL)
+        {
+            s_hooks->overlaysFixCamera(fighter);
+        }
+    }
+
+    bool extraOverlayShowsCollision(const Fighter* fighter)
+    {
+        if (s_hooks != NULL && s_hooks->overlayShowsCollision != NULL)
+        {
+            return s_hooks->overlayShowsCollision(fighter);
+        }
+        return false;
+    }
 }
 }

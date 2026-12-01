@@ -861,7 +861,7 @@ namespace ui {
             }
             else if (act == 2)
             {
-                game::codeMenuSync();
+                main::extraCodeMenuSync();
             }
             else if (act == 3)
             {

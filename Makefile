@@ -172,7 +172,9 @@ rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(
 SHARED_SRCS := $(sort $(call rwildcard,src/shared,*.cpp))
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
-                   src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp
+                   src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
+                   src/main/record/hud.cpp src/main/ui/match_hud.cpp \
+                   src/main/game/code_menu.cpp src/main/game/overlays.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) $(SHARED_SRCS)
 # The menu module draws with the main module's 2D helpers and reads the SD
@@ -373,10 +375,22 @@ $(BUILD)/extra/$(TARGET)Extra.elf: $(EXTRA_OBJS) $(LCF) | $(MWLD)
 	@echo "link    $@"
 	$(Q)$(MWLD) $(EXTRA_OBJS) $(LDFLAGS) -map $(@:.elf=.map) -o $@
 
-$(BUILD)/stub/%.o: src/%.cpp Makefile | $(MWCC)
+$(BUILD)/stub/shared/global_chain.o: src/shared/global_chain.cpp Makefile | $(MWCC)
 	@echo "c++     $< (stub)"
 	@mkdir -p $(@D)
 	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
+	$(Q)$(FIXDEPS)
+
+$(BUILD)/stub/stub/rel.o: src/stub/rel.cpp Makefile | $(MWCC)
+	@echo "c++     $< (stub)"
+	@mkdir -p $(@D)
+	$(Q)$(MWCC) $(CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
+	$(Q)$(FIXDEPS)
+
+$(BUILD)/stub/%.o: src/%.cpp Makefile | $(MWCC)
+	@echo "c++     $< (stub)"
+	@mkdir -p $(@D)
+	$(Q)$(MWCC) $(COMPACT_CXXFLAGS) -DTM_MODULE_STUB=1 -MMD -gccdep $(INCLUDES) -c $< -o $@
 	$(Q)$(FIXDEPS)
 
 # Main and extra use -O4,s -ipa file -inline on,noauto -schedule off
