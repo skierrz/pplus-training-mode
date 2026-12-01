@@ -731,7 +731,8 @@ namespace savestate {
     // Training adds them right after its pause closes with No. of CPUs raised.
     static void giveUpForMoreFighters(const game::MatchState& m)
     {
-        if (holdingBuffers() && m.running && trainingCpus() > 1)
+        if (holdingBuffers() && m.running
+            && (trainingCpus() > 1 || (game::isRam(g_ftManager) && g_ftManager->getEntryCount() > 2)))
         {
             // read before release() clears it
             bool hadRecording = recordingStateValid();

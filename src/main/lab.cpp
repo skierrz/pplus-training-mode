@@ -1977,7 +1977,9 @@ namespace lab {
                         && cfg.general.comboCounter != 0;
         if (comboHud)
         {
-            main::extraMatchHud(1u, game::comboDisplayCount(0), NULL);
+            game::FighterRef hmn;
+            int comboPlayer = game::findFighter(false, hmn) ? hmn.playerNo : 0;
+            main::extraMatchHud(1u, game::comboDisplayCount(comboPlayer), NULL);
         }
         if (m.running)
         {

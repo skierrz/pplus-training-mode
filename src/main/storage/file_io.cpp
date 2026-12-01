@@ -472,10 +472,16 @@ namespace storage {
         return result;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool exists(const char* name)
     {
         return fileSize(name) >= 0;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     enum { kDualSlotWaitMs = 3000 };
 

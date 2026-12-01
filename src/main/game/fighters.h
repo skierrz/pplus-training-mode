@@ -51,6 +51,8 @@ namespace game {
 
     // The first human (cpu false) or CPU fighter, in entry order; false if none.
     bool findFighter(bool cpu, FighterRef& out);
+    // The active fighter matching HUD slot `playerNo` (0-3); false if absent.
+    bool findFighterByPlayer(int playerNo, FighterRef& out);
 
     bool readState(const FighterRef& ref, FighterState& out);
 

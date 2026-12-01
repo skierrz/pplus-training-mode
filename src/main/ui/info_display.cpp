@@ -241,22 +241,63 @@ namespace ui {
     }
 
     // The grab timer of the grab this fighter is in, held or holding.
-    static float grip(const game::FighterRef& ref, int status)
+    static float grip(const game::FighterRef& ref, const game::FighterState& st)
     {
-        bool holding = status >= kCatchPull && status <= kCatchAttack;
+        bool holding = st.status >= kCatchPull && st.status <= kCatchAttack;
+        float bestClatter = 0.0f;
+        float bestDist2 = 0.0f;
+        bool found = false;
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const game::Tracked* o = game::tracked(i);
             const soModuleEnumeration* m = o != NULL ? game::fighterModules(o->fighter) : NULL;
-            // The status read live: the trackers finish a frame only when
-            // the next one starts.
-            if (m != NULL && (o->entryId == ref.entryId || holding) && captured(game::fighterStatus(m))
-                && game::isRam(m->m_controllerModule))
+            if (m == NULL || !captured(game::fighterStatus(m)) || !game::isRam(m->m_controllerModule))
             {
-                return m->m_controllerModule->getClatterTime(0);
+                continue;
+            }
+            if (!holding)
+            {
+                if (o->entryId == ref.entryId)
+                {
+                    return m->m_controllerModule->getClatterTime(0);
+                }
+                continue;
+            }
+            if (o->entryId == ref.entryId)
+            {
+                continue;
+            }
+            float clatter = m->m_controllerModule->getClatterTime(0);
+            if (!found)
+            {
+                bestClatter = clatter;
+                found = true;
+                if (game::isRam(m->m_postureModule))
+                {
+                    u32 base = reinterpret_cast<u32>(m->m_postureModule);
+                    float dx = *reinterpret_cast<const float*>(base + 0x0Cu) - st.x;
+                    float dy = *reinterpret_cast<const float*>(base + 0x10u) - st.y;
+                    bestDist2 = dx * dx + dy * dy;
+                }
+                else
+                {
+                    bestDist2 = 1e30f;
+                }
+            }
+            else if (game::isRam(m->m_postureModule))
+            {
+                u32 base = reinterpret_cast<u32>(m->m_postureModule);
+                float dx = *reinterpret_cast<const float*>(base + 0x0Cu) - st.x;
+                float dy = *reinterpret_cast<const float*>(base + 0x10u) - st.y;
+                float d2 = dx * dx + dy * dy;
+                if (d2 < bestDist2)
+                {
+                    bestDist2 = d2;
+                    bestClatter = clatter;
+                }
             }
         }
-        return 0.0f;
+        return bestClatter;
     }
 
     static inline float i2f(s32 v)
@@ -298,9 +339,18 @@ namespace ui {
             return false;
         }
         const gfPadSystem* pads = g_gfPadSystem;
-        const gfPadStatus* pad = game::isRam(pads) && static_cast<u32>(ref.playerNo) < 4
-                                     ? &pads->m_gameGcnPads[ref.playerNo]
-                                     : NULL;
+        const gfPadStatus* pad = NULL;
+        if (game::isRam(pads) && ref.port >= 0)
+        {
+            if (ref.port < 4)
+            {
+                pad = &pads->m_gameGcnPads[ref.port];
+            }
+            else if (ref.port < 8)
+            {
+                pad = &pads->m_gameWiiPads[ref.port - 4];
+            }
+        }
         soModuleAccesser* acc = ref.fighter->m_moduleAccesser;
         const char* format = "%s: %.0f";
         float x = 0.0f;
@@ -394,7 +444,7 @@ namespace ui {
             format = "%s: %.3f";
             break;
         case kInfoGripStrength:
-            x = grip(ref, st.status);
+            x = grip(ref, st);
             break;
         case kInfoEcbLock:
         {

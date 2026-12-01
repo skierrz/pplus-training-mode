@@ -4,6 +4,9 @@
 #include <stddef.h>
 
 #include "main/savestate/snapshot.h"
+#ifndef __MWERKS__
+#include "main/storage/recording_file.h"
+#endif
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
@@ -484,5 +487,32 @@ namespace main {
         }
         return false;
     }
+
+    static u32 callRecordingFile(u32 op)
+    {
+        if (s_hooks != NULL && s_hooks->recordingFile != NULL)
+        {
+            return s_hooks->recordingFile(op);
+        }
+#ifndef __MWERKS__
+        if (op == 0u)
+        {
+            storage::recordingUpdate();
+        }
+        else if (op == 1u)
+        {
+            storage::exportRecording();
+        }
+        else if (op == 2u)
+        {
+            return storage::exportAvailable() ? 1u : 0u;
+        }
+#endif
+        return 0u;
+    }
+
+    void extraRecordingUpdate() { callRecordingFile(0u); }
+    void extraExportRecording() { callRecordingFile(1u); }
+    bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
 }
 }

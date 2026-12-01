@@ -827,7 +827,16 @@ namespace game {
             }
             if (a != NULL && a->playerNo >= 0 && a->playerNo < 4)
             {
-                s_net->comboDisplay[a->playerNo] = w.comboHits;
+                u8 best = w.comboHits;
+                for (int k = 0; k < kMaxTracked; k++)
+                {
+                    if (!s_net->watch[k].comboBroken && s_net->watch[k].comboAttacker == attacker
+                        && s_net->watch[k].comboHits > best)
+                    {
+                        best = s_net->watch[k].comboHits;
+                    }
+                }
+                s_net->comboDisplay[a->playerNo] = best;
             }
         }
         if (!sameMove || w.damage > w.prevDamage)

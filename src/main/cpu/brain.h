@@ -67,6 +67,71 @@ namespace cpu {
         shieldKind = false;
         powershield = 0;
     }
+
+    struct OpponentCandidate {
+        int entryId;
+        int playerNo;
+        bool human;
+        bool outOfPlay;
+        bool sameTeam;
+        float x;
+    };
+
+    // 4P-aware opponent X selector:
+    // (1) recent in-play attacker, (2) nearest in-play non-teammate human,
+    // (3) nearest in-play non-teammate fighter, (4) nearest any other fighter.
+    static inline float selectOpponentX(const OpponentCandidate* cands, int n, int selfEntryId,
+                                        int recentAttackerEntryId, float selfX, float fallback)
+    {
+        if (cands == NULL || n <= 0)
+        {
+            return fallback;
+        }
+        if (recentAttackerEntryId >= 0)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (cands[i].entryId == recentAttackerEntryId && cands[i].entryId != selfEntryId && !cands[i].outOfPlay
+                    && !cands[i].sameTeam)
+                {
+                    return cands[i].x;
+                }
+            }
+        }
+        for (int pass = 0; pass < 3; pass++)
+        {
+            int best = -1;
+            float bestDist = 0.0f;
+            for (int i = 0; i < n; i++)
+            {
+                const OpponentCandidate& c = cands[i];
+                if (c.entryId == selfEntryId)
+                {
+                    continue;
+                }
+                if (pass == 0 && (c.outOfPlay || c.sameTeam || !c.human))
+                {
+                    continue;
+                }
+                if (pass == 1 && (c.outOfPlay || c.sameTeam))
+                {
+                    continue;
+                }
+                float dx = c.x - selfX;
+                float dist = dx < 0.0f ? -dx : dx;
+                if (best < 0 || dist < bestDist)
+                {
+                    best = i;
+                    bestDist = dist;
+                }
+            }
+            if (best >= 0)
+            {
+                return cands[best].x;
+            }
+        }
+        return fallback;
+    }
 }
 }
 
@@ -346,6 +411,7 @@ namespace cpu {
         // Freeze CPU
         bool frozen;
         int frozenStatus;
+        u32 freezeGen;
         // Move CPU
         bool placed;
         bool revPicked;

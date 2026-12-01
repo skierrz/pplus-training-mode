@@ -56,7 +56,9 @@
 #include "main/lab.h"
 #include "main/module.h"
 #include "main/record/hud.h"
+#include "main/services.h"
 #include "main/settings.h"
+#include "main/storage/recording_file.h"
 #include "main/ui/debug_overlay.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
@@ -363,6 +365,23 @@ namespace extra {
         }
     }
 
+    static u32 onRecordingFile(u32 op)
+    {
+        if (op == 0u)
+        {
+            storage::recordingUpdate();
+        }
+        else if (op == 1u)
+        {
+            storage::exportRecording();
+        }
+        else if (op == 2u)
+        {
+            return storage::exportAvailable() ? 1u : 0u;
+        }
+        return 0u;
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -378,7 +397,8 @@ namespace extra {
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
-        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision
+        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
+        onRecordingFile
     };
 
     static bool attach(iface::Interface* iface)
@@ -444,6 +464,7 @@ namespace extra {
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
         game::overlaysAttach();
+        storage::recordingAttach(main::services().settings());
         main::setExtraHooks(&kHooks);
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;
@@ -467,6 +488,7 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        storage::recordingDetach();
         game::overlaysDetach();
         game::codeMenuMatchDetach();
         creditsModalDetach();

@@ -1,6 +1,6 @@
+#include "main/extra.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
-#include "main/storage/recording_file.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 
@@ -73,7 +73,7 @@ namespace pages {
         TM_REC_FUNC("Trim Recording", record::prunePositions, record::positionsSaved),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Delete Positions",
                record::g_deletePosLabel, record::deletePositionsPressed, record::positionsSaved),
-        TM_REC_FUNC("Export Recording", storage::exportRecording, storage::exportAvailable)
+        TM_REC_FUNC("Export Recording", main::extraExportRecording, main::extraExportAvailable)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kManageRows) == kRecordingRowCount, recording_row_count);
 
