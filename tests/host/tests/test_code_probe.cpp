@@ -71,6 +71,7 @@ TEST(code_probe, asl_music_triss_fpc_ais_fail_closed_and_match_c2_bodies)
     static const u32 kTriss[4] = {0x900104F8u, 0x3F608078u, 0x909B24D4u, 0x7CBB2B78u};
     static const u32 kAis1[4] = {0x2C1A2329u, 0x40A200A8u, 0x7D9E6378u, 0x3D80935Fu};
     static const u32 kAis2[4] = {0x819E0060u, 0x818C0070u, 0x818C0020u, 0x818C000Cu};
+    static const u32 kHoldStart[4] = {0x3D608058u, 0x616B4080u, 0x818B0004u, 0x2C0C0002u};
 
     installC2(addrs::pplus::kAslHelperHook, 0x80570200u, kAsl, 4u);
     CHECK(game::code_probe::hasAslHelper());
@@ -88,6 +89,9 @@ TEST(code_probe, asl_music_triss_fpc_ais_fail_closed_and_match_c2_bodies)
     installC2(addrs::pplus::kAisAllocHook, 0x805703C0u, kAis1, 4u);
     installC2(addrs::pplus::kAisAccessorHook, 0x80570400u, kAis2, 4u);
     CHECK(game::code_probe::hasAis());
+    CHECK(!game::code_probe::hasSavestatePrereqs()); // HoldStart still absent
+    installC2(addrs::pplus::kHoldStartHook, 0x80570440u, kHoldStart, 4u);
+    CHECK(game::code_probe::hasHoldStart());
     CHECK(game::code_probe::hasSavestatePrereqs());
 
     // Tampering one word of RSBE body fails hasSavestatePrereqs() closed.
