@@ -47,17 +47,21 @@
 #include "extra/ui_assets.h"
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
+#include "main/game/code_menu.h"
 #include "main/game/match.h"
+#include "main/game/overlays.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/module.h"
+#include "main/record/hud.h"
 #include "main/settings.h"
 #include "main/ui/debug_overlay.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
 #include "main/ui/ledgedash_hud.h"
+#include "main/ui/match_hud.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/game/scene.h"
@@ -322,6 +326,38 @@ namespace extra {
         curatedIsolationSavedView(out);
     }
 
+    static void onMatchHud(u32 op, s32 arg, const game::MatchState* match)
+    {
+        if (op == 0u)
+        {
+            ui::showMatchTimer(arg);
+        }
+        else if (op == 1u)
+        {
+            ui::showComboCounter(arg);
+        }
+        else if (op == 2u)
+        {
+            ui::matchHudResetCounterCache();
+        }
+        else if (op == 3u && match != NULL)
+        {
+            ui::matchHudApply(*match);
+        }
+    }
+
+    static void onOverlaysApply(bool live, const game::OverlayConfig* config)
+    {
+        if (config == NULL)
+        {
+            game::overlaysClear();
+        }
+        else
+        {
+            game::overlaysApply(live, *config);
+        }
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -335,7 +371,9 @@ namespace extra {
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         reversalSlotsPick, psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
-        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay
+        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
+        record::hudDraw,   onMatchHud,         game::codeMenuSync,
+        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision
     };
 
     static bool attach(iface::Interface* iface)
@@ -399,6 +437,8 @@ namespace extra {
         actionLogAttach();
         creditsModalAttach();
         ui::settingsModalAttach();
+        game::codeMenuMatchAttach();
+        game::overlaysAttach();
         main::setExtraHooks(&kHooks);
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;
@@ -422,6 +462,8 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        game::overlaysDetach();
+        game::codeMenuMatchDetach();
         creditsModalDetach();
         actionLogDetach();
         comboBreakRushDetach();

@@ -68,9 +68,7 @@ namespace inline_stub {
 
     Result checkAndFix(u32* stub, u32 site)
     {
-        TM_LOG("inline stub for %08x at %08x: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x\n",
-               site, stub, stub[0], stub[1], stub[2], stub[3], stub[4], stub[5], stub[6],
-               stub[7], stub[8], stub[9], stub[10], stub[11], stub[12]);
+        TM_LOG("inline stub %08x -> %08x (w7=%08x w9=%08x)\n", site, stub, stub[7], stub[9]);
 
         if (!belongsTo(stub, site, stub[0]))
         {

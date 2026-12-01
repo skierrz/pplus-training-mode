@@ -1,6 +1,7 @@
 // The plugin's setup, run once from _prolog: installs the render, pad,
 // fighter input, set guard, boot target and scene hooks, then reads the
 // appended modules (only if the scene hooks are in place).
+#include <stddef.h>
 #include <sy_core.h>
 
 #include "shared/game/heap.h"
@@ -18,22 +19,37 @@
 
 namespace tm {
 namespace stub {
-    // Version has a constructor, so META is filled in by a static
-    // initializer; _prolog runs those before calling init().
-    static const Syringe::PluginMeta META = {
+    // Compile-time POD mirror of Syringe::PluginMeta so the stub avoids
+    // Syringe::Version(const char*) static constructors and sscanf() at boot.
+    struct PluginMetaPod {
+        char NAME[20];
+        char AUTHOR[20];
+        int vMajor, vMinor, vRev;
+        int syMajor, syMinor, syRev;
+        void (*PLUGIN_MAIN)(CoreApi* api);
+    };
+    TM_STATIC_ASSERT(sizeof(PluginMetaPod) == sizeof(Syringe::PluginMeta), tm_plugin_meta_pod_size);
+    TM_STATIC_ASSERT(offsetof(PluginMetaPod, vMajor) == offsetof(Syringe::PluginMeta, VERSION), tm_plugin_meta_ver_off);
+    TM_STATIC_ASSERT(offsetof(PluginMetaPod, syMajor) == offsetof(Syringe::PluginMeta, SY_VERSION),
+                     tm_plugin_meta_sy_off);
+    TM_STATIC_ASSERT(offsetof(PluginMetaPod, PLUGIN_MAIN) == offsetof(Syringe::PluginMeta, PLUGIN_MAIN),
+                     tm_plugin_meta_main_off);
+
+    static const PluginMetaPod kMetaPod = {
         TM_PLUGIN_NAME,
         TM_PLUGIN_AUTHOR,
-        Syringe::Version(TM_VERSION),
-        Syringe::Version(SYRINGE_VERSION),
-        NULL // PLUGIN_MAIN: unused; _prolog does the plugin's setup
+        TM_VERSION_MAJOR, TM_VERSION_MINOR, TM_VERSION_PATCH,
+        0, 6, 0, // SYRINGE_VERSION "0.6.0"
+        NULL     // PLUGIN_MAIN: unused; _prolog does the plugin's setup
     };
 
     const Syringe::PluginMeta* init(CoreApi* api)
     {
+        const Syringe::PluginMeta* meta = reinterpret_cast<const Syringe::PluginMeta*>(&kMetaPod);
         if (policy::isNetplay())
         {
             TM_LOG("v" TM_VERSION " netplay detected; plugin disabled\n");
-            return &META;
+            return meta;
         }
         TM_LOG("v" TM_VERSION " loaded\n");
         game::logHeap(Heaps::Syringe);
@@ -51,7 +67,7 @@ namespace stub {
         {
             TM_LOG("modules: scene hooks missing; none will be loaded\n");
         }
-        return &META;
+        return meta;
     }
 }
 }

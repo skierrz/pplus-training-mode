@@ -12,6 +12,7 @@
 #include "main/cpu/fighter_input.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/match.h"
@@ -2310,7 +2311,7 @@ namespace record {
                 }
             }
         }
-        hudDraw(info);
+        main::extraRecordHudDraw(info);
     }
 
     // Play Slot N (CPU counter action): plays the CPU's slot from its first

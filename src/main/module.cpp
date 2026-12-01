@@ -162,7 +162,7 @@ namespace main {
         if (!s_vsReadOnly)
         {
             TM_PERF_SCOPE(kMatchHud);
-            ui::matchHudApply(match);
+            extraMatchHud(3u, 0, &match);
         }
         if (!s_vsReadOnly)
         {
@@ -289,6 +289,11 @@ namespace main {
         game::trackerStepRuns(live);
     }
 
+    static void onFighterFixCamera(void* fighter)
+    {
+        extraOverlaysFixCamera(fighter);
+    }
+
     static bool attach(iface::Interface* iface)
     {
         if (iface->version != iface::kVersion || iface->size != sizeof(iface::Interface))
@@ -337,13 +342,12 @@ namespace main {
         // The SD card's settings (first match of the session), before the
         // features read them.
         storage::attach(block);
-        game::codeMenuMatchAttach();
         lab::attach();
         savestate::attach();
         iface->callbacks.render = onRender;
         iface->callbacks.pads = onPads;
         iface->callbacks.fighterPad = lab::onFighterPad;
-        iface->callbacks.fighterFixCamera = game::overlaysFixCamera;
+        iface->callbacks.fighterFixCamera = onFighterFixCamera;
         cpu::moduleAttach(iface);
         // The CPU driver fills the fighter-input callback; the savestates see
         // each input after it.
@@ -382,7 +386,6 @@ namespace main {
         cpu::actionsDetach();
         ui::pages::pagesDetach();
 #endif
-        game::codeMenuMatchDetach();
         game::trainingDamageRestore();
         game::trainingControllerRestore();
         TM_LOG("main: detaching\n");

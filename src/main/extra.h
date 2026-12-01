@@ -18,6 +18,12 @@ namespace cpu {
     struct View;
     struct Frame;
 }
+namespace game {
+    struct OverlayConfig;
+}
+namespace record {
+    struct HudInfo;
+}
 namespace main {
     struct Settings;
 
@@ -128,6 +134,18 @@ namespace main {
         u32 (*settingsModal)(u32 op, const void* arg);
         // Debug text overlay (main/ui/debug_overlay.cpp, linked in extra).
         void (*debugOverlay)(u32 call, const game::MatchState& match);
+        // Recording seekbar HUD (main/record/hud.cpp, linked in extra).
+        void (*recordHudDraw)(const record::HudInfo& info);
+        // Native Training match HUD (main/ui/match_hud.cpp, linked in extra).
+        // op 0 = showMatchTimer(arg), 1 = showComboCounter(arg), 2 = resetCounterCache, 3 = matchHudApply(*match).
+        void (*matchHud)(u32 op, s32 arg, const game::MatchState* match);
+        // Training Code Menu combo block sync (main/game/code_menu.cpp, linked in extra).
+        void (*codeMenuSync)();
+        // Fighter colour overlays & hiding (main/game/overlays.cpp, linked in extra).
+        // config == NULL clears overlays.
+        void (*overlaysApply)(bool live, const game::OverlayConfig* config);
+        void (*overlaysFixCamera)(void* fighter);
+        bool (*overlayShowsCollision)(const Fighter* fighter);
     };
 
     enum CreditsOp {
@@ -356,5 +374,16 @@ namespace main {
     u32 extraSettingsModal(u32 op, const void* arg);
     // Debug text overlay (linked in extra).
     void extraDebugOverlay(u32 call, const game::MatchState& match);
+    // Recording seekbar HUD (linked in extra).
+    void extraRecordHudDraw(const record::HudInfo& info);
+    // Native Training match HUD (linked in extra).
+    void extraMatchHud(u32 op, s32 arg, const game::MatchState* match);
+    // Training Code Menu combo block sync (linked in extra).
+    void extraCodeMenuSync();
+    // Fighter colour overlays & hiding (linked in extra).
+    void extraOverlaysApply(bool live, const game::OverlayConfig& config);
+    void extraOverlaysClear();
+    void extraOverlaysFixCamera(void* fighter);
+    bool extraOverlayShowsCollision(const Fighter* fighter);
 }
 }

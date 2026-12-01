@@ -369,9 +369,6 @@ namespace ui {
         s_lastCounterCount = -1;
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     void hidePlayerDamageHud(int playerNo)
     {
         if (playerNo >= 0 && playerNo < 4)
@@ -379,9 +376,6 @@ namespace ui {
             s_wantHideMask = static_cast<u8>(s_wantHideMask | (1u << playerNo));
         }
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 
     void matchHudApply(const game::MatchState& m)
     {
