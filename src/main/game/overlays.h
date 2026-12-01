@@ -84,6 +84,36 @@ namespace game {
         return group >= 0 && group != before && groups[group] == kOverlaySound;
     }
 
+    // Whether a fighter is genuinely actionable at end of frame: not in
+    // hitlag, hitstun, or shieldstun, and either in a free idle/movement/guard
+    // status or holding an open end-of-frame action interrupt group / Allow
+    // Interrupt. Unlike FighterFrame::actionable (which tracks intra-frame
+    // entry for frame advantage / Act Oo*), this never fires on frame 1 of an
+    // attack, dodge, grab, or special, nor during JumpSquat or GuardOff lag.
+    inline bool overlayActionableActive(const FighterFrame& f)
+    {
+        int s = f.status;
+        if (f.hitlag > 0 || f.hitstun > 0 || s == kStatusGuardDamage || s == kStatusJumpSquat)
+        {
+            return false;
+        }
+        static const u32 kFreeMask =
+            (1u << kStatusWait) | (1u << kStatusWalk) | (1u << kStatusWalkBrake) | (1u << kStatusDash)
+            | (1u << kStatusRun) | (1u << kStatusTurn) | (1u << kStatusTurnDash) | (1u << kStatusTurnRun)
+            | (1u << kStatusSquat) | (1u << kStatusSquatWait) | (1u << kStatusFall) | (1u << kStatusFallAerial)
+            | (1u << kStatusGuardOn) | (1u << kStatusGuard);
+        if (static_cast<u32>(s) < 32u && ((kFreeMask >> s) & 1u) != 0u)
+        {
+            return true;
+        }
+        if (s == kStatusGuardOff)
+        {
+            return (f.groups & (1u << kGroupGroundAttack)) != 0 || f.cancel != 0;
+        }
+        u32 actionGroups = f.airborne ? kAirActionGroups : kGroundActionGroups;
+        return (f.groups & actionGroups) != 0 || f.cancel != 0;
+    }
+
     // Whether an attack or special is in its end-of-frame IASA window (an
     // action interrupt group is enabled or Allow Interrupt is active, outside
     // hitlag and hitstun). Does not use FighterFrame::actionable, which also

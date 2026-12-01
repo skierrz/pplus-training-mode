@@ -280,3 +280,97 @@ TEST(overlay_pick, iasa_ignores_frame1_entry_actionable_and_tracks_real_iasa)
         CHECK(!overlayIasaActive(f));
     }
 }
+
+TEST(overlay_pick, actionable_follows_end_of_frame_state_not_frame1_entry)
+{
+    FighterFrame f;
+
+    // 1. Free idle / movement / guard statuses are actionable outside stun.
+    static const s16 kFree[] = {
+        kStatusWait, kStatusWalk, kStatusWalkBrake, kStatusDash, kStatusRun,
+        kStatusTurn, kStatusTurnDash, kStatusTurnRun, kStatusSquat, kStatusSquatWait,
+        kStatusFall, kStatusFallAerial, kStatusGuardOn, kStatusGuard
+    };
+    for (unsigned i = 0; i < sizeof(kFree) / sizeof(kFree[0]); i++)
+    {
+        memset(&f, 0, sizeof(f));
+        f.status = kFree[i];
+        CHECK(overlayActionableActive(f));
+        // Hitlag or hitstun suppresses even a free status.
+        f.hitlag = 2;
+        CHECK(!overlayActionableActive(f));
+        f.hitlag = 0;
+        f.hitstun = 4;
+        CHECK(!overlayActionableActive(f));
+    }
+
+    // 2. Frame-1 move entry (tracker sets actionable=1 via entersActionable,
+    // while end-of-frame groups and cancel are closed) must NOT light Actionable.
+    static const s16 kFrame1Moves[] = {
+        kStatusAttack, kStatusAttackDash, kStatusAttackS3, kStatusAttackLw3,
+        kStatusAttackHi4Start, kStatusCatch, kStatusEscape, kStatusEscapeF,
+        kStatusEscapeAir, kStatusSpecialN, kStatusSpecialLw
+    };
+    for (unsigned i = 0; i < sizeof(kFrame1Moves) / sizeof(kFrame1Moves[0]); i++)
+    {
+        memset(&f, 0, sizeof(f));
+        f.status = kFrame1Moves[i];
+        f.actionable = 1;
+        f.statusChanges = 1;
+        CHECK(!overlayActionableActive(f));
+    }
+
+    // Frame-1 aerial with only AirLanding / AirCliff open stays non-actionable.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackAirFirst;
+    f.airborne = 1;
+    f.actionable = 1;
+    f.groups = (1u << kGroupAirLanding) | (1u << kGroupAirCliff);
+    CHECK(!overlayActionableActive(f));
+
+    // 3. JumpSquat is never actionable, even with actionable=1 and JC groups open.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusJumpSquat;
+    f.actionable = 1;
+    f.groups = (1u << kGroupGroundCatch) | (1u << kGroupGroundSpecial);
+    CHECK(!overlayActionableActive(f));
+
+    // 4. GuardOff shield-drop lag enables jump early, so only GroundAttack / cancel opens it.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusGuardOff;
+    f.actionable = 1;
+    f.groups = 1u << kGroupGroundJump;
+    CHECK(!overlayActionableActive(f));
+    f.groups |= 1u << kGroupGroundAttack;
+    CHECK(overlayActionableActive(f));
+    f.groups = 0;
+    f.cancel = 1;
+    CHECK(overlayActionableActive(f));
+
+    // 5. Same-frame hit (Wait -> GuardOn -> GuardDamage) never lights Actionable.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusGuardDamage;
+    f.actionable = 1;
+    f.shieldStun = 6;
+    CHECK(!overlayActionableActive(f));
+
+    // 6. Airborne Jump with air action groups, interruptible Landing, and real move IASA ARE actionable.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusJump;
+    f.airborne = 1;
+    f.groups = kAirActionGroups;
+    CHECK(overlayActionableActive(f));
+
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusLanding;
+    f.groups = 0u;
+    CHECK(!overlayActionableActive(f));
+    f.groups = 0x001feu;
+    CHECK(overlayActionableActive(f));
+
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackLw3;
+    f.groups = 0x001feu;
+    f.cancel = 1;
+    CHECK(overlayActionableActive(f));
+}
