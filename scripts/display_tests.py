@@ -241,7 +241,9 @@ class Runner:
                     continue
                 st, pv, ch, sf, hl, hs, ss, air = t[:8]
                 r = rows[i][side]
-                want = {"st": r["status"], "hl": max(0, r["hitlag"]), "hs": max(0, r["hitstun"] or 0),
+                hs_live = (0x43 <= r["status"] < 0x49) or r["status"] in (0x54, 0x55)
+                want = {"st": r["status"], "hl": max(0, r["hitlag"]),
+                        "hs": max(0, r["hitstun"] or 0) if hs_live else 0,
                         "ss": max(0, r["ra5"] or 0) if r["status"] == GUARD_DAMAGE else 0, "air": int(r["air"])}
                 got = {"st": st, "hl": hl, "hs": hs, "ss": ss, "air": air}
                 if i > 0 and rows[i - 1][side]["status"] != r["status"]:
