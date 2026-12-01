@@ -143,6 +143,43 @@ namespace ui {
     // Skip rows marked kFlagUnavailable during cursor navigation.
     enum { kSkipUnavailableRows = 1 };
 
+    // Policy-agnostic runtime filter applied to the Lab menu without changing
+    // MenuDef, Page, Option, or gen_page_strings.py layouts. NULL = full Home Lab.
+    struct MenuScope {
+        // Two 32-bit masks (pages 0..31 in Lo, 32..63 in Hi; avoids 64-bit shift
+        // helper __shr2u on 32-bit PowerPC): hide any kKindMenu link to `pageId`.
+        u32 hiddenPagesLo;
+        u32 hiddenPagesHi;
+        // Optional row predicate consulted inside hidden() on the active page.
+        bool (*hideOption)(u8 pageId, const Option& o);
+        // Present target-scoped display choices (Input Viewer, Hitboxes, Heatmap,
+        // Grab Boxes, Fighter Models, PSA Debugger, Frame Meter) as P1-only Off/On
+        // without clobbering Home Lab's CPU bit.
+        bool soloP1Values;
+        // Suppress Brawl Training jump (Z shortcut and [Z] Brawl Training footer badge).
+        bool hideBrawlTraining;
+        // Suppress auto-appended Credits utility at the bottom of the left rail.
+        bool hideCredits;
+    };
+
+    inline void menuScopeHidePage(MenuScope& sc, u8 pageId)
+    {
+        if (pageId < 32)
+        {
+            sc.hiddenPagesLo |= (1u << pageId);
+        }
+        else if (pageId < 64)
+        {
+            sc.hiddenPagesHi |= (1u << (pageId - 32));
+        }
+    }
+
+    void setMenuScope(const MenuScope* scope);
+    const MenuScope* menuScope();
+    // Computes Top-Tab widths spanning `488 px` across `categoryCount` (1..7)
+    // categories; preserves exact 7-tab Home Lab widths when all 7 standard tabs show.
+    void computeTabWidths(const MenuDef& def, float* outWidths);
+
     void menuReset(const MenuDef& def, MenuState& state);
 
     // Applies one frame of input. Returns false if B was pressed on the top
