@@ -340,3 +340,76 @@ TEST(action_log, sf6_dual_strip_phase_classification_advantage_and_ring_wrap)
     actionLogPushFrame(al, 95, kStatusDash, 0, false, "Dash", "");
     CHECK_EQ(1, static_cast<int>(al.count));
 }
+
+TEST(action_log, sf6_frame1_attack_classifies_startup_while_preserving_advantage_and_iasa)
+{
+    using namespace tm::extra;
+    using namespace tm::game;
+
+    // Frame 1 of grounded attacks, grabs, specials, and aerials entered from an
+    // actionable status has intra-frame actionable=true (entersActionable), but
+    // no action interrupt group or cancel open -> cell actionability MUST be false.
+    static const int kMoveEntries[] = {
+        kStatusAttack, kStatusAttackDash, kStatusAttackS3, kStatusAttackHi3, kStatusAttackLw3,
+        kStatusAttackS4Start, kStatusAttackHi4Start, kStatusAttackLw4Start,
+        kStatusCatch, kStatusCatch + 1, kStatusCatch + 2,
+        kStatusSpecialN, kStatusSpecialS, kStatusSpecialHi, kStatusSpecialLw
+    };
+    for (unsigned i = 0; i < sizeof(kMoveEntries) / sizeof(kMoveEntries[0]); i++)
+    {
+        CHECK(!sf6CellActionable(kMoveEntries[i], false, 0u, 0u, 0, 0, true));
+    }
+    // Frame 1 of an aerial with only AirLanding/AirCliff enabled is still Startup.
+    CHECK(!sf6CellActionable(kStatusAttackAirFirst, true,
+                             (1u << kGroupAirLanding) | (1u << kGroupAirCliff), 0u, 0, 0, true));
+
+    // Real end-of-move IASA (action groups or cancel open, outside hitlag/hitstun) IS actionable.
+    CHECK(sf6CellActionable(kStatusAttackLw3, false, kGroundActionGroups, 0u, 0, 0, true));
+    CHECK(sf6CellActionable(kStatusAttackS3, false, 0u, 1u, 0, 0, true));
+    CHECK(sf6CellActionable(kStatusAttackAirFirst, true, kAirActionGroups, 0u, 0, 0, true));
+    // Hitlag/hitstun suppresses IASA cell actionability.
+    CHECK(!sf6CellActionable(kStatusAttackLw3, false, kGroundActionGroups, 1u, 3, 0, true));
+    CHECK(!sf6CellActionable(kStatusAttackLw3, false, kGroundActionGroups, 1u, 0, 4, true));
+    // Non-move statuses pass through intra-frame actionability unchanged.
+    CHECK(sf6CellActionable(kStatusWait, false, 0u, 0u, 0, 0, true));
+    CHECK(!sf6CellActionable(kStatusLandingAttackAir, false, 0u, 0u, 0, 0, false));
+
+    // End-to-end strip test: frame-1 tilt entry classifies as Startup (not Empty),
+    // real IASA classifies as Empty, and a frame-1 reversal attack out of shieldstun
+    // still records exact Frame Advantage while displaying Startup on frame 1.
+    Sf6StripState sf;
+    sf6ResetState(sf);
+    s32 f = 200;
+    // f=200: P1 Wait -> D-Tilt frame 1 (intra act=true, cellAct=false).
+    bool ca0 = sf6CellActionable(kStatusAttackLw3, false, 0u, 0u, 0, 0, true);
+    sf6PushDualFrame(sf, f++, kStatusAttackLw3, true, false, false,
+                     kStatusGuard, true, false, false,
+                     false, false, false, false, false, false, ca0 ? 1 : 0, 1);
+    // f=201: D-Tilt active hitbox hits CPU shield.
+    sf6PushDualFrame(sf, f++, kStatusAttackLw3, false, true, false,
+                     kStatusGuardDamage, false, false, true,
+                     false, false, false, false, false, false, 0, 0);
+    // f=202: D-Tilt recovery, CPU in shieldstun.
+    sf6PushDualFrame(sf, f++, kStatusAttackLw3, false, false, false,
+                     kStatusGuardDamage, false, false, true,
+                     false, false, false, false, false, false, 0, 0);
+    // f=203: D-Tilt enters real IASA (ground action groups + cancel), CPU still in shieldstun (+1f gap).
+    bool iasaAct = sf6CellActionable(kStatusAttackLw3, false, kGroundActionGroups, 1u, 0, 0, true);
+    sf6PushDualFrame(sf, f++, kStatusAttackLw3, true, false, false,
+                     kStatusGuardDamage, false, false, true,
+                     false, false, false, false, false, false, iasaAct ? 1 : 0, 0);
+    // f=204: CPU exits shieldstun directly into frame-1 Shield Grab (intra act1=true, cellAct1=false!).
+    bool grabF1Cell = sf6CellActionable(kStatusCatch, false, 0u, 0u, 0, 0, true);
+    sf6PushDualFrame(sf, f++, kStatusWait, true, false, false,
+                     kStatusCatch, true, false, false,
+                     false, false, false, false, false, false, 1, grabF1Cell ? 1 : 0);
+
+    CHECK_EQ(static_cast<int>(kSf6Startup), static_cast<int>(sf6CellKind(sf6CellAt(sf, 0, 0))));
+    CHECK_EQ(static_cast<int>(kSf6Active), static_cast<int>(sf6CellKind(sf6CellAt(sf, 0, 1))));
+    CHECK_EQ(static_cast<int>(kSf6Recovery), static_cast<int>(sf6CellKind(sf6CellAt(sf, 0, 2))));
+    CHECK_EQ(static_cast<int>(kSf6Gap), static_cast<int>(sf6CellKind(sf6CellAt(sf, 0, 3))));
+    // CPU's frame-1 reversal Catch renders Startup (not Empty) AND settles exchange at +1f!
+    CHECK_EQ(static_cast<int>(kSf6Startup), static_cast<int>(sf6CellKind(sf6CellAt(sf, 1, 4))));
+    CHECK_EQ(1, static_cast<int>(sf.hasAdvantage));
+    CHECK_EQ(1, static_cast<int>(sf.advantage));
+}

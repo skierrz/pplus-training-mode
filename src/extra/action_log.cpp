@@ -310,6 +310,9 @@ namespace extra {
         const game::Tracked* botS = (standby && s_net->botIsCpu != 0u) ? NULL : botRow;
         int st0 = topS != NULL ? static_cast<int>(topS->cur.status) : 0;
         bool act0 = topS == NULL || topS->cur.actionable != 0;
+        bool cellAct0 = topS == NULL
+                        || sf6CellActionable(st0, topS->cur.airborne != 0, topS->cur.groups, topS->cur.cancel,
+                                             topS->cur.hitlag, topS->cur.hitstun, act0);
         bool hit0 = trackedHasActiveHitbox(topS);
         bool grab0 = trackedHasActiveGrab(topS);
         bool xlu0 = trackedHasXlu(topS);
@@ -319,6 +322,9 @@ namespace extra {
                                           topS->cur.shieldReceived);
         int st1 = botS != NULL ? static_cast<int>(botS->cur.status) : 0;
         bool act1 = botS == NULL || botS->cur.actionable != 0;
+        bool cellAct1 = botS == NULL
+                        || sf6CellActionable(st1, botS->cur.airborne != 0, botS->cur.groups, botS->cur.cancel,
+                                             botS->cur.hitlag, botS->cur.hitstun, act1);
         bool hit1 = trackedHasActiveHitbox(botS);
         bool grab1 = trackedHasActiveGrab(botS);
         bool xlu1 = trackedHasXlu(botS);
@@ -327,7 +333,7 @@ namespace extra {
                      && sf6IsDefenderStun(st1, botS->cur.hitstun, botS->cur.shieldStun, botS->cur.hitReceived,
                                           botS->cur.shieldReceived);
         sf6PushDualFrame(s_net->sf6, game::trackerFrame(), st0, act0, hit0, stun0, st1, act1, hit1, stun1,
-                         grab0, xlu0, ledge0, grab1, xlu1, ledge1);
+                         grab0, xlu0, ledge0, grab1, xlu1, ledge1, cellAct0 ? 1 : 0, cellAct1 ? 1 : 0);
         syncDebug(mode, slot);
     }
 
