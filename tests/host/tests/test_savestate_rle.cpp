@@ -3,6 +3,7 @@
 
 #include "host/test.h"
 #include "main/savestate/rle_codec.h"
+#include "main/savestate/snd_reconcile.h"
 
 using namespace tm::savestate;
 
@@ -274,4 +275,50 @@ TEST(savestate_rle, adversarial_corrupt_streams_rejected_with_zero_oob)
             CHECK_EQ(kCanary, guardBuf[kCanaryWords + kDstWords + j]);
         }
     }
+}
+
+TEST(savestate_rle, sound_group_reconciliation_handles_respawn_eviction_and_unique_claims)
+{
+    SndGroupEntry live[kMaxSndEntries];
+    memset(live, 0, sizeof(live));
+
+    // Entry 0: static sound heap (heapIdx 1, non-dynamic), Entry 1..2: Pokemon dynamic groups (heapIdx 3, 4).
+    live[0].inUse = 1; live[0].heapIdx = 1; live[0].sndGroupId = 0x10; live[0].handle = 0x00010100;
+    live[1].inUse = 1; live[1].heapIdx = 3; live[1].sndGroupId = 0xA1; live[1].handle = 0x00020301;
+    live[2].inUse = 1; live[2].heapIdx = 4; live[2].sndGroupId = 0xA2; live[2].handle = 0x00050401;
+    CHECK_EQ(2, countDynSndGroups(live));
+
+    // 1. Respawned Pokemon A1 moved to a new handle (0x00020301 vs saved 0x00010301);
+    //    non-owner archive referencing A2 keeps -1.
+    SavedSndArc arcs[2];
+    arcs[0].arcAddr = 0x81200000u; arcs[0].sndGroup = 0xA1; arcs[0].handle = 0x00010301;
+    arcs[1].arcAddr = 0x81200040u; arcs[1].sndGroup = 0xA2; arcs[1].handle = -1;
+    s32 resolved[kMaxSavedSndArcs];
+    CHECK(resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
+    CHECK_EQ(0x00020301, resolved[0]);
+    CHECK_EQ(-1, resolved[1]);
+
+    // 2. Dynamic count mismatch (extra Pokemon loaded since save) refuses cleanly.
+    live[3].inUse = 1; live[3].heapIdx = 5; live[3].sndGroupId = 0xA3; live[3].handle = 0x00060501;
+    CHECK(!resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
+    live[3].inUse = 0;
+
+    // 3. Evicted sound group refuses cleanly even if another group replaced it at same count.
+    live[1].sndGroupId = 0xB9;
+    CHECK(!resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
+    live[1].sndGroupId = 0xA1;
+
+    // 4. Two owners of the same sndGroupId must never double-claim the single live handle.
+    arcs[1].sndGroup = 0xA1;
+    arcs[1].handle = 0x00010302;
+    CHECK(!resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
+    // With two live entries for 0xA1, each owner gets a distinct handle (preferring exact match).
+    live[2].sndGroupId = 0xA1;
+    live[2].handle = 0x00010302;
+    CHECK(resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
+    CHECK_EQ(0x00020301, resolved[0]);
+    CHECK_EQ(0x00010302, resolved[1]);
+
+    // 5. Overflowed capture fails closed.
+    CHECK(!resolveSndArcHandles(live, 2, arcs, 2, true, resolved));
 }
