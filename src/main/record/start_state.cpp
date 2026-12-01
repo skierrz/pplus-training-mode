@@ -50,21 +50,6 @@ namespace record {
         return *reinterpret_cast<const float*>(reinterpret_cast<u32>(base) + offset);
     }
 
-    static bool findPlayer(int player, game::FighterRef& out)
-    {
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        for (int i = 0; i < n; i++)
-        {
-            if (refs[i].playerNo == player)
-            {
-                out = refs[i];
-                return true;
-            }
-        }
-        return false;
-    }
-
     static void setWorkInt(void* workModule, u32 index, s32 value)
     {
         void* work = reinterpret_cast<void*>(game::wordAt(workModule, kWorkInstance));
@@ -85,21 +70,21 @@ namespace record {
                      tm_lite_correct_air_matches_brawl);
 
     struct Saved {
-        int player;
         int entryId;
         float x, y, z;
         float lr;
         float damage;
         float shield;
+        s8 player;
+        s8 jumpsUsed;
         bool haveShield;
         bool air;
-        s32 jumpsUsed;
     };
 
     static bool capture(int player, Saved& out)
     {
         game::FighterRef ref;
-        if (!findPlayer(player, ref))
+        if (!game::findFighterByPlayer(player, ref))
         {
             return false;
         }
@@ -108,7 +93,7 @@ namespace record {
         {
             return false;
         }
-        out.player = player;
+        out.player = static_cast<s8>(player);
         out.entryId = ref.entryId;
         out.x = floatAt(m->m_postureModule, kPosturePos);
         out.y = floatAt(m->m_postureModule, kPosturePos + 4);
@@ -118,7 +103,7 @@ namespace record {
         out.shield = 0.0f;
         out.haveShield = cpu::shieldHealth(ref.fighter, out.shield);
         out.air = game::isRam(m->m_situationModule) && m->m_situationModule->getKind() == Situation_Air;
-        out.jumpsUsed = game::instanceInt(m, 1);
+        out.jumpsUsed = static_cast<s8>(game::instanceInt(m, 1));
         return true;
     }
 
@@ -194,9 +179,29 @@ namespace record {
         return place(f, s, false);
     }
 
+    static bool restoreOne(const game::FighterRef& ref, const Saved& s, bool mirror, const int* extra, int sideIdx)
+    {
+        if (!place(ref.fighter, s, mirror))
+        {
+            return false;
+        }
+        if (ref.partner != NULL)
+        {
+            place(ref.partner, s, mirror);
+        }
+        if (extra != NULL)
+        {
+            float dmg = s.damage + static_cast<float>(extra[sideIdx]);
+            game::setDamage(ref, dmg > 999.0f ? 999.0f : dmg);
+        }
+        return true;
+    }
+
     class LiteStartState : public StartState {
     public:
         Saved side[2];
+        Saved extraSide[2];
+        u8 extraCount;
         bool have;
 
         virtual const char* name() const
@@ -214,6 +219,17 @@ namespace record {
             }
             side[0] = hmn;
             side[1] = cpu;
+            extraCount = 0;
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            for (int i = 0; i < n && extraCount < 2; i++)
+            {
+                int p = refs[i].playerNo;
+                if (p != who.hmn && p != who.cpu && capture(p, extraSide[extraCount]))
+                {
+                    extraCount++;
+                }
+            }
             have = true;
             return true;
         }
@@ -228,7 +244,7 @@ namespace record {
             game::FighterRef refs[2];
             for (int i = 0; i < 2; i++)
             {
-                if (!findPlayer(side[i].player, refs[i]) || refs[i].entryId != side[i].entryId)
+                if (!game::findFighterByPlayer(side[i].player, refs[i]) || refs[i].entryId != side[i].entryId)
                 {
                     why = "a saved fighter left the match";
                     return false;
@@ -236,20 +252,19 @@ namespace record {
             }
             for (int i = 0; i < 2; i++)
             {
-                const Saved& s = side[i];
-                if (!place(refs[i].fighter, s, mirror))
+                if (!restoreOne(refs[i], side[i], mirror, extra, i))
                 {
                     why = "a fighter is not readable";
                     return false;
                 }
-                if (refs[i].partner != NULL)
+            }
+            for (int i = 0; i < extraCount; i++)
+            {
+                game::FighterRef er;
+                const Saved& es = extraSide[i];
+                if (game::findFighterByPlayer(es.player, er) && er.entryId == es.entryId)
                 {
-                    place(refs[i].partner, s, mirror);
-                }
-                if (extra != NULL)
-                {
-                    float damage = s.damage + static_cast<float>(extra[i]);
-                    game::setDamage(refs[i], damage > 999.0f ? 999.0f : damage);
+                    restoreOne(er, es, mirror, extra, er.cpu ? 1 : 0);
                 }
             }
             return true;
@@ -257,6 +272,7 @@ namespace record {
 
         virtual void clear()
         {
+            extraCount = 0;
             have = false;
         }
 
@@ -281,6 +297,9 @@ namespace record {
         return s_lite;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool liteGet(LitePlacement out[2], Players& who)
     {
         if (!s_lite.have)
@@ -301,6 +320,9 @@ namespace record {
         who = s_lite.players();
         return true;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     bool liteSet(const Players& who, const LitePlacement in[2], const char*& why)
     {
@@ -309,12 +331,12 @@ namespace record {
         for (int i = 0; i < 2; i++)
         {
             game::FighterRef ref;
-            if (!findPlayer(players[i], ref))
+            if (!game::findFighterByPlayer(players[i], ref))
             {
                 why = "both fighters must be in the match";
                 return false;
             }
-            next[i].player = players[i];
+            next[i].player = static_cast<s8>(players[i]);
             next[i].entryId = ref.entryId;
             next[i].x = in[i].x;
             next[i].y = in[i].y;

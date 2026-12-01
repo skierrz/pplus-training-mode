@@ -696,6 +696,11 @@ namespace record {
 
     static int hmnPort()
     {
+        int mp = game::playerPort(s_side[kHmn].player);
+        if (mp >= 0 && mp < iface::kPadCount)
+        {
+            return mp;
+        }
         u8* h = playerData(s_side[kHmn].player);
         if (h == NULL)
         {
@@ -1654,6 +1659,9 @@ namespace record {
                s_import.place[0].x, s_import.place[0].y, who.cpu + 1, s_import.place[1].x, s_import.place[1].y);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void importStart(const LitePlacement place[2])
     {
         s_import.place[0] = place[0];
@@ -1670,6 +1678,9 @@ namespace record {
     {
         return !storageReady() && s_storageTries >= kStorageTries;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #if TM_TEST_TELEMETRY
     static void updateTest()

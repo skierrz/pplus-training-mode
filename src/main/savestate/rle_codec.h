@@ -84,6 +84,16 @@ namespace savestate {
             *sinceYieldBytes = 0u;
         }
     }
+    inline u32 rleStepCap(u32 rem, u32* sinceYieldBytes, u32 irqYieldBytes, RleYieldFn yieldFn, void* yieldCtx)
+    {
+        u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
+        return rem < bud ? rem : bud;
+    }
+
+    inline u32 rleClampRun(u32 rem)
+    {
+        return rem > kRleCountMask ? static_cast<u32>(kRleCountMask) : rem;
+    }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
@@ -117,26 +127,17 @@ namespace savestate {
                 {
                     break;
                 }
-                u32 runCap = totalWords - i;
-                if (runCap > kRleCountMask)
-                {
-                    runCap = kRleCountMask;
-                }
+                u32 runCap = rleClampRun(totalWords - i);
                 u32 run = 2u;
                 rleChargeScanWords(2u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
                 while (run < runCap)
                 {
-                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-                    u32 step = runCap - run;
-                    if (step > bud)
-                    {
-                        step = bud;
-                    }
+                    u32 step = rleStepCap(runCap - run, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
                     const u32* ps = src + i + run;
                     const u32* pe = ps + step;
-                    const u32* pe4 = ps + (step & ~3u);
                     if (base == NULL)
                     {
+                        const u32* pe4 = ps + (step & ~3u);
                         while (ps < pe4 && (ps[0] | ps[1] | ps[2] | ps[3]) == 0u)
                         {
                             ps += 4;
@@ -149,11 +150,6 @@ namespace savestate {
                     else
                     {
                         const u32* pb = base + i + run;
-                        while (ps < pe4 && ((ps[0] ^ pb[0]) | (ps[1] ^ pb[1]) | (ps[2] ^ pb[2]) | (ps[3] ^ pb[3])) == 0u)
-                        {
-                            ps += 4;
-                            pb += 4;
-                        }
                         while (ps < pe && *ps == *pb)
                         {
                             ps++;
@@ -180,21 +176,12 @@ namespace savestate {
                 {
                     break;
                 }
-                u32 runCap = totalWords - i;
-                if (runCap > kRleCountMask)
-                {
-                    runCap = kRleCountMask;
-                }
+                u32 runCap = rleClampRun(totalWords - i);
                 u32 run = 3u;
                 rleChargeScanWords(3u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
                 while (run < runCap)
                 {
-                    u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-                    u32 step = runCap - run;
-                    if (step > bud)
-                    {
-                        step = bud;
-                    }
+                    u32 step = rleStepCap(runCap - run, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
                     u32 k = i + run;
                     u32 kEnd = k + step;
                     while (k < kEnd && rleWordAt(src, base, k) == v)
@@ -220,11 +207,7 @@ namespace savestate {
             {
                 break;
             }
-            u32 maxLit = dstCapWords - outPos - 1u;
-            if (maxLit > kRleCountMask)
-            {
-                maxLit = kRleCountMask;
-            }
+            u32 maxLit = rleClampRun(dstCapWords - outPos - 1u);
             if (maxLit > totalWords - i)
             {
                 maxLit = totalWords - i;
@@ -235,12 +218,7 @@ namespace savestate {
             rleChargeScanWords(1u, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
             while (lit < maxLit)
             {
-                u32 bud = rleYieldBudgetWords(sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
-                u32 step = maxLit - lit;
-                if (step > bud)
-                {
-                    step = bud;
-                }
+                u32 step = rleStepCap(maxLit - lit, sinceYieldBytes, irqYieldBytes, yieldFn, yieldCtx);
                 u32 k = i + lit;
                 u32 kEnd = k + step;
                 u32* outP = dst + outPos;
@@ -358,17 +336,31 @@ namespace savestate {
             {
                 return false;
             }
-            if (op == kRleOpZero)
+            if (op == kRleOpConst && inPos >= storedWords)
             {
-                u32 rem = count;
-                while (rem > 0u)
+                return false;
+            }
+            if (op == kRleOpLiteral && count > storedWords - inPos)
+            {
+                return false;
+            }
+            if (op > kRleOpLiteral)
+            {
+                return false;
+            }
+            u32 val = (op == kRleOpConst) ? src[inPos++] : 0u;
+            u32 rem = count;
+            while (rem > 0u)
+            {
+                u32 n = rem < tileWords ? rem : tileWords;
+                u32* d = dst + outPos;
+                const u32* b = base != NULL ? base + outPos : NULL;
+                bool dirty = true;
+                if (op == kRleOpZero)
                 {
-                    u32 n = rem < tileWords ? rem : tileWords;
-                    u32* d = dst + outPos;
-                    bool dirty = false;
-                    if (base != NULL)
+                    dirty = false;
+                    if (b != NULL)
                     {
-                        const u32* b = base + outPos;
                         for (u32 j = 0u; j < n; j++)
                         {
                             if (d[j] != b[j])
@@ -381,10 +373,6 @@ namespace savestate {
                     else
                     {
                         u32 j = 0u;
-                        while (j + 4u <= n && (d[j] | d[j + 1u] | d[j + 2u] | d[j + 3u]) == 0u)
-                        {
-                            j += 4u;
-                        }
                         while (j < n && d[j] == 0u)
                         {
                             j++;
@@ -395,64 +383,19 @@ namespace savestate {
                             memset(d + j, 0, (n - j) << 2);
                         }
                     }
-                    if (tileFn != NULL)
-                    {
-                        tileFn(tileCtx, d, n, dirty);
-                    }
-                    outPos += n;
-                    rem -= n;
                 }
-            }
-            else if (op == kRleOpConst)
-            {
-                if (inPos >= storedWords)
+                else if (op == kRleOpConst)
                 {
-                    return false;
-                }
-                u32 val = src[inPos++];
-                u32 rem = count;
-                while (rem > 0u)
-                {
-                    u32 n = rem < tileWords ? rem : tileWords;
-                    u32* d = dst + outPos;
-                    if (base != NULL)
+                    for (u32 j = 0u; j < n; j++)
                     {
-                        const u32* b = base + outPos;
-                        for (u32 j = 0u; j < n; j++)
-                        {
-                            d[j] = b[j] ^ val;
-                        }
+                        d[j] = b != NULL ? (b[j] ^ val) : val;
                     }
-                    else
-                    {
-                        for (u32 j = 0u; j < n; j++)
-                        {
-                            d[j] = val;
-                        }
-                    }
-                    if (tileFn != NULL)
-                    {
-                        tileFn(tileCtx, d, n, true);
-                    }
-                    outPos += n;
-                    rem -= n;
                 }
-            }
-            else if (op == kRleOpLiteral)
-            {
-                if (count > storedWords - inPos)
+                else
                 {
-                    return false;
-                }
-                u32 rem = count;
-                while (rem > 0u)
-                {
-                    u32 n = rem < tileWords ? rem : tileWords;
-                    u32* d = dst + outPos;
                     const u32* s = src + inPos;
-                    if (base != NULL)
+                    if (b != NULL)
                     {
-                        const u32* b = base + outPos;
                         for (u32 j = 0u; j < n; j++)
                         {
                             d[j] = b[j] ^ s[j];
@@ -462,18 +405,14 @@ namespace savestate {
                     {
                         memcpy(d, s, n << 2);
                     }
-                    if (tileFn != NULL)
-                    {
-                        tileFn(tileCtx, d, n, true);
-                    }
                     inPos += n;
-                    outPos += n;
-                    rem -= n;
                 }
-            }
-            else
-            {
-                return false;
+                if (tileFn != NULL)
+                {
+                    tileFn(tileCtx, d, n, dirty);
+                }
+                outPos += n;
+                rem -= n;
             }
         }
         return inPos == storedWords && outPos == rawWords;
