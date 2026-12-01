@@ -10,6 +10,11 @@ namespace gfx {
     float text(float x, float y, const char* text, Rgba color, float scale);
     // The same with separate x and y scales (before the widescreen squeeze).
     float text(float x, float y, const char* text, Rgba color, float scaleX, float scaleY);
+    // Draws 4-way outlined text (offsets +/-ox, +/-oy in outlineColor then fill
+    // in color), squeezing X when width exceeds maxW (> 0). Pixel-identical to
+    // textWidth() + 5x text() with a single glyph/sheet scan on Wii.
+    float textOutlinedFit(float x, float y, float maxW, const char* text, Rgba color, Rgba outlineColor, float scale,
+                          float ox, float oy);
     // The width `text` would take at `scale`, measured by printing it
     // transparent off screen; 0 while the font is not usable.
     float textWidth(const char* text, float scale);
