@@ -1710,15 +1710,12 @@ namespace savestate {
                 {
                     const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
                     u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
-                    if (head->storedLen > avail || head->storedLen > 0x7FFFFFF0u)
+                    u32 aligned = (head->storedLen + 7u) & ~7u;
+                    if (head->storedLen > avail || aligned > avail)
                     {
                         return false;
                     }
-                    u32 recTotal = kRecordHeader + ((head->storedLen + 7u) & ~7u);
-                    if (recTotal > slot.hi[srcC] - srcPos)
-                    {
-                        return false;
-                    }
+                    u32 recTotal = kRecordHeader + aligned;
                     while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
                     {
                         dstC++;
