@@ -86,10 +86,13 @@ namespace game {
 #undef trackerFrame
 #undef tracked
 
+#include "main/game/overlays.h"
+
 namespace {
     using namespace tm;
 
     struct FakeFighterUnit {
+        host::fakes::FakeFighter* ff;
         Fighter* fighter;
         soEventManageModuleImpl* eventMod;
         soEventManager* eventMgr;
@@ -121,6 +124,7 @@ namespace {
     {
         host::fakes::FakeFighter& ff = host::fakes::addFighter();
         FakeFighterUnit u;
+        u.ff = &ff;
         u.fighter = ff.fighter;
         u.fighter->m_taskId = taskId;
         u.eventMod = host::mem::make<soEventManageModuleImpl>();
@@ -269,6 +273,132 @@ TEST(tracker_swap, suspend_and_resume_toggle_remove_watch)
     // Pause (live=false): RemoveWatch comes off too.
     game::trackerStep(false);
     CHECK(!s_ftMgrEvents->containsObserver(0, &game::s_removeWatch));
+
+    game::trackerDetach();
+}
+
+TEST(tracker_swap, iasa_overlay_suppresses_frame1_attack_entry_and_fires_on_real_cancel)
+{
+    setupTrackerWorld();
+    FakeFighterUnit p1 = makeTrackedFighter(401, 25);
+    bindEntry(0, 0, 0x10000, p1);
+    p1.ff->status = game::kStatusWait;
+    p1.ff->situation->m_kind = Situation_Ground;
+    p1.ff->statusModule->m_groups = 0x001feu;
+
+    // Frame 0: standing in Wait.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    game::trackerHandOver();
+    const game::Tracked* t = game::tracker_under_test_tracked(0);
+    REQUIRE(t != NULL);
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 1: Wait -> AttackLw3 (dtilt frame 1). Tracker preserves intra-frame
+    // actionable=1 (for frame advantage), while IASA overlay stays off.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->status = game::kStatusAttackLw3;
+    p1.ff->statusModule->m_groups = 0u;
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusAttackLw3, game::kStatusWait, NULL, p1.ff->accesser);
+    game::trackerHandOver();
+    CHECK_EQ(static_cast<int>(game::kStatusAttackLw3), static_cast<int>(t->cur.status));
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK_EQ(0, static_cast<int>(t->cur.cancel));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 2: mid-dtilt startup (no status change, no cancel).
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.actionable));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 3: Allow Interrupt (0x64/0) opens real IASA + ground groups 0x001fe.
+    acAnimCmdConv* cmdConv = host::mem::make<acAnimCmdConv>();
+    acAnimCmd* cmd = host::mem::make<acAnimCmd>();
+    cmd->m_cmd = cmdConv;
+    cmdConv->group = 0x64;
+    cmdConv->type = 0;
+
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->statusModule->m_groups = 0x001feu;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    game::trackerHandOver();
+    CHECK_EQ(1, static_cast<int>(t->cur.cancel));
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK(game::overlayIasaActive(t->cur));
+
+    // Frame 4: Disable Interrupt (0x64/1) clears cancelOpen and groups.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    cmdConv->type = 1;
+    p1.ff->statusModule->m_groups = 0u;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.cancel));
+    CHECK_EQ(0, static_cast<int>(t->cur.actionable));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 5: Re-open with 0x64/0, then unableCancelStatus (0x64/2) clears it.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    cmdConv->type = 0;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    cmdConv->type = 2;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    game::trackerHandOver();
+    CHECK_EQ(0, static_cast<int>(t->cur.cancel));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 6: Same-frame multi-transition AttackLw3 -> Squat -> AttackLw3.
+    // Re-open cancel first, then leave via Squat and start a fresh AttackLw3.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    cmdConv->type = 0;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusSquat, game::kStatusAttackLw3, NULL, p1.ff->accesser);
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusAttackLw3, game::kStatusSquat, NULL, p1.ff->accesser);
+    p1.ff->status = game::kStatusAttackLw3;
+    p1.ff->statusModule->m_groups = 0u;
+    game::trackerHandOver();
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK_EQ(0, static_cast<int>(t->cur.cancel));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 7: Airborne Jump -> AttackAir (frame 1 of aerial with AirLanding bit 9).
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->situation->m_kind = Situation_Air;
+    p1.ff->status = game::kStatusAttackAirFirst;
+    p1.ff->statusModule->m_groups = (1u << game::kGroupAirLanding);
+    game::s_slots[0].status.notifyEventChangeStatus(game::kStatusAttackAirFirst, game::kStatusJump, NULL,
+                                                    p1.ff->accesser);
+    game::trackerHandOver();
+    CHECK_EQ(1, static_cast<int>(t->cur.airborne));
+    CHECK_EQ(1, static_cast<int>(t->cur.actionable));
+    CHECK_EQ(0, static_cast<int>(t->cur.cancel));
+    CHECK(!game::overlayIasaActive(t->cur));
+
+    // Frame 8: Aerial Allow Interrupt (0x64/0) + air groups 0x7ce00 -> IASA active.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    cmdConv->type = 0;
+    p1.ff->statusModule->m_groups = 0x7ce00u;
+    game::s_slots[0].anim.notifyEventAnimCmd(cmd, p1.ff->accesser, 0);
+    game::trackerHandOver();
+    CHECK_EQ(1, static_cast<int>(t->cur.cancel));
+    CHECK(game::overlayIasaActive(t->cur));
+
+    // Frame 9: Hitlag suppresses IASA even with cancel + air groups open.
+    game::trackerStep(true);
+    game::trackerStepRuns(true);
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    game::trackerHandOver();
+    CHECK_EQ(4, static_cast<int>(t->cur.hitlag));
+    CHECK(!game::overlayIasaActive(t->cur));
 
     game::trackerDetach();
 }

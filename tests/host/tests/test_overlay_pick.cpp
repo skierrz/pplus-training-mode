@@ -174,3 +174,109 @@ TEST(tech_frames, flash_mode_hides_tumble_and_flashes_only_on_tell_frame)
     // Missing dist on passive motion never hides indefinitely.
     CHECK(!techFlashHidden(0x60, 0xBE, 5, 4, kTechDistinguishableMissing, 0));
 }
+
+TEST(overlay_pick, iasa_ignores_frame1_entry_actionable_and_tracks_real_iasa)
+{
+    FighterFrame f;
+    memset(&f, 0, sizeof(f));
+
+    // Frame 1 of grounded attacks and specials entered from an actionable state:
+    // tracker marks actionable=1 (entersActionable), while groups and cancel are 0.
+    static const s16 kGroundAttacks[] = {
+        kStatusAttack, kStatusAttackDash, kStatusAttackS3, kStatusAttackHi3, kStatusAttackLw3,
+        kStatusAttackS4Start, kStatusAttackLw4Start, kStatusAttackHi4Start,
+        kStatusSpecialN, kStatusSpecialS, kStatusSpecialHi, kStatusSpecialLw
+    };
+    for (unsigned i = 0; i < sizeof(kGroundAttacks) / sizeof(kGroundAttacks[0]); i++)
+    {
+        memset(&f, 0, sizeof(f));
+        f.status = kGroundAttacks[i];
+        f.actionable = 1;
+        f.statusChanges = 1;
+        CHECK(!overlayIasaActive(f));
+    }
+
+    // Frame 1 of an aerial with AirLanding/AirCliff open (0x00200 / 0x00600)
+    // and actionable=1 from Jump/Fall -> AttackAir must NOT trigger IASA.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackAirFirst;
+    f.airborne = 1;
+    f.actionable = 1;
+    f.statusChanges = 1;
+    f.groups = (1u << kGroupAirLanding) | (1u << kGroupAirCliff);
+    CHECK(!overlayIasaActive(f));
+
+    // Real grounded IASA (Allow Interrupt: groups 0x001fe, cancel=1).
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackLw3;
+    f.actionable = 1;
+    f.groups = 0x001feu;
+    f.cancel = 1;
+    CHECK(overlayIasaActive(f));
+
+    // Real airborne IASA (Allow Interrupt: groups 0x7ce00, cancel=1).
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackAirFirst;
+    f.airborne = 1;
+    f.actionable = 1;
+    f.groups = 0x7ce00u;
+    f.cancel = 1;
+    CHECK(overlayIasaActive(f));
+
+    // Early/group-only interrupt (e.g. Enable Interrupt Group without Allow Interrupt).
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusSpecialLw;
+    f.groups = 1u << kGroupGroundJump;
+    CHECK(overlayIasaActive(f));
+
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackAirFirst;
+    f.airborne = 1;
+    f.groups = 1u << kGroupAirJumpAerial;
+    CHECK(overlayIasaActive(f));
+
+    // Cancel-flag-only IASA.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackS3;
+    f.cancel = 1;
+    CHECK(overlayIasaActive(f));
+
+    // Wrong-situation groups do not trigger IASA when cancel is 0.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackAirFirst;
+    f.airborne = 1;
+    f.groups = kGroundActionGroups;
+    CHECK(!overlayIasaActive(f));
+
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackS3;
+    f.airborne = 0;
+    f.groups = kAirActionGroups;
+    CHECK(!overlayIasaActive(f));
+
+    // Hitlag or hitstun suppresses IASA even when groups and cancel are set.
+    memset(&f, 0, sizeof(f));
+    f.status = kStatusAttackLw3;
+    f.groups = 0x001feu;
+    f.cancel = 1;
+    f.hitlag = 3;
+    CHECK(!overlayIasaActive(f));
+    f.hitlag = 0;
+    f.hitstun = 5;
+    CHECK(!overlayIasaActive(f));
+
+    // Non-attack statuses (Wait, Landing, LandingAttackAir, EscapeAir, Catch,
+    // Final Smash) never activate kGroupIasa even with groups and cancel set.
+    static const s16 kNonAttack[] = {
+        kStatusWait, kStatusLanding, kStatusLandingAttackAir, kStatusEscapeAir, kStatusCatch, kStatusFinal
+    };
+    for (unsigned i = 0; i < sizeof(kNonAttack) / sizeof(kNonAttack[0]); i++)
+    {
+        memset(&f, 0, sizeof(f));
+        f.status = kNonAttack[i];
+        f.groups = 0x001feu;
+        f.cancel = 1;
+        f.actionable = 1;
+        CHECK(!overlayIasaActive(f));
+    }
+}
