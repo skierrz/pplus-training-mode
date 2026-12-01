@@ -143,8 +143,8 @@ namespace extra {
             drawCollModule(m->m_collisionSearchModule, true, viewMtx, drewBubble);
         }
 
-        void collectItemAreas(const soModuleEnumeration* m, const float viewMtx[3][4], bool& drewBubble,
-                              ItemRect rects[kMaxItemRects], int& rectCount)
+        void drawItemAreas(const soModuleEnumeration* m, const float viewMtx[3][4], bool& drewBubble,
+                           bool drawRectLines, int& rectCount)
         {
             if (m == NULL || !game::isRam(m->m_areaModule))
             {
@@ -191,9 +191,9 @@ namespace extra {
                 u32 shapeType = game::wordAt(gf, kGfAreaShapeType);
                 float px = collFloatAt(gf, kGfAreaPos);
                 float py = collFloatAt(gf, kGfAreaPos + 4);
-                if (shapeType == 0)
+                if (drawRectLines)
                 {
-                    if (rectCount >= kMaxItemRects)
+                    if (shapeType != 0 || rectCount >= kMaxItemRects)
                     {
                         continue;
                     }
@@ -205,7 +205,17 @@ namespace extra {
                     }
                     if (grabVizValidRect(r.xs, r.ys))
                     {
-                        rects[rectCount++] = r;
+                        rectCount++;
+                        gfx::lineBegin(GX_LINESTRIP, 5, kItemLineWidth);
+                        for (int k = 0; k < 5; k++)
+                        {
+                            gfx::vertex(r.xs[k & 3], r.ys[k & 3], kGrabVizItemLineColor);
+                        }
+#if TM_TEST_TELEMETRY
+                        s_debug->itemShapes++;
+                        s_debug->totalItemDrawn++;
+                        s_debug->drawCalls++;
+#endif
                     }
                 }
                 else if (shapeType == 1 && s_bubbleOk)
@@ -319,7 +329,6 @@ namespace extra {
 
         CollFighterSlot slots[game::kMaxFighters];
         memset(slots, 0, sizeof(slots));
-        ItemRect itemRects[kMaxItemRects];
         int itemRectCount = 0;
         bool drewBubble = false;
 
@@ -346,7 +355,7 @@ namespace extra {
                 if (m != NULL)
                 {
                     drawCatchAndSearch(m, viewMtx, drewBubble);
-                    collectItemAreas(m, viewMtx, drewBubble, itemRects, itemRectCount);
+                    drawItemAreas(m, viewMtx, drewBubble, false, itemRectCount);
                 }
             }
         }
@@ -360,19 +369,22 @@ namespace extra {
             endWorld3dPass(camMgr, true);
         }
 
-        for (int i = 0; i < itemRectCount; i++)
+        for (int i = 0; i < n; i++)
         {
-            const ItemRect& r = itemRects[i];
-            gfx::lineBegin(GX_LINESTRIP, 5, kItemLineWidth);
-            for (int k = 0; k < 5; k++)
+            int p = refs[i].playerNo;
+            if (p < 0 || p >= game::kMaxFighters || !slots[p].wanted)
             {
-                gfx::vertex(r.xs[k & 3], r.ys[k & 3], kGrabVizItemLineColor);
+                continue;
             }
-#if TM_TEST_TELEMETRY
-            dbg.itemShapes++;
-            dbg.totalItemDrawn++;
-            dbg.drawCalls++;
-#endif
+            Fighter* pair[2] = {refs[i].fighter, (refs[i].partner != refs[i].fighter) ? refs[i].partner : NULL};
+            for (int k = 0; k < 2; k++)
+            {
+                const soModuleEnumeration* m = pair[k] != NULL ? game::fighterModules(pair[k]) : NULL;
+                if (m != NULL)
+                {
+                    drawItemAreas(m, viewMtx, drewBubble, true, itemRectCount);
+                }
+            }
         }
     }
 }
