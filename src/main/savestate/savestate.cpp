@@ -708,7 +708,7 @@ namespace savestate {
             u32 edge = type == s_prevType[i] ? (now & ~s_prevHeld[i]) : 0;
             s_prevHeld[i] = now;
             s_prevType[i] = type;
-            if (type == gfPadType::WIIMOTE && (!allowMinus || (now & game::kPadWiiMinus) == 0))
+            if (!game::dpadModifierReady(type, now, allowMinus))
             {
                 continue;
             }
@@ -862,8 +862,8 @@ namespace savestate {
             return;
         }
         int port = game::playerPort(who.playerNo);
-        if (static_cast<u32>(port) < kPorts && s_prevType[port] == gfPadType::WIIMOTE
-            && !lab::minusBoundToFrameAdvance(m) && (s_prevHeld[port] & game::kPadWiiMinus) != 0)
+        if (static_cast<u32>(port) < kPorts
+            && game::shouldStripWiiAppeal(s_prevType[port], s_prevHeld[port], !lab::minusBoundToFrameAdvance(m)))
         {
             u32* buttons = reinterpret_cast<u32*>(reinterpret_cast<u32>(call->input) + kInputButtons);
             *buttons &= ~kAppealAll;

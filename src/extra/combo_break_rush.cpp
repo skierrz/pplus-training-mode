@@ -517,7 +517,8 @@ namespace extra {
     void comboBreakRushAttach()
     {
         TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillComboBreakRush, tm_rush_best_slot_matches_drill_id);
-        if (s_net == NULL) s_net = allocNetArray<RushNet>(1);
+        freeNetPtr(s_net);
+        s_net = allocNetArray<RushNet>(1);
         if (s_net == NULL) return;
         s_net->sess = drills::sessionIn(main::services().settings());
         s_net->shapeOk = collShapeSupported() ? 1 : 0;

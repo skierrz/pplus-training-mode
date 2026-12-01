@@ -231,9 +231,7 @@ namespace lab {
         for (int i = 0; i < kPorts; i++)
         {
             u32 w = (held ? raw[i].held : raw[i].pressed) & kDpadAll;
-            if (w != 0
-                && (raw[i].controllerType != gfPadType::WIIMOTE
-                    || (allowMinus && (raw[i].held & game::kPadWiiMinus) != 0)))
+            if (w != 0 && game::dpadModifierReady(raw[i].controllerType, raw[i].held, allowMinus))
             {
                 mask |= w;
             }
@@ -334,9 +332,7 @@ namespace lab {
 
     static bool dpadAllowed(const Raw& r, const game::MatchState& m)
     {
-        return r.connected
-               && (r.controllerType != gfPadType::WIIMOTE
-                   || ((r.held & game::kPadWiiMinus) != 0 && !minusBoundToFrameAdvance(m)));
+        return r.connected && game::dpadModifierReady(r.controllerType, r.held, !minusBoundToFrameAdvance(m));
     }
 
     static bool startOpensMenu()
@@ -441,8 +437,7 @@ namespace lab {
                     return true;
                 }
             }
-            bool dpadOk = type != gfPadType::WIIMOTE
-                          || ((cur & game::kPadWiiMinus) != 0 && !minusBoundToFrameAdvance(m));
+            bool dpadOk = game::dpadModifierReady(type, cur, !minusBoundToFrameAdvance(m));
             if (dpadOk && (anyD & dMask) != 0 && (spaceOn || (anyD & kDpadRight) == 0))
             {
                 return true;
@@ -521,16 +516,8 @@ namespace lab {
                 dpad |= kDpadDown;
             }
         }
-        if (dpad != 0
-            && (type != gfPadType::WIIMOTE
-                || ((pad.m_buttonsCurrentFrame.bits & game::kPadWiiMinus) != 0 && !(mask & game::kPadWiiMinus))))
-        {
-            mask |= dpad;
-            if (fighterPad && type == gfPadType::WIIMOTE && (pad.m_buttonsCurrentFrame.bits & dpad) != 0)
-            {
-                mask |= game::kPadWiiMinus;
-            }
-        }
+        mask |= game::dpadHideMask(type, pad.m_buttonsCurrentFrame.bits, dpad, (mask & game::kPadWiiMinus) == 0u,
+                                   fighterPad);
         if (st.startState == kStartWait)
         {
             mask |= game::inMatchPad(type).start;
@@ -605,9 +592,14 @@ namespace lab {
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        bool cpuStandby = main::extraCpuInStandby();
         bool synced[main::kSideCount] = {false, false};
         for (int i = 0; i < n; i++)
         {
+            if (refs[i].cpu && cpuStandby)
+            {
+                continue;
+            }
             int side = refs[i].cpu ? main::kSideCpu : main::kSideHuman;
             if (synced[side])
             {

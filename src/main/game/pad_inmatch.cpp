@@ -10,6 +10,11 @@
 
 namespace tm {
 namespace game {
+    TM_STATIC_ASSERT(kPadTypeGcc == gfPadType::GCC, tm_pad_type_gcc);
+    TM_STATIC_ASSERT(kPadTypeClassic == gfPadType::WII_CLASSIC, tm_pad_type_classic);
+    TM_STATIC_ASSERT(kPadTypeWiimote == gfPadType::WIIMOTE, tm_pad_type_wiimote);
+    TM_STATIC_ASSERT(kPadTypeNunchuk == gfPadType::NUNCHUK, tm_pad_type_nunchuk);
+
     // Indexed by gfPadType::PadType (0 GCC, 1 WII_CLASSIC, 2 WIIMOTE, 3 NUNCHUK).
     // Sideways Wii Remote B sets kPadL (0x40), so default Frame Advance L maps
     // to - (kPadWiiMinus) and never touches kPadL/kPadWiiB unless R is chosen.
