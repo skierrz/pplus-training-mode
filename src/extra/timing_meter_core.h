@@ -64,6 +64,10 @@ namespace extra {
     static const u32 kTmColRed = 0xEF4444FFu;
     static const u32 kTmColNeutral = 0x64748BFFu;
 
+    // Matches kWdPlatformDeltaY in drill_wavedash_core.h: elevation change
+    // distinguishing a jump-to-platform waveland from a flat-ground wavedash.
+    static const float kTmPlatformDeltaY = 3.0f;
+
     struct TimingStatusEv {
         s16 status;
         s16 prev;
@@ -76,6 +80,7 @@ namespace extra {
         s16 prevStatus;
         s16 hitlag;
         s16 hitstun;
+        float posY;        // fighter world Y position (for platform-waveland Y-delta)
         s16 actIn;         // extra::framesUntilActionable() (-1 if unknown, 0 actionable, >0 lag)
         s16 jumpSquatLen;  // fighter jumpsquat animation length (0 if unknown -> defaults to 4)
         s32 lCancelCounter; // LA-Basic[90] at frame end
@@ -112,6 +117,7 @@ namespace extra {
         s16 wdSquatLen;
         s32 wdAirStartFrame;
         s16 wdDelay;
+        float wdStartY;
 
         // Act-Out transient state.
         u8 actTracking;
@@ -329,6 +335,7 @@ namespace extra {
                 if (e.status == game::kStatusJumpSquat)
                 {
                     st.wdPhase = 1;
+                    st.wdStartY = in.posY;
                     st.wdSquatFrames = 1;
                     st.wdSquatLen = (in.jumpSquatLen >= 2 && in.jumpSquatLen <= 12) ? in.jumpSquatLen : 4;
                     st.wdDelay = 0;
@@ -345,22 +352,31 @@ namespace extra {
                 }
                 else if (e.status == game::kStatusLandingFallSpecial && e.prev == game::kStatusEscapeAir && st.wdPhase == 3)
                 {
-                    if (st.wdDelay <= 2)
+                    float dy = in.posY - st.wdStartY;
+                    if (dy < 0.0f)
                     {
-                        tmStartHold(st, kTmKindWavedash, kTmOutcomeHit, st.wdDelay, 0.72f, kTmColGreen, kTmHoldFrames,
-                                    0);
+                        dy = -dy;
                     }
-                    else if (st.wdDelay <= 4)
+                    if (dy < kTmPlatformDeltaY)
                     {
-                        u32 col = st.wdDelay == 3 ? kTmColCyan : kTmColGold;
-                        tmStartHold(st, kTmKindWavedash, kTmOutcomeLate, st.wdDelay, 0.88f, col, kTmHoldFrames, 0);
-                    }
-                    else
-                    {
-                        tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
+                        if (st.wdDelay <= 2)
+                        {
+                            tmStartHold(st, kTmKindWavedash, kTmOutcomeHit, st.wdDelay, 0.72f, kTmColGreen,
+                                        kTmHoldFrames, 0);
+                        }
+                        else if (st.wdDelay <= 4)
+                        {
+                            u32 col = st.wdDelay == 3 ? kTmColCyan : kTmColGold;
+                            tmStartHold(st, kTmKindWavedash, kTmOutcomeLate, st.wdDelay, 0.88f, col, kTmHoldFrames, 0);
+                        }
+                        else
+                        {
+                            tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed,
+                                        kTmHoldFrames, 0);
+                        }
+                        wdJustTriggered = true;
                     }
                     st.wdPhase = 0;
-                    wdJustTriggered = true;
                 }
                 else if (e.prev == game::kStatusEscapeAir && st.wdPhase == 3 && e.status != game::kStatusLandingFallSpecial)
                 {

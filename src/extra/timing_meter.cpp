@@ -173,6 +173,7 @@ namespace extra {
             in.prevStatus = t->prev.status;
             in.hitlag = t->cur.hitlag;
             in.hitstun = t->cur.hitstun;
+            in.posY = ss.body.y;
             int how = main::kActNone;
             in.actIn = static_cast<s16>(framesUntilActionable(t->fighter, &how));
             if (in.status == game::kStatusJumpSquat)
