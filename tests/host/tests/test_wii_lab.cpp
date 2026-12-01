@@ -801,3 +801,62 @@ TEST(wii_lab, fighter_pad_dpad_suppression_across_controllers_and_all_off)
 
     teardownLab();
 }
+
+TEST(wii_lab, shared_four_controller_pad_policy_helpers)
+{
+    using namespace tm::game;
+
+    // 1. dpadModifierReady: GCC, Classic, Nunchuk are always ready; Sideways requires '-' + allowMinus.
+    CHECK(dpadModifierReady(kPadTypeGcc, 0u, false));
+    CHECK(dpadModifierReady(kPadTypeClassic, 0u, false));
+    CHECK(dpadModifierReady(kPadTypeNunchuk, 0u, false));
+    CHECK(!dpadModifierReady(kPadTypeWiimote, 0u, true));
+    CHECK(!dpadModifierReady(kPadTypeWiimote, kPadWiiMinus, false));
+    CHECK(dpadModifierReady(kPadTypeWiimote, kPadWiiMinus, true));
+
+    // 2. hotkeyModifierBit: never raw kPadL on Sideways Wiimote (where B aliases kPadL).
+    CHECK_EQ(static_cast<u32>(kPadL), hotkeyModifierBit(kPadTypeGcc));
+    CHECK_EQ(static_cast<u32>(kPadL), hotkeyModifierBit(kPadTypeClassic));
+    CHECK_EQ(static_cast<u32>(kPadWiiMinus), hotkeyModifierBit(kPadTypeWiimote));
+    CHECK_EQ(static_cast<u32>(kPadNunchukC), hotkeyModifierBit(kPadTypeNunchuk));
+
+    // 3. bareDpadBlockedByModifier: GCC/Classic/Sideways block on L/R; Nunchuk blocks on C/Z.
+    CHECK(bareDpadBlockedByModifier(kPadTypeGcc, kPadL));
+    CHECK(bareDpadBlockedByModifier(kPadTypeClassic, kPadR));
+    CHECK(!bareDpadBlockedByModifier(kPadTypeGcc, kPadZ));
+    CHECK(bareDpadBlockedByModifier(kPadTypeNunchuk, kPadNunchukC));
+    CHECK(bareDpadBlockedByModifier(kPadTypeNunchuk, kPadZ));
+    CHECK(!bareDpadBlockedByModifier(kPadTypeNunchuk, kPadWii1));
+
+    // 4. codeMenuChordHeld: analog-trigger pads only (GCC / Classic), never Sideways B or Nunchuk.
+    CHECK(codeMenuChordHeld(kPadTypeGcc, kPadL | kPadR));
+    CHECK(codeMenuChordHeld(kPadTypeClassic, kPadL | kPadR));
+    CHECK(!codeMenuChordHeld(kPadTypeGcc, kPadL));
+    CHECK(!codeMenuChordHeld(kPadTypeWiimote, kPadL | kPadR));
+    CHECK(!codeMenuChordHeld(kPadTypeNunchuk, kPadL | kPadR));
+
+    // 5. dpadHideMask + shouldStripWiiAppeal.
+    CHECK_EQ(static_cast<u32>(kPadDDown), dpadHideMask(kPadTypeGcc, kPadDDown, kPadDDown, false, true));
+    CHECK_EQ(0u, dpadHideMask(kPadTypeWiimote, kPadDDown, kPadDDown, true, true));
+    CHECK_EQ(static_cast<u32>(kPadDDown), dpadHideMask(kPadTypeWiimote, kPadWiiMinus | kPadDDown, kPadDDown, true, false));
+    CHECK_EQ(static_cast<u32>(kPadDDown | kPadWiiMinus),
+             dpadHideMask(kPadTypeWiimote, kPadWiiMinus | kPadDDown, kPadDDown, true, true));
+    CHECK_EQ(static_cast<u32>(kPadDDown), dpadHideMask(kPadTypeWiimote, kPadWiiMinus, kPadDDown, true, true));
+    CHECK(shouldStripWiiAppeal(kPadTypeWiimote, kPadWiiMinus, true));
+    CHECK(!shouldStripWiiAppeal(kPadTypeWiimote, kPadWiiMinus, false));
+    CHECK(!shouldStripWiiAppeal(kPadTypeGcc, kPadWiiMinus, true));
+}
+
+TEST(wii_lab, sanitize_settings_clamps_hitbox_di_and_accent_enums)
+{
+    main::loadSettings(host::fakes::block());
+    main::resetSettings();
+    main::Settings& s = main::settings();
+    s.display.hitboxColorMode = 99;
+    s.display.diVectorMode = 99;
+    s.osd.menuAccent = 99;
+    main::sanitizeSettings(s);
+    CHECK_EQ(main::kHitboxColorModeCount - 1, static_cast<int>(s.display.hitboxColorMode));
+    CHECK_EQ(main::kDiVectorModeCount - 1, static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(main::kMenuAccentCount - 1, static_cast<int>(s.osd.menuAccent));
+}

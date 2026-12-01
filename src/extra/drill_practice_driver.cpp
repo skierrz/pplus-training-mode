@@ -403,6 +403,11 @@ namespace extra {
 #endif
     }
 
+    namespace {
+        static PracticeConfig s_fallbackCfg;
+        static bool s_fallbackCfgInit = false;
+    }
+
     void drillPracticeDetach()
     {
         if (s_net != NULL)
@@ -411,6 +416,8 @@ namespace extra {
         }
         resetSubsystems(true);
         freeNetPtr(s_net);
+        memset(&s_fallbackCfg, 0, sizeof(s_fallbackCfg));
+        s_fallbackCfgInit = false;
     }
 
     void drillPracticeSetExternalStandby(bool want)
@@ -484,16 +491,14 @@ namespace extra {
 
     PracticeConfig& drillPracticeConfig()
     {
-        static PracticeConfig s_fallback;
-        static bool s_fallbackInit = false;
         if (s_net == NULL)
         {
-            if (!s_fallbackInit)
+            if (!s_fallbackCfgInit)
             {
-                practiceConfigDefaults(s_fallback);
-                s_fallbackInit = true;
+                practiceConfigDefaults(s_fallbackCfg);
+                s_fallbackCfgInit = true;
             }
-            return s_fallback;
+            return s_fallbackCfg;
         }
         return s_net->cfg;
     }
@@ -516,16 +521,21 @@ namespace extra {
 
     bool drillPracticeOnPad(u32 phase, gfPadStatus* pads)
     {
-        if (s_net == NULL || pads == NULL || lab::menuOpen())
-        {
-            return false;
-        }
-        game::MatchState m = game::matchState();
-        if (!m.running || !m.training || m.paused)
+        if (s_net == NULL || pads == NULL)
         {
             return false;
         }
         PracticeNet& net = *s_net;
+        game::MatchState m = game::matchState();
+        if (lab::menuOpen() || !m.running || !m.training || m.paused)
+        {
+            if (phase == iface::kPadsSystem)
+            {
+                memset(net.suppressMask, 0, sizeof(net.suppressMask));
+                net.padFresh = 1u;
+            }
+            return false;
+        }
         const u8 tMode = getTargetMode(net);
         u32 mask = (net.activeDrill == kPracticeDrillLedgedash) ? (game::kPadDLeft | game::kPadDRight) : 0u;
         if ((tMode == kTargetStationary || tMode == kTargetShielding)
@@ -549,9 +559,8 @@ namespace extra {
                 u32 pressed = (net.padFresh || !conn) ? 0u : (held & ~net.prevHeld[i]);
                 net.prevHeld[i] = held;
                 net.suppressMask[i] &= held;
-                if ((held & (game::kPadL | game::kPadR)) == 0u
-                    && (pads[i].m_controllerType != gfPadType::WIIMOTE
-                        || (allowMinus && (held & game::kPadWiiMinus) != 0u)))
+                u32 ct = static_cast<u32>(pads[i].m_controllerType);
+                if (!game::bareDpadBlockedByModifier(ct, held) && game::dpadModifierReady(ct, held, allowMinus))
                 {
                     u32 hit = pressed & mask;
                     net.pendingDpad |= static_cast<u8>(hit & 7u);
