@@ -4,6 +4,7 @@
 
 #include "main/extra.h"
 #include "main/game/fighters.h"
+#include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -182,6 +183,9 @@ namespace display {
 
     void debugDrawEnd()
     {
+        gfx::restoreGxDefaults();
+        gfx::forgetState();
+        gfCameraManager::getManager()->m_cameras[0].setGX();
     }
 
     void drawBoxes(Fighter* fighter)

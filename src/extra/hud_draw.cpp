@@ -1052,7 +1052,7 @@ namespace extra {
 
     void endWorld3dPass(gfCameraManager* camMgr, bool resetCamGx)
     {
-        GXSetLineWidth(6, 0);
+        gfx::restoreGxDefaults();
         if (resetCamGx && game::isRam(camMgr))
         {
             camMgr->m_cameras[0].setGX();

@@ -28,7 +28,11 @@ namespace ui {
     using namespace style;
 
     static int s_activeRow = 0;
-    static u8 s_scratch[kScratchBytes];
+    static union {
+        u32 align;
+        u8 bytes[kScratchBytes];
+    } s_scratchBuf;
+    static u8* const s_scratch = s_scratchBuf.bytes;
     static bool s_rail = false;
     static bool s_allowShowInactive = false;
     static u8 s_pageId = 0;
