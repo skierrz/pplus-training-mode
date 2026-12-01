@@ -374,10 +374,13 @@ namespace extra {
                              == offsetof(PracticeConfig, lcancelTarget) - offsetof(PracticeConfig, psAttackMode),
                          tm_practice_menu_cfg_mid);
 
-        static void syncPracticeMenuFromCfg(const PracticeNet& net)
+        static void syncPracticeMenuFromCfg(const PracticeNet& net, bool syncActiveDrill)
         {
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
-            pm->activeDrill = net.activeDrill;
+            if (syncActiveDrill)
+            {
+                pm->activeDrill = net.activeDrill;
+            }
             memcpy(&pm->psAttackMode, &net.cfg.psAttackMode, 9);
         }
     }
@@ -397,7 +400,7 @@ namespace extra {
         s_net->debug.version = kPracticeDebugVersion;
 #endif
         resetSubsystems(false);
-        syncPracticeMenuFromCfg(*s_net);
+        syncPracticeMenuFromCfg(*s_net, true);
 #if TM_TEST_TELEMETRY
         TM_LOG("drill_practice: debug block at %08x\n", &s_net->debug);
 #endif
@@ -456,7 +459,7 @@ namespace extra {
         {
             return;
         }
-        u8 clean = drillId < kPracticeDrillCount ? drillId : static_cast<u8>(kPracticeDrillNone);
+        u8 clean = clampPracticeDrillId(drillId);
         if (clean != s_net->activeDrill)
         {
             s_net->activeDrill = clean;
@@ -466,7 +469,7 @@ namespace extra {
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             resetSubsystems(clean == kPracticeDrillNone);
         }
-        syncPracticeMenuFromCfg(*s_net);
+        syncPracticeMenuFromCfg(*s_net, true);
     }
 
     void drillPracticeApplyMenu()
@@ -486,7 +489,9 @@ namespace extra {
                 psCpuStateReset(s_net->sub.psCpu[i]);
             }
         }
-        syncPracticeMenuFromCfg(*s_net);
+        // Preserve pm->activeDrill so Reset Drill Settings during external-standby
+        // modes (e.g. Break the Targets! = 17) never clobbers Exit Drill / menu tab.
+        syncPracticeMenuFromCfg(*s_net, false);
     }
 
     PracticeConfig& drillPracticeConfig()
