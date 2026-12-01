@@ -96,7 +96,8 @@ namespace main {
         u8 dpadDown;       // DpadDown
         u8 allowCodeMenu;  // 0: blocked in Training (default); 1: L+R+D-pad Down allowed
         u8 menuStyle;      // MenuStyle (0: Category Rail, 1: Top Tabs)
-        u8 reserved[6];
+        u8 skipReadyGo;    // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
+        u8 reserved[5];
     };
 
     enum DecrementButton {
@@ -730,6 +731,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadDown) == 31, tm_settings_dpad_down_at_31);
     TM_STATIC_ASSERT(offsetof(Settings, controls.allowCodeMenu) == 32, tm_settings_allow_code_menu_at_32);
     TM_STATIC_ASSERT(offsetof(Settings, controls.menuStyle) == 33, tm_settings_menu_style_at_33);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.skipReadyGo) == 34, tm_settings_skip_ready_go_at_34);
     TM_STATIC_ASSERT(offsetof(Settings, cpu) == 120, tm_settings_cpu_at_120);
     TM_STATIC_ASSERT(offsetof(Settings, recording.randomPercent) == 184, tm_settings_random_percent_at_184);
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnMode) == 186, tm_settings_recording_modes_at_186);
