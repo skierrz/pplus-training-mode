@@ -21,6 +21,7 @@
 #include "shared/perf.h"
 
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+extern "C" void* memset(void* dst, int c, unsigned long n);
 extern "C" void GXDrawDone();
 extern "C" void GXInvalidateVtxCache();
 extern "C" void GXInvalidateTexAll();
@@ -46,7 +47,7 @@ namespace savestate {
         kBlockNext = 0x8,
         kBlockHeader = 0x20,
         kArchiveMagic = 0x41524300, // "ARC\0"
-        kMaxChunks = 6,
+        kMaxChunks = 4,
         kMaxExcluded = 8,
         kNoExclSlot = 0xFF,
         // Verified P+ 3.2.1 heap ID for "StockResource" (sr_common.h mislabels 0x3D).
@@ -271,13 +272,34 @@ namespace savestate {
         bool hasSndSnapshot;
     };
 
+    struct SnapshotNet {
+        Slot slot[kSlotCount];
+        SlotInfo info[kSlotCount];
+        DataSlice dataBase[kMaxDataSlices];
+    };
+
     static Chunk s_chunks[kMaxChunks];
     static u32 s_chunkCount = 0;
-    static Slot s_slot[kSlotCount];
-    static SlotInfo s_info[kSlotCount];
+    static SnapshotNet* s_net = NULL;
+    static SlotInfo s_emptyInfo;
     static Range s_own[kMaxOwnExclusions]; // buffers of ours inside heaps of the set
     static u8 s_droppedMask = 0;
-    static DataSlice s_dataBase[kMaxDataSlices];
+
+    static bool ensureNet()
+    {
+        if (s_net != NULL)
+        {
+            return true;
+        }
+        void* p = gfHeapManager::alloc(Heaps::Network, sizeof(SnapshotNet));
+        if (!game::isRam(p))
+        {
+            return false;
+        }
+        memset(p, 0, sizeof(SnapshotNet));
+        s_net = static_cast<SnapshotNet*>(p);
+        return true;
+    }
     static u32 s_dataBaseCount = 0;
     static u32 s_baseEndPos = 0;
     static u32 s_dataBaseGen = 0;
@@ -888,14 +910,14 @@ namespace savestate {
     static bool ours(OSModuleInfo* m)
     {
         return (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 3)
-               || sectionHolds(m, reinterpret_cast<u32>(&s_slot[0]));
+               || sectionHolds(m, reinterpret_cast<u32>(&s_net));
     }
 
     static int findDataSlice(u32 modId, u32 addr, u32 len)
     {
         for (u32 i = 0; i < s_dataBaseCount; i++)
         {
-            if (s_dataBase[i].modId == modId && s_dataBase[i].addr == addr && s_dataBase[i].len == len)
+            if (s_net->dataBase[i].modId == modId && s_net->dataBase[i].addr == addr && s_net->dataBase[i].len == len)
             {
                 return static_cast<int>(i);
             }
@@ -927,7 +949,7 @@ namespace savestate {
                             if (si >= 0 && !overlapsExcluded(off, off + secs[i].size))
                             {
                                 flush(*w);
-                                const u32* base = reinterpret_cast<const u32*>(s_chunks[0].addr + s_dataBase[si].bufOff);
+                                const u32* base = reinterpret_cast<const u32*>(s_chunks[0].addr + s_net->dataBase[si].bufOff);
                                 emitRange(*w, off, secs[i].size, base, static_cast<u8>(si));
                             }
                             else
@@ -1050,7 +1072,7 @@ namespace savestate {
 
     static bool sameSetup(const u8* a, const u8* b)
     {
-        for (u32 i = 0; i < sizeof(s_slot[0].setup); i++)
+        for (u32 i = 0; i < static_cast<u32>(kPlayers * 3 + 2); i++)
         {
             if (a[i] != b[i])
             {
@@ -1092,7 +1114,7 @@ namespace savestate {
         u32 h = 0;
         for (u32 i = 0; i < s_dataBaseCount; i++)
         {
-            const DataSlice& sl = s_dataBase[i];
+            const DataSlice& sl = s_net->dataBase[i];
             h = ((h << 1) | (h >> 31)) + sl.modId;
             h = ((h << 1) | (h >> 31)) + sl.addr;
             h = ((h << 1) | (h >> 31)) + sl.len;
@@ -1105,7 +1127,7 @@ namespace savestate {
     {
         for (u32 k = 0; k < kSlotCount; k++)
         {
-            if (s_slot[k].valid)
+            if (s_net->slot[k].valid)
             {
                 return true;
             }
@@ -1175,7 +1197,7 @@ namespace savestate {
                                     dst[z] = 0;
                                 }
                             }
-                            DataSlice& sl = s_dataBase[sliceCount++];
+                            DataSlice& sl = s_net->dataBase[sliceCount++];
                             sl.modId = m->id;
                             sl.addr = off;
                             sl.len = sz;
@@ -1247,7 +1269,7 @@ namespace savestate {
                         {
                             return false;
                         }
-                        const DataSlice& sl = s_dataBase[baseIdx];
+                        const DataSlice& sl = s_net->dataBase[baseIdx];
                         if (head->addr < sl.addr || rawLen > sl.len || (head->addr - sl.addr) > (sl.len - rawLen))
                         {
                             return false;
@@ -1445,7 +1467,7 @@ namespace savestate {
             u32 cap = totalBankCapacity();
             for (u32 k = 0; k < kSlotCount; k++)
             {
-                s_info[k].capacity = cap;
+                s_net->info[k].capacity = cap;
             }
         }
         return added;
@@ -1458,7 +1480,7 @@ namespace savestate {
     {
         if (s_chunkCount != 0)
         {
-            return true;
+            return s_net != NULL;
         }
         // Mandatory primary chunks (Fighter4Resource + Fighter3Resource).
         u8 primId[2];
@@ -1471,6 +1493,10 @@ namespace savestate {
             {
                 return false;
             }
+        }
+        if (!ensureNet())
+        {
+            return false;
         }
         for (u32 i = 0; i < 2; i++)
         {
@@ -1497,7 +1523,7 @@ namespace savestate {
         u32 cap = totalBankCapacity();
         for (u32 k = 0; k < kSlotCount; k++)
         {
-            s_info[k].capacity = cap;
+            s_net->info[k].capacity = cap;
         }
         TM_LOG("savestate: slot buffers %08x+%x, %08x+%x (%u chunks, %u B total)\n", s_chunks[0].addr, s_chunks[0].len,
                s_chunks[1].addr, s_chunks[1].len, s_chunkCount, cap);
@@ -1584,10 +1610,10 @@ namespace savestate {
 
     void invalidate(int which)
     {
-        if (which >= 0 && which < kSlotCount)
+        if (s_net != NULL && which >= 0 && which < kSlotCount)
         {
-            s_slot[which].valid = false;
-            s_info[which].valid = false;
+            s_net->slot[which].valid = false;
+            s_net->info[which].valid = false;
         }
     }
 
@@ -1654,7 +1680,7 @@ namespace savestate {
         for (u32 k = 0; k < kSlotCount; k++)
         {
             u32 fc = 0, fp = 0;
-            if (s_slot[k].valid && firstOf(s_slot[k], fc, fp))
+            if (s_net->slot[k].valid && firstOf(s_net->slot[k], fc, fp))
             {
                 u32 fl = lin(fc, fp);
                 u32 pos = count++;
@@ -1672,7 +1698,7 @@ namespace savestate {
         u32 dstPos = s_baseEndPos;
         for (u32 idx = 0; idx < count; idx++)
         {
-            Slot& slot = s_slot[order[idx]];
+            Slot& slot = s_net->slot[order[idx]];
             u32 newLo[kMaxChunks];
             u32 newHi[kMaxChunks];
             for (u32 c = 0; c < kMaxChunks; c++)
@@ -1744,7 +1770,7 @@ namespace savestate {
 
     static bool placeAndWrite(int which, bool legacy, Writer& w, bool& walked, u32* layout, u32* archives)
     {
-        Slot& slot = s_slot[which];
+        Slot& slot = s_net->slot[which];
         u32 endChunk = s_chunkCount - 1;
         u32 endPos = s_chunks[endChunk].len;
 
@@ -1753,12 +1779,12 @@ namespace savestate {
         u32 usedCount = 0;
         for (u32 k = 0; k < kSlotCount; k++)
         {
-            if (static_cast<int>(k) == which || !s_slot[k].valid)
+            if (static_cast<int>(k) == which || !s_net->slot[k].valid)
             {
                 continue;
             }
             u32 fc = 0, fp = 0, lc = 0, lp = 0;
-            if (!firstOf(s_slot[k], fc, fp) || !lastOf(s_slot[k], lc, lp))
+            if (!firstOf(s_net->slot[k], fc, fp) || !lastOf(s_net->slot[k], lc, lp))
             {
                 continue;
             }
@@ -1834,12 +1860,12 @@ namespace savestate {
                 int victim = -1;
                 for (int s = 1; s < kMaxQuickSlots; s++)
                 {
-                    if (s_slot[s].valid && (victim < 0 || s_info[s].loopPass < s_info[victim].loopPass))
+                    if (s_net->slot[s].valid && (victim < 0 || s_net->info[s].loopPass < s_net->info[victim].loopPass))
                     {
                         victim = s;
                     }
                 }
-                if (victim < 0 && s_slot[kSlotQuick].valid)
+                if (victim < 0 && s_net->slot[kSlotQuick].valid)
                 {
                     victim = kSlotQuick;
                 }
@@ -1997,8 +2023,8 @@ namespace savestate {
         {
             return kErrNoRoom;
         }
-        Slot& slot = s_slot[which];
-        SlotInfo& info = s_info[which];
+        Slot& slot = s_net->slot[which];
+        SlotInfo& info = s_net->info[which];
         s_droppedMask = 0;
         slot.valid = false;
         info.valid = false;
@@ -2170,7 +2196,7 @@ namespace savestate {
             if (mode == kEncDataDiffRle)
             {
                 u32 baseIdx = (head.flags & kRecBaseMask) >> kRecBaseShift;
-                const DataSlice& sl = s_dataBase[baseIdx];
+                const DataSlice& sl = s_net->dataBase[baseIdx];
                 base = reinterpret_cast<const u32*>(s_chunks[0].addr + sl.bufOff + (addr - sl.addr));
             }
 #ifdef TM_PERF
@@ -2257,12 +2283,12 @@ namespace savestate {
     Result restore(int which, void (*beforeCopy)())
     {
         TM_PERF_SCOPE(kLoadRestore);
-        if (which < 0 || which >= kSlotCount)
+        if (s_net == NULL || which < 0 || which >= kSlotCount)
         {
             return kErrEmpty;
         }
-        Slot& slot = s_slot[which];
-        SlotInfo& info = s_info[which];
+        Slot& slot = s_net->slot[which];
+        SlotInfo& info = s_net->info[which];
         if (!slot.valid)
         {
             return kErrEmpty;
@@ -2425,15 +2451,10 @@ namespace savestate {
         s_dataBaseGen++;
         s_maxObservedSlotBytes = 0;
         s_droppedMask = 0;
-        for (u32 k = 0; k < kSlotCount; k++)
+        if (s_net != NULL)
         {
-            invalidate(k);
-            s_info[k].capacity = 0;
-            for (u32 c = 0; c < kMaxChunks; c++)
-            {
-                s_slot[k].lo[c] = 0;
-                s_slot[k].hi[c] = 0;
-            }
+            gfHeapManager::free(s_net);
+            s_net = NULL;
         }
     }
 
@@ -2444,7 +2465,7 @@ namespace savestate {
 
     const SlotInfo& slotInfo(int which)
     {
-        return (which >= 0 && which < kSlotCount) ? s_info[which] : s_info[0];
+        return (s_net != NULL && which >= 0 && which < kSlotCount) ? s_net->info[which] : s_emptyInfo;
     }
 
     const char* resultText(Result r)
@@ -2513,7 +2534,12 @@ namespace savestate {
 
     void perfDamageSlot(u32 how)
     {
-        const Slot& slot = s_slot[kSlotQuick];
+        if (s_net == NULL)
+        {
+            TM_LOG("perf: damage: no quick state\n");
+            return;
+        }
+        const Slot& slot = s_net->slot[kSlotQuick];
         u32 c = 0;
         u32 pos = 0;
         if (!slot.valid || !firstOf(slot, c, pos))
