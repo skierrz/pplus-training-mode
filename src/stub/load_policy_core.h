@@ -13,7 +13,17 @@ namespace tm {
 namespace policy {
     enum {
         kMeleeGameMode = 0x0,
+        kSpecialMeleeGameMode = 0x1,
         kTrainingGameMode = 0xD
+    };
+
+    struct ReplayGateInput {
+        bool sceneIsMelee;
+        bool isSqReplay;
+        int gameMode;
+        bool isNetplayGct;
+        bool isNetplayVsync;
+        bool replayOptInEnabled;
     };
 
     struct SceneGateInput {
@@ -46,6 +56,30 @@ namespace policy {
     {
         return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
                && b[block::kOfflineVersusOffset] != 0;
+    }
+
+    // True when the stub's resident settings block holds an initialized
+    // Settings struct with controls.replayTakeover enabled.
+    static inline bool replayTakeoverOptIn(const u8* b)
+    {
+        return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
+               && b[block::kReplayTakeoverOffset] != 0;
+    }
+
+    // Pure sqReplay -> scMelee load decision. Loads match only into OverlayMenu
+    // (leaving AssistFigureResource, PokemonResource, and FighterTechqniq untouched
+    // during playback) for opted-in offline VS / Special VS replays.
+    static inline MatchPlan decideReplayLoad(const ReplayGateInput& in)
+    {
+        if (!in.sceneIsMelee || !in.isSqReplay || !in.replayOptInEnabled || in.isNetplayGct || in.isNetplayVsync)
+        {
+            return kPlanNone;
+        }
+        if (in.gameMode != kMeleeGameMode && in.gameMode != kSpecialMeleeGameMode)
+        {
+            return kPlanNone;
+        }
+        return kPlanMatchOnly;
     }
 
     // Pure scMelee extra-heap selection.
