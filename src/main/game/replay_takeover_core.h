@@ -152,7 +152,7 @@ namespace game {
     }
 
     // Edge-triggered chord detector for headless Stage 1 takeover:
-    // L + R + D-Pad Up -> P1, L + R + D-Pad Down -> P2 (from any connected GC/Wii port).
+    // L + R + D-Pad Left -> fighter 0, L + R + D-Pad Right -> fighter 1 (from any connected GC port).
     inline bool replayCheckTriggerChord(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
                                         const bool portConnected[kReplayMaxPorts], int& outTargetPlayer,
                                         int& outLivePort)

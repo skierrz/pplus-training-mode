@@ -357,6 +357,9 @@ namespace main {
         bindSettings(block);
         if (s_replaySession)
         {
+#ifdef __MWERKS__
+            cpu::actionsAttach();
+#endif
             sanitizeSettings(settings());
             game::replayAttach(true);
             lab::attach();
@@ -429,6 +432,9 @@ namespace main {
             game::replayDetach();
             savestate::detach();
             cpu::moduleDetach();
+#ifdef __MWERKS__
+            cpu::actionsDetach();
+#endif
             lab::detach();
             TM_LOG("main: detaching\n");
 #ifdef TM_PERF

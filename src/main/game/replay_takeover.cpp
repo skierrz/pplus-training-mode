@@ -35,9 +35,39 @@ namespace game {
     };
 
     static ReplayTakeoverCore s_core;
+#ifdef __MWERKS__
+    static bool s_padCfgSaved = false;
+    static u8 s_savedPlayerToPort[kReplayMaxPlayers];
+    static s32 s_savedPortToPlayer[kReplayMaxPorts];
+
+    static void restorePadConfigIfSaved()
+    {
+        if (!s_padCfgSaved)
+        {
+            return;
+        }
+        u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
+        if (isRam(padCfg))
+        {
+            for (int p = 0; p < kReplayMaxPlayers; p++)
+            {
+                padCfg[kPadCfgPlayerPortsOff + p] = s_savedPlayerToPort[p];
+            }
+            s32* rev = reinterpret_cast<s32*>(padCfg + kPadCfgRevMapOff);
+            for (int port = 0; port < kReplayMaxPorts; port++)
+            {
+                rev[port] = s_savedPortToPlayer[port];
+            }
+        }
+        s_padCfgSaved = false;
+    }
+#endif
 
     void replayAttach(bool inSqReplay)
     {
+#ifdef __MWERKS__
+        s_padCfgSaved = false;
+#endif
         replayCoreReset(s_core, inSqReplay);
         if (inSqReplay)
         {
@@ -47,6 +77,9 @@ namespace game {
 
     void replayDetach()
     {
+#ifdef __MWERKS__
+        restorePadConfigIfSaved();
+#endif
         if (s_core.phase != kReplayOff)
         {
             TM_LOG("replay: detached (phase=%u)\n", static_cast<unsigned>(s_core.phase));
@@ -120,11 +153,23 @@ namespace game {
         u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
         if (isRam(padCfg))
         {
+            s32* rev = reinterpret_cast<s32*>(padCfg + kPadCfgRevMapOff);
+            if (!s_padCfgSaved)
+            {
+                for (int p = 0; p < kReplayMaxPlayers; p++)
+                {
+                    s_savedPlayerToPort[p] = padCfg[kPadCfgPlayerPortsOff + p];
+                }
+                for (int port = 0; port < kReplayMaxPorts; port++)
+                {
+                    s_savedPortToPlayer[port] = rev[port];
+                }
+                s_padCfgSaved = true;
+            }
             for (int p = 0; p < kReplayMaxPlayers; p++)
             {
                 padCfg[kPadCfgPlayerPortsOff + p] = p2port[p];
             }
-            s32* rev = reinterpret_cast<s32*>(padCfg + kPadCfgRevMapOff);
             for (int port = 0; port < kReplayMaxPorts; port++)
             {
                 rev[port] = port2p[port];
@@ -177,6 +222,19 @@ namespace game {
         {
             return false;
         }
+        bool targetPresent = false;
+        for (int i = 0; i < fighterCount; i++)
+        {
+            if (refs[i].playerNo == targetPlayer)
+            {
+                targetPresent = true;
+                break;
+            }
+        }
+        if (!targetPresent)
+        {
+            return false;
+        }
 #ifdef __MWERKS__
         if (!applyWiiHandover(targetPlayer, livePort, oppMode))
         {
@@ -222,14 +280,20 @@ namespace game {
         bool connected[kReplayMaxPorts];
         for (int port = 0; port < kReplayMaxPorts; port++)
         {
-            connected[port] = (pads[port].m_error == gfPadError::NONE);
+            // Raw GC chord mask (L+R+D-Left/Right = 0x0060 + 0x0001/0x0002) applies to GC ports 0..3 only.
+            connected[port] = (port < 4) && (pads[port].m_error == gfPadError::NONE);
             buttons[port] = connected[port] ? pads[port].m_buttonsCurrentFrame.bits : 0u;
         }
-        int targetPlayer = 0;
+        int slotChoice = 0;
         int livePort = 0;
-        if (replayCheckTriggerChord(s_core, buttons, connected, targetPlayer, livePort))
+        if (replayCheckTriggerChord(s_core, buttons, connected, slotChoice, livePort))
         {
-            replayTriggerTakeover(targetPlayer, livePort, kReplayOppLabCpu, match);
+            FighterRef refs[kMaxFighters];
+            int fighterCount = listFighters(refs, kMaxFighters);
+            if (slotChoice >= 0 && slotChoice < fighterCount)
+            {
+                replayTriggerTakeover(refs[slotChoice].playerNo, livePort, kReplayOppLabCpu, match);
+            }
         }
 #else
         (void)pads;

@@ -383,8 +383,7 @@ namespace extra {
         }
 
         u32* rawAddr = reinterpret_cast<u32*>(target);
-        int patchIdx = atkFindPatch(core, rawAddr);
-        if (patchIdx < 0)
+        if (atkFindPatch(core, rawAddr) < 0)
         {
             if (core.patchCount >= kAtkMaxPatches)
             {
@@ -397,7 +396,6 @@ namespace extra {
             pe.subId = subId;
             pe.cmdIdx = cmdIdx;
             pe.argIdx = argIdx;
-            patchIdx = static_cast<int>(core.patchCount - 1);
         }
 
         core.historyLen = core.historyCursor;
@@ -419,12 +417,6 @@ namespace extra {
         core.historyCursor = core.historyLen;
 
         atkWriteRaw(rawAddr, newType, newData, flushFn);
-
-        // If the edit returned the live arg back to factory baseline, prune the baseline slot.
-        if (core.patches[patchIdx].origType == newType && core.patches[patchIdx].origData == newData)
-        {
-            atkRemovePatchAt(core, patchIdx);
-        }
         return kAtkOk;
     }
 
@@ -498,6 +490,45 @@ namespace extra {
         return atkApplyArgPatch(core, cmd, subId, cmdIdx, argIdx, kAtkArgScalar, raw, allowOverrideVar, flushFn);
     }
 
+    inline u16 atkDirtyCount(const AttackEditorCore& core)
+    {
+        u16 dirty = 0u;
+        for (u16 i = 0u; i < core.patchCount; i++)
+        {
+            const PatchEntry& pe = core.patches[i];
+            if (pe.addr != NULL && (pe.addr[0] != pe.origType || pe.addr[1] != pe.origData))
+            {
+                dirty++;
+            }
+        }
+        return dirty;
+    }
+
+    inline bool atkHistoryHasAddr(const AttackEditorCore& core, const u32* addr)
+    {
+        for (u16 i = 0u; i < core.historyLen; i++)
+        {
+            if (core.history[i].addr == addr)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    inline void atkPruneUnreferencedCleanBaselines(AttackEditorCore& core)
+    {
+        for (int i = static_cast<int>(core.patchCount) - 1; i >= 0; i--)
+        {
+            const PatchEntry& pe = core.patches[i];
+            if (pe.addr != NULL && pe.addr[0] == pe.origType && pe.addr[1] == pe.origData
+                && !atkHistoryHasAddr(core, pe.addr))
+            {
+                atkRemovePatchAt(core, i);
+            }
+        }
+    }
+
     inline bool atkUndo(AttackEditorCore& core, AtkFlushFn flushFn = NULL)
     {
         if (core.historyCursor == 0u)
@@ -509,11 +540,6 @@ namespace extra {
         if (st.addr != NULL)
         {
             atkWriteRaw(st.addr, st.prevType, st.prevData, flushFn);
-            int idx = atkFindPatch(core, st.addr);
-            if (idx >= 0 && core.patches[idx].origType == st.prevType && core.patches[idx].origData == st.prevData)
-            {
-                atkRemovePatchAt(core, idx);
-            }
         }
         return true;
     }
@@ -530,6 +556,7 @@ namespace extra {
             int idx = atkFindPatch(core, st.addr);
             if (idx < 0)
             {
+                atkPruneUnreferencedCleanBaselines(core);
                 if (core.patchCount >= kAtkMaxPatches)
                 {
                     return false;
@@ -541,13 +568,8 @@ namespace extra {
                 pe.subId = st.subId;
                 pe.cmdIdx = st.cmdIdx;
                 pe.argIdx = st.argIdx;
-                idx = static_cast<int>(core.patchCount - 1);
             }
             atkWriteRaw(st.addr, st.nextType, st.nextData, flushFn);
-            if (core.patches[idx].origType == st.nextType && core.patches[idx].origData == st.nextData)
-            {
-                atkRemovePatchAt(core, idx);
-            }
         }
         core.historyCursor++;
         return true;

@@ -218,12 +218,12 @@ TEST(attack_editor, var_arg_rejection_and_explicit_override_rollback)
     CHECK(atkUndo(core));
     CHECK_EQ(kAtkArgVar, cmd->args[1].argType);
     CHECK_EQ(0x10000041u, cmd->args[1].data);
-    CHECK_EQ(0u, core.patchCount);
+    CHECK_EQ(0u, atkDirtyCount(core));
 
     CHECK(atkRedo(core));
     CHECK_EQ(kAtkArgInt, cmd->args[1].argType);
     CHECK_EQ(22u, cmd->args[1].data);
-    CHECK_EQ(1u, core.patchCount);
+    CHECK_EQ(1u, atkDirtyCount(core));
 
     CHECK_EQ(1, atkResetAll(core));
     CHECK_EQ(kAtkArgVar, cmd->args[1].argType);
@@ -251,7 +251,7 @@ TEST(attack_editor, multi_patch_undo_redo_coalescing_and_reset_move)
     CHECK_EQ(14u, subA->args[1].data);
     CHECK(atkUndo(core));
     CHECK_EQ(10u, subA->args[1].data);
-    CHECK_EQ(0u, core.patchCount);
+    CHECK_EQ(0u, atkDirtyCount(core));
     CHECK(!atkUndo(core));
 
     CHECK(atkRedo(core));
@@ -261,15 +261,49 @@ TEST(attack_editor, multi_patch_undo_redo_coalescing_and_reset_move)
     // New edit truncates redo tail (22 is discarded).
     CHECK_EQ(kAtkOk, atkPatchFieldFloat(core, subB, 0x063u, 0u, kFieldSize, 5.25f, false));
     CHECK(!atkRedo(core));
-    CHECK_EQ(2u, core.patchCount);
+    CHECK_EQ(2u, atkDirtyCount(core));
 
     CHECK_EQ(1, atkResetMove(core, 0x062u));
     CHECK_EQ(10u, subA->args[1].data);
     CHECK_EQ(static_cast<u32>(atkFloatToScalar(5.25f)), subB->args[5].data);
-    CHECK_EQ(1u, core.patchCount);
+    CHECK_EQ(1u, atkDirtyCount(core));
     CHECK(atkUndo(core));
     CHECK_EQ(static_cast<u32>(atkFloatToScalar(3.5f)), subB->args[5].data);
-    CHECK_EQ(0u, core.patchCount);
+    CHECK_EQ(0u, atkDirtyCount(core));
+}
+
+TEST(attack_editor, undo_after_manual_revert_preserves_factory_baseline_and_dirty_count)
+{
+    PsaRawCmd* cmd = makeHitboxCmd(false, 1u, 0u, 0u, 10, 45, 0u, 100u, 0, 30u, 4.0f, 0u);
+    AttackEditorCore core;
+    atkCoreReset(core);
+
+    // 10 -> 15 -> 10 (manual revert to baseline) then Undo back to 15 must remain dirty and restore to 10.
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, cmd, 0x062u, 0u, kFieldDamage, 15, false));
+    CHECK_EQ(1u, atkDirtyCount(core));
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, cmd, 0x062u, 0u, kFieldDamage, 10, false));
+    CHECK_EQ(0u, atkDirtyCount(core));
+    CHECK(atkUndo(core));
+    CHECK_EQ(15u, cmd->args[1].data);
+    CHECK_EQ(1u, atkDirtyCount(core));
+    CHECK(atkResetAll(core) >= 1);
+    CHECK_EQ(10u, cmd->args[1].data);
+    CHECK_EQ(0u, atkDirtyCount(core));
+
+    // 10 -> 15 -> 20 -> 10 -> Undo(20) -> Undo(15) -> Redo(20) must preserve factory baseline 10 (not 15).
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, cmd, 0x062u, 0u, kFieldDamage, 15, false));
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, cmd, 0x062u, 0u, kFieldDamage, 20, false));
+    CHECK_EQ(kAtkOk, atkPatchFieldInt(core, cmd, 0x062u, 0u, kFieldDamage, 10, false));
+    CHECK(atkUndo(core));
+    CHECK_EQ(20u, cmd->args[1].data);
+    CHECK(atkUndo(core));
+    CHECK_EQ(15u, cmd->args[1].data);
+    CHECK(atkRedo(core));
+    CHECK_EQ(20u, cmd->args[1].data);
+    CHECK_EQ(1u, atkDirtyCount(core));
+    CHECK(atkResetAll(core) >= 1);
+    CHECK_EQ(10u, cmd->args[1].data);
+    CHECK_EQ(0u, atkDirtyCount(core));
 }
 
 TEST(attack_editor, capacity_overflow_safety_at_128_distinct_args)
