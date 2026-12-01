@@ -1,6 +1,7 @@
 // OSD placement, theming, and per-drill OSD delta tests.
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/theme_ini.h"
 #include "extra/theme_ini_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
@@ -1278,13 +1279,25 @@ TEST(osd_theme, sd_custom_theme_ini_parser_and_palette_override)
     extra::ThemeIniResult r;
     REQUIRE(extra::themeIniParse(kMinimal, static_cast<u32>(strlen(kMinimal)), r));
     CHECK(strcmp(r.name, "Cyber Mint") == 0);
-    CHECK_EQ(3u, r.keysApplied);
+    CHECK_EQ(2u, r.keysApplied);
     CHECK_EQ(0x30E0A0FFu, r.palette.accentTop);
     CHECK(r.palette.accentBot != ui::menuPalette(main::kMenuAccentTeal).accentBot);
     CHECK(r.palette.accentSheen != ui::menuPalette(main::kMenuAccentTeal).accentSheen);
     CHECK_EQ(0x406050FFu, r.palette.divider);
     // Unspecified chrome inherits P+ Teal safely.
     CHECK_EQ(ui::menuPalette(main::kMenuAccentTeal).headerTop, r.palette.headerTop);
+
+    // Name-only .ini has zero color keys and must not overwrite Obsidian Gold fallback.
+    extra::ThemeIniResult nameOnly;
+    static const char kNameOnly[] = "name = Empty Theme\n";
+    CHECK(!extra::themeIniParse(kNameOnly, static_cast<u32>(strlen(kNameOnly)), nameOnly));
+    CHECK_EQ(0u, nameOnly.keysApplied);
+
+    // themeIniDeriveColor clamps out-of-range alpha overrides instead of masking with & 0xFF.
+    CHECK_EQ(0xFFu, extra::themeIniDeriveColor(0x80808040u, 256, 0, 300) & 0xFFu);
+    CHECK_EQ(0xFFu, extra::themeIniDeriveColor(0x80808040u, 256, 0, 256) & 0xFFu);
+    CHECK_EQ(0x00u, extra::themeIniDeriveColor(0x80808040u, 256, 0, 0) & 0xFFu);
+    CHECK_EQ(0x40u, extra::themeIniDeriveColor(0x80808040u, 256, 0, -1) & 0xFFu);
 
     // Live palette override applies only to kMenuAccentCustom and resets cleanly.
     ui::setCustomMenuPalette(r.palette);
@@ -1298,5 +1311,30 @@ TEST(osd_theme, sd_custom_theme_ini_parser_and_palette_override)
     CHECK(!extra::themeIniParse("", 0u, bad));
     static const char kGarbage[] = "# comment only\nno_equals_here\naccent = #ZZZZZZ\n";
     CHECK(!extra::themeIniParse(kGarbage, static_cast<u32>(strlen(kGarbage)), bad));
+}
+
+TEST(theme_ini, recovers_after_kbusy_detach_timeout_on_next_attach)
+{
+    host::card::reset();
+    static const char kTheme[] = "name = Neon\naccent = #22CCEE\n";
+    host::card::put("themes/custom.ini", kTheme, static_cast<u32>(strlen(kTheme)));
+    // Delay > 250 poll steps so themeIniDetach()'s 250ms wait times out with kBusy.
+    host::card::setDelay(300);
+
+    extra::themeIniAttach();
+    extra::themeIniStep();
+    // Detach times out while the async read is still in flight.
+    extra::themeIniDetach();
+
+    // Next match attaches while s_job is still draining; once it drains, it starts a fresh read and loads cleanly.
+    extra::themeIniAttach();
+    for (int i = 0; i < 700; i++)
+    {
+        extra::themeIniStep();
+    }
+    CHECK_EQ(0x22CCEEFFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+
+    extra::themeIniDetach();
+    host::card::reset();
 }
 } // namespace drill_osds_unit

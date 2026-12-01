@@ -51,6 +51,7 @@ MOD_SOURCES = [
     "extra/psa_opcodes.cpp",
     "extra/reversal_slots.cpp",
     "extra/scenario_presets_core.cpp",
+    "extra/theme_ini.cpp",
     "main/cpu/actions.cpp",
     "main/cpu/lab_data.cpp",
     "main/extra.cpp",

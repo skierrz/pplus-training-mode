@@ -579,7 +579,7 @@ namespace extra {
         }
         int spread = static_cast<int>(kPctSpread[varianceMode]);
         int delta = static_cast<int>(geomNextRng(rng) % static_cast<u32>(spread * 2 + 1)) - spread;
-        return clampf(basePct + i2f(delta), 0.0f, 150.0f);
+        return clampf(basePct + i2f(delta), 0.0f, 999.0f);
     }
 
     bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction)

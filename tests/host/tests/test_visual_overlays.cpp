@@ -430,11 +430,37 @@ TEST(wave3_viz, hitbox_launch_angle_arrows_math_and_modes)
     CHECK_NEAR(-sakR.tipX, sakL.tipX, 0.02f);
     CHECK_NEAR(sakR.tipY, sakL.tipY, 0.02f);
 
-    // Autolink 365 -> cyan diamond marker at center.
+    // Angle 360 is a fixed 0 deg angle, not Autolink (>= 362).
+    HitboxArrowSpec a360 = computeHitboxLaunchArrow(360, 1.0f, 10.0f, 5.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowFixed), static_cast<int>(a360.kind));
+    CHECK(a360.tipX > a360.cx + 5.0f);
+    CHECK_NEAR(a360.cy, a360.tipY, 0.02f);
+
+    // Autolink 362 / 365 -> cyan diamond marker at center.
+    HitboxArrowSpec auto362 = computeHitboxLaunchArrow(362, 1.0f, 2.0f, 3.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(kHitboxArrowAutolink), static_cast<int>(auto362.kind));
     HitboxArrowSpec autoL = computeHitboxLaunchArrow(365, 1.0f, 2.0f, 3.0f, 4.0f);
     CHECK_EQ(static_cast<int>(kHitboxArrowAutolink), static_cast<int>(autoL.kind));
     CHECK_EQ(0x38E8FFFFu, autoL.color);
     CHECK(autoL.markHalf > 1.0f);
+
+    // hitboxSinCosDeg wraps arbitrary / extreme / non-finite angles in O(1).
+    float s = 0.0f, c = 0.0f;
+    hitboxSinCosDeg(720.0f + 90.0f, s, c);
+    CHECK_NEAR(1.0f, s, 0.01f);
+    CHECK_NEAR(0.0f, c, 0.01f);
+    hitboxSinCosDeg(-450.0f, s, c);
+    CHECK_NEAR(-1.0f, s, 0.01f);
+    CHECK_NEAR(0.0f, c, 0.01f);
+    hitboxSinCosDeg(1e20f, s, c);
+    CHECK_NEAR(0.0f, s, 0.01f);
+    CHECK_NEAR(1.0f, c, 0.01f);
+    float nanVal = 0.0f;
+    u32 nanBits = 0x7FC00000u;
+    memcpy(&nanVal, &nanBits, sizeof(nanVal));
+    hitboxSinCosDeg(nanVal, s, c);
+    CHECK_NEAR(0.0f, s, 0.01f);
+    CHECK_NEAR(1.0f, c, 0.01f);
 }
 
 // ---- Layout: 0-Overlap & 5% CRT Safe Area in 16:9 AND 4:3 -----------------

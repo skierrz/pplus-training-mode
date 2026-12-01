@@ -157,8 +157,22 @@ namespace extra {
     // Compact zero-libm sin/cos in degrees (accurate to < 0.001 across all 0..360 deg).
     inline void hitboxSinCosDeg(float deg, float& outSin, float& outCos)
     {
-        while (deg < 0.0f) deg += 360.0f;
-        while (deg >= 360.0f) deg -= 360.0f;
+        if (!(deg == deg) || deg > 1e7f || deg < -1e7f)
+        {
+            outSin = 0.0f;
+            outCos = 1.0f;
+            return;
+        }
+        int turns = static_cast<int>(deg / 360.0f);
+        deg -= static_cast<float>(turns) * 360.0f;
+        if (deg < 0.0f)
+        {
+            deg += 360.0f;
+        }
+        if (deg >= 360.0f)
+        {
+            deg -= 360.0f;
+        }
         float rad = deg * 0.0174532925f;
         // Fold to [-pi/2, +pi/2] for 5th-order Taylor polynomial accuracy.
         float signCos = 1.0f;
@@ -189,7 +203,7 @@ namespace extra {
         if (len > 9.0f) len = 9.0f;
         sp.markHalf = len * 0.35f;
 
-        if (rawAngle > 359 && rawAngle != 361)
+        if (rawAngle >= 362)
         {
             sp.kind = kHitboxArrowAutolink;
             sp.color = 0x38E8FFFFu; // bright cyan autolink diamond
@@ -213,7 +227,7 @@ namespace extra {
         {
             sp.kind = kHitboxArrowFixed;
             sp.color = isPPlusMeteorAngle(rawAngle) ? 0xE879F9FFu : 0xF8FAFCFFu;
-            deg = static_cast<float>(rawAngle >= 0 ? rawAngle : 0);
+            deg = static_cast<float>(rawAngle >= 0 ? (rawAngle % 360) : 0);
         }
         float worldDeg = lrSign < 0.0f ? (180.0f - deg) : deg;
         float uy = 0.0f, ux = 1.0f;

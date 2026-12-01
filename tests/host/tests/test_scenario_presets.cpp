@@ -2635,4 +2635,16 @@ TEST(scenario_presets, variance_bounds_positions_and_percents_across_levels)
         CHECK(act.hmnDmg >= 81.0f && act.hmnDmg <= 109.0f);
         CHECK(act.spawns.cpuX >= bf.floor.leftX + 7.9f && act.spawns.cpuX <= bf.floor.rightX - 7.9f);
     }
+
+    // Percent variance above 150% preserves high base percentages up to 999% (never silently capped to 150%).
+    {
+        u32 rng = 0x13579BDFu;
+        for (int i = 0; i < 32; i++)
+        {
+            float p200 = applyScenarioPercentVariance(kScenarioVarHigh, 200.0f, rng);
+            CHECK(p200 >= 175.0f && p200 <= 225.0f);
+            float p995 = applyScenarioPercentVariance(kScenarioVarHigh, 995.0f, rng);
+            CHECK(p995 >= 970.0f && p995 <= 999.0f);
+        }
+    }
 }

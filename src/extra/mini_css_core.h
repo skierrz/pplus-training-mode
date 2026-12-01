@@ -75,7 +75,7 @@ namespace extra {
     }
 
     // Moves cursor across the 8x6 grid with clean wraparound, never landing on
-    // empty trailing cells (45..47).
+    // empty trailing cells (45..47). Supports arbitrary offsets and diagonals.
     inline u8 miniCssMove(u8 curCell, int dCol, int dRow)
     {
         int idx = curCell < kMiniCssCount ? static_cast<int>(curCell) : 0;
@@ -90,23 +90,24 @@ namespace extra {
             {
                 rowLen = kMiniCssCols;
             }
-            col = (col + dCol + rowLen) % rowLen;
-            return static_cast<u8>(rowStart + col);
+            col = ((col + dCol) % rowLen + rowLen) % rowLen;
         }
 
         if (dRow != 0)
         {
+            int dir = dRow > 0 ? 1 : -1;
+            row = ((row + dRow) % kMiniCssRows + kMiniCssRows) % kMiniCssRows;
             for (int step = 0; step < kMiniCssRows; step++)
             {
-                row = (row + dRow + kMiniCssRows) % kMiniCssRows;
                 int cand = row * kMiniCssCols + col;
                 if (cand < kMiniCssCount)
                 {
                     return static_cast<u8>(cand);
                 }
+                row = (row + dir + kMiniCssRows) % kMiniCssRows;
             }
         }
-        return static_cast<u8>(idx);
+        return static_cast<u8>(row * kMiniCssCols + col);
     }
 
     struct MiniCssLayout {

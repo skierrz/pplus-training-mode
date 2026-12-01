@@ -211,6 +211,12 @@ TEST(fighter_swap, mini_css_8x6_grid_bijection_navigation_and_layout)
     // Column 4 (cell 36 on row 4) lands on cell 44 (Wario-Man) on row 5.
     CHECK_EQ(44, static_cast<int>(extra::miniCssMove(36, 0, 1)));
     CHECK_EQ(4, static_cast<int>(extra::miniCssMove(44, 0, 1)));
+    // Large negative dCol / dRow wrap cleanly without underflow, and diagonals apply both axes.
+    CHECK_EQ(4, static_cast<int>(extra::miniCssMove(0, -100, 0)));
+    CHECK_EQ(43, static_cast<int>(extra::miniCssMove(40, -12, 0)));
+    CHECK_EQ(9, static_cast<int>(extra::miniCssMove(0, 1, 1)));
+    CHECK_EQ(0, static_cast<int>(extra::miniCssMove(9, -1, -1)));
+    CHECK_EQ(5, static_cast<int>(extra::miniCssMove(36, 1, 1))); // col 4->5, row 4->5 skips empty 45 -> cell 5
 
     // 3. Layout fits cleanly inside Rail and Tabs panes with zero cell overlap.
     for (int m = 0; m < 2; m++)

@@ -9,8 +9,9 @@ namespace extra {
     namespace {
         enum ThemeLoadState {
             kThemeIdle = 0,
-            kThemeReading = 1,
-            kThemeDone = 2
+            kThemeDraining = 1,
+            kThemeReading = 2,
+            kThemeDone = 3
         };
 
         // Trivially-destructible global Job + read state (mirrors settings_file.cpp
@@ -50,14 +51,23 @@ namespace extra {
     void themeIniAttach()
     {
         ui::resetCustomMenuPalette();
-        if (s_job.busy())
-        {
-            s_state = kThemeDone;
-            return;
-        }
-        s_buf = NULL;
         s_size = 0u;
         s_path = NULL;
+        if (s_job.busy())
+        {
+            int res = storage::kOk;
+            int status = 0;
+            if (!s_job.poll(res, status))
+            {
+                s_state = kThemeDraining;
+                return;
+            }
+            if (s_buf != NULL)
+            {
+                storage::freeReadBuffer(s_buf, res, status);
+            }
+        }
+        s_buf = NULL;
         s_state = kThemeIdle;
         if (!storage::cardInserted())
         {
@@ -72,6 +82,27 @@ namespace extra {
 
     void themeIniStep()
     {
+        if (s_state == kThemeDraining)
+        {
+            int res = storage::kOk;
+            int status = 0;
+            if (!s_job.poll(res, status))
+            {
+                return;
+            }
+            if (s_buf != NULL)
+            {
+                storage::freeReadBuffer(s_buf, res, status);
+            }
+            s_size = 0u;
+            s_path = NULL;
+            s_state = kThemeIdle;
+            if (!storage::cardInserted() || (!startRead("themes/custom.ini") && !startRead("theme.ini")))
+            {
+                s_state = kThemeDone;
+            }
+            return;
+        }
         if (s_state != kThemeReading)
         {
             return;
@@ -99,13 +130,16 @@ namespace extra {
 
     void themeIniDetach()
     {
-        if (s_state == kThemeReading && s_job.busy())
+        if ((s_state == kThemeReading || s_state == kThemeDraining) && s_job.busy())
         {
             int status = 0;
             int res = s_job.wait(250, status);
             if (res != storage::kBusy)
             {
-                storage::freeReadBuffer(s_buf, res, status);
+                if (s_buf != NULL)
+                {
+                    storage::freeReadBuffer(s_buf, res, status);
+                }
             }
             else
             {

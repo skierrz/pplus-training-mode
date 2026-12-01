@@ -36,7 +36,7 @@ namespace extra {
         int r = ((static_cast<int>((c >> 24) & 0xFFu) * mul256) >> 8) + add;
         int g = ((static_cast<int>((c >> 16) & 0xFFu) * mul256) >> 8) + add;
         int b = ((static_cast<int>((c >> 8) & 0xFFu) * mul256) >> 8) + add;
-        u8 a = alphaOverride >= 0 ? static_cast<u8>(alphaOverride & 0xFF) : static_cast<u8>(c & 0xFFu);
+        u8 a = alphaOverride >= 0 ? themeIniClampByte(alphaOverride) : static_cast<u8>(c & 0xFFu);
         return (static_cast<u32>(themeIniClampByte(r)) << 24) | (static_cast<u32>(themeIniClampByte(g)) << 16)
                | (static_cast<u32>(themeIniClampByte(b)) << 8) | static_cast<u32>(a);
     }
@@ -234,7 +234,6 @@ namespace extra {
                 int copyLen = vLen >= kThemeNameMax ? (kThemeNameMax - 1) : vLen;
                 memcpy(out.name, vPtr, static_cast<size_t>(copyLen));
                 out.name[copyLen] = '\0';
-                out.keysApplied++;
                 continue;
             }
 
