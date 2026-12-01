@@ -56,6 +56,7 @@ MOD_SOURCES = [
     "main/extra.cpp",
     "main/game/code_menu.cpp",
     "main/game/pad_inmatch.cpp",
+    "main/game/ready_go_skip.cpp",
     "main/game/status_names.cpp",
     "main/game/tech_frames.cpp",
     "main/game/training_controller.cpp",
