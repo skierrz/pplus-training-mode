@@ -303,6 +303,11 @@ def main(argv):
         chk = subprocess.run([sys.executable, pack_test], cwd=ROOT)
         if chk.returncode != 0:
             return chk.returncode
+    perf_test = os.path.join(HERE, "test_perf_budget.py")
+    if os.path.isfile(perf_test):
+        chk = subprocess.run([sys.executable, perf_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
     guardrails = os.path.join(HERE, "check_guardrails.py")
     if os.path.isfile(guardrails):
         chk = subprocess.run([sys.executable, guardrails], cwd=ROOT)
