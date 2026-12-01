@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/game/status_ids.h"
+
 class Fighter;
 
 // Per-fighter state over game frames, fed by the game's own fighter event
@@ -145,5 +147,20 @@ namespace game {
 
     // Writing 1 here (the harness does) logs every tracked fighter each frame.
     extern u8 g_trackerTrace;
+
+    // Statuses where Brawl/P+ LA-Int[0x38] holds live hitstun: grounded/air
+    // Damage, DamageFly*, wall/ceiling bounce DamageFlyReflect*, DownDamage,
+    // and DownReflectLr. P+ (MoveDef/Hitstun.asm) does not clear LA-Int[0x38]
+    // when a floorhug or crouch-cancel exits Damage_Air (0x44) into Landing
+    // (0x16) and onward into Wait, Guard, or counter-attacks.
+    inline bool hitstunStatus(int s)
+    {
+        return (s >= kStatusDamage && s < kStatusDamageFall) || s == kStatusDownDamage || s == kStatusDownReflectLr;
+    }
+
+    inline s16 effectiveHitstun(int status, int rawHitstun)
+    {
+        return (rawHitstun > 0 && hitstunStatus(status)) ? static_cast<s16>(rawHitstun) : static_cast<s16>(0);
+    }
 }
 }

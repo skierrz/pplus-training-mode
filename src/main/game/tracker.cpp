@@ -710,7 +710,7 @@ namespace game {
         f.prevStatus = s.changes > 0 ? s.lastPrev : t.cur.prevStatus;
         f.statusChanges = s.changes;
         f.hitlag = static_cast<s16>(hitStop(m));
-        f.hitstun = static_cast<s16>(fighterHitstun(m));
+        f.hitstun = effectiveHitstun(f.status, fighterHitstun(m));
         f.shieldStun = static_cast<s16>(fighterShieldStun(m, f.status));
         f.airborne = m->m_situationModule->getKind() == Situation_Air ? 1 : 0;
         soStatusModule* status = m->m_statusModule;
