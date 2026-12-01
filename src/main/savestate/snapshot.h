@@ -27,7 +27,8 @@ namespace savestate {
         bool valid;
         u32 frame;     // the match's frame counter at the save
         u32 loopPass;  // our loop-top count at the save (for the age)
-        u32 bytes;     // match memory in the slot
+        u32 bytes;       // uncompressed match memory in the slot
+        u32 storedBytes; // compressed/padded bytes consumed inside slot buffers
         u32 segments;
         u32 capacity;
         u32 setBytesV3; // what the set without fighter free space would be
