@@ -145,7 +145,7 @@ namespace cpu {
         // Perfect Shield: guard hold frames when no reflect/hit arrives.
         kPowershieldHold = 6,
         kRayDown = 400,
-        kRecordSlots = 6,
+        kRecordSlots = 12,
         kMaxFlight = 150, // frames of flight Survival looks at
         kTechSoundId = 0  // snd_se_system_cursor
     };

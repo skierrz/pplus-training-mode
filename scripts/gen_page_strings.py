@@ -43,6 +43,10 @@ CPU_EXPANSIONS = {
         'TM_L("Slot 1") TM_L("Slot 2") TM_L("Slot 3") TM_L("Slot 4") '
         'TM_L("Slot 5") TM_L("Slot 6") TM_L("Random Slot")'
     ),
+    "TM_PLAY_SLOT_EXT_P": (
+        'TM_L("Slot 7") TM_L("Slot 8") TM_L("Slot 9") TM_L("Slot 10") '
+        'TM_L("Slot 11") TM_L("Slot 12")'
+    ),
     "TM_DJC_LABELS_P": (
         'TM_L(DJC_M "DJC Nair") TM_L(DJC_M "DJC Fair") TM_L(DJC_M "DJC Bair") '
         'TM_L(DJC_M "DJC Uair") TM_L(DJC_M "DJC Dair")'
@@ -1305,8 +1309,10 @@ def _emit_slot_chances(
     n = len(hmn)
     slot_n = n - 1
     for i in range(slot_n):
-        if hmn[i].offset != f"TM_FIELD(recording.hmnChance[{i}])" or cpu[i].offset != f"TM_FIELD(recording.cpuChance[{i}])":
-            raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch")
+        want_h = f"TM_FIELD(recording.hmnChance[{i}])" if i < 6 else f"TM_FIELD(recording.hmnChanceExt[{i - 6}])"
+        want_c = f"TM_FIELD(recording.cpuChance[{i}])" if i < 6 else f"TM_FIELD(recording.cpuChanceExt[{i - 6}])"
+        if hmn[i].offset != want_h or cpu[i].offset != want_c:
+            raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch ({hmn[i].offset} vs {want_h})")
     if hmn[slot_n].offset != "TM_FIELD(recording.randomPercent[0])" or cpu[slot_n].offset != "TM_FIELD(recording.randomPercent[1])":
         raise ValueError("slot_chances.cpp: last row must be recording.randomPercent[side]")
 
@@ -1323,7 +1329,7 @@ def _emit_slot_chances(
         "    extern Page kHmnChances = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCpuChances = {NULL, NULL, 0, {0, 0, 0}};",
         "",
-        "    static void fillChancePage(Page& page, Option* buf, u16 baseOff, u16 rndOff,",
+        "    static void fillChancePage(Page& page, Option* buf, u16 baseOff, u16 extOff, u16 rndOff,",
         "                               void (*const* cbs)(), bool (*const* gates)())",
         "    {",
         "        const char* nm = pageStr(kPs_sc_names);",
@@ -1333,7 +1339,7 @@ def _emit_slot_chances(
         "            Option& o = buf[i];",
         "            o.kind = kKindInt;",
         "            o.flags = 0;",
-        f"            o.offset = i < {slot_n} ? static_cast<u16>(baseOff + i) : rndOff;",
+        f"            o.offset = i < 6 ? static_cast<u16>(baseOff + i) : (i < {slot_n} ? static_cast<u16>(extOff + (i - 6)) : rndOff);",
         "            o.min = 0;",
         "            o.def = 0;",
         f"            o.max = static_cast<s16>(i < {slot_n} ? ({hmn[0].hi}) : ({hmn[slot_n].hi}));",
@@ -1354,8 +1360,10 @@ def _emit_slot_chances(
         f"        static void (*const kCpuCbs[{slot_n}])() = {{{cpu_cbs}}};",
         f"        static bool (*const kCpuGates[{slot_n}])() = {{{cpu_gates}}};",
         "        fillChancePage(kHmnChances, buf, TM_FIELD(recording.hmnChance[0]),",
+        "                       TM_FIELD(recording.hmnChanceExt[0]),",
         "                       TM_FIELD(recording.randomPercent[0]), kHmnCbs, kHmnGates);",
         f"        fillChancePage(kCpuChances, buf + {n}, TM_FIELD(recording.cpuChance[0]),",
+        "                       TM_FIELD(recording.cpuChanceExt[0]),",
         "                       TM_FIELD(recording.randomPercent[1]), kCpuCbs, kCpuGates);",
         "        return buf + kSlotChancesRowCount;",
         "    }",

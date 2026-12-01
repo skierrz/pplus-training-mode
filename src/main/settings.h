@@ -331,22 +331,24 @@ namespace main {
     struct RecordingSettings {
         u8 randomPercent[kSideCount]; // up to this much damage added on each savestate load or restore
         u8 hmnMode;          // Off, Record, Playback, Re-Record
-        u8 hmnSlot;          // 0 Random, 1-6
+        u8 hmnSlot;          // 0 Random, 1-12
         u8 cpuMode;          // Off, Control, Record, Playback, Re-Record
-        u8 cpuSlot;          // 0 Random, 1-6
+        u8 cpuSlot;          // 0 Random, 1-12
         u8 mirrored;         // Off, On, Random
         u8 cpuCounter;       // Off, After Playback Ends, On CPU Hit, On HMN Hit, On Any Hit
         u8 loop;             // 0/1
         u8 autoRestore;      // Off, Playback Ends, CPU Counters
         u8 startPaused;      // 0/1
         u8 takeover;         // HMN, CPU, None
-        u8 hmnChance[6];     // percent per slot (Random)
+        u8 hmnChance[6];     // percent per slot 1-6 (Random)
         u8 cpuChance[6];
         u8 manageSide;       // Slot Management: HMN, CPU
-        u8 manageSlot;       // 0-5
-        u8 manageCopyTo;     // 0-5
+        u8 manageSlot;       // 0-11
+        u8 manageCopyTo;     // 0-11
         u8 startOnFirstInput; // 0/1: arm recording until first non-neutral input
-        u8 reserved[36];
+        u8 hmnChanceExt[6];  // percent per slot 7-12 (Random; additive inside reserved)
+        u8 cpuChanceExt[6];
+        u8 reserved[24];
     };
 
     enum { kOverlayGroups = 17 };
@@ -737,6 +739,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnMode) == 186, tm_settings_recording_modes_at_186);
     TM_STATIC_ASSERT(offsetof(Settings, recording.manageCopyTo) == 210, tm_settings_recording_last_at_210);
     TM_STATIC_ASSERT(offsetof(Settings, recording.startOnFirstInput) == 211, tm_settings_recording_start_on_input_at_211);
+    TM_STATIC_ASSERT(offsetof(Settings, recording.hmnChanceExt) == 212, tm_settings_recording_hmn_chance_ext_at_212);
+    TM_STATIC_ASSERT(offsetof(Settings, recording.cpuChanceExt) == 218, tm_settings_recording_cpu_chance_ext_at_218);
     TM_STATIC_ASSERT(offsetof(Settings, overlay) == 248, tm_settings_overlay_at_248);
     TM_STATIC_ASSERT(offsetof(Settings, techInvis) == 288, tm_settings_tech_invis_at_288);
     TM_STATIC_ASSERT(offsetof(Settings, characterRng) == 292, tm_settings_character_rng_at_292);

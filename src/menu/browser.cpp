@@ -266,8 +266,7 @@ namespace browser {
     {
         Entry& e = s_entries[s_next];
         int r = result == storage::kOk && s_head != NULL
-                    ? storage::checkHeader(s_head, storage::kRecordingListBytes, storage::kRecordingMagic,
-                                           storage::kRecordingFormat, false)
+                    ? storage::checkRecordingHeader(s_head, storage::kRecordingListBytes, false)
                     : storage::kCorrupt;
         const storage::FileHeader* h = r == storage::kOk ? reinterpret_cast<const storage::FileHeader*>(s_head) : NULL;
         e.status = r == storage::kOk ? kReady : (r == storage::kNewer ? kNewer : (r == storage::kOlder ? kOlder : kDamaged));
@@ -385,7 +384,7 @@ namespace browser {
     {
         Entry& e = s_entries[s_busyRow];
         int r = result == storage::kOk && s_temp != NULL
-                    ? storage::checkHeader(s_temp, e.fileSize, storage::kRecordingMagic, storage::kRecordingFormat, true)
+                    ? storage::checkRecordingHeader(s_temp, e.fileSize, true)
                     : storage::kCorrupt;
         storage::freeReadBuffer(s_temp, result, status);
         s_phase = s_next < s_count ? kHeaders : kIdle;
@@ -670,18 +669,36 @@ namespace browser {
         snprintf(out, size, "%u.%u s", frames / 60, frames % 60 * 10 / 60);
     }
 
-    static void slotsText(char* out, u32 size, u8 mask)
+    static void slotsText(char* out, u32 size, u16 mask)
     {
         u32 at = 0;
-        for (int i = 0; i < 6 && at + 3 < size; i++)
+        for (int i = 0; i < 12; )
         {
-            if (mask & (1 << i))
+            if ((mask & static_cast<u16>(1u << i)) == 0u)
             {
-                out[at++] = static_cast<char>('1' + i);
+                i++;
+                continue;
+            }
+            int j = i;
+            while (j + 1 < 12 && (mask & static_cast<u16>(1u << (j + 1))) != 0u)
+            {
+                j++;
+            }
+            if (at > 0 && at + 1 < size)
+            {
                 out[at++] = ' ';
             }
+            int n = (j - i >= 2) ? snprintf(out + at, size - at, "%d-%d", i + 1, j + 1)
+                                 : (j > i ? snprintf(out + at, size - at, "%d %d", i + 1, j + 1)
+                                          : snprintf(out + at, size - at, "%d", i + 1));
+            if (n > 0)
+            {
+                u32 adv = static_cast<u32>(n);
+                at += adv < (size - at) ? adv : (size - at - 1);
+            }
+            i = j + 1;
         }
-        if (at == 0)
+        if (at == 0 && size > 1)
         {
             out[at++] = '-';
         }
@@ -768,10 +785,10 @@ namespace browser {
             snprintf(line, sizeof(line), btext(kBtDateFmt), stageName(i.stage), i.year, i.month, i.day, i.hour,
                      i.minute, length);
             descLine(1, line, kLabDescText, dy);
-            char hmn[16];
-            char cpu[16];
-            slotsText(hmn, sizeof(hmn), i.hmnSlots);
-            slotsText(cpu, sizeof(cpu), i.cpuSlots);
+            char hmn[24];
+            char cpu[24];
+            slotsText(hmn, sizeof(hmn), storage::recordingSlotMask(i.hmnSlots, i.hmnSlotsHi));
+            slotsText(cpu, sizeof(cpu), storage::recordingSlotMask(i.cpuSlots, i.cpuSlotsHi));
             snprintf(line, sizeof(line), btext(kBtSlotsFmt), hmn, cpu);
             descLine(2, line, kLabDescText, dy);
         }
