@@ -1095,6 +1095,77 @@ TEST(timing_meter, act_out_countdown_and_first_actionable_flash)
     CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
 }
 
+TEST(timing_meter, platform_waveland_elevation_does_not_fire_red_wavedash_miss)
+{
+    TimingSlotState st;
+    tmResetSlot(st);
+
+    // 1. Jump from main floor (y=0) and waveland onto a platform (y=27.2) 8f after
+    // takeoff: must NOT fire RED kTmOutcomeMiss Wavedash bar!
+    TimingStepInput p1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    p1.posY = 0.0f;
+    addEv(p1, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, p1);
+
+    TimingStepInput p2 = makeInput(14, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    p2.posY = 2.0f;
+    addEv(p2, game::kStatusJump, game::kStatusJumpSquat);
+    tmStepSlot(st, p2);
+
+    TimingStepInput p3 = makeInput(21, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    p3.posY = 27.2f;
+    addEv(p3, game::kStatusEscapeAir, game::kStatusJump);
+    addEv(p3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+    tmStepSlot(st, p3);
+    CHECK_EQ(0, static_cast<int>(st.wdPhase));
+    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(0u, st.eventCount);
+
+    // 2. Jump from platform (y=27.2) and waveland down onto main floor (y=0.0):
+    // also ignored as an elevated waveland (no false RED miss).
+    tmResetSlot(st);
+    TimingStepInput d1 = makeInput(40, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    d1.posY = 27.2f;
+    addEv(d1, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, d1);
+
+    TimingStepInput d2 = makeInput(44, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    d2.posY = 29.0f;
+    addEv(d2, game::kStatusJump, game::kStatusJumpSquat);
+    tmStepSlot(st, d2);
+
+    TimingStepInput d3 = makeInput(51, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    d3.posY = 0.0f;
+    addEv(d3, game::kStatusEscapeAir, game::kStatusJump);
+    addEv(d3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+    tmStepSlot(st, d3);
+    CHECK_EQ(0, static_cast<int>(st.wdPhase));
+    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(0u, st.eventCount);
+
+    // 3. Flat-ground late wavedash (|dy| = 0.5 < 3.0f, e.g. slight slope or FoD drift)
+    // still reports RED kTmOutcomeMiss normally.
+    tmResetSlot(st);
+    TimingStepInput f1 = makeInput(80, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    f1.posY = 10.0f;
+    addEv(f1, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, f1);
+
+    TimingStepInput f2 = makeInput(84, game::kStatusJump, game::kStatusJumpSquat, kTmModeWavedash);
+    f2.posY = 11.5f;
+    addEv(f2, game::kStatusJump, game::kStatusJumpSquat);
+    tmStepSlot(st, f2);
+
+    TimingStepInput f3 = makeInput(89, game::kStatusLandingFallSpecial, game::kStatusJump, kTmModeWavedash);
+    f3.posY = 10.5f;
+    addEv(f3, game::kStatusEscapeAir, game::kStatusJump);
+    addEv(f3, game::kStatusLandingFallSpecial, game::kStatusEscapeAir);
+    tmStepSlot(st, f3);
+    CHECK_EQ(static_cast<int>(kTmOutcomeMiss), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(6, static_cast<int>(st.lastDelta));
+    CHECK_EQ(kTmColRed, st.view.fillColor);
+}
+
 TEST(timing_meter, osd_menu_row_and_description)
 {
     u8* block = host::fakes::block();
