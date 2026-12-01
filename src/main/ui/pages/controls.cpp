@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "main/game/code_menu.h"
+#include "main/extra.h"
 #include "main/lab.h"
 #include "main/savestate/settings.h"
 #include "main/services.h"
@@ -97,7 +97,7 @@ namespace pages {
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
         TM_CHOICE_P("Menu Open", controls.startOpensMenu, kMenuButton, 2, main::kDefaultStartOpensMenu, NULL),
-        TM_TOGGLE("P+ Code Menu Shortcut", controls.allowCodeMenu, 0, game::codeMenuSync),
+        TM_TOGGLE("P+ Code Menu Shortcut", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_MENU("Reset Data", P_RESET_DATA)
     };

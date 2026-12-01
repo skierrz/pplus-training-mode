@@ -4,6 +4,9 @@
 #define TM_PLUGIN_NAME "TrainingMode"
 #define TM_PLUGIN_AUTHOR "skier"
 #define TM_VERSION "1.0.1"
+#define TM_VERSION_MAJOR 1
+#define TM_VERSION_MINOR 0
+#define TM_VERSION_PATCH 1
 // What the screen shows, so a screenshot says which build it is: short
 // enough to clear the notice and the recording bar on 4:3. TM_VERSION
 // stays numeric for Syringe.

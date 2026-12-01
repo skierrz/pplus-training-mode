@@ -382,14 +382,14 @@ namespace display {
     // side, or a colour overlay group set to Show Collision applying to it.
     static bool boxesFor(const Fighter* f, int who, bool cpu)
     {
-        return shows(who, cpu) || game::overlayShowsCollision(f);
+        return shows(who, cpu) || main::extraOverlayShowsCollision(f);
     }
 
     static bool anyCollisionOverlay(const game::FighterRef* refs, int n)
     {
         for (int i = 0; i < n; i++)
         {
-            if (game::overlayShowsCollision(refs[i].fighter) || game::overlayShowsCollision(refs[i].partner))
+            if (main::extraOverlayShowsCollision(refs[i].fighter) || main::extraOverlayShowsCollision(refs[i].partner))
             {
                 return true;
             }
