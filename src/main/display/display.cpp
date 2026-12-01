@@ -329,11 +329,11 @@ namespace display {
         memset(s_rt.pending, 0, sizeof(s_rt.pending));
     }
 
-    void systemPads(gfPadStatus* pads)
+    void systemPads(gfPadStatus* pads, bool allowSlowLatch)
     {
         DisplayRt& rt = s_rt;
         u16* rate = rateField();
-        bool slow = rate != NULL && *rate < kNormalRate;
+        bool slow = allowSlowLatch && rate != NULL && *rate < kNormalRate;
         for (int i = 0; i < kPads; i++)
         {
             if (!game::padConnectedInMatch(i, pads[i]))

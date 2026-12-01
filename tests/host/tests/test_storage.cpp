@@ -3644,3 +3644,89 @@ TEST(storage_fuzz, hostile_sd_fuzz_settings_bests_quick_and_recording)
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
 }
+
+TEST(storage_fuzz, recording_import_and_bests_valid_crc_hostile_payloads)
+{
+    struct Lcg {
+        u32 s;
+        u32 next()
+        {
+            s = s * 1664525u + 1013904223u;
+            return s;
+        }
+        void fill(u8* p, u32 n)
+        {
+            for (u32 i = 0; i < n; i++)
+            {
+                p[i] = static_cast<u8>(next() >> 24);
+            }
+        }
+    };
+    Lcg rng = {0x9E3779B9u};
+
+    // 1. Valid-CRC hostile .tmr files fed straight into the match-side importer
+    // (recordingAttach -> recordingUpdate -> applyImport -> recordingDetach).
+    static u8 tmr[1024];
+    for (int iter = 0; iter < 80; iter++)
+    {
+        u32 len = storage::kRecordingMinBytes + (rng.next() % (sizeof(tmr) - storage::kRecordingMinBytes));
+        rng.fill(tmr, len);
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(tmr);
+        memset(fh, 0, sizeof(storage::FileHeader));
+        fh->magic = storage::kRecordingMagic;
+        fh->format = storage::kRecordingFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = len;
+        fh->checksum = storage::checksum(tmr + storage::kChecksumFrom, len - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put("fuzz.tmr", tmr, len);
+        u8* blk = boot();
+        storage::Handoff* ho = storage::blockHandoff(blk);
+        memset(ho, 0, sizeof(*ho));
+        ho->magic = storage::kHandoffMagic;
+        memcpy(ho->name, "fuzz.tmr", 9);
+        ho->size = len;
+        storage::recordingAttach(blk);
+        for (int f = 0; f < 6; f++)
+        {
+            storage::recordingUpdate();
+        }
+        storage::recordingDetach();
+        storage::detach();
+        CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+    }
+
+    // 2. Valid-CRC hostile v1 and v2 bests-a.bin / bests-b.bin payloads (including
+    // overflowing slotCount * fighterCount and future format 99).
+    static u8 bf[4096];
+    for (int iter = 0; iter < 80; iter++)
+    {
+        u32 len = 40u + (rng.next() % (sizeof(bf) - 40u));
+        rng.fill(bf, len);
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(bf);
+        memset(fh, 0, sizeof(storage::FileHeader));
+        fh->magic = 0x544D4246u; // "TMBF"
+        fh->format = static_cast<u16>((iter % 3 == 0) ? 1u : ((iter % 3 == 1) ? 2u : 99u));
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = len;
+        fh->sequence = static_cast<u32>(iter + 1);
+        if ((iter & 7) == 0 && len >= 40u)
+        {
+            // Explicitly exercise huge slotCount / fighterCount overflow bounds.
+            u16* h16 = reinterpret_cast<u16*>(bf + sizeof(storage::FileHeader));
+            h16[0] = 0xFFFFu;
+            h16[2] = 0xFFFFu;
+        }
+        fh->checksum = storage::checksum(bf + storage::kChecksumFrom, len - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put("bests-a.bin", bf, len);
+        drills::Session sess;
+        memset(&sess, 0, sizeof(sess));
+        menu::bests::load(sess);
+        menu::bests::detach();
+        CHECK(sess.cardSlot <= 1);
+        CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+    }
+}

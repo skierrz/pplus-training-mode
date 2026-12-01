@@ -47,8 +47,9 @@ namespace display {
     void capturePads(const gfPadStatus* pads);
     // The system pads, once per main-loop pass, before the lab hides anything
     // (below the normal frame rate a press stays marked as pressed until a
-    // game step has run: display.cpp).
-    void systemPads(gfPadStatus* pads);
+    // game step has run, unless allowSlowLatch is false because the match is
+    // paused, in the Lab Menu, or exiting: display.cpp).
+    void systemPads(gfPadStatus* pads, bool allowSlowLatch = true);
 
     // Once per game step, before its tasks run (staling, speed, camera).
     void step(const game::MatchState& m, bool menuOpen);
