@@ -49,15 +49,8 @@ namespace game {
         u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
         if (isRam(padCfg))
         {
-            for (int p = 0; p < kReplayMaxPlayers; p++)
-            {
-                padCfg[kPadCfgPlayerPortsOff + p] = s_savedPlayerToPort[p];
-            }
-            s32* rev = reinterpret_cast<s32*>(padCfg + kPadCfgRevMapOff);
-            for (int port = 0; port < kReplayMaxPorts; port++)
-            {
-                rev[port] = s_savedPortToPlayer[port];
-            }
+            memcpy(padCfg + kPadCfgPlayerPortsOff, s_savedPlayerToPort, sizeof(s_savedPlayerToPort));
+            memcpy(padCfg + kPadCfgRevMapOff, s_savedPortToPlayer, sizeof(s_savedPortToPlayer));
         }
         s_padCfgSaved = false;
     }
@@ -153,27 +146,14 @@ namespace game {
         u8* padCfg = *reinterpret_cast<u8* const*>(addrs::dol::kIpPadConfigPtr);
         if (isRam(padCfg))
         {
-            s32* rev = reinterpret_cast<s32*>(padCfg + kPadCfgRevMapOff);
             if (!s_padCfgSaved)
             {
-                for (int p = 0; p < kReplayMaxPlayers; p++)
-                {
-                    s_savedPlayerToPort[p] = padCfg[kPadCfgPlayerPortsOff + p];
-                }
-                for (int port = 0; port < kReplayMaxPorts; port++)
-                {
-                    s_savedPortToPlayer[port] = rev[port];
-                }
+                memcpy(s_savedPlayerToPort, padCfg + kPadCfgPlayerPortsOff, sizeof(s_savedPlayerToPort));
+                memcpy(s_savedPortToPlayer, padCfg + kPadCfgRevMapOff, sizeof(s_savedPortToPlayer));
                 s_padCfgSaved = true;
             }
-            for (int p = 0; p < kReplayMaxPlayers; p++)
-            {
-                padCfg[kPadCfgPlayerPortsOff + p] = p2port[p];
-            }
-            for (int port = 0; port < kReplayMaxPorts; port++)
-            {
-                rev[port] = port2p[port];
-            }
+            memcpy(padCfg + kPadCfgPlayerPortsOff, p2port, sizeof(p2port));
+            memcpy(padCfg + kPadCfgRevMapOff, port2p, sizeof(port2p));
         }
 
         // 3. Rebind each fighter's 32-bit aiInput+0x08 (m_contNo), +0x28 (m_humanPadFlag),

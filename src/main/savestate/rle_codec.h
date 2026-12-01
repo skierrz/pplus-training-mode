@@ -65,15 +65,7 @@ namespace savestate {
             words--;
         }
         double* d64 = reinterpret_cast<double*>(dst);
-        u32 dwords = words >> 1;
-        for (; dwords >= 4u; dwords -= 4u, d64 += 4)
-        {
-            d64[0] = 0.0;
-            d64[1] = 0.0;
-            d64[2] = 0.0;
-            d64[3] = 0.0;
-        }
-        for (; dwords > 0u; dwords--)
+        for (u32 dwords = words >> 1; dwords > 0u; dwords--)
         {
             *d64++ = 0.0;
         }
@@ -446,27 +438,9 @@ namespace savestate {
                 }
                 else if (op == kRleOpConst)
                 {
-                    if (b != NULL)
+                    for (u32 j = 0u; j < n; j++)
                     {
-                        for (u32 j = 0u; j < n; j++)
-                        {
-                            d[j] = b[j] ^ val;
-                        }
-                    }
-                    else
-                    {
-                        u32 j = 0u;
-                        for (; j + 4u <= n; j += 4u)
-                        {
-                            d[j] = val;
-                            d[j + 1u] = val;
-                            d[j + 2u] = val;
-                            d[j + 3u] = val;
-                        }
-                        for (; j < n; j++)
-                        {
-                            d[j] = val;
-                        }
+                        d[j] = b != NULL ? (b[j] ^ val) : val;
                     }
                 }
                 else
@@ -474,15 +448,7 @@ namespace savestate {
                     const u32* s = src + inPos;
                     if (b != NULL)
                     {
-                        u32 j = 0u;
-                        for (; j + 4u <= n; j += 4u)
-                        {
-                            d[j] = b[j] ^ s[j];
-                            d[j + 1u] = b[j + 1u] ^ s[j + 1u];
-                            d[j + 2u] = b[j + 2u] ^ s[j + 2u];
-                            d[j + 3u] = b[j + 3u] ^ s[j + 3u];
-                        }
-                        for (; j < n; j++)
+                        for (u32 j = 0u; j < n; j++)
                         {
                             d[j] = b[j] ^ s[j];
                         }
