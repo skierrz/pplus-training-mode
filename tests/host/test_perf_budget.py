@@ -91,7 +91,7 @@ def main():
     ok, _, violations = PT.evaluate_budget(bad_irq)
     assert not ok and any(v["metric"] == "main.save_max_irq_off.worst_call_us" for v in violations), violations
 
-    # 6. Offline --check-json CLI path returns 0 on PASS and 1 on FAIL.
+    # 6. Offline --check-json CLI path returns 0 on PASS and 1 on FAIL (and works without positional rel).
     with tempfile.TemporaryDirectory() as td:
         p_ok = os.path.join(td, "ok.json")
         p_bad = os.path.join(td, "bad.json")
@@ -99,10 +99,35 @@ def main():
             json.dump(good, f)
         with open(p_bad, "w", encoding="utf-8") as f:
             json.dump(over_total, f)
-        assert PT.cmd_test_perf(["dummy.rel", "--check-json", p_ok]) == 0
+        assert PT.cmd_test_perf(["--check-json", p_ok]) == 0
         assert PT.cmd_test_perf(["dummy.rel", "--check-json", p_bad]) == 1
 
-    print("test_perf_budget: 6/6 PASS")
+    # 7. Missing budgeted sections and zero-call worst_call sections FAIL instead of false-passing.
+    missing_sec = {
+        "everything": make_scenario(
+            {"render": 400.0},
+            {"render3d": 100.0, "info_draw": 100.0},  # main.osd_draw omitted
+        ),
+    }
+    ok, _, violations = PT.evaluate_budget(missing_sec)
+    assert not ok and any(v["metric"] == "main.osd_draw.missing" for v in violations), violations
+
+    zero_call_irq = {
+        "savestate": {
+            "stub": {"frames": 600, "rows": {"render": make_row(100.0, 600)}},
+            "main": {
+                "frames": 600,
+                "rows": {
+                    "save_max_irq_off": {"calls": 0, "ticks": 0, "worst_call": 0, "worst_frame": 0},
+                    "load_max_irq_off": make_row(0.0, 600, worst_call_us=1500.0),
+                },
+            },
+        },
+    }
+    ok, _, violations = PT.evaluate_budget(zero_call_irq)
+    assert not ok and any(v["metric"] == "main.save_max_irq_off.zero_calls" for v in violations), violations
+
+    print("test_perf_budget: 7/7 PASS")
     return 0
 
 
