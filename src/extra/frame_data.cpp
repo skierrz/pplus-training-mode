@@ -540,7 +540,7 @@ namespace extra {
                     rec.openGroups = kOpenAll;
                 }
             }
-            else if (type == 1 && rec.openTime >= 0.0f)
+            else if ((type == 1 || type == 2) && rec.openTime >= 0.0f)
             {
                 rec.flags |= kFdReclose;
             }

@@ -74,6 +74,8 @@ namespace game {
         // Combo (as the defender).
         u8 comboHits;
         s8 comboAttacker;
+        s8 comboMoveSlot;
+        s32 comboEntryId;
         bool comboBroken;
         bool comboInGrab;
         s16 comboMoveStatus;
@@ -106,6 +108,8 @@ namespace game {
         w.airSince = w.airPeak = kNoFrame;
         w.dbSince = w.press = w.dashAttack = w.dodge = kNoFrame;
         w.comboAttacker = -1;
+        w.comboMoveSlot = -1;
+        w.comboEntryId = -1;
         w.comboBroken = true;
         w.comboMoveStatus = -1;
         w.comboMoveStart = kNoFrame;
@@ -190,6 +194,8 @@ namespace game {
             Watch& w = s_net->watch[i];
             w.comboHits = 0;
             w.comboAttacker = -1;
+            w.comboMoveSlot = -1;
+            w.comboEntryId = -1;
             w.comboBroken = true;
             w.comboMoveStatus = -1;
             w.comboMoveStart = kNoFrame;
@@ -237,7 +243,7 @@ namespace game {
     {
         return s == kStatusWalk || s == kStatusDash || s == kStatusTurnDash || s == kStatusJumpSquat
                || s == kStatusJumpAerial || s == kStatusFly || s == kStatusSquat || s == kStatusGuardOn
-               || s == kStatusGuardOff || (s >= kStatusEscape && s <= kStatusEscapeAir)
+               || s == kStatusGuardOff || s == kStatusPass || (s >= kStatusEscape && s <= kStatusEscapeAir)
                || (s >= kStatusAttack && s <= kStatusCatchDash) || (s >= kStatusSpecialN && s < kStatusFinal);
     }
 
@@ -264,7 +270,7 @@ namespace game {
     // Shielding after lag is excluded to avoid noise during defensive play.
     static bool lagAction(int s)
     {
-        return s != kStatusGuardOn && (actionStatus(s) || s == kStatusPass);
+        return s != kStatusGuardOn && actionStatus(s);
     }
 
     // One of 8 directions, or -1 inside the dead zone.
@@ -283,7 +289,10 @@ namespace game {
 
     static void actOutOf(Watch& w, const Tracked& t, int i, s32 f)
     {
-        bool hit = t.cur.hitstun > 0 || t.cur.hitlag > 0;
+        // Defender hit/stun only: attacker hitlag from connecting Getup Attack,
+        // Throw, or Frame-1 Shine must not suppress Act OoLag or Act OoS.
+        bool hit = t.cur.hitstun > 0 || t.cur.hitReceived != 0 || t.cur.shieldReceived != 0
+                   || t.cur.status == kStatusGuardDamage;
         // Out of shield.
         for (int k = 0; k < t.eventCount; k++)
         {
@@ -408,10 +417,10 @@ namespace game {
                 emit(kTechActOoHitstun, t, i, f - (w.hsStart != kNoFrame ? w.hsStart : f) + 1, 0, 0, 0, 0.0f);
                 w.hsArmed = false;
             }
-            else if ((s >= kStatusPassive && s <= kStatusPassiveCeil) || s == kStatusCliffCatchMove
-                     || s == kStatusCliffCatch)
+            else if ((s >= kStatusPassive && s <= kStatusPassiveCeil) || s == kStatusDown
+                     || s == kStatusCliffCatchMove || s == kStatusCliffCatch)
             {
-                // A tech or a ledge grab ends it.
+                // A tech, missed-tech knockdown, or ledge grab ends it.
                 w.hsArmed = false;
             }
         }
@@ -452,20 +461,25 @@ namespace game {
         if (!t.cur.airborne || t.cur.hitstun > 0)
         {
             w.fallStart = kNoFrame;
-            w.ffDone = !t.cur.airborne ? false : w.ffDone;
+            w.ffDone = false;
             st.canFastfall = false;
             return;
         }
         // The window first: a fastfall on its first frame is frame 1.
+        // Rising again (double jump, multi-jump Fly, wall jump, Up-B) opens a
+        // fresh fastfall window on the next descent.
         if (w.body.vy > 0.0f)
         {
             w.fallStart = kNoFrame;
+            w.ffDone = false;
         }
         else if (w.fallStart == kNoFrame && t.cur.hitlag == 0)
         {
             w.fallStart = f;
         }
-        if (w.body.fastfall && !w.prevBody.fastfall && !w.ffDone)
+        bool falling = s == kStatusJump || s == kStatusJumpAerial || s == kStatusFly || s == kStatusFall
+                       || s == kStatusFallAerial || s == kStatusFallSpecial || s == kStatusAttackAirFirst;
+        if (falling && w.body.fastfall && !w.prevBody.fastfall && !w.ffDone)
         {
             if (w.fallStart != kNoFrame)
             {
@@ -473,15 +487,17 @@ namespace game {
             }
             w.ffDone = true;
         }
-        bool falling = s == kStatusJump || s == kStatusJumpAerial || s == kStatusFly || s == kStatusFall
-                       || s == kStatusFallAerial || s == kStatusAttackAirFirst;
         st.canFastfall = falling && w.body.vy <= 0.0f && !w.body.fastfall && !w.ffDone && t.cur.hitlag == 0;
     }
 
-    // Exclude falls entered from jumps, aerials, airdodges, specials, or hitstun.
+    // Exclude falls entered from jumps, aerials, platform drops, airdodges,
+    // specials, or hitstun.
     static bool fallCounts(int prev)
     {
-        return prev != kStatusJump && prev != kStatusAttackAirFirst && prev != kStatusEscapeAir
+        return prev != kStatusJump && prev != kStatusJumpAerial && prev != kStatusFly
+               && prev != kStatusFallSpecial && prev != kStatusPass && prev != kStatusWallJump
+               && prev != kStatusTreadJump && prev != kStatusCliffJump2
+               && prev != kStatusAttackAirFirst && prev != kStatusEscapeAir
                && prev < kStatusSpecialN && (prev < kStatusDamage || prev > kStatusBind);
     }
 
@@ -495,6 +511,12 @@ namespace game {
         {
             const StatusEvent& e = t.events[k];
             int s = e.status;
+            // Platform/shield drop (Pass -> Fall) keeps the active kAirDrop window
+            // counting from the drop frame rather than resetting or overwriting it.
+            if ((s == kStatusFall || s == kStatusFallAerial) && e.prev == kStatusPass && w.airKind == kAirDrop)
+            {
+                continue;
+            }
             u8 kind = kAirNone;
             if (s == kStatusJump && e.prev == kStatusJumpSquat)
             {
@@ -518,7 +540,12 @@ namespace game {
             }
             else if (w.airKind != kAirNone && (s == kStatusAttackAirFirst || (s >= kStatusSpecialN && s < kStatusFinal)))
             {
-                emit(kTechActOoAirborne, t, i, f - w.airSince + 1, w.airKind | (s == kStatusAttackAirFirst ? 0 : kAirSpecial),
+                s32 af = f - w.airSince + 1;
+                if (af < 1)
+                {
+                    af = 1;
+                }
+                emit(kTechActOoAirborne, t, i, af, w.airKind | (s == kStatusAttackAirFirst ? 0 : kAirSpecial),
                      0, 0, 0.0f);
             }
             w.airKind = kind;
@@ -699,9 +726,66 @@ namespace game {
 
     static void clearComboMove(Watch& w)
     {
+        w.comboMoveSlot = -1;
         w.comboMoveStatus = -1;
         w.comboMoveStart = kNoFrame;
         w.comboMoveMotion = -1;
+    }
+
+    static int resolveComboSlot(int slot, s32 entryId)
+    {
+        if (tracked(slot) != NULL)
+        {
+            return slot;
+        }
+        if (entryId >= 0)
+        {
+            int fallback = -1;
+            for (int k = 0; k < kMaxTracked; k++)
+            {
+                const Tracked* c = tracked(k);
+                if (c != NULL && c->entryId == entryId)
+                {
+                    if (!c->partner)
+                    {
+                        return k;
+                    }
+                    fallback = k;
+                }
+            }
+            return fallback;
+        }
+        return -1;
+    }
+
+    static bool sameComboPlayer(int attacker, const Watch& w)
+    {
+        if (attacker == w.comboAttacker)
+        {
+            return true;
+        }
+        const Tracked* a = tracked(attacker);
+        return a != NULL && w.comboEntryId >= 0 && a->entryId == w.comboEntryId;
+    }
+
+    // Slide-off from grounded Damage (0x43) to DamageAir (0x44) emits a damage
+    // status change without a new hit; ignore if damage, hitlag, and hitstun
+    // did not increase.
+    static bool isPlatformSlideOff(const Watch& w, const Tracked& t)
+    {
+        if (t.eventCount <= 0 || w.damage > w.prevDamage || t.cur.hitlag > t.prev.hitlag
+            || t.cur.hitstun > t.prev.hitstun)
+        {
+            return false;
+        }
+        for (int k = 0; k < t.eventCount; k++)
+        {
+            if (t.events[k].status != kStatusDamage + 1 || t.events[k].prev != kStatusDamage)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     static void emitCombo(int attacker, u8 hits, float startDmg, float endDmg, int flag)
@@ -729,10 +813,11 @@ namespace game {
         bool vuln = !dead && (t.cur.hitstun > 0 || t.cur.hitlag > 0 || comboVulnerableStatus(t.cur.status));
         if (!w.comboBroken && (dead || (!vuln && t.cur.actionable != 0)))
         {
-            emitCombo(w.comboAttacker, w.comboHits, w.comboStart, w.damage, 1);
+            emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.damage, 1);
             w.comboBroken = true;
             w.comboHits = 0;
             w.comboAttacker = -1;
+            w.comboEntryId = -1;
             clearComboMove(w);
         }
         bool inGrab = comboGrabHoldStatus(t.cur.status);
@@ -749,29 +834,13 @@ namespace game {
             }
             return;
         }
-        // Slide-off from grounded Damage (0x43) to DamageAir (0x44) emits a
-        // damage status change without a new hit; ignore if damage, hitlag,
-        // and hitstun did not increase.
-        if (t.eventCount > 0 && w.damage <= w.prevDamage && t.cur.hitlag <= t.prev.hitlag
-            && t.cur.hitstun <= t.prev.hitstun)
+        if (isPlatformSlideOff(w, t))
         {
-            bool slideOffOnly = true;
-            for (int k = 0; k < t.eventCount; k++)
+            if (!inGrab && t.cur.status != 0x42)
             {
-                if (t.events[k].status != kStatusDamage + 1 || t.events[k].prev != kStatusDamage)
-                {
-                    slideOffOnly = false;
-                    break;
-                }
+                w.comboInGrab = false;
             }
-            if (slideOffOnly)
-            {
-                if (!inGrab && t.cur.status != 0x42)
-                {
-                    w.comboInGrab = false;
-                }
-                return;
-            }
+            return;
         }
         int attacker = t.lastReceived.other;
         const Tracked* a = tracked(attacker);
@@ -779,22 +848,31 @@ namespace game {
         // damage without incrementing the combo hit count.
         if (inGrab || (a != NULL && a->cur.status == 0x3A))
         {
-            if (!w.comboBroken && attacker == w.comboAttacker && w.damage > w.prevDamage)
+            if (!w.comboBroken && sameComboPlayer(attacker, w) && w.damage > w.prevDamage)
             {
                 emitCombo(attacker, w.comboHits, w.comboStart, w.damage, 0);
             }
             return;
         }
-        if (w.comboBroken || attacker != w.comboAttacker)
+        if (w.comboBroken || !sameComboPlayer(attacker, w))
         {
             if (!w.comboBroken)
             {
-                emitCombo(w.comboAttacker, w.comboHits, w.comboStart, w.prevDamage, 1);
+                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.prevDamage, 1);
             }
             w.comboHits = 0;
             w.comboStart = w.comboInGrab ? w.comboGrabStart : w.prevDamage;
             w.comboAttacker = static_cast<s8>(attacker);
+            w.comboEntryId = a != NULL ? a->entryId : -1;
             clearComboMove(w);
+        }
+        else if (a != NULL)
+        {
+            const Tracked* cur = tracked(w.comboAttacker);
+            if (cur == NULL || (cur->partner && !a->partner))
+            {
+                w.comboAttacker = static_cast<s8>(attacker);
+            }
         }
         w.comboInGrab = false;
         w.comboBroken = false;
@@ -802,8 +880,8 @@ namespace game {
         s32 aMotion = (dedupEligible && attacker >= 0 && attacker < kMaxTracked && s_net->watch[attacker].valid)
                           ? s_net->watch[attacker].body.motionKind
                           : -1;
-        bool sameMove = dedupEligible && a->cur.status == w.comboMoveStatus && a->statusStart == w.comboMoveStart
-                        && aMotion == w.comboMoveMotion;
+        bool sameMove = dedupEligible && attacker == w.comboMoveSlot && a->cur.status == w.comboMoveStatus
+                        && a->statusStart == w.comboMoveStart && aMotion == w.comboMoveMotion;
         // Brawl applies at most one hit per frame (soDamageModuleImpl::check
         // 0x80767CE0); count +1 per distinct move instance so multi-hit moves
         // and same-frame damage status chains never over-count.
@@ -815,6 +893,7 @@ namespace game {
             }
             if (dedupEligible)
             {
+                w.comboMoveSlot = static_cast<s8>(attacker);
                 w.comboMoveStatus = a->cur.status;
                 w.comboMoveStart = a->statusStart;
                 w.comboMoveMotion = aMotion;
@@ -890,7 +969,7 @@ namespace game {
 
     static void sdi(Watch& w, const Tracked& t, int i)
     {
-        if (t.cur.hitReceived && !t.cur.shieldReceived)
+        if (t.cur.hitReceived && !t.cur.shieldReceived && !isPlatformSlideOff(w, t))
         {
             w.sdiOn = true;
             w.sdiInputs = w.sdiShifts = 0;

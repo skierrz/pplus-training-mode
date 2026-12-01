@@ -1166,6 +1166,86 @@ TEST(timing_meter, platform_waveland_elevation_does_not_fire_red_wavedash_miss)
     CHECK_EQ(kTmColRed, st.view.fillColor);
 }
 
+TEST(timing_meter, jumpsquat_frame1_auto_lcancel_and_agt_not_miss)
+{
+    TimingSlotState st;
+    tmResetSlot(st);
+
+    // 1. JumpSquat frame-1 must count as 1/4 of the 0.62f pre-sweetspot zone (not 2/4).
+    TimingStepInput js1 = makeInput(10, game::kStatusJumpSquat, game::kStatusWait, kTmModeWavedash);
+    js1.jumpSquatLen = 4;
+    addEv(js1, game::kStatusJumpSquat, game::kStatusWait);
+    tmStepSlot(st, js1);
+    CHECK_EQ(1, static_cast<int>(st.wdSquatFrames));
+    CHECK_NEAR(0.155f, st.view.ratio, 0.01f);
+
+    TimingStepInput js2 = makeInput(11, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    js2.jumpSquatLen = 4;
+    tmStepSlot(st, js2);
+    CHECK_EQ(2, static_cast<int>(st.wdSquatFrames));
+    CHECK_NEAR(0.310f, st.view.ratio, 0.01f);
+
+    TimingStepInput js3 = makeInput(12, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    js3.jumpSquatLen = 4;
+    tmStepSlot(st, js3);
+    CHECK_EQ(3, static_cast<int>(st.wdSquatFrames));
+    CHECK_NEAR(0.465f, st.view.ratio, 0.01f);
+
+    TimingStepInput js4 = makeInput(13, game::kStatusJumpSquat, game::kStatusJumpSquat, kTmModeWavedash);
+    js4.jumpSquatLen = 4;
+    tmStepSlot(st, js4);
+    CHECK_EQ(4, static_cast<int>(st.wdSquatFrames));
+    CHECK_NEAR(0.620f, st.view.ratio, 0.01f);
+
+    // 2. Auto L-Cancel rule suppresses RED MISS when landing unpressed.
+    tmResetSlot(st);
+    TimingStepInput alc1 = makeInput(40, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    alc1.autoLCancel = 1;
+    addEv(alc1, game::kStatusAttackAir, game::kStatusFall, 0);
+    tmStepSlot(st, alc1);
+
+    TimingStepInput alc2 = makeInput(45, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    alc2.autoLCancel = 1;
+    addEv(alc2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
+    tmStepSlot(st, alc2);
+    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(0u, st.eventCount);
+
+    // Still shows Early amber if player actively pressed too early with ALC on.
+    tmResetSlot(st);
+    TimingStepInput alce1 = makeInput(60, game::kStatusAttackAir, game::kStatusFall, kTmModeLCancel);
+    alce1.autoLCancel = 1;
+    alce1.lCancelCounter = 7;
+    addEv(alce1, game::kStatusAttackAir, game::kStatusFall, 0);
+    tmStepSlot(st, alce1);
+
+    TimingStepInput alce2 = makeInput(69, game::kStatusLandingAttackAir, game::kStatusAttackAir, kTmModeLCancel);
+    alce2.autoLCancel = 1;
+    addEv(alce2, game::kStatusLandingAttackAir, game::kStatusAttackAir, -2);
+    tmStepSlot(st, alce2);
+    CHECK_EQ(static_cast<int>(kTmOutcomeEarly), static_cast<int>(st.lastOutcome));
+    CHECK_EQ(kTmColAmber, st.view.fillColor);
+
+    // 3. Aerial Glide Toss (EscapeAir -> ItemThrow) clears wdPhase without RED MISS.
+    tmResetSlot(st);
+    TimingStepInput agt1 = makeInput(100, game::kStatusJumpSquat, 0, kTmModeWavedash);
+    addEv(agt1, game::kStatusJumpSquat, 0);
+    tmStepSlot(st, agt1);
+
+    TimingStepInput agt2 = makeInput(104, game::kStatusEscapeAir, game::kStatusJumpSquat, kTmModeWavedash);
+    addEv(agt2, game::kStatusJump, game::kStatusJumpSquat);
+    addEv(agt2, game::kStatusEscapeAir, game::kStatusJump);
+    tmStepSlot(st, agt2);
+    CHECK_EQ(3, static_cast<int>(st.wdPhase));
+
+    TimingStepInput agt3 = makeInput(106, game::kStatusItemThrow, game::kStatusEscapeAir, kTmModeWavedash);
+    addEv(agt3, game::kStatusItemThrow, game::kStatusEscapeAir);
+    tmStepSlot(st, agt3);
+    CHECK_EQ(0, static_cast<int>(st.wdPhase));
+    CHECK_EQ(static_cast<int>(kTmPhaseHidden), static_cast<int>(st.view.phase));
+    CHECK_EQ(0u, st.eventCount);
+}
+
 TEST(timing_meter, osd_menu_row_and_description)
 {
     u8* block = host::fakes::block();

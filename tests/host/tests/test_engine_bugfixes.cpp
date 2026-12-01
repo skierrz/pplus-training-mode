@@ -164,6 +164,14 @@ namespace {
     struct EbSink {
         int oosCount;
         game::Technique lastOos;
+        int oolagCount;
+        game::Technique lastOolag;
+        int oohsCount;
+        game::Technique lastOohs;
+        int ffCount;
+        game::Technique lastFf;
+        int airCount;
+        game::Technique lastAir;
         int dbCount;
         game::Technique lastDb;
         int comboCount;
@@ -182,6 +190,26 @@ namespace {
         {
             s_ebSink.oosCount++;
             s_ebSink.lastOos = t;
+        }
+        else if (t.kind == game::kTechActOoLag)
+        {
+            s_ebSink.oolagCount++;
+            s_ebSink.lastOolag = t;
+        }
+        else if (t.kind == game::kTechActOoHitstun)
+        {
+            s_ebSink.oohsCount++;
+            s_ebSink.lastOohs = t;
+        }
+        else if (t.kind == game::kTechFastfall)
+        {
+            s_ebSink.ffCount++;
+            s_ebSink.lastFf = t;
+        }
+        else if (t.kind == game::kTechActOoAirborne)
+        {
+            s_ebSink.airCount++;
+            s_ebSink.lastAir = t;
         }
         else if (t.kind == game::kTechDashback)
         {
@@ -1006,4 +1034,277 @@ TEST(engine_bugfixes, advantage_blocks_frame1_direct_hit_latch_and_ignores_slide
     def.cur.hitstun = 17;
     def.cur.shieldReceived = 1;
     CHECK(!advantageIsSlideOff(def));
+}
+
+TEST(engine_bugfixes, act_out_of_shield_drop_attacker_hitlag_and_hitstun_knockdown)
+{
+    EbUnit p1, p2;
+    setupEbWorld(p1, p2);
+
+    // 1. Act OoS: platform shield drop (GuardDamage -> Guard -> Pass) emits Act OoS frame 2.
+    fireStatus(p1, game::kStatusGuard, game::kStatusGuardDamage);
+    stepEb();
+    fireStatus(p1, game::kStatusGuardDamage, game::kStatusGuard);
+    stepEb();
+    fireStatus(p1, game::kStatusGuard, game::kStatusPass, Situation_Air);
+    stepEb();
+    CHECK_EQ(1, s_ebSink.oosCount);
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastOos.frame));
+
+    // 2. Act OoS: frame-1 Shine connecting with attacker hitlag (no hitstun/hitReceived)
+    // must NOT suppress Act OoS.
+    fireStatus(p1, game::kStatusGuard, game::kStatusGuardDamage, Situation_Ground);
+    stepEb();
+    fireStatus(p1, game::kStatusGuardDamage, game::kStatusGuard, Situation_Ground);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 4; // attacker hitlag from connecting Shine
+    fireStatus(p1, game::kStatusGuard, game::kStatusSpecialLw, Situation_Ground);
+    stepEb();
+    CHECK_EQ(2, s_ebSink.oosCount);
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastOos.frame));
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    fireStatus(p1, game::kStatusSpecialLw, game::kStatusWait, Situation_Ground);
+    stepEb();
+
+    // 3. Act OoLag: Getup Attack connecting with attacker hitlag must NOT disarm lagArmed.
+    fireStatus(p1, game::kStatusDown, game::kStatusDownStandAttack, Situation_Ground);
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 5; // attacker hitlag during Getup Attack
+    stepEb();
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    fireStatus(p1, game::kStatusDownStandAttack, game::kStatusWait, Situation_Ground);
+    stepEb();
+    fireStatus(p1, game::kStatusWait, game::kStatusDash, Situation_Ground);
+    stepEb();
+    CHECK_EQ(1, s_ebSink.oolagCount);
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastOolag.frame));
+
+    // 4. Act OoHitstun: missed-tech knockdown (kStatusDown) disarms hsArmed so a later
+    // getup/action emits ZERO bogus Act OoHitstun.
+    p1.ff->hitstun = 10;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage + 2, Situation_Air);
+    stepEb();
+    p1.ff->hitstun = 0;
+    fireStatus(p1, game::kStatusDamage + 2, game::kStatusDown, Situation_Ground);
+    stepEb();
+    fireStatus(p1, game::kStatusDown, game::kStatusAttack, Situation_Ground);
+    stepEb();
+    CHECK_EQ(0, s_ebSink.oohsCount);
+
+    teardownEbWorld();
+}
+
+TEST(engine_bugfixes, fastfall_resets_after_rise_gates_status_and_handles_fall_special)
+{
+    EbUnit p1, p2;
+    setupEbWorld(p1, p2);
+
+    // 1. Jump -> rise -> descend -> fastfall #1 (frame 1) -> double jump rise ->
+    // descend -> fastfall #2 (frame 1): second fastfall MUST emit cleanly!
+    s_ebBody.y = 0.0f;
+    s_ebBody.fastfall = 0;
+    fireStatus(p1, game::kStatusJumpSquat, game::kStatusJump, Situation_Air);
+    stepEb();
+    s_ebBody.y = 4.0f; // rising (vy > 0)
+    stepEb();
+    s_ebBody.y = 3.0f; // peak/falling (vy <= 0)
+    s_ebBody.fastfall = 1;
+    stepEb();
+    CHECK_EQ(1, s_ebSink.ffCount);
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastFf.frame));
+
+    // Double jump rises again -> must clear ffDone!
+    s_ebBody.fastfall = 0;
+    s_ebBody.y = 7.0f;
+    fireStatus(p1, game::kStatusJump, game::kStatusJumpAerial, Situation_Air);
+    stepEb();
+    s_ebBody.y = 6.0f;
+    stepEb();
+    s_ebBody.y = 4.5f;
+    s_ebBody.fastfall = 1;
+    stepEb();
+    CHECK_EQ(2, s_ebSink.ffCount);
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastFf.frame));
+
+    // 2. Non-falling status (EscapeAir) with RA-Bit[2] set must NOT emit Fastfall
+    // and must NOT consume ffDone.
+    s_ebBody.fastfall = 0;
+    s_ebBody.y = 10.0f;
+    fireStatus(p1, game::kStatusJumpAerial, game::kStatusEscapeAir, Situation_Air);
+    stepEb();
+    s_ebBody.y = 9.0f;
+    s_ebBody.fastfall = 1;
+    stepEb();
+    CHECK_EQ(2, s_ebSink.ffCount);
+
+    // 3. FallSpecial (helpless fall after Up-B) sets canFastfall and emits Fastfall.
+    s_ebBody.fastfall = 0;
+    s_ebBody.y = 15.0f;
+    fireStatus(p1, game::kStatusEscapeAir, game::kStatusFallSpecial, Situation_Air);
+    stepEb();
+    s_ebBody.y = 14.0f;
+    stepEb();
+    const game::TechniqueState* st = game::eb_techniqueState(0);
+    REQUIRE(st != NULL);
+    CHECK(st->canFastfall);
+    s_ebBody.y = 12.0f;
+    s_ebBody.fastfall = 1;
+    stepEb();
+    CHECK_EQ(3, s_ebSink.ffCount);
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastFf.frame));
+
+    teardownEbWorld();
+}
+
+TEST(engine_bugfixes, airborne_pass_drop_fall_counts_and_same_frame_djc_clamp)
+{
+    EbUnit p1, p2;
+    setupEbWorld(p1, p2);
+
+    // 1. Platform drop Pass -> Fall keeps kAirDrop alive rather than overwriting or wiping.
+    s_ebBody.y = 20.0f;
+    fireStatus(p1, game::kStatusWait, game::kStatusPass, Situation_Air);
+    stepEb();
+    s_ebBody.y = 19.0f;
+    fireStatus(p1, game::kStatusPass, game::kStatusFall, Situation_Air);
+    stepEb();
+    s_ebBody.y = 18.0f;
+    fireStatus(p1, game::kStatusFall, game::kStatusAttackAirFirst, Situation_Air);
+    stepEb();
+    CHECK_EQ(1, s_ebSink.airCount);
+    CHECK_EQ(static_cast<int>(game::kAirDrop), static_cast<int>(s_ebSink.lastAir.flag));
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastAir.frame));
+
+    // 2. JumpAerial -> Fall does NOT arm kAirFall (fallCounts excludes JumpAerial/Fly/Pass).
+    fireStatus(p1, game::kStatusAttackAirFirst, game::kStatusWait, Situation_Ground);
+    stepEb();
+    s_ebBody.y = 5.0f;
+    fireStatus(p1, game::kStatusWait, game::kStatusJumpAerial, Situation_Air);
+    stepEb();
+    s_ebBody.y = 10.0f; // still rising
+    stepEb();
+    s_ebBody.y = 9.0f;  // peak -> wait past kPeakShown (5 frames)
+    for (int f = 0; f < 7; f++)
+    {
+        s_ebBody.y -= 1.0f;
+        stepEb();
+    }
+    fireStatus(p1, game::kStatusJumpAerial, game::kStatusFall, Situation_Air);
+    stepEb();
+    fireStatus(p1, game::kStatusFall, game::kStatusAttackAirFirst, Situation_Air);
+    stepEb();
+    CHECK_EQ(1, s_ebSink.airCount);
+
+    // 3. Same-frame DJC (JumpAerial -> AttackAir on the same frame) clamps to Frame 1, never 0.
+    fireStatus(p1, game::kStatusAttackAirFirst, game::kStatusWait, Situation_Ground);
+    stepEb();
+    s_ebBody.y = 5.0f;
+    fireStatus(p1, game::kStatusWait, game::kStatusJumpAerial, Situation_Air);
+    fireStatus(p1, game::kStatusJumpAerial, game::kStatusAttackAirFirst, Situation_Air);
+    stepEb();
+    CHECK_EQ(2, s_ebSink.airCount);
+    CHECK_EQ(static_cast<int>(game::kAirDoubleJump), static_cast<int>(s_ebSink.lastAir.flag));
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastAir.frame));
+
+    teardownEbWorld();
+}
+
+TEST(engine_bugfixes, combo_ice_climbers_shared_entry_dedup_slot_and_sdi_slideoff)
+{
+    EbUnit p1, p2;
+    setupEbWorld(p1, p2);
+
+    // Attach Nana as P1's partner (same entryId 0x10000, playerNo 0).
+    host::fakes::FakeFighter& nanaFf = host::fakes::addFighter();
+    EbUnit nana;
+    nana.ff = &nanaFf;
+    nana.fighter = nanaFf.fighter;
+    nana.fighter->m_taskId = 603;
+    nana.eventMod = host::mem::make<soEventManageModuleImpl>();
+    nana.eventMod->m_manageID = 12;
+    nanaFf.modules->m_eventManageModule = nana.eventMod;
+    nanaFf.modules->m_collisionAttackModule = host::mem::make<soCollisionAttackModuleImpl>();
+    nana.eventMgr = host::mem::make<soEventManager>();
+    nana.eventMgr->reset();
+    soEventSystem::getInstance()->registerManager(12, nana.eventMgr);
+    static_cast<soStatusEventObserver*>(nana.fighter)->m_unitID = 4;
+    static_cast<soStatusEventObserver*>(nana.fighter)->addObserver(12, -1);
+    static_cast<soAnimCmdEventObserver*>(static_cast<StageObject*>(nana.fighter))->m_unitID = 5;
+    static_cast<soAnimCmdEventObserver*>(static_cast<StageObject*>(nana.fighter))->addObserver(12, 0);
+    g_ftEntryManager->getEntity(0x10000)->m_subFighter = nana.fighter;
+
+    // Baseline frame so tracker discovers Nana and prevDamage[P2] starts at 0.
+    s_ebDamage[1] = 0.0f;
+    stepEb();
+
+    // 1. Both Popo and Nana start kStatusAttack on the SAME frame (same statusStart &
+    // motionKind). Nana lands Hit 1, then Popo lands Hit 2 on the next frame.
+    // comboMoveSlot prevents false move dedup and sameComboPlayer keeps the combo continuous!
+    fireStatus(p1, game::kStatusWait, game::kStatusAttack, Situation_Ground);
+    fireStatus(nana, game::kStatusWait, game::kStatusAttack, Situation_Ground);
+    nana.ff->modules->m_collisionAttackModule->m_isInflict = 1;
+    s_ebDamage[1] = 10.0f;
+    p2.ff->hitstun = 15;
+    p2.ff->stop->m_hitStopRealFrame = 4;
+    fireStatus(p2, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    CHECK_EQ(0, s_ebSink.comboCount);
+
+    nana.ff->modules->m_collisionAttackModule->m_isInflict = 0;
+    p1.ff->modules->m_collisionAttackModule->m_isInflict = 1;
+    s_ebDamage[1] = 21.0f;
+    p2.ff->hitstun = 16;
+    p2.ff->stop->m_hitStopRealFrame = 5;
+    fireStatus(p2, game::kStatusDamage, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    CHECK_EQ(1, s_ebSink.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_ebSink.lastCombo.player));
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastCombo.a));
+    CHECK_EQ(21, static_cast<int>(s_ebSink.lastCombo.b));
+    CHECK_EQ(0, static_cast<int>(s_ebSink.lastCombo.flag));
+
+    // 2. Nana leaves match mid-combo; when P2 recovers, combo break still emits for P1!
+    p1.ff->modules->m_collisionAttackModule->m_isInflict = 0;
+    g_ftEntryManager->getEntity(0x10000)->m_subFighter = NULL;
+    stepEb();
+    p2.ff->hitstun = 0;
+    p2.ff->stop->m_hitStopRealFrame = 0;
+    fireStatus(p2, game::kStatusDamage + 1, game::kStatusWait, Situation_Ground);
+    stepEb();
+    CHECK_EQ(2, s_ebSink.comboCount);
+    CHECK_EQ(0, static_cast<int>(s_ebSink.lastCombo.player));
+    CHECK_EQ(2, static_cast<int>(s_ebSink.lastCombo.a));
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastCombo.flag));
+
+    // 3. SDI: grounded Damage -> DamageAir slide-off with no new damage/hitlag/hitstun
+    // must NOT reset an active SDI window.
+    s_ebBody.x = 10.0f;
+    s_ebBody.y = 20.0f;
+    s_ebBody.stickX = 0.0f;
+    s_ebBody.stickY = 0.0f;
+    s_ebSdi = makeSdi(0.0f, 0.0f, 0.0f, 0.0f, 1, 254, 254, 254, 254);
+    p1.ff->hitstun = 14;
+    p1.ff->stop->m_hitStopRealFrame = 4;
+    fireStatus(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    stepEb();
+    // Frame hl=3: real SDI right shift (+6.0).
+    p1.ff->stop->m_hitStopRealFrame = 3;
+    s_ebBody.stickX = 1.0f;
+    s_ebBody.x += 6.0f;
+    s_ebSdi = makeSdi(0.0f, 0.0f, 0.0f, 0.0f, 1, 254, 254, 0, 254);
+    stepEb();
+    // Frame hl=2: slide-off Damage (0x43) -> DamageAir (0x44), no new damage/hitlag/hitstun.
+    p1.ff->hitstun = 13;
+    p1.ff->stop->m_hitStopRealFrame = 2;
+    s_ebSdi = makeSdi(0.0f, 0.0f, 0.0f, 0.0f, 0, 254, 254, 1, 254);
+    fireStatus(p1, game::kStatusDamage, game::kStatusDamage + 1, Situation_Air);
+    stepEb();
+    // Hitlag ends -> earlier 1/1 SDI shift MUST still be reported!
+    p1.ff->stop->m_hitStopRealFrame = 0;
+    stepEb();
+    CHECK_EQ(1, s_ebSink.sdiCount);
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.a));
+    CHECK_EQ(1, static_cast<int>(s_ebSink.lastSdi.b));
+
+    teardownEbWorld();
 }

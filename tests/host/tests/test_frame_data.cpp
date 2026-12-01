@@ -112,6 +112,13 @@ namespace extra {
         CHECK_EQ(12.0f, rec.openTime);
         CHECK_EQ(kFdValid | kFdReclose, rec.flags);
 
+        // 0x64/2 (unableCancelStatus) also recloses an open interrupt window.
+        host::Script reclose2;
+        reclose2.frame(12).cmd(kAllowInterrupt, 0).frame(20).cmd(kAllowInterrupt, 2).end();
+        rec = recordOf(reclose2);
+        CHECK_EQ(12.0f, rec.openTime);
+        CHECK_EQ(kFdValid | kFdReclose, rec.flags);
+
         // Disallowed before anything was allowed: nothing to flag.
         host::Script before;
         before.cmd(kAllowInterrupt, 1).frame(9).cmd(kAllowInterrupt, 0).end();

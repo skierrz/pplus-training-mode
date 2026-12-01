@@ -84,7 +84,8 @@ namespace extra {
         s16 actIn;         // extra::framesUntilActionable() (-1 if unknown, 0 actionable, >0 lag)
         s16 jumpSquatLen;  // fighter jumpsquat animation length (0 if unknown -> defaults to 4)
         s32 lCancelCounter; // LA-Basic[90] at frame end
-        u8 mode;           // main::TimingMeterMode
+        u8 autoLCancel;     // 1 when P+ Auto L-Cancel rule is enabled
+        u8 mode;            // main::TimingMeterMode
         u8 eventCount;
         TimingStatusEv events[kTmMaxEvents];
     };
@@ -275,7 +276,7 @@ namespace extra {
                         tmStartHold(st, kTmKindLCancel, kTmOutcomeEarly, static_cast<s16>(-early), 1.0f, kTmColAmber,
                                     kTmHoldFrames, 0);
                     }
-                    else
+                    else if (in.autoLCancel == 0)
                     {
                         tmStartHold(st, kTmKindLCancel, kTmOutcomeMiss, 0, 0.0f, kTmColRed, kTmHoldFrames, 0);
                     }
@@ -327,6 +328,7 @@ namespace extra {
 
         // ---- 2. Wavedash tracking (JumpSquat 0x0A -> Jump 0x0B -> EscapeAir 0x21 -> 0x19) ----
         bool wdJustTriggered = false;
+        bool wdEnteredSquat = false;
         if (wantWd && !abortState)
         {
             for (int k = 0; k < n; k++)
@@ -339,6 +341,7 @@ namespace extra {
                     st.wdSquatFrames = 1;
                     st.wdSquatLen = (in.jumpSquatLen >= 2 && in.jumpSquatLen <= 12) ? in.jumpSquatLen : 4;
                     st.wdDelay = 0;
+                    wdEnteredSquat = true;
                 }
                 else if (e.status == game::kStatusJump && e.prev == game::kStatusJumpSquat && st.wdPhase == 1)
                 {
@@ -380,9 +383,12 @@ namespace extra {
                 }
                 else if (e.prev == game::kStatusEscapeAir && st.wdPhase == 3 && e.status != game::kStatusLandingFallSpecial)
                 {
-                    tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
+                    if (e.status != game::kStatusItemThrow)
+                    {
+                        tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
+                        wdJustTriggered = true;
+                    }
                     st.wdPhase = 0;
-                    wdJustTriggered = true;
                 }
                 else if (st.wdPhase == 2 && e.status != game::kStatusJump && e.status != game::kStatusFall)
                 {
@@ -399,7 +405,7 @@ namespace extra {
             {
                 if (in.status == game::kStatusJumpSquat)
                 {
-                    if (st.wdSquatFrames < st.wdSquatLen)
+                    if (!wdEnteredSquat && st.wdSquatFrames < st.wdSquatLen)
                     {
                         st.wdSquatFrames++;
                     }
