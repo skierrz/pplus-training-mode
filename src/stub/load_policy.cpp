@@ -64,18 +64,33 @@ namespace policy {
             out[1].kind = iface::kKindExtra;
             out[1].heap = kExtraHeap;
             out[1].onlyIfEmpty = true;
-            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u || !game::isRam(g_GameGlobal)
-                || !game::isRam(g_GameGlobal->m_modeMelee))
+            if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
             {
                 return kPlanNone;
             }
             const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
             u32 gm = mode[kModeMeleeGameMode] >> 2;
+            const u8* block = dispatch::table().services.settings();
+            if (game::sequenceIs("sqReplay"))
+            {
+                ReplayGateInput rin;
+                rin.sceneIsMelee = true;
+                rin.isSqReplay = true;
+                rin.gameMode = static_cast<int>(gm);
+                rin.isNetplayGct = false;
+                rin.isNetplayVsync = false;
+                rin.replayOptInEnabled = replayTakeoverOptIn(block);
+                out[0].onlyIfEmpty = true;
+                return decideReplayLoad(rin);
+            }
+            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
+            {
+                return kPlanNone;
+            }
             if (gm == kTrainingGameMode)
             {
                 return kPlanMatchAndExtra;
             }
-            const u8* block = dispatch::table().services.settings();
             if (gm != kMeleeGameMode || !offlineVersusOptIn(block) || !game::sequenceIs("sqVsMelee"))
             {
                 return kPlanNone;

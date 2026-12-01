@@ -18,6 +18,7 @@
 #include "main/cpu/sdi_logic.h"
 #include "main/cpu/shield_timing_logic.h"
 #include "main/display/display.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/tech_frames.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
@@ -1610,7 +1611,8 @@ namespace cpu {
         {
             return;
         }
-        if (humanPlayer(who.playerNo))
+        bool replayLab = game::replayIsLabCpu(who.playerNo);
+        if (!replayLab && humanPlayer(who.playerNo))
         {
             if (s_moving && !controlled(who.slot))
             {
@@ -1625,7 +1627,7 @@ namespace cpu {
             }
             return;
         }
-        if (s_brains == NULL || !labControl(who) || !who.cpu)
+        if (s_brains == NULL || (!replayLab && (!labControl(who) || !who.cpu)))
         {
             return;
         }

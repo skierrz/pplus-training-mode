@@ -1329,53 +1329,43 @@ namespace savestate {
     // restoration, and FighterTechqniq (0x1F) stays dedicated to Recording.
     static bool candidateHeapSpec(u32 idx, u8& heapId, bool& exclusive, u8& exclSlot, u32& outSize)
     {
-        game::HeapUsage u;
-        exclusive = true;
+        struct Spec {
+            u8 heapId;
+            u8 exclusive;
+            u32 minLargest;
+            u32 reserve;
+            u32 minOut;
+        };
+        static const Spec kSpecs[4] = {
+            {static_cast<u8>(Heaps::Fighter4Resource),  1, 0x100000u, 0x40u,         0x100000u},
+            {static_cast<u8>(Heaps::Fighter3Resource),  1, 0x100000u, 0x40u,         0x100000u},
+            {static_cast<u8>(Heaps::ItemExtraResource), 1, 0x20000u,  0x40u,         0x10000u},
+            {static_cast<u8>(kHeapStockResource),       0, kStockReserve + 0x8000u, kStockReserve, 0x8000u}
+        };
         exclSlot = kNoExclSlot;
         outSize = 0;
-        switch (idx)
+        if (idx >= 4u)
         {
-        case 0:
-            heapId = static_cast<u8>(Heaps::Fighter4Resource);
-            if (!game::heapUsage(heapId, u) || u.allocated != 0 || u.largest < 0x100000u)
-            {
-                return false;
-            }
-            outSize = (u.largest - 0x40u) & ~0x1Fu;
-            return outSize >= 0x100000u;
-        case 1:
-            heapId = static_cast<u8>(Heaps::Fighter3Resource);
-            if (!game::heapUsage(heapId, u) || u.allocated != 0 || u.largest < 0x100000u)
-            {
-                return false;
-            }
-            outSize = (u.largest - 0x40u) & ~0x1Fu;
-            return outSize >= 0x100000u;
-        case 2:
-            heapId = static_cast<u8>(Heaps::ItemExtraResource);
-            if (!game::heapUsage(heapId, u) || u.allocated != 0 || u.largest < 0x20000u)
-            {
-                return false;
-            }
-            outSize = (u.largest - 0x40u) & ~0x1Fu;
-            return outSize >= 0x10000u;
-        case 3:
-            heapId = static_cast<u8>(kHeapStockResource);
-            exclusive = false;
+            return false;
+        }
+        const Spec& sp = kSpecs[idx];
+        heapId = sp.heapId;
+        exclusive = sp.exclusive != 0;
+        if (!exclusive)
+        {
             if (poolOf(heapId) == 0 || g_HeapInfos[heapId].m_name == NULL
                 || fnv1aStr(g_HeapInfos[heapId].m_name) != kStockResourceHash)
             {
                 return false;
             }
-            if (!game::heapUsage(heapId, u) || u.largest < kStockReserve + 0x8000u)
-            {
-                return false;
-            }
-            outSize = (u.largest - kStockReserve) & ~0x1Fu;
-            return outSize >= 0x8000u;
-        default:
+        }
+        game::HeapUsage u;
+        if (!game::heapUsage(heapId, u) || (exclusive && u.allocated != 0) || u.largest < sp.minLargest)
+        {
             return false;
         }
+        outSize = (u.largest - sp.reserve) & ~0x1Fu;
+        return outSize >= sp.minOut;
     }
 
     static bool hasChunkHeap(u8 heapId)
@@ -2625,9 +2615,7 @@ namespace savestate {
     {
         if (!game::code_probe::hasSavestatePrereqs())
         {
-            TM_LOG("savestate: P+ codeset signatures missing (fpc/rsbe=%d ais=%d triss=%d); savestates off\n",
-                   game::code_probe::hasFpcRsbe() ? 1 : 0, game::code_probe::hasAis() ? 1 : 0,
-                   game::code_probe::hasTriss() ? 1 : 0);
+            TM_LOG("savestate: P+ codeset signatures missing; savestates off\n");
             return false;
         }
         for (u32 r = 0; r < kRuleCount; r++)
