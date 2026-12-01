@@ -195,7 +195,12 @@ namespace game {
         kGroupAirTreadJump = 0x10,
         kGroupAirWallJump = 0x11,
         kGroupAirJumpAerial = 0x12,
-        kGroupCount = 0x13
+        kGroupCount = 0x13,
+        // Interrupt groups that let the fighter start an action, per situation.
+        kGroundActionGroups = (1 << kGroupGroundSpecial) | (1 << kGroupGroundCatch) | (1 << kGroupGroundAttack)
+                              | (1 << kGroupGroundEscape) | (1 << kGroupGroundGuard) | (1 << kGroupGroundJump),
+        kAirActionGroups = (1 << kGroupAirSpecial) | (1 << kGroupAirEscape) | (1 << kGroupAirAttack)
+                           | (1 << kGroupAirJumpAerial)
     };
 }
 }

@@ -134,11 +134,8 @@ namespace game {
         kCmdDisableGroup = 11,
         kCmdGroupCancel = 0x64,
         kCmdEnableCancel = 0,
-        // Groups that start an action, per situation.
-        kGroundActionGroups = (1 << kGroupGroundSpecial) | (1 << kGroupGroundCatch) | (1 << kGroupGroundAttack)
-                              | (1 << kGroupGroundEscape) | (1 << kGroupGroundGuard) | (1 << kGroupGroundJump),
-        kAirActionGroups = (1 << kGroupAirSpecial) | (1 << kGroupAirEscape) | (1 << kGroupAirAttack)
-                           | (1 << kGroupAirJumpAerial)
+        kCmdDisableCancel = 1,
+        kCmdUnableCancel = 2
     };
 
 #ifdef __MWERKS__
@@ -256,9 +253,19 @@ namespace game {
             return false;
         }
         s->animEvents++;
-        if (static_cast<u8>(cmd->group) == kCmdGroupCancel && cmd->type == kCmdEnableCancel)
+        // Match ftCancelModuleImpl::notifyEventAnimCmd (0x8084B834): type 0
+        // enables cancel, type 1 (0x8084BA64) and type 2 (0x8084BAF0 ->
+        // unableCancelStatus 0x8084BD74) clear it.
+        if (static_cast<u8>(cmd->group) == kCmdGroupCancel)
         {
-            s->cancelOpen = true;
+            if (cmd->type == kCmdEnableCancel)
+            {
+                s->cancelOpen = true;
+            }
+            else if (cmd->type == kCmdDisableCancel || cmd->type == kCmdUnableCancel)
+            {
+                s->cancelOpen = false;
+            }
         }
         return false;
     }

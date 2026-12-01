@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 
 // Colour overlays (HMN / CPU Color Overlays) and fighter hiding (the overlays'
@@ -81,6 +82,23 @@ namespace game {
     inline bool overlaySoundDue(int before, int group, const u8* groups)
     {
         return group >= 0 && group != before && groups[group] == kOverlaySound;
+    }
+
+    // Whether an attack or special is in its end-of-frame IASA window (an
+    // action interrupt group is enabled or Allow Interrupt is active, outside
+    // hitlag and hitstun). Does not use FighterFrame::actionable, which also
+    // fires on frame 1 of an attack entered from an actionable state.
+    inline bool overlayIasaActive(const FighterFrame& f)
+    {
+        int s = f.status;
+        bool attack = (s >= kStatusAttack && s <= kStatusAttackAirFirst)
+                      || (s >= kStatusSpecialN && s < kStatusFinal);
+        if (!attack || f.hitlag > 0 || f.hitstun > 0)
+        {
+            return false;
+        }
+        u32 actionGroups = f.airborne ? kAirActionGroups : kGroundActionGroups;
+        return (f.groups & actionGroups) != 0 || f.cancel != 0;
     }
 
     void overlaysAttach();

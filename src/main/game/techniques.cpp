@@ -24,9 +24,7 @@ namespace game {
         kGiveUp = 60,        // frames an Act Oo* timing waits for the action
         kActOoLagShown = 15, // 0.25 s cap for reporting post-lag actions
         kFallShown = 10,     // Act OoAirborne: frames into a fall
-        kPeakShown = 5,      // and frames past a jump's peak
-        kGroundActionGroups = (1 << kGroupGroundSpecial) | (1 << kGroupGroundCatch) | (1 << kGroupGroundAttack)
-                              | (1 << kGroupGroundEscape) | (1 << kGroupGroundGuard) | (1 << kGroupGroundJump)
+        kPeakShown = 5       // and frames past a jump's peak
     };
 
     struct Watch {
