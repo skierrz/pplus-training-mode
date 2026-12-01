@@ -20,6 +20,7 @@
 #include "main/extra.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/math_util.h"
 
@@ -32,7 +33,7 @@ namespace extra {
             kMaxMovingGrounds = 8,
             // g_grCollisionList (0x8049E57C, sora_melee grCollision update 0x8011269C):
             // +0 count, +4 sentinel LinkListNode; node is at grCollision + 0x30 (48).
-            kGrCollisionListAddr = 0x8049E57C,
+            kGrCollisionListAddr = addrs::dol::kGrCollisionList,
             kGrCollisionNodeOffset = 0x30,
             // g_ecMgr (0x805A0148), ecMgr::endEffect(u32) (0x80060C54), and
             // cmRemoveQuake(int) (0x8009DD40, RSBE01.lst).

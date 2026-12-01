@@ -22,6 +22,7 @@
 #include "main/ui/lab_menu.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 // OSTicksToCalendarTime: RSBE01 rev 2 symbol 0x801E1D80 (link/EXTRA.lst).
@@ -62,7 +63,7 @@ namespace storage {
     // Project+'s matched alternate-stage button word (StageFiles.asm:761-763
     // copies the matched ASL entry from 0x800B9EA2 into 0x8053EFBA at stage
     // load and zeroes 0x800B9EA2).
-    static const volatile u16* const kAltStageButtons = reinterpret_cast<const volatile u16*>(0x8053EFBA);
+    static const volatile u16* const kAltStageButtons = reinterpret_cast<const volatile u16*>(addrs::pplus::kMatchedAltStage);
 
     enum Phase { kIdle, kExportFolder, kExportWrite, kImportWait, kImportRead };
     // Rendered frames an import has waited for its two buffers (the game

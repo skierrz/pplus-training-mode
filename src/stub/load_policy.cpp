@@ -4,6 +4,7 @@
 #include <gm/gm_global.h>
 
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/scene.h"
 #include "shared/interface.h"
 #include "stub/dispatch.h"
@@ -32,10 +33,10 @@ namespace policy {
     //      +0x16:       m_meleeInitData.m_itemFrequency (0 = Frequency_None)
     //      +0x37 bit 1: m_meleeInitData.m_itSwitch.m_item.m_assistTrophy
     enum {
-        kMultiGctPtr = 0x80550000,
-        kNetplayVsyncAddr = 0x80023B88,
+        kMultiGctPtr = addrs::pplus::kMultiGctFilenamePtr,
+        kNetplayVsyncAddr = addrs::pplus::kNetplayVsyncAddr,
         kNetplayVsyncNop = 0x60000000,
-        kReplayFlagAddr = 0x805BBFC0,
+        kReplayFlagAddr = addrs::pplus::kReplayModeAddr,
         kModeMeleeGameMode = 0x8,
         kItemFrequencyOffset = 0x16,
         kItemSwitchLowByte = 0x37,

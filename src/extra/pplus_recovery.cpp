@@ -17,6 +17,7 @@
 #include "main/settings.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -40,7 +41,7 @@ namespace extra {
         kTaskAlive = 0x40000000,
         kStageObjVptr = 0x3C,
         kSlotProcessAnim = 0x10,
-        kStageObjProcessAnim = 0x8070F444,
+        kStageObjProcessAnim = addrs::rel::kStageObjectProcessAnim,
         kMaxWeaponWalk = 96,
         kCliffFirst = 0x73,
         kCliffLast = 0x7B

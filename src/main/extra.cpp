@@ -5,6 +5,7 @@
 
 #include "main/savestate/snapshot.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/perf.h"
 
@@ -28,7 +29,7 @@ namespace main {
             savestate::setOwnExclusionAt(1, 0, 0);
             return;
         }
-        OSModuleInfo* const* head = reinterpret_cast<OSModuleInfo* const*>(0x800030C8);
+        OSModuleInfo* const* head = reinterpret_cast<OSModuleInfo* const*>(addrs::os::kModuleHead);
         OSModuleInfo* m = *head;
         for (u32 count = 0; game::isRam(m) && count < 64; count++)
         {
