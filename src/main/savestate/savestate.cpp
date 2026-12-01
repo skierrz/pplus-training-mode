@@ -275,6 +275,22 @@ namespace savestate {
         return false;
     }
 
+    static bool soundThreadBusy()
+    {
+#ifdef __MWERKS__
+        typedef u32 (*SndIdleFn)(void*);
+        static const SndIdleFn kSndThreadIdle = reinterpret_cast<SndIdleFn>(0x80073D00);
+        void* sys = *reinterpret_cast<void* const*>(0x805A01D0);
+        if (!game::isRam(sys) || !game::isRam(reinterpret_cast<void*>(game::wordAt(sys, 0xB98))))
+        {
+            return false;
+        }
+        return kSndThreadIdle(sys) == 0u;
+#else
+        return false;
+#endif
+    }
+
     // NULL if a save or load may run now, else why not.
     static const char* blocked(const game::MatchState& m)
     {
@@ -308,7 +324,7 @@ namespace savestate {
                 return "transformation or Final Smash";
             }
         }
-        if (loadingFiles())
+        if (loadingFiles() || soundThreadBusy())
         {
             return "files loading";
         }
