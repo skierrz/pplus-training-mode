@@ -343,9 +343,8 @@ KINDS = {0x00: ("MARIO", "Mario"), 0x01: ("DONKEY", "Donkey Kong"), 0x02: ("LINK
          0x22: ("IKE", "Ike"), 0x23: ("ROBOT", "R.O.B."), 0x25: ("PURIN", "Jigglypuff"), 0x26: ("MEWTWO", "Mewtwo"),
          0x27: ("ROY", "Roy"), 0x29: ("TOONLINK", "Toon Link"), 0x2C: ("WOLF", "Wolf"),
          0x2D: ("KNUCKLES", "Knuckles"), 0x2E: ("SNAKE", "Snake"), 0x2F: ("SONIC", "Sonic"),
-         0x30: ("GKOOPA", "Giga Bowser")}
-OTHER = {0x1C: "Pokemon Trainer", 0x24: "(none)", 0x28: "Dr. Mario", 0x2A: "(none)", 0x2B: "(none)",
-         0x31: "Wario-Man"}
+         0x30: ("GKOOPA", "Giga Bowser"), 0x31: ("WARIO", "Wario-Man")}
+OTHER = {0x1C: "Pokemon Trainer", 0x24: "(none)", 0x28: "Dr. Mario", 0x2A: "(none)", 0x2B: "(none)"}
 TABLE_SIZE = 0x32
 
 

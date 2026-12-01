@@ -436,6 +436,18 @@ TEST(reversals_tech, tech_tracker_detectors_cover_verified_pplus_families)
     CHECK(stepFighterTech(g2, w, st, label));
     CHECK_EQ(1u, st.successes);
     CHECK(label != NULL && strcmp(label, "Float Aerial") == 0);
+
+    // 12. Lucario (0x21) ASC: SpecialNHold (0x117) -> SpecialNCancel (0x11E)
+    techWatchReset(w);
+    techSlotStatsReset(st);
+    TechFrameInput lu1 = makeTt(120, 0x21, kTtStLucarioCharge, -1, 0);
+    addTtEv(lu1, kTtStLucarioCharge, game::kStatusSpecialN);
+    CHECK(!stepFighterTech(lu1, w, st, label));
+    TechFrameInput lu2 = makeTt(121, 0x21, kTtStLucarioAscCancel, -1, 0);
+    addTtEv(lu2, kTtStLucarioAscCancel, kTtStLucarioCharge);
+    CHECK(stepFighterTech(lu2, w, st, label));
+    CHECK_EQ(1u, st.successes);
+    CHECK(label != NULL && strcmp(label, "ASC") == 0);
 }
 
 // ---- SD Backward-Compatible Migration & Menu Layout ------------------------
