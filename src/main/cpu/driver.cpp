@@ -5,6 +5,7 @@
 #include "main/cpu/nana_throw_core.h"
 #include "main/cpu/view.h"
 #include "main/game/fighters.h"
+#include "main/savestate/snapshot.h"
 #include "main/settings.h"
 #include "shared/game/heap.h"
 #include "shared/log.h"
@@ -28,7 +29,7 @@ namespace cpu {
 
     struct DriverNet {
         Slot slots[kMaxSlots];
-        Slot saved[2][kMaxSlots];
+        Slot saved[savestate::kSlotCount][kMaxSlots];
         Claimer claim[2];
         u32 takes;
         u32 releases;
@@ -334,17 +335,17 @@ namespace cpu {
 
     void driverSaved(int which)
     {
-        if (s_net != NULL)
+        if (s_net != NULL && which >= 0 && which < savestate::kSlotCount)
         {
-            memcpy(s_net->saved[which & 1], s_net->slots, sizeof(s_net->slots));
+            memcpy(s_net->saved[which], s_net->slots, sizeof(s_net->slots));
         }
     }
 
     void driverLoaded(int which)
     {
-        if (s_net != NULL)
+        if (s_net != NULL && which >= 0 && which < savestate::kSlotCount)
         {
-            memcpy(s_net->slots, s_net->saved[which & 1], sizeof(s_net->slots));
+            memcpy(s_net->slots, s_net->saved[which], sizeof(s_net->slots));
         }
     }
 
@@ -366,8 +367,10 @@ namespace cpu {
         {
             net.slots[i].who.entryId = -1;
         }
-        driverSaved(0);
-        driverSaved(1);
+        for (int s = 0; s < savestate::kSlotCount; s++)
+        {
+            driverSaved(s);
+        }
         net.claim[0] = first;
         net.claim[1] = second;
         net.keepAi = -1;
