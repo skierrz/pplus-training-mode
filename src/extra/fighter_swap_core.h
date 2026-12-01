@@ -224,6 +224,44 @@ namespace extra {
         return costumeIdx > hi ? hi : costumeIdx;
     }
 
+    // Inactive cast-restriction predicate seam for curated modes (NULL = allow all).
+    typedef bool (*FighterSwapAllowFn)(int slot, u8 gmKind);
+
+    inline bool fighterSwapTargetAllowed(FighterSwapAllowFn filter, int slot, u8 gmKind)
+    {
+        return filter == NULL || filter(slot, gmKind);
+    }
+
+    // Steps through the 45-entry roster starting from `startIdx` by `delta`
+    // (+1/-1) to the next fighter satisfying `filter` for `slot`. Returns
+    // `startIdx` unchanged if `filter` rejects every entry (fail-safe).
+    inline int fighterSwapStepAllowedRosterIndex(FighterSwapAllowFn filter, int slot, int startIdx, int delta)
+    {
+        if (startIdx < 0 || startIdx >= kFighterSwapCount)
+        {
+            startIdx = 0;
+        }
+        int step = delta < 0 ? -1 : 1;
+        const FighterSwapEntry* roster = fighterSwapRoster();
+        if (roster == NULL)
+        {
+            return startIdx;
+        }
+        for (int n = 1; n <= kFighterSwapCount; n++)
+        {
+            int idx = (startIdx + step * n) % kFighterSwapCount;
+            if (idx < 0)
+            {
+                idx += kFighterSwapCount;
+            }
+            if (fighterSwapTargetAllowed(filter, slot, roster[idx].gmKind))
+            {
+                return idx;
+            }
+        }
+        return startIdx;
+    }
+
     // Maps a live (colorFileNo, colorNo) pair back to its 0-based costume index
     // in `fileNos[0..numColors-1]`. Checks colorNo first (exact match when the
     // table has duplicate file numbers), then scans fileNos, else returns 0.

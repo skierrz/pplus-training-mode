@@ -274,6 +274,24 @@ namespace ui {
         s_scratch[kShowInactiveScratchOffset] = 0;
     }
 
+    static bool hiddenByScope(int pageId, const Option& o)
+    {
+        if (s_scope == NULL)
+        {
+            return false;
+        }
+        if (o.kind == kKindMenu && o.max >= 0 && o.max < 64)
+        {
+            u32 pg = static_cast<u32>(o.max);
+            u32 mask = pg < 32u ? s_scope->hiddenPagesLo : s_scope->hiddenPagesHi;
+            if ((mask & (1u << (pg & 31u))) != 0u)
+            {
+                return true;
+            }
+        }
+        return s_scope->hideOption != NULL && s_scope->hideOption(static_cast<u8>(pageId), o);
+    }
+
 #pragma dont_inline on
     bool defaultOption(const MenuDef& def, const Option& o)
     {
@@ -285,7 +303,7 @@ namespace ui {
         return true;
     }
 
-    static void defaultInPages(const MenuDef& def, int pg, int endPg, u32 start, u32 end)
+    static void defaultInPages(const MenuDef& def, int pg, int endPg, u32 start, u32 end, bool respectScope)
     {
         for (; pg < endPg; pg++)
         {
@@ -293,6 +311,10 @@ namespace ui {
             for (int i = 0; i < p.count; i++)
             {
                 const Option& o = p.options[i];
+                if (respectScope && hiddenByScope(pg, o))
+                {
+                    continue;
+                }
                 u32 off = o.offset;
                 u32 width = (o.flags & kFlagHalf) ? 2u : 1u;
                 if (off >= start && off + width <= end)
@@ -310,13 +332,13 @@ namespace ui {
         {
             return false;
         }
-        defaultInPages(def, pageId, pageId + 1, 0, 0x20000u);
+        defaultInPages(def, pageId, pageId + 1, 0, 0x20000u, true);
         return true;
     }
 
     void defaultRange(const MenuDef& def, u16 offset, u16 size)
     {
-        defaultInPages(def, 0, def.pageCount, offset, static_cast<u32>(offset) + size);
+        defaultInPages(def, 0, def.pageCount, offset, static_cast<u32>(offset) + size, false);
     }
 
 #ifdef __MWERKS__
@@ -354,21 +376,9 @@ namespace ui {
         {
             return true;
         }
-        if (s_scope != NULL)
+        if (hiddenByScope(s_pageId, o))
         {
-            if (o.kind == kKindMenu && o.max >= 0 && o.max < 64)
-            {
-                u32 pg = static_cast<u32>(o.max);
-                u32 mask = pg < 32u ? s_scope->hiddenPagesLo : s_scope->hiddenPagesHi;
-                if ((mask & (1u << (pg & 31u))) != 0u)
-                {
-                    return true;
-                }
-            }
-            if (s_scope->hideOption != NULL && s_scope->hideOption(s_pageId, o))
-            {
-                return true;
-            }
+            return true;
         }
         return !s_allowShowInactive && (o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled();
     }
@@ -703,7 +713,7 @@ namespace ui {
                     break;
                 }
             }
-            else if (resettableOption(o))
+            else if (!hiddenByScope(pageId, o) && resettableOption(o))
             {
                 found = true;
                 break;
