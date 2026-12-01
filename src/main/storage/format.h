@@ -15,6 +15,9 @@ namespace storage {
         kSettingsFormat = 1,
         kRecordingMagic = 0x544D5246, // "TMRF"
         kRecordingFormat = 1,
+        kRecordingFormatV2 = 2,
+        kRecordingFormatMax = 2,
+        kSlotSideRle = 0x80,
         kChecksumFrom = 16,
         kMaxAreas = 31, // ids 1..31 (matches u32 areaBit mask)
         // The largest settings file read or written, and the size of the
@@ -73,7 +76,9 @@ namespace storage {
         u8 hmnSelect[2];
         u8 cpuSelect[2];
         u8 hazardOff;   // P+ m_isHazardOff (0 hazards ON, 1 hazards OFF)
-        u8 reserved[3];
+        u8 hmnSlotsHi;  // bits 0-3: slots 9-12 holding inputs (0 in v1)
+        u8 cpuSlotsHi;  // bits 0-3: slots 9-12 holding inputs (0 in v1)
+        u8 reserved[1];
     };
 
     // Then: RecordingHead, its area table and areas, two Placements (HMN,
@@ -94,15 +99,24 @@ namespace storage {
     };
 
     struct SlotHead {
-        u8 side;  // 0 HMN, 1 CPU
-        u8 index; // 0-5
+        u8 side;  // 0 HMN, 1 CPU (bit 7 = kSlotSideRle in v2 for RLE frame payload)
+        u8 index; // 0-5 (v1) or 0-11 (v2)
         u16 start; // record::Slot's start and end (frames since the start state)
         u16 end;
         u16 count[4]; // used entries of each float table (stick x, y, C-stick x, y)
         u16 lrCount;  // used (L, R) pairs
         u32 lossy;
         // Then count[k] float words per table, lrCount pairs of float words,
-        // and (end - start) 8-byte frames.
+        // and either (end - start) 8-byte raw frames or (when side & kSlotSideRle
+        // in v2) u32 runCount followed by runCount RleFrameRun entries padded to 4 B.
+    };
+
+    struct RleFrameRun {
+        u16 runLen;   // >= 1
+        u16 buttons;
+        u8 x, y, cx, cy;
+        u8 lr;
+        u8 press;
     };
 
     TM_STATIC_ASSERT(sizeof(FileHeader) == 32, tm_file_header_size);
@@ -112,6 +126,7 @@ namespace storage {
     TM_STATIC_ASSERT(sizeof(RecordingHead) == 8, tm_recording_head_size);
     TM_STATIC_ASSERT(sizeof(Placement) == 32, tm_placement_size);
     TM_STATIC_ASSERT(sizeof(SlotHead) == 20, tm_slot_head_size);
+    TM_STATIC_ASSERT(sizeof(RleFrameRun) == 10, tm_rle_frame_run_size);
 
     enum {
         kRecordingListBytes = sizeof(FileHeader) + sizeof(RecordingInfo), // what the browser reads
@@ -124,6 +139,11 @@ namespace storage {
     // Checks the header of a file of `magic` read whole (`bytes` read):
     // kOk, kNewer, kOlder, kCorrupt.
     int checkHeader(const void* file, u32 bytes, u32 magic, u16 format, bool whole);
+
+    inline u16 recordingSlotMask(u8 lo, u8 hi)
+    {
+        return static_cast<u16>(lo) | static_cast<u16>(static_cast<u16>(hi) << 8);
+    }
 
     // Next save sequence number: 1 after 0, wrapping past 0xFFFFFFFF back to 1
     // so 0 stays reserved for "no valid file".

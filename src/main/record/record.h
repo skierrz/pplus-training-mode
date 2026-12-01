@@ -89,6 +89,8 @@ namespace record {
     };
     // From the lab's game pads, before each game step.
     int rewindStep();
+    // Called when General > Frame Advance toggles (arms/clears Freeplay FA-anchor rewind).
+    void onFrameAdvanceChange(bool on);
 
     // ---- import (main/storage/recording_file.cpp) ----
     // With the inputs already in the slots: at the next top of the main loop

@@ -151,6 +151,7 @@ namespace cpu {
 }
 namespace record {
     int rewindStep() { return kRewindIdle; }
+    void onFrameAdvanceChange(bool) {}
     bool rewindRequest(bool edge)
     {
         s_labStubs.rewindCalls++;

@@ -2058,9 +2058,9 @@ TEST(recording_file, export_captures_stage_hazard_off_and_older_files_default_on
     const storage::RecordingInfo* infoOff =
         reinterpret_cast<const storage::RecordingInfo*>(offFile + sizeof(storage::FileHeader));
     CHECK_EQ(1, infoOff->hazardOff);
+    CHECK_EQ(0, infoOff->hmnSlotsHi);
+    CHECK_EQ(0, infoOff->cpuSlotsHi);
     CHECK_EQ(0, infoOff->reserved[0]);
-    CHECK_EQ(0, infoOff->reserved[1]);
-    CHECK_EQ(0, infoOff->reserved[2]);
 
     // Older .tmr files had zeroed reserved[4] at offset 0x5C..0x5F: decode as Hazards ON (0).
     u8 legacy[0x4000];
@@ -3729,4 +3729,131 @@ TEST(storage_fuzz, recording_import_and_bests_valid_crc_hostile_payloads)
         CHECK(sess.cardSlot <= 1);
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
     }
+}
+
+TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
+{
+    host::fakes::reset();
+    host::card::reset();
+    u8* blk = boot();
+    REQUIRE(slots() != NULL);
+
+    // Populate HMN slot 10 (index 9, constant runs -> compresses heavily via RLE)
+    // and CPU slot 12 (index 11, mixed runs), plus slot 1 (index 0).
+    record::Slot* hmn0 = record::slotAt(0, 0);
+    record::Slot* hmn9 = record::slotAt(0, 9);
+    record::Slot* cpu11 = record::slotAt(1, 11);
+    REQUIRE(hmn0 != NULL && hmn9 != NULL && cpu11 != NULL);
+
+    record::Input holdA;
+    memset(&holdA, 0, sizeof(holdA));
+    holdA.buttons = 0x0100;
+    holdA.x = 0.75f;
+    holdA.y = -0.25f;
+    record::Input holdB = holdA;
+    holdB.buttons = 0x0200;
+    holdB.cx = -0.5f;
+    for (int t = 0; t < 180; t++)
+    {
+        record::slotWrite(*hmn9, t, t < 90 ? holdA : holdB);
+    }
+    for (int t = 10; t < 55; t++)
+    {
+        record::slotWrite(*cpu11, t, (t % 15 < 7) ? holdA : holdB);
+    }
+    fill(*hmn0, 0, 12);
+
+    host::fakes::Recording& r = host::fakes::recording();
+    r.positions = true;
+    r.who.hmn = 0;
+    r.who.cpu = 1;
+    record::LitePlacement p0 = {-15.0f, 0.0f, 0.0f, 1.0f, 22.0f, 45.0f, true};
+    record::LitePlacement p1 = {25.0f, 5.0f, 0.0f, -1.0f, 64.0f, 0.0f, false};
+    r.place[0] = p0;
+    r.place[1] = p1;
+    host::fakes::setPlayer(0, 0x00, 0, 1, 2);
+    host::fakes::setPlayer(1, 0x07, 1, 0, 1);
+    host::fakes::setStage(0x02);
+    host::mem::setWord(0x8053EFB8u, 0u);
+
+    Settings& s = main::settings();
+    s.recording.hmnSlot = 10;
+    s.recording.cpuSlot = 12;
+    s.recording.hmnChance[0] = 30;
+    s.recording.hmnChanceExt[3] = 70; // Slot 10
+    s.recording.cpuChanceExt[5] = 100; // Slot 12
+
+    storage::exportRecording();
+    frames();
+    REQUIRE(host::card::has(kRecording));
+
+    const u8* file = host::card::data(kRecording);
+    const storage::FileHeader* fh = reinterpret_cast<const storage::FileHeader*>(file);
+    CHECK_EQ(storage::kRecordingMagic, fh->magic);
+    CHECK_EQ(storage::kRecordingFormatV2, fh->format);
+    CHECK_EQ(storage::kOk, storage::checkRecordingHeader(file, fh->size, true));
+    // Raw size of 180 + 45 + 12 = 237 frames alone is 1896 B; RLE brings hmn9 (2 runs = 24 B) way down.
+    CHECK(fh->size < 900u);
+
+    const storage::RecordingInfo* info = reinterpret_cast<const storage::RecordingInfo*>(file + sizeof(storage::FileHeader));
+    CHECK_EQ(0x01u, static_cast<unsigned>(info->hmnSlots));
+    CHECK_EQ(0x02u, static_cast<unsigned>(info->hmnSlotsHi)); // bit (9 - 8) = 1
+    CHECK_EQ(0x00u, static_cast<unsigned>(info->cpuSlots));
+    CHECK_EQ(0x08u, static_cast<unsigned>(info->cpuSlotsHi)); // bit (11 - 8) = 3
+
+    // Clear slots & settings, then import back and verify bit-exact recovery.
+    record::slotClear(*hmn0);
+    record::slotClear(*hmn9);
+    record::slotClear(*cpu11);
+    s.recording.hmnSlot = 1;
+    s.recording.cpuSlot = 1;
+    s.recording.hmnChanceExt[3] = 0;
+    s.recording.cpuChanceExt[5] = 0;
+
+    storage::Handoff* ho = storage::blockHandoff(blk);
+    memset(ho, 0, sizeof(*ho));
+    ho->magic = storage::kHandoffMagic;
+    memcpy(ho->name, kRecording, strlen(kRecording) + 1);
+    ho->size = fh->size;
+    storage::recordingAttach(blk);
+    frames();
+    storage::recordingDetach();
+
+    CHECK_EQ(10u, static_cast<unsigned>(main::settings().recording.hmnSlot));
+    CHECK_EQ(12u, static_cast<unsigned>(main::settings().recording.cpuSlot));
+    CHECK_EQ(70u, static_cast<unsigned>(main::settings().recording.hmnChanceExt[3]));
+    CHECK_EQ(100u, static_cast<unsigned>(main::settings().recording.cpuChanceExt[5]));
+    CHECK_EQ(0u, static_cast<unsigned>(hmn9->start));
+    CHECK_EQ(180u, static_cast<unsigned>(hmn9->end));
+    record::Input got;
+    REQUIRE(record::slotRead(*hmn9, 0, got));
+    CHECK_EQ(holdA.buttons, got.buttons);
+    CHECK_EQ(holdA.x, got.x);
+    REQUIRE(record::slotRead(*hmn9, 179, got));
+    CHECK_EQ(holdB.buttons, got.buttons);
+    CHECK_EQ(holdB.cx, got.cx);
+    CHECK_EQ(10u, static_cast<unsigned>(cpu11->start));
+    CHECK_EQ(55u, static_cast<unsigned>(cpu11->end));
+
+    // Corrupt v2 RLE rejection: downgrading format to v1 with RLE/high slots must fail import cleanly.
+    u8 bad[4096];
+    REQUIRE(fh->size <= sizeof(bad));
+    memcpy(bad, file, fh->size);
+    storage::FileHeader* bfh = reinterpret_cast<storage::FileHeader*>(bad);
+    bfh->format = storage::kRecordingFormat; // v1 forbids RLE & index >= 6
+    bfh->checksum = storage::checksum(bad + storage::kChecksumFrom, bfh->size - storage::kChecksumFrom);
+    host::card::put("badv1.tmr", bad, bfh->size);
+    record::slotClear(*hmn9);
+    memset(ho, 0, sizeof(*ho));
+    ho->magic = storage::kHandoffMagic;
+    memcpy(ho->name, "badv1.tmr", 10);
+    ho->size = bfh->size;
+    storage::recordingAttach(blk);
+    frames();
+    storage::recordingDetach();
+    CHECK(record::slotEmpty(*hmn9));
+
+    storage::detach();
+    record::storageFree();
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
 }

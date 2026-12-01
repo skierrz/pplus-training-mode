@@ -29,14 +29,17 @@ namespace pages {
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kHmnMode) TM_L("Off") TM_L("Record") TM_L("Playback") TM_L("Re-Record") TM_LABELS_END
     TM_LABELS_BEGIN(kCpuMode) TM_L("Off") TM_L("Control") TM_L("Record") TM_L("Playback") TM_L("Re-Record") TM_LABELS_END
-    TM_LABELS_BEGIN(kSlot) TM_L("Random") TM_L("Slot 1") TM_L("Slot 2") TM_L("Slot 3") TM_L("Slot 4") TM_L("Slot 5") TM_L("Slot 6") TM_LABELS_END
+    TM_LABELS_BEGIN(kSlot)
+        TM_L("Random") TM_L("Slot 1") TM_L("Slot 2") TM_L("Slot 3") TM_L("Slot 4") TM_L("Slot 5") TM_L("Slot 6")
+        TM_L("Slot 7") TM_L("Slot 8") TM_L("Slot 9") TM_L("Slot 10") TM_L("Slot 11") TM_L("Slot 12")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kMirrored) TM_L("Off") TM_L("On") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kCpuCounter) TM_L("Off") TM_L("After Playback") TM_L("On CPU Hit") TM_L("On P1 Hit") TM_L("On Any Hit") TM_LABELS_END
     TM_LABELS_BEGIN(kAutoRestore) TM_L("Off") TM_L("Playback Ends") TM_L("CPU Counters") TM_LABELS_END
     TM_LABELS_BEGIN(kTakeover) TM_L("P1") TM_L("CPU") TM_L("None") TM_LABELS_END
     TM_LABELS_ASSERT(kHmnMode, 4, tm_rec_hmn_mode_match);
     TM_LABELS_ASSERT(kCpuMode, 5, tm_rec_cpu_mode_match);
-    TM_LABELS_ASSERT(kSlot, 7, tm_rec_slot_match);
+    TM_LABELS_ASSERT(kSlot, 13, tm_rec_slot_match);
     TM_LABELS_ASSERT(kMirrored, 3, tm_rec_mirror_match);
     TM_LABELS_ASSERT(kCpuCounter, 5, tm_rec_ctr_match);
     TM_LABELS_ASSERT(kAutoRestore, 3, tm_rec_auto_match);
@@ -50,9 +53,9 @@ namespace pages {
     static Option kRows[] = {
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Positions", NULL, record::saveOrRestore, saveRow),
         TM_REC_TOP_CHOICE("P1 Mode", recording.hmnMode, kHmnMode, 4, 0, record::hmnModeChanged, record::modeRowsAvailable),
-        TM_REC_TOP_CHOICE("P1 Record Slot", recording.hmnSlot, kSlot, 7, 1, record::slotChanged, record::modeRowsAvailable),
+        TM_REC_TOP_CHOICE("P1 Record Slot", recording.hmnSlot, kSlot, 13, 1, record::slotChanged, record::modeRowsAvailable),
         TM_REC_TOP_CHOICE("CPU Mode", recording.cpuMode, kCpuMode, 5, 0, record::cpuModeChanged, record::cpuRowsAvailable),
-        TM_REC_TOP_CHOICE("CPU Record Slot", recording.cpuSlot, kSlot, 7, 1, record::slotChanged, record::cpuRowsAvailable),
+        TM_REC_TOP_CHOICE("CPU Record Slot", recording.cpuSlot, kSlot, 13, 1, record::slotChanged, record::cpuRowsAvailable),
         TM_REC_TOP_TOGGLE("Loop Playback", recording.loop, 0, record::loopRowsAvailable),
         TM_REC_TOP_CHOICE("Auto Restore", recording.autoRestore, kAutoRestore, 3, 0, NULL, record::loopRowsAvailable),
         TM_REC_TOP_MENU("Slot Management & Chances", P_SLOTS, record::positionsSaved),
