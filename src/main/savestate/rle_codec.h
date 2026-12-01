@@ -46,6 +46,7 @@ namespace savestate {
 
     typedef void (*RleYieldFn)(void* ctx);
     typedef void (*RleTileFn)(void* ctx, u32* tileDst, u32 tileWords, bool dirty);
+    typedef void (*RleCopyFn)(void* dst, const void* src, u32 bytes);
 
     inline u32 rleWordAt(const u32* src, const u32* base, u32 idx)
     {
@@ -55,6 +56,35 @@ namespace savestate {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    inline void rleZeroWords(u32* dst, u32 words)
+    {
+#ifdef __MWERKS__
+        if (words >= 2u && (reinterpret_cast<u32>(dst) & 7u) != 0u)
+        {
+            *dst++ = 0u;
+            words--;
+        }
+        double* d64 = reinterpret_cast<double*>(dst);
+        u32 dwords = words >> 1;
+        for (; dwords >= 4u; dwords -= 4u, d64 += 4)
+        {
+            d64[0] = 0.0;
+            d64[1] = 0.0;
+            d64[2] = 0.0;
+            d64[3] = 0.0;
+        }
+        for (; dwords > 0u; dwords--)
+        {
+            *d64++ = 0.0;
+        }
+        if ((words & 1u) != 0u)
+        {
+            *reinterpret_cast<u32*>(d64) = 0u;
+        }
+#else
+        memset(dst, 0, words << 2);
+#endif
+    }
     inline u32 rleYieldBudgetWords(u32* sinceYieldBytes, u32 irqYieldBytes, RleYieldFn yieldFn, void* yieldCtx)
     {
         if (yieldFn == NULL || sinceYieldBytes == NULL || irqYieldBytes < 4u)
@@ -222,23 +252,46 @@ namespace savestate {
                 u32 k = i + lit;
                 u32 kEnd = k + step;
                 u32* outP = dst + outPos;
-                while (k < kEnd)
+                if (base == NULL)
                 {
-                    u32 wk = rleWordAt(src, base, k);
-                    if (wk == 0u)
+                    while (k < kEnd)
                     {
-                        if (k + 1u < totalWords && rleWordAt(src, base, k + 1u) == 0u)
+                        u32 wk = src[k];
+                        if (wk == 0u)
+                        {
+                            if (k + 1u < totalWords && src[k + 1u] == 0u)
+                            {
+                                break;
+                            }
+                        }
+                        else if (k + 2u < totalWords && src[k + 1u] == wk && src[k + 2u] == wk)
                         {
                             break;
                         }
+                        *outP++ = wk;
+                        k++;
                     }
-                    else if (k + 2u < totalWords && rleWordAt(src, base, k + 1u) == wk
-                             && rleWordAt(src, base, k + 2u) == wk)
+                }
+                else
+                {
+                    while (k < kEnd)
                     {
-                        break;
+                        u32 wk = src[k] ^ base[k];
+                        if (wk == 0u)
+                        {
+                            if (k + 1u < totalWords && src[k + 1u] == base[k + 1u])
+                            {
+                                break;
+                            }
+                        }
+                        else if (k + 2u < totalWords && (src[k + 1u] ^ base[k + 1u]) == wk
+                                 && (src[k + 2u] ^ base[k + 2u]) == wk)
+                        {
+                            break;
+                        }
+                        *outP++ = wk;
+                        k++;
                     }
-                    *outP++ = wk;
-                    k++;
                 }
                 u32 got = k - (i + lit);
                 outPos += got;
@@ -315,7 +368,7 @@ namespace savestate {
     // where dst already equals base, skips writing and passes dirty = false (0 cache dirtying).
     inline bool decodeWordRleTiled(const u32* src, u32 storedWords, u32* dst, const u32* base,
                                    u32 rawWords, u32 tileWords = 4096u, RleTileFn tileFn = NULL,
-                                   void* tileCtx = NULL)
+                                   void* tileCtx = NULL, RleCopyFn copyFn = NULL)
     {
         if (src == NULL || dst == NULL || storedWords == 0u || rawWords == 0u)
         {
@@ -327,6 +380,8 @@ namespace savestate {
         }
         u32 inPos = 0u;
         u32 outPos = 0u;
+        u32 tileStart = 0u;
+        bool tileDirty = false;
         while (inPos < storedWords)
         {
             u32 tag = src[inPos++];
@@ -352,7 +407,8 @@ namespace savestate {
             u32 rem = count;
             while (rem > 0u)
             {
-                u32 n = rem < tileWords ? rem : tileWords;
+                u32 tileRoom = tileWords - (outPos - tileStart);
+                u32 n = rem < tileRoom ? rem : tileRoom;
                 u32* d = dst + outPos;
                 const u32* b = base != NULL ? base + outPos : NULL;
                 bool dirty = true;
@@ -373,6 +429,10 @@ namespace savestate {
                     else
                     {
                         u32 j = 0u;
+                        while (j + 4u <= n && (d[j] | d[j + 1u] | d[j + 2u] | d[j + 3u]) == 0u)
+                        {
+                            j += 4u;
+                        }
                         while (j < n && d[j] == 0u)
                         {
                             j++;
@@ -380,15 +440,33 @@ namespace savestate {
                         if (j < n)
                         {
                             dirty = true;
-                            memset(d + j, 0, (n - j) << 2);
+                            rleZeroWords(d + j, n - j);
                         }
                     }
                 }
                 else if (op == kRleOpConst)
                 {
-                    for (u32 j = 0u; j < n; j++)
+                    if (b != NULL)
                     {
-                        d[j] = b != NULL ? (b[j] ^ val) : val;
+                        for (u32 j = 0u; j < n; j++)
+                        {
+                            d[j] = b[j] ^ val;
+                        }
+                    }
+                    else
+                    {
+                        u32 j = 0u;
+                        for (; j + 4u <= n; j += 4u)
+                        {
+                            d[j] = val;
+                            d[j + 1u] = val;
+                            d[j + 2u] = val;
+                            d[j + 3u] = val;
+                        }
+                        for (; j < n; j++)
+                        {
+                            d[j] = val;
+                        }
                     }
                 }
                 else
@@ -396,24 +474,52 @@ namespace savestate {
                     const u32* s = src + inPos;
                     if (b != NULL)
                     {
-                        for (u32 j = 0u; j < n; j++)
+                        u32 j = 0u;
+                        for (; j + 4u <= n; j += 4u)
+                        {
+                            d[j] = b[j] ^ s[j];
+                            d[j + 1u] = b[j + 1u] ^ s[j + 1u];
+                            d[j + 2u] = b[j + 2u] ^ s[j + 2u];
+                            d[j + 3u] = b[j + 3u] ^ s[j + 3u];
+                        }
+                        for (; j < n; j++)
                         {
                             d[j] = b[j] ^ s[j];
                         }
                     }
+                    else if (n >= 32u && copyFn != NULL)
+                    {
+                        copyFn(d, s, n << 2);
+                    }
                     else
                     {
-                        memcpy(d, s, n << 2);
+                        for (u32 j = 0u; j < n; j++)
+                        {
+                            d[j] = s[j];
+                        }
                     }
                     inPos += n;
                 }
-                if (tileFn != NULL)
+                if (dirty)
                 {
-                    tileFn(tileCtx, d, n, dirty);
+                    tileDirty = true;
                 }
                 outPos += n;
                 rem -= n;
+                if (outPos - tileStart == tileWords)
+                {
+                    if (tileFn != NULL)
+                    {
+                        tileFn(tileCtx, dst + tileStart, tileWords, tileDirty);
+                    }
+                    tileStart = outPos;
+                    tileDirty = false;
+                }
             }
+        }
+        if (outPos > tileStart && tileFn != NULL)
+        {
+            tileFn(tileCtx, dst + tileStart, outPos - tileStart, tileDirty);
         }
         return inPos == storedWords && outPos == rawWords;
     }

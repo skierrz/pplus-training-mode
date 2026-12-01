@@ -2197,7 +2197,7 @@ namespace savestate {
             u32 y0 = r.yieldTicks;
 #endif
             decodeWordRleTiled(payload, head.storedLen >> 2, reinterpret_cast<u32*>(addr), base, n >> 2,
-                               kRestoreTileBytes >> 2, restoreTileCallback, &r);
+                               kRestoreTileBytes >> 2, restoreTileCallback, &r, copy);
 #ifdef TM_PERF
             u32 elapsed = OSGetTick() - d0;
             u32 nonCopy = (r.flushTicks - f0) + (r.yieldTicks - y0);
