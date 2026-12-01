@@ -102,7 +102,8 @@ TEST(tech_frames, distinguishable_table_and_bounds)
     CHECK_EQ(8, techDistinguishable(0x10));  // Nana
     CHECK_EQ(2, techDistinguishable(0x1E));  // Squirtle
     CHECK_EQ(kTechDistinguishableMissing, techDistinguishable(0x1C)); // Pokemon Trainer
-    CHECK_EQ(kTechDistinguishableMissing, techDistinguishable(0x31)); // Wario-Man
+    CHECK_EQ(8, techDistinguishable(0x31));                           // Wario-Man (shares Wario's tech anims)
+    CHECK_EQ(kTechDistinguishableMissing, techDistinguishable(0x28)); // unused Dr. Mario slot
     CHECK_EQ(kTechDistinguishableMissing, techDistinguishable(-1));
     CHECK_EQ(kTechDistinguishableMissing, techDistinguishable(kTechDistinguishableCount));
 }
