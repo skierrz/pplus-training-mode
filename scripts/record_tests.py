@@ -118,9 +118,10 @@ HEAP_INFOS, HEAP_FTQ, HEAP_ASSIST, HEAP_POKEMON = 0x80494958, 31, 35, 38
 SLOT_HEADER, SLOT_TABLE, SLOT_PAIRS, SLOT_FRAMES = 20, 1024, 20 + 4 * 1024, 20 + 4 * 1024 + 2048
 SLOT_SIZE = SLOT_FRAMES + 8 * 3600
 MAX_FRAMES = 3600
-# The storage block: the twelve slots, then the two packed run-log slots Frame
-# Decrement replays (record::runLogSlot, 8 bytes/frame + exact float palettes).
-SLOT_BYTES = 14 * SLOT_SIZE
+# The storage block: the twenty-four slots (12 per side), then the two packed
+# run-log slots Frame Decrement replays (record::runLogSlot, 8 bytes/frame).
+SLOT_COUNT = 12
+SLOT_BYTES = 2 * (SLOT_COUNT + 1) * SLOT_SIZE
 
 # P1's scripted sequence (buttons, stick x, stick y, frames): walk, dash
 # back, a jump and a double jump, a jab, shield, a C-stick forward smash as a
@@ -214,7 +215,7 @@ class Rec:
 
     def slot_bytes(self, side, slot, frames):
         """The slot's first `frames` packed frames, raw (8 bytes each)."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         return self.emu.read(base + SLOT_FRAMES, 8 * frames)
 
     def set_setting(self, offset, value):
@@ -223,12 +224,12 @@ class Rec:
     def slot_end(self, side, slot):
         """The slot's end read from the storage (the test block is updated
         before each step, so after a step it is one frame behind)."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         return struct.unpack(">HH", self.emu.read(base, 4))
 
     def slot_frame(self, side, slot, t):
         """(buttons, x, y) stored for frame t, decoded from the storage."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         b, xi, yi = struct.unpack(">HBB", self.emu.read(base + SLOT_FRAMES + 8 * t, 4))
         x = struct.unpack(">f", self.emu.read(base + SLOT_HEADER + 4 * xi, 4))[0]
         y = struct.unpack(">f", self.emu.read(base + SLOT_HEADER + SLOT_TABLE + 4 * yi, 4))[0]

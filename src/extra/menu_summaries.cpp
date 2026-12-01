@@ -369,7 +369,7 @@ namespace extra {
             int used = 0;
             for (int side = 0; side < 2; side++)
             {
-                for (int sl = 0; sl < 6; sl++)
+                for (int sl = 0; sl < 12; sl++)
                 {
                     if (record::slotHasInputs(side, sl)) used++;
                 }

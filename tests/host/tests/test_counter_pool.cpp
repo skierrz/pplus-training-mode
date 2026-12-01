@@ -196,8 +196,8 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     memset(ui::menuScratch(), 0, ui::kScratchBytes);
 
     const ui::Page& pool = ui::pages::kCounterPool;
-    // 4 head + 53 Ground + 29 Air + 43 Shield = 129 rows, all with descriptions.
-    REQUIRE(pool.count == 129);
+    // 4 head + 59 Ground + 35 Air + 49 Shield = 147 rows, all with descriptions.
+    REQUIRE(pool.count == 147);
     for (int r = 0; r < pool.count; r++)
     {
         const char* desc = extra::optionDesc(ui::pages::P_COUNTER_POOL, static_cast<u8>(r));
@@ -336,15 +336,16 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     CHECK_EQ(41, cpu::randomPoolAction(cpu::kListGround, gndBits, kMewtwo, 0));
     CHECK_EQ(46, cpu::randomPoolAction(cpu::kListGround, gndBits, kMewtwo, 1));
 
-    // Recording Slot 1..6 in all 3 categories resolve via randomPoolAction() -> kActionPlaySlot + playSlot 1..6.
+    // Recording Slot 1..12 in all 3 categories resolve via randomPoolAction() -> kActionPlaySlot + playSlot 1..12.
     const int kSlotStart[3] = {cpu::kGroundSlot1, cpu::kAirSlot1, cpu::kShieldSlot1};
+    const int kSlotStartExt[3] = {cpu::kGroundSlot7, cpu::kAirSlot7, cpu::kShieldSlot7};
     for (int cat = 0; cat < 3; cat++)
     {
-        for (int s = 0; s < 6; s++)
+        for (int s = 0; s < 12; s++)
         {
             u8 slotBits[8];
             memset(slotBits, 0, sizeof(slotBits));
-            int idx = kSlotStart[cat] + s;
+            int idx = s < 6 ? (kSlotStart[cat] + s) : (kSlotStartExt[cat] + (s - 6));
             setBit(slotBits, idx);
             cpu::poolSanitize(cat, slotBits);
             CHECK(bitSet(slotBits, idx));

@@ -1886,6 +1886,7 @@ namespace lab {
             game::setFrozen(false);
             game::setGameplayPaused(false);
         }
+        record::onFrameAdvanceChange(cfg.general.frameAdvance != 0);
     }
 
     // Text-width slot (gfx::textBox) of the pause-menu hint.

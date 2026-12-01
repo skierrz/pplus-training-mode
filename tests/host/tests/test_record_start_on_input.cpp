@@ -319,11 +319,11 @@ TEST(record_start_on_input, settings_layout_and_sanitization)
 
 TEST(record_slots, packed_run_log_reclaims_ram_and_preserves_bit_exact_rewind)
 {
-    // Packed run log uses 2 record::Slot blocks (14 * sizeof(Slot) total vs
-    // 12 * sizeof(Slot) + 2 * 3600 * 32 before), reclaiming 160,472 B (~157 KiB).
-    const u32 oldBytes = 12u * static_cast<u32>(sizeof(record::Slot)) + 2u * record::kMaxFrames * 32u;
+    // Packed run log uses 2 record::Slot blocks (26 * sizeof(Slot) for 12 slots/side
+    // vs 24 * sizeof(Slot) + 2 * 3600 * 32 raw run log), reclaiming 160,472 B (~157 KiB).
+    const u32 oldBytes = 24u * static_cast<u32>(sizeof(record::Slot)) + 2u * record::kMaxFrames * 32u;
     const u32 newBytes = record::storageBytes();
-    CHECK_EQ(14u * static_cast<u32>(sizeof(record::Slot)), newBytes);
+    CHECK_EQ(26u * static_cast<u32>(sizeof(record::Slot)), newBytes);
     CHECK_EQ(160472u, oldBytes - newBytes);
 
     // Exercise Slot packing directly for bit-exact float preservation across

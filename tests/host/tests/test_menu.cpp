@@ -1259,9 +1259,9 @@ TEST(lab_menu, show_inactive_fighters_scoped_to_stage_cast_only)
     {
         ui::menuStep(menu, st, inDown);
     }
-    // 4 head rows (0..3) + 53 Ground pool rows (4..56, with 10 DJC/Float gated off when no fighter is spawned)
-    // => bottom clamps at Slot 6 (row 56), never reaches Air (57+).
-    CHECK_EQ(56, static_cast<int>(st.cursor[ui::pages::P_COUNTER_POOL]));
+    // 4 head rows (0..3) + 59 Ground pool rows (4..62, with 10 DJC/Float gated off when no fighter is spawned)
+    // => bottom clamps at Slot 12 (row 62), never reaches Air (63+).
+    CHECK_EQ(62, static_cast<int>(st.cursor[ui::pages::P_COUNTER_POOL]));
 
     main::setExtraHooks(NULL);
     storage::detach();
