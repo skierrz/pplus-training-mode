@@ -5,6 +5,7 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
+#include "extra/attack_editor.h"
 #ifndef TM_STAGE4C
 #define TM_STAGE4C 0
 #endif
@@ -444,6 +445,7 @@ namespace extra {
         diAttach();
         frameDataAttach();
         characterRngAttach();
+        attackEditorAttach();
         stageOptionsAttach();
         heatmapAttach();
         grabVizAttach();
@@ -509,6 +511,7 @@ namespace extra {
         challengeBackendsDetach();
 #endif
         pplusTechDetach();
+        attackEditorDetach();
         fighterSwapDetach();
         // Restore any active Scenario Preset settings snapshot before unloading,
         // then restore any active Curated Mode Home Lab snapshot on top.
