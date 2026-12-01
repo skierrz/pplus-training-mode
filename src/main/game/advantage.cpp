@@ -132,7 +132,7 @@ namespace game {
                 continue;
             }
             const FighterFrame& df = def->cur;
-            if ((df.hitReceived || df.shieldReceived) && def->lastReceived.frame == now)
+            if ((df.hitReceived || df.shieldReceived) && def->lastReceived.frame == now && !advantageIsSlideOff(*def))
             {
                 int a = def->lastReceived.other;
                 if (a < 0)
@@ -169,7 +169,7 @@ namespace game {
                 ex.active = false;
                 continue;
             }
-            if (ex.attackerFrame == kNoFrame && att->cur.actionable)
+            if (ex.attackerFrame == kNoFrame && advantageAttackerCanLatch(now, ex.hit, ex.how, att->cur))
             {
                 ex.attackerFrame = now;
                 ex.attackerStatus = att->cur.status;

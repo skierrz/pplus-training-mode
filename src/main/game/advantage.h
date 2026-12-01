@@ -2,6 +2,9 @@
 
 #include <types.h>
 
+#include "main/game/status_ids.h"
+#include "main/game/tracker.h"
+
 // Frame advantage of an attack that connected, on hit or on shield: the
 // frame the defender could act minus the frame the attacker could act, both
 // as the trackers saw them. Positive means the attacker acts first.
@@ -41,5 +44,38 @@ namespace game {
     void advantageFrame();
     // The last result, or NULL before the first.
     const Advantage* lastAdvantage();
+
+    // Whether the attacker may latch `attackerFrame = now` on `now == hitFrame`.
+    // Frame-1 direct hits (e.g. Shine, Rest) carry intra-frame `actionable = 1`
+    // from `entersActionable` even while locked in startup/hitlag; only non-direct
+    // (projectile) hits with zero attacker hitlag can legitimately leave the
+    // attacker idle on `hitFrame`.
+    inline bool advantageAttackerCanLatch(s32 now, s32 hitFrame, u8 how, const FighterFrame& att)
+    {
+        if (!att.actionable)
+        {
+            return false;
+        }
+        return now > hitFrame || (how != kByInflict && att.hitlag == 0);
+    }
+
+    // Platform slide-off in grounded hitstun emits Damage (0x43) -> DamageAir
+    // (0x44) with no new hitlag/hitstun; ignore so an open exchange is not reset.
+    inline bool advantageIsSlideOff(const Tracked& def)
+    {
+        if (def.cur.shieldReceived || def.eventCount <= 0 || def.cur.hitlag > def.prev.hitlag
+            || def.cur.hitstun > def.prev.hitstun)
+        {
+            return false;
+        }
+        for (int k = 0; k < def.eventCount; k++)
+        {
+            if (def.events[k].status != kStatusDamage + 1 || def.events[k].prev != kStatusDamage)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 }
 }
