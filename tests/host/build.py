@@ -1,7 +1,8 @@
 """Builds the PC tests of the mod's logic and runs them (`make check-host`).
 
 usage: build.py [--dump PREFIX-OR-FILE] [--only TEXT] [--log] [--list]
-                [--no-run] [--verbose]
+                [--no-run] [--verbose] [--asan] [--rtc]
+                [--fuzz-iters N] [--seed S]
 
 Selected sources of the mod (MOD_SOURCES below) are compiled as they are with
 the PC's own C++ compiler, against the stand-in headers in tests/host/include
@@ -42,6 +43,7 @@ OUT = os.path.join(ROOT, "build", "host")
 # src/main/ui/osd.cpp, src/menu/drill_list.cpp and src/menu/browser.cpp are
 # included by tests/host/tests/test_text_fit.cpp for the same reason.
 MOD_SOURCES = [
+    "extra/attack_editor.cpp",
     "extra/fighter_mechanics.cpp",
     "extra/lab_tools.cpp",
     "extra/menu_descriptions.cpp",
@@ -56,6 +58,8 @@ MOD_SOURCES = [
     "main/extra.cpp",
     "main/game/code_menu.cpp",
     "main/game/pad_inmatch.cpp",
+    "main/game/ready_go_skip.cpp",
+    "main/game/replay_takeover.cpp",
     "main/game/status_names.cpp",
     "main/game/tech_frames.cpp",
     "main/game/training_controller.cpp",
@@ -89,6 +93,7 @@ MOD_SOURCES = [
     "menu/bests_file.cpp",
     "menu/osd_quick.cpp",
     "menu/session.cpp",
+    "shared/game/code_probe.cpp",
     "shared/per_char_bests.cpp",
     "stub/hook.cpp",
     "stub/inline_stub.cpp",
@@ -231,27 +236,38 @@ def wrappers():
     return [os.path.join(gen, name) for name in sorted(wanted)]
 
 
-def build(cl, env, verbose):
-    obj = os.path.join(OUT, "obj")
+def build(cl, env, verbose, mode="normal"):
+    out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
+    obj = os.path.join(out_dir, "obj")
     shutil.rmtree(obj, ignore_errors=True)
     os.makedirs(obj)
-    exe = os.path.join(OUT, "host_tests.exe")
+    exe_name = "host_tests.exe" if mode == "normal" else "host_tests_%s.exe" % mode
+    exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
+    extra_flags = []
+    extra_link = []
+    if mode == "asan":
+        extra_flags = ["/fsanitize=address", "/Zi"]
+        extra_link = ["/DEBUG"]
+    elif mode == "rtc":
+        extra_flags = ["/RTCsu", "/Zi"]
+        extra_link = ["/DEBUG"]
     command = [
         cl, "/nologo", "/MP", "/Od", "/W3", "/EHsc", "/fp:precise", "/arch:SSE2",
         "/wd4068",  # unknown pragma: the console compiler's (force_active)
         "/D_CRT_SECURE_NO_WARNINGS",
+    ] + extra_flags + [
         "/FIhost_prefix.h",
         "/I" + os.path.join(HERE, "include"), "/I" + HERE, "/I" + os.path.join(ROOT, "src"),
         "/I" + os.path.join(ROOT, "build", "gen"),
-        "/Fo" + obj + os.sep, "/Fd" + os.path.join(OUT, "host_tests.pdb"), "/Fe" + exe,
-    ] + files + ["/link", "/LARGEADDRESSAWARE", "/INCREMENTAL:NO"]
+        "/Fo" + obj + os.sep, "/Fd" + os.path.join(out_dir, "host_tests.pdb"), "/Fe" + exe,
+    ] + files + ["/link", "/LARGEADDRESSAWARE", "/INCREMENTAL:NO"] + extra_link
     if verbose:
         print(" ".join(command))
     # The linker's temporary files: a folder of ours, whatever the shell
     # this was started from has (or does not have) in TMP.
     env = dict(env)
-    env["TMP"] = env["TEMP"] = os.path.join(OUT, "tmp")
+    env["TMP"] = env["TEMP"] = os.path.join(out_dir, "tmp")
     os.makedirs(env["TMP"], exist_ok=True)
     done = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
     text = done.stdout + done.stderr
@@ -263,15 +279,52 @@ def build(cl, env, verbose):
     elif lines:
         print("\n".join(l for l in lines if "warning" in l))
     if done.returncode != 0:
-        print("check-host: the PC build FAILED (%d files)" % len(files))
+        print("check-host: the PC build FAILED [%s] (%d files)" % (mode, len(files)))
         return None
     return exe
+
+
+def run_mode(cl, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed):
+    start = time.time()
+    exe = build(cl, env, verbose, mode=mode)
+    if exe is None:
+        return 1
+    built = time.time()
+    if not run:
+        print("check-host [%s]: built %s in %.1f s" % (mode, os.path.relpath(exe, ROOT), built - start))
+        return 0
+    run_env = dict(os.environ)
+    cl_dir = os.path.dirname(cl)
+    if cl_dir:
+        run_env["PATH"] = cl_dir + os.pathsep + run_env.get("PATH", "")
+    if mode == "asan":
+        run_env.setdefault("ASAN_OPTIONS", "halt_on_error=1:abort_on_error=1:windows_hook_legacy_allocators=0")
+    if fuzz_iters is not None:
+        run_env["TM_FUZZ_ITERS"] = str(fuzz_iters)
+    if fuzz_seed is not None:
+        run_env["TM_FUZZ_SEED"] = str(fuzz_seed)
+    sys.stdout.flush()
+    timeout_s = RUN_SECONDS * 2 if mode != "normal" else RUN_SECONDS
+    try:
+        status = subprocess.run([exe] + passed, cwd=ROOT, env=run_env, timeout=timeout_s).returncode
+    except subprocess.TimeoutExpired:
+        print("check-host [%s]: the test program did not end within %d s and was stopped." % (mode, timeout_s))
+        return 1
+    if status not in (0, 1, 2):
+        print("check-host [%s]: the test program stopped without finishing (status %#x)" % (mode, status & 0xFFFFFFFF))
+        status = 1
+    print("check-host [%s]: build %.1f s, tests %.1f s" % (mode, built - start, time.time() - built))
+    return status
 
 
 def main(argv):
     passed = []
     run = True
     verbose = False
+    use_asan = False
+    use_rtc = False
+    fuzz_iters = None
+    fuzz_seed = None
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -279,6 +332,16 @@ def main(argv):
             run = False
         elif a == "--verbose":
             verbose = True
+        elif a == "--asan":
+            use_asan = True
+        elif a == "--rtc":
+            use_rtc = True
+        elif a == "--fuzz-iters" and i + 1 < len(argv):
+            fuzz_iters = int(argv[i + 1])
+            i += 1
+        elif a == "--seed" and i + 1 < len(argv):
+            fuzz_seed = int(argv[i + 1])
+            i += 1
         elif a in ("--dump", "--only") and i + 1 < len(argv):
             passed += [a, argv[i + 1]]
             i += 1
@@ -288,7 +351,6 @@ def main(argv):
             print(__doc__)
             return 2
         i += 1
-    start = time.time()
     for gen_name in ("gen_psa_opcodes.py", "gen_page_strings.py", "gen_menu_descriptions.py", "gen_status_names.py",
                      "gen_menu_strings.py"):
         gen_path = os.path.join(ROOT, "scripts", gen_name)
@@ -301,6 +363,21 @@ def main(argv):
         chk = subprocess.run([sys.executable, pack_test], cwd=ROOT)
         if chk.returncode != 0:
             return chk.returncode
+    perf_test = os.path.join(HERE, "test_perf_budget.py")
+    if os.path.isfile(perf_test):
+        chk = subprocess.run([sys.executable, perf_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
+    ppc_test = os.path.join(HERE, "test_ppc_stack_and_profile.py")
+    if os.path.isfile(ppc_test):
+        chk = subprocess.run([sys.executable, ppc_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
+    cli_test = os.path.join(HERE, "test_tm_cli.py")
+    if os.path.isfile(cli_test):
+        chk = subprocess.run([sys.executable, cli_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
     guardrails = os.path.join(HERE, "check_guardrails.py")
     if os.path.isfile(guardrails):
         chk = subprocess.run([sys.executable, guardrails], cwd=ROOT)
@@ -310,26 +387,18 @@ def main(argv):
     if found is None:
         print(NO_COMPILER)
         return 0
-    exe = build(found[0], found[1], verbose)
-    if exe is None:
-        return 1
-    built = time.time()
-    if not run:
-        print("check-host: built %s in %.1f s" % (os.path.relpath(exe, ROOT), built - start))
-        return 0
-    sys.stdout.flush()
-    try:
-        status = subprocess.run([exe] + passed, cwd=ROOT, timeout=RUN_SECONDS).returncode
-    except subprocess.TimeoutExpired:
-        # The whole run takes under a second: this is a loop that never ends.
-        print("check-host: the test program did not end within %d s and was stopped. The test after the last "
-              "one listed above never finished." % RUN_SECONDS)
-        return 1
-    if status not in (0, 1, 2):
-        print("check-host: the test program stopped without finishing (status %#x)" % (status & 0xFFFFFFFF))
-        status = 1
-    print("check-host: build %.1f s, tests %.1f s" % (built - start, time.time() - built))
-    return status
+    modes = []
+    if use_asan:
+        modes.append("asan")
+    if use_rtc:
+        modes.append("rtc")
+    if not modes:
+        modes.append("normal")
+    for mode in modes:
+        rc = run_mode(found[0], found[1], verbose, mode, run, passed, fuzz_iters, fuzz_seed)
+        if rc != 0:
+            return rc
+    return 0
 
 
 if __name__ == "__main__":

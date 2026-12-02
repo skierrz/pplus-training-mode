@@ -22,7 +22,9 @@
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/ui_icons.h"
 
 // Native Brawl / Project+ UI button emblem and MEM2 stock-icon renderer.
@@ -30,9 +32,9 @@ namespace tm {
 namespace extra {
     namespace {
         enum {
-            kIfMngrAddr = 0x805A02D0,      // g_IfMngr pointer (MEM1)
+            kIfMngrAddr = addrs::dol::kIfMngrPtr,      // g_IfMngr pointer (MEM1)
             kIfMngrBrresOff = 0x1C,        // main info_training.pac BRRES
-            kStockHandleAddr = 0x8053EEC0, // P+ permanent MEM2 StockFaceTex handle
+            kStockHandleAddr = addrs::pplus::kStock50ccHandle, // P+ permanent MEM2 StockFaceTex handle
             kFileReqSizeOff = 0x08,        // gfFileIORequest::m_size
             kFileReqBufOff = 0x0C,         // gfFileIORequest::m_buffer
             k2dCameraIndex = 4,
@@ -129,7 +131,12 @@ namespace extra {
         // Opens the permanent MEM2 StockFaceTex.brres view.
         bool openStockBrres(BrresView& out)
         {
-            const u8* req = *reinterpret_cast<const u8* const*>(kStockHandleAddr);
+            u32 handleAddr = game::code_probe::resolve50ccStockHandle();
+            if (handleAddr == 0u)
+            {
+                return false;
+            }
+            const u8* req = *reinterpret_cast<const u8* const*>(handleAddr);
             if (!game::isRam(req))
             {
                 return false;
@@ -217,7 +224,7 @@ namespace extra {
             GXInitTexObjLOD(&texObj, filter, filter, 0.0f, 0.0f, 0.0f, FALSE, FALSE, GX_ANISO_1);
             GXLoadTexObj(&texObj, GX_TEXMAP0);
             // Overwriting GX_TEXMAP0 invalidates Brawl's ms::CharWriter static font texture cache.
-            *reinterpret_cast<volatile u32*>(0x80497EC8) = GX_TEXMAP_NULL;
+            *reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache) = GX_TEXMAP_NULL;
 
             GXBegin(GX_QUADS, GX_VTXFMT1, 4);
             for (int i = 0; i < 4; i++)

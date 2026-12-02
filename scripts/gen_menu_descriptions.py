@@ -363,6 +363,12 @@ TABLES = {
         "Selection weight for Slot 4 during random slot playback.",
         "Selection weight for Slot 5 during random slot playback.",
         "Selection weight for Slot 6 during random slot playback.",
+        "Selection weight for Slot 7 during random slot playback.",
+        "Selection weight for Slot 8 during random slot playback.",
+        "Selection weight for Slot 9 during random slot playback.",
+        "Selection weight for Slot 10 during random slot playback.",
+        "Selection weight for Slot 11 during random slot playback.",
+        "Selection weight for Slot 12 during random slot playback.",
         "Add up to this much random damage on each restore or load.",
     ],
     "kOverlaysDesc": [
@@ -471,11 +477,11 @@ TABLES = {
         "Restore the curated default moves for this counter pool.",
         "Clear all moves in this counter pool.",
         "Include a no-counter wait chance in this Custom Counter Pool.",
-    ] + ["Toggle this move in the active Custom Counter Pool."] * 52 + [
+    ] + ["Toggle this move in the active Custom Counter Pool."] * 58 + [
         "Include a no-counter wait chance in this Custom Counter Pool.",
-    ] + ["Toggle this move in the active Custom Counter Pool."] * 28 + [
+    ] + ["Toggle this move in the active Custom Counter Pool."] * 34 + [
         "Include a no-counter wait chance in this Custom Counter Pool.",
-    ] + ["Toggle this move in the active Custom Counter Pool."] * 42,
+    ] + ["Toggle this move in the active Custom Counter Pool."] * 48,
     "kOlimarDesc": [
         "Use D-pad for live B+D-Pad plucking or instant lineup presets.",
         "Allow Red Pikmin in Olimar's random Neutral-B pluck pool.",

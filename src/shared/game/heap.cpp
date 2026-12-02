@@ -101,9 +101,14 @@ namespace game {
 #pragma force_active on
     void* allocNetworkZero(u32 bytes)
     {
+        // Always keep 0x110000 B (1,088 KiB) contiguous in Heaps::Network so P+'s
+        // costume decompression (FitSamus27.pac = 0x10BA20 B) and Wii HOME Menu
+        // never fragment or fail.
+        static const u32 kCostumeReserve = 0x110000u;
         u32 need = (bytes + 31u) & ~31u;
         HeapUsage u;
-        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= need)
+        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= kCostumeReserve
+            && u.largest - kCostumeReserve >= need)
         {
             void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
             if (isRam(p))

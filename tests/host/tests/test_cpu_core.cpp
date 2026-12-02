@@ -751,9 +751,9 @@ TEST(cpu_actions, zero_dropped_labels_and_oos_aerial_specials_exposed)
         tm::ui::pages::kCounterGroundSize, tm::ui::pages::kCounterAirSize, tm::ui::pages::kCounterShieldSize
     };
 
-    CHECK_EQ(57, kSizes[kListGround]);
-    CHECK_EQ(33, kSizes[kListAir]);
-    CHECK_EQ(47, kSizes[kListShield]);
+    CHECK_EQ(63, kSizes[kListGround]);
+    CHECK_EQ(39, kSizes[kListAir]);
+    CHECK_EQ(53, kSizes[kListShield]);
 
     // Every label across Ground, Air, and Shield is non-empty, has no legacy
     // DROPPED (\002) marker, and every non-zero index maps to a valid action kind.
@@ -1485,9 +1485,9 @@ TEST(cpu_shffl, action_tables_preserve_indices_fix_ganon_floats_and_expose_shffl
     CHECK_EQ(ui::pages::kCounterGroundSize, cpu::actionCount(cpu::kListGround));
     CHECK_EQ(ui::pages::kCounterAirSize, cpu::actionCount(cpu::kListAir));
     CHECK_EQ(ui::pages::kCounterShieldSize, cpu::actionCount(cpu::kListShield));
-    CHECK_EQ(57, cpu::actionCount(cpu::kListGround));
-    CHECK_EQ(33, cpu::actionCount(cpu::kListAir));
-    CHECK_EQ(47, cpu::actionCount(cpu::kListShield));
+    CHECK_EQ(63, cpu::actionCount(cpu::kListGround));
+    CHECK_EQ(39, cpu::actionCount(cpu::kListAir));
+    CHECK_EQ(53, cpu::actionCount(cpu::kListShield));
 
     // Random at kGroundRandom (40), kAirRandom (26), kShieldRandom (30);
     // DJC at 41..45 (ground), 31..35 (shield); Float at 46..50 (ground), 36..40 (shield).

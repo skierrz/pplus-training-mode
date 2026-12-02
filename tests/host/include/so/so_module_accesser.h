@@ -185,6 +185,7 @@ class soAnimCmdModule;
 class soCollisionAttackModule;
 class soCollisionHitModule;
 class soControllerModule;
+class soDamageModule;
 class soEventManageModule;
 class soGroundModule;
 class soItemManageModule;
@@ -207,7 +208,7 @@ public:
     void* m_collisionAbsorberModule;
     void* m_collisionCatchModule;
     void* m_collisionSearchModule;
-    void* m_damageModule;
+    soDamageModule* m_damageModule;
     void* m_catchModule;
     void* m_captureModule;
     soStopModule* m_stopModule;

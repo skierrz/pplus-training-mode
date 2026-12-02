@@ -10,6 +10,7 @@
 #include "main/cpu/view.h"
 #include "main/game/fighters.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // Offsets read in the emulator (a whole frame's instruction trace, memory
 // under each Training CPU option):
@@ -44,7 +45,7 @@ namespace cpu {
         kHeldFlick = 6,
         kModuleController = 0x14C
     };
-    static const u32 kControllerVtable = 0x80AE4EF0; // soControllerImpl
+    static const u32 kControllerVtable = addrs::rel::kSoControllerImplVtable; // soControllerImpl
 
     static float& floatAt(void* base, u32 offset)
     {

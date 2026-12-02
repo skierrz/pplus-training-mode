@@ -20,8 +20,10 @@
 #include "main/storage/format.h"
 #include "main/storage/notice.h"
 #include "main/ui/lab_menu.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 // OSTicksToCalendarTime: RSBE01 rev 2 symbol 0x801E1D80 (link/EXTRA.lst).
@@ -59,10 +61,6 @@ namespace storage {
         kPorts = 4
     };
     static const u32 kRecordingAreas = (1u << kAreaRecording) | (1u << kAreaCpu) | (1u << kAreaCpuTables);
-    // Project+'s matched alternate-stage button word (StageFiles.asm:761-763
-    // copies the matched ASL entry from 0x800B9EA2 into 0x8053EFBA at stage
-    // load and zeroes 0x800B9EA2).
-    static const volatile u16* const kAltStageButtons = reinterpret_cast<const volatile u16*>(0x8053EFBA);
 
     enum Phase { kIdle, kExportFolder, kExportWrite, kImportWait, kImportRead };
     // Rendered frames an import has waited for its two buffers (the game
@@ -76,6 +74,16 @@ namespace storage {
     static u32 s_size = 0;
     static char s_name[kNameMax];
     static int s_waited = 0;
+    static bool s_importAllocatedStorage = false;
+
+    static void releaseImportStorageIfMine()
+    {
+        if (s_importAllocatedStorage)
+        {
+            record::storageFree();
+            s_importAllocatedStorage = false;
+        }
+    }
 
     // ---- the temporary buffer ----
 
@@ -144,14 +152,57 @@ namespace storage {
 
     // ---- export ----
 
-    static u32 slotBytes(const record::Slot& s)
+    static bool samePacked(const record::Packed& a, const record::Packed& b)
     {
-        u32 n = sizeof(SlotHead) + 8u * s.lrCount + 8u * (s.end - s.start);
+        return a.buttons == b.buttons && a.x == b.x && a.y == b.y && a.cx == b.cx && a.cy == b.cy && a.lr == b.lr
+               && a.press == b.press;
+    }
+
+    static u32 rleRunCount(const record::Slot& s)
+    {
+        if (s.end <= s.start)
+        {
+            return 0;
+        }
+        u32 runs = 1;
+        for (u32 i = static_cast<u32>(s.start) + 1u; i < static_cast<u32>(s.end); i++)
+        {
+            if (!samePacked(s.frames[i], s.frames[i - 1]))
+            {
+                runs++;
+            }
+        }
+        return runs;
+    }
+
+    static u32 rlePayloadBytes(u32 runs)
+    {
+        u32 body = 4u + 10u * runs;
+        return (body + 3u) & ~3u;
+    }
+
+    static u32 slotHeaderAndTablesBytes(const record::Slot& s)
+    {
+        u32 n = sizeof(SlotHead) + 8u * s.lrCount;
         for (int k = 0; k < record::kTables; k++)
         {
             n += 4u * s.count[k];
         }
         return n;
+    }
+
+    static u32 slotBytes(const record::Slot& s)
+    {
+        return slotHeaderAndTablesBytes(s) + 8u * (s.end - s.start);
+    }
+
+    static u32 slotBytesV2(const record::Slot& s, bool& useRle, u32& outRuns)
+    {
+        u32 rawPay = 8u * (s.end - s.start);
+        outRuns = rleRunCount(s);
+        u32 rlePay = rlePayloadBytes(outRuns);
+        useRle = outRuns > 0 && rlePay < rawPay;
+        return slotHeaderAndTablesBytes(s) + (useRle ? rlePay : rawPay);
     }
 
     static void fileName(char* out, const OSCalendarTime& t)
@@ -207,8 +258,11 @@ namespace storage {
 
         u32 slots = 0;
         u32 areasSize = areasRoom(kRecordingAreas);
-        u32 size = sizeof(FileHeader) + sizeof(RecordingInfo) + sizeof(RecordingHead) + areasSize
-                   + 2 * sizeof(Placement);
+        u32 baseSize = sizeof(FileHeader) + sizeof(RecordingInfo) + sizeof(RecordingHead) + areasSize
+                       + 2 * sizeof(Placement);
+        u32 rawSize = baseSize;
+        u32 v2Size = baseSize;
+        bool anyHighSlot = false;
         for (int side = 0; side < record::kSides; side++)
         {
             for (int i = 0; i < record::kSlotCount; i++)
@@ -216,11 +270,20 @@ namespace storage {
                 const record::Slot* s = record::slotAt(side, i);
                 if (s != NULL && !record::slotEmpty(*s))
                 {
-                    size += slotBytes(*s);
+                    if (i >= 6)
+                    {
+                        anyHighSlot = true;
+                    }
+                    bool useRle = false;
+                    u32 runs = 0;
+                    rawSize += slotBytes(*s);
+                    v2Size += slotBytesV2(*s, useRle, runs);
                     slots++;
                 }
             }
         }
+        bool useV2 = anyHighSlot || rawSize > kTempMax;
+        u32 size = useV2 ? v2Size : rawSize;
         if (size > kTempMax)
         {
             failNotice(true, "the recording is too long");
@@ -254,7 +317,8 @@ namespace storage {
         found = selectOf(cpu[kPlayerKind], cpu[kPlayerState], info->cpuIcon, info->cpuSelect) && found;
         info->hasSelect = found ? 1 : 0;
         info->stage = stage;
-        info->altStage = *kAltStageButtons;
+        u32 altAddr = game::code_probe::resolveMatchedAltStage();
+        info->altStage = altAddr != 0u ? *reinterpret_cast<const volatile u16*>(altAddr) : 0u;
         info->hazardOff = (mode[kModeHazardFlags] & kModeHazardOffBit) != 0 ? 1 : 0;
         info->year = static_cast<u16>(t.year);
         info->month = static_cast<u8>(t.month + 1);
@@ -301,8 +365,14 @@ namespace storage {
                 {
                     continue;
                 }
+                bool slotRle = false;
+                u32 runs = 0;
+                if (useV2)
+                {
+                    slotBytesV2(*s, slotRle, runs);
+                }
                 SlotHead* sh = reinterpret_cast<SlotHead*>(s_buffer + at);
-                sh->side = static_cast<u8>(side);
+                sh->side = static_cast<u8>(side | (slotRle ? kSlotSideRle : 0));
                 sh->index = static_cast<u8>(i);
                 sh->start = s->start;
                 sh->end = s->end;
@@ -320,23 +390,59 @@ namespace storage {
                 }
                 memcpy(s_buffer + at, s->lr, 8u * s->lrCount);
                 at += 8u * s->lrCount;
-                memcpy(s_buffer + at, &s->frames[s->start], 8u * (s->end - s->start));
-                at += 8u * (s->end - s->start);
-                longest = s->end > longest ? s->end : longest;
-                if (side == 0)
+                if (slotRle)
                 {
-                    info->hmnSlots |= static_cast<u8>(1 << i);
+                    *reinterpret_cast<u32*>(s_buffer + at) = runs;
+                    at += 4u;
+                    u32 iFrame = s->start;
+                    while (iFrame < s->end)
+                    {
+                        const record::Packed& pf = s->frames[iFrame];
+                        u32 runLen = 1;
+                        while (iFrame + runLen < s->end && samePacked(s->frames[iFrame + runLen], pf))
+                        {
+                            runLen++;
+                        }
+                        RleFrameRun* rr = reinterpret_cast<RleFrameRun*>(s_buffer + at);
+                        rr->runLen = static_cast<u16>(runLen);
+                        rr->buttons = pf.buttons;
+                        rr->x = pf.x;
+                        rr->y = pf.y;
+                        rr->cx = pf.cx;
+                        rr->cy = pf.cy;
+                        rr->lr = pf.lr;
+                        rr->press = pf.press;
+                        at += sizeof(RleFrameRun);
+                        iFrame += runLen;
+                    }
+                    if ((runs & 1u) != 0u)
+                    {
+                        s_buffer[at++] = 0;
+                        s_buffer[at++] = 0;
+                    }
                 }
                 else
                 {
-                    info->cpuSlots |= static_cast<u8>(1 << i);
+                    memcpy(s_buffer + at, &s->frames[s->start], 8u * (s->end - s->start));
+                    at += 8u * (s->end - s->start);
+                }
+                longest = s->end > longest ? s->end : longest;
+                if (side == 0)
+                {
+                    if (i < 8) info->hmnSlots |= static_cast<u8>(1u << i);
+                    else info->hmnSlotsHi |= static_cast<u8>(1u << (i - 8));
+                }
+                else
+                {
+                    if (i < 8) info->cpuSlots |= static_cast<u8>(1u << i);
+                    else info->cpuSlotsHi |= static_cast<u8>(1u << (i - 8));
                 }
             }
         }
         info->frames = static_cast<u16>(longest);
         FileHeader* h = reinterpret_cast<FileHeader*>(s_buffer);
         h->magic = kRecordingMagic;
-        h->format = kRecordingFormat;
+        h->format = useV2 ? kRecordingFormatV2 : kRecordingFormat;
         h->headerSize = sizeof(FileHeader);
         h->size = at;
         h->checksum = checksum(s_buffer + kChecksumFrom, at - kChecksumFrom);
@@ -388,14 +494,20 @@ namespace storage {
 #pragma dont_inline reset
 #endif
 
-    static bool validSlot(const u8* f, u32 size, u32& at)
+    static bool validSlot(const u8* f, u32 size, u32& at, u16 format)
     {
         if (at > size || size - at < sizeof(SlotHead))
         {
             return false;
         }
         const SlotHead* sh = reinterpret_cast<const SlotHead*>(f + at);
-        if (sh->side >= record::kSides || sh->index >= record::kSlotCount || sh->lrCount > record::kPaletteSize
+        bool rle = (sh->side & kSlotSideRle) != 0u;
+        u8 side = static_cast<u8>(sh->side & ~kSlotSideRle);
+        if (format < kRecordingFormatV2 && (rle || sh->index >= 6))
+        {
+            return false;
+        }
+        if (side >= record::kSides || sh->index >= record::kSlotCount || sh->lrCount > record::kPaletteSize
             || sh->end > record::kMaxFrames || sh->end <= sh->start)
         {
             return false;
@@ -410,8 +522,8 @@ namespace storage {
             floats += sh->count[t];
         }
         u32 frames = sh->end - sh->start;
-        u32 bytes = sizeof(SlotHead) + 4u * floats + 8u * sh->lrCount + 8u * frames;
-        if (size - at < bytes)
+        u32 headAndTables = sizeof(SlotHead) + 4u * floats + 8u * sh->lrCount;
+        if (size - at < headAndTables)
         {
             return false;
         }
@@ -437,17 +549,66 @@ namespace storage {
             }
         }
         cur += 8u * sh->lrCount;
-        const record::Packed* packed = reinterpret_cast<const record::Packed*>(f + cur);
-        for (u32 i = 0; i < frames; i++)
+        if (!rle)
         {
-            if (packed[i].x >= sh->count[record::kTableX] || packed[i].y >= sh->count[record::kTableY]
-                || packed[i].cx >= sh->count[record::kTableCx] || packed[i].cy >= sh->count[record::kTableCy]
-                || packed[i].lr >= sh->lrCount)
+            u32 pay = 8u * frames;
+            if (size - cur < pay)
             {
                 return false;
             }
+            const record::Packed* packed = reinterpret_cast<const record::Packed*>(f + cur);
+            for (u32 i = 0; i < frames; i++)
+            {
+                if (packed[i].x >= sh->count[record::kTableX] || packed[i].y >= sh->count[record::kTableY]
+                    || packed[i].cx >= sh->count[record::kTableCx] || packed[i].cy >= sh->count[record::kTableCy]
+                    || packed[i].lr >= sh->lrCount)
+                {
+                    return false;
+                }
+            }
+            at = cur + pay;
+            return true;
         }
-        at += bytes;
+        if (size - cur < 4u)
+        {
+            return false;
+        }
+        u32 runs = *reinterpret_cast<const u32*>(f + cur);
+        if (runs == 0u || runs > frames)
+        {
+            return false;
+        }
+        u32 pad = (runs & 1u) != 0u ? 2u : 0u;
+        u32 pay = 4u + 10u * runs + pad;
+        if (size - cur < pay)
+        {
+            return false;
+        }
+        const RleFrameRun* rr = reinterpret_cast<const RleFrameRun*>(f + cur + 4u);
+        u32 total = 0;
+        for (u32 i = 0; i < runs; i++)
+        {
+            if (rr[i].runLen == 0u || rr[i].runLen > frames - total)
+            {
+                return false;
+            }
+            if (rr[i].x >= sh->count[record::kTableX] || rr[i].y >= sh->count[record::kTableY]
+                || rr[i].cx >= sh->count[record::kTableCx] || rr[i].cy >= sh->count[record::kTableCy]
+                || rr[i].lr >= sh->lrCount)
+            {
+                return false;
+            }
+            total += rr[i].runLen;
+        }
+        if (total != frames)
+        {
+            return false;
+        }
+        if (pad == 2u && (f[cur + pay - 2u] != 0u || f[cur + pay - 1u] != 0u))
+        {
+            return false;
+        }
+        at = cur + pay;
         return true;
     }
 
@@ -466,6 +627,7 @@ namespace storage {
         {
             return "the file is damaged";
         }
+        const FileHeader* fh = reinterpret_cast<const FileHeader*>(f);
         const RecordingInfo* info = reinterpret_cast<const RecordingInfo*>(f + sizeof(FileHeader));
         const RecordingHead* head = reinterpret_cast<const RecordingHead*>(f + sizeof(FileHeader) + sizeof(RecordingInfo));
         if (!validAreas(f, size, table, head->areaCount))
@@ -487,7 +649,7 @@ namespace storage {
         u32 checkAt = head->placements + 2 * sizeof(Placement);
         for (u16 k = 0; k < head->slotCount; k++)
         {
-            if (!validSlot(f, size, checkAt))
+            if (!validSlot(f, size, checkAt, fh->format))
             {
                 return "the file is damaged";
             }
@@ -507,8 +669,10 @@ namespace storage {
         for (u16 k = 0; k < head->slotCount; k++)
         {
             const SlotHead* sh = reinterpret_cast<const SlotHead*>(f + at);
+            bool rle = (sh->side & kSlotSideRle) != 0u;
+            u8 side = static_cast<u8>(sh->side & ~kSlotSideRle);
             u32 frames = sh->end - sh->start;
-            record::Slot* s = record::slotAt(sh->side, sh->index);
+            record::Slot* s = record::slotAt(side, sh->index);
             at += sizeof(SlotHead);
             for (int t = 0; t < record::kTables; t++)
             {
@@ -521,8 +685,34 @@ namespace storage {
             memcpy(s->lr, f + at, 8u * sh->lrCount);
             s->lrCount = sh->lrCount;
             at += 8u * sh->lrCount;
-            memcpy(&s->frames[sh->start], f + at, 8u * frames);
-            at += 8u * frames;
+            if (rle)
+            {
+                u32 runs = *reinterpret_cast<const u32*>(f + at);
+                at += 4u;
+                const RleFrameRun* rr = reinterpret_cast<const RleFrameRun*>(f + at);
+                u32 dst = sh->start;
+                for (u32 r = 0; r < runs; r++)
+                {
+                    record::Packed pf;
+                    pf.buttons = rr[r].buttons;
+                    pf.x = rr[r].x;
+                    pf.y = rr[r].y;
+                    pf.cx = rr[r].cx;
+                    pf.cy = rr[r].cy;
+                    pf.lr = rr[r].lr;
+                    pf.press = rr[r].press;
+                    for (u16 c = 0; c < rr[r].runLen; c++)
+                    {
+                        s->frames[dst++] = pf;
+                    }
+                }
+                at += 10u * runs + ((runs & 1u) != 0u ? 2u : 0u);
+            }
+            else
+            {
+                memcpy(&s->frames[sh->start], f + at, 8u * frames);
+                at += 8u * frames;
+            }
             s->start = sh->start;
             s->end = sh->end;
             s->lossy = sh->lossy;
@@ -581,6 +771,13 @@ namespace storage {
             return;
         }
         bool last = ++s_waited >= kImportWaitFrames || record::storageGaveUp();
+        if (!record::storageReady())
+        {
+            if (record::storageAllocate(!last))
+            {
+                s_importAllocatedStorage = true;
+            }
+        }
         if (!record::storageReady() && !last)
         {
             return;
@@ -592,6 +789,7 @@ namespace storage {
         }
         if (s_buffer == NULL)
         {
+            releaseImportStorageIfMine();
             s_phase = kIdle;
             TM_LOG("storage: import %s gave up after %d frames: no room\n", s_name, s_waited);
             failNotice(false, resultText(kNoMemory));
@@ -600,6 +798,7 @@ namespace storage {
         if (!s_job.read(s_name, s_buffer, s_size))
         {
             freeTemp();
+            releaseImportStorageIfMine();
             s_phase = kIdle;
             failNotice(false, resultText(kBusy));
             return;
@@ -617,15 +816,20 @@ namespace storage {
         }
         else
         {
-            int r = checkHeader(s_buffer, s_size, kRecordingMagic, kRecordingFormat, true);
+            int r = checkRecordingHeader(s_buffer, s_size, true);
             why = r != kOk ? resultText(r) : applyImport(s_buffer, s_size);
         }
         freeReadBuffer(s_buffer, result, status);
         s_phase = kIdle;
         if (why != NULL)
         {
+            releaseImportStorageIfMine();
             TM_LOG("storage: import %s failed: %s\n", s_name, why);
             failNotice(false, why);
+        }
+        else
+        {
+            s_importAllocatedStorage = false;
         }
     }
 
@@ -636,6 +840,7 @@ namespace storage {
         s_phase = kIdle;
         s_jobStale = s_job.busy();
         s_buffer = NULL;
+        s_importAllocatedStorage = false;
         Handoff* h = blockHandoff(block);
         if (h == NULL || h->magic != kHandoffMagic)
         {
@@ -743,6 +948,7 @@ namespace storage {
             }
         }
         freeTemp();
+        s_importAllocatedStorage = false;
         s_phase = kIdle;
     }
 }

@@ -39,7 +39,8 @@ namespace {
     const char kFileA[] = "settings-a.bin";
     const char kFileB[] = "settings-b.bin";
 
-    policy::SceneGateInput localOfflineVs(u32 activePlayers, bool optIn, bool assistTrophies = false)
+    policy::SceneGateInput localOfflineVs(u32 activePlayers, bool optIn, bool assistTrophies = false,
+                                          bool pokeBalls = false)
     {
         policy::SceneGateInput in;
         in.sceneIsMelee = true;
@@ -51,6 +52,7 @@ namespace {
         in.isReplayFlag = false;
         in.optInEnabled = optIn;
         in.assistTrophiesEnabled = assistTrophies;
+        in.pokeBallsEnabled = pokeBalls;
         in.activePlayers = activePlayers;
         return in;
     }
@@ -139,22 +141,35 @@ TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in
 
 TEST(stage6b_vs, allowed_offline_versus_respects_assist_and_4p_safety)
 {
-    // Assist Trophies OFF (standard competitive VS): 2P, 3P, and 4P all load
-    // match + extra into AssistFigureResource (leaving OverlayFighter1..4 untouched).
+    // Poke Balls OFF (standard competitive VS, with or without Assist Trophies):
+    // 2P, 3P, and 4P load match + extra into PokemonResource (1,024 KiB MEM2),
+    // keeping AssistFigureResource and OverlayFighter1..4 untouched.
     for (u32 players = 2; players <= 4; players++)
     {
-        policy::SceneGateInput in = localOfflineVs(players, true, false);
+        policy::SceneGateInput in = localOfflineVs(players, true, false, false);
         CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
-        CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideExtraHeap(in)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideExtraHeap(in)));
+
+        policy::SceneGateInput assistOnly = localOfflineVs(players, true, true, false);
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(assistOnly)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideExtraHeap(assistOnly)));
     }
 
-    // Assist Trophies ON: 2P, 3P, and 4P all load match ONLY so Brawl keeps
-    // AssistFigureResource free for Assist Trophy preloads (extra exceeds OverlayFighter4).
+    // Poke Balls ON + Assist Trophies OFF: falls back to AssistFigureResource.
     for (u32 players = 2; players <= 4; players++)
     {
-        policy::SceneGateInput in = localOfflineVs(players, true, true);
-        CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(policy::decideMeleeLoad(in)));
-        CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(policy::decideExtraHeap(in)));
+        policy::SceneGateInput pokeOnly = localOfflineVs(players, true, false, true);
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(pokeOnly)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideExtraHeap(pokeOnly)));
+    }
+
+    // Both Assist Trophies ON and Poke Balls ON: load match ONLY so Brawl keeps
+    // both item resource heaps free.
+    for (u32 players = 2; players <= 4; players++)
+    {
+        policy::SceneGateInput bothOn = localOfflineVs(players, true, true, true);
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(policy::decideMeleeLoad(bothOn)));
+        CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(policy::decideExtraHeap(bothOn)));
     }
 }
 
@@ -170,9 +185,10 @@ TEST(stage6b_vs, training_mode_policy_unchanged)
     in.isReplayFlag = false;
     in.optInEnabled = false;
     in.assistTrophiesEnabled = true;
+    in.pokeBallsEnabled = true;
     in.activePlayers = 4;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
-    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideExtraHeap(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideExtraHeap(in)));
 }
 
 TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)

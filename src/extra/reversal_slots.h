@@ -10,7 +10,6 @@ namespace tm {
 namespace extra {
     void reversalSlotsAttach();
     void reversalSlotsReset();
-    void reversalSlotsSetExtra(int trigger, int slotIndex, const ReversalSlot& slot);
     bool reversalSlotsPick(int trigger, int fighterKind, u32 roll, int& outAction, int& outDelay);
 }
 }

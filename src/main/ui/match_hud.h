@@ -4,6 +4,7 @@
 
 #include "main/game/match.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // Native Brawl match HUD pieces: the centre HUD's match timer (top centre,
 // "MM:SS ff", frames 00-59) and top-left InfKumite counter (Smash Ball + "x"
@@ -31,7 +32,7 @@ namespace ui {
     inline bool matchHudCounterShown()
     {
 #ifdef __MWERKS__
-        u8* manager = *reinterpret_cast<u8**>(0x805A02D0u);
+        u8* manager = *reinterpret_cast<u8**>(addrs::dol::kIfMngrPtr);
         if (!game::isRam(manager) || game::wordAt(manager, 0x4) != 5u)
         {
             return false;
@@ -48,7 +49,7 @@ namespace ui {
     inline bool matchHudComboCounterShown()
     {
 #ifdef __MWERKS__
-        u8* manager = *reinterpret_cast<u8**>(0x805A02D0u);
+        u8* manager = *reinterpret_cast<u8**>(addrs::dol::kIfMngrPtr);
         if (!game::isRam(manager) || game::wordAt(manager, 0x4) != 5u)
         {
             return false;

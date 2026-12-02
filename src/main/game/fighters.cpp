@@ -191,6 +191,21 @@ namespace game {
         return false;
     }
 
+    bool findFighterByPlayer(int playerNo, FighterRef& out)
+    {
+        FighterRef refs[kMaxFighters];
+        int n = listFighters(refs, kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (refs[i].playerNo == playerNo)
+            {
+                out = refs[i];
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool readState(const FighterRef& ref, FighterState& out)
     {
         const soModuleEnumeration* m = fighterModules(ref.fighter);

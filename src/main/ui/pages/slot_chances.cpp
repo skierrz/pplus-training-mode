@@ -23,24 +23,38 @@ namespace pages {
     TM_CHANCE_FNS(0, 3)
     TM_CHANCE_FNS(0, 4)
     TM_CHANCE_FNS(0, 5)
+    TM_CHANCE_FNS(0, 6)
+    TM_CHANCE_FNS(0, 7)
+    TM_CHANCE_FNS(0, 8)
+    TM_CHANCE_FNS(0, 9)
+    TM_CHANCE_FNS(0, 10)
+    TM_CHANCE_FNS(0, 11)
     TM_CHANCE_FNS(1, 0)
     TM_CHANCE_FNS(1, 1)
     TM_CHANCE_FNS(1, 2)
     TM_CHANCE_FNS(1, 3)
     TM_CHANCE_FNS(1, 4)
     TM_CHANCE_FNS(1, 5)
+    TM_CHANCE_FNS(1, 6)
+    TM_CHANCE_FNS(1, 7)
+    TM_CHANCE_FNS(1, 8)
+    TM_CHANCE_FNS(1, 9)
+    TM_CHANCE_FNS(1, 10)
+    TM_CHANCE_FNS(1, 11)
 #undef TM_CHANCE_FNS
 
 #ifndef __MWERKS__
-#define TM_CHANCE(name, side, f, n) \
-    TM_ROW(::tm::ui::kKindInt, 0, TM_FIELD(f[n]), 0, 100, 0, name, "%d%%", chance##side##n, has##side##n)
-#define TM_CHANCES(side, f)                                                                          \
-    {TM_CHANCE("Slot 1", side, f, 0), TM_CHANCE("Slot 2", side, f, 1), TM_CHANCE("Slot 3", side, f, 2), \
-     TM_CHANCE("Slot 4", side, f, 3), TM_CHANCE("Slot 5", side, f, 4), TM_CHANCE("Slot 6", side, f, 5), \
+#define TM_CHANCE(name, side, f, idx, n) \
+    TM_ROW(::tm::ui::kKindInt, 0, TM_FIELD(f[idx]), 0, 100, 0, name, "%d%%", chance##side##n, has##side##n)
+#define TM_CHANCES(side, f, fext)                                                                               \
+    {TM_CHANCE("Slot 1", side, f, 0, 0), TM_CHANCE("Slot 2", side, f, 1, 1), TM_CHANCE("Slot 3", side, f, 2, 2), \
+     TM_CHANCE("Slot 4", side, f, 3, 3), TM_CHANCE("Slot 5", side, f, 4, 4), TM_CHANCE("Slot 6", side, f, 5, 5), \
+     TM_CHANCE("Slot 7", side, fext, 0, 6), TM_CHANCE("Slot 8", side, fext, 1, 7), TM_CHANCE("Slot 9", side, fext, 2, 8), \
+     TM_CHANCE("Slot 10", side, fext, 3, 9), TM_CHANCE("Slot 11", side, fext, 4, 10), TM_CHANCE("Slot 12", side, fext, 5, 11), \
      TM_INT("Random Percent", recording.randomPercent[side], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL)}
 
-    static const Option kHmnRows[] = TM_CHANCES(0, recording.hmnChance);
-    static const Option kCpuRows[] = TM_CHANCES(1, recording.cpuChance);
+    static const Option kHmnRows[] = TM_CHANCES(0, recording.hmnChance, recording.hmnChanceExt);
+    static const Option kCpuRows[] = TM_CHANCES(1, recording.cpuChance, recording.cpuChanceExt);
 #undef TM_CHANCES
 #undef TM_CHANCE
     TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kSlotChancesRowCount, slot_chances_row_count);

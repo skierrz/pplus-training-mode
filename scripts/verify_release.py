@@ -57,45 +57,26 @@ EN_DASH = chr(0x2013)
 RE_LOCAL_PATH = re.compile(
     r"(?:[A-Za-z]:[\\/]" + "Us" + r"ers[\\/]|/" + "Us" + r"ers/|/ho" + r"me/)[A-Za-z0-9._-]+"
 )
+RELEASE_BINARY_FORBIDDEN = [
+    ("test_debug_block", re.compile(rb"debug block")),
+    ("test_block", re.compile(rb"test block")),
+    ("test_control_block", re.compile(rb"(?:test|control|script: control) block")),
+    ("lab_menu_ptrs", re.compile(rb"lab: menu pointers")),
+    ("probe_magic", re.compile(rb"TMSP|TMMN|TMAL|TMAC|TMIV")),
+    ("trace_byte", re.compile(rb"trace byte at %08x")),
+    ("test_match_start", re.compile(rb"starting test match")),
+    ("cpu_script_source", re.compile(rb"cpu::ScriptSource|cpu script:")),
+    ("fd_trace", re.compile(rb"fd walk %u|fd window %u")),
+    ("sst_trace", re.compile(rb"sst %c f=%u")),
+    (
+        "local_path",
+        re.compile(rb"(?:[A-Za-z]:[\\/]" + b"Us" + rb"ers[\\/]|/" + b"Us" + rb"ers/|/ho" + b"me/)[A-Za-z0-9._-]+"),
+    ),
+]
 SKIP_PREFIXES = ("lib/", "assets/", "build/", "tools/")
 TEXT_EXTS = {
     ".c", ".cc", ".cpp", ".h", ".hpp", ".py", ".sh", ".md", ".txt", ".mk", ".lcf", ".json", ".yml", ".yaml",
 }
-
-# Test-only telemetry strings and 4-byte probe magics that must be compiled out
-# of build/release/TrainingMode.rel when built with TELEMETRY=0.
-TELEMETRY_FORBIDDEN_BYTES = (
-    b"debug block",
-    b"test block",
-    b"TMSP",
-    b"TMMN",
-    b"TMAL",
-    b"TMAC",
-    b"TMIV",
-    b"script: control block",
-    b"lab: menu pointers",
-)
-
-
-def check_telemetry_scrub(rel_relpath):
-    rel_abs = os.path.join(REPO_ROOT, rel_relpath)
-    if not os.path.isfile(rel_abs):
-        return False, ("telemetry scrub (TELEMETRY=0)", "FAIL", f"missing {rel_relpath}")
-    with open(rel_abs, "rb") as f:
-        blob = f.read()
-    leaks = [tok.decode("ascii") for tok in TELEMETRY_FORBIDDEN_BYTES if tok in blob]
-    if leaks:
-        sample = ", ".join(leaks[:5])
-        return False, (
-            "telemetry scrub (TELEMETRY=0)",
-            "FAIL",
-            f"{len(leaks)} leaked marker(s) in {rel_relpath}: {sample}",
-        )
-    return True, (
-        "telemetry scrub (TELEMETRY=0)",
-        "PASS",
-        f"0/{len(TELEMETRY_FORBIDDEN_BYTES)} test markers in {os.path.getsize(rel_abs):,} B binary",
-    )
 
 
 def build_env():
@@ -353,6 +334,23 @@ def check_hygiene(env, hygiene_script):
     return builtin_ok and ext_ok, rows
 
 
+def check_release_binary():
+    rel_relpath = os.path.join("build", "release", "TrainingMode.rel")
+    rel_abs = os.path.join(REPO_ROOT, rel_relpath)
+    if not os.path.isfile(rel_abs):
+        return False, ("release binary scrub", "FAIL", f"missing {rel_relpath}"), None
+    raw = open(rel_abs, "rb").read()
+    hits = []
+    for label, pat in RELEASE_BINARY_FORBIDDEN:
+        m = pat.search(raw)
+        if m:
+            hits.append(f"{label} ({m.group(0).decode('ascii', errors='replace')[:48]})")
+    info = (rel_relpath, len(raw), sha256_file(rel_abs))
+    if hits:
+        return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:3])), info
+    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean (0 test/telemetry or path strings)"), info
+
+
 def print_table(title, headers, rows):
     widths = [len(h) for h in headers]
     for r in rows:
@@ -402,7 +400,7 @@ def main():
     overall_ok = overall_ok and builds_ok
     summary_rows.extend(build_rows)
 
-    scrub_ok, scrub_row = check_telemetry_scrub(os.path.join("build", "release", "TrainingMode.rel"))
+    scrub_ok, scrub_row, release_rel_info = check_release_binary()
     overall_ok = overall_ok and scrub_ok
     summary_rows.append(scrub_row)
 
@@ -429,6 +427,11 @@ def main():
     if rel_info:
         rel_path, rel_size, rel_sha = rel_info
         print(f"\nArtifact: {rel_path}")
+        print(f"  Size  : {rel_size:,} bytes")
+        print(f"  SHA256: {rel_sha}")
+    if release_rel_info:
+        rel_path, rel_size, rel_sha = release_rel_info
+        print(f"\nArtifact: {rel_path} (TELEMETRY=0)")
         print(f"  Size  : {rel_size:,} bytes")
         print(f"  SHA256: {rel_sha}")
 

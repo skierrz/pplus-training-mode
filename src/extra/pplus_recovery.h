@@ -12,7 +12,7 @@ namespace tm {
 namespace extra {
     void pplusRecoveryAttach();
     void pplusRecoveryDetach();
-    void pplusRecoveryReset(int slot);
+    void pplusRecoveryReset(int playerNo);
 
     // Drives one frame of PPlusAI recovery into `out`. Returns true while the
     // recovery engine owns the frame, false once the CPU is back on stage.

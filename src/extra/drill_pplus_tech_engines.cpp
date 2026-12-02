@@ -46,6 +46,13 @@ namespace extra {
 
         struct PPlusTechNet {
             SlotEngine engines[game::kMaxTracked];
+            union {
+                RarFrameInput rar;
+                DacusFrameInput dacus;
+                BReverseFrameInput brev;
+                FootstoolAgtFrameInput fa;
+                FloorhugFrameInput fh;
+            } scratch;
 #if TM_TEST_TELEMETRY
             PPlusTechDebugBlock debug;
             u32 resetCount;
@@ -353,17 +360,8 @@ namespace extra {
             const float landingFrame = readLandingFrame(t.fighter);
             const u8 evN = t.eventCount < game::kMaxEvents ? t.eventCount : static_cast<u8>(game::kMaxEvents);
 
-            // Share stack storage across the 5 sequential tech-engine frame inputs.
-            union {
-                RarFrameInput rar;
-                DacusFrameInput dacus;
-                BReverseFrameInput brev;
-                FootstoolAgtFrameInput fa;
-                FloorhugFrameInput fh;
-            } in;
-
             // 1. RAR
-            RarFrameInput& rarIn = in.rar;
+            RarFrameInput& rarIn = s_net->scratch.rar;
             memset(&rarIn, 0, sizeof(rarIn));
             rarIn.frame = f;
             rarIn.status = t.cur.status;
@@ -377,7 +375,7 @@ namespace extra {
             rarStep(e.rar, rarIn);
 
             // 2. DACUS & Gatling
-            DacusFrameInput& dacusIn = in.dacus;
+            DacusFrameInput& dacusIn = s_net->scratch.dacus;
             memset(&dacusIn, 0, sizeof(dacusIn));
             dacusIn.frame = f;
             dacusIn.status = t.cur.status;
@@ -404,7 +402,7 @@ namespace extra {
             }
 
             // 3. B-Reverse & Wavebounce
-            BReverseFrameInput& brevIn = in.brev;
+            BReverseFrameInput& brevIn = s_net->scratch.brev;
             memset(&brevIn, 0, sizeof(brevIn));
             brevIn.frame = f;
             brevIn.status = t.cur.status;
@@ -419,7 +417,7 @@ namespace extra {
             breverseStep(e.brev, brevIn);
 
             // 4. Footstool & Lock + AGT
-            FootstoolAgtFrameInput& faIn = in.fa;
+            FootstoolAgtFrameInput& faIn = s_net->scratch.fa;
             memset(&faIn, 0, sizeof(faIn));
             faIn.frame = f;
             faIn.selfSlot = static_cast<s8>(i);
@@ -470,7 +468,7 @@ namespace extra {
             footstoolAgtStep(e.fa, faIn);
 
             // 5. Floorhug / ASDI-Down & Crouch-Cancel
-            FloorhugFrameInput& fhIn = in.fh;
+            FloorhugFrameInput& fhIn = s_net->scratch.fh;
             memset(&fhIn, 0, sizeof(fhIn));
             fhIn.frame = f;
             fhIn.status = t.cur.status;

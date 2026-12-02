@@ -37,6 +37,9 @@ namespace extra {
 
     // Common verified Brawl/P+ status IDs used by the generic evaluator.
     enum TechStatusId {
+        kTtStLucarioCharge = 0x117,
+        kTtStLucarioChargeMax = 0x118,
+        kTtStLucarioAscCancel = 0x11E,
         kTtStPeachFloat = 0x11E,
         kTtStMewtwoHover = 0x120,
         kTtMotionAttackAirN = 0x62,
@@ -129,7 +132,7 @@ namespace extra {
                 if (r.techKind == kTechSpecialJc)
                 {
                     if (r.variant == 1) s_def.paramA = game::kStatusSpecialS;
-                    else if (r.variant == 2) { s_def.paramA = game::kStatusSpecialHi; s_def.paramB = game::kStatusAttackAir; }
+                    else if (r.variant == 2) { s_def.paramA = kTtStLucarioCharge; s_def.paramB = kTtStLucarioAscCancel; }
                 }
                 else if (r.techKind == kTechFloatCancel)
                 {
@@ -186,7 +189,7 @@ namespace extra {
             {0x1E, kTechSpecialJc,   game::kStatusSpecialS,    game::kStatusJumpSquat,          0,  0, "Withdraw JC"},
             {0x1F, kTechTetherZair,  game::kStatusAirLasso,    game::kStatusAirLassoHang,       0,  0, "Zair / Tether"},
             {0x20, kTechDacus,       game::kStatusAttackDash,  game::kStatusAttackHi4Start,     0,  0, "DACUS"},
-            {0x21, kTechSpecialJc,   game::kStatusSpecialHi,   game::kStatusAttackAir,          0,  0, "ASC"},
+            {0x21, kTechSpecialJc,   kTtStLucarioCharge,   kTtStLucarioAscCancel,       0,  0, "ASC"},
             {0x22, kTechSpecialJc,   game::kStatusSpecialS,    game::kStatusJumpSquat,          0,  0, "Quick Draw JC"},
             {0x23, kTechAgt,         game::kStatusEscapeAir,   game::kStatusItemThrow,          0,  0, "Gyro AGT"},
             {0x25, kTechWaveland,    game::kStatusEscapeAir,   game::kStatusLandingFallSpecial, 0,  0, "Waveland"},
@@ -356,7 +359,7 @@ namespace extra {
             switch (def->techKind)
             {
             case kTechSpecialJc:
-                if (s == pA)
+                if (s == pA || (pA == kTtStLucarioCharge && s == kTtStLucarioChargeMax))
                 {
                     w.phase = 1;
                     w.startFrame = in.frame;
@@ -366,7 +369,7 @@ namespace extra {
                 {
                     bool hitTarget = (s == pB)
                                      || (pB == game::kStatusJumpSquat && (s == game::kStatusJump || s == game::kStatusJumpAerial))
-                                     || (pB == game::kStatusAttackAir && (s == game::kStatusJumpSquat || s == game::kStatusJumpAerial));
+                                     || (pB == kTtStLucarioAscCancel && (s == game::kStatusEscapeF || s == game::kStatusEscapeB));
                     if (hitTarget && (in.frame - w.startFrame) <= 180)
                     {
                         succeeded = true;

@@ -3,6 +3,7 @@
 #include <gf/gf_file_io_handle.h>
 #include <types.h>
 
+#include "main/storage/format.h"
 #include "shared/version.h"
 
 // Files in one folder of ours on the SD card: <MOD_PATCH_DIR>tm/ (on
@@ -37,6 +38,21 @@ namespace storage {
 
     // Short text for messages ("the SD card is locked").
     const char* resultText(int result);
+
+    // Recording files accept format v1 and v2 (rejecting < 1 as older and > 2 as newer).
+    inline int checkRecordingHeader(const void* file, u32 bytes, bool whole)
+    {
+        int r = checkHeader(file, bytes, kRecordingMagic, kRecordingFormatMax, whole);
+        if (r == kOlder)
+        {
+            const FileHeader* h = static_cast<const FileHeader*>(file);
+            if (h->format >= kRecordingFormat)
+            {
+                return kOk;
+            }
+        }
+        return r;
+    }
 
     enum {
         kNameMax = 40, // file names, NUL included

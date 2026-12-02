@@ -15,6 +15,7 @@
 #include "main/cpu/shield_timing_logic.h"
 #include "main/cpu/tech_logic.h"
 #include "main/game/status_ids.h"
+#include "main/record/slots.h"
 
 using namespace tm;
 using namespace tm::cpu;
@@ -408,7 +409,7 @@ TEST(cpu_ai_hardening, full_45_fighter_roster_recovery_and_counter_action_audit)
                 else if (ak == kActionPlaySlot)
                 {
                     REQUIRE(act != NULL);
-                    CHECK(act->playSlot >= 1 && act->playSlot <= 6);
+                    CHECK(act->playSlot >= 1 && act->playSlot <= record::kSlotCount);
                 }
                 else
                 {

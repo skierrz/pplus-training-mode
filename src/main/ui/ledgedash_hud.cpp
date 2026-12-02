@@ -2,6 +2,10 @@
 
 #include <cstdio>
 
+#ifdef TM_MODULE_EXTRA
+#include "extra/hud_draw.h"
+#include "extra/net_alloc.h"
+#endif
 #include "main/game/freeze.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
@@ -39,6 +43,7 @@ namespace ui {
         kStateColorGalint      // GALINT (ice-aqua)
     };
 
+#ifndef TM_MODULE_EXTRA
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -54,10 +59,16 @@ namespace ui {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+#endif
 
     bool ledgedashHudVisible()
     {
-        const game::Ledgedash& l = game::lastLedgedash();
+        const game::Ledgedash* lp = game::lastLedgedash();
+        if (lp == NULL)
+        {
+            return false;
+        }
+        const game::Ledgedash& l = *lp;
         u8 gen = menuScratch()[kLedgeDismissScratchOffset];
         if (gen != s_seenDismissGen)
         {
@@ -82,7 +93,12 @@ namespace ui {
 
     void drawLedgedashHud()
     {
-        const game::Ledgedash& l = game::lastLedgedash();
+        const game::Ledgedash* lp = game::lastLedgedash();
+        if (lp == NULL)
+        {
+            return;
+        }
+        const game::Ledgedash& l = *lp;
         const main::GeneralSettings& g = settings().general;
         int galint = g.ledgeGalint && !l.noXlu && l.galint > 0 ? l.galint : 0;
         int max = ledgedashCells();
@@ -111,11 +127,19 @@ namespace ui {
         {
             if (age < kFadeInFrames)
             {
+#ifdef TM_MODULE_EXTRA
+                alpha = style::easeOutCubic(extra::i2f(age + 1) / static_cast<float>(kFadeInFrames));
+#else
                 alpha = style::easeOutCubic(static_cast<float>(age + 1) / static_cast<float>(kFadeInFrames));
+#endif
             }
             else if (age >= kLifetime)
             {
+#ifdef TM_MODULE_EXTRA
+                float u = 1.0f - extra::i2f(age - kLifetime + 1) / static_cast<float>(kFadeOutFrames + 1);
+#else
                 float u = 1.0f - static_cast<float>(age - kLifetime + 1) / static_cast<float>(kFadeOutFrames + 1);
+#endif
                 if (u <= 0.0f)
                 {
                     return;
@@ -124,6 +148,72 @@ namespace ui {
             }
         }
         bool wide = gfx::widescreen();
+        u8 cbMode = activeColorblindMode();
+#ifdef TM_MODULE_EXTRA
+        gfx::Rgba cells[kMaxCells];
+        for (int k = 0; k < n; k++)
+        {
+            u8 type = static_cast<u8>(k < frames ? l.cells[first + k] : game::kCellGalint);
+            u8 stCol = type < game::kCellTypes ? kCellStates[type] : static_cast<u8>(kStateColorLag);
+            cells[k] = stateColor(stCol, cbMode);
+        }
+        int ptrCell = frames < n ? frames : (n - 1);
+        extra::TimingLegendItem leg[6];
+        if (g.ledgePanel)
+        {
+            static const char* const kLegNames[6] = {"Ledge", "Drop", "Jump", "Dodge", "Land", "GALINT"};
+            static const u8 kLegCells[6] = {
+                game::kCellLedge, game::kCellFall, game::kCellJump,
+                game::kCellAirdodge, game::kCellLanding, game::kCellGalint
+            };
+            for (int i = 0; i < 6; i++)
+            {
+                leg[i].swatch = stateColor(kCellStates[kLegCells[i]], cbMode);
+                leg[i].label = kLegNames[i];
+            }
+        }
+        extra::drawTimingBar(cells, n, ptrCell, g.ledgePanel ? leg : NULL, g.ledgePanel ? 6 : 0, NULL, wide, NULL, NULL,
+                             NULL, alpha);
+        if (g.ledgePanel)
+        {
+            char galintBuf[20];
+            char ledgeBuf[16];
+            char angleBuf[20];
+            gfx::Rgba galintCol = gradeColor(kGradeBad, cbMode);
+            if (l.noXlu)
+            {
+                galintCol = gradeColor(kGradeOkay, cbMode);
+                if (l.grabCount > 5)
+                {
+                    snprintf(galintBuf, sizeof(galintBuf), "None (%d/5)", l.grabCount);
+                }
+                else
+                {
+                    snprintf(galintBuf, sizeof(galintBuf), "None");
+                }
+            }
+            else
+            {
+                galintCol = gradeColor(l.galint > 0 ? kGradeGood : kGradeBad, cbMode);
+                snprintf(galintBuf, sizeof(galintBuf), l.galint > 0 ? "+%df" : "%df", l.galint);
+            }
+            snprintf(ledgeBuf, sizeof(ledgeBuf), "%df", l.ledgeFrames);
+            if (l.hasAngle)
+            {
+                snprintf(angleBuf, sizeof(angleBuf), "%.1f deg", l.angle);
+            }
+            else
+            {
+                snprintf(angleBuf, sizeof(angleBuf), "--");
+            }
+            extra::StatPlateRow rows[3] = {
+                {"GALINT", galintBuf, galintCol},
+                {"On Ledge", ledgeBuf, style::kHudTextValue},
+                {"Angle", angleBuf, style::kHudTextValue}
+            };
+            extra::drawStatPlate(rows, 3, extra::hudViewerColumnBottom(wide), wide, alpha);
+        }
+#else
         float xs = layout::xsOf(wide);
         layout::Box bar = layout::frameBarBox(n, wide);
         float barW = bar.x1 - bar.x0;
@@ -133,7 +223,6 @@ namespace ui {
         gfx::Rgba outCol = style::scaleAlpha(style::kHudOutlineEdge, alpha);
         gfx::Rgba primCol = style::scaleAlpha(style::kHudTextPrimary, alpha);
         gfx::Rgba sheenCol = style::scaleAlpha(style::kHudCellSheen, alpha);
-        u8 cbMode = activeColorblindMode();
 
         // Zone 1: Bold calm-white swatch-legend row directly above bar (09-calm-ledgedash).
         if (g.ledgePanel)
@@ -324,6 +413,7 @@ namespace ui {
                 gfx::text(vx, vy, rowVals[r], style::scaleAlpha(rowCols[r], alpha), sx, valSc);
             }
         }
+#endif
     }
 }
 }

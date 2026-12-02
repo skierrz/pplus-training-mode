@@ -14,6 +14,7 @@
 #include "main/savestate/snapshot.h"
 #include "main/ui/osd.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -29,7 +30,7 @@ namespace savestate {
         kParkTimeoutTicks = 60u * 60750000u
     };
 
-    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(0x901812A4);
+    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(addrs::dol::kGameFrameCounter);
     static const volatile u32* const kRngSeed = reinterpret_cast<const volatile u32*>(0x805A00BC);
 
     Probe g_probe;
