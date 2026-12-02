@@ -477,14 +477,14 @@ namespace extra {
         }
     }
 
-    // Draws a minimal neutral world-space horizontal bar centred on (cx, cy).
+    // Draws a world-space horizontal bar unified with Overhead Timing Bar styling.
     static void drawBar(float cx, float cy, float w, float h, float ratio, gfx::Rgba fillColor)
     {
         float x0 = cx - w * 0.5f;
         float y0 = cy - h * 0.5f;
-        // Neutral dark frame + muted backing.
-        gfx::fillRect(x0 - 0.35f, y0 - 0.35f, w + 0.7f, h + 0.7f, 0x101010C8);
-        gfx::fillRect(x0, y0, w, h, 0x262626B0);
+        // Crisp dark navy-obsidian outer border + matte slate backing matching timing_meter.cpp.
+        gfx::fillRect(x0 - 0.65f, y0 - 0.65f, w + 1.30f, h + 1.30f, 0x060C12E8u);
+        gfx::fillRect(x0, y0, w, h, 0x121C26DCu);
         if (ratio > 0.0f)
         {
             float fw = w * (ratio > 1.0f ? 1.0f : ratio);
@@ -552,8 +552,8 @@ namespace extra {
             {
                 if ((mv.activeMask & kMainBit[mi]) != 0)
                 {
-                    drawBar(cx, cy, 14.0f, 2.4f, ratios[mi], ui::stateColor(kMainState[mi], cbMode));
-                    cy += 3.8f;
+                    drawBar(cx, cy, 16.0f, 2.6f, ratios[mi], ui::stateColor(kMainState[mi], cbMode));
+                    cy += 4.2f;
                     break;
                 }
             }
@@ -563,8 +563,8 @@ namespace extra {
             {
                 bool ledge = (mv.activeMask & main::kMeterLedgeIntang) != 0;
                 float ratio = ledge ? mv.ledgeIntangRatio : mv.intangRatio;
-                drawBar(cx, cy, 11.0f, 1.8f, ratio, ui::stateColor(ui::kStateColorGalint, cbMode));
-                cy += 3.0f;
+                drawBar(cx, cy, 12.0f, 2.0f, ratio, ui::stateColor(ui::kStateColorGalint, cbMode));
+                cy += 3.4f;
             }
 
             // DI stick indicator ring.

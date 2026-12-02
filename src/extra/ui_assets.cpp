@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "extra/di_display.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/fighter_swap_core.h"
 #include "extra/net_alloc.h"
 #include "extra/ui_assets_core.h"
@@ -233,17 +234,18 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        // Clean Brawl Lab card frame: crisp obsidian outer border + clear port-colored
-        // 4-sided frame + subtle inner dark lip + calm dark charcoal gradient.
-        void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameCol)
+        // Clean Brawl Lab card frame: crisp obsidian outer border + subtle vertical
+        // bevel gradient on the port-colored 4-sided frame + inner dark lip + lifted
+        // mid-dark slate gradient so dark stock icons (Mr. G&W, Meta Knight) pop cleanly.
+        void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameTop, gfx::Rgba frameBot)
         {
             float px2 = ui::style::w(2.0f);
             float px1 = ui::style::w(1.0f);
             gfx::fillRect(x, y, tw, th, 0x05080DF8u);
-            gfx::fillRect(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameCol);
+            gfx::fillGradV(x + px2, y + 2.0f, tw - 2.0f * px2, th - 4.0f, frameTop, frameBot);
             gfx::fillRect(x + 2.0f * px2, y + 4.0f, tw - 4.0f * px2, th - 8.0f, 0x05080DF0u);
             gfx::fillGradV(x + 2.0f * px2 + px1, y + 5.0f, tw - 4.0f * px2 - 2.0f * px1, th - 10.0f,
-                           ui::style::kLabCardTop, ui::style::kLabCardBot);
+                           0x364456F8u, 0x243040F8u);
         }
     }
 
@@ -310,33 +312,40 @@ namespace extra {
             return;
         }
 
-        // Center inside the active options pane below row 5 ("Apply Swap").
-        // Rail pane: x 208..576 (mid 392), row 5 bottom ~198 -> y 216..270.
-        // Tabs subpage pane: x 56..574 (mid 315), row 5 bottom ~220 -> y 228..282.
+        // Center inside the active options pane below "Apply Swap".
+        // Solo standby modes (e.g. BTT) hide CPU Fighter/Costume and center a single P1 card.
+        const bool solo = drillPracticeCpuInStandby();
+        const int sides = solo ? 1 : 2;
         float paneCenter = railMode ? 392.0f : 315.0f;
-        float topY = railMode ? 216.0f : 228.0f;
+        float topY = solo ? (railMode ? 174.0f : 186.0f) : (railMode ? 216.0f : 228.0f);
         float tileW = 54.0f;
         float tileH = 54.0f;
         float gap = 36.0f;
 
-        float cardX[2] = {ui::style::cx(paneCenter - gap * 0.5f - tileW), ui::style::cx(paneCenter + gap * 0.5f)};
+        float cardX[2] = {
+            solo ? ui::style::cx(paneCenter - tileW * 0.5f) : ui::style::cx(paneCenter - gap * 0.5f - tileW),
+            ui::style::cx(paneCenter + gap * 0.5f)
+        };
         float tw = ui::style::w(tileW);
 
-        // 1. Batched geometric chrome: clear P1 crimson & CPU cobalt framed cards
-        //    (mystery center diamond removed in favor of honest Smash VS mark).
-        static const gfx::Rgba kFrameCol[2] = {0xE03E46FFu, 0x3E96ECFFu};
-        for (int s = 0; s < 2; s++)
+        // 1. Batched geometric chrome: subtle beveled P1 crimson & CPU cobalt framed cards.
+        static const gfx::Rgba kFrameTop[2] = {0xF25860FFu, 0x5AB2FCFFu};
+        static const gfx::Rgba kFrameBot[2] = {0xB2242CFFu, 0x2470C4FFu};
+        for (int s = 0; s < sides; s++)
         {
-            drawStockCard(cardX[s], topY, tw, tileH, kFrameCol[s]);
+            drawStockCard(cardX[s], topY, tw, tileH, kFrameTop[s], kFrameBot[s]);
         }
 
-        float midX = ui::style::cx(paneCenter);
-        float midY = topY + tileH * 0.5f;
-        const float vsCap = 11.5f;
-        float vsSc = ui::style::displayScaleForCap(vsCap);
-        float vsW = gfx::displayTextWidth("VS", vsSc);
-        float vsY = ui::style::displayYForCap(midY - vsCap * 0.5f, vsSc);
-        gfx::displayText(midX - vsW * 0.5f, vsY, "VS", 0xE6F0F8FFu, 0x8FA4B8FFu, vsSc, vsSc, 1.25f, 0x05080DF0u);
+        if (!solo)
+        {
+            float midX = ui::style::cx(paneCenter);
+            float midY = topY + tileH * 0.5f;
+            const float vsCap = 11.5f;
+            float vsSc = ui::style::displayScaleForCap(vsCap);
+            float vsW = gfx::displayTextWidth("VS", vsSc);
+            float vsY = ui::style::displayYForCap(midY - vsCap * 0.5f, vsSc);
+            gfx::displayText(midX - vsW * 0.5f, vsY, "VS", 0xE6F0F8FFu, 0x8FA4B8FFu, vsSc, vsSc, 1.25f, 0x05080DF0u);
+        }
 
         // 2. Live 32x32 stock icons from permanent MEM2 StockFaceTex.brres (GX_NEAR).
         BrresView stockView;
@@ -347,7 +356,7 @@ namespace extra {
         const u8 cosIdx[2] = {st->p1Costume, st->cpuCostume};
         const CiAsset* assets[2] = {
             resolveStockIcon(0, stockView, entries[0]->gmKind, cosIdx[0]),
-            resolveStockIcon(1, stockView, entries[1]->gmKind, cosIdx[1])
+            solo ? NULL : resolveStockIcon(1, stockView, entries[1]->gmKind, cosIdx[1])
         };
         if (assets[0] == NULL && assets[1] == NULL)
         {
@@ -358,7 +367,7 @@ namespace extra {
         float iconH = 32.0f;
         float iconY = topY + (tileH - iconH) * 0.5f;
         setupTexturedQuadGx();
-        for (int s = 0; s < 2; s++)
+        for (int s = 0; s < sides; s++)
         {
             if (assets[s] != NULL)
             {

@@ -877,18 +877,18 @@ namespace extra {
         const float barW = bw - 2.0f * padX;
         const float barY = oy + bh - 4.0f;
 
-        // Pass 1: all quads (smoked glass plate, 2px inset divider, chain timer bar).
+        // Pass 1: all quads (smoked glass plate, Panel B inset divider, lifted chain timer track).
         drawSmokedPlate(ox, oy, bw, bh);
-        gfx::fillRect(lx, oy + 18.0f, barW, ui::style::kFibHair, kSmokedDivider);
-        gfx::fillRect(lx, barY, barW, 2.0f, 0x060C1280u);
+        drawPlateDivider(ox, oy + 18.0f, bw, xs, 1.0f);
+        gfx::fillRect(lx, barY, barW, 2.0f, 0x34465CA8u);
         if (st.chainFrames > 0)
         {
             gfx::fillRect(lx, barY, barW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames), 2.0f,
-                          st.multiplier >= 4 ? (kHudGold & 0xFFFFFFF0u) : (kHudGreen & 0xFFFFFFE8u));
+                          st.multiplier >= 4 ? (kHudGold & 0xFFFFFFF4u) : (kHudGreen & 0xFFFFFFF0u));
         }
 
         // Pass 2: all text (title + timed countdown only when timed, score/multiplier/chain/best).
-        const float topY = ui::style::textYForCap(oy + 4.0f, txtSc);
+        const float topY = ui::style::textYForCap(oy + 4.5f, txtSc);
         drawShadowText(lx, topY, "Break the Targets!", kHudTextValue, txtSc);
 
         char buf[32];
@@ -901,7 +901,7 @@ namespace extra {
             drawShadowText(rx - gfx::textWidth(buf, txtSc), topY, buf, tCol, txtSc);
         }
 
-        const float rowY = ui::style::textYForCap(oy + 23.0f, txtSc);
+        const float rowY = ui::style::textYForCap(oy + 22.5f, txtSc);
         float curX = lx;
         drawShadowText(curX, rowY, "Score ", kHudTextLabel, txtSc);
         curX += gfx::textWidth("Score ", txtSc);

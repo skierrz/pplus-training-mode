@@ -32,7 +32,7 @@ namespace extra {
 
     void drawShadowText(float x, float y, const char* text, gfx::Rgba color, float scale)
     {
-        gfx::text(x + 0.8f, y + 0.8f, text, 0x000000C8u, scale);
+        gfx::text(x + gfx::xScale(), y + 1.0f, text, 0x000000D4u, scale);
         gfx::text(x, y, text, color, scale);
     }
 
@@ -502,25 +502,33 @@ namespace extra {
         float cx = (b.x0 + b.x1) * 0.5f;
         float maxW = bw - 2.0f * ui::style::kFibTight * xs;
 
-        // Pass 1: all quads (lean airy smoked slate plate + subtle hairline dividers, zero box bloat).
+        // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
+        const float cellH = bh / i2f(count);
         drawSmokedPlate(b.x0, b.y0, bw, bh, ui::style::scaleAlpha(0x0B101890u, alpha));
         for (int i = 1; i < count; i++)
         {
-            float ry = b.y0 + 3.0f + i2f(i) * kDrillPlateRowH;
-            drawPlateDivider(b.x0, ry - 1.5f, bw, xs, alpha);
+            float seamY = b.y0 + i2f(i) * cellH;
+            drawPlateDivider(b.x0, seamY - 1.0f, bw, xs, alpha);
         }
-        // Pass 2: crisp 1px drop-shadow labels and values with clear descender breathing room.
+        // Pass 2: crisp 1px drop-shadow labels and values symmetrically centered in each cell
+        // (8px label + 4.5px gap + 12px value = 24.5px block -> equal top/mid/bottom margins).
+        const float kLabelCap = 8.0f;
+        const float kValueCap = 12.0f;
+        const float kInnerGap = 4.5f;
+        const float kBlockH = kLabelCap + kInnerGap + kValueCap;
         for (int i = 0; i < count; i++)
         {
-            float ry = b.y0 + 3.0f + i2f(i) * kDrillPlateRowH;
+            float cellTop = b.y0 + i2f(i) * cellH;
+            float blockTop = cellTop + (cellH - kBlockH) * 0.5f;
             if (rows[i].label != NULL && rows[i].label[0] != '\0')
             {
-                drawShadowCapCenterAlpha(cx, ry + 2.5f, rows[i].label, 0xB8C8D8FFu, 8.0f, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xB8C8D8FFu, kLabelCap, maxW, alpha);
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
                 gfx::Rgba vc = rows[i].valueColor != 0u ? rows[i].valueColor : kHudTextValue;
-                drawShadowCapCenterAlpha(cx, ry + 15.5f, rows[i].value, vc, 12.0f, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, blockTop + kLabelCap + kInnerGap, rows[i].value, vc, kValueCap, maxW,
+                                         alpha);
             }
         }
     }
@@ -673,9 +681,11 @@ namespace extra {
         float tw = gfx::textWidth(label, sc);
         float sx = (tw > maxW && tw > 0.0f) ? (sc * maxW / tw) : sc;
         float drawW = tw > maxW ? maxW : tw;
-        // Clean floating outlined tag above the CPU portrait (zero dark backing box).
-        drawOutlinedText((b.x0 + b.x1) * 0.5f - drawW * 0.5f, ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc),
-                         label, kHudTextPrimary, sx, sc);
+        // Clean floating 1px-shadowed tag above the CPU portrait (unified with floating HUD text).
+        float tx = (b.x0 + b.x1) * 0.5f - drawW * 0.5f;
+        float ty = ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc);
+        gfx::text(tx + xs, ty + 1.0f, label, 0x000000E4u, sx, sc);
+        gfx::text(tx, ty, label, kHudTextPrimary, sx, sc);
     }
 
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,
