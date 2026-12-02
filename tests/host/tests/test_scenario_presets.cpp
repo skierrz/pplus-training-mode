@@ -696,7 +696,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     // Lab (kGeneral) places Controls at row 8 (9 Rail rows, zero overflow);
     // Display exposes Frame Meter at row 0, Overlays & Meters (5 rows incl. Offline VS Displays & Floating Meters) at row 7, Lab Debug at row 9.
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 12);
+    REQUIRE(gen.count == 13);
     CHECK(strcmp(gen.options[8].name, "Controls") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
     REQUIRE(disp.count == 13);

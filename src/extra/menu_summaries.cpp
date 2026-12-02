@@ -186,7 +186,7 @@ namespace extra {
         switch (targetPageId)
         {
         case ui::pages::P_CONTROLS:
-            return copyStr(buf, cap, s.controls.menuStyle == main::kMenuStyleTabs ? "Top Tabs" : "Category Rail");
+            return copyStr(buf, cap, s.controls.menuStyle == main::kMenuStyleTabs ? "Top Tabs" : "Sidebar");
 
         case ui::pages::P_COLLISION:
         {

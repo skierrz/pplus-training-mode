@@ -59,6 +59,9 @@ namespace lab {
     // Training's pause menu (opened with Start, the game gets one Start press;
     // with Z, the pause is already open).
     void openTrainingMenu();
+    // Opens the Credits & Licenses modal (Sidebar utility and Top Tabs row).
+    void openCreditsModal();
+    bool creditsModalAvailable();
 
     // Savestates: true while the lab is in a transition a save or load must not
     // cut into (menu open, Start during frame advance, the post-pause catch-up,

@@ -340,7 +340,9 @@ namespace style {
     static const float kRailUtilTop = 278.0f;    // 3 utilities end at 357 (symmetric 9 px bottom)
     static const float kRailTextX = 58.0f;       // clears left-rail cursor triangle by 5+ px (03-mockup)
     static const float kRailTextMaxW = 126.0f;
-    static const float kRailCap = kTypeBody;     // crisp 10.5 px Rodin system font on rail (03-mockup)
+    static const float kRailCap = 11.5f;         // chunky Brawl DisplayFont on Sidebar categories (pre3 look)
+    static const gfx::Rgba kRailExitText = 0xF2C468FF; // subtle warm-amber tint on bottom-most Return to Mode Select
+    static const gfx::Rgba kRailExitPip = 0xE8B44CC8;  // warm-gold 3px left accent pip on Return to Mode Select
 
     // Top L/R Tabs geometry (unified 34 px header, 21 px subpage crumb, 5 px gaps).
     static const float kTabsBarBottom = kLabHeaderBottom;

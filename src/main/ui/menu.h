@@ -102,6 +102,8 @@ namespace ui {
         bool prevCat, nextCat; // L / R category or tab switch
         bool resetOpt;         // 1-tap reset highlighted option (or 2-tap rail category)
         bool resetPage;        // 2-tap reset current page to defaults
+        bool upHeld;           // true while Up direction is held (post-wrap repeat detent)
+        bool downHeld;         // true while Down direction is held (post-wrap repeat detent)
     };
 
     // Pinned left-rail utility action (Category Rail bottom section).

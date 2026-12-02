@@ -34,7 +34,10 @@ namespace pages {
                lab::resetAllPressed, NULL),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Training Menu", NULL,
                lab::openTrainingMenu, NULL),
-        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Return to CSS", NULL, lab::exitMatch, NULL)
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly | ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Credits",
+               NULL, lab::openCreditsModal, lab::creditsModalAvailable),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Return to Mode Select", NULL, lab::exitMatch,
+               NULL)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kGeneralRowCount, general_row_count);
 
