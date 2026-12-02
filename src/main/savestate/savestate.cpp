@@ -310,15 +310,17 @@ namespace savestate {
             return "busy";
         }
         ftManager* manager = g_ftManager;
-        if (!game::isRam(manager) || manager->getEntryCount() != 2 || (!replayOn && trainingCpus() != 1))
+        int entries = game::isRam(manager) ? static_cast<int>(manager->getEntryCount()) : 0;
+        int cpus = replayOn ? (entries - 1) : trainingCpus();
+        if (!game::isRam(manager) || (entries != 2 && entries != 3) || (!replayOn && (cpus < 1 || cpus > 2 || cpus + 1 != entries)))
         {
-            return "needs exactly 2 fighters";
+            return "needs 2 or 3 fighters";
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        if (n != 2)
+        if (n != entries)
         {
-            return "needs exactly 2 fighters";
+            return "needs 2 or 3 fighters";
         }
         for (int i = 0; i < n; i++)
         {
@@ -594,9 +596,9 @@ namespace savestate {
             if (!isRec)
             {
                 sound(game::kSoundError);
-                if (game::sameString(why, "needs exactly 2 fighters"))
+                if (game::sameString(why, "needs 2 or 3 fighters"))
                 {
-                    refusal(request == kSave ? "Cannot save:\nneeds two fighters" : "Cannot load:\nneeds two fighters");
+                    refusal(request == kSave ? "Cannot save:\nneeds 2-3 fighters" : "Cannot load:\nneeds 2-3 fighters");
                 }
                 else if (game::sameString(why, "transformation or Final Smash"))
                 {
@@ -731,10 +733,20 @@ namespace savestate {
 
     // The slot lives in the heaps a third and fourth fighter load into, and
     // Training adds them right after its pause closes with No. of CPUs raised.
+    // Release Fighter3Resource/Fighter3Resource2 when raising 1 -> 2 CPUs so
+    // Fighter 3 loads cleanly (then 3P savestates can re-take Fighter4Resource
+    // + Fighter4Resource2); always release everything when raising to 3 CPUs (4P).
     static void giveUpForMoreFighters(const game::MatchState& m)
     {
-        if (holdingBuffers() && m.running
-            && ((m.training && trainingCpus() > 1) || (game::isRam(g_ftManager) && g_ftManager->getEntryCount() > 2)))
+        if (!holdingBuffers() || !m.running)
+        {
+            return;
+        }
+        int cpus = m.training ? trainingCpus() : 0;
+        u32 entries = game::isRam(g_ftManager) ? g_ftManager->getEntryCount() : 0u;
+        bool need4pRelease = (m.training && cpus > 2) || entries > 3u;
+        bool need3pRelease = holdingFighter3Chunks() && ((m.training && cpus > 1) || entries > 2u);
+        if (need4pRelease || need3pRelease)
         {
             // read before release() clears it
             bool hadRecording = recordingStateValid();
