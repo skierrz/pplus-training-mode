@@ -197,11 +197,13 @@ namespace main {
 
     static void (*s_recordPads)(u32, gfPadStatus*) = NULL;
 
-    // Skip Brawl/P+'s unused Training preloads of 5 Pokemon (PokemonResource,
-    // 1,024 KiB) and 1 Assist Trophy (AssistFigureResource, 410 KiB) by
-    // clearing itManager+0x149F before scMelee::start sets +0xFF5 = 1
-    // (itManager::processBegin checks lbz r0, 0xFF5(r28) at 0x809AD580 and
-    // lbz r0, 0x149F(r28) at 0x809AD58C; zero g_mtRand churn).
+    // Skip Brawl/P+'s unused Training preload of 5 Pokemon into PokemonResource
+    // (1,024 KiB, where the extra module now lives) by latching
+    // itManager::m_preloadPokemonTimer (+0x116C) to -1: itManager::processBegin
+    // checks `cmpwi r3, 0; ble` (skips decrement) and `cmpwi r0, 0; bne`
+    // (0x809AD778..0x809AD79C, skips preload with zero g_mtRand churn) while
+    // leaving itManager+0x149F untouched so Assist Trophies still preload and
+    // run cleanly in AssistFigureResource.
     static void skipTrainingItemPreload()
     {
 #ifdef __MWERKS__
@@ -212,7 +214,7 @@ namespace main {
         itManager* mgr = itManager::getInstance();
         if (game::isRam(mgr))
         {
-            *reinterpret_cast<u8*>(reinterpret_cast<u32>(mgr) + 0x149Fu) = 0;
+            mgr->m_preloadPokemonTimer = -1;
         }
 #endif
     }
