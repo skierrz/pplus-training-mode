@@ -290,6 +290,17 @@ TEST(replay_takeover, stage3_method_b2_slice_capture_handoff_and_fast_forward)
     CHECK_EQ(static_cast<int>(game::kReplayActCycleSpeed),
              static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port)));
 
+    // Exact maxFrames cap accepts final frame (maxFrames - 1) and stops next call.
+    game::ReplayTakeoverCore capCore;
+    game::replayCoreReset(capCore, true);
+    CHECK(game::replaySliceBeginCapture(capCore, 0, 0, 1, 3u));
+    CHECK(game::replaySliceRecordStep(capCore.slice, true)); // frame 0
+    CHECK(game::replaySliceRecordStep(capCore.slice, true)); // frame 1
+    CHECK(game::replaySliceRecordStep(capCore.slice, true)); // frame 2 (final accepted!)
+    CHECK_EQ(3u, capCore.slice.capturedFrames);
+    CHECK_EQ(0u, capCore.slice.capturing);
+    CHECK(!game::replaySliceRecordStep(capCore.slice, true)); // already done
+
     // Dynamic OSGetTick-throttled fast-forward budget capping (12 ms Wii sim cap).
     CHECK_EQ(1u, game::replayComputeFastForwardSteps(1u, 3000u));
     CHECK_EQ(4u, game::replayComputeFastForwardSteps(8u, 3000u, 12000u));

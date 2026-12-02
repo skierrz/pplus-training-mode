@@ -226,6 +226,13 @@ TEST(code_probe, inline_stub_accepts_structural_future_sycore_trampoline)
     stub[12] = 0x38210090u;
     CHECK(!inline_stub::belongsTo(stub, site, orig));
     CHECK_EQ(static_cast<int>(inline_stub::kUnknown), static_cast<int>(inline_stub::checkAndFix(stub, site)));
+
+    // validDataRam guards against unsigned underflow on huge byte counts.
+    CHECK(game::code_probe::validDataRam(0x80000000u, 0x01800000u));
+    CHECK(!game::code_probe::validDataRam(0x80000000u, 0x01800001u));
+    CHECK(!game::code_probe::validDataRam(0x80000000u, 0xFFFFFFFFu));
+    CHECK(game::code_probe::validDataRam(0x90000000u, 0x03800000u));
+    CHECK(!game::code_probe::validDataRam(0x90000000u, 0x03800001u));
 }
 
 TEST_DUMP(code_probe, live_pplus_321_mem1_matches_all_signatures)
