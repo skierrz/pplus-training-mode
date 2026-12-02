@@ -49,7 +49,7 @@ namespace savestate {
         kBlockNext = 0x8,
         kBlockHeader = 0x20,
         kArchiveMagic = 0x41524300, // "ARC\0"
-        kMaxChunks = 4,
+        kMaxChunks = 6,
         kMaxExcluded = 8,
         kNoExclSlot = 0xFF,
         // Verified P+ 3.2.1 heap ID for "StockResource" (sr_common.h mislabels 0x3D).
@@ -1343,11 +1343,13 @@ namespace savestate {
     }
 #endif
 
-    // Evaluates one of the 4 zero-conflict MEM2 heaps:
-    //   0..1 mandatory primary (Fighter4Resource, Fighter3Resource)
+    // Evaluates one of the 6 zero-conflict MEM2 heaps:
+    //   0    mandatory primary (Fighter4Resource, 5.325 MiB; free in 2P & 3P)
+    //   1    opportunistic secondary (Fighter3Resource, 5.325 MiB; free in 2P)
     //   2..3 opportunistic Tier-1 (ItemExtraResource, StockResource 0x3D)
-    // PokemonResource (0x26) is left untouched for Commit 2c safe Pokemon
-    // restoration, and FighterTechqniq (0x1F) stays dedicated to Recording.
+    //   4..5 opportunistic Tier-2 (Fighter4Resource2, Fighter3Resource2, +1.14 MiB)
+    // PokemonResource (0x26) holds extra, and FighterTechqniq (0x1F) stays
+    // dedicated to Final Smashes / lazy Recording.
     static bool candidateHeapSpec(u32 idx, u8& heapId, bool& exclusive, u8& exclSlot, u32& outSize)
     {
         struct Spec {
@@ -1357,15 +1359,17 @@ namespace savestate {
             u32 reserve;
             u32 minOut;
         };
-        static const Spec kSpecs[4] = {
+        static const Spec kSpecs[6] = {
             {static_cast<u8>(Heaps::Fighter4Resource),  1, 0x100000u, 0x40u,         0x100000u},
             {static_cast<u8>(Heaps::Fighter3Resource),  1, 0x100000u, 0x40u,         0x100000u},
             {static_cast<u8>(Heaps::ItemExtraResource), 1, 0x20000u,  0x40u,         0x10000u},
-            {static_cast<u8>(kHeapStockResource),       0, kStockReserve + 0x8000u, kStockReserve, 0x8000u}
+            {static_cast<u8>(kHeapStockResource),       0, kStockReserve + 0x8000u, kStockReserve, 0x8000u},
+            {static_cast<u8>(Heaps::Fighter4Resource2), 1, 0x40000u,  0x40u,         0x40000u},
+            {static_cast<u8>(Heaps::Fighter3Resource2), 1, 0x40000u,  0x40u,         0x40000u}
         };
         exclSlot = kNoExclSlot;
         outSize = 0;
-        if (idx >= 4u)
+        if (idx >= 6u)
         {
             return false;
         }
@@ -1408,7 +1412,7 @@ namespace savestate {
             return totalBankCapacity();
         }
         u32 total = 0;
-        for (u32 i = 0; i < 4; i++)
+        for (u32 i = 0; i < 6; i++)
         {
             u8 hid = 0;
             bool excl = false;
@@ -1418,7 +1422,7 @@ namespace savestate {
             {
                 total += sz;
             }
-            else if (i < 2)
+            else if (i == 0)
             {
                 return 0;
             }
@@ -1495,53 +1499,52 @@ namespace savestate {
         {
             return s_net != NULL;
         }
-        // Mandatory primary chunks (Fighter4Resource + Fighter3Resource).
-        u8 primId[2];
-        u32 primSz[2];
-        for (u32 i = 0; i < 2; i++)
+        // Mandatory primary chunk: Fighter4Resource (free in both 2P and 3P).
+        u8 primId = 0;
+        u32 primSz = 0;
+        bool excl = false;
+        u8 eslot = kNoExclSlot;
+        if (!candidateHeapSpec(0, primId, excl, eslot, primSz))
         {
-            bool excl = false;
-            u8 eslot = kNoExclSlot;
-            if (!candidateHeapSpec(i, primId[i], excl, eslot, primSz[i]))
-            {
-                return false;
-            }
+            return false;
         }
         if (!ensureNet())
         {
             return false;
         }
-        for (u32 i = 0; i < 2; i++)
+        void* p = gfHeapManager::alloc(static_cast<Heaps::HeapType>(primId), primSz);
+        if (!game::isRam(p) || !game::isRam(reinterpret_cast<u8*>(p) + primSz - 1))
         {
-            void* p = gfHeapManager::alloc(static_cast<Heaps::HeapType>(primId[i]), primSz[i]);
-            if (!game::isRam(p) || !game::isRam(reinterpret_cast<u8*>(p) + primSz[i] - 1))
+            if (p != NULL)
             {
-                if (p != NULL)
-                {
-                    gfHeapManager::free(p);
-                }
-                release();
-                return false;
+                gfHeapManager::free(p);
             }
-            Chunk& c = s_chunks[s_chunkCount++];
-            c.addr = reinterpret_cast<u32>(p);
-            c.len = primSz[i];
-            c.heapId = primId[i];
-            c.exclusiveHeap = true;
-            c.exclSlot = kNoExclSlot;
+            release();
+            return false;
         }
-        // Upfront Tier-1 zero-side-effect spare heaps: ItemExtraResource (0x24,
-        // used only for Subspace/Classic trophy/sticker/CD drops) and StockResource
-        // (0x3D free tail). PokemonResource (0x26) and FighterTechqniq (0x1F) are
-        // left untouched for Pokemon restores and Recording slots.
-        harvestOptionalRange(2, 4);
+        Chunk& c = s_chunks[s_chunkCount++];
+        c.addr = reinterpret_cast<u32>(p);
+        c.len = primSz;
+        c.heapId = primId;
+        c.exclusiveHeap = true;
+        c.exclSlot = kNoExclSlot;
+
+        // Opportunistic secondary + Tier-1 + Tier-2 spare heaps:
+        //   1: Fighter3Resource (5.325 MiB, free in 2P)
+        //   2: ItemExtraResource (205 KiB)
+        //   3: StockResource (0x3D free tail)
+        //   4: Fighter4Resource2 (583.5 KiB, free in 2P & 3P)
+        //   5: Fighter3Resource2 (583.5 KiB, free in 2P)
+        harvestOptionalRange(1, 6);
         u32 cap = totalBankCapacity();
         for (u32 k = 0; k < kSlotCount; k++)
         {
             s_net->info[k].capacity = cap;
         }
+        u32 c1Addr = s_chunkCount > 1 ? s_chunks[1].addr : 0u;
+        u32 c1Len = s_chunkCount > 1 ? s_chunks[1].len : 0u;
         TM_LOG("savestate: slot buffers %08x+%x, %08x+%x (%u chunks, %u B total)\n", s_chunks[0].addr, s_chunks[0].len,
-               s_chunks[1].addr, s_chunks[1].len, s_chunkCount, cap);
+               c1Addr, c1Len, s_chunkCount, cap);
         return true;
     }
 #ifdef __MWERKS__
@@ -2492,6 +2495,12 @@ namespace savestate {
     bool holdingBuffers()
     {
         return s_chunkCount != 0;
+    }
+
+    bool holdingFighter3Chunks()
+    {
+        return hasChunkHeap(static_cast<u8>(Heaps::Fighter3Resource))
+               || hasChunkHeap(static_cast<u8>(Heaps::Fighter3Resource2));
     }
 
     const SlotInfo& slotInfo(int which)
