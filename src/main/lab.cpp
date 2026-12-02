@@ -337,7 +337,7 @@ namespace lab {
 
     static bool startOpensMenu()
     {
-        return settings().controls.startOpensMenu != 0;
+        return true;
     }
 
 #pragma dont_inline on
@@ -1948,9 +1948,8 @@ namespace lab {
         bool liveView = m.running && !m.paused && !st.open && !modal;
         bool info = liveView && main::extraInfoWanted();
         bool messages = liveView && osd::visible();
-        // Z opens the lab menu from Training's pause in both modes; the hint
-        // shows only where that is the way in.
-        bool hint = !ro && m.running && m.training && m.paused && !st.open && !modal && !startOpensMenu();
+        // Z / ZL / - reopens the lab menu directly from Brawl Training's pause.
+        bool hint = !ro && m.running && m.training && m.paused && !st.open && !modal;
         bool hud = ro || display::hudShown();
         int ledgeH = main::extraLedgeHud(false);
         setLayout(hud, ledgeH);

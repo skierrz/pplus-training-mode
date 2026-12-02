@@ -836,27 +836,23 @@ def sc_speed(r):
                 f"rate {r.rate()}, {got} steps in 59 frames: {''.join(map(str, pat[1:31]))}")
         if idx == 2:
             r.shot("display-speed-2of3")
-    # A short Start press opens Training's pause at reduced speeds whichever
-    # rendered frame it starts on (the plugin keeps it pressed until a game
-    # step has run). Lab Menu Button = Z in Pause, where Start goes to the game.
-    menu_button = r.lab.setting(LT.SET_START_OPENS)
-    r.set(LT.SET_START_OPENS, 0)
+    # A short Start press opens the lab menu reliably at reduced game speeds
+    # whichever rendered frame it starts on, and Start closes it cleanly.
     for idx in (3, 4):
         r.set(S_SPEED, idx)
         e.advance(10)
         opened = []
         for k in range(4):
+            pos = r.lab.log_pos()
             e.press(0, ["START"], frames=2, after=0)
             e.advance(12)
-            opened.append(nav.training_paused(e))
-            if opened[-1]:
-                r.set(S_SPEED, 0)
-                r.resume()
-                r.set(S_SPEED, idx)
+            ok = "lab: menu opened" in e.log_text()[pos:]
+            opened.append(ok)
+            if ok:
+                r.lab.close_menu()
             e.advance(7 + k)
-        r.check(all(opened), f"Game Speed {['1', '5/6', '2/3', '1/2', '1/4'][idx]}: every 2-frame Start press pauses",
-                f"paused after each of 4 presses: {opened}")
-    r.set(LT.SET_START_OPENS, menu_button)
+        r.check(all(opened), f"Game Speed {['1', '5/6', '2/3', '1/2', '1/4'][idx]}: every 2-frame Start press opens lab menu",
+                f"opened after each of 4 presses: {opened}")
     # Training's pause at 2/3: Training's rate while it is open.
     r.set(S_SPEED, 2)
     e.advance(4)

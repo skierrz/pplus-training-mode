@@ -82,7 +82,6 @@ namespace pages {
     TM_LABELS_BEGIN(kDpadDown) TM_L("None") TM_L("Frame Advance") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
-    TM_LABELS_BEGIN(kMenuButton) TM_L("Z in Pause") TM_L("Start") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Category Rail") TM_L("Top Tabs") TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);
@@ -96,7 +95,6 @@ namespace pages {
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, 2, main::kDownNone, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
-        TM_CHOICE_P("Menu Open", controls.startOpensMenu, kMenuButton, 2, main::kDefaultStartOpensMenu, NULL),
         TM_TOGGLE("P+ Code Menu Shortcut", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_MENU("Reset Data", P_RESET_DATA)

@@ -294,7 +294,6 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits);
 
     // Pause hint & Z-in-Pause on Classic (ZL/ZR -> "ZL/ZR: Lab Menu").
-    main::settings().controls.startOpensMenu = 0;
     host::fakes::match().paused = true;
     setPad(pads[4], 0);
     stepBoth(pads);
@@ -531,7 +530,6 @@ TEST(wii_lab, sideways_bare_dpad_untouched_minus_chord_toggles_fa_and_fa_gates_c
 TEST(wii_lab, z_in_pause_owner_disconnect_recovers_via_other_connected_port)
 {
     setupLab();
-    main::settings().controls.startOpensMenu = 0;
     host::fakes::match().paused = true;
 
     // Port 5 (Classic) and port 1 (GCC) are both connected.
@@ -664,7 +662,6 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     stepBoth(pads);
     CHECK(!lab_uut::menuOpen());
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
-    main::settings().controls.startOpensMenu = 0;
     host::fakes::match().paused = true;
     setPad(pads[4], 0);
     stepBoth(pads);

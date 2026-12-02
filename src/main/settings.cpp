@@ -188,6 +188,7 @@ namespace main {
             s.drillOsds.slots[i].mutedMask &= 0xFFFFFu;
             s.drillOsds.slots[i].addedMask &= ~s.drillOsds.slots[i].mutedMask;
         }
+        s.controls.startOpensMenu = kDefaultStartOpensMenu;
         extra::olimarSanitizeSettings(s.fighterMechanics);
     }
 
@@ -209,6 +210,7 @@ namespace main {
         s.size = sizeof(Settings);
         // Every value a menu row shows takes that row's default.
         ui::applyMenuDefaults();
+        s.controls.startOpensMenu = kDefaultStartOpensMenu;
         cpu::tablesDefaults(s.cpuTables);
     }
 

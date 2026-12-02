@@ -90,7 +90,7 @@ GEN_ROWS = GEN_RAIL_ROWS
 CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
 CPU_DEFENSE_ROW, CPU_SHIELD_HEALTH_ROW = 8, 1
 INFO_PRESET, INFO_SIZE = 0, 1
-CONTROLS_MENU_BUTTON, CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8, 9
+CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8
 OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs at default (Advantage Tolerance hidden)
 OSD_ROWS = 20         # visible Individual OSDs rows at default (Wavedash .. P+ Tech OSD; Advantage Tolerance hidden)
 DISPLAY_DEBUG = 8     # visible Display row at default (Lab Debug is last visible row)
@@ -2000,22 +2000,17 @@ def cmd_test_lab(rest):
                 if opts.info_only:
                     raise InfoOnly()
                 if lab.setting(SET_START_OPENS) != 1:
-                    raise LabError("Lab Menu Button is not Start by default")
+                    raise LabError("startOpensMenu reserved byte is not 1")
 
-                step = "Lab Menu Button: Z in Pause"
-                # Start opens the menu by default; the steps up to "Lab Menu
-                # Button: Start" run with Z in Pause, chosen on its row.
+                step = "Start opens Lab Menu directly"
                 m = start_menu_to_exit(emu, lab, then_exit=False)
-                lab.go_controls()
-                lab.menu_select_row("Menu Open")
-                lab.set_choice(SET_START_OPENS, 0)
                 lab.close_menu()
                 emu.advance(10)
                 if nav.training_paused(emu):
                     raise LabError("Start closing the lab menu opened Training's pause")
-                note("Lab Menu Button starts at Start; set to Z in Pause through its row")
+                note("Start opens and closes the lab menu cleanly without pausing Training")
 
-                step = "pause and open the lab menu"
+                step = "pause and open the lab menu via Z"
                 nav.pause_training(emu)
                 emu.advance(20)
                 cursor0 = nav.menu_cursor(emu)
@@ -2289,18 +2284,12 @@ def cmd_test_lab(rest):
 
                 step = "Start while frame advance is on"
                 cs = sim_clock(lab, human)[1]
-                emu.press(0, ["START"], frames=3, after=0)
-                emu.wait_for("Training's pause to open from frame advance", lambda: nav.training_paused(emu), 60)
-                note(f"Start opened Training's pause from frame advance; P1 int 0x4E moved "
-                     f"{sim_clock(lab, human)[1] - cs} frames on the way")
-
-                step = "Lab Menu Button: Start"
                 lab.open_menu(keep=True)
-                lab.menu_nav_to("Lab > Controls > Menu Open")
-                lab.set_choice(SET_START_OPENS, 1)
+                lab.menu_nav_to("Lab > Controls > Menu Style")
                 lab.close_menu()
-                nav.resume_training(emu)
-                wait_frozen(emu, True, frames=90)  # Start let go, catch-up done: frame advance holds the game
+                wait_frozen(emu, True, frames=90)  # Start let go: frame advance still holds the game
+                note(f"Start opened and closed Lab Menu from frame advance; P1 int 0x4E moved "
+                     f"{sim_clock(lab, human)[1] - cs} frames on the way")
                 try:
                     emu.wait_for("HUD layer shown before menu", lambda: hud_layer_shown(emu), 30, every=1)
                 except Timeout:
@@ -2336,14 +2325,14 @@ def cmd_test_lab(rest):
                 if nav.training_paused(emu):
                     raise LabError("Start opened Training's pause as well as the lab menu")
                 # The menu opens again where it was left: here the
-                # Controls page, on Lab Menu Button, where Z closed it.
+                # Controls page, on Menu Style, where Start closed it.
                 emu.advance(4)
                 shot("lab-reopen-controls")
                 note(f"reopened on page {m.group('title')!r} row {m.group('row')} (depth {m.group('depth')}), "
                      f"where it was closed")
-                if m.group("title") != "Controls" or int(m.group("row")) != CONTROLS_MENU_BUTTON:
+                if m.group("title") != "Controls" or int(m.group("row")) != CONTROLS_MENU_STYLE:
                     raise LabError(f"the menu reopened on {m.group('title')!r} row {m.group('row')}, not where it "
-                                   f"was left (Controls, row {CONTROLS_MENU_BUTTON})")
+                                   f"was left (Controls, row {CONTROLS_MENU_STYLE})")
                 lab.to_main_top(m)
                 try:
                     emu.wait_for("HUD layer hidden while menu open", lambda: not hud_layer_shown(emu), 30, every=1)
@@ -2515,15 +2504,8 @@ def cmd_test_lab(rest):
                 step = "third match: Exit from the lab menu over Training's pause"
                 nav.start_training_match(emu, "mario", "fox")
                 emu.advance(60)
-                m = start_menu_to_exit(emu, lab, then_exit=False)
-                lab.menu_nav_to("Lab > Controls > Menu Open")
-                lab.set_choice(SET_START_OPENS, 0)
-                pos = lab.log_pos()
-                emu.press(0, ["START"], frames=3, after=10)
-                lab.wait_log("Start to close the lab menu", r"lab: menu closed", pos)
-                emu.advance(10)
-                # Frame advance is still on: Start goes to Training's pause
-                # by the lab's own Start hand-over.
+                # Frame advance is still on: Start -> Z opens Training's pause,
+                # then Z reopens the lab menu over Training's pause.
                 nav.pause_training(emu)
                 lab.open_menu(keep=True)
                 lab.menu_nav_to("Return to CSS")

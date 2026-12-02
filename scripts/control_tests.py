@@ -261,9 +261,8 @@ def sc_shortcuts(r, c):
     r.load()
     e.advance(20)
     default = lab.setting(S_START_OPENS)
-    c.check(default == 1, "Lab Menu Button starts at Start", f"{default}")
-    # Z in Pause: Z opens and closes the lab menu.
-    r.set(S_START_OPENS, 0)
+    c.check(default == 1, "startOpensMenu reserved byte stays 1", f"{default}")
+    # Over Brawl Training's pause (entered via Start -> Z): Z opens and closes the lab menu.
     r.pause()
     lab.open_menu()
     pos = lab.log_pos()
@@ -276,7 +275,6 @@ def sc_shortcuts(r, c):
     e.advance(30)
 
     # Start mode: the menu opens over the running match.
-    r.set(S_START_OPENS, 1)
     pos = lab.log_pos()
     e.press(0, ["START"], frames=3, after=10)
     lab.wait_log("the lab menu to open with Start", r"lab: menu opened by port 1 \(Start\)", pos)

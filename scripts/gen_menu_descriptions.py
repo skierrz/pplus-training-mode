@@ -250,7 +250,6 @@ TABLES = {
         "Leave D-Pad Down normal or bind it to toggle Frame Advance.",
         "Bind D-Pad Left to load the quick savestate or disable it.",
         "Hold D-Pad Right (0.2s) to save a quick savestate, or Off.",
-        "Open Training Lab directly with Start or with Z in Pause.",
         "Allow L+R+D-Pad Down to open the P+ Code Menu in Training.",
         "Switch live between Category Rail and Top Tabs layout.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely.",
