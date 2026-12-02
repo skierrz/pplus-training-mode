@@ -14,7 +14,7 @@
 //     overrides so Home Lab state cannot silently bleed into curated modes.
 //  2. Projecting SD saves (`curatedIsolationProjectSavedView`) writes Home
 //     Lab's snapshot plus ONLY Tier-1 Global Personal Prefs (`Theme`,
-//     `Colorblind`, `Menu Style`, `Menu Open`, `OSD Position/Max`, `drillOsds`,
+//     `Colorblind`, `Menu Style`, `OSD Position/Max`, `drillOsds`,
 //     `osdPresets`, `Input Mapping/Labels`, `offlineVersus`), so tweaking
 //     mode-local or visual options inside a curated mode never clobbers Home
 //     Lab's SD config.
