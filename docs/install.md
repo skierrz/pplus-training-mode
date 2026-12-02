@@ -15,6 +15,24 @@ Before you start:
 - **Make a backup** of your SD card (on Dolphin, the `sd.raw` file) if you want an easy way
   back. The mod doesn't change any other file, but a backup costs nothing.
 
+## On Brawlback
+
+Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Game Files**; importing a separate game config leaves your regular Project+ rollback setup untouched.
+
+### One-step import (pre-packed zip)
+
+1. Download `TrainingMode-1.0.1-pre3-Dolphin-sd.zip` from Releases (it includes an embedded `game.json` alongside `sd.raw`).
+2. Open Brawlback **Settings -> Configs** and drag and drop the `.zip` directly onto the window without extracting it (or click **Browse** and select the `.zip`).
+3. Wait for Brawlback to finish importing **P+ Training Mode Mod (P+TMM)**.
+4. On the **Play** screen, switch to the **Offline** tab, select **P+ Training Mode Mod (P+TMM)**, and click **Play offline**. Switch back to **Project+** on the **Netplay** tab for rollback netplay.
+
+### Using your own patched `sd.raw`
+
+1. Follow the Dolphin steps below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads.
+2. In Brawlback, open **Settings -> Configs** and drag and drop `TrainingMode-Brawlback-config.json` (from Releases or `TrainingMode-1.0.1-pre3-SD-card-files.zip`) onto the window.
+3. When Brawlback prompts for the SD card image, pick your patched `sd.raw`.
+4. Launch **P+ Training Mode Mod (P+TMM)** from the **Play -> Offline** tab.
+
 ## On Dolphin
 
 Project+ on Dolphin keeps its SD card in one file, usually called `sd.raw`. Dolphin can

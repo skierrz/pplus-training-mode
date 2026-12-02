@@ -23,14 +23,24 @@ A free, open-source training lab plugin for **Project+ v3.2.1** that expands Bra
 
 ## Installation
 
-### Option 1: Pre-Packed SD Card Image (Recommended for Dolphin)
+### Option 1: Brawlback (One-Step Game Config)
+
+Do not replace your **Fresh Project+ SD card** under **Settings -> Game Files**; importing a separate game config keeps your regular Project+ rollback setup untouched.
+
+1. Download `TrainingMode-1.0.1-pre3-Dolphin-sd.zip` from [Releases](https://github.com/skierrz/pplus-training-mode/releases) (it includes an embedded Brawlback `game.json`).
+2. Open Brawlback **Settings -> Configs** and drag and drop the `.zip` directly onto the window without extracting it (or click **Browse** and select the `.zip`).
+3. On the **Play** screen, switch to the **Offline** tab, select **P+ Training Mode Mod (P+TMM)**, and click **Play offline**. Switch back to **Project+** on the **Netplay** tab for rollback netplay.
+
+*(Already have an `sd.raw` with P+TMM installed? Keep it in a permanent folder outside Downloads, drag `TrainingMode-Brawlback-config.json` from [Releases](https://github.com/skierrz/pplus-training-mode/releases) onto **Settings -> Configs**, and pick your `sd.raw` when prompted.)*
+
+### Option 2: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
 
 1. Download `TrainingMode-1.0.1-pre3-Dolphin-sd.zip` from [Releases](https://github.com/skierrz/pplus-training-mode/releases) (or grab the latest test build in the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ)).
 2. Extract `sd.raw` to a separate folder.
 3. In Dolphin (**Config -> Wii -> SD Card Settings**), point **SD Card Path** at that `sd.raw`, enable **Insert SD Card** and **Allow Writes to SD Card**, and uncheck **Automatically Sync with Folder**.
 4. Launch **Project+ Offline Launcher** with your Super Smash Bros. Brawl (USA, `RSBE01` rev 2) ISO.
 
-### Option 2: Add to an Existing Project+ v3.2.1 Build (Dolphin or Wii)
+### Option 3: Add to an Existing Project+ v3.2.1 Build (Dolphin or Wii)
 
 Download `TrainingMode.rel` (or `TrainingMode-1.0.1-pre3-SD-card-files.zip`) from [Releases](https://github.com/skierrz/pplus-training-mode/releases) and copy `TrainingMode.rel` into `Project+/pf/plugins/` on your SD card.
 
@@ -45,7 +55,7 @@ Delete `TrainingMode.rel` to uninstall. No other files in your Project+ build ar
 
 - **Project+ v3.2.1**
 - **Super Smash Bros. Brawl** (USA, `RSBE01` rev 2) disc image
-- **Dolphin** or **Wii** (Dolphin is the primary test target; Wii compatibility is actively maintained, though real Wii hardware is not yet thoroughly tested)
+- **Brawlback**, **Dolphin**, or **Wii** (Dolphin is the primary test target; Wii compatibility is actively maintained, though real Wii hardware is not yet thoroughly tested)
 - **Offline play only** (do not use on netplay)
 
 ---
@@ -136,7 +146,7 @@ Settings save automatically to `/Project+/tm/` on your SD card.
 
 | Guide | Covers |
 |---|---|
-| [docs/install.md](docs/install.md) | Dolphin, `sd.raw`, and Wii installation |
+| [docs/install.md](docs/install.md) | Brawlback, Dolphin, `sd.raw`, and Wii installation |
 | [docs/files.md](docs/files.md) | SD card `/Project+/tm/` file layout |
 | [docs/limitations.md](docs/limitations.md) | Current limitations and tested hardware |
 | [docs/building.md](docs/building.md) | Compiling from source (toolchain, targets, and module budgets) |
