@@ -219,11 +219,11 @@ namespace extra {
         if ((cm->activeMask & (main::kMeterShieldstun | main::kMeterHitlag | main::kMeterHitstun | main::kMeterIasa))
             != 0)
         {
-            extra += 3.8f;
+            extra += 4.2f;
         }
         if ((cm->activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0)
         {
-            extra += 3.0f;
+            extra += 3.4f;
         }
         if ((cm->activeMask & main::kMeterDi) != 0)
         {

@@ -692,9 +692,11 @@ namespace ui {
                 }
                 float tx = left + inset;
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
-                gfx::Rgba outCol = theme.shadowColor != 0 ? theme.shadowColor : style::kHudOutlineEdge;
-                gfx::textOutlinedFit(tx, ty, maxW, buf, built ? style::kText : style::kTextDisabled, outCol, scale, xs,
-                                     1.0f);
+                float tw = gfx::textWidth(buf, scale);
+                float sx = (tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
+                gfx::Rgba shCol = theme.shadowColor != 0 ? theme.shadowColor : 0x000000D4u;
+                gfx::text(tx + xs, ty + 1.0f, buf, shCol, sx, scale);
+                gfx::text(tx, ty, buf, built ? style::kText : style::kTextDisabled, sx, scale);
             }
         }
         return top + height;
