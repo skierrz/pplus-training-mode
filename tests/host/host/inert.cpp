@@ -35,6 +35,14 @@ namespace lab {
     void openTrainingMenu()
     {
     }
+    void openCreditsModal()
+    {
+        main::extraCredits(main::kCreditsOpen);
+    }
+    bool creditsModalAvailable()
+    {
+        return main::extraCredits(main::kCreditsAvailable) != 0u;
+    }
     void exitMatch()
     {
     }

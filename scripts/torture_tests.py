@@ -1256,9 +1256,8 @@ def run_cat4(rel):
         lab.tap(["Y"])
         if u8(emu, settings + 112) != 0:
             raise TortureError(f"cat4 16:9 second Y did not reset Menu Accent (got {u8(emu, settings + 112)})")
-        # Open In-Mod Credits Modal from Lab left rail (utility after Exit), scroll & close!
-        lab.menu_nav_to("Return to CSS")
-        lab.tap(stick=LT.DOWN)  # Credits rail item below Return to CSS
+        # Open In-Mod Credits Modal from Lab Sidebar (utility above Return to Mode Select), scroll & close!
+        lab.menu_nav_to("Credits")
         cpos = len(emu.log_text())
         lab.tap(["A"])
         ST.wait_line(emu, "cat4 Lab Credits open", r"credits: opened", cpos, 180)

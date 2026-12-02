@@ -289,6 +289,17 @@ namespace ui {
                 return true;
             }
         }
+        if (o.kind == kKindFunc && o.onChange != NULL)
+        {
+            if (s_scope->hideBrawlTraining && o.onChange == lab::openTrainingMenu)
+            {
+                return true;
+            }
+            if (s_scope->hideCredits && o.onChange == lab::openCreditsModal)
+            {
+                return true;
+            }
+        }
         return s_scope->hideOption != NULL && s_scope->hideOption(static_cast<u8>(pageId), o);
     }
 
@@ -497,6 +508,18 @@ namespace ui {
         u8 hasScroll;
     };
     static MenuAnim s_anim;
+    // Post-wrap Sidebar hold-repeat detent: wraps immediately on the first hit,
+    // pauses ~24 frames (~0.40s) on the first wrapped item while held, and clears
+    // immediately on release so discrete taps (e.g. Start -> Up -> A) have zero delay.
+    enum { kRailWrapDetentFrames = 24 };
+    static u8 s_railWrapDetent = 0;
+    static s8 s_railWrapDir = 0;
+
+    static inline void clearRailWrapDetent()
+    {
+        s_railWrapDetent = 0;
+        s_railWrapDir = 0;
+    }
 
     static inline void startPaneSlide(u8 frames, s8 dir)
     {
@@ -511,6 +534,7 @@ namespace ui {
         s_anim.closeTick = open ? 0 : 4;
         if (open)
         {
+            clearRailWrapDetent();
             s_anim.slideTick = 0;
             s_anim.slideMax = 0;
             s_anim.slideDir = 0;
@@ -523,6 +547,7 @@ namespace ui {
     void menuReset(const MenuDef& def, MenuState& state)
     {
         memset(&s_anim, 0, sizeof(s_anim));
+        clearRailWrapDetent();
         memset(&state, 0, sizeof(state));
         pages::clearResetDataConfirm();
         g_showInactiveRows = false;
@@ -659,11 +684,98 @@ namespace ui {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    struct RailUtilSlot {
+        const char* name;
+        const char* label;
+        void (*onSelect)();
+        u8 descRow;
+        bool isCredits;
+        bool isExit;
+    };
+
+    enum { kMaxRailUtils = 6 };
+
+    static int collectRailUtils(const MenuDef& def, RailUtilSlot* out)
+    {
+        const bool labDef = isLabMenu(def);
+        const bool hideTrain = labDef && s_scope != NULL && s_scope->hideBrawlTraining;
+        const bool showCredits = labDef && (s_scope == NULL || !s_scope->hideCredits)
+                                 && main::extraCredits(main::kCreditsAvailable) != 0u;
+        int n = 0;
+        bool hasExit = false;
+        bool sawCredits = false;
+        RailUtilSlot exitSlot;
+        memset(&exitSlot, 0, sizeof(exitSlot));
+
+        for (u8 i = 0; i < def.utilityCount && n < kMaxRailUtils; i++)
+        {
+            const MenuAction& a = def.utilities[i];
+            if (labDef && a.onSelect == lab::openTrainingMenu && hideTrain)
+            {
+                continue;
+            }
+            if (labDef && a.onSelect == lab::openCreditsModal)
+            {
+                sawCredits = true;
+                if (!showCredits)
+                {
+                    continue;
+                }
+            }
+            RailUtilSlot s;
+            s.name = a.name;
+            s.label = a.label;
+            s.onSelect = a.onSelect;
+            s.isCredits = labDef && a.onSelect == lab::openCreditsModal;
+            s.isExit = labDef && a.onSelect == lab::exitMatch;
+            if (a.onSelect == lab::resetAllPressed) s.descRow = 7u;
+            else if (a.onSelect == lab::openTrainingMenu) s.descRow = 8u;
+            else if (a.onSelect == lab::exitMatch) s.descRow = 9u;
+            else if (a.onSelect == lab::openCreditsModal) s.descRow = 10u;
+            else s.descRow = static_cast<u8>(7 + i);
+
+            if (s.isExit && !hasExit)
+            {
+                exitSlot = s;
+                hasExit = true;
+            }
+            else if (out != NULL)
+            {
+                out[n++] = s;
+            }
+            else
+            {
+                n++;
+            }
+        }
+        if (showCredits && !sawCredits && n < kMaxRailUtils)
+        {
+            if (out != NULL)
+            {
+                RailUtilSlot& c = out[n];
+                c.name = "Credits";
+                c.label = NULL;
+                c.onSelect = lab::openCreditsModal;
+                c.descRow = 10u;
+                c.isCredits = true;
+                c.isExit = false;
+            }
+            n++;
+        }
+        if (hasExit && n < kMaxRailUtils)
+        {
+            if (out != NULL)
+            {
+                out[n] = exitSlot;
+            }
+            n++;
+        }
+        return n;
+    }
+
     static int railUtilCount(const MenuDef& def)
     {
-        bool showCredits = isLabMenu(def) && (s_scope == NULL || !s_scope->hideCredits)
-                           && main::extraCredits(main::kCreditsAvailable) != 0u;
-        return def.utilityCount + (showCredits ? 1 : 0);
+        return collectRailUtils(def, NULL);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -1204,7 +1316,7 @@ namespace ui {
             return true;
         }
 
-        // Left category rail navigation.
+        // Left Sidebar navigation (A/B only; wrap-around with 24f post-wrap hold-repeat detent).
         if (s_rail && state.railFocus)
         {
             if (state.resetConfirmPage != 0 && in.b)
@@ -1213,7 +1325,27 @@ namespace ui {
                 menuSound(game::kSoundMove);
                 return true;
             }
-            int totalRail = def.categoryCount + railUtilCount(def);
+            if ((s_railWrapDir < 0 && !in.upHeld) || (s_railWrapDir > 0 && !in.downHeld))
+            {
+                clearRailWrapDetent();
+            }
+            int stepUp = in.up;
+            int stepDown = in.down;
+            if (s_railWrapDetent > 0)
+            {
+                s_railWrapDetent--;
+                if (s_railWrapDir < 0 && in.upHeld)
+                {
+                    stepUp = 0;
+                }
+                else if (s_railWrapDir > 0 && in.downHeld)
+                {
+                    stepDown = 0;
+                }
+            }
+            RailUtilSlot utils[kMaxRailUtils];
+            int uCount = collectRailUtils(def, utils);
+            int totalRail = def.categoryCount + uCount;
             if (totalRail > 0)
             {
                 if (state.railCursor >= totalRail)
@@ -1221,17 +1353,48 @@ namespace ui {
                     state.railCursor = 0;
                 }
                 u8 from = state.railCursor;
-                if (in.up && state.railCursor > 0)
+                bool wrapped = false;
+                if (stepUp)
                 {
-                    state.railCursor--;
+                    if (state.railCursor > 0)
+                    {
+                        state.railCursor--;
+                    }
+                    else if (totalRail > 1)
+                    {
+                        state.railCursor = static_cast<u8>(totalRail - 1);
+                        wrapped = true;
+                        if (in.upHeld)
+                        {
+                            s_railWrapDetent = kRailWrapDetentFrames;
+                            s_railWrapDir = -1;
+                        }
+                    }
                 }
-                if (in.down && state.railCursor + 1 < totalRail)
+                else if (stepDown)
                 {
-                    state.railCursor++;
+                    if (state.railCursor + 1 < totalRail)
+                    {
+                        state.railCursor++;
+                    }
+                    else if (totalRail > 1)
+                    {
+                        state.railCursor = 0;
+                        wrapped = true;
+                        if (in.downHeld)
+                        {
+                            s_railWrapDetent = kRailWrapDetentFrames;
+                            s_railWrapDir = 1;
+                        }
+                    }
                 }
                 if (state.railCursor != from)
                 {
                     state.resetConfirmPage = 0;
+                    if (wrapped)
+                    {
+                        s_anim.valid = 0;
+                    }
                     sound = game::kSoundMove;
                     if (state.railCursor < def.categoryCount)
                     {
@@ -1243,9 +1406,10 @@ namespace ui {
                 {
                     state.resetConfirmPage = 0;
                 }
-                if (in.a || (in.right && state.railCursor < def.categoryCount))
+                if (in.a)
                 {
                     state.resetConfirmPage = 0;
+                    clearRailWrapDetent();
                     s_anim.valid = 0;
                     if (state.railCursor < def.categoryCount)
                     {
@@ -1256,15 +1420,18 @@ namespace ui {
                     else
                     {
                         int u = state.railCursor - def.categoryCount;
-                        if (u >= 0 && u < def.utilityCount && def.utilities[u].onSelect != NULL)
+                        if (u >= 0 && u < uCount)
                         {
-                            def.utilities[u].onSelect();
-                            sound = game::kSoundConfirm;
-                        }
-                        else if (u == def.utilityCount)
-                        {
-                            main::extraCredits(main::kCreditsOpen | (static_cast<u32>(state.controllerType) << 8));
-                            sound = game::kSoundConfirm;
+                            if (utils[u].isCredits)
+                            {
+                                main::extraCredits(main::kCreditsOpen | (static_cast<u32>(state.controllerType) << 8));
+                                sound = game::kSoundConfirm;
+                            }
+                            else if (utils[u].onSelect != NULL)
+                            {
+                                utils[u].onSelect();
+                                sound = game::kSoundConfirm;
+                            }
                         }
                     }
                 }
@@ -1289,6 +1456,7 @@ namespace ui {
             }
             if (in.b)
             {
+                clearRailWrapDetent();
                 return false;
             }
             u8 shown = state.stack[state.depth];
@@ -1302,6 +1470,7 @@ namespace ui {
             fixScroll(pageAt(def, shown), state.cursor[shown], state.scroll[shown], visibleRowLimit(def, state));
             return true;
         }
+        clearRailWrapDetent();
 
         if (!s_rail)
         {
@@ -1867,18 +2036,12 @@ namespace ui {
             }
             else
             {
+                RailUtilSlot utils[kMaxRailUtils];
+                int uCount = collectRailUtils(def, utils);
                 int u = state.railCursor - def.categoryCount;
-                if (u == def.utilityCount)
+                if (u >= 0 && u < uCount)
                 {
-                    descRow = 10u;
-                }
-                else if (u >= 0 && u < def.utilityCount)
-                {
-                    void (*fn)() = def.utilities[u].onSelect;
-                    if (fn == lab::resetAllPressed) descRow = 7u;
-                    else if (fn == lab::openTrainingMenu) descRow = 8u;
-                    else if (fn == lab::exitMatch) descRow = 9u;
-                    else descRow = static_cast<u8>(7 + u);
+                    descRow = utils[u].descRow;
                 }
             }
             desc = main::extraOptionDesc(def.pageCount, descRow);
@@ -2024,12 +2187,11 @@ namespace ui {
         drawFooterBadges(curX, footerMidY, dense ? 14.0f : 16.0f, fl.it, fl.n);
     }
 
-    // Draws left-rail category and utility labels in one pass:
+    // Draws Sidebar category (Brawl DisplayFont) and utility labels in one pass:
     // mode 0 = settled, 1 = unfocused pass 1, 2 = focused scissor lens pass 2.
     static void drawRailLabels(const MenuDef& def, const MenuState& state, const MenuPalette& pal, int mode,
                                float lensTop, float lensBot)
     {
-        float railScale = scaleForCap(kRailCap);
         float capOff = (kRailItemH - kRailCap) * 0.5f;
         for (u8 i = 0; i < def.categoryCount; i++)
         {
@@ -2041,24 +2203,23 @@ namespace ui {
             bool focused = (mode == 2) || (mode == 0 && state.railFocus && state.railCursor == i);
             bool activeCat = (mode == 0) && !state.railFocus && state.category == i;
             gfx::Rgba col = focused ? kLabGoldInk : (activeCat ? pal.activeTabText : pal.tabInactiveText);
-            fitText(kRailTextX, textYForCap(y + capOff, railScale), pageTitle(def, def.categoryPages[i]), col,
-                    railScale, kRailTextMaxW, false);
+            fitDisplay(kRailTextX, y + capOff, pageTitle(def, def.categoryPages[i]), col, kRailCap, kRailTextMaxW, 0);
         }
-        u8 uCount = static_cast<u8>(railUtilCount(def));
+        RailUtilSlot utils[kMaxRailUtils];
+        int uCount = collectRailUtils(def, utils);
         float uScale = scaleForCap(kTypeMeta);
-        for (u8 u = 0; u < uCount; u++)
+        for (int u = 0; u < uCount; u++)
         {
             float y = 276.0f + u * 20.0f;
             if (mode == 2 && (y + 18.0f <= lensTop || y >= lensBot))
             {
                 continue;
             }
-            bool isCred = (u == def.utilityCount);
-            bool confirming = !isCred && def.utilities[u].label != NULL && def.utilities[u].label[0] != '\0';
+            bool confirming = !utils[u].isCredits && utils[u].label != NULL && utils[u].label[0] != '\0';
             bool focused = (mode == 2) || (mode == 0 && state.railFocus && state.railCursor == def.categoryCount + u);
-            const char* label = isCred ? "Credits" : (confirming ? def.utilities[u].label : def.utilities[u].name);
-            gfx::Rgba col = focused ? (confirming ? kLabConfirmInkOnGold : kLabGoldInk)
-                                    : (confirming ? kLabFocusGold : pal.mutedText);
+            const char* label = confirming ? utils[u].label : utils[u].name;
+            gfx::Rgba idleCol = confirming ? kLabFocusGold : (utils[u].isExit ? kRailExitText : pal.mutedText);
+            gfx::Rgba col = focused ? (confirming ? kLabConfirmInkOnGold : kLabGoldInk) : idleCol;
             fitText(kRailTextX, textYForCap(y + 4.5f, uScale), label, col, uScale, kRailTextMaxW, false);
         }
     }
@@ -2075,6 +2236,16 @@ namespace ui {
         gradBox(kRailPaneLeft, kRailBodyTop, paneW, bodyH, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
+        RailUtilSlot utils[kMaxRailUtils];
+        int uCount = collectRailUtils(def, utils);
+        for (int u = 0; u < uCount; u++)
+        {
+            if (utils[u].isExit && (!state.railFocus || state.railCursor != def.categoryCount + u))
+            {
+                fillBox(kLabInnerLeft, 276.0f + u * 20.0f + 3.0f, 3.0f, 12.0f, kRailExitPip);
+            }
+        }
+
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
         // On subpages, widen the ribbon and draw the breadcrumb inline.
         bool utilFoc = railUtilityFocused(def, state);
@@ -2083,7 +2254,7 @@ namespace ui {
         float ribbonRight = (!utilFoc && state.depth > 0) ? (scopeTag != NULL ? 380.0f : 472.0f) : 292.0f;
         drawHeaderRibbon(kLabInnerLeft, ribbonRight, kLabInnerTop, hdrH, pal.accentTop, pal.accentBot);
 
-        // Flush vertical left edge on active left-rail category/utility bar (slanted right edge).
+        // Flush vertical left edge on active Sidebar category/utility bar (slanted right edge).
         float itemRight = kLabInnerLeft + railW - kFibTight;
         bool railGliding = false;
         float railBarY = 0.0f;
@@ -2119,8 +2290,7 @@ namespace ui {
         else
         {
             int u = state.railCursor - def.categoryCount;
-            const char* hdr = utilFoc ? (u < def.utilityCount ? def.utilities[u].name : "Credits")
-                                      : pageTitle(def, state.stack[0]);
+            const char* hdr = (utilFoc && u >= 0 && u < uCount) ? utils[u].name : pageTitle(def, state.stack[0]);
             fitDisplay(kLabInnerLeft + kFibPad, headerMid - kTypeHeading * 0.5f, hdr, pal.activeTabText, kTypeHeading,
                        ribbonMaxW, 0);
         }

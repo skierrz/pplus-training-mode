@@ -78,14 +78,14 @@ CPU_BEHAVIOUR = 0x24
 CPU_SHIELD = 6
 STATUS_GUARD_DAMAGE = 0x1D
 
-# Lab menu categories and Draft C rail utility indices (src/main/ui/pages/):
-# Rail items 0..6 are the 7 top-level categories; 7..9 are pinned utilities.
+# Lab menu categories and Sidebar utility indices (src/main/ui/pages/):
+# Rail items 0..6 are the 7 top-level categories; 7..10 are pinned utilities.
 MAIN_GENERAL, MAIN_SCENARIOS, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST = range(7)
-MAIN_RESET, MAIN_TRAINING, MAIN_EXIT = 7, 8, 9
-MAIN_DISABLED, MAIN_ROWS = (), 10
+MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9, 10
+MAIN_DISABLED, MAIN_ROWS = (), 11
 GEN_FRAME_ADVANCE, GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND = 0, 1, 2, 3
 GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING, GEN_CONTROLS = 4, 5, 6, 7, 8
-GEN_RAIL_ROWS, GEN_TABS_ROWS = 9, 12
+GEN_RAIL_ROWS, GEN_TABS_ROWS = 9, 13
 GEN_ROWS = GEN_RAIL_ROWS
 CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
 CPU_DEFENSE_ROW, CPU_SHIELD_HEALTH_ROW = 8, 1
@@ -446,8 +446,9 @@ class Lab:
 
         util_idx = None
         if cat_idx is None:
+            alias = "return to mode select" if top_l == "return to css" else top_l
             for u, info in enumerate(mdef["utilities"]):
-                if info["name"] and (info["name"] == top or info["name"].lower() == top_l):
+                if info["name"] and (info["name"] == top or info["name"].lower() == alias):
                     util_idx = u
                     break
 
@@ -468,6 +469,17 @@ class Lab:
                 st = self.read_menu_state()
                 if not st["rail_focus"]:
                     raise LabError(f"menu_nav_to({path!r}): B did not focus left rail")
+            # Bottom-most utility ("Return to Mode Select") is always reached via
+            # rail 0 -> Up wrap, even when Brawl Training or Credits is filtered out.
+            if util_idx == mdef["util_count"] - 1:
+                for _ in range(mdef["cat_count"] + mdef["util_count"] + 2):
+                    if st["rail_cursor"] == 0:
+                        break
+                    self.tap(stick=UP)
+                    st = self.read_menu_state()
+                self.tap(stick=UP)
+                st = self.read_menu_state()
+                return {"page_id": st["stack"][0], "rail_cursor": st["rail_cursor"], "rail_focus": True, "state": st}
             target_rail = mdef["cat_count"] + util_idx
             for _ in range(mdef["cat_count"] + mdef["util_count"] + 2):
                 if st["rail_cursor"] == target_rail:
