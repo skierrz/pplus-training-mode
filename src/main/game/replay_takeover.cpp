@@ -1,26 +1,37 @@
 #include "main/game/replay_takeover.h"
 
 #ifdef __MWERKS__
+#include <OS/OSTime.h>
 #include <ai/ai_mgr.h>
 #include <ft/ft_entry.h>
 #include <ft/ft_entry_manager.h>
+#include <gf/gf_application.h>
+#include <gf/gf_heap_manager.h>
 #include <gf/gf_pad_status.h>
+#include <gf/gf_pad_system.h>
 #include <gf/gf_scene.h>
+#include <sr/sr_common.h>
 #endif
 
+#include "main/cpu/driver.h"
+#include "main/cpu/fighter_input.h"
 #include "main/game/fighters.h"
+#include "main/game/pad_inmatch.h"
+#include "main/record/slots.h"
 #include "main/savestate/savestate.h"
+#include "main/savestate/snapshot.h"
 #include "shared/game/mem.h"
+#include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
-#include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace game {
     enum {
+        kIpSwitchTailOff = 0x1Cu,
         kIpSwitchFlagsOff = 0x24u,
-        kIpSwitchReplayMask = 0x90u, // armed (0x80) | paused (0x10)
+        kIpSwitchReplayMask = 0x90u,   // armed (0x80) | paused (0x10)
         kPadCfgPlayerPortsOff = 0xB5u,
         kPadCfgRevMapOff = 0x18Cu,
         kAiInputContNoOff = 0x08u,     // 32-bit s32 m_contNo (0x10..0x13 in replays)
@@ -31,14 +42,85 @@ namespace game {
         kRuleHasTimeLimitOff = 0xD0u,
         kRuleCheckStockEndOff = 0xD1u,
         kRuleEndCheckOff = 0xD5u,
-        kInfoReplayFlagOff = 0xC0u
+        kInfoReplayFlagOff = 0xC0u,
+        kAppStepBudgetOff = 0xFCu,
+        kPadSysFramesOff = 0x30u,
+        kFighterInputStickXOff = 0x00u,
+        kFighterInputStickYOff = 0x04u,
+        kFighterInputButtonsOff = 0x0Cu
     };
 
     static ReplayTakeoverCore s_core;
 #ifdef __MWERKS__
+    static ReplayCursorSnapshot s_watchCursor[kReplayKeyframeCount];
     static bool s_padCfgSaved = false;
     static u8 s_savedPlayerToPort[kReplayMaxPlayers];
     static s32 s_savedPortToPlayer[kReplayMaxPorts];
+    static u32 s_lastPassTick = 0u;
+    static u32 s_avgSimUs = 2500u;
+    static bool s_ffBurstRan = false;
+    static bool s_sliceStorageMine = false;
+    static int s_lastWatchCursorIdx = -1;
+
+    static u32 replayHeapEndAddr()
+    {
+        void* pool = gfHeapManager::getHeap(Heaps::Replay);
+        if (!isRam(pool))
+        {
+            return 0u;
+        }
+        // gfMemoryPool +0x0C holds end address of the pool arena.
+        u32 endAddr = wordAt(pool, 0x0Cu);
+        return (endAddr >= 0x90000000u + kReplayScratchTailBytes && endAddr <= 0x93800000u) ? endAddr : 0u;
+    }
+
+    static bool captureReplayCursor(ReplayCursorSnapshot& out, u32 frame)
+    {
+        u32 replayEnd = replayHeapEndAddr();
+        void* ipSwitch = *reinterpret_cast<void* const*>(addrs::dol::kIpSwitchPtr);
+        if (replayEnd == 0u || !isRam(ipSwitch))
+        {
+            replayCursorReset(out);
+            return false;
+        }
+        const void* keyRec = reinterpret_cast<const void*>(addrs::pplus::kReplayModeAddr);
+        const void* swTail = reinterpret_cast<const u8*>(ipSwitch) + kIpSwitchTailOff;
+        const void* scratch = reinterpret_cast<const void*>(replayEnd - kReplayScratchTailBytes);
+        return replayCursorPack(out, frame, replayEnd, keyRec, swTail, scratch);
+    }
+
+    static bool restoreReplayCursor(const ReplayCursorSnapshot& snap)
+    {
+        u32 replayEnd = replayHeapEndAddr();
+        void* ipSwitch = *reinterpret_cast<void* const*>(addrs::dol::kIpSwitchPtr);
+        if (!isRam(ipSwitch) || !replayCursorValidate(snap, replayEnd))
+        {
+            return false;
+        }
+        memcpy(reinterpret_cast<void*>(addrs::pplus::kReplayModeAddr), snap.keyRecorder, kReplayKeyRecBytes);
+        memcpy(reinterpret_cast<u8*>(ipSwitch) + kIpSwitchTailOff, snap.ipSwitchTail, kReplayIpSwitchTailBytes);
+        memcpy(reinterpret_cast<void*>(replayEnd - kReplayScratchTailBytes), snap.replayScratch,
+               kReplayScratchTailBytes);
+        return true;
+    }
+
+    static void forgetPadFrames()
+    {
+        gfPadSystem* pads = g_gfPadSystem;
+        if (isRam(pads))
+        {
+            *reinterpret_cast<s32*>(reinterpret_cast<u32>(pads) + kPadSysFramesOff) = 0;
+        }
+    }
+
+    static void setStepBudget(u32 steps)
+    {
+        gfApplication* app = g_gfApplication;
+        if (isRam(app))
+        {
+            *reinterpret_cast<s32*>(reinterpret_cast<u32>(app) + kAppStepBudgetOff) = replayStepBudgetForSteps(steps);
+        }
+    }
 
     static void restorePadConfigIfSaved()
     {
@@ -54,17 +136,35 @@ namespace game {
         }
         s_padCfgSaved = false;
     }
+
+    static void releaseSliceStorageIfMine()
+    {
+        if (s_sliceStorageMine)
+        {
+            record::storageFree();
+            s_sliceStorageMine = false;
+        }
+    }
 #endif
 
     void replayAttach(bool inSqReplay)
     {
 #ifdef __MWERKS__
         s_padCfgSaved = false;
+        s_lastPassTick = 0u;
+        s_avgSimUs = 2500u;
+        s_ffBurstRan = false;
+        s_sliceStorageMine = false;
+        s_lastWatchCursorIdx = -1;
+        for (int i = 0; i < kReplayKeyframeCount; i++)
+        {
+            replayCursorReset(s_watchCursor[i]);
+        }
 #endif
         replayCoreReset(s_core, inSqReplay);
         if (inSqReplay)
         {
-            TM_LOG("replay: passive watch attached (sqReplay)\n");
+            TM_LOG("replay: passive watch attached (sqReplay Stage 2/3)\n");
         }
     }
 
@@ -72,6 +172,7 @@ namespace game {
     {
 #ifdef __MWERKS__
         restorePadConfigIfSaved();
+        releaseSliceStorageIfMine();
 #endif
         if (s_core.phase != kReplayOff)
         {
@@ -127,6 +228,28 @@ namespace game {
         }
     }
 
+    static void syncAiFlagsForMode(int targetPlayer, ReplayOpponentMode oppMode)
+    {
+        ftEntryManager* entries = g_ftEntryManager;
+        u8* aiMgr = reinterpret_cast<u8*>(g_aiMgr);
+        if (!isRam(entries) || !isRam(aiMgr))
+        {
+            return;
+        }
+        FighterRef refs[kMaxFighters];
+        int n = listFighters(refs, kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            ftEntry* ent = entries->getEntity(refs[i].entryId);
+            if (!isRam(ent) || ent->m_slotIndex < 0 || ent->m_slotIndex >= 8)
+            {
+                continue;
+            }
+            bool isTarget = (refs[i].playerNo == targetPlayer);
+            aiMgr[kAiMgrFlagsOff + ent->m_slotIndex] = (!isTarget && oppMode == kReplayOppGameAi) ? 1u : 0u;
+        }
+    }
+
     static bool applyWiiHandover(int targetPlayer, int livePort, ReplayOpponentMode oppMode)
     {
         // 1. Disengage ipKeyRecorder and all 5 Replays.asm hooks via ipSwitch::stopPlay().
@@ -159,7 +282,6 @@ namespace game {
         // 3. Rebind each fighter's 32-bit aiInput+0x08 (m_contNo), +0x28 (m_humanPadFlag),
         //    and g_aiMgr+0x84+slot.
         ftEntryManager* entries = g_ftEntryManager;
-        u8* aiMgr = reinterpret_cast<u8*>(g_aiMgr);
         if (isRam(entries))
         {
             FighterRef refs[kMaxFighters];
@@ -179,16 +301,89 @@ namespace game {
                 bool isTarget = (refs[i].playerNo == targetPlayer);
                 *reinterpret_cast<s32*>(aiInput + kAiInputContNoOff) = isTarget ? static_cast<s32>(livePort) : -1;
                 aiInput[kAiInputHumanFlagOff] = isTarget ? 1u : 0u;
-                if (isRam(aiMgr) && ent->m_slotIndex >= 0 && ent->m_slotIndex < 8)
-                {
-                    u8 aiOn = (!isTarget && oppMode == kReplayOppGameAi) ? 1u : 0u;
-                    aiMgr[kAiMgrFlagsOff + ent->m_slotIndex] = aiOn;
-                }
             }
         }
+        syncAiFlagsForMode(targetPlayer, oppMode);
 
         // 4. Suppress stock/time match-end and disarm PauseDelayRequest replay bit.
         suppressReplayMatchEnd();
+        return true;
+    }
+
+    static bool startMethodB2SliceCapture(int targetPlayer, int livePort, int opponentPlayer)
+    {
+        if (!savestate::captureDirect(savestate::kSlotRecording))
+        {
+            return false;
+        }
+        bool hadStorage = record::storageReady();
+        if (!hadStorage && !record::storageAllocate(true))
+        {
+            return false;
+        }
+        s_sliceStorageMine = !hadStorage;
+        record::runLogClear(1);
+        if (!replaySliceBeginCapture(s_core, targetPlayer, livePort, opponentPlayer, kReplayDefaultSliceFrames))
+        {
+            releaseSliceStorageIfMine();
+            return false;
+        }
+        TM_LOG("replay: Method B2 slice capture started (opp P%d, up to %u frames)\n", opponentPlayer + 1,
+               static_cast<unsigned>(s_core.slice.maxFrames));
+        return true;
+    }
+
+    static void finishMethodB2SliceCapture(int fighterCount)
+    {
+        u16 captured = s_core.slice.capturedFrames;
+        forgetPadFrames();
+        if (!savestate::restoreDirect(savestate::kSlotRecording))
+        {
+            TM_LOG("replay: Method B2 restore failed; falling back to Lab CPU\n");
+            s_core.slice.capturedFrames = 0u;
+        }
+        ReplayOpponentMode mode = captured > 0u ? kReplayOppReplaySlice : kReplayOppLabCpu;
+        if (applyWiiHandover(s_core.targetPlayer, s_core.livePort, mode))
+        {
+            u32 frame = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+            replayCoreActivate(s_core, s_core.targetPlayer, s_core.livePort, mode, frame, fighterCount);
+            if (captured > 0u)
+            {
+                replaySliceStartPlayback(s_core);
+            }
+            TM_LOG("replay: Method B2 handover complete (%u opponent frames -> %s)\n",
+                   static_cast<unsigned>(captured), captured > 0u ? "Replay Slice" : "Lab CPU");
+        }
+        else
+        {
+            replayCoreReturnToWatch(s_core, s_core.watchFrame);
+        }
+    }
+
+    static bool tryReturnToWatch()
+    {
+        if (s_lastWatchCursorIdx < 0 || s_lastWatchCursorIdx >= kReplayKeyframeCount)
+        {
+            return false;
+        }
+        const ReplayKeyframeEntry& kf = s_core.keyframes.entries[s_lastWatchCursorIdx];
+        const ReplayCursorSnapshot& cur = s_watchCursor[s_lastWatchCursorIdx];
+        if (kf.valid == 0u || cur.valid == 0u)
+        {
+            return false;
+        }
+        if (!savestate::restoreDirect(kf.savestateSlot))
+        {
+            return false;
+        }
+        if (!restoreReplayCursor(cur))
+        {
+            return false;
+        }
+        restorePadConfigIfSaved();
+        replayCoreReturnToWatch(s_core, kf.frame);
+        TM_LOG("replay: returned to passive watch at frame %u (slot %u)\n", kf.frame,
+               static_cast<unsigned>(kf.savestateSlot));
         return true;
     }
 #endif
@@ -203,12 +398,16 @@ namespace game {
             return false;
         }
         bool targetPresent = false;
+        int opponentPlayer = -1;
         for (int i = 0; i < fighterCount; i++)
         {
             if (refs[i].playerNo == targetPlayer)
             {
                 targetPresent = true;
-                break;
+            }
+            else if (opponentPlayer < 0)
+            {
+                opponentPlayer = refs[i].playerNo;
             }
         }
         if (!targetPresent)
@@ -216,6 +415,15 @@ namespace game {
             return false;
         }
 #ifdef __MWERKS__
+        if (oppMode == kReplayOppReplaySlice && fighterCount == 2 && opponentPlayer >= 0
+            && startMethodB2SliceCapture(targetPlayer, livePort, opponentPlayer))
+        {
+            return true;
+        }
+        if (oppMode == kReplayOppReplaySlice)
+        {
+            oppMode = kReplayOppLabCpu;
+        }
         if (!applyWiiHandover(targetPlayer, livePort, oppMode))
         {
             return false;
@@ -233,12 +441,134 @@ namespace game {
         return true;
     }
 
+    void replayOnFighterInput(const iface::FighterInput* call)
+    {
+#ifdef __MWERKS__
+        if (call == NULL || !isRam(call->input)
+            || (s_core.phase != kReplayCaptureSlice && s_core.phase != kReplayActive))
+        {
+            return;
+        }
+        cpu::Owner who;
+        if (!cpu::findOwner(call->input, call->entryId, who) || who.sub)
+        {
+            return;
+        }
+        if (s_core.phase == kReplayCaptureSlice)
+        {
+            if (who.playerNo != static_cast<int>(s_core.slice.opponentPlayer))
+            {
+                return;
+            }
+            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            u16 idx = s_core.slice.capturedFrames;
+            if (replaySliceRecordStep(s_core.slice, stillPlaying))
+            {
+                record::Input in;
+                in.x = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickXOff);
+                in.y = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickYOff);
+                in.buttons = *reinterpret_cast<const u32*>(reinterpret_cast<u32>(call->input) + kFighterInputButtonsOff);
+                record::runLogWrite(1, static_cast<int>(idx), in);
+            }
+            return;
+        }
+        if (s_core.phase == kReplayActive && s_core.opponentMode == kReplayOppReplaySlice && s_core.slice.active != 0u
+            && who.playerNo == static_cast<int>(s_core.slice.opponentPlayer))
+        {
+            FighterRef refs[kMaxFighters];
+            int n = listFighters(refs, kMaxFighters);
+            int st = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (refs[i].entryId == who.entryId && refs[i].fighter != NULL)
+                {
+                    const soModuleEnumeration* m = fighterModules(refs[i].fighter);
+                    if (m != NULL)
+                    {
+                        st = fighterStatus(m);
+                    }
+                    break;
+                }
+            }
+            bool oppHit = (st >= 0x43 && st <= 0x4B); // Brawl Damage* / hitstun statuses
+            u16 frameIdx = 0u;
+            record::Input in;
+            if (replaySliceAdvancePlayback(s_core, oppHit, frameIdx) && record::runLogRead(1, frameIdx, in))
+            {
+                *reinterpret_cast<float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickXOff) = in.x;
+                *reinterpret_cast<float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickYOff) = in.y;
+                *reinterpret_cast<u32*>(reinterpret_cast<u32>(call->input) + kFighterInputButtonsOff) = in.buttons;
+            }
+        }
+#else
+        (void)call;
+#endif
+    }
+
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
     {
         if (s_core.phase == kReplayOff || phase != iface::kPadsSystem)
         {
             return;
         }
+#ifdef __MWERKS__
+        u32 nowTick = OSGetTick();
+        if (s_lastPassTick != 0u)
+        {
+            u32 deltaUs = static_cast<u32>((nowTick - s_lastPassTick) / 61u);
+            if (deltaUs > 200u && deltaUs < 40000u)
+            {
+                s_avgSimUs = (s_avgSimUs * 3u + deltaUs) >> 2;
+            }
+        }
+        s_lastPassTick = nowTick;
+
+        if (s_core.phase == kReplayCaptureSlice)
+        {
+            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            if (s_core.slice.capturing != 0u && stillPlaying && match.running && !match.paused)
+            {
+                u32 rem = static_cast<u32>(s_core.slice.maxFrames - s_core.slice.capturedFrames);
+                u32 burstN = rem < 30u ? rem : 30u;
+                forgetPadFrames();
+                setStepBudget(burstN);
+                return;
+            }
+            FighterRef refs[kMaxFighters];
+            finishMethodB2SliceCapture(listFighters(refs, kMaxFighters));
+            return;
+        }
+
+        if (s_core.phase == kReplayWatching && match.running && !match.paused && !savestate::loadingFiles())
+        {
+            u32 curFrame = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+            s_core.watchFrame = curFrame;
+            FighterRef kfRefs[kMaxFighters];
+            int kfCount = listFighters(kfRefs, kMaxFighters);
+            if (kfCount == 2 && replayShouldCaptureKeyframe(s_core.keyframes, curFrame, kReplayKeyframeInterval))
+            {
+                u8 idx = s_core.keyframes.writeIdx % kReplayKeyframeCount;
+                u8 slot = s_core.keyframes.entries[idx].savestateSlot;
+                if (savestate::captureDirect(slot) && captureReplayCursor(s_watchCursor[idx], curFrame))
+                {
+                    replayRecordKeyframe(s_core.keyframes, curFrame);
+                    s_lastWatchCursorIdx = static_cast<int>(idx);
+                }
+            }
+            if (s_core.fastForwardMult > 1u)
+            {
+                u32 steps = replayComputeFastForwardSteps(s_core.fastForwardMult, s_avgSimUs);
+                forgetPadFrames();
+                setStepBudget(steps);
+                s_ffBurstRan = true;
+            }
+            else if (s_ffBurstRan)
+            {
+                forgetPadFrames();
+                s_ffBurstRan = false;
+            }
+        }
+#endif
         if (s_core.phase == kReplayActive)
         {
 #ifdef __MWERKS__
@@ -249,34 +579,43 @@ namespace game {
                 s_core.pendingSave = 0u;
                 savestate::requestSave();
             }
+        }
+        if (pads == NULL)
+        {
             return;
         }
 #ifdef __MWERKS__
-        if (!isRam(pads) || !match.running || match.paused)
+        u32 btns[kReplayMaxPorts];
+        bool conn[kReplayMaxPorts];
+        for (int p = 0; p < kReplayMaxPorts; p++)
         {
-            return;
+            conn[p] = (p < iface::kPadCount) && padConnectedInMatch(p, pads[p]);
+            btns[p] = conn[p] ? pads[p].m_buttonsCurrentFrame.bits : 0u;
         }
-        u32 buttons[kReplayMaxPorts];
-        bool connected[kReplayMaxPorts];
-        for (int port = 0; port < kReplayMaxPorts; port++)
+        FighterRef refs[kMaxFighters];
+        int fighterCount = listFighters(refs, kMaxFighters);
+        int target = 0;
+        int port = 0;
+        ReplayAction act = replayPollChords(s_core, btns, conn, fighterCount, target, port);
+        if (act == kReplayActTakeover)
         {
-            // Raw GC chord mask (L+R+D-Left/Right = 0x0060 + 0x0001/0x0002) applies to GC ports 0..3 only.
-            connected[port] = (port < 4) && (pads[port].m_error == gfPadError::NONE);
-            buttons[port] = connected[port] ? pads[port].m_buttonsCurrentFrame.bits : 0u;
+            replayTriggerTakeover(target, port, kReplayOppLabCpu, match);
         }
-        int slotChoice = 0;
-        int livePort = 0;
-        if (replayCheckTriggerChord(s_core, buttons, connected, slotChoice, livePort))
+        else if (act == kReplayActCycleSpeed)
         {
-            FighterRef refs[kMaxFighters];
-            int fighterCount = listFighters(refs, kMaxFighters);
-            if (slotChoice >= 0 && slotChoice < fighterCount)
-            {
-                replayTriggerTakeover(refs[slotChoice].playerNo, livePort, kReplayOppLabCpu, match);
-            }
+            s_core.fastForwardMult = replayCycleFastForward(s_core.fastForwardMult);
+            TM_LOG("replay: visual fast-forward %ux\n", static_cast<unsigned>(s_core.fastForwardMult));
         }
-#else
-        (void)pads;
+        else if (act == kReplayActCycleOppMode)
+        {
+            ReplayOpponentMode nm = replayCoreCycleOpponentMode(s_core, s_core.slice.capturedFrames > 0u);
+            syncAiFlagsForMode(s_core.targetPlayer, nm);
+            TM_LOG("replay: opponent mode -> %u\n", static_cast<unsigned>(nm));
+        }
+        else if (act == kReplayActReturnToWatch)
+        {
+            tryReturnToWatch();
+        }
 #endif
     }
 }

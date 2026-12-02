@@ -135,7 +135,7 @@ TEST(replay_takeover, state_machine_guards_roles_and_1v1_savestate_gate)
     CHECK_EQ(static_cast<int>(game::kReplayRoleLabCpu), static_cast<int>(game::replayRoleForPlayer(core, 0)));
     CHECK_EQ(static_cast<int>(game::kReplayRoleHuman), static_cast<int>(game::replayRoleForPlayer(core, 1)));
     CHECK(game::replaySavestateAllowed(core, 2));
-    CHECK(!game::replaySavestateAllowed(core, 3));
+    CHECK(game::replaySavestateAllowed(core, 3));
     CHECK(!game::replaySavestateAllowed(core, 4));
 
     // 4P replay: takeover activates cleanly with pendingSave == 0 (live takeover without savestate).
@@ -178,4 +178,122 @@ TEST(replay_takeover, chord_trigger_is_edge_triggered_across_ports)
     CHECK(game::replayCheckTriggerChord(core, btns, conn, target, port));
     CHECK_EQ(0, target);
     CHECK_EQ(0, port);
+}
+
+TEST(replay_takeover, stage2_cursor_snapshot_preroll_and_return_to_watch)
+{
+    // 1,168 B replay stream cursor snapshot pack + validate.
+    CHECK_EQ(1168u, static_cast<u32>(game::kReplayCursorRawBytes));
+    u8 keyRec[game::kReplayKeyRecBytes];
+    u8 swTail[game::kReplayIpSwitchTailBytes];
+    u8 scratch[game::kReplayScratchTailBytes];
+    memset(keyRec, 0x11, sizeof(keyRec));
+    memset(swTail, 0x22, sizeof(swTail));
+    memset(scratch, 0x33, sizeof(scratch));
+
+    game::ReplayCursorSnapshot snap;
+    const u32 kReplayEnd = 0x91329E00u;
+    CHECK(!game::replayCursorPack(snap, 300u, 0x100u, keyRec, swTail, scratch));
+    CHECK(game::replayCursorPack(snap, 300u, kReplayEnd, keyRec, swTail, scratch));
+    CHECK(game::replayCursorValidate(snap, kReplayEnd));
+    CHECK(!game::replayCursorValidate(snap, kReplayEnd + 0x20u));
+    CHECK_EQ(0x11u, snap.keyRecorder[0]);
+    CHECK_EQ(0x22u, snap.ipSwitchTail[11]);
+    CHECK_EQ(0x33u, snap.replayScratch[game::kReplayScratchTailBytes - 1]);
+
+    // Rolling keyframe capture & 15f/30f/60f pre-roll planning.
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true);
+    CHECK(!game::replayShouldCaptureKeyframe(core.keyframes, 30u, 180u));
+    CHECK(game::replayShouldCaptureKeyframe(core.keyframes, 60u, 180u));
+    CHECK_EQ(1u, game::replayRecordKeyframe(core.keyframes, 60u));
+    CHECK(!game::replayShouldCaptureKeyframe(core.keyframes, 200u, 180u));
+    CHECK(game::replayShouldCaptureKeyframe(core.keyframes, 240u, 180u));
+    CHECK_EQ(2u, game::replayRecordKeyframe(core.keyframes, 240u));
+
+    u8 slot = 0u;
+    u32 burst = 0u;
+    // At frame 270 with 30f pre-roll -> target 240 -> picks slot 2 with 0f burst!
+    CHECK(game::replayPlanPreroll(core.keyframes, 270u, 30u, 300u, slot, burst));
+    CHECK_EQ(2u, slot);
+    CHECK_EQ(0u, burst);
+    // At frame 270 with 60f pre-roll -> target 210 -> picks older slot 1 (frame 60) with 150f burst!
+    CHECK(game::replayPlanPreroll(core.keyframes, 270u, 60u, 300u, slot, burst));
+    CHECK_EQ(1u, slot);
+    CHECK_EQ(150u, burst);
+
+    // Activate takeover, then Return-to-Watch cleanly restores watching phase for re-takeover.
+    CHECK(game::replayCoreActivate(core, 0, 4, game::kReplayOppLabCpu, 270u, 2));
+    CHECK_EQ(static_cast<int>(game::kReplayActive), static_cast<int>(core.phase));
+    CHECK(game::replayCoreReturnToWatch(core, 240u));
+    CHECK_EQ(static_cast<int>(game::kReplayWatching), static_cast<int>(core.phase));
+    CHECK_EQ(240u, core.watchFrame);
+    CHECK(game::replayCoreActivate(core, 1, 4, game::kReplayOppStand, 360u, 2));
+    CHECK_EQ(static_cast<int>(game::kReplayActive), static_cast<int>(core.phase));
+    CHECK_EQ(1u, core.targetPlayer);
+}
+
+TEST(replay_takeover, stage3_method_b2_slice_capture_handoff_and_fast_forward)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true);
+
+    // Begin Method B2 capture for P2 opponent up to 180 frames.
+    CHECK(game::replaySliceBeginCapture(core, 0, 0, 1, 180u));
+    CHECK_EQ(static_cast<int>(game::kReplayCaptureSlice), static_cast<int>(core.phase));
+    for (int f = 0; f < 50; f++)
+    {
+        CHECK(game::replaySliceRecordStep(core.slice, true));
+    }
+    // Replay EOF stops capture early at 50 frames cleanly.
+    CHECK(!game::replaySliceRecordStep(core.slice, false));
+    CHECK_EQ(50u, core.slice.capturedFrames);
+
+    // Activate & start slice playback.
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppReplaySlice, 400u, 2));
+    CHECK(game::replaySliceStartPlayback(core));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleReplaySlice), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+
+    u16 idx = 999u;
+    CHECK(game::replaySliceAdvancePlayback(core, false, idx));
+    CHECK_EQ(0u, idx);
+    CHECK(game::replaySliceAdvancePlayback(core, false, idx));
+    CHECK_EQ(1u, idx);
+
+    // Opponent gets hit -> hands off seamlessly from Replay Slice to Lab CPU!
+    CHECK(!game::replaySliceAdvancePlayback(core, true, idx));
+    CHECK_EQ(static_cast<int>(game::kReplayOppLabCpu), static_cast<int>(core.opponentMode));
+    CHECK_EQ(static_cast<int>(game::kReplayRoleLabCpu), static_cast<int>(game::replayRoleForPlayer(core, 1)));
+
+    // Runtime opponent mode cycling skips Replay Slice when no slice captured, includes it when present.
+    CHECK_EQ(static_cast<int>(game::kReplayOppGameAi), static_cast<int>(game::replayCoreCycleOpponentMode(core, true)));
+    CHECK_EQ(static_cast<int>(game::kReplayOppReplaySlice), static_cast<int>(game::replayCoreCycleOpponentMode(core, true)));
+    CHECK_EQ(static_cast<int>(game::kReplayOppStand), static_cast<int>(game::replayCoreCycleOpponentMode(core, true)));
+    core.opponentMode = static_cast<u8>(game::kReplayOppGameAi);
+    CHECK_EQ(static_cast<int>(game::kReplayOppStand), static_cast<int>(game::replayCoreCycleOpponentMode(core, false)));
+
+    // P3/P4 chords + Wii/Classic port + Watching fast-forward + Active chords.
+    game::replayCoreReset(core, true);
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[5] = true; // Wii port 6
+    int target = -1, port = -1;
+    btns[5] = game::kReplayChordHold | game::kReplayChordP3;
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port)));
+    CHECK_EQ(2, target);
+    CHECK_EQ(5, port);
+
+    btns[5] = game::kReplayChordHold | game::kReplayChordZ;
+    CHECK_EQ(static_cast<int>(game::kReplayActCycleSpeed),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port)));
+
+    // Dynamic OSGetTick-throttled fast-forward budget capping (12 ms Wii sim cap).
+    CHECK_EQ(1u, game::replayComputeFastForwardSteps(1u, 3000u));
+    CHECK_EQ(4u, game::replayComputeFastForwardSteps(8u, 3000u, 12000u));
+    CHECK_EQ(8u, game::replayComputeFastForwardSteps(8u, 1200u, 12000u));
+    CHECK_EQ(1u, game::replayComputeFastForwardSteps(4u, 15000u, 12000u));
+    CHECK_EQ(-179, game::replayStepBudgetForSteps(4u));
 }

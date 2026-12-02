@@ -61,6 +61,10 @@ namespace savestate {
     void dropRecordingState();
     // True while gfFileIOManager has pending async file requests.
     bool loadingFiles();
+    // Synchronous quiet save/restore into a specific slot (used by Replay
+    // Takeover rolling keyframes, Method B2 capture, and Return-to-Watch).
+    bool captureDirect(int slot);
+    bool restoreDirect(int slot);
     // Mid-match fighter swap: drops all savestate slots (freeing spare heaps)
     // and re-arms the automatic match-start savestate once the swap settles.
     void resetForSwap();
