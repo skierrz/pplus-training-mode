@@ -397,8 +397,8 @@ namespace extra {
         bool canSwapNow()
         {
             game::MatchState m = game::matchState();
-            return s_net != NULL && m.running && m.training && !drillActive() && !s_net->swapInProgress
-                   && !savestate::loadingFiles();
+            return s_net != NULL && m.running && m.training && (!drillActive() || comboBreakRushActive())
+                   && !s_net->swapInProgress && !savestate::loadingFiles();
         }
         static const char kRosterNames[] =
             "Bowser\0Captain Falcon\0Charizard\0Dedede\0Diddy Kong\0Donkey Kong\0Falco\0Fox\0Ganondorf\0"
@@ -635,7 +635,7 @@ namespace extra {
         FighterSwapDebugBlock& s_debug = net.debug;
 #endif
         PendingSlot* s_pending = net.pending;
-        if (drillActive())
+        if (drillActive() && !comboBreakRushActive())
         {
             recordRefusal(kRefuseDrill, "drill active");
             return;
@@ -700,6 +700,10 @@ namespace extra {
 
         for (int side = 0; side < 2; side++)
         {
+            if (side == 1 && comboBreakRushActive())
+            {
+                continue;
+            }
             int p = sideSlots[side];
             if (p < 0 || !active[p])
             {

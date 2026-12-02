@@ -926,14 +926,14 @@ def run_break_targets(t, aspect):
     )
 
     if aspect == "16:9":
+        # Undocumented L+D-Up must no longer silently wipe/cycle an active BTT run.
         modes = [read_tmbr(e, t.tmbr)["mode"]]
-        for _ in range(3):
-            e.hold(0, ["L", "DUP"])
-            TC.step(e, 3)
-            e.neutral(0)
-            TC.step(e, 6)
-            modes.append(read_tmbr(e, t.tmbr)["mode"])
-        t.check(modes == [3, 1, 2, 3], "btt-l-up-mode-cycle", f"modes={modes}")
+        e.hold(0, ["L", "DUP"])
+        TC.step(e, 3)
+        e.neutral(0)
+        TC.step(e, 6)
+        modes.append(read_tmbr(e, t.tmbr)["mode"])
+        t.check(modes == [3, 3], "btt-l-up-blocked", f"modes={modes}")
 
         tbl_before = L.heap_table(e)
         net_used_before = heap_free_used(tbl_before, "Network")[1]
