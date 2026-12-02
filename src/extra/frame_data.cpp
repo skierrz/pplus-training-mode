@@ -157,6 +157,7 @@ namespace extra {
         bool termGround;
         bool termAir;
         bool sawEffect; // conditional branch touched interrupt/rate/flow (secondary thread merge)
+        bool hadOpen;   // interrupts were already opened earlier in main thread or prior to branch
     };
 
     struct Budget {
@@ -550,7 +551,7 @@ namespace extra {
                     rec.openGroups = kOpenAll;
                 }
             }
-            else if ((type == 1 || type == 2) && rec.openTime >= 0.0f)
+            else if ((type == 1 || type == 2) && (st.hadOpen || rec.openTime >= 0.0f))
             {
                 rec.flags |= kFdReclose;
             }
@@ -681,6 +682,7 @@ namespace extra {
         st.termStatus = -1;
         st.termEnd = st.termOther = st.termGround = st.termAir = false;
         st.sawEffect = false;
+        st.hadOpen = false;
     }
 #pragma dont_inline reset
 
@@ -850,6 +852,7 @@ namespace extra {
             State s2;
             memcpy(&s2, &st, sizeof(s2));
             s2.sawEffect = false;
+            s2.hadOpen = st.hadOpen || rec.openTime >= 0.0f;
             clearRecord(r2);
             bool ended = true;
             if (alts[i].start != NULL)
@@ -1250,6 +1253,7 @@ namespace extra {
         clearRecord(aux);
         State st;
         clearState(st);
+        st.hadOpen = rec.openTime >= 0.0f;
         Budget b = {0, kFdMaxSubCommands};
         walk(extraStart, NULL, 0, b, st, aux);
         flushTerm(st, aux);

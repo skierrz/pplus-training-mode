@@ -13,7 +13,7 @@
 // The heap: FighterTechqniq (MEM2, 1127 KiB) exists from the first Training
 // character select until Training is left, and held no block in any match
 // measured (1v1 and four fighters). It is in the savestates' region set, so
-// the block is excluded from it (savestate::setOwnExclusion);
+// the block is excluded from it (savestate::setOwnExclusionAt(0, ...));
 // Fighter3/4Resoruce are left to the savestates. Allocation and free are the
 // stub's module loader's calls (gfMemoryPool::alloc on
 // gfHeapManager::getHeap, then free).
@@ -358,8 +358,7 @@ namespace record {
         s.end = static_cast<u16>(s.end - frames);
     }
 
-    // Only the extra module calls it: kept from the linker's stripping.
-#pragma force_active on
+    // Alter Inputs frame editor (called directly inside extra by lab_tools.cpp).
     bool slotEdit(Slot& s, int t, const Input& in)
     {
         if (t < s.start || t >= s.end)
@@ -370,6 +369,5 @@ namespace record {
         pack(s, t, in);
         return s.lossy == lossy;
     }
-#pragma force_active reset
 }
 }

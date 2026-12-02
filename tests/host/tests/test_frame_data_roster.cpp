@@ -593,6 +593,43 @@ namespace extra {
             CHECK_EQ(1, a.certain);
             CHECK_EQ(25, a.frames);
         }
+
+        // Secondary thread Disable Interrupt (0x64/1) when main thread already
+        // opened interrupts must flag kFdReclose and clear certainty.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackLw3, 30);
+            setGroundWaitAction(x);
+            x.sub.frame(10).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.frame(12).cmd(kRosterAllowInterrupt, 1).end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdReclose) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+
+        // Else-branch Disable Interrupt (0x64/1) after a prior Allow Interrupt
+        // at identical clock time must set kFdCond and clear certainty.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackLw3, 30);
+            setGroundWaitAction(x);
+            x.sub.frame(10).cmd(kRosterAllowInterrupt, 0)
+                .iff().wait(2)
+                .orElse().wait(2).cmd(kRosterAllowInterrupt, 1)
+                .endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdCond) != 0);
+            CHECK_EQ(0, a.certain);
+        }
     }
 }
 }

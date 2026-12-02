@@ -557,6 +557,7 @@ namespace extra {
         if (s_vsReadOnly)
         {
             bool isReplay = game::sequenceIs("sqReplay");
+            game::readyGoSkipRestore();
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
             stageGeomAttach();

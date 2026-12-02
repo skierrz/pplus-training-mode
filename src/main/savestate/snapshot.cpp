@@ -1657,6 +1657,9 @@ namespace savestate {
         return s_droppedMask;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void setOwnExclusionAt(u32 index, u32 addr, u32 len)
     {
         if (index < kMaxOwnExclusions)
@@ -1665,6 +1668,9 @@ namespace savestate {
             s_own[index].len = len;
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void setOwnExclusion(u32 addr, u32 len)
     {
