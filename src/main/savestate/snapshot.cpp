@@ -228,9 +228,6 @@ namespace savestate {
     };
     TM_STATIC_ASSERT(sizeof(kExcluded) / sizeof(kExcluded[0]) <= kMaxExcluded, tm_excluded_fit);
 
-    // A Project+ variable inside code: written as data, but invalidated from
-    // the instruction cache too after a load in case a fetch ever reads it.
-    static const u32 kCodeWord = addrs::pplus::kTrissCodeWord;
     // RSBE01 rev 2 Revolution OS scheduler lock: hardware ISRs (AI/AX audio
     // DMA, VI, SI, IOS IPC) still fire during 64 KiB IRQ yields, while no
     // OSThread (such as gfPadSystem) can preempt and touch half-copied heaps.
@@ -306,6 +303,27 @@ namespace savestate {
     static u32 s_dataBaseGen = 0;
     static u32 s_dataBaseChecksum = 0;
     static u32 s_maxObservedSlotBytes = 0;
+    // Dynamically resolved P+ scratch/code addresses (0 = absent in custom build).
+    static u32 s_trissAddr = addrs::pplus::kTrissCodeWord;
+    static u32 s_holdStartAddr = addrs::pplus::kHoldStartScratch;
+    static u32 s_laRegionAddr = addrs::pplus::kLaRegion;
+
+    static u32 resolvedFixedAddr(u32 addr)
+    {
+        if (addr == addrs::pplus::kTrissCodeWord)
+        {
+            return s_trissAddr;
+        }
+        if (addr == addrs::pplus::kHoldStartScratch)
+        {
+            return s_holdStartAddr;
+        }
+        if (addr == addrs::pplus::kLaRegion)
+        {
+            return s_laRegionAddr;
+        }
+        return addr;
+    }
 
     static u32 fnv1aStr(const char* s)
     {
@@ -1041,7 +1059,11 @@ namespace savestate {
         }
         for (u32 i = 0; i < kFixedCount; i++)
         {
-            add(w, kFixedAddr[i], kFixedLen[i]);
+            u32 addr = resolvedFixedAddr(kFixedAddr[i]);
+            if (addr != 0u)
+            {
+                add(w, addr, kFixedLen[i]);
+            }
         }
         flush(w);
         return true;
@@ -2110,7 +2132,11 @@ namespace savestate {
                 walkModules(&m, NULL);
                 for (u32 i = 0; i < kFixedCount; i++)
                 {
-                    add(m, kFixedAddr[i], kFixedLen[i]);
+                    u32 addr = resolvedFixedAddr(kFixedAddr[i]);
+                    if (addr != 0u)
+                    {
+                        add(m, addr, kFixedLen[i]);
+                    }
                 }
                 flush(m);
             }
@@ -2397,12 +2423,16 @@ namespace savestate {
             u32 st0 = OSGetTick();
 #endif
             // One Revolution OS cache sync barrier (dcbf + sc) after all dcbst ranges.
-            DCFlushRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
+            u32 syncAddr = s_trissAddr != 0u ? s_trissAddr : kFixedAddr[0];
+            DCFlushRange(reinterpret_cast<void*>(syncAddr & ~0x1Fu), 0x20);
 #ifdef TM_PERF
             r.flushTicks += OSGetTick() - st0;
 #endif
         }
-        ICInvalidateRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
+        if (s_trissAddr != 0u)
+        {
+            ICInvalidateRange(reinterpret_cast<void*>(s_trissAddr & ~0x1Fu), 0x20);
+        }
         u32 t1 = OSGetTick();
 #ifdef TM_PERF
         u32 tailDelta = t1 - r.irqStart;
@@ -2622,10 +2652,18 @@ namespace savestate {
 
     bool layoutKnown()
     {
-        if (!game::code_probe::hasSavestatePrereqs())
+        if (!game::code_probe::hasSavestateCorePrereqs())
         {
-            TM_LOG("savestate: P+ codeset signatures missing; savestates off\n");
+            TM_LOG("savestate: core P+ codeset signatures missing; savestates off\n");
             return false;
+        }
+        s_laRegionAddr = game::code_probe::resolveLaRegion();
+        s_trissAddr = game::code_probe::resolveTrissCodeWord();
+        s_holdStartAddr = game::code_probe::resolveHoldStartScratch();
+        if (s_trissAddr == 0u || s_holdStartAddr == 0u)
+        {
+            TM_LOG("savestate: optional hooks absent (triss=%08x holdStart=%08x); omitting those ranges\n",
+                   s_trissAddr, s_holdStartAddr);
         }
         for (u32 r = 0; r < kRuleCount; r++)
         {

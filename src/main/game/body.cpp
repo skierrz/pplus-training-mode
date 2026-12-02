@@ -9,6 +9,7 @@
 
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -80,8 +81,18 @@ namespace game {
 #ifdef TM_MODULE_MAIN
 #pragma force_active on
 #endif
+    static u8 s_aisProbeState = 0u; // 0 = unchecked, 1 = verified, 2 = absent
+
     const void* extraInfo(const soModuleEnumeration* m)
     {
+        if (s_aisProbeState == 0u)
+        {
+            s_aisProbeState = code_probe::hasAis() ? 1u : 2u;
+        }
+        if (s_aisProbeState != 1u)
+        {
+            return NULL;
+        }
         const void* w = work(m, kWorkInstance);
         const u32* ints = w != NULL ? reinterpret_cast<const u32*>(wordAt(w, kWorkInts)) : NULL;
         const void* p = isRam(ints) ? reinterpret_cast<const void*>(ints[kExtraInfoInt]) : NULL;
