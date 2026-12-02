@@ -157,7 +157,7 @@ namespace drills {
 #endif
     }
 
-#if defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
+#if defined(TM_MODULE_EXTRA) || !defined(__MWERKS__)
     int liveHumanGmKind()
     {
 #ifdef __MWERKS__
@@ -203,7 +203,7 @@ namespace drills {
         }
         return s->best[slot];
     }
-#endif // TM_MODULE_MAIN || !__MWERKS__
+#endif // TM_MODULE_EXTRA || !__MWERKS__
 
     void resetAllBests(Session* s)
     {

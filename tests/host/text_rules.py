@@ -98,6 +98,7 @@ NOT_DRAWN_FILES = [
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
     (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
     (r"main/module\.cpp$", "logging format wrapper"),
+    (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
 ]
 
 # Sources compiled directly into host_tests.exe (or tables walked directly by it).
