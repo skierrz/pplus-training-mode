@@ -56,7 +56,7 @@ namespace extra {
         float y;
         float radius;
         u8 active;     // 0 = empty, 1 = live, 2 = breaking shatter
-        u8 tier;       // 0 = standard floor/arc, 1 = platform arc, 2 = gold bonus
+        u8 tier;       // 0 = standard floor/arc, 1 = platform arc
         u8 animFrames; // spawn pop (0..12) when live, shatter countdown (14..0) when breaking
         u8 cooldown;   // frames before respawning when empty
     };
@@ -463,13 +463,13 @@ namespace extra {
                 float loY = p.y + 7.5f;
                 if (loY > hiY) loY = hiY;
                 cy = rushRandRange(st.rng, loY, hiY);
-                tier = ((roll >> 8) % 5u == 0u) ? 2 : 1;
+                tier = 1;
             }
             else
             {
                 cx = safeL + r0 * (safeR - safeL);
                 cy = rushRandRange(st.rng, minY, floorY + 30.0f);
-                tier = ((roll >> 8) % 6u == 0u) ? 2 : 0;
+                tier = 0;
             }
             if (cy < minY) cy = minY;
             if (cy > maxY) cy = maxY;
@@ -494,7 +494,7 @@ namespace extra {
         RushTarget& t = st.targets[slot];
         t.x = cx;
         t.y = cy;
-        t.radius = (tier == 2) ? 4.0f : 4.8f;
+        t.radius = 4.8f;
         t.active = 1;
         t.tier = tier;
         t.animFrames = 0;
@@ -548,7 +548,7 @@ namespace extra {
                             ? static_cast<u8>(st.multiplier < kRushMaxMult ? st.multiplier + 1 : kRushMaxMult)
                             : 1;
         st.chainFrames = kRushChainMaxFrames;
-        st.score += (t.tier == 2 ? 150u : 100u) * static_cast<u32>(st.multiplier);
+        st.score += 100u * static_cast<u32>(st.multiplier);
         if (st.score > st.bestScore) st.bestScore = st.score;
         if (++st.streak > st.bestStreak) st.bestStreak = st.streak;
         st.breaks++;

@@ -1294,6 +1294,14 @@ TEST(combo_break_rush, combo_multiplier_chain_timer_and_modes)
     rushInit(st, kRushTimed30, 500u, 0xCAFEBABEu);
     CHECK_EQ(500u, st.bestScore);
 
+    // Every spawned target uses the uniform 4.8u bullseye size (no random gold bonus RNG).
+    for (int i = 0; i < 60; i++)
+    {
+        CHECK(rushSpawnOne(st, 0, fd, 0.0f, 0.0f));
+        CHECK_NEAR(4.8f, st.targets[0].radius, 1e-4f);
+        CHECK(st.targets[0].tier <= 1u);
+    }
+
     // 10 consecutive breaks inside chain window climb multiplier x1 -> x8 and stay capped at x8.
     for (int i = 0; i < 10; i++)
     {
