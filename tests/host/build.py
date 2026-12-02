@@ -310,6 +310,11 @@ def main(argv):
         chk = subprocess.run([sys.executable, perf_test], cwd=ROOT)
         if chk.returncode != 0:
             return chk.returncode
+    ppc_test = os.path.join(HERE, "test_ppc_stack_and_profile.py")
+    if os.path.isfile(ppc_test):
+        chk = subprocess.run([sys.executable, ppc_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
     guardrails = os.path.join(HERE, "check_guardrails.py")
     if os.path.isfile(guardrails):
         chk = subprocess.run([sys.executable, guardrails], cwd=ROOT)

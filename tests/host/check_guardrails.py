@@ -10,9 +10,11 @@
      relocations in built extra REL (when present).
 """
 import ast
+import json
 import os
 import re
 import struct
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -131,6 +133,20 @@ def check_elf_stacks(errors):
                     max_frame = -imm
         if max_frame > limit:
             errors.append(f"stack-ceiling: {mod} ELF has stack frame {max_frame} B > ceiling {limit} B")
+    if checked > 0:
+        analyzer = os.path.join(ROOT, "scripts", "analyze_ppc_stack.py")
+        if os.path.isfile(analyzer):
+            res = subprocess.run(
+                [sys.executable, analyzer, "--check", "--json"],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                try:
+                    payload = json.loads(res.stdout)
+                    for v in payload.get("check", {}).get("violations", []):
+                        errors.append(f"ppc-stack: {v}")
+                except ValueError:
+                    errors.append(f"ppc-stack: analyze_ppc_stack.py --check failed ({res.stderr.strip() or res.stdout.strip()})")
     return checked
 
 
