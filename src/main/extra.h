@@ -149,6 +149,11 @@ namespace main {
         // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
         // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
         u32 (*recordingFile)(u32 op);
+        // Backend helpers linked in extra (training_damage, training_controller, script_source).
+        // op 0 = trainingDamageStep, 1 = trainingDamageRestore,
+        // 2 = trainingControllerSuppress, 3 = trainingControllerOwners,
+        // 4 = trainingControllerRestore, 5 = cpu::scriptClaim.
+        u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
     };
 
     enum CreditsOp {
@@ -392,5 +397,7 @@ namespace main {
     void extraRecordingUpdate();
     void extraExportRecording();
     bool extraExportAvailable();
+    // Scripted CPU test claimer (linked in extra).
+    void extraScriptClaim(const cpu::Owner& who);
 }
 }

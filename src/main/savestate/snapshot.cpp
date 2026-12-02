@@ -293,12 +293,11 @@ namespace savestate {
         {
             return true;
         }
-        void* p = gfHeapManager::alloc(Heaps::Network, sizeof(SnapshotNet));
-        if (!game::isRam(p))
+        void* p = game::allocNetworkZero(static_cast<u32>(sizeof(SnapshotNet)));
+        if (p == NULL)
         {
             return false;
         }
-        memset(p, 0, sizeof(SnapshotNet));
         s_net = static_cast<SnapshotNet*>(p);
         return true;
     }

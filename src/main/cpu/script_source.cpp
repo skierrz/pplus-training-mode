@@ -107,11 +107,7 @@ namespace cpu {
             s_sources[i].generation = 0;
             s_sources[i].framesLeft = 0;
         }
-        if (s_blocks != NULL)
-        {
-            free(s_blocks);
-            s_blocks = NULL;
-        }
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_blocks));
     }
 
     void scriptClaim(const Owner& who)
