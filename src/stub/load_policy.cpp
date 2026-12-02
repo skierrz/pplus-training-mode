@@ -3,6 +3,7 @@
 
 #include <gm/gm_global.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/game/scene.h"
@@ -45,9 +46,16 @@ namespace policy {
 
     bool isNetplay()
     {
+        if (*reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop)
+        {
+            return true;
+        }
+        if (!game::code_probe::hasMultiGct())
+        {
+            return false;
+        }
         const char* gct = *reinterpret_cast<const char* const*>(kMultiGctPtr);
-        return (game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T')
-               || *reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop;
+        return game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T';
     }
 
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])

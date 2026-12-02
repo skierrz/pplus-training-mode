@@ -31,8 +31,10 @@ namespace inline_stub {
     // the method is taken, the check and the fix are the mod's own.
     enum {
         kWords = 13,
+        kMaxStructuralWords = 20,
         kLoadSavedR0 = 0x80010008, // lwz r0,0x8(r1)
-        kLoadSavedLr = 0x80010094  // lwz r0,0x94(r1)
+        kLoadSavedLr = 0x80010094, // lwz r0,0x94(r1)
+        kMtlrR0 = 0x7C0803A6
     };
 
     static const u32 kFixedWords[kWords] = {
@@ -40,19 +42,63 @@ namespace inline_stub {
         0x9421FF70, 0x90010008, 0xBC61000C, 0x7C0802A6, 0x90010094,
         0,          // bl <hook> (per hook)
         0,          // restore, checked separately
-        0x7C0803A6, // mtlr r0
+        kMtlrR0,    // mtlr r0
         0,          // restore, checked separately
         0xB861000C, 0x38210090,
         0           // b <site + 4> (per site)
     };
 
-    bool belongsTo(const u32* stub, u32 site, u32 original)
+    // Structural recognition for future sy_core (> 0.6.0) inline stubs whose
+    // stack size or save/restore layout differs from the 13-word 0.6.0 build.
+    static bool belongsStructural(const u32* stub, u32 site, u32 original)
     {
-        if (stub[0] != original || !ppc::isBranchLink(stub[6]) || !ppc::isBranch(stub[12]))
+        if (stub[0] != original)
         {
             return false;
         }
-        if (ppc::branchTarget(reinterpret_cast<u32>(&stub[12]), stub[12]) != site + 4)
+        int frameBytes = 0;
+        int blIdx = -1;
+        int mtlrIdx = -1;
+        int epilogueIdx = -1;
+        for (int i = 1; i < kMaxStructuralWords; i++)
+        {
+            u32 w = stub[i];
+            if (frameBytes == 0 && (w & 0xFFFF0000u) == 0x94210000u)
+            {
+                s16 disp = static_cast<s16>(w & 0xFFFFu);
+                if (disp <= -0x40)
+                {
+                    frameBytes = -static_cast<int>(disp);
+                }
+            }
+            else if (frameBytes > 0 && blIdx < 0 && ppc::isBranchLink(w))
+            {
+                blIdx = i;
+            }
+            else if (blIdx >= 0 && mtlrIdx < 0 && w == kMtlrR0)
+            {
+                mtlrIdx = i;
+            }
+            else if (mtlrIdx >= 0 && epilogueIdx < 0 && (w & 0xFFFF0000u) == 0x38210000u)
+            {
+                s16 disp = static_cast<s16>(w & 0xFFFFu);
+                if (static_cast<int>(disp) == frameBytes)
+                {
+                    epilogueIdx = i;
+                }
+            }
+            else if (epilogueIdx >= 0 && i == epilogueIdx + 1 && ppc::isBranch(w))
+            {
+                return ppc::branchTarget(reinterpret_cast<u32>(&stub[i]), w) == site + 4;
+            }
+        }
+        return false;
+    }
+
+    static bool matchesExact060(const u32* stub, u32 site)
+    {
+        if (!ppc::isBranchLink(stub[6]) || !ppc::isBranch(stub[12])
+            || ppc::branchTarget(reinterpret_cast<u32>(&stub[12]), stub[12]) != site + 4)
         {
             return false;
         }
@@ -66,13 +112,22 @@ namespace inline_stub {
         return true;
     }
 
+    bool belongsTo(const u32* stub, u32 site, u32 original)
+    {
+        if (stub[0] != original)
+        {
+            return false;
+        }
+        return matchesExact060(stub, site) || belongsStructural(stub, site, original);
+    }
+
     Result checkAndFix(u32* stub, u32 site)
     {
         TM_LOG("inline stub %08x -> %08x (w7=%08x w9=%08x)\n", site, stub, stub[7], stub[9]);
 
-        if (!belongsTo(stub, site, stub[0]))
+        if (!matchesExact060(stub, site))
         {
-            return kUnknown;
+            return belongsStructural(stub, site, stub[0]) ? kCorrect : kUnknown;
         }
         if (stub[7] == kLoadSavedLr && stub[9] == kLoadSavedR0)
         {

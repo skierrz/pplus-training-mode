@@ -67,11 +67,8 @@ namespace training {
         kRulePort = 0x24
     };
 
-    // Project+: the alternate-stage button word (0 = the normal stage) and
-    // My Music's flag word (1 = leave the stage select for My Music, which
-    // its hook in sqTraining::setNext acts on in state 6).
-    static u16* const kAltStageButtons = reinterpret_cast<u16*>(addrs::pplus::kAslButtons);
-    static const u32* const kMyMusicFlag = reinterpret_cast<const u32*>(addrs::pplus::kMusicSelectStep);
+    // Project+: alternate-stage button word and My Music flag are resolved
+    // dynamically through game::code_probe.
 
     struct Word {
         u32 address;
@@ -191,9 +188,10 @@ namespace training {
         *reinterpret_cast<u16*>(data + kStageKind) = stage;
         data[kSubStageKind] = 0;
         data[kStageHazardOff] = hazardOff ? 1 : 0;
-        if (game::code_probe::hasAslHelper())
+        u32 aslAddr = game::code_probe::resolveAslButtons();
+        if (aslAddr != 0u)
         {
-            *kAltStageButtons = altStage;
+            *reinterpret_cast<volatile u16*>(aslAddr) = altStage;
         }
     }
 
@@ -208,7 +206,8 @@ namespace training {
         {
             return "the character select is not running";
         }
-        if (game::code_probe::hasMusicSelect() && *kMyMusicFlag == 1)
+        u32 musicAddr = game::code_probe::resolveMusicSelectStep();
+        if (musicAddr != 0u && *reinterpret_cast<const volatile u32*>(musicAddr) == 1u)
         {
             return "My Music is pending";
         }
@@ -263,7 +262,8 @@ namespace training {
         {
             return "the character select is not leaving for the stage select";
         }
-        if (game::code_probe::hasMusicSelect() && *kMyMusicFlag == 1)
+        u32 musicAddr = game::code_probe::resolveMusicSelectStep();
+        if (musicAddr != 0u && *reinterpret_cast<const volatile u32*>(musicAddr) == 1u)
         {
             return "My Music is pending";
         }

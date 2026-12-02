@@ -1959,9 +1959,20 @@ namespace {
         host::fakes::setPlayer(0, 0x00, 0, 1, 2);
         host::fakes::setPlayer(1, 0x06, 1, 3, 4);
         host::fakes::setStage(0x21);
-        // Project+'s matched alternate-stage button word (StageFiles.asm:761-763
-        // saves the matched ASL entry at 0x8053EFBA and zeroes 0x800B9EA2).
-        // Both halves of the word at 0x8053EFB8 are set for host/mem.h.
+        // Project+'s StageFiles.asm hook + matched alternate-stage button word
+        // (0x8053EFBA, zeroing 0x800B9EA2). Both halves of 0x8053EFB8 are set
+        // for host/mem.h, alongside the C2 signature that code_probe checks.
+        const u32 sfSite = 0x8094A0F8u;
+        const u32 sfBody = 0x80550C28u;
+        host::mem::setWord(sfSite, 0x48000000u | (static_cast<u32>(static_cast<s32>(sfBody) - static_cast<s32>(sfSite)) & 0x03FFFFFCu));
+        host::mem::setWord(sfBody + 0u, 0x807F0040u);
+        host::mem::setWord(sfBody + 4u, 0xA063001Au);
+        host::mem::setWord(sfBody + 8u, 0x2C03003Du);
+        host::mem::setWord(sfBody + 12u, 0x41820014u);
+        host::mem::setWord(0x80951408u, 0x3D808053u);
+        host::mem::setWord(0x8095140Cu, 0x618CF000u);
+        host::mem::setWord(0x80951410u, 0xA06C0014u);
+        host::mem::setWord(0x80951414u, 0x70630004u);
         host::mem::setWord(0x800B9EA0u, 0x00000000u);
         host::mem::setWord(0x8053EFB8u, 0x04000400u);
         Settings& s = main::settings();
