@@ -7,6 +7,7 @@ Runs and validates:
      - stub, match, menu, extra, and load temp buffer footprints within budget
      - PERF=1 match headroom >= --min-perf-main-headroom (default 512 B)
      - packed build/TrainingMode.rel size and SHA-256
+     - TELEMETRY=0 compiled-binary string scrub (zero test-only debug/probe strings)
   2. Host unit tests (make check-host), passing HOST_DUMP when provided.
   3. All generator freshness checks (scripts/gen_*.py --check).
   4. Public repository hygiene scan (Unicode dashes, local paths, stray controls)
@@ -60,6 +61,41 @@ SKIP_PREFIXES = ("lib/", "assets/", "build/", "tools/")
 TEXT_EXTS = {
     ".c", ".cc", ".cpp", ".h", ".hpp", ".py", ".sh", ".md", ".txt", ".mk", ".lcf", ".json", ".yml", ".yaml",
 }
+
+# Test-only telemetry strings and 4-byte probe magics that must be compiled out
+# of build/release/TrainingMode.rel when built with TELEMETRY=0.
+TELEMETRY_FORBIDDEN_BYTES = (
+    b"debug block",
+    b"test block",
+    b"TMSP",
+    b"TMMN",
+    b"TMAL",
+    b"TMAC",
+    b"TMIV",
+    b"script: control block",
+    b"lab: menu pointers",
+)
+
+
+def check_telemetry_scrub(rel_relpath):
+    rel_abs = os.path.join(REPO_ROOT, rel_relpath)
+    if not os.path.isfile(rel_abs):
+        return False, ("telemetry scrub (TELEMETRY=0)", "FAIL", f"missing {rel_relpath}")
+    with open(rel_abs, "rb") as f:
+        blob = f.read()
+    leaks = [tok.decode("ascii") for tok in TELEMETRY_FORBIDDEN_BYTES if tok in blob]
+    if leaks:
+        sample = ", ".join(leaks[:5])
+        return False, (
+            "telemetry scrub (TELEMETRY=0)",
+            "FAIL",
+            f"{len(leaks)} leaked marker(s) in {rel_relpath}: {sample}",
+        )
+    return True, (
+        "telemetry scrub (TELEMETRY=0)",
+        "PASS",
+        f"0/{len(TELEMETRY_FORBIDDEN_BYTES)} test markers in {os.path.getsize(rel_abs):,} B binary",
+    )
 
 
 def build_env():
@@ -365,6 +401,10 @@ def main():
     builds_ok, build_rows, size_rows, rel_info, clean_err = check_builds(make_cmd, env, args)
     overall_ok = overall_ok and builds_ok
     summary_rows.extend(build_rows)
+
+    scrub_ok, scrub_row = check_telemetry_scrub(os.path.join("build", "release", "TrainingMode.rel"))
+    overall_ok = overall_ok and scrub_ok
+    summary_rows.append(scrub_row)
 
     if not args.skip_host:
         host_ok, host_row = check_host_tests(make_cmd, env, args.host_dump)

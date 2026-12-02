@@ -2,7 +2,7 @@
 
 Project+ Training Mode Mod (`P+TMM`) has three verification layers:
 
-1. **Release readiness gate (`make verify-release`):** builds all four configurations (`Normal`, `PERF=1`, `STAGE4C=0`, `TELEMETRY=0`) enforcing zero warnings and every memory budget (including `PERF=1` `main` headroom `>= 512 B`), runs `make check-host`, verifies all generated tables (`scripts/gen_*.py --check`), and runs the public repository hygiene scan.
+1. **Release readiness gate (`make verify-release`):** builds all four configurations (`Normal`, `PERF=1`, `STAGE4C=0`, `TELEMETRY=0`) enforcing zero warnings and every memory budget (including `PERF=1` `main` headroom `>= 512 B`), scrubs the compiled `TELEMETRY=0` binary (`build/release/TrainingMode.rel`) to guarantee zero leaked test-only debug/probe strings, runs `make check-host`, verifies all generated tables (`scripts/gen_*.py --check`), and runs the public repository hygiene scan.
 2. **Host tests (`make check-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively with Visual Studio's 32-bit C++ compiler (`cl`) and executes in under a second with no emulator.
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
@@ -24,7 +24,8 @@ Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all four configurati
 
 1. All five generator freshness checks (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`).
 2. `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
-3. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` into `build/host/host_tests.exe` and runs every host test suite.
+3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, PowerPC ELF stack-frame ceilings across `stub`/`main`/`menu`/`extra`, balanced `#pragma force_active` pairs, and zero external `R_PPC_REL24` relocations in `extra`).
+4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` into `build/host/host_tests.exe` and runs every host test suite.
 
 Key host coverage:
 
@@ -137,3 +138,4 @@ Setup:
 
 - **Frame-exact scripted input (`scripts/plugin_input.py`):** Harness pad injection has roughly 1 frame of latency. Timing-sensitive tests write frame-exact scripts directly into the match module's script control block (`src/main/cpu/script_source.*`) so an input scheduled for frame `N` executes on exact game frame `N`.
 - **Batched reads (`scripts/harness.py`):** Dolphin's automation harness processes pipelined requests in order on a paused frame. `Emu.watch()`, `Emu.step()`, `Emu.trace()`, and `Emu.advance_until()` batch memory reads alongside `frame_advance` to keep frame-by-frame tests fast and deterministic.
+- **Fast in-place SD patching & launch guards (`scripts/emu.py`):** By default (`EMU_FAST_SD_PATCH=1`), updating `TrainingMode.rel` patches the plugin directly inside `sd.raw` via `scripts/fatimage.py` instead of repacking the full 2 GiB folder; set `EMU_FAST_SD_PATCH=0` to force a full folder repack. Pre-launch host guards check free RAM (`EMU_MIN_FREE_MB`, default `1500`) and sandbox disk headroom (`EMU_MIN_FREE_DISK_MB`, default `1000` or `6000` when copying an image).
