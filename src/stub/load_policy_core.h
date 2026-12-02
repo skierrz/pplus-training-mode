@@ -5,10 +5,13 @@
 #include "shared/block_layout.h"
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
-// Syriinge headers). Decides whether Training or opted-in local offline Versus
-// loads match (+ extra in AssistFigureResource when Assist Trophies are off, or
-// match only when Assist Trophies are on so Brawl keeps AssistFigureResource
-// free), while hard-blocking Netplay, Replays, and non-sqVsMelee modes.
+// Syriinge headers). Places `extra` in Heaps::PokemonResource (MEM2, 1,024 KiB)
+// for Training (restoring AssistFigureResource for Assist Trophies), opted-in
+// local offline Versus when Poke Balls are off (falling back to
+// AssistFigureResource when Poke Balls are on and Assist Trophies are off, or
+// match only when both are on), and opted-in offline sqReplay (where
+// PokemonResource keeps ~614 KiB free for preloaded Pokemon alongside extra),
+// while hard-blocking Netplay and non-sqVsMelee modes.
 namespace tm {
 namespace policy {
     enum {
@@ -36,18 +39,20 @@ namespace policy {
         bool isReplayFlag;
         bool optInEnabled;
         bool assistTrophiesEnabled;
+        bool pokeBallsEnabled;
         u32 activePlayers;
     };
 
     enum MatchPlan {
         kPlanNone = 0,          // load no modules
-        kPlanMatchOnly = 1,     // load match in OverlayMenu (leave fighter/assist heaps untouched)
-        kPlanMatchAndExtra = 2  // load match in OverlayMenu + extra in AssistFigureResource
+        kPlanMatchOnly = 1,     // load match in OverlayMenu (leave fighter/item heaps untouched)
+        kPlanMatchAndExtra = 2  // load match in OverlayMenu + extra in selected MEM2 heap
     };
 
     enum ExtraHeapChoice {
         kExtraHeapNone = 0,
-        kExtraHeapAssist = 1    // Heaps::AssistFigureResource (MEM2, 410 KiB)
+        kExtraHeapAssist = 1,   // Heaps::AssistFigureResource (MEM2, 410 KiB)
+        kExtraHeapPokemon = 2   // Heaps::PokemonResource (MEM2, 1,024 KiB)
     };
 
     // True when the stub's resident settings block holds an initialized
@@ -66,9 +71,10 @@ namespace policy {
                && b[block::kReplayTakeoverOffset] != 0;
     }
 
-    // Pure sqReplay -> scMelee load decision. Loads match only into OverlayMenu
-    // (leaving AssistFigureResource, PokemonResource, and FighterTechqniq untouched
-    // during playback) for opted-in offline VS / Special VS replays.
+    // Pure sqReplay -> scMelee load decision. Loads match in OverlayMenu and
+    // extra in PokemonResource (1,024 KiB MEM2, leaving ~614 KiB for Brawl's
+    // preloaded Pokemon while keeping AssistFigureResource and FighterTechqniq
+    // untouched) for opted-in offline VS / Special VS replays.
     static inline MatchPlan decideReplayLoad(const ReplayGateInput& in)
     {
         if (!in.sceneIsMelee || !in.isSqReplay || !in.replayOptInEnabled || in.isNetplayGct || in.isNetplayVsync)
@@ -79,7 +85,12 @@ namespace policy {
         {
             return kPlanNone;
         }
-        return kPlanMatchOnly;
+        return kPlanMatchAndExtra;
+    }
+
+    static inline ExtraHeapChoice decideReplayExtraHeap(const ReplayGateInput& in)
+    {
+        return decideReplayLoad(in) == kPlanMatchAndExtra ? kExtraHeapPokemon : kExtraHeapNone;
     }
 
     // Pure scMelee extra-heap selection.
@@ -91,11 +102,15 @@ namespace policy {
         }
         if (in.trainingMode)
         {
-            return kExtraHeapAssist;
+            return kExtraHeapPokemon;
         }
         if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
         {
             return kExtraHeapNone;
+        }
+        if (!in.pokeBallsEnabled)
+        {
+            return kExtraHeapPokemon;
         }
         return in.assistTrophiesEnabled ? kExtraHeapNone : kExtraHeapAssist;
     }

@@ -150,9 +150,10 @@ MAIN_BUDGET ?= 292832
 # select into OverlayMenu (293,728 bytes free on CSS; match is not loaded).
 MENU_BUDGET ?= 98304
 # The extra module (its block, as above), loaded next to the main module
-# into AssistFigureResource (MEM2, 419,424 bytes usable when empty; 409 KiB
-# budget leaves 608 B margin).
-EXTRA_BUDGET ?= 418816
+# into PokemonResource (MEM2, 1,024 KiB; 480 KiB budget leaves ample room for
+# P+EX temp-heap fallback and sqReplay preloaded Pokemon, while AssistFigureResource
+# stays free for Assist Trophies).
+EXTRA_BUDGET ?= 491520
 # Peak unpacked module file size during OSLinkFixed (MenuInstance holds
 # 0x79A60 = 498,272 B free at scMelee start; 484 KiB budget leaves margin).
 TEMP_BUDGET ?= 495616

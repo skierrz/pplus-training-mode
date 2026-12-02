@@ -178,6 +178,10 @@ namespace record {
     // costumes decompress in Network, not FighterTechqniq).
     enum { kStorageTries = 600 };
     static int s_storageTries = 0;
+    // Lazy FighterTechqniq allocation: stays false on match boot so Final
+    // Smashes (P+ C2820440 requires FighterTechqniq < 256 B) work until
+    // Recording, .tmr import, or Frame-Decrement rewind actually needs slots.
+    static bool s_storageWanted = false;
     static bool s_stepRan = false;
     // The sides whose fighters ran a step since the last afterStep(): the
     // game runs two steps in one pass of the main loop when it catches up
@@ -1666,6 +1670,11 @@ namespace record {
 #endif
     void importStart(const LitePlacement place[2])
     {
+        s_storageWanted = true;
+        if (!storageReady())
+        {
+            storageAllocate(true);
+        }
         s_import.place[0] = place[0];
         s_import.place[1] = place[1];
         s_import.pending = true;
@@ -1678,7 +1687,7 @@ namespace record {
 
     bool storageGaveUp()
     {
-        return !storageReady() && s_storageTries >= kStorageTries;
+        return s_storageWanted && !storageReady() && s_storageTries >= kStorageTries;
     }
 #ifdef __MWERKS__
 #pragma force_active reset
@@ -1816,7 +1825,7 @@ namespace record {
         {
             return;
         }
-        if (!storageReady() && s_storageTries < kStorageTries)
+        if (s_storageWanted && !storageReady() && s_storageTries < kStorageTries)
         {
             // Only the first and the last refusal are logged (the heap as
             // the wait began and as it was given up).
@@ -1843,10 +1852,14 @@ namespace record {
         }
         if (!positionsSaved() && settings().general.frameAdvance != 0
             && settings().controls.decrementButton != main::kDecrementNone
-            && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed && storageReady()
+            && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed
             && !s_import.pending && s_savePending == kSaveNone && !s_restorePending)
         {
-            s_faAnchorPending = true;
+            s_storageWanted = true;
+            if (storageReady() || storageAllocate(true))
+            {
+                s_faAnchorPending = true;
+            }
         }
         if (lab::savestateBusy() || game::otherStopBits() != 0)
         {
@@ -1978,6 +1991,7 @@ namespace record {
     static bool savePositions(int kind)
     {
         clearFaAnchor(true);
+        s_storageWanted = true;
         if (!storageReady() && !storageAllocate())
         {
             message("No room for the recording in memory.");
@@ -2084,6 +2098,12 @@ namespace record {
         s_restorePending = false;
         s_holding = false;
         s_mirrored = false;
+        if (!s_faAnchor && !s_faAnchorPending && !s_import.pending)
+        {
+            s_storageWanted = false;
+            s_storageTries = 0;
+            storageFree();
+        }
         TM_LOG("record: positions deleted\n");
     }
 
@@ -2364,13 +2384,23 @@ namespace record {
             if (hadFa && !positionsSaved())
             {
                 savestate::dropRecordingState();
+                if (!s_import.pending)
+                {
+                    s_storageWanted = false;
+                    s_storageTries = 0;
+                    storageFree();
+                }
             }
             return;
         }
         if (!positionsSaved() && settings().controls.decrementButton != main::kDecrementNone
-            && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed && storageReady())
+            && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed)
         {
-            s_faAnchorPending = true;
+            s_storageWanted = true;
+            if (storageReady() || storageAllocate())
+            {
+                s_faAnchorPending = true;
+            }
         }
     }
 
@@ -2580,6 +2610,7 @@ namespace record {
         // Recordings are match-scoped: start with modes off and Slot 1 selected.
         resetRows();
         s_storageTries = 0;
+        s_storageWanted = false;
         s_restorePending = false;
         s_holding = false;
         s_prevStartOnInput = settings().recording.startOnFirstInput;

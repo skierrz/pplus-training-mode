@@ -761,6 +761,10 @@ namespace storage {
             return;
         }
         bool last = ++s_waited >= kImportWaitFrames || record::storageGaveUp();
+        if (!record::storageReady())
+        {
+            record::storageAllocate(!last);
+        }
         if (!record::storageReady() && !last)
         {
             return;
