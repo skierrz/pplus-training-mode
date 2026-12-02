@@ -321,6 +321,7 @@ namespace main {
 
     static void onFighterInputReplay(const iface::FighterInput* call)
     {
+        game::replayOnFighterInput(call);
         if (!game::replayActive())
         {
             return;
