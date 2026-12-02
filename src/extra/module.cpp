@@ -52,6 +52,7 @@
 #include "main/game/code_menu.h"
 #include "main/game/match.h"
 #include "main/game/overlays.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
@@ -414,6 +415,39 @@ namespace extra {
             cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
         }
 #endif
+        else if (op == 6u)
+        {
+            game::replayAttach(arg != 0u);
+        }
+        else if (op == 7u)
+        {
+            game::replayDetach();
+        }
+        else if (op == 8u)
+        {
+            return game::replaySession() ? 1u : 0u;
+        }
+        else if (op == 9u)
+        {
+            return game::replayActive() ? 1u : 0u;
+        }
+        else if (op == 10u)
+        {
+            return game::replayIsLabCpu(static_cast<int>(arg)) ? 1u : 0u;
+        }
+        else if (op == 11u && ptr != NULL)
+        {
+            struct ReplayPadStepArg {
+                gfPadStatus* pads;
+                const game::MatchState* match;
+            };
+            const ReplayPadStepArg* a = static_cast<const ReplayPadStepArg*>(ptr);
+            game::replayStepPads(arg, a->pads, *a->match);
+        }
+        else if (op == 12u)
+        {
+            game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
+        }
         return 0u;
     }
 
@@ -446,18 +480,29 @@ namespace extra {
         s_vsReadOnly = !game::trainingGameMode();
         if (s_vsReadOnly)
         {
+            bool isReplay = game::sequenceIs("sqReplay");
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
             stageGeomAttach();
             coreDrillEnginesAttach();
             hoverPsAttach();
             pplusTechAttach();
+            diAttach();
             frameDataAttach();
+            heatmapAttach();
+            grabVizAttach();
+            uiAssetsAttach();
+            inputViewerAttach();
+            hitboxColorsAttach();
             psaInspectorAttach();
             actionLogAttach();
             ui::infoReset();
+            if (isReplay)
+            {
+                game::replayAttach(true);
+            }
             main::setExtraHooks(&kHooks);
-            TM_LOG("extra: attached (read-only VS) v%s\n", main::kModule.buildVersion);
+            TM_LOG("extra: attached (%s) v%s\n", isReplay ? "sqReplay" : "read-only VS", main::kModule.buildVersion);
             return true;
         }
         game::statusNamesAttach();
@@ -513,9 +558,17 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            game::replayDetach();
             actionLogDetach();
             psaInspectorDetach();
+            hitboxColorsDetach();
+            inputViewerDetach();
+            uiAssetsDetach();
+            grabVizDetach();
+            heatmapDetach();
             frameDataDetach();
+            diHideDrawDi(false);
+            diDetach();
             pplusTechDetach();
             hoverPsDetach();
             coreDrillEnginesDetach();

@@ -8,6 +8,7 @@
 #include "main/storage/recording_file.h"
 #endif
 #include "shared/game/mem.h"
+#include "shared/interface.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/perf.h"
@@ -525,6 +526,10 @@ namespace main {
 
 #ifdef __MWERKS__
 namespace game {
+    struct ReplayPadStepArg {
+        gfPadStatus* pads;
+        const MatchState* match;
+    };
     void trainingDamageStep(const MatchState& m) { main::callBackend(0u, 0u, &m); }
     void trainingDamageRestore() { main::callBackend(1u, 0u, NULL); }
     void trainingControllerSuppress(u32 owner, bool on)
@@ -533,6 +538,17 @@ namespace game {
     }
     u32 trainingControllerOwners() { return main::callBackend(3u, 0u, NULL); }
     void trainingControllerRestore() { main::callBackend(4u, 0u, NULL); }
+    void replayAttach(bool inSqReplay) { main::callBackend(6u, inSqReplay ? 1u : 0u, NULL); }
+    void replayDetach() { main::callBackend(7u, 0u, NULL); }
+    bool replaySession() { return main::callBackend(8u, 0u, NULL) != 0u; }
+    bool replayActive() { return main::callBackend(9u, 0u, NULL) != 0u; }
+    bool replayIsLabCpu(int playerNo) { return main::callBackend(10u, static_cast<u32>(playerNo), NULL) != 0u; }
+    void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
+    {
+        ReplayPadStepArg a = {pads, &match};
+        main::callBackend(11u, phase, &a);
+    }
+    void replayOnFighterInput(const iface::FighterInput* call) { main::callBackend(12u, 0u, call); }
 }
 #endif
 }

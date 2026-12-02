@@ -945,6 +945,7 @@ namespace savestate {
         }
     }
 
+#pragma force_active on
     void requestSave()
     {
         if (!s_modeBlocked)
@@ -953,7 +954,31 @@ namespace savestate {
         }
     }
 
-#pragma force_active on
+    bool captureDirect(int slot)
+    {
+        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy())
+        {
+            return false;
+        }
+        s_feedback = kQuiet;
+        doSave(slot);
+        forgetStall();
+        return slotInfo(slot).valid;
+    }
+
+    bool restoreDirect(int slot)
+    {
+        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy() || !slotInfo(slot).valid)
+        {
+            return false;
+        }
+        u32 prevLoads = s_loads;
+        s_feedback = kQuiet;
+        doLoad(slot);
+        forgetStall();
+        return s_loads != prevLoads;
+    }
+
     void requestLoad()
     {
         if (!s_modeBlocked)

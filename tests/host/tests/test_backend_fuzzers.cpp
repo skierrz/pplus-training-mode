@@ -446,7 +446,7 @@ TEST(backend_fuzz, replay_takeover_state_machine_and_chords)
                     bool act = game::replayCoreActivate(core, target, port, om, rng.next(), fcount);
                     CHECK(act);
                     CHECK(core.phase == game::kReplayActive);
-                    CHECK(game::replaySavestateAllowed(core, fcount) == (fcount == 2));
+                    CHECK(game::replaySavestateAllowed(core, fcount) == (fcount == 2 || fcount == 3));
 
                     u8 p2port[game::kReplayMaxPlayers];
                     s32 port2p[game::kReplayMaxPorts];

@@ -43,6 +43,9 @@ namespace record {
         return &s_slots[kUserSlots + side];
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void runLogClear(int side)
     {
         Slot* s = runLogSlot(side);
@@ -71,20 +74,23 @@ namespace record {
         Slot* s = runLogSlot(side);
         return s != NULL && slotRead(*s, t, out);
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     const void* storageAddress()
     {
         return s_slots;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool storageReady()
     {
         return s_slots != NULL;
     }
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     bool storageAllocate(bool quiet)
     {
         if (s_slots != NULL)
@@ -126,9 +132,6 @@ namespace record {
                sizeof(Slot), game::heapName(kHeap), u.freeBytes);
         return true;
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 
     void storageFree()
     {
@@ -145,6 +148,9 @@ namespace record {
         TM_LOG("record: storage freed; %s free %x, back to baseline: %s\n", game::heapName(kHeap), u.freeBytes,
                back ? "yes" : "no");
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     Slot* slotAt(int side, int index)
     {

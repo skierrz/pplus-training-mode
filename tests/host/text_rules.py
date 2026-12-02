@@ -81,6 +81,7 @@ NOT_DRAWN_FILES = [
     (r"main/game/code_menu\.cpp$", "P+ Code Menu option label matched in RAM"),
     (r"main/game/tracker\.cpp$", "reasons for the log"),
     (r"main/game/match\.cpp$", "scene names"),
+    (r"main/game/replay_takeover\.cpp$", "log strings only"),
     (r"main/storage/format\.h$", "file names"),
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
