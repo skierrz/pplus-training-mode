@@ -14,6 +14,7 @@
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
 
@@ -25,7 +26,7 @@ namespace extra {
             //  - RA-Bit[19]   (0x22000013): Cliff_Wait neutral-stick latch (mem1 0x8087AA70)
             //  - 0x805A00E0 -> +0x08 -> +0xE5: ALC (bit 0x01) & 3f buffer (bit 0x02) (L-Cancel.asm:235-240, 315-319)
             kRaBitCliffNeutral = 0x22000013,
-            kGameGlobalPtrAddr = 0x805A00E0u,
+            kGameGlobalPtrAddr = addrs::dol::kGameGlobalPtr,
             kModeMeleeOffset = 0x08u,
             kRuleFlagsOffset = 0xE5u,
             kButtonAttack = 1 << 0
@@ -55,7 +56,6 @@ namespace extra {
         };
 
         static CoreDrillNet* s_net = NULL;
-        static game::Ledgedash s_emptyLedge;
 
         // Reads P+ 3.2.1 Auto L-Cancel (bit 0x01) and 3-frame input buffer
         // (bit 0x02) flags via isRam()-guarded dereference (L-Cancel.asm:235-240).
@@ -244,8 +244,6 @@ namespace extra {
 
     void coreDrillEnginesAttach()
     {
-        s_emptyLedge.done = game::kNoFrame;
-        s_emptyLedge.count = 0;
         freeNetPtr(s_net);
         s_net = allocNetArray<CoreDrillNet>(1);
         if (s_net != NULL)
@@ -575,21 +573,15 @@ namespace extra {
         return s_net != NULL && s_net->inputBuffer3f;
     }
 
-    static const game::Ledgedash& coreDrillLastLedgedashRef()
+    static const game::Ledgedash* coreDrillLastLedgedashPtr()
     {
-        if (s_net != NULL)
-        {
-            return s_net->ledgeHud;
-        }
-        s_emptyLedge.done = game::kNoFrame;
-        s_emptyLedge.count = 0;
-        return s_emptyLedge;
+        return s_net != NULL ? &s_net->ledgeHud : NULL;
     }
 }
 namespace game {
-    const Ledgedash& lastLedgedash()
+    const Ledgedash* lastLedgedash()
     {
-        return extra::coreDrillLastLedgedashRef();
+        return extra::coreDrillLastLedgedashPtr();
     }
 }
 }

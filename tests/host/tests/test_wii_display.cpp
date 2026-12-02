@@ -81,6 +81,42 @@ TEST(wii_display, slow_mo_latches_short_press_on_wii_port_4)
     display::detach();
 }
 
+TEST(wii_display, slow_mo_clears_latched_presses_when_paused_or_menu_open)
+{
+    gfPadStatus pads[iface::kPadCount];
+    memset(pads, 0, sizeof(pads));
+    for (int i = 0; i < iface::kPadCount; i++)
+    {
+        pads[i].m_error = static_cast<s8>(i == 0 ? gfPadError::NONE : gfPadError::NO_CONTROLLER);
+        pads[i].m_controllerType = gfPadType::GCC;
+    }
+
+    *reinterpret_cast<u16*>(g_gfApplication->raw + 0xF8) = 30;
+    display::attach();
+
+    // Pass 1: neutral, Pass 2: press A in live slow-mo (latched).
+    display::systemPads(pads, true);
+    pads[0].m_buttonsCurrentFrame.bits = game::kPadA;
+    pads[0].m_buttonsPressedThisFrame.bits = game::kPadA;
+    pads[0].m_buttonsPressedThisFrame2.bits = game::kPadA;
+    display::systemPads(pads, true);
+    CHECK_EQ(static_cast<u32>(game::kPadA), pads[0].m_buttonsPressedThisFrame.bits);
+
+    // Pass 3: match enters pause / Lab Menu while *rate is still 30 (< 60).
+    // allowSlowLatch = false must drop pending presses instead of injecting them.
+    pads[0].m_buttonsCurrentFrame.bits = 0;
+    pads[0].m_buttonsPressedThisFrame.bits = 0;
+    pads[0].m_buttonsPressedThisFrame2.bits = 0;
+    display::systemPads(pads, false);
+    CHECK_EQ(0u, pads[0].m_buttonsPressedThisFrame.bits);
+    CHECK_EQ(0u, pads[0].m_buttonsPressedThisFrame2.bits);
+
+    // Pass 4: returning to live slow-mo must NOT resurrect the cleared press.
+    display::systemPads(pads, true);
+    CHECK_EQ(0u, pads[0].m_buttonsPressedThisFrame.bits);
+    display::detach();
+}
+
 TEST(wii_display, camera_mode_from_state_maps_all_modes_for_savestate_resync)
 {
     // Normal camera (kind 2, trainingZoom false) -> kCameraNormal.

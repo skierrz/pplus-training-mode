@@ -55,6 +55,8 @@ namespace pages {
 
 #define TM_PLAY_SLOT_LABELS_P \
     TM_L("Slot 1") TM_L("Slot 2") TM_L("Slot 3") TM_L("Slot 4") TM_L("Slot 5") TM_L("Slot 6") TM_L("Random Slot")
+#define TM_PLAY_SLOT_EXT_P \
+    TM_L("Slot 7") TM_L("Slot 8") TM_L("Slot 9") TM_L("Slot 10") TM_L("Slot 11") TM_L("Slot 12")
 #define DJC_M NA
 #define FLT_M NA
 #define TM_DJC_LABELS_P \
@@ -73,14 +75,14 @@ namespace pages {
         TM_L("Wavedash Down") TM_L("Dashback") TM_L("Dash Through") TM_PLAY_SLOT_LABELS_P TM_L("Side B Away")
         TM_L("Roll Random") TM_L("SH Nair") TM_L("SH Fair") TM_L("SH Bair") TM_L("SH Uair") TM_L("SH Dair")
         TM_L("Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
-        TM_L("Custom Pool")
+        TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     };
     TM_LABELS_EXTERN_BEGIN(kCounterAir, kCounterAirSize)
         TM_L("None") TM_L("Airdodge") TM_L("Jump Away") TM_L("Jump Toward") TM_L("Jump Neutral")
         TM_L("Up B Away") TM_L("Up B Toward") TM_L("Neutral B") TM_L("Side B Away") TM_L("Side B Toward")
         TM_L("Down B") TM_L("Nair") TM_L("Fair") TM_L("Bair") TM_L("Uair") TM_L("Dair")
         TM_L("Tumble Fastfall") TM_L("Wiggle Fastfall")
-        TM_PLAY_SLOT_LABELS_P TM_L("Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Pool")
+        TM_PLAY_SLOT_LABELS_P TM_L("Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     TM_LABELS_END
     TM_LABELS_ASSERT(kCounterAir, kCounterAirSize, tm_counter_air_match);
     extern const char* kCounterShield[kCounterShieldSize] = {
@@ -91,11 +93,12 @@ namespace pages {
         TM_L("SH Dair") TM_L("Wavedash Away")
         TM_PLAY_SLOT_LABELS_P TM_L("Wavedash Toward") TM_L("Wavedash Down") TM_L("Roll Random")
         TM_L("Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
-        TM_L("Custom Pool")
+        TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     };
 #undef DJC_M
 #undef FLT_M
 #undef TM_PLAY_SLOT_LABELS_P
+#undef TM_PLAY_SLOT_EXT_P
 #undef TM_DJC_LABELS_P
 #undef TM_FLOAT_LABELS_P
 #undef TM_SHFFL_LABELS_P
@@ -278,9 +281,9 @@ namespace pages {
         }
         else if (mode == kCtrModePool)
         {
-            c.counterGround = kCounterGroundSize - 1;
-            c.counterAir = kCounterAirSize - 1;
-            c.counterShield = kCounterShieldSize - 1;
+            c.counterGround = cpu::kGroundCustomPool;
+            c.counterAir = cpu::kAirCustomPool;
+            c.counterShield = cpu::kShieldCustomPool;
         }
         else if (mode == kCtrModeSingle || mode == kCtrModeReversals || mode == kCtrModeAdaptive)
         {
@@ -816,7 +819,13 @@ namespace pages {
         TM_POOL_BIT(0, 28, 0, "Slot 4", poolCat0),
         TM_POOL_BIT(0, 29, 0, "Slot 5", poolCat0),
         TM_POOL_BIT(0, 30, 0, "Slot 6", poolCat0),
-        // Air Pool (29 entries; indices match kAir in actions.cpp)
+        TM_POOL_BIT(0, 57, 0, "Slot 7", poolCat0),
+        TM_POOL_BIT(0, 58, 0, "Slot 8", poolCat0),
+        TM_POOL_BIT(0, 59, 0, "Slot 9", poolCat0),
+        TM_POOL_BIT(0, 60, 0, "Slot 10", poolCat0),
+        TM_POOL_BIT(0, 61, 0, "Slot 11", poolCat0),
+        TM_POOL_BIT(0, 62, 0, "Slot 12", poolCat0),
+        // Air Pool (35 entries; indices match kAir in actions.cpp)
         TM_POOL_BIT(1, 0, 0, "Do Nothing", poolCat1),
         TM_POOL_BIT(1, 1, 1, "Airdodge", poolCat1),
         TM_POOL_BIT(1, 2, 1, "Jump Away", poolCat1),
@@ -846,7 +855,13 @@ namespace pages {
         TM_POOL_BIT(1, 21, 0, "Slot 4", poolCat1),
         TM_POOL_BIT(1, 22, 0, "Slot 5", poolCat1),
         TM_POOL_BIT(1, 23, 0, "Slot 6", poolCat1),
-        // Shield Pool (43 entries; indices match kShieldList in actions.cpp)
+        TM_POOL_BIT(1, 33, 0, "Slot 7", poolCat1),
+        TM_POOL_BIT(1, 34, 0, "Slot 8", poolCat1),
+        TM_POOL_BIT(1, 35, 0, "Slot 9", poolCat1),
+        TM_POOL_BIT(1, 36, 0, "Slot 10", poolCat1),
+        TM_POOL_BIT(1, 37, 0, "Slot 11", poolCat1),
+        TM_POOL_BIT(1, 38, 0, "Slot 12", poolCat1),
+        // Shield Pool (49 entries; indices match kShieldList in actions.cpp)
         TM_POOL_BIT(2, 0, 0, "Do Nothing", poolCat2),
         TM_POOL_BIT(2, 1, 1, "Grab", poolCat2),
         TM_POOL_BIT(2, 2, 1, "Short Hop", poolCat2),
@@ -889,7 +904,13 @@ namespace pages {
         TM_POOL_BIT(2, 21, 0, "Slot 3", poolCat2),
         TM_POOL_BIT(2, 22, 0, "Slot 4", poolCat2),
         TM_POOL_BIT(2, 23, 0, "Slot 5", poolCat2),
-        TM_POOL_BIT(2, 24, 0, "Slot 6", poolCat2)
+        TM_POOL_BIT(2, 24, 0, "Slot 6", poolCat2),
+        TM_POOL_BIT(2, 47, 0, "Slot 7", poolCat2),
+        TM_POOL_BIT(2, 48, 0, "Slot 8", poolCat2),
+        TM_POOL_BIT(2, 49, 0, "Slot 9", poolCat2),
+        TM_POOL_BIT(2, 50, 0, "Slot 10", poolCat2),
+        TM_POOL_BIT(2, 51, 0, "Slot 11", poolCat2),
+        TM_POOL_BIT(2, 52, 0, "Slot 12", poolCat2)
     };
 #undef TM_POOL_BIT
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kDiRows) + TM_COUNT(kCounterRows) + TM_COUNT(kDefenseRows)

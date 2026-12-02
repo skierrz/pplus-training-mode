@@ -1,0 +1,100 @@
+#pragma once
+
+#include <types.h>
+
+// Canonical RSBE01 rev 2 and Project+ 3.2.1 memory addresses shared across
+// modules or tied to Project+ codeset hooks. Compile-time constants only
+// (0 B binary delta; never address-taken).
+namespace tm {
+namespace addrs {
+    // Revolution OS globals (RSBE01 rev 2).
+    namespace os {
+        static const u32 kModuleHead = 0x800030C8u; // OSModuleInfo* linked list head
+    }
+
+    // Stock Brawl DOL symbols and data (RSBE01 rev 2).
+    namespace dol {
+        static const u32 kIpPadConfigRebuild = 0x8004A5D8u; // ipPadConfig reverse port->player rebuild
+        static const u32 kIpSwitchStopPlay = 0x8004AD24u;   // ipSwitch::stopPlay()
+        static const u32 kGxInitTexObj = 0x801F28F0u;
+        static const u32 kCharWriterTexCache = 0x80497EC8u; // ms::CharWriter loaded GXTexMapID cache
+        static const u32 kGrCollisionList = 0x8049E57Cu;    // g_grCollisionList
+        static const u32 kIpPadConfigPtr = 0x805A00C8u;     // ipPadConfig* singleton (-0x4358(r13))
+        static const u32 kIpSwitchPtr = 0x805A00D0u;        // g_ipSwitch*
+        static const u32 kGameGlobalPtr = 0x805A00E0u;      // g_GameGlobal*
+        static const u32 kIfMngrPtr = 0x805A02D0u;          // g_IfMngr*
+        static const u32 kGameFrameCounter = 0x901812A4u;   // g_GameFrame + 0x4 (GameGlobal heap)
+    }
+
+    // Stock Brawl REL bases and symbols (RSBE01 rev 2).
+    namespace rel {
+        static const u32 kSoraSceneText = 0x806BB554u;           // mod 1 (sora_scene) .text base
+        static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
+        static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
+        static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
+        static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
+        static const u32 kSoControllerImplVtable = 0x80AE4EF0u;  // soControllerImpl vtable
+    }
+
+    // Project+ 3.2.1 codeset hooks, scratch buffers, and data addresses.
+    namespace pplus {
+        // Code Menu (Source/CodeMenu/CodeMenu.asm + /menu3/data.cmnu).
+        static const u32 kCodeMenuHook = 0x80017928u;
+        static const u32 kCodeMenuBase = 0x804E0000u;
+        static const u32 kCodeMenuRootDefault = 0x804E07D8u;
+        static const u32 kCodeMenuRootMin = 0x804E0040u;
+        static const u32 kCodeMenuRootMax = 0x804E1000u;
+        static const u32 kCodeMenuActivationDefault = 0x804E0C24u;
+        static const u32 kCodeMenuScanEnd = 0x804E3000u;
+
+        // MultiGCT, Netplay, and Replay mode state.
+        static const u32 kMultiGctHook = 0x8002D500u;
+        static const u32 kMultiGctFilenamePtr = 0x80550000u; // "BOOST.GCT" vs "NETBOOST.GCT"
+        static const u32 kNetplayVsyncAddr = 0x80023B88u;    // Extras/Netplay.asm (NOP = 0x60000000)
+        static const u32 kReplayModeAddr = 0x805BBFC0u;      // ipKeyRecorder::m_mode (1 = viewing replay)
+
+        // Stage ASL, MusicSelect, and 50CC StockResource.
+        static const u32 kAslHelperHook = 0x800B9E98u;
+        static const u32 kAslButtons = 0x800B9EA2u;          // LegacyTE/ASLHelper.asm ASL_BUTTON (in .text)
+        static const u32 kMusicSelectHook = 0x806F15ACu;
+        static const u32 kMusicSelectStep = 0x80002810u;     // Community/MusicSelect.asm
+        static const u32 kStageFilesHook = 0x8094A0F8u;
+        static const u32 kStageFilesReadyGoPatch = 0x80951408u;
+        static const u32 kMatchedAltStage = 0x8053EFBAu;     // Project+/StageFiles.asm matched ASL copy
+        static const u32 kStock50ccHook = 0x800E6998u;
+        static const u32 kStock50ccHandle = 0x8053EEC0u;     // LegacyTE/50CC.ASM stockResourcePointer
+
+        // Savestate P+ scratch, exclusions, TRISS, FPC/RSBE, and AIS.
+        static const u32 kFpcHook = 0x8001BF38u;             // Project+/FilePatchCode.asm
+        static const u32 kRsbeHook = 0x801C81B8u;            // ReplacementSoundbankEngine.asm
+        static const u32 kHoldStartHook = 0x801E6D24u;       // RSBE01.TXT hold-to-pause
+        static const u32 kHoldStartScratch = 0x80584080u;
+        static const u32 kIdleAudioScratch = 0x805A7400u;    // ProjectM/IdleAudioFade.asm span
+        static const u32 kFpcRsbeExclude = 0x805A7450u;      // FPC + RSBE streaming state (len 0x900)
+        static const u32 kSdhcFlagExclude = 0x805A9350u;     // FPC SDHC/SDXC/SDUC flag (len 0x4)
+        static const u32 kTrissHook = 0x807824CCu;           // Project+/CustomRequirements.asm
+        static const u32 kTrissSkipBranch = 0x807824D0u;     // op b 0x8 (0x48000008)
+        static const u32 kTrissCodeWord = 0x807824D4u;       // TRISS data word in sora_melee .text
+        static const u32 kAisAllocHook = 0x80585540u;        // Project+/Memory.asm LA_region allocator
+        static const u32 kAisAccessorHook = 0x808152E4u;     // Project+/Memory.asm Character ID Fix
+        static const u32 kLaRegion = 0x935F0000u;            // Project+/Memory.asm LA_region
+        static const u32 kAisTag = 0x0000502Bu;              // "P+" tag at extraInfo + 0x00
+
+        // Debug draw, hitboxes, hurtboxes, shields, and ECB patches.
+        static const u32 kDebugDataReady = 0x805483FFu;      // Debug/renderDebug.asm /menu3/data.debug ready
+        static const u32 kDrawCollisionList = 0x80541F90u;
+        static const u32 kDrawBubbleTrampoline = 0x80541FA0u;
+        static const u32 kAttackRenderDebug = 0x8074BDB0u;
+        static const u32 kHitRenderDebug = 0x80750F58u;
+        static const u32 kShieldColorHook = 0x807513F4u;
+        static const u32 kEcbPatch1 = 0x80137850u;
+        static const u32 kEcbPatch2 = 0x80137860u;
+
+        // CSS costume and AltCostume tables.
+        static const u32 kAltCostumeCheck = 0x800AF8D0u;
+        static const u32 kAltCostumeLoad = 0x800AF93Cu;
+        static const u32 kCssCostumeTable = 0x80585B00u;
+        static const u32 kFighterCostumeLoader = 0x8084CF38u;
+    }
+}
+}

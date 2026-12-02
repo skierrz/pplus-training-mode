@@ -126,6 +126,9 @@ namespace storage {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     u32 areasRoom(u32 mask)
     {
         u32 room = 0;
@@ -138,6 +141,9 @@ namespace storage {
         }
         return room;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     u32 writeAreas(u8* out, u32 cap, u32 fileOffset, const u8* settings, u32 mask, u16& count)
     {

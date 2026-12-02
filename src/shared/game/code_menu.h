@@ -2,26 +2,33 @@
 
 #include <types.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // Project+'s Code Menu state (Source/CodeMenu/CodeMenu.asm, data.cmnu loaded
 // at 0x804E0000).
 namespace tm {
 namespace game {
     enum {
-        kCodeMenuBase = 0x804E0000,
+        kCodeMenuBase = addrs::pplus::kCodeMenuBase,
         kCodeMenuRootOffset = 0x4,
-        kCodeMenuRootAddr = 0x804E07D8,
+        kCodeMenuRootAddr = addrs::pplus::kCodeMenuRootDefault,
         kCodeMenuStateOffset = 0x34,
         kCodeMenuStateOpen = 4
     };
 
     // True once P+'s Code Menu data block (data.cmnu / dnet.cmnu) is loaded at
-    // 0x804E0000. Control Code Menu (CodeMenu.asm:604-608) checks the same
-    // root pointer before running.
+    // 0x804E0000. Accepts any 4-byte-aligned root pointer inside the Code Menu
+    // block [0x804E0040, 0x804E1000) so custom builds with shifted headers still work.
     inline bool codeMenuLoaded()
     {
-        return wordAt(reinterpret_cast<const void*>(kCodeMenuBase), kCodeMenuRootOffset) == kCodeMenuRootAddr;
+        if (!code_probe::hasCodeMenu())
+        {
+            return false;
+        }
+        u32 root = wordAt(reinterpret_cast<const void*>(kCodeMenuBase), kCodeMenuRootOffset);
+        return (root & 3u) == 0u && root >= addrs::pplus::kCodeMenuRootMin && root < addrs::pplus::kCodeMenuRootMax;
     }
 
     // True while P+'s Code Menu is open (state 4 at 0x804E0034: game paused

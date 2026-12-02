@@ -15,6 +15,7 @@ extern "C" void GXSetTevDirect(GXTevStageID);
 #include <memory.h>
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #endif
 
 #include "main/gfx/format_core.h"
@@ -142,15 +143,13 @@ namespace gfx {
             return -1;
         }
         typedef void (*InitTexObjFn)(GXTexObj*, void*, u16, u16, GXTexFmt, GXTexWrapMode, GXTexWrapMode, GXBool);
-        typedef void (*InitTexObjLodFn)(GXTexObj*, GXTexFilter, GXTexFilter, f32, f32, f32, GXBool, GXBool,
-                                        GXAnisotropy);
         TexSheet& s = c->sheets[c->sheetCount];
         s.texture = texture;
-        reinterpret_cast<InitTexObjFn>(0x801F28F0)(&s.obj, const_cast<void*>(texture), texWidth, texHeight,
+        reinterpret_cast<InitTexObjFn>(addrs::dol::kGxInitTexObj)(&s.obj, const_cast<void*>(texture), texWidth, texHeight,
                                                    static_cast<GXTexFmt>(texFormat), GX_CLAMP, GX_CLAMP, false);
-        reinterpret_cast<InitTexObjLodFn>(0x801F2B44)(&s.obj, static_cast<GXTexFilter>(c->glyphMinF),
-                                                      static_cast<GXTexFilter>(c->glyphMagF), 0.0f, 0.0f, 0.0f, false,
-                                                      false, GX_ANISO_1);
+        GXInitTexObjLOD(&s.obj, static_cast<GXTexFilter>(c->glyphMinF),
+                        static_cast<GXTexFilter>(c->glyphMagF), 0.0f, 0.0f, 0.0f, false,
+                        false, GX_ANISO_1);
         return static_cast<int>(c->sheetCount++);
     }
 
@@ -192,15 +191,14 @@ namespace gfx {
     static void bindSheet(int sheetIdx)
     {
         GlyphCache* c = s_glyphCache;
-        volatile u32* loaded = reinterpret_cast<volatile u32*>(0x80497EC8);
+        volatile u32* loaded = reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache);
         const TexSheet& s = c->sheets[sheetIdx];
         u32 texAddr = reinterpret_cast<u32>(s.texture);
         if (loaded[0] == 0 && loaded[1] == texAddr && loaded[2] == c->glyphMinF && loaded[3] == c->glyphMagF)
         {
             return;
         }
-        typedef void (*LoadTexObjFn)(const GXTexObj*, GXTexMapID);
-        reinterpret_cast<LoadTexObjFn>(0x801F2FB0)(&s.obj, GX_TEXMAP0);
+        GXLoadTexObj(&s.obj, GX_TEXMAP0);
         loaded[0] = 0;
         loaded[1] = texAddr;
         loaded[2] = c->glyphMinF;
@@ -310,7 +308,7 @@ namespace gfx {
                 continue;
             }
             // Draw the currently loaded sheet first (if present) to skip a GXLoadTexObj.
-            volatile u32* loaded = reinterpret_cast<volatile u32*>(0x80497EC8);
+            volatile u32* loaded = reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache);
             int firstSheet = -1;
             if (loaded[0] == 0)
             {
@@ -546,7 +544,7 @@ namespace gfx {
         for (int phase = 0; phase < 2; phase++)
         {
             u32 rem = sheetMask;
-            volatile u32* loaded = reinterpret_cast<volatile u32*>(0x80497EC8);
+            volatile u32* loaded = reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache);
             int firstSheet = -1;
             if (loaded[0] == 0)
             {

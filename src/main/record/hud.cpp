@@ -105,7 +105,7 @@ namespace record {
                 gfx::fillRect(cx(kTrackLeft), kBarCentreY - 4.5f, w(2.5f), 9.0f, kWarn);
             }
             gfx::Rgba color = frame >= kMaxFrames ? kFull : (frame * 5 >= kMaxFrames * 4 ? kWarn : kWhite);
-            sprintf(left, "%d", frame);
+            snprintf(left, sizeof(left), "%d", frame);
             if (info.mode == kHudRecord)
             {
                 // Unmistakable left-side red dot + REC cue; live frame counter on right.
@@ -151,7 +151,7 @@ namespace record {
                 float knob = kTrackLeft + at * kTrackW - kKnobW * 0.5f;
                 gfx::fillRect(cx(knob), kBarCentreY - kKnobH * 0.5f, w(kKnobW), kKnobH, kKnob);
             }
-            sprintf(left, "%d", frame);
+            snprintf(left, sizeof(left), "%d", frame);
             number(kLeftNumberX, left, kWhite);
             if (info.random)
             {
@@ -159,7 +159,7 @@ namespace record {
             }
             else
             {
-                sprintf(right, "%d", end);
+                snprintf(right, sizeof(right), "%d", end);
                 number(kRightNumberX, right, kWhite);
             }
         }

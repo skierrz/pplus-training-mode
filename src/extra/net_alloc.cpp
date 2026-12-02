@@ -29,7 +29,7 @@ namespace extra {
         // (eliminates ~20 separate pool headers and prevents fragmenting
         // Heaps::Network against P+'s 0x10BA20 costume decompression buffer).
         enum {
-            kArenaCap = 80 * 1024,
+            kArenaCap = 104 * 1024,
             kCostumeReserve = 0x110000
         };
 

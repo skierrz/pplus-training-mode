@@ -1004,10 +1004,10 @@ namespace lab {
         MatchPadState& st = net.st;
         net.systemCalls++;
         capture(st.sys, pads, true);
-        display::systemPads(pads);
         game::MatchState m = game::matchState();
         bool inPause = m.running && m.training && m.paused;
         bool inMatch = m.running && m.training && !m.paused;
+        display::systemPads(pads, inMatch && !st.open && !st.exiting);
         if (st.exiting)
         {
             // The match is ending: no menu opens (Training's pause byte stays
@@ -1931,6 +1931,7 @@ namespace lab {
             game::setFrozen(false);
             game::setGameplayPaused(false);
         }
+        record::onFrameAdvanceChange(cfg.general.frameAdvance != 0);
     }
 
     // Text-width slot (gfx::textBox) of the pause-menu hint.
@@ -2020,7 +2021,9 @@ namespace lab {
                         && cfg.general.comboCounter != 0;
         if (comboHud)
         {
-            main::extraMatchHud(1u, game::comboDisplayCount(0), NULL);
+            game::FighterRef hmn;
+            int comboPlayer = game::findFighter(false, hmn) ? hmn.playerNo : 0;
+            main::extraMatchHud(1u, game::comboDisplayCount(comboPlayer), NULL);
         }
         if (m.running)
         {

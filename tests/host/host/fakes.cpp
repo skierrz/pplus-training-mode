@@ -548,6 +548,29 @@ namespace game {
         return false;
     }
 
+    bool findFighterByPlayer(int playerNo, FighterRef& out)
+    {
+        if (!host::fakes::s_infoFindFighters)
+        {
+            return false;
+        }
+        for (int i = 0; i < host::fakes::s_fighterCount; i++)
+        {
+            host::fakes::FakeFighter& f = host::fakes::s_fighters[i];
+            if (f.tracked->playerNo == playerNo)
+            {
+                memset(&out, 0, sizeof(out));
+                out.entryId = f.tracked->entryId;
+                out.playerNo = f.tracked->playerNo;
+                out.port = resolveFighterPort(f.isCpu, f.tracked->playerNo, playerPort(f.tracked->playerNo));
+                out.cpu = f.isCpu;
+                out.fighter = f.fighter;
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool readState(const FighterRef& ref, FighterState& out)
     {
         host::fakes::FakeFighter* f = host::fakes::byFighter(ref.fighter);
@@ -626,9 +649,9 @@ namespace game {
     }
 
     // src/extra/drill_core_engines.cpp / techniques.h.
-    const Ledgedash& lastLedgedash()
+    const Ledgedash* lastLedgedash()
     {
-        return host::fakes::s_ledgedash;
+        return &host::fakes::s_ledgedash;
     }
 
     // src/shared/game/frame.cpp.

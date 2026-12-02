@@ -1053,22 +1053,22 @@ def boot_offline_vs_4p(backend):
             return "4P VS (assist OFF): match module did not load"
         if not m_xtra:
             return "4P VS (assist OFF): extra module did not load"
-        if m_xtra.group(2) != "AssistFigureResource":
-            return f"4P VS (assist OFF): extra loaded in {m_xtra.group(2)}, expected AssistFigureResource"
+        if m_xtra.group(2) != "PokemonResource":
+            return f"4P VS (items OFF): extra loaded in {m_xtra.group(2)}, expected PokemonResource"
         if not m_xtra.group(1).startswith(("92", "93")):
-            return f"4P VS (assist OFF): extra loaded at {m_xtra.group(1)}, expected MEM2"
+            return f"4P VS (items OFF): extra loaded at {m_xtra.group(1)}, expected MEM2"
         table = heap_table(emu)
         for idx in range(1, 5):
             of = table.get(f"OverlayFighter{idx}")
             if of is None or of[2] != 1:
-                return f"4P VS (assist OFF): OverlayFighter{idx} expected 1 block, got {of}"
-        assist = table.get("AssistFigureResource")
-        if assist is None or assist[2] != 1:
-            return f"4P VS (assist OFF): AssistFigureResource expected 1 block (extra), got {assist}"
+                return f"4P VS (items OFF): OverlayFighter{idx} expected 1 block, got {of}"
+        poke = table.get("PokemonResource")
+        if poke is None or poke[2] != 1:
+            return f"4P VS (items OFF): PokemonResource expected 1 block (extra), got {poke}"
 
         seen = nav.finish_versus_by_falling(emu, 4)
         if nav.scene(emu)[1] != "sqVsMelee":
-            return f"4P VS (assist OFF): returned to {nav.scene(emu)[:2]} ({seen}), not Versus CSS"
+            return f"4P VS (items OFF): returned to {nav.scene(emu)[:2]} ({seen}), not Versus CSS"
         emu.advance(30)
         off_log = E.read_log(emu.log_path)[pos_off:]
         found, ok = check_sequence(off_log, [
@@ -1076,47 +1076,47 @@ def boot_offline_vs_4p(backend):
             ("match unloaded at baseline", UNLOADED.replace("(yes|NO)", "yes")),
         ])
         if not ok:
-            return f"4P VS (assist OFF): unload checks failed ({found})"
+            return f"4P VS (items OFF): unload checks failed ({found})"
         bad = problems(off_log)
         if bad:
-            return f"4P VS (assist OFF): problem lines {bad[:3]}"
+            return f"4P VS (items OFF): problem lines {bad[:3]}"
 
-        # ---- Case 2: 4P Offline VS with Assist Trophies ON ----
+        # ---- Case 2: 4P Offline VS with Poke Balls AND Assist Trophies ON ----
         pos_on = len(E.read_log(emu.log_path))
-        nav.press_until(emu, "Versus stage select (4P assist ON)", ["START"],
+        nav.press_until(emu, "Versus stage select (4P poke+assist ON)", ["START"],
                         lambda: nav.scene(emu)[0] == "scSelStage", 600)
         nav.pick_stage(emu, "final_destination")
         emu.wait_for("stage select exit before scMelee",
                      lambda: nav.scene(emu)[0] != "scSelStage", 600, every=1)
-        # Enable Medium item frequency (+0x16 = 2) and Assist Trophy bit (+0x37 |= 0x02)
-        # on gmGlobalModeMelee before scMelee::start() runs.
+        # Enable Medium item frequency (+0x16 = 2) and both Assist Trophy (0x02) +
+        # Poke Ball (0x04) bits on gmGlobalModeMelee before scMelee::start() runs.
         mode = emu.ptr(emu.ptr(nav.GAME_GLOBAL) + 0x8)
         emu.h.call("write_mem", addr=mode + 0x16, hex="02")
         cur_sw = emu.u8(mode + 0x37)
-        emu.h.call("write_mem", addr=mode + 0x37, hex=f"{(cur_sw | 0x02) & 0xFF:02x}")
+        emu.h.call("write_mem", addr=mode + 0x37, hex=f"{(cur_sw | 0x06) & 0xFF:02x}")
         nav.wait_match_start(emu)
         emu.advance(30)
 
         on_log = E.read_log(emu.log_path)[pos_on:]
         if not rx(LOADED).search(on_log):
-            return "4P VS (assist ON): match module did not load"
+            return "4P VS (poke+assist ON): match module did not load"
         if rx(EXTRA_LOADED).search(on_log):
-            return "4P VS (assist ON): extra module loaded when Assist Trophies were ON in 4P"
+            return "4P VS (poke+assist ON): extra module loaded when both Poke Balls and Assist Trophies were ON"
         if not rx(r"\[{name}\] main: read-only offline Versus displays attached").search(on_log):
-            return "4P VS (assist ON): missing read-only offline Versus attach log line"
+            return "4P VS (poke+assist ON): missing read-only offline Versus attach log line"
 
         seen2 = nav.finish_versus_by_falling(emu, 4)
         if nav.scene(emu)[1] != "sqVsMelee":
-            return f"4P VS (assist ON): returned to {nav.scene(emu)[:2]} ({seen2}), not Versus CSS"
+            return f"4P VS (poke+assist ON): returned to {nav.scene(emu)[:2]} ({seen2}), not Versus CSS"
         emu.advance(30)
         on_log = E.read_log(emu.log_path)[pos_on:]
         if not rx(UNLOADED.replace("(yes|NO)", "yes")).search(on_log):
-            return "4P VS (assist ON): match module did not unload to baseline"
+            return "4P VS (poke+assist ON): match module did not unload to baseline"
         bad2 = problems(on_log)
         if bad2:
-            return f"4P VS (assist ON): problem lines {bad2[:3]}"
-        print(f"  Offline VS 4P: assist OFF loaded XTRA at {m_xtra.group(1)} in AssistFigureResource (OF1..4=1); "
-              f"assist ON loaded MTCH only (XTRA skipped); both unloaded to baseline ok")
+            return f"4P VS (poke+assist ON): problem lines {bad2[:3]}"
+        print(f"  Offline VS 4P: items OFF loaded XTRA at {m_xtra.group(1)} in PokemonResource (OF1..4=1); "
+              f"poke+assist ON loaded MTCH only (XTRA skipped); both unloaded to baseline ok")
     return None
 
 

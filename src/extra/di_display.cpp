@@ -39,6 +39,7 @@
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
 #include "shared/game/pad_bits.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/stick.h"
 #include "shared/log.h"
 
@@ -150,16 +151,6 @@ namespace extra {
         bool valid;
     };
 
-    // Active fighter launch + DI state recorded during diDraw() for the 2D unit-circle DI compass.
-    struct DiCompassState {
-        bool active;
-        bool inHitlag;
-        u8 mode;
-        float launchX, launchY;
-        float diX, diY;
-        float liveX, liveY;
-    };
-
 #if TM_TEST_TELEMETRY
     // RAM debug block for live Dolphin verification ("TMDP").
     struct DiPickerDebugBlock {
@@ -194,7 +185,6 @@ namespace extra {
     struct DiNet {
         Trail trails[game::kMaxFighters];
         CStickTrack cstick[game::kMaxFighters];
-        DiCompassState compass;
 #if TM_TEST_TELEMETRY
         DiPickerDebugBlock pickerDebug;
 #endif
@@ -235,24 +225,6 @@ namespace extra {
                                     float liveX, float liveY)
     {
         return resolveDiVector(mode, kx, ky, posX, stageCenterX, facing, liveX, liveY);
-    }
-
-    static void setCompass(bool inHitlag, u8 mode, float lx, float ly, float dx, float dy, float sx, float sy)
-    {
-        if (s_net == NULL || (s_net->compass.active && (!inHitlag || s_net->compass.inHitlag)))
-        {
-            return;
-        }
-        DiCompassState& c = s_net->compass;
-        c.active = true;
-        c.inHitlag = inHitlag;
-        c.mode = mode;
-        c.launchX = lx;
-        c.launchY = ly;
-        c.diX = dx;
-        c.diY = dy;
-        c.liveX = sx;
-        c.liveY = sy;
     }
 
     static float root(float v)
@@ -612,12 +584,20 @@ namespace extra {
         gfx::Rgba colour;
     };
 
+    static const int kMaxDashPieces = 1024;
+
     static void dashTo(Dash& d, float x, float y)
     {
         float dx = x - d.x;
         float dy = y - d.y;
         float len = root(dx * dx + dy * dy);
-        for (float done = 0.0f; done < len;)
+        if (!(len > 0.0f) || len > 2000.0f || d.pieces >= kMaxDashPieces)
+        {
+            d.x = x;
+            d.y = y;
+            return;
+        }
+        for (float done = 0.0f; done < len && d.pieces < kMaxDashPieces;)
         {
             bool on = d.phase < kDashOn;
             float span = (on ? kDashOn : kDashOn + kDashOff) - d.phase;
@@ -1059,13 +1039,6 @@ namespace extra {
         if (hitlag <= 0)
         {
             // Launched: the speeds already carry the DI.
-            if (s_net != NULL && !s_net->compass.active)
-            {
-                Stick liveSt;
-                readStick(ref, partner, 0, liveSt);
-                DiVectorResult dv = resolveDi(diMode, s.vx, s.vy, s.x, stageCenterX, facing, liveSt.x, liveSt.y);
-                setCompass(false, diMode, s.vx, s.vy, dv.dx, dv.dy, liveSt.x, liveSt.y);
-            }
             drawPath(s, kWidthMain, kBlue, 'l');
             return;
         }
@@ -1077,11 +1050,8 @@ namespace extra {
         }
         if (diMode != main::kDiVectorLive)
         {
-            float launchVx = s.vx;
-            float launchVy = s.vy;
-            DiVectorResult dv = resolveDi(diMode, launchVx, launchVy, s.x, stageCenterX, facing, st.x, st.y);
+            DiVectorResult dv = resolveDi(diMode, s.vx, s.vy, s.x, stageCenterX, facing, st.x, st.y);
             applyDi(s, dv.dx, dv.dy);
-            setCompass(true, diMode, launchVx, launchVy, dv.dx, dv.dy, st.x, st.y);
             drawPath(s, kWidthMain, kBlue, 'p');
             return;
         }
@@ -1114,10 +1084,7 @@ namespace extra {
             sink = body.floor && preview.asdiY < 0.0f ? -preview.asdiY * env.asdi * mul : 0.0f;
             shift(s, preview.asdiX, preview.asdiY, env.asdi * mul);
         }
-        float launchVx = s.vx;
-        float launchVy = s.vy;
         applyDi(s, preview.tdiX, preview.tdiY);
-        setCompass(true, diMode, launchVx, launchVy, preview.tdiX, preview.tdiY, st.x, st.y);
         if (s.vy + s.accel < sink)
         {
             // Stays on its floor (smash DI down moves it no lower).
@@ -1129,11 +1096,6 @@ namespace extra {
 
     void diDraw(const game::MatchState& m)
     {
-        if (s_net != NULL)
-        {
-            s_net->compass.active = false;
-            s_net->compass.inHitlag = false;
-        }
         if (s_net == NULL || !m.running || !readEnv())
         {
             return;
@@ -1142,7 +1104,9 @@ namespace extra {
         int n = game::listFighters(refs, game::kMaxFighters);
         for (int i = 0; i < n; i++)
         {
-            fighter(refs[i], refs[i].fighter, false, s_net != NULL ? &s_net->trails[i] : NULL);
+            int p = refs[i].playerNo;
+            Trail* tr = (p >= 0 && p < game::kMaxFighters) ? &s_net->trails[p] : NULL;
+            fighter(refs[i], refs[i].fighter, false, tr);
             if (refs[i].partner != NULL)
             {
                 fighter(refs[i], refs[i].partner, true, NULL);
@@ -1155,7 +1119,7 @@ namespace extra {
     // +0x10/+0x14, text +0x1C); not found, it is left alone. Hidden while the
     // DI Display is on: with both on it read the human's pad under frame
     // advance and left lines on screen (seen; setup not recorded).
-    enum { kMenuData = 0x804E0000, kMenuScan = 0x3000, kLineText = 0x1C, kLineValue = 8 };
+    enum { kMenuData = addrs::pplus::kCodeMenuBase, kMenuScan = 0x3000, kLineText = 0x1C, kLineValue = 8 };
     static u32* s_drawDi = NULL;
     static bool s_drawDiSearched = false;
     static bool s_drawDiHidden = false;
@@ -1402,8 +1366,6 @@ namespace extra {
         {
             return;
         }
-        s_net->compass.active = false;
-        s_net->compass.inHitlag = false;
         for (int i = 0; i < game::kMaxFighters; i++)
         {
             s_net->trails[i].n = 0;

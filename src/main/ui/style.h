@@ -52,6 +52,7 @@ namespace style {
     }
 
     // Pure 60fps GX motion math helpers (out-of-line in style.cpp to save PPC code size).
+    float i2f(s32 v);
     float easeOutCubic(float t);
     float easeOutQuart(float t);
     float chase60(float cur, float target, float alpha);

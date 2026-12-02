@@ -5,6 +5,7 @@
 #include "host/mem.h"
 #include "host/test.h"
 #include "main/cpu/nana_throw_core.h"
+#include "main/game/ready_go_skip.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
 #include "main/game/training_controller.h"
@@ -23,6 +24,7 @@
 #include "main/ui/wall_info_core.h"
 #include "menu/menu_strings.h"
 #include "menu/names.h"
+#include "shared/drill_session.h"
 #include <if/if_mngr.h>
 #include <stddef.h>
 #include <string.h>
@@ -122,6 +124,90 @@ TEST(training_controller, unknown_word_is_left_alone_on_patch_and_restore)
     CHECK_EQ(kOrig, host::mem::word(kSite));
 }
 } // namespace tr_ctrl_unit
+
+namespace ready_go_unit {
+using namespace tm;
+namespace {
+    const u32 kS0 = 0x8095117Cu, kO0 = 0x3C60805Au, kP0 = 0x480000B4u;
+    const u32 kS1 = 0x80951238u, kO1 = 0xC01F0000u, kP1 = 0x480000D8u;
+    const u32 kS2 = 0x8095136Cu, kO2 = 0x807E0044u, kP2 = 0x48000068u;
+
+    void setUp(bool training)
+    {
+        host::fakes::reset();
+        host::fakes::match().training = training;
+        host::mem::setWord(kS0, kO0);
+        host::mem::setWord(kS1, kO1);
+        host::mem::setWord(kS2, kO2);
+        game::readyGoSkipRestore();
+        host::fakes::clearCacheOps();
+    }
+}
+
+TEST(ready_go_skip, policy_gates_default_off_training_and_timed_challenges)
+{
+    CHECK(!game::readyGoSkipAllowed(true, 0, 0));
+    CHECK(!game::readyGoSkipAllowed(false, 1, 0));
+    CHECK(game::readyGoSkipAllowed(true, 1, 0));
+    CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillLedgedash));
+    CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillBReverse));
+    CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillCancelSprint));
+    CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillComboBreakRush));
+}
+
+TEST(ready_go_skip, applies_verified_3_word_patch_and_restores_cleanly)
+{
+    setUp(true);
+    CHECK(!game::readyGoSkipPatched());
+    game::readyGoSkipApply(true);
+    CHECK(game::readyGoSkipPatched());
+    CHECK_EQ(kP0, host::mem::word(kS0));
+    CHECK_EQ(kP1, host::mem::word(kS1));
+    CHECK_EQ(kP2, host::mem::word(kS2));
+    CHECK_EQ(6, host::fakes::cacheOpCount());
+
+    host::fakes::clearCacheOps();
+    game::readyGoSkipApply(true);
+    CHECK_EQ(0, host::fakes::cacheOpCount());
+
+    host::fakes::match().training = false;
+    game::readyGoSkipRestore();
+    CHECK(!game::readyGoSkipPatched());
+    CHECK_EQ(kO0, host::mem::word(kS0));
+    CHECK_EQ(kO1, host::mem::word(kS1));
+    CHECK_EQ(kO2, host::mem::word(kS2));
+    CHECK_EQ(6, host::fakes::cacheOpCount());
+}
+
+TEST(ready_go_skip, unknown_opcode_at_any_site_leaves_all_sites_untouched)
+{
+    setUp(true);
+    host::mem::setWord(kS1, 0x60000000u);
+    game::readyGoSkipApply(true);
+    CHECK(!game::readyGoSkipPatched());
+    CHECK_EQ(kO0, host::mem::word(kS0));
+    CHECK_EQ(0x60000000u, host::mem::word(kS1));
+    CHECK_EQ(kO2, host::mem::word(kS2));
+    CHECK_EQ(0, host::fakes::cacheOpCount());
+    game::readyGoSkipRestore();
+}
+
+TEST(ready_go_skip, non_training_mode_never_patches_and_settings_default_off)
+{
+    setUp(false);
+    game::readyGoSkipApply(true);
+    CHECK(!game::readyGoSkipPatched());
+    CHECK_EQ(kO0, host::mem::word(kS0));
+    CHECK_EQ(0, host::fakes::cacheOpCount());
+
+    main::loadSettings(host::fakes::block());
+    main::resetSettings();
+    CHECK_EQ(0, main::settings().controls.skipReadyGo);
+    main::settings().controls.skipReadyGo = 99;
+    main::sanitizeSettings(main::settings());
+    CHECK_EQ(1, main::settings().controls.skipReadyGo);
+}
+} // namespace ready_go_unit
 
 // ---- test_training_damage.cpp ----
 namespace tr_dmg_unit {

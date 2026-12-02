@@ -4,7 +4,12 @@
 #include <stddef.h>
 
 #include "main/savestate/snapshot.h"
+#ifndef __MWERKS__
+#include "main/storage/recording_file.h"
+#endif
 #include "shared/game/mem.h"
+#include "shared/interface.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/perf.h"
 
@@ -28,7 +33,7 @@ namespace main {
             savestate::setOwnExclusionAt(1, 0, 0);
             return;
         }
-        OSModuleInfo* const* head = reinterpret_cast<OSModuleInfo* const*>(0x800030C8);
+        OSModuleInfo* const* head = reinterpret_cast<OSModuleInfo* const*>(addrs::os::kModuleHead);
         OSModuleInfo* m = *head;
         for (u32 count = 0; game::isRam(m) && count < 64; count++)
         {
@@ -483,5 +488,67 @@ namespace main {
         }
         return false;
     }
+
+    static u32 callRecordingFile(u32 op)
+    {
+        if (s_hooks != NULL && s_hooks->recordingFile != NULL)
+        {
+            return s_hooks->recordingFile(op);
+        }
+#ifndef __MWERKS__
+        if (op == 0u)
+        {
+            storage::recordingUpdate();
+        }
+        else if (op == 1u)
+        {
+            storage::exportRecording();
+        }
+        else if (op == 2u)
+        {
+            return storage::exportAvailable() ? 1u : 0u;
+        }
+#endif
+        return 0u;
+    }
+
+    void extraRecordingUpdate() { callRecordingFile(0u); }
+    void extraExportRecording() { callRecordingFile(1u); }
+    bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
+
+    static u32 callBackend(u32 op, u32 arg, const void* ptr)
+    {
+        return (s_hooks != NULL && s_hooks->backendHook != NULL) ? s_hooks->backendHook(op, arg, ptr) : 0u;
+    }
+
+    void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
 }
+
+#ifdef __MWERKS__
+namespace game {
+    struct ReplayPadStepArg {
+        gfPadStatus* pads;
+        const MatchState* match;
+    };
+    void trainingDamageStep(const MatchState& m) { main::callBackend(0u, 0u, &m); }
+    void trainingDamageRestore() { main::callBackend(1u, 0u, NULL); }
+    void trainingControllerSuppress(u32 owner, bool on)
+    {
+        main::callBackend(2u, owner, on ? reinterpret_cast<const void*>(1u) : NULL);
+    }
+    u32 trainingControllerOwners() { return main::callBackend(3u, 0u, NULL); }
+    void trainingControllerRestore() { main::callBackend(4u, 0u, NULL); }
+    void replayAttach(bool inSqReplay) { main::callBackend(6u, inSqReplay ? 1u : 0u, NULL); }
+    void replayDetach() { main::callBackend(7u, 0u, NULL); }
+    bool replaySession() { return main::callBackend(8u, 0u, NULL) != 0u; }
+    bool replayActive() { return main::callBackend(9u, 0u, NULL) != 0u; }
+    bool replayIsLabCpu(int playerNo) { return main::callBackend(10u, static_cast<u32>(playerNo), NULL) != 0u; }
+    void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
+    {
+        ReplayPadStepArg a = {pads, &match};
+        main::callBackend(11u, phase, &a);
+    }
+    void replayOnFighterInput(const iface::FighterInput* call) { main::callBackend(12u, 0u, call); }
+}
+#endif
 }

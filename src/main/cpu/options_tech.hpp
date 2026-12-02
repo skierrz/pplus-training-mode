@@ -299,7 +299,10 @@ namespace cpu {
         if (recovering)
         {
             recovering = false;
-            main::extraPPlusRecoveryReset(slot);
+            if (player >= 0)
+            {
+                main::extraPPlusRecoveryReset(player);
+            }
         }
         if (!hold)
         {

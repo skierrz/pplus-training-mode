@@ -60,7 +60,7 @@ namespace game {
         10, // 0x2E Snake
          5, // 0x2F Sonic
          3, // 0x30 Giga Bowser
-        -1, // 0x31 Wario-Man: not a fighter of its own here
+         8, // 0x31 Wario-Man (shares Wario's FitWarioMotionEtc.pac tech animations)
     };
 
     int techDistinguishable(int kind)
