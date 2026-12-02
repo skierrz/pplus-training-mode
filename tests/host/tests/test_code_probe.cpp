@@ -196,7 +196,8 @@ TEST(code_probe, code_menu_requires_hook_and_survives_shifted_cmnu)
 TEST(code_probe, inline_stub_accepts_structural_future_sycore_trampoline)
 {
     // Simulate a future sy_core (> 0.6.0) 15-word inline trampoline with -0xA0 stack frame.
-    u32 stub[16];
+    u32 stub[20];
+    memset(stub, 0, sizeof(stub));
     const u32 stubAddr = reinterpret_cast<u32>(&stub[0]);
     const u32 site = stubAddr - 0x200u;
     const u32 hookFn = stubAddr + 0x400u;

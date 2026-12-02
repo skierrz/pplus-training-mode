@@ -63,6 +63,14 @@ namespace inline_stub {
         for (int i = 1; i < kMaxStructuralWords; i++)
         {
             u32 w = stub[i];
+            if (w == 0u)
+            {
+                return false;
+            }
+            if (epilogueIdx >= 0)
+            {
+                return ppc::isBranch(w) && ppc::branchTarget(reinterpret_cast<u32>(&stub[i]), w) == site + 4;
+            }
             if (frameBytes == 0 && (w & 0xFFFF0000u) == 0x94210000u)
             {
                 s16 disp = static_cast<s16>(w & 0xFFFFu);
@@ -79,7 +87,7 @@ namespace inline_stub {
             {
                 mtlrIdx = i;
             }
-            else if (mtlrIdx >= 0 && epilogueIdx < 0 && (w & 0xFFFF0000u) == 0x38210000u)
+            else if (mtlrIdx >= 0 && (w & 0xFFFF0000u) == 0x38210000u)
             {
                 s16 disp = static_cast<s16>(w & 0xFFFFu);
                 if (static_cast<int>(disp) == frameBytes)
@@ -87,9 +95,9 @@ namespace inline_stub {
                     epilogueIdx = i;
                 }
             }
-            else if (epilogueIdx >= 0 && i == epilogueIdx + 1 && ppc::isBranch(w))
+            else if (ppc::isBranch(w))
             {
-                return ppc::branchTarget(reinterpret_cast<u32>(&stub[i]), w) == site + 4;
+                return false;
             }
         }
         return false;

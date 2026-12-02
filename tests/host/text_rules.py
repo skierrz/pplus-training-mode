@@ -62,7 +62,7 @@ def widest(words):
 LOG_CALLS = {
     "TM_LOG", "OSReport",
     "section",
-    "sameString", "game::sameString",
+    "sameString", "game::sameString", "startsWith",
     "sceneIs", "game::sceneIs",
     "makePath", "start",
     "release", "cpu::release", "unsilence", "unregisterSlot", "cancel", "requestRestore", "restarted",
