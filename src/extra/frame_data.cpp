@@ -156,6 +156,7 @@ namespace extra {
         bool termOther;
         bool termGround;
         bool termAir;
+        bool sawEffect; // conditional branch touched interrupt/rate/flow (secondary thread merge)
     };
 
     struct Budget {
@@ -679,6 +680,7 @@ namespace extra {
         st.bodyState = 0;
         st.termStatus = -1;
         st.termEnd = st.termOther = st.termGround = st.termAir = false;
+        st.sawEffect = false;
     }
 #pragma dont_inline reset
 
@@ -837,6 +839,7 @@ namespace extra {
         FdRate firstRates[kFdMaxRate];
         bool same = true;
         bool windows = true;
+        bool branchEffect = false;
         float latest = st.t;
         u8 maxBranchWaves = 0;
         float maxBranchOn = kNoTime;
@@ -846,6 +849,7 @@ namespace extra {
         {
             State s2;
             memcpy(&s2, &st, sizeof(s2));
+            s2.sawEffect = false;
             clearRecord(r2);
             bool ended = true;
             if (alts[i].start != NULL)
@@ -853,6 +857,11 @@ namespace extra {
                 ended = walk(alts[i].start, alts[i].end, depth + 1, b, s2, r2);
             }
             keepEnd(found[i], r2);
+            if (s2.sawEffect || r2.openTime >= 0.0f || r2.rateCount > 0
+                || (r2.flags & (kFdFlow | kFdRateVar | kFdFrameSet | kFdReclose)) != 0)
+            {
+                branchEffect = true;
+            }
             if (r2.hitWaves > maxBranchWaves)
             {
                 maxBranchWaves = r2.hitWaves;
@@ -936,6 +945,10 @@ namespace extra {
         else
         {
             rec.flags |= kFdCond;
+            if (branchEffect)
+            {
+                st.sawEffect = true;
+            }
             if (maxBranchWaves > 0)
             {
                 int sum = static_cast<int>(rec.hitWaves) + static_cast<int>(maxBranchWaves);
@@ -1240,7 +1253,7 @@ namespace extra {
         Budget b = {0, kFdMaxSubCommands};
         walk(extraStart, NULL, 0, b, st, aux);
         flushTerm(st, aux);
-        bool hasEffect = aux.openTime >= 0.0f || aux.rateCount > 0
+        bool hasEffect = st.sawEffect || aux.openTime >= 0.0f || aux.rateCount > 0
                          || (aux.flags & (kFdFlow | kFdRateVar | kFdFrameSet | kFdReclose)) != 0;
         if (!hasEffect)
         {
