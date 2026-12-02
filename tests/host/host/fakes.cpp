@@ -27,6 +27,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/motion.h"
+#include "main/game/pad_inmatch.h"
 #include "main/game/techniques.h"
 #include "main/record/record.h"
 #include "main/services.h"
@@ -538,7 +539,7 @@ namespace game {
                 memset(&out, 0, sizeof(out));
                 out.entryId = f.tracked->entryId;
                 out.playerNo = f.tracked->playerNo;
-                out.port = cpu ? -1 : f.tracked->playerNo;
+                out.port = resolveFighterPort(cpu, f.tracked->playerNo, cpu ? -1 : playerPort(f.tracked->playerNo));
                 out.cpu = cpu;
                 out.fighter = f.fighter;
                 return true;

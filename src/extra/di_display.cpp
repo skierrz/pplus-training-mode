@@ -38,6 +38,7 @@
 #include "main/ui/menu.h"
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
+#include "shared/game/pad_bits.h"
 #include "shared/game/stick.h"
 #include "shared/log.h"
 
@@ -352,6 +353,18 @@ namespace extra {
             int contNo = extraHumanPort(ref);
             if (display::inputStickWithType(contNo, raw, &controllerType))
             {
+                if (controllerType == kPadWiimote)
+                {
+                    display::ViewerPad vp;
+                    raw[0] = raw[1] = raw[2] = raw[3] = 0;
+                    if (display::inputViewerPad(contNo, vp) && vp.connected != 0)
+                    {
+                        raw[0] = static_cast<s8>(((vp.buttons & game::kPadDRight) ? 100 : 0)
+                                                 - ((vp.buttons & game::kPadDLeft) ? 100 : 0));
+                        raw[1] = static_cast<s8>(((vp.buttons & game::kPadDUp) ? 100 : 0)
+                                                 - ((vp.buttons & game::kPadDDown) ? 100 : 0));
+                    }
+                }
                 out.hasHumanPad = true;
                 out.rawMainX = raw[0];
                 out.rawMainY = raw[1];

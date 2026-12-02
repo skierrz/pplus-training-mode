@@ -51,12 +51,6 @@ namespace record {
     enum {
         kAutoRestoreDelay = 24, // 0.4 s pause before automatic restore
         kMessageFrames = 150,
-        // Live input that takes over a playback or ends Start Paused: these
-        // buttons, a stick past this raw value, a trigger pressed this far.
-        kLiveButtons = gfPadButtons::A | gfPadButtons::B | gfPadButtons::X | gfPadButtons::Y | gfPadButtons::Z
-                       | gfPadButtons::L | gfPadButtons::R | gfPadButtons::DUp,
-        kLiveStick = 24,
-        kLiveTrigger = 43,
         kPorts = 4,
         // gmGlobalModeMelee +0x98: per-player gmPlayerInitData, 0x5C bytes
         // (gm_global_mode_melee.h): +1 state (0 human, 1 CPU), +7 controller
@@ -1015,24 +1009,10 @@ namespace record {
 
     static bool liveInput(const gfPadStatus& p)
     {
-        u32 mask = kLiveButtons;
-        if (p.m_controllerType == gfPadType::WIIMOTE)
-        {
-            mask |= game::kPadDLeft | game::kPadDRight | game::kPadDDown | game::kPadWiiA;
-        }
-        if ((p.m_buttonsCurrentFrame.bits & mask) != 0)
-        {
-            return true;
-        }
-        int v[4] = {p.m_stickX, p.m_stickY, p.m_subStickX, p.m_subStickY};
-        for (int i = 0; i < 4; i++)
-        {
-            if (v[i] >= kLiveStick || v[i] <= -kLiveStick)
-            {
-                return true;
-            }
-        }
-        return p.m_lTriggerAnalog >= kLiveTrigger || p.m_rTriggerAnalog >= kLiveTrigger;
+        return game::padHasLiveInput(static_cast<u32>(p.m_controllerType), p.m_buttonsCurrentFrame.bits,
+                                     static_cast<s8>(p.m_stickX), static_cast<s8>(p.m_stickY),
+                                     static_cast<s8>(p.m_subStickX), static_cast<s8>(p.m_subStickY),
+                                     static_cast<u8>(p.m_lTriggerAnalog), static_cast<u8>(p.m_rTriggerAnalog));
     }
 
     static void findPlayers()

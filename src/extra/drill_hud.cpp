@@ -103,6 +103,8 @@ namespace extra {
             u8 waitRelease;
             u8 lastPadType;
             u8 fresh;
+            u8 prevConn;
+            u8 prevType[kPorts];
             u8 synced;
             u8 pausedByUs;
             u16 shortcutHintTimer;
@@ -1322,9 +1324,18 @@ namespace extra {
 #else
             bool recGuide = false;
 #endif
+            bool dupSup = false;
+            for (int i = 0; i < kPorts; i++)
+            {
+                if ((s_rt.releaseMask[i] & game::kPadDUp) != 0u)
+                {
+                    dupSup = true;
+                    break;
+                }
+            }
             return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (drillPracticeClaimsDpadLR() ? 4u : 0u)
                    | ((wdZone || recGuide) ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
-                   | (drillPracticeCpuInStandby() ? 32u : 0u);
+                   | (drillPracticeCpuInStandby() ? 32u : 0u) | (dupSup ? 64u : 0u);
         }
         if (phase == iface::kPadsSystem)
         {
@@ -1337,10 +1348,22 @@ namespace extra {
             {
                 gfPadStatus& p = pads[i];
                 bool conn = game::padConnectedInMatch(i, p);
+                u8 bit = static_cast<u8>(1u << i);
+                u32 ct = conn ? static_cast<u32>(p.m_controllerType) : 0u;
+                bool same = !s_rt.fresh && conn && (s_rt.prevConn & bit) != 0u && ct == s_rt.prevType[i];
                 u32 held = conn ? p.m_buttonsCurrentFrame.bits : 0u;
-                u32 pr = (s_rt.fresh || !conn) ? 0u : (held & ~s_rt.prevHeld[i]);
+                u32 pr = same ? (held & ~s_rt.prevHeld[i]) : 0u;
                 s_rt.prevHeld[i] = held;
-                s_rt.releaseMask[i] &= held;
+                s_rt.prevType[i] = static_cast<u8>(ct);
+                if (conn)
+                {
+                    s_rt.prevConn |= bit;
+                }
+                else
+                {
+                    s_rt.prevConn &= static_cast<u8>(~bit);
+                }
+                s_rt.releaseMask[i] = same ? (s_rt.releaseMask[i] & held) : 0u;
                 if (conn && held)
                 {
                     anyHeld = true;
@@ -1352,7 +1375,10 @@ namespace extra {
                 }
                 if (st.modalOpen && !s_rt.waitRelease && !act && pr)
                 {
-                    act = (pr & game::kPadA) ? 1 : (pr & game::kPadStart) ? 2 : (pr & game::kPadB) ? 3 : 0;
+                    act = (pr & game::kPadA) ? 1
+                          : (pr & (game::kPadStart | game::kPadClassicPlus)) ? 2
+                          : (pr & game::kPadB) ? 3
+                                               : 0;
                     if (act)
                     {
                         s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
@@ -1361,7 +1387,6 @@ namespace extra {
                 else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
                          && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
                 {
-                    u32 ct = static_cast<u32>(p.m_controllerType);
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = game::hotkeyModifierBit(ct);
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)

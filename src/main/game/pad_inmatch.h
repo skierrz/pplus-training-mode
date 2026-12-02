@@ -16,7 +16,14 @@ namespace game {
         kPadTypeGcc = 0u,
         kPadTypeClassic = 1u,
         kPadTypeWiimote = 2u,
-        kPadTypeNunchuk = 3u
+        kPadTypeNunchuk = 3u,
+        // P+ 3.2.1b analog trigger constants (ButtonPresses.asm):
+        // GCC caps analog shield at 150 with 0.30f light-press threshold 45;
+        // Wii Classic caps at 190 with 0.30f light-press threshold 57.
+        kAnalogThreshGcc = 45u,
+        kAnalogThreshClassic = 57u,
+        kAnalogMaxGcc = 150u,
+        kAnalogMaxClassic = 190u
     };
 
     struct InMatchPad {
@@ -33,6 +40,63 @@ namespace game {
     inline bool hasAnalogTriggers(u32 controllerType)
     {
         return controllerType <= kPadTypeClassic; // GCC (0) and WII_CLASSIC (1)
+    }
+
+    inline u8 analogTriggerThreshold(u32 controllerType)
+    {
+        return controllerType == kPadTypeClassic
+                   ? static_cast<u8>(kAnalogThreshClassic)
+                   : (controllerType == kPadTypeGcc ? static_cast<u8>(kAnalogThreshGcc) : static_cast<u8>(0u));
+    }
+
+    inline u8 analogTriggerMax(u32 controllerType)
+    {
+        return controllerType == kPadTypeClassic
+                   ? static_cast<u8>(kAnalogMaxClassic)
+                   : (controllerType == kPadTypeGcc ? static_cast<u8>(kAnalogMaxGcc) : static_cast<u8>(0u));
+    }
+
+    inline bool analogTriggerHeld(u32 controllerType, u8 rawAnalog)
+    {
+        return hasAnalogTriggers(controllerType) && rawAnalog >= analogTriggerThreshold(controllerType);
+    }
+
+    // True when a post-hiding pad shows live gameplay input that should take
+    // over recording playback or release Recording > Start Paused. Runs after
+    // savestate and lab hiding have stripped bound D-pad and Frame Advance bits,
+    // so unbound/remapped D-pad directions and Nunchuk 1/2 are covered alongside
+    // face/shoulder buttons, sticks (>= 24), and per-controller analog triggers
+    // (GCC >= 45, Classic >= 57).
+    inline bool padHasLiveInput(u32 controllerType, u32 held, s8 sx, s8 sy, s8 cx, s8 cy, u8 lAnalog, u8 rAnalog)
+    {
+        enum { kLiveStick = 24 };
+        u32 mask = kPadA | kPadB | kPadX | kPadY | kPadZ | kPadL | kPadR | kPadDLeft | kPadDRight | kPadDDown
+                   | kPadDUp;
+        if (controllerType == kPadTypeClassic)
+        {
+            mask |= kPadClassicZL | kPadClassicZR;
+        }
+        else if (controllerType == kPadTypeWiimote)
+        {
+            mask |= kPadWiiA;
+        }
+        else if (controllerType == kPadTypeNunchuk)
+        {
+            mask |= kPadWii1 | kPadWii2;
+        }
+        if ((held & mask) != 0u)
+        {
+            return true;
+        }
+        int v[4] = {sx, sy, cx, cy};
+        for (int i = 0; i < 4; i++)
+        {
+            if (v[i] >= kLiveStick || v[i] <= -kLiveStick)
+            {
+                return true;
+            }
+        }
+        return analogTriggerHeld(controllerType, lAnalog) || analogTriggerHeld(controllerType, rAnalog);
     }
 
     const InMatchPad& inMatchPad(u32 controllerType);
