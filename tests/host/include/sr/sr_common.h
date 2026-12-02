@@ -10,6 +10,7 @@ namespace Heaps {
         ItemResource = 0x8,
         FighterTechqniq = 0x1f,
         AssistFigureResource = 0x23,
+        PokemonResource = 0x26,
         MenuInstance = 0x2a,
         OverlayMenu = 0x34,
         OverlayFighter1 = 0x35,

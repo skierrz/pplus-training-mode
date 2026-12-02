@@ -497,7 +497,7 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
     //    NEVER loads on Netplay, Replays, or non-sqVsMelee; NEVER uses AssistFigureResource
     //    in VS when Assist Trophies are enabled!
     static const int kModes[] = {0x0, 0x1, 0xD, 0xFF};
-    for (int bits = 0; bits < 256; bits++)
+    for (int bits = 0; bits < 512; bits++)
     {
         for (int mi = 0; mi < 4; mi++)
         {
@@ -510,6 +510,7 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
             in.isReplayFlag = (bits & 32) != 0;
             in.optInEnabled = (bits & 64) != 0;
             in.assistTrophiesEnabled = (bits & 128) != 0;
+            in.pokeBallsEnabled = (bits & 256) != 0;
             in.gameMode = kModes[mi];
             in.activePlayers = static_cast<u32>((mi % 4) + 1);
 
@@ -524,7 +525,7 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
             else if (in.trainingMode)
             {
                 CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(plan));
-                CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(heap));
+                CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(heap));
             }
             else
             {
@@ -535,15 +536,20 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
                     CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(plan));
                     CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(heap));
                 }
-                else if (in.assistTrophiesEnabled)
+                else if (!in.pokeBallsEnabled)
                 {
-                    CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(plan));
-                    CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(heap));
+                    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(plan));
+                    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(heap));
                 }
-                else
+                else if (!in.assistTrophiesEnabled)
                 {
                     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(plan));
                     CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(heap));
+                }
+                else
+                {
+                    CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(plan));
+                    CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(heap));
                 }
             }
         }

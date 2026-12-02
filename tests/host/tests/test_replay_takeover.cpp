@@ -42,10 +42,12 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.isNetplayVsync = false;
     in.replayOptInEnabled = true;
 
-    // Standard VS & Special VS replays load match-only (OverlayMenu).
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(policy::decideReplayLoad(in)));
+    // Standard VS & Special VS replays load match (OverlayMenu) + extra (PokemonResource).
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
     in.gameMode = policy::kSpecialMeleeGameMode;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchOnly), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
 
     // Opt-in OFF -> kPlanNone.
     in.gameMode = policy::kMeleeGameMode;

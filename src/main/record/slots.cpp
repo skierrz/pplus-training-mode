@@ -82,6 +82,9 @@ namespace record {
         return s_slots != NULL;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool storageAllocate(bool quiet)
     {
         if (s_slots != NULL)
@@ -123,6 +126,9 @@ namespace record {
                sizeof(Slot), game::heapName(kHeap), u.freeBytes);
         return true;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void storageFree()
     {
