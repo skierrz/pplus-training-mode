@@ -36,6 +36,48 @@ namespace cpu {
                || s == game::kStatusLayDown || s == game::kStatusSlipWait;
     }
 
+    // Ground tech (0x60..0x61), air wall/ceiling tech (0x62..0x64), and union.
+    inline bool isGroundTechStatus(int s)
+    {
+        return s == game::kStatusPassive || s == game::kStatusPassiveFb;
+    }
+
+    inline bool isAirTechStatus(int s)
+    {
+        return s == game::kStatusPassiveWall || s == game::kStatusPassiveWallJump || s == game::kStatusPassiveCeil;
+    }
+
+    inline bool isPassiveTechStatus(int s)
+    {
+        return s >= game::kStatusPassive && s <= game::kStatusPassiveCeil;
+    }
+
+    // Non-knockback wall/ceiling bonks (Stop_Wall 0x65 from Run, Stop_Ceil 0x66
+    // from airborne jump): distinct from missed wall/ceiling techs.
+    inline bool isWallOrCeilBonkStatus(int s)
+    {
+        return s == game::kStatusStopWall || s == game::kStatusStopCeil;
+    }
+
+    // Missed tech impact statuses in P+ Fighter.pac: Down (0x4A) on floor,
+    // Damage_Fly_Reflect_Lr (0x47) on wall, Damage_Fly_Reflect_U (0x48) on ceiling.
+    inline bool isMissedTechImpactStatus(int s)
+    {
+        return s == game::kStatusDown || s == game::kStatusDamageFlyReflectLr || s == game::kStatusDamageFlyReflectU;
+    }
+
+    // Tech prediction lead matching CpuOptions::techLockout (Earliest vs standard).
+    inline int techLeadForLockout(int techLockout, int standardLead, int earliestLead)
+    {
+        return techLockout == kLockoutEarliest ? earliestLead : standardLead;
+    }
+
+    // Upward ECB top margin when raycasting toward a ceiling during Damage_Fly.
+    inline float wallCeilRayPadY(float vy)
+    {
+        return vy > 0.0f ? 6.0f : 0.0f;
+    }
+
     // Frames until Slip / Slip_Down reaches kSlipTechFrame (20.0), where 0
     // means the coming frame reaches or exceeds 20.0; -1 if motion is stopped.
     inline int framesToSlipTech(float motionFrame, float motionRate)
@@ -83,6 +125,7 @@ namespace cpu {
                         && !isJumpStatus(s) && s != game::kStatusDash)
                        || (s >= game::kStatusSquat && s < game::kStatusLandingFallSpecial)
                        || s == game::kStatusGuardOff || (s >= game::kStatusDamage && s <= 0x49)
+                       || isPassiveTechStatus(s)
                        || (shieldKind && (s == game::kStatusGuardOn || s == game::kStatusGuard));
         return !waiting;
     }

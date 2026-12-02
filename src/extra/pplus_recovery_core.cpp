@@ -376,23 +376,27 @@ namespace extra {
         static const FtStRange kRanges[] = {
             // Up-B continuations
             {kMatchUpB, 0x06, 0x07, 0x07}, {kMatchUpB, 0x13, 0x07, 0x07}, {kMatchUpB, 0x2C, 0x07, 0x07},
-            {kMatchUpB, 0x09, 0x09, 0x0A}, {kMatchUpB, 0x14, 0x09, 0x0A},
+            {kMatchUpB, 0x07, 0x07, 0x07}, {kMatchUpB, 0x09, 0x09, 0x0A}, {kMatchUpB, 0x14, 0x09, 0x0A},
             {kMatchUpB, 0x0A, 0x0A, 0x0C}, {kMatchUpB, 0x1A, 0x0A, 0x0C},
-            {kMatchUpB, 0x0D, 0x07, 0x0C}, {kMatchUpB, 0x0E, 0x07, 0x0C},
+            {kMatchUpB, 0x0D, 0x07, 0x0C}, {kMatchUpB, 0x0E, 0x07, 0x0D},
             {kMatchUpB, 0x0F, 0x08, 0x0F}, {kMatchUpB, 0x10, 0x08, 0x0F},
             {kMatchUpB, 0x1B, 0x15, 0x15}, {kMatchUpB, 0x1B, 0x17, 0x17},
             {kMatchUpB, 0x21, 0x0B, 0x0C}, {kMatchUpB, 0x26, 0x0B, 0x0C},
-            {kMatchUpB, 0x22, 0x0E, 0x10}, {kMatchUpB, 0x0C, 0x0A, 0x0C},
-            {kMatchUpB, 0x16, 0x0D, 0x0D}, {kMatchUpB, 0x2E, 0x07, 0x07},
+            {kMatchUpB, 0x22, 0x0E, 0x10}, {kMatchUpB, 0x23, 0x08, 0x08}, {kMatchUpB, 0x0C, 0x0A, 0x0C},
+            {kMatchUpB, 0x16, 0x0D, 0x0D}, {kMatchUpB, 0x2D, 0x13, 0x13}, {kMatchUpB, 0x2E, 0x07, 0x07},
+            {kMatchUpB, 0x2F, 0x13, 0x13},
             // Side-B continuations
-            {kMatchSideB, 0x06, 0x19, 0x19}, {kMatchSideB, 0x07, 0x07, 0x07}, {kMatchSideB, 0x08, 0x07, 0x09},
+            {kMatchSideB, 0x06, 0x19, 0x19}, {kMatchSideB, 0x07, 0x09, 0x0B}, {kMatchSideB, 0x08, 0x07, 0x09},
             {kMatchSideB, 0x1B, 0x0B, 0x0C}, {kMatchSideB, 0x1B, 0x14, 0x14},
             {kMatchSideB, 0x1E, 0x09, 0x09}, {kMatchSideB, 0x22, 0x0A, 0x0C}, {kMatchSideB, 0x16, 0x09, 0x0A},
+            {kMatchSideB, 0x2D, 0x0B, 0x0B},
             // Down-B continuations
             {kMatchDownB, 0x03, 0x0D, 0x0E}, {kMatchDownB, 0x03, 0x10, 0x11}, {kMatchDownB, 0x16, 0x0B, 0x0C},
+            {kMatchDownB, 0x18, 0x0A, 0x0D},
             // Special fall continuations
-            {kMatchSpecFall, 0x06, 0x08, 0x08}, {kMatchSpecFall, 0x08, 0x0B, 0x0B},
-            {kMatchSpecFall, 0x13, 0x08, 0x08}, {kMatchSpecFall, 0x2C, 0x08, 0x08},
+            {kMatchSpecFall, 0x06, 0x08, 0x08}, {kMatchSpecFall, 0x07, 0x08, 0x08},
+            {kMatchSpecFall, 0x08, 0x0B, 0x0B}, {kMatchSpecFall, 0x13, 0x08, 0x08},
+            {kMatchSpecFall, 0x1A, 0x0E, 0x0E}, {kMatchSpecFall, 0x2C, 0x08, 0x08},
             {kMatchSpecFall, 0x22, 0x0D, 0x0D}, {kMatchSpecFall, 0x2E, 0x08, 0x08}
         };
         for (int i = 0; i < static_cast<int>(sizeof(kRanges) / sizeof(kRanges[0])); i++)
@@ -527,11 +531,20 @@ namespace extra {
                 }
             }
         }
-        // 2e. Wall attach / wall climb (Knuckles, Lucario, etc.).
-        else if (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait)
+        // 2e. Wall attach / wall climb (Knuckles 0x117/0x11C, Sheik, Squirtle, Diddy).
+        else if (in.status == game::kStatusAttachWall || in.status == game::kStatusAttachWallWait
+                 || (ft == 0x2D && (in.status == 0x117 || in.status == 0x11C)))
         {
-            out.stickX = -towardLedge;
-            press = kRecBtnJump;
+            if (ft == 0x2D && iy > R16(4))
+            {
+                out.stickX = towardLedge;
+                out.stickY = 1.0f;
+            }
+            else
+            {
+                out.stickX = -towardLedge;
+                press = kRecBtnJump;
+            }
         }
         // 2f. Active Up-B handlers.
         else if (matchFtStatus(kMatchUpB, ft, in.status))
@@ -658,7 +671,9 @@ namespace extra {
                 }
             }
             else if ((ft == 0x08 && (flg & kRfChargeSideB) != 0 && iAnim < R16(22) && ix > R16(40))
-                     || (ft == 0x07 && iAnim < R16(20) && ix > R16(35)))
+                     || (ft == 0x07
+                         && (in.status == game::kStatusSpecialS || in.status == 0x119 || in.status == 0x11A)
+                         && iAnim < R16(20) && ix > R16(35)))
             {
                 out.buttons = kRecBtnSpecial;
             }
@@ -781,7 +796,7 @@ namespace extra {
             WeightedDie die;
             die.add(kOptNone, mix == kMixupDirect ? 0.5f : 3.0f);
             float d2 = dist2D(toLedgeX, toLedgeY);
-            const bool hasAura = in.laFloat >= 65.0f;
+            const bool hasAura = in.laFloat >= 60.0f;
 
             if (in.jumpsLeft)
             {

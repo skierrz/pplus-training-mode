@@ -448,6 +448,7 @@ namespace cpu {
                     hits++;
                     script = NULL;
                     pending = NULL;
+                    playSlot = -1;
                     shieldKind = true;
                     TM_LOG("cpu: P%d perfect shield: reflected, counter, frame %u\n", who.playerNo + 1,
                            frameOf(slot));

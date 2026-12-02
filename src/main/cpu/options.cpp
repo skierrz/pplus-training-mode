@@ -395,7 +395,7 @@ namespace cpu {
 
     void Brain::clearAction(int nextState)
     {
-        resetActionState(state, shieldKind, powershield, nextState);
+        resetActionState(state, shieldKind, powershield, playSlot, nextState);
         script = NULL;
         pending = NULL;
     }
@@ -716,6 +716,7 @@ namespace cpu {
         toward = ox == v.x ? v.lr : math::signf(dx);
 
         const bool isPassive = passiveStatus(v.status);
+        const bool isAnyPassive = isPassiveTechStatus(v.status);
         // Tech Sound: fires on the tech's distinguishable frame without Tech
         // Invisibility Delay.
         if (c.techSound && isPassive)
@@ -791,10 +792,9 @@ namespace cpu {
             // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
             // also has isDamage() false (0x80840690) and keys on Guard_Damage.
             // Pummels while held and hits under Intangibility are not counted.
-            bool damageLag = v.damageHitlag && (v.hitlag > prevHitlag || !prevDamageHitlag) && !noReaction;
-            bool shieldLag =
-                shieldHitRefreshed(v.status, v.hitlag, prevHitlag, v.shieldStun, prevShieldStun, prevStatus);
-            bool newHit = handed || (havePrev && (damageLag || shieldLag || v.hitstun > prevHitstun) && !isGrabbed);
+            bool newHit = cpuNewHitTriggered(handed, havePrev, v.damageHitlag, v.hitlag, prevHitlag, prevDamageHitlag,
+                                             noReaction, v.status, v.shieldStun, prevShieldStun, prevStatus, v.hitstun,
+                                             prevHitstun, isGrabbed);
             Cue& q = s_aux->cues[who.playerNo & 3];
 #if TM_TEST_TELEMETRY
             cueTest(who.playerNo, now);
@@ -820,6 +820,7 @@ namespace cpu {
                 revPicked = false;
                 script = NULL;
                 pending = NULL;
+                playSlot = -1;
                 powershield = 0;
                 hits++;
                 if (v.status == game::kStatusGuardDamage)
@@ -868,7 +869,6 @@ namespace cpu {
             if (c.clatterEscape != kMashNone && isClatter && state != kClatter)
             {
                 clearAction(kClatter);
-                playSlot = -1;
             }
             // Entering a techable slip (Slip 0x89 / Slip_Down 0x8A) without a
             // damage hit (e.g. stepping onto a grounded banana): handle via
@@ -876,7 +876,6 @@ namespace cpu {
             if (isSlip && !slipTechStatus(prevStatus) && !newHit && state != kHit)
             {
                 clearAction(kTechFall);
-                playSlot = -1;
                 techChosen = false;
                 techPressed = false;
             }
@@ -917,7 +916,7 @@ namespace cpu {
             // behaviors while they claim the CPU.
             if ((main::extraDrill(0, NULL) & 1u) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
             {
-                state = kIdle;
+                clearAction(kIdle);
                 break;
             }
 
@@ -940,8 +939,9 @@ namespace cpu {
             {
                 recMode = kRecoveryPPlusAi;
             }
+            int wallLead = techLeadForLockout(c.techLockout, kTechLead, kTechLeadEarly);
             bool wallTechSoon = state == kTechFall && c.tech != kTechNone && isAirTumble
-                                && framesToWall(kTechLead, ecbLift()) >= 0;
+                                && framesToWall(wallLead, ecbLift()) >= 0;
             bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
                                || state == kDown || state == kCounter || wallTechSoon
                                || v.status == game::kStatusCaptureThrown || isDown
@@ -1069,7 +1069,7 @@ namespace cpu {
                     {
                         enterDown(out, who);
                     }
-                    else if (isPassive)
+                    else if (isAnyPassive)
                     {
                         state = kCounter;
                     }
@@ -1105,6 +1105,10 @@ namespace cpu {
                             downFrames = 0;
                             missWait = 0;
                         }
+                    }
+                    else if (isAnyPassive)
+                    {
+                        state = kCounter;
                     }
                     else if (!isTumble)
                     {
@@ -1196,9 +1200,9 @@ namespace cpu {
                         // Missed tech after the counter action: run Get Up.
                         enterDown(out, who);
                     }
-                    else if (!v.air && isPassive)
+                    else if (isAnyPassive)
                     {
-                        // Successful tech after an air counter also runs the ground counter.
+                        // Successful ground, wall, or ceiling tech after an air counter runs the counter.
                         state = kCounter;
                         actionable = 0;
                         revPicked = false;

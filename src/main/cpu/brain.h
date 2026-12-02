@@ -17,6 +17,20 @@ namespace cpu {
                && (hitlag > prevHitlag || shieldStun > prevShieldStun || prevStatus != game::kStatusGuardDamage);
     }
 
+    // True when a frame represents a genuine hit/block interruption (victim damage
+    // hitlag, refreshed Guard_Damage shield hit, hitstun increase, or a handed
+    // recording hit). Attacker hitlag (damageHitlag == false) and ordinary
+    // shielding (Guard_On / Guard) return false so active counter playback stays intact.
+    static inline bool cpuNewHitTriggered(bool handed, bool havePrev, bool damageHitlag, int hitlag, int prevHitlag,
+                                          bool prevDamageHitlag, bool noReaction, int status, int shieldStun,
+                                          int prevShieldStun, int prevStatus, int hitstun, int prevHitstun,
+                                          bool isGrabbed)
+    {
+        bool damageLag = damageHitlag && (hitlag > prevHitlag || !prevDamageHitlag) && !noReaction;
+        bool shieldLag = shieldHitRefreshed(status, hitlag, prevHitlag, shieldStun, prevShieldStun, prevStatus);
+        return handed || (havePrev && (damageLag || shieldLag || hitstun > prevHitstun) && !isGrabbed);
+    }
+
     static inline bool canSpoofWallTech(bool onCliff, bool hasFloor, const CpuOptions& c, s32 now, s32 techFrom)
     {
         if (onCliff || hasFloor || c.tech == kTechNone || c.techTrap != kTrapOff)
@@ -66,6 +80,12 @@ namespace cpu {
         state = nextState;
         shieldKind = false;
         powershield = 0;
+    }
+
+    static inline void resetActionState(int& state, bool& shieldKind, int& powershield, int& playSlot, int nextState)
+    {
+        resetActionState(state, shieldKind, powershield, nextState);
+        playSlot = -1;
     }
 }
 }
