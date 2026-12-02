@@ -553,5 +553,46 @@ namespace extra {
             CHECK(rec->commands <= kFdMaxSubCommands + 8);
         }
     }
+
+    TEST(frame_data_roster, secondary_thread_conditional_interrupt_propagates_uncertainty)
+    {
+        // Secondary thread with conditional Allow Interrupt on only one branch
+        // must mark the merged record uncertain (kFdCond) rather than silently
+        // reporting main-thread-only certainty.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackLw3, 30);
+            setGroundWaitAction(x);
+            x.sub.frame(25).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.iff().frame(10).cmd(kRosterAllowInterrupt, 0).endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdCond) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+
+        // Purely cosmetic conditional timing in a secondary thread (no interrupt,
+        // speed, or flow commands in either branch) must remain ignored/certain.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackLw3, 30);
+            setGroundWaitAction(x);
+            x.sub.frame(25).cmd(kRosterAllowInterrupt, 0).end();
+            x.gfx.iff().wait(2).orElse().wait(5).endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubGfx, x.gfx.list(), x.gfx.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK_EQ(kFdValid, rec->flags);
+            CHECK_EQ(1, a.certain);
+            CHECK_EQ(25, a.frames);
+        }
+    }
 }
 }
