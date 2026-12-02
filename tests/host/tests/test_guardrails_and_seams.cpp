@@ -432,7 +432,12 @@ TEST(fuzz, adversarial_binary_parsers_never_crash_or_read_oob)
             {
                 huff[k] = static_cast<u8>(huff[k] & 0x33u);
             }
-            memcpy(huff + 95, buf + 95, len - 95);
+            u32 tail = len - 95u;
+            if (tail > static_cast<u32>(sizeof(huff)) - 95u)
+            {
+                tail = static_cast<u32>(sizeof(huff)) - 95u;
+            }
+            memcpy(huff + 95, buf + 95, tail);
             (void)extra::decompressHuffLzss(huff, textOut, 32);
         }
     }
