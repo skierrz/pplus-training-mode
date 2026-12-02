@@ -77,8 +77,6 @@ namespace lab {
         kDpadAll = 0xF,
         kAllButtons = 0xFFFFFFFF,
         kStickDeadZone = 40,
-        // R pressed this far counts as held (the menu's fast key repeat).
-        kTriggerHeld = 43,
         // Steps after Start in frame advance waiting for Training's pause.
         kStartWindow = 30,
         // Steps after Training's pause closes in frame advance with only the
@@ -187,6 +185,12 @@ namespace lab {
             {
                 st.releaseMask[i] = 0;
                 st.stickWaitMask &= static_cast<u8>(~(1u << i));
+                if (i == st.owner)
+                {
+                    st.nextCatHold = 0;
+                    st.nextCatUsedFast = false;
+                    memset(st.repeat, 0, sizeof(st.repeat));
+                }
             }
             if (!conn)
             {
@@ -228,10 +232,15 @@ namespace lab {
     static u32 dpadBits(const Raw* raw, const game::MatchState& m, bool held)
     {
         bool allowMinus = !minusBoundToFrameAdvance(m);
+        bool allowCode = settings().controls.allowCodeMenu != 0;
         u32 mask = 0;
         for (int i = 0; i < kPorts; i++)
         {
             u32 w = (held ? raw[i].held : raw[i].pressed) & kDpadAll;
+            if (allowCode && game::codeMenuChordHeld(raw[i].controllerType, raw[i].held))
+            {
+                w &= ~static_cast<u32>(kDpadDown);
+            }
             if (w != 0 && game::dpadModifierReady(raw[i].controllerType, raw[i].held, allowMinus))
             {
                 mask |= w;
@@ -516,6 +525,15 @@ namespace lab {
             {
                 dpad |= kDpadDown;
             }
+            if ((drillFlags & 64u) != 0u)
+            {
+                dpad |= kDpadUp;
+            }
+        }
+        if (settings().controls.allowCodeMenu != 0
+            && game::codeMenuChordHeld(type, pad.m_buttonsCurrentFrame.bits))
+        {
+            dpad &= ~static_cast<u32>(kDpadDown);
         }
         mask |= game::dpadHideMask(type, pad.m_buttonsCurrentFrame.bits, dpad, (mask & game::kPadWiiMinus) == 0u,
                                    fighterPad);
@@ -809,7 +827,20 @@ namespace lab {
             else
             {
                 float sx = 0.0f, sy = 0.0f;
-                game::mainStick(in.stickX, in.stickY, &sx, &sy);
+                if (in.controllerType == game::kPadTypeWiimote)
+                {
+                    sx = ((in.held & kDpadRight) ? 1.0f : 0.0f) - ((in.held & kDpadLeft) ? 1.0f : 0.0f);
+                    sy = ((in.held & kDpadUp) ? 1.0f : 0.0f) - ((in.held & kDpadDown) ? 1.0f : 0.0f);
+                    if (sx != 0.0f && sy != 0.0f)
+                    {
+                        sx *= 0.70710678f;
+                        sy *= 0.70710678f;
+                    }
+                }
+                else
+                {
+                    game::mainStick(in.stickX, in.stickY, &sx, &sy);
+                }
                 applyStickToCustomDi(sx, sy, true);
                 bool pressA = (in.pressed & kButtonA) != 0;
                 if (pressA || (in.pressed & kButtonB) != 0)
@@ -886,7 +917,7 @@ namespace lab {
         bool right = (in.held & kDpadRight) || in.stickX > kStickDeadZone;
         bool anyDir = up || down || left || right;
         bool fast = (in.held & map.fastRepeat) != 0
-                    || (game::hasAnalogTriggers(in.controllerType) && in.rAnalog >= kTriggerHeld);
+                    || game::analogTriggerHeld(in.controllerType, in.rAnalog);
         mi.up = repeat(st.repeat[0], up && !down, fast);
         mi.down = repeat(st.repeat[1], down && !up, fast);
         mi.left = repeat(st.repeat[2], left && !right, fast);
@@ -1120,7 +1151,7 @@ namespace lab {
             record::rewindRequest((dec & 2) != 0);
         }
         applyHiding(pads, m);
-        if (st.startState == kStartInject && !st.startInjectedSystem && !m.paused)
+        if (st.startState == kStartInject && !st.startInjectedSystem && !m.paused && st.startPort < kPorts)
         {
             injectStart(pads[st.startPort]);
             st.startInjectedSystem = true;
@@ -1417,7 +1448,7 @@ namespace lab {
         {
             hideAll(pads);
         }
-        else if (inject)
+        else if (inject && st.startPort < kPorts)
         {
             injectStart(pads[st.startPort]);
         }
@@ -1590,14 +1621,14 @@ namespace lab {
         bool start = st.openStart;
         int port = st.owner;
         closeMenu();
-        if (start)
+        if (start && static_cast<u32>(port) < kPorts)
         {
             // Hand the game one Start press so Training's pause opens.
             st.startState = kStartInject;
-            st.startPort = port;
+            st.startPort = static_cast<u8>(port);
             st.startTimer = kStartWindow;
             st.startInjectedSystem = false;
-            st.pausePort = port;
+            st.pausePort = static_cast<s8>(port);
         }
     }
 

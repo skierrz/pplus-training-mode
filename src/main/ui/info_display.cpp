@@ -37,6 +37,7 @@
 #include "main/ui/wall_info_core.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
@@ -294,9 +295,15 @@ namespace ui {
             return false;
         }
         const gfPadSystem* pads = g_gfPadSystem;
-        const gfPadStatus* pad = game::isRam(pads) && static_cast<u32>(ref.playerNo) < 4
-                                     ? &pads->m_gameGcnPads[ref.playerNo]
-                                     : NULL;
+        const gfPadStatus* pad = NULL;
+        if (game::isRam(pads) && ref.port >= 0 && ref.port < 8)
+        {
+            const gfPadStatus* cand = ref.port < 4 ? &pads->m_gameGcnPads[ref.port] : &pads->m_gameWiiPads[ref.port - 4];
+            if (game::padConnected(ref.port, *cand))
+            {
+                pad = cand;
+            }
+        }
         soModuleAccesser* acc = ref.fighter->m_moduleAccesser;
         const char* format = "%s: %.0f";
         float x = 0.0f;
@@ -362,6 +369,21 @@ namespace ui {
             }
             format = "%s: (%+.3f)";
             x = c->getLr();
+            // P+ stores remap-aware analog shield values in LA-Float[36..37]
+            // (0x11000024/25) rather than soController::m_lr (ButtonPresses.asm).
+            if (game::isRam(m->m_workManageModule))
+            {
+                float laL = m->m_workManageModule->getFloat(0x11000024);
+                float laR = m->m_workManageModule->getFloat(0x11000025);
+                if (laL > x)
+                {
+                    x = laL;
+                }
+                if (laR > x)
+                {
+                    x = laR;
+                }
+            }
             break;
         }
         case kInfoLedgegrabTimer:

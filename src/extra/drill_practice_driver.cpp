@@ -78,6 +78,8 @@ namespace extra {
             u8 flags;
             u8 pendingDpad;
             u8 padFresh;
+            u8 prevConn;
+            u8 prevType[kPorts];
             u8 externalStandby;
             u8 camAnchorValid;
             u32 prevHeld[kPorts];
@@ -360,6 +362,7 @@ namespace extra {
             net.sub.wdZone.dir = 1.0f;
             net.pendingDpad = 0u;
             net.padFresh = 1u;
+            net.prevConn = 0u;
             net.flags &= static_cast<u8>(~kFlagFrameSnap);
         }
         TM_STATIC_ASSERT(sizeof(PracticeConfig) == 12, tm_practice_cfg_size);
@@ -538,6 +541,7 @@ namespace extra {
             {
                 memset(net.suppressMask, 0, sizeof(net.suppressMask));
                 net.padFresh = 1u;
+                net.prevConn = 0u;
             }
             return false;
         }
@@ -560,12 +564,24 @@ namespace extra {
             if (phase == iface::kPadsSystem)
             {
                 bool conn = game::padConnectedInMatch(i, pads[i]);
+                u8 bit = static_cast<u8>(1u << i);
+                u32 ct = conn ? static_cast<u32>(pads[i].m_controllerType) : 0u;
+                bool same = !net.padFresh && conn && (net.prevConn & bit) != 0u && ct == net.prevType[i];
                 u32 held = conn ? pads[i].m_buttonsCurrentFrame.bits : 0u;
-                u32 pressed = (net.padFresh || !conn) ? 0u : (held & ~net.prevHeld[i]);
+                u32 pressed = same ? (held & ~net.prevHeld[i]) : 0u;
                 net.prevHeld[i] = held;
-                net.suppressMask[i] &= held;
-                u32 ct = static_cast<u32>(pads[i].m_controllerType);
-                if (!game::bareDpadBlockedByModifier(ct, held) && game::dpadModifierReady(ct, held, allowMinus))
+                net.prevType[i] = static_cast<u8>(ct);
+                if (conn)
+                {
+                    net.prevConn |= bit;
+                }
+                else
+                {
+                    net.prevConn &= static_cast<u8>(~bit);
+                }
+                net.suppressMask[i] = same ? (net.suppressMask[i] & held) : 0u;
+                if (conn && !game::bareDpadBlockedByModifier(ct, held)
+                    && game::dpadModifierReady(ct, held, allowMinus))
                 {
                     u32 hit = pressed & mask;
                     net.pendingDpad |= static_cast<u8>(hit & 7u);

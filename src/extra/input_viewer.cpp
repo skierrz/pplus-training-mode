@@ -135,7 +135,7 @@ namespace extra {
             bool isHumanPad = !ref.cpu && !(slot >= 0 && cpu::controlled(slot));
             display::ViewerPad rawPad;
             memset(&rawPad, 0, sizeof(rawPad));
-            bool hasRaw = isHumanPad && display::inputViewerPad(extraHumanPort(ref), rawPad);
+            bool hasRaw = isHumanPad && display::inputViewerPad(extraHumanPort(ref), rawPad) && rawPad.connected != 0;
 
             if (!rawMode)
             {
@@ -144,7 +144,6 @@ namespace extra {
                 if (simStopped && hasRaw)
                 {
                     out = rawPad;
-                    out.controllerType = kViewerGcc;
                     return true;
                 }
                 const soModuleEnumeration* m = game::fighterModules(ref.fighter);
@@ -153,6 +152,30 @@ namespace extra {
                     soControllerModule* cm = m->m_controllerModule;
                     soController* sc = cm->getController();
                     float lr = game::isRam(sc) ? sc->getLr() : 0.0f;
+                    // P+ ButtonPresses.asm stores remap-aware analog shield
+                    // L/R (0..1; 0 when remapped away from Shield) in
+                    // LA-Float[36..37] with 0.30f minimum light-shield press.
+                    if (game::isRam(m->m_workManageModule))
+                    {
+                        const void* work = reinterpret_cast<const void*>(game::wordAt(m->m_workManageModule, 0x20));
+                        if (game::isRam(work) && game::wordAt(work, 0x18) > 37u)
+                        {
+                            const float* floats = reinterpret_cast<const float*>(game::wordAt(work, 0x14));
+                            if (game::isRam(floats))
+                            {
+                                float ppL = floats[36];
+                                float ppR = floats[37];
+                                if (ppL >= 0.30f && ppL > lr)
+                                {
+                                    lr = ppL;
+                                }
+                                if (ppR >= 0.30f && ppR > lr)
+                                {
+                                    lr = ppR;
+                                }
+                            }
+                        }
+                    }
                     viewerActionInputToPad(cm->getButton().m_mask, lr, cm->getStickX(), cm->getStickY(),
                                            cm->getSubStickX(), cm->getSubStickY(), hasRaw ? &rawPad : NULL, out);
                     return true;
@@ -687,7 +710,7 @@ namespace extra {
         // Two-stage mirrored analog + digital trigger bar (L fills L->R with click cap
         // on right; R mirrors R->L with click cap on left).
         void drawTriggerBar(float x, float y, float w, float h, float xs, u8 analog, bool digital,
-                            bool fillRightToLeft)
+                            bool fillRightToLeft, u8 controllerType = kViewerGcc)
         {
             const float rim = 1.25f;
             const float halo = 0.85f;
@@ -713,7 +736,7 @@ namespace extra {
             float clickW = iw - analogW;
             float divX = fillRightToLeft ? (ix + clickW) : (ix + analogW);
 
-            float aFrac = viewerTriggerFill(analog, false);
+            float aFrac = viewerTriggerFill(analog, false, controllerType);
             if (aFrac > 0.01f)
             {
                 fillHalfRoundedBar(ix, iy, iw, ih, analogW * aFrac, xs, fillRightToLeft, kColTrigAnalog);
@@ -892,9 +915,9 @@ namespace extra {
 
             // OEM Classic shoulder rail: mirrored L/R analog triggers + ZL/ZR pills (- / + omitted to breathe).
             drawTriggerBar(x + 2.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.lTrig,
-                           (pad.buttons & game::kPadL) != 0, false);
+                           (pad.buttons & game::kPadL) != 0, false, kViewerClassic);
             drawTriggerBar(x + 90.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.rTrig,
-                           (pad.buttons & game::kPadR) != 0, true);
+                           (pad.buttons & game::kPadR) != 0, true, kViewerClassic);
             drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
                            (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 3.6f, labels);
             drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,

@@ -77,6 +77,7 @@ namespace display {
         u16 rateSaved;
         u16 rateWritten;
         u8 camera; // the mode last applied
+        u8 connBefore; // per-port connection bitmask from previous pass
         u32 heldBefore[kPads]; // system pads' buttons on the last pass, ports 1-8
         u32 pending[kPads];    // presses no game step has seen yet
     };
@@ -336,19 +337,24 @@ namespace display {
         bool slow = rate != NULL && *rate < kNormalRate;
         for (int i = 0; i < kPads; i++)
         {
+            u8 bit = static_cast<u8>(1u << i);
             if (!game::padConnectedInMatch(i, pads[i]))
             {
                 rt.pending[i] = 0;
                 rt.heldBefore[i] = 0;
+                rt.connBefore &= static_cast<u8>(~bit);
                 continue;
             }
             u32 held = pads[i].m_buttonsCurrentFrame.bits;
+            bool wasConn = (rt.connBefore & bit) != 0u;
             // Kept even once released: a press shorter than the time between
-            // two steps (up to 4 passes at 1/4) still reaches one.
-            rt.pending[i] = slow ? rt.pending[i] | (held & ~rt.heldBefore[i]) : 0;
+            // two steps (up to 4 passes at 1/4) still reaches one. Suppress
+            // phantom edge on the first frame after reconnect.
+            rt.pending[i] = (slow && wasConn) ? (rt.pending[i] | (held & ~rt.heldBefore[i])) : 0;
             pads[i].m_buttonsPressedThisFrame.bits |= rt.pending[i];
             pads[i].m_buttonsPressedThisFrame2.bits |= rt.pending[i];
             rt.heldBefore[i] = held;
+            rt.connBefore |= bit;
         }
     }
 
