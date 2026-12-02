@@ -24,11 +24,14 @@
 
 #define TM_COMBO_BREAK_CORE_IMPL 1
 #include "extra/combo_break_rush_core.h"
+#include "extra/curated_isolation.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 #include "extra/stage_geom.h"
+#include "main/savestate/savestate.h"
+#include "main/ui/menu.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
 #include "main/game/fighters.h"
@@ -502,6 +505,49 @@ namespace extra {
             }
             GXEnd();
         }
+        static const ui::MenuScope kBttMenuScope = {
+            0u, 0u, NULL,
+            true,  // soloP1Values: adapt target-scoped visuals to P1-only without clobbering Home Lab
+            true,  // hideBrawlTraining: disable Z -> Brawl Training and its footer badge in BTT
+            false
+        };
+
+        u32 bttIsolationAllowFlags(u8 mode)
+        {
+            u32 flags = kCuratedAllowStageOptions;
+            if (mode == kRushFree)
+            {
+                flags |= kCuratedAllowGameSpeed;
+            }
+            return flags;
+        }
+
+        void syncBttIsolation(u8 mode)
+        {
+            if (mode != kRushOff)
+            {
+                u32 allow = bttIsolationAllowFlags(mode);
+                if (!curatedIsolationIsActive())
+                {
+                    curatedIsolationEnterRuntime(allow);
+                }
+                else
+                {
+                    curatedIsolationUpdateAllowRuntime(allow);
+                }
+                savestate::setModeBlocked(true);
+                ui::setMenuScope(&kBttMenuScope);
+            }
+            else
+            {
+                if (ui::menuScope() == &kBttMenuScope)
+                {
+                    ui::setMenuScope(NULL);
+                }
+                savestate::setModeBlocked(false);
+                curatedIsolationExitRuntime();
+            }
+        }
     }
 
     void comboBreakRushAttach()
@@ -527,6 +573,7 @@ namespace extra {
             ui::pages::practiceMenuState()->mode = 0u;
             ensureTargetTex(*s_net);
             drillPracticeSetExternalStandby(true);
+            syncBttIsolation(startMode);
         }
         syncDebug(*s_net);
 #if TM_TEST_TELEMETRY
@@ -544,6 +591,7 @@ namespace extra {
                 ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
             }
             drillPracticeSetExternalStandby(false);
+            syncBttIsolation(kRushOff);
             releaseTargetTex(*s_net);
         }
         freeNetPtr(s_net);
@@ -572,6 +620,7 @@ namespace extra {
             ui::pages::practiceMenuState()->mode = static_cast<u8>(clean >= 1u && clean <= 3u ? (clean - 1u) : 0u);
             ensureTargetTex(*s_net);
             drillPracticeSetExternalStandby(true);
+            syncBttIsolation(clean);
             if (queryStageGeometry(s_net->geom, false, true)) s_net->geomReady = 1;
             float fx, fy, flr;
             primaryPos(fx, fy, flr);
@@ -587,6 +636,7 @@ namespace extra {
                 ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
             }
             drillPracticeSetExternalStandby(false);
+            syncBttIsolation(kRushOff);
             releaseTargetTex(*s_net);
         }
         syncDebug(*s_net);

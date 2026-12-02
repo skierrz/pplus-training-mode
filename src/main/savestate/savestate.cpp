@@ -118,6 +118,7 @@ namespace savestate {
     static bool s_autoDone = false;
     static bool s_autoHeld = false;
     static bool s_quickSaved = false; // true after an explicit quick save (not match-start auto-save)
+    static bool s_modeBlocked = false; // true while a curated mode disables quick savestates
     static bool s_flash = false; // a save's flash is on
     static u32 s_flashLoop = 0;  // s_loop of the pass that saved
 
@@ -260,6 +261,10 @@ namespace savestate {
         if (!s_known)
         {
             return "unknown memory layout";
+        }
+        if (s_modeBlocked)
+        {
+            return "savestates disabled in mode";
         }
         if (!m.running || !m.training || m.paused)
         {
@@ -614,8 +619,6 @@ namespace savestate {
 
     // ---- input -------------------------------------------------------------
 
-    static bool s_modeBlocked = false;
-
     // D-pad directions bound to Load State and Save State (none while the lab
     // menu or a blocking modal is open, since the D-pad navigates the modal).
     u32 boundBits()
@@ -756,7 +759,7 @@ namespace savestate {
                 runRecording(m);
                 stalled = true;
             }
-            if (!s_autoDone && request == kNone && s_menuRequest == kNone)
+            if (!s_modeBlocked && !s_autoDone && request == kNone && s_menuRequest == kNone)
             {
                 autoSave(m);
                 stalled |= s_autoDone;
@@ -899,6 +902,7 @@ namespace savestate {
         s_modeBlocked = blocked;
         if (blocked)
         {
+            s_autoDone = true;
             s_menuRequest = kNone;
             s_heldRight = 0;
         }
