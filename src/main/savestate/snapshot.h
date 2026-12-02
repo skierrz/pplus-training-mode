@@ -41,11 +41,12 @@ namespace savestate {
 #endif
     };
 
-    // Up to 4 quick slots share the harvested MEM2 bank alongside the
-    // recording's start state (Save Positions) in slot 4; capture() packs
+    // Up to 8 quick slots share the harvested MEM2 bank (up to ~13.1 MiB in 1v1
+    // with Tier-2 Fighter3/4Resource2 harvest, ~6.4 MiB in 3P) alongside the
+    // recording's start state (Save Positions) in slot 8; capture() packs
     // variable-size compressed snapshots and compacts on demand.
     enum {
-        kMaxQuickSlots = 4,
+        kMaxQuickSlots = 8,
         kSlotQuick = 0,
         kSlotRecording = kMaxQuickSlots,
         kSlotCount = kMaxQuickSlots + 1
@@ -65,6 +66,9 @@ namespace savestate {
     // Frees the slot buffers (match end, or the fighters' heaps are needed).
     void release();
     bool holdingBuffers();
+    // True if any held chunk lives in Fighter3Resource or Fighter3Resource2
+    // (must release when raising CPUs 1 -> 2 before Fighter 3 loads).
+    bool holdingFighter3Chunks();
 
     const SlotInfo& slotInfo(int which);
     // Live or read-only probed MEM2 bank metrics for dynamic quick-slot clamping.

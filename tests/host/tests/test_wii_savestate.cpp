@@ -131,6 +131,7 @@ namespace savestate {
         }
     }
     bool holdingBuffers() { return s_ss.buffersHeld; }
+    bool holdingFighter3Chunks() { return s_ss.buffersHeld; }
     const SlotInfo& slotInfo(int which)
     {
         return (which >= 0 && which < kSlotCount) ? s_ss.info[which] : s_ss.info[0];
@@ -179,6 +180,7 @@ namespace savestate_uut {
     using savestate::droppedQuickMask;
     using savestate::release;
     using savestate::holdingBuffers;
+    using savestate::holdingFighter3Chunks;
     using savestate::slotInfo;
     using savestate::bankCapacityBytes;
     using savestate::probeEligibleBankBytes;
@@ -404,8 +406,10 @@ TEST(wii_savestate, has_quick_state_ignores_autosave_tracks_manual_save_and_requ
 
 TEST(wii_savestate, multi_slot_selection_independence_and_dynamic_clamping)
 {
-    // Pure clamping formula across 1v1 normal, heavy, 3P, and 4P banks.
+    // Pure clamping formula across 1v1 normal (up to 8 slots with Tier-2 + delta), heavy, 3P, and 4P banks.
     CHECK_EQ(4, savestate::computeSlotCount(12580000u, 830000u, 2580000u));
+    CHECK_EQ(5, savestate::computeSlotCount(13950000u, 830000u, 2500000u));
+    CHECK_EQ(8, savestate::computeSlotCount(25000000u, 830000u, 2500000u));
     CHECK_EQ(3, savestate::computeSlotCount(12580000u, 830000u, 3300000u));
     CHECK_EQ(2, savestate::computeSlotCount(7000000u, 830000u, 2600000u));
     CHECK_EQ(0, savestate::computeSlotCount(1900000u, 0u, 0u));

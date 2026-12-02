@@ -909,8 +909,10 @@ def sc_refusals(r):
         r.emu.wait_for("3 entries", lambda: len(r.g.fighters()) == 3, 600, every=5)
         r.emu.advance(30)
         r.pl.park_at(r.pl.frame() + 2)
-        r.refused("refusals", SAVE, "needs exactly 2 fighters")
-        r.refused("refusals", LOAD, "needs exactly 2 fighters")
+        # 3P exact savestate works using Fighter4Resource + Fighter4Resource2!
+        r.pl.save([N] * 10)
+        r.pl.load([N] * 10)
+        r.pl.note("refusals: 3P (2 CPUs) exact save and load succeeded")
         r.pl.unpark()
         nav.set_training_cpus(r.emu, 1)
         r.emu.advance(60)
@@ -1400,14 +1402,14 @@ def sc_cpus3(r):
     r.pl.park_at(r.pl.frame() + 2)
     fails = []
     try:
-        r.refused("cpus3", SAVE, "needs exactly 2 fighters")
+        r.refused("cpus3", SAVE, "needs 2 or 3 fighters")
         blocks = [r.g.heap_blocks("Fighter3Resoruce"), r.g.heap_blocks("Fighter4Resoruce")]
         r.pl.note(f"cpus3: Fighter3/4Resoruce hold {blocks} blocks (the extra CPUs' files)")
     except SaveStateError as e:
         fails.append(str(e))
     r.pl.unpark()
     nav.set_training_cpus(r.emu, 1)
-    r.record("3 CPUs", 1, fails, "refused: needs exactly 2 fighters")
+    r.record("3 CPUs", 1, fails, "refused: needs 2 or 3 fighters")
     r.match = None
 
 

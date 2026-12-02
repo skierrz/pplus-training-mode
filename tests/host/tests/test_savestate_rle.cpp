@@ -322,3 +322,109 @@ TEST(savestate_rle, sound_group_reconciliation_handles_respawn_eviction_and_uniq
     // 5. Overflowed capture fails closed.
     CHECK(!resolveSndArcHandles(live, 2, arcs, 2, true, resolved));
 }
+
+TEST(savestate_rle, inter_slot_xor_rle_delta_roundtrip_ratio_and_hostile_streams)
+{
+    enum { kWords = 8192 }; // 32 KiB simulated gameplay heap
+    static u32 anchorRaw[kWords];
+    static u32 anchorRle[kWords + 16];
+    static u32 slot1Raw[kWords];
+    static u32 deltaRle[kWords + 16];
+    static u32 decoded[kWords];
+
+    // Simulate realistic match heap: mixed zero runs, poison runs, and live structs.
+    RleRng rng = {0x9E3779B9u};
+    for (u32 i = 0; i < kWords; i++)
+    {
+        if ((i & 0x3Fu) < 24u)
+        {
+            anchorRaw[i] = 0u;
+        }
+        else if ((i & 0x3Fu) < 32u)
+        {
+            anchorRaw[i] = 0xCCCCCCCCu;
+        }
+        else
+        {
+            anchorRaw[i] = rng.next();
+        }
+        slot1Raw[i] = anchorRaw[i];
+    }
+    // Mutate ~5% of words between Anchor Slot 0 and Slot 1 (typical multi-frame delta).
+    for (u32 i = 0; i < kWords; i += 20u)
+    {
+        slot1Raw[i] ^= (0x00010001u * (i + 1u));
+    }
+
+    // 1. Compress Anchor Slot 0 with standard kEncWordRle.
+    RleEncodeResult ar = encodeWordRleBounded(anchorRaw, NULL, kWords, anchorRle, kWords + 16u);
+    CHECK(ar.complete);
+    CHECK(ar.outWords < kWords);
+
+    // 2. Encode Slot 1 directly as streaming XOR-RLE delta against compressed Anchor Slot 0 (0 B scratch!).
+    YieldCounter yc = {0};
+    u32 since = 0u;
+    RleEncodeResult dr = encodeWordDeltaAgainstRleBounded(
+        slot1Raw, anchorRle, ar.outWords, kEncWordRle, kWords,
+        deltaRle, kWords + 16u, countYield, &yc, &since, 4096u);
+    CHECK(dr.complete);
+    CHECK_EQ(static_cast<u32>(kWords), dr.inWords);
+    CHECK(yc.yields > 0);
+    // Delta must compress dramatically smaller than standalone Anchor RLE (< 25% of raw!).
+    CHECK(dr.outWords * 4u < kWords);
+    CHECK(validateWordRle(deltaRle, dr.outWords, kWords));
+
+    // 3. Streaming L1D-tiled decode over cold buffer verifies 100% bit-exact reconstruction.
+    memset(decoded, 0x5A, sizeof(decoded));
+    TileStats ts = {0, 0, 0, 0u};
+    CHECK(decodeWordDeltaRleTiled(deltaRle, dr.outWords, anchorRle, ar.outWords, kEncWordRle,
+                                  decoded, kWords, 2048u, recordTile, &ts));
+    CHECK_EQ(4, ts.totalTiles);
+    CHECK_EQ(static_cast<u32>(kWords), ts.totalWords);
+    CHECK(memcmp(slot1Raw, decoded, sizeof(decoded)) == 0);
+
+    // 4. Second restore over already-matching buffer skips dirtying unchanged tiles!
+    // Make tile 2 (words 4096..6143) completely identical to anchorRaw, re-encode, and re-decode.
+    for (u32 i = 4096u; i < 6144u; i++)
+    {
+        slot1Raw[i] = anchorRaw[i];
+    }
+    dr = encodeWordDeltaAgainstRleBounded(slot1Raw, anchorRle, ar.outWords, kEncWordRle, kWords, deltaRle, kWords + 16u);
+    CHECK(dr.complete);
+    memcpy(decoded, slot1Raw, sizeof(decoded));
+    ts.totalTiles = ts.dirtyTiles = ts.cleanTiles = 0;
+    ts.totalWords = 0u;
+    CHECK(decodeWordDeltaRleTiled(deltaRle, dr.outWords, anchorRle, ar.outWords, kEncWordRle,
+                                  decoded, kWords, 2048u, recordTile, &ts));
+    CHECK_EQ(4, ts.totalTiles);
+    CHECK_EQ(0, ts.dirtyTiles);
+    CHECK_EQ(4, ts.cleanTiles);
+
+    // 5. Raw-encoded anchor mode (kEncRaw) works identically.
+    memset(decoded, 0, sizeof(decoded));
+    RleEncodeResult drRaw = encodeWordDeltaAgainstRleBounded(
+        slot1Raw, anchorRaw, kWords, kEncRaw, kWords, deltaRle, kWords + 16u);
+    CHECK(drRaw.complete);
+    CHECK(decodeWordDeltaRleTiled(deltaRle, drRaw.outWords, anchorRaw, kWords, kEncRaw, decoded, kWords, 1024u));
+    CHECK(memcmp(slot1Raw, decoded, sizeof(decoded)) == 0);
+
+    // 6. Hostile / truncated delta and anchor streams fail closed without writing past dst.
+    static u32 smallOut[64 + 8];
+    const u32 kCanary = 0xFEEDFACEu;
+    for (int t = 0; t < 200; t++)
+    {
+        u32 junkDelta[16];
+        u32 junkAnchor[16];
+        u32 dLen = 1u + (rng.next() % 16u);
+        u32 aLen = 1u + (rng.next() % 16u);
+        for (u32 j = 0; j < dLen; j++) junkDelta[j] = rng.next();
+        for (u32 j = 0; j < aLen; j++) junkAnchor[j] = rng.next();
+        for (u32 j = 0; j < 8u; j++) smallOut[64u + j] = kCanary;
+        (void)decodeWordDeltaRleTiled(junkDelta, dLen, junkAnchor, aLen,
+                                      static_cast<u8>(rng.next() & 3u), smallOut, 64u, 16u);
+        for (u32 j = 0; j < 8u; j++)
+        {
+            CHECK_EQ(kCanary, smallOut[64u + j]);
+        }
+    }
+}
