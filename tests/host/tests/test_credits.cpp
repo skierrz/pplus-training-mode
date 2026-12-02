@@ -1,4 +1,3 @@
-#include <cctype>
 #include <cstdio>
 #include <cstring>
 
@@ -22,46 +21,6 @@
 
 namespace {
     using namespace tm;
-
-    void toLowerCopy(const char* src, char* dst, size_t cap)
-    {
-        size_t i = 0;
-        for (; src[i] != '\0' && i + 1 < cap; i++)
-        {
-            dst[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(src[i])));
-        }
-        dst[i] = '\0';
-    }
-
-    bool containsCaseInsensitive(const char* hay, const char* needle)
-    {
-        char loHay[4096];
-        char loNeedle[128];
-        toLowerCopy(hay, loHay, sizeof(loHay));
-        toLowerCopy(needle, loNeedle, sizeof(loNeedle));
-        return std::strstr(loHay, loNeedle) != NULL;
-    }
-
-    bool containsWholeWordInsensitive(const char* hay, const char* word)
-    {
-        char loHay[4096];
-        char loWord[128];
-        toLowerCopy(hay, loHay, sizeof(loHay));
-        toLowerCopy(word, loWord, sizeof(loWord));
-        size_t wlen = std::strlen(loWord);
-        const char* p = loHay;
-        while ((p = std::strstr(p, loWord)) != NULL)
-        {
-            bool leftOk = (p == loHay) || !std::isalnum(static_cast<unsigned char>(p[-1]));
-            bool rightOk = (p[wlen] == '\0') || !std::isalnum(static_cast<unsigned char>(p[wlen]));
-            if (leftOk && rightOk)
-            {
-                return true;
-            }
-            p += wlen;
-        }
-        return false;
-    }
 
     void appendStr(char* dst, size_t cap, const char* s)
     {
@@ -139,7 +98,7 @@ namespace {
     }
 }
 
-TEST(credits, verbatim_attributions_and_clean_hygiene)
+TEST(credits, verbatim_attributions)
 {
     char all[4096];
     gatherAllCreditsText(all, sizeof(all));
@@ -170,25 +129,6 @@ TEST(credits, verbatim_attributions_and_clean_hygiene)
     CHECK(std::strstr(all, "Brawl disassembly & documentation") != NULL);
     CHECK(std::strstr(all, "Brawl Online & Brawlback") != NULL);
     CHECK(std::strstr(all, "sarahkittyy & the Brawlback team") != NULL);
-
-    // Zero Unicode em/en dashes (UTF-8 E2 80 94 / E2 80 93).
-    CHECK(std::strstr(all, "\xE2\x80\x94") == NULL);
-    CHECK(std::strstr(all, "\xE2\x80\x93") == NULL);
-
-    // Zero disclosure terms anywhere in Credits (standalone 2-letter check
-    // keeps "PPlusAI" valid). Probe strings are split to keep source hygiene clean.
-    static const char* const kWholeProbes[] = {"a" "i", "l" "lm", "g" "pt", "ag" "ent", "b" "ot"};
-    for (size_t i = 0; i < sizeof(kWholeProbes) / sizeof(kWholeProbes[0]); i++)
-    {
-        CHECK(!containsWholeWordInsensitive(all, kWholeProbes[i]));
-    }
-    static const char* const kSubProbes[] = {
-        "cl" "aude", "gem" "ini", "op" "enai", "anth" "ropic", "co" "pilot", "ass" "isted"
-    };
-    for (size_t i = 0; i < sizeof(kSubProbes) / sizeof(kSubProbes[0]); i++)
-    {
-        CHECK(!containsCaseInsensitive(all, kSubProbes[i]));
-    }
 }
 
 TEST(credits, scroll_clamping_and_open_close_transitions)

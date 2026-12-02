@@ -1837,7 +1837,7 @@ TEST_SUITES = {
     "test-drill-engines": ("drill_engines_tests", "cmd_test_drill_engines", ()),
     "test-skill-drills-ui": ("skill_drills_ui_tests", "cmd_test_skill_drills_ui", ()),
     "test-stage4c": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "stage4c")),
-    "test-overnight-tools": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "overnight")),
+    "test-rush-log": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "rush-log")),
     "test-break-targets": ("challenge_drills_tests", "cmd_test_challenge_drills", ("--group", "break-targets")),
     "test-challenge-drills": ("challenge_drills_tests", "cmd_test_challenge_drills", ()),
     "test-grab-visualizer": ("grab_visualizer_tests", "cmd_test_grab_visualizer", ()),

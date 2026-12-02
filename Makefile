@@ -567,7 +567,7 @@ STANDARD_EMU_TESTS := \
 	test-skill-drills-ui:SKILL_DRILLS_UI_ARGS \
 	test-grab-visualizer:GRAB_VIZ_ARGS \
 	test-psa-inspector:PSA_ARGS \
-	test-overnight-tools:OVERNIGHT_TOOLS_ARGS \
+	test-rush-log:RUSH_LOG_ARGS \
 	test-break-targets:BREAK_TARGETS_ARGS \
 	test-hud-theme-meter:HUD_THEME_METER_ARGS \
 	test-match-hud:MATCH_HUD_ARGS \

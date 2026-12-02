@@ -1,14 +1,14 @@
 """Unified Dolphin test suite for challenge drills and Break the Targets!
 (run through emu.py):
 
-  test-challenge-drills REL [--group stage4c|break-targets|overnight|all]
+  test-challenge-drills REL [--group stage4c|break-targets|rush-log|all]
                             [--only NAME ...] [--aspect 16:9|4:3|both]
                             [--evidence-dir DIR] [--list] [--keep-going]
 
 Aliases in emu.py / Makefile:
   test-stage4c          --group stage4c        (7 scenarios, headless Null)
   test-break-targets    --group break-targets  (5 scenarios, D3D)
-  test-overnight-tools  --group overnight      (4 scenarios, D3D)
+  test-rush-log         --group rush-log       (4 scenarios, D3D)
 
 Groups:
   stage4c:
@@ -27,7 +27,7 @@ Groups:
     ledgedash-standby    Ledgedash solo CPU standby
     fod-5x-leak          5x Ice Climbers vs Olimar on FoD (+0 B heap leak)
 
-  overnight:
+  rush-log:
     combo-break-fd       Timed 30s + Free Practice Combo-Break Rush on FD
     combo-break-bf       Battlefield platform-aware Combo-Break Rush + HUD shot
     action-log-p1-cpu    Action Log P1/CPU/Off transitions and TMAL ring buffer
@@ -1160,10 +1160,10 @@ def run_fod_5x_leak(t):
 
 
 # ==============================================================================
-# Group 3: Overnight Tools (Combo-Break Rush + Action Log)
+# Group 3: Combo-Break Rush and Action Log
 # ==============================================================================
 
-class OvernightRunner:
+class RushLogRunner:
     def __init__(self, emu, aspect=None, keep_going=False):
         self.e = emu
         self.aspect = aspect
@@ -1455,26 +1455,26 @@ BREAK_TARGETS_SCENARIOS = [
     "fod-5x-leak",
 ]
 
-OVERNIGHT_DISPATCH = {
+RUSH_LOG_DISPATCH = {
     "combo-break-fd": sc_combo_break_fd,
     "combo-break-bf": sc_combo_break_bf,
     "action-log-p1-cpu": sc_action_log_p1_cpu,
     "action-log-multihud": sc_action_log_multihud,
 }
 
-OVERNIGHT_SCENARIOS = list(OVERNIGHT_DISPATCH.keys())
+RUSH_LOG_SCENARIOS = list(RUSH_LOG_DISPATCH.keys())
 
 GROUPS = {
     "stage4c": [n for n, _ in STAGE4C_SCENARIOS],
     "break-targets": list(BREAK_TARGETS_SCENARIOS),
-    "overnight": list(OVERNIGHT_SCENARIOS),
-    "all": [n for n, _ in STAGE4C_SCENARIOS] + list(BREAK_TARGETS_SCENARIOS) + list(OVERNIGHT_SCENARIOS),
+    "rush-log": list(RUSH_LOG_SCENARIOS),
+    "all": [n for n, _ in STAGE4C_SCENARIOS] + list(BREAK_TARGETS_SCENARIOS) + list(RUSH_LOG_SCENARIOS),
 }
 
 GROUP_LABELS = {
     "stage4c": "test-stage4c",
     "break-targets": "test-break-targets",
-    "overnight": "test-overnight-tools",
+    "rush-log": "test-rush-log",
     "all": "test-challenge-drills",
 }
 
@@ -1509,13 +1509,13 @@ def _run_break_targets_group(emu, selected, aspects, evidence_dir, keep_going):
     return t, why
 
 
-def _run_overnight_group(emu, selected, aspect, keep_going):
-    t = OvernightRunner(emu, aspect=aspect, keep_going=keep_going)
+def _run_rush_log_group(emu, selected, aspect, keep_going):
+    t = RushLogRunner(emu, aspect=aspect, keep_going=keep_going)
     why = ""
     try:
         for name in selected:
             t.step_name = name
-            OVERNIGHT_DISPATCH[name](t)
+            RUSH_LOG_DISPATCH[name](t)
     except (Timeout, nav.NavError, HarnessError, ChallengeDrillsError, TC.TestError,
             DO.DisplayError, LT.LabError, struct.error, KeyError, TypeError,
             IndexError, ValueError) as exc:
@@ -1575,7 +1575,7 @@ def cmd_test_challenge_drills(rest):
     label = GROUP_LABELS[opts.group]
     backend = E.env("VIDEO_BACKEND", required=False) or "D3D"
     bt_aspects = ["16:9", "4:3"] if opts.aspect in (None, "both") else [opts.aspect]
-    ov_aspects = ["16:9", "4:3"] if opts.aspect == "both" else [opts.aspect]
+    rl_aspects = ["16:9", "4:3"] if opts.aspect == "both" else [opts.aspect]
 
     gfx_ini = os.path.join(E.env("DOLPHIN_USER"), "Config", "GFX.ini")
     old_gfx = open(gfx_ini, "r", encoding="utf-8").read() if os.path.exists(gfx_ini) else None
@@ -1588,7 +1588,7 @@ def cmd_test_challenge_drills(rest):
     stage4c_map = dict(STAGE4C_SCENARIOS)
     want_s4c = [n for n in selected if n in stage4c_map]
     want_bt = [n for n in selected if n in BREAK_TARGETS_SCENARIOS]
-    want_ov = [n for n in selected if n in OVERNIGHT_DISPATCH]
+    want_rl = [n for n in selected if n in RUSH_LOG_DISPATCH]
 
     try:
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
@@ -1625,14 +1625,14 @@ def cmd_test_challenge_drills(rest):
                 if bt_why and not why:
                     why = bt_why
 
-            if want_ov and (not why or opts.keep_going):
-                for asp in ov_aspects:
-                    ov, ov_why = _run_overnight_group(emu, want_ov, asp, opts.keep_going)
-                    results.extend(ov.results)
-                    failures.extend(ov.failures)
-                    shots.extend(ov.shots)
-                    if ov_why and not why:
-                        why = ov_why
+            if want_rl and (not why or opts.keep_going):
+                for asp in rl_aspects:
+                    rl, rl_why = _run_rush_log_group(emu, want_rl, asp, opts.keep_going)
+                    results.extend(rl.results)
+                    failures.extend(rl.failures)
+                    shots.extend(rl.shots)
+                    if rl_why and not why:
+                        why = rl_why
                         if not opts.keep_going:
                             break
     except (OSError, HarnessError, Timeout, nav.NavError, ValueError) as exc:
