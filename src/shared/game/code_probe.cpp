@@ -4,19 +4,24 @@ namespace tm {
 namespace game {
 namespace code_probe {
 #if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
+    static bool inAnyCode(u32 addr, u32 bytes)
+    {
+        return (addr & 3u) == 0u && validDataRam(addr, bytes);
+    }
+
     u32 moduleTextBase(u32 moduleId, u32 fallback)
     {
         u32 cur = readWord(addrs::os::kModuleHead);
-        for (u32 steps = 0u; steps < 64u && inMem1Code(cur, 0x20u); steps++)
+        for (u32 steps = 0u; steps < 64u && inAnyCode(cur, 0x20u); steps++)
         {
             if (readWord(cur) == moduleId)
             {
                 u32 numSec = readWord(cur + 0xCu);
                 u32 secOff = readWord(cur + 0x10u);
-                if (numSec > 1u && inMem1Code(secOff, 0x10u))
+                if (numSec > 1u && inAnyCode(secOff, 0x10u))
                 {
                     u32 textAddr = readWord(secOff + 0x8u) & ~1u;
-                    if (inMem1Code(textAddr, 4u))
+                    if (inAnyCode(textAddr, 4u))
                     {
                         return textAddr;
                     }
@@ -165,11 +170,11 @@ namespace code_probe {
         {
             return false;
         }
-        if (addr >= 0x80000000u && addr <= 0x81800000u - bytes)
+        if (bytes <= 0x01800000u && addr >= 0x80000000u && addr <= 0x81800000u - bytes)
         {
             return true;
         }
-        return addr >= 0x90000000u && addr <= 0x93800000u - bytes;
+        return bytes <= 0x03800000u && addr >= 0x90000000u && addr <= 0x93800000u - bytes;
     }
 
     // Shared C2-hook + masked-pattern + lis/lo16 operand extractor.

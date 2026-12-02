@@ -1,9 +1,12 @@
 #include "extra/tms_streamer.h"
 
 #ifdef __MWERKS__
+#include <OS/OSCache.h>
 #include <revolution/FA.h>
 #endif
+#include <string.h>
 
+#include "main/savestate/savestate.h"
 #include "main/storage/file_io.h"
 #include "shared/log.h"
 
@@ -12,12 +15,23 @@ namespace extra {
     using namespace savestate;
 
 #ifdef __MWERKS__
-    // 32-byte DMA-aligned header scratch in extra .bss (0 B stack, 0 B Network heap).
+    // 32-byte DMA-aligned header and 4 KiB I/O bounce buffers in extra .bss
+    // (0 B stack, 0 B Network heap, guarantees 32-byte SDIO alignment and never
+    // invalidates adjacent savestate slot bytes sharing a cache line).
+    enum { kTmsBounceBytes = 4096u };
     static u8 s_tmsHdrBuf[kTmsHeaderBytes + 31u];
+    static u8 s_tmsBounceBuf[kTmsBounceBytes + 31u];
+    static storage::Job s_tmsMkJob;
 
     static u8* alignedHdrBuf()
     {
         u32 addr = (reinterpret_cast<u32>(s_tmsHdrBuf) + 31u) & ~31u;
+        return reinterpret_cast<u8*>(addr);
+    }
+
+    static u8* alignedBounceBuf()
+    {
+        u32 addr = (reinterpret_cast<u32>(s_tmsBounceBuf) + 31u) & ~31u;
         return reinterpret_cast<u8*>(addr);
     }
 #endif
@@ -33,17 +47,26 @@ namespace extra {
             return kTmsErrInvalidArg;
         }
 #ifdef __MWERKS__
-        if (storage::writable() != storage::kOk)
+        if (savestate::loadingFiles() || storage::writable() != storage::kOk)
         {
             return kTmsErrIoOpen;
         }
-        // Ensure /Project+/tm/ exists on fresh SD cards before opening the file.
+        // Ensure /Project+/tm/ exists on fresh SD cards; abort cleanly if an
+        // async folder request times out so we never race Brawl's file thread.
+        if (s_tmsMkJob.busy())
         {
-            storage::Job mkJob;
-            int mkStatus = 0;
-            if (mkJob.makeFolder())
+            int st = 0;
+            if (s_tmsMkJob.wait(1000, st) == storage::kBusy)
             {
-                mkJob.wait(1000, mkStatus);
+                return kTmsErrIoOpen;
+            }
+        }
+        if (s_tmsMkJob.makeFolder())
+        {
+            int mkStatus = 0;
+            if (s_tmsMkJob.wait(1000, mkStatus) == storage::kBusy)
+            {
+                return kTmsErrIoOpen;
             }
         }
         char path[storage::kPathMax];
@@ -59,7 +82,7 @@ namespace extra {
         }
         u8* ptr = NULL;
         u32 bytes = 0u;
-        while (tmsStreamNextStep(crcPlan, spans, spanCount, kTmsIoChunkBytes, ptr, bytes))
+        while (tmsStreamNextStep(crcPlan, spans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
             tmsStreamCommitStep(crcPlan, ptr, bytes);
         }
@@ -70,6 +93,7 @@ namespace extra {
         {
             return kTmsErrInvalidArg;
         }
+        DCFlushRange(rawHdr, kTmsHeaderBytes);
 
         FAHandle* fh = FAFopen(path, "wb");
         if (fh == NULL)
@@ -86,9 +110,12 @@ namespace extra {
         {
             res = kTmsErrInvalidArg;
         }
-        while (res == kTmsOk && tmsStreamNextStep(writePlan, spans, spanCount, kTmsIoChunkBytes, ptr, bytes))
+        u8* bounce = alignedBounceBuf();
+        while (res == kTmsOk && tmsStreamNextStep(writePlan, spans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
-            if (FAFwrite(ptr, 1, bytes, fh) != static_cast<int>(bytes))
+            memcpy(bounce, ptr, bytes);
+            DCFlushRange(bounce, (bytes + 31u) & ~31u);
+            if (FAFwrite(bounce, 1, bytes, fh) != static_cast<int>(bytes))
             {
                 res = kTmsErrIoWrite;
                 break;
@@ -116,7 +143,7 @@ namespace extra {
             return kTmsErrBadFileName;
         }
 #ifdef __MWERKS__
-        if (!storage::cardInserted())
+        if (savestate::loadingFiles() || !storage::cardInserted())
         {
             return kTmsErrIoOpen;
         }
@@ -156,7 +183,7 @@ namespace extra {
             return kTmsErrInvalidArg;
         }
 #ifdef __MWERKS__
-        if (!storage::cardInserted())
+        if (savestate::loadingFiles() || !storage::cardInserted())
         {
             return kTmsErrIoOpen;
         }
@@ -184,9 +211,9 @@ namespace extra {
         }
         if (res == kTmsOk)
         {
-            // Refuse truncated files before clobbering destination savestate RAM.
+            // Refuse unreadable or truncated files before clobbering destination RAM.
             int onCard = storage::fileSize(fileName);
-            if (onCard >= 0 && static_cast<u32>(onCard) < kTmsHeaderBytes + outHdr.storedBytes)
+            if (onCard < 0 || static_cast<u32>(onCard) < kTmsHeaderBytes + outHdr.storedBytes)
             {
                 res = kTmsErrIoRead;
             }
@@ -198,13 +225,15 @@ namespace extra {
         }
         u8* ptr = NULL;
         u32 bytes = 0u;
-        while (res == kTmsOk && tmsStreamNextStep(readPlan, dstSpans, spanCount, kTmsIoChunkBytes, ptr, bytes))
+        u8* bounce = alignedBounceBuf();
+        while (res == kTmsOk && tmsStreamNextStep(readPlan, dstSpans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
-            if (FAFread(ptr, 1, bytes, fh) != static_cast<int>(bytes))
+            if (FAFread(bounce, 1, bytes, fh) != static_cast<int>(bytes))
             {
                 res = kTmsErrIoRead;
                 break;
             }
+            memcpy(ptr, bounce, bytes);
             tmsStreamCommitStep(readPlan, ptr, bytes);
         }
         FAFclose(fh);

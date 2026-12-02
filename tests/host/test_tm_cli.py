@@ -972,6 +972,25 @@ class TestTmrSubcommand(unittest.TestCase):
             write_bytes(bad_dtm, b"NOPE" + b"\x00" * 300)
             self.assertNotEqual(0, run_cli("tmr", "import-dtm", bad_dtm, out_tmr)[0])
 
+            # Wiimote bits (0xF0) must be rejected cleanly (variable-stride packets).
+            wii_hdr = bytearray(hdr)
+            wii_hdr[11] = 0x13
+            wii_dtm = os.path.join(td, "wiimote.dtm")
+            write_bytes(wii_dtm, bytes(wii_hdr) + bytes(stream))
+            rc_w, _, err_w = run_cli("tmr", "import-dtm", wii_dtm, out_tmr)
+            self.assertNotEqual(0, rc_w)
+            self.assertIn("Wiimote", err_w)
+
+            # Corrupt FAT32 cluster loop must raise CliError instead of OOM.
+            loop_img = bytearray(make_synthetic_fat32_image({"Project+/tm/bests-a.bin": b"1234"}))
+            fat_off = 32 * 512
+            struct.pack_into("<I", loop_img, fat_off + 2 * 4, 2)  # self-loop on root cluster 2
+            loop_path = os.path.join(td, "loop.raw")
+            write_bytes(loop_path, bytes(loop_img))
+            with self.assertRaises(tm_cli.CliError):
+                with tm_cli.FatImage(loop_path) as fi:
+                    list(fi.listdir(0))
+
 
 class TestSdSubcommand(unittest.TestCase):
     """Tests for `tm_cli.py sd` (files, v1/v2 bests, dual-slot directories, and FAT32 sd.raw)."""

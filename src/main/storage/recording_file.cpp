@@ -74,6 +74,16 @@ namespace storage {
     static u32 s_size = 0;
     static char s_name[kNameMax];
     static int s_waited = 0;
+    static bool s_importAllocatedStorage = false;
+
+    static void releaseImportStorageIfMine()
+    {
+        if (s_importAllocatedStorage)
+        {
+            record::storageFree();
+            s_importAllocatedStorage = false;
+        }
+    }
 
     // ---- the temporary buffer ----
 
@@ -763,7 +773,10 @@ namespace storage {
         bool last = ++s_waited >= kImportWaitFrames || record::storageGaveUp();
         if (!record::storageReady())
         {
-            record::storageAllocate(!last);
+            if (record::storageAllocate(!last))
+            {
+                s_importAllocatedStorage = true;
+            }
         }
         if (!record::storageReady() && !last)
         {
@@ -776,6 +789,7 @@ namespace storage {
         }
         if (s_buffer == NULL)
         {
+            releaseImportStorageIfMine();
             s_phase = kIdle;
             TM_LOG("storage: import %s gave up after %d frames: no room\n", s_name, s_waited);
             failNotice(false, resultText(kNoMemory));
@@ -784,6 +798,7 @@ namespace storage {
         if (!s_job.read(s_name, s_buffer, s_size))
         {
             freeTemp();
+            releaseImportStorageIfMine();
             s_phase = kIdle;
             failNotice(false, resultText(kBusy));
             return;
@@ -808,8 +823,13 @@ namespace storage {
         s_phase = kIdle;
         if (why != NULL)
         {
+            releaseImportStorageIfMine();
             TM_LOG("storage: import %s failed: %s\n", s_name, why);
             failNotice(false, why);
+        }
+        else
+        {
+            s_importAllocatedStorage = false;
         }
     }
 
@@ -820,6 +840,7 @@ namespace storage {
         s_phase = kIdle;
         s_jobStale = s_job.busy();
         s_buffer = NULL;
+        s_importAllocatedStorage = false;
         Handoff* h = blockHandoff(block);
         if (h == NULL || h->magic != kHandoffMagic)
         {
@@ -927,6 +948,7 @@ namespace storage {
             }
         }
         freeTemp();
+        s_importAllocatedStorage = false;
         s_phase = kIdle;
     }
 }
