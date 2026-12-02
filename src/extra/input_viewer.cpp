@@ -849,7 +849,7 @@ namespace extra {
             drawTriggerBar(x + 58.0f * xs, y + 1.8f, 29.5f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true);
             drawStadiumBtn(x + 103.5f * xs, y + 5.6f, 21.0f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.2f, labels);
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 3.8f, labels);
 
             // Real OEM GCC vertical tiers: Control Stick + A on upper tier, D-Pad + C-Stick
             // symmetrically on lower tier. Start omitted so the layout breathes.
@@ -895,10 +895,10 @@ namespace extra {
                            (pad.buttons & game::kPadL) != 0, false);
             drawTriggerBar(x + 90.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true);
-            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 17.5f * xs, 7.4f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 4.0f, labels);
-            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 17.5f * xs, 7.4f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 4.0f, labels);
+            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 3.6f, labels);
+            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 3.6f, labels);
 
             // Real OEM Classic tiering: upper-mid D-Pad & symmetric 45-deg ABXY diamond;
             // lower symmetric circular dual sticks tucked cleanly between them.
@@ -971,7 +971,7 @@ namespace extra {
             drawCircleBtn(x + 12.5f * xs, y + 8.2f, 5.0f, xs, kColWhite, (pad.buttons & game::kPadNunchukC) != 0,
                           showLabels ? "C" : NULL, 4.2f, labels);
             drawStadiumBtn(x + 30.5f * xs, y + 8.2f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.2f, labels);
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 3.8f, labels);
             drawStickGate(x + 21.5f * xs, y + 35.5f, 14.2f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
                           kColStemWhite, 3.55f);
 

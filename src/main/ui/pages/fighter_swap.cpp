@@ -27,9 +27,11 @@ namespace pages {
                kFallbackRoster, main::extraFighterSwapChanged, main::extraFighterSwapRow),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch, TM_SWAP_OFF(p1Costume), 0, 0, 0, "P1 Costume", "%d",
                main::extraFighterSwapChanged, main::extraFighterSwapRow),
-        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, TM_SWAP_OFF(cpuFighter), 0, 0, 0, "CPU Fighter",
+        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
+               TM_SWAP_OFF(cpuFighter), 0, 0, 0, "CPU Fighter",
                kFallbackRoster, main::extraFighterSwapChanged, fighterSwapCpuRow),
-        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch, TM_SWAP_OFF(cpuCostume), 0, 0, 0, "CPU Costume", "%d",
+        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
+               TM_SWAP_OFF(cpuCostume), 0, 0, 0, "CPU Costume", "%d",
                main::extraFighterSwapChanged, fighterSwapCpuRow),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Apply Swap", NULL, main::extraFighterSwapApply,
                main::extraFighterSwapRow)
