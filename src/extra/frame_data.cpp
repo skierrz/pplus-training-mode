@@ -97,6 +97,9 @@ namespace extra {
         kUnitIndex = 0x8,
         kUnitActionMain = 0,
         kUnitSubactionMain = 1,
+        kUnitSubactionGfx = 2,
+        kUnitSubactionSfx = 3,
+        kUnitSubactionOther = 4,
         kUnitLoop = 9,
         // acCmdInterpreter
         kInterpCurrent = 0xC,
@@ -108,7 +111,7 @@ namespace extra {
 
         kMaxDepth = 4,
         kMaxLoops = 4,
-        kMaxAlts = 8,
+        kMaxAlts = 16,
         kMaxTicks = 600,
         kShownLimit = 50, // as the advantage tracker's
         kGiveUp = 200,    // past the tracker's own 180 frames
@@ -139,10 +142,11 @@ namespace extra {
 
     // The walk's place in a script.
     struct State {
-        float t;      // script time at which the commands being read run
-        u32 hitMask;  // offensive collision ids out
+        float t;       // script time at which the commands being read run
+        u32 hitMask;   // offensive collision ids out
+        u32 catchMask; // grab box collision ids out
         bool hitActive; // offensive hitbox wave open (tracks past kFdMaxHit)
-        s8 hitOpen;   // open window indices, -1 if none
+        s8 hitOpen;    // open window indices, -1 if none
         s8 catchOpen;
         s8 bodyOpen;
         u8 bodyState;
@@ -175,6 +179,7 @@ namespace extra {
     struct Live {
         const u32* subStart;
         const u32* subCurrent;
+        const u32* subExtra[3];
         const u32* actStart;
         const u32* loopStart;
         float clock;
@@ -235,7 +240,7 @@ namespace extra {
 
     static bool readCmd(const u32* pc, u32& head, const u32*& args)
     {
-        if (!game::isRam(pc) || !game::isRam(pc + 1) || (reinterpret_cast<u32>(pc) & 3) != 0)
+        if (!game::isRamWord(pc, 0u) || !game::isRamWord(pc, 4u))
         {
             return false;
         }
@@ -247,7 +252,7 @@ namespace extra {
 #pragma dont_inline on
     static bool readArg(const u32* args, u32 argc, u32 i, u32& kind, s32& value)
     {
-        if (i >= argc || !game::isRam(args + 2 * i) || !game::isRam(args + 2 * i + 1))
+        if (i >= argc || !game::isRamWord(args, 8u * i) || !game::isRamWord(args, 8u * i + 4u))
         {
             return false;
         }
@@ -270,7 +275,7 @@ namespace extra {
             return NULL;
         }
         const u32* p = reinterpret_cast<const u32*>(value);
-        return game::isRam(p) && game::isRam(p + 1) ? p : NULL;
+        return game::isRamWord(p, 0u) && game::isRamWord(p, 4u) ? p : NULL;
     }
 
     static bool actionGroup(const u32* args, u32 argc, u32& bit)
@@ -484,6 +489,10 @@ namespace extra {
             }
             st.hitMask = 0;
         }
+        else
+        {
+            st.catchMask = 0;
+        }
     }
 
 #pragma dont_inline reset
@@ -617,7 +626,16 @@ namespace extra {
             }
             else if (type == 0xA)
             {
+                st.catchMask |= 1u << (v & 31);
                 hitOn(st, rec, kFdCatch);
+            }
+            else if (type == 0xC)
+            {
+                st.catchMask &= ~(1u << (v & 31));
+                if (st.catchMask == 0)
+                {
+                    hitOff(st, rec, kFdCatch);
+                }
             }
             else if (type == 0xD)
             {
@@ -655,6 +673,7 @@ namespace extra {
     {
         st.t = 0.0f;
         st.hitMask = 0;
+        st.catchMask = 0;
         st.hitActive = false;
         st.hitOpen = st.catchOpen = st.bodyOpen = -1;
         st.bodyState = 0;
@@ -664,12 +683,13 @@ namespace extra {
 #pragma dont_inline reset
 
     // Past the And / Or terms that follow an If or an Else If.
-    static const u32* skipTerms(const u32* pc)
+    static const u32* skipTerms(const u32* pc, Budget& b)
     {
         u32 head;
         const u32* args;
-        while (readCmd(pc, head, args) && (head >> 16 == 0x000B || head >> 16 == 0x000C))
+        while (b.used < b.limit && readCmd(pc, head, args) && (head >> 16 == 0x000B || head >> 16 == 0x000C))
         {
+            b.used++;
             pc += 2;
         }
         return pc;
@@ -687,7 +707,7 @@ namespace extra {
         count = 0;
         if (!isSwitch)
         {
-            q = skipTerms(q);
+            q = skipTerms(q, b);
             start = q;
         }
         for (;;)
@@ -731,7 +751,7 @@ namespace extra {
                     }
                     else
                     {
-                        start = skipTerms(q + 2);
+                        start = skipTerms(q + 2, b);
                         q = start - 2;
                     }
                 }
@@ -810,6 +830,10 @@ namespace extra {
         State first = st;
         int firstHits = 0, firstBodies = 0;
         bool firstThrow = false;
+        float firstOpenTime = kNoTime;
+        u32 firstOpenGroups = 0;
+        u8 firstRateCount = 0;
+        FdRate firstRates[kFdMaxRate];
         bool same = true;
         bool windows = true;
         float latest = st.t;
@@ -846,21 +870,35 @@ namespace extra {
                     maxBranchOff = r2.lastHitOff;
                 }
             }
-            bool critical = !ended || r2.openTime >= 0.0f || r2.rateCount > 0
-                            || (r2.flags & (kFdUncertain | kFdOverflow)) != 0;
+            bool critical = !ended || (r2.flags & (kFdUncertain | kFdOverflow)) != 0;
             if (i == 0)
             {
                 first = s2;
                 firstHits = r2.hitCount;
                 firstBodies = r2.bodyCount;
                 firstThrow = r2.throwTime >= 0.0f;
+                firstOpenTime = r2.openTime;
+                firstOpenGroups = r2.openGroups;
+                firstRateCount = r2.rateCount;
+                for (u8 k = 0; k < firstRateCount; k++)
+                {
+                    firstRates[k] = r2.rate[k];
+                }
             }
-            if (critical || s2.t != first.t)
+            bool ratesMatch = r2.rateCount == firstRateCount;
+            for (u8 k = 0; ratesMatch && k < firstRateCount; k++)
+            {
+                ratesMatch = r2.rate[k].time == firstRates[k].time && r2.rate[k].value == firstRates[k].value
+                             && r2.rate[k].multiply == firstRates[k].multiply;
+            }
+            if (critical || s2.t != first.t || r2.openTime != firstOpenTime || r2.openGroups != firstOpenGroups
+                || !ratesMatch)
             {
                 same = false;
             }
-            if (s2.t != first.t || s2.hitMask != first.hitMask || s2.bodyState != first.bodyState
-                || r2.hitCount != firstHits || r2.bodyCount != firstBodies || (r2.throwTime >= 0.0f) != firstThrow)
+            if (s2.t != first.t || s2.hitMask != first.hitMask || s2.catchMask != first.catchMask
+                || s2.bodyState != first.bodyState || r2.hitCount != firstHits || r2.bodyCount != firstBodies
+                || (r2.throwTime >= 0.0f) != firstThrow)
             {
                 windows = false;
             }
@@ -1178,11 +1216,76 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    // Walks one secondary subaction thread (gfx, sfx, or other) into a scratch
+    // record and merges its timeline effects (Allow Interrupt, Frame Speed
+    // Modifier, frame jumps, subaction swaps) into `rec`. Cosmetic-only
+    // secondary threads (loops/branches with no interrupt, speed, or flow
+    // commands) are ignored so they never poison certainty.
+    static void mergeExtraSubaction(FrameRecord& rec, const u32* extraStart)
+    {
+        if (extraStart == NULL)
+        {
+            return;
+        }
+        FrameRecord aux;
+        clearRecord(aux);
+        State st;
+        clearState(st);
+        Budget b = {0, kFdMaxSubCommands};
+        walk(extraStart, NULL, 0, b, st, aux);
+        flushTerm(st, aux);
+        bool hasEffect = aux.openTime >= 0.0f || aux.rateCount > 0
+                         || (aux.flags & (kFdFlow | kFdRateVar | kFdFrameSet | kFdReclose)) != 0;
+        if (!hasEffect)
+        {
+            return;
+        }
+        if (aux.openTime >= 0.0f)
+        {
+            if (rec.openTime < 0.0f || aux.openTime < rec.openTime)
+            {
+                rec.openTime = aux.openTime;
+                rec.openGroups = aux.openGroups;
+            }
+            else if (aux.openTime == rec.openTime)
+            {
+                rec.openGroups |= aux.openGroups;
+            }
+        }
+        for (u8 i = 0; i < aux.rateCount; i++)
+        {
+            if (rec.rateCount >= kFdMaxRate)
+            {
+                rec.flags |= kFdOverflow | kFdRateVar;
+                break;
+            }
+            int pos = rec.rateCount;
+            while (pos > 0 && rec.rate[pos - 1].time > aux.rate[i].time)
+            {
+                rec.rate[pos] = rec.rate[pos - 1];
+                pos--;
+            }
+            rec.rate[pos] = aux.rate[i];
+            rec.rateCount++;
+        }
+        rec.flags |= static_cast<u16>(aux.flags & (kFdUncertain | kFdOverflow));
+        rec.commands = static_cast<u16>(rec.commands + b.used);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // The record of what the fighter is doing now.
     static void build(FrameRecord& rec, const Live& v)
     {
         clearRecord(rec);
         rec.subStart = v.subStart;
+        rec.subExtra[0] = v.subExtra[0];
+        rec.subExtra[1] = v.subExtra[1];
+        rec.subExtra[2] = v.subExtra[2];
         rec.actStart = v.actStart;
         rec.loopStart = v.loopStart;
         rec.status = static_cast<s16>(v.status);
@@ -1211,6 +1314,10 @@ namespace extra {
             flushTerm(st, rec);
         }
         rec.commands = static_cast<u16>(rec.commands + b.used);
+        for (int i = 0; i < 3; i++)
+        {
+            mergeExtraSubaction(rec, v.subExtra[i]);
+        }
         rec.rule = statusRule(v.status);
         if (rec.rule != kRuleNone)
         {
@@ -1280,6 +1387,12 @@ namespace extra {
         v.loopStart = scriptAt(loop, kInterpStart);
         v.subStart = scriptAt(sub, kInterpStart);
         v.subCurrent = scriptAt(sub, kInterpCurrent);
+        static const u32 kExtraUnits[3] = {kUnitSubactionGfx, kUnitSubactionSfx, kUnitSubactionOther};
+        for (int i = 0; i < 3; i++)
+        {
+            const void* extraInterp = interpreter(threads, kExtraUnits[i]);
+            v.subExtra[i] = extraInterp != NULL ? scriptAt(extraInterp, kInterpStart) : NULL;
+        }
         v.clock = *reinterpret_cast<const float*>(reinterpret_cast<u32>(sub) + kInterpClock);
         v.frame = m->m_motionModule->getFrame();
         v.rate = m->m_motionModule->getRate();
@@ -1359,8 +1472,22 @@ namespace extra {
         {
             return false;
         }
-        return s.rec.status == game::fighterStatus(m) && s.rec.subStart == scriptAt(sub, kInterpStart)
-               && s.rec.actStart == scriptAt(act, kInterpStart) && s.rec.loopStart == scriptAt(loop, kInterpStart);
+        if (s.rec.status != game::fighterStatus(m) || s.rec.subStart != scriptAt(sub, kInterpStart)
+            || s.rec.actStart != scriptAt(act, kInterpStart) || s.rec.loopStart != scriptAt(loop, kInterpStart))
+        {
+            return false;
+        }
+        static const u32 kExtraUnits[3] = {kUnitSubactionGfx, kUnitSubactionSfx, kUnitSubactionOther};
+        for (int i = 0; i < 3; i++)
+        {
+            const void* extraInterp = interpreter(threads, kExtraUnits[i]);
+            const u32* extraStart = extraInterp != NULL ? scriptAt(extraInterp, kInterpStart) : NULL;
+            if (s.rec.subExtra[i] != extraStart)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Walks again only if the fighter's status or one of its scripts changed.
@@ -1368,7 +1495,8 @@ namespace extra {
     {
         const FrameRecord& r = s.rec;
         if ((r.flags & kFdValid) == 0 || r.subStart != v.subStart || r.actStart != v.actStart
-            || r.loopStart != v.loopStart || r.status != v.status)
+            || r.loopStart != v.loopStart || r.status != v.status || r.subExtra[0] != v.subExtra[0]
+            || r.subExtra[1] != v.subExtra[1] || r.subExtra[2] != v.subExtra[2])
         {
             build(s.rec, v);
         }
@@ -1522,8 +1650,7 @@ namespace extra {
         ensure(s, v);
         const FrameRecord& rec = s.rec;
         int sit = v.air ? 1 : 0;
-        bool certain = (rec.flags & kFdUncertain) == 0
-                       && (rec.flags & (sit == 0 ? kFdEndCondGround : kFdEndCondAir)) == 0;
+        bool certain = (rec.flags & kFdUncertain) == 0;
         bool started = v.subCurrent != v.subStart;
         bool withEnd = rec.end[sit] == kFdEndFree && v.length > 0 && !v.looped;
         float target = rec.openTime >= 0.0f && (!started || rec.openTime > v.clock) ? rec.openTime : kNoTime;
@@ -1555,6 +1682,11 @@ namespace extra {
         if (best < 0)
         {
             return out;
+        }
+        u16 endCondFlag = sit == 0 ? kFdEndCondGround : kFdEndCondAir;
+        if ((rec.flags & endCondFlag) != 0 && (how == main::kActEnd || !withEnd))
+        {
+            certain = false;
         }
         out.frames = static_cast<s16>(frozen + best);
         out.how = how;
