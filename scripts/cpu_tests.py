@@ -5106,8 +5106,8 @@ def o_wall_tech(r):
         b = r.emu.read(cm + 0x8E, 4)
         return (b[0], b[1]), (b[2], b[3])  # (idx3 prev,cnt), (idx4 prev,cnt)
 
-    def start_recovery_then(opts, on_rec):
-        r.load("near", opts, percent=50)
+    def start_recovery_then(opts, on_rec, training=None):
+        r.load("near", opts, training=training, percent=50)
         f0 = r.g.fighter(en)
         hx, hy = f0["x"], f0["y"]
         m = {"hit1": None, "moved": False, "rec": None, "done": False}
@@ -5157,7 +5157,8 @@ def o_wall_tech(r):
         if "free2" in ex and "land2" not in ex and not b["air"] and b["status"] not in FLYING:
             ex["land2"] = k
 
-    rows1a, m1a, ex1a = start_recovery_then(on(tech=TECH["None"], recovery=RECOVERY["Game"]), hit_to_floor)
+    rows1a, m1a, ex1a = start_recovery_then(on(tech=TECH["None"], recovery=RECOVERY["Game"]), hit_to_floor,
+                                            training="Stop")
     st1a = sname(rows1a[ex1a["land2"]][CPU]["status"]) if "land2" in ex1a else None
     dt1a = (ex1a["land2"] - ex1a["hit2"]) if "land2" in ex1a and "hit2" in ex1a else None
     res.note(f"C5 floor Tech=None: rec {m1a['rec']}, ex {ex1a}, dt {dt1a}f, status {st1a}")
@@ -5184,7 +5185,8 @@ def o_wall_tech(r):
         if "free2" in ex and "impact" not in ex and b["status"] in (0x47, 0x62, 0x63):
             ex["impact"] = (k, b["status"])
 
-    rows1b, m1b, ex1b = start_recovery_then(on(tech=TECH["None"], recovery=RECOVERY["Game"]), hit_to_wall)
+    rows1b, m1b, ex1b = start_recovery_then(on(tech=TECH["None"], recovery=RECOVERY["Game"]), hit_to_wall,
+                                            training="Stop")
     imp1b = ex1b.get("impact")
     res.note(f"C5 wall Tech=None: rec {m1b['rec']}, ex {ex1b}, "
              f"statuses {statuses(rows1b[ex1b.get('free2', 0):])[:8]}")
@@ -6160,10 +6162,10 @@ def o_wall_tech_gate(r):
         r.emu.neutral(0)
         return rows, m, ex
 
-    # 1) onCliff: run Fox off FD's right edge with Tech=None so it grabs the
-    # right ledge (Cliff_Catch / Cliff_Wait), then switch to Tech=In Place on
-    # ledge -> must never spoof while hanging on ledge.
-    r.load("near", on(tech=TECH["None"], techTrap=0, recovery=RECOVERY["Game"]), percent=0)
+    # 1) onCliff: run Fox off FD's right edge with Recovery=Off so Brawl's Attack AI
+    # cannot swing an aerial before touching the ledge (Cliff_Catch / Cliff_Wait),
+    # then switch to Recovery=Game + Tech=In Place on ledge -> must never spoof.
+    r.load("near", on(tech=TECH["None"], techTrap=0, recovery=RECOVERY["Off"]), percent=0)
     put_cpu(r, en, 78.0, 0.0)
     r.drv.play(CPU, [(0, 1.0, 0.0, 40)], ai_off=True)
     cliff_ex = {"air": None, "cliff": None, "cliff_frames": 0, "trig": None}
@@ -6182,7 +6184,7 @@ def o_wall_tech_gate(r):
         if 0x73 <= b["status"] <= 0x7B:
             if cliff_ex["cliff"] is None:
                 cliff_ex["cliff"] = k
-                r.opt.set(tech=TECH["In Place"])
+                r.opt.set(tech=TECH["In Place"], recovery=RECOVERY["Game"])
             cliff_ex["cliff_frames"] += 1
             if cliff_ex["cliff_frames"] == 3:
                 cliff_ex["trig"] = read_triggers()
