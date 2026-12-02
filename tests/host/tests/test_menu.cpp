@@ -546,7 +546,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     {
         CHECK_EQ(static_cast<int>(kExpectedCats[c]), static_cast<int>(menu.categoryPages[c]));
     }
-    CHECK_EQ(3, static_cast<int>(menu.utilityCount));
+    CHECK_EQ(4, static_cast<int>(menu.utilityCount));
 
     const ui::Page& lab = ui::pages::kGeneral;
     for (int i = 0; i < lab.count; i++)
@@ -554,7 +554,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
         CHECK(!(lab.options[i].kind == ui::kKindMenu && lab.options[i].max == ui::pages::P_OSD_MENU));
         CHECK(!(lab.options[i].name != NULL && strcmp(lab.options[i].name, "OSD Menu") == 0));
     }
-    REQUIRE(lab.count == 12);
+    REQUIRE(lab.count == 13);
     CHECK(strcmp(lab.options[3].name, "P1 Load Random %") == 0);
     CHECK_EQ(static_cast<u16>(offsetof(main::Settings, recording.randomPercent[0])), lab.options[3].offset);
     CHECK(strcmp(lab.options[8].name, "Controls") == 0);
@@ -563,6 +563,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK((lab.options[9].flags & ui::kFlagTabsOnly) != 0);
     CHECK((lab.options[10].flags & ui::kFlagTabsOnly) != 0);
     CHECK((lab.options[11].flags & ui::kFlagTabsOnly) != 0);
+    CHECK((lab.options[12].flags & ui::kFlagTabsOnly) != 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
     CHECK(strcmp(ctrls.options[0].name, "Advance Button") == 0);
@@ -1124,7 +1125,7 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     CHECK(st.railFocus);
     CHECK_EQ(0, static_cast<int>(st.railCursor));
 
-    // Scroll rail down to Stage & Cast (index 6); both Right and A enter category rows.
+    // Scroll Sidebar down to Stage & Cast (index 6); Right stays on Sidebar (A/B only), A enters category rows.
     ui::MenuInput inRightRail = {0, 0, 0, 1, false, false, false, false};
     for (int i = 0; i < 6; i++)
     {
@@ -1133,8 +1134,6 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     CHECK_EQ(6, static_cast<int>(st.railCursor));
     CHECK_EQ(ui::pages::P_STAGE_CAST, ui::currentPage(st));
     CHECK(ui::menuStep(menu, st, inRightRail));
-    CHECK(!st.railFocus);
-    CHECK(ui::menuStep(menu, st, inB));
     CHECK(st.railFocus);
     CHECK(ui::menuStep(menu, st, inA));
     CHECK(!st.railFocus);
@@ -1422,22 +1421,22 @@ TEST(lab_menu, rail_hides_tabs_only_utilities_and_clamps_on_live_style_switch)
     CHECK(menuCanvasDrew("Controls"));
     CHECK(!menuCanvasDrew("Brawl Training Menu"));
 
-    // Live switch to Draft A (Tabs): all 12 rows appear including Reset / Brawl Training / Return to CSS.
+    // Live switch to Draft A (Tabs): Reset / Brawl Training / Return to Mode Select appear (Credits hidden w/o hook).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
     for (int i = 0; i < 5; i++)
     {
         ui::menuStep(menu, st, inDown);
     }
-    CHECK_EQ(11, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+    CHECK_EQ(12, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
     for (int f = 0; f < 8; f++)
     {
         host::canvas::clear();
         ui::menuDraw(menu, st);
     }
     CHECK(menuCanvasDrew("Brawl Training Menu"));
-    CHECK(menuCanvasDrew("Return to CSS"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
 
-    // Live switch back to Draft C (Rail) while row 11 is highlighted: cursor clamps cleanly to row 8.
+    // Live switch back to Sidebar while row 12 is highlighted: cursor clamps cleanly to row 8.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     ui::menuStep(menu, st, noop);
     CHECK_EQ(8, static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
@@ -1572,7 +1571,9 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
     CHECK(strcmp(extra::optionDesc(ui::pages::P_STAGE_CAST, 34),
                  "Configure Olimar pull pool, maturity, lineup, whistle, and presets.") == 0);
     CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 9),
-                 "End this session and return to the Character Select Screen.") == 0);
+                 "End this session and return to Mode Select and CSS.") == 0);
+    CHECK(strcmp(extra::optionDesc(ui::pages::P_COUNT, 10),
+                 "View project credits and open-source licenses.") == 0);
 }
 
 TEST(lab_menu, progressive_disclosure_hides_child_rows_until_parent_enabled)
@@ -3453,6 +3454,105 @@ TEST(lab_menu, menu_scope_filters_categories_rows_solo_p1_values_and_tab_widths)
 
     ui::setMenuScope(NULL);
     ui::resetLabMenuLayout();
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+static u32 s_sidebarCreditsFlag = 0u;
+static u32 sidebarMockCredits(u32 cmd, const main::MenuPad*)
+{
+    if (cmd == main::kCreditsAvailable)
+    {
+        return 1u;
+    }
+    s_sidebarCreditsFlag = cmd;
+    return 1u;
+}
+
+TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.creditsHook = sidebarMockCredits;
+    main::setExtraHooks(&hooks);
+    s_sidebarCreditsFlag = 0u;
+
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    CHECK(st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.railCursor));
+
+    // 1. Right on Sidebar does NOT enter category pane (A/B only).
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK(st.railFocus);
+
+    // 2. Discrete Up from row 0 wraps immediately to bottom-most Return to Mode Select (index 10: 7 cats + 4 utils - 1).
+    ui::MenuInput upTap = {1, 0, 0, 0, false, false, false, false, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, upTap));
+    CHECK_EQ(10, static_cast<int>(st.railCursor));
+
+    // 3. Discrete Down from bottom-most item wraps immediately back to row 0 (Lab).
+    ui::MenuInput downTap = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, downTap));
+    CHECK_EQ(0, static_cast<int>(st.railCursor));
+
+    // 4. Held Up wrap engages a 24-frame detent on Return to Mode Select; releasing clears it immediately.
+    ui::MenuInput upHold = {1, 0, 0, 0, false, false, false, false, false, false, true, false};
+    CHECK(ui::menuStep(menu, st, upHold));
+    CHECK_EQ(10, static_cast<int>(st.railCursor));
+    for (int f = 0; f < 24; f++)
+    {
+        CHECK(ui::menuStep(menu, st, upHold));
+        CHECK_EQ(10, static_cast<int>(st.railCursor));
+    }
+    // Frame 25 while still held: detent expires and steps up to Credits (index 9).
+    CHECK(ui::menuStep(menu, st, upHold));
+    CHECK_EQ(9, static_cast<int>(st.railCursor));
+
+    // Wrap again while held, then release for 1 frame -> next tap steps immediately with zero delay.
+    ui::menuReset(menu, st);
+    CHECK(ui::menuStep(menu, st, upHold));
+    CHECK_EQ(10, static_cast<int>(st.railCursor));
+    ui::MenuInput neutral = {0, 0, 0, 0, false, false, false, false, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, neutral));
+    CHECK(ui::menuStep(menu, st, upHold));
+    CHECK_EQ(9, static_cast<int>(st.railCursor));
+
+    // 5. MenuScope::hideBrawlTraining omits Brawl Training on Sidebar AND Top Tabs while keeping
+    //    Return to Mode Select bottom-most (index 9: 7 cats + Reset[7] + Credits[8] + Exit[9]).
+    ui::MenuScope bttScope;
+    memset(&bttScope, 0, sizeof(bttScope));
+    bttScope.hideBrawlTraining = true;
+    ui::setMenuScope(&bttScope);
+    ui::menuReset(menu, st);
+    CHECK(ui::menuStep(menu, st, upTap));
+    CHECK_EQ(9, static_cast<int>(st.railCursor));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Brawl Training"));
+    CHECK(menuCanvasDrew("Credits"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
+
+    // Top Tabs parity: Brawl Training Menu is hidden, Credits & Return to Mode Select remain visible.
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = ui::pages::P_GENERAL;
+    st.cursor[ui::pages::P_GENERAL] = 12;
+    CHECK(ui::menuStep(menu, st, neutral));
+    for (int f = 0; f < 8; f++)
+    {
+        host::canvas::clear();
+        ui::menuDraw(menu, st);
+    }
+    CHECK(!menuCanvasDrew("Brawl Training Menu"));
+    CHECK(menuCanvasDrew("Credits"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
+
+    ui::setMenuScope(NULL);
     main::setExtraHooks(NULL);
     storage::detach();
 }

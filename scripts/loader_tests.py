@@ -853,10 +853,10 @@ def boot_offline_vs_readonly(backend):
         if emu.u8(settings_addr + 92) != 1:
             return f"Wavedash OSD toggle did not set byte +92 to 1 (got {emu.u8(settings_addr + 92)})"
 
-        # Exit Training cleanly via Lab Menu left rail > Return to CSS (rail 9).
+        # Exit Training cleanly via Lab Menu Sidebar > Return to Mode Select (rail 10).
         emu.press(0, ["B"], frames=2, after=6)  # Individual OSDs -> OSDs
-        emu.press(0, ["B"], frames=2, after=6)  # OSDs -> left rail (at OSDs = 5)
-        for _ in range(4):
+        emu.press(0, ["B"], frames=2, after=6)  # OSDs -> Sidebar (at OSDs = 5)
+        for _ in range(5):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         emu.wait_for("Training CSS after Return to CSS",
@@ -1004,7 +1004,7 @@ def boot_offline_vs_4p(backend):
         # Return to Training CSS -> Main Menu -> Versus -> Brawl (sqVsMelee).
         emu.press(0, ["B"], frames=2, after=6)
         emu.press(0, ["B"], frames=2, after=6)
-        for _ in range(5):  # rail 4 (Display) -> rail 9 (Return to CSS)
+        for _ in range(6):  # rail 4 (Display) -> rail 10 (Return to Mode Select)
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         emu.wait_for("Training CSS after Return to CSS",

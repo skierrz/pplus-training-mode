@@ -328,15 +328,15 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     CHECK(ms.railFocus);
     CHECK_EQ(0, static_cast<int>(ms.railCursor));
 
-    // Step down 10 times: 0..6 categories, 7 Reset, 8 Brawl Training, 9 Return to CSS, 10 Credits.
+    // Step down 9 times: 0..6 categories, 7 Reset, 8 Brawl Training, 9 Credits, 10 Return to Mode Select.
     ui::MenuInput down;
     std::memset(&down, 0, sizeof(down));
     down.down = 1;
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 9; i++)
     {
         CHECK(ui::menuStep(def, ms, down));
     }
-    CHECK_EQ(10, static_cast<int>(ms.railCursor));
+    CHECK_EQ(9, static_cast<int>(ms.railCursor));
 
     // Draw menu while Credits utility is focused and verify prompt + description fit cleanly.
     gfx::setWidescreen(false);

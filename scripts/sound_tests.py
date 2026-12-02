@@ -180,9 +180,10 @@ def run(emu, s, state):
     state["step"] = "the Draft C Rail lab menu over Training's pause"
     nav.pause_training(emu)
     emu.advance(20)
-    # Opens on left category rail (Lab highlighted).
+    # Opens on Sidebar (Lab highlighted); Up wraps to Return to Mode Select, Down wraps back to Lab.
     s.expect("ui", "lab menu: Z opens it", lambda: tap(["Z"]), [OPEN])
-    s.expect("ui", "lab menu: stick up on first rail row", lambda: tap(stick=UP), [])
+    s.expect("ui", "lab menu: stick up wraps from first rail row", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: stick down wraps back to Lab", lambda: tap(stick=DOWN), [MOVE])
     s.expect("ui", "lab menu: down to Scenarios on rail", lambda: tap(stick=DOWN), [MOVE])
     s.expect("ui", "lab menu: back up to Lab on rail", lambda: tap(stick=UP), [MOVE])
     s.expect("ui", "lab menu: A enters Lab", lambda: tap(["A"]), [CONFIRM])

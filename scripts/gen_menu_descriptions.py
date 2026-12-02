@@ -15,7 +15,8 @@ if _SCRIPT_DIR not in sys.path:
 from gen_codec import check_or_write, decode_huff_lzss, encode_huff_lzss, format_u8_array
 
 DESC_TRAINING_MENU = "Switch directly to Brawl's built-in Training pause menu."
-DESC_EXIT_CSS = "End this session and return to the Character Select Screen."
+DESC_CREDITS = "View project credits and open-source licenses."
+DESC_EXIT_CSS = "End this session and return to Mode Select and CSS."
 DESC_INFINITE_SHIELD = "Off (normal), Until Hit (full until struck), or On (always full)."
 DESC_REV_ACTION = "Secondary reversal action mixed with the primary trigger option."
 DESC_REV_DELAY = "Actionable frame delay before the Slot 2 reversal fires."
@@ -36,9 +37,10 @@ TABLES = {
         "Run match gameplay at full speed or slow-motion ratios.",
         "Switch between normal match camera, zoomed, or fixed view.",
         "Toggle P+ stale-move queue tracking for attack damage.",
-        "Configure frame advance, D-pad bindings, menu button, and style.",
+        "Configure frame advance, D-pad bindings, and menu layout.",
         "Restore all Training Lab settings to default values.",
         DESC_TRAINING_MENU,
+        DESC_CREDITS,
         DESC_EXIT_CSS,
     ],
     "kScenariosDesc": [
@@ -251,7 +253,7 @@ TABLES = {
         "Bind D-Pad Left to load the quick savestate or disable it.",
         "Hold D-Pad Right (0.2s) to save a quick savestate, or Off.",
         "Allow L+R+D-Pad Down to open the P+ Code Menu in Training.",
-        "Switch live between Category Rail and Top Tabs layout.",
+        "Switch live between Sidebar and Top Tabs layout.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely.",
     ],
     "kResetDataDesc": [
@@ -509,6 +511,7 @@ TABLES = {
         "Press A twice to reset all Training Lab settings to defaults.",
         DESC_TRAINING_MENU,
         DESC_EXIT_CSS,
+        DESC_CREDITS,
     ],
 }
 

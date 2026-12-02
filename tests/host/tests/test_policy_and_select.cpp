@@ -178,8 +178,9 @@ TEST(stage6b_vs, training_mode_policy_unchanged)
 TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
 {
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 12);
-    CHECK(strcmp(gen.options[11].name, "Return to CSS") == 0);
+    REQUIRE(gen.count == 13);
+    CHECK(strcmp(gen.options[11].name, "Credits") == 0);
+    CHECK(strcmp(gen.options[12].name, "Return to Mode Select") == 0);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 5);

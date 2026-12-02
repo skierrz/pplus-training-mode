@@ -896,6 +896,8 @@ namespace lab {
         mi.nextCat = false;
         mi.resetOpt = (in.pressed & map.resetOpt) != 0;
         mi.resetPage = (in.pressed & map.resetPage) != 0;
+        mi.upHeld = up && !down;
+        mi.downHeld = down && !up;
         if (map.nextCat != 0)
         {
             if ((map.nextCat & map.fastRepeat) == 0)
@@ -1596,6 +1598,17 @@ namespace lab {
             st.startInjectedSystem = false;
             st.pausePort = port;
         }
+    }
+
+    void openCreditsModal()
+    {
+        u8 ct = s_net != NULL ? s_net->menu.controllerType : 0u;
+        main::extraCredits(main::kCreditsOpen | (static_cast<u32>(ct) << 8));
+    }
+
+    bool creditsModalAvailable()
+    {
+        return main::extraCredits(main::kCreditsAvailable) != 0u;
     }
 
     // Ends the match as Training's Finish does; what a match end must undo
