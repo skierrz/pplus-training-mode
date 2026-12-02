@@ -388,9 +388,8 @@ namespace extra {
                     {
                         float tx = net.st.targets[k].x;
                         float ty = net.st.targets[k].y;
-                        bool bonus = (net.st.targets[k].tier == 2u);
                         rushBreakTarget(net.st, k);
-                        spawnBreakVfx(net, tx, ty, bonus);
+                        spawnBreakVfx(net, tx, ty, false);
                     }
                 }
             }
@@ -414,38 +413,35 @@ namespace extra {
             WGPIPE.f = v;
         }
 
-        void drawRing3d(float cx, float cy, float cz, float rx, float ry, float sinY, gfx::Rgba col, u8 width)
+        void drawRing3d(float cx, float cy, float cz, float r, gfx::Rgba col, u8 width)
         {
             gfx::lineBegin(GX_LINESTRIP, 17, width);
             for (int i = 0; i <= 16; i++)
             {
                 float ux, uy;
                 unitPoint16(i, ux, uy);
-                vtx3d(cx + ux * rx, cy + uy * ry, cz - ux * ry * sinY, col);
+                vtx3d(cx + ux * r, cy + uy * r, cz, col);
             }
             GXEnd();
         }
 
-        void drawFilledDisc3d(float cx, float cy, float zOff, float r, float cosY, float sinY, gfx::Rgba col)
+        void drawFilledDisc3d(float cx, float cy, float zOff, float r, gfx::Rgba col)
         {
             GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 18);
-            vtx3d(cx, cy, zOff * cosY, col);
+            vtx3d(cx, cy, zOff, col);
             for (int i = 0; i <= 16; i++)
             {
                 float ux, uy;
                 unitPoint16(i, ux, uy);
-                float px = cx + ux * r * cosY + zOff * sinY;
-                float py = cy + uy * r;
-                float pz = zOff * cosY - ux * r * sinY;
-                vtx3d(px, py, pz, col);
+                vtx3d(cx + ux * r, cy + uy * r, zOff, col);
             }
             GXEnd();
         }
 
-        void drawBevelRim3d(float cx, float cy, float r, float halfD, float cosY, float sinY, bool gold)
+        void drawBevelRim3d(float cx, float cy, float r, float halfD)
         {
-            const gfx::Rgba topCol = gold ? 0xFFE658FFu : 0x465260FFu;
-            const gfx::Rgba botCol = gold ? 0x9C6800FFu : 0x121820FFu;
+            const gfx::Rgba topCol = 0x465260FFu;
+            const gfx::Rgba botCol = 0x121820FFu;
             GXBegin(GX_QUADS, GX_VTXFMT1, 64);
             for (int i = 0; i < 16; i++)
             {
@@ -453,33 +449,27 @@ namespace extra {
                 unitPoint16(i, u0x, u0y);
                 unitPoint16(i + 1, u1x, u1y);
                 gfx::Rgba c = (u0y + u1y >= 0.0f) ? topCol : botCol;
-                float fx0 = cx + u0x * r * cosY + halfD * sinY;
-                float fy0 = cy + u0y * r;
-                float fz0 = halfD * cosY - u0x * r * sinY;
-                float bx0 = cx + u0x * r * cosY - halfD * sinY;
-                float bz0 = -halfD * cosY - u0x * r * sinY;
-                float fx1 = cx + u1x * r * cosY + halfD * sinY;
-                float fy1 = cy + u1y * r;
-                float fz1 = halfD * cosY - u1x * r * sinY;
-                float bx1 = cx + u1x * r * cosY - halfD * sinY;
-                float bz1 = -halfD * cosY - u1x * r * sinY;
-                vtx3d(fx0, fy0, fz0, c);
-                vtx3d(bx0, fy0, bz0, botCol);
-                vtx3d(bx1, fy1, bz1, botCol);
-                vtx3d(fx1, fy1, fz1, c);
+                float x0 = cx + u0x * r;
+                float y0 = cy + u0y * r;
+                float x1 = cx + u1x * r;
+                float y1 = cy + u1y * r;
+                vtx3d(x0, y0, halfD, c);
+                vtx3d(x0, y0, -halfD, botCol);
+                vtx3d(x1, y1, -halfD, botCol);
+                vtx3d(x1, y1, halfD, c);
             }
             GXEnd();
         }
 
-        void drawProceduralBullseye3d(float cx, float cy, float halfD, float r, float cosY, float sinY, bool gold)
+        void drawProceduralBullseye3d(float cx, float cy, float halfD, float r)
         {
             // Fallback concentric Smash bullseye if disc texture could not be read.
             static const float kFrac[5] = {1.00f, 0.80f, 0.58f, 0.38f, 0.20f};
-            const gfx::Rgba red = gold ? 0xE83420FFu : 0xDC1C1CFFu;
-            const gfx::Rgba wht = gold ? 0xFFF4D0FFu : 0xFFFFFFFFu;
+            const gfx::Rgba red = 0xDC1C1CFFu;
+            const gfx::Rgba wht = 0xFFFFFFFFu;
             for (int k = 0; k < 5; k++)
             {
-                drawFilledDisc3d(cx, cy, halfD + 0.02f * i2f(k), r * kFrac[k], cosY, sinY, (k & 1) ? wht : red);
+                drawFilledDisc3d(cx, cy, halfD + 0.02f * i2f(k), r * kFrac[k], (k & 1) ? wht : red);
             }
         }
 
@@ -492,8 +482,7 @@ namespace extra {
             float shardR = t.radius * (0.48f - 0.16f * prog);
 
             // Expanding bright break shockwave ring.
-            drawRing3d(t.x, t.y, 0.2f, t.radius * (0.95f + prog * 1.45f), t.radius * (0.95f + prog * 1.45f), 0.0f,
-                       (t.tier == 2u ? 0xFFE86600u : 0xFFF4E000u) | alpha, 16);
+            drawRing3d(t.x, t.y, 0.2f, t.radius * (0.95f + prog * 1.45f), 0xFFF4E000u | alpha, 16);
 
             // 6 flying tumbling Smash bullseye shards (alternating crimson/white wedges).
             GXBegin(GX_TRIANGLES, GX_VTXFMT1, 18);
@@ -506,7 +495,7 @@ namespace extra {
                 float sx = t.x + dirX * spread;
                 float sy = t.y + dirY * spread + gravY;
                 float sz = (s & 1 ? 1.4f : -1.4f) * prog;
-                gfx::Rgba col = ((s & 1) == 0 ? 0xE0202000u : (t.tier == 2u ? 0xFFE86600u : 0xFFFFFF00u)) | alpha;
+                gfx::Rgba col = ((s & 1) == 0 ? 0xE0202000u : 0xFFFFFF00u) | alpha;
                 vtx3d(sx + spinC * shardR, sy + spinS * shardR, sz, col);
                 vtx3d(sx - spinS * shardR * 0.85f, sy + spinC * shardR * 0.85f, sz + 0.35f, col);
                 vtx3d(sx - spinC * shardR * 0.5f, sy - spinS * shardR * 0.65f, sz - 0.35f, 0x1A202800u | alpha);
@@ -682,9 +671,9 @@ namespace extra {
                 RushTarget& t = net.st.targets[0];
                 t.x = fx + 10.0f * flr;
                 t.y = fy + 8.5f;
-                t.radius = 5.2f;
+                t.radius = 4.8f;
                 t.active = 1;
-                t.tier = 2;
+                t.tier = 0;
                 t.animFrames = 12;
                 t.cooldown = 0;
             }
@@ -736,34 +725,20 @@ namespace extra {
         RushNet& net = *s_net;
 
         float rads[kRushActiveSlots];
-        float cosY[kRushActiveSlots];
-        float sinY[kRushActiveSlots];
         const float halfD = 0.65f;
 
-        // Pass 1: 3D beveled cylindrical rims, bonus halos, procedural fallback faces, and shatter shards.
+        // Pass 1: Static front-facing 3D target rims, fallback faces, and shatter shards.
         for (int i = 0; i < kRushActiveSlots; i++)
         {
             const RushTarget& t = net.st.targets[i];
             rads[i] = t.radius * (t.animFrames < 8 ? (0.4f + 0.075f * i2f(t.animFrames)) : 1.0f);
-            float wSin, wCos;
-            unitWave16(i2f(net.st.tickCount) * 0.0085f + i2f(i) * 0.31f, wSin, wCos);
-            // Gentle +-20 deg Y-axis sway shows 3D rim depth while keeping bullseye readable.
-            float yawSin = wSin * 0.34f;
-            float yawCos = 1.0f - 0.5f * yawSin * yawSin;
-            sinY[i] = yawSin;
-            cosY[i] = yawCos;
             if (t.active == 1)
             {
-                bool gold = (t.tier == 2u);
-                if (gold)
-                {
-                    drawRing3d(t.x, t.y, -0.25f, rads[i] * 1.18f * yawCos, rads[i] * 1.18f, yawSin, 0xFFD300A8u, 14);
-                }
-                drawFilledDisc3d(t.x, t.y, -halfD, rads[i] * 1.03f, yawCos, yawSin, gold ? 0x6E4800FFu : 0x161D26FFu);
-                drawBevelRim3d(t.x, t.y, rads[i] * 1.03f, halfD, yawCos, yawSin, gold);
+                drawFilledDisc3d(t.x, t.y, -halfD, rads[i] * 1.03f, 0x161D26FFu);
+                drawBevelRim3d(t.x, t.y, rads[i] * 1.03f, halfD);
                 if (net.targetTex == NULL)
                 {
-                    drawProceduralBullseye3d(t.x, t.y, halfD, rads[i], yawCos, yawSin, gold);
+                    drawProceduralBullseye3d(t.x, t.y, halfD, rads[i]);
                 }
             }
             else if (t.active == 2)
@@ -772,7 +747,7 @@ namespace extra {
             }
         }
 
-        // Pass 2: Real Brawl STGTARGET CMPR 128x128 bullseye mapped onto each live 3D front face.
+        // Pass 2: Real Brawl STGTARGET CMPR 128x128 bullseye mapped onto each live front face.
         if (net.targetTex != NULL)
         {
             typedef void (*GxInitTexObjFn)(GXTexObj*, void*, u16, u16, GXTexFmt, GXTexWrapMode, GXTexWrapMode, GXBool);
@@ -797,21 +772,16 @@ namespace extra {
             {
                 const RushTarget& t = net.st.targets[i];
                 if (t.active != 1) continue;
-                gfx::Rgba tint = (t.tier == 2u) ? 0xFFF6D2FFu : 0xFFFFFFFFu;
+                const gfx::Rgba tint = 0xFFFFFFFFu;
                 float r = rads[i];
-                float cY = cosY[i];
-                float sY = sinY[i];
                 GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 18);
-                vtx3dTex(t.x + halfD * sY, t.y, halfD * cY, tint, 0.5f, 0.5f);
+                vtx3dTex(t.x, t.y, halfD, tint, 0.5f, 0.5f);
                 for (int k = 0; k <= 16; k++)
                 {
                     float ux, uy;
                     unitPoint16(k, ux, uy);
-                    float px = t.x + ux * r * cY + halfD * sY;
-                    float py = t.y + uy * r;
-                    float pz = halfD * cY - ux * r * sY;
                     // Radius 0.455 samples the outer crimson ring cleanly inside the circular disc.
-                    vtx3dTex(px, py, pz, tint, 0.5f + ux * 0.455f, 0.5f - uy * 0.455f);
+                    vtx3dTex(t.x + ux * r, t.y + uy * r, halfD, tint, 0.5f + ux * 0.455f, 0.5f - uy * 0.455f);
                 }
                 GXEnd();
             }
@@ -824,9 +794,7 @@ namespace extra {
         {
             const RushTarget& t = net.st.targets[i];
             if (t.active != 1) continue;
-            gfx::Rgba rimCol = (t.tier == 2u) ? 0xFFE866FFu : 0x0B121AF0u;
-            drawRing3d(t.x + halfD * sinY[i], t.y, halfD * cosY[i] + 0.05f, rads[i] * 1.02f * cosY[i],
-                       rads[i] * 1.02f, sinY[i], rimCol, 12);
+            drawRing3d(t.x, t.y, halfD + 0.05f, rads[i] * 1.02f, 0x0B121AF0u, 12);
         }
 
         endWorld3dPass(camMgr, true);

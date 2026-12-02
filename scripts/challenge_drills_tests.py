@@ -915,7 +915,7 @@ def run_break_targets(t, aspect):
     t.check(
         shatter_captured
         and s2["breaks"] >= 2
-        and s2["score"] >= 450
+        and s2["score"] >= 300
         and s2["multiplier"] >= 2
         and s2["chainFrames"] > 0
         and s2["lastSfxOk"] == 1
