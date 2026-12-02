@@ -43,6 +43,7 @@
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
+#include "extra/tms_streamer.h"
 #include "extra/tech_sparkle.h"
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
@@ -447,6 +448,34 @@ namespace extra {
         else if (op == 12u)
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
+        }
+        else if (op == 13u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(tmsSaveSpansToSd(req->fileName, *req->hdr, req->spans, req->spanCount));
+        }
+        else if (op == 14u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(tmsInspectFileOnSd(req->fileName, *req->hdr));
+        }
+        else if (op == 15u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL || req->compat == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(
+                tmsLoadSpansFromSd(req->fileName, *req->compat, req->spans, req->spanCount, *req->hdr));
         }
         return 0u;
     }
