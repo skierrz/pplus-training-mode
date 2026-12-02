@@ -199,7 +199,14 @@ namespace extra {
         }
         if (st.out.running)
         {
-            st.out.currentElapsed = static_cast<u32>(in.frame - st.courseStartFrame);
+            if (in.frame < st.courseStartFrame || in.frame < st.gateStartFrame)
+            {
+                flowCourseResetTransient(st);
+            }
+            else
+            {
+                st.out.currentElapsed = static_cast<u32>(in.frame) - static_cast<u32>(st.courseStartFrame);
+            }
         }
 
         const u8 facing = (in.lr < 0.0f) ? 2u : 1u;
@@ -231,7 +238,10 @@ namespace extra {
                 break;
             case game::kStatusTurnRun:
                 st.sawEscapeAir = 0;
-                if (p == game::kStatusRun || (p == game::kStatusRunBrake && in.frame - st.lastRunFrame <= 4))
+                if (p == game::kStatusRun
+                    || (p == game::kStatusRunBrake && st.lastRunFrame != kChallengeNoFrame
+                        && in.frame >= st.lastRunFrame
+                        && (static_cast<u32>(in.frame) - static_cast<u32>(st.lastRunFrame)) <= 4u))
                 {
                     st.rarStage = 1;
                     st.rarRunFacing = st.prevFacing ? st.prevFacing : static_cast<u8>(3u - facing);
@@ -300,7 +310,12 @@ namespace extra {
                 st.courseStartFrame = in.frame;
                 st.gateStartFrame = in.frame;
             }
-            st.out.splitFrames[g] = math::clampU16(in.frame - st.gateStartFrame, 1);
+            u32 gateElapsed = (in.frame >= st.gateStartFrame)
+                                  ? (static_cast<u32>(in.frame) - static_cast<u32>(st.gateStartFrame))
+                                  : 0u;
+            st.out.splitFrames[g] = gateElapsed < 1u ? static_cast<u16>(1)
+                                                     : (gateElapsed > 65535u ? static_cast<u16>(65535)
+                                                                             : static_cast<u16>(gateElapsed));
             st.gateStartFrame = in.frame;
             st.gateAdvancedThisFrame = 1;
             st.rarStage = 0;
@@ -316,7 +331,10 @@ namespace extra {
             st.out.activeGate = static_cast<u8>((g + 1) & 3u);
             if (g == kFlowGateEdgeBurst)
             {
-                u32 total = static_cast<u32>(in.frame - st.courseStartFrame + 1);
+                u32 elapsed = (in.frame >= st.courseStartFrame)
+                                  ? (static_cast<u32>(in.frame) - static_cast<u32>(st.courseStartFrame))
+                                  : 0u;
+                u32 total = elapsed < 0xFFFFFFFFu ? (elapsed + 1u) : 0xFFFFFFFFu;
                 st.out.coursesCompleted++;
                 st.out.currentElapsed = total;
                 if (st.out.bestCourseFrames == 0 || total < st.out.bestCourseFrames)

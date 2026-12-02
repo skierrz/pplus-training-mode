@@ -67,9 +67,13 @@ namespace extra {
 
     inline u8 snkClampStacks(float raw)
     {
-        if (raw <= 0.0f)
+        if (!(raw > 0.0f))
         {
             return 0;
+        }
+        if (raw >= static_cast<float>(kSnkMaxCypherStacks))
+        {
+            return static_cast<u8>(kSnkMaxCypherStacks);
         }
         int v = static_cast<int>(raw + 0.5f);
         return v > kSnkMaxCypherStacks ? static_cast<u8>(kSnkMaxCypherStacks) : static_cast<u8>(v);

@@ -218,6 +218,10 @@ namespace extra {
 
     inline void psaFormatWait(u8 waitKind, float waitFrames, char* out, int outSize)
     {
+        if (out == NULL || outSize <= 0)
+        {
+            return;
+        }
         if (waitKind == kPsaWaitSync || waitKind == kPsaWaitAsync)
         {
             float w = psaClampDisplay(waitFrames, 0.0f, 99.9f);
@@ -228,6 +232,10 @@ namespace extra {
         {
             out[0] = '-';
             out[1] = '\0';
+        }
+        else
+        {
+            out[0] = '\0';
         }
     }
 
