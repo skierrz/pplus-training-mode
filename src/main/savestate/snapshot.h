@@ -27,7 +27,8 @@ namespace savestate {
         bool valid;
         u32 frame;     // the match's frame counter at the save
         u32 loopPass;  // our loop-top count at the save (for the age)
-        u32 bytes;     // match memory in the slot
+        u32 bytes;       // uncompressed match memory in the slot
+        u32 storedBytes; // compressed/padded bytes consumed inside slot buffers
         u32 segments;
         u32 capacity;
         u32 setBytesV3; // what the set without fighter free space would be
@@ -40,28 +41,62 @@ namespace savestate {
 #endif
     };
 
-    // Two slots share the buffers: the quick state (D-pad, Save State) and
-    // the recording's start state (Save Positions); capture() places them.
-    enum { kSlotQuick = 0, kSlotRecording = 1, kSlotCount = 2 };
+    // Up to 8 quick slots share the harvested MEM2 bank (up to ~13.1 MiB in 1v1
+    // with Tier-2 Fighter3/4Resource2 harvest, ~6.4 MiB in 3P) alongside the
+    // recording's start state (Save Positions) in slot 8; capture() packs
+    // variable-size compressed snapshots and compacts on demand.
+    enum {
+        kMaxQuickSlots = 8,
+        kSlotQuick = 0,
+        kSlotRecording = kMaxQuickSlots,
+        kSlotCount = kMaxQuickSlots + 1
+    };
 
-    // Takes the slot buffers if they are not held yet (only from heaps with
-    // no block in them) and copies the region set into slot `which`.
-    Result capture(int which, u32 loopPass);
+    // Takes the slot buffers if they are not held yet (mandatory primary heaps
+    // plus opportunistic Tier-1 spare heaps) and copies the region set into `which`.
+    Result capture(int which, u32 loopPass, bool allowEvict = true);
     // Checks the slot against the running match and copies it back;
     // `beforeCopy` runs once every check has passed, before memory changes.
     Result restore(int which, void (*beforeCopy)());
     void invalidate(int which);
-    // True if the last capture of the recording's state dropped the quick state.
+    // True if the last capture of the recording's state dropped any quick slot.
     bool droppedOther();
+    // Bitmask (bits 0..kMaxQuickSlots-1) of quick slots evicted on the last capture.
+    u8 droppedQuickMask();
     // Frees the slot buffers (match end, or the fighters' heaps are needed).
     void release();
     bool holdingBuffers();
+    // True if any held chunk lives in Fighter3Resource or Fighter3Resource2
+    // (must release when raising CPUs 1 -> 2 before Fighter 3 loads).
+    bool holdingFighter3Chunks();
 
     const SlotInfo& slotInfo(int which);
+    // Live or read-only probed MEM2 bank metrics for dynamic quick-slot clamping.
+    u32 bankCapacityBytes();
+    u32 probeEligibleBankBytes();
+    u32 dataBaselineBytes();
+    u32 maxObservedSlotBytes();
+
+    inline int computeSlotCount(u32 totalBankBytes, u32 baseBytes, u32 maxObservedBytes)
+    {
+        enum { kDefaultEstBytes = 2621440u }; // 2.50 MiB conservative estimate
+        if (totalBankBytes < kDefaultEstBytes)
+        {
+            return 0;
+        }
+        u32 usable = totalBankBytes > baseBytes ? (totalBankBytes - baseBytes) : 0u;
+        u32 est = maxObservedBytes > kDefaultEstBytes ? maxObservedBytes : kDefaultEstBytes;
+        int n = static_cast<int>(usable / est);
+        if (n > kMaxQuickSlots)
+        {
+            n = kMaxQuickSlots;
+        }
+        return n < 0 ? 0 : n;
+    }
 
     // Buffers of ours inside heaps of the set (e.g. recorded inputs): never
     // copied, so a load leaves them as they are. Slot 0 is setOwnExclusion().
-    enum { kMaxOwnExclusions = 4 };
+    enum { kMaxOwnExclusions = 8 };
     void setOwnExclusion(u32 addr, u32 len);
     void setOwnExclusionAt(u32 index, u32 addr, u32 len);
     const char* resultText(Result r);

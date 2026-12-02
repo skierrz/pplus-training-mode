@@ -78,7 +78,7 @@ namespace menu {
         float rowTop = g.rowBaseTop + d.dy;
         float hlL = g.hlLeft43 + d.sxOff;
         float hlR = g.hlRight43 + d.sxOff;
-        float targetScrollY = static_cast<float>(d.scroll) * g.rowPitch;
+        float targetScrollY = i2f(d.scroll) * g.rowPitch;
         float scrollY = modalAnimScroll(*d.anim, targetScrollY);
         bool scrolling = (scrollY < targetScrollY - 0.25f || scrollY > targetScrollY + 0.25f);
         float drawScrollY = scrolling ? scrollY : targetScrollY;
@@ -98,13 +98,13 @@ namespace menu {
         float rowOffPx[kMaxDraw];
         float slidePx = d.slide43 != 0.0f ? w(d.slide43) : 0.0f;
         float selOff43 = d.slide43;
-        float openElapsed = d.openTick > 0 ? static_cast<float>(9 - d.openTick) : 9.0f;
+        float openElapsed = d.openTick > 0 ? i2f(9 - d.openTick) : 9.0f;
         for (int idx = drawStart; idx < drawEnd; idx++)
         {
             int local = idx - drawStart;
             if (d.openTick > 0)
             {
-                float staggerT = easeOutCubic((openElapsed - static_cast<float>(local) * 0.45f) / 4.5f);
+                float staggerT = easeOutCubic((openElapsed - i2f(local) * 0.45f) / 4.5f);
                 rowOff43[local] = d.slide43 - (1.0f - staggerT) * 10.0f;
                 rowOffPx[local] = w(rowOff43[local]);
             }
@@ -124,7 +124,7 @@ namespace menu {
         float barY = 0.0f;
         if (hasBar)
         {
-            float targetY = g.rowBaseTop + static_cast<float>(d.cursor - d.scroll) * g.rowPitch;
+            float targetY = g.rowBaseTop + i2f(d.cursor - d.scroll) * g.rowPitch;
             float animY = modalAnimCursor(*d.anim, targetY);
             barGliding = (animY < targetY - 0.25f || animY > targetY + 0.25f);
             barY = (barGliding ? animY : snapPx(targetY)) + d.dy;
@@ -144,7 +144,7 @@ namespace menu {
         }
         if (listVisible && d.count > 0)
         {
-            const float lastRowTop = rowTop + static_cast<float>(g.visibleRows - 1) * g.rowPitch;
+            const float lastRowTop = rowTop + i2f(g.visibleRows - 1) * g.rowPitch;
             bool lensPass = hasBar && (barGliding || scrolling);
             // During active scrolling, split unselected slate bars + Pass-1 labels into
             // strict sub-bands above and below [barY, barY + rowH] so 24-degree slanted

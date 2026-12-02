@@ -454,13 +454,26 @@ TEST(loader, failure_paths_free_both_buffers_without_leaks)
     s_placements[0].onlyIfEmpty = false;
     s_placementCount = 1;
 
-    // 1. Temp heap too small for file size.
+    // 1a. Both MenuInstance and PokemonResource temp heaps too small.
     resetLoader(img);
     host::fakes::setHeapRoom(Heaps::MenuInstance, kRelSize - 1);
+    host::fakes::setHeapRoom(Heaps::PokemonResource, kRelSize - 1);
     loader::onSceneStart();
     CHECK_EQ(0, s_trace.linkCalls);
     CHECK_LOG("temp needs");
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::PokemonResource));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
+
+    // 1b. P+EX fallback: MenuInstance shrunk below image size, PokemonResource fits.
+    resetLoader(img);
+    host::fakes::setHeapRoom(Heaps::MenuInstance, kRelSize - 1);
+    host::fakes::setHeapRoom(Heaps::PokemonResource, kRelSize * 4);
+    loader::onSceneStart();
+    CHECK_EQ(1, s_trace.linkCalls);
+    CHECK_LOG("temp fallback PokemonResource");
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::PokemonResource));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
 
     // 2. Checksum mismatch on SD card after boot: temp freed, block never allocated.

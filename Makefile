@@ -150,9 +150,10 @@ MAIN_BUDGET ?= 292832
 # select into OverlayMenu (293,728 bytes free on CSS; match is not loaded).
 MENU_BUDGET ?= 98304
 # The extra module (its block, as above), loaded next to the main module
-# into AssistFigureResource (MEM2, 419,424 bytes usable when empty; 409 KiB
-# budget leaves 608 B margin).
-EXTRA_BUDGET ?= 418816
+# into PokemonResource (MEM2, 1,024 KiB; 480 KiB budget leaves ample room for
+# P+EX temp-heap fallback and sqReplay preloaded Pokemon, while AssistFigureResource
+# stays free for Assist Trophies).
+EXTRA_BUDGET ?= 491520
 # Peak unpacked module file size during OSLinkFixed (MenuInstance holds
 # 0x79A60 = 498,272 B free at scMelee start; 484 KiB budget leaves margin).
 TEMP_BUDGET ?= 495616
@@ -174,7 +175,10 @@ STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
                    src/main/record/hud.cpp src/main/ui/match_hud.cpp \
-                   src/main/game/code_menu.cpp src/main/game/overlays.cpp
+                   src/main/game/code_menu.cpp src/main/game/overlays.cpp \
+                   src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
+                   src/main/game/training_damage.cpp src/main/game/training_controller.cpp \
+                   src/main/game/replay_takeover.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) $(SHARED_SRCS)
 # The menu module draws with the main module's 2D helpers and reads the SD
@@ -221,7 +225,7 @@ INCLUDES := -Isrc -Ibuild/gen -I- \
 
 CFLAGS   := -msgstyle gcc -Cpp_exceptions off -proc gekko -nostdinc \
             -opt level=4,space,peephole,nostrength \
-            -inline auto -fp hard -enum int -sdata 0 -sdata2 0 -func_align 4
+            -inline auto -fp hard -enum int -sdata 0 -sdata2 0 -func_align 4 -use_lmw_stmw on
 CXXFLAGS := -lang=c++ $(CFLAGS) -DTM_STUB_MODULE_ID=$(STUB_ID)
 ifeq ($(STAGE4C),1)
 CXXFLAGS += -DTM_STAGE4C=1

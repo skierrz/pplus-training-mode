@@ -539,6 +539,7 @@ namespace layout {
                 }
             }
         }
+#ifndef TM_MODULE_EXTRA
         if (hasCompass)
         {
             Box comp = diCompassBox(band, viewerSlots, wide);
@@ -547,7 +548,9 @@ namespace layout {
                 y0 = comp.y1 + kViewerGap;
             }
         }
-        else if (viewerSlots == 0)
+        else
+#endif
+        if (viewerSlots == 0)
         {
             Box probe = {x0, kViewerTop, x1, kViewerTop + 1.0f};
             if (meetsX(probe, band) && band.y1 > kViewerTop)
@@ -630,6 +633,7 @@ namespace layout {
                 bottom = vb.y1;
             }
         }
+#ifndef TM_MODULE_EXTRA
         if (hasCompass && !trainingSidebar)
         {
             Box comp = diCompassBox(band, viewerSlots, wide);
@@ -638,6 +642,7 @@ namespace layout {
                 bottom = comp.y1;
             }
         }
+#endif
         if (hasAdaptive)
         {
             Box adap = adaptiveHudBox(band, viewerSlots, hasCompass, false, wide, 0.0f, trainingSidebar);

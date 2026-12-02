@@ -2,9 +2,9 @@
 
 #include <types.h>
 
-// Recorded inputs: 6 slots per side (HMN, CPU), up to 3600 frames each,
+// Recorded inputs: 12 slots per side (HMN, CPU), up to 3600 frames each,
 // indexed by the game step since the positions were restored. One block for
-// all twelve and the run log (runLog below), allocated when the match starts
+// all twenty-four and the run log (runLog below), allocated when the match starts
 // in a heap that is empty then and freed when the match module detaches.
 //
 // A frame is what the fighter acts on at the end of its controller update:
@@ -21,7 +21,7 @@ namespace tm {
 namespace record {
     enum {
         kSides = 2,
-        kSlotCount = 6,
+        kSlotCount = 12,
         kMaxFrames = 3600,
         kPaletteSize = 256,
         kNoFrame = 0xFFFF

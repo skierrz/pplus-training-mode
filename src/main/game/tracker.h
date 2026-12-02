@@ -54,8 +54,9 @@ namespace game {
     // How a hit's attacker was found.
     enum HitAttribution {
         kByNobody = 0,
-        kByInflict = 1,    // its attack connected that frame
-        kByElimination = 2 // the defender's only opponent
+        kByInflict = 1,     // its attack connected that frame
+        kByElimination = 2, // the defender's only opponent
+        kByDamageInfo = 3   // Brawl soDamageModule direct/indirect attacker info
     };
 
     struct HitRecord {

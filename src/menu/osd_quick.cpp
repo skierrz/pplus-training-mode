@@ -798,10 +798,10 @@ namespace osdQuick {
         Settings* live = liveSettings();
         if (live != NULL)
         {
-            s_data.general = live->general;
-            s_data.display = live->display;
-            s_data.osd = live->osd;
-            s_osdPresets = live->osdPresets;
+            memcpy(&s_data.general, &live->general, sizeof(s_data.general));
+            memcpy(&s_data.display, &live->display, sizeof(s_data.display));
+            memcpy(&s_data.osd, &live->osd, sizeof(s_data.osd));
+            memcpy(&s_osdPresets, &live->osdPresets, sizeof(s_osdPresets));
             s_data.techTrackerOsd = live->cpu.options.techTrackerOsd != 0 ? 1 : 0;
         }
         clampRows(kMainRows, kMainCount);
@@ -813,9 +813,9 @@ namespace osdQuick {
         Settings* live = liveSettings();
         if (live != NULL)
         {
-            live->general = s_data.general;
-            live->display = s_data.display;
-            live->osd = s_data.osd;
+            memcpy(&live->general, &s_data.general, sizeof(live->general));
+            memcpy(&live->display, &s_data.display, sizeof(live->display));
+            memcpy(&live->osd, &s_data.osd, sizeof(live->osd));
             live->cpu.options.techTrackerOsd = s_data.techTrackerOsd ? 1 : 0;
         }
     }
@@ -895,27 +895,34 @@ namespace osdQuick {
         return true;
     }
 
-    static u8 readRowValue(const QuickRow& r)
+    static u8* rowValuePtr(const QuickRow& r)
     {
         switch (r.source)
         {
-        case kSrcOsd: return reinterpret_cast<const u8*>(&s_data.osd)[r.offset];
-        case kSrcDisplay: return reinterpret_cast<const u8*>(&s_data.display)[r.offset];
-        case kSrcGeneral: return reinterpret_cast<const u8*>(&s_data.general)[r.offset];
-        case kSrcTechOsd: return s_data.techTrackerOsd ? 1 : 0;
-        default: return 0;
+        case kSrcOsd: return reinterpret_cast<u8*>(&s_data.osd) + r.offset;
+        case kSrcDisplay: return reinterpret_cast<u8*>(&s_data.display) + r.offset;
+        case kSrcGeneral: return reinterpret_cast<u8*>(&s_data.general) + r.offset;
+        case kSrcTechOsd: return reinterpret_cast<u8*>(&s_data.techTrackerOsd);
+        default: return NULL;
         }
+    }
+
+    static u8 readRowValue(const QuickRow& r)
+    {
+        u8* p = rowValuePtr(r);
+        if (p == NULL)
+        {
+            return 0;
+        }
+        return r.source == kSrcTechOsd ? (*p ? 1 : 0) : *p;
     }
 
     static void writeRowValue(const QuickRow& r, u8 v)
     {
-        switch (r.source)
+        u8* p = rowValuePtr(r);
+        if (p != NULL)
         {
-        case kSrcOsd: reinterpret_cast<u8*>(&s_data.osd)[r.offset] = v; break;
-        case kSrcDisplay: reinterpret_cast<u8*>(&s_data.display)[r.offset] = v; break;
-        case kSrcGeneral: reinterpret_cast<u8*>(&s_data.general)[r.offset] = v; break;
-        case kSrcTechOsd: s_data.techTrackerOsd = v ? 1 : 0; break;
-        default: break;
+            *p = r.source == kSrcTechOsd ? (v ? 1 : 0) : v;
         }
     }
 
@@ -1168,7 +1175,6 @@ namespace osdQuick {
         ui::style::modalAnimOpen(s_anim);
         s_slideTick = s_slideMax = 0;
         s_slideDir = 0;
-        gfx::forgetWidths();
         TM_LOG("osdquick: opened for port %d\n", port + 1);
     }
 
@@ -1182,8 +1188,7 @@ namespace osdQuick {
         if (s_type != controllerType)
         {
             s_type = controllerType;
-            gfx::forgetWidths();
-        }
+            }
     }
 
     void step(int, const Input& in)
@@ -1233,8 +1238,7 @@ namespace osdQuick {
                 s_anim.hasCursor = 0;
                 s_anim.hasScroll = 0;
                 startSlide(7, 1);
-                gfx::forgetWidths();
-                sound(game::kSoundConfirm);
+                        sound(game::kSoundConfirm);
                 return;
             }
             if (curRow.kind == kKindAction)
@@ -1272,8 +1276,7 @@ namespace osdQuick {
                 s_anim.hasCursor = 0;
                 s_anim.hasScroll = 0;
                 startSlide(5, -1);
-                gfx::forgetWidths();
-                sound(game::kSoundBack);
+                        sound(game::kSoundBack);
                 return;
             }
             flushChanges();

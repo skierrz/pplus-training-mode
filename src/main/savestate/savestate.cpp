@@ -24,6 +24,7 @@
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/pad_inmatch.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -107,6 +108,7 @@ namespace savestate {
     static int s_menuRequest = kNone;
     static int s_recRequest = kNone;
     static bool s_recFeedback = false;
+    static bool s_recAllowEvict = true;
     static int s_feedback = kQuiet; // of the save or load running now
     static Listener s_listener = NULL;
     static u32 s_saves = 0;
@@ -114,13 +116,34 @@ namespace savestate {
     static u32 s_refusals = 0;
     static u32 s_random = 1;
     // Match-start auto-save: retried until taken or permanently refused;
-    // s_autoHeld while the quick slot holds it so it can be dropped silently.
+    // s_autoHeld while slot 0 holds it so it can be dropped silently.
     static bool s_autoDone = false;
     static bool s_autoHeld = false;
-    static bool s_quickSaved = false; // true after an explicit quick save (not match-start auto-save)
-    static bool s_modeBlocked = false; // true while a curated mode disables quick savestates
-    static bool s_flash = false; // a save's flash is on
-    static u32 s_flashLoop = 0;  // s_loop of the pass that saved
+    static int s_selectedSlot = kSlotQuick;
+    static bool s_slotManual[kMaxQuickSlots]; // true after an explicit quick save in that slot
+    static bool s_modeBlocked = false;        // true while a curated mode disables quick savestates
+    static bool s_flash = false;              // a save's flash is on
+    static u32 s_flashLoop = 0;               // s_loop of the pass that saved
+
+    static void clearManualFlags()
+    {
+        for (int i = 0; i < kMaxQuickSlots; i++)
+        {
+            s_slotManual[i] = false;
+        }
+    }
+
+    static bool anyManualQuick()
+    {
+        for (int i = 0; i < kMaxQuickSlots; i++)
+        {
+            if (s_slotManual[i] && slotInfo(i).valid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     static void updateStateText();
 
@@ -255,6 +278,22 @@ namespace savestate {
         return false;
     }
 
+    static bool soundThreadBusy()
+    {
+#ifdef __MWERKS__
+        typedef u32 (*SndIdleFn)(void*);
+        static const SndIdleFn kSndThreadIdle = reinterpret_cast<SndIdleFn>(0x80073D00);
+        void* sys = *reinterpret_cast<void* const*>(0x805A01D0);
+        if (!game::isRam(sys) || !game::isRam(reinterpret_cast<void*>(game::wordAt(sys, 0xB98))))
+        {
+            return false;
+        }
+        return kSndThreadIdle(sys) == 0u;
+#else
+        return false;
+#endif
+    }
+
     // NULL if a save or load may run now, else why not.
     static const char* blocked(const game::MatchState& m)
     {
@@ -266,7 +305,8 @@ namespace savestate {
         {
             return "savestates disabled in mode";
         }
-        if (!m.running || !m.training || m.paused)
+        bool replayOn = game::replayActive();
+        if (!m.running || (!m.training && !replayOn) || m.paused)
         {
             return "not in a running Training match";
         }
@@ -275,15 +315,17 @@ namespace savestate {
             return "busy";
         }
         ftManager* manager = g_ftManager;
-        if (!game::isRam(manager) || manager->getEntryCount() != 2 || trainingCpus() != 1)
+        int entries = game::isRam(manager) ? static_cast<int>(manager->getEntryCount()) : 0;
+        int cpus = replayOn ? (entries - 1) : trainingCpus();
+        if (!game::isRam(manager) || (entries != 2 && entries != 3) || (!replayOn && (cpus < 1 || cpus > 2 || cpus + 1 != entries)))
         {
-            return "needs exactly 2 fighters";
+            return "needs 2 or 3 fighters";
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        if (n != 2)
+        if (n != entries)
         {
-            return "needs exactly 2 fighters";
+            return "needs 2 or 3 fighters";
         }
         for (int i = 0; i < n; i++)
         {
@@ -292,7 +334,7 @@ namespace savestate {
                 return "transformation or Final Smash";
             }
         }
-        if (loadingFiles())
+        if (loadingFiles() || soundThreadBusy())
         {
             return "files loading";
         }
@@ -386,17 +428,19 @@ namespace savestate {
         }
     }
 
-    static void doSave(int slot)
+    static void doSave(int slot, bool direct = false)
     {
+        bool isRec = (slot == kSlotRecording);
         lab::savestateCopying();
         game::trackerSuspend();
-        Result r = capture(slot, s_loop);
+        bool allowEvict = !isRec || s_recAllowEvict;
+        Result r = capture(slot, s_loop, allowEvict);
         game::trackerResume(false);
         if (r != kOk)
         {
             s_refusals++;
-            TM_LOG("savestate: %ssave refused: %s\n", slot == kSlotQuick ? "" : "recording state ", resultText(r));
-            if (slot == kSlotQuick && !s_autoHeld)
+            TM_LOG("savestate: %ssave refused: %s\n", isRec ? "recording state " : "", resultText(r));
+            if (!direct && !isRec && !(slot == kSlotQuick && s_autoHeld))
             {
                 sound(game::kSoundError);
                 saveFailed(r);
@@ -405,9 +449,14 @@ namespace savestate {
             return;
         }
         s_saves++;
-        if (slot == kSlotQuick && !s_autoHeld)
+        if (!direct && !isRec && slot >= 0 && slot < kMaxQuickSlots && !(slot == kSlotQuick && s_autoHeld))
         {
-            s_quickSaved = true;
+            s_slotManual[slot] = true;
+        }
+        int availSlots = slotCount();
+        if (availSlots > 0 && s_selectedSlot >= availSlots)
+        {
+            s_selectedSlot = kSlotQuick;
         }
         cpu::driverSaved(slot);
         cpu::optionsSaved(slot);
@@ -415,25 +464,41 @@ namespace savestate {
         const SlotInfo& info = slotInfo(slot);
 #ifdef TM_PERF
         TM_LOG("savestate: %ssaved frame %u: %u bytes in %u segments (without fighter free space %u), slot %u, "
-               "copy %.2f ms, maxIrqOff %.3f ms (%u ticks)%s\n",
-               slot == kSlotQuick ? "" : "recording state ", info.frame, info.bytes, info.segments, info.setBytesV3,
+               "copy %.2f ms, maxIrqOff %.3f ms (%u ticks), stored %u B%s\n",
+               isRec ? "recording state " : "", info.frame, info.bytes, info.segments, info.setBytesV3,
                info.capacity, ms(info.saveTicks), ms(info.saveMaxIrqOffTicks), info.saveMaxIrqOffTicks,
-               droppedOther() ? "; quick state dropped for room" : "");
+               info.storedBytes, droppedOther() ? "; quick state dropped for room" : "");
 #else
         TM_LOG("savestate: %ssaved frame %u: %u bytes in %u segments (without fighter free space %u), slot %u, "
-               "copy %.2f ms%s\n",
-               slot == kSlotQuick ? "" : "recording state ", info.frame, info.bytes, info.segments, info.setBytesV3,
-               info.capacity, ms(info.saveTicks), droppedOther() ? "; quick state dropped for room" : "");
+               "copy %.2f ms, stored %u B%s\n",
+               isRec ? "recording state " : "", info.frame, info.bytes, info.segments, info.setBytesV3,
+               info.capacity, ms(info.saveTicks), info.storedBytes,
+               droppedOther() ? "; quick state dropped for room" : "");
 #endif
         savedFeedback();
-        if (slot != kSlotQuick && droppedOther())
+        if (isRec && droppedOther())
         {
-            if (!s_autoHeld)
+            u8 dm = droppedQuickMask();
+            bool droppedManual = false;
+            for (int s = 0; s < kMaxQuickSlots; s++)
+            {
+                if ((dm & (1u << s)) != 0u)
+                {
+                    if (s_slotManual[s])
+                    {
+                        droppedManual = true;
+                    }
+                    s_slotManual[s] = false;
+                    if (s == kSlotQuick)
+                    {
+                        s_autoHeld = false;
+                    }
+                }
+            }
+            if (droppedManual)
             {
                 refusal("State cleared:\nno room beside\nthe recording");
             }
-            s_autoHeld = false;
-            s_quickSaved = false;
         }
         tell(slot, kEventSaved, false, NULL);
     }
@@ -470,8 +535,9 @@ namespace savestate {
         }
     }
 
-    static void doLoad(int slot)
+    static void doLoad(int slot, bool direct = false)
     {
+        bool isRec = (slot == kSlotRecording);
         lab::savestateCopying();
         game::trackerSuspend();
         Result r = restore(slot, beforeLoadCopy);
@@ -479,8 +545,8 @@ namespace savestate {
         if (r != kOk)
         {
             s_refusals++;
-            TM_LOG("savestate: %sload refused: %s\n", slot == kSlotQuick ? "" : "recording state ", resultText(r));
-            if (slot == kSlotQuick)
+            TM_LOG("savestate: %sload refused: %s\n", isRec ? "recording state " : "", resultText(r));
+            if (!direct && !isRec)
             {
                 sound(game::kSoundError);
                 loadFailed(r);
@@ -492,16 +558,19 @@ namespace savestate {
         cpu::driverLoaded(slot);
         cpu::optionsLoaded(slot);
         lab::savestateLoaded();
-        addRandomPercent();
+        if (!direct)
+        {
+            addRandomPercent();
+        }
         traceTop('L');
         const SlotInfo& info = slotInfo(slot);
 #ifdef TM_PERF
         TM_LOG("savestate: %sloaded frame %u (load %u): copy %.2f ms, checksum %.2f ms, maxIrqOff %.3f ms (%u ticks)\n",
-               slot == kSlotQuick ? "" : "recording state ", info.frame, s_loads, ms(info.loadTicks),
+               isRec ? "recording state " : "", info.frame, s_loads, ms(info.loadTicks),
                ms(info.checkTicks), ms(info.loadMaxIrqOffTicks), info.loadMaxIrqOffTicks);
 #else
         TM_LOG("savestate: %sloaded frame %u (load %u): copy %.2f ms, checksum %.2f ms\n",
-               slot == kSlotQuick ? "" : "recording state ", info.frame, s_loads, ms(info.loadTicks),
+               isRec ? "recording state " : "", info.frame, s_loads, ms(info.loadTicks),
                ms(info.checkTicks));
 #endif
         if (s_feedback != kQuiet)
@@ -520,6 +589,7 @@ namespace savestate {
 
     static void run(int request, const game::MatchState& m, int slot, int feedback)
     {
+        bool isRec = (slot == kSlotRecording);
         s_feedback = feedback;
         const char* why = blocked(m);
         if (why == NULL && request == kLoad && !slotInfo(slot).valid)
@@ -529,14 +599,14 @@ namespace savestate {
         if (why != NULL)
         {
             s_refusals++;
-            TM_LOG("savestate: %s%s refused: %s\n", slot == kSlotQuick ? "" : "recording state ",
+            TM_LOG("savestate: %s%s refused: %s\n", isRec ? "recording state " : "",
                    request == kSave ? "save" : "load", why);
-            if (slot == kSlotQuick)
+            if (!isRec)
             {
                 sound(game::kSoundError);
-                if (game::sameString(why, "needs exactly 2 fighters"))
+                if (game::sameString(why, "needs 2 or 3 fighters"))
                 {
-                    refusal(request == kSave ? "Cannot save:\nneeds two fighters" : "Cannot load:\nneeds two fighters");
+                    refusal(request == kSave ? "Cannot save:\nneeds 2-3 fighters" : "Cannot load:\nneeds 2-3 fighters");
                 }
                 else if (game::sameString(why, "transformation or Final Smash"))
                 {
@@ -565,7 +635,7 @@ namespace savestate {
             doLoad(slot);
         }
         // Lock the D-pad out for kLockout frames after a save (not after a load).
-        if (slot == kSlotQuick && request == kSave)
+        if (!isRec && request == kSave)
         {
             s_lockout = kLockout;
         }
@@ -573,11 +643,16 @@ namespace savestate {
 
     static void run(int request, const game::MatchState& m, int feedback)
     {
-        if (request == kSave)
+        int slot = s_selectedSlot;
+        if (slot < 0 || slot >= kMaxQuickSlots)
+        {
+            slot = kSlotQuick;
+        }
+        if (request == kSave && slot == kSlotQuick)
         {
             s_autoHeld = false;
         }
-        run(request, m, kSlotQuick, feedback);
+        run(request, m, slot, feedback);
     }
 
     // Take a silent initial state on the first live frame so D-pad Left works
@@ -664,20 +739,33 @@ namespace savestate {
 
     // The slot lives in the heaps a third and fourth fighter load into, and
     // Training adds them right after its pause closes with No. of CPUs raised.
+    // Release Fighter3Resource/Fighter3Resource2 when raising 1 -> 2 CPUs so
+    // Fighter 3 loads cleanly (then 3P savestates can re-take Fighter4Resource
+    // + Fighter4Resource2); always release everything when raising to 3 CPUs (4P).
     static void giveUpForMoreFighters(const game::MatchState& m)
     {
-        if (holdingBuffers() && m.running && trainingCpus() > 1)
+        if (!holdingBuffers() || !m.running)
+        {
+            return;
+        }
+        int cpus = m.training ? trainingCpus() : 0;
+        u32 entries = game::isRam(g_ftManager) ? g_ftManager->getEntryCount() : 0u;
+        bool need4pRelease = (m.training && cpus > 2) || entries > 3u;
+        bool need3pRelease = holdingFighter3Chunks() && ((m.training && cpus > 1) || entries > 2u);
+        if (need4pRelease || need3pRelease)
         {
             // read before release() clears it
             bool hadRecording = recordingStateValid();
+            bool hadManual = anyManualQuick();
             release();
             TM_LOG("savestate: No. of CPUs raised: state cleared\n");
-            if (!s_autoHeld || hadRecording)
+            if (hadManual || hadRecording)
             {
                 refusal("State cleared:\ntoo many CPUs");
             }
             s_autoHeld = false;
-            s_quickSaved = false;
+            clearManualFlags();
+            s_selectedSlot = kSlotQuick;
         }
     }
 
@@ -728,7 +816,7 @@ namespace savestate {
         }
         g_probe.request = kNone;
 #endif
-        bool live = m.running && m.training && !m.paused;
+        bool live = m.running && (m.training || game::replayActive()) && !m.paused;
         if (live)
         {
             bool olimarDpad = extra::olimarDpadMode(settings().fighterMechanics) != main::kOlimarDpadOff
@@ -759,7 +847,7 @@ namespace savestate {
                 runRecording(m);
                 stalled = true;
             }
-            if (!s_modeBlocked && !s_autoDone && request == kNone && s_menuRequest == kNone)
+            if (m.training && !s_modeBlocked && !s_autoDone && request == kNone && s_menuRequest == kNone)
             {
                 autoSave(m);
                 stalled |= s_autoDone;
@@ -811,7 +899,7 @@ namespace savestate {
             return;
         }
         game::MatchState m = game::matchState();
-        if (m.running && m.training && !m.paused)
+        if (m.running && (m.training || game::replayActive()) && !m.paused)
         {
             hide(pads, boundBits(), m);
         }
@@ -857,7 +945,7 @@ namespace savestate {
             return;
         }
         game::MatchState m = game::matchState();
-        if (!m.running || !m.training || m.paused)
+        if (!m.running || (!m.training && !game::replayActive()) || m.paused)
         {
             return;
         }
@@ -875,6 +963,7 @@ namespace savestate {
         }
     }
 
+#pragma force_active on
     void requestSave()
     {
         if (!s_modeBlocked)
@@ -883,7 +972,41 @@ namespace savestate {
         }
     }
 
-#pragma force_active on
+    bool captureDirect(int slot)
+    {
+        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy())
+        {
+            return false;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (transformed(refs[i]))
+            {
+                return false;
+            }
+        }
+        u32 prevSaves = s_saves;
+        s_feedback = kQuiet;
+        doSave(slot, true);
+        forgetStall();
+        return s_saves != prevSaves && slotInfo(slot).valid;
+    }
+
+    bool restoreDirect(int slot)
+    {
+        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy() || !slotInfo(slot).valid)
+        {
+            return false;
+        }
+        u32 prevLoads = s_loads;
+        s_feedback = kQuiet;
+        doLoad(slot, true);
+        forgetStall();
+        return s_loads != prevLoads;
+    }
+
     void requestLoad()
     {
         if (!s_modeBlocked)
@@ -894,7 +1017,35 @@ namespace savestate {
 
     bool hasQuickState()
     {
-        return s_quickSaved && slotInfo(kSlotQuick).valid;
+        return slotHasState(s_selectedSlot);
+    }
+
+    int slotCount()
+    {
+        u32 bankCap = holdingBuffers() ? bankCapacityBytes() : probeEligibleBankBytes();
+        return computeSlotCount(bankCap, dataBaselineBytes(), maxObservedSlotBytes());
+    }
+
+    int selectedSlot()
+    {
+        return s_selectedSlot;
+    }
+
+    bool selectSlot(int slot)
+    {
+        int count = slotCount();
+        if (slot < 0 || slot >= count)
+        {
+            return false;
+        }
+        s_selectedSlot = slot;
+        updateStateText();
+        return true;
+    }
+
+    bool slotHasState(int slot)
+    {
+        return slot >= 0 && slot < kMaxQuickSlots && s_slotManual[slot] && slotInfo(slot).valid;
     }
 
     void setModeBlocked(bool blocked)
@@ -919,10 +1070,11 @@ namespace savestate {
         s_listener = listener;
     }
 
-    void requestRecordingSave(bool feedback)
+    void requestRecordingSave(bool feedback, bool allowEvict)
     {
         s_recRequest = kSave;
         s_recFeedback = feedback;
+        s_recAllowEvict = allowEvict;
     }
 
     void requestRecordingLoad(bool feedback)
@@ -947,7 +1099,8 @@ namespace savestate {
         release();
         s_autoDone = false;
         s_autoHeld = false;
-        s_quickSaved = false;
+        s_selectedSlot = kSlotQuick;
+        clearManualFlags();
         s_menuRequest = kNone;
         s_recRequest = kNone;
         s_lockout = 0;
@@ -963,7 +1116,7 @@ namespace savestate {
     // paused (the only time the menu is open).
     static void updateStateText()
     {
-        const SlotInfo& info = slotInfo(kSlotQuick);
+        const SlotInfo& info = slotInfo(s_selectedSlot);
         if (s_menuRequest != kNone)
         {
             snprintf(g_stateText, sizeof(g_stateText), "%s", s_menuRequest == kSave ? "Saves on resume"
@@ -991,7 +1144,8 @@ namespace savestate {
         s_flash = false;
         s_autoDone = false;
         s_autoHeld = false;
-        s_quickSaved = false;
+        s_selectedSlot = kSlotQuick;
+        clearManualFlags();
         s_saves = s_loads = s_refusals = 0;
         memset(s_prevHeld, 0, sizeof(s_prevHeld));
         memset(s_prevType, 0xFF, sizeof(s_prevType));

@@ -7,6 +7,7 @@
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 // Draws hitboxes, hurtboxes, shields, ECBs and stage collision by calling
@@ -16,14 +17,14 @@
 namespace tm {
 namespace display {
     enum {
-        kAttackDraw = 0x8074BDB0,
-        kHitDraw = 0x80750F58,
-        kShieldColourHook = 0x807513F4,
-        kEcbPatch1 = 0x80137850,
-        kEcbPatch2 = 0x80137860,
-        kDrawCollisionList = 0x80541F90,
-        kCollisionList = 0x8049E57C,
-        kDebugDataReady = 0x805483FF,
+        kAttackDraw = addrs::pplus::kAttackRenderDebug,
+        kHitDraw = addrs::pplus::kHitRenderDebug,
+        kShieldColourHook = addrs::pplus::kShieldColorHook,
+        kEcbPatch1 = addrs::pplus::kEcbPatch1,
+        kEcbPatch2 = addrs::pplus::kEcbPatch2,
+        kDrawCollisionList = addrs::pplus::kDrawCollisionList,
+        kCollisionList = addrs::dol::kGrCollisionList,
+        kDebugDataReady = addrs::pplus::kDebugDataReady,
         kSlotHit = 0xD8,
         kSlotAttack = 0x120,
         kSlotShield = 0x88,
@@ -34,7 +35,7 @@ namespace display {
         kModShield = 0x24,
         kModReflector = 0x28,
         kModAbsorber = 0x2C,
-        kSoraMeleeText = 0x8070AA14,
+        kSoraMeleeText = addrs::rel::kSoraMeleeText,
         kSoraMeleeEnd = 0x80A00000,
         kCodeStart = 0x80000000,
         kCodeEnd = 0x81000000,

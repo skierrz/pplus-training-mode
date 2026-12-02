@@ -10,9 +10,11 @@
      relocations in built extra REL (when present).
 """
 import ast
+import json
 import os
 import re
 import struct
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -131,6 +133,20 @@ def check_elf_stacks(errors):
                     max_frame = -imm
         if max_frame > limit:
             errors.append(f"stack-ceiling: {mod} ELF has stack frame {max_frame} B > ceiling {limit} B")
+    if checked > 0:
+        analyzer = os.path.join(ROOT, "scripts", "analyze_ppc_stack.py")
+        if os.path.isfile(analyzer):
+            res = subprocess.run(
+                [sys.executable, analyzer, "--check", "--json"],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                try:
+                    payload = json.loads(res.stdout)
+                    for v in payload.get("check", {}).get("violations", []):
+                        errors.append(f"ppc-stack: {v}")
+                except ValueError:
+                    errors.append(f"ppc-stack: analyze_ppc_stack.py --check failed ({res.stderr.strip() or res.stdout.strip()})")
     return checked
 
 
@@ -148,6 +164,10 @@ def check_pragmas_and_rel24(errors):
             resets = len(re.findall(r"#pragma\s+force_active\s+reset\b", text))
             if ons != resets:
                 errors.append(f"pragma-balance: {rel} has {ons} 'force_active on' vs {resets} 'reset'")
+            di_ons = len(re.findall(r"#pragma\s+dont_inline\s+on\b", text))
+            di_resets = len(re.findall(r"#pragma\s+dont_inline\s+reset\b", text))
+            if di_ons != di_resets:
+                errors.append(f"pragma-balance: {rel} has {di_ons} 'dont_inline on' vs {di_resets} 'reset'")
 
     # Check packed extra REL inside build/TrainingMode.rel has zero external
     # R_PPC_REL24 relocations (type 10, imp module != self; MEM2 cannot branch
@@ -189,16 +209,134 @@ def check_pragmas_and_rel24(errors):
                 errors.append(f"rel24: packed XTRA in build/TrainingMode.rel has {ext_rel24} external R_PPC_REL24 relocs")
 
 
+def check_fighter_table_parity(errors):
+    """Verify #ifdef __MWERKS__ shadow fighter tables match their PC-host counterparts."""
+    # 1. fighter_swap_core.h kRoster[45] vs fighter_swap.cpp kRosterNames/kRosterKinds/kRosterIcons.
+    swap_h = read_text("src/extra/fighter_swap_core.h")
+    swap_cpp = read_text("src/extra/fighter_swap.cpp")
+    m_h = re.search(r"kRoster\[kFighterSwapCount\]\s*=\s*\{(.*?)\};", swap_h, re.S)
+    host_swap = re.findall(r'\{\s*"([^"]+)"\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,', m_h.group(1)) if m_h else []
+    host_swap = [(n, int(g, 16), int(ic, 16)) for n, g, ic in host_swap]
+
+    m_names = re.search(r"kRosterNames\[\]\s*=\s*(.*?);", swap_cpp, re.S)
+    m_kinds = re.search(r"kRosterKinds\[kFighterSwapCount\]\s*=\s*\{(.*?)\};", swap_cpp, re.S)
+    m_icons = re.search(r"kRosterIcons\[kFighterSwapCount\]\s*=\s*\{(.*?)\};", swap_cpp, re.S)
+    mw_names = []
+    if m_names:
+        joined = "".join(re.findall(r'"([^"]*)"', m_names.group(1)))
+        mw_names = [s for s in joined.split("\\0") if s]
+    mw_kinds = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", m_kinds.group(1))] if m_kinds else []
+    mw_icons = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", m_icons.group(1))] if m_icons else []
+
+    if len(host_swap) != 45 or len(mw_names) != 45 or len(mw_kinds) != 45 or len(mw_icons) != 45:
+        errors.append(
+            f"fighter-parity: fighter_swap counts host={len(host_swap)} "
+            f"mw=(names={len(mw_names)}, kinds={len(mw_kinds)}, icons={len(mw_icons)})"
+        )
+    else:
+        for i, (hn, hg, hic) in enumerate(host_swap):
+            if (mw_names[i], mw_kinds[i], mw_icons[i]) != (hn, hg, hic):
+                errors.append(
+                    f"fighter-parity: fighter_swap[{i}] host=({hn!r},0x{hg:02x},0x{hic:02x}) "
+                    f"!= mw=({mw_names[i]!r},0x{mw_kinds[i]:02x},0x{mw_icons[i]:02x})"
+                )
+
+    # 2. pplus_tech_tracker_core.h #ifdef __MWERKS__ kRows+kLabels vs #else kTable.
+    tt_h = read_text("src/extra/pplus_tech_tracker_core.h")
+    m_rows = re.search(r"kRows\[kTechTrackerRosterCount\]\s*=\s*\{(.*?)\};", tt_h, re.S)
+    m_lbls = re.search(r"kLabels\[\]\s*=\s*(.*?);", tt_h, re.S)
+    m_tbl = re.search(r"kTable\[kTechTrackerRosterCount\]\s*=\s*\{(.*?)\};", tt_h, re.S)
+    mw_rows = re.findall(r"\{\s*(0x[0-9A-Fa-f]+)\s*,\s*(\w+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}", m_rows.group(1)) if m_rows else []
+    mw_lbls = []
+    if m_lbls:
+        joined = "".join(re.findall(r'"([^"]*)"', m_lbls.group(1)))
+        mw_lbls = joined.split("\\0")
+    host_rows = re.findall(
+        r'\{\s*(0x[0-9A-Fa-f]+)\s*,\s*(\w+)\s*,\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*"([^"]+)"\s*\}',
+        m_tbl.group(1),
+    ) if m_tbl else []
+
+    kind_defaults = {
+        "kTechSpecialJc": ("game::kStatusSpecialLw", "game::kStatusJumpSquat"),
+        "kTechFloatCancel": ("kTtStPeachFloat", "game::kStatusLanding"),
+        "kTechFloatAerial": ("game::kStatusSpecialN", "game::kStatusAttackAir"),
+        "kTechDjc": ("game::kStatusJumpAerial", "game::kStatusAttackAir"),
+        "kTechRar": ("game::kStatusTurnRun", "game::kStatusAttackAir"),
+        "kTechDacus": ("game::kStatusAttackDash", "game::kStatusAttackHi4Start"),
+        "kTechBReverse": ("game::kStatusSpecialN", "game::kStatusSpecialLw"),
+        "kTechWaveland": ("game::kStatusEscapeAir", "game::kStatusLandingFallSpecial"),
+        "kTechAgt": ("game::kStatusEscapeAir", "game::kStatusItemThrow"),
+        "kTechGlideCancel": ("game::kStatusGlideStart", "game::kStatusAttackAir"),
+        "kTechTetherZair": ("game::kStatusAirLasso", "game::kStatusAirLassoHang"),
+        "kTechWallClimb": ("game::kStatusAttachWall", "game::kStatusWallJump"),
+    }
+    if len(mw_rows) != 44 or len(host_rows) != 44:
+        errors.append(f"fighter-parity: pplus_tech_tracker counts mw={len(mw_rows)} host={len(host_rows)}")
+    else:
+        for i in range(44):
+            m_ft, m_kind, m_var, m_lidx = mw_rows[i]
+            m_var_i, m_lidx_i = int(m_var), int(m_lidx)
+            pa, pb = kind_defaults.get(m_kind, ("?", "?"))
+            la = 0
+            if m_kind == "kTechSpecialJc":
+                if m_var_i == 1:
+                    pa = "game::kStatusSpecialS"
+                elif m_var_i == 2:
+                    pa, pb = "kTtStLucarioCharge", "kTtStLucarioAscCancel"
+            elif m_kind == "kTechFloatCancel":
+                pa = "kTtStMewtwoHover" if m_var_i != 0 else "kTtStPeachFloat"
+                la = 97 if m_var_i != 0 else 62
+            mlbl = mw_lbls[m_lidx_i] if m_lidx_i < len(mw_lbls) else "<oob>"
+            h_ft, h_kind, h_pa, h_pb, h_la, h_lbl = host_rows[i]
+            if (int(m_ft, 16), m_kind, pa, pb, la, mlbl) != (
+                int(h_ft, 16), h_kind, h_pa.strip(), h_pb.strip(), int(h_la), h_lbl
+            ):
+                errors.append(
+                    f"fighter-parity: tech_tracker[{i}] mw=({m_ft},{m_kind},{pa},{pb},{la},{mlbl!r}) "
+                    f"!= host=({h_ft},{h_kind},{h_pa.strip()},{h_pb.strip()},{h_la},{h_lbl!r})"
+                )
+
+    # 3. character_rng.cpp kKinds[] vs main/extra.h CharacterRngCall & fighter_mechanics_logic.h.
+    rng_cpp = read_text("src/extra/character_rng.cpp")
+    extra_h = read_text("src/main/extra.h")
+    mech_h = read_text("src/extra/fighter_mechanics_logic.h")
+    m_ck = re.search(r"static const u8 kKinds\[\]\s*=\s*\{(.*?)\};", rng_cpp, re.S)
+    m_rc = re.search(r"enum CharacterRngCall\s*\{(.*?)\};", extra_h, re.S)
+    ck_items = [s.strip() for s in m_ck.group(1).split(",") if s.strip()] if m_ck else []
+    rc_names = re.findall(r"\b(kRng[A-Za-z0-9_]+)\b", m_rc.group(1)) if m_rc else []
+    if "kRngPeach" in rc_names and "kRngWolf" in rc_names:
+        rc_tail = rc_names[rc_names.index("kRngPeach"):rc_names.index("kRngWolf") + 1]
+    else:
+        rc_tail = []
+    if len(ck_items) != len(rc_tail) or len(ck_items) != 19:
+        errors.append(f"fighter-parity: character_rng kKinds ({len(ck_items)}) vs CharacterRngCall tail ({len(rc_tail)})")
+    else:
+        ft_vals = {n: int(v, 16) for n, v in re.findall(r"\b(kFt[A-Za-z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)", mech_h)}
+        m_lo = re.search(r"kLo\s*=\s*(.*?);", mech_h, re.S)
+        m_hi = re.search(r"kHi\s*=\s*(.*?);", mech_h, re.S)
+        mech_fts = set(re.findall(r"\b(kFt[A-Za-z0-9_]+)\b", (m_lo.group(1) if m_lo else "") + " " + (m_hi.group(1) if m_hi else "")))
+        rng_fts = {x for x in ck_items if x != "0xFF"}
+        if mech_fts != rng_fts or len(rng_fts) != 18:
+            errors.append(
+                f"fighter-parity: fighterHasMechanicsRow set ({sorted(mech_fts)}) "
+                f"!= character_rng kKinds set ({sorted(rng_fts)})"
+            )
+        for name in rng_fts:
+            if name not in ft_vals:
+                errors.append(f"fighter-parity: unknown ftKind constant {name} in character_rng.cpp")
+
+
 def main():
     errors = []
     check_abi_sync(errors)
     elfs = check_elf_stacks(errors)
     check_pragmas_and_rel24(errors)
+    check_fighter_table_parity(errors)
     if errors:
         for e in errors:
             print(f"guardrails: FAIL: {e}")
         return 1
-    print(f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, 0 ext REL24)")
+    print(f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, 0 ext REL24, fighter parity ok)")
     return 0
 
 

@@ -9,6 +9,7 @@
 #include "shared/brres_dict.h"
 #include "shared/drill_session.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/log.h"
 
 // The centre HUD is IfMngr+0x44 (0x800DBFE0), made for every match by
@@ -17,7 +18,7 @@ namespace tm {
 namespace ui {
 
     enum {
-        kIfMngr = 0x805A02D0,
+        kIfMngr = addrs::dol::kIfMngrPtr,
         kMngrKind = 0x4,     // 5 in a Training match (0x800DB944: info_training)
         kMngrResFile = 0x1C, // nw4r::g3d::ResFile for info_training.pac file 30 (0x800DBB38)
         kMngrCentre = 0x44,

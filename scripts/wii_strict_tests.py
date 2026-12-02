@@ -144,10 +144,10 @@ def run_strict_mmu(rel, cpu_core=5):
         emu.advance(45)
 
         table = L.heap_table(emu)
-        assist = table.get("AssistFigureResource")
-        if assist is None or assist[2] < 1:
-            raise StrictError(f"strict-mmu: AssistFigureResource missing extra module ({assist})")
-        print(f"  extra MEM2 loaded OK: AssistFigureResource={assist}")
+        poke = table.get("PokemonResource")
+        if poke is None or poke[2] < 1:
+            raise StrictError(f"strict-mmu: PokemonResource missing extra module ({poke})")
+        print(f"  extra MEM2 loaded OK: PokemonResource={poke}")
 
         # Save + load savestate via real controller D-pad path under strict MMU.
         gf0 = nav.game_frame(emu)

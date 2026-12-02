@@ -43,7 +43,15 @@ namespace extra {
         drawShadowText(dx, ui::style::textYForCap(capY, sc), text, color, sc);
     }
 
-    void drawShadowCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW)
+    enum {
+        kCapShadow = 0,
+        kCapShadowAlpha = 1,
+        kCapOutlined = 2,
+        kCapShadowSnap = 3
+    };
+
+    static void drawFitCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
+                                 float alpha, u8 style)
     {
         float sc = ui::style::scaleForCap(cap);
         float tw = gfx::textWidth(text, sc);
@@ -55,8 +63,27 @@ namespace extra {
         }
         float dx = cx - tw * 0.5f;
         float dy = ui::style::textYForCap(capY, sc);
-        gfx::text(dx + gfx::xScale(), dy + 1.0f, text, 0x000000D0u, sx, sc);
-        gfx::text(dx, dy, text, color, sx, sc);
+        if (style == kCapOutlined)
+        {
+            drawOutlinedText(dx, dy, text, color, sx, sc, alpha);
+            return;
+        }
+        if (style == kCapShadowSnap)
+        {
+            dx = ui::style::snapPx(dx);
+            dy = ui::style::snapPx(dy);
+        }
+        gfx::Rgba sh = style == kCapShadow ? 0x000000D0u
+                                           : ui::style::scaleAlpha(style == kCapShadowSnap ? 0x000000D8u : 0x000000D4u,
+                                                                   alpha);
+        gfx::Rgba fg = style == kCapShadow ? color : ui::style::scaleAlpha(color, alpha);
+        gfx::text(dx + gfx::xScale(), dy + 1.0f, text, sh, sx, sc);
+        gfx::text(dx, dy, text, fg, sx, sc);
+    }
+
+    void drawShadowCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW)
+    {
+        drawFitCapCenter(cx, capY, text, color, cap, maxW, 1.0f, kCapShadow);
     }
 
     void drawSmokedPlate(float x, float y, float w, float h, gfx::Rgba bg)
@@ -80,18 +107,7 @@ namespace extra {
     static void drawShadowCapCenterAlpha(float cx, float capY, const char* text, gfx::Rgba color, float cap,
                                          float maxW, float alpha)
     {
-        float sc = ui::style::scaleForCap(cap);
-        float tw = gfx::textWidth(text, sc);
-        float sx = sc;
-        if (maxW > 0.0f && tw > maxW && tw > 0.0f)
-        {
-            sx = sc * maxW / tw;
-            tw = maxW;
-        }
-        float dx = cx - tw * 0.5f;
-        float dy = ui::style::textYForCap(capY, sc);
-        gfx::text(dx + gfx::xScale(), dy + 1.0f, text, ui::style::scaleAlpha(0x000000D4u, alpha), sx, sc);
-        gfx::text(dx, dy, text, ui::style::scaleAlpha(color, alpha), sx, sc);
+        drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapShadowAlpha);
     }
 
     void drawOutlinedText(float x, float y, const char* text, gfx::Rgba color, float sx, float sy, float alpha)
@@ -108,17 +124,7 @@ namespace extra {
     void drawOutlinedCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
                                float alpha)
     {
-        float sc = ui::style::scaleForCap(cap);
-        float tw = gfx::textWidth(text, sc);
-        float sx = sc;
-        if (maxW > 0.0f && tw > maxW && tw > 0.0f)
-        {
-            sx = sc * maxW / tw;
-            tw = maxW;
-        }
-        float dx = cx - tw * 0.5f;
-        float dy = ui::style::textYForCap(capY, sc);
-        drawOutlinedText(dx, dy, text, color, sx, sc, alpha);
+        drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapOutlined);
     }
 
     ui::layout::Box drawTimingBar(const gfx::Rgba* cells, int count, int pointerCell, const TimingLegendItem* legend,
@@ -157,8 +163,6 @@ namespace extra {
         float drawTotalW = bw;
         float pillX0 = bar.x0;
         float pillX1 = bar.x1;
-        float pillY0 = kKeyY;
-        float pillH = kBarTop - 2.0f - kKeyY; // 16 px (y 25..41)
         bool hasHeader = false;
 
         if (has3Zone)
@@ -173,8 +177,6 @@ namespace extra {
             float need = lw + cw + rw + (lw > 0.0f ? minGap : 0.0f) + (rw > 0.0f ? minGap : 0.0f);
             hdrSx = (need > innerW && need > 0.0f) ? (sc * innerW / need) : sc;
             hdrRatio = sc > 0.0f ? (hdrSx / sc) : 1.0f;
-            pillX0 = bar.x0;
-            pillX1 = bar.x1;
         }
         else if (hasRepHdr)
         {
@@ -233,10 +235,6 @@ namespace extra {
             {
                 lx0 = kSafeMarginX + padX;
             }
-            pillX0 = lx0 - padX;
-            pillX1 = lx0 + drawTotalW + padX;
-            if (pillX0 > bar.x0) pillX0 = bar.x0;
-            if (pillX1 < bar.x1) pillX1 = bar.x1;
         }
         else if (caption != NULL && caption[0] != '\0')
         {
@@ -250,19 +248,6 @@ namespace extra {
             }
             hdrSx = (cw > maxCapW && cw > 0.0f) ? (sc * maxCapW / cw) : sc;
             drawTotalW = cw > maxCapW ? maxCapW : cw;
-            pillX0 = barCx - drawTotalW * 0.5f - padX;
-            pillX1 = barCx + drawTotalW * 0.5f + padX;
-            if (pillX0 > bar.x0) pillX0 = bar.x0;
-            if (pillX1 < bar.x1) pillX1 = bar.x1;
-            if (pillX1 > maxRight)
-            {
-                pillX0 -= (pillX1 - maxRight);
-                pillX1 = maxRight;
-            }
-            if (pillX0 < kSafeMarginX)
-            {
-                pillX0 = kSafeMarginX;
-            }
         }
 
         // Cell geometry shared across cells, hit flash, pointer, and end ticks.
@@ -380,32 +365,21 @@ namespace extra {
             bool isMatteLag = !isEmpty && (rawCol & 0xFFFFFF00u) == lagRgb;
             gfx::Rgba col = ui::style::scaleAlpha(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
-            if (repStrip)
+            gfx::Rgba fillCol = (repStrip && isEmpty) ? ui::style::scaleAlpha(0x283848D4u, alpha) : col;
+            gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
+            if (!isEmpty && !isMatteLag)
             {
-                gfx::Rgba pipCol = isEmpty ? ui::style::scaleAlpha(0x283848D4u, alpha) : col;
-                gfx::fillRect(cx, cellTop, cellW, cellH, pipCol);
-                if (isEmpty)
-                {
-                    gfx::fillRect(cx, cellTop, cellW, 1.0f, ui::style::scaleAlpha(0xDCE8F424u, alpha));
-                }
-                else if (!isMatteLag)
-                {
-                    gfx::fillRect(cx, cellTop, cellW, 2.0f, sheenCol);
-                }
+                gfx::fillRect(cx, cellTop, cellW, 2.0f, sheenCol);
             }
-            else
+            else if (repStrip && isEmpty)
             {
-                gfx::fillRect(cx, cellTop, cellW, cellH, col);
-                if (!isEmpty && !isMatteLag)
-                {
-                    gfx::fillRect(cx, cellTop, cellW, 2.0f, sheenCol);
-                }
-                if (fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
-                {
-                    u32 fa = static_cast<u32>(fx->flashAlpha * 185.0f * alpha);
-                    if (fa > 220u) fa = 220u;
-                    gfx::fillRect(cx, cellTop, cellW, cellH, 0xFFF29A00u | fa);
-                }
+                gfx::fillRect(cx, cellTop, cellW, 1.0f, ui::style::scaleAlpha(0xDCE8F424u, alpha));
+            }
+            if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
+            {
+                u32 fa = static_cast<u32>(fx->flashAlpha * 185.0f * alpha);
+                if (fa > 220u) fa = 220u;
+                gfx::fillRect(cx, cellTop, cellW, cellH, 0xFFF29A00u | fa);
             }
         }
 
@@ -737,13 +711,19 @@ namespace extra {
         }
     }
 
-    int countInputViewerSlots(const game::FighterRef* refs, int n)
+    static u8 effectiveViewerWho()
     {
         u8 who = main::settings().display.inputViewer;
         if (drillPracticeCpuInStandby())
         {
             who &= static_cast<u8>(~display::kWhoCpu);
         }
+        return who;
+    }
+
+    int countInputViewerSlots(const game::FighterRef* refs, int n)
+    {
+        u8 who = effectiveViewerWho();
         if (who == display::kWhoNone)
         {
             return 0;
@@ -817,6 +797,13 @@ namespace extra {
         return n;
     }
 
+    static bool overlapsNativeComboCounter(float x0, float x1, bool wide)
+    {
+        float cX0 = wide ? 106.0f : 31.0f;
+        float cX1 = wide ? 183.0f : 130.0f;
+        return x0 < cX1 && cX0 < x1;
+    }
+
     float hudInfoStackBottom(bool wide)
     {
         using namespace ui::layout;
@@ -834,15 +821,9 @@ namespace extra {
                        && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown());
         Box band = topBand();
         float top = infoTop(band, w, wide);
-        if (counter)
+        if (counter && overlapsNativeComboCounter(kInfoLeft, kInfoLeft + w, wide) && 77.0f + kStepGap > top)
         {
-            float cX0 = wide ? 106.0f : 31.0f;
-            float cX1 = wide ? 183.0f : 130.0f;
-            float cY1 = 77.0f;
-            if (kInfoLeft < cX1 && cX0 < kInfoLeft + w && cY1 + kStepGap > top)
-            {
-                top = cY1 + kStepGap;
-            }
+            top = 77.0f + kStepGap;
         }
         float bot = hr > 0 ? top + infoHeight(hr, s.info[0].size) : top;
         if (cr > 0)
@@ -858,13 +839,7 @@ namespace extra {
         {
             return 0.0f;
         }
-        const main::Settings& s = main::settings();
-        u8 who = s.display.inputViewer;
-        if (drillPracticeCpuInStandby())
-        {
-            who &= static_cast<u8>(~display::kWhoCpu);
-        }
-        int vSlots = ui::layout::inputViewerSlotCount(who);
+        int vSlots = ui::layout::inputViewerSlotCount(effectiveViewerWho());
         return viewerColumnBottomFor(vSlots, ui::layout::topBand(), wide, hudTrainingSidebarShown());
     }
 
@@ -872,30 +847,19 @@ namespace extra {
     {
         (void)hasCompOverride;
         using namespace ui::layout;
-        const main::Settings& s = main::settings();
         Box band = topBand();
-        u8 who = s.display.inputViewer;
-        if (drillPracticeCpuInStandby())
-        {
-            who &= static_cast<u8>(~display::kWhoCpu);
-        }
-        int vSlots = viewerSlotsOverride >= 0 ? viewerSlotsOverride : inputViewerSlotCount(who);
+        int vSlots = viewerSlotsOverride >= 0 ? viewerSlotsOverride : inputViewerSlotCount(effectiveViewerWho());
         bool sidebar = hudTrainingSidebarShown();
         if (kind == kHudCardPsa)
         {
             float infoBot = hudInfoStackBottom(wide);
             Box b = psaInspectorBox(band, vSlots, false, wide, infoBot);
-            if (infoBot <= 0.0f && (sidebar || ui::matchHudComboCounterShown()))
+            if (infoBot <= 0.0f && (sidebar || ui::matchHudComboCounterShown())
+                && overlapsNativeComboCounter(b.x0, b.x1, wide) && 77.0f + kStepGap > b.y0)
             {
-                float cX0 = wide ? 106.0f : 31.0f;
-                float cX1 = wide ? 183.0f : 130.0f;
-                float cY1 = 77.0f;
-                if (b.x0 < cX1 && cX0 < b.x1 && cY1 + kStepGap > b.y0)
-                {
-                    float h = b.y1 - b.y0;
-                    b.y0 = cY1 + kStepGap;
-                    b.y1 = b.y0 + h;
-                }
+                float h = b.y1 - b.y0;
+                b.y0 = 77.0f + kStepGap;
+                b.y1 = b.y0 + h;
             }
             return b;
         }
@@ -938,12 +902,7 @@ namespace extra {
         {
             bool training = game::trainingGameMode();
             bool cpuStandby = drillPracticeCpuInStandby();
-            u8 viewerWho = s.display.inputViewer;
-            if (cpuStandby)
-            {
-                viewerWho &= static_cast<u8>(~display::kWhoCpu);
-            }
-            int vSlots = training ? inputViewerSlotCount(viewerWho) : 0;
+            int vSlots = training ? inputViewerSlotCount(effectiveViewerWho()) : 0;
             bool hasAdaptive = training && !cpuStandby && s.cpu.options.control == cpu::kControlLab
                                && s.cpu.options.adaptiveMode != cpu::kAdaptiveOff;
             int plateRows = 0;
@@ -1031,20 +990,8 @@ namespace extra {
         {
             return;
         }
-        float xs = ui::layout::xsOf(wide);
-        float sc = ui::style::scaleForCap(8.5f);
-        float maxW = 420.0f * xs;
-        float tw = gfx::textWidth(text, sc);
-        float sx = sc;
-        if (tw > maxW && tw > 0.0f)
-        {
-            sx = sc * maxW / tw;
-            tw = maxW;
-        }
-        float dx = ui::style::snapPx(320.0f - tw * 0.5f);
-        float dy = ui::style::snapPx(ui::style::textYForCap(78.0f, sc));
-        gfx::text(dx + xs, dy + 1.0f, text, ui::style::scaleAlpha(0x000000D8u, alpha), sx, sc);
-        gfx::text(dx, dy, text, ui::style::scaleAlpha(0xDCE6F0FFu, alpha), sx, sc);
+        drawFitCapCenter(320.0f, 78.0f, text, 0xDCE6F0FFu, 8.5f, 420.0f * ui::layout::xsOf(wide), alpha,
+                         kCapShadowSnap);
     }
 
     gfCameraManager* beginWorld3dPass()

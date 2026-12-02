@@ -26,7 +26,8 @@ desktop.ini
 .DS_Store
 
 # Third-party toolchain, fetched by scripts/fetch-tools.sh
-/tools/
+/tools/*
+!/tools/tm_cli.py
 
 # Python bytecode
 __pycache__/

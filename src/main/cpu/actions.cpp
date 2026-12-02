@@ -210,7 +210,9 @@ namespace cpu {
         A_TUMBLE_FF, A_WIGGLE_FF,
         A_FFL_NAIR, A_FFL_FAIR, A_FFL_BAIR, A_FFL_UAIR, A_FFL_DAIR,
         A_OOS_UPB, A_OOS_SIDEB_A, A_OOS_SIDEB_T, A_OOS_DOWNB, A_OOS_NEUTRALB,
-        A_OOS_USMASH, A_COUNT
+        A_OOS_USMASH,
+        A_SLOT7, A_SLOT8, A_SLOT9, A_SLOT10, A_SLOT11, A_SLOT12,
+        A_COUNT
     };
 
 #ifdef __MWERKS__
@@ -274,6 +276,7 @@ namespace cpu {
         for (u16 i = 0; i < 6; i++)
         {
             n.actions[A_SLOT1 + i].playSlot = static_cast<u16>(i + 1);
+            n.actions[A_SLOT7 + i].playSlot = static_cast<u16>(i + 7);
         }
         n.actions[A_PLAY_RND].flags = kActionPlayRandomSlot;
         n.actions[A_RND_ADV].flags = kActionRandomAdvanced;
@@ -348,7 +351,8 @@ namespace cpu {
         {kTumbleFastfall, kEndsWithSteps, 0}, {kWiggleFastfall, kEndsWithSteps, 0},
         {kFflNair, kForFfl | kEndsWithSteps, 0}, {kFflFair, kForFfl | kEndsWithSteps, 0}, {kFflBair, kForFfl | kEndsWithSteps, 0}, {kFflUair, kForFfl | kEndsWithSteps, 0}, {kFflDair, kForFfl | kEndsWithSteps, 0},
         TM_DO(kOosUpB), TM_DO(kOosSideBAway), TM_DO(kOosSideBToward), TM_DO(kOosDownB), TM_DO(kOosNeutralB),
-        TM_DO(kOosUSmash)
+        TM_DO(kOosUSmash),
+        {NULL, 0, 7}, {NULL, 0, 8}, {NULL, 0, 9}, {NULL, 0, 10}, {NULL, 0, 11}, {NULL, 0, 12}
     };
 
     static const Action kGanonFloats[] = {
@@ -367,6 +371,7 @@ namespace cpu {
 #endif
 
 #define A_SLOTS A_SLOT1, A_SLOT2, A_SLOT3, A_SLOT4, A_SLOT5, A_SLOT6, A_PLAY_RND
+#define A_SLOTS_EXT A_SLOT7, A_SLOT8, A_SLOT9, A_SLOT10, A_SLOT11, A_SLOT12
 #define A_SHS A_SH_NAIR, A_SH_FAIR, A_SH_BAIR, A_SH_UAIR, A_SH_DAIR
 #define A_DJCS A_DJC_NAIR, A_DJC_FAIR, A_DJC_BAIR, A_DJC_UAIR, A_DJC_DAIR
 #define A_FLTS A_FLT_NAIR, A_FLT_FAIR, A_FLT_BAIR, A_FLT_UAIR, A_FLT_DAIR
@@ -378,17 +383,17 @@ namespace cpu {
         A_NONE, A_SPOTDODGE, A_SHIELD, A_GRAB, A_UPB, A_SIDEB_T, A_DOWNB, A_NEUTRALB,
         A_USMASH, A_DSMASH, A_FSMASH, A_ROLL_A, A_ROLL_T, A_JAB, A_FTILT, A_UTILT, A_DTILT,
         A_DASH_ATK, A_SH, A_FH, A_WD_A, A_WD_T, A_WD_D, A_DASH_B, A_DASH_THRU,
-        A_SLOTS, A_SIDEB_A, A_ROLL_RND, A_SHS, A_RND_ADV, A_RND, A_DJCS, A_FLTS, A_SHFFLS, A_CUSTOM_POOL};
+        A_SLOTS, A_SIDEB_A, A_ROLL_RND, A_SHS, A_RND_ADV, A_RND, A_DJCS, A_FLTS, A_SHFFLS, A_CUSTOM_POOL, A_SLOTS_EXT};
     static const u8 kAir[] = {
         A_NONE, A_AIRDODGE, A_JUMP_A, A_JUMP_T, A_JUMP_N, A_UPB_A, A_UPB_T, A_NEUTRALB,
         A_SIDEB_A, A_SIDEB_T, A_DOWNB, A_JAB, A_FAIR, A_BAIR, A_USMASH, A_DSMASH,
         A_TUMBLE_FF, A_WIGGLE_FF,
-        A_SLOTS, A_RND_ADV, A_RND, A_FFLS, A_CUSTOM_POOL};
+        A_SLOTS, A_RND_ADV, A_RND, A_FFLS, A_CUSTOM_POOL, A_SLOTS_EXT};
     static const u8 kShieldList[] = {
         A_NONE, A_GRAB, A_SH, A_FH, A_SPOTDODGE, A_ROLL_A, A_ROLL_T, A_OOS_UPB,
         A_OOS_SIDEB_A, A_OOS_SIDEB_T, A_OOS_DOWNB, A_OOS_NEUTRALB, A_OOS_USMASH,
         A_SHS, A_WD_A, A_SLOTS, A_WD_T, A_WD_D, A_ROLL_RND, A_RND_ADV, A_RND,
-        A_DJCS, A_FLTS, A_SHFFLS, A_CUSTOM_POOL};
+        A_DJCS, A_FLTS, A_SHFFLS, A_CUSTOM_POOL, A_SLOTS_EXT};
 
 #undef TM_NONE
 #undef TM_RANDOM
@@ -396,6 +401,7 @@ namespace cpu {
 #undef TM_CUSTOM_POOL
 #undef TM_DO
 #undef A_SLOTS
+#undef A_SLOTS_EXT
 #undef A_SHS
 #undef A_DJCS
 #undef A_FLTS
@@ -495,7 +501,8 @@ namespace cpu {
 
     int customPoolIndex(int list)
     {
-        return list >= 0 && list < kListCount ? kCounts[list] - 1 : 0;
+        static const u8 kCustomPoolIdx[kListCount] = {kGroundCustomPool, kAirCustomPool, kShieldCustomPool};
+        return list >= 0 && list < kListCount ? kCustomPoolIdx[list] : 0;
     }
 
     void poolDefaults(int list, u8 bits[8])

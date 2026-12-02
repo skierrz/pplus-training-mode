@@ -40,12 +40,25 @@ namespace {
         }
     }
 
+    void installCodeMenuC2()
+    {
+        const u32 site = 0x80017928u;
+        const u32 body = 0x80568100u;
+        s32 diff = static_cast<s32>(body) - static_cast<s32>(site);
+        host::mem::setWord(site, 0x48000000u | (static_cast<u32>(diff) & 0x03FFFFFCu));
+        host::mem::setWord(body + 0u, 0x9421FF00u);
+        host::mem::setWord(body + 4u, 0x9001007Cu);
+        host::mem::setWord(body + 8u, 0x7C0902A6u);
+        host::mem::setWord(body + 12u, 0x90010080u);
+    }
+
     void setUpMenu(u32 lineAddr, u32 value)
     {
         game::codeMenuMatchDetach();
         u8* block = host::fakes::block();
         memset(block, 0, iface::kSettingsBlockSize);
         main::loadSettings(block);
+        installCodeMenuC2();
         host::mem::setWord(kRootPtr, kRootAddr);
         host::mem::setWord(kStateAddr, 0);
         writeActivationLine(lineAddr, value);
@@ -61,7 +74,12 @@ TEST(code_menu, loaded_and_open_states_follow_root_pointer_and_state_word)
     host::mem::setWord(kStateAddr, 4);
     CHECK(!game::codeMenuOpen()); // not loaded yet
 
+    // Without the CodeMenu C2 hook installed, setting kRootPtr alone fails closed.
     host::mem::setWord(kRootPtr, kRootAddr);
+    CHECK(!game::codeMenuLoaded());
+    CHECK(!game::codeMenuOpen());
+
+    installCodeMenuC2();
     CHECK(game::codeMenuLoaded());
     CHECK(game::codeMenuOpen());
 

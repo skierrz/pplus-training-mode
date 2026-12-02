@@ -52,8 +52,14 @@ namespace {
     struct SsStubs {
         int captures;
         int restores;
-        bool valid;
-        tm::savestate::SlotInfo info;
+        int lastCapturedSlot;
+        int lastRestoredSlot;
+        bool buffersHeld;
+        u32 bankBytes;
+        u32 baseBytes;
+        u32 maxObservedBytes;
+        u8 droppedMask;
+        tm::savestate::SlotInfo info[tm::savestate::kSlotCount];
         bool ownerValid;
         tm::cpu::Owner owner;
     };
@@ -62,6 +68,10 @@ namespace {
     static void resetSsStubs()
     {
         memset(&s_ss, 0, sizeof(s_ss));
+        s_ss.lastCapturedSlot = -1;
+        s_ss.lastRestoredSlot = -1;
+        s_ss.bankBytes = 12u * 1024u * 1024u;
+        s_ss.baseBytes = 829792u;
     }
 }
 
@@ -84,24 +94,52 @@ namespace savestate {
     void probeReset() { memset(&g_probe, 0, sizeof(g_probe)); }
     void heldPads(gfPadStatus*) {}
     bool layoutKnown() { return true; }
-    Result capture(int, u32 loopPass)
+    Result capture(int which, u32 loopPass, bool allowEvict)
     {
+        (void)allowEvict;
         s_ss.captures++;
-        s_ss.valid = true;
-        s_ss.info.valid = true;
-        s_ss.info.loopPass = loopPass;
+        s_ss.lastCapturedSlot = which;
+        s_ss.buffersHeld = true;
+        if (which >= 0 && which < kSlotCount)
+        {
+            s_ss.info[which].valid = true;
+            s_ss.info[which].loopPass = loopPass;
+        }
         return kOk;
     }
-    Result restore(int, void (*)())
+    Result restore(int which, void (*)())
     {
         s_ss.restores++;
+        s_ss.lastRestoredSlot = which;
         return kOk;
     }
-    void invalidate(int) { s_ss.valid = false; s_ss.info.valid = false; }
-    bool droppedOther() { return false; }
-    void release() { s_ss.valid = false; s_ss.info.valid = false; }
-    bool holdingBuffers() { return s_ss.valid; }
-    const SlotInfo& slotInfo(int) { return s_ss.info; }
+    void invalidate(int which)
+    {
+        if (which >= 0 && which < kSlotCount)
+        {
+            s_ss.info[which].valid = false;
+        }
+    }
+    bool droppedOther() { return s_ss.droppedMask != 0u; }
+    u8 droppedQuickMask() { return s_ss.droppedMask; }
+    void release()
+    {
+        s_ss.buffersHeld = false;
+        for (int i = 0; i < kSlotCount; i++)
+        {
+            s_ss.info[i].valid = false;
+        }
+    }
+    bool holdingBuffers() { return s_ss.buffersHeld; }
+    bool holdingFighter3Chunks() { return s_ss.buffersHeld; }
+    const SlotInfo& slotInfo(int which)
+    {
+        return (which >= 0 && which < kSlotCount) ? s_ss.info[which] : s_ss.info[0];
+    }
+    u32 bankCapacityBytes() { return s_ss.buffersHeld ? s_ss.bankBytes : 0u; }
+    u32 probeEligibleBankBytes() { return s_ss.bankBytes; }
+    u32 dataBaselineBytes() { return s_ss.baseBytes; }
+    u32 maxObservedSlotBytes() { return s_ss.maxObservedBytes; }
     const char* resultText(Result) { return "ok"; }
     void forgetStall() {}
     u32 usageHash() { return 0; }
@@ -113,8 +151,10 @@ namespace savestate {
 // public entry points via savestate_uut.
 namespace tm {
 namespace savestate_uut {
+    using savestate::kMaxQuickSlots;
     using savestate::kSlotQuick;
     using savestate::kSlotRecording;
+    using savestate::kSlotCount;
     using savestate::kOk;
     using savestate::kErrNoRoom;
     using savestate::kErrTooBig;
@@ -137,9 +177,16 @@ namespace savestate_uut {
     using savestate::restore;
     using savestate::invalidate;
     using savestate::droppedOther;
+    using savestate::droppedQuickMask;
     using savestate::release;
     using savestate::holdingBuffers;
+    using savestate::holdingFighter3Chunks;
     using savestate::slotInfo;
+    using savestate::bankCapacityBytes;
+    using savestate::probeEligibleBankBytes;
+    using savestate::dataBaselineBytes;
+    using savestate::maxObservedSlotBytes;
+    using savestate::computeSlotCount;
     using savestate::resultText;
     using savestate::forgetStall;
 }
@@ -328,7 +375,7 @@ TEST(wii_savestate, has_quick_state_ignores_autosave_tracks_manual_save_and_requ
     savestate_uut::s_autoDone = false;
     savestate_uut::onPads(iface::kPadsSystem, pads);
     CHECK_EQ(1, s_ss.captures);
-    CHECK(s_ss.info.valid);
+    CHECK(s_ss.info[savestate::kSlotQuick].valid);
     CHECK(!savestate_uut::hasQuickState());
 
     // 3. Holding D-pad Right 12 frames performs a manual save -> hasQuickState() becomes true!
@@ -354,5 +401,68 @@ TEST(wii_savestate, has_quick_state_ignores_autosave_tracks_manual_save_and_requ
     // 5. Fighter swap clears buffers -> hasQuickState() returns false cleanly.
     savestate_uut::resetForSwap();
     CHECK(!savestate_uut::hasQuickState());
+    savestate_uut::detach();
+}
+
+TEST(wii_savestate, multi_slot_selection_independence_and_dynamic_clamping)
+{
+    // Pure clamping formula across 1v1 normal (up to 8 slots with Tier-2 + delta), heavy, 3P, and 4P banks.
+    CHECK_EQ(4, savestate::computeSlotCount(12580000u, 830000u, 2580000u));
+    CHECK_EQ(5, savestate::computeSlotCount(13950000u, 830000u, 2500000u));
+    CHECK_EQ(8, savestate::computeSlotCount(25000000u, 830000u, 2500000u));
+    CHECK_EQ(3, savestate::computeSlotCount(12580000u, 830000u, 3300000u));
+    CHECK_EQ(2, savestate::computeSlotCount(7000000u, 830000u, 2600000u));
+    CHECK_EQ(0, savestate::computeSlotCount(1900000u, 0u, 0u));
+
+    setupSavestateWorld();
+    gfPadStatus pads[iface::kPadCount];
+    initSsPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+
+    // Default selection is slot 0; 12 MiB bank exposes all 4 quick slots.
+    CHECK_EQ(0, savestate_uut::selectedSlot());
+    CHECK_EQ(4, savestate_uut::slotCount());
+    CHECK(!savestate_uut::selectSlot(-1));
+    CHECK(!savestate_uut::selectSlot(4));
+    CHECK_EQ(0, savestate_uut::selectedSlot());
+
+    // Select slot 2, save, verify only slot 2 has manual state.
+    CHECK(savestate_uut::selectSlot(2));
+    CHECK_EQ(2, savestate_uut::selectedSlot());
+    savestate_uut::requestSave();
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(2, s_ss.lastCapturedSlot);
+    CHECK(savestate_uut::slotHasState(2));
+    CHECK(savestate_uut::hasQuickState());
+    CHECK(!savestate_uut::slotHasState(0));
+    CHECK(!savestate_uut::slotHasState(1));
+
+    // Switch to slot 1: empty, then save & load independently.
+    CHECK(savestate_uut::selectSlot(1));
+    CHECK(!savestate_uut::hasQuickState());
+    savestate_uut::requestSave();
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(1, s_ss.lastCapturedSlot);
+    CHECK(savestate_uut::slotHasState(1));
+    CHECK(savestate_uut::slotHasState(2));
+
+    savestate_uut::selectSlot(2);
+    savestate_uut::requestLoad();
+    savestate_uut::onPads(iface::kPadsSystem, pads);
+    CHECK_EQ(2, s_ss.lastRestoredSlot);
+
+    // Tighter observed bank clamps slotCount() cleanly and rejects OOB selectSlot.
+    s_ss.bankBytes = 7000000u;
+    s_ss.maxObservedBytes = 2700000u;
+    CHECK_EQ(2, savestate_uut::slotCount());
+    CHECK(!savestate_uut::selectSlot(2));
+    CHECK(savestate_uut::selectSlot(0));
+
+    // Fighter swap resets selected slot back to 0 and clears all quick slots.
+    savestate_uut::selectSlot(1);
+    savestate_uut::resetForSwap();
+    CHECK_EQ(0, savestate_uut::selectedSlot());
+    CHECK(!savestate_uut::slotHasState(1));
+    CHECK(!savestate_uut::slotHasState(2));
     savestate_uut::detach();
 }

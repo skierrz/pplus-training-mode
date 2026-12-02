@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "extra/drill_frame_snapshot.h"
+#include "extra/net_alloc.h"
 #include "extra/tech_sparkle_core.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
@@ -41,10 +42,14 @@ namespace extra {
         };
 #endif
 
-        TechSparkleSlot s_slots[game::kMaxFighters];
+        struct TechSparkleNet {
+            TechSparkleSlot slots[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
-        TechSparkleDebugBlock s_debug;
+            TechSparkleDebugBlock debug;
 #endif
+        };
+
+        TechSparkleNet* s_net = NULL;
         s32 s_prevFrame = kTsNoFrame;
 
         // Spawns a strictly non-looping (emitLife != 0xFFFF) native ef_common burst
@@ -66,18 +71,21 @@ namespace extra {
             Vec3f scl(sp.scale, sp.scale, sp.scale);
             u32 handle = g_ecMgr->setEffect(efId, &pos, &rot, &scl);
 #if TM_TEST_TELEMETRY
-            s_debug.lastPlayer = static_cast<s8>(p);
-            s_debug.lastCue = cue;
-            s_debug.lastEffectId = static_cast<u32>(efId);
-            s_debug.lastHandle = handle;
-            s_debug.lastFrame = frame;
-            if (cue == kSparklePerfectWavedash)
+            if (s_net != NULL)
             {
-                s_debug.wavedashSparks++;
-            }
-            else if (cue == kSparkleShorthop)
-            {
-                s_debug.shorthopSparks++;
+                s_net->debug.lastPlayer = static_cast<s8>(p);
+                s_net->debug.lastCue = cue;
+                s_net->debug.lastEffectId = static_cast<u32>(efId);
+                s_net->debug.lastHandle = handle;
+                s_net->debug.lastFrame = frame;
+                if (cue == kSparklePerfectWavedash)
+                {
+                    s_net->debug.wavedashSparks++;
+                }
+                else if (cue == kSparkleShorthop)
+                {
+                    s_net->debug.shorthopSparks++;
+                }
             }
 #else
             (void)p;
@@ -88,9 +96,13 @@ namespace extra {
 #pragma dont_inline on
         void resetAllSlots()
         {
+            if (s_net == NULL)
+            {
+                return;
+            }
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                techSparkleResetSlot(s_slots[i]);
+                techSparkleResetSlot(s_net->slots[i]);
             }
         }
 #pragma dont_inline reset
@@ -104,29 +116,35 @@ namespace extra {
 
     void techSparkleAttach()
     {
-#if TM_TEST_TELEMETRY
-        memset(&s_debug, 0, sizeof(s_debug));
-        s_debug.magic = kDebugMagic;
-        s_debug.version = kDebugVersion;
-        s_debug.lastPlayer = -1;
-        s_debug.lastFrame = kTsNoFrame;
-#endif
+        freeNetPtr(s_net);
+        s_net = allocNetArray<TechSparkleNet>(1);
         s_prevFrame = kTsNoFrame;
+        if (s_net == NULL)
+        {
+            return;
+        }
+#if TM_TEST_TELEMETRY
+        s_net->debug.magic = kDebugMagic;
+        s_net->debug.version = kDebugVersion;
+        s_net->debug.lastPlayer = -1;
+        s_net->debug.lastFrame = kTsNoFrame;
+#endif
         resetAllSlots();
 #if TM_TEST_TELEMETRY
-        TM_LOG("tech_sparkle: debug block at %08x\n", &s_debug);
+        TM_LOG("tech_sparkle: debug block at %08x\n", &s_net->debug);
 #endif
     }
 
     void techSparkleDetach()
     {
-        techSparkleReset();
+        s_prevFrame = kTsNoFrame;
+        freeNetPtr(s_net);
     }
 
     void techSparkleFrame()
     {
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (snap == NULL)
+        if (snap == NULL || s_net == NULL)
         {
             return;
         }
@@ -134,8 +152,8 @@ namespace extra {
         u8 mode = main::settings().osd.techSparkle;
         s32 f = snap->frame;
 #if TM_TEST_TELEMETRY
-        s_debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-        s_debug.mode = mode;
+        s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        s_net->debug.mode = mode;
 #endif
 
         if (!match.running || mode == main::kTechSparkleOff)
@@ -170,7 +188,7 @@ namespace extra {
             }
             const game::Tracked* t = ss.tracked;
             int p = t->playerNo;
-            if (p < 0 || p >= game::kMaxFighters || !game::humanPlayer(p))
+            if (p < 0 || p >= game::kMaxFighters || t->cpu)
             {
                 continue;
             }
@@ -186,7 +204,7 @@ namespace extra {
                 in.events[k].prev = t->events[k].prev;
                 in.events[k].flags = t->events[k].flags;
             }
-            u8 cue = stepTechSparkle(s_slots[p], in);
+            u8 cue = stepTechSparkle(s_net->slots[p], in);
             if (cue != kSparkleNone)
             {
                 spawnCueEffect(ss, p, cue, f);

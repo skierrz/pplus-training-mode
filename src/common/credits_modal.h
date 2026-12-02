@@ -262,13 +262,21 @@ namespace common {
         float bodyX = cx(kCreditsInL43);
         float bodyW = w(kCreditsInR43 - kCreditsInL43);
         float padX = cx(kCreditsInL43 + kFibPad);
-        gfx::Rgba divCol = scaleAlpha(kLabDivider, pa);
-        gfx::Rgba descCol = scaleAlpha(kLabDescText, pa);
-        gfx::Rgba mutedCol = scaleAlpha(kLabMutedText, pa);
+        static const gfx::Rgba kPal[11] = {
+            kLabDivider, kLabDescText, kLabMutedText, kLabRailTop, kLabRailBot, kLabTitleBot,
+            0x283444B0u, kLabFocusGold, kLabWhiteText, kLabTealTop, kLabTealBot
+        };
+        gfx::Rgba cols[11];
+        for (int c = 0; c < 11; c++)
+        {
+            cols[c] = scaleAlpha(kPal[c], pa);
+        }
+        gfx::Rgba divCol = cols[0];
+        gfx::Rgba descCol = cols[1];
+        gfx::Rgba mutedCol = cols[2];
 
         // 2. Sub-header meta strip (21 px, matching Lab subpage breadcrumb band; zero accent stripes).
-        gfx::fillGradV(bodyX, kCreditsMetaTop + dy, bodyW, kCreditsMetaBot - kCreditsMetaTop,
-                       scaleAlpha(kLabRailTop, pa), scaleAlpha(kLabRailBot, pa));
+        gfx::fillGradV(bodyX, kCreditsMetaTop + dy, bodyW, kCreditsMetaBot - kCreditsMetaTop, cols[3], cols[4]);
         gfx::fillRect(bodyX, kCreditsMetaBot + dy, bodyW, kFibHair, divCol);
 
         // 3. Header right title + sub-header version/Discord line.
@@ -287,11 +295,12 @@ namespace common {
         float titleW = gfx::textWidth(titleStr, titleScale);
         float titleDrawW = titleW > titleMaxW ? titleMaxW : titleW;
         drawFitText(cx(kCreditsInR43 - kFibPad) - titleDrawW, textYForCap(hdrMid - kCreditsTitleCap * 0.5f, titleScale),
-                    titleStr, scaleAlpha(kLabTitleBot, pa), titleScale, titleMaxW);
+                    titleStr, cols[5], titleScale, titleMaxW);
 
         float subScale = scaleForCap(kCreditsSubCap);
         float metaMid = (kCreditsMetaTop + kCreditsMetaBot) * 0.5f + dy;
-        drawFitText(padX, textYForCap(metaMid - kCreditsSubCap * 0.5f, subScale), subStr, mutedCol, subScale, w(496.0f));
+        float metaMaxW = w(496.0f);
+        drawFitText(padX, textYForCap(metaMid - kCreditsSubCap * 0.5f, subScale), subStr, mutedCol, subScale, metaMaxW);
 
         // 4. Hardware scissor-clipped open typographic credits list (batched: pass 0 rules, pass 1 text).
         float viewTop = kCreditsViewTopY + dy;
@@ -309,23 +318,15 @@ namespace common {
             float maxW = w(kCreditsTextMaxW43);
             float nameScale = scaleForCap(kCreditsNameCap);
             float roleScale = scaleForCap(kCreditsRoleCap);
-            gfx::Rgba softRule = scaleAlpha(0x283444B0u, pa);
-            gfx::Rgba leadNameCol = scaleAlpha(kLabFocusGold, pa);
-            gfx::Rgba normNameCol = scaleAlpha(kLabWhiteText, pa);
+            // Entries 0, 3, 5 have a second role line (compile-time verified layout).
+            enum { kTwoLineMask = (1u << 0) | (1u << 3) | (1u << 5) };
 
             for (int pass = 0; pass < 2; pass++)
             {
                 float y = viewTop + kCreditsTopPad - drawScroll;
                 for (int i = 0; i < kCreditsEntryCount; i++)
                 {
-#if defined(__MWERKS__) && defined(TM_MODULE_MENU)
-                    u32 base = static_cast<u32>(3 + i * 3);
-                    const char* eRole2 = menu::menuStrNth(menu::kMs_credits, base + 2u);
-                    bool twoLine = eRole2[0] != '\0';
-#else
-                    const char* eRole2 = entries[i].role2;
-                    bool twoLine = eRole2 != NULL;
-#endif
+                    bool twoLine = (kTwoLineMask & (1u << i)) != 0u;
                     float bodyH = twoLine ? kCreditsRow2H : kCreditsRow1H;
                     float step = i == 0 ? kCreditsLeadStep : (bodyH + kCreditsRowGap);
                     if (pass == 0)
@@ -335,26 +336,29 @@ namespace common {
                             float ruleY = i == 0 ? (y + 47.0f) : (y + bodyH + 7.0f);
                             if (ruleY + kFibHair > viewTop && ruleY < viewBot)
                             {
-                                gfx::fillRect(tx, snapPx(ruleY), maxW, kFibHair, i == 0 ? divCol : softRule);
+                                gfx::fillRect(tx, snapPx(ruleY), maxW, kFibHair, i == 0 ? divCol : cols[6]);
                             }
                         }
                     }
                     else if (y + bodyH > viewTop - 2.0f && y < viewBot + 2.0f)
                     {
 #if defined(__MWERKS__) && defined(TM_MODULE_MENU)
-                        const char* eName = menu::menuStrNth(menu::kMs_credits, base);
-                        const char* eRole1 = menu::menuStrNth(menu::kMs_credits, base + 1u);
+                        u32 base = static_cast<u32>(3 + i * 3);
+                        const char* lines[3] = {
+                            menu::menuStrNth(menu::kMs_credits, base),
+                            menu::menuStrNth(menu::kMs_credits, base + 1u),
+                            twoLine ? menu::menuStrNth(menu::kMs_credits, base + 2u) : NULL
+                        };
 #else
-                        const char* eName = entries[i].name;
-                        const char* eRole1 = entries[i].role1;
+                        const char* lines[3] = {entries[i].name, entries[i].role1, entries[i].role2};
 #endif
+                        static const float kLineOff[3] = {0.0f, 15.0f, 28.0f};
                         gfx::Rgba roleCol = i == 0 ? descCol : mutedCol;
-                        drawFitText(tx, textYForCap(y, nameScale), eName, i == 0 ? leadNameCol : normNameCol, nameScale,
-                                    maxW);
-                        drawFitText(tx, textYForCap(y + 15.0f, roleScale), eRole1, roleCol, roleScale, maxW);
-                        if (twoLine)
+                        for (int k = 0; k < (twoLine ? 3 : 2); k++)
                         {
-                            drawFitText(tx, textYForCap(y + 28.0f, roleScale), eRole2, roleCol, roleScale, maxW);
+                            float scLine = k == 0 ? nameScale : roleScale;
+                            gfx::Rgba colLine = k == 0 ? (i == 0 ? cols[7] : cols[8]) : roleCol;
+                            drawFitText(tx, textYForCap(y + kLineOff[k], scLine), lines[k], colLine, scLine, maxW);
                         }
                     }
                     y += step;
@@ -377,13 +381,11 @@ namespace common {
         // 5. Native shared scrollbar (matching Lab Menu & Quick Setup).
         drawScrollBarFloat(kCreditsScrollL43, viewTop + kFibGap, (viewBot - viewTop) - 2.0f * kFibGap,
                            static_cast<int>(kCreditsContentH), drawScroll,
-                           static_cast<int>(kCreditsViewBotY - kCreditsViewTopY), divCol,
-                           scaleAlpha(kLabTealTop, pa), scaleAlpha(kLabTealBot, pa));
+                           static_cast<int>(kCreditsViewBotY - kCreditsViewTopY), divCol, cols[9], cols[10]);
 
         // 6. License strip + unified glossy vector footer badges (matching Lab Menu, Quick Setup & Settings Modal).
-        float licScale = scaleForCap(kCreditsLicCap);
         float licMid = (kCreditsViewBotY + kFibHair + kCreditsFootTop) * 0.5f + dy;
-        drawFitText(padX, textYForCap(licMid - kCreditsLicCap * 0.5f, licScale), licStr, descCol, licScale, w(496.0f));
+        drawFitText(padX, textYForCap(licMid - kCreditsLicCap * 0.5f, subScale), licStr, descCol, subScale, metaMaxW);
 
         float footMid = (kCreditsFootTop + kFibHair + (kCreditsBotY - kLabBorder)) * 0.5f + dy;
         const char* closeBtn = st.ctrlType == gfPadType::WIIMOTE ? TM_CREDITS_BTN_1 : TM_CREDITS_BTN_B;

@@ -338,18 +338,38 @@ namespace loader {
                    image->size, image->offset, fileSize);
             return notLoaded(kind, "read failed");
         }
+        Heaps::HeapType tempHeap = kTempHeap;
         game::HeapUsage tempBefore;
-        if (!game::isRam(gfHeapManager::getHeap(kTempHeap)) || !game::heapUsage(kTempHeap, tempBefore))
+        bool tempOk = game::isRam(gfHeapManager::getHeap(tempHeap)) && game::heapUsage(tempHeap, tempBefore)
+                      && tempBefore.largest >= image->size;
+        if (!tempOk)
         {
-            return notLoaded(kind, "no temp heap");
+            // P+EX / custom-build fallback: MenuInstance may be shrunk below
+            // image->size (~432 KiB). Borrow PokemonResource (1,024 KiB MEM2)
+            // when it can hold both temp and the permanent block if shared.
+            u32 needTemp = image->size + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
+            game::HeapUsage fb;
+            if (game::isRam(gfHeapManager::getHeap(Heaps::PokemonResource))
+                && game::heapUsage(Heaps::PokemonResource, fb) && fb.largest >= needTemp)
+            {
+                tempHeap = Heaps::PokemonResource;
+                tempBefore = fb;
+                tempOk = true;
+                TM_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n",
+                       TM_KIND_ARG(kind), needTemp, fb.largest);
+            }
         }
-        if (tempBefore.largest < image->size)
+        if (!tempOk)
         {
+            if (!game::isRam(gfHeapManager::getHeap(kTempHeap)) || !game::heapUsage(kTempHeap, tempBefore))
+            {
+                return notLoaded(kind, "no temp heap");
+            }
             TM_LOG("module " TM_KIND ": not loaded: temp needs %x, largest free %x\n", TM_KIND_ARG(kind),
                    image->size, tempBefore.largest);
             return false;
         }
-        u8* temp = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(kTempHeap), image->size, 32));
+        u8* temp = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(tempHeap), image->size, 32));
         if (!game::isRam(temp))
         {
             return notLoaded(kind, "temp allocation failed");
@@ -358,10 +378,10 @@ namespace loader {
         if (status != 0)
         {
             // A short read makes readSDFile free the destination (0x8001CDD4);
-            // if kTempHeap's allocated count dropped back to tempBefore, do
+            // if tempHeap's allocated count dropped back to tempBefore, do
             // not free `temp` again.
             game::HeapUsage tempAfter;
-            bool freedByGame = game::heapUsage(kTempHeap, tempAfter) && tempAfter.allocated == tempBefore.allocated;
+            bool freedByGame = game::heapUsage(tempHeap, tempAfter) && tempAfter.allocated == tempBefore.allocated;
             if (!freedByGame)
             {
                 free(temp);

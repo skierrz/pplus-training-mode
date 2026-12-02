@@ -108,7 +108,8 @@ namespace cpu {
         kGroundFloatNair = 46,
         kGroundShfflNair = 51,
         kGroundCustomPool = 56,
-        kGroundActionCount = 57
+        kGroundSlot7 = 57,
+        kGroundActionCount = 63
     };
 
     enum AirActionIndex {
@@ -136,7 +137,8 @@ namespace cpu {
         kAirRandom = 26,
         kAirFflNair = 27,
         kAirCustomPool = 32,
-        kAirActionCount = 33
+        kAirSlot7 = 33,
+        kAirActionCount = 39
     };
 
     enum ShieldActionIndex {
@@ -170,7 +172,8 @@ namespace cpu {
         kShieldFloatNair = 36,
         kShieldShfflNair = 41,
         kShieldCustomPool = 46,
-        kShieldActionCount = 47
+        kShieldSlot7 = 47,
+        kShieldActionCount = 53
     };
 
     // What an index of a list stands for.
@@ -179,7 +182,7 @@ namespace cpu {
         kActionScript,
         kActionRandom,
         kActionRandomAdvanced,
-        kActionPlaySlot,      // Play Slot 1-6
+        kActionPlaySlot,      // Play Slot 1-12
         kActionPlayRandomSlot, // Play Random Slot
         kActionCustomPool     // User-selected bitmask subset (CpuTables::poolBits)
     };

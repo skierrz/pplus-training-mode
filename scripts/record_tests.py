@@ -118,9 +118,10 @@ HEAP_INFOS, HEAP_FTQ, HEAP_ASSIST, HEAP_POKEMON = 0x80494958, 31, 35, 38
 SLOT_HEADER, SLOT_TABLE, SLOT_PAIRS, SLOT_FRAMES = 20, 1024, 20 + 4 * 1024, 20 + 4 * 1024 + 2048
 SLOT_SIZE = SLOT_FRAMES + 8 * 3600
 MAX_FRAMES = 3600
-# The storage block: the twelve slots, then the two packed run-log slots Frame
-# Decrement replays (record::runLogSlot, 8 bytes/frame + exact float palettes).
-SLOT_BYTES = 14 * SLOT_SIZE
+# The storage block: the twenty-four slots (12 per side), then the two packed
+# run-log slots Frame Decrement replays (record::runLogSlot, 8 bytes/frame).
+SLOT_COUNT = 12
+SLOT_BYTES = 2 * (SLOT_COUNT + 1) * SLOT_SIZE
 
 # P1's scripted sequence (buttons, stick x, stick y, frames): walk, dash
 # back, a jump and a double jump, a jab, shield, a C-stick forward smash as a
@@ -214,7 +215,7 @@ class Rec:
 
     def slot_bytes(self, side, slot, frames):
         """The slot's first `frames` packed frames, raw (8 bytes each)."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         return self.emu.read(base + SLOT_FRAMES, 8 * frames)
 
     def set_setting(self, offset, value):
@@ -223,12 +224,12 @@ class Rec:
     def slot_end(self, side, slot):
         """The slot's end read from the storage (the test block is updated
         before each step, so after a step it is one frame behind)."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         return struct.unpack(">HH", self.emu.read(base, 4))
 
     def slot_frame(self, side, slot, t):
         """(buttons, x, y) stored for frame t, decoded from the storage."""
-        base = self.status()["storage"] + (side * 6 + slot) * SLOT_SIZE
+        base = self.status()["storage"] + (side * SLOT_COUNT + slot) * SLOT_SIZE
         b, xi, yi = struct.unpack(">HBB", self.emu.read(base + SLOT_FRAMES + 8 * t, 4))
         x = struct.unpack(">f", self.emu.read(base + SLOT_HEADER + 4 * xi, 4))[0]
         y = struct.unpack(">f", self.emu.read(base + SLOT_HEADER + SLOT_TABLE + 4 * yi, 4))[0]
@@ -3544,10 +3545,10 @@ def _seed_resetti(emu):
 
 
 def s_resetti(r):
-    """Training skips unused Assist Trophy and Pokemon preloads (itManager+0x149F=0),
-    keeping AssistFigureResource at 1 block (extra module only, next_assist == -1)
-    and PokemonResource at 0 B, with recording working under both seeded Resetti
-    RNG (0x1E6C6E03) and an ordinary unseeded match."""
+    """Training keeps extra in PokemonResource (1 blk, Pokemon preload skipped
+    via m_preloadPokemonTimer = -1), leaves AssistFigureResource free for Assist
+    Trophies (while clearing Mr. Resetti so FighterTechqniq stays 0 B on boot
+    for Final Smashes), and lazily allocates FighterTechqniq on Save Positions."""
     res = Result("Mr. Resetti guard")
     emu, rec = r.emu, r.rec
     emu.h.call("resume")
@@ -3569,25 +3570,29 @@ def s_resetti(r):
     res.row("Resetti switch bits clear (modeMelee & itManager)", "False / False",
             f"modeMelee {st_a['mode_resetti']} ({mode_hex}), itManager {st_a['mgr_resetti']}",
             st_a["mode_resetti"] is False and st_a["mgr_resetti"] is False)
-    res.row("Assist preload skipped (extra only) & Pokemon 0 B", "next -1, assist 1 blk (extra), pokemon 0 B",
+    res.row("Extra in PokemonResource (1 blk), Assist unlocked, FighterTechqniq 0 B on boot",
+            "pokemon 1 blk (extra), ftq 0 blk (FS ready), next != 0xA1",
             f"next {st_a['next_assist']}, assist {st_a['assist_blocks']} blk/{st_a['assist_used']} B, "
-            f"pokemon {st_a['pokemon_blocks']} blk/{st_a['pokemon_used']} B",
-            st_a["next_assist"] == -1 and st_a["assist_blocks"] == 1
-            and st_a["pokemon_blocks"] == 0 and st_a["pokemon_used"] == 0)
-    storage_ok = (bool(tb["flags"] & FLAG_STORAGE) and tb["storage"] != 0 and tb["bytes"] == SLOT_BYTES
-                  and st_a["ftq_blocks"] == 1 and refusal is None)
-    obs_storage = (f"flags {tb['flags']:#x}, storage {tb['storage']:#x}, bytes {tb['bytes']:#x}, "
-                   f"ftq blocks {st_a['ftq_blocks']}")
+            f"pokemon {st_a['pokemon_blocks']} blk/{st_a['pokemon_used']} B, ftq {st_a['ftq_blocks']} blk",
+            st_a["next_assist"] != 0xA1 and st_a["pokemon_blocks"] == 1
+            and st_a["ftq_blocks"] == 0 and not bool(tb["flags"] & FLAG_STORAGE))
+
+    C.set_training_option(emu, "Stop")
+    emu.advance(20)
+    rec.cpu_control(True)
+    st_save = r.run_request("save")
+    st_after = _assist_state(emu)
+    tb_after = rec.status()
+    storage_ok = (bool(tb_after["flags"] & FLAG_STORAGE) and tb_after["storage"] != 0
+                  and tb_after["bytes"] == SLOT_BYTES and st_after["ftq_blocks"] == 1 and refusal is None)
+    obs_storage = (f"flags {tb_after['flags']:#x}, storage {tb_after['storage']:#x}, "
+                   f"bytes {tb_after['bytes']:#x}, ftq blocks {st_after['ftq_blocks']}")
     if refusal:
         obs_storage += f" ({refusal.group(0)})"
-    res.row("recording buffer allocated in FighterTechqniq", f"storage ready, 1 block, {SLOT_BYTES:#x}",
-            obs_storage, storage_ok)
+    res.row("lazy recording buffer allocates in FighterTechqniq on Save Positions",
+            f"storage ready, 1 block, {SLOT_BYTES:#x}", obs_storage, storage_ok)
 
     if storage_ok:
-        C.set_training_option(emu, "Stop")
-        emu.advance(20)
-        rec.cpu_control(True)
-        st_save = r.run_request("save")
         short_seq = [(0, 0.5, 0.0, 12), (JUMP, 0.0, 0.0, 1), (0, 0.0, 0.0, 20)]
         rec_rows = record_hmn(r, slot=1, sequence=short_seq)
         end_frame = rec.slot_end(0, 0)[1]
@@ -3610,7 +3615,7 @@ def s_resetti(r):
             freed.group(0) if (storage_ok and freed) else "skipped: no storage during match",
             storage_ok and freed is not None and freed.group(2) == "yes")
 
-    # 2. Ordinary unseeded match: preloads stay skipped (extra only in assist, pokemon 0 B) and recording works.
+    # 2. Ordinary unseeded match: extra in PokemonResource (1 blk), FighterTechqniq 0 B on boot.
     pos_u = len(emu.log_text())
     nav.start_training_match(emu, r.hmn, r.cpu, r.stage, seed_rng=False)
     emu.advance(60)
@@ -3618,12 +3623,13 @@ def s_resetti(r):
     log_u = log_since(emu, pos_u)
     r.refresh()
     tb_u = rec.status()
-    res.row("ordinary unseeded match skips preloads", "next -1, assist 1 blk (extra), pokemon 0 B, storage ok",
+    res.row("ordinary unseeded match keeps PokemonResource=1 blk (extra) & FighterTechqniq=0 B",
+            "pokemon 1 blk, ftq 0 blk, next != 0xA1",
             f"next {st_u['next_assist']}, assist {st_u['assist_blocks']} blk/{st_u['assist_used']} B, "
-            f"pokemon {st_u['pokemon_blocks']} blk/{st_u['pokemon_used']} B, storage {bool(tb_u['flags'] & FLAG_STORAGE)}",
-            st_u["next_assist"] == -1 and st_u["assist_blocks"] == 1
-            and st_u["pokemon_blocks"] == 0 and st_u["pokemon_used"] == 0
-            and bool(tb_u["flags"] & FLAG_STORAGE) and "record: no storage" not in log_u)
+            f"pokemon {st_u['pokemon_blocks']} blk/{st_u['pokemon_used']} B, ftq {st_u['ftq_blocks']} blk",
+            st_u["next_assist"] != 0xA1 and st_u["pokemon_blocks"] == 1
+            and st_u["ftq_blocks"] == 0 and not bool(tb_u["flags"] & FLAG_STORAGE)
+            and "record: no storage" not in log_u)
     nav.finish_training(emu)
     emu.advance(60)
     return res

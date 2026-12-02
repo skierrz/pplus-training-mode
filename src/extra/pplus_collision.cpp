@@ -12,6 +12,7 @@
 #include <wn/weapon.h>
 
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace extra {
@@ -19,9 +20,9 @@ namespace extra {
         enum {
             kCodeStart = 0x80000000,
             kCodeEnd = 0x81000000,
-            kShapeOfAddr = 0x80740A3C,    // soCollision::getShape(coll, id, group)
-            kBubbleAddr = 0x80541FA0,     // P+ 3.2.1 hitbox bubble drawer trampoline
-            kBubbleGateAddr = 0x805483FF, // P+ 3.2.1 debug color/bubble init gate (== 1)
+            kShapeOfAddr = addrs::rel::kSoCollisionGetShape,    // soCollision::getShape(coll, id, group)
+            kBubbleAddr = addrs::pplus::kDrawBubbleTrampoline,     // P+ 3.2.1 hitbox bubble drawer trampoline
+            kBubbleGateAddr = addrs::pplus::kDebugDataReady, // P+ 3.2.1 debug color/bubble init gate (== 1)
             kCollGroups = 0x08,
             kArrayAt = 0x0C,
             kArraySize = 0x14
@@ -249,7 +250,7 @@ namespace extra {
             kTaskAlive = 0x40000000,
             kStageObjVptr = 0x3C,
             kSlotProcessAnim = 0x10,
-            kStageObjProcessAnim = 0x8070F444,
+            kStageObjProcessAnim = addrs::rel::kStageObjectProcessAnim,
             kAccesserOffset = 0x60
         };
         outObj = NULL;

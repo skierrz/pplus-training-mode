@@ -137,6 +137,8 @@ namespace main {
             TM_CLAMP(display.grabVisualizer, 0, 3),
             TM_CLAMP(display.hitboxColorMode, 0, kHitboxColorModeCount - 1),
             TM_CLAMP(display.diVectorMode, 0, kDiVectorModeCount - 1),
+            TM_CLAMP(controls.skipReadyGo, 0, 1),
+            TM_CLAMP(controls.replayTakeover, 0, 1),
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
             TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),

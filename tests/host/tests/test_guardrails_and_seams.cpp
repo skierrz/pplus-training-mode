@@ -188,9 +188,16 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         }
 
         // Area 8: Recording
-        CHECK(s.recording.hmnSlot <= 6u);
-        CHECK(s.recording.cpuSlot <= 6u);
+        CHECK(s.recording.hmnSlot <= 12u);
+        CHECK(s.recording.cpuSlot <= 12u);
+        CHECK(s.recording.manageSlot <= 11u);
+        CHECK(s.recording.manageCopyTo <= 11u);
         CHECK(s.recording.startOnFirstInput <= 1u);
+        for (int i = 0; i < 6; i++)
+        {
+            CHECK(s.recording.hmnChanceExt[i] <= 100u);
+            CHECK(s.recording.cpuChanceExt[i] <= 100u);
+        }
 
         // Area 14: Stage Options
         CHECK(s.stageOptions.hazards < main::kStageHazardCount);
@@ -425,7 +432,12 @@ TEST(fuzz, adversarial_binary_parsers_never_crash_or_read_oob)
             {
                 huff[k] = static_cast<u8>(huff[k] & 0x33u);
             }
-            memcpy(huff + 95, buf + 95, len - 95);
+            u32 tail = len - 95u;
+            if (tail > static_cast<u32>(sizeof(huff)) - 95u)
+            {
+                tail = static_cast<u32>(sizeof(huff)) - 95u;
+            }
+            memcpy(huff + 95, buf + 95, tail);
             (void)extra::decompressHuffLzss(huff, textOut, 32);
         }
     }

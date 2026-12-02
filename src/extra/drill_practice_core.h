@@ -327,20 +327,15 @@ namespace extra {
     {
         // Wide/heavy pushbox fighters (DK, Bowser, Ganondorf, Charizard, Dedede,
         // Ike, ROB, Giga Bowser) have pushbox contact around 10..13u and long jabs.
-        switch (ftKind)
+        static const u8 kHeavy[8] = {0x01, 0x0B, 0x14, 0x1D, 0x20, 0x22, 0x23, 0x30};
+        for (int i = 0; i < 8; i++)
         {
-        case 0x01:
-        case 0x0B:
-        case 0x14:
-        case 0x1D:
-        case 0x20:
-        case 0x22:
-        case 0x23:
-        case 0x30:
-            return 13.0f;
-        default:
-            return 8.0f;
+            if (ftKind == kHeavy[i])
+            {
+                return 13.0f;
+            }
         }
+        return 8.0f;
     }
 
     inline void psCpuStateReset(PsCpuState& st)

@@ -47,6 +47,50 @@ from harness import HarnessError, Timeout
 
 TICKS_PER_US = 60.75  # the Wii's timebase: a quarter of the 243 MHz bus
 FRAME_US = 1e6 / 60.0
+HOOK_SECTIONS = ("render", "pads_system", "pads_game", "fighter_pad", "fighter_input")
+# Empirically calibrated 60 Hz Wii frame-budget caps (microseconds) for --check-budget CI gate.
+# A 60 Hz frame is 16,666.7 us. Standard full-suite ("everything") stays under 1000 us (6% frame);
+# worst-case stress ("everything-pplus", adding Hitbox Heatmap + Reach Bounds + Grab Viz on top of
+# all 19 OSDs + 16 Info rows + Hitboxes + DI) stays under 1250 us (7.5% frame).
+DEFAULT_BUDGET_CAPS = {
+    "idle": {
+        "total_avg_us": 250.0,
+        "sections_avg_us": {"stub.render": 175.0, "main.tracker_handover": 120.0},
+    },
+    "fight": {
+        "total_avg_us": 350.0,
+        "sections_avg_us": {"stub.render": 220.0, "main.tracker_handover": 140.0},
+    },
+    "everything": {
+        "total_avg_us": 1000.0,
+        "sections_avg_us": {
+            "stub.render": 920.0,
+            "main.render3d": 480.0,
+            "main.info_draw": 450.0,
+            "main.osd_draw": 120.0,
+        },
+    },
+    "everything-pplus": {
+        "total_avg_us": 1250.0,
+        "sections_avg_us": {
+            "stub.render": 1150.0,
+            "main.render3d": 480.0,
+            "main.heatmap_draw": 220.0,
+            "main.grab_viz_draw": 80.0,
+            "main.info_draw": 450.0,
+        },
+    },
+    "menu": {
+        "total_avg_us": 650.0,
+        "sections_avg_us": {"stub.render": 550.0, "main.menu_draw": 450.0},
+    },
+    "savestate": {
+        "sections_worst_call_us": {
+            "main.save_max_irq_off": 5000.0,
+            "main.load_max_irq_off": 5000.0,
+        },
+    },
+}
 SECTION = 20
 HEADER = 20
 CONTROL_BYPASS, CONTROL_CALIBRATE, CONTROL_INVALID_READ, CONTROL_LEGACY, CONTROL_DAMAGE = 1, 2, 4, 8, 16
@@ -441,16 +485,130 @@ class Perf:
         self.measure("playback")
 
 
+def compute_scenario_metrics(data):
+    """Extract per-frame avg, worst-frame, and worst-call microseconds for a scenario."""
+    stub = data.get("stub") or {}
+    stub_frames = int(stub.get("frames") or 0)
+    sections = {}
+    for who in ("stub", "main"):
+        block = data.get(who) or {}
+        frames = int(block.get("frames") or 0)
+        denom = max(frames, 1)
+        for sec, r in (block.get("rows") or {}).items():
+            if sec.startswith("n_"):
+                continue
+            sections[f"{who}.{sec}"] = {
+                "calls": int(r.get("calls") or 0),
+                "avg_us": float(r.get("ticks") or 0) / denom / TICKS_PER_US,
+                "worst_frame_us": float(r.get("worst_frame") or 0) / TICKS_PER_US,
+                "worst_call_us": float(r.get("worst_call") or 0) / TICKS_PER_US,
+            }
+    total_avg_us = sum(sections.get(f"stub.{s}", {}).get("avg_us", 0.0) for s in HOOK_SECTIONS)
+    return {"frames": stub_frames, "total_avg_us": total_avg_us, "sections": sections}
+
+
+def evaluate_budget(results, caps=None, require_any=True):
+    """Check perf results against microsecond caps.
+
+    Returns (ok: bool, report_lines: list[str], violations: list[dict]).
+    """
+    budget_map = DEFAULT_BUDGET_CAPS if caps is None else caps
+    lines = ["== budget check (60 Hz Wii frame = 16666.7 us)"]
+    violations = []
+    checked = 0
+    for scen, cap in budget_map.items():
+        if scen not in results:
+            continue
+        checked += 1
+        m = compute_scenario_metrics(results[scen])
+        if m["frames"] <= 0:
+            v = {"scenario": scen, "metric": "frames", "actual": m["frames"], "cap": 1, "delta": m["frames"] - 1}
+            violations.append(v)
+            lines.append(f"  FAIL  {scen:18} frames           actual=      0   cap>=      1   (no frames recorded)")
+            continue
+        if "total_avg_us" in cap:
+            actual = m["total_avg_us"]
+            limit = float(cap["total_avg_us"])
+            delta = actual - limit
+            status = "PASS" if actual <= limit else "FAIL"
+            lines.append(f"  {status}  {scen:18} total_hook_avg   actual={actual:7.1f} us  cap={limit:7.1f} us  "
+                         f"delta={delta:+7.1f} us ({100.0 * actual / FRAME_US:4.2f}% frame)")
+            if actual > limit:
+                violations.append({"scenario": scen, "metric": "total_avg_us",
+                                   "actual": actual, "cap": limit, "delta": delta})
+        for key, limit in (cap.get("sections_avg_us") or {}).items():
+            limit = float(limit)
+            sec = m["sections"].get(key)
+            if sec is None:
+                lines.append(f"  FAIL  {scen:18} {key:22} MISSING      cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".missing",
+                                   "actual": None, "cap": limit, "delta": None})
+                continue
+            actual = sec.get("avg_us", 0.0)
+            delta = actual - limit
+            status = "PASS" if actual <= limit else "FAIL"
+            lines.append(f"  {status}  {scen:18} {key:22} avg={actual:7.1f} us  cap={limit:7.1f} us  "
+                         f"delta={delta:+7.1f} us")
+            if actual > limit:
+                violations.append({"scenario": scen, "metric": key + ".avg_us",
+                                   "actual": actual, "cap": limit, "delta": delta})
+        for key, limit in (cap.get("sections_worst_call_us") or {}).items():
+            limit = float(limit)
+            sec = m["sections"].get(key)
+            if sec is None:
+                lines.append(f"  FAIL  {scen:18} {key:22} MISSING      cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".missing",
+                                   "actual": None, "cap": limit, "delta": None})
+                continue
+            if sec.get("calls", 0) <= 0:
+                lines.append(f"  FAIL  {scen:18} {key:22} ZERO CALLS   cap={limit:7.1f} us")
+                violations.append({"scenario": scen, "metric": key + ".zero_calls",
+                                   "actual": 0, "cap": 1, "delta": -1})
+                continue
+            actual = sec.get("worst_call_us", 0.0)
+            delta = actual - limit
+            status = "PASS" if actual <= limit else "FAIL"
+            lines.append(f"  {status}  {scen:18} {key:22} max={actual:7.1f} us  cap={limit:7.1f} us  "
+                         f"delta={delta:+7.1f} us")
+            if actual > limit:
+                violations.append({"scenario": scen, "metric": key + ".worst_call_us",
+                                   "actual": actual, "cap": limit, "delta": delta})
+    if require_any and checked == 0:
+        violations.append({"scenario": "*", "metric": "checked_scenarios", "actual": 0, "cap": 1, "delta": -1})
+        lines.append("  FAIL  no budgeted scenarios were present in perf results")
+    lines.append(f"budget summary: {'PASS' if not violations else 'FAIL'} "
+                 f"({checked} scenario(s) checked, {len(violations)} violation(s))")
+    return (len(violations) == 0, lines, violations)
+
+
 def cmd_test_perf(rest):
     ap = argparse.ArgumentParser(prog="emu.py test-perf")
-    ap.add_argument("rel")
+    ap.add_argument("rel", nargs="?", default=None)
     ap.add_argument("--frames", type=int, default=600)
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--skip-drills", action="store_true")
     ap.add_argument("--json", default=None)
     ap.add_argument("--shots", default=None, help="screenshot every scenario's last frame, named PREFIX-scenario")
     ap.add_argument("--legacy", action="store_true", help="the match module as before the cuts (same build)")
+    ap.add_argument("--check-budget", action="store_true",
+                    help="fail with exit code 1 if any scenario exceeds its Wii frame budget cap")
+    ap.add_argument("--budget-json", default=None,
+                    help="optional JSON file overriding DEFAULT_BUDGET_CAPS for --check-budget")
+    ap.add_argument("--check-json", default=None,
+                    help="evaluate --check-budget offline against a saved --json results file (no Dolphin run)")
     opts = ap.parse_args(rest)
+    caps = None
+    if opts.budget_json:
+        with open(opts.budget_json, "r", encoding="utf-8") as f:
+            caps = json.load(f)
+    if opts.check_json:
+        with open(opts.check_json, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+        ok, report, _ = evaluate_budget(saved, caps=caps)
+        print("\n".join(report))
+        return 0 if ok else 1
+    if not opts.rel:
+        ap.error("rel is required unless --check-json is passed")
     label = "test-perf"
     backend = (E.env("VIDEO_BACKEND", required=False) or "D3D") if opts.shots else E.headless_backend()
     t0 = time.monotonic()
@@ -494,6 +652,11 @@ def cmd_test_perf(rest):
         print(f"problem: {line}")
     if not why and bad:
         why = "problem lines in the log"
+    if not why and opts.check_budget and p is not None:
+        ok, report, violations = evaluate_budget(p.results, caps=caps)
+        print("\n".join(report), flush=True)
+        if not ok:
+            why = f"perf budget exceeded ({len(violations)} violation(s))"
     print(f"time: {time.monotonic() - t0:.1f}s")
     if why:
         return L.report(log_path, why, label)

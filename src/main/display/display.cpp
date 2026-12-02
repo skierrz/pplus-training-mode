@@ -13,6 +13,7 @@
 #include "main/lab.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/perf.h"
@@ -41,7 +42,7 @@ namespace display {
         kCameraKind = 0x40,
         kKindFixed = 0xC,
         kKindZoom = 0xD, // kSetCameraType (0x801053E4): li r4, 13
-        kIfManager = 0x805A02D0,
+        kIfManager = addrs::dol::kIfMngrPtr,
         kIfTraining = 0x78,
         kTrainingCamera = 0x2C,
         kLayerStage = 0,
@@ -330,11 +331,11 @@ namespace display {
         memset(s_rt.pending, 0, sizeof(s_rt.pending));
     }
 
-    void systemPads(gfPadStatus* pads)
+    void systemPads(gfPadStatus* pads, bool allowSlowLatch)
     {
         DisplayRt& rt = s_rt;
         u16* rate = rateField();
-        bool slow = rate != NULL && *rate < kNormalRate;
+        bool slow = allowSlowLatch && rate != NULL && *rate < kNormalRate;
         for (int i = 0; i < kPads; i++)
         {
             u8 bit = static_cast<u8>(1u << i);

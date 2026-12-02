@@ -3,7 +3,9 @@
 
 #include <gm/gm_global.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/scene.h"
 #include "shared/interface.h"
 #include "stub/dispatch.h"
@@ -11,14 +13,8 @@
 
 namespace tm {
 namespace policy {
-    // Match/menu modules: OverlayMenu (unused in Training and 2P/4P Versus).
+    // Match/menu modules: OverlayMenu (unused in Training, 2P/4P Versus, and replays).
     static const Heaps::HeapType kOverlayMenu = Heaps::OverlayMenu;
-
-    // Extra module: AssistFigureResource (MEM2, 410 KiB) in Training (1P-4P)
-    // and opted-in local offline Versus when Assist Trophies are off (2P-4P).
-    // When Assist Trophies are on in local offline Versus, load match only so
-    // Brawl keeps AssistFigureResource free for Assist Trophy preloads.
-    static const Heaps::HeapType kExtraHeap = Heaps::AssistFigureResource;
 
     // P+ 3.2.1 ground-truth addresses for Netplay, Replay, items, and players:
     //  - 0x80550000: MultiGCT filename pointer ("BOOST.GCT" offline in
@@ -30,23 +26,32 @@ namespace policy {
     //  - gmGlobalModeMelee (gm_global_mode_melee.h):
     //      +0x08 (>>2): m_meleeInitData.m_gameMode
     //      +0x16:       m_meleeInitData.m_itemFrequency (0 = Frequency_None)
-    //      +0x37 bit 1: m_meleeInitData.m_itSwitch.m_item.m_assistTrophy
+    //      +0x37 bit 1: m_meleeInitData.m_itSwitch.m_item.m_assistTrophy (0x02)
+    //      +0x37 bit 2: m_meleeInitData.m_itSwitch.m_item.m_pokeBall     (0x04)
     enum {
-        kMultiGctPtr = 0x80550000,
-        kNetplayVsyncAddr = 0x80023B88,
+        kMultiGctPtr = addrs::pplus::kMultiGctFilenamePtr,
+        kNetplayVsyncAddr = addrs::pplus::kNetplayVsyncAddr,
         kNetplayVsyncNop = 0x60000000,
-        kReplayFlagAddr = 0x805BBFC0,
+        kReplayFlagAddr = addrs::pplus::kReplayModeAddr,
         kModeMeleeGameMode = 0x8,
         kItemFrequencyOffset = 0x16,
         kItemSwitchLowByte = 0x37,
-        kAssistTrophyMask = 0x02
+        kAssistTrophyMask = 0x02,
+        kPokeBallMask = 0x04
     };
 
     bool isNetplay()
     {
+        if (*reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop)
+        {
+            return true;
+        }
+        if (!game::code_probe::hasMultiGct())
+        {
+            return false;
+        }
         const char* gct = *reinterpret_cast<const char* const*>(kMultiGctPtr);
-        return (game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T')
-               || *reinterpret_cast<const u32*>(kNetplayVsyncAddr) == kNetplayVsyncNop;
+        return game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T';
     }
 
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
@@ -61,27 +66,50 @@ namespace policy {
         {
             out[0].kind = iface::kKindMatch;
             out[1].kind = iface::kKindExtra;
-            out[1].heap = kExtraHeap;
+            out[1].heap = Heaps::PokemonResource;
             out[1].onlyIfEmpty = true;
-            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u || !game::isRam(g_GameGlobal)
-                || !game::isRam(g_GameGlobal->m_modeMelee))
+            if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
             {
                 return kPlanNone;
             }
             const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
             u32 gm = mode[kModeMeleeGameMode] >> 2;
+            const u8* block = dispatch::table().services.settings();
+            if (game::sequenceIs("sqReplay"))
+            {
+                if (!replayTakeoverOptIn(block) || (gm != kMeleeGameMode && gm != kSpecialMeleeGameMode))
+                {
+                    return kPlanNone;
+                }
+                out[0].onlyIfEmpty = true;
+                out[1].onlyIfEmpty = false;
+                return kPlanMatchAndExtra;
+            }
+            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
+            {
+                return kPlanNone;
+            }
             if (gm == kTrainingGameMode)
             {
                 return kPlanMatchAndExtra;
             }
-            const u8* block = dispatch::table().services.settings();
             if (gm != kMeleeGameMode || !offlineVersusOptIn(block) || !game::sequenceIs("sqVsMelee"))
             {
                 return kPlanNone;
             }
-            bool assistEnabled =
-                mode[kItemFrequencyOffset] != 0 && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;
-            return assistEnabled ? kPlanMatchOnly : kPlanMatchAndExtra;
+            bool itemsOn = mode[kItemFrequencyOffset] != 0;
+            bool assistOn = itemsOn && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;
+            bool pokeOn = itemsOn && (mode[kItemSwitchLowByte] & kPokeBallMask) != 0;
+            if (!pokeOn)
+            {
+                return kPlanMatchAndExtra;
+            }
+            if (!assistOn)
+            {
+                out[1].heap = Heaps::AssistFigureResource;
+                return kPlanMatchAndExtra;
+            }
+            return kPlanMatchOnly;
         }
         if (game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))
         {

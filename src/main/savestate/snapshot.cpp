@@ -4,20 +4,27 @@
 #include <OS/OSInterrupt.h>
 #include <OS/OSLink.h>
 #include <OS/OSTime.h>
+#include <ft/ft_manager.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <gf/gf_pad_system.h>
 #include <gm/gm_global.h>
+#include <it/it_manager.h>
 #include <sr/sr_common.h>
 #include <types.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
+#include "main/savestate/rle_codec.h"
+#include "main/savestate/snd_reconcile.h"
 #include "main/savestate/trace.h"
 #include "shared/log.h"
 #include "shared/perf.h"
 
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+extern "C" void* memset(void* dst, int c, unsigned long n);
 extern "C" void GXDrawDone();
 extern "C" void GXInvalidateVtxCache();
 extern "C" void GXInvalidateTexAll();
@@ -43,10 +50,20 @@ namespace savestate {
         kBlockNext = 0x8,
         kBlockHeader = 0x20,
         kArchiveMagic = 0x41524300, // "ARC\0"
-        kMaxChunks = 2,
-        kRecordHeader = 8,  // per segment in the slot: address, length
-        kMinRoom = kRecordHeader + 0x40,
+        kMaxChunks = 6,
         kMaxExcluded = 8,
+        kNoExclSlot = 0xFF,
+        // Verified P+ 3.2.1 heap ID for "StockResource" (sr_common.h mislabels 0x3D).
+        kHeapStockResource = 0x3D,
+        kStockResourceHash = 0xF13B4205u,
+        kStockReserve = 16384u,
+        kTechqniqReserve = 0x2000u,
+        kMinCompactThreshold = 1572864u, // 1.5 MiB total free before compacting
+        // Shared REL .data baseline limits (in s_chunks[0] prefix when bank >= 6.5 MiB).
+        kMaxDataSlices = 16,
+        kMaxDataBaseBytes = 917504u,      // 896 KiB cap
+        kMinDataBaseBankBytes = 6815744u, // 6.5 MiB minimum bank
+        kMinDataBaseSliceBytes = 16384u,  // >= 16 KiB REL .data sections only
         // Chunked real-Wii restore/capture bounds (Broadway L1D is 32 KiB):
         // 16 KiB copy+dcbst tiles stay L1-hot; 64 KiB IRQ yields keep
         // MSR[EE]=0 spans well under the 3-5 ms AX audio DMA period.
@@ -65,11 +82,11 @@ namespace savestate {
         kPlayers = 4
     };
 
-    static OSModuleInfo* const* const kModuleHead = reinterpret_cast<OSModuleInfo* const*>(0x800030C8);
+    static OSModuleInfo* const* const kModuleHead = reinterpret_cast<OSModuleInfo* const*>(addrs::os::kModuleHead);
     // The match's frame counter, +1 per simulated game step (g_GameFrame
     // +0x4, a GameGlobal heap block created at boot; the address is not a
     // symbol; both measured, setup not recorded).
-    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(0x901812A4);
+    static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(addrs::dol::kGameFrameCounter);
 
     enum HeapClass { kClassGameplay, kClassFighterInstance, kClassResource };
 
@@ -102,7 +119,9 @@ namespace savestate {
         {Heaps::Fighter2Resource2, kClassResource},
         {Heaps::Fighter3Resource2, kClassResource},
         {Heaps::Fighter4Resource2, kClassResource},
-        {Heaps::FighterTechqniq, kClassResource},
+        // FighterTechqniq is excluded: Final Smashes are refused by savestate
+        // preconditions, Mr. Resetti is disabled, and lazy Recording storage
+        // allocates/frees here mid-match without invalidating quick states.
         {Heaps::FighterKirbyResource1, kClassResource},
         {Heaps::FighterKirbyResource2, kClassResource},
         {Heaps::FighterKirbyResource3, kClassResource},
@@ -113,22 +132,22 @@ namespace savestate {
         {Heaps::AssistFigureResource, kClassResource},
         {Heaps::CommonResource, kClassResource}
     };
-    // FNV-1a hashes of the 33 expected g_HeapInfos[id].m_name strings in kRules order.
+    // FNV-1a hashes of the 32 expected g_HeapInfos[id].m_name strings in kRules order.
     static const u32 kRuleNameHashes[] = {
         0x8F3184BCu, 0x6EBC2674u, 0x28C7E9AFu, 0xEA78C16Au, 0x059757C1u, 0x0DC58442u,
         0x474AFED2u, 0x06A4353Cu, 0x559C8835u, 0x15A003EEu, 0x86D7C2E5u, 0x6A9FBA96u,
         0x5FD5B8CBu, 0x3D3DC1A0u, 0xB61B5FBDu, 0xDC62C487u, 0xEB9E5CA2u, 0x4798A775u,
-        0x955607D0u, 0xA47BA8EFu, 0x7A4BB6B0u, 0xFC4F54C5u, 0xF86E68C6u, 0xE94C1473u,
+        0x955607D0u, 0xA47BA8EFu, 0x7A4BB6B0u, 0xFC4F54C5u, 0xF86E68C6u,
         0x2FCA3F28u, 0x32CA43E1u, 0x31CA424Eu, 0x0BBB1F9Bu, 0x4480CBD5u, 0x4B436680u,
         0x034D8446u, 0x7D354562u, 0xD8A838E8u
     };
     enum { kRuleCount = sizeof(kRules) / sizeof(kRules[0]) };
     TM_STATIC_ASSERT(sizeof(kRuleNameHashes) / sizeof(kRuleNameHashes[0]) == kRuleCount, tm_rule_hashes_match);
 
-    // The slot lives in these heaps, which a match with two fighters leaves
-    // empty (each holds one fighter's files when there are three or four).
-    static const u8 kSlotHeaps[kMaxChunks] = {Heaps::Fighter4Resource, Heaps::Fighter3Resource};
-
+    // Primary slot chunks live in Fighter4Resource + Fighter3Resource (empty in
+    // 2-fighter Training); Tier-1 optional chunks opportunistically harvest
+    // spare MEM2 heaps (PokemonResource when off, FighterTechqniq tail,
+    // ItemExtraResource, and StockResource 0x3D tail with runtime name check).
     struct Range {
         u32 addr;
         u32 len;
@@ -145,7 +164,7 @@ namespace savestate {
         0x8059FF58, // libc rand state
         0x804977B4, // g_mtPrngLogManager
         0x8059C668, // task id counters (gfTask ctor + updateId: 0x8059C668..0x8059C66F)
-        0x807824D4, // a Project+ variable in sora_melee .text
+        addrs::pplus::kTrissCodeWord, // a Project+ variable in sora_melee .text
         0x80494E00, // scene/model render records
         0x804953B0, // s_gfSlowManager
         0x805A0080, // gfSlowManager s_needsUpdate
@@ -184,9 +203,9 @@ namespace savestate {
         0x805B6D20, // gfCameraManager
         0x805B69E0, // camera quake controller
         0x805B6200, // AreaManager
-        0x80584080, // Project+ hold-to-pause / scratch / per-port records
-        0x805A7400,
-        0x935F0000
+        addrs::pplus::kHoldStartScratch, // Project+ hold-to-pause / scratch / per-port records
+        addrs::pplus::kIdleAudioScratch,
+        addrs::pplus::kLaRegion
     };
     static const u16 kFixedLen[] = {
         0x8, 0x8, 0x4, 0xC, 0x8, 0x4, 0x3C0, 0x20, 0x8, 0x8, 0xC, 0x40, 0x30, 0x5068,
@@ -207,14 +226,11 @@ namespace savestate {
         {0x805B7660, 0x20},  // a thread stack's bottom
         {0x804A3E90, 0x578}, // nw4r::ef draw strategies
         {0x805B5034, 0x20},  // frame buffer slot bookkeeping
-        {0x805A7450, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
-        {0x805A9350, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
+        {addrs::pplus::kFpcRsbeExclude, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
+        {addrs::pplus::kSdhcFlagExclude, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
     };
     TM_STATIC_ASSERT(sizeof(kExcluded) / sizeof(kExcluded[0]) <= kMaxExcluded, tm_excluded_fit);
 
-    // A Project+ variable inside code: written as data, but invalidated from
-    // the instruction cache too after a load in case a fetch ever reads it.
-    static const u32 kCodeWord = 0x807824D4;
     // RSBE01 rev 2 Revolution OS scheduler lock: hardware ISRs (AI/AX audio
     // DMA, VI, SI, IOS IPC) still fire during 64 KiB IRQ yields, while no
     // OSThread (such as gfPadSystem) can preempt and touch half-copied heaps.
@@ -224,12 +240,25 @@ namespace savestate {
     struct Chunk {
         u32 addr;
         u32 len;
+        u8 heapId;
+        bool exclusiveHeap;
+        u8 exclSlot;
     };
 
-    // Two slots share the buffers (kSlotQuick, kSlotRecording): each lies in
-    // [lo[c], hi[c]) of chunk c, one after the other in chunk order.
+    struct DataSlice {
+        u32 modId;
+        u32 addr;
+        u32 len;
+        u32 bufOff;
+        u32 checksum;
+    };
+
+    // Up to 4 quick slots + slot 4 (recording) share the harvested chunks:
+    // each lies in [lo[c], hi[c]) of chunk c in chunk order.
     struct Slot {
         bool valid;
+        bool usesDataBase;
+        u32 baseGen;
         u32 lo[kMaxChunks];
         u32 hi[kMaxChunks];
         u32 tailChunk; // first record of the atomic kFixed tail
@@ -238,14 +267,76 @@ namespace savestate {
         u32 layout;   // heaps and modules where they were
         u32 archives; // the resource heaps' loaded files
         u8 setup[kPlayers * 3 + 2];
+        SavedSndArc sndArcs[kMaxSavedSndArcs];
+        u8 sndArcCount;
+        u8 dynSndGroupCount;
+        bool sndArcOverflow;
+        bool hasSndSnapshot;
+    };
+
+    struct SnapshotNet {
+        Slot slot[kSlotCount];
+        SlotInfo info[kSlotCount];
+        DataSlice dataBase[kMaxDataSlices];
     };
 
     static Chunk s_chunks[kMaxChunks];
     static u32 s_chunkCount = 0;
-    static Slot s_slot[kSlotCount];
-    static SlotInfo s_info[kSlotCount];
+    static SnapshotNet* s_net = NULL;
+    static SlotInfo s_emptyInfo;
     static Range s_own[kMaxOwnExclusions]; // buffers of ours inside heaps of the set
-    static bool s_dropped = false;
+    static u8 s_droppedMask = 0;
+
+    static bool ensureNet()
+    {
+        if (s_net != NULL)
+        {
+            return true;
+        }
+        void* p = game::allocNetworkZero(static_cast<u32>(sizeof(SnapshotNet)));
+        if (p == NULL)
+        {
+            return false;
+        }
+        s_net = static_cast<SnapshotNet*>(p);
+        return true;
+    }
+    static u32 s_dataBaseCount = 0;
+    static u32 s_baseEndPos = 0;
+    static u32 s_dataBaseGen = 0;
+    static u32 s_dataBaseChecksum = 0;
+    static u32 s_maxObservedSlotBytes = 0;
+    // Dynamically resolved P+ scratch/code addresses (0 = absent in custom build).
+    static u32 s_trissAddr = addrs::pplus::kTrissCodeWord;
+    static u32 s_holdStartAddr = addrs::pplus::kHoldStartScratch;
+    static u32 s_laRegionAddr = addrs::pplus::kLaRegion;
+
+    static u32 resolvedFixedAddr(u32 addr)
+    {
+        if (addr == addrs::pplus::kTrissCodeWord)
+        {
+            return s_trissAddr;
+        }
+        if (addr == addrs::pplus::kHoldStartScratch)
+        {
+            return s_holdStartAddr;
+        }
+        if (addr == addrs::pplus::kLaRegion)
+        {
+            return s_laRegionAddr;
+        }
+        return addr;
+    }
+
+    static u32 fnv1aStr(const char* s)
+    {
+        u32 h = 0x811C9DC5u;
+        while (*s != '\0')
+        {
+            h = (h ^ static_cast<u8>(*s++)) * 0x01000193u;
+        }
+        return h;
+    }
 
     static inline void yieldIrq(BOOL& level, u32& irqStart, u32& maxIrqOff)
     {
@@ -281,7 +372,7 @@ namespace savestate {
     {
         for (u32 i = 0; i < s_chunkCount; i++)
         {
-            if (id == kSlotHeaps[i])
+            if (s_chunks[i].exclusiveHeap && id == s_chunks[i].heapId)
             {
                 return true;
             }
@@ -463,11 +554,9 @@ namespace savestate {
     // itself (9 ms of a 15 ms load, Mario and Fox on Final Destination).
     enum { kSampleWords = 64 };
 
-    static inline u32 hashRecord(u32 h, u32 addr, u32 n, const u32* data)
+    static inline u32 hashPayload(u32 h, u32 bytes, const u32* data)
     {
-        h = ((h << 1) | (h >> 31)) + addr;
-        h = ((h << 1) | (h >> 31)) + n;
-        u32 words = n >> 2;
+        u32 words = (bytes + 3u) >> 2;
         u32 i = 0;
         for (; i + 3 * kSampleWords < words; i += 4 * kSampleWords)
         {
@@ -480,7 +569,20 @@ namespace savestate {
         {
             h = ((h << 1) | (h >> 31)) + data[i];
         }
+        if (words > 0u)
+        {
+            h = ((h << 1) | (h >> 31)) + data[words - 1u];
+        }
         return h;
+    }
+
+    static inline u32 hashRecord(u32 h, const RecordHeader& head, const u32* data)
+    {
+        h = ((h << 1) | (h >> 31)) + head.addr;
+        h = ((h << 1) | (h >> 31)) + head.rawLen;
+        h = ((h << 1) | (h >> 31)) + head.storedLen;
+        h = ((h << 1) | (h >> 31)) + head.flags;
+        return hashPayload(h, head.storedLen, data);
     }
 
     static bool overlapsExcluded(u32 lo, u32 hi)
@@ -510,7 +612,10 @@ namespace savestate {
         bool overflow;
         bool measureOnly; // count bytes, copy nothing
         bool needV3Walk;  // fallback if an excluded range or 512+ free blocks hit a fighter heap
+        bool legacy;
+        bool usesDataBase;
         u32 bytes;
+        u32 storedBytes;
         u32 segments;
         u32 checksum;
         u32 fighterFreeBytes;
@@ -521,7 +626,53 @@ namespace savestate {
         u32 maxIrqOffTicks;
     };
 
-    static void emit(Writer& w, u32 addr, u32 len)
+    static void writerYieldCallback(void* ctx)
+    {
+        Writer* w = static_cast<Writer*>(ctx);
+        yieldIrq(w->irqLevel, w->irqStart, w->maxIrqOffTicks);
+    }
+
+    static void copyYielded(Writer& w, void* dst, const void* src, u32 n)
+    {
+        if (!w.yieldEnabled)
+        {
+            copy(dst, src, n);
+            return;
+        }
+        u32 done = 0;
+        while (done < n)
+        {
+            u32 step = n - done;
+            u32 budget = w.sinceYield < kIrqYieldBytes ? (kIrqYieldBytes - w.sinceYield) : kIrqYieldBytes;
+            if (step > budget)
+            {
+                step = budget;
+            }
+            if (done + step < n)
+            {
+                step &= ~7u;
+                if (step == 0)
+                {
+                    yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
+                    w.sinceYield = 0;
+                    continue;
+                }
+            }
+            copy(static_cast<u8*>(dst) + done, static_cast<const u8*>(src) + done, step);
+            done += step;
+            w.sinceYield += step;
+            if (w.sinceYield >= kIrqYieldBytes)
+            {
+                yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
+                w.sinceYield = 0;
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void emitRange(Writer& w, u32 addr, u32 len, const u32* base, u8 baseIdx)
     {
         if (w.measureOnly)
         {
@@ -545,62 +696,82 @@ namespace savestate {
                 w.pos = 0;
                 continue;
             }
-            u32 n = len < room - kRecordHeader ? len : (room - kRecordHeader) & ~7u;
-            u32* head = reinterpret_cast<u32*>(c.addr + w.pos);
-            head[0] = addr;
-            head[1] = n;
-            if (!w.yieldEnabled)
+            u32 availBytes = (room - kRecordHeader) & ~7u;
+            u32 availWords = availBytes >> 2;
+            RecordHeader* head = reinterpret_cast<RecordHeader*>(c.addr + w.pos);
+            u32* payload = reinterpret_cast<u32*>(c.addr + w.pos + kRecordHeader);
+            u32 rawBytes = 0;
+            u32 storedBytes = 0;
+            RecordEncoding mode = kEncRaw;
+            u8 recBaseIdx = 0;
+
+            bool canCompress = !w.legacy && ((addr | len) & 3u) == 0u && len >= 16u && availWords >= 2u;
+            if (canCompress)
             {
-                copy(head + 2, reinterpret_cast<const void*>(addr), n);
-            }
-            else
-            {
-                u32 done = 0;
-                while (done < n)
+                u32 totalWords = len >> 2;
+                u32 capWords = totalWords <= availWords ? (totalWords - 1u) : availWords;
+                if (capWords >= 1u)
                 {
-                    u32 step = n - done;
-                    u32 budget = w.sinceYield < kIrqYieldBytes ? (kIrqYieldBytes - w.sinceYield) : kIrqYieldBytes;
-                    if (step > budget)
+                    RleEncodeResult res = encodeWordRleBounded(
+                        reinterpret_cast<const u32*>(addr), base, totalWords, payload, capWords,
+                        w.yieldEnabled ? writerYieldCallback : NULL, &w, &w.sinceYield, kIrqYieldBytes);
+                    if ((res.complete && res.outWords < totalWords)
+                        || (!res.complete && res.inWords > 0u && res.outWords < res.inWords))
                     {
-                        step = budget;
-                    }
-                    if (done + step < n)
-                    {
-                        step &= ~7u;
-                        if (step == 0)
+                        rawBytes = res.inWords << 2;
+                        storedBytes = res.outWords << 2;
+                        mode = base != NULL ? kEncDataDiffRle : kEncWordRle;
+                        recBaseIdx = base != NULL ? baseIdx : 0u;
+                        if (mode == kEncDataDiffRle)
                         {
-                            yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
-                            w.sinceYield = 0;
-                            continue;
+                            w.usesDataBase = true;
                         }
-                    }
-                    copy(reinterpret_cast<u8*>(head + 2) + done,
-                         reinterpret_cast<const u8*>(addr) + done, step);
-                    done += step;
-                    w.sinceYield += step;
-                    if (w.sinceYield >= kIrqYieldBytes)
-                    {
-                        yieldIrq(w.irqLevel, w.irqStart, w.maxIrqOffTicks);
-                        w.sinceYield = 0;
                     }
                 }
             }
-            u32 padded = (n + 7u) & ~7u;
-            if (padded > n)
+            if (mode == kEncRaw)
             {
-                u8* tail = reinterpret_cast<u8*>(head + 2) + n;
-                for (u32 z = 0; z < padded - n; z++)
+                rawBytes = len < availBytes ? len : availBytes;
+                storedBytes = rawBytes;
+                copyYielded(w, payload, reinterpret_cast<const void*>(addr), rawBytes);
+            }
+
+            head->addr = addr;
+            head->rawLen = rawBytes;
+            head->storedLen = storedBytes;
+            head->flags = kRecFlagsMagic | (static_cast<u32>(recBaseIdx) << kRecBaseShift)
+                          | static_cast<u32>(mode);
+
+            u32 padded = (storedBytes + 7u) & ~7u;
+            if (padded > storedBytes)
+            {
+                u8* tail = reinterpret_cast<u8*>(payload) + storedBytes;
+                for (u32 z = 0; z < padded - storedBytes; z++)
                 {
                     tail[z] = 0;
                 }
             }
-            w.checksum = hashRecord(w.checksum, addr, n, head + 2);
-            w.pos += kRecordHeader + padded;
-            w.bytes += n;
+            w.checksum = hashRecord(w.checksum, *head, payload);
+            u32 recBytes = kRecordHeader + padded;
+            w.pos += recBytes;
+            w.bytes += rawBytes;
+            w.storedBytes += recBytes;
             w.segments++;
-            addr += n;
-            len -= n;
+            addr += rawBytes;
+            len -= rawBytes;
+            if (base != NULL)
+            {
+                base += (rawBytes >> 2);
+            }
         }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    static inline void emit(Writer& w, u32 addr, u32 len)
+    {
+        emitRange(w, addr, len, NULL, 0u);
     }
 
     // [lo, hi) minus the excluded ranges.
@@ -761,7 +932,19 @@ namespace savestate {
     static bool ours(OSModuleInfo* m)
     {
         return (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 3)
-               || sectionHolds(m, reinterpret_cast<u32>(&s_slot[0]));
+               || sectionHolds(m, reinterpret_cast<u32>(&s_net));
+    }
+
+    static int findDataSlice(u32 modId, u32 addr, u32 len)
+    {
+        for (u32 i = 0; i < s_dataBaseCount; i++)
+        {
+            if (s_net->dataBase[i].modId == modId && s_net->dataBase[i].addr == addr && s_net->dataBase[i].len == len)
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
     }
 
     // The data sections (.data and .bss: sections 5 and 6) of every loaded
@@ -782,7 +965,19 @@ namespace savestate {
                     {
                         if (w != NULL)
                         {
-                            add(*w, off, secs[i].size);
+                            int si = (i == 5 && !w->measureOnly && !w->legacy && s_dataBaseCount > 0)
+                                         ? findDataSlice(m->id, off, secs[i].size)
+                                         : -1;
+                            if (si >= 0 && !overlapsExcluded(off, off + secs[i].size))
+                            {
+                                flush(*w);
+                                const u32* base = reinterpret_cast<const u32*>(s_chunks[0].addr + s_net->dataBase[si].bufOff);
+                                emitRange(*w, off, secs[i].size, base, static_cast<u8>(si));
+                            }
+                            else
+                            {
+                                add(*w, off, secs[i].size);
+                            }
                         }
                         if (layout != NULL)
                         {
@@ -824,12 +1019,13 @@ namespace savestate {
             }
         }
         walkModules(w, layout);
-        // Our own buffers inside heaps of the set (e.g. recorded inputs) can
-        // be allocated after match start: a state saved before that must not
-        // be loaded once an exclusion changes.
+        // Our own buffers inside heaps of the set (slot 1: extra in
+        // PokemonResource) must match across save/load. Slot 0 lives in
+        // FighterTechqniq (not in kRules) so lazy Recording alloc/free
+        // never invalidates existing quick savestates.
         if (layout != NULL)
         {
-            for (u32 i = 0; i < kMaxOwnExclusions; i++)
+            for (u32 i = 1; i < kMaxOwnExclusions; i++)
             {
                 *layout = mix(mix(*layout, s_own[i].addr), s_own[i].len);
             }
@@ -867,7 +1063,11 @@ namespace savestate {
         }
         for (u32 i = 0; i < kFixedCount; i++)
         {
-            add(w, kFixedAddr[i], kFixedLen[i]);
+            u32 addr = resolvedFixedAddr(kFixedAddr[i]);
+            if (addr != 0u)
+            {
+                add(w, addr, kFixedLen[i]);
+            }
         }
         flush(w);
         return true;
@@ -899,7 +1099,7 @@ namespace savestate {
 
     static bool sameSetup(const u8* a, const u8* b)
     {
-        for (u32 i = 0; i < sizeof(s_slot[0].setup); i++)
+        for (u32 i = 0; i < static_cast<u32>(kPlayers * 3 + 2); i++)
         {
             if (a[i] != b[i])
             {
@@ -936,8 +1136,120 @@ namespace savestate {
         }
     }
 
-    // False if a record runs past its slot's end (a length overwritten):
-    // nothing past it is read.
+    static u32 checksumDataBaseline()
+    {
+        u32 h = 0;
+        for (u32 i = 0; i < s_dataBaseCount; i++)
+        {
+            const DataSlice& sl = s_net->dataBase[i];
+            h = ((h << 1) | (h >> 31)) + sl.modId;
+            h = ((h << 1) | (h >> 31)) + sl.addr;
+            h = ((h << 1) | (h >> 31)) + sl.len;
+            h = hashPayload(h, sl.len, reinterpret_cast<const u32*>(s_chunks[0].addr + sl.bufOff));
+        }
+        return h;
+    }
+
+    static bool anyValidSlot()
+    {
+        for (u32 k = 0; k < kSlotCount; k++)
+        {
+            if (s_net->slot[k].valid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static u32 totalBankCapacity()
+    {
+        u32 total = 0;
+        for (u32 i = 0; i < s_chunkCount; i++)
+        {
+            total += s_chunks[i].len;
+        }
+        return total;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void ensureDataBaseline(bool legacy)
+    {
+        if (legacy || s_dataBaseCount != 0 || s_baseEndPos != 0 || s_chunkCount == 0 || anyValidSlot())
+        {
+            return;
+        }
+        if (totalBankCapacity() < kMinDataBaseBankBytes)
+        {
+            return;
+        }
+        u32 maxCap = kMaxDataBaseBytes;
+        u32 halfChunk0 = s_chunks[0].len >> 1;
+        if (maxCap > halfChunk0)
+        {
+            maxCap = halfChunk0;
+        }
+        Writer bw = {NULL, 0, 0, 0, 0, 0, 0, false, false, false, false, false, 0, 0, 0, 0, 0, 0, true, 0, 0, 0};
+        kOSDisableScheduler();
+        bw.irqLevel = OSDisableInterrupts();
+#ifdef TM_PERF
+        bw.irqStart = OSGetTick();
+#endif
+        u32 pos = 0;
+        u32 sliceCount = 0;
+        OSModuleInfo* m = *kModuleHead;
+        for (u32 count = 0; game::isRam(m) && count < 64 && sliceCount < kMaxDataSlices; count++)
+        {
+            if (!ours(m) && game::isRam(reinterpret_cast<void*>(m->sectionInfoOffset)))
+            {
+                OSSectionInfo* secs = reinterpret_cast<OSSectionInfo*>(m->sectionInfoOffset);
+                if (5 < m->numSections)
+                {
+                    u32 off = secs[5].offset;
+                    u32 sz = secs[5].size;
+                    if ((off & OS_SECTIONINFO_EXEC) == 0 && sz >= kMinDataBaseSliceBytes && ((off | sz) & 3u) == 0u
+                        && game::isRam(reinterpret_cast<void*>(off)) && !overlapsExcluded(off, off + sz))
+                    {
+                        u32 padded = (sz + 7u) & ~7u;
+                        if (padded <= maxCap - pos)
+                        {
+                            u8* dst = reinterpret_cast<u8*>(s_chunks[0].addr + pos);
+                            copyYielded(bw, dst, reinterpret_cast<const void*>(off), sz);
+                            if (padded > sz)
+                            {
+                                for (u32 z = sz; z < padded; z++)
+                                {
+                                    dst[z] = 0;
+                                }
+                            }
+                            DataSlice& sl = s_net->dataBase[sliceCount++];
+                            sl.modId = m->id;
+                            sl.addr = off;
+                            sl.len = sz;
+                            sl.bufOff = pos;
+                            sl.checksum = hashPayload(0, sz, reinterpret_cast<const u32*>(dst));
+                            pos += padded;
+                        }
+                    }
+                }
+            }
+            m = m->link.next;
+        }
+        OSRestoreInterrupts(bw.irqLevel);
+        kOSEnableScheduler();
+        s_dataBaseCount = sliceCount;
+        s_baseEndPos = pos;
+        s_dataBaseChecksum = checksumDataBaseline();
+        if (sliceCount > 0)
+        {
+            TM_LOG("savestate: .data baseline %u slices, %u B in chunk 0\n", sliceCount, pos);
+        }
+    }
+
+    // False if any record header, compressed token stream, or .data baseline is
+    // malformed or overwritten: zero bytes of live RAM are touched on failure.
     static bool checkSlot(const Slot& slot, u32& sum)
     {
         u32 h = 0;
@@ -946,19 +1258,76 @@ namespace savestate {
             u32 pos = slot.lo[c];
             while (pos + kRecordHeader <= slot.hi[c])
             {
-                const u32* head = reinterpret_cast<const u32*>(s_chunks[c].addr + pos);
-                u32 n = head[1];
-                if (n > slot.hi[c] - pos - kRecordHeader)
+                const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[c].addr + pos);
+                u32 rawLen = head->rawLen;
+                u32 storedLen = head->storedLen;
+                u32 flags = head->flags;
+                if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader)
                 {
                     return false;
                 }
-                h = hashRecord(h, head[0], n, head + 2);
-                pos += kRecordHeader + ((n + 7u) & ~7u);
+                if ((flags & 0xFFFF0000u) != kRecFlagsMagic)
+                {
+                    return false;
+                }
+                u32 mode = flags & kRecModeMask;
+                const u32* payload = reinterpret_cast<const u32*>(s_chunks[c].addr + pos + kRecordHeader);
+                if (mode == kEncRaw)
+                {
+                    if (storedLen != rawLen)
+                    {
+                        return false;
+                    }
+                }
+                else if (mode == kEncWordRle || mode == kEncDataDiffRle)
+                {
+                    if (((head->addr | rawLen | storedLen) & 3u) != 0u)
+                    {
+                        return false;
+                    }
+                    if (!validateWordRle(payload, storedLen >> 2, rawLen >> 2))
+                    {
+                        return false;
+                    }
+                    if (mode == kEncDataDiffRle)
+                    {
+                        u32 baseIdx = (flags & kRecBaseMask) >> kRecBaseShift;
+                        if (!slot.usesDataBase || slot.baseGen != s_dataBaseGen || baseIdx >= s_dataBaseCount)
+                        {
+                            return false;
+                        }
+                        const DataSlice& sl = s_net->dataBase[baseIdx];
+                        if (head->addr < sl.addr || rawLen > sl.len || (head->addr - sl.addr) > (sl.len - rawLen))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+                h = hashRecord(h, *head, payload);
+                pos += kRecordHeader + ((storedLen + 7u) & ~7u);
+            }
+            if (pos != slot.hi[c])
+            {
+                return false;
+            }
+        }
+        if (slot.usesDataBase)
+        {
+            if (slot.baseGen != s_dataBaseGen || checksumDataBaseline() != s_dataBaseChecksum)
+            {
+                return false;
             }
         }
         sum = h;
         return true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
 #ifdef TM_PERF
     // The whole-slot pass the check replaced, kept for the calibration.
@@ -978,43 +1347,221 @@ namespace savestate {
     }
 #endif
 
+    // Evaluates one of the 6 zero-conflict MEM2 heaps:
+    //   0    mandatory primary (Fighter4Resource, 5.325 MiB; free in 2P & 3P)
+    //   1    opportunistic secondary (Fighter3Resource, 5.325 MiB; free in 2P)
+    //   2..3 opportunistic Tier-1 (ItemExtraResource, StockResource 0x3D)
+    //   4..5 opportunistic Tier-2 (Fighter4Resource2, Fighter3Resource2, +1.14 MiB)
+    // PokemonResource (0x26) holds extra, and FighterTechqniq (0x1F) stays
+    // dedicated to Final Smashes / lazy Recording.
+    static bool candidateHeapSpec(u32 idx, u8& heapId, bool& exclusive, u8& exclSlot, u32& outSize)
+    {
+        struct Spec {
+            u8 heapId;
+            u8 exclusive;
+            u32 minLargest;
+            u32 reserve;
+            u32 minOut;
+        };
+        static const Spec kSpecs[6] = {
+            {static_cast<u8>(Heaps::Fighter4Resource),  1, 0x100000u, 0x40u,         0x100000u},
+            {static_cast<u8>(Heaps::Fighter3Resource),  1, 0x100000u, 0x40u,         0x100000u},
+            {static_cast<u8>(Heaps::ItemExtraResource), 1, 0x20000u,  0x40u,         0x10000u},
+            {static_cast<u8>(kHeapStockResource),       0, kStockReserve + 0x8000u, kStockReserve, 0x8000u},
+            {static_cast<u8>(Heaps::Fighter4Resource2), 1, 0x40000u,  0x40u,         0x40000u},
+            {static_cast<u8>(Heaps::Fighter3Resource2), 1, 0x40000u,  0x40u,         0x40000u}
+        };
+        exclSlot = kNoExclSlot;
+        outSize = 0;
+        if (idx >= 6u)
+        {
+            return false;
+        }
+        const Spec& sp = kSpecs[idx];
+        heapId = sp.heapId;
+        exclusive = sp.exclusive != 0;
+        if (sp.heapId == Heaps::Fighter3Resource || sp.heapId == Heaps::Fighter3Resource2)
+        {
+            u32 entries = game::isRam(g_ftManager) ? g_ftManager->getEntryCount() : 0u;
+            if (entries > 2u)
+            {
+                return false;
+            }
+        }
+        if (!exclusive)
+        {
+            if (poolOf(heapId) == 0 || g_HeapInfos[heapId].m_name == NULL
+                || fnv1aStr(g_HeapInfos[heapId].m_name) != kStockResourceHash)
+            {
+                return false;
+            }
+        }
+        game::HeapUsage u;
+        if (!game::heapUsage(heapId, u) || (exclusive && u.allocated != 0) || u.largest < sp.minLargest)
+        {
+            return false;
+        }
+        outSize = (u.largest - sp.reserve) & ~0x1Fu;
+        return outSize >= sp.minOut;
+    }
+
+    static bool hasChunkHeap(u8 heapId)
+    {
+        for (u32 i = 0; i < s_chunkCount; i++)
+        {
+            if (s_chunks[i].heapId == heapId)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    u32 probeEligibleBankBytes()
+    {
+        if (s_chunkCount != 0)
+        {
+            return totalBankCapacity();
+        }
+        u32 total = 0;
+        for (u32 i = 0; i < 6; i++)
+        {
+            u8 hid = 0;
+            bool excl = false;
+            u8 eslot = kNoExclSlot;
+            u32 sz = 0;
+            if (candidateHeapSpec(i, hid, excl, eslot, sz))
+            {
+                total += sz;
+            }
+            else if (i == 0)
+            {
+                return 0;
+            }
+        }
+        return total;
+    }
+
+    u32 bankCapacityBytes()
+    {
+        return totalBankCapacity();
+    }
+
+    u32 dataBaselineBytes()
+    {
+        return s_baseEndPos;
+    }
+
+    u32 maxObservedSlotBytes()
+    {
+        return s_maxObservedSlotBytes;
+    }
+
+    static bool harvestOptionalRange(u32 startIdx, u32 endIdx)
+    {
+        bool added = false;
+        for (u32 i = startIdx; i < endIdx && s_chunkCount < kMaxChunks; i++)
+        {
+            u8 hid = 0;
+            bool excl = false;
+            u8 eslot = kNoExclSlot;
+            u32 sz = 0;
+            if (!candidateHeapSpec(i, hid, excl, eslot, sz) || hasChunkHeap(hid))
+            {
+                continue;
+            }
+            void* p = gfHeapManager::alloc(static_cast<Heaps::HeapType>(hid), sz);
+            if (!game::isRam(p) || !game::isRam(reinterpret_cast<u8*>(p) + sz - 1))
+            {
+                if (p != NULL)
+                {
+                    gfHeapManager::free(p);
+                }
+                continue;
+            }
+            Chunk& c = s_chunks[s_chunkCount++];
+            c.addr = reinterpret_cast<u32>(p);
+            c.len = sz;
+            c.heapId = hid;
+            c.exclusiveHeap = excl;
+            c.exclSlot = eslot;
+            if (eslot < kMaxOwnExclusions)
+            {
+                setOwnExclusionAt(eslot, c.addr, c.len);
+            }
+            added = true;
+        }
+        if (added)
+        {
+            u32 cap = totalBankCapacity();
+            for (u32 k = 0; k < kSlotCount; k++)
+            {
+                s_net->info[k].capacity = cap;
+            }
+        }
+        return added;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static bool takeBuffers()
     {
         if (s_chunkCount != 0)
         {
-            return true;
+            return s_net != NULL;
         }
-        for (u32 i = 0; i < kMaxChunks; i++)
+        // Mandatory primary chunk: Fighter4Resource (free in both 2P and 3P).
+        u8 primId = 0;
+        u32 primSz = 0;
+        bool excl = false;
+        u8 eslot = kNoExclSlot;
+        if (!candidateHeapSpec(0, primId, excl, eslot, primSz))
         {
-            game::HeapUsage usage;
-            if (!game::heapUsage(kSlotHeaps[i], usage) || usage.allocated != 0 || usage.largest < 0x100000)
-            {
-                return false;
-            }
+            return false;
         }
-        for (u32 i = 0; i < kMaxChunks; i++)
+        if (!ensureNet())
         {
-            game::HeapUsage usage;
-            game::heapUsage(kSlotHeaps[i], usage);
-            u32 size = (usage.largest - 0x40) & ~0x1Fu;
-            void* p = gfHeapManager::alloc(static_cast<Heaps::HeapType>(kSlotHeaps[i]), size);
-            if (p == NULL)
-            {
-                release();
-                return false;
-            }
-            s_chunks[i].addr = reinterpret_cast<u32>(p);
-            s_chunks[i].len = size;
-            s_chunkCount = i + 1;
+            return false;
         }
+        void* p = gfHeapManager::alloc(static_cast<Heaps::HeapType>(primId), primSz);
+        if (!game::isRam(p) || !game::isRam(reinterpret_cast<u8*>(p) + primSz - 1))
+        {
+            if (p != NULL)
+            {
+                gfHeapManager::free(p);
+            }
+            release();
+            return false;
+        }
+        Chunk& c = s_chunks[s_chunkCount++];
+        c.addr = reinterpret_cast<u32>(p);
+        c.len = primSz;
+        c.heapId = primId;
+        c.exclusiveHeap = true;
+        c.exclSlot = kNoExclSlot;
+
+        // Opportunistic secondary + Tier-1 + Tier-2 spare heaps:
+        //   1: Fighter3Resource (5.325 MiB, free in 2P)
+        //   2: ItemExtraResource (205 KiB)
+        //   3: StockResource (0x3D free tail)
+        //   4: Fighter4Resource2 (583.5 KiB, free in 2P & 3P)
+        //   5: Fighter3Resource2 (583.5 KiB, free in 2P)
+        harvestOptionalRange(1, 6);
+        u32 cap = totalBankCapacity();
         for (u32 k = 0; k < kSlotCount; k++)
         {
-            s_info[k].capacity = s_chunks[0].len + s_chunks[1].len;
+            s_net->info[k].capacity = cap;
         }
-        TM_LOG("savestate: slot buffers %08x+%x, %08x+%x\n", s_chunks[0].addr, s_chunks[0].len, s_chunks[1].addr,
-               s_chunks[1].len);
+        u32 c1Addr = s_chunkCount > 1 ? s_chunks[1].addr : 0u;
+        u32 c1Len = s_chunkCount > 1 ? s_chunks[1].len : 0u;
+        TM_LOG("savestate: slot buffers %08x+%x, %08x+%x (%u chunks, %u B total)\n", s_chunks[0].addr, s_chunks[0].len,
+               c1Addr, c1Len, s_chunkCount, cap);
         return true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Where a slot begins and ends, in chunk order (chunk, offset).
     static bool firstOf(const Slot& slot, u32& chunk, u32& pos)
@@ -1052,8 +1599,8 @@ namespace savestate {
 
     // Writes the region set into `slot` from (chunk, pos), never reaching
     // (limitChunk, limitPos), while computing layout, archives, and checksum.
-    static bool write(Slot& slot, u32 chunk, u32 pos, u32 limitChunk, u32 limitPos, Writer& w, bool& walked,
-                      u32* layout, u32* archives)
+    static bool write(Slot& slot, u32 chunk, u32 pos, u32 limitChunk, u32 limitPos, bool legacy, Writer& w,
+                      bool& walked, u32* layout, u32* archives)
     {
         for (u32 c = 0; c < kMaxChunks; c++)
         {
@@ -1063,8 +1610,10 @@ namespace savestate {
         slot.lo[chunk] = pos;
         slot.tailChunk = kMaxChunks;
         slot.tailPos = 0;
-        Writer fresh = {&slot, limitChunk, limitPos, chunk, pos, 0, 0, false, false, false, 0, 0, 0, 0, 0,
-                        !TM_PERF_LEGACY(), 0, 0, 0};
+        slot.usesDataBase = false;
+        slot.baseGen = s_dataBaseGen;
+        Writer fresh = {&slot, limitChunk, limitPos, chunk, pos, 0, 0, false, false, false, legacy, false, 0, 0, 0, 0,
+                        0, 0, !legacy, 0, 0, 0};
         w = fresh;
         kOSDisableScheduler();
         w.irqLevel = OSDisableInterrupts();
@@ -1076,6 +1625,7 @@ namespace savestate {
         {
             slot.hi[w.chunk] = w.pos;
         }
+        slot.usesDataBase = w.usesDataBase;
 #ifdef TM_PERF
         u32 tailDelta = OSGetTick() - w.irqStart;
         if (tailDelta > w.maxIrqOffTicks)
@@ -1090,16 +1640,21 @@ namespace savestate {
 
     void invalidate(int which)
     {
-        if (which >= 0 && which < kSlotCount)
+        if (s_net != NULL && which >= 0 && which < kSlotCount)
         {
-            s_slot[which].valid = false;
-            s_info[which].valid = false;
+            s_net->slot[which].valid = false;
+            s_net->info[which].valid = false;
         }
     }
 
     bool droppedOther()
     {
-        return s_dropped;
+        return s_droppedMask != 0u;
+    }
+
+    u8 droppedQuickMask()
+    {
+        return s_droppedMask;
     }
 
     void setOwnExclusionAt(u32 index, u32 addr, u32 len)
@@ -1116,21 +1671,399 @@ namespace savestate {
         setOwnExclusionAt(0, addr, len);
     }
 
-    // At its slot's home, else the start, else after the other slot's
-    // state, where it does not overlap it; if none fits, the recording's
-    // state takes the buffers whole (the quick state is dropped) and a quick
-    // state is refused.
-    Result capture(int which, u32 loopPass)
+    struct SlotSpan {
+        u32 sc;
+        u32 sp;
+        u32 ec;
+        u32 ep;
+        u32 bytes;
+    };
+
+    static u32 spanBytes(u32 sc, u32 sp, u32 lc, u32 lp)
+    {
+        if (lin(sc, sp) >= lin(lc, lp))
+        {
+            return 0u;
+        }
+        if (sc == lc)
+        {
+            return lp - sp;
+        }
+        u32 total = s_chunks[sc].len - sp;
+        for (u32 c = sc + 1; c < lc; c++)
+        {
+            total += s_chunks[c].len;
+        }
+        return total + lp;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    // Slides all valid slots in ascending chunk order down to (0, s_baseEndPos),
+    // preserving record boundaries, tailChunk/tailPos, and checksums verbatim.
+    static bool compactSlots(u32& outChunk, u32& outPos)
+    {
+        u32 order[kSlotCount];
+        u32 orderLin[kSlotCount];
+        u32 count = 0;
+        for (u32 k = 0; k < kSlotCount; k++)
+        {
+            u32 fc = 0, fp = 0;
+            if (s_net->slot[k].valid && firstOf(s_net->slot[k], fc, fp))
+            {
+                u32 fl = lin(fc, fp);
+                u32 pos = count++;
+                while (pos > 0 && orderLin[pos - 1] > fl)
+                {
+                    order[pos] = order[pos - 1];
+                    orderLin[pos] = orderLin[pos - 1];
+                    pos--;
+                }
+                order[pos] = k;
+                orderLin[pos] = fl;
+            }
+        }
+        u32 dstC = 0;
+        u32 dstPos = s_baseEndPos;
+        for (u32 idx = 0; idx < count; idx++)
+        {
+            Slot& slot = s_net->slot[order[idx]];
+            u32 newLo[kMaxChunks];
+            u32 newHi[kMaxChunks];
+            for (u32 c = 0; c < kMaxChunks; c++)
+            {
+                newLo[c] = 0;
+                newHi[c] = 0;
+            }
+            u32 newTailChunk = kMaxChunks;
+            u32 newTailPos = 0;
+            bool started = false;
+            for (u32 srcC = 0; srcC < s_chunkCount; srcC++)
+            {
+                u32 srcPos = slot.lo[srcC];
+                while (srcPos + kRecordHeader <= slot.hi[srcC])
+                {
+                    const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
+                    u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
+                    u32 aligned = (head->storedLen + 7u) & ~7u;
+                    if (head->storedLen > avail || aligned > avail)
+                    {
+                        return false;
+                    }
+                    u32 recTotal = kRecordHeader + aligned;
+                    while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
+                    {
+                        dstC++;
+                        dstPos = 0;
+                    }
+                    if (dstC >= s_chunkCount)
+                    {
+                        return false;
+                    }
+                    if (!started || newHi[dstC] == 0)
+                    {
+                        newLo[dstC] = dstPos;
+                        started = true;
+                    }
+                    if (newTailChunk == kMaxChunks
+                        && (srcC > slot.tailChunk || (srcC == slot.tailChunk && srcPos >= slot.tailPos)))
+                    {
+                        newTailChunk = dstC;
+                        newTailPos = dstPos;
+                    }
+                    if (dstC != srcC || dstPos != srcPos)
+                    {
+                        u32* d = reinterpret_cast<u32*>(s_chunks[dstC].addr + dstPos);
+                        const u32* s = reinterpret_cast<const u32*>(s_chunks[srcC].addr + srcPos);
+                        u32 words = recTotal >> 2;
+                        for (u32 wi = 0; wi < words; wi++)
+                        {
+                            d[wi] = s[wi];
+                        }
+                    }
+                    dstPos += recTotal;
+                    newHi[dstC] = dstPos;
+                    srcPos += recTotal;
+                }
+            }
+            for (u32 c = 0; c < kMaxChunks; c++)
+            {
+                slot.lo[c] = newLo[c];
+                slot.hi[c] = newHi[c];
+            }
+            slot.tailChunk = newTailChunk;
+            slot.tailPos = newTailPos;
+        }
+        if (dstC < s_chunkCount && dstPos + kMinRoom > s_chunks[dstC].len && dstC + 1 < s_chunkCount)
+        {
+            dstC++;
+            dstPos = 0;
+        }
+        outChunk = dstC < s_chunkCount ? dstC : (s_chunkCount - 1);
+        outPos = dstC < s_chunkCount ? dstPos : s_chunks[s_chunkCount - 1].len;
+        return true;
+    }
+
+    static bool placeAndWrite(int which, bool legacy, bool allowEvict, Writer& w, bool& walked, u32* layout,
+                              u32* archives)
+    {
+        Slot& slot = s_net->slot[which];
+        u32 endChunk = s_chunkCount - 1;
+        u32 endPos = s_chunks[endChunk].len;
+
+        // Collect all other valid slot intervals sorted by start linear offset.
+        SlotSpan used[kSlotCount];
+        u32 usedCount = 0;
+        for (u32 k = 0; k < kSlotCount; k++)
+        {
+            if (static_cast<int>(k) == which || !s_net->slot[k].valid)
+            {
+                continue;
+            }
+            u32 fc = 0, fp = 0, lc = 0, lp = 0;
+            if (!firstOf(s_net->slot[k], fc, fp) || !lastOf(s_net->slot[k], lc, lp))
+            {
+                continue;
+            }
+            u32 fl = lin(fc, fp);
+            u32 ins = usedCount++;
+            while (ins > 0 && lin(used[ins - 1].sc, used[ins - 1].sp) > fl)
+            {
+                used[ins] = used[ins - 1];
+                ins--;
+            }
+            used[ins].sc = fc;
+            used[ins].sp = fp;
+            used[ins].ec = lc;
+            used[ins].ep = lp;
+            used[ins].bytes = spanBytes(fc, fp, lc, lp);
+        }
+
+        // Enumerate free gaps in [(0, s_baseEndPos), (endChunk, endPos)) and
+        // sort descending by capacity so we probe the largest gap first.
+        SlotSpan gaps[kSlotCount + 1];
+        u32 gapCount = 0;
+        u32 totalFree = 0;
+        u32 curC = 0;
+        u32 curP = s_baseEndPos;
+        for (u32 i = 0; i <= usedCount; i++)
+        {
+            u32 limC = i < usedCount ? used[i].sc : endChunk;
+            u32 limP = i < usedCount ? used[i].sp : endPos;
+            u32 gb = spanBytes(curC, curP, limC, limP);
+            if (gb >= kMinRoom)
+            {
+                totalFree += gb;
+                u32 ins = gapCount++;
+                while (ins > 0 && gaps[ins - 1].bytes < gb)
+                {
+                    gaps[ins] = gaps[ins - 1];
+                    ins--;
+                }
+                gaps[ins].sc = curC;
+                gaps[ins].sp = curP;
+                gaps[ins].ec = limC;
+                gaps[ins].ep = limP;
+                gaps[ins].bytes = gb;
+            }
+            if (i < usedCount)
+            {
+                curC = used[i].ec;
+                curP = used[i].ep;
+            }
+        }
+
+        bool ok = false;
+        for (u32 g = 0; g < gapCount && !ok && walked; g++)
+        {
+            ok = write(slot, gaps[g].sc, gaps[g].sp, gaps[g].ec, gaps[g].ep, legacy, w, walked,
+                       legacy ? NULL : layout, legacy ? NULL : archives);
+        }
+        if (!ok && walked && usedCount > 0 && totalFree >= kMinCompactThreshold)
+        {
+            u32 tc = 0, tp = 0;
+            if (compactSlots(tc, tp) && spanBytes(tc, tp, endChunk, endPos) >= kMinRoom)
+            {
+                ok = write(slot, tc, tp, endChunk, endPos, legacy, w, walked, legacy ? NULL : layout,
+                           legacy ? NULL : archives);
+            }
+        }
+        if (!ok && walked && which == kSlotRecording && allowEvict)
+        {
+            // Evict quick slots one by one (oldest non-0 slot first, slot 0 last)
+            // until the recording's start state fits cleanly.
+            while (!ok && walked)
+            {
+                int victim = -1;
+                for (int s = 1; s < kMaxQuickSlots; s++)
+                {
+                    if (s_net->slot[s].valid && (victim < 0 || s_net->info[s].loopPass < s_net->info[victim].loopPass))
+                    {
+                        victim = s;
+                    }
+                }
+                if (victim < 0 && s_net->slot[kSlotQuick].valid)
+                {
+                    victim = kSlotQuick;
+                }
+                if (victim < 0)
+                {
+                    break;
+                }
+                invalidate(victim);
+                s_droppedMask |= static_cast<u8>(1u << victim);
+                u32 tc = 0, tp = s_baseEndPos;
+                if (anyValidSlot())
+                {
+                    compactSlots(tc, tp);
+                }
+                ok = write(slot, tc, tp, endChunk, endPos, legacy, w, walked, legacy ? NULL : layout,
+                           legacy ? NULL : archives);
+            }
+        }
+        return ok;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static const SndGroupEntry* liveSndEntries()
+    {
+        const void* sys = *reinterpret_cast<const void* const*>(0x805A01D0);
+        if (!game::isRam(sys))
+        {
+            return NULL;
+        }
+        const SndGroupEntry* entries = reinterpret_cast<const SndGroupEntry*>(game::wordAt(sys, 0x2D0));
+        return game::isRam(entries) ? entries : NULL;
+    }
+
+    static void captureSoundState(Slot& slot)
+    {
+        slot.sndArcCount = 0;
+        slot.dynSndGroupCount = 0;
+        slot.sndArcOverflow = false;
+        slot.hasSndSnapshot = false;
+        const SndGroupEntry* entries = liveSndEntries();
+        if (entries == NULL)
+        {
+            return;
+        }
+        slot.dynSndGroupCount = countDynSndGroups(entries);
+        itManager* mgr = itManager::getInstance();
+        if (game::isRam(mgr))
+        {
+            soArrayListUnit<itArchive*, s8>* units = mgr->m_itArchiveArrayList.getUnits();
+            if (game::isRam(units))
+            {
+                for (u32 i = 0; i < 128u; i++)
+                {
+                    if (!units[i].m_inUse)
+                    {
+                        continue;
+                    }
+                    itArchive* arc = units[i].m_element;
+                    if (!game::isRam(arc))
+                    {
+                        continue;
+                    }
+                    u32 arcAddr = reinterpret_cast<u32>(arc);
+                    u32 sg = field(arcAddr, 0x1Cu);
+                    if (sg == 0xFFFFFFFFu)
+                    {
+                        continue;
+                    }
+                    s32 h = static_cast<s32>(field(arcAddr, 0x20u));
+                    if (slot.sndArcCount >= kMaxSavedSndArcs)
+                    {
+                        slot.sndArcOverflow = true;
+                        break;
+                    }
+                    SavedSndArc& out = slot.sndArcs[slot.sndArcCount++];
+                    out.arcAddr = arcAddr;
+                    out.sndGroup = sg;
+                    out.handle = h;
+                }
+            }
+        }
+        slot.hasSndSnapshot = true;
+    }
+
+    // Patches restored owner itArchive::m_32 (+0x20) handles in place before
+    // the final DCFlushRange sync barrier; returns bitmask of patched entries.
+    static u32 applySoundHandlePatches(const Slot& slot, const s32* resolvedHandles, bool legacyFlush)
+    {
+        if (!slot.hasSndSnapshot)
+        {
+            return 0u;
+        }
+        u32 patchedMask = 0u;
+        for (u8 k = 0; k < slot.sndArcCount; k++)
+        {
+            const SavedSndArc& a = slot.sndArcs[k];
+            if (a.handle < 0 || resolvedHandles[k] == a.handle)
+            {
+                continue;
+            }
+            if (!game::isRam(reinterpret_cast<void*>(a.arcAddr)))
+            {
+                continue;
+            }
+            if (field(a.arcAddr, 0x1Cu) != a.sndGroup || static_cast<s32>(field(a.arcAddr, 0x20u)) != a.handle)
+            {
+                continue;
+            }
+            *reinterpret_cast<s32*>(a.arcAddr + 0x20u) = resolvedHandles[k];
+            if (legacyFlush)
+            {
+                DCFlushRange(reinterpret_cast<void*>((a.arcAddr + 0x20u) & ~0x1Fu), 0x20);
+            }
+            else
+            {
+                storeCacheRangeNoSync(a.arcAddr + 0x20u, 4u);
+            }
+            patchedMask |= (1u << k);
+        }
+        return patchedMask;
+    }
+
+    static void logSoundHandlePatches(const Slot& slot, const s32* resolvedHandles, u32 patchedMask)
+    {
+        for (u8 k = 0; k < slot.sndArcCount; k++)
+        {
+            if ((patchedMask & (1u << k)) != 0u)
+            {
+                TM_LOG("savestate: reconciled itArchive %08x sndGroup %u handle %08x -> %08x\n",
+                       slot.sndArcs[k].arcAddr, slot.sndArcs[k].sndGroup,
+                       static_cast<u32>(slot.sndArcs[k].handle), static_cast<u32>(resolvedHandles[k]));
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    // Places slot `which` into the largest free gap (compacting if fragmented);
+    // recording capture may evict quick slots if room is tight, while quick
+    // captures never evict recording or other user-saved quick slots.
+    Result capture(int which, u32 loopPass, bool allowEvict)
     {
         TM_PERF_SCOPE(kSaveCapture);
+        if (which < 0 || which >= kSlotCount)
+        {
+            return kErrWalk;
+        }
         if (!takeBuffers())
         {
             return kErrNoRoom;
         }
-        Slot& slot = s_slot[which];
-        SlotInfo& info = s_info[which];
-        Slot& other = s_slot[1 - which];
-        s_dropped = false;
+        Slot& slot = s_net->slot[which];
+        SlotInfo& info = s_net->info[which];
+        s_droppedMask = 0;
         slot.valid = false;
         info.valid = false;
         u8 setup[sizeof(slot.setup)];
@@ -1156,48 +2089,15 @@ namespace savestate {
             TM_PERF_SCOPE(kSaveWaitGpu);
             waitGpuIdle();
         }
-        u32 endChunk = s_chunkCount - 1;
-        u32 endPos = s_chunks[endChunk].len;
-        u32 oc0 = 0, op0 = 0, oc1 = 0, op1 = 0;
-        bool otherThere = other.valid && firstOf(other, oc0, op0) && lastOf(other, oc1, op1);
+        ensureDataBaseline(legacy);
+        captureSoundState(slot);
         Writer w;
         bool walked = true;
         bool ok = false;
         u32 t0 = OSGetTick();
         {
             TM_PERF_SCOPE(kSaveWrite);
-            // Each slot has a home chunk (the recording's the first, the quick
-            // state's the last), so two sets that each fit a chunk never move;
-            // a larger set goes wherever it fits next to the other.
-            u32 home = which == kSlotRecording ? 0 : endChunk;
-            u32 starts[3][2] = {{home, 0}, {0, 0}, {oc1, op1}};
-            u32 tries = otherThere ? 3 : 2;
-            for (u32 k = 0; k < tries && !ok && walked; k++)
-            {
-                u32 sc = starts[k][0];
-                u32 sp = starts[k][1];
-                u32 lc = endChunk;
-                u32 lp = endPos;
-                if (otherThere)
-                {
-                    if (lin(sc, sp) >= lin(oc0, op0) && lin(sc, sp) < lin(oc1, op1))
-                    {
-                        continue; // inside the other state
-                    }
-                    if (lin(oc0, op0) >= lin(sc, sp))
-                    {
-                        lc = oc0;
-                        lp = op0;
-                    }
-                }
-                ok = write(slot, sc, sp, lc, lp, w, walked, legacy ? NULL : &layout, legacy ? NULL : &archives);
-            }
-            if (!ok && walked && otherThere && which == kSlotRecording)
-            {
-                invalidate(1 - which);
-                s_dropped = true;
-                ok = write(slot, 0, 0, endChunk, endPos, w, walked, legacy ? NULL : &layout, legacy ? NULL : &archives);
-            }
+            ok = placeAndWrite(which, legacy, allowEvict, w, walked, &layout, &archives);
         }
         u32 t1 = OSGetTick();
         if (!walked)
@@ -1228,11 +2128,15 @@ namespace savestate {
             slot.setup[i] = setup[i];
         }
         slot.valid = true;
+        if (w.storedBytes > s_maxObservedSlotBytes)
+        {
+            s_maxObservedSlotBytes = w.storedBytes;
+        }
         u32 setBytesV3 = w.bytes - w.fighterFreeBytes;
         if (legacy || w.needV3Walk)
         {
             // Fallback or legacy measurement walk for setBytesV3.
-            Writer m = {NULL, 0, 0, 0, 0, 0, 0, false, true, false, 0, 0, 0, 0, 0, false, 0, 0, 0};
+            Writer m = {NULL, 0, 0, 0, 0, 0, 0, false, true, false, false, false, 0, 0, 0, 0, 0, 0, false, 0, 0, 0};
             {
                 TM_PERF_SCOPE(kSaveMeasureV3);
                 for (u32 r = 0; r < kRuleCount; r++)
@@ -1243,7 +2147,11 @@ namespace savestate {
                 walkModules(&m, NULL);
                 for (u32 i = 0; i < kFixedCount; i++)
                 {
-                    add(m, kFixedAddr[i], kFixedLen[i]);
+                    u32 addr = resolvedFixedAddr(kFixedAddr[i]);
+                    if (addr != 0u)
+                    {
+                        add(m, addr, kFixedLen[i]);
+                    }
                 }
                 flush(m);
             }
@@ -1253,6 +2161,7 @@ namespace savestate {
         info.frame = *kGameFrame;
         info.loopPass = loopPass;
         info.bytes = w.bytes;
+        info.storedBytes = w.storedBytes;
         info.segments = w.segments;
         info.setBytesV3 = setBytesV3;
         info.saveTicks = t1 - t0;
@@ -1263,11 +2172,165 @@ namespace savestate {
         return kOk;
     }
 
+    struct RestoreCtx {
+        BOOL level;
+        bool legacyFlush;
+        bool inAtomicTail;
+        u32 irqStart;
+        u32 maxIrqOff;
+        u32 sinceYield;
+#ifdef TM_PERF
+        u32 copyTicks;
+        u32 flushTicks;
+        u32 yieldTicks;
+#endif
+    };
+
+    static void restoreTileCallback(void* ctx, u32* tileDst, u32 tileWords, bool dirty)
+    {
+        RestoreCtx* r = static_cast<RestoreCtx*>(ctx);
+        u32 tileBytes = tileWords << 2;
+        if (dirty)
+        {
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            if (r->legacyFlush)
+            {
+                DCFlushRange(tileDst, tileBytes);
+            }
+            else
+            {
+                storeCacheRangeNoSync(reinterpret_cast<u32>(tileDst), tileBytes);
+            }
+#ifdef TM_PERF
+            r->flushTicks += OSGetTick() - st0;
+#endif
+        }
+        if (!r->inAtomicTail)
+        {
+            r->sinceYield += tileBytes;
+            if (r->sinceYield >= kIrqYieldBytes)
+            {
+#ifdef TM_PERF
+                u32 yt0 = OSGetTick();
+#endif
+                yieldIrq(r->level, r->irqStart, r->maxIrqOff);
+#ifdef TM_PERF
+                r->yieldTicks += OSGetTick() - yt0;
+#endif
+                r->sinceYield = 0;
+            }
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void restoreRecord(const RecordHeader& head, const u32* payload, RestoreCtx& r)
+    {
+        u32 mode = head.flags & kRecModeMask;
+        u32 addr = head.addr;
+        u32 n = head.rawLen;
+        if (mode == kEncWordRle || mode == kEncDataDiffRle)
+        {
+            const u32* base = NULL;
+            if (mode == kEncDataDiffRle)
+            {
+                u32 baseIdx = (head.flags & kRecBaseMask) >> kRecBaseShift;
+                const DataSlice& sl = s_net->dataBase[baseIdx];
+                base = reinterpret_cast<const u32*>(s_chunks[0].addr + sl.bufOff + (addr - sl.addr));
+            }
+#ifdef TM_PERF
+            u32 d0 = OSGetTick();
+            u32 f0 = r.flushTicks;
+            u32 y0 = r.yieldTicks;
+#endif
+            decodeWordRleTiled(payload, head.storedLen >> 2, reinterpret_cast<u32*>(addr), base, n >> 2,
+                               kRestoreTileBytes >> 2, restoreTileCallback, &r, copy);
+#ifdef TM_PERF
+            u32 elapsed = OSGetTick() - d0;
+            u32 nonCopy = (r.flushTicks - f0) + (r.yieldTicks - y0);
+            r.copyTicks += elapsed > nonCopy ? (elapsed - nonCopy) : 0u;
+#endif
+            return;
+        }
+        const u8* src = reinterpret_cast<const u8*>(payload);
+        if (r.legacyFlush)
+        {
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            copy(reinterpret_cast<void*>(addr), src, n);
+#ifdef TM_PERF
+            u32 st1 = OSGetTick();
+#endif
+            DCFlushRange(reinterpret_cast<void*>(addr), n);
+#ifdef TM_PERF
+            u32 st2 = OSGetTick();
+            r.copyTicks += st1 - st0;
+            r.flushTicks += st2 - st1;
+#endif
+            return;
+        }
+        // Tile bulk Tier 1 segments into 16 KiB L1-hot copy+dcbst
+        // chunks and yield IRQs every 64 KiB; hold interrupts off
+        // uninterrupted only across the short kFixed atomic tail.
+        u32 done = 0;
+        while (done < n)
+        {
+            u32 tile = n - done;
+            if (!r.inAtomicTail && tile > kRestoreTileBytes)
+            {
+                tile = kRestoreTileBytes;
+            }
+            if (done + tile < n && (tile & 7u) != 0u)
+            {
+                tile &= ~7u;
+                if (tile == 0)
+                {
+                    tile = n - done;
+                }
+            }
+            u32 tileAddr = addr + done;
+#ifdef TM_PERF
+            u32 st0 = OSGetTick();
+#endif
+            copy(reinterpret_cast<void*>(tileAddr), src + done, tile);
+#ifdef TM_PERF
+            u32 st1 = OSGetTick();
+#endif
+            storeCacheRangeNoSync(tileAddr, tile);
+#ifdef TM_PERF
+            u32 st2 = OSGetTick();
+            r.copyTicks += st1 - st0;
+            r.flushTicks += st2 - st1;
+#endif
+            done += tile;
+            if (!r.inAtomicTail)
+            {
+                r.sinceYield += tile;
+                if (r.sinceYield >= kIrqYieldBytes)
+                {
+                    yieldIrq(r.level, r.irqStart, r.maxIrqOff);
+                    r.sinceYield = 0;
+                }
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     Result restore(int which, void (*beforeCopy)())
     {
         TM_PERF_SCOPE(kLoadRestore);
-        Slot& slot = s_slot[which];
-        SlotInfo& info = s_info[which];
+        if (s_net == NULL || which < 0 || which >= kSlotCount)
+        {
+            return kErrEmpty;
+        }
+        Slot& slot = s_net->slot[which];
+        SlotInfo& info = s_net->info[which];
         if (!slot.valid)
         {
             return kErrEmpty;
@@ -1294,6 +2357,16 @@ namespace savestate {
         if (archives != slot.archives)
         {
             return kErrResources;
+        }
+        s32 resolvedHandles[kMaxSavedSndArcs];
+        if (slot.hasSndSnapshot)
+        {
+            const SndGroupEntry* entries = liveSndEntries();
+            if (!resolveSndArcHandles(entries, slot.dynSndGroupCount, slot.sndArcs, slot.sndArcCount,
+                                      slot.sndArcOverflow, resolvedHandles))
+            {
+                return kErrResources;
+            }
         }
         u32 c0 = OSGetTick();
         u32 sum = 0;
@@ -1324,16 +2397,18 @@ namespace savestate {
             beforeCopy();
         }
         kOSDisableScheduler();
-        BOOL level = OSDisableInterrupts();
-        bool legacyFlush = TM_PERF_LEGACY();
-        u32 irqStart = 0;
-        u32 maxIrqOff = 0;
-        u32 sinceYield = 0;
-        bool inAtomicTail = legacyFlush;
+        RestoreCtx r;
+        r.level = OSDisableInterrupts();
+        r.legacyFlush = TM_PERF_LEGACY();
+        r.inAtomicTail = r.legacyFlush;
+        r.irqStart = 0;
+        r.maxIrqOff = 0;
+        r.sinceYield = 0;
 #ifdef TM_PERF
-        u32 copyTicks = 0;
-        u32 flushTicks = 0;
-        irqStart = OSGetTick();
+        r.copyTicks = 0;
+        r.flushTicks = 0;
+        r.yieldTicks = 0;
+        r.irqStart = OSGetTick();
 #endif
         u32 t0 = OSGetTick();
         for (u32 c = 0; c < s_chunkCount; c++)
@@ -1341,112 +2416,57 @@ namespace savestate {
             u32 pos = slot.lo[c];
             while (pos + kRecordHeader <= slot.hi[c])
             {
-                if (!inAtomicTail && (c > slot.tailChunk || (c == slot.tailChunk && pos >= slot.tailPos)))
+                if (!r.inAtomicTail && (c > slot.tailChunk || (c == slot.tailChunk && pos >= slot.tailPos)))
                 {
-                    if (sinceYield > 0)
+                    if (r.sinceYield > 0)
                     {
-                        yieldIrq(level, irqStart, maxIrqOff);
-                        sinceYield = 0;
+                        yieldIrq(r.level, r.irqStart, r.maxIrqOff);
+                        r.sinceYield = 0;
                     }
-                    inAtomicTail = true;
+                    r.inAtomicTail = true;
                 }
-                const u32* head = reinterpret_cast<const u32*>(s_chunks[c].addr + pos);
-                u32 addr = head[0];
-                u32 n = head[1];
-                const u8* src = reinterpret_cast<const u8*>(head + 2);
-                if (legacyFlush)
-                {
-#ifdef TM_PERF
-                    u32 st0 = OSGetTick();
-#endif
-                    copy(reinterpret_cast<void*>(addr), src, n);
-#ifdef TM_PERF
-                    u32 st1 = OSGetTick();
-#endif
-                    DCFlushRange(reinterpret_cast<void*>(addr), n);
-#ifdef TM_PERF
-                    u32 st2 = OSGetTick();
-                    copyTicks += st1 - st0;
-                    flushTicks += st2 - st1;
-#endif
-                }
-                else
-                {
-                    // Tile bulk Tier 1 segments into 16 KiB L1-hot copy+dcbst
-                    // chunks and yield IRQs every 64 KiB; hold interrupts off
-                    // uninterrupted only across the short kFixed atomic tail.
-                    u32 done = 0;
-                    while (done < n)
-                    {
-                        u32 tile = n - done;
-                        if (!inAtomicTail && tile > kRestoreTileBytes)
-                        {
-                            tile = kRestoreTileBytes;
-                        }
-                        if (done + tile < n && (tile & 7u) != 0u)
-                        {
-                            tile &= ~7u;
-                            if (tile == 0)
-                            {
-                                tile = n - done;
-                            }
-                        }
-                        u32 tileAddr = addr + done;
-#ifdef TM_PERF
-                        u32 st0 = OSGetTick();
-#endif
-                        copy(reinterpret_cast<void*>(tileAddr), src + done, tile);
-#ifdef TM_PERF
-                        u32 st1 = OSGetTick();
-#endif
-                        storeCacheRangeNoSync(tileAddr, tile);
-#ifdef TM_PERF
-                        u32 st2 = OSGetTick();
-                        copyTicks += st1 - st0;
-                        flushTicks += st2 - st1;
-#endif
-                        done += tile;
-                        if (!inAtomicTail)
-                        {
-                            sinceYield += tile;
-                            if (sinceYield >= kIrqYieldBytes)
-                            {
-                                yieldIrq(level, irqStart, maxIrqOff);
-                                sinceYield = 0;
-                            }
-                        }
-                    }
-                }
-                pos += kRecordHeader + ((n + 7u) & ~7u);
+                const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[c].addr + pos);
+                const u32* payload = reinterpret_cast<const u32*>(s_chunks[c].addr + pos + kRecordHeader);
+                restoreRecord(*head, payload, r);
+                pos += kRecordHeader + ((head->storedLen + 7u) & ~7u);
             }
         }
-        if (!legacyFlush)
+        u32 sndPatchedMask = applySoundHandlePatches(slot, resolvedHandles, r.legacyFlush);
+        if (!r.legacyFlush)
         {
 #ifdef TM_PERF
             u32 st0 = OSGetTick();
 #endif
             // One Revolution OS cache sync barrier (dcbf + sc) after all dcbst ranges.
-            DCFlushRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
+            u32 syncAddr = s_trissAddr != 0u ? s_trissAddr : kFixedAddr[0];
+            DCFlushRange(reinterpret_cast<void*>(syncAddr & ~0x1Fu), 0x20);
 #ifdef TM_PERF
-            flushTicks += OSGetTick() - st0;
+            r.flushTicks += OSGetTick() - st0;
 #endif
         }
-        ICInvalidateRange(reinterpret_cast<void*>(kCodeWord & ~0x1Fu), 0x20);
+        if (s_trissAddr != 0u)
+        {
+            ICInvalidateRange(reinterpret_cast<void*>(s_trissAddr & ~0x1Fu), 0x20);
+        }
         u32 t1 = OSGetTick();
 #ifdef TM_PERF
-        u32 tailDelta = t1 - irqStart;
-        if (tailDelta > maxIrqOff)
+        u32 tailDelta = t1 - r.irqStart;
+        if (tailDelta > r.maxIrqOff)
         {
-            maxIrqOff = tailDelta;
+            r.maxIrqOff = tailDelta;
         }
 #endif
-        OSRestoreInterrupts(level);
+        OSRestoreInterrupts(r.level);
         kOSEnableScheduler();
+        if (sndPatchedMask != 0u)
+        {
+            logSoundHandlePatches(slot, resolvedHandles, sndPatchedMask);
+        }
 #ifdef TM_PERF
-        info.loadMaxIrqOffTicks = maxIrqOff;
-        perf::add(perf::kLoadCopy, copyTicks);
-        perf::add(perf::kLoadFlush, flushTicks);
-        perf::add(perf::kLoadMaxIrqOff, maxIrqOff);
+        info.loadMaxIrqOffTicks = r.maxIrqOff;
+        perf::add(perf::kLoadCopy, r.copyTicks);
+        perf::add(perf::kLoadFlush, r.flushTicks);
+        perf::add(perf::kLoadMaxIrqOff, r.maxIrqOff);
 #endif
         // Vertex and texture caches may hold what the GPU read before.
         GXInvalidateVtxCache();
@@ -1459,20 +2479,28 @@ namespace savestate {
     {
         for (u32 i = 0; i < s_chunkCount; i++)
         {
+            if (s_chunks[i].exclSlot < kMaxOwnExclusions)
+            {
+                setOwnExclusionAt(s_chunks[i].exclSlot, 0, 0);
+            }
             gfHeapManager::free(reinterpret_cast<void*>(s_chunks[i].addr));
             s_chunks[i].addr = 0;
             s_chunks[i].len = 0;
+            s_chunks[i].heapId = 0;
+            s_chunks[i].exclusiveHeap = false;
+            s_chunks[i].exclSlot = kNoExclSlot;
         }
         s_chunkCount = 0;
-        for (u32 k = 0; k < kSlotCount; k++)
+        s_dataBaseCount = 0;
+        s_baseEndPos = 0;
+        s_dataBaseChecksum = 0;
+        s_dataBaseGen++;
+        s_maxObservedSlotBytes = 0;
+        s_droppedMask = 0;
+        if (s_net != NULL)
         {
-            invalidate(k);
-            s_info[k].capacity = 0;
-            for (u32 c = 0; c < kMaxChunks; c++)
-            {
-                s_slot[k].lo[c] = 0;
-                s_slot[k].hi[c] = 0;
-            }
+            gfHeapManager::free(s_net);
+            s_net = NULL;
         }
     }
 
@@ -1481,9 +2509,15 @@ namespace savestate {
         return s_chunkCount != 0;
     }
 
+    bool holdingFighter3Chunks()
+    {
+        return hasChunkHeap(static_cast<u8>(Heaps::Fighter3Resource))
+               || hasChunkHeap(static_cast<u8>(Heaps::Fighter3Resource2));
+    }
+
     const SlotInfo& slotInfo(int which)
     {
-        return s_info[which];
+        return (s_net != NULL && which >= 0 && which < kSlotCount) ? s_net->info[which] : s_emptyInfo;
     }
 
     const char* resultText(Result r)
@@ -1552,7 +2586,12 @@ namespace savestate {
 
     void perfDamageSlot(u32 how)
     {
-        const Slot& slot = s_slot[kSlotQuick];
+        if (s_net == NULL)
+        {
+            TM_LOG("perf: damage: no quick state\n");
+            return;
+        }
+        const Slot& slot = s_net->slot[kSlotQuick];
         u32 c = 0;
         u32 pos = 0;
         if (!slot.valid || !firstOf(slot, c, pos))
@@ -1563,11 +2602,15 @@ namespace savestate {
         u32* head = reinterpret_cast<u32*>(s_chunks[c].addr + pos);
         if (how == 1)
         {
-            head[1] = 0x7FFFFFF0;
+            head[2] = 0x7FFFFFF0;
+        }
+        else if (head[2] >= 4u)
+        {
+            head[4] ^= 1;
         }
         else
         {
-            head[2] ^= 1;
+            head[3] ^= 1;
         }
         TM_LOG("perf: damage: quick state's slot, kind %u, at %08x\n", how, head);
     }
@@ -1628,18 +2671,21 @@ namespace savestate {
     }
 #endif
 
-    static u32 fnv1aStr(const char* s)
-    {
-        u32 h = 0x811C9DC5u;
-        while (*s != '\0')
-        {
-            h = (h ^ static_cast<u8>(*s++)) * 0x01000193u;
-        }
-        return h;
-    }
-
     bool layoutKnown()
     {
+        if (!game::code_probe::hasSavestateCorePrereqs())
+        {
+            TM_LOG("savestate: core P+ codeset signatures missing; savestates off\n");
+            return false;
+        }
+        s_laRegionAddr = game::code_probe::resolveLaRegion();
+        s_trissAddr = game::code_probe::resolveTrissCodeWord();
+        s_holdStartAddr = game::code_probe::resolveHoldStartScratch();
+        if (s_trissAddr == 0u || s_holdStartAddr == 0u)
+        {
+            TM_LOG("savestate: optional hooks absent (triss=%08x holdStart=%08x); omitting those ranges\n",
+                   s_trissAddr, s_holdStartAddr);
+        }
         for (u32 r = 0; r < kRuleCount; r++)
         {
             u32 id = kRules[r].id;

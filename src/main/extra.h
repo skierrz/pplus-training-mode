@@ -146,6 +146,18 @@ namespace main {
         void (*overlaysApply)(bool live, const game::OverlayConfig* config);
         void (*overlaysFixCamera)(void* fighter);
         bool (*overlayShowsCollision)(const Fighter* fighter);
+        // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
+        // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
+        u32 (*recordingFile)(u32 op);
+        // Backend helpers linked in extra (training_damage, training_controller,
+        // script_source, replay_takeover).
+        // op 0 = trainingDamageStep, 1 = trainingDamageRestore,
+        // 2 = trainingControllerSuppress, 3 = trainingControllerOwners,
+        // 4 = trainingControllerRestore, 5 = cpu::scriptClaim,
+        // 6 = replayAttach, 7 = replayDetach, 8 = replaySession,
+        // 9 = replayActive, 10 = replayIsLabCpu, 11 = replayStepPads,
+        // 12 = replayOnFighterInput.
+        u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
     };
 
     enum CreditsOp {
@@ -385,5 +397,11 @@ namespace main {
     void extraOverlaysClear();
     void extraOverlaysFixCamera(void* fighter);
     bool extraOverlayShowsCollision(const Fighter* fighter);
+    // Recording SD export/import (linked in extra).
+    void extraRecordingUpdate();
+    void extraExportRecording();
+    bool extraExportAvailable();
+    // Scripted CPU test claimer (linked in extra).
+    void extraScriptClaim(const cpu::Owner& who);
 }
 }

@@ -62,7 +62,7 @@ def widest(words):
 LOG_CALLS = {
     "TM_LOG", "OSReport",
     "section",
-    "sameString", "game::sameString",
+    "sameString", "game::sameString", "startsWith",
     "sceneIs", "game::sceneIs",
     "makePath", "start",
     "release", "cpu::release", "unsilence", "unregisterSlot", "cancel", "requestRestore", "restarted",
@@ -81,10 +81,13 @@ NOT_DRAWN_FILES = [
     (r"main/game/code_menu\.cpp$", "P+ Code Menu option label matched in RAM"),
     (r"main/game/tracker\.cpp$", "reasons for the log"),
     (r"main/game/match\.cpp$", "scene names"),
+    (r"main/game/replay_takeover\.cpp$", "log strings only"),
     (r"main/storage/format\.h$", "file names"),
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
     (r"extra/frame_data\.cpp$", None),
+    (r"extra/move_framedata\.cpp$", "AnimCmd subaction name prefix matching"),
+    (r"extra/tms_streamer\.cpp$", "FA file mode strings and log lines"),
     (r"shared/", "names for the log"),
     (r"extra/module\.cpp$", "describe() formats the frame-120 log line only"),
     (r"extra/di_display\.cpp$", "a text of the game it looks for"),
@@ -92,6 +95,8 @@ NOT_DRAWN_FILES = [
     (r"extra/fighter_swap\.cpp$", "swap refusal reasons for the log"),
     (r"extra/ui_assets\.cpp$", "BRRES texture and palette names matched in RAM"),
     (r"extra/net_alloc\.cpp$", "logging format wrapper"),
+    (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
+    (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
     (r"main/module\.cpp$", "logging format wrapper"),
 ]
 
@@ -528,8 +533,8 @@ FILE_RULES = {
                       13.0, 108.0, buf=24.0),
     ],
     "extra/scenario_presets.cpp": [
-        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "sprintf" and l.arg == 1,
-                      13.0, 108.0, buf=24.0, expand=1),
+        _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,
+                      13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
                       13.0, 108.0),
     ],

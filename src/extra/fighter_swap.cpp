@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "extra/adaptive_cpu.h"
+#include "extra/attack_editor.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -41,6 +42,7 @@
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
 #include "shared/telemetry.h"
@@ -72,13 +74,13 @@ namespace extra {
             // 0x800AF8D0 getNumCharColor(int selch),
             // 0x800AF93C getFighterColorFileNo(int selch, int costumeIdx),
             // 0x80585B00 P+ extended CSS/costume table (16 bytes per selch).
-            kGetNumColorAddr = 0x800AF8D0,
-            kGetColorFileAddr = 0x800AF93C,
-            kCharColorTableAddr = 0x80585B00,
+            kGetNumColorAddr = addrs::pplus::kAltCostumeCheck,
+            kGetColorFileAddr = addrs::pplus::kAltCostumeLoad,
+            kCharColorTableAddr = addrs::pplus::kCssCostumeTable,
             kCharColorEntrySize = 16,
             kCharColorMaxIndex = 56,
             // sora_melee AltCostume.asm marker at 0x8084CF38 (b +0x1C; "AltR\0AltZ").
-            kAltCostumeMarkerAddr = 0x8084CF38,
+            kAltCostumeMarkerAddr = addrs::pplus::kFighterCostumeLoader,
             kSwapSettleFrames = 2,
             kSwapTimeoutFrames = 600
         };
@@ -796,8 +798,10 @@ namespace extra {
         {
             pplusRecoveryReset(slot);
         }
-        // Detach/restore Peach FitPeach.pac odds & Dedede FitDedede.pac Waddle
-        // weights BEFORE stLoaderPlayer frees the outgoing fighter's .pac files.
+        // Detach/restore Peach FitPeach.pac odds, Dedede FitDedede.pac Waddle
+        // weights, and live Attack Editor PSA edits BEFORE stLoaderPlayer frees
+        // the outgoing fighter's .pac files.
+        attackEditorPrepareSwap();
         characterRngPrepareSwap();
 
         // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----

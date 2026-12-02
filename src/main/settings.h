@@ -96,7 +96,9 @@ namespace main {
         u8 dpadDown;       // DpadDown
         u8 allowCodeMenu;  // 0: blocked in Training (default); 1: L+R+D-pad Down allowed
         u8 menuStyle;      // MenuStyle (0: Category Rail, 1: Top Tabs)
-        u8 reserved[6];
+        u8 skipReadyGo;    // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
+        u8 replayTakeover; // 0: Off (default); 1: Opt-in Replay Takeover in local sqReplay
+        u8 reserved[4];
     };
 
     enum DecrementButton {
@@ -330,22 +332,24 @@ namespace main {
     struct RecordingSettings {
         u8 randomPercent[kSideCount]; // up to this much damage added on each savestate load or restore
         u8 hmnMode;          // Off, Record, Playback, Re-Record
-        u8 hmnSlot;          // 0 Random, 1-6
+        u8 hmnSlot;          // 0 Random, 1-12
         u8 cpuMode;          // Off, Control, Record, Playback, Re-Record
-        u8 cpuSlot;          // 0 Random, 1-6
+        u8 cpuSlot;          // 0 Random, 1-12
         u8 mirrored;         // Off, On, Random
         u8 cpuCounter;       // Off, After Playback Ends, On CPU Hit, On HMN Hit, On Any Hit
         u8 loop;             // 0/1
         u8 autoRestore;      // Off, Playback Ends, CPU Counters
         u8 startPaused;      // 0/1
         u8 takeover;         // HMN, CPU, None
-        u8 hmnChance[6];     // percent per slot (Random)
+        u8 hmnChance[6];     // percent per slot 1-6 (Random)
         u8 cpuChance[6];
         u8 manageSide;       // Slot Management: HMN, CPU
-        u8 manageSlot;       // 0-5
-        u8 manageCopyTo;     // 0-5
+        u8 manageSlot;       // 0-11
+        u8 manageCopyTo;     // 0-11
         u8 startOnFirstInput; // 0/1: arm recording until first non-neutral input
-        u8 reserved[36];
+        u8 hmnChanceExt[6];  // percent per slot 7-12 (Random; additive inside reserved)
+        u8 cpuChanceExt[6];
+        u8 reserved[24];
     };
 
     enum { kOverlayGroups = 17 };
@@ -730,11 +734,16 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadDown) == 31, tm_settings_dpad_down_at_31);
     TM_STATIC_ASSERT(offsetof(Settings, controls.allowCodeMenu) == 32, tm_settings_allow_code_menu_at_32);
     TM_STATIC_ASSERT(offsetof(Settings, controls.menuStyle) == 33, tm_settings_menu_style_at_33);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.skipReadyGo) == 34, tm_settings_skip_ready_go_at_34);
+    TM_STATIC_ASSERT(offsetof(Settings, controls.replayTakeover) == block::kReplayTakeoverOffset,
+                     tm_settings_replay_takeover_at_35);
     TM_STATIC_ASSERT(offsetof(Settings, cpu) == 120, tm_settings_cpu_at_120);
     TM_STATIC_ASSERT(offsetof(Settings, recording.randomPercent) == 184, tm_settings_random_percent_at_184);
     TM_STATIC_ASSERT(offsetof(Settings, recording.hmnMode) == 186, tm_settings_recording_modes_at_186);
     TM_STATIC_ASSERT(offsetof(Settings, recording.manageCopyTo) == 210, tm_settings_recording_last_at_210);
     TM_STATIC_ASSERT(offsetof(Settings, recording.startOnFirstInput) == 211, tm_settings_recording_start_on_input_at_211);
+    TM_STATIC_ASSERT(offsetof(Settings, recording.hmnChanceExt) == 212, tm_settings_recording_hmn_chance_ext_at_212);
+    TM_STATIC_ASSERT(offsetof(Settings, recording.cpuChanceExt) == 218, tm_settings_recording_cpu_chance_ext_at_218);
     TM_STATIC_ASSERT(offsetof(Settings, overlay) == 248, tm_settings_overlay_at_248);
     TM_STATIC_ASSERT(offsetof(Settings, techInvis) == 288, tm_settings_tech_invis_at_288);
     TM_STATIC_ASSERT(offsetof(Settings, characterRng) == 292, tm_settings_character_rng_at_292);

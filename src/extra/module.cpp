@@ -5,6 +5,7 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
+#include "extra/attack_editor.h"
 #ifndef TM_STAGE4C
 #define TM_STAGE4C 0
 #endif
@@ -42,21 +43,28 @@
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
+#include "extra/tms_streamer.h"
 #include "extra/tech_sparkle.h"
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
 #include "extra/wolf_flash.h"
+#include "main/cpu/script_source.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/game/match.h"
 #include "main/game/overlays.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
+#include "main/game/training_controller.h"
+#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/module.h"
 #include "main/record/hud.h"
+#include "main/services.h"
 #include "main/settings.h"
+#include "main/storage/recording_file.h"
 #include "main/ui/debug_overlay.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/info_display.h"
@@ -87,12 +95,17 @@ namespace extra {
     // The match module's version and interface version (its data), the
     // tracker's frame and slot 0's status (its functions), and the trace
     // switch (its zero-filled data).
-    static void describe(char* out)
+    static void describe(char* out, u32 cap)
     {
         const iface::ModuleInfo& match = main::kModule;
         const game::Tracked* t = game::tracked(0);
-        sprintf(out, "extra: match v%s/%u, frame %d, slot 0 status %d, trace %u", match.buildVersion,
-                match.version, game::trackerFrame(), t != NULL ? t->cur.status : -1, game::g_trackerTrace);
+#if TM_TEST_TELEMETRY
+        u32 traceFlag = game::g_trackerTrace;
+#else
+        u32 traceFlag = 0u;
+#endif
+        snprintf(out, cap, "extra: match v%s/%u, frame %d, slot 0 status %d, trace %u", match.buildVersion,
+                 match.version, game::trackerFrame(), t != NULL ? t->cur.status : -1, traceFlag);
     }
 
     static void onRender(u32 call, const game::MatchState& match)
@@ -111,7 +124,7 @@ namespace extra {
         if (!s_logged && game::trackerFrame() >= kLogAtFrame)
         {
             s_logged = true;
-            describe(line);
+            describe(line, sizeof(line));
             TM_LOG("%s (render call %u)\n", line, call);
         }
         bool modalUp = ui::settingsModalOpen();
@@ -358,6 +371,115 @@ namespace extra {
         }
     }
 
+    static u32 onRecordingFile(u32 op)
+    {
+        if (op == 0u)
+        {
+            storage::recordingUpdate();
+        }
+        else if (op == 1u)
+        {
+            storage::exportRecording();
+        }
+        else if (op == 2u)
+        {
+            return storage::exportAvailable() ? 1u : 0u;
+        }
+        return 0u;
+    }
+
+    static u32 onBackendHook(u32 op, u32 arg, const void* ptr)
+    {
+        if (op == 0u && ptr != NULL)
+        {
+            game::trainingDamageStep(*static_cast<const game::MatchState*>(ptr));
+        }
+        else if (op == 1u)
+        {
+            game::trainingDamageRestore();
+        }
+        else if (op == 2u)
+        {
+            game::trainingControllerSuppress(arg, ptr != NULL);
+        }
+        else if (op == 3u)
+        {
+            return game::trainingControllerOwners();
+        }
+        else if (op == 4u)
+        {
+            game::trainingControllerRestore();
+        }
+#if TM_TEST_TELEMETRY
+        else if (op == 5u && ptr != NULL)
+        {
+            cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
+        }
+#endif
+        else if (op == 6u)
+        {
+            game::replayAttach(arg != 0u);
+        }
+        else if (op == 7u)
+        {
+            game::replayDetach();
+        }
+        else if (op == 8u)
+        {
+            return game::replaySession() ? 1u : 0u;
+        }
+        else if (op == 9u)
+        {
+            return game::replayActive() ? 1u : 0u;
+        }
+        else if (op == 10u)
+        {
+            return game::replayIsLabCpu(static_cast<int>(arg)) ? 1u : 0u;
+        }
+        else if (op == 11u && ptr != NULL)
+        {
+            struct ReplayPadStepArg {
+                gfPadStatus* pads;
+                const game::MatchState* match;
+            };
+            const ReplayPadStepArg* a = static_cast<const ReplayPadStepArg*>(ptr);
+            game::replayStepPads(arg, a->pads, *a->match);
+        }
+        else if (op == 12u)
+        {
+            game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
+        }
+        else if (op == 13u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(tmsSaveSpansToSd(req->fileName, *req->hdr, req->spans, req->spanCount));
+        }
+        else if (op == 14u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(tmsInspectFileOnSd(req->fileName, *req->hdr));
+        }
+        else if (op == 15u && ptr != NULL)
+        {
+            const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
+            if (req->hdr == NULL || req->compat == NULL)
+            {
+                return static_cast<u32>(savestate::kTmsErrInvalidArg);
+            }
+            return static_cast<u32>(
+                tmsLoadSpansFromSd(req->fileName, *req->compat, req->spans, req->spanCount, *req->hdr));
+        }
+        return 0u;
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -373,7 +495,8 @@ namespace extra {
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
-        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision
+        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
+        onRecordingFile,   onBackendHook
     };
 
     static bool attach(iface::Interface* iface)
@@ -386,18 +509,29 @@ namespace extra {
         s_vsReadOnly = !game::trainingGameMode();
         if (s_vsReadOnly)
         {
+            bool isReplay = game::sequenceIs("sqReplay");
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
             stageGeomAttach();
             coreDrillEnginesAttach();
             hoverPsAttach();
             pplusTechAttach();
+            diAttach();
             frameDataAttach();
+            heatmapAttach();
+            grabVizAttach();
+            uiAssetsAttach();
+            inputViewerAttach();
+            hitboxColorsAttach();
             psaInspectorAttach();
             actionLogAttach();
             ui::infoReset();
+            if (isReplay)
+            {
+                game::replayAttach(true);
+            }
             main::setExtraHooks(&kHooks);
-            TM_LOG("extra: attached (read-only VS) v%s\n", main::kModule.buildVersion);
+            TM_LOG("extra: attached (%s) v%s\n", isReplay ? "sqReplay" : "read-only VS", main::kModule.buildVersion);
             return true;
         }
         game::statusNamesAttach();
@@ -419,6 +553,7 @@ namespace extra {
         diAttach();
         frameDataAttach();
         characterRngAttach();
+        attackEditorAttach();
         stageOptionsAttach();
         heatmapAttach();
         grabVizAttach();
@@ -439,6 +574,10 @@ namespace extra {
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
         game::overlaysAttach();
+        storage::recordingAttach(main::services().settings());
+#if TM_TEST_TELEMETRY
+        cpu::scriptAttach();
+#endif
         main::setExtraHooks(&kHooks);
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;
@@ -448,9 +587,17 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            game::replayDetach();
             actionLogDetach();
             psaInspectorDetach();
+            hitboxColorsDetach();
+            inputViewerDetach();
+            uiAssetsDetach();
+            grabVizDetach();
+            heatmapDetach();
             frameDataDetach();
+            diHideDrawDi(false);
+            diDetach();
             pplusTechDetach();
             hoverPsDetach();
             coreDrillEnginesDetach();
@@ -462,6 +609,12 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        game::trainingDamageRestore();
+        game::trainingControllerRestore();
+#if TM_TEST_TELEMETRY
+        cpu::scriptDetach();
+#endif
+        storage::recordingDetach();
         game::overlaysDetach();
         game::codeMenuMatchDetach();
         creditsModalDetach();
@@ -482,6 +635,7 @@ namespace extra {
         challengeBackendsDetach();
 #endif
         pplusTechDetach();
+        attackEditorDetach();
         fighterSwapDetach();
         // Restore any active Scenario Preset settings snapshot before unloading,
         // then restore any active Curated Mode Home Lab snapshot on top.
