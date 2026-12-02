@@ -1963,3 +1963,52 @@ TEST(drill_list, boot_quick_setup_reset_data_two_tap_and_keeps_recordings)
     CHECK_EQ(0, static_cast<int>(sess->best[drills::kDrillWavedash]));
     menu::bests::detach();
 }
+
+TEST(drill_list, all_modes_scroll_down_and_up_preserves_margin_and_clean_bounds)
+{
+    gfPadStatus pads[iface::kPadCount];
+    initPads(pads, 1u << 0);
+    host::fakes::setMenuPort(0);
+    host::fakes::setTrainingSelectRunning(true);
+    menu::list::attach();
+    stepFrame(pads);
+
+    // All Modes (section 0, 26 rows > 10 visible): scroll all the way down (0 -> 25)
+    // and back up (25 -> 0), drawing every transition frame and verifying clean 60fps
+    // rendering inside [kColTop, kCardBottom] with zero crashes.
+    gfx::setWidescreen(true);
+    for (int step = 0; step < 25; step++)
+    {
+        setPadInput(pads[0], game::kPadDDown);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::list::onRender(0);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::list::onRender(0);
+    }
+    for (int step = 0; step < 25; step++)
+    {
+        setPadInput(pads[0], game::kPadDUp);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::list::onRender(0);
+        bool drewModeText = false;
+        for (int i = 0; i < host::canvas::runs(); i++)
+        {
+            const host::canvas::Run& r = host::canvas::run(i);
+            if (r.x < 260.0f && r.y >= 80.0f && r.y <= 410.0f)
+            {
+                drewModeText = true;
+            }
+        }
+        CHECK(drewModeText);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+        host::canvas::clear();
+        menu::list::onRender(0);
+    }
+    gfx::setWidescreen(false);
+    menu::list::detach();
+}

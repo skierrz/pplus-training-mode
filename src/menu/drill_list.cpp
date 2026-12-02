@@ -547,13 +547,28 @@ namespace list {
 
     static void keepRowVisible()
     {
-        if (s_row < s_scroll)
+        const int count = currentSection().count;
+        if (count <= kVisibleRows)
         {
-            s_scroll = s_row;
+            s_scroll = 0;
+            return;
         }
-        if (s_row >= s_scroll + kVisibleRows)
+        int maxScroll = count - kVisibleRows;
+        if (s_row - s_scroll < kScrollMargin)
         {
-            s_scroll = s_row - kVisibleRows + 1;
+            s_scroll = s_row - kScrollMargin;
+        }
+        if (s_row - s_scroll > kVisibleRows - 1 - kScrollMargin)
+        {
+            s_scroll = s_row - (kVisibleRows - 1 - kScrollMargin);
+        }
+        if (s_scroll < 0)
+        {
+            s_scroll = 0;
+        }
+        if (s_scroll > maxScroll)
+        {
+            s_scroll = maxScroll;
         }
     }
 
@@ -1164,6 +1179,7 @@ namespace list {
                                   float lensTop, float lensBot, void* rawCtx)
     {
         const LeftColCtx& c = *static_cast<const LeftColCtx*>(rawCtx);
+        const float lastRowTop = kColTop + static_cast<float>(kVisibleRows - 1) * kColPitch;
         for (int idx = drawStart; idx < drawEnd; idx++)
         {
             float y = kColTop + static_cast<float>(idx) * kColPitch - drawScrollY;
@@ -1171,10 +1187,25 @@ namespace list {
             {
                 continue;
             }
+            float edgeA = 1.0f;
+            if (passMode != 2)
+            {
+                float over = (y < kColTop) ? (kColTop - y) : (y > lastRowTop ? (y - lastRowTop) : 0.0f);
+                if (over > 0.0f)
+                {
+                    float t = 1.0f - over / kColPitch;
+                    edgeA = t > 0.0f ? (t * t) : 0.0f;
+                }
+                if (edgeA <= 0.01f)
+                {
+                    continue;
+                }
+            }
             bool selected = passMode == 2 ? true : (passMode == 0 && idx == s_row);
             float rxOff = (passMode == 2 && s_anim.openTick == 0) ? c.slidePx : rowOffPx[idx - drawStart];
-            drawFitText(c.textX + rxOff, textYForCap(y + c.capOffset, c.scale), rowName(rowAt(*c.sec, idx)),
-                        selected ? kLabGoldInk : kText, c.scale, c.textMaxW);
+            gfx::Rgba col = selected ? kLabGoldInk : scaleAlpha(kText, edgeA);
+            drawFitText(c.textX + rxOff, textYForCap(y + c.capOffset, c.scale), rowName(rowAt(*c.sec, idx)), col,
+                        c.scale, c.textMaxW);
         }
     }
 
@@ -1182,7 +1213,7 @@ namespace list {
     {
         static const SlideListGeom kListGeom = {
             kVisibleRows, kColLeft, kColBarRight, kColTop, kColRowH, kColPitch, 8.0f,
-            kColLeft - 2.0f, kColTop - 2.0f, kColScrollLeft - 1.0f, kCardBottom + 2.0f, kColScrollLeft
+            kColLeft - 2.0f, kColTop, kColScrollLeft - 1.0f, kCardBottom, kColScrollLeft
         };
         const LauncherSection& sec = currentSection();
         float textX = cx(kColTextX);
