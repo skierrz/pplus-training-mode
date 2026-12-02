@@ -175,7 +175,8 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
                    src/main/record/hud.cpp src/main/ui/match_hud.cpp \
                    src/main/game/code_menu.cpp src/main/game/overlays.cpp \
-                   src/main/storage/recording_file.cpp
+                   src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
+                   src/main/game/training_damage.cpp src/main/game/training_controller.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) $(SHARED_SRCS)
 # The menu module draws with the main module's 2D helpers and reads the SD

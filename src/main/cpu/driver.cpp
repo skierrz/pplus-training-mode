@@ -125,6 +125,9 @@ namespace cpu {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool take(const Owner& who, Source* source, u32 flags)
     {
         if (s_net == NULL || who.slot < 0 || who.slot >= kMaxSlots || source == NULL || who.sub)
@@ -147,6 +150,9 @@ namespace cpu {
                who.cpu ? "cpu" : "human", flags);
         return true;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void release(int slot, const char* why)
     {
