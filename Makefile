@@ -178,9 +178,11 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/code_menu.cpp src/main/game/overlays.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/training_damage.cpp src/main/game/training_controller.cpp \
-                   src/main/game/replay_takeover.cpp
+                   src/main/game/replay_takeover.cpp src/main/game/ready_go_skip.cpp \
+                   src/main/record/start_state.cpp src/main/record/slots.cpp
 MAIN_MOVED_SRCS :=
-MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) $(SHARED_SRCS)
+MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
+               $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
 # The menu module draws with the main module's 2D helpers and reads the SD
 # card with its file helpers, compiled again from where they live.
 MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp src/main/gfx/text.cpp \
@@ -188,7 +190,8 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # The extra module is linked against the main module and uses its code, so
 # it compiles only its own sources, info display moved out of match for
 # headroom, and the destructor chain every module needs.
-EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS),$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) src/shared/global_chain.cpp
+EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS),$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
+               src/shared/per_char_bests.cpp src/shared/global_chain.cpp
 ifneq ($(STAGE4C),1)
 EXTRA_SRCS  := $(filter-out src/extra/challenge_backends.cpp,$(EXTRA_SRCS))
 endif

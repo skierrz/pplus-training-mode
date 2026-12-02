@@ -23,6 +23,10 @@ namespace game {
 }
 namespace record {
     struct HudInfo;
+    struct Input;
+    struct LitePlacement;
+    struct Players;
+    struct Slot;
 }
 namespace main {
     struct Settings;
@@ -150,14 +154,34 @@ namespace main {
         // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
         u32 (*recordingFile)(u32 op);
         // Backend helpers linked in extra (training_damage, training_controller,
-        // script_source, replay_takeover).
+        // script_source, replay_takeover, tms_streamer).
         // op 0 = trainingDamageStep, 1 = trainingDamageRestore,
         // 2 = trainingControllerSuppress, 3 = trainingControllerOwners,
         // 4 = trainingControllerRestore, 5 = cpu::scriptClaim,
         // 6 = replayAttach, 7 = replayDetach, 8 = replaySession,
-        // 9 = replayActive, 10 = replayIsLabCpu, 11 = replayStepPads,
-        // 12 = replayOnFighterInput.
+        // 9 = replayActive, 10 = replayIsLabCpu,
+        // 12 = replayOnFighterInput, 13..15 = tms stream ops.
         u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
+        // Replay pad stepping (dedicated slot so training pad paths do not
+        // merge statically with replay takeover's savestate capture stack).
+        void (*replayStepPads)(u32 phase, gfPadStatus* pads, const game::MatchState& match);
+        // Per-character Personal Bests (shared/per_char_bests.cpp, linked in extra).
+        // op 0 = record max combo best (arg = hits), op 1 = reset all bests.
+        void (*perCharBestsOp)(u32 op, u32 arg);
+        // Lite recording start state (main/record/start_state.cpp, linked in extra).
+        bool (*liteSave)(const record::Players& who, const char*& why);
+        bool (*liteRestore)(bool mirror, const int* extra, const char*& why);
+        bool (*liteSet)(const record::Players& who, const record::LitePlacement in[2], const char*& why);
+        void (*liteClear)();
+        bool (*liteSaved)();
+        void (*litePlayers)(record::Players& out);
+        // Recording slot storage and packed I/O (main/record/slots.cpp, linked in extra).
+        bool (*recordStorageAlloc)(bool quiet);
+        void (*recordStorageFree)();
+        record::Slot* (*recordStorageBase)();
+        void (*recordSlotWrite)(record::Slot& s, int t, const record::Input& in);
+        bool (*recordSlotRead)(const record::Slot& s, int t, record::Input& out);
+        void (*recordSlotDropFront)(record::Slot& s, int frames);
     };
 
     enum CreditsOp {
@@ -403,5 +427,8 @@ namespace main {
     bool extraExportAvailable();
     // Scripted CPU test claimer (linked in extra).
     void extraScriptClaim(const cpu::Owner& who);
+    // Per-character Personal Bests (linked in extra).
+    void extraRecordMaxComboBest(u16 hits);
+    void extraResetAllBests();
 }
 }

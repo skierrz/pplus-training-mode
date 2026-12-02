@@ -7,7 +7,6 @@
 #include "main/storage/notice.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
-#include "shared/per_char_bests.h"
 
 namespace tm {
 namespace ui {
@@ -49,7 +48,7 @@ namespace pages {
         }
         if (idx != 0)
         {
-            drills::resetAllBests(drills::sessionIn(main::services().settings()));
+            main::extraResetAllBests();
         }
         static const char* const kNotices[3] = {
             "Settings reset to defaults (PBs & recordings kept)",

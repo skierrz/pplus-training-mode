@@ -123,7 +123,7 @@ namespace record {
         s_before = u;
         s_slots = static_cast<Slot*>(block);
         // The inputs must stay what they are when a state is loaded.
-        savestate::setOwnExclusion(reinterpret_cast<u32>(block), bytes);
+        savestate::setOwnExclusionAt(0, reinterpret_cast<u32>(block), bytes);
         for (int i = 0; i < kTotalSlots; i++)
         {
             slotClear(s_slots[i]);
@@ -139,7 +139,7 @@ namespace record {
         {
             return;
         }
-        savestate::setOwnExclusion(0, 0);
+        savestate::setOwnExclusionAt(0, 0, 0);
         free(s_slots);
         s_slots = NULL;
         game::HeapUsage u;

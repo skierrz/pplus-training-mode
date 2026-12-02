@@ -451,6 +451,9 @@ namespace cpu {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void clearKnockback(Fighter* fighter)
     {
         float* speed = knockbackSpeed(fighter);
@@ -459,6 +462,9 @@ namespace cpu {
             speed[0] = speed[1] = 0.0f;
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     bool fallSpeeds(Fighter* fighter, float& accel, float& maxFall, float& speedY)
     {

@@ -53,6 +53,7 @@
 #include "main/game/code_menu.h"
 #include "main/game/match.h"
 #include "main/game/overlays.h"
+#include "main/game/ready_go_skip.h"
 #include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
@@ -62,6 +63,8 @@
 #include "main/lab.h"
 #include "main/module.h"
 #include "main/record/hud.h"
+#include "main/record/slots.h"
+#include "main/record/start_state.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/recording_file.h"
@@ -72,8 +75,10 @@
 #include "main/ui/match_hud.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
+#include "shared/drill_session.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
+#include "shared/per_char_bests.h"
 #include "shared/version.h"
 
 // The extra module: loaded next to the match module, into another heap, and
@@ -436,15 +441,6 @@ namespace extra {
         {
             return game::replayIsLabCpu(static_cast<int>(arg)) ? 1u : 0u;
         }
-        else if (op == 11u && ptr != NULL)
-        {
-            struct ReplayPadStepArg {
-                gfPadStatus* pads;
-                const game::MatchState* match;
-            };
-            const ReplayPadStepArg* a = static_cast<const ReplayPadStepArg*>(ptr);
-            game::replayStepPads(arg, a->pads, *a->match);
-        }
         else if (op == 12u)
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
@@ -480,6 +476,53 @@ namespace extra {
         return 0u;
     }
 
+    static void onPerCharBestsOp(u32 op, u32 arg)
+    {
+        drills::Session* sess = drills::sessionIn(main::services().settings());
+        if (op == 0u)
+        {
+            if (sess != NULL)
+            {
+                drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(),
+                                          static_cast<u16>(arg));
+            }
+        }
+        else if (op == 1u)
+        {
+            drills::resetAllBests(sess);
+        }
+    }
+
+    static bool onLiteSave(const record::Players& who, const char*& why)
+    {
+        return record::liteStartState().save(who, why);
+    }
+
+    static bool onLiteRestore(bool mirror, const int* extra, const char*& why)
+    {
+        return record::liteStartState().restore(mirror, extra, why);
+    }
+
+    static void onLiteClear()
+    {
+        record::liteStartState().clear();
+    }
+
+    static bool onLiteSaved()
+    {
+        return record::liteStartState().saved();
+    }
+
+    static void onLitePlayers(record::Players& out)
+    {
+        out = record::liteStartState().players();
+    }
+
+    static record::Slot* onRecordStorageBase()
+    {
+        return const_cast<record::Slot*>(static_cast<const record::Slot*>(record::storageAddress()));
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -496,7 +539,11 @@ namespace extra {
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
         onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
-        onRecordingFile,   onBackendHook
+        onRecordingFile,   onBackendHook,      game::replayStepPads,
+        onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
+        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
+        record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
+        record::slotDropFront
     };
 
     static bool attach(iface::Interface* iface)
@@ -574,6 +621,10 @@ namespace extra {
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
         game::overlaysAttach();
+        record::liteStartState().clear();
+        const drills::Session* ds = drills::sessionIn(main::services().settings());
+        game::readyGoSkipApply(game::readyGoSkipAllowed(true, main::settings().controls.skipReadyGo,
+                                                        ds != NULL ? ds->drill : 0));
         storage::recordingAttach(main::services().settings());
 #if TM_TEST_TELEMETRY
         cpu::scriptAttach();
@@ -609,12 +660,15 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        game::readyGoSkipRestore();
         game::trainingDamageRestore();
         game::trainingControllerRestore();
 #if TM_TEST_TELEMETRY
         cpu::scriptDetach();
 #endif
         storage::recordingDetach();
+        record::liteStartState().clear();
+        record::storageFree();
         game::overlaysDetach();
         game::codeMenuMatchDetach();
         creditsModalDetach();
