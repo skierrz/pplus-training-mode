@@ -192,7 +192,7 @@ make tools               # download CodeWarrior 4.2 and elf2rel
 make -j4                 # build build/TrainingMode.rel
 make TELEMETRY=0 -j4     # build release binary without test telemetry (build/release/TrainingMode.rel)
 make check-host          # run host unit, layout, and text-fit tests
-make verify-release      # run full 4-config build, headroom, generator, host, and hygiene gate
+make verify-release      # run full 4-config build, headroom, generator, and host test gate
 ```
 
 ---

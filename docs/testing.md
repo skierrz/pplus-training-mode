@@ -2,7 +2,7 @@
 
 Project+ Training Mode Mod (`P+TMM`) has three verification layers:
 
-1. **Release readiness gate (`make verify-release`):** builds all four configurations (`Normal`, `PERF=1`, `STAGE4C=0`, `TELEMETRY=0`) enforcing zero warnings and every memory budget (including `PERF=1` `main` headroom `>= 512 B`), scrubs the compiled `TELEMETRY=0` binary (`build/release/TrainingMode.rel`) for leaked test-only debug/probe or local-path strings, runs `make check-host`, verifies all generated tables (`scripts/gen_*.py --check`), and runs the public repository hygiene scan.
+1. **Release readiness gate (`make verify-release`):** builds all four configurations (`Normal`, `PERF=1`, `STAGE4C=0`, `TELEMETRY=0`) enforcing zero warnings and every memory budget (including `PERF=1` `main` headroom `>= 512 B`), scrubs the compiled `TELEMETRY=0` binary (`build/release/TrainingMode.rel`) for leaked test-only debug/probe strings, runs `make check-host`, and verifies all generated tables (`scripts/gen_*.py --check`).
 2. **Host tests (`make check-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively with Visual Studio's 32-bit C++ compiler (`cl`) and executes in under a second with no emulator.
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
@@ -10,7 +10,7 @@ All Dolphin tests run inside an isolated project-only Dolphin user directory so 
 
 ## Release Readiness Gate
 
-Run this before closing a major wave or cutting a release:
+Run this before cutting a release:
 
 ```sh
 make verify-release
@@ -64,7 +64,7 @@ Setup:
 
 Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) so you can run a targeted `--only` slice instead of the entire suite, for example `make test-osds OSDS_ARGS="--only sdi-pad"` or `make test-cpu CPU_ARGS="--only c1"`.
 
-### Core, Lifecycle, and Hygiene
+### Core and Lifecycle
 
 | Command | Effect |
 |---------|--------|
@@ -125,7 +125,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-stage4a-pplus-tech` | P+ tech drill engines such as RAR and DACUS (`STAGE4A_PPLUS_TECH_ARGS`) |
 | `make test-skill-drills-ui` | Boot Menu and Drill HUD visual/UI flows (`SKILL_DRILLS_UI_ARGS`) |
 | `make STAGE4C=1 test-stage4c` | Stage 4C challenges and character trainers (`STAGE4C_ARGS`, requires `STAGE4C=1`) |
-| `make test-overnight-tools` | Combo-Break Rush and Live Action Log verification (`OVERNIGHT_TOOLS_ARGS`) |
+| `make test-rush-log` | Combo-Break Rush and Live Action Log verification (`RUSH_LOG_ARGS`) |
 | `make test-break-targets` | Break the Targets! stage targets, scoring, and aspect verification (`BREAK_TARGETS_ARGS`) |
 
 ### Strict Wii Compatibility, Performance, and Torture Suites
