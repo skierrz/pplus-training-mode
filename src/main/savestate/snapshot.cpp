@@ -4,6 +4,7 @@
 #include <OS/OSInterrupt.h>
 #include <OS/OSLink.h>
 #include <OS/OSTime.h>
+#include <ft/ft_manager.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <gf/gf_pad_system.h>
@@ -118,7 +119,9 @@ namespace savestate {
         {Heaps::Fighter2Resource2, kClassResource},
         {Heaps::Fighter3Resource2, kClassResource},
         {Heaps::Fighter4Resource2, kClassResource},
-        {Heaps::FighterTechqniq, kClassResource},
+        // FighterTechqniq is excluded: Final Smashes are refused by savestate
+        // preconditions, Mr. Resetti is disabled, and lazy Recording storage
+        // allocates/frees here mid-match without invalidating quick states.
         {Heaps::FighterKirbyResource1, kClassResource},
         {Heaps::FighterKirbyResource2, kClassResource},
         {Heaps::FighterKirbyResource3, kClassResource},
@@ -129,12 +132,12 @@ namespace savestate {
         {Heaps::AssistFigureResource, kClassResource},
         {Heaps::CommonResource, kClassResource}
     };
-    // FNV-1a hashes of the 33 expected g_HeapInfos[id].m_name strings in kRules order.
+    // FNV-1a hashes of the 32 expected g_HeapInfos[id].m_name strings in kRules order.
     static const u32 kRuleNameHashes[] = {
         0x8F3184BCu, 0x6EBC2674u, 0x28C7E9AFu, 0xEA78C16Au, 0x059757C1u, 0x0DC58442u,
         0x474AFED2u, 0x06A4353Cu, 0x559C8835u, 0x15A003EEu, 0x86D7C2E5u, 0x6A9FBA96u,
         0x5FD5B8CBu, 0x3D3DC1A0u, 0xB61B5FBDu, 0xDC62C487u, 0xEB9E5CA2u, 0x4798A775u,
-        0x955607D0u, 0xA47BA8EFu, 0x7A4BB6B0u, 0xFC4F54C5u, 0xF86E68C6u, 0xE94C1473u,
+        0x955607D0u, 0xA47BA8EFu, 0x7A4BB6B0u, 0xFC4F54C5u, 0xF86E68C6u,
         0x2FCA3F28u, 0x32CA43E1u, 0x31CA424Eu, 0x0BBB1F9Bu, 0x4480CBD5u, 0x4B436680u,
         0x034D8446u, 0x7D354562u, 0xD8A838E8u
     };
@@ -1016,12 +1019,13 @@ namespace savestate {
             }
         }
         walkModules(w, layout);
-        // Our own buffers inside heaps of the set (e.g. recorded inputs) can
-        // be allocated after match start: a state saved before that must not
-        // be loaded once an exclusion changes.
+        // Our own buffers inside heaps of the set (slot 1: extra in
+        // PokemonResource) must match across save/load. Slot 0 lives in
+        // FighterTechqniq (not in kRules) so lazy Recording alloc/free
+        // never invalidates existing quick savestates.
         if (layout != NULL)
         {
-            for (u32 i = 0; i < kMaxOwnExclusions; i++)
+            for (u32 i = 1; i < kMaxOwnExclusions; i++)
             {
                 *layout = mix(mix(*layout, s_own[i].addr), s_own[i].len);
             }
@@ -1376,6 +1380,14 @@ namespace savestate {
         const Spec& sp = kSpecs[idx];
         heapId = sp.heapId;
         exclusive = sp.exclusive != 0;
+        if (sp.heapId == Heaps::Fighter3Resource || sp.heapId == Heaps::Fighter3Resource2)
+        {
+            u32 entries = game::isRam(g_ftManager) ? g_ftManager->getEntryCount() : 0u;
+            if (entries > 2u)
+            {
+                return false;
+            }
+        }
         if (!exclusive)
         {
             if (poolOf(heapId) == 0 || g_HeapInfos[heapId].m_name == NULL

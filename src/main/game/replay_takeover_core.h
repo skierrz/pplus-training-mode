@@ -405,7 +405,9 @@ namespace game {
         return true;
     }
 
-    // Advances capture by 1 frame. Returns false when capture finishes (maxFrames reached or replay EOF).
+    // Advances capture by 1 frame. Returns true if this frame was accepted and
+    // should be recorded by the caller (including the final maxFrames - 1 frame,
+    // after which s.capturing transitions to 0 so subsequent calls return false).
     inline bool replaySliceRecordStep(ReplaySliceState& s, bool replayStillPlaying)
     {
         if (s.capturing == 0u)
@@ -421,7 +423,6 @@ namespace game {
         if (s.capturedFrames >= s.maxFrames)
         {
             s.capturing = 0u;
-            return false;
         }
         return true;
     }

@@ -3188,6 +3188,11 @@ def import_dtm(
 
     game_id = dtm_bytes[4:10].split(b"\x00", 1)[0].decode("ascii", "replace")
     num_ctrl = dtm_bytes[11]
+    if (num_ctrl & 0xF0) != 0:
+        raise CliError(
+            ".dtm header enables Wiimote ports (byte 0x0B = 0x%02X); variable-stride Wiimote .dtm files are not supported"
+            % num_ctrl
+        )
     gc_ports = [p for p in range(4) if (num_ctrl & (1 << p))]
     if not gc_ports:
         raise CliError(".dtm header indicates 0 connected GameCube controllers (byte 0x0B = 0x%02X)" % num_ctrl)
@@ -3317,6 +3322,10 @@ class FatImage:
                     raise CliError("not a recognized FAT16/FAT32 image")
                 self.base = found_lba * 512
                 bs = self._read(0, 512)
+                if len(bs) < 512:
+                    raise CliError("FAT partition boot sector truncated")
+            self.f.seek(0, 2)
+            file_size = self.f.tell()
             self.bps, self.spc, self.rsvd, self.nfats, self.rootent = struct.unpack_from("<HBHBH", bs, 11)
             if self.bps not in (512, 1024, 2048, 4096) or self.spc == 0:
                 raise CliError("invalid FAT BPB geometry")
@@ -3330,7 +3339,10 @@ class FatImage:
             self.rootstart = (self.rsvd + self.nfats * self.fatsz) * self.bps
             self.datastart = self.rootstart + self.rootsecs * self.bps
             self.csize = self.spc * self.bps
-            self.fat = self._read(self.fatstart, self.fatsz * self.bps)
+            fat_bytes = self.fatsz * self.bps
+            if fat_bytes == 0 or fat_bytes > 64 * 1024 * 1024 or self.base + self.fatstart + fat_bytes > file_size:
+                raise CliError("FAT table bounds exceed image size")
+            self.fat = self._read(self.fatstart, fat_bytes)
         except Exception:
             self.f.close()
             raise
@@ -3359,11 +3371,13 @@ class FatImage:
 
     def _chain(self, c):
         end = 0x0FFFFFF8 if self.fat32 else 0xFFF8
-        seen = 0
-        while 2 <= c < end and seen < 1000000:
+        visited = set()
+        while 2 <= c < end and len(visited) < 1000000:
+            if c in visited:
+                raise CliError("corrupt FAT cluster chain loop at cluster %d" % c)
+            visited.add(c)
             yield c
             c = self._next(c)
-            seen += 1
 
     def _clusters(self, c, size=None):
         out = bytearray()

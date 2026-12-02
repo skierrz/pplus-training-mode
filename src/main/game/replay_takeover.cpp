@@ -20,6 +20,7 @@
 #include "main/record/slots.h"
 #include "main/savestate/savestate.h"
 #include "main/savestate/snapshot.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/pad_bits.h"
 #include "shared/game/scene.h"
@@ -45,8 +46,8 @@ namespace game {
         kInfoReplayFlagOff = 0xC0u,
         kAppStepBudgetOff = 0xFCu,
         kPadSysFramesOff = 0x30u,
-        kFighterInputStickXOff = 0x00u,
-        kFighterInputStickYOff = 0x04u,
+        kFighterInputStickXOff = 0x10u,
+        kFighterInputStickYOff = 0x14u,
         kFighterInputButtonsOff = 0x0Cu
     };
 
@@ -58,20 +59,23 @@ namespace game {
     static s32 s_savedPortToPlayer[kReplayMaxPorts];
     static u32 s_lastPassTick = 0u;
     static u32 s_avgSimUs = 2500u;
+    static u32 s_lastFfSteps = 1u;
     static bool s_ffBurstRan = false;
     static bool s_sliceStorageMine = false;
     static int s_lastWatchCursorIdx = -1;
 
     static u32 replayHeapEndAddr()
     {
-        void* pool = gfHeapManager::getHeap(Heaps::Replay);
-        if (!isRam(pool))
+        HeapUsage u;
+        if (!heapUsage(Heaps::Replay, u))
         {
             return 0u;
         }
-        // gfMemoryPool +0x0C holds end address of the pool arena.
-        u32 endAddr = wordAt(pool, 0x0Cu);
-        return (endAddr >= 0x90000000u + kReplayScratchTailBytes && endAddr <= 0x93800000u) ? endAddr : 0u;
+        if (u.end < u.start + kReplayScratchTailBytes)
+        {
+            return 0u;
+        }
+        return isRam(reinterpret_cast<void*>(u.end - kReplayScratchTailBytes)) ? u.end : 0u;
     }
 
     static bool captureReplayCursor(ReplayCursorSnapshot& out, u32 frame)
@@ -312,16 +316,19 @@ namespace game {
 
     static bool startMethodB2SliceCapture(int targetPlayer, int livePort, int opponentPlayer)
     {
-        if (!savestate::captureDirect(savestate::kSlotRecording))
-        {
-            return false;
-        }
+        // Allocate recording storage BEFORE capturing kSlotRecording so
+        // s_own[0] matches between captureDirect() and restoreDirect().
         bool hadStorage = record::storageReady();
         if (!hadStorage && !record::storageAllocate(true))
         {
             return false;
         }
         s_sliceStorageMine = !hadStorage;
+        if (!savestate::captureDirect(savestate::kSlotRecording))
+        {
+            releaseSliceStorageIfMine();
+            return false;
+        }
         record::runLogClear(1);
         if (!replaySliceBeginCapture(s_core, targetPlayer, livePort, opponentPlayer, kReplayDefaultSliceFrames))
         {
@@ -335,13 +342,13 @@ namespace game {
 
     static void finishMethodB2SliceCapture(int fighterCount)
     {
-        u16 captured = s_core.slice.capturedFrames;
         forgetPadFrames();
         if (!savestate::restoreDirect(savestate::kSlotRecording))
         {
             TM_LOG("replay: Method B2 restore failed; falling back to Lab CPU\n");
             s_core.slice.capturedFrames = 0u;
         }
+        u16 captured = s_core.slice.capturedFrames;
         ReplayOpponentMode mode = captured > 0u ? kReplayOppReplaySlice : kReplayOppLabCpu;
         if (applyWiiHandover(s_core.targetPlayer, s_core.livePort, mode))
         {
@@ -368,10 +375,13 @@ namespace game {
         }
         const ReplayKeyframeEntry& kf = s_core.keyframes.entries[s_lastWatchCursorIdx];
         const ReplayCursorSnapshot& cur = s_watchCursor[s_lastWatchCursorIdx];
-        if (kf.valid == 0u || cur.valid == 0u)
+        u32 replayEnd = replayHeapEndAddr();
+        void* ipSwitch = *reinterpret_cast<void* const*>(addrs::dol::kIpSwitchPtr);
+        if (kf.valid == 0u || cur.valid == 0u || !isRam(ipSwitch) || !replayCursorValidate(cur, replayEnd))
         {
             return false;
         }
+        releaseSliceStorageIfMine();
         if (!savestate::restoreDirect(kf.savestateSlot))
         {
             return false;
@@ -465,6 +475,7 @@ namespace game {
             if (replaySliceRecordStep(s_core.slice, stillPlaying))
             {
                 record::Input in;
+                memset(&in, 0, sizeof(in));
                 in.x = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickXOff);
                 in.y = *reinterpret_cast<const float*>(reinterpret_cast<u32>(call->input) + kFighterInputStickYOff);
                 in.buttons = *reinterpret_cast<const u32*>(reinterpret_cast<u32>(call->input) + kFighterInputButtonsOff);
@@ -513,12 +524,20 @@ namespace game {
         }
 #ifdef __MWERKS__
         u32 nowTick = OSGetTick();
-        if (s_lastPassTick != 0u)
+        if (s_lastPassTick != 0u && s_ffBurstRan && s_lastFfSteps > 1u)
         {
+            // Only raise per-step estimate when a multi-step fast-forward pass
+            // actually overran one 60 Hz VSync period (~16,667 us); never treat
+            // idle VSync wait at 1x as active simulation CPU time.
             u32 deltaUs = static_cast<u32>((nowTick - s_lastPassTick) / 61u);
-            if (deltaUs > 200u && deltaUs < 40000u)
+            if (deltaUs > 17500u && deltaUs < 100000u)
             {
-                s_avgSimUs = (s_avgSimUs * 3u + deltaUs) >> 2;
+                u32 perStep = deltaUs / s_lastFfSteps;
+                s_avgSimUs = (s_avgSimUs * 3u + perStep) >> 2;
+            }
+            else if (deltaUs <= 17500u && s_avgSimUs > 2500u)
+            {
+                s_avgSimUs = (s_avgSimUs * 3u + 2500u) >> 2;
             }
         }
         s_lastPassTick = nowTick;
@@ -549,10 +568,17 @@ namespace game {
             {
                 u8 idx = s_core.keyframes.writeIdx % kReplayKeyframeCount;
                 u8 slot = s_core.keyframes.entries[idx].savestateSlot;
-                if (savestate::captureDirect(slot) && captureReplayCursor(s_watchCursor[idx], curFrame))
+                void* ipSwitch = *reinterpret_cast<void* const*>(addrs::dol::kIpSwitchPtr);
+                if (replayHeapEndAddr() != 0u && isRam(ipSwitch) && savestate::captureDirect(slot)
+                    && captureReplayCursor(s_watchCursor[idx], curFrame))
                 {
                     replayRecordKeyframe(s_core.keyframes, curFrame);
                     s_lastWatchCursorIdx = static_cast<int>(idx);
+                }
+                else
+                {
+                    // Never retry a failed keyframe capture every frame at 60 Hz.
+                    s_core.keyframes.lastCaptureFrame = curFrame;
                 }
             }
             if (s_core.fastForwardMult > 1u)
@@ -560,11 +586,14 @@ namespace game {
                 u32 steps = replayComputeFastForwardSteps(s_core.fastForwardMult, s_avgSimUs);
                 forgetPadFrames();
                 setStepBudget(steps);
+                s_lastFfSteps = steps;
                 s_ffBurstRan = true;
             }
             else if (s_ffBurstRan)
             {
                 forgetPadFrames();
+                s_lastFfSteps = 1u;
+                s_avgSimUs = 2500u;
                 s_ffBurstRan = false;
             }
         }

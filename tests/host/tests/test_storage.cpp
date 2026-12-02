@@ -3706,6 +3706,8 @@ TEST(storage_fuzz, recording_import_and_bests_valid_crc_hostile_payloads)
         storage::recordingDetach();
         storage::detach();
         CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
+        CHECK_EQ(0, host::fakes::heapBlocks(Heaps::FighterTechqniq));
+        host::mem::clearArena();
     }
 
     // 2. Valid-CRC hostile v1 and v2 bests-a.bin / bests-b.bin payloads (including

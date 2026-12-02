@@ -221,11 +221,19 @@ namespace extra {
 
     inline s32 moveMulFixed(s32 a, s32 b)
     {
-        s32 qa = a / kMoveScalarScale;
-        s32 ra = a % kMoveScalarScale;
-        s32 qb = b / kMoveScalarScale;
-        s32 rb = b % kMoveScalarScale;
-        return math::clampi(qa * b + ra * qb + ((ra / 10) * (rb / 10) + 300) / 600, 600, 3840000);
+        s32 ca = math::clampi(a, 600, 3840000);
+        s32 cb = math::clampi(b, 600, 3840000);
+        s32 qa = ca / kMoveScalarScale;
+        s32 ra = ca % kMoveScalarScale;
+        s32 qb = cb / kMoveScalarScale;
+        s32 rb = cb % kMoveScalarScale;
+        return math::clampi(qa * cb + ra * qb + ((ra / 10) * (rb / 10) + 300) / 600, 600, 3840000);
+    }
+
+    inline s32 moveClampTimerFixed(s32 v)
+    {
+        static const s32 kMaxFixed = kMoveMaxFrames * kMoveScalarScale;
+        return math::clampi(v, 0, kMaxFixed);
     }
 
     inline bool moveHasAddr(const u32* arr, int count, u32 val)
@@ -747,12 +755,13 @@ namespace extra {
                 }
                 if ((ty == 0x01u || ty == 0x02u) && moveReadArg(st, 0u, kMoveArgScalar, av))
                 {
-                    s32 sv = static_cast<s32>(av);
+                    s32 sv = moveClampTimerFixed(static_cast<s32>(av));
                     if (ty == 0x01u)
                     {
                         if (sv > 0)
                         {
-                            waitUntil += sv;
+                            s32 kMaxFixed = kMoveMaxFrames * kMoveScalarScale;
+                            waitUntil = (sv >= kMaxFixed - waitUntil) ? kMaxFixed : (waitUntil + sv);
                         }
                     }
                     else if (sv > waitUntil)
@@ -914,9 +923,10 @@ namespace extra {
                 }
                 else if ((ty == 0x06u || ty == 0x14u) && moveReadArg(st, 0u, kMoveArgScalar, av))
                 {
-                    s32 sv = static_cast<s32>(av);
-                    if (sv >= 0)
+                    s32 rawSv = static_cast<s32>(av);
+                    if (rawSv >= 0)
                     {
+                        s32 sv = moveClampTimerFixed(rawSv);
                         animFrame = sv;
                         if (ty == 0x14u && sv > clock)
                         {

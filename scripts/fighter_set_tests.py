@@ -150,17 +150,17 @@ class Run:
             e.advance(30)
         after = nav.game_frame(e)
         table = L.heap_table(e)
-        of3, of4, assist = table.get("OverlayFighter3"), table.get("OverlayFighter4"), table.get("AssistFigureResource")
+        of3, of4, poke = table.get("OverlayFighter3"), table.get("OverlayFighter4"), table.get("PokemonResource")
         mods = [n for n, h, _ in X.loaded_modules(e, table) if n.startswith("ft_")]
         line = (f"  [{label}] game frame {before} -> {after}; players {[NAMES.get(k, hex(k)) for k in kinds(e)]}; "
                 f"OverlayFighter3 {of3[2] if of3 else '-'} blocks, OverlayFighter4 {of4[2] if of4 else '-'} blocks, "
-                f"AssistFigureResource {assist[2] if assist else '-'} blocks; fighter modules {mods}")
+                f"PokemonResource {poke[2] if poke else '-'} blocks; fighter modules {mods}")
         print(line)
         self.results.append(line)
         if after - before < frames // 2:
             raise GuardError(f"{label}: the match froze (game frame {before} -> {after})")
-        if self.extra and (assist is None or assist[2] != 1):
-            raise GuardError(f"{label}: AssistFigureResource holds {assist[2] if assist else '-'} blocks, not just the extra module")
+        if self.extra and (poke is None or poke[2] != 1):
+            raise GuardError(f"{label}: PokemonResource holds {poke[2] if poke else '-'} blocks, not just the extra module")
         self.shots.append(e.screenshot("fighter-sets-" + re.sub(r"\W+", "-", label).strip("-")))
         return table
 
@@ -459,11 +459,11 @@ def guarded(emu, run, checks, mark, only=None):
         code_menu(emu, {4: JIGGLYPUFF})
         table = run.settle("P4 -> Jigglypuff")
         of4 = table.get("OverlayFighter4")
-        assist = table.get("AssistFigureResource")
+        poke = table.get("PokemonResource")
         checks.append(("nothing refused (P4)", refusals(emu, pos) == []))
         checks.append(("P3 Luigi, P4 Jigglypuff", kinds(emu)[2:] == [LUIGI, JIGGLYPUFF]))
         checks.append(("Jigglypuff's code in OverlayFighter4", of4 is not None and of4[2] == 1))
-        checks.append(("extra stays resident in AssistFigureResource", assist is not None and assist[2] == 1))
+        checks.append(("extra stays resident in PokemonResource", poke is not None and poke[2] == 1))
 
         mark("match 1: the Code Menu again")
         pos = len(emu.log_text())

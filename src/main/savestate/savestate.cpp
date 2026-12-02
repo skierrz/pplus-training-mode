@@ -423,7 +423,7 @@ namespace savestate {
         }
     }
 
-    static void doSave(int slot)
+    static void doSave(int slot, bool direct = false)
     {
         bool isRec = (slot == kSlotRecording);
         lab::savestateCopying();
@@ -435,7 +435,7 @@ namespace savestate {
         {
             s_refusals++;
             TM_LOG("savestate: %ssave refused: %s\n", isRec ? "recording state " : "", resultText(r));
-            if (!isRec && !(slot == kSlotQuick && s_autoHeld))
+            if (!direct && !isRec && !(slot == kSlotQuick && s_autoHeld))
             {
                 sound(game::kSoundError);
                 saveFailed(r);
@@ -444,7 +444,7 @@ namespace savestate {
             return;
         }
         s_saves++;
-        if (!isRec && slot >= 0 && slot < kMaxQuickSlots && !(slot == kSlotQuick && s_autoHeld))
+        if (!direct && !isRec && slot >= 0 && slot < kMaxQuickSlots && !(slot == kSlotQuick && s_autoHeld))
         {
             s_slotManual[slot] = true;
         }
@@ -530,7 +530,7 @@ namespace savestate {
         }
     }
 
-    static void doLoad(int slot)
+    static void doLoad(int slot, bool direct = false)
     {
         bool isRec = (slot == kSlotRecording);
         lab::savestateCopying();
@@ -541,7 +541,7 @@ namespace savestate {
         {
             s_refusals++;
             TM_LOG("savestate: %sload refused: %s\n", isRec ? "recording state " : "", resultText(r));
-            if (!isRec)
+            if (!direct && !isRec)
             {
                 sound(game::kSoundError);
                 loadFailed(r);
@@ -553,7 +553,10 @@ namespace savestate {
         cpu::driverLoaded(slot);
         cpu::optionsLoaded(slot);
         lab::savestateLoaded();
-        addRandomPercent();
+        if (!direct)
+        {
+            addRandomPercent();
+        }
         traceTop('L');
         const SlotInfo& info = slotInfo(slot);
 #ifdef TM_PERF
@@ -972,10 +975,20 @@ namespace savestate {
         {
             return false;
         }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (transformed(refs[i]))
+            {
+                return false;
+            }
+        }
+        u32 prevSaves = s_saves;
         s_feedback = kQuiet;
-        doSave(slot);
+        doSave(slot, true);
         forgetStall();
-        return slotInfo(slot).valid;
+        return s_saves != prevSaves && slotInfo(slot).valid;
     }
 
     bool restoreDirect(int slot)
@@ -986,7 +999,7 @@ namespace savestate {
         }
         u32 prevLoads = s_loads;
         s_feedback = kQuiet;
-        doLoad(slot);
+        doLoad(slot, true);
         forgetStall();
         return s_loads != prevLoads;
     }
