@@ -1,4 +1,4 @@
-// Host unit tests for Offline 4-Player Co-Op Stage 1 backend readiness:
+// Host unit tests for Offline 4-Player Co-Op backend readiness (Stage 1 + Stage 2):
 //  1. 4P simultaneous, projectile/item, shield-proximity, Ice Climbers partner,
 //     and 1v1 parity hit attribution (src/main/game/tracker_attribution.h)
 //  2. 2v2 comboDisplay[attacker] non-clobber on grazing a second opponent
@@ -7,6 +7,10 @@
 //  4. Info Display Wii port 4..7, remapped GCC port, CPU port==-1 suppression,
 //     and 2v2 simultaneous-grab nearest-victim clatter (compiled info_display.cpp)
 //  5. Sparse-port findFighterByPlayer & playerPort resolution
+//  6. Co-Op port ownership, authority policies, host disconnect failover,
+//     menu-owner transfer, and per-port taunt-strip isolation (coop_policy_core.h)
+//  7. Dynamic 2/3/4-side FighterTechqniq recording slot partition & bounds safety
+//  8. 1P..4P Training / Co-Op / Offline VS match eligibility & 2v2 team roster
 #define TM_CPU_BRAIN_PURE_ONLY
 #include <gf/gf_pad_system.h>
 #include <so/controller/so_controller_module_impl.h>
@@ -18,12 +22,14 @@
 #include "host/test.h"
 #include "main/cpu/brain.h"
 #include "main/game/body.h"
+#include "main/game/coop_policy_core.h"
 #include "main/game/fighters.h"
 #include "main/game/pad_inmatch.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
 #include "main/game/tracker_attribution.h"
+#include "main/record/slots.h"
 #include "main/settings.h"
 #include "main/ui/info_display.h"
 
@@ -427,4 +433,619 @@ TEST(coop_4p_backend, info_display_wii_remapped_ports_cpu_suppression_and_2v2_gr
     CHECK_EQ(2, r3.playerNo);
     CHECK_EQ(1, r3.port);
     CHECK(!game::findFighterByPlayer(9, r3));
+}
+
+// ---- Stage 2 Pure Backend Cores (coop_policy_core.h) -----------------------
+
+static game::CoopPlayerSlotInput makeCoopSlot(bool active, bool cpu, s8 mappedPort, u8 teamId)
+{
+    game::CoopPlayerSlotInput s;
+    s.active = active;
+    s.cpu = cpu;
+    s.mappedPort = mappedPort;
+    s.teamId = teamId;
+    return s;
+}
+
+TEST(coop_4p_backend, policy_host_resolution_and_disconnect_failover)
+{
+    // P1 on Wii port 5 (preferred host), P2 on GCC port 1, P3 on GCC port 2,
+    // plus an unconnected spectator controller on GCC port 0.
+    u8 humanMask = static_cast<u8>((1u << 5) | (1u << 1) | (1u << 2));
+    u8 allConnected = static_cast<u8>((1u << 0) | (1u << 1) | (1u << 2) | (1u << 5));
+
+    // Preferred host connected -> returns preferred port (5), ignoring spectator port 0.
+    CHECK_EQ(5u, game::coopResolveHostPort(humanMask, allConnected, 5u));
+
+    // Preferred host disconnects -> deterministic failover to lowest connected human port (1).
+    u8 p1Disconnected = static_cast<u8>(allConnected & ~(1u << 5));
+    CHECK_EQ(1u, game::coopResolveHostPort(humanMask, p1Disconnected, 5u));
+
+    // P2 also disconnects -> fails over to P3 (port 2).
+    u8 p1p2Disconnected = static_cast<u8>(p1Disconnected & ~(1u << 1));
+    CHECK_EQ(2u, game::coopResolveHostPort(humanMask, p1p2Disconnected, 5u));
+
+    // All human ports disconnect (spectator port 0 still plugged in) -> kCoopNoPort (0xFF).
+    u8 onlySpectator = static_cast<u8>(1u << 0);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoPort), game::coopResolveHostPort(humanMask, onlySpectator, 5u));
+    CHECK_EQ(static_cast<u8>(game::kCoopNoPort), game::coopResolveHostPort(humanMask, 0u, 5u));
+    CHECK_EQ(static_cast<u8>(game::kCoopNoPort), game::coopResolveHostPort(0u, 0xFFu, 0u));
+
+    // P1 reconnects -> designated host port (5) restored cleanly.
+    u8 p1Reconnected = static_cast<u8>((1u << 0) | (1u << 2) | (1u << 5));
+    CHECK_EQ(5u, game::coopResolveHostPort(humanMask, p1Reconnected, 5u));
+
+    // Out-of-range preferredHostPort (0xFF or 8) deterministically picks lowest active human.
+    CHECK_EQ(1u, game::coopResolveHostPort(humanMask, allConnected, static_cast<u8>(game::kCoopNoPort)));
+    CHECK_EQ(1u, game::coopResolveHostPort(humanMask, allConnected, 8u));
+}
+
+TEST(coop_4p_backend, policy_three_authorities_and_per_port_taunt_strip_isolation)
+{
+    // 3 humans on ports 0 (P1 host), 1 (P2), 5 (P3 Wii); spectator connected on port 3; port 2 unplugged.
+    u8 humanMask = static_cast<u8>((1u << 0) | (1u << 1) | (1u << 5));
+    u8 connectedMask = static_cast<u8>((1u << 0) | (1u << 1) | (1u << 3) | (1u << 5));
+    const u32 kBoundLR = 0x00000003u; // D-Left | D-Right
+
+    // 1. kCoopHostP1Only: only host port 0 may open menu, fire shortcuts, or lose taunts.
+    game::CoopPortMask st;
+    game::coopPortMaskInit(st, humanMask, connectedMask, 0u, game::kCoopHostP1Only);
+
+    game::CoopPadDecision d0 = game::coopEvaluatePort(st, 0, true, false, false);
+    CHECK(d0.canOpenMenu);
+    CHECK(!d0.canNavigateMenu);
+    CHECK(d0.canToggleFrameAdvance);
+    CHECK(d0.canUseSavestateShortcut);
+    CHECK(d0.canUseRecordShortcut);
+    CHECK(d0.stripAppealTaunt);
+    CHECK_EQ(kBoundLR, game::coopStripTauntMask(st, 0, kBoundLR));
+
+    // P2 (port 1) and P3 (port 5) keep bare D-pad taunts unmasked and cannot trigger shortcuts or menu.
+    const int nonHostPorts[4] = {1, 5, 3, 2};
+    for (int i = 0; i < 4; i++)
+    {
+        int p = nonHostPorts[i];
+        game::CoopPadDecision dp = game::coopEvaluatePort(st, p, true, false, false);
+        CHECK(!dp.canOpenMenu);
+        CHECK(!dp.canNavigateMenu);
+        CHECK(!dp.canToggleFrameAdvance);
+        CHECK(!dp.canUseSavestateShortcut);
+        CHECK(!dp.canUseRecordShortcut);
+        CHECK(!dp.stripAppealTaunt);
+        CHECK_EQ(0u, game::coopStripTauntMask(st, p, kBoundLR));
+    }
+
+    // Host P1 disconnects -> failover host P2 (port 1) inherits shortcuts & taunt stripping; P3 stays unmasked.
+    st.connectedMask = static_cast<u8>(connectedMask & ~(1u << 0));
+    game::CoopPadDecision d1Failover = game::coopEvaluatePort(st, 1, true, false, false);
+    CHECK(d1Failover.canOpenMenu);
+    CHECK(d1Failover.canToggleFrameAdvance);
+    CHECK(d1Failover.canUseSavestateShortcut);
+    CHECK(d1Failover.canUseRecordShortcut);
+    CHECK(d1Failover.stripAppealTaunt);
+    CHECK_EQ(kBoundLR, game::coopStripTauntMask(st, 1, kBoundLR));
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 5, kBoundLR));
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 0, kBoundLR));
+
+    // Restore P1 connection for remaining authority checks.
+    st.connectedMask = connectedMask;
+
+    // 2. kCoopAnyHumanPort: every connected human port gets full menu + shortcuts + taunt strip;
+    //    spectator (port 3) and unplugged (port 2) remain ignored.
+    st.authority = static_cast<u8>(game::kCoopAnyHumanPort);
+    const int activeHumans[3] = {0, 1, 5};
+    for (int i = 0; i < 3; i++)
+    {
+        int p = activeHumans[i];
+        game::CoopPadDecision dp = game::coopEvaluatePort(st, p, true, false, false);
+        CHECK(dp.canOpenMenu);
+        CHECK(!dp.canNavigateMenu);
+        CHECK(dp.canToggleFrameAdvance);
+        CHECK(dp.canUseSavestateShortcut);
+        CHECK(dp.canUseRecordShortcut);
+        CHECK(dp.stripAppealTaunt);
+        CHECK_EQ(kBoundLR, game::coopStripTauntMask(st, p, kBoundLR));
+    }
+    CHECK(!game::coopEvaluatePort(st, 3, true, false, false).canOpenMenu);
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 3, kBoundLR));
+    CHECK(!game::coopEvaluatePort(st, 2, true, false, false).canOpenMenu);
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 2, kBoundLR));
+
+    // 3. kCoopShortcutsHostOnly: all connected humans may open Lab Menu,
+    //    while shortcuts and taunt-stripping remain host-only (port 0).
+    st.authority = static_cast<u8>(game::kCoopShortcutsHostOnly);
+    game::CoopPadDecision shHost = game::coopEvaluatePort(st, 0, true, false, false);
+    CHECK(shHost.canOpenMenu);
+    CHECK(shHost.canToggleFrameAdvance);
+    CHECK(shHost.canUseSavestateShortcut);
+    CHECK(shHost.canUseRecordShortcut);
+    CHECK(shHost.stripAppealTaunt);
+    CHECK_EQ(kBoundLR, game::coopStripTauntMask(st, 0, kBoundLR));
+
+    const int otherHumans[2] = {1, 5};
+    for (int i = 0; i < 2; i++)
+    {
+        int p = otherHumans[i];
+        game::CoopPadDecision shOther = game::coopEvaluatePort(st, p, true, false, false);
+        CHECK(shOther.canOpenMenu);
+        CHECK(!shOther.canNavigateMenu);
+        CHECK(!shOther.canToggleFrameAdvance);
+        CHECK(!shOther.canUseSavestateShortcut);
+        CHECK(!shOther.canUseRecordShortcut);
+        CHECK(!shOther.stripAppealTaunt);
+        CHECK_EQ(0u, game::coopStripTauntMask(st, p, kBoundLR));
+    }
+
+    // Corrupt/OOB authority sanitizes conservatively to kCoopHostP1Only.
+    st.authority = 99u;
+    CHECK(game::coopEvaluatePort(st, 0, true, false, false).canOpenMenu);
+    CHECK(!game::coopEvaluatePort(st, 1, true, false, false).canOpenMenu);
+
+    // Sideways Wiimote `-` vs Frame Advance conflict + dpadBound=false + non-D-pad mask clamping.
+    st.authority = static_cast<u8>(game::kCoopAnyHumanPort);
+    CHECK(!game::coopEvaluatePort(st, 0, false, false, false).stripAppealTaunt);
+    CHECK(!game::coopEvaluatePort(st, 5, false, false, false).stripAppealTaunt);
+    // Active FA with minus bound suppresses Wii port appeal-strip (5), while GCC port (0) keeps stripping.
+    CHECK(game::coopEvaluatePort(st, 0, true, true, true).stripAppealTaunt);
+    CHECK(!game::coopEvaluatePort(st, 5, true, true, true).stripAppealTaunt);
+    // When FA is inactive or minus is not bound to FA, Wii port strips appeal normally.
+    CHECK(game::coopEvaluatePort(st, 5, true, false, true).stripAppealTaunt);
+    CHECK(game::coopEvaluatePort(st, 5, true, true, false).stripAppealTaunt);
+
+    // coopStripTauntMask clamps strictly to kCoopDpadMask (0xF) and ignores OOB ports.
+    CHECK_EQ(static_cast<u32>(game::kCoopDpadMask), game::coopStripTauntMask(st, 0, 0xFFFFFFFFu));
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 0, 0u));
+    CHECK_EQ(0u, game::coopStripTauntMask(st, -1, 0xFu));
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 8, 0xFu));
+    CHECK(!game::coopEvaluatePort(st, -1, true, false, false).canOpenMenu);
+    CHECK(!game::coopEvaluatePort(st, 8, true, false, false).canOpenMenu);
+}
+
+TEST(coop_4p_backend, policy_menu_owner_acquire_release_and_disconnect_transfer)
+{
+    // P1 host on Wii port 5, P2 on GCC port 1, P3 on GCC port 2.
+    u8 humanMask = static_cast<u8>((1u << 5) | (1u << 1) | (1u << 2));
+    u8 connectedMask = humanMask;
+
+    // 1. HostP1Only: non-host cannot acquire; host acquires; disconnect transfers to lowest connected human (port 1).
+    game::CoopPortMask st;
+    game::coopPortMaskInit(st, humanMask, connectedMask, 5u, game::kCoopHostP1Only);
+    CHECK(!game::coopAcquireMenuOwner(st, 1));
+    CHECK(!st.menuOpen);
+    CHECK(game::coopAcquireMenuOwner(st, 5));
+    CHECK(st.menuOpen);
+    CHECK_EQ(5u, st.activeMenuOwnerPort);
+
+    // While open: owner navigates, shortcuts & taunt-strip pause, non-owners cannot navigate or hijack.
+    game::CoopPadDecision ownerDec = game::coopEvaluatePort(st, 5, true, false, false);
+    CHECK(!ownerDec.canOpenMenu);
+    CHECK(ownerDec.canNavigateMenu);
+    CHECK(!ownerDec.canToggleFrameAdvance);
+    CHECK(!ownerDec.canUseSavestateShortcut);
+    CHECK(!ownerDec.canUseRecordShortcut);
+    CHECK(!ownerDec.stripAppealTaunt);
+    CHECK_EQ(0u, game::coopStripTauntMask(st, 5, 0xFu));
+    CHECK(!game::coopEvaluatePort(st, 1, true, false, false).canNavigateMenu);
+    CHECK(!game::coopAcquireMenuOwner(st, 1));
+
+    // Host (port 5) disconnects while menu is open:
+    // Even before reconcile, coopEvaluatePort reflects failover owner (port 1).
+    st.connectedMask = static_cast<u8>((1u << 1) | (1u << 2));
+    CHECK(!game::coopEvaluatePort(st, 5, true, false, false).canNavigateMenu);
+    CHECK(game::coopEvaluatePort(st, 1, true, false, false).canNavigateMenu);
+    CHECK(game::coopReconcileMenuOwner(st));
+    CHECK(st.menuOpen);
+    CHECK_EQ(1u, st.activeMenuOwnerPort);
+
+    // Host (port 5) reconnects under HostP1Only -> reconcile returns ownership to designated host (5).
+    st.connectedMask = connectedMask;
+    CHECK(game::coopReconcileMenuOwner(st));
+    CHECK_EQ(5u, st.activeMenuOwnerPort);
+
+    // Release closes cleanly.
+    game::coopReleaseMenuOwner(st);
+    CHECK(!st.menuOpen);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoPort), st.activeMenuOwnerPort);
+    CHECK(!game::coopReconcileMenuOwner(st));
+
+    // 2. ShortcutsHostOnly: P2 (port 1) opens menu; P1 (host port 5) cannot hijack;
+    //    if P2 disconnects, ownership transfers seamlessly to designated host (port 5).
+    st.authority = static_cast<u8>(game::kCoopShortcutsHostOnly);
+    CHECK(game::coopAcquireMenuOwner(st, 1));
+    CHECK(st.menuOpen);
+    CHECK_EQ(1u, st.activeMenuOwnerPort);
+    CHECK(game::coopAcquireMenuOwner(st, 1)); // idempotent re-acquire by current owner
+    CHECK(!game::coopAcquireMenuOwner(st, 5)); // host cannot hijack P2's open menu
+    CHECK(game::coopEvaluatePort(st, 1, true, false, false).canNavigateMenu);
+    CHECK(!game::coopEvaluatePort(st, 5, true, false, false).canNavigateMenu);
+
+    st.connectedMask = static_cast<u8>((1u << 5) | (1u << 2)); // P2 (port 1) unplugs
+    CHECK(game::coopReconcileMenuOwner(st));
+    CHECK(st.menuOpen);
+    CHECK_EQ(5u, st.activeMenuOwnerPort);
+
+    // 3. AnyHumanPort: cascade until zero connected humans -> closes cleanly (no soft-lock).
+    st.authority = static_cast<u8>(game::kCoopAnyHumanPort);
+    st.connectedMask = static_cast<u8>(1u << 2); // port 5 also unplugs; only port 2 left
+    CHECK(game::coopReconcileMenuOwner(st));
+    CHECK(st.menuOpen);
+    CHECK_EQ(2u, st.activeMenuOwnerPort);
+
+    st.connectedMask = 0u; // last human unplugs
+    CHECK(!game::coopReconcileMenuOwner(st));
+    CHECK(!st.menuOpen);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoPort), st.activeMenuOwnerPort);
+}
+
+TEST(coop_4p_backend, record_partition_2_3_4_sides_bytes_and_linear_index_bounds)
+{
+    // Compile-time / runtime ABI parity with real tm::record::Slot size (34,964 B).
+    CHECK_EQ(static_cast<u32>(sizeof(record::Slot)), static_cast<u32>(game::kRecSlotBytes));
+    CHECK_EQ(34964u, static_cast<u32>(game::kRecSlotBytes));
+    CHECK_EQ(1153632u, static_cast<u32>(game::kFtqUsableBytes));
+
+    game::RecordPartitionPlan plan;
+
+    // 1-fighter and 2-fighter -> 2 sides x 12 user slots + 2 run-logs = 26 slots = 909,064 B.
+    CHECK(game::coopComputeRecordPartition(1u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(2u, plan.sides);
+    CHECK_EQ(12u, plan.userSlotsPerSide);
+    CHECK_EQ(2u, plan.runLogSlots);
+    CHECK_EQ(26u, plan.totalSlots);
+    CHECK_EQ(909064u, plan.totalBytes);
+    CHECK_EQ(244568u, plan.spareBytes);
+
+    CHECK(game::coopComputeRecordPartition(2u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(2u, plan.sides);
+    CHECK_EQ(12u, plan.userSlotsPerSide);
+    CHECK_EQ(2u, plan.runLogSlots);
+    CHECK_EQ(26u, plan.totalSlots);
+    CHECK_EQ(909064u, plan.totalBytes);
+    CHECK_EQ(244568u, plan.spareBytes);
+
+    // 3-fighter -> 3 sides x 8 user slots + 3 run-logs = 27 slots = 944,028 B.
+    CHECK(game::coopComputeRecordPartition(3u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(3u, plan.sides);
+    CHECK_EQ(8u, plan.userSlotsPerSide);
+    CHECK_EQ(3u, plan.runLogSlots);
+    CHECK_EQ(27u, plan.totalSlots);
+    CHECK_EQ(944028u, plan.totalBytes);
+    CHECK_EQ(209604u, plan.spareBytes);
+
+    // 4-fighter -> 4 sides x 6 user slots + 4 run-logs = 28 slots = 978,992 B.
+    CHECK(game::coopComputeRecordPartition(4u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(4u, plan.sides);
+    CHECK_EQ(6u, plan.userSlotsPerSide);
+    CHECK_EQ(4u, plan.runLogSlots);
+    CHECK_EQ(28u, plan.totalSlots);
+    CHECK_EQ(978992u, plan.totalBytes);
+    CHECK_EQ(174640u, plan.spareBytes);
+
+    // Exact ceiling checks: exact fit succeeds with 0 spare; 1 byte short fails cleanly.
+    CHECK(game::coopComputeRecordPartition(4u, 978992u, plan));
+    CHECK_EQ(0u, plan.spareBytes);
+    CHECK(!game::coopComputeRecordPartition(4u, 978991u, plan));
+    CHECK_EQ(978992u, plan.totalBytes);
+    CHECK_EQ(0u, plan.spareBytes);
+    CHECK(!game::coopComputeRecordPartition(2u, 0u, plan));
+
+    // Invalid fighter counts (0 or >4) fail and zero out the plan.
+    CHECK(!game::coopComputeRecordPartition(0u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(0u, plan.totalSlots);
+    CHECK_EQ(0u, plan.totalBytes);
+    CHECK(!game::coopComputeRecordPartition(5u, game::kFtqUsableBytes, plan));
+    CHECK_EQ(0u, plan.totalSlots);
+
+    // Exhaustive linear index bijectivity and bounds safety across 2, 3, and 4 sides.
+    const u32 fighterCounts[3] = {2u, 3u, 4u};
+    for (int c = 0; c < 3; c++)
+    {
+        REQUIRE(game::coopComputeRecordPartition(fighterCounts[c], game::kFtqUsableBytes, plan));
+        bool seen[32];
+        memset(seen, 0, sizeof(seen));
+        int count = 0;
+        for (int s = 0; s < static_cast<int>(plan.sides); s++)
+        {
+            for (int k = 0; k < static_cast<int>(plan.userSlotsPerSide); k++)
+            {
+                int idx = game::coopSlotLinearIndex(plan, s, k);
+                REQUIRE(idx >= 0 && idx < static_cast<int>(plan.totalSlots));
+                CHECK(!seen[idx]);
+                seen[idx] = true;
+                count++;
+            }
+            int rl = game::coopRunLogLinearIndex(plan, s);
+            REQUIRE(rl >= 0 && rl < static_cast<int>(plan.totalSlots));
+            CHECK(!seen[rl]);
+            seen[rl] = true;
+            count++;
+        }
+        CHECK_EQ(static_cast<int>(plan.totalSlots), count);
+        for (int i = 0; i < static_cast<int>(plan.totalSlots); i++)
+        {
+            CHECK(seen[i]);
+        }
+
+        // OOB side and slot indices must always return -1.
+        CHECK_EQ(-1, game::coopSlotLinearIndex(plan, -1, 0));
+        CHECK_EQ(-1, game::coopSlotLinearIndex(plan, static_cast<int>(plan.sides), 0));
+        CHECK_EQ(-1, game::coopSlotLinearIndex(plan, 0, -1));
+        CHECK_EQ(-1, game::coopSlotLinearIndex(plan, 0, static_cast<int>(plan.userSlotsPerSide)));
+        CHECK_EQ(-1, game::coopRunLogLinearIndex(plan, -1));
+        CHECK_EQ(-1, game::coopRunLogLinearIndex(plan, static_cast<int>(plan.sides)));
+    }
+
+    // Zeroed and corrupted plans safely return -1.
+    game::coopClearRecordPartition(plan);
+    CHECK_EQ(-1, game::coopSlotLinearIndex(plan, 0, 0));
+    CHECK_EQ(-1, game::coopRunLogLinearIndex(plan, 0));
+    plan.sides = 4u;
+    plan.userSlotsPerSide = 6u;
+    plan.runLogSlots = 4u;
+    plan.totalSlots = 10u; // corrupted smaller than required
+    CHECK_EQ(-1, game::coopSlotLinearIndex(plan, 3, 5));
+    CHECK_EQ(-1, game::coopRunLogLinearIndex(plan, 0));
+}
+
+TEST(coop_4p_backend, roster_classification_and_match_eligibility_1p_to_4p_and_2v2)
+{
+    // 1. 2v2 Doubles Practice (2H+2C): P1 Wii port 5 (Red=0), P2 GCC port 1 (Blue=1),
+    //    P3 CPU (Red=0), P4 CPU (Blue=1). Verifies exact teamId[4] preservation!
+    game::CoopPlayerSlotInput slots[game::kCoopMaxPlayers];
+    slots[0] = makeCoopSlot(true, false, 5, 0u);
+    slots[1] = makeCoopSlot(true, false, 1, 1u);
+    slots[2] = makeCoopSlot(true, true, -1, 0u);
+    slots[3] = makeCoopSlot(true, true, -1, 1u);
+
+    game::CoopRoster roster;
+    game::coopClassifyPlayers(slots, true, roster);
+    CHECK_EQ(4u, roster.activeCount);
+    CHECK_EQ(2u, roster.humanCount);
+    CHECK_EQ(2u, roster.cpuCount);
+    CHECK(roster.teamsEnabled);
+    CHECK(roster.validDoubles2v2);
+    CHECK_EQ(static_cast<u8>((1u << 5) | (1u << 1)), roster.humanPortMask);
+    CHECK_EQ(5u, roster.defaultHostPort);
+    CHECK_EQ(static_cast<u8>(game::kCoopRoleHuman), roster.role[0]);
+    CHECK_EQ(static_cast<u8>(game::kCoopRoleHuman), roster.role[1]);
+    CHECK_EQ(static_cast<u8>(game::kCoopRoleCpu), roster.role[2]);
+    CHECK_EQ(static_cast<u8>(game::kCoopRoleCpu), roster.role[3]);
+    CHECK_EQ(5, static_cast<int>(roster.portOfPlayer[0]));
+    CHECK_EQ(1, static_cast<int>(roster.portOfPlayer[1]));
+    CHECK_EQ(-1, static_cast<int>(roster.portOfPlayer[2]));
+    CHECK_EQ(-1, static_cast<int>(roster.portOfPlayer[3]));
+    CHECK_EQ(0, static_cast<int>(roster.playerOfPort[5]));
+    CHECK_EQ(1, static_cast<int>(roster.playerOfPort[1]));
+    CHECK_EQ(-1, static_cast<int>(roster.playerOfPort[0]));
+    CHECK_EQ(0u, roster.teamId[0]);
+    CHECK_EQ(1u, roster.teamId[1]);
+    CHECK_EQ(0u, roster.teamId[2]);
+    CHECK_EQ(1u, roster.teamId[3]);
+
+    CHECK(game::coopSameTeam(roster, 0, 2));
+    CHECK(game::coopSameTeam(roster, 1, 3));
+    CHECK(!game::coopSameTeam(roster, 0, 1));
+    CHECK(game::coopAreOpponents(roster, 0, 1));
+    CHECK(game::coopAreOpponents(roster, 2, 3));
+    CHECK(!game::coopAreOpponents(roster, 0, 2));
+    CHECK(!game::coopAreOpponents(roster, 0, 0));
+
+    // Port mask initialization directly from classified roster.
+    game::CoopPortMask pm;
+    game::coopInitPortMaskFromRoster(pm, roster, roster.humanPortMask, game::kCoopShortcutsHostOnly);
+    CHECK_EQ(roster.humanPortMask, pm.humanPortMask);
+    CHECK_EQ(5u, pm.hostPort);
+    CHECK(game::coopEvaluatePort(pm, 5, true, false, false).canUseSavestateShortcut);
+    CHECK(!game::coopEvaluatePort(pm, 1, true, false, false).canUseSavestateShortcut);
+    CHECK(game::coopEvaluatePort(pm, 1, true, false, false).canOpenMenu);
+
+    // Non-2v2 team distributions (3v1 and FFA) must set validDoubles2v2 = false.
+    slots[1].teamId = 0u; // 3 Red vs 1 Blue
+    game::coopClassifyPlayers(slots, true, roster);
+    CHECK(!roster.validDoubles2v2);
+    CHECK(game::coopSameTeam(roster, 0, 1));
+
+    game::coopClassifyPlayers(slots, false, roster); // FFA
+    CHECK(!roster.teamsEnabled);
+    CHECK(!roster.validDoubles2v2);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoTeam), roster.teamId[0]);
+    CHECK(game::coopAreOpponents(roster, 0, 1));
+    CHECK(game::coopAreOpponents(roster, 0, 2));
+
+    // Sparse 3-fighter setup (P1 fallback port -1 -> 0, P2 absent, P3 Wii port 6, P4 CPU).
+    slots[0] = makeCoopSlot(true, false, -1, 0u);
+    slots[1] = makeCoopSlot(false, false, -1, 0u);
+    slots[2] = makeCoopSlot(true, false, 6, 1u);
+    slots[3] = makeCoopSlot(true, true, -1, 1u);
+    game::CoopRoster sparse3;
+    game::coopClassifyPlayers(slots, true, sparse3);
+    CHECK_EQ(3u, sparse3.activeCount);
+    CHECK_EQ(2u, sparse3.humanCount);
+    CHECK_EQ(1u, sparse3.cpuCount);
+    CHECK_EQ(0, static_cast<int>(sparse3.portOfPlayer[0]));
+    CHECK_EQ(6, static_cast<int>(sparse3.portOfPlayer[2]));
+    CHECK_EQ(0u, sparse3.recordSideOfPlayer[0]);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoSide), sparse3.recordSideOfPlayer[1]);
+    CHECK_EQ(1u, sparse3.recordSideOfPlayer[2]);
+    CHECK_EQ(2u, sparse3.recordSideOfPlayer[3]);
+    CHECK_EQ(0u, sparse3.playerOfRecordSide[0]);
+    CHECK_EQ(2u, sparse3.playerOfRecordSide[1]);
+    CHECK_EQ(3u, sparse3.playerOfRecordSide[2]);
+    CHECK_EQ(static_cast<u8>(game::kCoopNoSide), sparse3.playerOfRecordSide[3]);
+
+    // 2. Match Eligibility across 1P..4P Training, Co-Op Training, and Opted-in Offline VS.
+    game::CoopMatchInput mi;
+    memset(&mi, 0, sizeof(mi));
+    mi.extraLoaded = true;
+    mi.fighter4ResourceFree = true;
+    mi.fighterTechqniqFreeBytes = game::kFtqUsableBytes;
+    game::CoopMatchEligibility el;
+
+    // 1P solo Training: interactive + Lite Position Restore + 2-side recording; exactSavestates off.
+    slots[0] = makeCoopSlot(true, false, 0, game::kCoopNoTeam);
+    slots[1] = makeCoopSlot(false, false, -1, game::kCoopNoTeam);
+    slots[2] = makeCoopSlot(false, false, -1, game::kCoopNoTeam);
+    slots[3] = makeCoopSlot(false, false, -1, game::kCoopNoTeam);
+    game::coopClassifyPlayers(slots, false, mi.roster);
+    mi.trainingMode = true;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchTraining), el.mode);
+    CHECK(el.interactiveLab);
+    CHECK(!el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK_EQ(2u, el.recordPlan.sides);
+    CHECK(!el.cpuDriverAllowed);
+
+    // 2P Training (1H + 1C): Exact Savestates ON when Fighter4Resource is free, OFF when occupied.
+    slots[1] = makeCoopSlot(true, true, -1, game::kCoopNoTeam);
+    game::coopClassifyPlayers(slots, false, mi.roster);
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchTraining), el.mode);
+    CHECK(el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK_EQ(26u, el.recordPlan.totalSlots);
+    CHECK(el.cpuDriverAllowed);
+    mi.fighter4ResourceFree = false;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    mi.fighter4ResourceFree = true;
+
+    // 3P Co-Op (2H + 1C): Exact Savestates ON (Fighter4Resource free) + 3-side recording (27 slots).
+    mi.roster = sparse3;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchCoopTraining), el.mode);
+    CHECK(el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK_EQ(3u, el.recordPlan.sides);
+    CHECK_EQ(27u, el.recordPlan.totalSlots);
+    CHECK(el.cpuDriverAllowed);
+    CHECK(el.doublesTeamsActive);
+
+    // 4P Co-Op in Opted-in Local VS (2H+2C, 3H+1C, 4H):
+    // Exact Savestates ALWAYS OFF for 4 fighters; Lite Position Restore + 4-side Recording (28 slots) ON!
+    mi.trainingMode = false;
+    mi.isSqVsMelee = true;
+    mi.offlineVsOptIn = true;
+    mi.coopPracticeOptIn = true;
+    // 2H + 2C Doubles 2v2
+    slots[0] = makeCoopSlot(true, false, 0, 0u);
+    slots[1] = makeCoopSlot(true, false, 1, 0u);
+    slots[2] = makeCoopSlot(true, true, -1, 1u);
+    slots[3] = makeCoopSlot(true, true, -1, 1u);
+    game::coopClassifyPlayers(slots, true, mi.roster);
+    CHECK(mi.roster.validDoubles2v2);
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchCoopTraining), el.mode);
+    CHECK(el.interactiveLab);
+    CHECK(!el.readOnlyHud);
+    CHECK(!el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK_EQ(4u, el.recordPlan.sides);
+    CHECK_EQ(28u, el.recordPlan.totalSlots);
+    CHECK_EQ(978992u, el.recordPlan.totalBytes);
+    CHECK(el.cpuDriverAllowed);
+    CHECK(el.doublesTeamsActive);
+
+    // 3H + 1C
+    slots[2] = makeCoopSlot(true, false, 2, 1u);
+    game::coopClassifyPlayers(slots, true, mi.roster);
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchCoopTraining), el.mode);
+    CHECK(!el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK(el.cpuDriverAllowed);
+
+    // 4H (all human): cpuDriverAllowed must be false.
+    slots[3] = makeCoopSlot(true, false, 3, 1u);
+    game::coopClassifyPlayers(slots, true, mi.roster);
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchCoopTraining), el.mode);
+    CHECK(!el.exactSavestates);
+    CHECK(el.litePositionRestore);
+    CHECK(el.recordingAllowed);
+    CHECK(!el.cpuDriverAllowed);
+
+    // Insufficient FighterTechqniq headroom degrades recording cleanly while preserving Lite Position Restore.
+    mi.fighterTechqniqFreeBytes = 900000u;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.interactiveLab);
+    CHECK(!el.recordingAllowed);
+    CHECK(el.litePositionRestore);
+    mi.fighterTechqniqFreeBytes = game::kFtqUsableBytes;
+
+    // Opted-in Offline VS without Co-Op opt-in -> read-only telemetry HUD only.
+    mi.coopPracticeOptIn = false;
+    mi.extraLoaded = true;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchOfflineVsHud), el.mode);
+    CHECK(el.readOnlyHud);
+    CHECK(!el.interactiveLab);
+    CHECK(!el.exactSavestates);
+    CHECK(!el.litePositionRestore);
+    CHECK(!el.recordingAllowed);
+    CHECK(!el.cpuDriverAllowed);
+    CHECK(el.extraHudAllowed);
+
+    mi.extraLoaded = false;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(el.eligible);
+    CHECK(!el.extraHudAllowed);
+    mi.extraLoaded = true;
+
+    // Opted-in VS Co-Op with 0 humans (4C CPU spectate) degrades safely to read-only HUD.
+    mi.coopPracticeOptIn = true;
+    for (int p = 0; p < 4; p++)
+    {
+        slots[p] = makeCoopSlot(true, true, -1, static_cast<u8>(p & 1));
+    }
+    game::coopClassifyPlayers(slots, true, mi.roster);
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchOfflineVsHud), el.mode);
+    CHECK(el.readOnlyHud);
+    CHECK(!el.interactiveLab);
+
+    // Hard-blocks: offlineVsOptIn=false, non-sqVsMelee, Netplay, Replay, 0 fighters.
+    slots[0] = makeCoopSlot(true, false, 0, 0u);
+    game::coopClassifyPlayers(slots, true, mi.roster);
+
+    mi.offlineVsOptIn = false;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
+    CHECK_EQ(static_cast<u8>(game::kCoopMatchBlocked), el.mode);
+    mi.offlineVsOptIn = true;
+
+    mi.isSqVsMelee = false;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
+    mi.isSqVsMelee = true;
+
+    mi.isNetplay = true;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
+    mi.trainingMode = true;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
+    mi.isNetplay = false;
+
+    mi.isReplay = true;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
+    mi.isReplay = false;
+
+    mi.roster.activeCount = 0u;
+    mi.roster.humanCount = 0u;
+    mi.roster.cpuCount = 0u;
+    game::coopEvaluateMatchEligibility(mi, el);
+    CHECK(!el.eligible);
 }
