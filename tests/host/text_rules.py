@@ -85,6 +85,7 @@ NOT_DRAWN_FILES = [
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),
     (r"extra/frame_data\.cpp$", None),
+    (r"extra/move_framedata\.cpp$", "AnimCmd subaction name prefix matching"),
     (r"shared/", "names for the log"),
     (r"extra/module\.cpp$", "describe() formats the frame-120 log line only"),
     (r"extra/di_display\.cpp$", "a text of the game it looks for"),
