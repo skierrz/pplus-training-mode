@@ -78,11 +78,17 @@ namespace game {
         return true;
     }
 
+#if defined(__MWERKS__) && defined(TM_MODULE_MAIN)
+#pragma force_active on
+#endif
     const char* heapName(u32 id)
     {
         const char* name = g_HeapInfos[id].m_name;
         return isRam(name) ? name : "?";
     }
+#if defined(__MWERKS__) && defined(TM_MODULE_MAIN)
+#pragma force_active reset
+#endif
 
     void logHeap(Heaps::HeapType heap)
     {

@@ -52,7 +52,6 @@
 #include "shared/game/stick.h"
 #include "shared/interface.h"
 #include "shared/log.h"
-#include "shared/per_char_bests.h"
 #include "shared/perf.h"
 #include "shared/telemetry.h"
 
@@ -1736,13 +1735,8 @@ namespace lab {
     {
         if (t.kind == game::kTechCombo && t.player == 0 && t.a > 0 && game::trainingGameMode())
         {
-            drills::Session* sess = drills::sessionIn(main::services().settings());
-            if (sess != NULL)
-            {
-                int hits = static_cast<int>(t.a);
-                drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(),
-                                          static_cast<u16>(hits > 65535 ? 65535 : hits));
-            }
+            int hits = static_cast<int>(t.a);
+            main::extraRecordMaxComboBest(static_cast<u16>(hits > 65535 ? 65535 : hits));
         }
         if (t.kind >= game::kTechKindCount || (activeEffectiveOsdMask() & kTechSugMask[t.kind]) == 0u)
         {

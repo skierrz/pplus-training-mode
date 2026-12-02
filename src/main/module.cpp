@@ -16,7 +16,6 @@
 #include "main/game/freeze.h"
 #include "main/game/match_log.h"
 #include "main/game/overlays.h"
-#include "main/game/ready_go_skip.h"
 #include "main/game/replay_takeover.h"
 #include "main/game/tracker.h"
 #include "main/game/training_controller.h"
@@ -405,8 +404,6 @@ namespace main {
         // The SD card's settings (first match of the session), before the
         // features read them.
         storage::attach(block);
-        game::readyGoSkipApply(game::readyGoSkipAllowed(true, settings().controls.skipReadyGo,
-                                                        ds != NULL ? ds->drill : 0));
         lab::attach();
         savestate::attach();
         iface->callbacks.render = onRender;
@@ -470,7 +467,6 @@ namespace main {
         cpu::actionsDetach();
         ui::pages::pagesDetach();
 #endif
-        game::readyGoSkipRestore();
         game::trainingDamageRestore();
         game::trainingControllerRestore();
         TM_LOG("main: detaching\n");

@@ -2,10 +2,15 @@
 
 #include <OS/OSLink.h>
 #include <stddef.h>
+#include <string.h>
 
+#include "main/record/slots.h"
+#include "main/record/start_state.h"
 #include "main/savestate/snapshot.h"
 #ifndef __MWERKS__
+#include "main/services.h"
 #include "main/storage/recording_file.h"
+#include "shared/per_char_bests.h"
 #endif
 #include "shared/game/mem.h"
 #include "shared/interface.h"
@@ -522,14 +527,38 @@ namespace main {
     }
 
     void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
+
+    void extraRecordMaxComboBest(u16 hits)
+    {
+        if (s_hooks != NULL && s_hooks->perCharBestsOp != NULL)
+        {
+            s_hooks->perCharBestsOp(0u, static_cast<u32>(hits));
+            return;
+        }
+#ifndef __MWERKS__
+        drills::Session* sess = drills::sessionIn(services().settings());
+        if (sess != NULL)
+        {
+            drills::recordPerCharBest(sess, drills::kBestSlotMaxCombo, drills::liveHumanGmKind(), hits);
+        }
+#endif
+    }
+
+    void extraResetAllBests()
+    {
+        if (s_hooks != NULL && s_hooks->perCharBestsOp != NULL)
+        {
+            s_hooks->perCharBestsOp(1u, 0u);
+            return;
+        }
+#ifndef __MWERKS__
+        drills::resetAllBests(drills::sessionIn(services().settings()));
+#endif
+    }
 }
 
 #ifdef __MWERKS__
 namespace game {
-    struct ReplayPadStepArg {
-        gfPadStatus* pads;
-        const MatchState* match;
-    };
     void trainingDamageStep(const MatchState& m) { main::callBackend(0u, 0u, &m); }
     void trainingDamageRestore() { main::callBackend(1u, 0u, NULL); }
     void trainingControllerSuppress(u32 owner, bool on)
@@ -545,10 +574,209 @@ namespace game {
     bool replayIsLabCpu(int playerNo) { return main::callBackend(10u, static_cast<u32>(playerNo), NULL) != 0u; }
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
     {
-        ReplayPadStepArg a = {pads, &match};
-        main::callBackend(11u, phase, &a);
+        if (main::s_hooks != NULL && main::s_hooks->replayStepPads != NULL)
+        {
+            main::s_hooks->replayStepPads(phase, pads, match);
+        }
     }
     void replayOnFighterInput(const iface::FighterInput* call) { main::callBackend(12u, 0u, call); }
+}
+
+namespace record {
+    class ExtraLiteStartState : public StartState {
+    public:
+        virtual const char* name() const
+        {
+            return "lite";
+        }
+        virtual bool save(const Players& who, const char*& why)
+        {
+            if (main::s_hooks != NULL && main::s_hooks->liteSave != NULL)
+            {
+                return main::s_hooks->liteSave(who, why);
+            }
+            why = "extra module not loaded";
+            return false;
+        }
+        virtual bool restore(bool mirror, const int* extra, const char*& why)
+        {
+            if (main::s_hooks != NULL && main::s_hooks->liteRestore != NULL)
+            {
+                return main::s_hooks->liteRestore(mirror, extra, why);
+            }
+            why = "extra module not loaded";
+            return false;
+        }
+        virtual void clear()
+        {
+            if (main::s_hooks != NULL && main::s_hooks->liteClear != NULL)
+            {
+                main::s_hooks->liteClear();
+            }
+        }
+        virtual bool saved() const
+        {
+            return main::s_hooks != NULL && main::s_hooks->liteSaved != NULL && main::s_hooks->liteSaved();
+        }
+        virtual Players players() const
+        {
+            Players p = {-1, -1};
+            if (main::s_hooks != NULL && main::s_hooks->litePlayers != NULL)
+            {
+                main::s_hooks->litePlayers(p);
+            }
+            return p;
+        }
+    };
+
+    static ExtraLiteStartState s_extraLiteStart;
+
+    StartState& liteStartState()
+    {
+        return s_extraLiteStart;
+    }
+
+    bool liteSet(const Players& who, const LitePlacement in[2], const char*& why)
+    {
+        if (main::s_hooks != NULL && main::s_hooks->liteSet != NULL)
+        {
+            return main::s_hooks->liteSet(who, in, why);
+        }
+        why = "extra module not loaded";
+        return false;
+    }
+
+    static Slot* storageBase()
+    {
+        return (main::s_hooks != NULL && main::s_hooks->recordStorageBase != NULL)
+                   ? main::s_hooks->recordStorageBase()
+                   : NULL;
+    }
+
+    u32 storageBytes()
+    {
+        return static_cast<u32>(sizeof(Slot)) * (kSides * (kSlotCount + 1));
+    }
+
+    const void* storageAddress()
+    {
+        return storageBase();
+    }
+
+    bool storageReady()
+    {
+        return storageBase() != NULL;
+    }
+
+    bool storageAllocate(bool quiet)
+    {
+        return main::s_hooks != NULL && main::s_hooks->recordStorageAlloc != NULL
+               && main::s_hooks->recordStorageAlloc(quiet);
+    }
+
+    void storageFree()
+    {
+        if (main::s_hooks != NULL && main::s_hooks->recordStorageFree != NULL)
+        {
+            main::s_hooks->recordStorageFree();
+        }
+    }
+
+    Slot* slotAt(int side, int index)
+    {
+        Slot* base = storageBase();
+        if (base == NULL || side < 0 || side >= kSides || index < 0 || index >= kSlotCount)
+        {
+            return NULL;
+        }
+        return &base[side * kSlotCount + index];
+    }
+
+    bool slotEmpty(const Slot& s)
+    {
+        return s.end == 0 || s.start >= s.end;
+    }
+
+    void slotClear(Slot& s)
+    {
+        s.start = kNoFrame;
+        s.end = 0;
+        for (int i = 0; i < kTables; i++)
+        {
+            s.count[i] = 0;
+        }
+        s.lrCount = 0;
+        s.lossy = 0;
+    }
+
+    void slotWrite(Slot& s, int t, const Input& in)
+    {
+        if (main::s_hooks != NULL && main::s_hooks->recordSlotWrite != NULL)
+        {
+            main::s_hooks->recordSlotWrite(s, t, in);
+        }
+    }
+
+    bool slotRead(const Slot& s, int t, Input& out)
+    {
+        return main::s_hooks != NULL && main::s_hooks->recordSlotRead != NULL
+               && main::s_hooks->recordSlotRead(s, t, out);
+    }
+
+    void slotCopy(Slot& to, const Slot& from)
+    {
+        if (&to != &from)
+        {
+            memcpy(&to, &from, sizeof(Slot));
+        }
+    }
+
+    void slotDropFront(Slot& s, int frames)
+    {
+        if (main::s_hooks != NULL && main::s_hooks->recordSlotDropFront != NULL)
+        {
+            main::s_hooks->recordSlotDropFront(s, frames);
+        }
+    }
+
+    Slot* runLogSlot(int side)
+    {
+        Slot* base = storageBase();
+        if (base == NULL || side < 0 || side >= kSides)
+        {
+            return NULL;
+        }
+        return &base[kSides * kSlotCount + side];
+    }
+
+    void runLogClear(int side)
+    {
+        Slot* s = runLogSlot(side);
+        if (s != NULL)
+        {
+            slotClear(*s);
+        }
+    }
+
+    void runLogWrite(int side, int t, const Input& in)
+    {
+        Slot* s = runLogSlot(side);
+        if (s == NULL)
+        {
+            return;
+        }
+        if (t == 0)
+        {
+            slotClear(*s);
+        }
+        slotWrite(*s, t, in);
+    }
+
+    bool runLogRead(int side, int t, Input& out)
+    {
+        Slot* s = runLogSlot(side);
+        return s != NULL && slotRead(*s, t, out);
+    }
 }
 #endif
 }

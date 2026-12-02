@@ -191,6 +191,9 @@ namespace game {
         return false;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool findFighterByPlayer(int playerNo, FighterRef& out)
     {
         FighterRef refs[kMaxFighters];
@@ -205,6 +208,9 @@ namespace game {
         }
         return false;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     bool readState(const FighterRef& ref, FighterState& out)
     {
