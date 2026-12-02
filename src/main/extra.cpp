@@ -7,13 +7,13 @@
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
 #include "main/savestate/snapshot.h"
-#ifndef __MWERKS__
 #include "main/services.h"
+#ifndef __MWERKS__
 #include "main/storage/recording_file.h"
-#include "shared/per_char_bests.h"
 #endif
 #include "shared/game/mem.h"
 #include "shared/interface.h"
+#include "shared/per_char_bests.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "shared/perf.h"
@@ -551,8 +551,25 @@ namespace main {
             s_hooks->perCharBestsOp(1u, 0u);
             return;
         }
-#ifndef __MWERKS__
-        drills::resetAllBests(drills::sessionIn(services().settings()));
+        drills::Session* s = drills::sessionIn(services().settings());
+#ifdef __MWERKS__
+        if (s == NULL)
+        {
+            return;
+        }
+        memset(s->best, 0, sizeof(s->best));
+        if (s->perCharPtr != 0u)
+        {
+            drills::PerCharBests* t = reinterpret_cast<drills::PerCharBests*>(s->perCharPtr);
+            if (game::isRam(t) && t->magic == drills::kPerCharBestMagic
+                && t->version == drills::kPerCharBestVersion)
+            {
+                memset(t->val, 0, sizeof(t->val));
+            }
+        }
+        s->resetBestsPending = 1u;
+#else
+        drills::resetAllBests(s);
 #endif
     }
 }

@@ -166,7 +166,7 @@ namespace menu {
                     }
                     for (int idx = drawStart; idx < drawEnd; idx++)
                     {
-                        float y = rowTop + static_cast<float>(idx) * g.rowPitch - drawScrollY;
+                        float y = rowTop + i2f(idx) * g.rowPitch - drawScrollY;
                         if (y + g.rowH <= bTop || y >= bBot)
                         {
                             continue;
@@ -196,7 +196,7 @@ namespace menu {
             {
                 for (int idx = drawStart; idx < drawEnd; idx++)
                 {
-                    float y = rowTop + static_cast<float>(idx) * g.rowPitch - drawScrollY;
+                    float y = rowTop + i2f(idx) * g.rowPitch - drawScrollY;
                     float over = (y < rowTop) ? (rowTop - y) : (y > lastRowTop ? (y - lastRowTop) : 0.0f);
                     float edgeA = 1.0f;
                     if (over > 0.0f)
