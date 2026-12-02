@@ -301,11 +301,11 @@ namespace extra {
             p1 = p2;
             p2 = NULL;
         }
-        const game::Tracked* topRow = wantCpu && p2 != NULL ? p2 : p1;
-        const game::Tracked* botRow = wantCpu && p2 != NULL ? p1 : p2;
+        bool standby = drillPracticeCpuInStandby();
+        const game::Tracked* topRow = (!standby && wantCpu && p2 != NULL) ? p2 : p1;
+        const game::Tracked* botRow = standby ? NULL : ((wantCpu && p2 != NULL) ? p1 : p2);
         s_net->topIsCpu = (topRow != NULL && topRow->cpu) ? 1u : 0u;
         s_net->botIsCpu = (botRow != NULL && botRow->cpu) ? 1u : 0u;
-        bool standby = drillPracticeCpuInStandby();
         const game::Tracked* topS = (standby && s_net->topIsCpu != 0u) ? NULL : topRow;
         const game::Tracked* botS = (standby && s_net->botIsCpu != 0u) ? NULL : botRow;
         int st0 = topS != NULL ? static_cast<int>(topS->cur.status) : 0;
@@ -356,20 +356,20 @@ namespace extra {
         const float cellPitch = wide ? 6.0f : 8.0f;
         const float cellFillW = wide ? 4.8f : 6.4f;
 
-        // Frameless SF6-style Dual Frame Strip strictly inside actionLogBox:
-        // zero outer slab box and zero top sheen bar. One unified recessed dark trough
-        // holds both rows seamlessly (clearing the bottom-right version watermark by ~19px),
-        // flanked by bare shadowed P1/CPU tags and a proportional DisplayFont advantage readout.
-        const float tagRight = ox + (wide ? 24.0f : 30.0f);
-        const float cellsX = tagRight + 4.0f * xs;
+        // Frameless SF6-style Frame Strip strictly inside actionLogBox:
+        // zero outer slab box and zero top sheen bar. In 2P modes, one unified recessed
+        // dark trough holds both rows cleanly; in solo standby modes (BTT, Ledgedash, etc.),
+        // collapses to a compact right-anchored 1-row P1 strip with no dead CPU row or "--".
+        const bool solo = drillPracticeCpuInStandby();
+        const int rowCount = solo ? 1 : 2;
         const float rowH = 10.0f;
         const float rowGap = 2.0f;
-        const float rowY[2] = {oy + 4.0f, oy + 4.0f + rowH + rowGap};
-        const bool swapCpu = (mode == main::kActionLogCpu);
-        const char* topTag = s_net->topIsCpu ? "CPU" : (swapCpu ? "P2" : "P1");
+        const float rowY[2] = {solo ? (oy + 10.0f) : (oy + 4.0f), oy + 4.0f + rowH + rowGap};
+        const bool swapCpu = (!solo && mode == main::kActionLogCpu);
+        const char* topTag = (!solo && s_net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = s_net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
         const char* const rowTags[2] = {topTag, botTag};
-        const gfx::Rgba tagCols[2] = {s_net->topIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu,
+        const gfx::Rgba tagCols[2] = {(!solo && s_net->topIsCpu) ? 0x9CE8FFFFu : 0xFFB8B8FFu,
                                       s_net->botIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu};
 
         const Sf6StripState& sf = s_net->sf6;
@@ -379,17 +379,36 @@ namespace extra {
         const float trackW = static_cast<float>(visibleCells) * cellPitch - (cellPitch - cellFillW);
         const float troughPadX = 3.0f * xs;
         const float troughPadY = 3.0f;
-        const float troughX = cellsX - troughPadX;
-        const float troughY = rowY[0] - troughPadY;
         const float troughW = trackW + 2.0f * troughPadX;
-        const float troughH = (rowY[1] + rowH) - rowY[0] + 2.0f * troughPadY;
+        float tagRight;
+        float cellsX;
+        float troughX;
+        if (solo)
+        {
+            troughX = (ox + bw - 2.0f * xs) - troughW;
+            cellsX = troughX + troughPadX;
+            // Clear the 1px dark outer knockout (troughX - xs) by 5px*xs of clean air.
+            tagRight = troughX - 6.0f * xs;
+        }
+        else
+        {
+            tagRight = ox + (wide ? 23.0f : 29.0f);
+            // Clear the 1px dark outer knockout (cellsX - 4*xs) by 5px*xs of clean air.
+            cellsX = tagRight + 9.0f * xs;
+            troughX = cellsX - troughPadX;
+        }
+        const float troughY = rowY[0] - troughPadY;
+        const float troughH = (solo ? rowH : ((rowY[1] + rowH) - rowY[0])) + 2.0f * troughPadY;
 
         // Pass 1: razor-sharp 90-degree SF6 precision rail + 5f/10f caliper ticks + semantic cells.
         u8 cbMode = ui::activeColorblindMode();
         gfx::Rgba xluCapCol = ui::stateColor(ui::kStateColorGalint, cbMode);
         drawSharpFrameRail(troughX, troughY, troughW, troughH, xs);
-        // Subtle 1px horizontal seam rule aligning P1 & CPU columns cleanly.
-        gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xDCE8F428u);
+        if (!solo)
+        {
+            // Subtle 1px horizontal seam rule aligning P1 & CPU columns cleanly.
+            gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xDCE8F428u);
+        }
         // Precision 5-frame / 10-frame caliper notch ticks inside the top & bottom rail bevel.
         float gutterHalf = (cellPitch - cellFillW) * 0.5f;
         for (int c = 5; c < visibleCells; c += 5)
@@ -402,7 +421,7 @@ namespace extra {
             gfx::fillRect(tx, troughY + troughH - 3.0f, tickW, 2.0f, tCol);
         }
 
-        for (int r = 0; r < 2; r++)
+        for (int r = 0; r < rowCount; r++)
         {
             for (int c = 0; c < visibleCells; c++)
             {
@@ -427,53 +446,56 @@ namespace extra {
         }
 
         // Pass 2: all text (bare 1px-shadowed P1/CPU tags + proportional DisplayFont advantage readout).
-        for (int r = 0; r < 2; r++)
+        for (int r = 0; r < rowCount; r++)
         {
             float capTop = rowY[r] + (rowH - tagCap) * 0.5f;
             drawShadowCapText(tagRight, capTop, rowTags[r], tagCols[r], tagCap, true);
         }
 
-        // Proportional Brawl Display Font (15 scanlines, matches +0f sign of Frame Advantage OSD).
-        char advBuf[12];
-        gfx::Rgba topCol = kHudTextValue;
-        gfx::Rgba botCol = kHudTextLabel;
-        if (sf.hasAdvantage)
+        if (!solo)
         {
-            int adv = static_cast<int>(sf.advantage);
-            if (adv > 0)
+            // Proportional Brawl Display Font (15 scanlines, matches +0f sign of Frame Advantage OSD).
+            char advBuf[12];
+            gfx::Rgba topCol = kHudTextValue;
+            gfx::Rgba botCol = kHudTextLabel;
+            if (sf.hasAdvantage)
             {
-                snprintf(advBuf, sizeof(advBuf), "+%df", adv);
-                topCol = ui::gradeColor(ui::kGradeGood, cbMode);
-                botCol = cbMode == main::kColorblindOff ? 0x24C068FFu : topCol;
-            }
-            else if (adv < 0)
-            {
-                snprintf(advBuf, sizeof(advBuf), "%df", adv);
-                topCol = ui::gradeColor(ui::kGradeBad, cbMode);
-                botCol = cbMode == main::kColorblindOff ? 0xD83232FFu : topCol;
+                int adv = static_cast<int>(sf.advantage);
+                if (adv > 0)
+                {
+                    snprintf(advBuf, sizeof(advBuf), "+%df", adv);
+                    topCol = ui::gradeColor(ui::kGradeGood, cbMode);
+                    botCol = cbMode == main::kColorblindOff ? 0x24C068FFu : topCol;
+                }
+                else if (adv < 0)
+                {
+                    snprintf(advBuf, sizeof(advBuf), "%df", adv);
+                    topCol = ui::gradeColor(ui::kGradeBad, cbMode);
+                    botCol = cbMode == main::kColorblindOff ? 0xD83232FFu : topCol;
+                }
+                else
+                {
+                    strcpy(advBuf, "+0f");
+                    topCol = ui::gradeColor(ui::kGradeOkay, cbMode);
+                    botCol = cbMode == main::kColorblindOff ? 0xD89B00FFu : topCol;
+                }
             }
             else
             {
-                strcpy(advBuf, "+0f");
-                topCol = ui::gradeColor(ui::kGradeOkay, cbMode);
-                botCol = cbMode == main::kColorblindOff ? 0xD89B00FFu : topCol;
+                strcpy(advBuf, "--");
             }
+            const float advCap = 15.0f;
+            float advSc = ui::style::displayScaleForCap(advCap);
+            float advAreaX = troughX + troughW + 4.0f * xs;
+            float advAreaW = (ox + bw - 2.0f * xs) - advAreaX;
+            float advW = gfx::displayTextWidth(advBuf, advSc);
+            float advSx = (advW > advAreaW && advW > 0.0f) ? (advSc * advAreaW / advW) : advSc;
+            float drawW = advW > advAreaW ? advAreaW : advW;
+            float advX = advAreaX + (advAreaW - drawW) * 0.5f;
+            float stripMidY = (rowY[0] + rowY[1] + rowH) * 0.5f;
+            float advY = ui::style::displayYForCap(stripMidY - advCap * 0.5f, advSc);
+            gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.25f, kHudOutlineEdge);
         }
-        else
-        {
-            strcpy(advBuf, "--");
-        }
-        const float advCap = 15.0f;
-        float advSc = ui::style::displayScaleForCap(advCap);
-        float advAreaX = troughX + troughW + 4.0f * xs;
-        float advAreaW = (ox + bw - 2.0f * xs) - advAreaX;
-        float advW = gfx::displayTextWidth(advBuf, advSc);
-        float advSx = (advW > advAreaW && advW > 0.0f) ? (advSc * advAreaW / advW) : advSc;
-        float drawW = advW > advAreaW ? advAreaW : advW;
-        float advX = advAreaX + (advAreaW - drawW) * 0.5f;
-        float stripMidY = (rowY[0] + rowY[1] + rowH) * 0.5f;
-        float advY = ui::style::displayYForCap(stripMidY - advCap * 0.5f, advSc);
-        gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.25f, kHudOutlineEdge);
 
 #if TM_TEST_TELEMETRY
         s_net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
