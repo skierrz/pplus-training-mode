@@ -15,6 +15,11 @@ namespace pages {
 
 #define TM_SWAP_OFF(f) static_cast<u16>(kFighterSwapScratchOffset + offsetof(FighterSwapMenuState, f))
 
+    static bool fighterSwapCpuRow()
+    {
+        return main::extraFighterSwapRow() && !main::extraCpuInStandby();
+    }
+
     // Non-const so extra/fighter_swap.cpp binds its roster labels on attach
     // and updates costume upper bounds per chosen fighter.
     static Option kRows[] = {
@@ -23,9 +28,9 @@ namespace pages {
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch, TM_SWAP_OFF(p1Costume), 0, 0, 0, "P1 Costume", "%d",
                main::extraFighterSwapChanged, main::extraFighterSwapRow),
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, TM_SWAP_OFF(cpuFighter), 0, 0, 0, "CPU Fighter",
-               kFallbackRoster, main::extraFighterSwapChanged, main::extraFighterSwapRow),
+               kFallbackRoster, main::extraFighterSwapChanged, fighterSwapCpuRow),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch, TM_SWAP_OFF(cpuCostume), 0, 0, 0, "CPU Costume", "%d",
-               main::extraFighterSwapChanged, main::extraFighterSwapRow),
+               main::extraFighterSwapChanged, fighterSwapCpuRow),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Apply Swap", NULL, main::extraFighterSwapApply,
                main::extraFighterSwapRow)
     };

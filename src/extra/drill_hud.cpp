@@ -1358,7 +1358,7 @@ namespace extra {
                         s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
                     }
                 }
-                else if (!st.modalOpen && liveMatch && (isValidSkillDrill(st.activeDrill) || comboBreakRushActive())
+                else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
                          && (pr & game::kPadDUp) != 0 && (held & (game::kPadDDown | game::kPadR)) == 0)
                 {
                     u32 ct = static_cast<u32>(p.m_controllerType);
@@ -1366,29 +1366,21 @@ namespace extra {
                     u32 modBit = game::hotkeyModifierBit(ct);
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
-                        if (comboBreakRushActive())
+                        drillHudCycleMode(st);
+                        if (st.activeDrill >= 1u && st.activeDrill <= 8u)
                         {
-                            comboBreakRushCycleMode();
-                            s_rt.releaseMask[i] |= game::kPadDUp;
+                            ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
                         }
-                        else
-                        {
-                            drillHudCycleMode(st);
-                            if (st.activeDrill >= 1u && st.activeDrill <= 8u)
-                            {
-                                ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
-                            }
-                            s_rt.synced = 0;
-                            s_rt.releaseMask[i] |= game::kPadDUp;
+                        s_rt.synced = 0;
+                        s_rt.releaseMask[i] |= game::kPadDUp;
 #if TM_STAGE4C
-                            if (st.activeDrill == drills::kDrillFloorhug)
-                            {
-                                challengeBackendsInterruptTaunts();
-                            }
-#endif
-                            ui::menuSound(game::kSoundMove);
-                            syncDebug();
+                        if (st.activeDrill == drills::kDrillFloorhug)
+                        {
+                            challengeBackendsInterruptTaunts();
                         }
+#endif
+                        ui::menuSound(game::kSoundMove);
+                        syncDebug();
                     }
                 }
             }
