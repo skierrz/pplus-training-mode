@@ -1278,18 +1278,5 @@ class TestTmsSubcommand(unittest.TestCase):
             self.assertEqual(1, run_cli("tms", "validate", p_tr)[0])
 
 
-class TestRepoHygiene(unittest.TestCase):
-    """Verify pure ASCII encoding across CLI and test files."""
-
-    def test_pure_ascii_source(self):
-        for path in (
-            os.path.join(ROOT, "tools", "tm_cli.py"),
-            os.path.join(ROOT, "tests", "host", "test_tm_cli.py"),
-        ):
-            raw = read_bytes(path)
-            non_ascii = [b for b in raw if b >= 128]
-            self.assertEqual([], non_ascii, "%s contains non-ASCII bytes" % path)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

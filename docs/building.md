@@ -56,7 +56,7 @@ Or as a one-off command from any prompt:
 | `make PERF=1` | Instrumented benchmark build (`build/perf/TrainingMode.rel`, used by `make PERF=1 test-perf`) |
 | `make STAGE4C=0` | Build excluding Stage 4C challenge backends (`build/no-stage4c/TrainingMode.rel`) |
 | `make TELEMETRY=0` | Release build stripping test-only RAM telemetry blocks (`build/release/TrainingMode.rel`) |
-| `make verify-release` | Full release gate: builds `Normal`, `PERF=1`, `STAGE4C=0`, and `TELEMETRY=0` (0 warnings + budgets + `PERF=1` `main` headroom `>= 512 B`), runs `make check-host`, verifies all `scripts/gen_*.py --check` tables, and runs the public hygiene check |
+| `make verify-release` | Full release gate: builds `Normal`, `PERF=1`, `STAGE4C=0`, and `TELEMETRY=0` (0 warnings + budgets + `PERF=1` `main` headroom `>= 512 B`), runs `make check-host`, and verifies all `scripts/gen_*.py --check` tables |
 | `make check-host` | Regenerates compressed tables, then runs `test_pack_rel.py` and native 32-bit Visual Studio PC logic tests into `build/host/` (no emulator or console toolchain required) |
 | `make negative` | Builds deliberately broken plugins (`badversion`, `corrupt`, `truncated`, `extra-corrupt`) for `test-reject` and a 1 MiB padded `.rel` for `test-big-file` |
 | `make clean` | Delete `build/` |

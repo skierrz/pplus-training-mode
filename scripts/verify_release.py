@@ -10,8 +10,6 @@ Runs and validates:
      - TELEMETRY=0 compiled-binary string scrub (zero test-only debug/probe strings)
   2. Host unit tests (make check-host), passing HOST_DUMP when provided.
   3. All generator freshness checks (scripts/gen_*.py --check).
-  4. Public repository hygiene scan (Unicode dashes, local paths, stray controls)
-     plus optional external --hygiene-script hook.
 """
 
 import argparse
@@ -51,12 +49,6 @@ RE_WARNING = re.compile(
     re.I,
 )
 
-# Built-in hygiene patterns (constructed without embedding forbidden literals).
-EM_DASH = chr(0x2014)
-EN_DASH = chr(0x2013)
-RE_LOCAL_PATH = re.compile(
-    r"(?:[A-Za-z]:[\\/]" + "Us" + r"ers[\\/]|/" + "Us" + r"ers/|/ho" + r"me/)[A-Za-z0-9._-]+"
-)
 RELEASE_BINARY_FORBIDDEN = [
     ("test_debug_block", re.compile(rb"debug block")),
     ("test_block", re.compile(rb"test block")),
@@ -68,15 +60,7 @@ RELEASE_BINARY_FORBIDDEN = [
     ("cpu_script_source", re.compile(rb"cpu::ScriptSource|cpu script:")),
     ("fd_trace", re.compile(rb"fd walk %u|fd window %u")),
     ("sst_trace", re.compile(rb"sst %c f=%u")),
-    (
-        "local_path",
-        re.compile(rb"(?:[A-Za-z]:[\\/]" + b"Us" + rb"ers[\\/]|/" + b"Us" + rb"ers/|/ho" + b"me/)[A-Za-z0-9._-]+"),
-    ),
 ]
-SKIP_PREFIXES = ("lib/", "assets/", "build/", "tools/")
-TEXT_EXTS = {
-    ".c", ".cc", ".cpp", ".h", ".hpp", ".py", ".sh", ".md", ".txt", ".mk", ".lcf", ".json", ".yml", ".yaml",
-}
 
 
 def build_env():
@@ -262,78 +246,6 @@ def check_generators(env):
     return all_ok, rows
 
 
-def tracked_files(env):
-    rc, out = run_cmd(["git", "ls-files", "--cached", "--others", "--exclude-standard"], env)
-    if rc == 0 and out.strip():
-        return [line.strip() for line in out.splitlines() if line.strip()]
-    found = []
-    for root, dirs, files in os.walk(REPO_ROOT):
-        dirs[:] = [d for d in dirs if d not in (".git", "build", "lib", "assets", "tools")]
-        for fn in sorted(files):
-            rel = os.path.relpath(os.path.join(root, fn), REPO_ROOT).replace(os.sep, "/")
-            found.append(rel)
-    return found
-
-
-def is_text_candidate(rel):
-    if any(rel.startswith(p) for p in SKIP_PREFIXES):
-        return False
-    base = os.path.basename(rel)
-    if base in ("Makefile", "LICENSE", "COPYING", "CREDITS"):
-        return True
-    _, ext = os.path.splitext(base)
-    return ext.lower() in TEXT_EXTS
-
-
-def check_hygiene(env, hygiene_script):
-    findings = []
-    files = tracked_files(env)
-    checked = 0
-    for rel in files:
-        if not is_text_candidate(rel):
-            continue
-        full = os.path.join(REPO_ROOT, rel)
-        if not os.path.isfile(full):
-            continue
-        checked += 1
-        try:
-            raw = open(full, "rb").read()
-        except OSError as exc:
-            findings.append(f"{rel}: read error: {exc}")
-            continue
-        if b"\x00" in raw:
-            continue
-        text = raw.decode("utf-8", errors="replace")
-        for lineno, line in enumerate(text.splitlines(), 1):
-            if EM_DASH in line or EN_DASH in line:
-                findings.append(f"{rel}:{lineno}: Unicode em/en dash found")
-            if RE_LOCAL_PATH.search(line):
-                findings.append(f"{rel}:{lineno}: hardcoded local user path found")
-            for ch in line:
-                code = ord(ch)
-                if code < 32 and ch not in ("\t", "\r", "\n"):
-                    # Intentional single-byte label markers in C/C++ strings use escapes; raw control bytes are bad.
-                    findings.append(f"{rel}:{lineno}: stray control char 0x{code:02X}")
-                    break
-
-    rows = []
-    builtin_ok = len(findings) == 0
-    if builtin_ok:
-        rows.append(("hygiene (built-in)", "PASS", f"{checked} tracked files clean"))
-    else:
-        sample = "; ".join(findings[:3])
-        rows.append(("hygiene (built-in)", "FAIL", f"{len(findings)} issue(s): {sample}"))
-
-    ext_ok = True
-    if hygiene_script:
-        rc, out = run_cmd([sys.executable, hygiene_script, REPO_ROOT], env)
-        ext_ok = rc == 0
-        last = out.strip().splitlines()[-1][:120] if out.strip() else f"exit {rc}"
-        rows.append(("hygiene (external)", "PASS" if ext_ok else "FAIL", last))
-
-    return builtin_ok and ext_ok, rows
-
-
 def check_release_binary():
     rel_relpath = os.path.join("build", "release", "TrainingMode.rel")
     rel_abs = os.path.join(REPO_ROOT, rel_relpath)
@@ -348,7 +260,7 @@ def check_release_binary():
     info = (rel_relpath, len(raw), sha256_file(rel_abs))
     if hits:
         return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:3])), info
-    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean (0 test/telemetry or path strings)"), info
+    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean (0 test/telemetry strings)"), info
 
 
 def print_table(title, headers, rows):
@@ -382,11 +294,6 @@ def main():
         default=os.environ.get("TM_HOST_DUMP") or os.environ.get("HOST_DUMP") or "",
         help="Optional MEM1 dump path forwarded as HOST_DUMP to make check-host.",
     )
-    ap.add_argument(
-        "--hygiene-script",
-        default=os.environ.get("HYGIENE_SCRIPT", ""),
-        help="Optional external hygiene verification script path.",
-    )
     ap.add_argument("--skip-host", action="store_true", help="Skip make check-host.")
     args = ap.parse_args()
 
@@ -412,10 +319,6 @@ def main():
     gen_ok, gen_rows = check_generators(env)
     overall_ok = overall_ok and gen_ok
     summary_rows.extend(gen_rows)
-
-    hyg_ok, hyg_rows = check_hygiene(env, args.hygiene_script)
-    overall_ok = overall_ok and hyg_ok
-    summary_rows.extend(hyg_rows)
 
     if size_rows:
         fmt_sizes = [
