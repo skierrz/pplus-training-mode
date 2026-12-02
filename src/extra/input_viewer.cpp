@@ -213,6 +213,11 @@ namespace extra {
             }
         }
 
+        // Sub-pixel Gouraud alpha-feathered AA skirt widths (in 480p scanlines) for
+        // curved & diagonal untextured GX polygons: silky at 1080p+, crisp at 480i.
+        static const float kAaOuter = 0.72f;
+        static const float kAaInner = 0.56f;
+
         // Single-pass convex regular polygon (segs = 8 or 24): zero overlapping alpha.
         void fillPoly(float cx, float cy, float rx, float ry, int segs, gfx::Rgba col)
         {
@@ -228,9 +233,9 @@ namespace extra {
             }
         }
 
-        // Single-pass watertight mitered ring (segs = 8 or 24): zero corner gaps, zero seams.
-        void drawPolyRing(float cx, float cy, float outRx, float outRy, float inRx, float inRy, int segs,
-                          gfx::Rgba col)
+        // Single-pass watertight mitered ring with independent outer/inner vertex colors.
+        void drawPolyRingGrad(float cx, float cy, float outRx, float outRy, float inRx, float inRy, int segs,
+                              gfx::Rgba outCol, gfx::Rgba inCol)
         {
             int stride = 24 / segs;
             gfx::prepare();
@@ -239,8 +244,26 @@ namespace extra {
             {
                 float ux, uy;
                 unitPoint24((i % segs) * stride, ux, uy);
-                gfx::vertex(cx + ux * outRx, cy - uy * outRy, col);
-                gfx::vertex(cx + ux * inRx, cy - uy * inRy, col);
+                gfx::vertex(cx + ux * outRx, cy - uy * outRy, outCol);
+                gfx::vertex(cx + ux * inRx, cy - uy * inRy, inCol);
+            }
+        }
+
+        void fillPolyAA(float cx, float cy, float rx, float ry, int segs, float xs, gfx::Rgba col)
+        {
+            fillPoly(cx, cy, rx, ry, segs, col);
+            drawPolyRingGrad(cx, cy, rx + kAaOuter * xs, ry + kAaOuter, rx, ry, segs, col & 0xFFFFFF00u, col);
+        }
+
+        void drawPolyRingAA(float cx, float cy, float outRx, float outRy, float inRx, float inRy, int segs, float xs,
+                            gfx::Rgba col, bool innerFeather)
+        {
+            gfx::Rgba zero = col & 0xFFFFFF00u;
+            drawPolyRingGrad(cx, cy, outRx, outRy, inRx, inRy, segs, col, col);
+            drawPolyRingGrad(cx, cy, outRx + kAaOuter * xs, outRy + kAaOuter, outRx, outRy, segs, zero, col);
+            if (innerFeather && inRx > kAaInner * xs && inRy > kAaInner)
+            {
+                drawPolyRingGrad(cx, cy, inRx, inRy, inRx - kAaInner * xs, inRy - kAaInner, segs, col, zero);
             }
         }
 
@@ -321,15 +344,16 @@ namespace extra {
             }
         }
 
-        // Single-pass watertight stadium outline ring.
-        void drawStadiumRing(float x, float y, float w, float h, float xs, float thick, gfx::Rgba col)
+        // Single-pass watertight stadium ring with independent outer/inner vertex colors.
+        void drawStadiumRingGrad(float x, float y, float w, float h, float xs, float thick, gfx::Rgba outCol,
+                                 gfx::Rgba inCol)
         {
             float tx = thick * xs;
             float iw = w - 2.0f * tx;
             float ih = h - 2.0f * thick;
             if (iw <= 0.4f || ih <= 0.4f)
             {
-                fillStadium(x, y, w, h, xs, col);
+                fillStadium(x, y, w, h, xs, inCol);
                 return;
             }
             float ox[kStadiumPts], oy[kStadiumPts];
@@ -341,8 +365,35 @@ namespace extra {
             for (int i = 0; i <= kStadiumPts; i++)
             {
                 int idx = i % kStadiumPts;
-                gfx::vertex(ox[idx], oy[idx], col);
-                gfx::vertex(ix[idx], iy[idx], col);
+                gfx::vertex(ox[idx], oy[idx], outCol);
+                gfx::vertex(ix[idx], iy[idx], inCol);
+            }
+        }
+
+        void fillStadiumAA(float x, float y, float w, float h, float xs, gfx::Rgba col)
+        {
+            fillStadium(x, y, w, h, xs, col);
+            float fx = kAaOuter * xs;
+            drawStadiumRingGrad(x - fx, y - kAaOuter, w + 2.0f * fx, h + 2.0f * kAaOuter, xs, kAaOuter,
+                                col & 0xFFFFFF00u, col);
+        }
+
+        void drawStadiumRingAA(float x, float y, float w, float h, float xs, float thick, gfx::Rgba col,
+                               bool innerFeather)
+        {
+            gfx::Rgba zero = col & 0xFFFFFF00u;
+            drawStadiumRingGrad(x, y, w, h, xs, thick, col, col);
+            float fx = kAaOuter * xs;
+            drawStadiumRingGrad(x - fx, y - kAaOuter, w + 2.0f * fx, h + 2.0f * kAaOuter, xs, kAaOuter, zero, col);
+            if (innerFeather)
+            {
+                float tx = thick * xs;
+                float iw = w - 2.0f * tx;
+                float ih = h - 2.0f * thick;
+                if (iw > 2.0f * kAaInner * xs + 0.5f && ih > 2.0f * kAaInner + 0.5f)
+                {
+                    drawStadiumRingGrad(x + tx, y + thick, iw, ih, xs, kAaInner, col, zero);
+                }
             }
         }
 
@@ -353,17 +404,17 @@ namespace extra {
         {
             float rx = r * xs;
             const float rim = (r >= 7.5f) ? 1.35f : 1.2f;
-            const float halo = 1.0f;
-            drawPolyRing(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, 24, kColHalo);
+            const float halo = 0.85f;
+            drawPolyRingAA(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, 24, xs, kColHalo, false);
             if (pressed)
             {
-                fillPoly(cx, cy, rx, r, 24, col);
+                fillPolyAA(cx, cy, rx, r, 24, xs, col);
                 labels.push(cx, cy, label, capSize, kColCutout, false);
             }
             else
             {
                 fillPoly(cx, cy, rx - (rim - 0.2f) * xs, r - (rim - 0.2f), 24, kColInterior);
-                drawPolyRing(cx, cy, rx, r, rx - rim * xs, r - rim, 24, col);
+                drawPolyRingAA(cx, cy, rx, r, rx - rim * xs, r - rim, 24, xs, col, true);
                 labels.push(cx, cy, label, capSize, col, true);
             }
         }
@@ -491,8 +542,8 @@ namespace extra {
         }
 
         // Single-pass watertight constant-width outline ring around a curved kidney-bean arc.
-        void drawBeanRing(float acx, float acy, float arcR, float outT, float inT, float xs, int idx0, int idx1,
-                          gfx::Rgba col)
+        void drawBeanRingGrad(float acx, float acy, float arcR, float outT, float inT, float xs, int idx0, int idx1,
+                              gfx::Rgba outCol, gfx::Rgba inCol)
         {
             float ox[36], oy[36], ix[36], iy[36];
             int n = beanPerimeter(acx, acy, arcR, outT, xs, idx0, idx1, ox, oy);
@@ -502,8 +553,20 @@ namespace extra {
             for (int i = 0; i <= n; i++)
             {
                 int k = i % n;
-                gfx::vertex(ox[k], oy[k], col);
-                gfx::vertex(ix[k], iy[k], col);
+                gfx::vertex(ox[k], oy[k], outCol);
+                gfx::vertex(ix[k], iy[k], inCol);
+            }
+        }
+
+        void drawBeanRingAA(float acx, float acy, float arcR, float outT, float inT, float xs, int idx0, int idx1,
+                            gfx::Rgba col, bool innerFeather)
+        {
+            gfx::Rgba zero = col & 0xFFFFFF00u;
+            drawBeanRingGrad(acx, acy, arcR, outT, inT, xs, idx0, idx1, col, col);
+            drawBeanRingGrad(acx, acy, arcR, outT + kAaOuter, outT, xs, idx0, idx1, zero, col);
+            if (innerFeather && inT > kAaInner + 0.2f)
+            {
+                drawBeanRingGrad(acx, acy, arcR, inT, inT - kAaInner, xs, idx0, idx1, col, zero);
             }
         }
 
@@ -512,16 +575,17 @@ namespace extra {
                          bool pressed, const char* label, float capSize, LabelBatch& labels)
         {
             const float rim = 1.15f;
-            const float halo = 1.0f;
-            drawBeanRing(acx, acy, arcR, halfT + halo, halfT - 0.3f, xs, idx0, idx1, kColHalo);
+            const float halo = 0.85f;
+            drawBeanRingAA(acx, acy, arcR, halfT + halo, halfT - 0.3f, xs, idx0, idx1, kColHalo, false);
             if (pressed)
             {
                 fillBean(acx, acy, arcR, halfT, xs, idx0, idx1, col);
+                drawBeanRingGrad(acx, acy, arcR, halfT + kAaOuter, halfT, xs, idx0, idx1, col & 0xFFFFFF00u, col);
             }
             else
             {
                 fillBean(acx, acy, arcR, halfT - (rim - 0.2f), xs, idx0, idx1, kColInterior);
-                drawBeanRing(acx, acy, arcR, halfT, halfT - rim, xs, idx0, idx1, col);
+                drawBeanRingAA(acx, acy, arcR, halfT, halfT - rim, xs, idx0, idx1, col, true);
             }
             if (label != NULL && label[0] != '\0')
             {
@@ -544,11 +608,12 @@ namespace extra {
             float x = cx - w * 0.5f;
             float y = cy - h * 0.5f;
             const float rim = (h <= 9.5f) ? 1.15f : 1.3f;
-            const float halo = 0.95f;
-            drawStadiumRing(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f, kColHalo);
+            const float halo = 0.85f;
+            drawStadiumRingAA(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f,
+                              kColHalo, false);
             if (pressed)
             {
-                fillStadium(x, y, w, h, xs, col);
+                fillStadiumAA(x, y, w, h, xs, col);
                 labels.push(cx, cy, label, capSize, kColCutout, false);
             }
             else
@@ -556,7 +621,7 @@ namespace extra {
                 float ix = (rim - 0.2f) * xs;
                 float iy = rim - 0.2f;
                 fillStadium(x + ix, y + iy, w - 2.0f * ix, h - 2.0f * iy, xs, kColInterior);
-                drawStadiumRing(x, y, w, h, xs, rim, col);
+                drawStadiumRingAA(x, y, w, h, xs, rim, col, true);
                 labels.push(cx, cy, label, capSize, col, true);
             }
         }
@@ -625,8 +690,9 @@ namespace extra {
                             bool fillRightToLeft)
         {
             const float rim = 1.25f;
-            const float halo = 0.95f;
-            drawStadiumRing(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f, kColHalo);
+            const float halo = 0.85f;
+            drawStadiumRingAA(x - halo * xs, y - halo, w + 2.0f * halo * xs, h + 2.0f * halo, xs, halo + 0.3f,
+                              kColHalo, false);
 
             float ix = x + (rim - 0.25f) * xs;
             float iy = y + (rim - 0.25f);
@@ -635,7 +701,7 @@ namespace extra {
 
             if (digital)
             {
-                fillStadium(x, y, w, h, xs, kColWhite);
+                fillStadiumAA(x, y, w, h, xs, kColWhite);
                 return;
             }
 
@@ -656,7 +722,7 @@ namespace extra {
             // Crisp vertical digital-click divider tick.
             gfx::fillRect(divX - 0.45f * xs, iy + 0.25f, 0.9f * xs, ih - 0.5f, kColTrigTick);
             // Outer white stadium ring drawn on top so ends stay mathematically crisp.
-            drawStadiumRing(x, y, w, h, xs, rim, kColWhiteDim);
+            drawStadiumRingAA(x, y, w, h, xs, rim, kColWhiteDim, true);
         }
 
         // Bare hollow stick gate (segs = 8 for GC/Nunchuk octagon, 24 for Classic circle).
@@ -665,10 +731,10 @@ namespace extra {
         {
             float rx = r * xs;
             const float rim = 1.6f;
-            const float halo = 1.05f;
-            drawPolyRing(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, segs, kColHalo);
+            const float halo = 0.9f;
+            drawPolyRingAA(cx, cy, rx + halo * xs, r + halo, rx - 0.3f * xs, r - 0.3f, segs, xs, kColHalo, false);
             fillPoly(cx, cy, rx - (rim - 0.25f) * xs, r - (rim - 0.25f), segs, kColInterior);
-            drawPolyRing(cx, cy, rx, r, rx - rim * xs, r - rim, segs, rimCol);
+            drawPolyRingAA(cx, cy, rx, r, rx - rim * xs, r - rim, segs, xs, rimCol, true);
 
             // Subtle cardinal reference crosshairs inside gate.
             float crx = rx * 0.72f;
@@ -691,8 +757,8 @@ namespace extra {
                 gfx::vertex(tx, ty, stemCol);
             }
             // Dark-rimmed stick cap stays readable even when resting over the white/yellow gate rim.
-            fillPoly(tx, ty, (dotR + 1.0f) * xs, dotR + 1.0f, 24, 0x060A10E8u);
-            fillPoly(tx, ty, dotR * xs, dotR, 24, dotCol);
+            fillPolyAA(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 24, xs, 0x060A10E8u);
+            fillPolyAA(tx, ty, dotR * xs, dotR, 24, xs, dotCol);
         }
 
         // Zero-overlap 5-part D-Pad cross: subtle hollow frame when idle, individual
@@ -824,36 +890,40 @@ namespace extra {
             LabelBatch labels;
             labels.clear();
 
-            // Mirrored analog/digital L & R + ZL / ZR shoulder pills (- / + omitted to breathe).
+            // OEM Classic shoulder rail: mirrored L/R analog triggers + ZL/ZR pills (- / + omitted to breathe).
             drawTriggerBar(x + 2.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.lTrig,
                            (pad.buttons & game::kPadL) != 0, false);
             drawTriggerBar(x + 90.0f * xs, y + 1.8f, 26.0f * xs, 7.6f, xs, pad.rTrig,
                            (pad.buttons & game::kPadR) != 0, true);
-            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 18.0f * xs, 7.6f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 4.8f, labels);
-            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 18.0f * xs, 7.6f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 4.8f, labels);
+            drawStadiumBtn(x + 39.5f * xs, y + 5.6f, 17.5f * xs, 7.4f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZL) != 0, showLabels ? "ZL" : NULL, 4.0f, labels);
+            drawStadiumBtn(x + 78.5f * xs, y + 5.6f, 17.5f * xs, 7.4f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadClassicZR) != 0, showLabels ? "ZR" : NULL, 4.0f, labels);
 
-            // Left D-Pad + dual circular stick gates + right diamond X/Y/A/B.
-            drawDpadCross(x + 12.5f * xs, y + 32.5f, 8.2f, 5.0f, xs, pad.buttons);
-            drawStickGate(x + 37.5f * xs, y + 36.5f, 12.0f, xs, 24, pad.sx, pad.sy, kColWhite, kColWhite,
-                          kColStemWhite, 3.3f);
-            drawStickGate(x + 64.5f * xs, y + 36.5f, 12.0f, xs, 24, pad.cx, pad.cy, kColYellowC, kColYellowC,
-                          kColStemYellow, 3.1f);
+            // Real OEM Classic tiering: upper-mid D-Pad & symmetric 45-deg ABXY diamond;
+            // lower symmetric circular dual sticks tucked cleanly between them.
+            drawDpadCross(x + 14.0f * xs, y + 27.5f, 9.0f, 5.4f, xs, pad.buttons);
+            drawStickGate(x + 39.0f * xs, y + 40.0f, 11.6f, xs, 24, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 3.2f);
+            drawStickGate(x + 67.0f * xs, y + 40.0f, 11.6f, xs, 24, pad.cx, pad.cy, kColYellowC, kColYellowC,
+                          kColStemYellow, 3.0f);
 
-            drawCircleBtn(x + 98.4f * xs, y + 20.0f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadX) != 0,
-                          showLabels ? "X" : NULL, 5.4f, labels);
-            drawCircleBtn(x + 86.0f * xs, y + 31.5f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadY) != 0,
-                          showLabels ? "Y" : NULL, 5.4f, labels);
-            drawCircleBtn(x + 110.8f * xs, y + 31.5f, 5.8f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
-                          showLabels ? "A" : NULL, 5.4f, labels);
-            drawCircleBtn(x + 98.4f * xs, y + 43.0f, 5.8f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
-                          showLabels ? "B" : NULL, 5.4f, labels);
+            const float dcx = x + 99.5f * xs;
+            const float dcy = y + 29.0f;
+            const float dArm = 11.4f;
+            drawCircleBtn(dcx, dcy - dArm, 5.4f, xs, kColWhite, (pad.buttons & game::kPadX) != 0,
+                          showLabels ? "X" : NULL, 4.6f, labels);
+            drawCircleBtn(dcx - dArm * xs, dcy, 5.4f, xs, kColWhite, (pad.buttons & game::kPadY) != 0,
+                          showLabels ? "Y" : NULL, 4.6f, labels);
+            drawCircleBtn(dcx + dArm * xs, dcy, 5.4f, xs, kColGreenA, (pad.buttons & game::kPadA) != 0,
+                          showLabels ? "A" : NULL, 4.6f, labels);
+            drawCircleBtn(dcx, dcy + dArm, 5.4f, xs, kColRedB, (pad.buttons & game::kPadB) != 0,
+                          showLabels ? "B" : NULL, 4.6f, labels);
 
             labels.flush(xs);
             if (showTag)
             {
-                drawDualTag(x + 59.0f * xs, y + 1.5f, playerNo, cpu);
+                drawDualTag(x + 59.0f * xs, y + 1.6f, playerNo, cpu);
             }
         }
 
@@ -867,22 +937,23 @@ namespace extra {
             LabelBatch labels;
             labels.clear();
 
-            // - / + omitted so D-Pad, A/B, and 1/2 breathe across the 118u canvas.
-            drawDpadCross(x + 19.5f * xs, y + 30.0f, 11.4f, 6.8f, xs, pad.buttons);
-            drawCircleBtn(x + 52.0f * xs, y + 20.0f, 7.0f, xs, kColGreenA, (pad.buttons & game::kPadWiiA) != 0,
-                          showLabels ? "A" : NULL, 6.4f, labels);
-            drawStadiumBtn(x + 52.0f * xs, y + 41.0f, 12.0f * xs, 14.8f, xs, kColRedB,
-                           (pad.buttons & game::kPadWiiB) != 0, showLabels ? "B" : NULL, 6.4f, labels);
+            // OEM horizontal Wii Remote: left D-Pad, mid-left A face + horizontal rear B trigger pill,
+            // right twin 1 / 2 buttons centered on the main axis (- / + omitted to breathe).
+            drawDpadCross(x + 17.5f * xs, y + 31.5f, 11.0f, 6.4f, xs, pad.buttons);
+            drawCircleBtn(x + 49.5f * xs, y + 22.0f, 7.0f, xs, kColGreenA, (pad.buttons & game::kPadWiiA) != 0,
+                          showLabels ? "A" : NULL, 5.8f, labels);
+            drawStadiumBtn(x + 49.5f * xs, y + 42.5f, 17.0f * xs, 9.4f, xs, kColRedB,
+                           (pad.buttons & game::kPadWiiB) != 0, showLabels ? "B" : NULL, 5.4f, labels);
 
-            drawCircleBtn(x + 81.0f * xs, y + 30.0f, 8.2f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
-                          showLabels ? "1" : NULL, 7.6f, labels);
-            drawCircleBtn(x + 103.5f * xs, y + 30.0f, 8.2f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
-                          showLabels ? "2" : NULL, 7.6f, labels);
+            drawCircleBtn(x + 81.5f * xs, y + 31.5f, 7.8f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
+                          showLabels ? "1" : NULL, 6.4f, labels);
+            drawCircleBtn(x + 104.5f * xs, y + 31.5f, 7.8f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
+                          showLabels ? "2" : NULL, 6.4f, labels);
 
             labels.flush(xs);
             if (showTag)
             {
-                drawDualTag(x + 59.0f * xs, y + 1.0f, playerNo, cpu);
+                drawDualTag(x + 59.0f * xs, y + 1.8f, playerNo, cpu);
             }
         }
 
@@ -896,31 +967,29 @@ namespace extra {
             LabelBatch labels;
             labels.clear();
 
-            // Left Nunchuk: C, Z, octagonal Control Stick.
-            drawCircleBtn(x + 12.0f * xs, y + 10.0f, 5.8f, xs, kColWhite, (pad.buttons & game::kPadNunchukC) != 0,
-                          showLabels ? "C" : NULL, 5.4f, labels);
-            drawStadiumBtn(x + 31.0f * xs, y + 10.0f, 17.5f * xs, 8.4f, xs, kColPurpleZ,
-                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 5.4f, labels);
-            drawStickGate(x + 21.5f * xs, y + 36.5f, 14.5f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
-                          kColStemWhite, 3.6f);
+            // Left hand (Nunchuk): C, Z pill, octagonal Control Stick matching GCC proportions.
+            drawCircleBtn(x + 12.5f * xs, y + 8.2f, 5.0f, xs, kColWhite, (pad.buttons & game::kPadNunchukC) != 0,
+                          showLabels ? "C" : NULL, 4.2f, labels);
+            drawStadiumBtn(x + 30.5f * xs, y + 8.2f, 17.5f * xs, 7.8f, xs, kColPurpleZ,
+                           (pad.buttons & game::kPadZ) != 0, showLabels ? "Z" : NULL, 4.2f, labels);
+            drawStickGate(x + 21.5f * xs, y + 35.5f, 14.2f, xs, 8, pad.sx, pad.sy, kColWhite, kColWhite,
+                          kColStemWhite, 3.55f);
 
-            // Center D-Pad.
-            drawDpadCross(x + 52.0f * xs, y + 32.0f, 8.6f, 5.2f, xs, pad.buttons);
-
-            // Right Wiimote: A/B + 1/2 (- / + omitted to breathe cleanly).
-            drawCircleBtn(x + 76.5f * xs, y + 20.5f, 6.8f, xs, kColGreenA,
-                          (pad.buttons & (game::kPadWiiA | game::kPadA)) != 0, showLabels ? "A" : NULL, 6.2f, labels);
-            drawStadiumBtn(x + 76.5f * xs, y + 41.0f, 11.8f * xs, 14.6f, xs, kColRedB,
-                           (pad.buttons & (game::kPadWiiB | game::kPadB)) != 0, showLabels ? "B" : NULL, 6.2f, labels);
-            drawCircleBtn(x + 100.5f * xs, y + 20.5f, 6.8f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
-                          showLabels ? "1" : NULL, 6.2f, labels);
-            drawCircleBtn(x + 100.5f * xs, y + 41.0f, 6.8f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
-                          showLabels ? "2" : NULL, 6.2f, labels);
+            // Right hand (vertical Wiimote): D-Pad, A + vertical rear B trigger, stacked 1 / 2.
+            drawDpadCross(x + 55.0f * xs, y + 32.5f, 8.5f, 5.0f, xs, pad.buttons);
+            drawCircleBtn(x + 79.5f * xs, y + 22.0f, 6.8f, xs, kColGreenA,
+                          (pad.buttons & (game::kPadWiiA | game::kPadA)) != 0, showLabels ? "A" : NULL, 5.6f, labels);
+            drawStadiumBtn(x + 79.5f * xs, y + 42.0f, 11.2f * xs, 14.4f, xs, kColRedB,
+                           (pad.buttons & (game::kPadWiiB | game::kPadB)) != 0, showLabels ? "B" : NULL, 5.4f, labels);
+            drawCircleBtn(x + 103.5f * xs, y + 22.0f, 6.5f, xs, kColWhite, (pad.buttons & game::kPadWii1) != 0,
+                          showLabels ? "1" : NULL, 5.4f, labels);
+            drawCircleBtn(x + 103.5f * xs, y + 42.0f, 6.5f, xs, kColWhite, (pad.buttons & game::kPadWii2) != 0,
+                          showLabels ? "2" : NULL, 5.4f, labels);
 
             labels.flush(xs);
             if (showTag)
             {
-                drawDualTag(x + 56.0f * xs, y + 1.0f, playerNo, cpu);
+                drawDualTag(x + 55.0f * xs, y + 1.8f, playerNo, cpu);
             }
         }
 #ifdef __MWERKS__
