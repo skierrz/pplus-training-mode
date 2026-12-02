@@ -94,8 +94,11 @@ namespace gfx {
         TexSheet sheets[kMaxSheets];
         float widths[kTextSlots];
         u8 haveGlyph[kGlyphCodes / 8];
+        s8 dispAdvance[kGlyphCodes];
+        u8 haveDispAdv[kGlyphCodes / 8];
         u32 sheetCount;
         u32 glyphResource;
+        u32 dispResource;
         u32 glyphMinF;
         u32 glyphMagF;
     };
@@ -186,6 +189,37 @@ namespace gfx {
         g.sheetIdx = gw != 0 ? static_cast<s8>(findOrInitSheet(texture, texFormat, tw, th)) : -1;
         g.pad = 0;
         c->haveGlyph[idx >> 3] |= static_cast<u8>(1 << (idx & 7));
+    }
+
+    static void syncDispAdvCache()
+    {
+        GlyphCache* c = s_glyphCache;
+        u32 resource = *reinterpret_cast<const u32*>(reinterpret_cast<u32>(kDisplayFont) + 0x10);
+        if (resource != c->dispResource)
+        {
+            for (u32 i = 0; i < sizeof(c->haveDispAdv); i++)
+            {
+                c->haveDispAdv[i] = 0;
+            }
+            c->dispResource = resource;
+        }
+    }
+
+    static void ensureDispAdv(u8 code)
+    {
+        GlyphCache* c = s_glyphCache;
+        u8 idx = static_cast<u8>(code - kGlyphFirst);
+        if ((c->haveDispAdv[idx >> 3] & (1 << (idx & 7))) != 0)
+        {
+            return;
+        }
+        u32 rawWords[6];
+        u8* raw = reinterpret_cast<u8*>(rawWords);
+        typedef void (*GetGlyph)(void* font, void* glyph, u16 code);
+        GetGlyph get = *reinterpret_cast<GetGlyph*>(*reinterpret_cast<u32*>(kDisplayFont) + 0x50);
+        get(kDisplayFont, raw, code);
+        c->dispAdvance[idx] = static_cast<s8>(raw[6]);
+        c->haveDispAdv[idx >> 3] |= static_cast<u8>(1 << (idx & 7));
     }
 
     static void bindSheet(int sheetIdx)
@@ -735,6 +769,62 @@ namespace gfx {
 
     float displayTextWidth(const char* str, float scale)
     {
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+        if (s_glyphCache != NULL && !TM_PERF_LEGACY())
+        {
+            if (str == NULL || *str == '\0')
+            {
+                return 0.0f;
+            }
+            bool haveDisp = displayFontLoaded();
+            bool haveSys = fontLoaded();
+            if (!haveDisp && !haveSys)
+            {
+                return 0.0f;
+            }
+            ms::CharWriter& w = writer();
+            if (!w.m_isFixedWidth)
+            {
+                if (haveSys)
+                {
+                    syncGlyphCache(w);
+                }
+                if (haveDisp)
+                {
+                    syncDispAdvCache();
+                }
+                float sxBase = scale * xScale();
+                float sxSys = sxBase * 1.8f;
+                float mx = w.m_104;
+                float mw = w.m_unknownFontWidthModifier;
+                float width = 0.0f;
+                bool allAscii = true;
+                for (const char* p = str; *p != '\0'; p++)
+                {
+                    u8 c = static_cast<u8>(*p);
+                    if (static_cast<u32>(c - kGlyphFirst) >= kGlyphCodes)
+                    {
+                        allAscii = false;
+                        break;
+                    }
+                    if (haveDisp && displayHasChar(c))
+                    {
+                        ensureDispAdv(c);
+                        width += mw * (sxBase * (static_cast<float>(s_glyphCache->dispAdvance[c - kGlyphFirst]) * mx));
+                    }
+                    else if (haveSys)
+                    {
+                        ensureGlyph(c);
+                        width += mw * (sxSys * (static_cast<float>(s_glyphCache->glyphs[c - kGlyphFirst].advance) * mx));
+                    }
+                }
+                if (allAscii)
+                {
+                    return width;
+                }
+            }
+        }
+#endif
         const float offScreen = -2000.0f;
         return displayText(offScreen, offScreen, str, 0, 0, scale, scale, 0.0f, 0) - offScreen;
     }

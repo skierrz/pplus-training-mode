@@ -1982,14 +1982,8 @@ namespace ui {
         return pageId == pages::P_CPU_DI && !state.railFocus && s_scratch[kDiPickActiveScratchOffset] != 0;
     }
 
-    static bool railUtilityFocused(const MenuDef& def, const MenuState& state)
-    {
-        return isRailStyle(def) && state.railFocus && state.railCursor >= def.categoryCount
-               && state.railCursor < def.categoryCount + railUtilCount(def);
-    }
-
     static void drawDescStrip(const MenuDef& def, const MenuState& state, u8 pageId, int cur, const Page& p,
-                              const MenuPalette& pal)
+                              const MenuPalette& pal, const RailUtilSlot* railUtils, int railUtilCnt)
     {
         float iw = kLabInnerRight - kLabInnerLeft;
         fillBox(kLabInnerLeft, kLabDescTop, iw, 2.0f, pal.divider);
@@ -2036,12 +2030,10 @@ namespace ui {
             }
             else
             {
-                RailUtilSlot utils[kMaxRailUtils];
-                int uCount = collectRailUtils(def, utils);
                 int u = state.railCursor - def.categoryCount;
-                if (u >= 0 && u < uCount)
+                if (railUtils != NULL && u >= 0 && u < railUtilCnt)
                 {
-                    descRow = utils[u].descRow;
+                    descRow = railUtils[u].descRow;
                 }
             }
             desc = main::extraOptionDesc(def.pageCount, descRow);
@@ -2189,8 +2181,8 @@ namespace ui {
 
     // Draws Sidebar category (Brawl DisplayFont) and utility labels in one pass:
     // mode 0 = settled, 1 = unfocused pass 1, 2 = focused scissor lens pass 2.
-    static void drawRailLabels(const MenuDef& def, const MenuState& state, const MenuPalette& pal, int mode,
-                               float lensTop, float lensBot)
+    static void drawRailLabels(const MenuDef& def, const MenuState& state, const MenuPalette& pal,
+                               const RailUtilSlot* utils, int uCount, int mode, float lensTop, float lensBot)
     {
         float capOff = (kRailItemH - kRailCap) * 0.5f;
         for (u8 i = 0; i < def.categoryCount; i++)
@@ -2205,8 +2197,6 @@ namespace ui {
             gfx::Rgba col = focused ? kLabGoldInk : (activeCat ? pal.activeTabText : pal.tabInactiveText);
             fitDisplay(kRailTextX, y + capOff, pageTitle(def, def.categoryPages[i]), col, kRailCap, kRailTextMaxW, 0);
         }
-        RailUtilSlot utils[kMaxRailUtils];
-        int uCount = collectRailUtils(def, utils);
         float uScale = scaleForCap(kTypeMeta);
         for (int u = 0; u < uCount; u++)
         {
@@ -2224,7 +2214,8 @@ namespace ui {
         }
     }
 
-    static void drawRailChrome(const MenuDef& def, const MenuState& state, const MenuPalette& pal)
+    static void drawRailChrome(const MenuDef& def, const MenuState& state, const MenuPalette& pal,
+                               const RailUtilSlot* utils, int uCount, bool utilFoc)
     {
         float railW = kRailRight - kLabInnerLeft;
         float paneW = kLabInnerRight - kRailPaneLeft;
@@ -2236,8 +2227,6 @@ namespace ui {
         gradBox(kRailPaneLeft, kRailBodyTop, paneW, bodyH, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
-        RailUtilSlot utils[kMaxRailUtils];
-        int uCount = collectRailUtils(def, utils);
         for (int u = 0; u < uCount; u++)
         {
             if (utils[u].isExit && (!state.railFocus || state.railCursor != def.categoryCount + u))
@@ -2248,7 +2237,6 @@ namespace ui {
 
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
         // On subpages, widen the ribbon and draw the breadcrumb inline.
-        bool utilFoc = railUtilityFocused(def, state);
         const char* scopeTag = !utilFoc ? osdScopeSubtitle(def, state.stack[state.depth]) : NULL;
         float hdrH = kRailHeaderBottom - kLabInnerTop;
         float ribbonRight = (!utilFoc && state.depth > 0) ? (scopeTag != NULL ? 380.0f : 472.0f) : 292.0f;
@@ -2303,18 +2291,18 @@ namespace ui {
 
         if (railGliding)
         {
-            drawRailLabels(def, state, pal, 1, 0.0f, 0.0f);
+            drawRailLabels(def, state, pal, utils, uCount, 1, 0.0f, 0.0f);
             drawGoldBar(kLabInnerLeft, itemRight, railBarY, railBarH, 7.5f, true, itemRight - kFibTight);
             gfx::ScissorState sc;
             if (gfx::pushScissor(0.0f, railBarY, 640.0f, railBarY + railBarH, sc))
             {
-                drawRailLabels(def, state, pal, 2, railBarY, railBarY + railBarH);
+                drawRailLabels(def, state, pal, utils, uCount, 2, railBarY, railBarY + railBarH);
                 gfx::popScissor(sc);
             }
         }
         else
         {
-            drawRailLabels(def, state, pal, 0, 0.0f, 0.0f);
+            drawRailLabels(def, state, pal, utils, uCount, 0, 0.0f, 0.0f);
         }
     }
 
@@ -2495,79 +2483,105 @@ namespace ui {
         float capOffset = (kLabRowH - kLabRowCap) * 0.5f;
         float sumScale = scaleForCap(kTypeMeta);
         float sumMaxW = w((hlR - 26.0f) - pilL);
+        enum { kMaxVis = kLabVisibleRows + 4 };
+        u8 rFlags[kMaxVis];
+        const char* rVal[kMaxVis];
         char buf[32];
+        int visN = c.visN > kMaxVis ? kMaxVis : c.visN;
 
-        for (int sub = 0; sub < 2; sub++)
+        for (int r = 0; r < visN; r++)
         {
-            for (int r = 0; r < c.visN; r++)
+            float y = c.rowTop + static_cast<float>(c.visOrd[r]) * kLabRowPitch - c.scrollY;
+            if (passMode == 2 && (y + kLabRowH <= lensTop || y >= lensBot))
             {
-                float y = c.rowTop + static_cast<float>(c.visOrd[r]) * kLabRowPitch - c.scrollY;
-                if (passMode == 2 && (y + kLabRowH <= lensTop || y >= lensBot))
-                {
-                    continue;
-                }
-                int i = c.visIdx[r];
-                const Option& o = p.options[i];
-                bool selected = passMode == 2 ? true : (passMode == 0 && !state.railFocus && i == cur);
-                bool on = active(o) && (!c.diPicking || (!state.railFocus && i == cur));
-                bool grey = false;
-                const char* value = valueText(def, o, buf, sizeof(buf), grey);
-                bool hasVal = value != NULL && value[0] != '\0';
-                bool isHi = hasVal && optionHighlighted(def, c.pageId, o);
+                rFlags[r] = 0x80u;
+                rVal[r] = NULL;
+                continue;
+            }
+            int i = c.visIdx[r];
+            const Option& o = p.options[i];
+            bool selected = passMode == 2 ? true : (passMode == 0 && !state.railFocus && i == cur);
+            bool on = active(o) && (!c.diPicking || (!state.railFocus && i == cur));
+            bool grey = false;
+            const char* value = valueText(def, o, buf, sizeof(buf), grey);
+            bool hasVal = value != NULL && value[0] != '\0';
+            bool isHi = hasVal && optionHighlighted(def, c.pageId, o);
+            rFlags[r] = static_cast<u8>((selected ? 1u : 0u) | (on ? 2u : 0u) | (hasVal ? 4u : 0u)
+                                        | (isHi ? 8u : 0u) | (grey ? 16u : 0u));
+            rVal[r] = (value == buf) ? NULL : value;
 
-                if (sub == 0)
+            if (hasVal)
+            {
+                drawValuePill(pilL, pilR, y, kLabRowH, isHi, on, selected);
+                if (selected && hasValue(o) && on)
                 {
-                    if (hasVal)
-                    {
-                        drawValuePill(pilL, pilR, y, kLabRowH, isHi, on, selected);
-                        if (selected && hasValue(o) && on)
-                        {
-                            bool nudged = (i == cur && c.nudgeOff != 0.0f);
-                            gfx::Rgba arrCol = nudged ? kLabWhiteText : (isHi ? kLabFocusGold : kLabGoldInk);
-                            drawValueArrows(pilL, pilR, y, kLabRowH, scaleAlpha(arrCol, c.paneAlpha));
-                        }
-                    }
-                    else if (o.kind == kKindMenu)
-                    {
-                        gfx::Rgba chevCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                                     : (on ? pal.mutedText : kTextDisabled);
-                        drawSubmenuChevron(hlR - 10.0f, y, scaleAlpha(chevCol, c.paneAlpha));
-                    }
-                    continue;
+                    bool nudged = (i == cur && c.nudgeOff != 0.0f);
+                    gfx::Rgba arrCol = nudged ? kLabWhiteText : (isHi ? kLabFocusGold : kLabGoldInk);
+                    drawValueArrows(pilL, pilR, y, kLabRowH, scaleAlpha(arrCol, c.paneAlpha));
                 }
+            }
+            else if (o.kind == kKindMenu)
+            {
+                gfx::Rgba chevCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
+                                             : (on ? pal.mutedText : kTextDisabled);
+                drawSubmenuChevron(hlR - 10.0f, y, scaleAlpha(chevCol, c.paneAlpha));
+            }
+        }
 
-                float ty = textYForCap(y + capOffset, c.scale);
-                gfx::Rgba nameCol = scaleAlpha(selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                                        : (on ? kText : kTextDisabled),
-                                               c.paneAlpha);
-                fitText(g.nameX + c.sxOff, ty, o.name, nameCol, c.scale, g.nameMaxW, false);
-                if (hasVal)
+        for (int r = 0; r < visN; r++)
+        {
+            u8 rf = rFlags[r];
+            if ((rf & 0x80u) != 0)
+            {
+                continue;
+            }
+            float y = c.rowTop + static_cast<float>(c.visOrd[r]) * kLabRowPitch - c.scrollY;
+            int i = c.visIdx[r];
+            const Option& o = p.options[i];
+            bool selected = (rf & 1u) != 0;
+            bool on = (rf & 2u) != 0;
+            bool hasVal = (rf & 4u) != 0;
+            bool isHi = (rf & 8u) != 0;
+            bool grey = (rf & 16u) != 0;
+
+            float ty = textYForCap(y + capOffset, c.scale);
+            gfx::Rgba nameCol = scaleAlpha(selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
+                                                    : (on ? kText : kTextDisabled),
+                                           c.paneAlpha);
+            fitText(g.nameX + c.sxOff, ty, o.name, nameCol, c.scale, g.nameMaxW, false);
+            if (hasVal)
+            {
+                const char* value = rVal[r];
+                if (value == NULL)
                 {
-                    u8 osdDr = 0, osdSc = 0;
-                    int osdBit = -1;
-                    bool isAuto = isOsdToggleOption(def, o, osdBit) && scopedOsdMode(osdDr, osdSc)
-                                  && osdDisplayState(main::settings(), osdDr, osdSc, osdBit) == kOsdDispAuto;
-                    gfx::Rgba valCol =
-                        (on && !grey)
-                            ? (isAuto ? (selected ? kLabGoldInk : pal.accentTop)
-                                      : ((selected && !isHi) ? kLabGoldInk : kLabWhiteText))
-                            : kTextDisabled;
-                    float valX = g.valCenter + c.sxOff + ((selected && i == cur) ? c.nudgeOff : 0.0f);
-                    fitText(valX, ty, value, scaleAlpha(valCol, c.paneAlpha), c.scale, g.valMaxW - 14.0f, true);
+                    bool dummyGrey = false;
+                    value = valueText(def, o, buf, sizeof(buf), dummyGrey);
                 }
-                else if (o.kind == kKindMenu)
+                u8 osdDr = 0, osdSc = 0;
+                int osdBit = -1;
+                bool isAuto = isOsdToggleOption(def, o, osdBit) && scopedOsdMode(osdDr, osdSc)
+                              && osdDisplayState(main::settings(), osdDr, osdSc, osdBit) == kOsdDispAuto;
+                gfx::Rgba valCol =
+                    (on && !grey)
+                        ? (isAuto ? (selected ? kLabGoldInk : pal.accentTop)
+                                  : ((selected && !isHi) ? kLabGoldInk : kLabWhiteText))
+                        : kTextDisabled;
+                float valX = g.valCenter + c.sxOff + ((selected && i == cur) ? c.nudgeOff : 0.0f);
+                fitText(valX, ty, value, scaleAlpha(valCol, c.paneAlpha), c.scale, g.valMaxW - 14.0f, true);
+            }
+            else if (o.kind == kKindMenu)
+            {
+                const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
+                if (sum != NULL && sum[0] != '\0')
                 {
-                    const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
-                    if (sum != NULL && sum[0] != '\0')
-                    {
-                        bool hasOv = pageHasOverride(def, o.max);
-                        float textW = gfx::textWidth(sum, sumScale);
-                        if (textW > sumMaxW) textW = sumMaxW;
-                        gfx::Rgba sumCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                                    : (on ? (hasOv ? pal.accentTop : pal.mutedText) : kTextDisabled);
-                        drawFitText(cx(hlR - 25.0f) - textW, textYForCap(y + (kLabRowH - kTypeMeta) * 0.5f, sumScale),
-                                    sum, scaleAlpha(sumCol, c.paneAlpha), sumScale, sumMaxW);
-                    }
+                    bool hasOv = pageHasOverride(def, o.max);
+                    float rawW = gfx::textWidth(sum, sumScale);
+                    float sx = (rawW > sumMaxW && rawW > 0.0f) ? (sumScale * sumMaxW / rawW) : sumScale;
+                    float textW = rawW > sumMaxW ? sumMaxW : rawW;
+                    gfx::Rgba sumCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
+                                                : (on ? (hasOv ? pal.accentTop : pal.mutedText) : kTextDisabled);
+                    gfx::text(cx(hlR - 25.0f) - textW, textYForCap(y + (kLabRowH - kTypeMeta) * 0.5f, sumScale),
+                              sum, scaleAlpha(sumCol, c.paneAlpha), sx, sumScale);
                 }
             }
         }
@@ -2678,12 +2692,16 @@ namespace ui {
         }
 
         const MenuPalette& pal = activePalette();
+        RailUtilSlot railUtils[kMaxRailUtils];
+        int railUtilCnt = railMode ? collectRailUtils(def, railUtils) : 0;
+        bool utilFocused = railMode && state.railFocus && state.railCursor >= def.categoryCount
+                           && state.railCursor < def.categoryCount + railUtilCnt;
 
         // 1. Outer frame + layout chrome.
         drawFrameBorder(kLabLeft, kLabRight, kLabTop, kLabBottom, kLabBorder, kLabBorderColor);
         if (railMode)
         {
-            drawRailChrome(def, state, pal);
+            drawRailChrome(def, state, pal, railUtils, railUtilCnt, utilFocused);
         }
         else if (tabsMode)
         {
@@ -2697,7 +2715,6 @@ namespace ui {
 #endif
 
         // 2. Option rows (or clean utility action summary card when a left-rail utility is highlighted).
-        bool utilFocused = railUtilityFocused(def, state);
         bool diPicking = diPickerActiveFor(pageId, state);
         if (utilFocused)
         {
@@ -2705,14 +2722,14 @@ namespace ui {
             s_anim.lastDepth = state.depth;
             // Flat right-pane action prompt (no nested bordered card, no repeated title/description).
             int u = state.railCursor - def.categoryCount;
-            bool isCred = (u == def.utilityCount);
-            bool confirming = !isCred && def.utilities[u].label != NULL && def.utilities[u].label[0] != '\0';
+            const RailUtilSlot& us = railUtils[u];
+            bool confirming = !us.isCredits && us.label != NULL && us.label[0] != '\0';
             const CtrlSpec& cs = ctrlSpec(state.controllerType);
             float paneCenter = (kRailPaneLeft + kLabInnerRight) * 0.5f;
             float midY = (kRailBodyTop + kLabDescTop) * 0.5f;
             gfx::Rgba ruleCol = confirming ? kLabFocusGold : pal.divider;
             fillBox(paneCenter - 48.0f, midY - 26.0f, 96.0f, kFibHair, ruleCol);
-            const char* prompt = confirming ? "Confirm Reset" : (isCred ? "Credits" : def.utilities[u].name);
+            const char* prompt = confirming ? "Confirm Reset" : us.name;
             float approxW = gw(18.0f + kFibTight) + gfx::textWidth(prompt, scaleForCap(kTypeMeta));
             drawFooterBadge(cx(paneCenter) - approxW * 0.5f, midY, 18.0f, cs.txtA, prompt, kBtnA,
                             kBadgeRound | kBadgeTightGap, confirming ? kLabFocusGold : kText);
@@ -2813,7 +2830,7 @@ namespace ui {
         }
 
         // 5. Shared 1-line description strip, unified vector button footer, and bottom inner shadow.
-        drawDescStrip(def, state, pageId, cur, p, pal);
+        drawDescStrip(def, state, pageId, cur, p, pal, railUtils, railUtilCnt);
         drawFooterStrip(def, state, pageId, p, cur, pal);
         float iw = kLabInnerRight - kLabInnerLeft;
         fillBox(kLabInnerLeft, kLabInnerBottom - 2.0f, iw, 2.0f, pal.bevelDark);

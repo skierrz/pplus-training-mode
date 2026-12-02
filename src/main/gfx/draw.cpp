@@ -221,14 +221,23 @@ namespace gfx {
         prepare();
         GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, 26);
         vertex(x, y, color);
-        for (int i = 0; i <= 24; i++)
+        for (int k = 0; k < 6; k++)
         {
-            int q = (i / 6) & 3;
-            int k = i % 6;
-            float cxv = (q == 0) ? kCos7[k] : (q == 1 ? -kCos7[6 - k] : (q == 2 ? -kCos7[k] : kCos7[6 - k]));
-            float syv = (q == 0) ? kCos7[6 - k] : (q == 1 ? kCos7[k] : (q == 2 ? -kCos7[6 - k] : -kCos7[k]));
-            vertex(x + cxv * rx, y + syv * ry, color);
+            vertex(x + kCos7[k] * rx, y + kCos7[6 - k] * ry, color);
         }
+        for (int k = 0; k < 6; k++)
+        {
+            vertex(x - kCos7[6 - k] * rx, y + kCos7[k] * ry, color);
+        }
+        for (int k = 0; k < 6; k++)
+        {
+            vertex(x - kCos7[k] * rx, y - kCos7[6 - k] * ry, color);
+        }
+        for (int k = 0; k < 6; k++)
+        {
+            vertex(x + kCos7[6 - k] * rx, y - kCos7[k] * ry, color);
+        }
+        vertex(x + rx, y, color);
     }
 
     static inline int roundNonNegPx(float v)
