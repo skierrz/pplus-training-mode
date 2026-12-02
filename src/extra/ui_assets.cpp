@@ -21,6 +21,7 @@
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/ui_icons.h"
@@ -129,7 +130,12 @@ namespace extra {
         // Opens the permanent MEM2 StockFaceTex.brres view.
         bool openStockBrres(BrresView& out)
         {
-            const u8* req = *reinterpret_cast<const u8* const*>(kStockHandleAddr);
+            u32 handleAddr = game::code_probe::resolve50ccStockHandle();
+            if (handleAddr == 0u)
+            {
+                return false;
+            }
+            const u8* req = *reinterpret_cast<const u8* const*>(handleAddr);
             if (!game::isRam(req))
             {
                 return false;

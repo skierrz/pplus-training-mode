@@ -92,6 +92,7 @@ MOD_SOURCES = [
     "menu/bests_file.cpp",
     "menu/osd_quick.cpp",
     "menu/session.cpp",
+    "shared/game/code_probe.cpp",
     "shared/per_char_bests.cpp",
     "stub/hook.cpp",
     "stub/inline_stub.cpp",

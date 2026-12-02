@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -22,6 +23,10 @@ namespace game {
     // block [0x804E0040, 0x804E1000) so custom builds with shifted headers still work.
     inline bool codeMenuLoaded()
     {
+        if (!code_probe::hasCodeMenu())
+        {
+            return false;
+        }
         u32 root = wordAt(reinterpret_cast<const void*>(kCodeMenuBase), kCodeMenuRootOffset);
         return (root & 3u) == 0u && root >= addrs::pplus::kCodeMenuRootMin && root < addrs::pplus::kCodeMenuRootMax;
     }

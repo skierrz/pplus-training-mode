@@ -20,6 +20,7 @@
 #include "main/storage/format.h"
 #include "main/storage/notice.h"
 #include "main/ui/lab_menu.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
@@ -60,10 +61,6 @@ namespace storage {
         kPorts = 4
     };
     static const u32 kRecordingAreas = (1u << kAreaRecording) | (1u << kAreaCpu) | (1u << kAreaCpuTables);
-    // Project+'s matched alternate-stage button word (StageFiles.asm:761-763
-    // copies the matched ASL entry from 0x800B9EA2 into 0x8053EFBA at stage
-    // load and zeroes 0x800B9EA2).
-    static const volatile u16* const kAltStageButtons = reinterpret_cast<const volatile u16*>(addrs::pplus::kMatchedAltStage);
 
     enum Phase { kIdle, kExportFolder, kExportWrite, kImportWait, kImportRead };
     // Rendered frames an import has waited for its two buffers (the game
@@ -310,7 +307,8 @@ namespace storage {
         found = selectOf(cpu[kPlayerKind], cpu[kPlayerState], info->cpuIcon, info->cpuSelect) && found;
         info->hasSelect = found ? 1 : 0;
         info->stage = stage;
-        info->altStage = *kAltStageButtons;
+        u32 altAddr = game::code_probe::resolveMatchedAltStage();
+        info->altStage = altAddr != 0u ? *reinterpret_cast<const volatile u16*>(altAddr) : 0u;
         info->hazardOff = (mode[kModeHazardFlags] & kModeHazardOffBit) != 0 ? 1 : 0;
         info->year = static_cast<u16>(t.year);
         info->month = static_cast<u8>(t.month + 1);
