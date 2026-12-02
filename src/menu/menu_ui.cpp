@@ -133,27 +133,93 @@ namespace menu {
         gfx::ScissorState listSc;
         bool listClipped = false;
         bool listVisible = true;
-        if (scrolling || d.sxOff != 0.0f || d.slide43 != 0.0f || d.openTick > 0)
+        float clipL = cx(g.clipLeft43);
+        float clipT = g.clipTopBase + d.dy;
+        float clipR = cx(g.clipRight43);
+        float clipB = g.clipBotBase + d.dy;
+        if (scrolling || d.count > g.visibleRows || d.sxOff != 0.0f || d.slide43 != 0.0f || d.openTick > 0)
         {
-            listClipped = gfx::pushScissor(cx(g.clipLeft43), g.clipTopBase + d.dy, cx(g.clipRight43),
-                                           g.clipBotBase + d.dy, listSc);
+            listClipped = gfx::pushScissor(clipL, clipT, clipR, clipB, listSc);
             listVisible = listClipped;
         }
         if (listVisible && d.count > 0)
         {
-            setBarAlpha(d.paneAlpha);
-            for (int idx = drawStart; idx < drawEnd; idx++)
-            {
-                float rx43 = rowOff43[idx - drawStart];
-                float y = rowTop + static_cast<float>(idx) * g.rowPitch - drawScrollY;
-                drawSlantBar(hlL + rx43, hlR + rx43, y, g.rowH, false, kLabRowSlateTop, kLabRowSlateBot,
-                             kLabRowSlateEdge);
-            }
+            const float lastRowTop = rowTop + static_cast<float>(g.visibleRows - 1) * g.rowPitch;
             bool lensPass = hasBar && (barGliding || scrolling);
-            if (lensPass)
+            // During active scrolling, split unselected slate bars + Pass-1 labels into
+            // strict sub-bands above and below [barY, barY + rowH] so 24-degree slanted
+            // slate corners can never protrude horizontally outside the stationary gold bar.
+            if (hasBar && scrolling)
             {
-                drawRows(drawStart, drawEnd, drawScrollY, rowOffPx, 1, 0.0f, 0.0f, ctx);
+                for (int band = 0; band < 2; band++)
+                {
+                    float bTop = (band == 0) ? clipT : (barY + g.rowH);
+                    float bBot = (band == 0) ? barY : clipB;
+                    if (bBot <= bTop + 0.5f)
+                    {
+                        continue;
+                    }
+                    gfx::ScissorState bandSc;
+                    if (!gfx::pushScissor(clipL, bTop, clipR, bBot, bandSc))
+                    {
+                        continue;
+                    }
+                    for (int idx = drawStart; idx < drawEnd; idx++)
+                    {
+                        float y = rowTop + static_cast<float>(idx) * g.rowPitch - drawScrollY;
+                        if (y + g.rowH <= bTop || y >= bBot)
+                        {
+                            continue;
+                        }
+                        float over = (y < rowTop) ? (rowTop - y) : (y > lastRowTop ? (y - lastRowTop) : 0.0f);
+                        float edgeA = 1.0f;
+                        if (over > 0.0f)
+                        {
+                            float t = 1.0f - over / g.rowPitch;
+                            edgeA = t > 0.0f ? (t * t) : 0.0f;
+                        }
+                        if (edgeA <= 0.01f)
+                        {
+                            continue;
+                        }
+                        setBarAlpha(d.paneAlpha * edgeA);
+                        float rx43 = rowOff43[idx - drawStart];
+                        drawSlantBar(hlL + rx43, hlR + rx43, y, g.rowH, false, kLabRowSlateTop, kLabRowSlateBot,
+                                     kLabRowSlateEdge);
+                    }
+                    setBarAlpha(d.paneAlpha);
+                    drawRows(drawStart, drawEnd, drawScrollY, rowOffPx, 1, 0.0f, 0.0f, ctx);
+                    gfx::popScissor(bandSc);
+                }
             }
+            else
+            {
+                for (int idx = drawStart; idx < drawEnd; idx++)
+                {
+                    float y = rowTop + static_cast<float>(idx) * g.rowPitch - drawScrollY;
+                    float over = (y < rowTop) ? (rowTop - y) : (y > lastRowTop ? (y - lastRowTop) : 0.0f);
+                    float edgeA = 1.0f;
+                    if (over > 0.0f)
+                    {
+                        float t = 1.0f - over / g.rowPitch;
+                        edgeA = t > 0.0f ? (t * t) : 0.0f;
+                    }
+                    if (edgeA <= 0.01f)
+                    {
+                        continue;
+                    }
+                    setBarAlpha(d.paneAlpha * edgeA);
+                    float rx43 = rowOff43[idx - drawStart];
+                    drawSlantBar(hlL + rx43, hlR + rx43, y, g.rowH, false, kLabRowSlateTop, kLabRowSlateBot,
+                                 kLabRowSlateEdge);
+                }
+                setBarAlpha(d.paneAlpha);
+                if (lensPass)
+                {
+                    drawRows(drawStart, drawEnd, drawScrollY, rowOffPx, 1, 0.0f, 0.0f, ctx);
+                }
+            }
+            setBarAlpha(d.paneAlpha);
             if (hasBar)
             {
                 float barOff43 = (barGliding || scrolling) ? d.slide43 : selOff43;
