@@ -26,13 +26,15 @@ namespace record {
     static const float kNumberCap = 10.5f;
     static const float kNumberMaxW = 42.0f;
 
-    // Sleek smoked dark-slate seekbar palette (matches live HUD translucency).
-    static const gfx::Rgba kBar = 0x0B1018C4;
-    static const gfx::Rgba kTrack = 0x263244D8;
-    static const gfx::Rgba kRecFill = 0xE8444CFF;
-    static const gfx::Rgba kPlayFill = 0x38BDF8C8;
+    // Sleek smoked dark-slate seekbar palette (lifted future-track contrast over busy stages).
+    static const gfx::Rgba kBar = 0x090E16DC;
+    static const gfx::Rgba kTrack = 0x526680EC;
+    static const gfx::Rgba kRecFill = 0xEE3E48FF;
+    static const gfx::Rgba kRecDot = 0xF43B46FF;
+    static const gfx::Rgba kRecDotRing = 0x05080DE4;
+    static const gfx::Rgba kPlayFill = 0x44C4F8DC;
     static const gfx::Rgba kKnob = 0xF4F8FCFF;
-    static const gfx::Rgba kShadow = 0x000000D0;
+    static const gfx::Rgba kShadow = 0x000000D4;
     static const gfx::Rgba kWhite = 0xF1F5F9FF;
     static const gfx::Rgba kWarn = 0xFACC15FF; // >= 80% capacity
     static const gfx::Rgba kFull = 0xFF948AFF; // full
@@ -104,10 +106,32 @@ namespace record {
             }
             gfx::Rgba color = frame >= kMaxFrames ? kFull : (frame * 5 >= kMaxFrames * 4 ? kWarn : kWhite);
             sprintf(left, "%d", frame);
-            number(kLeftNumberX, left, info.mode == kHudRecord ? color : kWhite);
-            const char* tag = info.mode == kHudArmed ? "Armed" : (info.mode == kHudRecord ? "REC" : "Ctrl");
-            gfx::Rgba tagColor = info.mode == kHudArmed ? kWarn : (info.mode == kHudRecord ? kFull : kWhite);
-            number(kRightNumberX, tag, tagColor);
+            if (info.mode == kHudRecord)
+            {
+                // Unmistakable left-side red dot + REC cue; live frame counter on right.
+                float recCap = 9.5f;
+                float recScale = scaleForCap(recCap);
+                float recW = boldWidth("REC", recScale);
+                float dotR = 3.2f;
+                float dotSpan = w(dotR * 2.0f + 4.0f);
+                float totalW = dotSpan + recW;
+                float clusterX = cx(206.0f) - totalW * 0.5f;
+                float dotCx = clusterX + w(dotR);
+                gfx::fillEllipse(dotCx, kBarCentreY, w(dotR + 1.0f), dotR + 1.0f, kRecDotRing);
+                gfx::fillEllipse(dotCx, kBarCentreY, w(dotR), dotR, kRecDot);
+                float recX = clusterX + dotSpan;
+                float recY = textYForCap(kBarCentreY - recCap * 0.5f, recScale);
+                boldText(recX + gfx::xScale(), recY + 1.0f, "REC", kShadow, recScale, recScale);
+                boldText(recX, recY, "REC", kFull, recScale, recScale);
+                number(kRightNumberX, left, color);
+            }
+            else
+            {
+                number(kLeftNumberX, left, kWhite);
+                const char* tag = info.mode == kHudArmed ? "Armed" : "Ctrl";
+                gfx::Rgba tagColor = info.mode == kHudArmed ? kWarn : kWhite;
+                number(kRightNumberX, tag, tagColor);
+            }
         }
         else
         {
