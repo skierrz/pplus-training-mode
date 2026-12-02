@@ -331,6 +331,10 @@ namespace extra {
         bool wdEnteredSquat = false;
         if (wantWd && !abortState)
         {
+            if (st.wdPhase >= 2 && in.frame < st.wdAirStartFrame)
+            {
+                st.wdPhase = 0;
+            }
             for (int k = 0; k < n; k++)
             {
                 const TimingStatusEv& e = in.events[k];
@@ -348,10 +352,25 @@ namespace extra {
                     st.wdPhase = 2;
                     st.wdAirStartFrame = in.frame;
                 }
-                else if (e.status == game::kStatusEscapeAir && st.wdPhase == 2 && (in.frame - st.wdAirStartFrame) <= 12)
+                else if (e.status == game::kStatusEscapeAir && st.wdPhase == 2)
                 {
-                    st.wdPhase = 3;
-                    st.wdDelay = static_cast<s16>(in.frame - st.wdAirStartFrame + 1);
+                    if (in.frame < st.wdAirStartFrame)
+                    {
+                        st.wdPhase = 0;
+                    }
+                    else
+                    {
+                        u32 airDelta = static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame);
+                        if (airDelta <= 12u)
+                        {
+                            st.wdPhase = 3;
+                            st.wdDelay = static_cast<s16>(airDelta + 1u);
+                        }
+                        else
+                        {
+                            st.wdPhase = 0;
+                        }
+                    }
                 }
                 else if (e.status == game::kStatusLandingFallSpecial && e.prev == game::kStatusEscapeAir && st.wdPhase == 3)
                 {
@@ -417,7 +436,9 @@ namespace extra {
             }
             else if (st.wdPhase == 2)
             {
-                if ((in.status != game::kStatusJump && in.status != game::kStatusFall) || (in.frame - st.wdAirStartFrame) > 10)
+                if ((in.status != game::kStatusJump && in.status != game::kStatusFall)
+                    || in.frame < st.wdAirStartFrame
+                    || (static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame)) > 10u)
                 {
                     st.wdPhase = 0;
                 }
@@ -513,7 +534,10 @@ namespace extra {
             }
             else
             {
-                int airElapsed = static_cast<int>(in.frame - st.wdAirStartFrame + 1);
+                u32 airDelta = in.frame >= st.wdAirStartFrame
+                                   ? (static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame))
+                                   : 0u;
+                int airElapsed = airDelta > 12u ? 13 : static_cast<int>(airDelta + 1u);
                 float t = clampf(i2f(airElapsed) / 6.0f, 0.0f, 1.0f);
                 v.ratio = clampf(0.62f + t * 0.38f, 0.0f, 1.0f);
                 v.fillColor = airElapsed <= 2 ? kTmColGreen : (airElapsed <= 4 ? kTmColGold : kTmColRed);
