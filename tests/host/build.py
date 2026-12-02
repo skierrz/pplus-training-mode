@@ -373,6 +373,11 @@ def main(argv):
         chk = subprocess.run([sys.executable, ppc_test], cwd=ROOT)
         if chk.returncode != 0:
             return chk.returncode
+    cli_test = os.path.join(HERE, "test_tm_cli.py")
+    if os.path.isfile(cli_test):
+        chk = subprocess.run([sys.executable, cli_test], cwd=ROOT)
+        if chk.returncode != 0:
+            return chk.returncode
     guardrails = os.path.join(HERE, "check_guardrails.py")
     if os.path.isfile(guardrails):
         chk = subprocess.run([sys.executable, guardrails], cwd=ROOT)
