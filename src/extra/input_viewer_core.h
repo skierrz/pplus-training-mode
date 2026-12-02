@@ -153,14 +153,31 @@ namespace extra {
         return pressed ? kViewerColorPressed : kViewerColorIdle;
     }
 
-    inline float viewerTriggerFill(u8 analog, bool digitalPressed)
+    inline float viewerTriggerFill(u8 analog, bool digitalPressed, u8 controllerType = kViewerGcc)
     {
         if (digitalPressed)
         {
             return 1.0f;
         }
-        float v = static_cast<float>(analog) * (1.0f / 150.0f);
+        float invMax = (controllerType == kViewerClassic) ? (1.0f / 190.0f) : (1.0f / 150.0f);
+        float v = static_cast<float>(analog) * invMax;
         return v > 1.0f ? 1.0f : (v < 0.0f ? 0.0f : v);
+    }
+
+    // Scales raw hardware trigger (0..150 GCC, 0..190 Classic) onto the canonical
+    // GCC 0..150 viewer range matching P+ ButtonPresses.asm (45/150 == 57/190 == 0.30).
+    inline u8 viewerNormalizeAnalogToGcc(u8 rawTrig, u8 controllerType)
+    {
+        if (controllerType == kViewerClassic)
+        {
+            u32 v = rawTrig > 190u ? 190u : static_cast<u32>(rawTrig);
+            return static_cast<u8>((v * 150u + 95u) / 190u);
+        }
+        if (controllerType == kViewerGcc)
+        {
+            return rawTrig > 150u ? 150u : rawTrig;
+        }
+        return 0u;
     }
 
     inline float viewerSqrt(float v)
@@ -284,15 +301,17 @@ namespace extra {
 
     // Maps post-remapping fighter controller action bits (ipPadButton::Mask) and
     // shield analog pressure (`lr` in 0..1) onto the canonical vanilla GameCube
-    // silhouette. When `rawHint` is a live GameCube pad, smooth physical sticks
-    // and X/Y, L/R, and Shield-Grab tiebreaks are preserved without leaking
-    // remapped buttons; non-GCC pads drive sticks from the engine's stick floats.
+    // silhouette. When `rawHint` is a live GameCube or Classic pad, smooth
+    // physical sticks and X/Y, L/R, and Shield-Grab tiebreaks are preserved
+    // without leaking remapped buttons; non-dual-stick pads drive sticks from
+    // the engine's stick floats.
     inline void viewerActionInputToPad(u32 actButtons, float lr, float stickX, float stickY, float subX, float subY,
                                        const display::ViewerPad* rawHint, display::ViewerPad& out)
     {
         out.buttons = 0;
-        bool rawGcc = (rawHint != NULL && rawHint->controllerType == kViewerGcc);
-        if (rawGcc)
+        bool rawAnalogPad = (rawHint != NULL
+                             && (rawHint->controllerType == kViewerGcc || rawHint->controllerType == kViewerClassic));
+        if (rawAnalogPad)
         {
             out.sx = rawHint->sx;
             out.sy = rawHint->sy;
@@ -311,7 +330,8 @@ namespace extra {
         out.controllerType = kViewerGcc;
         out.connected = 1;
 
-        u32 rawBtn = rawGcc ? rawHint->buttons : 0u;
+        u32 rawBtn = rawAnalogPad ? rawHint->buttons : 0u;
+        u8 rawType = rawAnalogPad ? rawHint->controllerType : static_cast<u8>(kViewerGcc);
         // Pure C-Stick flick/hold with zero physical buttons pressed: keep the
         // yellow C-Stick movement clean without falsely lighting A/B/Y/L from
         // Brawl's synthetic C-Stick action bits.
@@ -322,16 +342,19 @@ namespace extra {
 
         bool atk = (actButtons & 0x0001u) != 0u;
         bool grd = (actButtons & 0x0008u) != 0u;
-        bool rawDigL = rawGcc && (rawBtn & game::kPadL) != 0u;
-        bool rawDigR = rawGcc && (rawBtn & game::kPadR) != 0u;
-        bool rawAnaL = rawGcc && rawHint->lTrig > 20u;
-        bool rawAnaR = rawGcc && rawHint->rTrig > 20u;
+        bool rawDigL = rawAnalogPad && (rawBtn & game::kPadL) != 0u;
+        bool rawDigR = rawAnalogPad && (rawBtn & game::kPadR) != 0u;
+        u8 trigMin = rawType == kViewerClassic ? 57u : 45u;
+        bool rawAnaL = rawAnalogPad && lr > 0.02f && rawHint->lTrig >= trigMin;
+        bool rawAnaR = rawAnalogPad && lr > 0.02f && rawHint->rTrig >= trigMin;
+        u8 normL = rawAnalogPad ? viewerNormalizeAnalogToGcc(rawHint->lTrig, rawType) : 0u;
+        u8 normR = rawAnalogPad ? viewerNormalizeAnalogToGcc(rawHint->rTrig, rawType) : 0u;
         bool rawAnyL = rawDigL || rawAnaL;
         bool rawAnyR = rawDigR || rawAnaR;
 
         if (atk && grd)
         {
-            if (rawGcc && (rawBtn & game::kPadZ) != 0u)
+            if (rawAnalogPad && (rawBtn & (game::kPadZ | game::kPadClassicZL | game::kPadClassicZR)) != 0u)
             {
                 out.buttons |= game::kPadZ;
                 if ((rawBtn & game::kPadA) != 0u)
@@ -349,7 +372,7 @@ namespace extra {
                     out.rTrig = 150;
                 }
             }
-            else if (rawGcc && (rawAnyL || rawAnyR) && (rawBtn & game::kPadA) != 0u)
+            else if (rawAnalogPad && (rawAnyL || rawAnyR) && (rawBtn & game::kPadA) != 0u)
             {
                 out.buttons |= game::kPadA;
                 if (rawDigL)
@@ -394,16 +417,16 @@ namespace extra {
                     // Soft analog light-shield: preserve smooth analog bar without digital click.
                     if (rawAnaL)
                     {
-                        out.lTrig = rawHint->lTrig > 150u ? 150u : rawHint->lTrig;
+                        out.lTrig = normL;
                     }
                     if (rawAnaR)
                     {
-                        out.rTrig = rawHint->rTrig > 150u ? 150u : rawHint->rTrig;
+                        out.rTrig = normR;
                     }
                 }
                 else
                 {
-                    // Digital shield via remapped face button or non-GCC pad -> canonical L click.
+                    // Digital shield via remapped face button or non-analog pad -> canonical L click.
                     out.buttons |= game::kPadL;
                     out.lTrig = 150;
                 }
@@ -420,21 +443,13 @@ namespace extra {
             u8 v = static_cast<u8>(lv);
             if (rawAnaL || rawAnaR)
             {
-                if (rawAnaL)
+                if (rawAnaL && out.lTrig < normL)
                 {
-                    u8 rl = rawHint->lTrig > 150u ? 150u : rawHint->lTrig;
-                    if (out.lTrig < rl)
-                    {
-                        out.lTrig = rl;
-                    }
+                    out.lTrig = normL;
                 }
-                if (rawAnaR)
+                if (rawAnaR && out.rTrig < normR)
                 {
-                    u8 rr = rawHint->rTrig > 150u ? 150u : rawHint->rTrig;
-                    if (out.rTrig < rr)
-                    {
-                        out.rTrig = rr;
-                    }
+                    out.rTrig = normR;
                 }
             }
             else if (out.lTrig < v)
@@ -449,8 +464,8 @@ namespace extra {
         }
         if ((actButtons & 0x0004u) != 0u)
         {
-            bool rawX = rawGcc && (rawBtn & game::kPadX) != 0u;
-            bool rawY = rawGcc && (rawBtn & game::kPadY) != 0u;
+            bool rawX = rawAnalogPad && (rawBtn & game::kPadX) != 0u;
+            bool rawY = rawAnalogPad && (rawBtn & game::kPadY) != 0u;
             if (rawX && rawY)
             {
                 out.buttons |= (game::kPadX | game::kPadY);

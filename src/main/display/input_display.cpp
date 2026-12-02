@@ -1,6 +1,9 @@
 #include "main/display/input_display.h"
 
 #include <gf/gf_pad_status.h>
+#include <string.h>
+
+#include "main/game/pad_inmatch.h"
 
 namespace tm {
 namespace display {
@@ -20,6 +23,12 @@ namespace display {
         {
             const gfPadStatus& p = pads[i];
             Raw& r = s_pads[i];
+            if (!game::padConnectedInMatch(i, p))
+            {
+                memset(&r, 0, sizeof(r));
+                r.type = static_cast<u8>(i < 4 ? game::kPadTypeGcc : game::kPadTypeWiimote);
+                continue;
+            }
             r.buttons = p.m_buttonsCurrentFrame.bits;
             r.sx = p.m_stickX;
             r.sy = p.m_stickY;
@@ -28,7 +37,7 @@ namespace display {
             r.lTrig = static_cast<u8>(p.m_lTriggerAnalog);
             r.rTrig = static_cast<u8>(p.m_rTriggerAnalog);
             r.type = static_cast<u8>(p.m_controllerType);
-            r.connected = (p.m_error == gfPadError::NONE) ? 1 : 0;
+            r.connected = 1;
         }
     }
 
