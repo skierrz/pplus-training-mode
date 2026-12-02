@@ -25,10 +25,12 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <st/st_utility.h>
 
+#include "main/cpu/shield_timing_logic.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
 #include "main/game/status_ids.h"
+#include "main/game/tracker.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 
@@ -686,6 +688,7 @@ namespace cpu {
         const float kFallbackShieldR = 12.0f;
         // P+'s powershield reflect bubble is 0.76x the shield radius (Reflect.asm:53-59).
         const float kReflectScale = 0.76f;
+        ProjectileMotionCache s_projCache;
 
         typedef const void* (*ShapeOfFn)(const void* collision, int id, u32 group);
         typedef int (*ArraySizeFn)(const void* array);
@@ -1075,8 +1078,11 @@ namespace cpu {
                 return false;
             }
             const void* atkColl = reinterpret_cast<const void*>(reinterpret_cast<u32>(attack) + kAttackCollision);
+            u32 taskId = game::wordAt(atkColl, kCollTaskId);
             bool haveSpeed = false;
             float objVx = 0.0f, objVy = 0.0f;
+            bool haveProjPred = false;
+            float projVx = 0.0f, projVy = 0.0f;
 
             for (int id = 0; id < count && id < kMaxAttackParts; id++)
             {
@@ -1136,9 +1142,21 @@ namespace cpu {
                 if (capsule)
                 {
                     readSpeed(m, useKinetic, haveSpeed, objVx, objVy);
+                    float stepVx = objVx, stepVy = objVy;
+                    if (useKinetic)
+                    {
+                        if (!haveProjPred)
+                        {
+                            predictProjectileVelocity(s_projCache, taskId, game::trackerFrame(), objVx, objVy, projVx,
+                                                      projVy);
+                            haveProjPred = true;
+                        }
+                        stepVx = projVx;
+                        stepVy = projVy;
+                    }
                     if (segThreatens(selfMod, bubble, hurtFallback, nowX, nowY, befX, befY, hitR, r)
-                        || segThreatens(selfMod, bubble, hurtFallback, nowX + objVx, nowY + objVy, befX + objVx,
-                                        befY + objVy, hitR, r))
+                        || segThreatens(selfMod, bubble, hurtFallback, nowX + stepVx, nowY + stepVy, befX + stepVx,
+                                        befY + stepVy, hitR, r))
                     {
                         return true;
                     }
@@ -1149,12 +1167,21 @@ namespace cpu {
                 float vy = nowY - befY;
                 if (useKinetic)
                 {
-                    readSpeed(m, true, haveSpeed, objVx, objVy);
-                    if (objVx * objVx + objVy * objVy > 1e-6f)
+                    if (!haveProjPred)
                     {
-                        vx = objVx;
-                        vy = objVy;
+                        readSpeed(m, true, haveSpeed, objVx, objVy);
+                        float seedVx = objVx, seedVy = objVy;
+                        if (seedVx * seedVx + seedVy * seedVy <= 1e-6f)
+                        {
+                            seedVx = vx;
+                            seedVy = vy;
+                        }
+                        predictProjectileVelocity(s_projCache, taskId, game::trackerFrame(), seedVx, seedVy, projVx,
+                                                  projVy);
+                        haveProjPred = true;
                     }
+                    vx = projVx;
+                    vy = projVy;
                 }
                 if (segThreatens(selfMod, bubble, hurtFallback, nowX, nowY, nowX + vx, nowY + vy, hitR, r))
                 {

@@ -417,10 +417,10 @@ namespace game {
                 emit(kTechActOoHitstun, t, i, f - (w.hsStart != kNoFrame ? w.hsStart : f) + 1, 0, 0, 0, 0.0f);
                 w.hsArmed = false;
             }
-            else if ((s >= kStatusPassive && s <= kStatusPassiveCeil) || s == kStatusDown
+            else if ((s >= kStatusPassive && s <= kStatusStopCeil) || s == kStatusDown
                      || s == kStatusCliffCatchMove || s == kStatusCliffCatch)
             {
-                // A tech, missed-tech knockdown, or ledge grab ends it.
+                // A tech, wall/ceil bonk, missed-tech knockdown, or ledge grab ends it.
                 w.hsArmed = false;
             }
         }
@@ -633,7 +633,11 @@ namespace game {
                 emit(kTechBoostGrab, t, i, f - w.dashAttack + 1, kBoostGrabDone, 0, 0, 0.0f);
                 w.dashAttack = kNoFrame;
             }
-            if (s == kStatusDown && w.pressRefused && f - w.press < kTechWindow)
+            // Missed tech due to lockout: Down (floor), Damage_Fly_Reflect_Lr (wall),
+            // or Damage_Fly_Reflect_U (ceiling). Excludes Stop_Wall (0x65) and
+            // Stop_Ceil (0x66), which are Run/Jump movement bonks.
+            if ((s == kStatusDown || s == kStatusDamageFlyReflectLr || s == kStatusDamageFlyReflectU)
+                && w.pressRefused && f - w.press < kTechWindow)
             {
                 emit(kTechTechLockout, t, i, w.pressLeft, 0, 0, 0, 0.0f);
             }

@@ -13,11 +13,13 @@ namespace tm {
 namespace cpu {
     // True on the exact first frame hitstun hits 0 after hitstun >= 1 (including
     // crouch-cancel / weak-hit skips from >1 straight to 0), EXCEPT while locked
-    // in Landing / LandingLight lag (where canAct() uses Landing_Frame instead).
+    // in Landing / LandingLight lag (where canAct() uses Landing_Frame instead)
+    // or in a tech / wall-ceil bonk animation (Passive..StopCeil, 0x60..0x66).
     inline bool cpuJustOut(bool havePrev, int prevHitstun, int hitstun, int hitlag, bool air, int status)
     {
         const bool landing = !air && (status == game::kStatusLanding || status == game::kStatusLandingLight);
-        return havePrev && prevHitstun >= 1 && hitstun == 0 && hitlag == 0 && !landing;
+        const bool lockedTechOrBonk = status >= game::kStatusPassive && status <= game::kStatusStopCeil;
+        return havePrev && prevHitstun >= 1 && hitstun == 0 && hitlag == 0 && !landing && !lockedTechOrBonk;
     }
 
     inline int resolveRandomTdi(u32 roll)

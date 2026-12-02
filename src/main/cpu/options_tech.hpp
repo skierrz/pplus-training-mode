@@ -66,9 +66,10 @@ namespace cpu {
             }
             if (wall)
             {
-                // Cast from body centre with a small ECB half-width margin.
+                // Cast from body centre with ECB half-width / upward top margin.
                 float padX = vx > 0.0f ? 4.0f : (vx < 0.0f ? -4.0f : 0.0f);
-                if (wallOrCeilBetween(x, y + lift + 4.0f, vx + padX, vy))
+                float padY = wallCeilRayPadY(vy);
+                if (wallOrCeilBetween(x, y + lift + 4.0f, vx + padX, vy + padY))
                 {
                     return i;
                 }
@@ -155,7 +156,7 @@ namespace cpu {
                     {
                         return;
                     }
-                    int lead = opts().techLockout == kLockoutEarliest ? kTechLeadEarly : kTechLead;
+                    int lead = techLeadForLockout(opts().techLockout, kTechLead, kTechLeadEarly);
                     int n = -1;
                     if (slipping)
                     {
