@@ -177,8 +177,7 @@ def run(emu, s, state):
     s.expect("ui", "lab menu: Start closes it", lambda: tap(["START"]), [CLOSE])
     emu.advance(20)
 
-    state["step"] = "the Draft C Rail lab menu with Z in Pause"
-    LT.write_u8(emu, lab, LT.SET_START_OPENS, 0)
+    state["step"] = "the Draft C Rail lab menu over Training's pause"
     nav.pause_training(emu)
     emu.advance(20)
     # Opens on left category rail (Lab highlighted).

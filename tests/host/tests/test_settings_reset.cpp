@@ -95,7 +95,7 @@ namespace {
         // Area 2: Controls
         s.controls.advanceButton = main::kAdvanceY;
         s.controls.advanceDelay = 15;
-        s.controls.startOpensMenu = 0;
+        s.controls.startOpensMenu = main::kDefaultStartOpensMenu;
         s.controls.dpadLeft = 1;
         s.controls.dpadRight = 1;
         s.controls.decrementButton = main::kDecrementZ;

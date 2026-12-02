@@ -1218,22 +1218,12 @@ def run_wii_inmatch(emu, notes, state, taken):
         emu.advance(12)
     notes.append("wii-inmatch: Lab Menu Start mode, Lab FA toggle, and Training pause jump ok (Classic, Nunchuk, Sideways)")
 
-    # 2. Z-in-Pause mode + pause hints on all 3 Wii controller types.
-    state["step"] = "wii-inmatch: switch Menu Open to Z in Pause"
+    # 2. Pause-menu hints & Z/ZL/- reopen on all 3 Wii controller types (entered via + -> ZL).
+    state["step"] = "wii-inmatch: enter Brawl pause via Classic + -> ZL"
     wii_set_extension(emu, "classic", PAD_TYPE_CLASSIC)
-    wii_menu_open(emu, classic, "wii-inmatch: Classic open for Controls")
-    # Lab row 0 -> row 8 (Controls): 8 Downs, then A enters Controls.
-    for _ in range(8):
-        wii_press(emu, classic["down"], frames=9, after=10)
-    wii_press(emu, classic["confirm"], frames=9, after=10)
-    # Controls row 0 -> row 7 (Menu Open): 7 Downs, then Left to switch Start (1) -> Z in Pause (0).
-    for _ in range(7):
-        wii_press(emu, classic["down"], frames=9, after=10)
-    wii_press(emu, classic["left"], frames=9, after=10)
-    wii_menu_close(emu, classic, "wii-inmatch: Classic close after setting Z in Pause")
-    emu.advance(12)
-
-    wii_pause_toggle(emu, classic, True, "wii-inmatch: Classic '+' opens Brawl pause in Z-in-Pause mode")
+    wii_menu_open(emu, classic, "wii-inmatch: Classic open for Brawl pause jump")
+    wii_press(emu, classic["zl"], frames=10, after=16)
+    emu.wait_for("wii-inmatch: Classic jumps to Brawl pause", lambda: nav.training_paused(emu), 240, every=4)
     emu.advance(12)
     for label, ext, ptype, ctrl, pause_open, shot in [
         ("classic", "classic", PAD_TYPE_CLASSIC, classic, classic["zl"], "wii-pause-hint-classic"),
@@ -1249,8 +1239,6 @@ def run_wii_inmatch(emu, notes, state, taken):
         wait_count(emu, f"wii-inmatch: {label} opens Lab Menu in pause",
                    r"\] lab: menu opened by port 5 \(Z in pause\)", n_open + 1, 180)
         n_close = count(emu, r"\] lab: menu closed(?! with)")
-        # Draft C back chain: Controls -> Lab -> Rail -> Close (up to 3 backs;
-        # once on Rail, subsequent reopens close on the first back).
         for _ in range(3):
             if count(emu, r"\] lab: menu closed(?! with)") > n_close:
                 break
@@ -1258,29 +1246,8 @@ def run_wii_inmatch(emu, notes, state, taken):
         wait_count(emu, f"wii-inmatch: {label} closes Z-in-Pause menu",
                    r"\] lab: menu closed(?! with)", n_close + 1, 180)
 
-    # Restore Menu Open back to Start (still paused; Classic ZL reopens on Rail -> Lab).
-    state["step"] = "wii-inmatch: restore Menu Open to Start"
     wii_set_extension(emu, "classic", PAD_TYPE_CLASSIC)
-    n_open = count(emu, r"\] lab: menu opened by port 5 \(Z in pause\)")
-    wii_press(emu, classic["zl"], frames=10, after=12)
-    wait_count(emu, "wii-inmatch: reopen Lab Menu to restore Start mode",
-               r"\] lab: menu opened by port 5 \(Z in pause\)", n_open + 1, 180)
-    # Leave Rail into Lab (row 0), down 9 to Controls, confirm, down 7 to Menu Open, Right restores Start (1).
-    wii_press(emu, classic["confirm"], frames=9, after=10)
-    for _ in range(9):
-        wii_press(emu, classic["down"], frames=9, after=10)
-    wii_press(emu, classic["confirm"], frames=9, after=10)
-    for _ in range(7):
-        wii_press(emu, classic["down"], frames=9, after=10)
-    wii_press(emu, classic["right"], frames=9, after=10)
-    n_close = count(emu, r"\] lab: menu closed(?! with)")
-    for _ in range(3):
-        if count(emu, r"\] lab: menu closed(?! with)") > n_close:
-            break
-        wii_press(emu, classic["back"], frames=9, after=10)
-    wait_count(emu, "wii-inmatch: close Z-in-Pause after restoring Start mode",
-               r"\] lab: menu closed(?! with)", n_close + 1, 180)
-    wii_pause_toggle(emu, classic, False, "wii-inmatch: resume Brawl pause after restoring Start mode")
+    wii_pause_toggle(emu, classic, False, "wii-inmatch: resume Brawl pause after pause-hint checks")
     emu.advance(16)
     notes.append("wii-inmatch: Z-in-Pause hints & open/close ok (Classic ZL, Nunchuk Z, Sideways -)")
 

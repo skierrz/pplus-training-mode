@@ -88,7 +88,7 @@ namespace main {
     struct ControlSettings {
         u8 advanceButton; // AdvanceButton
         u8 advanceDelay;  // frames the Frame Advance Button is held before the game runs
-        u8 startOpensMenu; // 0: Z inside Training's pause; 1: also Start in the match (default)
+        u8 startOpensMenu; // reserved (Start always opens Training Lab; kept at 1 for Area 2 save ABI)
         u8 dpadLeft;       // savestate::DpadLeft
         u8 dpadRight;      // savestate::DpadRight
         u8 decrementButton; // DecrementButton
