@@ -105,6 +105,7 @@ namespace extra {
         FdWindow body[kFdMaxBody];
         FdRate rate[kFdMaxRate];
         const void* subStart; // the scripts walked
+        const void* subExtra[3]; // secondary subaction threads: gfx, sfx, other
         const void* actStart;
         const void* loopStart;
     };
