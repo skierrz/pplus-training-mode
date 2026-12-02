@@ -964,6 +964,27 @@ def run_break_targets(t, aspect):
             f"cpu=({cpu_restored['x']:.1f},{cpu_restored['y']:.1f})",
         )
         t.snap_paused("stream3-03-btt-restore-scenario-16x9", "03-break-the-targets-restore-scenario-16x9.png")
+    else:
+        # In active BTT, Z must not open vanilla Brawl Training, and Sidebar
+        # wrap (Start -> Up -> A) exits straight back to Mode Select.
+        e.h.call("resume")
+        e.neutral(0)
+        lab = LT.Lab(e, [])
+        lab.open_menu()
+        lab.tap(["Z"])
+        e.advance(10)
+        z_blocked = not nav.training_paused(e)
+        t.check(z_blocked, f"btt-z-blocked-{tag_name}", f"trainingPaused={nav.training_paused(e)}")
+        lab.tap(stick=LT.UP)
+        e.advance(4)
+        e.press(0, ["A"], frames=2, after=2)
+        e.wait_for(
+            "Training CSS after BTT Sidebar wrap exit",
+            lambda: nav.scene(e)[0] == "scSelctCharacter",
+            60 * 15,
+            every=5,
+        )
+        t.check(nav.scene(e)[0] == "scSelctCharacter", f"btt-wrap-exit-{tag_name}", f"scene={nav.scene(e)[0]}")
 
 
 def run_wavedash_zone_and_shield(t, aspect):

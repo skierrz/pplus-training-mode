@@ -54,6 +54,7 @@
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
 #include "shared/perf.h"
+#include "shared/telemetry.h"
 
 namespace tm {
 namespace lab {
