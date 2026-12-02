@@ -514,5 +514,25 @@ namespace main {
     void extraRecordingUpdate() { callRecordingFile(0u); }
     void extraExportRecording() { callRecordingFile(1u); }
     bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
+
+    static u32 callBackend(u32 op, u32 arg, const void* ptr)
+    {
+        return (s_hooks != NULL && s_hooks->backendHook != NULL) ? s_hooks->backendHook(op, arg, ptr) : 0u;
+    }
+
+    void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
 }
+
+#ifdef __MWERKS__
+namespace game {
+    void trainingDamageStep(const MatchState& m) { main::callBackend(0u, 0u, &m); }
+    void trainingDamageRestore() { main::callBackend(1u, 0u, NULL); }
+    void trainingControllerSuppress(u32 owner, bool on)
+    {
+        main::callBackend(2u, owner, on ? reinterpret_cast<const void*>(1u) : NULL);
+    }
+    u32 trainingControllerOwners() { return main::callBackend(3u, 0u, NULL); }
+    void trainingControllerRestore() { main::callBackend(4u, 0u, NULL); }
+}
+#endif
 }

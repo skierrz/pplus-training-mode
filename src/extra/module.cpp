@@ -47,12 +47,15 @@
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
 #include "extra/wolf_flash.h"
+#include "main/cpu/script_source.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
 #include "main/game/match.h"
 #include "main/game/overlays.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
+#include "main/game/training_controller.h"
+#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/module.h"
@@ -383,6 +386,37 @@ namespace extra {
         return 0u;
     }
 
+    static u32 onBackendHook(u32 op, u32 arg, const void* ptr)
+    {
+        if (op == 0u && ptr != NULL)
+        {
+            game::trainingDamageStep(*static_cast<const game::MatchState*>(ptr));
+        }
+        else if (op == 1u)
+        {
+            game::trainingDamageRestore();
+        }
+        else if (op == 2u)
+        {
+            game::trainingControllerSuppress(arg, ptr != NULL);
+        }
+        else if (op == 3u)
+        {
+            return game::trainingControllerOwners();
+        }
+        else if (op == 4u)
+        {
+            game::trainingControllerRestore();
+        }
+#if TM_TEST_TELEMETRY
+        else if (op == 5u && ptr != NULL)
+        {
+            cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
+        }
+#endif
+        return 0u;
+    }
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -399,7 +433,7 @@ namespace extra {
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
         onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
-        onRecordingFile
+        onRecordingFile,   onBackendHook
     };
 
     static bool attach(iface::Interface* iface)
@@ -467,6 +501,9 @@ namespace extra {
         game::codeMenuMatchAttach();
         game::overlaysAttach();
         storage::recordingAttach(main::services().settings());
+#if TM_TEST_TELEMETRY
+        cpu::scriptAttach();
+#endif
         main::setExtraHooks(&kHooks);
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;
@@ -490,6 +527,11 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        game::trainingDamageRestore();
+        game::trainingControllerRestore();
+#if TM_TEST_TELEMETRY
+        cpu::scriptDetach();
+#endif
         storage::recordingDetach();
         game::overlaysDetach();
         game::codeMenuMatchDetach();
