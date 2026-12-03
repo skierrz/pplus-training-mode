@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "extra/curated_isolation_core.h"
 #include "main/display/display.h"
 #include "main/extra.h"
 #include "main/game/overlays.h"
@@ -15,13 +16,55 @@ namespace tm {
 namespace extra {
     namespace {
         enum {
-            kBttCatCount = 4,
-            kBttUtilCount = 3,
-            kBttMainCount = 11,
-            kBttVisCount = 11,
-            kBttSceneCount = 4,
-            kBttPrefCount = 8,
-            kBttModeScratchInfinite = 2 // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
+            kCurCatCount = 4,
+            kCurUtilCount = 3,
+            kCurMaxMain = 16,
+            kCurMaxVis = 14,
+            kCurMaxScene = 4,
+            kCurMaxPref = 12,
+            kCurMaxSub = 10,
+            kBttModeScratchInfinite = 2, // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
+            kSynthPage = 0xFEu
+        };
+
+        enum CuratedVisualsKind {
+            kCurVisSolo = 0,      // BTT, Ledgedash, Wavedash
+            kCurVisDynamic = 1,   // L-Cancel, Float/DJC (switches Solo <-> 2P by Target)
+            kCurVis2pNoDi = 2,    // Powershield (2P, no DI Display, no Combo Counter)
+            kCurVis2pFocused = 3, // Techchase, Edgeguard (2P + DI Display, no Combo Counter)
+            kCurVisSandbox = 4    // Combo Lab (2P + Combo Counter + DI + Lab Debug)
+        };
+
+        enum CuratedMenuFlag {
+            kCmSoloDefault = 1 << 0,
+            kCmDynamicSolo = 1 << 1,
+            kCmDirectGlobalOsd = 1 << 2,
+            kCmShowSuggested = 1 << 3,
+            kCmShowOsdPresets = 1 << 4,
+            kCmBlockSavestates = 1 << 5,
+            kCmGateSpeedByMode = 1 << 6,
+            kCmBlockDpadDownAlways = 1 << 7,
+            kCmBlockDpadDownInSet = 1 << 8,
+            kCmKeepDpadUp = 1 << 9,
+            kCmKeepDpadDown = 1 << 10,
+            kCmKeepSavestateDp = 1 << 11,
+            kCmHasSub = 1 << 12,
+            kCmSanitizeCpuInit = 1 << 13,
+            kCmAllowLedgeHud = 1 << 14,
+            kCmIsScenario = 1 << 15
+        };
+
+        enum CuratedSynthRow {
+            kSynthBttMode = 0,
+            kSynthBttCam = 1,
+            kSynthRestart = 2,
+            kSynthPsMove = 3,
+            kSynthSubMenu = 4,
+            kSynthLinkCpu = 5,
+            kSynthLinkStageCast = 6,
+            kSynthResetMode = 7,
+            kSynthDispPreset = 8,
+            kSynthSceneMenu = 9
         };
 
         struct RowRef {
@@ -29,51 +72,601 @@ namespace extra {
             u8 row;
         };
 
-        static const BttMenuCallbacks* s_cb = NULL;
-        static bool s_installed = false;
+        // 48-byte zero-relocation mode descriptor (0 pointers -> 0 R_PPC_ADDR32 relocs).
+        struct CuratedModeDesc {
+            u32 allowedOsdMask;
+            u32 allowedOsdMaskSolo;
+            u32 isolationAllowBase;
+            u32 isolationAllowFree;
+            u32 hiddenPagesLo;
+            u32 hiddenPagesHi;
+            u16 flags;
+            u16 speedGateRowMask;
+            u16 mainStart;
+            u16 subStart;
+            u8 modeId;
+            u8 visualsKind;
+            u8 mainCount;
+            u8 subCount;
+            u8 tab0StrIdx;
+            u8 titleStrIdx;
+            u8 subTitleStrIdx;
+            u8 resetLblStrIdx;
+            u8 zActionStrIdx;
+            u8 mainDescIdx;
+            u8 resetDescIdx;
+            u8 swapWarnDescIdx;
+            u8 stagePlatSlot;
+            u8 restartLblStrIdx;
+            u8 pad[2];
+        };
+
+        TM_STATIC_ASSERT(sizeof(CuratedModeDesc) == 48, tm_curated_mode_desc_48b);
+
+        // Single packed NUL-separated string table for tab/page/action labels (0 pointer relocs).
+        static const char kCurStrings[] =
+            "\0"                         // 0: empty
+            "Targets\0"                  // 1
+            "Break the Targets\0"        // 2
+            "Reset BTT Settings\0"       // 3
+            "Restart\0"                  // 4
+            "Restart Run\0"              // 5
+            "Ledgedash\0"                // 6
+            "Reset Drill Settings\0"     // 7
+            "Reset\0"                    // 8
+            "Reset Ledge\0"              // 9
+            "Wavedash\0"                 // 10
+            "Wavedash / Waveland\0"      // 11
+            "Reset / Restart\0"          // 12
+            "L-Cancel\0"                 // 13
+            "Float / DJC\0"              // 14
+            "Float / Hover & DJC\0"      // 15
+            "Powershield\0"              // 16
+            "Combo\0"                    // 17
+            "Combo Lab\0"                // 18
+            "CPU & Lab Setup\0"          // 19
+            "Reset Combo Settings\0"     // 20
+            "Techchase\0"                // 21
+            "Tech Options\0"             // 22
+            "Reset Tech Settings\0"      // 23
+            "Edgeguard\0"                // 24
+            "More Setup\0"               // 25
+            "Reset Edge Settings\0"      // 26
+            "Visuals\0"                  // 27
+            "OSDs\0"                     // 28
+            "Prefs\0"                    // 29
+            "Credits\0"                  // 30
+            "Return to Mode Select\0"    // 31
+            "Reset Now\0"                // 32
+            "CPU Options\0"              // 33
+            "Stage & Cast";              // 34
+
+        // Single packed NUL-separated description table (0 pointer relocs).
+        static const char kCurDescs[] =
+            // 0..3: BTT sidebar categories
+            "Mode, camera, restart, fighter swap, stage options, and Infinite tools.\0"
+            "Display presets, solo P1 aids, hitboxes, overlays, and scene visibility.\0"
+            "OSD position, timing bar, tech sparkle, and solo OSDs (shared with Lab).\0"
+            "Menu theme, layout style, D-Pad Up, and Infinite frame controls.\0"
+            // 4: Reset BTT Settings
+            "Reset BTT mode, camera, stage, and visual goggles (keeps Lab & PBs).\0"
+            // 5..7: BTT Tab 0 custom rows (Mode, Camera, Restart Run)
+            "Timed 30s/60s chases PB scores; Infinite unlocks speed & frame tools.\0"
+            "Targets frames P1 and active targets; Follow P1 uses solo 1P camera.\0"
+            "Fast-reset targets, timer, and P1 spawn immediately (or press Z).\0"
+            // 8: BTT Fighter Swap warning
+            "Warning: Swapping characters resets your current BTT run.\0"
+            // 9..10: Display Preset & Scene Visibility
+            "Quick visual presets: Default, Hitboxes (models/FX off), or Environment.\0"
+            "Toggle fighter models, stage model, particle effects, and match HUD.\0"
+            // 11..13: Shared Visuals (2P), OSDs (scoped), Prefs (general)
+            "Display presets, hitboxes, overlays, info panels, and scene visibility.\0"
+            "OSD position, timing bar, tech sparkle, suggested and individual OSDs.\0"
+            "Menu theme, layout style, safe D-Pad bindings, and frame controls.\0"
+            // 14..18: Mode Tab-0 category descs (Ledgedash, Wavedash, L-Cancel, Float/DJC, Powershield)
+            "Practice mode, ledge snap, invuln limit, fighter swap, and stage tools.\0"
+            "Practice mode, target zone, fighter swap, stage options, and speed.\0"
+            "Practice mode, target dummy, fighter swap, stage options, and speed.\0"
+            "Practice mode, target dummy, Float/DJC fighter swap, and stage options.\0"
+            "Practice mode, attack type, cadence, CPU pacing, swap, and stage.\0"
+            // 19..21: Mode Tab-0 category descs (Combo Lab, Techchase, Edgeguard)
+            "Combo escape, DI, tech, reset rules, CPU setup, and fighter swap.\0"
+            "Techchase setup, position, escape, DI, mixup options, and stage tools.\0"
+            "Edgeguard launch, distance, recovery mixup, CPU %, and stage tools.\0"
+            // 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
+            "Reset drill options, stage, and visual goggles (keeps Lab & PBs).\0"
+            "Reset scenario options, stage, and visual goggles (keeps Lab & PBs).\0"
+            "Warning: Swapping characters resets your current run.\0"
+            // 25..29: Synthetic row descs (Drill restart, PS Move, SubMenu, Link CPU, Link Stage)
+            "Reset positions and current rep streak immediately (or press Z).\0"
+            "Still stands at spacing; Pace walks between projectile shots.\0"
+            "Open additional setup and match options for this mode.\0"
+            "Full CPU options: DI, counters, tech weights, recovery, and ledge.\0"
+            "Stage hazards, platforms, character RNG, and fighter mechanics.";
+
+        const char* nulStrAt(const char* p, int idx)
+        {
+            while (idx > 0)
+            {
+                while (*p++ != '\0') {}
+                idx--;
+            }
+            return p;
+        }
+
+        // Canonical page hide masks (defense-in-depth).
+        static const u32 kHideLoSolo =
+            (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
+            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
+            | (1u << ui::pages::P_COMBO_METERS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
+            | (1u << ui::pages::P_LEDGEDASH_HUD) | (1u << ui::pages::P_OLIMAR);
+
+        static const u32 kHideHiSolo =
+            (1u << (ui::pages::P_HUD_OVERLAYS - 32)) | (1u << (ui::pages::P_RESET_DATA - 32));
+
+        static const u32 kHideLo2p =
+            (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
+            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
+            | (1u << ui::pages::P_OLIMAR);
+
+        static const u32 kHideLoCombo =
+            (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS)
+            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY)
+            | (1u << ui::pages::P_CONTROLS);
+
+        static const u32 kHideHiResetOnly = (1u << (ui::pages::P_RESET_DATA - 32));
+
+        // Flat zero-relocation row pool for all 9 Flagship Tab-0 & overflow Subpages.
+        static const RowRef kRowPool[] = {
+            // [0..10] BTT Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            {kSynthPage, kSynthBttMode},
+            {kSynthPage, kSynthBttCam},
+            {kSynthPage, kSynthRestart},
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 5)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [11..23] Ledgedash Main (13 rows; stagePlatSlot = 7, speedGateMask = bits 11,12)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 48},  // Reset Ledge
+            {ui::pages::P_SCENARIOS, 49},  // Ledge Auto-Reset
+            {ui::pages::P_SCENARIOS, 50},  // Ledgegrab Limit
+            {kSynthPage, kSynthRestart},   // Reset Ledge
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 7)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [24..34] Wavedash Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 53},  // Target Zone
+            {kSynthPage, kSynthRestart},   // Reset / Restart
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 5)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [35..45] L-Cancel Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 51},  // Target
+            {kSynthPage, kSynthRestart},   // Reset / Restart
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 5)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [46..55] Float / Hover & DJC Main (10 rows; stagePlatSlot = 5, speedGateMask = bits 8,9)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 52},  // Target (default Off)
+            {kSynthPage, kSynthRestart},   // Reset / Restart
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap (P1 6-cast filter)
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 5)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [56..69] Powershield Main (14 rows; stagePlatSlot = 8, speedGateMask = bits 12,13)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 45},  // Attack Mode
+            {ui::pages::P_SCENARIOS, 46},  // Shot Height
+            {ui::pages::P_SCENARIOS, 47},  // Cadence
+            {kSynthPage, kSynthPsMove},    // CPU Movement (Still / Pace)
+            {kSynthPage, kSynthRestart},   // Reset / Restart
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 8)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [70..80] Combo Lab Main (11 rows; stagePlatSlot = 0xFF)
+            {ui::pages::P_CPU, 0},         // CPU Damage
+            {ui::pages::P_SCENARIOS, 3},   // Combo Escape
+            {ui::pages::P_SCENARIOS, 4},   // Edit Air Pool (hidden unless Custom Pool)
+            {ui::pages::P_SCENARIOS, 5},   // Reset Delay
+            {ui::pages::P_SCENARIOS, 6},   // DI
+            {ui::pages::P_SCENARIOS, 7},   // Tech Option
+            {ui::pages::P_SCENARIOS, 8},   // Reset Target
+            {ui::pages::P_SCENARIOS, 54},  // More Combo Options > (P_COMBO_TRAINER)
+            {kSynthPage, kSynthSubMenu},   // CPU & Lab Setup >
+            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+
+            // [81..88] Combo Lab Subpage "CPU & Lab Setup" (8 rows)
+            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
+            {ui::pages::P_SCENARIOS, 2},   // Side
+            {kSynthPage, kSynthLinkCpu},   // CPU Options > (P_CPU)
+            {kSynthPage, kSynthLinkStageCast}, // Stage & Cast > (P_STAGE_CAST)
+            {ui::pages::P_GENERAL, 6},     // Camera
+            {ui::pages::P_GENERAL, 7},     // Move Staling
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [89..102] Techchase Main (14 rows; stagePlatSlot = 8)
+            {ui::pages::P_SCENARIOS, 9},   // Setup
+            {ui::pages::P_SCENARIOS, 10},  // Position
+            {ui::pages::P_SCENARIOS, 11},  // Escape
+            {ui::pages::P_SCENARIOS, 17},  // DI
+            {kSynthPage, kSynthSubMenu},   // Tech Options >
+            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 8)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [103..110] Techchase Subpage "Tech Options" (8 rows)
+            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
+            {ui::pages::P_SCENARIOS, 2},   // Side
+            {ui::pages::P_SCENARIOS, 12},  // Reaction Frame
+            {ui::pages::P_SCENARIOS, 13},  // Tech Invisibility
+            {ui::pages::P_SCENARIOS, 14},  // Invis Delay (hidden unless Invis active)
+            {ui::pages::P_SCENARIOS, 15},  // Tech Sound Cue
+            {ui::pages::P_SCENARIOS, 16},  // Pre-Tech Drift
+            {ui::pages::P_TECH, 8},        // Mixup Weights > (P_TECH_WEIGHTS)
+
+            // [111..126] Edgeguard Main (16 rows; stagePlatSlot = 10)
+            {ui::pages::P_SCENARIOS, 18},  // Setup
+            {ui::pages::P_SCENARIOS, 19},  // Launch Strength (Launch only)
+            {ui::pages::P_SCENARIOS, 20},  // Distance (Spawn only)
+            {ui::pages::P_SCENARIOS, 21},  // CPU Double Jump (Spawn only)
+            {ui::pages::P_SCENARIOS, 22},  // Recovery Mixup
+            {ui::pages::P_SCENARIOS, 23},  // Reset On
+            {ui::pages::P_SCENARIOS, 2},   // Side
+            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 10)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            // Note: Frame Advance lives in More Setup > so Edgeguard Main stays <= 16 rows (9-10 visible)!
+
+            // [127..131] Edgeguard Subpage "More Setup" (5 rows)
+            {ui::pages::P_CPU, 0},         // CPU Damage
+            {ui::pages::P_CPU, 1},         // Lock CPU Damage
+            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
+            {ui::pages::P_CPU, 10},        // Ledge Option
+            {ui::pages::P_GENERAL, 0}      // Frame Advance
+        };
+
+        // Shared Visuals templates (all 8-10 default visible rows -> 0 default scroll).
+        static const RowRef kVisSoloSrc[11] = {
+            {kSynthPage, kSynthDispPreset},
+            {ui::pages::P_DISPLAY, 1},      // Input Viewer
+            {ui::pages::P_DISPLAY, 2},      // Input Mapping
+            {ui::pages::P_DISPLAY, 3},      // Button Labels
+            {ui::pages::P_DISPLAY, 0},      // Frame Meter
+            {ui::pages::P_DISPLAY, 5},      // Hitboxes
+            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays
+            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
+            {ui::pages::P_DEBUG, 0},        // P1 Info Display
+            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+        };
+
+        static const RowRef kVisDynSrc[13] = {
+            {kSynthPage, kSynthDispPreset},
+            {ui::pages::P_DISPLAY, 1},      // Input Viewer
+            {ui::pages::P_DISPLAY, 2},      // Input Mapping
+            {ui::pages::P_DISPLAY, 3},      // Button Labels
+            {ui::pages::P_DISPLAY, 0},      // Frame Meter
+            {ui::pages::P_DISPLAY, 5},      // Hitboxes
+            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
+            {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays (shown when Solo)
+            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters (shown when 2P)
+            {ui::pages::P_DEBUG, 0},        // P1 Info Display
+            {ui::pages::P_DEBUG, 1},        // CPU Info Display (shown when 2P)
+            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+        };
+
+        static const RowRef kVis2pNoDiSrc[12] = {
+            {kSynthPage, kSynthDispPreset},
+            {ui::pages::P_DISPLAY, 1},      // Input Viewer
+            {ui::pages::P_DISPLAY, 2},      // Input Mapping
+            {ui::pages::P_DISPLAY, 3},      // Button Labels
+            {ui::pages::P_DISPLAY, 0},      // Frame Meter
+            {ui::pages::P_DISPLAY, 5},      // Hitboxes
+            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
+            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
+            {ui::pages::P_DEBUG, 0},        // P1 Info Display
+            {ui::pages::P_DEBUG, 1},        // CPU Info Display
+            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+        };
+
+        static const RowRef kVis2pFocusedSrc[14] = {
+            {kSynthPage, kSynthDispPreset},
+            {ui::pages::P_DISPLAY, 1},      // Input Viewer
+            {ui::pages::P_DISPLAY, 2},      // Input Mapping
+            {ui::pages::P_DISPLAY, 3},      // Button Labels
+            {ui::pages::P_DISPLAY, 0},      // Frame Meter
+            {ui::pages::P_DISPLAY, 5},      // Hitboxes
+            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 7},      // DI Display
+            {ui::pages::P_DISPLAY, 8},      // DI Vector
+            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
+            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
+            {ui::pages::P_DEBUG, 0},        // P1 Info Display
+            {ui::pages::P_DEBUG, 1},        // CPU Info Display
+            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+        };
+
+        static const RowRef kVisSandboxSrc[14] = {
+            {kSynthPage, kSynthDispPreset},
+            {ui::pages::P_DISPLAY, 1},      // Input Viewer
+            {ui::pages::P_DISPLAY, 2},      // Input Mapping
+            {ui::pages::P_DISPLAY, 3},      // Button Labels
+            {ui::pages::P_DISPLAY, 0},      // Frame Meter
+            {ui::pages::P_DISPLAY, 4},      // Combo Counter
+            {ui::pages::P_DISPLAY, 5},      // Hitboxes
+            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 7},      // DI Display
+            {ui::pages::P_DISPLAY, 8},      // DI Vector
+            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
+            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
+            {ui::pages::P_DISPLAY, 12},     // Lab Debug >
+            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+        };
+
+        static const RowRef kSceneSrc[kCurMaxScene] = {
+            {ui::pages::P_DEBUG, 5}, // Fighter Models
+            {ui::pages::P_DEBUG, 6}, // Stage Model
+            {ui::pages::P_DEBUG, 7}, // Effects
+            {ui::pages::P_DEBUG, 4}  // Match HUD
+        };
+
+        static const u32 kDrillAllowBase = kCuratedAllowStageOptions | kCuratedResetLayer2;
+
+        static const CuratedModeDesc kModeDescs[kCurModeCount] = {
+            // 0: None (unused sentinel)
+            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFFu, 0, {0, 0}},
+
+            // 1: Break the Targets!
+            {kBttAllowedOsdMask, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLoSolo, kHideHiSolo,
+             kCmSoloDefault | kCmDirectGlobalOsd | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownAlways | kCmKeepDpadUp,
+             (1u << 9) | (1u << 10), 0, 0,
+             kCurModeBtt, kCurVisSolo, 11, 0,
+             1, 2, 0, 3, 4, 0, 4, 8, 5, 5, {0, 0}},
+
+            // 2: Ledgedash
+            {kBttAllowedOsdMask, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLoSolo, kHideHiSolo,
+             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 11) | (1u << 12), 11, 0,
+             kCurModeLedgedash, kCurVisSolo, 13, 0,
+             6, 6, 0, 7, 8, 14, 22, 24, 7, 9, {0, 0}},
+
+            // 3: Wavedash / Waveland
+            {kBttAllowedOsdMask, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLoSolo, kHideHiSolo,
+             kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 9) | (1u << 10), 24, 0,
+             kCurModeWavedash, kCurVisSolo, 11, 0,
+             10, 11, 0, 7, 8, 15, 22, 24, 5, 12, {0, 0}},
+
+            // 4: L-Cancel
+            {kCurOsdMaskDyn2p, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLo2p, kHideHiResetOnly,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 9) | (1u << 10), 35, 0,
+             kCurModeLCancel, kCurVisDynamic, 11, 0,
+             13, 13, 0, 7, 8, 16, 22, 24, 5, 12, {0, 0}},
+
+            // 5: Float / Hover & DJC
+            {kCurOsdMaskDyn2p, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLo2p, kHideHiResetOnly,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 8) | (1u << 9), 46, 0,
+             kCurModeHoverFloat, kCurVisDynamic, 10, 0,
+             14, 15, 0, 7, 8, 17, 22, 24, 5, 12, {0, 0}},
+
+            // 6: Powershield
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 12) | (1u << 13), 56, 0,
+             kCurModePowershield, kCurVis2pNoDi, 14, 0,
+             16, 16, 0, 7, 8, 18, 22, 24, 8, 12, {0, 0}},
+
+            // 7: Combo Lab
+            {kCurOsdMaskAll, kCurOsdMaskAll,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions
+                 | kCuratedAllowComboTrainer | kCuratedAllowCameraMode | kCuratedAllowFighterMech
+                 | kCuratedResetLayer2,
+             0u, kHideLoCombo, kHideHiResetOnly,
+             kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
+             0u, 70, 81,
+             kCurModeComboLab, kCurVisSandbox, 11, 8,
+             17, 18, 19, 20, 8, 19, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 8: Techchase
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions
+                 | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 89, 103,
+             kCurModeTechchase, kCurVis2pFocused, 14, 8,
+             21, 21, 22, 23, 8, 20, 23, 24, 8, 32, {0, 0}},
+
+            // 9: Edgeguard
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions
+                 | kCuratedAllowComboTrainer | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
+             0u, 111, 127,
+             kCurModeEdgeguard, kCurVis2pFocused, 16, 5,
+             24, 24, 25, 26, 8, 21, 23, 24, 10, 32, {0, 0}}
+        };
+
+        // Mutable runtime storage (only 1 curated mode active at a time).
+        static u8 s_activeMode = kCurModeNone;
+        static const BttMenuCallbacks* s_bttCb = NULL;
+        static const CuratedModeCallbacks* s_curCb = NULL;
         static char s_resetLabel[12];
         static const ui::Page* s_pages[kBttPageCount];
-        static ui::Option s_mainOpts[kBttMainCount];
-        static ui::Option s_visOpts[kBttVisCount];
-        static ui::Option s_sceneOpts[kBttSceneCount];
-        static ui::Option s_prefOpts[kBttPrefCount];
+        static ui::Option s_mainOpts[kCurMaxMain];
+        static ui::Option s_visOpts[kCurMaxVis];
+        static ui::Option s_sceneOpts[kCurMaxScene];
+        static ui::Option s_prefOpts[kCurMaxPref];
+        static ui::Option s_subOpts[kCurMaxSub];
+        static RowRef s_visSrcActive[kCurMaxVis];
+        static RowRef s_prefSrcActive[kCurMaxPref];
+        static u8 s_visCount = 0;
+        static u8 s_prefCount = 0;
 
-        bool isInfiniteMode()
+        static ui::Page s_mainPage = {"", s_mainOpts, 0, {0, 0, 0}};
+        static ui::Page s_visualPage = {"Visuals", s_visOpts, 0, {0, 0, 0}};
+        static ui::Page s_prefPage = {"Preferences", s_prefOpts, 0, {0, 0, 0}};
+        static ui::Page s_scenePage = {"Scene Visibility", s_sceneOpts, kCurMaxScene, {0, 0, 0}};
+        static ui::Page s_subPage = {"", s_subOpts, 0, {0, 0, 0}};
+
+        static const u8 kCategoryPages[kCurCatCount] = {
+            kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
+        };
+        static const char* s_tabLabels[kCurCatCount];
+        static ui::MenuAction s_railUtils[kCurUtilCount];
+        static ui::MenuScope s_scope;
+
+        const CuratedModeDesc& activeDesc()
         {
-            return ui::menuScratch()[ui::kBttModeScratchOffset] == kBttModeScratchInfinite;
+            return kModeDescs[s_activeMode < kCurModeCount ? s_activeMode : 0];
+        }
+
+        bool isFreeOrInfiniteMode()
+        {
+            if (s_activeMode == kCurModeBtt)
+            {
+                return ui::menuScratch()[ui::kBttModeScratchOffset] == kBttModeScratchInfinite;
+            }
+            if ((activeDesc().flags & kCmGateSpeedByMode) != 0u)
+            {
+                return ui::pages::practiceMenuState()->mode == 0u;
+            }
+            return true;
+        }
+
+        bool isSoloNow()
+        {
+            const CuratedModeDesc& d = activeDesc();
+            if ((d.flags & kCmSoloDefault) != 0u)
+            {
+                return true;
+            }
+            if ((d.flags & kCmDynamicSolo) != 0u)
+            {
+                const ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
+                if (s_activeMode == kCurModeLCancel)
+                {
+                    return pm->lcancelTarget == 0u;
+                }
+                if (s_activeMode == kCurModeHoverFloat)
+                {
+                    return pm->floatDjcTarget == 0u;
+                }
+            }
+            return false;
+        }
+
+        bool psMoveEnabled()
+        {
+            return ui::pages::practiceMenuState()->psAttackMode == 0u; // Projectile only
         }
 
         void syncDisplayPresetScratch()
         {
-            ui::menuScratch()[ui::kBttDispPresetScratchOffset] = bttMatchDisplayPreset(main::settings());
+            ui::menuScratch()[ui::kBttDispPresetScratchOffset] =
+                curatedMatchDisplayPreset(main::settings(), isSoloNow());
         }
 
-        void applyDisplayPreset(u8 preset)
+        void applyDisplayPreset(u8 preset, bool solo)
         {
             main::DisplaySettings& d = main::settings().display;
+            u8 whoMask = solo ? static_cast<u8>(display::kWhoHuman) : static_cast<u8>(display::kWhoBoth);
             if (preset == kBttDispHitboxes)
             {
-                d.hitboxes |= static_cast<u8>(display::kWhoHuman);
+                d.hitboxes = solo ? static_cast<u8>(d.hitboxes | whoMask) : whoMask;
                 d.envCollision = 0;
-                d.models &= static_cast<u8>(~display::kWhoHuman);
+                d.models = solo ? static_cast<u8>(d.models & ~whoMask) : 0;
                 d.stageModel = 1;
                 d.effects = 0;
                 d.hud = 1;
             }
             else if (preset == kBttDispEnvironment)
             {
-                d.hitboxes &= static_cast<u8>(~display::kWhoHuman);
+                d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
                 d.envCollision = 1;
-                d.models |= static_cast<u8>(display::kWhoHuman);
+                d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
                 d.stageModel = 0;
                 d.effects = 0;
                 d.hud = 1;
             }
             else
             {
-                d.hitboxes &= static_cast<u8>(~display::kWhoHuman);
+                d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
                 d.envCollision = 0;
-                d.models |= static_cast<u8>(display::kWhoHuman);
+                d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
                 d.stageModel = 1;
                 d.effects = 1;
                 d.hud = 1;
@@ -82,22 +675,21 @@ namespace extra {
 
         void displayPresetChanged()
         {
+            bool solo = isSoloNow();
             u8 v = ui::menuScratch()[ui::kBttDispPresetScratchOffset];
             if (v >= kBttDispCustom)
             {
-                // Stepping past Environment wraps cleanly back to Default when
-                // settings are not already a custom mix.
-                if (bttMatchDisplayPreset(main::settings()) == kBttDispCustom)
+                if (curatedMatchDisplayPreset(main::settings(), solo) == kBttDispCustom)
                 {
                     return;
                 }
                 v = kBttDispDefault;
             }
-            applyDisplayPreset(v);
+            applyDisplayPreset(v, solo);
             ui::menuScratch()[ui::kBttDispPresetScratchOffset] = v;
         }
 
-        void modeChanged()
+        void bttModeChanged()
         {
             u8 idx = ui::menuScratch()[ui::kBttModeScratchOffset];
             if (idx > 2u)
@@ -105,37 +697,62 @@ namespace extra {
                 idx = 2u;
                 ui::menuScratch()[ui::kBttModeScratchOffset] = idx;
             }
-            if (s_cb != NULL && s_cb->onModeChanged != NULL)
+            if (s_bttCb != NULL && s_bttCb->onModeChanged != NULL)
             {
-                s_cb->onModeChanged(static_cast<u8>(idx + 1u));
+                s_bttCb->onModeChanged(static_cast<u8>(idx + 1u));
             }
         }
 
-        void cameraChanged()
+        void bttCameraChanged()
         {
             u8 cam = ui::menuScratch()[ui::kBttCameraScratchOffset] != 0u ? 1u : 0u;
             ui::menuScratch()[ui::kBttCameraScratchOffset] = cam;
-            if (s_cb != NULL && s_cb->onCameraChanged != NULL)
+            if (s_bttCb != NULL && s_bttCb->onCameraChanged != NULL)
             {
-                s_cb->onCameraChanged(cam);
+                s_bttCb->onCameraChanged(cam);
+            }
+        }
+
+        void psMoveChanged()
+        {
+            if (s_curCb != NULL && s_curCb->onPsMoveChanged != NULL)
+            {
+                s_curCb->onPsMoveChanged();
+            }
+            else
+            {
+                main::extraScenarioCall(main::kScenarioPracticeChanged);
+            }
+        }
+
+        void invokeRestart()
+        {
+            if (s_activeMode == kCurModeBtt)
+            {
+                if (s_bttCb != NULL && s_bttCb->onRestartRun != NULL)
+                {
+                    s_bttCb->onRestartRun();
+                }
+            }
+            else if (s_curCb != NULL && s_curCb->onRestartRun != NULL)
+            {
+                s_curCb->onRestartRun();
+            }
+            else if ((activeDesc().flags & kCmIsScenario) != 0u)
+            {
+                main::extraScenarioCall(main::kScenarioResetNow);
             }
         }
 
         void restartFromRow()
         {
             lab::closeMenu();
-            if (s_cb != NULL && s_cb->onRestartRun != NULL)
-            {
-                s_cb->onRestartRun();
-            }
+            invokeRestart();
         }
 
         void restartFromZ()
         {
-            if (s_cb != NULL && s_cb->onRestartRun != NULL)
-            {
-                s_cb->onRestartRun();
-            }
+            invokeRestart();
         }
 
         void clearResetConfirm()
@@ -151,189 +768,330 @@ namespace extra {
                 return;
             }
             s_resetLabel[0] = '\0';
-            if (s_cb != NULL && s_cb->onResetSettings != NULL)
+            if (s_activeMode == kCurModeBtt)
             {
-                s_cb->onResetSettings();
+                if (s_bttCb != NULL && s_bttCb->onResetSettings != NULL)
+                {
+                    s_bttCb->onResetSettings();
+                }
             }
-        }
-
-        const char* nulStrAt(const char* p, int idx)
-        {
-            while (idx > 0)
+            else if (s_curCb != NULL && s_curCb->onResetSettings != NULL)
             {
-                while (*p++ != '\0') {}
-                idx--;
+                s_curCb->onResetSettings();
             }
-            return p;
         }
 
         TM_LABELS_BEGIN(kBttModes) TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite") TM_LABELS_END
         TM_LABELS_BEGIN(kBttCameras) TM_L("Targets") TM_L("Follow P1") TM_LABELS_END
+        TM_LABELS_BEGIN(kPsMovements) TM_L("Still") TM_L("Pace") TM_LABELS_END
         TM_LABELS_BEGIN(kBttDispPresets)
             TM_L("Default") TM_L("Hitboxes") TM_L("Environment") TM_L("Custom")
         TM_LABELS_END
         TM_LABELS_ASSERT(kBttModes, 3, tm_btt_modes_count);
         TM_LABELS_ASSERT(kBttCameras, 2, tm_btt_cameras_count);
+        TM_LABELS_ASSERT(kPsMovements, 2, tm_ps_movements_count);
         TM_LABELS_ASSERT(kBttDispPresets, kBttDispPresetCount, tm_btt_disp_presets_count);
 
-        static const ui::Option kCustomMain[3] = {
-            TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite,
-                            "Mode", kBttModes, modeChanged, NULL),
-            TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0,
-                            "Camera", kBttCameras, cameraChanged, NULL),
-            TM_FUNC("Restart Run", restartFromRow)
-        };
-
-        static const ui::Option kCustomDispPreset =
-            TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault,
-                            "Display Preset", kBttDispPresets, displayPresetChanged, NULL);
-
-        static const ui::Option kCustomSceneMenu =
-            TM_ROW(ui::kKindMenu, 0, 0, 0, kBttPageScene, 0, "Scene Visibility", NULL, NULL, NULL);
-
-        static const ui::Option kCustomResetRow =
-            TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Reset BTT Settings", s_resetLabel,
-                   resetSettingsPressed, NULL);
-
-        // Canonical (page, row) sources reused directly from match's kPages (zero
-        // duplicate option tables, choice labels, or description strings in extra).
-        // Tab 0 rows 3..10: Fighter Swap, active Stage rows, Wolf Flash Guide, and
-        // discoverable (greyed-out in Timed, unlocked in Infinite) Speed & FA.
-        static const RowRef kMainSrc[8] = {
-            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
-            {ui::pages::P_STAGE_CAST, 2},  // Hazards (auto-hidden when stage has none)
-            {ui::pages::P_STAGE_CAST, 3},  // Platforms (auto-hidden when stage has none)
-            {ui::pages::P_STAGE_CAST, 4},  // Left Platform (FoD only)
-            {ui::pages::P_STAGE_CAST, 5},  // Right Platform (FoD only)
-            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide (Wolf only)
-            {ui::pages::P_GENERAL, 5},     // Game Speed (greyed out outside Infinite)
-            {ui::pages::P_GENERAL, 0}      // Frame Advance (greyed out outside Infinite)
-        };
-
-        // Tab 1 Visuals rows 1..9 (row 0 = Display Preset, row 10 = Scene Visibility >).
-        static const RowRef kVisSrc[9] = {
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
-            {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays
-            {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
-            {ui::pages::P_DEBUG, 0}         // P1 Info Display
-        };
-
-        // Visuals > Scene Visibility subpage (kBttPageScene = 39).
-        static const RowRef kSceneSrc[kBttSceneCount] = {
-            {ui::pages::P_DEBUG, 5}, // Fighter Models
-            {ui::pages::P_DEBUG, 6}, // Stage Model
-            {ui::pages::P_DEBUG, 7}, // Effects
-            {ui::pages::P_DEBUG, 4}  // Match HUD
-        };
-
-        // Tab 3 Preferences (kBttPagePrefs = 38).
-        static const RowRef kPrefSrc[kBttPrefCount] = {
-            {ui::pages::P_DISPLAY, 11},  // Theme
-            {ui::pages::P_CONTROLS, 8},  // Menu Style
-            {ui::pages::P_CONTROLS, 3},  // D-Pad Up
-            {ui::pages::P_CONTROLS, 0},  // Advance Button (hidden outside Infinite)
-            {ui::pages::P_CONTROLS, 1},  // Hold Repeat Delay (hidden outside Infinite)
-            {0xFFu, 0},                  // Reset BTT Settings (Top Tabs parity)
-            {ui::pages::P_GENERAL, 11},  // Credits (Top Tabs parity)
-            {ui::pages::P_GENERAL, 12}   // Return to Mode Select (Top Tabs parity)
-        };
-
-        static const ui::Page kMainPage = {"Break the Targets", s_mainOpts, kBttMainCount, {0, 0, 0}};
-        static const ui::Page kVisualPage = {"Visuals", s_visOpts, kBttVisCount, {0, 0, 0}};
-        static const ui::Page kPrefPage = {"Preferences", s_prefOpts, kBttPrefCount, {0, 0, 0}};
-        static const ui::Page kScenePage = {"Scene Visibility", s_sceneOpts, kBttSceneCount, {0, 0, 0}};
-
-        static const u8 kCategoryPages[kBttCatCount] = {
-            kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
-        };
-
-        static const char* const kTabLabels[kBttCatCount] = {
-            "Targets", "Visuals", "OSDs", "Prefs"
-        };
-
-        static const ui::MenuAction kRailUtils[kBttUtilCount] = {
-            {"Reset BTT Settings", s_resetLabel, resetSettingsPressed},
-            {"Credits", NULL, lab::openCreditsModal},
-            {"Return to Mode Select", NULL, lab::exitMatch}
-        };
-
-        void populateComposedPages(const ui::Page* const* base)
+        ui::Option buildSynthOption(u8 synthId, const CuratedModeDesc& d)
         {
-            for (int i = 0; i < 3; i++)
-            {
-                s_mainOpts[i] = kCustomMain[i];
-            }
-            for (int i = 0; i < 8; i++)
-            {
-                ui::Option o = base[kMainSrc[i].page]->options[kMainSrc[i].row];
-                if (i == 6 || i == 7)
-                {
-                    // Visible + greyed out in Timed 30s/60s so players immediately
-                    // discover that Infinite mode unlocks speed & frame stepping.
-                    o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
-                    o.enabled = isInfiniteMode;
-                }
-                s_mainOpts[3 + i] = o;
-            }
+            static const ui::Option kOptBttMode =
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite,
+                                "Mode", kBttModes, bttModeChanged, NULL);
+            static const ui::Option kOptBttCam =
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0,
+                                "Camera", kBttCameras, bttCameraChanged, NULL);
+            static const ui::Option kOptPsMove =
+                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0,
+                                "CPU Movement", kPsMovements, psMoveChanged, psMoveEnabled);
+            static const ui::Option kOptDispPreset =
+                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault,
+                                "Display Preset", kBttDispPresets, displayPresetChanged, NULL);
+            static const ui::Option kOptSceneMenu =
+                TM_ROW(ui::kKindMenu, 0, 0, 0, kBttPageScene, 0, "Scene Visibility", NULL, NULL, NULL);
 
-            s_visOpts[0] = kCustomDispPreset;
-            for (int i = 0; i < 9; i++)
+            ui::Option o;
+            memset(&o, 0, sizeof(o));
+            switch (synthId)
             {
-                ui::Option o = base[kVisSrc[i].page]->options[kVisSrc[i].row];
-                if (i == 4) // Hitboxes
+            case kSynthBttMode:       return kOptBttMode;
+            case kSynthBttCam:        return kOptBttCam;
+            case kSynthPsMove:        return kOptPsMove;
+            case kSynthDispPreset:    return kOptDispPreset;
+            case kSynthSceneMenu:     return kOptSceneMenu;
+            case kSynthRestart:
+                o.kind = ui::kKindFunc;
+                o.name = nulStrAt(kCurStrings, d.restartLblStrIdx);
+                o.onChange = restartFromRow;
+                break;
+            case kSynthSubMenu:
+                o.kind = ui::kKindMenu;
+                o.max = kCurPageSub;
+                o.name = nulStrAt(kCurStrings, d.subTitleStrIdx);
+                break;
+            case kSynthLinkCpu:
+                o.kind = ui::kKindMenu;
+                o.max = ui::pages::P_CPU;
+                o.name = nulStrAt(kCurStrings, 33);
+                break;
+            case kSynthLinkStageCast:
+                o.kind = ui::kKindMenu;
+                o.max = ui::pages::P_STAGE_CAST;
+                o.name = nulStrAt(kCurStrings, 34);
+                break;
+            case kSynthResetMode:
+                o.kind = ui::kKindFunc;
+                o.flags = ui::kFlagTabsOnly;
+                o.name = nulStrAt(kCurStrings, d.resetLblStrIdx);
+                o.data = s_resetLabel;
+                o.onChange = resetSettingsPressed;
+                break;
+            default:
+                break;
+            }
+            return o;
+        }
+
+        ui::Option resolveRowRef(const ui::Page* const* base, RowRef ref, const CuratedModeDesc& d)
+        {
+            if (ref.page == kSynthPage)
+            {
+                return buildSynthOption(ref.row, d);
+            }
+            return base[ref.page]->options[ref.row];
+        }
+
+        void populateComposedPages(const ui::Page* const* base, const CuratedModeDesc& d)
+        {
+            // 1. Tab 0 Main page
+            int mCnt = d.mainCount <= kCurMaxMain ? d.mainCount : kCurMaxMain;
+            for (int i = 0; i < mCnt; i++)
+            {
+                RowRef rr = kRowPool[d.mainStart + i];
+                ui::Option o = resolveRowRef(base, rr, d);
+                if ((d.speedGateRowMask & (1u << i)) != 0u)
+                {
+                    o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
+                    o.enabled = isFreeOrInfiniteMode;
+                }
+                s_mainOpts[i] = o;
+            }
+            s_mainPage.title = nulStrAt(kCurStrings, d.titleStrIdx);
+            s_mainPage.count = static_cast<u8>(mCnt);
+
+            // 2. Optional overflow Subpage (Combo Lab, Techchase, Edgeguard)
+            int sCnt = d.subCount <= kCurMaxSub ? d.subCount : kCurMaxSub;
+            for (int i = 0; i < sCnt; i++)
+            {
+                s_subOpts[i] = resolveRowRef(base, kRowPool[d.subStart + i], d);
+            }
+            s_subPage.title = nulStrAt(kCurStrings, d.subTitleStrIdx);
+            s_subPage.count = static_cast<u8>(sCnt);
+
+            // 3. Tab 1 Visuals page
+            const RowRef* vSrc = kVisSoloSrc;
+            int vCnt = 11;
+            switch (d.visualsKind)
+            {
+            case kCurVisDynamic:
+                vSrc = kVisDynSrc;
+                vCnt = 13;
+                break;
+            case kCurVis2pNoDi:
+                vSrc = kVis2pNoDiSrc;
+                vCnt = 12;
+                break;
+            case kCurVis2pFocused:
+                vSrc = kVis2pFocusedSrc;
+                vCnt = 14;
+                break;
+            case kCurVisSandbox:
+                vSrc = kVisSandboxSrc;
+                vCnt = 14;
+                break;
+            default:
+                break;
+            }
+            s_visCount = static_cast<u8>(vCnt);
+            for (int i = 0; i < vCnt; i++)
+            {
+                s_visSrcActive[i] = vSrc[i];
+                ui::Option o = resolveRowRef(base, vSrc[i], d);
+                if (vSrc[i].page == ui::pages::P_DISPLAY && vSrc[i].row == 5) // Hitboxes
                 {
                     o.onChange = syncDisplayPresetScratch;
                 }
-                s_visOpts[1 + i] = o;
+                s_visOpts[i] = o;
             }
-            s_visOpts[10] = kCustomSceneMenu;
+            s_visualPage.count = s_visCount;
 
-            for (int i = 0; i < kBttSceneCount; i++)
+            // 4. Visuals > Scene Visibility subpage
+            for (int i = 0; i < kCurMaxScene; i++)
             {
                 ui::Option o = base[kSceneSrc[i].page]->options[kSceneSrc[i].row];
                 o.onChange = syncDisplayPresetScratch;
                 s_sceneOpts[i] = o;
             }
 
-            for (int i = 0; i < kBttPrefCount; i++)
+            // 5. Tab 3 Prefs page (dynamically composed from descriptor flags)
+            int pCnt = 0;
+            bool gated = (d.flags & kCmGateSpeedByMode) != 0u;
+            const RowRef kFixedHead[2] = {{ui::pages::P_DISPLAY, 11}, {ui::pages::P_CONTROLS, 8}};
+            for (int i = 0; i < 2; i++)
             {
-                if (kPrefSrc[i].page == 0xFFu)
+                s_prefSrcActive[pCnt] = kFixedHead[i];
+                s_prefOpts[pCnt] = base[kFixedHead[i].page]->options[kFixedHead[i].row];
+                pCnt++;
+            }
+            if ((d.flags & kCmKeepDpadUp) != 0u)
+            {
+                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                s_prefSrcActive[pCnt].row = 3;
+                s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[3];
+                pCnt++;
+            }
+            if ((d.flags & kCmKeepDpadDown) != 0u)
+            {
+                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                s_prefSrcActive[pCnt].row = 4;
+                ui::Option o = base[ui::pages::P_CONTROLS]->options[4];
+                if (gated)
                 {
-                    s_prefOpts[i] = kCustomResetRow;
+                    o.flags |= ui::kFlagHideWhenDisabled;
+                    o.enabled = isFreeOrInfiniteMode;
                 }
-                else
+                s_prefOpts[pCnt] = o;
+                pCnt++;
+            }
+            if ((d.flags & kCmKeepSavestateDp) != 0u)
+            {
+                for (u8 r = 5; r <= 6; r++)
                 {
-                    ui::Option o = base[kPrefSrc[i].page]->options[kPrefSrc[i].row];
-                    if (i == 3 || i == 4)
-                    {
-                        o.flags |= ui::kFlagHideWhenDisabled;
-                        o.enabled = isInfiniteMode;
-                    }
-                    s_prefOpts[i] = o;
+                    s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                    s_prefSrcActive[pCnt].row = r;
+                    s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[r];
+                    pCnt++;
                 }
             }
+            // Frame Advance controls: Advance Button (0), Hold Repeat Delay (1), optional Rewind (2 on Combo Lab).
+            for (u8 r = 0; r <= 1; r++)
+            {
+                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                s_prefSrcActive[pCnt].row = r;
+                ui::Option o = base[ui::pages::P_CONTROLS]->options[r];
+                if (gated)
+                {
+                    o.flags |= ui::kFlagHideWhenDisabled;
+                    o.enabled = isFreeOrInfiniteMode;
+                }
+                s_prefOpts[pCnt] = o;
+                pCnt++;
+            }
+            if ((d.flags & kCmKeepSavestateDp) != 0u)
+            {
+                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                s_prefSrcActive[pCnt].row = 2; // Rewind Button (Combo Lab)
+                s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[2];
+                pCnt++;
+            }
+            // Top-Tabs parity utility rows: Reset <Mode> Settings, Credits, Return to Mode Select.
+            s_prefSrcActive[pCnt].page = kSynthPage;
+            s_prefSrcActive[pCnt].row = kSynthResetMode;
+            s_prefOpts[pCnt] = buildSynthOption(kSynthResetMode, d);
+            pCnt++;
+
+            s_prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
+            s_prefSrcActive[pCnt].row = 11; // Credits
+            s_prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[11];
+            pCnt++;
+
+            s_prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
+            s_prefSrcActive[pCnt].row = 12; // Return to Mode Select
+            s_prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[12];
+            pCnt++;
+
+            s_prefCount = static_cast<u8>(pCnt);
+            s_prefPage.count = s_prefCount;
         }
 
-        bool bttHideOption(u8 pageId, const ui::Option& o)
+        void syncDynamicScope()
+        {
+            if (s_activeMode == kCurModeNone)
+            {
+                return;
+            }
+            const CuratedModeDesc& d = activeDesc();
+            bool solo = isSoloNow();
+            s_scope.soloP1Values = solo;
+            s_scope.allowedOsdMask = solo ? d.allowedOsdMaskSolo : d.allowedOsdMask;
+            if ((d.flags & kCmBlockDpadDownAlways) != 0u)
+            {
+                s_scope.blockDpadDownFa = true;
+            }
+            else if ((d.flags & kCmBlockDpadDownInSet) != 0u)
+            {
+                s_scope.blockDpadDownFa = !isFreeOrInfiniteMode();
+            }
+            else
+            {
+                s_scope.blockDpadDownFa = false;
+            }
+            syncDisplayPresetScratch();
+        }
+
+        bool curatedHideOption(u8 pageId, const ui::Option& o)
         {
             using namespace ui::pages;
-            if (pageId == kBttPageMain && s_pages[P_STAGE_CAST] != NULL)
+            const CuratedModeDesc& d = activeDesc();
+            syncDynamicScope();
+            bool solo = s_scope.soloP1Values;
+
+            // Trap 3: Keep copied Platforms choice labels/max synced after stage_options updates on frame 1.
+            if (pageId == kBttPageMain && d.stagePlatSlot != 0xFFu && d.stagePlatSlot < s_mainPage.count
+                && s_pages[P_STAGE_CAST] != NULL)
             {
-                // Keep Platforms choice labels/max synced after stage_options updates them on frame 1.
-                s_mainOpts[5] = s_pages[P_STAGE_CAST]->options[3];
+                s_mainOpts[d.stagePlatSlot] = s_pages[P_STAGE_CAST]->options[3];
             }
-            if (pageId == kBttPageVisuals && (o.flags & ui::kFlagScratch) != 0
-                && o.offset == ui::kBttDispPresetScratchOffset)
+            if (pageId == kBttPageVisuals)
             {
-                syncDisplayPresetScratch();
+                if ((o.flags & ui::kFlagScratch) != 0 && o.offset == ui::kBttDispPresetScratchOffset)
+                {
+                    return false;
+                }
+                if (d.visualsKind == kCurVisDynamic)
+                {
+                    if (o.kind == ui::kKindMenu && o.max == P_HMN_OVERLAYS) return !solo;
+                    if (o.kind == ui::kKindMenu && o.max == P_HUD_OVERLAYS) return solo;
+                    if (o.kind == ui::kKindMenu && o.max == P_CPU_INFO) return solo;
+                }
                 return false;
             }
-            if (pageId == P_HMN_OVERLAYS)
+            if (pageId == P_HUD_OVERLAYS)
+            {
+                if ((o.flags & ui::kFlagScratch) == 0 && o.offset == TM_FIELD(general.offlineVersus))
+                {
+                    return true;
+                }
+                if (o.kind == ui::kKindMenu && o.max == P_LEDGEDASH_HUD && (d.flags & kCmAllowLedgeHud) == 0u)
+                {
+                    return true;
+                }
+                return false;
+            }
+            if (pageId == P_DEBUG)
+            {
+                // Combo Lab exposes P_DEBUG under Visuals; hide Scene Visibility rows already in Scene Visibility >.
+                if ((o.flags & ui::kFlagScratch) == 0)
+                {
+                    u16 off = o.offset;
+                    if (off == TM_FIELD(display.hud) || off == TM_FIELD(display.models)
+                        || off == TM_FIELD(display.stageModel) || off == TM_FIELD(display.effects))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (pageId == P_HMN_OVERLAYS && solo)
             {
                 u16 off = o.offset;
                 return (o.flags & ui::kFlagScratch) == 0
@@ -341,7 +1099,7 @@ namespace extra {
                            || off == TM_FIELD(overlay[0].groups[game::kGroupShieldStun])
                            || off == TM_FIELD(overlay[0].groups[game::kGroupJumps]));
             }
-            if (pageId == P_COLLISION)
+            if (pageId == P_COLLISION && solo)
             {
                 return (o.flags & ui::kFlagScratch) == 0 && o.offset == TM_FIELD(display.grabVisualizer);
             }
@@ -351,11 +1109,20 @@ namespace extra {
                 {
                     return false;
                 }
+                if ((d.flags & kCmShowOsdPresets) != 0u)
+                {
+                    // Combo Lab keeps OSD Preset / Save Target / Save Current OSDs; hides Suggested OSDs (none).
+                    return (o.flags & ui::kFlagScratch) == 0 && o.offset == TM_FIELD(osd.suggestedOsds);
+                }
                 if ((o.flags & ui::kFlagScratch) != 0)
                 {
                     return true;
                 }
                 u16 off = o.offset;
+                if (off == TM_FIELD(osd.suggestedOsds))
+                {
+                    return (d.flags & kCmShowSuggested) == 0u;
+                }
                 return off != TM_FIELD(osd.position)
                        && off != TM_FIELD(osd.maxMessages)
                        && off != TM_FIELD(osd.timingMeter)
@@ -364,47 +1131,72 @@ namespace extra {
             }
             if (pageId == P_OSD_INDIVIDUAL)
             {
-                if ((o.flags & ui::kFlagScratch) != 0 || o.kind != ui::kKindToggle)
+                if ((o.flags & ui::kFlagScratch) != 0)
+                {
+                    return true;
+                }
+                // Trap 4: Allow Advantage Tolerance (kKindInt) whenever Shield/Hit Advantage OSD is allowed.
+                if (o.kind == ui::kKindInt && o.offset == TM_FIELD(osd.advantageTolerance))
+                {
+                    return (s_scope.allowedOsdMask & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) == 0u;
+                }
+                if (o.kind != ui::kKindToggle)
                 {
                     return true;
                 }
                 int bit = ui::osdBitForOffset(o.offset);
-                return bit < 0 || ((kBttAllowedOsdMask & (1u << bit)) == 0u);
+                return bit < 0 || ((s_scope.allowedOsdMask & (1u << bit)) == 0u);
             }
             return false;
         }
 
-        // Single packed NUL-separated table for BTT-specific descriptions (0 pointer relocs).
-        static const char kBttCustomDescs[] =
-            // 0..3: Sidebar categories
-            "Mode, camera, restart, fighter swap, stage options, and Infinite tools.\0"
-            "Display presets, solo P1 aids, hitboxes, overlays, and scene visibility.\0"
-            "OSD position, timing bar, tech sparkle, and solo OSDs (shared with Lab).\0"
-            "Menu theme, layout style, D-Pad Up, and Infinite frame controls.\0"
-            // 4: Reset BTT Settings
-            "Reset BTT mode, camera, stage, and visual goggles (keeps Lab & PBs).\0"
-            // 5..7: Tab 0 custom rows (Mode, Camera, Restart Run)
-            "Timed 30s/60s chases PB scores; Infinite unlocks speed & frame tools.\0"
-            "Targets frames P1 and active targets; Follow P1 uses solo 1P camera.\0"
-            "Fast-reset targets, timer, and P1 spawn immediately (or press Z).\0"
-            // 8: Fighter Swap warning
-            "Warning: Swapping characters resets your current BTT run.\0"
-            // 9..10: Display Preset & Scene Visibility
-            "Quick visual presets: Default, Hitboxes (models/FX off), or Environment.\0"
-            "Toggle P1 model, stage model, particle effects, and match HUD.\0";
-
-        const char* bttOptionDesc(u8 pageId, u8 row, const ui::Option*)
+        const char* descForRowRef(RowRef ref, const CuratedModeDesc& d)
         {
+            if (ref.page == kSynthPage)
+            {
+                switch (ref.row)
+                {
+                case kSynthBttMode:       return nulStrAt(kCurDescs, 5);
+                case kSynthBttCam:        return nulStrAt(kCurDescs, 6);
+                case kSynthRestart:       return nulStrAt(kCurDescs, s_activeMode == kCurModeBtt ? 7 : 25);
+                case kSynthPsMove:        return nulStrAt(kCurDescs, 26);
+                case kSynthSubMenu:       return nulStrAt(kCurDescs, 27);
+                case kSynthLinkCpu:       return nulStrAt(kCurDescs, 28);
+                case kSynthLinkStageCast: return nulStrAt(kCurDescs, 29);
+                case kSynthResetMode:     return nulStrAt(kCurDescs, d.resetDescIdx);
+                case kSynthDispPreset:    return nulStrAt(kCurDescs, 9);
+                case kSynthSceneMenu:     return nulStrAt(kCurDescs, 10);
+                default:                  return NULL;
+                }
+            }
+            return main::extraOptionDesc(ref.page, ref.row);
+        }
+
+        const char* curatedOptionDesc(u8 pageId, u8 row, const ui::Option*)
+        {
+            const CuratedModeDesc& d = activeDesc();
             if (pageId == 0xFFu)
             {
-                if (row < kBttCatCount)
+                if (row == 0)
                 {
-                    return nulStrAt(kBttCustomDescs, row);
+                    return nulStrAt(kCurDescs, d.mainDescIdx);
                 }
-                int u = static_cast<int>(row) - kBttCatCount;
+                if (row == 1)
+                {
+                    return nulStrAt(kCurDescs, s_scope.soloP1Values ? 1 : 11);
+                }
+                if (row == 2)
+                {
+                    return nulStrAt(kCurDescs, (d.flags & kCmDirectGlobalOsd) != 0u ? 2 : 12);
+                }
+                if (row == 3)
+                {
+                    return nulStrAt(kCurDescs, s_activeMode == kCurModeBtt ? 3 : 13);
+                }
+                int u = static_cast<int>(row) - kCurCatCount;
                 if (u == 0)
                 {
-                    return nulStrAt(kBttCustomDescs, 4);
+                    return nulStrAt(kCurDescs, d.resetDescIdx);
                 }
                 bool hasCredits = lab::creditsModalAvailable();
                 if (hasCredits && u == 1)
@@ -419,87 +1211,43 @@ namespace extra {
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP)
             {
-                return nulStrAt(kBttCustomDescs, 8);
+                return nulStrAt(kCurDescs, d.swapWarnDescIdx);
             }
-            if (pageId == kBttPageMain)
+            if (pageId == kBttPageMain && row < s_mainPage.count)
             {
-                if (row < 3)
-                {
-                    return nulStrAt(kBttCustomDescs, 5 + row);
-                }
-                if (row < kBttMainCount)
-                {
-                    return main::extraOptionDesc(kMainSrc[row - 3].page, kMainSrc[row - 3].row);
-                }
-                return NULL;
+                return descForRowRef(kRowPool[d.mainStart + row], d);
             }
-            if (pageId == kBttPageVisuals)
+            if (pageId == kCurPageSub && row < s_subPage.count)
             {
-                if (row == 0)
-                {
-                    return nulStrAt(kBttCustomDescs, 9);
-                }
-                if (row == 10)
-                {
-                    return nulStrAt(kBttCustomDescs, 10);
-                }
-                if (row < kBttVisCount)
-                {
-                    return main::extraOptionDesc(kVisSrc[row - 1].page, kVisSrc[row - 1].row);
-                }
-                return NULL;
+                return descForRowRef(kRowPool[d.subStart + row], d);
             }
-            if (pageId == kBttPageScene && row < kBttSceneCount)
+            if (pageId == kBttPageVisuals && row < s_visCount)
+            {
+                return descForRowRef(s_visSrcActive[row], d);
+            }
+            if (pageId == kBttPageScene && row < kCurMaxScene)
             {
                 return main::extraOptionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
             }
-            if (pageId == kBttPagePrefs && row < kBttPrefCount)
+            if (pageId == kBttPagePrefs && row < s_prefCount)
             {
-                if (kPrefSrc[row].page == 0xFFu)
-                {
-                    return nulStrAt(kBttCustomDescs, 4);
-                }
-                return main::extraOptionDesc(kPrefSrc[row].page, kPrefSrc[row].row);
+                return descForRowRef(s_prefSrcActive[row], d);
             }
             return NULL;
         }
 
-        // Defense-in-depth page hide mask for non-BTT pages.
-        static const u32 kBttHiddenLo =
-            (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
-            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
-            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
-            | (1u << ui::pages::P_COMBO_METERS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
-            | (1u << ui::pages::P_LEDGEDASH_HUD) | (1u << ui::pages::P_OLIMAR);
-
-        static const u32 kBttHiddenHi =
-            (1u << (ui::pages::P_HUD_OVERLAYS - 32)) | (1u << (ui::pages::P_RESET_DATA - 32));
-
-        void bttOnPageReset(u8 pageId)
+        void curatedOnPageReset(u8 pageId)
         {
             if (pageId == kBttPageVisuals || pageId == kBttPageScene)
             {
                 syncDisplayPresetScratch();
             }
+            else if (pageId == kBttPageMain && (activeDesc().flags & kCmIsScenario) != 0u
+                     && ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff)
+            {
+                main::extraScenarioCall(main::kScenarioResetScenarioSettings);
+            }
         }
-
-        static const ui::MenuScope kBttScope = {
-            kBttHiddenLo,
-            kBttHiddenHi,
-            bttHideOption,
-            kBttAllowedOsdMask,
-            "Restart",
-            restartFromZ,
-            bttOptionDesc,
-            clearResetConfirm,
-            bttOnPageReset,
-            true,  // soloP1Values
-            true,  // hideBrawlTraining
-            false, // hideCredits
-            true,  // hideResetSettings
-            true,  // directGlobalOsds (Layer-1 global OSDs directly, masked by kBttAllowedOsdMask)
-            true   // blockDpadDownFa (protect PB runs from accidental D-Pad Down FA)
-        };
 
         static bool s_guardActive = false;
         static bool s_guardHidePreset = false;
@@ -541,12 +1289,12 @@ namespace extra {
             NULL,
             NULL,
             guardOnPageReset,
-            false, // soloP1Values
-            true,  // hideBrawlTraining
-            false, // hideCredits
-            true,  // hideResetSettings
-            false, // directGlobalOsds
-            true   // blockDpadDownFa
+            false,
+            true,
+            false,
+            true,
+            false,
+            true
         };
 
         void clearGuardIfOwned()
@@ -560,27 +1308,174 @@ namespace extra {
         }
     }
 
-    u8 bttMatchDisplayPreset(const main::Settings& s)
+    u8 curatedMatchDisplayPreset(const main::Settings& s, bool solo)
     {
-        bool hb = (s.display.hitboxes & display::kWhoHuman) != 0;
+        bool hb = solo ? ((s.display.hitboxes & display::kWhoHuman) != 0) : (s.display.hitboxes == display::kWhoBoth);
+        bool hbOff = solo ? ((s.display.hitboxes & display::kWhoHuman) == 0) : (s.display.hitboxes == 0);
         bool env = s.display.envCollision != 0;
-        bool mdl = (s.display.models & display::kWhoHuman) != 0;
+        bool mdl = solo ? ((s.display.models & display::kWhoHuman) != 0) : (s.display.models == display::kWhoBoth);
+        bool mdlOff = solo ? ((s.display.models & display::kWhoHuman) == 0) : (s.display.models == 0);
         bool stg = s.display.stageModel != 0;
         bool fx = s.display.effects != 0;
         bool hud = s.display.hud != 0;
-        if (!hb && !env && mdl && stg && fx && hud)
+        if (hbOff && !env && mdl && stg && fx && hud)
         {
             return static_cast<u8>(kBttDispDefault);
         }
-        if (hb && !env && !mdl && stg && !fx && hud)
+        if (hb && !env && mdlOff && stg && !fx && hud)
         {
             return static_cast<u8>(kBttDispHitboxes);
         }
-        if (!hb && env && mdl && !stg && !fx && hud)
+        if (hbOff && env && mdl && !stg && !fx && hud)
         {
             return static_cast<u8>(kBttDispEnvironment);
         }
         return static_cast<u8>(kBttDispCustom);
+    }
+
+    u8 bttMatchDisplayPreset(const main::Settings& s)
+    {
+        return curatedMatchDisplayPreset(s, true);
+    }
+
+    u32 curatedMenuIsolationAllow(u8 modeId, bool freeMode)
+    {
+        if (modeId == kCurModeNone || modeId >= kCurModeCount)
+        {
+            return 0u;
+        }
+        const CuratedModeDesc& d = kModeDescs[modeId];
+        return d.isolationAllowBase | (freeMode ? d.isolationAllowFree : 0u);
+    }
+
+    bool curatedMenuBlocksSavestates(u8 modeId)
+    {
+        return modeId > kCurModeNone && modeId < kCurModeCount
+               && (kModeDescs[modeId].flags & kCmBlockSavestates) != 0u;
+    }
+
+    bool curatedMenuSanitizesCpuOnInit(u8 modeId)
+    {
+        return modeId > kCurModeNone && modeId < kCurModeCount
+               && (kModeDescs[modeId].flags & kCmSanitizeCpuInit) != 0u;
+    }
+
+    u8 curatedModeForDrill(u8 drillId)
+    {
+        switch (drillId)
+        {
+        case 1:  return kCurModeLedgedash;
+        case 2:  return kCurModeWavedash;
+        case 3:  return kCurModeLCancel;
+        case 4:  return kCurModeHoverFloat;
+        case 5:  return kCurModePowershield;
+        case 17: return kCurModeBtt;
+        default: return kCurModeNone;
+        }
+    }
+
+    u8 curatedModeForScenario(u8 scenarioId)
+    {
+        switch (scenarioId)
+        {
+        case 1:  return kCurModeComboLab;
+        case 2:  return kCurModeTechchase;
+        case 3:  return kCurModeEdgeguard;
+        default: return kCurModeNone;
+        }
+    }
+
+    bool curatedMenuInstall(u8 modeId, const CuratedModeCallbacks* callbacks)
+    {
+        if (modeId == kCurModeNone || modeId >= kCurModeCount)
+        {
+            return false;
+        }
+        bool newly = (s_activeMode != modeId);
+        s_activeMode = modeId;
+        s_curCb = callbacks;
+        const CuratedModeDesc& d = kModeDescs[modeId];
+
+        if (ui::labMenu().pages != s_pages)
+        {
+            const ui::Page* const* base = ui::labMenu().pages;
+            for (int i = 0; i < ui::pages::P_COUNT; i++)
+            {
+                s_pages[i] = base[i];
+            }
+            s_pages[kBttPageMain] = &s_mainPage;
+            s_pages[kBttPageVisuals] = &s_visualPage;
+            s_pages[kBttPagePrefs] = &s_prefPage;
+            s_pages[kBttPageScene] = &s_scenePage;
+            s_pages[kCurPageSub] = &s_subPage;
+        }
+        populateComposedPages(s_pages, d);
+
+        s_tabLabels[0] = nulStrAt(kCurStrings, d.tab0StrIdx);
+        s_tabLabels[1] = nulStrAt(kCurStrings, 27);
+        s_tabLabels[2] = nulStrAt(kCurStrings, 28);
+        s_tabLabels[3] = nulStrAt(kCurStrings, 29);
+
+        s_railUtils[0].name = nulStrAt(kCurStrings, d.resetLblStrIdx);
+        s_railUtils[0].label = s_resetLabel;
+        s_railUtils[0].onSelect = resetSettingsPressed;
+        s_railUtils[1].name = nulStrAt(kCurStrings, 30);
+        s_railUtils[1].label = NULL;
+        s_railUtils[1].onSelect = lab::openCreditsModal;
+        s_railUtils[2].name = nulStrAt(kCurStrings, 31);
+        s_railUtils[2].label = NULL;
+        s_railUtils[2].onSelect = lab::exitMatch;
+
+        memset(&s_scope, 0, sizeof(s_scope));
+        s_scope.hiddenPagesLo = d.hiddenPagesLo;
+        s_scope.hiddenPagesHi = d.hiddenPagesHi;
+        s_scope.hideOption = curatedHideOption;
+        s_scope.zActionLabel = nulStrAt(kCurStrings, d.zActionStrIdx);
+        s_scope.onZAction = restartFromZ;
+        s_scope.optionDesc = curatedOptionDesc;
+        s_scope.clearCustomConfirm = clearResetConfirm;
+        s_scope.onPageReset = curatedOnPageReset;
+        s_scope.hideBrawlTraining = true;
+        s_scope.hideCredits = false;
+        s_scope.hideResetSettings = true;
+        s_scope.directGlobalOsds = (d.flags & kCmDirectGlobalOsd) != 0u;
+        syncDynamicScope();
+
+        s_guardActive = false;
+        s_guardHidePreset = false;
+        s_resetLabel[0] = '\0';
+        ui::setLabMenuPages(s_pages, kBttPageCount);
+        ui::setLabMenuLayout(kCurCatCount, kCategoryPages, s_tabLabels, kCurUtilCount, s_railUtils);
+        ui::setMenuScope(&s_scope);
+        return newly;
+    }
+
+    bool curatedMenuUninstall()
+    {
+        bool was = (s_activeMode != kCurModeNone);
+        s_activeMode = kCurModeNone;
+        s_bttCb = NULL;
+        s_curCb = NULL;
+        s_resetLabel[0] = '\0';
+        if (ui::menuScope() == &s_scope)
+        {
+            ui::setMenuScope(NULL);
+        }
+        if (ui::labMenu().pages == s_pages)
+        {
+            ui::resetLabMenuLayout();
+        }
+        return was;
+    }
+
+    void curatedMenuSyncDynamic()
+    {
+        syncDynamicScope();
+    }
+
+    u8 curatedMenuActiveMode()
+    {
+        return s_activeMode;
     }
 
     void bttMenuSyncState(u8 rushMode, u8 camMode)
@@ -594,57 +1489,26 @@ namespace extra {
 
     bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode)
     {
-        s_cb = callbacks;
-        if (ui::labMenu().pages != s_pages)
-        {
-            const ui::Page* const* base = ui::labMenu().pages;
-            for (int i = 0; i < ui::pages::P_COUNT; i++)
-            {
-                s_pages[i] = base[i];
-            }
-            s_pages[kBttPageMain] = &kMainPage;
-            s_pages[kBttPageVisuals] = &kVisualPage;
-            s_pages[kBttPagePrefs] = &kPrefPage;
-            s_pages[kBttPageScene] = &kScenePage;
-        }
-        populateComposedPages(s_pages);
+        s_bttCb = callbacks;
         bttMenuSyncState(rushMode, camMode);
-        bool newly = !s_installed;
-        s_guardActive = false;
-        s_guardHidePreset = false;
-        s_installed = true;
-        s_resetLabel[0] = '\0';
-        ui::setLabMenuPages(s_pages, kBttPageCount);
-        ui::setLabMenuLayout(kBttCatCount, kCategoryPages, kTabLabels, kBttUtilCount, kRailUtils);
-        ui::setMenuScope(&kBttScope);
+        bool newly = curatedMenuInstall(kCurModeBtt, NULL);
+        bttMenuSyncState(rushMode, camMode);
         return newly;
     }
 
     bool bttMenuUninstall()
     {
-        bool was = s_installed;
-        s_installed = false;
-        s_cb = NULL;
-        s_resetLabel[0] = '\0';
-        if (ui::menuScope() == &kBttScope)
-        {
-            ui::setMenuScope(NULL);
-        }
-        if (ui::labMenu().pages == s_pages)
-        {
-            ui::resetLabMenuLayout();
-        }
-        return was;
+        return curatedMenuUninstall();
     }
 
     bool bttMenuInstalled()
     {
-        return s_installed;
+        return s_activeMode == kCurModeBtt;
     }
 
     const ui::MenuScope& bttMenuScope()
     {
-        return kBttScope;
+        return s_scope;
     }
 
     void bttMenuClearResetConfirm()
@@ -654,7 +1518,7 @@ namespace extra {
 
     void curatedGuardSet(bool active, bool hidePresetRow, bool blockDpadDownFa)
     {
-        if (s_installed)
+        if (s_activeMode != kCurModeNone)
         {
             return;
         }

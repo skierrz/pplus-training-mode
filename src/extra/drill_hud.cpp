@@ -10,6 +10,8 @@
 #include "extra/btt_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_break_rush_core.h"
+#include "extra/curated_isolation.h"
+#include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_float_djc_core.h"
 #include "extra/drill_frame_snapshot.h"
@@ -17,10 +19,12 @@
 #include "extra/drill_hud_core.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
 #include "extra/ui_assets.h"
+#include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/pad_inmatch.h"
@@ -31,8 +35,10 @@
 #include "main/savestate/savestate.h"
 #include "main/services.h"
 #include "main/settings.h"
+#include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/menu.h"
+#include "main/ui/suggested_osds.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
@@ -411,18 +417,28 @@ namespace extra {
                     col0 = kHudRed;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
-                        int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
-                        if (f < 1) f = 1;
-                        if (f == 1)
+                        const WdZoneState* wz = wdTargetCue ? drillPracticeWdZone() : NULL;
+                        if (wz != NULL && wz->active != 0u && wz->attempts > 0u
+                            && (wz->lastOutcome == kWdZoneShort || wz->lastOutcome == kWdZoneOvershoot))
                         {
-                            v0 = "Perfect f1";
-                            col0 = kHudGreen;
+                            v0 = wz->lastOutcome == kWdZoneShort ? "Short" : "Overshoot";
+                            col0 = cbBad;
                         }
                         else
                         {
-                            snprintf(val0, sizeof(val0), "%df Late", f - 1);
-                            v0 = val0;
-                            col0 = f <= 3 ? kHudYellow : kHudWarn;
+                            int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
+                            if (f < 1) f = 1;
+                            if (f == 1)
+                            {
+                                v0 = "Perfect f1";
+                                col0 = cbGood;
+                            }
+                            else
+                            {
+                                snprintf(val0, sizeof(val0), "%df Late", f - 1);
+                                v0 = val0;
+                                col0 = f <= 3 ? cbOkay : kHudWarn;
+                            }
                         }
                     }
                     else if (r.outcome == kWdMissNoAirdodge)
@@ -634,29 +650,54 @@ namespace extra {
                 lbl1 = "On Ledge";
                 lbl2 = "Angle";
                 const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
-                if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
+                if (lg != NULL && lg->seq > 0u)
                 {
                     const LedgeResult& r = lg->last;
-                    int gal = !r.noXlu && r.galint > 0 ? r.galint : 0;
-                    int frames = r.cellCount;
-                    int maxC = 54;
-                    int first = 0;
-                    if (frames + gal > maxC)
+                    if (r.cellCount > 0u)
                     {
-                        int over = frames + gal - maxC;
-                        first = over < frames ? over : frames;
-                        frames -= first;
-                        if (frames + gal > maxC) gal = maxC - frames;
+                        int gal = !r.noXlu && r.galint > 0 ? r.galint : 0;
+                        int frames = r.cellCount;
+                        int maxC = 54;
+                        int first = 0;
+                        if (frames + gal > maxC)
+                        {
+                            int over = frames + gal - maxC;
+                            first = over < frames ? over : frames;
+                            frames -= first;
+                            if (frames + gal > maxC) gal = maxC - frames;
+                        }
+                        cellCount = frames + gal;
+                        if (cellCount < 1) cellCount = 1;
+                        for (int i = 0; i < cellCount; i++)
+                        {
+                            u8 ty = i < frames ? r.cells[first + i] : static_cast<u8>(7);
+                            cells[i] = ui::stateColor(kLedgeStates[ty < 8 ? ty : 6], cbMode);
+                        }
+                        ptrCell = frames < cellCount ? frames : (cellCount - 1);
                     }
-                    cellCount = frames + gal;
-                    if (cellCount < 1) cellCount = 1;
-                    for (int i = 0; i < cellCount; i++)
+                    else
                     {
-                        u8 ty = i < frames ? r.cells[first + i] : static_cast<u8>(7);
-                        cells[i] = ui::stateColor(kLedgeStates[ty < 8 ? ty : 6], cbMode);
+                        cellCount = 16;
+                        for (int i = 0; i < cellCount; i++) cells[i] = kHudCellEmpty;
                     }
-                    ptrCell = frames < cellCount ? frames : (cellCount - 1);
-                    if (r.noXlu)
+                    bool ffDrop = (r.failFlags & kLedgeFailFastfallDrop) != 0u;
+                    bool stickLock = (r.failFlags & kLedgeFailLateStickNeutral) != 0u;
+                    if (r.outcome == kLedgeOutcomeSd)
+                    {
+                        v0 = ffDrop ? "SD (FF)" : "SD";
+                        col0 = cbBad;
+                    }
+                    else if (r.outcome == kLedgeOutcomeTourneyWinner)
+                    {
+                        v0 = "Tourney W.";
+                        col0 = cbBad;
+                    }
+                    else if (r.outcome == kLedgeOutcomeLandedNoDodge && r.galint <= 0)
+                    {
+                        v0 = "No Dodge";
+                        col0 = cbBad;
+                    }
+                    else if (r.noXlu)
                     {
                         v0 = "None";
                         col0 = cbOkay;
@@ -667,7 +708,18 @@ namespace extra {
                         v0 = val0;
                         col0 = r.galint > 0 ? cbGood : cbBad;
                     }
-                    snprintf(val1, sizeof(val1), "%df", static_cast<int>(r.cliffWaitFrames));
+                    if (stickLock)
+                    {
+                        snprintf(val1, sizeof(val1), "%df (Lock)", static_cast<int>(r.cliffWaitFrames));
+                    }
+                    else if (ffDrop && r.outcome != kLedgeOutcomeSd)
+                    {
+                        snprintf(val1, sizeof(val1), "%df (FF)", static_cast<int>(r.cliffWaitFrames));
+                    }
+                    else
+                    {
+                        snprintf(val1, sizeof(val1), "%df", static_cast<int>(r.cliffWaitFrames));
+                    }
                     v1 = val1;
                     v2 = formatAngleDeg(val2, sizeof(val2), r.airdodgeAngle);
                 }
@@ -692,6 +744,67 @@ namespace extra {
                     cells[i] = p == 0 ? kHudCellEmpty : gradeLut[p < 5 ? p : 0];
                 }
                 fx.isRepStrip = true;
+                if (d == drills::kDrillHoverFloat && !st.alcNotice && st.totalAtt > 0u)
+                {
+                    const FloatDjcSlot* fd = slot >= 0 ? hoverPsFloatDjcSlot(slot) : NULL;
+                    if (fd != NULL)
+                    {
+                        const FloatDjcResult& fl = fd->last;
+                        if (fl.djcEventFrame > fl.fcEventFrame && fl.djcFrame > 0)
+                        {
+                            int df = static_cast<int>(fl.djcFrame);
+                            if (fl.djcLandOutcome == kDjcLandLCancelOk)
+                            {
+                                snprintf(val0, sizeof(val0), "DJC f%d + LC", df);
+                                col0 = fl.djcGrade <= kDjcLowRising ? cbGood : cbOkay;
+                            }
+                            else if (fl.djcLandOutcome == kDjcLandAutocancel)
+                            {
+                                snprintf(val0, sizeof(val0), "DJC f%d + AC", df);
+                                col0 = fl.djcGrade <= kDjcLowRising ? cbGood : cbOkay;
+                            }
+                            else if (fl.djcLandOutcome == kDjcLandLCancelMiss)
+                            {
+                                snprintf(val0, sizeof(val0), "DJC f%d Miss", df);
+                                col0 = cbBad;
+                            }
+                            else
+                            {
+                                snprintf(val0, sizeof(val0), "DJC f%d", df);
+                                col0 = fl.djcGrade == kDjcInstant ? cbGood
+                                                                  : (fl.djcGrade == kDjcLowRising ? cbOkay : cbBad);
+                            }
+                            v0 = val0;
+                        }
+                        else if (fl.fcEventFrame > 0)
+                        {
+                            if (fl.fcOutcome == kFcSuccess)
+                            {
+                                if (fl.fcActFrame > 0)
+                                {
+                                    snprintf(val0, sizeof(val0), "%s Act f%d", fl.fcIsHover ? "HC" : "FC",
+                                             static_cast<int>(fl.fcActFrame));
+                                    v0 = val0;
+                                }
+                                else
+                                {
+                                    v0 = fl.fcIsHover ? "Hover Ok" : "Float Ok";
+                                }
+                                col0 = cbGood;
+                            }
+                            else if (fl.fcOutcome == kFcMissLCancel)
+                            {
+                                v0 = "No L-Cancel";
+                                col0 = cbBad;
+                            }
+                            else if (fl.fcOutcome == kFcMissFullLag)
+                            {
+                                v0 = "Dropped";
+                                col0 = cbBad;
+                            }
+                        }
+                    }
+                }
                 if (target > 0)
                 {
                     capStr = drillHudTitle(d);
@@ -821,7 +934,10 @@ namespace extra {
                 else
                 {
                     bool dpadDownIsFa = main::settings().controls.dpadDown == main::kDownFrameAdvance;
-                    drawShortcutHint(shortcutHintLabel(d, 0, 0, dpadDownIsFa), s_rt.shortcutHintTimer, wide);
+                    bool hideMoveCpu = dpadDownIsFa
+                                       || ((d == drills::kDrillLCancel || d == drills::kDrillHoverFloat)
+                                           && activeTargetMode(d, drillPracticeConfig()) == kTargetOff);
+                    drawShortcutHint(shortcutHintLabel(d, 0, 0, hideMoveCpu), s_rt.shortcutHintTimer, wide);
                     if (!game::frozen())
                     {
                         s_rt.shortcutHintTimer--;
@@ -1040,6 +1156,115 @@ namespace extra {
                 px += itemW[p] + itemGap;
             }
         }
+        // Float / Hover & DJC P1 cast filter: Peach, Yoshi, Ness, Ganondorf, Lucas, Mewtwo.
+        // CPU slot stays unrestricted when Target != Off.
+        bool floatDjcCastFilter(int slot, u8 gmKind)
+        {
+            if (slot != 0)
+            {
+                return true;
+            }
+            return gmKind == 0x05u || gmKind == 0x0Bu || gmKind == 0x0Du || gmKind == 0x16u || gmKind == 0x1Bu
+                   || gmKind == 0x33u;
+        }
+
+        void drillCuratedRestart()
+        {
+            if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
+            {
+                return;
+            }
+            Runtime& s_rt = *s_rtPtr;
+            drillHudRetry(s_rt.st);
+            drillPracticeReset();
+            resetMotionState(s_rt, false);
+            s_rt.synced = 0;
+            syncDebug();
+        }
+
+        void drillCuratedResetSettings()
+        {
+            if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
+            {
+                return;
+            }
+            u8 cur = s_rtPtr->st.activeDrill;
+            main::Settings& s = main::settings();
+            ui::resetDrillOsdSlot(s, cur, ui::pages::kPresetOff);
+            PracticeConfig defCfg;
+            practiceConfigDefaults(defCfg);
+            ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
+            pm->mode = 0u;
+            memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
+            ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
+            drillPracticeApplyMenu();
+            u8 savedWolf = s.stageOptions.wolfFlashGuide;
+            u8 savedLedge = s.stageOptions.ledgeGrabBox;
+            memset(&s.stageOptions, 0, sizeof(s.stageOptions));
+            s.stageOptions.wolfFlashGuide = savedWolf;
+            s.stageOptions.ledgeGrabBox = savedLedge;
+            curatedIsolationResetLayer2(s);
+            s.general.gameSpeed = 0;
+            s.general.frameAdvance = 0;
+            main::extraStageOptionsChanged();
+            drillHudSetMode(0u);
+            drillCuratedRestart();
+            curatedMenuSyncDynamic();
+            lab::frameAdvanceChanged();
+            storage::notice(storage::kNoticeOk, "Drill settings reset (Home Lab & PBs kept)");
+        }
+
+        static const CuratedModeCallbacks kDrillCuratedCbs = {
+            drillCuratedRestart,
+            drillCuratedResetSettings,
+            NULL
+        };
+
+        void syncDrillCuratedMenu(u8 drillId, u8 mode)
+        {
+            u8 cm = curatedModeForDrill(drillId);
+            if (cm != kCurModeNone)
+            {
+                fighterSwapSetCastFilter(drillId == drills::kDrillHoverFloat ? floatDjcCastFilter : NULL);
+                bool freeMode = (mode == kDrillModeFree);
+                u32 allow = curatedMenuIsolationAllow(cm, freeMode);
+                if (!curatedIsolationIsActive())
+                {
+                    curatedIsolationEnterRuntime(allow);
+                }
+                else
+                {
+                    curatedIsolationUpdateAllowRuntime(allow);
+                }
+                // Drills with an active target/shooter CPU need Lab Brain ownership
+                // while keeping all other Home Lab CPU counters/DI/reversals zeroed.
+                if (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
+                    || drillId == drills::kDrillPowershield)
+                {
+                    main::settings().cpu.options.control = cpu::kControlLab;
+                }
+                savestate::setModeBlocked(true);
+                bool newly = curatedMenuInstall(cm, &kDrillCuratedCbs);
+                curatedMenuSyncDynamic();
+                if (newly)
+                {
+                    lab::resetMenuState();
+                }
+                lab::frameAdvanceChanged();
+            }
+            else if (curatedMenuActiveMode() >= kCurModeLedgedash && curatedMenuActiveMode() <= kCurModePowershield)
+            {
+                fighterSwapSetCastFilter(NULL);
+                bool was = curatedMenuUninstall();
+                savestate::setModeBlocked(false);
+                curatedIsolationExitRuntime();
+                if (was)
+                {
+                    lab::resetMenuState();
+                }
+            }
+        }
+
         void activateDrill(Runtime& s_rt, u8 id, bool fromStart)
         {
             resetMotionState(s_rt, true);
@@ -1051,8 +1276,7 @@ namespace extra {
             pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
             if (id)
             {
-                curatedGuardSet(true, true, true);
-                savestate::setModeBlocked(true);
+                syncDrillCuratedMenu(id, s_rt.st.mode);
                 s_rt.shortcutHintTimer = kShortcutHintFrames;
                 if (s_rt.sess != NULL)
                 {
@@ -1116,6 +1340,7 @@ namespace extra {
         s_rt.st.modalOpen = 0;
         if (wasActive && !bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
         {
+            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
             curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
         }
@@ -1180,6 +1405,16 @@ namespace extra {
                 break;
             case drills::kDrillWavedash:
                 feed.wd = coreDrillWavedashState(slot);
+                if (drillPracticeConfig().wdTargetZone != 0u)
+                {
+                    const WdZoneState* wz = drillPracticeWdZone();
+                    if (wz != NULL && wz->active != 0u)
+                    {
+                        feed.wdZoneActive = 1u;
+                        feed.wdZoneOutcome = wz->lastOutcome;
+                        feed.wdZoneAttempts = wz->attempts;
+                    }
+                }
                 break;
             case drills::kDrillLCancel:
                 feed.lc = coreDrillLCancelState(slot);
@@ -1341,9 +1576,14 @@ namespace extra {
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
                         drillHudCycleMode(st);
+                        if (st.activeDrill == drills::kDrillWavedash)
+                        {
+                            drillPracticeReset();
+                        }
                         if (st.activeDrill >= 1u && st.activeDrill <= 5u)
                         {
                             ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
+                            syncDrillCuratedMenu(st.activeDrill, st.mode);
                         }
                         s_rt.synced = 0;
                         s_rt.releaseMask[i] |= game::kPadDUp;
@@ -1511,6 +1751,7 @@ namespace extra {
         if (clean != s_rt.st.mode)
         {
             drillHudInitMode(s_rt.st, s_rt.st.activeDrill, s_rt.st.sessionBest, clean);
+            syncDrillCuratedMenu(s_rt.st.activeDrill, clean);
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             resetMotionState(s_rt, true);
             s_rt.synced = 0;
@@ -1543,6 +1784,7 @@ namespace extra {
         pm->mode = static_cast<u8>(kDrillModeFree);
         if (!bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
         {
+            syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
             curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
         }

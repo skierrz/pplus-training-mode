@@ -309,7 +309,7 @@ namespace pages {
         TM_PRAC_TOGGLE("Ledge Auto-Reset", ledgeAutoReset, 1, practiceLedgeActive),
         TM_PRAC_CHOICE("Ledgegrab Limit", ledgeInvulnLimit, kLedgeInvulns, 2, 0, practiceLedgeActive),
         TM_PRAC_CHOICE("Target", lcancelTarget, kPracticeTargets, 4, 1, practiceLcActive),
-        TM_PRAC_CHOICE("Target", floatDjcTarget, kPracticeTargets, 4, 1, practiceFloatActive),
+        TM_PRAC_CHOICE("Target", floatDjcTarget, kPracticeTargets, 4, 0, practiceFloatActive),
         TM_PRAC_TOGGLE("Target Zone", wdTargetZone, 0, practiceWdActive),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COMBO_TRAINER, 0, "More Combo Options",
                NULL, NULL, comboTrainerRowVisible),

@@ -840,7 +840,7 @@ class BreakTargetsRunner:
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
-        lab.main_to(LT.MAIN_SCENARIOS)
+        # Wavedash opens directly on Tab 0 ("Wavedash"); enter pane and toggle row 1 ("Target Zone").
         lab.tap(["A"])
         lab.down(1)
         lab.tap(stick=LT.RIGHT)
@@ -1148,6 +1148,9 @@ def run_lcancel_shield(t):
     e.advance(10)
     p1_lab, _cpu_lab = t.start_quick(stage="battlefield", aspect="16:9")
     p1_ptr = p1_lab["fighter"]
+    # L-Cancel's curated isolation restored Home Lab's playerInfiniteShields = 1 (Until Hit).
+    # Explicitly turn it Off in Normal Lab to verify shield drains normally outside drills.
+    t.set_u8(20, 0)
     TC.step(e, 6)
     p0_after = SD.read_tmpd(e, t.tmpd)
     sh_before = read_shield_health(e, p1_ptr)

@@ -117,6 +117,13 @@ namespace pages {
             storage::notice(storage::kNoticeWarn, "Custom %d is empty: press Save Current OSDs", slot + 1);
             return false;
         }
+        if (const ui::MenuScope* sc = ui::menuScope())
+        {
+            if (sc->allowedOsdMask != 0u)
+            {
+                mask &= sc->allowedOsdMask;
+            }
+        }
         ui::applyOsdMaskToScope(main::settings(), activeDrill, activeScenario, mask);
         return true;
     }
@@ -124,9 +131,14 @@ namespace pages {
     void osdApplyPreset()
     {
         main::Settings& s = main::settings();
-        if (!osdApplyPresetToScope(s.osd.preset, 0, 0) && s.osd.preset >= main::kOsdPresetCustom1)
+        bool extraReady = main::extraLoaded();
+        u8 activeDrill = extraReady ? practiceMenuState()->activeDrill : 0;
+        u8 activeScenario = extraReady ? scenarioMenuState()->preset : 0;
+        if (!osdApplyPresetToScope(s.osd.preset, activeDrill, activeScenario)
+            && s.osd.preset >= main::kOsdPresetCustom1)
         {
-            s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
+            s.osd.preset = ui::matchOsdPresetForMask(ui::effectiveOsdMask(s, activeDrill, activeScenario),
+                                                     s.osdPresets);
         }
     }
 

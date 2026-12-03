@@ -46,7 +46,8 @@ namespace ui {
         kOlimarScratchOffset = 88,
         kBttModeScratchOffset = 89,
         kBttCameraScratchOffset = 90,
-        kBttDispPresetScratchOffset = 91
+        kBttDispPresetScratchOffset = 91,
+        kPsMoveScratchOffset = 92
     };
     u8* menuScratch();
     extern bool g_showInactiveRows;

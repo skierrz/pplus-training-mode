@@ -23,6 +23,8 @@
 #include "extra/btt_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
+#include "extra/curated_isolation.h"
+#include "extra/curated_isolation_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud.h"
@@ -334,6 +336,40 @@ namespace extra {
         s_resumeFromPause = false;
     }
 
+    static void scenarioCuratedRestart()
+    {
+        scenarioPresetsCall(main::kScenarioResetNow);
+    }
+
+    static void scenarioCuratedResetSettings()
+    {
+        u8 cur = ui::pages::scenarioMenuState()->preset;
+        scenarioPresetsCall(main::kScenarioResetScenarioSettings);
+        main::Settings& s = main::settings();
+        u8 savedWolf = s.stageOptions.wolfFlashGuide;
+        u8 savedLedge = s.stageOptions.ledgeGrabBox;
+        memset(&s.stageOptions, 0, sizeof(s.stageOptions));
+        s.stageOptions.wolfFlashGuide = savedWolf;
+        s.stageOptions.ledgeGrabBox = savedLedge;
+        curatedIsolationResetLayer2(s);
+        if (cur == kScenarioComboLab)
+        {
+            s.general.comboCounter = 1;
+        }
+        s.general.gameSpeed = 0;
+        s.general.frameAdvance = 0;
+        main::extraStageOptionsChanged();
+        curatedMenuSyncDynamic();
+        lab::frameAdvanceChanged();
+        storage::notice(storage::kNoticeOk, "Scenario settings reset (Home Lab & PBs kept)");
+    }
+
+    static const CuratedModeCallbacks kScenarioCuratedCbs = {
+        scenarioCuratedRestart,
+        scenarioCuratedResetSettings,
+        NULL
+    };
+
     static void syncScenarioGuards(const ScenarioNet* net, u8 preset)
     {
         if (bttMenuInstalled() || drillHudActiveId() != 0)
@@ -342,6 +378,15 @@ namespace extra {
         }
         if (preset == kScenarioOff)
         {
+            if (curatedMenuActiveMode() >= kCurModeComboLab)
+            {
+                bool was = curatedMenuUninstall();
+                curatedIsolationExitRuntime();
+                if (was)
+                {
+                    lab::resetMenuState();
+                }
+            }
             curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
             return;
@@ -349,7 +394,41 @@ namespace extra {
         savestate::setModeBlocked(preset != kScenarioComboLab);
         if (net != NULL && net->fromBootMenu)
         {
-            curatedGuardSet(true, true, true);
+            u8 cm = curatedModeForScenario(preset);
+            if (cm != kCurModeNone)
+            {
+                // Trap 5: Enter curated isolation (and sanitize stale Lab CPU options)
+                // BEFORE applyScenarioConfig() captures its snapshot & applies overrides.
+                if (!curatedIsolationIsActive())
+                {
+                    u32 allow = curatedMenuIsolationAllow(cm, true);
+                    curatedIsolationEnterRuntime(allow);
+                    if (curatedMenuSanitizesCpuOnInit(cm))
+                    {
+                        main::Settings& s = main::settings();
+                        u8 savedTechOsd = s.cpu.options.techTrackerOsd;
+                        memset(&s.cpu, 0, sizeof(s.cpu));
+                        s.cpu.options.techTrackerOsd = savedTechOsd;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            s.cpu.options.techChance[i] = 25;
+                            s.cpu.options.getupChance[i] = 25;
+                        }
+                        memset(&s.techInvis, 0, sizeof(s.techInvis));
+                    }
+                }
+                savestate::setModeBlocked(curatedMenuBlocksSavestates(cm));
+                bool newly = curatedMenuInstall(cm, &kScenarioCuratedCbs);
+                curatedMenuSyncDynamic();
+                if (newly)
+                {
+                    lab::resetMenuState();
+                }
+            }
+            else
+            {
+                curatedGuardSet(true, true, false);
+            }
         }
     }
 
@@ -1117,6 +1196,7 @@ namespace extra {
             {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
+            curatedMenuSyncDynamic();
             break;
         case main::kScenarioStartFloatDjcDrill:
         {
@@ -1177,6 +1257,7 @@ namespace extra {
             practiceConfigDefaults(defCfg);
             pm->mode = 0u;
             memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
+            ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
             drillPracticeApplyMenu();
             if (cur >= 1u && cur <= 8u)
             {
@@ -1387,6 +1468,8 @@ namespace extra {
         in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
         in.hmnActionable = readCanAct(hmnRef.fighter, in.hmnHitlag, in.hmnHitstun);
         in.hmnEnteredPass = hmnFs.status == game::kStatusPass || sawIntraFrameStatus(hmnRef.playerNo, game::kStatusPass);
+        in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
+                             || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
         if (cfg.preset == kScenarioFloorhug || s_state.activePreset == kScenarioFloorhug)
         {
             for (int ti = 0; ti < game::kMaxTracked; ti++)
@@ -1774,11 +1857,15 @@ namespace extra {
             return false;
         }
         ScenarioState& st = s_net->state;
+        bool koClear = false;
         game::FighterState cpuFs;
         if (game::readState(ref, cpuFs))
         {
             float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
-            bool koClear = game::outOfPlay(cpuFs.status, true) || (geom.floor.valid && cpuFs.y < lowY);
+            bool blastKo = geom.blast.valid
+                           && (cpuFs.x < geom.blast.left + 20.0f || cpuFs.x > geom.blast.right - 20.0f
+                               || cpuFs.y > geom.blast.top - 20.0f);
+            koClear = game::outOfPlay(cpuFs.status, true) || (geom.floor.valid && cpuFs.y < lowY) || blastKo;
             if (koClear || st.sinceResetFrames >= 12u)
             {
                 if (scenarioRecordEdgeguardResult(st, koClear))
@@ -1792,7 +1879,40 @@ namespace extra {
         st.sinceResetFrames = 0;
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
-        return spawnEdgeguardCpu(ref, geom, cfg, cfg.side, rng, setNoclip, damage, NULL, true);
+        u8 prevSide = st.resolvedSide;
+        st.resolvedSide = (cfg.side == kScenarioSideRandom) ? static_cast<u8>(geomNextRng(rng) & 1u) : cfg.side;
+        bool spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, damage, NULL, true);
+        if (spawned)
+        {
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            game::FighterRef hmnRef, cpuRef;
+            bool haveHmn = false, haveCpu = false;
+            if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
+            {
+                game::FighterState hmnFs;
+                if (game::readState(hmnRef, hmnFs))
+                {
+                    bool hmnOffstage = !geom.floor.valid || hmnFs.x < geom.floor.leftX || hmnFs.x > geom.floor.rightX
+                                       || hmnFs.y < geom.floor.centerY - 4.0f || game::outOfPlay(hmnFs.status, true);
+                    if ((koClear && hmnOffstage) || st.resolvedSide != prevSide)
+                    {
+                        const LedgeInfo& ledge = (st.resolvedSide == kScenarioSideLeft) ? geom.leftLedge
+                                                                                        : geom.rightLedge;
+                        float outward = -ledge.dir;
+                        float halfW = geom.floor.valid ? (geom.floor.rightX - geom.floor.leftX) * 0.5f : 60.0f;
+                        float hx = ledge.x - outward * minf(14.0f, halfW * 0.40f);
+                        float hy = ledge.y;
+                        float hmnDmg = i2f(main::settings().general.playerPercent);
+                        warpGroundClean(hmnRef, hx, hy, setNoclip, hmnDmg, outward);
+                        st.restoreCorrect[0] = true;
+                        st.restoreCorrectKind[0] = kCorrectGroundCliffStop;
+                        st.lastCorrectWritten[0] = kCorrectNone;
+                    }
+                }
+            }
+        }
+        return spawned;
     }
 }
 }

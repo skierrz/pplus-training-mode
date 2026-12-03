@@ -334,7 +334,7 @@ namespace extra {
             }
             else if (cfg.recoveryTrainer && in.status == 0xBE)
             {
-                if (tickRecoveryGrace(st, kRecoveryGraceFrames)) emitComboWarp(cfg, st, act, true, false);
+                if (tickRecoveryGrace(st, 2)) emitComboWarp(cfg, st, act, true, false);
             }
             else if (cfg.fixPosition && !cfg.recoveryTrainer && in.status == 0xBE
                      && (st.wasInHitstun || st.postResetArmed))

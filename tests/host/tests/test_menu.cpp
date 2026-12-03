@@ -8,6 +8,7 @@
 #include <gf/gf_pad_status.h>
 
 #include "extra/btt_menu.h"
+#include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
 #include "host/canvas.h"
@@ -3839,6 +3840,93 @@ TEST(lab_menu, phase2a_curated_guard_and_scoped_page_reset)
     CHECK(ui::menuScope() == NULL);
 
     ui::pages::practiceMenuState()->activeDrill = 0;
+    extra::menuDescDetach();
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_tolerance)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.optionDesc = extra::optionDesc;
+    hooks.submenuSummary = extra::menuSubmenuSummary;
+    main::setExtraHooks(&hooks);
+    extra::menuDescAttach();
+    ui::resetLabMenuLayout();
+    ui::setMenuScope(NULL);
+
+    static const char* const kExpectedTabs[extra::kCurModeCount] = {
+        NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
+        "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard"
+    };
+    for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
+    {
+        CHECK(extra::curatedMenuInstall(m, NULL));
+        CHECK_EQ(static_cast<int>(m), static_cast<int>(extra::curatedMenuActiveMode()));
+        const ui::MenuDef& menu = ui::labMenu();
+        CHECK_EQ(4, static_cast<int>(menu.categoryCount));
+        CHECK(strcmp(menu.tabLabels[0], kExpectedTabs[m]) == 0);
+        CHECK(strcmp(menu.tabLabels[1], "Visuals") == 0);
+        CHECK(strcmp(menu.tabLabels[2], "OSDs") == 0);
+        CHECK(strcmp(menu.tabLabels[3], "Prefs") == 0);
+
+        const ui::MenuScope* sc = ui::menuScope();
+        REQUIRE(sc != NULL);
+        CHECK(sc->hideBrawlTraining);
+        CHECK(sc->hideResetSettings);
+        CHECK((sc->hiddenPagesHi & (1u << (ui::pages::P_RESET_DATA - 32))) != 0u);
+    }
+
+    // Dynamic Solo <-> 2P on L-Cancel & Float/DJC updates soloP1Values & allowedOsdMask live.
+    ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
+    pm->activeDrill = 3;
+    pm->mode = 0; // Free Practice
+    pm->lcancelTarget = 0; // Off (Solo)
+    CHECK(extra::curatedMenuInstall(extra::kCurModeLCancel, NULL));
+    CHECK(ui::menuScope()->soloP1Values);
+    CHECK_EQ(static_cast<u32>(extra::kBttAllowedOsdMask), ui::menuScope()->allowedOsdMask);
+    CHECK(!ui::menuScope()->blockDpadDownFa);
+
+    pm->lcancelTarget = 1; // Stationary CPU (2P)
+    pm->mode = 1; // 10-Rep Set
+    extra::curatedMenuSyncDynamic();
+    CHECK(!ui::menuScope()->soloP1Values);
+    CHECK_EQ(static_cast<u32>(extra::kCurOsdMaskDyn2p), ui::menuScope()->allowedOsdMask);
+    CHECK(ui::menuScope()->blockDpadDownFa);
+    // Advantage Tolerance (kKindInt on P_OSD_INDIVIDUAL row 6) MUST be allowed when Shield/Hit Advantage allowed.
+    const ui::Option& advTol = ui::pages::kOsdIndividual.options[6];
+    CHECK(!ui::menuScope()->hideOption(ui::pages::P_OSD_INDIVIDUAL, advTol));
+
+    // 2P Display Preset matching checks both P1 & CPU bits cleanly.
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.display.models = display::kWhoBoth;
+    s.display.stageModel = 1;
+    s.display.effects = 1;
+    s.display.hud = 1;
+    CHECK_EQ(static_cast<int>(extra::kBttDispDefault), static_cast<int>(extra::curatedMatchDisplayPreset(s, false)));
+    s.display.hitboxes = display::kWhoBoth;
+    s.display.models = 0;
+    s.display.effects = 0;
+    CHECK_EQ(static_cast<int>(extra::kBttDispHitboxes), static_cast<int>(extra::curatedMatchDisplayPreset(s, false)));
+
+    // Combo Lab installs 4-tab layout with CPU & Lab Setup subpage + allows all 22 OSDs + savestates unblocked.
+    CHECK(extra::curatedMenuInstall(extra::kCurModeComboLab, NULL));
+    CHECK_EQ(static_cast<u32>(extra::kCurOsdMaskAll), ui::menuScope()->allowedOsdMask);
+    CHECK(!extra::curatedMenuBlocksSavestates(extra::kCurModeComboLab));
+    CHECK(extra::curatedMenuBlocksSavestates(extra::kCurModeTechchase));
+    CHECK(extra::curatedMenuBlocksSavestates(extra::kCurModeEdgeguard));
+    CHECK((extra::curatedMenuIsolationAllow(extra::kCurModeEdgeguard, true) & extra::kCuratedAllowComboTrainer) != 0u);
+
+    CHECK(extra::curatedMenuUninstall());
+    CHECK_EQ(static_cast<int>(extra::kCurModeNone), static_cast<int>(extra::curatedMenuActiveMode()));
+    CHECK(ui::menuScope() == NULL);
+    CHECK_EQ(7, static_cast<int>(ui::labMenu().categoryCount));
+
+    pm->activeDrill = 0;
+    pm->mode = 0;
     extra::menuDescDetach();
     main::setExtraHooks(NULL);
     storage::detach();

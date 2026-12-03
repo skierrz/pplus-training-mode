@@ -22,8 +22,8 @@ namespace extra {
             kSdiEscapeGraceFrames = 26,
             kLedgetechMinPercent = 50,
             kLedgetechTargetPercent = 60,
-            kEdgeguardMinCpuPercent = 30,
-            kEdgeguardTargetCpuPercent = 35,
+            kEdgeguardMinCpuPercent = 60,
+            kEdgeguardTargetCpuPercent = 70,
             kSlideOffMinPercent = 75,
             kSlideOffTargetPercent = 95,
             kUpAirMinFrames = 5,
@@ -214,7 +214,17 @@ namespace extra {
             case kScenarioComboLab:
                 comboCfg.enabled = 1;
                 comboCfg.fixPosition = 1;
+                comboCfg.recoveryTrainer = 0;
+                comboCfg.resetTarget = main::kComboResetBoth;
+                comboCfg.resetDelay = main::kComboDelay30;
+                comboCfg.postHitstunEscape = main::kComboEscapeDodge;
+                comboCfg.randomizePosition = 0;
+                comboCfg.randOnGround = 0;
+                comboCfg.randomizeDamage = 0;
+                comboCfg.fixedDamageMode = main::kComboDmgCpu;
+                comboCfg.fixedDamage = 0;
                 comboCfg.comboTimerAdjustment = 0;
+                comboCfg.recoveryMixup = main::kRecMixupMixed;
                 if (comboCfg.enabledMeters == 0)
                 {
                     comboCfg.enabledMeters = main::kMeterHitstun | main::kMeterDi;
@@ -222,11 +232,29 @@ namespace extra {
                 s.general.comboCounter = 1;
                 cpuOpts.tdi = cpu::kTdiRandom;
                 cpuOpts.tech = cpu::kTechRandom;
+                cpuOpts.counterGround = 0;
+                cpuOpts.counterAir = 0;
+                cpuOpts.counterShield = 0;
                 break;
 
             case kScenarioTechchase:
+            {
                 cpuOpts.tech = cpu::kTechRandom;
                 cpuOpts.getup = cpu::kGetupRandom;
+                int tSum = 0, gSum = 0;
+                for (int wi = 0; wi < 4; wi++)
+                {
+                    tSum += cpuOpts.techChance[wi];
+                    gSum += cpuOpts.getupChance[wi];
+                }
+                if (tSum != 100)
+                {
+                    for (int wi = 0; wi < 4; wi++) cpuOpts.techChance[wi] = 25;
+                }
+                if (gSum != 100)
+                {
+                    for (int wi = 0; wi < 4; wi++) cpuOpts.getupChance[wi] = 25;
+                }
                 cpuOpts.tdi = resolveTechTdi(cfg.techTdi);
                 cpuOpts.techSound = cfg.techSound != 0 ? 1 : 0;
                 cpuOpts.counterGround = resolveTechEscapeCounter(cfg.techEscape);
@@ -234,6 +262,7 @@ namespace extra {
                 s.techInvis.delay = cfg.techInvisDelay;
                 s.techInvis.preTechDrift = cfg.techPreDrift;
                 break;
+            }
 
             case kScenarioEdgeguard:
                 comboCfg.enabled = 1;
@@ -315,9 +344,9 @@ namespace extra {
         // flags, graceFrames, minPctSide, minPct, targetPct, floorSpan4, floorRatio20
         {0u, 0u, kMinPctNone, 0u, 0u, 0u, 0u}, // Off
         {kScenarioFlagRecoveryAi, 0u, kMinPctNone, 0u, 0u, 48u, 6u}, // ComboLab (12.0u, 0.30*halfW)
-        {kScenarioFlagTopBand | kScenarioFlagStatPlate | kScenarioFlagDangerResetAny,
+        {kScenarioFlagTopBand | kScenarioFlagStatPlate | kScenarioFlagDangerResetAny | kScenarioFlagClearCounters,
          kTechGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u}, // Techchase
-        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagRecoveryAi,
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagRecoveryAi | kScenarioFlagClearCounters,
          0u, kMinPctCpu, kEdgeguardMinCpuPercent, kEdgeguardTargetCpuPercent, 0u, 0u}, // Edgeguard
         {kScenarioFlagStatPlate | kScenarioFlagDangerResetAny,
          kShieldGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u}, // ShieldPressure
@@ -1198,14 +1227,23 @@ namespace extra {
                 {
                     if (in.cpuIntangible)
                     {
-                        if (st.techEarlyFrames < 99) st.techEarlyFrames++;
+                        if (in.hmnAttackActive)
+                        {
+                            // Keep restarting from 1 on every active hitbox frame so we measure
+                            // exact frames between hitbox expiry and CPU vulnerability!
+                            st.techEarlyFrames = 1;
+                        }
+                        else if (st.techEarlyFrames < 99)
+                        {
+                            st.techEarlyFrames++;
+                        }
                     }
                     else
                     {
                         st.techEarlyCounting = false;
                     }
                 }
-                else if (in.cpuIntangible && hmnSwungNow && st.techEarlyFrames == 0)
+                else if (in.cpuIntangible && in.hmnAttackActive && !st.prevHmnAttackActive && st.techEarlyFrames == 0)
                 {
                     st.techEarlyCounting = true;
                     st.techEarlyFrames = 1;
@@ -1251,9 +1289,32 @@ namespace extra {
                                 st.techDeltaFrames = st.techEarlyFrames;
                                 st.techReactionFrames = -1;
                             }
+                            else
+                            {
+                                st.techResult = kTechResNone;
+                                st.techDeltaFrames = 0;
+                                st.techReactionFrames = -1;
+                            }
                             st.techStreak = 0;
                         }
                         wantReset = true;
+                    }
+                    else if (!autoReset && st.graceFrames == specGrace && !st.techCoveredThisRep
+                             && !st.techLateRecorded)
+                    {
+                        if (st.techEarlyFrames > 0)
+                        {
+                            st.techResult = kTechResEarly;
+                            st.techDeltaFrames = st.techEarlyFrames;
+                            st.techReactionFrames = -1;
+                        }
+                        else
+                        {
+                            st.techResult = kTechResNone;
+                            st.techDeltaFrames = 0;
+                            st.techReactionFrames = -1;
+                        }
+                        st.techStreak = 0;
                     }
                 }
             }
@@ -1481,6 +1542,7 @@ namespace extra {
         st.prevHmnX = in.hmnX;
         st.prevHmnY = in.hmnY;
         st.prevCpuStatus = in.cpuStatus;
+        st.prevHmnAttackActive = in.hmnAttackActive;
 
         if (wantReset)
         {
