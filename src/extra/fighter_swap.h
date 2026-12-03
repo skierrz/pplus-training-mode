@@ -24,5 +24,8 @@ namespace extra {
     // Inactive cast-restriction predicate seam for curated modes (NULL = allow all).
     void fighterSwapSetCastFilter(FighterSwapAllowFn filter);
     FighterSwapAllowFn fighterSwapCastFilter();
+    // Requests a live CPU-only swap to the canonical fighter `gmKind`.
+    // Returns true if already on `gmKind` or if the async swap was queued.
+    bool fighterSwapRequestCpu(u8 gmKind, bool closeMenu = true);
 }
 }

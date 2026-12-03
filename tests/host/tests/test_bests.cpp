@@ -938,6 +938,11 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
 
         extra::scenarioStateInit(st);
         extra::ScenarioConfig cfg = makeScenarioCfg(p);
+        if (p == extra::kScenarioMultiHitSdi)
+        {
+            cfg.sdiPreset = extra::kSdiPresetCustom;
+            cfg.leniency = 1u; // Normal
+        }
         in = makeNeutralInput(geom);
         // Frame 0: enters scenario and triggers initial warp (resetCount 0 -> 1).
         stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
@@ -972,6 +977,7 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
                 in.hmnAir = true;
                 stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 in = makeNeutralInput(geom);
+                in.hmnStatus = 0x75; // CliffWait (recovers to ledge -> 24f early reset)
                 for (int f = 0; f < 40 && st.resetCount == startReset; f++)
                 {
                     stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
@@ -1007,12 +1013,15 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
             }
             else if (p == extra::kScenarioMultiHitSdi)
             {
+                cfg.sdiPreset = extra::kSdiPresetCustom;
+                cfg.leniency = 1u; // Normal
                 in = makeNeutralInput(geom);
                 in.hmnHitlag = 4;
                 in.hmnDamageHitlag = true;
                 in.hmnHitstun = 10;
                 in.hmnActionable = false;
                 stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnHitlag = 3;
                 in.hmnX += 3.0f;
                 stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 in.hmnHitlag = 0;

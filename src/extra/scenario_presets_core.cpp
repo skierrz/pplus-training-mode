@@ -17,6 +17,15 @@ namespace extra {
             kShieldGraceFrames = 32,
             kShieldDropGraceFrames = 26,
             kLedgetechGraceFrames = 30,
+            kLedgetechFailGraceFrames = 28,
+            kLedgetechRecoveryFollowThrough = 135,
+            kLedgetechEarlyRecoveryHold = 24,
+            kTechWindowFrames = 20,
+            kTechLockoutFrames = 41,
+            kWallJumpWatchFrames = 7,
+            kNoTechTimeoutFrames = 24,
+            kIdleGateMaxFrames = 45,
+            kRepeatTipFrames = 180,
             kSlideOffGraceFrames = 28,
             kGrabGraceFrames = 28,
             kSdiEscapeGraceFrames = 26,
@@ -28,7 +37,10 @@ namespace extra {
             kSlideOffTargetPercent = 95,
             kUpAirMinFrames = 5,
             kUpAirMaxFrames = 24,
-            kUpAirAirborneDelay = 2
+            kUpAirAirborneDelay = 2,
+            kCpuFlagUsedDj = 1u << 0,
+            kCpuFlagFastfell = 1u << 1,
+            kCpuFlagDone = 1u << 2
         };
 
 #pragma dont_inline on
@@ -139,6 +151,7 @@ namespace extra {
                 s.cpu.percent = st.snapshotCpuPercent;
                 s.cpu.lockPercent = st.snapshotLockCpuPercent;
                 s.general.comboCounter = st.snapshotComboCounter;
+                s.general.moveStaling = st.snapshotMoveStaling;
                 memcpy(&s.techInvis, &st.snapshotTechInvis, sizeof(s.techInvis));
             }
             else
@@ -151,6 +164,7 @@ namespace extra {
                 st.snapshotCpuPercent = s.cpu.percent;
                 st.snapshotLockCpuPercent = s.cpu.lockPercent;
                 st.snapshotComboCounter = s.general.comboCounter;
+                st.snapshotMoveStaling = s.general.moveStaling;
                 memcpy(&st.snapshotTechInvis, &s.techInvis, sizeof(s.techInvis));
             }
         }
@@ -298,7 +312,34 @@ namespace extra {
 
             case kScenarioLedgetech:
                 cpuOpts.tech = cpu::kTechNone;
+                s.general.moveStaling = 0;
+                if (cfg.ledgetechMode == kLtModeOffstageSpike)
+                {
+                    u16 pct = cfg.leniency == 0 ? 90u : (cfg.leniency == 2 ? 60u : 75u);
+                    s.general.playerPercent = pct;
+                    s.general.lockPlayerPercent = 1;
+                }
                 break;
+
+            case kScenarioMultiHitSdi:
+            {
+                s.general.moveStaling = 0;
+                cpuOpts.autoLCancel = 1;
+                if (cfg.sdiPreset != kSdiPresetCustom)
+                {
+                    static const u8 kSdiPcts[5][3] = {
+                        {65, 75, 90},  // Fox U-Throw -> U-Air (Strict / Normal / Forgiving)
+                        {85, 75, 65},  // Lucas Offense Up U-Smash
+                        {100, 90, 80}, // Squirtle U-Smash
+                        {95, 85, 75},  // Sonic U-Smash
+                        {35, 35, 35}   // Fox SHFFL Drill -> Shine
+                    };
+                    u8 len = cfg.leniency < 3 ? cfg.leniency : 1u;
+                    s.general.playerPercent = kSdiPcts[cfg.sdiPreset][len];
+                    s.general.lockPlayerPercent = 1;
+                }
+                break;
+            }
 
             case kScenarioGrabEscape:
                 cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
@@ -402,6 +443,109 @@ namespace extra {
         static const u8 kOffsets10[7] = {45, 50, 60, 42, 38, 65, 65};
         return i2fScale(atk < 7 ? kOffsets10[atk] : 42, 0.1f);
     }
+
+#pragma dont_inline on
+    u8 ledgetechPresetAttack(u8 mode, u8 preset, u8 customAtk)
+    {
+        if (mode == kLtModeOffstageSpike)
+        {
+            return kLtAtkDair;
+        }
+        static const u8 kMap[4] = {kLtAtkFsmash, kLtAtkDtilt, kLtAtkFsmash, kLtAtkDsmash};
+        if (preset < 4)
+        {
+            return kMap[preset];
+        }
+        return customAtk < 7 ? customAtk : static_cast<u8>(kLtAtkDsmash);
+    }
+
+    float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg)
+    {
+        if (cfg.ledgetechMode == kLtModeOffstageSpike)
+        {
+            return 6.0f;
+        }
+        static const u8 kBelowOff10[4] = {75, 40, 75, 45}; // Marth F-Sm, Marth D-Tilt, Roy F-Sm, Falco D-Sm
+        if (cfg.ledgetechPreset < 4)
+        {
+            return i2fScale(kBelowOff10[cfg.ledgetechPreset], 0.1f);
+        }
+        u8 atk = cfg.ledgetechAttack < 7 ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
+        return ledgetechCpuInwardOffset(atk);
+    }
+
+    u8 ledgetechMoveStartup(u8 mode, u8 preset, u8 customAtk)
+    {
+        if (mode == kLtModeOffstageSpike)
+        {
+            static const u8 kSpikeSt[4] = {5, 16, 16, 10};
+            return preset < 4 ? kSpikeSt[preset] : 10u;
+        }
+        static const u8 kBelowSt[4] = {10, 7, 12, 7};
+        if (preset < 4)
+        {
+            return kBelowSt[preset];
+        }
+        static const u8 kCustomSt[7] = {7, 8, 11, 8, 11, 12, 12};
+        return customAtk < 7 ? kCustomSt[customAtk] : 8u;
+    }
+
+    u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg)
+    {
+        if (cfg.preset == kScenarioMultiHitSdi)
+        {
+            static const u8 kSdiGm[kSdiPresetCount] = {0x07, 0x1B, 0x20, 0x2B, 0x07, 0xFF};
+            return cfg.sdiPreset < kSdiPresetCount ? kSdiGm[cfg.sdiPreset] : 0xFFu;
+        }
+        if (cfg.preset == kScenarioLedgetech)
+        {
+            if (cfg.ledgetechMode == kLtModeOffstageSpike)
+            {
+                static const u8 kSpkGm[kLtSpikeCount] = {0x15, 0x01, 0x16, 0xFF};
+                return cfg.ledgetechPreset < kLtSpikeCount ? kSpkGm[cfg.ledgetechPreset] : 0xFFu;
+            }
+            static const u8 kBlwGm[kLtBelowCount] = {0x13, 0x13, 0x32, 0x15, 0xFF};
+            return cfg.ledgetechPreset < kLtBelowCount ? kBlwGm[cfg.ledgetechPreset] : 0xFFu;
+        }
+        return 0xFFu;
+    }
+
+    static const char* nulIdxStr(const char* p, int idx)
+    {
+        while (idx > 0)
+        {
+            while (*p++ != '\0') {}
+            idx--;
+        }
+        return p;
+    }
+
+    const char* scenarioCanonicalCpuName(u8 gmKind)
+    {
+        static const u8 kGms[10] = {0x07, 0x1B, 0x20, 0x2B, 0x13, 0x32, 0x15, 0x01, 0x16, 0x0F};
+        static const char kNames[] = "Fox\0Lucas\0Squirtle\0Sonic\0Marth\0Roy\0Falco\0DK\0Ganon\0Sheik";
+        for (int i = 0; i < 10; i++)
+        {
+            if (kGms[i] == gmKind) return nulIdxStr(kNames, i);
+        }
+        return NULL;
+    }
+
+    const char* scenarioRepeatTipText(u8 failReason)
+    {
+        static const char kTips[] =
+            "Tap stick during hitlag - holding only ASDI\0"
+            "Quarter-circle roll stick for 2+ SDI inputs\0"
+            "SDI away and out of hitbox before follow-up\0"
+            "Avoid mashing L/R - 41f tech lockout\0"
+            "Wait for hitlag before pressing L/R\0"
+            "Press L/R during hitlag before wall bounce\0"
+            "SDI inward toward the wall during hitlag\0"
+            "Tech timed right - SDI in to reach the wall\0"
+            "Press L/R in hitlag and hold toward wall";
+        return (failReason >= 1u && failReason <= 9u) ? nulIdxStr(kTips, static_cast<int>(failReason) - 1) : NULL;
+    }
+#pragma dont_inline reset
 
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta)
     {
@@ -561,7 +705,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 36, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 47, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -589,12 +733,26 @@ namespace extra {
             c.edgeguardStrength = kEgStrNormal;
         }
         c.spacingOffset = raw.spacingOffset < -8 ? -8 : (raw.spacingOffset > 12 ? 12 : raw.spacingOffset);
+        c.leniency = raw.leniency < 3 ? raw.leniency : 1u;
+        c.sdiPreset = raw.sdiPreset < kSdiPresetCount ? raw.sdiPreset : 0u;
+        c.sdiLucasSetup = raw.sdiLucasSetup < kSdiLucasSetupCount ? raw.sdiLucasSetup : 0u;
+        c.ledgetechMode = raw.ledgetechMode < kLtModeCount ? raw.ledgetechMode : 0u;
+        u8 ltLim = c.ledgetechMode == kLtModeOffstageSpike ? static_cast<u8>(kLtSpikeCount)
+                                                           : static_cast<u8>(kLtBelowCount);
+        c.ledgetechPreset = raw.ledgetechPreset < ltLim ? raw.ledgetechPreset : 0u;
+        c.slideOffPreset = raw.slideOffPreset < 4 ? raw.slideOffPreset : 0u;
+        c.ccPreset = raw.ccPreset < 4 ? raw.ccPreset : 0u;
+        c.ccMove = raw.ccMove < 5 ? raw.ccMove : 0u;
+        c.ccPercent = raw.ccPercent < 4 ? raw.ccPercent : 1u;
+        c.grabDiGoal = raw.grabDiGoal < 4 ? raw.grabDiGoal : 0u;
+        c.grabMixup = raw.grabMixup < 3 ? raw.grabMixup : 0u;
     }
 
     void scenarioStateInit(ScenarioState& st)
     {
         memset(&st, 0, sizeof(st));
         st.lastCfg.autoReset = 1;
+        st.lastCfg.leniency = 1;
         st.rng = 0x51A7C0DEu;
         st.lastCorrectWritten[0] = 0xFF;
         st.lastCorrectWritten[1] = 0xFF;
@@ -648,7 +806,8 @@ namespace extra {
                                  && offsetof(ScenarioConfig, edgeguardReset) == 34
                                  && offsetof(ScenarioConfig, spacingOffset) == 35,
                              tm_scen_nonlayout_field_offsets);
-            if (cfg.preset == kScenarioOff || !bytesDiffer(&prev, &cfg, 35))
+            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, 11);
+            if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 35) && !extChanged))
             {
                 return false;
             }
@@ -658,15 +817,16 @@ namespace extra {
             const u8* pb = reinterpret_cast<const u8*>(&prev);
             const u8* cb = reinterpret_cast<const u8*>(&cfg);
             static const u32 kNonLayoutBits = (1u << 0) | (1u << 1) | (0x7Fu << 15) | (1u << 26);
-            bool layoutChanged = false;
-            for (int i = 2; i < 35; i++)
+            bool layoutChanged = extChanged;
+            for (int i = 2; !layoutChanged && i < 35; i++)
             {
                 bool isLayout = i < 32 ? (((kNonLayoutBits >> i) & 1u) == 0) : (i != 34);
                 if (isLayout && pb[i] != cb[i]) { layoutChanged = true; break; }
             }
             bool edgeMixupChanged = cfg.edgeguardMixup != prev.edgeguardMixup;
             bool needReapply =
-                (cfg.preset == kScenarioShieldPressure && (cfg.oosAction != prev.oosAction || cfg.shieldRole != prev.shieldRole))
+                extChanged
+                || (cfg.preset == kScenarioShieldPressure && (cfg.oosAction != prev.oosAction || cfg.shieldRole != prev.shieldRole))
                 || (cfg.preset == kScenarioTechchase && techOptsChanged)
                 || (cfg.preset == kScenarioShieldDrop && cfg.shieldDropAttack != prev.shieldDropAttack)
                 || (cfg.preset == kScenarioEdgeguard && edgeMixupChanged)
@@ -675,6 +835,13 @@ namespace extra {
             {
                 if (st.snapshotActive) copySnapshotTo(st, s);
                 applyPresetOverrides(cfg, s);
+            }
+            if (extChanged)
+            {
+                st.lastFailReason = kFailNone;
+                st.consecutiveSameFail = 0;
+                st.activeTipReason = kFailNone;
+                st.tipTimer = 0;
             }
             if (layoutChanged) st.pendingReset = true;
             return layoutChanged || techOptsChanged || edgeMixupChanged;
@@ -711,6 +878,11 @@ namespace extra {
         st.techDeltaFrames = 0;
         st.techReactionFrames = -1;
         st.techStreak = 0;
+        st.lastFailReason = kFailNone;
+        st.consecutiveSameFail = 0;
+        st.activeTipReason = kFailNone;
+        st.tipTimer = 0;
+        st.sdiNoContest = false;
         clearCycleTrackers(st);
         return true;
     }
@@ -922,20 +1094,44 @@ namespace extra {
 
         case kScenarioLedgetech:
         {
-            static const s8 kLtPos[4][2] = {{8, -20}, {12, -36}, {26, -12}, {18, 10}};
             const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
             float outward = leftSide ? -1.0f : 1.0f;
+            float maxOut = minf(50.0f, ledgeMaxOut(geom, leftSide, 24.0f));
             u8 spawnMode = cfg.ledgetechSpawn == kLtSpawnRandom ? static_cast<u8>(geomNextRng(rng) % 4u)
                                                                 : cfg.ledgetechSpawn;
-            float maxOut = ledgeMaxOut(geom, leftSide, 24.0f);
-            float outDist = maxOut >= 6.0f ? clampf(i2f(kLtPos[spawnMode][0]), 6.0f, maxOut) : maxOut;
-            u8 atk = cfg.ledgetechAttack < 7 ? cfg.ledgetechAttack : static_cast<u8>(kLtAtkDsmash);
-            float maxInward = minf(22.0f, halfW * 0.45f);
-            float inwardOff = clampf(ledgetechCpuInwardOffset(atk) + i2f(cfg.spacingOffset), 1.8f, maxInward);
-            float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
-            setSpawnPair(out, ledge.x + outward * outDist,
-                         clampBlastY(geom, ledge.y + i2f(kLtPos[spawnMode][1]), 36.0f, ledge.y - 44.0f), -outward,
-                         cx, ledge.y, outward);
+            if (cfg.ledgetechMode == kLtModeOffstageSpike)
+            {
+                static const s8 kSpkPos[4][2] = {{10, -14}, {14, -6}, {18, 6}, {34, -8}};
+                float wantOut = i2f(kSpkPos[spawnMode][0]);
+                float outDist = maxOut >= 6.0f ? clampf(wantOut, 6.0f, maxOut) : maxOut;
+                float hx = ledge.x + outward * outDist;
+                float hy = clampBlastY(geom, ledge.y + i2f(kSpkPos[spawnMode][1]), 36.0f, ledge.y - 44.0f);
+                if (cfg.ledgetechTiming == kLtTimeHoldActive)
+                {
+                    float cpuOut = clampf(8.5f + i2f(cfg.spacingOffset), 5.0f, minf(18.0f, maxOut >= 5.0f ? maxOut : 5.0f));
+                    setSpawnPair(out, hx, hy, -outward, ledge.x + outward * cpuOut,
+                                 clampBlastY(geom, ledge.y - 6.0f, 36.0f, ledge.y - 36.0f), -outward);
+                    out.cpuFalling = true;
+                }
+                else
+                {
+                    float maxInward = minf(18.0f, halfW * 0.45f);
+                    float inwardOff = clampf(6.0f + i2f(cfg.spacingOffset), 2.5f, maxInward);
+                    float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
+                    setSpawnPair(out, hx, hy, -outward, cx, ledge.y, outward);
+                }
+            }
+            else
+            {
+                static const s8 kLtPos[4][2] = {{8, -20}, {12, -36}, {26, -12}, {18, 10}};
+                float outDist = maxOut >= 6.0f ? clampf(i2f(kLtPos[spawnMode][0]), 6.0f, maxOut) : maxOut;
+                float maxInward = minf(22.0f, halfW * 0.45f);
+                float inwardOff = clampf(ledgetechEffectiveInwardOffset(cfg) + i2f(cfg.spacingOffset), 1.8f, maxInward);
+                float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
+                setSpawnPair(out, ledge.x + outward * outDist,
+                             clampBlastY(geom, ledge.y + i2f(kLtPos[spawnMode][1]), 36.0f, ledge.y - 44.0f), -outward,
+                             cx, ledge.y, outward);
+            }
             out.hmnFalling = true;
             out.hmnRevivalPlat = cfg.ledgetechStart == kLtStartRevival;
             break;
@@ -980,10 +1176,34 @@ namespace extra {
 
         case kScenarioMultiHitSdi:
         {
-            static const u8 kSdiSp2[kMultiHitMoveCount] = {11, 12, 15, 11, 10, 14, 11, 21, 11};
-            u8 move = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
-            setSymmetricFloor(out, centerX, floorY, -dir,
-                              minf(i2fScale(move < kMultiHitMoveCount ? kSdiSp2[move] : 11, 0.25f), halfW * 0.30f));
+            float span = 2.75f;
+            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            {
+                span = 2.0f; // 4.0u apart for immediate standing grab
+            }
+            else if (cfg.sdiPreset == kSdiPresetLucasUsmash)
+            {
+                span = cfg.sdiLucasSetup == kSdiLucasDairConfirm ? 5.0f : 4.25f;
+            }
+            else if (cfg.sdiPreset == kSdiPresetSquirtleUsmash)
+            {
+                span = 4.5f;
+            }
+            else if (cfg.sdiPreset == kSdiPresetSonicUsmash)
+            {
+                span = 4.25f;
+            }
+            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            {
+                span = 5.75f;
+            }
+            else
+            {
+                static const u8 kSdiSp2[kMultiHitMoveCount] = {11, 12, 15, 11, 10, 14, 11, 21, 11};
+                u8 move = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
+                span = i2fScale(move < kMultiHitMoveCount ? kSdiSp2[move] : 11, 0.25f);
+            }
+            setSymmetricFloor(out, centerX, floorY, -dir, minf(span, halfW * 0.30f));
             break;
         }
 
@@ -1053,6 +1273,12 @@ namespace extra {
         st.resetCount++;
         st.pendingReset = false;
         clearCycleTrackers(st);
+        bool activeCpuScenario = cfg.preset == kScenarioMultiHitSdi || cfg.preset == kScenarioLedgetech
+                                 || cfg.preset == kScenarioSlideOff || cfg.preset == kScenarioGrabEscape
+                                 || cfg.preset == kScenarioShieldDrop || cfg.preset == kScenarioFloorhug
+                                 || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense);
+        st.idleGatePending = activeCpuScenario && !sp.hmnRevivalPlat;
+        st.idleGateFrames = 0;
 
         memcpy(&act.spawns, &sp, sizeof(sp));
         act.warpHmn = warpHmn;
@@ -1087,6 +1313,450 @@ namespace extra {
 #pragma dont_inline reset
 
 #pragma dont_inline on
+    static void recordRepTip(ScenarioState& st, bool passed, u8 failReason)
+    {
+        if (passed)
+        {
+            st.lastFailReason = kFailNone;
+            st.consecutiveSameFail = 0;
+            st.activeTipReason = kFailNone;
+            st.tipTimer = 0;
+            return;
+        }
+        if (failReason == kFailNone)
+        {
+            return;
+        }
+        if (st.lastFailReason == failReason)
+        {
+            if (st.consecutiveSameFail < 255u) st.consecutiveSameFail++;
+        }
+        else
+        {
+            st.lastFailReason = failReason;
+            st.consecutiveSameFail = 1u;
+        }
+        if (st.consecutiveSameFail >= 2u)
+        {
+            st.activeTipReason = failReason;
+            st.tipTimer = kRepeatTipFrames;
+        }
+    }
+
+    static u8 sdiMinInputsFor(u8 sdiPreset, u8 leniency)
+    {
+        static const u8 kMin[kSdiPresetCount][3] = {
+            {1, 1, 1}, // Fox U-Throw -> U-Air
+            {3, 2, 1}, // Lucas Offense Up U-Smash
+            {2, 1, 1}, // Squirtle U-Smash
+            {2, 1, 1}, // Sonic U-Smash
+            {2, 1, 1}, // Fox SHFFL Drill -> Shine
+            {2, 1, 1}  // Custom
+        };
+        u8 p = sdiPreset < kSdiPresetCount ? sdiPreset : static_cast<u8>(kSdiPresetCustom);
+        u8 l = leniency < 3 ? leniency : 1u;
+        return kMin[p][l];
+    }
+
+    static u8 classifyLtFailDiagnostic(ScenarioState& st, bool noWallCase)
+    {
+        u16 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltLaunchTick;
+        if (contact == 0u) contact = st.ltTick;
+        u16 press = st.ltLastGuardTick;
+        st.ltFrameInWin = 0u;
+        st.ltDeltaFrames = 0;
+        if (noWallCase && !st.ltTouchedWall && press != 0u && contact >= press
+            && (contact - press) <= kTechWindowFrames && st.ltLockoutLeft == 0u)
+        {
+            u16 d = static_cast<u16>(contact - press);
+            st.ltFrameInWin = static_cast<u8>(d == 0u ? 1u : (d > kTechWindowFrames ? kTechWindowFrames : d));
+            return kFailLtNoWall;
+        }
+        if (st.ltLockoutLeft > 0u)
+        {
+            return kFailLtLockout;
+        }
+        if (press == 0u)
+        {
+            return kFailLtNoPress;
+        }
+        s32 delta = static_cast<s32>(press) - static_cast<s32>(contact);
+        st.ltDeltaFrames = static_cast<s16>(delta < -99 ? -99 : (delta > 99 ? 99 : delta));
+        if (delta < -static_cast<s32>(kTechWindowFrames))
+        {
+            return kFailLtEarly;
+        }
+        if (delta > 0)
+        {
+            return kFailLtLate;
+        }
+        return noWallCase ? kFailLtNoWall : kFailLtLate;
+    }
+
+    static void computeLtSuccessFrame(ScenarioState& st)
+    {
+        u16 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltTick;
+        u16 press = st.ltLastGuardTick;
+        if (press != 0u && contact >= press)
+        {
+            u16 d = static_cast<u16>(contact - press);
+            if (d < 1u) d = 1u;
+            if (d > kTechWindowFrames) d = kTechWindowFrames;
+            st.ltFrameInWin = static_cast<u8>(d);
+        }
+        else
+        {
+            st.ltFrameInWin = 1u;
+        }
+    }
+
+    static void finishLtPass(ScenarioState& st, u8 outcome, u8 jumpWatch)
+    {
+        st.ltRepGraded = true;
+        st.ltOutcome = outcome;
+        st.ltJumpWatch = jumpWatch;
+        computeLtSuccessFrame(st);
+        if (!st.sawWallTech) { st.sawWallTech = true; st.completionCount++; }
+        st.ledgetechDone = true;
+        st.graceFrames = 0;
+        recordRepTip(st, true, kFailNone);
+    }
+
+    static void finishSdiRep(ScenarioState& st, u8 outcome, bool pass, u8 failReason)
+    {
+        st.sdiRepGraded = true;
+        st.sdiOutcome = outcome;
+        if (pass)
+        {
+            st.sdiEscaped = true;
+            st.completionCount++;
+        }
+        recordRepTip(st, pass, failReason);
+    }
+
+    static void stepLedgetechCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                  bool hmnFree, bool hmnDanger, bool cpuDanger, bool autoReset, u16 specGrace,
+                                  u16& graceLim, bool& wantReset)
+    {
+        st.ltTick++;
+        if (st.ltJumpWatch > 0u && !in.hmnDamageHitlag)
+        {
+            st.ltJumpWatch--;
+        }
+
+        const u32 kGuardBit = 1u << 3;
+        bool guardNow = ((in.hmnButtons | in.hmnTriggerButtons) & kGuardBit) != 0u;
+        if (guardNow && !st.ltPrevGuardHeld)
+        {
+            if (st.ltLastGuardTick != 0u && (st.ltTick - st.ltLastGuardTick) < kTechLockoutFrames)
+            {
+                st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - (st.ltTick - st.ltLastGuardTick));
+                st.ltPrevGuardTick = st.ltLastGuardTick;
+            }
+            else
+            {
+                st.ltPrevGuardTick = st.ltLastGuardTick;
+                st.ltLastGuardTick = st.ltTick;
+                st.ltLockoutLeft = 0u;
+            }
+        }
+        st.ltPrevGuardHeld = guardNow;
+
+        bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
+        if (hmnInDamageLag && !st.ltHitActive)
+        {
+            st.ltHitActive = true;
+            st.ltHitStartTick = st.ltTick;
+            st.ltTouchedWall = false;
+            st.ltWallContactTick = 0u;
+            st.ltLaunchTick = 0u;
+        }
+        bool leftSide = st.resolvedSide == kScenarioSideLeft;
+        const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
+        float inwardWallDir = leftSide ? 1.0f : -1.0f;
+        if (hmnInDamageLag && !st.ltTouchedWall)
+        {
+            bool nearWall = in.geom.hasLedges && math::absf(in.hmnX - ledge.x) <= 8.0f;
+            bool sdiInFlick = nearWall && in.sdiSampleValid != 0u && in.sdiFlickNoResetX < 4u
+                              && (in.hmnStickX * inwardWallDir) >= 0.70f;
+            if (in.hmnTouchWall || sdiInFlick)
+            {
+                st.ltWallContactTick = st.ltTick;
+                st.ltTouchedWall = true;
+            }
+        }
+        if (st.ltHitActive && st.prevHmnHitlag > 0 && in.hmnHitlag == 0 && st.ltLaunchTick == 0u)
+        {
+            st.ltLaunchTick = st.ltTick;
+        }
+        if (st.ltHitActive && in.hmnTouchWall && !st.ltTouchedWall)
+        {
+            st.ltWallContactTick = st.ltTick;
+            st.ltTouchedWall = true;
+        }
+
+        if (in.hmnStatus == game::kStatusPassiveWallJump)
+        {
+            if (st.ltRepGraded && st.ltOutcome == kLtOutWallTech && st.ltJumpWatch > 0u)
+            {
+                st.ltOutcome = kLtOutWallJumpTech;
+                st.ltJumpWatch = 0u;
+            }
+            else if (!st.ltRepGraded)
+            {
+                finishLtPass(st, kLtOutWallJumpTech, 0u);
+            }
+        }
+        else if (in.hmnStatus == game::kStatusPassiveWall)
+        {
+            if (!st.ltRepGraded) finishLtPass(st, kLtOutWallTech, kWallJumpWatchFrames);
+        }
+        else if (in.hmnStatus == game::kStatusPassiveCeil)
+        {
+            if (!st.ltRepGraded) finishLtPass(st, kLtOutCeilTech, 0u);
+        }
+        else if (!st.ltRepGraded && in.hmnStatus == game::kStatusDamageFlyReflectLr)
+        {
+            st.ltRepGraded = true;
+            if (st.ltWallContactTick == 0u) st.ltWallContactTick = st.ltTick;
+            st.ltTouchedWall = true;
+            st.ltOutcome = kLtOutWallBounce;
+            st.ledgetechDone = true;
+            st.graceFrames = 0;
+            recordRepTip(st, false, classifyLtFailDiagnostic(st, false));
+        }
+        else if (!st.ltRepGraded && st.ltHitActive
+                 && (in.hmnStatus == game::kStatusPassive || in.hmnStatus == game::kStatusPassiveFb))
+        {
+            st.ltRepGraded = true;
+            st.ltOutcome = kLtOutGroundTech;
+            st.ledgetechDone = true;
+            st.graceFrames = 0;
+            recordRepTip(st, false, kFailLtMissedWall);
+        }
+        else if (!st.ltRepGraded && st.ltHitActive
+                 && (hmnDanger || (st.ltLaunchTick > 0u && (st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
+        {
+            st.ltRepGraded = true;
+            st.ltOutcome = kLtOutNoTech;
+            st.ledgetechDone = true;
+            st.graceFrames = 0;
+            recordRepTip(st, false, classifyLtFailDiagnostic(st, true));
+        }
+
+        bool hmnOnStage = st.sinceResetFrames > 6u && !in.hmnAir && in.geom.floor.valid
+                          && in.hmnX >= in.geom.floor.leftX && in.hmnX <= in.geom.floor.rightX && hmnFree;
+        if (st.ltRepGraded && st.ltOutcome >= kLtOutWallTech && st.ltOutcome <= kLtOutCeilTech)
+        {
+            if (isLedgeStatus(in.hmnStatus) || (hmnOnStage && in.hmnActionable))
+            {
+                if (++st.ltRecoveryHold >= kLedgetechEarlyRecoveryHold && autoReset) wantReset = true;
+            }
+            else st.ltRecoveryHold = 0u;
+            if (!wantReset)
+            {
+                if (hmnDanger && autoReset) wantReset = true;
+                else graceLim = kLedgetechRecoveryFollowThrough;
+            }
+        }
+        else if (st.ltRepGraded)
+        {
+            if (hmnDanger && autoReset) wantReset = true;
+            else graceLim = kLedgetechFailGraceFrames;
+        }
+        else if (isLedgeStatus(in.hmnStatus) || hmnOnStage)
+        {
+            st.sdiNoContest = true;
+            st.ledgetechDone = true;
+            graceLim = specGrace;
+        }
+        else if (autoReset && (hmnDanger || (cfg.ledgetechMode == kLtModeBelowLedge && cpuDanger)))
+        {
+            wantReset = true;
+        }
+    }
+
+    static void stepMultiHitSdiCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                    bool hmnDanger, bool cpuDanger, bool autoReset, u16 specGrace,
+                                    u16& graceLim, bool& wantReset)
+    {
+        bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
+        bool newHit = hmnInDamageLag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag);
+        if (newHit)
+        {
+            if (st.sdiLatchedReset) { clearEventTelemetry(st); st.sdiLatchedReset = false; }
+            st.sdiSequenceActive = true;
+            st.sdiHitCount++;
+            st.sdiHitlagFrames++;
+            u8 poss = in.hmnHitlag > 1 ? static_cast<u8>(in.hmnHitlag - 1) : 0u;
+            bool countRecord = true;
+            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            {
+                if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
+                else countRecord = false;
+            }
+            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            {
+                if (in.cpuStatus >= game::kStatusSpecialLw) { st.sdiHitByShine = true; countRecord = false; }
+                else if (in.cpuStatus == game::kStatusAttackAir) st.sdiUairHits++;
+            }
+            else if (cfg.sdiPreset >= kSdiPresetLucasUsmash && cfg.sdiPreset <= kSdiPresetSonicUsmash)
+            {
+                if (in.cpuStatus >= game::kStatusAttackHi4Start && in.cpuStatus <= game::kStatusAttackHi4)
+                {
+                    st.sdiSawLaunchHit = true;
+                }
+            }
+            if (countRecord)
+            {
+                st.sdiTotalPossible = static_cast<u16>(st.sdiTotalPossible + poss);
+                if (st.sdiHitRecCount < 4u)
+                {
+                    st.sdiHits[st.sdiHitRecCount].inputs = 0u;
+                    st.sdiHits[st.sdiHitRecCount].possible = poss;
+                    st.sdiHitRecCount++;
+                }
+            }
+            st.sdiPrevX = in.hmnX;
+            st.sdiPrevY = in.hmnY;
+            st.sdiLaunchFrames = 0u;
+            st.graceFrames = 0;
+        }
+        else if (hmnInDamageLag)
+        {
+            st.sdiHitlagFrames++;
+            float dx = (in.hmnX - st.sdiPrevX) - (in.sdiGroundDx + in.sdiFloorDx);
+            float dy = (in.hmnY - st.sdiPrevY) - (in.sdiGroundDy + in.sdiFloorDy);
+            bool countLag = cfg.sdiPreset != kSdiPresetFoxUthrow || st.sdiUairHits > 0u;
+            if (countLag && math::absf(dx) < 15.0f && math::absf(dy) < 15.0f)
+            {
+                float d2 = dx * dx + dy * dy;
+                bool flickOk = in.sdiSampleValid == 0u || in.sdiFlickX == 254u || in.sdiFlickY == 254u;
+                if (d2 >= 1.0f && flickOk)
+                {
+                    st.sdiDispX += dx;
+                    st.sdiDispY += dy;
+                    st.sdiTotalInputs++;
+                    if (st.sdiHitRecCount > 0u && st.sdiHits[st.sdiHitRecCount - 1u].inputs < 255u)
+                    {
+                        st.sdiHits[st.sdiHitRecCount - 1u].inputs++;
+                    }
+                }
+            }
+            st.sdiPrevX = in.hmnX;
+            st.sdiPrevY = in.hmnY;
+        }
+
+        if (!st.sdiRepGraded && !hmnInDamageLag)
+        {
+            u8 minIn = sdiMinInputsFor(cfg.sdiPreset, cfg.leniency);
+            if (cfg.sdiPreset == kSdiPresetFoxUthrow)
+            {
+                u8 h1In = st.sdiHitRecCount > 0u ? st.sdiHits[0].inputs : 0u;
+                if (st.sdiUairHits >= 2u)
+                {
+                    finishSdiRep(st, kSdiOutHit2, false, h1In == 0u ? kFailSdiNoSdi : kFailSdiWeak);
+                    graceLim = specGrace;
+                }
+                else if (st.sdiUairHits == 1u)
+                {
+                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                    if (in.cpuStatus != game::kStatusAttackAir || in.hmnHitstun == 0 || st.sdiLaunchFrames >= 14u)
+                    {
+                        bool pass = h1In >= minIn || (cfg.leniency == 2u && scenarioSdiDist(st.sdiDispX, st.sdiDispY) >= 2.0f);
+                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        graceLim = specGrace;
+                    }
+                }
+                else if (st.sinceResetFrames > 25u && in.cpuStatus == game::kStatusAttackAir) st.sdiWhiffFrames = 1u;
+                else if (st.sdiWhiffFrames > 0u && in.cpuStatus != game::kStatusAttackAir && ++st.sdiWhiffFrames >= 16u)
+                {
+                    st.sdiRepGraded = true;
+                    st.sdiOutcome = kSdiOutWhiffed;
+                    st.sdiNoContest = true;
+                    graceLim = 18u;
+                }
+            }
+            else if (cfg.sdiPreset >= kSdiPresetLucasUsmash && cfg.sdiPreset <= kSdiPresetSonicUsmash)
+            {
+                bool launched = st.sdiSawLaunchHit || (st.sdiHitCount > 0u && cfg.sdiPreset != kSdiPresetLucasUsmash)
+                                || (cfg.sdiPreset == kSdiPresetLucasUsmash && cfg.sdiLucasSetup == kSdiLucasDirect
+                                    && st.sdiHitCount > 0u);
+                if (launched)
+                {
+                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                    bool topKo = in.geom.blast.valid && isTumbleStatus(in.hmnStatus)
+                                 && in.hmnY > in.geom.blast.top - 14.0f;
+                    if (hmnDanger || topKo)
+                    {
+                        finishSdiRep(st, kSdiOutKo, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak);
+                        if (autoReset) wantReset = true;
+                    }
+                    else
+                    {
+                        bool escapedEarly = cfg.sdiPreset == kSdiPresetSonicUsmash && in.hmnHitstun == 0
+                                            && !isTumbleStatus(in.hmnStatus) && st.sdiLaunchFrames >= 6u;
+                        bool survived = (in.hmnHitstun == 0 && !isTumbleStatus(in.hmnStatus))
+                                        || (in.hmnVy <= 0.0f && st.sdiLaunchFrames >= 24u
+                                            && (!in.geom.blast.valid || in.hmnY < in.geom.blast.top - 12.0f));
+                        if (escapedEarly || survived)
+                        {
+                            bool pass = st.sdiTotalInputs >= minIn;
+                            u8 outc = pass ? (escapedEarly ? kSdiOutEscaped : kSdiOutSurvived) : kSdiOutNoSdi;
+                            finishSdiRep(st, outc, pass,
+                                         pass ? kFailNone : (st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak));
+                            graceLim = specGrace;
+                        }
+                    }
+                }
+            }
+            else if (cfg.sdiPreset == kSdiPresetFoxDrillShine)
+            {
+                if (st.sdiHitByShine)
+                {
+                    finishSdiRep(st, kSdiOutHitShine, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiDir);
+                    graceLim = specGrace;
+                }
+                else if (st.sdiUairHits > 0u)
+                {
+                    if (st.sdiLaunchFrames < 255u) st.sdiLaunchFrames++;
+                    if (in.cpuStatus != game::kStatusAttackAir
+                        && ((in.hmnHitstun == 0 && in.hmnActionable) || st.sdiLaunchFrames >= 24u))
+                    {
+                        bool pass = st.sdiTotalInputs >= minIn;
+                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        graceLim = specGrace;
+                    }
+                }
+            }
+            else if (st.sdiSequenceActive)
+            {
+                if (hmnDanger)
+                {
+                    finishSdiRep(st, kSdiOutKo, false, st.sdiTotalInputs == 0u ? kFailSdiNoSdi : kFailSdiWeak);
+                    if (autoReset) wantReset = true;
+                }
+                else
+                {
+                    bool separated = st.sdiTotalInputs >= minIn
+                                     && (math::absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f);
+                    if (separated || (in.hmnHitstun == 0 && in.hmnActionable))
+                    {
+                        bool pass = st.sdiTotalInputs >= minIn;
+                        finishSdiRep(st, pass ? kSdiOutEscaped : kSdiOutNoSdi, pass, pass ? kFailNone : kFailSdiNoSdi);
+                        graceLim = specGrace;
+                    }
+                }
+            }
+        }
+        else if (st.sdiRepGraded)
+        {
+            if (hmnDanger && autoReset) wantReset = true;
+            else graceLim = (st.sdiOutcome == kSdiOutWhiffed) ? 18u : specGrace;
+        }
+        if (!wantReset && autoReset && (hmnDanger || cpuDanger)) wantReset = true;
+    }
+
     static bool tickGrace(ScenarioState& st, bool autoReset, u16 limit)
     {
         st.graceFrames++;
@@ -1159,6 +1829,19 @@ namespace extra {
         }
 
         st.sinceResetFrames++;
+        if (st.tipTimer > 0u)
+        {
+            st.tipTimer--;
+            if (st.tipTimer == 0u) st.activeTipReason = kFailNone;
+        }
+        if (st.idleGatePending && st.sinceResetFrames >= 1u)
+        {
+            bool neutral = in.hmnButtons == 0u && math::absf(in.hmnStickX) <= 0.28f && math::absf(in.hmnStickY) <= 0.28f;
+            if (neutral || ++st.idleGateFrames >= kIdleGateMaxFrames)
+            {
+                st.idleGatePending = false;
+            }
+        }
         bool wantReset = false;
         bool resetHmn = true;
         bool resetCpu = true;
@@ -1174,7 +1857,10 @@ namespace extra {
         bool cpuDanger =
             in.cpuOutOfPlay || (canProactive && nearBlastZone(in.geom, in.cpuX, in.cpuY, isTumbleStatus(in.cpuStatus)));
 
-        if (autoReset && (spec.flags & kScenarioFlagDangerResetAny) != 0u && (hmnDanger || cpuDanger))
+        // Ledgetech & SDI Training grade KO / offstage blastzone inside their switch cases
+        // before resetting so diagnostic outcomes & repeat-mistake tips are never lost.
+        bool customDanger = (st.activePreset == kScenarioLedgetech || st.activePreset == kScenarioMultiHitSdi);
+        if (autoReset && !customDanger && (spec.flags & kScenarioFlagDangerResetAny) != 0u && (hmnDanger || cpuDanger))
         {
             wantReset = true;
         }
@@ -1396,18 +2082,7 @@ namespace extra {
         }
 
         case kScenarioLedgetech:
-            if (isWallTechStatus(in.hmnStatus))
-            {
-                if (!st.sawWallTech) { st.sawWallTech = true; st.completionCount++; }
-                st.ledgetechDone = true;
-            }
-            else if (isLedgeStatus(in.hmnStatus)
-                     || (st.sinceResetFrames > 6 && !in.hmnAir && in.geom.floor.valid
-                         && in.hmnX >= in.geom.floor.leftX && in.hmnX <= in.geom.floor.rightX))
-            {
-                st.ledgetechDone = true;
-            }
-            if (st.ledgetechDone) graceLim = specGrace;
+            stepLedgetechCase(st, cfg, in, hmnFree, hmnDanger, cpuDanger, autoReset, specGrace, graceLim, wantReset);
             break;
 
         case kScenarioSlideOff:
@@ -1462,41 +2137,8 @@ namespace extra {
         }
 
         case kScenarioMultiHitSdi:
-        {
-            bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
-            if (hmnInDamageLag && (!st.havePrev || in.hmnHitlag > st.prevHmnHitlag || st.prevHmnHitlag == 0))
-            {
-                if (st.sdiLatchedReset) { clearEventTelemetry(st); st.sdiLatchedReset = false; }
-                st.sdiSequenceActive = true;
-                st.sdiHitCount++;
-                st.graceFrames = 0;
-            }
-            if (hmnInDamageLag)
-            {
-                st.sdiHitlagFrames++;
-                if (st.havePrev)
-                {
-                    float dx = in.hmnX - st.prevHmnX;
-                    float dy = in.hmnY - st.prevHmnY;
-                    if (math::absf(dx) < 15.0f && math::absf(dy) < 15.0f) { st.sdiDispX += dx; st.sdiDispY += dy; }
-                }
-            }
-            if (st.sdiSequenceActive && !hmnInDamageLag)
-            {
-                float totalSdi = math::absf(st.sdiDispX) + math::absf(st.sdiDispY);
-                if ((in.hmnHitstun == 0 && in.hmnActionable)
-                    || (totalSdi >= 0.5f && (math::absf(in.hmnX - in.cpuX) > 16.0f || in.hmnY - in.cpuY > 14.0f)))
-                {
-                    if (!st.sdiEscaped && (totalSdi >= 0.5f || st.sdiHitCount >= 1))
-                    {
-                        st.sdiEscaped = true;
-                        st.completionCount++;
-                    }
-                    graceLim = specGrace;
-                }
-            }
+            stepMultiHitSdiCase(st, cfg, in, hmnDanger, cpuDanger, autoReset, specGrace, graceLim, wantReset);
             break;
-        }
 
         case kScenarioFloorhug:
         {
@@ -1538,6 +2180,7 @@ namespace extra {
         st.havePrev = true;
         st.prevHmnStatus = in.hmnStatus;
         st.prevHmnHitlag = in.hmnHitlag;
+        st.prevInDamageHitlag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
         st.prevHmnAir = in.hmnAir;
         st.prevHmnX = in.hmnX;
         st.prevHmnY = in.hmnY;
@@ -1713,6 +2356,53 @@ namespace extra {
         }
     }
 
+    static bool stepShDairFastfall(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                                   float dx, float absDx, float toward, float approachDist, float jumpStick,
+                                   float ffVy)
+    {
+        if (st.phase == 1)
+        {
+            if (!in.cpuAir && in.cpuCanAct && !cpuApproachOrFace(in, absDx, toward, approachDist, 0.70f, true, out))
+            {
+                cpuEmit(out, cpu::button::kJump, toward * jumpStick, 0.0f);
+                st.flags = 0;
+                cpuSetPhase(st, 2);
+            }
+            return false;
+        }
+        if (st.phase == 2)
+        {
+            st.timer++;
+            if (in.cpuAir)
+            {
+                cpuCStick(out, 0.0f, -1.0f);
+                cpuSetPhase(st, 3);
+            }
+            else if (st.timer >= 10) cpuSetPhase(st, 1);
+            else out.stickX = toward * jumpStick;
+            return false;
+        }
+        if (st.phase == 3)
+        {
+            if (in.cpuAir)
+            {
+                out.stickX = stickDivClamp(dx, 8.0f, 1.0f);
+                if (in.cpuVy <= ffVy && (st.flags & kCpuFlagFastfell) == 0u)
+                {
+                    out.stickY = -1.0f;
+                    st.flags |= kCpuFlagFastfell;
+                }
+            }
+            else if (in.cpuCanAct)
+            {
+                cpuSetPhase(st, 4);
+                return true;
+            }
+            return false;
+        }
+        return true;
+    }
+
     static void runGroundPoke(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out, int idx,
                               float absDx, float toward)
     {
@@ -1732,6 +2422,314 @@ namespace extra {
             cpuResetPhase(st, pk.cd, true);
         }
     }
+    static void stepSdiCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                           float dx, float absDx, float toward, bool cpuGndAct)
+    {
+        out.active = true;
+        if (in.sdiPreset == kSdiPresetFoxUthrow)
+        {
+            bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == game::kStatusCatchPull
+                              || in.cpuStatus == game::kStatusCatchDashPull || in.cpuStatus == game::kStatusCatchWait;
+            if (st.phase == 0)
+            {
+                if (holdingHmn) { cpuSetPhase(st, 1); st.delay = 0; return; }
+                if (tickCooldown(st)) return;
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.5f, 0.70f, true, out))
+                {
+                    out.buttons = cpu::button::kAttack | cpu::button::kGuard;
+                    st.cooldown = 16;
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                if (!holdingHmn) { cpuSetPhase(st, in.cpuStatus == game::kStatusThrow ? 2 : 0); return; }
+                if (in.idleGateActive) return;
+                if (st.delay == 0)
+                {
+                    st.delay = static_cast<u8>((in.leniency == 0 ? 6u : (in.leniency == 2 ? 12u : 8u)) + (in.rng % 22u));
+                    st.timer = 0;
+                }
+                if (st.timer < 255) st.timer++;
+                if (st.timer >= st.delay && in.cpuStatus == game::kStatusCatchWait)
+                {
+                    out.stickY = 1.0f;
+                    cpuSetPhase(st, 2);
+                }
+                return;
+            }
+            if (st.phase == 2)
+            {
+                if (in.cpuStatus != game::kStatusThrow && cpuGndAct) { st.flags = 0; cpuSetPhase(st, 3); }
+                return;
+            }
+            if (st.phase == 3)
+            {
+                if (st.timer < 255) st.timer++;
+                float tLead = clampf((in.hmnY - in.cpuY) * 0.45f, 10.0f, 16.0f);
+                float predX = in.hmnX + in.hmnVx * tLead;
+                if (cpuGndAct && st.timer >= 2 && (math::absf(predX - in.cpuX) <= 14.0f || in.hmnY > in.cpuY + 26.0f))
+                {
+                    cpuEmit(out, cpu::button::kJump, stickDivClamp(predX - in.cpuX, 10.0f, 1.0f), 0.0f);
+                    cpuSetPhase(st, 4);
+                }
+                else out.stickX = stickDivClamp(predX - in.cpuX, 8.0f, 1.0f);
+                return;
+            }
+            if (st.phase == 4)
+            {
+                if (st.timer < 255) st.timer++;
+                if (!in.cpuAir)
+                {
+                    cpuEmit(out, cpu::button::kJump, stickDivClamp(in.hmnX + in.hmnVx * 10.0f - in.cpuX, 10.0f, 1.0f), 0.0f);
+                    if (st.timer >= 10) cpuSetPhase(st, 3);
+                    return;
+                }
+                float driftX = stickDivClamp(in.hmnX + in.hmnVx * 8.0f - in.cpuX, 9.0f, 1.0f);
+                float px7 = in.hmnX + in.hmnVx * 7.0f;
+                float py7 = in.hmnY + in.hmnVy * 7.0f;
+                if (math::absf(px7 - in.cpuX) <= 13.5f && py7 >= in.cpuY + 6.0f && py7 <= in.cpuY + 30.0f)
+                {
+                    cpuCStick(out, 0.0f, 1.0f);
+                    cpuSetPhase(st, 5);
+                }
+                else if (in.hmnY > in.cpuY + 34.0f && in.cpuVy <= 0.6f && (st.flags & kCpuFlagUsedDj) == 0u)
+                {
+                    st.flags |= kCpuFlagUsedDj;
+                    cpuEmit(out, cpu::button::kJump, driftX, 0.0f);
+                }
+                else out.stickX = driftX;
+                return;
+            }
+            if (st.phase == 5)
+            {
+                if (in.cpuAir) out.stickX = stickDivClamp(in.hmnX - in.cpuX, 9.0f, 1.0f);
+                else cpuSetPhase(st, 6);
+            }
+            return;
+        }
+
+        if (in.sdiPreset == kSdiPresetLucasUsmash && in.sdiLucasSetup == kSdiLucasDairConfirm)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
+            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 10.5f, 0.70f, 0.1f) && st.phase == 4)
+            {
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.0f, 0.70f, true, out))
+                {
+                    cpuCStick(out, 0.0f, 1.0f);
+                    cpuSetPhase(st, 5);
+                }
+            }
+            return;
+        }
+
+        if (in.sdiPreset >= kSdiPresetLucasUsmash && in.sdiPreset <= kSdiPresetSonicUsmash)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 19)) return;
+            if (st.phase == 1 && cpuGndAct
+                && !cpuApproachOrFace(in, absDx, toward, in.sdiPreset == kSdiPresetSonicUsmash ? 6.0f : 6.5f, 0.72f, true, out))
+            {
+                cpuCStick(out, 0.0f, 1.0f);
+                cpuSetPhase(st, 2);
+            }
+            return;
+        }
+
+        if (in.sdiPreset == kSdiPresetFoxDrillShine)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 6, 13)) return;
+            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.65f, 0.15f))
+            {
+                if (st.phase == 4)
+                {
+                    if (st.timer < (in.leniency == 2 ? 2u : 0u)) { st.timer++; return; }
+                    if (cpuGndAct) { cpuEmit(out, cpu::button::kSpecial, 0.0f, -1.0f); cpuSetPhase(st, 5); }
+                }
+                else if (st.phase == 5 && ++st.timer >= 10) { out.buttons = cpu::button::kJump; cpuSetPhase(st, 6); }
+            }
+            return;
+        }
+
+        u8 move = resolveMultiHitMove(in.multiHitMove, in.cpuFtKind);
+        if (st.lastMove != move) { scenarioCpuStateReset(st); st.lastMove = move; }
+        if (tickCooldown(st)) return;
+
+        if (move >= kMultiHitNair && move <= kMultiHitDownAir)
+        {
+            float takeoffDiv = move == kMultiHitUpAir ? 14.0f : (move == kMultiHitFair ? 11.0f : 9.0f);
+            float approachDist = move == kMultiHitFair ? 10.5f : 8.5f;
+            float takeoffSteerX = stickDivClamp(dx, takeoffDiv, 1.0f);
+            float airSteerX = stickDivClamp(dx - in.cpuVx * 8.0f, 3.0f, 1.0f);
+            if (st.phase == 0)
+            {
+                if (cpuGndAct)
+                {
+                    if (absDx > approachDist || (in.hmnAir && in.hmnY > in.cpuY + 18.0f))
+                    {
+                        out.stickX = stickDivClamp(dx, 5.0f, 0.55f);
+                        return;
+                    }
+                    if (move == kMultiHitFair && cpuFaceTarget(in, toward, out)) return;
+                    cpuEmit(out, cpu::button::kJump, takeoffSteerX, 0.0f);
+                    cpuSetPhase(st, 1);
+                }
+            }
+            else if (st.phase == 1)
+            {
+                st.timer++;
+                if (in.cpuAir)
+                {
+                    if (move == kMultiHitUpAir) { out.stickX = airSteerX; cpuSetPhase(st, 2, 1); }
+                    else
+                    {
+                        emitAirAtk(out, move == kMultiHitDownAir ? 3 : (move == kMultiHitFair ? 1 : 0), in.cpuLr);
+                        cpuSetPhase(st, 3);
+                    }
+                }
+                else if (st.timer >= 12) cpuResetPhase(st, 0, false);
+                else out.stickX = takeoffSteerX;
+            }
+            else if (st.phase == 2)
+            {
+                if (!in.cpuAir) { cpuResetPhase(st, 0, false); return; }
+                st.timer++;
+                bool readyForUpAir =
+                    in.hmnAir ? (st.timer >= kUpAirAirborneDelay)
+                              : ((st.timer >= kUpAirMinFrames && in.cpuVy <= 0.25f && in.cpuY <= in.hmnY + 12.0f)
+                                 || st.timer >= kUpAirMaxFrames);
+                if (readyForUpAir) { emitAirAtk(out, 2, in.cpuLr); cpuSetPhase(st, 3); }
+                else out.stickX = airSteerX;
+            }
+            else if (!cpuAirWaitEnd(st, in.cpuAir, 30, 10, false)) out.stickX = airSteerX;
+            return;
+        }
+
+        struct GroundSdiSpec {
+            u8 range2, walk20, btn, needFace, mash, steerMax20, endT, cd;
+            s8 sx20, sy20, steerDiv;
+        };
+        static const GroundSdiSpec kGnd[4] = {
+            {17, 13, kBtnAtk, 1, 1, 0, 24, 22, 0, 0, 0},
+            {16, 12, kBtnSpec, 1, 0, 9, 14, 26, 0, 20, 6},
+            {28, 12, kBtnSpec, 0, 0, 20, 12, 22, 20, 0, -1},
+            {16, 12, kBtnSpec, 0, 1, 11, 16, 24, 0, -20, 5}
+        };
+        const GroundSdiSpec& g = kGnd[move >= kMultiHitRapidJab && move <= kMultiHitDownB ? (move - kMultiHitRapidJab) : 0];
+        if (st.phase == 0)
+        {
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, i2fScale(g.range2, 0.5f), i2fScale(g.walk20, 0.05f),
+                                                g.needFace != 0, out))
+            {
+                emitScaled(out, g.btn, toward, g.sx20, g.sy20);
+                cpuSetPhase(st, 1, g.mash);
+            }
+        }
+        else
+        {
+            st.timer++;
+            if (g.steerDiv < 0) out.stickX = toward;
+            else if (g.steerDiv > 0) out.stickX = stickDivClamp(dx, i2f(g.steerDiv), i2fScale(g.steerMax20, 0.05f));
+            u32 btn = decodeBtn(g.btn);
+            if (g.mash != 0 && (st.timer & 1) == 0 && (in.lastButtons & btn) == 0) out.buttons = btn;
+            if (st.timer >= g.endT) cpuResetPhase(st, g.cd, false);
+        }
+    }
+
+    static void stepLedgetechCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                                 float absDx, float toward, bool cpuGndAct)
+    {
+        if (in.ledgetechMode == kLtModeOffstageSpike)
+        {
+            if ((st.flags & kCpuFlagDone) != 0u) return;
+            if (in.ledgetechTiming == kLtTimeHoldActive)
+            {
+                if (in.hmnHitstun > 0) { st.flags |= kCpuFlagDone; return; }
+                out.active = true;
+                if (st.phase == 0 && in.cpuAir) { cpuCStick(out, 0.0f, -1.0f); cpuSetPhase(st, 1); }
+                return;
+            }
+            u8 startup = ledgetechMoveStartup(kLtModeOffstageSpike, in.ledgetechPreset, kLtAtkDair);
+            if (st.phase == 0)
+            {
+                out.active = true;
+                float tLead = i2f(10 + startup);
+                float predX = in.hmnX + in.hmnVx * tLead;
+                float predY = in.hmnY + in.hmnVy * tLead;
+                if (cpuGndAct && in.hmnHitstun == 0 && math::absf(predX - in.ledgeX) <= 22.0f
+                    && predY >= in.ledgeY - 34.0f && predY <= in.ledgeY + 18.0f)
+                {
+                    out.stickX = in.outward;
+                    cpuSetPhase(st, 1);
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                out.active = true;
+                out.stickX = in.outward;
+                if (in.cpuAir) cpuSetPhase(st, 2);
+                return;
+            }
+            if (st.phase == 2)
+            {
+                out.active = true;
+                st.timer++;
+                float px = in.hmnX + in.hmnVx * i2f(startup);
+                float py = in.hmnY + in.hmnVy * i2f(startup);
+                if ((math::absf(px - in.cpuX) <= 13.0f && py <= in.cpuY + 8.0f && py >= in.cpuY - 28.0f)
+                    || st.timer >= 14)
+                {
+                    cpuCStick(out, 0.0f, -1.0f);
+                    cpuSetPhase(st, 3);
+                }
+                else out.stickX = stickDivClamp(in.hmnX - in.cpuX, 8.0f, 1.0f);
+                return;
+            }
+            if (st.phase == 3)
+            {
+                st.timer++;
+                if (in.hmnHitstun > 0 || !in.cpuAir || st.timer >= 20) st.flags |= kCpuFlagDone;
+                else out.active = true;
+            }
+            return;
+        }
+
+        u8 atk = ledgetechPresetAttack(kLtModeBelowLedge, in.ledgetechPreset, in.ledgetechAttack);
+        if (atk == kLtAtkDair && st.phase > 0)
+        {
+            out.active = true;
+            if (st.phase == 1)
+            {
+                st.timer++;
+                if (in.cpuAir) { emitAirAtk(out, 3, in.cpuLr); cpuSetPhase(st, 2); }
+                else if (st.timer >= 10) cpuResetPhase(st, 0, false);
+            }
+            else { out.stickX = -toward * 0.35f; cpuAirWaitEnd(st, in.cpuAir, 24, 20, false); }
+            return;
+        }
+        if (tickCooldown(st)) return;
+        float tLead = i2f(ledgetechMoveStartup(kLtModeBelowLedge, in.ledgetechPreset, atk));
+        float predX = in.hmnX + in.hmnVx * tLead;
+        float predY = in.hmnY + in.hmnVy * tLead;
+        float lenAdj = in.leniency == 0 ? -1.5f : (in.leniency == 2 ? 2.0f : 0.0f);
+        float maxX = (atk >= kLtAtkNeutralB ? 16.0f : 12.4f) + maxf(0.0f, i2f(in.spacingOffset)) + lenAdj;
+        bool inBox = in.ledgetechTiming == kLtTimeHoldActive
+                     || (math::absf(predX - in.cpuX) <= maxX && predY >= in.cpuY - 16.0f && predY <= in.cpuY + 18.0f)
+                     || (absDx <= maxX && in.hmnY >= in.cpuY - 18.0f && in.hmnY <= in.cpuY + 20.0f);
+        if (cpuGndAct && inBox && in.hmnHitstun == 0)
+        {
+            out.active = true;
+            if (cpuFaceTarget(in, toward, out)) return;
+            if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
+            struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
+            static const LtAtkSpec kLt[7] = {
+                {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18}, {kBtnCStk, 20, 0, 28},
+                {kBtnCStk, 0, -20, 26}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
+            };
+            emitScaled(out, kLt[atk].btn, toward, kLt[atk].sx20, kLt[atk].sy20);
+            st.cooldown = kLt[atk].cd;
+        }
+    }
 #pragma dont_inline reset
 
     void stepScenarioCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out)
@@ -1747,143 +2745,24 @@ namespace extra {
         float absDx = math::absf(dx);
         const bool cpuGndAct = !in.cpuAir && in.cpuCanAct;
 
+        // Idle-input reset gate: keep CPU neutral until P1 releases stick/buttons
+        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1).
+        bool allowIdleGateGrab = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow);
+        if (in.idleGateActive && !allowIdleGateGrab)
+        {
+            out.active = true;
+            return;
+        }
+
         switch (in.preset)
         {
         case kScenarioMultiHitSdi:
-        {
-            u8 move = resolveMultiHitMove(in.multiHitMove, in.cpuFtKind);
-            if (st.lastMove != move) { scenarioCpuStateReset(st); st.lastMove = move; }
-            out.active = true;
-            if (tickCooldown(st)) return;
-
-            if (move >= kMultiHitNair && move <= kMultiHitDownAir)
-            {
-                float takeoffDiv = move == kMultiHitUpAir ? 14.0f : (move == kMultiHitFair ? 11.0f : 9.0f);
-                float approachDist = move == kMultiHitFair ? 10.5f : 8.5f;
-                float takeoffSteerX = stickDivClamp(dx, takeoffDiv, 1.0f);
-                float airSteerX = stickDivClamp(dx - in.cpuVx * 8.0f, 3.0f, 1.0f);
-                if (st.phase == 0)
-                {
-                    if (cpuGndAct)
-                    {
-                        if (absDx > approachDist || (in.hmnAir && in.hmnY > in.cpuY + 18.0f))
-                        {
-                            out.stickX = stickDivClamp(dx, 5.0f, 0.55f);
-                            return;
-                        }
-                        if (move == kMultiHitFair && cpuFaceTarget(in, toward, out)) return;
-                        cpuEmit(out, cpu::button::kJump, takeoffSteerX, 0.0f);
-                        cpuSetPhase(st, 1);
-                    }
-                }
-                else if (st.phase == 1)
-                {
-                    st.timer++;
-                    if (in.cpuAir)
-                    {
-                        if (move == kMultiHitUpAir) { out.stickX = airSteerX; cpuSetPhase(st, 2, 1); }
-                        else
-                        {
-                            emitAirAtk(out, move == kMultiHitDownAir ? 3 : (move == kMultiHitFair ? 1 : 0), in.cpuLr);
-                            cpuSetPhase(st, 3);
-                        }
-                    }
-                    else if (st.timer >= 12) cpuResetPhase(st, 0, false);
-                    else out.stickX = takeoffSteerX;
-                }
-                else if (st.phase == 2)
-                {
-                    if (!in.cpuAir) { cpuResetPhase(st, 0, false); return; }
-                    st.timer++;
-                    bool readyForUpAir =
-                        in.hmnAir ? (st.timer >= kUpAirAirborneDelay)
-                                  : ((st.timer >= kUpAirMinFrames && in.cpuVy <= 0.25f && in.cpuY <= in.hmnY + 12.0f)
-                                     || st.timer >= kUpAirMaxFrames);
-                    if (readyForUpAir) { emitAirAtk(out, 2, in.cpuLr); cpuSetPhase(st, 3); }
-                    else out.stickX = airSteerX;
-                }
-                else if (!cpuAirWaitEnd(st, in.cpuAir, 30, 10, false))
-                {
-                    out.stickX = airSteerX;
-                }
-                return;
-            }
-
-            // Grounded Multi-Hit moves: RapidJab (5), UpB (6), SideB (7), DownB (8).
-            struct GroundSdiSpec {
-                u8 range2, walk20, btn, needFace, mash, steerMax20, endT, cd;
-                s8 sx20, sy20, steerDiv;
-            };
-            static const GroundSdiSpec kGnd[4] = {
-                {17, 13, kBtnAtk, 1, 1, 0, 24, 22, 0, 0, 0},     // RapidJab
-                {16, 12, kBtnSpec, 1, 0, 9, 14, 26, 0, 20, 6},   // UpB
-                {28, 12, kBtnSpec, 0, 0, 20, 12, 22, 20, 0, -1}, // SideB
-                {16, 12, kBtnSpec, 0, 1, 11, 16, 24, 0, -20, 5}  // DownB
-            };
-            const GroundSdiSpec& g = kGnd[move >= kMultiHitRapidJab && move <= kMultiHitDownB ? (move - kMultiHitRapidJab) : 0];
-            if (st.phase == 0)
-            {
-                if (cpuGndAct)
-                {
-                    if (cpuApproachOrFace(in, absDx, toward, i2fScale(g.range2, 0.5f), i2fScale(g.walk20, 0.05f),
-                                          g.needFace != 0, out))
-                    {
-                        return;
-                    }
-                    emitScaled(out, g.btn, toward, g.sx20, g.sy20);
-                    cpuSetPhase(st, 1, g.mash);
-                }
-            }
-            else
-            {
-                st.timer++;
-                if (g.steerDiv < 0) out.stickX = toward;
-                else if (g.steerDiv > 0) out.stickX = stickDivClamp(dx, i2f(g.steerDiv), i2fScale(g.steerMax20, 0.05f));
-                u32 btn = decodeBtn(g.btn);
-                if (g.mash != 0 && (st.timer & 1) == 0 && (in.lastButtons & btn) == 0) out.buttons = btn;
-                if (st.timer >= g.endT) cpuResetPhase(st, g.cd, false);
-            }
+            stepSdiCpu(in, st, out, dx, absDx, toward, cpuGndAct);
             break;
-        }
 
         case kScenarioLedgetech:
-        {
-            u8 atk = in.ledgetechAttack < 7 ? in.ledgetechAttack : static_cast<u8>(kLtAtkDtilt);
-            if (atk == kLtAtkDair && st.phase > 0)
-            {
-                out.active = true;
-                if (st.phase == 1)
-                {
-                    st.timer++;
-                    if (in.cpuAir) { emitAirAtk(out, 3, in.cpuLr); cpuSetPhase(st, 2); }
-                    else if (st.timer >= 10) cpuResetPhase(st, 0, false);
-                }
-                else
-                {
-                    out.stickX = -toward * 0.35f;
-                    cpuAirWaitEnd(st, in.cpuAir, 24, 20, false);
-                }
-                return;
-            }
-            if (tickCooldown(st)) return;
-            float maxX = (atk >= kLtAtkNeutralB ? 16.0f : 12.4f) + maxf(0.0f, i2f(in.spacingOffset));
-            bool inLedgeWindow = in.ledgetechTiming == kLtTimeHoldActive
-                                 || (absDx <= maxX && in.hmnY >= in.cpuY - 18.0f && in.hmnY <= in.cpuY + 20.0f);
-            if (cpuGndAct && inLedgeWindow && in.hmnHitstun == 0)
-            {
-                out.active = true;
-                if (cpuFaceTarget(in, toward, out)) return;
-                if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
-                struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
-                static const LtAtkSpec kLt[7] = {
-                    {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18}, {kBtnCStk, 20, 0, 28},
-                    {kBtnCStk, 0, -20, 26}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
-                };
-                emitScaled(out, kLt[atk].btn, toward, kLt[atk].sx20, kLt[atk].sy20);
-                st.cooldown = kLt[atk].cd;
-            }
+            stepLedgetechCpu(in, st, out, absDx, toward, cpuGndAct);
             break;
-        }
 
         case kScenarioShieldPressure:
         {
@@ -2033,12 +2912,63 @@ namespace extra {
         }
     }
 
+#pragma dont_inline on
     static void scenarioSetRow(ScenarioHudRow& row, const char* label, const char* val, u32 col)
     {
         row.label = label;
         snprintf(row.value, sizeof(row.value), "%s", val);
         row.valueColor = col;
     }
+
+    static void formatStreakRow(const ScenarioState& st, ScenarioHudRow& row)
+    {
+        row.label = "Streak";
+        if (st.scenarioBest > 0u)
+        {
+            snprintf(row.value, sizeof(row.value), "%u (Best %u)",
+                     static_cast<unsigned>(st.scenarioStreak), static_cast<unsigned>(st.scenarioBest));
+        }
+        else
+        {
+            snprintf(row.value, sizeof(row.value), "%u", static_cast<unsigned>(st.scenarioStreak));
+        }
+        row.valueColor = st.scenarioStreak > 0u ? kScenarioPlateGold : kScenarioPlateMuted;
+    }
+
+    static void formatLtFailTiming(const ScenarioState& st, ScenarioHudRow& row, bool noWallCase)
+    {
+        row.label = "Timing";
+        row.valueColor = kScenarioPlateAmber;
+        if (noWallCase && !st.ltTouchedWall && st.ltFrameInWin > 0u)
+        {
+            snprintf(row.value, sizeof(row.value), "%u/20 No Wall", static_cast<unsigned>(st.ltFrameInWin));
+        }
+        else if (st.ltLockoutLeft > 0u)
+        {
+            snprintf(row.value, sizeof(row.value), "Lockout: %u", static_cast<unsigned>(st.ltLockoutLeft));
+        }
+        else if (st.ltDeltaFrames < -static_cast<s16>(kTechWindowFrames))
+        {
+            snprintf(row.value, sizeof(row.value), "%uf Early",
+                     static_cast<unsigned>(-st.ltDeltaFrames - kTechWindowFrames));
+        }
+        else if (st.ltDeltaFrames > 0)
+        {
+            snprintf(row.value, sizeof(row.value), "%uf Late", static_cast<unsigned>(st.ltDeltaFrames));
+        }
+        else
+        {
+            scenarioSetRow(row, "Timing", "No Press", kScenarioPlateAmber);
+        }
+    }
+
+    static unsigned sdiDistTenths(const ScenarioState& st)
+    {
+        float dist = scenarioSdiDist(st.sdiDispX, st.sdiDispY);
+        float clamped = dist > 99.9f ? 99.9f : dist;
+        return static_cast<unsigned>(clamped * 10.0f + 0.5f);
+    }
+#pragma dont_inline reset
 
     bool formatScenarioStatPlate(const ScenarioState& st, const ScenarioConfig& rawCfg, ScenarioHudPlate& out)
     {
@@ -2062,8 +2992,8 @@ namespace extra {
         {
         case kScenarioEdgeguard:
         {
-            static const char* const kEgDists[kEgDistCount] = {"Mid", "Deep", "High", "Rand"};
-            static const char* const kEgDjs[kEgDjCount] = {"DJ", "NoDJ", "Rnd"};
+            static const char kEgDists[] = "Mid\0Deep\0High\0Rand";
+            static const char kEgDjs[] = "DJ\0NoDJ\0Rnd";
             if (cfg.edgeguardSetup == kEgSetupLaunch)
             {
                 scenarioSetRow(out.rows[0], "Mode", "Launch", kScenarioPlateWhite);
@@ -2071,8 +3001,8 @@ namespace extra {
             else
             {
                 out.rows[0].label = "Mode";
-                snprintf(out.rows[0].value, sizeof(out.rows[0].value), "%s / %s", kEgDists[cfg.edgeguardDist],
-                         kEgDjs[cfg.edgeguardDj]);
+                snprintf(out.rows[0].value, sizeof(out.rows[0].value), "%s / %s",
+                         nulIdxStr(kEgDists, cfg.edgeguardDist), nulIdxStr(kEgDjs, cfg.edgeguardDj));
                 out.rows[0].valueColor = kScenarioPlateWhite;
             }
             u8 effSide = st.resetCount > 0u ? st.resolvedSide : cfg.side;
@@ -2084,23 +3014,22 @@ namespace extra {
 
         case kScenarioShieldPressure:
         {
-            static const char* const kOosNames[kOosCount] = {
-                "Grab", "Up B", "Spotdodge", "Roll Away", "SH Nair", "Wavedash", "Random", "Custom"
-            };
-            static const char* const kDefNames[kShieldDefCount] = {
-                "Aerial", "Tilt", "Smash", "Dash Atk", "Getup Atk", "Random"
-            };
+            static const char kOosNames[] =
+                "Grab\0Up B\0Spotdodge\0Roll Away\0SH Nair\0Wavedash\0Random\0Custom";
+            static const char kDefNames[] =
+                "Aerial\0Tilt\0Smash\0Dash Atk\0Getup Atk\0Random";
             bool isDef = cfg.shieldRole == kShieldRoleDefense;
             scenarioSetRow(out.rows[0], "Role", isDef ? "Defense" : "Offense", kScenarioPlateWhite);
             if (isDef)
             {
                 u8 atk = (cfg.shieldDefAttack == kShieldDefRandom && st.resetCount > 0u) ? st.resolvedShieldDefAtk
                                                                                          : cfg.shieldDefAttack;
-                scenarioSetRow(out.rows[1], "CPU", kDefNames[atk < kShieldDefCount ? atk : 0], kScenarioPlateWhite);
+                scenarioSetRow(out.rows[1], "CPU", nulIdxStr(kDefNames, atk < kShieldDefCount ? atk : 0),
+                               kScenarioPlateWhite);
             }
             else
             {
-                scenarioSetRow(out.rows[1], "CPU", kOosNames[cfg.oosAction], kScenarioPlateWhite);
+                scenarioSetRow(out.rows[1], "CPU", nulIdxStr(kOosNames, cfg.oosAction), kScenarioPlateWhite);
             }
             out.rows[2].label = "Hits";
             snprintf(out.rows[2].value, sizeof(out.rows[2].value), "%u", static_cast<unsigned>(st.shieldHitCount));
@@ -2131,23 +3060,63 @@ namespace extra {
 
         case kScenarioLedgetech:
         {
-            static const char* const kLtNames[kLtAtkCount] = {
-                "D-Tilt", "F-Tilt", "F-Smash", "D-Smash", "D-Air", "Neutral B", "Side B", "Random"
-            };
-            scenarioSetRow(out.rows[0], "Status", st.sawWallTech ? "Wall Tech" : "Ready",
-                           st.sawWallTech ? kScenarioPlateGreen : kScenarioPlateMuted);
-            u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
-                                                                                 : cfg.ledgetechAttack;
-            scenarioSetRow(out.rows[1], "Attack", kLtNames[atk < kLtAtkCount ? atk : kLtAtkDsmash],
-                           kScenarioPlateWhite);
+            static const char kLtNames[] =
+                "D-Tilt\0F-Tilt\0F-Smash\0D-Smash\0D-Air\0Neutral B\0Side B\0Random";
+            static const char kBelowLabels[] = "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm";
+            static const char kSpikeLabels[] = "Falco D-Air\0DK D-Air\0Ganon D-Air";
+            static const char kPassLbl[] = "Wall Tech\0Walljump Tech\0Ceiling Tech";
+            formatStreakRow(st, out.rows[2]);
+
+            if (st.ltOutcome >= kLtOutWallTech && st.ltOutcome <= kLtOutCeilTech)
+            {
+                scenarioSetRow(out.rows[0], "Result", nulIdxStr(kPassLbl, st.ltOutcome - kLtOutWallTech),
+                               kScenarioPlateGreen);
+                out.rows[1].label = "Timing";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "Frame %u/20",
+                         static_cast<unsigned>(st.ltFrameInWin > 0u ? st.ltFrameInWin : 1u));
+                out.rows[1].valueColor = kScenarioPlateWhite;
+            }
+            else if (st.ltOutcome == kLtOutWallBounce || st.ltOutcome == kLtOutNoTech)
+            {
+                bool isNoTech = st.ltOutcome == kLtOutNoTech;
+                scenarioSetRow(out.rows[0], "Result", isNoTech ? "No Tech" : "Wall Bounce", kScenarioPlateRed);
+                formatLtFailTiming(st, out.rows[1], isNoTech);
+            }
+            else if (st.ltOutcome == kLtOutGroundTech)
+            {
+                scenarioSetRow(out.rows[0], "Result", "Ground Tech", kScenarioPlateAmber);
+                scenarioSetRow(out.rows[1], "Timing", "Missed Wall", kScenarioPlateAmber);
+            }
+            else
+            {
+                scenarioSetRow(out.rows[0], "Result", st.sawWallTech ? "Wall Tech" : "Ready",
+                               st.sawWallTech ? kScenarioPlateGreen : kScenarioPlateMuted);
+                if (cfg.ledgetechMode == kLtModeOffstageSpike)
+                {
+                    scenarioSetRow(out.rows[1], "Spike",
+                                   cfg.ledgetechPreset < 3 ? nulIdxStr(kSpikeLabels, cfg.ledgetechPreset) : "D-Air",
+                                   kScenarioPlateWhite);
+                }
+                else if (cfg.ledgetechPreset < 4)
+                {
+                    scenarioSetRow(out.rows[1], "Attack", nulIdxStr(kBelowLabels, cfg.ledgetechPreset),
+                                   kScenarioPlateWhite);
+                }
+                else
+                {
+                    u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
+                                                                                         : cfg.ledgetechAttack;
+                    scenarioSetRow(out.rows[1], "Attack", nulIdxStr(kLtNames, atk < kLtAtkCount ? atk : kLtAtkDsmash),
+                                   kScenarioPlateWhite);
+                }
+            }
             break;
         }
 
         case kScenarioGrabEscape:
         {
-            static const char* const kGrabNames[kGrabActCount] = {
-                "Hold", "Rand Throw", "F-Throw", "B-Throw", "U-Throw", "D-Throw", "Stand"
-            };
+            static const char kGrabNames[] =
+                "Hold\0Rand Throw\0F-Throw\0B-Throw\0U-Throw\0D-Throw\0Stand";
             if (st.sawGrabEscape || (st.grabActive && st.grabEscapeFrames > 0u))
             {
                 out.rows[0].label = "Status";
@@ -2159,39 +3128,80 @@ namespace extra {
             {
                 scenarioSetRow(out.rows[0], "Status", "Ready", kScenarioPlateMuted);
             }
-            scenarioSetRow(out.rows[1], "Action", kGrabNames[cfg.grabAction], kScenarioPlateWhite);
+            scenarioSetRow(out.rows[1], "Action", nulIdxStr(kGrabNames, cfg.grabAction), kScenarioPlateWhite);
             break;
         }
 
         case kScenarioMultiHitSdi:
         {
-            if (st.sdiEscaped)
+            static const char kSdiLbl[] = "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0Whiffed";
+            formatStreakRow(st, out.rows[2]);
+            u8 outCode = st.sdiOutcome;
+            if (outCode == kSdiOutNone && st.sdiEscaped) outCode = kSdiOutEscaped;
+            if (outCode >= kSdiOutEscaped && outCode <= kSdiOutWhiffed)
             {
-                scenarioSetRow(out.rows[0], "Status", "Escaped", kScenarioPlateGreen);
+                u32 col = outCode <= kSdiOutSurvived
+                              ? kScenarioPlateGreen
+                              : (outCode == kSdiOutWhiffed ? kScenarioPlateMuted : kScenarioPlateRed);
+                scenarioSetRow(out.rows[0], "Result", nulIdxStr(kSdiLbl, outCode - 1u), col);
             }
             else if (st.sdiHitCount == 1u)
             {
-                scenarioSetRow(out.rows[0], "Status", "1 Hit", kScenarioPlateGold);
+                scenarioSetRow(out.rows[0], "Result", "1 Hit", kScenarioPlateGold);
             }
             else if (st.sdiHitCount > 1u)
             {
-                out.rows[0].label = "Status";
+                out.rows[0].label = "Result";
                 snprintf(out.rows[0].value, sizeof(out.rows[0].value), "%u Hits",
                          static_cast<unsigned>(st.sdiHitCount));
                 out.rows[0].valueColor = kScenarioPlateGold;
             }
             else
             {
-                scenarioSetRow(out.rows[0], "Status", "Ready", kScenarioPlateMuted);
+                scenarioSetRow(out.rows[0], "Result", "Ready", kScenarioPlateMuted);
             }
-            if (st.sdiHitCount > 0u || st.sdiHitlagFrames > 0u)
+
+            if (outCode == kSdiOutWhiffed)
             {
-                float dist = scenarioSdiDist(st.sdiDispX, st.sdiDispY);
-                float clamped = dist > 99.9f ? 99.9f : dist;
-                unsigned t10 = static_cast<unsigned>(clamped * 10.0f + 0.5f);
+                scenarioSetRow(out.rows[1], "SDI", "Retry", kScenarioPlateMuted);
+            }
+            else if (outCode == kSdiOutHit2 && st.sdiHitRecCount > 0u)
+            {
+                out.rows[1].label = "SDI";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "Hit 2 (%u/%u)",
+                         static_cast<unsigned>(st.sdiHits[0].inputs), static_cast<unsigned>(st.sdiHits[0].possible));
+                out.rows[1].valueColor = kScenarioPlateAmber;
+            }
+            else if (outCode == kSdiOutNoSdi || (outCode == kSdiOutKo && st.sdiTotalInputs == 0u))
+            {
+                out.rows[1].label = "SDI";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "No SDI (0/%u)",
+                         static_cast<unsigned>(st.sdiTotalPossible));
+                out.rows[1].valueColor = kScenarioPlateAmber;
+            }
+            else if (st.sdiHitRecCount >= 2u && outCode != kSdiOutKo && outCode != kSdiOutSurvived)
+            {
+                out.rows[1].label = "SDI";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u/%u",
+                         static_cast<unsigned>(st.sdiHits[0].inputs), static_cast<unsigned>(st.sdiHits[0].possible),
+                         static_cast<unsigned>(st.sdiHits[1].inputs), static_cast<unsigned>(st.sdiHits[1].possible));
+                out.rows[1].valueColor = st.sdiTotalInputs > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
+            }
+            else if (st.sdiTotalPossible > 0u)
+            {
+                unsigned t10 = sdiDistTenths(st);
+                out.rows[1].label = "SDI";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u.%uu",
+                         static_cast<unsigned>(st.sdiTotalInputs), static_cast<unsigned>(st.sdiTotalPossible),
+                         t10 / 10u, t10 % 10u);
+                out.rows[1].valueColor = st.sdiTotalInputs > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
+            }
+            else if (st.sdiHitCount > 0u || st.sdiHitlagFrames > 0u)
+            {
+                unsigned t10 = sdiDistTenths(st);
                 out.rows[1].label = "SDI";
                 snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u.%u u", t10 / 10u, t10 % 10u);
-                out.rows[1].valueColor = dist >= 0.5f ? kScenarioPlateWhite : kScenarioPlateMuted;
+                out.rows[1].valueColor = t10 >= 5u ? kScenarioPlateWhite : kScenarioPlateMuted;
             }
             else
             {

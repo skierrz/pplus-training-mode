@@ -250,6 +250,10 @@ namespace extra {
     static u32 onDrillHook(u32 phase, gfPadStatus* pads)
     {
         u32 bits = drillHudHook(phase, pads);
+        if (pads == NULL && scenarioPresetsWantsCpuPreempt())
+        {
+            bits |= 128u;
+        }
         if (pads == NULL && main::settings().stageOptions.ledgeGrabBox != 0u)
         {
             bits |= 8u;
