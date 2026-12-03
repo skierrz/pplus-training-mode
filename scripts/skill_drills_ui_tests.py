@@ -568,29 +568,24 @@ def sc_lcancel_lab(t):
     )
     t.snap_live_hud("hud-lcancel-16x9")
 
-    # Open End-Screen Modal and test Start -> Exit Drill directly into live Training Lab.
+    # Open End-Screen Modal: START must NOT teleport into General Lab; B returns to Mode Select/CSS.
     e.h.call("resume")
     e.neutral(0)
     trigger_force_complete(e, tmdh)
     e.wait_for("lcancel modal open", lambda: read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
     e.advance(8)
-    e.press(0, ["START"], frames=4, after=8)
-    e.wait_for(
-        "Start exits drill into live Lab",
-        lambda: read_tmdh(e, tmdh)["modalOpen"] == 0 and read_tmdh(e, tmdh)["activeDrill"] == 0,
-        120,
-        every=2,
-    )
+    e.press(0, ["START"], frames=4, after=12)
     dl = read_tmdh(e, tmdh)
     t.check(
-        dl["modalOpen"] == 0 and dl["activeDrill"] == 0 and nav.scene(e)[0] == "scMelee",
-        "endscreen-start-to-lab",
+        dl["modalOpen"] == 1 and dl["activeDrill"] == 3 and nav.scene(e)[0] == "scMelee",
+        "endscreen-start-stays-in-modal",
         f"modal={dl['modalOpen']} activeDrill={dl['activeDrill']} scene={nav.scene(e)[0]}",
     )
 
-    # Exit cleanly to CSS and verify match + extra modules unload back to baseline.
+    # Press B (Return to Mode Select) and verify match + extra modules unload back to baseline.
     unload_pos = len(e.log_text())
-    nav.finish_training(e)
+    e.press(0, ["B"], frames=4, after=8)
+    e.wait_for("B exits drill modal to CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
     e.advance(20)
     utail = e.log_text()[unload_pos:]
     t.check(
@@ -767,9 +762,10 @@ def sc_challenges_hud(t):
         cpu_ptr = cpu["fighter"]
         cpu_x = TC.read_fighter_full(e, cpu_ptr)["x"]
         TC.walk_p1_to(e, p1_ptr, cpu_x - 7.5, face_dir=1.0)
+        ss_pos = len(e.log_text())
         e.press(0, ["DRIGHT"], frames=25, after=12)
 
-        # Enter Meta Knight Up Taunt (0x10C) and load savestate (DLEFT) -> verify no sticky taunt loop.
+        # Curated drill blocks quick savestates (General Lab taunt savestate guard is tested in challenge_drills_tests).
         e.h.call("pause")
         d0 = read_tmdh(e, tmdh)
         t.check(
@@ -777,27 +773,15 @@ def sc_challenges_hud(t):
             f"floorhug-init-{tag}",
             f"drill={d0['activeDrill']} draws={d0['drawCalls']}",
         )
-        e.hold(0, ["DUP"])
-        for _ in range(30):
-            step(1)
-            if TC.read_fighter_full(e, p1_ptr)["status"] in (0x10C, 0x10D):
-                break
-        e.neutral(0)
-        step(20)
         e.h.call("resume")
-        e.press(0, ["DLEFT"], frames=15, after=18)
-
-        e.h.call("pause")
-        taunt_bad = 0
-        for _ in range(15):
-            step(1)
-            if TC.read_fighter_full(e, p1_ptr)["status"] in (0x10C, 0x10D):
-                taunt_bad += 1
+        e.press(0, ["DLEFT"], frames=15, after=10)
+        ss_tail = e.log_text()[ss_pos:]
         t.check(
-            taunt_bad == 0,
-            f"floorhug-metaknight-taunt-guard-{tag}",
-            f"tauntFramesAfterReset={taunt_bad}",
+            "savestate: saved" not in ss_tail and "savestate: loaded" not in ss_tail,
+            f"floorhug-savestate-blocked-{tag}",
+            "curated drill blocks DRIGHT/DLEFT quick savestate",
         )
+        e.h.call("pause")
 
         # Perform live Floorhug / ASDI-Down rep as Meta Knight vs Fox Down-Tilt.
         TC.write_u16(e, t.settings + TC.SET_PLAYER_PERCENT, 0)

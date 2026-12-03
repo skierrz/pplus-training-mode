@@ -48,7 +48,7 @@ namespace pages {
 #pragma dont_inline on
     static bool presetRowVisible()
     {
-        return main::extraLoaded();
+        return main::extraLoaded() && practiceMenuState()->activeDrill == 0;
     }
 
     static bool editPoolActive(u8 presetId, u8 cat, bool fieldCond)
@@ -68,7 +68,9 @@ namespace pages {
 
     static bool comboTrainerRowVisible()
     {
-        return comboTrainerAvailable() && practiceMenuState()->activeDrill == 0;
+        u8 p = activePreset();
+        return comboTrainerAvailable() && practiceMenuState()->activeDrill == 0
+               && (p == kPresetOff || p == kPresetComboLab);
     }
 
     static bool scenarioActive()
@@ -144,11 +146,13 @@ namespace pages {
     static bool practicePsProjActive() { return practiceDrillIs(5) && practiceMenuState()->psAttackMode == 0; }
     static bool scenarioSnakeVisible()
     {
-        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && main::extraSnakeP1();
+        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && activePreset() == kPresetOff
+               && main::extraSnakeP1();
     }
     static bool scenarioFloatDjcVisible()
     {
-        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && main::extraFloatDjcP1();
+        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && activePreset() == kPresetOff
+               && main::extraFloatDjcP1();
     }
     static void startSnakeDrill() { main::extraScenarioCall(main::kScenarioStartSnakeDrill); }
     static void startFloatDjcDrill() { main::extraScenarioCall(main::kScenarioStartFloatDjcDrill); }

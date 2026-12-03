@@ -842,7 +842,7 @@ class BreakTargetsRunner:
         lab.open_menu()
         lab.main_to(LT.MAIN_SCENARIOS)
         lab.tap(["A"])
-        lab.down(2)
+        lab.down(1)
         lab.tap(stick=LT.RIGHT)
         lab.close_menu()
         e.advance(10)
@@ -1137,9 +1137,17 @@ def run_lcancel_shield(t):
     SD.trigger_force_complete(e, tmdh)
     e.wait_for("lcancel modal open", lambda: SD.read_tmdh(e, tmdh)["modalOpen"] == 1, 120, every=2)
     e.advance(6)
-    e.press(0, ["START"], frames=4, after=8)
-    e.wait_for("exit drill to live lab", lambda: SD.read_tmdh(e, tmdh)["activeDrill"] == 0, 120, every=2)
-    e.h.call("pause")
+    e.press(0, ["START"], frames=4, after=10)
+    t.check(
+        SD.read_tmdh(e, tmdh)["modalOpen"] == 1 and SD.read_tmdh(e, tmdh)["activeDrill"] == 3,
+        "lcancel-modal-start-blocked",
+        f"modal={SD.read_tmdh(e, tmdh)['modalOpen']} drill={SD.read_tmdh(e, tmdh)['activeDrill']}",
+    )
+    e.press(0, ["B"], frames=4, after=8)
+    e.wait_for("lcancel modal B -> CSS", lambda: nav.scene(e)[0] == "scSelctCharacter", 600, every=5)
+    e.advance(10)
+    p1_lab, _cpu_lab = t.start_quick(stage="battlefield", aspect="16:9")
+    p1_ptr = p1_lab["fighter"]
     TC.step(e, 6)
     p0_after = SD.read_tmpd(e, t.tmpd)
     sh_before = read_shield_health(e, p1_ptr)

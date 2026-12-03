@@ -13,6 +13,7 @@
 #include <so/visibility/so_visibility_module_impl.h>
 #endif
 
+#include "extra/drill_practice_driver.h"
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/fighter_swap.h"
 #include "extra/net_alloc.h"
@@ -954,9 +955,10 @@ namespace extra {
 
         if (action == main::kOlimarMoveLead)
         {
+            const bool cpuStandby = drillPracticeCpuInStandby();
             for (int i = 0; i < n; i++)
             {
-                if (activeKind(refs[i]) != kFtOlimar)
+                if ((cpuStandby && refs[i].cpu) || activeKind(refs[i]) != kFtOlimar)
                 {
                     continue;
                 }
