@@ -131,6 +131,7 @@ namespace game {
         // Teetering at a ledge: Ottoto (its start) and Ottoto_Wait (its loop).
         kStatusOttoto = 0x7C,
         kStatusOttotoWait = 0x7D,
+        kStatusMissFoot = 0x7E,
         kStatusAirLasso = 0x7F,
         kStatusAirLassoReach = 0x80,
         kStatusAirLassoHang = 0x81,

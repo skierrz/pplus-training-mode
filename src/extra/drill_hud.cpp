@@ -127,11 +127,76 @@ namespace extra {
             gfx::fillGradV(x, y, w, h, ui::style::scaleAlpha(top, alpha), ui::style::scaleAlpha(bot, alpha));
         }
 
+        const char* liveStr(int idx)
+        {
+            static const char kLiveStr[] =
+                "Result\0"       // 0
+                "Streak\0"       // 1
+                "Rate\0"         // 2
+                "READY\0"        // 3
+                "INTO TARGET\0"  // 4
+                "ALC Rule On\0"  // 5
+                "Check Cast\0"   // 6
+                "Set\0"          // 7
+                "Early\0"        // 8
+                "Late\0"         // 9
+                "Wavedash\0"     // 10
+                "Timing\0"       // 11
+                "Angle\0"        // 12
+                "Short\0"        // 13
+                "Overshoot\0"    // 14
+                "Perfect f1\0"   // 15
+                "No Dodge\0"     // 16
+                "Late Dodge\0"   // 17
+                "Airdodge\0"     // 18
+                "Zair (L/R)\0"   // 19
+                "Miss\0"         // 20
+                "Ready\0"        // 21
+                "--\0"           // 22
+                "L-Cancel +HL\0" // 23
+                "L-Cancel\0"     // 24
+                "7f\0"           // 25
+                "1f\0"           // 26
+                "Hitlag\0"       // 27
+                "Autocancel\0"   // 28
+                "Missed\0"       // 29
+                "0f\0"           // 30
+                "Powershield\0"  // 31
+                "Type\0"         // 32
+                "PS-Drop\0"      // 33
+                "Reflect\0"      // 34
+                "Light->Hard\0"  // 35
+                "Physical\0"     // 36
+                "Buffered\0"     // 37
+                "No Hard Press\0"// 38
+                "Shield\0"       // 39
+                "Hit\0"          // 40
+                "Ledge\0"        // 41
+                "Drop\0"         // 42
+                "Jump\0"         // 43
+                "Dodge\0"        // 44
+                "Land\0"         // 45
+                "GALINT\0"       // 46
+                "On Ledge\0"     // 47
+                "SD (FF)\0"      // 48
+                "SD\0"           // 49
+                "Tourney W.\0"   // 50
+                "None\0"         // 51
+                "Hover Ok\0"     // 52
+                "Float Ok\0"     // 53
+                "No L-Cancel\0"  // 54
+                "Dropped\0"      // 55
+                "TARGET\0"       // 56
+                "HC\0"           // 57
+                "FC";            // 58
+            return drillNthStr(kLiveStr, idx);
+        }
+
         const char* formatAngleDeg(char* buf, size_t sz, float deg)
         {
             if (deg <= 0.0f)
             {
-                return "--";
+                return liveStr(22);
             }
             float ang = static_cast<int>(deg * 10.0f) * 0.1f;
             snprintf(buf, sz, "%.1f deg", static_cast<double>(ang));
@@ -256,29 +321,10 @@ namespace extra {
         {
             // Packed NUL-separated (from, to) pairs terminated by an empty string.
             static const char kMap[] =
-                "CC / ASDI-DOWN \0ASDI-Down \0"
-                "PERFECT CANCEL \0Perfect \0"
-                "GATLING DACUS \0Gatling \0"
-                "SWEETSPOT \0Sweet \0"
                 "INSTANT DJC \0DJC \0"
-                "C4 REFRESH \0C4 \0"
-                "NADE REFRESH \0Nade \0"
-                "PERFECT ESC \0Perfect \0"
-                "RECOVERED \0Clear \0"
-                "COURSE \0Clear \0"
-                "HIGH OVERSHOOT\0Overshoot\0"
-                "MISSED ASDI-DOWN\0Missed\0"
-                "CAN'T CC (TUMBLE)\0Tumble\0"
-                "SD / MISSED LEDGE\0SD / Miss\0"
-                "ASDI-DOWN TECH\0ASDI Tech\0"
-                "TRUE PUNISH!\0Punish!\0"
                 "DROPPED FLOAT\0Dropped\0"
                 "FLOAT CANCEL\0Float Ok\0"
                 "HOVER CANCEL\0Hover Ok\0"
-                "TURNAROUND B\0Turn-B\0"
-                "CANCEL MISS\0Missed\0"
-                "DACUS MISS\0Missed\0"
-                "RAR MISS\0Missed\0"
                 "EARLY \0Early \0"
                 "LATE \0Late \0"
                 "INTO TARGET\0Target\0"
@@ -329,20 +375,20 @@ namespace extra {
                 cbBad,
                 cbOkay
             };
-            const char* lbl0 = "Result";
-            const char* lbl1 = "Streak";
-            const char* lbl2 = "Rate";
+            const char* lbl0 = liveStr(0);
+            const char* lbl1 = liveStr(1);
+            const char* lbl2 = liveStr(2);
             gfx::Rgba col0 = gradeLut[g];
 
             const char* fb = st.lastFeedback;
             bool wdTargetCue = (d == drills::kDrillWavedash && drillPracticeConfig().wdTargetZone != 0u);
-            if (wdTargetCue && strcmp(fb, "READY") == 0)
+            if (wdTargetCue && strcmp(fb, liveStr(3)) == 0)
             {
-                fb = "INTO TARGET";
+                fb = liveStr(4);
             }
             if (st.alcNotice)
             {
-                v0 = (d == drills::kDrillLCancel) ? "ALC Rule On" : "Check Cast";
+                v0 = (d == drills::kDrillLCancel) ? liveStr(5) : liveStr(6);
             }
             else
             {
@@ -357,15 +403,9 @@ namespace extra {
             {
                 snprintf(val1, sizeof(val1), "%u", static_cast<unsigned>(st.streakFull));
             }
-            if (st.mode == kDrillModeTimed60)
+            if (target > 0)
             {
-                lbl2 = "Time / Hit";
-                unsigned secs = static_cast<unsigned>((st.timerFrames + 59u) / 60u);
-                snprintf(val2, sizeof(val2), "%02us / %u", secs, static_cast<unsigned>(st.totalHit));
-            }
-            else if (target > 0)
-            {
-                lbl2 = "Set";
+                lbl2 = liveStr(7);
                 snprintf(val2, sizeof(val2), "%u/%u (%u)", static_cast<unsigned>(st.repsDone),
                          static_cast<unsigned>(target), static_cast<unsigned>(st.repsHit));
             }
@@ -404,11 +444,11 @@ namespace extra {
                 };
                 memcpy(cells, kWdCells, sizeof(kWdCells));
                 cellCount = 15;
-                leftLbl = "Early";
-                rightLbl = "Late";
-                capStr = "Wavedash";
-                lbl0 = "Timing";
-                lbl1 = "Angle";
+                leftLbl = liveStr(8);
+                rightLbl = liveStr(9);
+                capStr = liveStr(10);
+                lbl0 = liveStr(11);
+                lbl1 = liveStr(12);
                 const WdCoreState* wd = slot >= 0 ? coreDrillWavedashState(slot) : NULL;
                 if (wd != NULL && wd->seq > 0u)
                 {
@@ -421,7 +461,7 @@ namespace extra {
                         if (wz != NULL && wz->active != 0u && wz->attempts > 0u
                             && (wz->lastOutcome == kWdZoneShort || wz->lastOutcome == kWdZoneOvershoot))
                         {
-                            v0 = wz->lastOutcome == kWdZoneShort ? "Short" : "Overshoot";
+                            v0 = wz->lastOutcome == kWdZoneShort ? liveStr(13) : liveStr(14);
                             col0 = cbBad;
                         }
                         else
@@ -430,7 +470,7 @@ namespace extra {
                             if (f < 1) f = 1;
                             if (f == 1)
                             {
-                                v0 = "Perfect f1";
+                                v0 = liveStr(15);
                                 col0 = cbGood;
                             }
                             else
@@ -450,32 +490,32 @@ namespace extra {
                         }
                         else
                         {
-                            v0 = r.earlyGuardInSquat != 0 ? "Early" : "No Dodge";
+                            v0 = r.earlyGuardInSquat != 0 ? liveStr(8) : liveStr(16);
                         }
                     }
                     else if (r.outcome == kWdMissLateAirdodge)
                     {
-                        v0 = "Late Dodge";
+                        v0 = liveStr(17);
                     }
                     else if (r.outcome == kWdMissUpwardAirdodge)
                     {
-                        v0 = "Airdodge";
+                        v0 = liveStr(18);
                     }
                     else if (r.outcome == kWdMissZairTether)
                     {
-                        v0 = "Zair (L/R)";
+                        v0 = liveStr(19);
                         col0 = kHudWarn;
                     }
                     else
                     {
-                        v0 = "Miss";
+                        v0 = liveStr(20);
                     }
                     v1 = formatAngleDeg(val1, sizeof(val1), r.angleDeg);
                 }
                 else
                 {
-                    v0 = "Ready";
-                    v1 = "--";
+                    v0 = liveStr(21);
+                    v1 = liveStr(22);
                 }
             }
             else if (d == drills::kDrillLCancel)
@@ -492,15 +532,15 @@ namespace extra {
                     else if (i < 11 + hitlagExt) cells[i] = ui::stateColor(ui::kStateColorActionable, cbMode);
                     else cells[i] = cbBad;
                 }
-                leftLbl = "Early";
-                rightLbl = "Late";
-                capStr = hitlagExt > 0 ? "L-Cancel +HL" : "L-Cancel";
+                leftLbl = liveStr(8);
+                rightLbl = liveStr(9);
+                capStr = hitlagExt > 0 ? liveStr(23) : liveStr(24);
                 fx.tickStartCell = 4 + hitlagExt;
                 fx.tickEndCell = 10 + hitlagExt;
-                fx.tickStartLabel = "7f";
-                fx.tickEndLabel = "1f";
-                lbl0 = "Timing";
-                lbl1 = "Hitlag";
+                fx.tickStartLabel = liveStr(25);
+                fx.tickEndLabel = liveStr(26);
+                lbl0 = liveStr(11);
+                lbl1 = liveStr(27);
                 if (lc != NULL && lc->seq > 0u)
                 {
                     const LcResult& r = lc->last;
@@ -534,18 +574,18 @@ namespace extra {
                     else if (r.outcome == kLcSuccessAuto)
                     {
                         ptrCell = 4 + hitlagExt + 3;
-                        v0 = "ALC Rule On";
+                        v0 = liveStr(5);
                         col0 = kHudWarn;
                     }
                     else if (r.outcome == kLcAutoCanceled)
                     {
-                        v0 = "Autocancel";
+                        v0 = liveStr(28);
                         col0 = kHudYellow;
                     }
                     else
                     {
                         ptrCell = cellCount - 1;
-                        v0 = "Missed";
+                        v0 = liveStr(29);
                     }
                     if (r.hitlagFrames > 0)
                     {
@@ -554,13 +594,13 @@ namespace extra {
                     }
                     else
                     {
-                        v1 = "0f";
+                        v1 = liveStr(30);
                     }
                 }
                 else
                 {
-                    v0 = "Ready";
-                    v1 = "0f";
+                    v0 = liveStr(21);
+                    v1 = liveStr(30);
                 }
             }
             else if (d == drills::kDrillPowershield)
@@ -574,11 +614,11 @@ namespace extra {
                 };
                 memcpy(cells, kPsCells, sizeof(kPsCells));
                 cellCount = 14;
-                leftLbl = "Early";
-                rightLbl = "Late";
-                capStr = "Powershield";
-                lbl0 = "Timing";
-                lbl1 = "Type";
+                leftLbl = liveStr(8);
+                rightLbl = liveStr(9);
+                capStr = liveStr(31);
+                lbl0 = liveStr(11);
+                lbl1 = liveStr(32);
                 const PsSlot* ps = slot >= 0 ? hoverPsPowershieldSlot(slot) : NULL;
                 if (ps != NULL && ps->stats.attempts > 0u)
                 {
@@ -591,16 +631,16 @@ namespace extra {
                         snprintf(val0, sizeof(val0), "PS f%d", wf);
                         v0 = val0;
                         col0 = kHudGreen;
-                        v1 = r.psDropUsed ? "PS-Drop"
-                                          : (r.outcome == kPsReflect ? "Reflect"
-                                                                     : (r.lightToHard ? "Light->Hard" : "Physical"));
+                        v1 = r.psDropUsed ? liveStr(33)
+                                          : (r.outcome == kPsReflect ? liveStr(34)
+                                                                     : (r.lightToHard ? liveStr(35) : liveStr(36)));
                     }
                     else if (r.outcome == kPsMissBuffered)
                     {
                         ptrCell = 5;
-                        v0 = "Buffered";
+                        v0 = liveStr(37);
                         col0 = kHudWarn;
-                        v1 = "No Hard Press";
+                        v1 = liveStr(38);
                     }
                     else if (r.outcome == kPsMissEarly)
                     {
@@ -610,7 +650,7 @@ namespace extra {
                         snprintf(val0, sizeof(val0), "Early -%df", off);
                         v0 = val0;
                         col0 = kHudWarn;
-                        v1 = "Shield";
+                        v1 = liveStr(39);
                     }
                     else
                     {
@@ -620,13 +660,13 @@ namespace extra {
                         snprintf(val0, sizeof(val0), "Late +%df", off);
                         v0 = val0;
                         col0 = kHudRed;
-                        v1 = "Hit";
+                        v1 = liveStr(40);
                     }
                 }
                 else
                 {
-                    v0 = "Ready";
-                    v1 = "--";
+                    v0 = liveStr(21);
+                    v1 = liveStr(22);
                 }
             }
             else if (d == drills::kDrillLedgedash)
@@ -639,16 +679,15 @@ namespace extra {
                     ui::kStateColorLedge, ui::kStateColorDrop, ui::kStateColorActionable,
                     ui::kStateColorDodge, ui::kStateColorLag,  ui::kStateColorGalint
                 };
-                static const char kLegLbls[] = "Ledge\0Drop\0Jump\0Dodge\0Land\0GALINT";
                 for (int i = 0; i < 6; i++)
                 {
                     legend[i].swatch = ui::stateColor(kLegSt[i], cbMode);
-                    legend[i].label = drillNthStr(kLegLbls, i);
+                    legend[i].label = liveStr(41 + i);
                 }
                 legendCount = 6;
-                lbl0 = "GALINT";
-                lbl1 = "On Ledge";
-                lbl2 = "Angle";
+                lbl0 = liveStr(46);
+                lbl1 = liveStr(47);
+                lbl2 = liveStr(12);
                 const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
                 if (lg != NULL && lg->seq > 0u)
                 {
@@ -684,22 +723,22 @@ namespace extra {
                     bool stickLock = (r.failFlags & kLedgeFailLateStickNeutral) != 0u;
                     if (r.outcome == kLedgeOutcomeSd)
                     {
-                        v0 = ffDrop ? "SD (FF)" : "SD";
+                        v0 = ffDrop ? liveStr(48) : liveStr(49);
                         col0 = cbBad;
                     }
                     else if (r.outcome == kLedgeOutcomeTourneyWinner)
                     {
-                        v0 = "Tourney W.";
+                        v0 = liveStr(50);
                         col0 = cbBad;
                     }
                     else if (r.outcome == kLedgeOutcomeLandedNoDodge && r.galint <= 0)
                     {
-                        v0 = "No Dodge";
+                        v0 = liveStr(16);
                         col0 = cbBad;
                     }
                     else if (r.noXlu)
                     {
-                        v0 = "None";
+                        v0 = liveStr(51);
                         col0 = cbOkay;
                     }
                     else
@@ -727,9 +766,9 @@ namespace extra {
                 {
                     cellCount = 16;
                     for (int i = 0; i < cellCount; i++) cells[i] = kHudCellEmpty;
-                    v0 = "Ready";
-                    v1 = "--";
-                    v2 = "--";
+                    v0 = liveStr(21);
+                    v1 = liveStr(22);
+                    v2 = liveStr(22);
                 }
             }
             else
@@ -782,24 +821,24 @@ namespace extra {
                             {
                                 if (fl.fcActFrame > 0)
                                 {
-                                    snprintf(val0, sizeof(val0), "%s Act f%d", fl.fcIsHover ? "HC" : "FC",
+                                    snprintf(val0, sizeof(val0), "%s Act f%d", fl.fcIsHover ? liveStr(57) : liveStr(58),
                                              static_cast<int>(fl.fcActFrame));
                                     v0 = val0;
                                 }
                                 else
                                 {
-                                    v0 = fl.fcIsHover ? "Hover Ok" : "Float Ok";
+                                    v0 = fl.fcIsHover ? liveStr(52) : liveStr(53);
                                 }
                                 col0 = cbGood;
                             }
                             else if (fl.fcOutcome == kFcMissLCancel)
                             {
-                                v0 = "No L-Cancel";
+                                v0 = liveStr(54);
                                 col0 = cbBad;
                             }
                             else if (fl.fcOutcome == kFcMissFullLag)
                             {
-                                v0 = "Dropped";
+                                v0 = liveStr(55);
                                 col0 = cbBad;
                             }
                         }
@@ -830,7 +869,7 @@ namespace extra {
                     }
                     else
                     {
-                        fx.repTag = "Streak";
+                        fx.repTag = liveStr(1);
                     }
                 }
             }
@@ -919,7 +958,7 @@ namespace extra {
                     float sy = sp.m_y;
                     if (sx >= 48.0f && sx <= 592.0f && sy >= 74.0f && sy <= 376.0f)
                     {
-                        drawOutlinedCapCenter(sx, sy - 4.0f, "TARGET", 0xFFD300FFu, ui::style::kTypeMicro, 0.0f,
+                        drawOutlinedCapCenter(sx, sy - 4.0f, liveStr(56), 0xFFD300FFu, ui::style::kTypeMicro, 0.0f,
                                               hudAlpha);
                     }
                 }
@@ -983,9 +1022,8 @@ namespace extra {
             float ox = 320.0f - (modalW * 0.5f) * xs;
             float inTop = modalTop + kLabBorder;
             float inBot = modalTop + modalH - kLabBorder;
-            bool timed = st.mode == kDrillModeTimed60;
             u8 target = drillModeTargetReps(st.mode);
-            if (!timed && target == 0)
+            if (target == 0)
             {
                 target = kDrillSetReps10;
             }
@@ -1029,7 +1067,7 @@ namespace extra {
             else
             {
                 float pw = 220.0f * xs;
-                drawPips(320.0f - pw * 0.5f, badgeY + 7.0f, pw, 6.0f, timed ? kDrillFreePips : static_cast<int>(target),
+                drawPips(320.0f - pw * 0.5f, badgeY + 7.0f, pw, 6.0f, static_cast<int>(target),
                          st.repPips, alpha);
             }
 
@@ -1087,20 +1125,13 @@ namespace extra {
 
             // Pass 2: batched body & footer text.
             char buf[28];
-            const char* subTitle = "60s Run Complete";
-            if (!timed)
-            {
-                snprintf(buf, sizeof(buf), "%u-Rep Set Complete", static_cast<unsigned>(target));
-                subTitle = buf;
-            }
-            label(320.0f, subY, subTitle, kLabDescText, kAlignCenter, alpha);
+            snprintf(buf, sizeof(buf), "%u-Rep Set Complete", static_cast<unsigned>(target));
+            label(320.0f, subY, buf, kLabDescText, kAlignCenter, alpha);
 
-            unsigned denom = timed ? (st.totalAtt > 0u ? static_cast<unsigned>(st.totalAtt) : 1u)
-                                   : static_cast<unsigned>(target);
-            unsigned hits = timed ? static_cast<unsigned>(st.totalHit)
-                                  : (st.totalHit < target ? static_cast<unsigned>(st.totalHit) : static_cast<unsigned>(target));
-            unsigned pct = (timed && st.totalAtt == 0u) ? 0u : (hits * 100u) / denom;
-            snprintf(buf, sizeof(buf), "%u / %u  (%u%%)", hits, timed ? static_cast<unsigned>(st.totalAtt) : denom, pct);
+            unsigned denom = static_cast<unsigned>(target);
+            unsigned hits = st.totalHit < target ? static_cast<unsigned>(st.totalHit) : denom;
+            unsigned pct = (hits * 100u) / denom;
+            snprintf(buf, sizeof(buf), "%u / %u  (%u%%)", hits, denom, pct);
             u8 scFl = kAlignCenter | kSzDisp20 | (pct >= 80u ? kDispGold : (pct < 50u ? kDispRed : 0));
             label(320.0f, scoreY, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
                   scFl, alpha);
@@ -1124,7 +1155,7 @@ namespace extra {
                     }
                     else
                     {
-                        val = "--";
+                        val = liveStr(22);
                     }
                     if (st.newBest)
                     {

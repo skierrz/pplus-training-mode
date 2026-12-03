@@ -190,7 +190,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # The extra module is linked against the main module and uses its code, so
 # it compiles only its own sources, info display moved out of match for
 # headroom, and the destructor chain every module needs.
-EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
+EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
                src/shared/per_char_bests.cpp src/shared/global_chain.cpp
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),
 # so objects mirror the tree under $(BUILD)/stub/ and $(BUILD)/main/.

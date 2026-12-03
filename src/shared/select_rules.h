@@ -62,13 +62,13 @@ namespace drills {
     // CSS without locking either side). Returns kIconEnd when no preference.
     static inline u8 scenarioDefaultCpuIcon(u8 pendingScenario)
     {
-        if (pendingScenario == 9u)
+        if (pendingScenario == 9u || pendingScenario == 10u)
         {
-            return kIconFox; // kScenarioMultiHitSdi -> Fox
+            return kIconFox; // kScenarioMultiHitSdi & kScenarioFloorhug -> Fox
         }
-        if (pendingScenario == 6u)
+        if (pendingScenario == 6u || pendingScenario == 7u)
         {
-            return kIconMarth; // kScenarioLedgetech -> Marth
+            return kIconMarth; // kScenarioLedgetech & kScenarioSlideOff -> Marth
         }
         return kIconEnd;
     }

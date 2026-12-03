@@ -170,13 +170,15 @@ namespace extra {
                     break;
                 }
             }
-            static const char* const kAirSuf[5] = {"N", "F", "B", "Hi", "Lw"};
+            static const char kAirSuf[] = "N\0F\0B\0Hi\0Lw";
+            const char* sp = kAirSuf;
             for (int k = 0; k < 5; k++)
             {
-                if (game::sameString(suffix, kAirSuf[k]))
+                if (game::sameString(suffix, sp))
                 {
                     return k;
                 }
+                while (*sp++ != '\0') {}
             }
             return -1;
         }

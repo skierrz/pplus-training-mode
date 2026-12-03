@@ -234,6 +234,13 @@ NUMBERS = {
     ("scenario_presets_core.cpp", "Lockout: %u"): ["40"],
     ("scenario_presets_core.cpp", "%uf Early"): ["40"],
     ("scenario_presets_core.cpp", "%uf Late"): ["40"],
+    ("scenario_presets_core.cpp", "Drop f%u"): ["99"],
+    ("scenario_presets_core.cpp", "%uf Shield"): ["99"],
+    ("scenario_presets_core.cpp", "%du  P%u"): ["14", "3"],
+    ("scenario_presets_core.cpp", "%u / %uf"): ["99", "99"],
+    ("scenario_presets_core.cpp", "%u%%"): ["100"],
+    ("scenario_presets_core.cpp", "-%df Hitstun"): ["99"],
+    ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
 }
 
 
@@ -311,6 +318,8 @@ WORDS = {
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
     ("scenario_presets_core.cpp", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
     ("scenario_presets_core.cpp", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
+    ("drill_hud.cpp", "fl.fcIsHover ? liveStr(57) : liveStr(58)"): ["HC", "FC"],
+    ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
 }
 
 
@@ -503,8 +512,12 @@ FILE_RULES = {
         _take_rule(lambda l: True),
     ],
     "extra/hud_draw.cpp": [
-        _squeeze_rule(lambda l: l.func == "cpuStatusLabel", 10.5, 98.0),
-        _squeeze_rule(lambda l: l.func == "shortcutHintLabel", 8.5, 420.0),
+        Rule(lambda l: l.func == "cpuStatusLabel",
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(10.5), 0, 98.0, 0.0)
+                                for part in l.text.split("\0") if part]),
+        Rule(lambda l: l.func == "shortcutHintLabel",
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 420.0, 0.0)
+                                for part in l.text.split("\0") if part]),
     ],
     "main/ui/wall_info_core.h": [
         _squeeze_rule(lambda l: l.name == "snprintf" and l.arg == 2, 7.6, (236.0 - 16.0) * 0.86,
@@ -539,11 +552,21 @@ FILE_RULES = {
         _take_rule(lambda l: l.name == "snprintf" and l.arg == 2 and l.text == "%s:%s"),
     ],
     "extra/scenario_presets_core.cpp": [
-        _take_rule(lambda l: l.func == "scenarioSetRow" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
+        _take_rule(lambda l: l.func in ("scenarioSetRow", "setRowS") and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
         _take_rule(lambda l: l.func == "scenarioCanonicalCpuName"),
         Rule(lambda l: l.func == "scenarioRepeatTipText",
              emit=lambda c, l: [c.item("fit", l, part, scale_for_cap(8.5), 0, 420.0, 0.0)
                                 for part in l.text.split("\0") if part]),
+        Rule(lambda l: "kPlateStr" in l.stmt,
+             emit=lambda c, l: [
+                 c.item("squeeze", l,
+                        render(part, [
+                            (NUMBERS.get(("scenario_presets_core.cpp", part)) or [None] * len(conversions(part)))[k]
+                            or ("Mid" if m.group("type") == "s" else widest_number(m, 3))
+                            for k, m in enumerate(conversions(part))
+                        ]) if conversions(part) else part,
+                        scale_for_cap(13.0), 0, 108.0, 24.0)
+                 for part in l.text.split("\0") if part]),
         _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
                       and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
@@ -556,6 +579,9 @@ FILE_RULES = {
                       13.0, 108.0, buf=24.0),
     ],
     "extra/scenario_presets.cpp": [
+        Rule(lambda l: l.func == "spStr" and "\0" in l.text,
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 0.0)
+                                for part in l.text.split("\0") if part]),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
@@ -763,7 +789,7 @@ def drill_hud_cpp(c, src):
                     c.buffer(lit, t, 28.0)
             else:
                 c.item("squeeze", lit, lit.text, scale_for_cap(13.0), 0, 108.0, 0.0)
-        elif lit.func in ("drawLiveHud", "formatAngleDeg"):
+        elif lit.func in ("drawLiveHud", "formatAngleDeg", "liveStr"):
             if lit.var == "kLegLbls" or "kLegLbls" in lit.stmt or "\0" in lit.text:
                 for part in lit.text.split("\0"):
                     if part:

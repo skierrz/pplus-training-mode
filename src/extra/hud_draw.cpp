@@ -522,96 +522,77 @@ namespace extra {
                && o.clatterEscape == cpu::kMashNone && o.controlledBy == 0 && o.multiReversal == 0 && defCounters;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static const char* hudNthStr(const char* p, int idx)
+    {
+        while (idx > 0)
+        {
+            while (*p++ != '\0') {}
+            idx--;
+        }
+        return p;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     static const char* cpuStatusLabel(const cpu::CpuOptions& o)
     {
         if (cpuIsPassiveDefault(o))
         {
             return NULL;
         }
-        if (o.control == cpu::kControlTraining)
-        {
-            return "CPU: Game AI";
-        }
-        if (o.controlledBy != 0)
-        {
-            static const char* const kPortLabels[4] = {"CPU: Port 1", "CPU: Port 2", "CPU: Port 3", "CPU: Port 4"};
-            u8 p = o.controlledBy <= 4 ? static_cast<u8>(o.controlledBy - 1) : 0u;
-            return kPortLabels[p];
-        }
-        if (o.adaptiveMode == cpu::kAdaptiveActive)
-        {
-            return "CPU: Adaptive";
-        }
-        if (o.adaptiveMode == cpu::kAdaptiveTrack)
-        {
-            return "CPU: Tracking";
-        }
-        if (o.behavior == cpu::kBehaviorShield)
-        {
-            return o.counterShield != 0 ? "CPU: Shield/OoS" : "CPU: Shield";
-        }
-        if (o.behavior == cpu::kBehaviorPerfectShield)
-        {
-            return "CPU: P-Shield";
-        }
-        if (o.behavior == cpu::kBehaviorCrouch)
-        {
-            return "CPU: Crouch";
-        }
-        if (o.behavior == cpu::kBehaviorJump)
-        {
-            return "CPU: Jump";
-        }
-        if (o.intangible != cpu::kIntangibleOff)
-        {
-            return o.intangible == cpu::kIntangiblePassThrough ? "CPU: Intang" : "CPU: No KB";
-        }
-        if (o.tdi == cpu::kTdiSurvival)
-        {
-            return "CPU: Surv DI";
-        }
-        if (o.tdi == cpu::kTdiCombo)
-        {
-            return "CPU: Combo DI";
-        }
-        if (o.tdi == cpu::kTdiSlightRandom)
-        {
-            return "CPU: Rand DI";
-        }
-        if (o.tdi == cpu::kTdiInwards)
-        {
-            return "CPU: DI In";
-        }
-        if (o.tdi == cpu::kTdiOutwards || o.tdi == cpu::kTdiSlightAway || o.tdi == cpu::kTdiDownAway)
-        {
-            return "CPU: DI Out";
-        }
-        if (o.tdi == cpu::kTdiCustom)
-        {
-            return "CPU: Custom DI";
-        }
-        if ((o.counterGround != 0 && o.counterGround != 1) || (o.counterAir != 0 && o.counterAir != 4)
-            || (o.counterShield != 0 && o.counterShield != 1) || o.multiReversal != 0)
-        {
-            return "CPU: Counter";
-        }
-        if (o.sdiAmount != 0)
-        {
-            return "CPU: SDI";
-        }
-        if (o.grabEscape != cpu::kMashNone || o.clatterEscape != cpu::kMashNone)
-        {
-            return "CPU: Mash";
-        }
-        if (o.infiniteShields == cpu::kShieldsOn)
-        {
-            return "CPU: Inf Shield";
-        }
-        if (o.tdi == cpu::kTdiRandom)
-        {
-            return "CPU: Rand DI";
-        }
-        return "CPU: Stand";
+        static const char kCpuLbl[] =
+            "CPU: Port 1\0"     // 0
+            "CPU: Port 2\0"     // 1
+            "CPU: Port 3\0"     // 2
+            "CPU: Port 4\0"     // 3
+            "CPU: Game AI\0"    // 4
+            "CPU: Adaptive\0"   // 5
+            "CPU: Tracking\0"   // 6
+            "CPU: Shield/OoS\0" // 7
+            "CPU: Shield\0"     // 8
+            "CPU: P-Shield\0"   // 9
+            "CPU: Crouch\0"     // 10
+            "CPU: Jump\0"       // 11
+            "CPU: Intang\0"     // 12
+            "CPU: No KB\0"      // 13
+            "CPU: Surv DI\0"    // 14
+            "CPU: Combo DI\0"   // 15
+            "CPU: Rand DI\0"    // 16
+            "CPU: DI In\0"      // 17
+            "CPU: DI Out\0"     // 18
+            "CPU: Custom DI\0"  // 19
+            "CPU: Counter\0"    // 20
+            "CPU: SDI\0"        // 21
+            "CPU: Mash\0"       // 22
+            "CPU: Inf Shield\0" // 23
+            "CPU: Stand";       // 24
+        int idx = 24;
+        if (o.control == cpu::kControlTraining) idx = 4;
+        else if (o.controlledBy != 0) idx = o.controlledBy <= 4 ? static_cast<int>(o.controlledBy - 1) : 0;
+        else if (o.adaptiveMode == cpu::kAdaptiveActive) idx = 5;
+        else if (o.adaptiveMode == cpu::kAdaptiveTrack) idx = 6;
+        else if (o.behavior == cpu::kBehaviorShield) idx = o.counterShield != 0 ? 7 : 8;
+        else if (o.behavior == cpu::kBehaviorPerfectShield) idx = 9;
+        else if (o.behavior == cpu::kBehaviorCrouch) idx = 10;
+        else if (o.behavior == cpu::kBehaviorJump) idx = 11;
+        else if (o.intangible != cpu::kIntangibleOff) idx = o.intangible == cpu::kIntangiblePassThrough ? 12 : 13;
+        else if (o.tdi == cpu::kTdiSurvival) idx = 14;
+        else if (o.tdi == cpu::kTdiCombo) idx = 15;
+        else if (o.tdi == cpu::kTdiSlightRandom) idx = 16;
+        else if (o.tdi == cpu::kTdiInwards) idx = 17;
+        else if (o.tdi == cpu::kTdiOutwards || o.tdi == cpu::kTdiSlightAway || o.tdi == cpu::kTdiDownAway) idx = 18;
+        else if (o.tdi == cpu::kTdiCustom) idx = 19;
+        else if ((o.counterGround != 0 && o.counterGround != 1) || (o.counterAir != 0 && o.counterAir != 4)
+                 || (o.counterShield != 0 && o.counterShield != 1) || o.multiReversal != 0) idx = 20;
+        else if (o.sdiAmount != 0) idx = 21;
+        else if (o.grabEscape != cpu::kMashNone || o.clatterEscape != cpu::kMashNone) idx = 22;
+        else if (o.infiniteShields == cpu::kShieldsOn) idx = 23;
+        else if (o.tdi == cpu::kTdiRandom) idx = 16;
+        return hudNthStr(kCpuLbl, idx);
     }
 
     void drawCpuStatusTag(const game::MatchState& match, bool menuOpen)
@@ -935,39 +916,42 @@ namespace extra {
 
     const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
     {
+        static const char kHints[] =
+            "L+Up: Cycle Mode\0"                       // 0
+            "D-Down: Move CPU   L+Up: Mode\0"          // 1
+            "D-Left/Right: Snap Ledge   L+Up: Mode\0"  // 2
+            "L+D-Pad: CPU %\0"                         // 3
+            "L+D-Pad: CPU %   D-Down: Move CPU\0"      // 4
+            "D-Up: Platform   D-Left: Reset\0"         // 5
+            "D-Up/Down: Platform   D-Left: Reset\0"    // 6
+            "D-Up: Platform   D-Left/Right: Spacing\0" // 7
+            "D-Left/Right: Spacing\0"                  // 8
+            "D-Left/Right: Edge Dist\0"                // 9
+            "D-Left: Reset";                           // 10
+        int idx = -1;
         if (activeDrill != 0)
         {
             if (activeDrill == drills::kDrillLCancel || activeDrill == drills::kDrillHoverFloat)
             {
-                return dpadDownIsFa ? "L+Up: Cycle Mode" : "D-Down: Move CPU   L+Up: Mode";
+                idx = dpadDownIsFa ? 0 : 1;
             }
-            if (activeDrill == drills::kDrillLedgedash)
+            else if (activeDrill == drills::kDrillLedgedash)
             {
-                return "D-Left/Right: Snap Ledge   L+Up: Mode";
+                idx = 2;
             }
-            return "L+Up: Cycle Mode";
+            else
+            {
+                idx = 0;
+            }
         }
-        switch (activeScenario)
-        {
-        case ui::pages::kPresetComboLab:
-            return dpadDownIsFa ? "L+D-Pad: CPU %" : "L+D-Pad: CPU %   D-Down: Move CPU";
-        case ui::pages::kPresetTechchase:
-            return dpadDownIsFa ? "D-Up: Platform   D-Left: Reset" : "D-Up/Down: Platform   D-Left: Reset";
-        case ui::pages::kPresetShieldDrop:
-            return "D-Up: Platform   D-Left/Right: Spacing";
-        case ui::pages::kPresetLedgetech:
-            return "D-Left/Right: Spacing";
-        case ui::pages::kPresetShieldPressure:
-            return shieldRole == 1 ? "D-Left/Right: Spacing" : "D-Left: Reset";
-        case ui::pages::kPresetEdgeguard:
-        case ui::pages::kPresetSlideOff:
-        case ui::pages::kPresetGrabEscape:
-        case ui::pages::kPresetMultiHitSdi:
-        case ui::pages::kPresetFloorhug:
-            return "D-Left: Reset";
-        default:
-            return NULL;
-        }
+        else if (activeScenario == ui::pages::kPresetComboLab) idx = dpadDownIsFa ? 3 : 4;
+        else if (activeScenario == ui::pages::kPresetTechchase) idx = dpadDownIsFa ? 5 : 6;
+        else if (activeScenario == ui::pages::kPresetShieldDrop) idx = 7;
+        else if (activeScenario == ui::pages::kPresetLedgetech
+                 || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;
+        else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
+        else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetFloorhug) idx = 10;
+        return idx >= 0 ? hudNthStr(kHints, idx) : NULL;
     }
 
     void drawShortcutHint(const char* text, u16 framesLeft, bool wide)

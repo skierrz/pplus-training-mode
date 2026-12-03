@@ -165,12 +165,27 @@ namespace ui {
         }
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static const char* infoNthStr(const char* p, int idx)
+    {
+        while (idx > 0)
+        {
+            while (*p++ != '\0') {}
+            idx--;
+        }
+        return p;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // Short names for Brawl interrupt groups 1..0x12 (ProjectPunch's
     // AnimCmdInterruptGroup in include/pp/anim_cmd_utils.h).
-    static const char* const kGroupNames[game::kGroupCount] = {
-        "", "Spc", "Itm", "Grab", "Atk", "Roll", "Shld", "Jump", "Move",
-        "Land", "Ledge", "ASpc", "AItm", "Tthr", "ADodge", "AAtk", "Trd", "WJmp", "DJmp"
-    };
+    static const char kGroupNames[] =
+        "\0Spc\0Itm\0Grab\0Atk\0Roll\0Shld\0Jump\0Move\0"
+        "Land\0Ledge\0ASpc\0AItm\0Tthr\0ADodge\0AAtk\0Trd\0WJmp\0DJmp";
 
     static void groupText(u32 groups, bool cancel, char* buf, u32 size)
     {
@@ -179,7 +194,7 @@ namespace ui {
         {
             if (groups & (1u << g))
             {
-                used += snprintf(buf + used, size - used, " %s", kGroupNames[g]);
+                used += snprintf(buf + used, size - used, " %s", infoNthStr(kGroupNames, g));
             }
         }
         if (groups == 0 && used + 1 < size)
@@ -200,21 +215,21 @@ namespace ui {
     // Compact panel labels where shorter than the menu name.
     static const char* panelLabel(int value)
     {
-        struct Override { u8 id; const char* lbl; };
-        static const Override kOv[] = {
-            {kInfoVelocitySelf, "Vel (Self)"}, {kInfoVelocityKb, "Vel (KB)"},
-            {kInfoEngineLStick, "Stick (Game)"}, {kInfoSystemLStick, "Stick (Raw)"},
-            {kInfoEngineCStick, "C-Stick (Game)"}, {kInfoSystemCStick, "C-Stick (Raw)"},
-            {kInfoEngineTrigger, "Trig (Game)"}, {kInfoSystemTrigger, "Trig (Raw)"},
-            {kInfoIntangibility, "Intangibility"}, {kInfoGripStrength, "Grab Release"},
-            {kInfoLineInfo, "Stage Coll"}, {kInfoBlastzoneLeftRight, "Blast L/R"},
-            {kInfoBlastzoneUpDown, "Blast U/D"}
+        static const u8 kOvIds[13] = {
+            kInfoVelocitySelf, kInfoVelocityKb, kInfoEngineLStick, kInfoSystemLStick,
+            kInfoEngineCStick, kInfoSystemCStick, kInfoEngineTrigger, kInfoSystemTrigger,
+            kInfoIntangibility, kInfoGripStrength, kInfoLineInfo,
+            kInfoBlastzoneLeftRight, kInfoBlastzoneUpDown
         };
-        for (int i = 0; i < static_cast<int>(sizeof(kOv) / sizeof(kOv[0])); i++)
+        static const char kOvLbls[] =
+            "Vel (Self)\0Vel (KB)\0Stick (Game)\0Stick (Raw)\0"
+            "C-Stick (Game)\0C-Stick (Raw)\0Trig (Game)\0Trig (Raw)\0"
+            "Intangibility\0Grab Release\0Stage Coll\0Blast L/R\0Blast U/D";
+        for (int i = 0; i < 13; i++)
         {
-            if (kOv[i].id == value)
+            if (kOvIds[i] == value)
             {
-                return kOv[i].lbl;
+                return infoNthStr(kOvLbls, i);
             }
         }
         return infoValueLabel(value);
@@ -330,6 +345,48 @@ namespace ui {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    static const char* infoFmt(int idx)
+    {
+        static const char kFmts[] =
+            "%s: %.0f\0"                    // 0
+            "%s: (%+.2f,%+.2f)\0"           // 1
+            "%s: (%+.4f,%+.4f)\0"           // 2
+            "%s: (%+.3f)\0"                 // 3
+            "%s: lab\0"                     // 4
+            "%s: move\0"                    // 5
+            "%s: %.3f\0"                    // 6
+            "%s: %.0f/%.0f\0"               // 7
+            "%s: (%+.3f,%+.3f)\0"           // 8
+            "%s: (%.2f,%.2f)\0"             // 9
+            "Pos: (%+.2f, %+.2f)\0"         // 10
+            "Vel (Tot): (%+.2f,%+.2f)\0"    // 11
+            "Damage: %.1f%%\0"              // 12
+            "Hitstun: %d\0"                 // 13
+            "Shieldstun: %d/%d\0"           // 14
+            "Coll: G:%d C:%d L:%d R:%d\0"   // 15
+            "Actionable In: %d\0"           // 16
+            "Actionable In: -\0"            // 17
+            "State: %s\0"                   // 18
+            "State: 0x%X\0"                 // 19
+            "Sub: ?\0"                      // 20
+            "Sub: %.19s %d/%d\0"            // 21
+            "Sub: 0x%X %d/%d\0"             // 22
+            "%s: -\0"                       // 23
+            "Frame: %d/%d\0"                // 24
+            "Frame: %d\0"                   // 25
+            "Actionable: Yes (%df)\0"       // 26
+            "Actionable: No (%df)\0"        // 27
+            "Hitlag: %d\0"                  // 28
+            "Airborne: %s\0"                // 29
+            "Yes\0"                         // 30
+            "No\0"                          // 31
+            "Last Hit: none\0"              // 32
+            "Hit: P%d%s %df ago\0"          // 33
+            " shld\0"                       // 34
+            "";                             // 35
+        return infoNthStr(kFmts, idx);
+    }
+
     // Formats direct game-module values; returns false if unhandled or unreadable.
     static bool gameText(int value, const game::FighterState& st, const game::FighterRef& ref, int side, char* buf,
                          u32 size)
@@ -350,13 +407,10 @@ namespace ui {
             }
         }
         soModuleAccesser* acc = ref.fighter->m_moduleAccesser;
-        const char* format = "%s: %.0f";
+        int fmtIdx = 0;
         float x = 0.0f;
         float y = 0.0f;
-        switch (value)
-        {
-        case kInfoVelocitySelf:
-        case kInfoVelocityKb:
+        if (value == kInfoVelocitySelf || value == kInfoVelocityKb)
         {
             soKineticModule* k = m->m_kineticModule;
             if (!game::isRam(k))
@@ -364,31 +418,28 @@ namespace ui {
                 return false;
             }
             Vec2f v = k->getSumSpeed(soKineticEnergy::AttributeFlag(value - kInfoVelocitySelf + 1));
-            format = "%s: (%+.2f,%+.2f)";
+            fmtIdx = 1;
             x = v.m_x;
             y = v.m_y;
-            break;
         }
-        case kInfoEngineLStick:
+        else if (value == kInfoEngineLStick)
         {
             game::Body b;
             if (!game::readBody(ref.fighter, b))
             {
                 return false;
             }
-            format = "%s: (%+.4f,%+.4f)";
+            fmtIdx = 2;
             x = b.stickX;
             y = b.stickY;
-            break;
         }
-        case kInfoSystemLStick:
-        case kInfoSystemCStick:
-        case kInfoSystemTrigger:
+        else if (value == kInfoSystemLStick || value == kInfoSystemCStick || value == kInfoSystemTrigger)
+        {
             if (pad == NULL)
             {
                 return false;
             }
-            format = "%s: (%+.4f,%+.4f)";
+            fmtIdx = 2;
             if (value == kInfoSystemLStick)
             {
                 // Raw pad scaled by P+'s directional-input rule (shared/game/stick.h).
@@ -400,19 +451,19 @@ namespace ui {
             }
             if (value == kInfoSystemTrigger)
             {
-                format = "%s: (%+.2f,%+.2f)";
+                fmtIdx = 1;
                 x = i2f(static_cast<u8>(pad->m_lTriggerAnalog)) * (1.0f / 255.0f);
                 y = i2f(static_cast<u8>(pad->m_rTriggerAnalog)) * (1.0f / 255.0f);
             }
-            break;
-        case kInfoEngineTrigger:
+        }
+        else if (value == kInfoEngineTrigger)
         {
             soController* c = game::isRam(m->m_controllerModule) ? m->m_controllerModule->getController() : NULL;
             if (!game::isRam(c))
             {
                 return false;
             }
-            format = "%s: (%+.3f)";
+            fmtIdx = 3;
             x = c->getLr();
             // P+ stores remap-aware analog shield values in LA-Float[36..37]
             // (0x11000024/25) rather than soController::m_lr (ButtonPresses.asm).
@@ -429,12 +480,12 @@ namespace ui {
                     x = laR;
                 }
             }
-            break;
         }
-        case kInfoLedgegrabTimer:
+        else if (value == kInfoLedgegrabTimer)
+        {
             x = i2f(game::instanceInt(m, kLedgeInt));
-            break;
-        case kInfoIntangibility:
+        }
+        else if (value == kInfoIntangibility)
         {
             game::Body b;
             if (!game::readBody(ref.fighter, b))
@@ -444,22 +495,23 @@ namespace ui {
             x = i2f(b.xluFrames > b.invFrames ? b.xluFrames : b.invFrames);
             if (side == main::kSideCpu && settings().cpu.options.intangible && x > 0.0f)
             {
-                format = "%s: lab";
+                fmtIdx = 4;
             }
             else if (x <= 0.0f && b.intangible)
             {
-                format = "%s: move";
+                fmtIdx = 5;
             }
-            break;
         }
-        case kInfoShieldHealth:
+        else if (value == kInfoShieldHealth)
+        {
             cpu::shieldHealth(ref.fighter, x);
-            format = "%s: %.3f";
-            break;
-        case kInfoGripStrength:
+            fmtIdx = 6;
+        }
+        else if (value == kInfoGripStrength)
+        {
             x = grip(ref, st);
-            break;
-        case kInfoEcbLock:
+        }
+        else if (value == kInfoEcbLock)
         {
             const void* info = game::extraInfo(m);
             if (info != NULL)
@@ -469,9 +521,8 @@ namespace ui {
                 s32 left = air >= 1 && air <= 9 ? 10 - air : 0;
                 x = i2f(drop > left ? drop : left);
             }
-            break;
         }
-        case kInfoEcbBottom:
+        else if (value == kInfoEcbBottom)
         {
             // ECB bottom offset above the fighter's root position.
             soGroundModule* g = m->m_groundModule;
@@ -479,22 +530,23 @@ namespace ui {
             {
                 return false;
             }
-            format = "%s: %.3f";
+            fmtIdx = 6;
             x = g->getDownPos(0).m_y - st.y;
-            break;
         }
-        case kInfoJumps:
+        else if (value == kInfoJumps)
+        {
             // The accesser is in RAM: fighterModules checked it.
-            format = "%s: %.0f/%.0f";
+            fmtIdx = 7;
             x = i2f(game::instanceInt(m, kJumpsInt));
             y = i2f(constInt(acc, kJumpMax));
-            break;
-        case kInfoWalljumps:
+        }
+        else if (value == kInfoWalljumps)
+        {
             // Brawl's wall jump count (LA int 3), read by the wall jump at
             // 0x8086e4a4 with parameter 3224; landing clears it (Mario, FD).
             x = i2f(game::instanceInt(m, kWallJumpsInt));
-            break;
-        case kInfoCanWalljump:
+        }
+        else if (value == kInfoCanWalljump)
         {
             // P+ ftInfo +0x24 via getConstantInt(23189); LA-Basic[4] counts
             // down from IC-Basic[23069] (20f) after a walljump.
@@ -505,7 +557,7 @@ namespace ui {
             formatCanWalljump(can, air, count, cd, buf, size);
             return true;
         }
-        case kInfoWallCling:
+        else if (value == kInfoWallCling)
         {
             // P+ ftInfo +0x28 via getConstantInt(23190); Knuckles (0x2D) uses
             // custom WallClimb* actions; LA-Basic[11..12] track 1 cling/airtime.
@@ -517,8 +569,7 @@ namespace ui {
             formatWallCling(can, kind, air, count, noAttach, buf, size);
             return true;
         }
-        case kInfoBlastzoneLeftRight:
-        case kInfoBlastzoneUpDown:
+        else if (value == kInfoBlastzoneLeftRight || value == kInfoBlastzoneUpDown)
         {
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
             const void* cam = display::cameraController();
@@ -530,22 +581,22 @@ namespace ui {
                 return false;
             }
             const float* d = reinterpret_cast<const float*>(reinterpret_cast<u32>(cam) + kDeadRange);
-            format = "%s: (%+.3f,%+.3f)";
+            fmtIdx = 8;
             x = d[0];
             y = d[1];
             if (value == kInfoBlastzoneUpDown)
             {
                 // Top, then bottom (observed on Final Destination: 188, -140).
-                format = "%s: (%.2f,%.2f)";
+                fmtIdx = 9;
                 x = d[2];
                 y = d[3];
             }
-            break;
         }
-        default:
+        else
+        {
             return false;
         }
-        snprintf(buf, size, format, panelLabel(value), x, y);
+        snprintf(buf, size, infoFmt(fmtIdx), panelLabel(value), x, y);
         return true;
     }
 
@@ -571,34 +622,42 @@ namespace ui {
                         const game::Tracked* t, int side, char* buf, u32 size)
     {
         buf[0] = '\0';
-        switch (value)
+        if (value == kInfoPosition)
         {
-        case kInfoPosition:
-            snprintf(buf, size, "Pos: (%+.2f, %+.2f)", st.x, st.y);
+            snprintf(buf, size, infoFmt(10), st.x, st.y);
             return true;
-        case kInfoVelocityTotal:
+        }
+        if (value == kInfoVelocityTotal)
+        {
             // Position change over the last frame (self + knockback).
-            snprintf(buf, size, "Vel (Tot): (%+.2f,%+.2f)", st.vx, st.vy);
+            snprintf(buf, size, infoFmt(11), st.vx, st.vy);
             return true;
-        case kInfoDamage:
-            snprintf(buf, size, "Damage: %.1f%%", st.damage);
+        }
+        if (value == kInfoDamage)
+        {
+            snprintf(buf, size, infoFmt(12), st.damage);
             return true;
-        case kInfoHitstun:
-            snprintf(buf, size, "Hitstun: %d", st.hitstun);
+        }
+        if (value == kInfoHitstun)
+        {
+            snprintf(buf, size, infoFmt(13), st.hitstun);
             return true;
-        case kInfoShieldStun:
-            snprintf(buf, size, "Shieldstun: %d/%d", st.shieldStun, s_clock[side].stunTotal);
+        }
+        if (value == kInfoShieldStun)
+        {
+            snprintf(buf, size, infoFmt(14), st.shieldStun, s_clock[side].stunTotal);
             return true;
-        case kInfoLineInfo:
+        }
+        if (value == kInfoLineInfo)
         {
             int l[4];
             if (touchedLines(ref.fighter, l))
             {
-                snprintf(buf, size, "Coll: G:%d C:%d L:%d R:%d", l[0], l[1], l[2], l[3]);
+                snprintf(buf, size, infoFmt(15), l[0], l[1], l[2], l[3]);
             }
             return true;
         }
-        case kInfoActIn:
+        if (value == kInfoActIn)
         {
             // Read ahead from the move's scripts by the frame data service; blank
             // when the scripts do not settle it.
@@ -608,41 +667,38 @@ namespace ui {
 #else
             int n = main::extraActIn(ref.fighter, &how);
 #endif
-            snprintf(buf, size, n >= 0 ? "Actionable In: %d" : "Actionable In: -", n);
+            snprintf(buf, size, infoFmt(n >= 0 ? 16 : 17), n);
             return true;
         }
-        case kInfoStateName:
+        if (value == kInfoStateName)
         {
             const char* name = game::statusName(st.status);
             if (name != NULL)
             {
-                snprintf(buf, size, "State: %s", name);
+                snprintf(buf, size, infoFmt(18), name);
             }
             else
             {
-                snprintf(buf, size, "State: 0x%X", st.status);
+                snprintf(buf, size, infoFmt(19), st.status);
             }
             return true;
         }
-        case kInfoSubaction:
+        if (value == kInfoSubaction)
         {
             game::MotionInfo mi;
             if (!game::readMotion(ref.fighter, mi))
             {
-                snprintf(buf, size, "Sub: ?");
+                snprintf(buf, size, infoFmt(20));
             }
             else if (mi.name != NULL)
             {
-                snprintf(buf, size, "Sub: %.19s %d/%d", mi.name, mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(21), mi.name, mi.frame, mi.length);
             }
             else
             {
-                snprintf(buf, size, "Sub: 0x%X %d/%d", mi.kind, mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(22), mi.kind, mi.frame, mi.length);
             }
             return true;
-        }
-        default:
-            break;
         }
         if (gameText(value, st, ref, side, buf, size))
         {
@@ -650,7 +706,7 @@ namespace ui {
         }
         if (!infoValueAvailable(value))
         {
-            snprintf(buf, size, "%s: -", panelLabel(value));
+            snprintf(buf, size, infoFmt(23), panelLabel(value));
             return false;
         }
         if (t == NULL || t->cur.frame == game::kNoFrame)
@@ -658,57 +714,54 @@ namespace ui {
             return true;
         }
         const game::FighterFrame& f = t->cur;
-        switch (value)
-        {
-        case kInfoStateFrame:
+        if (value == kInfoStateFrame)
         {
             // Animation frame over animation length (falls back to status clock).
             game::MotionInfo mi;
             if (game::readMotion(ref.fighter, mi) && mi.length > 0)
             {
-                snprintf(buf, size, "Frame: %d/%d", mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(24), mi.frame, mi.length);
             }
             else
             {
-                snprintf(buf, size, "Frame: %d", since(t, t->statusStart));
+                snprintf(buf, size, infoFmt(25), since(t, t->statusStart));
             }
-            break;
         }
-        case kInfoActionable:
+        else if (value == kInfoActionable)
+        {
             if (f.actionable)
             {
-                snprintf(buf, size, "Actionable: Yes (%df)", since(t, t->actionableSince));
+                snprintf(buf, size, infoFmt(26), since(t, t->actionableSince));
             }
             else
             {
-                snprintf(buf, size, "Actionable: No (%df)", since(t, t->busySince));
+                snprintf(buf, size, infoFmt(27), since(t, t->busySince));
             }
-            break;
-        case kInfoHitlag:
-            snprintf(buf, size, "Hitlag: %d", f.hitlag);
-            break;
-        case kInfoCancelFlags:
+        }
+        else if (value == kInfoHitlag)
+        {
+            snprintf(buf, size, infoFmt(28), f.hitlag);
+        }
+        else if (value == kInfoCancelFlags)
+        {
             groupText(f.groups, f.cancel != 0, buf, size);
-            break;
-        case kInfoAirborne:
-            snprintf(buf, size, "Airborne: %s", f.airborne ? "Yes" : "No");
-            break;
-        case kInfoLastHit:
+        }
+        else if (value == kInfoAirborne)
+        {
+            snprintf(buf, size, infoFmt(29), infoFmt(f.airborne ? 30 : 31));
+        }
+        else if (value == kInfoLastHit)
         {
             const game::Tracked* by = game::tracked(t->lastReceived.other);
             if (t->lastReceived.frame == game::kNoFrame)
             {
-                snprintf(buf, size, "Last Hit: none");
+                snprintf(buf, size, infoFmt(32));
             }
             else
             {
-                snprintf(buf, size, "Hit: P%d%s %df ago", by != NULL ? by->playerNo + 1 : 0,
-                         t->lastReceived.shield ? " shld" : "", f.frame - t->lastReceived.frame);
+                snprintf(buf, size, infoFmt(33), by != NULL ? by->playerNo + 1 : 0,
+                         infoFmt(t->lastReceived.shield ? 34 : 35), f.frame - t->lastReceived.frame);
             }
-            break;
-        }
-        default:
-            break;
         }
         return true;
     }

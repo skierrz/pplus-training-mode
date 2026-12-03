@@ -107,10 +107,6 @@ namespace extra {
     void pplusTechReset();
     void pplusTechFrame();
 
-    const RarState* pplusTechRar(int trackedSlot);
-    const DacusState* pplusTechDacus(int trackedSlot);
-    const BReverseState* pplusTechBReverse(int trackedSlot);
-    const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot);
     const FloorhugState* pplusTechFloorhug(int trackedSlot);
 #if TM_TEST_TELEMETRY
     const PPlusTechDebugBlock* pplusTechDebugBlock();

@@ -408,17 +408,18 @@ TEST(scenario_presets, platform_selection_and_fd_fallback_for_shield_drop_and_sl
     CHECK(fabsf(sp.hmnY) < 0.1f);
     CHECK(fabsf(sp.cpuY) < 0.1f);
 
-    // Slide-Off on Battlefield defaults to Under-Platform Up Air: HMN near platform edge,
-    // CPU on main floor underneath the platform.
+    // Slide-Off on Battlefield defaults to Marth U-Air (Under-Platform Up Air):
+    // HMN at 9u from inner platform lip (20.0 + 9.0 = 29.0), CPU on floor underneath.
     computeScenarioSpawns(kScenarioSlideOff, kScenarioSideRight, kMultiHitUpAir, bf, sp);
     CHECK(sp.valid);
     CHECK(sp.hasPlatform);
-    CHECK(sp.hmnX >= 20.0f && sp.hmnX <= 26.0f);
+    CHECK(sp.hmnX >= 27.0f && sp.hmnX <= 31.0f);
     CHECK(fabsf(sp.hmnY - 27.2f) < 0.1f);
     CHECK(fabsf(sp.cpuY - 0.0f) < 0.1f);
 
-    // Slide-Off On-Plat Ftilt places CPU on the platform beside HMN.
+    // Slide-Off Custom + On-Plat Ftilt places CPU on the platform beside HMN.
     ScenarioConfig onPlatSlide = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight, kMultiHitUpAir);
+    onPlatSlide.slideOffPreset = kSlidePresetCustom;
     onPlatSlide.slideOffAttack = kSlideAtkOnPlatFtilt;
     u32 slideRng = 77u;
     computeScenarioSpawnsEx(onPlatSlide, -1, slideRng, bf, sp);
@@ -427,11 +428,11 @@ TEST(scenario_presets, platform_selection_and_fd_fallback_for_shield_drop_and_sl
     CHECK(sp.cpuX > sp.hmnX && sp.cpuX <= 57.6f);
     CHECK(fabsf(sp.cpuY - 27.2f) < 0.1f);
 
-    // Slide-Off on FD falls back to main stage lip
+    // Slide-Off on FD falls back to main stage lip (9u inward from 85.5 -> 76.5)
     computeScenarioSpawns(kScenarioSlideOff, kScenarioSideRight, kMultiHitUpAir, fd, sp);
     CHECK(sp.valid);
     CHECK(!sp.hasPlatform);
-    CHECK(sp.hmnX > 78.0f && sp.hmnX < 85.5f);
+    CHECK(sp.hmnX > 74.0f && sp.hmnX < 80.0f);
     CHECK(sp.cpuX < sp.hmnX);
 
     // Shield Pressure spacing is exactly 12.0 units
@@ -547,23 +548,32 @@ TEST(scenario_presets, auto_reset_machines_for_techchase_shield_drop_ledgetech_s
     }
     CHECK(act.warpHmn);
 
-    // 4. Slide-Off: grounded -> airborne tumble -> sawSlideOff -> land -> auto-reset.
+    // 4. Slide-Off: grounded -> hitstun across lip -> kStatusFall (genuine slide-off) -> auto-reset.
     scenarioStateInit(st);
     in = makeIdleInput(bf);
     stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act);
     in.hmnAir = false;
     in.hmnStatus = 0x00;
+    in.hmnX = st.slideTargetEdgeX - st.slideOutDir * 8.0f;
+    in.hmnY = st.slideTargetPlatY;
     stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act); // arms slideOffArmed
     in.hmnAir = true;
     in.hmnStatus = 0x45; // DamageFly
     in.hmnHitstun = 18;
+    in.hmnX = st.slideTargetEdgeX + st.slideOutDir * 2.0f;
+    stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act);
+    CHECK(!st.sawSlideOff); // Launching in mid-air without Fall MUST NOT pass!
+    in.hmnStatus = 0x0E; // Fall (genuine slide-off!)
+    in.hmnEnteredFall = true;
+    in.hmnHitstun = 10;
     stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act);
     CHECK(st.sawSlideOff);
     CHECK_EQ(1u, st.completionCount);
     in.hmnAir = false;
     in.hmnStatus = 0x00;
+    in.hmnEnteredFall = false;
     in.hmnHitstun = 0;
-    for (int f = 0; f < 40 && !act.warpHmn; f++)
+    for (int f = 0; f < 100 && !act.warpHmn; f++)
     {
         stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act);
     }
@@ -950,6 +960,7 @@ TEST(scenario_presets, tightened_spawn_spacings_for_grab_ledgetech_slideoff_and_
     CHECK(slideFdDx >= 8.0f && slideFdDx <= 9.6f);
 
     ScenarioConfig slideOnPlat = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight, kMultiHitUpAir);
+    slideOnPlat.slideOffPreset = kSlidePresetCustom;
     slideOnPlat.slideOffAttack = kSlideAtkOnPlatFtilt;
     u32 slideSpRng = 55u;
     computeScenarioSpawnsEx(slideOnPlat, -1, slideSpRng, bf, sp);
@@ -1185,10 +1196,12 @@ TEST(scenario_presets, slideoff_temporarily_sets_tumble_percent_and_restores_wit
     CHECK_EQ(0, static_cast<int>(gen.lockPlayerPercent));
     CHECK(act.applyHmnPercent);
 
-    // If user already set >= 75%, Slide-Off preserves their chosen percent.
+    // If user already set >= 75%, Custom Slide-Off preserves their chosen percent.
     gen.playerPercent = 80;
     gen.lockPlayerPercent = 1;
-    stepScenario(st, makeCfg(kScenarioSlideOff), in, cpuOpts, comboCfg, act, &gen);
+    ScenarioConfig slideCustom = makeCfg(kScenarioSlideOff);
+    slideCustom.slideOffPreset = kSlidePresetCustom;
+    stepScenario(st, slideCustom, in, cpuOpts, comboCfg, act, &gen);
     CHECK_EQ(80, static_cast<int>(gen.playerPercent));
     CHECK_EQ(1, static_cast<int>(gen.lockPlayerPercent));
     CHECK(!act.applyHmnPercent);
@@ -1387,12 +1400,12 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
     ci.hmnX = -12.0f;
     ci.cpuLr = -1.0f;
 
-    // First frame sets a randomized 40..99f delay and does not grab immediately.
+    // First frame sets a randomized 15..40f delay and does not grab immediately.
     ci.rng = 12345u;
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active);
     CHECK_EQ(0u, co.buttons);
-    CHECK(cs.delay >= 40 && cs.delay <= 99);
+    CHECK(cs.delay >= 15 && cs.delay <= 40);
 
     // While counting down delay, CPU stays neutral/non-grabbing.
     int delay = cs.delay;
@@ -1402,12 +1415,12 @@ TEST(scenario_presets, grab_defense_cpu_approach_delay_hold_throw_and_yoshi)
         CHECK_EQ(0u, co.buttons);
     }
 
-    // Once delay finishes and far (>11u), CPU approaches toward P1.
+    // Once delay finishes and far (>5.5u), CPU approaches toward P1.
     stepScenarioCpu(ci, cs, co);
     CHECK(co.stickX < -0.5f && co.buttons == 0);
 
-    // Within grab range (<=11u) facing P1: presses Grab (Guard | Attack).
-    ci.cpuX = -4.0f;
+    // Within tight grab range (<=5.5u) facing P1: presses Grab (Guard | Attack).
+    ci.cpuX = -7.0f;
     ci.hmnX = -12.0f;
     stepScenarioCpu(ci, cs, co);
     CHECK((co.buttons & (cpu::button::kGuard | cpu::button::kAttack)) == (cpu::button::kGuard | cpu::button::kAttack));
@@ -1677,7 +1690,7 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
     CHECK(!shouldHoldLedgetechActive(kLtTimeHoldActive, true, false, true, false));  // ledge grab releases freeze
     CHECK(!shouldHoldLedgetechActive(kLtTimeTimed, true, false, false, false));
 
-    // 3. Shield Pressure / OoS: Offense Custom Pool == 49; Defense 45-74f randomized attack driver.
+    // 3. Shield Pressure / OoS: Offense Custom Pool == 49; Defense 15..35f randomized late SHFFL driver.
     CHECK_EQ(kCounterShieldCustomPool, resolveOosCounterShield(kOosCustomPool));
     CHECK(strcmp(ui::pages::kCounterShield[kCounterShieldCustomPool], "Custom Pool") == 0);
     ScenarioCpuState cs;
@@ -1687,7 +1700,7 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioShieldPressure;
     ci.shieldRole = kShieldRoleDefense;
-    ci.shieldDefAttack = kShieldDefTilt;
+    ci.shieldDefAttack = kShieldDefShfflDair;
     ci.cpuCanAct = true;
     ci.cpuLr = -1.0f;
     ci.cpuX = 6.0f;
@@ -1695,7 +1708,7 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
     ci.rng = 1001u;
     stepScenarioCpu(ci, cs, co);
     CHECK(co.active && co.buttons == 0);
-    CHECK(cs.delay >= 45 && cs.delay <= 74);
+    CHECK(cs.delay >= 15 && cs.delay <= 35);
     int defDelay = cs.delay;
     for (int f = 1; f < defDelay - 1; f++)
     {
@@ -1703,29 +1716,43 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
         CHECK_EQ(0u, co.buttons);
     }
     stepScenarioCpu(ci, cs, co);
-    CHECK_EQ(static_cast<u32>(cpu::button::kAttack), co.buttons);
+    CHECK_EQ(static_cast<u32>(cpu::button::kJump), co.buttons);
 
-    // 4. Active Shield Drop CPU attacks (SH Aerial) vs Off.
+    // 4. Active Shield Drop CPU attacks (Full-Hop U-Air) vs Off.
     scenarioCpuStateReset(cs);
     memset(&ci, 0, sizeof(ci));
     ci.preset = kScenarioShieldDrop;
-    ci.shieldDropAttack = kSdAtkShAerial;
+    ci.shieldDropAttack = kSdAtkFullHopUair;
+    ci.targetPlatY = 27.2f;
     ci.cpuCanAct = true;
     ci.cpuX = 35.0f;
+    ci.cpuY = 0.0f;
     ci.hmnX = 35.0f;
+    ci.hmnY = 27.2f;
     ci.rng = 333u;
     stepScenarioCpu(ci, cs, co);
-    CHECK(co.active && cs.delay >= 30 && cs.delay <= 65);
+    CHECK(co.active && cs.delay >= 18 && cs.delay <= 39);
     int sdDelay = cs.delay;
-    for (int f = 1; f < sdDelay - 1; f++)
+    for (int f = 1; f < sdDelay; f++)
     {
         stepScenarioCpu(ci, cs, co);
     }
     stepScenarioCpu(ci, cs, co);
     CHECK_EQ(static_cast<u32>(cpu::button::kJump), co.buttons);
     ci.cpuAir = true;
-    stepScenarioCpu(ci, cs, co);
-    CHECK((co.buttons & cpu::button::kCStick) != 0 && co.stickY > 0.9f);
+    ci.cpuCanAct = false;
+    bool firedSdUair = false;
+    for (int f = 0; f < 10; f++)
+    {
+        ci.cpuY += 3.0f;
+        stepScenarioCpu(ci, cs, co);
+        if ((co.buttons & cpu::button::kCStick) != 0 && co.stickY > 0.9f)
+        {
+            firedSdUair = true;
+            break;
+        }
+    }
+    CHECK(firedSdUair);
 
     ci.shieldDropAttack = kSdAtkOff;
     stepScenarioCpu(ci, cs, co);
@@ -1905,34 +1932,35 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     st.resolvedShieldDefAtk = kShieldDefGetup;
     CHECK(formatScenarioStatPlate(st, spCfg, plate));
     checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].value, "Defense") == 0);
+    CHECK(strcmp(plate.rows[0].label, "OoS") == 0 && strcmp(plate.rows[0].value, "Ready") == 0);
     CHECK(strcmp(plate.rows[1].value, "Getup Atk") == 0);
 
-    // 3. Shield Drop: Ready vs Dropped, Plat %u vs No Plat amber warning, Cleared.
+    // 3. Shield Drop: Exit / Plat / Streak diagnostic plate.
     scenarioStateInit(st);
     st.activePreset = kScenarioShieldDrop;
     st.resetCount = 1;
     st.hasPlatform = false;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioShieldDrop), plate));
     checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].label, "Status") == 0 && strcmp(plate.rows[0].value, "Ready") == 0);
+    CHECK(strcmp(plate.rows[0].label, "Exit") == 0 && strcmp(plate.rows[0].value, "Ready") == 0);
     CHECK_EQ(kScenarioPlateMuted, plate.rows[0].valueColor);
     CHECK(strcmp(plate.rows[1].label, "Plat") == 0 && strcmp(plate.rows[1].value, "No Plat") == 0);
     CHECK_EQ(kScenarioPlateAmber, plate.rows[1].valueColor);
-    CHECK(strcmp(plate.rows[2].value, "0 / 1") == 0);
+    CHECK(strcmp(plate.rows[2].label, "Streak") == 0 && strcmp(plate.rows[2].value, "0") == 0);
 
     st.hasPlatform = true;
     st.resolvedPlatformSlot = 2; // Top -> Plat 3
     st.sawShieldDrop = true;
     st.completionCount = 1;
+    st.scenarioStreak = 1;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioShieldDrop), plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Dropped") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
     CHECK(strcmp(plate.rows[1].value, "Plat 3") == 0);
     CHECK_EQ(kScenarioPlateWhite, plate.rows[1].valueColor);
-    CHECK(strcmp(plate.rows[2].value, "1 / 1") == 0);
-    CHECK_EQ(kScenarioPlateGreen, plate.rows[2].valueColor);
+    CHECK(strcmp(plate.rows[2].value, "1") == 0);
+    CHECK_EQ(kScenarioPlateGold, plate.rows[2].valueColor);
 
     // 4. Ledgetech: Ready vs Wall Tech green, Preset/Attack label, Streak (Best).
     scenarioStateInit(st);
@@ -1971,15 +1999,16 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
 
     st.hasPlatform = true;
     st.resolvedPlatformSlot = 0;
+    st.slideEdgeDist = 9.0f;
     st.sawSlideOff = true;
     st.completionCount = 1;
     CHECK(formatScenarioStatPlate(st, makeCfg(kScenarioSlideOff), plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Slide-Off") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
-    CHECK(strcmp(plate.rows[1].value, "Plat 1") == 0);
+    CHECK(strcmp(plate.rows[1].value, "9u  P1") == 0);
 
-    // 6. Grab Escape: Ready -> Held -> %uf Out green, Action label, Cleared.
+    // 6. Grab Defense: Mash Out (Breakout / Speed / Streak) and Throw DI (Throw DI / Goal / Streak).
     scenarioStateInit(st);
     st.activePreset = kScenarioGrabEscape;
     st.resetCount = 2;
@@ -1988,7 +2017,7 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     CHECK(formatScenarioStatPlate(st, grCfg, plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "Ready") == 0);
-    CHECK(strcmp(plate.rows[1].label, "Action") == 0 && strcmp(plate.rows[1].value, "Hold") == 0);
+    CHECK(strcmp(plate.rows[1].label, "Speed") == 0 && strcmp(plate.rows[1].value, "Hold") == 0);
 
     st.grabActive = true;
     st.grabEscapeFrames = 14;
@@ -2001,13 +2030,19 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     st.sawGrabEscape = true;
     st.grabEscapeFrames = 22;
     st.completionCount = 1;
-    grCfg.grabAction = kGrabActRandThrow;
     CHECK(formatScenarioStatPlate(st, grCfg, plate));
     checkPlateAsciiAndBounds(plate);
     CHECK(strcmp(plate.rows[0].value, "22f Out") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
-    CHECK(strcmp(plate.rows[1].value, "Rand Throw") == 0);
-    CHECK(strcmp(plate.rows[2].value, "1 / 2") == 0);
+
+    grCfg.grabAction = kGrabActRandThrow;
+    grCfg.grabDiGoal = kGrabDiSurvival;
+    st.grabDiGrade = kGrabDiGood;
+    CHECK(formatScenarioStatPlate(st, grCfg, plate));
+    checkPlateAsciiAndBounds(plate);
+    CHECK(strcmp(plate.rows[0].label, "Throw DI") == 0 && strcmp(plate.rows[0].value, "Good DI") == 0);
+    CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[1].label, "Goal") == 0 && strcmp(plate.rows[1].value, "Survival") == 0);
 
     // 7. Multi-Hit SDI: Ready/-- -> %u Hits / displacement -> Escaped green + clamp.
     scenarioStateInit(st);
@@ -2485,6 +2520,7 @@ TEST(scenario_presets, scenario_spec_descriptor_table)
 TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
 {
     ScenarioConfig cfg = makeCfg(kScenarioSlideOff, 1, kScenarioSideRight);
+    cfg.slideOffPreset = kSlidePresetCustom;
     cfg.slideOffAttack = kSlideAtkRandom;
     ScenarioConfig clean;
     sanitizeScenarioConfigInto(cfg, clean);
@@ -2536,6 +2572,7 @@ TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot
     ScenarioState st;
     scenarioStateInit(st);
     ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+    cfg.ccPercent = kCcPct15;
     main::Settings s;
     memset(&s, 0, sizeof(s));
     CHECK(applyScenarioConfig(st, cfg, s));
@@ -2998,4 +3035,343 @@ TEST(scenario_presets, m3_ledgetech_offstage_spike_and_press_vs_wall_diagnostics
     CHECK(formatScenarioStatPlate(st, cfg, plate));
     CHECK(strcmp(plate.rows[0].value, "No Tech") == 0);
     CHECK(strstr(plate.rows[1].value, "No Wall") != NULL);
+}
+
+TEST(scenario_presets, m4_slideoff_real_pass_multihit_techroll_tip_and_punish_shield)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. Canonical CSS default CPU icon: Slide-Off -> Marth (0x11), CC -> Fox (0x07).
+    CHECK_EQ(0x11, static_cast<int>(drills::scenarioDefaultCpuIcon(kScenarioSlideOff)));
+    CHECK_EQ(0x07, static_cast<int>(drills::scenarioDefaultCpuIcon(kScenarioFloorhug)));
+
+    // 2. Slide-Off Preset 0 (Marth U-Air): Standing default, 9u edge dist, D-Pad spacing offset 5..14u,
+    //    genuine Fall across edgeX in hitstun passes & opens 75f punish shield window,
+    //    Tech Roll (PassiveFb) fails & triggers repeat coaching tip after 2 consecutive misses.
+    scenarioStateInit(st);
+    ScenarioConfig cfg = makeCfg(kScenarioSlideOff);
+    cfg.slideOffPreset = kSlidePresetMarth;
+    cfg.slideOffStart = kSlideStartStanding;
+    cfg.spacingOffset = -3; // 9 - 3 = 6u from lip
+    CHECK_EQ(0x13, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Marth
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act);
+    CHECK(act.warpHmn && act.warpCpu);
+    CHECK(!act.spawns.hmnDownWait && !act.spawns.hmnTumbleDrop);
+    CHECK_NEAR(6.0f, st.slideEdgeDist, 0.25f);
+
+    // Genuine Slide-Off: hitstun -> cross edgeX -> kStatusFall -> PASS + 75f punish shield!
+    in.hmnAir = false;
+    in.hmnStatus = game::kStatusWait;
+    in.hmnX = st.slideTargetEdgeX - st.slideOutDir * 6.0f;
+    in.hmnY = st.slideTargetPlatY;
+    stepScenario(st, cfg, in, s, act);
+    in.hmnAir = true;
+    in.hmnStatus = game::kStatusDamageFly;
+    in.hmnHitstun = 18;
+    in.hmnX = st.slideTargetEdgeX + st.slideOutDir * 1.5f;
+    stepScenario(st, cfg, in, s, act);
+    CHECK(!st.sawSlideOff);
+    in.hmnStatus = game::kStatusFall;
+    in.hmnEnteredFall = true;
+    in.hmnHitstun = 10;
+    stepScenario(st, cfg, in, s, act);
+    CHECK(st.sawSlideOff);
+    CHECK_EQ(static_cast<int>(kSlideOutPass), static_cast<int>(st.slideOutcome));
+    CHECK_EQ(45, static_cast<int>(st.slidePunishFrames));
+    CHECK_EQ(1u, st.completionCount);
+
+    // CPU driver holds Guard while holdShieldWin is active.
+    ScenarioCpuState cs;
+    ScenarioCpuInput ci;
+    ScenarioCpuOutput co;
+    scenarioCpuStateReset(cs);
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioSlideOff;
+    ci.holdShieldWin = true;
+    stepScenarioCpu(ci, cs, co);
+    CHECK(co.active && co.buttons == static_cast<u32>(cpu::button::kGuard));
+
+    // Tech Roll on platform fails with kSlideOutTechRoll and fires kFailSlideTechRoll tip on 2nd fail.
+    for (int rep = 0; rep < 2; rep++)
+    {
+        st.pendingReset = true;
+        in = makeIdleInput(bf);
+        stepScenario(st, cfg, in, s, act);
+        in.hmnStatus = game::kStatusDamage;
+        in.hmnHitstun = 12;
+        in.hmnAir = false;
+        stepScenario(st, cfg, in, s, act);
+        in.hmnStatus = game::kStatusPassiveFb;
+        in.hmnEnteredTechRoll = true;
+        in.hmnHitstun = 0;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kSlideOutTechRoll), static_cast<int>(st.slideOutcome));
+    }
+    CHECK_EQ(static_cast<int>(kFailSlideTechRoll), static_cast<int>(st.activeTipReason));
+    CHECK(scenarioRepeatTipText(kFailSlideTechRoll) != NULL);
+}
+
+TEST(scenario_presets, m4_cc_presets_percents_punish_and_intang_flash)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. Canonical presets map to Fox / Marth / Sheik, and P1 Damage selects 0/15/30/50% or keeps Custom.
+    ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+    cfg.ccPreset = kCcPresetFox;
+    cfg.ccPercent = kCcPct30;
+    CHECK_EQ(0x07, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Fox
+    scenarioStateInit(st);
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(30, static_cast<int>(s.general.playerPercent));
+    CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
+    cfg.ccPreset = kCcPresetMarth;
+    CHECK_EQ(0x13, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Marth
+    cfg.ccPreset = kCcPresetSheik;
+    CHECK_EQ(0x0F, static_cast<int>(scenarioCanonicalCpuGmKind(cfg))); // Sheik
+
+    // 2. Floorhug pass followed by clean punish before CPU acts grades kCcOutPunished;
+    //    late swing after CPU becomes actionable triggers techFlashCpu + kCcOutLate!
+    cfg.ccPreset = kCcPresetFox;
+    cfg.ccPercent = kCcPct15;
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act); // initial warp
+    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 0)
+    in.fhHitCount = 1u;
+    in.fhLastOutcome = 3u; // kFhGroundedCc
+    in.fhLastSaved = 5;
+    in.cpuActionable = false;
+    stepScenario(st, cfg, in, s, act);
+    CHECK(st.fhRepPassed);
+    CHECK_EQ(1u, st.completionCount);
+    // P1 punishes CPU before CPU becomes actionable -> Punished!
+    in.cpuHitstun = 12;
+    in.cpuStatus = game::kStatusDamage;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kCcOutPunished), static_cast<int>(st.ccOutcome));
+
+    // Next rep: CPU becomes actionable first -> techFlashCpu fires, late P1 attack grades kCcOutLate!
+    st.pendingReset = true;
+    in = makeIdleInput(bf);
+    in.fhHitCount = 1u;
+    stepScenario(st, cfg, in, s, act);
+    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 1)
+    in.fhHitCount = 2u;
+    in.fhLastOutcome = 3u;
+    in.fhLastSaved = 5;
+    in.cpuActionable = false;
+    stepScenario(st, cfg, in, s, act);
+    in.cpuActionable = true;
+    in.cpuAir = false;
+    stepScenario(st, cfg, in, s, act);
+    CHECK(act.techFlashCpu);
+    CHECK(st.ccFlashed);
+    stepScenario(st, cfg, in, s, act);
+    in.hmnStatus = game::kStatusAttack;
+    in.hmnAttackActive = true;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kCcOutLate), static_cast<int>(st.ccOutcome));
+    CHECK(st.ccLateFrames >= 1u);
+}
+
+TEST(scenario_presets, m4_shield_drop_height_matched_and_all_exit_diagnostics)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. On-Plat attack spawns CPU directly on the chosen platform beside P1.
+    ScenarioConfig onCfg = makeCfg(kScenarioShieldDrop);
+    onCfg.shieldDropAttack = kSdAtkOnPlat;
+    onCfg.shieldDropPlat = kSdPlatLeft;
+    u32 rng = 99u;
+    ScenarioSpawns sp;
+    computeScenarioSpawnsEx(onCfg, -1, rng, bf, sp);
+    CHECK(sp.hasPlatform);
+    CHECK_NEAR(27.2f, sp.cpuY, 0.1f);
+    CHECK_NEAR(27.2f, sp.hmnY, 0.1f);
+
+    // 2. Clean Shield Drop reports exact Drop fN + Axe/UCF method;
+    //    Spotdodge x3 triggers kFailSdSpotDodge coaching tip; MissFoot grades kSdExitSlidOff (Unscored).
+    scenarioStateInit(st);
+    ScenarioConfig cfg = makeCfg(kScenarioShieldDrop);
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act);
+    in.hmnStatus = game::kStatusGuardDamage;
+    in.hmnShieldStun = 6;
+    in.hmnY = 27.2f;
+    stepScenario(st, cfg, in, s, act);
+    in.hmnStatus = game::kStatusGuard;
+    in.hmnShieldStun = 0;
+    stepScenario(st, cfg, in, s, act); // 1f after shieldstun
+    in.hmnStatus = game::kStatusPass;
+    in.hmnEnteredPass = true;
+    in.sdDroppedNow = true;
+    in.sdMethod = kSdMethodAxe;
+    in.hmnAir = true;
+    stepScenario(st, cfg, in, s, act);
+    CHECK(st.sawShieldDrop);
+    CHECK_EQ(static_cast<int>(kSdExitPass), static_cast<int>(st.sdExitKind));
+    CHECK_EQ(static_cast<int>(kSdMethodAxe), static_cast<int>(st.sdMethod));
+    CHECK_EQ(2, static_cast<int>(st.sdDropFrames));
+
+    // Spotdodge x3 triggers kFailSdSpotDodge tip cleanly.
+    for (int rep = 0; rep < 3; rep++)
+    {
+        st.pendingReset = true;
+        in = makeIdleInput(bf);
+        stepScenario(st, cfg, in, s, act);
+        in.hmnStatus = game::kStatusGuard;
+        in.hmnY = 27.2f;
+        stepScenario(st, cfg, in, s, act);
+        in.hmnStatus = game::kStatusEscape;
+        stepScenario(st, cfg, in, s, act);
+        CHECK_EQ(static_cast<int>(kSdExitSpotDodge), static_cast<int>(st.sdExitKind));
+    }
+    CHECK_EQ(static_cast<int>(kFailSdSpotDodge), static_cast<int>(st.activeTipReason));
+
+    // MissFoot (0x7E) grades Unscored Slid Off (never counts as failure).
+    st.pendingReset = true;
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act);
+    in.hmnStatus = game::kStatusGuard;
+    in.hmnY = 27.2f;
+    stepScenario(st, cfg, in, s, act);
+    in.hmnStatus = game::kStatusMissFoot;
+    in.hmnEnteredMissFoot = true;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kSdExitSlidOff), static_cast<int>(st.sdExitKind));
+}
+
+TEST(scenario_presets, m4_shield_pressure_getup_late_shffl_and_oos_punish)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. Defense Getup Attack spawns CPU with cpuDownWait = true, and CPU driver presses Attack from DownWait (0x4D).
+    ScenarioConfig cfg = makeCfg(kScenarioShieldPressure);
+    cfg.shieldRole = kShieldRoleDefense;
+    cfg.shieldDefAttack = kShieldDefGetup;
+    scenarioStateInit(st);
+    in = makeIdleInput(bf);
+    stepScenario(st, cfg, in, s, act);
+    CHECK(act.cpuDownWait);
+
+    ScenarioCpuState cs;
+    ScenarioCpuInput ci;
+    ScenarioCpuOutput co;
+    scenarioCpuStateReset(cs);
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioShieldPressure;
+    ci.shieldRole = kShieldRoleDefense;
+    ci.shieldDefAttack = kShieldDefGetup;
+    ci.cpuStatus = game::kStatusDownWait;
+    ci.rng = 42u;
+    stepScenarioCpu(ci, cs, co);
+    int waitF = cs.delay;
+    for (int f = 1; f < waitF - 1; f++) stepScenarioCpu(ci, cs, co);
+    stepScenarioCpu(ci, cs, co);
+    CHECK_EQ(static_cast<u32>(cpu::button::kAttack), co.buttons);
+
+    // 2. Defense OoS Punish: block hit -> punish before CPU acts grades kOosOutPunished (PASS);
+    //    late swing after CPU becomes actionable triggers techFlashCpu + kOosOutLate (FAIL).
+    in.hmnStatus = game::kStatusGuardDamage;
+    in.hmnShieldStun = 8;
+    in.cpuStatus = game::kStatusDownStandAttack;
+    in.cpuActionable = false;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kOosOutBlocked), static_cast<int>(st.oosLastResult));
+    in.hmnStatus = game::kStatusGuard;
+    in.hmnShieldStun = 0;
+    in.cpuStatus = game::kStatusDamage;
+    in.cpuHitstun = 14;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(static_cast<int>(kOosOutPunished), static_cast<int>(st.oosLastResult));
+    CHECK_EQ(1u, st.completionCount);
+}
+
+TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
+{
+    StageGeometry fd = makeFdGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    ScenarioState st;
+    ScenarioStepInput in;
+    ScenarioStepAction act;
+
+    // 1. Throw DI mode auto-enables DI Display and restores it cleanly on exit.
+    ScenarioConfig cfg = makeCfg(kScenarioGrabEscape);
+    cfg.grabAction = kGrabActFThrow;
+    cfg.grabDiGoal = kGrabDiSurvival;
+    cfg.grabMixup = kGrabMixPummel;
+    s.general.diDisplay = 0;
+    scenarioStateInit(st);
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(1, static_cast<int>(s.general.diDisplay));
+    CHECK(applyScenarioConfig(st, makeCfg(kScenarioOff), s));
+    CHECK_EQ(0, static_cast<int>(s.general.diDisplay));
+
+    // 2. Pure Throw DI angle grading: Survival up-in vs F-Throw right grades Good DI; opposite grades Bad DI.
+    CHECK_EQ(static_cast<int>(kGrabDiGood),
+             static_cast<int>(gradeGrabThrowDi(1.5f, 1.2f, -0.7f, 0.7f, 20.0f, 14.0f, 0.0f, 80.0f, kGrabDiSurvival)));
+    CHECK_EQ(static_cast<int>(kGrabDiBad),
+             static_cast<int>(gradeGrabThrowDi(1.5f, 1.2f, 0.9f, -0.4f, 20.0f, 14.0f, 0.0f, 80.0f, kGrabDiSurvival)));
+    CHECK_EQ(static_cast<int>(kGrabDiGood),
+             static_cast<int>(gradeGrabThrowDi(0.2f, 1.8f, 0.9f, 0.0f, 20.0f, 14.0f, 0.0f, 30.0f, kGrabDiAway)));
+
+    // 3. Mash Out clatter efficiency computes optimal frames + speed % cleanly.
+    ScenarioConfig holdCfg = makeCfg(kScenarioGrabEscape);
+    holdCfg.grabAction = kGrabActHold;
+    scenarioStateInit(st);
+    in = makeIdleInput(fd);
+    stepScenario(st, holdCfg, in, s, act);
+    in.hmnStatus = game::kStatusCapturePulled;
+    in.hmnClatter = 100.0f;
+    in.hmnClatterPerFrame = 1.0f;
+    in.hmnClatterPerMash = 8.0f;
+    stepScenario(st, holdCfg, in, s, act);
+    in.hmnStatus = game::kStatusCaptureWait;
+    for (int f = 0; f < 19; f++) stepScenario(st, holdCfg, in, s, act);
+    in.hmnStatus = game::kStatusCaptureCut;
+    stepScenario(st, holdCfg, in, s, act);
+    CHECK(st.sawGrabEscape);
+    CHECK_EQ(20u, st.grabEscapeFrames);
+    CHECK(st.grabOptFrames > 0u);
+    CHECK(st.grabSpeedPct > 0u && st.grabSpeedPct <= 100u);
+
+    // 4. Throw Mixup Pummel inputs kAttack during CatchWait before throwing.
+    ScenarioCpuState cs;
+    ScenarioCpuInput ci;
+    ScenarioCpuOutput co;
+    scenarioCpuStateReset(cs);
+    memset(&ci, 0, sizeof(ci));
+    ci.preset = kScenarioGrabEscape;
+    ci.grabAction = kGrabActFThrow;
+    ci.grabMixup = kGrabMixPummel;
+    ci.cpuLr = 1.0f;
+    ci.cpuStatus = game::kStatusCatchWait;
+    ci.rng = 0u;
+    stepScenarioCpu(ci, cs, co);
+    CHECK(cs.pummelLeft >= 1u);
+    stepScenarioCpu(ci, cs, co);
+    stepScenarioCpu(ci, cs, co);
+    CHECK_EQ(static_cast<u32>(cpu::button::kAttack), co.buttons);
 }
