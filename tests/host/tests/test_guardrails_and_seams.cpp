@@ -471,6 +471,7 @@ TEST(fuzz, curated_isolation_randomized_state_transitions_preserve_home_lab)
     u8 expectedCb = home.osd.colorblindMode;
     u8 expectedStyle = home.controls.menuStyle;
     u8 expectedVs = home.general.offlineVersus;
+    u8 expectedViewerP1 = static_cast<u8>(home.display.inputViewer & 1u);
 
     for (int step = 0; step < 200; step++)
     {
@@ -488,15 +489,17 @@ TEST(fuzz, curated_isolation_randomized_state_transitions_preserve_home_lab)
         }
         else if (op == 2 && iso.active)
         {
-            // Mutate mode-local settings aggressively (must never leak to Home Lab or SD!).
+            // Mutate mode-local Layer-2/3 settings aggressively (must never leak to Home Lab or SD!).
+            // Input Viewer bit 0 is Layer-1 P1 personal setup; CPU bit 1 must never be clobbered.
             live.general.playerPercent = static_cast<u16>(xorshift32(rng) % 999u);
             live.display.hitboxes = static_cast<u8>(xorshift32(rng) % 4u);
             live.display.inputViewer = static_cast<u8>(xorshift32(rng) % 4u);
+            expectedViewerP1 = static_cast<u8>(live.display.inputViewer & 1u);
             live.cpu.percent = static_cast<u16>(xorshift32(rng) % 999u);
         }
         else if (op == 3 && iso.active)
         {
-            // Mutate Tier-1 Global Prefs (MUST propagate to savedView AND survive exit!).
+            // Mutate Layer-1 Global Prefs (MUST propagate to savedView AND survive exit!).
             expectedAccent = static_cast<u8>(xorshift32(rng) % 5u);
             expectedCb = static_cast<u8>(xorshift32(rng) % 4u);
             expectedStyle = static_cast<u8>(xorshift32(rng) % 2u);
@@ -512,7 +515,7 @@ TEST(fuzz, curated_isolation_randomized_state_transitions_preserve_home_lab)
             extra::curatedIsolationProjectSavedView(iso, saved);
             CHECK_EQ(42u, saved.general.playerPercent);
             CHECK_EQ(3u, saved.display.hitboxes);
-            CHECK_EQ(3u, saved.display.inputViewer);
+            CHECK_EQ(static_cast<u8>(2u | expectedViewerP1), saved.display.inputViewer);
             CHECK_EQ(77u, saved.cpu.percent);
             CHECK_EQ(expectedAccent, saved.osd.menuAccent);
             CHECK_EQ(expectedCb, saved.osd.colorblindMode);
@@ -527,7 +530,7 @@ TEST(fuzz, curated_isolation_randomized_state_transitions_preserve_home_lab)
             CHECK_EQ(1u, live.general.lockPlayerPercent);
             CHECK_EQ(2u, live.general.gameSpeed);
             CHECK_EQ(3u, live.display.hitboxes);
-            CHECK_EQ(3u, live.display.inputViewer);
+            CHECK_EQ(static_cast<u8>(2u | expectedViewerP1), live.display.inputViewer);
             CHECK_EQ(77u, live.cpu.percent);
             CHECK_EQ(expectedAccent, live.osd.menuAccent);
             CHECK_EQ(expectedCb, live.osd.colorblindMode);

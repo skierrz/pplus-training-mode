@@ -43,7 +43,9 @@ namespace ui {
         kDiPickActiveScratchOffset = 85,
         kCounterModeScratchOffset = 86,
         kComboResetScratchOffset = 87,
-        kOlimarScratchOffset = 88
+        kOlimarScratchOffset = 88,
+        kBttModeScratchOffset = 89,
+        kBttCameraScratchOffset = 90
     };
     u8* menuScratch();
     extern bool g_showInactiveRows;
@@ -154,6 +156,15 @@ namespace ui {
         u32 hiddenPagesHi;
         // Optional row predicate consulted inside hidden() on the active page.
         bool (*hideOption)(u8 pageId, const Option& o);
+        // Optional 20-bit mask of permitted OSDs (0 = all 20 OSDs allowed).
+        u32 allowedOsdMask;
+        // Optional Start -> Z footer badge label and callback (closes menu first).
+        const char* zActionLabel;
+        void (*onZAction)();
+        // Optional description override (`pageId == 0xFF` for Sidebar rail items).
+        const char* (*optionDesc)(u8 pageId, u8 row, const Option* o);
+        // Optional callback to disarm custom utility confirmation labels on move/close.
+        void (*clearCustomConfirm)();
         // Present target-scoped display choices (Input Viewer, Hitboxes, Heatmap,
         // Grab Boxes, Fighter Models, PSA Debugger, Frame Meter) as P1-only Off/On
         // without clobbering Home Lab's CPU bit.
@@ -162,6 +173,10 @@ namespace ui {
         bool hideBrawlTraining;
         // Suppress auto-appended Credits utility at the bottom of the left rail.
         bool hideCredits;
+        // Edit/read Layer-1 global OSDs directly without per-drill delta masking.
+        bool directGlobalOsds;
+        // Suppress live D-Pad Down -> Frame Advance shortcut while active.
+        bool blockDpadDownFa;
     };
 
     inline void menuScopeHidePage(MenuScope& sc, u8 pageId)

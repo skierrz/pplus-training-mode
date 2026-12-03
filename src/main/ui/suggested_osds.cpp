@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "main/ui/menu.h"
+
 namespace tm {
 namespace ui {
 #ifdef __MWERKS__
@@ -334,11 +336,16 @@ namespace ui {
 
     u32 activeEffectiveOsdMask(const main::Settings& s, bool extraReady)
     {
-        if (!extraReady)
+        const MenuScope* sc = menuScope();
+        u32 mask = (!extraReady || (sc != NULL && sc->directGlobalOsds))
+                       ? homeLabOsdMask(s)
+                       : effectiveOsdMask(s, pages::practiceMenuState()->activeDrill,
+                                          pages::scenarioMenuState()->preset);
+        if (sc != NULL && sc->allowedOsdMask != 0u)
         {
-            return homeLabOsdMask(s);
+            mask &= sc->allowedOsdMask;
         }
-        return effectiveOsdMask(s, pages::practiceMenuState()->activeDrill, pages::scenarioMenuState()->preset);
+        return mask;
     }
 #ifdef __MWERKS__
 #pragma force_active reset

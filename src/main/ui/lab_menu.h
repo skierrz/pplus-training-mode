@@ -6,6 +6,9 @@
 namespace tm {
 namespace ui {
     const MenuDef& labMenu();
+    // Dynamically swaps the page table pointer/count inside labMenu() so extra
+    // curated modes can append mode-owned pages in slots P_COUNT..kMaxPages-1.
+    void setLabMenuPages(const Page* const* pages, u8 pageCount);
     // Dynamically swaps the top-level category list and left-rail utility slice
     // inside labMenu()'s fixed 32-byte MenuDef without changing its RAM address.
     void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
