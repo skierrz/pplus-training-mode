@@ -507,29 +507,6 @@ namespace extra {
         }
     }
 
-    const RarState* pplusTechRar(int trackedSlot)
-    {
-        const SlotEngine* e = activeEngine(trackedSlot);
-        return e != NULL ? &e->rar : NULL;
-    }
-
-    const DacusState* pplusTechDacus(int trackedSlot)
-    {
-        const SlotEngine* e = activeEngine(trackedSlot);
-        return e != NULL ? &e->dacus : NULL;
-    }
-
-    const BReverseState* pplusTechBReverse(int trackedSlot)
-    {
-        const SlotEngine* e = activeEngine(trackedSlot);
-        return e != NULL ? &e->brev : NULL;
-    }
-
-    const FootstoolAgtState* pplusTechFootstoolAgt(int)
-    {
-        return NULL;
-    }
-
     const FloorhugState* pplusTechFloorhug(int trackedSlot)
     {
         const SlotEngine* e = activeEngine(trackedSlot);

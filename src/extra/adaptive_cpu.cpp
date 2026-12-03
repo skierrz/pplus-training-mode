@@ -372,7 +372,7 @@ namespace extra {
         gfx::Rgba badgeCol = v.confident ? 0xFFD300FFu : (v.rpsCount > 0 ? 0xC6D8E4FFu : 0x8094A4FFu);
         drawShadowCapText(rx, y + 3.5f, badge, badgeCol, 8.2f, true);
 
-        static const char* const kBarLabels[3] = {"ATK", "GRB", "DEF"};
+        static const char kBarLabels[3][4] = {"ATK", "GRB", "DEF"};
         static const gfx::Rgba kBarCols[3] = {0xFF6B54FFu, 0xFFD300FFu, 0x5A96C8FFu};
         const u8 pcts[3] = {v.atkPct, v.grabPct, v.defPct};
         float barX = x + 32.0f * xs;

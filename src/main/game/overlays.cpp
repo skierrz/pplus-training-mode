@@ -278,56 +278,26 @@ namespace game {
         return false;
     }
 
-    static bool groupActive(int g, const Tracked& t, const TechniqueState& st)
-    {
-        int s = t.cur.status;
-        switch (g)
-        {
-        case kGroupActionable:
-            return overlayActionableActive(t.cur);
-        case kGroupHitstun:
-            return t.cur.hitstun > 0;
-        case kGroupInvincible:
-            return st.body.intangible != 0;
-        case kGroupLedgeActionable:
-            return s == kStatusCliffWait;
-        case kGroupMissedLCancel:
-            return st.missedLCancel;
-        case kGroupCanFastfall:
-            return st.canFastfall;
-        case kGroupAutocancel:
-            return s == kStatusAttackAirFirst && !st.body.landingLag;
-        case kGroupCrouch:
-            return s >= kStatusSquat && s <= kStatusSquatRv;
-        case kGroupWait:
-            return s == kStatusWait;
-        case kGroupWalk:
-            return s == kStatusWalk || s == kStatusWalkBrake;
-        case kGroupDash:
-            return s == kStatusDash || s == kStatusTurnDash;
-        case kGroupRun:
-            return s == kStatusRun || s == kStatusRunBrake;
-        case kGroupFullHop:
-            return s == kStatusJump && !st.body.shortHop;
-        case kGroupShortHop:
-            return s == kStatusJump && st.body.shortHop;
-        case kGroupIasa:
-            return overlayIasaActive(t.cur);
-        case kGroupShieldStun:
-            return s == kStatusGuardDamage && t.cur.shieldStun > 0;
-        default:
-            return false;
-        }
-    }
-
     static u32 activeGroups(const Tracked& t, const TechniqueState& st)
     {
-        u32 active = 0;
-        for (int g = 0; g < kOverlayGroupCount; g++)
-        {
-            active |= groupActive(g, t, st) ? 1u << g : 0u;
-        }
-        return active;
+        int s = t.cur.status;
+        u32 a = 0u;
+        if (overlayActionableActive(t.cur)) a |= 1u << kGroupActionable;
+        if (t.cur.hitstun > 0) a |= 1u << kGroupHitstun;
+        if (st.body.intangible != 0) a |= 1u << kGroupInvincible;
+        if (s == kStatusCliffWait) a |= 1u << kGroupLedgeActionable;
+        if (st.missedLCancel) a |= 1u << kGroupMissedLCancel;
+        if (st.canFastfall) a |= 1u << kGroupCanFastfall;
+        if (s == kStatusAttackAirFirst && !st.body.landingLag) a |= 1u << kGroupAutocancel;
+        if (s >= kStatusSquat && s <= kStatusSquatRv) a |= 1u << kGroupCrouch;
+        if (s == kStatusWait) a |= 1u << kGroupWait;
+        if (s == kStatusWalk || s == kStatusWalkBrake) a |= 1u << kGroupWalk;
+        if (s == kStatusDash || s == kStatusTurnDash) a |= 1u << kGroupDash;
+        if (s == kStatusRun || s == kStatusRunBrake) a |= 1u << kGroupRun;
+        if (s == kStatusJump) a |= 1u << (st.body.shortHop ? kGroupShortHop : kGroupFullHop);
+        if (overlayIasaActive(t.cur)) a |= 1u << kGroupIasa;
+        if (s == kStatusGuardDamage && t.cur.shieldStun > 0) a |= 1u << kGroupShieldStun;
+        return a;
     }
 
     // Only own the whole-model byte when the game currently has the fighter

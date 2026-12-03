@@ -176,7 +176,7 @@ namespace pages {
         TM_L("Grab") TM_L("Up B") TM_L("Spotdodge") TM_L("Roll Away") TM_L("SH Nair") TM_L("Wavedash") TM_L("Random") TM_L("Custom Pool")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDefAttacks)
-        TM_L("Aerial") TM_L("Tilt") TM_L("Smash") TM_L("Dash Attack") TM_L("Getup Attack") TM_L("Random")
+        TM_L("SHFFL Nair") TM_L("SHFFL Dair") TM_L("SHFFL Bair") TM_L("Dash Attack") TM_L("Getup Attack") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kLtStarts) TM_L("Revival Platform") TM_L("Instant Drop") TM_LABELS_END
     TM_LABELS_BEGIN(kLtTimings) TM_L("Hold Active") TM_L("Timed Swing") TM_LABELS_END
@@ -187,7 +187,9 @@ namespace pages {
         TM_L("D-Tilt") TM_L("F-Tilt") TM_L("F-Smash") TM_L("D-Smash") TM_L("Dair") TM_L("Neutral B") TM_L("Side B") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropPlats) TM_L("Left") TM_L("Right") TM_L("Top") TM_L("Random") TM_LABELS_END
-    TM_LABELS_BEGIN(kShieldDropAttacks) TM_L("SH Aerial") TM_L("Tilt") TM_L("D-Smash") TM_L("Off") TM_LABELS_END
+    TM_LABELS_BEGIN(kShieldDropAttacks)
+        TM_L("Full-Hop U-Air") TM_L("SHFFL Aerial") TM_L("On-Plat") TM_L("Random") TM_L("Off")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropSpacing) TM_L("Random") TM_L("Close") TM_L("Under") TM_L("Far") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropFacing) TM_L("Toward") TM_L("Away") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kSlideOffStarts) TM_L("Knockdown") TM_L("Tumble") TM_L("Standing") TM_LABELS_END
@@ -285,11 +287,11 @@ namespace pages {
         TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 8, 3, scenarioLedgetechActive),
         // Shield Drop rows
         TM_SCEN_CHOICE("Platform", shieldDropPlat, kShieldDropPlats, 4, 0, scenarioShieldDropActive),
-        TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 4, 0, scenarioShieldDropActive),
+        TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 5, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Spacing", shieldDropSpacing, kShieldDropSpacing, 4, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioShieldDropActive),
         // Slide-Off rows
-        TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 0, scenarioSlideOffActive),
+        TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 2, scenarioSlideOffActive),
         TM_SCEN_CHOICE("CPU Attack", slideOffAttack, kSlideOffAttacks, 5, 0, scenarioSlideOffActive),
         // Grab Defense rows
         TM_SCEN_CHOICE("CPU Action", grabAction, kGrabActions, 7, 0, scenarioGrabActive),

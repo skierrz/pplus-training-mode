@@ -409,7 +409,15 @@ def _eval_tm_l_arg(expr: str) -> str:
 def _extract_tm_l_items(body: str) -> list[str]:
     for k, v in CPU_EXPANSIONS.items():
         body = body.replace(k, v)
-    parts = [_eval_tm_l_arg(m.group(1)) for m in re.finditer(r"TM_L\(([^)]+)\)", body)]
+    parts: list[str] = []
+    pos = 0
+    for m in re.finditer(r"TM_L\s*\(", body):
+        if m.start() < pos:
+            continue
+        open_p = m.end() - 1
+        close_p = _find_matching(body, open_p, "(", ")")
+        parts.append(_eval_tm_l_arg(body[open_p + 1 : close_p]))
+        pos = close_p + 1
     if not parts:
         raise ValueError("Empty TM_L block")
     return parts

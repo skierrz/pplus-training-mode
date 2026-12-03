@@ -27,6 +27,8 @@ namespace extra {
                                          const ui::pages::ScenarioExtMenuState& savedExt);
     void scenarioPresetsOnRender(const game::MatchState& match);
     bool scenarioPresetsWantsCpuPreempt();
+    bool scenarioPresetsWants3dDraw();
+    void scenarioPresetsDraw3d(const game::MatchState& match);
     // Canonical opponent info for current scenario preset (0xFF when Custom/any).
     u8 scenarioPresetsCanonicalCpuGmKind();
     const char* scenarioPresetsCanonicalCpuName();

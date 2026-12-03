@@ -39,7 +39,12 @@ namespace extra {
         kCurModeEdgeguard = 9,
         kCurModeSdi = 10,
         kCurModeLedgetech = 11,
-        kCurModeCount = 12
+        kCurModeSlideOff = 12,
+        kCurModeCc = 13,
+        kCurModeShieldDrop = 14,
+        kCurModeShieldPressure = 15,
+        kCurModeGrabDefense = 16,
+        kCurModeCount = 17
     };
 
     // 1-click visual inspection presets on curated Visuals tab.

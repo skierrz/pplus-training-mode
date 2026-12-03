@@ -141,22 +141,19 @@ namespace extra {
     {
         static const char kNames[] =
             "Tech Practice\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
-            "Powershield\0Tech Practice\0Tech Practice\0Tech Practice\0Tech Practice\0"
-            "Tech Practice\0Tech Practice\0Tech Practice\0Tech Practice\0CC / ASDI-Down\0"
-            "Tech Practice\0Techchase\0Break the Targets!";
-        return drillNthStr(kNames, drillId < drills::kDrillIdCount ? drillId : 0);
+            "Powershield\0CC / ASDI-Down\0Techchase\0Break the Targets!";
+        int idx = drillId <= 5u ? static_cast<int>(drillId)
+                                : (drillId == 14u ? 6 : (drillId == 16u ? 7 : (drillId == 17u ? 8 : 0)));
+        return drillNthStr(kNames, idx);
     }
 
     static inline const char* drillHighlightLabel(u8 drillId)
     {
         static const char kLabels[] =
             "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
-            "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0"
-            "Highlight\0Highlight\0Highlight\0"
-            "Highlight\0Highlight\0Highlight\0"
-            "Highlight\0Highlight\0Highlight\0"
-            "Highlight\0Highlight\0Best Chain";
-        return drillNthStr(kLabels, drillId < drills::kDrillIdCount ? drillId : 0);
+            "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain";
+        int idx = drillId <= 5u ? static_cast<int>(drillId) : (drillId == 17u ? 6 : 0);
+        return drillNthStr(kLabels, idx);
     }
 
     static inline void drillHudFormatHighlight(const DrillHudState& st, char* out, int outSize)

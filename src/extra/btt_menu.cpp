@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "extra/curated_isolation_core.h"
+#include "extra/menu_descriptions.h"
 #include "extra/scenario_presets_core.h"
 #include "main/display/display.h"
 #include "main/extra.h"
@@ -73,7 +74,13 @@ namespace extra {
             kSynthLtMode = 13,
             kSynthLtBelowPreset = 14,
             kSynthLtSpikePreset = 15,
-            kSynthSwapCpu = 16
+            kSynthSwapCpu = 16,
+            kSynthSlidePreset = 17,
+            kSynthCcPreset = 18,
+            kSynthCcMove = 19,
+            kSynthCcPercent = 20,
+            kSynthGrabDiGoal = 21,
+            kSynthGrabMixup = 22
         };
 
         struct RowRef {
@@ -153,62 +160,25 @@ namespace extra {
             "SDI Training\0"             // 36
             "Reset SDI Settings\0"       // 37
             "Ledgetech\0"                // 38
-            "Ledgetech & Walltech";      // 39
+            "Ledgetech & Walltech\0"     // 39
+            "Slide-Off\0"                // 40
+            "CC / ASDI\0"                // 41
+            "CC / ASDI-Down\0"           // 42
+            "Shield Drop\0"              // 43
+            "Shield / OoS\0"             // 44
+            "Shield Pressure / OoS\0"    // 45
+            "Grab / DI\0"                // 46
+            "Grab Defense / Throw DI\0"  // 47
+            "Reset Mode Settings";       // 48
 
-        // Single packed NUL-separated description table (0 pointer relocs).
-        static const char kCurDescs[] =
-            // 0..3: BTT sidebar categories
-            "Mode, camera, restart, fighter swap, stage options, and Infinite tools.\0"
-            "Display presets, solo P1 aids, hitboxes, overlays, and scene visibility.\0"
-            "OSD position, timing bar, tech sparkle, and solo OSDs (shared with Lab).\0"
-            "Menu theme, layout style, D-Pad Up, and Infinite frame controls.\0"
-            // 4: Reset BTT Settings
-            "Reset BTT mode, camera, stage, and visual goggles (keeps Lab & PBs).\0"
-            // 5..7: BTT Tab 0 custom rows (Mode, Camera, Restart Run)
-            "Timed 30s/60s chases PB scores; Infinite unlocks speed & frame tools.\0"
-            "Targets frames P1 and active targets; Follow P1 uses solo 1P camera.\0"
-            "Fast-reset targets, timer, and P1 spawn immediately (or press Z).\0"
-            // 8: BTT Fighter Swap warning
-            "Warning: Swapping characters resets your current BTT run.\0"
-            // 9..10: Display Preset & Scene Visibility
-            "Quick visual presets: Default, Hitboxes (models/FX off), or Environment.\0"
-            "Toggle fighter models, stage model, particle effects, and match HUD.\0"
-            // 11..13: Shared Visuals (2P), OSDs (scoped), Prefs (general)
-            "Display presets, hitboxes, overlays, info panels, and scene visibility.\0"
-            "OSD position, timing bar, tech sparkle, suggested and individual OSDs.\0"
-            "Menu theme, layout style, safe D-Pad bindings, and frame controls.\0"
-            // 14..18: Mode Tab-0 category descs (Ledgedash, Wavedash, L-Cancel, Float/DJC, Powershield)
-            "Practice mode, ledge snap, invuln limit, fighter swap, and stage tools.\0"
-            "Practice mode, target zone, fighter swap, stage options, and speed.\0"
-            "Practice mode, target dummy, fighter swap, stage options, and speed.\0"
-            "Practice mode, target dummy, Float/DJC fighter swap, and stage options.\0"
-            "Practice mode, attack type, cadence, CPU pacing, swap, and stage.\0"
-            // 19..21: Mode Tab-0 category descs (Combo Lab, Techchase, Edgeguard)
-            "Combo escape, DI, tech, reset rules, CPU setup, and fighter swap.\0"
-            "Techchase setup, position, escape, DI, mixup options, and stage tools.\0"
-            "Edgeguard launch, distance, recovery mixup, CPU %, and stage tools.\0"
-            // 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
-            "Reset drill options, stage, and visual goggles (keeps Lab & PBs).\0"
-            "Reset scenario options, stage, and visual goggles (keeps Lab & PBs).\0"
-            "Warning: Swapping characters resets your current run.\0"
-            // 25..29: Synthetic row descs (Drill restart, PS Move, SubMenu, Link CPU, Link Stage)
-            "Reset positions and current rep streak immediately (or press Z).\0"
-            "Still stands at spacing; Pace walks between projectile shots.\0"
-            "Open additional setup and match options for this mode.\0"
-            "Full CPU options: DI, counters, tech weights, recovery, and ledge.\0"
-            "Stage hazards, platforms, character RNG, and fighter mechanics.\0"
-            // 30..31: Tab-0 category descs (SDI Training, Ledgetech)
-            "Canonical SDI drills, setup leniency, CPU hot-swap, and stage tools.\0"
-            "Below-ledge edgeguards, offstage spikes, tech timing, and CPU swap.\0"
-            // 32..38: Synthetic row descs for M3 (Leniency, SDI Preset, Lucas Setup, LT Mode, LT Below, LT Spike, Swap CPU)
-            "Scale setup timing, percents, and grading strictness for this drill.\0"
-            "Pick a canonical P+ SDI setup or Custom to drill any loaded CPU.\0"
-            "Direct fires U-Smash from neutral; D-Air Confirm chains D-Air into U-Smash.\0"
-            "Below-Ledge drills ledge edgeguards; Offstage Spike drills SDI-in walltech.\0"
-            "Pick a canonical edgeguard setup or Custom for any attack on any CPU.\0"
-            "Pick a canonical offstage spike or Custom to drill D-Air on current CPU.\0"
-            "Hot-swap the CPU fighter to this preset's canonical opponent immediately.";
+        const char* curDesc(int idx)
+        {
+            return optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(idx));
+        }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         const char* nulStrAt(const char* p, int idx)
         {
             while (idx > 0)
@@ -218,6 +188,14 @@ namespace extra {
             }
             return p;
         }
+
+        const char* curStr(int idx)
+        {
+            return nulStrAt(kCurStrings, idx);
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         // Canonical page hide masks (defense-in-depth).
         static const u32 kHideLoSolo =
@@ -447,7 +425,73 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},  // Platforms
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
-            {ui::pages::P_GENERAL, 0}      // Frame Advance
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [171..179] Slide-Off Main (9 rows; 8 visible -> 0 default scroll)
+            {kSynthPage, kSynthSlidePreset},   // Preset
+            {ui::pages::P_SCENARIOS, 38},      // CPU Attack (Custom only)
+            {kSynthPage, kSynthSwapCpu},       // Load Preset CPU (canonical presets only)
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 0},         // Frame Advance
+
+            // [180..185] Slide-Off Subpage "More Setup" (6 rows; [181..185] shared by CC/SD/SP/Grab)
+            {ui::pages::P_SCENARIOS, 37},  // P1 Start
+            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+
+            // [186..195] CC / ASDI-Down Main (10 rows; 9-10 visible -> 0 default scroll)
+            {kSynthPage, kSynthCcPreset},      // Preset
+            {kSynthPage, kSynthCcMove},        // CPU Move
+            {kSynthPage, kSynthCcPercent},     // P1 Damage
+            {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 0},         // Frame Advance
+
+            // [196..204] Shield Drop Main (9 rows; 9 visible -> 0 default scroll)
+            {ui::pages::P_SCENARIOS, 33},  // Platform
+            {ui::pages::P_SCENARIOS, 34},  // CPU Attack
+            {ui::pages::P_SCENARIOS, 35},  // CPU Spacing
+            {ui::pages::P_SCENARIOS, 36},  // CPU Facing
+            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [205..214] Shield Pressure / OoS Main (10 rows; 8-9 visible -> 0 default scroll)
+            {ui::pages::P_SCENARIOS, 24},  // Role
+            {ui::pages::P_SCENARIOS, 25},  // CPU OoS (Offense)
+            {ui::pages::P_SCENARIOS, 26},  // Edit Shield Pool (Offense + Custom Pool)
+            {ui::pages::P_SCENARIOS, 27},  // CPU Attack (Defense)
+            {ui::pages::P_SCENARIOS, 2},   // Side
+            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0},     // Frame Advance
+
+            // [215..224] Grab Defense / Throw DI Main (10 rows; 8-10 visible -> 0 default scroll)
+            {ui::pages::P_SCENARIOS, 39},      // CPU Action
+            {kSynthPage, kSynthGrabDiGoal},    // DI Goal (Throw modes)
+            {kSynthPage, kSynthGrabMixup},     // Throw Mixup (Throw modes)
+            {ui::pages::P_SCENARIOS, 40},      // P1 Damage
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 0}          // Frame Advance
         };
 
         // Shared Visuals templates (all 8-10 default visible rows -> 0 default scroll).
@@ -649,7 +693,57 @@ namespace extra {
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
              0u, 150, 162,
              kCurModeLedgetech, kCurVis2pFocused, 12, 9,
-             38, 39, 25, 23, 8, 31, 23, 24, 0xFFu, 32, {0, 0}}
+             38, 39, 25, 48, 8, 31, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 12: Slide-Off
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 171, 180,
+             kCurModeSlideOff, kCurVis2pFocused, 9, 6,
+             40, 40, 25, 48, 8, 39, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 13: CC / ASDI-Down
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 186, 181,
+             kCurModeCc, kCurVis2pFocused, 10, 5,
+             41, 42, 25, 48, 8, 40, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 14: Shield Drop
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 196, 181,
+             kCurModeShieldDrop, kCurVis2pNoDi, 9, 5,
+             43, 43, 25, 48, 8, 41, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 15: Shield Pressure / OoS
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 205, 181,
+             kCurModeShieldPressure, kCurVis2pNoDi, 10, 5,
+             44, 45, 25, 48, 8, 42, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 16: Grab Defense / Throw DI (kCurOsdMaskAll preserves Mash Out OSD!)
+            {kCurOsdMaskAll, kCurOsdMaskAll,
+             kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
+             0u, kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
+             0u, 215, 181,
+             kCurModeGrabDefense, kCurVis2pFocused, 10, 5,
+             46, 47, 25, 48, 8, 43, 23, 24, 0xFFu, 32, {0, 0}}
         };
 
         // Mutable runtime storage (only 1 curated mode active at a time).
@@ -869,6 +963,12 @@ namespace extra {
             return ui::pages::scenarioExtMenuState()->ledgetechMode == kLtModeOffstageSpike;
         }
 
+        bool grabThrowModeEnabled()
+        {
+            u8 a = ui::pages::scenarioMenuState()->grabAction;
+            return a >= kGrabActRandThrow && a <= kGrabActDThrow;
+        }
+
         void scenarioExtChanged()
         {
             main::extraScenarioCall(main::kScenarioChanged);
@@ -943,112 +1043,123 @@ namespace extra {
             }
         }
 
-        TM_LABELS_BEGIN(kBttModes) TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite") TM_LABELS_END
-        TM_LABELS_BEGIN(kBttCameras) TM_L("Targets") TM_L("Follow P1") TM_LABELS_END
-        TM_LABELS_BEGIN(kPsMovements) TM_L("Still") TM_L("Pace") TM_LABELS_END
-        TM_LABELS_BEGIN(kBttDispPresets)
+        TM_LABELS_BEGIN(kSynthChoiceBlob)
+            TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite")
+            TM_L("Targets") TM_L("Follow P1")
+            TM_L("Still") TM_L("Pace")
             TM_L("Default") TM_L("Hitboxes") TM_L("Environment") TM_L("Custom")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kLeniencyLabels)
             TM_L("Strict") TM_L("Normal") TM_L("Forgiving")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kSdiPresetLabels)
             TM_L("Fox U-Throw") TM_L("Lucas U-Smash") TM_L("Squirtle U-Sm")
             TM_L("Sonic U-Smash") TM_L("Fox Drill") TM_L("Custom")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kSdiLucasLabels)
             TM_L("Direct") TM_L("D-Air Confirm")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kLtModeLabels)
             TM_L("Below-Ledge") TM_L("Offstage Spike")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kLtBelowLabels)
             TM_L("Marth F-Smash") TM_L("Marth D-Tilt") TM_L("Roy F-Smash")
             TM_L("Falco D-Smash") TM_L("Custom")
-        TM_LABELS_END
-        TM_LABELS_BEGIN(kLtSpikeLabels)
             TM_L("Falco D-Air") TM_L("DK D-Air") TM_L("Ganon D-Air") TM_L("Custom")
+            TM_L("Marth U-Air") TM_L("Roy U-Air") TM_L("Fox U-Air") TM_L("Custom")
+            TM_L("Fox") TM_L("Marth") TM_L("Sheik") TM_L("Custom")
+            TM_L("Primary") TM_L("Secondary") TM_L("Mix")
+            TM_L("0%") TM_L("15%") TM_L("30%") TM_L("Current")
+            TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
+            TM_L("Instant") TM_L("Pummel") TM_L("Hold") TM_L("Random")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kBttModes, 3, tm_btt_modes_count);
-        TM_LABELS_ASSERT(kBttCameras, 2, tm_btt_cameras_count);
-        TM_LABELS_ASSERT(kPsMovements, 2, tm_ps_movements_count);
-        TM_LABELS_ASSERT(kBttDispPresets, kBttDispPresetCount, tm_btt_disp_presets_count);
-        TM_LABELS_ASSERT(kLeniencyLabels, 3, tm_leniency_labels_count);
-        TM_LABELS_ASSERT(kSdiPresetLabels, kSdiPresetCount, tm_sdi_preset_labels_count);
-        TM_LABELS_ASSERT(kSdiLucasLabels, kSdiLucasSetupCount, tm_sdi_lucas_labels_count);
-        TM_LABELS_ASSERT(kLtModeLabels, kLtModeCount, tm_lt_mode_labels_count);
-        TM_LABELS_ASSERT(kLtBelowLabels, kLtBelowCount, tm_lt_below_labels_count);
-        TM_LABELS_ASSERT(kLtSpikeLabels, kLtSpikeCount, tm_lt_spike_labels_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 56, tm_synth_choice_blob_count);
 
         ui::Option buildSynthOption(u8 synthId, const CuratedModeDesc& d)
         {
-            static const ui::Option kTable[12] = {
-                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite,
-                                "Mode", kBttModes, bttModeChanged, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0,
-                                "Camera", kBttCameras, bttCameraChanged, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0,
-                                "CPU Movement", kPsMovements, psMoveChanged, psMoveEnabled),
-                TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault,
-                                "Display Preset", kBttDispPresets, displayPresetChanged, NULL),
-                TM_ROW(ui::kKindMenu, 0, 0, 0, kBttPageScene, 0, "Scene Visibility", NULL, NULL, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, leniency),
-                                3, 1, "Leniency", kLeniencyLabels, scenarioExtChanged, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, sdiPreset),
-                                kSdiPresetCount, 0, "Preset", kSdiPresetLabels, scenarioExtChanged, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, sdiLucasSetup),
-                                kSdiLucasSetupCount, 0, "Lucas Setup", kSdiLucasLabels, scenarioExtChanged,
-                                sdiLucasSetupEnabled),
-                TM_ROW_CHOICE_P(ui::kFlagScratch,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, ledgetechMode),
-                                kLtModeCount, 0, "Mode", kLtModeLabels, ltModeChanged, NULL),
-                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset),
-                                kLtBelowCount, 0, "Preset", kLtBelowLabels, scenarioExtChanged, ltModeBelowEnabled),
-                TM_ROW_CHOICE_P(ui::kFlagScratch | ui::kFlagHideWhenDisabled,
-                                ui::pages::kScenarioExtScratchOffset + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset),
-                                kLtSpikeCount, 0, "Preset", kLtSpikeLabels, scenarioExtChanged, ltModeSpikeEnabled),
-                TM_ROW(ui::kKindFunc, ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Load Preset CPU",
-                       s_swapCpuLabel, swapCanonicalCpuPressed, swapCpuEnabled)
+            static const char kSynthNames[] =
+                "Mode\0Camera\0CPU Movement\0Display Preset\0Leniency\0Preset\0Lucas Setup\0"
+                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Scene Visibility\0Load Preset CPU";
+            struct ChoiceDesc {
+                u8 synthId, flags, off, count, def, nameIdx, cbIdx, enIdx, lblIdx;
             };
-            static const u8 kMap[17] = {
-                0, 1, 0xFF, 2, 0xFF, 0xFF, 0xFF, 0xFF, 3, 4, 5, 6, 7, 8, 9, 10, 11
+            static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
+            static const ChoiceDesc kChoices[16] = {
+                {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite, 0, 1, 0, 0},
+                {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
+                {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
+                {kSynthDispPreset, ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault, 3, 4, 0, 7},
+                {kSynthLeniency, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 4, 5, 0, 11},
+                {kSynthSdiPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiPreset), kSdiPresetCount, 0, 5, 5, 0, 14},
+                {kSynthSdiLucasSetup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiLucasSetup), kSdiLucasSetupCount, 0, 6, 5, 2, 20},
+                {kSynthLtMode, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechMode), kLtModeCount, 0, 0, 6, 0, 22},
+                {kSynthLtBelowPreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtBelowCount, 0, 5, 5, 3, 24},
+                {kSynthLtSpikePreset, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechPreset), kLtSpikeCount, 0, 5, 5, 4, 29},
+                {kSynthSlidePreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, slideOffPreset), kSlidePresetCount, 0, 5, 5, 0, 33},
+                {kSynthCcPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPreset), kCcPresetCount, 0, 5, 5, 0, 37},
+                {kSynthCcMove, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcMoveCount, 0, 7, 5, 0, 41},
+                {kSynthCcPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 8, 5, 0, 44},
+                {kSynthGrabDiGoal, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabDiGoal), kGrabDiGoalCount, 0, 9, 5, 5, 48},
+                {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 10, 5, 5, 52}
             };
-            if (synthId < 17 && kMap[synthId] != 0xFF)
-            {
-                return kTable[kMap[synthId]];
-            }
+            static void (*const kCbs[7])() = {
+                NULL, bttModeChanged, bttCameraChanged, psMoveChanged, displayPresetChanged, scenarioExtChanged, ltModeChanged
+            };
+            static bool (*const kEns[6])() = {
+                NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled
+            };
             ui::Option o;
             memset(&o, 0, sizeof(o));
+            for (int i = 0; i < 16; i++)
+            {
+                if (kChoices[i].synthId == synthId)
+                {
+                    o.kind = ui::kKindChoice;
+                    o.flags = kChoices[i].flags;
+                    o.offset = kChoices[i].off;
+                    o.min = TM_CHOICE_LO;
+                    o.max = static_cast<s16>(kChoices[i].count - 1);
+                    o.def = kChoices[i].def;
+                    o.name = nulStrAt(kSynthNames, kChoices[i].nameIdx);
+#ifdef __MWERKS__
+                    o.data = nulStrAt(kSynthChoiceBlob, kChoices[i].lblIdx);
+#else
+                    o.data = &kSynthChoiceBlob[kChoices[i].lblIdx];
+#endif
+                    o.onChange = kCbs[kChoices[i].cbIdx];
+                    o.enabled = kEns[kChoices[i].enIdx];
+                    return o;
+                }
+            }
             switch (synthId)
             {
+            case kSynthSceneMenu:
+                o.kind = ui::kKindMenu;
+                o.max = kBttPageScene;
+                o.name = nulStrAt(kSynthNames, 11);
+                break;
+            case kSynthSwapCpu:
+                o.kind = ui::kKindFunc;
+                o.flags = ui::kFlagHideWhenDisabled;
+                o.name = nulStrAt(kSynthNames, 12);
+                o.data = s_swapCpuLabel;
+                o.onChange = swapCanonicalCpuPressed;
+                o.enabled = swapCpuEnabled;
+                break;
             case kSynthRestart:
                 o.kind = ui::kKindFunc;
-                o.name = nulStrAt(kCurStrings, d.restartLblStrIdx);
+                o.name = curStr(d.restartLblStrIdx);
                 o.onChange = restartFromRow;
                 break;
             case kSynthSubMenu:
                 o.kind = ui::kKindMenu;
                 o.max = kCurPageSub;
-                o.name = nulStrAt(kCurStrings, d.subTitleStrIdx);
+                o.name = curStr(d.subTitleStrIdx);
                 break;
             case kSynthLinkCpu:
                 o.kind = ui::kKindMenu;
                 o.max = ui::pages::P_CPU;
-                o.name = nulStrAt(kCurStrings, 33);
+                o.name = curStr(33);
                 break;
             case kSynthLinkStageCast:
                 o.kind = ui::kKindMenu;
                 o.max = ui::pages::P_STAGE_CAST;
-                o.name = nulStrAt(kCurStrings, 34);
+                o.name = curStr(34);
                 break;
             case kSynthResetMode:
                 o.kind = ui::kKindFunc;
                 o.flags = ui::kFlagTabsOnly;
-                o.name = nulStrAt(kCurStrings, d.resetLblStrIdx);
+                o.name = curStr(d.resetLblStrIdx);
                 o.data = s_resetLabel;
                 o.onChange = resetSettingsPressed;
                 break;
@@ -1085,7 +1196,7 @@ namespace extra {
                 }
                 s_mainOpts[i] = o;
             }
-            s_mainPage.title = nulStrAt(kCurStrings, d.titleStrIdx);
+            s_mainPage.title = curStr(d.titleStrIdx);
             s_mainPage.count = static_cast<u8>(mCnt);
 
             // 2. Optional overflow Subpage (Combo Lab, Techchase, Edgeguard)
@@ -1094,7 +1205,7 @@ namespace extra {
             {
                 s_subOpts[i] = resolveRowRef(base, kRowPool[d.subStart + i], d);
             }
-            s_subPage.title = nulStrAt(kCurStrings, d.subTitleStrIdx);
+            s_subPage.title = curStr(d.subTitleStrIdx);
             s_subPage.count = static_cast<u8>(sCnt);
 
             // 3. Tab 1 Visuals page
@@ -1290,6 +1401,11 @@ namespace extra {
                     const ScenarioExtMenuState* ext = scenarioExtMenuState();
                     return !(ext->ledgetechMode == kLtModeBelowLedge && ext->ledgetechPreset == kLtBelowCustom);
                 }
+                if (s_activeMode == kCurModeSlideOff && (o.flags & ui::kFlagScratch) != 0
+                    && o.offset == kScenarioScratchOffset + offsetof(ScenarioMenuState, slideOffAttack))
+                {
+                    return scenarioExtMenuState()->slideOffPreset != kSlidePresetCustom;
+                }
                 return false;
             }
             if (pageId == kBttPageVisuals)
@@ -1395,29 +1511,16 @@ namespace extra {
         {
             if (ref.page == kSynthPage)
             {
-                switch (ref.row)
-                {
-                case kSynthBttMode:       return nulStrAt(kCurDescs, 5);
-                case kSynthBttCam:        return nulStrAt(kCurDescs, 6);
-                case kSynthRestart:       return nulStrAt(kCurDescs, s_activeMode == kCurModeBtt ? 7 : 25);
-                case kSynthPsMove:        return nulStrAt(kCurDescs, 26);
-                case kSynthSubMenu:       return nulStrAt(kCurDescs, 27);
-                case kSynthLinkCpu:       return nulStrAt(kCurDescs, 28);
-                case kSynthLinkStageCast: return nulStrAt(kCurDescs, 29);
-                case kSynthResetMode:     return nulStrAt(kCurDescs, d.resetDescIdx);
-                case kSynthDispPreset:    return nulStrAt(kCurDescs, 9);
-                case kSynthSceneMenu:     return nulStrAt(kCurDescs, 10);
-                case kSynthLeniency:      return nulStrAt(kCurDescs, 32);
-                case kSynthSdiPreset:     return nulStrAt(kCurDescs, 33);
-                case kSynthSdiLucasSetup: return nulStrAt(kCurDescs, 34);
-                case kSynthLtMode:        return nulStrAt(kCurDescs, 35);
-                case kSynthLtBelowPreset: return nulStrAt(kCurDescs, 36);
-                case kSynthLtSpikePreset: return nulStrAt(kCurDescs, 37);
-                case kSynthSwapCpu:       return nulStrAt(kCurDescs, 38);
-                default:                  return NULL;
-                }
+                static const u8 kSynthDesc[23] = {
+                    5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 9, 10, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49
+                };
+                if (ref.row >= 23) return NULL;
+                u8 idx = kSynthDesc[ref.row];
+                if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : 25;
+                else if (idx == 0xFD) idx = d.resetDescIdx;
+                return curDesc(idx);
             }
-            return main::extraOptionDesc(ref.page, ref.row);
+            return optionDesc(ref.page, ref.row);
         }
 
         const char* curatedOptionDesc(u8 pageId, u8 row, const ui::Option*)
@@ -1425,62 +1528,23 @@ namespace extra {
             const CuratedModeDesc& d = activeDesc();
             if (pageId == 0xFFu)
             {
-                if (row == 0)
-                {
-                    return nulStrAt(kCurDescs, d.mainDescIdx);
-                }
-                if (row == 1)
-                {
-                    return nulStrAt(kCurDescs, s_scope.soloP1Values ? 1 : 11);
-                }
-                if (row == 2)
-                {
-                    return nulStrAt(kCurDescs, (d.flags & kCmDirectGlobalOsd) != 0u ? 2 : 12);
-                }
-                if (row == 3)
-                {
-                    return nulStrAt(kCurDescs, s_activeMode == kCurModeBtt ? 3 : 13);
-                }
+                if (row == 0) return curDesc(d.mainDescIdx);
+                if (row == 1) return curDesc(s_scope.soloP1Values ? 1 : 11);
+                if (row == 2) return curDesc((d.flags & kCmDirectGlobalOsd) != 0u ? 2 : 12);
+                if (row == 3) return curDesc(s_activeMode == kCurModeBtt ? 3 : 13);
                 int u = static_cast<int>(row) - kCurCatCount;
-                if (u == 0)
-                {
-                    return nulStrAt(kCurDescs, d.resetDescIdx);
-                }
+                if (u == 0) return curDesc(d.resetDescIdx);
                 bool hasCredits = lab::creditsModalAvailable();
-                if (hasCredits && u == 1)
-                {
-                    return main::extraOptionDesc(ui::pages::P_COUNT, 10u);
-                }
-                if ((!hasCredits && u == 1) || (hasCredits && u == 2))
-                {
-                    return main::extraOptionDesc(ui::pages::P_COUNT, 9u);
-                }
+                if (hasCredits && u == 1) return optionDesc(ui::pages::P_COUNT, 10u);
+                if ((!hasCredits && u == 1) || (hasCredits && u == 2)) return optionDesc(ui::pages::P_COUNT, 9u);
                 return NULL;
             }
-            if (pageId == ui::pages::P_FIGHTER_SWAP)
-            {
-                return nulStrAt(kCurDescs, d.swapWarnDescIdx);
-            }
-            if (pageId == kBttPageMain && row < s_mainPage.count)
-            {
-                return descForRowRef(kRowPool[d.mainStart + row], d);
-            }
-            if (pageId == kCurPageSub && row < s_subPage.count)
-            {
-                return descForRowRef(kRowPool[d.subStart + row], d);
-            }
-            if (pageId == kBttPageVisuals && row < s_visCount)
-            {
-                return descForRowRef(s_visSrcActive[row], d);
-            }
-            if (pageId == kBttPageScene && row < kCurMaxScene)
-            {
-                return main::extraOptionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
-            }
-            if (pageId == kBttPagePrefs && row < s_prefCount)
-            {
-                return descForRowRef(s_prefSrcActive[row], d);
-            }
+            if (pageId == ui::pages::P_FIGHTER_SWAP) return curDesc(d.swapWarnDescIdx);
+            if (pageId == kBttPageMain && row < s_mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
+            if (pageId == kCurPageSub && row < s_subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
+            if (pageId == kBttPageVisuals && row < s_visCount) return descForRowRef(s_visSrcActive[row], d);
+            if (pageId == kBttPageScene && row < kCurMaxScene) return optionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
+            if (pageId == kBttPagePrefs && row < s_prefCount) return descForRowRef(s_prefSrcActive[row], d);
             return NULL;
         }
 
@@ -1610,29 +1674,18 @@ namespace extra {
 
     u8 curatedModeForDrill(u8 drillId)
     {
-        switch (drillId)
-        {
-        case 1:  return kCurModeLedgedash;
-        case 2:  return kCurModeWavedash;
-        case 3:  return kCurModeLCancel;
-        case 4:  return kCurModeHoverFloat;
-        case 5:  return kCurModePowershield;
-        case 17: return kCurModeBtt;
-        default: return kCurModeNone;
-        }
+        if (drillId >= 1u && drillId <= 5u) return static_cast<u8>(kCurModeLedgedash + (drillId - 1u));
+        return drillId == 17u ? static_cast<u8>(kCurModeBtt) : static_cast<u8>(kCurModeNone);
     }
 
     u8 curatedModeForScenario(u8 scenarioId)
     {
-        switch (scenarioId)
-        {
-        case 1:  return kCurModeComboLab;
-        case 2:  return kCurModeTechchase;
-        case 3:  return kCurModeEdgeguard;
-        case 6:  return kCurModeLedgetech;
-        case 9:  return kCurModeSdi;
-        default: return kCurModeNone;
-        }
+        static const u8 kMap[11] = {
+            kCurModeNone, kCurModeComboLab, kCurModeTechchase, kCurModeEdgeguard,
+            kCurModeShieldPressure, kCurModeShieldDrop, kCurModeLedgetech,
+            kCurModeSlideOff, kCurModeGrabDefense, kCurModeSdi, kCurModeCc
+        };
+        return scenarioId <= 10u ? kMap[scenarioId] : static_cast<u8>(kCurModeNone);
     }
 
     bool curatedMenuInstall(u8 modeId, const CuratedModeCallbacks* callbacks)
@@ -1661,18 +1714,18 @@ namespace extra {
         }
         populateComposedPages(s_pages, d);
 
-        s_tabLabels[0] = nulStrAt(kCurStrings, d.tab0StrIdx);
-        s_tabLabels[1] = nulStrAt(kCurStrings, 27);
-        s_tabLabels[2] = nulStrAt(kCurStrings, 28);
-        s_tabLabels[3] = nulStrAt(kCurStrings, 29);
+        s_tabLabels[0] = curStr(d.tab0StrIdx);
+        s_tabLabels[1] = curStr(27);
+        s_tabLabels[2] = curStr(28);
+        s_tabLabels[3] = curStr(29);
 
-        s_railUtils[0].name = nulStrAt(kCurStrings, d.resetLblStrIdx);
+        s_railUtils[0].name = curStr(d.resetLblStrIdx);
         s_railUtils[0].label = s_resetLabel;
         s_railUtils[0].onSelect = resetSettingsPressed;
-        s_railUtils[1].name = nulStrAt(kCurStrings, 30);
+        s_railUtils[1].name = curStr(30);
         s_railUtils[1].label = NULL;
         s_railUtils[1].onSelect = lab::openCreditsModal;
-        s_railUtils[2].name = nulStrAt(kCurStrings, 31);
+        s_railUtils[2].name = curStr(31);
         s_railUtils[2].label = NULL;
         s_railUtils[2].onSelect = lab::exitMatch;
 
@@ -1680,7 +1733,7 @@ namespace extra {
         s_scope.hiddenPagesLo = d.hiddenPagesLo;
         s_scope.hiddenPagesHi = d.hiddenPagesHi;
         s_scope.hideOption = curatedHideOption;
-        s_scope.zActionLabel = nulStrAt(kCurStrings, d.zActionStrIdx);
+        s_scope.zActionLabel = curStr(d.zActionStrIdx);
         s_scope.onZAction = restartFromZ;
         s_scope.optionDesc = curatedOptionDesc;
         s_scope.clearCustomConfirm = clearResetConfirm;

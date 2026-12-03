@@ -1563,7 +1563,15 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), static_cast<u8>(railTotal)) == NULL);
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 0) == NULL);
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (50 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 50; cd++)
+    {
+        const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
+        REQUIRE(d != NULL);
+        CHECK(strlen(d) > 10);
+    }
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 50) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
     CHECK(strcmp(extra::optionDesc(ui::pages::P_GENERAL, 0),
@@ -3861,7 +3869,8 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     static const char* const kExpectedTabs[extra::kCurModeCount] = {
         NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
         "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
-        "SDI", "Ledgetech"
+        "SDI", "Ledgetech", "Slide-Off", "CC / ASDI", "Shield Drop",
+        "Shield / OoS", "Grab / DI"
     };
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
     {
@@ -4032,6 +4041,109 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
         const char* d = sc->optionDesc(extra::kBttPageMain, r, &ltMain.options[r]);
         CHECK(d != NULL && d[0] != '\0');
     }
+
+    CHECK(extra::curatedMenuUninstall());
+    sm->preset = 0;
+    extra::menuDescDetach();
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.optionDesc = extra::optionDesc;
+    hooks.submenuSummary = extra::menuSubmenuSummary;
+    main::setExtraHooks(&hooks);
+    extra::menuDescAttach();
+    ui::resetLabMenuLayout();
+    ui::setMenuScope(NULL);
+
+    // Every Scenario ID 1..10 maps cleanly to a curated 4-tab mode (16/16 total curated modes).
+    static const u8 kWantScenModes[10] = {
+        extra::kCurModeComboLab,   extra::kCurModeTechchase, extra::kCurModeEdgeguard,
+        extra::kCurModeShieldPressure, extra::kCurModeShieldDrop, extra::kCurModeLedgetech,
+        extra::kCurModeSlideOff,   extra::kCurModeGrabDefense, extra::kCurModeSdi, extra::kCurModeCc
+    };
+    for (u8 s = 1u; s <= 10u; s++)
+    {
+        CHECK_EQ(static_cast<int>(kWantScenModes[s - 1]), static_cast<int>(extra::curatedModeForScenario(s)));
+    }
+    CHECK_EQ(static_cast<int>(extra::kCurModeNone), static_cast<int>(extra::curatedModeForScenario(0)));
+    CHECK_EQ(static_cast<int>(extra::kCurModeNone), static_cast<int>(extra::curatedModeForScenario(11)));
+
+    extra::CuratedModeCallbacks cbs;
+    memset(&cbs, 0, sizeof(cbs));
+    cbs.isCanonicalCpuLoaded = testIsCanonicalCpuLoaded;
+    s_testCpuMatched = false;
+
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    memset(sm, 0, sizeof(*sm));
+    memset(ext, 0, sizeof(*ext));
+
+    // Verify all 5 M4 modes (Slide-Off, CC / ASDI, Shield Drop, Shield / OoS, Grab / DI):
+    // 4 tabs, Tab 0 visible rows <= 10, every Tab 0 and More Setup row has non-empty description.
+    static const u8 kM4Modes[5] = {
+        extra::kCurModeSlideOff, extra::kCurModeCc, extra::kCurModeShieldDrop,
+        extra::kCurModeShieldPressure, extra::kCurModeGrabDefense
+    };
+    static const u8 kM4Presets[5] = {7, 10, 5, 4, 8};
+    for (int i = 0; i < 5; i++)
+    {
+        sm->preset = kM4Presets[i];
+        CHECK(extra::curatedMenuInstall(kM4Modes[i], &cbs));
+        const ui::MenuDef& menu = ui::labMenu();
+        const ui::MenuScope* sc = ui::menuScope();
+        REQUIRE(sc != NULL);
+        CHECK_EQ(4, static_cast<int>(menu.categoryCount));
+        const ui::Page& mainPg = *menu.pages[extra::kBttPageMain];
+        int visible = 0;
+        for (u8 r = 0; r < mainPg.count; r++)
+        {
+            const ui::Option& o = mainPg.options[r];
+            bool hidden = sc->hideOption(extra::kBttPageMain, o)
+                          || ((o.flags & ui::kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled());
+            if (!hidden) visible++;
+            const char* desc = sc->optionDesc(extra::kBttPageMain, r, &o);
+            CHECK(desc != NULL && desc[0] != '\0');
+        }
+        CHECK(visible >= 4 && visible <= 10);
+        const ui::Page& subPg = *menu.pages[extra::kCurPageSub];
+        for (u8 r = 0; r < subPg.count; r++)
+        {
+            const char* desc = sc->optionDesc(extra::kCurPageSub, r, &subPg.options[r]);
+            CHECK(desc != NULL && desc[0] != '\0');
+        }
+    }
+
+    // Grab Defense MUST allow Mash Out OSD (kCurOsdMaskAll), and Throw mode discloses DI Goal + Throw Mixup.
+    sm->preset = 8;
+    sm->grabAction = extra::kGrabActHold;
+    extra::curatedMenuInstall(extra::kCurModeGrabDefense, &cbs);
+    CHECK_EQ(static_cast<int>(extra::kCurModeGrabDefense), static_cast<int>(extra::curatedMenuActiveMode()));
+    CHECK_EQ(static_cast<u32>(extra::kCurOsdMaskAll), ui::menuScope()->allowedOsdMask);
+    const ui::Page& grabPg = *ui::labMenu().pages[extra::kBttPageMain];
+    CHECK(!grabPg.options[1].enabled()); // DI Goal hidden in Hold mode
+    CHECK(!grabPg.options[2].enabled()); // Throw Mixup hidden in Hold mode
+    sm->grabAction = extra::kGrabActFThrow;
+    CHECK(grabPg.options[1].enabled());
+    CHECK(grabPg.options[2].enabled());
+
+    // Slide-Off hides Attack row unless Custom preset, and shows canonical Marth -> Roy CPU label (row 2).
+    sm->preset = 7;
+    ext->slideOffPreset = extra::kSlidePresetMarth;
+    CHECK(extra::curatedMenuInstall(extra::kCurModeSlideOff, &cbs));
+    const ui::Page& slidePg = *ui::labMenu().pages[extra::kBttPageMain];
+    CHECK(ui::menuScope()->hideOption(extra::kBttPageMain, slidePg.options[1]));
+    CHECK(slidePg.options[2].enabled());
+    CHECK(strcmp(static_cast<const char*>(slidePg.options[2].data), "Marth") == 0);
+    ext->slideOffPreset = extra::kSlidePresetCustom;
+    extra::curatedMenuSyncDynamic();
+    CHECK(!ui::menuScope()->hideOption(extra::kBttPageMain, slidePg.options[1]));
+    CHECK(!slidePg.options[2].enabled());
 
     CHECK(extra::curatedMenuUninstall());
     sm->preset = 0;

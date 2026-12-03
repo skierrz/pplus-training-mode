@@ -987,13 +987,22 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
             {
                 in = makeNeutralInput(geom);
                 in.hmnAir = false;
+                in.hmnAir = false;
+                in.hmnStatus = 0x00;
+                in.hmnX = st.slideTargetEdgeX - st.slideOutDir * 8.0f;
+                in.hmnY = st.slideTargetPlatY;
                 stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 in.hmnAir = true;
                 in.hmnStatus = 0x45; // DamageFly
-                in.hmnHitstun = 15;
+                in.hmnHitstun = 18;
+                in.hmnX = st.slideTargetEdgeX + st.slideOutDir * 2.0f;
+                stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
+                in.hmnStatus = 0x0E; // Fall (genuine slide-off past lip while in hitstun!)
+                in.hmnEnteredFall = true;
+                in.hmnHitstun = 10;
                 stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 in = makeNeutralInput(geom);
-                for (int f = 0; f < 40 && st.resetCount == startReset; f++)
+                for (int f = 0; f < 100 && st.resetCount == startReset; f++)
                 {
                     stepAndSync(st, cfg, in, settings, &sess, kGmFox, act);
                 }

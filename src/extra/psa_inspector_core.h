@@ -140,9 +140,9 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    inline const char* psaThreadName(int index)
+    static inline const char* psaThreadName(int index)
     {
-        static const char* const kThreadNames[kPsaThreadCount] = {
+        static const char kThreadNames[kPsaThreadCount][8] = {
             "ActMain", "SubMain", "SubGfx", "SubSfx", "SubOth",
             "Alt0",    "Alt1",    "Alt2",   "Alt3",   "Loop",   "ActHid"
         };
@@ -155,7 +155,7 @@ namespace extra {
 
     // Selects up to `maxOut` active thread indices in display priority order:
     // ActMain, SubMain, SubGfx, SubSfx, SubOth, Loop, ActHid, Alt0..3.
-    inline int psaSelectDisplayThreads(const PsaThreadSnapshot* threads, int* outIndices, int maxOut)
+    static inline int psaSelectDisplayThreads(const PsaThreadSnapshot* threads, int* outIndices, int maxOut)
     {
         static const u8 kPriority[kPsaThreadCount] = {0, 1, 2, 3, 4, 9, 10, 5, 6, 7, 8};
         int count = 0;
@@ -249,7 +249,7 @@ namespace extra {
     // Picks the primary active thread whose live opcode + typed arguments are
     // featured in the detail strip (SubMain preferred, then ActMain, then
     // remaining active threads in display order).
-    inline int psaSelectFocusThread(const PsaThreadSnapshot* threads)
+    static inline int psaSelectFocusThread(const PsaThreadSnapshot* threads)
     {
         static const u8 kFocusOrder[kPsaThreadCount] = {1, 0, 2, 3, 4, 9, 10, 5, 6, 7, 8};
         for (int i = 0; i < kPsaThreadCount; i++)
