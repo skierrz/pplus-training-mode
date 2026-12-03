@@ -485,7 +485,9 @@ namespace lab {
         u32 up = (c.dpadUp == main::kUpNone || p == ui::pages::kPresetShieldDrop || p == ui::pages::kPresetTechchase)
                      ? kDpadUp
                      : 0;
-        u32 down = (c.dpadDown != main::kDownNone || comboShortcutActive() || p == ui::pages::kPresetTechchase)
+        bool allowDownFa = (ui::menuScope() == NULL || !ui::menuScope()->blockDpadDownFa);
+        u32 down = ((allowDownFa && c.dpadDown != main::kDownNone) || comboShortcutActive()
+                    || p == ui::pages::kPresetTechchase)
                        ? kDpadDown
                        : 0;
         u32 left = (spaceOn || resetLeftPreset(p)) ? kDpadLeft : 0;
@@ -640,6 +642,11 @@ namespace lab {
     {
         g_resetLabel[0] = 0;
         record::clearDeleteConfirm();
+        const ui::MenuScope* sc = ui::menuScope();
+        if (sc != NULL && sc->clearCustomConfirm != NULL)
+        {
+            sc->clearCustomConfirm();
+        }
     }
 
     // labelKind: 0 = "C-Stick / A", 1 = "Aiming...", 2 = "Locked".
@@ -749,6 +756,20 @@ namespace lab {
         ui::menuAnim(false);
         storage::settingsMenuClosed();
     }
+
+    void resetMenuState()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        s_net->menuFresh = true;
+        if (!s_net->st.open)
+        {
+            ui::menuReset(ui::labMenu(), s_net->menu);
+            s_net->menuFresh = false;
+        }
+    }
 #pragma force_active reset
 
     static void runMenu()
@@ -805,6 +826,12 @@ namespace lab {
         if ((in.pressed & map.pauseLab) != 0)
         {
             const ui::MenuScope* sc = ui::menuScope();
+            if (st.openStart && sc != NULL && sc->onZAction != NULL)
+            {
+                closeMenu();
+                sc->onZAction();
+                return;
+            }
             if (!(st.openStart && sc != NULL && sc->hideBrawlTraining))
             {
                 ui::menuSound(game::kSoundClose);
@@ -1102,7 +1129,8 @@ namespace lab {
                     int call = -1;
                     if ((dp & kDpadDown) != 0)
                     {
-                        if (cfg.controls.dpadDown == main::kDownFrameAdvance)
+                        bool allowDownFa = (ui::menuScope() == NULL || !ui::menuScope()->blockDpadDownFa);
+                        if (allowDownFa && cfg.controls.dpadDown == main::kDownFrameAdvance)
                         {
                             cfg.general.frameAdvance ^= 1;
                             frameAdvanceChanged();

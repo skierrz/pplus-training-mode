@@ -32,6 +32,12 @@ namespace lab {
     void applyPercent(int)
     {
     }
+    void closeMenu()
+    {
+    }
+    void resetMenuState()
+    {
+    }
     void openTrainingMenu()
     {
     }

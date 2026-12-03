@@ -41,6 +41,7 @@ namespace lab {
     // Menu actions.
     void applyPercent(int side);
     void closeMenu();
+    void resetMenuState();
     void frameAdvanceChanged();
     void osdSettingsChanged();
     // Resets every lab setting back to its default. The row asks twice: the

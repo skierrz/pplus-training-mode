@@ -3,23 +3,27 @@
 #include <string.h>
 #include <types.h>
 
+#include "main/display/display.h"
 #include "main/settings.h"
+#include "main/ui/suggested_osds.h"
 
-// Pure host-testable bidirectional settings isolation for curated modes
+// Pure host-testable 3-layer bidirectional settings isolation for curated modes
 // (Minigames, Tech Practice Drills, Scenarios, Character Drills).
 //
 // Guarantees:
-//  1. Entering a curated mode captures a complete Home Lab snapshot and
-//     neutralizes non-permitted General Lab gameplay/physics/CPU/RNG/mechanics
+//  1. Entering a curated mode captures a complete Home Lab snapshot, resets
+//     Layer-2 inspection goggles when `kCuratedResetLayer2` is set, and
+//     neutralizes non-permitted Layer-3 General Lab gameplay/physics/CPU/RNG
 //     overrides so Home Lab state cannot silently bleed into curated modes.
 //  2. Projecting SD saves (`curatedIsolationProjectSavedView`) writes Home
-//     Lab's snapshot plus ONLY Tier-1 Global Personal Prefs (`Theme`,
-//     `Colorblind`, `Menu Style`, `OSD Position/Max`, `drillOsds`,
-//     `osdPresets`, `Input Mapping/Labels`, `offlineVersus`), so tweaking
-//     mode-local or visual options inside a curated mode never clobbers Home
-//     Lab's SD config.
-//  3. Exiting a curated mode restores Home Lab bit-for-bit while keeping any
-//     Tier-1 Global Personal Prefs the player intentionally changed.
+//     Lab's snapshot plus ONLY Layer-1 Global Personal Setup prefs (`Theme`,
+//     `Colorblind`, `Menu Style`, `Controls`, `OSD Position/Max`, 20 OSD
+//     toggles, `Overhead Timing Bar`, `Tech Sparkle`, bit-safe P1 `Input
+//     Viewer` + mapping/labels, `P1 Overlays`, `drillOsds`, `osdPresets`,
+//     `offlineVersus`), so tweaking Layer-2/3 mode-local options never
+//     clobbers Home Lab's SD config or CPU visual bits.
+//  3. Exiting a curated mode restores Home Lab bit-for-bit while retaining any
+//     Layer-1 Personal Setup prefs the player intentionally changed.
 namespace tm {
 namespace extra {
     enum CuratedAllowFlag {
@@ -30,7 +34,8 @@ namespace extra {
         kCuratedAllowComboTrainer = 1u << 3, // Mode intentionally uses Combo Trainer
         kCuratedAllowRecording    = 1u << 4, // Mode intentionally uses Recording
         kCuratedAllowCameraMode   = 1u << 5, // Mode intentionally uses Lab camera choice
-        kCuratedAllowFighterMech  = 1u << 6  // Mode intentionally allows Fighter Mechanics/RNG
+        kCuratedAllowFighterMech  = 1u << 6, // Mode intentionally allows Fighter Mechanics/RNG
+        kCuratedResetLayer2       = 1u << 7  // Reset Layer-2 inspection goggles clean on initial entry
     };
 
     struct CuratedIsolationState {
@@ -45,9 +50,37 @@ namespace extra {
         memset(&iso, 0, sizeof(iso));
     }
 
-    // Copies ONLY Tier-1 Global Personal / Accessibility preferences from `src`
-    // into `dst` (never touching gameplay, CPU, stage, RNG, or Home Lab visual
-    // target selections like `Input Viewer = Both` or `Hitboxes = Both`).
+    // Resets Layer-2 session-local inspection goggles and mode-local stage
+    // defaults on `live` while preserving all Layer-1 Personal Setup prefs
+    // (Theme, Controls, OSDs, Timing Bar, Tech Sparkle, P1 Input Viewer bit,
+    // and P1 Overlays). Clears CPU-only visual bits on `live` so solo modes
+    // never draw dead CPU pads or overlays.
+    inline void curatedIsolationResetLayer2(main::Settings& live)
+    {
+        live.display.debugOverlay = 0;
+        live.display.hud = 1;
+        live.display.hitboxes = 0;
+        live.display.models = display::kWhoBoth;
+        live.display.envCollision = 0;
+        live.display.stageModel = 1;
+        live.display.effects = 1;
+        live.display.heatmap = 0;
+        live.display.grabVisualizer = 0;
+        live.display.psaInspector = 0;
+        live.display.inputViewer &= static_cast<u8>(display::kWhoHuman);
+        live.general.actionLog = main::kActionLogOff;
+        live.general.ledgeHud = 0;
+        live.general.comboCounter = 0;
+        live.general.diDisplay = 0;
+        live.comboTrainer.enabledMeters = 0;
+        memset(live.info, 0, sizeof(live.info));
+        memset(&live.overlay[main::kSideCpu], 0, sizeof(live.overlay[main::kSideCpu]));
+        memset(&live.stageOptions, 0, sizeof(live.stageOptions));
+    }
+
+    // Copies ONLY Layer-1 Global Personal Setup preferences from `src` into `dst`
+    // (bit-safe on Input Viewer P1 bit; never touches Layer-2 inspection goggles,
+    // CPU visual bits, CPU overlays, gameplay, stage, or RNG).
     inline void curatedIsolationSyncGlobalPrefs(main::Settings& dst, const main::Settings& src)
     {
         dst.controls.startOpensMenu = src.controls.startOpensMenu;
@@ -56,6 +89,7 @@ namespace extra {
         dst.controls.advanceButton = src.controls.advanceButton;
         dst.controls.advanceDelay = src.controls.advanceDelay;
         dst.controls.decrementButton = src.controls.decrementButton;
+        dst.controls.dpadUp = src.controls.dpadUp;
 
         dst.osd.position = src.osd.position;
         dst.osd.maxMessages = src.osd.maxMessages;
@@ -66,6 +100,14 @@ namespace extra {
         dst.osd.infoBgAlpha = src.osd.infoBgAlpha;
         dst.osd.colorblindMode = src.osd.colorblindMode;
         dst.osd.suggestedOsds = src.osd.suggestedOsds;
+        dst.osd.timingMeter = src.osd.timingMeter;
+        dst.osd.techSparkle = src.osd.techSparkle;
+        dst.osd.preset = src.osd.preset;
+        ui::writeHomeLabOsdMask(dst, ui::homeLabOsdMask(src));
+
+        dst.display.inputViewer = static_cast<u8>((dst.display.inputViewer & ~display::kWhoHuman)
+                                                  | (src.display.inputViewer & display::kWhoHuman));
+        dst.overlay[main::kSideHuman] = src.overlay[main::kSideHuman];
 
         dst.osdPresets = src.osdPresets;
         dst.drillOsds = src.drillOsds;
@@ -73,8 +115,8 @@ namespace extra {
         dst.general.offlineVersus = src.general.offlineVersus;
     }
 
-    // Neutralizes non-permitted General Lab gameplay/physics/CPU/RNG/mechanics
-    // settings on `live` so they cannot bleed into a curated mode run.
+    // Neutralizes non-permitted Layer-3 General Lab gameplay/physics/CPU/RNG/
+    // mechanics settings on `live` so they cannot bleed into a curated mode run.
     inline void curatedIsolationSanitizeLive(main::Settings& live, u32 allowFlags)
     {
         live.general.playerPercent = 0;
@@ -122,20 +164,27 @@ namespace extra {
     }
 
     // Begins an isolated curated-mode session. Captures `homeSnapshot` only on
-    // initial entry (idempotent if already active) and sanitizes `live` for `allowFlags`.
+    // initial entry (idempotent if already active), optionally resets Layer-2
+    // inspection goggles on initial entry, and sanitizes Layer-3 for `allowFlags`.
     inline void curatedIsolationEnter(CuratedIsolationState& iso, main::Settings& live, u32 allowFlags)
     {
-        if (iso.active == 0u)
+        bool firstEnter = (iso.active == 0u);
+        if (firstEnter)
         {
             memcpy(&iso.homeSnapshot, &live, sizeof(live));
             iso.active = 1u;
+            if ((allowFlags & kCuratedResetLayer2) != 0u)
+            {
+                curatedIsolationResetLayer2(live);
+            }
         }
         iso.allowFlags = allowFlags;
         curatedIsolationSanitizeLive(live, allowFlags);
     }
 
     // Dynamically updates `allowFlags` while already inside a curated mode
-    // (for example, toggling BTT between Timed and Infinite mode).
+    // (for example, toggling BTT between Timed and Infinite mode) without
+    // wiping in-session Layer-2 inspection toggles the player turned on.
     inline void curatedIsolationUpdateAllow(CuratedIsolationState& iso, main::Settings& live, u32 allowFlags)
     {
         if (iso.active == 0u)
@@ -153,6 +202,7 @@ namespace extra {
         u8 advanceButton;
         u8 advanceDelay;
         u8 decrementButton;
+        u8 dpadUp;
         u8 osdPosition;
         u8 osdMaxMessages;
         u8 osdBgColor;
@@ -162,7 +212,14 @@ namespace extra {
         u8 osdInfoBgAlpha;
         u8 osdColorblindMode;
         u8 osdSuggestedOsds;
+        u8 osdTimingMeter;
+        u8 osdTechSparkle;
+        u8 osdPreset;
+        u8 inputViewerP1;
         u8 offlineVersus;
+        u8 pad[3];
+        u32 osdMask;
+        main::OverlaySettings hmnOverlay;
         main::OsdPresetsSettings osdPresets;
         main::DrillOsdSettings drillOsds;
         main::InputViewerSettings inputViewerOpts;
@@ -176,6 +233,7 @@ namespace extra {
         dst.advanceButton = src.controls.advanceButton;
         dst.advanceDelay = src.controls.advanceDelay;
         dst.decrementButton = src.controls.decrementButton;
+        dst.dpadUp = src.controls.dpadUp;
         dst.osdPosition = src.osd.position;
         dst.osdMaxMessages = src.osd.maxMessages;
         dst.osdBgColor = src.osd.bgColor;
@@ -185,7 +243,13 @@ namespace extra {
         dst.osdInfoBgAlpha = src.osd.infoBgAlpha;
         dst.osdColorblindMode = src.osd.colorblindMode;
         dst.osdSuggestedOsds = src.osd.suggestedOsds;
+        dst.osdTimingMeter = src.osd.timingMeter;
+        dst.osdTechSparkle = src.osd.techSparkle;
+        dst.osdPreset = src.osd.preset;
+        dst.inputViewerP1 = static_cast<u8>(src.display.inputViewer & display::kWhoHuman);
         dst.offlineVersus = src.general.offlineVersus;
+        dst.osdMask = ui::homeLabOsdMask(src);
+        dst.hmnOverlay = src.overlay[main::kSideHuman];
         dst.osdPresets = src.osdPresets;
         dst.drillOsds = src.drillOsds;
         dst.inputViewerOpts = src.inputViewerOpts;
@@ -199,6 +263,7 @@ namespace extra {
         dst.controls.advanceButton = src.advanceButton;
         dst.controls.advanceDelay = src.advanceDelay;
         dst.controls.decrementButton = src.decrementButton;
+        dst.controls.dpadUp = src.dpadUp;
         dst.osd.position = src.osdPosition;
         dst.osd.maxMessages = src.osdMaxMessages;
         dst.osd.bgColor = src.osdBgColor;
@@ -208,7 +273,14 @@ namespace extra {
         dst.osd.infoBgAlpha = src.osdInfoBgAlpha;
         dst.osd.colorblindMode = src.osdColorblindMode;
         dst.osd.suggestedOsds = src.osdSuggestedOsds;
+        dst.osd.timingMeter = src.osdTimingMeter;
+        dst.osd.techSparkle = src.osdTechSparkle;
+        dst.osd.preset = src.osdPreset;
+        dst.display.inputViewer = static_cast<u8>((dst.display.inputViewer & ~display::kWhoHuman)
+                                                  | (src.inputViewerP1 & display::kWhoHuman));
         dst.general.offlineVersus = src.offlineVersus;
+        ui::writeHomeLabOsdMask(dst, src.osdMask);
+        dst.overlay[main::kSideHuman] = src.hmnOverlay;
         dst.osdPresets = src.osdPresets;
         dst.drillOsds = src.drillOsds;
         dst.inputViewerOpts = src.inputViewerOpts;

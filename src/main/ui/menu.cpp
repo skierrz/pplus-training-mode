@@ -330,7 +330,16 @@ namespace ui {
                 u32 width = (o.flags & kFlagHalf) ? 2u : 1u;
                 if (off >= start && off + width <= end)
                 {
-                    defaultOption(def, o);
+                    SoloChoiceKind sk = respectScope ? soloChoiceKind(def, o) : kSoloNone;
+                    if (sk != kSoloNone)
+                    {
+                        int v = optionValue(def, o);
+                        setOptionValue(def, o, (sk == kSoloModels) ? (v | 1) : (sk == kSoloWho ? (v & ~1) : 0));
+                    }
+                    else
+                    {
+                        defaultOption(def, o);
+                    }
                 }
             }
         }
@@ -615,6 +624,12 @@ namespace ui {
 
     static bool scopedOsdMode(u8& activeDrill, u8& activeScenario)
     {
+        if (s_scope != NULL && s_scope->directGlobalOsds)
+        {
+            activeDrill = 0;
+            activeScenario = 0;
+            return false;
+        }
         bool extraReady = main::extraLoaded();
         activeDrill = extraReady ? pages::practiceMenuState()->activeDrill : 0;
         activeScenario = extraReady ? pages::scenarioMenuState()->preset : 0;
@@ -992,16 +1007,23 @@ namespace ui {
             }
             if (act == 6)
             {
-                if (targetPg == pages::P_OSD_MENU)
+                if (s_scope == NULL || s_scope->allowedOsdMask == 0u)
                 {
-                    pages::osdApplyPreset();
-                }
-                else
-                {
-                    main::settings().osd.preset = main::kOsdPresetAllOff;
+                    if (targetPg == pages::P_OSD_MENU)
+                    {
+                        pages::osdApplyPreset();
+                    }
+                    else
+                    {
+                        main::settings().osd.preset = main::kOsdPresetAllOff;
+                    }
                 }
                 lab::osdSettingsChanged();
                 pages::osdSyncSaveLabel();
+            }
+            else if (targetPg >= pages::P_COUNT)
+            {
+                lab::frameAdvanceChanged();
             }
             else if (act == 7 || act == 8)
             {
@@ -2023,24 +2045,38 @@ namespace ui {
         }
         else if (isRailStyle(def) && state.railFocus)
         {
-            u8 descRow = state.railCursor;
-            if (state.railCursor < def.categoryCount)
+            if (s_scope != NULL && s_scope->optionDesc != NULL)
             {
-                descRow = def.categoryPages[state.railCursor];
+                desc = s_scope->optionDesc(0xFFu, state.railCursor, NULL);
             }
-            else
+            if (desc == NULL)
             {
-                int u = state.railCursor - def.categoryCount;
-                if (railUtils != NULL && u >= 0 && u < railUtilCnt)
+                u8 descRow = state.railCursor;
+                if (state.railCursor < def.categoryCount)
                 {
-                    descRow = railUtils[u].descRow;
+                    descRow = def.categoryPages[state.railCursor];
                 }
+                else
+                {
+                    int u = state.railCursor - def.categoryCount;
+                    if (railUtils != NULL && u >= 0 && u < railUtilCnt)
+                    {
+                        descRow = railUtils[u].descRow;
+                    }
+                }
+                desc = main::extraOptionDesc(def.pageCount, descRow);
             }
-            desc = main::extraOptionDesc(def.pageCount, descRow);
         }
         else if (p.count > 0 && cur < p.count)
         {
-            desc = main::extraOptionDesc(pageId, static_cast<u8>(cur));
+            if (s_scope != NULL && s_scope->optionDesc != NULL)
+            {
+                desc = s_scope->optionDesc(pageId, static_cast<u8>(cur), &p.options[cur]);
+            }
+            if (desc == NULL)
+            {
+                desc = main::extraOptionDesc(pageId, static_cast<u8>(cur));
+            }
 #ifndef __MWERKS__
             if (desc == NULL)
             {
@@ -2052,7 +2088,9 @@ namespace ui {
         {
             desc = "Use D-Pad or Stick to select and adjust lab options.";
         }
-        fitText(kLabInnerLeft + kFibPad, y, desc, pal.descText, scale, 536.0f, false);
+        bool warnDesc = desc[0] == 'W' && desc[1] == 'a' && desc[2] == 'r' && desc[3] == 'n'
+                        && desc[4] == 'i' && desc[5] == 'n' && desc[6] == 'g' && desc[7] == ':';
+        fitText(kLabInnerLeft + kFibPad, y, desc, warnDesc ? kLabFocusGold : pal.descText, scale, 536.0f, false);
     }
 
     static void drawFooterStrip(const MenuDef& def, const MenuState& state, u8 pageId, const Page& p, int cur,
@@ -2133,10 +2171,18 @@ namespace ui {
             {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 1) ? 0x80u : 0u)), cs.txtStart, "Close", lc);
             }
-            if (!state.openStart || s_scope == NULL || !s_scope->hideBrawlTraining)
+            u8 zStyle = static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u));
+            if (!state.openStart)
             {
-                pushFooter(fl, static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u)),
-                           cs.txtZ, state.openStart ? "Brawl Training" : "Close", lc);
+                pushFooter(fl, zStyle, cs.txtZ, "Close", lc);
+            }
+            else if (s_scope != NULL && s_scope->zActionLabel != NULL && s_scope->onZAction != NULL)
+            {
+                pushFooter(fl, zStyle, cs.txtZ, s_scope->zActionLabel, lc);
+            }
+            else if (s_scope == NULL || !s_scope->hideBrawlTraining)
+            {
+                pushFooter(fl, zStyle, cs.txtZ, "Brawl Training", lc);
             }
             if (def.categoryCount > 1 && isTabsStyle(def))
             {
@@ -2195,7 +2241,8 @@ namespace ui {
             bool focused = (mode == 2) || (mode == 0 && state.railFocus && state.railCursor == i);
             bool activeCat = (mode == 0) && !state.railFocus && state.category == i;
             gfx::Rgba col = focused ? kLabGoldInk : (activeCat ? pal.activeTabText : pal.tabInactiveText);
-            fitDisplay(kRailTextX, y + capOff, pageTitle(def, def.categoryPages[i]), col, kRailCap, kRailTextMaxW, 0);
+            fitDisplay(kRailTextX, y + capOff, pageTitle(def, def.categoryPages[i]), col, kRailCap,
+                       kRailTextMaxW - 22.0f, 0);
         }
         float uScale = scaleForCap(kTypeMeta);
         for (int u = 0; u < uCount; u++)
