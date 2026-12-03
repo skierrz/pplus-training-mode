@@ -116,6 +116,49 @@ namespace pages {
     {
         return reinterpret_cast<PracticeMenuState*>(menuScratch() + kPracticeScratchOffset);
     }
+
+    // Extended session-only Scenario controls (Leniency, canonical presets,
+    // sub-modes, and goals) stored after kPsMoveScratchOffset in menuScratch().
+    enum ScenarioLeniency {
+        kLeniencyStrict = 0,
+        kLeniencyNormal = 1,
+        kLeniencyForgiving = 2,
+        kLeniencyCount = 3
+    };
+
+    enum {
+        kScenarioExtScratchOffset = 93
+    };
+
+    struct ScenarioExtMenuState {
+        u8 leniency;        // 0 = Strict, 1 = Normal [def], 2 = Forgiving
+        u8 sdiPreset;       // 0 = Fox U-Throw->U-Air, 1 = Lucas U-Smash, 2 = Squirtle, 3 = Sonic, 4 = Fox Drill->Shine, 5 = Custom
+        u8 sdiLucasSetup;   // 0 = Direct / Techchase, 1 = D-Air -> U-Smash
+        u8 ledgetechMode;   // 0 = Below-Ledge Edgeguard, 1 = Offstage Spike -> Walltech
+        u8 ledgetechPreset; // per-mode canonical preset index (0 = default)
+        u8 slideOffPreset;  // 0 = Marth, 1 = Roy, 2 = Fox, 3 = Custom
+        u8 ccPreset;        // 0 = Fox, 1 = Marth, 2 = Sheik, 3 = Custom
+        u8 ccMove;          // 0 = Jab, 1 = D-Tilt, 2 = F-Tilt, 3 = Dash Attack, 4 = Random
+        u8 ccPercent;       // 0 = 0%, 1 = 15%, 2 = 30%, 3 = Current %
+        u8 grabDiGoal;      // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
+        u8 grabMixup;       // 0 = Instant, 1 = Pummel Mixup, 2 = Hold Mixup
+
+        ScenarioExtMenuState& operator=(const ScenarioExtMenuState& o)
+        {
+            memcpy(this, &o, sizeof(*this));
+            return *this;
+        }
+    };
+
+    TM_STATIC_ASSERT(kScenarioExtScratchOffset > kPsMoveScratchOffset,
+                     tm_scenario_ext_after_ps_move);
+    TM_STATIC_ASSERT(kScenarioExtScratchOffset + sizeof(ScenarioExtMenuState) <= kScratchBytes,
+                     tm_scenario_ext_fits_menu_scratch);
+
+    inline ScenarioExtMenuState* scenarioExtMenuState()
+    {
+        return reinterpret_cast<ScenarioExtMenuState*>(menuScratch() + kScenarioExtScratchOffset);
+    }
 }
 }
 }

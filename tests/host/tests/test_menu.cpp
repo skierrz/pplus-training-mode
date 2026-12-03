@@ -11,6 +11,7 @@
 #include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/scenario_presets_core.h"
 #include "host/canvas.h"
 #include "host/card.h"
 #include "host/fakes.h"
@@ -3859,7 +3860,8 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
 
     static const char* const kExpectedTabs[extra::kCurModeCount] = {
         NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
-        "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard"
+        "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
+        "SDI", "Ledgetech"
     };
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
     {
@@ -3927,6 +3929,112 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
 
     pm->activeDrill = 0;
     pm->mode = 0;
+    extra::menuDescDetach();
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+static bool s_testCpuMatched = false;
+static bool testIsCanonicalCpuLoaded() { return s_testCpuMatched; }
+
+TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.optionDesc = extra::optionDesc;
+    hooks.submenuSummary = extra::menuSubmenuSummary;
+    main::setExtraHooks(&hooks);
+    extra::menuDescAttach();
+    ui::resetLabMenuLayout();
+    ui::setMenuScope(NULL);
+
+    CHECK_EQ(static_cast<int>(extra::kCurModeSdi), static_cast<int>(extra::curatedModeForScenario(9)));
+    CHECK_EQ(static_cast<int>(extra::kCurModeLedgetech), static_cast<int>(extra::curatedModeForScenario(6)));
+
+    extra::CuratedModeCallbacks cbs;
+    memset(&cbs, 0, sizeof(cbs));
+    cbs.isCanonicalCpuLoaded = testIsCanonicalCpuLoaded;
+
+    // 1. SDI Training 4-tab menu: Preset, conditional Lucas Setup / Multi-Hit Move, Load Preset CPU label sync.
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    memset(sm, 0, sizeof(*sm));
+    memset(ext, 0, sizeof(*ext));
+    sm->preset = 9;
+    ext->leniency = ui::pages::kLeniencyNormal;
+    ext->sdiPreset = extra::kSdiPresetFoxUthrow;
+    s_testCpuMatched = false;
+    CHECK(extra::curatedMenuInstall(extra::kCurModeSdi, &cbs));
+
+    const ui::MenuDef& menu = ui::labMenu();
+    const ui::Page& sdiMain = *menu.pages[extra::kBttPageMain];
+    const ui::MenuScope* sc = ui::menuScope();
+    REQUIRE(sc != NULL);
+    CHECK(strcmp(sdiMain.title, "SDI Training") == 0);
+    // Row 1 = Lucas Setup (hidden for Fox), Row 2 = Multi-Hit Move (hidden unless Custom), Row 3 = Load Preset CPU ("Fox").
+    CHECK(!sdiMain.options[1].enabled());
+    CHECK(sc->hideOption(extra::kBttPageMain, sdiMain.options[2]));
+    CHECK(sdiMain.options[3].enabled());
+    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Fox") == 0);
+
+    // Matching CPU flips label cleanly to "Ready"; Lucas enables Lucas Setup; Custom enables Multi-Hit Move & hides Swap.
+    s_testCpuMatched = true;
+    extra::curatedMenuSyncDynamic();
+    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Ready") == 0);
+
+    ext->sdiPreset = extra::kSdiPresetLucasUsmash;
+    s_testCpuMatched = false;
+    extra::curatedMenuSyncDynamic();
+    CHECK(sdiMain.options[1].enabled());
+    CHECK(strcmp(static_cast<const char*>(sdiMain.options[3].data), "Lucas") == 0);
+
+    ext->sdiPreset = extra::kSdiPresetCustom;
+    extra::curatedMenuSyncDynamic();
+    CHECK(!sdiMain.options[1].enabled());
+    CHECK(!sc->hideOption(extra::kBttPageMain, sdiMain.options[2]));
+    CHECK(!sdiMain.options[3].enabled());
+
+    // Every SDI Tab 0 and More Setup row has a non-empty description.
+    for (u8 r = 0; r < sdiMain.count; r++)
+    {
+        const char* d = sc->optionDesc(extra::kBttPageMain, r, &sdiMain.options[r]);
+        CHECK(d != NULL && d[0] != '\0');
+    }
+
+    // 2. Ledgetech & Walltech 4-tab menu: Mode toggles Below-Ledge vs Offstage Spike preset rows & canonical CPU label.
+    sm->preset = 6;
+    ext->ledgetechMode = extra::kLtModeBelowLedge;
+    ext->ledgetechPreset = extra::kLtBelowMarthFsmash;
+    s_testCpuMatched = false;
+    CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, &cbs));
+    const ui::Page& ltMain = *menu.pages[extra::kBttPageMain];
+    sc = ui::menuScope();
+    REQUIRE(sc != NULL);
+    CHECK(strcmp(ltMain.title, "Ledgetech & Walltech") == 0);
+    // Row 1 = Below-Ledge Preset (enabled), Row 2 = Offstage Spike Preset (disabled), Row 4 = Load Preset CPU ("Marth").
+    CHECK(ltMain.options[1].enabled());
+    CHECK(!ltMain.options[2].enabled());
+    CHECK(ltMain.options[4].enabled());
+    CHECK(strcmp(static_cast<const char*>(ltMain.options[4].data), "Marth") == 0);
+
+    // Switching Mode to Offstage Spike via onChange resets ledgetechPreset to 0 (Falco) and swaps visible Preset row.
+    ext->ledgetechPreset = 2;
+    ext->ledgetechMode = extra::kLtModeOffstageSpike;
+    ltMain.options[0].onChange();
+    CHECK_EQ(0, static_cast<int>(ext->ledgetechPreset));
+    CHECK(!ltMain.options[1].enabled());
+    CHECK(ltMain.options[2].enabled());
+    CHECK(strcmp(static_cast<const char*>(ltMain.options[4].data), "Falco") == 0);
+
+    for (u8 r = 0; r < ltMain.count; r++)
+    {
+        const char* d = sc->optionDesc(extra::kBttPageMain, r, &ltMain.options[r]);
+        CHECK(d != NULL && d[0] != '\0');
+    }
+
+    CHECK(extra::curatedMenuUninstall());
+    sm->preset = 0;
     extra::menuDescDetach();
     main::setExtraHooks(NULL);
     storage::detach();

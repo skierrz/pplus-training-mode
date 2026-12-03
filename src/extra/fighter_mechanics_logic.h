@@ -279,9 +279,10 @@ namespace extra {
     // Builds the work-variable writes for one active fighter on this frame.
     // `mewtwoHoverActive` is LA-Bit[97] read from the fighter when ftKind == kFtMewtwo.
     // `lucasPreFirstAttack` is true when ftKind == kFtLucas and LA-Basic[53] == 0.
+    // `lucasOffenseOverride` != 0xFF overrides cfg.lucasOffenseUp for this fighter only.
     static inline void buildFighterPlan(int ftKind, int status, bool mewtwoHoverActive,
                                  const main::FighterMechanicsSettings& s, FighterPlan& plan,
-                                 bool lucasPreFirstAttack = false)
+                                 bool lucasPreFirstAttack = false, u8 lucasOffenseOverride = 0xFFu)
     {
         plan.clear();
         struct MechRule {
@@ -384,7 +385,8 @@ namespace extra {
         }
         else if (ftKind == kFtLucas)
         {
-            int off = clampChoice(s.lucasOffenseUp, main::kLucasOffenseCount);
+            u8 rawOff = (lucasOffenseOverride != 0xFFu) ? lucasOffenseOverride : s.lucasOffenseUp;
+            int off = clampChoice(rawOff, main::kLucasOffenseCount);
             if (off == main::kOffenseOff)
             {
                 plan.addFlag(kVarLucasOffenseFlag, false);
@@ -406,9 +408,10 @@ namespace extra {
                 plan.customTier = 0;
             }
             else if (off == main::kOffenseCharged
-                     && (status < game::kStatusAttackS4Start || status > game::kStatusAttackS4))
+                     && (status < game::kStatusAttackS4Start || status > game::kStatusAttackHi4))
             {
-                // FitLucas.pac 0x2df4c kills 0x1B0001 mid-smash; skip respawning until smash ends.
+                // FitLucas.pac kills 0x1B0001 mid-smash (S/D/U-Smash 0x2A..0x32);
+                // skip respawning until the smash finishes.
                 plan.customVisual = kVisLucasOffense;
                 plan.customTier = 1;
             }

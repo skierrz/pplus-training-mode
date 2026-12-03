@@ -291,6 +291,84 @@ namespace extra {
         kMultiHitMoveCount = 9
     };
 
+    enum SdiPreset {
+        kSdiPresetFoxUthrow = 0,     // Fox U-Throw -> U-Air
+        kSdiPresetLucasUsmash = 1,   // Lucas Offense Up U-Smash
+        kSdiPresetSquirtleUsmash = 2,// Squirtle U-Smash
+        kSdiPresetSonicUsmash = 3,   // Sonic U-Smash
+        kSdiPresetFoxDrillShine = 4, // Fox SHFFL Drill -> Shine
+        kSdiPresetCustom = 5,        // Custom (current CPU)
+        kSdiPresetCount = 6
+    };
+
+    enum SdiLucasSetup {
+        kSdiLucasDirect = 0,      // Direct / Techchase U-Smash
+        kSdiLucasDairConfirm = 1, // D-Air -> U-Smash Confirm
+        kSdiLucasSetupCount = 2
+    };
+
+    enum LedgetechMode {
+        kLtModeBelowLedge = 0,    // Below-Ledge Edgeguard
+        kLtModeOffstageSpike = 1, // Offstage Spike -> SDI-In Walltech
+        kLtModeCount = 2
+    };
+
+    enum LedgetechBelowPreset {
+        kLtBelowMarthFsmash = 0,
+        kLtBelowMarthDtilt = 1,
+        kLtBelowRoyFsmash = 2,
+        kLtBelowFalcoDsmash = 3,
+        kLtBelowCustom = 4,
+        kLtBelowCount = 5
+    };
+
+    enum LedgetechSpikePreset {
+        kLtSpikeFalcoDair = 0,
+        kLtSpikeDkDair = 1,
+        kLtSpikeGanonDair = 2,
+        kLtSpikeCustom = 3,
+        kLtSpikeCount = 4
+    };
+
+    enum LedgetechOutcome {
+        kLtOutNone = 0,
+        kLtOutWallTech = 1,
+        kLtOutWallJumpTech = 2,
+        kLtOutCeilTech = 3,
+        kLtOutWallBounce = 4,
+        kLtOutGroundTech = 5,
+        kLtOutNoTech = 6
+    };
+
+    enum SdiOutcome {
+        kSdiOutNone = 0,
+        kSdiOutEscaped = 1,
+        kSdiOutSurvived = 2,
+        kSdiOutHit2 = 3,
+        kSdiOutHitShine = 4,
+        kSdiOutKo = 5,
+        kSdiOutNoSdi = 6,
+        kSdiOutWhiffed = 7
+    };
+
+    enum ScenarioFailReason {
+        kFailNone = 0,
+        kFailSdiNoSdi = 1,
+        kFailSdiWeak = 2,
+        kFailSdiDir = 3,
+        kFailLtLockout = 4,
+        kFailLtEarly = 5,
+        kFailLtLate = 6,
+        kFailLtMissedWall = 7,
+        kFailLtNoWall = 8,
+        kFailLtNoPress = 9
+    };
+
+    struct SdiHitRecord {
+        u8 inputs;
+        u8 possible;
+    };
+
     // Counter action indices from src/main/cpu/actions.h.
     enum {
         kCounterGroundSpotdodge = cpu::kGroundSpotdodge,
@@ -346,6 +424,18 @@ namespace extra {
         u8 slideOffStart;     // SlideOffStart
         u8 edgeguardReset;    // EdgeguardReset
         s8 spacingOffset;     // live D-Pad Left/Right spacing nudge (-8..+12)
+        // Extended session-only Scenario options (mirrors ScenarioExtMenuState).
+        u8 leniency;          // 0 = Strict, 1 = Normal, 2 = Forgiving
+        u8 sdiPreset;         // SdiPreset
+        u8 sdiLucasSetup;     // SdiLucasSetup
+        u8 ledgetechMode;     // LedgetechMode
+        u8 ledgetechPreset;   // LedgetechBelowPreset / LedgetechSpikePreset
+        u8 slideOffPreset;    // 0 = Marth, 1 = Roy, 2 = Fox, 3 = Custom
+        u8 ccPreset;          // 0 = Fox, 1 = Marth, 2 = Sheik, 3 = Custom
+        u8 ccMove;            // 0 = Jab .. 4 = Random
+        u8 ccPercent;         // 0 = 0%, 1 = 15%, 2 = 30%, 3 = Current
+        u8 grabDiGoal;        // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
+        u8 grabMixup;         // 0 = Instant, 1 = Pummel, 2 = Hold
     };
 
     struct ScenarioSpawns {
@@ -387,7 +477,22 @@ namespace extra {
         int hmnShieldStun;
         float hmnX;
         float hmnY;
+        float hmnVx;
+        float hmnVy;
+        float hmnStickX;
+        float hmnStickY;
+        u32 hmnButtons;
+        u32 hmnTriggerButtons;
+        float sdiGroundDx;
+        float sdiGroundDy;
+        float sdiFloorDx;
+        float sdiFloorDy;
+        u8 sdiFlickX;
+        u8 sdiFlickY;
+        u8 sdiFlickNoResetX;
+        u8 sdiSampleValid;
         bool hmnAir;
+        bool hmnTouchWall;
         bool hmnOutOfPlay;
         bool hmnActionable;
         bool hmnEnteredPass; // true if status == 0x72 (Pass) or tracker saw 0x72 intra-frame
@@ -450,6 +555,7 @@ namespace extra {
         u16 snapshotCpuPercent;
         u8 snapshotLockCpuPercent;
         u8 snapshotComboCounter;
+        u8 snapshotMoveStaling;
         main::TechInvisSettings snapshotTechInvis;
 
         bool pendingReset;
@@ -490,6 +596,11 @@ namespace extra {
         u16 scenarioBest;
         bool scenarioRepArmed;
         bool scenarioRepCleared;
+        // Contextual repeat-mistake coaching tip tracker (persists across reps).
+        u8 lastFailReason;
+        u8 consecutiveSameFail;
+        u8 activeTipReason;
+        u16 tipTimer;
 
         // Previous-frame snapshots (preserved across cycle reset until havePrev is set).
         int prevHmnStatus;
@@ -500,15 +611,30 @@ namespace extra {
         int prevCpuStatus;
         bool prevCpuGuardDamage;
         bool sdiLatchedReset;
+        bool sdiNoContest;
 
         // Contiguous event telemetry block (cleared together by clearEventTelemetry).
         u32 sdiHitCount;
         u32 sdiHitlagFrames;
         float sdiDispX;
         float sdiDispY;
+        SdiHitRecord sdiHits[4];
+        u8 sdiHitRecCount;
+        u16 sdiTotalInputs;
+        u16 sdiTotalPossible;
+        u8 sdiOutcome;
+        u8 sdiUairHits;
+        bool sdiHitByShine;
+        bool sdiSawLaunchHit;
+        u8 sdiLaunchFrames;
         bool sdiEscaped;
         bool sawShieldDrop;
         bool sawWallTech;
+        u8 ltOutcome;
+        u8 ltFrameInWin;
+        u8 ltLockoutLeft;
+        s16 ltDeltaFrames;
+        bool ltTouchedWall;
         bool sawSlideOff;
         bool sawGrabEscape;
         u8 fhLastOutcome;
@@ -517,6 +643,24 @@ namespace extra {
 
         // Contiguous per-cycle tracker block (cleared together by clearCycleTrackers).
         bool havePrev;
+        bool idleGatePending;
+        u8 idleGateFrames;
+        float sdiPrevX;
+        float sdiPrevY;
+        bool prevInDamageHitlag;
+        bool sdiRepGraded;
+        u8 sdiWhiffFrames;
+        u16 ltTick;
+        u16 ltLastGuardTick;
+        u16 ltPrevGuardTick;
+        u16 ltHitStartTick;
+        u16 ltWallContactTick;
+        u16 ltLaunchTick;
+        u8 ltJumpWatch;
+        u8 ltRecoveryHold;
+        bool ltHitActive;
+        bool ltPrevGuardHeld;
+        bool ltRepGraded;
         u32 fhSeenHitCount;
         bool fhSyncReady;
         u16 techFrames;
@@ -557,6 +701,12 @@ namespace extra {
         u8 slideOffAttack;   // SlideOffAttack (0..3)
         u8 grabAction;       // GrabAction
         s8 spacingOffset;    // Live D-Pad Left/Right spacing offset (-8..+12)
+        u8 leniency;         // 0 = Strict, 1 = Normal, 2 = Forgiving
+        u8 sdiPreset;        // SdiPreset
+        u8 sdiLucasSetup;    // SdiLucasSetup
+        u8 ledgetechMode;    // LedgetechMode
+        u8 ledgetechPreset;  // LedgetechBelowPreset / LedgetechSpikePreset
+        bool idleGateActive; // true while rep reset waits for P1 neutral input
         bool hasPlatform;    // true if active scenario spawned on a platform
         u32 rng;             // Per-frame stirred RNG for delays & random picks
         int cpuFtKind;
@@ -572,6 +722,11 @@ namespace extra {
         float cpuLr;
         float hmnX;
         float hmnY;
+        float hmnVx;
+        float hmnVy;
+        float ledgeX;
+        float ledgeY;
+        float outward;
         bool hmnAir;
         int hmnHitstun;
         bool hmnOutOfPlay;
@@ -586,6 +741,7 @@ namespace extra {
         u8 lastMove;
         u8 delay;
         u8 resolvedThrow;
+        u8 flags; // bit 0: usedDj, bit 1: fastfell, bit 2: done
     };
 
     struct ScenarioCpuOutput {
@@ -606,6 +762,12 @@ namespace extra {
     u8 resolveTechEscapeCounter(u8 techEscape);
     u8 resolveTechTdi(u8 techTdi);
     float ledgetechCpuInwardOffset(u8 atk);
+    float ledgetechEffectiveInwardOffset(const ScenarioConfig& cfg);
+    u8 ledgetechPresetAttack(u8 mode, u8 preset, u8 customAtk);
+    u8 ledgetechMoveStartup(u8 mode, u8 preset, u8 customAtk);
+    u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg);
+    const char* scenarioCanonicalCpuName(u8 gmKind);
+    const char* scenarioRepeatTipText(u8 failReason);
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta);
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out);
@@ -618,6 +780,15 @@ namespace extra {
     {
         return timingMode == kLtTimeHoldActive && cpuHasActiveHitbox && !hmnHitOrGrabbed && !hmnOnLedge
                && !hmnOutOfPlay;
+    }
+
+    // True when Mode 1 Offstage Spike Hold Active should suspend CPU gravity
+    // while starting up or holding D-Air offstage.
+    inline bool shouldHoverLedgetechSpike(u8 mode, u8 timingMode, bool cpuAir, bool hmnHitOrGrabbed,
+                                          bool hmnOnLedge, bool hmnOutOfPlay)
+    {
+        return mode == kLtModeOffstageSpike && timingMode == kLtTimeHoldActive && cpuAir && !hmnHitOrGrabbed
+               && !hmnOnLedge && !hmnOutOfPlay;
     }
 
     // P+ 3.2.1 verified 44-fighter table mapping ftKind -> best multihit move.
@@ -663,6 +834,16 @@ namespace extra {
         cfg.autoReset = 1;
         cfg.side = side;
         cfg.multiHitMove = multiHitMove;
+        cfg.leniency = 1;
+        if (preset == kScenarioMultiHitSdi)
+        {
+            cfg.sdiPreset = kSdiPresetCustom;
+        }
+        else if (preset == kScenarioLedgetech)
+        {
+            cfg.ledgetechMode = kLtModeBelowLedge;
+            cfg.ledgetechPreset = kLtBelowCustom;
+        }
         cfg.shieldDropPlat = side == kScenarioSideLeft ? kSdPlatLeft : kSdPlatRight;
         cfg.shieldDropSpacing = kSdSpaceClose;
         cfg.shieldDropFacing = kSdFaceToward;
@@ -776,10 +957,11 @@ namespace extra {
             }
             if (st.resetCount > prevResets)
             {
-                if (st.scenarioRepArmed && !st.scenarioRepCleared)
+                if (st.scenarioRepArmed && !st.scenarioRepCleared && !st.sdiNoContest)
                 {
                     st.scenarioStreak = 0;
                 }
+                st.sdiNoContest = false;
                 if (st.activePreset == kScenarioLedgetech)
                 {
                     // Ledgetech gates completionCount on !sawWallTech; clear it on
@@ -803,6 +985,7 @@ namespace extra {
     static const u32 kScenarioPlateMuted = 0xC6D4E0FFu;
     static const u32 kScenarioPlateGreen = 0x4CE688FFu;
     static const u32 kScenarioPlateAmber = 0xFFB848FFu;
+    static const u32 kScenarioPlateRed = 0xFF6658FFu;
     static const u32 kScenarioPlateGold = 0xFFD300FFu;
 
     struct ScenarioHudRow {

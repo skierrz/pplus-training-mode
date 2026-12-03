@@ -214,7 +214,8 @@ namespace main {
         kScenarioStartFloatDjcDrill,
         kScenarioStopDrill,
         kScenarioResetScenarioSettings,
-        kScenarioResetDrillSettings
+        kScenarioResetDrillSettings,
+        kScenarioSwapCanonicalCpu
     };
 
     // What the match module asks of the Character RNG / Fighter Mechanics code.
@@ -392,6 +393,7 @@ namespace main {
     //   bit 3 (8u): 3D drill/target guides active
     //   bit 4 (16u): drill claims D-Pad Down
     //   bit 5 (32u): CPU fighter is parked in Solo Standby (hidden offstage)
+    //   bit 7 (128u): active scenario CPU script preempts Brain::next recovery/down
     u32 extraDrill(u32 phase, gfPadStatus* pads);
     inline bool extraCpuInStandby()
     {
