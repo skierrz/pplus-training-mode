@@ -9,6 +9,7 @@
 #include "extra/di_display.h"
 #include "extra/di_cstick_core.h"
 #include "extra/di_picker_core.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 
@@ -1102,8 +1103,13 @@ namespace extra {
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             Trail* tr = (p >= 0 && p < game::kMaxFighters) ? &s_net->trails[p] : NULL;
             fighter(refs[i], refs[i].fighter, false, tr);

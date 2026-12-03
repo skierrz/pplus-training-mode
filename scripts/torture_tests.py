@@ -1693,13 +1693,14 @@ def run_cat7(rel):
             raise TortureError("cat7d Retry did not increment retryCount")
         assert_clock_advances(emu, "cat7d-post-retry", 20)
 
-        # Trigger End-of-Set modal again -> press Start (Switch to Lab) -> verify clean live Lab!
+        # Trigger End-of-Set modal again -> START must NOT teleport into General Lab; exit via B -> CSS.
         SD.trigger_force_complete(emu, tmdh)
         emu.wait_for("cat7d modal open #2", lambda: SD.read_tmdh(emu, tmdh)["modalOpen"] == 1, 120, every=2)
         emu.press(0, ["START"], frames=4, after=15)
-        emu.wait_for("cat7d modal closed on Start->Lab", lambda: SD.read_tmdh(emu, tmdh)["modalOpen"] == 0, 120, every=2)
-        assert_clock_advances(emu, "cat7d-post-start-lab", 20)
-        nav.finish_training(emu)
+        if SD.read_tmdh(emu, tmdh)["modalOpen"] != 1:
+            raise TortureError("cat7d START unexpectedly dismissed drill end modal into General Lab")
+        emu.press(0, ["B"], frames=4, after=12)
+        emu.wait_for("cat7d modal #2 B -> CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 600, every=5)
         emu.advance(15)
 
         # Trigger End-of-Set modal WITH Frame Advance ON -> step with L -> press B (Return to CSS)

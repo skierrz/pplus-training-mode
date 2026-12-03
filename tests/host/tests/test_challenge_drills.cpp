@@ -1386,6 +1386,8 @@ TEST(combo_break_rush, moving_platform_clamp_and_same_frame_milestone_sfx)
     rushBreakTarget(st, 1); // x5 -> normal break (1) must not downgrade milestone chime (2)
     CHECK_EQ(5, static_cast<int>(st.multiplier));
     CHECK_EQ(2, static_cast<int>(st.hitEvent));
+    // Infinite / Free Practice must never overwrite Timed PB (Game Speed & FA are unlocked here).
+    CHECK_EQ(0u, st.bestScore);
 
     // Native target camera goal averages the 2 live targets (and returns false when none are live).
     float gx = 0.0f, gy = 0.0f;

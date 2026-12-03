@@ -166,6 +166,8 @@ namespace ui {
         const char* (*optionDesc)(u8 pageId, u8 row, const Option* o);
         // Optional callback to disarm custom utility confirmation labels on move/close.
         void (*clearCustomConfirm)();
+        // Optional post-reset hook invoked after Y: Reset Page completes.
+        void (*onPageReset)(u8 pageId);
         // Present target-scoped display choices (Input Viewer, Hitboxes, Heatmap,
         // Grab Boxes, Fighter Models, PSA Debugger, Frame Meter) as P1-only Off/On
         // without clobbering Home Lab's CPU bit.
@@ -174,6 +176,8 @@ namespace ui {
         bool hideBrawlTraining;
         // Suppress auto-appended Credits utility at the bottom of the left rail.
         bool hideCredits;
+        // Suppress global Reset Settings utility (Sidebar rail & Top Tabs Lab row).
+        bool hideResetSettings;
         // Edit/read Layer-1 global OSDs directly without per-drill delta masking.
         bool directGlobalOsds;
         // Suppress live D-Pad Down -> Frame Advance shortcut while active.

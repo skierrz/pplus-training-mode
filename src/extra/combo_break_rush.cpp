@@ -271,7 +271,7 @@ namespace extra {
 
         void saveBest(RushNet& net)
         {
-            if (net.sess == NULL || net.st.bestScore == 0u) return;
+            if (net.sess == NULL || net.st.mode == kRushFree || net.st.bestScore == 0u) return;
             u16 cap = net.st.bestScore > 65535u ? 65535u : static_cast<u16>(net.st.bestScore);
             u16 m = drills::recordPerCharBest(net.sess, kRushBestSlot, drills::liveHumanGmKind(), cap);
             if (static_cast<u32>(m) > net.st.bestScore) net.st.bestScore = static_cast<u32>(m);
@@ -764,13 +764,6 @@ namespace extra {
             releaseTargetTex(*s_net);
         }
         syncDebug(*s_net);
-    }
-
-    void comboBreakRushCycleMode()
-    {
-        if (s_net == NULL || s_net->st.mode == kRushOff) return;
-        comboBreakRushSetActive(rushNextMode(s_net->st.mode));
-        ui::menuSound(game::kSoundMove);
     }
 
     bool comboBreakRushActive()

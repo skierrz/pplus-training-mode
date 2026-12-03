@@ -299,6 +299,10 @@ namespace ui {
             {
                 return true;
             }
+            if (s_scope->hideResetSettings && o.onChange == lab::resetAllPressed)
+            {
+                return true;
+            }
         }
         return s_scope->hideOption != NULL && s_scope->hideOption(static_cast<u8>(pageId), o);
     }
@@ -322,7 +326,9 @@ namespace ui {
             for (int i = 0; i < p.count; i++)
             {
                 const Option& o = p.options[i];
-                if (respectScope && hiddenByScope(pg, o))
+                if (respectScope && s_scope != NULL
+                    && (hiddenByScope(pg, o)
+                        || ((o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled())))
                 {
                     continue;
                 }
@@ -714,6 +720,7 @@ namespace ui {
     {
         const bool labDef = isLabMenu(def);
         const bool hideTrain = labDef && s_scope != NULL && s_scope->hideBrawlTraining;
+        const bool hideReset = labDef && s_scope != NULL && s_scope->hideResetSettings;
         const bool showCredits = labDef && (s_scope == NULL || !s_scope->hideCredits)
                                  && main::extraCredits(main::kCreditsAvailable) != 0u;
         int n = 0;
@@ -726,6 +733,10 @@ namespace ui {
         {
             const MenuAction& a = def.utilities[i];
             if (labDef && a.onSelect == lab::openTrainingMenu && hideTrain)
+            {
+                continue;
+            }
+            if (labDef && a.onSelect == lab::resetAllPressed && hideReset)
             {
                 continue;
             }
@@ -1025,6 +1036,7 @@ namespace ui {
             {
                 lab::frameAdvanceChanged();
                 main::extraStageOptionsChanged();
+                main::extraCharacterRng();
             }
             else if (act == 7 || act == 8)
             {
@@ -1069,6 +1081,10 @@ namespace ui {
             {
                 main::settings().cpuTables.customDiX = 100;
                 main::settings().cpuTables.customDiY = 0;
+            }
+            if (s_scope != NULL && s_scope->onPageReset != NULL)
+            {
+                s_scope->onPageReset(targetPg);
             }
             return game::kSoundConfirm;
         }

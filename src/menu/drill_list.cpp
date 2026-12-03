@@ -219,7 +219,7 @@ namespace list {
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
-                "Any Fighter", "Target Chains", "L + D-Pad Up: Free / 30s / 60s")
+                "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart")
 #if TM_STAGE4C
         , TM_LROW(SnakeRecovery, "Snake C4 Recovery", kRowSkillDrill, drills::kDrillSnakeRecovery,
                   "Practice Snake's infinite Cypher",

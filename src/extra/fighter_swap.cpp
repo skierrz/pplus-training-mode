@@ -18,6 +18,7 @@
 #include "extra/drill_core_engines.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/fighter_swap_core.h"
 #include "extra/frame_data.h"
@@ -702,7 +703,7 @@ namespace extra {
 
         for (int side = 0; side < 2; side++)
         {
-            if (side == 1 && comboBreakRushActive())
+            if (side == 1 && drillPracticeCpuInStandby())
             {
                 continue;
             }

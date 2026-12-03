@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "extra/drill_frame_snapshot.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/wolf_flash_core.h"
@@ -75,11 +76,12 @@ namespace extra {
         {
             bool found = false;
             float bestD2 = 1.0e12f;
+            const bool cpuStandby = drillPracticeCpuInStandby();
             for (int i = 0; i < game::kMaxTracked; i++)
             {
                 const ExtraSlotSnap& o = snap.slots[i];
                 if (!o.valid || !o.hasBody || o.outOfPlay != 0 || o.tracked->partner
-                    || o.tracked->playerNo == selfPlayerNo)
+                    || (cpuStandby && o.tracked->cpu) || o.tracked->playerNo == selfPlayerNo)
                 {
                     continue;
                 }
@@ -255,10 +257,11 @@ namespace extra {
         s_prevFrame = f;
 
         u8 wolves = 0;
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
-            if (!ss.valid || ss.tracked->partner || ss.ftKind != kWolfFtKind)
+            if (!ss.valid || ss.tracked->partner || (cpuStandby && ss.tracked->cpu) || ss.ftKind != kWolfFtKind)
             {
                 continue;
             }
@@ -335,10 +338,12 @@ namespace extra {
         }
 
         bool begun = false;
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
-            if (!ss.valid || !ss.hasBody || ss.outOfPlay != 0 || ss.tracked->partner || ss.ftKind != kWolfFtKind)
+            if (!ss.valid || !ss.hasBody || ss.outOfPlay != 0 || ss.tracked->partner
+                || (cpuStandby && ss.tracked->cpu) || ss.ftKind != kWolfFtKind)
             {
                 continue;
             }

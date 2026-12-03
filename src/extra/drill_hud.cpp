@@ -13,6 +13,7 @@
 #if TM_STAGE4C
 #include "extra/challenge_backends.h"
 #endif
+#include "extra/btt_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_break_rush_core.h"
 #include "extra/drill_core_engines.h"
@@ -33,6 +34,7 @@
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/lab.h"
+#include "main/savestate/savestate.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
@@ -78,7 +80,7 @@ namespace extra {
             ui::style::kTypeHeading / ui::style::kDisplayCapHeight,
             ui::style::kTypeHero / ui::style::kDisplayCapHeight
         };
-        const char kPromptLabels[] = "Retry\0Lab\0Return to CSS";
+        const char kPromptLabels[] = "Retry\0Mode Select";
 
         // Single consolidated runtime block avoids per-static PowerPC -sdata 0 address loads.
         // Motion state (ptrVisual, hitFlashTimer, modalAnim, modalNewBestPop, prevMotionDrill)
@@ -937,15 +939,13 @@ namespace extra {
             float footTop = inBot - kFibBandH - kFibHair;
             u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
             bool sideways = (ct == gfPadType::WIIMOTE);
-            const char* glyphs[3] = {
+            const char* glyphs[2] = {
                 sideways ? "2" : "A",
-                ct == gfPadType::GCC ? "START" : "+",
                 sideways ? "1" : "B"
             };
-            static const gfx::Rgba kBadgeCols[3][3] = {
-                {kLabBtnATop,     kLabBtnABot,     kLabActiveTabText},
-                {kLabBtnLightTop, kLabBtnLightBot, kLabBtnDarkText},
-                {kLabBtnBTop,     kLabBtnBBot,     kLabWhiteText}
+            static const gfx::Rgba kBadgeCols[2][3] = {
+                {kLabBtnATop, kLabBtnABot, kLabActiveTabText},
+                {kLabBtnBTop, kLabBtnBBot, kLabWhiteText}
             };
             float footMid = footTop + kFibHair + kFibBandH * 0.5f;
             float bh = 17.0f;
@@ -953,25 +953,22 @@ namespace extra {
             float gCapY = footMid - kTypeMicro * 0.5f;
             float lScale = scaleForCap(kTypeBody);
             float lCapY = footMid - kTypeBody * 0.5f;
-            float itemGap = 20.0f * xs;
-            float badgeW[3];
-            float itemW[3];
+            float itemGap = 24.0f * xs;
+            float badgeW[2];
+            float itemW[2];
             float totalW = 0.0f;
-            for (int p = 0; p < 3; p++)
+            for (int p = 0; p < 2; p++)
             {
-                bool round = (p != 1 || ct != gfPadType::GCC);
-                float gw = gfx::textWidth(glyphs[p], gScale);
-                float bw = round ? bh * xs : (gw + 10.0f * xs);
-                if (bw < bh * xs) bw = bh * xs;
+                float bw = bh * xs;
                 badgeW[p] = bw;
                 float lw = gfx::textWidth(drillNthStr(kPromptLabels, p), lScale);
                 itemW[p] = bw + kFibTight * xs + lw;
                 totalW += itemW[p];
             }
-            totalW += 2.0f * itemGap;
+            totalW += itemGap;
             float footStartX = 320.0f - totalW * 0.5f;
             float px = footStartX;
-            for (int p = 0; p < 3; p++)
+            for (int p = 0; p < 2; p++)
             {
                 drawGlossyPillBadge(px, footMid - bh * 0.5f, badgeW[p], bh, scaleAlpha(kBadgeCols[p][0], alpha),
                                     scaleAlpha(kBadgeCols[p][1], alpha));
@@ -1038,7 +1035,7 @@ namespace extra {
             }
 
             px = footStartX;
-            for (int p = 0; p < 3; p++)
+            for (int p = 0; p < 2; p++)
             {
                 float bw = badgeW[p];
                 float gw = gfx::textWidth(glyphs[p], gScale);
@@ -1060,6 +1057,8 @@ namespace extra {
             pm->mode = s_rt.st.mode < 3u ? s_rt.st.mode : 0u;
             if (id)
             {
+                curatedGuardSet(true, true, true);
+                savestate::setModeBlocked(true);
                 s_rt.shortcutHintTimer = kShortcutHintFrames;
                 if (s_rt.sess != NULL)
                 {
@@ -1124,8 +1123,14 @@ namespace extra {
             return;
         }
         Runtime& s_rt = *s_rtPtr;
+        bool wasActive = isValidSkillDrill(s_rt.st.activeDrill);
         unpauseIfNeeded(s_rt);
         s_rt.st.modalOpen = 0;
+        if (wasActive && !bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
+        {
+            curatedGuardSet(false, false, false);
+            savestate::setModeBlocked(false);
+        }
         syncDebug();
         freeNetPtr(s_rtPtr);
     }
@@ -1375,10 +1380,7 @@ namespace extra {
                 }
                 if (st.modalOpen && !s_rt.waitRelease && !act && pr)
                 {
-                    act = (pr & game::kPadA) ? 1
-                          : (pr & (game::kPadStart | game::kPadClassicPlus)) ? 2
-                          : (pr & game::kPadB) ? 3
-                                               : 0;
+                    act = (pr & game::kPadA) ? 1 : (pr & game::kPadB) ? 2 : 0;
                     if (act)
                     {
                         s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
@@ -1440,27 +1442,13 @@ namespace extra {
                     {
                         st.modalOpen = 0;
                         resetMotionState(s_rt, true);
-                        if (act == 2)
+                        if (s_rt.sess)
                         {
-                            st.activeDrill = drills::kDrillNone;
-                            ui::pages::practiceMenuState()->activeDrill = drills::kDrillNone;
-                            drillPracticeSetActiveDrill(drills::kDrillNone);
-                            if (s_rt.sess)
-                            {
-                                s_rt.sess->drill = drills::kDrillNone;
-                                s_rt.sess->drillRan = 0;
-                            }
+                            s_rt.sess->drillRan = 1;
                         }
-                        else
-                        {
-                            if (s_rt.sess)
-                            {
-                                s_rt.sess->drillRan = 1;
-                            }
-                            lab::exitMatch();
-                        }
+                        lab::exitMatch();
                     }
-                    ui::menuSound(act == 3 ? game::kSoundBack : game::kSoundConfirm);
+                    ui::menuSound(act == 2 ? game::kSoundBack : game::kSoundConfirm);
                 }
                 syncDebug();
             }
@@ -1618,6 +1606,11 @@ namespace extra {
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         pm->activeDrill = static_cast<u8>(drills::kDrillNone);
         pm->mode = static_cast<u8>(kDrillModeFree);
+        if (!bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
+        {
+            curatedGuardSet(false, false, false);
+            savestate::setModeBlocked(false);
+        }
         syncDebug();
     }
 

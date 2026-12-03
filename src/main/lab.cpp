@@ -376,7 +376,8 @@ namespace lab {
     static bool comboShortcutActive()
     {
         const main::ComboTrainerSettings& ct = settings().comboTrainer;
-        return main::extraLoaded() && ct.enabled != 0 && ct.recoveryTrainer == 0 && !main::extraCpuInStandby();
+        return main::extraLoaded() && ct.enabled != 0 && ct.recoveryTrainer == 0 && !main::extraCpuInStandby()
+               && ui::pages::practiceMenuState()->activeDrill == 0;
     }
 
     static bool comboLHeld(const game::MatchState& m)
@@ -458,7 +459,8 @@ namespace lab {
     bool olimarDpadActive(const game::MatchState& m)
     {
         u8 mode = extra::olimarDpadMode(settings().fighterMechanics);
-        if (mode == main::kOlimarDpadOff || !m.running || !m.training || m.paused || comboLHeld(m))
+        if (mode == main::kOlimarDpadOff || !m.running || !m.training || m.paused || comboLHeld(m)
+            || activeScenarioPreset() != ui::pages::kPresetOff || ui::pages::practiceMenuState()->activeDrill != 0)
         {
             return false;
         }
@@ -1640,7 +1642,7 @@ namespace lab {
 
     void openTrainingMenu()
     {
-        if (s_net == NULL)
+        if (s_net == NULL || (ui::menuScope() != NULL && ui::menuScope()->hideBrawlTraining))
         {
             return;
         }

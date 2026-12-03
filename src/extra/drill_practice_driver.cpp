@@ -472,6 +472,14 @@ namespace extra {
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             resetSubsystems(clean == kPracticeDrillNone);
         }
+        if (shouldSoloCpuStandby(s_net->activeDrill, s_net->cfg, s_net->externalStandby != 0u))
+        {
+            s_net->flags |= kFlagStandby;
+        }
+        else
+        {
+            s_net->flags &= ~kFlagStandby;
+        }
         syncPracticeMenuFromCfg(*s_net, true);
     }
 

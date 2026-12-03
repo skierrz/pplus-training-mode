@@ -20,6 +20,7 @@
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
+#include "extra/btt_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
 #include "extra/drill_core_engines.h"
@@ -44,6 +45,7 @@
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/lab.h"
+#include "main/savestate/savestate.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
@@ -133,6 +135,7 @@ namespace extra {
         bool ledgetechWallWarned;
         bool pendingRevivalExit;
         bool hmnPendingDownWait;
+        bool fromBootMenu;
         u8 techFlashFrames;
         s8 spacingOffset;
         u8 prevHintPreset;
@@ -331,6 +334,25 @@ namespace extra {
         s_resumeFromPause = false;
     }
 
+    static void syncScenarioGuards(const ScenarioNet* net, u8 preset)
+    {
+        if (bttMenuInstalled() || drillHudActiveId() != 0)
+        {
+            return;
+        }
+        if (preset == kScenarioOff)
+        {
+            curatedGuardSet(false, false, false);
+            savestate::setModeBlocked(false);
+            return;
+        }
+        savestate::setModeBlocked(preset != kScenarioComboLab);
+        if (net != NULL && net->fromBootMenu)
+        {
+            curatedGuardSet(true, true, true);
+        }
+    }
+
     void scenarioPresetsAttach()
     {
         freeNetPtr(s_net);
@@ -355,6 +377,7 @@ namespace extra {
             {
                 sess->pendingScenario = 0;
                 armedPreset = p;
+                net->fromBootMenu = true;
                 ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
                 sm->preset = p;
                 if (p == kScenarioShieldPressure)
@@ -365,6 +388,7 @@ namespace extra {
                 TM_LOG("scenarios: armed preset %u from menu session\n", p);
             }
         }
+        syncScenarioGuards(net, armedPreset);
         scenarioLoadPerCharBests(net->state, armedPreset, sess, drills::liveHumanGmKind());
         syncDebugBlock(NULL, NULL);
 #if TM_TEST_TELEMETRY
@@ -667,6 +691,8 @@ namespace extra {
             applyBothPercents(wasActive || s.general.playerPercent != prevHmn,
                               wasActive || s.cpu.percent != prevCpu);
             s_net->state.activePreset = kScenarioOff;
+            s_net->fromBootMenu = false;
+            syncScenarioGuards(s_net, kScenarioOff);
             freeNetPtr(s_net);
         }
         resetPlacedGlobals();
@@ -1038,6 +1064,11 @@ namespace extra {
                 }
             }
             applyConfigAndPercents(s_state, NULL);
+            if (s_state.activePreset == kScenarioOff)
+            {
+                net->fromBootMenu = false;
+            }
+            syncScenarioGuards(net, s_state.activePreset);
             net->pendingRevivalExit = (s_state.activePreset == kScenarioOff && wasRevival);
             break;
         case main::kScenarioResetNow:
@@ -1058,6 +1089,8 @@ namespace extra {
             resetComboCounterHud();
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
+            net->fromBootMenu = false;
+            syncScenarioGuards(net, kScenarioOff);
             break;
         case main::kScenarioCyclePlatform:
             cycleShieldDropPlatform(net);
@@ -1435,6 +1468,11 @@ namespace extra {
         {
             bool spawned = s_state.resetCount > prevResets;
             resetComboCounterHud();
+            if (s_state.activePreset == kScenarioOff)
+            {
+                net->fromBootMenu = false;
+            }
+            syncScenarioGuards(net, s_state.activePreset);
             scenarioLoadPerCharBests(s_state, s_state.activePreset, sess, gmKind);
             s_state.scenarioRepArmed = spawned;
         }
