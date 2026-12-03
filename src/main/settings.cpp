@@ -146,10 +146,13 @@ namespace main {
             TM_CLAMP(stageOptions.fodLeft, 0, kFodHeightCount - 1),
             TM_CLAMP(stageOptions.fodRight, 0, kFodHeightCount - 1),
             TM_CLAMP(stageOptions.wolfFlashGuide, 0, kWolfFlashCount - 1),
+            TM_CLAMP(stageOptions.ledgeGrabBox, 0, 3),
             TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
             TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
             TM_CLAMP(osd.techSparkle, 0, kTechSparkleCount - 1),
             TM_CLAMP(osdPresets.techSparkleStyle, 0, kSparkleStyleCount - 1),
+            TM_CLAMP(osdPresets.rarOsd, 0, 1),
+            TM_CLAMP(osdPresets.bReverseOsd, 0, 1),
             TM_CLAMP(osd.colorblindMode, 0, kColorblindCount - 1),
             TM_CLAMP(osd.suggestedOsds, 0, 1),
             TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),
@@ -182,12 +185,12 @@ namespace main {
         s.comboTrainer.enabledMeters &= kMeterAll;
         for (int i = 0; i < kOsdCustomSlotCount; i++)
         {
-            s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0xFFFFFu);
+            s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0x3FFFFFu);
         }
         for (int i = 0; i < kDrillOsdSlotCount; i++)
         {
-            s.drillOsds.slots[i].addedMask &= 0xFFFFFu;
-            s.drillOsds.slots[i].mutedMask &= 0xFFFFFu;
+            s.drillOsds.slots[i].addedMask &= 0x3FFFFFu;
+            s.drillOsds.slots[i].mutedMask &= 0x3FFFFFu;
             s.drillOsds.slots[i].addedMask &= ~s.drillOsds.slots[i].mutedMask;
         }
         s.controls.startOpensMenu = kDefaultStartOpensMenu;

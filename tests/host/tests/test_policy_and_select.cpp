@@ -435,51 +435,12 @@ TEST(select_rules, hover_float_is_solo_with_6_filtered_p1_icons_including_ganond
     CHECK(drills::kindOfIcon(r->player[0]) >= 0);
 }
 
-TEST(select_rules, cancel_sprint_is_solo_with_7_filtered_p1_icons)
+TEST(select_rules, shelved_drill_rules_return_null)
 {
-    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillCancelSprint);
-    REQUIRE(r != NULL);
-    CHECK_EQ(static_cast<int>(drills::kDrillCancelSprint), static_cast<int>(r->drill));
-    CHECK_EQ(1, static_cast<int>(r->solo));
-    CHECK(!drills::anyIcon(r->player));
-    CHECK(drills::anyIcon(r->cpu));
-    CHECK_EQ(static_cast<int>(drills::kIconEnd), drills::onlyIcon(r->player));
-    CHECK_EQ(7, countIcons(r->player));
-    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(r->player[7]));
-    CHECK_EQ(static_cast<int>(drills::kIconFox), static_cast<int>(r->player[0]));
-
-    CHECK(drills::setHas(r->player, drills::kIconFox));
-    CHECK(drills::setHas(r->player, drills::kIconFalco));
-    CHECK(drills::setHas(r->player, drills::kIconWolf));
-    CHECK(drills::setHas(r->player, drills::kIconNess));
-    CHECK(drills::setHas(r->player, drills::kIconLucas));
-    CHECK(drills::setHas(r->player, drills::kIconLucario));
-    CHECK(drills::setHas(r->player, drills::kIconMewtwo));
-
-    CHECK(!drills::setHas(r->player, drills::kIconPeach));
-    CHECK(!drills::setHas(r->player, drills::kIconYoshi));
-    CHECK(!drills::setHas(r->player, drills::kIconSnake));
-    CHECK(!drills::setHas(r->player, 0x00));
-    CHECK(!drills::setHas(r->player, 0x28));
-    CHECK(!drills::setHas(r->player, 0x29));
-    CHECK(drills::kindOfIcon(r->player[0]) >= 0);
-}
-
-TEST(select_rules, snake_recovery_is_solo_and_single_icon_locked_to_snake)
-{
-    const drills::SelectRule* r = drills::selectRuleOf(drills::kDrillSnakeRecovery);
-    REQUIRE(r != NULL);
-    CHECK_EQ(static_cast<int>(drills::kDrillSnakeRecovery), static_cast<int>(r->drill));
-    CHECK_EQ(1, static_cast<int>(r->solo));
-    CHECK(!drills::anyIcon(r->player));
-    CHECK(drills::anyIcon(r->cpu));
-    CHECK_EQ(1, countIcons(r->player));
-    CHECK_EQ(static_cast<int>(drills::kIconSnake), drills::onlyIcon(r->player));
-    CHECK(drills::setHas(r->player, drills::kIconSnake));
-    CHECK(!drills::setHas(r->player, drills::kIconFox));
-    CHECK(!drills::setHas(r->player, drills::kIconMewtwo));
-    CHECK(!drills::setHas(r->player, 0x29));
-    CHECK_EQ(42, drills::kindOfIcon(drills::onlyIcon(r->player)));
+    CHECK(drills::selectRuleOf(drills::kDrillCancelSprint) == NULL);
+    CHECK(drills::selectRuleOf(drills::kDrillSnakeRecovery) == NULL);
+    CHECK(drills::selectRuleOf(drills::kDrillFlowCourse) == NULL);
+    CHECK(drills::selectRuleOf(drills::kDrillRecoverySweetspot) == NULL);
 }
 
 TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
@@ -487,8 +448,6 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     static const int kSoloAny[] = {
         drills::kDrillLedgedash,
         drills::kDrillWavedash,
-        drills::kDrillFlowCourse,
-        drills::kDrillRecoverySweetspot,
         drills::kDrillComboBreakRush
     };
     for (u32 i = 0; i < sizeof(kSoloAny) / sizeof(kSoloAny[0]); i++)

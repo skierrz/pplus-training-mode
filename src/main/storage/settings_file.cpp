@@ -205,7 +205,7 @@ namespace storage {
     {
         u32 mask = 0u;
         u8 silentGrown = 0;
-        bool quickOnly = head->areaCount >= 1 && head->areaCount <= 4 && stats.copied == head->areaCount;
+        bool quickOnly = head->areaCount >= 1 && head->areaCount <= 5 && stats.copied == head->areaCount;
         for (u16 i = 0; i < head->areaCount; i++)
         {
             const AreaEntry& e = entries[i];
@@ -217,14 +217,19 @@ namespace storage {
                     || (id == kAreaOsd
                         && (e.used == offsetof(main::OsdSettings, colorblindMode)
                             || e.used == offsetof(main::OsdSettings, suggestedOsds)))
-                    || (id == kAreaOsdPresets && e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle))
-                    || (id == kAreaStageOptions && e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)))
+                    || (id == kAreaOsdPresets
+                        && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
+                            || e.used == offsetof(main::OsdPresetsSettings, rarOsd)))
+                    || (id == kAreaStageOptions
+                        && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
+                            || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox))))
                 {
                     silentGrown++;
                 }
             }
             mask |= bit;
-            if (id != kAreaGeneral && id != kAreaDisplay && id != kAreaOsd && id != kAreaCpu)
+            if (id != kAreaGeneral && id != kAreaDisplay && id != kAreaOsd && id != kAreaCpu
+                && id != kAreaOsdPresets)
             {
                 quickOnly = false;
             }
@@ -236,8 +241,9 @@ namespace storage {
         if (quickOnly)
         {
             const u32 kBase3 = areaBit(kAreaGeneral) | areaBit(kAreaDisplay) | areaBit(kAreaOsd);
-            bool quickOk = (mask & areaBit(kAreaCpu)) != 0u
-                               ? (head->areaCount == 4 && mask == (kBase3 | areaBit(kAreaCpu)))
+            const u32 kOpt = areaBit(kAreaCpu) | areaBit(kAreaOsdPresets);
+            bool quickOk = (mask & kOpt) != 0u
+                               ? ((mask & kBase3) == kBase3 && (mask & ~(kBase3 | kOpt)) == 0u)
                                : ((mask & areaBit(kAreaOsd)) != 0u);
             if (quickOk)
             {

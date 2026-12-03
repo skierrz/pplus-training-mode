@@ -56,7 +56,7 @@ namespace osdQuick {
     TM_STATIC_ASSERT(kGeneralUsed == 16, tm_osd_quick_general_used_bytes);
     TM_STATIC_ASSERT(kDisplayUsed == sizeof(main::DisplaySettings), tm_osd_quick_display_used_bytes);
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
-    TM_STATIC_ASSERT(kOsdPresetsUsed == 13, tm_osd_quick_presets_used_bytes);
+    TM_STATIC_ASSERT(kOsdPresetsUsed == 15, tm_osd_quick_presets_used_bytes);
 
     enum LabelGroup {
         kLblNone = 0,
@@ -108,7 +108,7 @@ namespace osdQuick {
 #endif
 
     enum RowKind { kKindChoice = 0, kKindInt = 1, kKindToggle = 2, kKindSub = 3, kKindAction = 4 };
-    enum DataSrc { kSrcOsd = 0, kSrcDisplay = 1, kSrcGeneral = 2, kSrcTechOsd = 3, kSrcNone = 4 };
+    enum DataSrc { kSrcOsd = 0, kSrcDisplay = 1, kSrcGeneral = 2, kSrcTechOsd = 3, kSrcNone = 4, kSrcExtraOsd = 5 };
     enum QuickView { kViewMain = 0, kViewAllOsds = 1, kViewResetData = 2, kViewCount = 3 };
 
 #ifdef __MWERKS__
@@ -172,9 +172,11 @@ namespace osdQuick {
         TM_QROW("SDI Inputs",          kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
         TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
         TM_QROW("Combo Counter",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
-        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
-        TM_QROW("Item Throw",          kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
-        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
+        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,      TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
+        TM_QROW("Item Throw",          kKindToggle, kSrcOsd,      TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
+        TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                              0, 1,              kLblNone, NULL),
+        TM_QROW("B-Reverse / Wavebounce", kKindToggle, kSrcExtraOsd, 1,                           0, 1,              kLblNone, NULL),
+        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,      TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
     };
 
 #ifndef __MWERKS__
@@ -187,7 +189,7 @@ namespace osdQuick {
         "Floating timing bar above fighters.",
         "Visual flash on Frame-1 Wavedash or Short Hop.",
         "Auto-show relevant OSDs in drills without changing Lab OSDs.",
-        "Open all 20 individual OSDs, Max OSDs, and Tolerance.",
+        "Open all 22 individual OSDs, Max OSDs, and Tolerance.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely."
     };
 #endif
@@ -527,6 +529,9 @@ namespace osdQuick {
                                     u32 outCap, u32 nextSeq, u32& outSize)
     {
         bool hasCpuArea = false;
+        bool hasPresetsArea = false;
+        main::OsdPresetsSettings presetsDef;
+        memset(&presetsDef, 0, sizeof(presetsDef));
         u32 tableOff = sizeof(FileHeader) + sizeof(SettingsHead);
         if (inFile != NULL && inSize >= tableOff)
         {
@@ -539,24 +544,50 @@ namespace osdQuick {
                     if (inEntries[i].id == storage::kAreaCpu && inEntries[i].generation == kCpuAreaGen)
                     {
                         hasCpuArea = true;
-                        break;
+                    }
+                    else if (inEntries[i].id == storage::kAreaOsdPresets && inEntries[i].generation == kAreaGen)
+                    {
+                        hasPresetsArea = true;
+                        u32 n = inEntries[i].used < sizeof(presetsDef) ? inEntries[i].used : sizeof(presetsDef);
+                        memcpy(&presetsDef, inFile + inEntries[i].offset, n);
                     }
                 }
             }
         }
         main::CpuSettings cpuDef;
-        AreaPatchSpec patches[4] = {
-            {storage::kAreaGeneral, kAreaGen, kGeneralUsed, &data.general},
-            {storage::kAreaDisplay, kAreaGen, kDisplayUsed, &data.display},
-            {storage::kAreaOsd, kAreaGen, kOsdUsed, &data.osd},
-            {storage::kAreaCpu, kCpuAreaGen, static_cast<u16>(sizeof(main::CpuSettings)), &cpuDef}
-        };
+        AreaPatchSpec patches[5];
+        patches[0].id = storage::kAreaGeneral;
+        patches[0].generation = kAreaGen;
+        patches[0].used = kGeneralUsed;
+        patches[0].data = &data.general;
+        patches[1].id = storage::kAreaDisplay;
+        patches[1].generation = kAreaGen;
+        patches[1].used = kDisplayUsed;
+        patches[1].data = &data.display;
+        patches[2].id = storage::kAreaOsd;
+        patches[2].generation = kAreaGen;
+        patches[2].used = kOsdUsed;
+        patches[2].data = &data.osd;
         int patchCount = 3;
         if (!hasCpuArea && data.techTrackerOsd != 0)
         {
             defaultCpuSettings(cpuDef);
             cpuDef.options.techTrackerOsd = 1;
-            patchCount = 4;
+            patches[patchCount].id = storage::kAreaCpu;
+            patches[patchCount].generation = kCpuAreaGen;
+            patches[patchCount].used = static_cast<u16>(sizeof(main::CpuSettings));
+            patches[patchCount].data = &cpuDef;
+            patchCount++;
+        }
+        if (hasPresetsArea || data.rarOsd != 0 || data.bReverseOsd != 0)
+        {
+            presetsDef.rarOsd = data.rarOsd != 0 ? 1 : 0;
+            presetsDef.bReverseOsd = data.bReverseOsd != 0 ? 1 : 0;
+            patches[patchCount].id = storage::kAreaOsdPresets;
+            patches[patchCount].generation = kAreaGen;
+            patches[patchCount].used = kOsdPresetsUsed;
+            patches[patchCount].data = &presetsDef;
+            patchCount++;
         }
         return patchAreasInFile(inFile, inSize, patches, patchCount, data.techTrackerOsd, outFile, outCap, nextSeq,
                                 outSize);
@@ -640,7 +671,7 @@ namespace osdQuick {
             {
                 return;
             }
-            mask = saved & 0xFFFFFu;
+            mask = saved & 0x3FFFFFu;
         }
         else
         {
@@ -652,6 +683,8 @@ namespace osdQuick {
             raw[kPresetOffsets[i]] = static_cast<u8>((mask >> i) & 1u);
         }
         s_data.techTrackerOsd = static_cast<s8>((mask >> 19) & 1u);
+        s_data.rarOsd = static_cast<u8>((mask >> 20) & 1u);
+        s_data.bReverseOsd = static_cast<u8>((mask >> 21) & 1u);
     }
 
 #pragma dont_inline on
@@ -804,12 +837,16 @@ namespace osdQuick {
             memcpy(&s_osdPresets, &live->osdPresets, sizeof(s_osdPresets));
             s_data.techTrackerOsd = live->cpu.options.techTrackerOsd != 0 ? 1 : 0;
         }
+        s_data.rarOsd = s_osdPresets.rarOsd != 0 ? 1 : 0;
+        s_data.bReverseOsd = s_osdPresets.bReverseOsd != 0 ? 1 : 0;
         clampRows(kMainRows, kMainCount);
         clampRows(kSubRows, kSubCount);
     }
 
     static void pushLive()
     {
+        s_osdPresets.rarOsd = s_data.rarOsd != 0 ? 1 : 0;
+        s_osdPresets.bReverseOsd = s_data.bReverseOsd != 0 ? 1 : 0;
         Settings* live = liveSettings();
         if (live != NULL)
         {
@@ -817,6 +854,8 @@ namespace osdQuick {
             memcpy(&live->display, &s_data.display, sizeof(live->display));
             memcpy(&live->osd, &s_data.osd, sizeof(live->osd));
             live->cpu.options.techTrackerOsd = s_data.techTrackerOsd ? 1 : 0;
+            live->osdPresets.rarOsd = s_osdPresets.rarOsd;
+            live->osdPresets.bReverseOsd = s_osdPresets.bReverseOsd;
         }
     }
 
@@ -903,6 +942,7 @@ namespace osdQuick {
         case kSrcDisplay: return reinterpret_cast<u8*>(&s_data.display) + r.offset;
         case kSrcGeneral: return reinterpret_cast<u8*>(&s_data.general) + r.offset;
         case kSrcTechOsd: return reinterpret_cast<u8*>(&s_data.techTrackerOsd);
+        case kSrcExtraOsd: return r.offset == 0 ? &s_data.rarOsd : &s_data.bReverseOsd;
         default: return NULL;
         }
     }
@@ -928,7 +968,7 @@ namespace osdQuick {
 
     static int activeIndividualOsdCount()
     {
-        int n = s_data.techTrackerOsd ? 1 : 0;
+        int n = (s_data.techTrackerOsd ? 1 : 0) + (s_data.rarOsd ? 1 : 0) + (s_data.bReverseOsd ? 1 : 0);
         const u8* raw = reinterpret_cast<const u8*>(&s_data.osd);
         for (int i = 0; i < 19; i++)
         {
@@ -1016,6 +1056,10 @@ namespace osdQuick {
                     if (r.source == kSrcTechOsd)
                     {
                         bit = 1u << 19;
+                    }
+                    else if (r.source == kSrcExtraOsd)
+                    {
+                        bit = r.offset == 0 ? (1u << 20) : (1u << 21);
                     }
                     else if (r.source == kSrcOsd)
                     {

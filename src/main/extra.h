@@ -211,7 +211,6 @@ namespace main {
         kScenarioSpacingCloser,
         kScenarioSpacingFarther,
         kScenarioPracticeChanged,
-        kScenarioStartSnakeDrill,
         kScenarioStartFloatDjcDrill,
         kScenarioStopDrill,
         kScenarioResetScenarioSettings,
@@ -242,7 +241,6 @@ namespace main {
         kRngOlimar,
         kRngWolf,
         kRngOlimarP1,
-        kRngSnakeP1,
         kRngFloatDjcP1
     };
 
@@ -292,7 +290,6 @@ namespace main {
     bool extraOlimarRows();
     bool extraWolfRows();
     bool extraOlimarP1();
-    bool extraSnakeP1();
     bool extraFloatDjcP1();
     void extraOlimarAction(u32 action, u32 dpadHeld, u32 dpadPressed);
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap);

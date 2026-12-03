@@ -89,6 +89,7 @@ namespace extra {
         float lr0;
         float vx0;
         float lr1;
+        float lr4;
         float lr5;
         float vx5;
         u8 lastEarlyOppositeSpFrame; // 2..4
@@ -99,6 +100,7 @@ namespace extra {
         u32 wavebounceCount;
         u32 turnaroundCount;
         u8 completedThisFrame;
+        u8 lateFlickThisFrame;
         BReverseResult last;
     };
 
@@ -125,6 +127,7 @@ namespace extra {
     {
         const float kOppositeStickEps = 0.01f;
         st.completedThisFrame = 0;
+        st.lateFlickThisFrame = 0;
 
         if (in.outOfPlay || in.hitstun > 0)
         {
@@ -159,6 +162,7 @@ namespace extra {
             st.lr0 = st.hasPrev ? st.prevLr : in.lr;
             st.vx0 = st.hasPrev ? st.prevVx : in.vx;
             st.lr1 = in.lr;
+            st.lr4 = in.lr;
             st.lr5 = in.lr;
             st.vx5 = in.vx;
             st.lastEarlyOppositeSpFrame = 0;
@@ -184,7 +188,8 @@ namespace extra {
                 }
                 else if (in.laBasic55 > 0)
                 {
-                    // Special Frames 2 - 4: record opposite stick for early-flick miss hint.
+                    // Special Frames 2 - 4: capture pre-Frame-5 facing and early opposite pulses.
+                    st.lr4 = in.lr;
                     if (in.stickX * st.lr1 < -kOppositeStickEps)
                     {
                         st.lastEarlyOppositeSpFrame = st.specialFrame;
@@ -208,21 +213,24 @@ namespace extra {
                 // Exact Special Frame 6: reversed vx appears here at -1.0x!
                 const bool flipped1 = (st.lr1 * st.lr0 < 0.0f);
                 const bool flipped5vs0 = (st.lr5 * st.lr0 < 0.0f);
+                const bool flipped5OnTick = (st.lr5 * st.lr4 < 0.0f);
+                const bool hadHorizSpeed = (math::absf(st.vx5) >= 0.10f);
+                const bool vxReversed = hadHorizSpeed && (st.vx5 * in.vx < 0.0f) && (math::absf(in.vx) >= 0.05f);
                 u8 outcome = kBRevNeutral;
-                if (flipped1 && flipped5vs0)
+                if (st.entryAirborne != 0 && flipped1 && flipped5OnTick && !flipped5vs0 && vxReversed)
                 {
-                    outcome = kBRevTurnaroundB;
-                    st.turnaroundCount++;
+                    outcome = kBRevWavebounce;
+                    st.wavebounceCount++;
                 }
-                else if (!flipped1 && flipped5vs0)
+                else if (!flipped1 && flipped5OnTick && flipped5vs0 && (!hadHorizSpeed || vxReversed))
                 {
                     outcome = kBRevBReverse;
                     st.bReverseCount++;
                 }
-                else if (flipped1 && !flipped5vs0)
+                else if (flipped1 && !flipped5OnTick && flipped5vs0)
                 {
-                    outcome = kBRevWavebounce;
-                    st.wavebounceCount++;
+                    outcome = kBRevTurnaroundB;
+                    st.turnaroundCount++;
                 }
                 else
                 {
@@ -288,6 +296,7 @@ namespace extra {
                     if (late >= 1 && late <= kBRevLateWatchMax)
                     {
                         st.last.lateFlickFrames = static_cast<u8>(late);
+                        st.lateFlickThisFrame = 1;
                     }
                     st.phase = kBRevPhaseIdle;
                     st.lateWatchRemaining = 0;

@@ -795,7 +795,7 @@ AREA_DEFS = [
         "name": "stage_options",
         "gen": 1,
         "offset": 400,
-        "used": 5,
+        "used": 6,
         "size": 16,
         "fields": [
             ("hazards", 0, "B", 1),
@@ -803,6 +803,7 @@ AREA_DEFS = [
             ("fodLeft", 2, "B", 1),
             ("fodRight", 3, "B", 1),
             ("wolfFlashGuide", 4, "B", 1),
+            ("ledgeGrabBox", 5, "B", 1),
         ],
     },
     {
@@ -873,11 +874,13 @@ AREA_DEFS = [
         "name": "osd_presets",
         "gen": 1,
         "offset": 464,
-        "used": 13,
+        "used": 15,
         "size": 16,
         "fields": [
             ("customMask", 0, "I", 3),
             ("techSparkleStyle", 12, "B", 1),
+            ("rarOsd", 13, "B", 1),
+            ("bReverseOsd", 14, "B", 1),
         ],
     },
     {

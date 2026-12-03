@@ -204,10 +204,12 @@ namespace extra {
         {
             bool heat = s.display.heatmap != 0;
             bool grab = s.display.grabVisualizer != 0;
+            bool ledge = s.stageOptions.ledgeGrabBox != 0;
             bool env = s.display.envCollision != 0;
-            int n = (heat ? 1 : 0) + (grab ? 1 : 0) + (env ? 1 : 0);
+            int n = (heat ? 1 : 0) + (grab ? 1 : 0) + (ledge ? 1 : 0) + (env ? 1 : 0);
             if (n > 1) return activeOrOff(buf, cap, n, "Off");
-            lit = heat ? "Heatmap" : (grab ? "Grab Boxes" : (env ? "Stage Coll" : "Off"));
+            lit = heat ? "Heatmap"
+                       : (grab ? "Grab Boxes" : (ledge ? "Ledge Box" : (env ? "Stage Coll" : "Off")));
             break;
         }
 

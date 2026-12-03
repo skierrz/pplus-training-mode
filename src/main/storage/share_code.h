@@ -515,6 +515,9 @@ namespace storage {
         s.osd.infoBgColor = shareClampU8(s.osd.infoBgColor, 0u, main::kInfoBgColorCount - 1u);
         s.osd.infoBgAlpha = shareClampU8(s.osd.infoBgAlpha, 0u, main::kInfoAlphaCount - 1u);
         s.osd.timingMeter = shareClampU8(s.osd.timingMeter, 0u, main::kTimingMeterCount - 1u);
+        s.osdPresets.rarOsd = shareClampU8(s.osdPresets.rarOsd, 0u, 1u);
+        s.osdPresets.bReverseOsd = shareClampU8(s.osdPresets.bReverseOsd, 0u, 1u);
+        s.stageOptions.ledgeGrabBox = shareClampU8(s.stageOptions.ledgeGrabBox, 0u, 3u);
 
         s.cpu.percent = shareClampU16(s.cpu.percent, 999u);
         s.cpu.lockPercent = shareClampU8(s.cpu.lockPercent, 0u, 1u);

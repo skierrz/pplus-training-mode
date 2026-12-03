@@ -131,7 +131,7 @@ namespace pages {
     static bool practiceModeVisible()
     {
         u8 id = practiceMenuState()->activeDrill;
-        return main::extraLoaded() && id >= 1u && id <= 8u;
+        return main::extraLoaded() && id >= 1u && id <= 5u;
     }
 
 #pragma dont_inline on
@@ -144,17 +144,11 @@ namespace pages {
     static bool practiceFloatActive() { return practiceDrillIs(4); }
     static bool practicePsActive() { return practiceDrillIs(5); }
     static bool practicePsProjActive() { return practiceDrillIs(5) && practiceMenuState()->psAttackMode == 0; }
-    static bool scenarioSnakeVisible()
-    {
-        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && activePreset() == kPresetOff
-               && main::extraSnakeP1();
-    }
     static bool scenarioFloatDjcVisible()
     {
         return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && activePreset() == kPresetOff
                && main::extraFloatDjcP1();
     }
-    static void startSnakeDrill() { main::extraScenarioCall(main::kScenarioStartSnakeDrill); }
     static void startFloatDjcDrill() { main::extraScenarioCall(main::kScenarioStartFloatDjcDrill); }
     static void stopPracticeDrill() { main::extraScenarioCall(main::kScenarioStopDrill); }
     static void resetScenarioSettings() { main::extraScenarioCall(main::kScenarioResetScenarioSettings); }
@@ -163,7 +157,8 @@ namespace pages {
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kPresets)
         TM_L("Off") TM_L("Combo Lab") TM_L("Techchase") TM_L("Edgeguard") TM_L("Shield Pressure / OoS")
-        TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense / Throw DI") TM_L("P+ Multi-Hit SDI")
+        TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense / Throw DI")
+        TM_L("SDI Training") TM_L("CC / ASDI-Down")
     TM_LABELS_END
     TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kTechSetups) TM_L("Tumble Drop") TM_L("Free Hit") TM_LABELS_END
@@ -231,7 +226,7 @@ namespace pages {
            TM_PRAC_OFF(field), 0, 1, def, name, NULL, practiceChanged, en)
 
     static const Option kRows[] = {
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(preset), 10, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(preset), 11, 0,
                         "Preset", kPresets, main::extraScenarioChanged, presetRowVisible),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(autoReset),
                0, 1, 1, "Auto-Reset", NULL, main::extraScenarioChanged, scenarioActive),
@@ -318,8 +313,6 @@ namespace pages {
         TM_PRAC_TOGGLE("Target Zone", wdTargetZone, 0, practiceWdActive),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COMBO_TRAINER, 0, "More Combo Options",
                NULL, NULL, comboTrainerRowVisible),
-        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Snake C4 Recovery",
-               NULL, startSnakeDrill, scenarioSnakeVisible),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Float / Hover & DJC",
                NULL, startFloatDjcDrill, scenarioFloatDjcVisible),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Drill Settings",

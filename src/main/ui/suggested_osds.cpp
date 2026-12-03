@@ -23,16 +23,16 @@ namespace ui {
             kSugLCancel,                        // kDrillLCancel (3)
             kSugActOoLag | kSugActOoAirborne,   // kDrillHoverFloat (4)
             kSugPowershield,                    // kDrillPowershield (5)
-            kSugActOoAirborne,                  // kDrillRar (6)
-            kSugBoostGrab,                      // kDrillDacus (7)
-            kSugActOoAirborne,                  // kDrillBReverse (8)
-            kSugWavedash | kSugLCancel,         // kDrillCancelSprint (9)
-            kSugWavedash | kSugLCancel,         // kDrillFlowCourse (10)
-            0u,                                 // kDrillReactionLab (11)
-            kSugLockoutTimers | kSugActOoHitstun, // kDrillTechchaseEscape (12)
-            kSugLedgedashInfo,                  // kDrillRecoverySweetspot (13)
-            kSugSdi | kSugActOoHitstun,         // kDrillFloorhug (14)
-            0u,                                 // kDrillSnakeRecovery (15)
+            0u,                                 // reserved (6)
+            0u,                                 // reserved (7)
+            0u,                                 // reserved (8)
+            0u,                                 // reserved (9)
+            0u,                                 // reserved (10)
+            0u,                                 // reserved (11)
+            0u,                                 // reserved (12)
+            0u,                                 // reserved (13)
+            0u,                                 // reserved (14 - promoted to Scenario 10)
+            0u,                                 // reserved (15)
             0u,                                 // reserved (16)
             0u                                  // kDrillComboBreakRush (17)
         };
@@ -51,7 +51,8 @@ namespace ui {
             kSugSdi | kSugLockoutTimers,        // kPresetLedgetech (6)
             kSugSdi | kSugActOoHitstun,         // kPresetSlideOff (7)
             kSugGrabBreakout,                   // kPresetGrabEscape (8)
-            kSugSdi | kSugActOoHitstun          // kPresetMultiHitSdi (9)
+            kSugSdi | kSugActOoHitstun,         // kPresetMultiHitSdi (9)
+            kSugSdi | kSugActOoHitstun          // kPresetFloorhug (10)
         };
         TM_STATIC_ASSERT(sizeof(kScenMasks) / sizeof(kScenMasks[0]) == main::kDrillOsdScenarioCount + 1,
                          tm_sug_scen_masks_count);
@@ -102,7 +103,9 @@ namespace ui {
             static_cast<u16>(offsetof(main::Settings, osd.comboCounter)),
             static_cast<u16>(offsetof(main::Settings, osd.grabBreakout)),
             static_cast<u16>(offsetof(main::Settings, osd.itemThrow)),
-            static_cast<u16>(offsetof(main::Settings, cpu.options.techTrackerOsd))
+            static_cast<u16>(offsetof(main::Settings, cpu.options.techTrackerOsd)),
+            static_cast<u16>(offsetof(main::Settings, osdPresets.rarOsd)),
+            static_cast<u16>(offsetof(main::Settings, osdPresets.bReverseOsd))
         };
         return kOffsets;
     }

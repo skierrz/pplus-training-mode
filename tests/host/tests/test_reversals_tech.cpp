@@ -488,10 +488,12 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(osdPage.options[8].name, "Suggested OSDs") == 0);
     CHECK_EQ(1, static_cast<int>(osdPage.options[8].def));
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
-    REQUIRE(osdIndiv.count == 21);
+    REQUIRE(osdIndiv.count == 23);
     CHECK(strcmp(osdIndiv.options[20].name, "P+ Tech OSD") == 0);
     CHECK_EQ(ui::kKindToggle, osdIndiv.options[20].kind);
     CHECK_EQ(0, osdIndiv.options[20].def);
+    CHECK(strcmp(osdIndiv.options[21].name, "RAR") == 0);
+    CHECK(strcmp(osdIndiv.options[22].name, "B-Reverse / Wavebounce") == 0);
 
     // P_REVERSALS has 15 rows (including live Slot 1 primary readout) and every row has a description in extra.
     const ui::Page& revPage = ui::pages::kReversalSlots;

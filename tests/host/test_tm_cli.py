@@ -496,10 +496,10 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
             11: ("tech_invis", 288, 3, 4, 1),
             12: ("cpu_tables", 296, 98, 104, 2),
             13: ("character_rng", 292, 4, 4, 1),
-            14: ("stage_options", 400, 5, 16, 1),
+            14: ("stage_options", 400, 6, 16, 1),
             15: ("combo_trainer", 416, 15, 16, 3),
             16: ("fighter_mechanics", 432, 32, 32, 1),
-            17: ("osd_presets", 464, 13, 16, 1),
+            17: ("osd_presets", 464, 15, 16, 1),
             18: ("drill_osds", 480, 224, 224, 1),
             19: ("input_viewer", 704, 2, 8, 1),
         }

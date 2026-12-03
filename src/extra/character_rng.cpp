@@ -570,16 +570,6 @@ namespace extra {
                 }
                 continue;
             }
-            if (call == main::kRngSnakeP1)
-            {
-#if TM_STAGE4C
-                if (!refs[i].cpu && kind == kFtSnake)
-                {
-                    matched = true;
-                }
-#endif
-                continue;
-            }
             if (call == main::kRngFloatDjcP1)
             {
                 if (!refs[i].cpu

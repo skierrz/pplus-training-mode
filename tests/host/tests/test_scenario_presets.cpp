@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "extra/ledge_pocket_draw.h"
 #include "extra/scenario_presets_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
@@ -714,7 +715,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(ui::pages::P_COMBO_METERS, hudOvl.options[2].max);
     CHECK(strcmp(hudOvl.options[4].name, "Offline VS Displays") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
     CHECK(strcmp(scen.options[3].name, "Combo Escape") == 0);
@@ -755,10 +756,9 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[53].name, "Target Zone") == 0);
     CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
     CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Snake C4 Recovery") == 0);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[55].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 }
 
 TEST(scenario_presets, multi_hit_sdi_ignores_attacker_hitlag)
@@ -2439,7 +2439,7 @@ TEST(scenario_presets, scenario_spec_descriptor_table)
     {
         CHECK_EQ(p == kScenarioTechchase, scenarioHasTopBand(p));
         CHECK_EQ(p >= kScenarioTechchase && p < kScenarioCount, scenarioHasStatPlate(p));
-        CHECK_EQ(p == kScenarioEdgeguard || (p >= kScenarioShieldDrop && p <= kScenarioMultiHitSdi),
+        CHECK_EQ(p == kScenarioEdgeguard || (p >= kScenarioShieldDrop && p <= kScenarioFloorhug),
                  scenarioUsesPassFailStreak(p));
         const ScenarioSpec& sp = kScenarioSpecs[p];
         if (sp.minPctSide != kMinPctNone)
@@ -2504,4 +2504,65 @@ TEST(scenario_presets, slide_off_random_rolls_all_four_attacks)
     }
     CHECK_EQ(0xFu, seenMask);
     CHECK(sawOnPlatSpawn && sawUnderSpawn);
+}
+
+TEST(scenario_presets, floorhug_scenario10_passes_grounded_cc_and_preserves_slot14_pb)
+{
+    CHECK_EQ(static_cast<int>(drills::kDrillFloorhug), drills::scenarioBestSlot(kScenarioFloorhug));
+
+    ScenarioState st;
+    scenarioStateInit(st);
+    ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    CHECK(applyScenarioConfig(st, cfg, s));
+    CHECK_EQ(15, static_cast<int>(s.general.playerPercent));
+    CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
+
+    ScenarioStepInput in;
+    memset(&in, 0, sizeof(in));
+    in.geom = makeBfGeom();
+    in.hmnStatus = game::kStatusWait;
+    in.cpuStatus = game::kStatusWait;
+    in.hmnActionable = true;
+    in.cpuActionable = true;
+
+    ScenarioStepAction act;
+    stepScenario(st, cfg, in, s, act); // initial warp
+    CHECK_EQ(1u, st.resetCount);
+    CHECK(act.warpHmn && act.warpCpu);
+    stepScenario(st, cfg, in, s, act); // baseline sync (fhHitCount = 0)
+    CHECK_EQ(0u, st.completionCount);
+
+    // Outcome 3 (kFhGroundedCc) MUST pass cleanly and increment completionCount!
+    in.fhHitCount = 1u;
+    in.fhLastOutcome = 3u;
+    in.fhLastSaved = 6;
+    stepScenario(st, cfg, in, s, act);
+    CHECK_EQ(1u, st.completionCount);
+    CHECK(st.fhRepPassed);
+
+    ScenarioHudPlate plate;
+    CHECK(formatScenarioStatPlate(st, cfg, plate));
+    CHECK_EQ(3, plate.count);
+    CHECK(strcmp(plate.rows[0].value, "Crouch Cancel") == 0);
+    CHECK(strcmp(plate.rows[1].value, "-6f Hitstun") == 0);
+
+    // Character-accurate 3D Ledge-Grab Box geometry (stage snap pocket + fighter forward & reverse boxes).
+    CliffHangParams foxCp = {-4.18f, 8.88f, 11.49f, 9.40f, 5.50f};
+    LedgePocketGeom pocket;
+    CHECK(computeLedgePocketGeom(in.geom, foxCp, pocket));
+    CHECK_EQ(1, static_cast<int>(pocket.valid));
+    // Left ledge at -68.4 (dir=+1, outDir=-1): snap X spans [-68.4 - 11.49, -68.4 + 4.18].
+    CHECK_NEAR(in.geom.leftLedge.x - 11.49f, pocket.sides[0].snapBox.minX, 0.02f);
+    CHECK_NEAR(in.geom.leftLedge.x + 4.18f, pocket.sides[0].snapBox.maxX, 0.02f);
+
+    FighterCliffBoxes fcb;
+    computeFighterCliffBoxes(10.0f, 5.0f, 1.0f, foxCp, fcb);
+    CHECK_EQ(1, static_cast<int>(fcb.hasForward));
+    CHECK_EQ(1, static_cast<int>(fcb.hasReverse));
+    CHECK_NEAR(5.82f, fcb.forward.minX, 0.02f);
+    CHECK_NEAR(21.49f, fcb.forward.maxX, 0.02f);
+    CHECK_NEAR(4.50f, fcb.reverse.minX, 0.02f);
+    CHECK_NEAR(10.0f, fcb.reverse.maxX, 0.02f);
 }

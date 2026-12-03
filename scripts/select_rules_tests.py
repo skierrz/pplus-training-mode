@@ -141,97 +141,17 @@ def _run_all(emu, results, failures):
                  lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(15)
 
-    # 4. Cancel Sprint (hidden by default TM_BOOT_CANCEL_ENDURANCE=0; verify gated or test live).
+    # 4. Minigames & Tech clamps cleanly at 2 rows (Break the Targets!, Float / Hover & DJC).
     DT.go_to_page(emu, "Minigames & Tech", "R")
-    DT.go_to_row(emu, 2)
+    DT.go_to_row(emu, 1)
     emu.press(0, ["DDOWN"], frames=4, after=8)
-    if DT.last_row(emu) == 3:
-        _arm_row(emu, "Minigames & Tech", 3, expect_rebuild=True)
-        rule = nav.select_rule(emu)
-        grid = nav.css_grid(emu)
-        p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
-        _check(
-            rule is not None and rule["drill"] == 9 and rule["areas"] == 1 and rule["locked"] == 0
-            and grid == CANCEL_SPRINT_GRID and p1 is not None and p1["character"] == 0x07 and cpu is None,
-            results, failures, "cancel-sprint-solo-7-grid",
-            f"rule={rule} grid={[hex(x) for x in grid]} p1={p1 and hex(p1['character'])} cpu={cpu}",
-        )
-        emu.press(0, ["B"], frames=4, after=12)
-        emu.wait_for("B recalls Fox coin on Cancel Sprint", lambda: nav.css_area(emu, 0)["held"], 60, every=2)
-        nav._drop_p1_token(emu, "mewtwo")
-        _check(
-            not nav.css_area(emu, 0)["held"] and nav.css_area(emu, 0)["character"] == 0x2E,
-            results, failures, "cancel-sprint-mewtwo-pick",
-            f"p1={hex(nav.css_area(emu, 0)['character'])}",
-        )
-        n_lr = DT.count(emu, r"\] drills: list opened \(L\+R\)")
-        emu.press(0, ["L", "R"], frames=4, after=10)
-        DT.wait_count(emu, "L+R reopens Boot Menu from Cancel Sprint", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
-        emu.advance(8)
-    else:
-        results.append(("cancel-sprint-gated", "default TM_BOOT_CANCEL_ENDURANCE=0 clamps Minigames & Tech at 3 rows"))
+    _check(
+        DT.last_row(emu) == 1,
+        results, failures, "minigames-2-row-clamp",
+        f"row={DT.last_row(emu)}",
+    )
 
-    # 5. Snake C4 Recovery (Minigames & Tech row 2, drill 15):
-    #    1P solo, 1-icon grid [0x26], P1 locked (locked == 1), costume X works,
-    #    single B reopens Boot Menu, and Start launches match cleanly.
-    _arm_row(emu, "Minigames & Tech", 2, expect_rebuild=True)
-    rule = nav.select_rule(emu)
-    grid = nav.css_grid(emu)
-    p1, cpu = nav.css_area(emu, 0), nav.css_area(emu, 1)
-    _check(
-        rule is not None and rule["drill"] == 15 and rule["areas"] == 1 and rule["p1"] == 0x26
-        and rule["locked"] == 1 and grid == [0x26] and p1 is not None and p1["character"] == 0x26
-        and p1["costume"] == 0 and not p1["held"] and cpu is None,
-        results, failures, "snake-solo-locked-setup",
-        f"rule={rule} grid={[hex(x) for x in grid]} p1={p1}",
-    )
-    # Costume cycling via X works while locked.
-    emu.press(0, ["X"], frames=4, after=10)
-    emu.press(0, ["X"], frames=4, after=10)
-    _check(
-        nav.css_area(emu, 0)["costume"] == 2,
-        results, failures, "snake-locked-costume-cycling",
-        f"costume={nav.css_area(emu, 0)['costume']}",
-    )
-    # Attempting to pick up Snake's locked coin with A leaves held == False.
-    sx, sy = nav.icon_pos(emu, "snake")
-    nav.steer(
-        emu, "P1 hand onto locked Snake coin", lambda: nav._hand_xy(emu), sx, sy,
-        lambda: (a := nav.css_area(emu, 0)) is not None and abs(a["x"] - sx) < 1.2 and abs(a["y"] - sy) < 1.2,
-    )
-    emu.press(0, ["A"], frames=4, after=10)
-    _check(
-        not nav.css_area(emu, 0)["held"] and nav.css_area(emu, 0)["character"] == 0x26,
-        results, failures, "snake-coin-pickup-locked",
-        f"held={nav.css_area(emu, 0)['held']} char={hex(nav.css_area(emu, 0)['character'])}",
-    )
-    # Tap B on locked Snake CSS stays natively on CSS (never hijacks Boot Menu); L+R reopens Boot Menu.
-    n_open = DT.count(emu, r"\] drills: list opened")
-    emu.press(0, ["B"], frames=4, after=10)
-    _check(
-        DT.count(emu, r"\] drills: list opened") == n_open and nav.drill_list_state(emu) == "closed",
-        results, failures, "snake-css-b-native",
-        "tap B on locked Snake CSS stays native without hijacking Boot Menu",
-    )
-    n_lr = DT.count(emu, r"\] drills: list opened \(L\+R\)")
-    emu.press(0, ["L", "R"], frames=4, after=10)
-    DT.wait_count(emu, "L+R reopens Boot Menu from locked Snake CSS", r"\] drills: list opened \(L\+R\)", n_lr + 1, 120)
-    emu.advance(8)
-    # Re-confirm Snake (same rule -> NO rebuild) and start match -> verify addCpu fills CPU slot!
-    _arm_row(emu, "Minigames & Tech", 2, expect_rebuild=False)
-    setup = nav.start_training_match(emu, "snake", "snake", stage="final_destination", p1_costume=2)
-    _check(
-        setup["players"][0]["kind"] == 0x2A and setup["players"][0]["state"] == 0
-        and setup["players"][1]["kind"] == 0x2A and setup["players"][1]["state"] == 1,
-        results, failures, "snake-solo-match-launch",
-        f"players={setup['players'][:2]}",
-    )
-    emu.advance(30)
-    nav.finish_training(emu)
-    emu.wait_for("Boot Menu reopened after Snake match", lambda: nav.drill_list_state(emu) == "open", 300, every=5)
-    emu.advance(15)
-
-    # 6. Strictly solo mode (Ledgedash, Tech Practice row 2, drill 1) ->
+    # 5. Strictly solo mode (Ledgedash, Tech Practice row 2, drill 1) ->
     #    1P solo with all 43 icons, then switch back to Training Lab (2P, 43 icons).
     _arm_row(emu, "Tech Practice", 2, expect_rebuild=True)
     rule = nav.select_rule(emu)
@@ -257,7 +177,7 @@ def _run_all(emu, results, failures):
         f"rule={rule} grid={len(nav.css_grid(emu))} p1={p1 and hex(p1['character'])} cpu={cpu and hex(cpu['character'])}",
     )
 
-    # 7. High-costume reset: play Mario at alt 7, finish, arm Snake -> costume resets to 0.
+    # 6. High-costume reset: play Mario at alt 7, finish, arm Float / Hover & DJC -> Peach costume resets to 0.
     setup = nav.start_training_match(emu, "mario", "fox", stage="final_destination", p1_costume=7)
     _check(
         setup["players"][0]["kind"] == 0x00 and setup["players"][0]["costume_file"] != 0,
@@ -268,10 +188,10 @@ def _run_all(emu, results, failures):
     nav.finish_training(emu)
     emu.wait_for("Boot Menu after Mario alt 7 match", lambda: nav.drill_list_state(emu) == "open", 300, every=5)
     emu.advance(15)
-    _arm_row(emu, "Minigames & Tech", 2, expect_rebuild=True)
+    _arm_row(emu, "Minigames & Tech", 1, expect_rebuild=True)
     p1 = nav.css_area(emu, 0)
     _check(
-        p1 is not None and p1["character"] == 0x26 and p1["costume"] == 0,
+        p1 is not None and p1["character"] == 0x0D and p1["costume"] == 0,
         results, failures, "high-costume-reset-on-preset",
         f"p1={p1}",
     )
