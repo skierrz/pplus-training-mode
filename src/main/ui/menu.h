@@ -45,7 +45,8 @@ namespace ui {
         kComboResetScratchOffset = 87,
         kOlimarScratchOffset = 88,
         kBttModeScratchOffset = 89,
-        kBttCameraScratchOffset = 90
+        kBttCameraScratchOffset = 90,
+        kBttDispPresetScratchOffset = 91
     };
     u8* menuScratch();
     extern bool g_showInactiveRows;

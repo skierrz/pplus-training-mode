@@ -3571,13 +3571,14 @@ namespace {
     bool bttYesCall(int) { return true; }
 }
 
-TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
+TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 {
     bootLab();
     main::ExtraHooks hooks;
     memset(&hooks, 0, sizeof(hooks));
     hooks.creditsHook = sidebarMockCredits;
     hooks.optionDesc = extra::optionDesc;
+    hooks.submenuSummary = extra::menuSubmenuSummary;
     hooks.fighterSwapRow = yes;
     hooks.stageOptions = bttYesCall;
     hooks.characterRng = bttYesCall;
@@ -3596,44 +3597,47 @@ TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
     CHECK(extra::bttMenuInstalled());
 
     const ui::MenuDef& menu = ui::labMenu();
-    CHECK_EQ(5, static_cast<int>(menu.categoryCount));
+    CHECK_EQ(4, static_cast<int>(menu.categoryCount));
     CHECK_EQ(static_cast<int>(extra::kBttPageCount), static_cast<int>(menu.pageCount));
     CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(menu.categoryPages[0]));
     CHECK_EQ(static_cast<int>(extra::kBttPageVisuals), static_cast<int>(menu.categoryPages[1]));
     CHECK_EQ(static_cast<int>(ui::pages::P_OSD_MENU), static_cast<int>(menu.categoryPages[2]));
-    CHECK_EQ(static_cast<int>(ui::pages::P_STAGE_CAST), static_cast<int>(menu.categoryPages[3]));
-    CHECK_EQ(static_cast<int>(extra::kBttPagePrefs), static_cast<int>(menu.categoryPages[4]));
+    CHECK_EQ(static_cast<int>(extra::kBttPagePrefs), static_cast<int>(menu.categoryPages[3]));
 
     ui::MenuState st;
     ui::menuReset(menu, st);
     CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(ui::currentPage(st)));
 
-    // Sidebar draws 5 curated categories + scoped utilities + [Z] Restart (never Brawl Training).
+    // Sidebar draws 4 tight categories + scoped utilities + [Z] Restart (no empty Stage & Cast tab, no Brawl Training).
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Break the Targets"));
     CHECK(menuCanvasDrew("Visuals"));
     CHECK(menuCanvasDrew("OSDs"));
-    CHECK(menuCanvasDrew("Stage & Cast"));
     CHECK(menuCanvasDrew("Preferences"));
+    CHECK(menuCanvasDrew("Fighter Swap"));
+    CHECK(menuCanvasDrew("Hazards"));
+    CHECK(menuCanvasDrew("Wolf Flash Guide"));
     CHECK(menuCanvasDrew("Reset BTT Settings"));
     CHECK(menuCanvasDrew("Return to Mode Select"));
     CHECK(menuCanvasDrew("Restart"));
+    CHECK(!menuCanvasDrew("Stage & Cast"));
     CHECK(!menuCanvasDrew("Brawl Training"));
     CHECK(!menuCanvasDrew("Scenarios"));
     CHECK(!menuCanvasDrew("Recording"));
 
-    // Infinite mode exposes Game Speed + Frame Advance on Tab 0; Timed 30s hides them cleanly.
-    CHECK(menuCanvasDrew("Game Speed"));
-    CHECK(menuCanvasDrew("Frame Advance"));
+    // Infinite unlocks Game Speed & Frame Advance; Timed 30s keeps them visible (greyed out) for discoverability
+    // while hiding Preferences' Advance Button / Hold Repeat Delay.
+    CHECK(menu.pages[extra::kBttPageMain]->options[9].enabled());
+    CHECK(menu.pages[extra::kBttPageMain]->options[10].enabled());
     extra::bttMenuSyncState(1, 0); // Timed 30s
-    host::canvas::clear();
-    ui::menuDraw(menu, st);
-    CHECK(!menuCanvasDrew("Game Speed"));
-    CHECK(!menuCanvasDrew("Frame Advance"));
+    CHECK(!menu.pages[extra::kBttPageMain]->options[9].enabled());
+    CHECK(!menu.pages[extra::kBttPageMain]->options[10].enabled());
+    CHECK((menu.pages[extra::kBttPageMain]->options[9].flags & ui::kFlagHideWhenDisabled) == 0);
+    CHECK((menu.pages[extra::kBttPagePrefs]->options[3].flags & ui::kFlagHideWhenDisabled) != 0);
     extra::bttMenuSyncState(3, 0); // Back to Infinite
 
-    // Tab 0 callbacks fire cleanly (Mode, Camera, Restart Run).
+    // Tab 0 callbacks fire cleanly (Mode, Camera, Restart Run) + Fighter Swap directly reachable on Tab 0!
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false, false, false, false, false};
@@ -3652,7 +3656,62 @@ TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
     ui::menuScope()->onZAction();
     CHECK_EQ(2, s_bttCbRestarts);
 
-    // Tab 2 OSDs: only OSD Position, Max OSDs, Individual OSDs; 12 solo OSDs visible, 8 opponent OSDs hidden & masked.
+    // P_FIGHTER_SWAP opens directly from Tab 0 and shows warm-gold run-reset warning.
+    const u8 fsPath[] = {extra::kBttPageMain, ui::pages::P_FIGHTER_SWAP};
+    REQUIRE(ui::menuJump(menu, st, fsPath, 2));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Warning: Swapping characters resets your current BTT run."));
+
+    // Tab 1 Visuals: 1-click Display Preset (Default -> Hitboxes -> Environment -> Default + Custom),
+    // zero default scrolling, and Scene Visibility subpage with live "2 Hidden" summary!
+    const u8 visPath[] = {extra::kBttPageVisuals};
+    REQUIRE(ui::menuJump(menu, st, visPath, 1));
+    st.cursor[extra::kBttPageVisuals] = 0; // Display Preset
+    CHECK_EQ(static_cast<int>(extra::kBttDispDefault), static_cast<int>(extra::bttMatchDisplayPreset(main::settings())));
+    CHECK(ui::menuStep(menu, st, inRight)); // Default -> Hitboxes
+    CHECK_EQ(static_cast<int>(extra::kBttDispHitboxes), static_cast<int>(extra::bttMatchDisplayPreset(main::settings())));
+    CHECK((main::settings().display.hitboxes & display::kWhoHuman) != 0);
+    CHECK((main::settings().display.models & display::kWhoHuman) == 0);
+    CHECK_EQ(0, static_cast<int>(main::settings().display.effects));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Display Preset"));
+    CHECK(menuCanvasDrew("Hitboxes"));
+    CHECK(menuCanvasDrew("Scene Visibility"));
+    CHECK(menuCanvasDrew("2 Hidden"));
+
+    CHECK(ui::menuStep(menu, st, inRight)); // Hitboxes -> Environment
+    CHECK_EQ(static_cast<int>(extra::kBttDispEnvironment),
+             static_cast<int>(extra::bttMatchDisplayPreset(main::settings())));
+    CHECK_EQ(1, static_cast<int>(main::settings().display.envCollision));
+    CHECK_EQ(0, static_cast<int>(main::settings().display.stageModel));
+    CHECK(ui::menuStep(menu, st, inRight)); // Wraps cleanly back to Default
+    CHECK_EQ(static_cast<int>(extra::kBttDispDefault), static_cast<int>(extra::bttMatchDisplayPreset(main::settings())));
+
+    // Editing a Scene Visibility toggle flips Display Preset automatically to Custom.
+    const u8 scenePath[] = {extra::kBttPageVisuals, extra::kBttPageScene};
+    REQUIRE(ui::menuJump(menu, st, scenePath, 2));
+    st.cursor[extra::kBttPageScene] = 3; // Match HUD
+    CHECK(ui::menuStep(menu, st, inA)); // On -> Off
+    CHECK_EQ(static_cast<int>(extra::kBttDispCustom), static_cast<int>(extra::bttMatchDisplayPreset(main::settings())));
+    main::settings().display.hud = 1;
+
+    // P1 Overlays hides Hitstun & Shieldstun (Preset + 14 solo groups = 15); Boxes & Heatmap hides Grab/Tether.
+    int visOvl = 0;
+    const ui::Page& hmnOvl = *menu.pages[ui::pages::P_HMN_OVERLAYS];
+    for (int i = 0; i < hmnOvl.count; i++)
+    {
+        if (!ui::menuScope()->hideOption(ui::pages::P_HMN_OVERLAYS, hmnOvl.options[i]))
+        {
+            visOvl++;
+        }
+    }
+    CHECK_EQ(15, visOvl);
+    CHECK(ui::menuScope()->hideOption(ui::pages::P_COLLISION, menu.pages[ui::pages::P_COLLISION]->options[4]));
+
+    // Tab 2 OSDs: keeps Home Lab parity (OSD Position, Max OSDs, Overhead Timing Bar, Tech Sparkle, Individual OSDs),
+    // hides presets/Suggested OSDs; 12 solo OSDs visible, 8 opponent OSDs hidden & masked.
     main::settings().osd.wavedash = 1;
     main::settings().osd.frameAdvantage = 1; // Opponent OSD saved in Home Lab
     u32 eff = ui::activeEffectiveOsdMask(main::settings(), true);
@@ -3665,6 +3724,8 @@ TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("OSD Position"));
     CHECK(menuCanvasDrew("Max OSDs"));
+    CHECK(menuCanvasDrew("Overhead Timing Bar"));
+    CHECK(menuCanvasDrew("Tech Sparkle"));
     CHECK(menuCanvasDrew("Individual OSDs"));
     CHECK(!menuCanvasDrew("OSD Preset"));
     CHECK(!menuCanvasDrew("Suggested OSDs"));
@@ -3683,38 +3744,7 @@ TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
     }
     CHECK_EQ(12, visOsds);
 
-    // Tab 1 Visuals: P1 Overlays hides Hitstun & Shieldstun (Preset + 14 solo groups = 15); Boxes & Heatmap hides Grab/Tether.
-    int visOvl = 0;
-    const ui::Page& hmnOvl = *menu.pages[ui::pages::P_HMN_OVERLAYS];
-    for (int i = 0; i < hmnOvl.count; i++)
-    {
-        if (!ui::menuScope()->hideOption(ui::pages::P_HMN_OVERLAYS, hmnOvl.options[i]))
-        {
-            visOvl++;
-        }
-    }
-    CHECK_EQ(15, visOvl);
-    CHECK(ui::menuScope()->hideOption(ui::pages::P_COLLISION, menu.pages[ui::pages::P_COLLISION]->options[4]));
-
-    // Tab 3 Stage & Cast: Fighter Swap + Stage Options + Wolf Flash Guide only (Peach RNG & Show Inactive hidden).
-    const u8 scPath[] = {ui::pages::P_STAGE_CAST};
-    REQUIRE(ui::menuJump(menu, st, scPath, 1));
-    host::canvas::clear();
-    ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Fighter Swap"));
-    CHECK(menuCanvasDrew("Hazards"));
-    CHECK(menuCanvasDrew("Wolf Flash Guide"));
-    CHECK(!menuCanvasDrew("Show Inactive Fighters"));
-    CHECK(!menuCanvasDrew("Peach Turnip"));
-
-    // P_FIGHTER_SWAP shows on-page run-reset warning in description strip.
-    const u8 fsPath[] = {ui::pages::P_STAGE_CAST, ui::pages::P_FIGHTER_SWAP};
-    REQUIRE(ui::menuJump(menu, st, fsPath, 2));
-    host::canvas::clear();
-    ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Warning: Swapping characters resets your current BTT run."));
-
-    // Tab 4 Preferences in Top Tabs shows scoped utilities (Reset BTT Settings 2-tap confirm, Credits, Exit).
+    // Tab 3 Preferences in Top Tabs shows 4 wide tabs + scoped utilities (Reset BTT Settings 2-tap confirm, Credits, Exit).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;
     const u8 prefPath[] = {extra::kBttPagePrefs};
     REQUIRE(ui::menuJump(menu, st, prefPath, 1));
@@ -3722,6 +3752,8 @@ TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
     host::canvas::clear();
     ui::menuDraw(menu, st);
     CHECK(menuCanvasDrew("Targets"));
+    CHECK(menuCanvasDrew("Visuals"));
+    CHECK(menuCanvasDrew("OSDs"));
     CHECK(menuCanvasDrew("Prefs"));
     CHECK(menuCanvasDrew("Reset BTT Settings"));
     CHECK(menuCanvasDrew("Return to Mode Select"));

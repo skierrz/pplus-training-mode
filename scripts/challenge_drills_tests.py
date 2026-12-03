@@ -969,26 +969,39 @@ def run_break_targets(t, aspect):
         pre_restart = read_tmbr(e, t.tmbr)
         t.check(pre_restart["breaks"] >= 1, "btt-pre-z-restart-hit", f"breaks={pre_restart['breaks']} score={pre_restart['score']}")
 
-        # Drive live 5-category BTT curated menu in 16:9 (Sidebar + Fighter Swap warning + Top Tabs + Start->Z Restart).
+        # Drive live 4-category BTT curated menu in 16:9:
+        # Tab 0 (with Fighter Swap & greyed-out Timed discovery), Fighter Swap warning,
+        # Tab 1 Visuals (Display Preset + zero scroll + Scene Visibility), Tab 2 OSDs,
+        # Tab 3 Preferences (4-tab Top Tabs parity) + Start -> Z fast-restart!
         e.h.call("resume")
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
         snap_menu("stream3-03-btt-menu-tab0-16x9", "03-btt-menu-tab0-16x9.png")
-        lab.tap(stick=LT.DOWN)  # Visuals
-        snap_menu("stream3-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
-        lab.tap(stick=LT.DOWN)  # OSDs
-        snap_menu("stream3-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
-        lab.tap(stick=LT.DOWN)  # Stage & Cast
-        lab.tap(["A"])          # Enter Stage & Cast pane (cursor 0 = Fighter Swap)
+        lab.tap(["A"])          # Enter Tab 0 (Mode)
+        lab.tap(stick=LT.LEFT)  # Infinite -> Timed 60s: Game Speed & Frame Advance show greyed out
+        snap_menu("stream3-03b-btt-menu-timed-grey-16x9", "03b-btt-menu-timed-grey-16x9.png")
+        lab.tap(stick=LT.RIGHT) # Back to Infinite
+        lab.tap(stick=LT.DOWN)  # Camera
+        lab.tap(stick=LT.DOWN)  # Restart Run
+        lab.tap(stick=LT.DOWN)  # Fighter Swap (directly on Tab 0!)
         lab.tap(["A"])          # Open Fighter Swap -> warm gold run-reset warning
         snap_menu("stream3-06-btt-menu-fighterswap-16x9", "06-btt-menu-fighterswap-16x9.png")
-        lab.tap(["B"])          # Back to Stage & Cast
+        lab.tap(["B"])          # Back to Tab 0
         lab.tap(["B"])          # Back to Sidebar
+        lab.tap(stick=LT.DOWN)  # Visuals (8 rows, zero scroll, Display Preset + Scene Visibility)
+        snap_menu("stream3-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
+        lab.tap(["A"])          # Enter Visuals (cursor 0 = Display Preset)
+        lab.tap(stick=LT.RIGHT) # Default -> Hitboxes (Scene Visibility shows "2 Hidden")
+        snap_menu("stream3-04b-btt-menu-visuals-hitboxes-16x9", "04b-btt-menu-visuals-hitboxes-16x9.png")
+        lab.tap(stick=LT.LEFT)  # Back to Default
+        lab.tap(["B"])          # Back to Sidebar
+        lab.tap(stick=LT.DOWN)  # OSDs (Home Lab parity: Position, Max, Timing Bar, Tech Sparkle, Individual OSDs)
+        snap_menu("stream3-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
         lab.tap(stick=LT.DOWN)  # Preferences
         lab.tap(["A"])          # Enter Preferences
         lab.tap(stick=LT.DOWN)  # Menu Style
-        lab.tap(stick=LT.RIGHT) # Sidebar -> Top Tabs
+        lab.tap(stick=LT.RIGHT) # Sidebar -> 4-tab Top Tabs (Targets | Visuals | OSDs | Prefs)
         snap_menu("stream3-07-btt-menu-toptabs-16x9", "07-btt-menu-toptabs-16x9.png")
         lab.tap(stick=LT.LEFT)  # Restore Sidebar
         lab.tap(["B"])          # Back to Sidebar

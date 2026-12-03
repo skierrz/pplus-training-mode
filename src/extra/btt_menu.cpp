@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "main/display/display.h"
 #include "main/extra.h"
 #include "main/game/overlays.h"
 #include "main/lab.h"
@@ -13,10 +14,11 @@ namespace tm {
 namespace extra {
     namespace {
         enum {
-            kBttCatCount = 5,
+            kBttCatCount = 4,
             kBttUtilCount = 3,
-            kBttMainCount = 5,
-            kBttVisCount = 16,
+            kBttMainCount = 11,
+            kBttVisCount = 11,
+            kBttSceneCount = 4,
             kBttPrefCount = 8,
             kBttModeScratchInfinite = 2 // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
         };
@@ -32,11 +34,66 @@ namespace extra {
         static const ui::Page* s_pages[kBttPageCount];
         static ui::Option s_mainOpts[kBttMainCount];
         static ui::Option s_visOpts[kBttVisCount];
+        static ui::Option s_sceneOpts[kBttSceneCount];
         static ui::Option s_prefOpts[kBttPrefCount];
 
         bool isInfiniteMode()
         {
             return ui::menuScratch()[ui::kBttModeScratchOffset] == kBttModeScratchInfinite;
+        }
+
+        void syncDisplayPresetScratch()
+        {
+            ui::menuScratch()[ui::kBttDispPresetScratchOffset] = bttMatchDisplayPreset(main::settings());
+        }
+
+        void applyDisplayPreset(u8 preset)
+        {
+            main::DisplaySettings& d = main::settings().display;
+            if (preset == kBttDispHitboxes)
+            {
+                d.hitboxes |= static_cast<u8>(display::kWhoHuman);
+                d.envCollision = 0;
+                d.models &= static_cast<u8>(~display::kWhoHuman);
+                d.stageModel = 1;
+                d.effects = 0;
+                d.hud = 1;
+            }
+            else if (preset == kBttDispEnvironment)
+            {
+                d.hitboxes &= static_cast<u8>(~display::kWhoHuman);
+                d.envCollision = 1;
+                d.models |= static_cast<u8>(display::kWhoHuman);
+                d.stageModel = 0;
+                d.effects = 0;
+                d.hud = 1;
+            }
+            else
+            {
+                d.hitboxes &= static_cast<u8>(~display::kWhoHuman);
+                d.envCollision = 0;
+                d.models |= static_cast<u8>(display::kWhoHuman);
+                d.stageModel = 1;
+                d.effects = 1;
+                d.hud = 1;
+            }
+        }
+
+        void displayPresetChanged()
+        {
+            u8 v = ui::menuScratch()[ui::kBttDispPresetScratchOffset];
+            if (v >= kBttDispCustom)
+            {
+                // Stepping past Environment wraps cleanly back to Default when
+                // settings are not already a custom mix.
+                if (bttMatchDisplayPreset(main::settings()) == kBttDispCustom)
+                {
+                    return;
+                }
+                v = kBttDispDefault;
+            }
+            applyDisplayPreset(v);
+            ui::menuScratch()[ui::kBttDispPresetScratchOffset] = v;
         }
 
         void modeChanged()
@@ -111,8 +168,12 @@ namespace extra {
 
         TM_LABELS_BEGIN(kBttModes) TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite") TM_LABELS_END
         TM_LABELS_BEGIN(kBttCameras) TM_L("Targets") TM_L("Follow P1") TM_LABELS_END
+        TM_LABELS_BEGIN(kBttDispPresets)
+            TM_L("Default") TM_L("Hitboxes") TM_L("Environment") TM_L("Custom")
+        TM_LABELS_END
         TM_LABELS_ASSERT(kBttModes, 3, tm_btt_modes_count);
         TM_LABELS_ASSERT(kBttCameras, 2, tm_btt_cameras_count);
+        TM_LABELS_ASSERT(kBttDispPresets, kBttDispPresetCount, tm_btt_disp_presets_count);
 
         static const ui::Option kCustomMain[3] = {
             TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite,
@@ -122,18 +183,34 @@ namespace extra {
             TM_FUNC("Restart Run", restartFromRow)
         };
 
+        static const ui::Option kCustomDispPreset =
+            TM_ROW_CHOICE_P(ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault,
+                            "Display Preset", kBttDispPresets, displayPresetChanged, NULL);
+
+        static const ui::Option kCustomSceneMenu =
+            TM_ROW(ui::kKindMenu, 0, 0, 0, kBttPageScene, 0, "Scene Visibility", NULL, NULL, NULL);
+
         static const ui::Option kCustomResetRow =
             TM_ROW(ui::kKindFunc, ui::kFlagTabsOnly, 0, 0, 0, 0, "Reset BTT Settings", s_resetLabel,
                    resetSettingsPressed, NULL);
 
         // Canonical (page, row) sources reused directly from match's kPages (zero
-        // duplicate strings, labels, descriptions, or pointer relocations in extra).
-        static const RowRef kMainSrc[2] = {
-            {ui::pages::P_GENERAL, 5}, // Game Speed (Infinite only)
-            {ui::pages::P_GENERAL, 0}  // Frame Advance (Infinite only)
+        // duplicate option tables, choice labels, or description strings in extra).
+        // Tab 0 rows 3..10: Fighter Swap, active Stage rows, Wolf Flash Guide, and
+        // discoverable (greyed-out in Timed, unlocked in Infinite) Speed & FA.
+        static const RowRef kMainSrc[8] = {
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards (auto-hidden when stage has none)
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (auto-hidden when stage has none)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform (FoD only)
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform (FoD only)
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide (Wolf only)
+            {ui::pages::P_GENERAL, 5},     // Game Speed (greyed out outside Infinite)
+            {ui::pages::P_GENERAL, 0}      // Frame Advance (greyed out outside Infinite)
         };
 
-        static const RowRef kVisSrc[kBttVisCount] = {
+        // Tab 1 Visuals rows 1..9 (row 0 = Display Preset, row 10 = Scene Visibility >).
+        static const RowRef kVisSrc[9] = {
             {ui::pages::P_DISPLAY, 1},      // Input Viewer
             {ui::pages::P_DISPLAY, 2},      // Input Mapping
             {ui::pages::P_DISPLAY, 3},      // Button Labels
@@ -141,24 +218,26 @@ namespace extra {
             {ui::pages::P_DISPLAY, 5},      // Hitboxes
             {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
             {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays
-            {ui::pages::P_OSD_MENU, 5},     // Overhead Timing Bar
-            {ui::pages::P_OSD_MENU, 6},     // Tech Sparkle
-            {ui::pages::P_OSD_MENU, 7},     // Sparkle Style
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
-            {ui::pages::P_DEBUG, 0},        // P1 Info Display
-            {ui::pages::P_DEBUG, 5},        // Fighter Models
-            {ui::pages::P_DEBUG, 6},        // Stage Model
-            {ui::pages::P_DEBUG, 7},        // Effects
-            {ui::pages::P_DEBUG, 4}         // Match HUD
+            {ui::pages::P_DEBUG, 0}         // P1 Info Display
         };
 
+        // Visuals > Scene Visibility subpage (kBttPageScene = 39).
+        static const RowRef kSceneSrc[kBttSceneCount] = {
+            {ui::pages::P_DEBUG, 5}, // Fighter Models
+            {ui::pages::P_DEBUG, 6}, // Stage Model
+            {ui::pages::P_DEBUG, 7}, // Effects
+            {ui::pages::P_DEBUG, 4}  // Match HUD
+        };
+
+        // Tab 3 Preferences (kBttPagePrefs = 38).
         static const RowRef kPrefSrc[kBttPrefCount] = {
             {ui::pages::P_DISPLAY, 11},  // Theme
             {ui::pages::P_CONTROLS, 8},  // Menu Style
             {ui::pages::P_CONTROLS, 3},  // D-Pad Up
-            {ui::pages::P_CONTROLS, 0},  // Advance Button (Infinite only)
-            {ui::pages::P_CONTROLS, 1},  // Hold Repeat Delay (Infinite only)
-            {0xFFu, 0},                  // Reset BTT Settings (custom)
+            {ui::pages::P_CONTROLS, 0},  // Advance Button (hidden outside Infinite)
+            {ui::pages::P_CONTROLS, 1},  // Hold Repeat Delay (hidden outside Infinite)
+            {0xFFu, 0},                  // Reset BTT Settings (Top Tabs parity)
             {ui::pages::P_GENERAL, 11},  // Credits (Top Tabs parity)
             {ui::pages::P_GENERAL, 12}   // Return to Mode Select (Top Tabs parity)
         };
@@ -166,13 +245,14 @@ namespace extra {
         static const ui::Page kMainPage = {"Break the Targets", s_mainOpts, kBttMainCount, {0, 0, 0}};
         static const ui::Page kVisualPage = {"Visuals", s_visOpts, kBttVisCount, {0, 0, 0}};
         static const ui::Page kPrefPage = {"Preferences", s_prefOpts, kBttPrefCount, {0, 0, 0}};
+        static const ui::Page kScenePage = {"Scene Visibility", s_sceneOpts, kBttSceneCount, {0, 0, 0}};
 
         static const u8 kCategoryPages[kBttCatCount] = {
-            kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, ui::pages::P_STAGE_CAST, kBttPagePrefs
+            kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
         };
 
         static const char* const kTabLabels[kBttCatCount] = {
-            "Targets", "Visuals", "OSDs", "Stage/Cast", "Prefs"
+            "Targets", "Visuals", "OSDs", "Prefs"
         };
 
         static const ui::MenuAction kRailUtils[kBttUtilCount] = {
@@ -187,17 +267,38 @@ namespace extra {
             {
                 s_mainOpts[i] = kCustomMain[i];
             }
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 8; i++)
             {
                 ui::Option o = base[kMainSrc[i].page]->options[kMainSrc[i].row];
-                o.flags |= ui::kFlagHideWhenDisabled;
-                o.enabled = isInfiniteMode;
+                if (i == 6 || i == 7)
+                {
+                    // Visible + greyed out in Timed 30s/60s so players immediately
+                    // discover that Infinite mode unlocks speed & frame stepping.
+                    o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
+                    o.enabled = isInfiniteMode;
+                }
                 s_mainOpts[3 + i] = o;
             }
-            for (int i = 0; i < kBttVisCount; i++)
+
+            s_visOpts[0] = kCustomDispPreset;
+            for (int i = 0; i < 9; i++)
             {
-                s_visOpts[i] = base[kVisSrc[i].page]->options[kVisSrc[i].row];
+                ui::Option o = base[kVisSrc[i].page]->options[kVisSrc[i].row];
+                if (i == 4) // Hitboxes
+                {
+                    o.onChange = syncDisplayPresetScratch;
+                }
+                s_visOpts[1 + i] = o;
             }
+            s_visOpts[10] = kCustomSceneMenu;
+
+            for (int i = 0; i < kBttSceneCount; i++)
+            {
+                ui::Option o = base[kSceneSrc[i].page]->options[kSceneSrc[i].row];
+                o.onChange = syncDisplayPresetScratch;
+                s_sceneOpts[i] = o;
+            }
+
             for (int i = 0; i < kBttPrefCount; i++)
             {
                 if (kPrefSrc[i].page == 0xFFu)
@@ -220,6 +321,12 @@ namespace extra {
         bool bttHideOption(u8 pageId, const ui::Option& o)
         {
             using namespace ui::pages;
+            if (pageId == kBttPageVisuals && (o.flags & ui::kFlagScratch) != 0
+                && o.offset == ui::kBttDispPresetScratchOffset)
+            {
+                syncDisplayPresetScratch();
+                return false;
+            }
             if (pageId == P_HMN_OVERLAYS)
             {
                 u16 off = o.offset;
@@ -238,8 +345,16 @@ namespace extra {
                 {
                     return false;
                 }
-                return (o.flags & ui::kFlagScratch) != 0
-                       || (o.offset != TM_FIELD(osd.position) && o.offset != TM_FIELD(osd.maxMessages));
+                if ((o.flags & ui::kFlagScratch) != 0)
+                {
+                    return true;
+                }
+                u16 off = o.offset;
+                return off != TM_FIELD(osd.position)
+                       && off != TM_FIELD(osd.maxMessages)
+                       && off != TM_FIELD(osd.timingMeter)
+                       && off != TM_FIELD(osd.techSparkle)
+                       && off != TM_FIELD(osdPresets.techSparkleStyle);
             }
             if (pageId == P_OSD_INDIVIDUAL)
             {
@@ -250,42 +365,27 @@ namespace extra {
                 int bit = ui::osdBitForOffset(o.offset);
                 return bit < 0 || ((kBttAllowedOsdMask & (1u << bit)) == 0u);
             }
-            if (pageId == P_STAGE_CAST)
-            {
-                if (o.kind == ui::kKindMenu && o.max == P_FIGHTER_SWAP)
-                {
-                    return false;
-                }
-                if ((o.flags & ui::kFlagScratch) != 0)
-                {
-                    return true;
-                }
-                u16 off = o.offset;
-                return off != TM_FIELD(stageOptions.hazards)
-                       && off != TM_FIELD(stageOptions.platformMode)
-                       && off != TM_FIELD(stageOptions.fodLeft)
-                       && off != TM_FIELD(stageOptions.fodRight)
-                       && off != TM_FIELD(stageOptions.wolfFlashGuide);
-            }
             return false;
         }
 
         // Single packed NUL-separated table for BTT-specific descriptions (0 pointer relocs).
         static const char kBttCustomDescs[] =
-            // 0..4: Sidebar categories
-            "Mode, camera, run restart, and Infinite practice tools.\0"
-            "Solo P1 visual aids, overlays, hitboxes, and stage visibility.\0"
-            "Position, limit, and solo movement OSD toggles (shared with Lab).\0"
-            "Swap P1 fighter, adjust stage hazards/platforms, or toggle guides.\0"
+            // 0..3: Sidebar categories
+            "Mode, camera, restart, fighter swap, stage options, and Infinite tools.\0"
+            "Display presets, solo P1 aids, hitboxes, overlays, and scene visibility.\0"
+            "OSD position, timing bar, tech sparkle, and solo OSDs (shared with Lab).\0"
             "Menu theme, layout style, D-Pad Up, and Infinite frame controls.\0"
-            // 5: Reset BTT Settings
+            // 4: Reset BTT Settings
             "Reset BTT mode, camera, stage, and visual goggles (keeps Lab & PBs).\0"
-            // 6..8: Tab 0 custom rows (Mode, Camera, Restart Run)
+            // 5..7: Tab 0 custom rows (Mode, Camera, Restart Run)
             "Timed 30s/60s chases PB scores; Infinite unlocks speed & frame tools.\0"
             "Targets frames P1 and active targets; Follow P1 uses solo 1P camera.\0"
             "Fast-reset targets, timer, and P1 spawn immediately (or press Z).\0"
-            // 9: Fighter Swap warning
-            "Warning: Swapping characters resets your current BTT run.\0";
+            // 8: Fighter Swap warning
+            "Warning: Swapping characters resets your current BTT run.\0"
+            // 9..10: Display Preset & Scene Visibility
+            "Quick visual presets: Default, Hitboxes (models/FX off), or Environment.\0"
+            "Toggle P1 model, stage model, particle effects, and match HUD.\0";
 
         const char* bttOptionDesc(u8 pageId, u8 row, const ui::Option*)
         {
@@ -298,7 +398,7 @@ namespace extra {
                 int u = static_cast<int>(row) - kBttCatCount;
                 if (u == 0)
                 {
-                    return nulStrAt(kBttCustomDescs, 5);
+                    return nulStrAt(kBttCustomDescs, 4);
                 }
                 bool hasCredits = lab::creditsModalAvailable();
                 if (hasCredits && u == 1)
@@ -313,13 +413,13 @@ namespace extra {
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP)
             {
-                return nulStrAt(kBttCustomDescs, 9);
+                return nulStrAt(kBttCustomDescs, 8);
             }
             if (pageId == kBttPageMain)
             {
                 if (row < 3)
                 {
-                    return nulStrAt(kBttCustomDescs, 6 + row);
+                    return nulStrAt(kBttCustomDescs, 5 + row);
                 }
                 if (row < kBttMainCount)
                 {
@@ -327,15 +427,31 @@ namespace extra {
                 }
                 return NULL;
             }
-            if (pageId == kBttPageVisuals && row < kBttVisCount)
+            if (pageId == kBttPageVisuals)
             {
-                return main::extraOptionDesc(kVisSrc[row].page, kVisSrc[row].row);
+                if (row == 0)
+                {
+                    return nulStrAt(kBttCustomDescs, 9);
+                }
+                if (row == 10)
+                {
+                    return nulStrAt(kBttCustomDescs, 10);
+                }
+                if (row < kBttVisCount)
+                {
+                    return main::extraOptionDesc(kVisSrc[row - 1].page, kVisSrc[row - 1].row);
+                }
+                return NULL;
+            }
+            if (pageId == kBttPageScene && row < kBttSceneCount)
+            {
+                return main::extraOptionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
             }
             if (pageId == kBttPagePrefs && row < kBttPrefCount)
             {
                 if (kPrefSrc[row].page == 0xFFu)
                 {
-                    return nulStrAt(kBttCustomDescs, 5);
+                    return nulStrAt(kBttCustomDescs, 4);
                 }
                 return main::extraOptionDesc(kPrefSrc[row].page, kPrefSrc[row].row);
             }
@@ -345,9 +461,9 @@ namespace extra {
         // Defense-in-depth page hide mask for non-BTT pages.
         static const u32 kBttHiddenLo =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
-            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_CONTROLS)
-            | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER) | (1u << ui::pages::P_COMBO_METERS)
-            | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
+            | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
+            | (1u << ui::pages::P_COMBO_METERS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
             | (1u << ui::pages::P_LEDGEDASH_HUD) | (1u << ui::pages::P_OLIMAR);
 
         static const u32 kBttHiddenHi =
@@ -370,18 +486,41 @@ namespace extra {
         };
     }
 
+    u8 bttMatchDisplayPreset(const main::Settings& s)
+    {
+        bool hb = (s.display.hitboxes & display::kWhoHuman) != 0;
+        bool env = s.display.envCollision != 0;
+        bool mdl = (s.display.models & display::kWhoHuman) != 0;
+        bool stg = s.display.stageModel != 0;
+        bool fx = s.display.effects != 0;
+        bool hud = s.display.hud != 0;
+        if (!hb && !env && mdl && stg && fx && hud)
+        {
+            return static_cast<u8>(kBttDispDefault);
+        }
+        if (hb && !env && !mdl && stg && !fx && hud)
+        {
+            return static_cast<u8>(kBttDispHitboxes);
+        }
+        if (!hb && env && mdl && !stg && !fx && hud)
+        {
+            return static_cast<u8>(kBttDispEnvironment);
+        }
+        return static_cast<u8>(kBttDispCustom);
+    }
+
     void bttMenuSyncState(u8 rushMode, u8 camMode)
     {
         u8 idx = (rushMode >= 1u && rushMode <= 3u) ? static_cast<u8>(rushMode - 1u)
                                                     : static_cast<u8>(kBttModeScratchInfinite);
         ui::menuScratch()[ui::kBttModeScratchOffset] = idx;
         ui::menuScratch()[ui::kBttCameraScratchOffset] = camMode != 0u ? 1u : 0u;
+        syncDisplayPresetScratch();
     }
 
     bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode)
     {
         s_cb = callbacks;
-        bttMenuSyncState(rushMode, camMode);
         if (ui::labMenu().pages != s_pages)
         {
             const ui::Page* const* base = ui::labMenu().pages;
@@ -389,11 +528,13 @@ namespace extra {
             {
                 s_pages[i] = base[i];
             }
-            populateComposedPages(base);
             s_pages[kBttPageMain] = &kMainPage;
             s_pages[kBttPageVisuals] = &kVisualPage;
             s_pages[kBttPagePrefs] = &kPrefPage;
+            s_pages[kBttPageScene] = &kScenePage;
         }
+        populateComposedPages(s_pages);
+        bttMenuSyncState(rushMode, camMode);
         bool newly = !s_installed;
         s_installed = true;
         s_resetLabel[0] = '\0';
