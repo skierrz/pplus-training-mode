@@ -10,6 +10,7 @@
 #include "host/test.h"
 #include "main/display/display.h"
 #include "main/extra.h"
+#include "main/game/overlays.h"
 #include "main/settings.h"
 #include "main/storage/format.h"
 #include "main/storage/settings_file.h"
@@ -320,13 +321,15 @@ TEST(curated_isolation, detach_order_and_scenario_layering_flush_clean_home_lab)
     main::setExtraHooks(NULL);
     storage::detach();
 
-    // Reboot from SD: both queued Tier-1 prefs persisted; Home Lab visuals, CPU TDI, and Combo Trainer intact.
+    // Reboot from SD: both queued Layer-1 prefs persisted (including bit-safe P1
+    // Input Viewer clear preserving Home Lab's CPU bit 1 -> kWhoCpu); Home Lab
+    // Layer-2/3 visuals, CPU TDI, and Combo Trainer remain intact.
     host::card::setDelay(0);
     bootStorage();
     const main::Settings& reloaded = main::settings();
     CHECK_EQ(main::kMenuAccentNavy, static_cast<int>(reloaded.osd.menuAccent));
     CHECK_EQ(main::kColorblindTritan, static_cast<int>(reloaded.osd.colorblindMode));
-    CHECK_EQ(display::kWhoBoth, static_cast<int>(reloaded.display.inputViewer));
+    CHECK_EQ(display::kWhoCpu, static_cast<int>(reloaded.display.inputViewer));
     CHECK_EQ(cpu::kTdiOutwards, static_cast<int>(reloaded.cpu.options.tdi));
     CHECK_EQ(55, static_cast<int>(reloaded.comboTrainer.fixedDamage));
     CHECK_EQ(0, static_cast<int>(reloaded.comboTrainer.fixPosition));
@@ -334,4 +337,95 @@ TEST(curated_isolation, detach_order_and_scenario_layering_flush_clean_home_lab)
 
     storage::detach();
     host::card::reset();
+}
+
+TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
+{
+    main::Settings live;
+    populateDirtyHomeLab(live);
+    // Home Lab has Layer-1 personal prefs AND Layer-2 inspection goggles set.
+    live.controls.dpadUp = main::kUpNone;
+    live.osd.timingMeter = main::kTimingMeterWavedash;
+    live.osd.techSparkle = main::kTechSparkleBoth;
+    live.osd.wavedash = 1;
+    live.osd.frameAdvantage = 1; // Opponent OSD: must survive untouched in Home Lab!
+    live.overlay[main::kSideHuman].groups[game::kGroupActionable] = game::kOverlayGreen;
+    live.overlay[main::kSideCpu].groups[game::kGroupHitstun] = game::kOverlayRed;
+    live.display.inputViewer = display::kWhoBoth;
+    live.display.hitboxes = display::kWhoBoth;
+    live.display.heatmap = display::kWhoBoth;
+    live.display.envCollision = 1;
+    live.display.models = display::kWhoNone;
+    live.display.stageModel = 0;
+    live.display.effects = 0;
+    live.display.hud = 0;
+    live.general.actionLog = main::kActionLogP1;
+    live.general.comboCounter = 1;
+    live.general.ledgeHud = 1;
+    live.comboTrainer.enabledMeters = main::kMeterAll;
+    live.info[main::kSideHuman].rows[0] = 3;
+
+    extra::CuratedIsolationState iso;
+    extra::curatedIsolationReset(iso);
+    u32 allowInf = extra::kCuratedAllowStageOptions | extra::kCuratedAllowGameSpeed | extra::kCuratedResetLayer2;
+    extra::curatedIsolationEnter(iso, live, allowInf);
+
+    // Layer-2 goggles reset clean on initial entry; CPU Input Viewer bit & CPU Overlays cleared on live.
+    CHECK_EQ(display::kWhoHuman, static_cast<int>(live.display.inputViewer));
+    CHECK_EQ(0, static_cast<int>(live.display.hitboxes));
+    CHECK_EQ(0, static_cast<int>(live.display.heatmap));
+    CHECK_EQ(0, static_cast<int>(live.display.envCollision));
+    CHECK_EQ(display::kWhoBoth, static_cast<int>(live.display.models));
+    CHECK_EQ(1, static_cast<int>(live.display.stageModel));
+    CHECK_EQ(1, static_cast<int>(live.display.effects));
+    CHECK_EQ(1, static_cast<int>(live.display.hud));
+    CHECK_EQ(0, static_cast<int>(live.general.actionLog));
+    CHECK_EQ(0, static_cast<int>(live.general.comboCounter));
+    CHECK_EQ(0, static_cast<int>(live.general.ledgeHud));
+    CHECK_EQ(0, static_cast<int>(live.comboTrainer.enabledMeters));
+    CHECK_EQ(0, static_cast<int>(live.info[main::kSideHuman].rows[0]));
+    CHECK_EQ(0, static_cast<int>(live.stageOptions.hazards));
+    CHECK_EQ(0, static_cast<int>(live.stageOptions.wolfFlashGuide));
+    CHECK_EQ(0, static_cast<int>(live.overlay[main::kSideCpu].groups[game::kGroupHitstun]));
+
+    // Layer-1 personal setup carried cleanly into the mode.
+    CHECK_EQ(main::kUpNone, static_cast<int>(live.controls.dpadUp));
+    CHECK_EQ(main::kTimingMeterWavedash, static_cast<int>(live.osd.timingMeter));
+    CHECK_EQ(main::kTechSparkleBoth, static_cast<int>(live.osd.techSparkle));
+    CHECK_EQ(1, static_cast<int>(live.osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(live.osd.frameAdvantage));
+    CHECK_EQ(game::kOverlayGreen, static_cast<int>(live.overlay[main::kSideHuman].groups[game::kGroupActionable]));
+
+    // In-session Layer-2 edits survive dynamic allow tightening (Infinite -> Timed), while speed/FA drop.
+    live.display.hitboxes = display::kWhoHuman;
+    live.general.actionLog = main::kActionLogP1;
+    live.stageOptions.hazards = 2;
+    live.general.gameSpeed = 4;
+    live.general.frameAdvance = 1;
+    extra::curatedIsolationUpdateAllow(iso, live, extra::kCuratedAllowStageOptions | extra::kCuratedResetLayer2);
+    CHECK_EQ(0, static_cast<int>(live.general.gameSpeed));
+    CHECK_EQ(0, static_cast<int>(live.general.frameAdvance));
+    CHECK_EQ(display::kWhoHuman, static_cast<int>(live.display.hitboxes));
+    CHECK_EQ(main::kActionLogP1, static_cast<int>(live.general.actionLog));
+    CHECK_EQ(2, static_cast<int>(live.stageOptions.hazards));
+
+    // Edit Layer-1 prefs inside mode: L-Cancel ON, D-Pad Up Taunt, P1 Overlay IASA Cyan, P1 Input Viewer OFF.
+    live.osd.lCancel = 1;
+    live.controls.dpadUp = main::kUpTaunt;
+    live.overlay[main::kSideHuman].groups[game::kGroupIasa] = game::kOverlayCyan;
+    live.display.inputViewer = display::kWhoNone;
+
+    // Exit restores Layer-2/3 Home Lab bit-for-bit while persisting Layer-1 edits & Home Lab CPU bits.
+    extra::curatedIsolationExit(iso, live);
+    CHECK_EQ(1, static_cast<int>(live.osd.lCancel));
+    CHECK_EQ(1, static_cast<int>(live.osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(live.osd.frameAdvantage));
+    CHECK_EQ(main::kUpTaunt, static_cast<int>(live.controls.dpadUp));
+    CHECK_EQ(game::kOverlayCyan, static_cast<int>(live.overlay[main::kSideHuman].groups[game::kGroupIasa]));
+    CHECK_EQ(game::kOverlayRed, static_cast<int>(live.overlay[main::kSideCpu].groups[game::kGroupHitstun]));
+    CHECK_EQ(display::kWhoCpu, static_cast<int>(live.display.inputViewer));
+    CHECK_EQ(display::kWhoBoth, static_cast<int>(live.display.hitboxes));
+    CHECK_EQ(display::kWhoNone, static_cast<int>(live.display.models));
+    CHECK_EQ(1, static_cast<int>(live.general.comboCounter));
+    CHECK_EQ(main::kMeterAll, static_cast<int>(live.comboTrainer.enabledMeters));
 }

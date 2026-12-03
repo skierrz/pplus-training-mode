@@ -40,6 +40,21 @@ namespace ui {
         return s_labMenu;
     }
 
+#pragma force_active on
+    void setLabMenuPages(const Page* const* pages, u8 pageCount)
+    {
+        if (pages != NULL && pageCount > 0 && pageCount <= kMaxPages)
+        {
+            s_labMenu.pages = pages;
+            s_labMenu.pageCount = pageCount;
+        }
+        else
+        {
+            s_labMenu.pages = kPages;
+            s_labMenu.pageCount = P_COUNT;
+        }
+    }
+
     void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
                           const MenuAction* utilities)
     {
@@ -52,12 +67,15 @@ namespace ui {
 
     void resetLabMenuLayout()
     {
+        s_labMenu.pages = kPages;
+        s_labMenu.pageCount = P_COUNT;
         s_labMenu.categoryCount = kCategoryCount;
         s_labMenu.categoryPages = kCategoryPages;
         s_labMenu.tabLabels = kTabLabels;
         s_labMenu.utilityCount = static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0]));
         s_labMenu.utilities = kRailUtilities;
     }
+#pragma force_active reset
 
     void clampSettings()
     {
@@ -71,9 +89,9 @@ namespace ui {
 
     bool applyMenuDefaultOption(int pageId, int row)
     {
-        if (static_cast<u32>(pageId) < P_COUNT)
+        if (static_cast<u32>(pageId) < s_labMenu.pageCount)
         {
-            const Page& p = *kPages[pageId];
+            const Page& p = *s_labMenu.pages[pageId];
             if (static_cast<u32>(row) < p.count)
             {
                 return defaultOption(s_labMenu, p.options[row]);
