@@ -224,6 +224,16 @@ NUMBERS = {
     ("scenario_presets_core.cpp", "%uf Held"): ["999"],
     ("scenario_presets_core.cpp", "%u Hits"): ["999"],
     ("scenario_presets_core.cpp", "%u.%u u"): ["99", "9"],
+    ("scenario_presets_core.cpp", "%u (Best %u)"): ["99", "999"],
+    ("scenario_presets_core.cpp", "Hit 2 (%u/%u)"): ["9", "19"],
+    ("scenario_presets_core.cpp", "No SDI (0/%u)"): ["19"],
+    ("scenario_presets_core.cpp", "%u/%u  %u/%u"): ["9", "19", "9", "19"],
+    ("scenario_presets_core.cpp", "%u/%u  %u.%uu"): ["9", "19", "99", "9"],
+    ("scenario_presets_core.cpp", "Frame %u/20"): ["20"],
+    ("scenario_presets_core.cpp", "%u/20 No Wall"): ["20"],
+    ("scenario_presets_core.cpp", "Lockout: %u"): ["40"],
+    ("scenario_presets_core.cpp", "%uf Early"): ["40"],
+    ("scenario_presets_core.cpp", "%uf Late"): ["40"],
 }
 
 
@@ -299,6 +309,8 @@ WORDS = {
     ("fighter_swap.cpp", "refuseNoticeText(code)"): returned("extra/fighter_swap.cpp", "refuseNoticeText"),
     ("adaptive_cpu.cpp", "adaptiveBiasLabel(v.biasAction)"): returned("extra/adaptive_cpu_core.h", "adaptiveBiasLabel"),
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
+    ("scenario_presets_core.cpp", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
+    ("scenario_presets_core.cpp", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
 }
 
 
@@ -528,9 +540,19 @@ FILE_RULES = {
     ],
     "extra/scenario_presets_core.cpp": [
         _take_rule(lambda l: l.func == "scenarioSetRow" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
-        _squeeze_rule(lambda l: l.func == "formatScenarioStatPlate" and l.name == "snprintf" and l.arg == 2,
+        _take_rule(lambda l: l.func == "scenarioCanonicalCpuName"),
+        Rule(lambda l: l.func == "scenarioRepeatTipText",
+             emit=lambda c, l: [c.item("fit", l, part, scale_for_cap(8.5), 0, 420.0, 0.0)
+                                for part in l.text.split("\0") if part]),
+        _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
+                      and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
-        _squeeze_rule(lambda l: l.func == "formatScenarioStatPlate" and (l.name == "scenarioSetRow" or l.var or not l.calls),
+        Rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
+             and "\0" in l.text,
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 24.0)
+                                for part in l.text.split("\0") if part]),
+        _squeeze_rule(lambda l: l.func in ("formatScenarioStatPlate", "formatStreakRow", "formatLtFailTiming")
+                      and (l.name == "scenarioSetRow" or l.var or not l.calls),
                       13.0, 108.0, buf=24.0),
     ],
     "extra/scenario_presets.cpp": [
@@ -548,7 +570,9 @@ FILE_RULES = {
         _fit_rule(lambda l: True, 7.5, 120.0),
     ],
     "extra/btt_menu.cpp": [
-        Rule(lambda l: l.name == "strcpy" and "s_resetLabel" in l.first, kind="menu-value", buf=12.0),
+        Rule(lambda l: l.name == "strcpy" and ("s_resetLabel" in l.first or "s_swapCpuLabel" in l.first),
+             kind="menu-value", buf=12.0),
+        _take_rule(lambda l: l.func == "syncSwapCpuLabel" and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
         Rule(lambda l: "kCurDescs" in l.stmt or "kCurStrings" in l.stmt or "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 536.0, 0.0)
                                 for part in l.text.split("\0") if part]),

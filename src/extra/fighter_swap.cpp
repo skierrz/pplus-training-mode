@@ -144,6 +144,7 @@ namespace extra {
             FighterSwapDebugBlock debug;
 #endif
             ui::pages::ScenarioMenuState savedScenarioMenu;
+            ui::pages::ScenarioExtMenuState savedScenarioExt;
             u32 settleFrames;
             u32 waitFrames;
             u32 lastGameFrame;
@@ -577,7 +578,7 @@ namespace extra {
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
-                    scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu);
+                    scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
                 }
                 if (net.p1Swapped)
                 {
@@ -632,6 +633,197 @@ namespace extra {
         updateSideCostumeBound(1, st->cpuFighter, st->cpuCostume, true);
     }
 
+        static bool executeSwap(FighterSwapNet& net, u8* players, const u8 targetKinds[game::kMaxFighters],
+                                const u8 targetCostumes[game::kMaxFighters],
+                                const u8 targetColorFiles[game::kMaxFighters],
+                                const u8 targetIcons[game::kMaxFighters], const bool active[game::kMaxFighters],
+                                const bool wantChange[game::kMaxFighters], int p1Slot, int cpuSlot, bool cpuChanged,
+                                u8 newCpuKind, bool closeMenu)
+        {
+#if TM_TEST_TELEMETRY
+            FighterSwapDebugBlock& s_debug = net.debug;
+#endif
+            PendingSlot* s_pending = net.pending;
+            if (s_castFilter != NULL)
+            {
+                for (int p = 0; p < game::kMaxFighters; p++)
+                {
+                    if (active[p] && !fighterSwapTargetAllowed(s_castFilter, p, targetKinds[p]))
+                    {
+                        recordRefusal(kRefuseCastFilter, "fighter disallowed by active mode cast filter");
+                        return false;
+                    }
+                }
+            }
+
+            // Enforce <= 3 distinct fighter sets only when extra resides in OverlayFighter4.
+            bool extraHoldsSet3 = false;
+            game::HeapUsage of4;
+            if (game::heapUsage(Heaps::OverlayFighter4, of4))
+            {
+                u32 selfAddr = reinterpret_cast<u32>(&fighterSwapApply);
+                extraHoldsSet3 = (selfAddr >= of4.start && selfAddr < of4.end);
+            }
+            if (!fighterSwapFitsBudget(targetKinds, active, game::kMaxFighters, extraHoldsSet3))
+            {
+                recordRefusal(kRefuseSetBudget, "would require 4th fighter set while extra holds OverlayFighter4");
+                return false;
+            }
+
+            // ---- 1. Pre-swap cleanup barrier across all subsystems ----
+            const ui::pages::ScenarioMenuState* curScen = ui::pages::scenarioMenuState();
+            const ui::pages::ScenarioExtMenuState* curExt = ui::pages::scenarioExtMenuState();
+            net.hadActiveScenario = curScen->preset != ui::pages::kPresetOff;
+            if (net.hadActiveScenario)
+            {
+                net.savedScenarioMenu = *curScen;
+                net.savedScenarioExt = *curExt;
+            }
+            scenarioPresetsPrepareSwap();
+            drillHudPrepareSwap();
+            comboBreakRushPrepareSwap();
+            record::prepareSwap();
+            savestate::resetForSwap();
+            cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
+            lab::prepareSwap();
+            diReset();
+            comboTrainerReset();
+            coreDrillEnginesSavestateReset();
+            hoverPsResetTransient();
+            pplusTechReset();
+            heatmapReset();
+            adaptiveCpuReset();
+            frameDataReset();
+            for (int slot = 0; slot < cpu::kMaxSlots; slot++)
+            {
+                pplusRecoveryReset(slot);
+            }
+            // Detach/restore Peach FitPeach.pac odds, Dedede FitDedede.pac Waddle
+            // weights, and live Attack Editor PSA edits BEFORE stLoaderPlayer frees
+            // the outgoing fighter's .pac files.
+            attackEditorPrepareSwap();
+            characterRngPrepareSwap();
+
+            // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----
+            memset(net.pending, 0, sizeof(net.pending));
+            u8* sel = selCharData();
+            for (int p = 0; p < game::kMaxFighters; p++)
+            {
+                if (!wantChange[p])
+                {
+                    continue;
+                }
+                u8* pd = players + p * kPlayerSize;
+                u8 oldKind = pd[kPlayerKind];
+                s_pending[p].active = true;
+                s_pending[p].oldEntryId = liveEntryId(p);
+                s_pending[p].wantKind = targetKinds[p];
+                s_pending[p].wantColorFile = targetColorFiles[p];
+
+                pd[kPlayerKind] = targetKinds[p];
+                pd[kPlayerColorFile] = targetColorFiles[p];
+                pd[kPlayerColor] = targetCostumes[p];
+
+                if (sel != NULL)
+                {
+                    // Clear P+ AltZ/AltR word so AltCostume.asm does not overwrite
+                    // m_colorFileNo to 61/62 on the next frame.
+                    if (net.altCostumeOk)
+                    {
+                        u32* altWord = reinterpret_cast<u32*>(sel + kSelAltCostume + p * kPlayerSize);
+                        if (game::isRam(altWord))
+                        {
+                            *altWord = 0;
+                        }
+                    }
+                    // Keep gmSelCharData (+0xB8 players & +0x8 CSS icon words) in
+                    // sync for recording exports and returning to CSS.
+                    u8* sp = sel + kSelPlayers + p * kPlayerSize;
+                    sp[kPlayerKind] = targetKinds[p];
+                    sp[kPlayerColorFile] = targetCostumes[p];
+                    sp[kPlayerColor] = targetCostumes[p];
+                    *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p) = static_cast<u32>(targetIcons[p]) << 8;
+                    sel[kSelHasChoice] = 1;
+                }
+
+#if TM_TEST_TELEMETRY
+                if (p == p1Slot)
+                {
+                    s_debug.lastP1Kind = targetKinds[p];
+                    s_debug.lastP1ColorFile = targetColorFiles[p];
+                }
+                else if (p == cpuSlot)
+                {
+                    s_debug.lastCpuKind = targetKinds[p];
+                    s_debug.lastCpuColorFile = targetColorFiles[p];
+                }
+#endif
+
+                TM_LOG("swap: P%d kind %u->%u costume %u (file %u, icon 0x%02x)\n", p + 1, oldKind, targetKinds[p],
+                       targetCostumes[p], targetColorFiles[p], targetIcons[p]);
+            }
+
+            net.p1Swapped = (p1Slot >= 0 && wantChange[p1Slot]);
+            net.swapInProgress = true;
+            net.settleFrames = 0;
+            net.waitFrames = 0;
+            net.lastGameFrame = game::frameCounter();
+            net.synced = false;
+#if TM_TEST_TELEMETRY
+            s_debug.inProgress = 1;
+            s_debug.lastRefusal = kRefuseNone;
+            s_debug.swapCount++;
+#endif
+
+            if (closeMenu)
+            {
+                lab::closeMenu();
+            }
+            return true;
+        }
+
+        static u8* prepareSwapArrays(FighterSwapNet& net, u8 targetKinds[game::kMaxFighters],
+                                     u8 targetCostumes[game::kMaxFighters], u8 targetColorFiles[game::kMaxFighters],
+                                     u8 targetIcons[game::kMaxFighters], bool active[game::kMaxFighters],
+                                     bool wantChange[game::kMaxFighters], int& p1Slot, int& cpuSlot)
+        {
+            if (drillActive() && !comboBreakRushActive() && drillHudActiveId() == 0)
+            {
+                recordRefusal(kRefuseDrill, "drill active");
+                return NULL;
+            }
+            game::MatchState m = game::matchState();
+            if (!m.running || !m.training)
+            {
+                recordRefusal(kRefuseState, "not in a running Training match");
+                return NULL;
+            }
+            if (net.swapInProgress || savestate::loadingFiles())
+            {
+                recordRefusal(kRefuseLoading, "swap or file load already in progress");
+                return NULL;
+            }
+            u8* players = modePlayers();
+            if (players == NULL)
+            {
+                recordRefusal(kRefuseState, "match setup unreadable");
+                return NULL;
+            }
+            findTargetSlots(players, p1Slot, cpuSlot);
+            for (int p = 0; p < game::kMaxFighters; p++)
+            {
+                const u8* pd = players + p * kPlayerSize;
+                u8 state = pd[kPlayerState];
+                active[p] = (state == kStateHuman || state == kStateCpu);
+                targetKinds[p] = pd[kPlayerKind];
+                targetColorFiles[p] = pd[kPlayerColorFile];
+                targetCostumes[p] = pd[kPlayerColor];
+                targetIcons[p] = 0;
+                wantChange[p] = false;
+            }
+            return players;
+        }
+
     void fighterSwapApply()
     {
         if (s_net == NULL)
@@ -642,33 +834,20 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         FighterSwapDebugBlock& s_debug = net.debug;
 #endif
-        PendingSlot* s_pending = net.pending;
-        if (drillActive() && !comboBreakRushActive() && drillHudActiveId() == 0)
-        {
-            recordRefusal(kRefuseDrill, "drill active");
-            return;
-        }
-        game::MatchState m = game::matchState();
-        if (!m.running || !m.training)
-        {
-            recordRefusal(kRefuseState, "not in a running Training match");
-            return;
-        }
-        if (net.swapInProgress || savestate::loadingFiles())
-        {
-            recordRefusal(kRefuseLoading, "swap or file load already in progress");
-            return;
-        }
-        u8* players = modePlayers();
-        if (players == NULL)
-        {
-            recordRefusal(kRefuseState, "match setup unreadable");
-            return;
-        }
-
+        u8 targetKinds[game::kMaxFighters];
+        u8 targetCostumes[game::kMaxFighters];
+        u8 targetColorFiles[game::kMaxFighters];
+        u8 targetIcons[game::kMaxFighters];
+        bool active[game::kMaxFighters];
+        bool wantChange[game::kMaxFighters];
         int p1Slot = -1;
         int cpuSlot = -1;
-        findTargetSlots(players, p1Slot, cpuSlot);
+        u8* players = prepareSwapArrays(net, targetKinds, targetCostumes, targetColorFiles, targetIcons, active,
+                                        wantChange, p1Slot, cpuSlot);
+        if (players == NULL)
+        {
+            return;
+        }
 #if TM_TEST_TELEMETRY
         s_debug.p1Slot = static_cast<s8>(p1Slot);
         s_debug.cpuSlot = static_cast<s8>(cpuSlot);
@@ -680,25 +859,6 @@ namespace extra {
         }
 
         ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
-        u8 targetKinds[game::kMaxFighters];
-        u8 targetCostumes[game::kMaxFighters];
-        u8 targetColorFiles[game::kMaxFighters];
-        u8 targetIcons[game::kMaxFighters];
-        bool active[game::kMaxFighters];
-        bool wantChange[game::kMaxFighters];
-
-        for (int p = 0; p < game::kMaxFighters; p++)
-        {
-            const u8* pd = players + p * kPlayerSize;
-            u8 state = pd[kPlayerState];
-            active[p] = (state == kStateHuman || state == kStateCpu);
-            targetKinds[p] = pd[kPlayerKind];
-            targetColorFiles[p] = pd[kPlayerColorFile];
-            targetCostumes[p] = pd[kPlayerColor];
-            targetIcons[p] = 0;
-            wantChange[p] = false;
-        }
-
         int sideSlots[2] = {p1Slot, cpuSlot};
         u8 sideFighters[2] = {st->p1Fighter, st->cpuFighter};
         u8 sideCostumes[2] = {st->p1Costume, st->cpuCostume};
@@ -752,137 +912,48 @@ namespace extra {
             return;
         }
 
-        if (s_castFilter != NULL)
+        executeSwap(net, players, targetKinds, targetCostumes, targetColorFiles, targetIcons, active, wantChange,
+                    p1Slot, cpuSlot, cpuChanged, newCpuKind, true);
+    }
+
+    bool fighterSwapRequestCpu(u8 gmKind, bool closeMenu)
+    {
+        if (s_net == NULL || drillPracticeCpuInStandby())
         {
-            for (int p = 0; p < game::kMaxFighters; p++)
-            {
-                if (active[p] && !fighterSwapTargetAllowed(s_castFilter, p, targetKinds[p]))
-                {
-                    recordRefusal(kRefuseCastFilter, "fighter disallowed by active mode cast filter");
-                    return;
-                }
-            }
+            return false;
         }
-
-        // Enforce <= 3 distinct fighter sets only when extra resides in OverlayFighter4.
-        bool extraHoldsSet3 = false;
-        game::HeapUsage of4;
-        if (game::heapUsage(Heaps::OverlayFighter4, of4))
+        FighterSwapNet& net = *s_net;
+        u8 targetKinds[game::kMaxFighters];
+        u8 targetCostumes[game::kMaxFighters];
+        u8 targetColorFiles[game::kMaxFighters];
+        u8 targetIcons[game::kMaxFighters];
+        bool active[game::kMaxFighters];
+        bool wantChange[game::kMaxFighters];
+        int p1Slot = -1;
+        int cpuSlot = -1;
+        u8* players = prepareSwapArrays(net, targetKinds, targetCostumes, targetColorFiles, targetIcons, active,
+                                        wantChange, p1Slot, cpuSlot);
+        if (players == NULL || cpuSlot < 0 || !active[cpuSlot])
         {
-            u32 selfAddr = reinterpret_cast<u32>(&fighterSwapApply);
-            extraHoldsSet3 = (selfAddr >= of4.start && selfAddr < of4.end);
+            return false;
         }
-        if (!fighterSwapFitsBudget(targetKinds, active, game::kMaxFighters, extraHoldsSet3))
+        const FighterSwapEntry* entry = fighterSwapAt(fighterSwapIndexOfKind(gmKind));
+        if (entry == NULL)
         {
-            recordRefusal(kRefuseSetBudget, "would require 4th fighter set while extra holds OverlayFighter4");
-            return;
+            return false;
         }
-
-        // ---- 1. Pre-swap cleanup barrier across all subsystems ----
-        const ui::pages::ScenarioMenuState* curScen = ui::pages::scenarioMenuState();
-        net.hadActiveScenario = curScen->preset != ui::pages::kPresetOff;
-        if (net.hadActiveScenario)
+        if (targetKinds[cpuSlot] == entry->gmKind)
         {
-            net.savedScenarioMenu = *curScen;
+            if (closeMenu) lab::closeMenu();
+            return true;
         }
-        scenarioPresetsPrepareSwap();
-        drillHudPrepareSwap();
-        comboBreakRushPrepareSwap();
-        record::prepareSwap();
-        savestate::resetForSwap();
-        cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
-        lab::prepareSwap();
-        diReset();
-        comboTrainerReset();
-        coreDrillEnginesSavestateReset();
-        hoverPsResetTransient();
-        pplusTechReset();
-        heatmapReset();
-        adaptiveCpuReset();
-        frameDataReset();
-        for (int slot = 0; slot < cpu::kMaxSlots; slot++)
-        {
-            pplusRecoveryReset(slot);
-        }
-        // Detach/restore Peach FitPeach.pac odds, Dedede FitDedede.pac Waddle
-        // weights, and live Attack Editor PSA edits BEFORE stLoaderPlayer frees
-        // the outgoing fighter's .pac files.
-        attackEditorPrepareSwap();
-        characterRngPrepareSwap();
-
-        // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----
-        memset(s_net->pending, 0, sizeof(s_net->pending));
-        u8* sel = selCharData();
-        for (int p = 0; p < game::kMaxFighters; p++)
-        {
-            if (!wantChange[p])
-            {
-                continue;
-            }
-            u8* pd = players + p * kPlayerSize;
-            u8 oldKind = pd[kPlayerKind];
-            s_pending[p].active = true;
-            s_pending[p].oldEntryId = liveEntryId(p);
-            s_pending[p].wantKind = targetKinds[p];
-            s_pending[p].wantColorFile = targetColorFiles[p];
-
-            pd[kPlayerKind] = targetKinds[p];
-            pd[kPlayerColorFile] = targetColorFiles[p];
-            pd[kPlayerColor] = targetCostumes[p];
-
-            if (sel != NULL)
-            {
-                // Clear P+ AltZ/AltR word so AltCostume.asm does not overwrite
-                // m_colorFileNo to 61/62 on the next frame.
-                if (net.altCostumeOk)
-                {
-                    u32* altWord = reinterpret_cast<u32*>(sel + kSelAltCostume + p * kPlayerSize);
-                    if (game::isRam(altWord))
-                    {
-                        *altWord = 0;
-                    }
-                }
-                // Keep gmSelCharData (+0xB8 players & +0x8 CSS icon words) in
-                // sync for recording exports and returning to CSS.
-                u8* sp = sel + kSelPlayers + p * kPlayerSize;
-                sp[kPlayerKind] = targetKinds[p];
-                sp[kPlayerColorFile] = targetCostumes[p];
-                sp[kPlayerColor] = targetCostumes[p];
-                *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p) = static_cast<u32>(targetIcons[p]) << 8;
-                sel[kSelHasChoice] = 1;
-            }
-
-#if TM_TEST_TELEMETRY
-            if (p == p1Slot)
-            {
-                s_debug.lastP1Kind = targetKinds[p];
-                s_debug.lastP1ColorFile = targetColorFiles[p];
-            }
-            else if (p == cpuSlot)
-            {
-                s_debug.lastCpuKind = targetKinds[p];
-                s_debug.lastCpuColorFile = targetColorFiles[p];
-            }
-#endif
-
-            TM_LOG("swap: P%d kind %u->%u costume %u (file %u, icon 0x%02x)\n", p + 1, oldKind, targetKinds[p],
-                   targetCostumes[p], targetColorFiles[p], targetIcons[p]);
-        }
-
-        net.p1Swapped = (p1Slot >= 0 && wantChange[p1Slot]);
-        net.swapInProgress = true;
-        net.settleFrames = 0;
-        net.waitFrames = 0;
-        net.lastGameFrame = game::frameCounter();
-        net.synced = false;
-#if TM_TEST_TELEMETRY
-        s_debug.inProgress = 1;
-        s_debug.lastRefusal = kRefuseNone;
-        s_debug.swapCount++;
-#endif
-
-        // Close the lab menu cleanly so stLoaderPlayer begins the swap(s) at once.
-        lab::closeMenu();
+        targetKinds[cpuSlot] = entry->gmKind;
+        targetCostumes[cpuSlot] = 0;
+        targetColorFiles[cpuSlot] = queryColorFileNo(entry->cssIcon, 0);
+        targetIcons[cpuSlot] = entry->cssIcon;
+        wantChange[cpuSlot] = true;
+        return executeSwap(net, players, targetKinds, targetCostumes, targetColorFiles, targetIcons, active, wantChange,
+                           p1Slot, cpuSlot, true, entry->gmKind, closeMenu);
     }
 
     bool fighterSwapBusy()

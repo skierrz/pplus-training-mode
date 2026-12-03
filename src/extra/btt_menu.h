@@ -37,7 +37,9 @@ namespace extra {
         kCurModeComboLab = 7,
         kCurModeTechchase = 8,
         kCurModeEdgeguard = 9,
-        kCurModeCount = 10
+        kCurModeSdi = 10,
+        kCurModeLedgetech = 11,
+        kCurModeCount = 12
     };
 
     // 1-click visual inspection presets on curated Visuals tab.
@@ -81,6 +83,7 @@ namespace extra {
         void (*onRestartRun)();    // Tab-0 Restart row & Z quick-restart
         void (*onResetSettings)(); // 2-tap Reset <Mode> Settings (keeps Home Lab & PBs)
         void (*onPsMoveChanged)(); // Powershield CPU Movement scratch change
+        bool (*isCanonicalCpuLoaded)(); // optional: true if live CPU matches canonical preset
     };
 
     // Installs a bespoke 4-tab curated menu for any CuratedModeId (1..kCurModeCount-1).

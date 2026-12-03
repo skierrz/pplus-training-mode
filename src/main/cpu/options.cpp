@@ -961,14 +961,17 @@ namespace cpu {
             }
             noReactionOn(who, c.intangible == kIntangibleNoReaction);
 
-            // Active Tech Practice drivers (Solo Standby, Powershield projectiles,
-            // L-Cancel / Float-DJC targets) preempt Lab recovery, ledge, and counter
-            // behaviors while they claim the CPU.
-            if ((main::extraDrill(0, NULL) & 1u) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
+            // Active Tech Practice drivers and Scenario Presets preempt Lab
+            // recovery, ledge, knockdown, and counter behaviors while they
+            // claim the CPU, still flowing through Auto L-Cancel below.
+            bool playingRec = false;
+            if ((main::extraDrill(0, NULL) & (1u | 128u)) != 0u && main::extraScenarioCpuStep(who, v, f, out, prevBtns))
             {
                 clearAction(kIdle);
-                break;
+                recovering = false;
             }
+            else
+            {
 
             // On-ledge reversal / getup option (ledge_logic.h): preempts Game AI /
             // PPlusAI recovery only while hanging on the ledge or completing an
@@ -1038,17 +1041,13 @@ namespace cpu {
             }
 
             // A cue that starts has this frame, whatever the state.
-            bool playingRec = false;
             if (!cueNow(out, who, q))
             {
                 const bool actable = canAct(v);
                 switch (state)
                 {
                 case kIdle:
-                    if (!main::extraScenarioCpuStep(who, v, f, out, prevBtns))
-                    {
-                        idle(out, who);
-                    }
+                    idle(out, who);
                     break;
                 case kShieldStun:
                     if (v.air || !guardStatus(v.status))
@@ -1265,6 +1264,7 @@ namespace cpu {
                     state = kIdle;
                     break;
                 }
+            }
             }
             if (!playingRec && playSlot < 0 && !q.hold)
             {

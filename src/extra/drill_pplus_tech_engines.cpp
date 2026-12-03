@@ -26,10 +26,6 @@ namespace extra {
         enum {
             kWorkInstance = 0x20,
             kWorkStatus = 0x24,
-            kWorkFlags = 0x1C,
-            kWorkFlagCount = 0x20,
-            kLaAgtChainCount = 81,    // LA-Basic[81] (0x10000051): consecutive mid-air AGT count
-            kLaTauntLockout = 82,     // LA-Basic[82] (0x10000052): frames since prior taunt press
             kLaCStickRelX = 34,       // LA-Float[34] (0x88): C-Stick relative X
             kLaCStickY = 35,          // LA-Float[35] (0x8C): C-Stick Y
             kRaDacusFrame = 1,        // RA-Basic[1] (0x20000001): Attack_Dash cancel counter
@@ -43,7 +39,6 @@ namespace extra {
             RarState rar;
             DacusState dacus;
             BReverseState brev;
-            FootstoolAgtState fa;
             FloorhugState fh;
         };
 
@@ -53,7 +48,6 @@ namespace extra {
                 RarFrameInput rar;
                 DacusFrameInput dacus;
                 BReverseFrameInput brev;
-                FootstoolAgtFrameInput fa;
                 FloorhugFrameInput fh;
             } scratch;
 #if TM_TEST_TELEMETRY
@@ -73,17 +67,6 @@ namespace extra {
         {
             float v = workFloat(m, kWorkInstance, index);
             return (v >= -1.5f && v <= 1.5f) ? v : 0.0f;
-        }
-
-        u32 statusFlagWord(const soModuleEnumeration* m, u32 wordIndex)
-        {
-            const void* w = workBank(m, kWorkStatus);
-            if (w == NULL || wordIndex >= game::wordAt(w, kWorkFlagCount))
-            {
-                return 0;
-            }
-            const u32* flags = reinterpret_cast<const u32*>(game::wordAt(w, kWorkFlags));
-            return game::isRam(flags) ? flags[wordIndex] : 0;
         }
 
         float readLandingFrame(Fighter* fighter)
@@ -110,7 +93,6 @@ namespace extra {
             rarReset(e.rar);
             dacusReset(e.dacus);
             breverseReset(e.brev);
-            footstoolAgtReset(e.fa);
             floorhugReset(e.fh);
         }
 
@@ -176,24 +158,6 @@ namespace extra {
             memcpy(&d.brevOutcome, &e.brev.last.outcome, 4);
             memcpy(&d.brevVxBefore, &e.brev.last.vxBefore, 12);
 
-            // Engine 4: Footstool & Lock + AGT
-            d.footstoolCount = e.fa.footstoolCount;
-            d.footstoolLockCount = e.fa.lockCount;
-            d.agtCount = e.fa.agtCount;
-            d.agtGroundedCount = e.fa.groundedGlideTossCount;
-            d.footstoolOutcome = e.fa.lastFootstool.outcome;
-            d.footstoolShortHop = e.fa.lastFootstool.shortHop;
-            d.footstoolVictimTeched = e.fa.lastFootstool.victimTeched;
-            d.footstoolLockHit = e.fa.lastFootstool.footstoolLockHit;
-            d.footstoolTauntLockout = e.fa.lastFootstool.tauntLockoutFrames;
-            d.agtCurrentChain = e.fa.currentAgtChain;
-            d.agtIsAerial = e.fa.lastAgt.isAerial;
-            d.agtThrowFrame = e.fa.lastAgt.throwFrame;
-            d.agtLastChainCount = math::clampU8(e.fa.lastAgt.agtChainCount);
-            d.agtChainResetCount = math::clampU8(static_cast<s32>(e.fa.agtChainResetCount));
-            memcpy(&d.agtVxCarry, &e.fa.lastAgt.vxCarry, 8);
-            d.footstoolFailLockoutCount = e.fa.failLockoutCount;
-
             // Engine 5: Floorhug / ASDI-Down & Crouch-Cancel
             memcpy(&d.fhHitCount, &e.fh.hitCount, 12);
             memcpy(&d.fhOutcome, &e.fh.last.outcome, 4);
@@ -205,16 +169,6 @@ namespace extra {
 #else
         inline void mirrorToDebugSlot(int, const SlotEngine&) {}
 #endif
-
-        void copyFaEvents(const game::Tracked& t, FaEvent* dst, int evN)
-        {
-            for (int k = 0; k < evN; k++)
-            {
-                dst[k].status = t.events[k].status;
-                dst[k].prev = t.events[k].prev;
-                dst[k].flags = t.events[k].flags;
-            }
-        }
 
         const SlotEngine* activeEngine(int trackedSlot)
         {
@@ -316,13 +270,6 @@ namespace extra {
                 {
                     continue;
                 }
-                if (e.fa.watchingVictim && e.fa.watchVictimSlot >= 0
-                    && e.fa.watchVictimSlot < game::kMaxTracked && slotChanged[e.fa.watchVictimSlot])
-                {
-                    e.fa.watchingVictim = 0;
-                    e.fa.watchVictimSlot = -1;
-                    e.fa.victimWasDown = 0;
-                }
                 if (e.fh.attackerSlot >= 0 && e.fh.attackerSlot < game::kMaxTracked
                     && slotChanged[e.fh.attackerSlot])
                 {
@@ -360,12 +307,8 @@ namespace extra {
             }
             const float cStickX = m != NULL ? instanceFloat(m, kLaCStickRelX) : 0.0f;
             const float cStickY = m != NULL ? instanceFloat(m, kLaCStickY) : 0.0f;
-            const s32 laBasic81 = m != NULL ? game::instanceInt(m, kLaAgtChainCount) : 0;
-            const s32 laBasic82 = m != NULL ? game::instanceInt(m, kLaTauntLockout) : 0;
             const s32 raBasic1 = (m != NULL && t.cur.status == game::kStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
-            const u32 raFlag0 = m != NULL ? statusFlagWord(m, 0) : 0u;
             const float landingFrame = readLandingFrame(t.fighter);
-            const u8 evN = t.eventCount < game::kMaxEvents ? t.eventCount : static_cast<u8>(game::kMaxEvents);
 
             // 1. RAR
             RarFrameInput& rarIn = s_net->scratch.rar;
@@ -510,58 +453,7 @@ namespace extra {
                 }
             }
 
-            // 4. Footstool & Lock + AGT
-            FootstoolAgtFrameInput& faIn = s_net->scratch.fa;
-            memset(&faIn, 0, sizeof(faIn));
-            faIn.frame = f;
-            faIn.selfSlot = static_cast<s8>(i);
-            faIn.status = t.cur.status;
-            faIn.hitstun = t.cur.hitstun;
-            faIn.airborne = t.cur.airborne;
-            faIn.outOfPlay = ss.outOfPlay;
-            faIn.attackActive = t.cur.attackActive;
-            faIn.hitDealt = ss.hitDealt;
-            faIn.hitDealtTarget = ss.hitDealtTarget;
-            faIn.x = body.x;
-            faIn.y = body.y;
-            faIn.vx = ss.vx;
-            faIn.vy = body.vy;
-            faIn.buttons = body.buttons;
-            faIn.triggerButtons = body.triggerButtons;
-            faIn.statusFlags0 = raFlag0;
-            faIn.laBasic81 = laBasic81;
-            faIn.laBasic82 = laBasic82;
-            faIn.eventCount = evN;
-            copyFaEvents(t, faIn.events, evN);
-            for (int j = 0; j < game::kMaxTracked; j++)
-            {
-                const ExtraSlotSnap& os = snap->slots[j];
-                if (j == i || !os.valid || !os.hasBody || os.tracked->entryId == t.entryId)
-                {
-                    continue;
-                }
-                const game::Tracked& ot = *os.tracked;
-                if (faIn.opponentCount < kFaMaxOpponents)
-                {
-                    FaOpponentView& ov = faIn.opponents[faIn.opponentCount++];
-                    ov.slot = static_cast<s8>(j);
-                    ov.status = ot.cur.status;
-                    ov.prevStatus = ot.prev.status;
-                    ov.airborne = ot.cur.airborne;
-                    ov.outOfPlay = os.outOfPlay;
-                    ov.hitReceived = ot.cur.hitReceived;
-                    ov.shieldReceived = ot.cur.shieldReceived;
-                    ov.lastReceivedOther = (ot.lastReceived.frame == f) ? ot.lastReceived.other : -1;
-                    ov.x = os.body.x;
-                    ov.y = os.body.y;
-                    u8 oevN = ot.eventCount < kFaMaxEvents ? ot.eventCount : static_cast<u8>(kFaMaxEvents);
-                    ov.eventCount = oevN;
-                    copyFaEvents(ot, ov.events, oevN);
-                }
-            }
-            footstoolAgtStep(e.fa, faIn);
-
-            // 5. Floorhug / ASDI-Down & Crouch-Cancel
+            // 4. Floorhug / ASDI-Down & Crouch-Cancel
             FloorhugFrameInput& fhIn = s_net->scratch.fh;
             memset(&fhIn, 0, sizeof(fhIn));
             fhIn.frame = f;
@@ -633,10 +525,9 @@ namespace extra {
         return e != NULL ? &e->brev : NULL;
     }
 
-    const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot)
+    const FootstoolAgtState* pplusTechFootstoolAgt(int)
     {
-        const SlotEngine* e = activeEngine(trackedSlot);
-        return e != NULL ? &e->fa : NULL;
+        return NULL;
     }
 
     const FloorhugState* pplusTechFloorhug(int trackedSlot)

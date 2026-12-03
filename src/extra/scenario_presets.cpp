@@ -6,11 +6,13 @@
 #include <so/collision/so_collision_attack_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/color/so_color_blend_module_impl.h>
+#include <so/controller/so_controller_module_impl.h>
 #include <so/damage/so_damage.h>
 #include <so/damage/so_damage_module_impl.h>
 #include <so/effect/so_effect_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
+#include <so/kinetic/so_kinetic_module_impl.h>
 #include <so/motion/so_motion_module_impl.h>
 #include <so/posture/so_posture_module_impl.h>
 #include <so/situation/so_situation_module_impl.h>
@@ -30,6 +32,8 @@
 #include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/fighter_mechanics.h"
+#include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
@@ -126,12 +130,18 @@ namespace extra {
     struct ScenarioNet {
         ScenarioState state;
         ScenarioCpuState cpuState;
+        ScenarioStepInput scratchIn;
+        ScenarioStepAction scratchAct;
 #if TM_TEST_TELEMETRY
         ScenarioDebugBlock debug;
 #endif
         bool revivalActive;
         s8 revivalPlayer;
         bool cpuMotionFrozen;
+        bool cpuKineticFrozen;
+        u8 cpuHoldActiveFrames;
+        float cpuFreezeX;
+        float cpuFreezeY;
         bool slidePassDisabled;
         bool dropIntangActive;
         bool ledgetechWallWarned;
@@ -157,9 +167,12 @@ namespace extra {
     static void readMenuConfigInto(ScenarioConfig& out)
     {
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        const ui::pages::ScenarioExtMenuState* e = ui::pages::scenarioExtMenuState();
         ScenarioConfig raw;
+        memset(&raw, 0, sizeof(raw));
         memcpy(&raw, m, sizeof(*m));
         raw.spacingOffset = s_net != NULL ? s_net->spacingOffset : 0;
+        memcpy(&raw.leniency, e, sizeof(*e));
         sanitizeScenarioConfigInto(raw, out);
     }
 
@@ -200,7 +213,21 @@ namespace extra {
             kSlideStartKnockdown,// slideOffStart
             kEgResetStageSafe    // edgeguardReset
         };
+        static const ui::pages::ScenarioExtMenuState kExtDef = {
+            ui::pages::kLeniencyNormal, // leniency
+            kSdiPresetFoxUthrow,        // sdiPreset
+            kSdiLucasDirect,            // sdiLucasSetup
+            kLtModeBelowLedge,          // ledgetechMode
+            kLtBelowMarthFsmash,        // ledgetechPreset
+            0,                          // slideOffPreset
+            0,                          // ccPreset
+            0,                          // ccMove
+            1,                          // ccPercent (15%)
+            0,                          // grabDiGoal
+            0                           // grabMixup
+        };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
+        memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -367,7 +394,8 @@ namespace extra {
     static const CuratedModeCallbacks kScenarioCuratedCbs = {
         scenarioCuratedRestart,
         scenarioCuratedResetSettings,
-        NULL
+        NULL,
+        scenarioPresetsCpuMatchesCanonical
     };
 
     static void syncScenarioGuards(const ScenarioNet* net, u8 preset)
@@ -562,6 +590,10 @@ namespace extra {
                 {
                     m->m_motionModule->setRate(1.0f);
                 }
+                if (game::isRam(m->m_kineticModule) && (net->cpuKineticFrozen || unconditional))
+                {
+                    m->m_kineticModule->resumeEnergyAll();
+                }
                 if ((net->slidePassDisabled || unconditional) && game::isRam(m->m_groundModule))
                 {
                     m->m_groundModule->setPassableCheck(true, 0);
@@ -581,8 +613,10 @@ namespace extra {
             net->revivalActive = false;
             net->revivalPlayer = -1;
             net->dropIntangActive = false;
+            fighterMechanicsForceCpuLucasOffenseUp(false);
         }
         net->cpuMotionFrozen = false;
+        net->cpuKineticFrozen = false;
         net->slidePassDisabled = false;
         net->techFlashFrames = 0;
     }
@@ -737,12 +771,39 @@ namespace extra {
     }
 #pragma dont_inline reset
 
-    static void setMotionFrozen(const soModuleEnumeration* cm, bool freeze)
+    static void setMotionFrozen(Fighter* cpuFighter, const soModuleEnumeration* cm, bool freezeMotion, bool hoverAir)
     {
-        if (s_net->cpuMotionFrozen != freeze && game::isRam(cm->m_motionModule))
+        if (s_net->cpuMotionFrozen != freezeMotion && game::isRam(cm->m_motionModule))
         {
-            cm->m_motionModule->setRate(freeze ? 0.0f : 1.0f);
-            s_net->cpuMotionFrozen = freeze;
+            cm->m_motionModule->setRate(freezeMotion ? 0.0f : 1.0f);
+            s_net->cpuMotionFrozen = freezeMotion;
+        }
+        if (hoverAir)
+        {
+            if (!s_net->cpuKineticFrozen && game::isRam(cm->m_kineticModule))
+            {
+                if (game::isRam(cm->m_postureModule))
+                {
+                    Vec3f p = cm->m_postureModule->getPos();
+                    s_net->cpuFreezeX = p.m_x;
+                    s_net->cpuFreezeY = p.m_y;
+                }
+                cm->m_kineticModule->clearSpeedAll();
+                cm->m_kineticModule->suspendEnergyAll();
+                s_net->cpuKineticFrozen = true;
+            }
+            if (s_net->cpuKineticFrozen && cpuFighter != NULL)
+            {
+                cpu::placeAt(cpuFighter, s_net->cpuFreezeX, s_net->cpuFreezeY);
+            }
+        }
+        else if (s_net->cpuKineticFrozen)
+        {
+            if (game::isRam(cm->m_kineticModule))
+            {
+                cm->m_kineticModule->resumeEnergyAll();
+            }
+            s_net->cpuKineticFrozen = false;
         }
     }
 
@@ -851,19 +912,84 @@ namespace extra {
         }
     }
 
-    void scenarioPresetsRestoreAfterSwap(const ui::pages::ScenarioMenuState& saved)
+    void scenarioPresetsRestoreAfterSwap(const ui::pages::ScenarioMenuState& saved,
+                                         const ui::pages::ScenarioExtMenuState& savedExt)
     {
         if (s_net == NULL || saved.preset == kScenarioOff || saved.preset >= kScenarioCount)
         {
             return;
         }
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
+        memcpy(ui::pages::scenarioExtMenuState(), &savedExt, sizeof(savedExt));
         applyConfigAndPercents(s_net->state, NULL);
         scenarioLoadPerCharBests(s_net->state, s_net->state.activePreset,
                                  drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         resetScenarioAndCpu();
         syncDebugBlock(NULL, NULL);
         TM_LOG("scenarios: restored preset %u after fighter swap\n", saved.preset);
+    }
+
+    bool scenarioPresetsWantsCpuPreempt()
+    {
+        return s_net != NULL && s_net->state.activePreset >= kScenarioShieldPressure;
+    }
+
+    u8 scenarioPresetsCanonicalCpuGmKind()
+    {
+        if (s_net == NULL || s_net->state.activePreset == kScenarioOff)
+        {
+            return 0xFFu;
+        }
+        ScenarioConfig cfg;
+        readMenuConfigInto(cfg);
+        return scenarioCanonicalCpuGmKind(cfg);
+    }
+
+    const char* scenarioPresetsCanonicalCpuName()
+    {
+        return scenarioCanonicalCpuName(scenarioPresetsCanonicalCpuGmKind());
+    }
+
+    static int canonicalGmToFtKind(u8 gmKind)
+    {
+        switch (gmKind)
+        {
+        case 0x07: return 0x06; // Fox
+        case 0x1B: return 0x1A; // Lucas
+        case 0x20: return 0x1E; // Squirtle
+        case 0x2B: return 0x2F; // Sonic
+        case 0x13: return 0x11; // Marth
+        case 0x32: return 0x27; // Roy
+        case 0x15: return 0x13; // Falco
+        case 0x01: return 0x01; // DK
+        case 0x16: return 0x14; // Ganondorf
+        case 0x0F: return 0x0E; // Sheik
+        default: return -1;
+        }
+    }
+
+    bool scenarioPresetsCpuMatchesCanonical()
+    {
+        u8 gmKind = scenarioPresetsCanonicalCpuGmKind();
+        if (gmKind == 0xFFu)
+        {
+            return true;
+        }
+        int wantFt = canonicalGmToFtKind(gmKind);
+        if (wantFt < 0)
+        {
+            return true;
+        }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (refs[i].cpu)
+            {
+                return game::fighterKind(refs[i].entryId, false) == wantFt;
+            }
+        }
+        return false;
     }
 
     void scenarioPresetsOnRender(const game::MatchState& match)
@@ -946,6 +1072,14 @@ namespace extra {
         bool wide = gfx::widescreen();
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         tickAndDrawScenarioHint(s_net, st, m->shieldRole, wide);
+        if (s_net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
+        {
+            const char* tip = scenarioRepeatTipText(st.activeTipReason);
+            if (tip != NULL)
+            {
+                drawShortcutHint(tip, st.tipTimer, wide);
+            }
+        }
         if (!scenarioHasStatPlate(st.activePreset))
         {
             return;
@@ -1266,6 +1400,15 @@ namespace extra {
             storage::notice(storage::kNoticeOk, "Drill settings reset");
             break;
         }
+        case main::kScenarioSwapCanonicalCpu:
+        {
+            u8 target = scenarioPresetsCanonicalCpuGmKind();
+            if (target != 0xFFu)
+            {
+                fighterSwapRequestCpu(target, true);
+            }
+            break;
+        }
         default:
             break;
         }
@@ -1452,10 +1595,26 @@ namespace extra {
             setTechFlashTint(cpuRef.fighter, false);
         }
 
+        game::Body hmnBody;
+        bool haveHmnBody = game::readBody(hmnRef.fighter, hmnBody);
+        cpu::View hmnView;
+        bool haveHmnView = cpu::readView(hmnRef.fighter, hmnView);
         game::Body cpuBody;
         bool haveCpuBody = game::readBody(cpuRef.fighter, cpuBody);
 
-        ScenarioStepInput in;
+        // Fox U-Throw -> U-Air: lock P1 grab breakout while held so throw delay never breaks early.
+        if (s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetFoxUthrow
+            && hmnFs.status >= game::kStatusCapturePulled && hmnFs.status <= game::kStatusCaptureDamage
+            && game::isRam(hm->m_controllerModule))
+        {
+            hm->m_controllerModule->setClatterTime(180.0f, 0);
+        }
+
+        // Lucas Offense Up U-Smash: force CPU-only Offense Up cleanly (never mutates Settings).
+        fighterMechanicsForceCpuLucasOffenseUp(
+            s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetLucasUsmash);
+
+        ScenarioStepInput& in = net->scratchIn;
         memset(&in, 0, sizeof(in));
         in.hmnStatus = hmnFs.status;
         in.hmnHitlag = readFighterHitlag(hm);
@@ -1464,9 +1623,38 @@ namespace extra {
         in.hmnShieldStun = hmnFs.shieldStun;
         in.hmnX = hmnFs.x;
         in.hmnY = hmnFs.y;
+        in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
+        in.hmnVy = haveHmnView ? hmnView.vy : (haveHmnBody ? hmnBody.vy : 0.0f);
+        if (haveHmnBody)
+        {
+            in.hmnStickX = hmnBody.stickX;
+            in.hmnStickY = hmnBody.stickY;
+            in.hmnButtons = hmnBody.buttons;
+            in.hmnTriggerButtons = hmnBody.triggerButtons;
+        }
+        if (in.hmnDamageHitlag)
+        {
+            game::SdiSample smp;
+            if (game::readSdiSample(hmnRef.fighter, smp))
+            {
+                in.sdiGroundDx = smp.groundDx;
+                in.sdiGroundDy = smp.groundDy;
+                in.sdiFloorDx = smp.floorDx;
+                in.sdiFloorDy = smp.floorDy;
+                in.sdiFlickX = smp.flickX;
+                in.sdiFlickY = smp.flickY;
+                in.sdiFlickNoResetX = smp.flickNoResetX;
+                in.sdiSampleValid = smp.valid;
+            }
+        }
         in.hmnAir = isFighterAir(hm);
+        in.hmnTouchWall = game::isRam(hm->m_groundModule)
+                          && hm->m_groundModule->isTouch(
+                              static_cast<grCollStatus::TouchMask>(grCollStatus::TOUCH_MASK_LEFT
+                                                                   | grCollStatus::TOUCH_MASK_RIGHT),
+                              0);
         in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
-        in.hmnActionable = readCanAct(hmnRef.fighter, in.hmnHitlag, in.hmnHitstun);
+        in.hmnActionable = haveHmnView ? cpu::canAct(hmnView) : (in.hmnHitlag == 0 && in.hmnHitstun == 0);
         in.hmnEnteredPass = hmnFs.status == game::kStatusPass || sawIntraFrameStatus(hmnRef.playerNo, game::kStatusPass);
         in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
                              || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
@@ -1505,7 +1693,10 @@ namespace extra {
         bool needFreshGeom = s_state.pendingReset || cfg.preset != s_state.activePreset
                              || cfg.side != s_state.lastCfg.side || cfg.multiHitMove != s_state.lastCfg.multiHitMove
                              || cfg.shieldDropPlat != s_state.lastCfg.shieldDropPlat
-                             || cfg.techPosition != s_state.lastCfg.techPosition;
+                             || cfg.techPosition != s_state.lastCfg.techPosition
+                             || cfg.sdiPreset != s_state.lastCfg.sdiPreset
+                             || cfg.ledgetechMode != s_state.lastCfg.ledgetechMode
+                             || cfg.ledgetechPreset != s_state.lastCfg.ledgetechPreset;
         bool needPlatforms =
             (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase))) != 0;
         liveGeometry(in.geom, needFreshGeom, needPlatforms);
@@ -1543,7 +1734,7 @@ namespace extra {
         {
             scenarioFlushPerCharBests(s_state, prevPreset, sess, gmKind);
         }
-        ScenarioStepAction act;
+        ScenarioStepAction& act = net->scratchAct;
         main::Settings& s = main::settings();
         stepScenario(s_state, cfg, in, s, act);
         if ((prevPreset != kScenarioOff && s_state.activePreset == kScenarioOff)
@@ -1597,12 +1788,29 @@ namespace extra {
         }
 
         // Ledgetech Hold Active: freeze CPU attack on its active hitbox frame
+        // (and suspend gravity when airborne or in Mode 1 Offstage Spike)
         // until P1 gets hit, grabs ledge, or resets.
+        bool hmnHitOrLag = in.hmnHitstun > 0 || in.hmnHitlag > 0;
+        bool hmnOnLedge = hmnFs.status >= 0x73 && hmnFs.status <= 0x7B;
+        bool hasActiveHb = fighterHasActiveHitbox(cpuRef.fighter);
+        if (!hasActiveHb || act.warpCpu)
+        {
+            net->cpuHoldActiveFrames = 0;
+        }
+        else if (net->cpuHoldActiveFrames < 10)
+        {
+            net->cpuHoldActiveFrames++;
+        }
+        bool holdDelayReady = (cpuFs.status != game::kStatusAttackS4) || (net->cpuHoldActiveFrames >= 3);
         bool wantHold = s_state.activePreset == kScenarioLedgetech && cfg.ledgetechTiming == kLtTimeHoldActive
-                        && shouldHoldLedgetechActive(cfg.ledgetechTiming, fighterHasActiveHitbox(cpuRef.fighter),
-                                                     in.hmnHitstun > 0 || in.hmnHitlag > 0,
-                                                     hmnFs.status >= 0x73 && hmnFs.status <= 0x7B, in.hmnOutOfPlay);
-        setMotionFrozen(cm, wantHold);
+                        && holdDelayReady
+                        && shouldHoldLedgetechActive(cfg.ledgetechTiming, hasActiveHb,
+                                                     hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay);
+        bool wantHover = s_state.activePreset == kScenarioLedgetech
+                         && ((wantHold && in.cpuAir)
+                             || shouldHoverLedgetechSpike(cfg.ledgetechMode, cfg.ledgetechTiming, in.cpuAir,
+                                                          hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay));
+        setMotionFrozen(cpuRef.fighter, cm, wantHold, wantHover);
 
         // Under-Platform Slide-Off: disable CPU platform pass-through landing
         // while airborne so CPU drops cleanly back to the floor after AttackAir.
@@ -1775,6 +1983,18 @@ namespace extra {
         {
             return false;
         }
+        // Defensive reactive preemption guard: never hijack Lab DI/SDI/tech/escape
+        // when P1 hits, grabs, tumbles, or shield-stuns the CPU.
+        bool cpuClatter = (v.status >= game::kStatusFuraFuraStand && v.status <= game::kStatusBind)
+                          || (v.status >= game::kStatusBury && v.status <= game::kStatusIceJump);
+        bool cpuGrabbed = (v.status >= game::kStatusCapturePulled && v.status <= game::kStatusCaptureDamage)
+                          || (v.status >= game::kStatusCapturePulledYoshi
+                              && v.status <= game::kStatusCaptureDamageYoshi);
+        bool cpuAirTumble = v.air && (v.status >= game::kStatusDamageFly && v.status <= game::kStatusDamageFall);
+        if (v.damageHitlag || v.hitstun > 0 || v.shieldStun > 0 || cpuGrabbed || cpuClatter || cpuAirTumble)
+        {
+            return false;
+        }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
 
@@ -1793,6 +2013,9 @@ namespace extra {
             return false;
         }
 
+        cpu::View hmnView;
+        bool haveHmnView = cpu::readView(refs[hi].fighter, hmnView);
+
         ScenarioCpuInput in;
         memset(&in, 0, sizeof(in));
         in.preset = p;
@@ -1805,6 +2028,12 @@ namespace extra {
         in.slideOffAttack = s_state.resolvedSlideOffAtk;
         in.grabAction = cfg.grabAction;
         in.spacingOffset = net->spacingOffset;
+        in.leniency = cfg.leniency;
+        in.sdiPreset = cfg.sdiPreset;
+        in.sdiLucasSetup = cfg.sdiLucasSetup;
+        in.ledgetechMode = cfg.ledgetechMode;
+        in.ledgetechPreset = cfg.ledgetechPreset;
+        in.idleGateActive = s_state.idleGatePending;
         in.hasPlatform = s_state.hasPlatform;
         in.rng = geomNextRng(s_state.rng) ^ game::frameCounter();
         in.cpuFtKind = game::fighterKind(who.entryId, who.sub);
@@ -1820,6 +2049,18 @@ namespace extra {
         in.cpuLr = v.lr;
         in.hmnX = hmnFs.x;
         in.hmnY = hmnFs.y;
+        in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
+        in.hmnVy = haveHmnView ? hmnView.vy : 0.0f;
+        if (p == kScenarioLedgetech)
+        {
+            StageGeometry geom;
+            liveGeometry(geom, false, false);
+            bool leftSide = s_state.resolvedSide == kScenarioSideLeft;
+            const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+            in.ledgeX = ledge.x;
+            in.ledgeY = ledge.y;
+            in.outward = leftSide ? -1.0f : 1.0f;
+        }
         in.hmnAir = isFighterAir(hm);
         in.hmnHitstun = hmnFs.hitstun;
         in.hmnOutOfPlay = (net->revivalActive && hmnFs.status == game::kStatusRebirth)

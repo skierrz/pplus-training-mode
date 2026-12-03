@@ -451,6 +451,7 @@ namespace select {
     }
 
     static const SelectRule* s_built = NULL; // the rule the select was built with
+    static u8 s_builtSoftCpuIcon = drills::kIconEnd;
     static bool s_reopening = false;
 
     static void writeCode(u32 at, u32 word)
@@ -715,10 +716,29 @@ namespace select {
         installPillHooks();
         int activeDrill = effectiveDrill(drill);
         s_built = drills::selectRuleOf(activeDrill);
+        s_builtSoftCpuIcon = drills::kIconEnd;
         const SelectRule* r = s_built;
         u8* sel = selData();
-        if (r == NULL || sel == NULL)
+        if (sel == NULL)
         {
+            return;
+        }
+        if (r == NULL)
+        {
+            u8 softCpu = (activeDrill == drills::kDrillNone)
+                             ? drills::scenarioDefaultCpuIcon(session().pendingScenario)
+                             : static_cast<u8>(drills::kIconEnd);
+            s_builtSoftCpuIcon = softCpu;
+            if (softCpu != drills::kIconEnd)
+            {
+                if (!sel[kSelHasChoice])
+                {
+                    sel[kSelIcons + 4 * kAreaHuman + 2] = 0x28;
+                }
+                preset(sel, kAreaCpu, softCpu);
+                TM_LOG("select: soft CPU icon %d for scenario %u (P1 icon %d)\n", softCpu,
+                       static_cast<unsigned>(session().pendingScenario), iconOf(sel, 0));
+            }
             return;
         }
         applySet(sel, kAreaHuman, r->player);
@@ -984,6 +1004,7 @@ namespace select {
             addCpu(sel);
         }
         s_built = NULL;
+        s_builtSoftCpuIcon = drills::kIconEnd;
         s_reopening = false;
         u8* savedBuf = reinterpret_cast<u8*>(s_saved);
         storage::freeWriteBuffer(savedBuf, storage::kOk);
@@ -992,7 +1013,16 @@ namespace select {
 
     bool needsRebuild(int drill)
     {
-        return drills::selectRuleOf(effectiveDrill(drill)) != s_built;
+        int activeDrill = effectiveDrill(drill);
+        const SelectRule* r = drills::selectRuleOf(activeDrill);
+        if (r != s_built)
+        {
+            return true;
+        }
+        u8 softCpu = (r == NULL && activeDrill == drills::kDrillNone)
+                         ? drills::scenarioDefaultCpuIcon(session().pendingScenario)
+                         : static_cast<u8>(drills::kIconEnd);
+        return softCpu != s_builtSoftCpuIcon;
     }
 
     struct Word {

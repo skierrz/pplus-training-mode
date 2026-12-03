@@ -58,6 +58,21 @@ namespace drills {
         return NULL;
     }
 
+    // Soft default CPU CSS icon for a pending scenario (coin pre-positioned on
+    // CSS without locking either side). Returns kIconEnd when no preference.
+    static inline u8 scenarioDefaultCpuIcon(u8 pendingScenario)
+    {
+        if (pendingScenario == 9u)
+        {
+            return kIconFox; // kScenarioMultiHitSdi -> Fox
+        }
+        if (pendingScenario == 6u)
+        {
+            return kIconMarth; // kScenarioLedgetech -> Marth
+        }
+        return kIconEnd;
+    }
+
     inline bool anyIcon(const u8* set)
     {
         return set[0] == kIconEnd;

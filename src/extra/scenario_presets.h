@@ -23,8 +23,14 @@ namespace extra {
     void scenarioPresetsAttach();
     void scenarioPresetsDetach();
     void scenarioPresetsPrepareSwap();
-    void scenarioPresetsRestoreAfterSwap(const ui::pages::ScenarioMenuState& saved);
+    void scenarioPresetsRestoreAfterSwap(const ui::pages::ScenarioMenuState& saved,
+                                         const ui::pages::ScenarioExtMenuState& savedExt);
     void scenarioPresetsOnRender(const game::MatchState& match);
+    bool scenarioPresetsWantsCpuPreempt();
+    // Canonical opponent info for current scenario preset (0xFF when Custom/any).
+    u8 scenarioPresetsCanonicalCpuGmKind();
+    const char* scenarioPresetsCanonicalCpuName();
+    bool scenarioPresetsCpuMatchesCanonical();
     bool scenarioPresetsWantsTopBand(const game::MatchState& match);
     bool scenarioPresetsWantsDraw(const game::MatchState& match);
     int scenarioPresetsPlateRows(const game::MatchState& match);
