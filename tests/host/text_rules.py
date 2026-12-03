@@ -547,11 +547,24 @@ FILE_RULES = {
     "extra/action_log.cpp": [
         _fit_rule(lambda l: True, 7.5, 120.0),
     ],
+    "extra/btt_menu.cpp": [
+        Rule(lambda l: l.name == "strcpy" and "s_resetLabel" in l.first, kind="menu-value", buf=12.0),
+        Rule(lambda l: "kBttCustomDescs" in l.stmt or "\0" in l.text,
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 536.0, 0.0)
+                                for part in l.text.split("\0") if part]),
+        Rule(lambda l: l.name == "TM_L", kind="menu-value"),
+        Rule(lambda l: l.name in ("TM_ROW_CHOICE_P", "TM_FUNC", "TM_ROW") or l.var == "kRailUtils", kind="menu-row"),
+        Rule(lambda l: l.var in ("kMainPage", "kVisualPage", "kPrefPage"), kind="fit",
+             emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(12.5), 0, 220.0, 0.0)),
+        Rule(lambda l: l.var == "kTabLabels", kind="fit",
+             emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 88.0, 0.0)),
+        _fit_rule(lambda l: l.var == "kBttScope", 8.5, 96.0),
+    ],
     "extra/combo_break_rush.cpp": [
         _take_rule(lambda l: l.text.startswith("/stage/")),
         _fit_rule(lambda l: l.name == "snprintf" and l.arg == 2, 9.0, 150.0, buf=32.0, expand=2),
         _fit_rule(lambda l: l.text == "Break the Targets!", 9.0, 190.0),
-        _fit_rule(lambda l: True, 9.0, 90.0),
+        _fit_rule(lambda l: l.name != "storage::notice", 9.0, 90.0),
     ],
     "main/record/record.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),

@@ -44,6 +44,7 @@ OUT = os.path.join(ROOT, "build", "host")
 # included by tests/host/tests/test_text_fit.cpp for the same reason.
 MOD_SOURCES = [
     "extra/attack_editor.cpp",
+    "extra/btt_menu.cpp",
     "extra/fighter_mechanics.cpp",
     "extra/lab_tools.cpp",
     "extra/menu_descriptions.cpp",

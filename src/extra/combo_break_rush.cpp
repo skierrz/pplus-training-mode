@@ -23,6 +23,7 @@
 #include <string.h>
 
 #define TM_COMBO_BREAK_CORE_IMPL 1
+#include "extra/btt_menu.h"
 #include "extra/combo_break_rush_core.h"
 #include "extra/curated_isolation.h"
 #include "extra/drill_practice_driver.h"
@@ -30,7 +31,9 @@
 #include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 #include "extra/stage_geom.h"
+#include "main/extra.h"
 #include "main/savestate/savestate.h"
+#include "main/storage/notice.h"
 #include "main/ui/menu.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/style.h"
@@ -40,7 +43,6 @@
 #include "main/lab.h"
 #include "main/services.h"
 #include "main/ui/hud_layout.h"
-#include "main/ui/menu.h"
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
@@ -86,12 +88,17 @@ namespace extra {
             ComboBreakDebugBlock debug;
 #endif
             u8* targetTex; // 8 KiB GX_TF_CMPR 128x128 mip 1 from Brawl STGTARGETLv5.PAC (active only)
+            float spawnX;
+            float spawnY;
+            float spawnLr;
             u8 geomReady;
             u8 shapeOk;
             u8 texTried;
             u8 lastSfxOk;
             u8 lastVfxOk;
-            u8 pad[3];
+            u8 cameraMode;    // 0 = Targets (cmSubject anchor), 1 = Follow P1
+            u8 spawnCaptured; // 1 once initial regular stage spawn position is captured
+            u8 pad;
         };
 
         static RushNet* s_net = NULL;
@@ -505,16 +512,127 @@ namespace extra {
             }
             GXEnd();
         }
-        static const ui::MenuScope kBttMenuScope = {
-            0u, 0u, NULL,
-            true,  // soloP1Values: adapt target-scoped visuals to P1-only without clobbering Home Lab
-            true,  // hideBrawlTraining: disable Z -> Brawl Training and its footer badge in BTT
-            false
+        void warpP1ToRegularSpawn(RushNet& net, float& outX, float& outY)
+        {
+            if (!net.geomReady && queryStageGeometry(net.geom, false, true))
+            {
+                net.geomReady = 1;
+            }
+            float sx = 0.0f;
+            float sy = 0.0f;
+            float slr = 1.0f;
+            if (net.spawnCaptured != 0u)
+            {
+                sx = net.spawnX;
+                sy = net.spawnY;
+                slr = net.spawnLr;
+            }
+            else if (net.geomReady && net.geom.floor.valid)
+            {
+                sx = 0.5f * (net.geom.floor.leftX + net.geom.floor.rightX);
+                sy = net.geom.floor.centerY;
+            }
+            float hitY = sy;
+            if (rayCheckGround(sx, sy + 12.0f, 40.0f, hitY, false))
+            {
+                sy = hitY;
+            }
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            game::FighterRef hmnRef, cpuRef;
+            bool haveHmn = false, haveCpu = false;
+            if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
+            {
+                warpGroundClean(hmnRef, sx, sy, false, 0.0f, slr, true);
+                refreshAirResources(hmnRef, false);
+            }
+            outX = sx;
+            outY = sy;
+        }
+
+        void restartCurrentRun(bool playSfx)
+        {
+            if (s_net == NULL || s_net->st.mode == kRushOff)
+            {
+                return;
+            }
+            RushNet& net = *s_net;
+            saveBest(net);
+            u32 best = net.sess != NULL
+                           ? static_cast<u32>(drills::getPerCharBest(net.sess, kRushBestSlot, drills::liveHumanGmKind()))
+                           : net.st.bestScore;
+            u8 mode = net.st.mode;
+            rushInit(net.st, mode, best, game::frameCounter() ^ 0x9E3779B9u);
+            float sx = 0.0f, sy = 0.0f;
+            warpP1ToRegularSpawn(net, sx, sy);
+            for (int i = 0; i < kRushActiveSlots; i++)
+            {
+                rushSpawnOne(net.st, i, net.geom, sx, sy);
+            }
+            bttMenuSyncState(mode, net.cameraMode);
+            syncDebug(net);
+            if (playSfx)
+            {
+                ui::menuSound(game::kSoundConfirm);
+            }
+        }
+
+        void bttOnModeChanged(u8 rushMode)
+        {
+            if (s_net == NULL)
+            {
+                return;
+            }
+            comboBreakRushSetActive(rushMode);
+            if (s_net->st.mode != kRushOff)
+            {
+                float sx = 0.0f, sy = 0.0f;
+                warpP1ToRegularSpawn(*s_net, sx, sy);
+            }
+        }
+
+        void bttOnCameraChanged(u8 camMode)
+        {
+            if (s_net != NULL)
+            {
+                s_net->cameraMode = camMode != 0u ? 1u : 0u;
+            }
+        }
+
+        void bttOnRestartRun()
+        {
+            restartCurrentRun(true);
+        }
+
+        void bttOnResetSettings()
+        {
+            if (s_net == NULL)
+            {
+                return;
+            }
+            s_net->cameraMode = 0u;
+            curatedIsolationResetLayer2(main::settings());
+            main::settings().general.gameSpeed = 0;
+            main::settings().general.frameAdvance = 0;
+            main::extraStageOptionsChanged();
+            lab::frameAdvanceChanged();
+            comboBreakRushSetActive(static_cast<u8>(kRushFree));
+            float sx = 0.0f, sy = 0.0f;
+            warpP1ToRegularSpawn(*s_net, sx, sy);
+            bttMenuSyncState(s_net->st.mode, s_net->cameraMode);
+            storage::notice(storage::kNoticeOk, "BTT settings reset (Home Lab & PBs kept)");
+        }
+
+        static const BttMenuCallbacks kBttCallbacks = {
+            bttOnModeChanged,
+            bttOnCameraChanged,
+            bttOnRestartRun,
+            bttOnResetSettings
         };
 
         u32 bttIsolationAllowFlags(u8 mode)
         {
-            u32 flags = kCuratedAllowStageOptions;
+            u32 flags = kCuratedAllowStageOptions | kCuratedResetLayer2;
             if (mode == kRushFree)
             {
                 flags |= kCuratedAllowGameSpeed;
@@ -536,16 +654,22 @@ namespace extra {
                     curatedIsolationUpdateAllowRuntime(allow);
                 }
                 savestate::setModeBlocked(true);
-                ui::setMenuScope(&kBttMenuScope);
+                bool newly = bttMenuInstall(&kBttCallbacks, mode, s_net != NULL ? s_net->cameraMode : 0u);
+                if (newly)
+                {
+                    lab::resetMenuState();
+                }
+                lab::frameAdvanceChanged();
             }
             else
             {
-                if (ui::menuScope() == &kBttMenuScope)
-                {
-                    ui::setMenuScope(NULL);
-                }
+                bool was = bttMenuUninstall();
                 savestate::setModeBlocked(false);
                 curatedIsolationExitRuntime();
+                if (was)
+                {
+                    lab::resetMenuState();
+                }
             }
         }
     }
@@ -654,9 +778,14 @@ namespace extra {
         return s_net != NULL && s_net->st.mode != kRushOff;
     }
 
+    bool comboBreakRushCameraEnabled()
+    {
+        return s_net != NULL && s_net->st.mode != kRushOff && s_net->cameraMode == 0u;
+    }
+
     bool comboBreakRushCameraGoal(float& outX, float& outY)
     {
-        if (s_net == NULL || s_net->st.mode == kRushOff)
+        if (!comboBreakRushCameraEnabled())
         {
             return false;
         }
@@ -686,13 +815,13 @@ namespace extra {
         }
         u8 mode = s_net->st.mode;
         rushInit(s_net->st, mode, newBest, game::frameCounter() ^ 0x9E3779B9u);
-        if (queryStageGeometry(s_net->geom, false, true)) s_net->geomReady = 1;
-        float fx, fy, flr;
-        primaryPos(fx, fy, flr);
+        float sx = 0.0f, sy = 0.0f;
+        warpP1ToRegularSpawn(*s_net, sx, sy);
         for (int i = 0; i < kRushActiveSlots; i++)
         {
-            rushSpawnOne(s_net->st, i, s_net->geom, fx, fy);
+            rushSpawnOne(s_net->st, i, s_net->geom, sx, sy);
         }
+        bttMenuSyncState(mode, s_net->cameraMode);
         syncDebug(*s_net);
     }
 
@@ -740,6 +869,13 @@ namespace extra {
         }
         float fx, fy, flr;
         primaryPos(fx, fy, flr);
+        if (net.spawnCaptured == 0u && net.geomReady && !isOffstageGeom(net.geom, fx, fy, 4.0f))
+        {
+            net.spawnX = fx;
+            net.spawnY = fy;
+            net.spawnLr = flr;
+            net.spawnCaptured = 1u;
+        }
         rushStepFrame(net.st, net.geom, fx, fy);
 
         if (!net.st.finished && net.shapeOk)
