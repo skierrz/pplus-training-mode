@@ -697,16 +697,17 @@ namespace extra {
 
             StageDetectInput in;
             memset(&in, 0, sizeof(in));
-            static const char* const kModPrefixes[5] = {
-                "st_dxfountain_ht", "st_dreamland64_ht", "st_smashville_ht",
-                "st_greenhill_ht",  "st_crayon_noshyguy_ht"
-            };
+            static const char kModPrefixes[] =
+                "st_dxfountain_ht\0st_dreamland64_ht\0st_smashville_ht\0"
+                "st_greenhill_ht\0st_crayon_noshyguy_ht";
             bool* const modFlags[5] = {
                 &in.modFod, &in.modDreamLand, &in.modSmashville, &in.modGreenHill, &in.modCrayon
             };
+            const char* mp = kModPrefixes;
             for (int m = 0; m < 5; m++)
             {
-                *modFlags[m] = moduleLoadedPrefix(kModPrefixes[m]);
+                *modFlags[m] = moduleLoadedPrefix(mp);
+                while (*mp++ != '\0') {}
             }
 
             Ground* platLeftGround = NULL;

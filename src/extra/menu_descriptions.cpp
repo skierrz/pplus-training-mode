@@ -75,7 +75,7 @@ namespace extra {
             menuDescAttach();
         }
 #endif
-        if (s_net == NULL || pageId > P_COUNT)
+        if (s_net == NULL || pageId > P_COUNT + 1)
         {
             return NULL;
         }

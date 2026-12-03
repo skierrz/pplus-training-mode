@@ -720,13 +720,13 @@ namespace extra {
 
     inline const char* adaptiveRpsLabel(u8 rps)
     {
-        static const char* const kLabels[4] = {"Balanced", "Attack", "Grab", "Defend"};
+        static const char kLabels[4][9] = {"Balanced", "Attack", "Grab", "Defend"};
         return rps < 4u ? kLabels[rps] : kLabels[0];
     }
 
     inline const char* adaptiveBiasLabel(u8 bias)
     {
-        static const char* const kLabels[6] = {"None", "Shield", "Spotdodge", "Grab", "Jab", "Short Hop"};
+        static const char kLabels[6][10] = {"None", "Shield", "Spotdodge", "Grab", "Jab", "Short Hop"};
         return bias < 6u ? kLabels[bias] : kLabels[0];
     }
 

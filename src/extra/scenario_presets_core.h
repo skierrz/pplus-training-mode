@@ -173,9 +173,12 @@ namespace extra {
     };
 
     enum ShieldDefAttack {
-        kShieldDefAerial = 0,
-        kShieldDefTilt = 1,
-        kShieldDefSmash = 2,
+        kShieldDefShfflNair = 0,
+        kShieldDefAerial = 0, // legacy alias
+        kShieldDefShfflDair = 1,
+        kShieldDefTilt = 1,   // legacy alias
+        kShieldDefShfflBair = 2,
+        kShieldDefSmash = 2,  // legacy alias
         kShieldDefDash = 3,
         kShieldDefGetup = 4,
         kShieldDefRandom = 5,
@@ -183,11 +186,112 @@ namespace extra {
     };
 
     enum ShieldDropAttack {
-        kSdAtkShAerial = 0,
-        kSdAtkTilt = 1,
-        kSdAtkDsmash = 2,
-        kSdAtkOff = 3,
-        kSdAtkCount = 4
+        kSdAtkFullHopUair = 0,
+        kSdAtkShAerial = 0,   // legacy alias
+        kSdAtkShfflAerial = 1,
+        kSdAtkTilt = 1,       // legacy alias
+        kSdAtkOnPlat = 2,
+        kSdAtkRandom = 3,
+        kSdAtkOff = 4,
+        kSdAtkCount = 5
+    };
+
+    enum SlideOffPreset {
+        kSlidePresetMarth = 0,
+        kSlidePresetRoy = 1,
+        kSlidePresetFox = 2,
+        kSlidePresetCustom = 3,
+        kSlidePresetCount = 4
+    };
+
+    enum SlideOffOutcome {
+        kSlideOutNone = 0,
+        kSlideOutPass = 1,
+        kSlideOutTechRoll = 2,
+        kSlideOutLaunched = 3,
+        kSlideOutStuck = 4
+    };
+
+    enum CcPreset {
+        kCcPresetFox = 0,
+        kCcPresetMarth = 1,
+        kCcPresetSheik = 2,
+        kCcPresetCustom = 3,
+        kCcPresetCount = 4
+    };
+
+    enum CcMove {
+        kCcMovePrimary = 0,
+        kCcMoveSecondary = 1,
+        kCcMoveMix = 2,
+        kCcMoveCount = 3
+    };
+
+    enum CcPercent {
+        kCcPct0 = 0,
+        kCcPct15 = 1,
+        kCcPct30 = 2,
+        kCcPctCurrent = 3,
+        kCcPctCount = 4
+    };
+
+    enum CcOutcome {
+        kCcOutNone = 0,
+        kCcOutCc = 1,
+        kCcOutFloorhug = 2,
+        kCcOutAsdiTech = 3,
+        kCcOutPunished = 4,
+        kCcOutLate = 5,
+        kCcOutNoDown = 6,
+        kCcOutTooHigh = 7
+    };
+
+    enum SdExitKind {
+        kSdExitNone = 0,
+        kSdExitPass = 1,
+        kSdExitSpotDodge = 2,
+        kSdExitRoll = 3,
+        kSdExitJump = 4,
+        kSdExitGuardOff = 5,
+        kSdExitGrab = 6,
+        kSdExitSlidOff = 7,
+        kSdExitLate = 8
+    };
+
+    enum SdMethodKind {
+        kSdMethodBase = 0,
+        kSdMethodAxe = 1,
+        kSdMethodShai = 2
+    };
+
+    enum OosDefOutcome {
+        kOosOutNone = 0,
+        kOosOutBlocked = 1,
+        kOosOutPunished = 2,
+        kOosOutLate = 3
+    };
+
+    enum GrabDiGoal {
+        kGrabDiAuto = 0,
+        kGrabDiSurvival = 1,
+        kGrabDiAway = 2,
+        kGrabDiIn = 3,
+        kGrabDiGoalCount = 4
+    };
+
+    enum GrabMixupMode {
+        kGrabMixInstant = 0,
+        kGrabMixPummel = 1,
+        kGrabMixHold = 2,
+        kGrabMixRandom = 3,
+        kGrabMixCount = 4
+    };
+
+    enum GrabDiGrade {
+        kGrabDiNone = 0,
+        kGrabDiGood = 1,
+        kGrabDiWeak = 2,
+        kGrabDiBad = 3
     };
 
     enum SlideOffAttack {
@@ -361,7 +465,11 @@ namespace extra {
         kFailLtLate = 6,
         kFailLtMissedWall = 7,
         kFailLtNoWall = 8,
-        kFailLtNoPress = 9
+        kFailLtNoPress = 9,
+        kFailSlideTechRoll = 10,
+        kFailSdSpotDodge = 11,
+        kFailOosLate = 12,
+        kFailGrabBadDi = 13
     };
 
     struct SdiHitRecord {
@@ -498,6 +606,17 @@ namespace extra {
         bool hmnEnteredPass; // true if status == 0x72 (Pass) or tracker saw 0x72 intra-frame
         bool hmnDamageHitlag;
         bool hmnAttackActive; // true while human has an active attack hitbox (or catch frame)
+        bool hmnHitThisFrame;
+        bool hmnEnteredFall;
+        bool hmnEnteredTechRoll;
+        bool hmnEnteredMissFoot;
+        bool sdDroppedNow;
+        u8 sdMethod;
+        float hmnClatter;
+        float hmnClatterPerFrame;
+        float hmnClatterPerMash;
+        float hmnKbVx;
+        float hmnKbVy;
         u32 fhHitCount;
         u8 fhLastOutcome;
         s16 fhLastSaved;
@@ -511,6 +630,7 @@ namespace extra {
         int cpuTechDist; // fighter's P+ distinguishable tech frame (-1 if unknown)
         float cpuX;
         float cpuY;
+        float cpuVy;
         bool cpuAir;
         bool cpuOutOfPlay;
         bool cpuActionable;
@@ -556,6 +676,7 @@ namespace extra {
         u8 snapshotLockCpuPercent;
         u8 snapshotComboCounter;
         u8 snapshotMoveStaling;
+        u8 snapshotDiDisplay;
         main::TechInvisSettings snapshotTechInvis;
 
         bool pendingReset;
@@ -571,7 +692,14 @@ namespace extra {
         u8 resolvedPlatformSlot;
         u8 resolvedTechPos;
         u8 resolvedShieldDefAtk;
+        u8 resolvedShieldDropAtk;
         u8 resolvedSlideOffAtk;
+        float slideTargetEdgeX;
+        float slideTargetPlatY;
+        float slideOutDir;
+        float slideEdgeDist;
+        float sdPlatY;
+        bool sdOnPlat;
 
         float hmnSpawnX;
         float hmnSpawnY;
@@ -581,6 +709,7 @@ namespace extra {
         u32 resetCount;
         u32 completionCount;
         u32 shieldHitCount;
+        u32 oosPunishCount;
         u32 grabEscapeFrames;
 
         // Techchase timing, reaction, and streak telemetry.
@@ -636,7 +765,19 @@ namespace extra {
         s16 ltDeltaFrames;
         bool ltTouchedWall;
         bool sawSlideOff;
+        u8 slideOutcome;
         bool sawGrabEscape;
+        u16 grabOptFrames;
+        u8 grabSpeedPct;
+        u8 grabDiGrade;
+        u8 sdExitKind;
+        u8 sdDropFrames;
+        u8 sdMethod;
+        u8 sdLateFrames;
+        u8 oosLastResult;
+        u8 oosLateFrames;
+        u8 ccOutcome;
+        u8 ccLateFrames;
         u8 fhLastOutcome;
         s16 fhLastSaved;
         bool fhRepPassed;
@@ -661,8 +802,34 @@ namespace extra {
         bool ltHitActive;
         bool ltPrevGuardHeld;
         bool ltRepGraded;
+        bool slideExchangeActive;
+        bool slideSawSlideState;
+        u8 slideFailTimer;
+        u8 slidePunishFrames;
+        bool ccCpuSwung;
+        bool ccPunished;
+        bool ccFlashed;
+        u8 ccCpuActFrames;
+        bool sdBlockedHit;
+        bool sdCpuSwung;
+        bool sdCpuLanded;
+        bool sdPunished;
+        bool sdFlashed;
+        u8 sdSinceStunFrames;
+        u8 sdPunishFrames;
+        u8 sdCpuActFrames;
+        bool shieldDefBlocked;
+        bool shieldDefPunished;
+        bool shieldDefFlashed;
+        u8 shieldDefActFrames;
+        float grabStartClatter;
+        float grabSavedStickX;
+        float grabSavedStickY;
+        bool grabDiCaptured;
+        bool grabWasThrown;
         u32 fhSeenHitCount;
         bool fhSyncReady;
+        bool fhGradedThisRep;
         u16 techFrames;
         u16 techActFrames;
         u8 techEarlyFrames;
@@ -706,6 +873,12 @@ namespace extra {
         u8 sdiLucasSetup;    // SdiLucasSetup
         u8 ledgetechMode;    // LedgetechMode
         u8 ledgetechPreset;  // LedgetechBelowPreset / LedgetechSpikePreset
+        u8 slideOffPreset;   // SlideOffPreset
+        u8 ccPreset;         // CcPreset
+        u8 ccMove;           // CcMove
+        u8 grabMixup;        // GrabMixupMode
+        float targetPlatY;   // Shield Drop / Slide-Off target platform Y
+        bool holdShieldWin;  // Slide-Off 45f / Shield Drop post-landing punish shield hold
         bool idleGateActive; // true while rep reset waits for P1 neutral input
         bool hasPlatform;    // true if active scenario spawned on a platform
         u32 rng;             // Per-frame stirred RNG for delays & random picks
@@ -742,6 +915,8 @@ namespace extra {
         u8 delay;
         u8 resolvedThrow;
         u8 flags; // bit 0: usedDj, bit 1: fastfell, bit 2: done
+        u8 pummelLeft;
+        u8 holdDelay;
     };
 
     struct ScenarioCpuOutput {
@@ -768,6 +943,8 @@ namespace extra {
     u8 scenarioCanonicalCpuGmKind(const ScenarioConfig& cfg);
     const char* scenarioCanonicalCpuName(u8 gmKind);
     const char* scenarioRepeatTipText(u8 failReason);
+    u8 gradeGrabThrowDi(float kbVx, float kbVy, float stickX, float stickY, float hmnX, float cpuX,
+                        float stageCenterX, float hmnPct, u8 goal);
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta);
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out);

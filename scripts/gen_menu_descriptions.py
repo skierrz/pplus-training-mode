@@ -521,6 +521,72 @@ TABLES = {
         DESC_EXIT_CSS,
         DESC_CREDITS,
     ],
+    "kCuratedDesc": [
+        # 0..3: BTT sidebar categories
+        "Mode, camera, restart, fighter swap, stage, and Infinite tools.",
+        "Display presets, solo P1 aids, hitboxes, overlays, and scene.",
+        "OSD position, timing bar, sparkle, and solo OSDs (shared).",
+        "Menu theme, layout, D-Pad Up, and Infinite frame controls.",
+        # 4: Reset BTT Settings
+        "Reset BTT mode, camera, stage, and visuals (keeps Lab & PBs).",
+        # 5..7: BTT Tab 0 custom rows
+        "Timed 30s/60s chases PBs; Infinite unlocks speed & frame tools.",
+        "Targets frames P1 and targets; Follow P1 uses solo 1P camera.",
+        "Reset targets, timer, and P1 spawn immediately (or press Z).",
+        # 8: BTT Fighter Swap warning
+        "Warning: Swapping characters resets your current BTT run.",
+        # 9..10: Display Preset & Scene Visibility
+        "Visual presets: Default, Hitboxes (models/FX off), or Env.",
+        "Toggle fighter models, stage model, effects, and match HUD.",
+        # 11..13: Shared Visuals (2P), OSDs (scoped), Prefs (general)
+        "Display presets, hitboxes, overlays, info panels, and scene.",
+        "OSD position, timing bar, tech sparkle, and individual OSDs.",
+        "Menu theme, layout style, safe D-Pad bindings, and frame tools.",
+        # 14..18: Drill Tab-0 category descs
+        "Practice mode, ledge snap, invuln limit, swap, and stage.",
+        "Practice mode, target zone, fighter swap, stage, and speed.",
+        "Practice mode, target dummy, fighter swap, stage, and speed.",
+        "Practice mode, target dummy, Float/DJC swap, and stage.",
+        "Practice mode, attack type, cadence, pacing, swap, and stage.",
+        # 19..21: Scenario Tab-0 category descs (Combo, Techchase, Edgeguard)
+        "Combo escape, DI, tech, reset rules, CPU setup, and swap.",
+        "Techchase setup, position, escape, DI, mixups, and stage.",
+        "Edgeguard launch, distance, mixup, CPU %, and stage.",
+        # 22..24: Reset descs (Drill, Scenario, Fighter Swap generic)
+        "Reset drill options, stage, and visuals (keeps Lab & PBs).",
+        "Reset scenario options, stage, and visuals (keeps Lab & PBs).",
+        "Warning: Swapping characters resets your current run.",
+        # 25..29: Synthetic row descs
+        "Reset positions and current rep streak immediately (or press Z).",
+        "Still stands at spacing; Pace walks between projectile shots.",
+        "Open additional setup and match options for this mode.",
+        "CPU options: DI, counters, tech weights, recovery, and ledge.",
+        "Stage hazards, platforms, character RNG, and mechanics.",
+        # 30..31: Tab-0 category descs (SDI Training, Ledgetech)
+        "Canonical SDI drills, leniency, CPU hot-swap, and stage.",
+        "Below-ledge edgeguards, offstage spikes, timing, and CPU swap.",
+        # 32..38: Synthetic row descs for SDI / Ledgetech
+        "Scale setup timing, percents, and grading strictness.",
+        "Pick a canonical P+ SDI setup or Custom for current CPU.",
+        "Direct fires U-Smash; D-Air Confirm chains D-Air to U-Smash.",
+        "Below-Ledge drills edgeguards; Offstage Spike drills walltech.",
+        "Pick a canonical edgeguard setup or Custom for any attack.",
+        "Pick a canonical offstage spike or Custom D-Air setup.",
+        "Hot-swap the CPU fighter to this preset's canonical opponent.",
+        # 39..43: Tab-0 category descs (Slide-Off, CC, Shield Drop, OoS, Grab)
+        "Canonical platform slide-off drills, edge spacing, and CPU swap.",
+        "Canonical poke presets, P1 %, punish flash, and CPU swap.",
+        "Platform choice, height-matched pressure, spacing, and stage.",
+        "Offense OoS pools, Defense late SHFFL/getup pressure, and stage.",
+        "Mash breakout speed, throw DI grading, mixups, and stage.",
+        # 44..49: Synthetic row descs for Slide-Off, CC, Grab
+        "Pick a canonical under-platform U-Air preset or Custom setup.",
+        "Pick a canonical P+ poke preset or Custom for current CPU.",
+        "Choose primary poke, secondary poke, or mixed pokes.",
+        "Set starting P1 damage % for crouch cancel and floorhug.",
+        "Target throw DI direction (Auto grades Survival or Combo DI).",
+        "Control pre-throw pummel count and hold delay mixups.",
+    ],
 }
 
 # Indexed by ui::pages::PageId, plus P_COUNT for Category Rail entries.
@@ -562,6 +628,7 @@ PAGE_TABLES = [
     ("kHudOverlaysDesc", "P_HUD_OVERLAYS"),
     ("kResetDataDesc", "P_RESET_DATA"),
     ("kRailDesc", "P_COUNT (Category Rail entries)"),
+    ("kCuratedDesc", "P_COUNT + 1 (Curated mode descriptions)"),
 ]
 
 
@@ -609,8 +676,8 @@ def generate_inc():
 {format_u8_array(comp)}
     }};
 
-    // Indexed by ui::pages::PageId, plus P_COUNT for Category Rail entries.
-    static const DescSpan kTables[P_COUNT + 1] = {{
+    // Indexed by ui::pages::PageId, plus P_COUNT (Rail) and P_COUNT + 1 (Curated).
+    static const DescSpan kTables[P_COUNT + 2] = {{
 {chr(10).join(page_rows)}
     }};
 """

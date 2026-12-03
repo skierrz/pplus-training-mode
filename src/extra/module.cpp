@@ -5,7 +5,6 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
-#include "extra/attack_editor.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -245,6 +244,7 @@ namespace extra {
         drillPracticeDraw(match);
         comboBreakRushDraw3d(match);
         ledgePocketDraw3d(match);
+        scenarioPresetsDraw3d(match);
     }
 
     static u32 onDrillHook(u32 phase, gfPadStatus* pads)
@@ -254,7 +254,7 @@ namespace extra {
         {
             bits |= 128u;
         }
-        if (pads == NULL && main::settings().stageOptions.ledgeGrabBox != 0u)
+        if (pads == NULL && (main::settings().stageOptions.ledgeGrabBox != 0u || scenarioPresetsWants3dDraw()))
         {
             bits |= 8u;
         }
@@ -593,7 +593,6 @@ namespace extra {
         diAttach();
         frameDataAttach();
         characterRngAttach();
-        attackEditorAttach();
         stageOptionsAttach();
         heatmapAttach();
         grabVizAttach();
@@ -679,7 +678,6 @@ namespace extra {
         uiAssetsDetach();
         techTrackerDetach();
         pplusTechDetach();
-        attackEditorDetach();
         fighterSwapDetach();
         // Restore any active Scenario Preset settings snapshot before unloading,
         // then restore any active Curated Mode Home Lab snapshot on top.

@@ -1,8 +1,10 @@
 #include "extra/scenario_presets.h"
 
 #include <cstdio>
+#include <GX/GXGeometry.h>
 #include <GX/GXTypes.h>
 #include <ft/fighter.h>
+#include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_attack_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/color/so_color_blend_module_impl.h>
@@ -19,6 +21,7 @@
 #include <so/so_module_accesser.h>
 #include <so/status/so_status_module_impl.h>
 #include <so/stop/so_stop_module_impl.h>
+#include <so/visibility/so_visibility_module_impl.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
@@ -135,18 +138,25 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         ScenarioDebugBlock debug;
 #endif
+        u8 sdSameXFrames;
+        s8 sdLastXSign;
+        u8 sdInGuard;
+        u8 sdFromDash;
+        u8 sdGuardFrames;
+        s16 sdPrevStatus;
         bool revivalActive;
         s8 revivalPlayer;
         bool cpuMotionFrozen;
         bool cpuKineticFrozen;
         u8 cpuHoldActiveFrames;
+        u8 nanaHiddenMask;
         float cpuFreezeX;
         float cpuFreezeY;
         bool slidePassDisabled;
         bool dropIntangActive;
         bool ledgetechWallWarned;
         bool pendingRevivalExit;
-        bool hmnPendingDownWait;
+        u8 pendingDownWaitMask;
         bool fromBootMenu;
         u8 techFlashFrames;
         s8 spacingOffset;
@@ -207,10 +217,10 @@ namespace extra {
             kLtStartRevival,     // ledgetechStart
             kLtTimeHoldActive,   // ledgetechTiming
             kShieldRoleOffense,  // shieldRole
-            kShieldDefAerial,    // shieldDefAttack
-            kSdAtkShAerial,      // shieldDropAttack
+            kShieldDefShfflNair, // shieldDefAttack
+            kSdAtkFullHopUair,   // shieldDropAttack
             kSlideAtkUnderUair,  // slideOffAttack
-            kSlideStartKnockdown,// slideOffStart
+            kSlideStartStanding, // slideOffStart
             kEgResetStageSafe    // edgeguardReset
         };
         static const ui::pages::ScenarioExtMenuState kExtDef = {
@@ -283,30 +293,6 @@ namespace extra {
     static inline void syncDebugBlock(Fighter*, Fighter*) {}
 #endif
 
-    static bool sawIntraFrameStatus(int playerNo, int targetStatus)
-    {
-        for (int i = 0; i < game::kMaxTracked; i++)
-        {
-            const game::Tracked* t = game::tracked(i);
-            if (t == NULL || t->playerNo != playerNo)
-            {
-                continue;
-            }
-            if (t->cur.status == targetStatus)
-            {
-                return true;
-            }
-            for (int k = 0; k < t->eventCount; k++)
-            {
-                if (t->events[k].status == targetStatus)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     static bool findPlayerRef(const game::FighterRef* refs, int n, int playerNo, game::FighterRef& out)
     {
         for (int i = 0; i < n; i++)
@@ -347,12 +333,23 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    static void resetScenarioAndCpu()
+    static void resetSdTrack(ScenarioNet* net)
+    {
+        net->sdSameXFrames = 0;
+        net->sdLastXSign = 0;
+        net->sdInGuard = 0;
+        net->sdFromDash = 0;
+        net->sdGuardFrames = 0;
+        net->sdPrevStatus = -1;
+    }
+
+    static void resetScenarioAndCpu(ScenarioNet* net)
     {
         dismissLedgedashHud();
         resetComboCounterHud();
-        requestScenarioManualReset(s_net->state);
-        scenarioCpuStateReset(s_net->cpuState);
+        requestScenarioManualReset(net->state);
+        scenarioCpuStateReset(net->cpuState);
+        resetSdTrack(net);
     }
 
     static void resetPlacedGlobals()
@@ -472,6 +469,7 @@ namespace extra {
             return;
         }
         scenarioStateInit(net->state);
+        resetSdTrack(net);
         net->revivalPlayer = -1;
         drills::Session* sess = drills::sessionIn(main::services().settings());
         u8 armedPreset = kScenarioOff;
@@ -554,6 +552,46 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool setPartnerStandby(const game::FighterRef& ref, bool hide)
+    {
+        Fighter* nana = pairFighter(ref, 1);
+        const soModuleEnumeration* m = nana != NULL ? game::fighterModules(nana) : NULL;
+        if (m == NULL)
+        {
+            return false;
+        }
+        if (hide)
+        {
+            forceStatus(nana, game::kStatusStandby);
+            if (game::isRam(m->m_visibilityModule)) m->m_visibilityModule->setWhole(0);
+            if (game::isRam(m->m_cameraModule)) m->m_cameraModule->setEnableCamera(false, -1);
+            if (game::isRam(m->m_collisionHitModule))
+            {
+                m->m_collisionHitModule->setXluGlobal(0);
+                m->m_collisionHitModule->setCheckCatch(false, 0);
+            }
+        }
+        else
+        {
+            if (game::isRam(m->m_visibilityModule)) m->m_visibilityModule->setWhole(1);
+            if (game::isRam(m->m_cameraModule)) m->m_cameraModule->setEnableCamera(true, -1);
+            if (game::isRam(m->m_collisionHitModule))
+            {
+                m->m_collisionHitModule->cancelXluGlobal(0);
+                m->m_collisionHitModule->resetStatusGlobal(0);
+                m->m_collisionHitModule->setCheckCatch(true, 0);
+            }
+            if (game::fighterStatus(m) == game::kStatusStandby)
+            {
+                forceStatus(nana, game::kStatusWait);
+            }
+        }
+        return true;
+    }
+
     enum RestoreRuntimeMode {
         kRestoreSaveOnly = 0,     // strip only transient savestate hazards (preserve live revival/drop)
         kRestoreNormal = 1,       // full reset of active runtime mods
@@ -577,6 +615,10 @@ namespace extra {
             if (m == NULL)
             {
                 continue;
+            }
+            if (!saveOnly && (net->nanaHiddenMask != 0u || unconditional))
+            {
+                setPartnerStandby(refs[i], false);
             }
             if (!saveOnly && !refs[i].cpu && (net->revivalActive || unconditional))
             {
@@ -613,6 +655,7 @@ namespace extra {
             net->revivalActive = false;
             net->revivalPlayer = -1;
             net->dropIntangActive = false;
+            net->nanaHiddenMask = 0u;
             fighterMechanicsForceCpuLucasOffenseUp(false);
         }
         net->cpuMotionFrozen = false;
@@ -620,6 +663,9 @@ namespace extra {
         net->slidePassDisabled = false;
         net->techFlashFrames = 0;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool fighterHasActiveHitbox(Fighter* f)
     {
@@ -643,8 +689,8 @@ namespace extra {
         return false;
     }
 
-    static void placeOnRevivalPlatform(const game::FighterRef& ref, float x, float y, bool setNoclip, float lr,
-                                       float dmg, bool spendDj)
+    static void placeOnRevivalPlatform(ScenarioNet* net, const game::FighterRef& ref, float x, float y, bool setNoclip,
+                                       float lr, float dmg, bool spendDj)
     {
         clearRevivalFlags(ref.fighter, true);
         warpAirClean(ref, x, y, true, dmg, lr, true, spendDj);
@@ -693,11 +739,8 @@ namespace extra {
                 setNoclip ? soGroundShapeImpl::Correct_None : soGroundShapeImpl::Correct_Air, 0);
         }
         clearWarpIntang(ref);
-        if (s_net != NULL)
-        {
-            s_net->revivalActive = true;
-            s_net->revivalPlayer = static_cast<s8>(ref.playerNo);
-        }
+        net->revivalActive = true;
+        net->revivalPlayer = static_cast<s8>(ref.playerNo);
     }
 
     static void applyEdgeguardLaunch(const game::FighterRef& ref, const StageGeometry& geom, u8 strengthMode,
@@ -771,48 +814,49 @@ namespace extra {
     }
 #pragma dont_inline reset
 
-    static void setMotionFrozen(Fighter* cpuFighter, const soModuleEnumeration* cm, bool freezeMotion, bool hoverAir)
+    static void setMotionFrozen(ScenarioNet* net, Fighter* cpuFighter, const soModuleEnumeration* cm, bool freezeMotion,
+                                bool hoverAir)
     {
-        if (s_net->cpuMotionFrozen != freezeMotion && game::isRam(cm->m_motionModule))
+        if (net->cpuMotionFrozen != freezeMotion && game::isRam(cm->m_motionModule))
         {
             cm->m_motionModule->setRate(freezeMotion ? 0.0f : 1.0f);
-            s_net->cpuMotionFrozen = freezeMotion;
+            net->cpuMotionFrozen = freezeMotion;
         }
         if (hoverAir)
         {
-            if (!s_net->cpuKineticFrozen && game::isRam(cm->m_kineticModule))
+            if (!net->cpuKineticFrozen && game::isRam(cm->m_kineticModule))
             {
                 if (game::isRam(cm->m_postureModule))
                 {
                     Vec3f p = cm->m_postureModule->getPos();
-                    s_net->cpuFreezeX = p.m_x;
-                    s_net->cpuFreezeY = p.m_y;
+                    net->cpuFreezeX = p.m_x;
+                    net->cpuFreezeY = p.m_y;
                 }
                 cm->m_kineticModule->clearSpeedAll();
                 cm->m_kineticModule->suspendEnergyAll();
-                s_net->cpuKineticFrozen = true;
+                net->cpuKineticFrozen = true;
             }
-            if (s_net->cpuKineticFrozen && cpuFighter != NULL)
+            if (net->cpuKineticFrozen && cpuFighter != NULL)
             {
-                cpu::placeAt(cpuFighter, s_net->cpuFreezeX, s_net->cpuFreezeY);
+                cpu::placeAt(cpuFighter, net->cpuFreezeX, net->cpuFreezeY);
             }
         }
-        else if (s_net->cpuKineticFrozen)
+        else if (net->cpuKineticFrozen)
         {
             if (game::isRam(cm->m_kineticModule))
             {
                 cm->m_kineticModule->resumeEnergyAll();
             }
-            s_net->cpuKineticFrozen = false;
+            net->cpuKineticFrozen = false;
         }
     }
 
-    static void setSlideNoPass(const soModuleEnumeration* cm, bool noPass)
+    static void setSlideNoPass(ScenarioNet* net, const soModuleEnumeration* cm, bool noPass)
     {
-        if (s_net->slidePassDisabled != noPass && game::isRam(cm->m_groundModule))
+        if (net->slidePassDisabled != noPass && game::isRam(cm->m_groundModule))
         {
             cm->m_groundModule->setPassableCheck(!noPass, 0);
-            s_net->slidePassDisabled = noPass;
+            net->slidePassDisabled = noPass;
         }
     }
 
@@ -924,7 +968,7 @@ namespace extra {
         applyConfigAndPercents(s_net->state, NULL);
         scenarioLoadPerCharBests(s_net->state, s_net->state.activePreset,
                                  drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
-        resetScenarioAndCpu();
+        resetScenarioAndCpu(s_net);
         syncDebugBlock(NULL, NULL);
         TM_LOG("scenarios: restored preset %u after fighter swap\n", saved.preset);
     }
@@ -952,20 +996,15 @@ namespace extra {
 
     static int canonicalGmToFtKind(u8 gmKind)
     {
-        switch (gmKind)
+        static const u8 kMap[10][2] = {
+            {0x07, 0x06}, {0x1B, 0x1A}, {0x20, 0x1E}, {0x2B, 0x2F}, {0x13, 0x11},
+            {0x32, 0x27}, {0x15, 0x13}, {0x01, 0x01}, {0x16, 0x14}, {0x0F, 0x0E}
+        };
+        for (int i = 0; i < 10; i++)
         {
-        case 0x07: return 0x06; // Fox
-        case 0x1B: return 0x1A; // Lucas
-        case 0x20: return 0x1E; // Squirtle
-        case 0x2B: return 0x2F; // Sonic
-        case 0x13: return 0x11; // Marth
-        case 0x32: return 0x27; // Roy
-        case 0x15: return 0x13; // Falco
-        case 0x01: return 0x01; // DK
-        case 0x16: return 0x14; // Ganondorf
-        case 0x0F: return 0x0E; // Sheik
-        default: return -1;
+            if (kMap[i][0] == gmKind) return kMap[i][1];
         }
+        return -1;
     }
 
     bool scenarioPresetsCpuMatchesCanonical()
@@ -1026,6 +1065,70 @@ namespace extra {
         return scenarioHasStatPlate(preset) || s_net->shortcutHintTimer > 0 || preset != s_net->prevHintPreset;
     }
 
+    bool scenarioPresetsWants3dDraw()
+    {
+        return s_net != NULL && s_net->state.activePreset == kScenarioSlideOff && s_net->state.hasPlatform;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void scenarioPresetsDraw3d(const game::MatchState& match)
+    {
+        if (!match.running || !match.training || match.paused || lab::menuOpen() || !scenarioPresetsWants3dDraw())
+        {
+            return;
+        }
+        const ScenarioState& st = s_net->state;
+        gfCameraManager* cam = beginWorld3dPass();
+        if (cam == NULL)
+        {
+            return;
+        }
+        u32 ph = game::frameCounter() & 63u;
+        u32 tri = ph < 32u ? ph : (63u - ph);
+        u32 aFill = 155u + (tri * 75u) / 31u;
+        u32 aLine = 215u + (tri * 40u) / 31u;
+        gfx::Rgba fillCol = 0x48E8FF00u | (aFill & 0xFFu);
+        gfx::Rgba outCol = 0xC4F8FF00u | (aLine & 0xFFu);
+
+        float dir = st.slideOutDir >= 0.0f ? 1.0f : -1.0f;
+        float edgeX = st.slideTargetEdgeX;
+        float y = st.slideTargetPlatY + 2.6f;
+        float xTail = edgeX - dir * 2.2f;
+        float xNeck = edgeX + dir * 2.8f;
+        float xTip = edgeX + dir * 5.8f;
+        float qx0 = xTail < xNeck ? xTail : xNeck;
+        float qx1 = xTail < xNeck ? xNeck : xTail;
+
+        GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+        emitQuad3d(qx0, qx1, y + 0.65f, y - 0.65f, fillCol, fillCol);
+        GXEnd();
+
+        GXBegin(GX_TRIANGLES, GX_VTXFMT1, 3);
+        gfx::vertex(xNeck, y + 2.0f, fillCol);
+        gfx::vertex(xTip, y, fillCol);
+        gfx::vertex(xNeck, y - 2.0f, fillCol);
+        GXEnd();
+
+        const float pts[8][2] = {
+            {xTail, y + 0.65f}, {xNeck, y + 0.65f}, {xNeck, y + 2.0f}, {xTip, y},
+            {xNeck, y - 2.0f},  {xNeck, y - 0.65f}, {xTail, y - 0.65f}, {xTail, y + 0.65f}
+        };
+        gfx::lineBegin(GX_LINESTRIP, 8, 14);
+        for (int i = 0; i < 8; i++) gfx::vertex(pts[i][0], pts[i][1], outCol);
+        GXEnd();
+
+        gfx::lineBegin(GX_LINES, 2, 12);
+        emitLine3d(edgeX, st.slideTargetPlatY - 0.4f, edgeX, st.slideTargetPlatY + 1.4f, 0xFFFFFFFFu);
+        GXEnd();
+
+        endWorld3dPass(cam, false);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     int scenarioPresetsPlateRows(const game::MatchState& match)
     {
         return (s_net != NULL && match.running && !match.paused && scenarioHasStatPlate(s_net->state.activePreset))
@@ -1061,6 +1164,36 @@ namespace extra {
             net->shortcutHintTimer--;
         }
     }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static const char* spStr(int idx)
+    {
+        static const char kSpStr[] =
+            "Ready\0"     // 0
+            "Covered\0"   // 1
+            "Techchase\0" // 2
+            "Early\0"     // 3
+            "Late\0"      // 4
+            "Ground\0"    // 5
+            "Timing\0"    // 6
+            "Zone\0"      // 7
+            "Streak\0"    // 8
+            "Left\0"      // 9
+            "Right\0"     // 10
+            "Top";        // 11
+        const char* p = kSpStr;
+        while (idx > 0)
+        {
+            while (*p++ != '\0') {}
+            idx--;
+        }
+        return p;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     void scenarioPresetsDraw(const game::MatchState& match)
     {
@@ -1113,7 +1246,7 @@ namespace extra {
         int ptrCell = -1;
 
         char resBuf[24];
-        const char* resStr = "Ready";
+        const char* resStr = spStr(0);
         gfx::Rgba resCol = 0xC6D4E0FFu;
         if (st.techResult == kTechResCover)
         {
@@ -1126,7 +1259,7 @@ namespace extra {
             }
             else
             {
-                resStr = "Covered";
+                resStr = spStr(1);
             }
         }
         else if (st.techResult != kTechResNone)
@@ -1141,11 +1274,11 @@ namespace extra {
             snprintf(resBuf, sizeof(resBuf), early ? "%df Early" : "%df Late", d);
             resStr = resBuf;
         }
-        drawTimingBar(kTcCells, 11, ptrCell, NULL, 0, "Techchase", wide, "Early", "Late");
+        drawTimingBar(kTcCells, 11, ptrCell, NULL, 0, spStr(2), wide, spStr(3), spStr(4));
 
         // Zone 2: Panel B Right-Margin Quiet Smoked Stat Plate under Option A GC controller.
         char posBuf[16];
-        const char* posStr = "Ground";
+        const char* posStr = spStr(5);
         if (st.resolvedTechPos != 0)
         {
             snprintf(posBuf, sizeof(posBuf), "Plat %u", static_cast<unsigned>(st.resolvedTechPos));
@@ -1162,9 +1295,9 @@ namespace extra {
             snprintf(streakBuf, sizeof(streakBuf), "%u", static_cast<unsigned>(st.techStreak));
         }
         StatPlateRow rows[3];
-        rows[0].label = "Timing"; rows[0].value = resStr;    rows[0].valueColor = resCol;
-        rows[1].label = "Zone";   rows[1].value = posStr;    rows[1].valueColor = 0xF4F8FCFFu;
-        rows[2].label = "Streak"; rows[2].value = streakBuf; rows[2].valueColor = 0xFFD300FFu;
+        rows[0].label = spStr(6); rows[0].value = resStr;    rows[0].valueColor = resCol;
+        rows[1].label = spStr(7); rows[1].value = posStr;    rows[1].valueColor = 0xF4F8FCFFu;
+        rows[2].label = spStr(8); rows[2].value = streakBuf; rows[2].valueColor = 0xFFD300FFu;
         drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide);
     }
 
@@ -1182,7 +1315,7 @@ namespace extra {
         u8 nextPos = stepTechPosition(m->techPosition, nPlats, delta);
         m->techPosition = nextPos;
         net->state.lastCfg.techPosition = nextPos;
-        resetScenarioAndCpu();
+        resetScenarioAndCpu(net);
         if (nextPos == 0)
         {
             storage::notice(storage::kNoticeOk, "Techchase: Ground");
@@ -1195,11 +1328,22 @@ namespace extra {
 
     static void adjustScenarioSpacing(ScenarioNet* net, int delta)
     {
+        if (net->state.activePreset == kScenarioSlideOff)
+        {
+            int step = delta > 0 ? 1 : -1;
+            int next = static_cast<int>(net->spacingOffset) + step;
+            if (next < -4) next = -4;
+            else if (next > 5) next = 5;
+            net->spacingOffset = static_cast<s8>(next);
+            resetScenarioAndCpu(net);
+            storage::notice(storage::kNoticeOk, "Edge Dist: %du", 9 + next);
+            return;
+        }
         int next = static_cast<int>(net->spacingOffset) + delta;
         if (next < -8) next = -8;
         else if (next > 12) next = 12;
         net->spacingOffset = static_cast<s8>(next);
-        resetScenarioAndCpu();
+        resetScenarioAndCpu(net);
         storage::notice(storage::kNoticeOk, "Spacing: %+d", next);
     }
 
@@ -1233,9 +1377,8 @@ namespace extra {
         }
         m->shieldDropPlat = static_cast<u8>(nextSlot);
         s_state.lastCfg.shieldDropPlat = static_cast<u8>(nextSlot);
-        resetScenarioAndCpu();
-        static const char* const kSlotNames[3] = {"Left", "Right", "Top"};
-        storage::notice(storage::kNoticeOk, "Platform: %s", kSlotNames[nextSlot]);
+        resetScenarioAndCpu(net);
+        storage::notice(storage::kNoticeOk, "Platform: %s", spStr(9 + nextSlot));
     }
 
     void scenarioPresetsCall(int call)
@@ -1263,9 +1406,8 @@ namespace extra {
                 net->ledgetechWallWarned = false;
             }
         }
-        switch (call)
+        if (call == main::kScenarioChanged)
         {
-        case main::kScenarioChanged:
             if (ui::pages::scenarioMenuState()->preset != kScenarioOff
                 && (drillHudActiveId() != 0 || comboBreakRushActive()))
             {
@@ -1283,47 +1425,39 @@ namespace extra {
             }
             syncScenarioGuards(net, s_state.activePreset);
             net->pendingRevivalExit = (s_state.activePreset == kScenarioOff && wasRevival);
-            break;
-        case main::kScenarioResetNow:
+        }
+        else if (call == main::kScenarioResetNow)
+        {
             dismissLedgedashHud();
             resetComboCounterHud();
             requestScenarioManualReset(s_state);
-            break;
-        case main::kScenarioSavestateLoaded:
+        }
+        else if (call == main::kScenarioSavestateLoaded)
+        {
             scenarioTransientReset(s_state);
             s_state.techStreak = 0;
             s_state.scenarioStreak = 0;
             s_state.scenarioRepArmed = false;
             s_state.scenarioRepCleared = false;
             stageGeomReset();
-            break;
-        case main::kScenarioSettingsReset:
+        }
+        else if (call == main::kScenarioSettingsReset)
+        {
             dismissLedgedashHud();
             resetComboCounterHud();
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
             net->fromBootMenu = false;
             syncScenarioGuards(net, kScenarioOff);
-            break;
-        case main::kScenarioCyclePlatform:
-            cycleShieldDropPlatform(net);
-            break;
-        case main::kScenarioComboReposition:
-            comboTrainerRepositionCpu();
-            break;
-        case main::kScenarioStepPosUp:
-            stepTechchasePosition(net, 1);
-            break;
-        case main::kScenarioStepPosDown:
-            stepTechchasePosition(net, -1);
-            break;
-        case main::kScenarioSpacingCloser:
-            adjustScenarioSpacing(net, -2);
-            break;
-        case main::kScenarioSpacingFarther:
-            adjustScenarioSpacing(net, 2);
-            break;
-        case main::kScenarioPracticeChanged:
+        }
+        else if (call == main::kScenarioCyclePlatform) cycleShieldDropPlatform(net);
+        else if (call == main::kScenarioComboReposition) comboTrainerRepositionCpu();
+        else if (call == main::kScenarioStepPosUp) stepTechchasePosition(net, 1);
+        else if (call == main::kScenarioStepPosDown) stepTechchasePosition(net, -1);
+        else if (call == main::kScenarioSpacingCloser) adjustScenarioSpacing(net, -2);
+        else if (call == main::kScenarioSpacingFarther) adjustScenarioSpacing(net, 2);
+        else if (call == main::kScenarioPracticeChanged)
+        {
             drillPracticeApplyMenu();
             if (ui::pages::practiceMenuState()->activeDrill >= 1u
                 && ui::pages::practiceMenuState()->activeDrill <= 5u)
@@ -1331,8 +1465,8 @@ namespace extra {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
             curatedMenuSyncDynamic();
-            break;
-        case main::kScenarioStartFloatDjcDrill:
+        }
+        else if (call == main::kScenarioStartFloatDjcDrill)
         {
             if (ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff
                 || s_state.activePreset != kScenarioOff)
@@ -1341,76 +1475,68 @@ namespace extra {
                 scenarioPresetsCall(main::kScenarioChanged);
             }
             drillHudStartDrill(static_cast<u8>(drills::kDrillHoverFloat));
-            break;
         }
-        case main::kScenarioStopDrill:
+        else if (call == main::kScenarioStopDrill)
+        {
             drillHudDisable();
             if (drills::Session* sess = drills::sessionIn(main::services().settings()))
             {
                 sess->drill = drills::kDrillNone;
                 sess->drillRan = 0;
             }
-            break;
-        case main::kScenarioResetScenarioSettings:
+        }
+        else if (call == main::kScenarioResetScenarioSettings)
         {
             u8 cur = ui::pages::scenarioMenuState()->preset;
-            if (cur == kScenarioOff || cur >= kScenarioCount)
+            if (cur != kScenarioOff && cur < kScenarioCount)
             {
-                break;
+                ui::resetDrillOsdSlot(main::settings(), drills::kDrillNone, cur);
+                initScratchDefaults();
+                ui::pages::scenarioMenuState()->preset = cur;
+                resetComboCounterHud();
+                ScenarioConfig cfg;
+                readMenuConfigInto(cfg);
+                reapplyActiveScenarioOverrides(s_state, cfg, main::settings());
+                if (cur == kScenarioComboLab)
+                {
+                    main::Settings& s = main::settings();
+                    s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+                    s.comboTrainer.resetDelay = main::kComboDelay30;
+                    s.comboTrainer.resetTarget = main::kComboResetBoth;
+                }
+                applyConfigAndPercents(s_state, &cfg);
+                applyBothPercents(true, true);
+                resetScenarioAndCpu(net);
+                storage::notice(storage::kNoticeOk, "Scenario settings reset");
             }
-            ui::resetDrillOsdSlot(main::settings(), drills::kDrillNone, cur);
-            initScratchDefaults();
-            ui::pages::scenarioMenuState()->preset = cur;
-            resetComboCounterHud();
-            ScenarioConfig cfg;
-            readMenuConfigInto(cfg);
-            reapplyActiveScenarioOverrides(s_state, cfg, main::settings());
-            if (cur == kScenarioComboLab)
-            {
-                main::Settings& s = main::settings();
-                s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
-                s.comboTrainer.resetDelay = main::kComboDelay30;
-                s.comboTrainer.resetTarget = main::kComboResetBoth;
-            }
-            applyConfigAndPercents(s_state, &cfg);
-            applyBothPercents(true, true);
-            resetScenarioAndCpu();
-            storage::notice(storage::kNoticeOk, "Scenario settings reset");
-            break;
         }
-        case main::kScenarioResetDrillSettings:
+        else if (call == main::kScenarioResetDrillSettings)
         {
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
             u8 cur = pm->activeDrill;
-            if (cur == drills::kDrillNone)
+            if (cur != drills::kDrillNone)
             {
-                break;
+                ui::resetDrillOsdSlot(main::settings(), cur, ui::pages::kPresetOff);
+                PracticeConfig defCfg;
+                practiceConfigDefaults(defCfg);
+                pm->mode = 0u;
+                memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
+                ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
+                drillPracticeApplyMenu();
+                if (cur >= 1u && cur <= 8u)
+                {
+                    drillHudSetMode(0u);
+                }
+                storage::notice(storage::kNoticeOk, "Drill settings reset");
             }
-            ui::resetDrillOsdSlot(main::settings(), cur, ui::pages::kPresetOff);
-            PracticeConfig defCfg;
-            practiceConfigDefaults(defCfg);
-            pm->mode = 0u;
-            memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
-            ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
-            drillPracticeApplyMenu();
-            if (cur >= 1u && cur <= 8u)
-            {
-                drillHudSetMode(0u);
-            }
-            storage::notice(storage::kNoticeOk, "Drill settings reset");
-            break;
         }
-        case main::kScenarioSwapCanonicalCpu:
+        else if (call == main::kScenarioSwapCanonicalCpu)
         {
             u8 target = scenarioPresetsCanonicalCpuGmKind();
             if (target != 0xFFu)
             {
                 fighterSwapRequestCpu(target, true);
             }
-            break;
-        }
-        default:
-            break;
         }
         syncDebugBlock(NULL, NULL);
     }
@@ -1490,6 +1616,144 @@ namespace extra {
     }
 #pragma dont_inline reset
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void enrichScenarioInput(ScenarioNet* net, const ScenarioConfig& cfg, const game::FighterRef& hmnRef,
+                                    const soModuleEnumeration* hm, const game::FighterState& hmnFs,
+                                    const game::Body& hmnBody, bool haveHmnBody, ScenarioStepInput& in)
+    {
+        ScenarioState& s_state = net->state;
+        const game::Tracked* hmnTr = NULL;
+        int hmnTrIdx = -1;
+        for (int ti = 0; ti < game::kMaxTracked; ti++)
+        {
+            const game::Tracked* tt = game::tracked(ti);
+            if (tt != NULL && tt->used && !tt->partner && tt->entryId == hmnRef.entryId)
+            {
+                hmnTr = tt;
+                hmnTrIdx = ti;
+                break;
+            }
+        }
+        bool evPass = hmnFs.status == game::kStatusPass;
+        bool evFall = hmnFs.status == game::kStatusFall;
+        bool evTechRoll = hmnFs.status == game::kStatusPassiveFb;
+        bool evMissFoot = hmnFs.status == game::kStatusMissFoot;
+        bool evDashGuard = false;
+        if (hmnTr != NULL)
+        {
+            in.hmnHitThisFrame = (hmnTr->cur.hitReceived != 0u);
+            for (u8 k = 0; k < hmnTr->eventCount; k++)
+            {
+                s16 s = hmnTr->events[k].status;
+                s16 p = hmnTr->events[k].prev;
+                if (s == game::kStatusPass) evPass = true;
+                else if (s == game::kStatusFall) evFall = true;
+                else if (s == game::kStatusPassiveFb) evTechRoll = true;
+                else if (s == game::kStatusMissFoot) evMissFoot = true;
+                else if (s == game::kStatusGuardOn && (p == game::kStatusDash || p == game::kStatusRun)) evDashGuard = true;
+            }
+        }
+        in.hmnEnteredPass = evPass;
+        in.hmnEnteredFall = evFall;
+        in.hmnEnteredTechRoll = evTechRoll;
+        in.hmnEnteredMissFoot = evMissFoot;
+
+        if ((cfg.preset == kScenarioFloorhug || s_state.activePreset == kScenarioFloorhug) && hmnTrIdx >= 0)
+        {
+            if (const FloorhugState* fh = pplusTechFloorhug(hmnTrIdx))
+            {
+                in.fhHitCount = fh->hitCount;
+                in.fhLastOutcome = fh->last.outcome;
+                in.fhLastSaved = fh->last.hitstunSaved;
+            }
+        }
+        if (s_state.activePreset == kScenarioShieldDrop)
+        {
+            s8 xs = in.hmnStickX > 0.0f ? 1 : (in.hmnStickX < 0.0f ? -1 : 0);
+            if (xs == 0) { net->sdSameXFrames = 0; net->sdLastXSign = 0; }
+            else if (xs == net->sdLastXSign) { if (net->sdSameXFrames < 255u) net->sdSameXFrames++; }
+            else { net->sdSameXFrames = 1; net->sdLastXSign = xs; }
+
+            bool onPlat = s_state.hasPlatform && in.hmnY >= s_state.sdPlatY - 3.0f;
+            bool inGuard = hmnFs.status == game::kStatusGuardOn || hmnFs.status == game::kStatusGuard
+                           || hmnFs.status == game::kStatusGuardDamage;
+            if (!net->sdInGuard && onPlat && evDashGuard && evPass)
+            {
+                net->sdInGuard = 1;
+                net->sdFromDash = 1;
+                net->sdGuardFrames = 0;
+            }
+            if (net->sdInGuard && !inGuard)
+            {
+                if (evPass)
+                {
+                    in.sdDroppedNow = true;
+                    float ax = math::absf(in.hmnStickX) + 0.125f;
+                    float ay = math::absf(in.hmnStickY) + 0.125f;
+                    bool ucf = net->sdSameXFrames >= 4u && (ax * ax + ay * ay) >= 1.0f;
+                    in.sdMethod = (net->sdFromDash && net->sdGuardFrames <= 4u)
+                                      ? static_cast<u8>(kSdMethodShai)
+                                      : (ucf ? static_cast<u8>(kSdMethodAxe) : static_cast<u8>(kSdMethodBase));
+                }
+                net->sdInGuard = 0;
+                net->sdFromDash = 0;
+                net->sdGuardFrames = 0;
+            }
+            if (inGuard && onPlat)
+            {
+                if (!net->sdInGuard)
+                {
+                    net->sdInGuard = 1;
+                    net->sdGuardFrames = 0;
+                    net->sdFromDash = (net->sdPrevStatus == game::kStatusDash || net->sdPrevStatus == game::kStatusRun
+                                       || evDashGuard) ? 1u : 0u;
+                }
+                if (net->sdGuardFrames < 255u) net->sdGuardFrames++;
+            }
+            else if (!onPlat)
+            {
+                net->sdInGuard = 0;
+                net->sdFromDash = 0;
+                net->sdGuardFrames = 0;
+            }
+            net->sdPrevStatus = static_cast<s16>(hmnFs.status);
+        }
+        if (s_state.activePreset == kScenarioGrabEscape)
+        {
+            in.hmnClatter = haveHmnBody ? hmnBody.clatter : 0.0f;
+            if (game::isRam(hm->m_controllerModule))
+            {
+                u32 entry = game::wordAt(hm->m_controllerModule, 0x10);
+                if (game::isRam(reinterpret_cast<const void*>(entry)))
+                {
+                    float pf = *reinterpret_cast<const float*>(entry + 0x10);
+                    float pm = *reinterpret_cast<const float*>(entry + 0x14);
+                    if (pf >= 0.1f && pf <= 20.0f) in.hmnClatterPerFrame = pf;
+                    if (pm >= 0.5f && pm <= 50.0f) in.hmnClatterPerMash = pm;
+                }
+            }
+            if (s_state.grabWasThrown && game::isRam(hm->m_kineticModule))
+            {
+                u32 list = game::wordAt(hm->m_kineticModule, kKineticListOff);
+                if (game::isRam(reinterpret_cast<void*>(list)))
+                {
+                    u32 energy = game::wordAt(reinterpret_cast<void*>(list), kDamageEnergySlot);
+                    if (game::isRam(reinterpret_cast<void*>(energy)))
+                    {
+                        const float* spd = reinterpret_cast<const float*>(energy + kEnergySpeedOff);
+                        in.hmnKbVx = spd[0];
+                        in.hmnKbVy = spd[1];
+                    }
+                }
+            }
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     void scenarioPresetsFrame()
     {
         ScenarioNet* net = s_net;
@@ -1539,7 +1803,7 @@ namespace extra {
                 restoreRuntimeMods();
                 reapplyActiveScenarioOverrides(s_state, cfg, main::settings());
                 applyBothPercents(true, true);
-                resetScenarioAndCpu();
+                resetScenarioAndCpu(s_net);
             }
         }
 
@@ -1614,6 +1878,19 @@ namespace extra {
         fighterMechanicsForceCpuLucasOffenseUp(
             s_state.activePreset == kScenarioMultiHitSdi && cfg.sdiPreset == kSdiPresetLucasUsmash);
 
+        // Slide-Off Training: force SoPo (hide Ice Climbers Nana partner cleanly).
+        if (s_state.activePreset == kScenarioSlideOff)
+        {
+            if ((net->nanaHiddenMask & 1u) == 0u && setPartnerStandby(hmnRef, true)) net->nanaHiddenMask |= 1u;
+            if ((net->nanaHiddenMask & 2u) == 0u && setPartnerStandby(cpuRef, true)) net->nanaHiddenMask |= 2u;
+        }
+        else if (net->nanaHiddenMask != 0u)
+        {
+            if ((net->nanaHiddenMask & 1u) != 0u) setPartnerStandby(hmnRef, false);
+            if ((net->nanaHiddenMask & 2u) != 0u) setPartnerStandby(cpuRef, false);
+            net->nanaHiddenMask = 0u;
+        }
+
         ScenarioStepInput& in = net->scratchIn;
         memset(&in, 0, sizeof(in));
         in.hmnStatus = hmnFs.status;
@@ -1655,26 +1932,9 @@ namespace extra {
                               0);
         in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
         in.hmnActionable = haveHmnView ? cpu::canAct(hmnView) : (in.hmnHitlag == 0 && in.hmnHitstun == 0);
-        in.hmnEnteredPass = hmnFs.status == game::kStatusPass || sawIntraFrameStatus(hmnRef.playerNo, game::kStatusPass);
         in.hmnAttackActive = fighterHasActiveHitbox(hmnRef.fighter)
                              || (hmnFs.status >= game::kStatusCatch && hmnFs.status <= game::kStatusCatchTurn);
-        if (cfg.preset == kScenarioFloorhug || s_state.activePreset == kScenarioFloorhug)
-        {
-            for (int ti = 0; ti < game::kMaxTracked; ti++)
-            {
-                const game::Tracked* tt = game::tracked(ti);
-                if (tt != NULL && tt->used && !tt->partner && tt->entryId == hmnRef.entryId)
-                {
-                    if (const FloorhugState* fh = pplusTechFloorhug(ti))
-                    {
-                        in.fhHitCount = fh->hitCount;
-                        in.fhLastOutcome = fh->last.outcome;
-                        in.fhLastSaved = fh->last.hitstunSaved;
-                    }
-                    break;
-                }
-            }
-        }
+        enrichScenarioInput(net, cfg, hmnRef, hm, hmnFs, hmnBody, haveHmnBody, in);
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);
@@ -1684,6 +1944,7 @@ namespace extra {
         in.cpuTechDist = game::techDistinguishable(in.cpuFtKind);
         in.cpuX = cpuFs.x;
         in.cpuY = cpuFs.y;
+        in.cpuVy = haveCpuBody ? cpuBody.vy : 0.0f;
         in.cpuAir = isFighterAir(cm);
         in.cpuOutOfPlay = game::outOfPlay(cpuFs.status, true);
         in.cpuActionable = readCanAct(cpuRef.fighter, in.cpuHitlag, in.cpuHitstun);
@@ -1693,10 +1954,14 @@ namespace extra {
         bool needFreshGeom = s_state.pendingReset || cfg.preset != s_state.activePreset
                              || cfg.side != s_state.lastCfg.side || cfg.multiHitMove != s_state.lastCfg.multiHitMove
                              || cfg.shieldDropPlat != s_state.lastCfg.shieldDropPlat
+                             || cfg.shieldDropAttack != s_state.lastCfg.shieldDropAttack
+                             || cfg.shieldDefAttack != s_state.lastCfg.shieldDefAttack
                              || cfg.techPosition != s_state.lastCfg.techPosition
                              || cfg.sdiPreset != s_state.lastCfg.sdiPreset
                              || cfg.ledgetechMode != s_state.lastCfg.ledgetechMode
-                             || cfg.ledgetechPreset != s_state.lastCfg.ledgetechPreset;
+                             || cfg.ledgetechPreset != s_state.lastCfg.ledgetechPreset
+                             || cfg.slideOffPreset != s_state.lastCfg.slideOffPreset
+                             || cfg.ccPreset != s_state.lastCfg.ccPreset;
         bool needPlatforms =
             (pMask & ((1u << kScenarioShieldDrop) | (1u << kScenarioSlideOff) | (1u << kScenarioTechchase))) != 0;
         liveGeometry(in.geom, needFreshGeom, needPlatforms);
@@ -1779,10 +2044,14 @@ namespace extra {
             net->techFlashFrames = 12;
         }
 
-        // Shield Pressure Defense: CPU becomes intangible once actionable after
-        // swinging so late OoS punishes visibly whiff.
-        if (s_state.activePreset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense
-            && s_state.shieldDefSwung && in.cpuActionable && in.cpuHitstun == 0 && in.cpuHitlag == 0)
+        // Physics-enforced punish windows: keep CPU intangible once grounded &
+        // flashed after Shield Pressure Defense, CC / ASDI-Down, or Shield Drop
+        // so late punishes visibly whiff (never activates mid-air!).
+        bool wantDefXlu = (s_state.activePreset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense
+                           && s_state.shieldDefFlashed && !s_state.shieldDefPunished)
+                          || (s_state.activePreset == kScenarioFloorhug && s_state.ccFlashed && !s_state.ccPunished)
+                          || (s_state.activePreset == kScenarioShieldDrop && s_state.sdFlashed && !s_state.sdPunished);
+        if (wantDefXlu && !in.cpuAir && in.cpuActionable && in.cpuHitstun == 0 && in.cpuHitlag == 0)
         {
             setXlu(cm, 2);
         }
@@ -1810,13 +2079,16 @@ namespace extra {
                          && ((wantHold && in.cpuAir)
                              || shouldHoverLedgetechSpike(cfg.ledgetechMode, cfg.ledgetechTiming, in.cpuAir,
                                                           hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay));
-        setMotionFrozen(cpuRef.fighter, cm, wantHold, wantHover);
+        setMotionFrozen(net, cpuRef.fighter, cm, wantHold, wantHover);
 
         // Under-Platform Slide-Off: disable CPU platform pass-through landing
-        // while airborne so CPU drops cleanly back to the floor after AttackAir.
+        // only while attacking or descending above the target platform lip.
+        float cpuDownY = game::isRam(cm->m_groundModule) ? cm->m_groundModule->getDownPos(0).m_y : cpuFs.y;
         bool wantNoPass = s_state.activePreset == kScenarioSlideOff && s_state.hasPlatform
-                          && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir;
-        setSlideNoPass(cm, wantNoPass);
+                          && s_state.resolvedSlideOffAtk != kSlideAtkOnPlatFtilt && in.cpuAir
+                          && (cpuFs.status == game::kStatusAttackAir || in.cpuVy < -0.1f)
+                          && cpuDownY > s_state.slideTargetPlatY - 2.0f;
+        setSlideNoPass(net, cm, wantNoPass);
 
         // Apply 1-frame noclip restores and frames 2..3 spurious Landing lag cancellation.
         bool wantCancelLag = !act.warpHmn && !act.warpCpu && s_state.activePreset != kScenarioOff
@@ -1853,16 +2125,21 @@ namespace extra {
                 cancelLandingLag(target);
             }
         }
-        if (net->hmnPendingDownWait && !act.warpHmn)
+        for (int dw = 0; dw < 2; dw++)
         {
-            if (s_state.activePreset != kScenarioSlideOff || s_state.sinceResetFrames > 6)
+            u8 bit = static_cast<u8>(1u << dw);
+            bool warping = dw == 0 ? act.warpHmn : act.warpCpu;
+            if ((net->pendingDownWaitMask & bit) == 0u || warping) continue;
+            u8 wantP = dw == 0 ? static_cast<u8>(kScenarioSlideOff) : static_cast<u8>(kScenarioShieldPressure);
+            const soModuleEnumeration* mm = dw == 0 ? hm : cm;
+            if (s_state.activePreset != wantP || s_state.sinceResetFrames > 6)
             {
-                net->hmnPendingDownWait = false;
+                net->pendingDownWaitMask &= static_cast<u8>(~bit);
             }
-            else if (!isFighterAir(hm))
+            else if (!isFighterAir(mm))
             {
-                forceStatus(hmnRef.fighter, game::kStatusDownWait);
-                net->hmnPendingDownWait = false;
+                forceStatus(dw == 0 ? hmnRef.fighter : cpuRef.fighter, game::kStatusDownWait);
+                net->pendingDownWaitMask &= static_cast<u8>(~bit);
             }
         }
 
@@ -1875,10 +2152,10 @@ namespace extra {
         }
         if (act.warpHmn)
         {
-            net->hmnPendingDownWait = false;
+            net->pendingDownWaitMask &= static_cast<u8>(~1u);
             if (sp.hmnRevivalPlat)
             {
-                placeOnRevivalPlatform(hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], sp.hmnLr, hmnDmg, act.hmnSpendDj);
+                placeOnRevivalPlatform(net, hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], sp.hmnLr, hmnDmg, act.hmnSpendDj);
             }
             else if (sp.hmnFalling)
             {
@@ -1896,7 +2173,7 @@ namespace extra {
                 {
                     forceStatus(hmnRef.fighter, game::kStatusDownWait);
                     // Re-apply after 1-frame noclip restore if platform snap briefly fell on frame 0.
-                    net->hmnPendingDownWait = true;
+                    net->pendingDownWaitMask |= 1u;
                 }
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
@@ -1919,6 +2196,7 @@ namespace extra {
         bool cpuLaunchedEdgeguard = false;
         if (act.warpCpu)
         {
+            net->pendingDownWaitMask &= static_cast<u8>(~2u);
             if (s_state.activePreset == kScenarioEdgeguard && in.geom.hasLedges)
             {
                 spawnEdgeguardCpu(cpuRef, in.geom, cfg, s_state.resolvedSide, s_state.rng, act.setNoclip[1], cpuDmg,
@@ -1941,6 +2219,7 @@ namespace extra {
                 if (act.cpuDownWait)
                 {
                     forceStatus(cpuRef.fighter, game::kStatusDownWait);
+                    net->pendingDownWaitMask |= 2u;
                 }
             }
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
@@ -1964,6 +2243,7 @@ namespace extra {
                 pplusRecoveryReset(slot);
             }
             scenarioCpuStateReset(s_cpuState);
+            resetSdTrack(net);
         }
 
         syncDebugBlock(hmnRef.fighter, cpuRef.fighter);
@@ -2024,7 +2304,7 @@ namespace extra {
         in.ledgetechTiming = cfg.ledgetechTiming;
         in.shieldRole = cfg.shieldRole;
         in.shieldDefAttack = s_state.resolvedShieldDefAtk;
-        in.shieldDropAttack = cfg.shieldDropAttack;
+        in.shieldDropAttack = s_state.resolvedShieldDropAtk;
         in.slideOffAttack = s_state.resolvedSlideOffAtk;
         in.grabAction = cfg.grabAction;
         in.spacingOffset = net->spacingOffset;
@@ -2033,6 +2313,13 @@ namespace extra {
         in.sdiLucasSetup = cfg.sdiLucasSetup;
         in.ledgetechMode = cfg.ledgetechMode;
         in.ledgetechPreset = cfg.ledgetechPreset;
+        in.slideOffPreset = cfg.slideOffPreset;
+        in.ccPreset = cfg.ccPreset;
+        in.ccMove = cfg.ccMove;
+        in.grabMixup = cfg.grabMixup;
+        in.targetPlatY = p == kScenarioSlideOff ? s_state.slideTargetPlatY : s_state.sdPlatY;
+        in.holdShieldWin = (p == kScenarioSlideOff && s_state.slidePunishFrames > 0u)
+                           || (p == kScenarioShieldDrop && s_state.sdPunishFrames > 0u);
         in.idleGateActive = s_state.idleGatePending;
         in.hasPlatform = s_state.hasPlatform;
         in.rng = geomNextRng(s_state.rng) ^ game::frameCounter();
