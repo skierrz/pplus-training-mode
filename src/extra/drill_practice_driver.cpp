@@ -660,7 +660,7 @@ namespace extra {
         {
             if (d == kPracticeDrillNone)
             {
-                if (net.externalStandby != 0u && wantStandby && hmn != NULL && snapOk)
+                if (net.externalStandby != 0u && wantStandby && hmn != NULL && snapOk && comboBreakRushCameraEnabled())
                 {
                     // Option C (Break the Targets!): leave P1's soCameraModule 100%
                     // untouched and smoothly glide the hidden CPU's native cmSubject

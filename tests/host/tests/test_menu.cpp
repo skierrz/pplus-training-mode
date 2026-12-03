@@ -7,6 +7,7 @@
 // screen and is wrong where nobody looks: these tests look at every row.
 #include <gf/gf_pad_status.h>
 
+#include "extra/btt_menu.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
 #include "host/canvas.h"
@@ -3553,6 +3554,191 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
     CHECK(menuCanvasDrew("Return to Mode Select"));
 
     ui::setMenuScope(NULL);
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+namespace {
+    static u8 s_bttCbMode = 0;
+    static u8 s_bttCbCam = 0;
+    static int s_bttCbRestarts = 0;
+    static int s_bttCbResets = 0;
+
+    void bttTestMode(u8 m) { s_bttCbMode = m; }
+    void bttTestCam(u8 c) { s_bttCbCam = c; }
+    void bttTestRestart() { s_bttCbRestarts++; }
+    void bttTestReset() { s_bttCbResets++; }
+    bool bttYesCall(int) { return true; }
+}
+
+TEST(lab_menu, btt_draft1_curated_menu_five_categories_and_isolation)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.creditsHook = sidebarMockCredits;
+    hooks.optionDesc = extra::optionDesc;
+    hooks.fighterSwapRow = yes;
+    hooks.stageOptions = bttYesCall;
+    hooks.characterRng = bttYesCall;
+    main::setExtraHooks(&hooks);
+    extra::menuDescAttach();
+
+    s_bttCbMode = 0;
+    s_bttCbCam = 0;
+    s_bttCbRestarts = 0;
+    s_bttCbResets = 0;
+    static const extra::BttMenuCallbacks kCbs = {bttTestMode, bttTestCam, bttTestRestart, bttTestReset};
+
+    // Simulate active BTT in Infinite mode (3) with Targets camera (0).
+    ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
+    CHECK(extra::bttMenuInstall(&kCbs, 3, 0));
+    CHECK(extra::bttMenuInstalled());
+
+    const ui::MenuDef& menu = ui::labMenu();
+    CHECK_EQ(5, static_cast<int>(menu.categoryCount));
+    CHECK_EQ(static_cast<int>(extra::kBttPageCount), static_cast<int>(menu.pageCount));
+    CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(menu.categoryPages[0]));
+    CHECK_EQ(static_cast<int>(extra::kBttPageVisuals), static_cast<int>(menu.categoryPages[1]));
+    CHECK_EQ(static_cast<int>(ui::pages::P_OSD_MENU), static_cast<int>(menu.categoryPages[2]));
+    CHECK_EQ(static_cast<int>(ui::pages::P_STAGE_CAST), static_cast<int>(menu.categoryPages[3]));
+    CHECK_EQ(static_cast<int>(extra::kBttPagePrefs), static_cast<int>(menu.categoryPages[4]));
+
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+    CHECK_EQ(static_cast<int>(extra::kBttPageMain), static_cast<int>(ui::currentPage(st)));
+
+    // Sidebar draws 5 curated categories + scoped utilities + [Z] Restart (never Brawl Training).
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Break the Targets"));
+    CHECK(menuCanvasDrew("Visuals"));
+    CHECK(menuCanvasDrew("OSDs"));
+    CHECK(menuCanvasDrew("Stage & Cast"));
+    CHECK(menuCanvasDrew("Preferences"));
+    CHECK(menuCanvasDrew("Reset BTT Settings"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
+    CHECK(menuCanvasDrew("Restart"));
+    CHECK(!menuCanvasDrew("Brawl Training"));
+    CHECK(!menuCanvasDrew("Scenarios"));
+    CHECK(!menuCanvasDrew("Recording"));
+
+    // Infinite mode exposes Game Speed + Frame Advance on Tab 0; Timed 30s hides them cleanly.
+    CHECK(menuCanvasDrew("Game Speed"));
+    CHECK(menuCanvasDrew("Frame Advance"));
+    extra::bttMenuSyncState(1, 0); // Timed 30s
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Game Speed"));
+    CHECK(!menuCanvasDrew("Frame Advance"));
+    extra::bttMenuSyncState(3, 0); // Back to Infinite
+
+    // Tab 0 callbacks fire cleanly (Mode, Camera, Restart Run).
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
+    ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false, false, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false, false, false};
+    CHECK(ui::menuStep(menu, st, inA)); // Enter Tab 0 pane
+    CHECK(ui::menuStep(menu, st, inLeft)); // Mode Infinite -> Timed 60s (2)
+    CHECK_EQ(2, static_cast<int>(s_bttCbMode));
+    CHECK(ui::menuStep(menu, st, inDown)); // Camera
+    CHECK(ui::menuStep(menu, st, inRight)); // Targets -> Follow P1 (1)
+    CHECK_EQ(1, static_cast<int>(s_bttCbCam));
+    CHECK(ui::menuStep(menu, st, inDown)); // Restart Run
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(1, s_bttCbRestarts);
+    // Start -> Z action invokes onRestartRun callback directly.
+    REQUIRE(ui::menuScope() != NULL && ui::menuScope()->onZAction != NULL);
+    ui::menuScope()->onZAction();
+    CHECK_EQ(2, s_bttCbRestarts);
+
+    // Tab 2 OSDs: only OSD Position, Max OSDs, Individual OSDs; 12 solo OSDs visible, 8 opponent OSDs hidden & masked.
+    main::settings().osd.wavedash = 1;
+    main::settings().osd.frameAdvantage = 1; // Opponent OSD saved in Home Lab
+    u32 eff = ui::activeEffectiveOsdMask(main::settings(), true);
+    CHECK((eff & ui::kSugWavedash) != 0u);
+    CHECK((eff & ui::kSugFrameAdvantage) == 0u);
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.frameAdvantage)); // Home Lab bit untouched!
+    const u8 osdPath[] = {ui::pages::P_OSD_MENU};
+    REQUIRE(ui::menuJump(menu, st, osdPath, 1));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("OSD Position"));
+    CHECK(menuCanvasDrew("Max OSDs"));
+    CHECK(menuCanvasDrew("Individual OSDs"));
+    CHECK(!menuCanvasDrew("OSD Preset"));
+    CHECK(!menuCanvasDrew("Suggested OSDs"));
+    CHECK(!menuCanvasDrew("Drill OSDs - Lab unchanged"));
+
+    const u8 osdIndPath[] = {ui::pages::P_OSD_MENU, ui::pages::P_OSD_INDIVIDUAL};
+    REQUIRE(ui::menuJump(menu, st, osdIndPath, 2));
+    int visOsds = 0;
+    const ui::Page& osdInd = *menu.pages[ui::pages::P_OSD_INDIVIDUAL];
+    for (int i = 0; i < osdInd.count; i++)
+    {
+        if (!ui::menuScope()->hideOption(ui::pages::P_OSD_INDIVIDUAL, osdInd.options[i]))
+        {
+            visOsds++;
+        }
+    }
+    CHECK_EQ(12, visOsds);
+
+    // Tab 1 Visuals: P1 Overlays hides Hitstun & Shieldstun (Preset + 14 solo groups = 15); Boxes & Heatmap hides Grab/Tether.
+    int visOvl = 0;
+    const ui::Page& hmnOvl = *menu.pages[ui::pages::P_HMN_OVERLAYS];
+    for (int i = 0; i < hmnOvl.count; i++)
+    {
+        if (!ui::menuScope()->hideOption(ui::pages::P_HMN_OVERLAYS, hmnOvl.options[i]))
+        {
+            visOvl++;
+        }
+    }
+    CHECK_EQ(15, visOvl);
+    CHECK(ui::menuScope()->hideOption(ui::pages::P_COLLISION, menu.pages[ui::pages::P_COLLISION]->options[4]));
+
+    // Tab 3 Stage & Cast: Fighter Swap + Stage Options + Wolf Flash Guide only (Peach RNG & Show Inactive hidden).
+    const u8 scPath[] = {ui::pages::P_STAGE_CAST};
+    REQUIRE(ui::menuJump(menu, st, scPath, 1));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Fighter Swap"));
+    CHECK(menuCanvasDrew("Hazards"));
+    CHECK(menuCanvasDrew("Wolf Flash Guide"));
+    CHECK(!menuCanvasDrew("Show Inactive Fighters"));
+    CHECK(!menuCanvasDrew("Peach Turnip"));
+
+    // P_FIGHTER_SWAP shows on-page run-reset warning in description strip.
+    const u8 fsPath[] = {ui::pages::P_STAGE_CAST, ui::pages::P_FIGHTER_SWAP};
+    REQUIRE(ui::menuJump(menu, st, fsPath, 2));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Warning: Swapping characters resets your current BTT run."));
+
+    // Tab 4 Preferences in Top Tabs shows scoped utilities (Reset BTT Settings 2-tap confirm, Credits, Exit).
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
+    const u8 prefPath[] = {extra::kBttPagePrefs};
+    REQUIRE(ui::menuJump(menu, st, prefPath, 1));
+    st.cursor[extra::kBttPagePrefs] = 5; // Reset BTT Settings
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(menuCanvasDrew("Targets"));
+    CHECK(menuCanvasDrew("Prefs"));
+    CHECK(menuCanvasDrew("Reset BTT Settings"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
+    CHECK(ui::menuStep(menu, st, inA)); // 1st tap arms confirm
+    CHECK_EQ(0, s_bttCbResets);
+    CHECK(ui::menuStep(menu, st, inA)); // 2nd tap fires scoped BTT reset
+    CHECK_EQ(1, s_bttCbResets);
+
+    // Uninstall restores standard 7-category Home Lab cleanly.
+    CHECK(extra::bttMenuUninstall());
+    CHECK(!extra::bttMenuInstalled());
+    CHECK(ui::menuScope() == NULL);
+    CHECK_EQ(static_cast<int>(ui::pages::kCategoryCount), static_cast<int>(ui::labMenu().categoryCount));
+    CHECK_EQ(static_cast<int>(ui::pages::P_COUNT), static_cast<int>(ui::labMenu().pageCount));
+
+    ui::pages::practiceMenuState()->activeDrill = 0;
+    extra::menuDescDetach();
     main::setExtraHooks(NULL);
     storage::detach();
 }

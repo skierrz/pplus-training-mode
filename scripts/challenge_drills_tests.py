@@ -925,6 +925,14 @@ def run_break_targets(t, aspect):
         f"sfx={s2['lastSfxOk']} vfx={s2['lastVfxOk']} shot={shatter_captured}",
     )
 
+    def snap_menu(name, out_filename):
+        e.advance(10)
+        shot_path, sw, sh = e.screenshot(name)
+        t.shots.append((shot_path, sw, sh))
+        print(f"  SHOT {out_filename}: {shot_path} ({sw}x{sh})")
+        copy_evidence(shot_path, t.evidence_dir, out_filename)
+        return shot_path
+
     if aspect == "16:9":
         # Undocumented L+D-Up must no longer silently wipe/cycle an active BTT run.
         modes = [read_tmbr(e, t.tmbr)["mode"]]
@@ -949,8 +957,55 @@ def run_break_targets(t, aspect):
             f"tex={s_t0['texLoaded']}->{s_t1['texLoaded']} netUsed={net_used_before}->{net_used_after}B",
         )
 
-        t.open_and_apply_scenario(1)
-        s_off = read_tmbr(e, t.tmbr)
+        # Break 1 target so Start -> Z fast-restart can verify score/breaks reset to 0.
+        e.neutral(0)
+        TC.step(e, 4)
+        t.rush_cmd(0xFE)
+        TC.step(e, 2)
+        e.hold(0, ["A"])
+        TC.step(e, 4)
+        e.neutral(0)
+        TC.step(e, 10)
+        pre_restart = read_tmbr(e, t.tmbr)
+        t.check(pre_restart["breaks"] >= 1, "btt-pre-z-restart-hit", f"breaks={pre_restart['breaks']} score={pre_restart['score']}")
+
+        # Drive live 5-category BTT curated menu in 16:9 (Sidebar + Fighter Swap warning + Top Tabs + Start->Z Restart).
+        e.h.call("resume")
+        e.neutral(0)
+        lab = LT.Lab(e, [])
+        lab.open_menu()
+        snap_menu("stream3-03-btt-menu-tab0-16x9", "03-btt-menu-tab0-16x9.png")
+        lab.tap(stick=LT.DOWN)  # Visuals
+        snap_menu("stream3-04-btt-menu-visuals-16x9", "04-btt-menu-visuals-16x9.png")
+        lab.tap(stick=LT.DOWN)  # OSDs
+        snap_menu("stream3-05-btt-menu-osds-16x9", "05-btt-menu-osds-16x9.png")
+        lab.tap(stick=LT.DOWN)  # Stage & Cast
+        lab.tap(["A"])          # Enter Stage & Cast pane (cursor 0 = Fighter Swap)
+        lab.tap(["A"])          # Open Fighter Swap -> warm gold run-reset warning
+        snap_menu("stream3-06-btt-menu-fighterswap-16x9", "06-btt-menu-fighterswap-16x9.png")
+        lab.tap(["B"])          # Back to Stage & Cast
+        lab.tap(["B"])          # Back to Sidebar
+        lab.tap(stick=LT.DOWN)  # Preferences
+        lab.tap(["A"])          # Enter Preferences
+        lab.tap(stick=LT.DOWN)  # Menu Style
+        lab.tap(stick=LT.RIGHT) # Sidebar -> Top Tabs
+        snap_menu("stream3-07-btt-menu-toptabs-16x9", "07-btt-menu-toptabs-16x9.png")
+        lab.tap(stick=LT.LEFT)  # Restore Sidebar
+        lab.tap(["B"])          # Back to Sidebar
+        lab.tap(["Z"])          # Start -> Z must fast-restart BTT without Brawl Training!
+        e.advance(12)
+        post_z = read_tmbr(e, t.tmbr)
+        t.check(
+            not nav.training_paused(e) and post_z["active"] == 1 and post_z["breaks"] == 0 and post_z["score"] == 0,
+            "btt-start-z-restart-16x9",
+            f"trainingPaused={nav.training_paused(e)} breaks={post_z['breaks']} score={post_z['score']}",
+        )
+
+        # Deactivating BTT cleanly restores CPU out of standby back onto the stage floor.
+        e.h.call("pause")
+        TC.step(e, 2)
+        s_off = t.activate_rush(0)
+        TC.step(e, 10)
         p_off = SD.read_tmpd(e, t.tmpd)
         cpu_restored = TC.read_fighter_full(e, cpu_ptr)
         t.check(
@@ -959,22 +1014,27 @@ def run_break_targets(t, aspect):
             and s_off["cpuHidden"] == 0
             and p_off["cpuInStandby"] == 0
             and abs(cpu_restored["y"]) < 60.0,
-            "btt-restore-on-scenario",
+            "btt-restore-on-deactivate",
             f"active={s_off['active']} tex={s_off['texLoaded']} standby={p_off['cpuInStandby']} "
             f"cpu=({cpu_restored['x']:.1f},{cpu_restored['y']:.1f})",
         )
-        t.snap_paused("stream3-03-btt-restore-scenario-16x9", "03-break-the-targets-restore-scenario-16x9.png")
     else:
-        # In active BTT, Z must not open vanilla Brawl Training, and Sidebar
-        # wrap (Start -> Up -> A) exits straight back to Mode Select.
+        # In 4:3 active BTT: capture Sidebar & Top Tabs menu shots, verify Start -> Z
+        # fast-restart (no Brawl Training), then reopen and verify Start -> Up -> A exit.
         e.h.call("resume")
         e.neutral(0)
         lab = LT.Lab(e, [])
         lab.open_menu()
+        snap_menu("stream3-08-btt-menu-tab0-4x3", "08-btt-menu-tab0-4x3.png")
         lab.tap(["Z"])
-        e.advance(10)
-        z_blocked = not nav.training_paused(e)
-        t.check(z_blocked, f"btt-z-blocked-{tag_name}", f"trainingPaused={nav.training_paused(e)}")
+        e.advance(12)
+        post_z = read_tmbr(e, t.tmbr)
+        t.check(
+            not nav.training_paused(e) and post_z["active"] == 1 and post_z["breaks"] == 0 and post_z["score"] == 0,
+            f"btt-start-z-restart-{tag_name}",
+            f"trainingPaused={nav.training_paused(e)} breaks={post_z['breaks']} score={post_z['score']}",
+        )
+        lab.open_menu()
         lab.tap(stick=LT.UP)
         e.advance(4)
         e.press(0, ["A"], frames=2, after=2)
