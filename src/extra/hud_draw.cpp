@@ -963,6 +963,7 @@ namespace extra {
         case ui::pages::kPresetSlideOff:
         case ui::pages::kPresetGrabEscape:
         case ui::pages::kPresetMultiHitSdi:
+        case ui::pages::kPresetFloorhug:
             return "D-Left: Reset";
         default:
             return NULL;

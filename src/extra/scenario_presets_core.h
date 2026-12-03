@@ -29,7 +29,8 @@ namespace extra {
         kScenarioSlideOff = 7,
         kScenarioGrabEscape = 8,
         kScenarioMultiHitSdi = 9,
-        kScenarioCount = 10
+        kScenarioFloorhug = 10,
+        kScenarioCount = 11
     };
 
     enum ScenarioFlag {
@@ -391,6 +392,9 @@ namespace extra {
         bool hmnActionable;
         bool hmnEnteredPass; // true if status == 0x72 (Pass) or tracker saw 0x72 intra-frame
         bool hmnDamageHitlag;
+        u32 fhHitCount;
+        u8 fhLastOutcome;
+        s16 fhLastSaved;
 
         // CPU fighter live state
         int cpuStatus;
@@ -506,9 +510,14 @@ namespace extra {
         bool sawWallTech;
         bool sawSlideOff;
         bool sawGrabEscape;
+        u8 fhLastOutcome;
+        s16 fhLastSaved;
+        bool fhRepPassed;
 
         // Contiguous per-cycle tracker block (cleared together by clearCycleTrackers).
         bool havePrev;
+        u32 fhSeenHitCount;
+        bool fhSyncReady;
         u16 techFrames;
         u16 techActFrames;
         u8 techEarlyFrames;

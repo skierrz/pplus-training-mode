@@ -275,6 +275,11 @@ namespace extra {
                 cpuOpts.grabEscape = cfg.grabAction == kGrabActStand ? cpu::kMashHigh : cpu::kMashNone;
                 break;
 
+            case kScenarioFloorhug:
+                s.general.playerPercent = 15;
+                s.general.lockPlayerPercent = 1;
+                break;
+
             default:
                 break;
             }
@@ -330,7 +335,10 @@ namespace extra {
          kGrabGraceFrames, kMinPctNone, 0u, 0u, 13u, 4u}, // GrabEscape (3.25u, 0.20*halfW)
         {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
              | kScenarioFlagClearCounters | kScenarioFlagRecoveryAi | kScenarioFlagTdiNone,
-         kSdiEscapeGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u} // MultiHitSdi
+         kSdiEscapeGraceFrames, kMinPctNone, 0u, 0u, 0u, 0u}, // MultiHitSdi
+        {kScenarioFlagStatPlate | kScenarioFlagPassFailStreak | kScenarioFlagDangerResetAny
+             | kScenarioFlagClearCounters,
+         22u, kMinPctNone, 0u, 0u, 20u, 5u} // Floorhug / CC / ASDI-Down (10u spacing)
     };
 
     u8 resolveOosCounterShield(u8 oosAction)
@@ -950,6 +958,12 @@ namespace extra {
             break;
         }
 
+        case kScenarioFloorhug:
+        {
+            setSymmetricFloor(out, centerX, floorY, -dir, minf(6.0f, halfW * 0.25f));
+            break;
+        }
+
         default:
             break;
         }
@@ -1419,6 +1433,35 @@ namespace extra {
                     }
                     graceLim = specGrace;
                 }
+            }
+            break;
+        }
+
+        case kScenarioFloorhug:
+        {
+            if (!st.fhSyncReady)
+            {
+                st.fhSeenHitCount = in.fhHitCount;
+                st.fhSyncReady = true;
+            }
+            else if (in.fhHitCount != st.fhSeenHitCount)
+            {
+                st.fhSeenHitCount = in.fhHitCount;
+                st.fhLastOutcome = in.fhLastOutcome;
+                st.fhLastSaved = in.fhLastSaved;
+                // Outcomes 1..4 (CC Floorhug, Standing Floorhug, Grounded CC, ASDI-Down Tech) all pass!
+                bool passed = (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 4u);
+                st.fhRepPassed = passed;
+                if (passed)
+                {
+                    st.completionCount++;
+                }
+                st.graceFrames = 0;
+            }
+            if (st.fhLastOutcome != 0u && st.sinceResetFrames > 6u
+                && ((in.hmnHitstun == 0 && in.hmnActionable && in.cpuActionable) || st.graceFrames > 0))
+            {
+                graceLim = specGrace;
             }
             break;
         }
@@ -1911,6 +1954,18 @@ namespace extra {
             break;
         }
 
+        case kScenarioFloorhug:
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 18, 22)) return;
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 9.5f, 0.70f, true, out))
+            {
+                out.buttons = cpu::button::kAttack;
+                out.stickY = ((in.rng & 1u) != 0u) ? -0.7f : 0.0f;
+                st.cooldown = 28;
+            }
+            break;
+        }
+
         default:
             break;
         }
@@ -2079,6 +2134,46 @@ namespace extra {
             else
             {
                 scenarioSetRow(out.rows[1], "SDI", "--", kScenarioPlateMuted);
+            }
+            break;
+        }
+
+        case kScenarioFloorhug:
+        {
+            if (st.fhLastOutcome == 3u)
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "Crouch Cancel", kScenarioPlateGreen);
+            }
+            else if (st.fhLastOutcome == 1u || st.fhLastOutcome == 2u)
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "Floorhug", kScenarioPlateGreen);
+            }
+            else if (st.fhLastOutcome == 4u)
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "ASDI-Down", kScenarioPlateGreen);
+            }
+            else if (st.fhLastOutcome == 5u)
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "Tumbled", kScenarioPlateAmber);
+            }
+            else if (st.fhLastOutcome == 6u)
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "Missed", kScenarioPlateAmber);
+            }
+            else
+            {
+                scenarioSetRow(out.rows[0], "CC / ASDI", "Ready", kScenarioPlateMuted);
+            }
+            if (st.fhLastSaved > 0)
+            {
+                out.rows[1].label = "Saved";
+                snprintf(out.rows[1].value, sizeof(out.rows[1].value), "-%df Hitstun",
+                         static_cast<int>(st.fhLastSaved));
+                out.rows[1].valueColor = kScenarioPlateWhite;
+            }
+            else
+            {
+                scenarioSetRow(out.rows[1], "Saved", "--", kScenarioPlateMuted);
             }
             break;
         }

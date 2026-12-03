@@ -1007,13 +1007,13 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
-    CHECK(host::log::contains("drills: row 8 P+ Multi-Hit SDI"));
+    CHECK(host::log::contains("drills: row 8 SDI Training"));
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
     CHECK_EQ(9, static_cast<int>(menu::session().pendingScenario));
-    CHECK(host::log::contains("drills: scenario 9 (P+ Multi-Hit SDI) armed"));
+    CHECK(host::log::contains("drills: scenario 9 (SDI Training) armed"));
 
-    // Reopen, select bottom row 9 (CC / ASDI-Down, kDrillFloorhug) -> verify row 9 arms floorhug.
+    // Reopen, select bottom row 9 (CC / ASDI-Down, kScenarioFloorhug = 10) -> verify row 9 arms scenario 10.
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1027,8 +1027,8 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
-    CHECK_EQ(static_cast<int>(drills::kDrillFloorhug), static_cast<int>(menu::session().drill));
-    CHECK_EQ(0, static_cast<int>(menu::session().pendingScenario));
+    CHECK_EQ(0, static_cast<int>(menu::session().drill));
+    CHECK_EQ(10, static_cast<int>(menu::session().pendingScenario));
 
     // Reopen, cycle R -> Tech Practice (Page 2) -> Minigames & Tech (Page 3)
     // -> Quick Start (Page 0), select row 0 (Training Lab) -> clears drill & pendingScenario!
@@ -1212,11 +1212,10 @@ TEST(drill_list, tech_practice_eight_rows_and_recommendation_badges)
         stepFrame(pads);
     }
 
-    static const u8 kExpectedDrills[7] = {
-        drills::kDrillLCancel,    drills::kDrillWavedash, drills::kDrillLedgedash, drills::kDrillPowershield,
-        drills::kDrillRar,        drills::kDrillDacus,    drills::kDrillBReverse
+    static const u8 kExpectedDrills[4] = {
+        drills::kDrillLCancel, drills::kDrillWavedash, drills::kDrillLedgedash, drills::kDrillPowershield
     };
-    for (int r = 0; r < 7; r++)
+    for (int r = 0; r < 4; r++)
     {
         if (r > 0)
         {
@@ -1436,7 +1435,7 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    for (int i = 0; i < 21; i++)
+    for (int i = 0; i < 23; i++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -1779,12 +1778,10 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     CHECK(canvasDrew("Personal Best"));
     CHECK(canvasDrew("1250"));
 
-    static const u8 kExpectedMinigames[8] = {
-        drills::kDrillComboBreakRush, drills::kDrillHoverFloat, drills::kDrillSnakeRecovery,
-        drills::kDrillCancelSprint,   drills::kDrillFlowCourse, drills::kDrillReactionLab,
-        drills::kDrillTechchaseEscape, drills::kDrillRecoverySweetspot
+    static const u8 kExpectedMinigames[2] = {
+        drills::kDrillComboBreakRush, drills::kDrillHoverFloat
     };
-    for (int r = 0; r < 8; r++)
+    for (int r = 0; r < 2; r++)
     {
         if (r > 0)
         {
@@ -1804,23 +1801,6 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
             CHECK(canvasDrew("Float / Hover & DJC"));
             CHECK(canvasDrew("6 Float / DJC Cast"));
         }
-        if (r == 2)
-        {
-            menu::session().best[drills::kDrillSnakeRecovery] = 4;
-            host::canvas::clear();
-            menu::list::onRender(0);
-            CHECK(canvasDrew("Snake C4 Recovery"));
-            CHECK(canvasDrew("Practice Snake's infinite Cypher"));
-            CHECK(canvasDrew("Snake Only"));
-            CHECK(canvasDrew("4"));
-        }
-        if (r == 7)
-        {
-            host::canvas::clear();
-            menu::list::onRender(0);
-            CHECK(canvasDrew("Universal Recovery Sweetspot"));
-            CHECK(canvasDrew("3D Ledge Guides"));
-        }
         setPadInput(pads[0], kButtonA);
         stepFrame(pads);
         CHECK_EQ(static_cast<int>(kExpectedMinigames[r]), static_cast<int>(menu::session().drill));
@@ -1830,9 +1810,9 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
 
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("RECOVERY SWEETSPOT"));
+    CHECK(canvasDrew("FLOAT / HOVER"));
 
-    // Verify Minigames & Tech clamps at row 7 (8 rows including all 5 Stage 4C challenges).
+    // Verify Minigames & Tech clamps at row 1 (2 rows: Break the Targets! and Float / Hover & DJC).
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);

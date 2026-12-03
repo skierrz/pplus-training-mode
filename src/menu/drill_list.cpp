@@ -95,26 +95,9 @@ namespace list {
         kIdxSlideOff,
         kIdxGrabDefense,
         kIdxMultiHitSdi,
-        kIdxRar,
-        kIdxDacus,
-        kIdxBReverse,
         kIdxFloatHover,
-#if TM_STAGE4C
         kIdxFloorhug,
-#endif
         kIdxComboBreakRush
-#if TM_STAGE4C
-        , kIdxSnakeRecovery
-#endif
-#if TM_BOOT_CANCEL_ENDURANCE
-        , kIdxCancelSprint
-#endif
-#if TM_BOOT_EXTRA_CHALLENGES
-        , kIdxFlowCourse
-        , kIdxReactionLab
-        , kIdxTechchaseEscape
-        , kIdxRecoverySweetspot
-#endif
     };
 
     static const LauncherRow kAllRows[] = {
@@ -183,132 +166,48 @@ namespace list {
                 "efficiency or drill throw DI",
                 "and your own throw timings.",
                 "Any Fighter", "Any Stage", "Press Start in-match to configure"),
-        TM_LROW(MultiHitSdi, "P+ Multi-Hit SDI", kRowScenario, extra::kScenarioMultiHitSdi,
-                "CPU repeats multi-hit attacks so",
-                "you can drill Smash DI (SDI)",
-                "escapes. Switch moves via Start.",
+        TM_LROW(MultiHitSdi, "SDI Training", kRowScenario, extra::kScenarioMultiHitSdi,
+                "Drill Smash DI (SDI) escapes and",
+                "survival setups against iconic",
+                "P+ combos and kill confirms.",
                 "Any Fighter", "Any Stage", "Press Start in-match to configure"),
-        TM_LROW(Rar, "RAR", kRowSkillDrill, drills::kDrillRar,
-                "Reverse Aerial Rush: turnaround",
-                "dash jump into frame-1 Bair",
-                "retaining forward dash momentum.",
-                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(Dacus, "DACUS", kRowSkillDrill, drills::kDrillDacus,
-                "Dash Attack Canceled U-Smash:",
-                "cancel dash attack frames 2-3,",
-                "including hitlag Gatling timing.",
-                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(BReverse, "B-Reverse / Wavebounce", kRowSkillDrill, drills::kDrillBReverse,
-                "Drill Turnaround-B, Frame-5",
-                "B-Reverse momentum flips, and",
-                "combined Wavebounce spacing.",
-                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(HoverFloat, "Float / Hover & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
                 "6 Float / DJC Cast", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
-#if TM_STAGE4C
-        TM_LROW(Floorhug, "CC / ASDI-Down", kRowSkillDrill, drills::kDrillFloorhug,
+        TM_LROW(Floorhug, "CC / ASDI-Down", kRowScenario, extra::kScenarioFloorhug,
                 "Crouch Cancel (CC) & Auto Smash",
                 "DI Down (ASDI-Down): hold down",
-                "on grounded hits to counter fast.",
-                "Any Fighter", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s"),
-#endif
+                "on grounded pokes to counter.",
+                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
         TM_LROW(ComboBreakRush, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
                 "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart")
-#if TM_STAGE4C
-        , TM_LROW(SnakeRecovery, "Snake C4 Recovery", kRowSkillDrill, drills::kDrillSnakeRecovery,
-                  "Practice Snake's infinite Cypher",
-                  "and C4 self-hit recovery chains",
-                  "back to ledge from deep offstage.",
-                  "Snake Only", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s")
-#endif
-#if TM_BOOT_CANCEL_ENDURANCE
-        , TM_LROW(CancelSprint, "Cancel Practice: Endurance", kRowSkillDrill, drills::kDrillCancelSprint,
-                  "Chain fighter-specific jump,",
-                  "hover, or special cancels",
-                  "with frame-tight cancel timing.",
-                  "Cancel Fighters", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s")
-#endif
-#if TM_BOOT_EXTRA_CHALLENGES
-        , TM_LROW(FlowCourse, "Movement Flow Course", kRowSkillDrill, drills::kDrillFlowCourse,
-                  "Link dash dance, wavedash, and",
-                  "platform waveland chains across",
-                  "the stage without losing flow.",
-                  "Any Fighter", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s"),
-        TM_LROW(ReactionLab, "Situational Reaction Lab", kRowSkillDrill, drills::kDrillReactionLab,
-                "React to randomized visual cues",
-                "with jump, shield, spotdodge,",
-                "or attack within the frame cap.",
-                "Any Fighter", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s"),
-        TM_LROW(TechchaseEscape, "Universal Techchase Escape", kRowSkillDrill, drills::kDrillTechchaseEscape,
-                "Escape knockdowns with crisp",
-                "tech-in-place, tech rolls, and",
-                "clean mixup variety tracking.",
-                "Any Fighter", "Free / Set / 60s", "L + D-Pad Up: Free / 10 / 20 / 60s"),
-        TM_LROW(RecoverySweetspot, "Universal Recovery Sweetspot", kRowSkillDrill, drills::kDrillRecoverySweetspot,
-                "Snap cleanly to the ledge inside",
-                "live 3D sweetspot boundary lines",
-                "from offstage recovery routes.",
-                "Any Fighter", "3D Ledge Guides", "L + D-Pad Up: Free / 10 / 20 / 60s")
-#endif
     };
 #undef TM_LROW
 
     // Boot Menu Option 4: Tab 1 is curated All Modes (top 10 visible rows are
-    // the flagship spread, scrolling smoothly into the remaining specialty modes),
-    // with L/R switching into focused category tabs (Scenarios / Tech Practice / Minigames & Tech).
+    // the flagship spread, scrolling smoothly into the remaining focused modes),
+    // with L/R switching into category tabs (Scenarios / Tech Practice / Minigames & Tech).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
         kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
-        kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi
-#if TM_STAGE4C
-        , kIdxFloorhug
-#endif
-        , kIdxRar,       kIdxDacus,          kIdxBReverse,    kIdxFloatHover
-#if TM_STAGE4C
-        , kIdxSnakeRecovery
-#endif
-#if TM_BOOT_CANCEL_ENDURANCE
-        , kIdxCancelSprint
-#endif
-#if TM_BOOT_EXTRA_CHALLENGES
-        , kIdxFlowCourse
-        , kIdxReactionLab
-        , kIdxTechchaseEscape
-        , kIdxRecoverySweetspot
-#endif
+        kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi,
+        kIdxFloorhug,    kIdxFloatHover
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
-        kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi
-#if TM_STAGE4C
-        , kIdxFloorhug
-#endif
+        kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi,  kIdxFloorhug
     };
     static const u8 kTechPracticeIndices[] = {
-        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield,
-        kIdxRar,     kIdxDacus,    kIdxBReverse
+        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield
     };
     static const u8 kMinigamesTechIndices[] = {
         kIdxComboBreakRush,
         kIdxFloatHover
-#if TM_STAGE4C
-        , kIdxSnakeRecovery
-#endif
-#if TM_BOOT_CANCEL_ENDURANCE
-        , kIdxCancelSprint
-#endif
-#if TM_BOOT_EXTRA_CHALLENGES
-        , kIdxFlowCourse
-        , kIdxReactionLab
-        , kIdxTechchaseEscape
-        , kIdxRecoverySweetspot
-#endif
     };
 
 #ifdef __MWERKS__
@@ -1306,9 +1205,7 @@ namespace list {
         float textSum = wA + wB;
         float ratioM = textSum > availMeta && textSum > 0.0f ? availMeta / textSum : 1.0f;
         float msx = chipScale * ratioM;
-        bool highlightChipA = (row.kind == kRowSkillDrill
-                               && (row.targetId == drills::kDrillSnakeRecovery
-                                   || row.targetId == drills::kDrillHoverFloat));
+        bool highlightChipA = (row.kind == kRowSkillDrill && row.targetId == drills::kDrillHoverFloat);
         float metaY = textYForCap(252.0f, chipScale);
         gfx::text(contentX, metaY, chipA, highlightChipA ? kLabFocusGold : kCardBody, msx, chipScale);
         float sepX = contentX + wA * ratioM + metaGap * 0.5f - w(1.0f);
@@ -1506,7 +1403,8 @@ namespace list {
 #else
             static const char* const kScenTags[extra::kScenarioCount] = {
                 "TRAINING LAB", "COMBO LAB", "TECHCHASE", "EDGEGUARD", "SHIELD PRESSURE",
-                "SHIELD DROP",  "LEDGETECH", "SLIDE-OFF", "GRAB DEFENSE", "MULTI-HIT SDI"
+                "SHIELD DROP",  "LEDGETECH", "SLIDE-OFF", "GRAB DEFENSE", "SDI TRAINING",
+                "CC / ASDI-DOWN"
             };
             return kScenTags[sc];
 #endif

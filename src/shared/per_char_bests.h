@@ -102,10 +102,10 @@ namespace drills {
         return (t != NULL && fi >= 0) ? t->val[slot][fi] : 0u;
     }
 
-    // Maps an extra::ScenarioId (1..9) to its best-streak slot, or -1 (Shield Pressure).
-    inline int scenarioBestSlot(u8 scenarioPreset)
+    // Maps an extra::ScenarioId (1..10) to its best-streak slot, or -1 (Shield Pressure).
+    static inline int scenarioBestSlot(u8 scenarioPreset)
     {
-        static const s8 kMap[10] = {
+        static const s8 kMap[11] = {
             -1,
             kBestSlotMaxCombo,    // 1: Combo Lab
             kBestSlotTechchase,   // 2: Techchase
@@ -115,9 +115,10 @@ namespace drills {
             kBestSlotLedgetech,   // 6: Ledgetech
             kBestSlotSlideOff,    // 7: Slide-Off
             kBestSlotGrabDefense, // 8: Grab Defense / Throw DI
-            kBestSlotMultiHitSdi  // 9: P+ Multi-Hit SDI
+            kBestSlotMultiHitSdi, // 9: SDI Training
+            kDrillFloorhug        // 10: CC / ASDI-Down (preserves legacy slot 14 PBs)
         };
-        return scenarioPreset < 10u ? static_cast<int>(kMap[scenarioPreset]) : -1;
+        return scenarioPreset < 11u ? static_cast<int>(kMap[scenarioPreset]) : -1;
     }
 
     struct CssPillMode {

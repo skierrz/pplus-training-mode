@@ -67,8 +67,8 @@ namespace pages {
             return;
         }
         int n = 0;
-        u32 m = saved & 0xFFFFFu;
-        for (int i = 0; i < 20; i++)
+        u32 m = saved & ui::kOsdMaskAll;
+        for (int i = 0; i < ui::kOsdToggleCount; i++)
         {
             n += static_cast<int>((m >> i) & 1u);
         }
@@ -193,6 +193,9 @@ namespace pages {
         TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
         TM_TOGGLE("Item Throw", osd.itemThrow, 0, osdRowEdited),
         TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "P+ Tech OSD", NULL, osdRowEdited,
+               main::extraLoaded),
+        TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.rarOsd), 0, 1, 0, "RAR", NULL, osdRowEdited, main::extraLoaded),
+        TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
                main::extraLoaded)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);

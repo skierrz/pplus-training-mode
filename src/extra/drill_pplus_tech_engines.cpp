@@ -11,6 +11,9 @@
 #include "extra/tech_osd_bridge.h"
 #include "main/game/body.h"
 #include "main/game/tracker.h"
+#include "main/settings.h"
+#include "main/ui/osd.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -332,6 +335,10 @@ namespace extra {
             }
         }
 
+        const u32 effOsdMask = ui::activeEffectiveOsdMask(main::settings());
+        const bool postRarOsd = (effOsdMask & ui::kSugRar) != 0u;
+        const bool postBRevOsd = (effOsdMask & ui::kSugBReverse) != 0u;
+
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
@@ -372,7 +379,45 @@ namespace extra {
             rarIn.lr = ss.lrSign;
             rarIn.vx = ss.vx;
             rarIn.eventCount = copySimpleStatusEvents(t, &rarIn.events[0].status, kRarMaxEvents);
-            rarStep(e.rar, rarIn);
+            if (rarStep(e.rar, rarIn) && !t.partner && postRarOsd)
+            {
+                const RarResult& r = e.rar.last;
+                int pct = static_cast<int>(r.momentumRetained * 100.0f + 0.5f);
+                if (pct < 0) pct = 0;
+                if (pct > 150) pct = 150;
+                osd::Message* msg = NULL;
+                if (r.outcome == kRarSuccessBair)
+                {
+                    if (r.bairDelay > 1u)
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\nTurn %uf | B-Air f%u",
+                                        static_cast<unsigned>(r.turnRunFrames), static_cast<unsigned>(r.bairDelay));
+                    }
+                    else
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\nTurn %uf | %d%%",
+                                        static_cast<unsigned>(r.turnRunFrames), pct);
+                    }
+                }
+                else if (r.outcome == kRarSuccessJumpOnly)
+                {
+                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kYellow, "RAR Jump\nTurn %uf | %d%%",
+                                    static_cast<unsigned>(r.turnRunFrames), pct);
+                }
+                else if (r.outcome == kRarFailWrongAerial)
+                {
+                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kRed, "RAR Wrong Aerial\nTurn %uf | %d%%",
+                                    static_cast<unsigned>(r.turnRunFrames), pct);
+                }
+                else if (r.outcome == kRarFailWalkTurn)
+                {
+                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kRed, "RAR Walk Turn\nTurned Late");
+                }
+                if (msg != NULL)
+                {
+                    osd::lineColor(msg, 1, osd::kWhite);
+                }
+            }
 
             // 2. DACUS & Gatling
             DacusFrameInput& dacusIn = s_net->scratch.dacus;
@@ -414,7 +459,56 @@ namespace extra {
             brevIn.vx = ss.vx;
             brevIn.stickX = body.stickX;
             brevIn.eventCount = copySimpleStatusEvents(t, &brevIn.events[0].status, kBRevMaxEvents);
-            breverseStep(e.brev, brevIn);
+            bool brevDone = breverseStep(e.brev, brevIn);
+            if (!t.partner && postBRevOsd)
+            {
+                const BReverseResult& br = e.brev.last;
+                osd::Message* msg = NULL;
+                if (brevDone)
+                {
+                    int pct = static_cast<int>(br.momentumRatio * 100.0f + 0.5f);
+                    if (pct < 0) pct = 0;
+                    if (pct > 150) pct = 150;
+                    if (br.outcome == kBRevWavebounce)
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kGreen, "Wavebounce\n%d%% Speed", pct);
+                    }
+                    else if (br.outcome == kBRevBReverse)
+                    {
+                        if (pct > 0)
+                        {
+                            msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kGreen, "B-Reverse\n%d%% Speed", pct);
+                        }
+                        else
+                        {
+                            msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kGreen, "B-Reverse");
+                        }
+                    }
+                    else if (br.outcome == kBRevTurnaroundB)
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kWhite, "Turnaround-B");
+                    }
+                    else if (br.outcome == kBRevNeutral && br.earlyFlickFrames > 0u)
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kRed, "B-Reverse\n%uf Early",
+                                        static_cast<unsigned>(br.earlyFlickFrames));
+                    }
+                    else if (br.outcome == kBRevNeutral && br.lateFlickFrames > 0u)
+                    {
+                        msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kRed, "B-Reverse\n+%uf Late",
+                                        static_cast<unsigned>(br.lateFlickFrames));
+                    }
+                }
+                else if (e.brev.lateFlickThisFrame != 0u && br.lateFlickFrames > 0u)
+                {
+                    msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kRed, "B-Reverse\n+%uf Late",
+                                    static_cast<unsigned>(br.lateFlickFrames));
+                }
+                if (msg != NULL)
+                {
+                    osd::lineColor(msg, 1, osd::kWhite);
+                }
+            }
 
             // 4. Footstool & Lock + AGT
             FootstoolAgtFrameInput& faIn = s_net->scratch.fa;

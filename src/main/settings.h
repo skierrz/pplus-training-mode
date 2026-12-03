@@ -269,9 +269,11 @@ namespace main {
     };
 
     struct OsdPresetsSettings {
-        u32 customMask[kOsdCustomSlotCount]; // bit n = row n (< 31); bit 31 = kOsdCustomSavedBit
+        u32 customMask[kOsdCustomSlotCount]; // bits 0..30 = OSD toggles (22 used), bit 31 = kOsdCustomSavedBit
         u8 techSparkleStyle;                 // TechSparkleStyle (0..4, default kSparkleStyleFlash)
-        u8 reserved[3];
+        u8 rarOsd;                           // 0 Off, 1 On: RAR OSD
+        u8 bReverseOsd;                      // 0 Off, 1 On: B-Reverse / Wavebounce OSD
+        u8 reserved[1];
     };
 
     // OSDs > Tech Sparkle (clean-room native ef_common visual cue).
@@ -464,7 +466,8 @@ namespace main {
         u8 fodLeft;        // StageFodHeight (0..6)
         u8 fodRight;       // StageFodHeight (0..6)
         u8 wolfFlashGuide; // WolfFlashGuideMode (0 Off, 1 Side-B, 2 Always)
-        u8 reserved[11];
+        u8 ledgeGrabBox;   // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
+        u8 reserved[10];
     };
 
     // Combo Trainer floating meter bitmask (7 bits).
@@ -633,8 +636,8 @@ namespace main {
 
     enum {
         kDrillOsdDrillCount = 17,     // drills 1..17 -> slots 0..16
-        kDrillOsdScenarioCount = 9,   // scenarios 1..9 -> slots 17..25
-        kDrillOsdSlotCount = 28       // 28 * 8 = 224 B (2 spare slots: 26..27)
+        kDrillOsdScenarioCount = 10,  // scenarios 1..10 -> slots 17..26
+        kDrillOsdSlotCount = 28       // 28 * 8 = 224 B (1 spare slot: 27)
     };
 
     struct DrillOsdSlot {
@@ -750,6 +753,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, cpuTables) == 296, tm_settings_cpu_tables_at_296);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions) == 400, tm_settings_stage_options_at_400);
     TM_STATIC_ASSERT(offsetof(Settings, stageOptions.wolfFlashGuide) == 404, tm_settings_wolf_flash_at_404);
+    TM_STATIC_ASSERT(offsetof(Settings, stageOptions.ledgeGrabBox) == 405, tm_settings_ledge_grab_box_at_405);
     TM_STATIC_ASSERT(offsetof(Settings, comboTrainer) == 416, tm_settings_combo_trainer_at_416);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics) == 432, tm_settings_fighter_mechanics_at_432);
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.nanaThrow) == 454, tm_settings_nana_throw_at_454);
@@ -761,6 +765,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, fighterMechanics.olimarDpadPresets) == 462, tm_settings_olimar_presets_at_462);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets) == 464, tm_settings_osd_presets_at_464);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.techSparkleStyle) == 476, tm_settings_sparkle_style_at_476);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.rarOsd) == 477, tm_settings_rar_osd_at_477);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.bReverseOsd) == 478, tm_settings_breverse_osd_at_478);
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);

@@ -150,8 +150,7 @@ TEST(ready_go_skip, policy_gates_default_off_training_and_timed_challenges)
     CHECK(!game::readyGoSkipAllowed(false, 1, 0));
     CHECK(game::readyGoSkipAllowed(true, 1, 0));
     CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillLedgedash));
-    CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillBReverse));
-    CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillCancelSprint));
+    CHECK(game::readyGoSkipAllowed(true, 1, drills::kDrillPowershield));
     CHECK(!game::readyGoSkipAllowed(true, 1, drills::kDrillComboBreakRush));
 }
 
@@ -540,15 +539,15 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     // Spot-check drill_list rows, sections, tags, and osd_quick tables.
     CHECK_STR("Training Lab", menu::menuStr(menu::kMs_row_Lab));
     CHECK_STR("", menu::menuStrNth(menu::kMs_row_Lab, 6));
-    CHECK_STR("Snake C4 Recovery", menu::menuStr(menu::kMs_row_SnakeRecovery));
-    CHECK_STR("Snake Only", menu::menuStrNth(menu::kMs_row_SnakeRecovery, 4));
+    CHECK_STR("CC / ASDI-Down", menu::menuStr(menu::kMs_row_Floorhug));
+    CHECK_STR("Any Fighter", menu::menuStrNth(menu::kMs_row_Floorhug, 4));
     CHECK_STR("Minigames & Tech", menu::menuStrNth(menu::kMs_sections, 3));
     CHECK_STR("TRAINING LAB", menu::menuStr(menu::kMs_scenTags));
     CHECK_STR("BREAK THE TARGETS!", menu::menuStrNth(menu::kMs_drillTags, 17));
     CHECK_STR("All Off", menu::menuStrNth(menu::kMs_oq_presets, 4));
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
     CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 7));
-    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 21));
+    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 23));
     CHECK_STR("Still reading the card...", menu::menuStrNth(menu::kMs_browser, 0));
     CHECK_STR("No recordings found on the SD card.", menu::menuStrNth(menu::kMs_browser, 8));
     CHECK_STR("Slots: P1 %s  CPU %s", menu::menuStrNth(menu::kMs_browser, 16));

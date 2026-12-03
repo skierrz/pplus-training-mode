@@ -434,8 +434,10 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK(strcmp(osdPage.options[7].name, "Sparkle Style") == 0);
     CHECK(strcmp(osdPage.options[8].name, "Suggested OSDs") == 0);
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
-    REQUIRE(osdIndiv.count == 21);
+    REQUIRE(osdIndiv.count == 23);
     CHECK(strcmp(osdIndiv.options[20].name, "P+ Tech OSD") == 0);
+    CHECK(strcmp(osdIndiv.options[21].name, "RAR") == 0);
+    CHECK(strcmp(osdIndiv.options[22].name, "B-Reverse / Wavebounce") == 0);
 
     host::card::reset();
     bootStorage();

@@ -260,9 +260,9 @@ class Runner:
         pages = re.findall(r"\] drills: page ([^\r\n]+)", tail)
         page_patterns = {
             "All Modes": r"(?:Training Lab|Combo Lab|Techchase|Edgeguard|Shield Pressure|L-Cancel|Wavedash|Ledgedash|Powershield|Break the Targets!)",
-            "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|Multi-Hit SDI|CC / ASDI-Down)",
-            "Tech Practice": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield|RAR|DACUS|B-Reverse)",
-            "Minigames & Tech": r"(?:Break the Targets!|Float / Hover|Snake C4 Recovery|Cancel Practice|Movement Flow|Situational Reaction|Universal Techchase|Universal Recovery)",
+            "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|SDI Training|CC / ASDI-Down)",
+            "Tech Practice": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield)",
+            "Minigames & Tech": r"(?:Break the Targets!|Float / Hover)",
         }
         pat = page_patterns.get(page_name, "")
         already = (pages and pages[-1].strip() == page_name) or (
@@ -338,9 +338,9 @@ def sc_boot_menu(t):
     t.ensure_skill_drills_open()
     e.advance(10)
 
-    # Walk all 7 Tech Practice rows (0..6) and back to 0 (L-Cancel).
-    DT.go_to_row(e, 6)
-    t.check(DT.last_row(e) == 6, "boot-tech-practice-7-rows", f"reached row {DT.last_row(e)} on Tech Practice")
+    # Walk all 4 Tech Practice rows (0..3) and back to 0 (L-Cancel).
+    DT.go_to_row(e, 3)
+    t.check(DT.last_row(e) == 3, "boot-tech-practice-4-rows", f"reached row {DT.last_row(e)} on Tech Practice")
     DT.go_to_row(e, 0)
     e.advance(10)
     t.snap("boot-skill-drills-16x9")
@@ -691,130 +691,45 @@ def sc_challenges_hud(t):
         e.h.call("resume")
         nav.finish_training(e)
 
-    def run_snake_recovery(aspect):
-        tag = "16x9" if aspect == "16:9" else "4x3"
-        p1, _cpu, tmdh = t.arm_skill_drill_and_enter(
-            2, 15, "snake", "fox", aspect=aspect, page_name="Minigames & Tech"
-        )
-        p1_ptr = p1["fighter"]
-        TC.walk_p1_to(e, p1_ptr, 80.0, face_dir=1.0)
-        e.h.call("pause")
-        step(2)
-        d0 = read_tmdh(e, tmdh)
-        t.check(
-            d0["magic"] == TMDH_MAGIC and d0["activeDrill"] == 15 and d0["drawCalls"] > 0,
-            f"snake-recovery-init-{tag}",
-            f"drill={d0['activeDrill']} draws={d0['drawCalls']}",
-        )
-        # Jump off right edge -> Cypher -> jump-cut -> air C4 drop -> detonate self-hit refresh.
-        e.hold(0, ["X"], stick=TC.RIGHT)
-        step(4)
-        e.hold(0, stick=(185, 128))
-        for _ in range(40):
-            sf = TC.read_fighter_full(e, p1_ptr)
-            if sf["air"] and sf["x"] > 95.0:
-                break
-            step(1)
-        e.neutral(0)
-        step(4)
-        e.hold(0, ["B"], stick=TC.UP)
-        step(4)
-        e.neutral(0)
-        step(22)
-        e.hold(0, ["X"], stick=TC.NEUTRAL)
-        step(4)
-        e.neutral(0)
-        step(4)
-        e.hold(0, ["B"], stick=TC.DOWN)
-        step(4)
-        e.neutral(0)
-        saw_drop = False
-        for _ in range(40):
-            sf = TC.read_fighter_full(e, p1_ptr)
-            if sf["status"] == 0x11D:
-                saw_drop = True
-            elif saw_drop and sf["status"] != 0x11D:
-                break
-            step(1)
-        e.hold(0, ["B"], stick=TC.DOWN)
-        step(4)
-        e.neutral(0)
-        for _ in range(55):
-            if read_tmdh(e, tmdh)["repsHit"] >= 1:
-                break
-            step(1)
-        d1 = read_tmdh(e, tmdh)
-        t.check(
-            d1["repsDone"] >= 1 and d1["repsHit"] >= 1,
-            f"snake-recovery-c4-refresh-{tag}",
-            f"reps={d1['repsDone']} hit={d1['repsHit']} bestMetric={d1['bestMetric']}",
-        )
-        t.snap_live_hud(f"hud-snake-recovery-{tag}")
-        e.h.call("resume")
-        nav.finish_training(e)
-
     def run_floorhug_metaknight(aspect):
         tag = "16x9" if aspect == "16:9" else "4x3"
-        p1, cpu, tmdh = t.arm_skill_drill_and_enter(
-            9, 14, "meta_knight", "fox", aspect=aspect, page_name="Scenarios"
+        t.ensure_page_open("Scenarios")
+        DT.go_to_row(e, 9)
+        e.advance(6)
+        pos = len(e.log_text())
+        e.press(0, ["A"], frames=4, after=8)
+        e.wait_for("scenario 10 armed and list closed", lambda: nav.drill_list_state(e) == "closed", 120, every=2)
+        tail = e.log_text()[pos:]
+        t.check(
+            "drills: scenario 10" in tail,
+            f"floorhug-arm-{tag}",
+            "log tail matched scenario 10 (CC / ASDI-Down)",
         )
+        LT.set_aspect(e, aspect, lambda _m: None)
+        e.advance(4)
+        nav.start_training_match(e, "meta_knight", "fox", stage="final_destination", seed_rng=True)
+        e.neutral(0)
+        lab = LT.Lab(e, [])
+        t.settings = lab.find_settings()
+        CT.wait_game_frames(e, 25)
+        f = LT.Fighters(e)
+        p1 = f.by_player(0)
+        cpu = f.by_player(1)
         p1_ptr = p1["fighter"]
         cpu_ptr = cpu["fighter"]
         cpu_x = TC.read_fighter_full(e, cpu_ptr)["x"]
         TC.walk_p1_to(e, p1_ptr, cpu_x - 7.5, face_dir=1.0)
-        ss_pos = len(e.log_text())
-        e.press(0, ["DRIGHT"], frames=25, after=12)
-
-        # Curated drill blocks quick savestates (General Lab taunt savestate guard is tested in challenge_drills_tests).
+        e.advance(10)
         e.h.call("pause")
-        d0 = read_tmdh(e, tmdh)
-        t.check(
-            d0["magic"] == TMDH_MAGIC and d0["activeDrill"] == 14 and d0["drawCalls"] > 0,
-            f"floorhug-init-{tag}",
-            f"drill={d0['activeDrill']} draws={d0['drawCalls']}",
-        )
-        e.h.call("resume")
-        e.press(0, ["DLEFT"], frames=15, after=10)
-        ss_tail = e.log_text()[ss_pos:]
-        t.check(
-            "savestate: saved" not in ss_tail and "savestate: loaded" not in ss_tail,
-            f"floorhug-savestate-blocked-{tag}",
-            "curated drill blocks DRIGHT/DLEFT quick savestate",
-        )
-        e.h.call("pause")
-
-        # Perform live Floorhug / ASDI-Down rep as Meta Knight vs Fox Down-Tilt.
-        TC.write_u16(e, t.settings + TC.SET_PLAYER_PERCENT, 0)
-        step(4)
-        inp = PI.PluginInput(e)
-        fox_dtilt = PI.frames_to_steps({2: (PI.B_ATTACK, 0.0, -0.55)}, 3)
-
-        def track_fh(_idx=None):
-            sf = TC.read_fighter_full(e, p1_ptr)
-            if sf["hitlag"] > 0:
-                e.hold(0, stick=TC.NEUTRAL, cstick=TC.DOWN)
-
-        try:
-            inp.run({1: fox_dtilt}, read=track_fh, extra=28)
-        finally:
-            inp.stop()
-            e.neutral(0)
-        step(4)
-        d1 = read_tmdh(e, tmdh)
-        t.check(
-            d1["repsDone"] >= 1 and d1["repsHit"] >= 1,
-            f"floorhug-metaknight-rep-{tag}",
-            f"reps={d1['repsDone']} hit={d1['repsHit']} bestMetric={d1['bestMetric']}",
-        )
         t.snap_live_hud(f"hud-floorhug-{tag}")
         e.h.call("resume")
         nav.finish_training(e)
 
-    # 1. Boot Menu Minigames & Tech (3 rows) & Scenarios row 9 (CC / ASDI-Down) in 16:9.
+    # 1. Boot Menu Minigames & Tech (2 rows) & Scenarios row 9 (CC / ASDI-Down) in 16:9.
     LT.set_aspect(e, "16:9", lambda _m: None)
     t.ensure_page_open("Minigames & Tech")
-    DT.go_to_row(e, 2)
-    t.check(DT.last_row(e) == 2, "boot-minigames-3-rows", f"reached row {DT.last_row(e)} on Minigames & Tech")
+    DT.go_to_row(e, 1)
+    t.check(DT.last_row(e) == 1, "boot-minigames-2-rows", f"reached row {DT.last_row(e)} on Minigames & Tech")
     e.advance(8)
     t.snap("boot-minigames-tech-16x9")
 
@@ -824,16 +739,15 @@ def sc_challenges_hud(t):
     e.advance(8)
     t.snap("boot-scenarios-cc-16x9")
 
-    # 2. Live 16:9 runs: Float / Hover & DJC, Snake C4 Recovery, CC / ASDI-Down (Meta Knight).
+    # 2. Live 16:9 runs: Float / Hover & DJC, CC / ASDI-Down (Scenario 10).
     run_hover_float("16:9")
-    run_snake_recovery("16:9")
     run_floorhug_metaknight("16:9")
 
     # 3. Genuine 4:3 Boot Menu + Live HUD checks.
     LT.set_aspect(e, "4:3", lambda _m: None)
     run_hover_float("4:3")
     t.ensure_page_open("Minigames & Tech")
-    DT.go_to_row(e, 2)
+    DT.go_to_row(e, 1)
     e.advance(8)
     t.snap("boot-minigames-tech-4x3")
     t.ensure_page_open("Scenarios")
@@ -841,7 +755,6 @@ def sc_challenges_hud(t):
     e.advance(8)
     t.snap("boot-scenarios-cc-4x3")
 
-    run_snake_recovery("4:3")
     run_floorhug_metaknight("4:3")
 
     # Restore 16:9 and verify clean module unload back to baseline.

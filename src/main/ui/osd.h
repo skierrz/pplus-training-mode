@@ -44,7 +44,9 @@ namespace osd {
         kIdFrameAdvantageHit,
         kIdGalint,
         kIdSavestate,
-        kIdPPlusTech
+        kIdPPlusTech,
+        kIdRar,
+        kIdBReverse
     };
 
     // Neutral P+ status colours: neutral, positive, negative, caution.
