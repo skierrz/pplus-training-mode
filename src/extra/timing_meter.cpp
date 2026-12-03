@@ -66,14 +66,10 @@ namespace extra {
     static TimingMeterNet* s_net = NULL;
 
 #if TM_TEST_TELEMETRY
-    static void syncDebugSlot(int p, s16 actIn)
+    static void syncDebugSlot(TimingMeterNet& net, int p, s16 actIn)
     {
-        if (s_net == NULL)
-        {
-            return;
-        }
-        const TimingSlotState& st = s_net->slots[p];
-        TimingMeterDebugSlot& d = s_net->debug.slots[p];
+        const TimingSlotState& st = net.slots[p];
+        TimingMeterDebugSlot& d = net.debug.slots[p];
         d.active = st.view.phase;
         d.kind = st.view.phase != kTmPhaseHidden ? st.view.kind : st.lastKind;
         d.outcome = st.lastOutcome;
@@ -87,37 +83,39 @@ namespace extra {
         d.actOutFlashes = st.actOutFlashes;
     }
 #else
-    static inline void syncDebugSlot(int, s16) {}
+    static inline void syncDebugSlot(TimingMeterNet&, int, s16) {}
 #endif
 
     void timingMeterReset()
     {
-        if (s_net == NULL)
+        TimingMeterNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            tmResetSlot(s_net->slots[i]);
+            tmResetSlot(net->slots[i]);
         }
 #if TM_TEST_TELEMETRY
-        memset(&s_net->debug, 0, sizeof(s_net->debug));
-        s_net->debug.magic = kTimingMeterDebugMagic;
-        s_net->debug.version = kTimingMeterDebugVersion;
+        memset(&net->debug, 0, sizeof(net->debug));
+        net->debug.magic = kTimingMeterDebugMagic;
+        net->debug.version = kTimingMeterDebugVersion;
 #endif
     }
 
     void timingMeterAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<TimingMeterNet>(1);
-        if (s_net == NULL)
+        TimingMeterNet* const net = allocNetArray<TimingMeterNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
         timingMeterReset();
 #if TM_TEST_TELEMETRY
-        TM_LOG("timing_meter: debug block at %08x\n", &s_net->debug);
+        TM_LOG("timing_meter: debug block at %08x\n", &net->debug);
 #endif
     }
 
@@ -200,7 +198,7 @@ namespace extra {
             }
 
             tmStepSlot(net->slots[p], in);
-            syncDebugSlot(p, in.actIn);
+            syncDebugSlot(*net, p, in.actIn);
         }
     }
 

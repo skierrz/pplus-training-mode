@@ -161,15 +161,17 @@ namespace ui {
         extra::TimingLegendItem leg[6];
         if (g.ledgePanel)
         {
-            static const char* const kLegNames[6] = {"Ledge", "Drop", "Jump", "Dodge", "Land", "GALINT"};
+            static const char kLegNames[] = "Ledge\0Drop\0Jump\0Dodge\0Land\0GALINT";
             static const u8 kLegCells[6] = {
                 game::kCellLedge, game::kCellFall, game::kCellJump,
                 game::kCellAirdodge, game::kCellLanding, game::kCellGalint
             };
+            const char* p = kLegNames;
             for (int i = 0; i < 6; i++)
             {
                 leg[i].swatch = stateColor(kCellStates[kLegCells[i]], cbMode);
-                leg[i].label = kLegNames[i];
+                leg[i].label = p;
+                while (*p++ != '\0') {}
             }
         }
         extra::drawTimingBar(cells, n, ptrCell, g.ledgePanel ? leg : NULL, g.ledgePanel ? 6 : 0, NULL, wide, NULL, NULL,

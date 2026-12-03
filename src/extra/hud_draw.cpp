@@ -570,6 +570,7 @@ namespace extra {
             "CPU: Mash\0"       // 22
             "CPU: Inf Shield\0" // 23
             "CPU: Stand";       // 24
+        static const u8 kTdiLbl[cpu::kTdiCount] = {0, 17, 18, 14, 0, 15, 16, 18, 18, 19};
         int idx = 24;
         if (o.control == cpu::kControlTraining) idx = 4;
         else if (o.controlledBy != 0) idx = o.controlledBy <= 4 ? static_cast<int>(o.controlledBy - 1) : 0;
@@ -580,12 +581,7 @@ namespace extra {
         else if (o.behavior == cpu::kBehaviorCrouch) idx = 10;
         else if (o.behavior == cpu::kBehaviorJump) idx = 11;
         else if (o.intangible != cpu::kIntangibleOff) idx = o.intangible == cpu::kIntangiblePassThrough ? 12 : 13;
-        else if (o.tdi == cpu::kTdiSurvival) idx = 14;
-        else if (o.tdi == cpu::kTdiCombo) idx = 15;
-        else if (o.tdi == cpu::kTdiSlightRandom) idx = 16;
-        else if (o.tdi == cpu::kTdiInwards) idx = 17;
-        else if (o.tdi == cpu::kTdiOutwards || o.tdi == cpu::kTdiSlightAway || o.tdi == cpu::kTdiDownAway) idx = 18;
-        else if (o.tdi == cpu::kTdiCustom) idx = 19;
+        else if (o.tdi < cpu::kTdiCount && kTdiLbl[o.tdi] != 0u) idx = kTdiLbl[o.tdi];
         else if ((o.counterGround != 0 && o.counterGround != 1) || (o.counterAir != 0 && o.counterAir != 4)
                  || (o.counterShield != 0 && o.counterShield != 1) || o.multiReversal != 0) idx = 20;
         else if (o.sdiAmount != 0) idx = 21;

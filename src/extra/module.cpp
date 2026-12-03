@@ -126,17 +126,18 @@ namespace extra {
             describe(line, sizeof(line));
             TM_LOG("%s (render call %u)\n", line, call);
         }
-        bool modalUp = ui::settingsModalOpen();
-        bool drawDrill = !s_vsReadOnly && !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
-        bool drawAdap = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen()
-                        && !drillPracticeCpuInStandby()
+        const bool vsRo = s_vsReadOnly;
+        const bool modalUp = ui::settingsModalOpen();
+        const bool liveHud = !modalUp && !match.paused && !lab::menuOpen();
+        const bool liveTrain = !vsRo && liveHud;
+        bool drawDrill = !vsRo && !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
+        bool drawAdap = liveTrain && !drillPracticeCpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
-        bool drawScen = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen() && scenarioPresetsWantsDraw(match);
-        bool drawRush = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen() && comboBreakRushActive();
-        bool drawLog = !modalUp && !match.paused && !lab::menuOpen()
-                       && main::settings().general.actionLog != main::kActionLogOff;
-        bool drawCpuTag = !s_vsReadOnly && !modalUp && !match.paused && !lab::menuOpen() && match.training;
+        bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
+        bool drawRush = liveTrain && comboBreakRushActive();
+        bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
+        bool drawCpuTag = liveTrain && match.training;
         bool drawCredits = creditsModalVisible();
         if (drawDrill || drawAdap || drawScen || drawRush || drawLog || drawCpuTag || drawCredits)
         {

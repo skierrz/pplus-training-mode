@@ -122,11 +122,10 @@ namespace ui {
                     kLabDescText, ss, w(384.0f), true);
 
         // 3 v1 Direction A slanted choice cards (Solo-Gold focused / dark-slate unselected).
-        static const char* const kTitles[3] = {
-            "Reset All to New Defaults (Recommended)",
-            "Reset Updated Options Only",
-            "Keep Existing Settings"
-        };
+        static const char kTitles[] =
+            "Reset All to New Defaults (Recommended)\0"
+            "Reset Updated Options Only\0"
+            "Keep Existing Settings";
         int affected = storage::settingsUpgradeAffectedCount();
         char affectedSub[64];
         const char* affectedText = "No section layouts changed; keeps your saved choices.";
@@ -154,12 +153,14 @@ namespace ui {
                          kLabRowSlateEdge);
         }
         drawGoldBar(cardL43, cardR43, barY, cardH, 9.0f, false, cardR43 - 10.0f);
+        const char* titlePtr = kTitles;
         for (int i = 0; i < 3; i++)
         {
             float y = 169.0f + i * cardStep + dy;
             bool sel = i == s_cursor;
-            fitText(textX, y + kFibGap, kTitles[i], sel ? kLabGoldInk : kText, kTypeBody, textMaxW);
+            fitText(textX, y + kFibGap, titlePtr, sel ? kLabGoldInk : kText, kTypeBody, textMaxW);
             fitText(textX, y + 27.0f, subs[i], sel ? kLabGoldInkMuted : kLabMutedText, kTypeMeta, textMaxW);
+            while (*titlePtr++ != '\0') {}
         }
 
         // Unified glossy vector footer emblems (neutral silver D-Pad pill + green glossy A/2).

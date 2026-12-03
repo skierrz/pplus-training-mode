@@ -98,13 +98,13 @@ namespace extra {
             return game::isRam(p) && (reinterpret_cast<u32>(p) & 3u) == 0u;
         }
 
-        void clearSnapshot()
+        void clearSnapshot(PsaNet* net)
         {
-            if (s_net == NULL)
+            if (net == NULL)
             {
                 return;
             }
-            PsaDebugBlock* dbg = &s_net->debug;
+            PsaDebugBlock* dbg = &net->debug;
 #if TM_TEST_TELEMETRY
             u32 calls = dbg->drawCalls;
             memset(dbg, 0, sizeof(*dbg));
@@ -223,14 +223,10 @@ namespace extra {
             }
         }
 
-        bool sampleFighter(const game::FighterRef& ref)
+        bool sampleFighter(PsaNet& net, const game::FighterRef& ref)
         {
-            if (s_net == NULL)
-            {
-                return false;
-            }
-            PsaDebugBlock* dbg = &s_net->debug;
-            clearSnapshot();
+            PsaDebugBlock* dbg = &net.debug;
+            clearSnapshot(&net);
             dbg->playerNo = ref.playerNo;
 
             const soModuleEnumeration* m = game::fighterModules(ref.fighter);
@@ -334,7 +330,7 @@ namespace extra {
                     }
                 }
                 dbg->focusArgCount = got;
-                PsaFocusCache* fc = &s_net->focusCache;
+                PsaFocusCache* fc = &net.focusCache;
                 bool hit = fc->valid && fc->hdr == hdr && fc->argCount == got;
                 for (u32 k = 0; hit && k < got; k++)
                 {
@@ -365,9 +361,17 @@ namespace extra {
             return true;
         }
 
-        void drawCard(const ui::layout::Box& b, bool isCpu, bool stackedUnderInfo)
+        static void drawFitShadow(float x, float y, float xs, const char* str, gfx::Rgba col, float sc, float maxW,
+                                  gfx::Rgba sh = kHudShadow)
         {
-            const PsaDebugBlock* dbg = &s_net->debug;
+            float w = gfx::textWidth(str, sc);
+            float sx = (w > maxW && w > 0.0f) ? (sc * maxW / w) : sc;
+            gfx::text(x + xs, y + 1.0f, str, sh, sx, sc);
+            gfx::text(x, y, str, col, sx, sc);
+        }
+
+        void drawCard(const PsaDebugBlock* dbg, const ui::layout::Box& b, bool isCpu, bool stackedUnderInfo)
+        {
             float xs = gfx::xScale();
             float x = b.x0;
             float y = b.y0;
@@ -428,11 +432,8 @@ namespace extra {
             psaFormatSubHeader(dbg->status, dbg->subaction, dbg->animFrame, dbg->secondaryKind,
                                dbg->secondaryRate, subLine, sizeof(subLine));
             float subSc = ui::style::scaleForCap(10.5f);
-            float subW = gfx::textWidth(subLine, subSc);
-            float subSx = (subW > innerW && subW > 0.0f) ? (subSc * innerW / subW) : subSc;
-            float subY = ui::style::textYForCap(y + 20.0f, subSc);
-            gfx::text(colName + xs, subY + 1.0f, subLine, 0x000000DCu, subSx, subSc);
-            gfx::text(colName, subY, subLine, 0xD8E6F0FFu, subSx, subSc);
+            drawFitShadow(colName, ui::style::textYForCap(y + 20.0f, subSc), xs, subLine, 0xD8E6F0FFu, subSc, innerW,
+                          0x000000DCu);
 
             float rowScale = ui::style::scaleForCap(10.5f);
             if (rowCount == 0)
@@ -470,21 +471,9 @@ namespace extra {
                 gfx::Rgba waitCol = kWaitCols[th.waitKind < 3u ? th.waitKind : 0u];
                 gfx::Rgba opCol = th.cmdHeader != 0u ? kHudTextValue : ui::style::kTextDisabled;
 
-                const char* nm = psaThreadName(idx);
-                float nW = gfx::textWidth(nm, rowScale);
-                float nSx = (nW > nameMaxW && nW > 0.0f) ? (rowScale * nameMaxW / nW) : rowScale;
-                gfx::text(colName + xs, ry + 1.0f, nm, kHudShadow, nSx, rowScale);
-                gfx::text(colName, ry, nm, nameCol, nSx, rowScale);
-
-                float fW = gfx::textWidth(frameBuf, rowScale);
-                float fSx = (fW > frameMaxW && fW > 0.0f) ? (rowScale * frameMaxW / fW) : rowScale;
-                gfx::text(colFrame + xs, ry + 1.0f, frameBuf, kHudShadow, fSx, rowScale);
-                gfx::text(colFrame, ry, frameBuf, kHudTextLabel, fSx, rowScale);
-
-                float wW = gfx::textWidth(waitBuf, rowScale);
-                float wSx = (wW > waitMaxW && wW > 0.0f) ? (rowScale * waitMaxW / wW) : rowScale;
-                gfx::text(colWait + xs, ry + 1.0f, waitBuf, kHudShadow, wSx, rowScale);
-                gfx::text(colWait, ry, waitBuf, waitCol, wSx, rowScale);
+                drawFitShadow(colName, ry, xs, psaThreadName(idx), nameCol, rowScale, nameMaxW);
+                drawFitShadow(colFrame, ry, xs, frameBuf, kHudTextLabel, rowScale, frameMaxW);
+                drawFitShadow(colWait, ry, xs, waitBuf, waitCol, rowScale, waitMaxW);
 
                 drawShadowText(colOp, ry, opBuf, opCol, rowScale);
             }
@@ -505,31 +494,33 @@ namespace extra {
     {
         psaOpcodesAttach();
         freeNetPtr(s_net);
-        s_net = allocNetArray<PsaNet>(1);
-        if (s_net == NULL)
+        PsaNet* const net = allocNetArray<PsaNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
-        clearSnapshot();
+        clearSnapshot(net);
 #if TM_TEST_TELEMETRY
-        TM_LOG("psa: debug block at %08x\n", &s_net->debug);
+        TM_LOG("psa: debug block at %08x\n", &net->debug);
 #endif
     }
 
     void psaInspectorDetach()
     {
-        clearSnapshot();
+        clearSnapshot(s_net);
         freeNetPtr(s_net);
         psaOpcodesDetach();
     }
 
     void psaInspectorDraw(const game::MatchState& match, bool menuOpen)
     {
-        if (s_net == NULL)
+        PsaNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        PsaDebugBlock* dbg = &s_net->debug;
+        PsaDebugBlock* dbg = &net->debug;
         u8 target = main::settings().display.psaInspector;
         if (!match.running || match.paused || menuOpen || target == main::kPsaOff || target >= main::kPsaTargetCount)
         {
@@ -542,10 +533,10 @@ namespace extra {
         game::FighterRef chosen;
         if (!selectTargetFighter(target, refs, n, chosen))
         {
-            clearSnapshot();
+            clearSnapshot(net);
             return;
         }
-        if (!sampleFighter(chosen))
+        if (!sampleFighter(*net, chosen))
         {
             return;
         }
@@ -554,7 +545,7 @@ namespace extra {
         ui::layout::Box box = hudRightCardBox(kHudCardPsa, wide, viewerSlots, 0);
         float infoBot = hudInfoStackBottom(wide);
         bool stacked = (infoBot > 0.0f && box.x0 < 320.0f);
-        drawCard(box, target == main::kPsaCpu, stacked);
+        drawCard(dbg, box, target == main::kPsaCpu, stacked);
 #if TM_TEST_TELEMETRY
         dbg->drawCalls++;
 #endif

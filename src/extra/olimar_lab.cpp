@@ -89,15 +89,11 @@ namespace extra {
             ps.pendingPreset.clear();
         }
 
-        void resetAllPlayers()
+        void resetAllPlayers(OlimarNet& net)
         {
-            if (s_net == NULL)
-            {
-                return;
-            }
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                resetPlayerState(s_net->players[i]);
+                resetPlayerState(net.players[i]);
             }
         }
 
@@ -175,13 +171,9 @@ namespace extra {
             }
         }
 
-        bool ensureWeights()
+        bool ensureWeights(OlimarNet& net)
         {
-            if (s_net == NULL)
-            {
-                return false;
-            }
-            OlimarWeightCache& c = s_net->cache;
+            OlimarWeightCache& c = net.cache;
             syncCache(c);
             if (!c.tried)
             {
@@ -190,13 +182,13 @@ namespace extra {
             return cacheResident(c);
         }
 
-        void applyBasePullPoolWeights(const main::FighterMechanicsSettings& s)
+        void applyBasePullPoolWeights(OlimarNet& net, const main::FighterMechanicsSettings& s)
         {
-            if (!ensureWeights())
+            if (!ensureWeights(net))
             {
                 return;
             }
-            OlimarWeightCache& c = s_net->cache;
+            OlimarWeightCache& c = net.cache;
             float want[kOlimarWeightCount];
             olimarPullPoolWeights(s, c.orig, want);
             writeWeights(c.weights, want);
@@ -578,9 +570,9 @@ namespace extra {
             return stop->isHit() || stop->isDamage() || stop->isStop();
         }
 
-        bool checkSafeToSwap(const soModuleEnumeration* m, int status, u8* mgr)
+        bool checkSafeToSwap(OlimarNet& net, const soModuleEnumeration* m, int status, u8* mgr)
         {
-            if (mgr == NULL || !game::isRam(m->m_generateArticleManageModule) || !ensureWeights())
+            if (mgr == NULL || !game::isRam(m->m_generateArticleManageModule) || !ensureWeights(net))
             {
                 return false;
             }
@@ -620,18 +612,18 @@ namespace extra {
 
         // Native despawn + ordered respawn (0..4 Pikmin), restoring base pull
         // pool weights and immediately applying per-color maturity locks.
-        void applyOlimarLineup(Fighter* fighter, const soModuleEnumeration* m,
+        void applyOlimarLineup(OlimarNet& net, Fighter* fighter, const soModuleEnumeration* m,
                                const main::FighterMechanicsSettings& s, const OlimarLineupSpec& spec)
         {
             u8* mgr = pikminManager(fighter, m);
             if (mgr == NULL || !game::isRam(m->m_generateArticleManageModule) || !game::isRam(m->m_workManageModule)
-                || !ensureWeights())
+                || !ensureWeights(net))
             {
                 return;
             }
             void* genArt = m->m_generateArticleManageModule;
             soWorkManageModule* work = m->m_workManageModule;
-            OlimarWeightCache& c = s_net->cache;
+            OlimarWeightCache& c = net.cache;
 
             genArtRemoveAll(genArt, kPikminArticleId);
             // Belt-and-suspenders: guarantee zero stale pointers in Lists 0/1/2.
@@ -763,8 +755,9 @@ namespace extra {
         {
             return;
         }
-        clearCache(s_net->cache);
-        resetAllPlayers();
+        OlimarNet& net = *s_net;
+        clearCache(net.cache);
+        resetAllPlayers(net);
     }
 
     void olimarLabSync()
@@ -778,26 +771,28 @@ namespace extra {
 
     void olimarLabNoOlimarFrame()
     {
-        if (s_net == NULL)
+        OlimarNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        OlimarWeightCache& c = s_net->cache;
+        OlimarWeightCache& c = net->cache;
         if (cacheResident(c))
         {
             writeWeights(c.weights, c.orig);
         }
-        resetAllPlayers();
+        resetAllPlayers(*net);
     }
 
     void olimarLabApplyFighter(Fighter* fighter, const soModuleEnumeration* m, int status, int playerNo, bool isCpu)
     {
-        if (s_net == NULL || m == NULL || !game::isRam(m->m_workManageModule))
+        OlimarNet* const net = s_net;
+        if (net == NULL || m == NULL || !game::isRam(m->m_workManageModule))
         {
             return;
         }
         const main::FighterMechanicsSettings& s = main::settings().fighterMechanics;
-        applyBasePullPoolWeights(s);
+        applyBasePullPoolWeights(*net, s);
 #ifndef __MWERKS__
         (void)fighter;
         (void)status;
@@ -814,7 +809,7 @@ namespace extra {
 
         if (playerNo >= 0 && playerNo < game::kMaxFighters)
         {
-            OlimarPlayerState& ps = s_net->players[playerNo];
+            OlimarPlayerState& ps = net->players[playerNo];
             if (ps.fighter != fighter)
             {
                 resetPlayerState(ps);
@@ -830,7 +825,7 @@ namespace extra {
                 ps.rebirthFrames = 0;
                 ps.initFrames = 0;
                 // Feature 3 Option A: zero-flicker Entry interception.
-                if (olimarStartLineupEnabled(s) && mgr != NULL && ensureWeights())
+                if (olimarStartLineupEnabled(s) && mgr != NULL && ensureWeights(*net))
                 {
                     OlimarLineupSpec spec;
                     olimarResolveStartLineup(s, spec);
@@ -839,7 +834,7 @@ namespace extra {
                     {
                         float want[kOlimarWeightCount];
                         olimarSingleColorWeights(spec.colors[curN], want);
-                        writeWeights(s_net->cache.weights, want);
+                        writeWeights(net->cache.weights, want);
                         m->m_workManageModule->setInt(-1, kOliVarLastPull);
                         m->m_workManageModule->setInt(-1, kOliVarPrevPull);
                     }
@@ -852,14 +847,14 @@ namespace extra {
             }
             else if (!game::outOfPlay(status, true))
             {
-                bool safeNow = checkSafeToSwap(m, status, mgr);
+                bool safeNow = checkSafeToSwap(*net, m, status, mgr);
                 // Feature 6: Instant D-Pad Lineup Presets (P1 / human Olimar).
                 int pendingId = !isCpu ? ps.pendingPreset.step(safeNow) : -1;
                 if (pendingId >= 0)
                 {
                     OlimarLineupSpec spec;
                     olimarResolvePreset(static_cast<u8>(pendingId), s, spec);
-                    applyOlimarLineup(fighter, m, s, spec);
+                    applyOlimarLineup(*net, fighter, m, s, spec);
                     ps.startSwapPending = false;
                     ps.rebirthPending = false;
                 }
@@ -882,7 +877,7 @@ namespace extra {
                             olimarResolveStartLineup(s, spec);
                             if (!lineupMatchesList0(mgr, spec))
                             {
-                                applyOlimarLineup(fighter, m, s, spec);
+                                applyOlimarLineup(*net, fighter, m, s, spec);
                             }
                             ps.startSwapPending = false;
                         }
@@ -909,7 +904,7 @@ namespace extra {
                             olimarResolveStartLineup(s, spec);
                             if (!lineupMatchesList0(mgr, spec))
                             {
-                                applyOlimarLineup(fighter, m, s, spec);
+                                applyOlimarLineup(*net, fighter, m, s, spec);
                             }
                             ps.rebirthPending = false;
                         }
@@ -926,7 +921,8 @@ namespace extra {
 
     void olimarLabAction(u32 action, u32 dpadHeld, u32 dpadPressed)
     {
-        if (s_net == NULL || fighterSwapBusy())
+        OlimarNet* const net = s_net;
+        if (net == NULL || fighterSwapBusy())
         {
             return;
         }
@@ -936,7 +932,7 @@ namespace extra {
             // Starting Lineup on the existing match's Fighter instance.
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                OlimarPlayerState& ps = s_net->players[i];
+                OlimarPlayerState& ps = net->players[i];
                 ps.startSwapPending = false;
                 ps.rebirthPending = false;
                 ps.rebirthFrames = 0;
@@ -989,7 +985,7 @@ namespace extra {
             if (mode == main::kOlimarDpadPluck)
             {
                 // Feature 4: Frame-0 pre-step weight override for Neutral-B + D-Pad Pluck.
-                if (ensureWeights())
+                if (ensureWeights(*net))
                 {
                     int color = olimarPluckColorForDpad(s, dpadHeld);
                     float want[kOlimarWeightCount];
@@ -999,9 +995,9 @@ namespace extra {
                     }
                     else
                     {
-                        olimarPullPoolWeights(s, s_net->cache.orig, want);
+                        olimarPullPoolWeights(s, net->cache.orig, want);
                     }
-                    writeWeights(s_net->cache.weights, want);
+                    writeWeights(net->cache.weights, want);
                 }
             }
             else if (mode == main::kOlimarDpadPresets && dpadPressed != 0u)
@@ -1010,7 +1006,7 @@ namespace extra {
                 if (dir >= 0 && refs[i].playerNo >= 0 && refs[i].playerNo < game::kMaxFighters)
                 {
                     u8 presetId = olimarDpadPreset(s, dir);
-                    s_net->players[refs[i].playerNo].pendingPreset.latch(static_cast<s8>(presetId));
+                    net->players[refs[i].playerNo].pendingPreset.latch(static_cast<s8>(presetId));
                 }
             }
             break;
@@ -1020,11 +1016,12 @@ namespace extra {
 
     void olimarLabPrepareSwap()
     {
-        if (s_net == NULL)
+        OlimarNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        OlimarWeightCache& oli = s_net->cache;
+        OlimarWeightCache& oli = net->cache;
         if (cacheResident(oli))
         {
             const void* liveData = extraFtCommonData(kFtOlimar);
@@ -1033,7 +1030,7 @@ namespace extra {
             writeWeights(oli.weights, oli.orig);
         }
         clearCache(oli);
-        resetAllPlayers();
+        resetAllPlayers(*net);
     }
 
     void olimarLabDetach()

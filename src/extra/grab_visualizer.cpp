@@ -114,6 +114,9 @@ namespace extra {
             {
                 return;
             }
+#if TM_TEST_TELEMETRY
+            GrabVizDebugBlock* const dbg = s_debug;
+#endif
             int id = 0;
             while (const void* part = collNextActivePart(cur, id))
             {
@@ -124,13 +127,13 @@ namespace extra {
 #if TM_TEST_TELEMETRY
                     if (isSearch)
                     {
-                        s_debug->searchShapes++;
-                        s_debug->totalSearchDrawn++;
+                        dbg->searchShapes++;
+                        dbg->totalSearchDrawn++;
                     }
                     else
                     {
-                        s_debug->grabShapes++;
-                        s_debug->totalGrabDrawn++;
+                        dbg->grabShapes++;
+                        dbg->totalGrabDrawn++;
                     }
 #endif
                 }
@@ -168,6 +171,9 @@ namespace extra {
             {
                 return;
             }
+#if TM_TEST_TELEMETRY
+            GrabVizDebugBlock* const dbg = s_debug;
+#endif
             for (int i = 0; i < count && i < kMaxAreas; i++)
             {
                 const void* inst = collArrayAt(instArr, calls, i);
@@ -214,9 +220,9 @@ namespace extra {
                             gfx::vertex(r.xs[k & 3], r.ys[k & 3], kGrabVizItemLineColor);
                         }
 #if TM_TEST_TELEMETRY
-                        s_debug->itemShapes++;
-                        s_debug->totalItemDrawn++;
-                        s_debug->drawCalls++;
+                        dbg->itemShapes++;
+                        dbg->totalItemDrawn++;
+                        dbg->drawCalls++;
 #endif
                     }
                 }
@@ -235,9 +241,9 @@ namespace extra {
                                        viewMtx);
                         drewBubble = true;
 #if TM_TEST_TELEMETRY
-                        s_debug->itemShapes++;
-                        s_debug->totalItemDrawn++;
-                        s_debug->drawCalls++;
+                        dbg->itemShapes++;
+                        dbg->totalItemDrawn++;
+                        dbg->drawCalls++;
 #endif
                     }
                 }
@@ -278,15 +284,16 @@ namespace extra {
         s_bubbleOk = bubbleOk;
 #if TM_TEST_TELEMETRY
         freeNetPtr(s_debug);
-        s_debug = allocNetArray<GrabVizDebugBlock>(1);
-        if (s_debug == NULL)
+        GrabVizDebugBlock* const dbg = allocNetArray<GrabVizDebugBlock>(1);
+        s_debug = dbg;
+        if (dbg == NULL)
         {
             return;
         }
-        s_debug->magic = kDebugMagic;
-        s_debug->shapeOk = shapeOk ? 1u : 0u;
-        s_debug->bubbleOk = bubbleOk ? 1u : 0u;
-        TM_LOG("grabviz: debug block at %08x; shape %s, bubble %s\n", s_debug, shapeOk ? "ok" : "off",
+        dbg->magic = kDebugMagic;
+        dbg->shapeOk = shapeOk ? 1u : 0u;
+        dbg->bubbleOk = bubbleOk ? 1u : 0u;
+        TM_LOG("grabviz: debug block at %08x; shape %s, bubble %s\n", dbg, shapeOk ? "ok" : "off",
                bubbleOk ? "ok" : "off");
 #endif
     }

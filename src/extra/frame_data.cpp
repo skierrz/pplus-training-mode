@@ -265,7 +265,11 @@ namespace extra {
 
     static float scalar(s32 value)
     {
+#ifdef __MWERKS__
+        return i2f(value) / 60000.0f;
+#else
         return static_cast<float>(value) / 60000.0f;
+#endif
     }
 
     static const u32* pointerArg(const u32* args, u32 argc)
@@ -1444,7 +1448,8 @@ namespace extra {
 
     static Slot* slotOf(Fighter* fighter)
     {
-        if (fighter == NULL || s_net == NULL)
+        FrameDataNet* const net = s_net;
+        if (fighter == NULL || net == NULL)
         {
             return NULL;
         }
@@ -1453,13 +1458,14 @@ namespace extra {
             const game::Tracked* t = game::tracked(i);
             if (t != NULL && t->fighter == fighter)
             {
-                if (s_net->slots[i].fighter != fighter)
+                Slot& sl = net->slots[i];
+                if (sl.fighter != fighter)
                 {
-                    s_net->slots[i].fighter = fighter;
-                    s_net->slots[i].rec.flags = 0;
-                    s_net->slots[i].pending.have = false;
+                    sl.fighter = fighter;
+                    sl.rec.flags = 0;
+                    sl.pending.have = false;
                 }
-                return &s_net->slots[i];
+                return &sl;
             }
         }
         return NULL;
@@ -1782,11 +1788,12 @@ namespace extra {
 
     bool frameDataShieldHoldFullMove(int defenderPlayerNo, int defenderEntryId, const cpu::View& v, bool newHit)
     {
-        if (s_net == NULL || defenderPlayerNo < 0 || defenderPlayerNo >= game::kMaxFighters)
+        FrameDataNet* const net = s_net;
+        if (net == NULL || defenderPlayerNo < 0 || defenderPlayerNo >= game::kMaxFighters)
         {
             return false;
         }
-        ShieldHoldSlot& h = s_net->shieldHold[defenderPlayerNo];
+        ShieldHoldSlot& h = net->shieldHold[defenderPlayerNo];
         if (newHit)
         {
             clearShieldHoldSlot(h);
@@ -2060,7 +2067,8 @@ namespace extra {
 
     void frameDataFrame()
     {
-        if (s_net == NULL)
+        FrameDataNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
@@ -2070,9 +2078,9 @@ namespace extra {
             const game::Tracked* t = game::tracked(i);
             if (t == NULL)
             {
-                s_net->slots[i].fighter = NULL;
-                s_net->slots[i].rec.flags = 0;
-                s_net->slots[i].pending.have = false;
+                net->slots[i].fighter = NULL;
+                net->slots[i].rec.flags = 0;
+                net->slots[i].pending.have = false;
                 continue;
             }
             Slot* s = slotOf(t->fighter);
@@ -2090,7 +2098,7 @@ namespace extra {
             // A value that was shown and never measured (the advantage
             // tracker gives an exchange up after 180 frames): by then its
             // message is long gone; the log says so.
-            Pending& p = s_net->slots[d].pending;
+            Pending& p = net->slots[d].pending;
             if (p.have && p.shown && now - p.hitFrame > kGiveUp)
             {
                 TM_LOG("advantage check: slot %d on shield predicted %+d measured none (given up)\n", d, p.value);
@@ -2112,14 +2120,15 @@ namespace extra {
 
     void frameDataReset()
     {
-        if (s_net == NULL)
+        FrameDataNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        memset(s_net->slots, 0, sizeof(s_net->slots));
+        memset(net->slots, 0, sizeof(net->slots));
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            clearShieldHoldSlot(s_net->shieldHold[i]);
+            clearShieldHoldSlot(net->shieldHold[i]);
         }
     }
 

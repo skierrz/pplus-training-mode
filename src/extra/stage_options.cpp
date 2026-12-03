@@ -172,13 +172,8 @@ namespace extra {
             }
         }
 
-        static void restoreGlobalHazardOff()
+        static void restoreGlobalHazardOff(LiveStage& live)
         {
-            if (s_live == NULL)
-            {
-                return;
-            }
-            LiveStage& live = *s_live;
             if (shouldRestoreGlobalHazardOff(live.initialized, live.preset, live.initialHazardOff,
                                              live.appliedHazardOff))
             {
@@ -239,9 +234,8 @@ namespace extra {
             return false;
         }
 
-        static void addMovingGround(Ground* g)
+        static void addMovingGround(LiveStage& live, Ground* g)
         {
-            LiveStage& live = *s_live;
             if (!game::isRam(g) || live.movingCount >= kMaxMovingGrounds)
             {
                 return;
@@ -258,7 +252,7 @@ namespace extra {
 
         // Walks g_grCollisionList and invokes `clearCarry` (when target != NULL)
         // or collects animated COLL-bound moving grounds (when target == NULL).
-        static void scanCollisionJoints(Ground* clearTarget)
+        static void scanCollisionJoints(LiveStage* live, Ground* clearTarget)
         {
             u32 listAddr = kGrCollisionListAddr;
             u32 sentinel = listAddr + 4;
@@ -282,10 +276,10 @@ namespace extra {
                                 *flags &= static_cast<u8>(~kJointCarryBit);
                             }
                         }
-                        else if (game::isRam(owner) && joint->m_nodeIndex != 0xFFFF && game::isRam(joint->m_matrix)
-                                 && groundHasChrAnim(owner, 2))
+                        else if (live != NULL && game::isRam(owner) && joint->m_nodeIndex != 0xFFFF
+                                 && game::isRam(joint->m_matrix) && groundHasChrAnim(owner, 2))
                         {
-                            addMovingGround(owner);
+                            addMovingGround(*live, owner);
                         }
                     }
                 }
@@ -297,7 +291,7 @@ namespace extra {
         {
             if (game::isRam(g))
             {
-                scanCollisionJoints(g);
+                scanCollisionJoints(NULL, g);
             }
         }
 
@@ -346,10 +340,9 @@ namespace extra {
             clearCarryVelocity(g);
         }
 
-        static void applyPlatformTarget(Ground* g, Ground* aux, float target, u32 trackIdx, u32 minFrames, u8 platMode,
-                                        bool force)
+        static void applyPlatformTarget(const LiveStage& live, Ground* g, Ground* aux, float target, u32 trackIdx,
+                                        u32 minFrames, u8 platMode, bool force)
         {
-            const LiveStage& live = *s_live;
             bool hasAux = game::isRam(aux);
             if (target >= 0.0f)
             {
@@ -403,9 +396,8 @@ namespace extra {
 
         // ---- Per-stage apply routines --------------------------------------
 
-        static void applyFodSpout(int side, u8 heightChoice, bool hazardOff, bool force)
+        static void applyFodSpout(LiveStage& live, int side, u8 heightChoice, bool hazardOff, bool force)
         {
-            LiveStage& live = *s_live;
             Ground* spout = live.spout[side];
             if (!game::isRam(spout))
             {
@@ -504,9 +496,9 @@ namespace extra {
             stage->updateStagePositions();
         }
 
-        static void applyDreamLand(bool hazardOff, bool hazardChanged, bool force)
+        static void applyDreamLand(const LiveStage& live, bool hazardOff, bool hazardChanged, bool force)
         {
-            Ground* whispy = s_live->whispy;
+            Ground* whispy = live.whispy;
             Stage* stage = extraStage();
             if (!game::isRam(whispy) || !game::isRam(stage))
             {
@@ -590,9 +582,8 @@ namespace extra {
             return true;
         }
 
-        static void applySmashville(bool hazardOff, u8 platMode, bool force)
+        static void applySmashville(const LiveStage& live, bool hazardOff, u8 platMode, bool force)
         {
-            const LiveStage& live = *s_live;
             Ground* plat = live.ashiba[0];
             Ground* shadow = live.ashiba[1];
             if (!game::isRam(plat))
@@ -618,13 +609,13 @@ namespace extra {
                 clearCarryVelocity(plat);
                 force = true;
             }
-            applyPlatformTarget(plat, shadow, platformTargetFrame(kPresetSmashville, platMode, hazardOff), 0, 0,
+            applyPlatformTarget(live, plat, shadow, platformTargetFrame(kPresetSmashville, platMode, hazardOff), 0, 0,
                                 platMode, force);
         }
 
-        static void applyGreenHillOrDeadLine(int preset, bool hazardOff, u8 platMode, bool force)
+        static void applyGreenHillOrDeadLine(const LiveStage& live, int preset, bool hazardOff, u8 platMode, bool force)
         {
-            Ground* plat = s_live->ghzPlat;
+            Ground* plat = live.ghzPlat;
             if (!game::isRam(plat))
             {
                 return;
@@ -635,7 +626,8 @@ namespace extra {
                 clearCarryVelocity(plat);
                 force = true;
             }
-            applyPlatformTarget(plat, NULL, platformTargetFrame(preset, platMode, hazardOff), 0, 0, platMode, force);
+            applyPlatformTarget(live, plat, NULL, platformTargetFrame(preset, platMode, hazardOff), 0, 0, platMode,
+                                force);
         }
 
         // Yoshi's Island Brawl (st_crayon_noshyguy_ht.rel): ModelData[80] owns the
@@ -644,9 +636,8 @@ namespace extra {
         // Under Hazards OFF, stCrayon::createObj omits both grounds and COLL[3], so live
         // Hazards OFF parks both underground at f0, disables collision, and hides them
         // with zero StageInstance allocations.
-        static void applyYoshisIsland(bool hazardOff, u8 platMode, bool force)
+        static void applyYoshisIsland(const LiveStage& live, bool hazardOff, u8 platMode, bool force)
         {
-            const LiveStage& live = *s_live;
             Ground* clouds = live.crayonClouds[0];
             Ground* ind = live.crayonClouds[1];
             if (!game::isRam(clouds))
@@ -661,29 +652,27 @@ namespace extra {
                 ind->setVisibility(hazardOff ? 0 : 1);
             }
             float target = hazardOff ? 0.0f : platformTargetFrame(kPresetYoshisIsland, platMode, false);
-            applyPlatformTarget(clouds, ind, target, trackIdx, 1000, hazardOff ? live.appliedPlatformMode : platMode,
-                                force);
+            applyPlatformTarget(live, clouds, ind, target, trackIdx, 1000,
+                                hazardOff ? live.appliedPlatformMode : platMode, force);
         }
 
-        static void applyGenericPlatforms(int preset, u8 platMode, bool hazardOff, bool force)
+        static void applyGenericPlatforms(const LiveStage& live, int preset, u8 platMode, bool hazardOff, bool force)
         {
-            const LiveStage& live = *s_live;
             float target = platformTargetFrame(preset, platMode, hazardOff);
             for (int i = 0; i < live.movingCount; i++)
             {
                 Ground* g = live.moving[i];
                 if (game::isRam(g))
                 {
-                    applyPlatformTarget(g, NULL, target, 0, 0, platMode, force);
+                    applyPlatformTarget(live, g, NULL, target, 0, 0, platMode, force);
                 }
             }
         }
 
         // ---- Detection -----------------------------------------------------
 
-        static void detectStage()
+        static void detectStage(LiveStage& live)
         {
-            LiveStage& live = *s_live;
             memset(&live, 0, sizeof(live));
             Stage* stage = extraStage();
             if (!game::isRam(stage))
@@ -774,15 +763,15 @@ namespace extra {
 
             if (in.hasPlatformLeft)
             {
-                addMovingGround(platLeftGround);
+                addMovingGround(live, platLeftGround);
             }
             else if (in.hasRandall)
             {
-                addMovingGround(randallGround);
+                addMovingGround(live, randallGround);
             }
             else if (!in.modFod && !in.modDreamLand && !in.modSmashville && !in.modGreenHill && !in.modCrayon)
             {
-                scanCollisionJoints(NULL);
+                scanCollisionJoints(&live, NULL);
                 in.hasGenericMovingColl = live.movingCount > 0;
             }
 
@@ -794,15 +783,14 @@ namespace extra {
                    live.movingCount);
         }
 
-        static void ensureDetected()
+        static void ensureDetected(LiveStage& live)
         {
-            LiveStage& live = *s_live;
             Stage* stage = extraStage();
             if (!game::isRam(stage))
             {
                 if (live.initialized || live.stage != NULL)
                 {
-                    restoreGlobalHazardOff();
+                    restoreGlobalHazardOff(live);
                     memset(&live, 0, sizeof(live));
                     main::setStagePlatformRowPreset(kPresetNone);
                 }
@@ -810,15 +798,14 @@ namespace extra {
             }
             if (!live.initialized || live.stage != stage)
             {
-                restoreGlobalHazardOff();
-                detectStage();
+                restoreGlobalHazardOff(live);
+                detectStage(live);
             }
         }
 
-        static void applyAll(bool force)
+        static void applyAll(LiveStage& live, bool force)
         {
-            LiveStage& live = *s_live;
-            ensureDetected();
+            ensureDetected(live);
             if (!live.initialized || live.preset == kPresetNone)
             {
                 return;
@@ -842,27 +829,27 @@ namespace extra {
             switch (live.preset)
             {
             case kPresetFod:
-                applyFodSpout(0, so.fodLeft, wantHazardOff, forceNow || hazardChanged);
-                applyFodSpout(1, so.fodRight, wantHazardOff, forceNow || hazardChanged);
+                applyFodSpout(live, 0, so.fodLeft, wantHazardOff, forceNow || hazardChanged);
+                applyFodSpout(live, 1, so.fodRight, wantHazardOff, forceNow || hazardChanged);
                 break;
             case kPresetDreamLand:
-                applyDreamLand(wantHazardOff, hazardChanged, forceNow);
+                applyDreamLand(live, wantHazardOff, hazardChanged, forceNow);
                 break;
             case kPresetSmashville:
-                applySmashville(wantHazardOff, platMode, forceNow || hazardChanged);
+                applySmashville(live, wantHazardOff, platMode, forceNow || hazardChanged);
                 break;
             case kPresetGreenHill:
             case kPresetDeadLine:
-                applyGreenHillOrDeadLine(live.preset, wantHazardOff, platMode, forceNow || hazardChanged);
+                applyGreenHillOrDeadLine(live, live.preset, wantHazardOff, platMode, forceNow || hazardChanged);
                 break;
             case kPresetYoshisIsland:
-                applyYoshisIsland(wantHazardOff, platMode, forceNow || hazardChanged);
+                applyYoshisIsland(live, wantHazardOff, platMode, forceNow || hazardChanged);
                 break;
             case kPresetLuigisMansion:
             case kPresetDelfinoSecret:
             case kPresetYoshisStory:
             case kPresetGenericMoving:
-                applyGenericPlatforms(live.preset, platMode, wantHazardOff, forceNow);
+                applyGenericPlatforms(live, live.preset, platMode, wantHazardOff, forceNow);
                 break;
             default:
                 break;
@@ -882,18 +869,22 @@ namespace extra {
 
     void stageOptionsDetach()
     {
-        restoreGlobalHazardOff();
-        freeNetPtr(s_live);
+        if (s_live != NULL)
+        {
+            restoreGlobalHazardOff(*s_live);
+            freeNetPtr(s_live);
+        }
         main::setStagePlatformRowPreset(kPresetNone);
     }
 
     bool stageOptions(int call)
     {
-        if (s_live == NULL)
+        LiveStage* const livePtr = s_live;
+        if (livePtr == NULL)
         {
             return false;
         }
-        LiveStage& live = *s_live;
+        LiveStage& live = *livePtr;
         if (call == main::kStageTick || call == main::kStageChanged || call == main::kStageSavestateLoaded)
         {
             if (call == main::kStageSavestateLoaded)
@@ -903,10 +894,10 @@ namespace extra {
                 // the savestate's frozen frame.
                 live.forceReapply = true;
             }
-            applyAll(call != main::kStageTick);
+            applyAll(live, call != main::kStageTick);
             return live.preset != kPresetNone;
         }
-        ensureDetected();
+        ensureDetected(live);
         switch (call)
         {
         case main::kStagePage:

@@ -97,51 +97,51 @@ namespace extra {
         }
 
 #if TM_TEST_TELEMETRY
-        void clearDebugSlot(int playerNo)
+        void clearDebugSlot(PPlusTechNet& net, int playerNo)
         {
-            if (s_net != NULL && playerNo >= 0 && playerNo < kPPlusTechDebugSlots)
+            if (playerNo >= 0 && playerNo < kPPlusTechDebugSlots)
             {
-                memset(&s_net->debug.slots[playerNo], 0, sizeof(s_net->debug.slots[playerNo]));
+                memset(&net.debug.slots[playerNo], 0, sizeof(net.debug.slots[playerNo]));
             }
         }
 #else
-        inline void clearDebugSlot(int) {}
+        inline void clearDebugSlot(PPlusTechNet&, int) {}
 #endif
 
-        void clearAllTransient(bool countReset)
+        void clearAllTransient(PPlusTechNet* const net, bool countReset)
         {
-            if (s_net == NULL)
+            if (net == NULL)
             {
                 return;
             }
 #if TM_TEST_TELEMETRY
             if (countReset)
             {
-                s_net->resetCount++;
+                net->resetCount++;
             }
 #else
             (void)countReset;
 #endif
             for (int i = 0; i < game::kMaxTracked; i++)
             {
-                resetSlotEngine(s_net->engines[i]);
+                resetSlotEngine(net->engines[i]);
             }
 #if TM_TEST_TELEMETRY
-            memset(&s_net->debug, 0, sizeof(s_net->debug));
-            s_net->debug.magic = kPPlusTechDebugMagic;
-            s_net->debug.version = kPPlusTechDebugVersion;
-            s_net->debug.resetCount = s_net->resetCount;
+            memset(&net->debug, 0, sizeof(net->debug));
+            net->debug.magic = kPPlusTechDebugMagic;
+            net->debug.version = kPPlusTechDebugVersion;
+            net->debug.resetCount = net->resetCount;
 #endif
         }
 
 #if TM_TEST_TELEMETRY
-        void mirrorToDebugSlot(int playerNo, const SlotEngine& e)
+        void mirrorToDebugSlot(PPlusTechNet& net, int playerNo, const SlotEngine& e)
         {
-            if (s_net == NULL || playerNo < 0 || playerNo >= kPPlusTechDebugSlots)
+            if (playerNo < 0 || playerNo >= kPPlusTechDebugSlots)
             {
                 return;
             }
-            PPlusTechDebugSlot& d = s_net->debug.slots[playerNo];
+            PPlusTechDebugSlot& d = net.debug.slots[playerNo];
 
             // Engine 1: RAR
             d.rarAttempts = e.rar.attempts;
@@ -167,14 +167,15 @@ namespace extra {
             memcpy(&d.fhEffectiveAsdiX, &e.fh.last.effectiveAsdiX, 12);
         }
 #else
-        inline void mirrorToDebugSlot(int, const SlotEngine&) {}
+        inline void mirrorToDebugSlot(PPlusTechNet&, int, const SlotEngine&) {}
 #endif
 
         const SlotEngine* activeEngine(int trackedSlot)
         {
-            return (s_net != NULL && trackedSlot >= 0 && trackedSlot < game::kMaxTracked
-                    && s_net->engines[trackedSlot].active)
-                       ? &s_net->engines[trackedSlot]
+            PPlusTechNet* const net = s_net;
+            return (net != NULL && trackedSlot >= 0 && trackedSlot < game::kMaxTracked
+                    && net->engines[trackedSlot].active)
+                       ? &net->engines[trackedSlot]
                        : NULL;
         }
     }
@@ -182,41 +183,43 @@ namespace extra {
     void pplusTechAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<PPlusTechNet>(1);
-        if (s_net != NULL)
+        PPlusTechNet* const net = allocNetArray<PPlusTechNet>(1);
+        s_net = net;
+        if (net != NULL)
         {
-            clearAllTransient(false);
+            clearAllTransient(net, false);
 #if TM_TEST_TELEMETRY
-            TM_LOG("pplus_tech: debug block at %08x\n", &s_net->debug);
+            TM_LOG("pplus_tech: debug block at %08x\n", &net->debug);
 #endif
         }
     }
 
     void pplusTechDetach()
     {
-        clearAllTransient(false);
+        clearAllTransient(s_net, false);
         freeNetPtr(s_net);
     }
 
     void pplusTechReset()
     {
-        clearAllTransient(true);
+        clearAllTransient(s_net, true);
     }
 
     void pplusTechFrame()
     {
+        PPlusTechNet* const net = s_net;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (s_net == NULL || snap == NULL)
+        if (net == NULL || snap == NULL)
         {
             return;
         }
         const s32 f = snap->frame;
         if (snap->rewound)
         {
-            clearAllTransient(true);
+            clearAllTransient(net, true);
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
 #endif
 
         bool slotChanged[game::kMaxTracked];
@@ -224,7 +227,7 @@ namespace extra {
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             slotChanged[i] = false;
-            SlotEngine& e = s_net->engines[i];
+            SlotEngine& e = net->engines[i];
             const ExtraSlotSnap& ss = snap->slots[i];
             if (!ss.valid || !ss.hasBody)
             {
@@ -232,7 +235,7 @@ namespace extra {
                 {
                     if (!e.partner)
                     {
-                        clearDebugSlot(e.playerNo);
+                        clearDebugSlot(*net, e.playerNo);
                     }
                     resetSlotEngine(e);
                     slotChanged[i] = true;
@@ -246,7 +249,7 @@ namespace extra {
             {
                 if (e.active && !e.partner)
                 {
-                    clearDebugSlot(e.playerNo);
+                    clearDebugSlot(*net, e.playerNo);
                 }
                 resetSlotEngine(e);
                 e.active = true;
@@ -254,7 +257,7 @@ namespace extra {
                 e.playerNo = t.playerNo;
                 if (!t.partner)
                 {
-                    clearDebugSlot(t.playerNo);
+                    clearDebugSlot(*net, t.playerNo);
                 }
                 slotChanged[i] = true;
                 anySlotChanged = true;
@@ -265,7 +268,7 @@ namespace extra {
         {
             for (int k = 0; k < game::kMaxTracked; k++)
             {
-                SlotEngine& e = s_net->engines[k];
+                SlotEngine& e = net->engines[k];
                 if (!e.active)
                 {
                     continue;
@@ -293,7 +296,7 @@ namespace extra {
             {
                 continue;
             }
-            SlotEngine& e = s_net->engines[i];
+            SlotEngine& e = net->engines[i];
             const game::Tracked& t = *ss.tracked;
             const game::Body& body = ss.body;
             const soModuleEnumeration* m = ss.modules;
@@ -311,7 +314,7 @@ namespace extra {
             const float landingFrame = readLandingFrame(t.fighter);
 
             // 1. RAR
-            RarFrameInput& rarIn = s_net->scratch.rar;
+            RarFrameInput& rarIn = net->scratch.rar;
             memset(&rarIn, 0, sizeof(rarIn));
             rarIn.frame = f;
             rarIn.status = t.cur.status;
@@ -363,7 +366,7 @@ namespace extra {
             }
 
             // 2. DACUS & Gatling
-            DacusFrameInput& dacusIn = s_net->scratch.dacus;
+            DacusFrameInput& dacusIn = net->scratch.dacus;
             memset(&dacusIn, 0, sizeof(dacusIn));
             dacusIn.frame = f;
             dacusIn.status = t.cur.status;
@@ -390,7 +393,7 @@ namespace extra {
             }
 
             // 3. B-Reverse & Wavebounce
-            BReverseFrameInput& brevIn = s_net->scratch.brev;
+            BReverseFrameInput& brevIn = net->scratch.brev;
             memset(&brevIn, 0, sizeof(brevIn));
             brevIn.frame = f;
             brevIn.status = t.cur.status;
@@ -454,7 +457,7 @@ namespace extra {
             }
 
             // 4. Floorhug / ASDI-Down & Crouch-Cancel
-            FloorhugFrameInput& fhIn = s_net->scratch.fh;
+            FloorhugFrameInput& fhIn = net->scratch.fh;
             memset(&fhIn, 0, sizeof(fhIn));
             fhIn.frame = f;
             fhIn.status = t.cur.status;
@@ -502,7 +505,7 @@ namespace extra {
 
             if (!t.partner)
             {
-                mirrorToDebugSlot(t.playerNo, e);
+                mirrorToDebugSlot(*net, t.playerNo, e);
             }
         }
     }

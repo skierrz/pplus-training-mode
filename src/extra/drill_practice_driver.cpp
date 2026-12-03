@@ -392,21 +392,22 @@ namespace extra {
     void drillPracticeAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<PracticeNet>(1);
-        if (s_net == NULL)
+        PracticeNet* const net = allocNetArray<PracticeNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
-        memset(s_net, 0, sizeof(*s_net));
-        practiceConfigDefaults(s_net->cfg);
+        memset(net, 0, sizeof(*net));
+        practiceConfigDefaults(net->cfg);
 #if TM_TEST_TELEMETRY
-        s_net->debug.magic = kPracticeDebugMagic;
-        s_net->debug.version = kPracticeDebugVersion;
+        net->debug.magic = kPracticeDebugMagic;
+        net->debug.version = kPracticeDebugVersion;
 #endif
         resetSubsystems(false);
-        syncPracticeMenuFromCfg(*s_net, true);
+        syncPracticeMenuFromCfg(*net, true);
 #if TM_TEST_TELEMETRY
-        TM_LOG("drill_practice: debug block at %08x\n", &s_net->debug);
+        TM_LOG("drill_practice: debug block at %08x\n", &net->debug);
 #endif
     }
 
@@ -459,52 +460,54 @@ namespace extra {
 
     void drillPracticeSetActiveDrill(u8 drillId)
     {
-        if (s_net == NULL)
+        PracticeNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         u8 clean = clampPracticeDrillId(drillId);
-        if (clean != s_net->activeDrill)
+        if (clean != net->activeDrill)
         {
-            s_net->activeDrill = clean;
+            net->activeDrill = clean;
 #if TM_TEST_TELEMETRY
-            s_net->debug.activeDrill = clean;
+            net->debug.activeDrill = clean;
 #endif
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             resetSubsystems(clean == kPracticeDrillNone);
         }
-        if (shouldSoloCpuStandby(s_net->activeDrill, s_net->cfg, s_net->externalStandby != 0u))
+        if (shouldSoloCpuStandby(net->activeDrill, net->cfg, net->externalStandby != 0u))
         {
-            s_net->flags |= kFlagStandby;
+            net->flags |= kFlagStandby;
         }
         else
         {
-            s_net->flags &= ~kFlagStandby;
+            net->flags &= ~kFlagStandby;
         }
-        syncPracticeMenuFromCfg(*s_net, true);
+        syncPracticeMenuFromCfg(*net, true);
     }
 
     void drillPracticeApplyMenu()
     {
-        if (s_net == NULL)
+        PracticeNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        u8 prevPsMode = s_net->cfg.psAttackMode;
+        u8 prevPsMode = net->cfg.psAttackMode;
         const ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
-        memcpy(&s_net->cfg.psAttackMode, &pm->psAttackMode, 9);
-        s_net->cfg.psMovement = ui::menuScratch()[ui::kPsMoveScratchOffset];
-        sanitizePracticeConfig(s_net->cfg);
-        if (s_net->cfg.psAttackMode != prevPsMode)
+        memcpy(&net->cfg.psAttackMode, &pm->psAttackMode, 9);
+        net->cfg.psMovement = ui::menuScratch()[ui::kPsMoveScratchOffset];
+        sanitizePracticeConfig(net->cfg);
+        if (net->cfg.psAttackMode != prevPsMode)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                psCpuStateReset(s_net->sub.psCpu[i]);
+                psCpuStateReset(net->sub.psCpu[i]);
             }
         }
         // Preserve pm->activeDrill so Reset Drill Settings during external-standby
         // modes (e.g. Break the Targets! = 17) never clobbers Exit Drill / menu tab.
-        syncPracticeMenuFromCfg(*s_net, false);
+        syncPracticeMenuFromCfg(*net, false);
     }
 
     PracticeConfig& drillPracticeConfig()

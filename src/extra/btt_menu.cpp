@@ -169,7 +169,8 @@ namespace extra {
             "Shield Pressure / OoS\0"    // 45
             "Grab / DI\0"                // 46
             "Grab Defense / Throw DI\0"  // 47
-            "Reset Mode Settings";       // 48
+            "Reset Mode Settings\0"      // 48
+            "Preferences";               // 49
 
         const char* curDesc(int idx)
         {
@@ -763,11 +764,11 @@ namespace extra {
         static u8 s_visCount = 0;
         static u8 s_prefCount = 0;
 
-        static ui::Page s_mainPage = {"", s_mainOpts, 0, {0, 0, 0}};
-        static ui::Page s_visualPage = {"Visuals", s_visOpts, 0, {0, 0, 0}};
-        static ui::Page s_prefPage = {"Preferences", s_prefOpts, 0, {0, 0, 0}};
-        static ui::Page s_scenePage = {"Scene Visibility", s_sceneOpts, kCurMaxScene, {0, 0, 0}};
-        static ui::Page s_subPage = {"", s_subOpts, 0, {0, 0, 0}};
+        static ui::Page s_mainPage;
+        static ui::Page s_visualPage;
+        static ui::Page s_prefPage;
+        static ui::Page s_scenePage;
+        static ui::Page s_subPage;
 
         static const u8 kCategoryPages[kCurCatCount] = {
             kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
@@ -1197,6 +1198,7 @@ namespace extra {
                 s_mainOpts[i] = o;
             }
             s_mainPage.title = curStr(d.titleStrIdx);
+            s_mainPage.options = s_mainOpts;
             s_mainPage.count = static_cast<u8>(mCnt);
 
             // 2. Optional overflow Subpage (Combo Lab, Techchase, Edgeguard)
@@ -1206,6 +1208,7 @@ namespace extra {
                 s_subOpts[i] = resolveRowRef(base, kRowPool[d.subStart + i], d);
             }
             s_subPage.title = curStr(d.subTitleStrIdx);
+            s_subPage.options = s_subOpts;
             s_subPage.count = static_cast<u8>(sCnt);
 
             // 3. Tab 1 Visuals page
@@ -1243,6 +1246,8 @@ namespace extra {
                 }
                 s_visOpts[i] = o;
             }
+            s_visualPage.title = curStr(27);
+            s_visualPage.options = s_visOpts;
             s_visualPage.count = s_visCount;
 
             // 4. Visuals > Scene Visibility subpage
@@ -1252,6 +1257,9 @@ namespace extra {
                 o.onChange = syncDisplayPresetScratch;
                 s_sceneOpts[i] = o;
             }
+            s_scenePage.title = buildSynthOption(kSynthSceneMenu, d).name;
+            s_scenePage.options = s_sceneOpts;
+            s_scenePage.count = kCurMaxScene;
 
             // 5. Tab 3 Prefs page (dynamically composed from descriptor flags)
             int pCnt = 0;
@@ -1331,6 +1339,8 @@ namespace extra {
             pCnt++;
 
             s_prefCount = static_cast<u8>(pCnt);
+            s_prefPage.title = curStr(49);
+            s_prefPage.options = s_prefOpts;
             s_prefPage.count = s_prefCount;
         }
 
