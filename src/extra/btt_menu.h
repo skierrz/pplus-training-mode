@@ -6,20 +6,30 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/suggested_osds.h"
 
-// Curated 5-category Break the Targets! (BTT) pause menu hosted in extra so
+// Curated 4-category Break the Targets! (BTT) pause menu hosted in extra so
 // match stays lean and zero Home Lab / gen_page_strings ABI bytes change.
 // Zero Brawl headers so host tests compile and exercise the exact production
-// menu tables, visibility filters, descriptions, and callbacks.
+// menu tables, visibility filters, display presets, descriptions, and callbacks.
 namespace tm {
 namespace extra {
     enum BttPageId {
         kBttPageMain = ui::pages::P_COUNT,
         kBttPageVisuals = ui::pages::P_COUNT + 1,
         kBttPagePrefs = ui::pages::P_COUNT + 2,
-        kBttPageCount = ui::pages::P_COUNT + 3
+        kBttPageScene = ui::pages::P_COUNT + 3,
+        kBttPageCount = ui::pages::P_COUNT + 4
     };
 
     TM_STATIC_ASSERT(kBttPageCount <= ui::kMaxPages, tm_btt_pages_fit_menu_state);
+
+    // 1-click visual inspection presets on BTT Visuals.
+    enum BttDisplayPreset {
+        kBttDispDefault = 0,
+        kBttDispHitboxes = 1,
+        kBttDispEnvironment = 2,
+        kBttDispCustom = 3,
+        kBttDispPresetCount = 4
+    };
 
     // 12 solo movement & tech OSDs permitted in Break the Targets!
     // (All 8 opponent-dependent OSDs stay hidden and masked from firing without
@@ -40,7 +50,7 @@ namespace extra {
         void (*onResetSettings)();            // scoped BTT reset (keeps Home Lab & PBs)
     };
 
-    // Installs the 5-category BTT menu layout, extra page slots, and MenuScope.
+    // Installs the 4-category BTT menu layout, extra page slots, and MenuScope.
     // Returns true if transitioned from uninstalled -> installed.
     bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode);
 
@@ -48,8 +58,11 @@ namespace extra {
     // if BTT currently owns it. Returns true if uninstalled.
     bool bttMenuUninstall();
 
-    // Keeps BTT's Mode and Camera scratch rows synced with runtime state.
+    // Keeps BTT's Mode, Camera, and Display Preset scratch rows synced.
     void bttMenuSyncState(u8 rushMode, u8 camMode);
+
+    // Pure preset matcher for live Settings (solo P1 bit-safe).
+    u8 bttMatchDisplayPreset(const main::Settings& s);
 
     bool bttMenuInstalled();
     const ui::MenuScope& bttMenuScope();

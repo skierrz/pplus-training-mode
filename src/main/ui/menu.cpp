@@ -1024,6 +1024,7 @@ namespace ui {
             else if (targetPg >= pages::P_COUNT)
             {
                 lab::frameAdvanceChanged();
+                main::extraStageOptionsChanged();
             }
             else if (act == 7 || act == 8)
             {

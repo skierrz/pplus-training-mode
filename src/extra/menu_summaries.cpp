@@ -2,9 +2,11 @@
 
 #include <cstdio>
 
+#include "extra/btt_menu.h"
 #include "extra/olimar_pikmin_logic.h"
 #include "main/cpu/actions.h"
 #include "main/cpu/view.h"
+#include "main/display/display.h"
 #include "main/game/fighters.h"
 #include "main/record/record.h"
 #include "main/settings.h"
@@ -417,6 +419,22 @@ namespace extra {
                 lit = "Default";
             }
             break;
+        }
+
+        case kBttPageScene:
+        {
+            int hid = 0;
+            if ((s.display.models & display::kWhoHuman) == 0) hid++;
+            if (s.display.stageModel == 0) hid++;
+            if (s.display.effects == 0) hid++;
+            if (s.display.hud == 0) hid++;
+            if (hid <= 0)
+            {
+                lit = "Default";
+                break;
+            }
+            snprintf(buf, cap, "%d Hidden", hid);
+            return buf;
         }
 
         default:
