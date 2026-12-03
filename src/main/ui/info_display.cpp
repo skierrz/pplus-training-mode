@@ -410,154 +410,7 @@ namespace ui {
         int fmtIdx = 0;
         float x = 0.0f;
         float y = 0.0f;
-        if (value == kInfoVelocitySelf || value == kInfoVelocityKb)
-        {
-            soKineticModule* k = m->m_kineticModule;
-            if (!game::isRam(k))
-            {
-                return false;
-            }
-            Vec2f v = k->getSumSpeed(soKineticEnergy::AttributeFlag(value - kInfoVelocitySelf + 1));
-            fmtIdx = 1;
-            x = v.m_x;
-            y = v.m_y;
-        }
-        else if (value == kInfoEngineLStick)
-        {
-            game::Body b;
-            if (!game::readBody(ref.fighter, b))
-            {
-                return false;
-            }
-            fmtIdx = 2;
-            x = b.stickX;
-            y = b.stickY;
-        }
-        else if (value == kInfoSystemLStick || value == kInfoSystemCStick || value == kInfoSystemTrigger)
-        {
-            if (pad == NULL)
-            {
-                return false;
-            }
-            fmtIdx = 2;
-            if (value == kInfoSystemLStick)
-            {
-                // Raw pad scaled by P+'s directional-input rule (shared/game/stick.h).
-                game::mainStick(static_cast<s8>(pad->m_stickX), static_cast<s8>(pad->m_stickY), &x, &y);
-            }
-            else
-            {
-                game::cStick(static_cast<s8>(pad->m_subStickX), static_cast<s8>(pad->m_subStickY), &x, &y);
-            }
-            if (value == kInfoSystemTrigger)
-            {
-                fmtIdx = 1;
-                x = i2f(static_cast<u8>(pad->m_lTriggerAnalog)) * (1.0f / 255.0f);
-                y = i2f(static_cast<u8>(pad->m_rTriggerAnalog)) * (1.0f / 255.0f);
-            }
-        }
-        else if (value == kInfoEngineTrigger)
-        {
-            soController* c = game::isRam(m->m_controllerModule) ? m->m_controllerModule->getController() : NULL;
-            if (!game::isRam(c))
-            {
-                return false;
-            }
-            fmtIdx = 3;
-            x = c->getLr();
-            // P+ stores remap-aware analog shield values in LA-Float[36..37]
-            // (0x11000024/25) rather than soController::m_lr (ButtonPresses.asm).
-            if (game::isRam(m->m_workManageModule))
-            {
-                float laL = m->m_workManageModule->getFloat(0x11000024);
-                float laR = m->m_workManageModule->getFloat(0x11000025);
-                if (laL > x)
-                {
-                    x = laL;
-                }
-                if (laR > x)
-                {
-                    x = laR;
-                }
-            }
-        }
-        else if (value == kInfoLedgegrabTimer)
-        {
-            x = i2f(game::instanceInt(m, kLedgeInt));
-        }
-        else if (value == kInfoIntangibility)
-        {
-            game::Body b;
-            if (!game::readBody(ref.fighter, b))
-            {
-                return false;
-            }
-            x = i2f(b.xluFrames > b.invFrames ? b.xluFrames : b.invFrames);
-            if (side == main::kSideCpu && settings().cpu.options.intangible && x > 0.0f)
-            {
-                fmtIdx = 4;
-            }
-            else if (x <= 0.0f && b.intangible)
-            {
-                fmtIdx = 5;
-            }
-        }
-        else if (value == kInfoShieldHealth)
-        {
-            cpu::shieldHealth(ref.fighter, x);
-            fmtIdx = 6;
-        }
-        else if (value == kInfoGripStrength)
-        {
-            x = grip(ref, st);
-        }
-        else if (value == kInfoEcbLock)
-        {
-            const void* info = game::extraInfo(m);
-            if (info != NULL)
-            {
-                s32 air = static_cast<s32>(game::wordAt(info, kAirFrames));
-                s32 drop = static_cast<s32>(game::wordAt(info, kDropLock));
-                s32 left = air >= 1 && air <= 9 ? 10 - air : 0;
-                x = i2f(drop > left ? drop : left);
-            }
-        }
-        else if (value == kInfoEcbBottom)
-        {
-            // ECB bottom offset above the fighter's root position.
-            soGroundModule* g = m->m_groundModule;
-            if (!game::isRam(g))
-            {
-                return false;
-            }
-            fmtIdx = 6;
-            x = g->getDownPos(0).m_y - st.y;
-        }
-        else if (value == kInfoJumps)
-        {
-            // The accesser is in RAM: fighterModules checked it.
-            fmtIdx = 7;
-            x = i2f(game::instanceInt(m, kJumpsInt));
-            y = i2f(constInt(acc, kJumpMax));
-        }
-        else if (value == kInfoWalljumps)
-        {
-            // Brawl's wall jump count (LA int 3), read by the wall jump at
-            // 0x8086e4a4 with parameter 3224; landing clears it (Mario, FD).
-            x = i2f(game::instanceInt(m, kWallJumpsInt));
-        }
-        else if (value == kInfoCanWalljump)
-        {
-            // P+ ftInfo +0x24 via getConstantInt(23189); LA-Basic[4] counts
-            // down from IC-Basic[23069] (20f) after a walljump.
-            bool air = game::isRam(m->m_situationModule) && m->m_situationModule->getKind() == Situation_Air;
-            int can = constInt(acc, kParamCanWalljump);
-            int count = game::instanceInt(m, kWallJumpCountLa);
-            int cd = game::instanceInt(m, kWallJumpCooldownLa);
-            formatCanWalljump(can, air, count, cd, buf, size);
-            return true;
-        }
-        else if (value == kInfoWallCling)
+        if (value == kInfoWallCling)
         {
             // P+ ftInfo +0x28 via getConstantInt(23190); Knuckles (0x2D) uses
             // custom WallClimb* actions; LA-Basic[11..12] track 1 cling/airtime.
@@ -568,6 +421,170 @@ namespace ui {
             int noAttach = game::instanceInt(m, kWallClingNoAttachLa);
             formatWallCling(can, kind, air, count, noAttach, buf, size);
             return true;
+        }
+        if (value < kInfoLedgegrabTimer)
+        {
+            if (value == kInfoVelocitySelf || value == kInfoVelocityKb)
+            {
+                soKineticModule* k = m->m_kineticModule;
+                if (!game::isRam(k))
+                {
+                    return false;
+                }
+                Vec2f v = k->getSumSpeed(soKineticEnergy::AttributeFlag(value - kInfoVelocitySelf + 1));
+                fmtIdx = 1;
+                x = v.m_x;
+                y = v.m_y;
+            }
+            else if (value == kInfoEngineLStick)
+            {
+                game::Body b;
+                if (!game::readBody(ref.fighter, b))
+                {
+                    return false;
+                }
+                fmtIdx = 2;
+                x = b.stickX;
+                y = b.stickY;
+            }
+            else if (value == kInfoSystemLStick || value == kInfoSystemCStick || value == kInfoSystemTrigger)
+            {
+                if (pad == NULL)
+                {
+                    return false;
+                }
+                fmtIdx = 2;
+                if (value == kInfoSystemLStick)
+                {
+                    // Raw pad scaled by P+'s directional-input rule (shared/game/stick.h).
+                    game::mainStick(static_cast<s8>(pad->m_stickX), static_cast<s8>(pad->m_stickY), &x, &y);
+                }
+                else
+                {
+                    game::cStick(static_cast<s8>(pad->m_subStickX), static_cast<s8>(pad->m_subStickY), &x, &y);
+                }
+                if (value == kInfoSystemTrigger)
+                {
+                    fmtIdx = 1;
+                    x = i2f(static_cast<u8>(pad->m_lTriggerAnalog)) * (1.0f / 255.0f);
+                    y = i2f(static_cast<u8>(pad->m_rTriggerAnalog)) * (1.0f / 255.0f);
+                }
+            }
+            else if (value == kInfoEngineTrigger)
+            {
+                soController* c = game::isRam(m->m_controllerModule) ? m->m_controllerModule->getController() : NULL;
+                if (!game::isRam(c))
+                {
+                    return false;
+                }
+                fmtIdx = 3;
+                x = c->getLr();
+                // P+ stores remap-aware analog shield values in LA-Float[36..37]
+                // (0x11000024/25) rather than soController::m_lr (ButtonPresses.asm).
+                if (game::isRam(m->m_workManageModule))
+                {
+                    float laL = m->m_workManageModule->getFloat(0x11000024);
+                    float laR = m->m_workManageModule->getFloat(0x11000025);
+                    if (laL > x)
+                    {
+                        x = laL;
+                    }
+                    if (laR > x)
+                    {
+                        x = laR;
+                    }
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else if (value < kInfoGripStrength)
+        {
+            if (value == kInfoLedgegrabTimer)
+            {
+                x = i2f(game::instanceInt(m, kLedgeInt));
+            }
+            else if (value == kInfoIntangibility)
+            {
+                game::Body b;
+                if (!game::readBody(ref.fighter, b))
+                {
+                    return false;
+                }
+                x = i2f(b.xluFrames > b.invFrames ? b.xluFrames : b.invFrames);
+                if (side == main::kSideCpu && settings().cpu.options.intangible && x > 0.0f)
+                {
+                    fmtIdx = 4;
+                }
+                else if (x <= 0.0f && b.intangible)
+                {
+                    fmtIdx = 5;
+                }
+            }
+            else if (value == kInfoShieldHealth)
+            {
+                cpu::shieldHealth(ref.fighter, x);
+                fmtIdx = 6;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else if (value <= kInfoCanWalljump)
+        {
+            if (value == kInfoGripStrength)
+            {
+                x = grip(ref, st);
+            }
+            else if (value == kInfoEcbLock)
+            {
+                const void* info = game::extraInfo(m);
+                if (info != NULL)
+                {
+                    s32 air = static_cast<s32>(game::wordAt(info, kAirFrames));
+                    s32 drop = static_cast<s32>(game::wordAt(info, kDropLock));
+                    s32 left = air >= 1 && air <= 9 ? 10 - air : 0;
+                    x = i2f(drop > left ? drop : left);
+                }
+            }
+            else if (value == kInfoEcbBottom)
+            {
+                // ECB bottom offset above the fighter's root position.
+                soGroundModule* g = m->m_groundModule;
+                if (!game::isRam(g))
+                {
+                    return false;
+                }
+                fmtIdx = 6;
+                x = g->getDownPos(0).m_y - st.y;
+            }
+            else if (value == kInfoJumps)
+            {
+                // The accesser is in RAM: fighterModules checked it.
+                fmtIdx = 7;
+                x = i2f(game::instanceInt(m, kJumpsInt));
+                y = i2f(constInt(acc, kJumpMax));
+            }
+            else if (value == kInfoWalljumps)
+            {
+                // Brawl's wall jump count (LA int 3), read by the wall jump at
+                // 0x8086e4a4 with parameter 3224; landing clears it (Mario, FD).
+                x = i2f(game::instanceInt(m, kWallJumpsInt));
+            }
+            else
+            {
+                // kInfoCanWalljump: P+ ftInfo +0x24 via getConstantInt(23189); LA-Basic[4]
+                // counts down from IC-Basic[23069] (20f) after a walljump.
+                bool air = game::isRam(m->m_situationModule) && m->m_situationModule->getKind() == Situation_Air;
+                int can = constInt(acc, kParamCanWalljump);
+                int count = game::instanceInt(m, kWallJumpCountLa);
+                int cd = game::instanceInt(m, kWallJumpCooldownLa);
+                formatCanWalljump(can, air, count, cd, buf, size);
+                return true;
+            }
         }
         else if (value == kInfoBlastzoneLeftRight || value == kInfoBlastzoneUpDown)
         {
@@ -617,70 +634,12 @@ namespace ui {
         return true;
     }
 
-    // Formats one info row; returns false for unbuilt values (drawn muted).
-    static bool rowText(int value, const game::FighterState& st, const game::FighterRef& ref,
-                        const game::Tracked* t, int side, char* buf, u32 size)
+    static bool extraDirectRowText(int value, const game::FighterState& st, const game::FighterRef& ref,
+                                   char* buf, u32 size)
     {
-        buf[0] = '\0';
-        if (value == kInfoPosition)
-        {
-            snprintf(buf, size, infoFmt(10), st.x, st.y);
-            return true;
-        }
-        if (value == kInfoVelocityTotal)
-        {
-            // Position change over the last frame (self + knockback).
-            snprintf(buf, size, infoFmt(11), st.vx, st.vy);
-            return true;
-        }
         if (value == kInfoDamage)
         {
             snprintf(buf, size, infoFmt(12), st.damage);
-            return true;
-        }
-        if (value == kInfoHitstun)
-        {
-            snprintf(buf, size, infoFmt(13), st.hitstun);
-            return true;
-        }
-        if (value == kInfoShieldStun)
-        {
-            snprintf(buf, size, infoFmt(14), st.shieldStun, s_clock[side].stunTotal);
-            return true;
-        }
-        if (value == kInfoLineInfo)
-        {
-            int l[4];
-            if (touchedLines(ref.fighter, l))
-            {
-                snprintf(buf, size, infoFmt(15), l[0], l[1], l[2], l[3]);
-            }
-            return true;
-        }
-        if (value == kInfoActIn)
-        {
-            // Read ahead from the move's scripts by the frame data service; blank
-            // when the scripts do not settle it.
-            int how = main::kActNone;
-#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
-            int n = extra::framesUntilActionable(ref.fighter, &how);
-#else
-            int n = main::extraActIn(ref.fighter, &how);
-#endif
-            snprintf(buf, size, infoFmt(n >= 0 ? 16 : 17), n);
-            return true;
-        }
-        if (value == kInfoStateName)
-        {
-            const char* name = game::statusName(st.status);
-            if (name != NULL)
-            {
-                snprintf(buf, size, infoFmt(18), name);
-            }
-            else
-            {
-                snprintf(buf, size, infoFmt(19), st.status);
-            }
             return true;
         }
         if (value == kInfoSubaction)
@@ -700,19 +659,33 @@ namespace ui {
             }
             return true;
         }
-        if (gameText(value, st, ref, side, buf, size))
+        if (value == kInfoActIn)
         {
+            // Read ahead from the move's scripts by the frame data service; blank
+            // when the scripts do not settle it.
+            int how = main::kActNone;
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+            int n = extra::framesUntilActionable(ref.fighter, &how);
+#else
+            int n = main::extraActIn(ref.fighter, &how);
+#endif
+            snprintf(buf, size, infoFmt(n >= 0 ? 16 : 17), n);
             return true;
         }
-        if (!infoValueAvailable(value))
+        if (value == kInfoLineInfo)
         {
-            snprintf(buf, size, infoFmt(23), panelLabel(value));
-            return false;
-        }
-        if (t == NULL || t->cur.frame == game::kNoFrame)
-        {
+            int l[4];
+            if (touchedLines(ref.fighter, l))
+            {
+                snprintf(buf, size, infoFmt(15), l[0], l[1], l[2], l[3]);
+            }
             return true;
         }
+        return false;
+    }
+
+    static void trackedRowText(int value, const game::FighterRef& ref, const game::Tracked* t, char* buf, u32 size)
+    {
         const game::FighterFrame& f = t->cur;
         if (value == kInfoStateFrame)
         {
@@ -763,6 +736,65 @@ namespace ui {
                          infoFmt(t->lastReceived.shield ? 34 : 35), f.frame - t->lastReceived.frame);
             }
         }
+    }
+
+    // Formats one info row; returns false for unbuilt values (drawn muted).
+    static bool rowText(int value, const game::FighterState& st, const game::FighterRef& ref,
+                        const game::Tracked* t, int side, char* buf, u32 size)
+    {
+        buf[0] = '\0';
+        if (value == kInfoPosition)
+        {
+            snprintf(buf, size, infoFmt(10), st.x, st.y);
+            return true;
+        }
+        if (value == kInfoStateName)
+        {
+            const char* name = game::statusName(st.status);
+            if (name != NULL)
+            {
+                snprintf(buf, size, infoFmt(18), name);
+            }
+            else
+            {
+                snprintf(buf, size, infoFmt(19), st.status);
+            }
+            return true;
+        }
+        if (value == kInfoVelocityTotal)
+        {
+            // Position change over the last frame (self + knockback).
+            snprintf(buf, size, infoFmt(11), st.vx, st.vy);
+            return true;
+        }
+        if (value == kInfoHitstun)
+        {
+            snprintf(buf, size, infoFmt(13), st.hitstun);
+            return true;
+        }
+        if (value == kInfoShieldStun)
+        {
+            snprintf(buf, size, infoFmt(14), st.shieldStun, s_clock[side].stunTotal);
+            return true;
+        }
+        if (value >= kInfoLineInfo && extraDirectRowText(value, st, ref, buf, size))
+        {
+            return true;
+        }
+        if (gameText(value, st, ref, side, buf, size))
+        {
+            return true;
+        }
+        if (!infoValueAvailable(value))
+        {
+            snprintf(buf, size, infoFmt(23), panelLabel(value));
+            return false;
+        }
+        if (t == NULL || t->cur.frame == game::kNoFrame)
+        {
+            return true;
+        }
+        trackedRowText(value, ref, t, buf, size);
         return true;
     }
 #ifdef __MWERKS__

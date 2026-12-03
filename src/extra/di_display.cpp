@@ -356,15 +356,17 @@ namespace extra {
                 {
                     out.cstickMode = (controllerType == kPadGcc || controllerType == kPadClassic) ? kCStickSmash
                                                                                                    : kCStickNone;
-                    if (s_net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
+                    DiNet* const net = s_net;
+                    if (net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
                     {
-                        CStickTrack& ct = s_net->cstick[ref.playerNo];
+                        CStickTrack& ct = net->cstick[ref.playerNo];
                         out.cstickWasActive = ct.valid && cstickActiveRaw(ct.prevCx, ct.prevCy);
                     }
                 }
-                if (s_net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
+                DiNet* const net = s_net;
+                if (net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
                 {
-                    CStickTrack& ct = s_net->cstick[ref.playerNo];
+                    CStickTrack& ct = net->cstick[ref.playerNo];
                     if (ct.entryId != ref.entryId || !ct.valid || ct.lastHitlag != hitlag)
                     {
                         ct.entryId = ref.entryId;
@@ -598,6 +600,8 @@ namespace extra {
             d.y = y;
             return;
         }
+        const DiEnv& env = s_net->env;
+        const float lift = s_net->body.lift;
         for (float done = 0.0f; done < len && d.pieces < kMaxDashPieces;)
         {
             bool on = d.phase < kDashOn;
@@ -612,8 +616,6 @@ namespace extra {
                     float b = (done + part) / len;
                     float ex = d.x + dx * b;
                     float ey = d.y + dy * b;
-                    const DiEnv& env = s_net->env;
-                    float lift = s_net->body.lift;
                     bool out = ex < env.left || ex > env.right || ey > env.top || ey < env.bottom;
                     gfx::Rgba c = out ? kRed : d.colour;
                     gfx::vertex(d.x + dx * a, d.y + dy * a + lift, c);
@@ -935,6 +937,7 @@ namespace extra {
 
     static void fighter(const game::FighterRef& ref, Fighter* f, bool partner, Trail* t)
     {
+        DiNet* const net = s_net;
         const soModuleEnumeration* m = game::fighterModules(f);
         if (m == NULL || !game::isRam(m->m_postureModule) || !game::isRam(m->m_stopModule)
             || !game::isRam(m->m_groundModule) || !game::isRam(m->m_situationModule))
@@ -962,9 +965,9 @@ namespace extra {
                 t->n++;
             }
         }
-        if (s_net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
+        if (net != NULL && !partner && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
         {
-            CStickTrack& ct = s_net->cstick[ref.playerNo];
+            CStickTrack& ct = net->cstick[ref.playerNo];
             if (ct.entryId != ref.entryId || hitlag <= 0)
             {
                 ct.entryId = ref.entryId;
@@ -987,8 +990,8 @@ namespace extra {
         {
             return;
         }
-        DiBody& body = s_net->body;
-        const DiEnv& env = s_net->env;
+        DiBody& body = net->body;
+        const DiEnv& env = net->env;
         body.frames = hitstun < kMaxFrames ? hitstun : kMaxFrames;
         body.x = s.x;
         body.y = s.y;
@@ -1097,7 +1100,8 @@ namespace extra {
 
     void diDraw(const game::MatchState& m)
     {
-        if (s_net == NULL || !m.running || !readEnv())
+        DiNet* const net = s_net;
+        if (net == NULL || !m.running || !readEnv())
         {
             return;
         }
@@ -1111,7 +1115,7 @@ namespace extra {
                 continue;
             }
             int p = refs[i].playerNo;
-            Trail* tr = (p >= 0 && p < game::kMaxFighters) ? &s_net->trails[p] : NULL;
+            Trail* tr = (p >= 0 && p < game::kMaxFighters) ? &net->trails[p] : NULL;
             fighter(refs[i], refs[i].fighter, false, tr);
             if (refs[i].partner != NULL)
             {
@@ -1368,31 +1372,33 @@ namespace extra {
 
     void diReset()
     {
-        if (s_net == NULL)
+        DiNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            s_net->trails[i].n = 0;
-            s_net->cstick[i].entryId = -1;
-            s_net->cstick[i].lastHitlag = 0;
-            s_net->cstick[i].prevCx = 0;
-            s_net->cstick[i].prevCy = 0;
-            s_net->cstick[i].valid = false;
+            net->trails[i].n = 0;
+            net->cstick[i].entryId = -1;
+            net->cstick[i].lastHitlag = 0;
+            net->cstick[i].prevCx = 0;
+            net->cstick[i].prevCy = 0;
+            net->cstick[i].valid = false;
         }
     }
 
     void diAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<DiNet>(1);
+        DiNet* const net = allocNetArray<DiNet>(1);
+        s_net = net;
         diReset();
 #if TM_TEST_TELEMETRY
-        if (s_net != NULL)
+        if (net != NULL)
         {
-            memset(&s_net->pickerDebug, 0, sizeof(s_net->pickerDebug));
-            s_net->pickerDebug.magic = 0x544D4450u; // "TMDP"
+            memset(&net->pickerDebug, 0, sizeof(net->pickerDebug));
+            net->pickerDebug.magic = 0x544D4450u; // "TMDP"
         }
         g_diTrace = 0;
 #endif
@@ -1404,13 +1410,13 @@ namespace extra {
             s_rays = s_rays && (kRayWords[i] == 0 || code[i] == kRayWords[i]);
         }
 #if TM_TEST_TELEMETRY
-        if (s_net != NULL)
+        if (net != NULL)
         {
-            TM_LOG("di: trace byte at %08x; picker block at %08x; stage rays %s\n", &g_diTrace, &s_net->pickerDebug,
+            TM_LOG("di: trace byte at %08x; picker block at %08x; stage rays %s\n", &g_diTrace, &net->pickerDebug,
                    s_rays ? "ok" : "not as expected: off");
         }
 #else
-        if (s_net != NULL)
+        if (net != NULL)
         {
             TM_LOG("di: stage rays %s\n", s_rays ? "ok" : "not as expected: off");
         }

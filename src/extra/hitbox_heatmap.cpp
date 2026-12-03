@@ -142,16 +142,17 @@ namespace extra {
                     collIdentityMatrix34(e.scaleMatrix);
                 }
 
-                if (s_net != NULL)
+                HeatmapNet* const net = s_net;
+                if (net != NULL)
                 {
-                    s_net->ring.push(e);
+                    net->ring.push(e);
                     if (updateBounds && playerSlot < kHeatmapMaxFighters)
                     {
-                        HitboxBounds* b = netBounds(*s_net);
-                        if (s_net->boundsOverwrite[playerSlot])
+                        HitboxBounds* b = netBounds(*net);
+                        if (net->boundsOverwrite[playerSlot])
                         {
                             boundsReset(b[playerSlot]);
-                            s_net->boundsOverwrite[playerSlot] = false;
+                            net->boundsOverwrite[playerSlot] = false;
                         }
                         boundsAccumulateCapsule(b[playerSlot], originX, originY, e.pos1, e.pos2,
                                                 effectiveR);
@@ -193,49 +194,51 @@ namespace extra {
 
     void heatmapReset()
     {
-        if (s_net == NULL)
+        HeatmapNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        s_net->ring.clear();
-        HitboxBounds* b = netBounds(*s_net);
+        net->ring.clear();
+        HitboxBounds* b = netBounds(*net);
         for (int p = 0; p < kHeatmapMaxFighters; p++)
         {
-            s_net->framesAfterActionable[p] = 0;
-            s_net->boundsOverwrite[p] = true;
-            s_net->playerWanted[p] = false;
+            net->framesAfterActionable[p] = 0;
+            net->boundsOverwrite[p] = true;
+            net->playerWanted[p] = false;
             boundsReset(b[p]);
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.ringCount = 0;
-        s_net->debug.drawCalls = 0;
-        s_net->debug.boundsDrawn = 0;
-        s_net->debug.resets++;
+        net->debug.ringCount = 0;
+        net->debug.drawCalls = 0;
+        net->debug.boundsDrawn = 0;
+        net->debug.resets++;
 #endif
     }
 
     void heatmapAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<HeatmapNet>(1);
-        if (s_net == NULL)
+        HeatmapNet* const net = allocNetArray<HeatmapNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
         bool shapeOk = collShapeSupported();
         bool bubbleOk = collBubbleSupported();
-        s_net->shapeOk = shapeOk;
-        s_net->bubbleOk = bubbleOk;
+        net->shapeOk = shapeOk;
+        net->bubbleOk = bubbleOk;
 #if TM_TEST_TELEMETRY
-        memset(&s_net->debug, 0, sizeof(s_net->debug));
-        s_net->debug.magic = kDebugMagic;
-        s_net->debug.shapeOk = shapeOk ? 1u : 0u;
-        s_net->debug.bubbleOk = bubbleOk ? 1u : 0u;
+        memset(&net->debug, 0, sizeof(net->debug));
+        net->debug.magic = kDebugMagic;
+        net->debug.shapeOk = shapeOk ? 1u : 0u;
+        net->debug.bubbleOk = bubbleOk ? 1u : 0u;
 #endif
         heatmapReset();
 #if TM_TEST_TELEMETRY
-        s_net->debug.resets = 0;
-        TM_LOG("heatmap: debug block at %08x; shape %s, bubble %s\n", &s_net->debug, shapeOk ? "ok" : "off",
+        net->debug.resets = 0;
+        TM_LOG("heatmap: debug block at %08x; shape %s, bubble %s\n", &net->debug, shapeOk ? "ok" : "off",
                bubbleOk ? "ok" : "off");
 #endif
     }
@@ -248,7 +251,8 @@ namespace extra {
 
     void heatmapTick()
     {
-        if (s_net == NULL)
+        HeatmapNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
@@ -256,28 +260,28 @@ namespace extra {
         if (d.heatmap == display::kWhoNone)
         {
             bool anyBounds = false;
-            const HitboxBounds* b = netBounds(*s_net);
+            const HitboxBounds* b = netBounds(*net);
             for (int p = 0; p < kHeatmapMaxFighters; p++)
             {
                 anyBounds = anyBounds || b[p].valid != 0;
             }
-            if (s_net->ring.count > 0 || anyBounds)
+            if (net->ring.count > 0 || anyBounds)
             {
                 heatmapReset();
             }
             return;
         }
 
-        if (s_net->ring.count > 0)
+        if (net->ring.count > 0)
         {
-            s_net->ring.tickAge();
+            net->ring.tickAge();
         }
 
         CollFighterSlot slots[kHeatmapMaxFighters];
         memset(slots, 0, sizeof(slots));
         for (int p = 0; p < kHeatmapMaxFighters; p++)
         {
-            s_net->playerWanted[p] = false;
+            net->playerWanted[p] = false;
         }
 
         game::FighterRef refs[game::kMaxFighters];
@@ -293,62 +297,63 @@ namespace extra {
             CollFighterSlot& info = slots[p];
             bool wanted = !(cpuStandby && refs[i].cpu) && whoMatches(d.heatmap, refs[i].cpu);
             collFillFighterSlot(info, refs[i], wanted);
-            s_net->playerWanted[p] = info.wanted;
+            net->playerWanted[p] = info.wanted;
 
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
             if (m != NULL)
             {
                 int status = game::fighterStatus(m);
                 float animFrame = game::isRam(m->m_motionModule) ? m->m_motionModule->getFrame() : 0.0f;
-                s_net->framesAfterActionable[p] =
-                    stepActionableGroundFrames(s_net->framesAfterActionable[p], status, animFrame);
+                net->framesAfterActionable[p] =
+                    stepActionableGroundFrames(net->framesAfterActionable[p], status, animFrame);
                 if (isHeatmapResetStatus(status, animFrame))
                 {
-                    s_net->boundsOverwrite[p] = true;
+                    net->boundsOverwrite[p] = true;
                 }
                 if (game::isRam(m->m_postureModule))
                 {
                     info.originX = collFloatAt(m->m_postureModule, kPosturePos);
                     info.originY = collFloatAt(m->m_postureModule, kPosturePos + 4);
                 }
-                if (info.wanted && s_net->shapeOk)
+                if (info.wanted && net->shapeOk)
                 {
-                    sampleAttackModule(m, static_cast<u8>(p), s_net->framesAfterActionable[p], true, info.originX,
+                    sampleAttackModule(m, static_cast<u8>(p), net->framesAfterActionable[p], true, info.originX,
                                        info.originY);
                 }
             }
-            if (refs[i].partner != NULL && refs[i].partner != refs[i].fighter && info.wanted && s_net->shapeOk)
+            if (refs[i].partner != NULL && refs[i].partner != refs[i].fighter && info.wanted && net->shapeOk)
             {
                 const soModuleEnumeration* pm = game::fighterModules(refs[i].partner);
                 if (pm != NULL)
                 {
-                    sampleAttackModule(pm, static_cast<u8>(p), s_net->framesAfterActionable[p], true, info.originX,
+                    sampleAttackModule(pm, static_cast<u8>(p), net->framesAfterActionable[p], true, info.originX,
                                        info.originY);
                 }
             }
         }
 
-        if (s_net->shapeOk)
+        if (net->shapeOk)
         {
             sampleCategoryTasks(gfTask::Category_Weapon, StageObject_Weapon, d.heatmap, slots);
             sampleCategoryTasks(gfTask::Category_Item, StageObject_Item, d.heatmap, slots);
         }
 
 #if TM_TEST_TELEMETRY
-        s_net->debug.ringCount = s_net->ring.count;
-        s_net->debug.totalSampled = s_net->ring.totalPushed;
+        net->debug.ringCount = net->ring.count;
+        net->debug.totalSampled = net->ring.totalPushed;
 #endif
     }
 
     void heatmapDraw(const game::MatchState& match)
     {
-        if (s_net == NULL)
+        HeatmapNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.drawCalls = 0;
-        s_net->debug.boundsDrawn = 0;
+        net->debug.drawCalls = 0;
+        net->debug.boundsDrawn = 0;
 #endif
         const main::DisplaySettings& d = main::settings().display;
         if (!match.running || match.paused || d.heatmap == display::kWhoNone)
@@ -366,17 +371,17 @@ namespace extra {
         u8 alpha = opacityPercentToAlpha(d.heatmapOpacity);
         u8 step = clampColorFrames(d.heatmapColorFrames);
 
-        if (s_net->bubbleOk && s_net->ring.count > 0)
+        if (net->bubbleOk && net->ring.count > 0)
         {
-            int idx = static_cast<int>(s_net->ring.head);
+            int idx = static_cast<int>(net->ring.head);
             u16 drawn = 0;
-            u16 total = s_net->ring.count;
+            u16 total = net->ring.count;
             int lastOffset = -1;
             u32 c1 = 0;
             u32 c2 = 0;
             for (int k = 0; k < kHeatmapRing && drawn < total; k++)
             {
-                const HeatmapEntry& e = s_net->ring.entries[idx];
+                const HeatmapEntry& e = net->ring.entries[idx];
                 if (++idx >= kHeatmapRing)
                 {
                     idx = 0;
@@ -394,7 +399,7 @@ namespace extra {
                 collDrawBubble(static_cast<double>(e.radius), e.scaleMatrix, e.pos1, e.pos2, c1, c2, viewMtx);
                 drawn++;
 #if TM_TEST_TELEMETRY
-                s_net->debug.drawCalls++;
+                net->debug.drawCalls++;
 #endif
             }
             // kBubble alters GX TEV/blend/matrix state; restore main camera GX
@@ -404,17 +409,17 @@ namespace extra {
 
         if (d.heatmapBounds != 0)
         {
-            const HitboxBounds* bounds = netBounds(*s_net);
+            const HitboxBounds* bounds = netBounds(*net);
             for (int p = 0; p < kHeatmapMaxFighters; p++)
             {
                 const HitboxBounds& b = bounds[p];
-                if (!b.valid || !s_net->playerWanted[p])
+                if (!b.valid || !net->playerWanted[p])
                 {
                     continue;
                 }
                 emitLineRect3d(b.worldXMin, b.worldYMin, b.worldXMax, b.worldYMax, kBoundsColor, kBoundsLineWidth);
 #if TM_TEST_TELEMETRY
-                s_net->debug.boundsDrawn++;
+                net->debug.boundsDrawn++;
 #endif
             }
         }

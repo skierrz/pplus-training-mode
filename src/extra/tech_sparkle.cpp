@@ -58,7 +58,7 @@ namespace extra {
         // finite BREFF emitters verified in P+ 3.2.1 COMMON3.PAC that self-terminate
         // and roll back atomically with Heaps::Effect / g_ecMgr on savestate load,
         // so we intentionally never call killEffect on saved/recycled handles.
-        void spawnCueEffect(const ExtraSlotSnap& ss, int p, u8 cue, s32 frame)
+        void spawnCueEffect(TechSparkleNet& net, const ExtraSlotSnap& ss, int p, u8 cue, s32 frame)
         {
             if (ss.outOfPlay != 0 || !ss.hasBody || !game::isRam(g_ecMgr))
             {
@@ -71,38 +71,36 @@ namespace extra {
             Vec3f scl(sp.scale, sp.scale, sp.scale);
             u32 handle = g_ecMgr->setEffect(efId, &pos, &rot, &scl);
 #if TM_TEST_TELEMETRY
-            if (s_net != NULL)
+            net.debug.lastPlayer = static_cast<s8>(p);
+            net.debug.lastCue = cue;
+            net.debug.lastEffectId = static_cast<u32>(efId);
+            net.debug.lastHandle = handle;
+            net.debug.lastFrame = frame;
+            if (cue == kSparklePerfectWavedash)
             {
-                s_net->debug.lastPlayer = static_cast<s8>(p);
-                s_net->debug.lastCue = cue;
-                s_net->debug.lastEffectId = static_cast<u32>(efId);
-                s_net->debug.lastHandle = handle;
-                s_net->debug.lastFrame = frame;
-                if (cue == kSparklePerfectWavedash)
-                {
-                    s_net->debug.wavedashSparks++;
-                }
-                else if (cue == kSparkleShorthop)
-                {
-                    s_net->debug.shorthopSparks++;
-                }
+                net.debug.wavedashSparks++;
+            }
+            else if (cue == kSparkleShorthop)
+            {
+                net.debug.shorthopSparks++;
             }
 #else
+            (void)net;
             (void)p;
             (void)frame;
             (void)handle;
 #endif
         }
 #pragma dont_inline on
-        void resetAllSlots()
+        void resetAllSlots(TechSparkleNet* const net)
         {
-            if (s_net == NULL)
+            if (net == NULL)
             {
                 return;
             }
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                techSparkleResetSlot(s_net->slots[i]);
+                techSparkleResetSlot(net->slots[i]);
             }
         }
 #pragma dont_inline reset
@@ -111,27 +109,28 @@ namespace extra {
     void techSparkleReset()
     {
         s_prevFrame = kTsNoFrame;
-        resetAllSlots();
+        resetAllSlots(s_net);
     }
 
     void techSparkleAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<TechSparkleNet>(1);
+        TechSparkleNet* const net = allocNetArray<TechSparkleNet>(1);
+        s_net = net;
         s_prevFrame = kTsNoFrame;
-        if (s_net == NULL)
+        if (net == NULL)
         {
             return;
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.magic = kDebugMagic;
-        s_net->debug.version = kDebugVersion;
-        s_net->debug.lastPlayer = -1;
-        s_net->debug.lastFrame = kTsNoFrame;
+        net->debug.magic = kDebugMagic;
+        net->debug.version = kDebugVersion;
+        net->debug.lastPlayer = -1;
+        net->debug.lastFrame = kTsNoFrame;
 #endif
-        resetAllSlots();
+        resetAllSlots(net);
 #if TM_TEST_TELEMETRY
-        TM_LOG("tech_sparkle: debug block at %08x\n", &s_net->debug);
+        TM_LOG("tech_sparkle: debug block at %08x\n", &net->debug);
 #endif
     }
 
@@ -143,8 +142,9 @@ namespace extra {
 
     void techSparkleFrame()
     {
+        TechSparkleNet* const net = s_net;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (snap == NULL || s_net == NULL)
+        if (snap == NULL || net == NULL)
         {
             return;
         }
@@ -152,14 +152,14 @@ namespace extra {
         u8 mode = main::settings().osd.techSparkle;
         s32 f = snap->frame;
 #if TM_TEST_TELEMETRY
-        s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-        s_net->debug.mode = mode;
+        net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        net->debug.mode = mode;
 #endif
 
         if (!match.running || mode == main::kTechSparkleOff)
         {
             s_prevFrame = kTsNoFrame;
-            resetAllSlots();
+            resetAllSlots(net);
             return;
         }
         if (match.paused)
@@ -170,7 +170,7 @@ namespace extra {
         {
             if (f < s_prevFrame)
             {
-                resetAllSlots();
+                resetAllSlots(net);
             }
             else if (f == s_prevFrame)
             {
@@ -204,10 +204,10 @@ namespace extra {
                 in.events[k].prev = t->events[k].prev;
                 in.events[k].flags = t->events[k].flags;
             }
-            u8 cue = stepTechSparkle(s_net->slots[p], in);
+            u8 cue = stepTechSparkle(net->slots[p], in);
             if (cue != kSparkleNone)
             {
-                spawnCueEffect(ss, p, cue, f);
+                spawnCueEffect(*net, ss, p, cue, f);
             }
         }
     }

@@ -37,30 +37,30 @@ namespace extra {
 #endif
         }
 
-        void resetAll(bool countReset)
+        void resetAll(TechTrackerNet* const net, bool countReset)
         {
-            if (s_net == NULL)
+            if (net == NULL)
             {
                 return;
             }
             for (int i = 0; i < game::kMaxTracked; i++)
             {
-                techWatchReset(s_net->watches[i]);
+                techWatchReset(net->watches[i]);
             }
 #if TM_TEST_TELEMETRY
             if (countReset)
             {
-                s_net->resetCount++;
+                net->resetCount++;
             }
-            memset(&s_net->block, 0, sizeof(s_net->block));
-            s_net->block.magic = kTechTrackerMagic;
-            s_net->block.version = kTechTrackerVersion;
-            s_net->block.resetCount = s_net->resetCount;
+            memset(&net->block, 0, sizeof(net->block));
+            net->block.magic = kTechTrackerMagic;
+            net->block.version = kTechTrackerVersion;
+            net->block.resetCount = net->resetCount;
 #else
             (void)countReset;
-            memset(s_net->slots, 0, sizeof(s_net->slots));
+            memset(net->slots, 0, sizeof(net->slots));
 #endif
-            TechSlotStats* slots = netSlots(*s_net);
+            TechSlotStats* slots = netSlots(*net);
             for (int p = 0; p < kTechTrackerMaxPlayers; p++)
             {
                 techSlotStatsReset(slots[p]);
@@ -71,42 +71,44 @@ namespace extra {
     void techTrackerAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<TechTrackerNet>(1);
-        if (s_net == NULL)
+        TechTrackerNet* const net = allocNetArray<TechTrackerNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
-        resetAll(false);
+        resetAll(net, false);
 #if TM_TEST_TELEMETRY
-        TM_LOG("tech_tracker: debug block at %08x\n", &s_net->block);
+        TM_LOG("tech_tracker: debug block at %08x\n", &net->block);
 #endif
     }
 
     void techTrackerDetach()
     {
-        resetAll(false);
+        resetAll(s_net, false);
         freeNetPtr(s_net);
     }
 
     void techTrackerReset()
     {
-        resetAll(true);
+        resetAll(s_net, true);
     }
 
     void techTrackerFrame()
     {
+        TechTrackerNet* const net = s_net;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (s_net == NULL || snap == NULL)
+        if (net == NULL || snap == NULL)
         {
             return;
         }
         const s32 f = snap->frame;
         if (snap->rewound)
         {
-            resetAll(true);
+            resetAll(net, true);
         }
 #if TM_TEST_TELEMETRY
-        s_net->block.frame = static_cast<u32>(f >= 0 ? f : 0);
+        net->block.frame = static_cast<u32>(f >= 0 ? f : 0);
 #endif
 
         const bool postOsd = (ui::activeEffectiveOsdMask(main::settings()) & ui::kSugTechTracker) != 0u;
@@ -149,8 +151,8 @@ namespace extra {
             in.eventCount = copyMotionStatusEvents(*t, &in.events[0].status, kTechTrackerMaxEvents);
 
             const char* label = NULL;
-            TechSlotStats& stats = netSlots(*s_net)[t->playerNo];
-            if (stepFighterTechDef(in, techId, def, s_net->watches[i], stats, label) && postOsd && label != NULL)
+            TechSlotStats& stats = netSlots(*net)[t->playerNo];
+            if (stepFighterTechDef(in, techId, def, net->watches[i], stats, label) && postOsd && label != NULL)
             {
                 osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
                 stats.osdPosted++;

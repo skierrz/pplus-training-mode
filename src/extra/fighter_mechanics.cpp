@@ -79,15 +79,11 @@ namespace extra {
             v.h0 = -1;
         }
 
-        void clearVisualSlots()
+        void clearVisualSlots(FighterMechNet& net)
         {
-            if (s_net == NULL)
-            {
-                return;
-            }
             for (int i = 0; i < game::kMaxFighters; i++)
             {
-                resetVisualSlot(s_net->vis[i]);
+                resetVisualSlot(net.vis[i]);
             }
         }
 
@@ -137,14 +133,14 @@ namespace extra {
             {0x220001u, 31, 53, 1, 1, 1, 1, 0.0f, 0.8f, 1.0f}
         };
 
-        void syncFighterVisuals(const Fighter* fighter, const soModuleEnumeration* m, int ftKind, int status,
-                                int playerNo, const FighterPlan& plan, bool hadPreVisual)
+        void syncFighterVisuals(FighterMechNet* net, const Fighter* fighter, const soModuleEnumeration* m, int ftKind,
+                                int status, int playerNo, const FighterPlan& plan, bool hadPreVisual)
         {
-            if (s_net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters)
+            if (net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters)
             {
                 return;
             }
-            VisualSlot& slot = s_net->vis[playerNo];
+            VisualSlot& slot = net->vis[playerNo];
             if (slot.fighter != fighter || slot.ftKind != static_cast<u8>(ftKind))
             {
                 resetVisualSlot(slot);
@@ -368,19 +364,21 @@ namespace extra {
     {
 #ifdef __MWERKS__
         freeNetPtr(s_net);
-        s_net = allocNetArray<FighterMechNet>(1);
+        FighterMechNet* const net = allocNetArray<FighterMechNet>(1);
+        s_net = net;
 #else
-        s_net = &s_netHost;
+        FighterMechNet* const net = &s_netHost;
+        s_net = net;
 #endif
-        if (s_net == NULL)
+        if (net == NULL)
         {
             return;
         }
-        clearCache(s_net->dedede);
-        s_net->forceCpuLucasOffenseUp = false;
+        clearCache(net->dedede);
+        net->forceCpuLucasOffenseUp = false;
         olimarLabAttach();
 #ifdef __MWERKS__
-        clearVisualSlots();
+        clearVisualSlots(*net);
 #endif
     }
 
@@ -401,6 +399,7 @@ namespace extra {
         {
             return;
         }
+        FighterMechNet* const net = s_net;
         soWorkManageModule* work = m->m_workManageModule;
         const main::FighterMechanicsSettings& s = main::settings().fighterMechanics;
         bool mewtwoHoverActive = ftKind == kFtMewtwo && work->isFlag(kVarMewtwoHoverActive);
@@ -413,13 +412,13 @@ namespace extra {
                             || (ftKind == kFtLucario && work->getFloat(kVarLucarioAura) > 0.0f);
 #endif
         FighterPlan plan;
-        u8 lucasOverride = (isCpu && s_net != NULL && s_net->forceCpuLucasOffenseUp)
+        u8 lucasOverride = (isCpu && net != NULL && net->forceCpuLucasOffenseUp)
                                ? static_cast<u8>(main::kOffenseCharged)
                                : static_cast<u8>(0xFFu);
         buildFighterPlan(ftKind, status, mewtwoHoverActive, s, plan, lucasPreFirstAttack, lucasOverride);
         executePlan(work, plan);
 #ifdef __MWERKS__
-        syncFighterVisuals(fighter, m, ftKind, status, playerNo, plan, hadPreVisual);
+        syncFighterVisuals(net, fighter, m, ftKind, status, playerNo, plan, hadPreVisual);
 #endif
         if (ftKind == kFtDedede && fighter != NULL)
         {
@@ -442,12 +441,13 @@ namespace extra {
     void fighterMechanicsPrepareSwap()
     {
         olimarLabPrepareSwap();
-        if (s_net == NULL)
+        FighterMechNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        s_net->forceCpuLucasOffenseUp = false;
-        WeightCache& ddd = s_net->dedede;
+        net->forceCpuLucasOffenseUp = false;
+        WeightCache& ddd = net->dedede;
         if (cacheResident(ddd, kFtDedede, kDededeDataTable, kDededeWeightsOffset))
         {
             const void* liveData = extraFtCommonData(kFtDedede);
@@ -457,7 +457,7 @@ namespace extra {
         }
         clearCache(ddd);
 #ifdef __MWERKS__
-        clearVisualSlots();
+        clearVisualSlots(*net);
 #endif
     }
 

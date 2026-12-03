@@ -862,21 +862,22 @@ namespace extra {
 
     void scenarioPresetsDetach()
     {
-        if (s_net != NULL)
+        ScenarioNet* const net = s_net;
+        if (net != NULL)
         {
-            scenarioFlushPerCharBests(s_net->state, s_net->state.activePreset,
+            scenarioFlushPerCharBests(net->state, net->state.activePreset,
                                       drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
             restoreRuntimeMods(kRestoreUnconditional);
             main::Settings& s = main::settings();
-            bool wasActive = s_net->state.activePreset != kScenarioOff;
+            bool wasActive = net->state.activePreset != kScenarioOff;
             u16 prevHmn = s.general.playerPercent;
             u16 prevCpu = s.cpu.percent;
-            restoreScenarioSnapshot(s_net->state, s);
+            restoreScenarioSnapshot(net->state, s);
             applyBothPercents(wasActive || s.general.playerPercent != prevHmn,
                               wasActive || s.cpu.percent != prevCpu);
-            s_net->state.activePreset = kScenarioOff;
-            s_net->fromBootMenu = false;
-            syncScenarioGuards(s_net, kScenarioOff);
+            net->state.activePreset = kScenarioOff;
+            net->fromBootMenu = false;
+            syncScenarioGuards(net, kScenarioOff);
             freeNetPtr(s_net);
         }
         resetPlacedGlobals();
@@ -959,16 +960,17 @@ namespace extra {
     void scenarioPresetsRestoreAfterSwap(const ui::pages::ScenarioMenuState& saved,
                                          const ui::pages::ScenarioExtMenuState& savedExt)
     {
-        if (s_net == NULL || saved.preset == kScenarioOff || saved.preset >= kScenarioCount)
+        ScenarioNet* const net = s_net;
+        if (net == NULL || saved.preset == kScenarioOff || saved.preset >= kScenarioCount)
         {
             return;
         }
         memcpy(ui::pages::scenarioMenuState(), &saved, sizeof(saved));
         memcpy(ui::pages::scenarioExtMenuState(), &savedExt, sizeof(savedExt));
-        applyConfigAndPercents(s_net->state, NULL);
-        scenarioLoadPerCharBests(s_net->state, s_net->state.activePreset,
+        applyConfigAndPercents(net->state, NULL);
+        scenarioLoadPerCharBests(net->state, net->state.activePreset,
                                  drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
-        resetScenarioAndCpu(s_net);
+        resetScenarioAndCpu(net);
         syncDebugBlock(NULL, NULL);
         TM_LOG("scenarios: restored preset %u after fighter swap\n", saved.preset);
     }
@@ -1201,11 +1203,12 @@ namespace extra {
         {
             return;
         }
-        const ScenarioState& st = s_net->state;
+        ScenarioNet* const net = s_net;
+        const ScenarioState& st = net->state;
         bool wide = gfx::widescreen();
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
-        tickAndDrawScenarioHint(s_net, st, m->shieldRole, wide);
-        if (s_net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
+        tickAndDrawScenarioHint(net, st, m->shieldRole, wide);
+        if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
         {
             const char* tip = scenarioRepeatTipText(st.activeTipReason);
             if (tip != NULL)
@@ -1803,7 +1806,7 @@ namespace extra {
                 restoreRuntimeMods();
                 reapplyActiveScenarioOverrides(s_state, cfg, main::settings());
                 applyBothPercents(true, true);
-                resetScenarioAndCpu(s_net);
+                resetScenarioAndCpu(net);
             }
         }
 

@@ -169,11 +169,11 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void syncDebug(u8 mode, u8 slot)
+        void syncDebug(ActionLogNet& net, u8 mode, u8 slot)
         {
-            ActionLogDebugBlock& d = s_net->debug;
-            const ActionLogState& st = s_net->st;
-            const Sf6StripState& sf = s_net->sf6;
+            ActionLogDebugBlock& d = net.debug;
+            const ActionLogState& st = net.st;
+            const Sf6StripState& sf = net.sf6;
             d.magic = kActionLogDebugMagic;
             d.version = kActionLogDebugVersion;
             d.targetMode = mode;
@@ -209,7 +209,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 #else
-        inline void syncDebug(u8, u8) {}
+        inline void syncDebug(ActionLogNet&, u8, u8) {}
 #endif
         struct Sf6SideSample {
             int st;
@@ -241,19 +241,21 @@ namespace extra {
 
     void actionLogAttach()
     {
-        if (s_net == NULL)
+        ActionLogNet* net = s_net;
+        if (net == NULL)
         {
-            s_net = allocNetArray<ActionLogNet>(1);
+            net = allocNetArray<ActionLogNet>(1);
+            s_net = net;
         }
-        if (s_net == NULL)
+        if (net == NULL)
         {
             return;
         }
-        actionLogResetState(s_net->st);
-        sf6ResetState(s_net->sf6);
-        syncDebug(main::settings().general.actionLog, 0xFF);
+        actionLogResetState(net->st);
+        sf6ResetState(net->sf6);
+        syncDebug(*net, main::settings().general.actionLog, 0xFF);
 #if TM_TEST_TELEMETRY
-        TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&s_net->debug));
+        TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&net->debug));
 #endif
     }
 
@@ -264,33 +266,35 @@ namespace extra {
 
     void actionLogReset()
     {
-        if (s_net != NULL)
+        ActionLogNet* const net = s_net;
+        if (net != NULL)
         {
-            actionLogResetState(s_net->st);
-            sf6ResetState(s_net->sf6);
-            syncDebug(main::settings().general.actionLog, 0xFF);
+            actionLogResetState(net->st);
+            sf6ResetState(net->sf6);
+            syncDebug(*net, main::settings().general.actionLog, 0xFF);
         }
     }
 
     void actionLogFrame()
     {
-        if (s_net == NULL)
+        ActionLogNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         u8 mode = main::settings().general.actionLog;
-        bool changed = (mode != s_net->st.activeTarget);
+        bool changed = (mode != net->st.activeTarget);
         if (changed)
         {
-            actionLogResetState(s_net->st);
-            sf6ResetState(s_net->sf6);
-            s_net->st.activeTarget = mode;
+            actionLogResetState(net->st);
+            sf6ResetState(net->sf6);
+            net->st.activeTarget = mode;
         }
         if (mode == main::kActionLogOff)
         {
             if (changed)
             {
-                syncDebug(mode, 0xFF);
+                syncDebug(*net, mode, 0xFF);
             }
             return;
         }
@@ -319,7 +323,7 @@ namespace extra {
                 int status = static_cast<int>(t->cur.status);
                 game::MotionInfo mi;
                 bool gotM = (t->fighter != NULL && game::readMotion(t->fighter, mi));
-                actionLogPushFrame(s_net->st, game::trackerFrame(), status, gotM ? mi.kind : -1,
+                actionLogPushFrame(net->st, game::trackerFrame(), status, gotM ? mi.kind : -1,
                                    t->cur.airborne != 0, NULL, gotM ? mi.name : NULL);
             }
         }
@@ -331,24 +335,25 @@ namespace extra {
         bool standby = drillPracticeCpuInStandby();
         const game::Tracked* topRow = (!standby && wantCpu && p2 != NULL) ? p2 : p1;
         const game::Tracked* botRow = standby ? NULL : ((wantCpu && p2 != NULL) ? p1 : p2);
-        s_net->topIsCpu = (topRow != NULL && topRow->cpu) ? 1u : 0u;
-        s_net->botIsCpu = (botRow != NULL && botRow->cpu) ? 1u : 0u;
-        const game::Tracked* topS = (standby && s_net->topIsCpu != 0u) ? NULL : topRow;
-        const game::Tracked* botS = (standby && s_net->botIsCpu != 0u) ? NULL : botRow;
+        net->topIsCpu = (topRow != NULL && topRow->cpu) ? 1u : 0u;
+        net->botIsCpu = (botRow != NULL && botRow->cpu) ? 1u : 0u;
+        const game::Tracked* topS = (standby && net->topIsCpu != 0u) ? NULL : topRow;
+        const game::Tracked* botS = (standby && net->botIsCpu != 0u) ? NULL : botRow;
         Sf6SideSample s0;
         Sf6SideSample s1;
         sampleSf6Side(topS, s0);
         sampleSf6Side(botS, s1);
-        sf6PushDualFrame(s_net->sf6, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
+        sf6PushDualFrame(net->sf6, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
                          s1.stun, s0.grab, s0.xlu, s0.ledge, s1.grab, s1.xlu, s1.ledge, s0.cellAct ? 1 : 0,
                          s1.cellAct ? 1 : 0);
-        syncDebug(mode, slot);
+        syncDebug(*net, mode, slot);
     }
 
     void actionLogDraw(const game::MatchState& match)
     {
+        ActionLogNet* const net = s_net;
         u8 mode = main::settings().general.actionLog;
-        if (s_net == NULL || mode == main::kActionLogOff || !match.running || match.paused
+        if (net == NULL || mode == main::kActionLogOff || !match.running || match.paused
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
             return;
@@ -374,17 +379,17 @@ namespace extra {
         const float rowGap = 2.0f;
         const float rowY[2] = {solo ? (oy + 10.0f) : (oy + 4.0f), oy + 4.0f + rowH + rowGap};
         const bool swapCpu = (!solo && mode == main::kActionLogCpu);
-        const char* topTag = (!solo && s_net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
-        const char* botTag = s_net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
+        const char* topTag = (!solo && net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
+        const char* botTag = net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
         const char* const rowTags[2] = {topTag, botTag};
-        const gfx::Rgba tagCols[2] = {(!solo && s_net->topIsCpu) ? 0x9CE8FFFFu : 0xFFB8B8FFu,
-                                      s_net->botIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu};
+        const gfx::Rgba tagCols[2] = {(!solo && net->topIsCpu) ? 0x9CE8FFFFu : 0xFFB8B8FFu,
+                                      net->botIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu};
 
-        const Sf6StripState& sf = s_net->sf6;
+        const Sf6StripState& sf = net->sf6;
         int filled = static_cast<int>(sf.filled);
         int startIdx = filled > visibleCells ? (filled - visibleCells) : 0;
         const float tagCap = 9.0f;
-        const float trackW = static_cast<float>(visibleCells) * cellPitch - (cellPitch - cellFillW);
+        const float trackW = i2f(visibleCells) * cellPitch - (cellPitch - cellFillW);
         const float troughPadX = 3.0f * xs;
         const float troughPadY = 3.0f;
         const float troughW = trackW + 2.0f * troughPadX;
@@ -423,7 +428,7 @@ namespace extra {
         {
             bool major = (c % 10) == 0;
             float tickW = major ? (1.2f * xs) : (0.9f * xs);
-            float tx = cellsX + static_cast<float>(c) * cellPitch - gutterHalf - tickW * 0.5f;
+            float tx = cellsX + i2f(c) * cellPitch - gutterHalf - tickW * 0.5f;
             gfx::Rgba tCol = major ? 0xDCE8F49Au : 0xDCE8F446u;
             gfx::fillRect(tx, troughY + 1.0f, tickW, 2.0f, tCol);
             gfx::fillRect(tx, troughY + troughH - 3.0f, tickW, 2.0f, tCol);
@@ -437,7 +442,7 @@ namespace extra {
                 u8 raw = (src < filled) ? sf6CellAt(sf, r, src) : static_cast<u8>(kSf6Empty);
                 u8 kind = sf6CellKind(raw);
                 bool hasXlu = sf6CellHasXlu(raw);
-                float cx = cellsX + static_cast<float>(c) * cellPitch;
+                float cx = cellsX + i2f(c) * cellPitch;
                 gfx::Rgba cellCol = sf6CellColor(raw, cbMode);
                 gfx::fillRect(cx, rowY[r], cellFillW, rowH, cellCol);
                 if (hasXlu && kind != kSf6Galint)
@@ -506,9 +511,9 @@ namespace extra {
         }
 
 #if TM_TEST_TELEMETRY
-        s_net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
-        s_net->debug.sf6RelocatedTop = players > 2 ? 1u : 0u;
-        s_net->debug.drawCalls++;
+        net->debug.sf6VisibleCells = static_cast<u8>(visibleCells);
+        net->debug.sf6RelocatedTop = players > 2 ? 1u : 0u;
+        net->debug.drawCalls++;
 #endif
     }
 }
