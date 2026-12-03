@@ -91,6 +91,8 @@ namespace pages {
                "Heatmap Color Step", "%df", NULL, heatmapChildEnabled),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.grabVisualizer), 4, 0, "Grab / Tether Boxes", kWho, NULL,
                         main::extraLoaded),
+        TM_ROW_CHOICE_P(0, TM_FIELD(stageOptions.ledgeGrabBox), 4, 0, "Ledge-Grab Box", kWho, NULL,
+                        main::extraLoaded),
         TM_TOGGLE("Stage Collision", display.envCollision, 0, NULL)
     };
 

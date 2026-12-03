@@ -7,12 +7,6 @@
 #include <gf/gf_pad_status.h>
 #include <string.h>
 
-#ifndef TM_STAGE4C
-#define TM_STAGE4C 0
-#endif
-#if TM_STAGE4C
-#include "extra/challenge_backends.h"
-#endif
 #include "extra/btt_menu.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_break_rush_core.h"
@@ -1070,12 +1064,6 @@ namespace extra {
                 }
                 ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
             }
-#if TM_STAGE4C
-            if (fromStart && isChallengeDrill(id))
-            {
-                challengeBackendsReset();
-            }
-#endif
             if (fromStart)
             {
                 s_rt.synced = 0;
@@ -1207,42 +1195,6 @@ namespace extra {
             case drills::kDrillPowershield:
                 feed.ps = hoverPsPowershieldSlot(slot);
                 break;
-            case drills::kDrillRar:
-                feed.rar = pplusTechRar(slot);
-                break;
-            case drills::kDrillDacus:
-                feed.dacus = pplusTechDacus(slot);
-                break;
-            case drills::kDrillBReverse:
-                feed.brev = pplusTechBReverse(slot);
-                break;
-#if TM_STAGE4C
-            case drills::kDrillCancelSprint:
-                feed.cs = challengeCancelSprint(slot);
-                if (ftKind >= 0)
-                {
-                    feed.ineligibleFighter = cancelSprintSpec(ftKind) == NULL;
-                }
-                break;
-            case drills::kDrillFlowCourse:
-                feed.fc = challengeFlowCourse(slot);
-                break;
-            case drills::kDrillReactionLab:
-            case drills::kDrillTechchaseEscape:
-                feed.rt = challengeReactionTechchase(slot);
-                break;
-            case drills::kDrillRecoverySweetspot:
-            case drills::kDrillFloorhug:
-                feed.rf = challengeRecoveryFloorhug(slot);
-                break;
-            case drills::kDrillSnakeRecovery:
-                feed.snk = challengeSnakeRecovery(slot);
-                if (ftKind >= 0)
-                {
-                    feed.ineligibleFighter = ftKind != kSnkFtSnake;
-                }
-                break;
-#endif
             default:
                 break;
             }
@@ -1324,11 +1276,6 @@ namespace extra {
             const WdZoneState* wz = drillPracticeWdZone();
             bool wdZone = active && st.activeDrill == drills::kDrillWavedash && drillPracticeConfig().wdTargetZone != 0u
                           && wz != NULL && wz->active != 0u;
-#if TM_STAGE4C
-            bool recGuide = active && st.activeDrill == drills::kDrillRecoverySweetspot;
-#else
-            bool recGuide = false;
-#endif
             bool dupSup = false;
             for (int i = 0; i < kPorts; i++)
             {
@@ -1339,7 +1286,7 @@ namespace extra {
                 }
             }
             return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (drillPracticeClaimsDpadLR() ? 4u : 0u)
-                   | ((wdZone || recGuide) ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
+                   | (wdZone ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
                    | (drillPracticeCpuInStandby() ? 32u : 0u) | (dupSup ? 64u : 0u);
         }
         if (phase == iface::kPadsSystem)
@@ -1394,18 +1341,12 @@ namespace extra {
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
                         drillHudCycleMode(st);
-                        if (st.activeDrill >= 1u && st.activeDrill <= 8u)
+                        if (st.activeDrill >= 1u && st.activeDrill <= 5u)
                         {
                             ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
                         }
                         s_rt.synced = 0;
                         s_rt.releaseMask[i] |= game::kPadDUp;
-#if TM_STAGE4C
-                        if (st.activeDrill == drills::kDrillFloorhug)
-                        {
-                            challengeBackendsInterruptTaunts();
-                        }
-#endif
                         ui::menuSound(game::kSoundMove);
                         syncDebug();
                     }
@@ -1429,12 +1370,6 @@ namespace extra {
                         memcpy(&s_rt.modalSnap, &st, sizeof(st));
                         drillHudRetry(st);
                         drillPracticeReset();
-#if TM_STAGE4C
-                        if (isChallengeDrill(st.activeDrill))
-                        {
-                            challengeBackendsReset();
-                        }
-#endif
                         resetMotionState(s_rt, false);
                         s_rt.synced = 0;
                     }

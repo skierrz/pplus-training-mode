@@ -634,7 +634,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     osdArea->used = 31;
     storage::AreaEntry* presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    CHECK_EQ(13u, presetsArea->used);
+    CHECK_EQ(15u, presetsArea->used);
     presetsArea->used = 12;
     resealFile(kFileA);
     storage::noticeClear();
@@ -642,11 +642,13 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK(!storage::noticeActive());
     CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
     CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(main::settings().osdPresets.techSparkleStyle));
+    CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.rarOsd));
+    CHECK_EQ(0, static_cast<int>(main::settings().osdPresets.bReverseOsd));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
     storage::detach();
     presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    presetsArea->used = 13;
+    presetsArea->used = 15;
 
     // Simulate Theme v1 SD file where kAreaOsd had used == 24 (ending after bgAlpha):
     // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + techSparkle fields.
@@ -749,10 +751,8 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
              ui::suggestedOsdMask(drills::kDrillLCancel, ui::pages::kPresetOff));
     CHECK_EQ(static_cast<u32>(ui::kSugPowershield),
              ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
-    CHECK_EQ(static_cast<u32>(ui::kSugBoostGrab),
-             ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
-    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
-             ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillComboBreakRush, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
 
@@ -773,6 +773,8 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabEscape));
     CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
+    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+             ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetFloorhug));
 
     // Active drill takes precedence over any stale scenario value.
     CHECK_EQ(static_cast<u32>(ui::kSugWavedash),
@@ -828,7 +830,7 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
 
     CHECK_EQ(17, static_cast<int>(main::kDrillOsdDrillCount));
-    CHECK_EQ(9, static_cast<int>(main::kDrillOsdScenarioCount));
+    CHECK_EQ(10, static_cast<int>(main::kDrillOsdScenarioCount));
     CHECK_EQ(28, static_cast<int>(main::kDrillOsdSlotCount));
     CHECK_EQ(8u, static_cast<u32>(sizeof(main::DrillOsdSlot)));
     CHECK_EQ(224u, static_cast<u32>(sizeof(main::DrillOsdSettings)));
@@ -852,7 +854,8 @@ TEST(drill_osds, slot_mapping_covers_drills_scenarios_and_lab)
 {
     CHECK_EQ(-1, ui::drillOsdSlot(drills::kDrillNone, ui::pages::kPresetOff));
     CHECK_EQ(-1, ui::drillOsdSlot(18, ui::pages::kPresetOff));
-    CHECK_EQ(-1, ui::drillOsdSlot(0, 10));
+    CHECK_EQ(26, ui::drillOsdSlot(0, 10));
+    CHECK_EQ(-1, ui::drillOsdSlot(0, 11));
     CHECK_EQ(-1, ui::drillOsdSlot(255, 255));
 
     for (u8 d = 1; d <= main::kDrillOsdDrillCount; d++)
@@ -1136,9 +1139,9 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     CHECK_EQ(ui::kSugGrabBreakout | ui::kSugTechTracker,
              ui::effectiveOsdMask(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabEscape));
 
-    // Corrupt bits >= 20 and overlapping added/muted bits are sanitized cleanly.
-    main::settings().drillOsds.slots[5].addedMask = 0xFFF0000Fu;
-    main::settings().drillOsds.slots[5].mutedMask = 0xFFF00003u;
+    // Corrupt bits >= 22 and overlapping added/muted bits are sanitized cleanly.
+    main::settings().drillOsds.slots[5].addedMask = 0xFFC0000Fu;
+    main::settings().drillOsds.slots[5].mutedMask = 0xFFC00003u;
     main::sanitizeSettings(main::settings());
     CHECK_EQ(0x0000Cu, main::settings().drillOsds.slots[5].addedMask);
     CHECK_EQ(0x00003u, main::settings().drillOsds.slots[5].mutedMask);

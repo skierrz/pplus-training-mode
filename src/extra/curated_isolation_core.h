@@ -158,8 +158,10 @@ namespace extra {
         if ((allowFlags & kCuratedAllowStageOptions) == 0u)
         {
             u8 savedWolfGuide = live.stageOptions.wolfFlashGuide;
+            u8 savedLedgeBox = live.stageOptions.ledgeGrabBox;
             memset(&live.stageOptions, 0, sizeof(live.stageOptions));
             live.stageOptions.wolfFlashGuide = savedWolfGuide;
+            live.stageOptions.ledgeGrabBox = savedLedgeBox;
         }
     }
 

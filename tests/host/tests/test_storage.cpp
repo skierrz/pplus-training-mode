@@ -1116,7 +1116,7 @@ TEST(settings_file, fields_outside_menu_rows_are_sanitized_on_load)
     for (int i = 0; i < main::kDrillOsdSlotCount; i++)
     {
         CHECK_EQ(0u, s.drillOsds.slots[i].addedMask);
-        CHECK_EQ(0xFFFFFu, s.drillOsds.slots[i].mutedMask);
+        CHECK_EQ(0x3FFFFFu, s.drillOsds.slots[i].mutedMask);
     }
     storage::detach();
 }

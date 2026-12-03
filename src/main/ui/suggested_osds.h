@@ -18,8 +18,8 @@
 namespace tm {
 namespace ui {
     enum {
-        kOsdToggleCount = 20,
-        kOsdMaskAll = 0xFFFFFu
+        kOsdToggleCount = 22,
+        kOsdMaskAll = 0x3FFFFFu
     };
 
     enum OsdDisplayState {
@@ -28,7 +28,7 @@ namespace ui {
         kOsdDispAuto = 2
     };
 
-    // Bit positions match `osd_menu.cpp::kToggleOffsets[20]`.
+    // Bit positions match `osd_menu.cpp::kToggleOffsets[22]`.
     enum SuggestedOsdBit {
         kSugWavedash          = 1u << 0,
         kSugLCancel           = 1u << 1,
@@ -49,15 +49,17 @@ namespace ui {
         kSugComboCounter      = 1u << 16,
         kSugGrabBreakout      = 1u << 17,
         kSugItemThrow         = 1u << 18,
-        kSugTechTracker       = 1u << 19
+        kSugTechTracker       = 1u << 19,
+        kSugRar               = 1u << 20,
+        kSugBReverse          = 1u << 21
     };
 
     TM_STATIC_ASSERT(kOsdMaskAll == ((1u << kOsdToggleCount) - 1u), tm_osd_mask_all_exact);
-    TM_STATIC_ASSERT(kSugTechTracker == (1u << (kOsdToggleCount - 1)), tm_sug_tech_bit_exact);
+    TM_STATIC_ASSERT(kSugBReverse == (1u << (kOsdToggleCount - 1)), tm_sug_tech_bit_exact);
     TM_STATIC_ASSERT(main::kDrillOsdDrillCount + main::kDrillOsdScenarioCount <= main::kDrillOsdSlotCount,
                      tm_drill_osd_slots_fit);
     TM_STATIC_ASSERT(drills::kDrillIdCount - 1 == main::kDrillOsdDrillCount, tm_drill_osd_drill_count_matches);
-    TM_STATIC_ASSERT(pages::kPresetMultiHitSdi == main::kDrillOsdScenarioCount, tm_drill_osd_scenario_count_matches);
+    TM_STATIC_ASSERT(pages::kPresetFloorhug == main::kDrillOsdScenarioCount, tm_drill_osd_scenario_count_matches);
 
     u32 suggestedOsdMaskForDrill(u8 activeDrill);
     u32 suggestedOsdMaskForScenario(u8 activeScenario);

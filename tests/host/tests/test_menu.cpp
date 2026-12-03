@@ -609,10 +609,11 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
 
     const ui::Page& coll = ui::pages::kCollision;
-    REQUIRE(coll.count == 6);
+    REQUIRE(coll.count == 7);
     CHECK(strcmp(coll.options[0].name, "Hitbox Heatmap") == 0);
     CHECK(strcmp(coll.options[4].name, "Grab / Tether Boxes") == 0);
-    CHECK(strcmp(coll.options[5].name, "Stage Collision") == 0);
+    CHECK(strcmp(coll.options[5].name, "Ledge-Grab Box") == 0);
+    CHECK(strcmp(coll.options[6].name, "Stage Collision") == 0);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
     REQUIRE(ovl.count == 5);
@@ -659,19 +660,20 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::pages::P_OSD_INDIVIDUAL, osdP.options[9].max);
 
     const ui::Page& osdInd = ui::pages::kOsdIndividual;
-    REQUIRE(osdInd.count == 21);
+    REQUIRE(osdInd.count == 23);
     CHECK(strcmp(osdInd.options[4].name, "Shield Advantage") == 0);
+    CHECK(strcmp(osdInd.options[21].name, "RAR") == 0);
+    CHECK(strcmp(osdInd.options[22].name, "B-Reverse / Wavebounce") == 0);
 
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[43].name, "Reset Scenario Settings") == 0);
     CHECK(strcmp(scen.options[44].name, "Practice Mode") == 0);
     CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
     CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Snake C4 Recovery") == 0);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[55].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     const ui::Page& sc = ui::pages::kStageCast;
     REQUIRE(sc.count == 35);
@@ -719,7 +721,7 @@ namespace {
     }
     bool yesNoContextualCall(int call)
     {
-        return call != main::kRngSnakeP1 && call != main::kRngFloatDjcP1;
+        return call != main::kRngFloatDjcP1;
     }
 
     bool noRecovery(const cpu::Owner&, const cpu::View&, Fighter*, cpu::Frame&, u32)
@@ -1221,11 +1223,11 @@ TEST(lab_menu, show_inactive_fighters_scoped_to_stage_cast_only)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(50, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
+    CHECK_EQ(56, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    ui::menuStep(menu, st, inDown);
     CHECK_EQ(57, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
-    CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
-    ui::menuStep(menu, st, inDown);
-    CHECK_EQ(58, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
+    CHECK_EQ(57, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::pages::practiceMenuState()->activeDrill = 0;
 
     // CPU > Counters & Reversals: Counter Mode starts at Single Action (1), keeping Ground/Air/Shield
@@ -1989,8 +1991,10 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     }
     CHECK_EQ(9, vis);
 
-    // Display > Boxes & Heatmap exposes 3 default visible collision rows (Heatmap children stay hidden).
-    static const char* const kExpectedColl[3] = {"Hitbox Heatmap", "Grab / Tether Boxes", "Stage Collision"};
+    // Display > Boxes & Heatmap exposes 4 default visible collision rows (Heatmap children stay hidden).
+    static const char* const kExpectedColl[4] = {
+        "Hitbox Heatmap", "Grab / Tether Boxes", "Ledge-Grab Box", "Stage Collision"
+    };
     const ui::Page& coll = ui::pages::kCollision;
     int collVis = 0;
     for (int i = 0; i < coll.count; i++)
@@ -1999,12 +2003,12 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
                       && coll.options[i].enabled != NULL && !coll.options[i].enabled();
         if (!hidden)
         {
-            REQUIRE(collVis < 3);
+            REQUIRE(collVis < 4);
             CHECK(strcmp(coll.options[i].name, kExpectedColl[collVis]) == 0);
             collVis++;
         }
     }
-    CHECK_EQ(3, collVis);
+    CHECK_EQ(4, collVis);
 
     // Display > Overlays & Meters exposes 5 overlay/HUD entries (including Offline VS Displays).
     static const char* const kExpectedOvl[5] = {
@@ -3017,7 +3021,7 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
         }
     }
 
-    // 3. Contextual Snake C4 Recovery / Float / Hover & DJC / Reset / Exit hooks on P_SCENARIOS.
+    // 3. Contextual Float / Hover & DJC / Reset / Exit hooks on P_SCENARIOS.
     s_streamBScenarioCalls = 0;
     s_streamBLastScenarioCall = -1;
     const u8 scenPath[] = {ui::pages::P_SCENARIOS};
@@ -3029,15 +3033,12 @@ TEST(lab_menu, stream_b_custom_osd_slots_contextual_drills_depth2_and_summary_ho
     ui::pages::scenarioMenuState()->preset = ui::pages::kPresetOff;
     st.cursor[ui::pages::P_SCENARIOS] = 55;
     CHECK(ui::menuStep(menu, st, inA));
-    CHECK_EQ(static_cast<int>(main::kScenarioStartSnakeDrill), s_streamBLastScenarioCall);
-    st.cursor[ui::pages::P_SCENARIOS] = 56;
-    CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStartFloatDjcDrill), s_streamBLastScenarioCall);
     ui::pages::practiceMenuState()->activeDrill = 1;
-    st.cursor[ui::pages::P_SCENARIOS] = 57;
+    st.cursor[ui::pages::P_SCENARIOS] = 56;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioResetDrillSettings), s_streamBLastScenarioCall);
-    st.cursor[ui::pages::P_SCENARIOS] = 58;
+    st.cursor[ui::pages::P_SCENARIOS] = 57;
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(static_cast<int>(main::kScenarioStopDrill), s_streamBLastScenarioCall);
     ui::pages::practiceMenuState()->activeDrill = 0;
@@ -3252,7 +3253,7 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     CHECK(!menuCanvasDrew("Practice Mode"));
     CHECK(menuCanvasDrew("Reset Drill Settings"));
 
-    ui::pages::practiceMenuState()->activeDrill = 6; // kDrillRar (Stage 4A)
+    ui::pages::practiceMenuState()->activeDrill = 5; // kDrillPowershield
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     host::canvas::clear();
     ui::menuDraw(menu, st);
@@ -3741,7 +3742,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
             visOsds++;
         }
     }
-    CHECK_EQ(12, visOsds);
+    CHECK_EQ(14, visOsds);
 
     // Tab 3 Preferences in Top Tabs shows 4 wide tabs + scoped utilities (Reset BTT Settings 2-tap confirm, Credits, Exit).
     main::settings().controls.menuStyle = main::kMenuStyleTabs;

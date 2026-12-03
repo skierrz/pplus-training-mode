@@ -35,27 +35,18 @@ namespace drills {
     };
 
     // Drill `drill`'s rule, NULL if it has none (2P, anyone on both sides).
-    inline const SelectRule* selectRuleOf(int drill)
+    static inline const SelectRule* selectRuleOf(int drill)
     {
         static const SelectRule kRules[] = {
             // Strictly solo modes: 1P select, any fighter.
             {kDrillLedgedash, 1, {kIconEnd}, {kIconEnd}},
             {kDrillWavedash, 1, {kIconEnd}, {kIconEnd}},
-            {kDrillFlowCourse, 1, {kIconEnd}, {kIconEnd}},
-            {kDrillRecoverySweetspot, 1, {kIconEnd}, {kIconEnd}},
             {kDrillComboBreakRush, 1, {kIconEnd}, {kIconEnd}},
-            // Float / Hover & DJC: 1P solo CSS trimming to 6 hover/DJC fighters (still spawns Target CPU).
+            // Float / Hover & DJC: 1P solo CSS trimming to 6 hover/DJC fighters.
             {kDrillHoverFloat,
              1,
              {kIconPeach, kIconMewtwo, kIconGanondorf, kIconYoshi, kIconNess, kIconLucas, kIconEnd},
-             {kIconEnd}},
-            // Cancel Sprint (Endurance): 1P solo, 7 cancel-tech fighters.
-            {kDrillCancelSprint,
-             1,
-             {kIconFox, kIconFalco, kIconWolf, kIconNess, kIconLucas, kIconLucario, kIconMewtwo, kIconEnd},
-             {kIconEnd}},
-            // Snake Infinite Recovery: 1P solo, locked to Snake (costume & tag open).
-            {kDrillSnakeRecovery, 1, {kIconSnake, kIconEnd}, {kIconEnd}}
+             {kIconEnd}}
         };
         for (u32 i = 0; i < sizeof(kRules) / sizeof(kRules[0]); i++)
         {

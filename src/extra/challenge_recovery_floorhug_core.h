@@ -326,7 +326,8 @@ namespace extra {
             st.lastHitstunSaved = fh.last.hitstunSaved;
             st.lastPunishActFrame = fh.last.punishActFrame;
             st.lastAsdiFromCStick = fh.last.asdiFromCStick;
-            if (out == kFhCcFloorhugCancel || out == kFhStandingFloorhugCancel || out == kFhAsdiDownGroundTech)
+            if (out == kFhGroundedCc || out == kFhCcFloorhugCancel || out == kFhStandingFloorhugCancel
+            || out == kFhAsdiDownGroundTech)
             {
                 st.out.fhSuccesses++;
                 if (fh.last.hitstunSaved > 0)

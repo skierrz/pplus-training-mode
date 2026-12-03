@@ -62,7 +62,7 @@
 
 namespace tm {
 namespace extra {
-    TM_STATIC_ASSERT(kScenarioCount == ui::pages::kPresetMultiHitSdi + 1, tm_scen_enum_matches_pages);
+    TM_STATIC_ASSERT(kScenarioCount == ui::pages::kPresetFloorhug + 1, tm_scen_enum_matches_pages);
     TM_STATIC_ASSERT(offsetof(ScenarioConfig, spacingOffset) == sizeof(ui::pages::ScenarioMenuState),
                      tm_scen_cfg_menu_prefix_match);
 
@@ -1113,24 +1113,20 @@ namespace extra {
         case main::kScenarioPracticeChanged:
             drillPracticeApplyMenu();
             if (ui::pages::practiceMenuState()->activeDrill >= 1u
-                && ui::pages::practiceMenuState()->activeDrill <= 8u)
+                && ui::pages::practiceMenuState()->activeDrill <= 5u)
             {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
             break;
-        case main::kScenarioStartSnakeDrill:
         case main::kScenarioStartFloatDjcDrill:
         {
-            u8 targetDrill = (call == main::kScenarioStartSnakeDrill)
-                                 ? static_cast<u8>(drills::kDrillSnakeRecovery)
-                                 : static_cast<u8>(drills::kDrillHoverFloat);
             if (ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff
                 || s_state.activePreset != kScenarioOff)
             {
                 ui::pages::scenarioMenuState()->preset = ui::pages::kPresetOff;
                 scenarioPresetsCall(main::kScenarioChanged);
             }
-            drillHudStartDrill(targetDrill);
+            drillHudStartDrill(static_cast<u8>(drills::kDrillHoverFloat));
             break;
         }
         case main::kScenarioStopDrill:
@@ -1391,6 +1387,23 @@ namespace extra {
         in.hmnOutOfPlay = hmnOnRevivalPlat ? false : game::outOfPlay(hmnFs.status, true);
         in.hmnActionable = readCanAct(hmnRef.fighter, in.hmnHitlag, in.hmnHitstun);
         in.hmnEnteredPass = hmnFs.status == game::kStatusPass || sawIntraFrameStatus(hmnRef.playerNo, game::kStatusPass);
+        if (cfg.preset == kScenarioFloorhug || s_state.activePreset == kScenarioFloorhug)
+        {
+            for (int ti = 0; ti < game::kMaxTracked; ti++)
+            {
+                const game::Tracked* tt = game::tracked(ti);
+                if (tt != NULL && tt->used && !tt->partner && tt->entryId == hmnRef.entryId)
+                {
+                    if (const FloorhugState* fh = pplusTechFloorhug(ti))
+                    {
+                        in.fhHitCount = fh->hitCount;
+                        in.fhLastOutcome = fh->last.outcome;
+                        in.fhLastSaved = fh->last.hitstunSaved;
+                    }
+                    break;
+                }
+            }
+        }
 
         in.cpuStatus = cpuFs.status;
         in.cpuHitlag = readFighterHitlag(cm);

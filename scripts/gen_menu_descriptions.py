@@ -99,7 +99,6 @@ TABLES = {
         "CPU target for Float/Hover/DJC aerials (Off to Moving).",
         "Show the GX Wavedash Target Zone ribbon and streak tracker.",
         "Hitstun auto-reset, recovery looping, and 3D meters.",
-        "Launch the P+ Snake C4 Recovery character drill.",
         "Launch the P+ Float / Hover & DJC character drill.",
         "Reset this drill's options and OSD overrides (keeps Lab and PBs).",
         "Exit the active practice drill and return to Training Lab.",
@@ -180,6 +179,8 @@ TABLES = {
         "Display grab breakout timer and mash rate per frame.",
         "Display timing frames for glide tosses and aerial item throws.",
         "Post on-screen callouts for 44-fighter P+ signature techs.",
+        "Report Reverse Aerial Rush turn speed, B-Air delay, and momentum.",
+        "Report Frame-5 B-Reverse, Wavebounce momentum flips, and timing.",
     ],
     "kRecManageDesc": [
         "Flip playback left/right (locks P1/CPU mode and slot rows).",
@@ -198,6 +199,7 @@ TABLES = {
         "Adjust transparency of the accumulated hitbox heatmap overlay.",
         "Set how many active frames span each heatmap color band.",
         "Visualize active grabboxes, tether lines, and item catch zones.",
+        "Draw character-accurate 3D ledge-grab boxes and stage snap pockets.",
         "Draw stage floor, wall, ceiling, and ledge collision geometry.",
     ],
     "kHudOverlaysDesc": [

@@ -22,11 +22,12 @@ namespace pages {
         kPresetLedgetech = 6,
         kPresetSlideOff = 7,
         kPresetGrabEscape = 8,
-        kPresetMultiHitSdi = 9
+        kPresetMultiHitSdi = 9,
+        kPresetFloorhug = 10
     };
 
     struct ScenarioMenuState {
-        u8 preset;            // extra::ScenarioId (0 = Off, 1..9 = presets)
+        u8 preset;            // extra::ScenarioId (0 = Off, 1..10 = presets)
         u8 autoReset;         // 0 = Off, 1 = On
         u8 side;              // 0 = Right, 1 = Left, 2 = Random
         u8 multiHitMove;      // 0 = Auto (Best), 1..8 explicit moves

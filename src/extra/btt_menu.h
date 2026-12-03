@@ -31,7 +31,7 @@ namespace extra {
         kBttDispPresetCount = 4
     };
 
-    // 12 solo movement & tech OSDs permitted in Break the Targets!
+    // 14 solo movement & tech OSDs permitted in Break the Targets!
     // (All 8 opponent-dependent OSDs stay hidden and masked from firing without
     // modifying Home Lab's saved opponent OSD bits.)
     enum {
@@ -39,9 +39,10 @@ namespace extra {
             ui::kSugWavedash | ui::kSugLCancel | ui::kSugLedgedashInfo | ui::kSugActOos
             | ui::kSugDashback | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugJumpCancel
             | ui::kSugFastfall | ui::kSugBoostGrab | ui::kSugItemThrow | ui::kSugTechTracker
+            | ui::kSugRar | ui::kSugBReverse
     };
 
-    TM_STATIC_ASSERT(kBttAllowedOsdMask == 0xC3B4Fu, tm_btt_allowed_osd_mask_exact);
+    TM_STATIC_ASSERT(kBttAllowedOsdMask == 0x3C3B4Fu, tm_btt_allowed_osd_mask_exact);
 
     struct BttMenuCallbacks {
         void (*onModeChanged)(u8 rushMode);   // 1 = Timed 30s, 2 = Timed 60s, 3 = Infinite

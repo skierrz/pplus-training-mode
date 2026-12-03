@@ -25,6 +25,8 @@ namespace osdQuick {
         main::DisplaySettings display;
         main::OsdSettings osd;
         s8 techTrackerOsd; // 0/1 when present, -1 to leave kAreaCpu untouched
+        u8 rarOsd;         // 0/1: RAR OSD (stored in kAreaOsdPresets)
+        u8 bReverseOsd;    // 0/1: B-Reverse / Wavebounce OSD (stored in kAreaOsdPresets)
     };
 
     // Populates defaults matching in-match Lab pages (general / display / osd).

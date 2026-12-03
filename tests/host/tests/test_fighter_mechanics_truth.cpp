@@ -216,9 +216,9 @@ TEST(fighter_truth, all_44_ftkinds_covered_across_recovery_tracker_sdi_and_tech_
 TEST(fighter_truth, float_hover_djc_and_cancel_sprint_roster_parity)
 {
     const drills::SelectRule* hfRule = drills::selectRuleOf(drills::kDrillHoverFloat);
-    const drills::SelectRule* csRule = drills::selectRuleOf(drills::kDrillCancelSprint);
-    const drills::SelectRule* snkRule = drills::selectRuleOf(drills::kDrillSnakeRecovery);
-    REQUIRE(hfRule != NULL && csRule != NULL && snkRule != NULL);
+    REQUIRE(hfRule != NULL);
+    CHECK(drills::selectRuleOf(drills::kDrillCancelSprint) == NULL);
+    CHECK(drills::selectRuleOf(drills::kDrillSnakeRecovery) == NULL);
 
     CHECK_EQ(0x11E, floatStatusFor(kFtPeach));
     CHECK_EQ(0x11E, static_cast<int>(recoverySpec(kFtPeach).floatStatus));
@@ -240,8 +240,6 @@ TEST(fighter_truth, float_hover_djc_and_cancel_sprint_roster_parity)
         CHECK_EQ(wantDjc, isDjcCapable(r.ftKind));
         CHECK_EQ(wantFloat || wantDjc, drills::setHas(hfRule->player, r.cssIcon));
         CHECK_EQ(wantCs, cancelSprintSpec(r.ftKind) != NULL);
-        CHECK_EQ(wantCs, drills::setHas(csRule->player, r.cssIcon));
-        CHECK_EQ(r.ftKind == kSnkFtSnake, drills::setHas(snkRule->player, r.cssIcon));
 
         // CPU DJC/Float counter mapping excludes Yoshi (0x04) and Peach (0x0C) from DJC scripts intentionally.
         int cft = fighterSwapCounterFtKind(r.gmKind);

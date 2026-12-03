@@ -1272,13 +1272,12 @@ def run_cat4(rel):
         emu.advance(20)
         check_no_problems(emu, mpos, "cat4-16x9-scenario")
 
-        # 2. Tech Practice (Wavedash) -> BTT -> Float/Hover & DJC -> Snake C4 -> Exit Drill!
+        # 2. Tech Practice (Wavedash) -> BTT -> Float/Hover & DJC -> Exit Drill!
         sd_runner = SD.Runner(emu)
         drill_hops = [
             ("Tech Practice", 1, 2, "fox", "mario"),           # Wavedash
             ("Minigames & Tech", 0, 17, "mario", "fox"),       # Break the Targets!
             ("Minigames & Tech", 1, 4, "peach", "fox"),        # Float / Hover & DJC
-            ("Minigames & Tech", 2, 15, "snake", "fox"),       # Snake C4 Recovery
         ]
         for page_name, row_idx, drill_id, p1n, cpun in drill_hops:
             print(f"  [cat4] 16:9 drill hop: {page_name} row {row_idx} (id={drill_id}, {p1n})")
@@ -2501,7 +2500,7 @@ def run_cat11(rel):
                 lab.menu_select_row("Save Current OSDs")
                 lab.tap(["A"])
                 mask = emu.u32(base + S_OSD_CUSTOM_MASKS + 4 * slot_idx)
-                if (mask & 0x80000000) == 0 or (mask & 0xFFFFF) == 0:
+                if (mask & 0x80000000) == 0 or (mask & 0x3FFFFF) == 0:
                     raise TortureError(f"11d Custom {slot_idx + 1} did not save non-empty mask: {mask:#x}")
                 expected_masks.append(mask)
             if len(set(expected_masks)) != 3:

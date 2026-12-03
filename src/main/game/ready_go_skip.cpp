@@ -49,8 +49,8 @@ namespace game {
         {
             return false;
         }
-        // Keep countdown intact for timed Challenges and Break the Targets!
-        if (activeDrillId >= drills::kDrillCancelSprint)
+        // Keep countdown intact for timed Break the Targets!
+        if (activeDrillId == drills::kDrillComboBreakRush)
         {
             return false;
         }

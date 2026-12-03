@@ -92,7 +92,7 @@ CPU_DEFENSE_ROW, CPU_SHIELD_HEALTH_ROW = 8, 1
 INFO_PRESET, INFO_SIZE = 0, 1
 CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8
 OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs at default (Advantage Tolerance hidden)
-OSD_ROWS = 20         # visible Individual OSDs rows at default (Wavedash .. P+ Tech OSD; Advantage Tolerance hidden)
+OSD_ROWS = 22         # visible Individual OSDs rows at default (Wavedash .. B-Reverse / Wavebounce; Advantage Tolerance hidden)
 DISPLAY_DEBUG = 8     # visible Display row at default (Lab Debug is last visible row)
 DISPLAY_ROWS = 9      # visible Display rows at default (Frame Meter .. Lab Debug; Hitbox Colors & DI Vector hidden until enabled)
 DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 0, 1, 3  # Display > Lab Debug: P1 Info, CPU Info, PSA, Debug Overlay
@@ -2398,13 +2398,13 @@ def cmd_test_lab(rest):
                         f"menu_nav_to OSDs > Individual OSDs > Powershield landed on row {ps_row}, "
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
-                # Scroll to the last row of Individual OSDs (OSD_ROWS = 20 > VISIBLE_ROWS = 10).
-                # Visible row 0 (Act OoHitstun) has no descenders for glyph measurement.
-                lab.menu_select_row("P+ Tech OSD")
+                # Scroll to the last row of Individual OSDs (OSD_ROWS = 22 > VISIBLE_ROWS = 10).
+                # Visible row 3 (Tech Lockout) has no descenders for glyph measurement.
+                lab.menu_select_row("B-Reverse / Wavebounce")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
                            cursor_row=shots.VISIBLE_ROWS - 1, count=OSD_ROWS,
-                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=0,
+                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=3,
                            subpage=True)
                 c0 = sim_clock(lab, human) + sim_clock(lab, cpu)
                 emu.advance(40)

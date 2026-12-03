@@ -2794,6 +2794,30 @@ TEST(stage4a_pplus_tech, breverse_neutral_early_and_late_flick_hints)
     breverseStep(st, makeBRevFrame(8, 0x112, 0, 1.0f, 1.16f, 0.0f));        // +2
     breverseStep(st, makeBRevFrame(9, 0x112, 0, 1.0f, 1.14f, -1.0f));       // +3 late flick!
     CHECK_EQ(3, static_cast<int>(st.last.lateFlickFrames));
+    CHECK_EQ(1, static_cast<int>(st.lateFlickThisFrame));
+
+    // Stationary/snapback Turn-B (vx == 0, no momentum reversal) must NEVER classify as Wavebounce!
+    breverseReset(st);
+    BReverseFrameInput g0 = makeBRevFrame(1, 0x00, 0, 1.0f, 0.0f, 0.0f);
+    g0.airborne = 0;
+    breverseStep(st, g0);
+    BReverseFrameInput g1 = makeBRevFrame(2, 0x112, 4, -1.0f, 0.0f, -0.5f);
+    g1.airborne = 0;
+    addBRevEv(g1, 0x00, 0x112);
+    breverseStep(st, g1);
+    for (int f = 3; f <= 5; f++)
+    {
+        BReverseFrameInput gf = makeBRevFrame(f, 0x112, 6 - f, -1.0f, 0.0f, 0.0f);
+        gf.airborne = 0;
+        breverseStep(st, gf);
+    }
+    BReverseFrameInput g5 = makeBRevFrame(6, 0x112, 0, 1.0f, 0.0f, 0.5f);
+    g5.airborne = 0;
+    breverseStep(st, g5);
+    BReverseFrameInput g6 = makeBRevFrame(7, 0x112, 0, 1.0f, 0.0f, 0.0f);
+    g6.airborne = 0;
+    CHECK(breverseStep(st, g6));
+    CHECK(st.last.outcome != kBRevWavebounce);
 }
 
 // ============================================================================

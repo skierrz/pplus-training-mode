@@ -6,12 +6,6 @@
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
 #include "extra/attack_editor.h"
-#ifndef TM_STAGE4C
-#define TM_STAGE4C 0
-#endif
-#if TM_STAGE4C
-#include "extra/challenge_backends.h"
-#endif
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -33,6 +27,7 @@
 #include "extra/hud_draw.h"
 #include "extra/input_viewer.h"
 #include "extra/lab_tools.h"
+#include "extra/ledge_pocket_draw.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
 #include "extra/olimar_lab.h"
@@ -200,11 +195,8 @@ namespace extra {
         coreDrillEnginesFrame();
         hoverPsFrame();
         pplusTechFrame();
-#if TM_STAGE4C
-        challengeBackendsFrame();
-#endif
-        drillHudFrame();
         drillPracticeFrame();
+        drillHudFrame();
         techTrackerFrame();
         techSparkleFrame();
         wolfFlashFrame();
@@ -222,9 +214,6 @@ namespace extra {
         coreDrillEnginesSavestateReset();
         hoverPsResetTransient();
         pplusTechReset();
-#if TM_STAGE4C
-        challengeBackendsReset();
-#endif
         drillHudSavestateReset();
         drillPracticeReset();
         techTrackerReset();
@@ -255,14 +244,16 @@ namespace extra {
         wolfFlashDraw3d(match);
         drillPracticeDraw(match);
         comboBreakRushDraw3d(match);
-#if TM_STAGE4C
-        challengeBackendsDraw3d(match);
-#endif
+        ledgePocketDraw3d(match);
     }
 
     static u32 onDrillHook(u32 phase, gfPadStatus* pads)
     {
         u32 bits = drillHudHook(phase, pads);
+        if (pads == NULL && main::settings().stageOptions.ledgeGrabBox != 0u)
+        {
+            bits |= 8u;
+        }
         if (pads == NULL && comboBreakRushActive())
         {
             if (phase == 2u)
@@ -591,9 +582,6 @@ namespace extra {
         coreDrillEnginesAttach();
         hoverPsAttach();
         pplusTechAttach();
-#if TM_STAGE4C
-        challengeBackendsAttach();
-#endif
         techTrackerAttach();
         adaptiveCpuAttach();
         curatedIsolationAttach();
@@ -686,9 +674,6 @@ namespace extra {
         inputViewerDetach();
         uiAssetsDetach();
         techTrackerDetach();
-#if TM_STAGE4C
-        challengeBackendsDetach();
-#endif
         pplusTechDetach();
         attackEditorDetach();
         fighterSwapDetach();

@@ -2535,16 +2535,8 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         feed.lc = &lcLc;
         feed.fd = &lcFd;
         feed.ps = &lcPs;
-        feed.rar = &lcRar;
-        feed.dacus = &lcDacus;
-        feed.brev = &lcBrev;
-        feed.cs = &lcCs;
-        feed.fc = &lcFc;
-        feed.rt = &lcRt;
-        feed.rf = &lcRf;
-        feed.snk = &lcSnk;
 
-        for (u8 d = drills::kDrillLedgedash; d <= drills::kDrillSnakeRecovery; d++)
+        for (u8 d = drills::kDrillLedgedash; d <= drills::kDrillPowershield; d++)
         {
             extra::DrillHudState hud;
             extra::drillHudInitMode(hud, d, static_cast<u16>(hrng.u32Range(0u, 5u)),
