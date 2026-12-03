@@ -268,12 +268,12 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     ScenarioState st;
     scenarioStateInit(st);
 
-    // 1. Combo Lab (calm Hitstun | DI Ring starter meters when unset, preserves resetTarget)
+    // 1. Combo Lab (resets stale comboTrainer fields cleanly and sets Hitstun | DI Ring starter meters)
     applyScenarioConfig(st, makeCfg(kScenarioComboLab), cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK(st.snapshotActive);
     CHECK_EQ(1, comboCfg.enabled);
     CHECK_EQ(1, comboCfg.fixPosition);
-    CHECK_EQ(static_cast<int>(main::kComboResetCpuOnly), static_cast<int>(comboCfg.resetTarget));
+    CHECK_EQ(static_cast<int>(main::kComboResetBoth), static_cast<int>(comboCfg.resetTarget));
     CHECK_EQ(static_cast<int>(main::kMeterHitstun | main::kMeterDi), static_cast<int>(comboCfg.enabledMeters));
     CHECK_EQ(0, comboCfg.comboTimerAdjustment);
     CHECK_EQ(0, comboCfg.recoveryTrainer);
@@ -296,14 +296,14 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(cpu::kTdiRandom, cpuOpts.tdi);
     CHECK_EQ(origCpu.recovery, cpuOpts.recovery); // not leaked from Combo Lab
 
-    // 3. Edgeguard (seeds CPU 35% when < 30%)
+    // 3. Edgeguard (seeds CPU 70% when < 60%)
     applyScenarioConfig(st, makeCfg(kScenarioEdgeguard), cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK_EQ(1, comboCfg.enabled);
     CHECK_EQ(1, comboCfg.recoveryTrainer);
     CHECK_EQ(cpu::kControlLab, cpuOpts.control);
     CHECK_EQ(cpu::kRecoveryPPlusAi, cpuOpts.recovery);
     CHECK_EQ(cpu::kTdiSurvival, cpuOpts.tdi);
-    CHECK_EQ(35, static_cast<int>(cpuSet.percent));
+    CHECK_EQ(70, static_cast<int>(cpuSet.percent));
     CHECK_EQ(1, static_cast<int>(cpuSet.lockPercent));
 
     // 4. Unified Shield Pressure / OoS (CPU OoS defaults to Grab, updates live on change)
@@ -1600,8 +1600,10 @@ TEST(scenario_presets, techchase_platforms_tumble_drop_timing_streak_and_inline_
     }
     in.cpuStatus = 0x51; // Down_Roll (intangible for 7 frames, then 3 vulnerable)
     in.cpuIntangible = true;
-    in.hmnStatus = 0x24; // P1 swings on frame 1 of Down_Roll!
+    in.hmnStatus = 0x24; // P1 active hitbox on frame 1 of Down_Roll!
+    in.hmnAttackActive = true;
     stepScenario(st, tc, in, cpuOpts, comboCfg, act, NULL, NULL, NULL, &invis);
+    in.hmnAttackActive = false;
     for (int f = 1; f < 7; f++)
     {
         stepScenario(st, tc, in, cpuOpts, comboCfg, act, NULL, NULL, NULL, &invis);

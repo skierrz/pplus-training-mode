@@ -521,8 +521,15 @@ namespace cpu {
         const main::ComboTrainerSettings& combo = st.comboTrainer;
         const int comboDelayF = (combo.resetDelay < main::kComboDelayCount ? static_cast<int>(combo.resetDelay) * 15 : 30)
                                 + static_cast<int>(combo.comboTimerAdjustment);
-        const bool comboEscapeActive = !shieldKind && combo.enabled != 0 && combo.fixPosition != 0
-                                       && combo.recoveryTrainer == 0 && comboDelayF > 0
+        const bool comboFixPos = !shieldKind && combo.enabled != 0 && combo.fixPosition != 0
+                                 && combo.recoveryTrainer == 0;
+        if (comboFixPos && comboDelayF <= 0 && combo.postHitstunEscape != main::kComboEscapeCounter)
+        {
+            revPicked = false;
+            state = kAfter;
+            return;
+        }
+        const bool comboEscapeActive = comboFixPos && comboDelayF > 0
                                        && combo.postHitstunEscape != main::kComboEscapeCounter;
         if (comboEscapeActive)
         {

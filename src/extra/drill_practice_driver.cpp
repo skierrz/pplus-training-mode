@@ -385,6 +385,7 @@ namespace extra {
                 pm->activeDrill = net.activeDrill;
             }
             memcpy(&pm->psAttackMode, &net.cfg.psAttackMode, 9);
+            ui::menuScratch()[ui::kPsMoveScratchOffset] = net.cfg.psMovement;
         }
     }
 
@@ -492,6 +493,7 @@ namespace extra {
         u8 prevPsMode = s_net->cfg.psAttackMode;
         const ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         memcpy(&s_net->cfg.psAttackMode, &pm->psAttackMode, 9);
+        s_net->cfg.psMovement = ui::menuScratch()[ui::kPsMoveScratchOffset];
         sanitizePracticeConfig(s_net->cfg);
         if (s_net->cfg.psAttackMode != prevPsMode)
         {

@@ -400,7 +400,8 @@ namespace extra {
         bool canSwapNow()
         {
             game::MatchState m = game::matchState();
-            return s_net != NULL && m.running && m.training && (!drillActive() || comboBreakRushActive())
+            return s_net != NULL && m.running && m.training
+                   && (!drillActive() || comboBreakRushActive() || drillHudActiveId() != 0)
                    && !s_net->swapInProgress && !savestate::loadingFiles();
         }
         static const char kRosterNames[] =
@@ -584,6 +585,10 @@ namespace extra {
                     drillHudOnFighterSwap();
                     comboBreakRushOnFighterSwap();
                 }
+                if (drillHudActiveId() != 0)
+                {
+                    drillPracticeReset();
+                }
             }
         }
         else
@@ -638,7 +643,7 @@ namespace extra {
         FighterSwapDebugBlock& s_debug = net.debug;
 #endif
         PendingSlot* s_pending = net.pending;
-        if (drillActive() && !comboBreakRushActive())
+        if (drillActive() && !comboBreakRushActive() && drillHudActiveId() == 0)
         {
             recordRefusal(kRefuseDrill, "drill active");
             return;
