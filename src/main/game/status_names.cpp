@@ -32,7 +32,7 @@ namespace game {
     // Statuses from 0x112 are each fighter's own; the first five are shared
     // by every fighter (ProjectPunch's actions.h, MIT; see
     // THIRD_PARTY_NOTICES.md).
-    static const char* const kSpecialNames[] = {"SpecialN", "SpecialS", "SpecialHi", "SpecialLw", "Final"};
+    static const char kSpecialNames[] = "SpecialN\0SpecialS\0SpecialHi\0SpecialLw\0Final";
 
 #ifdef __MWERKS__
     static StatusNamesNet* s_net = NULL;
@@ -99,7 +99,12 @@ namespace game {
         }
         if (status >= kStatusSpecialN && status <= kStatusFinal)
         {
-            return kSpecialNames[status - kStatusSpecialN];
+            const char* p = kSpecialNames;
+            for (int idx = status - kStatusSpecialN; idx > 0; idx--)
+            {
+                while (*p++ != '\0') {}
+            }
+            return p;
         }
         return NULL;
     }

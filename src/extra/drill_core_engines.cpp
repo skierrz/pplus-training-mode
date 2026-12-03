@@ -245,25 +245,26 @@ namespace extra {
     void coreDrillEnginesAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<CoreDrillNet>(1);
-        if (s_net != NULL)
+        CoreDrillNet* const net = allocNetArray<CoreDrillNet>(1);
+        s_net = net;
+        if (net != NULL)
         {
             for (int i = 0; i < game::kMaxTracked; i++)
             {
-                resetSlotAll(s_net->slots[i]);
+                resetSlotAll(net->slots[i]);
             }
-            resetOsdState(*s_net);
+            resetOsdState(*net);
 #if TM_TEST_TELEMETRY
-            memset(&s_net->debug, 0, sizeof(s_net->debug));
-            s_net->debug.magic = kCoreDrillDebugMagic;
-            s_net->debug.version = kCoreDrillDebugVersion;
-            s_net->debug.slotSize = static_cast<u32>(sizeof(CoreDrillDebugSlot));
-            s_net->debug.maxSlots = static_cast<u8>(game::kMaxTracked);
+            memset(&net->debug, 0, sizeof(net->debug));
+            net->debug.magic = kCoreDrillDebugMagic;
+            net->debug.version = kCoreDrillDebugVersion;
+            net->debug.slotSize = static_cast<u32>(sizeof(CoreDrillDebugSlot));
+            net->debug.maxSlots = static_cast<u8>(game::kMaxTracked);
             for (int i = 0; i < game::kMaxTracked; i++)
             {
-                s_net->debug.slots[i].playerNo = -1;
+                net->debug.slots[i].playerNo = -1;
             }
-            TM_LOG("drill4c: debug block at %08x\n", &s_net->debug);
+            TM_LOG("drill4c: debug block at %08x\n", &net->debug);
 #endif
         }
     }
@@ -279,26 +280,28 @@ namespace extra {
 
     void coreDrillEnginesRepReset()
     {
-        if (s_net == NULL)
+        CoreDrillNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         for (int i = 0; i < game::kMaxTracked; i++)
         {
-            resetSlotTransient(s_net->slots[i]);
+            resetSlotTransient(net->slots[i]);
         }
     }
 
     void coreDrillEnginesSavestateReset()
     {
-        if (s_net == NULL)
+        CoreDrillNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         coreDrillEnginesRepReset();
-        resetOsdState(*s_net);
+        resetOsdState(*net);
 #if TM_TEST_TELEMETRY
-        s_net->debug.savestateResets++;
+        net->debug.savestateResets++;
 #endif
     }
 

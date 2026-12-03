@@ -84,26 +84,27 @@ namespace extra {
 #endif
     void adaptiveCpuReset()
     {
-        if (s_net == NULL)
+        AdaptiveNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            s_net->trackers[i].reset();
-            s_net->prevStatus[i] = -1;
-            s_net->prevRps[i] = kRpsNull;
-            s_net->neutralCooldown[i] = 0;
-            s_net->mixCounter[i] = 0;
-            s_net->primaryOpponent[i] = -1;
+            net->trackers[i].reset();
+            net->prevStatus[i] = -1;
+            net->prevRps[i] = kRpsNull;
+            net->neutralCooldown[i] = 0;
+            net->mixCounter[i] = 0;
+            net->primaryOpponent[i] = -1;
         }
-        s_net->patterns.clearAll();
-        s_net->telemetryPlayer = 0;
-        s_net->biasAction = 0;
-        s_net->biasTriggers = 0;
+        net->patterns.clearAll();
+        net->telemetryPlayer = 0;
+        net->biasAction = 0;
+        net->biasTriggers = 0;
 #if TM_TEST_TELEMETRY
-        memset(&s_net->debug, 0, sizeof(s_net->debug));
-        s_net->debug.magic = kAdaptiveDebugMagic;
+        memset(&net->debug, 0, sizeof(net->debug));
+        net->debug.magic = kAdaptiveDebugMagic;
 #endif
     }
 #ifdef __MWERKS__
@@ -113,14 +114,15 @@ namespace extra {
     void adaptiveCpuAttach()
     {
         freeNetPtr(s_net);
-        s_net = allocNetArray<AdaptiveNet>(1);
-        if (s_net == NULL)
+        AdaptiveNet* const net = allocNetArray<AdaptiveNet>(1);
+        s_net = net;
+        if (net == NULL)
         {
             return;
         }
         adaptiveCpuReset();
 #if TM_TEST_TELEMETRY
-        TM_LOG("adaptive: debug block at %08x\n", &s_net->debug);
+        TM_LOG("adaptive: debug block at %08x\n", &net->debug);
 #endif
     }
 
@@ -131,33 +133,30 @@ namespace extra {
     }
 
 #if TM_TEST_TELEMETRY
-    static void updateDebugTelemetry(u8 mode)
+    static void updateDebugTelemetry(AdaptiveNet* const net, u8 mode)
     {
-        if (s_net == NULL)
-        {
-            return;
-        }
-        int p = s_net->telemetryPlayer;
+        int p = net->telemetryPlayer;
         if (p < 0 || p >= game::kMaxFighters)
         {
             p = 0;
         }
-        s_net->debug.magic = kAdaptiveDebugMagic;
-        s_net->debug.mode = mode;
-        s_net->debug.samples = s_net->trackers[p].sampleCount();
-        s_net->debug.p1CurrentMov = s_net->trackers[p].currentMov();
-        s_net->debug.p1RpsCount = s_net->patterns.count(p);
-        s_net->debug.p1DominantRps = s_net->patterns.dominantRps(p);
-        s_net->debug.p1Confidence = s_net->patterns.confidence(p);
-        s_net->debug.p1AttackProb = s_net->trackers[p].approxChance(kMovAttack);
-        s_net->debug.p1ShieldProb = s_net->trackers[p].approxChance(kMovShield);
-        s_net->debug.p1GrabProb = s_net->trackers[p].approxChance(kMovGrab);
+        net->debug.magic = kAdaptiveDebugMagic;
+        net->debug.mode = mode;
+        net->debug.samples = net->trackers[p].sampleCount();
+        net->debug.p1CurrentMov = net->trackers[p].currentMov();
+        net->debug.p1RpsCount = net->patterns.count(p);
+        net->debug.p1DominantRps = net->patterns.dominantRps(p);
+        net->debug.p1Confidence = net->patterns.confidence(p);
+        net->debug.p1AttackProb = net->trackers[p].approxChance(kMovAttack);
+        net->debug.p1ShieldProb = net->trackers[p].approxChance(kMovShield);
+        net->debug.p1GrabProb = net->trackers[p].approxChance(kMovGrab);
     }
 #endif
 
     void adaptiveCpuFrame()
     {
-        if (s_net == NULL)
+        AdaptiveNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
@@ -165,7 +164,7 @@ namespace extra {
         if (mode == cpu::kAdaptiveOff)
         {
 #if TM_TEST_TELEMETRY
-            s_net->debug.mode = cpu::kAdaptiveOff;
+            net->debug.mode = cpu::kAdaptiveOff;
 #endif
             return;
         }
@@ -179,9 +178,9 @@ namespace extra {
         for (int i = 0; i < game::kMaxFighters; i++)
         {
             valid[i] = false;
-            if (s_net->neutralCooldown[i] > 0)
+            if (net->neutralCooldown[i] > 0)
             {
-                s_net->neutralCooldown[i]--;
+                net->neutralCooldown[i]--;
             }
         }
 
@@ -204,11 +203,11 @@ namespace extra {
 
         if (humanSlot >= 0)
         {
-            s_net->telemetryPlayer = humanSlot;
+            net->telemetryPlayer = humanSlot;
         }
 
 #if TM_TEST_TELEMETRY
-        bool telemetryDirty = (s_net->debug.mode != mode);
+        bool telemetryDirty = (net->debug.mode != mode);
 #endif
 
         for (int i = 0; i < n; i++)
@@ -221,15 +220,15 @@ namespace extra {
             const game::FighterState& st = states[p];
             if (game::outOfPlay(st.status, true))
             {
-                s_net->prevStatus[p] = st.status;
-                s_net->prevRps[p] = kRpsNull;
+                net->prevStatus[p] = st.status;
+                net->prevRps[p] = kRpsNull;
                 continue;
             }
 
             // Advance duration timer; only perform rayCheckGround + updateData
             // on an actual status transition or 254-frame timer rollover.
-            bool rolled = s_net->trackers[p].incrementTimer();
-            bool transitioned = (st.status != s_net->prevStatus[p]);
+            bool rolled = net->trackers[p].incrementTimer();
+            bool transitioned = (st.status != net->prevStatus[p]);
             if (!transitioned && !rolled)
             {
                 continue;
@@ -259,21 +258,21 @@ namespace extra {
                     }
                 }
             }
-            s_net->primaryOpponent[p] = opp;
+            net->primaryOpponent[p] = opp;
 
-            u8 ownAtk = clampU8Float(s_net->trackers[p].cachedChance(kMovAttack) * 200.0f);
-            u8 ownShd = clampU8Float(s_net->trackers[p].cachedChance(kMovShield) * 200.0f);
+            u8 ownAtk = clampU8Float(net->trackers[p].cachedChance(kMovAttack) * 200.0f);
+            u8 ownShd = clampU8Float(net->trackers[p].cachedChance(kMovShield) * 200.0f);
 
             if (transitioned)
             {
-                s_net->trackers[p].trackStatus(st.status);
+                net->trackers[p].trackStatus(st.status);
                 u8 rps = statusToRps(st.status);
-                if (rps != kRpsNull && rps != s_net->prevRps[p])
+                if (rps != kRpsNull && rps != net->prevRps[p])
                 {
-                    s_net->patterns.pushNew(p, rps);
+                    net->patterns.pushNew(p, rps);
                 }
-                s_net->prevRps[p] = rps;
-                s_net->prevStatus[p] = st.status;
+                net->prevRps[p] = rps;
+                net->prevStatus[p] = st.status;
             }
 
             float hitY = 0.0f;
@@ -281,11 +280,11 @@ namespace extra {
             u8 yDist = hasFloor ? clampU8Float(st.y - hitY) : 255;
             u8 xPosByte = clampU8Float(st.x + 128.0f);
             u8 xDistByte = opp >= 0 ? clampU8Float(bestDist) : 255;
-            s8 oppMov = opp >= 0 ? static_cast<s8>(s_net->trackers[opp].currentMov()) : static_cast<s8>(-1);
+            s8 oppMov = opp >= 0 ? static_cast<s8>(net->trackers[opp].currentMov()) : static_cast<s8>(-1);
 
-            s_net->trackers[p].updateData(yDist, xPosByte, xDistByte, ownAtk, ownShd, oppMov);
+            net->trackers[p].updateData(yDist, xPosByte, xDistByte, ownAtk, ownShd, oppMov);
 #if TM_TEST_TELEMETRY
-            if (p == s_net->telemetryPlayer)
+            if (p == net->telemetryPlayer)
             {
                 telemetryDirty = true;
             }
@@ -295,45 +294,47 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         if (telemetryDirty)
         {
-            updateDebugTelemetry(mode);
+            updateDebugTelemetry(net, mode);
         }
 #endif
     }
 
     int adaptiveCpuBias(int cpuPlayerNo, int list, bool inCounter, float opponentDist, bool commit)
     {
+        AdaptiveNet* const net = s_net;
         u8 mode = main::settings().cpu.options.adaptiveMode;
-        if (s_net == NULL || mode != cpu::kAdaptiveActive || cpuPlayerNo < 0 || cpuPlayerNo >= game::kMaxFighters)
+        if (net == NULL || mode != cpu::kAdaptiveActive || cpuPlayerNo < 0 || cpuPlayerNo >= game::kMaxFighters)
         {
             return -1;
         }
-        int opp = s_net->primaryOpponent[cpuPlayerNo];
+        int opp = net->primaryOpponent[cpuPlayerNo];
         if (opp < 0 || opp >= game::kMaxFighters || opp == cpuPlayerNo)
         {
-            opp = s_net->telemetryPlayer;
+            opp = net->telemetryPlayer;
         }
         if (opp < 0 || opp >= game::kMaxFighters || opp == cpuPlayerNo)
         {
             return -1;
         }
 
-        u8 dom = s_net->patterns.dominantRps(opp);
-        float conf = s_net->patterns.confidence(opp);
+        u8 dom = net->patterns.dominantRps(opp);
+        float conf = net->patterns.confidence(opp);
         int chosen = selectAdaptiveAction(mode, dom, conf, list, inCounter, false, opponentDist, kNeutralEngageRange,
-                                          commit, s_net->mixCounter[cpuPlayerNo], s_net->neutralCooldown[cpuPlayerNo],
-                                          kNeutralBiasCooldown, s_net->biasAction, s_net->biasTriggers);
+                                          commit, net->mixCounter[cpuPlayerNo], net->neutralCooldown[cpuPlayerNo],
+                                          kNeutralBiasCooldown, net->biasAction, net->biasTriggers);
 #if TM_TEST_TELEMETRY
-        s_net->debug.biasAction = s_net->biasAction;
-        s_net->debug.biasTriggers = s_net->biasTriggers;
+        net->debug.biasAction = net->biasAction;
+        net->debug.biasTriggers = net->biasTriggers;
 #endif
         return chosen;
     }
 
     void adaptiveCpuDraw(const game::MatchState& match)
     {
+        AdaptiveNet* const net = s_net;
         const main::Settings& s = main::settings();
         u8 mode = s.cpu.options.adaptiveMode;
-        if (s_net == NULL || !match.running || match.paused || lab::menuOpen()
+        if (net == NULL || !match.running || match.paused || lab::menuOpen()
             || s.cpu.options.control != cpu::kControlLab || mode == cpu::kAdaptiveOff
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
@@ -344,7 +345,7 @@ namespace extra {
         ui::layout::Box b = hudRightCardBox(kHudCardAdaptive, wide);
 
         AdaptiveHudView v;
-        adaptiveBuildHudView(mode, s_net->patterns, s_net->telemetryPlayer, static_cast<u8>(s_net->biasAction), v);
+        adaptiveBuildHudView(mode, net->patterns, net->telemetryPlayer, static_cast<u8>(net->biasAction), v);
 
         float x = b.x0;
         float y = b.y0;
@@ -417,7 +418,7 @@ namespace extra {
         }
         drawShadowCapCenter(x + bw * 0.5f, y + 44.0f, foot, footCol, 8.2f, bw - 10.0f * xs);
 #if TM_TEST_TELEMETRY
-        s_net->debug.hudDraws++;
+        net->debug.hudDraws++;
 #endif
     }
 }

@@ -295,21 +295,22 @@ namespace extra {
             int n = entry != NULL ? queryNumColors(entry->cssIcon) : 1;
             int maxIdx = n > 0 ? n - 1 : 0;
             main::setFighterSwapCostumeMax(side, maxIdx);
-            if (s_net == NULL)
+            FighterSwapNet* const net = s_net;
+            if (net == NULL)
             {
                 return;
             }
 #if TM_TEST_TELEMETRY
             if (side == 0)
             {
-                s_net->debug.p1MaxCostume = static_cast<u8>(maxIdx);
+                net->debug.p1MaxCostume = static_cast<u8>(maxIdx);
             }
             else
             {
-                s_net->debug.cpuMaxCostume = static_cast<u8>(maxIdx);
+                net->debug.cpuMaxCostume = static_cast<u8>(maxIdx);
             }
 #endif
-            if (resetOnFighterChange && s_net->prevSelection[side] != 0xFF && s_net->prevSelection[side] != rosterIdx)
+            if (resetOnFighterChange && net->prevSelection[side] != 0xFF && net->prevSelection[side] != rosterIdx)
             {
                 costumeVal = 0;
             }
@@ -317,7 +318,7 @@ namespace extra {
             {
                 costumeVal = static_cast<u8>(fighterSwapClampCostume(costumeVal, n));
             }
-            s_net->prevSelection[side] = rosterIdx;
+            net->prevSelection[side] = rosterIdx;
         }
 
         void syncMenuToLive()

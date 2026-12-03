@@ -579,15 +579,16 @@ namespace extra {
 
         void bttOnModeChanged(u8 rushMode)
         {
-            if (s_net == NULL)
+            RushNet* const net = s_net;
+            if (net == NULL)
             {
                 return;
             }
             comboBreakRushSetActive(rushMode);
-            if (s_net->st.mode != kRushOff)
+            if (net->st.mode != kRushOff)
             {
                 float sx = 0.0f, sy = 0.0f;
-                warpP1ToRegularSpawn(*s_net, sx, sy);
+                warpP1ToRegularSpawn(*net, sx, sy);
             }
         }
 
@@ -606,11 +607,12 @@ namespace extra {
 
         void bttOnResetSettings()
         {
-            if (s_net == NULL)
+            RushNet* const net = s_net;
+            if (net == NULL)
             {
                 return;
             }
-            s_net->cameraMode = 0u;
+            net->cameraMode = 0u;
             curatedIsolationResetLayer2(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;
@@ -618,8 +620,8 @@ namespace extra {
             lab::frameAdvanceChanged();
             comboBreakRushSetActive(static_cast<u8>(kRushFree));
             float sx = 0.0f, sy = 0.0f;
-            warpP1ToRegularSpawn(*s_net, sx, sy);
-            bttMenuSyncState(s_net->st.mode, s_net->cameraMode);
+            warpP1ToRegularSpawn(*net, sx, sy);
+            bttMenuSyncState(net->st.mode, net->cameraMode);
             storage::notice(storage::kNoticeOk, "BTT settings reset (Home Lab & PBs kept)");
         }
 
@@ -678,79 +680,83 @@ namespace extra {
     {
         TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillComboBreakRush, tm_rush_best_slot_matches_drill_id);
         freeNetPtr(s_net);
-        s_net = allocNetArray<RushNet>(1);
-        if (s_net == NULL) return;
-        s_net->sess = drills::sessionIn(main::services().settings());
-        s_net->shapeOk = collShapeSupported() ? 1 : 0;
+        RushNet* const net = allocNetArray<RushNet>(1);
+        s_net = net;
+        if (net == NULL) return;
+        net->sess = drills::sessionIn(main::services().settings());
+        net->shapeOk = collShapeSupported() ? 1 : 0;
 #if TM_TEST_TELEMETRY
-        s_net->debug.cmdMode = kRushCmdIdle;
+        net->debug.cmdMode = kRushCmdIdle;
 #endif
-        u32 best = static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()));
-        u8 startMode = (s_net->sess != NULL && s_net->sess->drill == drills::kDrillComboBreakRush)
+        u32 best = static_cast<u32>(drills::getPerCharBest(net->sess, kRushBestSlot, drills::liveHumanGmKind()));
+        u8 startMode = (net->sess != NULL && net->sess->drill == drills::kDrillComboBreakRush)
                            ? static_cast<u8>(kRushFree)
                            : static_cast<u8>(kRushOff);
-        rushInit(s_net->st, startMode, best, 0x544D4252u);
+        rushInit(net->st, startMode, best, 0x544D4252u);
         if (startMode != kRushOff)
         {
-            if (s_net->sess != NULL) s_net->sess->drillRan = 1;
+            if (net->sess != NULL) net->sess->drillRan = 1;
             ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
             ui::pages::practiceMenuState()->mode = 0u;
-            ensureTargetTex(*s_net);
+            ensureTargetTex(*net);
             drillPracticeSetExternalStandby(true);
             syncBttIsolation(startMode);
         }
-        syncDebug(*s_net);
+        syncDebug(*net);
 #if TM_TEST_TELEMETRY
-        TM_LOG("combo_break_rush: debug block at %08x\n", reinterpret_cast<u32>(&s_net->debug));
+        TM_LOG("combo_break_rush: debug block at %08x\n", reinterpret_cast<u32>(&net->debug));
 #endif
     }
 
     void comboBreakRushDetach()
     {
-        if (s_net != NULL)
+        RushNet* const net = s_net;
+        if (net != NULL)
         {
-            saveBest(*s_net);
+            saveBest(*net);
             if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillComboBreakRush)
             {
                 ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillNone);
             }
             drillPracticeSetExternalStandby(false);
             syncBttIsolation(kRushOff);
-            releaseTargetTex(*s_net);
+            releaseTargetTex(*net);
         }
         freeNetPtr(s_net);
     }
 
     void comboBreakRushReset()
     {
-        if (s_net != NULL && s_net->st.mode != kRushOff) comboBreakRushSetActive(s_net->st.mode);
+        RushNet* const net = s_net;
+        if (net != NULL && net->st.mode != kRushOff) comboBreakRushSetActive(net->st.mode);
     }
 
     void comboBreakRushSetActive(u8 mode)
     {
-        if (s_net == NULL) return;
-        if (s_net->st.mode != kRushOff)
+        RushNet* const net = s_net;
+        if (net == NULL) return;
+        if (net->st.mode != kRushOff)
         {
-            saveBest(*s_net);
+            saveBest(*net);
         }
-        u32 best = s_net->sess != NULL
-                       ? static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()))
-                       : s_net->st.bestScore;
+        u32 best = net->sess != NULL
+                       ? static_cast<u32>(drills::getPerCharBest(net->sess, kRushBestSlot, drills::liveHumanGmKind()))
+                       : net->st.bestScore;
         u8 clean = mode < kRushModeCount ? mode : static_cast<u8>(kRushOff);
-        rushInit(s_net->st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
+        rushInit(net->st, clean, best, game::frameCounter() ^ 0x9E3779B9u);
         if (clean != kRushOff)
         {
             ui::pages::practiceMenuState()->activeDrill = static_cast<u8>(drills::kDrillComboBreakRush);
             ui::pages::practiceMenuState()->mode = static_cast<u8>(clean >= 1u && clean <= 3u ? (clean - 1u) : 0u);
-            ensureTargetTex(*s_net);
+            ensureTargetTex(*net);
             drillPracticeSetExternalStandby(true);
             syncBttIsolation(clean);
-            if (queryStageGeometry(s_net->geom, false, true)) s_net->geomReady = 1;
+            if (queryStageGeometry(net->geom, false, true)) net->geomReady = 1;
             float fx, fy, flr;
             primaryPos(fx, fy, flr);
             for (int i = 0; i < kRushActiveSlots; i++)
             {
-                rushSpawnOne(s_net->st, i, s_net->geom, fx, fy);
+                rushSpawnOne(net->st, i, net->geom, fx, fy);
             }
         }
         else
@@ -761,9 +767,9 @@ namespace extra {
             }
             drillPracticeSetExternalStandby(false);
             syncBttIsolation(kRushOff);
-            releaseTargetTex(*s_net);
+            releaseTargetTex(*net);
         }
-        syncDebug(*s_net);
+        syncDebug(*net);
     }
 
     bool comboBreakRushActive()
@@ -787,35 +793,37 @@ namespace extra {
 
     void comboBreakRushPrepareSwap()
     {
-        if (s_net != NULL && s_net->st.mode != kRushOff)
+        RushNet* const net = s_net;
+        if (net != NULL && net->st.mode != kRushOff)
         {
-            saveBest(*s_net);
+            saveBest(*net);
         }
     }
 
     void comboBreakRushOnFighterSwap()
     {
-        if (s_net == NULL)
+        RushNet* const net = s_net;
+        if (net == NULL)
         {
             return;
         }
-        u32 newBest = static_cast<u32>(drills::getPerCharBest(s_net->sess, kRushBestSlot, drills::liveHumanGmKind()));
-        if (s_net->st.mode == kRushOff)
+        u32 newBest = static_cast<u32>(drills::getPerCharBest(net->sess, kRushBestSlot, drills::liveHumanGmKind()));
+        if (net->st.mode == kRushOff)
         {
-            s_net->st.bestScore = newBest;
-            syncDebug(*s_net);
+            net->st.bestScore = newBest;
+            syncDebug(*net);
             return;
         }
-        u8 mode = s_net->st.mode;
-        rushInit(s_net->st, mode, newBest, game::frameCounter() ^ 0x9E3779B9u);
+        u8 mode = net->st.mode;
+        rushInit(net->st, mode, newBest, game::frameCounter() ^ 0x9E3779B9u);
         float sx = 0.0f, sy = 0.0f;
-        warpP1ToRegularSpawn(*s_net, sx, sy);
+        warpP1ToRegularSpawn(*net, sx, sy);
         for (int i = 0; i < kRushActiveSlots; i++)
         {
-            rushSpawnOne(s_net->st, i, s_net->geom, sx, sy);
+            rushSpawnOne(net->st, i, net->geom, sx, sy);
         }
-        bttMenuSyncState(mode, s_net->cameraMode);
-        syncDebug(*s_net);
+        bttMenuSyncState(mode, net->cameraMode);
+        syncDebug(*net);
     }
 
     void comboBreakRushFrame()
@@ -984,12 +992,13 @@ namespace extra {
 
     void comboBreakRushDraw(const game::MatchState& match)
     {
-        if (s_net == NULL || s_net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()
+        RushNet* const net = s_net;
+        if (net == NULL || net->st.mode == kRushOff || !match.running || match.paused || lab::menuOpen()
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
             return;
         }
-        const ComboBreakState& st = s_net->st;
+        const ComboBreakState& st = net->st;
         const bool wide = gfx::widescreen();
         const float xs = ui::layout::xsOf(wide);
         const ui::layout::Box b = ui::layout::comboBreakHudBox(wide);
@@ -1064,7 +1073,7 @@ namespace extra {
             drawShadowText(stkX, rowY, buf, st.streak > 0 ? kHudGreen : ui::style::kLabMutedText, txtSc);
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.draw2dCalls++;
+        net->debug.draw2dCalls++;
 #endif
     }
 }

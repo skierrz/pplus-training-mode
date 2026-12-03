@@ -163,7 +163,7 @@ namespace extra {
             float a = 1.0f;
             if (g.framesLeft < kWolfGhostFadeFrames)
             {
-                a = static_cast<float>(g.framesLeft) / static_cast<float>(kWolfGhostFadeFrames);
+                a = i2f(g.framesLeft) * (1.0f / static_cast<float>(kWolfGhostFadeFrames));
             }
             gfx::Rgba ringBase = g.hitConnected ? 0x3CE890F4u : 0xF59E0BE8u;
             gfx::Rgba pathBase = g.hitConnected ? 0x3CE89098u : 0x38E8FF88u;
@@ -221,8 +221,9 @@ namespace extra {
 
     void wolfFlashFrame()
     {
+        WolfFlashNet* const net = s_net;
         const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (snap == NULL || s_net == NULL)
+        if (snap == NULL || net == NULL)
         {
             return;
         }
@@ -230,8 +231,8 @@ namespace extra {
         u8 mode = main::settings().stageOptions.wolfFlashGuide;
         s32 f = snap->frame;
 #if TM_TEST_TELEMETRY
-        s_net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-        s_net->debug.mode = mode;
+        net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        net->debug.mode = mode;
 #endif
         if (!match.running || mode == main::kWolfFlashOff)
         {
@@ -293,41 +294,42 @@ namespace extra {
             }
             in.hasOpp = findClosestOpponent(*snap, p, in.x, in.y, in.oppX, in.oppY);
 
-            WolfFlashSlot& slot = s_net->slots[p];
+            WolfFlashSlot& slot = net->slots[p];
             bool completed = stepWolfFlashSlot(slot, in);
 #if TM_TEST_TELEMETRY
             if (in.status == kWolfFlashStatus)
             {
-                s_net->debug.lastAngle = slot.angle;
-                s_net->debug.lastPhase = slot.lastPhase;
+                net->debug.lastAngle = slot.angle;
+                net->debug.lastPhase = slot.lastPhase;
             }
             if (completed)
             {
-                s_net->debug.flashesCompleted++;
+                net->debug.flashesCompleted++;
                 if (slot.ghost.hitConnected)
                 {
-                    s_net->debug.sweetHits++;
+                    net->debug.sweetHits++;
                 }
-                s_net->debug.lastStartX = slot.dashStartX;
-                s_net->debug.lastStartY = slot.dashStartY;
-                s_net->debug.lastEndX = slot.lastEndX;
-                s_net->debug.lastEndY = slot.lastEndY;
-                s_net->debug.lastDx = slot.lastDx;
-                s_net->debug.lastDy = slot.lastDy;
+                net->debug.lastStartX = slot.dashStartX;
+                net->debug.lastStartY = slot.dashStartY;
+                net->debug.lastEndX = slot.lastEndX;
+                net->debug.lastEndY = slot.lastEndY;
+                net->debug.lastDx = slot.lastDx;
+                net->debug.lastDy = slot.lastDy;
             }
 #else
             (void)completed;
 #endif
         }
 #if TM_TEST_TELEMETRY
-        s_net->debug.activeWolves = wolves;
+        net->debug.activeWolves = wolves;
 #endif
     }
 
     void wolfFlashDraw3d(const game::MatchState& match)
     {
+        WolfFlashNet* const net = s_net;
         u8 mode = main::settings().stageOptions.wolfFlashGuide;
-        if (s_net == NULL || !match.running || match.paused || lab::menuOpen() || mode == main::kWolfFlashOff)
+        if (net == NULL || !match.running || match.paused || lab::menuOpen() || mode == main::kWolfFlashOff)
         {
             return;
         }
@@ -352,7 +354,7 @@ namespace extra {
             {
                 continue;
             }
-            const WolfFlashSlot& slot = s_net->slots[p];
+            const WolfFlashSlot& slot = net->slots[p];
             bool inFlash = ss.tracked->cur.status == kWolfFlashStatus;
             bool showActive = inFlash && slot.lastPhase < 2;
             bool showAim = !inFlash && mode == main::kWolfFlashAlways;
@@ -403,7 +405,7 @@ namespace extra {
         {
             endWorld3dPass();
 #if TM_TEST_TELEMETRY
-            s_net->debug.drawCalls++;
+            net->debug.drawCalls++;
 #endif
         }
     }

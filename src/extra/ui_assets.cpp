@@ -75,7 +75,8 @@ namespace extra {
         // Resolves and caches the 3 CI8 button sheets from resident info_training BRRES.
         void refreshInfoSheets()
         {
-            if (s_net == NULL)
+            UiAssetsNet* const net = s_net;
+            if (net == NULL)
             {
                 return;
             }
@@ -89,12 +90,12 @@ namespace extra {
                     brres = candidate;
                 }
             }
-            if (brres == s_net->infoBrres)
+            if (brres == net->infoBrres)
             {
                 return;
             }
-            s_net->infoBrres = brres;
-            memset(s_net->sheets, 0, sizeof(s_net->sheets));
+            net->infoBrres = brres;
+            memset(net->sheets, 0, sizeof(net->sheets));
             if (brres == NULL)
             {
                 return;
@@ -112,16 +113,16 @@ namespace extra {
             const char* name = kSheetNames;
             for (int i = 0; i < kUiSheetCount; i++)
             {
-                if (brresFindCiAsset(view, name, s_net->sheets[i]))
+                if (brresFindCiAsset(view, name, net->sheets[i]))
                 {
                     u16 expW = 0;
                     u16 expH = 0;
-                    bool okSize = uiIconSheetExpectedSize(i, expW, expH) && s_net->sheets[i].tex.width == expW
-                                  && s_net->sheets[i].tex.height == expH;
-                    bool okTlut = s_net->sheets[i].tex.gxFmt != kGxTfC14X2 && s_net->sheets[i].plt.entryCount <= 256u;
+                    bool okSize = uiIconSheetExpectedSize(i, expW, expH) && net->sheets[i].tex.width == expW
+                                  && net->sheets[i].tex.height == expH;
+                    bool okTlut = net->sheets[i].tex.gxFmt != kGxTfC14X2 && net->sheets[i].plt.entryCount <= 256u;
                     if (!okSize || !okTlut)
                     {
-                        s_net->sheets[i].valid = false;
+                        net->sheets[i].valid = false;
                     }
                 }
                 while (*name++ != '\0') {}
