@@ -1207,13 +1207,12 @@ TEST(lab_menu, show_inactive_fighters_scoped_to_stage_cast_only)
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(54, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
 
-    // Context-scoped Tab 1: when a Tech Practice drill is active, Preset [0] stays accessible
-    // alongside the active drill's rows (Ledgedash: Practice Mode [44], Reset Ledge [48],
-    // Ledge Auto-Reset [49], Ledge Invuln [50]) plus Reset Drill Settings [57] and Exit Drill [58].
+    // Context-scoped Tab 1: when a Tech Practice drill is active, Preset [0] is hidden so
+    // drills cannot jump into Scenarios mid-match; active drill rows (Ledgedash: Practice Mode [44],
+    // Reset Ledge [48], Ledge Auto-Reset [49], Ledge Invuln [50]) plus Reset Drill Settings [57]
+    // and Exit Drill [58] remain compact.
     ui::pages::practiceMenuState()->activeDrill = 1;
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
-    CHECK_EQ(0, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
-    ui::menuStep(menu, st, inDown);
     CHECK_EQ(44, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
     ui::menuStep(menu, st, inDown);
     CHECK_EQ(48, static_cast<int>(st.cursor[ui::pages::P_SCENARIOS]));
@@ -3242,24 +3241,24 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     CHECK(menuCanvasDrew("Playback & Positions"));
     CHECK(strstr(extra::optionDesc(ui::pages::P_RECORDING, 0), "unlock input recording") != NULL);
 
-    // 3. Drill rail inside Break the Targets! and Stage 4C never collapses to 1 lonely row,
-    //    and hides the 3-choice Practice Mode row on non-Stage-4A drills so timed/4-mode drills stay honest.
+    // 3. Drill rail inside Break the Targets! and Stage 4C hides Preset [0] so drills cannot
+    //    cross-jump into Scenarios, and hides the 3-choice Practice Mode row on non-Stage-4A drills.
     const u8 scenPath[] = {ui::pages::P_SCENARIOS};
     ui::pages::practiceMenuState()->activeDrill = 17; // kDrillComboBreakRush
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Preset"));
+    CHECK(!menuCanvasDrew("Preset"));
     CHECK(!menuCanvasDrew("Practice Mode"));
-    CHECK(menuCanvasDrew("Exit Drill"));
+    CHECK(menuCanvasDrew("Reset Drill Settings"));
 
     ui::pages::practiceMenuState()->activeDrill = 6; // kDrillRar (Stage 4A)
     REQUIRE(ui::menuJump(menu, st, scenPath, 1));
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(menuCanvasDrew("Preset"));
+    CHECK(!menuCanvasDrew("Preset"));
     CHECK(menuCanvasDrew("Practice Mode"));
-    CHECK(menuCanvasDrew("Exit Drill"));
+    CHECK(menuCanvasDrew("Reset Drill Settings"));
     ui::pages::practiceMenuState()->activeDrill = 0;
 
     main::setExtraHooks(NULL);
@@ -3768,6 +3767,75 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK(ui::menuScope() == NULL);
     CHECK_EQ(static_cast<int>(ui::pages::kCategoryCount), static_cast<int>(ui::labMenu().categoryCount));
     CHECK_EQ(static_cast<int>(ui::pages::P_COUNT), static_cast<int>(ui::labMenu().pageCount));
+
+    ui::pages::practiceMenuState()->activeDrill = 0;
+    extra::menuDescDetach();
+    main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(lab_menu, phase2a_curated_guard_and_scoped_page_reset)
+{
+    bootLab();
+    main::ExtraHooks hooks;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.creditsHook = sidebarMockCredits;
+    hooks.optionDesc = extra::optionDesc;
+    hooks.submenuSummary = extra::menuSubmenuSummary;
+    hooks.fighterSwapRow = yes;
+    hooks.stageOptions = bttYesCall;
+    hooks.characterRng = bttYesCall;
+    main::setExtraHooks(&hooks);
+    extra::menuDescAttach();
+
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+
+    // Activate curated guard (as Skill Drills 1..15 and Boot-launched Scenarios do).
+    ui::pages::practiceMenuState()->activeDrill = 3; // L-Cancel
+    extra::curatedGuardSet(true, true, true);
+    CHECK(extra::curatedGuardActive());
+    CHECK(ui::menuScope() != NULL);
+    CHECK(ui::menuScope()->hideBrawlTraining);
+    CHECK(ui::menuScope()->hideResetSettings);
+    CHECK(ui::menuScope()->blockDpadDownFa);
+
+    // Sidebar hides both Brawl Training and global Reset Settings while keeping Return to Mode Select.
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Brawl Training"));
+    CHECK(!menuCanvasDrew("Reset Settings"));
+    CHECK(menuCanvasDrew("Return to Mode Select"));
+
+    // P_SCENARIOS hides Preset and Exit Drill under curated guard while keeping active drill rows.
+    const u8 scenPath[] = {ui::pages::P_SCENARIOS};
+    REQUIRE(ui::menuJump(menu, st, scenPath, 1));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Preset"));
+    CHECK(!menuCanvasDrew("Exit Drill"));
+    CHECK(menuCanvasDrew("Practice Mode"));
+
+    // Controls page hides Reset Data (P_RESET_DATA) under curated guard.
+    const u8 ctrlPath[] = {ui::pages::P_CONTROLS};
+    REQUIRE(ui::menuJump(menu, st, ctrlPath, 1));
+    host::canvas::clear();
+    ui::menuDraw(menu, st);
+    CHECK(!menuCanvasDrew("Reset Data"));
+
+    // Y: Reset Page on P_STAGE_CAST under curated guard skips hidden inactive fighter rows (e.g., Peach Turnip).
+    hooks.characterRng = NULL;
+    main::settings().characterRng.peachTurnip = 3u;
+    main::settings().stageOptions.hazards = 1;
+    CHECK(ui::defaultPage(menu, ui::pages::P_STAGE_CAST));
+    // Inactive Peach row is hidden (kFlagHideWhenDisabled + !enabled) -> preserved!
+    CHECK_EQ(3, static_cast<int>(main::settings().characterRng.peachTurnip));
+
+    // Deactivating guard restores Home Lab scope cleanly.
+    extra::curatedGuardSet(false, false, false);
+    CHECK(!extra::curatedGuardActive());
+    CHECK(ui::menuScope() == NULL);
 
     ui::pages::practiceMenuState()->activeDrill = 0;
     extra::menuDescDetach();

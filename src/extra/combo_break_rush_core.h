@@ -549,7 +549,7 @@ namespace extra {
                             : 1;
         st.chainFrames = kRushChainMaxFrames;
         st.score += 100u * static_cast<u32>(st.multiplier);
-        if (st.score > st.bestScore) st.bestScore = st.score;
+        if (st.mode != kRushFree && st.score > st.bestScore) st.bestScore = st.score;
         if (++st.streak > st.bestStreak) st.bestStreak = st.streak;
         st.breaks++;
         t.active = 2;

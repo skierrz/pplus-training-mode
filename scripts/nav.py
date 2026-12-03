@@ -1141,11 +1141,89 @@ def roam(emu, frames=240):
     emu.neutral(0)
 
 
+MENU_PTRS_RE = re.compile(r"lab: menu pointers def ([0-9a-f]{8}) state ([0-9a-f]{8})")
+ATTACH_MELEE_RE = re.compile(r"main: attached in scMelee")
+DRILLHUD_DBG_RE = re.compile(r"drillhud: debug block at ([0-9a-f]{8})")
+
+
+def _latest_menu_ptrs(emu):
+    m = None
+    for m in MENU_PTRS_RE.finditer(emu.log_text()):
+        pass
+    return (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
+
+
+def _curated_mode_in_match(emu):
+    """True when the active scMelee match is running a curated mode (BTT, Skill/Challenge
+    Drill, or Boot-Menu-launched Scenario) where Brawl Training pause is intentionally
+    blocked and exit goes through Return to Mode Select."""
+    def_ptr, _state_ptr = _latest_menu_ptrs(emu)
+    if def_ptr is not None and emu.u8(def_ptr + 0x0C) != 7:
+        return True
+    text = emu.log_text()
+    last_attach = 0
+    for m in ATTACH_MELEE_RE.finditer(text):
+        last_attach = m.start()
+    tail = text[last_attach:]
+    if "scenarios: armed preset" in tail:
+        return True
+    dh = None
+    for dh in DRILLHUD_DBG_RE.finditer(tail):
+        pass
+    if dh is not None and emu.u8(int(dh.group(1), 16) + 0x08) != 0:
+        return True
+    return False
+
+
+def lab_menu_exit(emu, timeout_frames=60 * 30):
+    """Leave a curated-mode match via the Curated Menu's bottom-most
+    'Return to Mode Select' Sidebar utility (Start -> B to rail -> Up wrap -> A),
+    never relying on Brawl Training's pause menu."""
+    _def_ptr, state_ptr = _latest_menu_ptrs(emu)
+    if state_ptr is None:
+        return False
+    pos = len(emu.log_text())
+    press_until(
+        emu,
+        "Lab/curated menu for Return to Mode Select",
+        ["START"],
+        lambda: (LAB_OPENED_START in emu.log_text()[pos:]) or training_paused(emu),
+        300,
+        every=30,
+    )
+    if training_paused(emu):
+        return False
+    emu.advance(4)
+    # MenuState offsets (menu.h): depth=0, stack=1..6, cursor=7..54, scroll=55..102,
+    # category=103, railCursor=104, railFocus=105.
+    for _ in range(8):
+        raw = emu.read(state_ptr, 106)
+        if raw[0] == 0 and raw[105] != 0:
+            break
+        emu.press(0, ["B"], frames=2, after=4)
+    for _ in range(16):
+        raw = emu.read(state_ptr, 106)
+        if raw[104] == 0:
+            break
+        emu.press(0, stick=(128, 228), frames=2, after=4)
+    # One Up from rail 0 wraps directly to bottom-most Return to Mode Select.
+    emu.press(0, stick=(128, 228), frames=2, after=4)
+    emu.press(0, ["A"], frames=2, after=4)
+    emu.wait_for(
+        "Training's character select after Return to Mode Select",
+        lambda: scene(emu)[0] == "scSelctCharacter",
+        timeout_frames,
+        every=5,
+    )
+    return True
+
+
 def finish_training(emu, timeout_frames=60 * 30):
-    """Leave a Training match for Training's character select through the
-    pause menu's Finish item; in a drill, through its menu's Exit."""
+    """Leave a Training or curated-mode match for Training's character select."""
     if not training_paused(emu) and drill_running(emu):
         drill_menu_exit(emu, timeout_frames)
+        return
+    if not training_paused(emu) and _curated_mode_in_match(emu) and lab_menu_exit(emu, timeout_frames):
         return
     if not training_paused(emu):
         pause_training(emu)

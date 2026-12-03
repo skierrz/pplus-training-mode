@@ -7,6 +7,7 @@
 #include "extra/combo_trainer.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/frame_data.h"
 #include "extra/net_alloc.h"
 #include "main/game/body.h"
@@ -153,10 +154,11 @@ namespace extra {
             return;
         }
 
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < game::kMaxTracked; i++)
         {
             const ExtraSlotSnap& ss = snap->slots[i];
-            if (!ss.valid || !ss.hasBody || ss.tracked->partner)
+            if (!ss.valid || !ss.hasBody || ss.tracked->partner || (cpuStandby && ss.tracked->cpu))
             {
                 continue;
             }
@@ -283,8 +285,13 @@ namespace extra {
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters)
             {

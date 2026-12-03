@@ -6,6 +6,8 @@
 #include <so/so_module_accesser.h>
 #include <string.h>
 
+#include "extra/drill_hud.h"
+#include "extra/drill_practice_driver.h"
 #include "extra/frame_data.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
@@ -104,8 +106,13 @@ namespace extra {
         float lr = hmnLr != 0.0f ? hmnLr : 1.0f;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters)
             {
@@ -232,8 +239,13 @@ namespace extra {
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             if (p >= 0 && p < game::kMaxFighters)
             {
@@ -329,8 +341,13 @@ namespace extra {
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters)
             {
@@ -341,7 +358,7 @@ namespace extra {
                 setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
                 net->hmnAnchors[p].restoreCorrect = false;
             }
-            if (!cfg.enabled)
+            if (!cfg.enabled || drillHudActiveId() != 0)
             {
                 net->hmnAnchors[p].valid = false;
             }
@@ -359,12 +376,17 @@ namespace extra {
                 }
             }
         }
+        const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
         StageGeometry geom;
-        bool haveGeom = cfg.enabled ? queryStageGeometry(geom) : false;
+        bool haveGeom = trainerOn ? queryStageGeometry(geom) : false;
 
         for (int i = 0; i < n; i++)
         {
             const game::FighterRef& ref = refs[i];
+            if (cpuStandby && ref.cpu)
+            {
+                continue;
+            }
             int p = ref.playerNo;
             if (p < 0 || p >= game::kMaxFighters)
             {
@@ -420,7 +442,7 @@ namespace extra {
             net->meterValid[p] = true;
 
             // Reset / noclip / recovery-trainer actions apply only to CPU fighters.
-            if (ref.cpu)
+            if (ref.cpu && trainerOn)
             {
                 ComboStepAction act;
                 stepComboTrainer(cfg, in, st, act);
@@ -540,8 +562,13 @@ namespace extra {
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
+        const bool cpuStandby = drillPracticeCpuInStandby();
         for (int i = 0; i < n; i++)
         {
+            if (cpuStandby && refs[i].cpu)
+            {
+                continue;
+            }
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters || !net->meterValid[p])
             {

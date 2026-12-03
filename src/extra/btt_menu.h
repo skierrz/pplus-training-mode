@@ -67,5 +67,11 @@ namespace extra {
     bool bttMenuInstalled();
     const ui::MenuScope& bttMenuScope();
     void bttMenuClearResetConfirm();
+
+    // Shared curated-mode boundary guard for Skill Drills (1..15) and
+    // Boot-Menu-launched Scenarios before bespoke curated menus replace them.
+    // Never overrides an active BTT menu scope.
+    void curatedGuardSet(bool active, bool hidePresetRow, bool blockDpadDownFa);
+    bool curatedGuardActive();
 }
 }

@@ -9,6 +9,7 @@
 #include "main/lab.h"
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
+#include "main/ui/pages/scenarios.h"
 
 namespace tm {
 namespace extra {
@@ -321,6 +322,11 @@ namespace extra {
         bool bttHideOption(u8 pageId, const ui::Option& o)
         {
             using namespace ui::pages;
+            if (pageId == kBttPageMain && s_pages[P_STAGE_CAST] != NULL)
+            {
+                // Keep Platforms choice labels/max synced after stage_options updates them on frame 1.
+                s_mainOpts[5] = s_pages[P_STAGE_CAST]->options[3];
+            }
             if (pageId == kBttPageVisuals && (o.flags & ui::kFlagScratch) != 0
                 && o.offset == ui::kBttDispPresetScratchOffset)
             {
@@ -469,6 +475,14 @@ namespace extra {
         static const u32 kBttHiddenHi =
             (1u << (ui::pages::P_HUD_OVERLAYS - 32)) | (1u << (ui::pages::P_RESET_DATA - 32));
 
+        void bttOnPageReset(u8 pageId)
+        {
+            if (pageId == kBttPageVisuals || pageId == kBttPageScene)
+            {
+                syncDisplayPresetScratch();
+            }
+        }
+
         static const ui::MenuScope kBttScope = {
             kBttHiddenLo,
             kBttHiddenHi,
@@ -478,12 +492,72 @@ namespace extra {
             restartFromZ,
             bttOptionDesc,
             clearResetConfirm,
+            bttOnPageReset,
             true,  // soloP1Values
             true,  // hideBrawlTraining
             false, // hideCredits
+            true,  // hideResetSettings
             true,  // directGlobalOsds (Layer-1 global OSDs directly, masked by kBttAllowedOsdMask)
             true   // blockDpadDownFa (protect PB runs from accidental D-Pad Down FA)
         };
+
+        static bool s_guardActive = false;
+        static bool s_guardHidePreset = false;
+
+        bool guardHideOption(u8 pageId, const ui::Option& o)
+        {
+            if (pageId == ui::pages::P_SCENARIOS)
+            {
+                if (s_guardHidePreset && (o.flags & ui::kFlagScratch) != 0
+                    && o.offset == ui::pages::kScenarioScratchOffset)
+                {
+                    return true;
+                }
+                if (o.kind == ui::kKindFunc && o.name != NULL
+                    && o.name[0] == 'E' && o.name[1] == 'x')
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void guardOnPageReset(u8 pageId)
+        {
+            if (pageId == ui::pages::P_SCENARIOS
+                && ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff)
+            {
+                main::extraScenarioCall(main::kScenarioResetScenarioSettings);
+            }
+        }
+
+        static ui::MenuScope s_guardScope = {
+            0u,
+            (1u << (ui::pages::P_RESET_DATA - 32)),
+            guardHideOption,
+            0u,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            guardOnPageReset,
+            false, // soloP1Values
+            true,  // hideBrawlTraining
+            false, // hideCredits
+            true,  // hideResetSettings
+            false, // directGlobalOsds
+            true   // blockDpadDownFa
+        };
+
+        void clearGuardIfOwned()
+        {
+            s_guardActive = false;
+            s_guardHidePreset = false;
+            if (ui::menuScope() == &s_guardScope)
+            {
+                ui::setMenuScope(NULL);
+            }
+        }
     }
 
     u8 bttMatchDisplayPreset(const main::Settings& s)
@@ -536,6 +610,8 @@ namespace extra {
         populateComposedPages(s_pages);
         bttMenuSyncState(rushMode, camMode);
         bool newly = !s_installed;
+        s_guardActive = false;
+        s_guardHidePreset = false;
         s_installed = true;
         s_resetLabel[0] = '\0';
         ui::setLabMenuPages(s_pages, kBttPageCount);
@@ -574,6 +650,28 @@ namespace extra {
     void bttMenuClearResetConfirm()
     {
         clearResetConfirm();
+    }
+
+    void curatedGuardSet(bool active, bool hidePresetRow, bool blockDpadDownFa)
+    {
+        if (s_installed)
+        {
+            return;
+        }
+        if (!active)
+        {
+            clearGuardIfOwned();
+            return;
+        }
+        s_guardActive = true;
+        s_guardHidePreset = hidePresetRow;
+        s_guardScope.blockDpadDownFa = blockDpadDownFa;
+        ui::setMenuScope(&s_guardScope);
+    }
+
+    bool curatedGuardActive()
+    {
+        return s_guardActive && ui::menuScope() == &s_guardScope;
     }
 }
 }
