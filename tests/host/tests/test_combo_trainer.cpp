@@ -380,15 +380,12 @@ TEST(combo_trainer, edgeguard_landed_safe_rejects_landing_lag_accepts_teeter_and
     CHECK(act.doWarp);
     CHECK_EQ(2u, st.recoveryResets);
 
-    // KO -> Rebirth (0xBE) also waits kRecoveryGraceFrames then warps cleanly.
+    // KO -> Rebirth (0xBE) warps promptly (2f grace) for snappy Edgeguard flow.
     in.onLedge = false;
     in.outOfPlay = true;
     in.status = 0xBE;
-    for (int f = 0; f < kRecoveryGraceFrames - 1; f++)
-    {
-        stepComboTrainer(cfg, in, st, act);
-        CHECK(!act.doWarp);
-    }
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(!act.doWarp);
     stepComboTrainer(cfg, in, st, act);
     CHECK(act.doWarp);
     CHECK_EQ(3u, st.recoveryResets);

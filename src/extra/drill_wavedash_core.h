@@ -381,8 +381,16 @@ namespace extra {
             }
             else if (in.frame - st.landFrame >= kWdCoreLateGuardWindow || in.status == game::kStatusJumpSquat)
             {
-                wdCoreFinalize(st, in.frame, kWdKindWavedash, kWdMissNoAirdodge, 0.0f);
-                finalized = true;
+                if (st.earlyGuardInSquat != 0)
+                {
+                    wdCoreFinalize(st, in.frame, kWdKindWavedash, kWdMissNoAirdodge, 0.0f);
+                    finalized = true;
+                }
+                else
+                {
+                    // Empty repositioning jump without touching L/R: abort quietly.
+                    wdCoreResetTransient(st);
+                }
             }
         }
 

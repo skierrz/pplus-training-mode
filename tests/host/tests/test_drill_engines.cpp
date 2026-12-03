@@ -743,7 +743,8 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
     }
     CHECK_EQ(static_cast<int>(kWdMissLateAirdodge), static_cast<int>(st.last.outcome));
 
-    // 4. kWdMissNoAirdodge: jumped and landed with no shield press for 6 frames.
+    // 4. Empty repositioning jump (no guard pressed in JumpSquat or on landing)
+    // aborts quietly without incrementing attempts or breaking streaks.
     {
         WdFrameInput in = makeWdIn(90, game::kStatusJumpSquat, 0x00, 0.0f, 0.0f);
         addWdEv(in, 0x00, game::kStatusJumpSquat);
@@ -760,19 +761,13 @@ TEST(stage4a_core, wavedash_all_four_miss_classifications)
         addWdEv(in, game::kStatusJump, game::kStatusLanding, 0, 0);
         CHECK(!wdCoreStep(st, in));
     }
-    for (s32 f = 106; f <= 110; f++)
+    for (s32 f = 106; f <= 111; f++)
     {
-        WdFrameInput in = makeWdIn(f, 0x00, game::kStatusLanding, 0.0f, 0.0f);
+        WdFrameInput in = makeWdIn(f, 0x00, f == 106 ? game::kStatusLanding : 0x00, 0.0f, 0.0f);
         CHECK(!wdCoreStep(st, in));
     }
-    {
-        WdFrameInput in = makeWdIn(111, 0x00, 0x00, 0.0f, 0.0f);
-        CHECK(wdCoreStep(st, in));
-    }
-    CHECK_EQ(static_cast<int>(kWdMissNoAirdodge), static_cast<int>(st.last.outcome));
-    CHECK_EQ(0, static_cast<int>(st.last.earlyGuardInSquat));
-    CHECK_EQ(0, static_cast<int>(st.last.earlyGuardFrames));
-    CHECK_EQ(4u, static_cast<unsigned>(st.stats.wdAttempts));
+    CHECK_EQ(static_cast<int>(kWdPhaseIdle), static_cast<int>(st.phase));
+    CHECK_EQ(3u, static_cast<unsigned>(st.stats.wdAttempts));
     CHECK_EQ(0u, static_cast<unsigned>(st.stats.wdSuccesses));
 }
 

@@ -425,7 +425,18 @@ namespace extra {
             if (haveGeom && geom.floor.valid)
             {
                 float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
-                in.belowRecoveryReset = fs.y < lowY;
+                bool below = fs.y < lowY;
+                if (!below && geom.blast.valid && cfg.recoveryTrainer && net->slots[p].recoveryAirFrames >= 2)
+                {
+                    bool koTumble = in.hitstun > 0 || (fs.status >= 0x45 && fs.status <= 0x49);
+                    if (koTumble
+                        && (fs.x < geom.blast.left + 20.0f || fs.x > geom.blast.right - 20.0f
+                            || fs.y > geom.blast.top - 20.0f))
+                    {
+                        below = true;
+                    }
+                }
+                in.belowRecoveryReset = below;
                 bool actionable = false;
                 if (ref.cpu && cfg.recoveryTrainer && !in.air && in.hitstun == 0 && in.hitlag == 0)
                 {

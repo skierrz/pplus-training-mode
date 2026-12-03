@@ -425,8 +425,12 @@ namespace extra {
 
         case kBttPageScene:
         {
+            const ui::MenuScope* sc = ui::menuScope();
+            bool solo = (sc != NULL && sc->soloP1Values);
             int hid = 0;
-            if ((s.display.models & display::kWhoHuman) == 0) hid++;
+            bool mdlHid = solo ? ((s.display.models & display::kWhoHuman) == 0)
+                               : (s.display.models != display::kWhoBoth);
+            if (mdlHid) hid++;
             if (s.display.stageModel == 0) hid++;
             if (s.display.effects == 0) hid++;
             if (s.display.hud == 0) hid++;

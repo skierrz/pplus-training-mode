@@ -86,7 +86,8 @@ namespace extra {
         kLedgeFailNoGalint = 1 << 3,          // galint <= 0 on actionable frame
         kLedgeFailTourneyWinnerSlow = 1 << 4, // Tourney Winner at >= 100%
         kLedgeFailLedgeJumpXluStrip = 1 << 5, // 0x7A -> aerial/special stripped xlu
-        kLedgeFailSd = 1 << 6                 // Dead (0xBD)
+        kLedgeFailSd = 1 << 6,                // Dead (0xBD)
+        kLedgeFailFastfallDrop = 1 << 7       // Accidental fastfall during ledge drop
     };
 
     struct LedgeStatusEv {
@@ -107,6 +108,7 @@ namespace extra {
         u8 airborne;
         u8 actionable;
         u8 neutralLatch;   // RA-Bit[19] (0x22000013)
+        u8 fastfall;       // body.fastfall (accidental fastfall off ledge)
         float damage;
         float stickX;
         float stickY;
@@ -697,6 +699,10 @@ namespace extra {
         if (s == game::kStatusFall || s == game::kStatusFallAerial)
         {
             st.fallFrames++;
+            if (in.fastfall != 0 && st.jumpFrames == 0 && st.airdodgeAirFrames == 0)
+            {
+                st.failFlags |= kLedgeFailFastfallDrop;
+            }
         }
         else if (s == game::kStatusJump || s == game::kStatusJumpAerial || s == game::kStatusFly || s == game::kStatusCliffJump1
                  || s == game::kStatusCliffJump2)

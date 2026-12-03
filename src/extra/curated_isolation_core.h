@@ -138,6 +138,11 @@ namespace extra {
             u8 savedTechOsd = live.cpu.options.techTrackerOsd;
             memset(&live.cpu, 0, sizeof(live.cpu));
             live.cpu.options.techTrackerOsd = savedTechOsd;
+            for (int i = 0; i < 4; i++)
+            {
+                live.cpu.options.techChance[i] = 25;
+                live.cpu.options.getupChance[i] = 25;
+            }
             memset(&live.techInvis, 0, sizeof(live.techInvis));
         }
         if ((allowFlags & kCuratedAllowComboTrainer) == 0u)

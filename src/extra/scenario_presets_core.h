@@ -392,6 +392,7 @@ namespace extra {
         bool hmnActionable;
         bool hmnEnteredPass; // true if status == 0x72 (Pass) or tracker saw 0x72 intra-frame
         bool hmnDamageHitlag;
+        bool hmnAttackActive; // true while human has an active attack hitbox (or catch frame)
         u32 fhHitCount;
         u8 fhLastOutcome;
         s16 fhLastSaved;
@@ -523,6 +524,7 @@ namespace extra {
         u8 techEarlyFrames;
         bool techEarlyCounting;
         bool techWasPassive;
+        bool prevHmnAttackActive;
         bool techCoveredThisRep;
         bool techLateRecorded;
         bool sdiSequenceActive;

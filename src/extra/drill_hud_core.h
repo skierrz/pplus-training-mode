@@ -58,6 +58,9 @@ namespace extra {
         const LcCoreState* lc;
         const FloatDjcSlot* fd;
         const PsSlot* ps;
+        u8 wdZoneActive;
+        u8 wdZoneOutcome; // 0=None, 1=Hit, 2=Short, 3=Overshoot
+        u32 wdZoneAttempts;
         bool autoLCancel;
         bool ineligibleFighter;
     };
@@ -434,7 +437,9 @@ namespace extra {
             "BUFFERED PS\0"           // 28
             "EARLY PS %df\0"          // 29
             "LATE PS +%df\0"          // 30
-            "PICK FLOAT / DJC CAST";  // 31
+            "PICK FLOAT / DJC CAST\0" // 31
+            "ZONE SHORT\0"            // 32
+            "ZONE OVERSHOOT";         // 33
 
         int msg = -1;
         int arg = 0;
@@ -494,16 +499,26 @@ namespace extra {
                     const WdResult& r = f.wd->last;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
-                        bool wl = (r.kind == kWdKindWaveland);
-                        arg = wl ? r.airdodgeAirFrames : r.jumpsquatToDodge;
-                        mop = arg == 1 ? 1 : 0;
-                        msg = wl ? 9 : (arg == 1 ? 7 : 8);
-                        ev = arg == 1 ? 4 : 3;
-                        if (!wl && r.angleDeg > 0.0f)
+                        if (f.wdZoneActive != 0u && f.wdZoneAttempts > 0u
+                            && (f.wdZoneOutcome == 2u || f.wdZoneOutcome == 3u))
                         {
-                            useWdAngle = true;
-                            wdAngle = r.angleDeg;
-                            wdPerfect = (arg == 1);
+                            ev = 1;
+                            mop = 0;
+                            msg = f.wdZoneOutcome == 2u ? 32 : 33;
+                        }
+                        else
+                        {
+                            bool wl = (r.kind == kWdKindWaveland);
+                            arg = wl ? r.airdodgeAirFrames : r.jumpsquatToDodge;
+                            mop = arg == 1 ? 1 : 0;
+                            msg = wl ? 9 : (arg == 1 ? 7 : 8);
+                            ev = arg == 1 ? 4 : 3;
+                            if (!wl && r.angleDeg > 0.0f)
+                            {
+                                useWdAngle = true;
+                                wdAngle = r.angleDeg;
+                                wdPerfect = (arg == 1);
+                            }
                         }
                     }
                     else

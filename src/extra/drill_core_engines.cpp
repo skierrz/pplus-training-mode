@@ -415,6 +415,7 @@ namespace extra {
             li.airborne = t->cur.airborne;
             li.actionable = t->cur.actionable;
             li.neutralLatch = neutralLatch ? 1 : 0;
+            li.fastfall = body.fastfall;
             li.damage = ss.damage;
             li.stickX = body.stickX;
             li.stickY = body.stickY;

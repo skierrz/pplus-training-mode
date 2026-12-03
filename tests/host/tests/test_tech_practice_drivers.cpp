@@ -49,8 +49,9 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(1), cfg.ledgeAutoReset);
     CHECK_EQ(static_cast<u8>(kLedgeInvulnPPlus5), cfg.ledgeInvulnLimit);
     CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.lcancelTarget);
-    CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.floatDjcTarget);
+    CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(0), cfg.wdTargetZone);
+    CHECK_EQ(static_cast<u8>(kPsMoveStill), cfg.psMovement);
 
     // Out-of-range values sanitize cleanly back to defaults.
     cfg.psAttackMode = 99;
@@ -62,6 +63,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     cfg.lcancelTarget = 99;
     cfg.floatDjcTarget = 99;
     cfg.wdTargetZone = 42;
+    cfg.psMovement = 7;
     sanitizePracticeConfig(cfg);
 
     CHECK_EQ(static_cast<u8>(kPsAtkProjectile), cfg.psAttackMode);
@@ -71,8 +73,9 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(1), cfg.ledgeAutoReset);
     CHECK_EQ(static_cast<u8>(kLedgeInvulnPPlus5), cfg.ledgeInvulnLimit);
     CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.lcancelTarget);
-    CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.floatDjcTarget);
+    CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(1), cfg.wdTargetZone);
+    CHECK_EQ(static_cast<u8>(kPsMovePace), cfg.psMovement);
 }
 
 TEST(tech_practice, powershield_projectile_profiles_and_fallback)
@@ -409,7 +412,7 @@ TEST(tech_practice, lcancel_and_float_target_driver_modes)
     PracticeConfig cfg;
     practiceConfigDefaults(cfg);
     CHECK_EQ(static_cast<u8>(kTargetStationary), activeTargetMode(kPracticeDrillLCancel, cfg));
-    CHECK_EQ(static_cast<u8>(kTargetStationary), activeTargetMode(kPracticeDrillHoverFloat, cfg));
+    CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillHoverFloat, cfg));
     CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillWavedash, cfg));
 
     // Stationary CPU uses NoReaction (full P+ attacker hitlag, 0 knockback, 0 damage);
@@ -576,12 +579,14 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
     CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(16)));
     CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(17)));
 
-    // L-Cancel & Float/Hover/DJC enter Solo Standby ONLY when Target == Off.
+    // L-Cancel defaults Stationary (no standby), Float/Hover/DJC defaults Off (solo standby).
     CHECK(!shouldCpuStandby(kPracticeDrillLCancel, cfg));
-    CHECK(!shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
     cfg.lcancelTarget = kTargetOff;
-    cfg.floatDjcTarget = kTargetOff;
+    cfg.floatDjcTarget = kTargetStationary;
     CHECK(shouldCpuStandby(kPracticeDrillLCancel, cfg));
+    CHECK(!shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    cfg.floatDjcTarget = kTargetOff;
     CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
 
     // State transitions: Noop -> Enter -> Hold -> Exit -> Noop.
@@ -593,6 +598,31 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
     CHECK_EQ(static_cast<u8>(kStandbyHold), stepStandbyState(true, isStandby));
     CHECK(isStandby);
     CHECK_EQ(static_cast<u8>(kStandbyExit), stepStandbyState(false, isStandby));
+
+    // Powershield CPU Movement: Pace walks smoothly between shots and faces P1 before firing.
+    PracticeConfig paceCfg;
+    practiceConfigDefaults(paceCfg);
+    paceCfg.psMovement = kPsMovePace;
+    PsCpuState ps;
+    psCpuStateReset(ps);
+    ps.cooldown = 20;
+    ps.paceDir = 1;
+    PsCpuInput pi;
+    memset(&pi, 0, sizeof(pi));
+    pi.cpuFtKind = 0x13; // Falco
+    pi.cpuCanAct = true;
+    pi.cpuX = 20.0f;
+    pi.cpuLr = -1.0f;
+    pi.hmnX = -20.0f;
+    pi.floorLeft = -68.0f;
+    pi.floorRight = 68.0f;
+    PsCpuOutput po;
+    stepPsPracticeCpu(pi, paceCfg, ps, po);
+    CHECK(fabsf(po.stickX) > 0.4f && fabsf(po.stickX) < 0.6f); // smooth walk, not dash!
+    ps.cooldown = 2;
+    pi.cpuLr = 1.0f; // facing away from P1
+    stepPsPracticeCpu(pi, paceCfg, ps, po);
+    CHECK(po.stickX < -0.2f); // turns to face P1 before shooting!
     CHECK(!isStandby);
     CHECK_EQ(static_cast<u8>(kStandbyNoop), stepStandbyState(false, isStandby));
 }

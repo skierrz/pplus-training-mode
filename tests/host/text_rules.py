@@ -549,13 +549,14 @@ FILE_RULES = {
     ],
     "extra/btt_menu.cpp": [
         Rule(lambda l: l.name == "strcpy" and "s_resetLabel" in l.first, kind="menu-value", buf=12.0),
-        Rule(lambda l: "kBttCustomDescs" in l.stmt or "\0" in l.text,
+        Rule(lambda l: "kCurDescs" in l.stmt or "kCurStrings" in l.stmt or "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 536.0, 0.0)
                                 for part in l.text.split("\0") if part]),
         Rule(lambda l: l.name == "TM_L", kind="menu-value"),
-        Rule(lambda l: l.name in ("TM_ROW_CHOICE_P", "TM_FUNC", "TM_ROW") or l.var == "kRailUtils", kind="menu-row"),
-        Rule(lambda l: l.var in ("kMainPage", "kVisualPage", "kPrefPage", "kScenePage"), kind="fit",
-             emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(12.5), 0, 220.0, 0.0)),
+        Rule(lambda l: l.name in ("TM_ROW_CHOICE_P", "TM_FUNC", "TM_ROW") or l.var == "kRailUtils"
+             or l.func == "buildSynthOption", kind="menu-row"),
+        Rule(lambda l: l.var in ("s_mainPage", "s_visualPage", "s_prefPage", "s_scenePage", "s_subPage"), kind="fit",
+             emit=lambda c, l: [c.item("fit", l, l.text, scale_for_cap(12.5), 0, 220.0, 0.0)] if l.text else []),
         Rule(lambda l: l.var == "kTabLabels", kind="fit",
              emit=lambda c, l: c.item("fit", l, l.text, scale_for_cap(11.0), 0, 88.0, 0.0)),
         _fit_rule(lambda l: l.var == "kBttScope", 8.5, 96.0),

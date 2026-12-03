@@ -122,6 +122,12 @@ namespace extra {
         kProjFlagGroundOnly = 1 << 2
     };
 
+    enum PsMovement {
+        kPsMoveStill = 0,
+        kPsMovePace = 1,
+        kPsMoveCount = 2
+    };
+
     struct PracticeConfig {
         u8 psAttackMode;
         u8 psHeight;
@@ -132,7 +138,8 @@ namespace extra {
         u8 lcancelTarget;
         u8 floatDjcTarget;
         u8 wdTargetZone;
-        u8 reserved[3];
+        u8 psMovement;
+        u8 reserved[2];
     };
 
 #ifdef __MWERKS__
@@ -140,31 +147,31 @@ namespace extra {
 #endif
     static inline void practiceConfigDefaults(PracticeConfig& cfg)
     {
-        static const u8 kDefs[9] = {
+        static const u8 kDefs[10] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetStationary, kTargetStationary, 0
+            kTargetStationary, kTargetOff, 0, kPsMoveStill
         };
         memset(&cfg, 0, sizeof(cfg));
-        memcpy(&cfg.psAttackMode, kDefs, 9);
+        memcpy(&cfg.psAttackMode, kDefs, 10);
     }
 
     static inline void sanitizePracticeConfig(PracticeConfig& cfg)
     {
-        static const u8 kMax[9] = {
+        static const u8 kMax[10] = {
             kPsAtkModeCount, kPsHeightCount, kPsCadenceCount,
             kLedgeSideCount, 2, kLedgeInvulnCount,
-            kTargetModeCount, kTargetModeCount, 2
+            kTargetModeCount, kTargetModeCount, 2, kPsMoveCount
         };
-        static const u8 kDef[9] = {
+        static const u8 kDef[10] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetStationary, kTargetStationary, 0
+            kTargetStationary, kTargetOff, 0, kPsMoveStill
         };
         u8* f = &cfg.psAttackMode;
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 10; i++)
         {
-            if (i == 4 || i == 8)
+            if (i == 4 || i == 8 || i == 9)
             {
                 f[i] = f[i] != 0 ? 1 : 0;
             }
@@ -295,7 +302,7 @@ namespace extra {
         u8 airWaitTarget;
         u8 holdRemaining;
         u8 placed;
-        u8 pad;
+        s8 paceDir; // -1 / 0 / +1 between projectile shots when psMovement == kPsMovePace
         u16 timer;
         u16 cooldown;
         u32 rng;
@@ -419,6 +426,43 @@ namespace extra {
         else if (st.cooldown > 0u)
         {
             st.cooldown--;
+            if (cfg.psMovement == kPsMovePace && prof != NULL && !in.cpuAir && in.cpuCanAct)
+            {
+                float dx = in.hmnX - in.cpuX;
+                float toward = dx >= 0.0f ? 1.0f : -1.0f;
+                float absDx = dx < 0.0f ? -dx : dx;
+                if (st.cooldown > 4u)
+                {
+                    if (st.paceDir == 0)
+                    {
+                        st.paceDir = (geomNextRng(st.rng) & 1u) ? 1 : -1;
+                    }
+                    float loX = in.floorLeft + 12.0f;
+                    float hiX = in.floorRight - 12.0f;
+                    float sp = static_cast<float>(prof->spacing);
+                    if (in.cpuX <= loX && st.paceDir < 0)
+                    {
+                        st.paceDir = 1;
+                    }
+                    else if (in.cpuX >= hiX && st.paceDir > 0)
+                    {
+                        st.paceDir = -1;
+                    }
+                    else if (absDx > sp + 14.0f)
+                    {
+                        st.paceDir = toward > 0.0f ? 1 : -1;
+                    }
+                    else if (absDx < sp - 10.0f)
+                    {
+                        st.paceDir = toward > 0.0f ? -1 : 1;
+                    }
+                    sx = static_cast<float>(st.paceDir) * 0.50f;
+                }
+                else if (in.cpuLr * toward < 0.0f)
+                {
+                    sx = toward * 0.35f;
+                }
+            }
         }
         else if (!in.cpuAir && in.cpuCanAct)
         {
@@ -506,6 +550,10 @@ namespace extra {
             static const u8 kCad[3] = {65, 38, 16};
             st.cooldown = cfg.psCadence < 3u ? static_cast<u16>(kCad[cfg.psCadence])
                                              : static_cast<u16>(18u + (geomNextRng(st.rng) % 51u));
+            if (cfg.psMovement == kPsMovePace && prof != NULL)
+            {
+                st.paceDir = (geomNextRng(st.rng) & 1u) ? 1 : -1;
+            }
         }
         out.buttons = btn;
         out.stickX = sx;
@@ -659,7 +707,7 @@ namespace extra {
         }
         if (activeDrill == kPracticeDrillHoverFloat)
         {
-            return cfg.floatDjcTarget < kTargetModeCount ? cfg.floatDjcTarget : static_cast<u8>(kTargetStationary);
+            return cfg.floatDjcTarget < kTargetModeCount ? cfg.floatDjcTarget : static_cast<u8>(kTargetOff);
         }
         return kTargetOff;
     }
