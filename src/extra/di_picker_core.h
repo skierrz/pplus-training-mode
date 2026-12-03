@@ -57,7 +57,7 @@ namespace extra {
     // Resolves the DI preview vector (dx, dy) in [-1, 1] for `mode` (main::DiVectorMode)
     // given launch velocity (kx, ky), fighter X position, stage center X, facing (+1/-1),
     // and live stick (liveX, liveY).
-    inline DiVectorResult resolveDiVector(u8 mode, float kx, float ky, float posX, float stageCenterX, float facing,
+    static inline DiVectorResult resolveDiVector(u8 mode, float kx, float ky, float posX, float stageCenterX, float facing,
                                           float liveX, float liveY)
     {
         static const float kDiag = 0.70710678f;

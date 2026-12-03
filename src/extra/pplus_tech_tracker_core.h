@@ -78,7 +78,7 @@ namespace extra {
     // playable ftKinds; Nana 0x10 aliases to Popo 0x0F via findFighterTechDef).
 #ifdef __MWERKS__
 #pragma dont_inline on
-    inline u32 findFighterTechDef(int ftKind, const FighterTechDef*& outDef)
+    static inline u32 findFighterTechDef(int ftKind, const FighterTechDef*& outDef)
     {
         if (ftKind == 0x10)
         {

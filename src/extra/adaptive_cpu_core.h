@@ -71,7 +71,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline u8 classifyStatusToMov(int status)
+    static inline u8 classifyStatusToMov(int status)
     {
         if (status >= 0x112)
         {

@@ -298,7 +298,7 @@ namespace extra {
     // Resolves a matched (TEX0, PLT0) color-indexed pair inside `Textures(NW4R)`
     // and `Palettes(NW4R)`. Uses character arrays instead of string literals so
     // host text-fit scanning ignores this header.
-    inline bool brresFindCiAsset(const BrresView& view, const char* name, CiAsset& out)
+    static inline bool brresFindCiAsset(const BrresView& view, const char* name, CiAsset& out)
     {
         static const char kTexturesGroup[] = {'T', 'e', 'x', 't', 'u', 'r', 'e', 's',
                                               '(', 'N', 'W', '4', 'R', ')', '\0'};

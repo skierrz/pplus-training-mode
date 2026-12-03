@@ -222,7 +222,7 @@ namespace extra {
         return intangible ? static_cast<u8>(kSf6Galint) : static_cast<u8>(kSf6Empty);
     }
 
-    inline u32 sf6CellColor(u8 rawCell, u8 cbMode = 0)
+    static inline u32 sf6CellColor(u8 rawCell, u8 cbMode = 0)
     {
         static const u8 kMap[kSf6CellKindCount] = {
             ui::kStateColorEmpty,      // kSf6Empty

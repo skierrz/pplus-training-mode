@@ -92,7 +92,7 @@ namespace extra {
         u8 winAltIdx;
     };
 
-    inline const CancelSpec* cancelSprintSpec(int ftKind)
+    static inline const CancelSpec* cancelSprintSpec(int ftKind)
     {
         static const CancelSpec kSpecs[7] = {
             {kCsFtFox,     kCancelKindShine,  {game::kStatusSpecialLw, kCsStSpacieShineLoop, kCsStSpacieShineHit, 0},              kCsStSpacieShineLoop, 0, 0xFF},

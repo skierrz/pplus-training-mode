@@ -409,7 +409,7 @@ namespace extra {
     }
 
     // Shared baseline sync (syncOnly = true) and live event step (syncOnly = false).
-    inline bool drillHudPoll(DrillHudState& st, const DrillEngineFeed& f, bool syncOnly)
+    static inline bool drillHudPoll(DrillHudState& st, const DrillEngineFeed& f, bool syncOnly)
     {
         u8 d = st.activeDrill;
         if (!isValidSkillDrill(d) || (!syncOnly && st.modalOpen))

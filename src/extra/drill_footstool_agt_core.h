@@ -252,7 +252,7 @@ namespace extra {
         return true;
     }
 
-    inline bool faNearAnyOpponent(const FootstoolAgtFrameInput& in)
+    static inline bool faNearAnyOpponent(const FootstoolAgtFrameInput& in)
     {
         const float kNearDx = 24.0f;
         const float kNearDy = 28.0f;
