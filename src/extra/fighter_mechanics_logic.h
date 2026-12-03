@@ -210,7 +210,7 @@ namespace extra {
 #endif
 
     // True if `ftKind` has any row on the Character RNG / Fighter Mechanics page.
-    inline bool fighterHasMechanicsRow(int ftKind)
+    static inline bool fighterHasMechanicsRow(int ftKind)
     {
         static const u32 kLo = (1u << kFtDonkeyKong) | (1u << kFtSamus) | (1u << kFtLuigi) | (1u << kFtPeach)
                                | (1u << kFtSheik) | (1u << kFtGameWatch) | (1u << kFtGanondorf) | (1u << kFtWario)
@@ -279,7 +279,7 @@ namespace extra {
     // Builds the work-variable writes for one active fighter on this frame.
     // `mewtwoHoverActive` is LA-Bit[97] read from the fighter when ftKind == kFtMewtwo.
     // `lucasPreFirstAttack` is true when ftKind == kFtLucas and LA-Basic[53] == 0.
-    inline void buildFighterPlan(int ftKind, int status, bool mewtwoHoverActive,
+    static inline void buildFighterPlan(int ftKind, int status, bool mewtwoHoverActive,
                                  const main::FighterMechanicsSettings& s, FighterPlan& plan,
                                  bool lucasPreFirstAttack = false)
     {

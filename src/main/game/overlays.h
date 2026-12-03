@@ -90,7 +90,7 @@ namespace game {
     // Interrupt. Unlike FighterFrame::actionable (which tracks intra-frame
     // entry for frame advantage / Act Oo*), this never fires on frame 1 of an
     // attack, dodge, grab, or special, nor during JumpSquat or GuardOff lag.
-    inline bool overlayActionableActive(const FighterFrame& f)
+    static inline bool overlayActionableActive(const FighterFrame& f)
     {
         int s = f.status;
         if (f.hitlag > 0 || f.hitstun > 0 || s == kStatusGuardDamage || s == kStatusJumpSquat)

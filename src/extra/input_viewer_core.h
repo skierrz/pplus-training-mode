@@ -63,7 +63,7 @@ namespace extra {
         kViewerColorTrigClick = 0xFFD300FFu
     };
 
-    inline const ViewerButtonSpec* viewerAllButtons()
+    static inline const ViewerButtonSpec* viewerAllButtons()
     {
         static const ViewerButtonSpec kButtons[] = {
             // 0..8: GameCube (9 buttons)
@@ -110,7 +110,7 @@ namespace extra {
         return kButtons;
     }
 
-    inline const ViewerLayout& viewerLayoutForType(u8 controllerType)
+    static inline const ViewerLayout& viewerLayoutForType(u8 controllerType)
     {
         static const ViewerLayout kLayouts[4] = {
             // 0: GameCube

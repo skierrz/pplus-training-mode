@@ -163,7 +163,7 @@ namespace extra {
         s.outTex = outTex8192;
     }
 
-    inline void rushTexEmitByte(RushTexStream& s, u8 b)
+    static inline void rushTexEmitByte(RushTexStream& s, u8 b)
     {
         s.ring[s.outPos & (kRushLzRingSize - 1u)] = b;
         s.outPos++;

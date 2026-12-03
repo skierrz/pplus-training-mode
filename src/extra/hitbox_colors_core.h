@@ -103,7 +103,7 @@ namespace extra {
     }
 
     // High-contrast distinct palette by hitbox priority index (id 0 = highest).
-    inline u32 hitboxPriorityColor(int id)
+    static inline u32 hitboxPriorityColor(int id)
     {
         static const u32 kPalette[8] = {
             0xF59E0BB8u, // id 0: gold
