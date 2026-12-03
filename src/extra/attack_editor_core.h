@@ -232,7 +232,7 @@ namespace extra {
         return on ? (flags | mask) : (flags & ~mask);
     }
 
-    inline u8 atkFieldArgIdx(AtkField field)
+    static inline u8 atkFieldArgIdx(AtkField field)
     {
         static const u8 kMap[kFieldCount] = {
             0,  // kFieldBone

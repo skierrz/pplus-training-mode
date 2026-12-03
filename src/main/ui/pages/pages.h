@@ -149,7 +149,7 @@ namespace pages {
     extern const Page* const kPages[P_COUNT];
 
 #ifdef __MWERKS__
-    inline const char* packedLabelAt(const char* p, int idx)
+    static inline const char* packedLabelAt(const char* p, int idx)
     {
         if (p == NULL)
         {
@@ -164,7 +164,7 @@ namespace pages {
         return p;
     }
 #else
-    inline const char* packedLabelAt(const char* const* p, int idx)
+    static inline const char* packedLabelAt(const char* const* p, int idx)
     {
         static const char kEmpty[1] = {0};
         return p != NULL ? p[idx] : kEmpty;

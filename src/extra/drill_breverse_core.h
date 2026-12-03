@@ -121,7 +121,7 @@ namespace extra {
         st.last.frame = -1;
     }
 
-    inline bool breverseStep(BReverseState& st, const BReverseFrameInput& in)
+    static inline bool breverseStep(BReverseState& st, const BReverseFrameInput& in)
     {
         const float kOppositeStickEps = 0.01f;
         st.completedThisFrame = 0;

@@ -169,7 +169,7 @@ namespace extra {
 
     // Exact P+ 3.2.1 ASDI stick evaluation (DirectionalInfluence.asm:52-88):
     // C-Stick takes priority over Control Stick if cX^2 + cY^2 >= 0.49 (0.7^2).
-    inline AsdiEval fhEvalAsdi(float cStickX, float cStickY, float stickX, float stickY, float lr)
+    static inline AsdiEval fhEvalAsdi(float cStickX, float cStickY, float stickX, float stickY, float lr)
     {
         const float kThresholdSq = 0.49f; // 0.7f * 0.7f (IC-Basic[3173])
         AsdiEval out;

@@ -22,7 +22,7 @@ namespace cpu {
         return havePrev && prevHitstun >= 1 && hitstun == 0 && hitlag == 0 && !landing && !lockedTechOrBonk;
     }
 
-    inline int resolveRandomTdi(u32 roll)
+    static inline int resolveRandomTdi(u32 roll)
     {
         static const u8 kPick[7] = {
             kTdiInwards, kTdiOutwards, kTdiSurvival, kTdiCombo, kTdiSlightAway, kTdiDownAway, kTdiNone

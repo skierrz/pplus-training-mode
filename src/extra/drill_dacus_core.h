@@ -126,7 +126,7 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-    inline bool dacusStep(DacusState& st, const DacusFrameInput& in)
+    static inline bool dacusStep(DacusState& st, const DacusFrameInput& in)
     {
         // U-Smash vertical stick threshold (Constants.asm:21-22, IC-Basic[3158] = 0.73).
         const float kUpSmashStick = 0.73f;

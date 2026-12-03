@@ -338,7 +338,7 @@ namespace extra {
     }
 
     // Resolves preset ID 0..15 into an ordered Pikmin lineup (index 0 = lead).
-    inline void olimarResolvePreset(u8 presetId, const main::FighterMechanicsSettings& s, OlimarLineupSpec& out)
+    static inline void olimarResolvePreset(u8 presetId, const main::FighterMechanicsSettings& s, OlimarLineupSpec& out)
     {
         u8 id = static_cast<u8>(presetId & 0xFu);
         if (id == 0u)

@@ -138,7 +138,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void practiceConfigDefaults(PracticeConfig& cfg)
+    static inline void practiceConfigDefaults(PracticeConfig& cfg)
     {
         static const u8 kDefs[9] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
@@ -149,7 +149,7 @@ namespace extra {
         memcpy(&cfg.psAttackMode, kDefs, 9);
     }
 
-    inline void sanitizePracticeConfig(PracticeConfig& cfg)
+    static inline void sanitizePracticeConfig(PracticeConfig& cfg)
     {
         static const u8 kMax[9] = {
             kPsAtkModeCount, kPsHeightCount, kPsCadenceCount,

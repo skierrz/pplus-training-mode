@@ -230,7 +230,7 @@ namespace extra {
         return math::clampi(qa * cb + ra * qb + ((ra / 10) * (rb / 10) + 300) / 600, 600, 3840000);
     }
 
-    inline s32 moveClampTimerFixed(s32 v)
+    static inline s32 moveClampTimerFixed(s32 v)
     {
         static const s32 kMaxFixed = kMoveMaxFrames * kMoveScalarScale;
         return math::clampi(v, 0, kMaxFixed);

@@ -38,7 +38,7 @@ namespace extra {
 
     // Canonical set-group IDs for the five fighter pairs that share one
     // OverlayFighter(i+1) + Fighter(i+1)Resoruce2 heap set in Brawl/P+.
-    inline u8 fighterSwapSetGroup(u8 gmKind)
+    static inline u8 fighterSwapSetGroup(u8 gmKind)
     {
         static const u8 kAlias[][2] = {
             {0x04, 0x03}, // ZSS -> Samus
