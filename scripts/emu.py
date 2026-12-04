@@ -67,6 +67,10 @@ local.mk), so paths with spaces need no shell quoting:
                 limit (default: the test's own, see speed_args)
   EMU_CSS_STATE per-build Training CSS savestate cache: 1 enabled (default),
                 0 disabled (always cold-boot)
+  EMU_CSS_CACHE_DIR  optional shared directory for Training CSS savestates across
+                     sibling sandboxes (default: <DOLPHIN_USER>/StateSaves)
+  EMU_MAX_CONCURRENT maximum concurrent headless Dolphin processes across sandboxes
+                     (default 3; 0 disables slot limiting)
   EMU_HOLD_FILE optional path; no emulator starts while that file exists
   EMU_MIN_FREE_MB       minimum free physical memory in MB before launch
                         (default 1500; 0 disables)
@@ -85,6 +89,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True  # no __pycache__ in the repo
@@ -382,6 +387,167 @@ def check_pads(ini_path, args):
 DEFAULT_MIN_FREE_MB = 1500
 DEFAULT_MIN_FREE_DISK_MB = 1000
 DEFAULT_MIN_FREE_DISK_COPY_MB = 6000
+DEFAULT_MAX_CONCURRENT = 3
+
+
+def _pid_alive(pid):
+    """True if OS process `pid` is currently alive."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            err = ctypes.get_last_error()
+            return err == 5  # ERROR_ACCESS_DENIED -> alive process owned by another user
+        try:
+            code = wintypes.DWORD(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+class _FileLock:
+    """OS-enforced advisory/mandatory file lock automatically released by the kernel
+    if the holder exits or crashes (msvcrt.locking on Windows, fcntl.flock on POSIX)."""
+
+    def __init__(self, path):
+        self.path = os.path.abspath(path)
+        self._fp = None
+
+    def try_acquire(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        fp = open(self.path, "a+b")
+        try:
+            fp.seek(0, os.SEEK_END)
+            if fp.tell() == 0:
+                fp.write(b"\x00")
+                fp.flush()
+            fp.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fp.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self._fp = fp
+            return True
+        except OSError:
+            fp.close()
+            return False
+
+    def acquire(self, timeout=600.0, label="lock"):
+        deadline = time.monotonic() + float(timeout)
+        announced = False
+        while True:
+            if self.try_acquire():
+                return True
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"timed out waiting for {label} ({self.path})")
+            if not announced:
+                print(f"waiting for {label}: {self.path}")
+                announced = True
+            time.sleep(0.2)
+
+    def release(self):
+        fp = self._fp
+        self._fp = None
+        if fp is None:
+            return
+        try:
+            fp.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fp.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            try:
+                fp.close()
+            except OSError:
+                pass
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.release()
+        return False
+
+
+@contextlib.contextmanager
+def sandbox_lock(user_dir, timeout=1800.0):
+    lock = _FileLock(os.path.join(os.path.abspath(user_dir), ".sandbox.lock"))
+    lock.acquire(timeout=timeout, label="sandbox")
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+@contextlib.contextmanager
+def sd_lock(sd_image_path, timeout=600.0):
+    lock = _FileLock(os.path.join(os.path.dirname(os.path.abspath(sd_image_path)), ".sd.lock"))
+    lock.acquire(timeout=timeout, label="SD image")
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+@contextlib.contextmanager
+def dolphin_slot_lock(timeout=1800.0, *, max_slots=None, slot_dir=None):
+    """Global concurrency slot pool bounding simultaneous headless Dolphin processes."""
+    limit = _env_nonneg_int("EMU_MAX_CONCURRENT", DEFAULT_MAX_CONCURRENT) if max_slots is None else int(max_slots)
+    if limit <= 0:
+        yield -1
+        return
+    base = slot_dir or os.path.join(tempfile.gettempdir(), "pplus-tm-emu-slots")
+    os.makedirs(base, exist_ok=True)
+    deadline = time.monotonic() + float(timeout)
+    announced = False
+    while True:
+        for idx in range(limit):
+            lock = _FileLock(os.path.join(base, f"slot-{idx}.lock"))
+            if lock.try_acquire():
+                try:
+                    yield idx
+                finally:
+                    lock.release()
+                return
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"timed out waiting for a Dolphin concurrency slot (limit={limit})")
+        if not announced:
+            print(f"waiting for a free Dolphin concurrency slot ({limit} active)")
+            announced = True
+        time.sleep(0.25)
 
 
 def free_physical_memory_mb():
@@ -608,22 +774,24 @@ def install_plugin(rel, dest_name=None):
     sd_folder = os.path.abspath(env("SD_FOLDER"))
     name = dest_name or os.path.basename(rel)
     dest = os.path.join(plugins_dir(sd_folder), name)
-    if same_file(rel, dest):
-        # Left untouched, so the SD image need not be packed again (see sd_needs_pack).
-        print(f"{dest} already holds {rel}")
-        return False
     sd_image_raw = env("SD_IMAGE", required=False)
     sd_image = os.path.abspath(sd_image_raw) if sd_image_raw else ""
-    can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
-    shutil.copyfile(rel, dest)
-    if can_fast:
-        with open(rel, "rb") as f:
-            data = f.read()
-        if _fast_patch_sd_image(sd_folder, sd_image, name, data):
-            print(f"installed {rel} -> {dest} (fast-patched {sd_image})")
-            return True
-    print(f"installed {rel} -> {dest}")
-    return True
+    lock_cm = sd_lock(sd_image) if sd_image else contextlib.nullcontext()
+    with lock_cm:
+        if same_file(rel, dest):
+            # Left untouched, so the SD image need not be packed again (see sd_needs_pack).
+            print(f"{dest} already holds {rel}")
+            return False
+        can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
+        shutil.copyfile(rel, dest)
+        if can_fast:
+            with open(rel, "rb") as f:
+                data = f.read()
+            if _fast_patch_sd_image(sd_folder, sd_image, name, data):
+                print(f"installed {rel} -> {dest} (fast-patched {sd_image})")
+                return True
+        print(f"installed {rel} -> {dest}")
+        return True
 
 
 def remove_plugin(dest_name):
@@ -631,18 +799,20 @@ def remove_plugin(dest_name):
     fast-patch SD_IMAGE in-place when it was already cleanly packed."""
     sd_folder = os.path.abspath(env("SD_FOLDER"))
     dest = os.path.join(plugins_dir(sd_folder), dest_name)
-    if not os.path.exists(dest):
-        return False
     sd_image_raw = env("SD_IMAGE", required=False)
     sd_image = os.path.abspath(sd_image_raw) if sd_image_raw else ""
-    can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
-    os.remove(dest)
-    if can_fast:
-        if _fast_patch_sd_image(sd_folder, sd_image, dest_name, None):
-            print(f"removed {dest} (fast-patched {sd_image})")
-            return True
-    print(f"removed {dest}")
-    return True
+    lock_cm = sd_lock(sd_image) if sd_image else contextlib.nullcontext()
+    with lock_cm:
+        if not os.path.exists(dest):
+            return False
+        can_fast = bool(sd_image) and not sd_needs_pack(sd_folder, sd_image)
+        os.remove(dest)
+        if can_fast:
+            if _fast_patch_sd_image(sd_folder, sd_image, dest_name, None):
+                print(f"removed {dest} (fast-patched {sd_image})")
+                return True
+        print(f"removed {dest}")
+        return True
 
 
 def cmd_install(rel):
@@ -708,28 +878,40 @@ def sd_needs_pack(sd_folder, sd_image):
 # test reads the copy afterwards. Every other run keeps the locked card.
 STORAGE_IMAGE_NAME = "sd-storage.raw"
 CARD_IMAGE_NAME = "sd-card.raw"
+_PID_COPY_RE = re.compile(r"^sd-(?:storage|card)-(\d+)\.raw$")
 STORAGE_DECOY_NAME = "sd-storage-nosync"
 STORAGE_INI = {"WiiSDCardEnableFolderSync": "False", "WiiSDCardAllowWrites": "True"}
 STORAGE_PLUGIN_PATH = "/Project+/pf/plugins/"
 STORAGE_FOLDER = "/Project+/tm"
 
 
+def _is_test_card_copy_name(name):
+    return name in (STORAGE_IMAGE_NAME, CARD_IMAGE_NAME) or bool(_PID_COPY_RE.match(name))
+
+
 def remove_storage_image(path):
     """The storage tests' 2 GB card copy is made fresh for every run: removed
     after a run that passed (kept after a failure, to look at)."""
-    if os.path.basename(path) in (STORAGE_IMAGE_NAME, CARD_IMAGE_NAME):
+    if _is_test_card_copy_name(os.path.basename(path)):
         try:
             os.remove(path)
         except OSError as e:
             print(f"test card copy not removed: {e}")
 
 
-def remove_leftover_copies(sandbox_dir, exclude=()):
+def remove_leftover_copies(sandbox_dir, exclude=(), *, _alive=_pid_alive):
     """Before making a fresh 2 GB card copy, remove any leftover test copy
-    (STORAGE_IMAGE_NAME or CARD_IMAGE_NAME only) from an earlier run in the
-    same sandbox."""
+    (legacy sd-storage.raw / sd-card.raw or PID-scoped copies whose owner PID
+    is no longer alive) from an earlier run in the same sandbox."""
+    if not os.path.isdir(sandbox_dir):
+        return
     excluded = {os.path.normcase(os.path.abspath(p)) for p in exclude if p}
-    for name in (STORAGE_IMAGE_NAME, CARD_IMAGE_NAME):
+    for name in sorted(os.listdir(sandbox_dir)):
+        if not _is_test_card_copy_name(name):
+            continue
+        m = _PID_COPY_RE.match(name)
+        if m and _alive(int(m.group(1))):
+            continue
         path = os.path.join(sandbox_dir, name)
         if os.path.normcase(os.path.abspath(path)) in excluded:
             continue
@@ -745,7 +927,7 @@ def remove_leftover_copies(sandbox_dir, exclude=()):
 
 def copy_card_image(source):
     """Copy an external SD card image `source` to the test storage area next
-    to SD_IMAGE, without altering `source` or insisting on SD_IMAGE_BYTES.
+    to SD_IMAGE (PID-scoped), without altering `source` or insisting on SD_IMAGE_BYTES.
     Returns the copy's path."""
     source = os.path.abspath(source)
     if not os.path.isfile(source):
@@ -753,35 +935,37 @@ def copy_card_image(source):
     sd_image = os.path.abspath(env("SD_IMAGE"))
     sd_folder = env("SD_FOLDER", required=False)
     os.makedirs(os.path.dirname(sd_image), exist_ok=True)
-    dest = os.path.join(os.path.dirname(sd_image), CARD_IMAGE_NAME)
+    dest = os.path.join(os.path.dirname(sd_image), f"sd-card-{os.getpid()}.raw")
     in_folder = bool(sd_folder) and os.path.normcase(dest).startswith(os.path.normcase(os.path.abspath(sd_folder)) + os.sep)
     if os.path.normcase(dest) in (os.path.normcase(source), os.path.normcase(sd_image)) or in_folder:
         die(f"the card copy {dest} would overwrite the source, SD_IMAGE, or lie in SD_FOLDER")
-    remove_leftover_copies(os.path.dirname(dest), exclude=(source, sd_image))
-    check_launch_guards(os.path.dirname(dest), copy_card=True)
-    t0 = time.monotonic()
-    shutil.copyfile(source, dest)
+    with sd_lock(sd_image):
+        remove_leftover_copies(os.path.dirname(dest), exclude=(source, sd_image, dest))
+        check_launch_guards(os.path.dirname(dest), copy_card=True)
+        t0 = time.monotonic()
+        shutil.copyfile(source, dest)
     print(f"card test copy: {dest} ({os.path.getsize(dest)} bytes, copied in {time.monotonic() - t0:.1f}s)")
     return dest
 
 
 def storage_image(rel):
-    """A fresh writable card for the storage tests: SD_IMAGE copied next to
+    """A fresh PID-scoped writable card for the storage tests: SD_IMAGE copied next to
     itself, the plugin `rel` written into the copy and its tm/ folder emptied.
     Returns the copy's path."""
     import fatimage
     sd_image = os.path.abspath(env("SD_IMAGE"))
     sd_folder = os.path.abspath(env("SD_FOLDER"))
-    dest = os.path.join(os.path.dirname(sd_image), STORAGE_IMAGE_NAME)
+    dest = os.path.join(os.path.dirname(sd_image), f"sd-storage-{os.getpid()}.raw")
     in_folder = os.path.normcase(dest).startswith(os.path.normcase(sd_folder) + os.sep)
     if os.path.normcase(dest) == os.path.normcase(sd_image) or in_folder:
         die(f"the storage image {dest} would overwrite SD_IMAGE or lie in SD_FOLDER")
-    if not os.path.isfile(sd_image) or os.path.getsize(sd_image) != SD_IMAGE_BYTES:
-        die(f"{sd_image} is missing or not a packed card; run any other emulator test first")
-    remove_leftover_copies(os.path.dirname(dest), exclude=(sd_image,))
-    check_launch_guards(os.path.dirname(dest), copy_card=True)
-    t0 = time.monotonic()
-    shutil.copyfile(sd_image, dest)
+    with sd_lock(sd_image):
+        if not os.path.isfile(sd_image) or os.path.getsize(sd_image) != SD_IMAGE_BYTES:
+            die(f"{sd_image} is missing or not a packed card; run any other emulator test first")
+        remove_leftover_copies(os.path.dirname(dest), exclude=(sd_image, dest))
+        check_launch_guards(os.path.dirname(dest), copy_card=True)
+        t0 = time.monotonic()
+        shutil.copyfile(sd_image, dest)
     w = fatimage.FatWriter(dest)
     try:
         with open(rel, "rb") as f:
@@ -995,10 +1179,12 @@ def _file_stamp(path):
 
 
 def css_cache_key(user, sd_folder, sd_image, backend, extra_args, wiimotes=None, *,
-                  dolphin=None, launcher=None, iso=None):
+                  dolphin=None, launcher=None, iso=None, shared=False):
     """Return (short_key, signature_dict) for the Training CSS savestate cache,
     or (None, None) when caching is not applicable (e.g. plugin absent or SD
-    image missing)."""
+    image missing). When `shared=True` (EMU_CSS_CACHE_DIR set), host-specific
+    sandbox paths and sd.raw mtime are omitted so sibling sandboxes sharing the
+    same build and plugin set reuse warm CSS savestates."""
     try:
         rel_sha, plugins = plugins_fingerprint(sd_folder)
         if not rel_sha or not os.path.isfile(sd_image):
@@ -1008,9 +1194,7 @@ def css_cache_key(user, sd_folder, sd_image, backend, extra_args, wiimotes=None,
             "v": CSS_CACHE_VERSION,
             "rel_sha256": rel_sha,
             "plugins": plugins,
-            "sd_folder": os.path.normcase(os.path.abspath(sd_folder)),
             "sd_image_size": sd_st.st_size,
-            "sd_image_mtime_ns": sd_st.st_mtime_ns,
             "backend": backend,
             "cpu_thread": not any(a == "Dolphin.Core.CPUThread=False" for a in extra_args),
             "pads": list(pad_ports(extra_args)),
@@ -1021,6 +1205,9 @@ def css_cache_key(user, sd_folder, sd_image, backend, extra_args, wiimotes=None,
             "launcher": _file_stamp(launcher),
             "iso": _file_stamp(iso),
         }
+        if not shared:
+            sig["sd_folder"] = os.path.normcase(os.path.abspath(sd_folder))
+            sig["sd_image_mtime_ns"] = sd_st.st_mtime_ns
     except OSError:
         return None, None
     raw = json.dumps(sig, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -1108,10 +1295,10 @@ def splice_boot_log(log_path, prefix, post_load_offset):
 
 
 class CssCache:
-    """Per-sandbox Training CSS savestate cache attached to an Emu."""
+    """Per-sandbox (or shared EMU_CSS_CACHE_DIR) Training CSS savestate cache attached to an Emu."""
 
     def __init__(self, user, sd_folder, sd_image, backend, extra_args, wiimotes=None, *,
-                 dolphin=None, launcher=None, iso=None, packed_this_run=False):
+                 dolphin=None, launcher=None, iso=None, packed_this_run=False, cache_dir=None):
         self.user = user
         self.sd_folder = sd_folder
         self.sd_image = sd_image
@@ -1122,14 +1309,17 @@ class CssCache:
         self.launcher = launcher
         self.iso = iso
         self.packed_this_run = packed_this_run
-        self.states_dir = os.path.join(user, "StateSaves")
+        shared_env = cache_dir if cache_dir is not None else env("EMU_CSS_CACHE_DIR", required=False)
+        self.shared = bool(shared_env)
+        self.states_dir = os.path.abspath(shared_env) if shared_env else os.path.join(user, "StateSaves")
         self._resolved = None
 
     def resolve(self):
         if self._resolved is None:
             self._resolved = css_cache_key(
                 self.user, self.sd_folder, self.sd_image, self.backend, self.extra_args,
-                self.wiimotes, dolphin=self.dolphin, launcher=self.launcher, iso=self.iso)
+                self.wiimotes, dolphin=self.dolphin, launcher=self.launcher, iso=self.iso,
+                shared=self.shared)
         return self._resolved
 
     def paths(self, key):
@@ -1188,7 +1378,8 @@ class CssCache:
             return False
         os.makedirs(self.states_dir, exist_ok=True)
         sav, meta_path = self.paths(key)
-        sav_tmp = sav + ".tmp"
+        pid = os.getpid()
+        sav_tmp = f"{sav}.{pid}.tmp"
         _remove_quiet(sav_tmp)
         emu.h.call("pause")
         try:
@@ -1199,13 +1390,14 @@ class CssCache:
             raise
         finally:
             emu.h.call("resume")
-        os.replace(sav_tmp, sav)
-        meta = {"version": CSS_CACHE_VERSION, "key": key, "signature": sig, "boot_log": boot_log}
-        tmp = meta_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(meta, f)
-        os.replace(tmp, meta_path)
-        prune_css_cache(self.states_dir, keep_key=key, keep_rel_sha256=sig["rel_sha256"])
+        with _FileLock(os.path.join(self.states_dir, ".css-cache.lock")):
+            os.replace(sav_tmp, sav)
+            meta = {"version": CSS_CACHE_VERSION, "key": key, "signature": sig, "boot_log": boot_log}
+            tmp = f"{meta_path}.{pid}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(meta, f)
+            os.replace(tmp, meta_path)
+            prune_css_cache(self.states_dir, keep_key=key, keep_rel_sha256=sig["rel_sha256"])
         size_mb = os.path.getsize(sav) / 1e6
         print(f"css cache: saved ({key[:8]}, {self.backend}, {size_mb:.1f} MB)")
         return True
@@ -1227,59 +1419,61 @@ def harness_run(backend, extra_args=(), writable_image=None, locked=False, speed
     when EMU_CSS_STATE=0)."""
     if backend == "Null" and not allow_null:
         die("VIDEO_BACKEND must be a real backend: Null renders nothing to capture")
-    check_launch_guards(os.path.abspath(env("DOLPHIN_USER")))
-    port = int(env("HARNESS_PORT", required=False) or free_port())
-    raw_extra = tuple(extra_args)
-    sd_packed = (writable_image is None
-                 and sd_needs_pack(os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE"))))
-    dolphin, user, args = prepare(pad_ports(extra_args), writable_image, locked, wiimotes=wiimotes)
-    shots = os.path.abspath(env("SCREENSHOT_DIR", required=False) or os.path.join(user, "ScreenShots"))
-    log_path = os.path.join(user, "Logs", "dolphin.log")
-    for old in (log_path, rotated_log_path(log_path)):
-        if os.path.exists(old):
-            os.remove(old)
-    extra_args = list(extra_args) + speed_args(speed)
-    cmd = [dolphin] + args + QUIET_ARGS + extra_args + ["-v", backend, "--harness-port", str(port)]
-    check_pads(os.path.join(user, "Config", "Dolphin.ini"), cmd)
-    print("launching:", subprocess.list2cmdline(cmd))
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, **low_priority())
-    print(f"Dolphin pid {proc.pid}")
-    harness = Harness(port)
-    emu = None
-    try:
-        if not harness.connect(proc, 120):
-            raise HarnessError("could not connect to the harness (is this the Brawl Online Dolphin build?)")
-        demote_priority(proc.pid)
-        emu = Emu(harness, log_path, shots, headless=(backend == "Null"))
-        if css_cache and css_cache_enabled() and writable_image is None and not (wiimotes and any(wiimotes)):
-            emu.css_cache = CssCache(
-                user, os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE")),
-                backend, raw_extra, wiimotes=wiimotes,
-                dolphin=dolphin, launcher=env_file("LAUNCHER_DOL"), iso=env_file("BRAWL_ISO"),
-                packed_this_run=sd_packed)
-        # The SD repack can take minutes on a busy machine; wait_running fails
-        # earlier if nothing progresses.
-        emu.wait_running(proc, 1800)
-        demote_priority(proc.pid)
-        yield proc, emu
-        if emu.audit:
-            print(f"harness audit: {emu.audited[0]} batches, {emu.audited[1]} reads, each equal to the same read "
-                  f"sent on its own")
-    finally:
-        stop_via_harness(harness, proc)
-        if writable_image is None:
-            record_pack(read_log(log_path), os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE")))
-        else:
-            # Back to the locked card for whatever runs next in this user folder.
-            sd_folder = env("SD_FOLDER", required=False)
-            general = {"WiiSDCardPath": os.path.abspath(env("SD_IMAGE"))}
-            if sd_folder:
-                general["WiiSDCardSyncFolder"] = os.path.abspath(sd_folder)
-            update_ini(os.path.join(user, "Config", "Dolphin.ini"),
-                       {"General": general, "Core": {"WiiSDCardAllowWrites": "False"}})
-        if emu is not None and emu._boot_log_prefix is not None:
-            splice_boot_log(log_path, emu._boot_log_prefix, emu._post_load_offset)
+    user_abs = os.path.abspath(env("DOLPHIN_USER"))
+    with sandbox_lock(user_abs), dolphin_slot_lock():
+        check_launch_guards(user_abs)
+        port = int(env("HARNESS_PORT", required=False) or free_port())
+        raw_extra = tuple(extra_args)
+        sd_packed = (writable_image is None
+                     and sd_needs_pack(os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE"))))
+        dolphin, user, args = prepare(pad_ports(extra_args), writable_image, locked, wiimotes=wiimotes)
+        shots = os.path.abspath(env("SCREENSHOT_DIR", required=False) or os.path.join(user, "ScreenShots"))
+        log_path = os.path.join(user, "Logs", "dolphin.log")
+        for old in (log_path, rotated_log_path(log_path)):
+            if os.path.exists(old):
+                os.remove(old)
+        extra_args = list(extra_args) + speed_args(speed)
+        cmd = [dolphin] + args + QUIET_ARGS + extra_args + ["-v", backend, "--harness-port", str(port)]
+        check_pads(os.path.join(user, "Config", "Dolphin.ini"), cmd)
+        print("launching:", subprocess.list2cmdline(cmd))
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, **low_priority())
+        print(f"Dolphin pid {proc.pid}")
+        harness = Harness(port)
+        emu = None
+        try:
+            if not harness.connect(proc, 120):
+                raise HarnessError("could not connect to the harness (is this the Brawl Online Dolphin build?)")
+            demote_priority(proc.pid)
+            emu = Emu(harness, log_path, shots, headless=(backend == "Null"))
+            if css_cache and css_cache_enabled() and writable_image is None and not (wiimotes and any(wiimotes)):
+                emu.css_cache = CssCache(
+                    user, os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE")),
+                    backend, raw_extra, wiimotes=wiimotes,
+                    dolphin=dolphin, launcher=env_file("LAUNCHER_DOL"), iso=env_file("BRAWL_ISO"),
+                    packed_this_run=sd_packed)
+            # The SD repack can take minutes on a busy machine; wait_running fails
+            # earlier if nothing progresses.
+            emu.wait_running(proc, 1800)
+            demote_priority(proc.pid)
+            yield proc, emu
+            if emu.audit:
+                print(f"harness audit: {emu.audited[0]} batches, {emu.audited[1]} reads, each equal to the same read "
+                      f"sent on its own")
+        finally:
+            stop_via_harness(harness, proc)
+            if writable_image is None:
+                record_pack(read_log(log_path), os.path.abspath(env("SD_FOLDER")), os.path.abspath(env("SD_IMAGE")))
+            else:
+                # Back to the locked card for whatever runs next in this user folder.
+                sd_folder = env("SD_FOLDER", required=False)
+                general = {"WiiSDCardPath": os.path.abspath(env("SD_IMAGE"))}
+                if sd_folder:
+                    general["WiiSDCardSyncFolder"] = os.path.abspath(sd_folder)
+                update_ini(os.path.join(user, "Config", "Dolphin.ini"),
+                           {"General": general, "Core": {"WiiSDCardAllowWrites": "False"}})
+            if emu is not None and emu._boot_log_prefix is not None:
+                splice_boot_log(log_path, emu._boot_log_prefix, emu._post_load_offset)
 
 
 def read_log(path):
@@ -1364,41 +1558,43 @@ def cmd_test_load(rel):
     wanted = [(label, re.compile(rx.format(name=name))) for label, rx in LOAD_LINES]
     forbidden = [(label, re.compile(rx.format(name=name))) for label, rx in LOAD_FORBIDDEN]
     timeout = float(env("TEST_TIMEOUT", required=False) or 600)
-    check_launch_guards(os.path.abspath(env("DOLPHIN_USER")))
-    dolphin, user, args = prepare(pad_ports(()))
-    log_path = os.path.join(user, "Logs", "dolphin.log")
-    for old in (log_path, rotated_log_path(log_path)):
-        if os.path.exists(old):
-            os.remove(old)
-    sd_image = os.path.abspath(env("SD_IMAGE"))
-    cmd = [dolphin] + args + TEST_ARGS
-    check_pads(os.path.join(user, "Config", "Dolphin.ini"), cmd)
-    print("launching:", subprocess.list2cmdline(cmd))
-    t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, **low_priority())
-    print(f"Dolphin pid {proc.pid}; waiting for the plugin to load (gives up after {timeout:.0f}s "
-          f"without a new log line, {LOAD_CEILING_S}s in all)")
-    why, log = "timed out", ""
-    last, size = time.monotonic(), -1
-    try:
-        while time.monotonic() - t0 < LOAD_CEILING_S and time.monotonic() - last < timeout:
-            demote_priority(proc.pid)
-            log = read_log(log_path)
-            if len(log) != size:
-                size, last = len(log), time.monotonic()
-            if ours in log and syringe in log and all(rx.search(log) for _, rx in wanted):
-                why = "" if log.index(ours) < log.index(syringe) else "the load lines are in the wrong order"
-                break
-            if proc.poll() is not None:
-                why = f"Dolphin exited with code {proc.returncode}"
-                break
-            time.sleep(0.5)
-    finally:
-        stop(proc)
-    elapsed = time.monotonic() - t0
-    log = read_log(log_path)
-    record_pack(log, os.path.abspath(env("SD_FOLDER")), sd_image)
+    user_abs = os.path.abspath(env("DOLPHIN_USER"))
+    with sandbox_lock(user_abs), dolphin_slot_lock():
+        check_launch_guards(user_abs)
+        dolphin, user, args = prepare(pad_ports(()))
+        log_path = os.path.join(user, "Logs", "dolphin.log")
+        for old in (log_path, rotated_log_path(log_path)):
+            if os.path.exists(old):
+                os.remove(old)
+        sd_image = os.path.abspath(env("SD_IMAGE"))
+        cmd = [dolphin] + args + TEST_ARGS
+        check_pads(os.path.join(user, "Config", "Dolphin.ini"), cmd)
+        print("launching:", subprocess.list2cmdline(cmd))
+        t0 = time.monotonic()
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, **low_priority())
+        print(f"Dolphin pid {proc.pid}; waiting for the plugin to load (gives up after {timeout:.0f}s "
+              f"without a new log line, {LOAD_CEILING_S}s in all)")
+        why, log = "timed out", ""
+        last, size = time.monotonic(), -1
+        try:
+            while time.monotonic() - t0 < LOAD_CEILING_S and time.monotonic() - last < timeout:
+                demote_priority(proc.pid)
+                log = read_log(log_path)
+                if len(log) != size:
+                    size, last = len(log), time.monotonic()
+                if ours in log and syringe in log and all(rx.search(log) for _, rx in wanted):
+                    why = "" if log.index(ours) < log.index(syringe) else "the load lines are in the wrong order"
+                    break
+                if proc.poll() is not None:
+                    why = f"Dolphin exited with code {proc.returncode}"
+                    break
+                time.sleep(0.5)
+        finally:
+            stop(proc)
+        elapsed = time.monotonic() - t0
+        log = read_log(log_path)
+        record_pack(log, os.path.abspath(env("SD_FOLDER")), sd_image)
 
     synced = check_image(sd_image, rel) if os.path.exists(sd_image) else False
     if not synced:
@@ -1771,6 +1967,58 @@ def cmd_self_check():
                 srv.close()
                 check("harness_connect_sets_tcp_nodelay", ok_conn and nodelay != 0,
                       f"connected={ok_conn} nodelay={nodelay}")
+
+                # Concurrency locks, global Dolphin slot pool, PID-scoped orphan cleanup,
+                # and shared EMU_CSS_CACHE_DIR cross-sandbox key equality.
+                lk_path = os.path.join(tmp, "test.lock")
+                lk1 = _FileLock(lk_path)
+                lk2 = _FileLock(lk_path)
+                got1 = lk1.try_acquire()
+                got2 = lk2.try_acquire()
+                lk1.release()
+                got2_after = lk2.try_acquire()
+                lk2.release()
+                check("file_lock_mutual_exclusion_and_release", got1 and (not got2) and got2_after,
+                      f"got1={got1} got2={got2} got2_after={got2_after}")
+
+                slot_dir = os.path.join(tmp, "slots")
+                with dolphin_slot_lock(timeout=1.0, max_slots=1, slot_dir=slot_dir) as s0:
+                    timed_out = False
+                    try:
+                        with dolphin_slot_lock(timeout=0.3, max_slots=1, slot_dir=slot_dir):
+                            pass
+                    except TimeoutError:
+                        timed_out = True
+                check("dolphin_slot_pool_bounds_concurrency", s0 == 0 and timed_out,
+                      f"s0={s0} timed_out={timed_out}")
+
+                pid_dir = os.path.join(tmp, "pid_copies")
+                os.makedirs(pid_dir, exist_ok=True)
+                live_f = os.path.join(pid_dir, f"sd-storage-{os.getpid()}.raw")
+                dead_f = os.path.join(pid_dir, "sd-storage-999999.raw")
+                dead_c = os.path.join(pid_dir, "sd-card-999998.raw")
+                for pth in (live_f, dead_f, dead_c):
+                    with open(pth, "wb") as f:
+                        f.write(b"x")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    remove_leftover_copies(pid_dir, _alive=lambda p: p == os.getpid())
+                check("pid_scoped_orphan_sweep_preserves_live_worker",
+                      os.path.isfile(live_f) and (not os.path.exists(dead_f)) and (not os.path.exists(dead_c)),
+                      f"rem={os.listdir(pid_dir)!r}")
+
+                sd_dir2 = os.path.join(tmp, "sd2")
+                os.makedirs(os.path.join(sd_dir2, "Project+", "pf", "plugins"), exist_ok=True)
+                with open(os.path.join(sd_dir2, "Project+", "pf", "plugins", "TrainingMode.rel"), "wb") as f:
+                    f.write(b"REL-V3")
+                sd_img2 = os.path.join(tmp, "sd2.raw")
+                with open(sd_img2, "wb") as f:
+                    f.write(b"SD-IMAGE-DATA")
+                k_sh1, _ = css_cache_key(user_dir, sd_dir, sd_img, "Null", DETERMINISTIC_ARGS,
+                                         dolphin=fake_bin, launcher=fake_bin, iso=fake_bin, shared=True)
+                k_sh2, _ = css_cache_key(user_dir, sd_dir2, sd_img2, "Null", DETERMINISTIC_ARGS,
+                                         dolphin=fake_bin, launcher=fake_bin, iso=fake_bin, shared=True)
+                check("shared_css_cache_key_matches_across_sandboxes",
+                      bool(k_sh1) and k_sh1 == k_sh2, f"k1={k_sh1!r} k2={k_sh2!r}")
             finally:
                 for k, v in saved_emu.items():
                     if v is None:
