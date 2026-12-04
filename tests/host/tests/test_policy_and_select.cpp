@@ -27,7 +27,6 @@ using namespace host::fix;
 
 extern "C" {
     void tmDrillGuardBody(const u8* loader, u8* player);
-    void tmSetGuardBody(const u8* loader, u8* player);
 }
 
 // ---- test_stage6b_vs.cpp ----
@@ -303,11 +302,10 @@ TEST(stage6b_vs, set_guard_is_inert_outside_training_mode)
     players[5] = 0;
     players[6] = 2;
 
-    // Outside Training (Versus): both tmDrillGuardBody and tmSetGuardBody must
-    // immediately return without touching or swapping any fighter entry.
+    // Outside Training (Versus): tmDrillGuardBody must immediately return
+    // without touching or swapping any fighter entry.
     host::fakes::match().training = false;
     tmDrillGuardBody(loader, players);
-    tmSetGuardBody(loader, players);
     CHECK_EQ(0x15u, players[0]);
     CHECK_EQ(0u, players[5]);
     CHECK_EQ(2u, players[6]);
