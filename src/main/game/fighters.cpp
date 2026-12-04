@@ -6,6 +6,7 @@
 #include <so/so_module_accesser.h>
 
 #include "main/game/pad_inmatch.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 
 // Where each value comes from: docs/internals.md, "Fighter values".
@@ -37,11 +38,6 @@ namespace game {
             return NULL;
         }
         return accesser->m_enumerationStart;
-    }
-
-    static float floatAt(const void* base, u32 offset)
-    {
-        return *reinterpret_cast<const float*>(reinterpret_cast<u32>(base) + offset);
     }
 
     // Int `index` of the work `which` (kWorkInstance or kWorkStatus), or 0

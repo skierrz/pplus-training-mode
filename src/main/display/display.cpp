@@ -392,6 +392,22 @@ namespace display {
         return shows(who, cpu) || main::extraOverlayShowsCollision(f);
     }
 
+    static bool anyOverlayCollisionConfigured()
+    {
+        for (int side = 0; side < main::kSideCount; side++)
+        {
+            const u8* grp = settings().overlay[side].groups;
+            for (int g = 0; g < game::kOverlayGroupCount; g++)
+            {
+                if (grp[g] == game::kOverlayCollision)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static bool anyCollisionOverlay(const game::FighterRef* refs, int n)
     {
         for (int i = 0; i < n; i++)
@@ -419,6 +435,11 @@ namespace display {
                            && (settings().osd.timingMeter != main::kTimingMeterOff
                                || settings().stageOptions.wolfFlashGuide != main::kWolfFlashOff
                                || (main::extraDrill(0, NULL) & 8u) != 0u);
+        bool overlayCol = anyOverlayCollisionConfigured();
+        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter && !overlayCol)
+        {
+            return;
+        }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter

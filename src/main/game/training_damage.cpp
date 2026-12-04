@@ -5,6 +5,7 @@
 #include <types.h>
 
 #include "shared/game/mem.h"
+#include "shared/game/code_patch.h"
 #include "shared/log.h"
 
 // Keeps the CPU's percent across Training's pause menu. While CPU Damage is
@@ -31,13 +32,6 @@ namespace game {
     static bool s_refused = false;   // a site held something else: left alone
     static bool s_haveValue = false; // s_value is CPU Damage before the pause
     static s32 s_value = 0;
-
-    static void writeCode(u32 at, u32 word)
-    {
-        *reinterpret_cast<u32*>(at) = word;
-        DCFlushRange(reinterpret_cast<void*>(at), 4);
-        ICInvalidateRange(reinterpret_cast<void*>(at), 4);
-    }
 
     // Puts the calls in or takes them out. The words at the sites are read
     // every time, not trusted from the last write: an emulator savestate

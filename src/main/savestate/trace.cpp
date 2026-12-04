@@ -13,6 +13,7 @@
 #include "main/game/fighters.h"
 #include "main/savestate/snapshot.h"
 #include "main/ui/osd.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
@@ -36,11 +37,6 @@ namespace savestate {
     Probe g_probe;
     static u32 s_lastFrame = 0xFFFFFFFF;
 
-    static float floatAt(const void* base, u32 offset)
-    {
-        return *reinterpret_cast<const float*>(reinterpret_cast<u32>(base) + offset);
-    }
-
     static int hitlag(const soModuleEnumeration* m)
     {
         if (!game::isRam(m->m_stopModule))
@@ -58,9 +54,9 @@ namespace savestate {
         {
             return 0;
         }
-        return snprintf(out, size, " +%.3f %.3f %x %.2f", floatAt(m->m_postureModule, kPosturePos),
-                        floatAt(m->m_postureModule, kPosturePos + 4), game::fighterStatus(m),
-                        floatAt(m->m_motionModule, kMotionFrame));
+        return snprintf(out, size, " +%.3f %.3f %x %.2f", game::floatAt(m->m_postureModule, kPosturePos),
+                        game::floatAt(m->m_postureModule, kPosturePos + 4), game::fighterStatus(m),
+                        game::floatAt(m->m_motionModule, kMotionFrame));
     }
 
     void traceTop(char tag)
@@ -85,7 +81,7 @@ namespace savestate {
             }
             // player x y status motion-frame damage hitstun hitlag
             n += snprintf(text + n, sizeof(text) - n, " | P%d %.3f %.3f %x %.2f %.1f %d %d", refs[i].playerNo + 1,
-                          st.x, st.y, st.status, floatAt(m->m_motionModule, kMotionFrame), st.damage, st.hitstun,
+                          st.x, st.y, st.status, game::floatAt(m->m_motionModule, kMotionFrame), st.damage, st.hitstun,
                           hitlag(m));
             if (refs[i].partner != NULL && n < 180)
             {
