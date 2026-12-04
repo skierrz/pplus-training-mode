@@ -5,8 +5,20 @@
 #include "host/mem.h"
 
 #undef free
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <setjmp.h>
+#include <signal.h>
+#include <stdint.h>
+#define tm host_c_library_tm
+#include <time.h>
+#undef tm
+#ifndef EXCEPTION_ACCESS_VIOLATION
+#define EXCEPTION_ACCESS_VIOLATION SIGSEGV
+#endif
+#endif
 
 namespace host {
 namespace log {
@@ -189,10 +201,24 @@ namespace test {
         return s_failures > 0;
     }
 
+#ifndef _WIN32
+    static sigjmp_buf s_sigJump;
+    static volatile u32 s_sigCode = 0;
+    static volatile u32 s_sigAddr = 0;
+
+    static void posixFaultHandler(int sig, siginfo_t* info, void*)
+    {
+        s_sigCode = static_cast<u32>(sig);
+        s_sigAddr = info != NULL ? static_cast<u32>(reinterpret_cast<uintptr_t>(info->si_addr)) : 0u;
+        siglongjmp(s_sigJump, 1);
+    }
+#endif
+
     // Runs the test; a fault of the processor inside it (an address that is
     // not mapped, a division by zero) comes back as its code and address.
     static bool guarded(void (*run)(), u32& code, u32& address)
     {
+#ifdef _WIN32
         __try
         {
             run();
@@ -206,6 +232,31 @@ namespace test {
         {
             return false;
         }
+#else
+        struct sigaction sa, oldSegv, oldBus, oldFpe;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_sigaction = posixFaultHandler;
+        sa.sa_flags = SA_SIGINFO;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGSEGV, &sa, &oldSegv);
+        sigaction(SIGBUS, &sa, &oldBus);
+        sigaction(SIGFPE, &sa, &oldFpe);
+        bool ok = true;
+        if (sigsetjmp(s_sigJump, 1) == 0)
+        {
+            run();
+        }
+        else
+        {
+            code = s_sigCode;
+            address = s_sigAddr;
+            ok = false;
+        }
+        sigaction(SIGSEGV, &oldSegv, NULL);
+        sigaction(SIGBUS, &oldBus, NULL);
+        sigaction(SIGFPE, &oldFpe, NULL);
+        return ok;
+#endif
     }
 
     static void print(char* out, u32 cap, const Value& v)
@@ -341,10 +392,16 @@ namespace test {
 
     static double seconds()
     {
+#ifdef _WIN32
         LARGE_INTEGER now, perSecond;
         QueryPerformanceCounter(&now);
         QueryPerformanceFrequency(&perSecond);
         return static_cast<double>(now.QuadPart) / static_cast<double>(perSecond.QuadPart);
+#else
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
+#endif
     }
 
     static bool prepare(const Case& c)
