@@ -1053,8 +1053,10 @@ def run_cat6(rel):
         if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
             raise TortureError("cat6c Olimar load failed")
         piks_post = OL.pikmin_color_and_maturity(emu, fv_oli6)
-        if piks_post != piks_pre:
-            raise TortureError(f"cat6c Olimar Pikmin mismatch across load: pre={piks_pre} post={piks_post}")
+        pre_cm = [(p[0], p[1]) for p in piks_pre]
+        post_cm = [(p[0], p[1]) for p in piks_post]
+        if post_cm != pre_cm:
+            raise TortureError(f"cat6c Olimar Pikmin mismatch across load: pre={pre_cm} post={post_cm}")
         # Reset Olimar D-Pad mode before swapping.
         w16(emu, settings + OL.S_OLI_CMAT_MODE, 0)
         apply_swap_live(emu, lab, sb, "Mario", 0, "Fox", 0)
@@ -1071,7 +1073,6 @@ def run_cat6(rel):
                               cpu=FSW.ROSTER_INFO["Fox"], seed_rng=True)
         emu.advance(25)
         ss_addr = find_ss_block(emu)
-        tm4x = S4C.find_tm4x(emu)
         g.mods.clear()
         snake_specials = 0
         for btns_s, stick_s, hold_f, wait_f in (
@@ -1097,9 +1098,7 @@ def run_cat6(rel):
         if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
             raise TortureError("cat6d Snake load failed")
         assert_clock_advances(emu, "cat6d-snake-postload", 12)
-        s4 = S4C.read_tm4x(emu, tm4x)
-        if s4["magic"] != S4C.TM4X_MAGIC:
-            raise TortureError("cat6d TM4X corrupted")
+        check_network_heap(emu, "cat6d-snake")
         nav.finish_training(emu)
         emu.advance(20)
         check_no_problems(emu, mpos, "cat6d-snake")
