@@ -22,10 +22,11 @@ namespace cpu {
 
     // Pure CPU state-machine helpers shared with host unit tests.
     static inline bool shieldHitRefreshed(int status, int hitlag, int prevHitlag, int shieldStun, int prevShieldStun,
-                                          int prevStatus)
+                                          int prevStatus, bool guardReentry = false)
     {
         return status == game::kStatusGuardDamage
-               && (hitlag > prevHitlag || shieldStun > prevShieldStun || prevStatus != game::kStatusGuardDamage);
+               && (guardReentry || hitlag > prevHitlag || shieldStun > prevShieldStun
+                   || prevStatus != game::kStatusGuardDamage);
     }
 
     // True when a frame represents a genuine hit/block interruption (victim damage
@@ -35,10 +36,11 @@ namespace cpu {
     static inline bool cpuNewHitTriggered(bool handed, bool havePrev, bool damageHitlag, int hitlag, int prevHitlag,
                                           bool prevDamageHitlag, bool noReaction, int status, int shieldStun,
                                           int prevShieldStun, int prevStatus, int hitstun, int prevHitstun,
-                                          bool isGrabbed)
+                                          bool isGrabbed, bool guardReentry = false)
     {
         bool damageLag = damageHitlag && (hitlag > prevHitlag || !prevDamageHitlag) && !noReaction;
-        bool shieldLag = shieldHitRefreshed(status, hitlag, prevHitlag, shieldStun, prevShieldStun, prevStatus);
+        bool shieldLag = shieldHitRefreshed(status, hitlag, prevHitlag, shieldStun, prevShieldStun, prevStatus,
+                                            guardReentry);
         return handed || (havePrev && (damageLag || shieldLag || hitstun > prevHitstun) && !isGrabbed);
     }
 

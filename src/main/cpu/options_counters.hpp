@@ -635,6 +635,11 @@ namespace cpu {
         if (comboJumpInvuln && a != NULL && ((a->flags & kNeedsJump) == 0 || jumpLeft(f)))
         {
             setIntangible(f, 10);
+            Fighter* nana = fighterOf(who.entryId, true);
+            if (nana != NULL && nana != f)
+            {
+                setIntangible(nana, 10);
+            }
         }
         TM_LOG("cpu: P%d counter list %d action %d (%d) after %d actionable frames, hit %d, frame %u, "
                "air %d y %d vy %d\n",

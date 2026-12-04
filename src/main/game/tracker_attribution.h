@@ -36,8 +36,68 @@ namespace game {
         h.indirectEntryId = -1;
     }
 
-    inline int resolveHitAttacker(const AttrCandidate* slots, int count, int defIdx, bool shieldHit,
-                                  const AttrDamageHint& hint, u8& outHow)
+    static inline int resolveByDamageHint(const AttrCandidate* slots, int count, int defIdx,
+                                          const AttrCandidate& def, const AttrDamageHint& hint, u8& outHow)
+    {
+        if (!hint.valid)
+        {
+            return -1;
+        }
+        if (hint.directTaskId >= 0)
+        {
+            u32 tid = static_cast<u32>(hint.directTaskId);
+            for (int a = 0; a < count; a++)
+            {
+                const AttrCandidate& at = slots[a];
+                if (a == defIdx || !at.used || at.entryId == def.entryId)
+                {
+                    continue;
+                }
+                if (at.taskId == tid)
+                {
+                    outHow = static_cast<u8>(at.attackActive ? kByInflict : kByDamageInfo);
+                    return a;
+                }
+            }
+        }
+        if (hint.indirectTaskId >= 0)
+        {
+            u32 tid = static_cast<u32>(hint.indirectTaskId);
+            for (int a = 0; a < count; a++)
+            {
+                const AttrCandidate& at = slots[a];
+                if (a == defIdx || !at.used || at.entryId == def.entryId)
+                {
+                    continue;
+                }
+                if (at.taskId == tid)
+                {
+                    outHow = static_cast<u8>(kByDamageInfo);
+                    return a;
+                }
+            }
+        }
+        if (hint.indirectEntryId >= 0)
+        {
+            for (int a = 0; a < count; a++)
+            {
+                const AttrCandidate& at = slots[a];
+                if (a == defIdx || !at.used || at.partner || at.entryId == def.entryId)
+                {
+                    continue;
+                }
+                if (at.entryId == hint.indirectEntryId)
+                {
+                    outHow = static_cast<u8>(kByDamageInfo);
+                    return a;
+                }
+            }
+        }
+        return -1;
+    }
+
+    static inline int resolveHitAttacker(const AttrCandidate* slots, int count, int defIdx, bool shieldHit,
+                                         const AttrDamageHint& hint, u8& outHow)
     {
         outHow = static_cast<u8>(kByNobody);
         if (slots == NULL || defIdx < 0 || defIdx >= count || !slots[defIdx].used)
@@ -47,57 +107,12 @@ namespace game {
         const AttrCandidate& def = slots[defIdx];
 
         // 1. Direct & indirect damage-module attribution (non-shield hits).
-        if (!shieldHit && hint.valid)
+        if (!shieldHit)
         {
-            if (hint.directTaskId >= 0)
+            int byHint = resolveByDamageHint(slots, count, defIdx, def, hint, outHow);
+            if (byHint >= 0)
             {
-                u32 tid = static_cast<u32>(hint.directTaskId);
-                for (int a = 0; a < count; a++)
-                {
-                    const AttrCandidate& at = slots[a];
-                    if (a == defIdx || !at.used || at.entryId == def.entryId)
-                    {
-                        continue;
-                    }
-                    if (at.taskId == tid)
-                    {
-                        outHow = static_cast<u8>(at.attackActive ? kByInflict : kByDamageInfo);
-                        return a;
-                    }
-                }
-            }
-            if (hint.indirectTaskId >= 0)
-            {
-                u32 tid = static_cast<u32>(hint.indirectTaskId);
-                for (int a = 0; a < count; a++)
-                {
-                    const AttrCandidate& at = slots[a];
-                    if (a == defIdx || !at.used || at.entryId == def.entryId)
-                    {
-                        continue;
-                    }
-                    if (at.taskId == tid)
-                    {
-                        outHow = static_cast<u8>(kByDamageInfo);
-                        return a;
-                    }
-                }
-            }
-            if (hint.indirectEntryId >= 0)
-            {
-                for (int a = 0; a < count; a++)
-                {
-                    const AttrCandidate& at = slots[a];
-                    if (a == defIdx || !at.used || at.partner || at.entryId == def.entryId)
-                    {
-                        continue;
-                    }
-                    if (at.entryId == hint.indirectEntryId)
-                    {
-                        outHow = static_cast<u8>(kByDamageInfo);
-                        return a;
-                    }
-                }
+                return byHint;
             }
         }
 
@@ -151,6 +166,16 @@ namespace game {
         {
             outHow = static_cast<u8>(kByInflict);
             return bestAtk;
+        }
+
+        // 2.5. Projectile-on-shield attribution in 3P/4P when no melee attacker is active.
+        if (shieldHit)
+        {
+            int byHint = resolveByDamageHint(slots, count, defIdx, def, hint, outHow);
+            if (byHint >= 0)
+            {
+                return byHint;
+            }
         }
 
         // 3. 1v1 projectile/item elimination fallback (exact 2-fighter parity).

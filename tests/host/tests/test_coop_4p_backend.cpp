@@ -184,6 +184,12 @@ TEST(coop_4p_backend, tracker_4p_simultaneous_projectile_shield_and_partner_attr
     CHECK_EQ(3, game::resolveHitAttacker(slots, 5, 0, false, hProj, how));
     CHECK_EQ(static_cast<u8>(game::kByDamageInfo), how);
 
+    // 4P projectile-on-shield hit: no active melee attackers, valid indirectEntryId == 30 -> slot 3.
+    slots[0].attackActive = false;
+    slots[2].attackActive = false;
+    CHECK_EQ(3, game::resolveHitAttacker(slots, 5, 0, true, hProj, how));
+    CHECK_EQ(static_cast<u8>(game::kByDamageInfo), how);
+
     // 4P shield hit with 2 active attackers: proximity picks nearer attacker (P1 for P3, P2 for P4).
     slots[0].attackActive = true;
     slots[2].attackActive = true;

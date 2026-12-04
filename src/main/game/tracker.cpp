@@ -751,11 +751,16 @@ namespace game {
         // hitstun), so hits are counted from the changes; stun going up
         // catches anything they miss.
         int kept = s.changes < kMaxEvents ? s.changes : kMaxEvents;
+        bool guardReentry = false;
         for (int k = 0; k < kept; k++)
         {
             if (damageStatus(s.events[k].status) && f.hits < 255)
             {
                 f.hits++;
+            }
+            if (s.events[k].status == kStatusGuardDamage)
+            {
+                guardReentry = true;
             }
         }
         if (f.hits == 0 && !first && (f.hitstun > t.cur.hitstun || (f.hitstun > 0 && f.hitlag > t.cur.hitlag)))
@@ -764,8 +769,8 @@ namespace game {
         }
         f.hitReceived = f.hits > 0 ? 1 : 0;
         f.shieldReceived = !first && f.status == kStatusGuardDamage
-                                   && (t.cur.status != kStatusGuardDamage || f.shieldStun > t.cur.shieldStun
-                                       || f.hitlag > t.cur.hitlag)
+                                   && (guardReentry || t.cur.status != kStatusGuardDamage
+                                       || f.shieldStun > t.cur.shieldStun || f.hitlag > t.cur.hitlag)
                                ? 1
                                : 0;
         s.hasPos = isRam(m->m_postureModule);
@@ -776,7 +781,7 @@ namespace game {
             s.posY = *reinterpret_cast<const float*>(base + 0x10u);
         }
         attrHintClear(s.dmgHint);
-        if (f.hitReceived != 0 && isRam(m->m_damageModule))
+        if ((f.hitReceived != 0 || f.shieldReceived != 0) && isRam(m->m_damageModule))
         {
             soDamageModule* dm = static_cast<soDamageModule*>(m->m_damageModule);
             soDamageAttackerInfo* ai = dm->getAttackerInfo();

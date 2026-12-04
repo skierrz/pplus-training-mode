@@ -95,18 +95,31 @@ namespace extra {
             {
                 continue;
             }
-            game::FighterState st;
-            if (!game::readState(refs[i], st))
+            for (int body = 0; body < 2; body++)
             {
-                continue;
-            }
-            if (st.status >= kCliffFirst && st.status <= kCliffLast)
-            {
-                float dx = st.x - ledgeX;
-                float dy = st.y - ledgeY;
-                if (dx * dx + dy * dy < 400.0f)
+                game::FighterRef cur = refs[i];
+                if (body == 1)
                 {
-                    return true;
+                    if (refs[i].partner == NULL || refs[i].partner == refs[i].fighter)
+                    {
+                        break;
+                    }
+                    cur.fighter = refs[i].partner;
+                    cur.partner = NULL;
+                }
+                game::FighterState st;
+                if (!game::readState(cur, st))
+                {
+                    continue;
+                }
+                if (st.status >= kCliffFirst && st.status <= kCliffLast)
+                {
+                    float dx = st.x - ledgeX;
+                    float dy = st.y - ledgeY;
+                    if (dx * dx + dy * dy < 400.0f)
+                    {
+                        return true;
+                    }
                 }
             }
         }
