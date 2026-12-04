@@ -4,8 +4,8 @@ class CoreApi;
 
 namespace tm {
 namespace stub {
-    // Keeps a match from giving a new character the fighter heap set whose
-    // code heap holds the extra module (see set_guard.cpp). Call from _prolog.
+    // Refuses mid-match Code Menu character swaps while a Skill Drill is active
+    // (see set_guard.cpp). Call from _prolog.
     bool installSetGuard(CoreApi* api);
 }
 }
