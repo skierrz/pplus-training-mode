@@ -4,6 +4,7 @@
 
 #include <types.h>
 
+#include "shared/pplus_addrs.h"
 #include "stub/hook.h"
 #include "stub/hook_entry.h"
 #include "stub/loader.h"
@@ -29,8 +30,8 @@ namespace stub {
         0x81830004, // lwz r12,0x4(r3)
         0x818C0010  // lwz r12,0x10(r12)   exit()
     };
-    static const hook::Site kStartSite = {"scene start", 0x8002D248, kStartWords, 3};
-    static const hook::Site kExitSite = {"scene exit", 0x8002D288, kExitWords, 3};
+    static const hook::Site kStartSite = {"scene start", addrs::hooks::kSceneStartSite, kStartWords, 3};
+    static const hook::Site kExitSite = {"scene exit", addrs::hooks::kSceneExitSite, kExitWords, 3};
 
     extern "C" void tmSceneStartBody()
     {

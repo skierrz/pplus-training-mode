@@ -27,18 +27,18 @@ namespace display {
     using main::settings;
 
     enum {
-        kSceneRootPointer = 0x8059FF80,
-        kSetLayer = 0x8000D234,
+        kSceneRootPointer = addrs::dol::kSceneRootPtr,
+        kSetLayer = addrs::dol::kSetLayerDispStatus,
         // What kSetLayer writes: the root's byte 0x399 + 0x18 per layer, bit 0x80 on.
         kLayerByte = 0x399,
         kLayerStep = 0x18,
         kLayerOn = 0x80,
-        kClearPattern = 0x808E01E4,
+        kClearPattern = addrs::rel::kClearPattern,
         kStalePattern = 0xCC8,
         kFrameRate = 0xF8,
-        kCameraGetInstance = 0x8009BE74,
-        kCameraChangeInput = 0x8009C69C,
-        kSetCameraType = 0x8010535C,
+        kCameraGetInstance = addrs::dol::kCameraGetInstance,
+        kCameraChangeInput = addrs::dol::kCameraChangeInput,
+        kSetCameraType = addrs::dol::kIfTrainingSetCameraType,
         kCameraKind = 0x40,
         kKindFixed = 0xC,
         kKindZoom = 0xD, // kSetCameraType (0x801053E4): li r4, 13

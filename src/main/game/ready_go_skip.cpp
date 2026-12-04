@@ -6,6 +6,7 @@
 #include "shared/game/code_patch.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace game {
@@ -19,9 +20,9 @@ namespace game {
     //   0x80951238: skip 62f lockout + "READY... GO!" VO, jump to setOperation(1) + setVision(7)
     //   0x8095136C: skip GO chime SE, finalize m_state = 4 and +0x54 |= 0x80
     static const u32 kSites[kReadyGoSites] = {
-        0x8095117Cu,
-        0x80951238u,
-        0x8095136Cu
+        addrs::hooks::kReadyGoSite0,
+        addrs::hooks::kReadyGoSite1,
+        addrs::hooks::kReadyGoSite2
     };
     static const u32 kOrigWords[kReadyGoSites] = {
         0x3C60805Au, // lis r3, -32678

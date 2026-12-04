@@ -35,7 +35,7 @@ namespace stub {
     };
     // sora_melee is module 27; its .text started at 0x8070AA14 in every boot
     // logged so far (the site is given relative to it).
-    static const hook::ModuleSite kSite = {"fighter input", 27, 0x80764E9C - addrs::rel::kSoraMeleeText, kSiteWords, 4};
+    static const hook::ModuleSite kSite = {"fighter input", 27, addrs::hooks::kFighterInputSite - addrs::rel::kSoraMeleeText, kSiteWords, 4};
 
     enum {
         kEntryId = 0x2C, // s32
@@ -98,7 +98,7 @@ namespace stub {
         0x2C00000B, // cmpwi r0,11
         0x41820190  // beq- 0x8083AD74
     };
-    static const hook::ModuleSite kCursorSite = {"fighter cursor", 27, 0x8083ABDC - addrs::rel::kSoraMeleeText, kCursorSiteWords, 3};
+    static const hook::ModuleSite kCursorSite = {"fighter cursor", 27, addrs::hooks::kFighterCursorSite - addrs::rel::kSoraMeleeText, kCursorSiteWords, 3};
 
     typedef char kCursorSlotOffsetCheck[offsetof(iface::Interface, callbacks)
                                             + offsetof(iface::Callbacks, fighterFixCamera) == 0x20

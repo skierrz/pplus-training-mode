@@ -8,6 +8,7 @@
 #include "main/game/freeze.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace game {
@@ -34,7 +35,7 @@ namespace game {
     // in a memory dump; measured on Mario vs Fox CPU, Final Destination):
     // docs/internals.md, "How Training's Finish ends a match".
     enum {
-        kIfCloseTrainingMenu = 0x800DCE04,
+        kIfCloseTrainingMenu = addrs::dol::kIfCloseTrainingMenu,
         kIfCloseWord0 = 0x80630078, // lwz r3,0x78(r3)
         kIfCloseWord1 = 0x480286D0  // b 0x801054D8 (IfMinigameTraining's closeMenu)
     };

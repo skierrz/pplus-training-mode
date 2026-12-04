@@ -32,7 +32,7 @@ namespace savestate {
     };
 
     static const volatile u32* const kGameFrame = reinterpret_cast<const volatile u32*>(addrs::dol::kGameFrameCounter);
-    static const volatile u32* const kRngSeed = reinterpret_cast<const volatile u32*>(0x805A00BC);
+    static const volatile u32* const kRngSeed = reinterpret_cast<const volatile u32*>(addrs::dol::kRngSeed);
 
     Probe g_probe;
     static u32 s_lastFrame = 0xFFFFFFFF;
