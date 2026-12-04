@@ -1229,11 +1229,6 @@ namespace extra {
             memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
             ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
             drillPracticeApplyMenu();
-            u8 savedWolf = s.stageOptions.wolfFlashGuide;
-            u8 savedLedge = s.stageOptions.ledgeGrabBox;
-            memset(&s.stageOptions, 0, sizeof(s.stageOptions));
-            s.stageOptions.wolfFlashGuide = savedWolf;
-            s.stageOptions.ledgeGrabBox = savedLedge;
             curatedIsolationResetLayer2(s);
             s.general.gameSpeed = 0;
             s.general.frameAdvance = 0;
@@ -1259,9 +1254,10 @@ namespace extra {
                 fighterSwapSetCastFilter(drillId == drills::kDrillHoverFloat ? floatDjcCastFilter : NULL);
                 bool freeMode = (mode == kDrillModeFree);
                 u32 allow = curatedMenuIsolationAllow(cm, freeMode);
-                if (!curatedIsolationIsActive())
+                bool isoOk = curatedIsolationIsActive();
+                if (!isoOk)
                 {
-                    curatedIsolationEnterRuntime(allow);
+                    isoOk = curatedIsolationEnterRuntime(allow);
                 }
                 else
                 {
@@ -1269,8 +1265,9 @@ namespace extra {
                 }
                 // Drills with an active target/shooter CPU need Lab Brain ownership
                 // while keeping all other Home Lab CPU counters/DI/reversals zeroed.
-                if (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
-                    || drillId == drills::kDrillPowershield)
+                if (isoOk
+                    && (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
+                        || drillId == drills::kDrillPowershield))
                 {
                     main::settings().cpu.options.control = cpu::kControlLab;
                 }
