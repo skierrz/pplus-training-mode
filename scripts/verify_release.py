@@ -64,13 +64,33 @@ RELEASE_BINARY_FORBIDDEN = [
 ]
 
 RELEASE_PROBE_MAGICS = {
-    0x544D5350: "TMSP",
-    0x544D4D4E: "TMMN",
-    0x544D414C: "TMAL",
+    0x544D3443: "TM4C",
+    0x544D3450: "TM4P",
+    0x544D3454: "TM4T",
+    0x544D3458: "TM4X",
     0x544D4143: "TMAC",
-    0x544D4956: "TMIV",
-    0x544D5044: "TMPD",
+    0x544D414C: "TMAL",
     0x544D4252: "TMBR",
+    0x544D4344: "TMCD",
+    0x544D4354: "TMCT",
+    0x544D4355: "TMCU",
+    0x544D4448: "TMDH",
+    0x544D4450: "TMDP",
+    0x544D4653: "TMFS",
+    0x544D4756: "TMGV",
+    0x544D4843: "TMHC",
+    0x544D484D: "TMHM",
+    0x544D4956: "TMIV",
+    0x544D4D4E: "TMMN",
+    0x544D5044: "TMPD",
+    0x544D5053: "TMPS",
+    0x544D5243: "TMRC",
+    0x544D5343: "TMSC",
+    0x544D5350: "TMSP",
+    0x544D544D: "TMTM",
+    0x544D5453: "TMTS",
+    0x544D5454: "TMTT",
+    0x544D5746: "TMWF",
 }
 
 RELEASE_FORBIDDEN_SYMBOLS = re.compile(
@@ -342,6 +362,30 @@ def _scan_elf_telemetry_leaks(elf_path):
     return leaks
 
 
+def check_telemetry_scrub_selftest():
+    """Positive control: verify TELEMETRY=1 build/ ELFs trigger real detections
+    across main, menu, and extra before trusting a 0-hit TELEMETRY=0 scrub."""
+    expected = (
+        ("main", os.path.join(REPO_ROOT, "build", "main", "TrainingModeMain.elf")),
+        ("menu", os.path.join(REPO_ROOT, "build", "menu", "TrainingModeMenu.elf")),
+        ("extra", os.path.join(REPO_ROOT, "build", "extra", "TrainingModeExtra.elf")),
+    )
+    counts = {}
+    missing = []
+    for mod, path in expected:
+        if not os.path.isfile(path):
+            missing.append(mod)
+            continue
+        counts[mod] = len(_scan_elf_telemetry_leaks(path))
+    if missing:
+        return False, ("telemetry scrub selftest", "FAIL", f"missing TELEMETRY=1 ELF(s): {', '.join(missing)}")
+    zero = [m for m, n in counts.items() if n == 0]
+    detail = f"TELEMETRY=1 hits: main={counts['main']}, menu={counts['menu']}, extra={counts['extra']}"
+    if zero:
+        return False, ("telemetry scrub selftest", "FAIL", f"0 hits in {', '.join(zero)} ({detail})")
+    return True, ("telemetry scrub selftest", "PASS", detail)
+
+
 def check_release_binary():
     rel_relpath = os.path.join("build", "release", "TrainingMode.rel")
     rel_abs = os.path.join(REPO_ROOT, rel_relpath)
@@ -363,9 +407,19 @@ def check_release_binary():
             scanned_elfs += 1
             hits.extend(_scan_elf_telemetry_leaks(elf_p))
     info = (rel_relpath, len(raw), sha256_file(rel_abs))
+    if scanned_elfs != 4:
+        return False, ("release binary scrub", "FAIL", f"expected 4 release ELFs, scanned {scanned_elfs}"), info
     if hits:
         return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:4])), info
-    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean ({scanned_elfs} ELF(s) symtab + PPC lis/ori scrubbed)"), info
+    return (
+        True,
+        (
+            "release binary scrub",
+            "PASS",
+            f"{len(raw):,} B clean ({scanned_elfs} ELFs symtab + PPC lis/addi/ori + {len(RELEASE_PROBE_MAGICS)} magics scrubbed)",
+        ),
+        info,
+    )
 
 
 def print_table(title, headers, rows):
@@ -411,6 +465,10 @@ def main():
     builds_ok, build_rows, size_rows, rel_info, clean_err = check_builds(make_cmd, env, args)
     overall_ok = overall_ok and builds_ok
     summary_rows.extend(build_rows)
+
+    self_ok, self_row = check_telemetry_scrub_selftest()
+    overall_ok = overall_ok and self_ok
+    summary_rows.append(self_row)
 
     scrub_ok, scrub_row, release_rel_info = check_release_binary()
     overall_ok = overall_ok and scrub_ok
