@@ -4201,9 +4201,10 @@ def o_controlled_by_load(r):
     en = r.g.entry(CPU)
     ai = r.g.inputs(en)[0]
     type_byte = ai + 0x113
+    human_byte = ai + 0x28
 
-    ctrl0, type0 = emu.u8(ctrl_byte), emu.u8(type_byte)
-    res.note(f"before: controllerNo={ctrl0}, cpuType={type0}, aiFlag={r.g.ai_flag(1)}")
+    ctrl0, type0, human0 = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
+    res.note(f"before: controllerNo={ctrl0}, cpuType={type0}, humanFlag={human0}, aiFlag={r.g.ai_flag(1)}")
 
     # Set CPU Options > Controlled By = Port 1 through the lab menu.
     cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.RIGHT))
@@ -4240,16 +4241,16 @@ def o_controlled_by_load(r):
     # Let any taunt from the D-pad right hold finish with pad neutral so the
     # 60-frame hold starts cleanly from Wait.
     emu.wait_for("CPU to stand", lambda: r.g.fighter(en)["status"] == STATUS["Wait"], 120, every=2)
-    ctrl_loaded, type_loaded = emu.u8(ctrl_byte), emu.u8(type_byte)
+    ctrl_loaded, type_loaded, human_loaded = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
     ai_loaded = r.g.ai_flag(1)
     res.note(f"after quick load (Controlled By={r.opt.get('controlledBy')}): controllerNo={ctrl_loaded}, "
-             f"cpuType={type_loaded}, aiFlag={ai_loaded}")
+             f"cpuType={type_loaded}, humanFlag={human_loaded}, aiFlag={ai_loaded}")
 
-    res.row("CPU controllerNo and cpuType after quick load with Controlled By=None",
-            f"ctrl={ctrl0}, type={type0}",
-            f"before ({ctrl0},{type0}) -> save ({ctrl_saved},{type_saved}) -> none ({ctrl_none},{type_none}) -> "
-            f"load ({ctrl_loaded},{type_loaded})",
-            ctrl_loaded == ctrl0 and type_loaded == type0)
+    res.row("CPU controllerNo, cpuType, and humanPadFlag after quick load with Controlled By=None",
+            f"ctrl={ctrl0}, type={type0}, human={human0}",
+            f"before ({ctrl0},{type0},{human0}) -> save ({ctrl_saved},{type_saved}) -> none ({ctrl_none},{type_none}) -> "
+            f"load ({ctrl_loaded},{type_loaded},{human_loaded})",
+            ctrl_loaded == ctrl0 and type_loaded == type0 and human_loaded == human0)
 
     # Hold a direction on Port 1 for 60 frames and check whether the CPU moves.
     p1_x0 = r.g.fighter(p1)["x"]
@@ -4295,9 +4296,10 @@ def o_controlled_by_load_on(r):
     en = r.g.entry(CPU)
     ai = r.g.inputs(en)[0]
     type_byte = ai + 0x113
+    human_byte = ai + 0x28
 
-    ctrl0, type0 = emu.u8(ctrl_byte), emu.u8(type_byte)
-    res.note(f"before: controllerNo={ctrl0}, cpuType={type0}")
+    ctrl0, type0, human0 = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
+    res.note(f"before: controllerNo={ctrl0}, cpuType={type0}, humanFlag={human0}")
 
     # Quick save while Controlled By = None.
     pos_qs = len(emu.log_text())
@@ -4326,15 +4328,15 @@ def o_controlled_by_load_on(r):
             emu.neutral(0)
         emu.h.call("frame_advance", n=1)
         if f0 is None and re.search(r"savestate: loaded frame \d+", emu.log_text()[pos_ql:]):
-            f0 = (emu.u8(ctrl_byte), emu.u8(type_byte))
+            f0 = (emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte))
     emu.neutral(0)
     emu.h.call("resume")
     emu.wait_for("CPU to stand", lambda: r.g.fighter(en)["status"] == STATUS["Wait"], 120, every=2)
-    ctrl_loaded, type_loaded = emu.u8(ctrl_byte), emu.u8(type_byte)
-    res.note(f"after quick load: f0={f0}, settled=({ctrl_loaded},{type_loaded})")
-    res.row("immediate post-load (frame 0) controllerNo and cpuType reconciled to (1, 25)",
-            "(1, 25)", f"f0={f0}, settled=({ctrl_loaded},{type_loaded})",
-            f0 == (1, 25) and (ctrl_loaded, type_loaded) == (1, 25))
+    ctrl_loaded, type_loaded, human_loaded = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
+    res.note(f"after quick load: f0={f0}, settled=({ctrl_loaded},{type_loaded},{human_loaded})")
+    res.row("immediate post-load (frame 0) controllerNo, cpuType, and humanPadFlag reconciled to (1, 25, 1)",
+            "(1, 25, 1)", f"f0={f0}, settled=({ctrl_loaded},{type_loaded},{human_loaded})",
+            f0 == (1, 25, 1) and (ctrl_loaded, type_loaded, human_loaded) == (1, 25, 1))
 
     # 60f stick hold on P1 must move CPU.
     cpu_x0 = r.g.fighter(en)["x"]
@@ -4351,10 +4353,10 @@ def o_controlled_by_load_on(r):
     # Switch Controlled By back to None and check baseline restored.
     cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.LEFT))
     emu.advance(10)
-    ctrl_end, type_end = emu.u8(ctrl_byte), emu.u8(type_byte)
-    res.row("after Controlled By=None: controllerNo and cpuType back to baseline",
-            f"({ctrl0}, {type0})", f"({ctrl_end}, {type_end})",
-            (ctrl_end, type_end) == (ctrl0, type0))
+    ctrl_end, type_end, human_end = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
+    res.row("after Controlled By=None: controllerNo, cpuType, and humanPadFlag back to baseline",
+            f"({ctrl0}, {type0}, {human0})", f"({ctrl_end}, {type_end}, {human_end})",
+            (ctrl_end, type_end, human_end) == (ctrl0, type0, human0))
     return res
 
 
