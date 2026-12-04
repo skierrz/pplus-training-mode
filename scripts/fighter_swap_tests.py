@@ -188,6 +188,14 @@ def sel_char_icon(emu, player):
     return (emu.u32(sel + SEL_ICONS + 4 * player) >> 8) & 0xFF
 
 
+def sel_char_color_file(emu, player):
+    g = emu.u32(nav.GAME_GLOBAL)
+    sel = emu.u32(g + 0x10)
+    if not emu.is_ram(sel):
+        return -1
+    return emu.u8(sel + 0xB8 + player * PLAYER_SIZE + 5)
+
+
 def player_init(emu, player):
     g = emu.u32(nav.GAME_GLOBAL)
     mode = emu.u32(g + 8)
@@ -319,13 +327,17 @@ def sc_p1_swap_and_costume(emu):
     apply_swap_via_menu(emu, sb, p1="Falco", p1_cos=2, fresh=True, step_via_stick=True)
     p1_info = player_init(emu, 0)
     p1_icon = sel_char_icon(emu, 0)
+    p1_sel_file = sel_char_color_file(emu, 0)
     fighters = LT.Fighters(emu)
     f_falco = fighters.by_player(0)
     dmg = fighters.damage(f_falco) if f_falco is not None else -1.0
     auto_ok = AUTO_SAVE_RE.search(emu.log_text()[pos:]) is not None
-    res.row("P1 Falco c2 + CSS icon 0x13", "kind=0x15 cos=2 file!=0 icon=0x13",
-            f"kind={p1_info['kind']:#x} cos={p1_info['colorNo']} file={p1_info['colorFile']} icon={p1_icon:#x}",
-            p1_info["kind"] == 0x15 and p1_info["colorNo"] == 2 and p1_info["colorFile"] != 0 and p1_icon == 0x13)
+    res.row("P1 Falco c2 + CSS icon 0x13 + selChar colorFile sync",
+            "kind=0x15 cos=2 file!=0 selFile==file icon=0x13",
+            f"kind={p1_info['kind']:#x} cos={p1_info['colorNo']} file={p1_info['colorFile']} "
+            f"selFile={p1_sel_file} icon={p1_icon:#x}",
+            p1_info["kind"] == 0x15 and p1_info["colorNo"] == 2 and p1_info["colorFile"] != 0
+            and p1_sel_file == p1_info["colorFile"] and p1_icon == 0x13)
     res.row("lockPercents re-applied 42% & auto-save fired", "dmg=42 auto=True",
             f"dmg={dmg:.1f} auto={auto_ok}", abs(dmg - 42.0) < 0.5 and auto_ok)
 
