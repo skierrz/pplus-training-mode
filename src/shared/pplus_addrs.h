@@ -61,7 +61,6 @@ namespace addrs {
         static const u32 kBootTargetSite = 0x806DD600u;     // sqBoot::setNext (sora_scene)
         static const u32 kFighterInputSite = 0x80764E9Cu;   // soControllerImpl::update (sora_melee)
         static const u32 kFighterCursorSite = 0x8083ABDCu;  // Fighter::processFixCamera (sora_melee)
-        static const u32 kFighterSetGuard = 0x80946160u;    // stLoaderPlayer::processBegin (sora_melee)
         static const u32 kDrillSwapGuard = 0x80946348u;     // stLoaderPlayer::processBegin (sora_melee)
         static const u32 kReadyGoSite0 = 0x8095117Cu;       // stOperatorReadyGo BGM skip
         static const u32 kReadyGoSite1 = 0x80951238u;       // stOperatorReadyGo VO/lockout skip
@@ -78,11 +77,9 @@ namespace addrs {
         static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
         static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
         static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
-        static const u32 kConvertKind = 0x808545ECu;             // ftKind converter (sora_melee)
         static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
         static const u32 kSoControllerImplVtable = 0x80AE4EF0u;  // soControllerImpl vtable
-        static const u32 kSlotManagerPtr = 0x80B87C50u;          // ftSlotManager* (sora_melee)
     }
 
     // Project+ 3.2.1 codeset hooks, scratch buffers, and data addresses.

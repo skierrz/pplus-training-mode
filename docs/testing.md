@@ -134,7 +134,8 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 |---------|--------|
 | `make test-wii-strict` | Strict Wii-compatibility checks: MMU enabled, Fastmem off, non-JIT CPU core (plus `--interpreter` pure PowerPC interpreter mode), DSP LLE, and 4-player MEM2 heap checks (`WII_STRICT_ARGS`) |
 | `make PERF=1 test-perf` | Emulated Wii per-frame CPU and render benchmarks across overlays, savestates, and recording (`PERF_ARGS`, requires `PERF=1`) |
-| `make test-torture` | 11-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..4` or `--case <name>`) |
+| `make test-torture` | 13-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..5` or `--case <name>`) |
+| `make test-roster-sweep` | Shorthand for Torture Bucket 5: full 45-fighter swap/costume sweep (`cat12`) and live `MenuDef` + `menuScratch()` disjointness guard (`cat13`) |
 
 ## Harness Architecture Notes
 

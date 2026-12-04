@@ -2694,8 +2694,9 @@ def run_cat12(rel):
         ss_addr = find_ss_block(emu)
         check_network_heap(emu, "cat12-start")
 
-        # Order 1..44 then 0 (Mario) so all 45/45 roster fighters perform a live swap.
-        order = list(range(1, len(FSW.ROSTER))) + [0]
+        # Swap every other fighter first, then finish on Mario so all 45/45 perform a live swap.
+        mario_idx = next(i for i, (n, _, _) in enumerate(FSW.ROSTER) if n == "Mario")
+        order = [i for i in range(len(FSW.ROSTER)) if i != mario_idx] + [mario_idx]
         cpu_cycle = ("Fox", "Ice Climbers", "Olimar", "Kirby")
         single_costume = {"Giga Bowser", "Wario-Man", "Sopo"}
         swapped = 0
@@ -2781,6 +2782,7 @@ def run_cat13(rel):
 
         lab.open_menu()
         lab.menu_nav_to("Stage & Cast > Olimar")
+        lab.tap(["A"])  # Enter P_OLIMAR so pages::olimarSyncFromSettings() populates menuScratch[104..119].
         emu.advance(6)
         got_guard = emu.read(scratch_base + guard_off, guard_len)
         got_olimar = emu.read(scratch_base + olimar_off, 16)
@@ -2801,7 +2803,7 @@ def run_cat13(rel):
         visited_cats = []
         for _ in range(mdef["cat_count"]):
             st = lab.read_menu_state()
-            pg = lab.read_page(st["stack"][st["depth"] - 1], mdef)
+            pg = lab.read_page(st["stack"][st["depth"]], mdef)
             visited_cats.append(pg["title"])
             emu.press(0, ["R"], frames=2, after=4)
         lab.close_menu()

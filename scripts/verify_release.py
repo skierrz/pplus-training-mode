@@ -50,19 +50,6 @@ RE_WARNING = re.compile(
     re.I,
 )
 
-RELEASE_BINARY_FORBIDDEN = [
-    ("test_debug_block", re.compile(rb"debug block")),
-    ("test_block", re.compile(rb"test block")),
-    ("test_control_block", re.compile(rb"(?:test|control|script: control) block")),
-    ("lab_menu_ptrs", re.compile(rb"lab: menu pointers")),
-    ("probe_magic", re.compile(rb"TMSP|TMMN|TMAL|TMAC|TMIV")),
-    ("trace_byte", re.compile(rb"trace byte at %08x")),
-    ("test_match_start", re.compile(rb"starting test match")),
-    ("cpu_script_source", re.compile(rb"cpu::ScriptSource|cpu script:")),
-    ("fd_trace", re.compile(rb"fd walk %u|fd window %u")),
-    ("sst_trace", re.compile(rb"sst %c f=%u")),
-]
-
 RELEASE_PROBE_MAGICS = {
     0x544D3443: "TM4C",
     0x544D3450: "TM4P",
@@ -92,6 +79,19 @@ RELEASE_PROBE_MAGICS = {
     0x544D5454: "TMTT",
     0x544D5746: "TMWF",
 }
+
+RELEASE_BINARY_FORBIDDEN = [
+    ("test_debug_block", re.compile(rb"debug block")),
+    ("test_block", re.compile(rb"test block")),
+    ("test_control_block", re.compile(rb"(?:test|control|script: control) block")),
+    ("lab_menu_ptrs", re.compile(rb"lab: menu pointers")),
+    ("probe_magic", re.compile(b"|".join(v.encode("ascii") for v in RELEASE_PROBE_MAGICS.values()))),
+    ("trace_byte", re.compile(rb"trace byte at %08x")),
+    ("test_match_start", re.compile(rb"starting test match")),
+    ("cpu_script_source", re.compile(rb"cpu::ScriptSource|cpu script:")),
+    ("fd_trace", re.compile(rb"fd walk %u|fd window %u")),
+    ("sst_trace", re.compile(rb"sst %c f=%u")),
+]
 
 RELEASE_FORBIDDEN_SYMBOLS = re.compile(
     r"(?:^|[^A-Za-z0-9_])(?:g_probe|s_debug|scriptAttach|scriptClaim|scriptDetach|g_diTrace|g_trackerTrace|cueTest|traceTop)(?:$|__|[^A-Za-z0-9_])"
@@ -439,7 +439,7 @@ def print_table(title, headers, rows):
 
 def main():
     ap = argparse.ArgumentParser(description="Verify release readiness for P+TMM.")
-    ap.add_argument("--clean", action="store_true", help="Run make clean before building all 4 configs.")
+    ap.add_argument("--clean", action="store_true", help="Run make clean before building all 3 configs.")
     ap.add_argument("--jobs", type=int, default=4, help="Parallel make jobs (default: 4).")
     ap.add_argument("--make", dest="make_cmd", default="", help="Override make executable path.")
     ap.add_argument(
