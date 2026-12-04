@@ -631,5 +631,116 @@ namespace extra {
             CHECK_EQ(0, a.certain);
         }
     }
+
+    TEST(frame_data_roster, secondary_thread_flow_opcodes_distinguish_cosmetic_and_subaction_swap)
+    {
+        // Bowser F-Smash pattern: cosmetic SFX hit-confirm loop breaks out of
+        // its own loop with 0x00/06 inside an If without touching interrupts,
+        // FSMs, frame sets, or subaction swaps. Must NOT poison certainty.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(13).cmd(kRosterCollision, 0).integer(0)
+                .frame(17).cmd(kRosterCollision, 4)
+                .frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.sfx.wait(13).loop(4)
+                .iff().cmd(0x0A, 0x03).integer(1452).cmd(0x0A, 0x00).integer(1445)
+                .cmd(0x00, 0x06)
+                .endIf()
+                .wait(1).endLoop().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubSfx, x.sfx.list(), x.sfx.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK_EQ(kFdValid, rec->flags);
+            CHECK_EQ(1, a.certain);
+            CHECK_EQ(49, a.frames);
+        }
+
+        // Secondary thread with conditional or unconditional Change Subaction
+        // (0x04/00..03) genuinely alters fighter flow and MUST clear certainty.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.iff().wait(10).cmd(kRosterMotion, 0).integer(0x44).endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdCond) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.frame(10).cmd(kRosterMotion, 0).integer(0x44).end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdFlow) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+
+        // Secondary thread with 0x00/03 (clock reset) or 0x00/06 (loop break)
+        // BEFORE a real timeline effect must continue scanning so the effect
+        // is discovered and uncertainty (kFdFlow / kFdCond) propagates.
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.wait(4).cmd(0x00, 0x03).wait(5).cmd(kRosterAllowInterrupt, 0).end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdFlow) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.iff().cmd(0x00, 0x03).wait(5).cmd(kRosterAllowInterrupt, 0).endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdCond) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+        {
+            RosterFixture x;
+            initRosterFixture(x, game::kStatusAttackS4, 56);
+            setGroundWaitAction(x);
+            x.sub.frame(49).cmd(kRosterAllowInterrupt, 0).end();
+            x.other.iff().loop(2).cmd(0x00, 0x06).endLoop().cmd(kRosterAllowInterrupt, 0).endIf().end();
+            x.threads.setThread(kRosterUnitSubMain, x.sub.list(), x.sub.list(), 0.0f);
+            x.threads.setThread(kRosterUnitSubOther, x.other.list(), x.other.list(), 0.0f);
+
+            ActIn a = frameDataActIn(x.f->fighter);
+            const FrameRecord* rec = frameRecord(x.f->fighter);
+            REQUIRE(rec != NULL);
+            CHECK((rec->flags & kFdCond) != 0);
+            CHECK_EQ(0, a.certain);
+        }
+    }
 }
 }

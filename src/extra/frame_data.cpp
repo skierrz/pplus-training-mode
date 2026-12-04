@@ -156,8 +156,9 @@ namespace extra {
         bool termOther;
         bool termGround;
         bool termAir;
-        bool sawEffect; // conditional branch touched interrupt/rate/flow (secondary thread merge)
-        bool hadOpen;   // interrupts were already opened earlier in main thread or prior to branch
+        bool sawEffect;   // conditional branch touched interrupt/rate/flow (secondary thread merge)
+        bool hadOpen;     // interrupts were already opened earlier in main thread or prior to branch
+        bool inSecondary; // walking a secondary subaction thread (gfx/sfx/other)
     };
 
     struct Budget {
@@ -603,6 +604,7 @@ namespace extra {
             else if (type <= 3)
             {
                 rec.flags |= kFdFlow;
+                st.sawEffect = true;
                 return false;
             }
         }
@@ -687,6 +689,7 @@ namespace extra {
         st.termEnd = st.termOther = st.termGround = st.termAir = false;
         st.sawEffect = false;
         st.hadOpen = false;
+        st.inSecondary = false;
     }
 #pragma dont_inline reset
 
@@ -865,7 +868,7 @@ namespace extra {
             }
             keepEnd(found[i], r2);
             if (s2.sawEffect || r2.openTime >= 0.0f || r2.rateCount > 0
-                || (r2.flags & (kFdFlow | kFdRateVar | kFdFrameSet | kFdReclose)) != 0)
+                || (r2.flags & (kFdRateVar | kFdFrameSet | kFdReclose)) != 0)
             {
                 branchEffect = true;
             }
@@ -1040,7 +1043,10 @@ namespace extra {
             else if (type == 0x3 || type == 0x6)
             {
                 rec.flags |= kFdFlow;
-                return false;
+                if (!st.inSecondary)
+                {
+                    return false;
+                }
             }
             else if (type == 0x4)
             {
@@ -1258,11 +1264,12 @@ namespace extra {
         State st;
         clearState(st);
         st.hadOpen = rec.openTime >= 0.0f;
+        st.inSecondary = true;
         Budget b = {0, kFdMaxSubCommands};
         walk(extraStart, NULL, 0, b, st, aux);
         flushTerm(st, aux);
         bool hasEffect = st.sawEffect || aux.openTime >= 0.0f || aux.rateCount > 0
-                         || (aux.flags & (kFdFlow | kFdRateVar | kFdFrameSet | kFdReclose)) != 0;
+                         || (aux.flags & (kFdRateVar | kFdFrameSet | kFdReclose)) != 0;
         if (!hasEffect)
         {
             return;
