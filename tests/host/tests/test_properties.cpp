@@ -540,7 +540,9 @@ namespace {
                 case kSdCorruptByte:
                 {
                     int s = op.slot & 1;
-                    if (host::card::has(fname) && host::card::size(fname) >= sizeof(storage::FileHeader))
+                    // Only corrupt currently-valid slots so two identical XORs can never self-cancel.
+                    if (snap[s].state == kSlotValid && host::card::has(fname)
+                        && host::card::size(fname) >= sizeof(storage::FileHeader))
                     {
                         u32 sz = host::card::size(fname);
                         const storage::FileHeader* h =

@@ -387,6 +387,7 @@ namespace extra {
             if (!trainerOn && net->slots[p].restoreCorrect)
             {
                 setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
+                net->slots[p].lastCorrectWritten = net->slots[p].restoreCorrectKind;
                 net->slots[p].restoreCorrect = false;
             }
             if (!trainerOn)
