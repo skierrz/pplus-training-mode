@@ -50,9 +50,10 @@ TEST(prop_cpu, brain_predicates_shield_walltech_rebase_reset)
                 int phl = rng.intRange(0, 12);
                 int ss = rng.intRange(0, 15);
                 int pss = rng.intRange(0, 15);
+                bool reentry = rng.coin(35u);
                 bool expected = (kStatuses[s] == game::kStatusGuardDamage)
-                                && (kStatuses[ps] != game::kStatusGuardDamage || hl > phl || ss > pss);
-                CHECK_EQ(expected, cpu::shieldHitRefreshed(kStatuses[s], hl, phl, ss, pss, kStatuses[ps]));
+                                && (reentry || kStatuses[ps] != game::kStatusGuardDamage || hl > phl || ss > pss);
+                CHECK_EQ(expected, cpu::shieldHitRefreshed(kStatuses[s], hl, phl, ss, pss, kStatuses[ps], reentry));
             }
         }
     }
