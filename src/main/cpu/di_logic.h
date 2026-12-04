@@ -30,11 +30,48 @@ namespace cpu {
         return kPick[roll % 7u];
     }
 
+    // Normalizes launch vector (kx, ky) safely against zero, subnormal, NaN,
+    // and Inf components; falls back to (fallbackX, fallbackY) when degenerate.
+    static inline void safeNormalizeKb(float kx, float ky, float fallbackX, float fallbackY, float& ux, float& uy,
+                                       float& outLen)
+    {
+        float sq = kx * kx + ky * ky;
+        // Negated range checks catch NaN and Inf as well as subnormals (sq <= 1e-12f).
+        if (!(sq > 1e-12f && sq < 1e20f))
+        {
+            kx = fallbackX;
+            ky = fallbackY;
+            sq = kx * kx + ky * ky;
+            if (!(sq > 1e-12f && sq < 1e20f))
+            {
+                ux = 0.0f;
+                uy = 1.0f;
+                outLen = 1.0f;
+                return;
+            }
+        }
+        float len = sq > 1.0f ? sq : 1.0f;
+        for (int i = 0; i < 8; i++)
+        {
+            len = 0.5f * (len + sq / len);
+        }
+        if (!(len > 1e-6f))
+        {
+            ux = 0.0f;
+            uy = 1.0f;
+            outLen = 1.0f;
+            return;
+        }
+        ux = kx / len;
+        uy = ky / len;
+        outLen = len;
+    }
+
     // Computes stick (outX, outY) for resolved `diKind` given normalized launch
     // unit vector (ux, uy), `toward` (+1 opponent right, -1 left), precomputed
     // `survivalTurn` (+1 CCW / -1 CW), per-hit `roll` (for Slight Random), and
     // user-pinned custom vector (customX, customY) in [-1, 1].
-    inline void computeTdiStick(int diKind, float ux, float uy, float toward, float survivalTurn, u32 roll,
+    static inline void computeTdiStick(int diKind, float ux, float uy, float toward, float survivalTurn, u32 roll,
                                 float customX, float customY, float& outX, float& outY)
     {
         // Inwards: clockwise for an upward launch with opponent on the right,

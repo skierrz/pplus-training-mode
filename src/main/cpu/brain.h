@@ -9,6 +9,17 @@
 
 namespace tm {
 namespace cpu {
+    // Weighted CPU recording slot chance across slots 0..5 (cpuChance) and
+    // slots 6..11 (cpuChanceExt). Avoids reading past cpuChance[6].
+    static inline u8 cpuRecordSlotWeight(const u8 cpuChance[6], const u8 cpuChanceExt[6], int slot)
+    {
+        if (slot < 0 || slot >= 12)
+        {
+            return 0u;
+        }
+        return slot < 6 ? cpuChance[slot] : cpuChanceExt[slot - 6];
+    }
+
     // Pure CPU state-machine helpers shared with host unit tests.
     static inline bool shieldHitRefreshed(int status, int hitlag, int prevHitlag, int shieldStun, int prevShieldStun,
                                           int prevStatus)
