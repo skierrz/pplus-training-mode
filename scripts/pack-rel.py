@@ -424,8 +424,9 @@ def cmd_pack(a):
             note = f" (byte 0x{at:x} of the {kind} module flipped after checksumming)"
         table.append(ENTRY.pack(mid, tag, len(out), len(rel), checksum, 0, 0, 0))
         out += rel
-        if len(rel) > max_temp:
-            max_temp, max_temp_kind = len(rel), kind
+        tail_size = (len(rel) - (h["fix_size"] & ~31)) if h["fix_size"] < len(rel) else 0
+        if tail_size > max_temp:
+            max_temp, max_temp_kind = tail_size, kind
         footprint = align(h["fix_size"]) + align(h["bss_size"])
         budget = budgets.get(kind, 0)
         lines.append(f"size    {kind} module {len(rel)} bytes, fixSize 0x{h['fix_size']:x} + .bss 0x{h['bss_size']:x}: "

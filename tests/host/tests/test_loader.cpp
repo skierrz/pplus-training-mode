@@ -250,6 +250,8 @@ extern "C" int OSLinkFixed(OSModuleInfo* newModule, void* bss)
     OSModuleHeader* h = reinterpret_cast<OSModuleHeader*>(newModule);
     u32 base = reinterpret_cast<u32>(h);
     u32 fix = h->fixSize;
+    u32 tailStart = fix & ~31u;
+    u32 tailSize = fix < kRelSize ? (kRelSize - tailStart) : 0u;
     u32 bssAddr = reinterpret_cast<u32>(bss);
     if ((base & 31) != 0 || (bssAddr & 31) != 0 || h->info.version != OS_MODULE_VERSION)
     {
@@ -262,11 +264,10 @@ extern "C" int OSLinkFixed(OSModuleInfo* newModule, void* bss)
     h->impOffset += base;
     h->fixSize += base;
 
-    u32 tempBase = h->impOffset - kImpOff;
     s_trace.lastBlock = base;
     s_trace.lastBss = bssAddr;
-    s_trace.lastTemp = tempBase;
-    s_trace.lastTempSize = kRelSize;
+    s_trace.lastTemp = 0;
+    s_trace.lastTempSize = tailSize;
     s_trace.lastFixSize = fix;
     s_trace.lastOrigImpOff = kImpOff;
     s_trace.lastKeptRelOff = kKeptRelOff;
@@ -285,25 +286,48 @@ extern "C" int OSLinkFixed(OSModuleInfo* newModule, void* bss)
         }
     }
 
-    // Verify all import entries resolve into `temp`, including the relocation
-    // lists past fixSize, and check their R_DOLPHIN_END markers there.
-    bool allInTemp = (tempBase != base);
+    // Split-stream contract: header->impOffset stays inside permanent `block`;
+    // kept external imports resolve in [base, base + fix) and dropped imports
+    // resolve outside `block` inside the small `temp` tail buffer.
+    bool splitOk = (h->impOffset == base + kImpOff);
     OSImportInfo* imps = reinterpret_cast<OSImportInfo*>(h->impOffset);
     u32 count = h->impSize / sizeof(OSImportInfo);
+    bool seenDropped = false;
+    u32 droppedBase = 0;
     for (u32 i = 0; i < count; i++)
     {
         imps[i].offset += base;
         u32 at = imps[i].offset;
-        if (at < tempBase || at + sizeof(OSRel) > tempBase + kRelSize)
+        if (imps[i].id == 0 || imps[i].id == h->info.id)
         {
-            allInTemp = false;
+            seenDropped = true;
         }
-        else if (reinterpret_cast<const OSRel*>(at)->type != R_DOLPHIN_END)
+        if (!seenDropped)
         {
-            allInTemp = false;
+            if (at < base || at + sizeof(OSRel) > base + fix
+                || reinterpret_cast<const OSRel*>(at)->type != R_DOLPHIN_END)
+            {
+                splitOk = false;
+            }
+        }
+        else
+        {
+            if (at >= base && at < base + ((fix + 31u) & ~31u) + ((h->bssSize + 31u) & ~31u))
+            {
+                splitOk = false;
+            }
+            else if (reinterpret_cast<const OSRel*>(at)->type != R_DOLPHIN_END)
+            {
+                splitOk = false;
+            }
+            if (droppedBase == 0)
+            {
+                droppedBase = at - (fix - tailStart);
+            }
         }
     }
-    s_trace.sawTempImpsInTemp = allInTemp;
+    s_trace.lastTemp = droppedBase;
+    s_trace.sawTempImpsInTemp = splitOk;
 
     // Truncate impSize at the first import from module 0 or self (OSLink.c:246-255).
     for (u32 i = 0; i < count; i++)
@@ -361,8 +385,11 @@ TEST(loader, links_through_temp_buffer_repoints_imports_flushes_and_unlinks)
     resetLoader(img);
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
 
-    // Give OverlayMenu room for fixSize + bssSize (0x1C0), strictly LESS than
-    // the file size (0x300): proves the permanent block is only fixSize + bss.
+    // Give MenuInstance room ONLY for the split-stream tail (kRelSize - kFixSize = 0x180),
+    // strictly LESS than kRelSize (0x300), and OverlayMenu room only for fixSize + bss.
+    const u32 tailBytes = kRelSize - (kFixSize & ~31u);
+    REQUIRE(tailBytes < kRelSize);
+    host::fakes::setHeapRoom(Heaps::MenuInstance, tailBytes);
     const u32 permBytes = ((kFixSize + 31) & ~31u) + ((kBssSize + 31) & ~31u);
     REQUIRE(permBytes < kRelSize);
     host::fakes::setHeapRoom(Heaps::OverlayMenu, permBytes);
@@ -454,10 +481,11 @@ TEST(loader, failure_paths_free_both_buffers_without_leaks)
     s_placements[0].onlyIfEmpty = false;
     s_placementCount = 1;
 
-    // 1a. Both MenuInstance and PokemonResource temp heaps too small.
+    // 1a. Both MenuInstance and PokemonResource temp heaps smaller than tailSize.
+    const u32 tailBytes = kRelSize - (kFixSize & ~31u);
     resetLoader(img);
-    host::fakes::setHeapRoom(Heaps::MenuInstance, kRelSize - 1);
-    host::fakes::setHeapRoom(Heaps::PokemonResource, kRelSize - 1);
+    host::fakes::setHeapRoom(Heaps::MenuInstance, tailBytes - 1);
+    host::fakes::setHeapRoom(Heaps::PokemonResource, tailBytes - 1);
     loader::onSceneStart();
     CHECK_EQ(0, s_trace.linkCalls);
     CHECK_LOG("temp needs");
@@ -465,15 +493,35 @@ TEST(loader, failure_paths_free_both_buffers_without_leaks)
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::PokemonResource));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
 
-    // 1b. P+EX fallback: MenuInstance shrunk below image size, PokemonResource fits.
+    // 1b. P+EX fallback: MenuInstance shrunk below tailSize, PokemonResource fits.
     resetLoader(img);
-    host::fakes::setHeapRoom(Heaps::MenuInstance, kRelSize - 1);
-    host::fakes::setHeapRoom(Heaps::PokemonResource, kRelSize * 4);
+    host::fakes::setHeapRoom(Heaps::MenuInstance, tailBytes - 1);
+    host::fakes::setHeapRoom(Heaps::PokemonResource, tailBytes * 4);
     loader::onSceneStart();
     CHECK_EQ(1, s_trace.linkCalls);
     CHECK_LOG("temp fallback PokemonResource");
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::PokemonResource));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
+
+    // 1c. Tampered fixSize on SD after boot rejected cleanly before temp alloc or OSLinkFixed.
+    resetLoader(img);
+    reinterpret_cast<OSModuleHeader*>(img.bytes + img.modOffset[0])->fixSize += 0x20u;
+    host::card::putRaw(kPluginPath, img.bytes, img.size);
+    loader::onSceneStart();
+    CHECK_EQ(0, s_trace.linkCalls);
+    CHECK_LOG("header changed");
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
+    reinterpret_cast<OSModuleHeader*>(img.bytes + img.modOffset[0])->fixSize -= 0x20u;
+
+    // 1d. Short read on second read (tail) frees block and does not double-free temp.
+    resetLoader(img);
+    host::card::setShortRead(2);
+    loader::onSceneStart();
+    CHECK_EQ(0, s_trace.linkCalls);
+    CHECK_LOG("freed by the game");
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
 
     // 2. Checksum mismatch on SD card after boot: temp freed, block never allocated.
@@ -575,4 +623,48 @@ TEST(loader, packed_inspect_rejects_unaligned_size_and_table_offset)
     tr->tableOffset = 0x40u - 0x80u; // 0xFFFFFFC0: wraps around to 0x40 == end
     CHECK_STR("bad module table", packed::inspect(wrapBuf, sizeof(wrapBuf), out, count));
     CHECK_EQ(0u, count);
+}
+
+TEST(loader, split_stream_handles_unaligned_fixsize_and_rejects_kept_imp_past_fix)
+{
+    // Build a REL with fixSize = 0x18C (mod 32 == 12, matching real extra.rel 0x70e4c).
+    PackedImage img;
+    const u32 kinds[1] = {iface::kKindMatch};
+    const u32 ids[1] = {kModuleId};
+    packPlugin(img, 1, kinds, ids);
+    u8* rel = img.bytes + img.modOffset[0];
+    OSModuleHeader* h = reinterpret_cast<OSModuleHeader*>(rel);
+    const u32 unalignedFix = 0x18Cu;
+    h->fixSize = unalignedFix;
+    OSImportInfo* imps = reinterpret_cast<OSImportInfo*>(rel + kImpOff);
+    imps[1].offset = unalignedFix; // dropped module-0 list starts at unaligned fixSize
+    reinterpret_cast<OSRel*>(rel + unalignedFix)->type = R_DOLPHIN_END;
+    packed::Entry* entry = reinterpret_cast<packed::Entry*>(img.bytes + img.modOffset[0] + kRelSize);
+    entry->checksum = packed::checksum(rel, kRelSize);
+
+    resetLoader(img);
+    const u32 tailBytes = kRelSize - (unalignedFix & ~31u);
+    host::fakes::setHeapRoom(Heaps::MenuInstance, tailBytes);
+    s_placements[0].kind = iface::kKindMatch;
+    s_placements[0].heap = Heaps::OverlayMenu;
+    s_placements[0].onlyIfEmpty = false;
+    s_placementCount = 1;
+    iface::ModuleInfo* bad = host::mem::make<iface::ModuleInfo>();
+    bad->magic = iface::kModuleMagic;
+    bad->version = iface::kVersion + 1;
+    bad->kind = iface::kKindMatch;
+    s_trace.prologReturn = bad;
+
+    loader::onSceneStart();
+    CHECK_EQ(1, s_trace.linkCalls);
+    CHECK(s_trace.sawTempImpsInTemp);
+    CHECK(s_trace.sawTempEmptyInProlog);
+    CHECK(s_trace.sawPermImpsInBlockAtProlog);
+    CHECK(s_trace.sawPermImpsInBlockAtUnlink);
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::MenuInstance));
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::OverlayMenu));
+
+    // Kept external import with offset >= fixSize must be rejected by checkHeader.
+    imps[0].offset = unalignedFix;
+    CHECK_STR("bad tables", packed::checkHeader(h, kRelSize, kModuleId));
 }
