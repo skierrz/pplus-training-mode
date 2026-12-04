@@ -56,7 +56,8 @@ namespace policy {
 
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
-        if (isNetplay())
+        bool netplay = isNetplay();
+        if (netplay)
         {
             return kPlanNone;
         }
@@ -73,43 +74,46 @@ namespace policy {
                 return kPlanNone;
             }
             const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
-            u32 gm = mode[kModeMeleeGameMode] >> 2;
+            int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
             const u8* block = dispatch::table().services.settings();
             if (game::sequenceIs("sqReplay"))
             {
-                if (!replayTakeoverOptIn(block) || (gm != kMeleeGameMode && gm != kSpecialMeleeGameMode))
+                ReplayGateInput rin;
+                rin.sceneIsMelee = true;
+                rin.isSqReplay = true;
+                rin.gameMode = gm;
+                rin.isNetplayGct = false;
+                rin.isNetplayVsync = false;
+                rin.replayOptInEnabled = replayTakeoverOptIn(block);
+                MatchPlan plan = decideReplayLoad(rin);
+                if (plan == kPlanNone)
                 {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
                 out[1].onlyIfEmpty = false;
-                return kPlanMatchAndExtra;
-            }
-            if (*reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
-            {
-                return kPlanNone;
-            }
-            if (gm == kTrainingGameMode)
-            {
-                return kPlanMatchAndExtra;
-            }
-            if (gm != kMeleeGameMode || !offlineVersusOptIn(block) || !game::sequenceIs("sqVsMelee"))
-            {
-                return kPlanNone;
+                return plan;
             }
             bool itemsOn = mode[kItemFrequencyOffset] != 0;
-            bool assistOn = itemsOn && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;
-            bool pokeOn = itemsOn && (mode[kItemSwitchLowByte] & kPokeBallMask) != 0;
-            if (!pokeOn)
-            {
-                return kPlanMatchAndExtra;
-            }
-            if (!assistOn)
+            SceneGateInput sin;
+            sin.sceneIsMelee = true;
+            sin.trainingMode = gm == kTrainingGameMode;
+            sin.isSqVsMelee = game::sequenceIs("sqVsMelee");
+            sin.gameMode = gm;
+            sin.isNetplayGct = false;
+            sin.isNetplayVsync = false;
+            sin.isReplayFlag = *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u;
+            sin.optInEnabled = offlineVersusOptIn(block);
+            sin.assistTrophiesEnabled = itemsOn && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;
+            sin.pokeBallsEnabled = itemsOn && (mode[kItemSwitchLowByte] & kPokeBallMask) != 0;
+            sin.activePlayers = 0u;
+            ExtraHeapChoice extraHeap = kExtraHeapNone;
+            MatchPlan plan = decideMeleePlacement(sin, extraHeap);
+            if (extraHeap == kExtraHeapAssist)
             {
                 out[1].heap = Heaps::AssistFigureResource;
-                return kPlanMatchAndExtra;
             }
-            return kPlanMatchOnly;
+            return plan;
         }
         if (game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))
         {

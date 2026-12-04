@@ -29,6 +29,8 @@ namespace block {
         // Mirrored from main::Settings so the stub can read opt-in toggles
         // from its resident settings block without depending on main/settings.h.
         kSettingsMagic = 0x544D5354, // "TMST"
+        kSettingsVersion = 2,
+        kSettingsSize = 712,
         kOfflineVersusOffset = 21,   // offsetof(main::Settings, general.offlineVersus)
         kReplayTakeoverOffset = 35   // offsetof(main::Settings, controls.replayTakeover)
     };

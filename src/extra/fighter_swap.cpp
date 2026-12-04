@@ -738,7 +738,7 @@ namespace extra {
                     // sync for recording exports and returning to CSS.
                     u8* sp = sel + kSelPlayers + p * kPlayerSize;
                     sp[kPlayerKind] = targetKinds[p];
-                    sp[kPlayerColorFile] = targetCostumes[p];
+                    sp[kPlayerColorFile] = targetColorFiles[p];
                     sp[kPlayerColor] = targetCostumes[p];
                     *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p) = static_cast<u32>(targetIcons[p]) << 8;
                     sel[kSelHasChoice] = 1;

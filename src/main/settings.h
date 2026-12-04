@@ -731,6 +731,8 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, general.offlineVersus) == block::kOfflineVersusOffset,
                      tm_settings_offline_versus_matches_block_layout);
     TM_STATIC_ASSERT(kSettingsMagic == block::kSettingsMagic, tm_settings_magic_matches_block_layout);
+    TM_STATIC_ASSERT(kSettingsVersion == block::kSettingsVersion, tm_settings_version_matches_block_layout);
+    TM_STATIC_ASSERT(sizeof(Settings) == block::kSettingsSize, tm_settings_size_matches_block_layout);
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadLeft) == 27, tm_settings_dpad_left_at_27);
     TM_STATIC_ASSERT(offsetof(Settings, controls.dpadRight) == 28, tm_settings_dpad_right_at_28);
     TM_STATIC_ASSERT(offsetof(Settings, controls.decrementButton) == 29, tm_settings_decrement_at_29);
