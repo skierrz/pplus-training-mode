@@ -579,8 +579,10 @@ def _profile_module_dir(mod_name, mod_dir, elf_path):
             rel_o = os.path.relpath(full, mod_dir).replace("\\", "/")
             if map_filter is not None:
                 linked_rel, linked_basenames = map_filter
-                if rel_o not in linked_rel and (linked_rel or fn not in linked_basenames):
-                    continue
+                if rel_o not in linked_rel:
+                    has_rel_for_fn = any(r == fn or r.endswith("/" + fn) for r in linked_rel)
+                    if has_rel_for_fn or fn not in linked_basenames:
+                        continue
             oprof = parse_elf_profile(full, collect_symbols=True)
             objects[rel_o] = {
                 "file_bytes": oprof["file_bytes"],

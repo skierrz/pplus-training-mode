@@ -372,9 +372,10 @@ def check_vs_readonly_hooks(errors):
         "adaptiveBias", "adaptiveReset", "scenarioCall", "scenarioCpuStep",
         "scenarioSavedView", "fighterSwapRow", "fighterSwapChanged",
         "fighterSwapApply", "fighterSwapBusy", "reversalPick",
-        "timingMeterDraw", "drillHook", "olimarAction", "codeMenuSync",
-        "overlaysApply", "overlaysFixCamera", "overlayShowsCollision",
-        "recordingFile", "perCharBestsOp",
+        "timingMeterDraw", "drillHook", "olimarAction", "matchHud",
+        "codeMenuSync", "overlaysApply", "overlaysFixCamera",
+        "overlayShowsCollision", "recordingFile", "perCharBestsOp",
+        "liteSave", "liteRestore", "liteSet", "liteClear", "liteSaved", "litePlayers",
     )
     for name in must_be_null:
         if name not in by_field:
@@ -440,7 +441,7 @@ def check_mem2_ceiling_regressions(errors):
                     code = line.split("//", 1)[0]
                     if re.search(r"\b0x93800000[uUlL]*\b", code, re.I):
                         errors.append(
-                            f"mem2-ceiling: {rel}:{lineno} references Starlet MEM2 ceiling 0x93800000 (use game::kMem2End = 0x93600000)"
+                            f"mem2-ceiling: {rel}:{lineno} references Starlet MEM2 ceiling 0x93800000 (use game::isRam / game::isRamSpan)"
                         )
 
 
@@ -449,7 +450,7 @@ GUARDRAIL_HINTS = {
     "stack-ceiling": "Move large locals off the stack or mark cold helpers #pragma dont_inline on (see scripts/analyze_ppc_stack.py).",
     "ppc-stack": "Run `py -3.10 scripts/analyze_ppc_stack.py --top 15` to inspect the offending call chain and reduce stack usage.",
     "pragma-balance": "Pair every #pragma force_active on / #pragma dont_inline on with a matching reset in the same file.",
-    "rel24": "Rebuild with `make` so tools/rel_farcall.py rewrites external calls in extra into 16 B far-call trampolines.",
+    "rel24": "Rebuild with `make` so scripts/pack-rel.py --far-calls extra rewrites external calls into 16 B far-call trampolines.",
     "fighter-parity": "Sync the #ifdef __MWERKS__ shadow table with its host counterpart in fighter_swap / tech_tracker / character_rng.",
     "vs-readonly-hooks": "Keep mutating training-only slots NULL in kVsReadOnlyHooks (src/extra/module.cpp) so VS and sqReplay stay read-only.",
     "weak-local": "Mark header helper functions `static inline` or hoist static/float constants inside member functions to namespace-scope `static const`.",

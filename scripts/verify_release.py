@@ -74,7 +74,7 @@ RELEASE_PROBE_MAGICS = {
 }
 
 RELEASE_FORBIDDEN_SYMBOLS = re.compile(
-    r"(?:^|[^A-Za-z0-9_])(?:g_probe|s_debug|scriptAttach|scriptClaim|scriptDetach|g_diTrace|g_trackerTrace|cueTest|traceTop)(?:$|[^A-Za-z0-9_])"
+    r"(?:^|[^A-Za-z0-9_])(?:g_probe|s_debug|scriptAttach|scriptClaim|scriptDetach|g_diTrace|g_trackerTrace|cueTest|traceTop)(?:$|__|[^A-Za-z0-9_])"
 )
 
 
@@ -306,22 +306,33 @@ def _scan_elf_telemetry_leaks(elf_path):
                 if RELEASE_FORBIDDEN_SYMBOLS.search(sym):
                     leaks.append(f"{mod_label}:sym({sym[:48]})")
         elif name == ".text":
-            # Scan lis rD, hi16 paired with ori rA, rD, lo16 within 6 insns.
+            # Scan lis rD, hi16 paired with ori rA, rD, lo16 (opcode 24) OR
+            # addi rD2, rD, lo16 (opcode 14, emitted by MWCC when lo16 < 0x8000).
             words = [struct.unpack_from(">I", data, sh_off + p)[0] for p in range(0, sh_size - 3, 4)]
             for idx, w in enumerate(words):
                 # lis rD, imm  ==  addis rD, 0, imm  (opcode 15, rA=0)
                 if (w & 0xFC1F0000) == 0x3C000000:
                     rd = (w >> 21) & 0x1F
                     hi = w & 0xFFFF
-                    if hi != 0x544D:
+                    if hi not in (0x544D, 0x544E):
                         continue
                     for j in range(idx + 1, min(idx + 7, len(words))):
                         w2 = words[j]
-                        # ori rA, rS, lo  (opcode 24, rS == rd)
-                        if (w2 & 0xFC000000) == 0x60000000 and ((w2 >> 21) & 0x1F) == rd:
+                        op2 = w2 >> 26
+                        val = None
+                        kind = None
+                        if op2 == 24 and ((w2 >> 21) & 0x1F) == rd:
+                            # ori rA, rS, uimm
                             val = (hi << 16) | (w2 & 0xFFFF)
-                            if val in RELEASE_PROBE_MAGICS:
-                                leaks.append(f"{mod_label}:lis/ori({RELEASE_PROBE_MAGICS[val]})")
+                            kind = "lis/ori"
+                        elif op2 == 14 and ((w2 >> 16) & 0x1F) == rd:
+                            # addi rD2, rA, simm
+                            lo = w2 & 0xFFFF
+                            lo_s = lo - 0x10000 if lo >= 0x8000 else lo
+                            val = ((hi << 16) + lo_s) & 0xFFFFFFFF
+                            kind = "lis/addi"
+                        if val is not None and val in RELEASE_PROBE_MAGICS:
+                            leaks.append(f"{mod_label}:{kind}({RELEASE_PROBE_MAGICS[val]})")
                             break
         elif name in (".rodata", ".data"):
             for p in range(0, sh_size - 3, 4):
