@@ -753,7 +753,7 @@ def prepare_migrate(ctx):
     struct.pack_into(">H", old, 4, 0)                   # format 0
     files["250104-000000.tmr"] = bytes(old)
     new = bytearray(export)
-    struct.pack_into(">H", new, 4, 2)                   # format 2
+    struct.pack_into(">H", new, 4, 3)                   # format 3 (> kRecordingFormatMax=2)
     files["250105-000000.tmr"] = bytes(new)
     files["250106-000000.tmr"] = export[:50]            # cut short
     w = fatimage.FatWriter(img)

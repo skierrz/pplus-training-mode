@@ -1281,8 +1281,8 @@ def run_cat4(rel):
         lab = LT.Lab(emu, [])
         settings = lab.find_settings()
         lab.open_menu()
-        # Rapidly cycle categories & subpages.
-        for path in ("Lab > Controls", "CPU > Counters & Reversals", "Display > Theme > Colorblind Mode"):
+        # Rapidly cycle curated Combo Lab categories & Theme subpage.
+        for path in ("Combo Lab", "Visuals", "OSDs", "Preferences > Theme > Colorblind Mode"):
             lab.menu_nav_to(path)
         # Colorblind cycle: Off(0) -> Deuteran(1) -> Protan(2) -> Tritan(3) -> Off(0).
         for want_cb in (1, 2, 3, 0):
@@ -1390,8 +1390,7 @@ def run_cat4(rel):
         lab43.tap(["Y"])
         if u8(emu, s43 + 112) != 0:
             raise TortureError(f"cat4 4:3 second Y did not reset Menu Accent (got {u8(emu, s43 + 112)})")
-        lab43.menu_nav_to("Return to CSS")
-        lab43.tap(stick=LT.DOWN)
+        lab43.menu_nav_to("Credits")
         cpos = len(emu.log_text())
         lab43.tap(["A"])
         ST.wait_line(emu, "cat4 4:3 Lab Credits open", r"credits: opened", cpos, 180)
@@ -1646,8 +1645,7 @@ def run_cat7(rel):
         for i in range(6):
             lab.open_menu()
             if i % 2 == 0:
-                lab.menu_nav_to("Return to CSS")
-                lab.tap(stick=LT.DOWN)  # Credits
+                lab.menu_nav_to("Credits")
                 cpos = len(emu.log_text())
                 lab.tap(["A"])
                 ST.wait_line(emu, "cat7b Credits open", r"credits: opened", cpos, 120)
