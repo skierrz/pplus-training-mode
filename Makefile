@@ -577,7 +577,8 @@ STANDARD_EMU_TESTS := \
 	test-boot:BOOT_ARGS \
 	test-harness:HARNESS_ARGS \
 	test-wii-strict:WII_STRICT_ARGS \
-	test-torture:TORTURE_ARGS
+	test-torture:TORTURE_ARGS \
+	test-roster-sweep:ROSTER_SWEEP_ARGS
 
 $(foreach entry,$(STANDARD_EMU_TESTS),$(eval $(call EMU_TEST_TARGET,$(word 1,$(subst :, ,$(entry))),$(word 2,$(subst :, ,$(entry))))))
 

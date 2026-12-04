@@ -100,6 +100,13 @@ SHIELD_DEF_AERIAL, SHIELD_DEF_TILT, SHIELD_DEF_SMASH, SHIELD_DEF_DASH, SHIELD_DE
 )
 SD_ATK_SH_AERIAL, SD_ATK_TILT, SD_ATK_DSMASH, SD_ATK_OFF = 0, 1, 2, 3
 SLIDE_ATK_UNDER_UAIR, SLIDE_ATK_UNDER_FAIR, SLIDE_ATK_UNDER_NAIR, SLIDE_ATK_ON_PLAT_FTILT = 0, 1, 2, 3
+# ScenarioExtMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
+SCENARIO_EXT_DELTA = 92 - 36  # kScenarioExtScratchOffsetBase - kScenarioScratchOffsetBase
+SDI_PRESET_CUSTOM = 5
+LT_MODE_BELOW = 0
+LT_BELOW_CUSTOM = 4
+SLIDE_PRESET_CUSTOM = 3
+CC_PRESET_CUSTOM = 3
 
 DEAD_OR_STANDBY = {CT.STATUS["Dead"], CT.STATUS["Standby"]}
 
@@ -187,7 +194,18 @@ class ScenarioBlock:
                  eg_dj=EG_DJ_AVAIL, eg_mixup=0,
                  lt_start=LT_START_REVIVAL, lt_timing=LT_TIME_HOLD,
                  shield_role=SHIELD_ROLE_OFFENSE, shield_def_atk=SHIELD_DEF_AERIAL,
-                 sd_atk=SD_ATK_SH_AERIAL, slide_atk=SLIDE_ATK_UNDER_UAIR):
+                 sd_atk=SD_ATK_SH_AERIAL, slide_atk=SLIDE_ATK_UNDER_UAIR,
+                 leniency=1, sdi_preset=SDI_PRESET_CUSTOM, sdi_lucas_setup=0,
+                 lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
+                 slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
+                 cc_move=0, cc_pct=0, grab_di_goal=0, grab_mixup=0):
+        ext_payload = bytes([
+            leniency, sdi_preset, sdi_lucas_setup,
+            lt_mode, lt_preset,
+            slide_preset, cc_preset, cc_move, cc_pct,
+            grab_di_goal, grab_mixup,
+        ])
+        self.emu.h.call("write_mem", addr=self.scratch_addr + SCENARIO_EXT_DELTA, hex=ext_payload.hex())
         payload = bytes([
             preset, auto_reset, side, move,
             oos_action, lt_spawn, lt_dj, lt_atk,
@@ -1238,7 +1256,7 @@ def scenario_techchase_air_and_edgeguard_sides(r, sb):
     r.opt.cpu_percent(0, False)
     r.emu.advance(3)
 
-    # 1. Edgeguard Left spawns left + auto-seeds CPU to 35%; Right spawns right; Off restores 0%.
+    # 1. Edgeguard Left spawns left + auto-seeds CPU to 70% (kEdgeguardTargetCpuPercent); Right spawns right; Off restores 0%.
     sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_LEFT, eg_setup=EG_SETUP_SPAWN, eg_dist=EG_DIST_MID)
     r.emu.advance(5)
     hf_l, cf_l = r.g.fighter(h_en), r.g.fighter(c_en)
@@ -1249,10 +1267,10 @@ def scenario_techchase_air_and_edgeguard_sides(r, sb):
     sb.set_menu(SCEN_OFF)
     r.emu.advance(4)
     cpu_pct_end = r.emu.u16(r.opt.base + LT.SET_CPU_PERCENT)
-    res.row("Edgeguard Left/Right sides & 35% CPU seed/restore", "L<0 R>0 pct=35->0",
+    res.row("Edgeguard Left/Right sides & 70% CPU seed/restore", "L<0 R>0 pct=70->0",
             f"L=({hf_l['x']:.1f},{cf_l['x']:.1f}) R=({hf_r['x']:.1f},{cf_r['x']:.1f}) pct={cpu_pct_live}->{cpu_pct_end}",
             hf_l["x"] < -60.0 and cf_l["x"] < -88.0 and hf_r["x"] > 60.0 and cf_r["x"] > 88.0
-            and cpu_pct_live == 35 and cpu_pct_end == 0)
+            and cpu_pct_live == 70 and cpu_pct_end == 0)
 
     # 2. Techchase airborne escape: launch Fox high at 115% with Up Smash so he recovers/escapes in air -> auto-reset!
     sb.set_menu(SCEN_TECHCHASE, auto_reset=1, side=SIDE_RIGHT, tech_setup=TECH_SETUP_FREE_HIT)

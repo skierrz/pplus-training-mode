@@ -30,7 +30,8 @@ usage: emu.py sd-folder
        emu.py test-code-menu REL [--only NAME ...] [--aspect 16:9|4:3] [--list]
        emu.py test-harness REL [--bench] [--dual-core]
        emu.py test-wii-strict REL [--only NAME ...] [--list] [--interpreter] [--shots]
-       emu.py test-torture REL [--bucket 1..4] [--case NAME ...] [--list] [--keep-going]
+       emu.py test-torture REL [--bucket 1..5] [--case NAME ...] [--list] [--keep-going]
+       emu.py test-roster-sweep REL
        emu.py compare-shots A.png B.png
        emu.py self-check
 
@@ -1077,6 +1078,11 @@ def stop_via_harness(harness, proc):
     """Ask Dolphin to quit (flushes its log), then make sure it is gone."""
     if proc.poll() is None and harness.sock is not None:
         try:
+            # Pause before quitting so Dolphin's StallTracer never exits 70 while CSS is streaming busts.
+            try:
+                harness.call("pause")
+            except (OSError, HarnessError, ValueError):
+                pass
             harness.call("quit")
             proc.wait(timeout=15)
         except (OSError, HarnessError, ValueError, subprocess.TimeoutExpired):
@@ -2140,6 +2146,7 @@ TEST_SUITES = {
     "test-harness": ("harness_tests", "cmd_test_harness", ()),
     "test-wii-strict": ("wii_strict_tests", "cmd_test_wii_strict", ()),
     "test-torture": ("torture_tests", "cmd_test_torture", ()),
+    "test-roster-sweep": ("torture_tests", "cmd_test_torture", ("--bucket", "5")),
 }
 
 

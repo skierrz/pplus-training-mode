@@ -1174,6 +1174,12 @@ class TestRealBuildSmoke(unittest.TestCase):
                 f.write(clean_bytes)
             self.assertEqual(VR._scan_elf_telemetry_leaks(elf_path), [])
 
+        # Confirm all 27 debug probe magics are registered and live TELEMETRY=1 build passes selftest when present.
+        self.assertGreaterEqual(len(VR.RELEASE_PROBE_MAGICS), 27)
+        if all(os.path.isfile(p) for p in self.expected_elfs):
+            ok, row = VR.check_telemetry_scrub_selftest()
+            self.assertTrue(ok, row)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
