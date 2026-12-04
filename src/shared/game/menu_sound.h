@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+#include "shared/pplus_addrs.h"
+
 // The game's own menu sounds, asked for the way its menus ask for them:
 // sndSystem::playSE(id, -1, 0, 0, -1) on g_sndSystem. Read in the game's
 // code (RSBE01 rev 2): Training's pause menu opens with 5 (0x8010567C),
@@ -27,9 +29,9 @@ namespace game {
     // g_sndSystem, playSE and BasicSound::SetFxSend in lib/BrawlHeaders/RSBE01.lst
     // (snd/snd_system.h does not compile without warnings here).
     enum {
-        kSndSystemPointer = 0x805A01D0,
-        kPlaySe = 0x800742B0,
-        kBasicSoundSetFxSend = 0x801BD4A4,
+        kSndSystemPointer = addrs::dol::kSndSystemPtr,
+        kPlaySe = addrs::dol::kSndPlaySe,
+        kBasicSoundSetFxSend = addrs::dol::kSndBasicSetFxSend,
         kSeSlotTable = 724,  // g_sndSystem + 0x2D4 (32 slots, 0x20 each)
         kSeSlotStride = 32,  // +0x00 BasicSound*, +0x04 handle (0x80077DB0)
         kSeSlotCount = 32,

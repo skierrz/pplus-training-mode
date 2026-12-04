@@ -37,9 +37,9 @@ namespace extra {
             kGrCollisionNodeOffset = 0x30,
             // g_ecMgr (0x805A0148), ecMgr::endEffect(u32) (0x80060C54), and
             // cmRemoveQuake(int) (0x8009DD40, RSBE01.lst).
-            kEcMgrPtrAddr = 0x805A0148,
-            kEcEndEffectAddr = 0x80060C54,
-            kCmRemoveQuakeAddr = 0x8009DD40,
+            kEcMgrPtrAddr = addrs::dol::kEcMgrPtr,
+            kEcEndEffectAddr = addrs::dol::kEcEndEffect,
+            kCmRemoveQuakeAddr = addrs::dol::kCameraRemoveQuake,
             // g_GameGlobal->m_modeMelee + 0x29 bit 0x20: P+ m_isHazardOff (Random.asm:1024-1031).
             kModeMeleeHazardOffset = 0x29,
             kModeMeleeHazardOffBit = 0x20,

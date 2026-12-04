@@ -9,6 +9,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 #include "stub/dispatch.h"
 #include "stub/hook.h"
 #include "stub/hook_entry.h"
@@ -28,7 +29,7 @@ namespace stub {
         0x387E0118, // addi r3,r30,0x118
         0x48002B11  // bl 0x8001A440 (runs the callback list at gfApplication+0x118)
     };
-    static const hook::Site kRenderSite = {"render", 0x8001792C, kRenderSiteWords, 2};
+    static const hook::Site kRenderSite = {"render", addrs::hooks::kRenderSite, kRenderSiteWords, 2};
 
     static u32 s_calls = 0;
     static const char* s_lastScene = NULL;

@@ -7,6 +7,7 @@
 #include "shared/game/mem.h"
 #include "shared/game/code_patch.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 
 // Keeps the CPU's percent across Training's pause menu. While CPU Damage is
 // unchanged since the pause opened, the pause's three calls (kCalls:
@@ -21,11 +22,11 @@ namespace game {
         kNop = 0x60000000,
         kSites = 3
     };
-    static const u32 kHudSite = 0x809625EC;
-    static const u32 kHudSetter = 0x800E14A4;
+    static const u32 kHudSite = addrs::hooks::kTrainingDamageHud;
+    static const u32 kHudSetter = addrs::dol::kIfHudSetDamage;
     static const u32 kBlHud = 0x48000001 | ((kHudSetter - kHudSite) & 0x03FFFFFC); // bl kHudSetter
     // setDamage, setStartDamage, the HUD's damage
-    static const u32 kCalls[kSites] = {0x80962594, 0x809625BC, kHudSite};
+    static const u32 kCalls[kSites] = {addrs::hooks::kTrainingDamageSite0, addrs::hooks::kTrainingDamageSite1, kHudSite};
     static const u32 kGameWords[kSites] = {kBctrl, kBctrl, kBlHud};
 
     static bool s_out = false;       // the calls are taken out
