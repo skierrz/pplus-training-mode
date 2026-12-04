@@ -327,3 +327,19 @@ TEST(character_rng, solo_standby_ignores_parked_cpu_fighter)
     CHECK_EQ(-1, peachPac->odds);
     extra::characterRngDetach();
 }
+
+TEST(character_rng, unattached_apply_never_mutates_persistent_peach_tables)
+{
+    setupRngWorld();
+    // Simulate read-only VS / sqReplay where characterRngAttach() is never active.
+    extra::characterRngDetach();
+
+    PeachDataBlock* peachPac = makePeachData(80);
+    g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
+    addEntry(0, 0, 0x10000, Fighter_Peach, 80);
+    addEntry(1, 1, 0x20001, Fighter_Fox, 0);
+
+    main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
+    CHECK(!extra::characterRng(main::kRngApply));
+    CHECK_EQ(80, peachPac->odds);
+}

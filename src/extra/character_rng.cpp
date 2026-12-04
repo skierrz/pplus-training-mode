@@ -474,8 +474,11 @@ namespace extra {
         }
     }
 
+    static bool s_attached = false;
+
     void characterRngAttach()
     {
+        s_attached = true;
         clearOddsCache();
         s_smashWas = main::kSmashDefault;
         s_draw = NULL;
@@ -510,6 +513,7 @@ namespace extra {
 
     void characterRngDetach()
     {
+        s_attached = false;
         fighterMechanicsDetach();
         restoreOdds(false);
         // The item files stay loaded for every later match and mode: the
@@ -527,6 +531,10 @@ namespace extra {
 
     bool characterRng(int call)
     {
+        if (!s_attached)
+        {
+            return false;
+        }
         if (call == main::kRngApply && fighterSwapBusy())
         {
             return false;

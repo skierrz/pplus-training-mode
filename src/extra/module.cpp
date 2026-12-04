@@ -519,6 +519,33 @@ namespace extra {
         return const_cast<record::Slot*>(static_cast<const record::Slot*>(record::storageAddress()));
     }
 
+    // Dedicated read-only / sqReplay hook table: leaves every mutating
+    // training-only hook (characterRng, stageOptions, scenario, fighterSwap,
+    // drill, olimar, etc.) NULL so read-only VS and sqReplay savestate loads
+    // can never mutate persistent ItmCommonParam.pac or unattached subsystems.
+    static const main::ExtraHooks kVsReadOnlyHooks = {
+        onRender,          NULL,               NULL,               diDraw,
+        diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
+        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
+        NULL,              NULL,               NULL,               NULL,
+        heatmapDraw,       heatmapReset,       NULL,               NULL,
+        NULL,              NULL,               NULL,               grabVizDraw,
+        NULL,              NULL,               NULL,               NULL,
+        NULL,              NULL,
+        ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
+        ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
+        NULL,              psaInspectorDraw,   NULL,               NULL,
+        osdTopStartYHook,  NULL,               NULL,               NULL,
+        NULL,              NULL,               ui::drawDebugOverlay,
+        record::hudDraw,   onMatchHud,         NULL,
+        NULL,              NULL,               NULL,
+        NULL,              onBackendHook,      game::replayStepPads,
+        NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
+        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
+        record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
+        record::slotDropFront
+    };
+
     static const main::ExtraHooks kHooks = {
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
@@ -574,7 +601,7 @@ namespace extra {
             {
                 game::replayAttach(true);
             }
-            main::setExtraHooks(&kHooks);
+            main::setExtraHooks(&kVsReadOnlyHooks);
             TM_LOG("extra: attached (%s) v%s\n", isReplay ? "sqReplay" : "read-only VS", main::kModule.buildVersion);
             return true;
         }
