@@ -788,11 +788,13 @@ TEST(prop_storage, binary_parsers_adversarial_tmr_brres_tmpk_arc_lz77)
         rng.fillBytes(tmpk, sz);
         if (sz >= packed::kTrailerSize && rng.coin(70u))
         {
-            packed::Trailer* tr = reinterpret_cast<packed::Trailer*>(tmpk + sz - packed::kTrailerSize);
-            tr->magic = packed::kTrailerMagic;
-            tr->format = rng.coin(85u) ? static_cast<u32>(packed::kFormatVersion) : rng.u32Range(0u, 5u);
-            tr->count = rng.u32Range(0u, 16u);
-            tr->tableOffset = rng.coin(50u) ? (rng.u32Range(0u, sz) & ~3u) : rng.next();
+            packed::Trailer tr;
+            memcpy(&tr, tmpk + sz - packed::kTrailerSize, sizeof(tr));
+            tr.magic = packed::kTrailerMagic;
+            tr.format = rng.coin(85u) ? static_cast<u32>(packed::kFormatVersion) : rng.u32Range(0u, 5u);
+            tr.count = rng.u32Range(0u, 16u);
+            tr.tableOffset = rng.coin(50u) ? (rng.u32Range(0u, sz) & ~3u) : rng.next();
+            memcpy(tmpk + sz - packed::kTrailerSize, &tr, sizeof(tr));
         }
         packed::Image images[packed::kMaxModules];
         u32 count = 0u;

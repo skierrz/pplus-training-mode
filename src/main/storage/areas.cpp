@@ -185,14 +185,15 @@ namespace storage {
 
     bool validAreas(const u8* file, u32 size, u32 table, u16 count)
     {
-        if (table > size || count > kMaxAreas || table + count * sizeof(AreaEntry) > size)
+        if (file == NULL || table > size || count > kMaxAreas || table + count * sizeof(AreaEntry) > size)
         {
             return false;
         }
-        const AreaEntry* entries = reinterpret_cast<const AreaEntry*>(file + table);
         for (u16 i = 0; i < count; i++)
         {
-            if (entries[i].offset > size || entries[i].used > size - entries[i].offset)
+            AreaEntry e;
+            memcpy(&e, file + table + static_cast<u32>(i) * sizeof(AreaEntry), sizeof(AreaEntry));
+            if (e.offset > size || e.used > size - e.offset)
             {
                 return false;
             }
@@ -207,7 +208,6 @@ namespace storage {
         {
             return false;
         }
-        const AreaEntry* entries = reinterpret_cast<const AreaEntry*>(file + table);
         for (int k = 0; k < kAreaCount; k++)
         {
             const AreaDef& a = kAreas[k];
@@ -215,24 +215,33 @@ namespace storage {
             {
                 continue;
             }
-            const AreaEntry* e = NULL;
-            for (u16 i = 0; i < count && e == NULL; i++)
+            AreaEntry found;
+            bool hasEntry = false;
+            for (u16 i = 0; i < count && !hasEntry; i++)
             {
-                e = entries[i].id == a.id ? &entries[i] : NULL;
+                AreaEntry e;
+                memcpy(&e, file + table + static_cast<u32>(i) * sizeof(AreaEntry), sizeof(AreaEntry));
+                if (e.id == a.id)
+                {
+                    found = e;
+                    hasEntry = true;
+                }
             }
-            if (e == NULL || e->generation != a.generation)
+            if (!hasEntry || found.generation != a.generation)
             {
                 stats.reset++;
                 continue;
             }
-            u32 n = e->used < a.used ? e->used : a.used;
-            memcpy(settings + a.offset, file + e->offset, n);
+            u32 n = found.used < a.used ? found.used : a.used;
+            memcpy(settings + a.offset, file + found.offset, n);
             stats.copied++;
-            stats.grown += e->used < a.used ? 1 : 0;
+            stats.grown += found.used < a.used ? 1 : 0;
         }
         for (u16 i = 0; i < count; i++)
         {
-            stats.skipped += findArea(entries[i].id) == NULL ? 1 : 0;
+            AreaEntry e;
+            memcpy(&e, file + table + static_cast<u32>(i) * sizeof(AreaEntry), sizeof(AreaEntry));
+            stats.skipped += findArea(e.id) == NULL ? 1 : 0;
         }
         return true;
     }
