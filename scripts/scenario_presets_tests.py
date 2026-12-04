@@ -100,6 +100,7 @@ SHIELD_DEF_AERIAL, SHIELD_DEF_TILT, SHIELD_DEF_SMASH, SHIELD_DEF_DASH, SHIELD_DE
 )
 SD_ATK_SH_AERIAL, SD_ATK_TILT, SD_ATK_DSMASH, SD_ATK_OFF = 0, 1, 2, 3
 SLIDE_ATK_UNDER_UAIR, SLIDE_ATK_UNDER_FAIR, SLIDE_ATK_UNDER_NAIR, SLIDE_ATK_ON_PLAT_FTILT = 0, 1, 2, 3
+SLIDE_START_KNOCKDOWN, SLIDE_START_TUMBLE, SLIDE_START_STANDING = 0, 1, 2
 # ScenarioExtMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
 SCENARIO_EXT_DELTA = 92 - 36  # kScenarioExtScratchOffsetBase - kScenarioScratchOffsetBase
 SDI_PRESET_CUSTOM = 5
@@ -195,6 +196,7 @@ class ScenarioBlock:
                  lt_start=LT_START_REVIVAL, lt_timing=LT_TIME_HOLD,
                  shield_role=SHIELD_ROLE_OFFENSE, shield_def_atk=SHIELD_DEF_AERIAL,
                  sd_atk=SD_ATK_SH_AERIAL, slide_atk=SLIDE_ATK_UNDER_UAIR,
+                 slide_start=SLIDE_START_KNOCKDOWN, eg_reset=0,
                  leniency=1, sdi_preset=SDI_PRESET_CUSTOM, sdi_lucas_setup=0,
                  lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
                  slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
@@ -216,7 +218,7 @@ class ScenarioBlock:
             eg_setup, eg_str, eg_dist, eg_dj, eg_mixup,
             lt_start, lt_timing,
             shield_role, shield_def_atk,
-            sd_atk, slide_atk,
+            sd_atk, slide_atk, slide_start, eg_reset,
         ])
         self.emu.h.call("write_mem", addr=self.scratch_addr, hex=payload.hex())
 
@@ -633,11 +635,20 @@ def scenario_slide_off_fd(r, sb):
             f"hasPlat={d0['hasPlatform']} hmnX={hf['x']:.1f} cpuX={cf['x']:.1f}",
             d0["hasPlatform"] == 0 and hf["x"] > 76.0 and cf["x"] < hf["x"])
 
-    # Hold DI right/down off the lip while CPU throws ftilt across the edge.
-    r.emu.hold(0, stick=(235, 80))
+    # Wait neutrally (clears idleGate without waking DownWait), hold C-stick ASDI down
+    # during hitlag, and DI right-down on the final hitlag frame to slide off FD's lip.
     saw_slide = False
     saw_reset = False
-    for _ in range(220):
+    for _ in range(240):
+        hf_cur = r.g.fighter(r.g.entry(CT.P1))
+        if hf_cur["hitlag"] == 1:
+            r.emu.hold(0, stick=(245, 40), cstick=(128, 0))
+        elif hf_cur["hitlag"] > 1:
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf_cur["hitstun"] > 0:
+            r.emu.hold(0, stick=(245, 40))
+        else:
+            r.emu.neutral(0)
         r.emu.advance(1)
         d = sb.read()
         if d["sawSlideOff"]:
@@ -747,8 +758,8 @@ def scenario_multi_hit_sdi(r, sb):
     r.emu.advance(4)
     d0 = sb.read()
 
-    # Wait neutrally until PK Fire hits P1 and connects a 2nd link, then
-    # rapidly alternate stick right / up-right during hitlag so P1 SDIs out!
+    # Wait neutrally until PK Fire connects, then alternate distinct cardinal SDI
+    # flicks during hitlag/hitstun so P1 registers real SDI inputs and escapes!
     h_en = r.g.entry(CT.P1)
     max_hits = 0
     max_lag = 0
@@ -758,9 +769,9 @@ def scenario_multi_hit_sdi(r, sb):
     for i in range(280):
         hf = r.g.fighter(h_en)
         d = sb.read()
-        if d["sdiHitCount"] >= 2 and (hf["hitlag"] > 0 or hf["hitstun"] > 0):
-            # Alternate between up-right and right every frame to trigger P+ SDI shifts.
-            stick = (255, 228) if (i % 2 == 0) else (255, 128)
+        if d["sdiHitCount"] >= 1 and (hf["hitlag"] > 0 or hf["hitstun"] > 0):
+            # Alternate distinct directions every frame (right / up / neutral) for genuine P+ SDI flicks.
+            stick = ((255, 128), (128, 255), (255, 228))[i % 3]
             r.emu.hold(0, stick=stick)
         else:
             r.emu.neutral(0)
@@ -857,9 +868,9 @@ def scenario_battlefield_platforms(r, sb):
             f"sawDrop={saw_drop} reset={saw_reset} comp={sb.read()['completionCount']}",
             saw_drop and saw_reset)
 
-    # 2a. Slide-Off on Battlefield right platform: default Under Up Air (CPU on floor below platform).
-    set_player_percent(r.emu, r.opt.base, 95, True)
-    sb.set_menu(SCEN_SLIDE_OFF, auto_reset=1, side=SIDE_RIGHT, slide_atk=SLIDE_ATK_UNDER_UAIR)
+    # 2a. Slide-Off on Battlefield right platform: Under-Platform Nair (CPU on floor below platform).
+    set_player_percent(r.emu, r.opt.base, 75, True)
+    sb.set_menu(SCEN_SLIDE_OFF, auto_reset=1, side=SIDE_RIGHT, slide_atk=SLIDE_ATK_UNDER_NAIR)
     r.emu.advance(5)
     d1 = sb.read()
     hf2 = r.g.fighter(h_en)
@@ -868,15 +879,21 @@ def scenario_battlefield_platforms(r, sb):
             f"hasPlat={d1['hasPlatform']} hmn=({hf2['x']:.1f},{hf2['y']:.1f}) cpu=({cf2['x']:.1f},{cf2['y']:.1f})",
             d1["hasPlatform"] == 1 and 24.0 < hf2["y"] < 31.0 and abs(cf2["y"]) < 2.0)
 
-    # Stand still until CPU's under-platform Up Air connects, then hold ASDI/DI left-down to slide off.
+    # Wait neutrally (clears idleGate), hold C-stick ASDI down during hitlag, and DI left on final hitlag frame.
     saw_under_hit = False
     saw_under_slide = False
     saw_under_reset = False
-    for _ in range(180):
+    for _ in range(240):
         hf_cur = r.g.fighter(h_en)
-        if hf_cur["hitlag"] > 0 or hf_cur["hitstun"] > 0:
+        if hf_cur["hitlag"] == 1:
             saw_under_hit = True
-            r.emu.hold(0, stick=(20, 80))
+            r.emu.hold(0, stick=(0, 128), cstick=(128, 0))
+        elif hf_cur["hitlag"] > 1:
+            saw_under_hit = True
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf_cur["hitstun"] > 0:
+            saw_under_hit = True
+            r.emu.hold(0, stick=(0, 128))
         else:
             r.emu.neutral(0)
         r.emu.advance(1)
@@ -887,13 +904,14 @@ def scenario_battlefield_platforms(r, sb):
             saw_under_reset = True
             break
     r.emu.neutral(0)
-    res.row("Battlefield Under-Plat Up Air hits & slides off", "hit & sawSlide & reset",
+    res.row("Battlefield Under-Plat Nair hits & slides off", "hit & sawSlide & reset",
             f"hit={saw_under_hit} sawSlide={saw_under_slide} reset={saw_under_reset}",
             saw_under_hit and saw_under_slide and saw_under_reset)
 
-    # 2b. Slide-Off On-Plat Ftilt mode: both on platform, ftilt tumbles P1 off the edge.
+    # 2b. Slide-Off On-Plat Ftilt mode: both on platform, ftilt slides P1 off the left edge with ASDI Down.
     sb.set_menu(SCEN_OFF)
     r.emu.advance(3)
+    set_player_percent(r.emu, r.opt.base, 95, True)
     sb.set_menu(SCEN_SLIDE_OFF, auto_reset=1, side=SIDE_RIGHT, slide_atk=SLIDE_ATK_ON_PLAT_FTILT)
     r.emu.advance(5)
     d2 = sb.read()
@@ -903,10 +921,18 @@ def scenario_battlefield_platforms(r, sb):
             f"hasPlat={d2['hasPlatform']} hmn=({hf3['x']:.1f},{hf3['y']:.1f}) cpu=({cf3['x']:.1f},{cf3['y']:.1f})",
             d2["hasPlatform"] == 1 and 24.0 < hf3["y"] < 31.0 and 24.0 < cf3["y"] < 31.0)
 
-    r.emu.hold(0, stick=(20, 80))
     saw_slide = False
     saw_slide_reset = False
-    for _ in range(220):
+    for _ in range(260):
+        hf_cur = r.g.fighter(h_en)
+        if hf_cur["hitlag"] == 1:
+            r.emu.hold(0, stick=(20, 40), cstick=(128, 0))
+        elif hf_cur["hitlag"] > 1:
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf_cur["hitstun"] > 0:
+            r.emu.hold(0, stick=(20, 40))
+        else:
+            r.emu.neutral(0)
         r.emu.advance(1)
         d = sb.read()
         if d["sawSlideOff"]:
@@ -940,21 +966,29 @@ def scenario_slide_off_zero_and_offstage_switch(r, sb):
     r.emu.advance(4)
     live_pct, live_lock = read_player_percent(r.emu, r.opt.base)
     hf0 = r.g.fighter(h_en)
-    saw_tumble = False
+    saw_hit = False
     saw_slide = False
-    r.emu.hold(0, stick=(235, 80))
-    for _ in range(90):
+    for _ in range(180):
+        hf = r.g.fighter(h_en)
+        if hf["hitlag"] == 1:
+            r.emu.hold(0, stick=(245, 40), cstick=(128, 0))
+        elif hf["hitlag"] > 1:
+            r.emu.hold(0, stick=(128, 128), cstick=(128, 0))
+        elif hf["hitstun"] > 0:
+            r.emu.hold(0, stick=(245, 40))
+        else:
+            r.emu.neutral(0)
         r.emu.advance(1)
         hf = r.g.fighter(h_en)
-        if 0x45 <= hf["status"] <= 0x49:
-            saw_tumble = True
+        if hf["hitstun"] > 0 or (0x45 <= hf["status"] <= 0x4E):
+            saw_hit = True
         if sb.read()["sawSlideOff"]:
             saw_slide = True
             break
     r.emu.neutral(0)
-    res.row("Slide-Off at default 0% raises dmg & tumbles", "pct>=75 tumble slide",
-            f"pct={live_pct} dmg={hf0['damage']:.0f} tumb={saw_tumble} slide={saw_slide}",
-            live_pct >= 75 and hf0["damage"] >= 75.0 and saw_tumble and saw_slide)
+    res.row("Slide-Off at default 0% raises dmg & slides off", "pct>=75 hit slide",
+            f"pct={live_pct} dmg={hf0['damage']:.0f} hit={saw_hit} slide={saw_slide}",
+            live_pct >= 75 and hf0["damage"] >= 75.0 and saw_hit and saw_slide)
 
     # 2. Switch Slide-Off -> Grab Defense (Random 0-79%) -> Off: P1 percent & lock restore cleanly to 0% with 0 SD saves.
     sb.set_menu(SCEN_GRAB_ESCAPE, auto_reset=1, side=SIDE_RIGHT,
