@@ -13,6 +13,7 @@
 #include <sr/sr_common.h>
 #endif
 
+#include "extra/net_alloc.h"
 #include "main/cpu/driver.h"
 #include "main/cpu/fighter_input.h"
 #include "main/game/fighters.h"
@@ -53,7 +54,7 @@ namespace game {
 
     static ReplayTakeoverCore s_core;
 #ifdef __MWERKS__
-    static ReplayCursorSnapshot s_watchCursor[kReplayKeyframeCount];
+    static ReplayCursorSnapshot* s_watchCursor = NULL;
     static bool s_padCfgSaved = false;
     static u8 s_savedPlayerToPort[kReplayMaxPlayers];
     static s32 s_savedPortToPlayer[kReplayMaxPorts];
@@ -160,9 +161,17 @@ namespace game {
         s_ffBurstRan = false;
         s_sliceStorageMine = false;
         s_lastWatchCursorIdx = -1;
-        for (int i = 0; i < kReplayKeyframeCount; i++)
+        extra::freeNetPtr(s_watchCursor);
+        if (inSqReplay)
         {
-            replayCursorReset(s_watchCursor[i]);
+            s_watchCursor = extra::allocNetArray<ReplayCursorSnapshot>(kReplayKeyframeCount);
+            if (s_watchCursor != NULL)
+            {
+                for (int i = 0; i < kReplayKeyframeCount; i++)
+                {
+                    replayCursorReset(s_watchCursor[i]);
+                }
+            }
         }
 #endif
         replayCoreReset(s_core, inSqReplay);
@@ -177,6 +186,7 @@ namespace game {
 #ifdef __MWERKS__
         restorePadConfigIfSaved();
         releaseSliceStorageIfMine();
+        extra::freeNetPtr(s_watchCursor);
 #endif
         if (s_core.phase != kReplayOff)
         {
@@ -371,7 +381,7 @@ namespace game {
 
     static bool tryReturnToWatch()
     {
-        if (s_lastWatchCursorIdx < 0 || s_lastWatchCursorIdx >= kReplayKeyframeCount)
+        if (s_watchCursor == NULL || s_lastWatchCursorIdx < 0 || s_lastWatchCursorIdx >= kReplayKeyframeCount)
         {
             return false;
         }
@@ -575,8 +585,8 @@ namespace game {
                 u8 idx = core.keyframes.writeIdx % kReplayKeyframeCount;
                 u8 slot = core.keyframes.entries[idx].savestateSlot;
                 void* ipSwitch = *reinterpret_cast<void* const*>(addrs::dol::kIpSwitchPtr);
-                if (replayHeapEndAddr() != 0u && isRam(ipSwitch) && savestate::captureDirect(slot)
-                    && captureReplayCursor(s_watchCursor[idx], curFrame))
+                if (s_watchCursor != NULL && replayHeapEndAddr() != 0u && isRam(ipSwitch)
+                    && savestate::captureDirect(slot) && captureReplayCursor(s_watchCursor[idx], curFrame))
                 {
                     replayRecordKeyframe(core.keyframes, curFrame);
                     s_lastWatchCursorIdx = static_cast<int>(idx);

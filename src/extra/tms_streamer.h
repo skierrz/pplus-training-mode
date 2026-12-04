@@ -25,5 +25,7 @@ namespace extra {
     savestate::TmsResult tmsLoadSpansFromSd(const char* fileName, const savestate::TmsCompatContext& compat,
                                             const savestate::TmsSpan* dstSpans, u32 spanCount,
                                             savestate::TmsHeader& outHdr);
+
+    void tmsStreamerDetach();
 }
 }

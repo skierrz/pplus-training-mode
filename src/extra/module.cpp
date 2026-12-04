@@ -631,6 +631,7 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            tmsStreamerDetach();
             game::replayDetach();
             actionLogDetach();
             psaInspectorDetach();
@@ -660,6 +661,7 @@ namespace extra {
         cpu::scriptDetach();
 #endif
         storage::recordingDetach();
+        tmsStreamerDetach();
         record::liteStartState().clear();
         record::storageFree();
         game::overlaysDetach();
