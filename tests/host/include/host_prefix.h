@@ -29,7 +29,9 @@
 
 // 2. Spellings of the console's compiler: `__attribute__((aligned(32)))` on a
 //    buffer (the game's file requests want it; nothing tested here does).
+#ifdef _MSC_VER
 #define __attribute__(x)
+#endif
 
 // 3. `free` in the mod's sources is the game's: it returns a block to the
 //    game heap it came from (gfMemoryPool::alloc, stand-in in

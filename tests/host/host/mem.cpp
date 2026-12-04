@@ -2,8 +2,13 @@
 
 // The one file of the layer that talks to the operating system.
 #undef free
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <errno.h>
+#include <sys/mman.h>
+#endif
 
 namespace host {
 namespace mem {
@@ -15,6 +20,7 @@ namespace mem {
 
     static bool map(u32 address, u32 size, const char* name)
     {
+#ifdef _WIN32
         void* got = VirtualAlloc(reinterpret_cast<void*>(address), size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (got != reinterpret_cast<void*>(address))
         {
@@ -23,6 +29,25 @@ namespace mem {
                    name, address, size, GetLastError());
             return false;
         }
+#else
+        int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#ifdef MAP_FIXED_NOREPLACE
+        flags |= MAP_FIXED_NOREPLACE;
+#else
+        flags |= MAP_FIXED;
+#endif
+        void* got = mmap(reinterpret_cast<void*>(address), size, PROT_READ | PROT_WRITE, flags, -1, 0);
+        if (got != reinterpret_cast<void*>(address))
+        {
+            if (got != MAP_FAILED)
+            {
+                munmap(got, size);
+            }
+            printf("host: cannot map %s at %08lx (%lu bytes), errno %d (requires 32-bit -m32 on 64-bit Linux).\n",
+                   name, static_cast<unsigned long>(address), static_cast<unsigned long>(size), errno);
+            return false;
+        }
+#endif
         return true;
     }
 
@@ -30,12 +55,21 @@ namespace mem {
     // without being written.
     static void zero(u32 address, u32 size)
     {
+#ifdef _WIN32
         VirtualFree(reinterpret_cast<void*>(address), size, MEM_DECOMMIT);
         if (VirtualAlloc(reinterpret_cast<void*>(address), size, MEM_COMMIT, PAGE_READWRITE) == NULL)
         {
             printf("host: cannot get %lu bytes at %08lx again, error %lu\n", size, address, GetLastError());
             exit(3);
         }
+#else
+        void* got = mmap(reinterpret_cast<void*>(address), size, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+        if (got != reinterpret_cast<void*>(address))
+        {
+            memset(reinterpret_cast<void*>(address), 0, size);
+        }
+#endif
     }
 
     bool init()
@@ -44,7 +78,15 @@ namespace mem {
         {
             return false;
         }
+#ifdef _WIN32
         void* arena = VirtualAlloc(NULL, kArenaSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+        void* arena = mmap(NULL, kArenaSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (arena == MAP_FAILED)
+        {
+            arena = NULL;
+        }
+#endif
         if (arena == NULL || inImage(reinterpret_cast<u32>(arena)))
         {
             printf("host: cannot get the arena (%d bytes)\n", static_cast<int>(kArenaSize));
@@ -94,7 +136,11 @@ namespace mem {
         u32* p = reinterpret_cast<u32*>(address);
         for (u32 i = 0; i < size / 4; i++)
         {
+#ifdef _MSC_VER
             p[i] = _byteswap_ulong(p[i]);
+#else
+            p[i] = __builtin_bswap32(p[i]);
+#endif
         }
         return true;
     }
