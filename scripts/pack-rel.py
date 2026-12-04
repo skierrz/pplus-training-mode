@@ -326,6 +326,8 @@ def check_fixed(data, h, what):
     tables, the section data and the relocation lists of the imports it keeps all
     end at or before fixSize (.bss overwrites what follows)."""
     fix = h["fix_size"]
+    if fix < REL_HEADER.size:
+        raise SystemExit(f"error: {what}: fixSize 0x{fix:x} is smaller than REL header (0x{REL_HEADER.size:x})")
     if fix > len(data):
         raise SystemExit(f"error: {what}: fixSize 0x{fix:x} is past the end of the file")
     ends = {"the section table": h["section_info"] + 8 * h["num_sections"],

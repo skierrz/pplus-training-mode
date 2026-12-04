@@ -63,6 +63,11 @@ namespace main {
     };
 
     struct ExtraHooks {
+        // ABI handshake at offset 0 so mismatched/truncated structs fail before
+        // any field read past byte 8 in main::setExtraHooks().
+        u32 abiMagic;
+        u16 abiVersion;
+        u16 abiSize;
         ExtraRender render;
         // Training lab tools that live in the extra module (extra/lab_tools.h).
         bool (*alterRow)();
@@ -187,10 +192,6 @@ namespace main {
         void (*recordSlotWrite)(record::Slot& s, int t, const record::Input& in);
         bool (*recordSlotRead)(const record::Slot& s, int t, record::Input& out);
         void (*recordSlotDropFront)(record::Slot& s, int frames);
-        // ABI handshake validated by main::setExtraHooks() before registration.
-        u32 abiMagic;
-        u16 abiVersion;
-        u16 abiSize;
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)

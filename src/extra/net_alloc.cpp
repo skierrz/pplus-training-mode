@@ -53,6 +53,32 @@ namespace extra {
         main::services().log("[" TM_PLUGIN_NAME "] %s", buf);
     }
 
+    void* allocNetTransientZero(u32 bytes)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        if (need == 0)
+        {
+            return NULL;
+        }
+        game::HeapUsage u;
+        u.largest = 0;
+        if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve
+            || u.largest - kCostumeReserve < need)
+        {
+            TM_LOG("extra: net_alloc refused %u B (largest %x, reserve %x)\n", need, u.largest,
+                   static_cast<unsigned>(kCostumeReserve));
+            return NULL;
+        }
+        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
+        if (!game::isRam(p))
+        {
+            TM_LOG("extra: net_alloc failed %u B\n", need);
+            return NULL;
+        }
+        memset(p, 0, need);
+        return p;
+    }
+
     void* allocNetZero(u32 bytes)
     {
         u32 need = (bytes + 31u) & ~31u;
@@ -85,23 +111,7 @@ namespace extra {
             memset(p, 0, need);
             return p;
         }
-        game::HeapUsage u;
-        u.largest = 0;
-        if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve
-            || u.largest - kCostumeReserve < need)
-        {
-            TM_LOG("extra: net_alloc refused %u B (largest %x, reserve %x)\n", need, u.largest,
-                   static_cast<unsigned>(kCostumeReserve));
-            return NULL;
-        }
-        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
-        if (!game::isRam(p))
-        {
-            TM_LOG("extra: net_alloc failed %u B\n", need);
-            return NULL;
-        }
-        memset(p, 0, need);
-        return p;
+        return allocNetTransientZero(need);
     }
 
     void freeNetRaw(void* ptr)

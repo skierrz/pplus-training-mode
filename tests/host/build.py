@@ -497,7 +497,8 @@ def _run_generators(force_gen=False):
         (
             "gen_page_strings.py",
             ["scripts/gen_page_strings.py", "scripts/gen_codec.py", "src/main/ui/menu.cpp"]
-            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/main/ui/pages/*.cpp"))],
+            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/main/ui/pages/*.cpp"))]
+            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/main/ui/pages/*.h"))],
             ["build/gen/page_strings_offs.h", "build/gen/page_strings_data.inc", "build/gen/page_specs_gen.h"],
         ),
         (
@@ -512,7 +513,9 @@ def _run_generators(force_gen=False):
         ),
         (
             "gen_menu_strings.py",
-            ["scripts/gen_menu_strings.py", "scripts/gen_codec.py"],
+            ["scripts/gen_menu_strings.py", "scripts/gen_codec.py"]
+            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/menu/*.cpp"))]
+            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/menu/*.h"))],
             ["build/gen/menu_strings_offs.h", "build/gen/menu_strings_data.inc"],
         ),
     ]

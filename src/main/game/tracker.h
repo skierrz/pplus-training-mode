@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "shared/game/status_ids.h"
+#include "shared/telemetry.h"
 
 class Fighter;
 
@@ -146,8 +147,10 @@ namespace game {
     typedef void (*StatusListener)(int tracked, const StatusEvent& e);
     void setStatusListener(StatusListener listener);
 
+#if TM_TEST_TELEMETRY
     // Writing 1 here (the harness does) logs every tracked fighter each frame.
     extern u8 g_trackerTrace;
+#endif
 
     // Statuses where Brawl/P+ LA-Int[0x38] holds live hitstun: grounded/air
     // Damage, DamageFly*, wall/ceiling bounce DamageFlyReflect*, DownDamage,
