@@ -156,6 +156,9 @@ namespace loader {
 
     // The plugin file's size on the SD card right now, as FAFstat gives it
     // (the FA library takes the path without "sd:"); 0 if it is not there.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static u32 fileSizeNow(const char* path)
     {
         // Spare room past the declared record, as the storage code leaves.
@@ -169,6 +172,9 @@ namespace loader {
         }
         return static_cast<u32>(s.st.filesize);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Reads `size` bytes of the plugin file at `offset` into `dest`; the
     // game's file status (0 = read), -1 if the request could not be made.

@@ -57,8 +57,8 @@ namespace stub {
         }
         const char* training = next - kVersusName + kTrainingName;
         gfPadSystem* pads = g_gfPadSystem;
-        if (strcmp(training, "sqTraining") != 0 || !game::isRam(pads) || !game::isRam(g_GameGlobal)
-            || !game::isRam(g_GameGlobal->m_setRule))
+        if (!game::isRam(training) || strcmp(training, "sqTraining") != 0 || !game::isRam(pads)
+            || !game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_setRule))
         {
             return;
         }
