@@ -493,6 +493,11 @@ endif
 check-host:
 	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py $(HOST_ARGS)
 
+FUZZ_ITERS ?= 1000
+FUZZ_ARGS ?=
+fuzz-host:
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --only prop_shrink --fuzz-iters $(FUZZ_ITERS) $(FUZZ_ARGS)
+
 VERIFY_RELEASE_ARGS ?=
 verify-release:
 	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) scripts/verify_release.py $(VERIFY_RELEASE_ARGS)
