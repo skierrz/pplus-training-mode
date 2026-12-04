@@ -611,7 +611,8 @@ namespace extra {
             {
                 continue;
             }
-            if (!saveOnly && (net->nanaHiddenMask != 0u || unconditional))
+            const u8 sideBit = refs[i].cpu ? 2u : 1u;
+            if (!saveOnly && (net->nanaHiddenMask & sideBit) != 0u)
             {
                 setPartnerStandby(refs[i], false);
             }
@@ -627,7 +628,7 @@ namespace extra {
                 {
                     m->m_motionModule->setRate(1.0f);
                 }
-                if (game::isRam(m->m_kineticModule) && (net->cpuKineticFrozen || unconditional))
+                if (game::isRam(m->m_kineticModule) && net->cpuKineticFrozen)
                 {
                     m->m_kineticModule->resumeEnergyAll();
                 }

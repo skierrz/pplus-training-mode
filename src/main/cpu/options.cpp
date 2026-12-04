@@ -1302,6 +1302,7 @@ namespace cpu {
         bool portChanged[kMaxSlots];
         s8 savedPort[kMaxSlots];
         u8 savedType[kMaxSlots];
+        u8 savedHumanFlag[kMaxSlots];
     };
     struct OptionsHeap {
         Brain brains[kMaxSlots];
@@ -1342,6 +1343,7 @@ namespace cpu {
             c.portChanged[i] = s_portChanged[i];
             c.savedPort[i] = s_savedPort[i];
             c.savedType[i] = s_savedType[i];
+            c.savedHumanFlag[i] = s_savedHumanFlag[i];
         }
         c.rng = s_rng;
         c.savedFrame = nextStepFrame();
@@ -1354,13 +1356,15 @@ namespace cpu {
         memcpy(c.cues, s_aux->cues, sizeof(s_aux->cues));
     }
 
-    static inline void applyControlledPort(int i, s8 savedPort, u8 savedType, int ctrlPort, void* input)
+    static inline void applyControlledPort(int i, s8 savedPort, u8 savedType, u8 savedHuman, int ctrlPort, void* input)
     {
         s_savedPort[i] = savedPort;
         s_savedType[i] = savedType;
+        s_savedHumanFlag[i] = savedHuman;
         s_portChanged[i] = true;
         setControllerOf(i, ctrlPort);
         setCpuType(input, kCpuTypeControl);
+        setHumanPadFlag(input, 1);
     }
 
     void optionsLoaded(int which)
@@ -1393,6 +1397,7 @@ namespace cpu {
             {
                 s8 sp = c.savedPort[i];
                 u8 st = c.savedType[i];
+                u8 sh = c.savedHumanFlag[i];
                 bool apply = c.portChanged[i];
                 if (!apply)
                 {
@@ -1401,18 +1406,20 @@ namespace cpu {
                     {
                         sp = s_origPort[i];
                         st = static_cast<u8>(curType);
+                        sh = humanPadFlag(input);
                         apply = true;
                     }
                 }
                 if (apply)
                 {
-                    applyControlledPort(i, sp, st, ctrlPort, input);
+                    applyControlledPort(i, sp, st, sh, ctrlPort, input);
                 }
             }
             else if (c.portChanged[i])
             {
                 s_savedPort[i] = c.savedPort[i];
                 s_savedType[i] = c.savedType[i];
+                s_savedHumanFlag[i] = c.savedHumanFlag[i];
                 s_portChanged[i] = true;
                 restorePort(i, false);
             }
