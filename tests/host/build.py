@@ -1,8 +1,8 @@
 """Builds the PC tests of the mod's logic and runs them (`make check-host`).
 
 usage: build.py [--dump PREFIX-OR-FILE] [--only TEXT] [--log] [--list]
-                [--no-run] [--verbose] [--asan] [--rtc]
-                [--fuzz-iters N] [--seed S]
+                [--no-run] [--verbose] [--asan] [--rtc] [--only-cpp]
+                [--force-rebuild] [--force-gen] [--fuzz-iters N] [--seed S]
 
 Selected sources of the mod (MOD_SOURCES below) are compiled as they are with
 the PC's own C++ compiler, against the stand-in headers in tests/host/include
@@ -19,7 +19,9 @@ status 0: the mod's own build does not depend on it.
 --dump, --only, --log and --list go to the test program. TM_HOST_DUMP in the
 environment does what --dump does.
 """
+import concurrent.futures
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -207,6 +209,37 @@ def write_if_changed(path, text):
         f.write(text)
 
 
+def _stat_sig(path):
+    try:
+        st = os.stat(path)
+        return [st.st_mtime_ns, st.st_size]
+    except OSError:
+        return None
+
+
+def _text_items_fingerprint():
+    entries = []
+    src_root = os.path.join(ROOT, "src")
+    for dirpath, _, filenames in os.walk(src_root):
+        for fn in filenames:
+            if fn.endswith((".c", ".cpp", ".h", ".hpp", ".inc")):
+                full = os.path.join(dirpath, fn)
+                sig = _stat_sig(full)
+                if sig is not None:
+                    entries.append([os.path.relpath(full, ROOT).replace("\\", "/"), sig[0], sig[1]])
+    for extra in (
+        os.path.join(HERE, "text_rules.py"),
+        os.path.join(HERE, "text_scan.py"),
+        os.path.join(HERE, "include", "font_advances.h"),
+    ):
+        sig = _stat_sig(extra)
+        if sig is not None:
+            entries.append([os.path.relpath(extra, ROOT).replace("\\", "/"), sig[0], sig[1]])
+    entries.sort()
+    h = hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return h
+
+
 def wrappers():
     """One small file per mod source: its module's define, then the source.
 
@@ -227,21 +260,91 @@ def wrappers():
         name = "src_" + rel[:-len(".cpp")].replace("/", "_") + ".cpp"
         wanted[name] = '#define %s 1\n#include "%s"\n' % (define, rel)
     # The texts the sources draw, for test_text_fit.cpp (host/text_items.h).
-    import text_rules
-    wanted["text_items.cpp"] = text_rules.table(os.path.join(ROOT, "src"))[0]
+    text_items_path = os.path.join(gen, "text_items.cpp")
+    text_cache_path = os.path.join(OUT, "text_items.cache.json")
+    fp = _text_items_fingerprint()
+    text_cached = False
+    if os.path.isfile(text_items_path) and os.path.isfile(text_cache_path):
+        try:
+            with open(text_cache_path, "r", encoding="utf-8") as f:
+                if json.load(f).get("fp") == fp:
+                    text_cached = True
+        except (OSError, ValueError):
+            pass
+    if text_cached:
+        wanted["text_items.cpp"] = None
+    else:
+        import text_rules
+        wanted["text_items.cpp"] = text_rules.table(os.path.join(ROOT, "src"))[0]
     for name in os.listdir(gen):
         if name not in wanted:
             os.remove(os.path.join(gen, name))
     for name, text in wanted.items():
-        write_if_changed(os.path.join(gen, name), text)
+        if text is not None:
+            write_if_changed(os.path.join(gen, name), text)
+    if not text_cached:
+        with open(text_cache_path, "w", encoding="utf-8") as f:
+            json.dump({"fp": fp}, f)
     return [os.path.join(gen, name) for name in sorted(wanted)]
 
 
-def build(cl, env, verbose, mode="normal"):
+def _obj_name_for(path):
+    return os.path.splitext(os.path.basename(path))[0] + ".obj"
+
+
+def _dep_json_for(deps_dir, src_path):
+    return os.path.join(deps_dir, os.path.basename(src_path) + ".json")
+
+
+def _tu_is_clean(src_path, obj_path, dep_entry, stat_cache):
+    if not os.path.isfile(obj_path) or dep_entry is None:
+        return False
+    deps = dep_entry.get("deps")
+    if not deps:
+        return False
+    for p, mtime_ns, size in deps:
+        sig = stat_cache.get(p)
+        if sig is None:
+            sig = _stat_sig(p)
+            stat_cache[p] = sig
+        if sig is None or sig[0] != mtime_ns or sig[1] != size:
+            return False
+    return True
+
+
+def _collect_dep_entry(src_path, dep_json_path):
+    if not os.path.isfile(dep_json_path):
+        return None
+    try:
+        with open(dep_json_path, "r", encoding="utf-8") as f:
+            data = json.load(f).get("Data", {})
+    except (OSError, ValueError):
+        return None
+    paths = [os.path.abspath(src_path)]
+    for inc in data.get("Includes", ()):
+        if inc:
+            paths.append(os.path.abspath(inc))
+    seen = set()
+    deps = []
+    for p in paths:
+        k = os.path.normcase(p)
+        if k in seen:
+            continue
+        seen.add(k)
+        sig = _stat_sig(p)
+        if sig is None:
+            return None
+        deps.append([p, sig[0], sig[1]])
+    return {"deps": deps}
+
+
+def build(cl, env, verbose, mode="normal", force_rebuild=False):
     out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
     obj = os.path.join(out_dir, "obj")
-    shutil.rmtree(obj, ignore_errors=True)
-    os.makedirs(obj)
+    deps_dir = os.path.join(out_dir, "deps")
+    deps_index_path = os.path.join(out_dir, "deps_index.json")
+    os.makedirs(obj, exist_ok=True)
+    os.makedirs(deps_dir, exist_ok=True)
     exe_name = "host_tests.exe" if mode == "normal" else "host_tests_%s.exe" % mode
     exe = os.path.join(out_dir, exe_name)
     files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
@@ -253,41 +356,228 @@ def build(cl, env, verbose, mode="normal"):
     elif mode == "rtc":
         extra_flags = ["/RTCsu", "/Zi"]
         extra_link = ["/DEBUG"]
-    command = [
-        cl, "/nologo", "/MP", "/Od", "/W3", "/EHsc", "/fp:precise", "/arch:SSE2",
+    compile_flags = [
+        "/nologo", "/c", "/MP", "/Od", "/W3", "/EHsc", "/fp:precise", "/arch:SSE2",
         "/wd4068",  # unknown pragma: the console compiler's (force_active)
         "/D_CRT_SECURE_NO_WARNINGS",
     ] + extra_flags + [
         "/FIhost_prefix.h",
         "/I" + os.path.join(HERE, "include"), "/I" + HERE, "/I" + os.path.join(ROOT, "src"),
         "/I" + os.path.join(ROOT, "build", "gen"),
-        "/Fo" + obj + os.sep, "/Fd" + os.path.join(out_dir, "host_tests.pdb"), "/Fe" + exe,
-    ] + files + ["/link", "/LARGEADDRESSAWARE", "/INCREMENTAL:NO"] + extra_link
-    if verbose:
-        print(" ".join(command))
+    ]
+    flags_sig = hashlib.sha256(json.dumps([cl, compile_flags, extra_link]).encode("utf-8")).hexdigest()
+
+    deps_index = {}
+    if not force_rebuild and os.path.isfile(deps_index_path):
+        try:
+            with open(deps_index_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if loaded.get("flags_sig") == flags_sig:
+                deps_index = loaded.get("tus", {})
+            else:
+                force_rebuild = True
+        except (OSError, ValueError):
+            force_rebuild = True
+    elif not os.path.isfile(deps_index_path):
+        force_rebuild = True
+
+    if force_rebuild:
+        shutil.rmtree(obj, ignore_errors=True)
+        shutil.rmtree(deps_dir, ignore_errors=True)
+        os.makedirs(obj, exist_ok=True)
+        os.makedirs(deps_dir, exist_ok=True)
+        deps_index = {}
+
+    wanted_objs = {_obj_name_for(f): f for f in files}
+    orphans_removed = False
+    for fn in os.listdir(obj):
+        if fn.endswith(".obj") and fn not in wanted_objs:
+            os.remove(os.path.join(obj, fn))
+            orphans_removed = True
+
+    stat_cache = {}
+    dirty = []
+    for f in files:
+        key = os.path.relpath(f, ROOT).replace("\\", "/")
+        obj_path = os.path.join(obj, _obj_name_for(f))
+        if force_rebuild or not _tu_is_clean(f, obj_path, deps_index.get(key), stat_cache):
+            dirty.append(f)
+
     # The linker's temporary files: a folder of ours, whatever the shell
     # this was started from has (or does not have) in TMP.
     env = dict(env)
     env["TMP"] = env["TEMP"] = os.path.join(out_dir, "tmp")
     os.makedirs(env["TMP"], exist_ok=True)
-    done = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
-    text = done.stdout + done.stderr
-    # cl names every file it compiles; only what it says about them matters.
-    names = {os.path.basename(f) for f in files}
-    lines = [l for l in text.splitlines() if l.strip() and l.strip() not in names and l.strip() != "Generating Code..."]
-    if done.returncode != 0 or verbose:
-        print("\n".join(lines))
-    elif lines:
-        print("\n".join(l for l in lines if "warning" in l))
-    if done.returncode != 0:
-        print("check-host: the PC build FAILED [%s] (%d files)" % (mode, len(files)))
-        return None
+
+    if dirty:
+        rsp_compile = os.path.join(out_dir, "compile.rsp")
+        with open(rsp_compile, "w", encoding="utf-8") as f:
+            for s in dirty:
+                f.write('"%s"\n' % s)
+        compile_cmd = [cl] + compile_flags + [
+            "/Fo" + obj + os.sep,
+            "/Fd" + os.path.join(out_dir, "host_tests.pdb"),
+            "/sourceDependencies", deps_dir + os.sep,
+            "@" + rsp_compile,
+        ]
+        if verbose:
+            print(" ".join(compile_cmd))
+        done = subprocess.run(compile_cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+        text = done.stdout + done.stderr
+        names = {os.path.basename(f) for f in dirty}
+        lines = [l for l in text.splitlines() if l.strip() and l.strip() not in names and l.strip() != "Generating Code..."]
+        if done.returncode != 0 or verbose:
+            print("\n".join(lines))
+        elif lines:
+            print("\n".join(l for l in lines if "warning" in l))
+        if done.returncode != 0:
+            print("check-host: the PC compile FAILED [%s] (%d/%d dirty files)" % (mode, len(dirty), len(files)))
+            return None
+        for f in dirty:
+            key = os.path.relpath(f, ROOT).replace("\\", "/")
+            entry = _collect_dep_entry(f, _dep_json_for(deps_dir, f))
+            if entry is not None:
+                deps_index[key] = entry
+            else:
+                deps_index.pop(key, None)
+        with open(deps_index_path, "w", encoding="utf-8") as f:
+            json.dump({"flags_sig": flags_sig, "tus": deps_index}, f)
+
+    need_link = bool(dirty) or orphans_removed or not os.path.isfile(exe)
+    if need_link:
+        link_exe = os.path.join(os.path.dirname(cl), "link.exe")
+        if not os.path.isfile(link_exe):
+            link_exe = shutil.which("link.exe", path=env.get("PATH", "")) or "link.exe"
+        rsp_link = os.path.join(out_dir, "link.rsp")
+        with open(rsp_link, "w", encoding="utf-8") as f:
+            for s in files:
+                f.write('"%s"\n' % os.path.join(obj, _obj_name_for(s)))
+        link_cmd = [
+            link_exe, "/nologo", "/LARGEADDRESSAWARE",
+            "/INCREMENTAL:NO" if mode != "normal" else "/INCREMENTAL",
+            "/OUT:" + exe,
+        ] + extra_link + ["@" + rsp_link]
+        if mode == "asan":
+            link_cmd.insert(2, "/wholearchive:clang_rt.asan_dynamic-i386.lib")
+            link_cmd.insert(3, "/wholearchive:clang_rt.asan_dynamic_runtime_thunk-i386.lib")
+        if verbose:
+            print(" ".join(link_cmd))
+        done = subprocess.run(link_cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+        # Fallback to cl-driven link if ASan runtime libs differ across VS versions.
+        if done.returncode != 0 and mode == "asan":
+            cl_link = [
+                cl, "/nologo", "/fsanitize=address", "/Zi", "/Fe" + exe,
+                "@" + rsp_link, "/link", "/LARGEADDRESSAWARE", "/INCREMENTAL:NO", "/DEBUG",
+            ]
+            done = subprocess.run(cl_link, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+        text = done.stdout + done.stderr
+        lines = [l for l in text.splitlines() if l.strip()]
+        if done.returncode != 0 or verbose:
+            print("\n".join(lines))
+        elif lines:
+            print("\n".join(l for l in lines if "warning" in l))
+        if done.returncode != 0:
+            print("check-host: the PC link FAILED [%s] (%d files)" % (mode, len(files)))
+            return None
     return exe
 
 
-def run_mode(cl, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed):
+def _newest_mtime(paths):
+    newest = 0
+    for p in paths:
+        sig = _stat_sig(p)
+        if sig is not None and sig[0] > newest:
+            newest = sig[0]
+    return newest
+
+
+def _run_generators(force_gen=False):
+    gen_specs = [
+        ("gen_psa_opcodes.py", ["scripts/gen_psa_opcodes.py"], ["build/gen/psa_opcodes_data.inc"]),
+        (
+            "gen_page_strings.py",
+            ["scripts/gen_page_strings.py", "scripts/gen_codec.py", "src/main/ui/menu.cpp"]
+            + [os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "src/main/ui/pages/*.cpp"))],
+            ["build/gen/page_strings_offs.h", "build/gen/page_strings_data.inc", "build/gen/page_specs_gen.h"],
+        ),
+        (
+            "gen_menu_descriptions.py",
+            ["scripts/gen_menu_descriptions.py", "scripts/gen_codec.py"],
+            ["build/gen/menu_descriptions_data.inc"],
+        ),
+        (
+            "gen_status_names.py",
+            ["scripts/gen_status_names.py", "src/main/game/fighters.cpp"],
+            ["build/gen/status_names_data.inc"],
+        ),
+        (
+            "gen_menu_strings.py",
+            ["scripts/gen_menu_strings.py", "scripts/gen_codec.py"],
+            ["build/gen/menu_strings_offs.h", "build/gen/menu_strings_data.inc"],
+        ),
+    ]
+    to_run = []
+    for gen_name, inputs, outputs in gen_specs:
+        gen_path = os.path.join(ROOT, "scripts", gen_name)
+        if not os.path.isfile(gen_path):
+            continue
+        if force_gen:
+            to_run.append(gen_path)
+            continue
+        out_fulls = [os.path.join(ROOT, o) for o in outputs]
+        if any(not os.path.isfile(o) for o in out_fulls):
+            to_run.append(gen_path)
+            continue
+        oldest_out = min(_stat_sig(o)[0] for o in out_fulls)
+        in_newest = _newest_mtime([os.path.join(ROOT, p) for p in inputs])
+        if in_newest > oldest_out:
+            to_run.append(gen_path)
+    if not to_run:
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(to_run)) as ex:
+        futs = [ex.submit(subprocess.run, [sys.executable, gp], cwd=ROOT, capture_output=True, text=True) for gp in to_run]
+        for fut in futs:
+            chk = fut.result()
+            if chk.stdout:
+                sys.stdout.write(chk.stdout)
+            if chk.stderr:
+                sys.stderr.write(chk.stderr)
+            if chk.returncode != 0:
+                return chk.returncode
+    return 0
+
+
+def _run_python_checks():
+    scripts = [
+        "test_pack_rel.py",
+        "test_perf_budget.py",
+        "test_ppc_stack_and_profile.py",
+        "test_tm_cli.py",
+        "check_guardrails.py",
+    ]
+    paths = [os.path.join(HERE, s) for s in scripts if os.path.isfile(os.path.join(HERE, s))]
+    if not paths:
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(paths)) as ex:
+        futs = [
+            (os.path.basename(p), ex.submit(subprocess.run, [sys.executable, p], cwd=ROOT, capture_output=True, text=True))
+            for p in paths
+        ]
+        rc = 0
+        for _name, fut in futs:
+            chk = fut.result()
+            if chk.stdout:
+                sys.stdout.write(chk.stdout)
+            if chk.stderr:
+                sys.stderr.write(chk.stderr)
+            if chk.returncode != 0 and rc == 0:
+                rc = chk.returncode
+        return rc
+
+
+def run_mode(cl, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False):
     start = time.time()
-    exe = build(cl, env, verbose, mode=mode)
+    exe = build(cl, env, verbose, mode=mode, force_rebuild=force_rebuild)
     if exe is None:
         return 1
     built = time.time()
@@ -324,6 +614,9 @@ def main(argv):
     verbose = False
     use_asan = False
     use_rtc = False
+    only_cpp = False
+    force_rebuild = False
+    force_gen = False
     fuzz_iters = None
     fuzz_seed = None
     i = 0
@@ -337,6 +630,12 @@ def main(argv):
             use_asan = True
         elif a == "--rtc":
             use_rtc = True
+        elif a == "--only-cpp":
+            only_cpp = True
+        elif a == "--force-rebuild":
+            force_rebuild = True
+        elif a == "--force-gen":
+            force_gen = True
         elif a == "--fuzz-iters" and i + 1 < len(argv):
             fuzz_iters = int(argv[i + 1])
             i += 1
@@ -352,38 +651,13 @@ def main(argv):
             print(__doc__)
             return 2
         i += 1
-    for gen_name in ("gen_psa_opcodes.py", "gen_page_strings.py", "gen_menu_descriptions.py", "gen_status_names.py",
-                     "gen_menu_strings.py"):
-        gen_path = os.path.join(ROOT, "scripts", gen_name)
-        if os.path.isfile(gen_path):
-            chk = subprocess.run([sys.executable, gen_path], cwd=ROOT)
-            if chk.returncode != 0:
-                return chk.returncode
-    pack_test = os.path.join(HERE, "test_pack_rel.py")
-    if os.path.isfile(pack_test):
-        chk = subprocess.run([sys.executable, pack_test], cwd=ROOT)
-        if chk.returncode != 0:
-            return chk.returncode
-    perf_test = os.path.join(HERE, "test_perf_budget.py")
-    if os.path.isfile(perf_test):
-        chk = subprocess.run([sys.executable, perf_test], cwd=ROOT)
-        if chk.returncode != 0:
-            return chk.returncode
-    ppc_test = os.path.join(HERE, "test_ppc_stack_and_profile.py")
-    if os.path.isfile(ppc_test):
-        chk = subprocess.run([sys.executable, ppc_test], cwd=ROOT)
-        if chk.returncode != 0:
-            return chk.returncode
-    cli_test = os.path.join(HERE, "test_tm_cli.py")
-    if os.path.isfile(cli_test):
-        chk = subprocess.run([sys.executable, cli_test], cwd=ROOT)
-        if chk.returncode != 0:
-            return chk.returncode
-    guardrails = os.path.join(HERE, "check_guardrails.py")
-    if os.path.isfile(guardrails):
-        chk = subprocess.run([sys.executable, guardrails], cwd=ROOT)
-        if chk.returncode != 0:
-            return chk.returncode
+    rc = _run_generators(force_gen=force_gen)
+    if rc != 0:
+        return rc
+    if not only_cpp:
+        rc = _run_python_checks()
+        if rc != 0:
+            return rc
     found = compiler_environment()
     if found is None:
         print(NO_COMPILER)
@@ -396,7 +670,7 @@ def main(argv):
     if not modes:
         modes.append("normal")
     for mode in modes:
-        rc = run_mode(found[0], found[1], verbose, mode, run, passed, fuzz_iters, fuzz_seed)
+        rc = run_mode(found[0], found[1], verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=force_rebuild)
         if rc != 0:
             return rc
     return 0
