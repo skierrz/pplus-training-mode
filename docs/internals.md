@@ -196,7 +196,7 @@ Restoring saved positions without a full savestate (`src/main/record/start_state
 
 ### Adding a Lab Menu Row or Page
 
-Menu limits (`src/main/ui/menu.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 112`, `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
+Menu limits (`src/main/ui/menu.h`, `src/main/ui/scratch_layout.h`, `src/main/storage/format.h`): `ui::kMaxPages = 48`, `ui::kMaxDepth = 6`, `ui::kScratchBytes = 128` (all page scratch offsets centralized and compile-time verified disjoint in `scratch_layout.h`), `storage::kMaxAreas = 31`. Each page lives in `src/main/ui/pages/` and is registered in `PageId` order inside `registry.cpp`.
 
 To add a stored option:
 

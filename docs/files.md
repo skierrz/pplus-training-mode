@@ -8,8 +8,8 @@ All multi-byte numbers are big-endian, matching the Wii's native layout. Brawl's
 
 | Offset | Size | Field |
 |--------|------|-------|
-| `0x00` | 4 | Magic: `TMSF` (settings), `TMBF` (bests), or `TMRF` (recording) |
-| `0x04` | 2 | Format version for that file kind (`1` for settings and recordings; `2` for bests) |
+| `0x00` | 4 | Magic: `TMSF` (settings), `TMBF` (bests), or `TMRF` (recording); persistent `.tms` savestates use a separate 128-byte `TMSV` header |
+| `0x04` | 2 | Format version for that file kind (`1` for settings; `1` or `2` RLE for recordings; `2` for bests) |
 | `0x06` | 2 | Header size (`32`) |
 | `0x08` | 4 | Logical file size before 32-byte write padding |
 | `0x0C` | 4 | Checksum: 32-bit FNV-1a over bytes `0x10` through `size - 1` |
@@ -26,13 +26,13 @@ After the 32-byte common header:
 
 | Offset | Size | Field |
 |--------|------|-------|
-| `0x20` | 2 | Area count (`18` for full saves; `1` to `4` for Boot Menu Quick Setup partial saves) |
+| `0x20` | 2 | Area count (`19` for full saves; `1` to `4` for Boot Menu Quick Setup partial saves) |
 | `0x22` | 2 | Settings layout version of the writer (`main::kSettingsVersion`, currently `2`) |
 | `0x24` | 4 | Zero |
 | `0x28` | 8 each | Area table (up to `storage::kMaxAreas = 31` entries): `id` (1), `generation` (1), `used` bytes (2), file `offset` (4) |
 | `...` | variable | Raw bytes of each stored area, each padded to a 4-byte boundary |
 
-The maximum settings file buffer size is `storage::kSettingsFileCap = 1024` bytes (`areas.cpp` verifies at compile time that all 18 areas with their reserved tails fit within 1024 bytes).
+The maximum settings file buffer size is `storage::kSettingsFileCap = 1024` bytes (`areas.cpp` verifies at compile time that all 19 areas with their reserved tails fit within 1024 bytes).
 
 ### Stored Feature Areas (Layout v2)
 
@@ -56,6 +56,7 @@ Each area represents one feature struct inside `main::Settings`, written without
 16. **Fighter Mechanics** (32 bytes, gen 1): Per-fighter charge, resource, float, and Waddle Toss overrides, Ice Climbers Nana Throw, and bit-packed Olimar Lab Kit settings (legacy single-color/maturity, Pull Pool, Whistle Lead, per-color maturity, D-Pad Mode, 4-slot starting lineup, and 4 D-Pad preset IDs).
 17. **OSD Presets** (13 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`) and Tech Sparkle particle style (`techSparkleStyle`).
 18. **Drill OSDs** (224 bytes, gen 1): Per-mode OSD override masks (`28` slots x `8` bytes: `addedMask` and `mutedMask`, covering drills `1..17` and scenarios `1..9` plus `2` spare slots) so tuning OSDs inside a dedicated drill or scenario never overwrites your Home Lab OSD toggles.
+19. **Input Viewer** (2 used bytes / 8 reserved, gen 1): `InputViewerSettings` (`mode`: Actions vs. Raw Pad; `labels`: button letters Off/On).
 
 ### Compatibility and Upgrades
 
@@ -101,7 +102,7 @@ Total v2 logical file size is `3,688` bytes inside a `4,096`-byte buffer cap (`b
 
 Exported recordings are named from the console's calendar clock (`-2`, `-3`, and so on if the name already exists). Each export is written once under a new name, so an interrupted write leaves only that damaged file.
 
-After the 32-byte common header (`TMRF`, format `1`), a 64-byte `RecordingInfo` block holds the metadata listed by the Recordings browser:
+After the 32-byte common header (`TMRF`, format `1` raw frames or format `2` optional RLE runs + 12-slot support via `hmnSlotsHi`/`cpuSlotsHi`), a 64-byte `RecordingInfo` block holds the metadata listed by the Recordings browser:
 
 | Offset | Size | Field |
 |--------|------|-------|
@@ -116,14 +117,21 @@ After the 32-byte common header (`TMRF`, format `1`), a 64-byte `RecordingInfo` 
 | `0x57` | 1 | `1` if character-select costume bytes below were captured |
 | `0x58` | 4 | Character-select `+5` and `+6` costume bytes for HMN and CPU |
 | `0x5C` | 1 | Stage hazards flag (Project+ `m_isHazardOff`: `0` hazards on, `1` hazards off; `0` in older files) |
-| `0x5D` | 3 | Zero |
+| `0x5D` | 2 | High slot bitmasks (`hmnSlotsHi`, `cpuSlotsHi`, bits 0-3 for slots 9-12 in v2; `0` in v1) |
+| `0x5F` | 1 | Zero |
 
 Following `RecordingInfo`:
 
 1. `RecordingHead` (8 bytes): `areaCount` (2), `slotCount` (2), and byte offset of the placements block (4).
 2. Three stored settings areas (`Recording`, `CPU Options`, and `CPU Tables`) using the same area table and payload layout as `settings-*.bin`.
 3. Two 32-byte `Placement` records (HMN, then CPU): `x`, `y`, `z`, facing (`lr`), `damage`, and `shield` as big-endian floats, followed by `haveShield` (1 byte) and 7 zero bytes.
-4. One block per exported slot: a 20-byte `SlotHead` (`side`, `index`, `start`, `end`, four stick float-table counts, `(L, R)` pair count, and approximate-frame count), the float tables and `(L, R)` pairs, and 8 bytes per recorded frame (button mask, four table indices, `(L, R)` pair index, and press state).
+4. One block per exported slot: a 20-byte `SlotHead` (`side` with bit 7 `kSlotSideRle` in v2, `index` `0..5` in v1 or `0..11` in v2, `start`, `end`, four stick float-table counts, `(L, R)` pair count, and approximate-frame count), the float tables and `(L, R)` pairs, and either 8 bytes per raw frame or (when `kSlotSideRle` is set in v2) a `u32 runCount` followed by 10-byte `RleFrameRun` records padded to 4 bytes.
+
+## Streaming Savestate Format (`.tms`, `TMSV` v1) & Share Codes
+
+- **`.tms` (`src/main/savestate/tms_format.h`):** 128-byte big-endian DMA-aligned `TMSV` v1 header with compatibility hashes (`layoutHash`, `archivesHash`, `sndArcsHash`, `codesetSig`, `setup[14]`), header IEEE CRC-32, and chunked payload CRC-32 (up to `16 MiB` safety cap).
+- **Share Codes (`src/main/storage/share_code.h`):** Composable Crockford Base32 (`XXXX-XXXX-...`) subset encoder over any non-empty mask of the 19 settings areas with optional zero-run RLE and CRC-16/CCITT-FALSE verification.
+- Both `.tmr` v1/v2, `.tms` v1, `settings-*.bin`, `bests-*.bin`, and Share Codes are supported offline by `tools/tm_cli.py` with full cross-parity host tests.
 
 ### Import Behavior and Validation
 

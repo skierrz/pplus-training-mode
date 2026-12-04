@@ -2,11 +2,11 @@
 
 Project+ Training Mode Mod (`P+TMM`) has three verification layers:
 
-1. **Release readiness gate (`make verify-release`):** builds all four configurations (`Normal`, `PERF=1`, `STAGE4C=0`, `TELEMETRY=0`) enforcing zero warnings and every memory budget (including `PERF=1` `main` headroom `>= 512 B`), scrubs the compiled `TELEMETRY=0` binary (`build/release/TrainingMode.rel`) for leaked test-only debug/probe strings, runs `make check-host`, and verifies all generated tables (`scripts/gen_*.py --check`).
-2. **Host tests (`make check-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively with Visual Studio's 32-bit C++ compiler (`cl`) and executes in under a second with no emulator.
+1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; scrubs all four compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`) and `build/release/TrainingMode.rel`; runs `make check-host`; and verifies all generated tables (`scripts/gen_*.py --check`).
+2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively with Visual Studio's 32-bit C++ compiler (`cl`) using an incremental `/sourceDependencies` object cache, executing in ~1.2 s with no emulator. `make fuzz-host` runs 6 deterministic shrinking stateful property fuzzers (`test_properties.cpp`) under both ASan and MSVC `/RTCsu`.
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
-All Dolphin tests run inside an isolated project-only Dolphin user directory so your normal Dolphin settings, saves, and SD cards are never touched. Never run two Dolphin test targets simultaneously against the same `DOLPHIN_USER` directory.
+All Dolphin tests run inside an isolated project-only Dolphin user directory protected by OS file locks (`scripts/emu.py`) so your normal Dolphin settings, saves, and SD cards are never touched. Global headless concurrency is bounded by `EMU_MAX_CONCURRENT` (default `3`), and sibling sandboxes can share CSS boot savestates safely via `EMU_CSS_CACHE_DIR`.
 
 ## Release Readiness Gate
 
@@ -16,7 +16,7 @@ Run this before cutting a release:
 make verify-release
 ```
 
-Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all four configurations, or `VERIFY_RELEASE_ARGS="--host-dump path/to/mem1.bin"` to include real-RAM host tests.
+Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all three configurations, or `VERIFY_RELEASE_ARGS="--host-dump path/to/mem1.bin"` to include real-RAM host tests.
 
 ## Host Tests (`make check-host`)
 
@@ -24,8 +24,8 @@ Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all four configurati
 
 1. All five generator freshness checks (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`).
 2. `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
-3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `< 1 KB` and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py` across `stub`/`main`/`menu`/`extra`, balanced `#pragma force_active` / `dont_inline` pairs, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
-4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` into `build/host/host_tests.exe` and runs every host test suite.
+3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `< 1 KB` and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py` across `stub`/`main`/`menu`/`extra`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
+4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` (with per-mode incremental object caching) into `build/host/host_tests.exe` and runs every host test suite, plus `test_ppc_stack_and_profile.py` and `test_tm_cli.py`.
 
 Key host coverage:
 
@@ -132,12 +132,12 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 
 | Command | Effect |
 |---------|--------|
-| `make test-wii-strict` | Strict Wii-compatibility checks: MMU enabled, Fastmem off, non-JIT CPU core, DSP LLE, and 4-player MEM2 heap checks (`WII_STRICT_ARGS`) |
+| `make test-wii-strict` | Strict Wii-compatibility checks: MMU enabled, Fastmem off, non-JIT CPU core (plus `--interpreter` pure PowerPC interpreter mode), DSP LLE, and 4-player MEM2 heap checks (`WII_STRICT_ARGS`) |
 | `make PERF=1 test-perf` | Emulated Wii per-frame CPU and render benchmarks across overlays, savestates, and recording (`PERF_ARGS`, requires `PERF=1`) |
 | `make test-torture` | 11-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..4` or `--case <name>`) |
 
 ## Harness Architecture Notes
 
-- **Fast in-place SD patching & launch guards (`scripts/emu.py`):** By default (`EMU_FAST_SD_PATCH=1`), `make install` and `scripts/emu.py` patch `TrainingMode.rel` directly inside `sd.raw` via `scripts/fatimage.py` (with full readback verification) instead of repacking the full 2 GiB FAT32 image, cutting installs to roughly 0.05 s; set `EMU_FAST_SD_PATCH=0` to force a full folder repack. Up to 6 CSS boot savestates are cached per sandbox (`CSS_CACHE_MAX_PER_SANDBOX = 6`) to avoid cold-booting P+ between suites. Pre-launch host guards check free RAM (`EMU_MIN_FREE_MB`, default `1500`) and sandbox disk headroom (`EMU_MIN_FREE_DISK_MB`, default `1000` or `6000` when copying an image).
+- **Fast in-place SD patching, OS locks & launch guards (`scripts/emu.py`):** By default (`EMU_FAST_SD_PATCH=1`), `make install` and `scripts/emu.py` patch `TrainingMode.rel` directly inside `sd.raw` via `scripts/fatimage.py` (with full readback verification) instead of repacking the full 2 GiB FAT32 image, cutting installs to roughly 0.05 s; set `EMU_FAST_SD_PATCH=0` to force a full folder repack. Cross-platform OS file locks protect `.sandbox.lock`, `.sd.lock`, `.css-cache.lock`, and the global Dolphin slot pool (`EMU_MAX_CONCURRENT`, default `3`), while writable card copies use PID-scoped filenames with live-PID orphan sweeps. Up to 6 CSS boot savestates are cached per sandbox (`CSS_CACHE_MAX_PER_SANDBOX = 6`), or up to 16 distinct builds across sandboxes via `EMU_CSS_CACHE_DIR`. Pre-launch host guards check free RAM (`EMU_MIN_FREE_MB`, default `1500`) and sandbox disk headroom (`EMU_MIN_FREE_DISK_MB`, default `1000` or `6000` when copying an image).
 - **Frame-exact scripted input (`scripts/plugin_input.py`):** Harness pad injection has roughly 1 frame of latency. Timing-sensitive tests write frame-exact scripts directly into the match module's script control block (`src/main/cpu/script_source.*`) so an input scheduled for frame `N` executes on exact game frame `N`.
 - **Batched reads (`scripts/harness.py`):** Dolphin's automation harness processes pipelined requests in order on a paused frame. `Emu.watch()`, `Emu.step()`, `Emu.trace()`, and `Emu.advance_until()` batch memory reads alongside `frame_advance` to keep frame-by-frame tests fast and deterministic.
