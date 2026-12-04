@@ -226,14 +226,10 @@ def make_stage3d_base(t):
 def sc_start_on_input(t):
     e = t.e
     t.load_base()
-
-    for _ in range(30):
-        b = read_rec_block(e, t.rec.addr)
-        if b["flags"] & R.FLAG_STORAGE:
-            break
-        TC.step(e, 1)
+    # Recording storage allocates lazily in FighterTechqniq on Save Positions.
     b = t.wait_rec_req("save")
-    t.check((b["flags"] & R.FLAG_SAVED) != 0, "soi-save-positions", f"flags={b['flags']:#x}")
+    t.check((b["flags"] & R.FLAG_SAVED) != 0 and (b["flags"] & R.FLAG_STORAGE) != 0,
+            "soi-save-positions", f"flags={b['flags']:#x}")
 
     t.set_u8(S_REC_START_ON_INPUT, 1)
     t.rec.set(hmnMode=R.HMN_MODE["Record"], hmnSlot=1, cpuMode=R.CPU_MODE["Off"], cpuSlot=1)
@@ -268,12 +264,20 @@ def sc_start_on_input(t):
     t.set_u8(S_REC_START_ON_INPUT, 0)
     t.rec.set(hmnMode=R.HMN_MODE["Playback"], hmnSlot=1)
     t.rec.request("hmn-mode")
-    t.wait_restore(prev_res)
+    b_res = t.wait_restore(prev_res)
     play_trace = []
-    for _ in range(rec_len):
-        TC.step(e, 1)
+    # wait_restore() returns on the frame the restore ran; if step t=1 already
+    # executed on that frame, capture it before advancing so play_trace aligns
+    # 1:1 with rec_trace[t=1..rec_len].
+    if b_res["t"] > 0:
         st = t.g.fighter(m_en)
         play_trace.append((round(st["x"], 2), st["status"]))
+    while len(play_trace) < rec_len:
+        TC.step(e, 1)
+        b_play = read_rec_block(e, t.rec.addr)
+        if b_play["t"] > 0:
+            st = t.g.fighter(m_en)
+            play_trace.append((round(st["x"], 2), st["status"]))
     exact = (len(play_trace) == len(rec_trace) and play_trace == rec_trace)
     moved = play_trace[-1][0] > play_trace[0][0] + 5.0
     attacked = any(s in (CPU.STATUS["Attack"], CPU.STATUS["Attack_Dash"]) for _, s in play_trace)
@@ -307,18 +311,20 @@ def sc_start_on_input(t):
     TC.clear_pad(e)
     TC.step(e, 10)
     b = read_rec_block(e, t.rec.addr)
-    t.check((b["flags"] & FLAG_REC_ARMED) != 0 and b["t"] >= 9 and b["end"][0][1] == 0,
+    t_pre_input = b["t"]
+    t.check((b["flags"] & FLAG_REC_ARMED) != 0 and t_pre_input >= 9 and b["end"][0][1] == 0,
             "soi-coplay-advances-clock",
-            f"flags={b['flags']:#x} t={b['t']} hmnSlot2 end={b['end'][0][1]}")
+            f"flags={b['flags']:#x} t={t_pre_input} hmnSlot2 end={b['end'][0][1]}")
 
     TC.send_pad(e, buttons=["A"])
     TC.step(e, 2)
     TC.clear_pad(e)
     TC.step(e, 5)
     b = read_rec_block(e, t.rec.addr)
-    t.check((b["flags"] & FLAG_REC_ARMED) == 0 and 9 <= b["start"][0][1] <= 12 and b["end"][0][1] > b["start"][0][1],
+    t.check((b["flags"] & FLAG_REC_ARMED) == 0 and t_pre_input <= b["start"][0][1] <= t_pre_input + 2
+            and b["end"][0][1] > b["start"][0][1],
             "soi-coplay-records-at-start",
-            f"flags={b['flags']:#x} start={b['start'][0][1]} end={b['end'][0][1]}")
+            f"flags={b['flags']:#x} pre={t_pre_input} start={b['start'][0][1]} end={b['end'][0][1]}")
 
     t.wait_rec_req("delete")
     t.set_u8(S_REC_START_ON_INPUT, 0)
