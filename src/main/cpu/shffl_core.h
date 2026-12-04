@@ -131,8 +131,8 @@ namespace cpu {
     // (`shortHop == true`) or FFL (`shortHop == false`) aerial under
     // `timingSetting`. Returns the number of steps written including the
     // terminator (0 if `out == NULL` or `cap < 2`).
-    inline int buildShfflScript(Step* out, int cap, const Step& aerial, bool shortHop, u8 timingSetting, u32 roll,
-                                u8* resolvedTimingOut = NULL)
+    static inline int buildShfflScript(Step* out, int cap, const Step& aerial, bool shortHop, u8 timingSetting,
+                                       u32 roll, u8* resolvedTimingOut = NULL)
     {
         u8 timing = resolveShfflTiming(timingSetting, roll);
         if (resolvedTimingOut != NULL)

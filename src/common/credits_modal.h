@@ -118,7 +118,7 @@ namespace common {
         u8 exitTick;
     };
 
-    inline const CreditsEntry* creditsEntries()
+    static inline const CreditsEntry* creditsEntries()
     {
         static const CreditsEntry kEntries[kCreditsEntryCount] = {
             {TM_CREDITS_N0, TM_CREDITS_R0A, TM_CREDITS_R0B},

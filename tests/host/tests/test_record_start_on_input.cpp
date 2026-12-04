@@ -385,10 +385,10 @@ TEST(record_slots, alter_inputs_frame_min_clamps_above_255)
 {
     host::fakes::reset();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.alterRow = extra::alterRow;
     hooks.alterEdited = extra::alterEdited;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
 
     REQUIRE(record::storageAllocate());
     main::settings().recording.manageSide = 0;

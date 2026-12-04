@@ -356,7 +356,7 @@ namespace extra {
 
     // Verified pixel bounding rects (x0, y0, x1, y1) and 90 deg CW rotations
     // for all 27 UiIconId emblems in resident info_training.pac BRRES sheets.
-    inline const UiIconRect* uiIconRect(u8 iconId)
+    static inline const UiIconRect* uiIconRect(u8 iconId)
     {
         static const UiIconRect kRects[ui::kIconCount] = {
             // Sheet 0: InfPauseButton00 (120x132)

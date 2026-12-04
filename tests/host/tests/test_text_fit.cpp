@@ -577,7 +577,7 @@ TEST(text_fit, lab_menu_pages)
     begin();
     bootLab();
     static main::ExtraHooks descHooks;
-    memset(&descHooks, 0, sizeof(descHooks));
+    main::initExtraHooks(descHooks);
     descHooks.alterRow = textFitYes;
     descHooks.characterRng = textFitYesCall;
     descHooks.stageOptions = textFitYesCall;

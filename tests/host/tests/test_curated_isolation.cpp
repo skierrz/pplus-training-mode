@@ -204,10 +204,10 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     bootStorage();
 
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.scenarioSavedView = combinedSavedViewHook;
     s_layeredScenario = NULL;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
     extra::curatedIsolationAttach();
     CHECK(!extra::curatedIsolationIsActive());
 
@@ -285,9 +285,9 @@ TEST(curated_isolation, detach_order_and_scenario_layering_flush_clean_home_lab)
     s_layeredScenario = &sc;
 
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.scenarioSavedView = combinedSavedViewHook;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
     extra::curatedIsolationAttach();
 
     main::Settings& live = main::settings();

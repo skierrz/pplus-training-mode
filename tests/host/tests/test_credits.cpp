@@ -253,9 +253,9 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     // 1. Lab Menu: Credits appears as synthetic utility row 10 when extraCredits is hooked.
     common::creditsModalReset(s_mockCredits);
     main::ExtraHooks hooks;
-    std::memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.creditsHook = mockCreditsHook;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
 
     main::Settings& set = main::settings();
     std::memset(&set, 0, sizeof(set));

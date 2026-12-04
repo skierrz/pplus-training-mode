@@ -8,6 +8,9 @@
      exceeds its real-Wii main-thread stack ceiling.
   3. #pragma force_active balance across src/ and zero external R_PPC_REL24
      relocations in built extra REL (when present).
+  4. kVsReadOnlyHooks safety: every training-only mutating hook must stay NULL.
+  5. Zero STB_WEAK @LOCAL@ header constant/table symbols in built ELFs.
+  6. Zero Starlet MEM2 ceiling (0x93800000) regressions in src/.
 """
 import ast
 import json
@@ -326,17 +329,156 @@ def check_fighter_table_parity(errors):
                 errors.append(f"fighter-parity: unknown ftKind constant {name} in character_rng.cpp")
 
 
+def check_vs_readonly_hooks(errors):
+    """Verify kVsReadOnlyHooks in src/extra/module.cpp keeps every mutating
+    training-only ExtraHooks slot strictly NULL."""
+    extra_h = read_text("src/main/extra.h")
+    mod_cpp = read_text("src/extra/module.cpp")
+    m_st = re.search(r"struct\s+ExtraHooks\s*\{(.*?)\};", extra_h, re.S)
+    if not m_st:
+        errors.append("vs-readonly-hooks: could not parse struct ExtraHooks in src/main/extra.h")
+        return
+    # Extract ordered field names from struct ExtraHooks (function pointers + ABI fields).
+    fields = []
+    for raw in m_st.group(1).splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if not line or not line.endswith(";"):
+            continue
+        m_fn = re.search(r"\(\*\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)", line)
+        if m_fn:
+            fields.append(m_fn.group(1))
+            continue
+        m_var = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*;$", line)
+        if m_var:
+            fields.append(m_var.group(1))
+
+    m_ro = re.search(r"kVsReadOnlyHooks\s*=\s*\{(.*?)\};", mod_cpp, re.S)
+    if not m_ro:
+        errors.append("vs-readonly-hooks: could not find kVsReadOnlyHooks in src/extra/module.cpp")
+        return
+    # Strip comments and split initializer tokens.
+    ro_body = "\n".join(line.split("//", 1)[0] for line in m_ro.group(1).splitlines())
+    vals = [tok.strip() for tok in ro_body.split(",") if tok.strip()]
+    if len(vals) != len(fields):
+        errors.append(
+            f"vs-readonly-hooks: kVsReadOnlyHooks has {len(vals)} initializers, "
+            f"expected {len(fields)} matching struct ExtraHooks"
+        )
+        return
+    by_field = dict(zip(fields, vals))
+    must_be_null = (
+        "alterRow", "alterEdited", "characterRng", "stageOptions",
+        "pplusRecovery", "pplusRecoveryReset", "comboDraw",
+        "adaptiveBias", "adaptiveReset", "scenarioCall", "scenarioCpuStep",
+        "scenarioSavedView", "fighterSwapRow", "fighterSwapChanged",
+        "fighterSwapApply", "fighterSwapBusy", "reversalPick",
+        "timingMeterDraw", "drillHook", "olimarAction", "codeMenuSync",
+        "overlaysApply", "overlaysFixCamera", "overlayShowsCollision",
+        "recordingFile", "perCharBestsOp",
+    )
+    for name in must_be_null:
+        if name not in by_field:
+            errors.append(f"vs-readonly-hooks: missing expected field '{name}' in struct ExtraHooks")
+        elif by_field[name] != "NULL":
+            errors.append(
+                f"vs-readonly-hooks: kVsReadOnlyHooks.{name} is '{by_field[name]}' (must be NULL in VS/sqReplay)"
+            )
+
+
+def check_elf_weak_locals(errors):
+    """Fail if any built ELF contains STB_WEAK @LOCAL@ symbols (from function-local
+    statics or floats inside non-static inline header functions)."""
+    specs = (
+        ("stub", "build/stub/TrainingModeStub.elf"),
+        ("main", "build/main/TrainingModeMain.elf"),
+        ("menu", "build/menu/TrainingModeMenu.elf"),
+        ("extra", "build/extra/TrainingModeExtra.elf"),
+    )
+    for mod, rel_elf in specs:
+        path = os.path.join(ROOT, rel_elf)
+        if not os.path.isfile(path):
+            continue
+        with open(path, "rb") as f:
+            data = f.read()
+        e_shoff = struct.unpack_from(">I", data, 32)[0]
+        e_shentsize, e_shnum, _e_shstrndx = struct.unpack_from(">HHH", data, 46)
+        secs = [struct.unpack_from(">10I", data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+        leaks = []
+        for s in secs:
+            if s[1] != 2:  # SHT_SYMTAB
+                continue
+            strtab = secs[s[6]]
+            st = data[strtab[4]:strtab[4] + strtab[5]]
+            off, sz, entsz = s[4], s[5], s[9]
+            for pos in range(off, off + sz, entsz):
+                nm_i, _val, _ssz, info, _oth, shndx = struct.unpack_from(">3I2BH", data, pos)
+                bind = info >> 4
+                if bind != 2 or shndx == 0:
+                    continue
+                end = st.index(b"\x00", nm_i)
+                nm = st[nm_i:end].decode("ascii", "replace")
+                if "@LOCAL@" in nm:
+                    leaks.append(nm)
+        if leaks:
+            sample = ", ".join(leaks[:3])
+            more = f" (+{len(leaks) - 3} more)" if len(leaks) > 3 else ""
+            errors.append(f"weak-local: {mod} ELF has {len(leaks)} STB_WEAK @LOCAL@ symbol(s): {sample}{more}")
+
+
+def check_mem2_ceiling_regressions(errors):
+    """Fail if any file under src/ uses Starlet MEM2 ceiling 0x93800000 instead
+    of Broadway MEM2 ceiling 0x93600000."""
+    src_root = os.path.join(ROOT, "src")
+    for dirpath, _, filenames in os.walk(src_root):
+        for fn in filenames:
+            if not fn.endswith((".h", ".hpp", ".cpp")):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT).replace("\\", "/")
+            with open(full, encoding="utf-8", errors="ignore") as f:
+                for lineno, line in enumerate(f, 1):
+                    code = line.split("//", 1)[0]
+                    if re.search(r"\b0x93800000[uUlL]*\b", code, re.I):
+                        errors.append(
+                            f"mem2-ceiling: {rel}:{lineno} references Starlet MEM2 ceiling 0x93800000 (use game::kMem2End = 0x93600000)"
+                        )
+
+
+GUARDRAIL_HINTS = {
+    "abi-sync": "Update matching offsets/counts in scripts/storage_tests.py, scripts/test_common.py, or scripts/record_tests.py to match C++ headers.",
+    "stack-ceiling": "Move large locals off the stack or mark cold helpers #pragma dont_inline on (see scripts/analyze_ppc_stack.py).",
+    "ppc-stack": "Run `py -3.10 scripts/analyze_ppc_stack.py --top 15` to inspect the offending call chain and reduce stack usage.",
+    "pragma-balance": "Pair every #pragma force_active on / #pragma dont_inline on with a matching reset in the same file.",
+    "rel24": "Rebuild with `make` so tools/rel_farcall.py rewrites external calls in extra into 16 B far-call trampolines.",
+    "fighter-parity": "Sync the #ifdef __MWERKS__ shadow table with its host counterpart in fighter_swap / tech_tracker / character_rng.",
+    "vs-readonly-hooks": "Keep mutating training-only slots NULL in kVsReadOnlyHooks (src/extra/module.cpp) so VS and sqReplay stay read-only.",
+    "weak-local": "Mark header helper functions `static inline` or hoist static/float constants inside member functions to namespace-scope `static const`.",
+    "mem2-ceiling": "Broadway MEM2 ends at 0x93600000 (0x93600000..0x93FFFFFF is Starlet IOP); use game::isRam / game::isRamSpan.",
+}
+
+
 def main():
     errors = []
     check_abi_sync(errors)
     elfs = check_elf_stacks(errors)
     check_pragmas_and_rel24(errors)
     check_fighter_table_parity(errors)
+    check_vs_readonly_hooks(errors)
+    check_elf_weak_locals(errors)
+    check_mem2_ceiling_regressions(errors)
     if errors:
+        shown_hints = set()
         for e in errors:
             print(f"guardrails: FAIL: {e}")
+            cat = e.split(":", 1)[0]
+            if cat in GUARDRAIL_HINTS and cat not in shown_hints:
+                shown_hints.add(cat)
+                print(f"  hint ({cat}): {GUARDRAIL_HINTS[cat]}")
         return 1
-    print(f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, 0 ext REL24, fighter parity ok)")
+    print(
+        f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, "
+        "0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok)"
+    )
     return 0
 
 

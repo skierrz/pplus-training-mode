@@ -147,7 +147,7 @@ namespace extra {
     // Maps gmCharacterKind to the ftKind checked by cpu::fitsKind() for
     // character-specific DJC/Float counter actions (src/main/cpu/actions.cpp:281).
     // Returns 0 (Mario: neither DJC nor Float) for all other fighters.
-    inline int fighterSwapCounterFtKind(u8 gmKind)
+    static inline int fighterSwapCounterFtKind(u8 gmKind)
     {
         static const u8 kMap[][2] = {
             {0x0B, 0x0A}, {0x0D, 0x0C}, {0x16, 0x14}, {0x1B, 0x1A}, {0x33, 0x26}

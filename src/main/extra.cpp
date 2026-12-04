@@ -24,6 +24,7 @@
 
 namespace tm {
 namespace main {
+    TM_STATIC_ASSERT(sizeof(ExtraHooks) <= 0xFFFFu, tm_extra_hooks_size_fits_u16);
     static const ExtraHooks* s_hooks = NULL;
 
     // Exclude the extra module's gfMemoryPool payload [block, block + payloadLen)
@@ -65,11 +66,25 @@ namespace main {
     // Only the extra module calls this: kept from the linker's stripping,
     // as anything else only the extra module uses must be.
 #pragma force_active on
-    void setExtraHooks(const ExtraHooks* hooks)
+    bool setExtraHooks(const ExtraHooks* hooks)
     {
+        if (hooks != NULL
+            && (hooks->abiMagic != kExtraHooksMagic
+                || hooks->abiVersion != kExtraHooksVersion
+                || hooks->abiSize != static_cast<u16>(sizeof(ExtraHooks))))
+        {
+            s_hooks = NULL;
+            syncExtraSavestateExclusion(false);
+            TM_LOG("main: extra hooks ABI mismatch (magic=%08x ver=%u size=%u, want %08x/%u/%u)\n",
+                   hooks->abiMagic, static_cast<u32>(hooks->abiVersion), static_cast<u32>(hooks->abiSize),
+                   static_cast<u32>(kExtraHooksMagic), static_cast<u32>(kExtraHooksVersion),
+                   static_cast<u32>(sizeof(ExtraHooks)));
+            return false;
+        }
         s_hooks = hooks;
         syncExtraSavestateExclusion(hooks != NULL);
         TM_LOG("main: extra module %s\n", hooks != NULL ? "registered" : "gone");
+        return true;
     }
 #pragma force_active reset
 

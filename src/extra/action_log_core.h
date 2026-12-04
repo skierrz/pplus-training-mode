@@ -488,8 +488,8 @@ namespace extra {
     }
 
     // Produces a crisp <= 7-char label for CRT readability from status + subaction name.
-    inline void actionLogShortLabel(int status, const char* statusName, const char* motionName,
-                                    char out[kActionLogLabelSize])
+    static inline void actionLogShortLabel(int status, const char* statusName, const char* motionName,
+                                           char out[kActionLogLabelSize])
     {
         if (status == game::kStatusAttackAirFirst)
         {

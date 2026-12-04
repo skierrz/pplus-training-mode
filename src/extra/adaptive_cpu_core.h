@@ -119,7 +119,7 @@ namespace extra {
         return kRpsNull;
     }
 
-    inline float movDiffMultiplier(int source, int comparison)
+    static inline float movDiffMultiplier(int source, int comparison)
     {
         if (static_cast<u32>(source) >= kMovCount || static_cast<u32>(comparison) >= kMovCount)
         {
@@ -149,6 +149,31 @@ namespace extra {
         if ((kHalf[source] & bit) != 0) return 0.5f;
         return 0.0f;
     }
+
+    static const u8 kMovCategoryWeights[kMovCount] = {
+        20,  // kMovNone
+        40,  // kMovIdle
+        0,   // kMovMissedTech
+        60,  // kMovRun
+        120, // kMovDash
+        100, // kMovHitstun
+        100, // kMovCrouch
+        120, // kMovJump
+        130, // kMovDjump
+        100, // kMovFall
+        160, // kMovShield
+        80,  // kMovAirdodge
+        115, // kMovRoll
+        110, // kMovTech
+        150, // kMovAttack
+        190  // kMovGrab
+    };
+    static const float kMovInvTotalFeatureWeight = 1.0f / 25.0f;
+    static const float kMovInvLookBack = 1.0f / static_cast<float>(kMovLookBack);
+    static const u8 kMovFeatLim[6] = {60, 35, 75, 125, 125, 250};
+    static const float kMovFeatCoeff[6] = {
+        2.0f / 60.0f, 3.0f / 35.0f, 6.0f / 75.0f, 4.0f / 125.0f, 4.0f / 125.0f, 4.0f / 250.0f
+    };
 
     // 128-entry static circular history computing similarity-weighted Markov
     // action likelihoods (`approxChance`, `approxCommit`) with zero heap usage.
@@ -334,25 +359,7 @@ namespace extra {
     private:
         static u8 categoryWeight(int mov)
         {
-            static const u8 kWeights[kMovCount] = {
-                20,  // kMovNone
-                40,  // kMovIdle
-                0,   // kMovMissedTech
-                60,  // kMovRun
-                120, // kMovDash
-                100, // kMovHitstun
-                100, // kMovCrouch
-                120, // kMovJump
-                130, // kMovDjump
-                100, // kMovFall
-                160, // kMovShield
-                80,  // kMovAirdodge
-                115, // kMovRoll
-                110, // kMovTech
-                150, // kMovAttack
-                190  // kMovGrab
-            };
-            return (mov >= 0 && mov < kMovCount) ? kWeights[mov] : 20;
+            return (mov >= 0 && mov < kMovCount) ? kMovCategoryWeights[mov] : 20;
         }
 
         void invalidateCaches()
@@ -399,14 +406,8 @@ namespace extra {
 
             float score = 0.0f;
             float totalScore = 0.0f;
-            static const float kInvTotalFeatureWeight = 1.0f / 25.0f;
-            static const float kInvLookBack = 1.0f / static_cast<float>(kMovLookBack);
             const u8* const featArr[6] = {
                 duration_, yDistFloor_, xDist_, attackChance_, shieldChance_, xPos_
-            };
-            static const u8 kFeatLim[6] = {60, 35, 75, 125, 125, 250};
-            static const float kFeatCoeff[6] = {
-                2.0f / 60.0f, 3.0f / 35.0f, 6.0f / 75.0f, 4.0f / 125.0f, 4.0f / 125.0f, 4.0f / 250.0f
             };
 
             for (int i = 0; i < offsetCount; i++)
@@ -436,9 +437,9 @@ namespace extra {
                         for (int f = 0; f < 6; f++)
                         {
                             int d = math::absi(featArr[f][startTracker] - featArr[f][offsetTracker]);
-                            sim += i2fScale(static_cast<int>(kFeatLim[f]) - d, kFeatCoeff[f]);
+                            sim += i2fScale(static_cast<int>(kMovFeatLim[f]) - d, kMovFeatCoeff[f]);
                         }
-                        float weighted = toAdd * (sim * kInvTotalFeatureWeight);
+                        float weighted = toAdd * (sim * kMovInvTotalFeatureWeight);
                         if (weighted > 0.0f)
                         {
                             score += weighted * diffMult;
@@ -446,7 +447,7 @@ namespace extra {
                     }
 
                     looked++;
-                    scoreMult = i2fScale(kMovLookBack - looked, kInvLookBack);
+                    scoreMult = i2fScale(kMovLookBack - looked, kMovInvLookBack);
                     startTracker--;
                     offsetTracker--;
                 }
@@ -647,7 +648,7 @@ namespace extra {
 
     // Maps an AdaptiveBiasAction to a cpu/actions.cpp index for kListGround (0)
     // or kListShield (2); returns -1 if not applicable.
-    inline int adaptiveBiasToActionIndex(u8 biasAction, int list)
+    static inline int adaptiveBiasToActionIndex(u8 biasAction, int list)
     {
         static const s8 kGroundIdx[6] = {
             -1, cpu::kGroundShield, cpu::kGroundSpotdodge, cpu::kGroundGrab, cpu::kGroundJab, cpu::kGroundShortHop
@@ -718,13 +719,13 @@ namespace extra {
         u32 rpsCount;     // total RPS samples seen
     };
 
-    inline const char* adaptiveRpsLabel(u8 rps)
+    static inline const char* adaptiveRpsLabel(u8 rps)
     {
         static const char kLabels[4][9] = {"Balanced", "Attack", "Grab", "Defend"};
         return rps < 4u ? kLabels[rps] : kLabels[0];
     }
 
-    inline const char* adaptiveBiasLabel(u8 bias)
+    static inline const char* adaptiveBiasLabel(u8 bias)
     {
         static const char kLabels[6][10] = {"None", "Shield", "Spotdodge", "Grab", "Jab", "Short Hop"};
         return bias < 6u ? kLabels[bias] : kLabels[0];
