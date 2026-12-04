@@ -241,44 +241,91 @@ class Run:
         nav.resume_training(e)
         return spawned
 
+    def find_smash_ball(self):
+        """Returns (x, y) of an active Smash Ball (Item_SmashBall = 0x37) from
+        g_itManager (0x80B8B7F4) m_itemArrayList[1..3], or None if none is live."""
+        e = self.emu
+        mgr = e.ptr(0x80B8B7F4)
+        if mgr is None:
+            return None
+        # itManager+0x6D8 holds 3 consecutive soArrayList<BaseItem*, 64> (0x308 B each):
+        # +0x08..+0x308 = 64 soArrayListUnit<BaseItem*, s8> (12 B each: +0 inUse, +4 BaseItem*).
+        lists_raw = e.read(mgr + 0x6D8, 3 * 0x308)
+        for li in range(3):
+            base = li * 0x308 + 8
+            for u in range(64):
+                off = base + u * 12
+                if lists_raw[off] == 0:
+                    continue
+                item_p = struct.unpack_from(">I", lists_raw, off + 4)[0]
+                if not e.is_ram(item_p):
+                    continue
+                if e.u32(item_p + 0x8C0) != 0x37:
+                    continue
+                ma = e.ptr(item_p + 0x60)
+                if ma is None:
+                    continue
+                me = e.ptr(ma + 0xD8)
+                if me is None:
+                    continue
+                pm = e.ptr(me + 0x0C)
+                if pm is None:
+                    continue
+                bx, by = struct.unpack(">ff", e.read(pm + 0x0C, 8))
+                return bx, by
+        return None
+
     def chase_final(self, frames=1800):
-        """Kirby jumps and attacks up and forward, staying near stage center
-        and pressing B once actionable (firing/cancelling charge-shot copy
-        abilities if Neutral-B holds); returns the frame Kirby's status was
-        Final (0x116), or None."""
+        """Deterministically steers Kirby toward the live Smash Ball read from
+        g_itManager (falling back to center sweep if temporarily invisible),
+        attacks it until broken, then presses B to trigger Final Smash (0x116)."""
         e = self.emu
         g = self.game
-        for i in range(frames // 55):
+        t0 = e.polls()
+        step_i = 0
+        while e.polls() - t0 < frames:
+            step_i += 1
             g.mods = {}
             kf = g.fighter(g.entry(0))
-            if kf["status"] == 0x116:
-                return nav.game_frame(e)
-            if kf["x"] > 35.0:
-                stick = (28, 128)
-            elif kf["x"] < -35.0:
-                stick = (228, 128)
-            else:
-                stick = (228, 128) if (i // 3) % 2 == 0 else (28, 128)
-            e.press(0, ["X"], frames=3, after=2, stick=stick)
-            if i % 2 == 1 or kf["y"] < 10.0:
-                e.press(0, ["X"], frames=3, after=2, stick=stick)
-            e.press(0, ["A"], frames=3, after=30, stick=(128, 228))
-            e.press(0, ["B"], frames=4, after=6)
-            g.mods = {}
-            st = g.fighter(g.entry(0))["status"]
+            st = kf["status"]
             if st == 0x116:
                 return nav.game_frame(e)
             if st >= 0x110:
                 # Fire/exit held copy specials (e.g. Samus Charge Shot) so Kirby
                 # never stalls in SpecialNHold instead of attacking the Smash Ball.
+                e.press(0, ["B"], frames=4, after=8)
+                continue
+            ball = self.find_smash_ball()
+            if ball is None:
+                # Either Smash Ball just broke (Kirby has Final Smash aura) or
+                # hasn't finished spawning: settle/press B to fire Cook Kirby.
+                e.press(0, ["B"], frames=4, after=12)
+                continue
+            bx, by = ball
+            dx = bx - kf["x"]
+            dy = by - kf["y"]
+            sx = 228 if dx > 3.0 else (28 if dx < -3.0 else 128)
+            dist = (dx * dx + dy * dy) ** 0.5
+            if dist < 24.0:
+                # In strike range: jump if ball is above, then aim aerial/tilt at it.
+                if dy > 4.0:
+                    e.press(0, ["X"], frames=2, after=2, stick=(sx, 128))
+                    e.press(0, ["A"], frames=3, after=14, stick=(128, 228))
+                elif dy < -8.0 and kf["air"]:
+                    e.press(0, ["A"], frames=3, after=14, stick=(128, 28))
+                else:
+                    atk_x = 228 if dx >= 0 else 28
+                    e.press(0, ["A"], frames=3, after=14, stick=(atk_x, 128))
+            else:
+                # Close distance directly toward (bx, by) using Kirby's multi-jumps.
+                if dy > 6.0 or (kf["air"] and dy > -2.0):
+                    e.press(0, ["X"], frames=3, after=4, stick=(sx, 128))
+                else:
+                    e.hold(0, stick=(sx, 128))
+                    e.advance(6)
+                    e.neutral(0)
+            if step_i % 6 == 0:
                 e.press(0, ["B"], frames=4, after=6)
-                g.mods = {}
-                if g.fighter(g.entry(0))["status"] == 0x116:
-                    return nav.game_frame(e)
-            e.advance(8)
-            g.mods = {}
-            if g.fighter(g.entry(0))["status"] == 0x116:
-                return nav.game_frame(e)
         return None
 
 

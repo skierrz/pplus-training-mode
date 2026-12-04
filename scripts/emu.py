@@ -2147,6 +2147,7 @@ TEST_SUITES = {
     "test-wii-strict": ("wii_strict_tests", "cmd_test_wii_strict", ()),
     "test-torture": ("torture_tests", "cmd_test_torture", ()),
     "test-roster-sweep": ("torture_tests", "cmd_test_torture", ("--bucket", "5")),
+    "test-release-smoke": ("release_smoke_tests", "cmd_test_release_smoke", ()),
 }
 
 
