@@ -92,7 +92,7 @@ def free_ram_mb():
     return None
 
 
-def run_doctor():
+def run_doctor(host_only=False):
     checks = []
 
     def add(name, status, detail, hint=""):
@@ -115,7 +115,7 @@ def run_doctor():
     make_bin = shutil.which("make")
     if not make_bin and os.name == "nt" and os.path.isfile("C:\\devkitPro\\msys2\\usr\\bin\\make.exe"):
         make_bin = "C:\\devkitPro\\msys2\\usr\\bin\\make.exe"
-    add("make", "PASS" if make_bin else "FAIL",
+    add("make", "PASS" if make_bin else ("INFO" if host_only else "FAIL"),
         make_bin or "not found",
         "" if make_bin else "Install devkitPro MSYS2 or put make on PATH.")
 
@@ -194,9 +194,10 @@ def main():
     ap = argparse.ArgumentParser(description="Diagnose P+TMM build, host test, and Dolphin environment.")
     ap.add_argument("--json", action="store_true", help="Print JSON output.")
     ap.add_argument("--quiet", action="store_true", help="Only print failures and warnings.")
+    ap.add_argument("--host-only", action="store_true", help="Only require Python, submodules, and host C++ compiler (for CI).")
     args = ap.parse_args()
 
-    checks = run_doctor()
+    checks = run_doctor(host_only=args.host_only)
     has_fail = any(c["status"] == "FAIL" for c in checks)
 
     if args.json:
