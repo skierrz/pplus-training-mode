@@ -429,3 +429,56 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     CHECK_EQ(1, static_cast<int>(live.general.comboCounter));
     CHECK_EQ(main::kMeterAll, static_cast<int>(live.comboTrainer.enabledMeters));
 }
+
+TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tier1_prefs)
+{
+    main::Settings live;
+    populateDirtyHomeLab(live);
+    live.cpuTables.hits[0].logic = 1;
+    live.cpuTables.hits[0].action[0] = 7;
+    live.cpuTables.customDiX = 80;
+    live.cpuTables.customDiY = -40;
+    live.display.diVectorMode = 3;
+    live.display.hitboxColorMode = 1;
+    live.controls.dpadDown = 1;
+    live.controls.dpadLeft = 1;
+    live.controls.dpadRight = 1;
+    live.controls.skipReadyGo = 1;
+    live.controls.replayTakeover = 1;
+    live.osd.advantageTolerance = 4;
+
+    extra::CuratedIsolationState iso;
+    extra::curatedIsolationReset(iso);
+    extra::curatedIsolationEnter(iso, live, extra::kCuratedResetLayer2);
+
+    // Home Lab cpuTables and diVectorMode must never bleed into curated modes.
+    CHECK_EQ(0, static_cast<int>(live.cpuTables.hits[0].logic));
+    CHECK_EQ(0, static_cast<int>(live.cpuTables.hits[0].action[0]));
+    CHECK_EQ(0, static_cast<int>(live.cpuTables.customDiX));
+    CHECK_EQ(0, static_cast<int>(live.cpuTables.customDiY));
+    CHECK_EQ(0, static_cast<int>(live.display.diVectorMode));
+
+    // Edit newly classified Tier-1 personal prefs inside the curated mode.
+    live.display.hitboxColorMode = 2;
+    live.controls.dpadDown = 0;
+    live.controls.dpadLeft = 0;
+    live.controls.dpadRight = 0;
+    live.controls.skipReadyGo = 0;
+    live.controls.replayTakeover = 0;
+    live.osd.advantageTolerance = 2;
+
+    // Exit restores Home Lab cpuTables & diVectorMode while keeping Tier-1 pref edits.
+    extra::curatedIsolationExit(iso, live);
+    CHECK_EQ(1, static_cast<int>(live.cpuTables.hits[0].logic));
+    CHECK_EQ(7, static_cast<int>(live.cpuTables.hits[0].action[0]));
+    CHECK_EQ(80, static_cast<int>(live.cpuTables.customDiX));
+    CHECK_EQ(-40, static_cast<int>(live.cpuTables.customDiY));
+    CHECK_EQ(3, static_cast<int>(live.display.diVectorMode));
+    CHECK_EQ(2, static_cast<int>(live.display.hitboxColorMode));
+    CHECK_EQ(0, static_cast<int>(live.controls.dpadDown));
+    CHECK_EQ(0, static_cast<int>(live.controls.dpadLeft));
+    CHECK_EQ(0, static_cast<int>(live.controls.dpadRight));
+    CHECK_EQ(0, static_cast<int>(live.controls.skipReadyGo));
+    CHECK_EQ(0, static_cast<int>(live.controls.replayTakeover));
+    CHECK_EQ(2, static_cast<int>(live.osd.advantageTolerance));
+}

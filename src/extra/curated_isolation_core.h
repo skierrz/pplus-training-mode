@@ -67,6 +67,7 @@ namespace extra {
         live.display.heatmap = 0;
         live.display.grabVisualizer = 0;
         live.display.psaInspector = 0;
+        live.display.diVectorMode = 0;
         live.display.inputViewer &= static_cast<u8>(display::kWhoHuman);
         live.general.actionLog = main::kActionLogOff;
         live.general.ledgeHud = 0;
@@ -76,43 +77,6 @@ namespace extra {
         memset(live.info, 0, sizeof(live.info));
         memset(&live.overlay[main::kSideCpu], 0, sizeof(live.overlay[main::kSideCpu]));
         memset(&live.stageOptions, 0, sizeof(live.stageOptions));
-    }
-
-    // Copies ONLY Layer-1 Global Personal Setup preferences from `src` into `dst`
-    // (bit-safe on Input Viewer P1 bit; never touches Layer-2 inspection goggles,
-    // CPU visual bits, CPU overlays, gameplay, stage, or RNG).
-    inline void curatedIsolationSyncGlobalPrefs(main::Settings& dst, const main::Settings& src)
-    {
-        dst.controls.startOpensMenu = src.controls.startOpensMenu;
-        dst.controls.allowCodeMenu = src.controls.allowCodeMenu;
-        dst.controls.menuStyle = src.controls.menuStyle;
-        dst.controls.advanceButton = src.controls.advanceButton;
-        dst.controls.advanceDelay = src.controls.advanceDelay;
-        dst.controls.decrementButton = src.controls.decrementButton;
-        dst.controls.dpadUp = src.controls.dpadUp;
-
-        dst.osd.position = src.osd.position;
-        dst.osd.maxMessages = src.osd.maxMessages;
-        dst.osd.bgColor = src.osd.bgColor;
-        dst.osd.bgAlpha = src.osd.bgAlpha;
-        dst.osd.menuAccent = src.osd.menuAccent;
-        dst.osd.infoBgColor = src.osd.infoBgColor;
-        dst.osd.infoBgAlpha = src.osd.infoBgAlpha;
-        dst.osd.colorblindMode = src.osd.colorblindMode;
-        dst.osd.suggestedOsds = src.osd.suggestedOsds;
-        dst.osd.timingMeter = src.osd.timingMeter;
-        dst.osd.techSparkle = src.osd.techSparkle;
-        dst.osd.preset = src.osd.preset;
-        ui::writeHomeLabOsdMask(dst, ui::homeLabOsdMask(src));
-
-        dst.display.inputViewer = static_cast<u8>((dst.display.inputViewer & ~display::kWhoHuman)
-                                                  | (src.display.inputViewer & display::kWhoHuman));
-        dst.overlay[main::kSideHuman] = src.overlay[main::kSideHuman];
-
-        dst.osdPresets = src.osdPresets;
-        dst.drillOsds = src.drillOsds;
-        dst.inputViewerOpts = src.inputViewerOpts;
-        dst.general.offlineVersus = src.general.offlineVersus;
     }
 
     // Neutralizes non-permitted Layer-3 General Lab gameplay/physics/CPU/RNG/
@@ -144,6 +108,7 @@ namespace extra {
                 live.cpu.options.getupChance[i] = 25;
             }
             memset(&live.techInvis, 0, sizeof(live.techInvis));
+            memset(&live.cpuTables, 0, sizeof(live.cpuTables));
         }
         if ((allowFlags & kCuratedAllowComboTrainer) == 0u)
         {
@@ -210,6 +175,11 @@ namespace extra {
         u8 advanceDelay;
         u8 decrementButton;
         u8 dpadUp;
+        u8 dpadDown;
+        u8 dpadLeft;
+        u8 dpadRight;
+        u8 skipReadyGo;
+        u8 replayTakeover;
         u8 osdPosition;
         u8 osdMaxMessages;
         u8 osdBgColor;
@@ -222,9 +192,10 @@ namespace extra {
         u8 osdTimingMeter;
         u8 osdTechSparkle;
         u8 osdPreset;
+        u8 osdAdvantageTolerance;
+        u8 hitboxColorMode;
         u8 inputViewerP1;
         u8 offlineVersus;
-        u8 pad[3];
         u32 osdMask;
         main::OverlaySettings hmnOverlay;
         main::OsdPresetsSettings osdPresets;
@@ -241,6 +212,11 @@ namespace extra {
         dst.advanceDelay = src.controls.advanceDelay;
         dst.decrementButton = src.controls.decrementButton;
         dst.dpadUp = src.controls.dpadUp;
+        dst.dpadDown = src.controls.dpadDown;
+        dst.dpadLeft = src.controls.dpadLeft;
+        dst.dpadRight = src.controls.dpadRight;
+        dst.skipReadyGo = src.controls.skipReadyGo;
+        dst.replayTakeover = src.controls.replayTakeover;
         dst.osdPosition = src.osd.position;
         dst.osdMaxMessages = src.osd.maxMessages;
         dst.osdBgColor = src.osd.bgColor;
@@ -253,6 +229,8 @@ namespace extra {
         dst.osdTimingMeter = src.osd.timingMeter;
         dst.osdTechSparkle = src.osd.techSparkle;
         dst.osdPreset = src.osd.preset;
+        dst.osdAdvantageTolerance = src.osd.advantageTolerance;
+        dst.hitboxColorMode = src.display.hitboxColorMode;
         dst.inputViewerP1 = static_cast<u8>(src.display.inputViewer & display::kWhoHuman);
         dst.offlineVersus = src.general.offlineVersus;
         dst.osdMask = ui::homeLabOsdMask(src);
@@ -271,6 +249,11 @@ namespace extra {
         dst.controls.advanceDelay = src.advanceDelay;
         dst.controls.decrementButton = src.decrementButton;
         dst.controls.dpadUp = src.dpadUp;
+        dst.controls.dpadDown = src.dpadDown;
+        dst.controls.dpadLeft = src.dpadLeft;
+        dst.controls.dpadRight = src.dpadRight;
+        dst.controls.skipReadyGo = src.skipReadyGo;
+        dst.controls.replayTakeover = src.replayTakeover;
         dst.osd.position = src.osdPosition;
         dst.osd.maxMessages = src.osdMaxMessages;
         dst.osd.bgColor = src.osdBgColor;
@@ -283,6 +266,8 @@ namespace extra {
         dst.osd.timingMeter = src.osdTimingMeter;
         dst.osd.techSparkle = src.osdTechSparkle;
         dst.osd.preset = src.osdPreset;
+        dst.osd.advantageTolerance = src.osdAdvantageTolerance;
+        dst.display.hitboxColorMode = src.hitboxColorMode;
         dst.display.inputViewer = static_cast<u8>((dst.display.inputViewer & ~display::kWhoHuman)
                                                   | (src.inputViewerP1 & display::kWhoHuman));
         dst.general.offlineVersus = src.offlineVersus;
