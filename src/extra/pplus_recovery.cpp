@@ -184,7 +184,19 @@ namespace extra {
 
     void pplusRecoveryReset(int playerNo)
     {
-        if (s_states != NULL && playerNo >= 0 && playerNo < cpu::kMaxSlots)
+        if (s_states == NULL)
+        {
+            return;
+        }
+        if (playerNo < 0)
+        {
+            for (int i = 0; i < cpu::kMaxSlots; i++)
+            {
+                recoveryStateReset(s_states[i]);
+            }
+            return;
+        }
+        if (playerNo < cpu::kMaxSlots)
         {
             recoveryStateReset(s_states[playerNo]);
         }

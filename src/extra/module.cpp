@@ -207,9 +207,21 @@ namespace extra {
         actionLogFrame();
     }
 
+    static void onVsReadOnlyReset()
+    {
+        extraFrameSnapshotReset();
+        frameDataReset();
+        coreDrillEnginesSavestateReset();
+        hoverPsResetTransient();
+        pplusTechReset();
+        actionLogReset();
+    }
+
     static void onComboReset()
     {
         extraFrameSnapshotReset();
+        frameDataReset();
+        pplusRecoveryReset(-1);
         comboTrainerReset();
         coreDrillEnginesSavestateReset();
         hoverPsResetTransient();
@@ -527,7 +539,7 @@ namespace extra {
         onRender,          NULL,               NULL,               diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
         frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
-        NULL,              NULL,               NULL,               NULL,
+        NULL,              NULL,               NULL,               onVsReadOnlyReset,
         heatmapDraw,       heatmapReset,       NULL,               NULL,
         NULL,              NULL,               NULL,               grabVizDraw,
         NULL,              NULL,               NULL,               NULL,
