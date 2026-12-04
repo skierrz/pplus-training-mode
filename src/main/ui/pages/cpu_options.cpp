@@ -504,9 +504,6 @@ namespace pages {
 #endif
 
     // CPU > Counters & Reversals > Reversal Slots (P_REVERSALS)
-    enum {
-        kRevTriggerScratchOffset = 33
-    };
     TM_STATIC_ASSERT(kRevTriggerScratchOffset > kShowInactiveScratchOffset
                          && kRevTriggerScratchOffset < kScratchBytes,
                      tm_reversal_trigger_scratch_fits);
@@ -626,9 +623,6 @@ namespace pages {
 #endif
 
     // CPU > Counters & Reversals > Custom Pools (P_COUNTER_POOL)
-    enum {
-        kPoolCatScratchOffset = 34
-    };
     TM_STATIC_ASSERT(kPoolCatScratchOffset > kRevTriggerScratchOffset && kPoolCatScratchOffset < kScratchBytes,
                      tm_pool_cat_scratch_fits);
 

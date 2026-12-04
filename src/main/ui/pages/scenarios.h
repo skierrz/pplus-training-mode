@@ -12,7 +12,7 @@ namespace tm {
 namespace ui {
 namespace pages {
     enum {
-        kScenarioScratchOffset = 36,
+        kScenarioScratchOffset = kScenarioScratchOffsetBase,
         kPresetOff = 0,
         kPresetComboLab = 1,
         kPresetTechchase = 2,
@@ -88,7 +88,7 @@ namespace pages {
     // Session-only Tech Practice Lab Menu values, stored past ScenarioMenuState
     // in ui::menuScratch() and synced live with extra's drillHud + drillPractice.
     enum {
-        kPracticeScratchOffset = 72
+        kPracticeScratchOffset = kPracticeScratchOffsetBase
     };
 
     struct PracticeMenuState {
@@ -127,7 +127,7 @@ namespace pages {
     };
 
     enum {
-        kScenarioExtScratchOffset = 93
+        kScenarioExtScratchOffset = kScenarioExtScratchOffsetBase
     };
 
     struct ScenarioExtMenuState {
@@ -152,6 +152,8 @@ namespace pages {
 
     TM_STATIC_ASSERT(kScenarioExtScratchOffset > kPsMoveScratchOffset,
                      tm_scenario_ext_after_ps_move);
+    TM_STATIC_ASSERT(kScenarioExtScratchOffset + sizeof(ScenarioExtMenuState) <= kOlimarScratchOffset,
+                     tm_scenario_ext_before_olimar);
     TM_STATIC_ASSERT(kScenarioExtScratchOffset + sizeof(ScenarioExtMenuState) <= kScratchBytes,
                      tm_scenario_ext_fits_menu_scratch);
 
