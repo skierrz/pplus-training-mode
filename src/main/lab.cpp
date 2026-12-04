@@ -74,7 +74,6 @@ namespace lab {
         kDpadRight = 0x2,
         kDpadLeft = 0x1,
         kDpadAll = 0xF,
-        kAllButtons = 0xFFFFFFFF,
         kStickDeadZone = 40,
         // Steps after Start in frame advance waiting for Training's pause.
         kStartWindow = 30,
@@ -90,6 +89,8 @@ namespace lab {
         kTauntSide = (1 << 11) | (1 << 13) | (1 << 14),
         kAppealAll = (1 << 10) | (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14)
     };
+    static const u32 kAllButtons = 0xFFFFFFFFu;
+    TM_STATIC_ASSERT(-kStickDeadZone < 0, tm_lab_stick_deadzone_signed);
 
     // Start while frame advance has the game stopped: Training's pause trigger
     // runs in a task and never sees it (observed; setup not recorded), and P+'s

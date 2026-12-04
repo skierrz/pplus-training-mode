@@ -267,7 +267,7 @@ Q := @
 endif
 
 .PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
-        test-reject test-storage test-card test-fighter-sets-no-extra test-stage4c \
+        test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra test-stage4c \
         test-perf test-big-file match-baseline match-compare check-host verify-release
 
 GEN_DIR := build/gen
@@ -599,6 +599,13 @@ CARD_ARGS ?=
 test-card: $(if $(filter $(BUILT_REL),$(REL)),$(BUILT_REL))
 	@if [ -z "$(CARD)" ]; then echo "error: test-card needs CARD=<path to sd.raw>" >&2; exit 2; fi
 	$(Q)$(EMU) test-card "$(CARD)" --rel "$(REL)" $(if $(REF),--ref "$(REF)") $(CARD_ARGS)
+
+# End-to-end Dolphin smoke test for the shipping TELEMETRY=0 release binary
+# (build/release/TrainingMode.rel), restoring $(REL) into the sandbox afterwards.
+RELEASE_REL ?= build/release/$(TARGET).rel
+RELEASE_SMOKE_ARGS ?=
+test-release-smoke: $(if $(filter $(BUILT_REL),$(REL)),$(BUILT_REL))
+	$(Q)$(EMU) test-release-smoke "$(RELEASE_REL)" --restore "$(REL)" $(RELEASE_SMOKE_ARGS)
 
 # STAGE4C_ARGS, e.g. STAGE4C_ARGS="--only cancel-sprint flow-course snake-recovery". Needs STAGE4C=1.
 test-stage4c: install
