@@ -1019,6 +1019,18 @@ namespace savestate {
         return slotHasState(s_selectedSlot);
     }
 
+    void setModeBlocked(bool blocked)
+    {
+        s_modeBlocked = blocked;
+        if (blocked)
+        {
+            s_autoDone = true;
+            s_menuRequest = kNone;
+            s_heldRight = 0;
+        }
+    }
+#pragma force_active reset
+
     int slotCount()
     {
         u32 bankCap = holdingBuffers() ? bankCapacityBytes() : probeEligibleBankBytes();
@@ -1047,22 +1059,10 @@ namespace savestate {
         return slot >= 0 && slot < kMaxQuickSlots && s_slotManual[slot] && slotInfo(slot).valid;
     }
 
-    void setModeBlocked(bool blocked)
-    {
-        s_modeBlocked = blocked;
-        if (blocked)
-        {
-            s_autoDone = true;
-            s_menuRequest = kNone;
-            s_heldRight = 0;
-        }
-    }
-
     bool modeBlocked()
     {
         return s_modeBlocked;
     }
-#pragma force_active reset
 
     void setListener(Listener listener)
     {

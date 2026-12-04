@@ -947,6 +947,17 @@ namespace savestate {
         return -1;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool validRamSpan(u32 addr, u32 bytes)
+    {
+        return game::isRamSpan(addr, bytes);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // The data sections (.data and .bss: sections 5 and 6) of every loaded
     // module but ours; `layout` collects where they are.
     static void walkModules(Writer* w, u32* layout)
@@ -961,7 +972,7 @@ namespace savestate {
                 {
                     u32 off = secs[i].offset;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && secs[i].size != 0 &&
-                        game::isRamSpan(off, secs[i].size))
+                        validRamSpan(off, secs[i].size))
                     {
                         if (w != NULL)
                         {
@@ -1210,7 +1221,7 @@ namespace savestate {
                     u32 off = secs[5].offset;
                     u32 sz = secs[5].size;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && sz >= kMinDataBaseSliceBytes && ((off | sz) & 3u) == 0u
-                        && game::isRamSpan(off, sz) && !overlapsExcluded(off, off + sz))
+                        && validRamSpan(off, sz) && !overlapsExcluded(off, off + sz))
                     {
                         u32 padded = (sz + 7u) & ~7u;
                         if (padded <= maxCap - pos)
@@ -1263,7 +1274,7 @@ namespace savestate {
                 u32 storedLen = head->storedLen;
                 u32 flags = head->flags;
                 if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader
-                    || !game::isRamSpan(head->addr, rawLen))
+                    || !validRamSpan(head->addr, rawLen))
                 {
                     return false;
                 }

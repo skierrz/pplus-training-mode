@@ -683,6 +683,39 @@ namespace cpu {
     }
 
     // The opponent the CPU orients to: recent attacker first, else nearest human, else nearest other.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void setIntangibleBoth(const Owner& who, Fighter* f, int frames)
+    {
+        setIntangible(f, frames);
+        Fighter* nana = fighterOf(who.entryId, true);
+        if (nana != NULL && nana != f)
+        {
+            setIntangible(nana, frames);
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    static bool hasGuardDamageReentry(int entryId, s32 now)
+    {
+        const game::Tracked* selfTrk = game::trackedEntry(entryId);
+        if (selfTrk != NULL && selfTrk->cur.frame == now)
+        {
+            for (int k = 0; k < selfTrk->eventCount; k++)
+            {
+                if (selfTrk->events[k].status == game::kStatusGuardDamage)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static float opponentX(const Owner& who, float selfX, float fallback)
     {
         int recentAttackerEntryId = -1;
@@ -849,22 +882,7 @@ namespace cpu {
             // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
             // also has isDamage() false (0x80840690) and keys on Guard_Damage.
             // Pummels while held and hits under Intangibility are not counted.
-            bool guardReentry = false;
-            if (v.status == game::kStatusGuardDamage)
-            {
-                const game::Tracked* selfTrk = game::trackedEntry(who.entryId);
-                if (selfTrk != NULL && selfTrk->cur.frame == now)
-                {
-                    for (int k = 0; k < selfTrk->eventCount; k++)
-                    {
-                        if (selfTrk->events[k].status == game::kStatusGuardDamage)
-                        {
-                            guardReentry = true;
-                            break;
-                        }
-                    }
-                }
-            }
+            bool guardReentry = (v.status == game::kStatusGuardDamage) && hasGuardDamageReentry(who.entryId, now);
             bool newHit = cpuNewHitTriggered(handed, havePrev, v.damageHitlag, v.hitlag, prevHitlag, prevDamageHitlag,
                                              noReaction, v.status, v.shieldStun, prevShieldStun, prevStatus, v.hitstun,
                                              prevHitstun, isGrabbed, guardReentry);
@@ -982,12 +1000,7 @@ namespace cpu {
             }
             if (c.intangible == kIntangiblePassThrough)
             {
-                setIntangible(f, 2);
-                Fighter* nana = fighterOf(who.entryId, true);
-                if (nana != NULL && nana != f)
-                {
-                    setIntangible(nana, 2);
-                }
+                setIntangibleBoth(who, f, 2);
             }
             noReactionOn(who, c.intangible == kIntangibleNoReaction);
 
