@@ -234,8 +234,8 @@ namespace savestate {
     // RSBE01 rev 2 Revolution OS scheduler lock: hardware ISRs (AI/AX audio
     // DMA, VI, SI, IOS IPC) still fire during 64 KiB IRQ yields, while no
     // OSThread (such as gfPadSystem) can preempt and touch half-copied heaps.
-    static s32 (*const kOSDisableScheduler)() = reinterpret_cast<s32 (*)()>(0x801E0760);
-    static s32 (*const kOSEnableScheduler)() = reinterpret_cast<s32 (*)()>(0x801E079C);
+    static s32 (*const kOSDisableScheduler)() = reinterpret_cast<s32 (*)()>(addrs::os::kOSDisableScheduler);
+    static s32 (*const kOSEnableScheduler)() = reinterpret_cast<s32 (*)()>(addrs::os::kOSEnableScheduler);
 
     struct Chunk {
         u32 addr;
@@ -1951,7 +1951,7 @@ namespace savestate {
 #endif
     static const SndGroupEntry* liveSndEntries()
     {
-        const void* sys = *reinterpret_cast<const void* const*>(0x805A01D0);
+        const void* sys = *reinterpret_cast<const void* const*>(addrs::dol::kSndSystemPtr);
         if (!game::isRam(sys))
         {
             return NULL;

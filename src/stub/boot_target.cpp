@@ -32,7 +32,7 @@ namespace stub {
     };
     // sora_scene is module 1; its .text started at 0x806BB554 in every boot
     // logged so far (the site is given relative to it).
-    static const hook::ModuleSite kSite = {"boot target", 1, 0x806DD600 - addrs::rel::kSoraSceneText, kSiteWords, 4};
+    static const hook::ModuleSite kSite = {"boot target", 1, addrs::hooks::kBootTargetSite - addrs::rel::kSoraSceneText, kSiteWords, 4};
 
     enum {
         // The names' offsets in sora_scene's data (BootToCSS.asm:9-11).

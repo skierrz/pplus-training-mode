@@ -10,6 +10,7 @@
 #include "main/storage/format.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 // OSSleepTicks: RSBE01 rev 2 symbol 0x801E1A80 (link/EXTRA.lst); its
 // declaration in OSThread.h takes the 64-bit tick count.
@@ -25,7 +26,7 @@ namespace storage {
 
     // The bus clock in the OS globals (0x800000F8, OSHardware.h); the timer
     // runs at a quarter of it (OS_TIME_SPEED, OSTime.h).
-    static const volatile u32* const kBusClock = reinterpret_cast<const volatile u32*>(0x800000F8);
+    static const volatile u32* const kBusClock = reinterpret_cast<const volatile u32*>(addrs::os::kBusClock);
 
     static s64 ticksPerMs()
     {

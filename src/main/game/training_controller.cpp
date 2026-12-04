@@ -5,11 +5,12 @@
 #include "shared/game/scene.h"
 #include "shared/game/code_patch.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace game {
     enum {
-        kReassignSite = 0x80962D0C,
+        kReassignSite = addrs::hooks::kTrainingReassign,
         kReassignOrig = 0x8B1BFFFF, // lbz r24, -1(r27)
         kReassignSkip = 0x48000170  // b 0x80962e7c
     };

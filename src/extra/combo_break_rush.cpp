@@ -48,6 +48,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
+#include "shared/pplus_addrs.h"
 #include "shared/telemetry.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
@@ -59,11 +60,11 @@ namespace extra {
             kPartGroup = 0x88,
             kPosturePos = 0x0C,
             // RSBE01 rev 2 verified addresses (doldecomp/brawl config/RSBE01_02/symbols.txt):
-            kGxInitTexObjAddr = 0x801F28F0,
-            kDvdConvertPathAddr = 0x801F5F08,
-            kDvdFastOpenAddr = 0x801F6210,
-            kDvdCloseAddr = 0x801F6524,
-            kDvdReadPrioAddr = 0x801F67F0,
+            kGxInitTexObjAddr = addrs::dol::kGxInitTexObj,
+            kDvdConvertPathAddr = addrs::dol::kDvdConvertPathToEntrynum,
+            kDvdFastOpenAddr = addrs::dol::kDvdFastOpen,
+            kDvdCloseAddr = addrs::dol::kDvdClose,
+            kDvdReadPrioAddr = addrs::dol::kDvdReadPrio,
             kDvdChunkBytes = 4096,       // 4 KiB read chunk (~16 sync DVD calls vs ~61)
             kDvdScratchBytes = kDvdChunkBytes + kRushLzRingSize, // 8 KiB temporary pool scratch
             kDvdMaxCompRead = 80 * 1024, // STGTARGETLv5 mip1 needs ~61 KiB, Lv1 needs ~55 KiB
@@ -956,7 +957,7 @@ namespace extra {
             GXInitTexObjLOD(&texObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, FALSE, FALSE, GX_ANISO_1);
             GXLoadTexObj(&texObj, GX_TEXMAP0);
             // Overwriting GX_TEXMAP0 invalidates Brawl's ms::CharWriter static font texture cache.
-            *reinterpret_cast<volatile u32*>(0x80497EC8) = GX_TEXMAP_NULL;
+            *reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache) = GX_TEXMAP_NULL;
 
             for (int i = 0; i < kRushActiveSlots; i++)
             {

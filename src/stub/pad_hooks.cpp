@@ -8,6 +8,7 @@
 
 #include "shared/game/mem.h"
 #include "shared/interface.h"
+#include "shared/pplus_addrs.h"
 #include "stub/dispatch.h"
 #include "stub/hook.h"
 #include "stub/hook_entry.h"
@@ -59,9 +60,9 @@ namespace stub {
         0x38A10020, // addi r5,r1,0x20
         0x4BFFF9F5  // bl 0x8004A468
     };
-    static const hook::Site kSystemSite = {"pads system", 0x8002A274, kSystemWords, 3};
-    static const hook::Site kGameSite = {"pads game", 0x8002A7A8, kGameWords, 3};
-    static const hook::Site kFighterSite = {"pads fighter", 0x8004AA70, kFighterWords, 2};
+    static const hook::Site kSystemSite = {"pads system", addrs::hooks::kPadsSystemSite, kSystemWords, 3};
+    static const hook::Site kGameSite = {"pads game", addrs::hooks::kPadsGameSite, kGameWords, 3};
+    static const hook::Site kFighterSite = {"pads fighter", addrs::hooks::kPadsFighterSite, kFighterWords, 2};
     enum {
         kPlayerPorts = 0xB5, // ipPadConfig: u8 port of each player
         kPlayers = 4

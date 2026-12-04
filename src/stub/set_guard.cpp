@@ -64,11 +64,11 @@ namespace stub {
     };
     // sora_melee is module 27; its .text started at 0x8070AA14 in every boot
     // logged so far (the sites are given relative to it).
-    static const hook::ModuleSite kSite = {"fighter set guard", 27, 0x80946160 - addrs::rel::kSoraMeleeText, kSiteWords, 4};
-    static const hook::ModuleSite kDrillSite = {"drill swap guard", 27, 0x80946348 - addrs::rel::kSoraMeleeText, kDrillSiteWords, 3};
+    static const hook::ModuleSite kSite = {"fighter set guard", 27, addrs::hooks::kFighterSetGuard - addrs::rel::kSoraMeleeText, kSiteWords, 4};
+    static const hook::ModuleSite kDrillSite = {"drill swap guard", 27, addrs::hooks::kDrillSwapGuard - addrs::rel::kSoraMeleeText, kDrillSiteWords, 3};
 
     enum {
-        kSlotManagerPtr = 0x80B87C50,
+        kSlotManagerPtr = addrs::rel::kSlotManagerPtr,
         kSets = 4,
         kFirstResource2 = 22,
         kGameGlobal = addrs::dol::kGameGlobalPtr, // +8 modeMelee
@@ -82,7 +82,7 @@ namespace stub {
     };
 
     typedef int (*ConvertKind)(int character, int* kinds);
-    static const ConvertKind convertKind = reinterpret_cast<ConvertKind>(0x808545EC);
+    static const ConvertKind convertKind = reinterpret_cast<ConvertKind>(addrs::rel::kConvertKind);
 
     struct SetEntry {
         s32 resource2;

@@ -20,14 +20,15 @@ extern "C" void GXSetTevDirect(GXTevStageID);
 
 #include "main/gfx/format_core.h"
 #include "shared/perf.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace gfx {
     // The game's resident system font object (24px) and chunky display font
     // object (32px, slot 2 right beside it in MEM1 MeleeFont). Their word at
     // +0x10 points into the font resource once loaded.
-    static void* const kSystemFont = reinterpret_cast<void*>(0x80497E44);
-    static void* const kDisplayFont = reinterpret_cast<void*>(0x80497DA4);
+    static void* const kSystemFont = reinterpret_cast<void*>(addrs::dol::kSystemFont);
+    static void* const kDisplayFont = reinterpret_cast<void*>(addrs::dol::kDisplayFont);
 
 #if !(defined(TM_MODULE_MAIN) && defined(__MWERKS__))
     static float s_widths[kTextSlots];

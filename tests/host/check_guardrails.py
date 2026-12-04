@@ -455,11 +455,64 @@ GUARDRAIL_HINTS = {
     "vs-readonly-hooks": "Keep mutating training-only slots NULL in kVsReadOnlyHooks (src/extra/module.cpp) so VS and sqReplay stay read-only.",
     "weak-local": "Mark header helper functions `static inline` or hoist static/float constants inside member functions to namespace-scope `static const`.",
     "mem2-ceiling": "Broadway MEM2 ends at 0x93600000 (0x93600000..0x93FFFFFF is Starlet IOP); use game::isRam / game::isRamSpan.",
+    "pplus-addrs": "Reference the existing canonical constant in src/shared/pplus_addrs.h instead of duplicating raw RAM hex literals.",
 }
 
 
+def check_pplus_addrs_hygiene(warnings):
+    """Non-blocking tracker for raw Wii RAM address literals outside
+    src/shared/pplus_addrs.h (also highlights duplicates of canonical addrs)."""
+    addrs_path = os.path.join(ROOT, "src", "shared", "pplus_addrs.h")
+    if not os.path.isfile(addrs_path):
+        return 0, 0
+    canonical = {}
+    with open(addrs_path, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            m = re.search(r"\b(k[A-Za-z0-9_]+)\s*=\s*(0x(?:80|81|90|91|92|93)[0-9A-Fa-f]{6})[uUlL]*", line.split("//", 1)[0])
+            if m:
+                canonical[int(m.group(2), 16)] = m.group(1)
+
+    pat = re.compile(r"\b(0x(?:80|81|90|91|92|93)[0-9A-Fa-f]{6})[uUlL]*\b")
+    skip_files = {
+        "src/shared/pplus_addrs.h",
+        "src/shared/game/mem.h",
+        "src/shared/game/code_probe.h",
+        "src/shared/game/code_probe.cpp",
+    }
+    skip_tokens = ("Words", "Body", "Pat", "kFnvOffset", "Rgba", "Col", "kOpenAll", "kOsdCustomSavedBit", "kLwz", "kLoadSaved")
+    bounds_vals = {0x80000000, 0x81000000, 0x817FFFFF, 0x81800000, 0x90000000, 0x93600000}
+
+    raw_count = 0
+    dup_count = 0
+    src_root = os.path.join(ROOT, "src")
+    for dirpath, _, filenames in os.walk(src_root):
+        for fn in sorted(filenames):
+            if not fn.endswith((".h", ".hpp", ".cpp")):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT).replace("\\", "/")
+            if rel in skip_files:
+                continue
+            with open(full, encoding="utf-8", errors="ignore") as f:
+                for lineno, line in enumerate(f, 1):
+                    code = line.split("//", 1)[0]
+                    if any(tok in line for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
+                        continue
+                    for m in pat.finditer(code):
+                        val = int(m.group(1), 16)
+                        if val in bounds_vals:
+                            continue
+                        raw_count += 1
+                        if val in canonical:
+                            dup_count += 1
+                            warnings.append(f"pplus-addrs: {rel}:{lineno} duplicates {canonical[val]} ({m.group(1)})")
+    return raw_count, dup_count
+
+
 def main():
+    report_addrs = "--report-addrs" in sys.argv[1:]
     errors = []
+    warnings = []
     check_abi_sync(errors)
     elfs = check_elf_stacks(errors)
     check_pragmas_and_rel24(errors)
@@ -467,6 +520,11 @@ def main():
     check_vs_readonly_hooks(errors)
     check_elf_weak_locals(errors)
     check_mem2_ceiling_regressions(errors)
+    raw_addrs, dup_addrs = check_pplus_addrs_hygiene(warnings)
+    if report_addrs:
+        for w in warnings:
+            print(f"guardrails: WARN: {w}")
+        print(f"guardrails: INFO: {raw_addrs} raw RAM literal(s) outside pplus_addrs.h ({dup_addrs} duplicate canonical)")
     if errors:
         shown_hints = set()
         for e in errors:
@@ -478,7 +536,8 @@ def main():
         return 1
     print(
         f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, "
-        "0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok)"
+        f"0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok; "
+        f"addrs tracker: {raw_addrs} raw / {dup_addrs} dup)"
     )
     return 0
 

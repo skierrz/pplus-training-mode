@@ -28,6 +28,7 @@
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
+#include "shared/pplus_addrs.h"
 #include "main/lab.h"
 #include "main/savestate/settings.h"
 #include "main/savestate/snapshot.h"
@@ -282,8 +283,8 @@ namespace savestate {
     {
 #ifdef __MWERKS__
         typedef u32 (*SndIdleFn)(void*);
-        static const SndIdleFn kSndThreadIdle = reinterpret_cast<SndIdleFn>(0x80073D00);
-        void* sys = *reinterpret_cast<void* const*>(0x805A01D0);
+        static const SndIdleFn kSndThreadIdle = reinterpret_cast<SndIdleFn>(addrs::dol::kSndThreadIdle);
+        void* sys = *reinterpret_cast<void* const*>(addrs::dol::kSndSystemPtr);
         if (!game::isRam(sys) || !game::isRam(reinterpret_cast<void*>(game::wordAt(sys, 0xB98))))
         {
             return false;

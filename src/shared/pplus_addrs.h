@@ -7,23 +7,69 @@
 // (0 B binary delta; never address-taken).
 namespace tm {
 namespace addrs {
-    // Revolution OS globals (RSBE01 rev 2).
+    // Revolution OS globals and kernel symbols (RSBE01 rev 2).
     namespace os {
-        static const u32 kModuleHead = 0x800030C8u; // OSModuleInfo* linked list head
+        static const u32 kBusClock = 0x800000F8u;           // OS hardware bus clock (Hz)
+        static const u32 kModuleHead = 0x800030C8u;         // OSModuleInfo* linked list head
+        static const u32 kOSDisableScheduler = 0x801E0760u; // OSDisableScheduler()
+        static const u32 kOSEnableScheduler = 0x801E079Cu;  // OSEnableScheduler()
     }
 
     // Stock Brawl DOL symbols and data (RSBE01 rev 2).
     namespace dol {
-        static const u32 kIpPadConfigRebuild = 0x8004A5D8u; // ipPadConfig reverse port->player rebuild
-        static const u32 kIpSwitchStopPlay = 0x8004AD24u;   // ipSwitch::stopPlay()
+        static const u32 kSetLayerDispStatus = 0x8000D234u;     // gfSceneRoot::setLayerDispStatus
+        static const u32 kIpPadConfigRebuild = 0x8004A5D8u;     // ipPadConfig reverse port->player rebuild
+        static const u32 kIpSwitchStopPlay = 0x8004AD24u;       // ipSwitch::stopPlay()
+        static const u32 kEcEndEffect = 0x80060C54u;            // ecMgr::endEffect(u32)
+        static const u32 kSndThreadIdle = 0x80073D00u;          // sndSystem sound-thread idle check
+        static const u32 kSndPlaySe = 0x800742B0u;              // sndSystem::playSE
+        static const u32 kCameraGetInstance = 0x8009BE74u;      // CameraController::getInstance
+        static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
+        static const u32 kCameraRemoveQuake = 0x8009DD40u;      // cmRemoveQuake(int)
+        static const u32 kIfCloseTrainingMenu = 0x800DCE04u;    // IfMinigameTraining close menu
+        static const u32 kIfHudSetDamage = 0x800E14A4u;         // IfPlayer HUD damage setter
+        static const u32 kIfTrainingSetCameraType = 0x8010535Cu;// IfMinigameTraining::setCameraType
+        static const u32 kSndBasicSetFxSend = 0x801BD4A4u;      // nw4r::snd::BasicSound::SetFxSend
         static const u32 kGxInitTexObj = 0x801F28F0u;
-        static const u32 kCharWriterTexCache = 0x80497EC8u; // ms::CharWriter loaded GXTexMapID cache
-        static const u32 kGrCollisionList = 0x8049E57Cu;    // g_grCollisionList
-        static const u32 kIpPadConfigPtr = 0x805A00C8u;     // ipPadConfig* singleton (-0x4358(r13))
-        static const u32 kIpSwitchPtr = 0x805A00D0u;        // g_ipSwitch*
-        static const u32 kGameGlobalPtr = 0x805A00E0u;      // g_GameGlobal*
-        static const u32 kIfMngrPtr = 0x805A02D0u;          // g_IfMngr*
-        static const u32 kGameFrameCounter = 0x901812A4u;   // g_GameFrame + 0x4 (GameGlobal heap)
+        static const u32 kDvdConvertPathToEntrynum = 0x801F5F08u;
+        static const u32 kDvdFastOpen = 0x801F6210u;
+        static const u32 kDvdClose = 0x801F6524u;
+        static const u32 kDvdReadPrio = 0x801F67F0u;
+        static const u32 kDisplayFont = 0x80497DA4u;            // Brawl 32px chunky display font
+        static const u32 kSystemFont = 0x80497E44u;             // Brawl 24px resident system font
+        static const u32 kCharWriterTexCache = 0x80497EC8u;     // ms::CharWriter loaded GXTexMapID cache
+        static const u32 kGrCollisionList = 0x8049E57Cu;        // g_grCollisionList
+        static const u32 kSceneRootPtr = 0x8059FF80u;           // gfSceneRoot*
+        static const u32 kRngSeed = 0x805A00BCu;                // Brawl global RNG seed
+        static const u32 kIpPadConfigPtr = 0x805A00C8u;         // ipPadConfig* singleton (-0x4358(r13))
+        static const u32 kIpSwitchPtr = 0x805A00D0u;            // g_ipSwitch*
+        static const u32 kGameGlobalPtr = 0x805A00E0u;          // g_GameGlobal*
+        static const u32 kEcMgrPtr = 0x805A0148u;               // g_ecMgr*
+        static const u32 kSndSystemPtr = 0x805A01D0u;           // g_sndSystem*
+        static const u32 kIfMngrPtr = 0x805A02D0u;              // g_IfMngr*
+        static const u32 kGameFrameCounter = 0x901812A4u;       // g_GameFrame + 0x4 (GameGlobal heap)
+    }
+
+    // Permanent inline hook sites and reversible Training patch sites (RSBE01 rev 2).
+    namespace hooks {
+        static const u32 kRenderSite = 0x8001792Cu;         // end of gfApplication frame render
+        static const u32 kPadsSystemSite = 0x8002A274u;     // gfPadSystem::updateSystem
+        static const u32 kPadsGameSite = 0x8002A7A8u;       // gfPadSystem::updateGame
+        static const u32 kSceneStartSite = 0x8002D248u;     // gfSceneManager::process start()
+        static const u32 kSceneExitSite = 0x8002D288u;      // gfSceneManager::process exit()
+        static const u32 kPadsFighterSite = 0x8004AA70u;    // ipSwitch::update
+        static const u32 kBootTargetSite = 0x806DD600u;     // sqBoot::setNext (sora_scene)
+        static const u32 kFighterInputSite = 0x80764E9Cu;   // soControllerImpl::update (sora_melee)
+        static const u32 kFighterCursorSite = 0x8083ABDCu;  // Fighter::processFixCamera (sora_melee)
+        static const u32 kFighterSetGuard = 0x80946160u;    // stLoaderPlayer::processBegin (sora_melee)
+        static const u32 kDrillSwapGuard = 0x80946348u;     // stLoaderPlayer::processBegin (sora_melee)
+        static const u32 kReadyGoSite0 = 0x8095117Cu;       // stOperatorReadyGo BGM skip
+        static const u32 kReadyGoSite1 = 0x80951238u;       // stOperatorReadyGo VO/lockout skip
+        static const u32 kReadyGoSite2 = 0x8095136Cu;       // stOperatorReadyGo chime/finalize skip
+        static const u32 kTrainingDamageSite0 = 0x80962594u;// stOperatorInfoTraining setDamage
+        static const u32 kTrainingDamageSite1 = 0x809625BCu;// stOperatorInfoTraining setStartDamage
+        static const u32 kTrainingDamageHud = 0x809625ECu;  // stOperatorInfoTraining HUD damage
+        static const u32 kTrainingReassign = 0x80962D0Cu;   // stOperatorInfoTraining controller reassign
     }
 
     // Stock Brawl REL bases and symbols (RSBE01 rev 2).
@@ -32,8 +78,11 @@ namespace addrs {
         static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
         static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
         static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
+        static const u32 kConvertKind = 0x808545ECu;             // ftKind converter (sora_melee)
+        static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
         static const u32 kSoControllerImplVtable = 0x80AE4EF0u;  // soControllerImpl vtable
+        static const u32 kSlotManagerPtr = 0x80B87C50u;          // ftSlotManager* (sora_melee)
     }
 
     // Project+ 3.2.1 codeset hooks, scratch buffers, and data addresses.
