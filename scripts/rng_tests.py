@@ -537,10 +537,11 @@ class Tester:
         nav.boot_to_training_css(e)
         nav.start_training_match(e, "peach", "peach", seed_rng=MATCH_SEED)
         nav.pause_at_game_frame(e, DO.BASE_FRAME)
-        # The recording scenarios need the Recording page's storage.
-        if not re.search(r"record: storage [0-9a-f]{8}", e.log_text()):
-            raise RngError("the recording storage was not allocated at the match start (the game may have "
-                           "preloaded an assist trophy into FighterTechqniq: see MATCH_SEED)")
+        # Recording storage allocates lazily in FighterTechqniq on the first
+        # Save Positions so Final Smashes remain usable on match boot; verify
+        # no early refusal occurred and check FLAG_STORAGE inside record().
+        if "record: no storage" in e.log_text():
+            raise RngError("recording storage refused at match start (see MATCH_SEED)")
         r.lab.find_settings()
         r.m, r.c = r.f.by_player(0), r.f.by_player(1)
         r.inp = PI.PluginInput(e)
@@ -596,11 +597,16 @@ class Tester:
 
     def rec_request(self, name):
         """One request to the Recording page (its test block), carried out
-        in the next game frame."""
+        within the next few video fields (a savestate save/load can span a
+        field before the next game-pads pass)."""
         before = self.rec.status()["result"]
         self.rec.request(name)
-        self.emu.h.call("frame_advance", n=1)
         st = self.rec.status()
+        for _ in range(16):
+            self.emu.h.call("frame_advance", n=1)
+            st = self.rec.status()
+            if st["request"] == 0 and st["result"] != before:
+                break
         if st["result"] != before + 1:
             raise RngError(f"recording request {name} not carried out ({st})")
         return st
@@ -799,6 +805,8 @@ class Tester:
         rec = self.rec
         self.load(0x3800, **{row: value})
         st = self.rec_request("save")
+        if not (st["flags"] & RT.FLAG_STORAGE):
+            raise RngError(f"Save Positions did not allocate recording storage ({st})")
         if not st["flags"] & RT.FLAG_EXACT:
             raise RngError(f"Save Positions did not take a savestate ({st})")
         rec.set(hmnMode=RT.HMN_MODE["Record"], hmnSlot=1, cpuMode=0)
