@@ -1,5 +1,6 @@
 #include "shared/game/code_menu.h"
 #include "shared/game/code_probe.h"
+#include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "stub/inline_stub.h"
 
@@ -227,12 +228,20 @@ TEST(code_probe, inline_stub_accepts_structural_future_sycore_trampoline)
     CHECK(!inline_stub::belongsTo(stub, site, orig));
     CHECK_EQ(static_cast<int>(inline_stub::kUnknown), static_cast<int>(inline_stub::checkAndFix(stub, site)));
 
-    // validDataRam guards against unsigned underflow on huge byte counts.
+    // validDataRam & isRamSpan guard against unsigned underflow and Starlet/IOS MEM2 (>= 0x93600000).
     CHECK(game::code_probe::validDataRam(0x80000000u, 0x01800000u));
     CHECK(!game::code_probe::validDataRam(0x80000000u, 0x01800001u));
     CHECK(!game::code_probe::validDataRam(0x80000000u, 0xFFFFFFFFu));
-    CHECK(game::code_probe::validDataRam(0x90000000u, 0x03800000u));
-    CHECK(!game::code_probe::validDataRam(0x90000000u, 0x03800001u));
+    CHECK(game::code_probe::validDataRam(0x90000000u, 0x03600000u));
+    CHECK(!game::code_probe::validDataRam(0x90000000u, 0x03600001u));
+    CHECK(!game::code_probe::validDataRam(0x93600000u, 4u));
+    CHECK(!game::code_probe::validDataRam(0x937FFFFCu, 4u));
+    CHECK(!game::isRamSpan(0x80000000u, 0u));
+    CHECK(!game::isRamSpan(0xCC000000u, 4u));
+    CHECK(!game::isRamSpan(0x817FFFFCu, 8u));
+    CHECK(game::isRamSpan(0x817FFFFCu, 4u));
+    CHECK(!game::isRamSpan(0x935FFFFCu, 8u));
+    CHECK(game::isRamSpan(0x935FFFFCu, 4u));
 }
 
 TEST_DUMP(code_probe, live_pplus_321_mem1_matches_all_signatures)

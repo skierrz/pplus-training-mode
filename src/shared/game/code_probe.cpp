@@ -1,4 +1,5 @@
 #include "shared/game/code_probe.h"
+#include "shared/game/mem.h"
 
 namespace tm {
 namespace game {
@@ -166,15 +167,7 @@ namespace code_probe {
 
     bool validDataRam(u32 addr, u32 bytes)
     {
-        if (bytes == 0u)
-        {
-            return false;
-        }
-        if (bytes <= 0x01800000u && addr >= 0x80000000u && addr <= 0x81800000u - bytes)
-        {
-            return true;
-        }
-        return bytes <= 0x03800000u && addr >= 0x90000000u && addr <= 0x93800000u - bytes;
+        return game::isRamSpan(addr, bytes);
     }
 
     // Shared C2-hook + masked-pattern + lis/lo16 operand extractor.

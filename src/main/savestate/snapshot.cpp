@@ -961,7 +961,7 @@ namespace savestate {
                 {
                     u32 off = secs[i].offset;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && secs[i].size != 0 &&
-                        game::isRam(reinterpret_cast<void*>(off)))
+                        game::isRamSpan(off, secs[i].size))
                     {
                         if (w != NULL)
                         {
@@ -1210,7 +1210,7 @@ namespace savestate {
                     u32 off = secs[5].offset;
                     u32 sz = secs[5].size;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && sz >= kMinDataBaseSliceBytes && ((off | sz) & 3u) == 0u
-                        && game::isRam(reinterpret_cast<void*>(off)) && !overlapsExcluded(off, off + sz))
+                        && game::isRamSpan(off, sz) && !overlapsExcluded(off, off + sz))
                     {
                         u32 padded = (sz + 7u) & ~7u;
                         if (padded <= maxCap - pos)
@@ -1262,7 +1262,8 @@ namespace savestate {
                 u32 rawLen = head->rawLen;
                 u32 storedLen = head->storedLen;
                 u32 flags = head->flags;
-                if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader)
+                if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader
+                    || !game::isRamSpan(head->addr, rawLen))
                 {
                     return false;
                 }
@@ -1390,7 +1391,7 @@ namespace savestate {
         }
         if (!exclusive)
         {
-            if (poolOf(heapId) == 0 || g_HeapInfos[heapId].m_name == NULL
+            if (poolOf(heapId) == 0 || !game::isRam(g_HeapInfos[heapId].m_name)
                 || fnv1aStr(g_HeapInfos[heapId].m_name) != kStockResourceHash)
             {
                 return false;
@@ -2695,7 +2696,8 @@ namespace savestate {
         for (u32 r = 0; r < kRuleCount; r++)
         {
             u32 id = kRules[r].id;
-            if (poolOf(id) != 0 && (g_HeapInfos[id].m_name == NULL || fnv1aStr(g_HeapInfos[id].m_name) != kRuleNameHashes[r]))
+            if (poolOf(id) != 0 && (!game::isRam(g_HeapInfos[id].m_name)
+                                    || fnv1aStr(g_HeapInfos[id].m_name) != kRuleNameHashes[r]))
             {
                 TM_LOG("savestate: heap %u name mismatch (%08x); savestates off\n", id, kRuleNameHashes[r]);
                 return false;
