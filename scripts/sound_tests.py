@@ -178,7 +178,11 @@ def run(emu, s, state):
     emu.advance(20)
 
     state["step"] = "the Draft C Rail lab menu over Training's pause"
-    nav.pause_training(emu)
+    # With Start always opening the lab menu, entering Training's pause opens
+    # the lab menu (OPEN) and hands off via Z (CLOSE).
+    s.expect("ui", "lab menu: Start opens before Training's pause", lambda: tap(["START"]), [OPEN])
+    s.expect("ui", "lab menu: Z enters Training's pause", lambda: tap(["Z"]), [CLOSE])
+    emu.wait_for("Training's pause after Z (2)", lambda: nav.training_paused(emu), 60, every=2)
     emu.advance(20)
     # Opens on Sidebar (Lab highlighted); Up wraps to Return to Mode Select, Down wraps back to Lab.
     s.expect("ui", "lab menu: Z opens it", lambda: tap(["Z"]), [OPEN])
