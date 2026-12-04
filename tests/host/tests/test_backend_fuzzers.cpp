@@ -110,7 +110,7 @@ TEST(backend_fuzz, attack_editor_cyclic_subactions_oob_var_and_history)
     static extra::PsaRawCmd cmds[64];
     static extra::PsaRawArg args[64][15];
     s_atkRange.lo = reinterpret_cast<u32>(&cmds[0]);
-    s_atkRange.hi = reinterpret_cast<u32>(&cmds[64]);
+    s_atkRange.hi = s_atkRange.lo + sizeof(cmds);
 
     // Also allow args range during hitbox decode check.
     struct DualRange {
@@ -118,9 +118,9 @@ TEST(backend_fuzz, attack_editor_cyclic_subactions_oob_var_and_history)
         {
             u32 a = reinterpret_cast<u32>(p);
             u32 cLo = reinterpret_cast<u32>(&cmds[0]);
-            u32 cHi = reinterpret_cast<u32>(&cmds[64]);
+            u32 cHi = cLo + sizeof(cmds);
             u32 aLo = reinterpret_cast<u32>(&args[0][0]);
-            u32 aHi = reinterpret_cast<u32>(&args[64][0]);
+            u32 aHi = aLo + sizeof(args);
             return (a >= cLo && a + sizeof(extra::PsaRawCmd) <= cHi)
                    || (a >= aLo && a + sizeof(extra::PsaRawArg) <= aHi);
         }
