@@ -4,6 +4,7 @@
 
 #include "main/cpu/cpu_settings.h"
 #include "main/game/status_ids.h"
+#include "shared/game/stick.h"
 
 // Pure host-testable CPU Trajectory DI calculation for all 10 Tdi modes and
 // hitstun-end edge detection. Keeps existing 0..4 indices (Random, In, Out,
@@ -50,11 +51,7 @@ namespace cpu {
                 return;
             }
         }
-        float len = sq > 1.0f ? sq : 1.0f;
-        for (int i = 0; i < 8; i++)
-        {
-            len = 0.5f * (len + sq / len);
-        }
+        float len = game::stickRoot(sq);
         if (!(len > 1e-6f))
         {
             ux = 0.0f;
