@@ -744,11 +744,41 @@ namespace {
     {
         return false;
     }
-    const main::ExtraHooks kNoHooks = {NULL, yes, nothing, noMatch, nothing, noFlag,
-                                       noActIn, nothing, noAdvantage, noShieldHold, yesCall, yesCall,
-                                       noRecovery, noSlot, noMatch, nothing, noMatch, nothing,
-                                       noAdaptiveBias, nothing, noSlot, noRecovery, noSettings, noMatch,
-                                       yes, nothing, nothing, no, extra::optionDesc};
+    main::ExtraHooks makeNoHooks()
+    {
+        main::ExtraHooks h;
+        main::initExtraHooks(h);
+        h.alterRow = yes;
+        h.alterEdited = nothing;
+        h.diDraw = noMatch;
+        h.diReset = nothing;
+        h.diHideDrawDi = noFlag;
+        h.actIn = noActIn;
+        h.frameData = nothing;
+        h.advantageMeasured = noAdvantage;
+        h.shieldHoldFullMove = noShieldHold;
+        h.characterRng = yesCall;
+        h.stageOptions = yesCall;
+        h.pplusRecovery = noRecovery;
+        h.pplusRecoveryReset = noSlot;
+        h.comboDraw = noMatch;
+        h.comboReset = nothing;
+        h.heatmapDraw = noMatch;
+        h.heatmapReset = nothing;
+        h.adaptiveBias = noAdaptiveBias;
+        h.adaptiveReset = nothing;
+        h.scenarioCall = noSlot;
+        h.scenarioCpuStep = noRecovery;
+        h.scenarioSavedView = noSettings;
+        h.grabVizDraw = noMatch;
+        h.fighterSwapRow = yes;
+        h.fighterSwapChanged = nothing;
+        h.fighterSwapApply = nothing;
+        h.fighterSwapBusy = no;
+        h.optionDesc = extra::optionDesc;
+        return h;
+    }
+    const main::ExtraHooks kNoHooks = makeNoHooks();
 }
 
 // Random presses on the real lab menu, every row's own code running, with
@@ -1036,12 +1066,14 @@ namespace {
     {
         return call == main::kRngAny || call == main::kRngPeach;
     }
-    const main::ExtraHooks kSmashvillePeachHooks = {
-        NULL, yes, nothing, noMatch, nothing, noFlag, noActIn, nothing, noAdvantage, noShieldHold,
-        peachOnlyRng, smashvilleStage, noRecovery, noSlot, noMatch, nothing, noMatch,
-        nothing, noAdaptiveBias, nothing, noSlot, noRecovery, noSettings, noMatch,
-        yes, nothing, nothing, no, extra::optionDesc
-    };
+    main::ExtraHooks makeSmashvillePeachHooks()
+    {
+        main::ExtraHooks h = makeNoHooks();
+        h.characterRng = peachOnlyRng;
+        h.stageOptions = smashvilleStage;
+        return h;
+    }
+    const main::ExtraHooks kSmashvillePeachHooks = makeSmashvillePeachHooks();
 }
 
 TEST(menu, hide_when_disabled_compacts_rows_clamps_scroll_and_snaps_cursor)
@@ -1848,7 +1880,7 @@ TEST(menu, tech_practice_lab_rows_gate_by_active_drill)
 {
     main::loadSettings(host::fakes::block());
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     main::setExtraHooks(&hooks);
     ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
     memset(pm, 0, sizeof(*pm));
@@ -3280,7 +3312,7 @@ TEST(lab_menu, scoped_drill_osds_auto_label_preset_and_reset)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     main::setExtraHooks(&hooks);
 
     const ui::MenuDef& menu = ui::labMenu();
@@ -3376,7 +3408,7 @@ TEST(lab_menu, menu_scope_filters_categories_rows_solo_p1_values_and_tab_widths)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     main::setExtraHooks(&hooks);
 
     // Standard 7-tab widths stay exact.
@@ -3484,7 +3516,7 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.creditsHook = sidebarMockCredits;
     main::setExtraHooks(&hooks);
     s_sidebarCreditsFlag = 0u;
@@ -3585,7 +3617,7 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.creditsHook = sidebarMockCredits;
     hooks.optionDesc = extra::optionDesc;
     hooks.submenuSummary = extra::menuSubmenuSummary;
@@ -3789,7 +3821,7 @@ TEST(lab_menu, phase2a_curated_guard_and_scoped_page_reset)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.creditsHook = sidebarMockCredits;
     hooks.optionDesc = extra::optionDesc;
     hooks.submenuSummary = extra::menuSubmenuSummary;
@@ -3858,7 +3890,7 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.optionDesc = extra::optionDesc;
     hooks.submenuSummary = extra::menuSubmenuSummary;
     main::setExtraHooks(&hooks);
@@ -3950,7 +3982,7 @@ TEST(lab_menu, curated_menu_sdi_and_ledgetech_4_tabs_and_canonical_cpu_swap)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.optionDesc = extra::optionDesc;
     hooks.submenuSummary = extra::menuSubmenuSummary;
     main::setExtraHooks(&hooks);
@@ -4053,7 +4085,7 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
 {
     bootLab();
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.optionDesc = extra::optionDesc;
     hooks.submenuSummary = extra::menuSubmenuSummary;
     main::setExtraHooks(&hooks);
@@ -4150,4 +4182,48 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     extra::menuDescDetach();
     main::setExtraHooks(NULL);
     storage::detach();
+}
+
+TEST(extra_hooks, set_extra_hooks_enforces_abi_handshake)
+{
+    main::ExtraHooks good;
+    main::initExtraHooks(good);
+    good.alterRow = yes;
+
+    // Valid handshake registers hooks and exposes them to main.
+    CHECK(main::setExtraHooks(&good));
+    CHECK(main::extraLoaded());
+    CHECK(main::extraAlterRow());
+
+    // Wrong magic is rejected and clears active hooks so stale pointers cannot run.
+    main::ExtraHooks badMagic = good;
+    badMagic.abiMagic ^= 1u;
+    CHECK(!main::setExtraHooks(&badMagic));
+    CHECK(!main::extraLoaded());
+    CHECK(!main::extraAlterRow());
+
+    // Wrong version is rejected.
+    CHECK(main::setExtraHooks(&good));
+    main::ExtraHooks badVer = good;
+    badVer.abiVersion = static_cast<u16>(main::kExtraHooksVersion + 1u);
+    CHECK(!main::setExtraHooks(&badVer));
+    CHECK(!main::extraLoaded());
+
+    // Wrong struct size (e.g. mismatched main/extra build) is rejected.
+    CHECK(main::setExtraHooks(&good));
+    main::ExtraHooks badSize = good;
+    badSize.abiSize = static_cast<u16>(sizeof(main::ExtraHooks) - 4u);
+    CHECK(!main::setExtraHooks(&badSize));
+    CHECK(!main::extraLoaded());
+
+    // Zero-initialized (untagged) struct is rejected.
+    main::ExtraHooks untagged;
+    memset(&untagged, 0, sizeof(untagged));
+    untagged.alterRow = yes;
+    CHECK(!main::setExtraHooks(&untagged));
+    CHECK(!main::extraLoaded());
+
+    // NULL detach succeeds cleanly.
+    CHECK(main::setExtraHooks(NULL));
+    CHECK(!main::extraLoaded());
 }

@@ -311,9 +311,9 @@ TEST(character_rng, solo_standby_ignores_parked_cpu_fighter)
     s_lastFake->isCpu = true;
 
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.drillHook = fakeStandbyDrillHook;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
 
     CHECK(!extra::characterRng(main::kRngPeach));
     CHECK(!extra::characterRng(main::kRngAny));

@@ -300,7 +300,7 @@ namespace extra {
 
     // Commits a classified drill event (`ev` 1..7, metric op `mop`, `arg`) to
     // rep counters, streak, pip strip, personal best, and optional Set modal.
-    inline void drillHudCommitRep(DrillHudState& st, u8 ev, u8 mop, int arg)
+    static inline void drillHudCommitRep(DrillHudState& st, u8 ev, u8 mop, int arg)
     {
         if (mop == 1)
         {

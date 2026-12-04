@@ -555,7 +555,8 @@ namespace extra {
         NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront
+        record::slotDropFront,
+        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks))
     };
 
     static const main::ExtraHooks kHooks = {
@@ -578,8 +579,11 @@ namespace extra {
         onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront
+        record::slotDropFront,
+        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks))
     };
+
+    static void detach();
 
     static bool attach(iface::Interface* iface)
     {
@@ -613,7 +617,11 @@ namespace extra {
             {
                 game::replayAttach(true);
             }
-            main::setExtraHooks(&kVsReadOnlyHooks);
+            if (!main::setExtraHooks(&kVsReadOnlyHooks))
+            {
+                detach();
+                return false;
+            }
             TM_LOG("extra: attached (%s) v%s\n", isReplay ? "sqReplay" : "read-only VS", main::kModule.buildVersion);
             return true;
         }
@@ -661,7 +669,11 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         cpu::scriptAttach();
 #endif
-        main::setExtraHooks(&kHooks);
+        if (!main::setExtraHooks(&kHooks))
+        {
+            detach();
+            return false;
+        }
         TM_LOG("extra: attached next to match module v%s\n", main::kModule.buildVersion);
         return true;
     }

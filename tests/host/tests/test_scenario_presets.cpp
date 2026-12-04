@@ -857,9 +857,9 @@ TEST(scenario_presets, saved_view_projects_snapshot_and_prevents_preset_leak_to_
     scenarioStateInit(st);
     s_savedViewState = &st;
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.scenarioSavedView = testSavedViewHook;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
 
     // Establish distinctive persisted user settings and save baseline to SD.
     main::Settings& s = main::settings();

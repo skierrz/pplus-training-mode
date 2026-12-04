@@ -145,7 +145,7 @@ namespace layout {
     static const float kCpuTagHeight = 13.0f;
     static const float kCpuTagWidth = 108.0f;
 
-    inline Box cpuStatusTagBox(int cpuPlayerNo, bool wide)
+    static inline Box cpuStatusTagBox(int cpuPlayerNo, bool wide)
     {
         static const float kCenter16[4] = {107.0f, 253.0f, 395.0f, 537.0f};
         static const float kCenter43[4] = {100.0f, 248.0f, 395.0f, 541.5f};
