@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "main/ui/scratch_layout.h"
 #include "shared/version.h"
 
 // Table-driven lab menu engine. Options are constant records grouped into
@@ -35,20 +36,6 @@ namespace ui {
         kFlagTabsOnly = 0x80
     };
 
-    enum {
-        kScratchBytes = 112,
-        kShowInactiveScratchOffset = 32,
-        kOsdSaveSlotScratchOffset = 83,
-        kLedgeDismissScratchOffset = 84,
-        kDiPickActiveScratchOffset = 85,
-        kCounterModeScratchOffset = 86,
-        kComboResetScratchOffset = 87,
-        kOlimarScratchOffset = 88,
-        kBttModeScratchOffset = 89,
-        kBttCameraScratchOffset = 90,
-        kBttDispPresetScratchOffset = 91,
-        kPsMoveScratchOffset = 92
-    };
     u8* menuScratch();
     extern bool g_showInactiveRows;
 #ifdef __MWERKS__

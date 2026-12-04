@@ -12,7 +12,7 @@ namespace tm {
 namespace ui {
 namespace pages {
     enum {
-        kFighterSwapScratchOffset = 24
+        kFighterSwapScratchOffset = kFighterSwapScratchOffsetBase
     };
 
     struct FighterSwapMenuState {

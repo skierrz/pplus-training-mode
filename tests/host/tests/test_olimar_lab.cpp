@@ -20,8 +20,11 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
+#include "main/ui/pages/alter_inputs.h"
+#include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/olimar.h"
 #include "main/ui/pages/pages.h"
+#include "main/ui/pages/scenarios.h"
 
 namespace {
     using namespace tm;
@@ -647,4 +650,73 @@ TEST(olimar_lab, legacy_olimar_pikmin_migration_and_page_reset)
     }
 
     main::setExtraHooks(NULL);
+}
+
+TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_scenario_ext)
+{
+    struct Region {
+        const char* name;
+        u32 start;
+        u32 size;
+    };
+    const Region regions[] = {
+        {"AlterCopy", 0u, static_cast<u32>(sizeof(ui::pages::AlterCopy))},
+        {"FighterSwap", ui::pages::kFighterSwapScratchOffset, static_cast<u32>(sizeof(ui::pages::FighterSwapMenuState))},
+        {"ShowInactive", ui::kShowInactiveScratchOffset, 1u},
+        {"Scenario", ui::pages::kScenarioScratchOffset, static_cast<u32>(sizeof(ui::pages::ScenarioMenuState))},
+        {"Practice", ui::pages::kPracticeScratchOffset, static_cast<u32>(sizeof(ui::pages::PracticeMenuState))},
+        {"OsdSaveSlot", ui::kOsdSaveSlotScratchOffset, 1u},
+        {"LedgeDismiss", ui::kLedgeDismissScratchOffset, 1u},
+        {"DiPickActive", ui::kDiPickActiveScratchOffset, 1u},
+        {"CounterMode", ui::kCounterModeScratchOffset, 1u},
+        {"ComboReset", ui::kComboResetScratchOffset, 1u},
+        {"BttMode", ui::kBttModeScratchOffset, 1u},
+        {"BttCamera", ui::kBttCameraScratchOffset, 1u},
+        {"BttDispPreset", ui::kBttDispPresetScratchOffset, 1u},
+        {"PsMove", ui::kPsMoveScratchOffset, 1u},
+        {"ScenarioExt", ui::pages::kScenarioExtScratchOffset, static_cast<u32>(sizeof(ui::pages::ScenarioExtMenuState))},
+        {"Olimar", ui::kOlimarScratchOffset, static_cast<u32>(sizeof(ui::pages::OlimarMenuState))},
+    };
+    const u32 n = static_cast<u32>(sizeof(regions) / sizeof(regions[0]));
+    for (u32 i = 0; i < n; i++)
+    {
+        CHECK(regions[i].start + regions[i].size <= ui::kScratchBytes);
+        for (u32 j = i + 1; j < n; j++)
+        {
+            bool disjoint = (regions[i].start + regions[i].size <= regions[j].start)
+                            || (regions[j].start + regions[j].size <= regions[i].start);
+            CHECK(disjoint);
+        }
+    }
+
+    // Mutating OlimarMenuState via olimarSyncFromSettings must not touch BTT or ScenarioExt bytes.
+    bootClean();
+    u8* scratch = ui::menuScratch();
+    memset(scratch, 0, ui::kScratchBytes);
+    scratch[ui::kBttModeScratchOffset] = 2u;
+    scratch[ui::kBttCameraScratchOffset] = 1u;
+    scratch[ui::kBttDispPresetScratchOffset] = 3u;
+    scratch[ui::kPsMoveScratchOffset] = 1u;
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    ext->leniency = 2u;
+    ext->sdiPreset = 4u;
+    ext->grabMixup = 2u;
+
+    main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
+    extra::olimarSetDpadMode(fm, main::kOlimarDpadPresets);
+    extra::olimarSetWhistleColor(fm, main::kPikminPurple);
+    for (int i = 0; i < 4; i++)
+    {
+        extra::olimarSetStartSlot(fm, i, static_cast<u8>(i + 1));
+        extra::olimarSetDpadPreset(fm, i, static_cast<u8>(i + 5));
+    }
+    ui::pages::olimarSyncFromSettings();
+
+    CHECK_EQ(2u, static_cast<u32>(scratch[ui::kBttModeScratchOffset]));
+    CHECK_EQ(1u, static_cast<u32>(scratch[ui::kBttCameraScratchOffset]));
+    CHECK_EQ(3u, static_cast<u32>(scratch[ui::kBttDispPresetScratchOffset]));
+    CHECK_EQ(1u, static_cast<u32>(scratch[ui::kPsMoveScratchOffset]));
+    CHECK_EQ(2u, static_cast<u32>(ext->leniency));
+    CHECK_EQ(4u, static_cast<u32>(ext->sdiPreset));
+    CHECK_EQ(2u, static_cast<u32>(ext->grabMixup));
 }
