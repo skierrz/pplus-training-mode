@@ -721,7 +721,7 @@ def sc_challenges_hud(t):
         TC.walk_p1_to(e, p1_ptr, cpu_x - 7.5, face_dir=1.0)
         # Hold crouch (ASDI-Down / CC) while Fox CPU runs Scenario 10 attack loop
         # and verify real combat + scenario telemetry instead of exiting after a blind walk.
-        p1_dmg0 = TC.read_fighter_full(e, p1_ptr)["damage"]
+        p1_dmg0 = f.damage(p1)
         saw_crouch = False
         saw_cpu_attack = False
         saw_hit = False
@@ -730,19 +730,19 @@ def sc_challenges_hud(t):
             e.advance(1)
             pf = TC.read_fighter_full(e, p1_ptr)
             cf = TC.read_fighter_full(e, cpu_ptr)
-            if 0x0F <= pf["status"] <= 0x11:
+            if 0x11 <= pf["status"] <= 0x15:
                 saw_crouch = True
             if 0x24 <= cf["status"] <= 0x33 or cf["status"] >= 0x112:
                 saw_cpu_attack = True
-            if pf["damage"] > p1_dmg0 + 0.1 or pf["hitstun"] > 0:
+            if f.damage(p1) > p1_dmg0 + 0.1 or pf["hitlag"] > 0 or (TC.ST_DAMAGE_FIRST <= pf["status"] <= TC.ST_DAMAGE_LAST):
                 saw_hit = True
+            if saw_crouch and saw_cpu_attack and saw_hit:
                 break
         e.neutral(0)
         t.check(
             saw_crouch and saw_cpu_attack,
             f"floorhug-live-combat-{tag}",
-            f"crouch={saw_crouch} cpuAttack={saw_cpu_attack} hit={saw_hit} dmg={p1_dmg0:.1f}->"
-            f"{TC.read_fighter_full(e, p1_ptr)['damage']:.1f}",
+            f"crouch={saw_crouch} cpuAttack={saw_cpu_attack} hit={saw_hit} dmg={p1_dmg0:.1f}->{f.damage(p1):.1f}",
         )
         e.h.call("pause")
         t.snap_live_hud(f"hud-floorhug-{tag}")
