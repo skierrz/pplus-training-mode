@@ -368,14 +368,9 @@ namespace extra {
     static void scenarioCuratedResetSettings()
     {
         u8 cur = ui::pages::scenarioMenuState()->preset;
-        scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         main::Settings& s = main::settings();
-        u8 savedWolf = s.stageOptions.wolfFlashGuide;
-        u8 savedLedge = s.stageOptions.ledgeGrabBox;
-        memset(&s.stageOptions, 0, sizeof(s.stageOptions));
-        s.stageOptions.wolfFlashGuide = savedWolf;
-        s.stageOptions.ledgeGrabBox = savedLedge;
         curatedIsolationResetLayer2(s);
+        scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         if (cur == kScenarioComboLab)
         {
             s.general.comboCounter = 1;
@@ -427,8 +422,7 @@ namespace extra {
                 if (!curatedIsolationIsActive())
                 {
                     u32 allow = curatedMenuIsolationAllow(cm, true);
-                    curatedIsolationEnterRuntime(allow);
-                    if (curatedMenuSanitizesCpuOnInit(cm))
+                    if (curatedIsolationEnterRuntime(allow) && curatedMenuSanitizesCpuOnInit(cm))
                     {
                         main::Settings& s = main::settings();
                         u8 savedTechOsd = s.cpu.options.techTrackerOsd;
@@ -440,6 +434,7 @@ namespace extra {
                             s.cpu.options.getupChance[i] = 25;
                         }
                         memset(&s.techInvis, 0, sizeof(s.techInvis));
+                        memset(&s.cpuTables, 0, sizeof(s.cpuTables));
                     }
                 }
                 savestate::setModeBlocked(curatedMenuBlocksSavestates(cm));

@@ -649,7 +649,10 @@ namespace extra {
                 u32 allow = bttIsolationAllowFlags(mode);
                 if (!curatedIsolationIsActive())
                 {
-                    curatedIsolationEnterRuntime(allow);
+                    if (!curatedIsolationEnterRuntime(allow))
+                    {
+                        return;
+                    }
                 }
                 else
                 {
