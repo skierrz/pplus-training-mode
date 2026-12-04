@@ -56,12 +56,12 @@ namespace code_probe {
         {
             return 0u;
         }
-        s32 off = static_cast<s32>(insn & 0x03FFFFFCu);
-        if ((off & 0x02000000) != 0)
+        u32 off = insn & 0x03FFFFFCu;
+        if ((off & 0x02000000u) != 0u)
         {
-            off |= static_cast<s32>(0xFC000000u);
+            off |= 0xFC000000u;
         }
-        u32 target = static_cast<u32>(static_cast<s32>(site) + off);
+        u32 target = site + off;
         return inMem1Code(target, 4u) ? target : 0u;
     }
 
@@ -149,7 +149,8 @@ namespace code_probe {
             {
                 return false;
             }
-            outAddr = static_cast<u32>(static_cast<s32>(hi) + static_cast<s32>(static_cast<s16>(loImm)));
+            u32 loExt = (loImm & 0x8000u) != 0u ? (loImm | 0xFFFF0000u) : loImm;
+            outAddr = hi + loExt;
             return true;
         }
         return false;
