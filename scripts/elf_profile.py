@@ -484,8 +484,9 @@ def profile_packed_rel(rel_path, symbol_lookup=None):
         loaded = _align(h["fix_size"]) + _align(h["bss_size"])
         fc = _analyze_far_call_trampolines(rel_slice, h, match_id, symbol_lookup)
         ext_rel24 = fc["ext_rel24"] if fc is not None else 0
-        if sz > max_temp:
-            max_temp = sz
+        tail_size = (sz - (h["fix_size"] & ~31)) if h["fix_size"] < sz else 0
+        if tail_size > max_temp:
+            max_temp = tail_size
             max_temp_kind = kind
         packed_modules[kind] = {
             "id": mid,

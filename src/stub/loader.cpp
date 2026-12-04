@@ -176,42 +176,20 @@ namespace loader {
 #pragma dont_inline reset
 #endif
 
-    // Reads `size` bytes of the plugin file at `offset` into `dest`; the
-    // game's file status (0 = read), -1 if the request could not be made.
-    // Read in code (RSBE01 rev 2, P+ 3.2.1): readRequestNoSync sets address,
-    // length and offset (setReadParam 0x8002239C: +0xC, +0x8, +0x4);
-    // readSDFile (0x8001CBF4) seeks (FAFseek 0x8001CCDC) and reads `length`
-    // bytes (P+'s "ReadSD Length Fix" 0x8001CCB8) into `address` ("ReadSD
-    // Allocation Fix" 0x8001CD0C). The path must name "sd:": without a
-    // device, P+'s file patch (0x8001BF38) has checkFileSD write the file's
-    // size over the length (0x8001F654), so the whole file is read from the
-    // offset (measured: a short read, status 1). read() always asks for the
-    // whole file; the wait is read()'s.
-    static int readRange(const char* path, u32 offset, u32 size, void* dest)
-    {
-        gfFileIOHandle handle;
-        if (!handle.readRequestNoSync(path, dest, static_cast<int>(size), static_cast<int>(offset)))
-        {
-            handle.release();
-            return -1;
-        }
-        while (!handle.isReady())
-        {
-            OSSleepTicks(OS_MSEC_TO_TICKS(1));
-        }
-        int status = handle.getReturnStatus();
-        handle.release();
-        return status;
-    }
-
     // Undoes a link: runs the module's destructors, takes it off the OS
     // module list and frees its memory.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void unlinkAndFree(const OSModuleHeader* header, u8* block)
     {
         reinterpret_cast<ModuleEpilog>(header->epilog)();
         OSUnlink(const_cast<OSModuleInfo*>(&header->info));
         free(block);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static const char* checkInfo(const iface::ModuleInfo* info, u32 kind)
     {
@@ -225,7 +203,7 @@ namespace loader {
         }
         if (info->version != iface::kVersion)
         {
-            return "interface version mismatch";
+            return "version mismatch";
         }
         if (info->kind != kind)
         {
@@ -239,11 +217,17 @@ namespace loader {
         return NULL;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static bool notLoaded(u32 kind, const char* why)
     {
         TM_LOG("module " TM_KIND ": not loaded: %s\n", TM_KIND_ARG(kind), why);
         return false;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static const packed::Image* findImage(u32 kind)
     {
@@ -257,54 +241,94 @@ namespace loader {
         return NULL;
     }
 
-    // Links a verified REL image in `temp` into permanent `block` (size
-    // blockSize(image)), matching gfModule::create (0x800264D8): copies the
-    // first fixSize bytes, shifts the header's and temp import table's
-    // offsets by (temp - block) so OSLinkFixed reads relocations from `temp`,
-    // then frees `temp`, repoints the kept import table into `block` (so
-    // later links and OSUnlink never touch `temp`) and flushes code caches.
-    // Always frees `temp` before returning.
-    static bool linkFromTemp(u8* block, u8* temp, const packed::Image& image)
+    // Split-stream linking matching gfModule::create (0x800264D8): [0..fixSize)
+    // is already resident in `block` (permanent heap), and only the relocation
+    // tail [tailStart..size) sits in `temp` (MenuInstance). Kept external
+    // imports (< fixSize) stay untouched in `block`; dropped imports (>= fixSize)
+    // are shifted into `temp` so OSLinkFixed reads their relocation lists there,
+    // truncates header->impSize in place, zeroes .bss, and frees `temp`.
+    static bool linkSplit(u8* block, u8* temp, u32 tailStart, const packed::Image& image)
     {
-        OSModuleHeader* src = reinterpret_cast<OSModuleHeader*>(temp);
-        u32 impOffset = src->impOffset;
-        u32 impSize = src->impSize;
-        memcpy(block, temp, image.fixSize);
-
         OSModuleHeader* header = reinterpret_cast<OSModuleHeader*>(block);
-        u32 delta = reinterpret_cast<u32>(temp) - reinterpret_cast<u32>(block);
-        header->relOffset += delta;
-        header->impOffset += delta;
-        OSImportInfo* tempImp = reinterpret_cast<OSImportInfo*>(temp + impOffset);
-        u32 impCount = impSize / sizeof(OSImportInfo);
+        OSImportInfo* imps = reinterpret_cast<OSImportInfo*>(block + header->impOffset);
+        u32 impCount = header->impSize / sizeof(OSImportInfo);
+        u32 tailDelta = temp != NULL ? (reinterpret_cast<u32>(temp) - tailStart - reinterpret_cast<u32>(block)) : 0u;
         for (u32 i = 0; i < impCount; i++)
         {
-            tempImp[i].offset += delta;
+            if (imps[i].offset >= image.fixSize)
+            {
+                imps[i].offset += tailDelta;
+            }
         }
 
         // fixSize from the boot check: linking turns the header's into an address.
         bool linked = OSLinkFixed(&header->info, block + bssOffset(image)) != 0;
-        free(temp);
+        if (temp != NULL)
+        {
+            free(temp);
+        }
         if (!linked)
         {
             return false;
         }
-
-        OSImportInfo* permImp = reinterpret_cast<OSImportInfo*>(block + impOffset);
-        header->impOffset = reinterpret_cast<u32>(permImp);
-        u32 keptCount = header->impSize / sizeof(OSImportInfo);
-        for (u32 i = 0; i < keptCount; i++)
-        {
-            permImp[i].offset += reinterpret_cast<u32>(block);
-        }
         // OSLinkFixed only flushes exec sections touched by R_DOLPHIN_SECTION;
-        // flush the whole copied prefix so memcpy'd code is visible on hardware.
+        // flush the whole loaded prefix so all code is visible on hardware.
         ppc::flushCode(block, image.fixSize);
         return true;
     }
 
-    // Reads one module into kTempHeap, checks it, links it into its permanent
-    // block in `place.heap`, frees the temporary buffer and attaches it.
+    // Allocates `allocBytes` from `heap` and reads `readLen` bytes from `path`
+    // at `off` into it using readRequestNoSync ("sd:" path required so P+'s
+    // ReadSD Length Fix 0x8001CCB8 honors `readLen`). Handles Brawl's short-read
+    // auto-free (0x8001CDD4) without double-freeing `dest`; on failure, frees
+    // `dest`, logs and returns NULL.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static u8* allocAndRead(const char* path, u32 off, u32 readLen, Heaps::HeapType heap, u32 allocBytes,
+                            u32 beforeAlloc, u32 kind)
+    {
+        u8* dest = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(heap), allocBytes, 32));
+        if (!game::isRam(dest))
+        {
+            notLoaded(kind, "allocation failed");
+            return NULL;
+        }
+        int status = -1;
+        gfFileIOHandle handle;
+        if (handle.readRequestNoSync(path, dest, static_cast<int>(readLen), static_cast<int>(off)))
+        {
+            while (!handle.isReady())
+            {
+                OSSleepTicks(OS_MSEC_TO_TICKS(1));
+            }
+            status = handle.getReturnStatus();
+        }
+        handle.release();
+        if (status == 0)
+        {
+            return dest;
+        }
+        // A short read makes readSDFile free the destination (0x8001CDD4);
+        // if heap's allocated count dropped back to `beforeAlloc`, do not free again.
+        game::HeapUsage after;
+        bool freedByGame = game::heapUsage(heap, after) && after.allocated == beforeAlloc;
+        if (!freedByGame)
+        {
+            free(dest);
+        }
+        TM_LOG("module " TM_KIND ": read failed: %x bytes at %x, status %d, block %s\n", TM_KIND_ARG(kind), readLen,
+               off, status, freedByGame ? "freed by the game" : "kept");
+        notLoaded(kind, "read failed");
+        return NULL;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    // Streams [0..align32(fixSize)) directly into `place.heap` and only the
+    // dropped relocation tail into `kTempHeap`, verifies header + split FNV-1a,
+    // links with OSLinkFixed, frees the small tail buffer and attaches it.
     static bool loadOne(const policy::Placement& place, const char* path, u32 fileSize, const gfScene* scene,
                         u32 startTick)
     {
@@ -316,7 +340,7 @@ namespace loader {
             return notLoaded(kind, image == NULL ? "none in file" : "rejected at boot");
         }
         game::HeapUsage before;
-        if (!game::isRam(gfHeapManager::getHeap(heap)) || !game::heapUsage(heap, before))
+        if (!game::heapUsage(heap, before))
         {
             return notLoaded(kind, "no such heap now");
         }
@@ -333,89 +357,94 @@ namespace loader {
                    before.largest);
             return false;
         }
-        if (path == NULL)
+        if (path == NULL || fileSize < image->offset || fileSize - image->offset < image->size)
         {
-            TM_LOG("modules: read failed: no SD path\n");
-            return notLoaded(kind, "read failed");
-        }
-        if (fileSize < image->offset || fileSize - image->offset < image->size)
-        {
-            TM_LOG("module " TM_KIND ": read failed: %x bytes at %x, file now %x bytes\n", TM_KIND_ARG(kind),
-                   image->size, image->offset, fileSize);
-            return notLoaded(kind, "read failed");
-        }
-        Heaps::HeapType tempHeap = kTempHeap;
-        game::HeapUsage tempBefore;
-        bool tempOk = game::isRam(gfHeapManager::getHeap(tempHeap)) && game::heapUsage(tempHeap, tempBefore)
-                      && tempBefore.largest >= image->size;
-        if (!tempOk)
-        {
-            // P+EX / custom-build fallback: MenuInstance may be shrunk below
-            // image->size (~432 KiB). Borrow PokemonResource (1,024 KiB MEM2)
-            // when it can hold both temp and the permanent block if shared.
-            u32 needTemp = image->size + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
-            game::HeapUsage fb;
-            if (game::isRam(gfHeapManager::getHeap(Heaps::PokemonResource))
-                && game::heapUsage(Heaps::PokemonResource, fb) && fb.largest >= needTemp)
-            {
-                tempHeap = Heaps::PokemonResource;
-                tempBefore = fb;
-                tempOk = true;
-                TM_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n",
-                       TM_KIND_ARG(kind), needTemp, fb.largest);
-            }
-        }
-        if (!tempOk)
-        {
-            if (!game::isRam(gfHeapManager::getHeap(kTempHeap)) || !game::heapUsage(kTempHeap, tempBefore))
-            {
-                return notLoaded(kind, "no temp heap");
-            }
-            TM_LOG("module " TM_KIND ": not loaded: temp needs %x, largest free %x\n", TM_KIND_ARG(kind),
-                   image->size, tempBefore.largest);
-            return false;
-        }
-        u8* temp = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(tempHeap), image->size, 32));
-        if (!game::isRam(temp))
-        {
-            return notLoaded(kind, "temp allocation failed");
-        }
-        int status = readRange(path, image->offset, image->size, temp);
-        if (status != 0)
-        {
-            // A short read makes readSDFile free the destination (0x8001CDD4);
-            // if tempHeap's allocated count dropped back to tempBefore, do
-            // not free `temp` again.
-            game::HeapUsage tempAfter;
-            bool freedByGame = game::heapUsage(tempHeap, tempAfter) && tempAfter.allocated == tempBefore.allocated;
-            if (!freedByGame)
-            {
-                free(temp);
-            }
-            TM_LOG("module " TM_KIND ": read failed: %x bytes at %x, status %d, block %s\n", TM_KIND_ARG(kind),
-                   image->size, image->offset, status, freedByGame ? "freed by the game" : "kept");
             return notLoaded(kind, "read failed");
         }
 
-        // The file may have changed since boot; never link what was not checked.
-        const OSModuleHeader* src = reinterpret_cast<const OSModuleHeader*>(temp);
-        const char* why = packed::checkHeader(src, image->size, image->id);
-        if (why == NULL && packed::checksum(temp, image->size) != image->checksum)
+        u32 fixAligned = align32(image->fixSize);
+        u32 tailStart = image->fixSize & ~31u;
+        u32 tailSize = image->fixSize < image->size ? (image->size - tailStart) : 0u;
+        Heaps::HeapType tempHeap = kTempHeap;
+        u32 tempBeforeAlloc = 0;
+        if (tailSize != 0u)
         {
-            why = "checksum mismatch";
+            game::HeapUsage tempUsage;
+            bool haveTemp = game::heapUsage(tempHeap, tempUsage);
+            tempBeforeAlloc = tempUsage.allocated;
+            if (!haveTemp || tempUsage.largest < tailSize)
+            {
+                u32 needTemp = tailSize + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
+                game::HeapUsage fb;
+                if (game::heapUsage(Heaps::PokemonResource, fb) && fb.largest >= needTemp)
+                {
+                    tempHeap = Heaps::PokemonResource;
+                    tempBeforeAlloc = fb.allocated;
+                    TM_LOG("module " TM_KIND ": temp fallback PokemonResource (%x/%x)\n", TM_KIND_ARG(kind), needTemp,
+                           fb.largest);
+                }
+                else if (!haveTemp)
+                {
+                    return notLoaded(kind, "no temp heap");
+                }
+                else
+                {
+                    TM_LOG("module " TM_KIND ": not loaded: temp needs %x, largest free %x\n", TM_KIND_ARG(kind),
+                           tailSize, tempUsage.largest);
+                    return false;
+                }
+            }
+        }
+
+        u8* block = allocAndRead(path, image->offset, fixAligned, heap, bytes, before.allocated, kind);
+        if (block == NULL)
+        {
+            return false;
+        }
+
+        // The file may have changed since boot; verify header, fixed bounds and
+        // import offsets before allocating the tail buffer or linking.
+        const OSModuleHeader* src = reinterpret_cast<const OSModuleHeader*>(block);
+        const char* why = (src->fixSize != image->fixSize || src->bssSize != image->bssSize)
+                              ? "header changed"
+                              : packed::checkHeader(src, image->size, image->id);
+        u8* temp = NULL;
+        if (why == NULL && tailSize != 0u)
+        {
+            if (tempHeap == heap)
+            {
+                tempBeforeAlloc = before.allocated + 1u;
+            }
+            temp = allocAndRead(path, image->offset + tailStart, tailSize, tempHeap, tailSize, tempBeforeAlloc, kind);
+            if (temp == NULL)
+            {
+                free(block);
+                return false;
+            }
+        }
+        if (why == NULL)
+        {
+            u32 sum = packed::checksum(block, image->fixSize);
+            if (temp != NULL)
+            {
+                u32 lead = image->fixSize - tailStart;
+                sum = packed::checksum(temp + lead, image->size - image->fixSize, sum);
+            }
+            if (sum != image->checksum)
+            {
+                why = "checksum mismatch";
+            }
         }
         if (why != NULL)
         {
-            free(temp);
+            if (temp != NULL)
+            {
+                free(temp);
+            }
+            free(block);
             return notLoaded(kind, why);
         }
-        u8* block = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(heap), bytes, 32));
-        if (!game::isRam(block))
-        {
-            free(temp);
-            return notLoaded(kind, "allocation failed");
-        }
-        if (!linkFromTemp(block, temp, *image))
+        if (!linkSplit(block, temp, tailStart, *image))
         {
             free(block);
             return notLoaded(kind, "OSLinkFixed failed");
@@ -435,8 +464,7 @@ namespace loader {
         {
             dispatch::table().callbacks = kept;
             unlinkAndFree(header, block);
-            TM_LOG("module " TM_KIND ": refused (%s; stub interface v%u), unloaded\n", TM_KIND_ARG(kind), why,
-                   iface::kVersion);
+            TM_LOG("module " TM_KIND ": refused (%s; v%u)\n", TM_KIND_ARG(kind), why, iface::kVersion);
             return false;
         }
 
@@ -535,7 +563,7 @@ namespace loader {
             // The heaps may already be gone, so nothing in them is touched.
             dispatch::clearCallbacks();
             s_loadedCount = 0;
-            TM_LOG("modules: still loaded in %s; callbacks off, memory abandoned\n", game::sceneName());
+            TM_LOG("modules: still loaded in %s; off\n", game::sceneName());
             return;
         }
         for (u32 i = 0; i < s_loadedCount && !s_otherAllocationLogged; i++)
