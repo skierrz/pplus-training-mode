@@ -1,20 +1,22 @@
 """Builds the PC tests of the mod's logic and runs them (`make check-host`).
 
 usage: build.py [--dump PREFIX-OR-FILE] [--only TEXT] [--log] [--list]
-                [--no-run] [--verbose] [--asan] [--rtc] [--only-cpp]
+                [--no-run] [--verbose] [--asan] [--rtc] [--ubsan]
+                [--asan-ubsan] [--only-cpp] [--require-compiler]
                 [--force-rebuild] [--force-gen] [--fuzz-iters N] [--seed S]
 
 Selected sources of the mod (MOD_SOURCES below) are compiled as they are with
 the PC's own C++ compiler, against the stand-in headers in tests/host/include
 and the test layer in tests/host/host, together with the tests in
-tests/host/tests, into build/host/host_tests.exe, which is then run. See
+tests/host/tests, into build/host/host_tests[.exe], which is then run. See
 docs/testing.md ("Tests on the PC").
 
-The compiler is Visual Studio's 32-bit one (the mod keeps game addresses in
-pointers, so the test program must be 32-bit like the console). It is found
-at run time with vswhere, or taken from the environment when this is run from
-a Visual Studio x86 command prompt. Without one this says so and exits with
-status 0: the mod's own build does not depend on it.
+On Windows, the compiler is Visual Studio's 32-bit one (cl.exe, found via
+vswhere or a Visual Studio x86 prompt). On Linux/POSIX, it uses 32-bit g++ or
+clang++ (`-m32`, requiring g++-multilib on 64-bit Linux). The mod keeps game
+addresses in pointers, so the test program must be 32-bit like the console.
+Without a compiler this says so and exits with status 0 unless
+--require-compiler is passed: the mod's own build does not depend on it.
 
 --dump, --only, --log and --list go to the test program. TM_HOST_DUMP in the
 environment does what --dump does.
@@ -24,9 +26,11 @@ import glob
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True  # no __pycache__ in the repo
@@ -109,10 +113,11 @@ MODULE_DEFINES = {"main": "TM_MODULE_MAIN", "extra": "TM_MODULE_EXTRA", "menu": 
 # The longest the test program may run (it needs well under a second).
 RUN_SECONDS = 120
 
-NO_COMPILER = """check-host: SKIPPED: no PC C++ compiler was found.
-  The PC tests need Visual Studio 2022 (or its Build Tools) with the
-  "Desktop development with C++" workload, which brings the 32-bit (x86)
-  compiler. The mod itself builds and runs without it."""
+NO_COMPILER = """check-host: SKIPPED: no 32-bit PC C++ compiler was found.
+  On Windows: install Visual Studio 2022 (or Build Tools) with the
+  "Desktop development with C++" workload (32-bit x86 compiler).
+  On Linux: install g++-multilib (or clang++ with 32-bit multilib libs).
+  The mod itself builds and runs without it."""
 
 
 def vcvars_path():
@@ -149,12 +154,43 @@ def vcvars_path():
     return None
 
 
+def _posix_can_build_m32(cxx):
+    """True if `cxx -m32` can compile and link a minimal 32-bit C++ program."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="tm_m32_") as tmp:
+            src = os.path.join(tmp, "probe.cpp")
+            out = os.path.join(tmp, "probe")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write("#include <cstdio>\nint main() { return sizeof(void*) == 4 ? 0 : 1; }\n")
+            done = subprocess.run([cxx, "-m32", src, "-o", out], capture_output=True, text=True, timeout=30)
+            return done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def compiler_environment():
-    """(cl's path, the environment to run it in), or None without a 32-bit compiler."""
+    """(kind, compiler_path, env), or None without a 32-bit compiler.
+
+    kind is 'msvc' on Windows and 'posix' on Linux/macOS.
+    """
+    if sys.platform != "win32":
+        cands = []
+        env_cxx = os.environ.get("CXX")
+        if env_cxx:
+            cands.append(env_cxx)
+        for name in ("g++", "clang++"):
+            p = shutil.which(name)
+            if p and p not in cands:
+                cands.append(p)
+        for cxx in cands:
+            resolved = shutil.which(cxx) or (cxx if os.path.isfile(cxx) else None)
+            if resolved and _posix_can_build_m32(resolved):
+                return "posix", resolved, dict(os.environ)
+        return None
     env = dict(os.environ)
     here = shutil.which("cl")
     if here and env.get("VSCMD_ARG_TGT_ARCH", "").lower() == "x86":
-        return here, env  # a Visual Studio x86 command prompt
+        return "msvc", here, env  # a Visual Studio x86 command prompt
     script = vcvars_path()
     if script is None:
         return None
@@ -165,7 +201,7 @@ def compiler_environment():
         with open(cache, "r", encoding="utf-8") as f:
             kept = json.load(f)
         if kept.get("stamp") == stamp and os.path.isfile(kept.get("cl", "")):
-            return kept["cl"], kept["env"]
+            return "msvc", kept["cl"], kept["env"]
     except (OSError, ValueError):
         pass
     # Our own PATH may hold other tools named link.exe or cl: start from the
@@ -191,7 +227,7 @@ def compiler_environment():
     os.makedirs(OUT, exist_ok=True)
     with open(cache, "w", encoding="utf-8") as f:
         json.dump({"stamp": stamp, "cl": cl, "env": env}, f)
-    return cl, env
+    return "msvc", cl, env
 
 
 def sources(folder):
@@ -288,8 +324,168 @@ def wrappers():
     return [os.path.join(gen, name) for name in sorted(wanted)]
 
 
-def _obj_name_for(path):
-    return os.path.splitext(os.path.basename(path))[0] + ".obj"
+def _obj_name_for(path, ext=".obj"):
+    return os.path.splitext(os.path.basename(path))[0] + ext
+
+
+def _collect_posix_dep_entry(src_path, dep_file_path):
+    if not os.path.isfile(dep_file_path):
+        return None
+    try:
+        with open(dep_file_path, "r", encoding="utf-8", errors="replace") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    # Collapse Makefile line continuations (`\<newline>`) and drop target before `:`.
+    joined = raw.replace("\\\r\n", " ").replace("\\\n", " ")
+    _, sep, rhs = joined.partition(":")
+    if not sep:
+        return None
+    try:
+        tokens = shlex.split(rhs, posix=True)
+    except ValueError:
+        tokens = rhs.split()
+    paths = [os.path.abspath(src_path)]
+    for tok in tokens:
+        if tok:
+            p = tok if os.path.isabs(tok) else os.path.abspath(os.path.join(ROOT, tok))
+            paths.append(p)
+    seen = set()
+    deps = []
+    for p in paths:
+        k = os.path.normcase(p)
+        if k in seen:
+            continue
+        seen.add(k)
+        sig = _stat_sig(p)
+        if sig is None:
+            return None
+        deps.append([p, sig[0], sig[1]])
+    return {"deps": deps}
+
+
+def build_posix(cxx, env, verbose, mode="normal", force_rebuild=False):
+    out_dir = OUT if mode == "normal" else os.path.join(ROOT, "build", "host-" + mode)
+    obj = os.path.join(out_dir, "obj")
+    deps_dir = os.path.join(out_dir, "deps")
+    deps_index_path = os.path.join(out_dir, "deps_index.json")
+    os.makedirs(obj, exist_ok=True)
+    os.makedirs(deps_dir, exist_ok=True)
+    exe_name = "host_tests" if mode == "normal" else "host_tests_%s" % mode
+    exe = os.path.join(out_dir, exe_name)
+    files = wrappers() + sources(os.path.join(HERE, "host")) + sources(os.path.join(HERE, "tests"))
+
+    extra_flags = []
+    extra_link = []
+    if mode == "asan":
+        extra_flags = ["-fsanitize=address", "-fno-omit-frame-pointer"]
+        extra_link = ["-fsanitize=address"]
+    elif mode == "ubsan":
+        extra_flags = ["-fsanitize=undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
+        extra_link = ["-fsanitize=undefined", "-fno-sanitize-recover=all"]
+    elif mode == "asan-ubsan":
+        extra_flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
+        extra_link = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+
+    compile_flags = [
+        "-m32", "-std=c++11", "-O0", "-g", "-fno-strict-aliasing",
+        "-Wall", "-Wno-unknown-pragmas", "-Wno-unused-function",
+        "-Wno-sign-compare", "-Wno-format", "-Wno-invalid-offsetof",
+        "-Wno-char-subscripts",
+    ] + extra_flags + [
+        "-include", "host_prefix.h",
+        "-I" + os.path.join(HERE, "include"),
+        "-I" + HERE,
+        "-I" + os.path.join(ROOT, "src"),
+        "-I" + os.path.join(ROOT, "build", "gen"),
+    ]
+    flags_sig = hashlib.sha256(json.dumps([cxx, compile_flags, extra_link]).encode("utf-8")).hexdigest()
+
+    deps_index = {}
+    if not force_rebuild and os.path.isfile(deps_index_path):
+        try:
+            with open(deps_index_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if loaded.get("flags_sig") == flags_sig:
+                deps_index = loaded.get("tus", {})
+            else:
+                force_rebuild = True
+        except (OSError, ValueError):
+            force_rebuild = True
+    elif not os.path.isfile(deps_index_path):
+        force_rebuild = True
+
+    if force_rebuild:
+        shutil.rmtree(obj, ignore_errors=True)
+        shutil.rmtree(deps_dir, ignore_errors=True)
+        os.makedirs(obj, exist_ok=True)
+        os.makedirs(deps_dir, exist_ok=True)
+        deps_index = {}
+
+    wanted_objs = {_obj_name_for(f, ".o"): f for f in files}
+    orphans_removed = False
+    for fn in os.listdir(obj):
+        if fn.endswith(".o") and fn not in wanted_objs:
+            os.remove(os.path.join(obj, fn))
+            orphans_removed = True
+
+    stat_cache = {}
+    dirty = []
+    for f in files:
+        key = os.path.relpath(f, ROOT).replace("\\", "/")
+        obj_path = os.path.join(obj, _obj_name_for(f, ".o"))
+        if force_rebuild or not _tu_is_clean(f, obj_path, deps_index.get(key), stat_cache):
+            dirty.append(f)
+
+    if dirty:
+        workers = max(1, min(len(dirty), os.cpu_count() or 4))
+
+        def _compile_one(src_path):
+            obj_path = os.path.join(obj, _obj_name_for(src_path, ".o"))
+            dep_path = os.path.join(deps_dir, os.path.basename(src_path) + ".d")
+            cmd = [cxx, "-c"] + compile_flags + ["-MMD", "-MF", dep_path, src_path, "-o", obj_path]
+            done = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+            return src_path, dep_path, cmd, done
+
+        failed_cnt = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+            for src_path, dep_path, cmd, done in ex.map(_compile_one, dirty):
+                if verbose:
+                    print(" ".join(cmd))
+                out = (done.stdout + done.stderr).strip()
+                if done.returncode != 0:
+                    failed_cnt += 1
+                    if out:
+                        print(out)
+                elif out and (verbose or "warning:" in out):
+                    print(out)
+                if done.returncode == 0:
+                    key = os.path.relpath(src_path, ROOT).replace("\\", "/")
+                    entry = _collect_posix_dep_entry(src_path, dep_path)
+                    if entry is not None:
+                        deps_index[key] = entry
+                    else:
+                        deps_index.pop(key, None)
+        if failed_cnt:
+            print("check-host: the PC compile FAILED [%s] (%d/%d dirty files failed)" % (mode, failed_cnt, len(dirty)))
+            return None
+        with open(deps_index_path, "w", encoding="utf-8") as f:
+            json.dump({"flags_sig": flags_sig, "tus": deps_index}, f)
+
+    need_link = bool(dirty) or orphans_removed or not os.path.isfile(exe)
+    if need_link:
+        objs = [os.path.join(obj, _obj_name_for(s, ".o")) for s in files]
+        link_cmd = [cxx, "-m32", "-no-pie"] + extra_link + ["-o", exe] + objs + ["-lm"]
+        if verbose:
+            print(" ".join(link_cmd))
+        done = subprocess.run(link_cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+        out = (done.stdout + done.stderr).strip()
+        if done.returncode != 0 or (out and verbose):
+            print(out)
+        if done.returncode != 0:
+            print("check-host: the PC link FAILED [%s] (%d files)" % (mode, len(files)))
+            return None
+    return exe
 
 
 def _dep_json_for(deps_dir, src_path):
@@ -578,9 +774,18 @@ def _run_python_checks():
         return rc
 
 
-def run_mode(cl, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False):
+def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=False):
+    if kind == "msvc" and mode in ("ubsan", "asan-ubsan"):
+        print("check-host [%s]: skipped (GCC/Clang-only)" % mode)
+        return 0
+    if kind == "posix" and mode == "rtc":
+        print("check-host [%s]: skipped (MSVC-only)" % mode)
+        return 0
     start = time.time()
-    exe = build(cl, env, verbose, mode=mode, force_rebuild=force_rebuild)
+    if kind == "posix":
+        exe = build_posix(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
+    else:
+        exe = build(compiler, env, verbose, mode=mode, force_rebuild=force_rebuild)
     if exe is None:
         return 1
     built = time.time()
@@ -588,11 +793,20 @@ def run_mode(cl, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_r
         print("check-host [%s]: built %s in %.1f s" % (mode, os.path.relpath(exe, ROOT), built - start))
         return 0
     run_env = dict(os.environ)
-    cl_dir = os.path.dirname(cl)
-    if cl_dir:
-        run_env["PATH"] = cl_dir + os.pathsep + run_env.get("PATH", "")
-    if mode == "asan":
-        run_env.setdefault("ASAN_OPTIONS", "halt_on_error=1:abort_on_error=1:windows_hook_legacy_allocators=0")
+    if kind == "msvc":
+        cl_dir = os.path.dirname(compiler)
+        if cl_dir:
+            run_env["PATH"] = cl_dir + os.pathsep + run_env.get("PATH", "")
+        if mode == "asan":
+            run_env.setdefault("ASAN_OPTIONS", "halt_on_error=1:abort_on_error=1:windows_hook_legacy_allocators=0")
+    else:
+        if mode in ("asan", "asan-ubsan"):
+            run_env.setdefault(
+                "ASAN_OPTIONS",
+                "halt_on_error=1:abort_on_error=1:detect_leaks=0:allow_user_segv_handler=1",
+            )
+        if mode in ("ubsan", "asan-ubsan"):
+            run_env.setdefault("UBSAN_OPTIONS", "print_stacktrace=1:halt_on_error=1")
     if fuzz_iters is not None:
         run_env["TM_FUZZ_ITERS"] = str(fuzz_iters)
     if fuzz_seed is not None:
@@ -617,7 +831,10 @@ def main(argv):
     verbose = False
     use_asan = False
     use_rtc = False
+    use_ubsan = False
+    use_asan_ubsan = False
     only_cpp = False
+    require_compiler = False
     force_rebuild = False
     force_gen = False
     fuzz_iters = None
@@ -633,8 +850,14 @@ def main(argv):
             use_asan = True
         elif a == "--rtc":
             use_rtc = True
+        elif a == "--ubsan":
+            use_ubsan = True
+        elif a == "--asan-ubsan":
+            use_asan_ubsan = True
         elif a == "--only-cpp":
             only_cpp = True
+        elif a == "--require-compiler":
+            require_compiler = True
         elif a == "--force-rebuild":
             force_rebuild = True
         elif a == "--force-gen":
@@ -664,16 +887,21 @@ def main(argv):
     found = compiler_environment()
     if found is None:
         print(NO_COMPILER)
-        return 0
+        return 1 if require_compiler else 0
+    kind, compiler, env = found
     modes = []
     if use_asan:
         modes.append("asan")
     if use_rtc:
         modes.append("rtc")
+    if use_ubsan:
+        modes.append("ubsan")
+    if use_asan_ubsan:
+        modes.append("asan-ubsan")
     if not modes:
         modes.append("normal")
     for mode in modes:
-        rc = run_mode(found[0], found[1], verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=force_rebuild)
+        rc = run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_seed, force_rebuild=force_rebuild)
         if rc != 0:
             return rc
     return 0

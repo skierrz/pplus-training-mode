@@ -12,12 +12,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Setup Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.10"
 
@@ -25,7 +25,7 @@ jobs:
         run: python scripts/tm_doctor.py --host-only
 
       - name: Run host unit tests and static guardrails
-        run: python tests/host/build.py
+        run: python tests/host/build.py --require-compiler
 
       - name: Verify generated table determinism
         shell: pwsh
@@ -38,10 +38,44 @@ jobs:
       - name: Run shrinking property fuzzers (ASan + MSVC /RTCsu)
         shell: pwsh
         run: |
-          python tests/host/build.py --asan --only-cpp --only prop_shrink --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --asan --only-cpp --only prop_shrink --fuzz-iters 1000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/host/build.py --rtc --only-cpp --only prop_shrink --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --rtc --only-cpp --only prop_shrink --fuzz-iters 1000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run emu.py harness self-check
         run: python scripts/emu.py self-check
+
+  host-linux:
+    name: Linux 32-bit GCC Host Tests & ASan+UBSan Fuzzers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Python 3.10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Install 32-bit GCC multilib toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-multilib
+
+      - name: Environment diagnostic
+        run: python3 scripts/tm_doctor.py --host-only
+
+      - name: Run host unit tests and static guardrails (g++ -m32)
+        run: python3 tests/host/build.py --require-compiler
+
+      - name: Run all host unit tests under 32-bit ASan + UBSan
+        run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp
+
+      - name: Run shrinking property fuzzers under 32-bit ASan + UBSan
+        run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp --only prop_shrink --fuzz-iters 1000
+
+      - name: Run emu.py harness self-check (POSIX locking)
+        run: python3 scripts/emu.py self-check
