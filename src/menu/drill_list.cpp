@@ -44,13 +44,14 @@ namespace menu {
 namespace list {
     enum {
         kPorts = iface::kPadCount, // 0-3 GameCube, 4-7 Wii
-        kAllButtons = 0xFFFFFFFF,
         kStickDeadZone = 40,
         kRepeatStart = ui::style::kRepeatStart,
         kRepeatEvery = ui::style::kRepeatEvery,
         kVisibleRows = 10,
         kBHoldFrames = 14 // hold >= 14f closes Boot Menu and forwards B to Brawl's native CSS BACK gauge
     };
+    static const u32 kAllButtons = 0xFFFFFFFFu;
+    TM_STATIC_ASSERT(-kStickDeadZone < 0, tm_drill_list_stick_deadzone_signed);
 
     enum LauncherRowKind {
         kRowLab,

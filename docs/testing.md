@@ -3,7 +3,7 @@
 Project+ Training Mode Mod (`P+TMM`) has three verification layers:
 
 1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; scrubs all four compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`) and `build/release/TrainingMode.rel`; runs `make check-host`; and verifies all generated tables (`scripts/gen_*.py --check`).
-2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively with Visual Studio's 32-bit C++ compiler (`cl`) using an incremental `/sourceDependencies` object cache, executing in ~1.2 s with no emulator. `make fuzz-host` runs 6 deterministic shrinking stateful property fuzzers (`test_properties.cpp`) under both ASan and MSVC `/RTCsu`.
+2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~1.2 s with no emulator. `make fuzz-host` runs 6 deterministic shrinking stateful property fuzzers (`test_properties.cpp`) under ASan and MSVC `/RTCsu` (and GitHub Actions runs both Windows MSVC and Linux 32-bit GCC + ASan + UBSan on every push).
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
 All Dolphin tests run inside an isolated project-only Dolphin user directory protected by OS file locks (`scripts/emu.py`) so your normal Dolphin settings, saves, and SD cards are never touched. Global headless concurrency is bounded by `EMU_MAX_CONCURRENT` (default `3`), and sibling sandboxes can share CSS boot savestates safely via `EMU_CSS_CACHE_DIR`.
@@ -80,6 +80,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-fighter-sets` | Verify Code Menu 3rd- and 4th-fighter loads succeed with `extra` in `AssistFigureResource` |
 | `make test-storage` | Multi-boot writable SD tests for settings persistence, bests, export/import, browser, and locked card (`STORAGE_ARGS`) |
 | `make test-card CARD=...` | Validate a ready-made `sd.raw` image end to end (`CARD_ARGS`) |
+| `make test-release-smoke` | Cold-boot the stripped `TELEMETRY=0` shipping binary (`build/release/TrainingMode.rel`) in Dolphin through Training Lab, real-controller Fighter Swap, D-pad savestates, clean exit, and Offline Versus, restoring `$(REL)` afterward |
 | `make test-sounds` | Verify menu sound requests across Boot Menu, Recordings browser, and Lab Menu |
 | `make test-harness` | Verify batched harness reads equal unbatched reads (`HARNESS_ARGS`) |
 | `make match-compare` | Pixel-compare a default plugin match against a plugin-free baseline outside overlay regions |
