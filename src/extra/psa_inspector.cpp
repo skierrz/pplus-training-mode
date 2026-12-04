@@ -93,9 +93,10 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        bool alignedRam(const void* p)
+        bool alignedRam(const void* p, u32 bytes = 4u)
         {
-            return game::isRam(p) && (reinterpret_cast<u32>(p) & 3u) == 0u;
+            u32 addr = reinterpret_cast<u32>(p);
+            return (addr & 3u) == 0u && game::isRamSpan(addr, bytes);
         }
 
         void clearSnapshot(PsaNet* net)
@@ -149,7 +150,7 @@ namespace extra {
             memset(&out, 0, sizeof(out));
             outCmdPtr = NULL;
             out.id = static_cast<u32>(fallbackIndex);
-            if (!alignedRam(unit))
+            if (!alignedRam(unit, kUnitTypeOff + 2u))
             {
                 return;
             }
@@ -161,7 +162,7 @@ namespace extra {
             out.type = s16At(unit, kUnitTypeOff);
 
             const void* interp = reinterpret_cast<const void*>(game::wordAt(unit, kUnitInterpOff));
-            if (!alignedRam(interp))
+            if (!alignedRam(interp, kInterpLogicalFrameOff + 4u))
             {
                 return;
             }
@@ -170,21 +171,21 @@ namespace extra {
 
             const u32* curCmd = reinterpret_cast<const u32*>(game::wordAt(interp, kInterpCurCmdOff));
             const u32* startCmd = reinterpret_cast<const u32*>(game::wordAt(interp, kInterpStartCmdOff));
-            if (alignedRam(curCmd))
+            if (alignedRam(curCmd, 4u))
             {
                 out.cmdHeader = curCmd[0];
                 outCmdPtr = curCmd;
             }
 
             const void* stack = reinterpret_cast<const void*>(game::wordAt(interp, kInterpStackOff));
-            if (alignedRam(stack))
+            if (alignedRam(stack, 4u))
             {
                 const u32* svt = reinterpret_cast<const u32*>(game::wordAt(stack, 0));
-                if (alignedRam(svt))
+                if (alignedRam(svt, (kStackSizeSlot + 1u) * 4u))
                 {
                     const void* szPtr = reinterpret_cast<const void*>(svt[kStackSizeSlot]);
                     const void* atPtr = reinterpret_cast<const void*>(svt[kStackAtSlot]);
-                    if (alignedRam(szPtr) && alignedRam(atPtr))
+                    if (alignedRam(szPtr, 4u) && alignedRam(atPtr, 4u))
                     {
                         s32 sz = reinterpret_cast<VSizeFn>(szPtr)(stack);
                         if (sz > 0 && sz < kStackMaxDepth)
@@ -194,7 +195,7 @@ namespace extra {
                             for (s32 k = sz - 1; k >= 0; k--)
                             {
                                 const void* entry = reinterpret_cast<VAtFn>(atPtr)(stack, k);
-                                if (!alignedRam(entry))
+                                if (!alignedRam(entry, kStackValOff + 4u))
                                 {
                                     break;
                                 }
@@ -237,7 +238,7 @@ namespace extra {
             dbg->status = game::fighterStatus(m);
 
             const void* motion = m->m_motionModule;
-            if (alignedRam(motion))
+            if (alignedRam(motion, kMotionSecKindOff + 4u))
             {
                 dbg->animFrame = floatAt(motion, kMotionFrameOff);
                 dbg->fsmRate = floatAt(motion, kMotionRateOff);
@@ -250,23 +251,23 @@ namespace extra {
             }
 
             const void* animCmd = m->m_animCmdModule;
-            if (!alignedRam(animCmd))
+            if (!alignedRam(animCmd, kAnimThreadsOff + 4u))
             {
                 return true;
             }
             const void* threads = reinterpret_cast<const void*>(game::wordAt(animCmd, kAnimThreadsOff));
-            if (!alignedRam(threads))
+            if (!alignedRam(threads, 4u))
             {
                 return true;
             }
             const u32* vt = reinterpret_cast<const u32*>(game::wordAt(threads, 0));
-            if (!alignedRam(vt))
+            if (!alignedRam(vt, (kThreadsAtFastSlot + 1u) * 4u))
             {
                 return true;
             }
             const void* sizePtr = reinterpret_cast<const void*>(vt[kThreadsSizeSlot]);
             const void* atPtr = reinterpret_cast<const void*>(vt[kThreadsAtFastSlot]);
-            if (!alignedRam(sizePtr) || !alignedRam(atPtr))
+            if (!alignedRam(sizePtr, 4u) || !alignedRam(atPtr, 4u))
             {
                 return true;
             }
@@ -311,15 +312,15 @@ namespace extra {
                 u32 want = numArgs < kPsaMaxArgs ? static_cast<u32>(numArgs) : static_cast<u32>(kPsaMaxArgs);
                 const u32* cmdPtr = cmdPtrs[focus];
                 u32 got = 0;
-                if (want > 0u && alignedRam(cmdPtr))
+                if (want > 0u && alignedRam(cmdPtr, 8u))
                 {
                     const u32* argsPtr = reinterpret_cast<const u32*>(cmdPtr[1]);
-                    if (alignedRam(argsPtr))
+                    if (alignedRam(argsPtr, 8u))
                     {
                         for (u32 k = 0; k < want; k++)
                         {
                             const u32* entry = argsPtr + k * 2u;
-                            if (!alignedRam(entry))
+                            if (!alignedRam(entry, 8u))
                             {
                                 break;
                             }

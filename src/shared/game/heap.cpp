@@ -29,8 +29,20 @@ namespace game {
         kBlockSize = 0x4,
         kBlockNext = 0x8,
         kBlockHeader = 0x20,
-        kMaxBlocks = 512
+        kMaxBlocks = 512,
+        kMaxHeapIds = 0x47
     };
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool ramWord(u32 address, u32 offset)
+    {
+        return isRamWord(reinterpret_cast<const void*>(address), offset);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static u32 field(u32 address, u32 offset)
     {
@@ -44,8 +56,12 @@ namespace game {
 
     bool heapUsage(u32 id, HeapUsage& out)
     {
+        if (id >= kMaxHeapIds)
+        {
+            return false;
+        }
         u32 pool = reinterpret_cast<u32>(g_HeapInfos[id].m_memoryPool);
-        if (pool == 0)
+        if (!ramWord(pool, kPoolSentinel))
         {
             return false;
         }
@@ -54,10 +70,24 @@ namespace game {
         out.freeBytes = 0;
         out.freeBlocks = 0;
         out.largest = 0;
-        u32 block = field(field(pool, kPoolSentinel), kBlockNext);
+        u32 sentinel = field(pool, kPoolSentinel);
+        if (!ramWord(sentinel, kBlockNext))
+        {
+            return false;
+        }
+        u32 block = field(sentinel, kBlockNext);
         while (block >= out.start && block < out.end && out.freeBlocks < kMaxBlocks)
         {
-            u32 bytes = field(block, kBlockSize) - kBlockHeader;
+            if (!ramWord(block, kBlockHeader - 4u))
+            {
+                break;
+            }
+            u32 rawSize = field(block, kBlockSize);
+            if (rawSize < kBlockHeader)
+            {
+                break;
+            }
+            u32 bytes = rawSize - kBlockHeader;
             out.freeBytes += bytes;
             out.freeBlocks++;
             if (bytes > out.largest)
@@ -83,6 +113,10 @@ namespace game {
 #endif
     const char* heapName(u32 id)
     {
+        if (id >= kMaxHeapIds)
+        {
+            return "?";
+        }
         const char* name = g_HeapInfos[id].m_name;
         return isRam(name) ? name : "?";
     }

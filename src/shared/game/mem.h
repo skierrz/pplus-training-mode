@@ -13,6 +13,23 @@ namespace game {
         return (hi ^ 0x8000u) < 0x0180u || (hi ^ 0x9000u) < 0x0360u;
     }
 
+    // True if the non-empty byte span [addr, addr + bytes) lies completely
+    // inside MEM1 (0x80000000..0x81800000) or Broadway-safe MEM2
+    // (0x90000000..0x93600000, strictly below Starlet/IOS protected top MEM2)
+    // without unsigned wraparound.
+    static inline bool isRamSpan(u32 addr, u32 bytes)
+    {
+        if (bytes == 0u)
+        {
+            return false;
+        }
+        if (bytes <= 0x01800000u && addr >= 0x80000000u && addr <= 0x81800000u - bytes)
+        {
+            return true;
+        }
+        return bytes <= 0x03600000u && addr >= 0x90000000u && addr <= 0x93600000u - bytes;
+    }
+
     // True if `base` and the 4-byte aligned word at `base + offset` lie within
     // the same valid RAM region (MEM1 or Broadway-safe MEM2) without wrapping
     // or running past the end of RAM.

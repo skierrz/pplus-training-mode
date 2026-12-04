@@ -25,6 +25,25 @@ namespace game {
                || (a >= host::mem::kMem2 && a < 0x93600000u) || host::mem::inArena(a);
     }
 
+    static inline bool isRamSpan(u32 addr, u32 bytes)
+    {
+        if (bytes == 0u)
+        {
+            return false;
+        }
+        if (bytes <= host::mem::kMem1Size && addr >= host::mem::kMem1
+            && addr <= host::mem::kMem1 + host::mem::kMem1Size - bytes)
+        {
+            return true;
+        }
+        if (bytes <= 0x03600000u && addr >= host::mem::kMem2 && addr <= 0x93600000u - bytes)
+        {
+            return true;
+        }
+        return addr <= 0xFFFFFFFFu - (bytes - 1u) && host::mem::inArena(addr)
+               && host::mem::inArena(addr + bytes - 1u);
+    }
+
     inline bool isRamWord(const void* base, u32 offset = 0u)
     {
         u32 b = reinterpret_cast<u32>(base);
