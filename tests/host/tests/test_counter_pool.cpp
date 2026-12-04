@@ -60,7 +60,7 @@ namespace {
     main::ExtraHooks makeEmptyHooks()
     {
         main::ExtraHooks h;
-        memset(&h, 0, sizeof(h));
+        main::initExtraHooks(h);
         return h;
     }
     const main::ExtraHooks kExtraEnabled = makeEmptyHooks();

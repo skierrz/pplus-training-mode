@@ -314,9 +314,9 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
         static u32 drill(u32, gfPadStatus*) { return 32u; }
     };
     main::ExtraHooks hooks;
-    memset(&hooks, 0, sizeof(hooks));
+    main::initExtraHooks(hooks);
     hooks.drillHook = StandbyHook::drill;
-    main::setExtraHooks(&hooks);
+    CHECK(main::setExtraHooks(&hooks));
 
     canvas::clear();
     ui::drawInfo();

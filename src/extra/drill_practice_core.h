@@ -202,7 +202,7 @@ namespace extra {
 #endif
     // Ivysaur (Synthesis/Solarbeam) and Snake (timed bouncing grenade) are
     // intentionally omitted so both cleanly fall back to Physical (Jab).
-    inline const ProjectileProfile* findProjectileProfile(int ftKind)
+    static inline const ProjectileProfile* findProjectileProfile(int ftKind)
     {
         static const ProjectileProfile kTable[] = {
             {0x06,  8, 20,  1, kProjFlagNone,        36}, // Fox
@@ -253,7 +253,7 @@ namespace extra {
                    - static_cast<int>(prof.holdBFrames) - 2 < 2);
     }
 
-    inline u16 psCadenceDelay(u8 cadence, u32& rng)
+    static inline u16 psCadenceDelay(u8 cadence, u32& rng)
     {
         static const u8 kFixed[3] = {65, 38, 16};
         return cadence < 3u ? static_cast<u16>(kFixed[cadence]) : static_cast<u16>(18u + (geomNextRng(rng) % 51u));
@@ -330,7 +330,7 @@ namespace extra {
         float stickY;
     };
 
-    inline float psPhysicalJabRange(int ftKind)
+    static inline float psPhysicalJabRange(int ftKind)
     {
         // Wide/heavy pushbox fighters (DK, Bowser, Ganondorf, Charizard, Dedede,
         // Ike, ROB, Giga Bowser) have pushbox contact around 10..13u and long jabs.
@@ -353,7 +353,7 @@ namespace extra {
         st.cooldown = 20u;
     }
 
-    inline void stepPsPracticeCpu(const PsCpuInput& in, const PracticeConfig& cfg, PsCpuState& st, PsCpuOutput& out)
+    static inline void stepPsPracticeCpu(const PsCpuInput& in, const PracticeConfig& cfg, PsCpuState& st, PsCpuOutput& out)
     {
         out.active = false;
         out.wantIntangible = false;
@@ -949,7 +949,7 @@ namespace extra {
     // camera subjects (Break the Targets!, Wavedash Target Zone). Never teleports on
     // target break/respawn so Brawl's native cmAIController frames P1 + target like a
     // relaxed 1v1 without Din's Fire camera whip.
-    inline void stepSmoothCameraAnchor(float goalX, float goalY, bool& valid, float& curX, float& curY)
+    static inline void stepSmoothCameraAnchor(float goalX, float goalY, bool& valid, float& curX, float& curY)
     {
         if (!valid)
         {

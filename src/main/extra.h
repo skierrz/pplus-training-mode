@@ -57,6 +57,11 @@ namespace main {
         bool connected;
     };
 
+    enum {
+        kExtraHooksMagic = 0x544D4548u, // "TMEH"
+        kExtraHooksVersion = 1u
+    };
+
     struct ExtraHooks {
         ExtraRender render;
         // Training lab tools that live in the extra module (extra/lab_tools.h).
@@ -182,7 +187,23 @@ namespace main {
         void (*recordSlotWrite)(record::Slot& s, int t, const record::Input& in);
         bool (*recordSlotRead)(const record::Slot& s, int t, record::Input& out);
         void (*recordSlotDropFront)(record::Slot& s, int frames);
+        // ABI handshake validated by main::setExtraHooks() before registration.
+        u32 abiMagic;
+        u16 abiVersion;
+        u16 abiSize;
     };
+
+    static inline void initExtraHooks(ExtraHooks& hooks)
+    {
+        u8* p = reinterpret_cast<u8*>(&hooks);
+        for (u32 i = 0u; i < static_cast<u32>(sizeof(hooks)); i++)
+        {
+            p[i] = 0u;
+        }
+        hooks.abiMagic = kExtraHooksMagic;
+        hooks.abiVersion = kExtraHooksVersion;
+        hooks.abiSize = static_cast<u16>(sizeof(ExtraHooks));
+    }
 
     enum CreditsOp {
         kCreditsAvailable = 0,
@@ -257,8 +278,9 @@ namespace main {
     };
 
     // From the extra module's attach; NULL from its detach. The hooks must
-    // stay valid until they are replaced.
-    void setExtraHooks(const ExtraHooks* hooks);
+    // stay valid until they are replaced. Returns false and clears active
+    // hooks if a non-NULL table fails the ABI handshake.
+    bool setExtraHooks(const ExtraHooks* hooks);
 
     // From the match module's render callback.
     void extraRender(u32 renderCall, const game::MatchState& match);

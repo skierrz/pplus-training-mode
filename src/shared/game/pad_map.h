@@ -26,7 +26,7 @@ namespace game {
         const char* reopenHint;
     };
 
-    inline const PadMap& padMap(u32 controllerType)
+    static inline const PadMap& padMap(u32 controllerType)
     {
         static const PadMap kGcc = {
             kPadDUp,

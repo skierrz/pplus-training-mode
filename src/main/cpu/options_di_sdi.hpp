@@ -92,6 +92,12 @@ namespace cpu {
         return true;
     }
 
+    static const float kSdiDiag = 0.7071f;
+    static const float kSdiDirs[8][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
+        {kSdiDiag, kSdiDiag}, {-kSdiDiag, kSdiDiag}, {kSdiDiag, -kSdiDiag}, {-kSdiDiag, -kSdiDiag}
+    };
+
     inline void Brain::chooseDi(const CpuOptions& c)
     {
         int kind = c.tdi;
@@ -105,14 +111,12 @@ namespace cpu {
         relativeDi();
         // ASDI enum: 1=Away, 2=Towards, 3=Left, 4=Right, 5=Up, 6=Down
         haveAsdi = dirStick(c.asdi - kAsdiAway, away, asdiX, asdiY);
-        const float d = 0.7071f;
-        static const float kDirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {d, d}, {-d, d}, {d, -d}, {-d, -d}};
         int sdi = c.sdiDir;
         if (sdi == kSdiRandom)
         {
             int i = v.air ? cpuRndBelow(8) : cpuRndBelow(2);
-            sdiX = kDirs[i][0];
-            sdiY = kDirs[i][1];
+            sdiX = kSdiDirs[i][0];
+            sdiY = kSdiDirs[i][1];
             return;
         }
         if (sdi == kSdiAuto)

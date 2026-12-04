@@ -54,13 +54,16 @@ namespace {
         s_fakeLastAction = action;
     }
 
-    static const main::ExtraHooks kOlimarTestHooks = {
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-        fakeCharacterRng, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-        NULL, NULL, NULL, fakeOlimarAction
-    };
+    static main::ExtraHooks makeOlimarTestHooks()
+    {
+        main::ExtraHooks h;
+        main::initExtraHooks(h);
+        h.characterRng = fakeCharacterRng;
+        h.olimarAction = fakeOlimarAction;
+        return h;
+    }
+
+    static const main::ExtraHooks kOlimarTestHooks = makeOlimarTestHooks();
 
     void bootClean()
     {

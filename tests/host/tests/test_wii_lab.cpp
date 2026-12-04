@@ -216,7 +216,7 @@ namespace {
         main::loadSettings(host::fakes::block());
         main::resetSettings();
         static main::ExtraHooks hooks;
-        memset(&hooks, 0, sizeof(hooks));
+        main::initExtraHooks(hooks);
         hooks.alterRow = fakeFalse;
         hooks.alterEdited = fakeVoid;
         hooks.diDraw = fakeVoidMatch;
