@@ -51,13 +51,13 @@ Or as a one-off command from any prompt:
 
 | Command | Effect |
 |---------|--------|
-| `make` | Incremental release build (`build/TrainingMode.rel`, `STAGE4C=1`) |
+| `make` | Incremental release build (`build/TrainingMode.rel`) |
 | `make V=1` | Same, printing full compiler and linker commands |
 | `make PERF=1` | Instrumented benchmark build (`build/perf/TrainingMode.rel`, used by `make PERF=1 test-perf`) |
-| `make STAGE4C=0` | Build excluding Stage 4C challenge backends (`build/no-stage4c/TrainingMode.rel`) |
 | `make TELEMETRY=0` | Release build stripping test-only RAM telemetry blocks (`build/release/TrainingMode.rel`) |
-| `make verify-release` | Full release gate: builds `Normal`, `PERF=1`, `STAGE4C=0`, and `TELEMETRY=0` (0 warnings + budgets + `PERF=1` `main` headroom `>= 512 B`), runs `make check-host`, and verifies all `scripts/gen_*.py --check` tables |
-| `make check-host` | Regenerates compressed tables, then runs `test_pack_rel.py` and native 32-bit Visual Studio PC logic tests into `build/host/` (no emulator or console toolchain required) |
+| `make verify-release` | Full release gate: builds `Normal`, `PERF=1`, and `TELEMETRY=0` (0 warnings + budgets + `PERF=1` `main` headroom `>= 512 B` + PowerPC stack checks on every config), runs ELF `.symtab` + PPC `lis`/`addi`/`ori` telemetry scrub on `build/release/`, runs `make check-host`, and verifies all `scripts/gen_*.py --check` tables |
+| `make check-host` | Regenerates compressed tables, runs Python tooling/guardrail checks, and executes native 32-bit Visual Studio PC logic tests into `build/host/` (with incremental `/sourceDependencies` object caching) |
+| `make fuzz-host` | Runs 6 deterministic shrinking stateful property fuzzers (`test_properties.cpp`) under both ASan and MSVC `/RTCsu` |
 | `make negative` | Builds deliberately broken plugins (`badversion`, `corrupt`, `truncated`, `extra-corrupt`) for `test-reject` and a 1 MiB padded `.rel` for `test-big-file` |
 | `make clean` | Delete `build/` |
 | `make tools` | Populate `tools/` (no-op if already up to date) |
@@ -70,16 +70,16 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 
 | Budget Variable | Limit | Target Heap / Purpose |
 |-----------------|-------|-----------------------|
-| `STUB_BUDGET` | `20,480 B` (`20 KiB`) normal / `STAGE4C=0` / `TELEMETRY=0`; `24,576 B` (`24 KiB`) with `PERF=1` | 64 KiB Syriinge heap shared with `sy_core` and other P+ plugins (~50 KiB free before our stub) |
+| `STUB_BUDGET` | `20,480 B` (`20 KiB`) normal / `TELEMETRY=0`; `24,576 B` (`24 KiB`) with `PERF=1` | 64 KiB Syriinge heap shared with `sy_core` and other P+ plugins (~50 KiB free before our stub) |
 | `MAIN_BUDGET` | `292,832 B` | `OverlayMenu` permanent block for `match` (`main`) module |
 | `MENU_BUDGET` | `98,304 B` (`96 KiB`) | `OverlayMenu` permanent block for `menu` module on Training CSS |
-| `EXTRA_BUDGET` | `418,816 B` (`409 KiB`) | MEM2 `AssistFigureResource` (`419,424 B` usable, leaving 608 B margin) |
-| `TEMP_BUDGET` | `495,616 B` (`484 KiB`) | Peak unpacked module file size during `OSLinkFixed` inside `MenuInstance` (`0x79A60` = `498,272 B` free at `scMelee` start) |
+| `EXTRA_BUDGET` | `491,520 B` (`480 KiB`) | MEM2 `PokemonResource` (`1,024 KiB`, with `AssistFigureResource` fallback in opted-in offline Versus when Poke Balls are on and Assist Trophies are off) |
+| `TEMP_BUDGET` | `495,616 B` (`484 KiB`) | Peak split-stream temporary relocation tail buffer during `OSLinkFixed` inside `MenuInstance` (typically `~31.8 KiB` with split-stream loading) |
 
 Code-size optimization details in `Makefile`:
 
 - **`COMPACT_CXXFLAGS`:** `main`, `menu`, and `extra` compile with `-opt level=4,space,peephole,nostrength -inline on,noauto -ipa file -schedule off -func_align 4 -use_lmw_stmw on -str pool,reuse,readonly -fp_contract on`, while `global_chain.cpp`, each module's `rel.cpp`, and `src/extra/save_rest_gpr_fpr.cpp` keep standard `CXXFLAGS`.
-- **`INFO_EXTRA_SRCS`:** `src/main/ui/info_display.cpp`, `src/main/game/status_names.cpp`, `src/main/ui/ledgedash_hud.cpp`, `src/main/ui/settings_modal.cpp`, and `src/main/ui/debug_overlay.cpp` are compiled into the `extra` module rather than `main`, keeping strong `OverlayMenu` headroom even under `PERF=1`.
+- **`INFO_EXTRA_SRCS`:** 17 match-adjacent sources (`info_display.cpp`, `status_names.cpp`, `ledgedash_hud.cpp`, `settings_modal.cpp`, `debug_overlay.cpp`, `record/hud.cpp`, `match_hud.cpp`, `code_menu.cpp`, `overlays.cpp`, `recording_file.cpp`, `script_source.cpp`, `training_damage.cpp`, `training_controller.cpp`, `replay_takeover.cpp`, `ready_go_skip.cpp`, `record/start_state.cpp`, and `record/slots.cpp`) compile into `extra` rather than `main`, keeping strong `OverlayMenu` headroom even under `PERF=1`.
 - **Generated compressed tables (`scripts/gen_*.py`):** Menu descriptions, page strings, Boot Menu/Quick Setup/browser/Credits strings (`gen_menu_strings.py`), PSA opcode names, and common status names are stored as compressed tables (regenerated by `make gen` / `make check-host` and checked via `--check` in `make check-gen` and `make verify-release`).
 
 ## Local Settings
@@ -107,22 +107,23 @@ Because Project+ v3.2.1's Syriinge heap is only 64 KiB shared across all plugins
 | Module | Kind, ID | Loaded For | Heap | Contents |
 |--------|----------|------------|------|----------|
 | `main` (`src/main/`) | `match`, `21582` | Every Training match and opted-in local offline Versus | `OverlayMenu` | Lab engine, Lab Menu, OSDs, trackers, CPU brain, Display Options, savestates, recording, SD storage |
-| `extra` (`src/extra/` + `INFO_EXTRA_SRCS`) | `extra`, `21584` | Training matches (1P to 4P) and opted-in local offline Versus when Assist Trophies are off (2P to 4P), loaded right after `main` | `AssistFigureResource` (MEM2) | Info Display, status names, DI Display, PSA frame data & 11-thread inspector, Frame Meter / Action Log, Character RNG, Fighter Mechanics, Olimar Lab Kit, Wolf Flash Guide, Stage Options, PPlusAI recovery, Combo Trainer, Hitbox Heatmap & Colors, Grab Visualizer, Input Viewer, Timing Meter, Tech Sparkle, Adaptive CPU, Scenario Presets, Fighter Swap, UI assets, menu descriptions & summaries, Credits modal, and skill drill / challenge engines |
+| `extra` (`src/extra/` + `INFO_EXTRA_SRCS`) | `extra`, `21584` | Training matches (1P to 4P), opted-in local offline Versus, and opted-in `sqReplay`, loaded right after `main` | `PokemonResource` (MEM2; fallback `AssistFigureResource` when Poke Balls are on in Versus) | Info Display, status names, DI Display, PSA frame data & 11-thread inspector, Frame Meter / Action Log, Character RNG, Fighter Mechanics, Olimar Lab Kit, Wolf Flash Guide, Stage Options, PPlusAI recovery, Combo Trainer, Hitbox Heatmap & Colors, Grab Visualizer, Input Viewer, Timing Meter, Tech Sparkle, Adaptive CPU, Scenario Presets, Fighter Swap, UI assets, menu descriptions & summaries, Credits modal, Replay Takeover, `.tms` streaming, and skill drill engines |
 | `menu` (`src/menu/`) | `menu`, `21583` | Training character select (`scSelctCharacter` in `sqTraining`) | `OverlayMenu` | 4-tab Boot Menu launcher, Quick Setup, Credits modal, bests persistence, and `.tmr` Recordings import browser |
 
 - **Packed file format:** `scripts/pack-rel.py` appends each module `.rel` (32-byte aligned) after the stub `.rel`, followed by a module table (ID, kind tag, offset, size, FNV-1a checksum) and a 32-byte trailer (`src/stub/packed_file.h`). `gfModule::create` copies only the stub's first `fixSize` bytes, so the appended modules use zero Syriinge heap.
 - **Boot verification:** The stub installs all 11 permanent inline hooks via `tm::hook` (the `main` and `menu` modules only apply checked, reversible runtime patches that restore cleanly on clear/detach), verifies the table and checksum of every appended module inside `plugins/TrainingMode.rel`, and logs the verdict.
 - **Scene load policy (`src/stub/load_policy.cpp`):**
-  - Training (`scMelee` with Training game mode): loads `match` into `OverlayMenu`, then `extra` into `AssistFigureResource` (only if empty).
-  - Opted-in local offline Versus (`scMelee` in `sqVsMelee`, with Netplay GCT, Netplay VSync patch, and Replay mode all verified absent): loads `match` + `extra` when Assist Trophies are off, or `match` only when Assist Trophies are on so Brawl keeps `AssistFigureResource` free.
+  - Training (`scMelee` with Training game mode): loads `match` into `OverlayMenu`, then `extra` into `PokemonResource` (only if empty).
+  - Opted-in local offline Versus (`scMelee` in `sqVsMelee`, with Netplay GCT, Netplay VSync patch, and Replay flag all verified absent): loads `match` + `extra` (into `PokemonResource`, or `AssistFigureResource` if Poke Balls are on and Assist Trophies are off), or `match` only if both Poke Balls and Assist Trophies are enabled; `extra` registers read-only `kVsReadOnlyHooks`.
+  - Opted-in Replay (`scMelee` in `sqReplay`, Netplay absent): loads `match` + `extra` (with read-only `kVsReadOnlyHooks` so persistent `ItmCommonParam.pac` and Training-only hooks stay isolated).
   - Training CSS (`scSelctCharacter` in `sqTraining`): loads `menu` into `OverlayMenu`.
-- **Linking and unloading:** Each module is read via ranged SD IO into a temporary buffer in `MenuInstance`, linked with `OSLinkFixed` into its permanent target heap block (`fixSize + .bss`), cache-flushed, and its temporary buffer freed before `_prolog` and `attach` run. The stub passes a persistent 1024-byte session block so settings, storage state, recording handoff, and drill session data survive module unloads between matches. Just before scene `exit()`, the stub clears callback slots and unloads modules in reverse order (`detach`, `_epilog`, `OSUnlink`, free) and logs heap baseline restoration.
+- **Split-stream linking and unloading (`src/stub/loader.cpp`):** The stub streams each module's fixed head (`0..fixSize`) directly into its permanent target heap block (`fixSize + .bss`) and reads only the unlinked relocation tail (`fixSize..size`, typically `~31.8 KiB` instead of `~489 KiB`) into a small temporary buffer in `MenuInstance`, verifies the chained FNV-1a checksum across both spans, runs `OSLinkFixed` with a temporary import table copy, cache-flushes, and frees the temporary buffer before `_prolog` and `attach` run. `extra` validates its `ExtraHooks` offset-0 ABI handshake (`magic`/`version`/`size`) when registering with `main`. The stub passes a persistent 1024-byte session block so settings, storage state, recording handoff, and drill session data survive module unloads between matches. Just before scene `exit()`, the stub clears callback slots and unloads modules in reverse order (`detach`, `_epilog`, `OSUnlink`, free) and logs heap baseline restoration.
 
 ## The Extra Module and Far-Call Trampolines
 
 The `extra` module links directly against `main`'s global symbols (`build/main/exports.lst`, generated from `TrainingModeMain.elf` by `scripts/rel-exports.py`), after Brawl's symbol lists (`lib/BrawlHeaders/RSBE01.lst` and `link/EXTRA.lst`). Any `main` function called only by `extra` is marked `#pragma force_active on` so `mwldeppc` retains it.
 
-Because `AssistFigureResource` resides in MEM2 (`0x92xxxxxx`..`0x93xxxxxx`, more than 32 MiB away from MEM1), `scripts/pack-rel.py --far-calls extra` appends a 16-byte PowerPC far-call trampoline island (`lis r12; ori r12; mtctr r12; bctr`) per unique external `R_PPC_REL24` target to `extra`'s `.text`, rewrites external call/tail-call sites to branch locally, and converts those relocations to `R_PPC_ADDR16_HI`/`LO` pairs (inserting `R_DOLPHIN_NOP` spacers for deltas exceeding 64 KiB). `src/main/extra.cpp` excludes `extra`'s `gfMemoryPool` payload from savestates via `savestate::setOwnExclusionAt(1, ...)`.
+Because `PokemonResource` and `AssistFigureResource` reside in MEM2 (`0x92xxxxxx`..`0x935fffff`, more than 32 MiB away from MEM1), `scripts/pack-rel.py --far-calls extra` appends a 16-byte PowerPC far-call trampoline island (`lis r12; ori r12; mtctr r12; bctr`) per unique external `R_PPC_REL24` target to `extra`'s `.text`, rewrites external call/tail-call sites to branch locally, and converts those relocations to `R_PPC_ADDR16_HI`/`LO` pairs (inserting `R_DOLPHIN_NOP` spacers for deltas exceeding 64 KiB). `src/main/extra.cpp` excludes `extra`'s `gfMemoryPool` payload from savestates via `savestate::setOwnExclusionAt(1, ...)`.
 
 ## Source Layout
 
