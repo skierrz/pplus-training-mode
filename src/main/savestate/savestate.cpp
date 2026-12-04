@@ -819,8 +819,7 @@ namespace savestate {
         bool live = m.running && (m.training || game::replayActive()) && !m.paused;
         if (live)
         {
-            bool olimarDpad = extra::olimarDpadMode(settings().fighterMechanics) != main::kOlimarDpadOff
-                              && main::extraOlimarP1();
+            bool olimarDpad = lab::olimarDpadActive(m);
             u32 bound = (lab::comboLHeldOnPads(pads) || (main::extraDrill(0, NULL) & 4u) != 0u || olimarDpad)
                             ? 0u
                             : boundBits();

@@ -582,7 +582,8 @@ namespace game {
     static void ground(Watch& w, const Tracked& t, int i, s32 f)
     {
         const Body& b = w.body;
-        if ((b.buttons & kButtonGuard) != 0 && (w.prevBody.buttons & kButtonGuard) == 0)
+        if ((b.triggerButtons & kButtonGuard) != 0
+            || ((b.buttons & kButtonGuard) != 0 && (w.prevBody.buttons & kButtonGuard) == 0))
         {
             s32 since = f - w.press;
             w.pressRefused = w.press != kNoFrame && since < kTechLockout;

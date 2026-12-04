@@ -55,20 +55,27 @@ namespace policy {
         kExtraHeapPokemon = 2   // Heaps::PokemonResource (MEM2, 1,024 KiB)
     };
 
+    // True when the stub's resident settings block holds a valid, version- and
+    // size-matched main::Settings header.
+    static inline bool settingsHeaderValid(const u8* b)
+    {
+        return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
+               && *reinterpret_cast<const u16*>(b + block::kSettings + 4) == block::kSettingsVersion
+               && *reinterpret_cast<const u16*>(b + block::kSettings + 6) == block::kSettingsSize;
+    }
+
     // True when the stub's resident settings block holds an initialized
     // Settings struct with general.offlineVersus enabled.
     static inline bool offlineVersusOptIn(const u8* b)
     {
-        return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
-               && b[block::kOfflineVersusOffset] != 0;
+        return settingsHeaderValid(b) && b[block::kOfflineVersusOffset] != 0;
     }
 
     // True when the stub's resident settings block holds an initialized
     // Settings struct with controls.replayTakeover enabled.
     static inline bool replayTakeoverOptIn(const u8* b)
     {
-        return b != NULL && *reinterpret_cast<const u32*>(b + block::kSettings) == block::kSettingsMagic
-               && b[block::kReplayTakeoverOffset] != 0;
+        return settingsHeaderValid(b) && b[block::kReplayTakeoverOffset] != 0;
     }
 
     // Pure sqReplay -> scMelee load decision. Loads match in OverlayMenu and
@@ -93,44 +100,49 @@ namespace policy {
         return decideReplayLoad(in) == kPlanMatchAndExtra ? kExtraHeapPokemon : kExtraHeapNone;
     }
 
-    // Pure scMelee extra-heap selection.
-    static inline ExtraHeapChoice decideExtraHeap(const SceneGateInput& in)
+    // Pure scMelee load + extra-heap decision (single source of truth).
+    static inline MatchPlan decideMeleePlacement(const SceneGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
-        if (!in.sceneIsMelee || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
-        {
-            return kExtraHeapNone;
-        }
-        if (in.trainingMode)
-        {
-            return kExtraHeapPokemon;
-        }
-        if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
-        {
-            return kExtraHeapNone;
-        }
-        if (!in.pokeBallsEnabled)
-        {
-            return kExtraHeapPokemon;
-        }
-        return in.assistTrophiesEnabled ? kExtraHeapNone : kExtraHeapAssist;
-    }
-
-    // Pure scMelee load decision.
-    static inline MatchPlan decideMeleeLoad(const SceneGateInput& in)
-    {
+        outExtraHeap = kExtraHeapNone;
         if (!in.sceneIsMelee || in.isNetplayGct || in.isNetplayVsync || in.isReplayFlag)
         {
             return kPlanNone;
         }
         if (in.trainingMode)
         {
+            outExtraHeap = kExtraHeapPokemon;
             return kPlanMatchAndExtra;
         }
         if (!in.optInEnabled || !in.isSqVsMelee || in.gameMode != kMeleeGameMode)
         {
             return kPlanNone;
         }
-        return decideExtraHeap(in) != kExtraHeapNone ? kPlanMatchAndExtra : kPlanMatchOnly;
+        if (!in.pokeBallsEnabled)
+        {
+            outExtraHeap = kExtraHeapPokemon;
+            return kPlanMatchAndExtra;
+        }
+        if (!in.assistTrophiesEnabled)
+        {
+            outExtraHeap = kExtraHeapAssist;
+            return kPlanMatchAndExtra;
+        }
+        return kPlanMatchOnly;
+    }
+
+    // Pure scMelee extra-heap selection.
+    static inline ExtraHeapChoice decideExtraHeap(const SceneGateInput& in)
+    {
+        ExtraHeapChoice extraHeap = kExtraHeapNone;
+        decideMeleePlacement(in, extraHeap);
+        return extraHeap;
+    }
+
+    // Pure scMelee load decision.
+    static inline MatchPlan decideMeleeLoad(const SceneGateInput& in)
+    {
+        ExtraHeapChoice extraHeap = kExtraHeapNone;
+        return decideMeleePlacement(in, extraHeap);
     }
 }
 }

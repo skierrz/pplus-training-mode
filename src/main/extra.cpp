@@ -251,7 +251,10 @@ namespace main {
 
     int extraActIn(Fighter* fighter, int* how)
     {
-        *how = kActNone;
+        if (how != NULL)
+        {
+            *how = kActNone;
+        }
         if (s_hooks != NULL && s_hooks->actIn != NULL)
         {
             return s_hooks->actIn(fighter, how);

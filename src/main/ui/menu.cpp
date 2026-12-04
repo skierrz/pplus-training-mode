@@ -974,9 +974,9 @@ namespace ui {
                 u8 page;
                 u8 act;
             };
-            static const ResetMap kMap[15] = {
+            static const ResetMap kMap[16] = {
                 {pages::P_GENERAL, 1}, {pages::P_CONTROLS, 2}, {pages::P_CPU, 3},
-                {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
+                {pages::P_CPU_DEFENSE, 3}, {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
                 {pages::P_OSD_MENU, 6}, {pages::P_OSD_INDIVIDUAL, 6},
                 {pages::P_STAGE_CAST, 7}, {pages::P_OLIMAR, 8},
                 {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10}, {pages::P_REC_MANAGE, 10},
@@ -984,7 +984,7 @@ namespace ui {
                 {pages::P_CPU_DI, 13}
             };
             u8 act = 0;
-            for (int k = 0; k < 15; k++)
+            for (int k = 0; k < 16; k++)
             {
                 if (kMap[k].page == targetPg)
                 {

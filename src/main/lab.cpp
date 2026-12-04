@@ -1866,6 +1866,10 @@ namespace lab {
         {
             static const char* const kText[] = {"Missed Dashback", "Dashback", "Slow Dashback"};
             static const gfx::Rgba kColor[] = {osd::kRed, osd::kGreen, osd::kYellow};
+            if (static_cast<u32>(t.flag) >= 3u)
+            {
+                break;
+            }
             m = osd::post(t.player, osd::kIdDashback, osd::kWhite, "%s\nRate: %d%%", kText[t.flag],
                           t.b > 0 ? t.a * 100 / t.b : 0);
             osd::lineColor(m, 0, kColor[t.flag]);

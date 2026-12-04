@@ -5,6 +5,7 @@
 #include "host/fakes.h"
 #include "host/test.h"
 #include "main/settings.h"
+#include "main/ui/info_display.h"
 #include "main/storage/areas.h"
 #include "main/storage/share_code.h"
 
@@ -353,7 +354,12 @@ TEST(share_code, big_endian_wire_format_and_menu_field_clamping)
     CHECK_EQ(storage::kShareOk, storage::applyShareCode(hCode, dst, storage::kShareMaskAll, s_scratch));
     CHECK_EQ(999u, dst.general.playerPercent);
     CHECK(dst.general.cameraMode <= 2u);
-    CHECK(dst.general.gameSpeed <= 6u);
+    CHECK(dst.general.gameSpeed <= 4u);
+    CHECK(dst.controls.advanceDelay >= 5u && dst.controls.advanceDelay <= 60u);
+    CHECK(dst.controls.dpadLeft <= 1u);
+    CHECK(dst.controls.dpadRight <= 1u);
+    CHECK(dst.cpu.options.advHit >= 1u && dst.cpu.options.advHit <= cpu::kAdvancedHits);
+    CHECK(dst.cpu.options.advDelayGround <= 99u);
     CHECK_EQ(999u, dst.cpu.percent);
     CHECK(dst.cpu.options.behavior <= 4u);
     CHECK(dst.cpu.options.counterGround < static_cast<u8>(cpu::actionCount(cpu::kListGround)));
@@ -361,4 +367,40 @@ TEST(share_code, big_endian_wire_format_and_menu_field_clamping)
     CHECK(dst.osd.maxMessages >= 1u && dst.osd.maxMessages <= 6u);
     CHECK(dst.recording.hmnSlot <= 12u);
     CHECK_EQ(999u, dst.comboTrainer.fixedDamage);
+    for (int side = 0; side < main::kSideCount; side++)
+    {
+        for (int r = 0; r < main::kInfoRows; r++)
+        {
+            CHECK(dst.info[side].rows[r] < ui::kInfoValueCount);
+        }
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(dst.cpu.options.techChance[i] <= 100u);
+        CHECK(dst.cpu.options.getupChance[i] <= 100u);
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        CHECK(dst.recording.hmnChance[i] <= 100u);
+        CHECK(dst.recording.cpuChance[i] <= 100u);
+        CHECK(dst.recording.hmnChanceExt[i] <= 100u);
+        CHECK(dst.recording.cpuChanceExt[i] <= 100u);
+    }
+    CHECK(dst.cpu.options.revSlot2Action[cpu::kRevOnHit] < static_cast<u8>(cpu::actionCount(cpu::kListGround)));
+    CHECK(dst.cpu.options.revSlot2Action[cpu::kRevOnShield] < static_cast<u8>(cpu::actionCount(cpu::kListShield)));
+    CHECK(dst.cpu.options.revSlot2Action[cpu::kRevOnGetup] <= 4u);
+    CHECK(dst.cpu.options.revSlot2Action[cpu::kRevOnLedge] <= 5u);
+
+    // Legitimate high Advanced Counter delays (e.g. 60f) and advHit == kAdvancedHits must survive clamping.
+    dst.cpu.options.advHit = cpu::kAdvancedHits;
+    dst.cpu.options.advDelayGround = 60u;
+    dst.cpu.options.advDelayAir = 75u;
+    dst.cpu.options.advDelayShield = 99u;
+    dst.controls.advanceDelay = 0u;
+    storage::shareClampMenuSettings(dst);
+    CHECK_EQ(static_cast<u32>(cpu::kAdvancedHits), static_cast<u32>(dst.cpu.options.advHit));
+    CHECK_EQ(60u, static_cast<u32>(dst.cpu.options.advDelayGround));
+    CHECK_EQ(75u, static_cast<u32>(dst.cpu.options.advDelayAir));
+    CHECK_EQ(99u, static_cast<u32>(dst.cpu.options.advDelayShield));
+    CHECK_EQ(5u, static_cast<u32>(dst.controls.advanceDelay));
 }

@@ -17,6 +17,7 @@
 
 #include "main/cpu/view.h"
 #include "main/display/display.h"
+#include "main/display/input_display.h"
 #include "main/extra.h"
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #include "extra/drill_practice_driver.h"
@@ -396,14 +397,35 @@ namespace ui {
         {
             return false;
         }
-        const gfPadSystem* pads = g_gfPadSystem;
-        const gfPadStatus* pad = NULL;
-        if (game::isRam(pads) && ref.port >= 0 && ref.port < 8)
+        display::ViewerPad livePad;
+        bool hasPad = false;
+        if (ref.port >= 0 && ref.port < 8)
         {
-            const gfPadStatus* cand = ref.port < 4 ? &pads->m_gameGcnPads[ref.port] : &pads->m_gameWiiPads[ref.port - 4];
-            if (game::padConnected(ref.port, *cand))
+            if (display::inputViewerPad(ref.port, livePad) && livePad.connected != 0)
             {
-                pad = cand;
+                hasPad = true;
+            }
+            else
+            {
+                const gfPadSystem* pads = g_gfPadSystem;
+                if (game::isRam(pads))
+                {
+                    const gfPadStatus* cand =
+                        ref.port < 4 ? &pads->m_gameGcnPads[ref.port] : &pads->m_gameWiiPads[ref.port - 4];
+                    if (game::padConnected(ref.port, *cand))
+                    {
+                        livePad.buttons = cand->m_buttonsCurrentFrame.bits;
+                        livePad.sx = static_cast<s8>(cand->m_stickX);
+                        livePad.sy = static_cast<s8>(cand->m_stickY);
+                        livePad.cx = static_cast<s8>(cand->m_subStickX);
+                        livePad.cy = static_cast<s8>(cand->m_subStickY);
+                        livePad.lTrig = static_cast<u8>(cand->m_lTriggerAnalog);
+                        livePad.rTrig = static_cast<u8>(cand->m_rTriggerAnalog);
+                        livePad.controllerType = static_cast<u8>(cand->m_controllerType);
+                        livePad.connected = 1;
+                        hasPad = true;
+                    }
+                }
             }
         }
         soModuleAccesser* acc = ref.fighter->m_moduleAccesser;
@@ -449,25 +471,48 @@ namespace ui {
             }
             else if (value == kInfoSystemLStick || value == kInfoSystemCStick || value == kInfoSystemTrigger)
             {
-                if (pad == NULL)
+                if (!hasPad)
                 {
                     return false;
                 }
                 fmtIdx = 2;
                 if (value == kInfoSystemLStick)
                 {
-                    // Raw pad scaled by P+'s directional-input rule (shared/game/stick.h).
-                    game::mainStick(static_cast<s8>(pad->m_stickX), static_cast<s8>(pad->m_stickY), &x, &y);
+                    if (ref.port >= 4 && livePad.controllerType == gfPadType::WIIMOTE)
+                    {
+                        int dx = ((livePad.buttons & game::kPadDRight) != 0 ? 1 : 0)
+                                 - ((livePad.buttons & game::kPadDLeft) != 0 ? 1 : 0);
+                        int dy = ((livePad.buttons & game::kPadDUp) != 0 ? 1 : 0)
+                                 - ((livePad.buttons & game::kPadDDown) != 0 ? 1 : 0);
+                        x = i2f(dx);
+                        y = i2f(dy);
+                    }
+                    else
+                    {
+                        // Raw pad scaled by P+'s directional-input rule (shared/game/stick.h).
+                        game::mainStick(livePad.sx, livePad.sy, &x, &y);
+                    }
+                }
+                else if (value == kInfoSystemCStick)
+                {
+                    game::cStick(livePad.cx, livePad.cy, &x, &y);
                 }
                 else
                 {
-                    game::cStick(static_cast<s8>(pad->m_subStickX), static_cast<s8>(pad->m_subStickY), &x, &y);
-                }
-                if (value == kInfoSystemTrigger)
-                {
                     fmtIdx = 1;
-                    x = i2f(static_cast<u8>(pad->m_lTriggerAnalog)) * (1.0f / 255.0f);
-                    y = i2f(static_cast<u8>(pad->m_rTriggerAnalog)) * (1.0f / 255.0f);
+                    x = i2f(livePad.lTrig) * (1.0f / 255.0f);
+                    y = i2f(livePad.rTrig) * (1.0f / 255.0f);
+                    if (ref.port >= 4)
+                    {
+                        if (x == 0.0f && (livePad.buttons & (game::kPadL | game::kPadClassicZL | game::kPadWiiB)) != 0)
+                        {
+                            x = 1.0f;
+                        }
+                        if (y == 0.0f && (livePad.buttons & (game::kPadR | game::kPadClassicZR | game::kPadZ)) != 0)
+                        {
+                            y = 1.0f;
+                        }
+                    }
                 }
             }
             else if (value == kInfoEngineTrigger)
@@ -807,7 +852,8 @@ namespace ui {
         int rows = rowCount(side);
         game::FighterRef ref;
         game::FighterState st;
-        if (rows == 0 || !game::findFighter(side == main::kSideCpu, ref) || !game::readState(ref, st))
+        if (rows == 0 || (side == main::kSideCpu && main::extraCpuInStandby())
+            || !game::findFighter(side == main::kSideCpu, ref) || !game::readState(ref, st))
         {
             return top;
         }

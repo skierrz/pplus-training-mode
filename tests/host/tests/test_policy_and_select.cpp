@@ -78,6 +78,17 @@ TEST(stage6b_vs, opt_in_default_off_loads_zero_modules_in_versus)
 
     main::settings().general.offlineVersus = 1;
     CHECK(policy::offlineVersusOptIn(block));
+
+    // Wrong Settings version or size must reject opt-in even if magic and toggle byte match.
+    u16 origVer = main::settings().version;
+    u16 origSize = main::settings().size;
+    main::settings().version = static_cast<u16>(origVer + 1u);
+    CHECK(!policy::offlineVersusOptIn(block));
+    main::settings().version = origVer;
+    main::settings().size = static_cast<u16>(origSize - 4u);
+    CHECK(!policy::offlineVersusOptIn(block));
+    main::settings().size = origSize;
+    CHECK(policy::offlineVersusOptIn(block));
 }
 
 TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in)

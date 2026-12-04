@@ -22,6 +22,7 @@
 #include "host/script.h"
 #include "host/test.h"
 #include "main/cpu/view.h"
+#include "main/display/input_display.h"
 #include "main/game/advantage.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
@@ -1000,6 +1001,15 @@ void DCFlushRange(void* at, u32 bytes)
 void ICInvalidateRange(void* at, u32 bytes)
 {
     host::fakes::recordCacheOp(true, at, bytes);
+}
+
+namespace tm {
+namespace display {
+    bool inputViewerPad(int, ViewerPad&)
+    {
+        return false;
+    }
+}
 }
 
 void OSReport(const char* format, ...)
