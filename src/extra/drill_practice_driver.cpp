@@ -624,11 +624,22 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         DrillPracticeDebugBlock& dbg = net.debug;
 #endif
+        const u8 d = net.activeDrill;
+        if (d == kPracticeDrillNone && net.externalStandby == 0u
+            && (net.flags & (kFlagStandby | kFlagTargetCam | kFlagPsIntang | kFlagNoReact)) == 0u)
+        {
+            net.flags &= static_cast<u8>(~kFlagFrameSnap);
+#if TM_TEST_TELEMETRY
+            dbg.cpuInStandby = 0u;
+            dbg.targetModeActive = 0u;
+            dbg.psResolvedMode = static_cast<u8>(kPsAtkPhysical);
+#endif
+            return;
+        }
         sanitizePracticeConfig(net.cfg);
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        const u8 d = net.activeDrill;
         const u8 tMode = getTargetMode(net);
         StageGeometry& geom = net.cachedGeom;
         liveGeometry(geom, d == kPracticeDrillLedgedash, false);

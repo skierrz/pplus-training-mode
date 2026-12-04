@@ -10,6 +10,7 @@
 #include "main/game/fighters.h"
 #include "main/game/motion.h"
 #include "shared/game/code_probe.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -40,11 +41,6 @@ namespace game {
         kExtraInfoInt = 180,
         kPowershieldWord = 3 // LA bit 96
     };
-
-    static float floatAt(const void* base, u32 offset)
-    {
-        return *reinterpret_cast<const float*>(reinterpret_cast<u32>(base) + offset);
-    }
 
     static const void* work(const soModuleEnumeration* m, u32 which)
     {

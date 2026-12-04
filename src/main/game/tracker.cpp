@@ -853,6 +853,20 @@ namespace game {
         {
             return;
         }
+        bool anyHit = false;
+        for (int d = 0; d < kMaxTracked; d++)
+        {
+            const Tracked& def = s_slots[d].t;
+            if (def.used && (def.cur.hitReceived || def.cur.shieldReceived))
+            {
+                anyHit = true;
+                break;
+            }
+        }
+        if (!anyHit)
+        {
+            return;
+        }
         AttrCandidate cand[kMaxTracked];
         for (int i = 0; i < kMaxTracked; i++)
         {

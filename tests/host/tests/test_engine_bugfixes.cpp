@@ -135,7 +135,6 @@ namespace {
 }
 
 // Compile the real body.cpp under test (hurtbox status and readBody paths).
-#define floatAt eb_bodyFloatAt
 #define instanceInt eb_bodyInstanceInt
 #define extraInfo eb_bodyExtraInfo
 #define readWorkValues eb_bodyReadWorkValues
@@ -149,7 +148,6 @@ namespace {
 #undef readWorkValues
 #undef extraInfo
 #undef instanceInt
-#undef floatAt
 
 namespace {
     using namespace tm;

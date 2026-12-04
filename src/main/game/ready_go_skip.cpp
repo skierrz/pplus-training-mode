@@ -3,6 +3,7 @@
 #include <OS/OSCache.h>
 
 #include "shared/drill_session.h"
+#include "shared/game/code_patch.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
@@ -35,13 +36,6 @@ namespace game {
 
     static bool s_patched = false;
     static bool s_refused = false;
-
-    static void writeCode(u32 at, u32 word)
-    {
-        *reinterpret_cast<u32*>(at) = word;
-        DCFlushRange(reinterpret_cast<void*>(at), 4);
-        ICInvalidateRange(reinterpret_cast<void*>(at), 4);
-    }
 
     bool readyGoSkipAllowed(bool trainingMode, u8 settingSkipReadyGo, u8 activeDrillId)
     {
