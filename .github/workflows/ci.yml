@@ -24,16 +24,16 @@ jobs:
       - name: Environment diagnostic
         run: python scripts/tm_doctor.py --host-only
 
-      - name: Verify generated table freshness
+      - name: Run host unit tests and static guardrails
+        run: python tests/host/build.py
+
+      - name: Verify generated table determinism
         shell: pwsh
         run: |
           foreach ($g in @("gen_psa_opcodes.py", "gen_page_strings.py", "gen_menu_descriptions.py", "gen_status_names.py", "gen_menu_strings.py")) {
             python "scripts/$g" --check
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-
-      - name: Run host unit tests and static guardrails
-        run: python tests/host/build.py
 
       - name: Run shrinking property fuzzers (ASan + MSVC /RTCsu)
         shell: pwsh

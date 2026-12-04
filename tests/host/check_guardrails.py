@@ -479,7 +479,7 @@ def check_pplus_addrs_hygiene(warnings):
         "src/shared/game/code_probe.h",
         "src/shared/game/code_probe.cpp",
     }
-    skip_tokens = ("Words", "Body", "Pat", "kFnvOffset", "Rgba", "Col", "kOpenAll", "kOsdCustomSavedBit", "kLwz", "kLoadSaved")
+    skip_tokens = ("Words", "Body", "Pattern", "kPat", "kFnvOffset", "Rgba", "Color", "kCol", "kOpenAll", "kOsdCustomSavedBit", "kLwz", "kLoadSaved")
     bounds_vals = {0x80000000, 0x81000000, 0x817FFFFF, 0x81800000, 0x90000000, 0x93600000}
 
     raw_count = 0
@@ -496,7 +496,7 @@ def check_pplus_addrs_hygiene(warnings):
             with open(full, encoding="utf-8", errors="ignore") as f:
                 for lineno, line in enumerate(f, 1):
                     code = line.split("//", 1)[0]
-                    if any(tok in line for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
+                    if any(tok in code for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
                         continue
                     for m in pat.finditer(code):
                         val = int(m.group(1), 16)

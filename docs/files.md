@@ -56,7 +56,7 @@ Each area represents one feature struct inside `main::Settings`, written without
 16. **Fighter Mechanics** (32 bytes, gen 1): Per-fighter charge, resource, float, and Waddle Toss overrides, Ice Climbers Nana Throw, and bit-packed Olimar Lab Kit settings (legacy single-color/maturity, Pull Pool, Whistle Lead, per-color maturity, D-Pad Mode, 4-slot starting lineup, and 4 D-Pad preset IDs).
 17. **OSD Presets** (13 bytes, gen 1): Three 32-bit saved OSD toggle masks (`Custom 1`, `Custom 2`, `Custom 3`) and Tech Sparkle particle style (`techSparkleStyle`).
 18. **Drill OSDs** (224 bytes, gen 1): Per-mode OSD override masks (`28` slots x `8` bytes: `addedMask` and `mutedMask`, covering drills `1..17` and scenarios `1..9` plus `2` spare slots) so tuning OSDs inside a dedicated drill or scenario never overwrites your Home Lab OSD toggles.
-19. **Input Viewer** (2 used bytes / 8 reserved, gen 1): `InputViewerSettings` (`mode`: Actions vs. Raw Pad; `labels`: button letters Off/On).
+19. **Input Viewer** (2 used bytes, 6 reserved, gen 1): `InputViewerSettings` (`mode`: Actions vs. Raw Pad; `labels`: button letters Off/On).
 
 ### Compatibility and Upgrades
 

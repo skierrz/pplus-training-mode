@@ -1,4 +1,4 @@
-# Binary Formats & Offline Ecosystem Specification (Tier-5 Reference)
+# Binary Formats & Offline Ecosystem Specification
 
 - **Date:** 2026-12-04
 - **Status:** Active technical reference & cross-parity specification (`src/` <-> `tools/tm_cli.py`)
@@ -16,7 +16,7 @@
 | **Recordings (`*.tmr`)** | `TMRF` (`0x544D5246`) | `1` (raw 6-slot), `2` (RLE + 12-slot) | `32 B` + `64 B` info + `8 B` head | FNV-1a 32-bit over `[0x10, size)` | `src/main/storage/format.h`, `recording_file.cpp` | `tm tmr` |
 | **Persistent Savestates (`*.tms`)** | `TMSV` (`0x544D5356`) | `1` | `128 B` (`0x80`, 32 B DMA aligned) | IEEE CRC-32 (`headerCrc` + `payloadCrc`) | `src/main/savestate/tms_format.h`, `src/extra/tms_streamer.cpp` | `tm tms` |
 | **Lab Share Codes (`XXXX-XXXX-...`)** | `'T'` (`0x54`) | `1` | `6 B` wire header + `2 B` CRC trailer | CRC-16/CCITT-FALSE (`poly 0x1021, init 0xFFFF`) | `src/main/storage/share_code.h` | `tm share` |
-| **Drill / Content Packs (`.tmpk` archive)** | ZIP / manifest | `1` | Manifest JSON + path-safe archive | SHA-256 + atomic traversal/symlink rejection | Host/CLI only (`tools/tm_cli.py`) | `tm pack` |
+| **Drill / Content Packs (`.tmpack` archive)** | ZIP / manifest | `1` | Manifest JSON + path-safe archive | SHA-256 + atomic traversal/symlink rejection | Host/CLI only (`tools/tm_cli.py`) | `tm pack` |
 
 ---
 
@@ -55,7 +55,7 @@ Layout on SD (`sd:/Project+/pf/plugins/TrainingMode.rel`):
 
 - **Common Header (`32 B`) + `RecordingInfo` (`64 B`) + `RecordingHead` (`8 B`) + 3 Settings Areas (`Recording`, `CPU Options`, `CPU Tables`) + `2 x 32 B` `Placement` + `slotCount` Slot Blocks.**
 - **v2 Extensions (`format = 2`):**
-  - Expands slot capacity from `6` (`0..5`) to `12` (`0..11`) via `hmnSlotsHi` / `cpuSlotsHi` at `RecordingInfo + 0x5D..0x5E` (zero in v1).
+  - Expands slot capacity from `6` (`0..5`) to `12` (`0..11`) via `hmnSlotsHi` / `cpuSlotsHi` at file offsets `0x5D..0x5E` (`RecordingInfo + 0x3D..0x3E`; zero in v1).
   - Per-slot optional run-length compression: when `SlotHead.side & 0x80` (`kSlotSideRle`), the frame stream stores `u32 runCount` followed by `runCount` 10-byte `RleFrameRun` records (`runLen(u16)`, `buttons(u16)`, `x/y/cx/cy(u8 x 4)`, `lr(u8)`, `press(u8)`), padded to a 4-byte boundary. Falls back automatically to raw 8-byte frames if incompressible.
 - **Strict Validation Rules:** Reject non-finite floats, positions outside `[-10000, 10000]`, facing outside `[-1, 1]`, damage outside `[0, 999]`, shield outside `[-200, 200]`, palette entries outside `[-2, 2]`, or `end > kMaxFrames`.
 
@@ -80,9 +80,9 @@ Designed for real-Wii DMA alignment and zero large contiguous heap allocations (
 
 `tools/tm_cli.py` (21/21 host unit tests in `tests/host/test_tm_cli.py`) serves as the reference offline implementation for community tools (web Share Code builders, Discord bots, TAS script compilers, `.tmr` / `.tms` inspectors, and BrawlCrate attack-stat diff generators):
 
-- `tm share encode|inspect|decode|patch|diff|merge|qr` - bit-exact parity with `src/main/storage/share_code.h`.
-- `tm tmr inspect|compile|import-dtm|trim|mirror|remap|merge` - v1/v2 RLE recording manipulation and Dolphin `.dtm` 2-port slice import.
+- `tm share inspect|encode|decode|diff|merge` - bit-exact parity with `src/main/storage/share_code.h` (including `--patch-settings`, `--qr-ascii`, and `--qr-svg` flags).
+- `tm tmr inspect|validate|compile|import-dtm|trim|mirror|remap|merge` - v1/v2 RLE recording manipulation and Dolphin `.dtm` 2-port slice import.
 - `tm tms inspect|validate` - header/CRC inspection and compatibility reporting.
-- `tm sd inspect|extract` - direct inspection of both unpacked SD folders and raw FAT32 `sd.raw` images.
-- `tm atk diff` - parses live Attack Stat Editor exports into Markdown, JSON, and BrawlCrate patch tables.
-- `tm pack create|inspect|extract` - path-traversal-proof content bundles for community scenario/drill packs.
+- `tm sd bests|settings` - direct inspection of both unpacked SD folders and raw FAT16/FAT32 `sd.raw` images.
+- `tm atk format` - parses live Attack Stat Editor `[ATKDIFF]` logs into Markdown, BrawlCrate checklists, or JSON.
+- `tm pack create|inspect|extract` - path-traversal-proof `.tmpack` content bundles for community scenario/drill packs.
