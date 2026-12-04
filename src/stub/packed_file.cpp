@@ -3,7 +3,6 @@
 namespace tm {
 namespace packed {
     enum {
-        kFnvOffset = 0x811C9DC5,
         kFnvPrime = 0x01000193,
         kRelVersion = 3,
         kMaxSections = 64,
@@ -11,10 +10,10 @@ namespace packed {
         kMaxBss = 0x100000
     };
 
-    u32 checksum(const void* data, u32 size)
+    u32 checksum(const void* data, u32 size, u32 seed)
     {
         const u8* p = static_cast<const u8*>(data);
-        u32 hash = kFnvOffset;
+        u32 hash = seed;
         for (u32 i = 0; i < size; i++)
         {
             hash = (hash ^ p[i]) * kFnvPrime;
@@ -27,10 +26,16 @@ namespace packed {
         return align <= kMaxAlign && (align & (align - 1)) == 0;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static bool inside(u32 offset, u32 bytes, u32 size)
     {
         return offset <= size && bytes <= size - offset;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     const char* checkHeader(const OSModuleHeader* header, u32 size, u32 moduleId)
     {
@@ -47,23 +52,37 @@ namespace packed {
         {
             return "not a version 3 REL";
         }
-        if (info.numSections == 0 || info.numSections > kMaxSections
-            || !inside(info.sectionInfoOffset, info.numSections * sizeof(OSSectionInfo), size))
-        {
-            return "bad section table";
-        }
-        if (!inside(header->relOffset, 0, size) || !inside(header->impOffset, header->impSize, size))
-        {
-            return "bad tables";
-        }
         // The loader puts .bss at fixSize, so nothing the module needs once
         // linked may lie past it. pack-rel.py also checks the import order
         // and the relocation lists that stay.
         u32 fix = header->fixSize;
-        if (!inside(fix, 0, size) || !inside(info.sectionInfoOffset, info.numSections * sizeof(OSSectionInfo), fix)
+        u32 secBytes = info.numSections * sizeof(OSSectionInfo);
+        if (fix > size || header->relOffset > size || (header->impOffset & 3u) != 0u
+            || (header->impSize % sizeof(OSImportInfo)) != 0u
             || !inside(header->impOffset, header->impSize, fix))
         {
             return "bad fixSize";
+        }
+        if (info.numSections == 0 || info.numSections > kMaxSections
+            || !inside(info.sectionInfoOffset, secBytes, fix))
+        {
+            return "bad section table";
+        }
+        const OSImportInfo* imps = reinterpret_cast<const OSImportInfo*>(
+            reinterpret_cast<const u8*>(header) + header->impOffset);
+        u32 impCount = header->impSize / sizeof(OSImportInfo);
+        bool dropped = false;
+        for (u32 i = 0; i < impCount; i++)
+        {
+            if (imps[i].id == 0 || imps[i].id == info.id)
+            {
+                dropped = true;
+            }
+            u32 lim = dropped ? size : fix;
+            if (!inside(imps[i].offset, sizeof(OSRel), lim))
+            {
+                return "bad tables";
+            }
         }
         const OSSectionInfo* sections = reinterpret_cast<const OSSectionInfo*>(
             reinterpret_cast<const u8*>(header) + info.sectionInfoOffset);

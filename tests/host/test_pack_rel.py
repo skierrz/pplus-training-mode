@@ -228,7 +228,7 @@ def test_temp_budget_enforcement():
             stub = stub_path
             module = [f"extra:21584:{extra_path}"]
             stub_budget = 20480
-            temp_budget = 64  # intentionally too small
+            temp_budget = 32  # intentionally smaller than split-stream tail (64 B)
             budget = ["extra=418816"]
             far_calls = ["extra"]
             break_kind = None
@@ -236,11 +236,12 @@ def test_temp_budget_enforcement():
             pad = 0
             output = out_path
 
-        assert P.cmd_pack(Args) == 1, "expected pack to fail when module exceeds --temp-budget"
+        assert P.cmd_pack(Args) == 1, "expected pack to fail when split-stream tail exceeds --temp-budget"
         assert not os.path.exists(out_path)
 
-        Args.temp_budget = 495616
-        assert P.cmd_pack(Args) == 0, "expected pack to succeed within --temp-budget"
+        # Split-stream peak temp is strictly the aligned relocation tail (<< full REL size 352 B).
+        Args.temp_budget = 128
+        assert P.cmd_pack(Args) == 0, "expected pack to succeed when --temp-budget fits split-stream tail"
         assert os.path.exists(out_path)
 
 

@@ -13,6 +13,7 @@
 namespace tm {
 namespace packed {
     enum {
+        kFnvOffset = 0x811C9DC5,
         kTrailerMagic = 0x544D504B, // "TMPK"
         kFormatVersion = 2,
         kTrailerSize = 0x20,
@@ -51,7 +52,7 @@ namespace packed {
         const char* rejected; // NULL if usable, else why not
     };
 
-    u32 checksum(const void* data, u32 size);
+    u32 checksum(const void* data, u32 size, u32 seed = kFnvOffset);
 
     // Checks the trailer and table at the end of `file` and every module they
     // describe. Returns NULL and fills images[0..count), each with its own
