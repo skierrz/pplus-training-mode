@@ -284,6 +284,8 @@ def cmd_test_extra_heaps(rest):
                     step = f"match {i + 1}: Kirby copies {victim}"
                     emu.mark(step)
                     copied = run.kirby_copy()
+                    if not copied:
+                        raise RuntimeError(f"m{i + 1}: Kirby failed to copy {victim} (try={copied})")
                     run.check(f"m{i + 1} after copying {victim} (try {copied})")
                     taken.append(emu.screenshot(f"extra-heaps-m{i + 1}-copy"))
                     step = f"match {i + 1}: Assist Trophy, Poke Ball, Smash Ball"
@@ -293,6 +295,8 @@ def cmd_test_extra_heaps(rest):
                     # trophy) or throws it (the ball) with A.
                     for kind, name in ((0x00, "assist"), (0x2A, "pokeball")):
                         spawned = run.spawn_kinds([kind], each=1)
+                        if not spawned:
+                            raise RuntimeError(f"m{i + 1}: failed to spawn {name} (kind={kind:#x})")
                         emu.mark(f"spawned {name} {spawned}")
                         emu.advance(40)
                         for j in range(8):
@@ -305,8 +309,12 @@ def cmd_test_extra_heaps(rest):
                         run.check(f"m{i + 1} after {name} {spawned}")
                     step = f"match {i + 1}: Smash Ball"
                     spawned = run.spawn_kinds([0x37], each=3)
+                    if not spawned:
+                        raise RuntimeError(f"m{i + 1}: failed to spawn Smash Ball (0x37)")
                     emu.mark(f"spawned {spawned}")
                     final = run.chase_final()
+                    if final is None:
+                        raise RuntimeError(f"m{i + 1}: Kirby Final Smash never triggered after Smash Ball")
                     emu.mark(f"final smash at game frame {final}")
                     print(f"  Smash Ball {spawned}; Kirby's final smash status seen at game frame {final}")
                     emu.advance(240)

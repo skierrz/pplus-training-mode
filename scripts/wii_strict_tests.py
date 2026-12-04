@@ -343,7 +343,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
         lab = LT.Lab(emu, [])
         lab.find_settings()
         lab.open_menu()
-        lab.menu_nav_to("Scenarios > Attack Mode")
+        lab.menu_nav_to("Powershield > Attack Mode")
         lab.tap(stick=LT.RIGHT)
         lab.close_menu()
         emu.h.call("pause")
@@ -369,7 +369,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
         # Toggle back Physical (1) -> Projectile (0) and verify lasers resume.
         emu.h.call("resume")
         lab.open_menu()
-        lab.menu_nav_to("Scenarios > Attack Mode")
+        lab.menu_nav_to("Powershield > Attack Mode")
         lab.tap(stick=LT.LEFT)
         lab.close_menu()
         emu.h.call("pause")

@@ -646,6 +646,9 @@ def run_cat1(rel):
             if k != "loaded":
                 raise TortureError(f"cat1 Olimar load #{i} failed: {k}")
             total_cycles += 1
+        piks_after = OL.pikmin_color_and_maturity(emu, fv_oli)
+        if len(piks_after) != len(piks):
+            raise TortureError(f"cat1 Olimar Pikmin count drifted across 12 loads: {len(piks)} -> {len(piks_after)}")
 
         # Phase D: Swap to Snake -> plant C4 + pull Grenade -> 12 rapid save/load cycles.
         apply_swap_live(emu, lab, sb, "Snake", 2, "Mario", 1)
@@ -794,12 +797,13 @@ def run_cat5(rel):
                 pad_kw, dur = actions[(chunk * 7 + step_idx) % len(actions)]
                 # Steer toward CPU occasionally so real hits & Adaptive RPS trigger continuously.
                 if step_idx % 4 == 0:
-                    try:
-                        dx = g.fighter(g.entry(1))["x"] - g.fighter(g.entry(0))["x"]
-                        emu.hold(0, stick=(228 if dx > 0 else 28, 128))
-                        emu.advance(10)
-                    except Exception:
-                        pass
+                    e0 = g.entry(0)
+                    e1 = g.entry(1)
+                    if e0 is None or e1 is None:
+                        raise TortureError(f"cat5 fighter entry disappeared at chunk={chunk} step={step_idx}")
+                    dx = g.fighter(e1)["x"] - g.fighter(e0)["x"]
+                    emu.hold(0, stick=(228 if dx > 0 else 28, 128))
+                    emu.advance(10)
                 emu.hold(0, **pad_kw)
                 emu.advance(dur)
                 emu.neutral(0)
@@ -989,7 +993,10 @@ def run_cat6(rel):
         emu.hold(0, stick=(228, 128))
         emu.advance(25)
         emu.neutral(0)
-        # Walk to left ledge, drop/separate and send Nana offstage or save/load with Nana active/dead.
+        # Verify Nana partner is live before saving, then save/separate/load and verify restoration.
+        en_ic = g.entry(0)
+        if en_ic is None or en_ic["fighters"][1] == 0:
+            raise TortureError("cat6b IC Nana partner missing before savestate")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat6b IC post-throw save failed")
         # Walk to left edge and knock Nana offstage via quick dash + jump-back.
@@ -1001,6 +1008,10 @@ def run_cat6(rel):
         emu.advance(45)
         if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
             raise TortureError("cat6b IC post-separation load failed")
+        g.mods.clear()
+        en_ic_post = g.entry(0)
+        if en_ic_post is None or en_ic_post["fighters"][1] == 0:
+            raise TortureError("cat6b IC Nana partner lost after savestate restore")
         assert_clock_advances(emu, "cat6b-ic-recovery", 20)
         nav.finish_training(emu)
         emu.advance(20)
@@ -1032,11 +1043,18 @@ def run_cat6(rel):
         emu.advance(6)
         emu.neutral(0)
         emu.advance(18)
+        fv_oli6 = CHG.FighterView(emu, 0)
+        piks_pre = OL.pikmin_color_and_maturity(emu, fv_oli6)
+        if len(piks_pre) < 3:
+            raise TortureError(f"cat6c Olimar expected >=3 Pikmin before save, got {len(piks_pre)}")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat6c Olimar save failed")
         emu.advance(10)
         if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
             raise TortureError("cat6c Olimar load failed")
+        piks_post = OL.pikmin_color_and_maturity(emu, fv_oli6)
+        if piks_post != piks_pre:
+            raise TortureError(f"cat6c Olimar Pikmin mismatch across load: pre={piks_pre} post={piks_post}")
         # Reset Olimar D-Pad mode before swapping.
         w16(emu, settings + OL.S_OLI_CMAT_MODE, 0)
         apply_swap_live(emu, lab, sb, "Mario", 0, "Fox", 0)
@@ -1054,18 +1072,22 @@ def run_cat6(rel):
         emu.advance(25)
         ss_addr = find_ss_block(emu)
         tm4x = S4C.find_tm4x(emu)
-        emu.hold(0, buttons=["B"])  # Pull grenade
-        emu.advance(6)
-        emu.neutral(0)
-        emu.advance(14)
-        emu.hold(0, buttons=["B"], stick=(128, 28))  # Plant C4
-        emu.advance(6)
-        emu.neutral(0)
-        emu.advance(24)
-        emu.hold(0, buttons=["B"], stick=(128, 228))  # Cypher Up-B
-        emu.advance(10)
-        emu.neutral(0)
-        emu.advance(20)
+        g.mods.clear()
+        snake_specials = 0
+        for btns_s, stick_s, hold_f, wait_f in (
+            (["B"], (128, 128), 6, 14),       # Pull grenade
+            (["B"], (128, 28), 6, 24),        # Plant C4
+            (["B"], (128, 228), 10, 20),      # Cypher Up-B
+        ):
+            emu.hold(0, buttons=btns_s, stick=stick_s)
+            for _ in range(hold_f):
+                emu.advance(1)
+                if g.fighter(g.entry(0))["status"] >= 0x112:
+                    snake_specials += 1
+            emu.neutral(0)
+            emu.advance(wait_f)
+        if snake_specials == 0:
+            raise TortureError("cat6d Snake never entered any special status during grenade/C4/Cypher sequence")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat6d Snake save failed")
         emu.hold(0, buttons=["B"], stick=(128, 28))  # Detonate C4
@@ -1074,6 +1096,7 @@ def run_cat6(rel):
         emu.advance(20)
         if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
             raise TortureError("cat6d Snake load failed")
+        assert_clock_advances(emu, "cat6d-snake-postload", 12)
         s4 = S4C.read_tm4x(emu, tm4x)
         if s4["magic"] != S4C.TM4X_MAGIC:
             raise TortureError("cat6d TM4X corrupted")
@@ -1156,10 +1179,20 @@ def run_cat6(rel):
             print(f"  [6f] Item-spawn fighter {cname} ({item_name})")
             if idx > 0:
                 apply_swap_live(emu, lab, sb, cname, 0, "Fox", 0)
+            g.mods.clear()
+            saw_spec = False
             emu.hold(0, buttons=btns, stick=stick)
-            emu.advance(10)
+            for _ in range(10):
+                emu.advance(1)
+                if g.fighter(g.entry(0))["status"] >= 0x112:
+                    saw_spec = True
             emu.neutral(0)
-            emu.advance(20)
+            for _ in range(20):
+                emu.advance(1)
+                if g.fighter(g.entry(0))["status"] >= 0x112:
+                    saw_spec = True
+            if not saw_spec:
+                raise TortureError(f"cat6f {cname} never entered special status to spawn {item_name}")
             if ss_cmd(emu, ss_addr, 1)[0] != "saved":
                 raise TortureError(f"cat6f {cname} save with {item_name} failed")
             emu.advance(12)

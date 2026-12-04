@@ -2059,6 +2059,7 @@ def transform(r, p1):
             if bad:
                 fails.append(f"the replayed change differs from the first pass on {bad} of {n} frames")
         else:
+            fails.append(f"load once changed back refused: {m}")
             r.shot(f"transform-{p1}-load-changed-back")
         a, _ = probe(SAVE, 30)
         b, row2 = probe(LOAD, 30)
