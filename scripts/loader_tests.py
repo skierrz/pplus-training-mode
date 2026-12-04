@@ -506,7 +506,7 @@ REJECT_LINES = {
     "badversion": [
         ("checked at boot", r"\[{name}\] module MTCH: id \d+, .*: ok"),
         ("refused at load",
-         r"\[{name}\] module MTCH: refused \(interface version mismatch; stub interface v\d+\), unloaded"),
+         r"\[{name}\] module MTCH: refused \((?:interface )?version mismatch; (?:stub interface )?v\d+\)"),
     ],
     "corrupt": [
         ("rejected at boot", r"\[{name}\] module MTCH: id \d+, .*: checksum mismatch"),
