@@ -238,10 +238,14 @@ TEST(code_probe, inline_stub_accepts_structural_future_sycore_trampoline)
     CHECK(!game::code_probe::validDataRam(0x937FFFFCu, 4u));
     CHECK(!game::isRamSpan(0x80000000u, 0u));
     CHECK(!game::isRamSpan(0xCC000000u, 4u));
+    CHECK(!game::isRamSpan(0x7FFFFFFCu, 8u));
     CHECK(!game::isRamSpan(0x817FFFFCu, 8u));
     CHECK(game::isRamSpan(0x817FFFFCu, 4u));
     CHECK(!game::isRamSpan(0x935FFFFCu, 8u));
     CHECK(game::isRamSpan(0x935FFFFCu, 4u));
+    CHECK(!game::isRamSpan(0x93600000u, 4u));
+    CHECK(!game::isRamSpan(0xFFFFFFFCu, 8u));
+    CHECK(!game::isRamSpan(0x90000000u, 0x80000000u));
 }
 
 TEST_DUMP(code_probe, live_pplus_321_mem1_matches_all_signatures)

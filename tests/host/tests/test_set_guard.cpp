@@ -147,12 +147,14 @@ TEST(set_guard, assist_heap_allows_4th_set_while_drill_guard_stays_active)
     setupGameGlobal(players, loader);
     s_testExtraHeap = Heaps::AssistFigureResource;
 
-    // With extra in AssistFigureResource (not OverlayFighter1..4), tmSetGuardBody
-    // returns immediately without touching the 4th player's character choice.
+    // Extra lives in MEM2 (PokemonResource / AssistFigureResource), so outside
+    // active drills all 4 fighter heap sets are unobstructed while tmDrillGuardBody
+    // still guards active drills because extraHeap() >= 0.
     u8* p4 = players + 3 * stub::kPlayerSize;
     p4[0] = 0x27; // Jigglypuff (4th distinct fighter)
     p4[1] = 0;
-    stub::tmSetGuardBody(loader, p4);
+    initDrillSession(drills::kDrillNone, 0);
+    stub::tmDrillGuardBody(loader, p4);
     CHECK_EQ(0x27u, p4[0]);
 
     // Meanwhile tmDrillGuardBody still guards active drills because extraHeap() >= 0.
