@@ -6,35 +6,35 @@
 #endif
 #include <string.h>
 
+#include "extra/net_alloc.h"
 #include "main/savestate/savestate.h"
 #include "main/storage/file_io.h"
 #include "shared/log.h"
+#include "shared/version.h"
 
 namespace tm {
 namespace extra {
     using namespace savestate;
 
 #ifdef __MWERKS__
-    // 32-byte DMA-aligned header and 4 KiB I/O bounce buffers in extra .bss
-    // (0 B stack, 0 B Network heap, guarantees 32-byte SDIO alignment and never
-    // invalidates adjacent savestate slot bytes sharing a cache line).
+    // Transient 32-byte DMA-aligned header + 4 KiB I/O bounce buffers live in
+    // Heaps::Network only during active SD streaming (0 B permanent extra .bss,
+    // 0 B stack, guaranteed 32-byte SDIO alignment via allocNetZero).
     enum { kTmsBounceBytes = 4096u };
-    static u8 s_tmsHdrBuf[kTmsHeaderBytes + 31u];
-    static u8 s_tmsBounceBuf[kTmsBounceBytes + 31u];
+    TM_STATIC_ASSERT((kTmsHeaderBytes & 31u) == 0u, tm_tms_header_dma_aligned);
     static storage::Job s_tmsMkJob;
-
-    static u8* alignedHdrBuf()
-    {
-        u32 addr = (reinterpret_cast<u32>(s_tmsHdrBuf) + 31u) & ~31u;
-        return reinterpret_cast<u8*>(addr);
-    }
-
-    static u8* alignedBounceBuf()
-    {
-        u32 addr = (reinterpret_cast<u32>(s_tmsBounceBuf) + 31u) & ~31u;
-        return reinterpret_cast<u8*>(addr);
-    }
 #endif
+
+    void tmsStreamerDetach()
+    {
+#ifdef __MWERKS__
+        if (s_tmsMkJob.busy())
+        {
+            int st = 0;
+            s_tmsMkJob.wait(1000, st);
+        }
+#endif
+    }
 
     TmsResult tmsSaveSpansToSd(const char* fileName, TmsHeader& hdr, const TmsSpan* spans, u32 spanCount)
     {
@@ -88,9 +88,16 @@ namespace extra {
         }
         hdr.payloadCrc = tmsStreamFinishCrc(crcPlan);
 
-        u8* rawHdr = alignedHdrBuf();
+        u8* ioBuf = static_cast<u8*>(allocNetZero(kTmsHeaderBytes + kTmsBounceBytes));
+        if (ioBuf == NULL)
+        {
+            return kTmsErrIoOpen;
+        }
+        u8* rawHdr = ioBuf;
+        u8* bounce = ioBuf + kTmsHeaderBytes;
         if (!tmsPackHeader(hdr, rawHdr))
         {
+            freeNetPtr(ioBuf);
             return kTmsErrInvalidArg;
         }
         DCFlushRange(rawHdr, kTmsHeaderBytes);
@@ -98,6 +105,7 @@ namespace extra {
         FAHandle* fh = FAFopen(path, "wb");
         if (fh == NULL)
         {
+            freeNetPtr(ioBuf);
             return kTmsErrIoOpen;
         }
         TmsResult res = kTmsOk;
@@ -110,7 +118,6 @@ namespace extra {
         {
             res = kTmsErrInvalidArg;
         }
-        u8* bounce = alignedBounceBuf();
         while (res == kTmsOk && tmsStreamNextStep(writePlan, spans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
             memcpy(bounce, ptr, bytes);
@@ -123,6 +130,7 @@ namespace extra {
             tmsStreamCommitStep(writePlan, ptr, bytes);
         }
         FAFclose(fh);
+        freeNetPtr(ioBuf);
         if (res != kTmsOk)
         {
             FARemove(path);
@@ -152,19 +160,24 @@ namespace extra {
         {
             return kTmsErrBadFileName;
         }
-        FAHandle* fh = FAFopen(path, "rb");
-        if (fh == NULL)
+        u8* rawHdr = static_cast<u8*>(allocNetZero(kTmsHeaderBytes));
+        if (rawHdr == NULL)
         {
             return kTmsErrIoOpen;
         }
-        u8* rawHdr = alignedHdrBuf();
+        FAHandle* fh = FAFopen(path, "rb");
+        if (fh == NULL)
+        {
+            freeNetPtr(rawHdr);
+            return kTmsErrIoOpen;
+        }
         int got = FAFread(rawHdr, 1, kTmsHeaderBytes, fh);
         FAFclose(fh);
-        if (got != static_cast<int>(kTmsHeaderBytes))
-        {
-            return kTmsErrIoRead;
-        }
-        return tmsUnpackAndValidateHeader(rawHdr, kTmsHeaderBytes, outHdr);
+        TmsResult res = (got != static_cast<int>(kTmsHeaderBytes))
+                            ? kTmsErrIoRead
+                            : tmsUnpackAndValidateHeader(rawHdr, kTmsHeaderBytes, outHdr);
+        freeNetPtr(rawHdr);
+        return res;
 #else
         memset(&outHdr, 0, sizeof(outHdr));
         return kTmsErrIoOpen;
@@ -192,16 +205,24 @@ namespace extra {
         {
             return kTmsErrBadFileName;
         }
-        FAHandle* fh = FAFopen(path, "rb");
-        if (fh == NULL)
+        u8* ioBuf = static_cast<u8*>(allocNetZero(kTmsHeaderBytes + kTmsBounceBytes));
+        if (ioBuf == NULL)
         {
             return kTmsErrIoOpen;
         }
-        u8* rawHdr = alignedHdrBuf();
+        u8* rawHdr = ioBuf;
+        u8* bounce = ioBuf + kTmsHeaderBytes;
+        FAHandle* fh = FAFopen(path, "rb");
+        if (fh == NULL)
+        {
+            freeNetPtr(ioBuf);
+            return kTmsErrIoOpen;
+        }
         int got = FAFread(rawHdr, 1, kTmsHeaderBytes, fh);
         if (got != static_cast<int>(kTmsHeaderBytes))
         {
             FAFclose(fh);
+            freeNetPtr(ioBuf);
             return kTmsErrIoRead;
         }
         TmsResult res = tmsUnpackAndValidateHeader(rawHdr, kTmsHeaderBytes, outHdr);
@@ -225,7 +246,6 @@ namespace extra {
         }
         u8* ptr = NULL;
         u32 bytes = 0u;
-        u8* bounce = alignedBounceBuf();
         while (res == kTmsOk && tmsStreamNextStep(readPlan, dstSpans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
             if (FAFread(bounce, 1, bytes, fh) != static_cast<int>(bytes))
@@ -237,6 +257,7 @@ namespace extra {
             tmsStreamCommitStep(readPlan, ptr, bytes);
         }
         FAFclose(fh);
+        freeNetPtr(ioBuf);
         if (res == kTmsOk && tmsStreamFinishCrc(readPlan) != outHdr.payloadCrc)
         {
             res = kTmsErrBadPayloadCrc;
