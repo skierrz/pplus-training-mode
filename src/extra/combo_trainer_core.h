@@ -136,6 +136,19 @@ namespace extra {
         st.lastCorrectWritten = 0xFF;
     }
 
+    inline void comboSlotClearMeters(ComboSlotState& st)
+    {
+        st.maxHitlag = 0;
+        st.maxHitstun = 0;
+        st.maxShieldStun = 0;
+        st.maxIasa = 0;
+        st.maxLedgeIntang = 0;
+        st.maxIntang = 0;
+        st.diX = 0.0f;
+        st.diY = 0.0f;
+        st.hadLedgeIntang = false;
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif

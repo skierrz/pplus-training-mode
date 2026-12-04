@@ -629,3 +629,48 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(act.restoreCorrect);
     CHECK(!act.doWarp);
 }
+
+TEST(combo_trainer, meter_toggle_off_clears_ledge_intang_and_peaks)
+{
+    ComboSlotState st;
+    comboSlotReset(st);
+    ComboMeterValues mv;
+    ComboStepInput in = baseInput();
+
+    // Acquire ledge intangibility and active meter peaks while meters are enabled.
+    in.onLedge = true;
+    in.xluFrames = 24;
+    in.hitlag = 6;
+    in.hitstun = 18;
+    in.shieldStun = 9;
+    in.framesUntilIasa = 12;
+    in.stickX = 0.75f;
+    in.stickY = -0.5f;
+    computeComboMeters(main::kMeterAll, in, st, mv);
+    CHECK(st.hadLedgeIntang);
+    CHECK_EQ(24, st.maxLedgeIntang);
+    CHECK_EQ(18, st.maxHitstun);
+    CHECK((mv.activeMask & main::kMeterLedgeIntang) != 0);
+
+    // Toggling enabledMeters off (trainer idle early-out) clears all 9 meter-tracking fields.
+    comboSlotClearMeters(st);
+    CHECK(!st.hadLedgeIntang);
+    CHECK_EQ(0, st.maxHitlag);
+    CHECK_EQ(0, st.maxHitstun);
+    CHECK_EQ(0, st.maxShieldStun);
+    CHECK_EQ(0, st.maxIasa);
+    CHECK_EQ(0, st.maxLedgeIntang);
+    CHECK_EQ(0, st.maxIntang);
+    CHECK(st.diX == 0.0f && st.diY == 0.0f);
+
+    // Re-enabling meters during respawn invincibility (xluFrames > 0, not on ledge)
+    // must classify as general intangibility, NOT stale ledge intangibility.
+    in = baseInput();
+    in.onLedge = false;
+    in.xluFrames = 60;
+    computeComboMeters(main::kMeterAll, in, st, mv);
+    CHECK(!st.hadLedgeIntang);
+    CHECK((mv.activeMask & main::kMeterLedgeIntang) == 0);
+    CHECK((mv.activeMask & main::kMeterIntang) != 0);
+    CHECK_EQ(60, static_cast<int>(mv.intangFrames));
+}

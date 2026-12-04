@@ -2,7 +2,7 @@
 """Environment, toolchain, and emulator sandbox diagnostic for Project+ Training Mode Mod.
 
 Usage:
-    py -3.10 scripts/tm_doctor.py [--json] [--quiet]
+    py -3.10 scripts/tm_doctor.py [--json] [--quiet] [--host-only]
 """
 import argparse
 import ctypes
@@ -28,7 +28,11 @@ def parse_local_mk(path):
             if not s or s.startswith("#") or "=" not in s:
                 continue
             k, v = s.split("=", 1)
-            vals[k.strip(" :?")] = v.strip()
+            k = k.strip(" :?")
+            if k.startswith("export "):
+                k = k[7:].strip(" :?")
+            v = v.split("#", 1)[0].strip()
+            vals[k] = v
     return vals
 
 
@@ -50,7 +54,11 @@ def find_vs_cl():
             if out:
                 vc_root = os.path.join(out, "VC", "Tools", "MSVC")
                 if os.path.isdir(vc_root):
-                    vers = sorted(os.listdir(vc_root), reverse=True)
+                    vers = sorted(
+                        os.listdir(vc_root),
+                        key=lambda v: tuple(int(p) for p in v.split(".") if p.isdigit()),
+                        reverse=True,
+                    )
                     for ver in vers:
                         cand = os.path.join(vc_root, ver, "bin", "Hostx64", "x86", "cl.exe")
                         if os.path.isfile(cand):
@@ -124,13 +132,13 @@ def run_doctor(host_only=False):
     mwld = os.path.join(ROOT, "tools", "MWCC4_2", "mwldeppc.exe")
     e2r = os.path.join(ROOT, "tools", "elf2rel.exe")
     missing_cw = [os.path.basename(p) for p in (mwcc, mwld, e2r) if not os.path.isfile(p)]
-    add("wii_toolchain", "PASS" if not missing_cw else "WARN",
+    add("wii_toolchain", "PASS" if not missing_cw else ("INFO" if host_only else "WARN"),
         "CodeWarrior 4.2 + elf2rel present" if not missing_cw else f"missing: {', '.join(missing_cw)}",
         "" if not missing_cw else "Run `make tools` to download CodeWarrior 4.2 and elf2rel.")
 
     # 5. Host C++ compiler
     host_cc = find_vs_cl()
-    add("host_compiler", "PASS" if host_cc else "WARN",
+    add("host_compiler", "PASS" if host_cc else ("FAIL" if host_only else "WARN"),
         host_cc or "not found",
         "" if host_cc else "Install Visual Studio C++ Build Tools (x86) on Windows or g++ -m32 on Linux.")
 

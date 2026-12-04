@@ -346,7 +346,15 @@ namespace extra {
             for (int p = 0; p < game::kMaxFighters; p++)
             {
                 net->hmnAnchors[p].valid = false;
-                if (net->hmnAnchors[p].restoreCorrect)
+                comboSlotClearMeters(net->slots[p]);
+#if TM_TEST_TELEMETRY
+                ComboDebugSlot& d = net->debug.slots[p];
+                d.activeMeterMask = 0;
+                const size_t kMeterTailBytes = static_cast<size_t>(
+                    reinterpret_cast<const char*>(&d + 1) - reinterpret_cast<const char*>(&d.hitlagRatio));
+                memset(&d.hitlagRatio, 0, kMeterTailBytes);
+#endif
+                if (net->hmnAnchors[p].restoreCorrect || net->slots[p].restoreCorrect)
                 {
                     anyRestore = true;
                 }
@@ -375,6 +383,11 @@ namespace extra {
             {
                 setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
                 net->hmnAnchors[p].restoreCorrect = false;
+            }
+            if (!trainerOn && net->slots[p].restoreCorrect)
+            {
+                setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
+                net->slots[p].restoreCorrect = false;
             }
             if (!trainerOn)
             {

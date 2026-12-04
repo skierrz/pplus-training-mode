@@ -9,10 +9,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#define tm host_c_library_tm
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
-#define tm host_c_library_tm
 #include <time.h>
 #undef tm
 #ifndef EXCEPTION_ACCESS_VIOLATION
@@ -241,7 +241,7 @@ namespace test {
         sigaction(SIGSEGV, &sa, &oldSegv);
         sigaction(SIGBUS, &sa, &oldBus);
         sigaction(SIGFPE, &sa, &oldFpe);
-        bool ok = true;
+        volatile bool ok = true;
         if (sigsetjmp(s_sigJump, 1) == 0)
         {
             run();

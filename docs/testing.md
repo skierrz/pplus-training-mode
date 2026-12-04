@@ -25,7 +25,7 @@ Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all three configurat
 1. All five generator freshness checks (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`).
 2. `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
 3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `< 1 KB` and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py` across `stub`/`main`/`menu`/`extra`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
-4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` (with per-mode incremental object caching) into `build/host/host_tests.exe` and runs every host test suite, plus `test_ppc_stack_and_profile.py` and `test_tm_cli.py`.
+4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` (with per-mode incremental object caching) into `build/host/host_tests.exe` and runs every host test suite, plus `test_ppc_stack_and_profile.py`, `test_perf_budget.py`, and `test_tm_cli.py`.
 
 Key host coverage:
 
