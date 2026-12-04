@@ -287,6 +287,10 @@ namespace record {
         {
             return;
         }
+        if (s.end > kMaxFrames)
+        {
+            s.end = kMaxFrames;
+        }
         if (slotEmpty(s))
         {
             s.start = static_cast<u16>(t);
@@ -311,7 +315,7 @@ namespace record {
 
     bool slotRead(const Slot& s, int t, Input& out)
     {
-        if (slotEmpty(s) || t < s.start || t >= s.end)
+        if (slotEmpty(s) || s.end > kMaxFrames || t < s.start || t >= s.end)
         {
             return false;
         }
@@ -341,6 +345,10 @@ namespace record {
         {
             return;
         }
+        if (s.end > kMaxFrames)
+        {
+            s.end = kMaxFrames;
+        }
         if (frames >= s.end)
         {
             slotClear(s);
@@ -361,7 +369,7 @@ namespace record {
     // Alter Inputs frame editor (called directly inside extra by lab_tools.cpp).
     bool slotEdit(Slot& s, int t, const Input& in)
     {
-        if (t < s.start || t >= s.end)
+        if (s.end > kMaxFrames || t < s.start || t >= s.end)
         {
             return false;
         }

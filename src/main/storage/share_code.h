@@ -6,6 +6,7 @@
 #include "main/cpu/actions.h"
 #include "main/settings.h"
 #include "main/storage/areas.h"
+#include "main/ui/info_display.h"
 
 // Composable, CRC-16 protected, Crockford Base32 shareable lab state codec.
 // Encodes any non-empty subset of main::Settings storage areas into a compact,
@@ -456,17 +457,17 @@ namespace storage {
         s.general.ledgeGalint = shareClampU8(s.general.ledgeGalint, 0u, 1u);
         s.general.ledgePanel = shareClampU8(s.general.ledgePanel, 0u, 1u);
         s.general.cameraMode = shareClampU8(s.general.cameraMode, 0u, 2u);
-        s.general.gameSpeed = shareClampU8(s.general.gameSpeed, 0u, 6u);
+        s.general.gameSpeed = shareClampU8(s.general.gameSpeed, 0u, 4u);
         s.general.moveStaling = shareClampU8(s.general.moveStaling, 0u, 1u);
         s.general.diDisplay = shareClampU8(s.general.diDisplay, 0u, 1u);
         s.general.playerInfiniteShields = shareClampU8(s.general.playerInfiniteShields, 0u, 2u);
         s.general.offlineVersus = shareClampU8(s.general.offlineVersus, 0u, 1u);
 
         s.controls.advanceButton = shareClampU8(s.controls.advanceButton, 0u, main::kAdvanceButtonCount - 1u);
-        s.controls.advanceDelay = shareClampU8(s.controls.advanceDelay, 0u, 60u);
+        s.controls.advanceDelay = shareClampU8(s.controls.advanceDelay, 5u, 60u);
         s.controls.startOpensMenu = main::kDefaultStartOpensMenu;
-        s.controls.dpadLeft = shareClampU8(s.controls.dpadLeft, 0u, 2u);
-        s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 2u);
+        s.controls.dpadLeft = shareClampU8(s.controls.dpadLeft, 0u, 1u);
+        s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 1u);
         s.controls.decrementButton = shareClampU8(s.controls.decrementButton, 0u, main::kDecrementButtonCount - 1u);
         s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
         s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, 1u);
@@ -485,6 +486,10 @@ namespace storage {
         {
             s.info[side].preset = shareClampU8(s.info[side].preset, 0u, 5u);
             s.info[side].size = shareClampU8(s.info[side].size, 0u, main::kInfoSizeCount - 1u);
+            for (int r = 0; r < main::kInfoRows; r++)
+            {
+                s.info[side].rows[r] = shareClampU8(s.info[side].rows[r], 0u, ui::kInfoValueCount - 1u);
+            }
             s.overlay[side].preset = shareClampU8(s.overlay[side].preset, 0u, 1u);
         }
 
@@ -547,14 +552,19 @@ namespace storage {
         o.techTrap = shareClampU8(o.techTrap, 0u, 2u);
         o.techLockout = shareClampU8(o.techLockout, 0u, 1u);
         o.missTechWait = shareClampU8(o.missTechWait, 0u, 100u);
-        o.advHit = shareClampU8(o.advHit, 0u, cpu::kAdvancedHits - 1u);
+        o.advHit = shareClampU8(o.advHit, 1u, cpu::kAdvancedHits);
         o.advLogic = shareClampU8(o.advLogic, 0u, 2u);
         o.advGround = shareClampU8(o.advGround, 0u, maxGround);
         o.advAir = shareClampU8(o.advAir, 0u, maxAir);
         o.advShield = shareClampU8(o.advShield, 0u, maxShield);
-        o.advDelayGround = shareClampU8(o.advDelayGround, 0u, 30u);
-        o.advDelayAir = shareClampU8(o.advDelayAir, 0u, 30u);
-        o.advDelayShield = shareClampU8(o.advDelayShield, 0u, 30u);
+        o.advDelayGround = shareClampU8(o.advDelayGround, 0u, 99u);
+        o.advDelayAir = shareClampU8(o.advDelayAir, 0u, 99u);
+        o.advDelayShield = shareClampU8(o.advDelayShield, 0u, 99u);
+        for (int i = 0; i < 4; i++)
+        {
+            o.techChance[i] = shareClampU8(o.techChance[i], 0u, 100u);
+            o.getupChance[i] = shareClampU8(o.getupChance[i], 0u, 100u);
+        }
         o.recovery = shareClampU8(o.recovery, 0u, cpu::kRecoveryCount - 1u);
         o.ledgeOption = shareClampU8(o.ledgeOption, 0u, cpu::kLedgeOptionCount - 1u);
         o.clatterEscape = shareClampU8(o.clatterEscape, 0u, 3u);
@@ -563,8 +573,10 @@ namespace storage {
         o.autoLCancel = shareClampU8(o.autoLCancel, 0u, 1u);
         o.shfflTiming = shareClampU8(o.shfflTiming, 0u, cpu::kShfflTimingCount - 1u);
         o.multiReversal = shareClampU8(o.multiReversal, 0u, 1u);
+        const u8 revMax[cpu::kRevTriggerCount] = {maxGround, maxShield, 4u, 5u};
         for (int tr = 0; tr < cpu::kRevTriggerCount; tr++)
         {
+            o.revSlot2Action[tr] = shareClampU8(o.revSlot2Action[tr], 0u, revMax[tr]);
             o.revSlot2Delay[tr] = shareClampU8(o.revSlot2Delay[tr], 0u, 30u);
             o.revSlot2Weight[tr] = shareClampU8(o.revSlot2Weight[tr], 0u, 100u);
         }
@@ -585,6 +597,13 @@ namespace storage {
         s.recording.manageSide = shareClampU8(s.recording.manageSide, 0u, 1u);
         s.recording.manageSlot = shareClampU8(s.recording.manageSlot, 0u, 11u);
         s.recording.manageCopyTo = shareClampU8(s.recording.manageCopyTo, 0u, 11u);
+        for (int i = 0; i < 6; i++)
+        {
+            s.recording.hmnChance[i] = shareClampU8(s.recording.hmnChance[i], 0u, 100u);
+            s.recording.cpuChance[i] = shareClampU8(s.recording.cpuChance[i], 0u, 100u);
+            s.recording.hmnChanceExt[i] = shareClampU8(s.recording.hmnChanceExt[i], 0u, 100u);
+            s.recording.cpuChanceExt[i] = shareClampU8(s.recording.cpuChanceExt[i], 0u, 100u);
+        }
 
         s.techInvis.delay = shareClampU8(s.techInvis.delay, 0u, 15u);
         s.characterRng.peachTurnip = shareClampU8(s.characterRng.peachTurnip, 0u, main::kPeachTurnipCount - 1u);
@@ -643,7 +662,7 @@ namespace storage {
             s.cpuTables.hits[h].action[2] = shareClampU8(s.cpuTables.hits[h].action[2], 0u, maxShield);
             for (int k = 0; k < 3; k++)
             {
-                s.cpuTables.hits[h].delay[k] = shareClampU8(s.cpuTables.hits[h].delay[k], 0u, 30u);
+                s.cpuTables.hits[h].delay[k] = shareClampU8(s.cpuTables.hits[h].delay[k], 0u, 99u);
             }
         }
     }

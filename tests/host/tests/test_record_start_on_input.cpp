@@ -508,3 +508,32 @@ TEST(record_start_on_input, start_paused_yields_to_lab_exit_and_pause_transition
     CHECK(!record::shouldHoldStartPaused(true, false, false, false, release));
     CHECK(release);
 }
+
+TEST(record_start_on_input, slot_corrupt_end_bounds_are_safe_across_read_edit_drop_write)
+{
+    static record::Slot sBuf;
+    record::Slot* s = &sBuf;
+    record::slotClear(*s);
+    record::Input a, b, out;
+    memset(&a, 0, sizeof(a));
+    memset(&b, 0, sizeof(b));
+    a.buttons = 0x01;
+    b.buttons = 0x02;
+
+    record::slotWrite(*s, 10, a);
+    CHECK_EQ(10u, static_cast<u32>(s->start));
+    CHECK_EQ(11u, static_cast<u32>(s->end));
+
+    // Corrupt s->end > kMaxFrames must never OOB read, edit, drop, or write.
+    s->end = static_cast<u16>(record::kMaxFrames + 100);
+    CHECK(!record::slotRead(*s, record::kMaxFrames + 5, out));
+    CHECK(!record::slotEdit(*s, record::kMaxFrames + 5, a));
+    record::slotDropFront(*s, 1);
+    CHECK(s->end <= record::kMaxFrames);
+    s->end = static_cast<u16>(record::kMaxFrames + 100);
+    record::slotWrite(*s, 5, b);
+    CHECK_EQ(5u, static_cast<u32>(s->start));
+    CHECK_EQ(6u, static_cast<u32>(s->end));
+    REQUIRE(record::slotRead(*s, 5, out));
+    CHECK_EQ(0x02u, out.buttons);
+}
