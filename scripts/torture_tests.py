@@ -1,8 +1,8 @@
-"""11-category live Dolphin torture & adversarial stress suite (run through emu.py).
+"""13-category live Dolphin torture & adversarial stress suite (run through emu.py).
 
   make test-torture [TORTURE_ARGS="--bucket 1" | "--case cat1-savestate-record-swap-chaos" | "--list"]
 
-Designed to stress-test Wii/Dolphin failure modes across 4 parallelizable
+Designed to stress-test Wii/Dolphin failure modes across 5 parallelizable
 buckets (up to 3 isolated Dolphin user dirs simultaneously with zero SD collisions):
 
   Bucket 1 (Headless, read-only SD):
@@ -57,6 +57,18 @@ buckets (up to 3 isolated Dolphin user dirs simultaneously with zero SD collisio
                                       Setup partial save, Custom 1..3 OSD slots +
                                       6 P1/6 CPU .tmr slots, double-Y reset on
                                       EVERY Lab page/subpage, cold reboot verify.
+
+  Bucket 5 (Full Roster Swap Sweep & Live Scratch/Lab Structural Guard, read-only SD):
+    cat12-roster-45-swap-costume-sweep Full 45-fighter Mid-Session Fighter Swap +
+                                      costume sync sweep rotating CPU across Fox,
+                                      Ice Climbers, Olimar, and Kirby; asserts 0
+                                      refusals, kind/icon/selChar colorFile parity,
+                                      Heaps::Network >= 0x10BA20, and savestates.
+    cat13-lab-structural-and-scratch-guard
+                                      Live MenuDef page/row integrity against
+                                      pages.h, real-pad walk of all 7 categories,
+                                      and live negative+positive menuScratch()
+                                      disjointness proof (ScenarioExt vs Olimar).
 """
 import argparse
 import math
@@ -180,6 +192,10 @@ BUCKETS = {
         "cat2-4p-maxload-heap-display",
         "cat3-hostile-sd-fuzz-live",
         "cat11-schema-migration-every-reset",
+    ],
+    5: [
+        "cat12-roster-45-swap-costume-sweep",
+        "cat13-lab-structural-and-scratch-guard",
     ],
 }
 ALL_CASES = [c for b in sorted(BUCKETS) for c in BUCKETS[b]]
@@ -2631,6 +2647,174 @@ def run_cat11(rel):
     print("  cat11 PASS: v1 modal x3, silent Area 17, Quick Setup, Custom 1..3, 12 .tmr slots, every-page Yx2, reboot OK")
 
 
+# ============================================================================
+# BUCKET 5: Full 45-Fighter Swap Sweep & Live Scratch/Lab Structural Guard
+# ============================================================================
+
+def _parse_scratch_layout():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, "src", "main", "ui", "scratch_layout.h")
+    text = open(path, encoding="utf-8").read()
+    vals = {}
+    for key in ("kFighterSwapScratchOffsetBase", "kBttModeScratchOffset", "kOlimarScratchOffset"):
+        m = re.search(rf"\b{key}\s*=\s*(\d+)", text)
+        if not m:
+            raise TortureError(f"could not parse {key} from src/main/ui/scratch_layout.h")
+        vals[key] = int(m.group(1))
+    return vals
+
+
+def _parse_page_count():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, "src", "main", "ui", "pages", "pages.h")
+    text = open(path, encoding="utf-8").read()
+    m = re.search(r"enum\s+PageId\s*\{(.*?)\};", text, re.S)
+    if not m:
+        raise TortureError("could not parse enum PageId from src/main/ui/pages/pages.h")
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    entries = [tok.strip().split("=")[0].strip() for tok in body.split(",") if tok.strip()]
+    if "P_COUNT" not in entries:
+        raise TortureError("P_COUNT missing from enum PageId in src/main/ui/pages/pages.h")
+    return entries.index("P_COUNT")
+
+
+def run_cat12(rel):
+    print("=== [cat12-roster-45-swap-costume-sweep] All 45 fighters swap + costume sync + savestates ===")
+    t0 = time.monotonic()
+    with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
+        nav.boot_to_training_css(emu)
+        mpos = len(emu.log_text())
+        nav.start_quick_match(emu, stage=STAGE_FD, p1=FSW.ROSTER_INFO["Mario"],
+                              cpu=FSW.ROSTER_INFO["Fox"], seed_rng=True)
+        emu.advance(25)
+        lab = LT.Lab(emu, [])
+        lab.find_settings()
+        sb = FSW.SwapBlock(emu)
+        sb.find()
+        ss_addr = find_ss_block(emu)
+        check_network_heap(emu, "cat12-start")
+
+        # Order 1..44 then 0 (Mario) so all 45/45 roster fighters perform a live swap.
+        order = list(range(1, len(FSW.ROSTER))) + [0]
+        cpu_cycle = ("Fox", "Ice Climbers", "Olimar", "Kirby")
+        single_costume = {"Giga Bowser", "Wario-Man", "Sopo"}
+        swapped = 0
+        ss_checks = 0
+        for step_i, idx in enumerate(order):
+            name, exp_kind, exp_icon = FSW.ROSTER[idx]
+            cos = 0 if name in single_costume else (idx % 3)
+            cpu_name = cpu_cycle[(step_i // 11) % len(cpu_cycle)]
+            apply_swap_live(emu, lab, sb, name, cos, cpu_name, 0)
+            pi = FSW.player_init(emu, 0)
+            ic = FSW.sel_char_icon(emu, 0)
+            sf = FSW.sel_char_color_file(emu, 0)
+            d_post = sb.read()
+            if d_post["refusalCount"] != 0:
+                raise TortureError(f"cat12 refusal on {name}: {d_post}")
+            if pi["kind"] != exp_kind or ic != exp_icon or sf != pi["colorFile"]:
+                raise TortureError(
+                    f"cat12 mismatch on {name}: kind={pi['kind']:#x} (want {exp_kind:#x}), "
+                    f"icon={ic:#x} (want {exp_icon:#x}), colorFile={pi['colorFile']} vs selFile={sf}"
+                )
+            swapped += 1
+            if swapped % 9 == 0 or name in ("Ice Climbers", "Olimar", "Zelda", "Snake"):
+                if ss_cmd(emu, ss_addr, 1)[0] != "saved":
+                    raise TortureError(f"cat12 savestate save failed on {name}")
+                emu.advance(8)
+                if ss_cmd(emu, ss_addr, 2)[0] != "loaded":
+                    raise TortureError(f"cat12 savestate load failed on {name}")
+                ss_checks += 1
+            if swapped % 15 == 0:
+                check_network_heap(emu, f"cat12-{swapped}")
+                print(f"  ... {swapped}/{len(FSW.ROSTER)} fighters verified (latest: {name} vs {cpu_name}, cos={cos})")
+
+        if swapped != len(FSW.ROSTER):
+            raise TortureError(f"cat12 expected {len(FSW.ROSTER)} swaps, got {swapped}")
+        check_network_heap(emu, "cat12-end")
+        nav.finish_training(emu)
+        emu.advance(25)
+        check_no_problems(emu, mpos, "cat12-final")
+    print(f"  cat12 PASS: {swapped}/{len(FSW.ROSTER)} fighters swapped, 0 refusals, "
+          f"{ss_checks} savestates, Network headroom ok ({time.monotonic() - t0:.1f}s)")
+
+
+def run_cat13(rel):
+    print("=== [cat13-lab-structural-and-scratch-guard] MenuDef parity + Olimar/ScenarioExt scratch guard ===")
+    layout = _parse_scratch_layout()
+    swap_off = layout["kFighterSwapScratchOffsetBase"]
+    guard_off = layout["kBttModeScratchOffset"]
+    olimar_off = layout["kOlimarScratchOffset"]
+    guard_len = olimar_off - guard_off
+    expected_pages = _parse_page_count()
+
+    with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
+        nav.boot_to_training_css(emu)
+        mpos = len(emu.log_text())
+        nav.start_quick_match(emu, stage=STAGE_FD, p1=FSW.ROSTER_INFO["Olimar"],
+                              cpu=FSW.ROSTER_INFO["Fox"], seed_rng=True)
+        emu.advance(25)
+        lab = LT.Lab(emu, [])
+        lab.find_settings()
+        lab.find_menu_ptrs()
+        mdef = lab.read_menu_def()
+
+        total_rows = 0
+        for pid in range(mdef["page_count"]):
+            pg = lab.read_page(pid, mdef)
+            if not pg["title"]:
+                raise TortureError(f"cat13 page {pid} has empty title")
+            total_rows += len(pg["options"])
+        if mdef["page_count"] != expected_pages or total_rows < 500:
+            raise TortureError(
+                f"cat13 MenuDef mismatch: pages={mdef['page_count']} (want {expected_pages}), rows={total_rows}"
+            )
+
+        # Negative + positive live Wii RAM proof that OlimarMenuState [104..119]
+        # writes only to its own slice and leaves [88..103] (BTT/PS/ScenarioExt) untouched!
+        sb = FSW.SwapBlock(emu)
+        sb.find()
+        scratch_base = sb.scratch - swap_off
+        sentinel = bytes([(0xA0 + i * 7) & 0xFF for i in range(guard_len)])
+        poison = b"\xEE" * 16
+        wbytes(emu, scratch_base + guard_off, sentinel)
+        wbytes(emu, scratch_base + olimar_off, poison)
+
+        lab.open_menu()
+        lab.menu_nav_to("Stage & Cast > Olimar")
+        emu.advance(6)
+        got_guard = emu.read(scratch_base + guard_off, guard_len)
+        got_olimar = emu.read(scratch_base + olimar_off, 16)
+        if got_guard != sentinel:
+            raise TortureError(
+                f"cat13 Olimar stomped menuScratch[{guard_off}..{olimar_off - 1}]: "
+                f"want={sentinel.hex()} got={got_guard.hex()}"
+            )
+        if got_olimar == poison:
+            raise TortureError(
+                f"cat13 positive check failed: OlimarMenuState at menuScratch[{olimar_off}..{olimar_off + 15}] "
+                f"still holds 0xEE poison (page did not sync!)"
+            )
+
+        # Walk all top-level categories via real R presses and verify zero crashes.
+        lab.close_menu()
+        lab.open_menu()
+        visited_cats = []
+        for _ in range(mdef["cat_count"]):
+            st = lab.read_menu_state()
+            pg = lab.read_page(st["stack"][st["depth"] - 1], mdef)
+            visited_cats.append(pg["title"])
+            emu.press(0, ["R"], frames=2, after=4)
+        lab.close_menu()
+        if len(set(visited_cats)) != mdef["cat_count"]:
+            raise TortureError(f"cat13 expected {mdef['cat_count']} distinct categories, got {visited_cats}")
+
+        nav.finish_training(emu)
+        emu.advance(20)
+        check_no_problems(emu, mpos, "cat13-final")
+    print(f"  cat13 PASS: {mdef['page_count']} pages / {total_rows} rows, {len(visited_cats)} cats, "
+          f"menuScratch[{guard_off}..{olimar_off - 1}] intact & [{olimar_off}..{olimar_off + 15}] live-synced")
+
+
 # ---- dispatch --------------------------------------------------------------
 
 RUNNERS = {
@@ -2645,6 +2829,8 @@ RUNNERS = {
     "cat9-extreme-stage-camera-gx-d3d": run_cat9,
     "cat10-scene-loop-vs4p-mmu": run_cat10,
     "cat11-schema-migration-every-reset": run_cat11,
+    "cat12-roster-45-swap-costume-sweep": run_cat12,
+    "cat13-lab-structural-and-scratch-guard": run_cat13,
 }
 
 
@@ -2652,10 +2838,10 @@ def parse_args(rest):
     ap = argparse.ArgumentParser(prog="emu.py test-torture")
     ap.add_argument("rel")
     ap.add_argument("--bucket", type=int, nargs="+", choices=sorted(BUCKETS),
-                    help="run one or more parallelizable buckets (1..4)")
+                    help="run one or more parallelizable buckets (1..5)")
     ap.add_argument("--case", nargs="+", choices=ALL_CASES,
                     help="run specific torture case(s)")
-    ap.add_argument("--list", action="store_true", help="list all 11 torture categories and buckets")
+    ap.add_argument("--list", action="store_true", help="list all 13 torture categories and buckets")
     ap.add_argument("--keep-going", action="store_true", help="continue running remaining cases after a failure")
     return ap.parse_args(rest)
 
