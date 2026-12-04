@@ -213,7 +213,7 @@ def wait_idle(emu, p1, timeout=180):
     return p1.status() == ST_WAIT
 
 
-def wait_cpu_standing(emu, cpu, timeout=420):
+def wait_cpu_standing(emu, cpu, timeout=600):
     """Wait until CPU is standing idle onstage (not mid-recovery, on ledge, or
     sitting on Brawl's 300-frame revival platform; FD floor is x = -85.5..+85.5)."""
     wait_cond(
@@ -254,7 +254,8 @@ def place_cpu(emu, p1, cpu, close_dist=None):
     (default 16 units) to the left of CPU (or right if near the left ledge)
     and face CPU."""
     target = close_dist if close_dist is not None else 16.0
-    wait_cpu_standing(emu, cpu, timeout=420)
+    wait_cpu_standing(emu, cpu, timeout=600)
+    wait_idle(emu, p1, 120)
     want_left = cpu.posture()["x"] - target > -35.0
     t0 = nav.game_frame(emu)
     while nav.game_frame(emu) - t0 < 240:
@@ -643,9 +644,10 @@ def _charge_shot_character(emu, notes, char_name, partial_target, full_target,
         fails.append(f"full dmg: part={part_dmg} spend={full_dmg} load={full_load_dmg}")
 
     # Mid-charge save while B is held (article is out). Ensure CPU has settled
-    # back onstage before charging so Training's recovery cannot clip P1 during
-    # the 12-frame D-pad save hold.
-    wait_cpu_standing(emu, cpu, timeout=420)
+    # back onstage and P1 is back in Wait (a recovering CPU can clip P1 with
+    # Fox Illusion on the way back, which eats a held-B edge) before charging.
+    wait_cpu_standing(emu, cpu, timeout=600)
+    wait_idle(emu, p1, 120)
     mid_trigger = 1 if full_target <= 4 else 2
     pos_mid = len(emu.synced_log_text())
     pre_mid = (p1.la_int(65), p1.status(), nav.game_frame(emu))

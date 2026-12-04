@@ -140,28 +140,52 @@ class Run:
 
     def approach(self, gap=14.0, timeout=360):
         e = self.emu
-        for _ in range(timeout // 4):
+        reached = False
+        for i in range(timeout // 4):
             k, c = self.fighters()
             dx = c["x"] - k["x"]
-            if abs(dx) < gap and not k["air"]:
+            dy = c["y"] - k["y"]
+            if abs(dx) < gap and abs(dy) < 12.0 and not k["air"]:
                 e.neutral(0)
-                e.advance(6)
-                return True
-            e.hold(0, stick=(228 if dx > 0 else 28, 128))
-            e.advance(4)
+                e.advance(10)
+                reached = True
+                break
+            step_x = (196 if abs(dx) < 24.0 else 228) if dx > 0 else (60 if abs(dx) < 24.0 else 28)
+            if (dy > 8.0 or (k["air"] and dy > -4.0)) and i % 3 == 0:
+                e.press(0, ["X"], frames=2, after=2, stick=(step_x, 128))
+            else:
+                e.hold(0, stick=(step_x, 128))
+                e.advance(4)
         e.neutral(0)
-        return False
+        if not reached:
+            return False
+        # Wait for Wait (status 0) and turn Kirby toward the victim so inhale
+        # never whiffs backward after a dash overshoot.
+        for _ in range(20):
+            k, c = self.fighters()
+            if k["status"] == 0 and not k["air"]:
+                break
+            e.advance(3)
+        k, c = self.fighters()
+        dx = c["x"] - k["x"]
+        if abs(dx) > 0.5 and (dx > 0) != (k["lr"] > 0):
+            e.press(0, stick=(168 if dx > 0 else 88, 128), frames=4, after=8)
+        return True
 
     def kirby_copy(self, tries=6):
-        """Inhale with B (jumping first if the CPU stands higher), swallow
+        """Inhale with B (hopping up if the CPU stands higher), swallow
         with Down. Returns the try that hurt the CPU (it takes damage when
         swallowed; nothing else hits it at this point), or 0."""
         e = self.emu
         for t in range(tries):
             self.approach()
             k, c = self.fighters()
-            if c["y"] - k["y"] > 8:
-                e.press(0, ["X"], frames=3, after=10)
+            for _ in range(4):
+                if c["y"] - k["y"] <= 8.0:
+                    break
+                dx = c["x"] - k["x"]
+                e.press(0, ["X"], frames=3, after=8, stick=(196 if dx > 0 else 60, 128))
+                k, c = self.fighters()
             e.press(0, ["B"], frames=45, after=4)
             e.press(0, stick=(128, 28), frames=4, after=60)
             k, c = self.fighters()
@@ -175,12 +199,14 @@ class Run:
         each Right on the Items row (the shown item), found by watching it."""
         e = self.emu
         menu = e.ptr(e.ptr(nav.IF_MANAGER) + nav.IF_TRAINING_MENU)
+        count = e.u32(menu + 0x2EC)
+        mod = count if 0 < count < 200 else 256
         snaps = [e.read(menu, 0x200)]
         for _ in range(2):
             e.press(0, stick=(228, 128), frames=3, after=8)
             snaps.append(e.read(menu, 0x200))
         found = [o for o in range(0x200)
-                 if (snaps[1][o] - snaps[0][o]) % 256 == 1 and (snaps[2][o] - snaps[1][o]) % 256 == 1]
+                 if (snaps[1][o] - snaps[0][o]) % mod == 1 and (snaps[2][o] - snaps[1][o]) % mod == 1]
         print(f"  items row: bytes stepping by one at {[hex(o) for o in found]}")
         return menu, found
 
@@ -216,16 +242,40 @@ class Run:
         return spawned
 
     def chase_final(self, frames=1800):
-        """Kirby jumps and attacks up and forward, drifting left and right,
-        and presses B when it glows; returns the frame Kirby's status was
+        """Kirby jumps and attacks up and forward, staying near stage center
+        and pressing B once actionable (firing/cancelling charge-shot copy
+        abilities if Neutral-B holds); returns the frame Kirby's status was
         Final (0x116), or None."""
         e = self.emu
         g = self.game
-        for i in range(frames // 40):
-            stick = (228, 128) if (i // 3) % 2 == 0 else (28, 128)
+        for i in range(frames // 55):
+            g.mods = {}
+            kf = g.fighter(g.entry(0))
+            if kf["status"] == 0x116:
+                return nav.game_frame(e)
+            if kf["x"] > 35.0:
+                stick = (28, 128)
+            elif kf["x"] < -35.0:
+                stick = (228, 128)
+            else:
+                stick = (228, 128) if (i // 3) % 2 == 0 else (28, 128)
             e.press(0, ["X"], frames=3, after=2, stick=stick)
-            e.press(0, ["A"], frames=3, after=12, stick=(128, 228))
-            e.press(0, ["B"], frames=3, after=20)
+            if i % 2 == 1 or kf["y"] < 10.0:
+                e.press(0, ["X"], frames=3, after=2, stick=stick)
+            e.press(0, ["A"], frames=3, after=30, stick=(128, 228))
+            e.press(0, ["B"], frames=4, after=6)
+            g.mods = {}
+            st = g.fighter(g.entry(0))["status"]
+            if st == 0x116:
+                return nav.game_frame(e)
+            if st >= 0x110:
+                # Fire/exit held copy specials (e.g. Samus Charge Shot) so Kirby
+                # never stalls in SpecialNHold instead of attacking the Smash Ball.
+                e.press(0, ["B"], frames=4, after=6)
+                g.mods = {}
+                if g.fighter(g.entry(0))["status"] == 0x116:
+                    return nav.game_frame(e)
+            e.advance(8)
             g.mods = {}
             if g.fighter(g.entry(0))["status"] == 0x116:
                 return nav.game_frame(e)
@@ -308,11 +358,16 @@ def cmd_test_extra_heaps(rest):
                         emu.advance(150)
                         run.check(f"m{i + 1} after {name} {spawned}")
                     step = f"match {i + 1}: Smash Ball"
-                    spawned = run.spawn_kinds([0x37], each=3)
-                    if not spawned:
-                        raise RuntimeError(f"m{i + 1}: failed to spawn Smash Ball (0x37)")
-                    emu.mark(f"spawned {spawned}")
-                    final = run.chase_final()
+                    final = None
+                    spawned = []
+                    for attempt in range(3):
+                        spawned = run.spawn_kinds([0x37], each=3)
+                        if not spawned:
+                            raise RuntimeError(f"m{i + 1}: failed to spawn Smash Ball (0x37)")
+                        emu.mark(f"spawned {spawned} (attempt {attempt + 1})")
+                        final = run.chase_final()
+                        if final is not None:
+                            break
                     if final is None:
                         raise RuntimeError(f"m{i + 1}: Kirby Final Smash never triggered after Smash Ball")
                     emu.mark(f"final smash at game frame {final}")
