@@ -13,7 +13,7 @@ This page documents what Project+ Training Mode Mod (`P+TMM`) cannot do, what is
 
 - **No Final Smashes.** Project+ declines to grant Final Smashes while certain memory regions are in use, and `P+TMM` uses one of them during Training.
 - **Item heap reservations in Training and Versus.** By default, `P+TMM` loads `extra` into MEM2 `PokemonResource` (leaving all four fighter heap sets free for 4-player Training, Code Menu character changes, and Fighter Swap, and leaving `AssistFigureResource` free), while Mr. Resetti would otherwise claim `FighterTechqniq` (used for input recording). In opted-in local offline Versus with Poke Balls enabled and Assist Trophies disabled, `P+TMM` falls back to `AssistFigureResource`; if both Poke Balls and Assist Trophies are enabled, `P+TMM` loads the `main` match module only.
-- **Items are lightly tested.** Aside from Assist Trophies in Training, items are not blocked, but automated tests cover only character-owned items (turnips, bombs, grenades, bananas, and similar).
+- **Items are lightly tested.** Aside from Pokemon (blocked in Training so `extra` can safely occupy `PokemonResource`), items are not blocked, but automated tests cover only character-owned items (turnips, bombs, grenades, bananas, and similar).
 
 ## Stage Options
 

@@ -9,6 +9,11 @@
 //    headers bring along) and the mod's namespace is `tm`. The library's gets
 //    another name: every standard header the mod or the test layer uses is
 //    included here once, under that name, and never again.
+#ifndef _WIN32
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#endif
 #define tm host_c_library_tm
 #include <math.h>
 #include <memory.h>
