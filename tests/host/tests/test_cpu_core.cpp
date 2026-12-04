@@ -1,7 +1,7 @@
 // CPU actions, tech, wave2, SHFFL, and adaptive/ledge AI core tests.
 #ifndef TM_CPU_BRAIN_PURE_ONLY
 #define TM_CPU_BRAIN_PURE_ONLY
-#endif 1
+#endif
 #include "extra/adaptive_cpu_core.h"
 #include "extra/menu_descriptions.h"
 #include "host/card.h"

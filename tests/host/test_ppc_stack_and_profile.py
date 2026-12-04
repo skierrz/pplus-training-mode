@@ -1123,6 +1123,57 @@ class TestRealBuildSmoke(unittest.TestCase):
                 self.assertEqual(md["objects"]["changed_count"], 0, mod)
                 self.assertEqual(md["symbols"]["changed_count"], 0, mod)
 
+    def test_verify_release_elf_telemetry_scrub_detects_mangled_syms_and_lis_addi_ori(self):
+        import verify_release as VR
+
+        def insn_ori(ra, rs, imm):
+            return (24 << 26) | ((rs & 0x1F) << 21) | ((ra & 0x1F) << 16) | (imm & 0xFFFF)
+
+        def insn_addi(rd, ra, imm):
+            return (14 << 26) | ((rd & 0x1F) << 21) | ((ra & 0x1F) << 16) | (imm & 0xFFFF)
+
+        elf_bytes = build_ppc_elf(
+            functions=[
+                {
+                    "name": "emit_magics",
+                    "insns": [
+                        insn_lis(3, 0x544D),
+                        insn_addi(0, 3, 0x5350),  # TMSP via MWCC lis+addi
+                        insn_lis(4, 0x544D),
+                        insn_ori(4, 4, 0x4252),   # TMBR via lis+ori
+                        insn_blr(),
+                    ],
+                },
+            ],
+            rodata=struct.pack(">I", 0x544D414C),  # TMAL in .rodata
+            extra_syms=[
+                {"name": "g_probe__Q22tm9savestate", "section": ".data", "value": 0, "size": 4},
+                {"name": "g_trackerTrace__Q22tm4game", "section": ".data", "value": 4, "size": 1},
+            ],
+            data_sec=b"\x00" * 8,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            elf_path = os.path.join(td, "Synthetic.elf")
+            with open(elf_path, "wb") as f:
+                f.write(elf_bytes)
+            leaks = VR._scan_elf_telemetry_leaks(elf_path)
+            joined = " | ".join(leaks)
+            self.assertIn("sym(g_probe__Q22tm9savestate)", joined)
+            self.assertIn("sym(g_trackerTrace__Q22tm4game)", joined)
+            self.assertIn("lis/addi(TMSP)", joined)
+            self.assertIn("lis/ori(TMBR)", joined)
+            self.assertIn(".rodata(TMAL)", joined)
+
+        # Clean ELF with zero telemetry symbols or probe magics must report 0 leaks.
+        clean_bytes = build_ppc_elf(
+            functions=[{"name": "clean_fn", "insns": [insn_lis(3, 0x1234), insn_addi(3, 3, 0x5678), insn_blr()]}]
+        )
+        with tempfile.TemporaryDirectory() as td:
+            elf_path = os.path.join(td, "Clean.elf")
+            with open(elf_path, "wb") as f:
+                f.write(clean_bytes)
+            self.assertEqual(VR._scan_elf_telemetry_leaks(elf_path), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

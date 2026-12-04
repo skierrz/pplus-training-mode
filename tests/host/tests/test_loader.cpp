@@ -667,4 +667,13 @@ TEST(loader, split_stream_handles_unaligned_fixsize_and_rejects_kept_imp_past_fi
     // Kept external import with offset >= fixSize must be rejected by checkHeader.
     imps[0].offset = unalignedFix;
     CHECK_STR("bad tables", packed::checkHeader(h, kRelSize, kModuleId));
+
+    // fixSize smaller than sizeof(OSModuleHeader) (0x4C) must be rejected before loader allocates block.
+    imps[0].offset = kKeptRelOff;
+    h->fixSize = 0x20u;
+    h->impOffset = 0u;
+    h->impSize = 0u;
+    h->info.sectionInfoOffset = 0u;
+    h->info.numSections = 2u;
+    CHECK_STR("bad fixSize", packed::checkHeader(h, kRelSize, kModuleId));
 }

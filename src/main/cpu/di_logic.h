@@ -37,13 +37,14 @@ namespace cpu {
                                        float& outLen)
     {
         float sq = kx * kx + ky * ky;
-        // Negated range checks catch NaN and Inf as well as subnormals (sq <= 1e-12f).
-        if (!(sq > 1e-12f && sq < 1e20f))
+        // Negated range checks catch NaN, Inf, subnormals (sq <= 1e-12f), and
+        // magnitudes past game::stickRoot's 24-iteration convergence domain (1e12f).
+        if (!(sq > 1e-12f && sq < 1e12f))
         {
             kx = fallbackX;
             ky = fallbackY;
             sq = kx * kx + ky * ky;
-            if (!(sq > 1e-12f && sq < 1e20f))
+            if (!(sq > 1e-12f && sq < 1e12f))
             {
                 ux = 0.0f;
                 uy = 1.0f;

@@ -695,7 +695,7 @@ namespace extra {
         u8 startMode = (net->sess != NULL && net->sess->drill == drills::kDrillComboBreakRush)
                            ? static_cast<u8>(kRushFree)
                            : static_cast<u8>(kRushOff);
-        rushInit(net->st, startMode, best, 0x544D4252u);
+        rushInit(net->st, startMode, best, 0x9E3779B9u);
         if (startMode != kRushOff)
         {
             if (net->sess != NULL) net->sess->drillRan = 1;

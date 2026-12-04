@@ -834,16 +834,20 @@ TEST(prop_shrink, packed_rel_and_split_stream_fuzzer)
     PropRng rng(propBaseSeed(0x44444444u));
     const int iters = propIters(400);
     u8 buf[1024];
+    int reachedPastTrailer = 0;
+    int reachedPastModuleId = 0;
 
     for (int it = 0; it < iters; it++)
     {
-        u32 sz = rng.below(sizeof(buf));
+        u32 sz = ((it & 1) != 0)
+                     ? (64u + (rng.below(sizeof(buf) - 64u) & ~31u))
+                     : rng.below(sizeof(buf));
         for (u32 i = 0u; i < sz; i++)
         {
             buf[i] = rng.byte();
         }
-        // Half the iterations inject a valid TMPK v2 magic + trailer structure with fuzzed entries
-        // so we exercise deep table/header validation rather than failing immediately on magic.
+        // Half the iterations inject a host-native TMPK v2 trailer + entry table with
+        // fuzzed offsets/sizes/headers so we exercise deep validation, not just magic checks.
         if ((it & 1) != 0 && sz >= packed::kTrailerSize + packed::kEntrySize)
         {
             u32 tOff = sz - packed::kTrailerSize;
@@ -852,43 +856,81 @@ TEST(prop_shrink, packed_rel_and_split_stream_fuzzer)
             if (tblBytes <= tOff)
             {
                 u32 tblOff = tOff - tblBytes;
-                // Write big-endian Trailer fields (host tests use big-endian layout via packed_file.cpp).
-                auto putBe32 = [&](u32 off, u32 v) {
-                    buf[off + 0] = static_cast<u8>((v >> 24) & 0xFFu);
-                    buf[off + 1] = static_cast<u8>((v >> 16) & 0xFFu);
-                    buf[off + 2] = static_cast<u8>((v >> 8) & 0xFFu);
-                    buf[off + 3] = static_cast<u8>(v & 0xFFu);
-                };
-                putBe32(tOff + 0, packed::kTrailerMagic);
-                putBe32(tOff + 4, packed::kFormatVersion);
-                putBe32(tOff + 8, count);
-                putBe32(tOff + 12, tblOff);
+                packed::Trailer* tr = reinterpret_cast<packed::Trailer*>(buf + tOff);
+                memset(tr, 0, sizeof(*tr));
+                tr->magic = packed::kTrailerMagic;
+                tr->format = packed::kFormatVersion;
+                tr->count = count;
+                tr->tableOffset = tblOff;
+                packed::Entry* entries = reinterpret_cast<packed::Entry*>(buf + tblOff);
                 for (u32 e = 0u; e < count; e++)
                 {
-                    u32 eo = tblOff + e * packed::kEntrySize;
+                    memset(&entries[e], 0, sizeof(entries[e]));
                     u32 mOff = (rng.below(tblOff + 1u)) & ~31u;
                     u32 mSz = (rng.below(tblOff - mOff + 1u)) & ~31u;
-                    putBe32(eo + 0, 21582u + e);
-                    putBe32(eo + 4, (e == 0u) ? iface::kKindMatch : iface::kKindExtra);
-                    putBe32(eo + 8, mOff);
-                    putBe32(eo + 12, mSz);
-                    u32 csum = (mSz > 0u) ? packed::checksum(buf + mOff, mSz) : 0u;
-                    putBe32(eo + 16, csum);
+                    entries[e].id = 21582u + e;
+                    entries[e].kind = (e == 0u) ? iface::kKindMatch : iface::kKindExtra;
+                    entries[e].offset = mOff;
+                    entries[e].size = mSz;
+                    entries[e].checksum = (mSz > 0u) ? packed::checksum(buf + mOff, mSz) : 0u;
                 }
             }
         }
         packed::Image imgs[packed::kMaxModules];
         u32 cnt = 0xDEADBEEFu;
-        (void)packed::inspect(buf, sz, imgs, cnt);
+        const char* err = packed::inspect(buf, sz, imgs, cnt);
+        if (err == NULL || strcmp(err, "no trailer") != 0)
+        {
+            reachedPastTrailer++;
+        }
         CHECK(cnt <= packed::kMaxModules);
 
-        // Also fuzz checkHeader directly on random bytes at various declared sizes.
+        // Also fuzz checkHeader directly with structured valid ID/version and hostile
+        // fixSize (including < sizeof(OSModuleHeader)), section/import offsets, and sizes.
         if (sz >= sizeof(OSModuleHeader))
         {
-            const OSModuleHeader* h = reinterpret_cast<const OSModuleHeader*>(buf);
-            (void)packed::checkHeader(h, sz, 21582u);
+            OSModuleHeader* h = reinterpret_cast<OSModuleHeader*>(buf);
+            if ((it & 1) != 0)
+            {
+                h->info.id = 21582u;
+                h->info.version = 3u;
+                u32 mode = rng.below(5u);
+                if (mode == 0u)
+                {
+                    // Explicitly probe fixSize < sizeof(OSModuleHeader) with zeroed tables.
+                    h->fixSize = rng.below(static_cast<u32>(sizeof(OSModuleHeader)));
+                    h->relOffset = 0u;
+                    h->impOffset = 0u;
+                    h->impSize = 0u;
+                    h->info.sectionInfoOffset = 0u;
+                    h->info.numSections = 1u + rng.below(3u);
+                }
+                else if (mode == 1u)
+                {
+                    h->fixSize = sizeof(OSModuleHeader) + rng.below(sz - sizeof(OSModuleHeader) + 1u);
+                    h->relOffset = rng.below(sz + 1u);
+                    h->impOffset = (rng.below(h->fixSize + 1u)) & ~3u;
+                    h->impSize = rng.below(4u) * static_cast<u32>(sizeof(OSImportInfo));
+                    h->info.sectionInfoOffset = (rng.below(h->fixSize + 1u)) & ~3u;
+                    h->info.numSections = 1u + rng.below(8u);
+                }
+            }
+            const char* herr = packed::checkHeader(h, sz, 21582u);
+            if (herr == NULL || strcmp(herr, "wrong module id") != 0)
+            {
+                reachedPastModuleId++;
+            }
+            if (herr == NULL)
+            {
+                // Postconditions required by split-stream loader::loadOne().
+                CHECK(h->fixSize >= sizeof(OSModuleHeader));
+                CHECK(h->fixSize <= sz);
+                CHECK(h->info.numSections > 0u && h->info.numSections <= 64u);
+            }
         }
     }
+    CHECK(reachedPastTrailer > 0);
+    CHECK(reachedPastModuleId > 0);
 
     // Verify chained FNV-1a parity across random chunk splits.
     for (int it = 0; it < iters; it++)
@@ -922,13 +964,17 @@ TEST(prop_shrink, brain_pure_predicates_and_di_math)
     {
         // Include hostile float patterns: NaN, +/-Inf, subnormals, huge magnitudes, normal values.
         auto randFloat = [&]() -> float {
-            u32 mode = rng.below(8u);
+            u32 mode = rng.below(12u);
             if (mode == 0u) { uf.u = 0x7FC00000u; return uf.f; } // qNaN
             if (mode == 1u) { uf.u = 0x7F800000u; return uf.f; } // +Inf
             if (mode == 2u) { uf.u = 0xFF800000u; return uf.f; } // -Inf
             if (mode == 3u) { uf.u = 0x00000001u; return uf.f; } // min subnormal
             if (mode == 4u) { uf.u = 0x00000000u; return uf.f; } // +0
             if (mode == 5u) { uf.u = 0x80000000u; return uf.f; } // -0
+            if (mode == 6u) { return 1e8f; }
+            if (mode == 7u) { return -1e9f; }
+            if (mode == 8u) { return 1e20f; }
+            if (mode == 9u) { return 5e5f; }
             return (static_cast<float>(static_cast<int>(rng.next() % 20001u) - 10000)) * 0.01f;
         };
 

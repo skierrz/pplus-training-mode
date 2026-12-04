@@ -1221,11 +1221,15 @@ def _remove_quiet(path):
         pass
 
 
-def prune_css_cache(states_dir, keep_key, keep_rel_sha256, max_entries=CSS_CACHE_MAX_PER_SANDBOX):
+def prune_css_cache(states_dir, keep_key, keep_rel_sha256, max_entries=None, *, shared=False, _alive=None):
     """Remove stale or orphaned tm-css-* files in `states_dir`, keeping at most
-    `max_entries` keys for `keep_rel_sha256` (always including `keep_key`)."""
+    `max_entries` keys (preserving live sibling `.<pid>.tmp` files and, when
+    `shared=True`, distinct `rel_sha256` builds up to `max_entries` by LRU)."""
     if not os.path.isdir(states_dir):
         return 0
+    if max_entries is None:
+        max_entries = 16 if shared else CSS_CACHE_MAX_PER_SANDBOX
+    alive_fn = _alive if _alive is not None else _pid_alive
     savs, metas = {}, {}
     removed = 0
     for name in os.listdir(states_dir):
@@ -1233,6 +1237,9 @@ def prune_css_cache(states_dir, keep_key, keep_rel_sha256, max_entries=CSS_CACHE
             continue
         full = os.path.join(states_dir, name)
         if name.endswith(".tmp"):
+            m_pid = re.search(r"\.(\d+)\.tmp$", name)
+            if m_pid and alive_fn(int(m_pid.group(1))):
+                continue
             _remove_quiet(full)
             removed += 1
         elif name.endswith(".sav"):
@@ -1257,8 +1264,8 @@ def prune_css_cache(states_dir, keep_key, keep_rel_sha256, max_entries=CSS_CACHE
             with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
             sig = meta.get("signature") or {}
-            rel_match = (meta.get("version") == CSS_CACHE_VERSION
-                         and sig.get("rel_sha256") == keep_rel_sha256)
+            ver_ok = meta.get("version") == CSS_CACHE_VERSION
+            rel_match = ver_ok and (shared or sig.get("rel_sha256") == keep_rel_sha256)
             mtime = os.path.getmtime(meta_path)
         except (OSError, ValueError, TypeError):
             mtime = 0.0
@@ -1335,35 +1342,48 @@ class CssCache:
         sav, meta_path = self.paths(key)
         return os.path.isfile(sav) and os.path.isfile(meta_path)
 
-    def invalidate(self, key=None):
+    def _lock_path(self):
+        return os.path.join(self.states_dir, ".css-cache.lock")
+
+    def invalidate(self, key=None, *, _locked=False):
         if key is None:
             key, _ = self.resolve()
-        if not key:
+        if not key or not os.path.isdir(self.states_dir):
             return
+        pid = os.getpid()
         sav, meta_path = self.paths(key)
-        _remove_quiet(sav)
-        _remove_quiet(sav + ".tmp")
-        _remove_quiet(meta_path)
-        _remove_quiet(meta_path + ".tmp")
+        def _do():
+            _remove_quiet(sav)
+            _remove_quiet(sav + ".tmp")
+            _remove_quiet(f"{sav}.{pid}.tmp")
+            _remove_quiet(meta_path)
+            _remove_quiet(meta_path + ".tmp")
+            _remove_quiet(f"{meta_path}.{pid}.tmp")
+        if _locked:
+            _do()
+        else:
+            with _FileLock(self._lock_path()):
+                _do()
 
     def load_meta(self):
         key, sig = self.resolve()
-        if not key:
+        if not key or not os.path.isdir(self.states_dir):
             return None, None, None
         sav, meta_path = self.paths(key)
-        if not (os.path.isfile(sav) and os.path.isfile(meta_path)):
-            return None, None, None
-        try:
-            with open(meta_path, encoding="utf-8") as f:
-                meta = json.load(f)
-        except (OSError, ValueError):
-            self.invalidate(key)
-            return None, None, None
-        if (meta.get("version") != CSS_CACHE_VERSION or meta.get("key") != key
-                or meta.get("signature") != sig or not isinstance(meta.get("boot_log"), str)):
-            self.invalidate(key)
-            return None, None, None
-        return key, sav, meta
+        with _FileLock(self._lock_path()):
+            if not (os.path.isfile(sav) and os.path.isfile(meta_path)):
+                return None, None, None
+            try:
+                with open(meta_path, encoding="utf-8") as f:
+                    meta = json.load(f)
+            except (OSError, ValueError):
+                self.invalidate(key, _locked=True)
+                return None, None, None
+            if (meta.get("version") != CSS_CACHE_VERSION or meta.get("key") != key
+                    or meta.get("signature") != sig or not isinstance(meta.get("boot_log"), str)):
+                self.invalidate(key, _locked=True)
+                return None, None, None
+            return key, sav, meta
 
     def touch(self, key):
         _, meta_path = self.paths(key)
@@ -1390,14 +1410,14 @@ class CssCache:
             raise
         finally:
             emu.h.call("resume")
-        with _FileLock(os.path.join(self.states_dir, ".css-cache.lock")):
+        with _FileLock(self._lock_path()):
             os.replace(sav_tmp, sav)
             meta = {"version": CSS_CACHE_VERSION, "key": key, "signature": sig, "boot_log": boot_log}
             tmp = f"{meta_path}.{pid}.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(meta, f)
             os.replace(tmp, meta_path)
-            prune_css_cache(self.states_dir, keep_key=key, keep_rel_sha256=sig["rel_sha256"])
+            prune_css_cache(self.states_dir, keep_key=key, keep_rel_sha256=sig["rel_sha256"], shared=self.shared)
         size_mb = os.path.getsize(sav) / 1e6
         print(f"css cache: saved ({key[:8]}, {self.backend}, {size_mb:.1f} MB)")
         return True
@@ -2019,6 +2039,29 @@ def cmd_self_check():
                                          dolphin=fake_bin, launcher=fake_bin, iso=fake_bin, shared=True)
                 check("shared_css_cache_key_matches_across_sandboxes",
                       bool(k_sh1) and k_sh1 == k_sh2, f"k1={k_sh1!r} k2={k_sh2!r}")
+
+                # Shared CSS cache prune: preserve live sibling .<pid>.tmp and distinct builds.
+                sh_dir = os.path.join(tmp, "shared_states")
+                os.makedirs(sh_dir, exist_ok=True)
+                for k_name, rel_h in (("b1", "rel_normal"), ("b2", "rel_perf")):
+                    with open(os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}{k_name}.sav"), "wb") as f:
+                        f.write(b"sav")
+                    with open(os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}{k_name}.meta.json"), "w", encoding="utf-8") as f:
+                        json.dump({"version": CSS_CACHE_VERSION, "key": k_name,
+                                   "signature": {"rel_sha256": rel_h}, "boot_log": ""}, f)
+                live_tmp = os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}b3.sav.{os.getpid()}.tmp")
+                dead_tmp = os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}b4.sav.999999.tmp")
+                for pth in (live_tmp, dead_tmp):
+                    with open(pth, "wb") as f:
+                        f.write(b"tmp")
+                prune_css_cache(sh_dir, keep_key="b1", keep_rel_sha256="rel_normal",
+                                max_entries=4, shared=True, _alive=lambda p: p == os.getpid())
+                check("prune_css_cache_shared_keeps_live_tmp_and_distinct_builds",
+                      os.path.isfile(live_tmp)
+                      and (not os.path.exists(dead_tmp))
+                      and os.path.isfile(os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}b1.sav"))
+                      and os.path.isfile(os.path.join(sh_dir, f"{CSS_CACHE_PREFIX}b2.sav")),
+                      f"files={sorted(os.listdir(sh_dir))!r}")
             finally:
                 for k, v in saved_emu.items():
                     if v is None:

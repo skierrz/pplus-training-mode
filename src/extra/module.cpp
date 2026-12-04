@@ -536,6 +536,7 @@ namespace extra {
     // drill, olimar, etc.) NULL so read-only VS and sqReplay savestate loads
     // can never mutate persistent ItmCommonParam.pac or unattached subsystems.
     static const main::ExtraHooks kVsReadOnlyHooks = {
+        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          NULL,               NULL,               diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
         frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
@@ -549,17 +550,17 @@ namespace extra {
         NULL,              psaInspectorDraw,   NULL,               NULL,
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
-        record::hudDraw,   onMatchHud,         NULL,
+        record::hudDraw,   NULL,               NULL,
         NULL,              NULL,               NULL,
         NULL,              onBackendHook,      game::replayStepPads,
-        NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
-        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
+        NULL,              NULL,               NULL,               NULL,
+        NULL,              NULL,               NULL,               record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront,
-        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks))
+        record::slotDropFront
     };
 
     static const main::ExtraHooks kHooks = {
+        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          alterRow,           alterEdited,        diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
         frameDataMeasured, frameDataShieldHoldFullMove, characterRng, stageOptions,
@@ -579,8 +580,7 @@ namespace extra {
         onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront,
-        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks))
+        record::slotDropFront
     };
 
     static void detach();

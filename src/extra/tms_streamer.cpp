@@ -88,7 +88,7 @@ namespace extra {
         }
         hdr.payloadCrc = tmsStreamFinishCrc(crcPlan);
 
-        u8* ioBuf = static_cast<u8*>(allocNetZero(kTmsHeaderBytes + kTmsBounceBytes));
+        u8* ioBuf = static_cast<u8*>(allocNetTransientZero(kTmsHeaderBytes + kTmsBounceBytes));
         if (ioBuf == NULL)
         {
             return kTmsErrIoOpen;
@@ -160,7 +160,7 @@ namespace extra {
         {
             return kTmsErrBadFileName;
         }
-        u8* rawHdr = static_cast<u8*>(allocNetZero(kTmsHeaderBytes));
+        u8* rawHdr = static_cast<u8*>(allocNetTransientZero(kTmsHeaderBytes));
         if (rawHdr == NULL)
         {
             return kTmsErrIoOpen;
@@ -205,7 +205,7 @@ namespace extra {
         {
             return kTmsErrBadFileName;
         }
-        u8* ioBuf = static_cast<u8*>(allocNetZero(kTmsHeaderBytes + kTmsBounceBytes));
+        u8* ioBuf = static_cast<u8*>(allocNetTransientZero(kTmsHeaderBytes + kTmsBounceBytes));
         if (ioBuf == NULL)
         {
             return kTmsErrIoOpen;

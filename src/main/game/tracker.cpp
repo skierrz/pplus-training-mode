@@ -134,7 +134,9 @@ namespace game {
     static u32 s_lost = 0;        // fighters that vanished while observed
     static u32 s_sendChanges = 0; // re-registrations that got another list slot
     static u32 s_eventsLost = 0;  // status changes past kMaxEvents in a frame
+#if TM_TEST_TELEMETRY
     u8 g_trackerTrace = 0;
+#endif
 
     enum {
         kCmdGroupStatus = 2,
@@ -1018,8 +1020,8 @@ namespace game {
         s_removeManageId = -1;
         s_removeWatch.m_manageID = -1;
         s_removeWatch.m_sendID = -1;
-        g_trackerTrace = 0;
 #if TM_TEST_TELEMETRY
+        g_trackerTrace = 0;
         TM_LOG("tracker: trace byte at %08x\n", &g_trackerTrace);
 #endif
 #ifdef __MWERKS__

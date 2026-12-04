@@ -57,7 +57,7 @@ namespace packed {
         // and the relocation lists that stay.
         u32 fix = header->fixSize;
         u32 secBytes = info.numSections * sizeof(OSSectionInfo);
-        if (fix > size || header->relOffset > size || (header->impOffset & 3u) != 0u
+        if (fix < sizeof(OSModuleHeader) || fix > size || header->relOffset > size || (header->impOffset & 3u) != 0u
             || (header->impSize % sizeof(OSImportInfo)) != 0u
             || !inside(header->impOffset, header->impSize, fix))
         {
