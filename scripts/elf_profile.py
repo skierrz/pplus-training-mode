@@ -527,10 +527,45 @@ def _find_module_elf(mod_dir, default_name):
     return None
 
 
+def _linked_objects_from_map(elf_path, mod_dir):
+    """Return the exact set of relative .o paths linked into `elf_path` by
+    parsing its sibling MWLD `.map` file, or None if no `.map` exists."""
+    map_path = os.path.splitext(elf_path)[0] + ".map"
+    if not os.path.isfile(map_path):
+        return None
+    mod_abs = os.path.normcase(os.path.abspath(mod_dir))
+    linked_rel = set()
+    linked_basenames = set()
+    try:
+        with open(map_path, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("Code folded in file:"):
+                    raw_p = s.split(":", 1)[1].strip()
+                    if raw_p.endswith(".o"):
+                        norm_p = os.path.normcase(os.path.abspath(raw_p))
+                        if norm_p.startswith(mod_abs + os.sep):
+                            rel = os.path.relpath(os.path.abspath(raw_p), os.path.abspath(mod_dir)).replace("\\", "/")
+                            linked_rel.add(rel)
+                        else:
+                            linked_basenames.add(os.path.basename(raw_p))
+                elif "\t" in line:
+                    tail = line.rsplit("\t", 1)[1].strip()
+                    if tail.endswith(".o") and " " not in tail:
+                        linked_basenames.add(os.path.basename(tail))
+    except OSError:
+        return None
+    if not linked_rel and not linked_basenames:
+        return None
+    return linked_rel, linked_basenames
+
+
 def _profile_module_dir(mod_name, mod_dir, elf_path):
     elf_prof = parse_elf_profile(elf_path, collect_symbols=True)
 
-    # Walk all .o files under mod_dir.
+    # Walk .o files under mod_dir, filtering to the exact linked set from the
+    # sibling `.map` file when available so stale orphaned .o files are ignored.
+    map_filter = _linked_objects_from_map(elf_path, mod_dir)
     objects = {}
     sym_to_objs = {}  # symbol name -> sorted list of rel_o paths
     o_sec_sums = {k: 0 for k in KEPT_SECTIONS}
@@ -542,6 +577,10 @@ def _profile_module_dir(mod_name, mod_dir, elf_path):
                 continue
             full = os.path.join(dirpath, fn)
             rel_o = os.path.relpath(full, mod_dir).replace("\\", "/")
+            if map_filter is not None:
+                linked_rel, linked_basenames = map_filter
+                if rel_o not in linked_rel and (linked_rel or fn not in linked_basenames):
+                    continue
             oprof = parse_elf_profile(full, collect_symbols=True)
             objects[rel_o] = {
                 "file_bytes": oprof["file_bytes"],

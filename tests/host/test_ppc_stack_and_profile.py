@@ -1013,6 +1013,39 @@ class TestElfProfileAndDiff(unittest.TestCase):
             self.assertIn("helper_main", txt)
             txt.encode("ascii")
 
+    def test_profile_ignores_stale_unlinked_objects_via_map(self):
+        """Orphaned .o files left in build/<mod>/ must be ignored when a sibling .map exists."""
+        with tempfile.TemporaryDirectory() as td:
+            v1_dir = os.path.join(td, "v1")
+            self._write_synthetic_build(v1_dir, v2=False)
+
+            # Drop a stale unlinked .o file that also defines grow_fn (larger) and ghost_fn.
+            stale_o = build_ppc_elf([
+                {"name": "grow_fn", "insns": [insn_nop()] * 32},
+                {"name": "ghost_fn", "insns": [insn_nop()] * 16},
+            ])
+            with open(os.path.join(v1_dir, "main", "stale_orphan.o"), "wb") as f:
+                f.write(stale_o)
+
+            # Write a sibling MWLD .map referencing only a.o and b.o.
+            map_text = (
+                "Link map of TrainingModeMain\n"
+                "  00000000 000040 00000000 4 grow_fn\ta.o\n"
+                "  00000040 000030 00000040 4 shrink_fn\tb.o\n"
+            )
+            with open(os.path.join(v1_dir, "main", "TrainingModeMain.map"), "w", encoding="utf-8") as f:
+                f.write(map_text)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = P.main(["--build-dir", v1_dir, "--json"])
+            self.assertEqual(rc, 0)
+            prof = json.loads(buf.getvalue())
+            m = prof["modules"]["main"]
+            self.assertEqual(m["object_count"], 2)
+            self.assertNotIn("main/stale_orphan.o", m["objects"])
+            self.assertEqual(m["symbols"][".text:grow_fn"]["object"], "main/a.o")
+
 
 # ---------------------------------------------------------------------------
 # Smoke Tests Against Real build/ Artifacts (Skipped If Not Built)

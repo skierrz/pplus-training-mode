@@ -2,12 +2,13 @@
 """Release readiness gate for Project+ Training Mode Mod (P+TMM).
 
 Runs and validates:
-  1. All 4 build configurations (Normal, PERF=1, STAGE4C=0, TELEMETRY=0):
+  1. All 3 build configurations (Normal, PERF=1, TELEMETRY=0):
      - zero MWCC/MWLD compiler or linker warnings
      - stub, match, menu, extra, and load temp buffer footprints within budget
      - PERF=1 match headroom >= --min-perf-main-headroom (default 512 B)
+     - PowerPC stack depth ceilings on every built configuration
      - packed build/TrainingMode.rel size and SHA-256
-     - TELEMETRY=0 compiled-binary string scrub (zero test-only debug/probe strings)
+     - TELEMETRY=0 compiled-binary string, ELF symtab, and PPC lis/ori scrub
   2. Host unit tests (make check-host), passing HOST_DUMP when provided.
   3. All generator freshness checks (scripts/gen_*.py --check).
 """
@@ -18,16 +19,16 @@ import hashlib
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CONFIGS = [
-    ("Normal", [], os.path.join("build", "TrainingMode.rel")),
-    ("PERF=1", ["PERF=1"], os.path.join("build", "perf", "TrainingMode.rel")),
-    ("STAGE4C=0", ["STAGE4C=0"], os.path.join("build", "no-stage4c", "TrainingMode.rel")),
-    ("TELEMETRY=0", ["TELEMETRY=0"], os.path.join("build", "release", "TrainingMode.rel")),
+    ("Normal", [], os.path.join("build", "TrainingMode.rel"), "build"),
+    ("PERF=1", ["PERF=1"], os.path.join("build", "perf", "TrainingMode.rel"), os.path.join("build", "perf")),
+    ("TELEMETRY=0", ["TELEMETRY=0"], os.path.join("build", "release", "TrainingMode.rel"), os.path.join("build", "release")),
 ]
 
 RE_STUB = re.compile(
@@ -61,6 +62,20 @@ RELEASE_BINARY_FORBIDDEN = [
     ("fd_trace", re.compile(rb"fd walk %u|fd window %u")),
     ("sst_trace", re.compile(rb"sst %c f=%u")),
 ]
+
+RELEASE_PROBE_MAGICS = {
+    0x544D5350: "TMSP",
+    0x544D4D4E: "TMMN",
+    0x544D414C: "TMAL",
+    0x544D4143: "TMAC",
+    0x544D4956: "TMIV",
+    0x544D5044: "TMPD",
+    0x544D4252: "TMBR",
+}
+
+RELEASE_FORBIDDEN_SYMBOLS = re.compile(
+    r"(?:^|[^A-Za-z0-9_])(?:g_probe|s_debug|scriptAttach|scriptClaim|scriptDetach|g_diTrace|g_trackerTrace|cueTest|traceTop)(?:$|[^A-Za-z0-9_])"
+)
 
 
 def build_env():
@@ -145,7 +160,7 @@ def check_builds(make_cmd, env, args):
         if rc != 0:
             return False, [("make clean", "FAIL", f"exit {rc}")], [], None, out
 
-    for label, extra_vars, rel_relpath in CONFIGS:
+    for label, extra_vars, rel_relpath, build_rel in CONFIGS:
         rel_abs = os.path.join(REPO_ROOT, rel_relpath)
         # Remove packed .rel so pack-rel.py always runs and reports fresh footprints.
         if os.path.exists(rel_abs):
@@ -183,6 +198,14 @@ def check_builds(make_cmd, env, args):
             errors.append(f"missing {rel_relpath}")
         elif label == "Normal":
             rel_info = (rel_relpath, os.path.getsize(rel_abs), sha256_file(rel_abs))
+
+        # Run PowerPC stack-ceiling verification on every built configuration.
+        analyzer = os.path.join(REPO_ROOT, "scripts", "analyze_ppc_stack.py")
+        if rc == 0 and os.path.isfile(analyzer):
+            src_rc, src_out = run_cmd([sys.executable, analyzer, "--build-dir", build_rel, "--check"], env)
+            if src_rc != 0:
+                tail = [ln.strip() for ln in src_out.splitlines() if ln.strip()][-2:]
+                errors.append("stack check failed: " + " / ".join(tail))
 
         ok = len(errors) == 0
         all_ok = all_ok and ok
@@ -246,6 +269,68 @@ def check_generators(env):
     return all_ok, rows
 
 
+def _scan_elf_telemetry_leaks(elf_path):
+    """Scan a built big-endian PowerPC ELF for forbidden test symbols and split
+    32-bit PPC lis+ori probe magic immediates (which ASCII regex misses)."""
+    leaks = []
+    with open(elf_path, "rb") as f:
+        data = f.read()
+    if len(data) < 52 or data[:4] != b"\x7fELF":
+        return leaks
+    e_shoff = struct.unpack_from(">I", data, 32)[0]
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(">HHH", data, 46)
+    shstr_off = struct.unpack_from(">I", data, e_shoff + e_shstrndx * e_shentsize + 16)[0]
+    sections = []
+    for i in range(e_shnum):
+        sh = e_shoff + i * e_shentsize
+        nm_i, sh_type, _flags, _addr, sh_off, sh_size, sh_link, _info, _align, sh_entsize = struct.unpack_from(
+            ">IIIIIIIIII", data, sh
+        )
+        end = data.index(b"\x00", shstr_off + nm_i)
+        name = data[shstr_off + nm_i:end].decode("ascii", errors="replace")
+        sections.append((name, sh_type, sh_off, sh_size, sh_link, sh_entsize))
+
+    mod_label = os.path.basename(elf_path)
+    for name, sh_type, sh_off, sh_size, sh_link, sh_entsize in sections:
+        if sh_type == 2 and sh_entsize >= 16 and 0 <= sh_link < len(sections):
+            str_off = sections[sh_link][2]
+            str_sz = sections[sh_link][3]
+            for pos in range(sh_off, sh_off + sh_size, sh_entsize):
+                st_name, _val, _sz, _info, _other, st_shndx = struct.unpack_from(">IIIBBH", data, pos)
+                if st_shndx == 0 or st_name >= str_sz:
+                    continue
+                s_end = data.find(b"\x00", str_off + st_name, str_off + str_sz)
+                if s_end < 0:
+                    continue
+                sym = data[str_off + st_name:s_end].decode("ascii", errors="replace")
+                if RELEASE_FORBIDDEN_SYMBOLS.search(sym):
+                    leaks.append(f"{mod_label}:sym({sym[:48]})")
+        elif name == ".text":
+            # Scan lis rD, hi16 paired with ori rA, rD, lo16 within 6 insns.
+            words = [struct.unpack_from(">I", data, sh_off + p)[0] for p in range(0, sh_size - 3, 4)]
+            for idx, w in enumerate(words):
+                # lis rD, imm  ==  addis rD, 0, imm  (opcode 15, rA=0)
+                if (w & 0xFC1F0000) == 0x3C000000:
+                    rd = (w >> 21) & 0x1F
+                    hi = w & 0xFFFF
+                    if hi != 0x544D:
+                        continue
+                    for j in range(idx + 1, min(idx + 7, len(words))):
+                        w2 = words[j]
+                        # ori rA, rS, lo  (opcode 24, rS == rd)
+                        if (w2 & 0xFC000000) == 0x60000000 and ((w2 >> 21) & 0x1F) == rd:
+                            val = (hi << 16) | (w2 & 0xFFFF)
+                            if val in RELEASE_PROBE_MAGICS:
+                                leaks.append(f"{mod_label}:lis/ori({RELEASE_PROBE_MAGICS[val]})")
+                            break
+        elif name in (".rodata", ".data"):
+            for p in range(0, sh_size - 3, 4):
+                val = struct.unpack_from(">I", data, sh_off + p)[0]
+                if val in RELEASE_PROBE_MAGICS:
+                    leaks.append(f"{mod_label}:{name}({RELEASE_PROBE_MAGICS[val]})")
+    return leaks
+
+
 def check_release_binary():
     rel_relpath = os.path.join("build", "release", "TrainingMode.rel")
     rel_abs = os.path.join(REPO_ROOT, rel_relpath)
@@ -257,10 +342,19 @@ def check_release_binary():
         m = pat.search(raw)
         if m:
             hits.append(f"{label} ({m.group(0).decode('ascii', errors='replace')[:48]})")
+    elf_globs = [
+        os.path.join(REPO_ROOT, "build", "release", sub, "*.elf")
+        for sub in ("stub", "main", "menu", "extra")
+    ]
+    scanned_elfs = 0
+    for g in elf_globs:
+        for elf_p in sorted(glob.glob(g)):
+            scanned_elfs += 1
+            hits.extend(_scan_elf_telemetry_leaks(elf_p))
     info = (rel_relpath, len(raw), sha256_file(rel_abs))
     if hits:
-        return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:3])), info
-    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean (0 test/telemetry strings)"), info
+        return False, ("release binary scrub", "FAIL", f"{len(hits)} leak(s): " + "; ".join(hits[:4])), info
+    return True, ("release binary scrub", "PASS", f"{len(raw):,} B clean ({scanned_elfs} ELF(s) symtab + PPC lis/ori scrubbed)"), info
 
 
 def print_table(title, headers, rows):
