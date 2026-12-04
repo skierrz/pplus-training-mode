@@ -10,6 +10,7 @@
 
 #include <ft/ft_entry_manager.h>
 #include <ft/ft_manager.h>
+#include <gm/gm_global.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <memory.h>
@@ -695,6 +696,12 @@ namespace cpu {
                 recentAttackerEntryId = atk->entryId;
             }
         }
+        const gmGlobalModeMelee* mm =
+            (game::isRam(g_GameGlobal) && game::isRam(g_GameGlobal->m_modeMelee)) ? g_GameGlobal->m_modeMelee : NULL;
+        bool isTeams = mm != NULL && mm->m_meleeInitData.m_isTeams;
+        s8 selfTeam = (isTeams && who.playerNo >= 0 && who.playerNo < MAX_PLAYERS)
+                          ? mm->m_playersInitData[who.playerNo].m_teamNo
+                          : -1;
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         OpponentCandidate cands[game::kMaxFighters];
@@ -710,7 +717,9 @@ namespace cpu {
             cands[count].playerNo = refs[i].playerNo;
             cands[count].human = humanPlayer(refs[i].playerNo);
             cands[count].outOfPlay = game::outOfPlay(st.status, true);
-            cands[count].sameTeam = false;
+            cands[count].sameTeam = isTeams && selfTeam >= 0 && refs[i].playerNo >= 0
+                                    && refs[i].playerNo < MAX_PLAYERS
+                                    && mm->m_playersInitData[refs[i].playerNo].m_teamNo == selfTeam;
             cands[count].x = st.x;
             count++;
         }
@@ -840,9 +849,25 @@ namespace cpu {
             // false (0x8083FFC0), damage hitlag true (0x8076D32C). Shield hitlag
             // also has isDamage() false (0x80840690) and keys on Guard_Damage.
             // Pummels while held and hits under Intangibility are not counted.
+            bool guardReentry = false;
+            if (v.status == game::kStatusGuardDamage)
+            {
+                const game::Tracked* selfTrk = game::trackedEntry(who.entryId);
+                if (selfTrk != NULL && selfTrk->cur.frame == now)
+                {
+                    for (int k = 0; k < selfTrk->eventCount; k++)
+                    {
+                        if (selfTrk->events[k].status == game::kStatusGuardDamage)
+                        {
+                            guardReentry = true;
+                            break;
+                        }
+                    }
+                }
+            }
             bool newHit = cpuNewHitTriggered(handed, havePrev, v.damageHitlag, v.hitlag, prevHitlag, prevDamageHitlag,
                                              noReaction, v.status, v.shieldStun, prevShieldStun, prevStatus, v.hitstun,
-                                             prevHitstun, isGrabbed);
+                                             prevHitstun, isGrabbed, guardReentry);
             Cue dummyCue;
             memset(&dummyCue, 0, sizeof(dummyCue));
             Cue& q = validPno ? s_aux->cues[who.playerNo] : dummyCue;
@@ -958,6 +983,11 @@ namespace cpu {
             if (c.intangible == kIntangiblePassThrough)
             {
                 setIntangible(f, 2);
+                Fighter* nana = fighterOf(who.entryId, true);
+                if (nana != NULL && nana != f)
+                {
+                    setIntangible(nana, 2);
+                }
             }
             noReactionOn(who, c.intangible == kIntangibleNoReaction);
 

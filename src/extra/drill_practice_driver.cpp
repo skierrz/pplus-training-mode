@@ -657,6 +657,14 @@ namespace extra {
                 {
                     cm->m_collisionHitModule->setXluFrameGlobal(4, 0);
                 }
+                if (refs[i].partner != NULL && refs[i].partner != refs[i].fighter)
+                {
+                    const soModuleEnumeration* pm = game::fighterModules(refs[i].partner);
+                    if (pm != NULL && game::isRam(pm->m_collisionHitModule))
+                    {
+                        pm->m_collisionHitModule->setXluFrameGlobal(4, 0);
+                    }
+                }
                 net.flags |= kFlagPsIntang;
             }
         }
