@@ -986,7 +986,8 @@ namespace extra {
         s.g = floatAt(gravity, kSpeed + 4);
         s.accel = floatAt(gravity, kAccel);
         s.maxFall = floatAt(gravity, kMaxFall);
-        if (!within(s.accel, -2.0f, 0.0f) || !within(s.maxFall, 0.0f, 20.0f))
+        if (!within(s.vx, -1000.0f, 1000.0f) || !within(s.vy, -1000.0f, 1000.0f) || !within(s.g, -1000.0f, 1000.0f)
+            || !within(s.accel, -2.0f, 0.0f) || !within(s.maxFall, 0.0f, 20.0f))
         {
             return;
         }
@@ -1089,12 +1090,7 @@ namespace extra {
             shift(s, preview.asdiX, preview.asdiY, env.asdi * mul);
         }
         applyDi(s, preview.tdiX, preview.tdiY);
-        if (s.vy + s.accel < sink)
-        {
-            // Stays on its floor (smash DI down moves it no lower).
-            s.vy = 0.0f;
-            s.y = body.y;
-        }
+        applyHitlagGroundSlideClamp(body.floor, sink, body.y, s.accel, s.vy, s.y);
         drawPath(s, kWidthMain, kBlue, 'p');
     }
 

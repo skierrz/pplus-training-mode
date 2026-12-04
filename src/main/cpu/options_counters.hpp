@@ -168,13 +168,13 @@ namespace cpu {
         Frame unused;
         u32 mask = 0;
         int total = 0, first = -1;
-        const u8* chance = main::settings().recording.cpuChance;
+        const main::RecordingSettings& rec = main::settings().recording;
         for (int i = 0; i < kRecordSlots; i++)
         {
             if (s_slotFrame != NULL && s_slotFrame(i, 0, unused))
             {
                 mask |= 1u << i;
-                total += chance[i];
+                total += cpuRecordSlotWeight(rec.cpuChance, rec.cpuChanceExt, i);
                 first = first < 0 ? i : first;
             }
         }
@@ -189,11 +189,12 @@ namespace cpu {
             {
                 continue;
             }
-            if (r < chance[i])
+            int w = cpuRecordSlotWeight(rec.cpuChance, rec.cpuChanceExt, i);
+            if (r < w)
             {
                 return i;
             }
-            r -= chance[i];
+            r -= w;
         }
         return first;
     }

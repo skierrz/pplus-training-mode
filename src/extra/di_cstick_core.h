@@ -273,5 +273,21 @@ namespace extra {
         res.asdiY = ay;
         return res;
     }
+
+    // Grounded slide clamp applied during hitlag DI preview: only grounded
+    // fighters (`onFloor == true`) stay clamped to `bodyY` when downward launch
+    // + gravity falls below `sink`. Airborne spikes/meteors/shines must keep
+    // their downward launch velocity intact.
+    static inline bool applyHitlagGroundSlideClamp(bool onFloor, float sink, float bodyY, float accel, float& vy,
+                                                   float& y)
+    {
+        if (onFloor && vy + accel < sink)
+        {
+            vy = 0.0f;
+            y = bodyY;
+            return true;
+        }
+        return false;
+    }
 }
 }

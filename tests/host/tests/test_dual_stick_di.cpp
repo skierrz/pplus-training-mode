@@ -479,3 +479,33 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK_EQ(0, main::settings().cpu.options.dualStickSdi);
     storage::detach();
 }
+
+TEST(dual_stick_di, airborne_spike_and_meteor_preview_never_clamps_vy_to_zero)
+{
+    // Airborne spike / meteor / shine (onFloor == false, vy < 0, sink == 0) must keep downward vy and y.
+    float vy = -3.25f;
+    float y = 42.0f;
+    CHECK(!extra::applyHitlagGroundSlideClamp(false, 0.0f, 40.0f, -0.09f, vy, y));
+    CHECK_NEAR(-3.25f, vy, 0.0001f);
+    CHECK_NEAR(42.0f, y, 0.0001f);
+
+    // Airborne flat KB (vy == 0, accel < 0) also must not clamp when airborne.
+    vy = 0.0f;
+    y = 38.5f;
+    CHECK(!extra::applyHitlagGroundSlideClamp(false, 0.0f, 40.0f, -0.08f, vy, y));
+    CHECK_NEAR(0.0f, vy, 0.0001f);
+    CHECK_NEAR(38.5f, y, 0.0001f);
+
+    // Grounded downward ASDI / meteor stays clamped to floor bodyY with vy = 0.
+    vy = 0.5f;
+    y = -1.2f;
+    CHECK(extra::applyHitlagGroundSlideClamp(true, 1.5f, 0.0f, -0.08f, vy, y));
+    CHECK_NEAR(0.0f, vy, 0.0001f);
+    CHECK_NEAR(0.0f, y, 0.0001f);
+
+    // Grounded high upward launch escapes floor (vy + accel >= sink).
+    vy = 2.8f;
+    y = 0.0f;
+    CHECK(!extra::applyHitlagGroundSlideClamp(true, 1.5f, 0.0f, -0.08f, vy, y));
+    CHECK_NEAR(2.8f, vy, 0.0001f);
+}

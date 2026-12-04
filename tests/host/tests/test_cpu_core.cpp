@@ -1,5 +1,7 @@
 // CPU actions, tech, wave2, SHFFL, and adaptive/ledge AI core tests.
-#define TM_CPU_BRAIN_PURE_ONLY 1
+#ifndef TM_CPU_BRAIN_PURE_ONLY
+#define TM_CPU_BRAIN_PURE_ONLY
+#endif 1
 #include "extra/adaptive_cpu_core.h"
 #include "extra/menu_descriptions.h"
 #include "host/card.h"
@@ -1007,7 +1009,9 @@ TEST(cpu_tech, pre_tech_drift_modes_and_safety_guards)
 
 // ---- test_cpu_wave2.cpp ----
 namespace cpu_w2_unit {
+#ifndef TM_CPU_BRAIN_PURE_ONLY
 #define TM_CPU_BRAIN_PURE_ONLY
+#endif
 
 using namespace tm;
 using namespace tm::cpu;
@@ -1662,5 +1666,57 @@ TEST(cpu_shffl, storage_migration_from_44_byte_cpu_options_and_round_trip)
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.autoLCancel));
     CHECK_EQ(static_cast<int>(cpu::kShfflFramePerfect), static_cast<int>(main::settings().cpu.options.shfflTiming));
     storage::detach();
+}
+
+TEST(cpu_wave2, record_slot_weights_use_ext_for_slots_6_to_11_and_safe_kb_guards_subnormals)
+{
+    main::RecordingSettings r;
+    memset(&r, 0, sizeof(r));
+    for (int i = 0; i < 6; i++)
+    {
+        r.cpuChance[i] = static_cast<u8>(10 + i);
+        r.cpuChanceExt[i] = static_cast<u8>(60 + i);
+    }
+    r.manageSide = 1;
+    r.manageSlot = 7;
+    r.manageCopyTo = 9;
+    r.startOnFirstInput = 1;
+    for (int i = 0; i < 6; i++)
+    {
+        r.hmnChanceExt[i] = 99;
+    }
+    for (int s = 0; s < 6; s++)
+    {
+        CHECK_EQ(static_cast<u32>(10 + s), static_cast<u32>(cpu::cpuRecordSlotWeight(r.cpuChance, r.cpuChanceExt, s)));
+    }
+    for (int s = 6; s < 12; s++)
+    {
+        CHECK_EQ(static_cast<u32>(60 + (s - 6)),
+                 static_cast<u32>(cpu::cpuRecordSlotWeight(r.cpuChance, r.cpuChanceExt, s)));
+    }
+    CHECK_EQ(0u, static_cast<u32>(cpu::cpuRecordSlotWeight(r.cpuChance, r.cpuChanceExt, -1)));
+    CHECK_EQ(0u, static_cast<u32>(cpu::cpuRecordSlotWeight(r.cpuChance, r.cpuChanceExt, 12)));
+
+    // Subnormal, zero, and NaN knockback vectors must normalize cleanly without NaN/Inf.
+    float ux = 0.0f, uy = 0.0f, len = 0.0f;
+    const u32 nanBits = 0x7FC00000u;
+    float nanVal = 0.0f;
+    memcpy(&nanVal, &nanBits, sizeof(nanVal));
+    const float subnormal = 1e-30f;
+    cpu::safeNormalizeKb(subnormal, 0.0f, -1.0f, 1.0f, ux, uy, len);
+    CHECK(ux == ux && uy == uy && len == len);
+    CHECK(len > 1.0f);
+    CHECK_NEAR(-0.707106f, ux, 0.01f);
+    CHECK_NEAR(0.707106f, uy, 0.01f);
+
+    cpu::safeNormalizeKb(nanVal, 1.0f, 1.0f, 0.0f, ux, uy, len);
+    CHECK(ux == ux && uy == uy && len == len);
+    CHECK_NEAR(1.0f, ux, 0.01f);
+    CHECK_NEAR(0.0f, uy, 0.01f);
+
+    cpu::safeNormalizeKb(3.0f, 4.0f, 0.0f, 1.0f, ux, uy, len);
+    CHECK_NEAR(5.0f, len, 0.01f);
+    CHECK_NEAR(0.6f, ux, 0.01f);
+    CHECK_NEAR(0.8f, uy, 0.01f);
 }
 } // namespace cpu_shffl_unit

@@ -34,6 +34,10 @@ namespace cpu {
     // launch (kx, ky) turned by `turn`.
     float Brain::flight(const Flight& fl, float kx, float ky, float len, float turn) const
     {
+        if (!(len > 1e-6f))
+        {
+            return 0.0f;
+        }
         const float* z = fl.zones;
         float t = turn * fl.sin;
         float dx = (kx * fl.cos - ky * t) / len, dy = (ky * fl.cos + kx * t) / len;
@@ -59,13 +63,15 @@ namespace cpu {
             return;
         }
         float kx = 0.0f, ky = 0.0f;
-        if (!knockback(f, kx, ky) || (kx == 0.0f && ky == 0.0f))
+        if (!knockback(f, kx, ky))
         {
             kx = -toward;
             ky = 1.0f;
         }
-        float len = length(kx, ky);
-        float ux = kx / len, uy = ky / len;
+        float ux = 0.0f, uy = 1.0f, len = 1.0f;
+        safeNormalizeKb(kx, ky, -toward, 1.0f, ux, uy, len);
+        kx = ux * len;
+        ky = uy * len;
         float st = diKind == kTdiSurvival ? survivalTurn(kx, ky, len) : 1.0f;
         const CpuTables& t = main::settings().cpuTables;
         computeTdiStick(diKind, ux, uy, toward, st, diRoll,
