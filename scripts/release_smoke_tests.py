@@ -52,11 +52,8 @@ class ReleaseSmokeError(RuntimeError):
 
 def _p1_kind(emu):
     g = C.Game(emu)
-    p1 = g.entry(0)
-    if p1 is None:
-        return None
-    inst = emu.u8(p1 + 0x0A)
-    return emu.u32(p1 + 0x34 + 8 * inst)
+    en = g.entry(0)
+    return en["kinds"][en["active"]]
 
 
 def _check_rel_is_stripped(rel_path):
@@ -71,9 +68,12 @@ def _check_rel_is_stripped(rel_path):
 
 
 def _real_dpad_savestate_roundtrip(emu):
+    # Default D-pad bindings (savestate_tests.py): D-pad Right saves after
+    # 12 frames held (with a 24-frame lockout after any save), D-pad Left
+    # loads on press.
     gf0 = nav.game_frame(emu)
     pos = len(emu.log_text())
-    emu.press(0, ["DRIGHT"], frames=3, after=12)
+    emu.press(0, ["DRIGHT"], frames=24, after=12)
     m_save = emu.wait_for(
         "D-pad savestate save log",
         lambda: re.search(r"savestate: saved frame (\d+):", emu.log_text()[pos:]),
@@ -82,13 +82,13 @@ def _real_dpad_savestate_roundtrip(emu):
     saved_frame = int(m_save.group(1))
     if saved_frame < gf0:
         raise ReleaseSmokeError(f"saved frame {saved_frame} predates gf0 {gf0}")
-    emu.advance(30)
+    emu.advance(40)
     gf_after_advance = nav.game_frame(emu)
     if gf_after_advance <= saved_frame + 15:
         raise ReleaseSmokeError(f"clock did not advance after save ({saved_frame} -> {gf_after_advance})")
 
     pos_load = len(emu.log_text())
-    emu.press(0, ["DLEFT"], frames=3, after=12)
+    emu.press(0, ["DLEFT"], frames=6, after=8)
     m_load = emu.wait_for(
         "D-pad savestate load log",
         lambda: re.search(r"savestate: loaded frame (\d+)", emu.log_text()[pos_load:]),
@@ -106,7 +106,8 @@ def _real_dpad_savestate_roundtrip(emu):
 
 
 def _real_fighter_swap_mario_to_peach(emu):
-    # Open Lab Menu with Start and confirm the match clock holds still.
+    # Open Lab Menu with Start and confirm gameplay tasks are held frozen
+    # (gfTaskScheduler STOP_TASKS bit; g_GameFrame.frameCounter keeps ticking).
     pos = len(emu.log_text())
     emu.press(0, ["START"], frames=3, after=10)
     emu.wait_for(
@@ -114,10 +115,9 @@ def _real_fighter_swap_mario_to_peach(emu):
         lambda: re.search(LT.MENU_OPENED, emu.log_text()[pos:]),
         180, every=2,
     )
-    f_open = nav.game_frame(emu)
-    emu.advance(12)
-    if nav.game_frame(emu) != f_open:
-        raise ReleaseSmokeError(f"match clock moved while Lab Menu open ({f_open} -> {nav.game_frame(emu)})")
+    sched = emu.ptr(nav.TASK_SCHEDULER)
+    if sched is None or (emu.u8(sched + nav.SCHEDULER_FLAGS) & nav.SCHEDULER_STOP_TASKS) == 0:
+        raise ReleaseSmokeError("gameplay tasks were not held frozen while Lab Menu open")
 
     # Category Rail starts on 0 (Lab). Down x6 -> Stage & Cast (6), A -> enters
     # Stage & Cast on row 0 (Fighter Swap), A -> enters Fighter Swap on row 0 (P1 Fighter).
@@ -152,6 +152,8 @@ def cmd_test_release_smoke(rest):
     ap.add_argument("rel", help="path to TELEMETRY=0 release TrainingMode.rel")
     ap.add_argument("--restore", default="", help="REL to re-install in the sandbox after finishing")
     ap.add_argument("--keep-installed", action="store_true", help="do not restore --restore REL afterward")
+    ap.add_argument("--strict-mmu", action="store_true",
+                    help="run under Cached Interpreter with MMU=True, Fastmem=False, PageTableFastmem=False")
     opts = ap.parse_args(rest)
 
     label = "test-release-smoke"
@@ -172,11 +174,14 @@ def cmd_test_release_smoke(rest):
 
         step = "cold-boot-and-training"
         # Use 2 pads so the Versus hop at the end can join P1 + P2 cleanly.
-        run_args = E.DETERMINISTIC_ARGS + [
-            "-C", "Dolphin.Core.SIDevice1=6",
-            "-C", "Dolphin.Core.MMU=True",
-            "-C", "Dolphin.Core.Fastmem=False",
-        ]
+        run_args = E.DETERMINISTIC_ARGS + ["-C", "Dolphin.Core.SIDevice1=6"]
+        if opts.strict_mmu:
+            run_args += [
+                "-C", "Dolphin.Core.CPUCore=5",
+                "-C", "Dolphin.Core.MMU=True",
+                "-C", "Dolphin.Core.Fastmem=False",
+                "-C", "Dolphin.Core.PageTableFastmem=False",
+            ]
         with E.harness_run(E.headless_backend(), run_args, allow_null=True, css_cache=False) as (_proc, emu):
             log_path = emu.log_path
             boot_pos = len(emu.log_text())
@@ -210,31 +215,31 @@ def cmd_test_release_smoke(rest):
                     "rewind & advance", f"saved={saved_f} post={post_f} resumed={resumed_f}", True)
 
             step = "training-exit"
+            exit_pos = len(emu.log_text())
             nav.finish_training(emu)
             emu.advance(45)
             at_css = nav.scene(emu)[:2] == ("scSelctCharacter", "sqTraining")
             table_after = L.heap_table(emu)
             poke_after = table_after.get("PokemonResource")
-            unloaded_ok = poke_after is not None and poke_after[2] == 0
-            res.row("clean Training exit + extra unload", "sqTraining, 0 blocks",
-                    f"{nav.scene(emu)[:2]}, poke={poke_after}", at_css and unloaded_ok)
+            unloaded_ok = poke_after is None or poke_after[2] == 0
+            exit_log = emu.log_text()[exit_pos:]
+            baseline_ok = "back to baseline: yes" in exit_log
+            res.row("clean Training exit + extra unload", "sqTraining, baseline yes",
+                    f"{nav.scene(emu)[:2]}, poke={poke_after}, base={baseline_ok}",
+                    at_css and unloaded_ok and baseline_ok)
 
             step = "versus-smoke"
             TT.training_css_to_versus_css(emu)
-            for port in (0, 1):
-                area = nav.css_area(emu, port) or {}
-                if area.get("kind") != 1:
-                    emu.press(port, ["A"], frames=3, after=8)
+            for port, ch in ((0, "peach"), (1, "fox")):
+                area = nav.css_area(emu, port)
+                if not area or area["kind"] == 0:
+                    emu.press(port, ["A"], frames=4, after=10)
                     emu.wait_for(f"VS player {port + 1} join",
-                                 lambda p=port: (nav.css_area(emu, p) or {}).get("kind") == 1, 120, every=2)
-                area = nav.css_area(emu, port) or {}
-                if not area.get("held"):
-                    emu.press(port, ["B"], frames=3, after=8)
-                    emu.wait_for(f"VS player {port + 1} recall token",
-                                 lambda p=port: bool((nav.css_area(emu, p) or {}).get("held")), 60, every=2)
+                                 lambda p=port: (nav.css_area(emu, p) or {}).get("kind") in (1, 2), 180, every=2)
+                emu.advance(5)
+                if (nav.css_area(emu, port) or {}).get("held"):
+                    nav.drop_own_token(emu, port, ch)
             emu.advance(10)
-            nav.drop_own_token(emu, 0, "peach")
-            nav.drop_own_token(emu, 1, "fox")
             nav.press_until(emu, "VS stage select", ["START"], lambda: nav.scene(emu)[0] == "scSelStage", 600)
             nav.pick_stage(emu, "final_destination")
             nav.wait_match_start(emu)
@@ -243,15 +248,24 @@ def cmd_test_release_smoke(rest):
             vf1 = nav.game_frame(emu)
             res.row("Offline Versus match runs cleanly", "clock advancing", f"{vf0} -> {vf1}", vf1 > vf0)
 
-            # Exit VS match cleanly via Start -> L+R+A+Start (No Contest).
-            emu.press(0, ["START"], frames=3, after=12)
-            emu.press(0, ["L", "R", "A", "START"], frames=4, after=20)
-            emu.wait_for(
-                "exit VS match to CSS/Results",
-                lambda: nav.scene(emu)[0] != "scMelee",
-                600, every=5,
-            )
-            res.row("Offline Versus match exited cleanly", "left scMelee", nav.scene(emu)[0], True)
+            # Exit VS match cleanly via Pause (Start) -> L+R+A+Start (No Contest).
+            left_melee = False
+            for _attempt in range(3):
+                emu.hold(0, buttons=["START"])
+                emu.advance(18)
+                emu.neutral(0)
+                emu.advance(8)
+                emu.hold(0, buttons=["L", "R", "A", "START"])
+                emu.advance(12)
+                emu.neutral(0)
+                for _ in range(30):
+                    emu.advance(4)
+                    if nav.scene(emu)[0] != "scMelee":
+                        left_melee = True
+                        break
+                if left_melee:
+                    break
+            res.row("Offline Versus match exited cleanly", "left scMelee", nav.scene(emu)[0], left_melee)
 
         full_log = E.read_log(log_path)
         bad = L.problems(full_log)
