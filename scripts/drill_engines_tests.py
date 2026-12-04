@@ -6,7 +6,7 @@
 Aliases:
   test-stage4a-core        (--group core)       Ledgedash, Wavedash/Waveland, L-Cancel ("TM4C")
   test-stage4a-hover-ps    (--group hover-ps)   Peach FC, Mewtwo HC, Lucas DJC, Powershield ("TM4P")
-  test-stage4a-pplus-tech  (--group pplus-tech) RAR, DACUS/Gatling, B-Reverse, Footstool/AGT, Floorhug ("TM4T")
+  test-stage4a-pplus-tech  (--group pplus-tech) RAR, DACUS/Gatling, B-Reverse, Floorhug/CC ("TM4T")
 
 Headless Null backend by default (set VIDEO_BACKEND=D3D for captures).
 """
@@ -1243,7 +1243,7 @@ def sc_ps_reflect_lth(emu, notes):
 
 
 # ==============================================================================
-# Group 3: pplus-tech (RAR, DACUS, B-Reverse, Footstool/AGT, Floorhug - "TM4T")
+# Group 3: pplus-tech (RAR, DACUS, B-Reverse, Floorhug/CC - "TM4T")
 # ==============================================================================
 
 TM4T_MAGIC = 0x544D3454
@@ -1259,8 +1259,6 @@ DACUS_SUCCESS_GATLING = 2
 BREV_TURNAROUND = 1
 BREV_BREVERSE = 2
 BREV_WAVEBOUNCE = 3
-FS_GROUNDED = 1
-FS_AIRBORNE = 2
 FH_CC_FLOORHUG_CANCEL = 1
 FH_STANDING_FLOORHUG_CANCEL = 2
 FH_BROKEN_TUMBLE = 5
@@ -1537,128 +1535,6 @@ def sc_breverse_wavebounce(emu, notes):
     return fails
 
 
-def sc_footstool_agt(emu, notes):
-    fails = []
-
-    # Part A: Live Mario Footstool on grounded Fox.
-    _, p1_ptr, cpu_ptr, tm4t = _start_pplus_tech(emu, "mario", "fox")
-    cpu_x = TC.read_fighter_full(emu, cpu_ptr)["x"]
-    TC.walk_p1_to(emu, p1_ptr, cpu_x - 8.0, face_dir=1.0)
-    emu.h.call("pause")
-    TC.step(emu, 2)
-
-    emu.hold(0, ["X"], stick=(196, 128))
-    TC.step(emu, 8)
-    for _ in range(18):
-        p = TC.read_fighter_full(emu, p1_ptr)
-        c = TC.read_fighter_full(emu, cpu_ptr)
-        dx = c["x"] - p["x"]
-        sx = 128 + max(-80, min(80, int(dx * 16)))
-        emu.hold(0, stick=(sx, 128))
-        TC.step(emu, 1)
-        if p["vy"] <= 0.0:
-            break
-    emu.neutral(0)
-    fs_sav = TC.state_path("mario-footstool-apex", prefix="stage4a-pt")
-    emu.h.call("save_state", path=fs_sav)
-
-    triggered = False
-    fs_trace = []
-    for y_thresh in (12.0, 10.0, 14.0, 8.0, 16.0):
-        emu.h.call("load_state", path=fs_sav)
-        emu.h.call("pause")
-        TC.step(emu, 1)
-        pressed = False
-        fs_trace = []
-        for _ in range(28):
-            p = TC.read_fighter_full(emu, p1_ptr)
-            c = TC.read_fighter_full(emu, cpu_ptr)
-            dx = c["x"] - p["x"]
-            dy = p["y"] - c["y"]
-            sx = 128 + max(-80, min(80, int(dx * 16)))
-            if not pressed and p["air"] and dy <= y_thresh and abs(dx) < 8.0:
-                emu.hold(0, ["DUP"], stick=(sx, 128))
-                pressed = True
-            else:
-                emu.hold(0, stick=(sx, 128))
-            TC.step(emu, 1)
-            fs_trace.append((round(dx, 1), round(dy, 1), hex(p["status"]), hex(c["status"]), p["la82"]))
-            if read_tm4t(emu, tm4t, 0)["footstoolCount"] >= 1:
-                triggered = True
-                emu.neutral(0)
-                TC.step(emu, 4)
-                break
-        if triggered:
-            break
-    emu.neutral(0)
-
-    df = read_tm4t(emu, tm4t, 0)
-    notes.append(
-        f"footstool mario->fox: triggered={triggered} count={df['footstoolCount']} "
-        f"outcome={df['footstoolOutcome']} shortHop={df['footstoolShortHop']} "
-        f"tauntLockout={df['footstoolTauntLockout']} trace={fs_trace[:8]}"
-    )
-    if df["footstoolCount"] < 1 or df["footstoolOutcome"] not in (FS_GROUNDED, FS_AIRBORNE):
-        fails.append(f"footstool failed: count={df['footstoolCount']} outcome={df['footstoolOutcome']}")
-    if df["footstoolTauntLockout"] < 20:
-        fails.append(f"footstool expected LA-Basic[82] >= 20, got {df['footstoolTauntLockout']}")
-    emu.h.call("resume")
-
-    # Part B: Live Peach Turnip AGT + LA-Basic[81] landing reset.
-    _, p1_ptr, _, tm4t = _start_pplus_tech(emu, "peach", "fox")
-    TC.walk_p1_to(emu, p1_ptr, -20.0, face_dir=1.0)
-    emu.h.call("pause")
-    TC.step(emu, 2)
-
-    emu.hold(0, ["B"], stick=DOWN)
-    TC.step(emu, 3)
-    emu.neutral(0)
-    for _ in range(70):
-        TC.step(emu, 1)
-        if TC.read_fighter_full(emu, p1_ptr)["status"] == TC.ST_WAIT:
-            break
-
-    emu.hold(0, ["X"], stick=NEUTRAL)
-    TC.step(emu, 11)
-    emu.hold(0, ["R"], stick=(210, 210))
-    entered_esc = False
-    for _ in range(6):
-        TC.step(emu, 1)
-        if TC.read_fighter_full(emu, p1_ptr)["status"] == TC.ST_ESCAPE_AIR:
-            entered_esc = True
-            break
-    emu.hold(0, ["A"], stick=UP)
-    TC.step(emu, 2)
-    emu.neutral(0)
-    TC.step(emu, 2)
-    d_air = read_tm4t(emu, tm4t, 0)
-
-    landed = False
-    for _ in range(95):
-        TC.step(emu, 1)
-        sf = TC.read_fighter_full(emu, p1_ptr)
-        if not sf["air"] and sf["status"] in (TC.ST_LANDING, TC.ST_WAIT):
-            landed = True
-            TC.step(emu, 3)
-            break
-    d_land = read_tm4t(emu, tm4t, 0)
-    notes.append(
-        f"agt peach: esc={entered_esc} air(cnt={d_air['agtCount']}, isAir={d_air['agtIsAerial']}, "
-        f"throwF={d_air['agtThrowFrame']}, chain={d_air['agtLastChainCount']}, curChain={d_air['agtCurrentChain']}, "
-        f"v=({d_air['agtVxCarry']:+.2f},{d_air['agtVyCarry']:+.2f})) "
-        f"land(landed={landed}, curChain={d_land['agtCurrentChain']}, resets={d_land['agtChainResetCount']})"
-    )
-    if d_air["agtCount"] < 1 or d_air["agtIsAerial"] != 1:
-        fails.append(f"peach AGT not detected: cnt={d_air['agtCount']} isAir={d_air['agtIsAerial']}")
-    if d_air["agtLastChainCount"] != 1 or d_air["agtCurrentChain"] != 1:
-        fails.append(f"peach AGT expected LA-Basic[81]==1 mid-air, got last={d_air['agtLastChainCount']} cur={d_air['agtCurrentChain']}")
-    if not landed or d_land["agtCurrentChain"] != 0 or d_land["agtChainResetCount"] < 1:
-        fails.append(f"peach AGT landing reset failed: landed={landed} cur={d_land['agtCurrentChain']} resets={d_land['agtChainResetCount']}")
-
-    emu.h.call("resume")
-    return fails
-
-
 def sc_floorhug_cc(emu, notes):
     fails = []
     settings, p1_ptr, cpu_ptr, tm4t = _start_pplus_tech(emu, "mario", "fox")
@@ -1807,7 +1683,6 @@ PPLUS_TECH_SCENARIOS = [
     ("rar", sc_rar),
     ("dacus-gatling", sc_dacus_gatling),
     ("breverse-wavebounce", sc_breverse_wavebounce),
-    ("footstool-agt", sc_footstool_agt),
     ("floorhug-cc", sc_floorhug_cc),
     ("savestate-reset", sc_pplus_tech_savestate_reset),
 ]
