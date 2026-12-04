@@ -36,6 +36,9 @@ namespace game {
         h.indirectEntryId = -1;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static inline int resolveByDamageHint(const AttrCandidate* slots, int count, int defIdx,
                                           const AttrCandidate& def, const AttrDamageHint& hint, u8& outHow)
     {
@@ -95,6 +98,9 @@ namespace game {
         }
         return -1;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static inline int resolveHitAttacker(const AttrCandidate* slots, int count, int defIdx, bool shieldHit,
                                          const AttrDamageHint& hint, u8& outHow)

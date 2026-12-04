@@ -641,9 +641,6 @@ namespace gfx {
     }
 #endif
 
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
-#pragma force_active on
-#endif
     float textOutlinedFit(float x, float y, float maxW, const char* str, Rgba color, Rgba outlineColor, float scale,
                           float ox, float oy)
     {
@@ -673,9 +670,6 @@ namespace gfx {
         text(x, y + oy, str, outlineColor, sx, scale);
         return text(x, y, str, color, sx, scale);
     }
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
-#pragma force_active reset
-#endif
 
     float displayText(float x, float y, const char* str, Rgba topColor, Rgba botColor, float scaleX, float scaleY,
                       float edgeWidth, Rgba edgeColor)
