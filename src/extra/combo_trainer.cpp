@@ -339,6 +339,24 @@ namespace extra {
 #endif
         memset(net->meterValid, 0, sizeof(net->meterValid));
 
+        const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
+        if (!trainerOn && cfg.enabledMeters == 0)
+        {
+            bool anyRestore = false;
+            for (int p = 0; p < game::kMaxFighters; p++)
+            {
+                net->hmnAnchors[p].valid = false;
+                if (net->hmnAnchors[p].restoreCorrect)
+                {
+                    anyRestore = true;
+                }
+            }
+            if (!anyRestore)
+            {
+                return;
+            }
+        }
+
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         const bool cpuStandby = drillPracticeCpuInStandby();
@@ -358,7 +376,7 @@ namespace extra {
                 setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
                 net->hmnAnchors[p].restoreCorrect = false;
             }
-            if (!cfg.enabled || drillHudActiveId() != 0)
+            if (!trainerOn)
             {
                 net->hmnAnchors[p].valid = false;
             }
@@ -376,7 +394,6 @@ namespace extra {
                 }
             }
         }
-        const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
         StageGeometry geom;
         bool haveGeom = trainerOn ? queryStageGeometry(geom) : false;
 

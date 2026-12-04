@@ -13,6 +13,7 @@
 #include "main/storage/file_io.h"
 #include "menu/game/training.h"
 #include "menu/session.h"
+#include "shared/game/code_patch.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
@@ -454,13 +455,6 @@ namespace select {
     static u8 s_builtSoftCpuIcon = drills::kIconEnd;
     static bool s_reopening = false;
 
-    static void writeCode(u32 at, u32 word)
-    {
-        *reinterpret_cast<u32*>(at) = word;
-        DCFlushRange(reinterpret_cast<void*>(at), 4);
-        ICInvalidateRange(reinterpret_cast<void*>(at), 4);
-    }
-
     static u32 codeAt(u32 at)
     {
         return *reinterpret_cast<const u32*>(at);
@@ -474,7 +468,7 @@ namespace select {
                    codeAt(p.at), codeAt(p.contextAt), p.game, p.context);
             return false;
         }
-        writeCode(p.at, p.ours);
+        game::writeCode(p.at, p.ours);
         p.on = true;
         return true;
     }
@@ -483,7 +477,7 @@ namespace select {
     {
         if (p.on && codeAt(p.at) == p.ours)
         {
-            writeCode(p.at, p.game);
+            game::writeCode(p.at, p.game);
         }
         p.on = false;
     }
@@ -634,7 +628,7 @@ namespace select {
     {
         for (int i = 0; i < kLayouts - 1; i++)
         {
-            writeCode(kLayoutCounts + 4 * i, ours ? 0 : kLayoutCount[i]);
+            game::writeCode(kLayoutCounts + 4 * i, ours ? 0 : kLayoutCount[i]);
         }
         s_layoutOn = ours;
     }

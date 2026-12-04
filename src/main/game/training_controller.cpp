@@ -3,6 +3,7 @@
 #include <OS/OSCache.h>
 
 #include "shared/game/scene.h"
+#include "shared/game/code_patch.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -15,13 +16,6 @@ namespace game {
 
     static u32 s_owners = 0;
     static bool s_refused = false;
-
-    static void writeCode(u32 at, u32 word)
-    {
-        *reinterpret_cast<u32*>(at) = word;
-        DCFlushRange(reinterpret_cast<void*>(at), 4);
-        ICInvalidateRange(reinterpret_cast<void*>(at), 4);
-    }
 
     static void apply()
     {
