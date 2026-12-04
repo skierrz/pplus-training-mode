@@ -6300,13 +6300,22 @@ def o_savestate_rebase(r):
     emu = r.emu
     en = r.g.entry(CPU)
 
-    def quick_save():
+    def quick_save(keep_paused=False):
+        emu.h.call("pause")
         pos = len(emu.log_text())
         emu.hold(0, ["DRIGHT"])
-        emu.advance(14)
+        saved = False
+        for _ in range(30):
+            emu.h.call("frame_advance", n=1)
+            if re.search(r"savestate: saved frame \d+", emu.log_text()[pos:]):
+                saved = True
+                break
         emu.neutral(0)
-        emu.wait_for("quick save", lambda: re.search(r"savestate: saved frame \d+", emu.log_text()[pos:]),
-                     120, every=2)
+        if not saved:
+            emu.h.call("resume")
+            raise CpuError("quick save did not fire")
+        if not keep_paused:
+            emu.h.call("resume")
 
     def quick_load_and_record(n_frames):
         emu.h.call("pause")
@@ -6334,7 +6343,7 @@ def o_savestate_rebase(r):
     r.cue.op(CueBlock.CUE, lst=LIST_GROUND, index=JAB_INDEX, delay=40)
     emu.advance(2)
     st_pre = r.cue.status()
-    quick_save()
+    quick_save(keep_paused=True)
     st_save = r.cue.status()
     # Let the first timeline finish the Jab and advance well past original q.frame.
     pre_rows = r.record(50, players=(CPU, P1))
