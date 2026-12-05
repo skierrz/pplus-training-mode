@@ -171,7 +171,11 @@ namespace extra {
             freeNetPtr(rawHdr);
             return kTmsErrIoOpen;
         }
+        // Flush+invalidate before SDIO DMA read (no dirty lines during DMA),
+        // then dcbf after read to invalidate any speculatively fetched clean lines.
+        DCFlushRange(rawHdr, kTmsHeaderBytes);
         int got = FAFread(rawHdr, 1, kTmsHeaderBytes, fh);
+        DCFlushRange(rawHdr, kTmsHeaderBytes);
         FAFclose(fh);
         TmsResult res = (got != static_cast<int>(kTmsHeaderBytes))
                             ? kTmsErrIoRead
@@ -218,7 +222,9 @@ namespace extra {
             freeNetPtr(ioBuf);
             return kTmsErrIoOpen;
         }
+        DCFlushRange(rawHdr, kTmsHeaderBytes);
         int got = FAFread(rawHdr, 1, kTmsHeaderBytes, fh);
+        DCFlushRange(rawHdr, kTmsHeaderBytes);
         if (got != static_cast<int>(kTmsHeaderBytes))
         {
             FAFclose(fh);
@@ -248,11 +254,14 @@ namespace extra {
         u32 bytes = 0u;
         while (res == kTmsOk && tmsStreamNextStep(readPlan, dstSpans, spanCount, kTmsBounceBytes, ptr, bytes))
         {
+            u32 dmaLen = (bytes + 31u) & ~31u;
+            DCFlushRange(bounce, dmaLen);
             if (FAFread(bounce, 1, bytes, fh) != static_cast<int>(bytes))
             {
                 res = kTmsErrIoRead;
                 break;
             }
+            DCFlushRange(bounce, dmaLen);
             memcpy(ptr, bounce, bytes);
             tmsStreamCommitStep(readPlan, ptr, bytes);
         }

@@ -44,7 +44,8 @@ namespace extra {
 #ifdef TM_PERF
         perf::add(perf::kCountLogs, 1);
 #endif
-        char buf[512];
+        // Single-threaded main game loop; keep 512 B buffer off the Wii PPC stack.
+        static char buf[512];
         va_list args;
         va_start(args, fmt);
         vsnprintf(buf, sizeof(buf), fmt, args);

@@ -1180,6 +1180,28 @@ class TestRealBuildSmoke(unittest.TestCase):
             ok, row = VR.check_telemetry_scrub_selftest()
             self.assertTrue(ok, row)
 
+    def test_cycle_frame_limit_catches_heavy_recursion(self):
+        # Mutual recursion A(256) <-> B(320) = 576 B/iter must FAIL default 512 B/iter limit
+        # and PASS when cycle_frame_limit >= 576 B.
+        elf_bytes = build_ppc_elf(
+            functions=[
+                {"name": "recA", "insns": [insn_stwu_r1(256), insn_bl(12), insn_addi_r1(256), insn_blr()]},
+                {"name": "recB", "insns": [insn_stwu_r1(320), insn_bl(-20), insn_addi_r1(320), insn_blr()]},
+            ]
+        )
+        with tempfile.TemporaryDirectory() as td:
+            elf_path = os.path.join(td, "HeavyRec.elf")
+            with open(elf_path, "wb") as f:
+                f.write(elf_bytes)
+            mod = S.parse_ppc_elf(elf_path, module_name="heavy")
+            rep = S.analyze_module_graph(mod)
+            self.assertEqual(len(rep["cycles"]), 1)
+            ok_fail, viols = S.check_ceilings({"heavy": rep}, None, cycle_frame_limit=512)
+            self.assertFalse(ok_fail)
+            self.assertTrue(any("576 B/iter" in v for v in viols), viols)
+            ok_pass, viols2 = S.check_ceilings({"heavy": rep}, None, cycle_frame_limit=576)
+            self.assertTrue(ok_pass, viols2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
