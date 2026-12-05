@@ -13,6 +13,10 @@ namespace addrs {
         static const u32 kModuleHead = 0x800030C8u;         // OSModuleInfo* linked list head
         static const u32 kOSDisableScheduler = 0x801E0760u; // OSDisableScheduler()
         static const u32 kOSEnableScheduler = 0x801E079Cu;  // OSEnableScheduler()
+        // Unused zeroed OS globals padding (between SC_PRDINFO 0x80003800..38FF
+        // and BI2/DOL start 0x80003F00) used strictly for verified 16 B offline
+        // external replay playback opt-in token (0 in stock Wii & live netplay).
+        static const u32 kExternalReplayBootToken = 0x80003EC0u;
     }
 
     // Stock Brawl DOL symbols and data (RSBE01 rev 2).

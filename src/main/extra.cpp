@@ -630,6 +630,7 @@ namespace game {
     bool replaySession() { return main::callBackend(8u, 0u, NULL) != 0u; }
     bool replayActive() { return main::callBackend(9u, 0u, NULL) != 0u; }
     bool replayIsLabCpu(int playerNo) { return main::callBackend(10u, static_cast<u32>(playerNo), NULL) != 0u; }
+    bool replayModalOpen() { return main::callBackend(11u, 0u, NULL) != 0u; }
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match)
     {
         if (main::s_hooks != NULL && main::s_hooks->replayStepPads != NULL)

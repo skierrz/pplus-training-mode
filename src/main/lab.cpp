@@ -19,6 +19,7 @@
 #include "main/game/match.h"
 #include "main/game/overlays.h"
 #include "main/game/pad_inmatch.h"
+#include "main/game/replay_takeover.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -1201,6 +1202,12 @@ namespace lab {
                     }
                     else if (!m.paused && !st.open)
                     {
+                        if (game::replayActive())
+                        {
+                            display::render2d(m, false);
+                            main::extraInputViewerDraw(m, false);
+                            main::extraDiCompassDraw(m, false);
+                        }
                         main::extraPsaInspectorDraw(m, st.open);
                     }
                     if (hud && !ro && !modal && !st.open && !multiPlayerCornerOccupied())

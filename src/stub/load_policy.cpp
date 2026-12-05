@@ -56,8 +56,10 @@ namespace policy {
 
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
+        const u8* block = dispatch::table().services.settings();
+        bool extBridgeArmed = replay::bridgeOfflinePlaybackArmed(block);
         bool netplay = isNetplay();
-        if (netplay)
+        if (netplay && !extBridgeArmed)
         {
             return kPlanNone;
         }
@@ -75,7 +77,26 @@ namespace policy {
             }
             const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
             int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
-            const u8* block = dispatch::table().services.settings();
+            if (extBridgeArmed && game::sequenceIs("sqVsMelee"))
+            {
+                ExternalReplayGateInput ein;
+                ein.sceneIsMelee = true;
+                ein.isSqVsMelee = true;
+                ein.gameMode = gm;
+                ein.bridgeArmed = true;
+                MatchPlan plan = decideExternalReplayLoad(ein);
+                if (plan == kPlanNone)
+                {
+                    return kPlanNone;
+                }
+                out[0].onlyIfEmpty = true;
+                out[1].onlyIfEmpty = false;
+                return plan;
+            }
+            if (netplay)
+            {
+                return kPlanNone;
+            }
             if (game::sequenceIs("sqReplay"))
             {
                 ReplayGateInput rin;

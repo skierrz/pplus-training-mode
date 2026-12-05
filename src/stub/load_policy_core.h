@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "shared/block_layout.h"
+#include "shared/replay_bridge.h"
 
 // Pure module-load policy logic for scMelee (host-testable without Brawl or
 // Syriinge headers). Places `extra` in Heaps::PokemonResource (MEM2, 1,024 KiB)
@@ -27,6 +28,13 @@ namespace policy {
         bool isNetplayGct;
         bool isNetplayVsync;
         bool replayOptInEnabled;
+    };
+
+    struct ExternalReplayGateInput {
+        bool sceneIsMelee;
+        bool isSqVsMelee;
+        int gameMode;
+        bool bridgeArmed;
     };
 
     struct SceneGateInput {
@@ -98,6 +106,22 @@ namespace policy {
     static inline ExtraHeapChoice decideReplayExtraHeap(const ReplayGateInput& in)
     {
         return decideReplayLoad(in) == kPlanMatchAndExtra ? kExtraHeapPokemon : kExtraHeapNone;
+    }
+
+    // Pure external offline replay (Brawl Online .brep Playback / Brawlback)
+    // load decision: requires an explicitly armed, CRC-verified TMRB mailbox
+    // confirming offline Playback mode with live netplay inactive.
+    static inline MatchPlan decideExternalReplayLoad(const ExternalReplayGateInput& in)
+    {
+        if (!in.sceneIsMelee || !in.isSqVsMelee || !in.bridgeArmed)
+        {
+            return kPlanNone;
+        }
+        if (in.gameMode != kMeleeGameMode && in.gameMode != kSpecialMeleeGameMode)
+        {
+            return kPlanNone;
+        }
+        return kPlanMatchAndExtra;
     }
 
     // Pure scMelee load + extra-heap decision (single source of truth).

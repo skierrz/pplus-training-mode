@@ -2150,6 +2150,7 @@ TEST_SUITES = {
     "test-release-smoke": ("release_smoke_tests", "cmd_test_release_smoke", ()),
     "test-chaos-matrix": ("chaos_matrix_tests", "cmd_test_chaos_matrix", ()),
     "test-noninterference": ("noninterference_tests", "cmd_test_noninterference", ()),
+    "test-replay-takeover": ("replay_takeover_tests", "cmd_test_replay_takeover", ()),
     "audit-visuals": ("visual_audit", "cmd_audit_visuals", ()),
 }
 

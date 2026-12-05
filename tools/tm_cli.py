@@ -9,6 +9,7 @@ and transforming P+ Training Mode artifacts:
   - pack:  .tmpack training pack creator, validator, and safe extractor
   - atk:   Attack Editor [ATKDIFF] Markdown & BrawlCrate checklist formatter
   - tms:   Persistent savestate (.tms TMSV v1) inspector & validator
+  - brep:  Brawl Online (.brep) replay inspector & .tmr v2 moment extractor
 """
 
 import argparse
@@ -3293,6 +3294,459 @@ def import_dtm(
     }
 
 
+# ---- Brawl Online .brep Replay Parser & .tmr v2 Moment Extractor ----
+
+BREP_MAGIC = b"\x89BRP\r\n\x1a\n"
+BREP_HEADER_SIZE = 32
+BREP_CHUNK_HEADER_SIZE = 20
+BREP_TRAILER_SIZE = 16
+BREP_TRAILER_MAGIC = b"BRPT"
+BREP_FLAG_DEFLATE = 1
+BREP_FLAG_CRITICAL = 2
+BREP_PAD_SIZE = 0x40
+BREP_MAX_CHUNK_RAW = 8 << 20
+BREP_KNOWN_CHUNKS = {b"INFO", b"SETP", b"FTSP", b"FRMS", b"FTRM", b"EVNT", b"ENDG"}
+
+
+def _brep_stick_norm(signed_val):
+    v = float(signed_val) / 80.0
+    if v > 1.0:
+        v = 1.0
+    elif v < -1.0:
+        v = -1.0
+    return _f32_zero_pos(v)
+
+
+def _convert_gf_pad_stream(pad_blobs):
+    """Convert big-endian 64-byte gfPadStatus records into P+ recording frames."""
+    frames = []
+    prev_l = prev_r = 0.0
+    prev_c_active = False
+    for pad in pad_blobs:
+        if len(pad) < BREP_PAD_SIZE:
+            raise CliError("gfPadStatus frame shorter than %d bytes" % BREP_PAD_SIZE)
+        raw_btns = struct.unpack_from(">I", pad, 0)[0]
+        sx, sy, cx, cy = struct.unpack_from("4b", pad, 0x30)
+        la, ra = pad[0x34], pad[0x35]
+
+        btns = 0
+        if raw_btns & 0x0100:  # A
+            btns |= 0x0001
+        if raw_btns & 0x0200:  # B
+            btns |= 0x0002
+        if raw_btns & 0x0C00:  # X or Y
+            btns |= 0x0004
+        if raw_btns & 0x0010:  # Z -> Attack | Guard
+            btns |= 0x0009
+        if raw_btns & 0x0008:  # D-Up
+            btns |= 0x0400
+        if raw_btns & 0x0004:  # D-Down
+            btns |= 0x1000
+        if raw_btns & 0x0001:  # D-Left
+            btns |= 0x2800
+        if raw_btns & 0x0002:  # D-Right
+            btns |= 0x4800
+        dig_l = bool(raw_btns & 0x0040)
+        dig_r = bool(raw_btns & 0x0020)
+
+        fx = _brep_stick_norm(sx)
+        fy = _brep_stick_norm(sy)
+        fcx = _brep_stick_norm(cx)
+        fcy = _brep_stick_norm(cy)
+        fl = _dtm_trigger_norm(la, dig_l)
+        fr = _dtm_trigger_norm(ra, dig_r)
+        if dig_l or dig_r or fl > 0.0 or fr > 0.0:
+            btns |= 0x0008
+
+        c_active = (abs(fcx) >= 0.35) or (abs(fcy) >= 0.35)
+        if c_active:
+            btns |= 0x0100
+            if not prev_c_active:
+                btns |= 0x0021
+        prev_c_active = c_active
+
+        press = _press_state(prev_l, prev_r, fl, fr)
+        frames.append((btns, fx, fy, fcx, fcy, fl, fr, press))
+        prev_l, prev_r = fl, fr
+    return frames
+
+
+def parse_brep(data, decode_frames=True, decode_fighters=True):
+    """Parse and validate a Brawl Online .brep replay container."""
+    if len(data) < BREP_HEADER_SIZE:
+        raise CliError(".brep file too short (%d B < %d B header)" % (len(data), BREP_HEADER_SIZE))
+    if data[:8] != BREP_MAGIC:
+        raise CliError("invalid .brep magic")
+    major, minor, hdr_size = struct.unpack_from("<HHI", data, 8)
+    if major != 1:
+        raise CliError("unsupported .brep major version %d (expected 1)" % major)
+    if hdr_size < BREP_HEADER_SIZE or hdr_size > len(data):
+        raise CliError("invalid .brep header size %d" % hdr_size)
+    game_uid = data[16:32].hex()
+
+    # Check optional 16-byte BRPT trailer at EOF.
+    end_off = len(data)
+    trailer_ok = False
+    trailer_endg_off = None
+    trailer_last_frame = None
+    if len(data) >= hdr_size + BREP_TRAILER_SIZE and data[-BREP_TRAILER_SIZE:-BREP_TRAILER_SIZE + 4] == BREP_TRAILER_MAGIC:
+        tr_bytes = data[-BREP_TRAILER_SIZE:]
+        _, endg_off, last_f, tr_crc = struct.unpack_from("<4sIII", tr_bytes, 0)
+        if (zlib.crc32(tr_bytes[:12]) & 0xFFFFFFFF) == tr_crc:
+            trailer_ok = True
+            trailer_endg_off = endg_off
+            trailer_last_frame = last_f
+            end_off = len(data) - BREP_TRAILER_SIZE
+
+    info_json = None
+    setup_json = None
+    ftsp_json = None
+    endg_json = None
+    events = []
+    first_frame = 0
+    ports_mask = 0
+    port_pads = {}  # port_idx (0..3) -> list[bytes(64)]
+    fighter_block = 0
+    fighter_ports = []
+    fighter_frames = {}  # port_idx (0..3) -> bytearray
+    fighter_count = 0
+    truncated = False
+    truncated_why = ""
+    chunk_count = 0
+    endg_at = None
+
+    off = hdr_size
+    while off + BREP_CHUNK_HEADER_SIZE <= end_off:
+        at = off
+        ctype, flags, stored_len, raw_len, crc_exp = struct.unpack_from("<4sIIII", data, off)
+        off += BREP_CHUNK_HEADER_SIZE
+        if off + stored_len > end_off:
+            truncated = True
+            truncated_why = "truncated chunk %r at %d" % (ctype, at)
+            break
+        stored = data[off:off + stored_len]
+        off += stored_len
+        chunk_count += 1
+        crc_got = zlib.crc32(stored) & 0xFFFFFFFF
+        if crc_got != crc_exp:
+            if flags & BREP_FLAG_CRITICAL or ctype in (b"INFO", b"SETP"):
+                raise CliError("CRC mismatch in %s chunk at offset %d" % (ctype.decode("ascii", "replace"), at))
+            truncated = True
+            truncated_why = "CRC mismatch in %s at %d" % (ctype.decode("ascii", "replace"), at)
+            break
+        if (flags & BREP_FLAG_CRITICAL) and ctype not in BREP_KNOWN_CHUNKS:
+            raise CliError("unknown critical .brep chunk %r" % ctype)
+        if raw_len > BREP_MAX_CHUNK_RAW:
+            raise CliError("chunk %r raw length %d exceeds safety cap" % (ctype, raw_len))
+
+        if flags & BREP_FLAG_DEFLATE:
+            try:
+                raw = zlib.decompress(stored)
+            except zlib.error as exc:
+                if ctype in (b"INFO", b"SETP"):
+                    raise CliError("failed to inflate %s chunk: %s" % (ctype.decode("ascii", "replace"), exc))
+                truncated = True
+                truncated_why = "inflate failed for %s at %d" % (ctype.decode("ascii", "replace"), at)
+                break
+            if len(raw) != raw_len:
+                raise CliError("inflated size mismatch for %s (%d != %d)" % (ctype.decode("ascii", "replace"), len(raw), raw_len))
+        else:
+            raw = stored
+
+        if ctype == b"INFO":
+            info_json = json.loads(raw.decode("utf-8"))
+        elif ctype == b"SETP":
+            setup_json = json.loads(raw.decode("utf-8"))
+        elif ctype == b"FTSP":
+            ftsp_json = json.loads(raw.decode("utf-8"))
+        elif ctype == b"ENDG":
+            endg_json = json.loads(raw.decode("utf-8"))
+            endg_at = at
+        elif ctype == b"EVNT":
+            ev_doc = json.loads(raw.decode("utf-8"))
+            if isinstance(ev_doc, dict) and isinstance(ev_doc.get("events"), list):
+                events.extend(ev_doc["events"])
+        elif ctype == b"FRMS" and decode_frames:
+            if len(raw) < 8:
+                truncated = True
+                truncated_why = "FRMS chunk too short at %d" % at
+                break
+            ff, cnt, pmask, zero = struct.unpack_from("<IHBB", raw, 0)
+            active_ports = [p for p in range(4) if (pmask >> p) & 1]
+            if cnt == 0 or not active_ports or zero != 0:
+                truncated = True
+                truncated_why = "bad FRMS header at %d" % at
+                break
+            if not port_pads:
+                first_frame = ff
+                ports_mask = pmask
+                for p in active_ports:
+                    port_pads[p] = []
+            elif pmask != ports_mask:
+                raise CliError("FRMS ports bitmask changed mid-replay")
+            pos = 8
+            need = len(active_ports) * cnt * BREP_PAD_SIZE + cnt * 4 + 2
+            if len(raw) < pos + need:
+                truncated = True
+                truncated_why = "FRMS payload truncated at %d" % at
+                break
+            for p in active_ports:
+                prev = bytearray(BREP_PAD_SIZE)
+                dst = port_pads[p]
+                for fi in range(cnt):
+                    chunk_pad = raw[pos:pos + BREP_PAD_SIZE]
+                    pos += BREP_PAD_SIZE
+                    if fi == 0:
+                        cur = bytearray(chunk_pad)
+                    else:
+                        cur = bytearray(a ^ b for a, b in zip(chunk_pad, prev))
+                    prev = cur
+                    dst.append(bytes(cur))
+        elif ctype == b"FTRM" and decode_fighters:
+            if len(raw) < 16:
+                continue
+            ff, cnt, pmask, z0, z1, z2, blk = struct.unpack_from("<IIBBBBI", raw, 0)
+            ap = [p for p in range(4) if (pmask >> p) & 1]
+            if cnt == 0 or not ap or z0 or z1 or z2 or blk == 0:
+                continue
+            if len(raw) != 16 + len(ap) * cnt * blk:
+                continue
+            if fighter_block == 0:
+                fighter_block = blk
+                fighter_ports = ap
+                for p in ap:
+                    fighter_frames[p] = bytearray()
+            if blk != fighter_block or ap != fighter_ports:
+                continue
+            pos = 16
+            for p in ap:
+                span = cnt * blk
+                dec = bytearray(span)
+                for k in range(span):
+                    dec[k] = raw[pos + k] ^ dec[k - blk] if k >= blk else raw[pos + k]
+                pos += span
+                fighter_frames[p].extend(dec)
+            fighter_count += cnt
+
+    if info_json is None:
+        raise CliError(".brep missing required INFO metadata chunk")
+
+    active_ports = sorted(port_pads.keys())
+    total_frames = len(port_pads[active_ports[0]]) if active_ports else 0
+
+    # Auto-detect stock losses and heavy hits (>= 12%) from FTRM if available.
+    moments = []
+    if ftsp_json and fighter_count > 0 and fighter_block > 0:
+        blks = {b["name"]: int(b["offset"]) for b in ftsp_json.get("blocks", []) if "name" in b and "offset" in b}
+        if "owner" in blks and "status" in blks:
+            ow_off = blks["owner"] + 0x24
+            st_off = blks["status"] + 0x34
+            prev_dead = {p: False for p in fighter_ports}
+            prev_dmg = {p: 0.0 for p in fighter_ports}
+            last_heavy = {p: -100 for p in fighter_ports}
+            for fi in range(fighter_count):
+                for p in fighter_ports:
+                    base = fi * fighter_block
+                    buf = fighter_frames[p]
+                    if base + max(ow_off + 4, st_off + 4) > len(buf):
+                        continue
+                    dmg = struct.unpack_from(">f", buf, base + ow_off)[0]
+                    status = struct.unpack_from(">i", buf, base + st_off)[0]
+                    if not math.isfinite(dmg) or dmg < 0.0 or dmg > 999.9:
+                        dmg = prev_dmg[p]
+                    is_dead = (status == 0xBD)  # kStatusDead
+                    if is_dead and not prev_dead[p]:
+                        moments.append({"frame": first_frame + fi, "kind": "stock", "port": p + 1})
+                    elif dmg >= prev_dmg[p] + 12.0 and (fi - last_heavy[p]) >= 20:
+                        moments.append({
+                            "frame": first_frame + fi,
+                            "kind": "heavy_hit",
+                            "port": p + 1,
+                            "delta": round(dmg - prev_dmg[p], 1),
+                        })
+                        last_heavy[p] = fi
+                    prev_dead[p] = is_dead
+                    prev_dmg[p] = dmg
+
+    stage_id = 0x02
+    if isinstance(setup_json, dict) and isinstance(setup_json.get("match_setup"), dict):
+        stage_id = int(setup_json["match_setup"].get("stage", 0x02))
+    elif isinstance(info_json, dict) and "stageId" in info_json:
+        stage_id = int(info_json["stageId"])
+
+    return {
+        "major": major,
+        "minor": minor,
+        "gameUid": game_uid,
+        "chunks": chunk_count,
+        "trailerValid": trailer_ok and (trailer_endg_off is None or endg_at == trailer_endg_off),
+        "trailerLastFrame": trailer_last_frame,
+        "truncated": truncated,
+        "truncatedWhy": truncated_why,
+        "firstFrame": first_frame,
+        "totalFrames": total_frames,
+        "durationSec": round(total_frames / 60.0, 2),
+        "activePorts": active_ports,
+        "stageId": stage_id,
+        "stageName": stage_name(stage_id),
+        "info": info_json,
+        "setup": setup_json,
+        "endg": endg_json,
+        "events": events,
+        "moments": moments,
+        "hasFighterMemory": fighter_count > 0,
+        "fighterFrames": fighter_count,
+        "fighterBlock": fighter_block,
+        "ftsp": ftsp_json,
+        "_portPads": port_pads,
+        "_fighterFrames": fighter_frames,
+        "_fighterPorts": fighter_ports,
+    }
+
+
+def _brep_placement_at(parsed, port, rel_frame, fallback_x, fallback_lr):
+    """Extract exact (x, y, z, lr, damage) from FTRM at rel_frame if present."""
+    default = {"x": fallback_x, "y": 0.0, "z": 0.0, "lr": fallback_lr, "damage": 0.0, "shield": 60.0, "haveShield": 1}
+    ftsp = parsed.get("ftsp")
+    ff = parsed.get("_fighterFrames", {})
+    blk = parsed.get("fighterBlock", 0)
+    if not ftsp or port not in ff or blk <= 0 or rel_frame < 0 or rel_frame >= parsed.get("fighterFrames", 0):
+        return default
+    blks = {b["name"]: int(b["offset"]) for b in ftsp.get("blocks", []) if "name" in b and "offset" in b}
+    if "posture" not in blks or "owner" not in blks:
+        return default
+    buf = ff[port]
+    base = rel_frame * blk
+    po = base + blks["posture"]
+    ow = base + blks["owner"]
+    if max(po + 0x44, ow + 0x28) > len(buf):
+        return default
+    x, y, z = struct.unpack_from(">3f", buf, po + 0x0C)
+    lr = struct.unpack_from(">f", buf, po + 0x40)[0]
+    dmg = struct.unpack_from(">f", buf, ow + 0x24)[0]
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        return default
+    if not math.isfinite(dmg) or dmg < 0.0 or dmg > 999.0:
+        dmg = 0.0
+    lr_norm = -1.0 if lr < 0.0 else 1.0
+    return {"x": x, "y": y, "z": z, "lr": lr_norm, "damage": dmg, "shield": 60.0, "haveShield": 1}
+
+
+def extract_brep_moment(
+    brep_bytes,
+    start_frame=0,
+    frames=300,
+    hmn_port=None,
+    cpu_port=None,
+    slot=1,
+    name=None,
+):
+    """Extract a [start_frame, start_frame+frames) moment from .brep into a .tmr v2 recording dict."""
+    parsed = parse_brep(brep_bytes, decode_frames=True, decode_fighters=True)
+    active = parsed["activePorts"]
+    if not active:
+        raise CliError(".brep contains no decoded FRMS controller frames")
+    if not (1 <= slot <= RECORDING_SLOT_COUNT):
+        raise CliError("--slot must be in 1..12, got %d" % slot)
+
+    if hmn_port is None:
+        hmn_port = active[0]
+    if cpu_port is None:
+        cpu_port = active[1] if len(active) > 1 else active[0]
+    if hmn_port not in parsed["_portPads"] and cpu_port not in parsed["_portPads"]:
+        raise CliError("selected ports (%d, %d) not in .brep active ports %s" % (hmn_port, cpu_port, active))
+
+    total = parsed["totalFrames"]
+    rel_start = start_frame - parsed["firstFrame"] if start_frame >= parsed["firstFrame"] else start_frame
+    if rel_start < 0 or rel_start >= total:
+        raise CliError("start frame %d out of bounds (available %d..%d)" % (start_frame, parsed["firstFrame"], parsed["firstFrame"] + total - 1))
+    count = min(int(frames), total - rel_start, RECORDING_MAX_FRAMES)
+    if count <= 0:
+        raise CliError("--frames must be >= 1")
+
+    players_info = {}
+    for pl in parsed["info"].get("players", []):
+        p0 = int(pl.get("port", 1)) - 1
+        players_info[p0] = pl
+
+    def char_for(port, fallback):
+        pl = players_info.get(port, {})
+        cid = pl.get("characterId")
+        if isinstance(cid, int) and 0 <= cid <= 0xFF:
+            return cid, int(pl.get("costume", 0)) & 0xFF
+        return fallback, 0
+
+    hmn_kind, hmn_costume = char_for(hmn_port, 0)
+    cpu_kind, cpu_costume = char_for(cpu_port, 7)
+
+    slots = []
+    for side_id, port_num in ((0, hmn_port), (1, cpu_port)):
+        if port_num not in parsed["_portPads"]:
+            continue
+        pad_slice = parsed["_portPads"][port_num][rel_start:rel_start + count]
+        converted = _convert_gf_pad_stream(pad_slice)
+        slots.append({
+            "side": side_id,
+            "sideName": "hmn" if side_id == 0 else "cpu",
+            "index": slot - 1,
+            "slot": slot,
+            "start": 0,
+            "end": len(converted),
+            "frameCount": len(converted),
+            "frames": converted,
+        })
+
+    placements = [
+        _brep_placement_at(parsed, hmn_port, rel_start, -20.0, 1.0),
+        _brep_placement_at(parsed, cpu_port, rel_start, 20.0, -1.0),
+    ]
+    rec_name = name if name else ("brep-%df" % (parsed["firstFrame"] + rel_start))
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return {
+        "brepMeta": {
+            "stageId": parsed["stageId"],
+            "stageName": parsed["stageName"],
+            "hmnPort": hmn_port + 1,
+            "cpuPort": cpu_port + 1,
+            "startFrame": parsed["firstFrame"] + rel_start,
+            "frames": count,
+            "usedFighterMemory": parsed["hasFighterMemory"],
+        },
+        "info": {
+            "name": rec_name[:31],
+            "hmnKind": hmn_kind,
+            "hmnColorFile": hmn_costume,
+            "hmnColor": hmn_costume,
+            "hmnIcon": hmn_kind,
+            "cpuKind": cpu_kind,
+            "cpuColorFile": cpu_costume,
+            "cpuColor": cpu_costume,
+            "cpuIcon": cpu_kind,
+            "stage": parsed["stageId"],
+            "altStage": 0,
+            "frames": count,
+            "hmnSlots": 0,
+            "cpuSlots": 0,
+            "year": now.year,
+            "month": now.month,
+            "day": now.day,
+            "hour": now.hour,
+            "minute": now.minute,
+            "second": now.second,
+            "hasSelect": 0,
+            "hmnSelect": [0, 0],
+            "cpuSelect": [0, 0],
+            "hazardOff": 0,
+            "hmnSlotsHi": 0,
+            "cpuSlotsHi": 0,
+            "reserved": 0,
+        },
+        "areas": default_recording_areas(),
+        "placements": placements,
+        "slots": slots,
+    }
+
+
 # =============================================================================
 # Subcommand 3: SD Card (Folder / File / FAT16-FAT32 sd.raw) Bests & Settings
 # =============================================================================
@@ -4777,6 +5231,74 @@ def _cmd_tms_validate(args):
     return 0 if res["valid"] else 1
 
 
+def _cmd_brep_inspect(args):
+    with open(args.file, "rb") as f:
+        res = parse_brep(f.read(), decode_frames=True, decode_fighters=True)
+    pub = {k: v for k, v in res.items() if not k.startswith("_")}
+    if args.json:
+        _print_json(pub)
+        return 0
+    info = res["info"]
+    build = info.get("build", {})
+    print("Brawl Online Replay: %s (v%d.%d, %d frames / %.2fs, trailer=%s)"
+          % (args.file, res["major"], res["minor"], res["totalFrames"], res["durationSec"],
+             "OK" if res["trailerValid"] else "incomplete"))
+    print("  Stage: %s (0x%02X) | Build: %s P+ %s | Mode: %s"
+          % (res["stageName"], res["stageId"], build.get("game", "?"), build.get("pplus", "?"),
+             info.get("mode", "?")))
+    for pl in info.get("players", []):
+        print("  P%s: %s (%s, c%s)"
+              % (pl.get("port", "?"), pl.get("displayName", "?"), pl.get("character", "?"), pl.get("costume", 0)))
+    if res["moments"]:
+        stocks = [m for m in res["moments"] if m["kind"] == "stock"]
+        heavies = [m for m in res["moments"] if m["kind"] == "heavy_hit"]
+        print("  Auto-detected moments: %d stock loss(es), %d heavy hit(s)" % (len(stocks), len(heavies)))
+        for m in res["moments"][:10]:
+            extra = " (+%.1f%%)" % m["delta"] if "delta" in m else ""
+            print("    f=%d  %s  P%d%s" % (m["frame"], m["kind"], m["port"], extra))
+    if res["truncated"]:
+        print("  WARN: truncated (%s)" % res["truncatedWhy"])
+    return 0
+
+
+def _cmd_brep_extract(args):
+    with open(args.file, "rb") as f:
+        rec = extract_brep_moment(
+            f.read(),
+            start_frame=args.start_frame,
+            frames=args.frames,
+            hmn_port=(args.hmn_port - 1) if args.hmn_port is not None else None,
+            cpu_port=(args.cpu_port - 1) if args.cpu_port is not None else None,
+            slot=args.slot,
+            name=args.name,
+        )
+    blob = encode_tmr_v2(rec)
+    val = validate_tmr(blob)
+    if not val["valid"]:
+        raise CliError("generated .tmr failed self-validation: %s" % "; ".join(val["errors"]))
+    with open(args.output, "wb") as out_f:
+        out_f.write(blob)
+    meta = rec["brepMeta"]
+    out_doc = {
+        "output": args.output,
+        "bytes": len(blob),
+        "stage": meta["stageName"],
+        "hmn": character_name(rec["info"]["hmnKind"]),
+        "cpu": character_name(rec["info"]["cpuKind"]),
+        "startFrame": meta["startFrame"],
+        "frames": meta["frames"],
+        "usedFighterMemory": meta["usedFighterMemory"],
+        "placements": rec["placements"],
+    }
+    if args.json:
+        _print_json(out_doc)
+    else:
+        print("Extracted %s -> %s (%d B .tmr v2, %s vs %s on %s, %d frames from f=%d, FTRM=%s)"
+              % (args.file, args.output, len(blob), out_doc["hmn"], out_doc["cpu"], out_doc["stage"],
+                 out_doc["frames"], out_doc["startFrame"], "yes" if out_doc["usedFighterMemory"] else "no"))
+    return 0
+
+
 # =============================================================================
 # Argument Parser
 # =============================================================================
@@ -4980,6 +5502,28 @@ def build_parser():
     p.add_argument("file", help="input .tms file")
     _add_json_flag(p)
     p.set_defaults(func=_cmd_tms_validate)
+
+    # ---- brep ----
+    p_brep = sub.add_parser("brep", help="Inspect Brawl Online .brep replays & extract .tmr v2 training moments")
+    _add_json_flag(p_brep)
+    s_brep = p_brep.add_subparsers(dest="subcommand", required=True)
+
+    p = s_brep.add_parser("inspect", help="inspect a Brawl Online .brep replay and auto-detect key moments")
+    p.add_argument("file", help="input .brep file")
+    _add_json_flag(p)
+    p.set_defaults(func=_cmd_brep_inspect)
+
+    p = s_brep.add_parser("extract", help="extract a .brep frame window + exact FTRM placements into a .tmr v2 file")
+    p.add_argument("file", help="input .brep file")
+    p.add_argument("output", help="output .tmr file")
+    p.add_argument("--start-frame", type=int, default=0, help="starting frame in replay (default: 0)")
+    p.add_argument("--frames", type=int, default=300, help="number of frames to extract (default: 300)")
+    p.add_argument("--hmn-port", type=int, default=None, help="1-based replay port mapped to HMN (default: first active)")
+    p.add_argument("--cpu-port", type=int, default=None, help="1-based replay port mapped to CPU (default: second active)")
+    p.add_argument("--slot", type=int, default=1, help="target recording slot 1..12 (default: 1)")
+    p.add_argument("--name", default=None, help="recording name metadata")
+    _add_json_flag(p)
+    p.set_defaults(func=_cmd_brep_extract)
 
     return root
 
