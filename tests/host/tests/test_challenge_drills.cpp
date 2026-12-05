@@ -1521,4 +1521,74 @@ TEST(combo_break_rush, break_the_targets_arc_header_and_streaming_lz77_cmpr_tex0
     CHECK_EQ(1, static_cast<int>(ts.failed));
     CHECK_EQ(0, static_cast<int>(ts.done));
 }
+
+TEST(combo_break_rush, default_mode_knockback_filter_2d_plane_and_live_pb_honesty)
+{
+    using namespace tm::extra;
+    // Default mode is Timed 60s; 60s and 30s map to distinct per-char PB slots.
+    CHECK_EQ(static_cast<int>(kRushTimed60), static_cast<int>(kRushDefaultMode));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets), rushBestSlotForMode(kRushTimed60));
+    CHECK_EQ(static_cast<int>(tm::drills::kBestSlotBreakTargets30), rushBestSlotForMode(kRushTimed30));
+    CHECK_EQ(-1, rushBestSlotForMode(kRushFree));
+    CHECK_EQ(-1, rushBestSlotForMode(kRushOff));
+
+    // Lossless /100 packing handles scores far above u16 (65,535) up to 6,553,500.
+    CHECK_EQ(0u, static_cast<u32>(tm::drills::packBreakTargetsBest(0u)));
+    CHECK_EQ(252u, static_cast<u32>(tm::drills::packBreakTargetsBest(25200u)));
+    CHECK_EQ(25200u, tm::drills::unpackBestDisplayValue(kRushBestSlot, 252u));
+    CHECK_EQ(1284u, static_cast<u32>(tm::drills::packBreakTargetsBest(128400u)));
+    CHECK_EQ(128400u, tm::drills::unpackBestDisplayValue(kRushBestSlot30, 1284u));
+    CHECK_EQ(65535u, static_cast<u32>(tm::drills::packBreakTargetsBest(9999900u)));
+    CHECK_EQ(6553500u, tm::drills::unpackBestDisplayValue(kRushBestSlot, 65535u));
+    // Non-BTT slots unpack 1:1.
+    CHECK_EQ(42u, tm::drills::unpackBestDisplayValue(tm::drills::kDrillLedgedash, 42u));
+
+    // Knockback filter accepts Lucas PK Freeze, Falco laser, Snake grenade, Fox shine;
+    // rejects 0-KB flinchless Fox laser, Attribute_Flinchless, windboxes, and catch boxes.
+    CHECK(rushAttackPartHasKnockback(12, 80, 0, 60, 0x04u, 0u));       // Lucas PK Freeze (Ice)
+    CHECK(rushAttackPartHasKnockback(3, 0, 20, 0, 0x00u, 0u));         // Falco laser (FKB)
+    CHECK(rushAttackPartHasKnockback(5, 0, 0, 80, 0x03u, 0u));         // Fox Shine (BKB)
+    CHECK(!rushAttackPartHasKnockback(3, 0, 0, 0, 0x00u, 0u));         // Fox laser (0 KB)
+    CHECK(!rushAttackPartHasKnockback(3, 50, 0, 30, 0x18u, 0u));       // Attribute_Flinchless
+    CHECK(!rushAttackPartHasKnockback(3, 50, 0, 30, 0x00u, 0x20u));    // m_noTransaction
+    CHECK(!rushAttackPartHasKnockback(0, 80, 0, 60, 0x00u, 0u));       // 0-damage windbox
+    CHECK(!rushAttackPartHasKnockback(10, 80, 0, 60, 0x00u, 0x200u));  // m_isCatch
+
+    // Pure 2D XY collision ignores Z-axis offset completely.
+    RushTarget tgt;
+    memset(&tgt, 0, sizeof(tgt));
+    tgt.x = 20.0f;
+    tgt.y = 15.0f;
+    tgt.radius = 4.8f;
+    tgt.active = 1;
+    const float p1[3] = {22.0f, 16.0f, 35.0f};
+    const float p2[3] = {18.0f, 14.0f, -25.0f};
+    CHECK(rushHitboxHitsTarget(p1, p2, 3.0f, tgt));
+
+    // Timed 60s updates bestScore & newBest LIVE as soon as score surpasses prior PB.
+    ComboBreakState st;
+    rushInit(st, kRushTimed60, 200u, 0x12345678u);
+    CHECK_EQ(200u, st.bestScore);
+    CHECK_EQ(200u, st.startBestScore);
+    CHECK_EQ(0u, static_cast<u32>(st.newBest));
+    st.targets[0] = tgt;
+    rushBreakTarget(st, 0); // +100 -> 100 <= 200
+    CHECK_EQ(100u, st.score);
+    CHECK_EQ(200u, st.bestScore);
+    CHECK_EQ(0u, static_cast<u32>(st.newBest));
+    st.targets[0] = tgt;
+    rushBreakTarget(st, 0); // +200 -> 300 > 200 => live PB update!
+    CHECK_EQ(300u, st.score);
+    CHECK_EQ(300u, st.bestScore);
+    CHECK_EQ(1u, static_cast<u32>(st.newBest));
+
+    // Infinite (kRushFree) never displays or updates a frozen Timed PB.
+    rushInit(st, kRushFree, 9900u, 0x12345678u);
+    CHECK_EQ(0u, st.bestScore);
+    st.targets[0] = tgt;
+    rushBreakTarget(st, 0);
+    CHECK_EQ(100u, st.score);
+    CHECK_EQ(0u, st.bestScore);
+    CHECK_EQ(0u, static_cast<u32>(st.newBest));
+}
 } // namespace cbr_unit

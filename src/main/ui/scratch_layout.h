@@ -28,7 +28,7 @@ namespace ui {
         kBttDispPresetScratchOffset = 90,     // [90]      Curated Display Preset
         kPsMoveScratchOffset = 91,            // [91]      Powershield CPU Movement
         kScenarioExtScratchOffsetBase = 92,   // [92..102] ScenarioExtMenuState (11 B)
-        // [103] spare
+        kBttTimeUpActionScratchOffset = 103,  // [103]     BTT On Time Up (0=Results & Retry, 1=Mode Select)
         kOlimarScratchOffset = 104,           // [104..119] OlimarMenuState (16 B)
         kScratchBytes = 128
     };

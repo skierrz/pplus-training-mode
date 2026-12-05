@@ -37,9 +37,11 @@ namespace ui {
         kNoCountdown = 0x40, // without it, 300 frames or less shows the countdown (0x800DDD34-64)
         kGroup = 0x8,        // the HUD's scene group; the timer prefers +0xC's (0x800DDD78-AC)
         kTimerGroup = 0xC,
-        kMtitleObj = 0x40,   // MuObject* InfMtitle_TopN (0x800DE698)
-        kReadyObj = 0x44,    // MuObject* InfReady_TopN (0x800DE64C)
-        kGoObj = 0x48,       // MuObject* InfGo_TopN (0x800DE8E4)
+        kCountdownObj = 0x34, // MuObject* InfCountdown_TopN (slot 9, 301f)
+        kMtitleObj = 0x40,    // MuObject* InfMtitle_TopN (0x800DE698)
+        kReadyObj = 0x44,     // MuObject* InfReady_TopN (0x800DE64C)
+        kGoObj = 0x48,        // MuObject* InfGo_TopN (0x800DE8E4)
+        kTimeupObj = 0x4C,    // MuObject* InfTimeup_TopN (slot 15, 61f, state 4)
         kKumiteSlot75 = 0x13C, // MuObject* InfKumite0000_TopN (316(centre), 0x800DD85C)
         kMuObjScnMdl = 0x10, // ScnMdl* inside MuObject (0x800DE66C)
         kTimerMdl = 0x154,   // made for every match (0x800DD738-54)
@@ -52,6 +54,7 @@ namespace ui {
         kScnMdlConstruct = addrs::dol::kScnMdlConstruct,   // (allocator, 0, 4, resMdl)
         kTimerSetup = addrs::dol::kTimerSetup,             // (centre); allocates nothing
         kSetTime = addrs::dol::kSetTime,                   // (centre, frames)
+        kSetState = addrs::dol::kIfCenterSetState,         // (centre, state)
         kSetKumite = addrs::dol::kSetKumite                // (centre, count)
     };
 
@@ -64,6 +67,9 @@ namespace ui {
     // Asked for since the last render call.
     static bool s_wantTimer = false;
     static s32 s_frames = 0;
+    static bool s_wantCountdown = false;
+    static s32 s_countdownFrames = 0;
+    static bool s_countdownShown = false;
     static bool s_wantCounter = false;
     static s32 s_counterCount = 0;
     static s32 s_lastCounterCount = -1;
@@ -166,7 +172,7 @@ namespace ui {
         removeModelPtr(centre, groupAt, mdl);
     }
 
-    static bool removeMuObject(u8* centre, u32 objAt)
+    static bool removeMuObjectFromGroup(u8* centre, u32 groupAt, u32 objAt)
     {
         void* muObj = reinterpret_cast<void*>(game::wordAt(centre, objAt));
         if (!game::isRam(muObj))
@@ -174,7 +180,19 @@ namespace ui {
             return false;
         }
         void* mdl = reinterpret_cast<void*>(game::wordAt(muObj, kMuObjScnMdl));
-        return removeModelPtr(centre, kGroup, mdl);
+        return removeModelPtr(centre, groupAt, mdl);
+    }
+
+    static bool removeMuObject(u8* centre, u32 objAt)
+    {
+        return removeMuObjectFromGroup(centre, kGroup, objAt);
+    }
+
+    static void detachCountdownModel(u8* centre)
+    {
+        removeMuObjectFromGroup(centre, kTimerGroup, kCountdownObj);
+        removeMuObjectFromGroup(centre, kGroup, kCountdownObj);
+        s_countdownShown = false;
     }
 
     static bool shouldSuppressReadyGo()
@@ -228,6 +246,10 @@ namespace ui {
         bool on = (centre[kFlags] & kTimerOn) != 0;
         if (s_wantTimer)
         {
+            if (s_countdownShown)
+            {
+                detachCountdownModel(centre);
+            }
             if (!on)
             {
                 centre[kFlags] |= kTimerOn | kNoCountdown;
@@ -237,13 +259,32 @@ namespace ui {
             centre[kFlags] |= kNoCountdown;
             reinterpret_cast<CentreValueFn>(kSetTime)(centre, s_frames < 0 ? 0 : s_frames);
         }
-        else if (on)
+        else if (s_wantCountdown && s_countdownFrames > 0 && s_countdownFrames <= 300)
+        {
+            void* cdObj = reinterpret_cast<void*>(game::wordAt(centre, kCountdownObj));
+            void* cdMdl = game::isRam(cdObj) ? reinterpret_cast<void*>(game::wordAt(cdObj, kMuObjScnMdl)) : NULL;
+            if (game::isRam(cdMdl))
+            {
+                if (!on)
+                {
+                    centre[kFlags] |= kTimerOn;
+                }
+                centre[kFlags] &= static_cast<u8>(~kNoCountdown);
+                reinterpret_cast<CentreValueFn>(kSetTime)(centre, s_countdownFrames);
+                s_countdownShown = true;
+            }
+        }
+        else if (on || s_countdownShown)
         {
             centre[kFlags] = static_cast<u8>((centre[kFlags] & ~(kTimerOn | kNoCountdown))
                                              | (s_firstFlags & kNoCountdown));
             // as set time does when it shows the countdown instead
             removeFrom(centre, game::wordAt(centre, kTimerGroup) != 0 ? kTimerGroup : kGroup, kTimerMdl);
-            TM_LOG("match hud: timer hidden\n");
+            detachCountdownModel(centre);
+            if (on)
+            {
+                TM_LOG("match hud: timer hidden\n");
+            }
         }
     }
 
@@ -359,6 +400,66 @@ namespace ui {
         s_frames = frames;
     }
 
+    void showMatchCountdown(s32 framesLeft)
+    {
+        if (framesLeft > 0 && framesLeft <= 300)
+        {
+            s_wantCountdown = true;
+            s_countdownFrames = framesLeft;
+        }
+    }
+
+    bool triggerTimeUpBanner()
+    {
+#ifdef __MWERKS__
+        u8* centre = trainingCentre();
+        if (centre == NULL)
+        {
+            return false;
+        }
+        detachCountdownModel(centre);
+        void* tuObj = reinterpret_cast<void*>(game::wordAt(centre, kTimeupObj));
+        void* tuMdl = game::isRam(tuObj) ? reinterpret_cast<void*>(game::wordAt(tuObj, kMuObjScnMdl)) : NULL;
+        if (!game::isRam(tuMdl))
+        {
+            return false;
+        }
+        reinterpret_cast<CentreValueFn>(kSetState)(centre, 4);
+        TM_LOG("match hud: triggered native TIME! banner (centre %08x)\n", centre);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    bool timeUpBannerActive()
+    {
+#ifdef __MWERKS__
+        u8* centre = trainingCentre();
+        return centre != NULL && game::wordAt(centre, kState) == 4u;
+#else
+        return false;
+#endif
+    }
+
+    void clearTimeUpBanner()
+    {
+#ifdef __MWERKS__
+        u8* centre = trainingCentre();
+        if (centre == NULL)
+        {
+            return;
+        }
+        detachCountdownModel(centre);
+        removeMuObject(centre, kTimeupObj);
+        u32* statePtr = reinterpret_cast<u32*>(centre + kState);
+        if (*statePtr == 4u)
+        {
+            *statePtr = 0u;
+        }
+#endif
+    }
+
     void showComboCounter(s32 count)
     {
         s_wantCounter = true;
@@ -442,6 +543,7 @@ namespace ui {
             s_hiddenMask = 0;
         }
         s_wantTimer = false;
+        s_wantCountdown = false;
         s_wantCounter = false;
         s_wantHideMask = 0;
     }

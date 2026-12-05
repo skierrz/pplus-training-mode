@@ -18,6 +18,7 @@ namespace extra {
     bool curatedIsolationEnterRuntime(u32 allowFlags);
     void curatedIsolationUpdateAllowRuntime(u32 allowFlags);
     void curatedIsolationExitRuntime();
+    void curatedIsolationDiscardRuntime();
     bool curatedIsolationIsActive();
 
     // Hooked into ExtraHooks::scenarioSavedView so SD saves project back to

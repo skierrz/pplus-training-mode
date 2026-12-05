@@ -5,6 +5,7 @@
 #include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
+#include <so/damage/so_damage_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/ground/so_ground_shape_impl.h>
 #include <so/kinetic/so_kinetic_module_impl.h>
@@ -530,6 +531,7 @@ namespace extra {
             m->m_kineticModule->clearSpeedAll();
         }
         cpu::clearKnockback(f);
+        cpu::setShieldHealth(f, static_cast<float>(cpu::kShieldFull));
         if (game::isRam(m->m_controllerModule))
         {
             m->m_controllerModule->resetButton();
@@ -689,6 +691,14 @@ namespace extra {
         if (damage >= 0.0f)
         {
             game::setDamage(ref, damage);
+            if (ref.partner != NULL && ref.partner != ref.fighter)
+            {
+                const soModuleEnumeration* pm = game::fighterModules(ref.partner);
+                if (pm != NULL && game::isRam(pm->m_damageModule))
+                {
+                    pm->m_damageModule->initDamage(damage);
+                }
+            }
         }
     }
 
@@ -838,6 +848,7 @@ namespace extra {
     void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot)
     {
         placeStanding(ref, x, y, false, i2f(main::settings().cpu.percent), lr);
+        clearWarpIntang(ref);
         setFighterCorrect(ref, soGroundShapeImpl::Correct_Ground_Cliff_Stop);
         if (resetSlot && ref.playerNo >= 0 && ref.playerNo < game::kMaxFighters)
         {

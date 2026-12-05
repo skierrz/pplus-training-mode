@@ -1121,7 +1121,7 @@ namespace list {
         drawSlidingList(kListGeom, dyn, drawLeftColLabels, &ctx);
     }
 
-    static void formatBest(char* out, u32 cap, u16 val)
+    static void formatBest(char* out, u32 cap, u32 val)
     {
         if (val == 0)
         {
@@ -1270,7 +1270,7 @@ namespace list {
         }
         else if (bestSlot >= 0)
         {
-            u16 best = drills::getOverallBest(&session(), bestSlot);
+            u32 best = drills::unpackBestDisplayValue(bestSlot, drills::getOverallBest(&session(), bestSlot));
             char bestText[16];
             formatBest(bestText, sizeof(bestText), best);
             float divY = 330.0f;
@@ -1503,7 +1503,7 @@ namespace list {
 
         const char* pillLabel = NULL;
         bool pillHasVal = false;
-        u16 pillVal = 0;
+        u32 pillVal = 0;
         if (select::customPill(pillLabel, pillHasVal, pillVal) && pillLabel != NULL && pillLabel[0] != '\0')
         {
             // Pixel-matched metallic silver capsule at Brawl's MenSelchrRec_TopN
@@ -1532,7 +1532,7 @@ namespace list {
             drawFitText(cx(pL43 + 10.0f), pty, pillLabel, kSilverInk, pScale, w(84.0f));
             if (pillHasVal)
             {
-                char vbuf[8];
+                char vbuf[12];
                 snprintf(vbuf, sizeof(vbuf), "%u", static_cast<unsigned>(pillVal));
                 float vw = gfx::textWidth(vbuf, pScale);
                 float valMaxW = w(34.0f);

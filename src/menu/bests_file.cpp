@@ -31,7 +31,7 @@ namespace bests {
     enum {
         kMagic = 0x544D4246, // "TMBF"
         kFormat = 2,
-        kRevision = 2,
+        kRevision = 3, // rev 3: BTT slots (17, 25) stored in units of 100 (up to 6,553,500)
         kHeadV1Bytes = sizeof(FileHeader) + sizeof(HeadV1),
         kHeadV2Bytes = sizeof(FileHeader) + sizeof(HeadV2),
         kV2PayloadBytes = drills::kBestSlots * sizeof(u16) + drills::kPerCharBestPayloadBytes,
@@ -49,6 +49,16 @@ namespace bests {
     static Session* s_session = NULL;
     static u32 s_pendingSum = 0;
     static u32 s_pendingPerCharSum = 0;
+
+    static u16 migrateLegacyBttBest(u16 raw)
+    {
+        if (raw == 0u)
+        {
+            return 0u;
+        }
+        u32 scaled = (static_cast<u32>(raw) + 50u) / 100u;
+        return static_cast<u16>(scaled == 0u ? 1u : scaled);
+    }
 
     static u32 sumOf(const u16* best)
     {
@@ -131,6 +141,7 @@ namespace bests {
         u16 card[drills::kBestSlots];
         memset(card, 0, sizeof(card));
         u32 cardPerCharSum = drills::perCharChecksum(NULL);
+        bool legacyBttUnits = false;
 
         if (res.best >= 0 && res.results[res.best] == storage::kOk && newestBuf != NULL)
         {
@@ -140,12 +151,14 @@ namespace bests {
                 const u16* best = reinterpret_cast<const u16*>(newestBuf + kHeadV1Bytes);
                 u32 n = head->slotCount < drills::kBestSlots ? head->slotCount : drills::kBestSlots;
                 memcpy(card, best, n * sizeof(u16));
+                legacyBttUnits = (head->revision < 3u);
             }
             else
             {
                 const HeadV2* head = reinterpret_cast<const HeadV2*>(newestBuf + sizeof(FileHeader));
                 u32 fileSlots = head->slotCount;
                 u32 fileFighters = head->fighterCount;
+                legacyBttUnits = (head->revision < 3u);
                 const u16* best = reinterpret_cast<const u16*>(newestBuf + kHeadV2Bytes);
                 const u16* perChar = best + fileSlots;
                 u32 n = fileSlots < drills::kBestSlots ? fileSlots : drills::kBestSlots;
@@ -160,9 +173,12 @@ namespace bests {
                     {
                         u16 v = (sl < fileSlots && f < fileFighters) ? perChar[sl * fileFighters + f] : 0u;
                         hash = storage::checksum(&v, sizeof(u16), hash);
+                        u16 mv = (legacyBttUnits && sl == static_cast<u32>(drills::kBestSlotBreakTargets))
+                                     ? migrateLegacyBttBest(v)
+                                     : v;
                         if (t != NULL && sl > 0u)
                         {
-                            t->val[sl][f] = drills::betterBest(static_cast<int>(sl), t->val[sl][f], v);
+                            t->val[sl][f] = drills::betterBest(static_cast<int>(sl), t->val[sl][f], mv);
                         }
                     }
                 }
@@ -174,6 +190,10 @@ namespace bests {
 
         s.cardSum = sumOf(card);
         s.perCharCardSum = cardPerCharSum;
+        if (legacyBttUnits)
+        {
+            card[drills::kBestSlotBreakTargets] = migrateLegacyBttBest(card[drills::kBestSlotBreakTargets]);
+        }
         int kept = 0;
         for (int id = 1; id < drills::kBestSlots; id++)
         {

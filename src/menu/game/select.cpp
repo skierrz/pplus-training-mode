@@ -338,12 +338,12 @@ namespace select {
     static u8 s_pillDrill = 0xFF;
     static u8 s_pillScen = 0xFF;
     static int s_pillIcon = -2;
-    static u16 s_pillVal = 0xFFFF;
+    static u32 s_pillVal = 0xFFFFFFFFu;
     static bool s_pillDirty = true;
     static bool s_customPillActive = false;
     static const char* s_customPillLabel = "";
     static bool s_customPillHasVal = false;
-    static u16 s_customPillVal = 0;
+    static u32 s_customPillVal = 0;
 
     static u32 codeAt(u32 at);
     static u8* areaAt(u8* task, int i);
@@ -385,7 +385,8 @@ namespace select {
         u8* area0 = areaAt(task, 0);
         int icon = area0 != NULL ? static_cast<int>(game::wordAt(area0, kAreaHoverIcon)) : -1;
         int gmKind = drills::cssIconToGmKind(icon);
-        u16 val = (mode.visible && gmKind >= 0) ? drills::getPerCharBest(&sess, mode.slot, gmKind) : 0u;
+        u16 rawVal = (mode.visible && gmKind >= 0) ? drills::getPerCharBest(&sess, mode.slot, gmKind) : 0u;
+        u32 val = (mode.visible && gmKind >= 0) ? drills::unpackBestDisplayValue(mode.slot, rawVal) : 0u;
         bool wantNative = mode.visible && mode.slot == drills::kBestSlotMaxCombo;
         bool wantCustom = mode.visible && mode.slot != drills::kBestSlotMaxCombo;
         if (!force && !s_pillDirty && s_pillDrill == sess.drill && s_pillScen == sess.pendingScenario
@@ -957,7 +958,7 @@ namespace select {
         s_pillDirty = true;
     }
 
-    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal)
+    bool customPill(const char*& outLabel, bool& outHasVal, u32& outVal)
     {
         if (!s_customPillActive)
         {

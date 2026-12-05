@@ -235,7 +235,7 @@ namespace select {
     void refreshPill()
     {
     }
-    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal)
+    bool customPill(const char*& outLabel, bool& outHasVal, u32& outVal)
     {
         outLabel = "";
         outHasVal = false;

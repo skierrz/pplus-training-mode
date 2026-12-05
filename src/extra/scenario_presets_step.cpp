@@ -508,7 +508,7 @@ namespace extra {
         memcpy(&act.spawns, &sp, sizeof(sp));
         act.warpHmn = warpHmn;
         act.warpCpu = warpCpu;
-        act.resetComboTrainer = true;
+        act.resetComboTrainer = warpCpu || cfg.preset != kScenarioEdgeguard;
         if (warpHmn)
         {
             act.setNoclip[0] = true;
@@ -1585,7 +1585,7 @@ namespace extra {
                         (st.techWasPassive && in.cpuTechDist > 0 && static_cast<int>(st.techFrames) >= in.cpuTechDist)
                             ? static_cast<s16>(static_cast<int>(st.techFrames) - in.cpuTechDist)
                             : static_cast<s16>(-1);
-                    st.techStreak++;
+                    if (st.techStreak < 65535u) st.techStreak++;
                     if (st.techStreak > st.techBest) st.techBest = st.techStreak;
                 }
                 resetTechCounters(st, false);

@@ -15,10 +15,13 @@
 #include <st/st_trigger.h>
 #include <st/stage.h>
 
+#include "extra/combo_break_rush.h"
 #include "extra/net_alloc.h"
+#include "extra/stage_geom.h"
 #include "extra/stage_options_logic.h"
 #include "main/extra.h"
 #include "main/settings.h"
+#include "main/ui/pages/scenarios.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
@@ -803,12 +806,12 @@ namespace extra {
             }
         }
 
-        static void applyAll(LiveStage& live, bool force)
+        static bool applyAll(LiveStage& live, bool force)
         {
             ensureDetected(live);
             if (!live.initialized || live.preset == kPresetNone)
             {
-                return;
+                return false;
             }
 
             main::StageOptionsSettings& so = main::settings().stageOptions;
@@ -816,6 +819,9 @@ namespace extra {
             live.forceReapply = false;
 
             u8 platMode = static_cast<u8>(clampPlatformMode(live.preset, so.platformMode));
+            u8 prevPlatMode = live.appliedPlatformMode;
+            u8 prevFod0 = live.appliedFod[0];
+            u8 prevFod1 = live.appliedFod[1];
 
             bool wantHazardOff = live.initialHazardOff;
             bool hazardChanged = false;
@@ -857,6 +863,8 @@ namespace extra {
 
             live.appliedHazardOff = wantHazardOff;
             live.appliedPlatformMode = platMode;
+            return hazardChanged || (platMode != prevPlatMode)
+                   || (live.preset == kPresetFod && (live.appliedFod[0] != prevFod0 || live.appliedFod[1] != prevFod1));
         }
     }
 
@@ -894,7 +902,21 @@ namespace extra {
                 // the savestate's frozen frame.
                 live.forceReapply = true;
             }
-            applyAll(live, call != main::kStageTick);
+            bool layoutChanged = applyAll(live, call != main::kStageTick);
+            if (call == main::kStageChanged && layoutChanged)
+            {
+                stageGeomReset();
+                if (comboBreakRushActive())
+                {
+                    comboBreakRushOnStageLayoutChanged();
+                }
+                u8 preset = ui::pages::scenarioMenuState()->preset;
+                if (preset == ui::pages::kPresetShieldDrop || preset == ui::pages::kPresetSlideOff
+                    || preset == ui::pages::kPresetTechchase)
+                {
+                    main::extraScenarioCall(main::kScenarioResetNow);
+                }
+            }
             return live.preset != kPresetNone;
         }
         ensureDetected(live);

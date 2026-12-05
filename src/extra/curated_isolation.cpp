@@ -86,6 +86,11 @@ namespace extra {
         }
     }
 
+    void curatedIsolationDiscardRuntime()
+    {
+        freeIsoState();
+    }
+
     bool curatedIsolationIsActive()
     {
         return s_iso != NULL && s_iso->active != 0u;

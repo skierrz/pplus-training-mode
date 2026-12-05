@@ -23,6 +23,7 @@
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
+#include "extra/stage_geom.h"
 #include "extra/ui_assets.h"
 #include "main/extra.h"
 #include "main/game/fighters.h"
@@ -1199,6 +1200,54 @@ namespace extra {
                    || gmKind == 0x33u;
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        void warpDrillHumanClean(u8 activeDrill)
+        {
+            if (activeDrill == drills::kDrillLedgedash)
+            {
+                return;
+            }
+            StageGeometry geom;
+            float sx = 0.0f;
+            float sy = 0.0f;
+            if (liveGeometry(geom, false, false) && geom.floor.valid)
+            {
+                sx = 0.5f * (geom.floor.leftX + geom.floor.rightX);
+                sy = geom.floor.centerY;
+            }
+            float hitY = sy;
+            if (rayCheckGround(sx, sy + 12.0f, 40.0f, hitY, false))
+            {
+                sy = hitY;
+            }
+            game::FighterRef refs[game::kMaxFighters];
+            int n = game::listFighters(refs, game::kMaxFighters);
+            game::FighterRef hmnRef, cpuRef;
+            bool haveHmn = false, haveCpu = false;
+            if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
+            {
+                warpGroundClean(hmnRef, sx, sy, false, i2f(main::settings().general.playerPercent), 1.0f, true);
+            }
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        void resetDrillRunRuntime(Runtime& s_rt, bool warpHuman)
+        {
+            coreDrillEnginesRepReset();
+            hoverPsResetTransient();
+            drillPracticeReset();
+            if (warpHuman)
+            {
+                warpDrillHumanClean(s_rt.st.activeDrill);
+            }
+            resetMotionState(s_rt, false);
+            s_rt.synced = 0;
+        }
+
         void drillCuratedRestart()
         {
             if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
@@ -1207,9 +1256,7 @@ namespace extra {
             }
             Runtime& s_rt = *s_rtPtr;
             drillHudRetry(s_rt.st);
-            drillPracticeReset();
-            resetMotionState(s_rt, false);
-            s_rt.synced = 0;
+            resetDrillRunRuntime(s_rt, true);
             syncDebug();
         }
 
@@ -1604,16 +1651,12 @@ namespace extra {
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
                         drillHudCycleMode(st);
-                        if (st.activeDrill == drills::kDrillWavedash)
-                        {
-                            drillPracticeReset();
-                        }
+                        resetDrillRunRuntime(s_rt, true);
                         if (st.activeDrill >= 1u && st.activeDrill <= 5u)
                         {
                             ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
                             syncDrillCuratedMenu(st.activeDrill, st.mode);
                         }
-                        s_rt.synced = 0;
                         s_rt.releaseMask[i] |= game::kPadDUp;
                         ui::menuSound(game::kSoundMove);
                         syncDebug();
@@ -1637,9 +1680,7 @@ namespace extra {
                     {
                         memcpy(&s_rt.modalSnap, &st, sizeof(st));
                         drillHudRetry(st);
-                        drillPracticeReset();
-                        resetMotionState(s_rt, false);
-                        s_rt.synced = 0;
+                        resetDrillRunRuntime(s_rt, true);
                     }
                     else
                     {
@@ -1781,8 +1822,7 @@ namespace extra {
             drillHudInitMode(s_rt.st, s_rt.st.activeDrill, s_rt.st.sessionBest, clean);
             syncDrillCuratedMenu(s_rt.st.activeDrill, clean);
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-            resetMotionState(s_rt, true);
-            s_rt.synced = 0;
+            resetDrillRunRuntime(s_rt, true);
             syncDebug();
         }
     }
@@ -1796,7 +1836,8 @@ namespace extra {
             return;
         }
         Runtime& s_rt = *s_rtPtr;
-        bool wasLive = isValidSkillDrill(s_rt.st.activeDrill) && s_rt.st.modalOpen == 0;
+        bool wasDrillActive = isValidSkillDrill(s_rt.st.activeDrill);
+        bool wasLive = wasDrillActive && s_rt.st.modalOpen == 0;
         DrillHudState prev = s_rt.st;
         unpauseIfNeeded(s_rt);
         resetMotionState(s_rt, true);
@@ -1810,7 +1851,7 @@ namespace extra {
         ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         pm->activeDrill = static_cast<u8>(drills::kDrillNone);
         pm->mode = static_cast<u8>(kDrillModeFree);
-        if (!bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
+        if (wasDrillActive)
         {
             syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
             curatedGuardSet(false, false, false);
@@ -1843,8 +1884,7 @@ namespace extra {
         u8 mode = s_rt.st.mode;
         u16 newBest = drills::getPerCharBest(s_rt.sess, d, drills::liveHumanGmKind());
         drillHudInitMode(s_rt.st, d, newBest, mode);
-        s_rt.synced = 0;
-        resetMotionState(s_rt, false);
+        resetDrillRunRuntime(s_rt, false);
         syncDebug();
     }
 }

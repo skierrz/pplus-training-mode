@@ -181,6 +181,11 @@ namespace extra {
         return reinterpret_cast<ShapeOfFn>(kShapeOfAddr + meleeDelta())(coll, id, group);
     }
 
+    bool collShapeIsCapsule(const void* shape)
+    {
+        return game::isRam(shape) && game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + meleeDelta();
+    }
+
     void collIdentityMatrix34(float m[3][4])
     {
         memset(m, 0, sizeof(float) * 12);
@@ -321,11 +326,19 @@ namespace extra {
                 {
                     ownerTaskId = static_cast<BaseItem*>(obj)->m_createOwnerTaskId;
                 }
-                if (fallbackIndirectOwner && ownerTaskId <= 0 && game::isRam(m->m_collisionAttackModule))
-                {
-                    ownerTaskId = m->m_collisionAttackModule->getIndirectTaskId();
-                }
                 int slot = collOwnerSlotByTaskId(slots, slotCount, ownerTaskId);
+                if (slot < 0 && expectedKind == StageObject_Item)
+                {
+                    slot = collOwnerSlotByTaskId(slots, slotCount, static_cast<BaseItem*>(obj)->getTeamOwnerTaskId());
+                }
+                if (slot < 0 && game::isRam(m->m_teamModule))
+                {
+                    slot = collOwnerSlotByTaskId(slots, slotCount, m->m_teamModule->getTeamOwnerId());
+                }
+                if (slot < 0 && fallbackIndirectOwner && game::isRam(m->m_collisionAttackModule))
+                {
+                    slot = collOwnerSlotByTaskId(slots, slotCount, m->m_collisionAttackModule->getIndirectTaskId());
+                }
                 visitor(m, slot, user);
             }
             task = reinterpret_cast<const void*>(game::wordAt(task, kTaskNext));

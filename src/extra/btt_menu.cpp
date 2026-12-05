@@ -26,7 +26,8 @@ namespace extra {
             kCurMaxScene = 4,
             kCurMaxPref = 12,
             kCurMaxSub = 10,
-            kBttModeScratchInfinite = 2, // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
+            kBttModeScratchTimed60 = 1,  // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
+            kBttModeScratchInfinite = 2,
             kSynthPage = 0xFEu
         };
 
@@ -80,7 +81,8 @@ namespace extra {
             kSynthCcMove = 19,
             kSynthCcPercent = 20,
             kSynthGrabDiGoal = 21,
-            kSynthGrabMixup = 22
+            kSynthGrabMixup = 22,
+            kSynthBttTimeUp = 23
         };
 
         struct RowRef {
@@ -492,7 +494,21 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 42},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
-            {ui::pages::P_GENERAL, 0}          // Frame Advance
+            {ui::pages::P_GENERAL, 0},         // Frame Advance
+
+            // [225..236] BTT Main (12 rows; stagePlatSlot = 6, speedGateMask = bits 10,11)
+            {kSynthPage, kSynthBttMode},
+            {kSynthPage, kSynthBttCam},
+            {kSynthPage, kSynthBttTimeUp},
+            {kSynthPage, kSynthRestart},
+            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
+            {ui::pages::P_STAGE_CAST, 2},  // Hazards
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 6)
+            {ui::pages::P_STAGE_CAST, 4},  // Left Platform
+            {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
+            {ui::pages::P_GENERAL, 5},     // Game Speed
+            {ui::pages::P_GENERAL, 0}      // Frame Advance
         };
 
         // Shared Visuals templates (all 8-10 default visible rows -> 0 default scroll).
@@ -593,9 +609,9 @@ namespace extra {
              kHideLoSolo, kHideHiSolo,
              kCmSoloDefault | kCmDirectGlobalOsd | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownAlways | kCmKeepDpadUp,
-             (1u << 9) | (1u << 10), 0, 0,
-             kCurModeBtt, kCurVisSolo, 11, 0,
-             1, 2, 0, 3, 4, 0, 4, 8, 5, 5, {0, 0}},
+             (1u << 10) | (1u << 11), 225, 0,
+             kCurModeBtt, kCurVisSolo, 12, 0,
+             1, 2, 0, 3, 4, 0, 4, 8, 6, 5, {0, 0}},
 
             // 2: Ledgedash
             {kBttAllowedOsdMask, kBttAllowedOsdMask, kDrillAllowBase, kCuratedAllowGameSpeed,
@@ -1063,21 +1079,23 @@ namespace extra {
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("Current")
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
             TM_L("Instant") TM_L("Pummel") TM_L("Hold") TM_L("Random")
+            TM_L("Results & Retry") TM_L("Mode Select")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 56, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 58, tm_synth_choice_blob_count);
 
         ui::Option buildSynthOption(u8 synthId, const CuratedModeDesc& d)
         {
             static const char kSynthNames[] =
                 "Mode\0Camera\0CPU Movement\0Display Preset\0Leniency\0Preset\0Lucas Setup\0"
-                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Scene Visibility\0Load Preset CPU";
+                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Scene Visibility\0Load Preset CPU\0On Time Up";
             struct ChoiceDesc {
                 u8 synthId, flags, off, count, def, nameIdx, cbIdx, enIdx, lblIdx;
             };
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
-            static const ChoiceDesc kChoices[16] = {
-                {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchInfinite, 0, 1, 0, 0},
+            static const ChoiceDesc kChoices[17] = {
+                {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
+                {kSynthBttTimeUp, ui::kFlagScratch, ui::kBttTimeUpActionScratchOffset, 2, 0, 13, 0, 0, 56},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
                 {kSynthDispPreset, ui::kFlagScratch, ui::kBttDispPresetScratchOffset, kBttDispPresetCount, kBttDispDefault, 3, 4, 0, 7},
                 {kSynthLeniency, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 4, 5, 0, 11},
@@ -1101,7 +1119,7 @@ namespace extra {
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 17; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1521,6 +1539,10 @@ namespace extra {
         {
             if (ref.page == kSynthPage)
             {
+                if (ref.row == kSynthBttTimeUp)
+                {
+                    return "After TIME!: show quick Results & Retry card or return to Mode Select.";
+                }
                 static const u8 kSynthDesc[23] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 9, 10, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49
                 };
@@ -1794,7 +1816,7 @@ namespace extra {
     void bttMenuSyncState(u8 rushMode, u8 camMode)
     {
         u8 idx = (rushMode >= 1u && rushMode <= 3u) ? static_cast<u8>(rushMode - 1u)
-                                                    : static_cast<u8>(kBttModeScratchInfinite);
+                                                    : static_cast<u8>(kBttModeScratchTimed60);
         ui::menuScratch()[ui::kBttModeScratchOffset] = idx;
         ui::menuScratch()[ui::kBttCameraScratchOffset] = camMode != 0u ? 1u : 0u;
         syncDisplayPresetScratch();
@@ -1811,7 +1833,7 @@ namespace extra {
 
     bool bttMenuUninstall()
     {
-        return curatedMenuUninstall();
+        return s_activeMode == kCurModeBtt ? curatedMenuUninstall() : false;
     }
 
     bool bttMenuInstalled()
