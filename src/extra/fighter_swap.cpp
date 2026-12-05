@@ -107,9 +107,17 @@ namespace extra {
 
         struct PendingSlot {
             bool active;
+            bool hadSel;
             int oldEntryId;
             u8 wantKind;
             u8 wantColorFile;
+            u8 oldKind;
+            u8 oldColorFile;
+            u8 oldColor;
+            u8 oldSelKind;
+            u8 oldSelColorFile;
+            u8 oldSelColor;
+            u32 oldSelIconWord;
         };
 
 #if TM_TEST_TELEMETRY
@@ -176,6 +184,24 @@ namespace extra {
         {
             const drills::Session* s = drills::sessionIn(main::services().settings());
             return s != NULL && s->drill != drills::kDrillNone;
+        }
+
+        void setSwapAllowMask(u8 mask)
+        {
+            drills::Session* s = drills::sessionIn(main::services().settings());
+            if (s != NULL)
+            {
+                s->swapAllowMask = mask;
+            }
+        }
+
+        void clearSwapAllowPort(int port)
+        {
+            drills::Session* s = drills::sessionIn(main::services().settings());
+            if (s != NULL && port >= 0 && port < game::kMaxFighters)
+            {
+                s->swapAllowMask &= static_cast<u8>(~(1u << port));
+            }
         }
 
         u8* modePlayers()
@@ -380,6 +406,8 @@ namespace extra {
                 return "Fighter Swap refused: max 3 fighter sets in match";
             case kRefuseLoading:
                 return "Fighter Swap busy: another load is in progress";
+            case kRefuseCastFilter:
+                return "Fighter Swap refused: fighter unavailable in this drill";
             default:
                 return "Fighter Swap unavailable in this match state";
             }
@@ -449,6 +477,7 @@ namespace extra {
     void fighterSwapAttach()
     {
         s_castFilter = NULL;
+        setSwapAllowMask(0u);
         freeNetPtr(s_net);
         s_net = allocNetArray<FighterSwapNet>(1);
         memset(ui::pages::fighterSwapMenuState(), 0, sizeof(ui::pages::FighterSwapMenuState));
@@ -489,6 +518,7 @@ namespace extra {
     void fighterSwapDetach()
     {
         s_castFilter = NULL;
+        setSwapAllowMask(0u);
         main::setFighterSwapLabels(NULL, 0);
         main::setFighterSwapCostumeMax(0, 0);
         main::setFighterSwapCostumeMax(1, 0);
@@ -520,6 +550,7 @@ namespace extra {
         {
             net.swapInProgress = false;
             net.p1Swapped = false;
+            setSwapAllowMask(0u);
 #if TM_TEST_TELEMETRY
             net.debug.inProgress = 0;
 #endif
@@ -564,6 +595,7 @@ namespace extra {
                     allReady = false;
                     break;
                 }
+                clearSwapAllowPort(p);
             }
         }
 
@@ -572,6 +604,7 @@ namespace extra {
             if (++net.settleFrames >= kSwapSettleFrames)
             {
                 net.swapInProgress = false;
+                setSwapAllowMask(0u);
 #if TM_TEST_TELEMETRY
                 net.debug.inProgress = 0;
                 net.debug.completedCount++;
@@ -601,10 +634,41 @@ namespace extra {
             if (net.waitFrames >= kSwapTimeoutFrames)
             {
                 net.swapInProgress = false;
+                setSwapAllowMask(0u);
 #if TM_TEST_TELEMETRY
                 net.debug.inProgress = 0;
 #endif
-                net.hadActiveScenario = false;
+                // Keep gmPlayerInitData and gmSelCharData synced on a rare timeout.
+                u8* players = modePlayers();
+                u8* sel = selCharData();
+                for (int p = 0; p < game::kMaxFighters; p++)
+                {
+                    const PendingSlot& ps = net.pending[p];
+                    if (!ps.active || liveEntryId(p) != ps.oldEntryId)
+                    {
+                        continue;
+                    }
+                    if (players != NULL)
+                    {
+                        u8* pd = players + p * kPlayerSize;
+                        pd[kPlayerKind] = ps.oldKind;
+                        pd[kPlayerColorFile] = ps.oldColorFile;
+                        pd[kPlayerColor] = ps.oldColor;
+                    }
+                    if (sel != NULL && ps.hadSel)
+                    {
+                        u8* sp = sel + kSelPlayers + p * kPlayerSize;
+                        sp[kPlayerKind] = ps.oldSelKind;
+                        sp[kPlayerColorFile] = ps.oldSelColorFile;
+                        sp[kPlayerColor] = ps.oldSelColor;
+                        *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p) = ps.oldSelIconWord;
+                    }
+                }
+                if (net.hadActiveScenario)
+                {
+                    net.hadActiveScenario = false;
+                    scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
+                }
                 net.p1Swapped = false;
                 memset(net.pending, 0, sizeof(net.pending));
                 TM_LOG("swap: wait timed out after %u frames\n", net.waitFrames);
@@ -632,6 +696,22 @@ namespace extra {
             return;
         }
         ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
+        if (s_castFilter != NULL)
+        {
+            u8* picks[2] = {&st->p1Fighter, &st->cpuFighter};
+            for (int side = 0; side < 2; side++)
+            {
+                u8 cur = *picks[side];
+                const FighterSwapEntry* e = fighterSwapAt(cur);
+                if (e != NULL && !fighterSwapTargetAllowed(s_castFilter, side, e->gmKind))
+                {
+                    int prev = s_net->prevSelection[side] < kFighterSwapCount ? s_net->prevSelection[side] : 0;
+                    int diff = static_cast<int>(cur) - prev;
+                    int delta = (diff == 1 || diff == -(kFighterSwapCount - 1)) ? 1 : -1;
+                    *picks[side] = static_cast<u8>(fighterSwapStepAllowedRosterIndex(s_castFilter, side, prev, delta));
+                }
+            }
+        }
         updateSideCostumeBound(0, st->p1Fighter, st->p1Costume, true);
         updateSideCostumeBound(1, st->cpuFighter, st->cpuCostume, true);
     }
@@ -651,7 +731,8 @@ namespace extra {
             {
                 for (int p = 0; p < game::kMaxFighters; p++)
                 {
-                    if (active[p] && !fighterSwapTargetAllowed(s_castFilter, p, targetKinds[p]))
+                    int logicalSide = (p == p1Slot) ? 0 : 1;
+                    if (active[p] && wantChange[p] && !fighterSwapTargetAllowed(s_castFilter, logicalSide, targetKinds[p]))
                     {
                         recordRefusal(kRefuseCastFilter, "fighter disallowed by active mode cast filter");
                         return false;
@@ -707,6 +788,15 @@ namespace extra {
 
             // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----
             memset(net.pending, 0, sizeof(net.pending));
+            u8 allowMask = 0u;
+            for (int p = 0; p < game::kMaxFighters; p++)
+            {
+                if (wantChange[p])
+                {
+                    allowMask |= static_cast<u8>(1u << p);
+                }
+            }
+            setSwapAllowMask(allowMask);
             u8* sel = selCharData();
             for (int p = 0; p < game::kMaxFighters; p++)
             {
@@ -720,6 +810,9 @@ namespace extra {
                 s_pending[p].oldEntryId = liveEntryId(p);
                 s_pending[p].wantKind = targetKinds[p];
                 s_pending[p].wantColorFile = targetColorFiles[p];
+                s_pending[p].oldKind = oldKind;
+                s_pending[p].oldColorFile = pd[kPlayerColorFile];
+                s_pending[p].oldColor = pd[kPlayerColor];
 
                 pd[kPlayerKind] = targetKinds[p];
                 pd[kPlayerColorFile] = targetColorFiles[p];
@@ -727,6 +820,12 @@ namespace extra {
 
                 if (sel != NULL)
                 {
+                    u8* sp = sel + kSelPlayers + p * kPlayerSize;
+                    s_pending[p].hadSel = true;
+                    s_pending[p].oldSelKind = sp[kPlayerKind];
+                    s_pending[p].oldSelColorFile = sp[kPlayerColorFile];
+                    s_pending[p].oldSelColor = sp[kPlayerColor];
+                    s_pending[p].oldSelIconWord = *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p);
                     // Clear P+ AltZ/AltR word so AltCostume.asm does not overwrite
                     // m_colorFileNo to 61/62 on the next frame.
                     if (net.altCostumeOk)
@@ -739,7 +838,6 @@ namespace extra {
                     }
                     // Keep gmSelCharData (+0xB8 players & +0x8 CSS icon words) in
                     // sync for recording exports and returning to CSS.
-                    u8* sp = sel + kSelPlayers + p * kPlayerSize;
                     sp[kPlayerKind] = targetKinds[p];
                     sp[kPlayerColorFile] = targetColorFiles[p];
                     sp[kPlayerColor] = targetCostumes[p];
