@@ -256,7 +256,13 @@ def place_cpu(emu, p1, cpu, close_dist=None):
     target = close_dist if close_dist is not None else 16.0
     wait_cpu_standing(emu, cpu, timeout=600)
     wait_idle(emu, p1, 120)
-    want_left = cpu.posture()["x"] - target > -35.0
+    cx0 = cpu.posture()["x"]
+    # Stand on the side of the CPU that keeps P1 well onstage and knocks the CPU
+    # back toward center stage (x=0), preventing repeated hits from walking CPU off FD.
+    if cx0 > 20.0 and cx0 + target < 70.0:
+        want_left = False
+    else:
+        want_left = cx0 - target > -35.0
     t0 = nav.game_frame(emu)
     while nav.game_frame(emu) - t0 < 240:
         cx = cpu.posture()["x"]
@@ -962,6 +968,7 @@ def sc_ivysaur(emu, notes):
         place_cpu(emu, p1, cpu, close_dist=8.0)
         fire_and_measure_damage(emu, p1, cpu, buttons=(), c=UP, hold_f=3, wait_f=55)
     if p1.la_float(27) < 26.0:
+        wait_idle(emu, p1, 120)
         emu.hold(0, buttons=["B"])
         wait_cond(emu, "Ivysaur Solarbeam >= 26", lambda: p1.la_float(27) >= 26.0, timeout=1100)
         emu.neutral(0)
