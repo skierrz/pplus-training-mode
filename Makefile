@@ -578,7 +578,10 @@ STANDARD_EMU_TESTS := \
 	test-harness:HARNESS_ARGS \
 	test-wii-strict:WII_STRICT_ARGS \
 	test-torture:TORTURE_ARGS \
-	test-roster-sweep:ROSTER_SWEEP_ARGS
+	test-roster-sweep:ROSTER_SWEEP_ARGS \
+	test-chaos-matrix:CHAOS_ARGS \
+	test-noninterference:NONINTERFERENCE_ARGS \
+	audit-visuals:VISUAL_AUDIT_ARGS
 
 $(foreach entry,$(STANDARD_EMU_TESTS),$(eval $(call EMU_TEST_TARGET,$(word 1,$(subst :, ,$(entry))),$(word 2,$(subst :, ,$(entry))))))
 
