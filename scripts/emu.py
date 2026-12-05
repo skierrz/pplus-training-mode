@@ -2148,6 +2148,9 @@ TEST_SUITES = {
     "test-torture": ("torture_tests", "cmd_test_torture", ()),
     "test-roster-sweep": ("torture_tests", "cmd_test_torture", ("--bucket", "5")),
     "test-release-smoke": ("release_smoke_tests", "cmd_test_release_smoke", ()),
+    "test-chaos-matrix": ("chaos_matrix_tests", "cmd_test_chaos_matrix", ()),
+    "test-noninterference": ("noninterference_tests", "cmd_test_noninterference", ()),
+    "audit-visuals": ("visual_audit", "cmd_audit_visuals", ()),
 }
 
 
