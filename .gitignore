@@ -28,6 +28,8 @@ desktop.ini
 # Third-party toolchain, fetched by scripts/fetch-tools.sh
 /tools/*
 !/tools/tm_cli.py
+!/tools/hotreload.py
+!/tools/lab_studio/
 
 # Python bytecode
 __pycache__/
