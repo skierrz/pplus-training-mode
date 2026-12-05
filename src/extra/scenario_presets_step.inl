@@ -132,6 +132,9 @@ namespace extra {
     }
 #pragma dont_inline reset
 
+    static void applySpawnVariance(const ScenarioConfig& cfg, const StageGeometry& geom, bool leftSide, u32& rng,
+                                   ScenarioSpawns& out);
+
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
                                  ScenarioSpawns& out)
     {
@@ -411,6 +414,7 @@ namespace extra {
         default:
             break;
         }
+        applySpawnVariance(cfg, geom, leftSide, rng, out);
         if (out.valid && geom.blast.valid)
         {
             float minX = geom.blast.left + 24.0f;
@@ -431,8 +435,82 @@ namespace extra {
     }
 
 #pragma dont_inline on
+    static float randSym(u32& rng, float mag)
+    {
+        return i2f(static_cast<int>(geomNextRng(rng) % 201u) - 100) * (0.01f * mag);
+    }
+
+    static void applySpawnVariance(const ScenarioConfig& cfg, const StageGeometry& geom, bool leftSide, u32& rng,
+                                   ScenarioSpawns& out)
+    {
+        if (!out.valid || cfg.variance == kScenarioVarOff || cfg.variance >= kScenarioVarCount)
+        {
+            return;
+        }
+        static const float kScale[kScenarioVarCount] = {0.0f, 1.0f, 2.0f, 3.2f};
+        float sc = kScale[cfg.variance];
+
+        if (!out.hasPlatform && !out.hmnFalling && !out.cpuFalling)
+        {
+            float mid = 0.5f * (out.hmnX + out.cpuX);
+            float half = 0.5f * (out.cpuX - out.hmnX);
+            float sign = half >= 0.0f ? 1.0f : -1.0f;
+            float absHalf = math::absf(half);
+            float maxHalf = maxf(4.0f, 0.5f * (geom.floor.rightX - geom.floor.leftX) - 10.0f);
+            float newHalf = clampf(absHalf + randSym(rng, 1.8f * sc), 3.0f, maxHalf);
+            float minMid = geom.floor.leftX + 8.0f + newHalf;
+            float maxMid = geom.floor.rightX - 8.0f - newHalf;
+            float newMid = minMid <= maxMid ? clampf(mid + randSym(rng, 4.5f * sc), minMid, maxMid) : mid;
+            out.hmnX = clampFloorX(geom, newMid - sign * newHalf, 8.0f);
+            out.cpuX = clampFloorX(geom, newMid + sign * newHalf, 8.0f);
+            float dir = out.cpuX >= out.hmnX ? 1.0f : -1.0f;
+            out.hmnLr = dir;
+            out.cpuLr = -dir;
+        }
+        else if (cfg.preset == kScenarioEdgeguard || cfg.preset == kScenarioLedgetech)
+        {
+            const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+            float outward = leftSide ? -1.0f : 1.0f;
+            float maxOut = ledgeMaxOut(geom, leftSide, 24.0f);
+            float dxOff = randSym(rng, 3.0f * sc);
+            float dyOff = randSym(rng, 3.0f * sc);
+            float dxOn = randSym(rng, 2.0f * sc);
+            if (cfg.preset == kScenarioEdgeguard)
+            {
+                float curOut = (out.cpuX - ledge.x) * outward;
+                float newOut = maxOut >= 6.0f ? clampf(curOut + dxOff, 6.0f, maxOut) : curOut;
+                out.cpuX = ledge.x + outward * newOut;
+                out.cpuY = clampBlastY(geom, out.cpuY + dyOff, 36.0f, ledge.y - 44.0f);
+                out.hmnX = clampFloorX(geom, out.hmnX + dxOn, 6.0f);
+            }
+            else
+            {
+                float curOut = (out.hmnX - ledge.x) * outward;
+                float newOut = maxOut >= 6.0f ? clampf(curOut + dxOff, 6.0f, maxOut) : curOut;
+                out.hmnX = ledge.x + outward * newOut;
+                out.hmnY = clampBlastY(geom, out.hmnY + dyOff, 36.0f, ledge.y - 44.0f);
+                out.cpuX = clampFloorX(geom, out.cpuX + dxOn, 1.8f);
+            }
+        }
+        else if (out.hasPlatform)
+        {
+            float dxFloor = randSym(rng, 2.5f * sc);
+            if (cfg.preset == kScenarioTechchase && out.cpuFalling)
+            {
+                out.hmnX = clampFloorX(geom, out.hmnX + dxFloor, 8.0f);
+                out.hmnLr = out.cpuX >= out.hmnX ? 1.0f : -1.0f;
+                out.cpuLr = -out.hmnLr;
+            }
+            else if (cfg.preset == kScenarioShieldDrop
+                     || (cfg.preset == kScenarioSlideOff && cfg.slideOffAttack != kSlideAtkOnPlatFtilt))
+            {
+                out.cpuX = clampFloorX(geom, out.cpuX + dxFloor, 8.0f);
+            }
+        }
+    }
+
     static void triggerWarp(ScenarioState& st, const ScenarioConfig& cfg, int cpuFtKind, const StageGeometry& geom,
-                            ScenarioStepAction& act, bool warpHmn, bool warpCpu)
+                            const main::Settings& s, ScenarioStepAction& act, bool warpHmn, bool warpCpu)
     {
         st.resolvedMultiHit = resolveMultiHitMove(cfg.multiHitMove, cpuFtKind);
         st.resolvedLedgetechAttack = cfg.ledgetechAttack == kLtAtkRandom
@@ -449,7 +527,7 @@ namespace extra {
                                      : (cfg.slideOffAttack == kSlideAtkRandom
                                             ? static_cast<u8>(geomNextRng(st.rng) % 4u)
                                             : cfg.slideOffAttack);
-        st.resolvedSide = cfg.side == kScenarioSideRandom ? static_cast<u8>(geomNextRng(st.rng) & 1u) : cfg.side;
+        st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, st.rng);
 
         ScenarioConfig resolvedCfg;
         memcpy(&resolvedCfg, &cfg, sizeof(cfg));
@@ -509,6 +587,7 @@ namespace extra {
         act.warpHmn = warpHmn;
         act.warpCpu = warpCpu;
         act.resetComboTrainer = warpCpu || cfg.preset != kScenarioEdgeguard;
+        bool varCpu = scenarioVarianceTargetsCpu(cfg.preset, cfg.shieldRole, cfg.grabAction);
         if (warpHmn)
         {
             act.setNoclip[0] = true;
@@ -520,6 +599,11 @@ namespace extra {
                 act.useExplicitHmnDmg = true;
                 act.hmnDmg = static_cast<float>(geomNextRng(st.rng) % 80u);
             }
+            else if (cfg.variance != kScenarioVarOff && !varCpu)
+            {
+                act.useExplicitHmnDmg = true;
+                act.hmnDmg = applyScenarioPercentVariance(cfg.variance, i2f(s.general.playerPercent), st.rng);
+            }
             st.restoreCorrect[0] = true;
             st.restoreCorrectKind[0] = sp.hmnFalling ? kCorrectAir : kCorrectGroundCliffStop;
             st.lastCorrectWritten[0] = kCorrectNone;
@@ -530,6 +614,11 @@ namespace extra {
             act.refreshCpuAir = sp.cpuFalling;
             act.edgeguardLaunchCpu = cfg.preset == kScenarioEdgeguard && cfg.edgeguardSetup == kEgSetupLaunch;
             act.cpuDownWait = sp.cpuDownWait;
+            if (cfg.variance != kScenarioVarOff && varCpu)
+            {
+                act.useExplicitCpuDmg = true;
+                act.cpuDmg = applyScenarioPercentVariance(cfg.variance, i2f(s.cpu.percent), st.rng);
+            }
             st.restoreCorrect[1] = true;
             st.restoreCorrectKind[1] = sp.cpuFalling ? kCorrectAir : kCorrectGroundCliffStop;
             st.lastCorrectWritten[1] = kCorrectNone;
@@ -1520,7 +1609,7 @@ namespace extra {
             {
                 return;
             }
-            triggerWarp(st, cfg, in.cpuFtKind, in.geom, act, true, true);
+            triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, true, true);
             return;
         }
 
@@ -1761,7 +1850,7 @@ namespace extra {
             }
             else
             {
-                triggerWarp(st, cfg, in.cpuFtKind, in.geom, act, resetHmn, resetCpu);
+                triggerWarp(st, cfg, in.cpuFtKind, in.geom, s, act, resetHmn, resetCpu);
             }
         }
     }

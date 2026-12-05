@@ -29,7 +29,7 @@ namespace pages {
     struct ScenarioMenuState {
         u8 preset;            // extra::ScenarioId (0 = Off, 1..10 = presets)
         u8 autoReset;         // 0 = Off, 1 = On
-        u8 side;              // 0 = Right, 1 = Left, 2 = Random
+        u8 side;              // 0 = Right, 1 = Left, 2 = Random, 3 = Alternate
         u8 multiHitMove;      // 0 = Auto (Best), 1..8 explicit moves
         u8 oosAction;         // 0 = Grab .. 6 = Random, 7 = Custom Pool
         u8 ledgetechSpawn;    // 0 = Close Low, 1 = Deep Low, 2 = Far Out, 3 = High, 4 = Random
@@ -67,6 +67,7 @@ namespace pages {
         u8 slideOffAttack;    // 0 = Under Up Air [def], 1 = Under Fair, 2 = Under Nair, 3 = On-Plat Ftilt, 4 = Random
         u8 slideOffStart;     // 0 = Knockdown [def], 1 = Tumble, 2 = Standing
         u8 edgeguardReset;    // 0 = Stage Safe [def], 1 = Ledge Grab
+        u8 variance;          // 0 = Off [def], 1 = Low, 2 = Med, 3 = High
 
         ScenarioMenuState& operator=(const ScenarioMenuState& o)
         {

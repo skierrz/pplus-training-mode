@@ -12,6 +12,7 @@
 
 #include "extra/action_log_core.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/frame_data.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
@@ -45,6 +46,7 @@ namespace extra {
         struct ActionLogNet {
             ActionLogState st;
             Sf6StripState sf6;
+            MoveFrameCard moveCard;
 #if TM_TEST_TELEMETRY
             ActionLogDebugBlock debug;
 #endif
@@ -253,6 +255,7 @@ namespace extra {
         }
         actionLogResetState(net->st);
         sf6ResetState(net->sf6);
+        memset(&net->moveCard, 0, sizeof(net->moveCard));
         syncDebug(*net, main::settings().general.actionLog, 0xFF);
 #if TM_TEST_TELEMETRY
         TM_LOG("action_log: debug block at %08x\n", reinterpret_cast<u32>(&net->debug));
@@ -271,6 +274,7 @@ namespace extra {
         {
             actionLogResetState(net->st);
             sf6ResetState(net->sf6);
+            memset(&net->moveCard, 0, sizeof(net->moveCard));
             syncDebug(*net, main::settings().general.actionLog, 0xFF);
         }
     }
@@ -288,6 +292,7 @@ namespace extra {
         {
             actionLogResetState(net->st);
             sf6ResetState(net->sf6);
+            memset(&net->moveCard, 0, sizeof(net->moveCard));
             net->st.activeTarget = mode;
         }
         if (mode == main::kActionLogOff)
@@ -346,6 +351,34 @@ namespace extra {
         sf6PushDualFrame(net->sf6, game::trackerFrame(), s0.st, s0.act, s0.hit, s0.stun, s1.st, s1.act, s1.hit,
                          s1.stun, s0.grab, s0.xlu, s0.ledge, s1.grab, s1.xlu, s1.ledge, s0.cellAct ? 1 : 0,
                          s1.cellAct ? 1 : 0);
+        if (topS != NULL && topS->fighter != NULL)
+        {
+            const FrameRecord* fr = frameRecord(topS->fighter);
+            game::MotionInfo mi;
+            bool gotM = game::readMotion(topS->fighter, mi);
+            if (fr != NULL && (fr->flags & kFdValid) != 0)
+            {
+                float hOn[kFdMaxHit], hOff[kFdMaxHit];
+                u8 hKind[kFdMaxHit];
+                int hc = fr->hitCount < kFdMaxHit ? fr->hitCount : kFdMaxHit;
+                for (int k = 0; k < hc; k++)
+                {
+                    hOn[k] = fr->hit[k].on;
+                    hOff[k] = fr->hit[k].off;
+                    hKind[k] = fr->hit[k].kind;
+                }
+                float bOn[kFdMaxBody], bOff[kFdMaxBody];
+                int bc = fr->bodyCount < kFdMaxBody ? fr->bodyCount : kFdMaxBody;
+                for (int k = 0; k < bc; k++)
+                {
+                    bOn[k] = fr->body[k].on;
+                    bOff[k] = fr->body[k].off;
+                }
+                moveFrameCardLatch(net->moveCard, s0.st, gotM ? mi.kind : static_cast<int>(fr->motionKind),
+                                   gotM ? mi.name : NULL, gotM ? mi.length : 0, hc, hOn, hOff, hKind, bc, bOn, bOff,
+                                   fr->openTime);
+            }
+        }
         syncDebug(*net, mode, slot);
     }
 
@@ -374,10 +407,12 @@ namespace extra {
         // dark trough holds both rows cleanly; in solo standby modes (BTT, Ledgedash, etc.),
         // collapses to a compact right-anchored 1-row P1 strip with no dead CPU row or "--".
         const bool solo = drillPracticeCpuInStandby();
+        const bool hasCard = net->moveCard.valid != 0u;
         const int rowCount = solo ? 1 : 2;
-        const float rowH = 10.0f;
+        const float rowH = hasCard ? 9.0f : 10.0f;
         const float rowGap = 2.0f;
-        const float rowY[2] = {solo ? (oy + 10.0f) : (oy + 4.0f), oy + 4.0f + rowH + rowGap};
+        const float rowY[2] = {solo ? (oy + (hasCard ? 7.0f : 10.0f)) : (oy + (hasCard ? 3.0f : 4.0f)),
+                               oy + (hasCard ? 3.0f : 4.0f) + rowH + rowGap};
         const bool swapCpu = (!solo && mode == main::kActionLogCpu);
         const char* topTag = (!solo && net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
@@ -391,7 +426,7 @@ namespace extra {
         const float tagCap = 9.0f;
         const float trackW = i2f(visibleCells) * cellPitch - (cellPitch - cellFillW);
         const float troughPadX = 3.0f * xs;
-        const float troughPadY = 3.0f;
+        const float troughPadY = hasCard ? 2.5f : 3.0f;
         const float troughW = trackW + 2.0f * troughPadX;
         float tagRight;
         float cellsX;
@@ -508,6 +543,24 @@ namespace extra {
             float stripMidY = (rowY[0] + rowY[1] + rowH) * 0.5f;
             float advY = ui::style::displayYForCap(stripMidY - advCap * 0.5f, advSc);
             gfx::displayText(advX, advY, advBuf, topCol, botCol, advSx, advSc, 1.25f, kHudOutlineEdge);
+        }
+
+        // Compact frameless Live Move Frame-Data strip under the sharp trough (strictly inside actionLogBox).
+        if (hasCard)
+        {
+            char cardBuf[56];
+            formatMoveFrameCard(net->moveCard, cardBuf, sizeof(cardBuf));
+            if (cardBuf[0] != '\0')
+            {
+                const float cardCap = 8.0f;
+                float cardSc = ui::style::scaleForCap(cardCap);
+                float maxW = troughW;
+                float tw = gfx::textWidth(cardBuf, cardSc);
+                float sx = (tw > maxW && tw > 0.0f) ? (cardSc * maxW / tw) : cardSc;
+                float cardY = ui::style::textYForCap(troughY + troughH + 2.5f, cardSc);
+                gfx::text(troughX + xs, cardY + 1.0f, cardBuf, 0x05080DE8u, sx, cardSc);
+                gfx::text(troughX, cardY, cardBuf, 0xE6F2FAFFu, sx, cardSc);
+            }
         }
 
 #if TM_TEST_TELEMETRY

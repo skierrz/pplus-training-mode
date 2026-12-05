@@ -171,6 +171,8 @@ namespace pages {
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 4, "%d", NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagShowCpu, 1, 0,
                "Show CPU OSDs", NULL, NULL, NULL),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
+               "Misses Only", NULL, NULL, NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
                         "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,

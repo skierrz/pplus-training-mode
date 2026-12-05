@@ -1282,8 +1282,34 @@ namespace extra {
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
         u8 prevSide = st.resolvedSide;
-        st.resolvedSide = (cfg.side == kScenarioSideRandom) ? static_cast<u8>(geomNextRng(rng) & 1u) : cfg.side;
-        bool spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, damage, NULL, true);
+        st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
+        float effDmg = damage;
+        if (cfg.variance != kScenarioVarOff)
+        {
+            float baseDmg = damage >= 0.0f ? damage : i2f(main::settings().cpu.percent);
+            effDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+        }
+        bool spawned = false;
+        if (cfg.edgeguardSetup == kEgSetupSpawn && cfg.variance != kScenarioVarOff)
+        {
+            ScenarioConfig resolvedCfg;
+            memcpy(&resolvedCfg, &cfg, sizeof(cfg));
+            resolvedCfg.side = st.resolvedSide;
+            ScenarioSpawns sp;
+            computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
+            if (sp.valid)
+            {
+                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, &sp, true);
+            }
+            else
+            {
+                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, NULL, true);
+            }
+        }
+        else
+        {
+            spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, NULL, true);
+        }
         if (spawned)
         {
             game::FighterRef refs[game::kMaxFighters];
@@ -1315,6 +1341,42 @@ namespace extra {
             }
         }
         return spawned;
+    }
+
+    bool scenarioPresetsComboLabNextAnchors(const StageGeometry& geom, u32& rng, float& hmnX, float& hmnY,
+                                            float& cpuX, float& cpuY, float& cpuDmg)
+    {
+        if (s_net == NULL || s_net->state.activePreset != kScenarioComboLab || !geom.floor.valid)
+        {
+            return false;
+        }
+        ScenarioConfig cfg;
+        readMenuConfigInto(cfg);
+        if (cfg.side != kScenarioSideAlternate && cfg.side != kScenarioSideRandom && cfg.variance == kScenarioVarOff)
+        {
+            return false;
+        }
+        ScenarioState& st = s_net->state;
+        st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
+        ScenarioConfig resolvedCfg;
+        memcpy(&resolvedCfg, &cfg, sizeof(cfg));
+        resolvedCfg.side = st.resolvedSide;
+        ScenarioSpawns sp;
+        computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
+        if (!sp.valid)
+        {
+            return false;
+        }
+        hmnX = sp.hmnX;
+        hmnY = sp.hmnY;
+        cpuX = sp.cpuX;
+        cpuY = sp.cpuY;
+        if (cfg.variance != kScenarioVarOff)
+        {
+            float baseDmg = cpuDmg >= 0.0f ? cpuDmg : i2f(main::settings().cpu.percent);
+            cpuDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+        }
+        return true;
     }
 }
 }

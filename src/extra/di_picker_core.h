@@ -66,7 +66,7 @@ namespace extra {
             {0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}, {-1, -1}, {1, -1}
         };
         DiVectorResult r = {liveX, liveY, false};
-        if (mode == main::kDiVectorLive || mode >= main::kDiVectorModeCount)
+        if (mode == main::kDiVectorLive || mode == main::kDiVectorFan || mode >= main::kDiVectorModeCount)
         {
             diNormalizeUnit(r.dx, r.dy);
             return r;
@@ -115,10 +115,22 @@ namespace extra {
         return r;
     }
 
-    // Compact readout for the 2D DI Compass header without string literals.
-    inline void diVectorShortLabel(u8 mode, char out[16])
+    // Max Combo DI: exact opposite perpendicular to Survival DI (turns launch
+    // downward and outward for the 3-Line DI Fan preview).
+    static inline DiVectorResult resolveMaxComboDi(float kx, float ky, float posX, float stageCenterX, float facing)
     {
-        static const char kNames[9][7] = {
+        DiVectorResult surv = resolveDiVector(main::kDiVectorSurvival, kx, ky, posX, stageCenterX, facing, 0.0f, 0.0f);
+        DiVectorResult r;
+        r.dx = -surv.dx;
+        r.dy = -surv.dy;
+        r.overridden = true;
+        return r;
+    }
+
+    // Compact readout for the 2D DI Compass header without string literals.
+    static inline void diVectorShortLabel(u8 mode, char out[16])
+    {
+        static const char kNames[10][7] = {
             {'L', 'i', 'v', 'e', 0, 0, 0},
             {'N', 'o', 'n', 'e', 0, 0, 0},
             {'I', 'n', 0, 0, 0, 0, 0},
@@ -127,7 +139,8 @@ namespace extra {
             {'U', 'p', '-', 'O', 'u', 't', 0},
             {'D', 'n', '-', 'I', 'n', 0, 0},
             {'D', 'n', '-', 'O', 'u', 't', 0},
-            {'S', 'u', 'r', 'v', 0, 0, 0}
+            {'S', 'u', 'r', 'v', 0, 0, 0},
+            {'F', 'a', 'n', 0, 0, 0, 0}
         };
         out[0] = 'D';
         out[1] = 'I';

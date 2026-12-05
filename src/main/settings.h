@@ -118,6 +118,8 @@ namespace main {
         kHitboxColorDefault = 0,
         kHitboxColorProperty,
         kHitboxColorPriority,
+        kHitboxColorPropArrows,
+        kHitboxColorPrioArrows,
         kHitboxColorModeCount
     };
 
@@ -132,6 +134,7 @@ namespace main {
         kDiVectorDownIn,
         kDiVectorDownOut,
         kDiVectorSurvival,
+        kDiVectorFan,
         kDiVectorModeCount
     };
 

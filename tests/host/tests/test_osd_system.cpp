@@ -1190,4 +1190,50 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     }
     storage::detach();
 }
+
+TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1)
+{
+    game::Technique t;
+    memset(&t, 0, sizeof(t));
+
+    // Clean frame-1 / hit / direct successes are suppressed by Misses Only.
+    t.kind = game::kTechWavedash; t.frame = 1;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.frame = 3;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    t.kind = game::kTechLCancel; t.flag = game::kLCancelHit;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kLCancelMissed;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    t.kind = game::kTechPowershield; t.flag = game::kPowershieldDone;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kPowershieldEarly;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    t.kind = game::kTechDashback; t.flag = game::kDashbackDirect;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.flag = game::kDashbackFailed;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    t.kind = game::kTechGalint; t.flag = 0; t.frame = 8;
+    CHECK(game::techniqueIsCleanSuccess(t));
+    t.frame = 0;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Informational OSDs (Combo, SDI, Lockout, Grab Breakout) are never suppressed.
+    t.kind = game::kTechCombo; t.frame = 1; t.flag = 1;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.kind = game::kTechSdi; t.frame = 1;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+    t.kind = game::kTechTechLockout; t.frame = 1;
+    CHECK(!game::techniqueIsCleanSuccess(t));
+
+    // Default osdPresets.flags has both Show CPU OSDs (bit 0) and Misses Only (bit 1) cleared.
+    Settings s = freshDefaults();
+    CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags));
+    CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly),
+             static_cast<unsigned>(main::kOsdFlagsAll));
+}
 } // namespace drill_osds_unit

@@ -75,6 +75,37 @@ namespace game {
                      // grab breakout: mash rate
     };
 
+    // True when a graded tech OSD represents a clean/optimal execution that
+    // OSDs > Misses Only suppresses (informational OSDs return false).
+    inline bool techniqueIsCleanSuccess(const Technique& t)
+    {
+        switch (t.kind)
+        {
+        case kTechWavedash:
+        case kTechActOos:
+        case kTechActOoLag:
+        case kTechJumpCancel:
+        case kTechFastfall:
+        case kTechActOoAirborne:
+        case kTechActOoHitstun:
+            return t.frame == 1;
+        case kTechLCancel:
+            return t.flag == kLCancelHit;
+        case kTechCliffwait:
+            return t.frame != kNoValue && t.flag != 0;
+        case kTechGalint:
+            return t.flag == 0 && t.frame > 0;
+        case kTechDashback:
+            return t.flag == kDashbackDirect;
+        case kTechPowershield:
+            return t.flag == kPowershieldDone;
+        case kTechBoostGrab:
+            return t.flag == kDacusSuccess || t.flag == kDacusGatling;
+        default:
+            return false;
+        }
+    }
+
     typedef void (*TechniqueSink)(const Technique& t);
 
     // Frame types of the Ledgedash HUD's cells.

@@ -734,50 +734,84 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(hudOvl.options[3].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(hudOvl.options[7].name, "Hitlag Meter") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 58);
+    REQUIRE(scen.count == 59);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
-    CHECK(strcmp(scen.options[3].name, "Combo Escape") == 0);
-    CHECK(strcmp(scen.options[4].name, "Edit Air Pool") == 0);
-    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[4].max);
-    CHECK(strcmp(scen.options[5].name, "Reset Delay") == 0);
-    CHECK(strcmp(scen.options[6].name, "DI") == 0);
-    CHECK(strcmp(scen.options[7].name, "Tech Option") == 0);
-    CHECK(strcmp(scen.options[8].name, "Reset Target") == 0);
-    CHECK(strcmp(scen.options[9].name, "Setup") == 0);
-    CHECK(strcmp(scen.options[10].name, "Position") == 0);
-    CHECK(strcmp(scen.options[11].name, "Escape") == 0);
-    CHECK(strcmp(scen.options[23].name, "Reset On") == 0);
-    CHECK(strcmp(scen.options[24].name, "Role") == 0);
-    CHECK(strcmp(scen.options[25].name, "CPU OoS") == 0);
-    CHECK_EQ(kOosCount - 1, scen.options[25].max);
-    CHECK(strcmp(scen.options[26].name, "Edit Shield Pool") == 0);
-    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[26].max);
-    CHECK(strcmp(scen.options[27].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[28].name, "Start") == 0);
-    CHECK(strcmp(scen.options[29].name, "Timing") == 0);
-    CHECK(strcmp(scen.options[30].name, "Spawn Position") == 0);
-    CHECK(strcmp(scen.options[31].name, "P1 Double Jump") == 0);
-    CHECK(strcmp(scen.options[32].name, "CPU Edgeguard") == 0);
-    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(scen.options[32].def));
-    CHECK(strcmp(scen.options[33].name, "Platform") == 0);
-    CHECK(strcmp(scen.options[34].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[35].name, "CPU Spacing") == 0);
-    CHECK(strcmp(scen.options[36].name, "CPU Facing") == 0);
-    CHECK(strcmp(scen.options[37].name, "P1 Start") == 0);
-    CHECK(strcmp(scen.options[38].name, "CPU Attack") == 0);
-    CHECK(strcmp(scen.options[39].name, "CPU Action") == 0);
-    CHECK(strcmp(scen.options[40].name, "P1 Damage") == 0);
-    CHECK(strcmp(scen.options[41].name, "Multi-Hit Move") == 0);
-    CHECK(strcmp(scen.options[42].name, "Reset Now") == 0);
-    CHECK(strcmp(scen.options[43].name, "Reset Scenario Settings") == 0);
-    CHECK(strcmp(scen.options[44].name, "Practice Mode") == 0);
-    CHECK(strcmp(scen.options[53].name, "Target Zone") == 0);
-    CHECK(strcmp(scen.options[54].name, "More Combo Options") == 0);
-    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[54].max);
-    CHECK(strcmp(scen.options[55].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[2].name, "Side") == 0);
+    CHECK_EQ(kScenarioSideCount - 1, scen.options[2].max);
+    CHECK(strcmp(scen.options[3].name, "Variance") == 0);
+    CHECK_EQ(kScenarioVarCount - 1, scen.options[3].max);
+    CHECK(strcmp(scen.options[4].name, "Combo Escape") == 0);
+    CHECK(strcmp(scen.options[5].name, "Edit Air Pool") == 0);
+    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[5].max);
+    CHECK(strcmp(scen.options[6].name, "Reset Delay") == 0);
+    CHECK(strcmp(scen.options[7].name, "DI") == 0);
+    CHECK(strcmp(scen.options[8].name, "Tech Option") == 0);
+    CHECK(strcmp(scen.options[9].name, "Reset Target") == 0);
+    CHECK(strcmp(scen.options[10].name, "Setup") == 0);
+    CHECK(strcmp(scen.options[11].name, "Position") == 0);
+    CHECK(strcmp(scen.options[12].name, "Escape") == 0);
+    CHECK(strcmp(scen.options[24].name, "Reset On") == 0);
+    CHECK(strcmp(scen.options[25].name, "Role") == 0);
+    CHECK(strcmp(scen.options[26].name, "CPU OoS") == 0);
+    CHECK_EQ(kOosCount - 1, scen.options[26].max);
+    CHECK(strcmp(scen.options[27].name, "Edit Shield Pool") == 0);
+    CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[27].max);
+    CHECK(strcmp(scen.options[28].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[29].name, "Start") == 0);
+    CHECK(strcmp(scen.options[30].name, "Timing") == 0);
+    CHECK(strcmp(scen.options[31].name, "Spawn Position") == 0);
+    CHECK(strcmp(scen.options[32].name, "P1 Double Jump") == 0);
+    CHECK(strcmp(scen.options[33].name, "CPU Edgeguard") == 0);
+    CHECK_EQ(static_cast<int>(kLtAtkDsmash), static_cast<int>(scen.options[33].def));
+    CHECK(strcmp(scen.options[34].name, "Platform") == 0);
+    CHECK(strcmp(scen.options[35].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[36].name, "CPU Spacing") == 0);
+    CHECK(strcmp(scen.options[37].name, "CPU Facing") == 0);
+    CHECK(strcmp(scen.options[38].name, "P1 Start") == 0);
+    CHECK(strcmp(scen.options[39].name, "CPU Attack") == 0);
+    CHECK(strcmp(scen.options[40].name, "CPU Action") == 0);
+    CHECK(strcmp(scen.options[41].name, "P1 Damage") == 0);
+    CHECK(strcmp(scen.options[42].name, "Multi-Hit Move") == 0);
+    CHECK(strcmp(scen.options[43].name, "Reset Now") == 0);
+    CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
+    CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
+    CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);
+    CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
+    CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[55].max);
+    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
+    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+
+    // Auto-Mirror (Alternate) side flips cleanly Right -> Left -> Right and resets on preset switch.
+    u8 toggle = 0u;
+    u32 rng = 0x12345678u;
+    CHECK_EQ(static_cast<int>(kScenarioSideRight), static_cast<int>(resolveScenarioSide(kScenarioSideAlternate, toggle, rng)));
+    CHECK_EQ(static_cast<int>(kScenarioSideLeft), static_cast<int>(resolveScenarioSide(kScenarioSideAlternate, toggle, rng)));
+    CHECK_EQ(static_cast<int>(kScenarioSideRight), static_cast<int>(resolveScenarioSide(kScenarioSideAlternate, toggle, rng)));
+    CHECK_EQ(static_cast<int>(kScenarioSideLeft), static_cast<int>(resolveScenarioSide(kScenarioSideLeft, toggle, rng)));
+
+    // Percent variance respects Off/Low/Med/High spread and 0..999 clamp ceiling.
+    CHECK_EQ(40.0f, applyScenarioPercentVariance(kScenarioVarOff, 40.0f, rng));
+    bool sawDelta = false;
+    for (int i = 0; i < 40; i++)
+    {
+        float v = applyScenarioPercentVariance(kScenarioVarMed, 50.0f, rng);
+        CHECK(v >= 36.0f && v <= 64.0f);
+        if (v != 50.0f) sawDelta = true;
+    }
+    CHECK(sawDelta);
+    for (int i = 0; i < 20; i++)
+    {
+        float hi = applyScenarioPercentVariance(kScenarioVarHigh, 200.0f, rng);
+        CHECK(hi >= 175.0f && hi <= 225.0f);
+        float top = applyScenarioPercentVariance(kScenarioVarHigh, 995.0f, rng);
+        CHECK(top >= 970.0f && top <= 999.0f);
+    }
+    CHECK(scenarioVarianceTargetsCpu(kScenarioComboLab, kShieldRoleOffense, kGrabActHold));
+    CHECK(!scenarioVarianceTargetsCpu(kScenarioShieldPressure, kShieldRoleDefense, kGrabActHold));
+    CHECK(scenarioVarianceTargetsCpu(kScenarioGrabEscape, kShieldRoleOffense, kGrabActStand));
+    CHECK(!scenarioVarianceTargetsCpu(kScenarioGrabEscape, kShieldRoleOffense, kGrabActHold));
 }
 
 TEST(scenario_presets, multi_hit_sdi_ignores_attacker_hitlag)
