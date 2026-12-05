@@ -14,5 +14,6 @@ namespace extra {
     void timingMeterReset();
     void timingMeterFrame();
     void timingMeterDraw(const game::MatchState& match);
+    void timingMeterDraw2d(const game::MatchState& match);
 }
 }

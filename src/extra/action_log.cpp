@@ -34,14 +34,32 @@
 namespace tm {
 namespace extra {
     namespace {
-        // Razor-sharp 90-degree SF6-style precision frame rail (zero rounded web-pill corners):
-        // 1px dark outer knockout + 1px cool-steel hairline frame + deep matte obsidian bed.
+        // Razor-sharp 90-degree SF6-style precision frame rail (zero rounded web-pill corners).
         void drawSharpFrameRail(float x, float y, float w, float h, float xs)
         {
             gfx::fillRect(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, 0x04070CE8u);
             gfx::fillRect(x, y, w, h, 0xDCE8F446u);
             gfx::fillRect(x + xs, y + 1.0f, w - 2.0f * xs, h - 2.0f, 0x060A10F0u);
         }
+
+        // Single-pass A1 Gouraud luminance lift / shade for live raised cells.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        gfx::Rgba shiftCellRgb(gfx::Rgba col, int delta)
+        {
+            int r = static_cast<int>((col >> 24) & 0xFFu) + delta;
+            int g = static_cast<int>((col >> 16) & 0xFFu) + delta;
+            int b = static_cast<int>((col >> 8) & 0xFFu) + delta;
+            r = r < 0 ? 0 : (r > 255 ? 255 : r);
+            g = g < 0 ? 0 : (g > 255 ? 255 : g);
+            b = b < 0 ? 0 : (b > 255 ? 255 : b);
+            return (static_cast<u32>(r) << 24) | (static_cast<u32>(g) << 16) | (static_cast<u32>(b) << 8)
+                   | (col & 0xFFu);
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
         struct ActionLogNet {
             ActionLogState st;
@@ -409,10 +427,10 @@ namespace extra {
         const bool solo = drillPracticeCpuInStandby();
         const bool hasCard = net->moveCard.valid != 0u;
         const int rowCount = solo ? 1 : 2;
-        const float rowH = hasCard ? 9.0f : 10.0f;
+        const float rowH = hasCard ? 8.5f : 9.5f;
         const float rowGap = 2.0f;
-        const float rowY[2] = {solo ? (oy + (hasCard ? 7.0f : 10.0f)) : (oy + (hasCard ? 3.0f : 4.0f)),
-                               oy + (hasCard ? 3.0f : 4.0f) + rowH + rowGap};
+        const float rowY[2] = {solo ? (oy + (hasCard ? 7.5f : 10.5f)) : (oy + (hasCard ? 4.0f : 5.0f)),
+                               oy + (hasCard ? 4.0f : 5.0f) + rowH + rowGap};
         const bool swapCpu = (!solo && mode == main::kActionLogCpu);
         const char* topTag = (!solo && net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
@@ -426,7 +444,8 @@ namespace extra {
         const float tagCap = 9.0f;
         const float trackW = i2f(visibleCells) * cellPitch - (cellPitch - cellFillW);
         const float troughPadX = 3.0f * xs;
-        const float troughPadY = hasCard ? 2.5f : 3.0f;
+        // 4.5px top/bottom trough padding cleanly houses the B1 exterior 2px XLU rail (1px outside cells).
+        const float troughPadY = 4.5f;
         const float troughW = trackW + 2.0f * troughPadX;
         float tagRight;
         float cellsX;
@@ -448,29 +467,20 @@ namespace extra {
         const float troughY = rowY[0] - troughPadY;
         const float troughH = (solo ? rowH : ((rowY[1] + rowH) - rowY[0])) + 2.0f * troughPadY;
 
-        // Pass 1: razor-sharp 90-degree SF6 precision rail + 5f/10f caliper ticks + semantic cells.
+        // Pass 1: razor-sharp 90-degree SF6 precision trough (zero caliper ticks) +
+        // A1 single-pass Gouraud vertical sheen on live cells + B1 exterior 2px XLU rail.
         u8 cbMode = ui::activeColorblindMode();
-        gfx::Rgba xluCapCol = ui::stateColor(ui::kStateColorGalint, cbMode);
+        gfx::Rgba xluRailCol = ui::stateColor(ui::kStateColorGalint, cbMode);
         drawSharpFrameRail(troughX, troughY, troughW, troughH, xs);
         if (!solo)
         {
             // Subtle 1px horizontal seam rule aligning P1 & CPU columns cleanly.
             gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xDCE8F428u);
         }
-        // Precision 5-frame / 10-frame caliper notch ticks inside the top & bottom rail bevel.
-        float gutterHalf = (cellPitch - cellFillW) * 0.5f;
-        for (int c = 5; c < visibleCells; c += 5)
-        {
-            bool major = (c % 10) == 0;
-            float tickW = major ? (1.2f * xs) : (0.9f * xs);
-            float tx = cellsX + i2f(c) * cellPitch - gutterHalf - tickW * 0.5f;
-            gfx::Rgba tCol = major ? 0xDCE8F49Au : 0xDCE8F446u;
-            gfx::fillRect(tx, troughY + 1.0f, tickW, 2.0f, tCol);
-            gfx::fillRect(tx, troughY + troughH - 3.0f, tickW, 2.0f, tCol);
-        }
 
         for (int r = 0; r < rowCount; r++)
         {
+            const float xluY = (r == 0) ? (rowY[0] - 3.0f) : (rowY[1] + rowH + 1.0f);
             for (int c = 0; c < visibleCells; c++)
             {
                 int src = startIdx + c;
@@ -479,16 +489,21 @@ namespace extra {
                 bool hasXlu = sf6CellHasXlu(raw);
                 float cx = cellsX + i2f(c) * cellPitch;
                 gfx::Rgba cellCol = sf6CellColor(raw, cbMode);
-                gfx::fillRect(cx, rowY[r], cellFillW, rowH, cellCol);
+                if (kind != kSf6Empty && kind != kSf6Recovery)
+                {
+                    // A1 Single-Pass Gouraud vertical sheen (+14% top lift -> -10% bot shade).
+                    gfx::fillGradV(cx, rowY[r], cellFillW, rowH, shiftCellRgb(cellCol, 36),
+                                   shiftCellRgb(cellCol, -26));
+                }
+                else
+                {
+                    // Dead Ash Lag & Empty cells remain pure flat matte for instant figure-ground pop.
+                    gfx::fillRect(cx, rowY[r], cellFillW, rowH, cellCol);
+                }
                 if (hasXlu && kind != kSf6Galint)
                 {
-                    // Crisp 2.5px Bright Ice-Aqua top cap showing exact intangible/XLU frames.
-                    gfx::fillRect(cx, rowY[r], cellFillW, 2.5f, xluCapCol);
-                }
-                else if (kind != kSf6Empty && kind != kSf6Recovery)
-                {
-                    // Raised glossy live cells get subtle top specular; Dead Ash Lag & Empty stay flat matte.
-                    gfx::fillRect(cx, rowY[r], cellFillW, 2.0f, kHudCellSheen);
+                    // B1 Exterior 2px Bright Ice-Aqua XLU rail outside row 0 / below row 1 (zero cell occlusion).
+                    gfx::fillRect(cx, xluY, cellFillW, 2.0f, xluRailCol);
                 }
             }
         }
@@ -557,9 +572,8 @@ namespace extra {
                 float maxW = troughW;
                 float tw = gfx::textWidth(cardBuf, cardSc);
                 float sx = (tw > maxW && tw > 0.0f) ? (cardSc * maxW / tw) : cardSc;
-                float cardY = ui::style::textYForCap(troughY + troughH + 2.5f, cardSc);
-                gfx::text(troughX + xs, cardY + 1.0f, cardBuf, 0x05080DE8u, sx, cardSc);
-                gfx::text(troughX, cardY, cardBuf, 0xE6F2FAFFu, sx, cardSc);
+                float cardY = ui::style::textYForCap(troughY + troughH + 2.0f, cardSc);
+                drawOutlinedText(troughX, cardY, cardBuf, 0xE8F4FCFFu, sx, cardSc);
             }
         }
 

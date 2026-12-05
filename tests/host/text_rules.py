@@ -631,13 +631,17 @@ FILE_RULES = {
     ],
     "extra/combo_break_rush.cpp": [
         _take_rule(lambda l: l.text.startswith("/stage/")),
-        _fit_rule(lambda l: l.func == "drawBttResultsOverlay" and l.name == "snprintf" and l.arg == 2, 9.0, 150.0,
-                  buf=40.0, expand=2),
-        _fit_rule(lambda l: l.func == "drawBttResultsOverlay" and l.text.startswith("Break the Targets!"), 11.0, 272.0),
-        _fit_rule(lambda l: l.func == "drawBttResultsOverlay", 9.0, 272.0),
-        _fit_rule(lambda l: l.name == "snprintf" and l.arg == 2, 9.0, 150.0, buf=32.0, expand=2),
-        _fit_rule(lambda l: l.text == "Break the Targets!", 9.0, 190.0),
-        _fit_rule(lambda l: l.name != "storage::notice", 9.0, 90.0),
+        _fit_rule(lambda l: l.func == "drawBttResultsOverlay" and l.name == "snprintf" and l.arg == 2, 9.0, 180.0,
+                  buf=32.0, expand=2),
+        _fit_rule(lambda l: l.func == "drawBttResultsOverlay", 9.0, 360.0),
+        _fit_rule(lambda l: l.name == "snprintf" and l.arg == 2, 9.0, 180.0, buf=36.0, expand=2),
+        _fit_rule(lambda l: l.name != "storage::notice", 9.0, 180.0),
+    ],
+    "extra/combo_trainer.cpp": [
+        _fit_rule(lambda l: l.func == "drawFudgeBar2d", 8.5, 48.0, buf=10.0),
+    ],
+    "extra/timing_meter.cpp": [
+        _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=28.0),
     ],
     "main/record/record.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),

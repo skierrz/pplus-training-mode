@@ -149,13 +149,24 @@ namespace extra {
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
         bool drawRush = liveTrain && comboBreakRushActive();
+        bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
+        bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawCpuTag = liveTrain && match.training;
         bool drawCredits = creditsModalVisible();
         bool drawReplay = s_replaySession && replayHudWantsDraw(match);
-        if (drawDrill || drawAdap || drawScen || drawRush || drawLog || drawCpuTag || drawCredits || drawReplay)
+        if (drawDrill || drawAdap || drawScen || drawRush || drawMeters || drawTiming || drawLog || drawCpuTag
+            || drawCredits || drawReplay)
         {
             gfx::begin();
+            if (drawMeters)
+            {
+                comboTrainerDraw2d(match);
+            }
+            if (drawTiming)
+            {
+                timingMeterDraw2d(match);
+            }
             if (drawDrill)
             {
                 drillHudDraw(match);

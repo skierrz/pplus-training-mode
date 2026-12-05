@@ -94,6 +94,7 @@ namespace extra {
         const char* tickEndLabel;
         const char* repTag; // non-NULL: right-side micro-label for rep-history strips ("Streak" / "Reps")
         bool isRepStrip;    // true: render spaced discrete streak/rep pips instead of timing bar cells
+        float yOffset;      // optional vertical shift (e.g. step cleanly below Brawl's match timer)
     };
 
     // Unified Zone 1 Top-Center Timing / State Bar:

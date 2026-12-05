@@ -30,6 +30,17 @@ namespace tm {
 namespace extra {
     static const float kCosQ[5] = {1.0f, 0.92388f, 0.70711f, 0.38268f, 0.0f};
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static gfx::Rgba fadeRgba(gfx::Rgba c, float a)
+    {
+        return ui::style::scaleAlpha(c, a);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     void drawShadowText(float x, float y, const char* text, gfx::Rgba color, float scale)
     {
         gfx::text(x + gfx::xScale(), y + 1.0f, text, 0x000000D4u, scale);
@@ -74,9 +85,9 @@ namespace extra {
             dy = ui::style::snapPx(dy);
         }
         gfx::Rgba sh = style == kCapShadow ? 0x000000D0u
-                                           : ui::style::scaleAlpha(style == kCapShadowSnap ? 0x000000D8u : 0x000000D4u,
+                                           : fadeRgba(style == kCapShadowSnap ? 0x000000D8u : 0x000000D4u,
                                                                    alpha);
-        gfx::Rgba fg = style == kCapShadow ? color : ui::style::scaleAlpha(color, alpha);
+        gfx::Rgba fg = style == kCapShadow ? color : fadeRgba(color, alpha);
         gfx::text(dx + gfx::xScale(), dy + 1.0f, text, sh, sx, sc);
         gfx::text(dx, dy, text, fg, sx, sc);
     }
@@ -100,7 +111,7 @@ namespace extra {
         float inset = 8.0f * xs;
         if (w > 2.0f * inset)
         {
-            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, ui::style::scaleAlpha(0xDCE8F428u, alpha));
+            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, fadeRgba(0xDCE8F428u, alpha));
         }
     }
 
@@ -113,12 +124,12 @@ namespace extra {
     void drawOutlinedText(float x, float y, const char* text, gfx::Rgba color, float sx, float sy, float alpha)
     {
         float dx = gfx::xScale();
-        const gfx::Rgba edge = ui::style::scaleAlpha(kHudOutlineEdge, alpha);
+        const gfx::Rgba edge = fadeRgba(kHudOutlineEdge, alpha);
         gfx::text(x - dx, y, text, edge, sx, sy);
         gfx::text(x + dx, y, text, edge, sx, sy);
         gfx::text(x, y - 1.0f, text, edge, sx, sy);
         gfx::text(x, y + 1.0f, text, edge, sx, sy);
-        gfx::text(x, y, text, ui::style::scaleAlpha(color, alpha), sx, sy);
+        gfx::text(x, y, text, fadeRgba(color, alpha), sx, sy);
     }
 
     void drawOutlinedCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
@@ -136,6 +147,9 @@ namespace extra {
         float barScale = wide ? 0.90f : 1.0f;
         int n = count > 0 ? count : 1;
         Box bar = frameBarBox(n, wide);
+        float yOff = fx != NULL ? fx->yOffset : 0.0f;
+        bar.y0 += yOff;
+        bar.y1 += yOff;
         float bw = bar.x1 - bar.x0;
         float bh = bar.y1 - bar.y0;
         float barCx = (bar.x0 + bar.x1) * 0.5f;
@@ -146,7 +160,7 @@ namespace extra {
         // batch cleanly before any text draws.
         float capSize = kKeyCap;
         float sc = ui::style::scaleForCap(capSize);
-        float ty = ui::style::textYForCap(kKeyLabelTop, sc);
+        float ty = ui::style::textYForCap(kKeyLabelTop + yOff, sc);
         bool has3Zone = (leftLabel != NULL && leftLabel[0] != '\0') || (rightLabel != NULL && rightLabel[0] != '\0');
         bool hasRepHdr = !has3Zone && repStrip && fx->repTag != NULL && fx->repTag[0] != '\0'
                          && caption != NULL && caption[0] != '\0';
@@ -335,18 +349,18 @@ namespace extra {
 
         // ---- PASS 1: ALL QUADS & TRIANGLES (zero shape<->text GX flushes) ----
         // Headers float cleanly as 4-way outlined text above the matte recessed trough (zero boxed header card).
-        gfx::Rgba troughCol = ui::style::scaleAlpha(kHudTroughBg, alpha);
-        gfx::Rgba sheenCol = ui::style::scaleAlpha(kHudCellSheen, alpha);
+        gfx::Rgba troughCol = fadeRgba(kHudTroughBg, alpha);
+        gfx::Rgba sheenCol = fadeRgba(kHudCellSheen, alpha);
         if (lCount > 0)
         {
             float curX = lx0;
-            float swY = kKeyLabelTop + (capSize - kKeySwatch) * 0.5f;
+            float swY = (kKeyLabelTop + yOff) + (capSize - kKeySwatch) * 0.5f;
             for (int i = 0; i < lCount; i++)
             {
                 if (legend[i].swatch != 0u)
                 {
                     gfx::fillRect(curX - 1.2f * xs, swY - 1.2f, swW + 2.4f * xs, kKeySwatch + 2.4f, troughCol);
-                    gfx::fillRect(curX, swY, swW, kKeySwatch, ui::style::scaleAlpha(legend[i].swatch | 0xFFu, alpha));
+                    gfx::fillRect(curX, swY, swW, kKeySwatch, fadeRgba(legend[i].swatch | 0xFFu, alpha));
                     curX += (swW + swGap) * hdrRatio;
                 }
                 curX += (widths[i] + itemGap) * hdrRatio;
@@ -363,9 +377,9 @@ namespace extra {
             bool isEmpty = (cells == NULL || k >= count
                             || (rawCol & 0xFFFFFF00u) == (kHudCellEmpty & 0xFFFFFF00u));
             bool isMatteLag = !isEmpty && (rawCol & 0xFFFFFF00u) == lagRgb;
-            gfx::Rgba col = ui::style::scaleAlpha(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
+            gfx::Rgba col = fadeRgba(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
-            gfx::Rgba fillCol = (repStrip && isEmpty) ? ui::style::scaleAlpha(0x283848D4u, alpha) : col;
+            gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x283848D4u, alpha) : col;
             gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
             if (!isEmpty && !isMatteLag)
             {
@@ -373,7 +387,7 @@ namespace extra {
             }
             else if (repStrip && isEmpty)
             {
-                gfx::fillRect(cx, cellTop, cellW, 1.0f, ui::style::scaleAlpha(0xDCE8F424u, alpha));
+                gfx::fillRect(cx, cellTop, cellW, 1.0f, fadeRgba(0xDCE8F424u, alpha));
             }
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
@@ -386,7 +400,7 @@ namespace extra {
         // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
         {
-            gfx::Rgba tickCol = ui::style::scaleAlpha(kHudGreen, alpha);
+            gfx::Rgba tickCol = fadeRgba(kHudGreen, alpha);
             gfx::fillRect(tickEdge0, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
             gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
         }
@@ -399,9 +413,9 @@ namespace extra {
             float tipY = bar.y1 + 1.5f;
             float baseY = bar.y1 + 7.5f;
             gfx::fillTri(ptrPx, tipY - 0.5f, ptrPx - halfBase - outPad, baseY + 1.0f, ptrPx + halfBase + outPad,
-                         baseY + 1.0f, ui::style::scaleAlpha(ui::style::kHudOutlineHeavy, alpha));
+                         baseY + 1.0f, fadeRgba(ui::style::kHudOutlineHeavy, alpha));
             gfx::fillTri(ptrPx, tipY, ptrPx - halfBase, baseY, ptrPx + halfBase, baseY,
-                         ui::style::scaleAlpha(0xFFFFFFFFu, alpha));
+                         fadeRgba(0xFFFFFFFFu, alpha));
         }
 
         // ---- PASS 2: ALL TEXT (single uninterrupted font pass) ----
@@ -453,7 +467,7 @@ namespace extra {
             drawOutlinedText(tick1X, tickTy, fx->tickEndLabel, kHudTextPrimary, tickSc, tickSc, alpha);
         }
 
-        Box out = {bar.x0, kKeyY, bar.x1, hasTicks ? (bar.y1 + 11.0f) : (bar.y1 + 9.0f)};
+        Box out = {bar.x0, kKeyY + yOff, bar.x1, hasTicks ? (bar.y1 + 11.0f) : (bar.y1 + 9.0f)};
         return out;
     }
 
@@ -478,7 +492,7 @@ namespace extra {
 
         // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);
-        drawSmokedPlate(b.x0, b.y0, bw, bh, ui::style::scaleAlpha(0x0B101890u, alpha));
+        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x0B101890u, alpha));
         for (int i = 1; i < count; i++)
         {
             float seamY = b.y0 + i2f(i) * cellH;
