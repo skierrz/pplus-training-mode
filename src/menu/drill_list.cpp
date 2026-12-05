@@ -192,7 +192,7 @@ namespace list {
                 "Drill footstools, lock follow-ups,",
                 "and Aerial Glide Toss (AGT) item",
                 "chains with frame-exact timing.",
-                "Any Fighter", "Free Practice", "L + D-Up: Mode - D-Left: Reset")
+                "Any Fighter", "Free Practice", "L + D-Up: Mode - L + D-Left: Reset")
     };
 #undef TM_LROW
 

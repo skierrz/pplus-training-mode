@@ -145,7 +145,7 @@ namespace pages {
         TM_OLI_BIT("Pull: White", 0x08),
         TM_OLI_BIT("Pull: Purple", 0x10),
         TM_OLI_SCR_CHOICE("Whistle / Lead", TM_OLI_SCR(whistleColor), kOlimarColor, main::kOlimarPikminCount, olimarScratchChanged),
-        TM_FUNC("Move Lead Now", olimarMoveLeadPressed),
+        TM_FUNC("Put Lead Pikmin First", olimarMoveLeadPressed),
         TM_OLI_SCR_CHOICE("All Maturity", TM_OLI_SCR(allMaturity), kOlimarMaturity, main::kOlimarMaturityCount, olimarAllMatChanged),
         TM_OLI_SCR_CHOICE("Red Maturity", TM_OLI_SCR(colorMat) + 0, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
         TM_OLI_SCR_CHOICE("Yellow Maturity", TM_OLI_SCR(colorMat) + 1, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),

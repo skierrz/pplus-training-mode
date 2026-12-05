@@ -79,22 +79,22 @@ CPU_SHIELD = 6
 STATUS_GUARD_DAMAGE = 0x1D
 
 # Lab menu categories and Sidebar utility indices (src/main/ui/pages/):
-# Rail items 0..6 are the 7 top-level categories; 7..10 are pinned utilities.
-MAIN_GENERAL, MAIN_SCENARIOS, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST = range(7)
-MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9, 10
-MAIN_DISABLED, MAIN_ROWS = (), 11
+# Rail items 0..7 are the 8 top-level categories; 8..11 are pinned utilities.
+MAIN_GENERAL, MAIN_SCENARIOS, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST, MAIN_CONTROLS = range(8)
+MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 8, 9, 10, 11
+MAIN_DISABLED, MAIN_ROWS = (), 12
 GEN_FRAME_ADVANCE, GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND = 0, 1, 2, 3
-GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING, GEN_CONTROLS = 4, 5, 6, 7, 8
-GEN_RAIL_ROWS, GEN_TABS_ROWS = 9, 13
+GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING = 4, 5, 6, 7
+GEN_RAIL_ROWS, GEN_TABS_ROWS = 8, 11
 GEN_ROWS = GEN_RAIL_ROWS
 CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
-CPU_DEFENSE_ROW, CPU_SHIELD_HEALTH_ROW = 8, 1
+CPU_SHIELD_HEALTH_ROW = 14
 INFO_PRESET, INFO_SIZE = 0, 1
 CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8
-OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs at default (Advantage Tolerance hidden)
-OSD_ROWS = 22         # visible Individual OSDs rows at default (Wavedash .. B-Reverse / Wavebounce; Advantage Tolerance hidden)
-DISPLAY_DEBUG = 8     # visible Display row at default (Lab Debug is last visible row)
-DISPLAY_ROWS = 9      # visible Display rows at default (Frame Meter .. Lab Debug; Hitbox Colors & DI Vector hidden until enabled)
+OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs
+OSD_ROWS = 22         # Individual OSDs rows (Wavedash .. B-Reverse / Wavebounce)
+DISPLAY_DEBUG = 10    # visible Display row at default (Lab Debug is last visible row)
+DISPLAY_ROWS = 11     # visible Display rows at default (Display Preset .. Lab Debug)
 DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 0, 1, 3  # Display > Lab Debug: P1 Info, CPU Info, PSA, Debug Overlay
 PRESETS = {"none": 0, "state": 1, "ledge": 2, "damage": 3, "debug": 4}
 SIZES = {"small": 0, "medium": 1, "large": 2}
@@ -604,8 +604,8 @@ class Lab:
         self.up(int(m.group("main")))
 
     def go_controls(self):
-        """Enter Lab > Controls via live RAM label lookup."""
-        self.menu_nav_to("Lab > Controls")
+        """Enter top-level Controls category via live RAM label lookup."""
+        self.menu_nav_to("Controls")
         self.tap(["A"])
 
     def close_menu(self):
@@ -1127,7 +1127,7 @@ def set_dpad(emu, lab, up, down):
     """DPad Up and DPad Down through the Controls page, from the match."""
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Lab > Controls > D-Pad Up")
+    lab.menu_nav_to("Controls > D-Pad Up")
     lab.set_choice(SET_DPAD_UP, up)
     lab.menu_select_row("D-Pad Down")
     lab.set_choice(SET_DPAD_DOWN, down)
@@ -1198,7 +1198,7 @@ def infinite_shields(emu, lab, cpu, note, shot):
     write_u8(emu, lab, SET_INFINITE_SHIELDS, 2)  # On
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > Shield & Grab > Shield Health")
+    lab.menu_nav_to("CPU > Shield Health")
     emu.advance(4)
     shot("lab-cpu-shields-60")
     lab.tap(stick=RIGHT)
@@ -1228,8 +1228,8 @@ def player_infinite_shields(emu, lab, human, cpu, note, shot):
     when CPU Infinite Shields Health is lowered), drains on a CPU hit in
     GuardDamage, and refills to 60.0 after dropping shield; On holds 60.0 even
     through CPU hits."""
-    if lab.setting(SET_PLAYER_SHIELDS) != 1:
-        raise LabError(f"Player Infinite Shields starts at {lab.setting(SET_PLAYER_SHIELDS)}, not 1 (On Until Hit)")
+    if lab.setting(SET_PLAYER_SHIELDS) != 0:
+        raise LabError(f"Player Infinite Shields starts at {lab.setting(SET_PLAYER_SHIELDS)}, not 0 (Off)")
 
     saved = {off: lab.setting(off) for off in (
         SET_CPU_CONTROL, SET_CPU_BEHAVIOR, SET_CPU_TDI,
@@ -1347,7 +1347,7 @@ def player_infinite_shields(emu, lab, human, cpu, note, shot):
              f"(CPU health=30), hit -> {after_u:.2f}, drop -> {refilled:.2f}; On hit -> {after_on:.2f}")
     finally:
         emu.neutral(0)
-        write_u8(emu, lab, SET_PLAYER_SHIELDS, 1)
+        write_u8(emu, lab, SET_PLAYER_SHIELDS, 0)
         for off, val in saved.items():
             write_u8(emu, lab, off, val)
         emu.advance(10)
@@ -2297,7 +2297,7 @@ def cmd_test_lab(rest):
                 step = "Start while frame advance is on"
                 cs = sim_clock(lab, human)[1]
                 lab.open_menu(keep=True)
-                lab.menu_nav_to("Lab > Controls > Menu Style")
+                lab.menu_nav_to("Controls > Menu Style")
                 lab.close_menu()
                 wait_frozen(emu, True, frames=90)  # Start let go: frame advance still holds the game
                 note(f"Start opened and closed Lab Menu from frame advance; P1 int 0x4E moved "

@@ -26,17 +26,36 @@ namespace pages {
         return hasInputs() && r.manageCopyTo != r.manageSlot;
     }
 
+    static bool hasAnySlot(int side)
+    {
+        if (!record::positionsSaved())
+        {
+            return false;
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            if (record::slotHasInputs(side, i))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool hasAnyHmnSlot() { return hasAnySlot(main::kSideHuman); }
+    static bool hasAnyCpuSlot() { return hasAnySlot(main::kSideCpu); }
+
 #ifndef __MWERKS__
     static const Option kRows[] = {
         TM_CHOICE("Player", recording.manageSide, kPlayer, 0, record::clearDeleteConfirm),
         TM_CHOICE("Slot", recording.manageSlot, kSlot, 0, record::clearDeleteConfirm),
-        TM_MENU_IF("Alter Inputs", P_ALTER_INPUTS, hasInputs),
+        TM_MENU_IF("Edit Frame Inputs", P_ALTER_INPUTS, hasInputs),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Delete Slot", record::g_deleteSlotLabel,
                record::deleteManagedSlotPressed, hasInputs),
         TM_CHOICE("Copy Slot To", recording.manageCopyTo, kSlot, 0, NULL),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Copy Slot", NULL, record::copyManagedSlot, canCopySlot),
-        TM_MENU_IF("P1 Slot Chances", P_HMN_CHANCES, record::positionsSaved),
-        TM_MENU_IF("CPU Slot Chances", P_CPU_CHANCES, record::positionsSaved)
+        TM_MENU_IF("P1 Slot Chances", P_HMN_CHANCES, hasAnyHmnSlot),
+        TM_MENU_IF("CPU Slot Chances", P_CPU_CHANCES, hasAnyCpuSlot)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
 

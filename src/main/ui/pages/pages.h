@@ -5,7 +5,7 @@
 #include "main/settings.h"
 #include "main/ui/menu.h"
 
-// Lab menu pages grouped under 7 top-level categories; registry.cpp lists them
+// Lab menu pages grouped under 8 top-level categories; registry.cpp lists them
 // in PageId order.
 namespace tm {
 namespace ui {
@@ -18,10 +18,10 @@ namespace pages {
         P_DISPLAY,     // Category 4: Display
         P_OSD_MENU,    // Category 5: OSDs
         P_STAGE_CAST,  // Category 6: Stage & Cast
-        P_CONTROLS,
+        P_CONTROLS,    // Category 7: Controls
         P_DEBUG,
+        P_SCENE_VIS,
         P_COMBO_TRAINER,
-        P_COMBO_METERS,
         P_TECH,
         P_ADVANCED_COUNTER,
         P_SLOTS,
@@ -32,24 +32,21 @@ namespace pages {
         P_CPU_OVERLAYS,
         P_HMN_INFO,
         P_CPU_INFO,
-        P_LEDGEDASH_HUD,
         P_FIGHTER_SWAP,
         P_THEME,
         P_REVERSALS,
-        P_CPU_DI,
         P_CPU_COUNTERS,
-        P_CPU_DEFENSE,
         P_COUNTER_POOL,
         P_OLIMAR,
         P_OSD_INDIVIDUAL,
         P_TECH_WEIGHTS,
-        P_REC_MANAGE,
         P_COLLISION,
         P_HUD_OVERLAYS,
         P_RESET_DATA,
         P_COUNT
     };
-    enum { kCategoryCount = 7 };
+    enum { kCategoryCount = 8 };
+    TM_STATIC_ASSERT(P_COUNT == 32, tm_pages_fit_32bit_mask);
     TM_STATIC_ASSERT(P_COUNT <= kMaxPages, tm_pages_fit_menu_state);
 
 #ifdef __MWERKS__
@@ -67,8 +64,8 @@ namespace pages {
     extern TM_PAGE_QUAL Page kStageCast;
     extern TM_PAGE_QUAL Page kControls;
     extern TM_PAGE_QUAL Page kDebug;
+    extern TM_PAGE_QUAL Page kSceneVis;
     extern TM_PAGE_QUAL Page kComboTrainer;
-    extern TM_PAGE_QUAL Page kComboMeters;
     extern TM_PAGE_QUAL Page kTechOptions;
     extern TM_PAGE_QUAL Page kAdvancedCounter;
     extern TM_PAGE_QUAL Page kSlotManagement;
@@ -79,18 +76,14 @@ namespace pages {
     extern TM_PAGE_QUAL Page kCpuOverlays;
     extern TM_PAGE_QUAL Page kHmnInfo;
     extern TM_PAGE_QUAL Page kCpuInfo;
-    extern TM_PAGE_QUAL Page kLedgedashHud;
     extern const Page kFighterSwap;
     extern TM_PAGE_QUAL Page kTheme;
     extern TM_PAGE_QUAL Page kReversalSlots;
-    extern TM_PAGE_QUAL Page kCpuDi;
     extern TM_PAGE_QUAL Page kCpuCounters;
-    extern TM_PAGE_QUAL Page kCpuDefense;
     extern TM_PAGE_QUAL Page kCounterPool;
     extern TM_PAGE_QUAL Page kOlimar;
     extern TM_PAGE_QUAL Page kOsdIndividual;
     extern TM_PAGE_QUAL Page kTechWeights;
-    extern TM_PAGE_QUAL Page kRecManage;
     extern TM_PAGE_QUAL Page kCollision;
     extern TM_PAGE_QUAL Page kHudOverlays;
     extern TM_PAGE_QUAL Page kResetData;
@@ -99,6 +92,9 @@ namespace pages {
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     void clearResetDataConfirm();
+    u8 matchDisplayPreset(const main::Settings& s, bool solo);
+    void applyDisplayPreset(main::Settings& s, u8 preset, bool solo);
+    void syncDisplayPresetScratch();
 
 #ifdef __MWERKS__
     struct RowSpec {
@@ -130,6 +126,7 @@ namespace pages {
     Option* initScenariosPage(Option* buf);
     Option* initDisplayPages(Option* buf);
     Option* initOsdMenuPage(Option* buf);
+    void detachOsdMenuPage();
     Option* initComboTrainerPages(Option* buf);
     Option* initTechOptionsPage(Option* buf);
     Option* initRecordingPage(Option* buf);
@@ -141,7 +138,6 @@ namespace pages {
     void detachAlterInputsPage();
     Option* initSlotManagementPage(Option* buf);
     Option* initSlotChancesPages(Option* buf);
-    Option* initLedgedashHudPage(Option* buf);
     Option* initOlimarPage(Option* buf);
 #endif
 

@@ -210,29 +210,28 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
-        // Canonical page hide masks (defense-in-depth).
+        // Canonical page hide masks (defense-in-depth; P_COUNT == 32 fits in 32-bit Lo).
         static const u32 kHideLoSolo =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
-            | (1u << ui::pages::P_COMBO_METERS) | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
-            | (1u << ui::pages::P_LEDGEDASH_HUD) | (1u << ui::pages::P_OLIMAR);
+            | (1u << ui::pages::P_CPU_OVERLAYS) | (1u << ui::pages::P_CPU_INFO)
+            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_HUD_OVERLAYS) | (1u << ui::pages::P_RESET_DATA);
 
-        static const u32 kHideHiSolo =
-            (1u << (ui::pages::P_HUD_OVERLAYS - 32)) | (1u << (ui::pages::P_RESET_DATA - 32));
+        static const u32 kHideHiSolo = 0u;
 
         static const u32 kHideLo2p =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS) | (1u << ui::pages::P_CPU)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY) | (1u << ui::pages::P_STAGE_CAST)
             | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_DEBUG) | (1u << ui::pages::P_COMBO_TRAINER)
-            | (1u << ui::pages::P_OLIMAR);
+            | (1u << ui::pages::P_OLIMAR) | (1u << ui::pages::P_RESET_DATA);
 
         static const u32 kHideLoCombo =
             (1u << ui::pages::P_GENERAL) | (1u << ui::pages::P_SCENARIOS)
             | (1u << ui::pages::P_RECORDING) | (1u << ui::pages::P_DISPLAY)
-            | (1u << ui::pages::P_CONTROLS);
+            | (1u << ui::pages::P_CONTROLS) | (1u << ui::pages::P_RESET_DATA);
 
-        static const u32 kHideHiResetOnly = (1u << (ui::pages::P_RESET_DATA - 32));
+        static const u32 kHideHiResetOnly = 0u;
 
         // Flat zero-relocation row pool for all 17 Curated Tab-0 & overflow Subpages.
         static const RowRef kRowPool[] = {
@@ -391,7 +390,7 @@ namespace extra {
             {ui::pages::P_CPU, 0},         // CPU Damage
             {ui::pages::P_CPU, 1},         // Lock CPU Damage
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_CPU, 10},        // Ledge Option
+            {ui::pages::P_CPU, 21},        // Ledge Option
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [133..143] SDI Training Main (11 rows; 8-9 visible -> 0 default scroll)
@@ -526,89 +525,80 @@ namespace extra {
 
         // Shared Visuals templates (all 8-10 default visible rows -> 0 default scroll).
         static const RowRef kVisSoloSrc[11] = {
-            {kSynthPage, kSynthDispPreset},
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 0},      // Display Preset
+            {ui::pages::P_DISPLAY, 2},      // Input Viewer
+            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons
+            {ui::pages::P_DISPLAY, 4},      // Button Labels
+            {ui::pages::P_DISPLAY, 1},      // Frame Meter
+            {ui::pages::P_DISPLAY, 6},      // Hitboxes
+            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors
             {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
             {ui::pages::P_DEBUG, 0},        // P1 Info Display
-            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+            {ui::pages::P_DISPLAY, 11}      // Scene Visibility >
         };
 
         static const RowRef kVisDynSrc[13] = {
-            {kSynthPage, kSynthDispPreset},
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 0},      // Display Preset
+            {ui::pages::P_DISPLAY, 2},      // Input Viewer
+            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons
+            {ui::pages::P_DISPLAY, 4},      // Button Labels
+            {ui::pages::P_DISPLAY, 1},      // Frame Meter
+            {ui::pages::P_DISPLAY, 6},      // Hitboxes
+            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
             {ui::pages::P_HUD_OVERLAYS, 0}, // P1 Overlays (shown when Solo)
-            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters (shown when 2P)
+            {ui::pages::P_DISPLAY, 10},     // HUD & Meters (shown when 2P)
             {ui::pages::P_DEBUG, 0},        // P1 Info Display
             {ui::pages::P_DEBUG, 1},        // CPU Info Display (shown when 2P)
-            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+            {ui::pages::P_DISPLAY, 11}      // Scene Visibility >
         };
 
         static const RowRef kVis2pNoDiSrc[12] = {
-            {kSynthPage, kSynthDispPreset},
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 0},      // Display Preset
+            {ui::pages::P_DISPLAY, 2},      // Input Viewer
+            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons
+            {ui::pages::P_DISPLAY, 4},      // Button Labels
+            {ui::pages::P_DISPLAY, 1},      // Frame Meter
+            {ui::pages::P_DISPLAY, 6},      // Hitboxes
+            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
-            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
+            {ui::pages::P_DISPLAY, 10},     // HUD & Meters
             {ui::pages::P_DEBUG, 0},        // P1 Info Display
             {ui::pages::P_DEBUG, 1},        // CPU Info Display
-            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+            {ui::pages::P_DISPLAY, 11}      // Scene Visibility >
         };
 
-        static const RowRef kVis2pFocusedSrc[14] = {
-            {kSynthPage, kSynthDispPreset},
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
-            {ui::pages::P_DISPLAY, 7},      // DI Display
-            {ui::pages::P_DISPLAY, 8},      // DI Vector
+        static const RowRef kVis2pFocusedSrc[13] = {
+            {ui::pages::P_DISPLAY, 0},      // Display Preset
+            {ui::pages::P_DISPLAY, 2},      // Input Viewer
+            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons
+            {ui::pages::P_DISPLAY, 4},      // Button Labels
+            {ui::pages::P_DISPLAY, 1},      // Frame Meter
+            {ui::pages::P_DISPLAY, 6},      // Hitboxes
+            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 8},      // DI Display (unified)
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
-            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
+            {ui::pages::P_DISPLAY, 10},     // HUD & Meters
             {ui::pages::P_DEBUG, 0},        // P1 Info Display
             {ui::pages::P_DEBUG, 1},        // CPU Info Display
-            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
+            {ui::pages::P_DISPLAY, 11}      // Scene Visibility >
         };
 
-        static const RowRef kVisSandboxSrc[14] = {
-            {kSynthPage, kSynthDispPreset},
-            {ui::pages::P_DISPLAY, 1},      // Input Viewer
-            {ui::pages::P_DISPLAY, 2},      // Input Mapping
-            {ui::pages::P_DISPLAY, 3},      // Button Labels
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 4},      // Combo Counter
-            {ui::pages::P_DISPLAY, 5},      // Hitboxes
-            {ui::pages::P_DISPLAY, 6},      // Hitbox Colors
-            {ui::pages::P_DISPLAY, 7},      // DI Display
-            {ui::pages::P_DISPLAY, 8},      // DI Vector
+        static const RowRef kVisSandboxSrc[13] = {
+            {ui::pages::P_DISPLAY, 0},      // Display Preset
+            {ui::pages::P_DISPLAY, 2},      // Input Viewer
+            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons
+            {ui::pages::P_DISPLAY, 4},      // Button Labels
+            {ui::pages::P_DISPLAY, 1},      // Frame Meter
+            {ui::pages::P_DISPLAY, 5},      // Combo Counter HUD
+            {ui::pages::P_DISPLAY, 6},      // Hitboxes
+            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors
+            {ui::pages::P_DISPLAY, 8},      // DI Display (unified)
             {ui::pages::P_DISPLAY, 9},      // Boxes & Heatmap
-            {ui::pages::P_DISPLAY, 10},     // Overlays & Meters
-            {ui::pages::P_DISPLAY, 12},     // Lab Debug >
-            {kSynthPage, kSynthSceneMenu}   // Scene Visibility >
-        };
-
-        static const RowRef kSceneSrc[kCurMaxScene] = {
-            {ui::pages::P_DEBUG, 5}, // Fighter Models
-            {ui::pages::P_DEBUG, 6}, // Stage Model
-            {ui::pages::P_DEBUG, 7}, // Effects
-            {ui::pages::P_DEBUG, 4}  // Match HUD
+            {ui::pages::P_DISPLAY, 10},     // HUD & Meters
+            {ui::pages::P_DISPLAY, 13},     // Lab Debug >
+            {ui::pages::P_DISPLAY, 11}      // Scene Visibility >
         };
 
         static const u32 kDrillAllowBase = kCuratedAllowStageOptions | kCuratedResetLayer2;
@@ -791,7 +781,6 @@ namespace extra {
             const ui::Page* pages[kBttPageCount];
             ui::Option mainOpts[kCurMaxMain];
             ui::Option visOpts[kCurMaxVis];
-            ui::Option sceneOpts[kCurMaxScene];
             ui::Option prefOpts[kCurMaxPref];
             ui::Option subOpts[kCurMaxSub];
             RowRef visSrcActive[kCurMaxVis];
@@ -799,7 +788,6 @@ namespace extra {
             ui::Page mainPage;
             ui::Page visualPage;
             ui::Page prefPage;
-            ui::Page scenePage;
             ui::Page subPage;
             const char* tabLabels[kCurCatCount];
             ui::MenuAction railUtils[kCurUtilCount];
@@ -898,39 +886,6 @@ namespace extra {
                 curatedMatchDisplayPreset(main::settings(), isSoloNow());
         }
 
-        void applyDisplayPreset(u8 preset, bool solo)
-        {
-            main::DisplaySettings& d = main::settings().display;
-            u8 whoMask = solo ? static_cast<u8>(display::kWhoHuman) : static_cast<u8>(display::kWhoBoth);
-            if (preset == kBttDispHitboxes)
-            {
-                d.hitboxes = solo ? static_cast<u8>(d.hitboxes | whoMask) : whoMask;
-                d.envCollision = 0;
-                d.models = solo ? static_cast<u8>(d.models & ~whoMask) : 0;
-                d.stageModel = 1;
-                d.effects = 0;
-                d.hud = 1;
-            }
-            else if (preset == kBttDispEnvironment)
-            {
-                d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
-                d.envCollision = 1;
-                d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
-                d.stageModel = 0;
-                d.effects = 0;
-                d.hud = 1;
-            }
-            else
-            {
-                d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
-                d.envCollision = 0;
-                d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
-                d.stageModel = 1;
-                d.effects = 1;
-                d.hud = 1;
-            }
-        }
-
         void displayPresetChanged()
         {
             bool solo = isSoloNow();
@@ -943,7 +898,7 @@ namespace extra {
                 }
                 v = kBttDispDefault;
             }
-            applyDisplayPreset(v, solo);
+            ui::pages::applyDisplayPreset(main::settings(), v, solo);
             ui::menuScratch()[ui::kBttDispPresetScratchOffset] = v;
         }
 
@@ -1298,11 +1253,11 @@ namespace extra {
                 break;
             case kCurVis2pFocused:
                 vSrc = kVis2pFocusedSrc;
-                vCnt = 14;
+                vCnt = 13;
                 break;
             case kCurVisSandbox:
                 vSrc = kVisSandboxSrc;
-                vCnt = 14;
+                vCnt = 13;
                 break;
             default:
                 break;
@@ -1311,32 +1266,16 @@ namespace extra {
             for (int i = 0; i < vCnt; i++)
             {
                 net.visSrcActive[i] = vSrc[i];
-                ui::Option o = resolveRowRef(base, vSrc[i], d);
-                if (vSrc[i].page == ui::pages::P_DISPLAY && vSrc[i].row == 5) // Hitboxes
-                {
-                    o.onChange = syncDisplayPresetScratch;
-                }
-                net.visOpts[i] = o;
+                net.visOpts[i] = resolveRowRef(base, vSrc[i], d);
             }
             net.visualPage.title = curStr(27);
             net.visualPage.options = net.visOpts;
             net.visualPage.count = net.visCount;
 
-            // 4. Visuals > Scene Visibility subpage
-            for (int i = 0; i < kCurMaxScene; i++)
-            {
-                ui::Option o = base[kSceneSrc[i].page]->options[kSceneSrc[i].row];
-                o.onChange = syncDisplayPresetScratch;
-                net.sceneOpts[i] = o;
-            }
-            net.scenePage.title = buildSynthOption(kSynthSceneMenu, d).name;
-            net.scenePage.options = net.sceneOpts;
-            net.scenePage.count = kCurMaxScene;
-
-            // 5. Tab 3 Prefs page (dynamically composed from descriptor flags)
+            // 4. Tab 3 Prefs page (dynamically composed from descriptor flags)
             int pCnt = 0;
             bool gated = (d.flags & kCmGateSpeedByMode) != 0u;
-            const RowRef kFixedHead[2] = {{ui::pages::P_DISPLAY, 11}, {ui::pages::P_CONTROLS, 8}};
+            const RowRef kFixedHead[2] = {{ui::pages::P_DISPLAY, 12}, {ui::pages::P_CONTROLS, 8}};
             for (int i = 0; i < 2; i++)
             {
                 net.prefSrcActive[pCnt] = kFixedHead[i];
@@ -1401,13 +1340,13 @@ namespace extra {
             pCnt++;
 
             net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            net.prefSrcActive[pCnt].row = 11; // Credits
-            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[11];
+            net.prefSrcActive[pCnt].row = 9; // Credits
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[9];
             pCnt++;
 
             net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            net.prefSrcActive[pCnt].row = 12; // Return to Mode Select
-            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[12];
+            net.prefSrcActive[pCnt].row = 10; // Return to Mode Select
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[10];
             pCnt++;
 
             net.prefCount = static_cast<u8>(pCnt);
@@ -1506,24 +1445,16 @@ namespace extra {
             }
             if (pageId == P_HUD_OVERLAYS)
             {
-                if ((o.flags & ui::kFlagScratch) == 0 && o.offset == TM_FIELD(general.offlineVersus))
-                {
-                    return true;
-                }
-                if (o.kind == ui::kKindMenu && o.max == P_LEDGEDASH_HUD && (d.flags & kCmAllowLedgeHud) == 0u)
-                {
-                    return true;
-                }
-                return false;
-            }
-            if (pageId == P_DEBUG)
-            {
-                // Combo Lab exposes P_DEBUG under Visuals; hide Scene Visibility rows already in Scene Visibility >.
                 if ((o.flags & ui::kFlagScratch) == 0)
                 {
                     u16 off = o.offset;
-                    if (off == TM_FIELD(display.hud) || off == TM_FIELD(display.models)
-                        || off == TM_FIELD(display.stageModel) || off == TM_FIELD(display.effects))
+                    if (off == TM_FIELD(general.offlineVersus))
+                    {
+                        return true;
+                    }
+                    if ((d.flags & kCmAllowLedgeHud) == 0u
+                        && (off == TM_FIELD(general.ledgeHud) || off == TM_FIELD(general.ledgeMaxFrames)
+                            || off == TM_FIELD(general.ledgeGalint) || off == TM_FIELD(general.ledgePanel)))
                     {
                         return true;
                     }
@@ -1564,6 +1495,7 @@ namespace extra {
                 }
                 return off != TM_FIELD(osd.position)
                        && off != TM_FIELD(osd.maxMessages)
+                       && (solo || off != TM_FIELD(osdPresets.flags))
                        && off != TM_FIELD(osd.timingMeter)
                        && off != TM_FIELD(osd.techSparkle)
                        && off != TM_FIELD(osdPresets.techSparkleStyle);
@@ -1573,11 +1505,6 @@ namespace extra {
                 if ((o.flags & ui::kFlagScratch) != 0)
                 {
                     return true;
-                }
-                // Trap 4: Allow Advantage Tolerance (kKindInt) whenever Shield/Hit Advantage OSD is allowed.
-                if (o.kind == ui::kKindInt && o.offset == TM_FIELD(osd.advantageTolerance))
-                {
-                    return (s_scope.allowedOsdMask & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) == 0u;
                 }
                 if (o.kind != ui::kKindToggle)
                 {
@@ -1621,8 +1548,8 @@ namespace extra {
                 int u = static_cast<int>(row) - kCurCatCount;
                 if (u == 0) return curDesc(d.resetDescIdx);
                 bool hasCredits = lab::creditsModalAvailable();
-                if (hasCredits && u == 1) return optionDesc(ui::pages::P_COUNT, 10u);
-                if ((!hasCredits && u == 1) || (hasCredits && u == 2)) return optionDesc(ui::pages::P_COUNT, 9u);
+                if (hasCredits && u == 1) return optionDesc(ui::pages::P_COUNT, 11u);
+                if ((!hasCredits && u == 1) || (hasCredits && u == 2)) return optionDesc(ui::pages::P_COUNT, 10u);
                 return NULL;
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP) return curDesc(d.swapWarnDescIdx);
@@ -1630,7 +1557,6 @@ namespace extra {
             if (pageId == kBttPageMain && row < s_net->mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
             if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
             if (pageId == kBttPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
-            if (pageId == kBttPageScene && row < kCurMaxScene) return optionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
             if (pageId == kBttPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
             return NULL;
         }
@@ -1680,8 +1606,8 @@ namespace extra {
         }
 
         static ui::MenuScope s_guardScope = {
+            (1u << ui::pages::P_RESET_DATA),
             0u,
-            (1u << (ui::pages::P_RESET_DATA - 32)),
             guardHideOption,
             0u,
             NULL,
@@ -1710,27 +1636,7 @@ namespace extra {
 
     u8 curatedMatchDisplayPreset(const main::Settings& s, bool solo)
     {
-        bool hb = solo ? ((s.display.hitboxes & display::kWhoHuman) != 0) : (s.display.hitboxes == display::kWhoBoth);
-        bool hbOff = solo ? ((s.display.hitboxes & display::kWhoHuman) == 0) : (s.display.hitboxes == 0);
-        bool env = s.display.envCollision != 0;
-        bool mdl = solo ? ((s.display.models & display::kWhoHuman) != 0) : (s.display.models == display::kWhoBoth);
-        bool mdlOff = solo ? ((s.display.models & display::kWhoHuman) == 0) : (s.display.models == 0);
-        bool stg = s.display.stageModel != 0;
-        bool fx = s.display.effects != 0;
-        bool hud = s.display.hud != 0;
-        if (hbOff && !env && mdl && stg && fx && hud)
-        {
-            return static_cast<u8>(kBttDispDefault);
-        }
-        if (hb && !env && mdlOff && stg && !fx && hud)
-        {
-            return static_cast<u8>(kBttDispHitboxes);
-        }
-        if (hbOff && env && mdl && !stg && !fx && hud)
-        {
-            return static_cast<u8>(kBttDispEnvironment);
-        }
-        return static_cast<u8>(kBttDispCustom);
+        return ui::pages::matchDisplayPreset(s, solo);
     }
 
     u8 bttMatchDisplayPreset(const main::Settings& s)
@@ -1804,7 +1710,6 @@ namespace extra {
             net->pages[kBttPageMain] = &net->mainPage;
             net->pages[kBttPageVisuals] = &net->visualPage;
             net->pages[kBttPagePrefs] = &net->prefPage;
-            net->pages[kBttPageScene] = &net->scenePage;
             net->pages[kCurPageSub] = &net->subPage;
         }
         populateComposedPages(*net, net->pages, d);

@@ -87,15 +87,17 @@ namespace pages {
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
 
     static const Option kRows[] = {
-        TM_CHOICE_P("Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, NULL),
-        TM_INT("Hold Repeat Delay", controls.advanceDelay, 5, 60, 30, "%df", NULL),
-        TM_CHOICE_P("Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, NULL),
+        TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, NULL),
+        TM_INT("Frame Advance Delay", controls.advanceDelay, 5, 60, 30, "%df", NULL),
+        TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, NULL),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, 2, main::kDownNone, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
-        TM_TOGGLE("P+ Code Menu Shortcut", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
+        TM_TOGGLE("Allow P+ Code Menu", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
+        TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
+        TM_TOGGLE("Replay Takeover", controls.replayTakeover, 0, NULL),
         TM_MENU("Reset Data", P_RESET_DATA)
     };
 

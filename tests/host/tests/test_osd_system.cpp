@@ -401,8 +401,8 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     const ui::Page& displayPage = *menu.pages[ui::pages::P_DISPLAY];
     const ui::Page& themePage = *menu.pages[ui::pages::P_THEME];
 
-    // Progressive-disclosure Display places Theme at raw row 11 (visible row 7 at default).
-    const u8 themeRow = 11;
+    // Progressive-disclosure Display places Theme at raw row 12.
+    const u8 themeRow = 12;
     CHECK_STR("Theme", displayPage.options[themeRow].name);
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(displayPage.options[themeRow].kind));
     CHECK_EQ(static_cast<int>(ui::pages::P_THEME), static_cast<int>(displayPage.options[themeRow].max));
@@ -634,7 +634,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     osdArea->used = 31;
     storage::AreaEntry* presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    CHECK_EQ(15u, presetsArea->used);
+    CHECK_EQ(16u, presetsArea->used);
     presetsArea->used = 12;
     resealFile(kFileA);
     storage::noticeClear();
@@ -648,7 +648,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     storage::detach();
     presetsArea = findAreaEntry(kFileA, storage::kAreaOsdPresets);
     REQUIRE(presetsArea != NULL);
-    presetsArea->used = 15;
+    presetsArea->used = 16;
 
     // Simulate Theme v1 SD file where kAreaOsd had used == 24 (ending after bgAlpha):
     // must preserve bgColor/bgAlpha and default Theme v2 + timingMeter + techSparkle fields.

@@ -335,10 +335,10 @@ namespace style {
     static const float kRailValCenter = 495.0f;
     static const float kRailValMaxW = 140.0f;
     static const float kRailItemTop = 73.0f;     // aligns with option row 0
-    static const float kRailItemPitch = 28.0f;   // kRailItemH (23) + kFibTight (5)
-    static const float kRailItemH = 23.0f;
-    static const float kRailUtilDivY = 270.0f;   // centered between 7 categories (end 264) and utilities (278)
-    static const float kRailUtilTop = 278.0f;    // 3 utilities end at 357 (symmetric 9 px bottom)
+    static const float kRailItemPitch = 25.0f;   // kRailItemH (21) + 4 px gap -> 8 categories end at 269
+    static const float kRailItemH = kFibRowH;    // 21.0f (F8)
+    static const float kRailUtilDivY = 274.0f;   // centered between 8 categories (end 269) and utilities (280)
+    static const float kRailUtilTop = 280.0f;    // 4 utilities at 19 px pitch end at 355 (11 px margin above desc)
     static const float kRailTextX = 58.0f;       // clears left-rail cursor triangle by 5+ px (03-mockup)
     static const float kRailTextMaxW = 126.0f;
     static const float kRailCap = 11.5f;         // chunky Brawl DisplayFont on Sidebar categories (pre3 look)

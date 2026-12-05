@@ -12,6 +12,7 @@
 #endif
 
 #include "main/extra.h"
+#include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/tracker.h"
 #include "main/gfx/text.h"
@@ -191,6 +192,11 @@ namespace osd {
     Message* post(int player, int id, gfx::Rgba color, const char* format, ...)
     {
         if (s_messages == NULL || player < 0 || player >= kPlayers)
+        {
+            return NULL;
+        }
+        const main::Settings& st = main::settings();
+        if (st.size != 0 && game::cpuPlayer(player, false) && (st.osdPresets.flags & main::kOsdFlagShowCpu) == 0u)
         {
             return NULL;
         }

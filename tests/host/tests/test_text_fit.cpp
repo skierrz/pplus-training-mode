@@ -797,11 +797,11 @@ TEST(text_fit, lab_menu_pages)
                 {
                     ui::MenuState state;
                     memset(&state, 0, sizeof(state));
-                    state.category = 1;
+                    state.category = 4;
                     state.depth = 2;
-                    state.stack[0] = ui::pages::P_SCENARIOS;
-                    state.stack[1] = ui::pages::P_COMBO_TRAINER;
-                    state.stack[2] = ui::pages::P_COMBO_METERS;
+                    state.stack[0] = ui::pages::P_DISPLAY;
+                    state.stack[1] = ui::pages::P_HUD_OVERLAYS;
+                    state.stack[2] = ui::pages::P_HMN_OVERLAYS;
                     state.openStart = openStart != 0;
                     state.controllerType = ct;
                     canvas::clear();
@@ -2497,5 +2497,15 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     CHECK(runOf("3 Hits (14%)") == NULL);
     CHECK(betweenGliding->y < betweenY - 1.0f);
     CHECK(comboFinal->y > betweenGliding->y + 10.0f);
+
+    // 6. Show CPU OSDs defaults Off (0 = P1 Only): CPU posts (player 1) drop while P1 (player 0) posts cleanly.
+    main::resetSettings();
+    osd_real::reset();
+    CHECK_EQ(0u, main::settings().osdPresets.flags & main::kOsdFlagShowCpu);
+    CHECK(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "P1 WD") != NULL);
+    CHECK(osd_real::post(1, osd_real::kIdWavedash, osd_real::kWhite, "CPU WD") == NULL);
+    main::settings().osdPresets.flags |= main::kOsdFlagShowCpu;
+    CHECK(osd_real::post(1, osd_real::kIdWavedash, osd_real::kWhite, "CPU WD") != NULL);
+    main::settings().osdPresets.flags &= ~main::kOsdFlagShowCpu;
     osd_real::reset();
 }

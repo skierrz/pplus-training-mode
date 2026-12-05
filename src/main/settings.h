@@ -268,12 +268,19 @@ namespace main {
         kSparkleStyleCount
     };
 
+    // Bitmask flags in OsdPresetsSettings::flags (byte 479).
+    enum OsdFlag {
+        kOsdFlagShowCpu = 1 << 0,    // 0 = P1 Only (default), 1 = P1 + CPU OSDs
+        kOsdFlagMissesOnly = 1 << 1, // 1 = suppress green/hit timing OSDs, show misses only
+        kOsdFlagsAll = kOsdFlagShowCpu | kOsdFlagMissesOnly
+    };
+
     struct OsdPresetsSettings {
         u32 customMask[kOsdCustomSlotCount]; // bits 0..30 = OSD toggles (22 used), bit 31 = kOsdCustomSavedBit
         u8 techSparkleStyle;                 // TechSparkleStyle (0..4, default kSparkleStyleFlash)
         u8 rarOsd;                           // 0 Off, 1 On: RAR OSD
         u8 bReverseOsd;                      // 0 Off, 1 On: B-Reverse / Wavebounce OSD
-        u8 reserved[1];
+        u8 flags;                            // OsdFlag bitmask (default 0 = P1 Only)
     };
 
     // OSDs > Tech Sparkle (clean-room native ef_common visual cue).
@@ -769,6 +776,7 @@ namespace main {
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.techSparkleStyle) == 476, tm_settings_sparkle_style_at_476);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.rarOsd) == 477, tm_settings_rar_osd_at_477);
     TM_STATIC_ASSERT(offsetof(Settings, osdPresets.bReverseOsd) == 478, tm_settings_breverse_osd_at_478);
+    TM_STATIC_ASSERT(offsetof(Settings, osdPresets.flags) == 479, tm_settings_osd_flags_at_479);
     TM_STATIC_ASSERT(offsetof(Settings, drillOsds) == 480, tm_settings_drill_osds_at_480);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts) == 704, tm_settings_input_viewer_opts_at_704);
     TM_STATIC_ASSERT(offsetof(Settings, inputViewerOpts.mode) == 704, tm_settings_input_viewer_mode_at_704);

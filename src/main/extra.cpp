@@ -613,6 +613,15 @@ namespace main {
         }
 #endif
     }
+
+    const char* extraFighterTechName()
+    {
+        if (s_hooks != NULL && s_hooks->fighterTechName != NULL)
+        {
+            return s_hooks->fighterTechName();
+        }
+        return NULL;
+    }
 }
 
 #ifdef __MWERKS__

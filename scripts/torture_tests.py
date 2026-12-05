@@ -953,7 +953,8 @@ def run_cat6(rel):
         # Perform 3 clean Ice Climbers wavedashes while paused step-by-step (100% deterministic:
         # wait for Wait/Landing finish -> hold X until airborne -> airdodge down-right/down-left).
         # Assert: Wavedash OSD (id 0) fires once per wavedash (techniques.cpp skips partner),
-        # AND P+ Tech OSD (id 22 = kIdPPlusTech) + TMTT slot 0 successes MUST ALSO fire ONCE per wavedash!
+        # TMTT slot 0 successes ALSO increments once per wavedash, and duplicate universal
+        # id 22 Wavedash OSD is suppressed when Wavedash OSD is already active.
         wd_log_pos = len(emu.log_text())
         tt_before = tmtt.read()["slots"][0]
         g.mods.clear()
@@ -987,10 +988,10 @@ def run_cat6(rel):
         print(f"    IC wavedashes: wdOsd={wd_osd_count}, pplusTechOsd={tech_osd_count}, tmttSuccessDelta={tt_delta}")
         if wd_osd_count < 2:
             raise TortureError(f"cat6b IC wavedash input failed to register (wd_osd={wd_osd_count})")
-        if tech_osd_count != wd_osd_count or tt_delta != wd_osd_count:
+        if tech_osd_count != 0 or tt_delta != wd_osd_count:
             raise TortureError(
-                f"cat6b REAL BUG: IC P+ Tech OSD / TMTT parity mismatch! "
-                f"wdOsd={wd_osd_count} vs pplusTechOsd={tech_osd_count}, tmttSuccessDelta={tt_delta}"
+                f"cat6b REAL BUG: IC P+ Tech OSD dedupe / TMTT parity mismatch! "
+                f"wdOsd={wd_osd_count} vs pplusTechOsd={tech_osd_count} (want 0), tmttSuccessDelta={tt_delta}"
             )
 
         # Nana separation, grab/throw, and Nana KO offstage + savestate save/load recovery.
@@ -2054,7 +2055,7 @@ def run_cat2(rel):
             RT.record_hmn(r)
             emu.h.call("resume")
             lab.open_menu()
-            lab.menu_nav_to("Recording > Playback & Positions > Export Recording")
+            lab.menu_nav_to("Recording > Export Recording")
             epos = lab.log_pos()
             lab.tap(["A"])
             ST.wait_line(emu, "cat2 export", r"storage: exported \S+", epos, 300)
@@ -2586,7 +2587,7 @@ def run_cat11(rel):
                 rec.request("cpu-mode")
                 emu.advance(4)
             lab.open_menu()
-            lab.menu_nav_to("Recording > Playback & Positions > Export Recording")
+            lab.menu_nav_to("Recording > Export Recording")
             epos = lab.log_pos()
             lab.tap(["A"])
             m_exp = ST.wait_line(emu, "11d 12-slot export", r"storage: exported (\S+) \((\d+) bytes\)", epos, 300)

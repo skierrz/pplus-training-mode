@@ -388,7 +388,7 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
                 }
                 bootMatchFresh();
                 CHECK(host::card::has(kFileA) || host::card::has(kFileB));
-                CHECK_EQ(static_cast<int>(cam), static_cast<int>(main::settings().general.cameraMode));
+                CHECK_EQ(0, static_cast<int>(main::settings().general.cameraMode)); // session-only
                 CHECK_EQ(static_cast<int>(wd), static_cast<int>(main::settings().osd.wavedash));
                 CHECK_EQ(static_cast<int>(cc), static_cast<int>(main::settings().general.comboCounter));
                 CHECK_EQ(static_cast<int>(monoDelay), static_cast<int>(main::settings().controls.advanceDelay));
@@ -414,7 +414,7 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
                 storage::detach();
                 cleanCardFlags();
                 bootMatchFresh();
-                CHECK_EQ(static_cast<int>(cam2), static_cast<int>(main::settings().general.cameraMode));
+                CHECK_EQ(0, static_cast<int>(main::settings().general.cameraMode)); // session-only
                 CHECK_EQ(static_cast<int>(wd2), static_cast<int>(main::settings().osd.wavedash));
                 CHECK_EQ(static_cast<int>(cc2), static_cast<int>(main::settings().general.comboCounter));
                 CHECK_EQ(static_cast<int>(monoDelay), static_cast<int>(main::settings().controls.advanceDelay));
@@ -447,7 +447,7 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
     bootMatchFresh();
     // Let mkdir finish synchronously (delay=0), then stall the write job (delay=3010).
     host::card::setDelay(0);
-    main::settings().general.cameraMode = 2;
+    main::settings().general.diDisplay = 1;
     storage::settingsMenuClosed();
     host::card::setDelay(3010);
     tickMatch(1); // completes kFolder and starts stalled kWrite
@@ -456,7 +456,7 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
     storage::detach();
     host::card::setDelay(0);
     bootMatchFresh();
-    main::settings().general.cameraMode = 1;
+    main::settings().general.ledgeHud = 1;
     storage::settingsMenuClosed();
     tickMatch(4);
     // While s_jobStale is active, no overlapping SD write may start (s_again queues it).
@@ -745,7 +745,7 @@ TEST(prop_storage, areas_migration_and_sanitize_idempotence)
             tickMatch(6);
             storage::detach();
             bootMatchFresh();
-            CHECK_EQ(static_cast<int>(nextCam), static_cast<int>(main::settings().general.cameraMode));
+            CHECK_EQ(0, static_cast<int>(main::settings().general.cameraMode)); // session-only
             CHECK_EQ(static_cast<int>(nextCc), static_cast<int>(main::settings().general.comboCounter));
         }
 
@@ -1267,7 +1267,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     drainAllDrivers();
 
     u8* block = bootMatchFresh();
-    main::settings().general.cameraMode = 1;
+    main::settings().general.moveStaling = 0;
     main::settings().display.hitboxes = 0;
     storage::settingsMenuClosed();
     tickMatch(6);
@@ -1297,7 +1297,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 
     bootMatchFresh();
     CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
-    CHECK_EQ(1, static_cast<int>(main::settings().general.cameraMode));
+    CHECK_EQ(0, static_cast<int>(main::settings().general.moveStaling));
     storage::detach();
 
     // ---- S2: Quick Setup Reset Lab Settings (in-flight async write) -> immediate Hitboxes edit -> detach ----

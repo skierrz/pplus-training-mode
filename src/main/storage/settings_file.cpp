@@ -45,6 +45,7 @@ namespace storage {
         TM_SESSION(general.lockPlayerPercent),
         TM_SESSION(general.frameAdvance),
         TM_SESSION(general.gameSpeed),
+        TM_SESSION(general.cameraMode),
         TM_SESSION(display.debugOverlay),
         TM_SESSION(display.hud),
         TM_SESSION(display.models),
@@ -53,6 +54,7 @@ namespace storage {
         TM_SESSION(cpu.percent),
         TM_SESSION(cpu.lockPercent),
         TM_SESSION(cpu.options.control),
+        TM_SESSION(cpu.options.intangible),
         TM_SESSION(comboTrainer.enabled),
         // Recording: everything from HMN Mode on (Random Percent is kept).
         {offsetof(Settings, recording.hmnMode),
@@ -60,7 +62,7 @@ namespace storage {
     };
 #undef TM_SESSION
     enum { kSessionCount = sizeof(kSessionOnly) / sizeof(kSessionOnly[0]) };
-    TM_STATIC_ASSERT(kSessionCount == 14, tm_v1_session_count_match);
+    TM_STATIC_ASSERT(kSessionCount == 16, tm_v1_session_count_match);
 
     // Single 32-byte aligned file buffer used for builds, writes, and holding
     // the newest loaded file, with 64-byte tail for v1 session preservation
@@ -118,10 +120,12 @@ namespace storage {
         kV1SessionBytes =
             sizeof(((Settings*)0)->general.playerPercent) + sizeof(((Settings*)0)->general.lockPlayerPercent)
             + sizeof(((Settings*)0)->general.frameAdvance) + sizeof(((Settings*)0)->general.gameSpeed)
+            + sizeof(((Settings*)0)->general.cameraMode)
             + sizeof(((Settings*)0)->display.debugOverlay) + sizeof(((Settings*)0)->display.hud)
             + sizeof(((Settings*)0)->display.models) + sizeof(((Settings*)0)->display.stageModel)
             + sizeof(((Settings*)0)->display.effects) + sizeof(((Settings*)0)->cpu.percent)
             + sizeof(((Settings*)0)->cpu.lockPercent) + sizeof(((Settings*)0)->cpu.options.control)
+            + sizeof(((Settings*)0)->cpu.options.intangible)
             + sizeof(((Settings*)0)->comboTrainer.enabled)
             + (offsetof(main::RecordingSettings, reserved) - offsetof(main::RecordingSettings, hmnMode))
     };
@@ -219,7 +223,8 @@ namespace storage {
                             || e.used == offsetof(main::OsdSettings, suggestedOsds)))
                     || (id == kAreaOsdPresets
                         && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
-                            || e.used == offsetof(main::OsdPresetsSettings, rarOsd)))
+                            || e.used == offsetof(main::OsdPresetsSettings, rarOsd)
+                            || e.used == offsetof(main::OsdPresetsSettings, flags)))
                     || (id == kAreaStageOptions
                         && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
                             || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox))))

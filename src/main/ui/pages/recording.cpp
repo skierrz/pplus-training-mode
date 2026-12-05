@@ -50,6 +50,8 @@ namespace pages {
 
 #ifndef __MWERKS__
     // Non-const so row 0 switches between Save Positions and Restore Positions.
+    // Playback & position tools fold inline behind record::positionsSaved so the
+    // page stays compact before saving and 1-click complete afterward.
     static Option kRows[] = {
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Positions", NULL, record::saveOrRestore, saveRow),
         TM_REC_TOP_CHOICE("P1 Mode", recording.hmnMode, kHmnMode, 4, 0, record::hmnModeChanged, record::modeRowsAvailable),
@@ -59,10 +61,6 @@ namespace pages {
         TM_REC_TOP_TOGGLE("Loop Playback", recording.loop, 0, record::loopRowsAvailable),
         TM_REC_TOP_CHOICE("Auto Restore", recording.autoRestore, kAutoRestore, 3, 0, NULL, record::loopRowsAvailable),
         TM_REC_TOP_MENU("Slot Management & Chances", P_SLOTS, record::positionsSaved),
-        TM_REC_TOP_MENU("Playback & Positions", P_REC_MANAGE, record::positionsSaved)
-    };
-
-    static const Option kManageRows[] = {
         TM_REC_CHOICE("Mirrored Playback", recording.mirrored, kMirrored, 3, 0, record::mirroredChanged,
                       record::mirrorRowAvailable),
         TM_REC_CHOICE("CPU Counter", recording.cpuCounter, kCpuCounter, 5, 1, NULL, record::cpuRowsAvailable),
@@ -75,7 +73,7 @@ namespace pages {
                record::g_deletePosLabel, record::deletePositionsPressed, record::positionsSaved),
         TM_REC_FUNC("Export Recording", main::extraExportRecording, main::extraExportAvailable)
     };
-    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kManageRows) == kRecordingRowCount, recording_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kRecordingRowCount, recording_row_count);
 
     static bool saveRow()
     {
@@ -84,7 +82,6 @@ namespace pages {
     }
 
     extern const Page kRecording = TM_PAGE("Recording", kRows);
-    extern const Page kRecManage = TM_PAGE("Playback & Positions", kManageRows);
 #else
     static Option* s_recRows = NULL;
 

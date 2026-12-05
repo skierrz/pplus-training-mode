@@ -442,19 +442,25 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     Settings dirty = defaults;
     populateAllAreasNonDefault(dirty);
 
-    // P_COMBO_METERS: resets enabledMeters to 0x00 (safe fresh default) without touching other comboTrainer or page settings.
+    // P_HUD_OVERLAYS: resets Offline VS Displays, Ledgedash HUD, and enabledMeters without touching other pages.
     main::settings() = dirty;
-    CHECK(main::resetSettingsPage(ui::pages::P_COMBO_METERS));
+    CHECK(main::resetSettingsPage(ui::pages::P_HUD_OVERLAYS));
     Settings expected = dirty;
+    expected.general.offlineVersus = defaults.general.offlineVersus;
+    expected.general.ledgeHud = defaults.general.ledgeHud;
+    expected.general.ledgeMaxFrames = defaults.general.ledgeMaxFrames;
+    expected.general.ledgeGalint = defaults.general.ledgeGalint;
+    expected.general.ledgePanel = defaults.general.ledgePanel;
     expected.comboTrainer.enabledMeters = 0;
-    CHECK_BYTES("P_COMBO_METERS", &expected, &main::settings(), sizeof(Settings));
+    CHECK_BYTES("P_HUD_OVERLAYS", &expected, &main::settings(), sizeof(Settings));
 
-    // P_COMBO_TRAINER: resets rows 0..8 without touching enabledMeters (on P_COMBO_METERS) or other pages.
+    // P_COMBO_TRAINER: resets its own rows without touching enabledMeters (on P_HUD_OVERLAYS) or other pages.
     main::settings() = dirty;
     CHECK(main::resetSettingsPage(ui::pages::P_COMBO_TRAINER));
     expected = dirty;
     expected.comboTrainer = defaults.comboTrainer;
     expected.comboTrainer.enabledMeters = dirty.comboTrainer.enabledMeters;
+    expected.cpu.options.tdi = defaults.cpu.options.tdi;
     CHECK_BYTES("P_COMBO_TRAINER", &expected, &main::settings(), sizeof(Settings));
 
     // P_STAGE_CAST: resets stageOptions, characterRng, and fighterMechanics without touching other pages or scratch.
@@ -471,21 +477,17 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     CHECK_BYTES("P_STAGE_CAST", &expected, &main::settings(), sizeof(Settings));
     CHECK(memcmp(stageScratchBefore, ui::menuScratch(), sizeof(stageScratchBefore)) == 0);
 
-    // P_CPU: resets top-level CPU page rows while preserving CPU subpage fields (DI, Counters, Tech, Defense).
+    // P_CPU: resets top-level CPU page rows (incl. inline DI/SDI & Defense) while preserving Counters & Tech subpages.
     main::settings() = dirty;
     CHECK(main::resetSettingsPage(ui::pages::P_CPU));
     CHECK_EQ(defaults.cpu.percent, main::settings().cpu.percent);
     CHECK_EQ(defaults.cpu.lockPercent, main::settings().cpu.lockPercent);
     CHECK_EQ(defaults.cpu.options.control, main::settings().cpu.options.control);
     CHECK_EQ(defaults.cpu.options.recovery, main::settings().cpu.options.recovery);
-    CHECK_EQ(dirty.cpu.options.tdi, main::settings().cpu.options.tdi);
-    CHECK_EQ(dirty.cpu.options.counterGround, main::settings().cpu.options.counterGround);
-    CHECK_EQ(dirty.cpu.options.dualStickSdi, main::settings().cpu.options.dualStickSdi);
-    // Resetting P_CPU_DI and P_CPU_COUNTERS individually resets only their own rows.
-    CHECK(main::resetSettingsPage(ui::pages::P_CPU_DI));
     CHECK_EQ(defaults.cpu.options.tdi, main::settings().cpu.options.tdi);
     CHECK_EQ(defaults.cpu.options.dualStickSdi, main::settings().cpu.options.dualStickSdi);
     CHECK_EQ(dirty.cpu.options.counterGround, main::settings().cpu.options.counterGround);
+    // Resetting P_CPU_COUNTERS individually resets only its own rows.
     CHECK(main::resetSettingsPage(ui::pages::P_CPU_COUNTERS));
     CHECK_EQ(defaults.cpu.options.counterGround, main::settings().cpu.options.counterGround);
     // Tech & Getup and Advanced Counter fields live on separate pages and stay untouched.
@@ -526,7 +528,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     Settings dirty = defaults;
     populateAllAreasNonDefault(dirty);
 
-    // Resetting each kFlagBit row on P_COMBO_METERS restores ONLY that single bit to default 0.
+    // Resetting each kFlagBit row on P_HUD_OVERLAYS (rows 7..13) restores ONLY that single bit to default 0.
     static const u8 kBits[7] = {
         main::kMeterHitlag, main::kMeterHitstun, main::kMeterShieldstun, main::kMeterDi,
         main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang
@@ -535,21 +537,21 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     {
         main::settings() = dirty;
         main::settings().comboTrainer.enabledMeters = main::kMeterAll;
-        CHECK(main::resetSettingsOption(ui::pages::P_COMBO_METERS, r));
+        CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 7 + r));
         CHECK_EQ(static_cast<int>(main::kMeterAll & ~kBits[r]),
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
         // Sibling bits already set stay set; sibling bits already clear stay clear.
         const u8 initial = static_cast<u8>(kBits[r] | kBits[(r + 1) % 7]);
         main::settings().comboTrainer.enabledMeters = initial;
-        CHECK(main::resetSettingsOption(ui::pages::P_COMBO_METERS, r));
+        CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 7 + r));
         CHECK_EQ(static_cast<int>(kBits[(r + 1) % 7]), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     }
 
     // Corrupt bit 7 is cleared by sanitizeSettings while valid sibling bits remain intact.
     main::settings() = dirty;
     main::settings().comboTrainer.enabledMeters = static_cast<u8>(0x80u | main::kMeterHitlag | main::kMeterHitstun);
-    CHECK(main::resetSettingsOption(ui::pages::P_COMBO_METERS, 1)); // Hitstun -> default 0
+    CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 8)); // Hitstun -> default 0
     CHECK_EQ(static_cast<int>(main::kMeterHitlag), static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
     // Standard halfword, signed byte, choice, and toggle rows reset individually.
@@ -572,7 +574,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     CHECK_BYTES("single choice option", &expected, &main::settings(), sizeof(Settings));
 
     main::settings() = dirty;
-    CHECK(main::resetSettingsOption(ui::pages::P_DEBUG, 4)); // Match HUD (toggle in Lab Debug)
+    CHECK(main::resetSettingsOption(ui::pages::P_SCENE_VIS, 3)); // Match HUD (toggle in Scene Visibility)
     expected = dirty;
     expected.display.hud = defaults.display.hud;
     CHECK_BYTES("single toggle option", &expected, &main::settings(), sizeof(Settings));
@@ -585,7 +587,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     memset(scratchBefore, 0x6B, sizeof(scratchBefore));
     memcpy(ui::menuScratch(), scratchBefore, sizeof(scratchBefore));
 
-    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 9));    // Controls (kKindMenu)
+    CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 8));    // Brawl Training (kKindFunc)
     CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 10));   // Reset Settings (kKindFunc)
     CHECK(!main::resetSettingsOption(ui::pages::P_STAGE_CAST, 1)); // Show Inactive (kFlagScratch)
     CHECK(!main::resetSettingsOption(ui::pages::P_SCENARIOS, 0));  // kFlagScratch
@@ -741,7 +743,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(0, static_cast<int>(s.general.gameSpeed));
     CHECK_EQ(1, static_cast<int>(s.general.moveStaling));
     CHECK_EQ(0, static_cast<int>(s.general.diDisplay));
-    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(s.general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(s.general.playerInfiniteShields));
     CHECK_EQ(0, static_cast<int>(s.general.offlineVersus));
     CHECK_EQ(static_cast<int>(main::kActionLogOff), static_cast<int>(s.general.actionLog));
     CHECK_EQ(0, static_cast<int>(s.general.comboCounter));

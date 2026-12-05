@@ -238,7 +238,7 @@ TEST(code_menu, controls_row_placement_and_lab_reachability)
     const ui::Page& controls = ui::pages::kControls;
     REQUIRE(controls.count > 7);
     const ui::Option& row = controls.options[7];
-    CHECK(row.name != NULL && strcmp(row.name, "P+ Code Menu Shortcut") == 0);
+    CHECK(row.name != NULL && strcmp(row.name, "Allow P+ Code Menu") == 0);
     CHECK(row.desc == NULL);
     CHECK_EQ(ui::kKindToggle, static_cast<int>(row.kind));
 
@@ -258,11 +258,11 @@ TEST(code_menu, controls_row_placement_and_lab_reachability)
         ui::menuStep(controlsMenu, st, down);
     }
     CHECK_EQ(7, static_cast<int>(st.cursor[0]));
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 6; i++)
     {
         ui::menuStep(controlsMenu, st, down);
     }
-    CHECK_EQ(9, static_cast<int>(st.cursor[0])); // clamps on Reset Data (row 9)
+    CHECK_EQ(11, static_cast<int>(st.cursor[0])); // clamps on Reset Data (row 11)
 
     game::codeMenuMatchDetach();
 }

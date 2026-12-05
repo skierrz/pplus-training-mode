@@ -6,23 +6,124 @@
 namespace tm {
 namespace ui {
 namespace pages {
+    enum {
+        kDispPresetDefault = 0,
+        kDispPresetHitboxes = 1,
+        kDispPresetEnvironment = 2,
+        kDispPresetCustom = 3,
+        kDispPresetCount = 4
+    };
+
 #ifndef __MWERKS__
+    TM_LABELS_BEGIN(kDisplayPresets) TM_L("Default") TM_L("Hitboxes") TM_L("Environment") TM_L("Custom") TM_LABELS_END
     TM_LABELS_BEGIN(kWho) TM_L("Off") TM_L("P1") TM_L("CPU") TM_L("Both") TM_LABELS_END
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
-    TM_LABELS_BEGIN(kViewerModes) TM_L("Actions") TM_L("Raw Pad") TM_LABELS_END
+    TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors) TM_L("Default") TM_L("Property") TM_L("Priority") TM_LABELS_END
-    TM_LABELS_BEGIN(kDiVectors)
-        TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
+    TM_LABELS_BEGIN(kDiDisplayChoices)
+        TM_L("Off") TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
         TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival")
     TM_LABELS_END
+    TM_LABELS_ASSERT(kDisplayPresets, kDispPresetCount, tm_disp_presets_match);
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
     TM_LABELS_ASSERT(kHitboxColors, 3, tm_disp_hbcol_match);
-    TM_LABELS_ASSERT(kDiVectors, 9, tm_disp_divec_match);
+    TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiVectorModeCount + 1, tm_disp_di_match);
 #endif
+
+    static bool isSoloDisplayScope()
+    {
+        const MenuScope* sc = menuScope();
+        return sc != NULL && sc->soloP1Values;
+    }
+
+    u8 matchDisplayPreset(const main::Settings& s, bool solo)
+    {
+        bool hb = solo ? ((s.display.hitboxes & display::kWhoHuman) != 0) : (s.display.hitboxes == display::kWhoBoth);
+        bool hbOff = solo ? ((s.display.hitboxes & display::kWhoHuman) == 0) : (s.display.hitboxes == 0);
+        bool env = s.display.envCollision != 0;
+        bool mdl = solo ? ((s.display.models & display::kWhoHuman) != 0) : (s.display.models == display::kWhoBoth);
+        bool mdlOff = solo ? ((s.display.models & display::kWhoHuman) == 0) : (s.display.models == 0);
+        bool stg = s.display.stageModel != 0;
+        bool fx = s.display.effects != 0;
+        bool hud = s.display.hud != 0;
+        if (hbOff && !env && mdl && stg && fx && hud)
+        {
+            return static_cast<u8>(kDispPresetDefault);
+        }
+        if (hb && !env && mdlOff && stg && !fx && hud)
+        {
+            return static_cast<u8>(kDispPresetHitboxes);
+        }
+        if (hbOff && env && mdl && !stg && !fx && hud)
+        {
+            return static_cast<u8>(kDispPresetEnvironment);
+        }
+        return static_cast<u8>(kDispPresetCustom);
+    }
+
+    void applyDisplayPreset(main::Settings& s, u8 preset, bool solo)
+    {
+        main::DisplaySettings& d = s.display;
+        u8 whoMask = solo ? static_cast<u8>(display::kWhoHuman) : static_cast<u8>(display::kWhoBoth);
+        if (preset == kDispPresetHitboxes)
+        {
+            d.hitboxes = solo ? static_cast<u8>(d.hitboxes | whoMask) : whoMask;
+            d.envCollision = 0;
+            d.models = solo ? static_cast<u8>(d.models & ~whoMask) : 0;
+            d.stageModel = 1;
+            d.effects = 0;
+            d.hud = 1;
+        }
+        else if (preset == kDispPresetEnvironment)
+        {
+            d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
+            d.envCollision = 1;
+            d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
+            d.stageModel = 0;
+            d.effects = 0;
+            d.hud = 1;
+        }
+        else
+        {
+            d.hitboxes = solo ? static_cast<u8>(d.hitboxes & ~whoMask) : 0;
+            d.envCollision = 0;
+            d.models = solo ? static_cast<u8>(d.models | whoMask) : whoMask;
+            d.stageModel = 1;
+            d.effects = 1;
+            d.hud = 1;
+        }
+    }
+
+    void syncDisplayPresetScratch()
+    {
+        menuScratch()[kBttDispPresetScratchOffset] = matchDisplayPreset(main::settings(), isSoloDisplayScope());
+    }
+
+    static bool displayPresetGate()
+    {
+        syncDisplayPresetScratch();
+        return true;
+    }
+
+    static void displayPresetChanged()
+    {
+        bool solo = isSoloDisplayScope();
+        u8 v = menuScratch()[kBttDispPresetScratchOffset];
+        if (v >= kDispPresetCustom)
+        {
+            if (matchDisplayPreset(main::settings(), solo) == kDispPresetCustom)
+            {
+                return;
+            }
+            v = kDispPresetDefault;
+        }
+        applyDisplayPreset(main::settings(), v, solo);
+        menuScratch()[kBttDispPresetScratchOffset] = v;
+    }
 
     static bool dispActive(bool on, u8 val)
     {
@@ -35,8 +136,7 @@ namespace pages {
         {
             return false;
         }
-        const MenuScope* sc = menuScope();
-        return (sc != NULL && sc->soloP1Values) ? ((val & display::kWhoHuman) != 0) : (val != 0);
+        return isSoloDisplayScope() ? ((val & display::kWhoHuman) != 0) : (val != 0);
     }
 
     static bool inputViewerChildEnabled()
@@ -54,29 +154,60 @@ namespace pages {
         return dispActiveWho(main::extraLoaded(), main::settings().display.heatmap);
     }
 
-    static bool diVectorEnabled()
+    static bool diDisplayRowGate()
     {
-        return dispActive(main::extraDiRow(), main::settings().general.diDisplay);
+        const main::Settings& s = main::settings();
+        u8 v = s.general.diDisplay != 0
+                   ? static_cast<u8>((s.display.diVectorMode < main::kDiVectorModeCount ? s.display.diVectorMode : 0) + 1)
+                   : 0u;
+        menuScratch()[kDiDisplayScratchOffset] = v;
+        return main::extraDiRow();
+    }
+
+    static void diDisplayRowChanged()
+    {
+        u8 v = menuScratch()[kDiDisplayScratchOffset];
+        main::Settings& s = main::settings();
+        if (v == 0)
+        {
+            s.general.diDisplay = 0;
+            s.display.diVectorMode = 0;
+        }
+        else
+        {
+            s.general.diDisplay = 1;
+            s.display.diVectorMode = static_cast<u8>(v - 1 < main::kDiVectorModeCount ? v - 1 : 0);
+        }
+    }
+
+    static bool ledgeHudChildEnabled()
+    {
+        return main::settings().general.ledgeHud != 0;
     }
 
 #ifndef __MWERKS__
+#define TM_METER_BIT(name, bit)                                                                             \
+    TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(comboTrainer.enabledMeters), (bit), 1, 0,    \
+           name, NULL, NULL, main::extraLoaded)
+
     static const Option kRows[] = {
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kBttDispPresetScratchOffset, kDispPresetCount, kDispPresetDefault,
+                        "Display Preset", kDisplayPresets, displayPresetChanged, displayPresetGate),
         TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 3, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
-                        "Input Mapping", kViewerModes, NULL, inputViewerChildEnabled),
+                        "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
-        TM_TOGGLE("Combo Counter", general.comboCounter, 0, NULL),
-        TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, NULL),
+        TM_TOGGLE("Combo Counter HUD", general.comboCounter, 0, NULL),
+        TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, syncDisplayPresetScratch),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 3, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
-        TM_ROW(::tm::ui::kKindToggle, TM_HALF(general.diDisplay), TM_FIELD(general.diDisplay), 0, 1, 0, "DI Display",
-               NULL, NULL, main::extraDiRow),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.diVectorMode), 9, 0,
-                        "DI Vector", kDiVectors, NULL, diVectorEnabled),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiVectorModeCount + 1, 0,
+                        "DI Display", kDiDisplayChoices, diDisplayRowChanged, diDisplayRowGate),
         TM_MENU("Boxes & Heatmap", P_COLLISION),
-        TM_MENU("Overlays & Meters", P_HUD_OVERLAYS),
+        TM_MENU("HUD & Meters", P_HUD_OVERLAYS),
+        TM_MENU("Scene Visibility", P_SCENE_VIS),
         TM_MENU("Theme", P_THEME),
         TM_MENU("Lab Debug", P_DEBUG)
     };
@@ -93,34 +224,52 @@ namespace pages {
                         main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(stageOptions.ledgeGrabBox), 4, 0, "Ledge-Grab Box", kWho, NULL,
                         main::extraLoaded),
-        TM_TOGGLE("Stage Collision", display.envCollision, 0, NULL)
+        TM_TOGGLE("Stage Collision", display.envCollision, 0, syncDisplayPresetScratch)
     };
 
     static const Option kHudOverlaysRows[] = {
         TM_MENU("P1 Overlays", P_HMN_OVERLAYS),
         TM_MENU("CPU Overlays", P_CPU_OVERLAYS),
-        TM_MENU_IF("Floating Meters", P_COMBO_METERS, main::extraLoaded),
-        TM_MENU("Ledgedash HUD", P_LEDGEDASH_HUD),
-        TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL)
+        TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),
+        TM_TOGGLE("Ledgedash HUD", general.ledgeHud, 0, NULL),
+        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgeMaxFrames), 30, 64, 50,
+               "Max Frames", "%df", NULL, ledgeHudChildEnabled),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgeGalint), 0, 1, 1,
+               "Show GALINT", NULL, NULL, ledgeHudChildEnabled),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(general.ledgePanel), 0, 1, 1,
+               "Show Summary", NULL, NULL, ledgeHudChildEnabled),
+        TM_METER_BIT("Hitlag Meter", main::kMeterHitlag),
+        TM_METER_BIT("Hitstun Meter", main::kMeterHitstun),
+        TM_METER_BIT("Shieldstun Meter", main::kMeterShieldstun),
+        TM_METER_BIT("DI Ring Meter", main::kMeterDi),
+        TM_METER_BIT("IASA Meter", main::kMeterIasa),
+        TM_METER_BIT("Ledge Invincibility", main::kMeterLedgeIntang),
+        TM_METER_BIT("Invincibility Meter", main::kMeterIntang)
+    };
+
+    static const Option kSceneVisRows[] = {
+        TM_CHOICE_P("Fighter Models", display.models, kWho, 4, 3, syncDisplayPresetScratch),
+        TM_TOGGLE("Stage Model", display.stageModel, 1, syncDisplayPresetScratch),
+        TM_TOGGLE("Effects", display.effects, 1, syncDisplayPresetScratch),
+        TM_TOGGLE("Match HUD", display.hud, 1, syncDisplayPresetScratch)
     };
 
     static const Option kDebugRows[] = {
         TM_MENU("P1 Info Display", P_HMN_INFO),
         TM_MENU("CPU Info Display", P_CPU_INFO),
-        TM_ROW_CHOICE_P(0, TM_FIELD(display.psaInspector), 3, 0, "PSA Debugger", kPsaTargets, NULL, main::extraLoaded),
-        TM_TOGGLE("Debug Overlay", display.debugOverlay, 0, NULL),
-        TM_TOGGLE("Match HUD", display.hud, 1, NULL),
-        TM_CHOICE_P("Fighter Models", display.models, kWho, 4, 3, NULL),
-        TM_TOGGLE("Stage Model", display.stageModel, 1, NULL),
-        TM_TOGGLE("Effects", display.effects, 1, NULL)
+        TM_ROW_CHOICE_P(0, TM_FIELD(display.psaInspector), 3, 0, "Move Script (PSA)", kPsaTargets, NULL, main::extraLoaded),
+        TM_TOGGLE("Debug Overlay", display.debugOverlay, 0, NULL)
     };
-    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCollisionRows) + TM_COUNT(kHudOverlaysRows) + TM_COUNT(kDebugRows)
+#undef TM_METER_BIT
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCollisionRows) + TM_COUNT(kHudOverlaysRows)
+                         + TM_COUNT(kSceneVisRows) + TM_COUNT(kDebugRows)
                          == kDisplayRowCount,
                      display_row_count);
 
     extern const Page kDisplayOptions = TM_PAGE("Display", kRows);
     extern const Page kCollision = TM_PAGE("Boxes & Heatmap", kCollisionRows);
-    extern const Page kHudOverlays = TM_PAGE("Overlays & Meters", kHudOverlaysRows);
+    extern const Page kHudOverlays = TM_PAGE("HUD & Meters", kHudOverlaysRows);
+    extern const Page kSceneVis = TM_PAGE("Scene Visibility", kSceneVisRows);
     extern const Page kDebug = TM_PAGE("Lab Debug", kDebugRows);
 #else
 #define TM_PAGE_GEN_DISPLAY_OPTIONS

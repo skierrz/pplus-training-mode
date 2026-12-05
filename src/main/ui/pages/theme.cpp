@@ -30,9 +30,9 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_ASSERT(kInfoBgLabels, main::kInfoBgColorCount, tm_info_bg_labels_match);
 
-    // In main::InfoAlpha order (main/settings.h).
+    // In main::InfoAlpha order (main/settings.h). Index 3 (legacy duplicate 40%) is skipped when cycling.
     TM_LABELS_BEGIN(kInfoAlphaLabels)
-        TM_L("Smoked 40%") TM_L("0%") TM_L("20%") TM_L("40%") TM_L("60%") TM_L("80%") TM_L("100%")
+        TM_L("40% (Default)") TM_L("0%") TM_L("20%") TM_L(TM_UNAVAILABLE_LABEL "40%") TM_L("60%") TM_L("80%") TM_L("100%")
     TM_LABELS_END
     TM_LABELS_ASSERT(kInfoAlphaLabels, main::kInfoAlphaCount, tm_info_alpha_labels_match);
 

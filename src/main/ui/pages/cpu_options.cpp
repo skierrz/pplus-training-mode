@@ -33,7 +33,7 @@ namespace pages {
     extern const char* kCounterAir = NULL;
     extern const char* kCounterShield = NULL;
 #else
-    TM_LABELS_BEGIN(kControl) TM_L("Training") TM_L("Lab") TM_LABELS_END
+    TM_LABELS_BEGIN(kControl) TM_L("Vanilla") TM_L("Lab") TM_LABELS_END
     TM_LABELS_EXTERN_BEGIN(kTdiLabels, cpu::kTdiCount)
         TM_L("Random") TM_L("In") TM_L("Out") TM_L("Survival") TM_L("None") TM_L("Combo")
         TM_L("Slight Random") TM_L("Slight Away") TM_L("Down & Away") TM_L("Custom")
@@ -162,10 +162,10 @@ namespace pages {
     TM_LABELS_BEGIN(kShieldAngle) TM_L("Neutral") TM_L("Up") TM_L("Toward") TM_L("Down") TM_L("Away") TM_LABELS_END
     TM_LABELS_BEGIN(kGrabEscape) TM_L("None") TM_L("Medium") TM_L("High") TM_L("Max") TM_LABELS_END
     TM_LABELS_BEGIN(kGrabRelease) TM_L("Grounded") TM_L("Airborne") TM_LABELS_END
-    TM_LABELS_BEGIN(kControlledBy) TM_L("None") TM_L("Port 1") TM_L("Port 2") TM_L("Port 3") TM_L("Port 4") TM_LABELS_END
+    TM_LABELS_BEGIN(kControlledBy) TM_L("Off") TM_L("Port 1") TM_L("Port 2") TM_L("Port 3") TM_L("Port 4") TM_LABELS_END
     TM_LABELS_BEGIN(kRecovery) TM_L("Game AI") TM_L("P+ AI") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kLedgeOption) TM_L("Default") TM_L("Neutral") TM_L("Roll") TM_L("Attack") TM_L("Jump") TM_L("Drop") TM_L("Random") TM_LABELS_END
-    TM_LABELS_BEGIN(kAdaptiveMode) TM_L("Off") TM_L("Track") TM_L("Adaptive") TM_LABELS_END
+    TM_LABELS_BEGIN(kAdaptiveMode) TM_L(TM_UNAVAILABLE_LABEL "Off") TM_L("Track") TM_L("Adaptive") TM_LABELS_END
     TM_LABELS_BEGIN(kShfflTiming) TM_L("Frame-Perfect") TM_L("Early") TM_L("Normal") TM_L("Late") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldTiming) TM_L("First Gap") TM_L("Full Move") TM_LABELS_END
     TM_LABELS_BEGIN(kCounterModes)
@@ -438,27 +438,14 @@ namespace pages {
 #define TM_CPU_FUNC(name, onSelect, label) \
     TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, name, label, onSelect, cpuLabControl)
 
-    // Top-level CPU page: 14 core controls + 4 focused subpages.
+    // Top-level CPU page: cohesive core controls + inline DI/SDI & Shield/Grab
+    // Defense (zero thin subpages for high-frequency controls) + 2 deep subpages.
     static const Option kRows[] = {
         TM_INT("CPU Damage", cpu.percent, 0, 999, 0, "%d%%", cpuPercent),
         TM_TOGGLE("Lock CPU Damage", cpu.lockPercent, 0, cpuPercent),
-        TM_INT("CPU Load Random %", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
-        TM_CHOICE_P("CPU Control", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
-        TM_CPU_CHOICE_P("Idle Behavior", cpu.options.behavior, kBehavior, 5, 0),
-        TM_MENU_IF("DI & SDI", P_CPU_DI, cpuLabControl),
-        TM_MENU_IF("Counters & Reversals", P_CPU_COUNTERS, cpuLabControl),
-        TM_MENU_IF("Tech & Getup", P_TECH, cpuLabControl),
-        TM_MENU_IF("Shield & Grab", P_CPU_DEFENSE, cpuLabControl),
-        TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
-        TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),
-        TM_CPU_FUNC("Move CPU", cpu::moveCpuToggle, cpu::g_moveCpuLabel),
-        TM_CPU_FUNC("Freeze CPU", cpu::freezeCpuToggle, cpu::g_freezeCpuLabel),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.controlledBy), 5, 0, "Port Control", kControlledBy,
-                        cpu::controlledByChanged, cpuLabControl)
-    };
-
-    // CPU > DI & SDI (P_CPU_DI)
-    static const Option kDiRows[] = {
+        TM_INT("Random % on Load", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
+        TM_CHOICE_P("CPU AI", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
+        TM_CPU_CHOICE_P("CPU Stance", cpu.options.behavior, kBehavior, 5, 0),
         TM_CPU_CHOICE_P("DI", cpu.options.tdi, kTdiLabels, cpu::kTdiCount, 0),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Pick DI Angle",
                lab::g_diPickLabel, lab::toggleDiStickPicker, cpuCustomDiActive),
@@ -467,7 +454,23 @@ namespace pages {
                         kSdiDirection, NULL, cpuSdiActive),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.dualStickSdi), 0, 1, 0,
                "Dual-Stick SDI", NULL, NULL, cpuSdiActive),
-        TM_CPU_CHOICE_P("ASDI Direction", cpu.options.asdi, kAsdi, 7, 0)
+        TM_CPU_CHOICE_P("ASDI Direction", cpu.options.asdi, kAsdi, 7, 0),
+        TM_MENU_IF("Counters & Reversals", P_CPU_COUNTERS, cpuLabControl),
+        TM_MENU_IF("Tech & Getup", P_TECH, cpuLabControl),
+        TM_CPU_CHOICE_P("Infinite Shield", cpu.options.infiniteShields, kInfiniteShields, 3, 1),
+        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldHealth), 0, 60, 60,
+               "Shield Health", "%d", NULL, cpuShieldHealthActive),
+        TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
+        TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
+        TM_CPU_CHOICE_P("CPU Mashing", cpu.options.grabEscape, kGrabEscape, 4, 0),
+        TM_CPU_CHOICE_P("Grab Release Type", cpu.options.grabRelease, kGrabRelease, 2, 0),
+        TM_CPU_CHOICE_P("Bury / Stun Mash", cpu.options.clatterEscape, kGrabEscape, 4, cpu::kMashNone),
+        TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
+        TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),
+        TM_CPU_FUNC("Move CPU", cpu::moveCpuToggle, cpu::g_moveCpuLabel),
+        TM_CPU_FUNC("Freeze CPU", cpu::freezeCpuToggle, cpu::g_freezeCpuLabel),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.controlledBy), 5, 0, "Human Controls CPU", kControlledBy,
+                        cpu::controlledByChanged, cpuLabControl)
     };
 
     // CPU > Counters & Reversals (P_CPU_COUNTERS)
@@ -483,7 +486,7 @@ namespace pages {
                TM_FIELD(cpu.options.counterShield), TM_CHOICE_LO, kCounterShieldSize - 1, 1,
                "Shield Counter", kCounterShield, NULL, counterSingleRows),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldTiming), 2,
-                        cpu::kShieldTimingFullMove, "Shield Timing", kShieldTiming, NULL, counterNonOff),
+                        cpu::kShieldTimingFullMove, "OoS Counter Timing", kShieldTiming, NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
                "Counter Delay", "%df", NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Custom Pools",
@@ -495,30 +498,16 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.adaptiveMode), 3, cpu::kAdaptiveOff,
                         "Adaptive CPU", kAdaptiveMode, NULL, counterAdaptiveRow),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.autoLCancel), 0, 1, 1,
-               "Auto L-Cancel", NULL, NULL, counterNonOff),
+               "Auto L-Cancel", NULL, NULL, cpuLabControl),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shfflTiming), 5, cpu::kShfflFramePerfect,
                         "SHFFL Timing", kShfflTiming, NULL, cpuShfflActive)
-    };
-
-    // CPU > Shield & Grab (P_CPU_DEFENSE)
-    static const Option kDefenseRows[] = {
-        TM_CPU_CHOICE_P("Infinite Shield", cpu.options.infiniteShields, kInfiniteShields, 3, 1),
-        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldHealth), 0, 60, 60,
-               "Shield Health", "%d", NULL, cpuShieldHealthActive),
-        TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
-        TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
-        TM_CPU_CHOICE_P("CPU Mashing", cpu.options.grabEscape, kGrabEscape, 4, 0),
-        TM_CPU_CHOICE_P("Grab Release Type", cpu.options.grabRelease, kGrabRelease, 2, 0),
-        TM_CPU_CHOICE_P("Bury / Stun Mash", cpu.options.clatterEscape, kGrabEscape, 4, cpu::kMashNone)
     };
 
 #undef TM_CPU_FUNC
 #undef TM_COUNTER_CHOICE
 
     extern const Page kCpuOptions = TM_PAGE("CPU", kRows);
-    extern const Page kCpuDi = TM_PAGE("DI & SDI", kDiRows);
     extern const Page kCpuCounters = TM_PAGE("Counters & Reversals", kCounterRows);
-    extern const Page kCpuDefense = TM_PAGE("Shield & Grab", kDefenseRows);
 #endif
 
     // CPU > Counters & Reversals > Reversal Slots (P_REVERSALS)
@@ -613,8 +602,6 @@ namespace pages {
            100, 50, "Slot 2 Chance", "%d%%", NULL, gate)
 
     static const Option kRevRows[] = {
-        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.multiReversal), 0, 1, 0, "Enabled", NULL, NULL,
-               cpuExtraAvailable),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
                         kRevTriggerScratchOffset, 4, 0, "Trigger", kRevTriggers, NULL, revEnabled),
         TM_ROW(::tm::ui::kKindInfo, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Slot 1 (Primary)", s_revSlot1Label,
@@ -925,8 +912,8 @@ namespace pages {
         TM_POOL_BIT(2, 52, 0, "Slot 12", poolCat2)
     };
 #undef TM_POOL_BIT
-    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kDiRows) + TM_COUNT(kCounterRows) + TM_COUNT(kDefenseRows)
-                         + TM_COUNT(kRevRows) + TM_COUNT(kPoolRows) == kCpuAllRowCount,
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCounterRows) + TM_COUNT(kRevRows) + TM_COUNT(kPoolRows)
+                         == kCpuAllRowCount,
                      cpu_all_row_count);
 
     extern const Page kCounterPool = TM_PAGE("Custom Pools", kPoolRows);

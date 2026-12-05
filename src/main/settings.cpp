@@ -127,6 +127,7 @@ namespace main {
         };
 #define TM_CLAMP(f, lo, hi) {offsetof(Settings, f), lo, hi}
         static const U8Clamp kClamps[] = {
+            TM_CLAMP(general.diDisplay, 0, 1),
             TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
             TM_CLAMP(general.comboCounter, 0, 1),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
@@ -183,6 +184,8 @@ namespace main {
         }
 
         s.comboTrainer.enabledMeters &= kMeterAll;
+        s.osdPresets.flags &= kOsdFlagsAll;
+        s.osd.advantageTolerance = clampU8(s.osd.advantageTolerance, 5);
         for (int i = 0; i < kOsdCustomSlotCount; i++)
         {
             s.osdPresets.customMask[i] &= (kOsdCustomSavedBit | 0x3FFFFFu);
@@ -215,6 +218,7 @@ namespace main {
         s.size = sizeof(Settings);
         // Every value a menu row shows takes that row's default.
         ui::applyMenuDefaults();
+        s.osd.advantageTolerance = 1;
         s.controls.startOpensMenu = kDefaultStartOpensMenu;
         cpu::tablesDefaults(s.cpuTables);
     }
@@ -255,6 +259,10 @@ namespace main {
             cpu::tablesDefaults(s.cpuTables);
         }
         finishReset(done != 0);
+        if ((areaMask & (1u << storage::kAreaOsd)) != 0)
+        {
+            s.osd.advantageTolerance = 1;
+        }
         return done;
     }
 

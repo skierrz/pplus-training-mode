@@ -8,12 +8,12 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
-    TM_LABELS_BEGIN(kPreset) TM_L("Custom") TM_L("Standard (PPunch)") TM_LABELS_END
+    TM_LABELS_BEGIN(kPreset) TM_L("Custom") TM_L("Standard") TM_LABELS_END
     // In game::OverlayChoice order.
     TM_LABELS_BEGIN(kColor)
         TM_L("None") TM_L("Red") TM_L("Green") TM_L("Blue")
         TM_L("Yellow") TM_L("White") TM_L("Black") TM_L("Cyan")
-        TM_L("Orange") TM_L("Remove") TM_L("Show Collision") TM_L("Invisible")
+        TM_L("Orange") TM_L("Clear Tint") TM_L("Show Collision") TM_L("Invisible")
         TM_L("Play Sound")
     TM_LABELS_END
     TM_LABELS_ASSERT(kPreset, 2, tm_overlay_preset_match);

@@ -64,12 +64,12 @@ namespace pages {
         TM_CPU_CHOICE_P("Getup", cpu.options.getup, kGetUp, 5, 0),
         TM_CHOICE_P("Tech Invisibility", techInvis.mode, kTechInvisLabels, 4, 0, NULL),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(techInvis.delay), 0, 15, 0,
-               "Invis Delay", "%df", NULL, techInvisActive),
+               "Invisibility Delay", "%df", NULL, techInvisActive),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL, NULL,
                techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Tech Trap", kTechTrap, NULL, techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Timing", kLockout, NULL, techNotMiss),
-        TM_CPU_CHOICE_P("Pre-Tech Drift", techInvis.preTechDrift, kPreTechDriftLabels, 6, 0),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Tech Trap Window", kTechTrap, NULL, techNotMiss),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Window", kLockout, NULL, techNotMiss),
+        TM_CPU_CHOICE_P("Tumble Drift", techInvis.preTechDrift, kPreTechDriftLabels, 6, 0),
         TM_MENU_IF("Mixup Weights", P_TECH_WEIGHTS, cpuLabControl)
     };
 

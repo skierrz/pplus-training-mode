@@ -44,7 +44,7 @@ namespace osdQuick {
         kGeneralUsed = sizeof(GeneralSettings),
         kDisplayUsed = sizeof(DisplaySettings),
         kOsdUsed = sizeof(OsdSettings),
-        kOsdPresetsUsed = offsetof(OsdPresetsSettings, reserved),
+        kOsdPresetsUsed = sizeof(OsdPresetsSettings),
         kCpuTechOsdOff = offsetof(main::CpuSettings, options.techTrackerOsd),
         kAreaGen = 1,
         kCpuAreaGen = 2,
@@ -56,7 +56,7 @@ namespace osdQuick {
     TM_STATIC_ASSERT(kGeneralUsed == 16, tm_osd_quick_general_used_bytes);
     TM_STATIC_ASSERT(kDisplayUsed == sizeof(main::DisplaySettings), tm_osd_quick_display_used_bytes);
     TM_STATIC_ASSERT(kOsdUsed == 32, tm_osd_quick_used_bytes);
-    TM_STATIC_ASSERT(kOsdPresetsUsed == 15, tm_osd_quick_presets_used_bytes);
+    TM_STATIC_ASSERT(kOsdPresetsUsed == 16, tm_osd_quick_presets_used_bytes);
 
     enum LabelGroup {
         kLblNone = 0,
@@ -147,7 +147,7 @@ namespace osdQuick {
         TM_QROW("Hitboxes",            kKindChoice, kSrcDisplay, TM_DOFF(hitboxes),      0, 3,                              kLblWho,        kWho),
         TM_QROW("Overhead Timing Bar", kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
         TM_QROW("Tech Sparkle",        kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
-        TM_QROW("Suggested OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              kLblNone,       NULL),
+        TM_QROW("Auto Mode OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              kLblNone,       NULL),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
     };
@@ -160,7 +160,6 @@ namespace osdQuick {
         TM_QROW("Act OoS",             kKindToggle, kSrcOsd,     TM_QOFF(actOos),                0, 1,              kLblNone, NULL),
         TM_QROW("Shield Advantage",    kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantage),        0, 1,              kLblNone, NULL),
         TM_QROW("Hit Advantage",       kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantageOnHit),   0, 1,              kLblNone, NULL),
-        TM_QROW("Advantage Tolerance", kKindInt,    kSrcOsd,     TM_QOFF(advantageTolerance),    0, 5,              kLblNone, NULL),
         TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
         TM_QROW("Powershield",         kKindToggle, kSrcOsd,     TM_QOFF(powershield),           0, 1,              kLblNone, NULL),
         TM_QROW("Act OoLag",           kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
@@ -171,7 +170,7 @@ namespace osdQuick {
         TM_QROW("Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
         TM_QROW("SDI Inputs",          kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
         TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
-        TM_QROW("Combo Counter",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
+        TM_QROW("Combo Counter Popup", kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
         TM_QROW("Mash Out",            kKindToggle, kSrcOsd,      TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
         TM_QROW("Item Throw",          kKindToggle, kSrcOsd,      TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
         TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                              0, 1,              kLblNone, NULL),
@@ -189,7 +188,7 @@ namespace osdQuick {
         "Floating timing bar above fighters.",
         "Visual flash on Frame-1 Wavedash or Short Hop.",
         "Auto-show relevant OSDs in drills without changing Lab OSDs.",
-        "Open all 22 individual OSDs, Max OSDs, and Tolerance.",
+        "Open all 22 individual OSDs and Max OSDs.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely."
     };
 #endif
@@ -357,7 +356,7 @@ namespace osdQuick {
         out.general.ledgeGalint = 1;
         out.general.ledgePanel = 1;
         out.general.ledgeMaxFrames = 50;
-        out.general.playerInfiniteShields = cpu::kShieldsUntilHit;
+        out.general.playerInfiniteShields = cpu::kShieldsOff;
         out.display.hud = 1;
         out.display.models = 3;
         out.display.stageModel = 1;
@@ -925,12 +924,8 @@ namespace osdQuick {
         if (s_cursor[view] >= s_scroll[view] + kVisibleRows) s_scroll[view] = s_cursor[view] - kVisibleRows + 1;
     }
 
-    static bool rowEnabled(const QuickRow& r)
+    static bool rowEnabled(const QuickRow&)
     {
-        if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, advantageTolerance))
-        {
-            return s_data.osd.frameAdvantage != 0 || s_data.osd.frameAdvantageOnHit != 0;
-        }
         return true;
     }
 
@@ -989,7 +984,6 @@ namespace osdQuick {
             if (r.offset == offsetof(OsdSettings, preset)) return v != main::kOsdPresetAllOff;
             if (r.offset == offsetof(OsdSettings, position)) return v != osd::kPositionSides;
             if (r.offset == offsetof(OsdSettings, maxMessages)) return v != 4;
-            if (r.offset == offsetof(OsdSettings, advantageTolerance)) return v != 1;
         }
         return v != 0;
     }
@@ -1462,10 +1456,7 @@ namespace osdQuick {
                 }
                 else if (row.kind == kKindInt)
                 {
-                    snprintf(buf, sizeof(buf),
-                             (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, advantageTolerance)) ? "%uf"
-                                                                                                               : "%u",
-                             static_cast<unsigned>(v));
+                    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(v));
                 }
                 else if (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, preset)
                          && v >= main::kOsdPresetCustom1 && v < main::kOsdPresetCount

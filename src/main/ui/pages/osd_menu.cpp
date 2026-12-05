@@ -147,16 +147,17 @@ namespace pages {
         osdApplyPreset();
     }
 
-    static bool advToleranceEnabled()
-    {
-        u32 eff = ui::activeEffectiveOsdMask(main::settings(), main::extraLoaded());
-        return (eff & (ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit)) != 0u;
-    }
-
     static bool techSparkleStyleEnabled()
     {
         return main::extraLoaded() && main::settings().osd.techSparkle != main::kTechSparkleOff;
     }
+
+    static char s_fighterTechRowName[24];
+#ifdef __MWERKS__
+    static Option* s_osdIndivRows = NULL;
+    static const char* s_fighterTechDefName = NULL;
+#endif
+    static bool fighterTechRowEnabled();
 
 #ifndef __MWERKS__
     static const Option kRows[] = {
@@ -168,6 +169,8 @@ namespace pages {
         TM_CHOICE_P("OSD Position", osd.position, kPosition, osd::kPositionCount, osd::kPositionSides,
                     lab::osdSettingsChanged),
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 4, "%d", NULL),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagShowCpu, 1, 0,
+               "Show CPU OSDs", NULL, NULL, NULL),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
                         "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
         TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
@@ -175,12 +178,12 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.techSparkleStyle),
                         main::kSparkleStyleCount, main::kSparkleStyleFlash, "Sparkle Style", kSparkleStyle, NULL,
                         techSparkleStyleEnabled),
-        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Suggested OSDs", NULL, NULL,
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Auto Mode OSDs", NULL, NULL,
                main::extraLoaded),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
     };
 
-    static const Option kIndivRows[] = {
+    static Option kIndivRows[] = {
         // Competitive OSDs (Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Suggested OSDs).
         TM_TOGGLE("Wavedash", osd.wavedash, 0, osdRowEdited),
         TM_TOGGLE("L-Cancel", osd.lCancel, 0, osdRowEdited),
@@ -188,9 +191,7 @@ namespace pages {
         TM_TOGGLE("Act OoS", osd.actOos, 0, osdRowEdited),
         TM_TOGGLE("Shield Advantage", osd.frameAdvantage, 0, osdRowEdited),
         TM_TOGGLE("Hit Advantage", osd.frameAdvantageOnHit, 0, osdRowEdited),
-        TM_ROW(kKindInt, kFlagHideWhenDisabled, TM_FIELD(osd.advantageTolerance), 0, 5, 1, "Advantage Tolerance",
-               "%df", lab::osdSettingsChanged, advToleranceEnabled),
-        // Remaining technique & defensive OSDs.
+        // Remaining universal technique & defensive OSDs.
         TM_TOGGLE("Dashback", osd.dashback, 0, osdRowEdited),
         TM_TOGGLE("Powershield", osd.powershield, 0, osdRowEdited),
         TM_TOGGLE("Act OoLag", osd.actOoLag, 0, osdRowEdited),
@@ -201,11 +202,11 @@ namespace pages {
         TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
         TM_TOGGLE("SDI Inputs", osd.sdi, 0, osdRowEdited),
         TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
-        TM_TOGGLE("Combo Counter", osd.comboCounter, 0, osdRowEdited),
+        TM_TOGGLE("Combo Counter Popup", osd.comboCounter, 0, osdRowEdited),
         TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
         TM_TOGGLE("Item Throw", osd.itemThrow, 0, osdRowEdited),
-        TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "P+ Tech OSD", NULL, osdRowEdited,
-               main::extraLoaded),
+        TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "Fighter Tech", NULL, osdRowEdited,
+               fighterTechRowEnabled),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.rarOsd), 0, 1, 0, "RAR", NULL, osdRowEdited, main::extraLoaded),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
                main::extraLoaded)
@@ -214,10 +215,52 @@ namespace pages {
 
     extern const Page kOsdMenu = TM_PAGE("OSDs", kRows);
     extern const Page kOsdIndividual = TM_PAGE("Individual OSDs", kIndivRows);
+
+    static bool fighterTechRowEnabled()
+    {
+        if (!main::extraLoaded())
+        {
+            return false;
+        }
+        const char* tech = main::extraFighterTechName();
+        const char* name = NULL;
+        if (tech != NULL && tech[0] != '\0')
+        {
+            snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
+            name = s_fighterTechRowName;
+        }
+        kIndivRows[19].name = name != NULL ? name : "Fighter Tech";
+        return true;
+    }
 #else
+    static bool fighterTechRowEnabled()
+    {
+        if (!main::extraLoaded())
+        {
+            return false;
+        }
+        const char* tech = main::extraFighterTechName();
+        const char* name = NULL;
+        if (tech != NULL && tech[0] != '\0')
+        {
+            snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
+            name = s_fighterTechRowName;
+        }
+        if (s_osdIndivRows != NULL)
+        {
+            s_osdIndivRows[19].name = name != NULL ? name : s_fighterTechDefName;
+        }
+        return true;
+    }
 #define TM_PAGE_GEN_OSD_MENU
 #include "page_specs_gen.h"
 #undef TM_PAGE_GEN_OSD_MENU
+
+    void detachOsdMenuPage()
+    {
+        s_osdIndivRows = NULL;
+        s_fighterTechDefName = NULL;
+    }
 #endif
 }
 }

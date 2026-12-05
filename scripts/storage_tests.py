@@ -87,12 +87,14 @@ SET = {"playerPercent": 8, "lockPlayerPercent": 10, "frameAdvance": 11, "ledgeHu
 # What the first boot sets through the menu, and what the next boot must find.
 # Under v2 All Off Lab OSD defaults, save turns Wavedash & L-Cancel On (1)
 # and keeps Act OoS Off (0) to verify persisted On/Off states round-trip.
-PERSISTED = {"cameraMode": 1, "moveStaling": 0, "wavedash": 1, "lCancel": 1, "actOos": 0,
+PERSISTED = {"moveStaling": 0, "wavedash": 1, "lCancel": 1, "actOos": 0,
              "advanceButton": 2, "advanceDelay": 40}
-SESSION_SET = {"frameAdvance": 1, "playerPercent": 5, "lockPlayerPercent": 1, "gameSpeed": 1, "cpuControl": 1}
+SESSION_SET = {"frameAdvance": 1, "playerPercent": 5, "lockPlayerPercent": 1, "gameSpeed": 1,
+               "cameraMode": 1, "cpuControl": 1}
 # CPU Control starts on Lab (1); the file holds 0 for it, which a load must not take.
-SESSION_DEFAULTS = {"frameAdvance": 0, "playerPercent": 0, "lockPlayerPercent": 0, "gameSpeed": 0, "cpuControl": 1}
-DEFAULTS = {"cameraMode": 0, "moveStaling": 1, "wavedash": 0, "lCancel": 0,
+SESSION_DEFAULTS = {"frameAdvance": 0, "playerPercent": 0, "lockPlayerPercent": 0, "gameSpeed": 0,
+                    "cameraMode": 0, "cpuControl": 1}
+DEFAULTS = {"moveStaling": 1, "wavedash": 0, "lCancel": 0,
             "advanceButton": 0, "advanceDelay": 30, "ledgeHud": 0}
 HALF = {"playerPercent", "cpuPercent"}
 # Areas (src/main/storage/areas.h) and where they start in main::Settings.
@@ -395,7 +397,7 @@ def menu_changes(emu, lab, base, res, ctx):
     lab.menu_select_row("Game Speed")
     tap_until(lab, "gameSpeed", base, SESSION_SET["gameSpeed"], LT.RIGHT)
     lab.menu_select_row("Camera")
-    tap_until(lab, "cameraMode", base, PERSISTED["cameraMode"], LT.RIGHT)
+    tap_until(lab, "cameraMode", base, SESSION_SET["cameraMode"], LT.RIGHT)
     lab.menu_select_row("Move Staling")
     lab.toggle_off(SET["moveStaling"])
     lab.menu_nav_to("OSDs > Individual OSDs > Wavedash")
@@ -404,9 +406,9 @@ def menu_changes(emu, lab, base, res, ctx):
     lab.toggle_on(SET["lCancel"])
     lab.menu_select_row("Act OoS")
     lab.toggle_off(SET["actOos"])
-    lab.menu_nav_to("Lab > Controls > Advance Button")
+    lab.menu_nav_to("Controls > Frame Advance Button")
     tap_until(lab, "advanceButton", base, PERSISTED["advanceButton"], LT.RIGHT)
-    lab.menu_select_row("Hold Repeat Delay")
+    lab.menu_select_row("Frame Advance Delay")
     tap_until(lab, "advanceDelay", base, PERSISTED["advanceDelay"], LT.RIGHT)
     # CPU Control (CPU Options' row) is written directly: its page
     # belongs to the CPU code.
@@ -430,6 +432,8 @@ def menu_changes(emu, lab, base, res, ctx):
     lab.toggle_off(SET["lockPlayerPercent"])
     lab.menu_select_row("Game Speed")
     tap_until(lab, "gameSpeed", base, 0, LT.LEFT)
+    lab.menu_select_row("Camera")
+    tap_until(lab, "cameraMode", base, 0, LT.LEFT)
     pos = lab.log_pos()
     lab.close_menu()
     emu.advance(60)
@@ -489,7 +493,7 @@ def s_save(emu, ctx):
     emu.h.call("resume")
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Recording > Playback & Positions > Export Recording")
+    lab.menu_nav_to("Recording > Export Recording")
     pos = lab.log_pos()
     lab.tap(["A"])
     m = wait_line(emu, "the export", r"storage: (exported (\S+) \((\d+) bytes\)|export \S+ failed[^\r\n]*)", pos)
@@ -679,7 +683,7 @@ def s_locked(emu, ctx):
     emu.h.call("resume")
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Recording > Playback & Positions > Export Recording")
+    lab.menu_nav_to("Recording > Export Recording")
     pos = lab.log_pos()
     lab.tap(["A"])
     m = wait_line(emu, "the export refusal", r"storage: notice: (Export[^\r\n]*)", pos, 120)
@@ -860,7 +864,7 @@ def s_migrate(emu, ctx):
     ctx["shots"].append(emu.screenshot("storage-migrated-notice")[0])
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Lab > Controls > Hold Repeat Delay")
+    lab.menu_nav_to("Controls > Frame Advance Delay")
     pos = lab.log_pos()
     lab.tap(stick=LT.RIGHT)
     lab.close_menu()
@@ -985,7 +989,7 @@ def _save_and_export_recording(emu, lab, res, label):
     emu.h.call("resume")
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Recording > Playback & Positions > Export Recording")
+    lab.menu_nav_to("Recording > Export Recording")
     pos = lab.log_pos()
     lab.tap(["A"])
     m = wait_line(emu, f"{label} export", r"storage: (exported (\S+) \((\d+) bytes\)|export \S+ failed[^\r\n]*)", pos)
