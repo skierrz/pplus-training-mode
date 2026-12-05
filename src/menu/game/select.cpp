@@ -224,7 +224,7 @@ namespace select {
     // doesn't exceed; three places read them (0x8068E6F8, 0x8068EC4C,
     // 0x80690010). The first eight become 0, so any count up to 50 gets P+'s.
     enum {
-        kLayoutCounts = 0x806A0AFC,
+        kLayoutCounts = addrs::rel::kSelCharLayoutCounts,
         kLayouts = 9
     };
     static const u32 kLayoutCount[kLayouts] = {10, 12, 18, 21, 24, 32, 36, 40, 50};
@@ -326,10 +326,10 @@ namespace select {
     typedef void (*PillScoreFn)(u8* task, u32 slot, u32 val, u32 fmt);
     typedef void (*PillClearFn)(u8* task, u32 slot);
 
-    static const u32 kSetObjScale = 0x800B6E08;
-    static const u32 kMuMsgPrintf = 0x800B9230;
-    static const u32 kPillScoreOrig = 0x806927A0;
-    static const u32 kPillClearOrig = 0x80692C48;
+    static const u32 kSetObjScale = addrs::dol::kSetObjScale;
+    static const u32 kMuMsgPrintf = addrs::dol::kMuMsgPrintf;
+    static const u32 kPillScoreOrig = addrs::rel::kDispHighScore;
+    static const u32 kPillClearOrig = addrs::rel::kClearHighScore;
 
     static Patch s_pillScore = {"pill score", 0x8068DC04, 0x48004B9D, 0x7FE4FB78, 0x8068DC00, false, 0};
     static Patch s_pillClear = {"pill clear", 0x8068DC14, 0x48005035, 0x7FE4FB78, 0x8068DC10, false, 0};
@@ -851,8 +851,8 @@ namespace select {
     };
     typedef MatAccess* (*MatAccessCtor)(MatAccess*, void* model, u32 material);
     typedef u8* (*ChanGetter)(MatAccess*, bool markDirty);
-    static const u32 kMatAccessCtor = 0x801B0520;
-    static const u32 kChanGetter = 0x801AFFDC;
+    static const u32 kMatAccessCtor = addrs::dol::kMatAccessCtor;
+    static const u32 kChanGetter = addrs::dol::kChanGetter;
     static const u32 kMatAccessWords[2] = {0x9421FFE0, 0x7C0802A6};
     static const u32 kChanGetterWords[2] = {0x80A30000, 0x2C050000};
 

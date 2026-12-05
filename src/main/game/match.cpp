@@ -41,14 +41,14 @@ namespace game {
     };
     enum {
         kInfoVtable = 0x3C,
-        kInfoTrainingVtable = 0x80B321A8, // StOperatorInfoTraining's (its RTTI, in the same memory dump)
+        kInfoTrainingVtable = addrs::rel::kInfoTrainingVtable, // StOperatorInfoTraining's (its RTTI, in the same memory dump)
         kInfoCondition = 0x44,
         kInfoEnabled = 0x11B,
         kInfoWait = 0x12C,
         kInfoStateWord = 0x140,
         kInfoState = 0x144,
         kConditionWait = 0x18,
-        kStateWords = 0x80B32158,
+        kStateWords = addrs::rel::kInfoTrainingStateWords,
         kStateRunning = 376,
         kStateWait = 383,
         kStateWaitWord = 0x38

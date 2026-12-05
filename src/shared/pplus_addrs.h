@@ -26,19 +26,30 @@ namespace addrs {
         static const u32 kCameraGetInstance = 0x8009BE74u;      // CameraController::getInstance
         static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
         static const u32 kCameraRemoveQuake = 0x8009DD40u;      // cmRemoveQuake(int)
+        static const u32 kSetObjScale = 0x800B6E08u;            // MuObject::setScale
+        static const u32 kMuMsgPrintf = 0x800B9230u;            // MuMsg::printf
         static const u32 kIfCloseTrainingMenu = 0x800DCE04u;    // IfMinigameTraining close menu
+        static const u32 kCentreLoadModels = 0x800DD960u;       // IfCenter model table loader
+        static const u32 kTimerSetup = 0x800DDB54u;             // IfCenter timer setup
+        static const u32 kSetTime = 0x800DDCF8u;                // IfCenter setTime(centre, frames)
+        static const u32 kSetKumite = 0x800DF4ACu;              // IfCenter setKumite(centre, count)
         static const u32 kIfHudSetDamage = 0x800E14A4u;         // IfPlayer HUD damage setter
         static const u32 kIfTrainingSetCameraType = 0x8010535Cu;// IfMinigameTraining::setCameraType
+        static const u32 kChanGetter = 0x801AFFDCu;             // nw4r::g3d::ResMatChan getter
+        static const u32 kMatAccessCtor = 0x801B0520u;          // nw4r::g3d::ResMat accessor ctor
+        static const u32 kScnMdlConstruct = 0x801B4AF4u;        // nw4r::g3d::ScnMdl::Construct
         static const u32 kSndBasicSetFxSend = 0x801BD4A4u;      // nw4r::snd::BasicSound::SetFxSend
         static const u32 kGxInitTexObj = 0x801F28F0u;
         static const u32 kDvdConvertPathToEntrynum = 0x801F5F08u;
         static const u32 kDvdFastOpen = 0x801F6210u;
         static const u32 kDvdClose = 0x801F6524u;
         static const u32 kDvdReadPrio = 0x801F67F0u;
+        static const u32 kKumiteTable = 0x80408658u;            // InfKumite0000/0001_TopN model table
         static const u32 kDisplayFont = 0x80497DA4u;            // Brawl 32px chunky display font
         static const u32 kSystemFont = 0x80497E44u;             // Brawl 24px resident system font
         static const u32 kCharWriterTexCache = 0x80497EC8u;     // ms::CharWriter loaded GXTexMapID cache
         static const u32 kGrCollisionList = 0x8049E57Cu;        // g_grCollisionList
+        static const u32 kNw4rEfStrategies = 0x804A3E90u;       // nw4r::ef draw strategies (savestate exclude)
         static const u32 kSceneRootPtr = 0x8059FF80u;           // gfSceneRoot*
         static const u32 kRngSeed = 0x805A00BCu;                // Brawl global RNG seed
         static const u32 kIpPadConfigPtr = 0x805A00C8u;         // ipPadConfig* singleton (-0x4358(r13))
@@ -47,6 +58,9 @@ namespace addrs {
         static const u32 kEcMgrPtr = 0x805A0148u;               // g_ecMgr*
         static const u32 kSndSystemPtr = 0x805A01D0u;           // g_sndSystem*
         static const u32 kIfMngrPtr = 0x805A02D0u;              // g_IfMngr*
+        static const u32 kFbSlotBookkeeping = 0x805B5034u;      // frame buffer slot bookkeeping (savestate exclude)
+        static const u32 kThreadStackBottom = 0x805B7660u;      // OSThread stack bottom (savestate exclude)
+        static const u32 kGxFifoTail = 0x80611F40u;             // GX FIFO ring tail (savestate exclude)
         static const u32 kGameFrameCounter = 0x901812A4u;       // g_GameFrame + 0x4 (GameGlobal heap)
     }
 
@@ -77,15 +91,37 @@ namespace addrs {
         static const u32 kModSoraMenuSelChar = 10u;
         static const u32 kModSoraMelee = 27u;
         static const u32 kSoraMenuSelCharText = 0x806828C4u;     // mod 10 (sora_menu_sel_char) .text base
+        static const u32 kDispHighScore = 0x806927A0u;           // sora_menu_sel_char dispHighScore
+        static const u32 kClearHighScore = 0x80692C48u;          // sora_menu_sel_char clearHighScore
+        static const u32 kSelCharLayoutCounts = 0x806A0AFCu;     // sora_menu_sel_char roster layout counts
         static const u32 kSoraSceneText = 0x806BB554u;           // mod 1 (sora_scene) .text base
         static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
+        static const u32 kSoraMeleeEnd = 0x80A00000u;            // sora_melee .text upper search bound
         static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
         static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
         static const u32 kCollCatchRenderDebug = 0x80756A48u;    // soCollisionCatchModuleImpl::renderDebug
         static const u32 kCollSearchRenderDebug = 0x807597DCu;   // soCollisionSearchModuleImpl::renderDebug
+        static const u32 kSoAreaSetup = 0x807AE3F8u;             // soAreaModuleImpl::setup
         static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
+        static const u32 kHitModuleVtable = 0x80AE2B60u;         // soCollisionHitModuleImpl vtable
+        static const u32 kShieldModuleVtable = 0x80AE31C0u;      // soCollisionShieldModuleImpl vtable
         static const u32 kSoControllerImplVtable = 0x80AE4EF0u;  // soControllerImpl vtable
+        static const u32 kTeamNullVtable = 0x80AE8DE8u;          // soTeamNull vtable
+        static const u32 kFtTeamIndVtable = 0x80B09A30u;         // ftTeamIndirect vtable
+        static const u32 kFtTeamVtable = 0x80B09A90u;            // ftTeam vtable
+        static const u32 kOliArrayListVptr = 0x80B19960u;        // PikminManager soArrayList vptr
+        static const u32 kTeamImplVtable = 0x80B25408u;          // soTeamImpl vtable (sora_melee)
+        static const u32 kInfoTrainingStateWords = 0x80B32158u;  // StOperatorInfoTraining state word table
+        static const u32 kInfoTrainingVtable = 0x80B321A8u;      // StOperatorInfoTraining vtable
+        static const u32 kFtCommonParamBase = 0x80B851BCu;       // ftCommonParam float table base
+        static const u32 kDiEnv0 = 0x80B88350u;                  // ftCommonParam DI/knockback env floats
+        static const u32 kDiEnv1 = 0x80B88354u;
+        static const u32 kDiEnv2 = 0x80B88358u;
+        static const u32 kDiEnv3 = 0x80B88534u;
+        static const u32 kDiEnv4 = 0x80B8850Cu;
+        static const u32 kDiEnv5 = 0x80B88510u;
+        static const u32 kDiEnv6 = 0x80B88530u;
     }
 
     // Project+ 3.2.1 codeset hooks, scratch buffers, and data addresses.

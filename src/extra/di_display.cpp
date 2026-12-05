@@ -199,7 +199,10 @@ namespace extra {
     // Where each is read (the common parameters 3284 Damage_Fly_Reflect_Speed,
     // 3285 its multiplier and 3293 Damage_Ground_Mul last) and the largest
     // value it is accepted with.
-    static const u32 kEnvAt[7] = {0x80B88350, 0x80B88354, 0x80B88358, 0x80B88534, 0x80B8850C, 0x80B88510, 0x80B88530};
+    static const u32 kEnvAt[7] = {
+        addrs::rel::kDiEnv0, addrs::rel::kDiEnv1, addrs::rel::kDiEnv2,
+        addrs::rel::kDiEnv3, addrs::rel::kDiEnv4, addrs::rel::kDiEnv5, addrs::rel::kDiEnv6
+    };
     static const float kEnvMax[7] = {1.0f, 20.0f, 20.0f, 1.0f, 10.0f, 2.0f, 10.0f};
 
     // A fighter in flight.

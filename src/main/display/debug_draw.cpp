@@ -37,7 +37,7 @@ namespace display {
         kModReflector = 0x28,
         kModAbsorber = 0x2C,
         kSoraMeleeText = addrs::rel::kSoraMeleeText,
-        kSoraMeleeEnd = 0x80A00000,
+        kSoraMeleeEnd = addrs::rel::kSoraMeleeEnd,
         kCodeStart = 0x80000000,
         kCodeEnd = 0x81000000,
         kMaxCollisionEntries = 512

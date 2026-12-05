@@ -31,6 +31,7 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
 #include "shared/telemetry.h"
 
 namespace tm {
@@ -40,7 +41,7 @@ namespace extra {
 #if TM_TEST_TELEMETRY
             kDebugMagic = 0x544D4756,            // "TMGV"
 #endif
-            kAreaSetup = 0x807AE3F8,             // soAreaModuleImpl::setup (shared by ftAreaModuleImpl)
+            kAreaSetup = addrs::rel::kSoAreaSetup, // soAreaModuleImpl::setup (shared by ftAreaModuleImpl)
             kAreaSlotSetup = 0x28,
             kSearchPartGroup = 0x58,             // soCollisionSearchPart::m_groupIndex (88)
             kAreaInstances = 0x30,               // soAreaModuleImpl::m_areaInstanceArray
