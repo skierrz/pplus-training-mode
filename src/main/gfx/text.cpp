@@ -488,10 +488,16 @@ namespace gfx {
         return w.GetCursorX();
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     float text(float x, float y, const char* str, Rgba color, float scale)
     {
         return text(x, y, str, color, scale, scale);
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
     static void emitOutlinedPasses(ms::CharWriter& w, float x, float y, float maxW, const char* str, Rgba color,
@@ -762,6 +768,9 @@ namespace gfx {
         return displayText(x, y, str, color, color, scale, scale, 0.0f, 0);
     }
 
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     float displayTextWidth(const char* str, float scale)
     {
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
@@ -823,6 +832,9 @@ namespace gfx {
         const float offScreen = -2000.0f;
         return displayText(offScreen, offScreen, str, 0, 0, scale, scale, 0.0f, 0) - offScreen;
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 
 #ifdef TM_MODULE_MAIN
 #if !defined(__MWERKS__)

@@ -150,10 +150,10 @@ MAIN_BUDGET ?= 292832
 # select into OverlayMenu (293,728 bytes free on CSS; match is not loaded).
 MENU_BUDGET ?= 98304
 # The extra module (its block, as above), loaded next to the main module
-# into PokemonResource (MEM2, 1,024 KiB; 480 KiB budget leaves ample room for
-# P+EX temp-heap fallback and sqReplay preloaded Pokemon, while AssistFigureResource
-# stays free for Assist Trophies).
-EXTRA_BUDGET ?= 491520
+# into PokemonResource (MEM2, 1,024 KiB; empirical sqReplay floor is 636.5 KiB
+# free, so 512 KiB leaves >120 KiB headroom for sqReplay preloaded Pokemon and
+# P+EX temp-heap fallback while AssistFigureResource stays free for Assist Trophies).
+EXTRA_BUDGET ?= 524288
 # Peak unpacked module file size during OSLinkFixed (MenuInstance holds
 # 0x79A60 = 498,272 B free at scMelee start; 484 KiB budget leaves margin).
 TEMP_BUDGET ?= 495616
@@ -174,6 +174,7 @@ SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp,$(sort $(call rwil
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
+                   src/main/ui/menu_draw.cpp \
                    src/main/record/hud.cpp src/main/ui/match_hud.cpp \
                    src/main/game/code_menu.cpp src/main/game/overlays.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
@@ -190,7 +191,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # The extra module is linked against the main module and uses its code, so
 # it compiles only its own sources, info display moved out of match for
 # headroom, and the destructor chain every module needs.
-EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
+EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp src/extra/scenario_presets_core.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
                src/shared/per_char_bests.cpp src/shared/global_chain.cpp src/shared/game/build_profile.cpp
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),
 # so objects mirror the tree under $(BUILD)/stub/ and $(BUILD)/main/.

@@ -157,7 +157,7 @@ def check_pragmas_and_rel24(errors):
     src_root = os.path.join(ROOT, "src")
     for dirpath, _, filenames in os.walk(src_root):
         for fn in filenames:
-            if not fn.endswith((".h", ".hpp", ".cpp")):
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
                 continue
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, ROOT)
@@ -432,7 +432,7 @@ def check_mem2_ceiling_regressions(errors):
     src_root = os.path.join(ROOT, "src")
     for dirpath, _, filenames in os.walk(src_root):
         for fn in filenames:
-            if not fn.endswith((".h", ".hpp", ".cpp")):
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
                 continue
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, ROOT).replace("\\", "/")
@@ -492,7 +492,7 @@ def check_pplus_addrs_hygiene(errors):
     src_root = os.path.join(ROOT, "src")
     for dirpath, _, filenames in os.walk(src_root):
         for fn in sorted(filenames):
-            if not fn.endswith((".h", ".hpp", ".cpp")):
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
                 continue
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, ROOT).replace("\\", "/")

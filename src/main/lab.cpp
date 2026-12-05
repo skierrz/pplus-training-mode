@@ -1191,11 +1191,11 @@ namespace lab {
                         if (st.open)
                         {
                             TM_PERF_SCOPE(kMenuDraw);
-                            ui::menuDraw(ui::labMenu(), net.menu);
+                            main::extraMenuDraw(&ui::labMenu(), &net.menu);
                         }
                         else if (!modal)
                         {
-                            ui::menuDrawClosing();
+                            main::extraMenuDraw(NULL, NULL);
                         }
                         main::extraSettingsModal(1u, NULL);
                     }

@@ -10,6 +10,7 @@
 #include "main/services.h"
 #ifndef __MWERKS__
 #include "main/storage/recording_file.h"
+#include "main/ui/menu.h"
 #endif
 #include "shared/game/mem.h"
 #include "shared/interface.h"
@@ -233,6 +234,7 @@ namespace main {
             s_hooks->olimarAction(action, dpadHeld, dpadPressed);
         }
     }
+#pragma force_active on
     const char* extraSubmenuSummary(u8 targetPageId, char* buf, u32 cap)
     {
         if (s_hooks == NULL || s_hooks->submenuSummary == NULL || buf == NULL || cap == 0u)
@@ -241,6 +243,7 @@ namespace main {
         }
         return s_hooks->submenuSummary(targetPageId, buf, cap);
     }
+#pragma force_active reset
     bool extraCharacterRngPage() { return rngCall(kRngAny); }
 
     void extraStageOptionsTick() { stageCall(kStageTick); }
@@ -346,6 +349,7 @@ namespace main {
     void extraFighterSwapApply() { callVoid(offsetof(ExtraHooks, fighterSwapApply)); }
     bool extraFighterSwapBusy() { return callBool(offsetof(ExtraHooks, fighterSwapBusy)); }
 
+#pragma force_active on
     const char* extraOptionDesc(u8 pageId, u8 row)
     {
         if (s_hooks != NULL && s_hooks->optionDesc != NULL)
@@ -362,6 +366,7 @@ namespace main {
             s_hooks->drawPageOverlay(pageId, railMode);
         }
     }
+#pragma force_active reset
 
     bool extraInfoWanted() { return callBool(offsetof(ExtraHooks, infoWanted)); }
     void extraInfoStep(bool previousRan) { callBoolArg(offsetof(ExtraHooks, infoStep), previousRan); }
@@ -587,6 +592,25 @@ namespace main {
         s->resetBestsPending = 1u;
 #else
         drills::resetAllBests(s);
+#endif
+    }
+
+    void extraMenuDraw(const ui::MenuDef* def, ui::MenuState* state)
+    {
+        if (s_hooks != NULL && s_hooks->menuDraw != NULL)
+        {
+            s_hooks->menuDraw(def, state);
+            return;
+        }
+#ifndef __MWERKS__
+        if (def != NULL && state != NULL)
+        {
+            ui::menuDraw(*def, *state);
+        }
+        else
+        {
+            ui::menuDrawClosing();
+        }
 #endif
     }
 }

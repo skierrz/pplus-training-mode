@@ -856,3 +856,9 @@ namespace extra {
 
 }
 }
+
+#include "extra/scenario_presets_core.inl"
+#include "extra/scenario_presets_step.inl"
+#include "extra/scenario_presets_cpu.inl"
+#include "extra/scenario_presets_frame.inl"
+#include "extra/scenario_presets_draw.inl"

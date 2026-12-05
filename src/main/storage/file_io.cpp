@@ -1,5 +1,8 @@
 #include "main/storage/file_io.h"
 
+#ifdef __MWERKS__
+#include <OS/OSCache.h>
+#endif
 #include <gf/gf_file_io.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
@@ -364,6 +367,9 @@ namespace storage {
         {
             return false;
         }
+#ifdef __MWERKS__
+        DCFlushRange(const_cast<void*>(data), padded(bytes));
+#endif
         handle().writeRequest(path, const_cast<void*>(data), static_cast<int>(bytes), 0);
         return true;
     }
@@ -386,6 +392,11 @@ namespace storage {
             m_preset = size < 0 ? kMissing : kCorrupt;
             return true;
         }
+        m_readDest = dest;
+        m_readBytes = bytes;
+#ifdef __MWERKS__
+        DCFlushRange(dest, padded(bytes));
+#endif
         // Into `dest` (Project+'s SD read patches use the request's address
         // when no heap is given, and its length when it is not 0:
         // FilePatchCode.asm, hooks at 0x8001CD0C and 0x8001CCB8).
@@ -426,10 +437,23 @@ namespace storage {
         }
         status = handle().getReturnStatus();
         int kind = m_kind;
+        void* readDest = m_readDest;
+        u32 readBytes = m_readBytes;
         handle().release();
         m_kind = kIdle;
+        m_readDest = NULL;
+        m_readBytes = 0;
         if (status == 0)
         {
+#ifdef __MWERKS__
+            if (kind == kRead && readDest != NULL && readBytes != 0u)
+            {
+                DCFlushRange(readDest, padded(readBytes));
+            }
+#else
+            (void)readDest;
+            (void)readBytes;
+#endif
             result = kOk;
         }
         else if (!cardInserted())

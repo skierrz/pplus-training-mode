@@ -68,6 +68,7 @@
 #include "main/ui/info_display.h"
 #include "main/ui/ledgedash_hud.h"
 #include "main/ui/match_hud.h"
+#include "main/ui/menu.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/drill_session.h"
@@ -541,6 +542,18 @@ namespace extra {
         return const_cast<record::Slot*>(static_cast<const record::Slot*>(record::storageAddress()));
     }
 
+    static void onMenuDraw(const ui::MenuDef* def, ui::MenuState* state)
+    {
+        if (def != NULL && state != NULL)
+        {
+            ui::menuDraw(*def, *state);
+        }
+        else
+        {
+            ui::menuDrawClosing();
+        }
+    }
+
     // Dedicated read-only / sqReplay hook table: leaves every mutating
     // training-only hook (characterRng, stageOptions, scenario, fighterSwap,
     // drill, olimar, etc.) NULL so read-only VS and sqReplay savestate loads
@@ -566,7 +579,7 @@ namespace extra {
         NULL,              NULL,               NULL,               NULL,
         NULL,              NULL,               NULL,               record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront
+        record::slotDropFront, NULL
     };
 
     static const main::ExtraHooks kHooks = {
@@ -590,7 +603,7 @@ namespace extra {
         onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront
+        record::slotDropFront, onMenuDraw
     };
 
     static void detach();

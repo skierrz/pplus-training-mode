@@ -28,6 +28,10 @@ namespace record {
     struct Players;
     struct Slot;
 }
+namespace ui {
+    struct MenuDef;
+    struct MenuState;
+}
 namespace main {
     struct Settings;
 
@@ -192,6 +196,9 @@ namespace main {
         void (*recordSlotWrite)(record::Slot& s, int t, const record::Input& in);
         bool (*recordSlotRead)(const record::Slot& s, int t, record::Input& out);
         void (*recordSlotDropFront)(record::Slot& s, int frames);
+        // Lab menu renderer (main/ui/menu_draw.cpp, linked in extra).
+        // def != NULL && state != NULL draws open menu; def == NULL draws closing fade.
+        void (*menuDraw)(const ui::MenuDef* def, ui::MenuState* state);
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)
@@ -452,5 +459,7 @@ namespace main {
     // Per-character Personal Bests (linked in extra).
     void extraRecordMaxComboBest(u16 hits);
     void extraResetAllBests();
+    // Lab menu renderer (linked in extra): def != NULL draws menu, NULL draws closing fade.
+    void extraMenuDraw(const ui::MenuDef* def, ui::MenuState* state);
 }
 }

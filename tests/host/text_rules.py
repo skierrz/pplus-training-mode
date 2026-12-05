@@ -212,37 +212,37 @@ NUMBERS = {
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
     ("status_names.cpp", "0x%X"): ["FFF"],
     ("adaptive_cpu.cpp", "%u%%"): ["100"],
-    ("scenario_presets_draw.cpp", "Plat %u"): ["4"],
-    ("scenario_presets_draw.cpp", "%df React"): ["99"],
-    ("scenario_presets_draw.cpp", "%df Early"): ["99"],
-    ("scenario_presets_draw.cpp", "%df Late"): ["99"],
-    ("scenario_presets_draw.cpp", "%u (Best %u)"): ["99", "999"],
-    ("scenario_presets_draw.cpp", "%u"): ["999"],
+    ("scenario_presets_draw.inl", "Plat %u"): ["4"],
+    ("scenario_presets_draw.inl", "%df React"): ["99"],
+    ("scenario_presets_draw.inl", "%df Early"): ["99"],
+    ("scenario_presets_draw.inl", "%df Late"): ["99"],
+    ("scenario_presets_draw.inl", "%u (Best %u)"): ["99", "999"],
+    ("scenario_presets_draw.inl", "%u"): ["999"],
     ("scenario_presets.cpp", "Techchase: Platform %u"): ["4"],
     ("scenario_presets.cpp", "Spacing: %+d"): ["+12"],
-    ("scenario_presets_core.cpp", "%u / %u"): ["999", "999"],
-    ("scenario_presets_core.cpp", "%u"): ["999"],
-    ("scenario_presets_core.cpp", "Plat %u"): ["4"],
-    ("scenario_presets_core.cpp", "%uf Out"): ["999"],
-    ("scenario_presets_core.cpp", "%uf Held"): ["999"],
-    ("scenario_presets_core.cpp", "%u Hits"): ["999"],
-    ("scenario_presets_core.cpp", "%u.%u u"): ["99", "9"],
-    ("scenario_presets_core.cpp", "%u (Best %u)"): ["99", "999"],
-    ("scenario_presets_core.cpp", "Hit 2 (%u/%u)"): ["9", "19"],
-    ("scenario_presets_core.cpp", "No SDI (0/%u)"): ["19"],
-    ("scenario_presets_core.cpp", "%u/%u  %u/%u"): ["9", "19", "9", "19"],
-    ("scenario_presets_core.cpp", "%u/%u  %u.%uu"): ["9", "19", "99", "9"],
-    ("scenario_presets_core.cpp", "Frame %u/20"): ["20"],
-    ("scenario_presets_core.cpp", "%u/20 No Wall"): ["20"],
-    ("scenario_presets_core.cpp", "Lockout: %u"): ["40"],
-    ("scenario_presets_core.cpp", "%uf Early"): ["40"],
-    ("scenario_presets_core.cpp", "%uf Late"): ["40"],
-    ("scenario_presets_core.cpp", "Drop f%u"): ["99"],
-    ("scenario_presets_core.cpp", "%uf Shield"): ["99"],
-    ("scenario_presets_core.cpp", "%du  P%u"): ["14", "3"],
-    ("scenario_presets_core.cpp", "%u / %uf"): ["99", "99"],
-    ("scenario_presets_core.cpp", "%u%%"): ["100"],
-    ("scenario_presets_core.cpp", "-%df Hitstun"): ["99"],
+    ("scenario_presets_core.inl", "%u / %u"): ["999", "999"],
+    ("scenario_presets_core.inl", "%u"): ["999"],
+    ("scenario_presets_core.inl", "Plat %u"): ["4"],
+    ("scenario_presets_core.inl", "%uf Out"): ["999"],
+    ("scenario_presets_core.inl", "%uf Held"): ["999"],
+    ("scenario_presets_core.inl", "%u Hits"): ["999"],
+    ("scenario_presets_core.inl", "%u.%u u"): ["99", "9"],
+    ("scenario_presets_core.inl", "%u (Best %u)"): ["99", "999"],
+    ("scenario_presets_core.inl", "Hit 2 (%u/%u)"): ["9", "19"],
+    ("scenario_presets_core.inl", "No SDI (0/%u)"): ["19"],
+    ("scenario_presets_core.inl", "%u/%u  %u/%u"): ["9", "19", "9", "19"],
+    ("scenario_presets_core.inl", "%u/%u  %u.%uu"): ["9", "19", "99", "9"],
+    ("scenario_presets_core.inl", "Frame %u/20"): ["20"],
+    ("scenario_presets_core.inl", "%u/20 No Wall"): ["20"],
+    ("scenario_presets_core.inl", "Lockout: %u"): ["40"],
+    ("scenario_presets_core.inl", "%uf Early"): ["40"],
+    ("scenario_presets_core.inl", "%uf Late"): ["40"],
+    ("scenario_presets_core.inl", "Drop f%u"): ["99"],
+    ("scenario_presets_core.inl", "%uf Shield"): ["99"],
+    ("scenario_presets_core.inl", "%du  P%u"): ["14", "3"],
+    ("scenario_presets_core.inl", "%u / %uf"): ["99", "99"],
+    ("scenario_presets_core.inl", "%u%%"): ["100"],
+    ("scenario_presets_core.inl", "-%df Hitstun"): ["99"],
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
 }
 
@@ -319,8 +319,8 @@ WORDS = {
     ("fighter_swap.cpp", "refuseNoticeText(code)"): returned("extra/fighter_swap.cpp", "refuseNoticeText"),
     ("adaptive_cpu.cpp", "adaptiveBiasLabel(v.biasAction)"): returned("extra/adaptive_cpu_core.h", "adaptiveBiasLabel"),
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
-    ("scenario_presets_core.cpp", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
-    ("scenario_presets_core.cpp", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
+    ("scenario_presets_core.inl", "nulIdxStr(kEgDists, cfg.edgeguardDist)"): ["Mid", "Deep", "High", "Rand"],
+    ("scenario_presets_core.inl", "nulIdxStr(kEgDjs, cfg.edgeguardDj)"): ["DJ", "NoDJ", "Rnd"],
     ("drill_hud.cpp", "fl.fcIsHover ? liveStr(57) : liveStr(58)"): ["HC", "FC"],
     ("scenario_presets.cpp", "spStr(9 + nextSlot)"): ["Left", "Right", "Top"],
 }
@@ -554,7 +554,7 @@ FILE_RULES = {
         _fit_rule(lambda l: l.name in ("drawShadowText", "drawShadowCapText"), 6.0, 170.0),
         _take_rule(lambda l: l.name == "snprintf" and l.arg == 2 and l.text == "%s:%s"),
     ],
-    "extra/scenario_presets_core.cpp": [
+    "extra/scenario_presets_core.inl": [
         _take_rule(lambda l: l.func in ("scenarioSetRow", "setRowS") and l.name == "snprintf" and l.arg == 2 and l.text == "%s"),
         _take_rule(lambda l: l.func == "scenarioCanonicalCpuName"),
         Rule(lambda l: l.func == "scenarioRepeatTipText",
@@ -564,7 +564,7 @@ FILE_RULES = {
              emit=lambda c, l: [
                  c.item("squeeze", l,
                         render(part, [
-                            (NUMBERS.get(("scenario_presets_core.cpp", part)) or [None] * len(conversions(part)))[k]
+                            (NUMBERS.get(("scenario_presets_core.inl", part)) or [None] * len(conversions(part)))[k]
                             or ("Mid" if m.group("type") == "s" else widest_number(m, 3))
                             for k, m in enumerate(conversions(part))
                         ]) if conversions(part) else part,
@@ -581,7 +581,7 @@ FILE_RULES = {
                       and (l.name == "scenarioSetRow" or l.var or not l.calls),
                       13.0, 108.0, buf=24.0),
     ],
-    "extra/scenario_presets_draw.cpp": [
+    "extra/scenario_presets_draw.inl": [
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 0.0)
                                 for part in l.text.split("\0") if part]),
@@ -893,7 +893,7 @@ def read_sources(root):
     sources = {}
     for folder, _, names in os.walk(root):
         for name in sorted(names):
-            if name.endswith((".cpp", ".h")):
+            if name.endswith((".cpp", ".h", ".inl")):
                 path = os.path.join(folder, name)
                 rel = os.path.relpath(path, root).replace(os.sep, "/")
                 with open(path, "r", encoding="utf-8") as f:

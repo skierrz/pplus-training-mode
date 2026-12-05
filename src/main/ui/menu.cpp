@@ -717,6 +717,7 @@ namespace ui {
                && o.offset == static_cast<u16>(offsetof(main::Settings, osd.preset));
     }
 
+#pragma force_active on
     const char* menu_detail::osdScopeSubtitle(const MenuDef& def, u8 pageId)
     {
         if (!isLabMenu(def) || (pageId != pages::P_OSD_MENU && pageId != pages::P_OSD_INDIVIDUAL))
@@ -730,6 +731,7 @@ namespace ui {
         }
         return dr != 0 ? "Drill OSDs - Lab unchanged" : "Scenario OSDs - Lab unchanged";
     }
+#pragma force_active reset
 
     bool menu_detail::optionCanReset(const MenuDef& def, const Option& o)
     {
@@ -1246,10 +1248,12 @@ namespace ui {
         return v != o.def;
     }
 
+#pragma force_active on
     bool menu_detail::pageHasOverride(const MenuDef& def, int pageId)
     {
         return scanPage(def, pageId, true, 0);
     }
+#pragma force_active reset
 #pragma dont_inline reset
 
     bool menu_detail::unavailableLabel(const char* s)
