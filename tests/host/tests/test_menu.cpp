@@ -1599,14 +1599,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), static_cast<u8>(railTotal)) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (50 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 50; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (51 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 51; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 50) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 51) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -3923,8 +3923,10 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
         NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
         "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
         "SDI", "Ledgetech", "Slide-Off", "CC / ASDI", "Shield Drop",
-        "Shield / OoS", "Grab / DI"
+        "Shield / OoS", "Grab / DI", "Footstool"
     };
+    CHECK_EQ(static_cast<int>(extra::kCurModeFootstoolAgt),
+             static_cast<int>(extra::curatedModeForDrill(drills::kDrillFootstoolAgt)));
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
     {
         CHECK(extra::curatedMenuInstall(m, NULL));
@@ -4170,6 +4172,61 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
             const char* desc = sc->optionDesc(extra::kCurPageSub, r, &subPg.options[r]);
             CHECK(desc != NULL && desc[0] != '\0');
         }
+    }
+
+    // Every curated mode 10..16 More Setup subpage exposes Wolf Flash Guide, and mode 11..16 have specific Reset labels.
+    static const u8 kSubWolfModes[7] = {
+        extra::kCurModeSdi, extra::kCurModeLedgetech, extra::kCurModeSlideOff,
+        extra::kCurModeCc, extra::kCurModeShieldDrop, extra::kCurModeShieldPressure,
+        extra::kCurModeGrabDefense
+    };
+    for (int i = 0; i < 7; i++)
+    {
+        CHECK(extra::curatedMenuInstall(kSubWolfModes[i], &cbs));
+        const ui::MenuDef& menu = ui::labMenu();
+        const ui::Page& subPg = *menu.pages[extra::kCurPageSub];
+        bool sawWolf = false;
+        for (u8 r = 0; r < subPg.count; r++)
+        {
+            if (subPg.options[r].offset == TM_FIELD(stageOptions.wolfFlashGuide))
+            {
+                sawWolf = true;
+            }
+        }
+        CHECK(sawWolf);
+        CHECK(strcmp(menu.utilities[0].name, "Reset Mode Settings") != 0);
+    }
+
+    // Golden Rulebook v1.2 Y: Reset Page on curated Tab 0 resets scratch options & preserves hidden BTT Home Lab OSDs.
+    {
+        extra::BttMenuCallbacks bttCb;
+        memset(&bttCb, 0, sizeof(bttCb));
+        CHECK(extra::bttMenuInstall(&bttCb, 3u, 1u)); // Infinite + Follow P1
+        ui::menuScratch()[ui::kBttTimeUpActionScratchOffset] = 1u;
+        ui::MenuState st;
+        ui::menuReset(ui::labMenu(), st);
+        st.railFocus = false;
+        st.category = 0;
+        st.depth = 0;
+        st.stack[0] = extra::kBttPageMain;
+        ui::MenuInput inY;
+        memset(&inY, 0, sizeof(inY));
+        inY.resetPage = true;
+        // Two-tap Y confirms reset on Tab 0: scratch Mode -> Timed 60s (1), Camera -> Targets (0), TimeUp -> 0.
+        CHECK(ui::menuStep(ui::labMenu(), st, inY));
+        CHECK(ui::menuStep(ui::labMenu(), st, inY));
+        CHECK_EQ(1, static_cast<int>(ui::menuScratch()[ui::kBttModeScratchOffset]));
+        CHECK_EQ(0, static_cast<int>(ui::menuScratch()[ui::kBttCameraScratchOffset]));
+        CHECK_EQ(0, static_cast<int>(ui::menuScratch()[ui::kBttTimeUpActionScratchOffset]));
+
+        // Y: Reset Page on BTT P_OSD_INDIVIDUAL resets allowed solo OSDs (wavedash) but keeps hidden 2P OSDs (grabBreakout).
+        main::settings().osd.wavedash = 0;
+        main::settings().osd.grabBreakout = 1;
+        st.stack[0] = ui::pages::P_OSD_INDIVIDUAL;
+        CHECK(ui::menuStep(ui::labMenu(), st, inY));
+        CHECK(ui::menuStep(ui::labMenu(), st, inY));
+        CHECK_EQ(1, static_cast<int>(main::settings().osd.grabBreakout));
+        CHECK(extra::bttMenuUninstall());
     }
 
     // Grab Defense MUST allow Mash Out OSD (kCurOsdMaskAll), and Throw mode discloses DI Goal + Throw Mixup.

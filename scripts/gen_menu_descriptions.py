@@ -586,6 +586,8 @@ TABLES = {
         "Set starting P1 damage % for crouch cancel and floorhug.",
         "Target throw DI direction (Auto grades Survival or Combo DI).",
         "Control pre-throw pummel count and hold delay mixups.",
+        # 50: Tab-0 category desc for Footstool & AGT
+        "Practice mode, quick reset, fighter swap, stage, and speed.",
     ],
 }
 

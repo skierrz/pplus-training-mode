@@ -860,7 +860,18 @@ namespace ui {
 
     bool menu_detail::resettableOption(const Option& o)
     {
-        return stored(o) && (o.flags & kFlagScratch) == 0 && active(o);
+        if (!stored(o) || !active(o))
+        {
+            return false;
+        }
+        if ((o.flags & kFlagScratch) != 0)
+        {
+            // Curated mode pages (pageId >= P_COUNT) allow Y: Reset Page on their
+            // scratch controls (Mode, Camera, Scenario Presets, etc.) while keeping
+            // derived Display Preset scratch synced via onPageReset().
+            return g_menuCore.pageId >= pages::P_COUNT && o.offset != kBttDispPresetScratchOffset;
+        }
+        return true;
     }
 
 
@@ -1017,9 +1028,48 @@ namespace ui {
                 pages::osdSyncSaveLabel();
                 return game::kSoundConfirm;
             }
+            // Direct-global curated OSD page (e.g. Break the Targets!): reset ONLY
+            // visible/allowed OSDs on this page; never wipe hidden opponent/Lab OSDs.
+            if ((targetPg == pages::P_OSD_INDIVIDUAL || targetPg == pages::P_OSD_MENU)
+                && g_menuCore.scope != NULL && g_menuCore.scope->allowedOsdMask != 0u)
+            {
+                main::resetSettingsPage(targetPg);
+                lab::osdSettingsChanged();
+                pages::osdSyncSaveLabel();
+                return game::kSoundConfirm;
+            }
             if (!main::resetSettingsPage(targetPg))
             {
                 return -1;
+            }
+            // On curated composed pages (pageId >= P_COUNT), also reset visible
+            // scratch controls to their declared defaults and invoke their callbacks.
+            if (targetPg >= pages::P_COUNT && static_cast<u32>(targetPg) < def.pageCount)
+            {
+                const Page& p = *def.pages[targetPg];
+                for (int i = 0; i < p.count; i++)
+                {
+                    const Option& o = p.options[i];
+                    if ((o.flags & kFlagScratch) == 0 || !stored(o) || o.offset == kBttDispPresetScratchOffset)
+                    {
+                        continue;
+                    }
+                    if (hiddenByScope(targetPg, o)
+                        || ((o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled()))
+                    {
+                        continue;
+                    }
+                    int defVal = clampTo(o, o.def);
+                    if (optionValue(def, o) != defVal)
+                    {
+                        setOptionValue(def, o, defVal);
+                        if (o.onChange != NULL)
+                        {
+                            g_menuCore.activeRow = i;
+                            o.onChange();
+                        }
+                    }
+                }
             }
             struct ResetMap {
                 u8 page;

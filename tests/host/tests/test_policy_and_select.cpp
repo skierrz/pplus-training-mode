@@ -483,6 +483,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         drills::kDrillReactionLab,
         drills::kDrillTechchaseEscape,
         drills::kDrillFloorhug,
+        drills::kDrillFootstoolAgt,
         16, // reserved kTechBestSlot
         -1,
         drills::kDrillIdCount,
@@ -492,6 +493,15 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     {
         CHECK(drills::selectRuleOf(kTwoPlayer[i]) == NULL);
     }
+
+    // Soft default CPU preselection for Powershield (Falco) without locking CSS picks.
+    CHECK_EQ(static_cast<int>(drills::kIconFalco), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillPowershield)));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillWavedash)));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd), static_cast<int>(drills::drillDefaultCpuIcon(drills::kDrillFootstoolAgt)));
+    CHECK_EQ(static_cast<int>(drills::kIconFalco),
+             static_cast<int>(drills::defaultSoftCpuIcon(drills::kDrillPowershield, 0u)));
+    CHECK_EQ(static_cast<int>(drills::kIconEnd),
+             static_cast<int>(drills::defaultSoftCpuIcon(drills::kDrillNone, 0u)));
 
     // Every restricted rule's icons must all be mapped in kindOfIcon() and < 64.
     for (int d = 0; d < drills::kDrillIdCount; d++)

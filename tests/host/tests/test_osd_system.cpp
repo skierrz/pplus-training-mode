@@ -855,7 +855,10 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
 TEST(drill_osds, slot_mapping_covers_drills_scenarios_and_lab)
 {
     CHECK_EQ(-1, ui::drillOsdSlot(drills::kDrillNone, ui::pages::kPresetOff));
-    CHECK_EQ(-1, ui::drillOsdSlot(18, ui::pages::kPresetOff));
+    CHECK_EQ(27, ui::drillOsdSlot(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
+    CHECK_EQ(-1, ui::drillOsdSlot(19, ui::pages::kPresetOff));
+    CHECK_EQ(ui::kSugItemThrow | ui::kSugLockoutTimers,
+             ui::suggestedOsdMask(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
     CHECK_EQ(26, ui::drillOsdSlot(0, 10));
     CHECK_EQ(-1, ui::drillOsdSlot(0, 11));
     CHECK_EQ(-1, ui::drillOsdSlot(255, 255));

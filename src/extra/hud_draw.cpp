@@ -913,8 +913,8 @@ namespace extra {
     const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
     {
         static const char kHints[] =
-            "L+Up: Cycle Mode\0"                       // 0
-            "D-Down: Move CPU   L+Up: Mode\0"          // 1
+            "D-Left: Reset   L+Up: Mode\0"             // 0
+            "D-Left: Reset   D-Down: Move CPU\0"       // 1
             "D-Left/Right: Snap Ledge   L+Up: Mode\0"  // 2
             "L+D-Pad: CPU %\0"                         // 3
             "L+D-Pad: CPU %   D-Down: Move CPU\0"      // 4
@@ -923,7 +923,8 @@ namespace extra {
             "D-Up: Platform   D-Left/Right: Spacing\0" // 7
             "D-Left/Right: Spacing\0"                  // 8
             "D-Left/Right: Edge Dist\0"                // 9
-            "D-Left: Reset";                           // 10
+            "D-Left: Reset\0"                          // 10
+            "L+Left: Reset   L+Up: Mode";              // 11
         int idx = -1;
         if (activeDrill != 0)
         {
@@ -934,6 +935,10 @@ namespace extra {
             else if (activeDrill == drills::kDrillLedgedash)
             {
                 idx = 2;
+            }
+            else if (activeDrill == drills::kDrillFootstoolAgt)
+            {
+                idx = 11;
             }
             else
             {

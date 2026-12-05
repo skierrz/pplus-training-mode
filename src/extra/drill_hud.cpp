@@ -1239,6 +1239,7 @@ namespace extra {
         {
             coreDrillEnginesRepReset();
             hoverPsResetTransient();
+            pplusTechReset();
             drillPracticeReset();
             if (warpHuman)
             {
@@ -1327,7 +1328,8 @@ namespace extra {
                 }
                 lab::frameAdvanceChanged();
             }
-            else if (curatedMenuActiveMode() >= kCurModeLedgedash && curatedMenuActiveMode() <= kCurModePowershield)
+            else if ((curatedMenuActiveMode() >= kCurModeLedgedash && curatedMenuActiveMode() <= kCurModePowershield)
+                     || curatedMenuActiveMode() == kCurModeFootstoolAgt)
             {
                 fighterSwapSetCastFilter(NULL);
                 bool was = curatedMenuUninstall();
@@ -1505,6 +1507,9 @@ namespace extra {
             case drills::kDrillPowershield:
                 feed.ps = hoverPsPowershieldSlot(slot);
                 break;
+            case drills::kDrillFootstoolAgt:
+                feed.fa = pplusTechFootstoolAgt(slot);
+                break;
             default:
                 break;
             }
@@ -1595,7 +1600,10 @@ namespace extra {
                     break;
                 }
             }
-            return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (drillPracticeClaimsDpadLR() ? 4u : 0u)
+            bool claimsDpadLR = drillPracticeClaimsDpadLR()
+                                || (active && st.activeDrill >= drills::kDrillWavedash
+                                    && st.activeDrill <= drills::kDrillPowershield);
+            return (topHud ? 1u : 0u) | (st.modalOpen ? 2u : 0u) | (claimsDpadLR ? 4u : 0u)
                    | (wdZone ? 8u : 0u) | (drillPracticeClaimsDpadDown() ? 16u : 0u)
                    | (drillPracticeCpuInStandby() ? 32u : 0u) | (dupSup ? 64u : 0u);
         }
@@ -1652,14 +1660,35 @@ namespace extra {
                     {
                         drillHudCycleMode(st);
                         resetDrillRunRuntime(s_rt, true);
-                        if (st.activeDrill >= 1u && st.activeDrill <= 5u)
-                        {
-                            ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
-                            syncDrillCuratedMenu(st.activeDrill, st.mode);
-                        }
+                        ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
+                        syncDrillCuratedMenu(st.activeDrill, st.mode);
                         s_rt.releaseMask[i] |= game::kPadDUp;
                         ui::menuSound(game::kSoundMove);
                         syncDebug();
+                    }
+                }
+                else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
+                         && st.activeDrill != drills::kDrillLedgedash && (pr & game::kPadDLeft) != 0)
+                {
+                    bool allowMinus = !lab::minusBoundToFrameAdvance(m);
+                    u32 modBit = game::hotkeyModifierBit(ct);
+                    bool wantReset = false;
+                    if (st.activeDrill == drills::kDrillFootstoolAgt)
+                    {
+                        // Footstool uses bare D-Pad taunt directions in P+, so require L+D-Left here.
+                        wantReset = game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u
+                                    && (held & modBit) != 0u;
+                    }
+                    else
+                    {
+                        wantReset = !game::bareDpadBlockedByModifier(ct, held)
+                                    && game::dpadModifierReady(ct, held, allowMinus);
+                    }
+                    if (wantReset)
+                    {
+                        drillCuratedRestart();
+                        s_rt.releaseMask[i] |= game::kPadDLeft;
+                        ui::menuSound(game::kSoundConfirm);
                     }
                 }
             }
@@ -1813,7 +1842,7 @@ namespace extra {
         }
         u8 clean = mode < kDrillModeCount ? mode : static_cast<u8>(kDrillModeFree);
         Runtime& s_rt = *s_rtPtr;
-        if (s_rt.st.activeDrill >= 1u && s_rt.st.activeDrill <= 8u)
+        if (isValidSkillDrill(s_rt.st.activeDrill))
         {
             ui::pages::practiceMenuState()->mode = clean < 3u ? clean : 0u;
         }
