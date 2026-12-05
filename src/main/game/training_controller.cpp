@@ -22,6 +22,12 @@ namespace game {
     static void apply()
     {
         u32 site = code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, kReassignSite);
+        if (!code_probe::inMem1Code(site, 4u))
+        {
+            s_refused = true;
+            TM_LOG("training controller: site %08x outside MEM1 code: left alone\n", site);
+            return;
+        }
         u32 word = *reinterpret_cast<const u32*>(site);
         if (s_owners != 0 && trainingGameMode())
         {

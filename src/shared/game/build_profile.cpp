@@ -98,13 +98,24 @@ namespace build_profile {
         {
             caps |= kCapMusicSelect;
         }
+#else
+        // In EXTRA_SRCS on Wii, probe the C2 hook sites directly via exported
+        // followC2/matchC2 so logged BuildCaps match host tests (0 B main/stub).
+        u32 sceneDelta = out.soraSceneText - addrs::rel::kSoraSceneText;
+        if (code_probe::followC2(addrs::pplus::kAslHelperHook) != 0u)
+        {
+            caps |= kCapAsl;
+        }
+        if (code_probe::followC2(addrs::pplus::kMusicSelectHook + sceneDelta) != 0u)
+        {
+            caps |= kCapMusicSelect;
+        }
 #endif
-#if !defined(__MWERKS__)
-        if (code_probe::hasMultiGct())
+        static const u32 kMultiGctBody[4] = {0x9421FF10u, 0x90610008u, 0x9081000Cu, 0x90A10010u};
+        if (code_probe::matchC2(addrs::pplus::kMultiGctHook, kMultiGctBody, 4u))
         {
             caps |= kCapMultiGct;
         }
-#endif
         out.caps = caps;
         out.kind = classifyKind(caps);
     }
