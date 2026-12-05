@@ -246,7 +246,8 @@ namespace pages {
         TM_METER_BIT("DI Ring Meter", main::kMeterDi),
         TM_METER_BIT("IASA Meter", main::kMeterIasa),
         TM_METER_BIT("Ledge Invincibility", main::kMeterLedgeIntang),
-        TM_METER_BIT("Invincibility Meter", main::kMeterIntang)
+        TM_METER_BIT("Invincibility Meter", main::kMeterIntang),
+        TM_METER_BIT("Meter Numbers", main::kMeterNumbers)
     };
 
     static const Option kSceneVisRows[] = {

@@ -85,6 +85,7 @@ namespace extra {
         s16 jumpSquatLen;  // fighter jumpsquat animation length (0 if unknown -> defaults to 4)
         s32 lCancelCounter; // LA-Basic[90] at frame end
         u8 autoLCancel;     // 1 when P+ Auto L-Cancel rule is enabled
+        u8 guardEdge;       // 1 on digital L/R/Z press edge this frame
         u8 mode;            // main::TimingMeterMode
         u8 eventCount;
         TimingStatusEv events[kTmMaxEvents];
@@ -105,18 +106,32 @@ namespace extra {
     };
 
     struct TimingSlotState {
-        // L-Cancel transient state.
+        // L-Cancel transient & elevated timeline state.
         u8 lcInAerial;
         u8 lcPressed;
         u8 lcEarlyExpired;
+        u8 lcPressCount;
+        u8 lcHoldPressCount;
+        u8 lcLandingListen;
         s16 lcWindowLeft;
         s16 lcEarlyFrames;
+        s16 lcHoldLate;
+        u16 lcHitlagLog;
+        u16 lcHoldHitlagLog;
+        s32 lcLandFrame;
+        s32 lcPressFrames[4];
+        s32 lcHoldPressFrames[4];
 
         // Wavedash transient state (0 idle, 1 squat, 2 jumpAir, 3 escapeAir).
         u8 wdPhase;
+        u8 wdPressCount;
+        u8 wdHoldPressCount;
         s16 wdSquatFrames;
         s16 wdSquatLen;
+        s32 wdSquatStartFrame;
         s32 wdAirStartFrame;
+        s32 wdPressFrames[4];
+        s32 wdHoldPressFrames[4];
         s16 wdDelay;
         float wdStartY;
 
@@ -248,9 +263,25 @@ namespace extra {
                     st.lcEarlyExpired = 0;
                     st.lcWindowLeft = 0;
                     st.lcEarlyFrames = 0;
+                    st.lcPressCount = 0;
+                    st.lcHitlagLog = 0u;
+                    st.lcLandingListen = 0u;
                 }
                 else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
                 {
+                    st.lcLandFrame = in.frame;
+                    st.lcHoldHitlagLog = st.lcHitlagLog;
+                    st.lcHoldLate = 0;
+                    if (in.guardEdge != 0u && st.lcPressCount < 4u)
+                    {
+                        st.lcPressFrames[st.lcPressCount++] = in.frame;
+                    }
+                    st.lcHoldPressCount = st.lcPressCount;
+                    for (int pi = 0; pi < static_cast<int>(st.lcPressCount); pi++)
+                    {
+                        st.lcHoldPressFrames[pi] = st.lcPressFrames[pi];
+                    }
+                    st.lcLandingListen = 1u;
                     if (e.lCancel > 0)
                     {
                         int pf = 8 - e.lCancel;
@@ -298,6 +329,11 @@ namespace extra {
             if (aerial && in.status == game::kStatusAttackAir)
             {
                 st.lcInAerial = 1;
+                st.lcHitlagLog = static_cast<u16>((st.lcHitlagLog << 1) | (in.hitlag > 0 ? 1u : 0u));
+                if (in.guardEdge != 0u && st.lcPressCount < 4u)
+                {
+                    st.lcPressFrames[st.lcPressCount++] = in.frame;
+                }
                 if (in.lCancelCounter > 0)
                 {
                     int left = in.lCancelCounter > kTmLcWindowFrames ? kTmLcWindowFrames : static_cast<int>(in.lCancelCounter);
@@ -319,6 +355,31 @@ namespace extra {
             else if (in.status != game::kStatusAttackAir)
             {
                 st.lcInAerial = 0;
+                // Record late L/R/Z presses during Landing_Attack_Air (1..7f after landing)
+                // so the player immediately sees "2f Late" instead of generic "Missed".
+                if (st.lcLandingListen != 0u && !lcJustTriggered)
+                {
+                    s32 lateF = in.frame - st.lcLandFrame;
+                    if (in.status == game::kStatusLandingAttackAir && lateF >= 1 && lateF <= 7)
+                    {
+                        if (in.guardEdge != 0u)
+                        {
+                            if (st.lcHoldPressCount < 4u)
+                            {
+                                st.lcHoldPressFrames[st.lcHoldPressCount++] = in.frame;
+                            }
+                            if (st.holdKind == kTmKindLCancel && st.holdOutcome == kTmOutcomeMiss
+                                && st.lcHoldLate == 0)
+                            {
+                                st.lcHoldLate = static_cast<s16>(lateF);
+                            }
+                        }
+                    }
+                    else if (lateF > 7 || in.status != game::kStatusLandingAttackAir)
+                    {
+                        st.lcLandingListen = 0u;
+                    }
+                }
             }
         }
         else if (!wantLc)
@@ -344,6 +405,8 @@ namespace extra {
                     st.wdStartY = in.posY;
                     st.wdSquatFrames = 1;
                     st.wdSquatLen = (in.jumpSquatLen >= 2 && in.jumpSquatLen <= 12) ? in.jumpSquatLen : 4;
+                    st.wdSquatStartFrame = in.frame;
+                    st.wdPressCount = 0;
                     st.wdDelay = 0;
                     wdEnteredSquat = true;
                 }
@@ -381,6 +444,11 @@ namespace extra {
                     }
                     if (dy < kTmPlatformDeltaY)
                     {
+                        st.wdHoldPressCount = st.wdPressCount;
+                        for (int pi = 0; pi < static_cast<int>(st.wdPressCount); pi++)
+                        {
+                            st.wdHoldPressFrames[pi] = st.wdPressFrames[pi];
+                        }
                         if (st.wdDelay <= 2)
                         {
                             tmStartHold(st, kTmKindWavedash, kTmOutcomeHit, st.wdDelay, 0.72f, kTmColGreen,
@@ -420,6 +488,10 @@ namespace extra {
                 }
             }
 
+            if (st.wdPhase >= 1 && st.wdPhase <= 3 && in.guardEdge != 0u && st.wdPressCount < 4u)
+            {
+                st.wdPressFrames[st.wdPressCount++] = in.frame;
+            }
             if (st.wdPhase == 1)
             {
                 if (in.status == game::kStatusJumpSquat)
@@ -526,6 +598,10 @@ namespace extra {
             v.hasZone = 1;
             v.zoneStart = 0.62f;
             v.zoneEnd = 0.82f;
+            if (st.wdPhase >= 1 && st.wdPhase <= 3 && in.guardEdge != 0u && st.wdPressCount < 4u)
+            {
+                st.wdPressFrames[st.wdPressCount++] = in.frame;
+            }
             if (st.wdPhase == 1)
             {
                 float denom = st.wdSquatLen > 0 ? i2f(st.wdSquatLen) : 4.0f;

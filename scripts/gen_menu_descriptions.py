@@ -226,6 +226,7 @@ TABLES = {
         "Highlight remaining frames until interruptible action opens.",
         "Show remaining ledge invincibility frames above the fighter.",
         "Show remaining dodge, respawn, or move invincibility frames.",
+        "Show exact frame counts next to floating character state meters.",
     ],
     "kStageCastDesc": [
         "Swap P1 or CPU fighters and costumes mid-match without CSS.",

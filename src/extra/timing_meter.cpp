@@ -65,6 +65,11 @@ namespace extra {
 
     struct TimingMeterNet {
         TimingSlotState slots[game::kMaxFighters];
+        u32 prevButtons[game::kMaxFighters];
+        u8 hasPrevButtons[game::kMaxFighters];
+        float glidePos[game::kMaxFighters][4];
+        u8 glideCount[game::kMaxFighters];
+        u8 glideKind[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         TimingMeterDebugBlock debug;
 #endif
@@ -103,6 +108,10 @@ namespace extra {
         for (int i = 0; i < game::kMaxFighters; i++)
         {
             tmResetSlot(net->slots[i]);
+            net->prevButtons[i] = 0u;
+            net->hasPrevButtons[i] = 0u;
+            net->glideCount[i] = 0u;
+            net->glideKind[i] = 0u;
         }
 #if TM_TEST_TELEMETRY
         memset(&net->debug, 0, sizeof(net->debug));
@@ -198,6 +207,15 @@ namespace extra {
             }
             in.lCancelCounter = ss.body.lCancel;
             in.autoLCancel = coreDrillAutoLCancelActive() ? 1u : 0u;
+            const u32 btns = ss.body.buttons;
+            const u32 trig = ss.body.triggerButtons;
+            const bool guardEdge = ((btns & game::kButtonGuard) != 0u
+                                    && ((net->hasPrevButtons[p] != 0u
+                                         && (net->prevButtons[p] & game::kButtonGuard) == 0u)
+                                        || (trig & game::kButtonGuard) != 0u));
+            net->prevButtons[p] = btns;
+            net->hasPrevButtons[p] = 1u;
+            in.guardEdge = guardEdge ? 1u : 0u;
             in.mode = mode;
             int evCount = t->eventCount < kTmMaxEvents ? static_cast<int>(t->eventCount) : kTmMaxEvents;
             in.eventCount = static_cast<u8>(evCount);
@@ -254,17 +272,17 @@ namespace extra {
         if (alpha <= 0.02f) return;
 
         const u8 cbMode = ui::activeColorblindMode();
-        const gfx::Rgba cGrn = ui::gradeColor(ui::kGradeGood, cbMode);
-        const gfx::Rgba cOky = ui::gradeColor(ui::kGradeOkay, cbMode);
-        const gfx::Rgba cBad = ui::gradeColor(ui::kGradeBad, cbMode);
-        const gfx::Rgba cCyn = ui::stateColor(ui::kStateColorStartup, cbMode);
-        static const gfx::Rgba kDimPal[4] = {0x122634E8u, 0x133022E8u, 0x2D2414E8u, 0x301418E8u};
-        static const u8 kLcMap[11] = {2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 3};
-        static const u8 kWdMap[10] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3};
+        const bool cb = (cbMode != main::kColorblindOff);
+        const gfx::Rgba cRed = cb ? ui::gradeColor(ui::kGradeBad, cbMode) : 0xF05E64FFu;
+        const gfx::Rgba cGrn = cb ? ui::gradeColor(ui::kGradeGood, cbMode) : 0x8AF09AFFu;
+        const gfx::Rgba cAmb = cb ? ui::gradeColor(ui::kGradeOkay, cbMode) : 0xD8BC4CFFu;
 
-        gfx::Rgba cells[12];
-        int count = 12, ptr = -1;
-        char cap[28];
+        gfx::Rgba cells[21];
+        int count = 12;
+        int ptr = -1;
+        char cap[36];
+        const char* leftLbl = NULL;
+        const char* rightLbl = NULL;
         TimingBarFx fx;
         memset(&fx, 0, sizeof(fx));
         fx.pointerPos = -1.0f;
@@ -272,75 +290,186 @@ namespace extra {
         // Step cleanly below Brawl's native match timer when HUD is visible in General Lab.
         fx.yOffset = display::hudShown() ? 46.0f : 0.0f;
 
+        float targets[4];
+        int targetCount = 0;
+
         if (v.kind == kTmKindLCancel)
         {
-            count = 11;
-            fx.tickStartCell = 3; fx.tickEndCell = 9; fx.tickStartLabel = "7f"; fx.tickEndLabel = "1f";
-            for (int i = 0; i < 11; i++) cells[i] = kDimPal[kLcMap[i]];
-            int arg = 0;
-            const char* fmt = "L-CANCEL";
+            // Always-lit 21-cell L-Cancel bar (7 Early | 7 Mint-Green Window | 7 Late)
+            // + crisp vertical Landing seam (cell 14) + icy-white Hitlag underline + gliding multi-press arrows.
+            count = 21;
+            leftLbl = "Early";
+            rightLbl = "Late";
+            fx.seamCell = 14;
+            for (int i = 0; i < 21; i++)
+            {
+                cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
+            }
             if (!isHold)
             {
                 if (st.lcPressed != 0 && st.lcEarlyExpired == 0)
                 {
-                    arg = st.lcWindowLeft < 1 ? 1 : (st.lcWindowLeft > 7 ? 7 : static_cast<int>(st.lcWindowLeft));
-                    ptr = 10 - arg;
-                    for (int i = 3; i <= ptr; i++) cells[i] = cGrn;
-                    fmt = "L-CANCEL: %df";
+                    int w = st.lcWindowLeft < 1 ? 1 : (st.lcWindowLeft > 7 ? 7 : static_cast<int>(st.lcWindowLeft));
+                    targets[targetCount++] = i2f(14 - w);
+                    snprintf(cap, sizeof(cap), "L-CANCEL (%df LEFT)", w);
                 }
                 else if (st.lcEarlyExpired != 0)
                 {
-                    cells[0] = cells[1] = cells[2] = cOky; ptr = 2; fmt = "L-CANCEL: EARLY";
+                    int ef = st.lcEarlyFrames < 1 ? 1 : (st.lcEarlyFrames > 7 ? 7 : static_cast<int>(st.lcEarlyFrames));
+                    targets[targetCount++] = i2f(7 - ef);
+                    strcpy(cap, "L-CANCEL: EARLY");
+                }
+                else
+                {
+                    strcpy(cap, "L-CANCEL");
                 }
             }
-            else if (v.outcome == kTmOutcomeHit)
+            else
             {
-                arg = st.holdDelta < 1 ? 1 : (st.holdDelta > 7 ? 7 : static_cast<int>(st.holdDelta));
-                ptr = 2 + arg; cells[ptr] = cGrn; fmt = "L-CANCEL: HIT %d/7f";
-                if (v.holdLeft > 50u) { fx.flashCell = ptr; fx.flashAlpha = 0.8f; }
+                if (st.lcHoldHitlagLog != 0u)
+                {
+                    fx.hitlagBits = st.lcHoldHitlagLog;
+                    fx.hitlagEndCell = 13u;
+                    fx.hitlagCount = 14u;
+                }
+                for (int pi = 0; pi < static_cast<int>(st.lcHoldPressCount) && targetCount < 4; pi++)
+                {
+                    int rel = static_cast<int>(st.lcHoldPressFrames[pi] - st.lcLandFrame);
+                    // Landing frame = 0 -> cell 13 (1f before/on land); -6 -> cell 7 (7f window start); +1 -> cell 14 (1f late).
+                    int cell = 13 + rel;
+                    if (cell < 0) cell = 0;
+                    if (cell > 20) cell = 20;
+                    targets[targetCount++] = i2f(cell);
+                }
+                if (v.outcome == kTmOutcomeHit)
+                {
+                    int pf = st.holdDelta < 1 ? 1 : (st.holdDelta > 7 ? 7 : static_cast<int>(st.holdDelta));
+                    int hitCell = 14 - pf;
+                    if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
+                    if (v.holdLeft > 50u) { fx.flashCell = hitCell; fx.flashAlpha = 0.75f; }
+                    snprintf(cap, sizeof(cap), "L-CANCEL: HIT %d/7f", pf);
+                }
+                else if (v.outcome == kTmOutcomeEarly)
+                {
+                    int ef = st.holdDelta < 0 ? static_cast<int>(-st.holdDelta) : 1;
+                    if (targetCount == 0)
+                    {
+                        int ec = ef >= 7 ? 0 : (7 - ef);
+                        targets[targetCount++] = i2f(ec);
+                    }
+                    snprintf(cap, sizeof(cap), "L-CANCEL: %df EARLY", ef);
+                }
+                else if (st.lcHoldLate > 0)
+                {
+                    snprintf(cap, sizeof(cap), "L-CANCEL: %df LATE", static_cast<int>(st.lcHoldLate));
+                }
+                else
+                {
+                    // Truly missed with no press: keep bar clean with zero misleading arrow.
+                    strcpy(cap, "L-CANCEL: MISSED (NO PRESS)");
+                }
             }
-            else if (v.outcome == kTmOutcomeEarly)
-            {
-                arg = st.holdDelta < 0 ? static_cast<int>(-st.holdDelta) : 1;
-                ptr = arg >= 3 ? 0 : (3 - arg); cells[ptr] = cOky; fmt = "L-CANCEL: EARLY -%df";
-            }
-            else { ptr = 10; cells[10] = cBad; fmt = "L-CANCEL: MISSED"; }
-            snprintf(cap, sizeof(cap), fmt, arg);
         }
         else if (v.kind == kTmKindWavedash)
         {
-            count = 10;
-            fx.tickStartCell = 4; fx.tickEndCell = 5; fx.tickStartLabel = "1f"; fx.tickEndLabel = "2f";
-            for (int i = 0; i < 10; i++) cells[i] = kDimPal[kWdMap[i]];
-            int nLit = (!isHold && st.wdPhase == 1 && st.wdSquatFrames < 4) ? static_cast<int>(st.wdSquatFrames) : 4;
-            for (int i = 0; i < nLit; i++) cells[i] = cCyn;
+            // Always-lit 15-cell Wavedash bar: 7 coral-red Early (jumpsquat) | 8 smooth Mint -> Yellow -> Warm-Orange Late.
+            static const gfx::Rgba kWdGrad[8] = {
+                0x8AF09AFFu, 0xA8EA7EFFu, 0xC8E064FFu, 0xE2D052FFu,
+                0xF0BC46FFu, 0xF6A442FFu, 0xF48A48FFu, 0xF06E54FFu
+            };
+            count = 15;
+            leftLbl = "Early";
+            rightLbl = "Late";
+            fx.seamCell = 7;
+            for (int i = 0; i < 7; i++) cells[i] = cRed;
+            for (int i = 0; i < 8; i++)
+            {
+                cells[7 + i] = cb ? (i == 0 ? cGrn : (i <= 2 ? cAmb : cRed)) : kWdGrad[i];
+            }
             if (!isHold)
             {
-                if (st.wdPhase != 1) cells[4] = cGrn;
                 strcpy(cap, "WAVEDASH");
             }
             else
             {
+                int js = st.wdSquatLen >= 2 ? static_cast<int>(st.wdSquatLen) : 4;
+                for (int pi = 0; pi < static_cast<int>(st.wdHoldPressCount) && targetCount < 4; pi++)
+                {
+                    int rel = static_cast<int>(st.wdHoldPressFrames[pi] - st.wdSquatStartFrame);
+                    int cell = 7 + (rel - js);
+                    if (cell < 0) cell = 0;
+                    if (cell > 14) cell = 14;
+                    targets[targetCount++] = i2f(cell);
+                }
                 int d = st.holdDelta < 1 ? 1 : static_cast<int>(st.holdDelta);
-                ptr = (3 + d) > 9 ? 9 : (3 + d);
-                bool hit = v.outcome == kTmOutcomeHit;
-                bool late = v.outcome == kTmOutcomeLate;
-                cells[ptr] = hit ? cGrn : (late ? cOky : cBad);
-                snprintf(cap, sizeof(cap), hit ? "WAVEDASH: PERFECT %df" : (late ? "WAVEDASH: LATE %df" : "WAVEDASH: MISS %df"), d);
+                int hitCell = (6 + d) > 14 ? 14 : (6 + d);
+                if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
+                if (d == 1 && v.outcome == kTmOutcomeHit)
+                {
+                    if (v.holdLeft > 50u) { fx.flashCell = 7; fx.flashAlpha = 0.75f; }
+                    strcpy(cap, "WAVEDASH: PERFECT");
+                }
+                else
+                {
+                    snprintf(cap, sizeof(cap), "WAVEDASH: %df LATE", d - 1);
+                }
             }
         }
         else
         {
-            bool fls = isHold && v.isFlash != 0;
-            int lit = fls ? 12 : f2i(v.ratio * 12.0f + 0.5f);
-            if (lit < 1 && v.ratio > 0.0f) lit = 1;
-            if (lit > 12) lit = 12;
-            gfx::Rgba fill = fls ? cGrn : (st.actLast <= 3 ? cOky : cCyn);
-            for (int i = 0; i < 12; i++) cells[i] = i < lit ? fill : kHudCellEmpty;
+            // Act-Out: clean burning-fuse drain (amber-gold shrinking -> crisp emerald ACTIONABLE! flash).
+            const bool fls = isHold && v.isFlash != 0;
+            const float xs = ui::layout::xsOf(gfx::widescreen());
+            const float bw = 136.0f * xs;
+            const float bh = 10.0f;
+            const float bx = i2f(f2i(320.0f - bw * 0.5f + 0.5f));
+            const float by = ui::layout::kBarTop + fx.yOffset + 2.0f;
+            gfx::fillRect(bx - xs, by - 1.0f, bw + 2.0f * xs, bh + 2.0f, ui::style::scaleAlpha(0x080808D8u, alpha));
+            gfx::fillRect(bx, by, bw, bh, ui::style::scaleAlpha(0x282828B4u, alpha));
+            float fw = fls ? bw : (bw * clampf(v.ratio, 0.0f, 1.0f));
+            if (fw > 0.0f)
+            {
+                gfx::fillRect(bx, by, fw, bh, ui::style::scaleAlpha(fls ? cGrn : cAmb, alpha));
+            }
             snprintf(cap, sizeof(cap), fls ? "ACT-OUT: ACTIONABLE!" : "ACT-OUT: %df LAG", static_cast<int>(st.actLast));
+            drawOutlinedCapCenter(320.0f, ui::layout::kKeyLabelTop + fx.yOffset, cap, kHudTextPrimary,
+                                  ui::layout::kKeyCap, 0.0f, alpha);
+#if TM_TEST_TELEMETRY
+            net->debug.slots[chosenP].worldX = 320.0f;
+            net->debug.slots[chosenP].worldY = by;
+            net->debug.slots[chosenP].drawCount++;
+#endif
+            return;
         }
 
-        drawTimingBar(cells, count, ptr, NULL, 0, cap, gfx::widescreen(), NULL, NULL, &fx, alpha);
+        // Smooth pointer glide (dx * 0.3f) + multi-press arrow stacking.
+        if (targetCount > 0)
+        {
+            bool resetGlide = (net->glideKind[chosenP] != v.kind || net->glideCount[chosenP] == 0u);
+            for (int ti = 0; ti < targetCount; ti++)
+            {
+                float tgt = targets[ti];
+                float cur = (resetGlide || ti >= static_cast<int>(net->glideCount[chosenP]))
+                                ? tgt
+                                : net->glidePos[chosenP][ti];
+                float dx = tgt - cur;
+                if (dx > 0.02f || dx < -0.02f) cur += dx * 0.30f;
+                else cur = tgt;
+                net->glidePos[chosenP][ti] = cur;
+            }
+            net->glideCount[chosenP] = static_cast<u8>(targetCount);
+            net->glideKind[chosenP] = v.kind;
+            fx.pointerPos = net->glidePos[chosenP][0];
+            for (int ti = 1; ti < targetCount && fx.extraPtrCount < 3u; ti++)
+            {
+                u8 stack = (targets[ti] == targets[ti - 1]) ? 1u : 0u;
+                fx.extraPtrPos[fx.extraPtrCount] = net->glidePos[chosenP][ti];
+                fx.extraPtrStack[fx.extraPtrCount] = stack;
+                fx.extraPtrCount++;
+            }
+        }
+
+        drawTimingBar(cells, count, ptr, NULL, 0, cap, gfx::widescreen(), leftLbl, rightLbl, &fx, alpha);
 #if TM_TEST_TELEMETRY
         net->debug.slots[chosenP].worldX = 320.0f;
         net->debug.slots[chosenP].worldY = ui::layout::kBarTop + fx.yOffset;

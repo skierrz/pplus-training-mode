@@ -623,11 +623,12 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(coll.options[6].name, "Stage Collision") == 0);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 14);
+    REQUIRE(ovl.count == 15);
     CHECK(strcmp(ovl.options[0].name, "P1 Overlays") == 0);
     CHECK(strcmp(ovl.options[2].name, "Offline VS Displays") == 0);
     CHECK(strcmp(ovl.options[3].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(ovl.options[7].name, "Hitlag Meter") == 0);
+    CHECK(strcmp(ovl.options[14].name, "Meter Numbers") == 0);
 
     const ui::Page& dbg = ui::pages::kDebug;
     REQUIRE(dbg.count == 4);
@@ -950,7 +951,7 @@ TEST(menu, bit_flag_toggles_default_and_preserve_sibling_bits)
     const ui::Page& combo = ui::pages::kComboTrainer;
     REQUIRE(combo.count == 14);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 14);
+    REQUIRE(hudOvl.count == 15);
     CHECK_EQ(static_cast<int>(main::kComboResetBoth), static_cast<int>(main::settings().comboTrainer.resetTarget));
     CHECK_EQ(static_cast<int>(main::kComboDmgCpu), static_cast<int>(main::settings().comboTrainer.fixedDamageMode));
     CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
@@ -966,28 +967,28 @@ TEST(menu, bit_flag_toggles_default_and_preserve_sibling_bits)
     }
 
     // Toggling any single bit leaves the other 6 bits intact, and clampAll preserves partial masks.
-    static const u8 kExpectedBits[7] = {
+    static const u8 kExpectedBits[8] = {
         main::kMeterHitlag, main::kMeterHitstun, main::kMeterShieldstun, main::kMeterDi,
-        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang
+        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang, main::kMeterNumbers
     };
     main::settings().comboTrainer.enabledMeters = main::kMeterAll;
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < 8; i++)
     {
         const ui::Option& o = hudOvl.options[7 + i];
         CHECK_EQ(static_cast<int>(kExpectedBits[i]), static_cast<int>(o.min));
         ui::setOptionValue(menu, o, 0);
         CHECK_EQ(0, ui::optionValue(menu, o));
-        CHECK_EQ(static_cast<int>(0x7F & ~kExpectedBits[i]),
+        CHECK_EQ(static_cast<int>(main::kMeterAll & ~kExpectedBits[i]),
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
         ui::clampAll(menu);
-        CHECK_EQ(static_cast<int>(0x7F & ~kExpectedBits[i]),
+        CHECK_EQ(static_cast<int>(main::kMeterAll & ~kExpectedBits[i]),
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
-        for (int j = 0; j < 7; j++)
+        for (int j = 0; j < 8; j++)
         {
             CHECK_EQ(j == i ? 0 : 1, ui::optionValue(menu, hudOvl.options[7 + j]));
         }
         ui::setOptionValue(menu, o, 1);
-        CHECK_EQ(0x7F, static_cast<int>(main::settings().comboTrainer.enabledMeters));
+        CHECK_EQ(static_cast<int>(main::kMeterAll), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     }
 
     // Floating Meters are accessible from Display > HUD & Meters even with Combo Trainer Off.
@@ -1005,16 +1006,16 @@ TEST(menu, bit_flag_toggles_default_and_preserve_sibling_bits)
     ui::MenuInput pressDown = {0, 1, 0, 0, false, false};
     ui::MenuInput pressRight = {0, 0, 0, 1, false, false};
     ui::menuStep(menu, st, pressA); // Hitlag Off
-    CHECK_EQ(static_cast<int>(0x7F & ~main::kMeterHitlag),
+    CHECK_EQ(static_cast<int>(main::kMeterAll & ~main::kMeterHitlag),
              static_cast<int>(main::settings().comboTrainer.enabledMeters));
     ui::menuStep(menu, st, pressDown);
     ui::menuStep(menu, st, pressDown);
     ui::menuStep(menu, st, pressDown); // DI Ring
     ui::menuStep(menu, st, pressRight); // DI Ring Off
-    CHECK_EQ(static_cast<int>(0x7F & ~(main::kMeterHitlag | main::kMeterDi)),
+    CHECK_EQ(static_cast<int>(main::kMeterAll & ~(main::kMeterHitlag | main::kMeterDi)),
              static_cast<int>(main::settings().comboTrainer.enabledMeters));
     ui::menuStep(menu, st, pressRight); // DI Ring back On
-    CHECK_EQ(static_cast<int>(0x7F & ~main::kMeterHitlag),
+    CHECK_EQ(static_cast<int>(main::kMeterAll & ~main::kMeterHitlag),
              static_cast<int>(main::settings().comboTrainer.enabledMeters));
     main::setExtraHooks(NULL);
     storage::detach();
@@ -2057,9 +2058,9 @@ TEST(lab_menu, stream1_cstick_live_di_aiming_and_display_lab_debug_structure)
     }
     CHECK_EQ(4, collVis);
 
-    // Display > HUD & Meters consolidates Overlays, Offline VS Displays, Ledgedash HUD, and 7 Floating Meters.
+    // Display > HUD & Meters consolidates Overlays, Offline VS Displays, Ledgedash HUD, and 8 Floating Meter rows.
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 14);
+    REQUIRE(ovl.count == 15);
     CHECK(strcmp(ovl.options[0].name, "P1 Overlays") == 0);
     CHECK(strcmp(ovl.options[1].name, "CPU Overlays") == 0);
     CHECK(strcmp(ovl.options[2].name, "Offline VS Displays") == 0);

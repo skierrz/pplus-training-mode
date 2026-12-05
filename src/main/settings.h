@@ -480,7 +480,7 @@ namespace main {
         u8 reserved[10];
     };
 
-    // Combo Trainer floating meter bitmask (7 bits).
+    // Combo Trainer floating meter bitmask (8 bits).
     enum ComboMeterBit {
         kMeterHitlag = 1 << 0,
         kMeterHitstun = 1 << 1,
@@ -489,7 +489,8 @@ namespace main {
         kMeterIasa = 1 << 4,
         kMeterLedgeIntang = 1 << 5,
         kMeterIntang = 1 << 6,
-        kMeterAll = 0x7F
+        kMeterNumbers = 1 << 7,
+        kMeterAll = 0xFF
     };
 
     // Combo Trainer non-random reset damage source.

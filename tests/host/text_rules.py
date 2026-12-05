@@ -638,10 +638,10 @@ FILE_RULES = {
         _fit_rule(lambda l: l.name != "storage::notice", 9.0, 180.0),
     ],
     "extra/combo_trainer.cpp": [
-        _fit_rule(lambda l: l.func == "drawFudgeBar2d", 8.5, 48.0, buf=10.0),
+        _fit_rule(lambda l: l.func == "comboTrainerDraw2d", 8.0, 48.0, buf=10.0),
     ],
     "extra/timing_meter.cpp": [
-        _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=28.0),
+        _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=36.0),
     ],
     "main/record/record.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),

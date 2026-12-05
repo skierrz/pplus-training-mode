@@ -94,8 +94,8 @@ namespace extra {
         ComboMeterValues meters[game::kMaxFighters];
         bool meterValid[game::kMaxFighters];
         HmnAnchor hmnAnchors[game::kMaxFighters];
-        float smoothY[game::kMaxFighters];
-        u8 smoothValid[game::kMaxFighters];
+        u8 wasIasaLock[game::kMaxFighters];
+        u8 iasaPulse[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         ComboDebugBlock debug;
 #endif
@@ -486,10 +486,26 @@ namespace extra {
                                                            geom.floor.leftX, geom.floor.rightX);
             }
 
-            // Compute all 7 meters for every fighter (human and CPU).
+            // Compute all floating meters for every fighter (human and CPU).
             ComboSlotState& st = net->slots[p];
             computeComboMeters(cfg.enabledMeters, in, st, net->meters[p]);
             net->meterValid[p] = true;
+            if (net->iasaPulse[p] > 0u) net->iasaPulse[p]--;
+            const bool iasaOn = (cfg.enabledMeters & main::kMeterIasa) != 0u;
+            const bool stunOrOut = (in.hitstun > 0 || in.shieldStun > 0 || in.outOfPlay);
+            if (iasaOn && !stunOrOut && in.framesUntilIasa > 0)
+            {
+                net->wasIasaLock[p] = 1u;
+                net->iasaPulse[p] = 0u;
+            }
+            else
+            {
+                if (iasaOn && net->wasIasaLock[p] != 0u && !stunOrOut && in.framesUntilIasa == 0 && in.hitlag == 0)
+                {
+                    net->iasaPulse[p] = 7u;
+                }
+                net->wasIasaLock[p] = 0u;
+            }
 
             // Reset / noclip / recovery-trainer actions apply only to CPU fighters.
             if (ref.cpu && trainerOn)
@@ -594,51 +610,51 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static void drawFudgeBar2d(float cx, float cy, float w, float h, float xs, float ratio, gfx::Rgba fillCol,
-                               int frames, bool actTag)
+    // Unified peripheral state meter:
+    //  - Pure monochrome structural chrome (black rim, neutral charcoal empty track,
+    //    whisper-quiet neutral gray hairline) so 100% of hue is reserved for live signal.
+    //  - ONE invariant direction: ALWAYS drains right -> left (100% -> 0% = free/release).
+    //  - Hitlag freezes full at 100% in crisp bright ice-white ("DI / SDI now!"), then
+    //    snaps into unified P+TMM stateColor() drain the moment freeze breaks.
+    //  - Endlag drains in quiet monochrome silver -> brief Frame-1 emerald ACT pulse.
+    static void drawPeripheralBar2d(float x0, float y0, float w, float h, float xs, float ratio, gfx::Rgba fillCol,
+                                    bool showNums, const char* numTag)
     {
-        float x0 = i2f(f2i(cx - w * 0.5f + 0.5f));
-        float y0 = i2f(f2i(cy - h * 0.5f + 0.5f));
-        static const float kPad[3] = {2.0f, 1.0f, 0.0f};
-        static const gfx::Rgba kRim[3] = {0xFFFFFFFFu, 0x06090EFFu, 0x101620E8u};
-        for (int k = 0; k < 3; k++)
-        {
-            float p = kPad[k];
-            gfx::fillRect(x0 - p * xs, y0 - p, w + 2.0f * p * xs, h + 2.0f * p, kRim[k]);
-        }
+        gfx::fillRect(x0 - xs, y0 - 1.0f, w + 2.0f * xs, h + 2.0f, 0x080808D8u);
+        gfx::fillRect(x0, y0, w, h, 0x282828B4u);
+        gfx::fillRect(x0, y0, w, 1.0f, 0x8E8E8E44u);
+        gfx::fillRect(x0, y0 + h - 1.0f, w, 1.0f, 0x8E8E8E30u);
+
         if (ratio > 0.0f)
         {
-            float fw = w * (ratio > 1.0f ? 1.0f : ratio);
+            float fw = w * clampf(ratio, 0.0f, 1.0f);
             if (fw < 1.5f * xs) fw = 1.5f * xs;
             gfx::fillRect(x0, y0, fw, h, fillCol);
         }
-        char tag[10];
-        if (actTag) strcpy(tag, "ACT");
-        else snprintf(tag, sizeof(tag), "%df", frames);
-        const float sc = ui::style::scaleForCap(8.5f);
-        drawOutlinedText(x0 + w + 5.0f * xs, ui::style::textYForCap(y0 + (h - 8.5f) * 0.5f, sc), tag, 0xF4F8FCFFu,
-                         sc, sc);
+
+        if (showNums && numTag != NULL && numTag[0] != '\0')
+        {
+            const float sc = ui::style::scaleForCap(8.0f);
+            float tx = x0 + w + 4.0f * xs;
+            float ty = ui::style::textYForCap(y0 + (h - 8.0f) * 0.5f, sc);
+            gfx::text(tx + xs, ty + 1.0f, numTag, 0x080808E8u, sc);
+            gfx::text(tx, ty, numTag, 0xF4F4F4FFu, sc);
+        }
     }
 
-    // Fudgepop signature filled #CCCCCC DI stick circle: white outer + black inner rim,
-    // black stem, white center pivot dot, and black-outlined #FF8800 orange tip dot.
-    static void drawFudgeDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy)
+    // Compact filled #CCCCCC DI stick circle with thin pure-black rim ONLY (zero white halo).
+    static void drawInlineDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy)
     {
-        static const float kDr[3] = {2.0f, 1.0f, 0.0f};
-        static const gfx::Rgba kDc[3] = {0xFFFFFFFFu, 0x06090EFFu, 0xCCCCCCFFu};
-        for (int k = 0; k < 3; k++)
-        {
-            float rr = r + kDr[k];
-            gfx::fillEllipse(cx, cy, rr * xs, rr, kDc[k]);
-        }
+        gfx::fillEllipse(cx, cy, (r + 1.0f) * xs, r + 1.0f, 0x080808E8u);
+        gfx::fillEllipse(cx, cy, r * xs, r, 0xCCCCCCFFu);
         float tx = cx + dx * r * 0.84f * xs;
         float ty = cy - dy * r * 0.84f;
-        gfx::lineBegin(GX_LINES, 2, 12);
+        gfx::lineBegin(GX_LINES, 2, 10);
         gfx::vertex(cx, cy, 0x101010FFu);
         gfx::vertex(tx, ty, 0x101010FFu);
-        gfx::fillEllipse(cx, cy, 2.0f * xs, 2.0f, 0xFFFFFFFFu);
-        gfx::fillEllipse(tx, ty, 3.0f * xs, 3.0f, 0x06090EFFu);
-        gfx::fillEllipse(tx, ty, 1.9f * xs, 1.9f, 0xFF8800FFu);
+        gfx::fillEllipse(cx, cy, 1.6f * xs, 1.6f, 0xFFFFFFFFu);
+        gfx::fillEllipse(tx, ty, 2.5f * xs, 2.5f, 0x080808FFu);
+        gfx::fillEllipse(tx, ty, 1.6f * xs, 1.6f, 0xF59824FFu);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -661,101 +677,142 @@ namespace extra {
         }
         const float xs = ui::layout::xsOf(gfx::widescreen());
         const u8 cbMode = ui::activeColorblindMode();
-        const bool cb = (cbMode != main::kColorblindOff);
+        const bool showNums = (cfg.enabledMeters & main::kMeterNumbers) != 0u;
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         const bool cpuStandby = drillPracticeCpuInStandby();
         float usedX[game::kMaxFighters];
-        float usedTopY[game::kMaxFighters];
+        float usedY[game::kMaxFighters];
         int usedCount = 0;
+
         for (int i = 0; i < n; i++)
         {
             if (cpuStandby && refs[i].cpu) continue;
             int p = refs[i].playerNo;
             if (p < 0 || p >= game::kMaxFighters || !net->meterValid[p]) continue;
             const ComboMeterValues& mv = net->meters[p];
-            if (mv.activeMask == 0) { net->smoothValid[p] = 0u; continue; }
+            const bool hasPulse = (net->iasaPulse[p] > 0u && mv.hitstunFrames == 0 && mv.shieldStunFrames == 0
+                                   && mv.hitlagFrames == 0);
+            if (mv.activeMask == 0 && !hasPulse) continue;
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
             if (m == NULL || !game::isRam(m->m_groundModule)) continue;
 
+            // Tight world-space crown height (top + 7.5 world units), zero Y-damping
+            // lag, and camera-proportional width rendered crisp pixel-snapped in 2D.
             Vec2f top = m->m_groundModule->getUpPos(0);
-            Vec3f wp(top.m_x, top.m_y + 8.5f, 0.0f);
-            Vec2f sp(0.0f, 0.0f);
-            camMgr->m_cameras[0].calcProjection3Dto2D(&wp, &sp);
-            float sx = clampf(sp.m_x, 54.0f, 566.0f);
-            float rawY = clampf(sp.m_y - 12.0f, 44.0f, 392.0f);
-            float dy = rawY - net->smoothY[p];
-            if (net->smoothValid[p] == 0u) { net->smoothY[p] = rawY; net->smoothValid[p] = 1u; }
-            else if (dy > 18.0f || dy < -18.0f) net->smoothY[p] += dy * 0.45f;
-            else if (dy > 1.5f || dy < -1.5f) net->smoothY[p] += dy * 0.22f;
+            Vec3f wp0(top.m_x, top.m_y + 7.5f, 0.0f);
+            Vec3f wp1(top.m_x + 15.0f, top.m_y + 7.5f, 0.0f);
+            Vec2f sp0(0.0f, 0.0f);
+            Vec2f sp1(0.0f, 0.0f);
+            camMgr->m_cameras[0].calcProjection3Dto2D(&wp0, &sp0);
+            camMgr->m_cameras[0].calcProjection3Dto2D(&wp1, &sp1);
+            float rawW = sp1.m_x - sp0.m_x;
+            if (rawW < 0.0f) rawW = -rawW;
+            float barW = i2f(f2i(clampf(rawW, 38.0f * xs, 58.0f * xs) + 0.5f));
+            float barH = i2f(f2i(clampf(barW * 0.155f / xs, 6.0f, 8.0f) + 0.5f));
 
-            float cx = i2f(f2i(sx + 0.5f));
-            float cy = i2f(f2i(net->smoothY[p] + 0.5f));
-            // De-overlap vertically when fighters stand on top of each other (shield pressure/grab/hitlag).
+            float cx = i2f(f2i(clampf(sp0.m_x, 48.0f, 592.0f) + 0.5f));
+            float cy = i2f(f2i(clampf(sp0.m_y, 38.0f, 408.0f) + 0.5f));
             for (int u = 0; u < usedCount; u++)
             {
                 float dxu = cx - usedX[u];
-                if (dxu > -98.0f * xs && dxu < 98.0f * xs && cy > usedTopY[u] - 22.0f && cy < usedTopY[u] + 22.0f)
+                if (dxu > -(barW + 22.0f * xs) && dxu < (barW + 22.0f * xs) && cy > usedY[u] - 15.0f
+                    && cy < usedY[u] + 15.0f)
                 {
-                    cy = usedTopY[u] - 22.0f;
-                    if (cy < 42.0f) cy = 42.0f;
+                    cy = usedY[u] - 15.0f;
+                    if (cy < 36.0f) cy = 36.0f;
                 }
             }
 
-            // 1. Main state bar (priority: Shieldstun > Hitlag fill-up > Hitstun > IASA 2-phase).
-            float r = -1.0f;
+            float x0 = i2f(f2i(cx - barW * 0.5f + 0.5f));
+            float y0 = i2f(f2i(cy - barH * 0.5f + 0.5f));
+
+            // Unified P+TMM color grammar (zero hue overload):
+            //  - Hitlag: frozen 100% crisp ice-white ("DI / SDI now!")
+            //  - Hitstun / Shieldstun: unified kStateColorStun (Amber-Orange) draining 100% -> 0%
+            //  - Endlag / Pre-IASA: quiet neutral silver draining 100% -> 0%
+            //  - Frame-1 Actionable: brief kStateColorActionable (Emerald) pulse
+            float ratio = -1.0f;
             int frms = 0;
-            bool act = false;
-            gfx::Rgba col = 0u;
-            u8 cbSt = ui::kStateColorStun;
-            if ((mv.activeMask & main::kMeterShieldstun) != 0)
+            gfx::Rgba fillCol = 0u;
+            if ((mv.activeMask & main::kMeterHitlag) != 0u)
             {
-                r = mv.shieldStunRatio; frms = mv.shieldStunFrames; col = 0x0088FFFFu; cbSt = ui::kStateColorStartup;
-            }
-            else if ((mv.activeMask & main::kMeterHitlag) != 0)
-            {
+                ratio = 1.0f;
                 frms = mv.hitlagFrames;
-                r = frms <= 1 ? 1.0f : clampf(1.0f - mv.hitlagRatio, 0.14f, 0.94f);
-                col = 0x00CC00FFu; cbSt = ui::kStateColorActionable;
+                fillCol = 0xF4FAFFFFu;
             }
-            else if ((mv.activeMask & main::kMeterHitstun) != 0)
+            else if ((mv.activeMask & main::kMeterShieldstun) != 0u)
             {
-                r = mv.hitstunRatio; frms = mv.hitstunFrames; col = 0xFF8800FFu;
+                ratio = mv.shieldStunRatio;
+                frms = mv.shieldStunFrames;
+                fillCol = ui::stateColor(ui::kStateColorStun, cbMode);
             }
-            else if ((mv.activeMask & main::kMeterIasa) != 0)
+            else if ((mv.activeMask & main::kMeterHitstun) != 0u)
             {
-                frms = mv.iasaFrames; act = (frms <= 1);
-                r = act ? 1.0f : mv.iasaRatio;
-                col = act ? 0x00CC00FFu : 0xCCFF00FFu; cbSt = ui::kStateColorActionable;
+                ratio = mv.hitstunRatio;
+                frms = mv.hitstunFrames;
+                fillCol = ui::stateColor(ui::kStateColorStun, cbMode);
             }
-            if (r >= 0.0f)
+            else if ((mv.activeMask & main::kMeterIasa) != 0u && mv.iasaFrames > 0)
             {
-                drawFudgeBar2d(cx, cy, 64.0f * xs, 8.0f, xs, r, cb ? ui::stateColor(cbSt, cbMode) : col, frms, act);
-                cy -= 14.0f;
+                ratio = mv.iasaRatio;
+                frms = mv.iasaFrames;
+                fillCol = 0xBCBCBCE8u;
+            }
+            else if (hasPulse)
+            {
+                ratio = 1.0f;
+                fillCol = ui::style::scaleAlpha(ui::stateColor(ui::kStateColorActionable, cbMode),
+                                                i2f(net->iasaPulse[p]) / 7.0f);
             }
 
-            // 2. Secondary Intangibility / Ledge Invincibility bar.
-            if ((mv.activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0)
+            const bool drawMain = (ratio >= 0.0f);
+            if (drawMain)
             {
-                bool ledge = (mv.activeMask & main::kMeterLedgeIntang) != 0;
-                drawFudgeBar2d(cx, cy, 52.0f * xs, 6.0f, xs, ledge ? mv.ledgeIntangRatio : mv.intangRatio,
-                               cb ? ui::stateColor(ui::kStateColorGalint, cbMode)
-                                  : (ledge ? 0x00CC00FFu : 0x0088DDFFu),
-                               ledge ? mv.ledgeIntangFrames : mv.intangFrames, false);
-                cy -= 12.0f;
+                char tag[10];
+                tag[0] = '\0';
+                if (showNums)
+                {
+                    if (hasPulse && (mv.activeMask & (main::kMeterHitlag | main::kMeterShieldstun | main::kMeterHitstun)) == 0u)
+                    {
+                        strcpy(tag, "ACT");
+                    }
+                    else
+                    {
+                        snprintf(tag, sizeof(tag), "%df", frms);
+                    }
+                }
+                drawPeripheralBar2d(x0, y0, barW, barH, xs, ratio, fillCol, showNums, tag);
             }
 
-            // 3. Fudgepop signature filled DI stick circle.
-            if ((mv.activeMask & main::kMeterDi) != 0)
+            // Secondary Intangibility / Ledge Invincibility: slim 2.5px kStateColorGalint ribbon
+            // hugging 1px above the centered main bar, draining 100% -> 0% right -> left.
+            if ((mv.activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0u)
             {
-                drawFudgeDiCircle2d(cx, cy - 8.0f, 10.0f, xs, mv.diX, mv.diY);
-                cy -= 22.0f;
+                bool ledge = (mv.activeMask & main::kMeterLedgeIntang) != 0u;
+                float ir = ledge ? mv.ledgeIntangRatio : mv.intangRatio;
+                float iy = drawMain ? (y0 - 4.5f) : y0;
+                float ih = 2.5f;
+                gfx::fillRect(x0 - xs, iy - 1.0f, barW + 2.0f * xs, ih + 2.0f, 0x080808D8u);
+                gfx::fillRect(x0, iy, barW, ih, 0x282828B4u);
+                float iw = clampf(ir, 0.0f, 1.0f) * barW;
+                if (iw < 1.5f * xs) iw = 1.5f * xs;
+                gfx::fillRect(x0, iy, iw, ih, ui::stateColor(ui::kStateColorGalint, cbMode));
             }
+
+            // Inline DI circle anchored to the left of the centered bar (bar stays centered).
+            if ((mv.activeMask & main::kMeterDi) != 0u)
+            {
+                float r = clampf(barH * 0.92f, 6.2f, 7.6f);
+                float diX = drawMain ? (x0 - r * xs - 4.5f * xs) : cx;
+                drawInlineDiCircle2d(diX, cy, r, xs, mv.diX, mv.diY);
+            }
+
             if (usedCount < game::kMaxFighters)
             {
                 usedX[usedCount] = cx;
-                usedTopY[usedCount] = cy;
+                usedY[usedCount] = cy;
                 usedCount++;
             }
         }

@@ -528,12 +528,12 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     Settings dirty = defaults;
     populateAllAreasNonDefault(dirty);
 
-    // Resetting each kFlagBit row on P_HUD_OVERLAYS (rows 7..13) restores ONLY that single bit to default 0.
-    static const u8 kBits[7] = {
+    // Resetting each kFlagBit row on P_HUD_OVERLAYS (rows 7..14) restores ONLY that single bit to default 0.
+    static const u8 kBits[8] = {
         main::kMeterHitlag, main::kMeterHitstun, main::kMeterShieldstun, main::kMeterDi,
-        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang
+        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang, main::kMeterNumbers
     };
-    for (int r = 0; r < 7; r++)
+    for (int r = 0; r < 8; r++)
     {
         main::settings() = dirty;
         main::settings().comboTrainer.enabledMeters = main::kMeterAll;
@@ -542,17 +542,11 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
         // Sibling bits already set stay set; sibling bits already clear stay clear.
-        const u8 initial = static_cast<u8>(kBits[r] | kBits[(r + 1) % 7]);
+        const u8 initial = static_cast<u8>(kBits[r] | kBits[(r + 1) % 8]);
         main::settings().comboTrainer.enabledMeters = initial;
         CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 7 + r));
-        CHECK_EQ(static_cast<int>(kBits[(r + 1) % 7]), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+        CHECK_EQ(static_cast<int>(kBits[(r + 1) % 8]), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     }
-
-    // Corrupt bit 7 is cleared by sanitizeSettings while valid sibling bits remain intact.
-    main::settings() = dirty;
-    main::settings().comboTrainer.enabledMeters = static_cast<u8>(0x80u | main::kMeterHitlag | main::kMeterHitstun);
-    CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 8)); // Hitstun -> default 0
-    CHECK_EQ(static_cast<int>(main::kMeterHitlag), static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
     // Standard halfword, signed byte, choice, and toggle rows reset individually.
     main::settings() = dirty;
