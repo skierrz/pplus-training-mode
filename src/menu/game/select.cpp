@@ -360,6 +360,7 @@ namespace select {
     static bool s_pillCustomLabel = false;
     static void* s_pillLabelObj = NULL;
     static void* s_pillMatObj = NULL;
+    static void* s_pillFallbackObj = NULL;
     static u32 s_pillSavedMatCol = 0;
 
     static u32 codeAt(u32 at);
@@ -436,10 +437,11 @@ namespace select {
         u16 rawVal = (mode.visible && gmKind >= 0) ? drills::getPerCharBest(&sess, mode.slot, gmKind) : 0u;
         u32 val = (mode.visible && gmKind >= 0) ? drills::unpackBestDisplayValue(mode.slot, rawVal) : 0u;
         bool wantCustom = mode.visible && mode.slot != drills::kBestSlotMaxCombo;
+        bool fallbackHit = wantCustom && s_pillFallbackObj == pillObj && s_pillVis == 0 && !s_pillCustomLabel;
         s8 wantVis = mode.visible ? 1 : 0;
         if (!force && !s_pillDirty && s_pillDrill == sess.drill && s_pillScen == sess.pendingScenario
-            && s_pillIcon == icon && s_pillVal == val && s_pillVis == wantVis
-            && s_pillCustomLabel == wantCustom)
+            && s_pillIcon == icon && s_pillVal == val
+            && (fallbackHit || (s_pillVis == wantVis && s_pillCustomLabel == wantCustom)))
         {
             if (s_pillCustomLabel)
             {
@@ -457,6 +459,7 @@ namespace select {
                 {
                     mprintf(pillMsg, kPillLabelSlot, "%s", mode.label);
                     s_pillCustomLabel = true;
+                    s_pillFallbackObj = NULL;
                 }
                 else
                 {
@@ -466,6 +469,7 @@ namespace select {
                         mprintf(pillMsg, kPillLabelSlot, "");
                     }
                     s_pillCustomLabel = false;
+                    s_pillFallbackObj = pillObj;
                     showCapsule = false;
                 }
             }
@@ -817,6 +821,7 @@ namespace select {
         s_pillCustomLabel = false;
         s_pillLabelObj = NULL;
         s_pillMatObj = NULL;
+        s_pillFallbackObj = NULL;
         s_pillSavedMatCol = 0;
         if (!pillCallsFound())
         {
@@ -1044,6 +1049,10 @@ namespace select {
     // the capsule mesh (pPlane10, material 1) intact under the CSS hand/coin.
     static bool setPillBakedLabelHidden(void* pillObj, bool hide)
     {
+        if (!hide && s_pillMatObj != pillObj)
+        {
+            return true;
+        }
         if (!isRam(pillObj) || !tintCallsFound())
         {
             return false;
@@ -1147,6 +1156,7 @@ namespace select {
         s_pillCustomLabel = false;
         s_pillLabelObj = NULL;
         s_pillMatObj = NULL;
+        s_pillFallbackObj = NULL;
         s_pillSavedMatCol = 0;
         s_pillDirty = true;
         undoGrid();

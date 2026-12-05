@@ -217,12 +217,10 @@ namespace lab {
         {
             return;
         }
+        // Defer ui::menuReset() until the next openMenu() so curated modes
+        // installed during extra::attach() evaluate row gates after
+        // main::extraLoaded() is true and stage/fighter state is live.
         detail::s_net->menuFresh = true;
-        if (!detail::s_net->st.open)
-        {
-            ui::menuReset(ui::labMenu(), detail::s_net->menu);
-            detail::s_net->menuFresh = false;
-        }
     }
 #pragma force_active reset
 

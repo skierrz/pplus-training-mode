@@ -1383,14 +1383,20 @@ def sc_combo_break_fd(t):
     t.rush_cmd(3)
     TC.step(e, 6)
     sf = read_tmbr(e, t.tmbr)
+    t.rush_cmd(1)
+    TC.step(e, 6)
+    sb = read_tmbr(e, t.tmbr)
     t.check(
         sf["active"] == 1
         and sf["mode"] == 3
         and sf["timerFrames"] == 0
         and sf["activeTargets"] == 2
-        and sf["bestScore"] >= s3["score"],
+        and sf["bestScore"] == 0
+        and sb["mode"] == 1
+        and sb["bestScore"] >= s3["score"],
         "fd-free-practice",
-        f"mode={sf['mode']} timer={sf['timerFrames']} targets={sf['activeTargets']} best={sf['bestScore']}",
+        f"mode={sf['mode']} timer={sf['timerFrames']} targets={sf['activeTargets']} "
+        f"freeBest={sf['bestScore']} timed30Best={sb['bestScore']}",
     )
 
     t.rush_cmd(0)
