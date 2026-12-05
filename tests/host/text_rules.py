@@ -128,15 +128,15 @@ WALKED_FILES = {
 # ---- longest values ------------------------------------------------------------
 
 NUMBERS = {
-    ("lab.cpp", "L-Cancel (%d%%)\nMissed"): ["100"],
-    ("lab.cpp", "L-Cancel (%d%%)\nAuto (Rule On)"): ["100"],
-    ("lab.cpp", "L-Cancel (%d%%)\nFrame %d/7"): ["100", "7"],
-    ("lab.cpp", "DACUS\nFailed (+%df)"): ["11"],
-    ("lab.cpp", "%s\nRate: %d%%"): [None, "100"],
+    ("lab_osd.cpp", "L-Cancel (%d%%)\nMissed"): ["100"],
+    ("lab_osd.cpp", "L-Cancel (%d%%)\nAuto (Rule On)"): ["100"],
+    ("lab_osd.cpp", "L-Cancel (%d%%)\nFrame %d/7"): ["100", "7"],
+    ("lab_osd.cpp", "DACUS\nFailed (+%df)"): ["11"],
+    ("lab_osd.cpp", "%s\nRate: %d%%"): [None, "100"],
     ("pplus_tech_tracker.cpp", "%s\nCount: %u"): [None, "999"],
-    ("lab.cpp", "Wavedash: f%d\nAngle: %2.1f\n%s (%df)"): ["99", "90.0", None, "99"],
-    ("lab.cpp", "Grab Escape\nTimer: %d\n%.1f / frame"): ["999", "9.9"],
-    ("lab.cpp", "Grab Escape\nFrames %d / %d\n%.1f / frame"): ["999", "99", "17.0"],
+    ("lab_osd.cpp", "Wavedash: f%d\nAngle: %2.1f\n%s (%df)"): ["99", "90.0", None, "99"],
+    ("lab_osd.cpp", "Grab Escape\nTimer: %d\n%.1f / frame"): ["999", "9.9"],
+    ("lab_osd.cpp", "Grab Escape\nFrames %d / %d\n%.1f / frame"): ["999", "99", "17.0"],
     ("lab.cpp", "CPU Damage: %d%%"): ["999"],
     ("wall_info_core.h", "Can Walljump: CD %df"): ["99"],
     ("psa_inspector_core.h", "PSA P%d"): ["4"],
@@ -296,9 +296,9 @@ RECORDING_FILE = "991231-235959-99.tmr"
 widest_status = widest(status_names)
 
 WORDS = {
-    ("lab.cpp", "kFrom[t.b]"): array("main/lab.cpp", "kFrom"),
-    ("lab.cpp", "kText[t.a]"): array("main/lab.cpp", "kText"),
-    ("lab.cpp", "title"): lambda sources: [l.text for l in sources["main/lab.cpp"].literals if l.name == "postTechFrame"],
+    ("lab_osd.cpp", "kFrom[t.b]"): array("main/lab_osd.cpp", "kFrom"),
+    ("lab_osd.cpp", "kText[t.a]"): array("main/lab_osd.cpp", "kText"),
+    ("lab_osd.cpp", "title"): lambda sources: [l.text for l in sources["main/lab_osd.cpp"].literals if l.name == "postTechFrame"],
     ("status_names.cpp", "name"): widest_status,
     ("savestate.cpp", "text"): lambda sources: [l.text for l in sources["main/savestate/savestate.cpp"].literals
                                                 if l.name == "refusal"],
@@ -637,10 +637,14 @@ FILE_RULES = {
     ],
     "main/lab.cpp": [
         _box_rule(lambda l: l.name == "gfx::textBox", 8.0, 520.0),
-        _take_rule(lambda l: l.var in ("kFrom", "kText") or l.name == "postTechFrame"),
+    ],
+    "main/lab_menu_driver.cpp": [
         Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
         Rule(lambda l: (l.name == "strcpy" and "g_diPickLabel" in l.first) or "g_diPickLabel" in l.stmt or "lbl =" in l.stmt,
              kind="menu-value", buf=16.0),
+    ],
+    "main/lab_osd.cpp": [
+        _take_rule(lambda l: l.var in ("kFrom", "kText") or l.name == "postTechFrame"),
     ],
     "main/cpu/options.cpp": [
         Rule(lambda l: l.name == "strcpy" and bool(re.match(r"g_\w+Label", l.first)),
