@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P+TMM Lab Studio - Offline Companion</title>
+<style>
+  :root {
+    --bg: #0c1017;
+    --panel: #131a26;
+    --panel2: #182233;
+    --border: #26354d;
+    --text: #e6eef8;
+    --muted: #8ea1bd;
+    --accent: #38bdf8;
+    --gold: #f2d45c;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px;
+    background: linear-gradient(180deg, #162032, #101724);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; color: var(--gold); }
+  .brand span { color: var(--muted); font-size: 12px; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.08);
+  }
+  nav {
+    display: flex;
+    gap: 6px;
+    padding: 10px 22px 0;
+    border-bottom: 1px solid var(--border);
+    background: #101622;
+    flex-wrap: wrap;
+  }
+  nav button {
+    border: 1px solid transparent;
+    border-bottom: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 9px 16px;
+    cursor: pointer;
+    font-weight: 600;
+    border-radius: 6px 6px 0 0;
+    font-size: 13px;
+  }
+  nav button:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  nav button.active {
+    color: var(--gold);
+    background: var(--panel);
+    border-color: var(--border);
+    margin-bottom: -1px;
+    padding-bottom: 10px;
+  }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px 22px 48px; }
+  section.tab { display: none; }
+  section.tab.active { display: block; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); }
+  .card h3 { margin: 12px 0 8px; font-size: 13px; color: var(--gold); }
+  label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  textarea, input[type="text"], input[type="number"], select {
+    width: 100%;
+    background: #0b1018;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  button.btn {
+    background: #1d3557;
+    color: var(--text);
+    border: 1px solid #355c8a;
+    border-radius: 6px;
+    padding: 7px 13px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  button.btn:hover { background: #264873; }
+  button.btn.primary { background: #1e4d6b; border-color: var(--accent); color: #fff; }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    color: var(--muted);
+    background: #0d131e;
+    cursor: pointer;
+  }
+  .dropzone.drag { border-color: var(--accent); color: var(--text); background: #122036; }
+  .status {
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    background: #0c121c;
+  }
+  .status.ok { border-color: #1c6b4d; color: var(--green); }
+  .status.err { border-color: #7f2d2d; color: var(--red); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12px;
+    margin-top: 8px;
+  }
+  th, td {
+    border-bottom: 1px solid #202d42;
+    padding: 5px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { color: var(--muted); font-weight: 600; background: #101725; position: sticky; top: 0; }
+  .scroll-box { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .kv-item { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .kv-item .k { font-size: 11px; color: var(--muted); }
+  .kv-item .v { font-family: var(--mono); font-size: 13px; color: var(--text); margin-top: 2px; word-break: break-all; }
+  pre.out {
+    background: #0b1018;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow: auto;
+    max-height: 320px;
+    white-space: pre-wrap;
+  }
+  .canvas-wrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin-top: 10px; }
+  canvas.stick { background: #0a0f18; border: 1px solid var(--border); border-radius: 6px; }
+  .pill { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: var(--mono); background: #1c2a40; color: var(--gold); margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>P+TMM Lab Studio</h1>
+    <span>100% Offline Companion for Project+ Training Mode Mod</span>
+  </div>
+  <span class="badge">Zero Network / Bit-Exact tm_cli Codecs</span>
+</header>
+
+<nav>
+  <button class="active" data-tab="share">Share Code Studio</button>
+  <button data-tab="tmr">Recording (.tmr) Viewer</button>
+  <button data-tab="tms">Savestate (.tms) Inspector</button>
+  <button data-tab="atk">[ATKDIFF] Patch Formatter</button>
+</nav>
+
+<main>
+  <!-- TAB 1: SHARE CODE STUDIO -->
+  <section id="tab-share" class="tab active">
+    <div class="grid2">
+      <div class="card">
+        <h2>Decode &amp; Inspect Share Code</h2>
+        <label for="share-in">Crockford Base32 Share Code (hyphens / spaces ignored)</label>
+        <textarea id="share-in" placeholder="Paste a P+TMM Share Code here..."></textarea>
+        <div class="row">
+          <button class="btn primary" id="btn-share-decode">Decode</button>
+          <button class="btn" id="btn-share-sample">Load Sample Code</button>
+          <button class="btn" id="btn-share-reencode">Re-encode Canonical</button>
+        </div>
+        <div id="share-status" class="status">Ready. Paste a Share Code or load the sample.</div>
+      </div>
+      <div class="card">
+        <h2>Quick Area Encoder (Custom Share Code)</h2>
+        <label for="share-area-sel">Settings Area</label>
+        <select id="share-area-sel"></select>
+        <label for="share-hex-in" style="margin-top:8px">Payload Bytes (hex, exact area length or shorter zero-padded)</label>
+        <input type="text" id="share-hex-in" value="00 28 01 00 01 0a 01 01 00 00 00 00 00 00 00 00">
+        <div class="row">
+          <button class="btn primary" id="btn-share-encode">Encode Area to Share Code</button>
+        </div>
+        <pre id="share-encoded-out" class="out" style="margin-top:10px;min-height:60px;"></pre>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Decoded Areas &amp; Fields</h2>
+      <div id="share-meta" class="kv"></div>
+      <div id="share-areas" class="scroll-box" style="margin-top:12px;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: RECORDING (.tmr) VIEWER -->
+  <section id="tab-tmr" class="tab">
+    <div class="card">
+      <h2>Load Recording File (.tmr v1 / v2 RLE)</h2>
+      <div id="tmr-drop" class="dropzone">
+        Drop a <code>.tmr</code> file here or click to browse
+        <input type="file" id="tmr-file" accept=".tmr,application/octet-stream" style="display:none">
+      </div>
+      <div id="tmr-status" class="status">No .tmr file loaded.</div>
+    </div>
+    <div class="card">
+      <h2>Recording Metadata &amp; Slots</h2>
+      <div id="tmr-meta" class="kv"></div>
+      <div class="row" style="margin-top:12px">
+        <label for="tmr-slot-sel" style="margin:0">Slot:</label>
+        <select id="tmr-slot-sel" style="width:auto;min-width:220px"></select>
+        <label for="tmr-frame-idx" style="margin:0">Frame:</label>
+        <input type="number" id="tmr-frame-idx" value="0" min="0" style="width:96px">
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="tmr-stick-canvas" class="stick" width="220" height="220"></canvas>
+        <div style="flex:1;min-width:300px">
+          <div id="tmr-frame-detail" class="kv"></div>
+          <h3>Frame Timeline (first 400 frames of selected slot)</h3>
+          <div id="tmr-table-wrap" class="scroll-box"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: SAVESTATE (.tms) INSPECTOR -->
+  <section id="tab-tms" class="tab">
+    <div class="card">
+      <h2>Inspect Persistent Savestate (.tms TMSV v1)</h2>
+      <div id="tms-drop" class="dropzone">
+        Drop a <code>.tms</code> file here or click to browse
+        <input type="file" id="tms-file" accept=".tms,application/octet-stream" style="display:none">
+      </div>
+      <div id="tms-status" class="status">No .tms file loaded.</div>
+    </div>
+    <div class="card">
+      <h2>TMSV Header, Compatibility &amp; CRC-32 Verification</h2>
+      <div id="tms-meta" class="kv"></div>
+      <h3>Fighters</h3>
+      <div id="tms-fighters"></div>
+      <h3>Validation Messages</h3>
+      <pre id="tms-diag" class="out"></pre>
+    </div>
+  </section>
+
+  <!-- TAB 4: [ATKDIFF] PATCH FORMATTER -->
+  <section id="tab-atk" class="tab">
+    <div class="card">
+      <h2>Attack Editor [ATKDIFF] Input</h2>
+      <label for="atk-in">Paste Dolphin OSReport log or [ATKDIFF] lines</label>
+      <textarea id="atk-in">[ATKDIFF] Fox sub=0x06B(AttackAirN) hb=0 dmg:12->14, ang:361->45, kbg:100->110, flags:0x10000000->0x00000000</textarea>
+      <div class="row">
+        <button class="btn primary" id="btn-atk-parse">Format Markdown &amp; BrawlCrate Checklist</button>
+      </div>
+      <div id="atk-status" class="status">Ready.</div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Markdown Diff Table</h2>
+        <pre id="atk-md" class="out"></pre>
+      </div>
+      <div class="card">
+        <h2>BrawlCrate PSA Edit Checklist</h2>
+        <pre id="atk-bc" class="out"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// BEGIN_LAB_STUDIO_CODECS
+const PPLUS_CODECS = (function () {
+  "use strict";
+
+  const FNV1A_OFFSET = 0x811C9DC5 >>> 0;
+  const FNV1A_PRIME = 0x01000193 >>> 0;
+  const RECORDING_MAGIC = 0x544D5246 >>> 0;
+  const RECORDING_FORMAT_V1 = 1;
+  const RECORDING_FORMAT_V2 = 2;
+  const RECORDING_MAX_FRAMES = 3600;
+  const RECORDING_PALETTE_SIZE = 256;
+  const RECORDING_SLOT_COUNT = 12;
+  const RECORDING_V1_SLOT_COUNT = 6;
+  const RECORDING_SLOT_SIDE_RLE = 0x80;
+  const FILE_HEADER_SIZE = 32;
+  const CHECKSUM_FROM = 16;
+
+  const SHARE_MAGIC = 0x54;
+  const SHARE_VERSION = 1;
+  const SHARE_VER_MASK = 0x0F;
+  const SHARE_FLAG_RLE = 0x10;
+  const SHARE_HEADER_BYTES = 6;
+  const SHARE_TRAILER_BYTES = 2;
+  const SHARE_AREA_HEADER_BYTES = 3;
+  const SHARE_MAX_RAW = 800;
+  const SHARE_MAX_WIRE = 832;
+
+  const TMS_MAGIC = 0x544D5356 >>> 0;
+  const TMS_VERSION = 1;
+  const TMS_HEADER_BYTES = 128;
+  const TMS_MAX_CHUNKS = 8;
+  const TMS_MAX_PAYLOAD_BYTES = 16777216;
+  const TMS_ENCODING_NAMES = { 0: "Raw", 1: "WordRLE", 2: "DataDiffRLE" };
+  const TMS_FLAG_NAMES = [
+    [1 << 0, "RLE"],
+    [1 << 1, "DataDiff"],
+    [1 << 2, "3P"],
+    [1 << 3, "ReplayCursor"],
+  ];
+
+  const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+  const CHARACTER_NAMES = {
+    0x00: "Mario", 0x01: "Donkey Kong", 0x02: "Link", 0x03: "Samus",
+    0x04: "Zero Suit Samus", 0x05: "Yoshi", 0x06: "Kirby", 0x07: "Fox",
+    0x08: "Pikachu", 0x09: "Luigi", 0x0A: "Captain Falcon", 0x0B: "Ness",
+    0x0C: "Bowser", 0x0D: "Peach", 0x0E: "Zelda", 0x0F: "Sheik",
+    0x10: "Ice Climbers", 0x11: "Popo", 0x12: "Nana", 0x13: "Marth",
+    0x14: "Mr. Game & Watch", 0x15: "Falco", 0x16: "Ganondorf", 0x17: "Wario",
+    0x18: "Meta Knight", 0x19: "Pit", 0x1A: "Olimar", 0x1B: "Lucas",
+    0x1C: "Diddy Kong", 0x1D: "Charizard", 0x1E: "Charizard", 0x1F: "Squirtle",
+    0x20: "Squirtle", 0x21: "Ivysaur", 0x22: "Ivysaur", 0x23: "Dedede",
+    0x24: "Lucario", 0x25: "Ike", 0x26: "R.O.B.", 0x27: "Jigglypuff",
+    0x28: "Toon Link", 0x29: "Wolf", 0x2A: "Snake", 0x2B: "Sonic",
+    0x2C: "Giga Bowser", 0x2D: "Wario-Man", 0x32: "Roy", 0x33: "Mewtwo",
+    0x35: "Knuckles",
+  };
+
+  const STAGE_NAMES = {
+    0x01: "Battlefield", 0x02: "Final Destination", 0x03: "Delfino's Secret",
+    0x04: "Luigi's Mansion", 0x05: "Metal Cavern", 0x06: "Bowser's Castle",
+    0x07: "Kongo Jungle", 0x08: "Rumble Falls", 0x09: "Temple of Time",
+    0x0B: "Norfair", 0x0C: "Frigate Husk", 0x0D: "Yoshi's Island",
+    0x0E: "Halberd", 0x13: "Lylat Cruise", 0x14: "Saffron City",
+    0x15: "Spear Pillar", 0x16: "Port Town Aero Dive", 0x17: "Infinite Glacier",
+    0x18: "Flat Zone 2", 0x19: "Castle Siege", 0x1C: "Wario Land",
+    0x1D: "Distant Planet", 0x1E: "Skyworld", 0x1F: "Fountain of Dreams",
+    0x20: "Fourside", 0x21: "Smashville", 0x22: "Shadow Moses Island",
+    0x23: "Green Hill Zone", 0x24: "PictoChat", 0x25: "Hanenbow",
+    0x29: "Hyrule Temple", 0x2A: "Yoshi's Story", 0x2B: "Jungle Japes",
+    0x2C: "Onett", 0x2D: "Dream Land", 0x2E: "Pokemon Stadium 2",
+    0x2F: "Peach's Castle", 0x30: "Corneria", 0x31: "Big Blue",
+    0x32: "Planet Zebes", 0x33: "Hyrule Castle", 0x35: "Stage Builder",
+    0x37: "Training Room", 0x40: "Dracula's Castle",
+  };
+
+  const AREA_DEFS = [
+    { id: 1, name: "general", gen: 1, used: 16, fields: [
+      ["playerPercent", 0, "H", 1], ["lockPlayerPercent", 2, "B", 1], ["frameAdvance", 3, "B", 1],
+      ["ledgeHud", 4, "B", 1], ["ledgeMaxFrames", 5, "B", 1], ["ledgeGalint", 6, "B", 1],
+      ["ledgePanel", 7, "B", 1], ["cameraMode", 8, "B", 1], ["gameSpeed", 9, "B", 1],
+      ["moveStaling", 10, "B", 1], ["diDisplay", 11, "B", 1], ["playerInfiniteShields", 12, "B", 1],
+      ["offlineVersus", 13, "B", 1], ["actionLog", 14, "B", 1], ["comboCounter", 15, "B", 1],
+    ]},
+    { id: 2, name: "controls", gen: 1, used: 12, fields: [
+      ["advanceButton", 0, "B", 1], ["advanceDelay", 1, "B", 1], ["startOpensMenu", 2, "B", 1],
+      ["dpadLeft", 3, "B", 1], ["dpadRight", 4, "B", 1], ["decrementButton", 5, "B", 1],
+      ["dpadUp", 6, "B", 1], ["dpadDown", 7, "B", 1], ["allowCodeMenu", 8, "B", 1],
+      ["menuStyle", 9, "B", 1], ["skipReadyGo", 10, "B", 1], ["replayTakeover", 11, "B", 1],
+    ]},
+    { id: 3, name: "display", gen: 1, used: 16, fields: [
+      ["debugOverlay", 0, "B", 1], ["hud", 1, "B", 1], ["hitboxes", 2, "B", 1], ["models", 3, "B", 1],
+      ["envCollision", 4, "B", 1], ["stageModel", 5, "B", 1], ["effects", 6, "B", 1], ["heatmap", 7, "B", 1],
+      ["heatmapBounds", 8, "B", 1], ["heatmapOpacity", 9, "B", 1], ["heatmapColorFrames", 10, "B", 1],
+      ["grabVisualizer", 11, "B", 1], ["inputViewer", 12, "B", 1], ["hitboxColorMode", 13, "B", 1],
+      ["diVectorMode", 14, "B", 1], ["psaInspector", 15, "B", 1],
+    ]},
+    { id: 4, name: "info_hmn", gen: 1, used: 10, fields: [["preset", 0, "B", 1], ["size", 1, "B", 1], ["rows", 2, "B", 8]] },
+    { id: 5, name: "info_cpu", gen: 1, used: 10, fields: [["preset", 0, "B", 1], ["size", 1, "B", 1], ["rows", 2, "B", 8]] },
+    { id: 6, name: "osd", gen: 1, used: 32, fields: [
+      ["position", 0, "B", 1], ["frameAdvantage", 1, "B", 1], ["frameAdvantageOnHit", 2, "B", 1],
+      ["advantageTolerance", 3, "B", 1], ["wavedash", 4, "B", 1], ["lCancel", 5, "B", 1],
+      ["actOos", 6, "B", 1], ["actOoLag", 7, "B", 1], ["jumpCancel", 8, "B", 1], ["fastfall", 9, "B", 1],
+      ["comboCounter", 10, "B", 1], ["sdi", 11, "B", 1], ["ledgedashInfo", 12, "B", 1],
+      ["actOoHitstun", 13, "B", 1], ["actOoAirborne", 14, "B", 1], ["dashback", 15, "B", 1],
+      ["powershield", 16, "B", 1], ["lockoutTimers", 17, "B", 1], ["boostGrab", 18, "B", 1],
+      ["grabBreakout", 19, "B", 1], ["itemThrow", 20, "B", 1], ["maxMessages", 21, "B", 1],
+      ["bgColor", 22, "B", 1], ["bgAlpha", 23, "B", 1], ["menuAccent", 24, "B", 1],
+      ["infoBgColor", 25, "B", 1], ["infoBgAlpha", 26, "B", 1], ["timingMeter", 27, "B", 1],
+      ["preset", 28, "B", 1], ["techSparkle", 29, "B", 1], ["colorblindMode", 30, "B", 1], ["suggestedOsds", 31, "B", 1],
+    ]},
+    { id: 7, name: "cpu", gen: 2, used: 64, fields: [
+      ["percent", 0, "H", 1], ["lockPercent", 2, "B", 1], ["control", 3, "B", 1], ["behavior", 4, "B", 1],
+      ["tdi", 5, "B", 1], ["sdiAmount", 6, "B", 1], ["sdiDir", 7, "B", 1], ["counterGround", 8, "B", 1],
+      ["counterAir", 9, "B", 1], ["counterShield", 10, "B", 1], ["counterDelay", 11, "B", 1],
+      ["infiniteShields", 12, "B", 1], ["shieldHealth", 13, "B", 1], ["intangible", 14, "B", 1],
+      ["tech", 15, "B", 1], ["getup", 16, "B", 1], ["techChance", 17, "B", 4], ["getupChance", 21, "B", 4],
+      ["asdi", 25, "B", 1], ["shieldAngle", 26, "B", 1], ["grabEscape", 27, "B", 1], ["grabRelease", 28, "B", 1],
+      ["controlledBy", 29, "B", 1], ["techSound", 30, "B", 1], ["techTrap", 31, "B", 1], ["techLockout", 32, "B", 1],
+      ["missTechWait", 33, "B", 1], ["advHit", 34, "B", 1], ["advLogic", 35, "B", 1], ["advGround", 36, "B", 1],
+      ["advAir", 37, "B", 1], ["advShield", 38, "B", 1], ["advDelayGround", 39, "B", 1], ["advDelayAir", 40, "B", 1],
+      ["advDelayShield", 41, "B", 1], ["recovery", 42, "B", 1], ["ledgeOption", 43, "B", 1], ["clatterEscape", 44, "B", 1],
+      ["adaptiveMode", 45, "B", 1], ["dualStickSdi", 46, "B", 1], ["autoLCancel", 47, "B", 1], ["shfflTiming", 48, "B", 1],
+      ["multiReversal", 49, "B", 1], ["revSlot2Action", 50, "B", 4], ["revSlot2Delay", 54, "B", 4],
+      ["revSlot2Weight", 58, "B", 4], ["techTrackerOsd", 62, "B", 1], ["shieldTiming", 63, "B", 1],
+    ]},
+    { id: 8, name: "recording", gen: 1, used: 40, fields: [
+      ["randomPercent", 0, "B", 2], ["hmnMode", 2, "B", 1], ["hmnSlot", 3, "B", 1], ["cpuMode", 4, "B", 1],
+      ["cpuSlot", 5, "B", 1], ["mirrored", 6, "B", 1], ["cpuCounter", 7, "B", 1], ["loop", 8, "B", 1],
+      ["autoRestore", 9, "B", 1], ["startPaused", 10, "B", 1], ["takeover", 11, "B", 1],
+      ["hmnChance", 12, "B", 6], ["cpuChance", 18, "B", 6], ["manageSide", 24, "B", 1], ["manageSlot", 25, "B", 1],
+      ["manageCopyTo", 26, "B", 1], ["startOnFirstInput", 27, "B", 1], ["hmnChanceExt", 28, "B", 6], ["cpuChanceExt", 34, "B", 6],
+    ]},
+    { id: 9, name: "overlay_hmn", gen: 1, used: 18, fields: [["preset", 0, "B", 1], ["groups", 1, "B", 17]] },
+    { id: 10, name: "overlay_cpu", gen: 1, used: 18, fields: [["preset", 0, "B", 1], ["groups", 1, "B", 17]] },
+    { id: 11, name: "tech_invis", gen: 1, used: 3, fields: [["mode", 0, "B", 1], ["delay", 1, "B", 1], ["preTechDrift", 2, "B", 1]] },
+    { id: 12, name: "cpu_tables", gen: 2, used: 98, fields: [
+      ["ready", 0, "B", 1], ["hitsRaw", 1, "B", 70], ["poolReady", 71, "B", 1], ["poolBits", 72, "B", 24],
+      ["customDiX", 96, "b", 1], ["customDiY", 97, "b", 1],
+    ]},
+    { id: 13, name: "character_rng", gen: 1, used: 4, fields: [
+      ["peachTurnip", 0, "B", 1], ["peachSmash", 1, "B", 1], ["gnwHammer", 2, "B", 1], ["luigiMisfire", 3, "B", 1],
+    ]},
+    { id: 14, name: "stage_options", gen: 1, used: 6, fields: [
+      ["hazards", 0, "B", 1], ["platformMode", 1, "B", 1], ["fodLeft", 2, "B", 1],
+      ["fodRight", 3, "B", 1], ["wolfFlashGuide", 4, "B", 1], ["ledgeGrabBox", 5, "B", 1],
+    ]},
+    { id: 15, name: "combo_trainer", gen: 3, used: 15, fields: [
+      ["enabled", 0, "B", 1], ["resetTarget", 1, "B", 1], ["fixPosition", 2, "B", 1],
+      ["randomizePosition", 3, "B", 1], ["randOnGround", 4, "B", 1], ["randomizeDamage", 5, "B", 1],
+      ["recoveryTrainer", 6, "B", 1], ["comboTimerAdjustment", 7, "b", 1], ["fixedDamage", 8, "H", 1],
+      ["enabledMeters", 10, "B", 1], ["fixedDamageMode", 11, "B", 1], ["resetDelay", 12, "B", 1],
+      ["postHitstunEscape", 13, "B", 1], ["recoveryMixup", 14, "B", 1],
+    ]},
+    { id: 16, name: "fighter_mechanics", gen: 1, used: 32, fields: [
+      ["peachFloat", 0, "B", 1], ["gnwBucket", 1, "B", 1], ["samusCharge", 2, "B", 1], ["samusBeam", 3, "B", 1],
+      ["samusAirBombs", 4, "B", 1], ["mewtwoShadowBall", 5, "B", 1], ["mewtwoHover", 6, "B", 1],
+      ["lucarioAura", 7, "B", 1], ["lucarioSphere", 8, "B", 1], ["warioWaft", 9, "B", 1], ["dkPunch", 10, "B", 1],
+      ["ivysaurSolarbeam", 11, "B", 1], ["robAirBoosts", 12, "B", 1], ["robGyro", 13, "B", 1], ["robBeam", 14, "B", 1],
+      ["lucasOffenseUp", 15, "B", 1], ["squirtleWaterGun", 16, "B", 1], ["sheikNeedles", 17, "B", 1],
+      ["dededeWaddle", 18, "B", 1], ["snakeTranq", 19, "B", 1], ["snakeCypher", 20, "B", 1],
+      ["ganonFloat", 21, "B", 1], ["nanaThrow", 22, "B", 1], ["olimarPikmin", 23, "B", 1],
+      ["olimarMaturity", 24, "B", 1], ["olimarPullAndWhistle", 25, "B", 1], ["olimarColorMatAndMode", 26, "H", 1],
+      ["olimarStartLineup", 28, "H", 1], ["olimarDpadPresets", 30, "H", 1],
+    ]},
+    { id: 17, name: "osd_presets", gen: 1, used: 15, fields: [
+      ["customMask", 0, "I", 3], ["techSparkleStyle", 12, "B", 1], ["rarOsd", 13, "B", 1], ["bReverseOsd", 14, "B", 1],
+    ]},
+    { id: 18, name: "drill_osds", gen: 1, used: 224, fields: [["slotsFlat", 0, "I", 56]] },
+    { id: 19, name: "input_viewer", gen: 1, used: 2, fields: [["mode", 0, "B", 1], ["labels", 1, "B", 1]] },
+  ];
+  const AREA_BY_ID = Object.fromEntries(AREA_DEFS.map(a => [a.id, a]));
+
+  const ATK_FIELD_META = {
+    bone: ["Bone", "arg0[31:16]"], grp: ["Hitbox Group", "arg0[15:8]"], id: ["Hitbox ID", "arg0[7:0]"],
+    dmg: ["Damage", "arg1"], ang: ["Trajectory / Angle", "arg2"], kbg: ["Knockback Growth (KBG)", "arg3[15:0]"],
+    wbkb: ["Weight-Dependent Set KB (WBKB)", "arg3[31:16]"], bkb: ["Base Knockback (BKB)", "arg4[15:0]"],
+    shld: ["Shield Damage", "arg4[31:16]"], size: ["Size", "arg5"], offX: ["X Offset", "arg6"],
+    offY: ["Y Offset", "arg7"], offZ: ["Z Offset", "arg8"], trip: ["Trip Rate", "arg9"],
+    hitlag: ["Hitlag Multiplier", "arg10"], sdi: ["SDI Multiplier", "arg11"], flags: ["Flags", "arg12"],
+    rehit: ["Rehit Rate", "arg13[15:0]"], sflags: ["Special Flags", "arg14"],
+  };
+
+  function characterName(k) { return CHARACTER_NAMES[k] || ("Fighter " + k); }
+  function stageName(k) { return STAGE_NAMES[k] || ("Stage " + k); }
+
+  function fnv1a32(bytes, seed) {
+    let h = (seed === undefined ? FNV1A_OFFSET : seed) >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h = Math.imul((h ^ bytes[i]) >>> 0, FNV1A_PRIME) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function crc16CcittFalse(bytes) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      crc ^= (bytes[i] << 8);
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+      }
+    }
+    return crc;
+  }
+
+  const CRC32_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32Ieee(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      c = CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function u16be(b, o) { return (b[o] << 8) | b[o + 1]; }
+  function u32be(b, o) { return (((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0); }
+  function f32be(b, o) {
+    const dv = new DataView(b.buffer, b.byteOffset + o, 4);
+    return dv.getFloat32(0, false);
+  }
+  function hexU32(v) { return "0x" + (v >>> 0).toString(16).toUpperCase().padStart(8, "0"); }
+  function hexU16(v) { return "0x" + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, "0"); }
+  function toHex(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, "0");
+    return s;
+  }
+
+  function shareZeroRleEncode(data, maxOut) {
+    if (maxOut === undefined) maxOut = SHARE_MAX_RAW;
+    const out = [];
+    for (let i = 0; i < data.length; ) {
+      if (data[i] === 0) {
+        let run = 1;
+        while (i + run < data.length && data[i + run] === 0 && run < 255) run++;
+        if (maxOut - out.length < 2) return null;
+        out.push(0, run);
+        i += run;
+      } else {
+        if (out.length >= maxOut) return null;
+        out.push(data[i++]);
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function shareZeroRleDecode(data, maxOut) {
+    if (maxOut === undefined) maxOut = SHARE_MAX_RAW;
+    const out = [];
+    for (let i = 0; i < data.length; ) {
+      const b = data[i++];
+      if (b === 0) {
+        if (i >= data.length) throw new Error("truncated zero-RLE run");
+        const run = data[i++];
+        if (run === 0 || run > maxOut - out.length) throw new Error("invalid zero-RLE run length " + run);
+        for (let k = 0; k < run; k++) out.push(0);
+      } else {
+        if (out.length >= maxOut) throw new Error("zero-RLE output overflow");
+        out.push(b);
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function crockfordVal(ch) {
+    const code = ch.charCodeAt(0);
+    if (code >= 48 && code <= 57) return code - 48;
+    const u = ch.toUpperCase();
+    if (u === "O") return 0;
+    if (u === "I" || u === "L") return 1;
+    const uc = u.charCodeAt(0);
+    if (uc >= 65 && uc <= 72) return 10 + (uc - 65);
+    if (u === "J" || u === "K") return 18 + (uc - 74);
+    if (u === "M" || u === "N") return 20 + (uc - 77);
+    if (uc >= 80 && uc <= 84) return 22 + (uc - 80);
+    if (uc >= 86 && uc <= 90) return 27 + (uc - 86);
+    return -1;
+  }
+
+  function crockfordB32Encode(bytes, hyphenGroups) {
+    if (hyphenGroups === undefined) hyphenGroups = true;
+    if (!bytes.length) throw new Error("cannot encode empty byte stream");
+    const out = [];
+    let acc = 0, bits = 0, emitted = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      acc = (acc << 8) | bytes[i];
+      bits += 8;
+      while (bits >= 5) {
+        bits -= 5;
+        if (hyphenGroups && emitted > 0 && (emitted & 3) === 0) out.push("-");
+        out.push(CROCKFORD_ALPHABET[(acc >>> bits) & 0x1F]);
+        emitted++;
+      }
+    }
+    if (bits > 0) {
+      if (hyphenGroups && emitted > 0 && (emitted & 3) === 0) out.push("-");
+      out.push(CROCKFORD_ALPHABET[(acc << (5 - bits)) & 0x1F]);
+    }
+    return out.join("");
+  }
+
+  function crockfordB32Decode(text, maxOut) {
+    if (maxOut === undefined) maxOut = SHARE_MAX_WIRE;
+    if (text == null) throw new Error("share code is empty");
+    const out = [];
+    let acc = 0, bits = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === "-" || ch === " " || ch === "\t" || ch === "\r" || ch === "\n") continue;
+      const v = crockfordVal(ch);
+      if (v < 0) throw new Error("invalid Crockford Base32 character: " + JSON.stringify(ch));
+      acc = (acc << 5) | v;
+      bits += 5;
+      if (bits >= 8) {
+        bits -= 8;
+        if (out.length >= maxOut) throw new Error("share code exceeds maximum wire length (" + maxOut + " B)");
+        out.push((acc >>> bits) & 0xFF);
+      }
+    }
+    if (bits >= 5) throw new Error("invalid trailing Base32 padding (" + bits + " leftover bits)");
+    if (bits > 0 && (acc & ((1 << bits) - 1)) !== 0) throw new Error("non-zero trailing Base32 padding bits");
+    if (!out.length) throw new Error("share code is empty or truncated");
+    return new Uint8Array(out);
+  }
+
+  function decodeAreaFields(areaId, payload) {
+    const defn = AREA_BY_ID[areaId];
+    if (!defn) return {};
+    const out = {};
+    for (const [name, off, fmt, count] of defn.fields) {
+      const sz = fmt === "I" ? 4 : (fmt === "H" ? 2 : 1);
+      if (off + sz * count > payload.length) continue;
+      const vals = [];
+      for (let i = 0; i < count; i++) {
+        const p = off + i * sz;
+        if (fmt === "B") vals.push(payload[p]);
+        else if (fmt === "b") vals.push(payload[p] > 127 ? payload[p] - 256 : payload[p]);
+        else if (fmt === "H") vals.push(u16be(payload, p));
+        else if (fmt === "I") vals.push(u32be(payload, p));
+      }
+      out[name] = count === 1 ? vals[0] : vals;
+    }
+    return out;
+  }
+
+  function decodeShareCode(code) {
+    const wire = crockfordB32Decode(code, SHARE_MAX_WIRE);
+    const wireLen = wire.length;
+    if (wireLen < SHARE_HEADER_BYTES + SHARE_TRAILER_BYTES) {
+      throw new Error("share code truncated (" + wireLen + " wire bytes)");
+    }
+    if (wire[0] !== SHARE_MAGIC) throw new Error("bad share code magic: 0x" + wire[0].toString(16));
+    const verFlags = wire[1];
+    const version = verFlags & SHARE_VER_MASK;
+    if (version !== SHARE_VERSION) throw new Error("unsupported share code version: " + version);
+    if ((verFlags & ~(SHARE_VER_MASK | SHARE_FLAG_RLE)) !== 0) throw new Error("unsupported share code flags");
+    const storedCrc = u16be(wire, wireLen - SHARE_TRAILER_BYTES);
+    const actualCrc = crc16CcittFalse(wire.subarray(0, wireLen - SHARE_TRAILER_BYTES));
+    if (storedCrc !== actualCrc) {
+      throw new Error("share code CRC-16 mismatch: expected " + hexU16(storedCrc) + ", got " + hexU16(actualCrc));
+    }
+    const headerMask = u32be(wire, 2);
+    if (headerMask === 0 || (headerMask & 1) !== 0) throw new Error("invalid share code area mask: " + hexU32(headerMask));
+    const compressed = Boolean(verFlags & SHARE_FLAG_RLE);
+    const pay = wire.subarray(SHARE_HEADER_BYTES, wireLen - SHARE_TRAILER_BYTES);
+    const raw = compressed ? shareZeroRleDecode(pay, SHARE_MAX_RAW) : pay;
+    if (!compressed && raw.length > SHARE_MAX_RAW) throw new Error("raw payload exceeds " + SHARE_MAX_RAW + " B");
+
+    let at = 0, seenMask = 0, prevId = 0;
+    const areas = [];
+    while (at < raw.length) {
+      if (raw.length - at < SHARE_AREA_HEADER_BYTES) throw new Error("truncated area header");
+      const aid = raw[at], gen = raw[at + 1], alen = raw[at + 2];
+      at += SHARE_AREA_HEADER_BYTES;
+      if (aid < 1 || aid > 31 || aid <= prevId || gen === 0 || alen === 0 || alen > raw.length - at) {
+        throw new Error("invalid area frame (id=" + aid + " gen=" + gen + " len=" + alen + ")");
+      }
+      const payload = raw.slice(at, at + alen);
+      at += alen;
+      prevId = aid;
+      seenMask = (seenMask | (1 << aid)) >>> 0;
+      const defn = AREA_BY_ID[aid];
+      areas.push({
+        id: aid,
+        name: defn ? defn.name : ("area_" + aid),
+        generation: gen,
+        expectedGeneration: defn ? defn.gen : null,
+        length: alen,
+        hex: toHex(payload),
+        bytes: payload,
+        fields: (defn && gen === defn.gen) ? decodeAreaFields(aid, payload) : {},
+      });
+    }
+    if (at !== raw.length || seenMask !== headerMask || !areas.length) {
+      throw new Error("area mask mismatch: header=" + hexU32(headerMask) + " seen=" + hexU32(seenMask));
+    }
+    return {
+      version, compressed, areaMask: headerMask, areaCount: areas.length,
+      wireBytes: wireLen, rawBytes: raw.length, crc16: storedCrc, areas,
+    };
+  }
+
+  function encodeShareCodeAreas(entries, hyphenGroups) {
+    if (hyphenGroups === undefined) hyphenGroups = true;
+    if (!entries.length) throw new Error("cannot encode share code with zero areas");
+    const ordered = entries.slice().sort((a, b) => a[0] - b[0]);
+    const raw = [];
+    let mask = 0, prevId = 0;
+    for (const [aid, gen, payload] of ordered) {
+      if (aid < 1 || aid > 31 || aid <= prevId) throw new Error("invalid or duplicate area id " + aid);
+      if (gen < 1 || gen > 255) throw new Error("invalid generation " + gen);
+      if (!payload.length || payload.length > 255) throw new Error("invalid length " + payload.length);
+      if (SHARE_MAX_RAW - raw.length < SHARE_AREA_HEADER_BYTES + payload.length) throw new Error("raw payload exceeds limit");
+      raw.push(aid, gen, payload.length);
+      for (let i = 0; i < payload.length; i++) raw.push(payload[i]);
+      mask = (mask | (1 << aid)) >>> 0;
+      prevId = aid;
+    }
+    const rawBytes = new Uint8Array(raw);
+    const rle = shareZeroRleEncode(rawBytes, SHARE_MAX_RAW);
+    const useRle = Boolean(rle && rle.length > 0 && rle.length < rawBytes.length);
+    const pay = useRle ? rle : rawBytes;
+    const wireLen = SHARE_HEADER_BYTES + pay.length + SHARE_TRAILER_BYTES;
+    if (wireLen > SHARE_MAX_WIRE) throw new Error("wire payload exceeds " + SHARE_MAX_WIRE + " B");
+    const wire = new Uint8Array(wireLen);
+    wire[0] = SHARE_MAGIC;
+    wire[1] = SHARE_VERSION | (useRle ? SHARE_FLAG_RLE : 0);
+    wire[2] = (mask >>> 24) & 0xFF;
+    wire[3] = (mask >>> 16) & 0xFF;
+    wire[4] = (mask >>> 8) & 0xFF;
+    wire[5] = mask & 0xFF;
+    wire.set(pay, SHARE_HEADER_BYTES);
+    const crc = crc16CcittFalse(wire.subarray(0, wireLen - SHARE_TRAILER_BYTES));
+    wire[wireLen - 2] = (crc >>> 8) & 0xFF;
+    wire[wireLen - 1] = crc & 0xFF;
+    return {
+      code: crockfordB32Encode(wire, hyphenGroups),
+      version: SHARE_VERSION, compressed: useRle, areaMask: mask,
+      areaCount: ordered.length, wireBytes: wireLen, rawBytes: rawBytes.length, crc16: crc,
+    };
+  }
+
+  function parseTmr(bytes) {
+    if (bytes.length < FILE_HEADER_SIZE) throw new Error(".tmr truncated (< 32 B header)");
+    const magic = u32be(bytes, 0);
+    const format = u16be(bytes, 4);
+    const layout = u16be(bytes, 6);
+    const size = u32be(bytes, 8);
+    const checksum = u32be(bytes, 12);
+    if (magic !== RECORDING_MAGIC) throw new Error("bad .tmr magic: " + hexU32(magic));
+    if (format < RECORDING_FORMAT_V1 || format > RECORDING_FORMAT_V2) throw new Error("unsupported .tmr format " + format);
+    if (size < FILE_HEADER_SIZE || size > bytes.length) throw new Error("invalid .tmr logical size " + size);
+    const actualCsum = fnv1a32(bytes.subarray(CHECKSUM_FROM, size));
+    if (actualCsum !== checksum) {
+      throw new Error(".tmr FNV-1a mismatch: stored=" + hexU32(checksum) + " actual=" + hexU32(actualCsum));
+    }
+
+    // RecordingInfo (64 bytes at offset 32): >32s8B3H2BH5BB2B2B4B
+    const infoOff = FILE_HEADER_SIZE;
+    let nameEnd = 0;
+    while (nameEnd < 32 && bytes[infoOff + nameEnd] !== 0) nameEnd++;
+    let name = "";
+    for (let i = 0; i < nameEnd; i++) name += String.fromCharCode(bytes[infoOff + i]);
+    const info = {
+      name,
+      hmnKind: bytes[infoOff + 32], hmnColorFile: bytes[infoOff + 33], hmnColor: bytes[infoOff + 34], hmnIcon: bytes[infoOff + 35],
+      cpuKind: bytes[infoOff + 36], cpuColorFile: bytes[infoOff + 37], cpuColor: bytes[infoOff + 38], cpuIcon: bytes[infoOff + 39],
+      stage: u16be(bytes, infoOff + 40), altStage: u16be(bytes, infoOff + 42), frames: u16be(bytes, infoOff + 44),
+      hmnSlots: bytes[infoOff + 46], cpuSlots: bytes[infoOff + 47],
+      year: u16be(bytes, infoOff + 48), month: bytes[infoOff + 50], day: bytes[infoOff + 51],
+      hour: bytes[infoOff + 52], minute: bytes[infoOff + 53], second: bytes[infoOff + 54],
+      hasSelect: bytes[infoOff + 55],
+      hazardOff: bytes[infoOff + 60],
+    };
+
+    const headOff = infoOff + 64; // 96
+    const areaCount = u16be(bytes, headOff);
+    const slotCount = u16be(bytes, headOff + 2);
+    const placementsOff = u32be(bytes, headOff + 4);
+    if ((placementsOff & 3) !== 0 || placementsOff + 64 > size) throw new Error("invalid placements offset " + placementsOff);
+
+    const placements = [];
+    for (let p = 0; p < 2; p++) {
+      const po = placementsOff + p * 32;
+      placements.push({
+        x: f32be(bytes, po), y: f32be(bytes, po + 4), z: f32be(bytes, po + 8),
+        lr: f32be(bytes, po + 12), damage: f32be(bytes, po + 16), shield: f32be(bytes, po + 20),
+        haveShield: bytes[po + 24],
+      });
+    }
+
+    let at = placementsOff + 64;
+    const slots = [];
+    for (let s = 0; s < slotCount; s++) {
+      if (size - at < 20) throw new Error("slot header truncated");
+      const sideByte = bytes[at], sIdx = bytes[at + 1];
+      const fStart = u16be(bytes, at + 2), fEnd = u16be(bytes, at + 4);
+      const counts = [u16be(bytes, at + 6), u16be(bytes, at + 8), u16be(bytes, at + 10), u16be(bytes, at + 12)];
+      const lrCount = u16be(bytes, at + 14), lossy = u32be(bytes, at + 16);
+      at += 20;
+      const isRle = Boolean(sideByte & RECORDING_SLOT_SIDE_RLE);
+      const side = sideByte & ~RECORDING_SLOT_SIDE_RLE;
+      if (format < RECORDING_FORMAT_V2 && (isRle || sIdx >= RECORDING_V1_SLOT_COUNT)) {
+        throw new Error("v1 .tmr forbids RLE or slot >= 6");
+      }
+      if (side >= 2 || sIdx >= RECORDING_SLOT_COUNT) throw new Error("invalid slot side/index");
+      if (fEnd > RECORDING_MAX_FRAMES || fEnd <= fStart) throw new Error("invalid slot frame range");
+      const tables = [];
+      for (let t = 0; t < 4; t++) {
+        if (counts[t] > RECORDING_PALETTE_SIZE) throw new Error("palette count > 256");
+        const arr = [];
+        for (let k = 0; k < counts[t]; k++) { arr.push(f32be(bytes, at)); at += 4; }
+        tables.push(arr);
+      }
+      const lrTable = [];
+      for (let k = 0; k < lrCount; k++) {
+        lrTable.push([f32be(bytes, at), f32be(bytes, at + 4)]);
+        at += 8;
+      }
+      const nFrames = fEnd - fStart;
+      const frames = [];
+      let runCount = 0;
+      if (!isRle) {
+        if (size - at < 8 * nFrames) throw new Error("raw slot frames truncated");
+        for (let k = 0; k < nFrames; k++) {
+          const btns = u16be(bytes, at);
+          const ix = bytes[at + 2], iy = bytes[at + 3], icx = bytes[at + 4], icy = bytes[at + 5], ilr = bytes[at + 6], press = bytes[at + 7];
+          at += 8;
+          frames.push([btns, tables[0][ix], tables[1][iy], tables[2][icx], tables[3][icy], lrTable[ilr][0], lrTable[ilr][1], press]);
+        }
+      } else {
+        runCount = u32be(bytes, at);
+        const pad = (runCount & 1) ? 2 : 0;
+        const storedBytes = 4 + 10 * runCount + pad;
+        if (size - at < storedBytes) throw new Error("RLE slot frames truncated");
+        let cur = at + 4;
+        for (let r = 0; r < runCount; r++) {
+          const rlen = u16be(bytes, cur), btns = u16be(bytes, cur + 2);
+          const ix = bytes[cur + 4], iy = bytes[cur + 5], icx = bytes[cur + 6], icy = bytes[cur + 7], ilr = bytes[cur + 8], press = bytes[cur + 9];
+          cur += 10;
+          const tup = [btns, tables[0][ix], tables[1][iy], tables[2][icx], tables[3][icy], lrTable[ilr][0], lrTable[ilr][1], press];
+          for (let q = 0; q < rlen; q++) frames.push(tup);
+        }
+        at += storedBytes;
+      }
+      slots.push({
+        side, sideName: side === 0 ? "hmn" : "cpu", index: sIdx, slot: sIdx + 1,
+        start: fStart, end: fEnd, frameCount: nFrames, rle: isRle, runCount, lossy, frames,
+      });
+    }
+    return {
+      header: { magic: hexU32(magic), format, layout, size, checksum: hexU32(checksum) },
+      info, areaCount, slotCount, placements, slots,
+    };
+  }
+
+  function parseTms(bytes) {
+    const errors = [], warnings = [];
+    if (bytes.length < TMS_HEADER_BYTES) {
+      return { valid: false, errors: ["file truncated (< 128 B TMSV header)"], warnings, header: null };
+    }
+    const magic = u32be(bytes, 0);
+    const version = u16be(bytes, 4);
+    const headerBytes = u16be(bytes, 6);
+    const flags = u32be(bytes, 8);
+    const layoutHash = u32be(bytes, 12);
+    const archivesHash = u32be(bytes, 16);
+    const sndArcsHash = u32be(bytes, 20);
+    const codesetSig = u32be(bytes, 24);
+    const stageId = u16be(bytes, 84);
+    const fighterCount = bytes[86];
+    const slotEncoding = bytes[87];
+    const fighterKinds = [bytes[88], bytes[89], bytes[90], bytes[91]];
+    const costumes = [bytes[92], bytes[93], bytes[94], bytes[95]];
+    const segmentCount = u32be(bytes, 96);
+    const rawBytes = u32be(bytes, 100);
+    const storedBytes = u32be(bytes, 104);
+    const chunkCount = u32be(bytes, 108);
+    const maxChunkBytes = u32be(bytes, 112);
+    const frameNumber = u32be(bytes, 116);
+    const payloadCrc = u32be(bytes, 120);
+    const headerCrc = u32be(bytes, 124);
+
+    const actualHeaderCrc = crc32Ieee(bytes.subarray(0, 124));
+    const headerCrcOk = actualHeaderCrc === headerCrc;
+    if (magic !== TMS_MAGIC) errors.push("bad magic: expected 0x544D5356 (TMSV), got " + hexU32(magic));
+    if (version !== TMS_VERSION) errors.push("unsupported TMSV version " + version);
+    if (headerBytes !== TMS_HEADER_BYTES) errors.push("unexpected headerBytes " + headerBytes);
+    if (!headerCrcOk) errors.push("header CRC-32 mismatch: stored=" + hexU32(headerCrc) + " actual=" + hexU32(actualHeaderCrc));
+    if (fighterCount < 2 || fighterCount > 4) errors.push("fighterCount " + fighterCount + " out of range (2..4)");
+    if (storedBytes === 0 || storedBytes > TMS_MAX_PAYLOAD_BYTES) errors.push("storedBytes out of range");
+    if ((storedBytes & 7) !== 0) errors.push("storedBytes not 8-byte aligned");
+    if (rawBytes === 0) errors.push("rawBytes must be > 0");
+    if (segmentCount === 0) errors.push("segmentCount must be > 0");
+    if (chunkCount === 0 || chunkCount > TMS_MAX_CHUNKS) errors.push("chunkCount out of range");
+
+    const payloadEnd = TMS_HEADER_BYTES + storedBytes;
+    let actualPayloadCrc = null, payloadCrcOk = false;
+    if (bytes.length < payloadEnd) {
+      errors.push("payload truncated: need " + payloadEnd + " B, got " + bytes.length + " B");
+    } else {
+      actualPayloadCrc = crc32Ieee(bytes.subarray(TMS_HEADER_BYTES, payloadEnd));
+      payloadCrcOk = actualPayloadCrc === payloadCrc;
+      if (!payloadCrcOk) errors.push("payload CRC-32 mismatch: stored=" + hexU32(payloadCrc) + " actual=" + hexU32(actualPayloadCrc));
+      const padEnd = (payloadEnd + 31) & ~31;
+      if (bytes.length > payloadEnd) {
+        let nz = false;
+        for (let i = payloadEnd; i < bytes.length; i++) if (bytes[i] !== 0) nz = true;
+        if (bytes.length > padEnd || nz) warnings.push("unexpected trailing bytes after payload (" + (bytes.length - payloadEnd) + " B)");
+      }
+    }
+    const fighters = [];
+    for (let i = 0; i < Math.min(fighterCount, 4); i++) {
+      fighters.push({ port: i + 1, kind: fighterKinds[i], name: characterName(fighterKinds[i]), costume: costumes[i] });
+    }
+    const flagNames = TMS_FLAG_NAMES.filter(([bit]) => (flags & bit) !== 0).map(([, n]) => n);
+    return {
+      valid: errors.length === 0,
+      errors, warnings,
+      header: {
+        magic: hexU32(magic), version, headerBytes, flags: hexU32(flags), flagNames,
+        layoutHash: hexU32(layoutHash), archivesHash: hexU32(archivesHash),
+        sndArcsHash: hexU32(sndArcsHash), codesetSig: hexU32(codesetSig),
+        stageId, stageName: stageName(stageId), fighterCount,
+        slotEncoding, slotEncodingName: TMS_ENCODING_NAMES[slotEncoding] || ("Unknown(" + slotEncoding + ")"),
+        fighters, segmentCount, rawBytes, storedBytes,
+        compressionRatio: rawBytes > 0 ? Number((storedBytes / rawBytes).toFixed(4)) : 0,
+        chunkCount, maxChunkBytes, frameNumber,
+        payloadCrc: hexU32(payloadCrc), actualPayloadCrc: actualPayloadCrc !== null ? hexU32(actualPayloadCrc) : null, payloadCrcOk,
+        headerCrc: hexU32(headerCrc), actualHeaderCrc: hexU32(actualHeaderCrc), headerCrcOk,
+        fileBytes: bytes.length,
+      },
+    };
+  }
+
+  function computeAtkDelta(field, oldS, newS) {
+    const notes = [];
+    if (oldS.startsWith("VAR(")) notes.push("overrides PSA variable");
+    if (field === "flags" || field === "sflags") {
+      const ov = parseInt(oldS, 16), nv = parseInt(newS, 16);
+      if (!Number.isNaN(ov) && !Number.isNaN(nv)) {
+        const xor = (ov ^ nv) >>> 0;
+        if (field === "flags" && (xor & 0x10000000)) notes.push("Rebound=" + ((nv & 0x10000000) ? "ON" : "OFF"));
+        if (field === "sflags" && (xor & 0x00200000)) notes.push("Front-Only=" + ((nv & 0x00200000) ? "ON" : "OFF"));
+        return "xor " + hexU32(xor) + (notes.length ? " (" + notes.join(", ") + ")" : "");
+      }
+      return notes.join(", ");
+    }
+    const ov = Number(oldS), nv = Number(newS);
+    if (!Number.isNaN(ov) && !Number.isNaN(nv)) {
+      const d = nv - ov;
+      if (!oldS.includes(".") && !newS.includes(".")) {
+        const r = Math.round(d);
+        return (r >= 0 ? "+" : "") + r;
+      }
+      return (d >= 0 ? "+" : "") + d.toFixed(2);
+    }
+    return notes.join(", ");
+  }
+
+  const ATKDIFF_LINE_RE = /\[ATKDIFF\]\s+(.+?)\s+sub=(0x[0-9A-Fa-f]+)(?:\(([^)]+)\))?\s+hb=(\d+)\s+(.+?)\s*$/;
+  const ATKDIFF_CHANGE_RE = /^([A-Za-z0-9_]+)\s*:\s*(.+?)\s*->\s*(.+?)$/;
+
+  function parseAtkdiffText(text) {
+    const entries = [];
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(ATKDIFF_LINE_RE);
+      if (!m) continue;
+      const fighter = m[1].trim();
+      const subId = parseInt(m[2], 16);
+      const subName = (m[3] || "").trim();
+      const hitbox = parseInt(m[4], 10);
+      const changes = [];
+      for (const segRaw of m[5].split(",")) {
+        const seg = segRaw.trim();
+        if (!seg) continue;
+        const cm = seg.match(ATKDIFF_CHANGE_RE);
+        if (!cm) throw new Error("malformed [ATKDIFF] change at line " + (i + 1) + ": " + seg);
+        const field = cm[1], oldV = cm[2].trim(), newV = cm[3].trim();
+        const meta = ATK_FIELD_META[field] || [field, "unknown"];
+        changes.push({
+          field, brawlCrateName: meta[0], arg: meta[1], old: oldV, new: newV,
+          delta: computeAtkDelta(field, oldV, newV), varOverride: oldV.startsWith("VAR("),
+        });
+      }
+      entries.push({
+        line: i + 1, fighter, subId, subIdHex: "0x" + subId.toString(16).toUpperCase().padStart(3, "0"),
+        subName, hitbox, changes,
+      });
+    }
+    return entries;
+  }
+
+  function formatAtkdiffMarkdown(entries) {
+    if (!entries.length) return "No `[ATKDIFF]` entries found.";
+    const lines = [
+      "| Fighter | Subaction | Hitbox | Parameter | Old | New | Delta |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+    ];
+    for (const e of entries) {
+      const subDisp = e.subName ? (e.subIdHex + " (" + e.subName + ")") : e.subIdHex;
+      for (const c of e.changes) {
+        lines.push(`| ${e.fighter} | \`${subDisp}\` | #${e.hitbox} | ${c.brawlCrateName} (\`${c.field}\`) | \`${c.old}\` | \`${c.new}\` | ${c.delta || "-"} |`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  function formatAtkdiffBrawlCrate(entries) {
+    if (!entries.length) return "No [ATKDIFF] entries found.";
+    const byFighter = new Map();
+    for (const e of entries) {
+      if (!byFighter.has(e.fighter)) byFighter.set(e.fighter, new Map());
+      const subMap = byFighter.get(e.fighter);
+      const subKey = e.subId + "|" + e.subIdHex + "|" + e.subName;
+      if (!subMap.has(subKey)) subMap.set(subKey, new Map());
+      const hbMap = subMap.get(subKey);
+      if (!hbMap.has(e.hitbox)) hbMap.set(e.hitbox, []);
+      hbMap.get(e.hitbox).push(...e.changes);
+    }
+    const lines = ["# BrawlCrate PSA Edit Checklist", ""];
+    for (const [fighter, subMap] of byFighter.entries()) {
+      lines.push("## " + fighter);
+      const sortedSubs = [...subMap.entries()].sort((a, b) => Number(a[0].split("|")[0]) - Number(b[0].split("|")[0]));
+      for (const [subKey, hbMap] of sortedSubs) {
+        const parts = subKey.split("|");
+        const title = parts[2] ? (parts[1] + " (" + parts[2] + ")") : parts[1];
+        lines.push("### SubAction " + title + " (Main)");
+        const sortedHbs = [...hbMap.entries()].sort((a, b) => a[0] - b[0]);
+        for (const [hb, chlist] of sortedHbs) {
+          const isSpec = chlist.some(c => c.field === "rehit" || c.field === "sflags");
+          lines.push("#### " + (isSpec ? "Special Offensive Collision" : "Offensive Collision") + " #" + hb);
+          for (const c of chlist) {
+            const extra = c.varOverride ? (" [WARNING: overrides " + c.old + "]") : "";
+            const delta = (c.delta && !c.varOverride) ? (" (" + c.delta + ")") : "";
+            lines.push(`- [ ] Set **${c.brawlCrateName}** (${c.arg}): \`${c.old}\` -> \`${c.new}\`${delta}${extra}`);
+          }
+        }
+        lines.push("");
+      }
+    }
+    return lines.join("\n").trimEnd();
+  }
+
+  return {
+    AREA_DEFS, AREA_BY_ID, characterName, stageName,
+    fnv1a32, crc16CcittFalse, crc32Ieee,
+    shareZeroRleEncode, shareZeroRleDecode,
+    crockfordB32Encode, crockfordB32Decode,
+    decodeShareCode, encodeShareCodeAreas,
+    parseTmr, parseTms,
+    parseAtkdiffText, formatAtkdiffMarkdown, formatAtkdiffBrawlCrate,
+  };
+})();
+// END_LAB_STUDIO_CODECS
+
+(function initUI() {
+  if (typeof document === "undefined") return;
+  const C = PPLUS_CODECS;
+  const $ = (id) => document.getElementById(id);
+
+  // Tab switching
+  document.querySelectorAll("nav button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll("section.tab").forEach(s => s.classList.remove("active"));
+      btn.classList.add("active");
+      $("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  function setStatus(el, msg, ok) {
+    el.textContent = msg;
+    el.className = "status " + (ok ? "ok" : "err");
+  }
+
+  function renderKv(el, pairs) {
+    el.innerHTML = pairs.map(([k, v]) =>
+      `<div class="kv-item"><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}</div></div>`
+    ).join("");
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ---- Share Code Studio ----
+  const areaSel = $("share-area-sel");
+  C.AREA_DEFS.forEach((a) => {
+    const opt = document.createElement("option");
+    opt.value = String(a.id);
+    opt.textContent = `${a.id}: ${a.name} (gen ${a.gen}, ${a.used} B)`;
+    areaSel.appendChild(opt);
+  });
+
+  let lastDecoded = null;
+  function runShareDecode() {
+    try {
+      const info = C.decodeShareCode($("share-in").value.trim());
+      lastDecoded = info;
+      setStatus($("share-status"), `Valid Share Code v${info.version} | ${info.areaCount} area(s) | ${info.wireBytes} B wire (${info.compressed ? "zero-RLE" : "raw"}) | CRC-16 OK`, true);
+      renderKv($("share-meta"), [
+        ["Version", info.version],
+        ["Encoding", info.compressed ? "Zero-RLE" : "Raw"],
+        ["Area Mask", "0x" + info.areaMask.toString(16).toUpperCase()],
+        ["Wire / Raw Bytes", `${info.wireBytes} B / ${info.rawBytes} B`],
+        ["CRC-16", "0x" + info.crc16.toString(16).toUpperCase().padStart(4, "0")],
+      ]);
+      const rows = [];
+      for (const a of info.areas) {
+        const fEntries = Object.entries(a.fields);
+        const fStr = fEntries.length
+          ? fEntries.map(([k, v]) => `${k}=${Array.isArray(v) ? "[" + v.join(",") + "]" : v}`).join(", ")
+          : "(unparsed raw hex)";
+        rows.push(`<tr><td>${a.id}</td><td>${esc(a.name)}</td><td>gen ${a.generation}</td><td>${a.length} B</td><td>${esc(fStr)}</td></tr>`);
+      }
+      $("share-areas").innerHTML = `<table><thead><tr><th>ID</th><th>Area</th><th>Gen</th><th>Len</th><th>Decoded Fields</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+    } catch (e) {
+      lastDecoded = null;
+      setStatus($("share-status"), "Error: " + e.message, false);
+      $("share-meta").innerHTML = "";
+      $("share-areas").innerHTML = "";
+    }
+  }
+
+  $("btn-share-decode").addEventListener("click", runShareDecode);
+  $("btn-share-sample").addEventListener("click", () => {
+    const gen = new Uint8Array(16);
+    gen[0] = 0; gen[1] = 45; gen[2] = 1; gen[4] = 1; gen[6] = 1; gen[11] = 1;
+    const enc = C.encodeShareCodeAreas([[1, 1, gen]]);
+    $("share-in").value = enc.code;
+    runShareDecode();
+  });
+  $("btn-share-reencode").addEventListener("click", () => {
+    if (!lastDecoded) runShareDecode();
+    if (!lastDecoded) return;
+    const enc = C.encodeShareCodeAreas(lastDecoded.areas.map(a => [a.id, a.generation, a.bytes]));
+    $("share-in").value = enc.code;
+    setStatus($("share-status"), `Re-encoded canonical Share Code (${enc.wireBytes} B wire, ${enc.compressed ? "RLE" : "raw"})`, true);
+  });
+  $("btn-share-encode").addEventListener("click", () => {
+    try {
+      const defn = C.AREA_BY_ID[Number(areaSel.value)];
+      const hex = $("share-hex-in").value.replace(/[^0-9a-fA-F]/g, "");
+      if (hex.length % 2 !== 0) throw new Error("odd number of hex digits");
+      const buf = new Uint8Array(defn.used);
+      for (let i = 0; i < hex.length / 2 && i < buf.length; i++) {
+        buf[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      }
+      const enc = C.encodeShareCodeAreas([[defn.id, defn.gen, buf]]);
+      $("share-encoded-out").textContent = `${enc.code}\n\nwire=${enc.wireBytes} B | raw=${enc.rawBytes} B | rle=${enc.compressed} | crc16=0x${enc.crc16.toString(16).toUpperCase().padStart(4, "0")}`;
+      $("share-in").value = enc.code;
+      runShareDecode();
+    } catch (e) {
+      $("share-encoded-out").textContent = "Error: " + e.message;
+    }
+  });
+
+  // ---- File drop helper ----
+  function wireDrop(dropEl, inputEl, onBytes) {
+    dropEl.addEventListener("click", () => inputEl.click());
+    inputEl.addEventListener("change", () => {
+      if (inputEl.files[0]) readBlob(inputEl.files[0], onBytes);
+    });
+    dropEl.addEventListener("dragover", (e) => { e.preventDefault(); dropEl.classList.add("drag"); });
+    dropEl.addEventListener("dragleave", () => dropEl.classList.remove("drag"));
+    dropEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropEl.classList.remove("drag");
+      if (e.dataTransfer.files[0]) readBlob(e.dataTransfer.files[0], onBytes);
+    });
+  }
+  function readBlob(file, cb) {
+    const r = new FileReader();
+    r.onload = () => cb(new Uint8Array(r.result), file.name);
+    r.readAsArrayBuffer(file);
+  }
+
+  // ---- Recording (.tmr) Viewer ----
+  let activeTmr = null;
+  const BTN_BITS = [
+    [0x0001, "A"], [0x0002, "B"], [0x0004, "X"], [0x0008, "Y"],
+    [0x0010, "Z"], [0x0020, "L"], [0x0040, "R"], [0x0100, "DU"],
+    [0x0200, "DD"], [0x0400, "DL"], [0x0800, "DR"],
+  ];
+  function fmtBtns(mask) {
+    const out = [];
+    for (const [b, n] of BTN_BITS) if (mask & b) out.push(n);
+    return out.length ? out.join("+") : "-";
+  }
+  function drawStick(sx, sy, cx, cy) {
+    const cv = $("tmr-stick-canvas");
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height, r = 82, ox = w / 2, oy = h / 2;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "#2b3e5c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI / 4) * i;
+      const x = ox + Math.cos(a) * r, y = oy - Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ox - r, oy); ctx.lineTo(ox + r, oy); ctx.moveTo(ox, oy - r); ctx.lineTo(ox, oy + r); ctx.stroke();
+    // Main stick (cyan)
+    ctx.strokeStyle = "#38bdf8"; ctx.fillStyle = "#38bdf8"; ctx.lineWidth = 2;
+    const mx = ox + sx * r, my = oy - sy * r;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
+    // C-stick (gold)
+    ctx.strokeStyle = "#f2d45c"; ctx.fillStyle = "#f2d45c";
+    const cpx = ox + cx * r, cpy = oy - cy * r;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(cpx, cpy); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cpx, cpy, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  function renderTmrSlot() {
+    if (!activeTmr || !activeTmr.slots.length) return;
+    const slot = activeTmr.slots[Number($("tmr-slot-sel").value) || 0];
+    const idx = Math.max(0, Math.min(slot.frames.length - 1, Number($("tmr-frame-idx").value) || 0));
+    $("tmr-frame-idx").max = String(Math.max(0, slot.frames.length - 1));
+    const f = slot.frames[idx];
+    if (f) {
+      drawStick(f[1], f[2], f[3], f[4]);
+      renderKv($("tmr-frame-detail"), [
+        ["Frame", `${slot.start + idx} (idx ${idx}/${slot.frameCount - 1})`],
+        ["Buttons", `${fmtBtns(f[0])} (0x${f[0].toString(16).toUpperCase().padStart(4, "0")})`],
+        ["Main Stick", `(${f[1].toFixed(3)}, ${f[2].toFixed(3)})`],
+        ["C-Stick", `(${f[3].toFixed(3)}, ${f[4].toFixed(3)})`],
+        ["L / R Analog", `L=${f[5].toFixed(2)} R=${f[6].toFixed(2)} press=${f[7]}`],
+      ]);
+    }
+    const lim = Math.min(slot.frames.length, 400);
+    const rows = [];
+    for (let i = 0; i < lim; i++) {
+      const fr = slot.frames[i];
+      rows.push(`<tr data-f="${i}" style="cursor:pointer${i === idx ? ";background:#1b2c46" : ""}"><td>${slot.start + i}</td><td>${esc(fmtBtns(fr[0]))}</td><td>${fr[1].toFixed(2)}, ${fr[2].toFixed(2)}</td><td>${fr[3].toFixed(2)}, ${fr[4].toFixed(2)}</td><td>${fr[5].toFixed(2)} / ${fr[6].toFixed(2)}</td></tr>`);
+    }
+    $("tmr-table-wrap").innerHTML = `<table><thead><tr><th>Frame</th><th>Buttons</th><th>Stick (X,Y)</th><th>C-Stick</th><th>L / R</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+    $("tmr-table-wrap").querySelectorAll("tr[data-f]").forEach((tr) => {
+      tr.addEventListener("click", () => { $("tmr-frame-idx").value = tr.dataset.f; renderTmrSlot(); });
+    });
+  }
+  $("tmr-slot-sel").addEventListener("change", () => { $("tmr-frame-idx").value = "0"; renderTmrSlot(); });
+  $("tmr-frame-idx").addEventListener("input", renderTmrSlot);
+  wireDrop($("tmr-drop"), $("tmr-file"), (bytes, fname) => {
+    try {
+      const rec = C.parseTmr(bytes);
+      activeTmr = rec;
+      setStatus($("tmr-status"), `Loaded ${fname}: .tmr v${rec.header.format} | ${rec.slotCount} slot(s) | ${rec.header.size} B | FNV-1a OK`, true);
+      renderKv($("tmr-meta"), [
+        ["Name", rec.info.name || "(unnamed)"],
+        ["HMN Fighter", C.characterName(rec.info.hmnKind)],
+        ["CPU Fighter", C.characterName(rec.info.cpuKind)],
+        ["Stage", C.stageName(rec.info.stage)],
+        ["Total Frames", rec.info.frames],
+        ["Format / Areas", `v${rec.header.format} / ${rec.areaCount} areas`],
+      ]);
+      const sel = $("tmr-slot-sel");
+      sel.innerHTML = "";
+      rec.slots.forEach((s, i) => {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = `${s.sideName.toUpperCase()} Slot ${s.slot} (${s.frameCount}f, ${s.rle ? "RLE " + s.runCount + " runs" : "raw"})`;
+        sel.appendChild(opt);
+      });
+      $("tmr-frame-idx").value = "0";
+      renderTmrSlot();
+    } catch (e) {
+      activeTmr = null;
+      setStatus($("tmr-status"), "Error parsing " + fname + ": " + e.message, false);
+    }
+  });
+
+  // ---- Savestate (.tms) Inspector ----
+  wireDrop($("tms-drop"), $("tms-file"), (bytes, fname) => {
+    const res = C.parseTms(bytes);
+    setStatus($("tms-status"), `${fname}: ${res.valid ? "VALID TMSV v1" : "INVALID (" + res.errors.length + " error(s))"}`, res.valid);
+    if (res.header) {
+      const h = res.header;
+      renderKv($("tms-meta"), [
+        ["Stage", `${h.stageName} (0x${h.stageId.toString(16).toUpperCase()})`],
+        ["Frame", h.frameNumber],
+        ["Encoding", h.slotEncodingName],
+        ["Raw / Stored", `${h.rawBytes.toLocaleString()} B / ${h.storedBytes.toLocaleString()} B (${(h.compressionRatio * 100).toFixed(1)}%)`],
+        ["Segments / Chunks", `${h.segmentCount} segs / ${h.chunkCount} chunks`],
+        ["Header CRC-32", `${h.headerCrc} (${h.headerCrcOk ? "OK" : "FAIL"})`],
+        ["Payload CRC-32", `${h.payloadCrc} (${h.payloadCrcOk ? "OK" : "FAIL"})`],
+        ["Flags", h.flagNames.join(", ") || "None"],
+        ["Layout Hash", h.layoutHash],
+        ["Codeset Sig", h.codesetSig],
+      ]);
+      $("tms-fighters").innerHTML = h.fighters.map(f =>
+        `<span class="pill">P${f.port}: ${esc(f.name)} (c${f.costume})</span>`
+      ).join("");
+    } else {
+      $("tms-meta").innerHTML = "";
+      $("tms-fighters").innerHTML = "";
+    }
+    const diag = [];
+    if (res.errors.length) diag.push("ERRORS:\n- " + res.errors.join("\n- "));
+    if (res.warnings.length) diag.push("WARNINGS:\n- " + res.warnings.join("\n- "));
+    if (!diag.length) diag.push("All TMSV v1 header, bounds, and CRC-32 checks passed.");
+    $("tms-diag").textContent = diag.join("\n\n");
+  });
+
+  // ---- [ATKDIFF] Formatter ----
+  function runAtk() {
+    try {
+      const entries = C.parseAtkdiffText($("atk-in").value);
+      $("atk-md").textContent = C.formatAtkdiffMarkdown(entries);
+      $("atk-bc").textContent = C.formatAtkdiffBrawlCrate(entries);
+      setStatus($("atk-status"), `Parsed ${entries.length} [ATKDIFF] hitbox entry(ies).`, true);
+    } catch (e) {
+      setStatus($("atk-status"), "Error: " + e.message, false);
+    }
+  }
+  $("btn-atk-parse").addEventListener("click", runAtk);
+  runAtk();
+})();
+</script>
+</body>
+</html>
