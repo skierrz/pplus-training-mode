@@ -274,12 +274,13 @@ def sc_shortcuts(r, c):
     r.resume()
     e.advance(30)
 
-    # Start mode: the menu opens over the running match.
+    # Start mode: the menu opens over the running match (Master-Detail opens inside Lab pane).
     pos = lab.log_pos()
     e.press(0, ["START"], frames=3, after=10)
     lab.wait_log("the lab menu to open with Start", r"lab: menu opened by port 1 \(Start\)", pos)
-    # Move to a Draft C rail utility row (Reset Settings) so holding DRIGHT
-    # does not enter the Lab pane and let DLEFT toggle Frame Advance on.
+    # Back out to left rail and move to a utility row (Reset Settings) so holding DRIGHT
+    # does not enter a category pane and let DLEFT toggle Frame Advance on.
+    lab.tap(["B"])
     lab.down(LT.MAIN_RESET)
     pos = lab.log_pos()
     # D-pad left and right are the savestate bindings in a running match

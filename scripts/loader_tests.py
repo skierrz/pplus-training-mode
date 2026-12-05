@@ -822,13 +822,14 @@ def boot_offline_vs_readonly(backend):
         if emu.u8(settings_addr + 21) != 0:
             return f"general.offlineVersus was not 0 by default ({emu.u8(settings_addr + 21)})"
 
-        # Open Lab Menu via Start (lands on left rail at Lab), navigate to
+        # Open Lab Menu via Start (Master-Detail opens in Lab pane -> B focuses left rail), navigate to
         # Display (rail 4) > Overlays & Meters (visible row 6) > Offline VS Displays (row 4), and toggle ON.
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
                      lambda: "lab: menu opened by port 1 (Start)" in E.read_log(emu.log_path)[pos_menu:],
                      180, every=2)
+        emu.press(0, ["B"], frames=2, after=5)
         for _ in range(4):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
@@ -982,13 +983,14 @@ def boot_offline_vs_4p(backend):
             return "could not read settings block address from Training attach log"
         settings_addr = int(m_set.group(1), 16)
 
-        # Open Lab Menu via Start (lands on left rail at Lab), enable
+        # Open Lab Menu via Start (Master-Detail opens in Lab pane -> B focuses left rail), enable
         # Display (rail 4) > Overlays & Meters (visible row 6) > Offline VS Displays (row 4).
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
                      lambda: "lab: menu opened by port 1 (Start)" in E.read_log(emu.log_path)[pos_menu:],
                      180, every=2)
+        emu.press(0, ["B"], frames=2, after=5)
         for _ in range(4):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)

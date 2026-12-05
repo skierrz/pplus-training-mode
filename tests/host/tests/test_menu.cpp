@@ -1143,26 +1143,29 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     ui::MenuState st;
     ui::menuReset(menu, st);
 
-    // Default Draft C (Rail): fresh open lands on the left category rail, depth 0.
+    // Default Draft C (Rail) Master-Detail: fresh open lands directly inside Category 0's options pane.
     CHECK_EQ(static_cast<int>(main::kMenuStyleRail), static_cast<int>(main::settings().controls.menuStyle));
     CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(st));
-    CHECK(st.railFocus);
+    CHECK(!st.railFocus);
     CHECK_EQ(0, static_cast<int>(st.railCursor));
+    CHECK_EQ(0, static_cast<int>(st.committedCategory));
 
-    // B on rail returns false (closes menu); A enters category pane; B returns to rail.
+    // B from pane focuses left rail; B on rail at committedCategory returns false (closes menu)
+    // and restores pane focus; A or Right on a rail category enters category pane.
     ui::MenuInput inB = {0, 0, 0, 0, false, true, false, false};
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
     ui::MenuInput inNext = {0, 0, 0, 0, false, false, false, true};
     ui::MenuInput inPrev = {0, 0, 0, 0, false, false, true, false};
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(st.railFocus);
     CHECK(!ui::menuStep(menu, st, inB));
-    CHECK(ui::menuStep(menu, st, inA));
     CHECK(!st.railFocus);
     CHECK(ui::menuStep(menu, st, inB));
     CHECK(st.railFocus);
     CHECK_EQ(0, static_cast<int>(st.railCursor));
 
-    // Scroll Sidebar down to Stage & Cast (index 6); Right stays on Sidebar (A/B only), A enters category rows.
+    // Scroll Sidebar down to Stage & Cast (index 6); Right commits and enters category rows.
     ui::MenuInput inRightRail = {0, 0, 0, 1, false, false, false, false};
     for (int i = 0; i < 6; i++)
     {
@@ -1170,9 +1173,10 @@ TEST(lab_menu, rail_and_tabs_navigation_and_stage_cast_compaction)
     }
     CHECK_EQ(6, static_cast<int>(st.railCursor));
     CHECK_EQ(ui::pages::P_STAGE_CAST, ui::currentPage(st));
+    CHECK_EQ(0, static_cast<int>(st.committedCategory));
     CHECK(ui::menuStep(menu, st, inRightRail));
-    CHECK(st.railFocus);
-    CHECK(ui::menuStep(menu, st, inA));
+    CHECK(!st.railFocus);
+    CHECK_EQ(6, static_cast<int>(st.committedCategory));
     CHECK(!st.railFocus);
 
     // Smashville Peach vs Fox with Show Inactive Off: exactly 6 active rows!
@@ -3234,11 +3238,13 @@ TEST(lab_menu, commit5_ux_flow_slide_recording_preview_and_drill_rail)
     ui::MenuState st;
     ui::menuReset(menu, st);
 
-    // 1. Fresh open lands on left category rail; moving rail -> Lab keeps already-visible rows settled (no replay).
-    CHECK(st.railFocus);
+    // 1. Fresh open lands directly in Lab pane; B -> rail -> A back keeps already-visible rows settled (no replay).
+    CHECK(!st.railFocus);
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
     ui::MenuInput inB = {0, 0, 0, 0, false, true, false, false};
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
+    ui::menuStep(menu, st, inB); // Lab -> rail
+    CHECK(st.railFocus);
     ui::menuStep(menu, st, inA); // rail -> Lab (focus handoff without pane entrance replay)
     CHECK(!st.railFocus);
     host::canvas::clear();
@@ -3523,18 +3529,26 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
 
     const ui::MenuDef& menu = ui::labMenu();
     ui::MenuState st;
-    ui::menuReset(menu, st);
-    CHECK(st.railFocus);
-    CHECK_EQ(0, static_cast<int>(st.railCursor));
-
-    // 1. Right on Sidebar does NOT enter category pane (A/B only).
+    ui::MenuInput inB = {0, 0, 0, 0, false, true, false, false, false, false, false, false};
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false, false, false};
+    ui::menuReset(menu, st);
+    CHECK(!st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.railCursor));
+    CHECK(ui::menuStep(menu, st, inB)); // Back out to left Sidebar rail
+    CHECK(st.railFocus);
+
+    // 1. Right on a Sidebar category enters its pane; Right on a utility row does NOT activate or leave rail.
+    ui::MenuInput upTap = {1, 0, 0, 0, false, false, false, false, false, false, false, false};
     CHECK(ui::menuStep(menu, st, inRight));
+    CHECK(!st.railFocus);
+    CHECK(ui::menuStep(menu, st, inB));
     CHECK(st.railFocus);
 
     // 2. Discrete Up from row 0 wraps immediately to bottom-most Return to Mode Select (index 10: 7 cats + 4 utils - 1).
-    ui::MenuInput upTap = {1, 0, 0, 0, false, false, false, false, false, false, false, false};
     CHECK(ui::menuStep(menu, st, upTap));
+    CHECK_EQ(10, static_cast<int>(st.railCursor));
+    CHECK(ui::menuStep(menu, st, inRight)); // Right on utility row ignored
+    CHECK(st.railFocus);
     CHECK_EQ(10, static_cast<int>(st.railCursor));
 
     // 3. Discrete Down from bottom-most item wraps immediately back to row 0 (Lab).
@@ -3557,6 +3571,7 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
 
     // Wrap again while held, then release for 1 frame -> next tap steps immediately with zero delay.
     ui::menuReset(menu, st);
+    CHECK(ui::menuStep(menu, st, inB));
     CHECK(ui::menuStep(menu, st, upHold));
     CHECK_EQ(10, static_cast<int>(st.railCursor));
     ui::MenuInput neutral = {0, 0, 0, 0, false, false, false, false, false, false, false, false};
@@ -3571,6 +3586,7 @@ TEST(lab_menu, sidebar_wrap_detent_ab_only_and_hide_brawl_training)
     bttScope.hideBrawlTraining = true;
     ui::setMenuScope(&bttScope);
     ui::menuReset(menu, st);
+    CHECK(ui::menuStep(menu, st, inB));
     CHECK(ui::menuStep(menu, st, upTap));
     CHECK_EQ(9, static_cast<int>(st.railCursor));
     host::canvas::clear();
@@ -3679,12 +3695,12 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK((menu.pages[extra::kBttPagePrefs]->options[3].flags & ui::kFlagHideWhenDisabled) != 0);
     extra::bttMenuSyncState(3, 0); // Back to Infinite
 
-    // Tab 0 callbacks fire cleanly (Mode, Camera, On Time Up, Restart Run) + Fighter Swap directly reachable on Tab 0!
+    // Tab 0 starts focused inside options pane (Master-Detail); Mode, Camera, On Time Up, Restart Run fire cleanly!
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false, false, false, false, false};
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false, false, false};
-    CHECK(ui::menuStep(menu, st, inA)); // Enter Tab 0 pane
+    CHECK(!st.railFocus);
     CHECK(ui::menuStep(menu, st, inLeft)); // Mode Infinite -> Timed 60s (2)
     CHECK_EQ(2, static_cast<int>(s_bttCbMode));
     CHECK(ui::menuStep(menu, st, inDown)); // Camera
@@ -4187,6 +4203,115 @@ TEST(lab_menu, curated_menu_all_sixteen_modes_4_tabs_and_m4_scenario_scopes)
     extra::menuDescDetach();
     main::setExtraHooks(NULL);
     storage::detach();
+}
+
+TEST(lab_menu, master_detail_focus_preview_revert_commit_and_reopen)
+{
+    bootLab();
+    main::setExtraHooks(&kNoHooks);
+    const ui::MenuDef& menu = ui::labMenu();
+    ui::MenuState st;
+    ui::menuReset(menu, st);
+
+    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
+    ui::MenuInput inB = {0, 0, 0, 0, false, true, false, false, false, false, false, false};
+    ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
+    ui::MenuInput inUp = {1, 0, 0, 0, false, false, false, false, false, false, false, false};
+    ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false, false, false, false, false};
+
+    // 1. Fresh open starts directly inside Category 0's options pane (not stranded on left rail).
+    CHECK(!st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.category));
+    CHECK_EQ(0, static_cast<int>(st.committedCategory));
+    CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(st));
+
+    // Move down inside Lab pane to row 3, then press B to back out to left rail (cursor preserved!).
+    for (int i = 0; i < 3; i++) CHECK(ui::menuStep(menu, st, inDown));
+    u8 savedLabRow = st.cursor[ui::pages::P_GENERAL];
+    CHECK(savedLabRow > 0);
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.railCursor));
+    CHECK_EQ(static_cast<int>(savedLabRow), static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+
+    // 2. Rail Down live-previews Cat 1 (Scenarios) WITHOUT changing committedCategory or wiping Lab cursor.
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK(st.railFocus);
+    CHECK_EQ(1, static_cast<int>(st.railCursor));
+    CHECK_EQ(ui::pages::P_SCENARIOS, ui::currentPage(st));
+    CHECK_EQ(0, static_cast<int>(st.committedCategory));
+    CHECK_EQ(static_cast<int>(savedLabRow), static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+
+    // 3. Pressing B while hovering an uncommitted rail category reverts preview back to committed Cat 0 on rail!
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.railCursor));
+    CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(st));
+    CHECK_EQ(static_cast<int>(savedLabRow), static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+
+    // 4. Hover Cat 2 (CPU) and simulate closing with Start (menuEnsurePaneFocus) without confirming:
+    //    reopen MUST restore committed Cat 0 inside options pane with saved cursor (never stranded on rail/hover!).
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK_EQ(2, static_cast<int>(st.railCursor));
+    ui::menuEnsurePaneFocus(menu, st);
+    CHECK(!st.railFocus);
+    CHECK_EQ(0, static_cast<int>(st.category));
+    CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(st));
+    CHECK_EQ(static_cast<int>(savedLabRow), static_cast<int>(st.cursor[ui::pages::P_GENERAL]));
+
+    // 5. Commit Cat 2 (CPU) via B -> Down x2 -> Right, explore inside CPU, close & reopen -> stays inside CPU!
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK(ui::menuStep(menu, st, inDown));
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK(!st.railFocus);
+    CHECK_EQ(2, static_cast<int>(st.category));
+    CHECK_EQ(2, static_cast<int>(st.committedCategory));
+    CHECK_EQ(ui::pages::P_CPU, ui::currentPage(st));
+    CHECK(ui::menuStep(menu, st, inDown));
+    u8 savedCpuRow = st.cursor[ui::pages::P_CPU];
+    ui::menuEnsurePaneFocus(menu, st);
+    CHECK(!st.railFocus);
+    CHECK_EQ(2, static_cast<int>(st.category));
+    CHECK_EQ(static_cast<int>(savedCpuRow), static_cast<int>(st.cursor[ui::pages::P_CPU]));
+
+    // 6. Back out to rail, hover a utility row (Up wraps to bottom utility), Right ignored,
+    //    close without confirming -> reopen restores committed Cat 2 (CPU) pane, NEVER stranded on utility row!
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(ui::menuStep(menu, st, inUp));
+    CHECK(ui::menuStep(menu, st, inUp));
+    CHECK(ui::menuStep(menu, st, inUp)); // wraps to utility row
+    CHECK(st.railCursor >= menu.categoryCount);
+    CHECK(ui::menuStep(menu, st, inRight)); // Right on utility row is a no-op
+    CHECK(st.railFocus);
+    ui::menuEnsurePaneFocus(menu, st);
+    CHECK(!st.railFocus);
+    CHECK_EQ(2, static_cast<int>(st.category));
+    CHECK_EQ(ui::pages::P_CPU, ui::currentPage(st));
+    CHECK_EQ(static_cast<int>(savedCpuRow), static_cast<int>(st.cursor[ui::pages::P_CPU]));
+
+    // 7. B to rail at committedCategory then second B closes -> menuEnsurePaneFocus leaves pane focused for next open.
+    CHECK(ui::menuStep(menu, st, inB));
+    CHECK(st.railFocus);
+    CHECK_EQ(2, static_cast<int>(st.railCursor));
+    CHECK(!ui::menuStep(menu, st, inB));
+    CHECK(!st.railFocus);
+    CHECK_EQ(2, static_cast<int>(st.category));
+    CHECK_EQ(ui::pages::P_CPU, ui::currentPage(st));
+
+    // 8. Subpage depth preserved across Start close/reopen when inside Content pane.
+    ui::menuReset(menu, st);
+    for (int i = 0; i < 8; i++) CHECK(ui::menuStep(menu, st, inDown)); // Lab > Controls
+    CHECK(ui::menuStep(menu, st, inA));
+    CHECK_EQ(1, static_cast<int>(st.depth));
+    CHECK_EQ(ui::pages::P_CONTROLS, ui::currentPage(st));
+    ui::menuEnsurePaneFocus(menu, st);
+    CHECK(!st.railFocus);
+    CHECK_EQ(1, static_cast<int>(st.depth));
+    CHECK_EQ(ui::pages::P_CONTROLS, ui::currentPage(st));
+
+    main::setExtraHooks(NULL);
 }
 
 TEST(extra_hooks, set_extra_hooks_enforces_abi_handshake)
