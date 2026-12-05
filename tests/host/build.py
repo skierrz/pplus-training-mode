@@ -90,6 +90,7 @@ MOD_SOURCES = [
     "main/ui/ledgedash_hud.cpp",
     "main/ui/match_hud.cpp",
     "main/ui/menu.cpp",
+    "main/ui/menu_draw.cpp",
     "main/ui/pages/*.cpp",  # every page of the lab menu
     "main/ui/settings_modal.cpp",
     "main/ui/style.cpp",

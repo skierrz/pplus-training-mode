@@ -105,6 +105,7 @@ NOT_DRAWN_FILES = [
 # Sources compiled directly into host_tests.exe (or tables walked directly by it).
 WALKED_FILES = {
     "main/ui/menu.cpp",
+    "main/ui/menu_draw.cpp",
     "main/ui/lab_menu.cpp",
     "main/ui/info_display.cpp",
     "main/ui/ledgedash_hud.cpp",
