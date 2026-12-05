@@ -1332,17 +1332,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void fillGradH(float x, float y, float w, float h, gfx::Rgba leftCol, gfx::Rgba rightCol)
-        {
-            gfx::prepare();
-            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-            gfx::vertex(x, y, leftCol);
-            gfx::vertex(x + w, y, rightCol);
-            gfx::vertex(x + w, y + h, rightCol);
-            gfx::vertex(x, y + h, leftCol);
-            GXEnd();
-        }
-
         gfx::Rgba brAlpha(gfx::Rgba c, float a)
         {
             return ui::style::scaleAlpha(c, a);
@@ -1360,8 +1349,8 @@ namespace extra {
             return w;
         }
 
-        // Full-width Stadium Scoreboard Ribbon: frameless arcade broadcast banner with
-        // Solo-Gold top rail, P+ Teal bottom rail, giant DisplayFont score, and 3-column stats.
+        // Full-width Stadium Scoreboard Ribbon: frameless smoked broadcast band with
+        // subtle 1px steel hairlines, DisplayFont score, and 3-column stats.
         void drawBttResultsOverlay(const RushNet& net, float alpha)
         {
             using namespace ui::style;
@@ -1372,8 +1361,9 @@ namespace extra {
 
             gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, brAlpha(0x0509109Cu, alpha));
             gfx::fillGradV(0.0f, ribY, 640.0f, ribH, brAlpha(0x0A121EE8u, alpha), brAlpha(0x060A12F0u, alpha));
-            gfx::fillRect(0.0f, ribY, 640.0f, 2.5f, brAlpha(0xFFCA3AFFu, alpha));
-            gfx::fillRect(0.0f, ribY + ribH - 2.5f, 640.0f, 2.5f, brAlpha(0x1AD2B4FFu, alpha));
+            gfx::Rgba edgeCol = brAlpha(0xDCE8F448u, alpha);
+            gfx::fillRect(0.0f, ribY, 640.0f, 1.0f, edgeCol);
+            gfx::fillRect(0.0f, ribY + ribH - 1.0f, 640.0f, 1.0f, edgeCol);
             gfx::Rgba ruleCol = brAlpha(0xDCE8F434u, alpha);
             gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 1.0f, ruleCol);
             gfx::fillRect(colLeft + colW, statTop + 2.0f, xs, 30.0f, ruleCol);
@@ -1438,33 +1428,21 @@ namespace extra {
             return;
         }
 
-        // Split Broadcast Corners / Open Top-Center Sky:
+        // Frameless Split Broadcast Corners / Open Top-Center Sky:
         // Keeps the entire upper-center target airspace (x = 200..440) 100% open while
-        // anchoring feathered arcade corner wings inside the 5% CRT safe margin.
+        // floating DisplayFont arcade readouts directly on the sky inside the 5% CRT safe margin
+        // (zero scrim banners, zero vertical side-tabs).
         const bool wide = gfx::widescreen();
         const float xs = ui::layout::xsOf(wide);
         const float topY = 26.0f;
-        const float wingH = 44.0f;
-        const float leftEdge = 34.0f;
-        const float rightEdge = 606.0f;
-        const float barW = 3.0f * xs;
-        const float leftScrimW = 186.0f * xs;
-        const float rightScrimW = 148.0f * xs;
-        const float lx = leftEdge + barW + 6.0f * xs;
-        const float rx = rightEdge - barW - 6.0f * xs;
+        const float lx = 36.0f;
+        const float rx = 604.0f;
 
         const bool timed = (st.mode != kRushFree);
         unsigned secs = timed ? ((static_cast<unsigned>(st.timerFrames) + 59u) / 60u) : 0u;
         const bool urgent = timed && (st.finished || secs <= 5u);
 
-        // Pass 1: feathered corner scrim wings + vertical accent bars + crisp chain decay track.
-        fillGradH(leftEdge, topY, leftScrimW, wingH, 0x070C14DCu, 0x070C1400u);
-        gfx::fillRect(leftEdge, topY, barW, wingH, st.newBest != 0u ? 0xFFE052FFu : 0xFFCA3AFFu);
-
-        fillGradH(rightEdge - rightScrimW, topY, rightScrimW, wingH, 0x070C1400u, 0x070C14DCu);
-        gfx::fillRect(rightEdge - barW, topY, barW, wingH, urgent ? 0xFF4D5EFFu : 0x1AD2B4FFu);
-
-        // Crisp 3.5px chain decay bar directly beneath the hero score.
+        // Pass 1: crisp 3.5px obsidian-framed chain decay bar directly beneath the hero score.
         const float chainW = 132.0f * xs;
         const float chainY = topY + 25.0f;
         gfx::fillRect(lx - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.5f, 0x04070CD8u);
