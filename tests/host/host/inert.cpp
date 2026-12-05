@@ -235,13 +235,6 @@ namespace select {
     void refreshPill()
     {
     }
-    bool customPill(const char*& outLabel, bool& outHasVal, u32& outVal)
-    {
-        outLabel = "";
-        outHasVal = false;
-        outVal = 0;
-        return false;
-    }
     bool needsRebuild(int)
     {
         return false;

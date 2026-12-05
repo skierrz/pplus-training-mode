@@ -300,12 +300,16 @@ namespace select {
         blr
     }
 
-    // ---- native Training CSS silver pill (MenSelchrRec_TopN) ------------
+    // ---- native Training CSS silver pill (MenSelchrHiscore0000_TopN) ----
     //
     // In sora_menu_sel_char (RSBE01 rev 2, P+ 3.2.1):
-    //  - task + 0x3FC: MuObject* silver pill capsule (baked "Max Combos" label texture)
-    //  - task + 0x5C4: MuMsg* pill text object (slot 5 = Training numeric value)
+    //  - task + 0x3FC: MuObject* silver capsule (pPlane10 = capsule,
+    //    HiscoreE3 / mat 4 = baked "Max Combos" texture, bone "textN3")
+    //  - task + 0x5C4: MuMsg* pill text object (slot 5 = Training numeric
+    //    value; slot 1 = free in Training mode 10, attached once per pillObj
+    //    for custom labels "Personal Best" / "Best Streak")
     //  - 0x800B6E08: MuObject::setObjScale(MuObject*, const Vec3f*)
+    //  - 0x800B8DEC: MuMsg::attachMuObject(msg, slot, obj, bone, x0, -y0, x1, -y1, sz)
     //  - 0x800B9230: MuMsg::printf(msg, slot, fmt, ...)
     //  - 0x8068DC04: hover update call to 0x806927A0(task, slot=5, score, fmt)
     //  - 0x8068DC14: empty/Random hover call to 0x80692C48(task, slot=5)
@@ -313,8 +317,11 @@ namespace select {
         kTaskPillObj = 0x3FC,
         kTaskPillMsg = 0x5C4,
         kObjScnMdl = 0x10,
+        kMuMsgNumMsgs = 0x10,
         kAreaHoverIcon = 0x1B8,
-        kPillValueSlot = 5
+        kPillLabelSlot = 1,
+        kPillValueSlot = 5,
+        kPillBakedLabelMat = 4
     };
 
     struct PillVec3 {
@@ -322,36 +329,79 @@ namespace select {
     };
 
     typedef void (*SetObjScaleFn)(void* muObj, const PillVec3* scl);
+    typedef void (*MuMsgAttachMuObjFn)(void* muMsg, u32 slot, void* muObj, const char* boneName, float xMin,
+                                       float negYTop, float xMax, float negYBot, float fontSize);
     typedef void (*MuMsgPrintfFn)(void* muMsg, u32 slot, const char* fmt, ...);
+    typedef void (*MuMsgSetColorFn)(void* muMsg, u32 slot, u8 r, u8 g, u8 b, u8 a);
+    typedef void (*MuMsgSetU32Fn)(void* muMsg, u32 slot, u32 val);
+    typedef void (*MuMsgSetSlotFn)(void* muMsg, u32 slot);
     typedef void (*PillScoreFn)(u8* task, u32 slot, u32 val, u32 fmt);
     typedef void (*PillClearFn)(u8* task, u32 slot);
 
     static const u32 kSetObjScale = addrs::dol::kSetObjScale;
+    static const u32 kMuMsgAttachMuObject = addrs::dol::kMuMsgAttachMuObject;
     static const u32 kMuMsgPrintf = addrs::dol::kMuMsgPrintf;
+    static const u32 kMuMsgSetFontColor = addrs::dol::kMuMsgSetFontColor;
+    static const u32 kMuMsgSetAlignMode = addrs::dol::kMuMsgSetAlignMode;
+    static const u32 kMuMsgSetFontWidthModeProp = addrs::dol::kMuMsgSetFontWidthModeProp;
+    static const u32 kMuMsgSetFontType = addrs::dol::kMuMsgSetFontType;
     static const u32 kPillScoreOrig = addrs::rel::kDispHighScore;
     static const u32 kPillClearOrig = addrs::rel::kClearHighScore;
 
     static Patch s_pillScore = {"pill score", 0x8068DC04, 0x48004B9D, 0x7FE4FB78, 0x8068DC00, false, 0};
     static Patch s_pillClear = {"pill clear", 0x8068DC14, 0x48005035, 0x7FE4FB78, 0x8068DC10, false, 0};
 
-    static s8 s_pillVis = -1; // -1 unknown, 0 native hidden, 1 native visible
+    static s8 s_pillVis = -1; // -1 unknown, 0 hidden, 1 visible
     static u8 s_pillDrill = 0xFF;
     static u8 s_pillScen = 0xFF;
     static int s_pillIcon = -2;
     static u32 s_pillVal = 0xFFFFFFFFu;
     static bool s_pillDirty = true;
-    static bool s_customPillActive = false;
-    static const char* s_customPillLabel = "";
-    static bool s_customPillHasVal = false;
-    static u32 s_customPillVal = 0;
+    static bool s_pillCustomLabel = false;
+    static void* s_pillLabelObj = NULL;
+    static void* s_pillMatObj = NULL;
+    static u32 s_pillSavedMatCol = 0;
 
     static u32 codeAt(u32 at);
     static u8* areaAt(u8* task, int i);
+    static bool setPillBakedLabelHidden(void* pillObj, bool hide);
 
     static bool pillCallsFound()
     {
         return codeAt(kSetObjScale) == 0x9421FFF0u && codeAt(kSetObjScale + 4) == 0x7C0802A6u
             && codeAt(kMuMsgPrintf) == 0x9421FF80u && codeAt(kMuMsgPrintf + 4) == 0x7C0802A6u;
+    }
+
+    static bool pillLabelCallsFound()
+    {
+        return codeAt(kMuMsgAttachMuObject) == 0x9421FFA0u && codeAt(kMuMsgAttachMuObject + 4) == 0x7C0802A6u
+            && codeAt(kMuMsgSetFontColor) == 0x1C040048u && codeAt(kMuMsgSetFontColor + 4) == 0x8063000Cu
+            && codeAt(kMuMsgSetAlignMode) == 0x1C840048u && codeAt(kMuMsgSetAlignMode + 4) == 0x8063000Cu
+            && codeAt(kMuMsgSetFontWidthModeProp) == 0x1C840048u
+            && codeAt(kMuMsgSetFontWidthModeProp + 4) == 0x8063000Cu
+            && codeAt(kMuMsgSetFontType) == 0x1C840048u && codeAt(kMuMsgSetFontType + 4) == 0x8063000Cu;
+    }
+
+    static bool ensurePillLabelSlot(void* pillMsg, void* pillObj)
+    {
+        if (s_pillLabelObj == pillObj)
+        {
+            return true;
+        }
+        if (!pillLabelCallsFound() || game::wordAt(pillMsg, kMuMsgNumMsgs) <= kPillValueSlot)
+        {
+            return false;
+        }
+        // Attach free MuMsg slot 1 once per pillObj onto bone "textN3" over the
+        // baked HiscoreE3 label region (X [-11.40, -3.42], Y [-0.74, +0.64]).
+        reinterpret_cast<MuMsgAttachMuObjFn>(kMuMsgAttachMuObject)(
+            pillMsg, kPillLabelSlot, pillObj, "textN3", -11.2f, -0.84f, -1.8f, 0.60f, 1.0f / 24.0f);
+        reinterpret_cast<MuMsgSetColorFn>(kMuMsgSetFontColor)(pillMsg, kPillLabelSlot, 0x6A, 0x6A, 0x6A, 0xFF);
+        reinterpret_cast<MuMsgSetU32Fn>(kMuMsgSetAlignMode)(pillMsg, kPillLabelSlot, 1u); // Align_Left
+        reinterpret_cast<MuMsgSetSlotFn>(kMuMsgSetFontWidthModeProp)(pillMsg, kPillLabelSlot);
+        reinterpret_cast<MuMsgSetU32Fn>(kMuMsgSetFontType)(pillMsg, kPillLabelSlot, 0u);
+        s_pillLabelObj = pillObj;
+        return true;
     }
 
     static void setPillNativeVisible(void* pillObj, bool show)
@@ -370,14 +420,12 @@ namespace select {
     {
         if (!isRam(task) || !pillCallsFound())
         {
-            s_customPillActive = false;
             return;
         }
         void* pillObj = reinterpret_cast<void*>(game::wordAt(task, kTaskPillObj));
         void* pillMsg = reinterpret_cast<void*>(game::wordAt(task, kTaskPillMsg));
         if (!isRam(pillObj) || !isRam(pillMsg))
         {
-            s_customPillActive = false;
             return;
         }
         const drills::Session& sess = session();
@@ -387,43 +435,92 @@ namespace select {
         int gmKind = drills::cssIconToGmKind(icon);
         u16 rawVal = (mode.visible && gmKind >= 0) ? drills::getPerCharBest(&sess, mode.slot, gmKind) : 0u;
         u32 val = (mode.visible && gmKind >= 0) ? drills::unpackBestDisplayValue(mode.slot, rawVal) : 0u;
-        bool wantNative = mode.visible && mode.slot == drills::kBestSlotMaxCombo;
         bool wantCustom = mode.visible && mode.slot != drills::kBestSlotMaxCombo;
+        s8 wantVis = mode.visible ? 1 : 0;
         if (!force && !s_pillDirty && s_pillDrill == sess.drill && s_pillScen == sess.pendingScenario
-            && s_pillIcon == icon && s_pillVal == val && s_pillVis == (wantNative ? 1 : 0))
+            && s_pillIcon == icon && s_pillVal == val && s_pillVis == wantVis
+            && s_pillCustomLabel == wantCustom)
         {
+            if (s_pillCustomLabel)
+            {
+                setPillBakedLabelHidden(pillObj, true);
+            }
             return;
         }
         MuMsgPrintfFn mprintf = reinterpret_cast<MuMsgPrintfFn>(kMuMsgPrintf);
-        if (wantNative)
+        if (mode.visible)
         {
-            if (s_pillVis != 1)
+            bool showCapsule = true;
+            if (wantCustom)
             {
-                setPillNativeVisible(pillObj, true);
-                s_pillVis = 1;
+                if (setPillBakedLabelHidden(pillObj, true) && ensurePillLabelSlot(pillMsg, pillObj))
+                {
+                    mprintf(pillMsg, kPillLabelSlot, "%s", mode.label);
+                    s_pillCustomLabel = true;
+                }
+                else
+                {
+                    setPillBakedLabelHidden(pillObj, false);
+                    if (s_pillLabelObj == pillObj)
+                    {
+                        mprintf(pillMsg, kPillLabelSlot, "");
+                    }
+                    s_pillCustomLabel = false;
+                    showCapsule = false;
+                }
             }
-            if (gmKind >= 0)
+            else
             {
-                mprintf(pillMsg, kPillValueSlot, "%u", static_cast<unsigned>(val));
+                setPillBakedLabelHidden(pillObj, false);
+                if (s_pillLabelObj == pillObj)
+                {
+                    mprintf(pillMsg, kPillLabelSlot, "");
+                }
+                s_pillCustomLabel = false;
+            }
+            if (showCapsule)
+            {
+                if (s_pillVis != 1)
+                {
+                    setPillNativeVisible(pillObj, true);
+                    s_pillVis = 1;
+                }
+                if (gmKind >= 0)
+                {
+                    mprintf(pillMsg, kPillValueSlot, "%u", static_cast<unsigned>(val));
+                }
+                else
+                {
+                    mprintf(pillMsg, kPillValueSlot, "");
+                }
             }
             else
             {
                 mprintf(pillMsg, kPillValueSlot, "");
+                if (s_pillVis != 0)
+                {
+                    setPillNativeVisible(pillObj, false);
+                    s_pillVis = 0;
+                }
             }
-            s_customPillActive = false;
         }
         else
         {
             mprintf(pillMsg, kPillValueSlot, "");
+            if (s_pillLabelObj == pillObj)
+            {
+                mprintf(pillMsg, kPillLabelSlot, "");
+            }
+            if (s_pillCustomLabel)
+            {
+                setPillBakedLabelHidden(pillObj, false);
+                s_pillCustomLabel = false;
+            }
             if (s_pillVis != 0)
             {
                 setPillNativeVisible(pillObj, false);
                 s_pillVis = 0;
             }
-            s_customPillActive = wantCustom;
-            s_customPillLabel = wantCustom ? mode.label : "";
-            s_customPillHasVal = wantCustom && gmKind >= 0;
-            s_customPillVal = val;
         }
         s_pillDrill = sess.drill;
         s_pillScen = sess.pendingScenario;
@@ -715,9 +812,12 @@ namespace select {
         s_pillDrill = 0xFF;
         s_pillScen = 0xFF;
         s_pillIcon = -2;
-        s_pillVal = 0xFFFF;
+        s_pillVal = 0xFFFFFFFFu;
         s_pillDirty = true;
-        s_customPillActive = false;
+        s_pillCustomLabel = false;
+        s_pillLabelObj = NULL;
+        s_pillMatObj = NULL;
+        s_pillSavedMatCol = 0;
         if (!pillCallsFound())
         {
             return;
@@ -848,6 +948,7 @@ namespace select {
         kCoinArea = 0x14, // BrawlHeaders mu_selchar_coin.h
         kObjectModel = 0xC,
         kModelDirty = 0x140,
+        kChanMaterial = 0x4,
         kChanAmbient = 0x8, // channel 0: flag, material, ambient, control, alpha control
         kChanControl = 0xC,
         kLightingOn = 0x2,
@@ -938,6 +1039,42 @@ namespace select {
         setDark(slot, dark);
     }
 
+    // Hides or restores the baked "Max Combos" label polygon (HiscoreE3,
+    // material index 4) on Brawl's native silver pill capsule while leaving
+    // the capsule mesh (pPlane10, material 1) intact under the CSS hand/coin.
+    static bool setPillBakedLabelHidden(void* pillObj, bool hide)
+    {
+        if (!isRam(pillObj) || !tintCallsFound())
+        {
+            return false;
+        }
+        void* model = reinterpret_cast<void*>(game::wordAt(pillObj, kObjScnMdl));
+        if (!isRam(model))
+        {
+            return false;
+        }
+        MatAccess access;
+        reinterpret_cast<MatAccessCtor>(kMatAccessCtor)(&access, model, kPillBakedLabelMat);
+        u8* chan = reinterpret_cast<ChanGetter>(kChanGetter)(&access, false);
+        if (!isRam(chan))
+        {
+            return false;
+        }
+        u32* matCol = reinterpret_cast<u32*>(chan + kChanMaterial);
+        if (s_pillMatObj != pillObj)
+        {
+            s_pillSavedMatCol = *matCol;
+            s_pillMatObj = pillObj;
+        }
+        *matCol = hide ? (s_pillSavedMatCol & 0xFFFFFF00u) : s_pillSavedMatCol;
+        u32* dirty = reinterpret_cast<u32*>(game::wordAt(model, kModelDirty));
+        if (isRam(dirty))
+        {
+            dirty[kPillBakedLabelMat] &= ~kDirtyChan;
+        }
+        return true;
+    }
+
     static bool allowed(int area, int icon)
     {
         if (area < 0 || area > 1 || icon < 0 || icon > 63)
@@ -956,18 +1093,6 @@ namespace select {
     void refreshPill()
     {
         s_pillDirty = true;
-    }
-
-    bool customPill(const char*& outLabel, bool& outHasVal, u32& outVal)
-    {
-        if (!s_customPillActive)
-        {
-            return false;
-        }
-        outLabel = s_customPillLabel;
-        outHasVal = s_customPillHasVal;
-        outVal = s_customPillVal;
-        return true;
     }
 
     void update()
@@ -1018,7 +1143,12 @@ namespace select {
         {
             undo(*kPatches[i]);
         }
-        s_customPillActive = false;
+        s_pillVis = -1;
+        s_pillCustomLabel = false;
+        s_pillLabelObj = NULL;
+        s_pillMatObj = NULL;
+        s_pillSavedMatCol = 0;
+        s_pillDirty = true;
         undoGrid();
         tmSelectLockMask = 0;
         allowAll();

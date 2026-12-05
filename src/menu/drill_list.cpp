@@ -1500,46 +1500,6 @@ namespace list {
         x += reopBw + smGap;
 
         boldText(x, ty, "Modes", kText, scale, scale);
-
-        const char* pillLabel = NULL;
-        bool pillHasVal = false;
-        u32 pillVal = 0;
-        if (select::customPill(pillLabel, pillHasVal, pillVal) && pillLabel != NULL && pillLabel[0] != '\0')
-        {
-            // Pixel-matched metallic silver capsule at Brawl's MenSelchrRec_TopN
-            // coordinates (x 256..392, y 410..426 in 4:3; centered via cx()).
-            static const float kInset[5] = {5.0f, 3.0f, 2.0f, 1.0f, 0.0f};
-            static const gfx::Rgba kSilverTop = 0xCDCDCDFF;
-            static const gfx::Rgba kSilverMid = 0xC6C6C6FF;
-            static const gfx::Rgba kSilverInk = 0x626262FF;
-            const float pL43 = 256.0f;
-            const float pR43 = 392.0f;
-            const float pTop = 410.0f;
-            for (int r = 0; r < 4; r++)
-            {
-                float xl = cx(pL43 + kInset[r]);
-                float xr = cx(pR43 - kInset[r]);
-                gfx::fillRect(xl, pTop + static_cast<float>(r), xr - xl, 1.0f, kSilverTop);
-                gfx::fillRect(xl, pTop + 15.0f - static_cast<float>(r), xr - xl, 1.0f, kSilverTop);
-            }
-            float midL = cx(pL43);
-            float midW = cx(pR43) - midL;
-            gfx::fillGradV(midL, pTop + 4.0f, midW, 4.0f, kSilverTop, kSilverMid);
-            gfx::fillGradV(midL, pTop + 8.0f, midW, 4.0f, kSilverMid, kSilverTop);
-
-            float pScale = scaleForCap(8.5f);
-            float pty = textYForCap(pTop + 3.75f, pScale);
-            drawFitText(cx(pL43 + 10.0f), pty, pillLabel, kSilverInk, pScale, w(84.0f));
-            if (pillHasVal)
-            {
-                char vbuf[12];
-                snprintf(vbuf, sizeof(vbuf), "%u", static_cast<unsigned>(pillVal));
-                float vw = gfx::textWidth(vbuf, pScale);
-                float valMaxW = w(34.0f);
-                float drawW = vw > valMaxW ? valMaxW : vw;
-                drawFitText(cx(pR43 - 10.0f) - drawW, pty, vbuf, kSilverInk, pScale, valMaxW);
-            }
-        }
     }
 #pragma dont_inline reset
 
