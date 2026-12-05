@@ -84,7 +84,7 @@ namespace lab {
     // Technique OSD messages for the fighter they describe (human or CPU).
     void detail::onTechnique(const game::Technique& t)
     {
-        if (t.kind == game::kTechCombo && t.player == 0 && t.a > 0 && game::trainingGameMode())
+        if (t.kind == game::kTechCombo && game::humanPlayer(t.player) && t.a > 0 && game::trainingGameMode())
         {
             int hits = static_cast<int>(t.a);
             main::extraRecordMaxComboBest(static_cast<u16>(hits > 65535 ? 65535 : hits));

@@ -32,6 +32,7 @@ namespace addrs {
         static const u32 kCentreLoadModels = 0x800DD960u;       // IfCenter model table loader
         static const u32 kTimerSetup = 0x800DDB54u;             // IfCenter timer setup
         static const u32 kSetTime = 0x800DDCF8u;                // IfCenter setTime(centre, frames)
+        static const u32 kIfCenterSetState = 0x800DE508u;       // IfCenter setState(centre, state)
         static const u32 kSetKumite = 0x800DF4ACu;              // IfCenter setKumite(centre, count)
         static const u32 kIfHudSetDamage = 0x800E14A4u;         // IfPlayer HUD damage setter
         static const u32 kIfTrainingSetCameraType = 0x8010535Cu;// IfMinigameTraining::setCameraType

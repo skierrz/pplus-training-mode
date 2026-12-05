@@ -263,22 +263,31 @@ namespace extra {
 
     static u32 onDrillHook(u32 phase, gfPadStatus* pads)
     {
+        if (pads != NULL)
+        {
+            u32 rushBits = comboBreakRushHook(phase, pads);
+            return rushBits | drillHudHook(phase, pads);
+        }
         u32 bits = drillHudHook(phase, pads);
-        if (pads == NULL && scenarioPresetsWantsCpuPreempt())
+        if (scenarioPresetsWantsCpuPreempt())
         {
             bits |= 128u;
         }
-        if (pads == NULL && (main::settings().stageOptions.ledgeGrabBox != 0u || scenarioPresetsWants3dDraw()))
+        if (main::settings().stageOptions.ledgeGrabBox != 0u || scenarioPresetsWants3dDraw())
         {
             bits |= 8u;
         }
-        if (pads == NULL && comboBreakRushActive())
+        if (comboBreakRushActive())
         {
-            if (phase == 2u)
+            if (phase == 2u && !comboBreakRushModalOpen())
             {
                 ui::layout::setLabBand(ui::layout::comboBreakHudBox(gfx::widescreen()));
             }
             bits |= 1u | 8u;
+            if (comboBreakRushModalOpen())
+            {
+                bits |= 2u;
+            }
         }
         if (pads == NULL && phase == 2u && main::settings().general.actionLog != main::kActionLogOff)
         {

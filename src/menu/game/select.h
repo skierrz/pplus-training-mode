@@ -32,7 +32,7 @@ namespace select {
     // True when a non-Max-Combos scored mode is active and the native silver
     // pill is hidden so drill_list.cpp draws a pixel-matched silver pill with
     // the mode-specific label ("Best Streak" / "Personal Best") and live PB.
-    bool customPill(const char*& outLabel, bool& outHasVal, u16& outVal);
+    bool customPill(const char*& outLabel, bool& outHasVal, u32& outVal);
 
     // The select was built for another rule than `drill`'s.
     bool needsRebuild(int drill);

@@ -52,7 +52,8 @@ namespace drills {
         kBestSlotSlideOff = 22,
         kBestSlotGrabDefense = 23,
         kBestSlotMultiHitSdi = 24,
-        kBestSlotUsedCount = 25
+        kBestSlotBreakTargets30 = 25,
+        kBestSlotUsedCount = 26
     };
 
     enum {
@@ -111,6 +112,25 @@ namespace drills {
             return a != 0 ? a : b;
         }
         return a > b ? a : b;
+    }
+
+    // Break the Targets! scores are always multiples of 100 (100 * x1..x8).
+    // Storing units of 100 in u16 slots gives a 6,553,500 ceiling without
+    // changing the Session/PerCharBests binary layout.
+    inline bool isBreakTargetsBestSlot(int slot)
+    {
+        return slot == kBestSlotBreakTargets || slot == kBestSlotBreakTargets30;
+    }
+
+    inline u16 packBreakTargetsBest(u32 score)
+    {
+        u32 scaled = score / 100u;
+        return scaled > 65535u ? static_cast<u16>(65535u) : static_cast<u16>(scaled);
+    }
+
+    inline u32 unpackBestDisplayValue(int slot, u16 stored)
+    {
+        return isBreakTargetsBestSlot(slot) ? static_cast<u32>(stored) * 100u : static_cast<u32>(stored);
     }
 
     // The session in `block` if it holds one, else NULL.

@@ -806,12 +806,19 @@ namespace extra {
                 if (st.snapshotActive) copySnapshotTo(st, s);
                 applyPresetOverrides(cfg, s);
             }
-            if (extChanged)
+            if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
+                || (cfg.preset == kScenarioGrabEscape && cfg.grabAction != prev.grabAction))
             {
                 st.lastFailReason = kFailNone;
                 st.consecutiveSameFail = 0;
                 st.activeTipReason = kFailNone;
                 st.tipTimer = 0;
+                st.scenarioStreak = 0;
+                st.scenarioRepArmed = false;
+                st.scenarioRepCleared = false;
+                st.techStreak = 0;
+                st.grabEscapeFrames = 0;
+                st.shieldHitCount = 0;
             }
             if (layoutChanged) st.pendingReset = true;
             return layoutChanged || techOptsChanged || edgeMixupChanged;
