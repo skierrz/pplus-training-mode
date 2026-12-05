@@ -14,6 +14,7 @@
 #include "host/fakes.h"
 #include "host/test.h"
 #include "main/extra.h"
+#include "main/game/motion.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -307,7 +308,58 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
     CHECK(hasRunContaining("Shieldstun: 8/12"));
     CHECK(hasRunContaining("Coll: G:12 C:-1 L:-1 R:34"));
     CHECK(hasRunContaining("Hit: P2 shld 40f ago"));
-    CHECK(hasRunContaining("Sub: AttackAirNLongSubac 11/35"));
+    CHECK(hasRunContaining("Sub: AttackAirNLongSubac 12/34"));
+
+    // 1-indexed community frame count: NW4R m_animLength stores actual_frames + 1.
+    // A 7-frame loop (m_animLength == 8, raw frames 0..6) must show 1/7..7/7 (never /8),
+    // a non-looping clip holding at terminal raw frame 7 must clamp to 7/7, and a
+    // 1-frame clip (m_animLength == 1, raw frame 0) must show 1/1.
+    is.rows[0] = ui::kInfoSubaction;
+    is.rows[1] = ui::kInfoStateFrame;
+    is.rows[2] = ui::kInfoNone;
+    is.rows[3] = ui::kInfoNone;
+    is.rows[4] = ui::kInfoNone;
+    is.rows[5] = ui::kInfoNone;
+    p1.motionName = "SpecialNLoop";
+    p1.motionLength = 8;
+    p1.motion->m_frame = 0.0f;
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Sub: SpecialNLoop 1/7"));
+    CHECK(hasRunContaining("Frame: 1/7"));
+
+    p1.motion->m_frame = 6.0f;
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Sub: SpecialNLoop 7/7"));
+    CHECK(hasRunContaining("Frame: 7/7"));
+
+    // Non-looping terminal hold (raw frame == actual_frames == 7) clamps to 7/7.
+    p1.motion->m_frame = 7.0f;
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Sub: SpecialNLoop 7/7"));
+    CHECK(hasRunContaining("Frame: 7/7"));
+
+    // Single-frame animation (m_animLength == 1, raw frame 0) shows 1/1.
+    p1.motionLength = 1;
+    p1.motion->m_frame = 0.0f;
+    canvas::clear();
+    ui::drawInfo();
+    CHECK(hasRunContaining("Sub: SpecialNLoop 1/1"));
+    CHECK(hasRunContaining("Frame: 1/1"));
+
+    // Jumpsquat length conversion used by timing_meter.cpp (Fox 3f -> m_animLength 4, Bowser 8f -> 9).
+    game::MotionInfo js = {0, 0, 0.0f, 4, NULL};
+    CHECK_EQ(3, game::motionFrameCount(js));
+    js.length = 9;
+    CHECK_EQ(8, game::motionFrameCount(js));
+    js.length = 0;
+    CHECK_EQ(0, game::motionFrameCount(js));
+
+    // Restore standard row layout for solo standby test below.
+    is.rows[0] = ui::kInfoActionable;
+    is.rows[1] = ui::kInfoNone;
 
     // Solo standby hides CPU Info Display cleanly while keeping P1 Info Display live.
     struct StandbyHook {
