@@ -97,6 +97,9 @@ DEFAULT_CUM_LIMITS = {
 # Cross-module cumulative stack ceiling (bytes).
 DEFAULT_CROSS_LIMIT = 4096
 
+# Max per-iteration stack frame sum across any recursive cycle (bytes).
+DEFAULT_CYCLE_FRAME_LIMIT = 512
+
 # Known dispatch edges through function pointers in stub and main.
 # Each tuple: (src_mod, src_sym, dst_mod, dst_sym, label).
 KNOWN_DISPATCH_EDGES = (
@@ -1267,6 +1270,7 @@ def check_ceilings(
     func_limits=None,
     cum_limits=None,
     cross_limit=DEFAULT_CROSS_LIMIT,
+    cycle_frame_limit=DEFAULT_CYCLE_FRAME_LIMIT,
     fail_on_stwux=True,
     fail_on_cycle=False,
 ):
@@ -1301,6 +1305,14 @@ def check_ceilings(
             violations.append(
                 f"{mod}: {len(rep['cycles'])} recursion cycle(s) detected"
             )
+        if cycle_frame_limit > 0:
+            for cyc in rep["cycles"]:
+                iter_bytes = sum(c["local_frame"] for c in cyc[:-1])
+                if iter_bytes > cycle_frame_limit:
+                    c_str = " -> ".join(f"{c['display_name']}({c['local_frame']})" for c in cyc)
+                    violations.append(
+                        f"{mod}: recursion cycle frame cost {iter_bytes} B/iter > ceiling {cycle_frame_limit} B: {c_str}"
+                    )
 
     if cross_report is not None and cross_limit > 0:
         got_x = cross_report["max_cumulative"]["bytes"]
@@ -1313,6 +1325,14 @@ def check_ceilings(
             violations.append(
                 f"cross-module: {len(cross_report['cycles'])} recursion cycle(s) detected"
             )
+        if cycle_frame_limit > 0:
+            for cyc in cross_report["cycles"]:
+                iter_bytes = sum(c["local_frame"] for c in cyc[:-1])
+                if iter_bytes > cycle_frame_limit:
+                    c_str = " -> ".join(f"{c['display_name']}({c['local_frame']})" for c in cyc)
+                    violations.append(
+                        f"cross-module: recursion cycle frame cost {iter_bytes} B/iter > ceiling {cycle_frame_limit} B: {c_str}"
+                    )
 
     return len(violations) == 0, violations
 
@@ -1381,11 +1401,12 @@ def format_report(
         if rep["cycles"]:
             lines.append(f"  Cycles ({len(rep['cycles'])}):")
             for cyc in rep["cycles"]:
+                iter_bytes = sum(c["local_frame"] for c in cyc[:-1])
                 c_str = " -> ".join(
                     (c["symbol"] if raw_symbols else c["display_name"]) + f"({c['local_frame']})"
                     for c in cyc
                 )
-                lines.append(f"    * {c_str}")
+                lines.append(f"    * [{iter_bytes} B/iter] {c_str}")
         if rep["dynamic_stack"]:
             lines.append(f"  Dynamic stack (stwux r1) ({len(rep['dynamic_stack'])}):")
             for ds in rep["dynamic_stack"]:
@@ -1447,6 +1468,7 @@ def main(argv=None):
     ap.add_argument("--func-limit", action="append", default=[], help="Override per-function limit MOD=BYTES (repeatable)")
     ap.add_argument("--cum-limit", action="append", default=[], help="Override intra-module cumulative limit MOD=BYTES (repeatable)")
     ap.add_argument("--cross-limit", type=int, default=DEFAULT_CROSS_LIMIT, help=f"Cross-module cumulative ceiling in bytes (default: {DEFAULT_CROSS_LIMIT})")
+    ap.add_argument("--cycle-frame-limit", type=int, default=DEFAULT_CYCLE_FRAME_LIMIT, help=f"Max per-iteration frame sum across any recursive cycle in bytes (default: {DEFAULT_CYCLE_FRAME_LIMIT}, 0 disables)")
     ap.add_argument("--fail-on-cycle", action="store_true", help="Fail --check if any recursion cycle is detected")
     ap.add_argument("--allow-stwux", action="store_true", help="Do not fail --check on dynamic stwux r1 allocations")
     ap.add_argument("--no-cross", action="store_true", help="Skip cross-module call-chain analysis")
@@ -1496,6 +1518,7 @@ def main(argv=None):
             func_limits=func_limits,
             cum_limits=cum_limits,
             cross_limit=args.cross_limit,
+            cycle_frame_limit=args.cycle_frame_limit,
             fail_on_stwux=not args.allow_stwux,
             fail_on_cycle=args.fail_on_cycle,
         )

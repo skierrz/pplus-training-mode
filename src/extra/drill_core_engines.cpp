@@ -53,6 +53,7 @@ namespace extra {
             s16 osdLcLandings[game::kMaxFighters];
             game::Ledgedash ledgeHud;   // human player only (Ledgedash HUD)
             game::Ledgedash ledgeEvent; // last kTechGalint emitter (human or CPU)
+            StageGeometry geom;         // kept off coreDrillEnginesFrame() stack
         };
 
         static CoreDrillNet* s_net = NULL;
@@ -305,107 +306,13 @@ namespace extra {
 #endif
     }
 
-    void coreDrillEnginesFrame()
-    {
-        CoreDrillNet* net = s_net;
-        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
-        if (net == NULL || snap == NULL)
-        {
-            return;
-        }
-        const s32 f = snap->frame;
-        if (snap->rewound)
-        {
-            coreDrillEnginesSavestateReset();
-        }
-
-        readPPlusRuleFlags(net->autoLCancel, net->inputBuffer3f);
-#if TM_TEST_TELEMETRY
-        net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
-        net->debug.autoLCancelActive = net->autoLCancel ? 1 : 0;
-        net->debug.inputBuffer3fActive = net->inputBuffer3f ? 1 : 0;
+#ifdef __MWERKS__
+#pragma dont_inline on
 #endif
-
-        StageGeometry geom;
-        bool geomQueried = false;
-        bool haveGeom = false;
-
-        for (int i = 0; i < game::kMaxTracked; i++)
+        static void stepLedgeSlot(CoreDrillNet& net, int slotIdx, const game::Tracked* t, const ExtraSlotSnap& ss,
+                                  CoreDrillSlot& slot, s32 f, int evCount, bool neutralLatch)
         {
-            const ExtraSlotSnap& ss = snap->slots[i];
-            const game::Tracked* t = ss.rawTracked;
-            CoreDrillSlot& slot = net->slots[i];
-
-            if (t == NULL)
-            {
-                if (slot.active)
-                {
-                    resetSlotAll(slot);
-                }
-                game::setMissedLCancel(i, false);
-                syncDebugSlot(*net, i, NULL, slot);
-                continue;
-            }
-            if (!ss.valid)
-            {
-                if (slot.active)
-                {
-                    resetSlotTransient(slot);
-                }
-                game::setMissedLCancel(i, false);
-                syncDebugSlot(*net, i, t, slot);
-                continue;
-            }
-
-            // Fighter instance, entryId, or taskId changed (transform, fighter swap, etc.).
-            if (!slot.active || ss.identityChanged)
-            {
-                resetSlotTransient(slot);
-                slot.active = true;
-            }
-
-            if (!ss.hasBody)
-            {
-                slot.osdLcMissed = false;
-                game::setMissedLCancel(i, false);
-                syncDebugSlot(*net, i, t, slot);
-                continue;
-            }
-
             const game::Body& body = ss.body;
-            const bool neutralLatch = ss.work != NULL && ss.work->isFlag(kRaBitCliffNeutral);
-            const u32 trigMask = body.triggerButtons;
-            const bool digitalGuardEdge = ((body.buttons & game::kButtonGuard) != 0
-                                           && ((slot.hasPrevButtons && (slot.prevButtons & game::kButtonGuard) == 0)
-                                               || (trigMask & game::kButtonGuard) != 0));
-            const bool digitalAttackEdge = ((body.buttons & kButtonAttack) != 0
-                                            && ((slot.hasPrevButtons && (slot.prevButtons & kButtonAttack) == 0)
-                                                || (trigMask & kButtonAttack) != 0));
-            slot.prevButtons = body.buttons;
-            slot.hasPrevButtons = true;
-
-            // Lazy platform geometry query: only invoked on frames where a
-            // fighter actually enters Landing_Fall_Special (0x19) or Landing
-            // (0x16/0x17) so idle frames incur zero raycast overhead.
-            bool checkPlatform = (t->cur.status == game::kStatusLandingFallSpecial);
-            int evCount = t->eventCount < game::kMaxEvents ? static_cast<int>(t->eventCount) : game::kMaxEvents;
-            for (int k = 0; k < evCount && !checkPlatform; k++)
-            {
-                int es = t->events[k].status;
-                if (es == game::kStatusLandingFallSpecial || es == game::kStatusLanding
-                    || es == game::kStatusLandingLight)
-                {
-                    checkPlatform = true;
-                }
-            }
-            if (checkPlatform && !geomQueried)
-            {
-                geomQueried = true;
-                haveGeom = queryStageGeometry(geom, false, true);
-            }
-            bool onPlatform = checkPlatform ? isLandingOnPlatform(body.x, body.y, haveGeom, geom) : false;
-
-            // 1. Step Ledgedash Engine.
             LedgeFrameInput li;
             memset(&li, 0, sizeof(li));
             li.frame = f;
@@ -435,17 +342,17 @@ namespace extra {
             if (!t->partner)
             {
                 game::Technique tech;
-                if (ledgeCliffwaitToOsd(ledgeEv, t->playerNo, static_cast<s8>(i), tech))
+                if (ledgeCliffwaitToOsd(ledgeEv, t->playerNo, static_cast<s8>(slotIdx), tech))
                 {
                     game::emitTechnique(tech);
                 }
                 game::Ledgedash le;
-                if (ledgeCoreToOsd(slot.ledge.last, ledgeEv, t->playerNo, static_cast<s8>(i), le, tech))
+                if (ledgeCoreToOsd(slot.ledge.last, ledgeEv, t->playerNo, static_cast<s8>(slotIdx), le, tech))
                 {
-                    net->ledgeEvent = le;
+                    net.ledgeEvent = le;
                     if (!t->cpu)
                     {
-                        net->ledgeHud = le;
+                        net.ledgeHud = le;
                     }
                     char cells[game::kLedgeCells + 1];
                     int cn = le.count < game::kLedgeCells ? static_cast<int>(le.count) : static_cast<int>(game::kLedgeCells);
@@ -460,8 +367,12 @@ namespace extra {
                     game::emitTechnique(tech);
                 }
             }
+        }
 
-            // 2. Step Wavedash / Platform Waveland Engine.
+        static void stepWavedashSlot(int slotIdx, const game::Tracked* t, const ExtraSlotSnap& ss, CoreDrillSlot& slot,
+                                     s32 f, int evCount, bool onPlatform, bool digitalGuardEdge)
+        {
+            const game::Body& body = ss.body;
             WdFrameInput wi;
             memset(&wi, 0, sizeof(wi));
             wi.frame = f;
@@ -490,13 +401,18 @@ namespace extra {
             if (!t->partner)
             {
                 game::Technique tech;
-                if (wdCoreToOsd(wdLand, t->playerNo, static_cast<s8>(i), tech))
+                if (wdCoreToOsd(wdLand, t->playerNo, static_cast<s8>(slotIdx), tech))
                 {
                     game::emitTechnique(tech);
                 }
             }
+        }
 
-            // 3. Step L-Cancel Engine.
+        static void stepLCancelSlot(CoreDrillNet& net, int slotIdx, const game::Tracked* t, const ExtraSlotSnap& ss,
+                                    CoreDrillSlot& slot, s32 f, int evCount, bool digitalGuardEdge,
+                                    bool digitalAttackEdge)
+        {
+            const game::Body& body = ss.body;
             LcFrameInput ci;
             memset(&ci, 0, sizeof(ci));
             ci.frame = f;
@@ -511,8 +427,8 @@ namespace extra {
             ci.attackActive = t->cur.attackActive;
             ci.dealtHit = (t->lastDealt.frame == f && t->lastDealt.shield == 0) ? 1 : 0;
             ci.dealtShield = (t->lastDealt.frame == f && t->lastDealt.shield != 0) ? 1 : 0;
-            ci.autoLCancelActive = net->autoLCancel ? 1 : 0;
-            ci.inputBuffer3fActive = net->inputBuffer3f ? 1 : 0;
+            ci.autoLCancelActive = net.autoLCancel ? 1 : 0;
+            ci.inputBuffer3fActive = net.inputBuffer3f ? 1 : 0;
             ci.eventCount = static_cast<u8>(evCount < kLcCoreMaxEvents ? evCount : kLcCoreMaxEvents);
             for (int k = 0; k < ci.eventCount; k++)
             {
@@ -527,8 +443,8 @@ namespace extra {
             {
                 game::Technique tech;
                 bool missedNow = false;
-                if (lcCoreToOsd(slot.lc.last, lcNewLanding, t->playerNo, static_cast<s8>(i),
-                                net->osdLcHits[t->playerNo], net->osdLcLandings[t->playerNo], missedNow, tech))
+                if (lcCoreToOsd(slot.lc.last, lcNewLanding, t->playerNo, static_cast<s8>(slotIdx),
+                                net.osdLcHits[t->playerNo], net.osdLcLandings[t->playerNo], missedNow, tech))
                 {
                     slot.osdLcMissed = missedNow;
                     game::emitTechnique(tech);
@@ -537,16 +453,127 @@ namespace extra {
                 {
                     slot.osdLcMissed = false;
                 }
-                game::setMissedLCancel(i, slot.osdLcMissed);
+                game::setMissedLCancel(slotIdx, slot.osdLcMissed);
             }
             else
             {
                 slot.osdLcMissed = false;
-                game::setMissedLCancel(i, false);
+                game::setMissedLCancel(slotIdx, false);
             }
-
-            syncDebugSlot(*net, i, t, slot);
         }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+        static void coreDrillEnginesFrameImpl(CoreDrillNet& net, const ExtraFrameSnapshot& snap)
+        {
+            const s32 f = snap.frame;
+            bool geomQueried = false;
+            bool haveGeom = false;
+
+            for (int i = 0; i < game::kMaxTracked; i++)
+            {
+                const ExtraSlotSnap& ss = snap.slots[i];
+                const game::Tracked* t = ss.rawTracked;
+                CoreDrillSlot& slot = net.slots[i];
+
+                if (t == NULL)
+                {
+                    if (slot.active)
+                    {
+                        resetSlotAll(slot);
+                    }
+                    game::setMissedLCancel(i, false);
+                    syncDebugSlot(net, i, NULL, slot);
+                    continue;
+                }
+                if (!ss.valid)
+                {
+                    if (slot.active)
+                    {
+                        resetSlotTransient(slot);
+                    }
+                    game::setMissedLCancel(i, false);
+                    syncDebugSlot(net, i, t, slot);
+                    continue;
+                }
+
+                // Fighter instance, entryId, or taskId changed (transform, fighter swap, etc.).
+                if (!slot.active || ss.identityChanged)
+                {
+                    resetSlotTransient(slot);
+                    slot.active = true;
+                }
+
+                if (!ss.hasBody)
+                {
+                    slot.osdLcMissed = false;
+                    game::setMissedLCancel(i, false);
+                    syncDebugSlot(net, i, t, slot);
+                    continue;
+                }
+
+                const game::Body& body = ss.body;
+                const bool neutralLatch = ss.work != NULL && ss.work->isFlag(kRaBitCliffNeutral);
+                const u32 trigMask = body.triggerButtons;
+                const bool digitalGuardEdge = ((body.buttons & game::kButtonGuard) != 0
+                                               && ((slot.hasPrevButtons && (slot.prevButtons & game::kButtonGuard) == 0)
+                                                   || (trigMask & game::kButtonGuard) != 0));
+                const bool digitalAttackEdge = ((body.buttons & kButtonAttack) != 0
+                                                && ((slot.hasPrevButtons && (slot.prevButtons & kButtonAttack) == 0)
+                                                    || (trigMask & kButtonAttack) != 0));
+                slot.prevButtons = body.buttons;
+                slot.hasPrevButtons = true;
+
+                // Lazy platform geometry query: only invoked on frames where a
+                // fighter actually enters Landing_Fall_Special (0x19) or Landing
+                // (0x16/0x17) so idle frames incur zero raycast overhead.
+                bool checkPlatform = (t->cur.status == game::kStatusLandingFallSpecial);
+                int evCount = t->eventCount < game::kMaxEvents ? static_cast<int>(t->eventCount) : game::kMaxEvents;
+                for (int k = 0; k < evCount && !checkPlatform; k++)
+                {
+                    int es = t->events[k].status;
+                    if (es == game::kStatusLandingFallSpecial || es == game::kStatusLanding
+                        || es == game::kStatusLandingLight)
+                    {
+                        checkPlatform = true;
+                    }
+                }
+                if (checkPlatform && !geomQueried)
+                {
+                    geomQueried = true;
+                    haveGeom = queryStageGeometry(net.geom, false, true);
+                }
+                bool onPlatform = checkPlatform ? isLandingOnPlatform(body.x, body.y, haveGeom, net.geom) : false;
+
+                stepLedgeSlot(net, i, t, ss, slot, f, evCount, neutralLatch);
+                stepWavedashSlot(i, t, ss, slot, f, evCount, onPlatform, digitalGuardEdge);
+                stepLCancelSlot(net, i, t, ss, slot, f, evCount, digitalGuardEdge, digitalAttackEdge);
+                syncDebugSlot(net, i, t, slot);
+            }
+        }
+
+    void coreDrillEnginesFrame()
+    {
+        CoreDrillNet* net = s_net;
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (net == NULL || snap == NULL)
+        {
+            return;
+        }
+        const s32 f = snap->frame;
+        if (snap->rewound)
+        {
+            coreDrillEnginesSavestateReset();
+        }
+
+        readPPlusRuleFlags(net->autoLCancel, net->inputBuffer3f);
+#if TM_TEST_TELEMETRY
+        net->debug.frame = static_cast<u32>(f >= 0 ? f : 0);
+        net->debug.autoLCancelActive = net->autoLCancel ? 1 : 0;
+        net->debug.inputBuffer3fActive = net->inputBuffer3f ? 1 : 0;
+#endif
+        coreDrillEnginesFrameImpl(*net, *snap);
     }
 
     const LedgeCoreState* coreDrillLedgeState(int tracked)

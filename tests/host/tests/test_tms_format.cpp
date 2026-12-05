@@ -206,4 +206,28 @@ TEST(tms_format, multi_chunk_stream_roundtrip_and_hostile_header_fuzz)
         }
         (void)tmsUnpackAndValidateHeader(hostile, (it % 5 == 0) ? (rng.next() % 128u) : kTmsHeaderBytes, out);
     }
+
+    // Stream failure / bounds / single-bit corruption guards.
+    TmsStreamPlan badPlan;
+    CHECK(!tmsStreamInit(badPlan, NULL, 1u, 64u));
+    CHECK(!tmsStreamInit(badPlan, srcSpans, 0u, 64u));
+    CHECK(!tmsStreamInit(badPlan, srcSpans, 2u, 0u));
+    CHECK(!tmsStreamInit(badPlan, srcSpans, 2u, total + 1u)); // exceeds sum of spans
+    TmsSpan zeroSpan[1] = {{NULL, 128u}};
+    CHECK(!tmsStreamInit(badPlan, zeroSpan, 1u, 64u));
+
+    // Single-bit flip in streamed payload must invalidate CRC-32.
+    u8 flipped[sizeof(dstA) + sizeof(dstB)];
+    memcpy(flipped, diskBuf, total);
+    flipped[total / 2u] ^= 0x01u;
+    TmsStreamPlan corruptPlan;
+    CHECK(tmsStreamInit(corruptPlan, dstSpans, 2u, total));
+    u32 cOff = 0u;
+    while (tmsStreamNextStep(corruptPlan, dstSpans, 2u, kTmsIoChunkBytes, ptr, step))
+    {
+        memcpy(ptr, flipped + cOff, step);
+        cOff += step;
+        tmsStreamCommitStep(corruptPlan, ptr, step);
+    }
+    CHECK(tmsStreamFinishCrc(corruptPlan) != savedCrc);
 }
