@@ -85,6 +85,8 @@ namespace osd {
 
 #define lab lab_crm_uut
 #include "main/lab.cpp"
+#include "main/lab_menu_driver.cpp"
+#include "main/lab_osd.cpp"
 #undef lab
 
 namespace tm {
