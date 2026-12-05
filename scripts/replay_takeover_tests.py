@@ -425,8 +425,8 @@ def run_vault_sqreplay(shots_dir=""):
         tail_t = emu.log_text()[pos_t:]
         if "replay: pre-roll started" not in tail_t:
             raise ReplayTestError(f"expected native Pre-Roll in sqReplay:\n{tail_t[-800:]}")
-        if "replay: Method B2 handover complete" not in tail_t:
-            raise ReplayTestError(f"expected Method B2 slice handover in sqReplay:\n{tail_t[-800:]}")
+        if "replay: Method B2 takeover complete" not in tail_t:
+            raise ReplayTestError(f"expected Method B2 slice takeover in sqReplay:\n{tail_t[-800:]}")
         print("  [3/6] Pre-Roll + Method B2 opponent slice capture + promotion verified", flush=True)
         _capture_both_aspects(emu, shots_dir, "05-native-sqreplay-active")
 

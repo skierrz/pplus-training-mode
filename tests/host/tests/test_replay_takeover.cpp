@@ -12,6 +12,7 @@
 #include "main/game/replay_takeover_core.h"
 #include "main/settings.h"
 #include "shared/block_layout.h"
+#include "shared/drill_session.h"
 #include "shared/replay_bridge.h"
 #include "stub/load_policy_core.h"
 
@@ -447,4 +448,32 @@ TEST(replay_takeover, preroll_events_bookmarks_and_pause_modal_state_machine)
     CHECK(game::replayModalRowEnabled(core, game::kReplayRowExportMoment, 2));
     CHECK_EQ(static_cast<int>(game::kReplayModalCmdExportMoment),
              static_cast<int>(game::replayModalStep(core, false, false, false, false, true, false, 2)));
+}
+
+TEST(replay_takeover, gf_slice_translation_and_footstool_best_slot)
+{
+    CHECK_EQ(0x0001u, game::replayGfToIpButtons(0x0100u)); // A -> Attack
+    CHECK_EQ(0x0002u, game::replayGfToIpButtons(0x0200u)); // B -> Special
+    CHECK_EQ(0x0004u, game::replayGfToIpButtons(0x0400u)); // X -> Jump
+    CHECK_EQ(0x0004u, game::replayGfToIpButtons(0x0800u)); // Y -> Jump
+    CHECK_EQ(0x0008u, game::replayGfToIpButtons(0x0040u)); // L -> Guard
+    CHECK_EQ(0x0008u, game::replayGfToIpButtons(0x0020u)); // R -> Guard
+    CHECK_EQ(0x0009u, game::replayGfToIpButtons(0x0010u)); // Z -> Attack | Guard
+    CHECK_EQ(0x0400u, game::replayGfToIpButtons(0x0008u)); // D-Up
+    CHECK_EQ(0x1000u, game::replayGfToIpButtons(0x0004u)); // D-Down
+    CHECK_EQ(0x2800u, game::replayGfToIpButtons(0x0001u)); // D-Left
+    CHECK_EQ(0x4800u, game::replayGfToIpButtons(0x0002u)); // D-Right
+    CHECK_EQ(0u, game::replayGfToIpButtons(0u));
+
+    CHECK(game::replayNormStick(0) == 0.0f);
+    CHECK(game::replayNormStick(80) == 1.0f);
+    CHECK(game::replayNormStick(-80) == -1.0f);
+    CHECK(game::replayNormStick(127) == 1.0f);
+    CHECK(game::replayNormStick(-128) == -1.0f);
+    CHECK(game::replayNormStick(40) > 0.49f && game::replayNormStick(40) < 0.51f);
+
+    // Footstool & AGT (drill ID 18) must map to PB slot 26, never Max Combo slot 18.
+    CHECK_EQ(static_cast<u8>(drills::kBestSlotFootstoolAgt),
+             drills::drillBestSlot(drills::kDrillFootstoolAgt));
+    CHECK(drills::drillBestSlot(drills::kDrillFootstoolAgt) != drills::kBestSlotMaxCombo);
 }

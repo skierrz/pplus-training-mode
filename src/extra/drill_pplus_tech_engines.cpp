@@ -393,7 +393,8 @@ namespace extra {
                 if (pct < 0) pct = 0;
                 if (pct > 150) pct = 150;
                 osd::Message* msg = NULL;
-                if (r.outcome == kRarSuccessBair)
+                const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0;
+                if (r.outcome == kRarSuccessBair && !missesOnly)
                 {
                     if (r.bairDelay > 1u)
                     {
@@ -476,11 +477,12 @@ namespace extra {
                     int pct = static_cast<int>(br.momentumRatio * 100.0f + 0.5f);
                     if (pct < 0) pct = 0;
                     if (pct > 150) pct = 150;
-                    if (br.outcome == kBRevWavebounce)
+                    const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0;
+                    if (br.outcome == kBRevWavebounce && !missesOnly)
                     {
                         msg = osd::post(t.playerNo, osd::kIdBReverse, osd::kGreen, "Wavebounce\n%d%% Speed", pct);
                     }
-                    else if (br.outcome == kBRevBReverse)
+                    else if (br.outcome == kBRevBReverse && !missesOnly)
                     {
                         if (pct > 0)
                         {

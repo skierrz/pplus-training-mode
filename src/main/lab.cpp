@@ -1131,7 +1131,8 @@ namespace lab {
         }
         if (m.running)
         {
-            if (!ro)
+            const bool replayAct = game::replayActive();
+            if (!ro || replayAct)
             {
                 {
                     TM_PERF_SCOPE(kRender3d);
@@ -1144,7 +1145,7 @@ namespace lab {
                     display::debugDrawEnd();
                 }
             }
-            bool draw2d = !ro || messages || info || ledge
+            bool draw2d = !ro || replayAct || messages || info || ledge
                           || (!m.paused && !st.open && cfg.display.psaInspector != 0);
             if (draw2d)
             {
@@ -1202,9 +1203,8 @@ namespace lab {
                     }
                     else if (!m.paused && !st.open)
                     {
-                        if (game::replayActive())
+                        if (replayAct)
                         {
-                            display::render2d(m, false);
                             main::extraInputViewerDraw(m, false);
                             main::extraDiCompassDraw(m, false);
                         }

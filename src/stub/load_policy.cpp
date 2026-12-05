@@ -136,7 +136,7 @@ namespace policy {
             }
             return plan;
         }
-        if (game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))
+        if (!netplay && game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))
         {
             out[0].kind = iface::kKindMenu;
             return 1;

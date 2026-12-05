@@ -1714,6 +1714,11 @@ namespace cpu {
     }
 #pragma force_active reset
 
+    bool Brain::wants(const Owner& who)
+    {
+        return game::replaySession() ? game::replayIsLabCpu(who.playerNo) : labControl(who);
+    }
+
     void optionsClaim(const Owner& who)
     {
         bool replayLab = game::replayIsLabCpu(who.playerNo);
