@@ -5,6 +5,7 @@
 
 #include "main/settings.h"
 #include "shared/game/status_ids.h"
+#include "shared/pplus_addrs.h"
 
 // Pure Olimar / Pikmin lab logic (no Brawl headers): bit-packed settings
 // helpers, legacy migration, pull-pool weights with all-0 safety clamp,
@@ -53,7 +54,7 @@ namespace extra {
         kOliMgrList1Offset = 0x80,
         kOliMgrList2Offset = 0x100,
         kOliMgrWhistleColorOffset = 0x180,
-        kOliArrayListVptr = 0x80B19960u,
+        kOliArrayListVptr = addrs::rel::kOliArrayListVptr,
         kOliPendingMaxFrames = 15
     };
 

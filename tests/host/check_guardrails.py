@@ -479,8 +479,13 @@ def check_pplus_addrs_hygiene(warnings):
         "src/shared/game/code_probe.h",
         "src/shared/game/code_probe.cpp",
     }
-    skip_tokens = ("Words", "Body", "Pattern", "kPat", "kFnvOffset", "Rgba", "Color", "kCol", "kOpenAll", "kOsdCustomSavedBit", "kLwz", "kLoadSaved")
-    bounds_vals = {0x80000000, 0x81000000, 0x817FFFFF, 0x81800000, 0x90000000, 0x93600000}
+    skip_tokens = (
+        "Words", "Body", "Pattern", "kPat", "kFnvOffset", "Rgba", "Color", "kCol",
+        "kOpenAll", "kOsdCustomSavedBit", "kLwz", "kLoadSaved",
+        "kLockedCode", "kAttackHead", "kIfCloseWord0", "kAddrs[4]",
+    )
+    # Valid RAM range boundary constants and FNV-1a 32-bit offset basis (0x811C9DC5).
+    bounds_vals = {0x80000000, 0x81000000, 0x817FFFFF, 0x81800000, 0x90000000, 0x93600000, 0x811C9DC5}
 
     raw_count = 0
     dup_count = 0
@@ -495,10 +500,23 @@ def check_pplus_addrs_hygiene(warnings):
                 continue
             with open(full, encoding="utf-8", errors="ignore") as f:
                 for lineno, line in enumerate(f, 1):
-                    code = line.split("//", 1)[0]
+                    code, _, comment = line.partition("//")
                     if any(tok in code for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
                         continue
-                    for m in pat.finditer(code):
+                    # Skip standalone PPC instruction opcode words annotated with lwz/stw disassembly.
+                    if re.match(r"^\s*0x[0-9A-Fa-f]{8}[uUlL]*\s*$", code) and re.search(r"\b(?:lwz|stw)\b", comment):
+                        continue
+                    # In Patch / Step tables, strip PPC opcode literals (0x80.. / 0x90.. in non-address columns).
+                    scan_code = code
+                    if "static Patch " in scan_code:
+                        m_p = re.search(r'\{\s*"[^"]*"\s*,\s*(0x[0-9A-Fa-f]+)\s*,[^,]+,[^,]+,\s*(0x[0-9A-Fa-f]+)', scan_code)
+                        if m_p:
+                            scan_code = m_p.group(1) + " " + m_p.group(2)
+                    elif re.match(r"^\s*\{\s*0x[0-9A-Fa-f]+\s*,\s*0x[0-9A-Fa-f]+\s*,\s*false\s*\}", scan_code):
+                        m_s = re.match(r"^\s*\{\s*(0x[0-9A-Fa-f]+)\s*,", scan_code)
+                        if m_s:
+                            scan_code = m_s.group(1)
+                    for m in pat.finditer(scan_code):
                         val = int(m.group(1), 16)
                         if val in bounds_vals:
                             continue

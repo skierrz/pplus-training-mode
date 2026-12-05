@@ -181,10 +181,10 @@ namespace savestate {
     // (FilePatchCode.asm:21,221-649,721-732,801-807;
     // ReplacementSoundbankEngine.asm:26-33,79-81,245-350,447-489).
     static const Range kExcluded[] = {
-        {0x80611F40, 0x20},  // GX FIFO ring tail
-        {0x805B7660, 0x20},  // a thread stack's bottom
-        {0x804A3E90, 0x578}, // nw4r::ef draw strategies
-        {0x805B5034, 0x20},  // frame buffer slot bookkeeping
+        {addrs::dol::kGxFifoTail, 0x20},        // GX FIFO ring tail
+        {addrs::dol::kThreadStackBottom, 0x20}, // a thread stack's bottom
+        {addrs::dol::kNw4rEfStrategies, 0x578}, // nw4r::ef draw strategies
+        {addrs::dol::kFbSlotBookkeeping, 0x20}, // frame buffer slot bookkeeping
         {addrs::pplus::kFpcRsbeExclude, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
         {addrs::pplus::kSdhcFlagExclude, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
     };

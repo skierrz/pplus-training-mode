@@ -5,6 +5,7 @@
 #include "main/cpu/cpu_settings.h"
 #include "main/cpu/cue.h"
 #include "main/game/status_ids.h"
+#include "shared/pplus_addrs.h"
 #include "shared/telemetry.h"
 
 namespace tm {
@@ -254,7 +255,7 @@ namespace cpu {
     enum {
         // Common float parameter p at kParams + 4p: id 3233 is 0x80B88440, P+'s
         // Max Shield Strength (Source/Injects/Fighter/Constants.asm:36-37).
-        kParams = 0x80B851BC,
+        kParams = addrs::rel::kFtCommonParamBase,
         kParamDiAngle = 3290,
         kParamDecay = 3294,
         kParamRollStick = 3198,
