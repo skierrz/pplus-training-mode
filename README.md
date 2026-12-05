@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Project+ Training Mode Mod (P+TMM) Logo" width="160" />
+<img src="docs/assets/logo.png" alt="Project+ Training Mode Mod (P+TMM) Logo by ilikepizza107" title="Logo by ilikepizza107" width="160" />
 
 # Project+ Training Mode Mod (P+TMM)
 
