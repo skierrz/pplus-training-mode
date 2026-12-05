@@ -480,15 +480,17 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 11);
+    REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[5].def));
-    CHECK(strcmp(osdPage.options[7].name, "Tech Sparkle") == 0);
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[7].def));
-    CHECK(strcmp(osdPage.options[8].name, "Sparkle Style") == 0);
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(osdPage.options[8].def));
-    CHECK(strcmp(osdPage.options[9].name, "Auto Mode OSDs") == 0);
-    CHECK_EQ(1, static_cast<int>(osdPage.options[9].def));
+    CHECK(strcmp(osdPage.options[6].name, "Misses Only") == 0);
+    CHECK_EQ(0, static_cast<int>(osdPage.options[6].def));
+    CHECK(strcmp(osdPage.options[8].name, "Tech Sparkle") == 0);
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[8].def));
+    CHECK(strcmp(osdPage.options[9].name, "Sparkle Style") == 0);
+    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(osdPage.options[9].def));
+    CHECK(strcmp(osdPage.options[10].name, "Auto Mode OSDs") == 0);
+    CHECK_EQ(1, static_cast<int>(osdPage.options[10].def));
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 22);
     CHECK(strcmp(osdIndiv.options[19].name, "Fighter Tech") == 0);

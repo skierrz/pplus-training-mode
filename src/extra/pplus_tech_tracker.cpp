@@ -161,7 +161,8 @@ namespace extra {
                 else if (def->techKind == kTechRar) dupBit = ui::kSugRar;
                 else if (def->techKind == kTechBReverse) dupBit = ui::kSugBReverse;
                 else if (def->techKind == kTechDacus) dupBit = ui::kSugBoostGrab;
-                if (dupBit == 0u || (effOsdMask & dupBit) == 0u)
+                if ((dupBit == 0u || (effOsdMask & dupBit) == 0u)
+                    && (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) == 0u)
                 {
                     osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
                     stats.osdPosted++;

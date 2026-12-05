@@ -522,6 +522,25 @@ namespace extra {
                     bool customEdgeguard = act.pickOffstagePos && haveGeom
                                            && scenarioPresetsEdgeguardRespawn(ref, geom, s_rng, act.setCorrectNone,
                                                                               dmg);
+                    if (!customEdgeguard && !act.pickOffstagePos && !act.pickRandomPos && haveGeom)
+                    {
+                        for (int h = 0; h < n; h++)
+                        {
+                            int hp = refs[h].playerNo;
+                            if (!refs[h].cpu && hp >= 0 && hp < game::kMaxFighters && net->hmnAnchors[hp].valid)
+                            {
+                                float nextHx = net->hmnAnchors[hp].x;
+                                float nextHy = net->hmnAnchors[hp].y;
+                                if (scenarioPresetsComboLabNextAnchors(geom, s_rng, nextHx, nextHy, wx, wy, dmg))
+                                {
+                                    net->hmnAnchors[hp].x = nextHx;
+                                    net->hmnAnchors[hp].y = nextHy;
+                                    net->hmnAnchors[hp].valid = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
                     if (!customEdgeguard)
                     {
                         if (act.warpFalling)

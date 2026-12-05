@@ -675,22 +675,23 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 47, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 48, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
-        static const u8 kLim[35] = {
+        static const u8 kLim[36] = {
             kScenarioCount, kScenarioSideCount, kScenarioSideCount, kMultiHitMoveCount, kOosCount,
             kLtSpawnCount, kLtDjCount, kLtAtkCount, kSdPlatCount, kSdSpaceCount,
             kSdFaceCount, kGrabActCount, kGrabPctCount, kTechSetupCount, kTechPosMax + 1,
             kTechEscCount, main::kTechInvisCount, 16, 2, main::kPreTechDriftCount,
             kTechTdiCount, 2, kEgSetupCount, kEgStrCount, kEgDistCount,
             kEgDjCount, main::kRecMixupCount, kLtStartCount, kLtTimeCount, kShieldRoleCount,
-            kShieldDefCount, kSdAtkCount, kSlideAtkCount, kSlideStartCount, kEgResetCount
+            kShieldDefCount, kSdAtkCount, kSlideAtkCount, kSlideStartCount, kEgResetCount,
+            kScenarioVarCount
         };
         const u8* src = reinterpret_cast<const u8*>(&raw);
         u8* dst = reinterpret_cast<u8*>(&c);
-        for (int i = 0; i < 35; i++)
+        for (int i = 0; i < 36; i++)
         {
             dst[i] = src[i] < kLim[i] ? src[i] : 0;
         }
@@ -716,6 +717,41 @@ namespace extra {
         c.ccPercent = raw.ccPercent < kCcPctCount ? raw.ccPercent : 1u;
         c.grabDiGoal = raw.grabDiGoal < kGrabDiGoalCount ? raw.grabDiGoal : 0u;
         c.grabMixup = raw.grabMixup < kGrabMixCount ? raw.grabMixup : 0u;
+    }
+
+    u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)
+    {
+        if (sideMode == kScenarioSideAlternate)
+        {
+            u8 s = static_cast<u8>(altToggle & 1u);
+            altToggle = static_cast<u8>(s ^ 1u);
+            return s;
+        }
+        if (sideMode == kScenarioSideRandom)
+        {
+            return static_cast<u8>(geomNextRng(rng) & 1u);
+        }
+        return sideMode == kScenarioSideLeft ? static_cast<u8>(kScenarioSideLeft)
+                                             : static_cast<u8>(kScenarioSideRight);
+    }
+
+    float applyScenarioPercentVariance(u8 varianceMode, float basePct, u32& rng)
+    {
+        static const u8 kPctSpread[kScenarioVarCount] = {0u, 6u, 14u, 25u};
+        if (varianceMode == kScenarioVarOff || varianceMode >= kScenarioVarCount)
+        {
+            return basePct;
+        }
+        int spread = static_cast<int>(kPctSpread[varianceMode]);
+        int delta = static_cast<int>(geomNextRng(rng) % static_cast<u32>(spread * 2 + 1)) - spread;
+        return clampf(basePct + i2f(delta), 0.0f, 999.0f);
+    }
+
+    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction)
+    {
+        return preset == kScenarioComboLab || preset == kScenarioTechchase || preset == kScenarioEdgeguard
+               || (preset == kScenarioShieldPressure && shieldRole == kShieldRoleOffense)
+               || (preset == kScenarioGrabEscape && grabAction == kGrabActStand);
     }
 
     void scenarioStateInit(ScenarioState& st)
@@ -774,21 +810,22 @@ namespace extra {
                                  && offsetof(ScenarioConfig, techShowReaction) == 21
                                  && offsetof(ScenarioConfig, edgeguardMixup) == 26
                                  && offsetof(ScenarioConfig, edgeguardReset) == 34
-                                 && offsetof(ScenarioConfig, spacingOffset) == 35,
+                                 && offsetof(ScenarioConfig, variance) == 35
+                                 && offsetof(ScenarioConfig, spacingOffset) == 36,
                              tm_scen_nonlayout_field_offsets);
             bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, 11);
-            if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 35) && !extChanged))
+            if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 36) && !extChanged))
             {
                 return false;
             }
             bool techOptsChanged = bytesDiffer(&prev.techEscape, &cfg.techEscape, 6);
             // Non-layout fields: preset(0), autoReset(1), techEscape..techShowReaction(15..21),
-            // edgeguardMixup(26), edgeguardReset(34).
+            // edgeguardMixup(26), edgeguardReset(34). variance(35) is a layout field.
             const u8* pb = reinterpret_cast<const u8*>(&prev);
             const u8* cb = reinterpret_cast<const u8*>(&cfg);
             static const u32 kNonLayoutBits = (1u << 0) | (1u << 1) | (0x7Fu << 15) | (1u << 26);
             bool layoutChanged = extChanged;
-            for (int i = 2; !layoutChanged && i < 35; i++)
+            for (int i = 2; !layoutChanged && i < 36; i++)
             {
                 bool isLayout = i < 32 ? (((kNonLayoutBits >> i) & 1u) == 0) : (i != 34);
                 if (isLayout && pb[i] != cb[i]) { layoutChanged = true; break; }
@@ -847,6 +884,7 @@ namespace extra {
 
         applyPresetOverrides(cfg, s);
         st.activePreset = cfg.preset;
+        st.altSideToggle = 0u;
         st.pendingReset = true;
         clearEventTelemetry(st);
         st.grabEscapeFrames = 0;

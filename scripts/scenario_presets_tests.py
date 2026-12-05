@@ -68,7 +68,8 @@ SCEN_SLIDE_OFF = 7
 SCEN_GRAB_ESCAPE = 8
 SCEN_MULTI_HIT_SDI = 9
 
-SIDE_RIGHT, SIDE_LEFT, SIDE_RANDOM = 0, 1, 2
+SIDE_RIGHT, SIDE_LEFT, SIDE_RANDOM, SIDE_ALTERNATE = 0, 1, 2, 3
+VAR_OFF, VAR_LOW, VAR_MED, VAR_HIGH = 0, 1, 2, 3
 MH_AUTO, MH_NAIR, MH_FAIR, MH_UP_AIR, MH_DOWN_AIR = 0, 1, 2, 3, 4
 MH_RAPID_JAB, MH_UP_B, MH_SIDE_B, MH_DOWN_B = 5, 6, 7, 8
 OOS_GRAB, OOS_UP_B, OOS_SPOTDODGE, OOS_ROLL_AWAY, OOS_SH_NAIR, OOS_WAVEDASH, OOS_RANDOM = 0, 1, 2, 3, 4, 5, 6
@@ -196,7 +197,7 @@ class ScenarioBlock:
                  lt_start=LT_START_REVIVAL, lt_timing=LT_TIME_HOLD,
                  shield_role=SHIELD_ROLE_OFFENSE, shield_def_atk=SHIELD_DEF_AERIAL,
                  sd_atk=SD_ATK_SH_AERIAL, slide_atk=SLIDE_ATK_UNDER_UAIR,
-                 slide_start=SLIDE_START_KNOCKDOWN, eg_reset=0,
+                 slide_start=SLIDE_START_KNOCKDOWN, eg_reset=0, variance=VAR_OFF,
                  leniency=1, sdi_preset=SDI_PRESET_CUSTOM, sdi_lucas_setup=0,
                  lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
                  slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
@@ -218,7 +219,7 @@ class ScenarioBlock:
             eg_setup, eg_str, eg_dist, eg_dj, eg_mixup,
             lt_start, lt_timing,
             shield_role, shield_def_atk,
-            sd_atk, slide_atk, slide_start, eg_reset,
+            sd_atk, slide_atk, slide_start, eg_reset, variance,
         ])
         self.emu.h.call("write_mem", addr=self.scratch_addr, hex=payload.hex())
 

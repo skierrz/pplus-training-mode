@@ -71,7 +71,16 @@ namespace extra {
         kScenarioSideRight = 0,
         kScenarioSideLeft = 1,
         kScenarioSideRandom = 2,
-        kScenarioSideCount = 3
+        kScenarioSideAlternate = 3,
+        kScenarioSideCount = 4
+    };
+
+    enum ScenarioVariance {
+        kScenarioVarOff = 0,
+        kScenarioVarLow = 1,
+        kScenarioVarMed = 2,
+        kScenarioVarHigh = 3,
+        kScenarioVarCount = 4
     };
 
     enum ScenarioOosAction {
@@ -531,6 +540,7 @@ namespace extra {
         u8 slideOffAttack;    // SlideOffAttack
         u8 slideOffStart;     // SlideOffStart
         u8 edgeguardReset;    // EdgeguardReset
+        u8 variance;          // ScenarioVariance (Off / Low / Med / High)
         s8 spacingOffset;     // live D-Pad Left/Right spacing nudge (-8..+12)
         // Extended session-only Scenario options (mirrors ScenarioExtMenuState).
         u8 leniency;          // 0 = Strict, 1 = Normal, 2 = Forgiving
@@ -687,6 +697,7 @@ namespace extra {
 
         u32 rng;
         u8 resolvedSide;
+        u8 altSideToggle;
         u8 resolvedMultiHit;
         u8 resolvedLedgetechAttack;
         u8 resolvedPlatformSlot;
@@ -971,6 +982,10 @@ namespace extra {
     // P+ 3.2.1 verified 44-fighter table mapping ftKind -> best multihit move.
     u8 bestMultiHitMoveForFighter(int ftKind);
     u8 resolveMultiHitMove(u8 multiHitMove, int cpuFtKind);
+
+    u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng);
+    float applyScenarioPercentVariance(u8 varianceMode, float basePct, u32& rng);
+    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction);
 
     void scenarioStateInit(ScenarioState& st);
     void scenarioTransientReset(ScenarioState& st);

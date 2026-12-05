@@ -20,17 +20,19 @@ namespace pages {
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
-    TM_LABELS_BEGIN(kHitboxColors) TM_L("Default") TM_L("Property") TM_L("Priority") TM_LABELS_END
+    TM_LABELS_BEGIN(kHitboxColors)
+        TM_L("Default") TM_L("Property") TM_L("Priority") TM_L("Prop + Arrows") TM_L("Prio + Arrows")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kDiDisplayChoices)
         TM_L("Off") TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
-        TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival")
+        TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival") TM_L("Full Fan")
     TM_LABELS_END
     TM_LABELS_ASSERT(kDisplayPresets, kDispPresetCount, tm_disp_presets_match);
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
-    TM_LABELS_ASSERT(kHitboxColors, 3, tm_disp_hbcol_match);
+    TM_LABELS_ASSERT(kHitboxColors, 5, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiVectorModeCount + 1, tm_disp_di_match);
 #endif
 
@@ -201,7 +203,7 @@ namespace pages {
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
         TM_TOGGLE("Combo Counter HUD", general.comboCounter, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, syncDisplayPresetScratch),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 3, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 5, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiVectorModeCount + 1, 0,
                         "DI Display", kDiDisplayChoices, diDisplayRowChanged, diDisplayRowGate),

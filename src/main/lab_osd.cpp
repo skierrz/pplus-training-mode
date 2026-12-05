@@ -93,6 +93,10 @@ namespace lab {
         {
             return;
         }
+        if ((main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0u && game::techniqueIsCleanSuccess(t))
+        {
+            return;
+        }
         osd::Message* m = NULL;
         bool first = t.frame == 1;
         switch (t.kind)

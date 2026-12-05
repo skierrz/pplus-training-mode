@@ -848,4 +848,12 @@ TEST(settings_reset, sensible_defaults_contract)
     main::CpuSettings qCpu;
     menu::osdQuick::defaultCpuSettings(qCpu);
     CHECK_BYTES("osdQuick cpu parity", &s.cpu, &qCpu, sizeof(s.cpu));
+
+    // 6. Sensible defaults contract for new display / OSD / replay features:
+    CHECK_EQ(static_cast<int>(main::kHitboxColorDefault), static_cast<int>(s.display.hitboxColorMode));
+    CHECK_EQ(static_cast<int>(main::kDiVectorLive), static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags)); // Show CPU OSDs = Off, Misses Only = Off
+    CHECK_EQ(0, static_cast<int>(s.controls.replayTakeover));
+    CHECK_EQ(0, static_cast<int>(s.controls.allowCodeMenu));
+    CHECK_EQ(0, static_cast<int>(s.controls.skipReadyGo));
 }

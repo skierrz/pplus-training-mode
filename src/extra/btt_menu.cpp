@@ -250,10 +250,10 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [12..24] Ledgedash Main (13 rows; stagePlatSlot = 7, speedGateMask = bits 11,12)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 48},  // Reset Ledge
-            {ui::pages::P_SCENARIOS, 49},  // Ledge Auto-Reset
-            {ui::pages::P_SCENARIOS, 50},  // Ledgegrab Limit
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 49},  // Reset Ledge
+            {ui::pages::P_SCENARIOS, 50},  // Ledge Auto-Reset
+            {ui::pages::P_SCENARIOS, 51},  // Ledgegrab Limit
             {kSynthPage, kSynthRestart},   // Reset Ledge
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -265,8 +265,8 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [25..35] Wavedash Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 53},  // Target Zone
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 54},  // Target Zone
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -278,8 +278,8 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [36..46] L-Cancel Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 51},  // Target
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 52},  // Target
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -291,8 +291,8 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [47..56] Float / Hover & DJC Main (10 rows; stagePlatSlot = 5, speedGateMask = bits 8,9)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 52},  // Target (default Off)
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 53},  // Target (default Off)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap (P1 6-cast filter)
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -303,10 +303,10 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [57..70] Powershield Main (14 rows; stagePlatSlot = 8, speedGateMask = bits 12,13)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
-            {ui::pages::P_SCENARIOS, 45},  // Attack Mode
-            {ui::pages::P_SCENARIOS, 46},  // Shot Height
-            {ui::pages::P_SCENARIOS, 47},  // Cadence
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 46},  // Attack Mode
+            {ui::pages::P_SCENARIOS, 47},  // Shot Height
+            {ui::pages::P_SCENARIOS, 48},  // Cadence
             {kSynthPage, kSynthPsMove},    // CPU Movement (Still / Pace)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
@@ -320,15 +320,15 @@ namespace extra {
 
             // [71..81] Combo Lab Main (11 rows; stagePlatSlot = 0xFF)
             {ui::pages::P_CPU, 0},         // CPU Damage
-            {ui::pages::P_SCENARIOS, 3},   // Combo Escape
-            {ui::pages::P_SCENARIOS, 4},   // Edit Air Pool (hidden unless Custom Pool)
-            {ui::pages::P_SCENARIOS, 5},   // Reset Delay
-            {ui::pages::P_SCENARIOS, 6},   // DI
-            {ui::pages::P_SCENARIOS, 7},   // Tech Option
-            {ui::pages::P_SCENARIOS, 8},   // Reset Target
-            {ui::pages::P_SCENARIOS, 54},  // More Combo Options > (P_COMBO_TRAINER)
+            {ui::pages::P_SCENARIOS, 4},   // Combo Escape
+            {ui::pages::P_SCENARIOS, 5},   // Edit Air Pool (hidden unless Custom Pool)
+            {ui::pages::P_SCENARIOS, 6},   // Reset Delay
+            {ui::pages::P_SCENARIOS, 7},   // DI
+            {ui::pages::P_SCENARIOS, 8},   // Tech Option
+            {ui::pages::P_SCENARIOS, 9},   // Reset Target
+            {ui::pages::P_SCENARIOS, 55},  // More Combo Options > (P_COMBO_TRAINER)
             {kSynthPage, kSynthSubMenu},   // CPU & Lab Setup >
-            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
             // [82..89] Combo Lab Subpage "CPU & Lab Setup" (8 rows)
@@ -342,12 +342,12 @@ namespace extra {
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [90..103] Techchase Main (14 rows; stagePlatSlot = 8)
-            {ui::pages::P_SCENARIOS, 9},   // Setup
-            {ui::pages::P_SCENARIOS, 10},  // Position
-            {ui::pages::P_SCENARIOS, 11},  // Escape
-            {ui::pages::P_SCENARIOS, 17},  // DI
+            {ui::pages::P_SCENARIOS, 10},   // Setup
+            {ui::pages::P_SCENARIOS, 11},  // Position
+            {ui::pages::P_SCENARIOS, 12},  // Escape
+            {ui::pages::P_SCENARIOS, 18},  // DI
             {kSynthPage, kSynthSubMenu},   // Tech Options >
-            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
             {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 8)
@@ -360,23 +360,23 @@ namespace extra {
             // [104..111] Techchase Subpage "Tech Options" (8 rows)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 2},   // Side
-            {ui::pages::P_SCENARIOS, 12},  // Reaction Frame
-            {ui::pages::P_SCENARIOS, 13},  // Tech Invisibility
-            {ui::pages::P_SCENARIOS, 14},  // Invis Delay (hidden unless Invis active)
-            {ui::pages::P_SCENARIOS, 15},  // Tech Sound Cue
-            {ui::pages::P_SCENARIOS, 16},  // Pre-Tech Drift
+            {ui::pages::P_SCENARIOS, 13},  // Reaction Frame
+            {ui::pages::P_SCENARIOS, 14},  // Tech Invisibility
+            {ui::pages::P_SCENARIOS, 15},  // Invis Delay (hidden unless Invis active)
+            {ui::pages::P_SCENARIOS, 16},  // Tech Sound Cue
+            {ui::pages::P_SCENARIOS, 17},  // Pre-Tech Drift
             {ui::pages::P_TECH, 8},        // Mixup Weights > (P_TECH_WEIGHTS)
 
             // [112..127] Edgeguard Main (16 rows; stagePlatSlot = 10)
-            {ui::pages::P_SCENARIOS, 18},  // Setup
-            {ui::pages::P_SCENARIOS, 19},  // Launch Strength (Launch only)
-            {ui::pages::P_SCENARIOS, 20},  // Distance (Spawn only)
-            {ui::pages::P_SCENARIOS, 21},  // CPU Double Jump (Spawn only)
-            {ui::pages::P_SCENARIOS, 22},  // Recovery Mixup
-            {ui::pages::P_SCENARIOS, 23},  // Reset On
+            {ui::pages::P_SCENARIOS, 19},  // Setup
+            {ui::pages::P_SCENARIOS, 20},  // Launch Strength (Launch only)
+            {ui::pages::P_SCENARIOS, 21},  // Distance (Spawn only)
+            {ui::pages::P_SCENARIOS, 22},  // CPU Double Jump (Spawn only)
+            {ui::pages::P_SCENARIOS, 23},  // Recovery Mixup
+            {ui::pages::P_SCENARIOS, 24},  // Reset On
             {ui::pages::P_SCENARIOS, 2},   // Side
             {kSynthPage, kSynthSubMenu},   // More Setup >
-            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
             {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 10)
@@ -396,12 +396,12 @@ namespace extra {
             // [133..143] SDI Training Main (11 rows; 8-9 visible -> 0 default scroll)
             {kSynthPage, kSynthSdiPreset},     // Preset
             {kSynthPage, kSynthSdiLucasSetup}, // Lucas Setup (Lucas only)
-            {ui::pages::P_SCENARIOS, 41},      // Multi-Hit Move (Custom only)
+            {ui::pages::P_SCENARIOS, 42},      // Multi-Hit Move (Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU (canonical presets only)
             {kSynthPage, kSynthLeniency},      // Leniency
             {ui::pages::P_SCENARIOS, 2},       // Side
             {kSynthPage, kSynthSubMenu},       // More Setup >
-            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
@@ -420,19 +420,19 @@ namespace extra {
             {kSynthPage, kSynthLtMode},        // Mode
             {kSynthPage, kSynthLtBelowPreset}, // Preset (Below-Ledge)
             {kSynthPage, kSynthLtSpikePreset}, // Preset (Offstage Spike)
-            {ui::pages::P_SCENARIOS, 32},      // CPU Edgeguard (Below-Ledge Custom only)
+            {ui::pages::P_SCENARIOS, 33},      // CPU Edgeguard (Below-Ledge Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU (canonical presets only)
-            {ui::pages::P_SCENARIOS, 29},      // Timing
-            {ui::pages::P_SCENARIOS, 30},      // Spawn Position
+            {ui::pages::P_SCENARIOS, 30},      // Timing
+            {ui::pages::P_SCENARIOS, 31},      // Spawn Position
             {kSynthPage, kSynthLeniency},      // Leniency
             {kSynthPage, kSynthSubMenu},       // More Setup >
-            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
 
             // [164..173] Ledgetech Subpage "More Setup" (10 rows)
-            {ui::pages::P_SCENARIOS, 28},  // Start
-            {ui::pages::P_SCENARIOS, 31},  // P1 Double Jump
+            {ui::pages::P_SCENARIOS, 29},  // Start
+            {ui::pages::P_SCENARIOS, 32},  // P1 Double Jump
             {ui::pages::P_SCENARIOS, 2},   // Side
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -444,17 +444,17 @@ namespace extra {
 
             // [174..182] Slide-Off Main (9 rows; 8 visible -> 0 default scroll)
             {kSynthPage, kSynthSlidePreset},   // Preset
-            {ui::pages::P_SCENARIOS, 38},      // CPU Attack (Custom only)
+            {ui::pages::P_SCENARIOS, 39},      // CPU Attack (Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU (canonical presets only)
             {ui::pages::P_SCENARIOS, 2},       // Side
             {kSynthPage, kSynthSubMenu},       // More Setup >
-            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
             // [183..189] Slide-Off Subpage "More Setup" (7 rows; [184..189] shared by CC/SD/SP/Grab)
-            {ui::pages::P_SCENARIOS, 37},  // P1 Start
+            {ui::pages::P_SCENARIOS, 38},  // P1 Start
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
             {ui::pages::P_STAGE_CAST, 3},  // Platforms
@@ -469,48 +469,48 @@ namespace extra {
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
             {ui::pages::P_SCENARIOS, 2},       // Side
             {kSynthPage, kSynthSubMenu},       // More Setup >
-            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
             // [200..208] Shield Drop Main (9 rows; 9 visible -> 0 default scroll)
-            {ui::pages::P_SCENARIOS, 33},  // Platform
-            {ui::pages::P_SCENARIOS, 34},  // CPU Attack
-            {ui::pages::P_SCENARIOS, 35},  // CPU Spacing
-            {ui::pages::P_SCENARIOS, 36},  // CPU Facing
+            {ui::pages::P_SCENARIOS, 34},  // Platform
+            {ui::pages::P_SCENARIOS, 35},  // CPU Attack
+            {ui::pages::P_SCENARIOS, 36},  // CPU Spacing
+            {ui::pages::P_SCENARIOS, 37},  // CPU Facing
             {kSynthPage, kSynthSubMenu},   // More Setup >
-            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [209..218] Shield Pressure / OoS Main (10 rows; 8-9 visible -> 0 default scroll)
-            {ui::pages::P_SCENARIOS, 24},  // Role
-            {ui::pages::P_SCENARIOS, 25},  // CPU OoS (Offense)
-            {ui::pages::P_SCENARIOS, 26},  // Edit Shield Pool (Offense + Custom Pool)
-            {ui::pages::P_SCENARIOS, 27},  // CPU Attack (Defense)
+            {ui::pages::P_SCENARIOS, 25},  // Role
+            {ui::pages::P_SCENARIOS, 26},  // CPU OoS (Offense)
+            {ui::pages::P_SCENARIOS, 27},  // Edit Shield Pool (Offense + Custom Pool)
+            {ui::pages::P_SCENARIOS, 28},  // CPU Attack (Defense)
             {ui::pages::P_SCENARIOS, 2},   // Side
             {kSynthPage, kSynthSubMenu},   // More Setup >
-            {ui::pages::P_SCENARIOS, 42},  // Reset Now
+            {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
             // [219..228] Grab Defense / Throw DI Main (10 rows; 8-10 visible -> 0 default scroll)
-            {ui::pages::P_SCENARIOS, 39},      // CPU Action
+            {ui::pages::P_SCENARIOS, 40},      // CPU Action
             {kSynthPage, kSynthGrabDiGoal},    // DI Goal (Throw modes)
             {kSynthPage, kSynthGrabMixup},     // Throw Mixup (Throw modes)
-            {ui::pages::P_SCENARIOS, 40},      // P1 Damage
+            {ui::pages::P_SCENARIOS, 41},      // P1 Damage
             {ui::pages::P_SCENARIOS, 2},       // Side
             {kSynthPage, kSynthSubMenu},       // More Setup >
-            {ui::pages::P_SCENARIOS, 42},      // Reset Now
+            {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
             // [229..238] Footstool & AGT Main (10 rows; stagePlatSlot = 4, speedGateMask = bits 8,9)
-            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {ui::pages::P_SCENARIOS, 45},  // Practice Mode
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
@@ -1495,7 +1495,7 @@ namespace extra {
                 }
                 return off != TM_FIELD(osd.position)
                        && off != TM_FIELD(osd.maxMessages)
-                       && (solo || off != TM_FIELD(osdPresets.flags))
+                       && !((off == TM_FIELD(osdPresets.flags)) && (o.min == main::kOsdFlagMissesOnly || !solo))
                        && off != TM_FIELD(osd.timingMeter)
                        && off != TM_FIELD(osd.techSparkle)
                        && off != TM_FIELD(osdPresets.techSparkleStyle);

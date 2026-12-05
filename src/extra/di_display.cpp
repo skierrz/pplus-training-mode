@@ -121,6 +121,8 @@ namespace extra {
 
     static const gfx::Rgba kBlue = 0x008AFFFF;
     static const gfx::Rgba kGrey = 0xC8C8C8B0;
+    static const gfx::Rgba kFanSurv = 0x3CE890E8;
+    static const gfx::Rgba kFanCombo = 0xFF6B58E8;
     static const gfx::Rgba kRed = 0xFF2020FF;
     static const gfx::Rgba kLand = 0xFFFFFFFF;
     static const gfx::Rgba kHit = 0xFFE040FF;
@@ -1051,13 +1053,30 @@ namespace extra {
             drawPath(s, kWidthMain, kBlue, 'l');
             return;
         }
+        bool isFan = diMode == main::kDiVectorFan;
         bool hasPreview = own || diMode != main::kDiVectorLive;
         drawPath(s, hasPreview ? kWidthThin : kWidthMain, hasPreview ? kGrey : kBlue, 'n');
         if (!hasPreview)
         {
             return;
         }
-        if (diMode != main::kDiVectorLive)
+        if (isFan)
+        {
+            DiVectorResult surv = resolveDi(main::kDiVectorSurvival, s.vx, s.vy, s.x, stageCenterX, facing, 0.0f, 0.0f);
+            Flight sSurv = s;
+            applyDi(sSurv, surv.dx, surv.dy);
+            drawPath(sSurv, kWidthThin + 6, kFanSurv, 's');
+
+            DiVectorResult combo = resolveMaxComboDi(s.vx, s.vy, s.x, stageCenterX, facing);
+            Flight sCombo = s;
+            applyDi(sCombo, combo.dx, combo.dy);
+            drawPath(sCombo, kWidthThin + 6, kFanCombo, 'c');
+            if (!own)
+            {
+                return;
+            }
+        }
+        else if (diMode != main::kDiVectorLive)
         {
             DiVectorResult dv = resolveDi(diMode, s.vx, s.vy, s.x, stageCenterX, facing, st.x, st.y);
             applyDi(s, dv.dx, dv.dy);

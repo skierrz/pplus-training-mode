@@ -429,11 +429,12 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK(strcmp(cntPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 11);
+    REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdPage.options[7].name, "Tech Sparkle") == 0);
-    CHECK(strcmp(osdPage.options[8].name, "Sparkle Style") == 0);
-    CHECK(strcmp(osdPage.options[9].name, "Auto Mode OSDs") == 0);
+    CHECK(strcmp(osdPage.options[6].name, "Misses Only") == 0);
+    CHECK(strcmp(osdPage.options[8].name, "Tech Sparkle") == 0);
+    CHECK(strcmp(osdPage.options[9].name, "Sparkle Style") == 0);
+    CHECK(strcmp(osdPage.options[10].name, "Auto Mode OSDs") == 0);
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 22);
     CHECK(strcmp(osdIndiv.options[19].name, "Fighter Tech") == 0);

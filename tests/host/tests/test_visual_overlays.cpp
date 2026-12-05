@@ -1253,7 +1253,7 @@ TEST(timing_meter, osd_menu_row_and_description)
     main::loadSettings(block);
     const ui::MenuDef& menu = ui::labMenu();
     const ui::Page& osdPage = *menu.pages[ui::pages::P_OSD_MENU];
-    const int meterRow = 6;
+    const int meterRow = 7;
     CHECK_STR("Overhead Timing Bar", osdPage.options[meterRow].name);
     CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(osdPage.options[meterRow].kind));
     CHECK_EQ(static_cast<int>(main::kTimingMeterCount - 1), static_cast<int>(osdPage.options[meterRow].max));
@@ -1261,5 +1261,58 @@ TEST(timing_meter, osd_menu_row_and_description)
     CHECK(osdPage.options[meterRow].enabled != NULL);
     const char* desc = extra::optionDesc(ui::pages::P_OSD_MENU, static_cast<u8>(meterRow));
     REQUIRE(desc != NULL && desc[0] != '\0');
+}
+
+TEST(wave3_viz, di_fan_and_hitbox_launch_arrows_math_and_bounds)
+{
+    // 1. 3-Line DI Fan: Max Combo DI is exact opposite of Survival DI; short label is "DI: Fan".
+    extra::DiVectorResult surv = extra::resolveDiVector(main::kDiVectorSurvival, 2.0f, 1.5f, 10.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+    extra::DiVectorResult combo = extra::resolveMaxComboDi(2.0f, 1.5f, 10.0f, 0.0f, 1.0f);
+    CHECK(combo.overridden);
+    CHECK(std::fabs(combo.dx + surv.dx) < 0.001f);
+    CHECK(std::fabs(combo.dy + surv.dy) < 0.001f);
+    char lbl[16];
+    extra::diVectorShortLabel(main::kDiVectorFan, lbl);
+    CHECK_STR("DI: Fan", lbl);
+
+    // 2. Hitbox Launch-Angle Arrows: mode flags, Sakurai (361), Meteor (270), Autolink (>= 362), 360 -> 0 deg.
+    CHECK(extra::hitboxColorUsesArrows(main::kHitboxColorPropArrows));
+    CHECK(extra::hitboxColorUsesArrows(main::kHitboxColorPrioArrows));
+    CHECK(!extra::hitboxColorUsesArrows(main::kHitboxColorProperty));
+    CHECK(extra::hitboxColorIsPriority(main::kHitboxColorPrioArrows));
+    CHECK(!extra::hitboxColorIsPriority(main::kHitboxColorPropArrows));
+
+    extra::HitboxArrowSpec sak = extra::computeHitboxLaunchArrow(361, 1.0f, 0.0f, 0.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowSakurai), static_cast<int>(sak.kind));
+    CHECK_EQ(0xFACC15FFu, sak.color);
+    CHECK(sak.tipX > 0.0f && sak.tipY > 0.0f);
+
+    extra::HitboxArrowSpec sakLeft = extra::computeHitboxLaunchArrow(361, -1.0f, 0.0f, 0.0f, 4.0f);
+    CHECK(sakLeft.tipX < 0.0f && sakLeft.tipY > 0.0f);
+
+    extra::HitboxArrowSpec met = extra::computeHitboxLaunchArrow(270, 1.0f, 1.0f, 2.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowFixed), static_cast<int>(met.kind));
+    CHECK_EQ(0xE879F9FFu, met.color);
+    CHECK(met.tipY < 2.0f);
+
+    extra::HitboxArrowSpec autoL = extra::computeHitboxLaunchArrow(365, 1.0f, 3.0f, 4.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowAutolink), static_cast<int>(autoL.kind));
+    CHECK_EQ(0x38E8FFFFu, autoL.color);
+
+    // Angle 360 wraps to fixed 0 deg (not Autolink).
+    extra::HitboxArrowSpec a360 = extra::computeHitboxLaunchArrow(360, 1.0f, 0.0f, 0.0f, 4.0f);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowFixed), static_cast<int>(a360.kind));
+    CHECK(a360.tipX > 3.0f && std::fabs(a360.tipY) < 0.05f);
+
+    // Bounded O(1) hitboxSinCosDeg handles huge angles and NaN cleanly without hanging.
+    float s = -1.0f, c = -1.0f;
+    float nanVal = 0.0f;
+    nanVal = nanVal / nanVal;
+    extra::hitboxSinCosDeg(nanVal, s, c);
+    CHECK_EQ(0.0f, s);
+    CHECK_EQ(1.0f, c);
+    extra::hitboxSinCosDeg(1e12f, s, c);
+    CHECK_EQ(0.0f, s);
+    CHECK_EQ(1.0f, c);
 }
 } // namespace tmeter_unit

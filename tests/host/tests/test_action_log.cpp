@@ -413,3 +413,46 @@ TEST(action_log, sf6_frame1_attack_classifies_startup_while_preserving_advantage
     CHECK_EQ(1, static_cast<int>(sf.hasAdvantage));
     CHECK_EQ(1, static_cast<int>(sf.advantage));
 }
+
+TEST(action_log, live_move_frame_data_card_latches_and_formats)
+{
+    using namespace tm::extra;
+    using namespace tm::game;
+    MoveFrameCard card;
+    memset(&card, 0, sizeof(card));
+    char buf[56];
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK_STR("", buf);
+
+    // Idle Wait with no hit/body windows does not latch.
+    CHECK(!moveFrameCardLatch(card, kStatusWait, 0, "Wait1", 60, 0, NULL, NULL, NULL, 0, NULL, NULL, -1.0f));
+    CHECK_EQ(0, static_cast<int>(card.valid));
+
+    // F-Tilt with Hit 5-7, IASA 26, Total 32 latches and formats cleanly.
+    const float hOn[1] = {4.0f};
+    const float hOff[1] = {7.0f};
+    const u8 hKind[1] = {0u};
+    CHECK(moveFrameCardLatch(card, kStatusAttackS3, 40, "AttackS3S", 32, 1, hOn, hOff, hKind, 0, NULL, NULL, 25.0f));
+    CHECK_EQ(1, static_cast<int>(card.valid));
+    CHECK_EQ(5, static_cast<int>(card.startup));
+    CHECK_EQ(7, static_cast<int>(card.activeEnd));
+    CHECK_EQ(26, static_cast<int>(card.iasa));
+    CHECK_EQ(32, static_cast<int>(card.total));
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK_STR("F-Tilt  Hit 5-7  IASA 26  Tot 32", buf);
+
+    // Duplicate frame of same move is a no-op; returning to Wait preserves latched card.
+    CHECK(!moveFrameCardLatch(card, kStatusAttackS3, 40, "AttackS3S", 32, 1, hOn, hOff, hKind, 0, NULL, NULL, 25.0f));
+    CHECK(!moveFrameCardLatch(card, kStatusWait, 0, "Wait1", 60, 0, NULL, NULL, NULL, 0, NULL, NULL, -1.0f));
+    CHECK_EQ(1, static_cast<int>(card.valid));
+
+    // Grab with XLU frames formats Grab + XLU + Tot cleanly.
+    const float gOn[1] = {6.0f};
+    const float gOff[1] = {8.0f};
+    const u8 gKind[1] = {1u};
+    const float bOn[1] = {0.0f};
+    const float bOff[1] = {4.0f};
+    CHECK(moveFrameCardLatch(card, kStatusCatch, 55, "Catch", 30, 1, gOn, gOff, gKind, 1, bOn, bOff, -1.0f));
+    formatMoveFrameCard(card, buf, sizeof(buf));
+    CHECK_STR("Grab  Grab 7-8  XLU 1-4  Tot 30", buf);
+}

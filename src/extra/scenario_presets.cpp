@@ -86,7 +86,7 @@ namespace extra {
         bool s_resumeFromPause = false;
     }
 
-    TM_STATIC_ASSERT(sizeof(ui::pages::ScenarioMenuState) == 35, tm_scenario_menu_state_size);
+    TM_STATIC_ASSERT(sizeof(ui::pages::ScenarioMenuState) == 36, tm_scenario_menu_state_size);
 
     void scen_detail::readMenuConfigInto(ScenarioConfig& out)
     {
@@ -135,7 +135,8 @@ namespace extra {
             kSdAtkFullHopUair,   // shieldDropAttack
             kSlideAtkUnderUair,  // slideOffAttack
             kSlideStartStanding, // slideOffStart
-            kEgResetStageSafe    // edgeguardReset
+            kEgResetStageSafe,   // edgeguardReset
+            kScenarioVarOff      // variance
         };
         static const ui::pages::ScenarioExtMenuState kExtDef = {
             ui::pages::kLeniencyNormal, // leniency
@@ -849,6 +850,10 @@ namespace extra {
         }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
+        if (cfg.side == kScenarioSideAlternate)
+        {
+            return static_cast<int>(s_net->state.resolvedSide);
+        }
         return cfg.side < kScenarioSideCount ? static_cast<int>(cfg.side) : static_cast<int>(kScenarioSideRandom);
     }
 
