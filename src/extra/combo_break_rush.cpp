@@ -1413,9 +1413,19 @@ namespace extra {
             return;
         }
         const ComboBreakState& st = net->st;
-        if (st.mode != kRushFree && !st.finished && st.timerFrames > 0u && st.timerFrames <= 300u)
+        const bool wide = gfx::widescreen();
+        const bool timed = (st.mode != kRushFree);
+        if (timed && !st.finished && st.timerFrames > 0u)
         {
-            ui::showMatchCountdown(static_cast<s32>(st.timerFrames));
+            if (st.timerFrames <= 300u)
+            {
+                ui::showMatchCountdown(static_cast<s32>(st.timerFrames));
+            }
+            else
+            {
+                // Brawl's real native centered P+ timer (InfTime_TopN).
+                ui::showMatchTimer(static_cast<s32>(st.timerFrames));
+            }
         }
         if (net->timeUpPhase >= 2u)
         {
@@ -1428,65 +1438,66 @@ namespace extra {
             return;
         }
 
-        // Frameless Split Broadcast Corners / Open Top-Center Sky:
-        // Keeps the entire upper-center target airspace (x = 200..440) 100% open while
-        // floating DisplayFont arcade readouts directly on the sky inside the 5% CRT safe margin
-        // (zero scrim banners, zero vertical side-tabs).
-        const bool wide = gfx::widescreen();
+        // Cohesive Top-Center Arcade Cluster around Brawl's native centered P+ timer:
+        //  - Center: real Brawl InfTime_TopN (or INFINITE in Free Play) with `3 TARGETS`
+        //    tucked cleanly left-underneath the timer.
+        //  - Left-flanking the timer cluster: compact score + multiplier + slim chain bar
+        //    + drop-shadowed BEST readout so the eye reads the entire arcade HUD in one glance
+        //    while leaving both outer skies 100% open.
         const float xs = ui::layout::xsOf(wide);
-        const float topY = 26.0f;
-        const float lx = 36.0f;
-        const float rx = 604.0f;
+        const float timerLeft = 320.0f - 60.5f * xs;
+        const float scoreRight = 320.0f - 82.0f * xs;
+        const float topY = 41.0f;
 
-        const bool timed = (st.mode != kRushFree);
-        unsigned secs = timed ? ((static_cast<unsigned>(st.timerFrames) + 59u) / 60u) : 0u;
-        const bool urgent = timed && (st.finished || secs <= 5u);
-
-        // Pass 1: crisp 3.5px obsidian-framed chain decay bar directly beneath the hero score.
-        const float chainW = 132.0f * xs;
-        const float chainY = topY + 25.0f;
-        gfx::fillRect(lx - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.5f, 0x04070CD8u);
-        gfx::fillRect(lx, chainY, chainW, 3.5f, 0x263446B8u);
+        // Pass 1: compact 3px monochrome-framed chain decay bar tucked right under score/multiplier,
+        // bottom-aligned with Brawl's native InfTime_TopN digits (y = 41..64).
+        const float chainW = 86.0f * xs;
+        const float chainX = scoreRight - chainW;
+        const float chainY = topY + 19.0f;
+        gfx::fillRect(chainX - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.0f, 0x080808D8u);
+        gfx::fillRect(chainX, chainY, chainW, 3.0f, 0x282828B4u);
         if (st.chainFrames > 0)
         {
             float fw = chainW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames);
             gfx::Rgba fillCol = st.multiplier >= 7 ? kHudRed : (st.multiplier >= 4 ? kHudGold : kHudGreen);
-            gfx::fillRect(lx, chainY, fw, 3.5f, fillCol);
-            if (fw >= 2.5f * xs)
+            gfx::fillRect(chainX, chainY, fw, 3.0f, fillCol);
+            if (fw >= 2.0f * xs)
             {
-                gfx::fillRect(lx + fw - 2.0f * xs, chainY, 2.0f * xs, 3.5f, 0xFFFFFFE8u);
+                gfx::fillRect(chainX + fw - 1.5f * xs, chainY, 1.5f * xs, 3.0f, 0xFFFFFFE8u);
             }
         }
 
-        // Pass 2: batched arcade typography (DisplayFont score/multiplier/clock + crisp outlined meta).
-        char buf[36];
-        const float metaSc = ui::style::scaleForCap(9.0f);
-        snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.score));
-        float sw = drawArcadeNum(lx, topY + 2.5f, buf, st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
-                                 st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 19.0f, 1.0f, 0);
-
-        snprintf(buf, sizeof(buf), "x%u", static_cast<unsigned>(st.multiplier));
+        // Pass 2: compact DisplayFont score/multiplier flanking left of timer + crisp drop-shadow meta.
+        char scoreBuf[16];
+        char multBuf[8];
+        char metaBuf[32];
+        snprintf(scoreBuf, sizeof(scoreBuf), "%u", static_cast<unsigned>(st.score));
+        snprintf(multBuf, sizeof(multBuf), "x%u", static_cast<unsigned>(st.multiplier));
+        float multSc = ui::style::displayScaleForCap(10.5f);
+        float multW = gfx::displayTextWidth(multBuf, multSc);
         int tier = st.multiplier >= 7 ? 3 : (st.multiplier >= 4 ? 2 : (st.multiplier >= 2 ? 1 : 0));
         static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
         static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
-        drawArcadeNum(lx + sw + 7.0f * xs, topY + 7.5f, buf, kMultTop[tier], kMultBot[tier], 13.0f, 1.0f, 0);
+        drawArcadeNum(scoreRight, topY + 4.5f, multBuf, kMultTop[tier], kMultBot[tier], 10.5f, 1.0f, 2);
+        drawArcadeNum(scoreRight - multW - 5.0f * xs, topY, scoreBuf,
+                      st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
+                      st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 15.0f, 1.0f, 2);
 
-        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xDCE8F4FFu;
-        const char* leftFmt = !timed ? "BREAKS %u  CHAIN %u"
-                                     : (st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u  CHAIN %u" : "BEST --  CHAIN %u"));
-        u32 arg1 = !timed ? st.breaks : (st.bestScore > 0u ? st.bestScore : st.streak);
-        snprintf(buf, sizeof(buf), leftFmt, static_cast<unsigned>(arg1), static_cast<unsigned>(st.streak));
-        drawOutlinedText(lx, ui::style::textYForCap(topY + 32.0f, metaSc), buf, metaCol, metaSc, metaSc);
+        const float metaCap = 8.5f;
+        const float metaY = topY + 28.0f;
+        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xF0F4F8FFu;
+        const char* leftFmt = !timed ? "BREAKS %u"
+                                     : (st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u" : "BEST --"));
+        u32 arg1 = !timed ? st.breaks : st.bestScore;
+        snprintf(metaBuf, sizeof(metaBuf), leftFmt, static_cast<unsigned>(arg1));
+        drawShadowCapText(scoreRight, metaY, metaBuf, metaCol, metaCap, true);
 
-        gfx::Rgba cTop = !timed ? 0x7CF4E0FFu : (urgent ? 0xFF8892FFu : 0xFFFFFFFFu);
-        gfx::Rgba cBot = !timed ? 0x14B8A6FFu : (urgent ? 0xDC2626FFu : 0xB8CEE2FFu);
-        if (!timed || st.finished) strcpy(buf, timed ? "TIME UP!" : "INFINITE");
-        else snprintf(buf, sizeof(buf), "%u:%02u", secs / 60u, secs % 60u);
-        drawArcadeNum(rx, timed ? (topY + 2.5f) : (topY + 6.5f), buf, cTop, cBot, timed ? 19.5f : 14.0f, 1.0f, 2);
-
-        snprintf(buf, sizeof(buf), timed ? "%u TARGETS" : "FREE PLAY", static_cast<unsigned>(st.breaks));
-        drawOutlinedText(rx - gfx::textWidth(buf, metaSc), ui::style::textYForCap(topY + 30.0f, metaSc), buf,
-                         0xDCE8F4FFu, metaSc, metaSc);
+        if (!timed)
+        {
+            drawArcadeNum(320.0f, topY + 3.0f, "INFINITE", 0x7CF4E0FFu, 0x14B8A6FFu, 14.0f, 1.0f, 1);
+        }
+        snprintf(metaBuf, sizeof(metaBuf), timed ? "%u TARGETS" : "FREE PLAY", static_cast<unsigned>(st.breaks));
+        drawShadowCapText(timerLeft, metaY, metaBuf, 0xF0F4F8FFu, metaCap, false);
 #if TM_TEST_TELEMETRY
         net->debug.draw2dCalls++;
 #endif

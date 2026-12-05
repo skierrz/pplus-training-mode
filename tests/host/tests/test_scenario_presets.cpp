@@ -729,7 +729,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(disp.options[13].name, "Lab Debug") == 0);
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[13].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 14);
+    REQUIRE(hudOvl.count == 15);
     CHECK(strcmp(hudOvl.options[2].name, "Offline VS Displays") == 0);
     CHECK(strcmp(hudOvl.options[3].name, "Ledgedash HUD") == 0);
     CHECK(strcmp(hudOvl.options[7].name, "Hitlag Meter") == 0);

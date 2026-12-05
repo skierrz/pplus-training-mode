@@ -209,7 +209,7 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(strcmp(gen.options[10].name, "Return to Mode Select") == 0);
 
     const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 14);
+    REQUIRE(ovl.count == 15);
     CHECK(strcmp(ovl.options[2].name, "Offline VS Displays") == 0);
     CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ovl.options[2].kind));
     CHECK_EQ(0, static_cast<int>(ovl.options[2].def));

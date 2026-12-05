@@ -643,69 +643,6 @@ namespace game {
 }
 
 namespace record {
-    class ExtraLiteStartState : public StartState {
-    public:
-        virtual const char* name() const
-        {
-            return "lite";
-        }
-        virtual bool save(const Players& who, const char*& why)
-        {
-            if (main::s_hooks != NULL && main::s_hooks->liteSave != NULL)
-            {
-                return main::s_hooks->liteSave(who, why);
-            }
-            why = "extra module not loaded";
-            return false;
-        }
-        virtual bool restore(bool mirror, const int* extra, const char*& why)
-        {
-            if (main::s_hooks != NULL && main::s_hooks->liteRestore != NULL)
-            {
-                return main::s_hooks->liteRestore(mirror, extra, why);
-            }
-            why = "extra module not loaded";
-            return false;
-        }
-        virtual void clear()
-        {
-            if (main::s_hooks != NULL && main::s_hooks->liteClear != NULL)
-            {
-                main::s_hooks->liteClear();
-            }
-        }
-        virtual bool saved() const
-        {
-            return main::s_hooks != NULL && main::s_hooks->liteSaved != NULL && main::s_hooks->liteSaved();
-        }
-        virtual Players players() const
-        {
-            Players p = {-1, -1};
-            if (main::s_hooks != NULL && main::s_hooks->litePlayers != NULL)
-            {
-                main::s_hooks->litePlayers(p);
-            }
-            return p;
-        }
-    };
-
-    static ExtraLiteStartState s_extraLiteStart;
-
-    StartState& liteStartState()
-    {
-        return s_extraLiteStart;
-    }
-
-    bool liteSet(const Players& who, const LitePlacement in[2], const char*& why)
-    {
-        if (main::s_hooks != NULL && main::s_hooks->liteSet != NULL)
-        {
-            return main::s_hooks->liteSet(who, in, why);
-        }
-        why = "extra module not loaded";
-        return false;
-    }
-
     static Slot* storageBase()
     {
         return (main::s_hooks != NULL && main::s_hooks->recordStorageBase != NULL)

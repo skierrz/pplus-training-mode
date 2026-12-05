@@ -397,6 +397,37 @@ namespace extra {
             }
         }
 
+        // Crisp vertical Landing / Release seam line on the left edge of `fx->seamCell`.
+        if (!repStrip && fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
+        {
+            float sx = i2f(f2i(bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f + 0.5f));
+            gfx::fillRect(sx - 1.5f * xs, bar.y0 - 2.0f, 3.0f * xs, bh + 4.0f, fadeRgba(0x04070CE8u, alpha));
+            gfx::fillRect(sx - 0.5f * xs, bar.y0 - 1.0f, 1.5f * xs, bh + 2.0f, fadeRgba(0xF8FCFFFFu, alpha));
+        }
+
+        // Slim icy-white Hitlag freeze underline beneath ONLY the frames frozen in hitlag
+        // (distinct from red/green Early/Window colors so there is zero double-bar confusion).
+        float subBarBot = bar.y1;
+        if (!repStrip && fx != NULL && fx->hitlagBits != 0u && fx->hitlagCount > 0u)
+        {
+            const float hlY = bar.y1 + 1.0f;
+            const float hlH = 2.5f;
+            int maxHl = fx->hitlagCount > 16u ? 16 : static_cast<int>(fx->hitlagCount);
+            gfx::Rgba hlCol = fadeRgba(0xF4FAFFFFu, alpha);
+            for (int b = 0; b < maxHl; b++)
+            {
+                int cellIdx = static_cast<int>(fx->hitlagEndCell) - b;
+                if (cellIdx < 0 || cellIdx >= n) break;
+                if ((fx->hitlagBits & (1u << b)) != 0u)
+                {
+                    float hx = bar.x0 + innerPadX + i2f(cellIdx) * (cellW + gap);
+                    gfx::fillRect(hx - 0.5f * xs, hlY - 0.5f, cellW + xs, hlH + 1.0f, troughCol);
+                    gfx::fillRect(hx, hlY, cellW, hlH, hlCol);
+                }
+            }
+            subBarBot = hlY + hlH;
+        }
+
         // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
         {
@@ -405,17 +436,37 @@ namespace extra {
             gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
         }
 
-        // Bold black-outlined white upward pointer arrow (^) centered under `ptrPx`.
+        // Bold black-outlined white upward pointer arrow(s) (^) centered under press cells.
         if (drawPtr)
         {
-            float halfBase = 4.4f * xs;
+            float halfBase = 4.2f * xs;
             float outPad = 1.4f * xs;
-            float tipY = bar.y1 + 1.5f;
-            float baseY = bar.y1 + 7.5f;
+            float tipY = subBarBot + 1.5f;
+            float baseY = subBarBot + 7.2f;
             gfx::fillTri(ptrPx, tipY - 0.5f, ptrPx - halfBase - outPad, baseY + 1.0f, ptrPx + halfBase + outPad,
                          baseY + 1.0f, fadeRgba(ui::style::kHudOutlineHeavy, alpha));
             gfx::fillTri(ptrPx, tipY, ptrPx - halfBase, baseY, ptrPx + halfBase, baseY,
                          fadeRgba(0xFFFFFFFFu, alpha));
+            if (fx != NULL && fx->extraPtrCount > 0u)
+            {
+                int ec = fx->extraPtrCount > 3u ? 3 : static_cast<int>(fx->extraPtrCount);
+                for (int e = 0; e < ec; e++)
+                {
+                    float eIdx = fx->extraPtrPos[e];
+                    if (eIdx < 0.0f) eIdx = 0.0f;
+                    if (eIdx > i2f(n - 1)) eIdx = i2f(n - 1);
+                    float ex = bar.x0 + innerPadX + eIdx * (cellW + gap) + cellW * 0.5f;
+                    if (ex - halfBase - outPad < bar.x0) ex = bar.x0 + halfBase + outPad;
+                    if (ex + halfBase + outPad > bar.x1) ex = bar.x1 - halfBase - outPad;
+                    ex = i2f(f2i(ex + 0.5f));
+                    float stOff = i2f(fx->extraPtrStack[e]) * 6.5f;
+                    gfx::fillTri(ex, tipY + stOff - 0.5f, ex - halfBase - outPad, baseY + stOff + 1.0f,
+                                 ex + halfBase + outPad, baseY + stOff + 1.0f,
+                                 fadeRgba(ui::style::kHudOutlineHeavy, alpha));
+                    gfx::fillTri(ex, tipY + stOff, ex - halfBase, baseY + stOff, ex + halfBase, baseY + stOff,
+                                 fadeRgba(0xFFFFFFFFu, alpha));
+                }
+            }
         }
 
         // ---- PASS 2: ALL TEXT (single uninterrupted font pass) ----

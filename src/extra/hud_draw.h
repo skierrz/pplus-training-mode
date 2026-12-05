@@ -83,7 +83,8 @@ namespace extra {
         const char* label;
     };
 
-    // Optional visual extras for drawTimingBar (pointer glide, hit flash, green-window end ticks, rep-pip mode).
+    // Optional visual extras for drawTimingBar (pointer glide, multi-press arrows,
+    // Landing/Release seam divider, P+ hitlag sub-bar, hit flash, end ticks, rep-pip mode).
     struct TimingBarFx {
         float pointerPos; // >= 0.0f: continuous cell index for smooth pointer glide (overrides pointerCell)
         int flashCell;    // >= 0: cell index receiving landed hit flash
@@ -95,6 +96,13 @@ namespace extra {
         const char* repTag; // non-NULL: right-side micro-label for rep-history strips ("Streak" / "Reps")
         bool isRepStrip;    // true: render spaced discrete streak/rep pips instead of timing bar cells
         float yOffset;      // optional vertical shift (e.g. step cleanly below Brawl's match timer)
+        int seamCell;       // > 0: bright vertical Landing/Release divider on left edge of seamCell
+        u8 extraPtrCount;   // 0..3 additional press pointers (for multi-press mashing)
+        u8 extraPtrStack[3]; // vertical stack tier (0 or 1) when multiple presses hit the same frame
+        float extraPtrPos[3];
+        u16 hitlagBits;     // pre-landing hitlag bitmask (bit 0 = frame just before landing)
+        u8 hitlagEndCell;   // cell index corresponding to bit 0 of hitlagBits
+        u8 hitlagCount;     // max hitlag cells to inspect (<= 16)
     };
 
     // Unified Zone 1 Top-Center Timing / State Bar:

@@ -1135,18 +1135,19 @@ TEST(settings_file, combo_meters_corrupt_bit7_is_masked_on_load_and_round_trips)
     u8* metersByte = host::card::data(kFileA) + comboArea->offset
                      + offsetof(main::ComboTrainerSettings, enabledMeters);
 
-    // Corrupt bit 7 set alongside valid bits: bit 7 is masked off, valid bits stay.
-    *metersByte = static_cast<u8>(0x80u | subset);
+    // Bit 7 (kMeterNumbers) persists cleanly alongside sibling meter bits.
+    *metersByte = static_cast<u8>(main::kMeterNumbers | subset);
     reseal(kFileA);
     boot();
-    CHECK_EQ(static_cast<int>(subset), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(static_cast<int>(main::kMeterNumbers | subset),
+             static_cast<int>(main::settings().comboTrainer.enabledMeters));
     storage::detach();
 
-    // Only corrupt bit 7 set: loads cleanly as 0.
-    *metersByte = 0x80u;
+    // Only kMeterNumbers set: loads cleanly as kMeterNumbers.
+    *metersByte = main::kMeterNumbers;
     reseal(kFileA);
     boot();
-    CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(static_cast<int>(main::kMeterNumbers), static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
     // Round-trip a clean mask across save and reboot.
     const u8 nextMask = main::kMeterHitstun | main::kMeterLedgeIntang;
@@ -1156,11 +1157,12 @@ TEST(settings_file, combo_meters_corrupt_bit7_is_masked_on_load_and_round_trips)
     boot();
     CHECK_EQ(static_cast<int>(nextMask), static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
-    // Corrupt bit 7 in the in-memory settings block is also masked on loadSettings().
+    // Full 8-bit mask round-trips cleanly through loadSettings().
     u8* block = host::fakes::block();
-    main::settings().comboTrainer.enabledMeters = static_cast<u8>(0x80u | main::kMeterShieldstun);
+    main::settings().comboTrainer.enabledMeters = static_cast<u8>(main::kMeterNumbers | main::kMeterShieldstun);
     CHECK(!main::loadSettings(block));
-    CHECK_EQ(static_cast<int>(main::kMeterShieldstun), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(static_cast<int>(main::kMeterNumbers | main::kMeterShieldstun),
+             static_cast<int>(main::settings().comboTrainer.enabledMeters));
     storage::detach();
 }
 

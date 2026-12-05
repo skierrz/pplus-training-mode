@@ -179,7 +179,7 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/game/code_menu.cpp src/main/game/overlays.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/replay_takeover.cpp src/main/game/ready_go_skip.cpp \
-                   src/main/record/start_state.cpp src/main/record/slots.cpp
+                   src/main/record/slots.cpp
 MAIN_MOVED_SRCS :=
 MAIN_SRCS   := $(filter-out $(INFO_EXTRA_SRCS),$(sort $(call rwildcard,src/main,*.cpp))) $(MAIN_MOVED_SRCS) \
                $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
