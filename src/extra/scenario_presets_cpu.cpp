@@ -1,0 +1,864 @@
+#include "extra/scenario_presets_core.h"
+#include "extra/scenario_presets_core_internal.h"
+
+#include <cstdio>
+#include <string.h>
+
+#include "extra/net_alloc.h"
+#include "main/cpu/fighter_input.h"
+#include "shared/game/status_ids.h"
+#include "shared/math_util.h"
+
+namespace tm {
+namespace extra {
+    using namespace scenario_detail;
+    static inline void cpuEmit(ScenarioCpuOutput& out, u32 btn, float sx, float sy)
+    {
+        out.buttons = btn;
+        out.stickX = sx;
+        out.stickY = sy;
+    }
+
+    static inline void cpuCStick(ScenarioCpuOutput& out, float sx, float sy)
+    {
+        cpuEmit(out, cpu::button::kAttack | cpu::button::kSmash | cpu::button::kCStick, sx, sy);
+    }
+
+    static inline void cpuResetPhase(ScenarioCpuState& st, u8 cd, bool clearDelay)
+    {
+        st.phase = 0;
+        st.timer = 0;
+        if (clearDelay) st.delay = 0;
+        if (cd != 0) st.cooldown = cd;
+    }
+
+    static inline void cpuSetPhase(ScenarioCpuState& st, u8 phase, u8 timer = 0)
+    {
+        st.phase = phase;
+        st.timer = timer;
+    }
+
+    static inline bool cpuFaceTarget(const ScenarioCpuInput& in, float toward, ScenarioCpuOutput& out)
+    {
+        if (in.cpuLr * toward < 0.0f)
+        {
+            out.stickX = toward * 0.45f;
+            return true;
+        }
+        return false;
+    }
+
+#pragma dont_inline on
+    static bool tickCooldown(ScenarioCpuState& st)
+    {
+        if (st.cooldown > 0)
+        {
+            st.cooldown--;
+            return true;
+        }
+        return false;
+    }
+
+    static void emitAtkReset(ScenarioCpuState& st, ScenarioCpuOutput& out)
+    {
+        out.buttons = cpu::button::kAttack;
+        cpuResetPhase(st, 40, true);
+    }
+
+    enum { kBtnAtk = 0, kBtnSpec = 1, kBtnCStk = 2 };
+
+    static u32 decodeBtn(u8 k)
+    {
+        static const u32 kBtns[3] = {
+            cpu::button::kAttack, cpu::button::kSpecial,
+            cpu::button::kAttack | cpu::button::kSmash | cpu::button::kCStick
+        };
+        return kBtns[k < 3 ? k : 0];
+    }
+
+    static void emitScaled(ScenarioCpuOutput& out, u8 btnKind, float toward, s8 sx20, s8 sy20)
+    {
+        cpuEmit(out, decodeBtn(btnKind), toward * i2fScale(sx20, 0.05f), i2fScale(sy20, 0.05f));
+    }
+
+    // 0 = Nair, 1 = Fair, 2 = Uair, 3 = Dair
+    static void emitAirAtk(ScenarioCpuOutput& out, u8 dir, float lr)
+    {
+        if (dir == 0) out.buttons = cpu::button::kAttack;
+        else cpuCStick(out, dir == 1 ? lr : 0.0f, dir == 2 ? 1.0f : (dir == 3 ? -1.0f : 0.0f));
+    }
+
+    static float stickDivClamp(float num, float div, float lim)
+    {
+        return clampf(num / div, -lim, lim);
+    }
+
+    static bool cpuApproachOrFace(const ScenarioCpuInput& in, float absDx, float toward, float maxDist, float walkSpd,
+                                  bool needFace, ScenarioCpuOutput& out)
+    {
+        if (absDx > maxDist)
+        {
+            out.stickX = toward * walkSpd;
+            return true;
+        }
+        return needFace && cpuFaceTarget(in, toward, out);
+    }
+
+    static bool cpuWaitDelay(ScenarioCpuState& st, u32 rng, u8 base, u8 span)
+    {
+        if (st.phase == 0)
+        {
+            if (st.delay == 0)
+            {
+                st.delay = static_cast<u8>(base + (rng % span));
+                st.timer = 0;
+            }
+            st.timer++;
+            if (st.timer < st.delay)
+            {
+                return true;
+            }
+            st.phase = 1;
+            st.timer = 0;
+        }
+        return false;
+    }
+
+    static bool cpuAirWaitEnd(ScenarioCpuState& st, bool cpuAir, u8 maxT, u8 cd, bool clearDelay)
+    {
+        st.timer++;
+        if (!cpuAir || st.timer >= maxT)
+        {
+            cpuResetPhase(st, cd, clearDelay);
+            return true;
+        }
+        return false;
+    }
+
+    static bool cpuTryFastfall(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out, float maxVy)
+    {
+        if (in.cpuAir && in.cpuVy <= maxVy && (st.flags & kCpuFlagFastfell) == 0u)
+        {
+            out.stickY = -1.0f;
+            st.flags |= kCpuFlagFastfell;
+            return true;
+        }
+        return false;
+    }
+
+    static bool stepShDairFastfall(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                                   float dx, float absDx, float toward, float approachDist, float jumpStick,
+                                   float ffVy)
+    {
+        if (st.phase == 1)
+        {
+            if (!in.cpuAir && in.cpuCanAct && !cpuApproachOrFace(in, absDx, toward, approachDist, 0.70f, true, out))
+            {
+                cpuEmit(out, cpu::button::kJump, toward * jumpStick, 0.0f);
+                st.flags = 0;
+                cpuSetPhase(st, 2);
+            }
+            return false;
+        }
+        if (st.phase == 2)
+        {
+            st.timer++;
+            if (in.cpuAir)
+            {
+                cpuCStick(out, 0.0f, -1.0f);
+                cpuSetPhase(st, 3);
+            }
+            else if (st.timer >= 10) cpuSetPhase(st, 1);
+            else out.stickX = toward * jumpStick;
+            return false;
+        }
+        if (st.phase == 3)
+        {
+            if (in.cpuAir)
+            {
+                out.stickX = stickDivClamp(dx, 8.0f, 1.0f);
+                cpuTryFastfall(in, st, out, ffVy);
+            }
+            else if (in.cpuCanAct)
+            {
+                cpuSetPhase(st, 4);
+                return true;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    static void runGroundPoke(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out, int idx,
+                              float absDx, float toward)
+    {
+        struct PokeSpec { u8 dist2, walk20, btn, face, cd; s8 sx20, sy20; };
+        static const PokeSpec kPoke[4] = {
+            {26, 13, kBtnCStk, 1, 38, 20, 0},   // Fsmash
+            {23, 13, kBtnAtk, 1, 38, 11, 0},    // Ftilt
+            {20, 12, kBtnCStk, 0, 34, 0, -20},  // Dsmash
+            {20, 12, kBtnAtk, 0, 34, 0, 11}     // Utilt
+        };
+        const PokeSpec& pk = kPoke[idx];
+        if (!in.cpuAir && in.cpuCanAct
+            && !cpuApproachOrFace(in, absDx, toward, i2fScale(pk.dist2, 0.5f), i2fScale(pk.walk20, 0.05f),
+                                  pk.face != 0, out))
+        {
+            emitScaled(out, pk.btn, toward, pk.sx20, pk.sy20);
+            cpuResetPhase(st, pk.cd, true);
+        }
+    }
+    static void stepSdiCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                           float dx, float absDx, float toward, bool cpuGndAct)
+    {
+        out.active = true;
+        if (in.sdiPreset == kSdiPresetFoxUthrow)
+        {
+            bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == game::kStatusCatchPull
+                              || in.cpuStatus == game::kStatusCatchDashPull || in.cpuStatus == game::kStatusCatchWait;
+            if (st.phase == 0)
+            {
+                if (holdingHmn) { cpuSetPhase(st, 1); st.delay = 0; return; }
+                if (tickCooldown(st)) return;
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.5f, 0.70f, true, out))
+                {
+                    out.buttons = cpu::button::kAttack | cpu::button::kGuard;
+                    st.cooldown = 16;
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                if (!holdingHmn) { cpuSetPhase(st, in.cpuStatus == game::kStatusThrow ? 2 : 0); return; }
+                if (in.idleGateActive) return;
+                if (st.delay == 0)
+                {
+                    st.delay = static_cast<u8>((in.leniency == 0 ? 6u : (in.leniency == 2 ? 12u : 8u)) + (in.rng % 22u));
+                    st.timer = 0;
+                }
+                if (st.timer < 255) st.timer++;
+                if (st.timer >= st.delay && in.cpuStatus == game::kStatusCatchWait)
+                {
+                    out.stickY = 1.0f;
+                    cpuSetPhase(st, 2);
+                }
+                return;
+            }
+            if (st.phase == 2)
+            {
+                if (in.cpuStatus != game::kStatusThrow && cpuGndAct) { st.flags = 0; cpuSetPhase(st, 3); }
+                return;
+            }
+            if (st.phase == 3)
+            {
+                if (st.timer < 255) st.timer++;
+                float tLead = clampf((in.hmnY - in.cpuY) * 0.45f, 10.0f, 16.0f);
+                float predX = in.hmnX + in.hmnVx * tLead;
+                if (cpuGndAct && (math::absf(predX - in.cpuX) <= 14.0f || in.hmnY > in.cpuY + 24.0f))
+                {
+                    cpuEmit(out, cpu::button::kJump, stickDivClamp(predX - in.cpuX, 10.0f, 1.0f), 0.0f);
+                    cpuSetPhase(st, 4);
+                }
+                else out.stickX = stickDivClamp(predX - in.cpuX, 8.0f, 1.0f);
+                return;
+            }
+            if (st.phase == 4)
+            {
+                if (st.timer < 255) st.timer++;
+                float px7 = in.hmnX + in.hmnVx * 7.0f;
+                float driftX = stickDivClamp(px7 - in.cpuX, 9.0f, 1.0f);
+                if (!in.cpuAir)
+                {
+                    cpuEmit(out, cpu::button::kJump, driftX, 0.0f);
+                    if (st.timer >= 10) cpuSetPhase(st, 3);
+                    return;
+                }
+                float dyNow = in.hmnY - in.cpuY;
+                float relY7 = dyNow + (in.hmnVy - in.cpuVy) * 7.0f + 3.1f;
+                if (dyNow > 22.0f && st.timer >= 6 && in.cpuVy <= 2.8f && (st.flags & kCpuFlagUsedDj) == 0u)
+                {
+                    st.flags |= kCpuFlagUsedDj;
+                    cpuEmit(out, cpu::button::kJump, driftX, 0.0f);
+                }
+                else if (math::absf(px7 - (in.cpuX + in.cpuVx * 7.0f)) <= 13.0f && dyNow <= 22.0f
+                         && relY7 >= -4.0f && relY7 <= 20.0f)
+                {
+                    cpuCStick(out, 0.0f, 1.0f);
+                    cpuSetPhase(st, 5);
+                }
+                else out.stickX = driftX;
+                return;
+            }
+            if (st.phase == 5)
+            {
+                if (in.cpuAir) out.stickX = stickDivClamp(in.hmnX - in.cpuX, 9.0f, 1.0f);
+                else cpuSetPhase(st, 6);
+            }
+            return;
+        }
+
+        if (in.sdiPreset == kSdiPresetLucasUsmash && in.sdiLucasSetup == kSdiLucasDairConfirm)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 8, 16)) return;
+            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 10.5f, 0.70f, 0.1f) && st.phase == 4)
+            {
+                if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.0f, 0.70f, true, out))
+                {
+                    cpuCStick(out, 0.0f, 1.0f);
+                    cpuSetPhase(st, 5);
+                }
+            }
+            return;
+        }
+
+        if (in.sdiPreset >= kSdiPresetLucasUsmash && in.sdiPreset <= kSdiPresetSonicUsmash)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 19)) return;
+            if (st.phase == 1 && cpuGndAct
+                && !cpuApproachOrFace(in, absDx, toward, in.sdiPreset == kSdiPresetSonicUsmash ? 6.0f : 6.5f, 0.72f, true, out))
+            {
+                cpuCStick(out, 0.0f, 1.0f);
+                cpuSetPhase(st, 2);
+            }
+            return;
+        }
+
+        if (in.sdiPreset == kSdiPresetFoxDrillShine)
+        {
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 6, 13)) return;
+            if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.65f, 0.15f))
+            {
+                if (st.phase == 4)
+                {
+                    if (st.timer < (in.leniency == 2 ? 2u : 0u)) { st.timer++; return; }
+                    if (cpuGndAct) { cpuEmit(out, cpu::button::kSpecial, 0.0f, -1.0f); cpuSetPhase(st, 5); }
+                }
+                else if (st.phase == 5 && ++st.timer >= 10) { out.buttons = cpu::button::kJump; cpuSetPhase(st, 6); }
+            }
+            return;
+        }
+
+        u8 move = resolveMultiHitMove(in.multiHitMove, in.cpuFtKind);
+        if (st.lastMove != move) { scenarioCpuStateReset(st); st.lastMove = move; }
+        if (tickCooldown(st)) return;
+
+        if (move >= kMultiHitNair && move <= kMultiHitDownAir)
+        {
+            float takeoffDiv = move == kMultiHitUpAir ? 14.0f : (move == kMultiHitFair ? 11.0f : 9.0f);
+            float approachDist = move == kMultiHitFair ? 10.5f : 8.5f;
+            float takeoffSteerX = stickDivClamp(dx, takeoffDiv, 1.0f);
+            float airSteerX = stickDivClamp(dx - in.cpuVx * 8.0f, 3.0f, 1.0f);
+            if (st.phase == 0)
+            {
+                if (cpuGndAct)
+                {
+                    if (absDx > approachDist || (in.hmnAir && in.hmnY > in.cpuY + 18.0f))
+                    {
+                        out.stickX = stickDivClamp(dx, 5.0f, 0.55f);
+                        return;
+                    }
+                    if (move == kMultiHitFair && cpuFaceTarget(in, toward, out)) return;
+                    cpuEmit(out, cpu::button::kJump, takeoffSteerX, 0.0f);
+                    cpuSetPhase(st, 1);
+                }
+            }
+            else if (st.phase == 1)
+            {
+                st.timer++;
+                if (in.cpuAir)
+                {
+                    if (move == kMultiHitUpAir) { out.stickX = airSteerX; cpuSetPhase(st, 2, 1); }
+                    else
+                    {
+                        emitAirAtk(out, move == kMultiHitDownAir ? 3 : (move == kMultiHitFair ? 1 : 0), in.cpuLr);
+                        cpuSetPhase(st, 3);
+                    }
+                }
+                else if (st.timer >= 12) cpuResetPhase(st, 0, false);
+                else out.stickX = takeoffSteerX;
+            }
+            else if (st.phase == 2)
+            {
+                if (!in.cpuAir) { cpuResetPhase(st, 0, false); return; }
+                st.timer++;
+                bool readyForUpAir =
+                    in.hmnAir ? (st.timer >= kUpAirAirborneDelay)
+                              : ((st.timer >= kUpAirMinFrames && in.cpuVy <= 0.25f && in.cpuY <= in.hmnY + 12.0f)
+                                 || st.timer >= kUpAirMaxFrames);
+                if (readyForUpAir) { emitAirAtk(out, 2, in.cpuLr); cpuSetPhase(st, 3); }
+                else out.stickX = airSteerX;
+            }
+            else if (!cpuAirWaitEnd(st, in.cpuAir, 30, 10, false)) out.stickX = airSteerX;
+            return;
+        }
+
+        struct GroundSdiSpec {
+            u8 range2, walk20, btn, needFace, mash, steerMax20, endT, cd;
+            s8 sx20, sy20, steerDiv;
+        };
+        static const GroundSdiSpec kGnd[4] = {
+            {17, 13, kBtnAtk, 1, 1, 0, 24, 22, 0, 0, 0},
+            {16, 12, kBtnSpec, 1, 0, 9, 14, 26, 0, 20, 6},
+            {28, 12, kBtnSpec, 0, 0, 20, 12, 22, 20, 0, -1},
+            {16, 12, kBtnSpec, 0, 1, 11, 16, 24, 0, -20, 5}
+        };
+        const GroundSdiSpec& g = kGnd[move >= kMultiHitRapidJab && move <= kMultiHitDownB ? (move - kMultiHitRapidJab) : 0];
+        if (st.phase == 0)
+        {
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, i2fScale(g.range2, 0.5f), i2fScale(g.walk20, 0.05f),
+                                                g.needFace != 0, out))
+            {
+                emitScaled(out, g.btn, toward, g.sx20, g.sy20);
+                cpuSetPhase(st, 1, g.mash);
+            }
+        }
+        else
+        {
+            st.timer++;
+            if (g.steerDiv < 0) out.stickX = toward;
+            else if (g.steerDiv > 0) out.stickX = stickDivClamp(dx, i2f(g.steerDiv), i2fScale(g.steerMax20, 0.05f));
+            u32 btn = decodeBtn(g.btn);
+            if (g.mash != 0 && (st.timer & 1) == 0 && (in.lastButtons & btn) == 0) out.buttons = btn;
+            if (st.timer >= g.endT) cpuResetPhase(st, g.cd, false);
+        }
+    }
+
+    static void stepLedgetechCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                                 float absDx, float toward, bool cpuGndAct)
+    {
+        if (in.ledgetechMode == kLtModeOffstageSpike)
+        {
+            if ((st.flags & kCpuFlagDone) != 0u) return;
+            if (in.ledgetechTiming == kLtTimeHoldActive)
+            {
+                if (in.hmnHitstun > 0) { st.flags |= kCpuFlagDone; return; }
+                out.active = true;
+                if (st.phase == 0 && in.cpuAir) { cpuCStick(out, 0.0f, -1.0f); cpuSetPhase(st, 1); }
+                return;
+            }
+            u8 startup = ledgetechMoveStartup(kLtModeOffstageSpike, in.ledgetechPreset, kLtAtkDair);
+            if (st.phase == 0)
+            {
+                out.active = true;
+                float tLead = i2f(10 + startup);
+                float predX = in.hmnX + in.hmnVx * tLead;
+                float predY = in.hmnY + in.hmnVy * tLead;
+                if (cpuGndAct && in.hmnHitstun == 0 && math::absf(predX - in.ledgeX) <= 22.0f
+                    && predY >= in.ledgeY - 34.0f && predY <= in.ledgeY + 18.0f)
+                {
+                    out.stickX = in.outward;
+                    cpuSetPhase(st, 1);
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                out.active = true;
+                out.stickX = in.outward;
+                if (in.cpuAir) cpuSetPhase(st, 2);
+                return;
+            }
+            if (st.phase == 2)
+            {
+                out.active = true;
+                st.timer++;
+                float px = in.hmnX + in.hmnVx * i2f(startup);
+                float py = in.hmnY + in.hmnVy * i2f(startup);
+                if ((math::absf(px - in.cpuX) <= 13.0f && py <= in.cpuY + 8.0f && py >= in.cpuY - 28.0f)
+                    || st.timer >= 14)
+                {
+                    cpuCStick(out, 0.0f, -1.0f);
+                    cpuSetPhase(st, 3);
+                }
+                else out.stickX = stickDivClamp(in.hmnX - in.cpuX, 8.0f, 1.0f);
+                return;
+            }
+            if (st.phase == 3)
+            {
+                st.timer++;
+                if (in.hmnHitstun > 0 || !in.cpuAir || st.timer >= 20) st.flags |= kCpuFlagDone;
+                else out.active = true;
+            }
+            return;
+        }
+
+        u8 atk = ledgetechPresetAttack(kLtModeBelowLedge, in.ledgetechPreset, in.ledgetechAttack);
+        if (atk == kLtAtkDair && st.phase > 0)
+        {
+            out.active = true;
+            if (st.phase == 1)
+            {
+                st.timer++;
+                if (in.cpuAir) { emitAirAtk(out, 3, in.cpuLr); cpuSetPhase(st, 2); }
+                else if (st.timer >= 10) cpuResetPhase(st, 0, false);
+            }
+            else { out.stickX = -toward * 0.35f; cpuAirWaitEnd(st, in.cpuAir, 24, 20, false); }
+            return;
+        }
+        if (tickCooldown(st)) return;
+        float tLead = i2f(ledgetechMoveStartup(kLtModeBelowLedge, in.ledgetechPreset, atk));
+        float predX = in.hmnX + in.hmnVx * tLead;
+        float predY = in.hmnY + in.hmnVy * tLead;
+        float lenAdj = in.leniency == 0 ? -1.5f : (in.leniency == 2 ? 2.0f : 0.0f);
+        float maxX = (atk >= kLtAtkNeutralB ? 16.0f : 12.4f) + maxf(0.0f, i2f(in.spacingOffset)) + lenAdj;
+        bool inBox = in.ledgetechTiming == kLtTimeHoldActive
+                     || (math::absf(predX - in.cpuX) <= maxX && predY >= in.cpuY - 16.0f && predY <= in.cpuY + 18.0f)
+                     || (absDx <= maxX && in.hmnY >= in.cpuY - 18.0f && in.hmnY <= in.cpuY + 20.0f);
+        if (cpuGndAct && inBox && in.hmnHitstun == 0)
+        {
+            out.active = true;
+            if (cpuFaceTarget(in, toward, out)) return;
+            if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
+            struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
+            static const LtAtkSpec kLt[7] = {
+                {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18}, {kBtnCStk, 20, 0, 28},
+                {kBtnCStk, 0, -20, 26}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
+            };
+            emitScaled(out, kLt[atk].btn, toward, kLt[atk].sx20, kLt[atk].sy20);
+            st.cooldown = kLt[atk].cd;
+        }
+    }
+#pragma dont_inline reset
+
+    void stepScenarioCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (in.preset == kScenarioOff || in.hmnOutOfPlay || in.cpuOutOfPlay)
+        {
+            return;
+        }
+
+        float dx = in.hmnX - in.cpuX;
+        float toward = dx >= 0.0f ? 1.0f : -1.0f;
+        float absDx = math::absf(dx);
+        const bool cpuGndAct = !in.cpuAir && in.cpuCanAct;
+
+        // Idle-input reset gate: keep CPU neutral until P1 releases stick/buttons
+        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1).
+        bool allowIdleGateGrab = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow);
+        if (in.idleGateActive && !allowIdleGateGrab)
+        {
+            out.active = true;
+            return;
+        }
+
+        switch (in.preset)
+        {
+        case kScenarioMultiHitSdi:
+            stepSdiCpu(in, st, out, dx, absDx, toward, cpuGndAct);
+            break;
+
+        case kScenarioLedgetech:
+            stepLedgetechCpu(in, st, out, absDx, toward, cpuGndAct);
+            break;
+
+        case kScenarioShieldPressure:
+        {
+            if (in.shieldRole != kShieldRoleDefense) return;
+            out.active = true;
+            u8 defAtk = in.shieldDefAttack < 5 ? in.shieldDefAttack : static_cast<u8>(kShieldDefShfflNair);
+            if (tickCooldown(st)
+                || cpuWaitDelay(st, in.rng, defAtk == kShieldDefGetup ? 8u : 15u,
+                                defAtk == kShieldDefGetup ? 12u : 21u))
+            {
+                return;
+            }
+            if (defAtk == kShieldDefGetup)
+            {
+                if (in.cpuStatus == 0x4D || in.cpuStatus == 0x4E || in.cpuStatus == 0x50) emitAtkReset(st, out);
+            }
+            else if (defAtk <= kShieldDefShfflBair)
+            {
+                // Realistic late SHFFL Nair (0) / Dair (1) / Bair (2).
+                if (st.phase == 1)
+                {
+                    if (!cpuGndAct) return;
+                    if (absDx > 13.0f) { out.stickX = toward * 0.75f; return; }
+                    float wantLr = defAtk == kShieldDefShfflBair ? -toward : toward;
+                    if (in.cpuLr * wantLr < 0.0f) { out.stickX = wantLr * 0.45f; return; }
+                    cpuEmit(out, cpu::button::kJump, toward * 0.45f, 0.0f);
+                    st.flags = 0;
+                    cpuSetPhase(st, 2);
+                }
+                else if (st.phase == 2)
+                {
+                    st.timer++;
+                    out.stickX = stickDivClamp(dx, 10.0f, 0.75f);
+                    if (in.cpuAir && ((in.cpuVy < 0.0f && in.cpuY <= in.hmnY + 13.0f) || st.timer >= 14))
+                    {
+                        if (defAtk == kShieldDefShfflNair) cpuEmit(out, cpu::button::kAttack, 0.0f, 0.0f);
+                        else if (defAtk == kShieldDefShfflDair) cpuCStick(out, 0.0f, -1.0f);
+                        else cpuCStick(out, -in.cpuLr, 0.0f);
+                        cpuSetPhase(st, 3);
+                    }
+                    else if (!in.cpuAir && st.timer >= 10) cpuSetPhase(st, 1);
+                }
+                else
+                {
+                    if (!cpuTryFastfall(in, st, out, 0.0f)) out.stickX = stickDivClamp(dx, 12.0f, 0.50f);
+                    if (cpuAirWaitEnd(st, in.cpuAir, 26, 22, true)) st.flags = 0;
+                }
+            }
+            else
+            {
+                // Dash Attack
+                if (!in.cpuAir)
+                {
+                    out.stickX = toward;
+                    if (absDx <= 14.0f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04)) emitAtkReset(st, out);
+                }
+            }
+            break;
+        }
+
+        case kScenarioShieldDrop:
+        {
+            if (in.shieldDropAttack == kSdAtkOff) return;
+            out.active = true;
+            if (in.holdShieldWin && !in.cpuAir)
+            {
+                out.buttons = cpu::button::kGuard;
+                return;
+            }
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 18, 22)) return;
+            if (in.shieldDropAttack == kSdAtkOnPlat)
+            {
+                // On-Platform Pressure: SHFFL Nair/Dair or grounded F-Tilt mix.
+                if (st.phase == 1 && (in.rng & 3u) == 0u)
+                {
+                    runGroundPoke(in, st, out, 1, absDx, toward);
+                    return;
+                }
+                if (stepShDairFastfall(in, st, out, dx, absDx, toward, 11.0f, 0.70f, 0.0f))
+                {
+                    cpuResetPhase(st, 24, true);
+                }
+                return;
+            }
+            // Height-matched Full-Hop U-Air (0) or SHFFL Aerial (1) from floor under platform.
+            float platY = in.targetPlatY > 1.0f ? in.targetPlatY : in.hmnY;
+            float dy = platY - in.cpuY;
+            if (st.phase == 1)
+            {
+                if (!cpuGndAct) return;
+                if (cpuApproachOrFace(in, absDx, toward, 11.0f, 0.65f, false, out)) return;
+                cpuEmit(out, cpu::button::kJump, stickDivClamp(dx, 14.0f, 0.55f), 0.0f);
+                st.flags = 0;
+                cpuSetPhase(st, 2, 1);
+            }
+            else if (st.phase == 2)
+            {
+                st.timer++;
+                float airX = stickDivClamp(dx, 10.0f, 0.85f);
+                bool fullHop = in.shieldDropAttack == kSdAtkFullHopUair || dy > 22.0f;
+                if (!in.cpuAir)
+                {
+                    if (fullHop) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
+                    else out.stickX = airX;
+                    if (st.timer >= 12) cpuSetPhase(st, 1);
+                }
+                else if (fullHop && st.timer < 5)
+                {
+                    cpuEmit(out, cpu::button::kJump, airX, 0.0f);
+                }
+                else if (dy > 38.0f && (st.flags & kCpuFlagUsedDj) == 0u && in.cpuVy < 0.8f
+                         && in.cpuY < platY - 12.0f)
+                {
+                    st.flags |= kCpuFlagUsedDj;
+                    cpuEmit(out, cpu::button::kJump, airX, 0.0f);
+                }
+                else if (in.cpuY >= platY - 14.0f || (st.timer >= 16 && in.cpuVy <= 0.3f))
+                {
+                    if (in.shieldDropAttack == kSdAtkFullHopUair) cpuCStick(out, 0.0f, 1.0f);
+                    else cpuEmit(out, cpu::button::kAttack, 0.0f, 0.0f);
+                    cpuSetPhase(st, 3);
+                }
+                else out.stickX = airX;
+            }
+            else
+            {
+                if (!cpuTryFastfall(in, st, out, 0.0f)) out.stickX = stickDivClamp(dx, 10.0f, 0.70f);
+                if (cpuAirWaitEnd(st, in.cpuAir, 32, 24, true)) st.flags = 0;
+            }
+            break;
+        }
+
+        case kScenarioSlideOff:
+        {
+            if (in.holdShieldWin && !in.cpuAir)
+            {
+                out.active = true;
+                out.buttons = cpu::button::kGuard;
+                return;
+            }
+            if (in.hasPlatform && in.slideOffAttack != kSlideAtkOnPlatFtilt)
+            {
+                out.active = true;
+                if (tickCooldown(st)) return;
+                float hopX = stickDivClamp(dx, 14.0f, 0.45f);
+                if (st.phase == 0)
+                {
+                    if (cpuGndAct && !in.hmnAir && in.hmnHitstun == 0)
+                    {
+                        bool isFair = in.slideOffAttack == kSlideAtkUnderFair;
+                        if (cpuApproachOrFace(in, absDx, toward, isFair ? 8.5f : 5.5f, 0.60f, isFair, out)) return;
+                        cpuEmit(out, cpu::button::kJump, hopX, 0.0f);
+                        st.flags = 0;
+                        cpuSetPhase(st, (in.hmnY - in.cpuY) < 24.5f ? 4 : 1, 1);
+                    }
+                }
+                else if (st.phase == 1 || st.phase == 4)
+                {
+                    bool lowPlat = (st.phase == 4);
+                    st.timer++;
+                    float airX = stickDivClamp(dx, 10.0f, 0.85f);
+                    if (!in.cpuAir)
+                    {
+                        if (!lowPlat) cpuEmit(out, cpu::button::kJump, hopX, 0.0f);
+                        else out.stickX = hopX;
+                        if (st.timer >= 12) cpuResetPhase(st, 0, false);
+                    }
+                    else if (!lowPlat && st.timer < 5) cpuEmit(out, cpu::button::kJump, airX, 0.0f);
+                    else if (lowPlat
+                                 ? (in.cpuY >= in.hmnY - (in.slideOffAttack == kSlideAtkUnderUair ? 15.0f : 12.0f)
+                                    || st.timer >= 6)
+                                 : (in.cpuY >= in.hmnY
+                                                   - (in.slideOffAttack == kSlideAtkUnderUair
+                                                          ? (in.cpuVy > 2.2f ? 24.0f : 13.0f)
+                                                          : 9.0f)
+                                    || (st.timer >= 16 && in.cpuVy <= 0.4f)))
+                    {
+                        emitAirAtk(out, in.slideOffAttack == kSlideAtkUnderFair ? 1
+                                            : (in.slideOffAttack == kSlideAtkUnderNair ? 0 : 2),
+                                   in.cpuLr);
+                        cpuSetPhase(st, 2);
+                    }
+                    else out.stickX = airX;
+                }
+                else
+                {
+                    if (!cpuTryFastfall(in, st, out, -0.05f)) out.stickX = stickDivClamp(dx, 8.0f, 1.0f);
+                    if (cpuAirWaitEnd(st, in.cpuAir, 30, 28, false)) st.flags = 0;
+                }
+                return;
+            }
+            bool repeatS3 = !in.cpuAir && in.cpuStatus == game::kStatusAttackS3 && (in.lastButtons & cpu::button::kAttack) == 0;
+            if (repeatS3 || (!tickCooldown(st) && cpuGndAct && !in.hmnAir && absDx < 22.0f && in.hmnHitstun == 0))
+            {
+                out.active = true;
+                if (!repeatS3 && cpuApproachOrFace(in, absDx, toward, 9.5f, 0.60f, true, out)) return;
+                emitScaled(out, kBtnAtk, toward, 13, -5);
+                if (!repeatS3) st.cooldown = 34;
+            }
+            break;
+        }
+
+        case kScenarioGrabEscape:
+        {
+            if (in.grabAction == kGrabActStand) return;
+            out.active = true;
+            bool holdingHmn = isCaptureHoldStatus(in.hmnStatus) || in.cpuStatus == game::kStatusCatchPull
+                              || in.cpuStatus == game::kStatusCatchDashPull || in.cpuStatus == game::kStatusCatchWait
+                              || in.cpuStatus == game::kStatusCatchAttack;
+            if (holdingHmn)
+            {
+                if (st.phase != 2)
+                {
+                    st.phase = 2;
+                    st.timer = 0;
+                    st.resolvedThrow = in.grabAction == kGrabActRandThrow
+                                           ? static_cast<u8>(kGrabActFThrow + (in.rng & 3u))
+                                           : in.grabAction;
+                    u8 mix = in.grabMixup == kGrabMixRandom ? static_cast<u8>((in.rng >> 2) % 3u) : in.grabMixup;
+                    st.pummelLeft = mix == kGrabMixPummel ? static_cast<u8>(1u + ((in.rng >> 4) & 1u)) : 0u;
+                    st.holdDelay = mix == kGrabMixHold ? static_cast<u8>(10u + ((in.rng >> 5) % 15u)) : 2u;
+                }
+                else if (st.timer < 255) st.timer++;
+                if (in.grabAction != kGrabActRandThrow) st.resolvedThrow = in.grabAction;
+                if (in.grabAction != kGrabActHold)
+                {
+                    if (in.cpuStatus == game::kStatusCatchAttack)
+                    {
+                        if ((st.flags & 1u) == 0u)
+                        {
+                            if (st.pummelLeft > 0u) st.pummelLeft--;
+                            st.flags |= 1u;
+                            st.timer = 0;
+                        }
+                    }
+                    else
+                    {
+                        st.flags &= static_cast<u8>(~1u);
+                        if (in.cpuStatus == game::kStatusCatchWait)
+                        {
+                            if (st.pummelLeft > 0u && st.timer >= 2u)
+                            {
+                                out.buttons = cpu::button::kAttack;
+                            }
+                            else if (st.timer >= st.holdDelay)
+                            {
+                                if (st.resolvedThrow == kGrabActFThrow) out.stickX = in.cpuLr;
+                                else if (st.resolvedThrow == kGrabActBThrow) out.stickX = -in.cpuLr;
+                                else out.stickY = st.resolvedThrow == kGrabActUThrow ? 1.0f : -1.0f;
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+            if (st.phase == 2) { st.phase = 3; st.cooldown = 30; st.flags = 0; return; }
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 14)) return;
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.5f, 0.65f, true, out))
+            {
+                out.buttons = cpu::button::kAttack | cpu::button::kGuard;
+                st.cooldown = 20;
+            }
+            break;
+        }
+
+        case kScenarioFloorhug:
+        {
+            out.active = true;
+            if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 16, 20)) return;
+            bool secondary = in.ccMove == kCcMoveSecondary || (in.ccMove == kCcMoveMix && (in.rng & 1u) != 0u);
+            if (in.ccPreset == kCcPresetSheik && secondary)
+            {
+                // Sheik Secondary = Dash Attack.
+                if (!in.cpuAir)
+                {
+                    out.stickX = toward;
+                    if (absDx <= 15.0f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04)) emitAtkReset(st, out);
+                }
+                break;
+            }
+            float reach = in.ccPreset == kCcPresetMarth ? 13.5f : (in.ccPreset == kCcPresetFox ? 7.2f : 11.0f);
+            if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, reach, 0.70f, true, out))
+            {
+                out.buttons = cpu::button::kAttack;
+                if (in.ccPreset == kCcPresetFox)
+                {
+                    if (secondary) { out.stickX = toward * 0.6f; out.stickY = -0.35f; } // Down-angled F-Tilt
+                    else out.stickY = -0.7f; // Primary = D-Tilt (hits all crouching hurtboxes)
+                }
+                else if (in.ccPreset == kCcPresetSheik)
+                {
+                    out.stickX = toward * 0.6f; // Sheik Primary = F-Tilt
+                }
+                else
+                {
+                    // Marth & Custom: Primary = D-Tilt, Secondary = F-Tilt.
+                    if (secondary) out.stickX = toward * 0.6f;
+                    else out.stickY = -0.7f;
+                }
+                st.cooldown = 28;
+            }
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+
+}
+}
