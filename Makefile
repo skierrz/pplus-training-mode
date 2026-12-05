@@ -496,7 +496,9 @@ check-host:
 FUZZ_ITERS ?= 1000
 FUZZ_ARGS ?=
 fuzz-host:
-	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --only prop_shrink --fuzz-iters $(FUZZ_ITERS) $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --only prop_ --fuzz-iters $(FUZZ_ITERS) $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tools/lab_studio/verify_codecs.py
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_ppc_stack_and_profile.py
 
 VERIFY_RELEASE_ARGS ?=
 verify-release:
