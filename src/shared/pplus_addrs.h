@@ -27,7 +27,12 @@ namespace addrs {
         static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
         static const u32 kCameraRemoveQuake = 0x8009DD40u;      // cmRemoveQuake(int)
         static const u32 kSetObjScale = 0x800B6E08u;            // MuObject::setScale
+        static const u32 kMuMsgAttachMuObject = 0x800B8DECu;    // MuMsg::attachMuObject
         static const u32 kMuMsgPrintf = 0x800B9230u;            // MuMsg::printf
+        static const u32 kMuMsgSetFontColor = 0x800B93A4u;      // MuMsg::setFontColor
+        static const u32 kMuMsgSetAlignMode = 0x800B93C4u;      // MuMsg::setAlignMode
+        static const u32 kMuMsgSetFontWidthModeProp = 0x800B940Cu; // MuMsg::setFontWidthModeProportional
+        static const u32 kMuMsgSetFontType = 0x800B9488u;       // MuMsg::setFontType
         static const u32 kIfCloseTrainingMenu = 0x800DCE04u;    // IfMinigameTraining close menu
         static const u32 kCentreLoadModels = 0x800DD960u;       // IfCenter model table loader
         static const u32 kTimerSetup = 0x800DDB54u;             // IfCenter timer setup
