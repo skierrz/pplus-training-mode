@@ -240,6 +240,19 @@ def cmd_test_chaos_matrix(rest):
                         if en_after["active"] == en_before["active"]:
                             raise ChaosError(f"Zelda->Sheik transform did not switch active instance ({en_before['active']})")
 
+                    # Exercise curated Start->Z quick reset under Strict-MMU and verify live recovery.
+                    rst_pos = len(emu.log_text())
+                    emu.press(0, ["START"], frames=3, after=14)
+                    if "lab: menu opened" not in emu.log_text()[rst_pos:]:
+                        raise ChaosError("Start->Z reset: START did not open curated pause menu")
+                    emu.press(0, ["Z"], frames=3, after=24)
+                    if "lab: menu closed" not in emu.log_text()[rst_pos:]:
+                        raise ChaosError("Start->Z reset: Z did not trigger curated reset & close menu")
+                    gf2 = nav.game_frame(emu)
+                    _en_rst, f_after = _check_fighters_finite(emu, solo)
+                    if gf2 <= gf1 + 10:
+                        raise ChaosError(f"game_frame stalled after Start->Z reset ({gf1} -> {gf2})")
+
                     largest_net, total_net, _blocks, _alloc = WS._network_heap_stats(emu)
                     if largest_net < WS.MIN_COSTUME_FREE:
                         raise ChaosError(
@@ -264,7 +277,7 @@ def cmd_test_chaos_matrix(rest):
 
                     dt = time.monotonic() - ct0
                     detail = (
-                        f"gf {gf0}->{gf1}, P1=({f_after['x']:.1f},{f_after['y']:.1f}) st={f_after['status']:#x}, "
+                        f"gf {gf0}->{gf1}->rst:{gf2}, P1=({f_after['x']:.1f},{f_after['y']:.1f}) st={f_after['status']:#x}, "
                         f"netFree={largest_net:#x} ({dt:.1f}s)"
                     )
                     print(f"  [PASS] {name:<26} {detail}", flush=True)
