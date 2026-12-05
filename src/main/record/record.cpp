@@ -35,120 +35,12 @@
 #include "shared/perf.h"
 #include "shared/telemetry.h"
 
+#include "main/record/record_internal.h"
+
 namespace tm {
 namespace record {
     using main::settings;
-
-    enum Side { kHmn = 0, kCpu = 1 };
-
-    // CPU Mode values; HMN Mode values (Off, Record, Playback, Re-Record) map
-    // onto them by adding 1 for non-Off entries.
-    enum Mode { kModeOff, kModeControl, kModeRecord, kModePlayback, kModeReRecord };
-    enum Counter { kCounterOff, kCounterEnds, kCounterCpuHit, kCounterHmnHit, kCounterAnyHit };
-    enum AutoRestore { kAutoOff, kAutoPlaybackEnds, kAutoCounter };
-    enum Takeover { kTakeHmn, kTakeCpu, kTakeNone };
-    enum Mirror { kMirrorOff, kMirrorOn, kMirrorRandom };
-
-    enum {
-        kAutoRestoreDelay = 24, // 0.4 s pause before automatic restore
-        kMessageFrames = 150,
-        kPorts = 4,
-        // gmGlobalModeMelee +0x98: per-player gmPlayerInitData, 0x5C bytes
-        // (gm_global_mode_melee.h): +1 state (0 human, 1 CPU), +7 controller
-        // number. Training sets each fighter input's controller (aiInput
-        // +0x8) to it minus one every frame (observed in an instruction trace).
-        kModePlayers = 0x98,
-        kPlayerSize = 0x5C,
-        kPlayerState = 0x1,
-        kPlayerController = 0x7,
-        kStateHuman = 0,
-        kStateCpu = 1
-#if TM_TEST_TELEMETRY
-        ,
-        kTestMagic = 0x544D5243 // "TMRC"
-#endif
-    };
-
-#if TM_TEST_TELEMETRY
-    // Requests the harness writes into the test block (the menu actions).
-    enum Request {
-        kReqNone,
-        kReqSaveOrRestore,
-        kReqRestore,
-        kReqDelete,
-        kReqResave,
-        kReqPrune,
-        kReqCopySlot,
-        kReqDeleteSlot,
-        kReqHmnMode,
-        kReqCpuMode,
-        kReqSlot,
-        kReqMirror
-    };
-
-    // Fixed layout: scripts/record_tests.py reads and writes it by offset.
-    struct TestBlock {
-        u32 magic;          // 0x00
-        u32 request;        // 0x04 Request; set back to 0 when carried out
-        u32 result;         // 0x08 requests carried out
-        u32 pausedCalls;    // 0x0C the player's input hook calls while Training was paused
-        u32 steps;          // 0x10 game steps the recorded fighters ran
-        u32 t[2];           // 0x14 game steps since the restore (both the same)
-        u32 flags;          // 0x1C TestFlags
-        u32 restores;       // 0x20
-        u32 storage;        // 0x24
-        u32 bytes;          // 0x28
-        u16 start[2][6];    // 0x2C
-        u16 end[2][6];      // 0x44
-        u32 lossy;          // 0x5C
-        u32 takeover[2];    // 0x60 frame of the last takeover per side
-        u32 loops;          // 0x68
-        u32 held;           // 0x6C game-pads passes held by Start Paused
-        u32 playSlot[2];    // 0x70 slot played (Random resolved)
-        u32 stepT;          // 0x78 the frame (t) of the last step the player's fighter ran
-        u32 startFrame;     // 0x7C the match's frame counter when the run started (t = counter - this - 1)
-        u32 rewinds;        // 0x80 Frame Decrement presses taken
-        u32 rewound;        // 0x84 rewinds that reached their frame
-        u32 rewindTarget;   // 0x88 the frame the last one went back to
-        u32 rewindTicks;    // 0x8C its time from the press to the frame (OS ticks)
-        u32 rewindPasses;   // 0x90 main-loop passes it took after the load
-        u32 refused;        // 0x94 Frame Decrement presses refused
-        u16 startExt[2][6]; // 0x98 slots 7-12 start frames
-        u16 endExt[2][6];   // 0xB0 slots 7-12 end frames
-    };
-
-    enum TestFlags {
-        kFlagSaved = 0x1,
-        kFlagHolding = 0x2,
-        kFlagHmnCancelled = 0x4,
-        kFlagCpuCancelled = 0x8,
-        kFlagPadSwapped = 0x10,
-        kFlagStorage = 0x20,
-        kFlagMirrored = 0x40,
-        kFlagHmnNeutral = 0x80,
-        kFlagExact = 0x100,      // the positions are a savestate
-        kFlagDetached = 0x200,   // a state saved from other positions was loaded
-        kFlagSavePending = 0x400,
-        kFlagMessage = 0x800,
-        kFlagRecArmed = 0x1000
-    };
-#endif
-
-    struct SideState {
-        int player;      // player number of this side's fighter, -1 if none
-        bool cancelled;  // playback over for this run (takeover, end, counter)
-        bool takenOver;  // by live input
-        bool counter;    // the CPU went to its counter behaviour
-        int playSlot;    // slot index played (Random resolved at the restore)
-        // This step's control, decided before the driver runs.
-        bool want;
-        bool pass;       // keep what update() produced (the player's pad)
-        bool neutral;
-        Input out;
-        int refused;     // the mode refused last, logged once
-        bool fullLogged;
-        bool pendingClear; // stale slot data to clear on first armed write
-    };
+    using namespace rec_detail;
 
     class RecordSource : public cpu::Source {
     public:
@@ -158,42 +50,50 @@ namespace record {
         virtual void released(const cpu::Owner& who);
     };
 
+
+    namespace rec_detail {
 #if TM_TEST_TELEMETRY
-    static TestBlock s_test;
+        TestBlock s_test;
+        u32 s_rewindStart = 0;
+        bool s_testReqPending = false;
 #endif
-    static SideState s_side[kSides];
+        SideState s_side[kSides];
+        StartState* s_start = NULL;
+        bool s_active = false;
+        int s_storageTries = 0;
+        bool s_storageWanted = false;
+        bool s_stepRan = false;
+        u8 s_sidesRan = 0;
+        u32 s_t = 0;
+        bool s_restorePending = false;
+        bool s_exact = false;
+        int s_savePending = kSaveNone;
+        bool s_detached = false;
+        bool s_holding = false;
+        bool s_recArmed = false;
+        bool s_mirrored = false;
+        bool s_swapPad = false;
+        bool s_hmnNeutral = false;
+        u32 s_hadInputs[kSides];
+        const char* s_message = NULL;
+        int s_messageTimer = 0;
+        int s_rewind = kRewindNone;
+        u32 s_rewindTarget = 0;
+        bool s_faAnchor = false;
+        bool s_faAnchorPending = false;
+        bool s_faAnchorFailed = false;
+        u32 s_logged[kSides];
+        bool s_looped = false;
+        ImportStart s_import;
+    }
+
     static RecordSource s_source[kSides];
-    static StartState* s_start = NULL;
     static void (*s_innerInput)(const iface::FighterInput*) = NULL;
     static void (*s_innerPads)(u32, gfPadStatus*) = NULL;
-    static bool s_active = false;
-    // Passes to retry storageAllocate() if FighterTechqniq is not empty at
-    // match start (in Training it is empty once Mr. Resetti is disabled;
-    // costumes decompress in Network, not FighterTechqniq).
-    enum { kStorageTries = 600 };
-    static int s_storageTries = 0;
-    // Lazy FighterTechqniq allocation: stays false on match boot so Final
-    // Smashes (P+ C2820440 requires FighterTechqniq < 256 B) work until
-    // Recording, .tmr import, or Frame-Decrement rewind actually needs slots.
-    static bool s_storageWanted = false;
-    static bool s_stepRan = false;
-    // The sides whose fighters ran a step since the last afterStep(): the
-    // game runs two steps in one pass of the main loop when it catches up
-    // after a slow frame, and the second one must not reuse frame t.
-    static u8 s_sidesRan = 0;
     static bool s_doubleLogged = false;
     static void afterStep();
-    static u32 s_t = 0; // game steps since the positions were restored
-    static bool s_restorePending = false;
-    // The start state: always the lite one (positions, for the fallback and
-    // mirroring) and, when the savestate took it, the recording's savestate
-    // slot (s_exact). Saves wait for a top of the main loop that allows one.
-    enum SaveKind { kSaveNone, kSaveNew, kSaveAgain, kSavePrune, kSaveImport };
-    static bool s_exact = false;
-    static int s_savePending = kSaveNone;
-    static u32 s_gen = 0;         // +1 at every save of the positions
-    static u32 s_runId = 0;       // +1 at every resetRun()
-    static bool s_detached = false; // a quick state from other positions was loaded
+    static u32 s_gen = 0;
+    static u32 s_runId = 0;
     struct QuickMark {
         bool valid;
         u32 gen;
@@ -212,48 +112,21 @@ namespace record {
     };
     static QuickMark s_quick[savestate::kMaxQuickSlots];
 
-    static void clearQuickMarks()
+    void rec_detail::clearQuickMarks()
     {
         for (int i = 0; i < savestate::kMaxQuickSlots; i++)
         {
             s_quick[i].valid = false;
         }
     }
-    static bool s_holding = false;
-    static bool s_recArmed = false;
     static u8 s_prevStartOnInput = 0;
-    static bool s_mirrored = false;
     static bool s_cpuTrainingControl = false;
-    static bool s_swapPad = false;   // the CPU reads the player's controller
-    static bool s_hmnNeutral = false; // the player's own fighter is held neutral
-    static u32 s_hmnFlick = cpu::button::kFlickJump; // the player's released-pad bits
-    static bool s_live = false; // the player's pad shows input this pass
-    static bool s_paused = false; // Training's pause menu is open
+    static u32 s_hmnFlick = cpu::button::kFlickJump;
+    static bool s_live = false;
+    static bool s_paused = false;
     static int s_restoreTimer = 0;
-    static u32 s_hadInputs[kSides];  // slots with inputs, for the chance rows
-    static const char* s_message = NULL;
-    static int s_messageTimer = 0;
     static u32 s_rng = 1;
-
-    // Frame Decrement (rewind). The run log (slots.h) holds both sides' inputs of frames 0 .. s_logged - 1 of this run. A rewind asks
-    // the savestate for the start state (kRewindLoad), then replays the log
-    // (kRewindReplay) until frame s_rewindTarget is the next one to run. The
-    // replay also repeats what a live takeover did (the frame of each is
-    // kept) and the damage the run started with (its random percent was
-    // rolled once). Bursts of game steps run in one main-loop pass, drawn
-    // once (see burst()).
-    enum RewindPhase { kRewindNone, kRewindLoad, kRewindReplay };
-    enum { kNoTake = 0xFFFFFFFF };
-    static int s_rewind = kRewindNone;
-    static u32 s_rewindTarget = 0;
-    // Freeplay FA-anchor rewind: when Frame Advance is entered with no saved
-    // Recording positions and a Rewind button bound, capture a silent anchor
-    // into kSlotRecording and log stepped frames into runLogSlot(0/1).
-    static bool s_faAnchor = false;
-    static bool s_faAnchorPending = false;
-    static bool s_faAnchorFailed = false;
-
-    static void clearFaAnchor(bool clearFailed)
+    void rec_detail::clearFaAnchor(bool clearFailed)
     {
         s_faAnchor = false;
         s_faAnchorPending = false;
@@ -262,13 +135,9 @@ namespace record {
             s_faAnchorFailed = false;
         }
     }
-#if TM_TEST_TELEMETRY
-    static u32 s_rewindStart = 0; // OSGetTick at the press
-#endif
-    static u32 s_logged[kSides];
     static u32 s_takeAt[kSides];
-    static bool s_looped = false; // Loop restarted the inputs in this run
     static float s_startDamage[kSides];
+    static bool s_replayed = false;
 
     // ---- helpers ----
 
@@ -289,7 +158,7 @@ namespace record {
         return x;
     }
 
-    static void message(const char* text)
+    void rec_detail::message(const char* text)
     {
         s_message = text;
         s_messageTimer = kMessageFrames;
@@ -306,7 +175,7 @@ namespace record {
         return reinterpret_cast<u8*>(g->m_modeMelee) + kModePlayers + player * kPlayerSize;
     }
 
-    static int sideMode(int side)
+    int rec_detail::sideMode(int side)
     {
         const main::RecordingSettings& r = settings().recording;
         if (side == kHmn)
@@ -321,18 +190,18 @@ namespace record {
         return side == kHmn ? settings().recording.hmnSlot : settings().recording.cpuSlot;
     }
 
-    static bool controlledByActive()
+    bool rec_detail::controlledByActive()
     {
         const cpu::CpuOptions& c = settings().cpu.options;
         return c.control == cpu::kControlLab && c.controlledBy != 0;
     }
 
-    static bool recordingMode(int m)
+    bool rec_detail::recordingMode(int m)
     {
         return m == kModeRecord || m == kModeReRecord;
     }
 
-    static bool playingMode(int m)
+    bool rec_detail::playingMode(int m)
     {
         return m == kModePlayback || m == kModeReRecord;
     }
@@ -340,7 +209,7 @@ namespace record {
     // The mode in effect: Off without positions, storage, or (CPU) Lab control
     // when Controlled By does not own the CPU pad. A refusal is logged once per
     // cause.
-    static int mode(int side)
+    int rec_detail::mode(int side)
     {
         int m = sideMode(side);
         int why = 0;
@@ -415,7 +284,7 @@ namespace record {
         return side == kHmn ? r.hmnChanceExt[slot - 6] : r.cpuChanceExt[slot - 6];
     }
 
-    static void loadChances(int side, u8 out[kSlotCount])
+    void rec_detail::loadChances(int side, u8 out[kSlotCount])
     {
         const main::RecordingSettings& r = settings().recording;
         const u8* lo = side == kHmn ? r.hmnChance : r.cpuChance;
@@ -427,7 +296,7 @@ namespace record {
         }
     }
 
-    static void storeChances(int side, const u8 in[kSlotCount])
+    void rec_detail::storeChances(int side, const u8 in[kSlotCount])
     {
         main::RecordingSettings& r = settings().recording;
         u8* lo = side == kHmn ? r.hmnChance : r.cpuChance;
@@ -439,7 +308,7 @@ namespace record {
         }
     }
 
-    static u32 slotMask(int side)
+    u32 rec_detail::slotMask(int side)
     {
         u32 has = 0;
         for (int i = 0; i < kSlotCount; i++)
@@ -503,7 +372,7 @@ namespace record {
         }
     }
 
-    static void resolveSlots(bool randomOnly = false)
+    void rec_detail::resolveSlots(bool randomOnly)
     {
         for (int side = 0; side < kSides; side++)
         {
@@ -521,7 +390,7 @@ namespace record {
     }
 
     // Back to frame 0 of the run (a new run, or a rewind's replay).
-    static void restartSides()
+    void rec_detail::restartSides()
     {
         for (int side = 0; side < kSides; side++)
         {
@@ -539,13 +408,13 @@ namespace record {
         s_detached = false;
     }
 
-    static void armRecordingIfNeeded()
+    void rec_detail::armRecordingIfNeeded()
     {
         setRecArmed(shouldArmRecording(settings().recording.startOnFirstInput != 0, mode(kHmn) == kModeRecord,
                                        mode(kCpu) == kModeRecord));
     }
 
-    static void resetRun()
+    void rec_detail::resetRun()
     {
         s_runId++;
         restartSides();
@@ -563,12 +432,12 @@ namespace record {
 
     // The next game step's frame: s_t, or s_t + 1 between two steps of
     // one main-loop pass (afterStep() has not run yet).
-    static u32 nextFrame()
+    u32 rec_detail::nextFrame()
     {
         return s_t + (s_stepRan ? 1 : 0);
     }
 
-    static void requestRestore(const char* why)
+    void rec_detail::requestRestore(const char* why)
     {
         if (!s_start->saved())
         {
@@ -634,7 +503,7 @@ namespace record {
         }
     }
 
-    static void releaseAllSides(int why)
+    void rec_detail::releaseAllSides(int why)
     {
         for (int side = 0; side < kSides; side++)
         {
@@ -651,7 +520,7 @@ namespace record {
     // is active it owns the CPU's controller byte, so recording yields its own
     // owner bit and bookkeeping without touching Controlled By's port or patch
     // owner bit.
-    static void syncController(bool loaded)
+    void rec_detail::syncController(bool loaded)
     {
         const bool byOther = controlledByActive();
         int cm = byOther ? static_cast<int>(kModeOff) : mode(kCpu);
@@ -1145,7 +1014,7 @@ namespace record {
 
     // Slot chances: a slot that gets inputs takes an equal share, and one that
     // loses inputs returns its share to the remaining recorded slots.
-    static void updateChances()
+    void rec_detail::updateChances()
     {
         for (int side = 0; side < kSides; side++)
         {
@@ -1268,7 +1137,7 @@ namespace record {
 
     // Each side's damage when the run started (`put` false), or that damage
     // given back (`put` true: a rewind's load rolled its random percent again).
-    static void startDamages(bool put)
+    void rec_detail::startDamages(bool put)
     {
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
@@ -1339,7 +1208,6 @@ namespace record {
     // The savestate brought the recording's start state back (its random
     // percent added). It cannot be mirrored: a mirrored run then places the
     // fighters mirrored with the lite placement, keeping their damage.
-    static void rewound();
 
     static void afterLoad()
     {
@@ -1361,8 +1229,6 @@ namespace record {
         restarted("savestate");
     }
 
-    static void clearSlots();
-    static void message(const char* text);
 
     // Save / Re-Save / Prune Positions, once the savestate took the state
     // (exact) or refused it for good (the lite state then).
@@ -1500,9 +1366,8 @@ namespace record {
     }
 
 #if TM_TEST_TELEMETRY
-    static void updateTest();
 #else
-    static inline void updateTest() {}
+    void rec_detail::updateTest() {}
 #endif
 
     static void onSavestate(int slot, int event, bool passing, const char* why)
@@ -1615,12 +1480,6 @@ namespace record {
     static inline void runRequest() {}
 #endif
 
-    // An imported recording waiting for both fighters (see importStart).
-    struct ImportStart {
-        bool pending;
-        LitePlacement place[2];
-    };
-    static ImportStart s_import;
 
     static void runImport()
     {
@@ -1674,7 +1533,7 @@ namespace record {
 #endif
 
 #if TM_TEST_TELEMETRY
-    static void updateTest()
+    void rec_detail::updateTest()
     {
         TestBlock& b = s_test;
         b.t[0] = s_t;
@@ -1881,31 +1740,6 @@ namespace record {
     // k steps, and why the frame count is zeroed: docs/internals.md, "The
     // main loop's step budget and the rewind burst".
     enum { kStepBudget = 0xFC, kBurstSteps = 60, kPadFrames = 0x30 };
-    static bool s_replayed = false;
-
-    static void forgetFrames()
-    {
-        gfPadSystem* pads = g_gfPadSystem;
-        if (game::isRam(pads))
-        {
-            *reinterpret_cast<s32*>(reinterpret_cast<u32>(pads) + kPadFrames) = 0;
-        }
-    }
-
-    static void burst()
-    {
-        u32 left = s_rewindTarget - s_t;
-        gfApplication* app = g_gfApplication;
-#if TM_TEST_TELEMETRY
-        s_test.rewindPasses++;
-#endif
-        if (left < 2 || !game::isRam(app))
-        {
-            return;
-        }
-        s32 k = static_cast<s32>(left < kBurstSteps ? left : kBurstSteps);
-        *reinterpret_cast<s32*>(reinterpret_cast<u32>(app) + kStepBudget) = 1 - 60 * (k - 1);
-    }
 
     static void onPads(u32 phase, gfPadStatus* pads)
     {
@@ -1946,502 +1780,8 @@ namespace record {
         }
     }
 
-    // ---- menu actions ----
-
-    bool positionsSaved()
-    {
-        return s_start != NULL && s_start->saved();
-    }
-
-    static void clearSlots()
-    {
-        for (int side = 0; side < kSides; side++)
-        {
-            for (int i = 0; i < kSlotCount; i++)
-            {
-                Slot* s = slotAt(side, i);
-                if (s != NULL)
-                {
-                    slotClear(*s);
-                }
-            }
-        }
-    }
-
-    static bool savePositions(int kind)
-    {
-        clearFaAnchor(true);
-        s_storageWanted = true;
-        if (!storageReady() && !storageAllocate())
-        {
-            message("No room for the recording in memory.");
-            return false;
-        }
-        // The lite state is taken now (the menu's rows follow it at once);
-        // the savestate at the next top of the main loop that allows one,
-        // with the game held in between.
-        Players who;
-        who.hmn = s_side[kHmn].player;
-        who.cpu = s_side[kCpu].player;
-        const char* why = NULL;
-        if (who.hmn < 0 || who.cpu < 0)
-        {
-            why = "both fighters must be in the match";
-        }
-        if (why != NULL || !s_start->save(who, why))
-        {
-            message(why);
-            return false;
-        }
-        s_savePending = kind;
-        TM_LOG("record: positions to save (%d)\n", kind);
-        return true;
-    }
-
-    void saveOrRestore()
-    {
-        if (positionsSaved())
-        {
-            requestRestore("Restore Positions");
-            return;
-        }
-        savePositions(kSaveNew);
-    }
-
-    void resavePositions()
-    {
-        if (positionsSaved())
-        {
-            savePositions(kSaveAgain);
-        }
-    }
-
-    void prunePositions()
-    {
-        if (positionsSaved())
-        {
-            savePositions(kSavePrune);
-        }
-    }
-
-    static void resetRows()
-    {
-        main::RecordingSettings& r = settings().recording;
-        r.hmnMode = 0;
-        r.cpuMode = 0;
-        r.hmnSlot = 1;
-        r.cpuSlot = 1;
-        r.mirrored = kMirrorOff;
-        for (int i = 0; i < 6; i++)
-        {
-            r.hmnChance[i] = 0;
-            r.cpuChance[i] = 0;
-            r.hmnChanceExt[i] = 0;
-            r.cpuChanceExt[i] = 0;
-        }
-        s_hadInputs[kHmn] = 0;
-        s_hadInputs[kCpu] = 0;
-    }
-
-    char g_deletePosLabel[12];
-    char g_deleteSlotLabel[12];
-
-    void clearDeleteConfirm()
-    {
-        g_deletePosLabel[0] = '\0';
-        g_deleteSlotLabel[0] = '\0';
-    }
-
-    void deletePositionsPressed()
-    {
-        if (g_deletePosLabel[0] == '\0')
-        {
-            strcpy(g_deletePosLabel, "A: Confirm");
-            return;
-        }
-        g_deletePosLabel[0] = '\0';
-        deletePositions();
-    }
-
-    void deletePositions()
-    {
-        clearFaAnchor(true);
-        clearDeleteConfirm();
-        s_start->clear();
-        savestate::dropRecordingState();
-        s_exact = false;
-        s_savePending = kSaveNone;
-        clearQuickMarks();
-        clearSlots();
-        resetRows();
-        resetRun();
-        s_restorePending = false;
-        s_holding = false;
-        s_mirrored = false;
-        if (!s_faAnchor && !s_faAnchorPending && !s_import.pending)
-        {
-            s_storageWanted = false;
-            s_storageTries = 0;
-            storageFree();
-        }
-        TM_LOG("record: positions deleted\n");
-    }
-
-    static void clampRecordSlot(int side)
-    {
-        main::RecordingSettings& r = settings().recording;
-        u8& sl = side == kHmn ? r.hmnSlot : r.cpuSlot;
-        if (sl == 0)
-        {
-            sl = 1;
-        }
-    }
-
-    // Mode changes: recording never targets Random, disables Loop and Auto
-    // Restore, and Playback / Re-Record immediately restore saved positions.
-    static void modeChanged(int side)
-    {
-        main::RecordingSettings& r = settings().recording;
-        int m = sideMode(side);
-        if (side == kCpu && m != kModeOff && controlledByActive())
-        {
-            s_side[kCpu].refused = 4;
-            message("CPU Mode is off while Port Control is on.");
-            TM_LOG("record: CPU mode %d\n", m);
-            return;
-        }
-        if (recordingMode(m))
-        {
-            clampRecordSlot(side);
-            r.loop = 0;
-            r.autoRestore = kAutoOff;
-            resolveSlots();
-        }
-        s_side[side].cancelled = false;
-        s_side[side].takenOver = false;
-        s_side[side].counter = false;
-        armRecordingIfNeeded();
-        bool activePlay = hasActivePlayback(playingMode(mode(kHmn)), s_side[kHmn].cancelled,
-                                            playingMode(mode(kCpu)), s_side[kCpu].cancelled);
-        if (s_recArmed && !activePlay)
-        {
-            s_t = 0;
-        }
-        TM_LOG("record: %s mode %d\n", side == kHmn ? "HMN" : "CPU", m);
-        if (playingMode(m))
-        {
-            requestRestore("mode");
-        }
-    }
-
-    void hmnModeChanged()
-    {
-        modeChanged(kHmn);
-    }
-
-    void cpuModeChanged()
-    {
-        modeChanged(kCpu);
-    }
-
-    void reconcileController()
-    {
-        if (!s_active)
-        {
-            return;
-        }
-        syncController(false);
-        updateTest();
-    }
-
-    // Called from extra/fighter_swap.cpp before triggering a mid-match swap.
-#pragma force_active on
-    void prepareSwap()
-    {
-        if (!s_active)
-        {
-            return;
-        }
-        deletePositions();
-        releaseAllSides(1);
-        s_swapPad = false;
-        s_hmnNeutral = false;
-        s_import.pending = false;
-        s_rewind = kRewindNone;
-        s_message = NULL;
-        s_messageTimer = 0;
-        updateTest();
-    }
-#pragma force_active reset
-
-    void slotChanged()
-    {
-        for (int side = 0; side < kSides; side++)
-        {
-            if (recordingMode(sideMode(side)))
-            {
-                clampRecordSlot(side);
-            }
-        }
-        resolveSlots();
-        requestRestore("slot");
-    }
-
-    void mirroredChanged()
-    {
-        requestRestore("mirrored playback");
-    }
-
-    bool modeRowsAvailable()
-    {
-        return positionsSaved() && settings().recording.mirrored == kMirrorOff;
-    }
-
-    bool cpuRowsAvailable()
-    {
-        return modeRowsAvailable() && settings().cpu.options.control == cpu::kControlLab;
-    }
-
-    bool loopRowsAvailable()
-    {
-        return positionsSaved() && !recordingMode(sideMode(kHmn)) && !recordingMode(sideMode(kCpu));
-    }
-
-    bool mirrorRowAvailable()
-    {
-        return loopRowsAvailable() && (playingMode(sideMode(kHmn)) || playingMode(sideMode(kCpu)));
-    }
-
-    bool slotHasInputs(int side, int slot)
-    {
-        Slot* s = slotAt(side, slot);
-        return s != NULL && !slotEmpty(*s);
-    }
-
-    void chanceChanged(int side, int slot)
-    {
-        u32 has = slotMask(side);
-        s_hadInputs[side] = has;
-        u8 chance[kSlotCount];
-        loadChances(side, chance);
-        main::rebalanceWeights(chance, kSlotCount, has, slot);
-        storeChances(side, chance);
-    }
-
-    void deleteManagedSlotPressed()
-    {
-        if (g_deleteSlotLabel[0] == '\0')
-        {
-            strcpy(g_deleteSlotLabel, "A: Confirm");
-            return;
-        }
-        g_deleteSlotLabel[0] = '\0';
-        deleteManagedSlot();
-    }
-
-    void deleteManagedSlot()
-    {
-        g_deleteSlotLabel[0] = '\0';
-        const main::RecordingSettings& r = settings().recording;
-        Slot* s = slotAt(r.manageSide, r.manageSlot);
-        if (s != NULL)
-        {
-            slotClear(*s);
-            updateChances();
-            TM_LOG("record: %s slot %d deleted\n", r.manageSide == kHmn ? "HMN" : "CPU", r.manageSlot + 1);
-        }
-    }
-
-    void copyManagedSlot()
-    {
-        const main::RecordingSettings& r = settings().recording;
-        Slot* from = slotAt(r.manageSide, r.manageSlot);
-        Slot* to = slotAt(r.manageSide, r.manageCopyTo);
-        if (from != NULL && to != NULL)
-        {
-            slotCopy(*to, *from);
-            updateChances();
-            TM_LOG("record: %s slot %d copied to slot %d\n", r.manageSide == kHmn ? "HMN" : "CPU", r.manageSlot + 1,
-                   r.manageCopyTo + 1);
-        }
-    }
-
-    // Only the extra module calls it: kept from the linker's stripping.
-#pragma force_active on
-    void showMessage(const char* text)
-    {
-        message(text);
-    }
-#pragma force_active reset
-
-    // ---- Frame Decrement ----
-
-    bool rewindRequest(bool press)
-    {
-        if (s_rewind != kRewindNone || s_restorePending || s_savePending != kSaveNone || s_import.pending)
-        {
-            return false; // the last one is still running: a held button tries again
-        }
-        // Freeplay FA-anchor rewind: when no Recording positions are saved, rewind
-        // back through stepped frames to the silent anchor captured on FA entry.
-        if (!positionsSaved() && s_faAnchor)
-        {
-            int whyFa = 0;
-            if (!savestate::recordingStateValid())
-            {
-                whyFa = 1;
-            }
-            else if (s_t == 0 || s_logged[kHmn] + 1 < s_t || s_logged[kCpu] + 1 < s_t)
-            {
-                whyFa = 3;
-            }
-            if (whyFa != 0)
-            {
-                if (press)
-                {
-#if TM_TEST_TELEMETRY
-                    s_test.refused++;
-#endif
-                    TM_LOG("record: freeplay frame decrement refused (%d)\n", whyFa);
-                }
-                return false;
-            }
-            s_rewind = kRewindLoad;
-            s_rewindTarget = s_t - 1;
-            s_restorePending = true;
-#if TM_TEST_TELEMETRY
-            s_rewindStart = OSGetTick();
-            s_test.rewinds++;
-            s_test.rewindTarget = s_rewindTarget;
-            s_test.rewindPasses = 0;
-#endif
-            return true;
-        }
-        // Why it cannot: 1 no savestate start, 2 no playback, 3 nothing to
-        // go back to in this run (its first frame, a loop, a gap in the log).
-        int why = 0;
-        if (!s_exact || !positionsSaved() || !savestate::recordingStateValid())
-        {
-            why = 1;
-        }
-        else if ((!playingMode(sideMode(kHmn)) && !playingMode(sideMode(kCpu))) || s_detached)
-        {
-            why = 2;
-        }
-        else if (s_t == 0 || s_looped || s_logged[kHmn] + 1 < s_t || s_logged[kCpu] + 1 < s_t)
-        {
-            why = 3;
-        }
-        if (why != 0)
-        {
-            if (press)
-            {
-#if TM_TEST_TELEMETRY
-                s_test.refused++;
-#endif
-                TM_LOG("record: frame decrement refused (%d)\n", why);
-            }
-            return false;
-        }
-        s_rewind = kRewindLoad;
-        s_rewindTarget = s_t - 1;
-#if TM_TEST_TELEMETRY
-        s_rewindStart = OSGetTick();
-        s_test.rewinds++;
-        s_test.rewindTarget = s_rewindTarget;
-        s_test.rewindPasses = 0;
-#endif
-        requestRestore("frame decrement");
-        return true;
-    }
-
-    void onFrameAdvanceChange(bool on)
-    {
-        if (!on)
-        {
-            bool hadFa = s_faAnchor || s_faAnchorPending;
-            clearFaAnchor(true);
-            if (hadFa && !positionsSaved())
-            {
-                savestate::dropRecordingState();
-                if (!s_import.pending)
-                {
-                    s_storageWanted = false;
-                    s_storageTries = 0;
-                    storageFree();
-                }
-            }
-            return;
-        }
-        if (!positionsSaved() && settings().controls.decrementButton != main::kDecrementNone
-            && !s_faAnchor && !s_faAnchorPending && !s_faAnchorFailed)
-        {
-            s_storageWanted = true;
-            if (storageReady() || storageAllocate())
-            {
-                s_faAnchorPending = true;
-            }
-        }
-    }
-
-    // The start state is back: the replay starts from the run's first frame,
-    // with what the run started with (slots, mirroring, damage).
-    static void rewound()
-    {
-        if (s_faAnchor && !positionsSaved())
-        {
-            startDamages(true);
-            s_t = 0;
-            s_stepRan = false;
-            s_sidesRan = 0;
-            s_holding = false;
-            s_recArmed = false;
-#if TM_TEST_TELEMETRY
-            s_test.startFrame = *kGameFrame;
-#endif
-            s_rewind = kRewindReplay;
-            return;
-        }
-        const char* why = NULL;
-        if (s_mirrored)
-        {
-            s_start->restore(true, NULL, why);
-        }
-        startDamages(true);
-        restartSides();
-        s_holding = false;
-        s_recArmed = false;
-#if TM_TEST_TELEMETRY
-        s_test.startFrame = *kGameFrame;
-#endif
-        s_rewind = kRewindReplay;
-    }
-
-    int rewindStep()
-    {
-        if (s_rewind == kRewindLoad)
-        {
-            return kRewindHold;
-        }
-        if (s_rewind != kRewindReplay)
-        {
-            return kRewindIdle;
-        }
-        if (nextFrame() < s_rewindTarget)
-        {
-            return kRewindRun;
-        }
-        s_rewind = kRewindNone;
-#if TM_TEST_TELEMETRY
-        s_test.rewound++;
-        s_test.rewindTicks = OSGetTick() - s_rewindStart;
-#endif
-        TM_LOG("record: rewound to frame %u\n", s_rewindTarget);
-        return kRewindHold;
-    }
 
 #if TM_TEST_TELEMETRY
-    static bool s_testReqPending = false;
 
     static void finishTestRequest()
     {

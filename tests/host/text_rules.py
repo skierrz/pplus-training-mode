@@ -620,8 +620,14 @@ FILE_RULES = {
     ],
     "main/record/record.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),
+    ],
+    "main/record/record_menu.cpp": [
+        Rule(lambda l: l.name == "message", kind="bar-message"),
         Rule(lambda l: l.name == "strcpy" and "g_delete" in l.first, kind="menu-value", buf=12.0),
         _take_rule(lambda l: l.func == "savePositions" and bool(re.search(r"why =$", l.stmt))),
+    ],
+    "main/record/record_rewind.cpp": [
+        Rule(lambda l: l.name == "message", kind="bar-message"),
     ],
     "main/savestate/savestate.cpp": [
         _take_rule(lambda l: l.name != "osd::post" and (l.name == "refusal" or l.func in ("blocked", "run"))),
