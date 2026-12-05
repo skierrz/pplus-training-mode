@@ -74,7 +74,7 @@ LOG_CALLS_IN = {}
 NOT_DRAWN_FILES = [
     (r"stub/", "the stub draws nothing"),
     (r".*/rel\.cpp$", "module entry"),
-    (r"main/savestate/snapshot\.cpp$", "heap names and results for the log"),
+    (r"main/savestate/snapshot(_\w+)?\.cpp$", "heap names and results for the log"),
     (r"main/savestate/trace\.cpp$", "log lines"),
     (r"main/record/start_state\.cpp$", "reasons for the log"),
     (r"main/cpu/driver\.cpp$", "reasons for the log"),
