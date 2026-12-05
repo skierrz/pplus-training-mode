@@ -10,6 +10,7 @@
 #include <string.h>
 
 #define TM_CPU_BRAIN_PURE_ONLY
+#include "extra/combo_break_rush_core.h"
 #include "extra/curated_isolation_core.h"
 #include "extra/di_cstick_core.h"
 #include "host/card.h"
@@ -29,6 +30,9 @@
 #include "main/storage/settings_file.h"
 #include "main/storage/share_code.h"
 #include "main/storage/storage.h"
+#include "main/ui/lab_menu.h"
+#include "main/ui/menu.h"
+#include "shared/per_char_bests.h"
 #include "stub/packed_file.h"
 
 using namespace tm;
@@ -1768,4 +1772,278 @@ TEST(prop_shrink, record_slot_and_tms_format_roundtrip)
     CHECK(tmsStreamChecks > 0);
     NOTE("%d rec seqs (edit=%d) + .tms (ok=%d crc=%d big=%d compat=%d stream=%d)",
          iters, cov.hitEdit, tmsOk, tmsBadCrc, tmsTooBig, tmsCompatMismatch, tmsStreamChecks);
+}
+
+// =========================================================================
+// 7. Master-Detail Pause Menu Focus/Reopen + BTT Multi-Mode/Swap PB FSM
+// =========================================================================
+namespace {
+    struct MenuBttOp {
+        u8 kind; // 0..9 menu ops, 10..13 BTT mode/score/swap ops
+        u8 arg;
+    };
+
+    struct MenuBttCov {
+        int railCommits;
+        int railReverts;
+        int reopenChecks;
+        int styleFlips;
+        int bttModeSwitches;
+        int bttSwaps;
+    };
+
+    bool checkMenuAndBttSequence(const MenuBttOp* ops, int n, MenuBttCov* cov)
+    {
+        ui::g_menuQuiet = true;
+        ui::setMenuScope(NULL);
+        ui::resetLabMenuLayout();
+        main::Settings tmp;
+        bootCleanSettings(tmp);
+        main::Settings& cfg = main::settings();
+        cfg.controls.menuStyle = main::kMenuStyleRail;
+
+        const ui::MenuDef& def = ui::labMenu();
+        ui::MenuState ms;
+        ui::menuReset(def, ms);
+        if (ms.railFocus || ms.committedCategory != 0u || ms.category != 0u)
+        {
+            return false;
+        }
+
+        // BTT per-character PB & mode isolation oracle (3 fighters x 2 timed slots: 60s, 30s).
+        static const int kFighters[3] = {7 /* Fox */, 27 /* Lucas */, 21 /* Falco */};
+        drills::Session sess;
+        memset(&sess, 0, sizeof(sess));
+        drills::PerCharBests pcb;
+        drills::initPerCharBests(pcb);
+        drills::setPerCharBests(sess, &pcb);
+        int curCharIdx = 0;
+        u8 curMode = static_cast<u8>(extra::kRushTimed60);
+        u32 oracleBest[3][2];
+        memset(oracleBest, 0, sizeof(oracleBest));
+
+        extra::ComboBreakState rush;
+        extra::rushInit(rush, curMode, 0u, 0x13579BDFu);
+
+        for (int i = 0; i < n; i++)
+        {
+            const MenuBttOp& op = ops[i];
+            if (op.kind < 10u)
+            {
+                ui::MenuInput in;
+                memset(&in, 0, sizeof(in));
+                if (op.kind == 0u)
+                {
+                    // Close & reopen: must NEVER strand on left rail or uncommitted category.
+                    u8 wantCommit = ms.committedCategory < def.categoryCount ? ms.committedCategory : 0u;
+                    ui::menuEnsurePaneFocus(def, ms);
+                    ui::menuEnsurePaneFocus(def, ms);
+                    if (ms.railFocus || ms.category != wantCommit || ms.committedCategory != wantCommit)
+                    {
+                        return false;
+                    }
+                    if (cov) cov->reopenChecks++;
+                    continue;
+                }
+                else if (op.kind == 1u)
+                {
+                    // Toggle Left Rail <-> Top Tabs and verify pane focus invariant.
+                    cfg.controls.menuStyle =
+                        (cfg.controls.menuStyle == main::kMenuStyleRail) ? main::kMenuStyleTabs : main::kMenuStyleRail;
+                    ui::menuEnsurePaneFocus(def, ms);
+                    if (ms.railFocus)
+                    {
+                        return false;
+                    }
+                    if (cov) cov->styleFlips++;
+                    continue;
+                }
+                else if (op.kind == 2u) { in.b = true; }
+                else if (op.kind == 3u) { in.down = 1; }
+                else if (op.kind == 4u) { in.up = 1; }
+                else if (op.kind == 5u) { in.right = 1; }
+                else if (op.kind == 6u) { in.a = true; }
+                else if (op.kind == 7u) { in.nextCat = 1; }
+                else if (op.kind == 8u) { in.prevCat = 1; }
+                else { ui::menuReset(def, ms); continue; }
+
+                bool wasRail = ms.railFocus;
+                u8 preCommit = ms.committedCategory;
+                u8 preRailCur = ms.railCursor;
+                bool keepOpen = ui::menuStep(def, ms, in);
+
+                if (wasRail && in.b && cfg.controls.menuStyle == main::kMenuStyleRail && def.categoryCount > 0)
+                {
+                    u8 cCat = preCommit < def.categoryCount ? preCommit : 0u;
+                    if (preRailCur != cCat)
+                    {
+                        // B on uncommitted rail item must revert to committed category and stay open.
+                        if (!keepOpen || !ms.railFocus || ms.railCursor != cCat || ms.committedCategory != cCat)
+                        {
+                            return false;
+                        }
+                        if (cov) cov->railReverts++;
+                    }
+                    else
+                    {
+                        // B on committed rail item closes menu and restores pane focus for next open.
+                        if (keepOpen || ms.railFocus)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                if (wasRail && (in.a || in.right > 0) && preRailCur < def.categoryCount
+                    && cfg.controls.menuStyle == main::kMenuStyleRail)
+                {
+                    if (ms.railFocus || ms.committedCategory != preRailCur || ms.category != preRailCur)
+                    {
+                        return false;
+                    }
+                    if (cov) cov->railCommits++;
+                }
+                if (ms.committedCategory >= def.categoryCount && def.categoryCount > 0)
+                {
+                    return false;
+                }
+                if (!keepOpen)
+                {
+                    ui::menuEnsurePaneFocus(def, ms);
+                    if (ms.railFocus)
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (op.kind == 10u)
+            {
+                // Switch BTT mode (Timed 30s / Timed 60s / Infinite) saving current fighter's PB first.
+                int oldSlot = extra::rushBestSlotForMode(curMode);
+                if (oldSlot >= 0 && rush.bestScore > 0u)
+                {
+                    u16 pk = drills::packBreakTargetsBest(rush.bestScore);
+                    drills::recordPerCharBest(&sess, oldSlot, kFighters[curCharIdx], pk);
+                    int oi = (oldSlot == extra::kRushBestSlot) ? 0 : 1;
+                    u32 un = drills::unpackBestDisplayValue(oldSlot, pk);
+                    if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
+                }
+                curMode = static_cast<u8>(1u + (op.arg % 3u)); // 1=30s, 2=60s, 3=Free
+                int newSlot = extra::rushBestSlotForMode(curMode);
+                u32 loadedBest = 0u;
+                if (newSlot >= 0)
+                {
+                    loadedBest = drills::unpackBestDisplayValue(
+                        newSlot, drills::getPerCharBest(&sess, newSlot, kFighters[curCharIdx]));
+                    int ni = (newSlot == extra::kRushBestSlot) ? 0 : 1;
+                    if (loadedBest != oracleBest[curCharIdx][ni])
+                    {
+                        return false;
+                    }
+                }
+                extra::rushInit(rush, curMode, loadedBest, 0x9E3779B9u ^ static_cast<u32>(i));
+                if (curMode == extra::kRushFree && rush.bestScore != 0u)
+                {
+                    return false;
+                }
+                if (cov) cov->bttModeSwitches++;
+            }
+            else if (op.kind == 11u)
+            {
+                // Score a valid BTT target break (multiples of 100 up to 6,553,500) and verify live PB update.
+                u32 gain = (1u + static_cast<u32>(op.arg % 8u)) * 100u;
+                rush.score += gain;
+                rush.breaks++;
+                if (curMode != extra::kRushFree && rush.score > rush.bestScore)
+                {
+                    rush.bestScore = rush.score;
+                    rush.newBest = 1u;
+                    int slot = extra::rushBestSlotForMode(curMode);
+                    u16 pk = drills::packBreakTargetsBest(rush.bestScore);
+                    u32 un = drills::unpackBestDisplayValue(slot, pk);
+                    if (un != rush.bestScore && rush.bestScore <= 6553500u)
+                    {
+                        return false;
+                    }
+                    drills::recordPerCharBest(&sess, slot, kFighters[curCharIdx], pk);
+                    int oi = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
+                }
+                if (curMode == extra::kRushFree && rush.bestScore != 0u)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                // Mid-match Fighter Swap: save old fighter's PB BEFORE switching, then load new fighter's PB!
+                int slot = extra::rushBestSlotForMode(curMode);
+                if (slot >= 0 && rush.bestScore > 0u)
+                {
+                    u16 pk = drills::packBreakTargetsBest(rush.bestScore);
+                    drills::recordPerCharBest(&sess, slot, kFighters[curCharIdx], pk);
+                    int oi = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    u32 un = drills::unpackBestDisplayValue(slot, pk);
+                    if (un > oracleBest[curCharIdx][oi]) oracleBest[curCharIdx][oi] = un;
+                }
+                curCharIdx = static_cast<int>(op.arg % 3u);
+                u32 loadedBest = 0u;
+                if (slot >= 0)
+                {
+                    loadedBest = drills::unpackBestDisplayValue(
+                        slot, drills::getPerCharBest(&sess, slot, kFighters[curCharIdx]));
+                    int ni = (slot == extra::kRushBestSlot) ? 0 : 1;
+                    if (loadedBest != oracleBest[curCharIdx][ni])
+                    {
+                        return false;
+                    }
+                }
+                extra::rushInit(rush, curMode, loadedBest, 0xA5A5A5A5u ^ static_cast<u32>(i));
+                if (cov) cov->bttSwaps++;
+            }
+        }
+        drills::setPerCharBests(sess, NULL);
+        ui::g_menuQuiet = false;
+        return true;
+    }
+
+    bool predMenuBtt(const MenuBttOp* ops, int n)
+    {
+        return checkMenuAndBttSequence(ops, n, NULL);
+    }
+}
+
+TEST(prop_shrink, master_detail_menu_and_btt_pb_fsm)
+{
+    int iters = propIters(200);
+    PropRng rng(propBaseSeed(0xB77F5001u));
+    MenuBttCov cov;
+    memset(&cov, 0, sizeof(cov));
+    for (int it = 0; it < iters; it++)
+    {
+        MenuBttOp ops[32];
+        int n = 10 + static_cast<int>(rng.below(23u));
+        for (int i = 0; i < n; i++)
+        {
+            ops[i].kind = static_cast<u8>(rng.below(13u));
+            ops[i].arg = rng.byte();
+        }
+        if (!checkMenuAndBttSequence(ops, n, &cov))
+        {
+            int minN = shrinkOps(ops, n, predMenuBtt);
+            host::test::fail(
+                __FILE__, __LINE__,
+                "master_detail_menu_and_btt_pb_fsm failed at iter %d (shrunk %d -> %d ops, first kind=%u)",
+                it, n, minN, static_cast<unsigned>(ops[0].kind));
+            return;
+        }
+    }
+    CHECK(cov.railCommits > 0);
+    CHECK(cov.railReverts > 0);
+    CHECK(cov.reopenChecks > 0);
+    CHECK(cov.styleFlips > 0);
+    CHECK(cov.bttModeSwitches > 0);
+    CHECK(cov.bttSwaps > 0);
+    NOTE("%d seqs (commits=%d reverts=%d reopens=%d style=%d bttModes=%d bttSwaps=%d)",
+         iters, cov.railCommits, cov.railReverts, cov.reopenChecks, cov.styleFlips,
+         cov.bttModeSwitches, cov.bttSwaps);
 }

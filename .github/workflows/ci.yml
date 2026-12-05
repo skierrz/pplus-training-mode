@@ -35,12 +35,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Run shrinking property fuzzers (ASan + MSVC /RTCsu)
+      - name: Run all property suites and shrinking fuzzers (ASan + MSVC /RTCsu)
         shell: pwsh
         run: |
-          python tests/host/build.py --require-compiler --asan --only-cpp --only prop_shrink --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --asan --only-cpp --only prop_ --fuzz-iters 1000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/host/build.py --require-compiler --rtc --only-cpp --only prop_shrink --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --rtc --only-cpp --only prop_ --fuzz-iters 1000
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run codec parity and PPC stack analyzer unit tests
+        shell: pwsh
+        run: |
+          python tools/lab_studio/verify_codecs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/host/test_ppc_stack_and_profile.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run emu.py harness self-check
@@ -74,8 +82,13 @@ jobs:
       - name: Run all host unit tests under 32-bit ASan + UBSan
         run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp
 
-      - name: Run shrinking property fuzzers under 32-bit ASan + UBSan
-        run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp --only prop_shrink --fuzz-iters 1000
+      - name: Run all property suites and shrinking fuzzers under 32-bit ASan + UBSan
+        run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp --only prop_ --fuzz-iters 1000
+
+      - name: Run codec parity and PPC stack analyzer unit tests
+        run: |
+          python3 tools/lab_studio/verify_codecs.py
+          python3 tests/host/test_ppc_stack_and_profile.py
 
       - name: Run emu.py harness self-check (POSIX locking)
         run: python3 scripts/emu.py self-check
