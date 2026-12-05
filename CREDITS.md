@@ -39,6 +39,12 @@ Invisible Techs" script (GameBanana script 12025).
 
 ProjectPunch is MIT licensed.
 
+## ilikepizza107
+
+ilikepizza107 created the Project+ Training Mode Mod logo artwork
+(`docs/assets/logo.png`), in addition to the "Partially Invisible Techs"
+script (GameBanana script 12025) adapted through ProjectPunch. Thanks, pizza!
+
 ## lil klon
 
 lil klon, a ProjectPunch contributor, built recording, playback and reversal
