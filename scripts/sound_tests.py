@@ -184,8 +184,10 @@ def run(emu, s, state):
     s.expect("ui", "lab menu: Z enters Training's pause", lambda: tap(["Z"]), [CLOSE])
     emu.wait_for("Training's pause after Z (2)", lambda: nav.training_paused(emu), 60, every=2)
     emu.advance(20)
-    # Opens on Sidebar (Lab highlighted); Up wraps to Return to Mode Select, Down wraps back to Lab.
+    # Master-Detail opens directly inside Lab options pane; B focuses Sidebar (Lab highlighted);
+    # Up wraps to Return to Mode Select, Down wraps back to Lab.
     s.expect("ui", "lab menu: Z opens it", lambda: tap(["Z"]), [OPEN])
+    s.expect("ui", "lab menu: B backs out to Sidebar rail", lambda: tap(["B"]), [MOVE])
     s.expect("ui", "lab menu: stick up wraps from first rail row", lambda: tap(stick=UP), [MOVE])
     s.expect("ui", "lab menu: stick down wraps back to Lab", lambda: tap(stick=DOWN), [MOVE])
     s.expect("ui", "lab menu: down to Scenarios on rail", lambda: tap(stick=DOWN), [MOVE])
@@ -213,7 +215,9 @@ def run(emu, s, state):
     s.expect("ui", "lab menu: Z opens it again", lambda: tap(["Z"]), [OPEN])
     s.expect("ui", "lab menu: B back to Draft C rail", lambda: tap(["B"]), [MOVE])
     s.expect("ui", "lab menu: B on the rail closes it", lambda: tap(["B"]), [CLOSE])
-    s.expect("ui", "lab menu: Z opens it again on rail", lambda: tap(["Z"]), [OPEN])
+    # Reopens directly inside committed Display pane (never stranded on rail); B enters rail on Display.
+    s.expect("ui", "lab menu: Z opens it again in Display", lambda: tap(["Z"]), [OPEN])
+    s.expect("ui", "lab menu: B back to Draft C rail from Display", lambda: tap(["B"]), [MOVE])
     s.moves("ui", "lab menu: down to Return to CSS on rail", lambda: lab.main_to(LT.MAIN_EXIT, LT.MAIN_DISPLAY),
             lambda pos: sum(1 for r in range(LT.MAIN_DISPLAY + 1, LT.MAIN_EXIT + 1) if r not in LT.MAIN_DISABLED))
     pos = len(emu.log_text())

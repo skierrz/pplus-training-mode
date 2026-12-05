@@ -121,6 +121,10 @@ namespace lab {
             ui::menuReset(ui::labMenu(), net.menu);
             net.menuFresh = false;
         }
+        else
+        {
+            ui::menuEnsurePaneFocus(ui::labMenu(), net.menu);
+        }
         net.menu.openStart = start;
         net.menu.controllerType = st.sys[port].controllerType;
         net.menu.resetConfirmPage = 0;
@@ -187,6 +191,10 @@ namespace lab {
         MatchPadState& st = detail::s_net->st;
         st.open = false;
         detail::s_net->menu.resetConfirmPage = 0;
+        if (!detail::s_net->menuFresh)
+        {
+            ui::menuEnsurePaneFocus(ui::labMenu(), detail::s_net->menu);
+        }
         if (st.diPickActive)
         {
             cpu::CpuTables& t = settings().cpuTables;

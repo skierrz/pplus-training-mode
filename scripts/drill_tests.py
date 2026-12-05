@@ -1201,8 +1201,7 @@ def run_wii_inmatch(emu, notes, state, taken):
         if label == "classic":
             emu.advance(8)
             taken.append(emu.screenshot("wii-lab-menu-classic"))
-            # Fresh open lands on left category rail; enter Lab pane once (remembered across close/reopen).
-            wii_press(emu, ctrl["confirm"], frames=10, after=12)
+            # Master-Detail fresh open already starts directly inside Lab row 0 (Frame Advance).
         # Toggle Frame Advance (Lab row 0) on then off without leaving Lab.
         n_fa_on = count(emu, r"\] lab: frame advance on")
         wii_press(emu, ctrl["confirm"], frames=10, after=12)
@@ -1255,8 +1254,7 @@ def run_wii_inmatch(emu, notes, state, taken):
     state["step"] = "wii-inmatch: Frame Advance on Sideways, Nunchuk, Classic"
     wii_set_extension(emu, "none", PAD_TYPE_WIIMOTE)
     wii_menu_open(emu, sideways, "wii-inmatch: Sideways open for Frame Advance")
-    # Reopens on Rail (Lab): confirm focuses Lab row 0 (Frame Advance), second confirm toggles FA on.
-    wii_press(emu, sideways["confirm"], frames=10, after=12)
+    # Master-Detail reopens directly inside Lab row 0 (Frame Advance); single confirm toggles FA on.
     n_fa_on = count(emu, r"\] lab: frame advance on")
     wii_press(emu, sideways["confirm"], frames=10, after=12)
     wait_count(emu, "wii-inmatch: Sideways FA on", r"\] lab: frame advance on", n_fa_on + 1, 120)

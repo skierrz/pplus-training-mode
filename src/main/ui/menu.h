@@ -131,6 +131,8 @@ namespace ui {
         u8 controllerType;    // gfPadType::PadType of the active owner
         // 0 = idle; else (pageId + 1) | (0x80 if armed via resetOpt on rail).
         u8 resetConfirmPage;
+        // Last committed top-level category (reopened directly in Content focus).
+        u8 committedCategory;
     };
 
     // Skip rows marked kFlagUnavailable during cursor navigation.
@@ -195,6 +197,9 @@ namespace ui {
     // Applies one frame of input. Returns false if B was pressed on the top
     // page (the caller decides whether that closes the menu).
     bool menuStep(const MenuDef& def, MenuState& state, const MenuInput& in);
+    // Ensures focus is inside the last committed category's options pane (never
+    // stranded on the left rail or an unconfirmed hover/utility row on reopen).
+    void menuEnsurePaneFocus(const MenuDef& def, MenuState& state);
 
 #ifndef __MWERKS__
     // Rewinds to the top page, then opens `path` (page ids below the top)

@@ -68,30 +68,16 @@ namespace menu_detail {
         return kind == kSoloP1Target ? (v == 1) : ((v & 1) != 0);
     }
 
-    static inline bool allowShowInactive(const MenuDef& def, int pageId)
-    {
-        return g_showInactiveRows && (def.categoryCount == 0 || pageId == pages::P_STAGE_CAST);
-    }
+    bool allowShowInactive(const MenuDef& def, int pageId);
 
     static inline const Page& pageAt(const MenuDef& def, int id)
     {
         return *def.pages[id];
     }
 
-    static inline bool isTabsStyle(const MenuDef& def)
-    {
-        return def.categoryCount > 0 && main::settings().controls.menuStyle == main::kMenuStyleTabs;
-    }
-
-    static inline bool isRailStyle(const MenuDef& def)
-    {
-        return def.categoryCount > 0 && main::settings().controls.menuStyle != main::kMenuStyleTabs;
-    }
-
-    static inline int visibleRowLimit(const MenuDef& def, const MenuState& state)
-    {
-        return (isTabsStyle(def) && state.depth > 0) ? style::kLabSubVisibleRows : style::kLabVisibleRows;
-    }
+    bool isTabsStyle(const MenuDef& def);
+    bool isRailStyle(const MenuDef& def);
+    int visibleRowLimit(const MenuDef& def, const MenuState& state);
 
     static inline bool isDamageOption(int pageId, const Option& o)
     {

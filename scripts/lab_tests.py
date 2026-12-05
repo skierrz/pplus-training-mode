@@ -2382,7 +2382,10 @@ def cmd_test_lab(rest):
                 if len(re.findall(r"lab: menu closed", emu.synced_log_text())) != n_close + 1:
                     raise LabError("B on left rail did not close the lab menu")
                 note("Start mode: B focuses left rail, second B on rail closes the menu")
-                lab.open_menu()  # reopens with Draft C left rail still focused
+                m_reopen = lab.open_menu(keep=True)  # Master-Detail reopens inside committed Lab pane (not rail!)
+                if int(m_reopen.group("rail") or 0) != 0:
+                    raise LabError("Master-Detail reopen after B-close on rail left player stranded on left rail")
+                lab.to_main_top(m_reopen)
 
                 step = "Start mode: OSD Menu scroll and toggle"
                 lab.menu_nav_to("OSDs > Individual OSDs")
