@@ -47,12 +47,12 @@ namespace ui {
         kGoFollows = 0x16C,  // u8 flag: transition from Ready -> GO! (0x800DE760)
         kMdlParent = 0x4,    // non-zero while in a group (0x800DDD6C, 0x800DE20C)
         kGroupRemove = 0x3C, // the group's vtable: take a model out (0x800DDD8C, 0x800DF510)
-        kKumiteTable = 0x80408658,      // 2-entry model table: InfKumite0000/0001_TopN
-        kCentreLoadModels = 0x800DD960, // (centre, table, count, resFileObj)
-        kScnMdlConstruct = 0x801B4AF4,  // (allocator, 0, 4, resMdl)
-        kTimerSetup = 0x800DDB54, // (centre); allocates nothing
-        kSetTime = 0x800DDCF8,    // (centre, frames)
-        kSetKumite = 0x800DF4AC   // (centre, count)
+        kKumiteTable = addrs::dol::kKumiteTable,           // 2-entry model table: InfKumite0000/0001_TopN
+        kCentreLoadModels = addrs::dol::kCentreLoadModels, // (centre, table, count, resFileObj)
+        kScnMdlConstruct = addrs::dol::kScnMdlConstruct,   // (allocator, 0, 4, resMdl)
+        kTimerSetup = addrs::dol::kTimerSetup,             // (centre); allocates nothing
+        kSetTime = addrs::dol::kSetTime,                   // (centre, frames)
+        kSetKumite = addrs::dol::kSetKumite                // (centre, count)
     };
 
     typedef void (*CentreFn)(void* centre);

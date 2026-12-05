@@ -630,8 +630,8 @@ namespace cpu {
             kShapeOf = addrs::rel::kSoCollisionGetShape,           // soCollision::getShape(coll, id, group)
             kAttackRenderDebug = addrs::pplus::kAttackRenderDebug, // soCollisionAttackModuleImpl::renderDebug
             kSlotRenderDebug = 0x120,
-            kShieldModuleVtable = 0x80AE31C0, // soCollisionShieldModuleImpl (Null is 0x80AEA730)
-            kHitModuleVtable = 0x80AE2B60,    // soCollisionHitModuleImpl (Null is 0x80AEA808)
+            kShieldModuleVtable = addrs::rel::kShieldModuleVtable, // soCollisionShieldModuleImpl (Null is 0x80AEA730)
+            kHitModuleVtable = addrs::rel::kHitModuleVtable,       // soCollisionHitModuleImpl (Null is 0x80AEA808)
             kStageObjVptr = 0x3C,             // gfTask vptr (sizeof(gfTask) == 0x40)
             kSlotProcessAnim = 0x10,
             kStageObjProcessAnim = addrs::rel::kStageObjectProcessAnim, // StageObject::processAnim
@@ -667,10 +667,10 @@ namespace cpu {
             kCollNoTeam = 0x13,
             kTeamGetNo = 0x10,               // soTeam::getNo()
             kTeamGet2nd = 0x20,              // soTeam::get2nd()
-            kTeamNullVtable = 0x80AE8DE8,    // soTeamNull
-            kTeamImplVtable = 0x80B25408,    // soTeamImpl (sora_melee)
-            kFtTeamVtable = 0x80B09A90,      // ftTeam
-            kFtTeamIndVtable = 0x80B09A30,   // ftTeamIndirect
+            kTeamNullVtable = addrs::rel::kTeamNullVtable,   // soTeamNull
+            kTeamImplVtable = addrs::rel::kTeamImplVtable,   // soTeamImpl (sora_melee)
+            kFtTeamVtable = addrs::rel::kFtTeamVtable,       // ftTeam
+            kFtTeamIndVtable = addrs::rel::kFtTeamIndVtable, // ftTeamIndirect
             kLwzR3_8 = 0x80630008,           // lwz r3, 8(r3)  (soTeamImpl::getNo in fighter RELs)
             kLwzR3_12 = 0x8063000C,          // lwz r3, 12(r3) (soTeamImpl::get2nd in fighter RELs)
             kBlr = 0x4E800020,               // blr
