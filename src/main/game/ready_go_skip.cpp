@@ -71,6 +71,12 @@ namespace game {
             for (int i = 0; i < kReadyGoSites; i++)
             {
                 u32 site = kSites[i] + delta;
+                if (!code_probe::inMem1Code(site, 4u))
+                {
+                    s_refused = true;
+                    TM_LOG("ready_go_skip: site %08x outside MEM1 code: left alone\n", site);
+                    return;
+                }
                 u32 w = *reinterpret_cast<const u32*>(site);
                 if (w != kOrigWords[i] && w != kSkipWords[i])
                 {
@@ -102,7 +108,7 @@ namespace game {
         for (int i = 0; i < kReadyGoSites; i++)
         {
             u32 site = kSites[i] + delta;
-            if (*reinterpret_cast<const u32*>(site) == kSkipWords[i])
+            if (code_probe::inMem1Code(site, 4u) && *reinterpret_cast<const u32*>(site) == kSkipWords[i])
             {
                 writeCode(site, kOrigWords[i]);
                 restored = true;
@@ -126,7 +132,8 @@ namespace game {
         u32 delta = meleeDelta();
         for (int i = 0; i < kReadyGoSites; i++)
         {
-            if (*reinterpret_cast<const u32*>(kSites[i] + delta) != kSkipWords[i])
+            u32 site = kSites[i] + delta;
+            if (!code_probe::inMem1Code(site, 4u) || *reinterpret_cast<const u32*>(site) != kSkipWords[i])
             {
                 return false;
             }

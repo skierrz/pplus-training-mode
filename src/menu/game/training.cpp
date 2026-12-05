@@ -169,7 +169,7 @@ namespace training {
         {
             u32 addr = kStartPath[i].address + delta;
             u32 want = kStartPath[i].ptr ? (kStartPath[i].value + delta) : kStartPath[i].value;
-            if (*reinterpret_cast<const u32*>(addr) != want)
+            if (!game::code_probe::inMem1Code(addr, 4u) || *reinterpret_cast<const u32*>(addr) != want)
             {
                 return "sqTraining is not the expected code";
             }
