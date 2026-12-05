@@ -692,10 +692,10 @@ namespace extra {
 
         void syncBttIsolation(u8 mode);
 
-        void rushRestartRun(RushNet& net, u8 mode, bool playSfx)
+        void rushRestartRun(RushNet& net, u8 mode, bool playSfx, bool saveOldBest = true)
         {
             bool wasActive = net.st.mode != kRushOff;
-            if (wasActive)
+            if (wasActive && saveOldBest)
             {
                 saveBest(net);
             }
@@ -782,9 +782,9 @@ namespace extra {
             curatedIsolationResetLayer2(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;
+            rushRestartRun(*net, static_cast<u8>(kRushDefaultMode), false);
             main::extraStageOptionsChanged();
             lab::frameAdvanceChanged();
-            rushRestartRun(*net, static_cast<u8>(kRushDefaultMode), false);
             storage::notice(storage::kNoticeOk, "BTT settings reset (Home Lab & PBs kept)");
         }
 
@@ -959,6 +959,8 @@ namespace extra {
         {
             clearTimeUpState(*net);
             saveBest(*net);
+            net->st.bestScore = 0u;
+            net->st.startBestScore = 0u;
         }
     }
 
@@ -975,7 +977,7 @@ namespace extra {
             syncDebug(*net);
             return;
         }
-        rushRestartRun(*net, net->st.mode, false);
+        rushRestartRun(*net, net->st.mode, false, false);
     }
 
     u32 comboBreakRushHook(u32 phase, gfPadStatus* pads)
@@ -983,6 +985,14 @@ namespace extra {
         RushNet* const net = s_net;
         if (net == NULL || net->st.mode == kRushOff || pads == NULL)
         {
+            return 0u;
+        }
+        // Defer TIME!/Results ticking and input capture while Brawl's native
+        // Training pause or the Lab Menu is open (otherwise match.paused hides
+        // the Results modal while our hook would still swallow all pad input).
+        if (game::matchState().paused || lab::menuOpen())
+        {
+            net->padFresh = 1u;
             return 0u;
         }
         if (phase == iface::kPadsSystem)

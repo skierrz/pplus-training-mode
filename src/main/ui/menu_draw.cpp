@@ -427,13 +427,16 @@ namespace ui {
                     showA = false;
                 }
             }
+            bool railCanClose = def.categoryCount == 0
+                                || state.railCursor
+                                       == (state.committedCategory < def.categoryCount ? state.committedCategory : 0);
             const char* bLabel =
                 state.depth > 0
                     ? "Back"
-                    : (railMode ? (state.railFocus ? "Close" : "Categories")
+                    : (railMode ? (state.railFocus ? (railCanClose ? "Close" : "Back") : "Categories")
                                 : (!state.openStart ? "Close" : NULL));
 
-            bool bIsClose = state.depth == 0 && (railMode ? state.railFocus : !state.openStart);
+            bool bIsClose = state.depth == 0 && (railMode ? (state.railFocus && railCanClose) : !state.openStart);
             if (showA)
             {
                 pushFooter(fl, 0x80u, cs.txtA, aLabel);

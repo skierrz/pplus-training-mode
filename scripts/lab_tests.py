@@ -2361,7 +2361,8 @@ def cmd_test_lab(rest):
                 if hud_layer_shown(emu) or hud_diff < 5.0:
                     raise LabError(f"the damage HUD still shows under the open menu (layer shown "
                                    f"{hud_layer_shown(emu)}, difference {hud_diff:.1f})")
-                lab.tap(["A"])  # Lab: Frame Advance On, highlighted
+                lab.tap(["A"])  # Re-enter Lab (Master-Detail preserves cursor on Controls row 8)
+                lab.up(GEN_RAIL_ROWS - 1)  # Move to row 0: Frame Advance On, highlighted
                 opened = shot("restyle-general")
                 shot("restyle-toggle-on")
                 menu_check(note, closed, opened, xscale, "Lab (Frame Advance On, highlighted)", cursor_row=0,
