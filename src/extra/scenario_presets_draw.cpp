@@ -1,0 +1,350 @@
+#include "extra/scenario_presets.h"
+
+#include <cstdio>
+#include <GX/GXGeometry.h>
+#include <GX/GXTypes.h>
+#include <ft/fighter.h>
+#include <so/camera/so_camera_module_impl.h>
+#include <so/collision/so_collision_attack_module_impl.h>
+#include <so/collision/so_collision_hit_module_impl.h>
+#include <so/color/so_color_blend_module_impl.h>
+#include <so/controller/so_controller_module_impl.h>
+#include <so/damage/so_damage.h>
+#include <so/damage/so_damage_module_impl.h>
+#include <so/effect/so_effect_module_impl.h>
+#include <so/ground/so_ground_module_impl.h>
+#include <so/ground/so_ground_shape_impl.h>
+#include <so/kinetic/so_kinetic_module_impl.h>
+#include <so/motion/so_motion_module_impl.h>
+#include <so/posture/so_posture_module_impl.h>
+#include <so/situation/so_situation_module_impl.h>
+#include <so/so_module_accesser.h>
+#include <so/status/so_status_module_impl.h>
+#include <so/stop/so_stop_module_impl.h>
+#include <so/visibility/so_visibility_module_impl.h>
+#include <so/work/so_work_manage_module_impl.h>
+#include <string.h>
+
+#include "extra/btt_menu.h"
+#include "extra/combo_break_rush.h"
+#include "extra/combo_trainer.h"
+#include "extra/curated_isolation.h"
+#include "extra/curated_isolation_core.h"
+#include "extra/drill_core_engines.h"
+#include "extra/drill_hover_ps_engines.h"
+#include "extra/drill_hud.h"
+#include "extra/drill_pplus_tech_engines.h"
+#include "extra/drill_practice_driver.h"
+#include "extra/fighter_mechanics.h"
+#include "extra/fighter_swap.h"
+#include "extra/hud_draw.h"
+#include "extra/net_alloc.h"
+#include "extra/pplus_recovery.h"
+#include "extra/scenario_presets_core.h"
+#include "extra/stage_geom.h"
+#include "main/cpu/driver.h"
+#include "main/cpu/options.h"
+#include "main/cpu/view.h"
+#include "main/extra.h"
+#include "main/game/body.h"
+#include "main/game/fighters.h"
+#include "main/game/freeze.h"
+#include "main/game/tech_frames.h"
+#include "main/game/tracker.h"
+#include "main/gfx/draw.h"
+#include "main/gfx/text.h"
+#include "main/lab.h"
+#include "main/savestate/savestate.h"
+#include "main/services.h"
+#include "main/settings.h"
+#include "main/storage/notice.h"
+#include "main/ui/hud_layout.h"
+#include "main/ui/pages/scenarios.h"
+#include "main/ui/suggested_osds.h"
+#include "shared/drill_session.h"
+#include "shared/game/frame.h"
+#include "shared/game/mem.h"
+#include "shared/log.h"
+#include "shared/per_char_bests.h"
+#include "shared/telemetry.h"
+#include "shared/version.h"
+
+#include "extra/scenario_presets_internal.h"
+
+namespace tm {
+namespace extra {
+    using namespace scen_detail;
+
+    void scenarioPresetsOnRender(const game::MatchState& match)
+    {
+        if (s_net == NULL || !match.running || game::trainingEnding())
+        {
+            s_wasPaused = false;
+            s_resumeFromPause = false;
+            return;
+        }
+        if (s_wasPaused && !match.paused && s_net->state.activePreset != kScenarioOff)
+        {
+            s_resumeFromPause = true;
+        }
+        s_wasPaused = match.paused;
+    }
+
+    bool scenarioPresetsWantsTopBand(const game::MatchState& match)
+    {
+        return s_net != NULL && match.running && !match.paused && scenarioHasTopBand(s_net->state.activePreset);
+    }
+
+    bool scenarioPresetsWantsDraw(const game::MatchState& match)
+    {
+        if (s_net == NULL || !match.running || match.paused)
+        {
+            return false;
+        }
+        u8 preset = s_net->state.activePreset;
+        if (preset == kScenarioOff)
+        {
+            return false;
+        }
+        return scenarioHasStatPlate(preset) || s_net->shortcutHintTimer > 0 || preset != s_net->prevHintPreset;
+    }
+
+    bool scenarioPresetsWants3dDraw()
+    {
+        return s_net != NULL && s_net->state.activePreset == kScenarioSlideOff && s_net->state.hasPlatform;
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void scenarioPresetsDraw3d(const game::MatchState& match)
+    {
+        if (!match.running || !match.training || match.paused || lab::menuOpen() || !scenarioPresetsWants3dDraw())
+        {
+            return;
+        }
+        const ScenarioState& st = s_net->state;
+        gfCameraManager* cam = beginWorld3dPass();
+        if (cam == NULL)
+        {
+            return;
+        }
+        u32 ph = game::frameCounter() & 63u;
+        u32 tri = ph < 32u ? ph : (63u - ph);
+        u32 aFill = 155u + (tri * 75u) / 31u;
+        u32 aLine = 215u + (tri * 40u) / 31u;
+        gfx::Rgba fillCol = 0x48E8FF00u | (aFill & 0xFFu);
+        gfx::Rgba outCol = 0xC4F8FF00u | (aLine & 0xFFu);
+
+        float dir = st.slideOutDir >= 0.0f ? 1.0f : -1.0f;
+        float edgeX = st.slideTargetEdgeX;
+        float y = st.slideTargetPlatY + 2.6f;
+        float xTail = edgeX - dir * 2.2f;
+        float xNeck = edgeX + dir * 2.8f;
+        float xTip = edgeX + dir * 5.8f;
+        float qx0 = xTail < xNeck ? xTail : xNeck;
+        float qx1 = xTail < xNeck ? xNeck : xTail;
+
+        GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+        emitQuad3d(qx0, qx1, y + 0.65f, y - 0.65f, fillCol, fillCol);
+        GXEnd();
+
+        GXBegin(GX_TRIANGLES, GX_VTXFMT1, 3);
+        gfx::vertex(xNeck, y + 2.0f, fillCol);
+        gfx::vertex(xTip, y, fillCol);
+        gfx::vertex(xNeck, y - 2.0f, fillCol);
+        GXEnd();
+
+        const float pts[8][2] = {
+            {xTail, y + 0.65f}, {xNeck, y + 0.65f}, {xNeck, y + 2.0f}, {xTip, y},
+            {xNeck, y - 2.0f},  {xNeck, y - 0.65f}, {xTail, y - 0.65f}, {xTail, y + 0.65f}
+        };
+        gfx::lineBegin(GX_LINESTRIP, 8, 14);
+        for (int i = 0; i < 8; i++) gfx::vertex(pts[i][0], pts[i][1], outCol);
+        GXEnd();
+
+        gfx::lineBegin(GX_LINES, 2, 12);
+        emitLine3d(edgeX, st.slideTargetPlatY - 0.4f, edgeX, st.slideTargetPlatY + 1.4f, 0xFFFFFFFFu);
+        GXEnd();
+
+        endWorld3dPass(cam, false);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    int scenarioPresetsPlateRows(const game::MatchState& match)
+    {
+        return (s_net != NULL && match.running && !match.paused && scenarioHasStatPlate(s_net->state.activePreset))
+                   ? 3
+                   : 0;
+    }
+
+    static void tickAndDrawScenarioHint(ScenarioNet* net, const ScenarioState& st, u8 shieldRole, bool wide)
+    {
+        if (st.activePreset != net->prevHintPreset
+            || (st.activePreset == kScenarioShieldPressure && shieldRole != net->prevHintRole))
+        {
+            net->prevHintPreset = st.activePreset;
+            net->prevHintRole = shieldRole;
+            net->shortcutHintTimer = st.activePreset != kScenarioOff ? kShortcutHintFrames : 0u;
+            net->hintArmResetCount = st.resetCount;
+            net->hintArmCompletions = st.completionCount;
+        }
+        if (net->shortcutHintTimer == 0)
+        {
+            return;
+        }
+        if (st.completionCount > net->hintArmCompletions || st.resetCount > net->hintArmResetCount + 1u
+            || lab::menuOpen())
+        {
+            net->shortcutHintTimer = 0;
+            return;
+        }
+        bool dpadDownIsFa = main::settings().controls.dpadDown == main::kDownFrameAdvance;
+        drawShortcutHint(shortcutHintLabel(0, st.activePreset, shieldRole, dpadDownIsFa), net->shortcutHintTimer, wide);
+        if (!game::frozen())
+        {
+            net->shortcutHintTimer--;
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    const char* scen_detail::spStr(int idx)
+    {
+        static const char kSpStr[] =
+            "Ready\0"     // 0
+            "Covered\0"   // 1
+            "Techchase\0" // 2
+            "Early\0"     // 3
+            "Late\0"      // 4
+            "Ground\0"    // 5
+            "Timing\0"    // 6
+            "Zone\0"      // 7
+            "Streak\0"    // 8
+            "Left\0"      // 9
+            "Right\0"     // 10
+            "Top";        // 11
+        const char* p = kSpStr;
+        while (idx > 0)
+        {
+            while (*p++ != '\0') {}
+            idx--;
+        }
+        return p;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    void scenarioPresetsDraw(const game::MatchState& match)
+    {
+        if (!scenarioPresetsWantsDraw(match))
+        {
+            return;
+        }
+        ScenarioNet* const net = s_net;
+        const ScenarioState& st = net->state;
+        bool wide = gfx::widescreen();
+        const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        tickAndDrawScenarioHint(net, st, m->shieldRole, wide);
+        if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
+        {
+            const char* tip = scenarioRepeatTipText(st.activeTipReason);
+            if (tip != NULL)
+            {
+                drawShortcutHint(tip, st.tipTimer, wide);
+            }
+        }
+        if (!scenarioHasStatPlate(st.activePreset))
+        {
+            return;
+        }
+        if (st.activePreset != kScenarioTechchase)
+        {
+            ScenarioConfig cfg;
+            readMenuConfigInto(cfg);
+            ScenarioHudPlate plate;
+            if (!formatScenarioStatPlate(st, cfg, plate))
+            {
+                return;
+            }
+            StatPlateRow rows[3];
+            for (int i = 0; i < plate.count; i++)
+            {
+                rows[i].label = plate.rows[i].label;
+                rows[i].value = plate.rows[i].value;
+                rows[i].valueColor = plate.rows[i].valueColor;
+            }
+            drawStatPlate(rows, plate.count, hudViewerColumnBottom(wide), wide);
+            return;
+        }
+
+        // Zone 1: Calm 3-zone symmetric timing bar (Early | Techchase | Late) with ^ pointer.
+        static const gfx::Rgba kTcCells[11] = {
+            0xDC4444E8u, 0xDC4444E8u, 0xDC4444E8u, 0xF0B838E8u,
+            0x3CE890FFu, 0x3CE890FFu, 0x3CE890FFu,
+            0xF0B838E8u, 0xDC4444E8u, 0xDC4444E8u, 0xDC4444E8u
+        };
+        int ptrCell = -1;
+
+        char resBuf[24];
+        const char* resStr = spStr(0);
+        gfx::Rgba resCol = 0xC6D4E0FFu;
+        if (st.techResult == kTechResCover)
+        {
+            ptrCell = 5;
+            resCol = 0x4CE688FFu;
+            if (m->techShowReaction != 0 && st.techReactionFrames >= 0)
+            {
+                snprintf(resBuf, sizeof(resBuf), "%df React", static_cast<int>(st.techReactionFrames));
+                resStr = resBuf;
+            }
+            else
+            {
+                resStr = spStr(1);
+            }
+        }
+        else if (st.techResult != kTechResNone)
+        {
+            bool early = st.techResult == kTechResEarly;
+            int d = static_cast<int>(st.techDeltaFrames);
+            if (d < 1) d = 1;
+            ptrCell = early ? (4 - d) : (6 + d);
+            if (ptrCell < 0) ptrCell = 0;
+            if (ptrCell > 10) ptrCell = 10;
+            resCol = early ? 0xFFB848FFu : 0xFF6658FFu;
+            snprintf(resBuf, sizeof(resBuf), early ? "%df Early" : "%df Late", d);
+            resStr = resBuf;
+        }
+        drawTimingBar(kTcCells, 11, ptrCell, NULL, 0, spStr(2), wide, spStr(3), spStr(4));
+
+        // Zone 2: Panel B Right-Margin Quiet Smoked Stat Plate under Option A GC controller.
+        char posBuf[16];
+        const char* posStr = spStr(5);
+        if (st.resolvedTechPos != 0)
+        {
+            snprintf(posBuf, sizeof(posBuf), "Plat %u", static_cast<unsigned>(st.resolvedTechPos));
+            posStr = posBuf;
+        }
+        char streakBuf[20];
+        if (st.techBest > 0)
+        {
+            snprintf(streakBuf, sizeof(streakBuf), "%u (Best %u)", static_cast<unsigned>(st.techStreak),
+                     static_cast<unsigned>(st.techBest));
+        }
+        else
+        {
+            snprintf(streakBuf, sizeof(streakBuf), "%u", static_cast<unsigned>(st.techStreak));
+        }
+        StatPlateRow rows[3];
+        rows[0].label = spStr(6); rows[0].value = resStr;    rows[0].valueColor = resCol;
+        rows[1].label = spStr(7); rows[1].value = posStr;    rows[1].valueColor = 0xF4F8FCFFu;
+        rows[2].label = spStr(8); rows[2].value = streakBuf; rows[2].valueColor = 0xFFD300FFu;
+        drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide);
+    }
+
+}
+}
