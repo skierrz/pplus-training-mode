@@ -91,6 +91,11 @@ namespace stub {
         {
             return;
         }
+        s32 self = playerIndex(player, playerEntries());
+        if (self >= 0 && self < 4 && (s->swapAllowMask & static_cast<u8>(1u << self)) != 0u)
+        {
+            return;
+        }
         player[0] = current;
         // P+'s Code Menu also zeroes m_colorFileNo (+5) and m_colorNo (+6) on
         // a character change. State 3 (0x809463E8..0x80946428) only compares
@@ -102,7 +107,6 @@ namespace stub {
         {
             player[kPlayerColorFile] = loader[kLoaderCostume] & 0x7F;
         }
-        s32 self = playerIndex(player, playerEntries());
         TM_LOG("fighter sets: player %d's change to character %u refused: drill %u active; keeps character %u\n",
                self + 1, wanted, s->drill, current);
     }

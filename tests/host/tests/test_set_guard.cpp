@@ -195,3 +195,45 @@ TEST(set_guard, drill_guard_preserves_dark_fake_color_override)
         CHECK_EQ(4u, p1[6]);
     }
 }
+
+TEST(set_guard, drill_guard_honors_per_port_swap_allow_mask_and_blocks_others)
+{
+    u8* players = NULL;
+    u8* loader = NULL;
+    setupGameGlobal(players, loader);
+    drills::Session* s = initDrillSession(drills::kDrillComboBreakRush, 1);
+
+    // Authorize only P1 (port 0) during Break the Targets!.
+    s->swapAllowMask = 1u << 0;
+
+    u8* p1 = players;
+    loader[stub::kLoaderCharacter] = 0x07; // Fox
+    loader[stub::kLoaderCostume] = 1;
+    p1[0] = 0x15; // Falco
+    p1[1] = 0;
+    p1[stub::kPlayerColorFile] = 2;
+    stub::tmDrillGuardBody(loader, p1);
+    CHECK_EQ(0x15u, p1[0]);
+    CHECK_EQ(2u, p1[stub::kPlayerColorFile]);
+
+    // Unauthorized port (P2 / Code Menu swap) stays blocked while P1 is authorized.
+    u8* p2 = players + stub::kPlayerSize;
+    loader[stub::kLoaderCharacter] = 0x00; // Mario
+    loader[stub::kLoaderCostume] = 4;
+    p2[0] = 0x13; // Marth
+    p2[1] = 1;
+    p2[stub::kPlayerColorFile] = 0;
+    stub::tmDrillGuardBody(loader, p2);
+    CHECK_EQ(0x00u, p2[0]);
+    CHECK_EQ(4u, p2[stub::kPlayerColorFile]);
+
+    // Clearing swapAllowMask immediately re-locks P1 against Code Menu swaps.
+    s->swapAllowMask = 0u;
+    loader[stub::kLoaderCharacter] = 0x15;
+    loader[stub::kLoaderCostume] = 2;
+    p1[0] = 0x1B; // Lucas
+    p1[stub::kPlayerColorFile] = 0;
+    stub::tmDrillGuardBody(loader, p1);
+    CHECK_EQ(0x15u, p1[0]);
+    CHECK_EQ(2u, p1[stub::kPlayerColorFile]);
+}
