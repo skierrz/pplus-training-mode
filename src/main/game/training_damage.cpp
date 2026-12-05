@@ -46,10 +46,23 @@ namespace game {
         u32 delta = code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
                     - addrs::rel::kSoraMeleeText;
         u32 sites[kSites] = {kCalls[0] + delta, kCalls[1] + delta, kCalls[2] + delta};
-        u32 blHud = 0x48000001u | ((kHudSetter - sites[2]) & 0x03FFFFFCu);
+        s32 hudOff = static_cast<s32>(kHudSetter - sites[2]);
+        if (hudOff < -0x2000000 || hudOff >= 0x2000000 || (hudOff & 3) != 0)
+        {
+            s_refused = true;
+            TM_LOG("training damage: HUD call site %08x out of branch reach: left alone\n", sites[2]);
+            return;
+        }
+        u32 blHud = 0x48000001u | (static_cast<u32>(hudOff) & 0x03FFFFFCu);
         u32 gameWords[kSites] = {kBctrl, kBctrl, blHud};
         for (int i = 0; i < kSites; i++)
         {
+            if (!code_probe::inMem1Code(sites[i], 4u))
+            {
+                s_refused = true;
+                TM_LOG("training damage: call site %08x outside MEM1 code: left alone\n", sites[i]);
+                return;
+            }
             u32 word = *reinterpret_cast<const u32*>(sites[i]);
             if (word != gameWords[i] && word != kNop)
             {

@@ -39,7 +39,7 @@ namespace display {
         kSoraMeleeText = addrs::rel::kSoraMeleeText,
         kSoraMeleeEnd = addrs::rel::kSoraMeleeEnd,
         kCodeStart = 0x80000000,
-        kCodeEnd = 0x81000000,
+        kCodeEnd = 0x81800000,
         kMaxCollisionEntries = 512
     };
 

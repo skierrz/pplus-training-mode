@@ -465,14 +465,15 @@ namespace select {
 
     static u32 codeAt(u32 at)
     {
-        return *reinterpret_cast<const u32*>(at);
+        return game::code_probe::inMem1Code(at, 4u) ? *reinterpret_cast<const u32*>(at) : 0u;
     }
 
     static bool put(Patch& p)
     {
         u32 at = p.at + s_selCharDelta;
         u32 ctxAt = p.contextAt + s_selCharDelta;
-        if (codeAt(at) != p.game || codeAt(ctxAt) != p.context)
+        if (!game::code_probe::inMem1Code(at, 4u) || !game::code_probe::inMem1Code(ctxAt, 4u)
+            || codeAt(at) != p.game || codeAt(ctxAt) != p.context)
         {
             TM_LOG("select: %s at %08x holds %08x %08x, not the game's %08x %08x: left alone\n", p.what, at,
                    codeAt(at), codeAt(ctxAt), p.game, p.context);
@@ -486,7 +487,7 @@ namespace select {
     static void undo(Patch& p)
     {
         u32 at = p.at + s_selCharDelta;
-        if (p.on && codeAt(at) == p.ours)
+        if (p.on && game::code_probe::inMem1Code(at, 4u) && codeAt(at) == p.ours)
         {
             game::writeCode(at, p.game);
         }
@@ -625,6 +626,10 @@ namespace select {
     static bool layoutCountsFound()
     {
         u32 base = kLayoutCounts + s_selCharDelta;
+        if (!game::code_probe::inMem1Code(base, 4u * kLayouts))
+        {
+            return false;
+        }
         for (int i = 0; i < kLayouts; i++)
         {
             if (codeAt(base + 4 * i) != kLayoutCount[i])
@@ -640,6 +645,11 @@ namespace select {
     static void setLayoutCounts(bool ours)
     {
         u32 base = kLayoutCounts + s_selCharDelta;
+        if (!game::code_probe::inMem1Code(base, 4u * kLayouts))
+        {
+            s_layoutOn = false;
+            return;
+        }
         for (int i = 0; i < kLayouts - 1; i++)
         {
             game::writeCode(base + 4 * i, ours ? 0 : kLayoutCount[i]);
@@ -652,7 +662,8 @@ namespace select {
         undo(s_roster);
         undo(s_kindRandom);
         undo(s_padRandom);
-        if (s_layoutOn && codeAt(kLayoutCounts + s_selCharDelta) == 0)
+        u32 base = kLayoutCounts + s_selCharDelta;
+        if (s_layoutOn && game::code_probe::inMem1Code(base, 4u * kLayouts) && codeAt(base) == 0)
         {
             setLayoutCounts(false);
         }
@@ -1058,7 +1069,7 @@ namespace select {
         {
             u32 addr = kReopenPath[i].address + sceneDelta;
             u32 want = kReopenPath[i].ptr ? (kReopenPath[i].value + sceneDelta) : kReopenPath[i].value;
-            if (codeAt(addr) != want)
+            if (!game::code_probe::inMem1Code(addr, 4u) || codeAt(addr) != want)
             {
                 return "sqTraining is not the expected code";
             }
