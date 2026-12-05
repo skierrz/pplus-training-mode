@@ -459,9 +459,9 @@ GUARDRAIL_HINTS = {
 }
 
 
-def check_pplus_addrs_hygiene(warnings):
-    """Non-blocking tracker for raw Wii RAM address literals outside
-    src/shared/pplus_addrs.h (also highlights duplicates of canonical addrs)."""
+def check_pplus_addrs_hygiene(errors):
+    """Fail if any source file outside src/shared/pplus_addrs.h introduces a raw
+    Wii RAM address literal or duplicates a canonical constant."""
     addrs_path = os.path.join(ROOT, "src", "shared", "pplus_addrs.h")
     if not os.path.isfile(addrs_path):
         return 0, 0
@@ -499,38 +499,53 @@ def check_pplus_addrs_hygiene(warnings):
             if rel in skip_files:
                 continue
             with open(full, encoding="utf-8", errors="ignore") as f:
-                for lineno, line in enumerate(f, 1):
-                    code, _, comment = line.partition("//")
-                    if any(tok in code for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
+                lines = list(f)
+            idx = 0
+            while idx < len(lines):
+                lineno = idx + 1
+                line = lines[idx]
+                code, _, comment = line.partition("//")
+                # Join multi-line `static Patch ... = { ... };` initializers so opcode columns stay masked.
+                if "static Patch " in code and ";" not in code and idx + 1 < len(lines):
+                    nxt_code, _, nxt_comment = lines[idx + 1].partition("//")
+                    code = code.rstrip() + " " + nxt_code.strip()
+                    comment = comment + " " + nxt_comment
+                    idx += 1
+                idx += 1
+                if any(tok in code for tok in skip_tokens) or re.match(r"^\s*0x[0-9A-Fa-f]{8},", code):
+                    continue
+                # Skip standalone PPC instruction opcode words annotated with lwz/stw disassembly.
+                if re.match(r"^\s*0x[0-9A-Fa-f]{8}[uUlL]*\s*$", code) and re.search(r"\b(?:lwz|stw)\b", comment):
+                    continue
+                # In Patch / Word tables, strip PPC opcode literals (non-address columns).
+                scan_code = code
+                if "static Patch " in scan_code:
+                    m_p = re.search(r'\{\s*"[^"]*"\s*,\s*([^,]+)\s*,[^,]+,[^,]+,\s*([^,]+)', scan_code)
+                    if m_p:
+                        scan_code = m_p.group(1) + " " + m_p.group(2)
+                elif re.match(r"^\s*\{\s*[^,]+\s*,\s*0x[0-9A-Fa-f]+\s*,\s*false\s*\}", scan_code):
+                    m_s = re.match(r"^\s*\{\s*([^,]+)\s*,", scan_code)
+                    if m_s:
+                        scan_code = m_s.group(1)
+                for m in pat.finditer(scan_code):
+                    val = int(m.group(1), 16)
+                    if val in bounds_vals:
                         continue
-                    # Skip standalone PPC instruction opcode words annotated with lwz/stw disassembly.
-                    if re.match(r"^\s*0x[0-9A-Fa-f]{8}[uUlL]*\s*$", code) and re.search(r"\b(?:lwz|stw)\b", comment):
-                        continue
-                    # In Patch / Step tables, strip PPC opcode literals (0x80.. / 0x90.. in non-address columns).
-                    scan_code = code
-                    if "static Patch " in scan_code:
-                        m_p = re.search(r'\{\s*"[^"]*"\s*,\s*(0x[0-9A-Fa-f]+)\s*,[^,]+,[^,]+,\s*(0x[0-9A-Fa-f]+)', scan_code)
-                        if m_p:
-                            scan_code = m_p.group(1) + " " + m_p.group(2)
-                    elif re.match(r"^\s*\{\s*0x[0-9A-Fa-f]+\s*,\s*0x[0-9A-Fa-f]+\s*,\s*false\s*\}", scan_code):
-                        m_s = re.match(r"^\s*\{\s*(0x[0-9A-Fa-f]+)\s*,", scan_code)
-                        if m_s:
-                            scan_code = m_s.group(1)
-                    for m in pat.finditer(scan_code):
-                        val = int(m.group(1), 16)
-                        if val in bounds_vals:
-                            continue
-                        raw_count += 1
-                        if val in canonical:
-                            dup_count += 1
-                            warnings.append(f"pplus-addrs: {rel}:{lineno} duplicates {canonical[val]} ({m.group(1)})")
+                    raw_count += 1
+                    if val in canonical:
+                        dup_count += 1
+                        errors.append(f"pplus-addrs: {rel}:{lineno} duplicates {canonical[val]} ({m.group(1)})")
+                    else:
+                        errors.append(
+                            f"pplus-addrs: {rel}:{lineno} uses raw Wii RAM literal {m.group(1)} "
+                            f"(add a canonical constant in src/shared/pplus_addrs.h)"
+                        )
     return raw_count, dup_count
 
 
 def main():
     report_addrs = "--report-addrs" in sys.argv[1:]
     errors = []
-    warnings = []
     check_abi_sync(errors)
     elfs = check_elf_stacks(errors)
     check_pragmas_and_rel24(errors)
@@ -538,10 +553,8 @@ def main():
     check_vs_readonly_hooks(errors)
     check_elf_weak_locals(errors)
     check_mem2_ceiling_regressions(errors)
-    raw_addrs, dup_addrs = check_pplus_addrs_hygiene(warnings)
+    raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)
     if report_addrs:
-        for w in warnings:
-            print(f"guardrails: WARN: {w}")
         print(f"guardrails: INFO: {raw_addrs} raw RAM literal(s) outside pplus_addrs.h ({dup_addrs} duplicate canonical)")
     if errors:
         shown_hints = set()
@@ -554,8 +567,8 @@ def main():
         return 1
     print(
         f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, "
-        f"0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok; "
-        f"addrs tracker: {raw_addrs} raw / {dup_addrs} dup)"
+        f"0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok, "
+        f"0 raw / 0 dup pplus_addrs)"
     )
     return 0
 

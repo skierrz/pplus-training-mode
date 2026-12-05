@@ -67,13 +67,15 @@ namespace select {
     // (mode 10) takes the `li r0,2` at 0x806834D0 before `stw r0,0x648(r30)`.
     // Only Training's select loads this module, so the word is changed, not
     // the mode test.
-    static Patch s_oneArea = {"area count", 0x806834D0, 0x38000002, 0x901E0648, 0x806834DC, false, 0x38000001};
+    static Patch s_oneArea = {"area count", addrs::rel::kSelCharOneAreaAt, 0x38000002, 0x901E0648,
+                              addrs::rel::kSelCharOneAreaCtx, false, 0x38000001};
 
     // The coin pickup on A (0x8068ADC4): 0x8069DB68 returns 1 with the area
     // of the coin under the hand at r1+8, then `cmpwi r3,1` / `bne-` skips
     // the pickup. The compare becomes a call to lockHook. LR is free there:
     // the function saved it in its prologue and reloads it before returning.
-    static Patch s_lock = {"coin pickup", 0x8068AE7C, 0x2C030001, 0x408200C8, 0x8068AE80, false, 0};
+    static Patch s_lock = {"coin pickup", addrs::rel::kSelCharLockAt, 0x2C030001, 0x408200C8,
+                           addrs::rel::kSelCharLockCtx, false, 0};
 
     // As the select would: r3 == 1 with the coin's area index at the
     // caller's r1+8; a locked area's coin answers 0 (no pickup). Leaves the
@@ -100,7 +102,8 @@ namespace select {
     // area index in r25): it goes ahead when the hand holds no coin, `lwz
     // r0,0xA0(r30)` / `cmpwi r0,0` / `bne-` past it. The compare becomes a
     // call to recallHook. LR is free there as above (0x80689EB4 reloads it).
-    static Patch s_recall = {"coin recall", 0x80689DD8, 0x2C000000, 0x801E00A0, 0x80689DD4, false, 0};
+    static Patch s_recall = {"coin recall", addrs::rel::kSelCharRecallAt, 0x2C000000, 0x801E00A0,
+                             addrs::rel::kSelCharRecallCtx, false, 0};
 
     // A locked area's hand answers "holding a coin" (no recall).
     static asm void recallHook()
@@ -123,9 +126,10 @@ namespace select {
     // which P+'s hook at 0x8068AE24 turns into a random pick). The compare
     // becomes a call to dropHook; a refused drop leaves through the
     // function's own epilogue (0x8068AF48), where the coin stays in hand.
-    static Patch s_drop = {"coin drop", 0x8068AE1C, 0x2C1B0028, 0x837C01B8, 0x8068AE18, false, 0};
+    static Patch s_drop = {"coin drop", addrs::rel::kSelCharDropAt, 0x2C1B0028, 0x837C01B8,
+                           addrs::rel::kSelCharDropCtx, false, 0};
     static const u32 kDropEpilogueWord = 0x39610040; // addi r11,r1,64
-    static const u32 kDropExitDefault = 0x8068AF48;
+    static const u32 kDropExitDefault = addrs::rel::kSelCharDropExit;
 
     extern "C" {
     u32 tmSelectDropExit = kDropExitDefault;
@@ -183,7 +187,8 @@ namespace select {
     // 0x80689784). That load becomes a call to hoverHook: an icon the coin's
     // area can't take reads as 40, empty grid space, so none of that happens
     // and the drop (which reads the kind) is refused.
-    static Patch s_hover = {"coin hover", 0x806895E8, 0x801B01B8, 0x3BE00028, 0x806895E4, false, 0};
+    static Patch s_hover = {"coin hover", addrs::rel::kSelCharHoverAt, 0x801B01B8, 0x3BE00028,
+                            addrs::rel::kSelCharHoverCtx, false, 0};
 
     static asm void hoverHook()
     {
@@ -217,7 +222,8 @@ namespace select {
     // `mr r3,r30` the copy branches to (0x80683170) becomes a call to
     // rosterHook, which drops the icons outside tmSelectGrid, keeping the
     // order; the icons fill the first slots of P+'s layout.
-    static Patch s_roster = {"roster", 0x80683170, 0x7FC3F378, 0x937E0138, 0x8068317C, false, 0};
+    static Patch s_roster = {"roster", addrs::rel::kSelCharRosterAt, 0x7FC3F378, 0x937E0138,
+                             addrs::rel::kSelCharRosterCtx, false, 0};
 
     // The layout (P+ has only its ninth, FaceI) is the first of nine counts
     // at 0x806A0AFC (10, 12, 18, 21, 24, 32, 36, 40, 50) the icon count
@@ -235,10 +241,10 @@ namespace select {
     // 0x80690318 answers -1 and the coin is put at an unset position): the
     // panel's player-kind button (0x8068B808) and a hand's controller
     // leaving (0x806892B4). Their Random branch is skipped instead.
-    static Patch s_kindRandom = {"kind button random", 0x8068B814, 0x7FC3F378, 0x4082021C, 0x8068B810, false,
-                                 0x48000218}; // b 0x8068BA2C
-    static Patch s_padRandom = {"pad leaving random", 0x806892BC, 0x7F83E378, 0x40820024, 0x806892B8, false,
-                                0x48000030}; // b 0x806892EC
+    static Patch s_kindRandom = {"kind button random", addrs::rel::kSelCharKindRandomAt, 0x7FC3F378, 0x4082021C,
+                                 addrs::rel::kSelCharKindRandomCtx, false, 0x48000218}; // b 0x8068BA2C
+    static Patch s_padRandom = {"pad leaving random", addrs::rel::kSelCharPadRandomAt, 0x7F83E378, 0x40820024,
+                                addrs::rel::kSelCharPadRandomCtx, false, 0x48000030}; // b 0x806892EC
 
     extern "C" {
     u32 tmSelectGrid[2] = {0xFFFFFFFF, 0xFFFFFFFF}; // icons the grid keeps: bit i of word i / 32
@@ -348,8 +354,10 @@ namespace select {
     static const u32 kPillScoreOrig = addrs::rel::kDispHighScore;
     static const u32 kPillClearOrig = addrs::rel::kClearHighScore;
 
-    static Patch s_pillScore = {"pill score", 0x8068DC04, 0x48004B9D, 0x7FE4FB78, 0x8068DC00, false, 0};
-    static Patch s_pillClear = {"pill clear", 0x8068DC14, 0x48005035, 0x7FE4FB78, 0x8068DC10, false, 0};
+    static Patch s_pillScore = {"pill score", addrs::rel::kSelCharPillScoreAt, 0x48004B9D, 0x7FE4FB78,
+                                addrs::rel::kSelCharPillScoreCtx, false, 0};
+    static Patch s_pillClear = {"pill clear", addrs::rel::kSelCharPillClearAt, 0x48005035, 0x7FE4FB78,
+                                addrs::rel::kSelCharPillClearCtx, false, 0};
 
     static s8 s_pillVis = -1; // -1 unknown, 0 hidden, 1 visible
     static u8 s_pillDrill = 0xFF;
@@ -375,12 +383,13 @@ namespace select {
 
     static bool pillLabelCallsFound()
     {
+        static const u32 kLwzR3Off0C = 0x8063000Cu; // lwz r3, 0x0C(r3)
         return codeAt(kMuMsgAttachMuObject) == 0x9421FFA0u && codeAt(kMuMsgAttachMuObject + 4) == 0x7C0802A6u
-            && codeAt(kMuMsgSetFontColor) == 0x1C040048u && codeAt(kMuMsgSetFontColor + 4) == 0x8063000Cu
-            && codeAt(kMuMsgSetAlignMode) == 0x1C840048u && codeAt(kMuMsgSetAlignMode + 4) == 0x8063000Cu
+            && codeAt(kMuMsgSetFontColor) == 0x1C040048u && codeAt(kMuMsgSetFontColor + 4) == kLwzR3Off0C
+            && codeAt(kMuMsgSetAlignMode) == 0x1C840048u && codeAt(kMuMsgSetAlignMode + 4) == kLwzR3Off0C
             && codeAt(kMuMsgSetFontWidthModeProp) == 0x1C840048u
-            && codeAt(kMuMsgSetFontWidthModeProp + 4) == 0x8063000Cu
-            && codeAt(kMuMsgSetFontType) == 0x1C840048u && codeAt(kMuMsgSetFontType + 4) == 0x8063000Cu;
+            && codeAt(kMuMsgSetFontWidthModeProp + 4) == kLwzR3Off0C
+            && codeAt(kMuMsgSetFontType) == 0x1C840048u && codeAt(kMuMsgSetFontType + 4) == kLwzR3Off0C;
     }
 
     static bool ensurePillLabelSlot(void* pillMsg, void* pillObj)
@@ -1197,9 +1206,9 @@ namespace select {
     // sqTraining::setNext (0x806F1510): state 3 opens the select
     // (setNextScene scSelctCharacter, mode byte 10) and moves to state 4.
     static const Word kReopenPath[] = {
-        {0x807038C0, 0x806F15E0, true},  // jump table, state 3
-        {0x806F1568, 0x3B200004, false}, // li r25,4
-        {0x806F1620, 0x932F0008, false}  // stw r25,0x8(r15)     next state 4
+        {addrs::rel::kSqTrainingJmpState3, addrs::rel::kSqTrainingState3, true}, // jump table, state 3
+        {addrs::rel::kSqTrainingLiR25, 0x3B200004, false},                       // li r25,4
+        {addrs::rel::kSqTrainingNextState4, 0x932F0008, false}                   // stw r25,0x8(r15)     next state 4
     };
 
     const char* reopen()
