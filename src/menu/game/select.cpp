@@ -14,10 +14,12 @@
 #include "menu/game/training.h"
 #include "menu/session.h"
 #include "shared/game/code_patch.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
+#include "shared/pplus_addrs.h"
 #include "shared/select_rules.h"
 
 // Bit n set: the coin of player area n can't be picked up (read by lockHook).
@@ -123,9 +125,10 @@ namespace select {
     // function's own epilogue (0x8068AF48), where the coin stays in hand.
     static Patch s_drop = {"coin drop", 0x8068AE1C, 0x2C1B0028, 0x837C01B8, 0x8068AE18, false, 0};
     static const u32 kDropEpilogueWord = 0x39610040; // addi r11,r1,64
+    static const u32 kDropExitDefault = 0x8068AF48;
 
     extern "C" {
-    u32 tmSelectDropExit = 0x8068AF48;
+    u32 tmSelectDropExit = kDropExitDefault;
     void tmSelectDropRefused();
     }
 
@@ -429,6 +432,11 @@ namespace select {
     }
 #pragma dont_inline reset
 
+    extern "C" void tmSelectPillScore(u8* task, u32 slot, u32 val, u32 fmt);
+    extern "C" void tmSelectPillClear(u8* task, u32 slot);
+
+    static u32 s_selCharDelta = 0;
+
     extern "C" void tmSelectPillScore(u8* task, u32 slot, u32 val, u32 fmt)
     {
         if (slot == kPillValueSlot)
@@ -437,7 +445,7 @@ namespace select {
             applyPill(task, true);
             return;
         }
-        reinterpret_cast<PillScoreFn>(kPillScoreOrig)(task, slot, val, fmt);
+        reinterpret_cast<PillScoreFn>(kPillScoreOrig + s_selCharDelta)(task, slot, val, fmt);
     }
 
     extern "C" void tmSelectPillClear(u8* task, u32 slot)
@@ -448,7 +456,7 @@ namespace select {
             applyPill(task, true);
             return;
         }
-        reinterpret_cast<PillClearFn>(kPillClearOrig)(task, slot);
+        reinterpret_cast<PillClearFn>(kPillClearOrig + s_selCharDelta)(task, slot);
     }
 
     static const SelectRule* s_built = NULL; // the rule the select was built with
@@ -462,22 +470,25 @@ namespace select {
 
     static bool put(Patch& p)
     {
-        if (codeAt(p.at) != p.game || codeAt(p.contextAt) != p.context)
+        u32 at = p.at + s_selCharDelta;
+        u32 ctxAt = p.contextAt + s_selCharDelta;
+        if (codeAt(at) != p.game || codeAt(ctxAt) != p.context)
         {
-            TM_LOG("select: %s at %08x holds %08x %08x, not the game's %08x %08x: left alone\n", p.what, p.at,
-                   codeAt(p.at), codeAt(p.contextAt), p.game, p.context);
+            TM_LOG("select: %s at %08x holds %08x %08x, not the game's %08x %08x: left alone\n", p.what, at,
+                   codeAt(at), codeAt(ctxAt), p.game, p.context);
             return false;
         }
-        game::writeCode(p.at, p.ours);
+        game::writeCode(at, p.ours);
         p.on = true;
         return true;
     }
 
     static void undo(Patch& p)
     {
-        if (p.on && codeAt(p.at) == p.ours)
+        u32 at = p.at + s_selCharDelta;
+        if (p.on && codeAt(at) == p.ours)
         {
-            game::writeCode(p.at, p.game);
+            game::writeCode(at, p.game);
         }
         p.on = false;
     }
@@ -577,11 +588,12 @@ namespace select {
     // A bl from the patch's site to `hook`, within the branch's 32 MB reach.
     static bool putCall(Patch& p, void (*hook)())
     {
+        u32 at = p.at + s_selCharDelta;
         u32 target = reinterpret_cast<u32>(hook);
-        s32 offset = static_cast<s32>(target - p.at);
+        s32 offset = static_cast<s32>(target - at);
         if (offset < -0x2000000 || offset >= 0x2000000)
         {
-            TM_LOG("select: %s hook at %08x is out of reach of %08x\n", p.what, target, p.at);
+            TM_LOG("select: %s hook at %08x is out of reach of %08x\n", p.what, target, at);
             return false;
         }
         p.ours = 0x48000001u | (static_cast<u32>(offset) & 0x03FFFFFCu);
@@ -612,12 +624,13 @@ namespace select {
 
     static bool layoutCountsFound()
     {
+        u32 base = kLayoutCounts + s_selCharDelta;
         for (int i = 0; i < kLayouts; i++)
         {
-            if (codeAt(kLayoutCounts + 4 * i) != kLayoutCount[i])
+            if (codeAt(base + 4 * i) != kLayoutCount[i])
             {
-                TM_LOG("select: layout count %d at %08x holds %08x: grid left whole\n", i, kLayoutCounts + 4 * i,
-                       codeAt(kLayoutCounts + 4 * i));
+                TM_LOG("select: layout count %d at %08x holds %08x: grid left whole\n", i, base + 4 * i,
+                       codeAt(base + 4 * i));
                 return false;
             }
         }
@@ -626,9 +639,10 @@ namespace select {
 
     static void setLayoutCounts(bool ours)
     {
+        u32 base = kLayoutCounts + s_selCharDelta;
         for (int i = 0; i < kLayouts - 1; i++)
         {
-            game::writeCode(kLayoutCounts + 4 * i, ours ? 0 : kLayoutCount[i]);
+            game::writeCode(base + 4 * i, ours ? 0 : kLayoutCount[i]);
         }
         s_layoutOn = ours;
     }
@@ -638,7 +652,7 @@ namespace select {
         undo(s_roster);
         undo(s_kindRandom);
         undo(s_padRandom);
-        if (s_layoutOn && codeAt(kLayoutCounts) == 0)
+        if (s_layoutOn && codeAt(kLayoutCounts + s_selCharDelta) == 0)
         {
             setLayoutCounts(false);
         }
@@ -702,6 +716,10 @@ namespace select {
 
     void attach(int drill)
     {
+        s_selCharDelta = game::code_probe::moduleTextBase(addrs::rel::kModSoraMenuSelChar,
+                                                          addrs::rel::kSoraMenuSelCharText)
+                         - addrs::rel::kSoraMenuSelCharText;
+        tmSelectDropExit = kDropExitDefault + s_selCharDelta;
         s_reopening = false;
         tmSelectLockMask = 0;
         allowAll();
@@ -1022,20 +1040,25 @@ namespace select {
     struct Word {
         u32 address;
         u32 value;
+        bool ptr;
     };
     // sqTraining::setNext (0x806F1510): state 3 opens the select
     // (setNextScene scSelctCharacter, mode byte 10) and moves to state 4.
     static const Word kReopenPath[] = {
-        {0x807038C0, 0x806F15E0}, // jump table, state 3
-        {0x806F1568, 0x3B200004}, // li r25,4
-        {0x806F1620, 0x932F0008}  // stw r25,0x8(r15)     next state 4
+        {0x807038C0, 0x806F15E0, true},  // jump table, state 3
+        {0x806F1568, 0x3B200004, false}, // li r25,4
+        {0x806F1620, 0x932F0008, false}  // stw r25,0x8(r15)     next state 4
     };
 
     const char* reopen()
     {
+        u32 sceneDelta = game::code_probe::moduleTextBase(addrs::rel::kModSoraScene, addrs::rel::kSoraSceneText)
+                         - addrs::rel::kSoraSceneText;
         for (u32 i = 0; i < sizeof(kReopenPath) / sizeof(kReopenPath[0]); i++)
         {
-            if (codeAt(kReopenPath[i].address) != kReopenPath[i].value)
+            u32 addr = kReopenPath[i].address + sceneDelta;
+            u32 want = kReopenPath[i].ptr ? (kReopenPath[i].value + sceneDelta) : kReopenPath[i].value;
+            if (codeAt(addr) != want)
             {
                 return "sqTraining is not the expected code";
             }

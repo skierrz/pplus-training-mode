@@ -82,6 +82,7 @@ NOT_DRAWN_FILES = [
     (r"main/game/tracker\.cpp$", "reasons for the log"),
     (r"main/game/match\.cpp$", "scene names"),
     (r"main/game/replay_takeover\.cpp$", "log strings only"),
+    (r"shared/game/build_profile\.cpp$", "build kind names for the log"),
     (r"main/storage/format\.h$", "file names"),
     (r"menu/game/training\.cpp$", "reasons for the log; browser.cpp shows them, see browser"),
     (r"menu/game/select\.cpp$", "patch names and reasons for the log"),

@@ -71,12 +71,18 @@ namespace addrs {
         static const u32 kTrainingReassign = 0x80962D0Cu;   // stOperatorInfoTraining controller reassign
     }
 
-    // Stock Brawl REL bases and symbols (RSBE01 rev 2).
+    // Stock Brawl REL module IDs, default bases, and symbols (RSBE01 rev 2).
     namespace rel {
+        static const u32 kModSoraScene = 1u;
+        static const u32 kModSoraMenuSelChar = 10u;
+        static const u32 kModSoraMelee = 27u;
+        static const u32 kSoraMenuSelCharText = 0x806828C4u;     // mod 10 (sora_menu_sel_char) .text base
         static const u32 kSoraSceneText = 0x806BB554u;           // mod 1 (sora_scene) .text base
         static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
         static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
         static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
+        static const u32 kCollCatchRenderDebug = 0x80756A48u;    // soCollisionCatchModuleImpl::renderDebug
+        static const u32 kCollSearchRenderDebug = 0x807597DCu;   // soCollisionSearchModuleImpl::renderDebug
         static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
         static const u32 kSoControllerImplVtable = 0x80AE4EF0u;  // soControllerImpl vtable

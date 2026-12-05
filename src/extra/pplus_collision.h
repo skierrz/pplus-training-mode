@@ -19,11 +19,11 @@ namespace extra {
         kCollAttackCollision = 0x68,
         kCollAttackFlags = 0x9C,
         kCollAttackAsleep = 0x40000000,
-        kCollCatchRenderDebug = 0x80756A48,   // soCollisionCatchModuleImpl::renderDebug
+        kCollCatchRenderDebug = addrs::rel::kCollCatchRenderDebug,   // soCollisionCatchModuleImpl::renderDebug
         kCollCatchSlotRenderDebug = 0x48,
         kCollCatchParts = 0x2C,
         kCollCatchCollision = 0xC0,
-        kCollSearchRenderDebug = 0x807597DC,  // soCollisionSearchModuleImpl::renderDebug
+        kCollSearchRenderDebug = addrs::rel::kCollSearchRenderDebug, // soCollisionSearchModuleImpl::renderDebug
         kCollSearchSlotRenderDebug = 0x50,
         kCollSearchParts = 0x2C,
         kCollSearchCollision = 0xB8,

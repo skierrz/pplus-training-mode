@@ -6,6 +6,7 @@
 
 #include "shared/game/mem.h"
 #include "shared/game/code_patch.h"
+#include "shared/game/code_probe.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 
@@ -24,10 +25,8 @@ namespace game {
     };
     static const u32 kHudSite = addrs::hooks::kTrainingDamageHud;
     static const u32 kHudSetter = addrs::dol::kIfHudSetDamage;
-    static const u32 kBlHud = 0x48000001 | ((kHudSetter - kHudSite) & 0x03FFFFFC); // bl kHudSetter
     // setDamage, setStartDamage, the HUD's damage
     static const u32 kCalls[kSites] = {addrs::hooks::kTrainingDamageSite0, addrs::hooks::kTrainingDamageSite1, kHudSite};
-    static const u32 kGameWords[kSites] = {kBctrl, kBctrl, kBlHud};
 
     static bool s_out = false;       // the calls are taken out
     static bool s_refused = false;   // a site held something else: left alone
@@ -44,23 +43,28 @@ namespace game {
         {
             return;
         }
+        u32 delta = code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
+                    - addrs::rel::kSoraMeleeText;
+        u32 sites[kSites] = {kCalls[0] + delta, kCalls[1] + delta, kCalls[2] + delta};
+        u32 blHud = 0x48000001u | ((kHudSetter - sites[2]) & 0x03FFFFFCu);
+        u32 gameWords[kSites] = {kBctrl, kBctrl, blHud};
         for (int i = 0; i < kSites; i++)
         {
-            u32 word = *reinterpret_cast<const u32*>(kCalls[i]);
-            if (word != kGameWords[i] && word != kNop)
+            u32 word = *reinterpret_cast<const u32*>(sites[i]);
+            if (word != gameWords[i] && word != kNop)
             {
                 s_refused = true;
-                TM_LOG("training damage: call site %08x holds %08x, not the game's call: left alone\n", kCalls[i],
+                TM_LOG("training damage: call site %08x holds %08x, not the game's call: left alone\n", sites[i],
                        word);
                 return;
             }
         }
         for (int i = 0; i < kSites; i++)
         {
-            u32 want = out ? kNop : kGameWords[i];
-            if (*reinterpret_cast<const u32*>(kCalls[i]) != want)
+            u32 want = out ? kNop : gameWords[i];
+            if (*reinterpret_cast<const u32*>(sites[i]) != want)
             {
-                writeCode(kCalls[i], want);
+                writeCode(sites[i], want);
             }
         }
         if (out != s_out)

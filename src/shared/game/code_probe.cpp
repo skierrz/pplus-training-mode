@@ -10,6 +10,9 @@ namespace code_probe {
         return (addr & 3u) == 0u && validDataRam(addr, bytes);
     }
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
     u32 moduleTextBase(u32 moduleId, u32 fallback)
     {
         u32 cur = readWord(addrs::os::kModuleHead);
@@ -43,8 +46,14 @@ namespace code_probe {
     {
         return moduleTextBase(moduleId, defaultBase) + (defaultAddr - defaultBase);
     }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
 #endif
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
     u32 followC2(u32 site)
     {
         if (!inMem1Code(site, 4u))
@@ -64,6 +73,9 @@ namespace code_probe {
         u32 target = site + off;
         return inMem1Code(target, 4u) ? target : 0u;
     }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
 
     static bool matchWordsHi16Mask(u32 addr, const u32* pattern, u32 hi16Bits, u32 count)
     {
@@ -82,10 +94,16 @@ namespace code_probe {
         return true;
     }
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
     bool matchWords(u32 addr, const u32* expected, u32 count)
     {
         return matchWordsHi16Mask(addr, expected, 0u, count);
     }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
 
 #if !defined(__MWERKS__)
     bool matchWordsMasked(u32 addr, const u32* pattern, const u32* mask, u32 count)
@@ -117,11 +135,17 @@ namespace code_probe {
     }
 #endif
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
     bool matchC2(u32 site, const u32* expectedBody, u32 count)
     {
         u32 target = followC2(site);
         return target != 0u && matchWordsHi16Mask(target, expectedBody, 0u, count);
     }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
 
 #if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     bool decodeLisLow16(u32 hiInsn, u32 loInsn, u32& outAddr)
@@ -247,6 +271,9 @@ namespace code_probe {
 #pragma force_active reset
 #endif
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
     bool hasFpcRsbe()
     {
         static const u32 kFpcBody[4] = {0x2C030001u, 0x408200E8u, 0x9421FF00u, 0x7C0802A6u};
@@ -288,6 +315,9 @@ namespace code_probe {
         u32 addr = resolveC2Lis(addrs::pplus::kAisAllocHook, kAllocPat, 0x18u, 5u, 12u, true);
         return ((addr & 0x1Fu) == 0u && validDataRam(addr, 0x2000u)) ? addr : 0u;
     }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
 
     bool hasAis()
     {

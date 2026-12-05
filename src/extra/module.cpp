@@ -45,6 +45,7 @@
 #include "main/cpu/script_source.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "shared/game/build_profile.h"
 #include "main/game/match.h"
 #include "main/game/overlays.h"
 #include "main/game/ready_go_skip.h"
@@ -592,6 +593,7 @@ namespace extra {
             return false;
         }
         s_logged = false;
+        game::build_profile::logSummary(game::build_profile::refreshCurrent());
         s_vsReadOnly = !game::trainingGameMode();
         if (s_vsReadOnly)
         {
