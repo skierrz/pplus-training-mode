@@ -180,9 +180,13 @@ namespace extra {
             if (in.status == game::kStatusJumpSquat)
             {
                 game::MotionInfo mi;
-                if (game::readMotion(t->fighter, mi) && mi.length >= 2 && mi.length <= 12)
+                if (game::readMotion(t->fighter, mi))
                 {
-                    in.jumpSquatLen = static_cast<s16>(mi.length);
+                    int jsLen = game::motionFrameCount(mi);
+                    if (jsLen >= 2 && jsLen <= 12)
+                    {
+                        in.jumpSquatLen = static_cast<s16>(jsLen);
+                    }
                 }
             }
             in.lCancelCounter = ss.body.lCancel;

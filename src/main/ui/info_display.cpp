@@ -696,11 +696,11 @@ namespace ui {
             }
             else if (mi.name != NULL)
             {
-                snprintf(buf, size, infoFmt(21), mi.name, mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(21), mi.name, game::motionDisplayFrame(mi), game::motionFrameCount(mi));
             }
             else
             {
-                snprintf(buf, size, infoFmt(22), mi.kind, mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(22), mi.kind, game::motionDisplayFrame(mi), game::motionFrameCount(mi));
             }
             return true;
         }
@@ -734,11 +734,11 @@ namespace ui {
         const game::FighterFrame& f = t->cur;
         if (value == kInfoStateFrame)
         {
-            // Animation frame over animation length (falls back to status clock).
+            // 1-indexed animation frame over true animation length (falls back to status clock).
             game::MotionInfo mi;
-            if (game::readMotion(ref.fighter, mi) && mi.length > 0)
+            if (game::readMotion(ref.fighter, mi) && game::motionFrameCount(mi) > 0)
             {
-                snprintf(buf, size, infoFmt(24), mi.frame, mi.length);
+                snprintf(buf, size, infoFmt(24), game::motionDisplayFrame(mi), game::motionFrameCount(mi));
             }
             else
             {

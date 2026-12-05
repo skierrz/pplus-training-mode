@@ -16,6 +16,30 @@ namespace game {
         const char* name; // NULL if not readable
     };
 
+    // NW4R CHR0 m_animLength stores actual_frames + 1 (terminal keyframe endpoint;
+    // soAnimChr::isEnd ends/wraps when frame >= m_animLength - 1).
+    static inline int motionFrameCount(const MotionInfo& mi)
+    {
+        return mi.length > 1 ? (mi.length - 1) : mi.length;
+    }
+
+    // 1-indexed community frame number matching motionFrameCount(mi):
+    // raw 0..actual-1 maps to 1..actual (clamped when a non-looping clip holds on end).
+    static inline int motionDisplayFrame(const MotionInfo& mi)
+    {
+        int total = motionFrameCount(mi);
+        int f = mi.frame + 1;
+        if (f < 1)
+        {
+            return 1;
+        }
+        if (total > 0 && f > total)
+        {
+            return total;
+        }
+        return f;
+    }
+
     bool readMotion(Fighter* fighter, MotionInfo& out);
 }
 }
