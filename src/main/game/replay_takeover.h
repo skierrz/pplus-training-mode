@@ -6,33 +6,38 @@
 
 struct gfPadStatus;
 
-// Runtime Replay Takeover engine (Stage 1-3 backend; linked in extra on Wii
+// Runtime unified multi-source Replay Takeover engine (linked in extra on Wii
 // via ExtraHooks::backendHook, compiled directly in PC host tests).
-// Operates strictly inside sqReplay -> scMelee when opted-in via
-// Settings::controls.replayTakeover. Guarantees zero-desync passive watching
-// until takeover triggers, supports rolling pre-roll keyframes + 1,168 B
-// replay stream cursor snapshots, Method B2 live opponent replay-slice capture
-// & playback with Lab CPU handoff, Return-to-Watch / Re-Takeover, Wii/Classic
-// + P3/P4 port rebinding, and OSGetTick-throttled 2x-8x visual fast-forward.
+// Supports BOTH native P+ Vault replays (sqReplay -> scMelee) AND external
+// offline replay players (Brawl Online .brep Playback, Brawlback, harness)
+// via the versioned ExternalReplayBridge ("TMRB") guest-RAM mailbox.
 namespace tm {
 namespace game {
-    void replayAttach(bool inSqReplay);
+    void replayAttach(bool inSession);
     void replayDetach();
 
     bool replaySession();
     bool replayWatching();
     bool replayActive();
+    bool replayModalOpen();
     bool replayIsLabCpu(int playerNo);
     int replayTargetPlayer();
+    const ReplayTakeoverCore& replayCoreState();
 
-    // Polled from main module's pad callback in sqReplay sessions.
+    // Polled from main module's pad callback in replay sessions.
     void replayStepPads(u32 phase, gfPadStatus* pads, const MatchState& match);
 
-    // Polled from main module's fighter-input callback in sqReplay sessions
+    // Polled from main module's fighter-input callback in replay sessions
     // (Method B2 opponent slice capture and replay-slice playback).
     void replayOnFighterInput(const iface::FighterInput* call);
 
-    // Programmatic or chord-triggered handover from Passive Watching -> Active Takeover.
+    // Passive per-frame hook for auto stock/heavy-hit marker detection.
+    void replayOnFrame();
+
+    // Programmatic or chord/modal-triggered handover from Watching -> Takeover.
     bool replayTriggerTakeover(int targetPlayer, int livePort, ReplayOpponentMode oppMode, const MatchState& match);
+
+    // Exports the current takeover savestate snapshot to /Project+/tm/replay_moment.tms.
+    bool replayExportMoment();
 }
 }

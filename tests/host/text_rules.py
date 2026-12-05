@@ -212,6 +212,12 @@ NUMBERS = {
     ("recording_file.cpp", "%s-%d%s"): [None, "99", None],
     ("status_names.cpp", "0x%X"): ["FFF"],
     ("adaptive_cpu.cpp", "%u%%"): ["100"],
+    ("replay_hud.cpp", "TAKEOVER P%u"): ["4"],
+    ("replay_hud.cpp", "PRE-ROLL %u.%us"): ["9", "9"],
+    ("replay_hud.cpp", "%ux"): ["8"],
+    ("replay_hud.cpp", "%u:%02u.%02u"): ["9", "59", "59"],
+    ("replay_hud.cpp", "%uf"): ["60"],
+    ("replay_hud.cpp", "%u saved"): ["99"],
     ("scenario_presets_draw.inl", "Plat %u"): ["4"],
     ("scenario_presets_draw.inl", "%df React"): ["99"],
     ("scenario_presets_draw.inl", "%df Early"): ["99"],
@@ -597,6 +603,11 @@ FILE_RULES = {
     ],
     "extra/action_log.cpp": [
         _fit_rule(lambda l: True, 7.5, 120.0),
+    ],
+    "extra/replay_hud.cpp": [
+        _squeeze_rule(lambda l: l.func == "modalRowDesc", 8.5, 356.0),
+        _fit_rule(lambda l: l.func == "drawPauseModal", 10.0, 200.0),
+        _fit_rule(lambda l: True, 8.0, 180.0),
     ],
     "extra/btt_menu.cpp": [
         Rule(lambda l: l.name == "strcpy" and ("s_resetLabel" in l.first or "s_swapCpuLabel" in l.first),

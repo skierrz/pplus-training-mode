@@ -33,6 +33,7 @@
 #include "extra/pplus_recovery.h"
 #include "extra/pplus_tech_tracker.h"
 #include "extra/psa_inspector.h"
+#include "extra/replay_hud.h"
 #include "extra/reversal_slots.h"
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
@@ -75,6 +76,7 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
+#include "shared/replay_bridge.h"
 #include "shared/version.h"
 
 // The extra module: loaded next to the match module, into another heap, and
@@ -92,6 +94,9 @@ namespace extra {
 
     static bool s_logged = false;
     static bool s_vsReadOnly = false;
+    static bool s_replaySession = false;
+    static bool s_replayPromoted = false;
+    static void syncReplayPromotion();
 
     // The match module's version and interface version (its data), the
     // tracker's frame and slot 0's status (its functions), and the trace
@@ -111,6 +116,10 @@ namespace extra {
 
     static void onRender(u32 call, const game::MatchState& match)
     {
+        if (s_replaySession)
+        {
+            syncReplayPromotion();
+        }
         if (!s_vsReadOnly)
         {
             fighterSwapTick(match);
@@ -130,10 +139,11 @@ namespace extra {
         }
         const bool vsRo = s_vsReadOnly;
         const bool modalUp = ui::settingsModalOpen();
-        const bool liveHud = !modalUp && !match.paused && !lab::menuOpen();
+        const bool replayModal = s_replaySession && game::replayModalOpen();
+        const bool liveHud = !modalUp && !match.paused && !lab::menuOpen() && !replayModal;
         const bool liveTrain = !vsRo && liveHud;
         bool drawDrill = !vsRo && !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
-        bool drawAdap = liveTrain && !drillPracticeCpuInStandby()
+        bool drawAdap = (liveTrain || (s_replayPromoted && liveHud)) && !drillPracticeCpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
         bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
@@ -141,7 +151,8 @@ namespace extra {
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawCpuTag = liveTrain && match.training;
         bool drawCredits = creditsModalVisible();
-        if (drawDrill || drawAdap || drawScen || drawRush || drawLog || drawCpuTag || drawCredits)
+        bool drawReplay = s_replaySession && replayHudWantsDraw(match);
+        if (drawDrill || drawAdap || drawScen || drawRush || drawLog || drawCpuTag || drawCredits || drawReplay)
         {
             gfx::begin();
             if (drawDrill)
@@ -172,6 +183,10 @@ namespace extra {
             {
                 creditsModalDraw();
             }
+            if (drawReplay)
+            {
+                replayHudDraw(match);
+            }
             gfx::end();
         }
     }
@@ -181,12 +196,22 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            if (s_replaySession)
+            {
+                syncReplayPromotion();
+                game::replayOnFrame();
+            }
             extraFrameSnapshotCapture();
             frameDataFrame();
             coreDrillEnginesFrame();
             hoverPsFrame();
             pplusTechFrame();
             actionLogFrame();
+            if (s_replayPromoted)
+            {
+                adaptiveCpuFrame();
+                storage::recordingUpdate();
+            }
             return;
         }
         fighterSwapTick(game::matchState());
@@ -460,6 +485,10 @@ namespace extra {
         {
             return game::replayIsLabCpu(static_cast<int>(arg)) ? 1u : 0u;
         }
+        else if (op == 11u)
+        {
+            return game::replayModalOpen() ? 1u : 0u;
+        }
         else if (op == 12u)
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
@@ -606,6 +635,74 @@ namespace extra {
         record::slotDropFront, onMenuDraw
     };
 
+    // Two-phase promoted hook table for Active Replay Takeover: unlocks
+    // Lab CPU recovery/adaptive/reversals, fighter overlays, and moment export
+    // while keeping persistent-ROM mutators (characterRng, stageOptions,
+    // scenario, fighterSwap, drill, olimar, perCharBests) strictly NULL.
+    static const main::ExtraHooks kReplayActiveHooks = {
+        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
+        onRender,          NULL,               NULL,               diDraw,
+        diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
+        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
+        pplusRecoveryStep, pplusRecoveryReset, NULL,               onVsReadOnlyReset,
+        heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
+        NULL,              NULL,               NULL,               grabVizDraw,
+        NULL,              NULL,               NULL,               NULL,
+        NULL,              NULL,
+        ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
+        ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
+        reversalSlotsPick, psaInspectorDraw,   NULL,               NULL,
+        osdTopStartYHook,  NULL,               NULL,               NULL,
+        NULL,              NULL,               ui::drawDebugOverlay,
+        record::hudDraw,   NULL,               NULL,
+        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
+        onRecordingFile,   onBackendHook,      game::replayStepPads,
+        NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
+        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
+        record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
+        record::slotDropFront, onMenuDraw
+    };
+
+    static void demoteReplayTakeover()
+    {
+        if (!s_replayPromoted)
+        {
+            return;
+        }
+        storage::recordingDetach();
+        record::liteStartState().clear();
+        game::overlaysDetach();
+        adaptiveCpuDetach();
+        reversalSlotsReset();
+        pplusRecoveryDetach();
+        s_replayPromoted = false;
+        main::setExtraHooks(&kVsReadOnlyHooks);
+        TM_LOG("extra: replay takeover demoted to passive watch\n");
+    }
+
+    static void syncReplayPromotion()
+    {
+        bool want = s_replaySession && game::replayActive();
+        if (want && !s_replayPromoted)
+        {
+            pplusRecoveryAttach();
+            reversalSlotsAttach();
+            adaptiveCpuAttach();
+            game::overlaysAttach();
+            record::liteStartState().clear();
+            storage::recordingAttach(main::services().settings());
+            if (main::setExtraHooks(&kReplayActiveHooks))
+            {
+                s_replayPromoted = true;
+                TM_LOG("extra: replay takeover promoted\n");
+            }
+        }
+        else if (!want && s_replayPromoted)
+        {
+            demoteReplayTakeover();
+        }
+    }
+
     static void detach();
 
     static bool attach(iface::Interface* iface)
@@ -617,9 +714,15 @@ namespace extra {
         s_logged = false;
         game::build_profile::logSummary(game::build_profile::refreshCurrent());
         s_vsReadOnly = !game::trainingGameMode();
+        s_replaySession = false;
+        s_replayPromoted = false;
         if (s_vsReadOnly)
         {
-            bool isReplay = game::sequenceIs("sqReplay");
+            bool isSqReplay = game::sequenceIs("sqReplay");
+            bool isExtReplay = game::sequenceIs("sqVsMelee")
+                               && replay::bridgeOfflinePlaybackArmed(main::services().settings());
+            bool isReplay = isSqReplay || isExtReplay;
+            s_replaySession = isReplay;
             game::readyGoSkipRestore();
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
@@ -646,7 +749,8 @@ namespace extra {
                 detach();
                 return false;
             }
-            TM_LOG("extra: attached (%s) v%s\n", isReplay ? "sqReplay" : "read-only VS", main::kModule.buildVersion);
+            TM_LOG("extra: attached (%s) v%s\n",
+                   isExtReplay ? "ext-replay" : (isSqReplay ? "sqReplay" : "read-only VS"), main::kModule.buildVersion);
             return true;
         }
         game::statusNamesAttach();
@@ -706,6 +810,8 @@ namespace extra {
     {
         if (s_vsReadOnly)
         {
+            demoteReplayTakeover();
+            s_replaySession = false;
             tmsStreamerDetach();
             game::replayDetach();
             actionLogDetach();

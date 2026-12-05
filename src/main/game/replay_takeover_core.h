@@ -3,17 +3,28 @@
 #include <string.h>
 #include <types.h>
 
-// Pure C++03 Replay Takeover Stage 1-3 state machine, stream cursor pack/verify,
-// rolling pre-roll keyframe planner, Method B2 opponent replay-slice state
-// machine, Wii/Classic + P3/P4 chords, and OSGetTick-throttled fast-forward
-// planner (zero Brawl/Wii headers; compiled directly into host tests and extra).
+// Pure C++03 Replay Takeover state machine: unified multi-source backend
+// (native sqReplay Vault + ExternalReplayBridge TMRB for Brawl Online .brep /
+// Brawlback), 1,168 B stream cursor pack/verify, rolling pre-roll keyframes +
+// pre-roll countdown, Method B2 opponent replay-slice capture & playback,
+// auto stock/heavy-hit event markers + 1-tap bookmarks, discoverable Pause
+// Modal state machine, and OSGetTick-throttled 2x-8x visual fast-forward.
+// Zero Brawl/Wii headers; compiled directly into host tests and extra.
 namespace tm {
 namespace game {
     enum ReplayPhase {
         kReplayOff = 0,
         kReplayWatching = 1,
-        kReplayCaptureSlice = 2, // Method B2 silent burst capturing real opponent inputs
-        kReplayActive = 3
+        kReplayCaptureSlice = 2,     // Method B2 silent burst capturing real opponent inputs
+        kReplayActive = 3,           // Live Takeover active
+        kReplayPrerollBurst = 4,     // Silent burst from keyframe to (target - preroll)
+        kReplayPrerollCountdown = 5  // Live 1x visual pre-roll lead-in before takeover
+    };
+
+    enum ReplaySourceKind {
+        kReplaySrcNone = 0,
+        kReplaySrcSqReplay = 1,
+        kReplaySrcExternalBridge = 2
     };
 
     enum ReplayOpponentMode {
@@ -31,6 +42,50 @@ namespace game {
         kReplayRoleGameAi = 3,
         kReplayRoleStand = 4,
         kReplayRoleReplaySlice = 5
+    };
+
+    enum ReplayMarkerKind {
+        kReplayMarkNone = 0,
+        kReplayMarkStock = 1,    // Crimson: auto-detected stock loss
+        kReplayMarkHeavyHit = 2, // Amber: auto-detected >= 12% single-hit delta
+        kReplayMarkBookmark = 3, // Gold: 1-tap user bookmark
+        kReplayMarkTakeover = 4  // Cyan/Gold: takeover anchor frame
+    };
+
+    enum ReplayNoticeKind {
+        kReplayNoticeNone = 0,
+        kReplayNoticeBookmarked = 1,
+        kReplayNoticeExported = 2,
+        kReplayNoticeExportFail = 3,
+        kReplayNoticeReturned = 4,
+        kReplayNoticeTakeover = 5,
+        kReplayNoticeNoKeyframe = 6
+    };
+
+    enum ReplayModalRow {
+        kReplayRowTakeoverP1 = 0,
+        kReplayRowTakeoverP2 = 1,
+        kReplayRowOpponent = 2,
+        kReplayRowPreroll = 3,
+        kReplayRowSpeed = 4,
+        kReplayRowBookmark = 5,
+        kReplayRowReturnWatch = 6,
+        kReplayRowExportMoment = 7,
+        kReplayRowVanillaPause = 8,
+        kReplayModalRowCount = 9
+    };
+
+    enum ReplayModalCmd {
+        kReplayModalCmdNone = 0,
+        kReplayModalCmdClose = 1,
+        kReplayModalCmdTakeoverP1 = 2,
+        kReplayModalCmdTakeoverP2 = 3,
+        kReplayModalCmdOpponentChanged = 4,
+        kReplayModalCmdSpeedChanged = 5,
+        kReplayModalCmdBookmark = 6,
+        kReplayModalCmdReturnWatch = 7,
+        kReplayModalCmdExportMoment = 8,
+        kReplayModalCmdVanillaPause = 9
     };
 
     enum {
@@ -65,11 +120,15 @@ namespace game {
 
         // Rolling pre-roll keyframe & Method B2 slice defaults.
         kReplayKeyframeCount = 2,
-        kReplayKeyframeInterval = 180u,  // capture rolling keyframe every 3 s while watching
-        kReplayMaxPrerollFrames = 60u,   // 15f / 30f / 60f pre-roll choices
+        kReplayKeyframeInterval = 180u,   // capture rolling keyframe every 3 s while watching
+        kReplayMaxPrerollFrames = 60u,    // 0 / 15f / 30f / 60f pre-roll choices
         kReplayDefaultSliceFrames = 180u, // 3 s opponent replay-slice capture
-        kReplayMaxSliceFrames = 300u,    // 5 s max opponent replay-slice capture
-        kReplayFastForwardMaxUs = 12000u // real-Wii 12 ms sim budget per presented frame
+        kReplayMaxSliceFrames = 300u,     // 5 s max opponent replay-slice capture
+        kReplayFastForwardMaxUs = 12000u, // real-Wii 12 ms sim budget per presented frame
+        kReplayMaxMarkers = 16,
+        kReplayHeavyHitDelta = 12,        // >= 12% damage delta emits amber event marker
+        kReplayEventCooldown = 20u,
+        kReplayNoticeDuration = 120u      // 2.0 s subtle status toast on timeline
     };
 
     struct ReplayCursorSnapshot {
@@ -110,6 +169,35 @@ namespace game {
         u16 pad;
     };
 
+    struct ReplayMarker {
+        u32 frame;
+        u8 kind;
+        u8 playerNo;
+        u8 slot;
+        u8 pad;
+    };
+
+    struct ReplayMarkerRing {
+        ReplayMarker items[kReplayMaxMarkers];
+        u8 count;
+        u8 writeIdx;
+        u8 bookmarkCount;
+        u8 eventInit;
+        u8 prevStocks[kReplayMaxPlayers];
+        u16 prevPercent[kReplayMaxPlayers];
+        u32 lastHeavyFrame[kReplayMaxPlayers];
+    };
+
+    struct ReplayModalState {
+        u8 open;
+        u8 cursor;
+        u8 ownerPort;
+        u8 vanillaPauseInject;
+        u8 noticeKind;
+        u8 noticeTimer;
+        u8 pad[2];
+    };
+
     struct ReplayTakeoverCore {
         u8 phase;
         u8 targetPlayer;
@@ -118,12 +206,22 @@ namespace game {
         u8 pendingSave;
         u8 fastForwardMult; // 1, 2, 4, or 8 while watching
         u8 watchSavestateSlot;
-        u8 pad;
+        u8 sourceKind;      // ReplaySourceKind
+        u8 extSourceSubKind;
+        u8 prerollTargetPlayer;
+        u8 prerollLivePort;
+        u8 prerollOppMode;
+        u16 prerollBurstRemaining;
+        u16 prerollCountdown;
         u32 takeoverFrame;
         u32 watchFrame;
+        u32 totalFrames; // 0 if unknown (sqReplay grows dynamically)
+        u32 watchTicks;
         u32 prevButtons[kReplayMaxPorts];
         ReplayKeyframeRing keyframes;
         ReplaySliceState slice;
+        ReplayMarkerRing markers;
+        ReplayModalState modal;
     };
 
     enum ReplayAction {
@@ -131,16 +229,17 @@ namespace game {
         kReplayActTakeover = 1,
         kReplayActCycleSpeed = 2,
         kReplayActCycleOppMode = 3,
-        kReplayActReturnToWatch = 4
+        kReplayActReturnToWatch = 4,
+        kReplayActBookmark = 5
     };
 
-    inline void replayCursorReset(ReplayCursorSnapshot& snap)
+    static inline void replayCursorReset(ReplayCursorSnapshot& snap)
     {
         memset(&snap, 0, sizeof(snap));
     }
 
-    inline bool replayCursorPack(ReplayCursorSnapshot& snap, u32 frame, u32 replayEndAddr,
-                                 const void* keyRec, const void* ipSwitchTail, const void* replayScratch)
+    static inline bool replayCursorPack(ReplayCursorSnapshot& snap, u32 frame, u32 replayEndAddr,
+                                        const void* keyRec, const void* ipSwitchTail, const void* replayScratch)
     {
         if (keyRec == NULL || ipSwitchTail == NULL || replayScratch == NULL || replayEndAddr < kReplayScratchTailBytes)
         {
@@ -158,17 +257,19 @@ namespace game {
         return true;
     }
 
-    inline bool replayCursorValidate(const ReplayCursorSnapshot& snap, u32 expectedReplayEndAddr)
+    static inline bool replayCursorValidate(const ReplayCursorSnapshot& snap, u32 expectedReplayEndAddr)
     {
         return snap.valid != 0u && snap.magic == kReplayCursorMagic
                && snap.replayEndAddr == expectedReplayEndAddr && expectedReplayEndAddr >= kReplayScratchTailBytes;
     }
 
-    inline void replayCoreReset(ReplayTakeoverCore& core, bool inSqReplay)
+    static inline void replayCoreReset(ReplayTakeoverCore& core, bool inSession,
+                                       ReplaySourceKind src = kReplaySrcSqReplay)
     {
         memset(&core, 0, sizeof(core));
-        core.phase = inSqReplay ? static_cast<u8>(kReplayWatching) : static_cast<u8>(kReplayOff);
-        core.opponentMode = static_cast<u8>(kReplayOppLabCpu);
+        core.phase = inSession ? static_cast<u8>(kReplayWatching) : static_cast<u8>(kReplayOff);
+        core.sourceKind = inSession ? static_cast<u8>(src) : static_cast<u8>(kReplaySrcNone);
+        core.opponentMode = static_cast<u8>(kReplayOppReplaySlice);
         core.fastForwardMult = 1u;
         core.watchSavestateSlot = 1u;
         core.keyframes.entries[0].savestateSlot = 1u;
@@ -179,13 +280,139 @@ namespace game {
         core.slice.handoffOnHit = 1u;
     }
 
-    // Strict preconditions before switching from Passive Watching to Active Takeover:
-    // match must be running (past Ready...GO! and Fit*Entry.pac), unpaused,
-    // no async file loads active, and valid target/port indices.
-    inline bool replayCanTakeover(const ReplayTakeoverCore& core, bool matchRunning, bool matchPaused,
-                                  bool loadingFiles, int fighterCount, int targetPlayer, int livePort)
+    static inline void replaySetNotice(ReplayTakeoverCore& core, ReplayNoticeKind kind)
     {
-        if (core.phase != kReplayWatching)
+        core.modal.noticeKind = static_cast<u8>(kind);
+        core.modal.noticeTimer = (kind != kReplayNoticeNone) ? static_cast<u8>(kReplayNoticeDuration) : 0u;
+    }
+
+    static inline void replayTickNotice(ReplayTakeoverCore& core)
+    {
+        if (core.modal.noticeTimer > 0u)
+        {
+            core.modal.noticeTimer--;
+            if (core.modal.noticeTimer == 0u)
+            {
+                core.modal.noticeKind = static_cast<u8>(kReplayNoticeNone);
+            }
+        }
+    }
+
+    static inline bool replayRecordMarker(ReplayMarkerRing& ring, u32 frame, ReplayMarkerKind kind,
+                                          u8 playerNo, u8 slot = 0u)
+    {
+        if (kind == kReplayMarkNone)
+        {
+            return false;
+        }
+        if (kind == kReplayMarkHeavyHit && playerNo < kReplayMaxPlayers)
+        {
+            if (ring.lastHeavyFrame[playerNo] != 0u && frame >= ring.lastHeavyFrame[playerNo]
+                && (frame - ring.lastHeavyFrame[playerNo]) < kReplayEventCooldown)
+            {
+                return false;
+            }
+            ring.lastHeavyFrame[playerNo] = frame;
+        }
+        u8 idx = static_cast<u8>(ring.writeIdx % kReplayMaxMarkers);
+        ring.items[idx].frame = frame;
+        ring.items[idx].kind = static_cast<u8>(kind);
+        ring.items[idx].playerNo = playerNo;
+        ring.items[idx].slot = slot;
+        ring.items[idx].pad = 0u;
+        ring.writeIdx = static_cast<u8>((idx + 1u) % kReplayMaxMarkers);
+        if (ring.count < kReplayMaxMarkers)
+        {
+            ring.count++;
+        }
+        if (kind == kReplayMarkBookmark && ring.bookmarkCount < 99u)
+        {
+            ring.bookmarkCount++;
+        }
+        return true;
+    }
+
+    // Passive event detector run during watching (zero game mutations).
+    static inline void replayDetectEvents(ReplayTakeoverCore& core, u32 frame, const u8 stocks[kReplayMaxPlayers],
+                                          const u16 percents[kReplayMaxPlayers], int fighterCount)
+    {
+        if (fighterCount <= 0)
+        {
+            return;
+        }
+        if (fighterCount > kReplayMaxPlayers)
+        {
+            fighterCount = kReplayMaxPlayers;
+        }
+        ReplayMarkerRing& r = core.markers;
+        if (r.eventInit == 0u)
+        {
+            for (int i = 0; i < fighterCount; i++)
+            {
+                r.prevStocks[i] = stocks[i];
+                r.prevPercent[i] = percents[i];
+            }
+            r.eventInit = 1u;
+            return;
+        }
+        for (int i = 0; i < fighterCount; i++)
+        {
+            if (stocks[i] < r.prevStocks[i])
+            {
+                replayRecordMarker(r, frame, kReplayMarkStock, static_cast<u8>(i));
+            }
+            else if (percents[i] >= r.prevPercent[i] + kReplayHeavyHitDelta)
+            {
+                replayRecordMarker(r, frame, kReplayMarkHeavyHit, static_cast<u8>(i));
+            }
+            r.prevStocks[i] = stocks[i];
+            r.prevPercent[i] = percents[i];
+        }
+    }
+
+    static inline u8 replayCyclePreroll(u8 cur, int delta)
+    {
+        int idx = 0;
+        if (cur >= 60u) idx = 3;
+        else if (cur >= 30u) idx = 2;
+        else if (cur >= 15u) idx = 1;
+        idx += delta;
+        if (idx < 0) idx = 3;
+        else if (idx > 3) idx = 0;
+        if (idx == 1) return 15u;
+        if (idx == 2) return 30u;
+        if (idx == 3) return 60u;
+        return 0u;
+    }
+
+    // Strict preconditions before switching from Passive Watching / Pre-Roll to Active Takeover.
+    static inline bool replayCanTakeover(const ReplayTakeoverCore& core, bool matchRunning, bool matchPaused,
+                                         bool loadingFiles, int fighterCount, int targetPlayer, int livePort)
+    {
+        if (core.phase != kReplayWatching && core.phase != kReplayPrerollCountdown)
+        {
+            return false;
+        }
+        if (!matchRunning || matchPaused || loadingFiles || fighterCount < 2)
+        {
+            return false;
+        }
+        if (targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers)
+        {
+            return false;
+        }
+        if (livePort < 0 || livePort >= kReplayMaxPorts)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    // Allows switching live control to a different player while Takeover is already active.
+    static inline bool replayCanSwitchTarget(const ReplayTakeoverCore& core, bool matchRunning, bool matchPaused,
+                                             bool loadingFiles, int fighterCount, int targetPlayer, int livePort)
+    {
+        if (core.phase != kReplayActive || targetPlayer == static_cast<int>(core.targetPlayer))
         {
             return false;
         }
@@ -207,8 +434,8 @@ namespace game {
     // Computes ipPadConfig +0xB5..+0xB8 (player->port) and +0x18C..+0x1A8
     // (reverse port->player) so a single physical controller on `livePort`
     // controls `targetPlayer` cleanly with zero bleed onto other fighters.
-    inline void replayComputePadMap(int targetPlayer, int livePort, u8 outPlayerToPort[kReplayMaxPlayers],
-                                    s32 outPortToPlayer[kReplayMaxPorts])
+    static inline void replayComputePadMap(int targetPlayer, int livePort, u8 outPlayerToPort[kReplayMaxPlayers],
+                                           s32 outPortToPlayer[kReplayMaxPorts])
     {
         for (int p = 0; p < kReplayMaxPlayers; p++)
         {
@@ -224,11 +451,12 @@ namespace game {
         }
     }
 
-    inline bool replayCoreActivate(ReplayTakeoverCore& core, int targetPlayer, int livePort,
-                                   ReplayOpponentMode oppMode, u32 frame, int fighterCount)
+    static inline bool replayCoreActivate(ReplayTakeoverCore& core, int targetPlayer, int livePort,
+                                          ReplayOpponentMode oppMode, u32 frame, int fighterCount)
     {
-        if ((core.phase != kReplayWatching && core.phase != kReplayCaptureSlice) || targetPlayer < 0
-            || targetPlayer >= kReplayMaxPlayers || livePort < 0 || livePort >= kReplayMaxPorts)
+        if ((core.phase != kReplayWatching && core.phase != kReplayCaptureSlice
+             && core.phase != kReplayPrerollCountdown && core.phase != kReplayActive)
+            || targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers || livePort < 0 || livePort >= kReplayMaxPorts)
         {
             return false;
         }
@@ -238,13 +466,18 @@ namespace game {
         core.opponentMode = static_cast<u8>(oppMode);
         core.takeoverFrame = frame;
         core.fastForwardMult = 1u;
+        core.prerollBurstRemaining = 0u;
+        core.prerollCountdown = 0u;
         core.pendingSave = (fighterCount == 2 || fighterCount == 3) ? 1u : 0u;
+        replayRecordMarker(core.markers, frame, kReplayMarkTakeover, static_cast<u8>(targetPlayer));
+        replaySetNotice(core, kReplayNoticeTakeover);
         return true;
     }
 
-    inline bool replayCoreReturnToWatch(ReplayTakeoverCore& core, u32 restoredWatchFrame)
+    static inline bool replayCoreReturnToWatch(ReplayTakeoverCore& core, u32 restoredWatchFrame)
     {
-        if (core.phase != kReplayActive && core.phase != kReplayCaptureSlice)
+        if (core.phase != kReplayActive && core.phase != kReplayCaptureSlice
+            && core.phase != kReplayPrerollBurst && core.phase != kReplayPrerollCountdown)
         {
             return false;
         }
@@ -252,21 +485,31 @@ namespace game {
         core.watchFrame = restoredWatchFrame;
         core.pendingSave = 0u;
         core.fastForwardMult = 1u;
+        core.prerollBurstRemaining = 0u;
+        core.prerollCountdown = 0u;
         core.slice.capturing = 0u;
         core.slice.active = 0u;
         core.slice.playCursor = 0u;
+        replaySetNotice(core, kReplayNoticeReturned);
         return true;
     }
 
-    inline ReplayOpponentMode replayCoreCycleOpponentMode(ReplayTakeoverCore& core, bool hasReplaySlice)
+    static inline ReplayOpponentMode replayCoreCycleOpponentMode(ReplayTakeoverCore& core, bool hasReplaySlice,
+                                                                 int delta = 1)
     {
-        u8 next = static_cast<u8>((core.opponentMode + 1u) % kReplayOppModeCount);
-        if (next == static_cast<u8>(kReplayOppReplaySlice) && !hasReplaySlice)
+        int cur = static_cast<int>(core.opponentMode);
+        for (int tries = 0; tries < kReplayOppModeCount; tries++)
         {
-            next = static_cast<u8>((next + 1u) % kReplayOppModeCount);
+            cur = (cur + delta + kReplayOppModeCount) % kReplayOppModeCount;
+            if (cur == static_cast<int>(kReplayOppReplaySlice) && !hasReplaySlice
+                && core.phase == kReplayActive)
+            {
+                continue;
+            }
+            break;
         }
-        core.opponentMode = next;
-        core.slice.active = (next == static_cast<u8>(kReplayOppReplaySlice) && hasReplaySlice) ? 1u : 0u;
+        core.opponentMode = static_cast<u8>(cur);
+        core.slice.active = (cur == static_cast<int>(kReplayOppReplaySlice) && hasReplaySlice) ? 1u : 0u;
         if (core.slice.active != 0u)
         {
             core.slice.playCursor = 0u;
@@ -274,7 +517,7 @@ namespace game {
         return static_cast<ReplayOpponentMode>(core.opponentMode);
     }
 
-    inline ReplayRole replayRoleForPlayer(const ReplayTakeoverCore& core, int playerNo)
+    static inline ReplayRole replayRoleForPlayer(const ReplayTakeoverCore& core, int playerNo)
     {
         if (core.phase != kReplayActive || playerNo < 0 || playerNo >= kReplayMaxPlayers)
         {
@@ -301,13 +544,13 @@ namespace game {
     }
 
     // Savestates allowed after takeover in 2-fighter or 3-fighter replays.
-    inline bool replaySavestateAllowed(const ReplayTakeoverCore& core, int fighterCount)
+    static inline bool replaySavestateAllowed(const ReplayTakeoverCore& core, int fighterCount)
     {
         return core.phase == kReplayActive && (fighterCount == 2 || fighterCount == 3);
     }
 
     // Rolling pre-roll keyframe helpers (15f / 30f / 60f pre-roll before Takeover).
-    inline bool replayShouldCaptureKeyframe(const ReplayKeyframeRing& ring, u32 curFrame, u32 interval)
+    static inline bool replayShouldCaptureKeyframe(const ReplayKeyframeRing& ring, u32 curFrame, u32 interval)
     {
         if (ring.enabled == 0u || interval == 0u || curFrame < 60u)
         {
@@ -320,7 +563,7 @@ namespace game {
         return curFrame >= ring.lastCaptureFrame && (curFrame - ring.lastCaptureFrame) >= interval;
     }
 
-    inline u8 replayRecordKeyframe(ReplayKeyframeRing& ring, u32 frame)
+    static inline u8 replayRecordKeyframe(ReplayKeyframeRing& ring, u32 frame)
     {
         u8 idx = ring.writeIdx % kReplayKeyframeCount;
         ring.entries[idx].valid = 1u;
@@ -332,9 +575,10 @@ namespace game {
 
     // Finds the newest valid keyframe at or before (curFrame - prerollFrames)
     // within `maxBurst` frames so pre-roll rewind can restore and burst forward.
-    inline bool replayPlanPreroll(const ReplayKeyframeRing& ring, u32 curFrame, u32 prerollFrames,
-                                  u32 maxBurst, u8& outSlot, u32& outBurstFrames)
+    static inline bool replayPlanPrerollEx(const ReplayKeyframeRing& ring, u32 curFrame, u32 prerollFrames,
+                                           u32 maxBurst, u8& outIdx, u8& outSlot, u32& outBurstFrames)
     {
+        outIdx = 0u;
         outSlot = 0u;
         outBurstFrames = 0u;
         if (prerollFrames == 0u || curFrame <= prerollFrames)
@@ -344,6 +588,7 @@ namespace game {
         u32 targetFrame = curFrame - prerollFrames;
         bool found = false;
         u32 bestFrame = 0u;
+        u8 bestIdx = 0u;
         u8 bestSlot = 0u;
         for (int i = 0; i < kReplayKeyframeCount; i++)
         {
@@ -361,6 +606,7 @@ namespace game {
             {
                 found = true;
                 bestFrame = e.frame;
+                bestIdx = static_cast<u8>(i);
                 bestSlot = e.savestateSlot;
             }
         }
@@ -368,16 +614,60 @@ namespace game {
         {
             return false;
         }
+        outIdx = bestIdx;
         outSlot = bestSlot;
         outBurstFrames = targetFrame - bestFrame;
         return true;
     }
 
-    // Method B2 opponent replay-slice state machine.
-    inline bool replaySliceBeginCapture(ReplayTakeoverCore& core, int targetPlayer, int livePort,
-                                        int opponentPlayer, u16 maxFrames)
+    static inline bool replayPlanPreroll(const ReplayKeyframeRing& ring, u32 curFrame, u32 prerollFrames,
+                                         u32 maxBurst, u8& outSlot, u32& outBurstFrames)
     {
-        if (core.phase != kReplayWatching || targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers
+        u8 idx = 0u;
+        return replayPlanPrerollEx(ring, curFrame, prerollFrames, maxBurst, idx, outSlot, outBurstFrames);
+    }
+
+    // Begins pre-roll burst/countdown transition toward takeover.
+    static inline bool replayBeginPreroll(ReplayTakeoverCore& core, int targetPlayer, int livePort,
+                                          ReplayOpponentMode oppMode, u32 burstFrames, u16 countdownFrames)
+    {
+        if (core.phase != kReplayWatching || countdownFrames == 0u)
+        {
+            return false;
+        }
+        core.prerollTargetPlayer = static_cast<u8>(targetPlayer);
+        core.prerollLivePort = static_cast<u8>(livePort);
+        core.prerollOppMode = static_cast<u8>(oppMode);
+        core.prerollBurstRemaining = static_cast<u16>(burstFrames);
+        core.prerollCountdown = countdownFrames;
+        core.fastForwardMult = 1u;
+        core.phase = static_cast<u8>(burstFrames > 0u ? kReplayPrerollBurst : kReplayPrerollCountdown);
+        return true;
+    }
+
+    // Steps pre-roll countdown by 1 game frame; returns true on the exact frame
+    // countdown hits 0 and takeover should engage.
+    static inline bool replayStepPrerollCountdown(ReplayTakeoverCore& core)
+    {
+        if (core.phase != kReplayPrerollCountdown)
+        {
+            return false;
+        }
+        if (core.prerollCountdown > 1u)
+        {
+            core.prerollCountdown--;
+            return false;
+        }
+        core.prerollCountdown = 0u;
+        return true;
+    }
+
+    // Method B2 opponent replay-slice state machine.
+    static inline bool replaySliceBeginCapture(ReplayTakeoverCore& core, int targetPlayer, int livePort,
+                                               int opponentPlayer, u16 maxFrames)
+    {
+        if ((core.phase != kReplayWatching && core.phase != kReplayPrerollCountdown)
+            || targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers
             || opponentPlayer < 0 || opponentPlayer >= kReplayMaxPlayers || opponentPlayer == targetPlayer
             || livePort < 0 || livePort >= kReplayMaxPorts)
         {
@@ -405,10 +695,7 @@ namespace game {
         return true;
     }
 
-    // Advances capture by 1 frame. Returns true if this frame was accepted and
-    // should be recorded by the caller (including the final maxFrames - 1 frame,
-    // after which s.capturing transitions to 0 so subsequent calls return false).
-    inline bool replaySliceRecordStep(ReplaySliceState& s, bool replayStillPlaying)
+    static inline bool replaySliceRecordStep(ReplaySliceState& s, bool replayStillPlaying)
     {
         if (s.capturing == 0u)
         {
@@ -427,7 +714,7 @@ namespace game {
         return true;
     }
 
-    inline bool replaySliceStartPlayback(ReplayTakeoverCore& core)
+    static inline bool replaySliceStartPlayback(ReplayTakeoverCore& core)
     {
         if (core.slice.capturedFrames == 0u)
         {
@@ -442,10 +729,7 @@ namespace game {
         return true;
     }
 
-    // Advances opponent replay-slice playback by 1 frame. Returns true and outputs
-    // `outSlotFrame` while playing; returns false and hands off cleanly to Lab CPU
-    // when the opponent is hit (if `handoffOnHit` is set) or the slice finishes.
-    inline bool replaySliceAdvancePlayback(ReplayTakeoverCore& core, bool opponentHit, u16& outSlotFrame)
+    static inline bool replaySliceAdvancePlayback(ReplayTakeoverCore& core, bool opponentHit, u16& outSlotFrame)
     {
         outSlotFrame = 0u;
         if (core.phase != kReplayActive || core.opponentMode != kReplayOppReplaySlice || core.slice.active == 0u)
@@ -463,9 +747,8 @@ namespace game {
     }
 
     // Dynamic OSGetTick-throttled visual fast-forward step planner (1x/2x/4x/8x).
-    // Caps steps so total sim work stays <= kReplayFastForwardMaxUs (12 ms) on
-    // real Wii hardware, preventing AX audio DMA underruns.
-    inline u32 replayComputeFastForwardSteps(u8 desiredMult, u32 prevSingleSimUs, u32 budgetUs = kReplayFastForwardMaxUs)
+    static inline u32 replayComputeFastForwardSteps(u8 desiredMult, u32 prevSingleSimUs,
+                                                    u32 budgetUs = kReplayFastForwardMaxUs)
     {
         u32 mult = desiredMult;
         if (mult <= 1u)
@@ -488,25 +771,125 @@ namespace game {
         return mult < maxSteps ? mult : maxSteps;
     }
 
-    inline s32 replayStepBudgetForSteps(u32 steps)
+    static inline s32 replayStepBudgetForSteps(u32 steps)
     {
         return steps <= 1u ? 1 : (1 - 60 * static_cast<s32>(steps - 1u));
     }
 
-    inline u8 replayCycleFastForward(u8 cur)
+    static inline u8 replayCycleFastForward(u8 cur, int delta = 1)
     {
-        if (cur < 2u) return 2u;
-        if (cur < 4u) return 4u;
-        if (cur < 8u) return 8u;
+        int idx = 0;
+        if (cur >= 8u) idx = 3;
+        else if (cur >= 4u) idx = 2;
+        else if (cur >= 2u) idx = 1;
+        idx = (idx + delta + 4) % 4;
+        if (idx == 1) return 2u;
+        if (idx == 2) return 4u;
+        if (idx == 3) return 8u;
         return 1u;
     }
 
+    static inline bool replayModalRowEnabled(const ReplayTakeoverCore& core, int row, int fighterCount)
+    {
+        if (row == kReplayRowTakeoverP2) return fighterCount >= 2;
+        if (row == kReplayRowSpeed) return core.phase == kReplayWatching;
+        if (row == kReplayRowReturnWatch) return core.phase == kReplayActive;
+        if (row == kReplayRowExportMoment) return core.phase == kReplayActive;
+        return row >= 0 && row < kReplayModalRowCount;
+    }
+
+    // Pure host-testable step for the discoverable Start Takeover Pause Modal.
+    static inline ReplayModalCmd replayModalStep(ReplayTakeoverCore& core, bool up, bool down, bool left, bool right,
+                                                 bool a, bool b, int fighterCount)
+    {
+        if (core.modal.open == 0u)
+        {
+            return kReplayModalCmdNone;
+        }
+        if (b)
+        {
+            core.modal.open = 0u;
+            return kReplayModalCmdClose;
+        }
+        if (up || down)
+        {
+            int dir = up ? -1 : 1;
+            int cur = static_cast<int>(core.modal.cursor);
+            for (int tries = 0; tries < kReplayModalRowCount; tries++)
+            {
+                cur = (cur + dir + kReplayModalRowCount) % kReplayModalRowCount;
+                if (replayModalRowEnabled(core, cur, fighterCount))
+                {
+                    core.modal.cursor = static_cast<u8>(cur);
+                    break;
+                }
+            }
+            return kReplayModalCmdNone;
+        }
+        int row = static_cast<int>(core.modal.cursor);
+        if (left || right)
+        {
+            int d = right ? 1 : -1;
+            if (row == kReplayRowOpponent)
+            {
+                replayCoreCycleOpponentMode(core, core.slice.capturedFrames > 0u, d);
+                return kReplayModalCmdOpponentChanged;
+            }
+            if (row == kReplayRowPreroll)
+            {
+                core.keyframes.prerollFrames = replayCyclePreroll(core.keyframes.prerollFrames, d);
+                return kReplayModalCmdNone;
+            }
+            if (row == kReplayRowSpeed && core.phase == kReplayWatching)
+            {
+                core.fastForwardMult = replayCycleFastForward(core.fastForwardMult, d);
+                return kReplayModalCmdSpeedChanged;
+            }
+            return kReplayModalCmdNone;
+        }
+        if (a && replayModalRowEnabled(core, row, fighterCount))
+        {
+            if (row == kReplayRowTakeoverP1)
+            {
+                core.modal.open = 0u;
+                return (core.phase == kReplayActive && core.targetPlayer == 0u) ? kReplayModalCmdClose
+                                                                                : kReplayModalCmdTakeoverP1;
+            }
+            if (row == kReplayRowTakeoverP2)
+            {
+                core.modal.open = 0u;
+                return (core.phase == kReplayActive && core.targetPlayer == 1u) ? kReplayModalCmdClose
+                                                                                : kReplayModalCmdTakeoverP2;
+            }
+            if (row == kReplayRowOpponent)
+            {
+                replayCoreCycleOpponentMode(core, core.slice.capturedFrames > 0u, 1);
+                return kReplayModalCmdOpponentChanged;
+            }
+            if (row == kReplayRowPreroll)
+            {
+                core.keyframes.prerollFrames = replayCyclePreroll(core.keyframes.prerollFrames, 1);
+                return kReplayModalCmdNone;
+            }
+            if (row == kReplayRowSpeed)
+            {
+                core.fastForwardMult = replayCycleFastForward(core.fastForwardMult, 1);
+                return kReplayModalCmdSpeedChanged;
+            }
+            if (row == kReplayRowBookmark) { core.modal.open = 0u; return kReplayModalCmdBookmark; }
+            if (row == kReplayRowReturnWatch) { core.modal.open = 0u; return kReplayModalCmdReturnWatch; }
+            if (row == kReplayRowExportMoment) { core.modal.open = 0u; return kReplayModalCmdExportMoment; }
+            if (row == kReplayRowVanillaPause) { core.modal.open = 0u; return kReplayModalCmdVanillaPause; }
+        }
+        return kReplayModalCmdNone;
+    }
+
     // Edge-triggered chord detector supporting GC (ports 0..3) and Wii/Classic
-    // (ports 4..7), P1..P4 target selection, Watching fast-forward toggle, and
+    // (ports 4..7), P1..P4 takeover, Watching 1-tap bookmark (D-Up) & FF, and
     // Active opponent-mode cycling / Return-to-Watch.
-    inline ReplayAction replayPollChords(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
-                                         const bool portConnected[kReplayMaxPorts], int fighterCount,
-                                         int& outTargetPlayer, int& outLivePort)
+    static inline ReplayAction replayPollChords(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
+                                                const bool portConnected[kReplayMaxPorts], int fighterCount,
+                                                int& outTargetPlayer, int& outLivePort)
     {
         ReplayAction action = kReplayActNone;
         for (int port = 0; port < kReplayMaxPorts; port++)
@@ -518,11 +901,18 @@ namespace game {
             {
                 continue;
             }
+            u32 pressed = cur & ~prev;
+            // Bare D-Up tap while watching drops a 1-tap user bookmark.
+            if (core.phase == kReplayWatching && (cur & kReplayChordHold) == 0u && (pressed & kReplayChordDUp) != 0u)
+            {
+                outLivePort = port;
+                action = kReplayActBookmark;
+                continue;
+            }
             if ((cur & kReplayChordHold) != kReplayChordHold)
             {
                 continue;
             }
-            u32 pressed = cur & ~prev;
             if (core.phase == kReplayWatching)
             {
                 if ((pressed & kReplayChordP1) != 0u)
@@ -570,10 +960,9 @@ namespace game {
         return action;
     }
 
-    // Backwards-compatible wrapper used by Stage 1 tests.
-    inline bool replayCheckTriggerChord(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
-                                        const bool portConnected[kReplayMaxPorts], int& outTargetPlayer,
-                                        int& outLivePort)
+    static inline bool replayCheckTriggerChord(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
+                                               const bool portConnected[kReplayMaxPorts], int& outTargetPlayer,
+                                               int& outLivePort)
     {
         return replayPollChords(core, portButtons, portConnected, 2, outTargetPlayer, outLivePort)
                == kReplayActTakeover;

@@ -54,6 +54,7 @@ namespace game {
         return reinterpret_cast<u8*>(scheduler) + kSchedulerStopByte;
     }
 
+#pragma force_active on
     void setFrozen(bool frozen)
     {
         u8* byte = stopByte();
@@ -75,6 +76,7 @@ namespace game {
         }
         s_frozen = frozen;
     }
+#pragma force_active reset
 
     bool frozen()
     {

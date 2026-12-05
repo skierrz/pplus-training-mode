@@ -1278,5 +1278,135 @@ class TestTmsSubcommand(unittest.TestCase):
             self.assertEqual(1, run_cli("tms", "validate", p_tr)[0])
 
 
+class TestBrepSubcommand(unittest.TestCase):
+    """End-to-end tests for `tm_cli.py brep` (.brep inspect & .tmr v2 moment extraction)."""
+
+    @staticmethod
+    def _encode_chunk(ctype, raw, deflate=True, flags_extra=0):
+        flags = (tm_cli.BREP_FLAG_DEFLATE if deflate else 0) | flags_extra
+        stored = zlib.compress(raw) if deflate else raw
+        crc = zlib.crc32(stored) & 0xFFFFFFFF
+        return struct.pack("<4sIIII", ctype, flags, len(stored), len(raw), crc) + stored
+
+    def _make_sample_brep(self, frame_count=12):
+        hdr = bytearray(tm_cli.BREP_MAGIC)
+        hdr.extend(struct.pack("<HHI", 1, 0, 32))
+        hdr.extend(b"\x11" * 16)
+
+        info = json.dumps({
+            "mode": "unranked",
+            "build": {"game": "RSBE01", "pplus": "v3.2.1"},
+            "players": [
+                {"port": 1, "displayName": "P1", "character": "Fox", "characterId": 7, "costume": 1},
+                {"port": 2, "displayName": "P2", "character": "Falco", "characterId": 21, "costume": 2},
+            ],
+        }).encode("utf-8")
+        setup = json.dumps({"match_setup": {"stage": 46}, "ports": 3}).encode("utf-8")
+        ftsp = json.dumps({
+            "blocks": [
+                {"name": "owner", "offset": 0, "size": 64},
+                {"name": "posture", "offset": 64, "size": 80},
+                {"name": "status", "offset": 144, "size": 64},
+            ],
+            "bytes": 208,
+        }).encode("utf-8")
+
+        # Build 2-port FRMS chunk (XOR delta per port).
+        frms = bytearray(struct.pack("<IHBB", 100, frame_count, 0x03, 0))
+        for p in range(2):
+            prev = bytearray(64)
+            for fi in range(frame_count):
+                pad = bytearray(64)
+                btn = 0x0100 if (fi % 3 == p) else 0x0000
+                struct.pack_into(">I", pad, 0, btn)
+                struct.pack_into("4b", pad, 0x30, 80 if p == 0 else -80, 0, 0, 0)
+                if fi == 0:
+                    frms.extend(pad)
+                else:
+                    frms.extend(bytes(a ^ b for a, b in zip(pad, prev)))
+                prev = pad
+        frms.extend(b"\x00" * (frame_count * 4))  # checksums
+        frms.extend(struct.pack("<H", 0))         # parts count
+
+        # Build 2-port FTRM chunk (208 B per frame/port; P2 takes +18% at fi=5 and dies at fi=9).
+        blk = 208
+        ftrm = bytearray(struct.pack("<IIBBBBI", 100, frame_count, 0x03, 0, 0, 0, blk))
+        for p in range(2):
+            raw_frames = []
+            for fi in range(frame_count):
+                b = bytearray(blk)
+                dmg = 42.5 if p == 0 else (30.0 if fi < 5 else 48.0)
+                st = 0xBD if (p == 1 and fi >= 9) else 0
+                struct.pack_into(">f", b, 0x24, dmg)
+                struct.pack_into(">3f", b, 64 + 0x0C, -18.5 if p == 0 else 22.25, 5.0, 0.0)
+                struct.pack_into(">f", b, 64 + 0x40, 1.0 if p == 0 else -1.0)
+                struct.pack_into(">i", b, 144 + 0x34, st)
+                raw_frames.append(b)
+            for fi in range(frame_count):
+                if fi == 0:
+                    ftrm.extend(raw_frames[0])
+                else:
+                    ftrm.extend(bytes(a ^ b for a, b in zip(raw_frames[fi], raw_frames[fi - 1])))
+
+        endg = json.dumps({"complete": True, "lastFrame": 100 + frame_count - 1}).encode("utf-8")
+
+        out = bytearray(hdr)
+        out.extend(self._encode_chunk(b"INFO", info))
+        out.extend(self._encode_chunk(b"SETP", setup))
+        out.extend(self._encode_chunk(b"FTSP", ftsp))
+        out.extend(self._encode_chunk(b"FRMS", bytes(frms)))
+        out.extend(self._encode_chunk(b"FTRM", bytes(ftrm)))
+        endg_off = len(out)
+        out.extend(self._encode_chunk(b"ENDG", endg))
+        tr_body = struct.pack("<4sII", b"BRPT", endg_off, 100 + frame_count - 1)
+        out.extend(tr_body)
+        out.extend(struct.pack("<I", zlib.crc32(tr_body) & 0xFFFFFFFF))
+        return bytes(out)
+
+    def test_brep_inspect_and_extract_moment_with_ftrm_placements(self):
+        blob = self._make_sample_brep(12)
+        with tempfile.TemporaryDirectory() as td:
+            brep_p = os.path.join(td, "match.brep")
+            tmr_p = os.path.join(td, "moment.tmr")
+            write_bytes(brep_p, blob)
+
+            rc, out, err = run_cli("brep", "inspect", brep_p, "--json")
+            self.assertEqual(0, rc, err)
+            doc = json.loads(out)
+            self.assertTrue(doc["trailerValid"])
+            self.assertEqual("Pokemon Stadium 2", doc["stageName"])
+            self.assertEqual(12, doc["totalFrames"])
+            kinds = [m["kind"] for m in doc["moments"]]
+            self.assertIn("heavy_hit", kinds)
+            self.assertIn("stock", kinds)
+
+            rc, out, err = run_cli(
+                "brep", "extract", brep_p, tmr_p, "--start-frame", "105", "--frames", "6", "--json"
+            )
+            self.assertEqual(0, rc, err)
+            ext = json.loads(out)
+            self.assertEqual("Fox", ext["hmn"])
+            self.assertEqual("Falco", ext["cpu"])
+            self.assertEqual("Pokemon Stadium 2", ext["stage"])
+            self.assertEqual(6, ext["frames"])
+            self.assertTrue(ext["usedFighterMemory"])
+            self.assertAlmostEqual(-18.5, ext["placements"][0]["x"], places=2)
+            self.assertAlmostEqual(42.5, ext["placements"][0]["damage"], places=1)
+            self.assertAlmostEqual(22.25, ext["placements"][1]["x"], places=2)
+            self.assertAlmostEqual(48.0, ext["placements"][1]["damage"], places=1)
+
+            # Output .tmr v2 must strictly validate!
+            rc, out, err = run_cli("tmr", "validate", tmr_p)
+            self.assertEqual(0, rc, err)
+            self.assertIn("VALID", out)
+
+            # Corrupt critical INFO CRC must fail cleanly.
+            bad = bytearray(blob)
+            bad[55] ^= 0xFF
+            bad_p = os.path.join(td, "corrupt.brep")
+            write_bytes(bad_p, bad)
+            self.assertEqual(1, run_cli("brep", "inspect", bad_p)[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

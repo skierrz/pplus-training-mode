@@ -13,7 +13,8 @@
 //   0   .. 768  the lab's settings        main::Settings      (main/settings.h)
 //   768 .. 784  the settings file's state storage::State      (main/storage/block.h)
 //   784 .. 832  a recording to import     storage::Handoff    (main/storage/block.h)
-//   832 .. 1024 the menu session          drills::Session     (shared/drill_session.h)
+//   832 .. 960  the menu session          drills::Session     (shared/drill_session.h)
+//   960 .. 1024 external replay mailbox   replay::ExternalReplayBridge (shared/replay_bridge.h)
 namespace tm {
 namespace block {
     enum {
@@ -25,7 +26,9 @@ namespace block {
         kStorageHandoff = 784,
         kStorageHandoffEnd = 832,
         kDrillSession = 832,
-        kDrillSessionEnd = kSize,
+        kDrillSessionEnd = 960,
+        kReplayBridge = 960,
+        kReplayBridgeEnd = kSize,
         // Mirrored from main::Settings so the stub can read opt-in toggles
         // from its resident settings block without depending on main/settings.h.
         kSettingsMagic = 0x544D5354, // "TMST"
@@ -35,7 +38,8 @@ namespace block {
         kReplayTakeoverOffset = 35   // offsetof(main::Settings, controls.replayTakeover)
     };
     TM_STATIC_ASSERT(kSettings == 0 && kSettingsEnd == kStorageState && kStorageStateEnd == kStorageHandoff
-                         && kStorageHandoffEnd == kDrillSession && kDrillSessionEnd == kSize,
+                         && kStorageHandoffEnd == kDrillSession && kDrillSessionEnd == kReplayBridge
+                         && kReplayBridgeEnd == kSize,
                      tm_block_partition_exact);
 }
 }

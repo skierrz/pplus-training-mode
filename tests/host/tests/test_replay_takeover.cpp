@@ -12,6 +12,7 @@
 #include "main/game/replay_takeover_core.h"
 #include "main/settings.h"
 #include "shared/block_layout.h"
+#include "shared/replay_bridge.h"
 #include "stub/load_policy_core.h"
 
 using namespace tm;
@@ -307,4 +308,143 @@ TEST(replay_takeover, stage3_method_b2_slice_capture_handoff_and_fast_forward)
     CHECK_EQ(8u, game::replayComputeFastForwardSteps(8u, 1200u, 12000u));
     CHECK_EQ(1u, game::replayComputeFastForwardSteps(4u, 15000u, 12000u));
     CHECK_EQ(-179, game::replayStepBudgetForSteps(4u));
+}
+
+TEST(replay_takeover, external_bridge_mailbox_boot_token_and_offline_policy_gate)
+{
+    CHECK_EQ(64u, static_cast<u32>(sizeof(replay::ExternalReplayBridge)));
+    CHECK_EQ(16u, static_cast<u32>(sizeof(replay::BootToken)));
+    CHECK_EQ(8u, static_cast<u32>(sizeof(replay::SliceFrame)));
+
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    replay::bridgeInit(block);
+    replay::ExternalReplayBridge* br = replay::bridgeIn(block);
+    REQUIRE(br != NULL);
+    CHECK_EQ(static_cast<u32>(replay::kBridgeMagic), br->magic);
+    CHECK(!replay::bridgeOfflinePlaybackArmed(block));
+
+    // Live netplay or missing either offline flag or bad CRC MUST NOT arm the bridge.
+    br->sourceKind = replay::kSrcBrawlOnline;
+    br->flags = replay::kFlagOfflinePlayback;
+    br->headerCrc = replay::bridgeHeaderCrc(br->flags, br->sourceKind, br->totalFrames);
+    CHECK(!replay::bridgeOfflinePlaybackArmed(block));
+    br->flags = replay::kFlagNetplayInactive;
+    br->headerCrc = replay::bridgeHeaderCrc(br->flags, br->sourceKind, br->totalFrames);
+    CHECK(!replay::bridgeOfflinePlaybackArmed(block));
+    replay::bridgeArmHost(*br, replay::kSrcBrawlOnline, replay::kFlagSliceSupported, 3600u, 0x03u);
+    CHECK(replay::bridgeOfflinePlaybackArmed(block));
+    br->headerCrc ^= 1u;
+    CHECK(!replay::bridgeOfflinePlaybackArmed(block));
+    replay::bridgeArmHost(*br, replay::kSrcBrawlOnline, replay::kFlagSliceSupported, 3600u, 0x03u);
+    CHECK(replay::bridgeOfflinePlaybackArmed(block));
+
+    // BootToken CRC verification rejects tampering and accepts exact match.
+    replay::BootToken tok;
+    memset(&tok, 0, sizeof(tok));
+    tok.magic = replay::kBridgeMagic;
+    tok.flags = static_cast<u32>(replay::kFlagOfflinePlayback | replay::kFlagNetplayInactive);
+    tok.crc = replay::bridgeTokenCrc(tok.magic, tok.flags);
+    CHECK(replay::bridgeBootTokenValid(&tok));
+    tok.flags = static_cast<u32>(replay::kFlagOfflinePlayback);
+    CHECK(!replay::bridgeBootTokenValid(&tok)); // CRC mismatch
+    tok.crc = replay::bridgeTokenCrc(tok.magic, tok.flags);
+    CHECK(!replay::bridgeBootTokenValid(&tok)); // missing kFlagNetplayInactive
+
+    // Load policy gate for external bridge offline playback (sqVsMelee + kMeleeGameMode).
+    policy::ExternalReplayGateInput in;
+    in.sceneIsMelee = true;
+    in.isSqVsMelee = true;
+    in.gameMode = policy::kMeleeGameMode;
+    in.bridgeArmed = true;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideExternalReplayLoad(in)));
+
+    // Unarmed bridge, non-VS sequence, or non-melee mode hard-blocks.
+    in.bridgeArmed = false;
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideExternalReplayLoad(in)));
+    in.bridgeArmed = true;
+    in.isSqVsMelee = false;
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideExternalReplayLoad(in)));
+    in.isSqVsMelee = true;
+    in.gameMode = policy::kTrainingGameMode;
+    CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideExternalReplayLoad(in)));
+}
+
+TEST(replay_takeover, preroll_events_bookmarks_and_pause_modal_state_machine)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcExternalBridge);
+    CHECK_EQ(static_cast<u8>(game::kReplaySrcExternalBridge), core.sourceKind);
+    CHECK_EQ(30u, core.keyframes.prerollFrames);
+
+    // Pre-Roll cycle: 30 -> 60 -> 0 -> 15 -> 30.
+    CHECK_EQ(60u, game::replayCyclePreroll(30u, 1));
+    CHECK_EQ(0u, game::replayCyclePreroll(60u, 1));
+    CHECK_EQ(15u, game::replayCyclePreroll(0u, 1));
+    CHECK_EQ(30u, game::replayCyclePreroll(15u, 1));
+    CHECK_EQ(15u, game::replayCyclePreroll(30u, -1));
+
+    // Pre-Roll burst + countdown progression.
+    CHECK(game::replayBeginPreroll(core, 1, 0, game::kReplayOppLabCpu, 45u, 3u));
+    CHECK_EQ(static_cast<u8>(game::kReplayPrerollBurst), core.phase);
+    CHECK_EQ(45u, core.prerollBurstRemaining);
+    core.phase = static_cast<u8>(game::kReplayPrerollCountdown);
+    CHECK(!game::replayStepPrerollCountdown(core)); // 3 -> 2
+    CHECK(!game::replayStepPrerollCountdown(core)); // 2 -> 1
+    CHECK(game::replayStepPrerollCountdown(core));  // 1 -> 0 -> engage!
+
+    // Auto event detection (stock loss + heavy hit >= 12% + cooldown) & 1-tap bookmark.
+    game::replayCoreReset(core, true);
+    u8 alive[4] = {1, 1, 0, 0};
+    u16 pcts[4] = {0, 0, 0, 0};
+    game::replayDetectEvents(core, 100u, alive, pcts, 2);
+    CHECK_EQ(0u, core.markers.count);
+    pcts[1] = 14u; // +14% heavy hit -> amber marker
+    game::replayDetectEvents(core, 120u, alive, pcts, 2);
+    CHECK_EQ(1u, core.markers.count);
+    CHECK_EQ(static_cast<u8>(game::kReplayMarkHeavyHit), core.markers.items[0].kind);
+    pcts[1] = 28u; // within cooldown (< 20f) -> suppressed
+    game::replayDetectEvents(core, 130u, alive, pcts, 2);
+    CHECK_EQ(1u, core.markers.count);
+    alive[1] = 0u; // stock loss -> crimson marker
+    game::replayDetectEvents(core, 200u, alive, pcts, 2);
+    CHECK_EQ(2u, core.markers.count);
+    CHECK_EQ(static_cast<u8>(game::kReplayMarkStock), core.markers.items[1].kind);
+
+    // Bare D-Up tap while watching emits kReplayActBookmark.
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[0] = true;
+    btns[0] = game::kReplayChordDUp;
+    int target = -1, port = -1;
+    CHECK_EQ(static_cast<int>(game::kReplayActBookmark),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+
+    // Pause Modal: while watching, Return-to-Watch & Export are disabled; navigation skips them.
+    core.modal.open = 1u;
+    core.modal.cursor = static_cast<u8>(game::kReplayRowBookmark);
+    CHECK_EQ(static_cast<int>(game::kReplayModalCmdNone),
+             static_cast<int>(game::replayModalStep(core, false, true, false, false, false, false, 2)));
+    CHECK_EQ(static_cast<u8>(game::kReplayRowVanillaPause), core.modal.cursor);
+    // Pressing A on Takeover P1 closes modal and emits command.
+    core.modal.cursor = static_cast<u8>(game::kReplayRowTakeoverP1);
+    CHECK_EQ(static_cast<int>(game::kReplayModalCmdTakeoverP1),
+             static_cast<int>(game::replayModalStep(core, false, false, false, false, true, false, 2)));
+    CHECK_EQ(0u, core.modal.open);
+
+    // While active as P1: Takeover P1 row resumes (closes modal), Takeover P2 row switches target!
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppLabCpu, 300u, 2));
+    CHECK(!game::replayCanSwitchTarget(core, true, false, false, 2, 0, 0));
+    CHECK(game::replayCanSwitchTarget(core, true, false, false, 2, 1, 0));
+    core.modal.open = 1u;
+    core.modal.cursor = static_cast<u8>(game::kReplayRowTakeoverP1);
+    CHECK_EQ(static_cast<int>(game::kReplayModalCmdClose),
+             static_cast<int>(game::replayModalStep(core, false, false, false, false, true, false, 2)));
+    core.modal.open = 1u;
+    core.modal.cursor = static_cast<u8>(game::kReplayRowExportMoment);
+    CHECK(game::replayModalRowEnabled(core, game::kReplayRowExportMoment, 2));
+    CHECK_EQ(static_cast<int>(game::kReplayModalCmdExportMoment),
+             static_cast<int>(game::replayModalStep(core, false, false, false, false, true, false, 2)));
 }

@@ -1,0 +1,203 @@
+#pragma once
+
+#include <string.h>
+#include <types.h>
+
+#include "shared/block_layout.h"
+#include "shared/version.h"
+
+// Versioned guest-RAM mailbox contract ("TMRB") connecting Project+ Training
+// Mode Mod's unified Replay Takeover engine with external offline replay
+// players (Brawl Online .brep Playback, Brawlback offline playback, or test
+// harnesses). Strictly gated on offline Playback mode -- never armed during
+// live netplay.
+namespace tm {
+namespace replay {
+    enum {
+        kBridgeMagic = 0x544D5242u, // "TMRB"
+        kBridgeVersion = 1u,
+        kBridgeSize = 64u,
+        kBootTokenSize = 16u,
+
+        // ExternalReplayBridge::flags (host-written; BOTH low bits required).
+        kFlagOfflinePlayback = 1u << 0, // host is in offline replay playback (Mode::Playback)
+        kFlagNetplayInactive = 1u << 1, // host confirms live netplay is NOT active
+        kFlagKeyframesReady = 1u << 2,  // host can rewind to pre-roll / watch keyframes
+        kFlagSliceSupported = 1u << 3,  // host can populate sliceBufAddr from replay FRMS
+        kFlagSeekSupported = 1u << 4,   // host supports kCmdSeekToFrame
+        kFlagTakeoverActive = 1u << 5,  // host has un-neutralized livePort for takeover
+
+        // ExternalReplayBridge::sourceKind.
+        kSrcNone = 0u,
+        kSrcBrawlOnline = 1u,
+        kSrcBrawlback = 2u,
+        kSrcHarness = 3u,
+
+        // Guest -> Host commands (guestCmd; guest bumps guestSeq after writing).
+        kCmdNone = 0u,
+        kCmdTakeover = 1u,      // seek back prerollFrames, fill sliceBufAddr, un-neutralize livePort
+        kCmdReturnToWatch = 2u, // restore watch keyframe, re-neutralize livePort
+        kCmdSeekToFrame = 3u,   // jump to seekTargetFrame while watching
+        kCmdSetSpeed = 4u,      // set playback speed fastForwardMult (1/2/4/8)
+
+        // Host -> Guest status/acknowledgments (hostCmd; host bumps hostSeq).
+        kAckIdle = 0u,
+        kAckWatching = 1u,
+        kAckTakeoverReady = 2u, // takeover active & sliceBufAddr populated (if supported)
+        kAckRefused = 3u,
+
+        kSliceMaxFrames = 300u // 5 seconds at 60 fps (2,400 B in Heaps::Network)
+    };
+
+    // 16-byte boot opt-in token written by an external emulator ONLY when
+    // launching offline Playback mode under NETBOOST.GCT (never in live netplay).
+    struct BootToken {
+        u32 magic;     // +0x00: kBridgeMagic ("TMRB")
+        u32 flags;     // +0x04: kFlagOfflinePlayback | kFlagNetplayInactive
+        u32 crc;       // +0x08: bridgeTokenCrc(magic, flags)
+        u32 bridgePtr; // +0x0C: guest writes &ExternalReplayBridge on stub init
+    };
+    TM_STATIC_ASSERT(sizeof(BootToken) == kBootTokenSize, tm_tmrb_boot_token_16b);
+
+    // Compact 8-byte opponent input frame written by host into sliceBufAddr.
+    struct SliceFrame {
+        u32 buttons; // gfPadButtons bitmask
+        s8 stickX;   // -128..127
+        s8 stickY;   // -128..127
+        s8 cStickX;  // -128..127
+        s8 cStickY;  // -128..127
+    };
+    TM_STATIC_ASSERT(sizeof(SliceFrame) == 8u, tm_tmrb_slice_frame_8b);
+
+    // 64-byte bidirectional mailbox resident at block::kReplayBridge (offset 960).
+    struct ExternalReplayBridge {
+        u32 magic;           // +0x00: kBridgeMagic ("TMRB")
+        u16 version;         // +0x04: kBridgeVersion (1)
+        u16 size;            // +0x06: kBridgeSize (64)
+        u32 flags;           // +0x08: kFlag*
+        u32 headerCrc;       // +0x0C: bridgeHeaderCrc(flags, sourceKind, totalFrames)
+        u8 sourceKind;       // +0x10: kSrc*
+        u8 hostCmd;          // +0x11: kAck*
+        u8 guestCmd;         // +0x12: kCmd*
+        u8 targetPlayer;     // +0x13: 0..3
+        u8 livePort;         // +0x14: 0..7
+        u8 oppMode;          // +0x15: ReplayOpponentMode
+        u8 prerollFrames;    // +0x16: 0/15/30/60
+        u8 fastForwardMult;  // +0x17: 1/2/4/8
+        u32 hostSeq;         // +0x18: bumped by host
+        u32 guestSeq;        // +0x1C: bumped by guest
+        u32 curFrame;        // +0x20: current replay frame (host->guest)
+        u32 totalFrames;     // +0x24: total replay frames (host->guest; 0 if unknown)
+        u32 seekTargetFrame; // +0x28: guest->host seek frame
+        u32 sliceBufAddr;    // +0x2C: guest RAM address of SliceFrame[sliceCapacity]
+        u16 sliceCapacity;   // +0x30: max frames in sliceBufAddr
+        u16 sliceCount;      // +0x32: frames written by host into sliceBufAddr
+        u8 sliceOpponent;    // +0x34: opponent player index (0..3)
+        u8 activePlayers;    // +0x35: bitmask of active fighters
+        u16 reserved;        // +0x36
+        u32 pad0;            // +0x38
+        u32 pad1;            // +0x3C
+    };
+    TM_STATIC_ASSERT(sizeof(ExternalReplayBridge) == kBridgeSize, tm_external_replay_bridge_64b);
+    TM_STATIC_ASSERT(block::kReplayBridgeEnd - block::kReplayBridge >= kBridgeSize, tm_bridge_fits_block);
+
+    static inline u32 bridgeFnvWord(u32 h, u32 w)
+    {
+        h = (h ^ ((w >> 24) & 0xFFu)) * 0x01000193u;
+        h = (h ^ ((w >> 16) & 0xFFu)) * 0x01000193u;
+        h = (h ^ ((w >> 8) & 0xFFu)) * 0x01000193u;
+        h = (h ^ (w & 0xFFu)) * 0x01000193u;
+        return h;
+    }
+
+    static inline u32 bridgeTokenCrc(u32 magic, u32 flags)
+    {
+        u32 h = 0x811C9DC5u;
+        h = bridgeFnvWord(h, magic);
+        h = bridgeFnvWord(h, flags);
+        return h;
+    }
+
+    static inline u32 bridgeHeaderCrc(u32 flags, u8 sourceKind, u32 totalFrames)
+    {
+        u32 h = 0x811C9DC5u;
+        h = bridgeFnvWord(h, kBridgeMagic);
+        h = bridgeFnvWord(h, (kBridgeVersion << 16) | kBridgeSize);
+        h = bridgeFnvWord(h, flags);
+        h = bridgeFnvWord(h, static_cast<u32>(sourceKind));
+        h = bridgeFnvWord(h, totalFrames);
+        return h;
+    }
+
+    static inline bool bridgeBootTokenValid(const BootToken* tok)
+    {
+        if (tok == NULL || tok->magic != kBridgeMagic)
+        {
+            return false;
+        }
+        const u32 req = kFlagOfflinePlayback | kFlagNetplayInactive;
+        if ((tok->flags & req) != req)
+        {
+            return false;
+        }
+        return tok->crc == bridgeTokenCrc(tok->magic, tok->flags);
+    }
+
+    static inline ExternalReplayBridge* bridgeIn(u8* block)
+    {
+        return block != NULL ? reinterpret_cast<ExternalReplayBridge*>(block + block::kReplayBridge) : NULL;
+    }
+
+    static inline const ExternalReplayBridge* bridgeIn(const u8* block)
+    {
+        return block != NULL ? reinterpret_cast<const ExternalReplayBridge*>(block + block::kReplayBridge) : NULL;
+    }
+
+    static inline void bridgeInit(u8* block)
+    {
+        ExternalReplayBridge* b = bridgeIn(block);
+        if (b == NULL)
+        {
+            return;
+        }
+        memset(b, 0, sizeof(*b));
+        b->magic = kBridgeMagic;
+        b->version = static_cast<u16>(kBridgeVersion);
+        b->size = static_cast<u16>(kBridgeSize);
+    }
+
+    // True ONLY when an external offline playback host explicitly armed the
+    // mailbox with valid magic, version, size, both offline+non-netplay flags,
+    // a valid source kind, and a matching header CRC.
+    static inline bool bridgeOfflinePlaybackArmed(const u8* block)
+    {
+        const ExternalReplayBridge* b = bridgeIn(block);
+        if (b == NULL || b->magic != kBridgeMagic || b->version != kBridgeVersion || b->size != kBridgeSize)
+        {
+            return false;
+        }
+        const u32 req = kFlagOfflinePlayback | kFlagNetplayInactive;
+        if ((b->flags & req) != req || b->sourceKind == kSrcNone || b->sourceKind > kSrcHarness)
+        {
+            return false;
+        }
+        return b->headerCrc == bridgeHeaderCrc(b->flags, b->sourceKind, b->totalFrames);
+    }
+
+    // Helper for host tests & emulators to arm the bridge cleanly.
+    static inline void bridgeArmHost(ExternalReplayBridge& b, u8 sourceKind, u32 extraFlags, u32 totalFrames,
+                                     u8 activePlayers)
+    {
+        u32 fl = kFlagOfflinePlayback | kFlagNetplayInactive | extraFlags;
+        b.magic = kBridgeMagic;
+        b.version = static_cast<u16>(kBridgeVersion);
+        b.size = static_cast<u16>(kBridgeSize);
+        b.flags = fl;
+        b.sourceKind = sourceKind;
+        b.totalFrames = totalFrames;
+        b.activePlayers = activePlayers;
+        b.hostCmd = static_cast<u8>(kAckWatching);
+        b.headerCrc = bridgeHeaderCrc(fl, sourceKind, totalFrames);
+    }
+}
+}

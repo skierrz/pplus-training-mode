@@ -35,6 +35,7 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
+#include "shared/replay_bridge.h"
 #include "shared/version.h"
 
 #ifdef TM_PERF
@@ -308,6 +309,10 @@ namespace main {
         }
         game::MatchState m = game::matchState();
         game::replayStepPads(phase, pads, m);
+        if (game::replayModalOpen())
+        {
+            return;
+        }
         if (game::replayActive())
         {
             savestate::onPads(phase, pads);
@@ -349,7 +354,8 @@ namespace main {
             return false;
         }
         s_iface = iface;
-        s_replaySession = game::sequenceIs("sqReplay");
+        s_replaySession = game::sequenceIs("sqReplay")
+                          || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block));
         s_vsReadOnly = !game::trainingGameMode() && !s_replaySession;
         s_vsPrevRan = false;
 #ifdef TM_PERF

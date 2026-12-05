@@ -584,6 +584,7 @@ STANDARD_EMU_TESTS := \
 	test-roster-sweep:ROSTER_SWEEP_ARGS \
 	test-chaos-matrix:CHAOS_ARGS \
 	test-noninterference:NONINTERFERENCE_ARGS \
+	test-replay-takeover:REPLAY_TAKEOVER_ARGS \
 	audit-visuals:VISUAL_AUDIT_ARGS
 
 $(foreach entry,$(STANDARD_EMU_TESTS),$(eval $(call EMU_TEST_TARGET,$(word 1,$(subst :, ,$(entry))),$(word 2,$(subst :, ,$(entry))))))

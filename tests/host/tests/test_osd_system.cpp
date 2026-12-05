@@ -825,7 +825,9 @@ TEST(drill_osds, block_layout_settings_abi_and_area18_bounds)
     CHECK_EQ(784, static_cast<int>(block::kStorageHandoff));
     CHECK_EQ(832, static_cast<int>(block::kStorageHandoffEnd));
     CHECK_EQ(832, static_cast<int>(block::kDrillSession));
-    CHECK_EQ(1024, static_cast<int>(block::kDrillSessionEnd));
+    CHECK_EQ(960, static_cast<int>(block::kDrillSessionEnd));
+    CHECK_EQ(960, static_cast<int>(block::kReplayBridge));
+    CHECK_EQ(1024, static_cast<int>(block::kReplayBridgeEnd));
     CHECK_EQ(1024, static_cast<int>(storage::kSettingsFileCap));
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
 

@@ -6,8 +6,11 @@
 
 #include "shared/game/heap.h"
 #include "shared/log.h"
+#include "shared/pplus_addrs.h"
+#include "shared/replay_bridge.h"
 #include "shared/version.h"
 #include "stub/boot_target.h"
+#include "stub/dispatch.h"
 #include "stub/input_hook.h"
 #include "stub/load_policy.h"
 #include "stub/loader.h"
@@ -46,19 +49,31 @@ namespace stub {
     const Syringe::PluginMeta* init(CoreApi* api)
     {
         const Syringe::PluginMeta* meta = reinterpret_cast<const Syringe::PluginMeta*>(&kMetaPod);
-        if (policy::isNetplay())
+        replay::BootToken* bootTok = reinterpret_cast<replay::BootToken*>(addrs::os::kExternalReplayBootToken);
+        bool extPlaybackBoot = replay::bridgeBootTokenValid(bootTok);
+        if (policy::isNetplay() && !extPlaybackBoot)
         {
             TM_LOG("v" TM_VERSION " netplay detected; plugin disabled\n");
             return meta;
         }
-        TM_LOG("v" TM_VERSION " loaded\n");
+        u8* block = dispatch::table().services.settings();
+        replay::bridgeInit(block);
+        u32 bridgeAddr = reinterpret_cast<u32>(replay::bridgeIn(block));
+        if (extPlaybackBoot)
+        {
+            bootTok->bridgePtr = bridgeAddr;
+        }
+        TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
         game::logHeap(Heaps::Syringe);
         installRenderHook(api);
         installPadHooks(api);
         installInputHook(api);
         installCursorHook(api);
-        installSetGuard(api);
-        installBootTarget(api);
+        if (!extPlaybackBoot)
+        {
+            installSetGuard(api);
+            installBootTarget(api);
+        }
         if (installSceneHooks(api))
         {
             loader::init();
