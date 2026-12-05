@@ -877,13 +877,14 @@ AREA_DEFS = [
         "name": "osd_presets",
         "gen": 1,
         "offset": 464,
-        "used": 15,
+        "used": 16,
         "size": 16,
         "fields": [
             ("customMask", 0, "I", 3),
             ("techSparkleStyle", 12, "B", 1),
             ("rarOsd", 13, "B", 1),
             ("bReverseOsd", 14, "B", 1),
+            ("flags", 15, "B", 1),
         ],
     },
     {

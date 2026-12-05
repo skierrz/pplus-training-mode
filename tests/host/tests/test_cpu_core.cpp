@@ -1564,7 +1564,7 @@ TEST(cpu_shffl, action_tables_preserve_indices_fix_ganon_floats_and_expose_shffl
     const ui::Page& page = ui::pages::kCpuCounters;
     REQUIRE(page.count == 12);
     CHECK(strcmp(page.options[0].name, "Counter Mode") == 0);
-    CHECK(strcmp(page.options[4].name, "Shield Timing") == 0);
+    CHECK(strcmp(page.options[4].name, "OoS Counter Timing") == 0);
     CHECK_EQ(ui::kKindChoice, page.options[4].kind);
     CHECK_EQ(cpu::kShieldTimingFullMove, page.options[4].def);
     CHECK(strcmp(page.options[6].name, "Custom Pools") == 0);

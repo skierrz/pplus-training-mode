@@ -292,9 +292,9 @@ namespace lab {
             }
         }
         main::Settings& cfg = settings();
-        // Live 2D stick capture for CPU > DI & SDI > Pick DI Angle:
+        // Live 2D stick capture for CPU > Pick DI Angle:
         // Control-Stick modal fallback when A is pressed, plus non-modal C-Stick live aiming.
-        bool onCustomDi = !net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_CPU_DI
+        bool onCustomDi = !net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_CPU
                           && cfg.cpu.options.control == cpu::kControlLab && cfg.cpu.options.tdi == cpu::kTdiCustom;
         if (st.diPickActive)
         {
@@ -356,7 +356,7 @@ namespace lab {
                     cfg.cpuTables.customDiX = aimX;
                     cfg.cpuTables.customDiY = aimY;
                     lbl = "Aiming...";
-                    if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU_DI] == 1)
+                    if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU] == 6)
                     {
                         st.diCstickLocked = true;
                         st.diCstickLockX = aimX;
@@ -496,7 +496,8 @@ namespace lab {
     void osdSettingsChanged()
     {
         const main::OsdSettings& o = settings().osd;
-        game::advantageSetTolerance(o.advantageTolerance);
+        // Advantage Tolerance menu row is removed; always enforce silent 1f default.
+        game::advantageSetTolerance(1);
         osd::setPosition(o.position);
     }
 

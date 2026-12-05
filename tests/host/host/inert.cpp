@@ -127,9 +127,13 @@ namespace cpu {
     {
         return false;
     }
-    bool humanPlayer(int)
+    bool cpuPlayer(int playerNo, bool)
     {
-        return false;
+        return playerNo != 0;
+    }
+    bool humanPlayer(int playerNo)
+    {
+        return playerNo == 0;
     }
 }
 

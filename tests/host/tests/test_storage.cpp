@@ -163,6 +163,8 @@ namespace {
     {
         Settings e = chosen;
         e.general.playerPercent = defaults.general.playerPercent;
+        e.general.cameraMode = defaults.general.cameraMode;
+        e.cpu.options.intangible = defaults.cpu.options.intangible;
         e.general.lockPlayerPercent = defaults.general.lockPlayerPercent;
         e.general.frameAdvance = defaults.general.frameAdvance;
         e.general.gameSpeed = defaults.general.gameSpeed;
@@ -471,7 +473,7 @@ TEST(settings_file, corrupt_newer_format_falls_back_to_healthy_slot_and_keeps_sa
 
     // Saving must still work and replace the damaged slot B with sequence 11.
     int writes = host::card::writes();
-    main::settings().general.cameraMode = 0;
+    main::settings().general.diDisplay = 0;
     closeMenu();
     CHECK_EQ(writes + 1, host::card::writes());
     CHECK_EQ(11u, header(kFileB)->sequence);
@@ -835,14 +837,14 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     CHECK_EQ(16u, sizeof(main::GeneralSettings));
     Settings defaults, chosen;
     saveChosen(defaults, chosen);
-    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(defaults.general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(defaults.general.playerInfiniteShields));
 
-    // Round-trip Off (0).
-    main::settings().general.playerInfiniteShields = cpu::kShieldsOff;
+    // Round-trip Until Hit (1).
+    main::settings().general.playerInfiniteShields = cpu::kShieldsUntilHit;
     closeMenu();
     storage::detach();
     boot();
-    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
 
     // Round-trip On (2).
     main::settings().general.playerInfiniteShields = cpu::kShieldsOn;
@@ -853,7 +855,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     storage::detach();
 
     // Truncate kAreaGeneral.used to before playerInfiniteShields (12 bytes):
-    // loading must preserve the default On Until Hit (1), not zero-fill to Off.
+    // loading must preserve the default Off (0).
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* area = areaEntry(newest, storage::kAreaGeneral);
     REQUIRE(area != NULL);
@@ -864,7 +866,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
 
     boot();
     CHECK_LOG("19 areas, 1 with new fields, 0 at defaults, 0 unknown");
-    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit),
+    CHECK_EQ(static_cast<int>(cpu::kShieldsOff),
              static_cast<int>(main::settings().general.playerInfiniteShields));
     storage::detach();
 }
@@ -3366,7 +3368,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     frames(4); // folder completes on poll 4 and starts kWrite
     CHECK_EQ(1, host::card::writes());
     CHECK_EQ(0, host::card::fileCount());
-    main::settings().general.cameraMode = 1;
+    main::settings().general.moveStaling = 0;
     storage::settingsMenuClosed(); // queues s_again while in kWrite
     storage::detach();
     REQUIRE(host::card::has(kFileA) && host::card::has(kFileB));
@@ -3376,7 +3378,7 @@ TEST(settings_file, detach_flushes_pending_second_save_and_handles_timeout)
     host::card::setDelay(0);
     boot();
     CHECK_EQ(1, static_cast<int>(main::settings().general.ledgeHud));
-    CHECK_EQ(1, static_cast<int>(main::settings().general.cameraMode));
+    CHECK_EQ(0, static_cast<int>(main::settings().general.moveStaling));
     storage::detach();
 
     // 3. Second close with no effective change after save 1 skips redundant write.

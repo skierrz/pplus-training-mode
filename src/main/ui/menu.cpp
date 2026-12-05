@@ -5,6 +5,7 @@
 #include <string.h>
 #include <gf/gf_pad_status.h>
 
+#include "main/cpu/actions.h"
 #include "main/cpu/lab_data.h"
 #include "main/cpu/options.h"
 #include "main/extra.h"
@@ -406,6 +407,30 @@ namespace ui {
         {
             return true;
         }
+        if (g_menuCore.pageId == pages::P_COUNTER_POOL && (o.flags & kFlagBit) != 0)
+        {
+            u16 base = static_cast<u16>(offsetof(main::Settings, cpuTables.poolBits));
+            if (o.offset >= base && o.offset < base + 24)
+            {
+                int rel = static_cast<int>(o.offset - base);
+                int cat = rel >> 3;
+                int byteIdx = rel & 7;
+                int bitIdx = 0;
+                for (u8 m = static_cast<u8>(o.min); m > 1; m >>= 1)
+                {
+                    bitIdx++;
+                }
+                const cpu::Action* a = cpu::action(cat, (byteIdx << 3) + bitIdx);
+                if (a != NULL && a->playSlot >= 1 && a->playSlot <= 12)
+                {
+                    u8 curByte = main::settings().cpuTables.poolBits[cat][byteIdx];
+                    if (!record::slotHasInputs(main::kSideCpu, a->playSlot - 1) && (curByte & o.min) == 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
         return !g_menuCore.allowShowInactive && (o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled();
     }
 
@@ -735,9 +760,13 @@ namespace ui {
 
     bool menu_detail::optionCanReset(const MenuDef& def, const Option& o)
     {
-        if (!stored(o) || (o.flags & kFlagScratch) != 0)
+        if (!stored(o))
         {
             return false;
+        }
+        if ((o.flags & kFlagScratch) != 0)
+        {
+            return o.offset == kDiDisplayScratchOffset && optionValue(def, o) != clampTo(o, o.def);
         }
         u8 dr = 0, sc = 0;
         int bit = -1;
@@ -805,11 +834,11 @@ namespace ui {
             s.onSelect = a.onSelect;
             s.isCredits = labDef && a.onSelect == lab::openCreditsModal;
             s.isExit = labDef && a.onSelect == lab::exitMatch;
-            if (a.onSelect == lab::resetAllPressed) s.descRow = 7u;
-            else if (a.onSelect == lab::openTrainingMenu) s.descRow = 8u;
-            else if (a.onSelect == lab::exitMatch) s.descRow = 9u;
-            else if (a.onSelect == lab::openCreditsModal) s.descRow = 10u;
-            else s.descRow = static_cast<u8>(7 + i);
+            if (a.onSelect == lab::resetAllPressed) s.descRow = 8u;
+            else if (a.onSelect == lab::openTrainingMenu) s.descRow = 9u;
+            else if (a.onSelect == lab::exitMatch) s.descRow = 10u;
+            else if (a.onSelect == lab::openCreditsModal) s.descRow = 11u;
+            else s.descRow = static_cast<u8>(8 + i);
 
             if (s.isExit && !hasExit)
             {
@@ -833,7 +862,7 @@ namespace ui {
                 c.name = "Credits";
                 c.label = NULL;
                 c.onSelect = lab::openCreditsModal;
-                c.descRow = 10u;
+                c.descRow = 11u;
                 c.isCredits = true;
                 c.isExit = false;
             }
@@ -866,6 +895,10 @@ namespace ui {
         }
         if ((o.flags & kFlagScratch) != 0)
         {
+            if (o.offset == kDiDisplayScratchOffset)
+            {
+                return true;
+            }
             // Curated mode pages (pageId >= P_COUNT) allow Y: Reset Page on their
             // scratch controls (Mode, Camera, Scenario Presets, etc.) while keeping
             // derived Display Preset scratch synced via onPageReset().
@@ -985,6 +1018,21 @@ namespace ui {
             }
             return true;
         }
+        if ((o.flags & kFlagScratch) != 0)
+        {
+            int defVal = clampTo(o, o.def);
+            if (optionValue(def, o) == defVal)
+            {
+                return false;
+            }
+            setOptionValue(def, o, defVal);
+            if (o.onChange != NULL)
+            {
+                g_menuCore.activeRow = row;
+                o.onChange();
+            }
+            return true;
+        }
         bool ok = isLabMenu(def) ? main::resetSettingsOption(pageId, row) : defaultOption(def, o);
         if (ok && o.onChange != NULL)
         {
@@ -1075,17 +1123,17 @@ namespace ui {
                 u8 page;
                 u8 act;
             };
-            static const ResetMap kMap[16] = {
+            static const ResetMap kMap[15] = {
                 {pages::P_GENERAL, 1}, {pages::P_CONTROLS, 2}, {pages::P_CPU, 3},
-                {pages::P_CPU_DEFENSE, 3}, {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
+                {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
                 {pages::P_OSD_MENU, 6}, {pages::P_OSD_INDIVIDUAL, 6},
                 {pages::P_STAGE_CAST, 7}, {pages::P_OLIMAR, 8},
-                {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10}, {pages::P_REC_MANAGE, 10},
+                {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10},
                 {pages::P_HMN_CHANCES, 11}, {pages::P_CPU_CHANCES, 12},
-                {pages::P_CPU_DI, 13}
+                {pages::P_DISPLAY, 13}, {pages::P_SCENE_VIS, 13}
             };
             u8 act = 0;
-            for (int k = 0; k < 16; k++)
+            for (int k = 0; k < 15; k++)
             {
                 if (kMap[k].page == targetPg)
                 {
@@ -1106,6 +1154,8 @@ namespace ui {
             {
                 lab::applyPercent(main::kSideCpu);
                 cpu::controlledByChanged();
+                main::settings().cpuTables.customDiX = 100;
+                main::settings().cpuTables.customDiY = 0;
             }
             else if (act == 4 || act == 5)
             {
@@ -1160,17 +1210,11 @@ namespace ui {
             }
             else if (act == 9 || act == 10)
             {
-                if (record::positionsSaved())
+                if (record::positionsSaved() && act == 9)
                 {
-                    if (act == 9)
-                    {
-                        record::hmnModeChanged();
-                        record::cpuModeChanged();
-                    }
-                    else if (targetPg == pages::P_REC_MANAGE)
-                    {
-                        record::mirroredChanged();
-                    }
+                    record::hmnModeChanged();
+                    record::cpuModeChanged();
+                    record::mirroredChanged();
                 }
                 record::clearDeleteConfirm();
             }
@@ -1180,8 +1224,13 @@ namespace ui {
             }
             else if (act == 13)
             {
-                main::settings().cpuTables.customDiX = 100;
-                main::settings().cpuTables.customDiY = 0;
+                if (targetPg == pages::P_DISPLAY)
+                {
+                    main::settings().general.diDisplay = 0;
+                    main::settings().display.diVectorMode = 0;
+                    g_menuCore.scratchBuf.bytes[kDiDisplayScratchOffset] = 0;
+                }
+                pages::syncDisplayPresetScratch();
             }
             if (g_menuCore.scope != NULL && g_menuCore.scope->onPageReset != NULL)
             {

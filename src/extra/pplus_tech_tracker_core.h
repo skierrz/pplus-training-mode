@@ -64,6 +64,13 @@ namespace extra {
         kTechKindCount
     };
 
+    // Returns true for character-specific techs (not duplicated by dedicated universal OSDs).
+    inline bool isCharacterSpecificTech(u8 techKind)
+    {
+        return techKind != kTechNone && techKind != kTechRar && techKind != kTechDacus
+               && techKind != kTechBReverse && techKind != kTechWaveland;
+    }
+
     struct FighterTechDef {
         u8 ftKind;
         u8 techKind;

@@ -11,6 +11,8 @@ namespace extra {
     void techTrackerDetach();
     void techTrackerReset();
     void techTrackerFrame();
+    // Character-specific tech label for the live P1 fighter (NULL if universal-only).
+    const char* techTrackerHumanFighterLabel();
 #if TM_TEST_TELEMETRY
     const TechTrackerBlock* techTrackerBlock();
 #endif

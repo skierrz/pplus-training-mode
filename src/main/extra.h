@@ -199,6 +199,8 @@ namespace main {
         // Lab menu renderer (main/ui/menu_draw.cpp, linked in extra).
         // def != NULL && state != NULL draws open menu; def == NULL draws closing fade.
         void (*menuDraw)(const ui::MenuDef* def, ui::MenuState* state);
+        // Active P1 fighter-specific tech label for character-aware Fighter Tech OSD.
+        const char* (*fighterTechName)();
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)
@@ -461,5 +463,7 @@ namespace main {
     void extraResetAllBests();
     // Lab menu renderer (linked in extra): def != NULL draws menu, NULL draws closing fade.
     void extraMenuDraw(const ui::MenuDef* def, ui::MenuState* state);
+    // Active P1 fighter-specific tech label (NULL when universal-only or extra absent).
+    const char* extraFighterTechName();
 }
 }

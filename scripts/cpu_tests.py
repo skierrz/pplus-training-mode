@@ -1602,7 +1602,7 @@ def o_tech_invis(r, name=None, check_getup=True):
         lab.open_menu()
         lab.menu_nav_to("CPU > Tech & Getup > Tech Invisibility")
         lab.set_choice(SET_TECH_INVIS, 1)  # CPU
-        lab.menu_select_row("Invis Delay")
+        lab.menu_select_row("Invisibility Delay")
         if delay > 0:
             lab.set_choice(SET_TECH_DELAY, delay)
         got_mode = lab.setting(SET_TECH_INVIS)
@@ -2320,10 +2320,10 @@ def o_menu(r):
     # scenario before left on the CPU the frames to end.
     nav.pause_training(emu)
     lab.open_menu()
-    lab.menu_nav_to("CPU > CPU Control")
+    lab.menu_nav_to("CPU > CPU AI")
     lab.tap(stick=LT.RIGHT)
     control = r.opt.get("control")
-    lab.menu_select_row("Idle Behavior")
+    lab.menu_select_row("CPU Stance")
     lab.tap(stick=LT.RIGHT)
     behavior = r.opt.get("behavior")
     shot = emu.screenshot("cpu-menu-options")[0]
@@ -4076,7 +4076,7 @@ CPU_ROWS = {
     "counters": "Counters & Reversals",
     "move": "Move CPU",
     "freeze": "Freeze CPU",
-    "controlled by": "Port Control",
+    "controlled by": "Human Controls CPU",
 }
 
 

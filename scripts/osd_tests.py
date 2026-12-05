@@ -58,6 +58,7 @@ S_PLAYER_PERCENT, S_PLAYER_LOCK = 8, 10
 S_CPU_PERCENT, S_CPU_LOCK = 120, 122  # CPU Options > CPU Percent and its lock
 S_OVERLAY = (248, 268)  # preset, then 17 groups
 S_TECH_INVIS, S_TECH_DELAY = 288, 289
+S_OSD_PRESETS_FLAGS = 479  # OsdPresetsSettings::flags (bit 0 = Show CPU OSDs)
 FOX_DISTINGUISHABLE = 4  # src/main/game/tech_frames.cpp
 GROUP_WAIT, GROUP_DASH, GROUP_RUN, GROUP_IASA = 8, 10, 11, 15
 COLOR_NONE, COLOR_RED, COLOR_GREEN, COLOR_BLUE, COLOR_CYAN, COLOR_ORANGE, COLOR_INVISIBLE = 0, 1, 2, 3, 7, 8, 11
@@ -73,7 +74,7 @@ OSD_LABELS = {
     "actoos": "Act OoS", "dashback": "Dashback", "powershield": "Powershield",
     "actoolag": "Act OoLag", "actooairborne": "Act OoAirborne", "actoohitstun": "Act OoHitstun",
     "jumpcancel": "Jump Cancel", "fastfall": "Fastfall Timing", "boostgrab": "Boost Grab / DACUS",
-    "sdi": "SDI Inputs", "lockout": "Tech Lockout", "combo": "Combo Counter",
+    "sdi": "SDI Inputs", "lockout": "Tech Lockout", "combo": "Combo Counter Popup",
     "grabbreakout": "Mash Out", "itemthrow": "Item Throw",
 }
 
@@ -236,6 +237,9 @@ class Runner:
         if not keep_overlays:
             # The saved state has HMN overlays on (the ProjectPunch preset).
             settings = [(S_OVERLAY[0] + 1 + g, "00") for g in range(17)] + list(settings)
+        if osd_player == 2:
+            # Show CPU OSDs defaults Off (P1 Only); explicitly enable for CPU OSD test cases.
+            settings = [(S_OSD_PRESETS_FLAGS, "01")] + list(settings)
         for offset, value in settings:
             emu.h.call("write_mem", addr=self.lab.settings + offset, hex=value)
         emu.h.call("frame_advance", n=1)
@@ -283,6 +287,9 @@ class Runner:
         emu.h.call("pause")
         if not keep_overlays:
             settings = [(S_OVERLAY[0] + 1 + g, "00") for g in range(17)] + list(settings)
+        if osd_player == 2:
+            # Show CPU OSDs defaults Off (P1 Only); explicitly enable for CPU OSD test cases.
+            settings = [(S_OSD_PRESETS_FLAGS, "01")] + list(settings)
         for offset, value in settings:
             emu.h.call("write_mem", addr=self.lab.settings + offset, hex=value)
         emu.h.call("write_mem", addr=self.trace, hex="01")
@@ -1669,7 +1676,7 @@ def sc_fastfall_exact(r, who, delay, name):
     fall = r.cache[key]
     fr = dict(full)
     fr[fall + delay] = (0, 0.0, -1.0)
-    rows, text = r.play(r.states["control"], {who: (fr, fall + delay + 1)}, extra=8)
+    rows, text = r.play(r.states["control"], {who: (fr, fall + delay + 1)}, extra=8, osd_player=who + 1)
     start = next(n for n in range(js + 2, len(rows)) if rows[n][side]["air"] and vy(rows, side, n) <= 0)
     ff = next((n for n in range(start, len(rows)) if vy(rows, side, n) - vy(rows, side, n - 1) < -1.0), None)
     if ff is None or start != fall:
@@ -1714,7 +1721,8 @@ def sc_actoohitstun_exact(r, delay, name):
             raise OsdError(f"{name}: the CPU never jumped in the probes")
         r.cache["hitstun"] = min(earliest)
     f0 = r.cache["hitstun"]
-    rows, text = r.play(r.states["control"], {0: jab, 1: ({f0 + delay: (J, 0.0, 0.0)}, f0 + delay + 1)}, extra=5)
+    rows, text = r.play(r.states["control"], {0: jab, 1: ({f0 + delay: (J, 0.0, 0.0)}, f0 + delay + 1)}, extra=5,
+                        osd_player=2)
     js = entered(rows, "c", JUMP_SQUAT)
     if js != f0 + delay:
         raise OsdError(f"{name}: jumped on {js}, scripted {f0 + delay}")
@@ -1775,7 +1783,7 @@ def sc_sdi_exact(r, offset, name):
     hit = r.cache["fsmash"]
     dirs = [(1.0, 0.0), (0.0, 1.0)]
     fr = {n: (0, *dirs[(n - hit - offset) % 2]) for n in range(hit + offset, hit + 20)}
-    rows, text = r.play(r.states["control"], {0: fs, 1: (fr, hit + 20)}, extra=10)
+    rows, text = r.play(r.states["control"], {0: fs, 1: (fr, hit + 20)}, extra=10, osd_player=2)
     if rows[hit]["c"]["hitlag"] == 0:
         raise OsdError(f"{name}: no hitlag on the probe's hit frame {hit}")
     lag = [n for n in range(hit + 1, len(rows)) if rows[n]["c"]["hitlag"] > 0]
@@ -2441,13 +2449,13 @@ def menu_setup(r):
         lab.menu_select_row(OSD_LABELS[key])
         lab.toggle_on(S_OSD[key])
     r.shots.append(emu.screenshot("osds-menu-osd"))
-    lab.menu_nav_to("Display > Overlays & Meters > Ledgedash HUD > Enable")
+    lab.menu_nav_to("Display > HUD & Meters > Ledgedash HUD")
     lab.toggle_on(S_LEDGE_HUD)
     for offset, want in ((S_LEDGE_MAX, 50), (S_LEDGE_GALINT, 1), (S_LEDGE_PANEL, 1)):
         if lab.setting(offset) != want:
             raise OsdError(f"Ledgedash HUD default at +{offset}: {lab.setting(offset)}, wanted {want}")
     r.shots.append(emu.screenshot("osds-menu-ledgedash-hud"))
-    lab.menu_nav_to("Display > Overlays & Meters > P1 Overlays > Preset")
+    lab.menu_nav_to("Display > HUD & Meters > P1 Overlays > Preset")
     lab.set_choice(S_OVERLAY[0], 1)
     groups = [lab.setting(S_OVERLAY[0] + 1 + g) for g in range(17)]
     want = [0] * 17

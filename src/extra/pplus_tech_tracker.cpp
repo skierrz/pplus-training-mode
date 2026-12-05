@@ -111,7 +111,8 @@ namespace extra {
         net->block.frame = static_cast<u32>(f >= 0 ? f : 0);
 #endif
 
-        const bool postOsd = (ui::activeEffectiveOsdMask(main::settings()) & ui::kSugTechTracker) != 0u;
+        const u32 effOsdMask = ui::activeEffectiveOsdMask(main::settings());
+        const bool postOsd = (effOsdMask & ui::kSugTechTracker) != 0u;
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
@@ -154,10 +155,43 @@ namespace extra {
             TechSlotStats& stats = netSlots(*net)[t->playerNo];
             if (stepFighterTechDef(in, techId, def, net->watches[i], stats, label) && postOsd && label != NULL)
             {
-                osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
-                stats.osdPosted++;
+                // Suppress duplicate OSD posts for universal techs when their dedicated OSD is also active.
+                u32 dupBit = 0u;
+                if (def->techKind == kTechWaveland) dupBit = ui::kSugWavedash;
+                else if (def->techKind == kTechRar) dupBit = ui::kSugRar;
+                else if (def->techKind == kTechBReverse) dupBit = ui::kSugBReverse;
+                else if (def->techKind == kTechDacus) dupBit = ui::kSugBoostGrab;
+                if (dupBit == 0u || (effOsdMask & dupBit) == 0u)
+                {
+                    osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
+                    stats.osdPosted++;
+                }
             }
         }
+    }
+
+    const char* techTrackerHumanFighterLabel()
+    {
+        const ExtraFrameSnapshot* snap = extraFrameSnapshot();
+        if (snap == NULL)
+        {
+            return NULL;
+        }
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            const ExtraSlotSnap& ss = snap->slots[i];
+            if (!ss.valid || ss.tracked == NULL || ss.tracked->cpu || ss.tracked->partner)
+            {
+                continue;
+            }
+            const FighterTechDef* def = NULL;
+            if (findFighterTechDef(ss.ftKind, def) != 0u && def != NULL && isCharacterSpecificTech(def->techKind))
+            {
+                return def->label;
+            }
+            return NULL;
+        }
+        return NULL;
     }
 
 #if TM_TEST_TELEMETRY

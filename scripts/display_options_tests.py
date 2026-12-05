@@ -562,7 +562,7 @@ def overlay_wait(r, value, shot, load=True):
     # steps through the colours.
     nav.pause_training(e)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Display > Overlays & Meters > P1 Overlays > Wait")
+    lab.menu_nav_to("Display > HUD & Meters > P1 Overlays > Wait")
     lab.set_choice(S_OVERLAY_HMN + 1 + GROUP_WAIT, value)
     r.shot(shot)
     lab.close_menu()
@@ -690,7 +690,7 @@ def set_models_menu(r, value):
     """Set Display > Lab Debug > Fighter Models through the lab menu (controller path)."""
     lab = r.lab
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Display > Lab Debug > Fighter Models")
+    lab.menu_nav_to("Display > Scene Visibility > Fighter Models")
     lab.set_choice(S_MODELS, value)
     lab.close_menu()
 
@@ -1334,10 +1334,10 @@ def sc_wave3_viz(r):
     r.load(running=True)
     r.pause()
     r.lab.open_menu()
-    r.lab.menu_nav_to("CPU > DI & SDI > DI")
+    r.lab.menu_nav_to("CPU > DI")
     for _ in range(9):
         r.lab.tap(stick=LT.RIGHT)
-    r.lab.menu_nav_to("CPU > DI & SDI > Pick DI Angle")
+    r.lab.menu_nav_to("CPU > Pick DI Angle")
     di_menu_idle = r.snap("display-wave3-di-menu-idle")
     r.lab.tap(["A"])
     e.hold(0, stick=(215, 200))

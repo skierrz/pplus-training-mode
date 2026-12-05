@@ -300,7 +300,7 @@ namespace extra {
 
     void uiAssetsDrawPageOverlay(u8 pageId, bool railMode)
     {
-        if (pageId == ui::pages::P_CPU_DI)
+        if (pageId == ui::pages::P_CPU)
         {
             diDrawCustomPickerOverlay(railMode);
             return;

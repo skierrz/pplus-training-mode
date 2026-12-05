@@ -409,19 +409,19 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK_EQ(64u, sizeof(main::CpuSettings));
     CHECK_EQ(712u, sizeof(main::Settings));
 
-    // Dual-Stick SDI lives on CPU > DI & SDI (P_CPU_DI, row 4); counters live on P_CPU_COUNTERS;
-    // Tech Sparkle lives on P_OSD_MENU (row 6); P+ Tech OSD lives on P_OSD_INDIVIDUAL (row 20).
-    const ui::Page& diPage = ui::pages::kCpuDi;
-    REQUIRE(diPage.count == 6);
-    CHECK(strcmp(diPage.options[4].name, "Dual-Stick SDI") == 0);
-    CHECK_EQ(ui::kKindToggle, diPage.options[4].kind);
-    CHECK_EQ(0, diPage.options[4].def);
-    CHECK(strcmp(diPage.options[5].name, "ASDI Direction") == 0);
+    // Dual-Stick SDI lives inline on P_CPU (row 9); counters live on P_CPU_COUNTERS;
+    // Tech Sparkle lives on P_OSD_MENU (row 7); Fighter Tech lives on P_OSD_INDIVIDUAL (row 19).
+    const ui::Page& cpuPage = ui::pages::kCpuOptions;
+    REQUIRE(cpuPage.count == 25);
+    CHECK(strcmp(cpuPage.options[9].name, "Dual-Stick SDI") == 0);
+    CHECK_EQ(ui::kKindToggle, cpuPage.options[9].kind);
+    CHECK_EQ(0, cpuPage.options[9].def);
+    CHECK(strcmp(cpuPage.options[10].name, "ASDI Direction") == 0);
 
     const ui::Page& cntPage = ui::pages::kCpuCounters;
     REQUIRE(cntPage.count == 12);
     CHECK(strcmp(cntPage.options[0].name, "Counter Mode") == 0);
-    CHECK(strcmp(cntPage.options[4].name, "Shield Timing") == 0);
+    CHECK(strcmp(cntPage.options[4].name, "OoS Counter Timing") == 0);
     CHECK(strcmp(cntPage.options[6].name, "Custom Pools") == 0);
     CHECK(strcmp(cntPage.options[8].name, "Reversal Slots") == 0);
     CHECK(strcmp(cntPage.options[9].name, "Adaptive CPU") == 0);
@@ -429,15 +429,16 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK(strcmp(cntPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 10);
-    CHECK(strcmp(osdPage.options[6].name, "Tech Sparkle") == 0);
-    CHECK(strcmp(osdPage.options[7].name, "Sparkle Style") == 0);
-    CHECK(strcmp(osdPage.options[8].name, "Suggested OSDs") == 0);
+    REQUIRE(osdPage.count == 11);
+    CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
+    CHECK(strcmp(osdPage.options[7].name, "Tech Sparkle") == 0);
+    CHECK(strcmp(osdPage.options[8].name, "Sparkle Style") == 0);
+    CHECK(strcmp(osdPage.options[9].name, "Auto Mode OSDs") == 0);
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
-    REQUIRE(osdIndiv.count == 23);
-    CHECK(strcmp(osdIndiv.options[20].name, "P+ Tech OSD") == 0);
-    CHECK(strcmp(osdIndiv.options[21].name, "RAR") == 0);
-    CHECK(strcmp(osdIndiv.options[22].name, "B-Reverse / Wavebounce") == 0);
+    REQUIRE(osdIndiv.count == 22);
+    CHECK(strcmp(osdIndiv.options[19].name, "Fighter Tech") == 0);
+    CHECK(strcmp(osdIndiv.options[20].name, "RAR") == 0);
+    CHECK(strcmp(osdIndiv.options[21].name, "B-Reverse / Wavebounce") == 0);
 
     host::card::reset();
     bootStorage();

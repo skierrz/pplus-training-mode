@@ -1529,7 +1529,7 @@ def s_fallback(r):
     lab = LT.Lab(emu, [])
     lab.find_settings()
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Lab > Controls > Rewind Button")
+    lab.menu_nav_to("Controls > Frame Rewind Button")
     res.note(f"Controls page, Frame Decrement Button's description: {emu.screenshot('record-decrement-lite')[0]}")
     lab.close_menu()
     rec.set(hmnMode=0)
@@ -1651,7 +1651,7 @@ def s_edit(r):
     lab.find_settings()
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Slot Management & Chances > Alter Inputs > Frame")
+    lab.menu_nav_to("Recording > Slot Management & Chances > Edit Frame Inputs > Frame")
     pos = len(emu.log_text())
     for _ in range(EDIT_JUMP_T):
         lab.tap(stick=LT.RIGHT)
@@ -1976,7 +1976,7 @@ def rec_menu_open(lab):
 def set_cpu_control_menu(lab, target):
     """Set CPU Options > CPU Control (0 Training, 1 Lab) through the lab menu."""
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > CPU Control")
+    lab.menu_nav_to("CPU > CPU AI")
     lab.set_choice(SET_CPU_CONTROL, target)
     lab.close_menu()
 
@@ -1984,7 +1984,7 @@ def set_cpu_control_menu(lab, target):
 def set_controlled_by_menu(lab, target, before_close=None):
     """Set CPU Options > Port Control (0 None, 1..4 Port 1..4) through the lab menu."""
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > Port Control")
+    lab.menu_nav_to("CPU > Human Controls CPU")
     lab.set_choice(SET_CONTROLLED_BY, target)
     if before_close is not None:
         before_close()
@@ -1993,7 +1993,7 @@ def set_controlled_by_menu(lab, target, before_close=None):
 
 def resave_positions_menu(lab, rec):
     """From Recording > Playback & Positions, select Re-Save Positions."""
-    lab.menu_nav_to("Recording > Playback & Positions > Re-Save Positions")
+    lab.menu_nav_to("Recording > Re-Save Positions")
     lab.tap(["A"])
 
 
@@ -2310,7 +2310,7 @@ def s_quick_load_after_end(r):
     # Second variant: quick save mid-playback, take over CPU playback, then D-pad left.
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Playback & Positions > Playback Takeover")
+    lab.menu_nav_to("Recording > Playback Takeover")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["CPU"])
     lab.menu_nav_to("Recording > Restore Positions")
     pos_tk = lab.log_pos()
@@ -2354,7 +2354,7 @@ def s_quick_load_after_end(r):
     # Clean up Recording settings.
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Playback & Positions > Playback Takeover")
+    lab.menu_nav_to("Recording > Playback Takeover")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Off"])
@@ -2410,7 +2410,7 @@ def s_quick_load_holding(r):
     rec_menu_open(lab)
     lab.menu_select_row("CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Playback"])
-    lab.menu_nav_to("Recording > Playback & Positions > Start Paused")
+    lab.menu_nav_to("Recording > Start Paused")
     lab.set_choice(SET_REC + REC["startPaused"], 1)
     lab.menu_select_row("Playback Takeover")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["None"])
@@ -2503,7 +2503,7 @@ def s_quick_load_holding(r):
     emu.h.call("resume")
     emu.press(0, ["X"], frames=3, after=5)
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Playback & Positions > Start Paused")
+    lab.menu_nav_to("Recording > Start Paused")
     lab.set_choice(SET_REC + REC["startPaused"], 0)
     lab.menu_select_row("Playback Takeover")
     lab.set_choice(SET_REC + REC["takeover"], TAKEOVER["HMN"])
@@ -2631,10 +2631,10 @@ def _set_rec_cpu_state(lab, rec, cpu_mode, takeover, slot, cpu_counter=None, res
         lab.menu_select_row("CPU Record Slot")
         lab.set_choice(SET_REC + REC["cpuSlot"], slot)
     if cpu_counter is not None and rec.get("cpuCounter") != cpu_counter:
-        lab.menu_nav_to("Recording > Playback & Positions > CPU Counter")
+        lab.menu_nav_to("Recording > CPU Counter")
         lab.set_choice(SET_REC + REC["cpuCounter"], cpu_counter)
     if rec.get("takeover") != takeover:
-        lab.menu_nav_to("Recording > Playback & Positions > Playback Takeover")
+        lab.menu_nav_to("Recording > Playback Takeover")
         lab.set_choice(SET_REC + REC["takeover"], takeover)
     lab.menu_nav_to("Recording > CPU Mode")
     pos = lab.log_pos()
@@ -3258,7 +3258,7 @@ def s_ctrl_one_pad_leak(r):
     emu.advance(10)
 
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > CPU Control")
+    lab.menu_nav_to("CPU > CPU AI")
     lab.set_choice(SET_CPU_CONTROL, 1)
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Control"])
@@ -3276,7 +3276,7 @@ def s_ctrl_one_pad_leak(r):
 
     # In ONE menu visit: set Port Control = Port 2, then Restore Positions.
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > Port Control")
+    lab.menu_nav_to("CPU > Human Controls CPU")
     lab.set_choice(SET_CONTROLLED_BY, 2)
     lab.menu_nav_to("Recording > Restore Positions")
     pos_rst2 = lab.log_pos()

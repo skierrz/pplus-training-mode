@@ -547,7 +547,7 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     CHECK_STR("All Off", menu::menuStrNth(menu::kMs_oq_presets, 4));
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
     CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 7));
-    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 23));
+    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 22));
     CHECK_STR("Still reading the card...", menu::menuStrNth(menu::kMs_browser, 0));
     CHECK_STR("No recordings found on the SD card.", menu::menuStrNth(menu::kMs_browser, 8));
     CHECK_STR("Slots: P1 %s  CPU %s", menu::menuStrNth(menu::kMs_browser, 16));

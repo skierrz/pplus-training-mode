@@ -19,9 +19,9 @@ namespace extra {
         kBttPageMain = ui::pages::P_COUNT,
         kBttPageVisuals = ui::pages::P_COUNT + 1,
         kBttPagePrefs = ui::pages::P_COUNT + 2,
-        kBttPageScene = ui::pages::P_COUNT + 3,
-        kCurPageSub = ui::pages::P_COUNT + 4,
-        kBttPageCount = ui::pages::P_COUNT + 5
+        kCurPageSub = ui::pages::P_COUNT + 3,
+        kBttPageCount = ui::pages::P_COUNT + 4,
+        kBttPageScene = ui::pages::P_SCENE_VIS
     };
 
     TM_STATIC_ASSERT(kBttPageCount <= ui::kMaxPages, tm_btt_pages_fit_menu_state);

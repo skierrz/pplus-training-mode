@@ -608,7 +608,7 @@ namespace extra {
         NULL,              NULL,               NULL,               NULL,
         NULL,              NULL,               NULL,               record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, NULL
+        record::slotDropFront, NULL, NULL
     };
 
     static const main::ExtraHooks kHooks = {
@@ -632,7 +632,7 @@ namespace extra {
         onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw
+        record::slotDropFront, onMenuDraw,     techTrackerHumanFighterLabel
     };
 
     // Two-phase promoted hook table for Active Replay Takeover: unlocks
@@ -660,7 +660,7 @@ namespace extra {
         NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
         onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw
+        record::slotDropFront, onMenuDraw,     NULL
     };
 
     static void demoteReplayTakeover()

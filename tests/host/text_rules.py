@@ -701,6 +701,10 @@ def lab_page(c, src):
             t = "20 OSDs" if "%d" in lit.text else lit.text
             c.item("menu-value", lit, t)
             c.buffer(lit, t, 12.0)
+        elif base == "osd_menu.cpp" and lit.func == "fighterTechRowEnabled":
+            t = "Fighter: Quick Draw JC" if "%s" in lit.text else lit.text
+            c.item("menu-name", lit, t)
+            c.buffer(lit, t, 24.0)
         elif base == "controls.cpp" and lit.name == "strcpy" and "s_resetDataLabels" in lit.first:
             c.item("menu-value", lit, lit.text)
             c.buffer(lit, lit.text, 12.0)

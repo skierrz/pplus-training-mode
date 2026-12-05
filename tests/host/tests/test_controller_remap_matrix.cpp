@@ -528,14 +528,14 @@ TEST(controller_remap, lab_analog_fast_repeat_code_menu_chord_and_sideways_di_pi
     setPadState(pads[4], game::kPadStart);
     stepLab(pads);
     REQUIRE(lab_crm_uut::menuOpen());
-    // Enter Custom DI Picker directly via menu state on CPU DI page.
+    // Enter Custom DI Picker directly via menu state on CPU page (inline DI).
     main::settings().cpu.options.control = cpu::kControlLab;
     main::settings().cpu.options.tdi = cpu::kTdiCustom;
-    lab_crm_uut::s_net->menu.category = 1; // CPU category
+    lab_crm_uut::s_net->menu.category = 2; // CPU category
     lab_crm_uut::s_net->menu.railFocus = false;
-    lab_crm_uut::s_net->menu.depth = 1;
-    lab_crm_uut::s_net->menu.stack[1] = ui::pages::P_CPU_DI;
-    lab_crm_uut::s_net->menu.cursor[ui::pages::P_CPU_DI] = 1; // Custom DI angle row
+    lab_crm_uut::s_net->menu.depth = 0;
+    lab_crm_uut::s_net->menu.stack[0] = ui::pages::P_CPU;
+    lab_crm_uut::s_net->menu.cursor[ui::pages::P_CPU] = 6; // Pick DI Angle row
     main::settings().cpuTables.customDiX = 0;
     main::settings().cpuTables.customDiY = 0;
     lab_crm_uut::s_net->st.diPickActive = true;

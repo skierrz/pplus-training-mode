@@ -1003,6 +1003,8 @@ def _emit_osd_menu(
     lines += [
         "            while (*nm++ != '\\0') {}",
         "        }",
+        "        s_osdIndivRows = ibuf;",
+        "        s_fighterTechDefName = ibuf[19].name;",
         "        kOsdIndividual.options = ibuf;",
         f"        kOsdIndividual.count = {len(indiv_rows)};",
         "        osdSyncSaveLabel();",
@@ -1315,29 +1317,26 @@ def _emit_slot_chances(
     cpu = arrays["kCpuRows"]
     _assert_mirror_pair("slot_chances.cpp", hmn, cpu)
     n = len(hmn)
-    slot_n = n - 1
-    for i in range(slot_n):
+    for i in range(n):
         want_h = f"TM_FIELD(recording.hmnChance[{i}])" if i < 6 else f"TM_FIELD(recording.hmnChanceExt[{i - 6}])"
         want_c = f"TM_FIELD(recording.cpuChance[{i}])" if i < 6 else f"TM_FIELD(recording.cpuChanceExt[{i - 6}])"
         if hmn[i].offset != want_h or cpu[i].offset != want_c:
             raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch ({hmn[i].offset} vs {want_h})")
-    if hmn[slot_n].offset != "TM_FIELD(recording.randomPercent[0])" or cpu[slot_n].offset != "TM_FIELD(recording.randomPercent[1])":
-        raise ValueError("slot_chances.cpp: last row must be recording.randomPercent[side]")
 
     pool.add("sc_names", _pack_strings([r.name for r in hmn]))
     fmt_sym = pool.intern_literal(_eval_tm_l_arg(hmn[0].data))
 
-    hmn_cbs = ", ".join(r.on_change for r in hmn[:slot_n])
-    hmn_gates = ", ".join(r.enabled for r in hmn[:slot_n])
-    cpu_cbs = ", ".join(r.on_change for r in cpu[:slot_n])
-    cpu_gates = ", ".join(r.enabled for r in cpu[:slot_n])
+    hmn_cbs = ", ".join(r.on_change for r in hmn)
+    hmn_gates = ", ".join(r.enabled for r in hmn)
+    cpu_cbs = ", ".join(r.on_change for r in cpu)
+    cpu_gates = ", ".join(r.enabled for r in cpu)
 
     lines = [
         "#ifdef TM_PAGE_GEN_SLOT_CHANCES",
         "    extern Page kHmnChances = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCpuChances = {NULL, NULL, 0, {0, 0, 0}};",
         "",
-        "    static void fillChancePage(Page& page, Option* buf, u16 baseOff, u16 extOff, u16 rndOff,",
+        "    static void fillChancePage(Page& page, Option* buf, u16 baseOff, u16 extOff,",
         "                               void (*const* cbs)(), bool (*const* gates)())",
         "    {",
         "        const char* nm = pageStr(kPs_sc_names);",
@@ -1346,15 +1345,15 @@ def _emit_slot_chances(
         "        {",
         "            Option& o = buf[i];",
         "            o.kind = kKindInt;",
-        "            o.flags = 0;",
-        f"            o.offset = i < 6 ? static_cast<u16>(baseOff + i) : (i < {slot_n} ? static_cast<u16>(extOff + (i - 6)) : rndOff);",
+        "            o.flags = kFlagHideWhenDisabled;",
+        "            o.offset = i < 6 ? static_cast<u16>(baseOff + i) : static_cast<u16>(extOff + (i - 6));",
         "            o.min = 0;",
         "            o.def = 0;",
-        f"            o.max = static_cast<s16>(i < {slot_n} ? ({hmn[0].hi}) : ({hmn[slot_n].hi}));",
+        f"            o.max = static_cast<s16>({hmn[0].hi});",
         "            o.name = nm;",
         "            o.data = pct;",
-        f"            o.onChange = i < {slot_n} ? cbs[i] : NULL;",
-        f"            o.enabled = i < {slot_n} ? gates[i] : NULL;",
+        "            o.onChange = cbs[i];",
+        "            o.enabled = gates[i];",
         "            while (*nm++ != '\\0') {}",
         "        }",
         "        page.options = buf;",
@@ -1363,16 +1362,14 @@ def _emit_slot_chances(
         "",
         "    Option* initSlotChancesPages(Option* buf)",
         "    {",
-        f"        static void (*const kHmnCbs[{slot_n}])() = {{{hmn_cbs}}};",
-        f"        static bool (*const kHmnGates[{slot_n}])() = {{{hmn_gates}}};",
-        f"        static void (*const kCpuCbs[{slot_n}])() = {{{cpu_cbs}}};",
-        f"        static bool (*const kCpuGates[{slot_n}])() = {{{cpu_gates}}};",
+        f"        static void (*const kHmnCbs[{n}])() = {{{hmn_cbs}}};",
+        f"        static bool (*const kHmnGates[{n}])() = {{{hmn_gates}}};",
+        f"        static void (*const kCpuCbs[{n}])() = {{{cpu_cbs}}};",
+        f"        static bool (*const kCpuGates[{n}])() = {{{cpu_gates}}};",
         "        fillChancePage(kHmnChances, buf, TM_FIELD(recording.hmnChance[0]),",
-        "                       TM_FIELD(recording.hmnChanceExt[0]),",
-        "                       TM_FIELD(recording.randomPercent[0]), kHmnCbs, kHmnGates);",
+        "                       TM_FIELD(recording.hmnChanceExt[0]), kHmnCbs, kHmnGates);",
         f"        fillChancePage(kCpuChances, buf + {n}, TM_FIELD(recording.cpuChance[0]),",
-        "                       TM_FIELD(recording.cpuChanceExt[0]),",
-        "                       TM_FIELD(recording.randomPercent[1]), kCpuCbs, kCpuGates);",
+        "                       TM_FIELD(recording.cpuChanceExt[0]), kCpuCbs, kCpuGates);",
         "        return buf + kSlotChancesRowCount;",
         "    }",
         "#endif",
@@ -1386,12 +1383,10 @@ def _emit_cpu_options(
     extern_labels: dict[str, LabelTable],
     pool: StringPool,
 ) -> tuple[list[str], int]:
-    # 1. Core 4 pages: kRows (14), kDiRows (6), kCounterRows (12), kDefenseRows (7)
+    # 1. Core 2 pages: kRows (CPU with inline DI/Defense), kCounterRows (Counters & Reversals)
     core_pages = [
         ("kCpuOptions", arrays["kRows"]),
-        ("kCpuDi", arrays["kDiRows"]),
         ("kCpuCounters", arrays["kCounterRows"]),
-        ("kCpuDefense", arrays["kDefenseRows"]),
     ]
     core_rows = [r for _, rows in core_pages for r in rows]
     pool.add("cpu_main_names", _pack_strings([r.name for r in core_rows]))
@@ -1400,10 +1395,10 @@ def _emit_cpu_options(
         core_rows, local_labels, extern_labels, pool
     )
 
-    # 2. Reversal Slots (kRevRows): 3 head rows + 4x3 repeating slot2 groups
+    # 2. Reversal Slots (kRevRows): 2 head rows + 4x3 repeating slot2 groups
     rev_rows = arrays["kRevRows"]
-    rev_head = rev_rows[:3]
-    rev_body = rev_rows[3:]
+    rev_head = rev_rows[:2]
+    rev_body = rev_rows[2:]
     if len(rev_body) % 3 != 0 or len(rev_body) == 0:
         raise ValueError(f"cpu_options.cpp: expected 3-row reversal groups, got {len(rev_body)} body rows")
     rev_groups = len(rev_body) // 3
@@ -1514,9 +1509,7 @@ def _emit_cpu_options(
     lines = [
         "#ifdef TM_PAGE_GEN_CPU_OPTIONS",
         "    extern Page kCpuOptions = {NULL, NULL, 0, {0, 0, 0}};",
-        "    extern Page kCpuDi = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCpuCounters = {NULL, NULL, 0, {0, 0, 0}};",
-        "    extern Page kCpuDefense = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kReversalSlots = {NULL, NULL, 0, {0, 0, 0}};",
         "    extern Page kCounterPool = {NULL, NULL, 0, {0, 0, 0}};",
         "",
@@ -1684,7 +1677,6 @@ def generate() -> tuple[str, str, str, int, int, int]:
         ("slot_management.cpp", "sm", "kSlotManagementRowCount"),
         ("slot_chances.cpp", "sc", "kSlotChancesRowCount"),
         ("advanced_counter.cpp", "ac", "kAdvCounterRowCount"),
-        ("ledgedash_hud.cpp", "ld", "kLedgedashHudRowCount"),
     ]
 
     pool = StringPool()
@@ -1738,7 +1730,6 @@ def generate() -> tuple[str, str, str, int, int, int]:
         ("theme.cpp", "TM_PAGE_GEN_THEME", "initThemePage", "kThemeRowCount", "thm_names", None, None),
         ("advanced_counter.cpp", "TM_PAGE_GEN_ADVANCED_COUNTER", "initAdvancedCounterPage", "kAdvCounterRowCount", "ac_names", None, None),
         ("alter_inputs.cpp", "TM_PAGE_GEN_ALTER_INPUTS", "initAlterInputsPage", "kAlterInputsRowCount", "alt_names", ["s_alterRows = buf;"], None),
-        ("ledgedash_hud.cpp", "TM_PAGE_GEN_LEDGEDASH_HUD", "initLedgedashHudPage", "kLedgedashHudRowCount", "ld_names", None, None),
         ("slot_management.cpp", "TM_PAGE_GEN_SLOT_MANAGEMENT", "initSlotManagementPage", "kSlotManagementRowCount", "sm_names", None, None),
         ("olimar.cpp", "TM_PAGE_GEN_OLIMAR", "initOlimarPage", "kOlimarRowCount", "oli_names", None, None),
         ("scenarios.cpp", "TM_PAGE_GEN_SCENARIOS", "initScenariosPage", "kScenariosRowCount", "scen_names", None, None),

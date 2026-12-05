@@ -277,7 +277,7 @@ namespace ui {
 
     static bool diPickerActiveFor(u8 pageId, const MenuState& state)
     {
-        return pageId == pages::P_CPU_DI && !state.railFocus && g_menuCore.scratchBuf.bytes[kDiPickActiveScratchOffset] != 0;
+        return pageId == pages::P_CPU && !state.railFocus && g_menuCore.scratchBuf.bytes[kDiPickActiveScratchOffset] != 0;
     }
 
     static void drawDescStrip(const MenuDef& def, const MenuState& state, u8 pageId, int cur, const Page& p,
@@ -525,7 +525,7 @@ namespace ui {
         float uScale = scaleForCap(kTypeMeta);
         for (int u = 0; u < uCount; u++)
         {
-            float y = 276.0f + u * 20.0f;
+            float y = kRailUtilTop + u * 19.0f;
             if (mode == 2 && (y + 18.0f <= lensTop || y >= lensBot))
             {
                 continue;
@@ -556,7 +556,7 @@ namespace ui {
         {
             if (utils[u].isExit && (!state.railFocus || state.railCursor != def.categoryCount + u))
             {
-                fillBox(kLabInnerLeft, 276.0f + u * 20.0f + 3.0f, 3.0f, 12.0f, kRailExitPip);
+                fillBox(kLabInnerLeft, kRailUtilTop + u * 19.0f + 3.0f, 3.0f, 12.0f, kRailExitPip);
             }
         }
 
@@ -582,7 +582,7 @@ namespace ui {
             bool onUtil = state.railCursor >= def.categoryCount;
             railBarH = onUtil ? 18.0f : kRailItemH;
             float targetY = !onUtil ? (kRailItemTop + state.railCursor * kRailItemPitch)
-                                    : (276.0f + (state.railCursor - def.categoryCount) * 20.0f);
+                                    : (kRailUtilTop + (state.railCursor - def.categoryCount) * 19.0f);
             g_menuCore.anim.barY = (!g_menuCore.anim.valid || g_menuCore.anim.lastRail == 0) ? targetY : chase60(g_menuCore.anim.barY, targetY, 0.52f);
             g_menuCore.anim.valid = g_menuCore.anim.lastRail = 1;
             railGliding = (g_menuCore.anim.barY < targetY - 0.25f || g_menuCore.anim.barY > targetY + 0.25f);
@@ -633,28 +633,28 @@ namespace ui {
 
     void computeTabWidths(const MenuDef& def, float* outWidths)
     {
-        // Standard 7-tab Home Lab widths spanning x 76..564 (sum 458 + 6*5 gaps = 488).
-        static const float kTabWidths[7] = {44.0f, 82.0f, 46.0f, 82.0f, 64.0f, 52.0f, 88.0f};
-        u8 n = def.categoryCount > 7 ? 7 : def.categoryCount;
+        // Standard 8-tab Home Lab widths spanning x 76..564 (sum 453 + 7*5 gaps = 488).
+        static const float kTabWidths[8] = {38.0f, 70.0f, 38.0f, 72.0f, 56.0f, 42.0f, 75.0f, 62.0f};
+        u8 n = def.categoryCount > 8 ? 8 : def.categoryCount;
         if (n == 0)
         {
             return;
         }
-        if (n == 7 && def.categoryPages != NULL && def.categoryPages[0] == pages::P_GENERAL
-            && def.categoryPages[6] == pages::P_STAGE_CAST)
+        if (n == 8 && def.categoryPages != NULL && def.categoryPages[0] == pages::P_GENERAL
+            && def.categoryPages[7] == pages::P_CONTROLS)
         {
-            for (u8 i = 0; i < 7; i++)
+            for (u8 i = 0; i < 8; i++)
             {
                 outWidths[i] = kTabWidths[i];
             }
             return;
         }
         float totalWeight = 0.0f;
-        float weights[7];
+        float weights[8];
         for (u8 i = 0; i < n; i++)
         {
             u8 pg = def.categoryPages != NULL ? def.categoryPages[i] : i;
-            weights[i] = pg < 7 ? kTabWidths[pg] : 68.0f;
+            weights[i] = pg < 8 ? kTabWidths[pg] : 64.0f;
             totalWeight += weights[i];
         }
         float avail = 488.0f - static_cast<float>(n - 1) * kFibTight;
@@ -682,7 +682,7 @@ namespace ui {
         }
         gradBox(kLabInnerLeft, paneTop, innerW, kLabDescTop - paneTop, pal.baseTop, pal.baseBot);
 
-        float tabWidths[7];
+        float tabWidths[8];
         computeTabWidths(def, tabWidths);
         float tabY = 36.0f;
         float tabH = kFibRowH;
@@ -701,7 +701,7 @@ namespace ui {
         BevelCols accentBevel = {pal.accentTop, pal.accentBot, pal.accentSheen, pal.accentEdge};
         BevelCols tabBevel = {pal.tabTop, pal.tabBot, pal.bevelLight, pal.bevelDark};
         float tx = 76.0f;
-        for (u8 i = 0; i < def.categoryCount && i < 7; i++)
+        for (u8 i = 0; i < def.categoryCount && i < 8; i++)
         {
             float tw = tabWidths[i];
             bool activeTab = i == state.category;
@@ -719,7 +719,7 @@ namespace ui {
 
         float labelTop = tabMidY - kTabsCap * 0.5f;
         tx = 76.0f;
-        for (u8 i = 0; i < def.categoryCount && i < 7; i++)
+        for (u8 i = 0; i < def.categoryCount && i < 8; i++)
         {
             float tw = tabWidths[i];
             int catPage = def.categoryPages[i];

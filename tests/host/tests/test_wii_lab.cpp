@@ -120,7 +120,8 @@ namespace game {
     bool widescreen() { return false; }
     float damage(const FighterRef&) { return 0.0f; }
     void setDamage(const FighterRef&, float) {}
-    bool humanPlayer(int playerNo) { return playerNo == 0; }
+    bool cpuPlayer(int playerNo, bool) { return playerNo != 0; }
+bool humanPlayer(int playerNo) { return playerNo == 0; }
 }
 namespace display {
     void inputFighterPad(u32, const gfPadStatus*) {}
@@ -269,20 +270,21 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits); // hidden while open
 
-    // Fresh open lands directly inside Lab options pane (Master-Detail); move down 8 to Controls and press A (depth 1).
-    for (int i = 0; i < 8; i++)
-    {
-        setPad(pads[4], 0);
-        stepBoth(pads);
-        setPad(pads[4], game::kPadDDown);
-        stepBoth(pads);
-    }
+    // Fresh open lands directly inside Lab options pane (Master-Detail); Classic L wraps to Controls (top-level category 7).
     setPad(pads[4], 0);
     stepBoth(pads);
-    setPad(pads[4], game::kPadA);
+    setPad(pads[4], game::kPadL);
     stepBoth(pads);
-    CHECK_EQ(1, static_cast<int>(lab_uut::s_menu.depth));
+    CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.depth));
     CHECK_EQ(ui::pages::P_CONTROLS, ui::currentPage(lab_uut::s_menu));
+    // Return to category 0 (Lab) via Classic R tap before closing.
+    setPad(pads[4], 0);
+    stepBoth(pads);
+    setPad(pads[4], game::kPadR);
+    stepBoth(pads);
+    setPad(pads[4], 0);
+    stepBoth(pads);
+    CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(lab_uut::s_menu));
 
     setPad(pads[4], 0);
     stepBoth(pads);
@@ -627,10 +629,10 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     }
     CHECK(!sawBottomWatermark);
 
-    // Sideways A (kPadWiiA) cycles through all 7 tabs and wraps back to Lab without
+    // Sideways A (kPadWiiA) cycles through all 8 tabs and wraps back to Lab without
     // toggling Frame Advance (row 0).
     u8 catCount = ui::labMenu().categoryCount;
-    CHECK_EQ(7, static_cast<int>(catCount));
+    CHECK_EQ(8, static_cast<int>(catCount));
     for (int step = 1; step <= catCount; step++)
     {
         setPad(pads[4], 0);

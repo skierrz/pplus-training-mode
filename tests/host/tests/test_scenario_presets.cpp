@@ -711,26 +711,28 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(static_cast<int>(kSlideStartKnockdown), static_cast<int>(clean.slideOffStart));
     CHECK_EQ(static_cast<int>(kEgResetStageSafe), static_cast<int>(clean.edgeguardReset));
 
-    // Lab (kGeneral) places Controls at row 8 (9 Rail rows, zero overflow);
-    // Display exposes Frame Meter at row 0, Overlays & Meters (5 rows incl. Offline VS Displays & Floating Meters) at row 7, Lab Debug at row 9.
+    // Lab (kGeneral) has 11 rows (Controls promoted to top-level category 7).
     const ui::Page& gen = ui::pages::kGeneral;
-    REQUIRE(gen.count == 13);
-    CHECK(strcmp(gen.options[8].name, "Controls") == 0);
+    REQUIRE(gen.count == 11);
+    CHECK(strcmp(gen.options[7].name, "Move Staling") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
-    REQUIRE(disp.count == 13);
-    CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
+    REQUIRE(disp.count == 14);
+    CHECK(strcmp(disp.options[0].name, "Display Preset") == 0);
+    CHECK(strcmp(disp.options[1].name, "Frame Meter") == 0);
+    CHECK(strcmp(disp.options[5].name, "Combo Counter HUD") == 0);
     CHECK(strcmp(disp.options[9].name, "Boxes & Heatmap") == 0);
     CHECK_EQ(ui::pages::P_COLLISION, disp.options[9].max);
-    CHECK(strcmp(disp.options[10].name, "Overlays & Meters") == 0);
+    CHECK(strcmp(disp.options[10].name, "HUD & Meters") == 0);
     CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[10].max);
-    CHECK(strcmp(disp.options[12].name, "Lab Debug") == 0);
-    CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
+    CHECK(strcmp(disp.options[11].name, "Scene Visibility") == 0);
+    CHECK_EQ(ui::pages::P_SCENE_VIS, disp.options[11].max);
+    CHECK(strcmp(disp.options[13].name, "Lab Debug") == 0);
+    CHECK_EQ(ui::pages::P_DEBUG, disp.options[13].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 5);
-    CHECK(strcmp(hudOvl.options[2].name, "Floating Meters") == 0);
-    CHECK_EQ(ui::pages::P_COMBO_METERS, hudOvl.options[2].max);
-    CHECK(strcmp(hudOvl.options[4].name, "Offline VS Displays") == 0);
+    REQUIRE(hudOvl.count == 14);
+    CHECK(strcmp(hudOvl.options[2].name, "Offline VS Displays") == 0);
+    CHECK(strcmp(hudOvl.options[3].name, "Ledgedash HUD") == 0);
+    CHECK(strcmp(hudOvl.options[7].name, "Hitlag Meter") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
     REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
@@ -898,7 +900,7 @@ TEST(scenario_presets, saved_view_projects_snapshot_and_prevents_preset_leak_to_
     s_savedViewState = NULL;
     bootStorage();
     const main::Settings& reloaded = main::settings();
-    CHECK_EQ(1, reloaded.general.cameraMode);
+    CHECK_EQ(0, reloaded.general.cameraMode); // cameraMode is session-only
     CHECK_EQ(0, reloaded.general.moveStaling);
     CHECK_EQ(cpu::kBehaviorCrouch, reloaded.cpu.options.behavior);
     CHECK_EQ(cpu::kTdiOutwards, reloaded.cpu.options.tdi);

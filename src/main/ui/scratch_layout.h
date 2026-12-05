@@ -15,7 +15,7 @@ namespace ui {
         kShowInactiveScratchOffset = 32,      // [32]      Stage & Cast "Show Inactive"
         kRevTriggerScratchOffset = 33,        // [33]      CPU Reversal Trigger
         kPoolCatScratchOffset = 34,           // [34]      CPU Random Pool Category
-        // [35] spare
+        kDiDisplayScratchOffset = 35,         // [35]      Display unified DI Display selector
         kScenarioScratchOffsetBase = 36,      // [36..71]  ScenarioMenuState (36 B)
         kPracticeScratchOffsetBase = 72,      // [72..82]  PracticeMenuState (11 B)
         kOsdSaveSlotScratchOffset = 83,       // [83]      OSD Save Target slot

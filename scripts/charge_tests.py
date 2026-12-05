@@ -309,7 +309,7 @@ def rec_resave_positions(emu, lab):
     """Drive Start -> Recording -> Playback & Positions -> Re-Save Positions -> Start."""
     pos = len(emu.synced_log_text())
     lab.open_menu()
-    lab.menu_nav_to("Recording > Playback & Positions > Re-Save Positions")
+    lab.menu_nav_to("Recording > Re-Save Positions")
     lab.tap(["A"])
     lab.close_menu()
     m = wait_cond(emu, "Recording Re-Save Positions", lambda: REC_SAVED.search(emu.log_text(), pos), timeout=120, step=2)

@@ -7,6 +7,7 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
+    TM_LABELS_EXTERN_DECL(kTdiLabels, cpu::kTdiCount);
     TM_LABELS_BEGIN(kResetTargets) TM_L("P1 + CPU") TM_L("CPU Only") TM_L("Savestate") TM_LABELS_END
     TM_LABELS_ASSERT(kResetTargets, main::kComboResetTargetCount, tm_combo_reset_target_labels_match);
     TM_LABELS_BEGIN(kResetDamageMode) TM_L("Use CPU %") TM_L("Custom %") TM_LABELS_END
@@ -83,7 +84,8 @@ namespace pages {
                         main::kComboDelay30, "Reset Delay", kResetDelays, NULL, comboFixPosChildEnabled),
         TM_ROW_CHOICE_P(0, TM_FIELD(comboTrainer.postHitstunEscape), main::kComboEscapeCount,
                         main::kComboEscapeDodge, "Combo Escape", kPostEscapes, NULL, comboFixPosChildEnabled),
-        TM_MENU_IF("DI & SDI", P_CPU_DI, comboFixPosChildEnabled),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.tdi), cpu::kTdiCount, 0, "DI", kTdiLabels, NULL,
+                        comboFixPosChildEnabled),
         TM_COMBO_TOGGLE("Random Position", comboTrainer.randomizePosition, 0, comboFixPosChildEnabled),
         TM_COMBO_TOGGLE("Random On Ground", comboTrainer.randOnGround, 0, comboRandGroundEnabled),
         TM_COMBO_TOGGLE("Random Damage", comboTrainer.randomizeDamage, 0, comboAnyResetEnabled),
@@ -97,23 +99,9 @@ namespace pages {
                         main::kRecMixupMixed, "Recovery Mixup", kRecMixups, NULL, comboRecChildEnabled)
     };
 
-    static const Option kMeterRows[] = {
-        TM_COMBO_BIT("Hitlag", comboTrainer.enabledMeters, main::kMeterHitlag),
-        TM_COMBO_BIT("Hitstun", comboTrainer.enabledMeters, main::kMeterHitstun),
-        TM_COMBO_BIT("Shieldstun", comboTrainer.enabledMeters, main::kMeterShieldstun),
-        TM_COMBO_BIT("DI Ring", comboTrainer.enabledMeters, main::kMeterDi),
-        TM_COMBO_BIT("IASA", comboTrainer.enabledMeters, main::kMeterIasa),
-        TM_COMBO_BIT("Ledge Invincibility", comboTrainer.enabledMeters, main::kMeterLedgeIntang),
-        TM_COMBO_BIT("Invincibility", comboTrainer.enabledMeters, main::kMeterIntang)
-    };
-
-#undef TM_COMBO_TOGGLE
-#undef TM_COMBO_INT
-#undef TM_COMBO_BIT
-    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kMeterRows) == kComboTrainerRowCount, combo_trainer_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kComboTrainerRowCount, combo_trainer_row_count);
 
     extern const Page kComboTrainer = TM_PAGE("Combo Trainer", kRows);
-    extern const Page kComboMeters = TM_PAGE("Floating Meters", kMeterRows);
 #else
 #define TM_PAGE_GEN_COMBO_TRAINER
 #include "page_specs_gen.h"

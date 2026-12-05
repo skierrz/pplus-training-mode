@@ -231,25 +231,11 @@ namespace extra {
                 else if (s.display.psaInspector == main::kPsaCpu) lit = sumStr(17);
                 else if (countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0) lit = sumStr(18);
                 else if (s.display.debugOverlay != 0) lit = sumStr(19);
-                else if (s.display.hud == 0 || s.display.models != 3 || s.display.stageModel == 0
-                         || s.display.effects == 0)
-                {
-                    lit = sumStr(1);
-                }
-                else
-                {
-                    lit = sumStr(0);
-                }
+                else lit = sumStr(0);
             }
             else if (targetPageId == ui::pages::P_COMBO_TRAINER)
             {
                 lit = sumStr(s.comboTrainer.enabled == 0 ? 0 : (s.comboTrainer.recoveryTrainer != 0 ? 31 : 2));
-            }
-            else if (targetPageId == ui::pages::P_COMBO_METERS)
-            {
-                int n = countBits32(s.comboTrainer.enabledMeters & main::kMeterAll);
-                if (n == 7) lit = sumStr(20);
-                else return activeOrOff(buf, cap, n, sumStr(0));
             }
             else if (targetPageId == ui::pages::P_TECH)
             {
@@ -331,43 +317,9 @@ namespace extra {
             {
                 lit = sumStr(c.multiReversal != 0 ? 2 : 0);
             }
-            else if (targetPageId == ui::pages::P_CPU_DI)
-            {
-                static const char kTdi[] =
-                    "Random\0In\0Out\0Survival\0None\0Combo\0Slight Rand\0Slight Away\0Down & Away\0Custom";
-                bool hasSdi = c.sdiAmount != 0;
-                bool hasAsdi = c.asdi != cpu::kAsdiAuto;
-                if (hasSdi && hasAsdi) lit = sumStr(21);
-                else if (hasSdi) lit = sumStr(c.tdi == cpu::kTdiNone ? 22 : 23);
-                else if (hasAsdi && (c.tdi == cpu::kTdiRandom || c.tdi == cpu::kTdiNone)) lit = sumStr(24);
-                else lit = nthStr(kTdi, c.tdi < cpu::kTdiCount ? c.tdi : 0);
-            }
             else if (targetPageId == ui::pages::P_CPU_COUNTERS)
             {
                 return summarizeCounters(s, buf, cap);
-            }
-            else if (targetPageId == ui::pages::P_CPU_DEFENSE)
-            {
-                const bool healthDef = (c.infiniteShields == cpu::kShieldsOff || c.shieldHealth == 60);
-                const bool otherDef = healthDef && c.shieldAngle == cpu::kAngleNeutral
-                    && c.grabEscape == cpu::kMashNone && c.grabRelease == cpu::kReleaseGrounded
-                    && c.clatterEscape == cpu::kMashNone;
-                if (otherDef && c.intangible == 0)
-                {
-                    lit = sumStr(c.infiniteShields == cpu::kShieldsOff
-                                     ? 0
-                                     : (c.infiniteShields == cpu::kShieldsUntilHit
-                                            ? 26
-                                            : (c.infiniteShields == cpu::kShieldsOn ? 27 : 1)));
-                }
-                else if (otherDef && c.intangible != 0 && c.infiniteShields == cpu::kShieldsUntilHit)
-                {
-                    lit = sumStr(28);
-                }
-                else
-                {
-                    lit = sumStr(1);
-                }
             }
             else if (targetPageId == ui::pages::P_COUNTER_POOL)
             {
@@ -405,19 +357,6 @@ namespace extra {
             {
                 lit = sumStr(techWeightsCustom(c) ? 1 : 3);
             }
-            else if (targetPageId == ui::pages::P_REC_MANAGE)
-            {
-                if (s.recording.mirrored != 0) lit = sumStr(30);
-                else if (s.recording.cpuCounter != 1 || s.recording.takeover != 0 || s.recording.startPaused != 0
-                         || s.recording.startOnFirstInput != 0)
-                {
-                    lit = sumStr(1);
-                }
-                else
-                {
-                    lit = sumStr(3);
-                }
-            }
             else if (targetPageId == ui::pages::P_COLLISION)
             {
                 bool heat = s.display.heatmap != 0;
@@ -448,7 +387,7 @@ namespace extra {
         buf[0] = '\0';
         const main::Settings& s = main::settings();
 
-        if (targetPageId == kBttPageScene)
+        if (targetPageId == ui::pages::P_SCENE_VIS)
         {
             const ui::MenuScope* sc = ui::menuScope();
             bool solo = (sc != NULL && sc->soloP1Values);
@@ -477,10 +416,6 @@ namespace extra {
         if (targetPageId == ui::pages::P_HMN_INFO || targetPageId == ui::pages::P_CPU_INFO)
         {
             return summarizeInfo(s.info[targetPageId - ui::pages::P_HMN_INFO], buf, cap);
-        }
-        if (targetPageId == ui::pages::P_LEDGEDASH_HUD)
-        {
-            return copyStr(buf, cap, sumStr(s.general.ledgeHud != 0 ? 2 : 0));
         }
         if (targetPageId >= ui::pages::P_THEME && targetPageId <= ui::pages::P_COUNTER_POOL)
         {
