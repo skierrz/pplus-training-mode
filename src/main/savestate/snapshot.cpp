@@ -2691,12 +2691,15 @@ namespace savestate {
 
     bool layoutKnown()
     {
-        if (!game::code_probe::hasSavestateCorePrereqs())
+        bool hasFpc = game::code_probe::hasFpcRsbe();
+        s_laRegionAddr = game::code_probe::resolveLaRegion();
+        bool hasAis = s_laRegionAddr != 0u;
+        if (!hasFpc || !hasAis)
         {
-            TM_LOG("savestate: core P+ codeset signatures missing; savestates off\n");
+            TM_LOG("savestate: core P+ codeset signatures missing (fpc=%d ais=%d); savestates off\n",
+                   hasFpc ? 1 : 0, hasAis ? 1 : 0);
             return false;
         }
-        s_laRegionAddr = game::code_probe::resolveLaRegion();
         s_trissAddr = game::code_probe::resolveTrissCodeWord();
         s_holdStartAddr = game::code_probe::resolveHoldStartScratch();
         if (s_trissAddr == 0u || s_holdStartAddr == 0u)

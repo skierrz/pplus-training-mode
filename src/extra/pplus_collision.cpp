@@ -11,6 +11,7 @@
 #include <string.h>
 #include <wn/weapon.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -49,43 +50,25 @@ namespace extra {
                                  const float pos2[3], const u32* color1, const u32* color2,
                                  const float viewMatrix[3][4]);
 
-        bool wordsMatch(u32 address, const u32* words, int count)
+        u32 meleeDelta()
         {
-            if (address < kCodeStart || address >= kCodeEnd)
-            {
-                return false;
-            }
-            for (int i = 0; i < count; i++)
-            {
-                if (*reinterpret_cast<const u32*>(address + 4u * static_cast<u32>(i)) != words[i])
-                {
-                    return false;
-                }
-            }
-            return true;
+            return game::code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
+                   - addrs::rel::kSoraMeleeText;
         }
     }
 
     bool collShapeSupported()
     {
-        return wordsMatch(kShapeOfAddr, kGetShapeWords, static_cast<int>(sizeof(kGetShapeWords) / 4));
+        return game::code_probe::matchWords(kShapeOfAddr + meleeDelta(), kGetShapeWords,
+                                            static_cast<u32>(sizeof(kGetShapeWords) / 4u));
     }
 
     bool collBubbleSupported()
     {
-        u32 w = *reinterpret_cast<const u32*>(kBubbleAddr);
-        if ((w & 0xFC000003u) != 0x48000000u)
-        {
-            return false;
-        }
-        s32 off = static_cast<s32>(w & 0x03FFFFFCu);
-        if ((off & 0x02000000) != 0)
-        {
-            off -= 0x04000000;
-        }
-        u32 body = kBubbleAddr + static_cast<u32>(off);
-        return body != 0 && *reinterpret_cast<const u8*>(kBubbleGateAddr) == 1
-               && wordsMatch(body, kBubbleBodyWords, static_cast<int>(sizeof(kBubbleBodyWords) / 4));
+        u32 body = game::code_probe::followC2(kBubbleAddr);
+        return body != 0u && *reinterpret_cast<const u8*>(kBubbleGateAddr) == 1
+               && game::code_probe::matchWords(body, kBubbleBodyWords,
+                                               static_cast<u32>(sizeof(kBubbleBodyWords) / 4u));
     }
 
     int collArraySize(const void* arr, const void* calls)
@@ -154,7 +137,7 @@ namespace extra {
         }
         const ModSpec& sp = kSpecs[kind];
         const void* vt = reinterpret_cast<const void*>(game::wordAt(mod, 0));
-        if (!game::isRam(vt) || game::wordAt(vt, sp.slotOff) != sp.renderFn)
+        if (!game::isRam(vt) || game::wordAt(vt, sp.slotOff) != sp.renderFn + meleeDelta())
         {
             return false;
         }
@@ -195,7 +178,7 @@ namespace extra {
         {
             return NULL;
         }
-        return reinterpret_cast<ShapeOfFn>(kShapeOfAddr)(coll, id, group);
+        return reinterpret_cast<ShapeOfFn>(kShapeOfAddr + meleeDelta())(coll, id, group);
     }
 
     void collIdentityMatrix34(float m[3][4])
@@ -228,7 +211,7 @@ namespace extra {
         float pos2[3] = {collFloatAt(shape, kCollShapeBefore), collFloatAt(shape, kCollShapeBefore + 4),
                          collFloatAt(shape, kCollShapeBefore + 8)};
         float scaleMtx[3][4];
-        if (game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable)
+        if (game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + meleeDelta())
         {
             memcpy(scaleMtx, reinterpret_cast<const void*>(reinterpret_cast<u32>(shape) + kCollCapsuleMatrix),
                    sizeof(scaleMtx));
@@ -259,7 +242,8 @@ namespace extra {
             return NULL;
         }
         const void* vt = reinterpret_cast<const void*>(game::wordAt(task, kStageObjVptr));
-        if (!game::isRamWord(vt, kSlotProcessAnim) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
+        if (!game::isRamWord(vt, kSlotProcessAnim)
+            || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim + meleeDelta())
         {
             return NULL;
         }

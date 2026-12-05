@@ -33,6 +33,7 @@
 #include "main/display/input_display.h"
 #include "main/game/fighters.h"
 #include "main/gfx/draw.h"
+#include "shared/game/code_probe.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
@@ -1133,6 +1134,10 @@ namespace extra {
 
     static u32* findDrawDi()
     {
+        if (!game::code_probe::hasCodeMenu())
+        {
+            return NULL;
+        }
         for (u32 at = kMenuData; at < kMenuData + kMenuScan; at += 4)
         {
             const void* line = reinterpret_cast<const void*>(at);

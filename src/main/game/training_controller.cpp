@@ -4,6 +4,7 @@
 
 #include "shared/game/scene.h"
 #include "shared/game/code_patch.h"
+#include "shared/game/code_probe.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 
@@ -20,7 +21,8 @@ namespace game {
 
     static void apply()
     {
-        u32 word = *reinterpret_cast<const u32*>(kReassignSite);
+        u32 site = code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, kReassignSite);
+        u32 word = *reinterpret_cast<const u32*>(site);
         if (s_owners != 0 && trainingGameMode())
         {
             if (s_refused)
@@ -31,19 +33,19 @@ namespace game {
             {
                 s_refused = true;
                 TM_LOG("training controller: site %08x holds %08x, not the game's instruction: left alone\n",
-                       kReassignSite, word);
+                       site, word);
                 return;
             }
             if (word != kReassignSkip)
             {
-                writeCode(kReassignSite, kReassignSkip);
+                writeCode(site, kReassignSkip);
             }
             return;
         }
         // Restore without the Training gate, and only if our skip branch is there.
         if (word == kReassignSkip)
         {
-            writeCode(kReassignSite, kReassignOrig);
+            writeCode(site, kReassignOrig);
         }
     }
 
