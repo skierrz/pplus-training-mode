@@ -1769,14 +1769,14 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    menu::session().best[drills::kDrillComboBreakRush] = 1250;
+    menu::session().best[drills::kDrillComboBreakRush] = drills::packBreakTargetsBest(72800u);
     host::canvas::clear();
     menu::list::onRender(0);
     CHECK(canvasDrew("Minigames & Tech"));
     CHECK(canvasDrew("Break the Targets!"));
     CHECK(canvasDrew("Target Chains"));
     CHECK(canvasDrew("Personal Best"));
-    CHECK(canvasDrew("1250"));
+    CHECK(canvasDrew("72800"));
 
     static const u8 kExpectedMinigames[2] = {
         drills::kDrillComboBreakRush, drills::kDrillHoverFloat

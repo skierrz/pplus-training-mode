@@ -14,6 +14,14 @@ namespace tm {
 namespace ui {
     // Brawl's match timer showing `frames` (game frames, 60 a second).
     void showMatchTimer(s32 frames);
+    // Brawl's native 5..4..3..2..1 center countdown (InfCountdown_TopN) for 1..300 frames left.
+    void showMatchCountdown(s32 framesLeft);
+    // Triggers Brawl's native 61-frame "TIME!" banner (InfTimeup_TopN, IfCenter state 4).
+    bool triggerTimeUpBanner();
+    // True while IfCenter is playing state 4 (InfTimeup_TopN).
+    bool timeUpBannerActive();
+    // Detaches any active countdown / "TIME!" models and clears IfCenter state 4.
+    void clearTimeUpBanner();
     // Brawl's top-left InfKumite counter showing `count` (clamped 0..9999).
     void showComboCounter(s32 count);
     // Invalidates cached counter display state (call on savestate load).

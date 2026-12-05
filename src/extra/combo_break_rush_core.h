@@ -29,11 +29,16 @@ namespace extra {
         kRushTimed60Frames = 3600, // 60 seconds
         kRushBurstFrames = 14,
         kRushRespawnDelay = 10,
-        kRushBestSlot = 17, // drills::kDrillComboBreakRush (drills::Session::best[17])
+        kRushDefaultMode = kRushTimed60,
+        kRushBestSlot = 17,   // drills::kBestSlotBreakTargets (Timed 60s primary PB)
+        kRushBestSlot30 = 25, // drills::kBestSlotBreakTargets30 (Timed 30s separate PB)
+        kRushTimeUpResults = 0,
+        kRushTimeUpModeSelect = 1,
         kRushDebugMagic = 0x544D4252u, // "TMBR"
         kRushDebugVersion = 2,
         kRushCmdIdle = 0xFF,
         kRushCmdSnapTarget = 0xFE,
+        kRushCmdForceFinish = 0xFD,
         kRushTexSrcWidth = 256,
         kRushTexSrcHeight = 256,
         kRushTexWidth = 128,
@@ -51,6 +56,26 @@ namespace extra {
         return static_cast<u8>(kRushFree);
     }
 
+    inline int rushBestSlotForMode(u8 mode)
+    {
+        if (mode == kRushTimed60) return kRushBestSlot;
+        if (mode == kRushTimed30) return kRushBestSlot30;
+        return -1;
+    }
+
+    // Pure knockback-hitbox predicate against soCollisionAttackData fields
+    // (lib/BrawlHeaders/Brawl/Include/so/collision/so_collision_attack_part.h):
+    // allows any damaging, knockback-dealing attack/projectile/item while
+    // ignoring grab-catch parts, windboxes, and 0-KB flinchless pokes (Fox laser).
+    inline bool rushAttackPartHasKnockback(int power, int kbg, int fkb, int bkb, u32 word0, u32 word2)
+    {
+        if (power <= 0) return false;
+        if ((word2 & 0x00000200u) != 0u) return false; // m_isCatch
+        if ((word2 & 0x00000020u) != 0u) return false; // m_noTransaction (flinchless)
+        if ((word0 & 0x0000001Fu) == 0x18u) return false; // Attribute_Flinchless
+        return kbg > 0 || fkb > 0 || bkb > 0;
+    }
+
     struct RushTarget {
         float x;
         float y;
@@ -66,8 +91,11 @@ namespace extra {
         u8 finished;   // 1 when timed countdown reached 0
         u8 multiplier; // 1..kRushMaxMult
         u8 hitEvent;   // transient SFX cue: 0=none, 1=break, 2=milestone, 3=finish
+        u8 newBest;    // 1 once timed score surpassed pre-run bestScore
+        u8 pad[3];
         u32 score;
         u32 bestScore;
+        u32 startBestScore;
         u16 streak;
         u16 bestStreak;
         u16 breaks;
@@ -106,6 +134,10 @@ namespace extra {
         u8 cpuHidden;       // 0x59 1 when CPU is parked via shared solo standby
         u8 lastSfxOk;       // 0x5A 1 if native Brawl break SFX handle >= 0
         u8 lastVfxOk;       // 0x5B 1 if native ef_common burst spawned
+        u8 timeUpPhase;     // 0x5C 0=live, 1=TIME! banner, 2=Results modal, 3=Mode Select beat
+        u8 timeUpAction;    // 0x5D 0=Results & Retry, 1=Mode Select
+        u8 newBest;         // 0x5E 1 once timed run broke PB
+        u8 pad2;            // 0x5F
     };
 
     // Streaming LZ77 + TEX0 extractor for Brawl STGTARGET*.PAC Outer[1].
@@ -325,13 +357,16 @@ namespace extra {
         memset(&st, 0, sizeof(st));
         st.mode = mode < kRushModeCount ? mode : static_cast<u8>(kRushOff);
         st.multiplier = 1;
-        st.bestScore = priorBest;
+        st.bestScore = (st.mode == kRushTimed30 || st.mode == kRushTimed60) ? priorBest : 0u;
+        st.startBestScore = st.bestScore;
+        st.newBest = 0u;
         st.rng = seed != 0u ? seed : 0xC0B0B2E4u;
         st.timerFrames = st.mode == kRushTimed30 ? kRushTimed30Frames
                                                  : (st.mode == kRushTimed60 ? kRushTimed60Frames : 0);
     }
 
-    // Exact 2D segment-to-circle intersection for swept hitbox capsule vs target disc.
+    // Pure 2D XY segment-to-circle intersection for swept hitbox capsule vs target disc
+    // (matches Smash's 2D fight plane with zero Z-axis rejection shenanigans).
     TM_RUSH_CORE_FN bool rushHitboxHitsTarget(const float pos1[3], const float pos2[3], float hitRadius,
                                               const RushTarget& t)
     {
@@ -340,11 +375,6 @@ namespace extra {
             return false;
         }
         float sumR = hitRadius + t.radius;
-        float z = pos1[2] < 0.0f ? -pos1[2] : pos1[2];
-        if (z > sumR + 10.0f)
-        {
-            return false;
-        }
         float abx = pos1[0] - pos2[0];
         float aby = pos1[1] - pos2[1];
         float len2 = abx * abx + aby * aby;
@@ -549,7 +579,11 @@ namespace extra {
                             : 1;
         st.chainFrames = kRushChainMaxFrames;
         st.score += 100u * static_cast<u32>(st.multiplier);
-        if (st.mode != kRushFree && st.score > st.bestScore) st.bestScore = st.score;
+        if (st.mode != kRushFree && st.score > st.bestScore)
+        {
+            st.bestScore = st.score;
+            st.newBest = 1u;
+        }
         if (++st.streak > st.bestStreak) st.bestStreak = st.streak;
         st.breaks++;
         t.active = 2;

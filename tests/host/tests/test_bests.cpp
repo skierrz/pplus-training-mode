@@ -1061,4 +1061,51 @@ TEST(per_char_bests, scenario_streaks_and_pb_flush_across_edgeguard_and_5_pass_f
         CHECK_EQ(2u, sess.best[slot]);
     }
 }
+
+TEST(bests_per_char, btt_rev3_migration_and_separate_30s_60s_lossless_persistence)
+{
+    host::card::reset();
+    menu::bests::detach();
+    u8* block = host::fakes::block();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s0 = *menu::attachSession(block);
+
+    // Write a valid rev-2 bests file with legacy raw slot-17 score 25200 (Fox),
+    // then reboot and verify rev-3 auto-migration converts 25200 -> 252 (displays 25200)
+    // and keeps Timed 30s (slot 25) independent with >65,535 lossless scores.
+    drills::recordPerCharBest(&s0, drills::kBestSlotBreakTargets, 0x07, 25200u);
+    drills::recordPerCharBest(&s0, drills::kDrillLedgedash, 0x07, 14u);
+    menu::attachSession(block);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+    REQUIRE(host::card::has("bests-a.bin"));
+    storage::FileHeader* h = reinterpret_cast<storage::FileHeader*>(host::card::data("bests-a.bin"));
+    u16* revPtr = reinterpret_cast<u16*>(host::card::data("bests-a.bin") + sizeof(storage::FileHeader) + 2);
+    *revPtr = 2;
+    h->checksum = storage::checksum(host::card::data("bests-a.bin") + storage::kChecksumFrom,
+                                    h->size - storage::kChecksumFrom);
+
+    menu::bests::detach();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s1 = *menu::attachSession(block);
+    CHECK_EQ(252u, static_cast<u32>(drills::getPerCharBest(&s1, drills::kBestSlotBreakTargets, 0x07)));
+    CHECK_EQ(25200u, drills::unpackBestDisplayValue(drills::kBestSlotBreakTargets, s1.best[drills::kBestSlotBreakTargets]));
+    CHECK_EQ(0u, static_cast<u32>(drills::getPerCharBest(&s1, drills::kBestSlotBreakTargets30, 0x07)));
+    CHECK_EQ(14u, static_cast<u32>(drills::getPerCharBest(&s1, drills::kDrillLedgedash, 0x07)));
+
+    // Record >65,535 Timed 60s score (104,800) and distinct Timed 30s score (41,200),
+    // save to card (upgrades to rev 3), reboot, and verify lossless round-trip.
+    drills::recordPerCharBest(&s1, drills::kBestSlotBreakTargets, 0x07, drills::packBreakTargetsBest(104800u));
+    drills::recordPerCharBest(&s1, drills::kBestSlotBreakTargets30, 0x07, drills::packBreakTargetsBest(41200u));
+    menu::attachSession(block);
+    for (int i = 0; i < 4; i++) menu::bests::update();
+
+    menu::bests::detach();
+    memset(block, 0, iface::kSettingsBlockSize);
+    drills::Session& s2 = *menu::attachSession(block);
+    CHECK_EQ(104800u, drills::unpackBestDisplayValue(drills::kBestSlotBreakTargets,
+                                                     drills::getPerCharBest(&s2, drills::kBestSlotBreakTargets, 0x07)));
+    CHECK_EQ(41200u, drills::unpackBestDisplayValue(drills::kBestSlotBreakTargets30,
+                                                    drills::getPerCharBest(&s2, drills::kBestSlotBreakTargets30, 0x07)));
+    menu::bests::detach();
+}
 } // namespace bests_char_unit

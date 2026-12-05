@@ -76,6 +76,7 @@ namespace extra {
     const void* collNextActivePart(CollPartCursor& cur, int& outId);
 
     const void* collShapeOf(const void* coll, int gCount, int id, u32 group);
+    bool collShapeIsCapsule(const void* shape);
 
     void collIdentityMatrix34(float m[3][4]);
 

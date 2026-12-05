@@ -500,6 +500,9 @@ namespace extra {
         applyConfigAndPercents(s_state, NULL);
         scenarioTransientReset(s_state);
         scenarioCpuStateReset(s_cpuState);
+        net->pendingDownWaitMask = 0u;
+        net->cpuHoldActiveFrames = 0u;
+        net->ledgetechWallWarned = false;
         resetPlacedGlobals();
         syncDebugBlock(NULL, NULL);
         if (wasActive)
@@ -732,6 +735,9 @@ namespace extra {
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
             net->fromBootMenu = false;
+            // Discard Home Lab isolation snapshot BEFORE uninstalling curated guards
+            // so resetLabSettings()'s freshly restored defaults are never overwritten.
+            curatedIsolationDiscardRuntime();
             syncScenarioGuards(net, kScenarioOff);
         }
         else if (call == main::kScenarioCyclePlatform) cycleShieldDropPlatform(net);
@@ -807,6 +813,9 @@ namespace extra {
                 memcpy(&pm->psAttackMode, &defCfg.psAttackMode, 9);
                 ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
                 drillPracticeApplyMenu();
+                coreDrillEnginesRepReset();
+                hoverPsResetTransient();
+                drillPracticeReset();
                 if (cur >= 1u && cur <= 8u)
                 {
                     drillHudSetMode(0u);

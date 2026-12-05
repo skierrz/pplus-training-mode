@@ -307,6 +307,7 @@ namespace extra {
             float sx, sy;
             computeCliffSnapSpawn(ledge.x, ledge.y, ledge.dir, box, sx, sy);
             placeFalling(hmn, sx, sy, false, i2f(main::settings().general.playerPercent), ledge.dir);
+            clearWarpIntang(hmn);
             refreshAirResources(hmn, false); // clears LA-Basic[2] and zeroes LA-Basic[79]
 
             for (int k = 0; k < 2; k++)
@@ -493,17 +494,35 @@ namespace extra {
         {
             return;
         }
-        u8 prevPsMode = net->cfg.psAttackMode;
+        PracticeConfig prev = net->cfg;
         const ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
         memcpy(&net->cfg.psAttackMode, &pm->psAttackMode, 9);
         net->cfg.psMovement = ui::menuScratch()[ui::kPsMoveScratchOffset];
         sanitizePracticeConfig(net->cfg);
-        if (net->cfg.psAttackMode != prevPsMode)
+        if (net->cfg.psAttackMode != prev.psAttackMode || net->cfg.psHeight != prev.psHeight
+            || net->cfg.psMovement != prev.psMovement)
         {
             for (int i = 0; i < game::kMaxFighters; i++)
             {
                 psCpuStateReset(net->sub.psCpu[i]);
             }
+        }
+        if (net->cfg.lcancelTarget != prev.lcancelTarget || net->cfg.floatDjcTarget != prev.floatDjcTarget)
+        {
+            for (int i = 0; i < game::kMaxFighters; i++)
+            {
+                memset(&net->sub.target[i], 0, sizeof(net->sub.target[i]));
+                net->sub.target[i].patrolDir = 1.0f;
+            }
+        }
+        if (net->cfg.ledgeResetSide != prev.ledgeResetSide || net->cfg.ledgeInvulnLimit != prev.ledgeInvulnLimit)
+        {
+            net->sub.ledge.snapPending = 1u;
+        }
+        if (net->cfg.wdTargetZone != prev.wdTargetZone)
+        {
+            memset(&net->sub.wdZone, 0, sizeof(net->sub.wdZone));
+            net->sub.wdZone.dir = 1.0f;
         }
         // Preserve pm->activeDrill so Reset Drill Settings during external-standby
         // modes (e.g. Break the Targets! = 17) never clobbers Exit Drill / menu tab.
@@ -899,7 +918,7 @@ namespace extra {
                     setNoReactPair(refs[i], true);
                     net.flags |= kFlagNoReact;
                 }
-                bool needPlace = doRepos || ((tMode == kTargetStationary || tMode == kTargetShielding) && !ts.anchorValid);
+                bool needPlace = doRepos || !ts.anchorValid;
                 if (needPlace)
                 {
                     computeTargetAnchor(hmnFs.x, fighterFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);

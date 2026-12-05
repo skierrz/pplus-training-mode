@@ -3670,16 +3670,16 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
 
     // Infinite unlocks Game Speed & Frame Advance; Timed 30s keeps them visible (greyed out) for discoverability
     // while hiding Preferences' Advance Button / Hold Repeat Delay.
-    CHECK(menu.pages[extra::kBttPageMain]->options[9].enabled());
     CHECK(menu.pages[extra::kBttPageMain]->options[10].enabled());
+    CHECK(menu.pages[extra::kBttPageMain]->options[11].enabled());
     extra::bttMenuSyncState(1, 0); // Timed 30s
-    CHECK(!menu.pages[extra::kBttPageMain]->options[9].enabled());
     CHECK(!menu.pages[extra::kBttPageMain]->options[10].enabled());
-    CHECK((menu.pages[extra::kBttPageMain]->options[9].flags & ui::kFlagHideWhenDisabled) == 0);
+    CHECK(!menu.pages[extra::kBttPageMain]->options[11].enabled());
+    CHECK((menu.pages[extra::kBttPageMain]->options[10].flags & ui::kFlagHideWhenDisabled) == 0);
     CHECK((menu.pages[extra::kBttPagePrefs]->options[3].flags & ui::kFlagHideWhenDisabled) != 0);
     extra::bttMenuSyncState(3, 0); // Back to Infinite
 
-    // Tab 0 callbacks fire cleanly (Mode, Camera, Restart Run) + Fighter Swap directly reachable on Tab 0!
+    // Tab 0 callbacks fire cleanly (Mode, Camera, On Time Up, Restart Run) + Fighter Swap directly reachable on Tab 0!
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
     ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false, false, false, false, false};
@@ -3690,6 +3690,11 @@ TEST(lab_menu, btt_draft1_curated_menu_four_categories_presets_and_isolation)
     CHECK(ui::menuStep(menu, st, inDown)); // Camera
     CHECK(ui::menuStep(menu, st, inRight)); // Targets -> Follow P1 (1)
     CHECK_EQ(1, static_cast<int>(s_bttCbCam));
+    CHECK(ui::menuStep(menu, st, inDown)); // On Time Up (Results & Retry -> Mode Select)
+    CHECK(ui::menuStep(menu, st, inRight));
+    CHECK_EQ(1, static_cast<int>(ui::menuScratch()[ui::kBttTimeUpActionScratchOffset]));
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK_EQ(0, static_cast<int>(ui::menuScratch()[ui::kBttTimeUpActionScratchOffset]));
     CHECK(ui::menuStep(menu, st, inDown)); // Restart Run
     CHECK(ui::menuStep(menu, st, inA));
     CHECK_EQ(1, s_bttCbRestarts);

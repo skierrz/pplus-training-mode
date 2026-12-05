@@ -854,7 +854,7 @@ namespace extra {
             if (scenarioUsesPassFailStreak(s_state.activePreset) && s_state.scenarioBest > 0u)
             {
                 int slot = drills::scenarioBestSlot(s_state.activePreset);
-                if (slot >= 0 && drills::getPerCharBest(sess, slot, gmKind) == 0u)
+                if (slot < 0 || drills::getPerCharBest(sess, slot, gmKind) == 0u)
                 {
                     s_state.scenarioBest = 0u;
                 }
@@ -1275,6 +1275,10 @@ namespace extra {
             }
         }
         st.sinceResetFrames = 0;
+        coreDrillEnginesRepReset();
+        hoverPsResetTransient();
+        pplusTechReset();
+        resetComboCounterHud();
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
         u8 prevSide = st.resolvedSide;
