@@ -739,7 +739,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
     CHECK(strcmp(scen.options[2].name, "Side") == 0);
     CHECK_EQ(kScenarioSideCount - 1, scen.options[2].max);
-    CHECK(strcmp(scen.options[3].name, "Variance") == 0);
+    CHECK(strcmp(scen.options[3].name, "Spacing & % Jitter") == 0);
     CHECK_EQ(kScenarioVarCount - 1, scen.options[3].max);
     CHECK(strcmp(scen.options[4].name, "Combo Escape") == 0);
     CHECK(strcmp(scen.options[5].name, "Edit Air Pool") == 0);

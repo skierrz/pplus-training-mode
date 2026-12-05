@@ -483,7 +483,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[5].def));
-    CHECK(strcmp(osdPage.options[6].name, "Misses Only") == 0);
+    CHECK(strcmp(osdPage.options[6].name, "Only Missed Techs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[6].def));
     CHECK(strcmp(osdPage.options[8].name, "Tech Sparkle") == 0);
     CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[8].def));

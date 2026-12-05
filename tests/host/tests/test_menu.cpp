@@ -659,7 +659,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK(strcmp(osdP.options[0].name, "OSD Preset") == 0);
     CHECK(strcmp(osdP.options[1].name, "Save Target") == 0);
     CHECK(strcmp(osdP.options[5].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdP.options[6].name, "Misses Only") == 0);
+    CHECK(strcmp(osdP.options[6].name, "Only Missed Techs") == 0);
     CHECK(strcmp(osdP.options[2].name, "Save Current OSDs") == 0);
     CHECK(strcmp(osdP.options[8].name, "Tech Sparkle") == 0);
     CHECK(strcmp(osdP.options[9].name, "Sparkle Style") == 0);
@@ -676,7 +676,7 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
 
     const ui::Page& scen = ui::pages::kScenarios;
     REQUIRE(scen.count == 59);
-    CHECK(strcmp(scen.options[3].name, "Variance") == 0);
+    CHECK(strcmp(scen.options[3].name, "Spacing & % Jitter") == 0);
     CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
     CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
     CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
@@ -2099,7 +2099,7 @@ TEST(lab_menu, stream1_combo_lab_inline_rows_on_scenarios)
 
     const ui::Page& scen = ui::pages::kScenarios;
     static const char* const kExpectedComboLab[12] = {
-        "Preset", "Auto-Reset", "Side", "Variance",
+        "Preset", "Auto-Reset", "Side", "Spacing & % Jitter",
         "Combo Escape", "Reset Delay", "DI", "Tech Option", "Reset Target",
         "Reset Now", "Reset Scenario Settings", "More Combo Options"
     };

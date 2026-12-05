@@ -24,12 +24,7 @@ namespace extra {
             kColMarkBook = 0xF7CE38FFu,
             kColMarkTake = 0xFFE478FFu,
             kColKfNotch = 0x9BB2C8E8u,
-            kColStateScrim = 0x0D131C88u,
-            kColChipScrim = 0x0D131C96u,
             kColShadow = 0x05080DE8u,
-            kColP1Accent = 0xF0564CFFu,
-            kColP2Accent = 0x3B8BFFFFu,
-            kColSpeedChip = 0xF59E0BFFu,
             kColTextBright = 0xF8FCFFFFu,
             kColTextMuted = 0xB8C7D6FFu,
             kColTextGold = 0xFFE98AFFu,
@@ -92,14 +87,12 @@ namespace extra {
             const float scMeta = scaleForCap(kTypeMicro);
             const float xs = gfx::xScale();
 
-            // 1. State tag (left) -- 3px semantic left bar + bare smoked text backing.
+            // 1. Frameless state readout (left) -- bare Brawl text + 1px drop shadow (zero box or side-tab).
             char stateBuf[32];
-            gfx::Rgba accent = kColWatchFill;
             gfx::Rgba stateCol = kColTextBright;
             if (core.phase == game::kReplayActive)
             {
                 snprintf(stateBuf, sizeof(stateBuf), "TAKEOVER P%u", static_cast<unsigned>(core.targetPlayer + 1u));
-                accent = kColLiveFill;
                 stateCol = kColTextGold;
             }
             else if (core.phase == game::kReplayPrerollCountdown || core.phase == game::kReplayPrerollBurst)
@@ -107,45 +100,30 @@ namespace extra {
                 u32 rem = core.prerollCountdown;
                 snprintf(stateBuf, sizeof(stateBuf), "PRE-ROLL %u.%us", static_cast<unsigned>(rem / 60u),
                          static_cast<unsigned>(((rem % 60u) * 10u) / 60u));
-                accent = kColPrerollFill;
                 stateCol = kColTextCyan;
+            }
+            else if (core.sourceKind == game::kReplaySrcExternalBridge)
+            {
+                snprintf(stateBuf, sizeof(stateBuf), "REPLAY (BO)");
             }
             else
             {
-                if (core.sourceKind == game::kReplaySrcExternalBridge)
-                {
-                    snprintf(stateBuf, sizeof(stateBuf), "REPLAY  BO");
-                }
-                else
-                {
-                    snprintf(stateBuf, sizeof(stateBuf), "REPLAY");
-                }
+                snprintf(stateBuf, sizeof(stateBuf), "REPLAY");
             }
-            float stW = gfx::textWidth(stateBuf, scMeta) + 14.0f * xs;
-            gfx::fillRect(x0, rowTop, stW, 15.0f, kColStateScrim);
-            gfx::fillRect(x0, rowTop, 3.0f * xs, 15.0f, accent);
-            shadowText(x0 + 7.0f * xs, textYForCap(rowTop + 3.5f, scMeta), stateBuf, stateCol, scMeta);
+            const float labelY = textYForCap(rowTop + 3.5f, scMeta);
+            shadowText(x0, labelY, stateBuf, stateCol, scMeta);
 
-            float curX = x0 + stW + 6.0f * xs;
-            // Opponent cue while active, or speed chip while watching > 1x.
+            float curX = x0 + gfx::textWidth(stateBuf, scMeta) + 8.0f * xs;
+            // Quiet inline opponent mode while active, or speed while watching > 1x (frameless).
             if (core.phase == game::kReplayActive)
             {
-                const char* opp = oppModeShort(core.opponentMode);
-                float ow = gfx::textWidth(opp, scMeta) + 12.0f * xs;
-                gfx::fillRect(curX, rowTop, ow, 15.0f, kColChipScrim);
-                gfx::fillRect(curX, rowTop + 13.0f, ow, 2.0f,
-                              core.opponentMode == game::kReplayOppReplaySlice ? kColPrerollFill : kColWatchFill);
-                shadowText(curX + 6.0f * xs, textYForCap(rowTop + 3.5f, scMeta), opp, kColTextCyan, scMeta);
-                curX += ow + 6.0f * xs;
+                shadowText(curX, labelY, oppModeShort(core.opponentMode), kColTextCyan, scMeta);
             }
             else if (core.fastForwardMult > 1u)
             {
                 char spd[8];
                 snprintf(spd, sizeof(spd), "%ux", static_cast<unsigned>(core.fastForwardMult));
-                float sw = gfx::textWidth(spd, scMeta) + 10.0f * xs;
-                gfx::fillRect(curX, rowTop, sw, 15.0f, kColSpeedChip);
-                gfx::text(curX + 5.0f * xs, textYForCap(rowTop + 3.5f, scMeta), spd, 0x05080DFFu, scMeta);
-                curX += sw + 6.0f * xs;
+                shadowText(curX, labelY, spd, kColTextGold, scMeta);
             }
 
             // Transient toast or quiet discoverability cue on the right.

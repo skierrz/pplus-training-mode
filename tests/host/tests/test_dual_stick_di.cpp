@@ -431,7 +431,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     const ui::Page& osdPage = ui::pages::kOsdMenu;
     REQUIRE(osdPage.count == 12);
     CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdPage.options[6].name, "Misses Only") == 0);
+    CHECK(strcmp(osdPage.options[6].name, "Only Missed Techs") == 0);
     CHECK(strcmp(osdPage.options[8].name, "Tech Sparkle") == 0);
     CHECK(strcmp(osdPage.options[9].name, "Sparkle Style") == 0);
     CHECK(strcmp(osdPage.options[10].name, "Auto Mode OSDs") == 0);
