@@ -6,6 +6,7 @@
 #include "main/game/fighters.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
@@ -55,6 +56,7 @@ namespace display {
     static bool s_collision = false;
     static bool s_ecb = false;
     static bool s_ecbChecked = false;
+    static u32 s_meleeDelta = 0;
 
     static u32 word(u32 address)
     {
@@ -68,52 +70,17 @@ namespace display {
         return *reinterpret_cast<volatile const u8*>(kDebugDataReady) == 1;
     }
 
-    // The target of the unconditional relative branch at `address`, or 0.
-    static u32 branchTarget(u32 address)
-    {
-        u32 w = word(address);
-        if ((w & 0xFC000003) != 0x48000000)
-        {
-            return 0;
-        }
-        s32 offset = static_cast<s32>(w & 0x03FFFFFC);
-        if (offset & 0x02000000)
-        {
-            offset -= 0x04000000;
-        }
-        return address + offset;
-    }
-
-    static bool wordsAt(u32 address, const u32* words, int count)
-    {
-        if (address < kCodeStart || address >= kCodeEnd)
-        {
-            return false;
-        }
-        for (int i = 0; i < count; i++)
-        {
-            if (word(address + 4 * i) != words[i])
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    // A Gecko C2 code at `entry` whose body starts with `body`.
-    static bool hookedWith(u32 entry, const u32* body, int count)
-    {
-        u32 target = branchTarget(entry);
-        return target != 0 && wordsAt(target, body, count);
-    }
-
     void debugDrawCheck()
     {
         s_checked = true;
-        s_boxes = hookedWith(kAttackDraw, kAttackBody, sizeof(kAttackBody) / 4)
-                  && hookedWith(kHitDraw, kHitBody, sizeof(kHitBody) / 4) && branchTarget(kShieldColourHook) != 0;
-        s_collision = hookedWith(kDrawCollisionList, kCollisionBody, sizeof(kCollisionBody) / 4)
-                      && wordsAt(kEcbPatch1, kEcbPatchWords, 1) && wordsAt(kEcbPatch2, kEcbPatchWords + 1, 1);
+        s_meleeDelta = game::code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
+                       - addrs::rel::kSoraMeleeText;
+        s_boxes = game::code_probe::matchC2(kAttackDraw + s_meleeDelta, kAttackBody, sizeof(kAttackBody) / 4u)
+                  && game::code_probe::matchC2(kHitDraw + s_meleeDelta, kHitBody, sizeof(kHitBody) / 4u)
+                  && game::code_probe::followC2(kShieldColourHook + s_meleeDelta) != 0u;
+        s_collision = game::code_probe::matchC2(kDrawCollisionList, kCollisionBody, sizeof(kCollisionBody) / 4u)
+                      && game::code_probe::matchWords(kEcbPatch1, kEcbPatchWords, 1u)
+                      && game::code_probe::matchWords(kEcbPatch2, kEcbPatchWords + 1, 1u);
         s_ecbChecked = false;
         TM_LOG("display: Project+ debug draw: boxes %s, collision %s\n", s_boxes ? "ok" : "not as expected: off",
                s_collision ? "ok" : "not as expected: off");
@@ -199,9 +166,11 @@ namespace display {
         const void* accesser = reinterpret_cast<const void*>(game::wordAt(fighter, 0x60));
         void* hit = moduleAt(modules, kModHit);
         void* attack = moduleAt(modules, kModAttack);
-        if (hit != NULL && slotOf(hit, 0, kSlotHit) == kHitDraw)
+        u32 hitDraw = kHitDraw + s_meleeDelta;
+        u32 attackDraw = kAttackDraw + s_meleeDelta;
+        if (hit != NULL && slotOf(hit, 0, kSlotHit) == hitDraw)
         {
-            callWithR31(hit, accesser, kHitDraw);
+            callWithR31(hit, accesser, hitDraw);
         }
         static const u32 kShields[] = {kModShield, kModReflector, kModAbsorber};
         for (int i = 0; i < 3; i++)
@@ -213,13 +182,13 @@ namespace display {
                 callWithR31(m, accesser, fn);
             }
         }
-        if (attack != NULL && slotOf(attack, 0, kSlotAttack) == kAttackDraw)
+        if (attack != NULL && slotOf(attack, 0, kSlotAttack) == attackDraw)
         {
             bool colored = main::settings().display.hitboxColorMode != main::kHitboxColorDefault
                            && main::extraDrawColoredHitboxes(fighter);
             if (!colored)
             {
-                callWithR31(attack, accesser, kAttackDraw);
+                callWithR31(attack, accesser, attackDraw);
             }
         }
     }
@@ -237,7 +206,9 @@ namespace display {
         {
             // The patched routine holds both of P+'s patch sites.
             s_ecbChecked = true;
-            s_ecb = fn >= kSoraMeleeText && fn < kSoraMeleeEnd;
+            u32 meleeLo = kSoraMeleeText + s_meleeDelta;
+            u32 meleeHi = kSoraMeleeEnd + s_meleeDelta;
+            s_ecb = fn >= meleeLo && fn < meleeHi;
             TM_LOG("display: ECB routine %08x %s\n", fn, s_ecb ? "ok" : "not as expected: off");
         }
         if (s_ecb && ground != NULL && fn != 0)

@@ -170,7 +170,7 @@ PACK    := scripts/pack-rel.py
 
 # Every .cpp under a folder, at any depth.
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
-SHARED_SRCS := $(sort $(call rwildcard,src/shared,*.cpp))
+SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp,$(sort $(call rwildcard,src/shared,*.cpp)))
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/settings_modal.cpp src/main/ui/debug_overlay.cpp \
@@ -191,7 +191,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # it compiles only its own sources, info display moved out of match for
 # headroom, and the destructor chain every module needs.
 EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
-               src/shared/per_char_bests.cpp src/shared/global_chain.cpp
+               src/shared/per_char_bests.cpp src/shared/global_chain.cpp src/shared/game/build_profile.cpp
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),
 # so objects mirror the tree under $(BUILD)/stub/ and $(BUILD)/main/.
 STUB_OBJS := $(patsubst src/%.cpp,$(BUILD)/stub/%.o,$(STUB_SRCS))

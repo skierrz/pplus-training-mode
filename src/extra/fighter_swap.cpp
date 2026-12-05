@@ -33,6 +33,7 @@
 #include "main/lab.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
+#include "shared/game/code_probe.h"
 #include "main/services.h"
 #include "main/storage/notice.h"
 #include "main/ui/menu.h"
@@ -461,7 +462,9 @@ namespace extra {
         FighterSwapNet& net = *s_net;
         net.costumeHelperOk = codeMatches(kGetNumColorAddr, kGetNumColorWords, 4)
                               && codeMatches(kGetColorFileAddr, kGetColorFileWords, 4);
-        net.altCostumeOk = codeMatches(kAltCostumeMarkerAddr, kAltCostumeWords, 4);
+        u32 altMarker = game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText,
+                                                  kAltCostumeMarkerAddr);
+        net.altCostumeOk = game::code_probe::matchWords(altMarker, kAltCostumeWords, 4u);
         net.prevSelection[0] = 0xFF;
         net.prevSelection[1] = 0xFF;
         initRoster(net);

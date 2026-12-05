@@ -4,6 +4,7 @@
 
 #include "shared/drill_session.h"
 #include "shared/game/code_patch.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
@@ -52,8 +53,15 @@ namespace game {
         return true;
     }
 
+    static u32 meleeDelta()
+    {
+        return code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
+               - addrs::rel::kSoraMeleeText;
+    }
+
     void readyGoSkipApply(bool enable)
     {
+        u32 delta = meleeDelta();
         if (enable && trainingGameMode())
         {
             if (s_refused)
@@ -62,21 +70,23 @@ namespace game {
             }
             for (int i = 0; i < kReadyGoSites; i++)
             {
-                u32 w = *reinterpret_cast<const u32*>(kSites[i]);
+                u32 site = kSites[i] + delta;
+                u32 w = *reinterpret_cast<const u32*>(site);
                 if (w != kOrigWords[i] && w != kSkipWords[i])
                 {
                     s_refused = true;
                     TM_LOG("ready_go_skip: site %08x holds %08x, expected %08x: left alone\n",
-                           kSites[i], w, kOrigWords[i]);
+                           site, w, kOrigWords[i]);
                     return;
                 }
             }
             bool wrote = false;
             for (int i = 0; i < kReadyGoSites; i++)
             {
-                if (*reinterpret_cast<const u32*>(kSites[i]) != kSkipWords[i])
+                u32 site = kSites[i] + delta;
+                if (*reinterpret_cast<const u32*>(site) != kSkipWords[i])
                 {
-                    writeCode(kSites[i], kSkipWords[i]);
+                    writeCode(site, kSkipWords[i]);
                     wrote = true;
                 }
             }
@@ -91,9 +101,10 @@ namespace game {
         bool restored = false;
         for (int i = 0; i < kReadyGoSites; i++)
         {
-            if (*reinterpret_cast<const u32*>(kSites[i]) == kSkipWords[i])
+            u32 site = kSites[i] + delta;
+            if (*reinterpret_cast<const u32*>(site) == kSkipWords[i])
             {
-                writeCode(kSites[i], kOrigWords[i]);
+                writeCode(site, kOrigWords[i]);
                 restored = true;
             }
         }
@@ -112,9 +123,10 @@ namespace game {
 
     bool readyGoSkipPatched()
     {
+        u32 delta = meleeDelta();
         for (int i = 0; i < kReadyGoSites; i++)
         {
-            if (*reinterpret_cast<const u32*>(kSites[i]) != kSkipWords[i])
+            if (*reinterpret_cast<const u32*>(kSites[i] + delta) != kSkipWords[i])
             {
                 return false;
             }
