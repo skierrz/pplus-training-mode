@@ -7,6 +7,7 @@
 // and the per-scene loading are the mod's own.
 #include "stub/loader.h"
 
+#include <OS/OSCache.h>
 #include <OS/OSLink.h>
 #include <OS/OSTime.h>
 #include <revolution/FA.h>
@@ -294,6 +295,10 @@ namespace loader {
             notLoaded(kind, "allocation failed");
             return NULL;
         }
+        // Flush dirty cache lines from prior heap owners before SDIO DMA reads
+        // into `dest`, and flush/invalidate again once DMA completes so no
+        // speculatively prefetched stale lines survive before checksum/linking.
+        DCFlushRange(dest, allocBytes);
         int status = -1;
         gfFileIOHandle handle;
         if (handle.readRequestNoSync(path, dest, static_cast<int>(readLen), static_cast<int>(off)))
@@ -307,6 +312,7 @@ namespace loader {
         handle.release();
         if (status == 0)
         {
+            DCFlushRange(dest, allocBytes);
             return dest;
         }
         // A short read makes readSDFile free the destination (0x8001CDD4);
@@ -365,6 +371,7 @@ namespace loader {
         u32 fixAligned = align32(image->fixSize);
         u32 tailStart = image->fixSize & ~31u;
         u32 tailSize = image->fixSize < image->size ? (image->size - tailStart) : 0u;
+        u32 tailAlloc = align32(tailSize);
         Heaps::HeapType tempHeap = kTempHeap;
         u32 tempBeforeAlloc = 0;
         if (tailSize != 0u)
@@ -372,9 +379,9 @@ namespace loader {
             game::HeapUsage tempUsage;
             bool haveTemp = game::heapUsage(tempHeap, tempUsage);
             tempBeforeAlloc = tempUsage.allocated;
-            if (!haveTemp || tempUsage.largest < tailSize)
+            if (!haveTemp || tempUsage.largest < tailAlloc)
             {
-                u32 needTemp = tailSize + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
+                u32 needTemp = tailAlloc + (heap == Heaps::PokemonResource ? bytes + 0x1000u : 0u);
                 game::HeapUsage fb;
                 if (game::heapUsage(Heaps::PokemonResource, fb) && fb.largest >= needTemp)
                 {
@@ -390,7 +397,7 @@ namespace loader {
                 else
                 {
                     TM_LOG("module " TM_KIND ": not loaded: temp needs %x, largest free %x\n", TM_KIND_ARG(kind),
-                           tailSize, tempUsage.largest);
+                           tailAlloc, tempUsage.largest);
                     return false;
                 }
             }
@@ -415,7 +422,7 @@ namespace loader {
             {
                 tempBeforeAlloc = before.allocated + 1u;
             }
-            temp = allocAndRead(path, image->offset + tailStart, tailSize, tempHeap, tailSize, tempBeforeAlloc, kind);
+            temp = allocAndRead(path, image->offset + tailStart, tailSize, tempHeap, tailAlloc, tempBeforeAlloc, kind);
             if (temp == NULL)
             {
                 free(block);

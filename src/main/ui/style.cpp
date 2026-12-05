@@ -25,6 +25,9 @@ namespace style {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
     float menuScale()
     {
         return gfx::widescreen() ? 0.90f : 1.0f;
@@ -523,6 +526,9 @@ namespace style {
             paneAlpha = 1.0f;
         }
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif

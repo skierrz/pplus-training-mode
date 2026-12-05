@@ -104,7 +104,7 @@ namespace storage {
     // on an in-flight SDIO request after a kBusy timeout.
     class Job {
     public:
-        Job() : m_kind(kIdle), m_preset(kOk)
+        Job() : m_kind(kIdle), m_preset(kOk), m_readDest(NULL), m_readBytes(0)
         {
             m_handle.align = NULL;
         }
@@ -144,6 +144,8 @@ namespace storage {
         } m_handle;
         int m_kind;
         int m_preset; // a read refused before it was sent: its Result
+        void* m_readDest;
+        u32 m_readBytes;
     };
     TM_STATIC_ASSERT(sizeof(gfFileIOHandle) == sizeof(void*), tm_file_io_handle_size);
 

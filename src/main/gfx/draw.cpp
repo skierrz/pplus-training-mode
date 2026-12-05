@@ -200,9 +200,6 @@ namespace gfx {
         vertex(x + width, y + height, bot);
         vertex(x, y + height, bot);
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 
     void fillTri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba color)
     {
@@ -282,5 +279,8 @@ namespace gfx {
     {
         GXSetScissor(saved.x, saved.y, saved.w, saved.h);
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 }
 }
