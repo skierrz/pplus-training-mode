@@ -572,8 +572,9 @@ namespace extra {
                 float maxW = troughW;
                 float tw = gfx::textWidth(cardBuf, cardSc);
                 float sx = (tw > maxW && tw > 0.0f) ? (cardSc * maxW / tw) : cardSc;
-                float cardY = ui::style::textYForCap(troughY + troughH + 2.0f, cardSc);
-                drawOutlinedText(troughX, cardY, cardBuf, 0xE8F4FCFFu, sx, cardSc);
+                float cardY = ui::style::textYForCap(troughY + troughH + 2.5f, cardSc);
+                gfx::text(troughX + xs, cardY + 1.0f, cardBuf, 0x05080DE8u, sx, cardSc);
+                gfx::text(troughX, cardY, cardBuf, 0xE6F2FAFFu, sx, cardSc);
             }
         }
 
