@@ -83,7 +83,7 @@ namespace ui {
         gfx::Rgba top, bot, sheen, edge;
     };
 
-    static inline const MenuPalette& activePalette()
+    static const MenuPalette& activePalette()
     {
         const main::Settings& s = main::settings();
         return menuPalette(s.size ? s.osd.menuAccent : static_cast<u8>(main::kMenuAccentTeal));
@@ -95,7 +95,7 @@ namespace ui {
         gfx::fillGradV(320.0f + (x43 - 320.0f) * ms, y, w43 * ms, h, top, bot);
     }
 
-    static inline void fillBox(float x43, float y, float w43, float h, gfx::Rgba color)
+    static void fillBox(float x43, float y, float w43, float h, gfx::Rgba color)
     {
         gradBox(x43, y, w43, h, color, color);
     }
@@ -188,16 +188,17 @@ namespace ui {
     struct FooterList {
         FooterBadgeItem it[7];
         int n;
+        gfx::Rgba col;
     };
 
-    static void pushFooter(FooterList& fl, u8 style, const char* badge, const char* label, gfx::Rgba labelCol)
+    static void pushFooter(FooterList& fl, u8 style, const char* badge, const char* label)
     {
         FooterBadgeItem& it = fl.it[fl.n++];
         it.glyph = badge;
         it.label = label;
         it.theme = static_cast<u8>(style & 3u);
         it.flags = static_cast<u8>(kBadgeTightGap | ((style & 0x80u) ? kBadgeRound : 0));
-        it.labelCol = labelCol;
+        it.labelCol = fl.col;
     }
 
     static const char* pageTitle(const MenuDef& def, int id)
@@ -267,7 +268,7 @@ namespace ui {
         }
     }
 
-    static inline void drawSubmenuChevron(float right43, float rowY, gfx::Rgba color)
+    static void drawSubmenuChevron(float right43, float rowY, gfx::Rgba color)
     {
         float midY = rowY + kLabRowH * 0.5f;
         float r = cx(right43);
@@ -363,8 +364,7 @@ namespace ui {
         {
             desc = "Use D-Pad or Stick to select and adjust lab options.";
         }
-        bool warnDesc = desc[0] == 'W' && desc[1] == 'a' && desc[2] == 'r' && desc[3] == 'n'
-                        && desc[4] == 'i' && desc[5] == 'n' && desc[6] == 'g' && desc[7] == ':';
+        bool warnDesc = strncmp(desc, "Warning:", 8) == 0;
         fitText(kLabInnerLeft + kFibPad, y, desc, warnDesc ? kLabFocusGold : pal.descText, scale, 536.0f, false);
     }
 
@@ -385,19 +385,19 @@ namespace ui {
 
         FooterList fl;
         fl.n = 0;
-        gfx::Rgba lc = pal.mutedText;
+        fl.col = pal.mutedText;
         if (diPicking)
         {
-            pushFooter(fl, 0x80u, cs.txtA, "Lock Angle", lc);
-            pushFooter(fl, 0x81u, cs.txtB, "Cancel", lc);
+            pushFooter(fl, 0x80u, cs.txtA, "Lock Angle");
+            pushFooter(fl, 0x81u, cs.txtB, "Cancel");
         }
         else if (state.resetConfirmPage != 0)
         {
             bool byOpt = (state.resetConfirmPage & 0x80u) != 0;
             const char* txt = (byOpt || cs.txtResetPage == NULL) ? cs.txtResetOpt : cs.txtResetPage;
             pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 0x20) ? 0x80u : 0u)), txt != NULL ? txt : "Y",
-                       "Confirm Reset", lc);
-            pushFooter(fl, 0x81u, cs.txtB, "Cancel", lc);
+                       "Confirm Reset");
+            pushFooter(fl, 0x81u, cs.txtB, "Cancel");
         }
         else
         {
@@ -436,32 +436,32 @@ namespace ui {
             bool bIsClose = state.depth == 0 && (railMode ? state.railFocus : !state.openStart);
             if (showA)
             {
-                pushFooter(fl, 0x80u, cs.txtA, aLabel, lc);
+                pushFooter(fl, 0x80u, cs.txtA, aLabel);
             }
             if (bLabel != NULL)
             {
-                pushFooter(fl, 0x81u, cs.txtB, bLabel, lc);
+                pushFooter(fl, 0x81u, cs.txtB, bLabel);
             }
             if (state.openStart && !bIsClose)
             {
-                pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 1) ? 0x80u : 0u)), cs.txtStart, "Close", lc);
+                pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 1) ? 0x80u : 0u)), cs.txtStart, "Close");
             }
             u8 zStyle = static_cast<u8>(((cs.roundBits & 0x10) ? 3u : 2u) | ((cs.roundBits & 2) ? 0x80u : 0u));
             if (!state.openStart)
             {
-                pushFooter(fl, zStyle, cs.txtZ, "Close", lc);
+                pushFooter(fl, zStyle, cs.txtZ, "Close");
             }
             else if (g_menuCore.scope != NULL && g_menuCore.scope->zActionLabel != NULL && g_menuCore.scope->onZAction != NULL)
             {
-                pushFooter(fl, zStyle, cs.txtZ, g_menuCore.scope->zActionLabel, lc);
+                pushFooter(fl, zStyle, cs.txtZ, g_menuCore.scope->zActionLabel);
             }
             else if (g_menuCore.scope == NULL || !g_menuCore.scope->hideBrawlTraining)
             {
-                pushFooter(fl, zStyle, cs.txtZ, "Brawl Training", lc);
+                pushFooter(fl, zStyle, cs.txtZ, "Brawl Training");
             }
             if (def.categoryCount > 1 && isTabsStyle(def))
             {
-                pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Tab", lc);
+                pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Tab");
             }
             u8 resetStyle = static_cast<u8>(2u | ((cs.roundBits & 0x20) ? 0x80u : 0u));
             if (railMode && state.railFocus)
@@ -470,7 +470,7 @@ namespace ui {
                 if (state.railCursor < def.categoryCount && railResetTxt != NULL
                     && pageHasResettableOptions(def, def.categoryPages[state.railCursor]))
                 {
-                    pushFooter(fl, resetStyle, railResetTxt, "Reset Page", lc);
+                    pushFooter(fl, resetStyle, railResetTxt, "Reset Page");
                 }
             }
             else
@@ -478,11 +478,11 @@ namespace ui {
                 if (cs.txtResetOpt != NULL && p.count > 0 && cur < p.count && resettableOption(p.options[cur])
                     && optionCanReset(def, p.options[cur]))
                 {
-                    pushFooter(fl, resetStyle, cs.txtResetOpt, "Reset", lc);
+                    pushFooter(fl, resetStyle, cs.txtResetOpt, "Reset");
                 }
                 if (cs.txtResetPage != NULL && pageHasResettableOptions(def, pageId))
                 {
-                    pushFooter(fl, resetStyle, cs.txtResetPage, "Reset Page", lc);
+                    pushFooter(fl, resetStyle, cs.txtResetPage, "Reset Page");
                 }
             }
         }

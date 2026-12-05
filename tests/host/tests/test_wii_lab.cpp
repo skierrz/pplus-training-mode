@@ -269,11 +269,7 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits); // hidden while open
 
-    // Fresh open lands on the left category rail; press A to enter Lab, move down 8 to Controls, and press A (depth 1).
-    setPad(pads[4], 0);
-    stepBoth(pads);
-    setPad(pads[4], game::kPadA);
-    stepBoth(pads);
+    // Fresh open lands directly inside Lab options pane (Master-Detail); move down 8 to Controls and press A (depth 1).
     for (int i = 0; i < 8; i++)
     {
         setPad(pads[4], 0);
@@ -331,14 +327,17 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     stepBoth(pads);
     CHECK(lab_uut::menuOpen());
 
-    // Close with Sideways 1 (kPadB | kPadWii1).
-    setPad(pads[4], 0);
-    stepBoth(pads);
-    setPad(pads[4], game::kPadB | game::kPadWii1);
-    stepBoth(pads);
+    // Close with Sideways 1 (kPadB | kPadWii1): reopen restored Lab pane focus, so 1st B focuses rail, 2nd B closes.
+    for (int i = 0; i < 2; i++)
+    {
+        setPad(pads[4], 0);
+        stepBoth(pads);
+        setPad(pads[4], game::kPadB | game::kPadWii1);
+        stepBoth(pads);
+    }
     CHECK(!lab_uut::menuOpen());
 
-    // Hot-swap to Nunchuk: hint is "Z: Lab Menu", Z opens, B closes.
+    // Hot-swap to Nunchuk: hint is "Z: Lab Menu", Z opens in Lab pane, B->rail then B closes.
     pads[4].m_controllerType = gfPadType::NUNCHUK;
     setPad(pads[4], 0);
     stepBoth(pads);
@@ -349,10 +348,13 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     setPad(pads[4], game::kPadZ);
     stepBoth(pads);
     CHECK(lab_uut::menuOpen());
-    setPad(pads[4], 0);
-    stepBoth(pads);
-    setPad(pads[4], game::kPadB);
-    stepBoth(pads);
+    for (int i = 0; i < 2; i++)
+    {
+        setPad(pads[4], 0);
+        stepBoth(pads);
+        setPad(pads[4], game::kPadB);
+        stepBoth(pads);
+    }
     CHECK(!lab_uut::menuOpen());
 
     // Classic L/R category switching & R tap-vs-hold fast-repeat protection.
@@ -574,14 +576,17 @@ TEST(wii_lab, z_in_pause_owner_disconnect_recovers_via_other_connected_port)
     CHECK(lab_uut::menuOpen());
 
     // Fresh non-close press hands ownership to port 1 without closing yet;
-    // since fresh open starts on Draft C left rail, single B closes Z-in-Pause menu.
+    // Master-Detail starts inside Lab pane, so 1st B backs out to rail and 2nd B closes Z-in-Pause menu.
     setPad(pads[0], game::kPadDDown);
     stepBoth(pads);
     CHECK(lab_uut::menuOpen());
-    setPad(pads[0], 0);
-    stepBoth(pads);
-    setPad(pads[0], game::kPadB);
-    stepBoth(pads);
+    for (int i = 0; i < 2; i++)
+    {
+        setPad(pads[0], 0);
+        stepBoth(pads);
+        setPad(pads[0], game::kPadB);
+        stepBoth(pads);
+    }
     CHECK(!lab_uut::menuOpen());
     teardownLab();
 }

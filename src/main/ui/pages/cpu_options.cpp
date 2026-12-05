@@ -105,6 +105,9 @@ namespace pages {
 #undef TM_FFL_LABELS_P
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static int activeCpuKind()
     {
         game::FighterRef ref;
@@ -119,6 +122,9 @@ namespace pages {
         return static_cast<u8>((cpu::fitsKind(&kDjcProbe, kind) ? 1 : 0)
                                | (cpu::fitsKind(&kFloatProbe, kind) ? 2 : 0));
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
 #pragma dont_inline on
     bool counterLabels()
@@ -190,6 +196,9 @@ namespace pages {
     TM_STATIC_ASSERT(kCounterModeScratchOffset < kScratchBytes, tm_counter_mode_scratch_fits);
     static u8 s_lastDerivedCtrMode = 0xFFu;
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static u8 deriveCounterMode()
     {
         const cpu::CpuOptions& c = main::settings().cpu.options;
@@ -233,6 +242,9 @@ namespace pages {
         }
         return slot;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void restoreDefaultSingleCounters(cpu::CpuOptions& c)
     {
@@ -350,11 +362,17 @@ namespace pages {
         return cpuLabControl() && main::settings().cpu.options.infiniteShields != cpu::kShieldsOff;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static bool isShfflAction(int list, int idx)
     {
         const cpu::Action* a = cpu::action(list, idx);
         return a != NULL && (a->flags & (cpu::kForShffl | cpu::kForFfl)) != 0;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool poolHasShffl(int list, const u8 bits[8])
     {

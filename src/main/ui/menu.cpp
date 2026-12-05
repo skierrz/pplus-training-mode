@@ -50,6 +50,32 @@ namespace ui {
 
     static bool isLabMenu(const MenuDef& def);
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    bool menu_detail::allowShowInactive(const MenuDef& def, int pageId)
+    {
+        return g_showInactiveRows && (def.categoryCount == 0 || pageId == pages::P_STAGE_CAST);
+    }
+
+    bool menu_detail::isTabsStyle(const MenuDef& def)
+    {
+        return def.categoryCount > 0 && main::settings().controls.menuStyle == main::kMenuStyleTabs;
+    }
+
+    bool menu_detail::isRailStyle(const MenuDef& def)
+    {
+        return def.categoryCount > 0 && main::settings().controls.menuStyle != main::kMenuStyleTabs;
+    }
+
+    int menu_detail::visibleRowLimit(const MenuDef& def, const MenuState& state)
+    {
+        return (isTabsStyle(def) && state.depth > 0) ? style::kLabSubVisibleRows : style::kLabVisibleRows;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     SoloChoiceKind menu_detail::soloChoiceKind(const MenuDef& def, const Option& o)
     {
         if (g_menuCore.scope == NULL || !g_menuCore.scope->soloP1Values || !isLabMenu(def) || o.kind != kKindChoice
@@ -124,6 +150,9 @@ namespace ui {
         return state.cursor[id] < p.count ? &p.options[state.cursor[id]] : NULL;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     int optionValue(const MenuDef& def, const Option& o)
     {
         if (o.flags & kFlagUnavailable)
@@ -172,6 +201,9 @@ namespace ui {
             *p = static_cast<u8>(value);
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     bool hasValue(const Option& o)
     {
@@ -357,6 +389,9 @@ namespace ui {
 
     // Rows omitted while unused, Rail-only-duplicate utilities, dynamically
     // compacted while disabled, or filtered out by the active MenuScope.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     bool menu_detail::hidden(const Option& o)
     {
         if ((o.flags & kFlagHidden) && o.name == NULL)
@@ -393,7 +428,13 @@ namespace ui {
     {
         return selectable(o) && (o.enabled == NULL || o.enabled()) && !(o.flags & kFlagUnavailable);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static int nextRow(const Page& p, int from, int dir)
     {
         for (int i = from + dir; i >= 0 && i < p.count; i += dir)
@@ -420,6 +461,9 @@ namespace ui {
         int fwd = nextRow(p, from >= 0 ? from : -1, 1);
         return fwd >= 0 ? fwd : (from >= 0 && from < p.count ? from : 0);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static int visibleCount(const Page& p)
     {
@@ -449,7 +493,10 @@ namespace ui {
 
 
 
-    static void enterPage(MenuState& state, const MenuDef& def, int id)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void enterPage(MenuState& state, const MenuDef& def, int id, bool keepCursor = false)
     {
         if (id == pages::P_OLIMAR)
         {
@@ -463,11 +510,24 @@ namespace ui {
         g_menuCore.pageId = static_cast<u8>(id);
         g_menuCore.allowShowInactive = allowShowInactive(def, id);
         const Page& p = pageAt(def, id);
-        int first = nextRow(p, -1, 1);
-        state.cursor[id] = static_cast<u8>(first < 0 ? 0 : first);
-        state.scroll[id] = 0;
-        fixScroll(p, state.cursor[id], state.scroll[id], kLabVisibleRows);
+        if (keepCursor)
+        {
+            if (p.count > 0 && (state.cursor[id] >= p.count || !selectable(p.options[state.cursor[id]])))
+            {
+                state.cursor[id] = static_cast<u8>(nearestSelectable(p, state.cursor[id]));
+            }
+        }
+        else
+        {
+            int first = nextRow(p, -1, 1);
+            state.cursor[id] = static_cast<u8>(first < 0 ? 0 : first);
+            state.scroll[id] = 0;
+        }
+        fixScroll(p, state.cursor[id], state.scroll[id], visibleRowLimit(def, state));
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
 
     // Post-wrap Sidebar hold-repeat detent: wraps immediately on the first hit,
@@ -515,13 +575,18 @@ namespace ui {
         g_showInactiveRows = false;
         g_menuCore.scratchBuf.bytes[kShowInactiveScratchOffset] = 0;
         state.openStart = true;
-        state.railFocus = isRailStyle(def);
+        // Master-Detail: first open lands directly inside Category 0's options pane.
+        state.railFocus = false;
+        state.committedCategory = 0;
         state.stack[0] = def.categoryCount > 0 ? def.categoryPages[0] : 0;
         enterPage(state, def, state.stack[0]);
     }
 
     // Keep the highlighted row at least kScrollMargin visible rows inside the
     // visible window, clamped at the top and bottom of the visible list.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     void menu_detail::fixScroll(const Page& p, u8 cur, u8& scroll, int visRows)
     {
         int total = visibleCount(p);
@@ -549,11 +614,25 @@ namespace ui {
 
     static void switchCategory(const MenuDef& def, MenuState& state, u8 cat, bool keepRailFocus)
     {
-        for (int d = 0; d <= state.depth; d++)
+        bool sameCommitted = (cat == state.committedCategory);
+        if (!keepRailFocus)
         {
-            u8 left = state.stack[d];
-            state.cursor[left] = 0;
-            state.scroll[left] = 0;
+            if (!sameCommitted)
+            {
+                if (state.committedCategory < def.categoryCount)
+                {
+                    u8 prevRoot = def.categoryPages[state.committedCategory];
+                    state.cursor[prevRoot] = 0;
+                    state.scroll[prevRoot] = 0;
+                }
+                for (int d = 0; d <= state.depth; d++)
+                {
+                    u8 left = state.stack[d];
+                    state.cursor[left] = 0;
+                    state.scroll[left] = 0;
+                }
+            }
+            state.committedCategory = cat;
         }
         state.category = cat;
         state.depth = 0;
@@ -562,8 +641,40 @@ namespace ui {
         state.railCursor = cat;
         state.railFocus = keepRailFocus;
         state.resetConfirmPage = 0;
-        enterPage(state, def, pageId);
+        enterPage(state, def, pageId, sameCommitted);
     }
+
+    void menuEnsurePaneFocus(const MenuDef& def, MenuState& state)
+    {
+        if (state.railFocus || state.depth >= kMaxDepth || state.stack[state.depth] >= def.pageCount)
+        {
+            if (def.categoryCount > 0)
+            {
+                u8 cat = state.committedCategory < def.categoryCount ? state.committedCategory : 0;
+                switchCategory(def, state, cat, false);
+                return;
+            }
+            state.railFocus = false;
+            state.depth = 0;
+            state.stack[0] = 0;
+        }
+        enterPage(state, def, state.stack[state.depth], true);
+    }
+    static void syncCurrentScroll(const MenuDef& def, MenuState& state)
+    {
+        u8 shown = state.stack[state.depth];
+        g_menuCore.rail = isRailStyle(def);
+        g_menuCore.pageId = shown;
+        g_menuCore.allowShowInactive = allowShowInactive(def, shown);
+        if (!g_menuCore.rail)
+        {
+            state.railFocus = false;
+        }
+        fixScroll(pageAt(def, shown), state.cursor[shown], state.scroll[shown], visibleRowLimit(def, state));
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool isLabMenu(const MenuDef& def)
     {
@@ -1378,7 +1489,7 @@ namespace ui {
                 {
                     state.resetConfirmPage = 0;
                 }
-                if (in.a)
+                if (in.a || (in.right > 0 && state.railCursor < def.categoryCount))
                 {
                     state.resetConfirmPage = 0;
                     clearRailWrapDetent();
@@ -1389,7 +1500,7 @@ namespace ui {
                         g_menuCore.anim.hasScroll = 0;
                         sound = game::kSoundConfirm;
                     }
-                    else
+                    else if (in.a)
                     {
                         int u = state.railCursor - def.categoryCount;
                         if (u >= 0 && u < uCount)
@@ -1422,24 +1533,30 @@ namespace ui {
                     }
                 }
             }
+            if (in.b)
+            {
+                clearRailWrapDetent();
+                u8 commitCat = state.committedCategory < def.categoryCount ? state.committedCategory : 0;
+                if (def.categoryCount > 0 && state.railCursor != commitCat)
+                {
+                    switchCategory(def, state, commitCat, true);
+                    g_menuCore.anim.valid = 0;
+                    g_menuCore.anim.hasScroll = 0;
+                    menuSound(game::kSoundMove);
+                    return true;
+                }
+                if (sound >= 0)
+                {
+                    menuSound(sound);
+                }
+                menuEnsurePaneFocus(def, state);
+                return false;
+            }
             if (sound >= 0)
             {
                 menuSound(sound);
             }
-            if (in.b)
-            {
-                clearRailWrapDetent();
-                return false;
-            }
-            u8 shown = state.stack[state.depth];
-            g_menuCore.rail = isRailStyle(def);
-            g_menuCore.pageId = shown;
-            g_menuCore.allowShowInactive = allowShowInactive(def, shown);
-            if (!g_menuCore.rail)
-            {
-                state.railFocus = false;
-            }
-            fixScroll(pageAt(def, shown), state.cursor[shown], state.scroll[shown], visibleRowLimit(def, state));
+            syncCurrentScroll(def, state);
             return true;
         }
         clearRailWrapDetent();
@@ -1586,24 +1703,12 @@ namespace ui {
                 startPaneSlide(5, -1);
                 g_menuCore.anim.valid = 0;
                 g_menuCore.anim.hasScroll = 0;
-                u8 parentId = state.stack[state.depth];
-                g_menuCore.pageId = parentId;
-                g_menuCore.allowShowInactive = allowShowInactive(def, parentId);
-                const Page& parent = pageAt(def, parentId);
-                if (parent.count > 0
-                    && (state.cursor[parentId] >= parent.count || !selectable(parent.options[state.cursor[parentId]])))
-                {
-                    state.cursor[parentId] = static_cast<u8>(nearestSelectable(parent, state.cursor[parentId]));
-                }
+                enterPage(state, def, state.stack[state.depth], true);
                 sound = game::kSoundMove;
             }
             else if (g_menuCore.rail)
             {
-                u8 left = state.stack[0];
-                g_menuCore.pageId = left;
-                int firstSel = nextRow(pageAt(def, left), -1, 1);
-                state.cursor[left] = static_cast<u8>(firstSel < 0 ? 0 : firstSel);
-                state.scroll[left] = 0;
+                state.committedCategory = state.category;
                 state.railFocus = true;
                 state.railCursor = state.category;
                 g_menuCore.anim.valid = 0;
@@ -1622,11 +1727,7 @@ namespace ui {
         {
             return false;
         }
-        u8 shown = state.stack[state.depth];
-        g_menuCore.rail = isRailStyle(def);
-        g_menuCore.pageId = shown;
-        g_menuCore.allowShowInactive = allowShowInactive(def, shown);
-        fixScroll(pageAt(def, shown), state.cursor[shown], state.scroll[shown], visibleRowLimit(def, state));
+        syncCurrentScroll(def, state);
         return true;
     }
 
@@ -1655,6 +1756,7 @@ namespace ui {
                 }
             }
             next.category = cat;
+            next.committedCategory = cat;
             next.railCursor = cat;
             next.stack[0] = def.categoryPages[cat];
             enterPage(next, def, next.stack[0]);
@@ -1662,6 +1764,7 @@ namespace ui {
         else
         {
             next.category = 0;
+            next.committedCategory = 0;
             next.railCursor = 0;
             next.stack[0] = 0;
         }
