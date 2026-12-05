@@ -250,13 +250,18 @@ def run_lab_isolation():
         emu.advance(6)
         baseline = emu.read(cfg, SETTINGS_SIZE)
 
-        # Exit General Lab -> cycle through 4 diverse Curated Modes -> return to General Lab.
+        # Exit General Lab -> cycle through 8 diverse Curated Modes across all
+        # curated families (Scenarios, Skill Drills, Break the Targets!) -> return to General Lab.
         # Row indices match kAllModesIndices in src/menu/drill_list.cpp.
         curated_rows = [
-            ("Ledgedash",          7,  True,  "fox",    "fox", "final_destination"),
-            ("Combo Lab",          1,  False, "mario",  "fox", "battlefield"),
-            ("Shield Drop",        10, False, "marth",  "fox", "battlefield"),
-            ("Break the Targets!", 9,  True,  "mewtwo", "fox", "final_destination"),
+            ("Combo Lab",          1,  False, "mario",  "fox",    "battlefield"),
+            ("Techchase",          2,  False, "sheik",  "fox",    "battlefield"),
+            ("L-Cancel",           5,  False, "fox",    "bowser", "battlefield"),
+            ("Wavedash",           6,  True,  "luigi",  "fox",    "pokemon_stadium_2"),
+            ("Ledgedash",          7,  True,  "fox",    "fox",    "final_destination"),
+            ("Break the Targets!", 9,  True,  "mewtwo", "fox",    "final_destination"),
+            ("Shield Drop",        10, False, "marth",  "fox",    "battlefield"),
+            ("CC / ASDI-Down",     15, False, "falco",  "fox",    "final_destination"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)
@@ -279,12 +284,19 @@ def run_lab_isolation():
                              and nav.drill_list_state(emu) == "closed", 360, every=2)
             nav.start_training_match(emu, p1, cpu, stage=stage, seed_rng=True)
             emu.advance(35)
-            # Play live inputs inside curated mode (including opening & closing Lab Menu).
-            emu.press(0, ["START"], frames=3, after=12)
-            emu.press(0, ["START"], frames=3, after=12)
+            # Open curated pause menu (Master-Detail starts in Category 0 pane),
+            # mutate top mode-local row with Right, then trigger Start->Z quick reset.
+            mpos = len(emu.log_text())
+            emu.press(0, ["START"], frames=3, after=14)
+            if "lab: menu opened" not in emu.log_text()[mpos:]:
+                raise NoninterferenceError(f"{title}: START did not open curated pause menu")
+            emu.press(0, [], stick=(228, 128), frames=3, after=10)
+            emu.press(0, ["Z"], frames=3, after=20)
+            if "lab: menu closed" not in emu.log_text()[mpos:]:
+                raise NoninterferenceError(f"{title}: Z quick-reset did not close curated pause menu")
             emu.press(0, ["X"], frames=2, after=6)
             emu.press(0, ["A"], frames=4, after=20)
-            print(f"  exercised curated mode: {title}", flush=True)
+            print(f"  exercised curated mode + Start->Z reset: {title}", flush=True)
 
         # Exit final curated mode -> select Row 0 (Training Lab) -> re-enter General Lab.
         nav.finish_training(emu)
@@ -322,7 +334,7 @@ def run_lab_isolation():
         bad = L.problems(emu.log_text())
         if bad:
             raise NoninterferenceError(f"lab-isolation log problems: {bad[:3]}")
-        print(f"  [PASS] lab-isolation: all {len(LAYER2_LAB_RANGES)} Layer-2 Lab setting areas preserved byte-for-byte across 4 curated modes")
+        print(f"  [PASS] lab-isolation: all {len(LAYER2_LAB_RANGES)} Layer-2 Lab setting areas preserved byte-for-byte across {len(curated_rows)} curated modes + Start->Z resets")
         return log_path
 
 
