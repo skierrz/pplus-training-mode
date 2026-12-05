@@ -235,7 +235,7 @@ namespace pages {
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(autoReset),
                0, 1, 1, "Auto-Reset", NULL, main::extraScenarioChanged, scenarioActive),
         TM_SCEN_CHOICE("Side", side, kSides, 4, 0, scenarioSideActive),
-        TM_SCEN_CHOICE("Variance", variance, kVariances, 4, 0, scenarioActive),
+        TM_SCEN_CHOICE("Spacing & % Jitter", variance, kVariances, 4, 0, scenarioActive),
         // Combo Lab inline quick-knobs
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.postHitstunEscape),
                         main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes, NULL,
