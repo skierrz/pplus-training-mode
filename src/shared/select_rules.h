@@ -73,6 +73,22 @@ namespace drills {
         return kIconEnd;
     }
 
+    // Soft default CPU CSS icon for a 2P skill drill (e.g., Powershield -> Falco
+    // for immediate laser powershield practice without locking either side).
+    static inline u8 drillDefaultCpuIcon(int drill)
+    {
+        return drill == kDrillPowershield ? static_cast<u8>(kIconFalco) : static_cast<u8>(kIconEnd);
+    }
+
+    static inline u8 defaultSoftCpuIcon(int drill, u8 pendingScenario)
+    {
+        if (drill != kDrillNone)
+        {
+            return drillDefaultCpuIcon(drill);
+        }
+        return scenarioDefaultCpuIcon(pendingScenario);
+    }
+
     inline bool anyIcon(const u8* set)
     {
         return set[0] == kIconEnd;

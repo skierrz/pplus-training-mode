@@ -288,6 +288,12 @@ namespace extra {
         if (cur == kScenarioComboLab)
         {
             s.general.comboCounter = 1;
+            memset(&s.comboTrainer, 0, sizeof(s.comboTrainer));
+            s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+            s.comboTrainer.resetDelay = main::kComboDelay30;
+            s.comboTrainer.resetTarget = main::kComboResetBoth;
+            s.general.cameraMode = 0;
+            s.general.moveStaling = 0;
         }
         s.general.gameSpeed = 0;
         s.general.frameAdvance = 0;
@@ -749,8 +755,9 @@ namespace extra {
         else if (call == main::kScenarioPracticeChanged)
         {
             drillPracticeApplyMenu();
-            if (ui::pages::practiceMenuState()->activeDrill >= 1u
-                && ui::pages::practiceMenuState()->activeDrill <= 5u)
+            if ((ui::pages::practiceMenuState()->activeDrill >= 1u
+                 && ui::pages::practiceMenuState()->activeDrill <= 5u)
+                || ui::pages::practiceMenuState()->activeDrill == drills::kDrillFootstoolAgt)
             {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
@@ -816,7 +823,7 @@ namespace extra {
                 coreDrillEnginesRepReset();
                 hoverPsResetTransient();
                 drillPracticeReset();
-                if (cur >= 1u && cur <= 8u)
+                if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstoolAgt)
                 {
                     drillHudSetMode(0u);
                 }

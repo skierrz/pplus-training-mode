@@ -44,7 +44,8 @@ namespace extra {
         kCurModeShieldDrop = 14,
         kCurModeShieldPressure = 15,
         kCurModeGrabDefense = 16,
-        kCurModeCount = 17
+        kCurModeFootstoolAgt = 17,
+        kCurModeCount = 18
     };
 
     // 1-click visual inspection presets on curated Visuals tab.

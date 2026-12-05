@@ -221,6 +221,8 @@ BEST_SLOT_NAMES = {
     22: "Slide-Off",
     23: "Grab Defense / Throw DI",
     24: "P+ Multi-Hit SDI",
+    25: "Break the Targets! (30s)",
+    26: "Footstool & AGT",
 }
 
 TMS_ENCODING_NAMES = {

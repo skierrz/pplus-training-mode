@@ -28,6 +28,8 @@ namespace extra {
             kWorkStatus = 0x24,
             kLaCStickRelX = 34,       // LA-Float[34] (0x88): C-Stick relative X
             kLaCStickY = 35,          // LA-Float[35] (0x8C): C-Stick Y
+            kLaAgtChainCount = 81,    // LA-Basic[81]: P+ AGT chain counter
+            kLaTauntLockout = 82,     // LA-Basic[82]: P+ footstool taunt lockout timer
             kRaDacusFrame = 1,        // RA-Basic[1] (0x20000001): Attack_Dash cancel counter
             kParamLandingFrame = 3074 // IC-Basic[3074]: Customize_Param_Float_Landing_Frame
         };
@@ -39,6 +41,7 @@ namespace extra {
             RarState rar;
             DacusState dacus;
             BReverseState brev;
+            FootstoolAgtState fa;
             FloorhugState fh;
         };
 
@@ -48,6 +51,7 @@ namespace extra {
                 RarFrameInput rar;
                 DacusFrameInput dacus;
                 BReverseFrameInput brev;
+                FootstoolAgtFrameInput fa;
                 FloorhugFrameInput fh;
             } scratch;
 #if TM_TEST_TELEMETRY
@@ -93,7 +97,34 @@ namespace extra {
             rarReset(e.rar);
             dacusReset(e.dacus);
             breverseReset(e.brev);
+            footstoolAgtReset(e.fa);
             floorhugReset(e.fh);
+        }
+
+        u32 statusFlagWord(const soModuleEnumeration* m, u32 wordIdx)
+        {
+            if (m == NULL || !game::isRam(m->m_workManageModule))
+            {
+                return 0u;
+            }
+            const void* sw = reinterpret_cast<const void*>(game::wordAt(m->m_workManageModule, kWorkStatus));
+            if (!game::isRam(sw))
+            {
+                return 0u;
+            }
+            const u32* flags = reinterpret_cast<const u32*>(game::wordAt(sw, 0x1Cu));
+            u32 count = game::wordAt(sw, 0x20u);
+            return (game::isRam(flags) && wordIdx < count) ? flags[wordIdx] : 0u;
+        }
+
+        void copyFaEvents(const game::Tracked& t, FaEvent* dst, u8 evN)
+        {
+            for (int k = 0; k < evN; k++)
+            {
+                dst[k].status = t.events[k].status;
+                dst[k].prev = t.events[k].prev;
+                dst[k].flags = t.events[k].flags;
+            }
         }
 
 #if TM_TEST_TELEMETRY
@@ -157,6 +188,25 @@ namespace extra {
             memcpy(&d.brevAttempts, &e.brev.attempts, 16);
             memcpy(&d.brevOutcome, &e.brev.last.outcome, 4);
             memcpy(&d.brevVxBefore, &e.brev.last.vxBefore, 12);
+
+            // Engine 4: Footstool & Lock + AGT
+            d.footstoolCount = e.fa.footstoolCount;
+            d.footstoolLockCount = e.fa.lockCount;
+            d.agtCount = e.fa.agtCount;
+            d.agtGroundedCount = e.fa.groundedGlideTossCount;
+            d.footstoolOutcome = e.fa.lastFootstool.outcome;
+            d.footstoolShortHop = e.fa.lastFootstool.shortHop;
+            d.footstoolVictimTeched = e.fa.lastFootstool.victimTeched;
+            d.footstoolLockHit = e.fa.lastFootstool.footstoolLockHit;
+            d.footstoolTauntLockout = e.fa.lastFootstool.tauntLockoutFrames;
+            d.agtCurrentChain = static_cast<s16>(e.fa.currentAgtChain);
+            d.agtIsAerial = e.fa.lastAgt.isAerial;
+            d.agtThrowFrame = e.fa.lastAgt.throwFrame;
+            d.agtLastChainCount = static_cast<u8>(e.fa.lastAgt.agtChainCount);
+            d.agtChainResetCount = static_cast<u8>(e.fa.agtChainResetCount);
+            d.agtVxCarry = e.fa.lastAgt.vxCarry;
+            d.agtVyCarry = e.fa.lastAgt.vyCarry;
+            d.footstoolFailLockoutCount = e.fa.failLockoutCount;
 
             // Engine 5: Floorhug / ASDI-Down & Crouch-Cancel
             memcpy(&d.fhHitCount, &e.fh.hitCount, 12);
@@ -273,6 +323,13 @@ namespace extra {
                 {
                     continue;
                 }
+                if (e.fa.watchingVictim && e.fa.watchVictimSlot >= 0
+                    && e.fa.watchVictimSlot < game::kMaxTracked && slotChanged[e.fa.watchVictimSlot])
+                {
+                    e.fa.watchingVictim = 0;
+                    e.fa.watchVictimSlot = -1;
+                    e.fa.victimWasDown = 0;
+                }
                 if (e.fh.attackerSlot >= 0 && e.fh.attackerSlot < game::kMaxTracked
                     && slotChanged[e.fh.attackerSlot])
                 {
@@ -310,8 +367,12 @@ namespace extra {
             }
             const float cStickX = m != NULL ? instanceFloat(m, kLaCStickRelX) : 0.0f;
             const float cStickY = m != NULL ? instanceFloat(m, kLaCStickY) : 0.0f;
+            const s32 laBasic81 = m != NULL ? workInt(m, kWorkInstance, kLaAgtChainCount) : 0;
+            const s32 laBasic82 = m != NULL ? workInt(m, kWorkInstance, kLaTauntLockout) : 0;
             const s32 raBasic1 = (m != NULL && t.cur.status == game::kStatusAttackDash) ? statusInt(m, kRaDacusFrame) : 0;
+            const u32 raFlag0 = m != NULL ? statusFlagWord(m, 0) : 0u;
             const float landingFrame = readLandingFrame(t.fighter);
+            const u8 evN = t.eventCount < game::kMaxEvents ? t.eventCount : static_cast<u8>(game::kMaxEvents);
 
             // 1. RAR
             RarFrameInput& rarIn = net->scratch.rar;
@@ -456,7 +517,58 @@ namespace extra {
                 }
             }
 
-            // 4. Floorhug / ASDI-Down & Crouch-Cancel
+            // 4. Footstool & Lock + AGT
+            FootstoolAgtFrameInput& faIn = net->scratch.fa;
+            memset(&faIn, 0, sizeof(faIn));
+            faIn.frame = f;
+            faIn.selfSlot = static_cast<s8>(i);
+            faIn.status = t.cur.status;
+            faIn.hitstun = t.cur.hitstun;
+            faIn.airborne = t.cur.airborne;
+            faIn.outOfPlay = ss.outOfPlay;
+            faIn.attackActive = t.cur.attackActive;
+            faIn.hitDealt = ss.hitDealt;
+            faIn.hitDealtTarget = ss.hitDealtTarget;
+            faIn.x = body.x;
+            faIn.y = body.y;
+            faIn.vx = ss.vx;
+            faIn.vy = body.vy;
+            faIn.buttons = body.buttons;
+            faIn.triggerButtons = body.triggerButtons;
+            faIn.statusFlags0 = raFlag0;
+            faIn.laBasic81 = laBasic81;
+            faIn.laBasic82 = laBasic82;
+            faIn.eventCount = evN < kFaMaxEvents ? evN : static_cast<u8>(kFaMaxEvents);
+            copyFaEvents(t, faIn.events, faIn.eventCount);
+            for (int j = 0; j < game::kMaxTracked; j++)
+            {
+                const ExtraSlotSnap& os = snap->slots[j];
+                if (j == i || !os.valid || !os.hasBody || os.tracked->entryId == t.entryId)
+                {
+                    continue;
+                }
+                const game::Tracked& ot = *os.tracked;
+                if (faIn.opponentCount < kFaMaxOpponents)
+                {
+                    FaOpponentView& ov = faIn.opponents[faIn.opponentCount++];
+                    ov.slot = static_cast<s8>(j);
+                    ov.status = ot.cur.status;
+                    ov.prevStatus = ot.prev.status;
+                    ov.airborne = ot.cur.airborne;
+                    ov.outOfPlay = os.outOfPlay;
+                    ov.hitReceived = ot.cur.hitReceived;
+                    ov.shieldReceived = ot.cur.shieldReceived;
+                    ov.lastReceivedOther = (ot.lastReceived.frame == f) ? ot.lastReceived.other : -1;
+                    ov.x = os.body.x;
+                    ov.y = os.body.y;
+                    u8 oevN = ot.eventCount < kFaMaxEvents ? ot.eventCount : static_cast<u8>(kFaMaxEvents);
+                    ov.eventCount = oevN;
+                    copyFaEvents(ot, ov.events, oevN);
+                }
+            }
+            footstoolAgtStep(e.fa, faIn);
+
+            // 5. Floorhug / ASDI-Down & Crouch-Cancel
             FloorhugFrameInput& fhIn = net->scratch.fh;
             memset(&fhIn, 0, sizeof(fhIn));
             fhIn.frame = f;
@@ -508,6 +620,12 @@ namespace extra {
                 mirrorToDebugSlot(*net, t.playerNo, e);
             }
         }
+    }
+
+    const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot)
+    {
+        const SlotEngine* e = activeEngine(trackedSlot);
+        return e != NULL ? &e->fa : NULL;
     }
 
     const FloorhugState* pplusTechFloorhug(int trackedSlot)

@@ -98,7 +98,8 @@ namespace list {
         kIdxMultiHitSdi,
         kIdxFloatHover,
         kIdxFloorhug,
-        kIdxComboBreakRush
+        kIdxComboBreakRush,
+        kIdxFootstoolAgt
     };
 
     static const LauncherRow kAllRows[] = {
@@ -186,7 +187,12 @@ namespace list {
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
-                "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart")
+                "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart"),
+        TM_LROW(FootstoolAgt, "Footstool & AGT", kRowSkillDrill, drills::kDrillFootstoolAgt,
+                "Drill footstools, lock follow-ups,",
+                "and Aerial Glide Toss (AGT) item",
+                "chains with frame-exact timing.",
+                "Any Fighter", "Free Practice", "L + D-Up: Mode - D-Left: Reset")
     };
 #undef TM_LROW
 
@@ -197,14 +203,14 @@ namespace list {
         kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
         kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
         kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi,
-        kIdxFloorhug,    kIdxFloatHover
+        kIdxFloorhug,    kIdxFloatHover,     kIdxFootstoolAgt
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
         kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi,  kIdxFloorhug
     };
     static const u8 kTechPracticeIndices[] = {
-        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield
+        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFootstoolAgt
     };
     static const u8 kMinigamesTechIndices[] = {
         kIdxComboBreakRush,

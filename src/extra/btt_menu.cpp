@@ -6,6 +6,7 @@
 
 #include "extra/curated_isolation_core.h"
 #include "extra/menu_descriptions.h"
+#include "extra/net_alloc.h"
 #include "extra/scenario_presets_core.h"
 #include "main/display/display.h"
 #include "main/extra.h"
@@ -14,6 +15,7 @@
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/pages/scenarios.h"
+#include "shared/drill_session.h"
 
 namespace tm {
 namespace extra {
@@ -172,7 +174,15 @@ namespace extra {
             "Grab / DI\0"                // 46
             "Grab Defense / Throw DI\0"  // 47
             "Reset Mode Settings\0"      // 48
-            "Preferences";               // 49
+            "Preferences\0"              // 49
+            "Footstool\0"                // 50
+            "Footstool & AGT\0"          // 51
+            "Reset Ledge Settings\0"     // 52
+            "Reset Slide Settings\0"     // 53
+            "Reset CC Settings\0"        // 54
+            "Reset Drop Settings\0"      // 55
+            "Reset Shield Settings\0"    // 56
+            "Reset Grab Settings";       // 57
 
         const char* curDesc(int idx)
         {
@@ -224,22 +234,23 @@ namespace extra {
 
         static const u32 kHideHiResetOnly = (1u << (ui::pages::P_RESET_DATA - 32));
 
-        // Flat zero-relocation row pool for all 9 Flagship Tab-0 & overflow Subpages.
+        // Flat zero-relocation row pool for all 17 Curated Tab-0 & overflow Subpages.
         static const RowRef kRowPool[] = {
-            // [0..10] BTT Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            // [0..11] BTT Main (12 rows; stagePlatSlot = 6, speedGateMask = bits 10,11)
             {kSynthPage, kSynthBttMode},
             {kSynthPage, kSynthBttCam},
+            {kSynthPage, kSynthBttTimeUp},
             {kSynthPage, kSynthRestart},
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
-            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 5)
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 6)
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
             {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [11..23] Ledgedash Main (13 rows; stagePlatSlot = 7, speedGateMask = bits 11,12)
+            // [12..24] Ledgedash Main (13 rows; stagePlatSlot = 7, speedGateMask = bits 11,12)
             {ui::pages::P_SCENARIOS, 44},  // Practice Mode
             {ui::pages::P_SCENARIOS, 48},  // Reset Ledge
             {ui::pages::P_SCENARIOS, 49},  // Ledge Auto-Reset
@@ -254,7 +265,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [24..34] Wavedash Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            // [25..35] Wavedash Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
             {ui::pages::P_SCENARIOS, 44},  // Practice Mode
             {ui::pages::P_SCENARIOS, 53},  // Target Zone
             {kSynthPage, kSynthRestart},   // Reset / Restart
@@ -267,7 +278,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [35..45] L-Cancel Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
+            // [36..46] L-Cancel Main (11 rows; stagePlatSlot = 5, speedGateMask = bits 9,10)
             {ui::pages::P_SCENARIOS, 44},  // Practice Mode
             {ui::pages::P_SCENARIOS, 51},  // Target
             {kSynthPage, kSynthRestart},   // Reset / Restart
@@ -280,7 +291,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [46..55] Float / Hover & DJC Main (10 rows; stagePlatSlot = 5, speedGateMask = bits 8,9)
+            // [47..56] Float / Hover & DJC Main (10 rows; stagePlatSlot = 5, speedGateMask = bits 8,9)
             {ui::pages::P_SCENARIOS, 44},  // Practice Mode
             {ui::pages::P_SCENARIOS, 52},  // Target (default Off)
             {kSynthPage, kSynthRestart},   // Reset / Restart
@@ -292,7 +303,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [56..69] Powershield Main (14 rows; stagePlatSlot = 8, speedGateMask = bits 12,13)
+            // [57..70] Powershield Main (14 rows; stagePlatSlot = 8, speedGateMask = bits 12,13)
             {ui::pages::P_SCENARIOS, 44},  // Practice Mode
             {ui::pages::P_SCENARIOS, 45},  // Attack Mode
             {ui::pages::P_SCENARIOS, 46},  // Shot Height
@@ -308,7 +319,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [70..80] Combo Lab Main (11 rows; stagePlatSlot = 0xFF)
+            // [71..81] Combo Lab Main (11 rows; stagePlatSlot = 0xFF)
             {ui::pages::P_CPU, 0},         // CPU Damage
             {ui::pages::P_SCENARIOS, 3},   // Combo Escape
             {ui::pages::P_SCENARIOS, 4},   // Edit Air Pool (hidden unless Custom Pool)
@@ -321,7 +332,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 42},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [81..88] Combo Lab Subpage "CPU & Lab Setup" (8 rows)
+            // [82..89] Combo Lab Subpage "CPU & Lab Setup" (8 rows)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 2},   // Side
             {kSynthPage, kSynthLinkCpu},   // CPU Options > (P_CPU)
@@ -331,7 +342,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [89..102] Techchase Main (14 rows; stagePlatSlot = 8)
+            // [90..103] Techchase Main (14 rows; stagePlatSlot = 8)
             {ui::pages::P_SCENARIOS, 9},   // Setup
             {ui::pages::P_SCENARIOS, 10},  // Position
             {ui::pages::P_SCENARIOS, 11},  // Escape
@@ -347,7 +358,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [103..110] Techchase Subpage "Tech Options" (8 rows)
+            // [104..111] Techchase Subpage "Tech Options" (8 rows)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 2},   // Side
             {ui::pages::P_SCENARIOS, 12},  // Reaction Frame
@@ -357,7 +368,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 16},  // Pre-Tech Drift
             {ui::pages::P_TECH, 8},        // Mixup Weights > (P_TECH_WEIGHTS)
 
-            // [111..126] Edgeguard Main (16 rows; stagePlatSlot = 10)
+            // [112..127] Edgeguard Main (16 rows; stagePlatSlot = 10)
             {ui::pages::P_SCENARIOS, 18},  // Setup
             {ui::pages::P_SCENARIOS, 19},  // Launch Strength (Launch only)
             {ui::pages::P_SCENARIOS, 20},  // Distance (Spawn only)
@@ -376,14 +387,14 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             // Note: Frame Advance lives in More Setup > so Edgeguard Main stays <= 16 rows (9-10 visible)!
 
-            // [127..131] Edgeguard Subpage "More Setup" (5 rows)
+            // [128..132] Edgeguard Subpage "More Setup" (5 rows)
             {ui::pages::P_CPU, 0},         // CPU Damage
             {ui::pages::P_CPU, 1},         // Lock CPU Damage
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_CPU, 10},        // Ledge Option
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [132..142] SDI Training Main (11 rows; 8-9 visible -> 0 default scroll)
+            // [133..143] SDI Training Main (11 rows; 8-9 visible -> 0 default scroll)
             {kSynthPage, kSynthSdiPreset},     // Preset
             {kSynthPage, kSynthSdiLucasSetup}, // Lucas Setup (Lucas only)
             {ui::pages::P_SCENARIOS, 41},      // Multi-Hit Move (Custom only)
@@ -396,7 +407,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
-            // [143..149] SDI Training Subpage "More Setup" (7 rows)
+            // [144..151] SDI Training Subpage "More Setup" (8 rows)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_GENERAL, 1},     // Player Damage
             {ui::pages::P_GENERAL, 2},     // Lock Player Damage
@@ -404,8 +415,9 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},  // Platforms
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
 
-            // [150..161] Ledgetech Main (12 rows; 9-10 visible -> 0 default scroll)
+            // [152..163] Ledgetech Main (12 rows; 9-10 visible -> 0 default scroll)
             {kSynthPage, kSynthLtMode},        // Mode
             {kSynthPage, kSynthLtBelowPreset}, // Preset (Below-Ledge)
             {kSynthPage, kSynthLtSpikePreset}, // Preset (Offstage Spike)
@@ -419,7 +431,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
             {ui::pages::P_GENERAL, 5},         // Game Speed
 
-            // [162..170] Ledgetech Subpage "More Setup" (9 rows)
+            // [164..173] Ledgetech Subpage "More Setup" (10 rows)
             {ui::pages::P_SCENARIOS, 28},  // Start
             {ui::pages::P_SCENARIOS, 31},  // P1 Double Jump
             {ui::pages::P_SCENARIOS, 2},   // Side
@@ -428,9 +440,10 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},  // Platforms
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [171..179] Slide-Off Main (9 rows; 8 visible -> 0 default scroll)
+            // [174..182] Slide-Off Main (9 rows; 8 visible -> 0 default scroll)
             {kSynthPage, kSynthSlidePreset},   // Preset
             {ui::pages::P_SCENARIOS, 38},      // CPU Attack (Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU (canonical presets only)
@@ -441,15 +454,16 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
-            // [180..185] Slide-Off Subpage "More Setup" (6 rows; [181..185] shared by CC/SD/SP/Grab)
+            // [183..189] Slide-Off Subpage "More Setup" (7 rows; [184..189] shared by CC/SD/SP/Grab)
             {ui::pages::P_SCENARIOS, 37},  // P1 Start
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
             {ui::pages::P_STAGE_CAST, 3},  // Platforms
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
+            {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
 
-            // [186..195] CC / ASDI-Down Main (10 rows; 9-10 visible -> 0 default scroll)
+            // [190..199] CC / ASDI-Down Main (10 rows; 9-10 visible -> 0 default scroll)
             {kSynthPage, kSynthCcPreset},      // Preset
             {kSynthPage, kSynthCcMove},        // CPU Move
             {kSynthPage, kSynthCcPercent},     // P1 Damage
@@ -461,7 +475,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
-            // [196..204] Shield Drop Main (9 rows; 9 visible -> 0 default scroll)
+            // [200..208] Shield Drop Main (9 rows; 9 visible -> 0 default scroll)
             {ui::pages::P_SCENARIOS, 33},  // Platform
             {ui::pages::P_SCENARIOS, 34},  // CPU Attack
             {ui::pages::P_SCENARIOS, 35},  // CPU Spacing
@@ -472,7 +486,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [205..214] Shield Pressure / OoS Main (10 rows; 8-9 visible -> 0 default scroll)
+            // [209..218] Shield Pressure / OoS Main (10 rows; 8-9 visible -> 0 default scroll)
             {ui::pages::P_SCENARIOS, 24},  // Role
             {ui::pages::P_SCENARIOS, 25},  // CPU OoS (Offense)
             {ui::pages::P_SCENARIOS, 26},  // Edit Shield Pool (Offense + Custom Pool)
@@ -484,7 +498,7 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0},     // Frame Advance
 
-            // [215..224] Grab Defense / Throw DI Main (10 rows; 8-10 visible -> 0 default scroll)
+            // [219..228] Grab Defense / Throw DI Main (10 rows; 8-10 visible -> 0 default scroll)
             {ui::pages::P_SCENARIOS, 39},      // CPU Action
             {kSynthPage, kSynthGrabDiGoal},    // DI Goal (Throw modes)
             {kSynthPage, kSynthGrabMixup},     // Throw Mixup (Throw modes)
@@ -496,20 +510,19 @@ namespace extra {
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 0},         // Frame Advance
 
-            // [225..236] BTT Main (12 rows; stagePlatSlot = 6, speedGateMask = bits 10,11)
-            {kSynthPage, kSynthBttMode},
-            {kSynthPage, kSynthBttCam},
-            {kSynthPage, kSynthBttTimeUp},
-            {kSynthPage, kSynthRestart},
+            // [229..238] Footstool & AGT Main (10 rows; stagePlatSlot = 4, speedGateMask = bits 8,9)
+            {ui::pages::P_SCENARIOS, 44},  // Practice Mode
+            {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap
             {ui::pages::P_STAGE_CAST, 2},  // Hazards
-            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 6)
+            {ui::pages::P_STAGE_CAST, 3},  // Platforms (slot 4)
             {ui::pages::P_STAGE_CAST, 4},  // Left Platform
             {ui::pages::P_STAGE_CAST, 5},  // Right Platform
             {ui::pages::P_STAGE_CAST, 33}, // Wolf Flash Guide
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 0}      // Frame Advance
         };
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 239, tm_curated_row_pool_count);
 
         // Shared Visuals templates (all 8-10 default visible rows -> 0 default scroll).
         static const RowRef kVisSoloSrc[11] = {
@@ -609,7 +622,7 @@ namespace extra {
              kHideLoSolo, kHideHiSolo,
              kCmSoloDefault | kCmDirectGlobalOsd | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownAlways | kCmKeepDpadUp,
-             (1u << 10) | (1u << 11), 225, 0,
+             (1u << 10) | (1u << 11), 0, 0,
              kCurModeBtt, kCurVisSolo, 12, 0,
              1, 2, 0, 3, 4, 0, 4, 8, 6, 5, {0, 0}},
 
@@ -618,7 +631,7 @@ namespace extra {
              kHideLoSolo, kHideHiSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
-             (1u << 11) | (1u << 12), 11, 0,
+             (1u << 11) | (1u << 12), 12, 0,
              kCurModeLedgedash, kCurVisSolo, 13, 0,
              6, 6, 0, 7, 8, 14, 22, 24, 7, 9, {0, 0}},
 
@@ -627,7 +640,7 @@ namespace extra {
              kHideLoSolo, kHideHiSolo,
              kCmSoloDefault | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
-             (1u << 9) | (1u << 10), 24, 0,
+             (1u << 9) | (1u << 10), 25, 0,
              kCurModeWavedash, kCurVisSolo, 11, 0,
              10, 11, 0, 7, 8, 15, 22, 24, 5, 12, {0, 0}},
 
@@ -636,7 +649,7 @@ namespace extra {
              kHideLo2p, kHideHiResetOnly,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
-             (1u << 9) | (1u << 10), 35, 0,
+             (1u << 9) | (1u << 10), 36, 0,
              kCurModeLCancel, kCurVisDynamic, 11, 0,
              13, 13, 0, 7, 8, 16, 22, 24, 5, 12, {0, 0}},
 
@@ -645,7 +658,7 @@ namespace extra {
              kHideLo2p, kHideHiResetOnly,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
-             (1u << 8) | (1u << 9), 46, 0,
+             (1u << 8) | (1u << 9), 47, 0,
              kCurModeHoverFloat, kCurVisDynamic, 10, 0,
              14, 15, 0, 7, 8, 17, 22, 24, 5, 12, {0, 0}},
 
@@ -654,7 +667,7 @@ namespace extra {
              kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
-             (1u << 12) | (1u << 13), 56, 0,
+             (1u << 12) | (1u << 13), 57, 0,
              kCurModePowershield, kCurVis2pNoDi, 14, 0,
              16, 16, 0, 7, 8, 18, 22, 24, 8, 12, {0, 0}},
 
@@ -666,7 +679,7 @@ namespace extra {
              0u, kHideLoCombo, kHideHiResetOnly,
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             0u, 70, 81,
+             0u, 71, 82,
              kCurModeComboLab, kCurVisSandbox, 11, 8,
              17, 18, 19, 20, 8, 19, 23, 24, 0xFFu, 32, {0, 0}},
 
@@ -677,7 +690,7 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 89, 103,
+             0u, 90, 104,
              kCurModeTechchase, kCurVis2pFocused, 14, 8,
              21, 21, 22, 23, 8, 20, 23, 24, 8, 32, {0, 0}},
 
@@ -688,7 +701,7 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             0u, 111, 127,
+             0u, 112, 128,
              kCurModeEdgeguard, kCurVis2pFocused, 16, 5,
              24, 24, 25, 26, 8, 21, 23, 24, 10, 32, {0, 0}},
 
@@ -698,8 +711,8 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 132, 143,
-             kCurModeSdi, kCurVis2pFocused, 11, 7,
+             0u, 133, 144,
+             kCurModeSdi, kCurVis2pFocused, 11, 8,
              35, 36, 25, 37, 8, 30, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 11: Ledgetech & Walltech
@@ -708,9 +721,9 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 150, 162,
-             kCurModeLedgetech, kCurVis2pFocused, 12, 9,
-             38, 39, 25, 48, 8, 31, 23, 24, 0xFFu, 32, {0, 0}},
+             0u, 152, 164,
+             kCurModeLedgetech, kCurVis2pFocused, 12, 10,
+             38, 39, 25, 52, 8, 31, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 12: Slide-Off
             {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
@@ -718,9 +731,9 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 171, 180,
-             kCurModeSlideOff, kCurVis2pFocused, 9, 6,
-             40, 40, 25, 48, 8, 39, 23, 24, 0xFFu, 32, {0, 0}},
+             0u, 174, 183,
+             kCurModeSlideOff, kCurVis2pFocused, 9, 7,
+             40, 40, 25, 53, 8, 39, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 13: CC / ASDI-Down
             {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
@@ -728,9 +741,9 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 186, 181,
-             kCurModeCc, kCurVis2pFocused, 10, 5,
-             41, 42, 25, 48, 8, 40, 23, 24, 0xFFu, 32, {0, 0}},
+             0u, 190, 184,
+             kCurModeCc, kCurVis2pFocused, 10, 6,
+             41, 42, 25, 54, 8, 40, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 14: Shield Drop
             {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
@@ -738,9 +751,9 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 196, 181,
-             kCurModeShieldDrop, kCurVis2pNoDi, 9, 5,
-             43, 43, 25, 48, 8, 41, 23, 24, 0xFFu, 32, {0, 0}},
+             0u, 200, 184,
+             kCurModeShieldDrop, kCurVis2pNoDi, 9, 6,
+             43, 43, 25, 55, 8, 41, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 15: Shield Pressure / OoS
             {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab,
@@ -748,9 +761,9 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 205, 181,
-             kCurModeShieldPressure, kCurVis2pNoDi, 10, 5,
-             44, 45, 25, 48, 8, 42, 23, 24, 0xFFu, 32, {0, 0}},
+             0u, 209, 184,
+             kCurModeShieldPressure, kCurVis2pNoDi, 10, 6,
+             44, 45, 25, 56, 8, 42, 23, 24, 0xFFu, 32, {0, 0}},
 
             // 16: Grab Defense / Throw DI (kCurOsdMaskAll preserves Mash Out OSD!)
             {kCurOsdMaskAll, kCurOsdMaskAll,
@@ -758,10 +771,69 @@ namespace extra {
              0u, kHideLo2p, kHideHiResetOnly,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             0u, 215, 181,
-             kCurModeGrabDefense, kCurVis2pFocused, 10, 5,
-             46, 47, 25, 48, 8, 43, 23, 24, 0xFFu, 32, {0, 0}}
+             0u, 219, 184,
+             kCurModeGrabDefense, kCurVis2pFocused, 10, 6,
+             46, 47, 25, 57, 8, 43, 23, 24, 0xFFu, 32, {0, 0}},
+
+            // 17: Footstool & AGT
+            {kCurOsdMask2pNoGrab, kCurOsdMask2pNoGrab, kDrillAllowBase, kCuratedAllowGameSpeed,
+             kHideLo2p, kHideHiResetOnly,
+             kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
+                 | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown,
+             (1u << 8) | (1u << 9), 229, 0,
+             kCurModeFootstoolAgt, kCurVis2pNoDi, 10, 0,
+             50, 51, 0, 7, 8, 50, 22, 24, 4, 12, {0, 0}}
         };
+
+        // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
+        // so extra .bss stays lean (~1.8 KiB reclaimed).
+        struct CuratedMenuNet {
+            const ui::Page* pages[kBttPageCount];
+            ui::Option mainOpts[kCurMaxMain];
+            ui::Option visOpts[kCurMaxVis];
+            ui::Option sceneOpts[kCurMaxScene];
+            ui::Option prefOpts[kCurMaxPref];
+            ui::Option subOpts[kCurMaxSub];
+            RowRef visSrcActive[kCurMaxVis];
+            RowRef prefSrcActive[kCurMaxPref];
+            ui::Page mainPage;
+            ui::Page visualPage;
+            ui::Page prefPage;
+            ui::Page scenePage;
+            ui::Page subPage;
+            const char* tabLabels[kCurCatCount];
+            ui::MenuAction railUtils[kCurUtilCount];
+            u8 visCount;
+            u8 prefCount;
+        };
+
+        static CuratedMenuNet* s_net = NULL;
+#ifndef __MWERKS__
+        static CuratedMenuNet s_hostNet;
+#endif
+
+        CuratedMenuNet* ensureNet()
+        {
+            if (s_net == NULL)
+            {
+#ifdef __MWERKS__
+                s_net = allocNetArray<CuratedMenuNet>(1);
+#else
+                memset(&s_hostNet, 0, sizeof(s_hostNet));
+                s_net = &s_hostNet;
+#endif
+            }
+            return s_net;
+        }
+
+        void releaseNet()
+        {
+#ifdef __MWERKS__
+            freeNetPtr(s_net);
+#else
+            s_net = NULL;
+#endif
+        }
 
         // Mutable runtime storage (only 1 curated mode active at a time).
         static u8 s_activeMode = kCurModeNone;
@@ -769,28 +841,10 @@ namespace extra {
         static const CuratedModeCallbacks* s_curCb = NULL;
         static char s_resetLabel[12];
         static char s_swapCpuLabel[12];
-        static const ui::Page* s_pages[kBttPageCount];
-        static ui::Option s_mainOpts[kCurMaxMain];
-        static ui::Option s_visOpts[kCurMaxVis];
-        static ui::Option s_sceneOpts[kCurMaxScene];
-        static ui::Option s_prefOpts[kCurMaxPref];
-        static ui::Option s_subOpts[kCurMaxSub];
-        static RowRef s_visSrcActive[kCurMaxVis];
-        static RowRef s_prefSrcActive[kCurMaxPref];
-        static u8 s_visCount = 0;
-        static u8 s_prefCount = 0;
-
-        static ui::Page s_mainPage;
-        static ui::Page s_visualPage;
-        static ui::Page s_prefPage;
-        static ui::Page s_scenePage;
-        static ui::Page s_subPage;
 
         static const u8 kCategoryPages[kCurCatCount] = {
             kBttPageMain, kBttPageVisuals, ui::pages::P_OSD_MENU, kBttPagePrefs
         };
-        static const char* s_tabLabels[kCurCatCount];
-        static ui::MenuAction s_railUtils[kCurUtilCount];
         static ui::MenuScope s_scope;
 
         const CuratedModeDesc& activeDesc()
@@ -1200,7 +1254,7 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void populateComposedPages(const ui::Page* const* base, const CuratedModeDesc& d)
+        void populateComposedPages(CuratedMenuNet& net, const ui::Page* const* base, const CuratedModeDesc& d)
         {
             // 1. Tab 0 Main page
             int mCnt = d.mainCount <= kCurMaxMain ? d.mainCount : kCurMaxMain;
@@ -1213,21 +1267,21 @@ namespace extra {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
                 }
-                s_mainOpts[i] = o;
+                net.mainOpts[i] = o;
             }
-            s_mainPage.title = curStr(d.titleStrIdx);
-            s_mainPage.options = s_mainOpts;
-            s_mainPage.count = static_cast<u8>(mCnt);
+            net.mainPage.title = curStr(d.titleStrIdx);
+            net.mainPage.options = net.mainOpts;
+            net.mainPage.count = static_cast<u8>(mCnt);
 
-            // 2. Optional overflow Subpage (Combo Lab, Techchase, Edgeguard)
+            // 2. Optional overflow Subpage (Combo Lab, Techchase, Edgeguard, Scenarios)
             int sCnt = d.subCount <= kCurMaxSub ? d.subCount : kCurMaxSub;
             for (int i = 0; i < sCnt; i++)
             {
-                s_subOpts[i] = resolveRowRef(base, kRowPool[d.subStart + i], d);
+                net.subOpts[i] = resolveRowRef(base, kRowPool[d.subStart + i], d);
             }
-            s_subPage.title = curStr(d.subTitleStrIdx);
-            s_subPage.options = s_subOpts;
-            s_subPage.count = static_cast<u8>(sCnt);
+            net.subPage.title = curStr(d.subTitleStrIdx);
+            net.subPage.options = net.subOpts;
+            net.subPage.count = static_cast<u8>(sCnt);
 
             // 3. Tab 1 Visuals page
             const RowRef* vSrc = kVisSoloSrc;
@@ -1253,31 +1307,31 @@ namespace extra {
             default:
                 break;
             }
-            s_visCount = static_cast<u8>(vCnt);
+            net.visCount = static_cast<u8>(vCnt);
             for (int i = 0; i < vCnt; i++)
             {
-                s_visSrcActive[i] = vSrc[i];
+                net.visSrcActive[i] = vSrc[i];
                 ui::Option o = resolveRowRef(base, vSrc[i], d);
                 if (vSrc[i].page == ui::pages::P_DISPLAY && vSrc[i].row == 5) // Hitboxes
                 {
                     o.onChange = syncDisplayPresetScratch;
                 }
-                s_visOpts[i] = o;
+                net.visOpts[i] = o;
             }
-            s_visualPage.title = curStr(27);
-            s_visualPage.options = s_visOpts;
-            s_visualPage.count = s_visCount;
+            net.visualPage.title = curStr(27);
+            net.visualPage.options = net.visOpts;
+            net.visualPage.count = net.visCount;
 
             // 4. Visuals > Scene Visibility subpage
             for (int i = 0; i < kCurMaxScene; i++)
             {
                 ui::Option o = base[kSceneSrc[i].page]->options[kSceneSrc[i].row];
                 o.onChange = syncDisplayPresetScratch;
-                s_sceneOpts[i] = o;
+                net.sceneOpts[i] = o;
             }
-            s_scenePage.title = buildSynthOption(kSynthSceneMenu, d).name;
-            s_scenePage.options = s_sceneOpts;
-            s_scenePage.count = kCurMaxScene;
+            net.scenePage.title = buildSynthOption(kSynthSceneMenu, d).name;
+            net.scenePage.options = net.sceneOpts;
+            net.scenePage.count = kCurMaxScene;
 
             // 5. Tab 3 Prefs page (dynamically composed from descriptor flags)
             int pCnt = 0;
@@ -1285,81 +1339,81 @@ namespace extra {
             const RowRef kFixedHead[2] = {{ui::pages::P_DISPLAY, 11}, {ui::pages::P_CONTROLS, 8}};
             for (int i = 0; i < 2; i++)
             {
-                s_prefSrcActive[pCnt] = kFixedHead[i];
-                s_prefOpts[pCnt] = base[kFixedHead[i].page]->options[kFixedHead[i].row];
+                net.prefSrcActive[pCnt] = kFixedHead[i];
+                net.prefOpts[pCnt] = base[kFixedHead[i].page]->options[kFixedHead[i].row];
                 pCnt++;
             }
             if ((d.flags & kCmKeepDpadUp) != 0u)
             {
-                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
-                s_prefSrcActive[pCnt].row = 3;
-                s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[3];
+                net.prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                net.prefSrcActive[pCnt].row = 3;
+                net.prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[3];
                 pCnt++;
             }
             if ((d.flags & kCmKeepDpadDown) != 0u)
             {
-                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
-                s_prefSrcActive[pCnt].row = 4;
+                net.prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                net.prefSrcActive[pCnt].row = 4;
                 ui::Option o = base[ui::pages::P_CONTROLS]->options[4];
                 if (gated)
                 {
                     o.flags |= ui::kFlagHideWhenDisabled;
                     o.enabled = isFreeOrInfiniteMode;
                 }
-                s_prefOpts[pCnt] = o;
+                net.prefOpts[pCnt] = o;
                 pCnt++;
             }
             if ((d.flags & kCmKeepSavestateDp) != 0u)
             {
                 for (u8 r = 5; r <= 6; r++)
                 {
-                    s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
-                    s_prefSrcActive[pCnt].row = r;
-                    s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[r];
+                    net.prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                    net.prefSrcActive[pCnt].row = r;
+                    net.prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[r];
                     pCnt++;
                 }
             }
             // Frame Advance controls: Advance Button (0), Hold Repeat Delay (1), optional Rewind (2 on Combo Lab).
             for (u8 r = 0; r <= 1; r++)
             {
-                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
-                s_prefSrcActive[pCnt].row = r;
+                net.prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                net.prefSrcActive[pCnt].row = r;
                 ui::Option o = base[ui::pages::P_CONTROLS]->options[r];
                 if (gated)
                 {
                     o.flags |= ui::kFlagHideWhenDisabled;
                     o.enabled = isFreeOrInfiniteMode;
                 }
-                s_prefOpts[pCnt] = o;
+                net.prefOpts[pCnt] = o;
                 pCnt++;
             }
             if ((d.flags & kCmKeepSavestateDp) != 0u)
             {
-                s_prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
-                s_prefSrcActive[pCnt].row = 2; // Rewind Button (Combo Lab)
-                s_prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[2];
+                net.prefSrcActive[pCnt].page = ui::pages::P_CONTROLS;
+                net.prefSrcActive[pCnt].row = 2; // Rewind Button (Combo Lab)
+                net.prefOpts[pCnt] = base[ui::pages::P_CONTROLS]->options[2];
                 pCnt++;
             }
             // Top-Tabs parity utility rows: Reset <Mode> Settings, Credits, Return to Mode Select.
-            s_prefSrcActive[pCnt].page = kSynthPage;
-            s_prefSrcActive[pCnt].row = kSynthResetMode;
-            s_prefOpts[pCnt] = buildSynthOption(kSynthResetMode, d);
+            net.prefSrcActive[pCnt].page = kSynthPage;
+            net.prefSrcActive[pCnt].row = kSynthResetMode;
+            net.prefOpts[pCnt] = buildSynthOption(kSynthResetMode, d);
             pCnt++;
 
-            s_prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            s_prefSrcActive[pCnt].row = 11; // Credits
-            s_prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[11];
+            net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
+            net.prefSrcActive[pCnt].row = 11; // Credits
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[11];
             pCnt++;
 
-            s_prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
-            s_prefSrcActive[pCnt].row = 12; // Return to Mode Select
-            s_prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[12];
+            net.prefSrcActive[pCnt].page = ui::pages::P_GENERAL;
+            net.prefSrcActive[pCnt].row = 12; // Return to Mode Select
+            net.prefOpts[pCnt] = base[ui::pages::P_GENERAL]->options[12];
             pCnt++;
 
-            s_prefCount = static_cast<u8>(pCnt);
-            s_prefPage.title = curStr(49);
-            s_prefPage.options = s_prefOpts;
-            s_prefPage.count = s_prefCount;
+            net.prefCount = static_cast<u8>(pCnt);
+            net.prefPage.title = curStr(49);
+            net.prefPage.options = net.prefOpts;
+            net.prefPage.count = net.prefCount;
         }
 
         void syncDynamicScope()
@@ -1399,19 +1453,19 @@ namespace extra {
             bool solo = s_scope.soloP1Values;
 
             // Trap 3: Keep copied Platforms choice labels/max synced after stage_options updates on frame 1.
-            if (pageId == kBttPageMain && d.stagePlatSlot != 0xFFu && d.stagePlatSlot < s_mainPage.count
-                && s_pages[P_STAGE_CAST] != NULL)
+            if (s_net != NULL && pageId == kBttPageMain && d.stagePlatSlot != 0xFFu
+                && d.stagePlatSlot < s_net->mainPage.count && s_net->pages[P_STAGE_CAST] != NULL)
             {
-                s_mainOpts[d.stagePlatSlot] = s_pages[P_STAGE_CAST]->options[3];
+                s_net->mainOpts[d.stagePlatSlot] = s_net->pages[P_STAGE_CAST]->options[3];
             }
-            if (pageId == kCurPageSub && s_pages[P_STAGE_CAST] != NULL)
+            if (s_net != NULL && pageId == kCurPageSub && s_net->pages[P_STAGE_CAST] != NULL)
             {
-                for (int si = 0; si < s_subPage.count; si++)
+                for (int si = 0; si < s_net->subPage.count; si++)
                 {
                     RowRef sr = kRowPool[d.subStart + si];
                     if (sr.page == P_STAGE_CAST && sr.row == 3)
                     {
-                        s_subOpts[si] = s_pages[P_STAGE_CAST]->options[3];
+                        s_net->subOpts[si] = s_net->pages[P_STAGE_CAST]->options[3];
                         break;
                     }
                 }
@@ -1572,11 +1626,12 @@ namespace extra {
                 return NULL;
             }
             if (pageId == ui::pages::P_FIGHTER_SWAP) return curDesc(d.swapWarnDescIdx);
-            if (pageId == kBttPageMain && row < s_mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
-            if (pageId == kCurPageSub && row < s_subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
-            if (pageId == kBttPageVisuals && row < s_visCount) return descForRowRef(s_visSrcActive[row], d);
+            if (s_net == NULL) return NULL;
+            if (pageId == kBttPageMain && row < s_net->mainPage.count) return descForRowRef(kRowPool[d.mainStart + row], d);
+            if (pageId == kCurPageSub && row < s_net->subPage.count) return descForRowRef(kRowPool[d.subStart + row], d);
+            if (pageId == kBttPageVisuals && row < s_net->visCount) return descForRowRef(s_net->visSrcActive[row], d);
             if (pageId == kBttPageScene && row < kCurMaxScene) return optionDesc(kSceneSrc[row].page, kSceneSrc[row].row);
-            if (pageId == kBttPagePrefs && row < s_prefCount) return descForRowRef(s_prefSrcActive[row], d);
+            if (pageId == kBttPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
             return NULL;
         }
 
@@ -1591,6 +1646,7 @@ namespace extra {
             {
                 main::extraScenarioCall(main::kScenarioResetScenarioSettings);
             }
+            syncDynamicScope();
         }
 
         static bool s_guardActive = false;
@@ -1707,7 +1763,9 @@ namespace extra {
     u8 curatedModeForDrill(u8 drillId)
     {
         if (drillId >= 1u && drillId <= 5u) return static_cast<u8>(kCurModeLedgedash + (drillId - 1u));
-        return drillId == 17u ? static_cast<u8>(kCurModeBtt) : static_cast<u8>(kCurModeNone);
+        if (drillId == drills::kDrillComboBreakRush) return static_cast<u8>(kCurModeBtt);
+        if (drillId == drills::kDrillFootstoolAgt) return static_cast<u8>(kCurModeFootstoolAgt);
+        return static_cast<u8>(kCurModeNone);
     }
 
     u8 curatedModeForScenario(u8 scenarioId)
@@ -1726,40 +1784,45 @@ namespace extra {
         {
             return false;
         }
+        CuratedMenuNet* net = ensureNet();
+        if (net == NULL)
+        {
+            return false;
+        }
         bool newly = (s_activeMode != modeId);
         s_activeMode = modeId;
         s_curCb = callbacks;
         const CuratedModeDesc& d = kModeDescs[modeId];
 
-        if (ui::labMenu().pages != s_pages)
+        if (ui::labMenu().pages != net->pages)
         {
             const ui::Page* const* base = ui::labMenu().pages;
             for (int i = 0; i < ui::pages::P_COUNT; i++)
             {
-                s_pages[i] = base[i];
+                net->pages[i] = base[i];
             }
-            s_pages[kBttPageMain] = &s_mainPage;
-            s_pages[kBttPageVisuals] = &s_visualPage;
-            s_pages[kBttPagePrefs] = &s_prefPage;
-            s_pages[kBttPageScene] = &s_scenePage;
-            s_pages[kCurPageSub] = &s_subPage;
+            net->pages[kBttPageMain] = &net->mainPage;
+            net->pages[kBttPageVisuals] = &net->visualPage;
+            net->pages[kBttPagePrefs] = &net->prefPage;
+            net->pages[kBttPageScene] = &net->scenePage;
+            net->pages[kCurPageSub] = &net->subPage;
         }
-        populateComposedPages(s_pages, d);
+        populateComposedPages(*net, net->pages, d);
 
-        s_tabLabels[0] = curStr(d.tab0StrIdx);
-        s_tabLabels[1] = curStr(27);
-        s_tabLabels[2] = curStr(28);
-        s_tabLabels[3] = curStr(29);
+        net->tabLabels[0] = curStr(d.tab0StrIdx);
+        net->tabLabels[1] = curStr(27);
+        net->tabLabels[2] = curStr(28);
+        net->tabLabels[3] = curStr(29);
 
-        s_railUtils[0].name = curStr(d.resetLblStrIdx);
-        s_railUtils[0].label = s_resetLabel;
-        s_railUtils[0].onSelect = resetSettingsPressed;
-        s_railUtils[1].name = curStr(30);
-        s_railUtils[1].label = NULL;
-        s_railUtils[1].onSelect = lab::openCreditsModal;
-        s_railUtils[2].name = curStr(31);
-        s_railUtils[2].label = NULL;
-        s_railUtils[2].onSelect = lab::exitMatch;
+        net->railUtils[0].name = curStr(d.resetLblStrIdx);
+        net->railUtils[0].label = s_resetLabel;
+        net->railUtils[0].onSelect = resetSettingsPressed;
+        net->railUtils[1].name = curStr(30);
+        net->railUtils[1].label = NULL;
+        net->railUtils[1].onSelect = lab::openCreditsModal;
+        net->railUtils[2].name = curStr(31);
+        net->railUtils[2].label = NULL;
+        net->railUtils[2].onSelect = lab::exitMatch;
 
         memset(&s_scope, 0, sizeof(s_scope));
         s_scope.hiddenPagesLo = d.hiddenPagesLo;
@@ -1779,8 +1842,8 @@ namespace extra {
         s_guardActive = false;
         s_guardHidePreset = false;
         s_resetLabel[0] = '\0';
-        ui::setLabMenuPages(s_pages, kBttPageCount);
-        ui::setLabMenuLayout(kCurCatCount, kCategoryPages, s_tabLabels, kCurUtilCount, s_railUtils);
+        ui::setLabMenuPages(net->pages, kBttPageCount);
+        ui::setLabMenuLayout(kCurCatCount, kCategoryPages, net->tabLabels, kCurUtilCount, net->railUtils);
         ui::setMenuScope(&s_scope);
         return newly;
     }
@@ -1796,10 +1859,11 @@ namespace extra {
         {
             ui::setMenuScope(NULL);
         }
-        if (ui::labMenu().pages == s_pages)
+        if (s_net != NULL && ui::labMenu().pages == s_net->pages)
         {
             ui::resetLabMenuLayout();
         }
+        releaseNet();
         return was;
     }
 

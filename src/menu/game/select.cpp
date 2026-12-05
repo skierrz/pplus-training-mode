@@ -863,9 +863,7 @@ namespace select {
         }
         if (r == NULL)
         {
-            u8 softCpu = (activeDrill == drills::kDrillNone)
-                             ? drills::scenarioDefaultCpuIcon(session().pendingScenario)
-                             : static_cast<u8>(drills::kIconEnd);
+            u8 softCpu = drills::defaultSoftCpuIcon(activeDrill, session().pendingScenario);
             s_builtSoftCpuIcon = softCpu;
             if (softCpu != drills::kIconEnd)
             {
@@ -874,7 +872,7 @@ namespace select {
                     sel[kSelIcons + 4 * kAreaHuman + 2] = 0x28;
                 }
                 preset(sel, kAreaCpu, softCpu);
-                TM_LOG("select: soft CPU icon %d for scenario %u (P1 icon %d)\n", softCpu,
+                TM_LOG("select: soft CPU icon %d for drill %d / scenario %u (P1 icon %d)\n", softCpu, activeDrill,
                        static_cast<unsigned>(session().pendingScenario), iconOf(sel, 0));
             }
             return;
@@ -1192,8 +1190,8 @@ namespace select {
         {
             return true;
         }
-        u8 softCpu = (r == NULL && activeDrill == drills::kDrillNone)
-                         ? drills::scenarioDefaultCpuIcon(session().pendingScenario)
+        u8 softCpu = (r == NULL)
+                         ? drills::defaultSoftCpuIcon(activeDrill, session().pendingScenario)
                          : static_cast<u8>(drills::kIconEnd);
         return softCpu != s_builtSoftCpuIcon;
     }

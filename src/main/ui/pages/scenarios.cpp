@@ -7,6 +7,7 @@
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
+#include "shared/drill_session.h"
 
 // Unified P+ Lab Scenario Presets and Combo Trainer entry.
 // Preset values live in ui::menuScratch() at kScenarioScratchOffset (session-only).
@@ -131,7 +132,7 @@ namespace pages {
     static bool practiceModeVisible()
     {
         u8 id = practiceMenuState()->activeDrill;
-        return main::extraLoaded() && id >= 1u && id <= 5u;
+        return main::extraLoaded() && ((id >= 1u && id <= 5u) || id == drills::kDrillFootstoolAgt);
     }
 
 #pragma dont_inline on

@@ -111,7 +111,7 @@ namespace drills {
         if (drill != kDrillNone && drill < kDrillIdCount)
         {
             out.visible = true;
-            out.slot = static_cast<int>(drill);
+            out.slot = drillBestSlot(drill);
             out.label = (drill == kDrillComboBreakRush) ? "Personal Best" : "Best Streak";
             return out;
         }
