@@ -223,9 +223,21 @@ namespace extra {
         u8 holdFrames;
     };
 
+    // Per-depth scratch for recursive walk()->conditional() and scan() so neither
+    // places ~600-736 B of branch/FrameRecord arrays on the Wii's PPC stack.
+    struct DepthScratch {
+        Alt alts[kMaxAlts];
+        AltEnd found[kMaxAlts];
+        FrameRecord r2;
+        State first;
+        State s2;
+        FdRate firstRates[kFdMaxRate];
+    };
+
     struct FrameDataNet {
         Slot slots[game::kMaxTracked];
         ShieldHoldSlot shieldHold[game::kMaxFighters];
+        DepthScratch depthScratch[kMaxDepth + 1];
     };
 
 #ifdef __MWERKS__
@@ -823,7 +835,13 @@ namespace extra {
 #endif
     static const u32* conditional(const u32* pc, int depth, Budget& b, State& st, FrameRecord& rec, bool isSwitch)
     {
-        Alt alts[kMaxAlts];
+        if (s_net == NULL || depth < 0 || depth > kMaxDepth)
+        {
+            rec.flags |= kFdCall | kFdCond;
+            return NULL;
+        }
+        DepthScratch& ds = s_net->depthScratch[depth];
+        Alt* const alts = ds.alts;
         int count = 0;
         const u32* after = NULL;
         if (!branches(pc, b, isSwitch, alts, count, after))
@@ -836,16 +854,16 @@ namespace extra {
             rec.flags |= kFdCall | kFdCond;
             return after;
         }
-        AltEnd found[kMaxAlts];
-        FrameRecord r2;
-        State first;
+        AltEnd* const found = ds.found;
+        FrameRecord& r2 = ds.r2;
+        State& first = ds.first;
         memcpy(&first, &st, sizeof(first));
         int firstHits = 0, firstBodies = 0;
         bool firstThrow = false;
         float firstOpenTime = kNoTime;
         u32 firstOpenGroups = 0;
         u8 firstRateCount = 0;
-        FdRate firstRates[kFdMaxRate];
+        FdRate* const firstRates = ds.firstRates;
         bool same = true;
         bool windows = true;
         bool branchEffect = false;
@@ -856,7 +874,7 @@ namespace extra {
         bool branchOpenEnd = false;
         for (int i = 0; i < count; i++)
         {
-            State s2;
+            State& s2 = ds.s2;
             memcpy(&s2, &st, sizeof(s2));
             s2.sawEffect = false;
             s2.hadOpen = st.hadOpen || rec.openTime >= 0.0f;
@@ -1191,7 +1209,12 @@ namespace extra {
                 }
                 else if (type == 0xA || type == 0x10)
                 {
-                    Alt alts[kMaxAlts];
+                    if (s_net == NULL || depth < 0 || depth > kMaxDepth)
+                    {
+                        break;
+                    }
+                    DepthScratch& ds = s_net->depthScratch[depth];
+                    Alt* const alts = ds.alts;
                     int count = 0;
                     const u32* after = NULL;
                     if (!branches(pc, b, type == 0x10, alts, count, after))
@@ -1200,11 +1223,11 @@ namespace extra {
                     }
                     if (depth < kMaxDepth)
                     {
-                        AltEnd found[kMaxAlts];
-                        FrameRecord r2;
+                        AltEnd* const found = ds.found;
+                        FrameRecord& r2 = ds.r2;
                         for (int i = 0; i < count; i++)
                         {
-                            State s2;
+                            State& s2 = ds.s2;
                             memcpy(&s2, &st, sizeof(s2));
                             clearRecord(r2);
                             if (alts[i].start != NULL)
