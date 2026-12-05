@@ -167,7 +167,7 @@ namespace main {
             TM_PERF_SCOPE(kMatchHud);
             extraMatchHud(3u, 0, &match);
         }
-        if (!s_vsReadOnly && !s_replaySession)
+        if (!s_vsReadOnly && (!s_replaySession || game::replayActive()))
         {
             TM_PERF_SCOPE(kStorage);
             storage::onRender(match);

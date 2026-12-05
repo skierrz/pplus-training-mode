@@ -23,8 +23,8 @@ namespace storage {
     // Waits for a write or read in flight and frees its buffer.
     void recordingDetach();
 
-    // The Recording page's Export row.
-    void exportRecording();
+    // The Recording page's Export row. Returns true if the async SD write started.
+    bool exportRecording();
     bool exportAvailable();
 }
 }

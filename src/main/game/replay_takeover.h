@@ -34,10 +34,35 @@ namespace game {
     // Passive per-frame hook for auto stock/heavy-hit marker detection.
     void replayOnFrame();
 
-    // Programmatic or chord/modal-triggered handover from Watching -> Takeover.
+    // Translate a TMRB SliceFrame (gfPadButtons bitmask + signed s8 stick) into
+    // Brawl/P+ ipPadButton + clamped [-1, 1] stick axis (matching tools/tm_cli.py).
+    inline u32 replayGfToIpButtons(u32 gf)
+    {
+        u32 out = 0u;
+        if (gf & 0x0100u) out |= 0x0001u; // A -> Attack
+        if (gf & 0x0200u) out |= 0x0002u; // B -> Special
+        if (gf & 0x0C00u) out |= 0x0004u; // X | Y -> Jump
+        if (gf & 0x0060u) out |= 0x0008u; // L | R -> Guard
+        if (gf & 0x0010u) out |= 0x0009u; // Z -> Attack | Guard (Grab)
+        if (gf & 0x0008u) out |= 0x0400u; // D-Up -> AppealHi
+        if (gf & 0x0004u) out |= 0x1000u; // D-Down -> AppealLw
+        if (gf & 0x0001u) out |= 0x2800u; // D-Left -> AppealS Left
+        if (gf & 0x0002u) out |= 0x4800u; // D-Right -> AppealS Right
+        return out;
+    }
+
+    inline float replayNormStick(s8 raw)
+    {
+        float v = static_cast<float>(raw) / 80.0f;
+        if (v > 1.0f) v = 1.0f;
+        if (v < -1.0f) v = -1.0f;
+        return v;
+    }
+
+    // Programmatic or chord/modal-triggered transition from Watching -> Takeover.
     bool replayTriggerTakeover(int targetPlayer, int livePort, ReplayOpponentMode oppMode, const MatchState& match);
 
-    // Exports the current takeover savestate snapshot to /Project+/tm/replay_moment.tms.
+    // Exports the current takeover moment as a timestamped .tmr recording on SD.
     bool replayExportMoment();
 }
 }

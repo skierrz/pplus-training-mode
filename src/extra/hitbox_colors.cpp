@@ -65,7 +65,12 @@ namespace extra {
 #endif
         void drawLaunchArrows3d(const HitboxArrowSpec* arrows, int count)
         {
-            if (count <= 0 || beginWorld3dPass() == NULL)
+            if (count <= 0)
+            {
+                return;
+            }
+            gfCameraManager* camMgr = beginWorld3dPass();
+            if (camMgr == NULL)
             {
                 return;
             }
@@ -103,7 +108,7 @@ namespace extra {
                     GXEnd();
                 }
             }
-            endWorld3dPass();
+            endWorld3dPass(camMgr, true);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset

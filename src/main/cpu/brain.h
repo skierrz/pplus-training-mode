@@ -456,7 +456,7 @@ namespace cpu {
 
         void reset();
 
-        virtual bool wants(const Owner& who) { return labControl(who); }
+        virtual bool wants(const Owner& who);
         virtual void released(const Owner& who);
         virtual bool next(const Owner& who, const Frame& produced, Frame& out);
 

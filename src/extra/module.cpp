@@ -5,6 +5,7 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
+#include "extra/btt_menu.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
@@ -352,7 +353,7 @@ namespace extra {
 
     static const char* onOptionDesc(u8 pageId, u8 row)
     {
-        if (pageId == ui::pages::P_COUNT && row == 10u)
+        if (pageId == ui::pages::P_COUNT && row == 11u)
         {
             return creditsMenuDesc();
         }
@@ -864,8 +865,9 @@ namespace extra {
         pplusTechDetach();
         fighterSwapDetach();
         // Restore any active Scenario Preset settings snapshot before unloading,
-        // then restore any active Curated Mode Home Lab snapshot on top.
+        // then uninstall any curated menu buffer and restore Home Lab on top.
         scenarioPresetsDetach();
+        curatedMenuUninstall();
         curatedIsolationDetach();
         // Project+'s own Draw DI is put back as it was.
         diHideDrawDi(false);

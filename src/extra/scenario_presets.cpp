@@ -319,7 +319,7 @@ namespace extra {
         }
         if (preset == kScenarioOff)
         {
-            if (curatedMenuActiveMode() >= kCurModeComboLab)
+            if (curatedMenuActiveMode() >= kCurModeComboLab && curatedMenuActiveMode() < kCurModeFootstoolAgt)
             {
                 bool was = curatedMenuUninstall();
                 curatedIsolationExitRuntime();

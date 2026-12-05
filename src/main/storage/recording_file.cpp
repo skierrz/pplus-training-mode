@@ -227,25 +227,25 @@ namespace storage {
         return record::positionsSaved();
     }
 
-    void exportRecording()
+    bool exportRecording()
     {
         if (s_phase != kIdle || s_jobStale || s_job.busy())
         {
             notice(kNoticeWarn, "The SD card is busy: try again");
-            return;
+            return false;
         }
         record::LitePlacement place[2];
         record::Players who;
         if (!record::liteGet(place, who))
         {
             notice(kNoticeError, "Export: save positions first");
-            return;
+            return false;
         }
         int w = writable();
         if (w != kOk)
         {
             failNotice(true, resultText(w));
-            return;
+            return false;
         }
         u8* hmn = modePlayer(who.hmn);
         u8* cpu = modePlayer(who.cpu);
@@ -253,7 +253,7 @@ namespace storage {
         if (hmn == NULL || cpu == NULL)
         {
             failNotice(true, "no match setup");
-            return;
+            return false;
         }
 
         u32 slots = 0;
@@ -287,13 +287,13 @@ namespace storage {
         if (size > kTempMax)
         {
             failNotice(true, "the recording is too long");
-            return;
+            return false;
         }
         s_buffer = allocTemp(padded(size));
         if (s_buffer == NULL)
         {
             failNotice(true, resultText(kNoMemory));
-            return;
+            return false;
         }
         memset(s_buffer, 0, padded(size));
 
@@ -337,7 +337,7 @@ namespace storage {
         {
             freeTemp();
             failNotice(true, "the settings did not fit");
-            return;
+            return false;
         }
         at += n;
         head->areaCount = areas;
@@ -457,9 +457,10 @@ namespace storage {
         {
             freeTemp();
             notice(kNoticeWarn, "The SD card is busy: try again");
-            return;
+            return false;
         }
         s_phase = kExportFolder;
+        return true;
     }
 
     // ---- import ----

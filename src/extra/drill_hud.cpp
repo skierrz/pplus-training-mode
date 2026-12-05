@@ -1345,7 +1345,7 @@ namespace extra {
         void activateDrill(Runtime& s_rt, u8 id, bool fromStart)
         {
             resetMotionState(s_rt, true);
-            u16 best = id ? drills::getPerCharBest(s_rt.sess, id, drills::liveHumanGmKind()) : 0u;
+            u16 best = id ? drills::getPerCharBest(s_rt.sess, drills::drillBestSlot(id), drills::liveHumanGmKind()) : 0u;
             drillHudInit(s_rt.st, id, best);
             drillPracticeSetActiveDrill(id);
             ui::pages::PracticeMenuState* pm = ui::pages::practiceMenuState();
@@ -1463,7 +1463,7 @@ namespace extra {
         }
         int gmKind = drills::liveHumanGmKind();
         if (s_rt.sess != NULL && s_rt.sess->resetBestsPending != 0u && st.sessionBest > 0u
-            && drills::getPerCharBest(s_rt.sess, d, gmKind) == 0u)
+            && drills::getPerCharBest(s_rt.sess, drills::drillBestSlot(d), gmKind) == 0u)
         {
             st.sessionBest = 0u;
             st.newBest = 0u;
@@ -1543,7 +1543,7 @@ namespace extra {
         }
         if (saveBest && s_rt.sess)
         {
-            u16 m = drills::recordPerCharBest(s_rt.sess, d, gmKind, st.sessionBest);
+            u16 m = drills::recordPerCharBest(s_rt.sess, drills::drillBestSlot(d), gmKind, st.sessionBest);
             st.sessionBest = m;
         }
         syncDebug();
@@ -1898,7 +1898,8 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         if (s_rt.sess != NULL && s_rt.st.sessionBest > 0u)
         {
-            drills::recordPerCharBest(s_rt.sess, s_rt.st.activeDrill, drills::liveHumanGmKind(), s_rt.st.sessionBest);
+            drills::recordPerCharBest(s_rt.sess, drills::drillBestSlot(s_rt.st.activeDrill),
+                                      drills::liveHumanGmKind(), s_rt.st.sessionBest);
         }
     }
 
@@ -1911,7 +1912,7 @@ namespace extra {
         Runtime& s_rt = *s_rtPtr;
         u8 d = s_rt.st.activeDrill;
         u8 mode = s_rt.st.mode;
-        u16 newBest = drills::getPerCharBest(s_rt.sess, d, drills::liveHumanGmKind());
+        u16 newBest = drills::getPerCharBest(s_rt.sess, drills::drillBestSlot(d), drills::liveHumanGmKind());
         drillHudInitMode(s_rt.st, d, newBest, mode);
         resetDrillRunRuntime(s_rt, false);
         syncDebug();

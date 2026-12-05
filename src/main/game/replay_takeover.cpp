@@ -80,8 +80,63 @@ namespace game {
     static u8 s_modalHoldFrames = 0u;
     static s8 s_modalPrevHDir = 0;
     static u32 s_startPrevMask = 0u;
-    static bool s_modalSwallowStartGame = false;
+    static u32 s_closeReleaseMask[iface::kPadCount];
     static bool s_vanillaPauseInjectGame = false;
+
+    static void setModalFreeze(bool frozen)
+    {
+        setFrozen(frozen);
+        setGameplayPaused(frozen);
+        setCameraPaused(frozen);
+    }
+
+    static int findOpponentPlayer(const FighterRef* refs, int n, int targetPlayer)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            if (refs[i].playerNo != targetPlayer)
+            {
+                return refs[i].playerNo;
+            }
+        }
+        return (targetPlayer == 0) ? 1 : 0;
+    }
+
+    static void applyCloseReleaseWait(gfPadStatus* pads)
+    {
+        for (int p = 0; p < iface::kPadCount; p++)
+        {
+            if (s_closeReleaseMask[p] == 0u)
+            {
+                continue;
+            }
+            if (!padConnectedInMatch(p, pads[p]))
+            {
+                s_closeReleaseMask[p] = 0u;
+                continue;
+            }
+            u32 still = pads[p].m_buttonsCurrentFrame.bits & s_closeReleaseMask[p];
+            s_closeReleaseMask[p] = still;
+            if (still != 0u)
+            {
+                clearPadBits(pads[p], still);
+            }
+        }
+    }
+
+    static void latchModalCloseRelease(const u32 preBtns[iface::kPadCount], const gfPadStatus* pads)
+    {
+        s_startPrevMask = 0u;
+        for (int p = 0; p < iface::kPadCount; p++)
+        {
+            s_closeReleaseMask[p] = preBtns[p];
+            if (pads != NULL && padConnectedInMatch(p, pads[p])
+                && (preBtns[p] & inMatchPad(pads[p].m_controllerType).start) != 0u)
+            {
+                s_startPrevMask |= (1u << p);
+            }
+        }
+    }
 
     static void swallowAllPads(gfPadStatus* pads)
     {
@@ -206,7 +261,7 @@ namespace game {
         s_modalHoldFrames = 0u;
         s_modalPrevHDir = 0;
         s_startPrevMask = 0u;
-        s_modalSwallowStartGame = false;
+        memset(s_closeReleaseMask, 0, sizeof(s_closeReleaseMask));
         s_vanillaPauseInjectGame = false;
         extra::freeNetPtr(s_watchCursor);
         extra::freeNetPtr(s_extSliceBuf);
@@ -258,8 +313,10 @@ namespace game {
 #ifdef __MWERKS__
         if (s_core.modal.open != 0u)
         {
-            setFrozen(false);
+            setModalFreeze(false);
         }
+        memset(s_closeReleaseMask, 0, sizeof(s_closeReleaseMask));
+        s_startPrevMask = 0u;
         replay::ExternalReplayBridge* ext = activeBridge();
         if (ext != NULL)
         {
@@ -413,7 +470,7 @@ namespace game {
         }
     }
 
-    static bool applyWiiHandover(int targetPlayer, int livePort, ReplayOpponentMode oppMode, bool stopIpSwitch)
+    static bool applyWiiTakeover(int targetPlayer, int livePort, ReplayOpponentMode oppMode, bool stopIpSwitch)
     {
         if (stopIpSwitch)
         {
@@ -506,7 +563,7 @@ namespace game {
         }
         u16 captured = core.slice.capturedFrames;
         ReplayOpponentMode mode = captured > 0u ? kReplayOppReplaySlice : kReplayOppLabCpu;
-        if (applyWiiHandover(core.targetPlayer, core.livePort, mode, true))
+        if (applyWiiTakeover(core.targetPlayer, core.livePort, mode, true))
         {
             u32 frame = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             replayCoreActivate(core, core.targetPlayer, core.livePort, mode, frame, fighterCount);
@@ -514,7 +571,7 @@ namespace game {
             {
                 replaySliceStartPlayback(core);
             }
-            TM_LOG("replay: Method B2 handover complete (%u opponent frames -> %s)\n",
+            TM_LOG("replay: Method B2 takeover complete (%u opponent frames -> %s)\n",
                    static_cast<unsigned>(captured), captured > 0u ? "Replay Slice" : "Lab CPU");
         }
         else
@@ -548,9 +605,21 @@ namespace game {
         {
             record::Input in;
             memset(&in, 0, sizeof(in));
-            in.buttons = s_extSliceBuf[i].buttons;
-            in.x = static_cast<float>(s_extSliceBuf[i].stickX) / 127.0f;
-            in.y = static_cast<float>(s_extSliceBuf[i].stickY) / 127.0f;
+            in.buttons = replayGfToIpButtons(s_extSliceBuf[i].buttons);
+            in.x = replayNormStick(s_extSliceBuf[i].stickX);
+            in.y = replayNormStick(s_extSliceBuf[i].stickY);
+            in.cx = replayNormStick(s_extSliceBuf[i].cStickX);
+            in.cy = replayNormStick(s_extSliceBuf[i].cStickY);
+            if ((in.cx > 0.25f || in.cx < -0.25f || in.cy > 0.25f || in.cy < -0.25f)
+                && (in.buttons & 0x0001u) == 0u)
+            {
+                in.buttons |= 0x0001u;
+                if (in.x > -0.15f && in.x < 0.15f && in.y > -0.15f && in.y < 0.15f)
+                {
+                    in.x = in.cx;
+                    in.y = in.cy;
+                }
+            }
             record::runLogWrite(1, static_cast<int>(i), in);
         }
         core.slice.opponentPlayer = ext.sliceOpponent < kReplayMaxPlayers ? ext.sliceOpponent : 1u;
@@ -619,7 +688,7 @@ namespace game {
             oppMode = kReplayOppLabCpu;
         }
         bool stopSwitch = (core.sourceKind == kReplaySrcSqReplay);
-        if (!applyWiiHandover(targetPlayer, livePort, oppMode, stopSwitch))
+        if (!applyWiiTakeover(targetPlayer, livePort, oppMode, stopSwitch))
         {
             return false;
         }
@@ -648,9 +717,11 @@ namespace game {
             replaySetNotice(s_core, kReplayNoticeExportFail);
             return false;
         }
+        FighterRef refs[kMaxFighters];
+        int fighterCount = listFighters(refs, kMaxFighters);
         record::Players who;
         who.hmn = static_cast<int>(s_core.targetPlayer);
-        who.cpu = (who.hmn == 0) ? 1 : 0;
+        who.cpu = findOpponentPlayer(refs, fighterCount, who.hmn);
         const char* why = NULL;
         if (!record::liteStartState().save(who, why))
         {
@@ -667,7 +738,12 @@ namespace game {
                 record::slotCopy(*dst, *src);
             }
         }
-        storage::exportRecording();
+        if (!storage::exportRecording())
+        {
+            replaySetNotice(s_core, kReplayNoticeExportFail);
+            TM_LOG("replay: export moment failed (storage unavailable)\n");
+            return false;
+        }
         replaySetNotice(s_core, kReplayNoticeExported);
         TM_LOG("replay: exported moment (.tmr)\n");
         return true;
@@ -714,6 +790,7 @@ namespace game {
             replay::ExternalReplayBridge* ext = activeBridge();
             if (ext != NULL)
             {
+                s_lastHostSeq = ext->hostSeq;
                 ext->targetPlayer = static_cast<u8>(targetPlayer);
                 ext->livePort = static_cast<u8>(livePort);
                 ext->oppMode = static_cast<u8>(oppMode);
@@ -722,15 +799,6 @@ namespace game {
                 ext->guestSeq++;
                 TM_LOG("replay: TMRB takeover requested (P%d <- port %d, preroll=%uf)\n", targetPlayer + 1,
                        livePort + 1, static_cast<unsigned>(core.keyframes.prerollFrames));
-                // If host already acknowledged synchronously (or no host ack needed), engage immediately.
-                if (ext->hostCmd == replay::kAckTakeoverReady)
-                {
-                    ingestExternalSlice(*ext);
-                    ReplayOpponentMode eff = (oppMode == kReplayOppReplaySlice && core.slice.capturedFrames > 0u)
-                                                 ? kReplayOppReplaySlice
-                                                 : (oppMode == kReplayOppReplaySlice ? kReplayOppLabCpu : oppMode);
-                    return engageTakeoverNow(targetPlayer, livePort, eff, fighterCount, opponentPlayer);
-                }
                 return true;
             }
         }
@@ -854,14 +922,14 @@ namespace game {
             return;
         }
         s_lastHostSeq = ext->hostSeq;
-        if (ext->hostCmd == replay::kAckTakeoverReady && core.phase != kReplayActive)
+        if (ext->hostCmd == replay::kAckTakeoverReady && core.phase != kReplayOff)
         {
             ingestExternalSlice(*ext);
             FighterRef refs[kMaxFighters];
             int fighterCount = listFighters(refs, kMaxFighters);
             int tp = static_cast<int>(ext->targetPlayer);
             int lp = static_cast<int>(ext->livePort);
-            int opp = (tp == 0) ? 1 : 0;
+            int opp = findOpponentPlayer(refs, fighterCount, tp);
             ReplayOpponentMode want = static_cast<ReplayOpponentMode>(
                 ext->oppMode < kReplayOppModeCount ? ext->oppMode : kReplayOppLabCpu);
             if (want == kReplayOppReplaySlice && core.slice.capturedFrames == 0u)
@@ -869,6 +937,11 @@ namespace game {
                 want = kReplayOppLabCpu;
             }
             engageTakeoverNow(tp, lp, want, fighterCount, opp);
+        }
+        else if (ext->hostCmd == replay::kAckRefused)
+        {
+            replaySetNotice(core, kReplayNoticeNoKeyframe);
+            TM_LOG("replay: external bridge refused takeover request\n");
         }
         else if (ext->hostCmd == replay::kAckWatching && core.phase == kReplayActive)
         {
@@ -902,6 +975,7 @@ namespace game {
         }
         if (core.modal.open == 0u)
         {
+            applyCloseReleaseWait(pads);
             // Check fresh Start press on any connected port to open our Takeover Pause Modal.
             if (!match.running || match.paused)
             {
@@ -925,14 +999,14 @@ namespace game {
                     // vanilla replay pause/exit does not steal focus.
                     s_modalPrevBtns = pads[p].m_buttonsCurrentFrame.bits;
                     clearPadBits(pads[p], startBits);
-                    s_modalSwallowStartGame = true;
+                    s_closeReleaseMask[p] |= startBits;
                     core.modal.open = 1u;
                     core.modal.ownerPort = static_cast<u8>(p);
                     core.modal.cursor = 0u;
                     s_modalHoldDir = 0;
                     s_modalHoldFrames = 0u;
                     s_modalPrevHDir = 0;
-                    setFrozen(true);
+                    setModalFreeze(true);
                     playMenuSound(kSoundOpen);
                     TM_LOG("replay: modal opened (port %d)\n", p + 1);
                     return;
@@ -941,17 +1015,35 @@ namespace game {
             return;
         }
 
-        // Modal is open: freeze simulation & consume all owner inputs cleanly.
-        setFrozen(true);
+        // Modal is open: freeze simulation & camera and consume all owner inputs cleanly.
+        setModalFreeze(true);
+        u32 preBtns[iface::kPadCount];
+        s_startPrevMask = 0u;
+        for (int p = 0; p < iface::kPadCount; p++)
+        {
+            if (padConnectedInMatch(p, pads[p]))
+            {
+                preBtns[p] = pads[p].m_buttonsCurrentFrame.bits;
+                if ((preBtns[p] & inMatchPad(pads[p].m_controllerType).start) != 0u)
+                {
+                    s_startPrevMask |= (1u << p);
+                }
+            }
+            else
+            {
+                preBtns[p] = 0u;
+            }
+        }
         u8 op = core.modal.ownerPort;
         if (op >= iface::kPadCount || !padConnectedInMatch(op, pads[op]))
         {
             core.modal.open = 0u;
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             return;
         }
         u32 startBits = inMatchPad(pads[op].m_controllerType).start;
-        u32 cur = pads[op].m_buttonsCurrentFrame.bits;
+        u32 cur = preBtns[op];
         u32 pressed = cur & ~s_modalPrevBtns;
         s_modalPrevBtns = cur;
 
@@ -1003,12 +1095,14 @@ namespace game {
         ReplayModalCmd cmd = replayModalStep(core, stepUp, stepDown, stepLeft, stepRight, btnA, btnB, fighterCount);
         if (cmd == kReplayModalCmdClose)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             playMenuSound(kSoundBack);
         }
         else if (cmd == kReplayModalCmdTakeoverP1 || cmd == kReplayModalCmdTakeoverP2)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             playMenuSound(kSoundConfirm);
             int target = (cmd == kReplayModalCmdTakeoverP1) ? 0 : 1;
             replayTriggerTakeover(target, static_cast<int>(op),
@@ -1032,7 +1126,8 @@ namespace game {
         }
         else if (cmd == kReplayModalCmdBookmark)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             u32 f = (core.sourceKind == kReplaySrcExternalBridge)
                         ? core.watchFrame
                         : *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
@@ -1042,19 +1137,22 @@ namespace game {
         }
         else if (cmd == kReplayModalCmdReturnWatch)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             playMenuSound(kSoundConfirm);
             tryReturnToWatch();
         }
         else if (cmd == kReplayModalCmdExportMoment)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             playMenuSound(kSoundConfirm);
             replayExportMoment();
         }
         else if (cmd == kReplayModalCmdVanillaPause)
         {
-            setFrozen(false);
+            latchModalCloseRelease(preBtns, pads);
+            setModalFreeze(false);
             core.modal.vanillaPauseInject = 1u;
             playMenuSound(kSoundConfirm);
         }
@@ -1086,17 +1184,12 @@ namespace game {
                 }
                 else if (core.modal.open != 0u)
                 {
-                    setFrozen(true);
+                    setModalFreeze(true);
                     swallowAllPads(pads);
                 }
-                else if (s_modalSwallowStartGame)
+                else
                 {
-                    u8 p = core.modal.ownerPort;
-                    if (p < iface::kPadCount)
-                    {
-                        clearPadBits(pads[p], inMatchPad(pads[p].m_controllerType).start);
-                    }
-                    s_modalSwallowStartGame = false;
+                    applyCloseReleaseWait(pads);
                 }
             }
 #endif
@@ -1155,13 +1248,18 @@ namespace game {
         if (core.phase == kReplayPrerollCountdown)
         {
             bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
-            if (!stillPlaying || !match.running || match.paused)
+            if (!stillPlaying)
+            {
+                replayCoreReturnToWatch(core, core.watchFrame);
+                return;
+            }
+            if (!match.running || match.paused)
             {
                 return;
             }
             if (replayStepPrerollCountdown(core))
             {
-                int opp = (core.prerollTargetPlayer == 0u) ? 1 : 0;
+                int opp = findOpponentPlayer(refs, fighterCount, static_cast<int>(core.prerollTargetPlayer));
                 engageTakeoverNow(static_cast<int>(core.prerollTargetPlayer),
                                   static_cast<int>(core.prerollLivePort),
                                   static_cast<ReplayOpponentMode>(core.prerollOppMode),
