@@ -50,7 +50,7 @@ The predicted trajectory uses Project+'s own knockback, gravity, ASDI, and DI eq
 - **Luigi's Misfire.** Project+ tracks a counter across Side Specials: each non-misfire increments it, the seventh misfires, and standing still or misfiring re-rolls the count. `Always` and `Never` position the counter around that threshold; `Default` leaves it alone. Storing a misfire while charging still fires a normal Side Special on that release under `Always`.
 - **Mr. Game & Watch's Judge.** Project+ pre-rolls the next Judge number during the previous Judge and never repeats either of the last two numbers. Returning to `Default` leaves one queued number before normal rolls resume.
 - **Peach's Forward Smash.** Project+ cycles Golf Club, Frying Pan, and Tennis Racket deterministically rather than randomly. Returning to `Default` continues the cycle from the weapon you last forced.
-- **Multi-CPU RNG:** Character RNG was verified in 1v1 matches (player and CPU) across emulator savestates, lab savestates, and recording playback, not with multiple simultaneous CPUs.
+- **Multi-CPU RNG:** Character RNG was verified in 1v1 matches (player and CPU) across emulator savestates, lab savestates, and recording playback, as well as 4-player Training matches (1 player + 3 simultaneous CPUs) for Peach, Mr. Game & Watch, and Luigi.
 
 ## Menu Sounds
 
