@@ -14,6 +14,7 @@ namespace extra {
     void comboTrainerReset();
     void comboTrainerFrame();
     void comboTrainerDraw(const game::MatchState& match);
+    void comboTrainerDraw2d(const game::MatchState& match);
     void comboTrainerSetAnchors(float hmnX, float hmnY, float hmnLr, float cpuX, float cpuY);
     void comboTrainerRepositionCpu();
 

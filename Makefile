@@ -178,7 +178,6 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/record/hud.cpp src/main/ui/match_hud.cpp \
                    src/main/game/code_menu.cpp src/main/game/overlays.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
-                   src/main/game/training_damage.cpp src/main/game/training_controller.cpp \
                    src/main/game/replay_takeover.cpp src/main/game/ready_go_skip.cpp \
                    src/main/record/start_state.cpp src/main/record/slots.cpp
 MAIN_MOVED_SRCS :=

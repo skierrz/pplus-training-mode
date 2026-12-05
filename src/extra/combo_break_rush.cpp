@@ -1332,81 +1332,82 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+        void fillGradH(float x, float y, float w, float h, gfx::Rgba leftCol, gfx::Rgba rightCol)
+        {
+            gfx::prepare();
+            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
+            gfx::vertex(x, y, leftCol);
+            gfx::vertex(x + w, y, rightCol);
+            gfx::vertex(x + w, y + h, rightCol);
+            gfx::vertex(x, y + h, leftCol);
+            GXEnd();
+        }
+
+        gfx::Rgba brAlpha(gfx::Rgba c, float a)
+        {
+            return ui::style::scaleAlpha(c, a);
+        }
+
+        float drawArcadeNum(float x, float capY, const char* s, gfx::Rgba top, gfx::Rgba bot, float cap, float alpha,
+                            int align)
+        {
+            float sc = ui::style::displayScaleForCap(cap);
+            float w = gfx::displayTextWidth(s, sc);
+            if (align == 1) x -= w * 0.5f;
+            else if (align == 2) x -= w;
+            gfx::displayText(x, ui::style::displayYForCap(capY, sc), s, brAlpha(top, alpha), brAlpha(bot, alpha), sc,
+                             sc, 1.35f, brAlpha(kHudOutlineEdge, alpha));
+            return w;
+        }
+
+        // Full-width Stadium Scoreboard Ribbon: frameless arcade broadcast banner with
+        // Solo-Gold top rail, P+ Teal bottom rail, giant DisplayFont score, and 3-column stats.
         void drawBttResultsOverlay(const RushNet& net, float alpha)
         {
             using namespace ui::style;
             const ComboBreakState& st = net.st;
-            const bool wide = gfx::widescreen();
-            const float xs = ui::layout::xsOf(wide);
-            const float bw = 304.0f * xs;
-            const float bh = 166.0f;
-            const float ox = 320.0f - bw * 0.5f;
-            const float oy = 148.0f;
-            const float padX = 16.0f * xs;
-            const float lx = ox + padX;
-            const float rx = ox + bw - padX;
+            const float xs = ui::layout::xsOf(gfx::widescreen());
+            const float ribY = 144.0f, ribH = 176.0f, statTop = ribY + 104.0f;
+            const float colSpan = 360.0f * xs, colLeft = 320.0f - colSpan * 0.5f, colW = colSpan / 3.0f;
 
-            // Pass 1: dim backdrop + minimal smoked-charcoal results plate + stat rows.
-            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, scaleAlpha(0x060A1098u, alpha));
-            drawSmokedPlate(ox, oy, bw, bh, scaleAlpha(0x101824E8u, alpha));
-            drawPlateDivider(ox, oy + 26.0f, bw, xs, alpha);
-            drawPlateDivider(ox, oy + bh - 28.0f, bw, xs, alpha);
+            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, brAlpha(0x0509109Cu, alpha));
+            gfx::fillGradV(0.0f, ribY, 640.0f, ribH, brAlpha(0x0A121EE8u, alpha), brAlpha(0x060A12F0u, alpha));
+            gfx::fillRect(0.0f, ribY, 640.0f, 2.5f, brAlpha(0xFFCA3AFFu, alpha));
+            gfx::fillRect(0.0f, ribY + ribH - 2.5f, 640.0f, 2.5f, brAlpha(0x1AD2B4FFu, alpha));
+            gfx::Rgba ruleCol = brAlpha(0xDCE8F434u, alpha);
+            gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 1.0f, ruleCol);
+            gfx::fillRect(colLeft + colW, statTop + 2.0f, xs, 30.0f, ruleCol);
+            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, xs, 30.0f, ruleCol);
 
-            const float rowTop = oy + 62.0f;
-            const float rowW = bw - 2.0f * padX;
-            for (int r = 0; r < 3; r++)
-            {
-                float ry = rowTop + i2f(r) * 24.0f;
-                gfx::fillRect(lx, ry, rowW, 20.0f, scaleAlpha(0x1C2838CCu, alpha));
-            }
-
-            // Pass 2: batched text.
-            const float titleSc = scaleForCap(kTypeBody);
-            const float metaSc = scaleForCap(kTypeMeta);
-            const float scoreSc = scaleForCap(18.0f);
-            char buf[40];
-
-            const char* title = st.mode == kRushTimed30 ? "Break the Targets! (30s)" : "Break the Targets! (60s)";
-            float tw = gfx::textWidth(title, titleSc);
-            drawShadowText(320.0f - tw * 0.5f, textYForCap(oy + 8.0f, titleSc), title,
-                           scaleAlpha(kHudTextValue, alpha), titleSc);
-
+            char buf[32];
+            drawOutlinedCapCenter(320.0f, ribY + 14.0f,
+                                  st.mode == kRushTimed30 ? "BREAK THE TARGETS! 30S" : "BREAK THE TARGETS! 60S",
+                                  0x1AD2B4FFu, 10.5f, 0.0f, alpha);
             snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.score));
-            float sw = gfx::textWidth(buf, scoreSc);
-            drawShadowText(320.0f - sw * 0.5f, textYForCap(oy + 34.0f, scoreSc), buf,
-                           scaleAlpha(st.newBest ? kHudGold : kHudTextValue, alpha), scoreSc);
+            drawArcadeNum(320.0f, ribY + 34.0f, buf, st.newBest ? 0xFFF090FFu : 0xFFFFFFFFu,
+                          st.newBest ? 0xF59E0BFFu : 0xB8CEE2FFu, 34.0f, alpha, 1);
             if (st.newBest)
             {
-                const char* nb = "NEW BEST!";
-                drawShadowText(rx - gfx::textWidth(nb, metaSc), textYForCap(oy + 40.0f, metaSc), nb,
-                               scaleAlpha(kHudGold, alpha), metaSc);
+                drawOutlinedCapCenter(320.0f, ribY + 76.0f, "NEW PERSONAL BEST!", kHudGold, 10.0f, 0.0f, alpha);
             }
 
-            for (int r = 0; r < 3; r++)
+            static const char* const kColLabels[3] = {"PERSONAL BEST", "TARGETS", "BEST CHAIN"};
+            const u32 vals[3] = {st.bestScore, st.breaks, st.bestStreak};
+            for (int c = 0; c < 3; c++)
             {
-                float ry = textYForCap(rowTop + i2f(r) * 24.0f + 5.0f, metaSc);
-                const char* lbl = r == 0 ? "Personal Best" : (r == 1 ? "Targets Broken" : "Best Chain");
-                if (r == 0) snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.bestScore));
-                else if (r == 1) snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.breaks));
-                else snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.bestStreak));
-                gfx::Rgba vc = (r == 0 && st.newBest) ? kHudGold : kHudTextValue;
-                drawShadowText(lx + 8.0f * xs, ry, lbl, scaleAlpha(kHudTextLabel, alpha), metaSc);
-                drawShadowText(rx - 8.0f * xs - gfx::textWidth(buf, metaSc), ry, buf, scaleAlpha(vc, alpha), metaSc);
+                float cx = colLeft + (i2f(c) + 0.5f) * colW;
+                drawOutlinedCapCenter(cx, statTop + 2.0f, kColLabels[c], kHudTextLabel, 8.5f, 0.0f, alpha);
+                snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(vals[c]));
+                bool gld = (c == 0 && st.newBest != 0u);
+                drawArcadeNum(cx, statTop + 16.0f, buf, gld ? 0xFFF090FFu : 0xFFFFFFFFu,
+                              gld ? 0xF59E0BFFu : 0xB8CEE2FFu, 14.0f, alpha, 1);
             }
 
-            const char* foot = NULL;
-            if (net.timeUpPhase == 3u)
-            {
-                foot = "Returning to Mode Select...";
-            }
-            else
-            {
-                bool sideways = (net.lastPadType == gfPadType::WIIMOTE);
-                foot = sideways ? "2: Play Again   1: Mode Select" : "A: Play Again   B: Mode Select";
-            }
-            float fw = gfx::textWidth(foot, metaSc);
-            drawShadowText(320.0f - fw * 0.5f, textYForCap(oy + bh - 19.0f, metaSc), foot,
-                           scaleAlpha(kHudTextValue, alpha), metaSc);
+            const char* foot = net.timeUpPhase == 3u
+                                   ? "Returning to Mode Select..."
+                                   : (net.lastPadType == gfPadType::WIIMOTE ? "2 Play Again   1 Mode Select"
+                                                                            : "A Play Again   B Mode Select");
+            drawOutlinedCapCenter(320.0f, ribY + ribH + 14.0f, foot, kHudTextValue, kTypeMeta, 0.0f, alpha);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -1436,85 +1437,78 @@ namespace extra {
 #endif
             return;
         }
+
+        // Split Broadcast Corners / Open Top-Center Sky:
+        // Keeps the entire upper-center target airspace (x = 200..440) 100% open while
+        // anchoring feathered arcade corner wings inside the 5% CRT safe margin.
         const bool wide = gfx::widescreen();
         const float xs = ui::layout::xsOf(wide);
-        const ui::layout::Box b = ui::layout::comboBreakHudBox(wide);
-        // Synced pixel-for-pixel to layout::comboBreakHudBox(wide) (316*xs x 40 at y = 24..64).
-        const float ox = b.x0;
-        const float oy = b.y0;
-        const float bw = b.x1 - b.x0;
-        const float bh = b.y1 - b.y0;
+        const float topY = 26.0f;
+        const float wingH = 44.0f;
+        const float leftEdge = 34.0f;
+        const float rightEdge = 606.0f;
+        const float barW = 3.0f * xs;
+        const float leftScrimW = 186.0f * xs;
+        const float rightScrimW = 148.0f * xs;
+        const float lx = leftEdge + barW + 6.0f * xs;
+        const float rx = rightEdge - barW - 6.0f * xs;
 
-        const float padX = ui::style::kFibGap * xs;
-        const float lx = ox + padX;
-        const float rx = ox + bw - padX;
-        const float txtSc = ui::style::scaleForCap(ui::style::kTypeMeta);
-        const float barW = bw - 2.0f * padX;
-        const float barY = oy + bh - 4.0f;
+        const bool timed = (st.mode != kRushFree);
+        unsigned secs = timed ? ((static_cast<unsigned>(st.timerFrames) + 59u) / 60u) : 0u;
+        const bool urgent = timed && (st.finished || secs <= 5u);
 
-        // Pass 1: all quads (smoked glass plate, Panel B inset divider, lifted chain timer track).
-        drawSmokedPlate(ox, oy, bw, bh);
-        drawPlateDivider(ox, oy + 18.0f, bw, xs, 1.0f);
-        gfx::fillRect(lx, barY, barW, 2.0f, 0x34465CA8u);
+        // Pass 1: feathered corner scrim wings + vertical accent bars + crisp chain decay track.
+        fillGradH(leftEdge, topY, leftScrimW, wingH, 0x070C14DCu, 0x070C1400u);
+        gfx::fillRect(leftEdge, topY, barW, wingH, st.newBest != 0u ? 0xFFE052FFu : 0xFFCA3AFFu);
+
+        fillGradH(rightEdge - rightScrimW, topY, rightScrimW, wingH, 0x070C1400u, 0x070C14DCu);
+        gfx::fillRect(rightEdge - barW, topY, barW, wingH, urgent ? 0xFF4D5EFFu : 0x1AD2B4FFu);
+
+        // Crisp 3.5px chain decay bar directly beneath the hero score.
+        const float chainW = 132.0f * xs;
+        const float chainY = topY + 25.0f;
+        gfx::fillRect(lx - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.5f, 0x04070CD8u);
+        gfx::fillRect(lx, chainY, chainW, 3.5f, 0x263446B8u);
         if (st.chainFrames > 0)
         {
-            gfx::fillRect(lx, barY, barW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames), 2.0f,
-                          st.multiplier >= 4 ? (kHudGold & 0xFFFFFFF4u) : (kHudGreen & 0xFFFFFFF0u));
+            float fw = chainW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames);
+            gfx::Rgba fillCol = st.multiplier >= 7 ? kHudRed : (st.multiplier >= 4 ? kHudGold : kHudGreen);
+            gfx::fillRect(lx, chainY, fw, 3.5f, fillCol);
+            if (fw >= 2.5f * xs)
+            {
+                gfx::fillRect(lx + fw - 2.0f * xs, chainY, 2.0f * xs, 3.5f, 0xFFFFFFE8u);
+            }
         }
 
-        // Pass 2: all text (title + timed countdown only when timed, score/multiplier/chain/best).
-        const float topY = ui::style::textYForCap(oy + 4.5f, txtSc);
-        drawShadowText(lx, topY, "Break the Targets!", kHudTextValue, txtSc);
-
-        char buf[32];
-        if (st.mode != kRushFree)
-        {
-            unsigned secs = (static_cast<unsigned>(st.timerFrames) + 59u) / 60u;
-            if (st.finished) strcpy(buf, "Time Up");
-            else snprintf(buf, sizeof(buf), "%u:%02u", secs / 60u, secs % 60u);
-            gfx::Rgba tCol = (st.finished || secs <= 5u) ? kHudRed : kHudGold;
-            drawShadowText(rx - gfx::textWidth(buf, txtSc), topY, buf, tCol, txtSc);
-        }
-
-        const float rowY = ui::style::textYForCap(oy + 22.5f, txtSc);
-        float curX = lx;
-        drawShadowText(curX, rowY, "Score ", kHudTextLabel, txtSc);
-        curX += gfx::textWidth("Score ", txtSc);
-
+        // Pass 2: batched arcade typography (DisplayFont score/multiplier/clock + crisp outlined meta).
+        char buf[36];
+        const float metaSc = ui::style::scaleForCap(9.0f);
         snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.score));
-        drawShadowText(curX, rowY, buf, kHudGold, txtSc);
-        curX += gfx::textWidth(buf, txtSc) + ui::style::kFibGap * xs;
+        float sw = drawArcadeNum(lx, topY + 2.5f, buf, st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
+                                 st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 19.0f, 1.0f, 0);
 
         snprintf(buf, sizeof(buf), "x%u", static_cast<unsigned>(st.multiplier));
-        gfx::Rgba multCol = st.multiplier >= 7 ? kHudRed
-                                               : (st.multiplier >= 4 ? kHudGold
-                                                                     : (st.multiplier >= 2 ? kHudGreen : kHudTextLabel));
-        drawShadowText(curX, rowY, buf, multCol, txtSc);
+        int tier = st.multiplier >= 7 ? 3 : (st.multiplier >= 4 ? 2 : (st.multiplier >= 2 ? 1 : 0));
+        static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
+        static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
+        drawArcadeNum(lx + sw + 7.0f * xs, topY + 7.5f, buf, kMultTop[tier], kMultBot[tier], 13.0f, 1.0f, 0);
 
-        gfx::Rgba rightCol = kHudTextLabel;
-        if (st.mode == kRushFree)
-        {
-            snprintf(buf, sizeof(buf), "Breaks %u", static_cast<unsigned>(st.breaks));
-        }
-        else if (st.bestScore > 0u)
-        {
-            snprintf(buf, sizeof(buf), "Best %u", static_cast<unsigned>(st.bestScore));
-            if (st.newBest != 0u) rightCol = kHudGold;
-        }
-        else
-        {
-            strcpy(buf, "Best --");
-        }
-        float bestW = gfx::textWidth(buf, txtSc);
-        drawShadowText(rx - bestW, rowY, buf, rightCol, txtSc);
+        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xDCE8F4FFu;
+        const char* leftFmt = !timed ? "BREAKS %u  CHAIN %u"
+                                     : (st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u  CHAIN %u" : "BEST --  CHAIN %u"));
+        u32 arg1 = !timed ? st.breaks : (st.bestScore > 0u ? st.bestScore : st.streak);
+        snprintf(buf, sizeof(buf), leftFmt, static_cast<unsigned>(arg1), static_cast<unsigned>(st.streak));
+        drawOutlinedText(lx, ui::style::textYForCap(topY + 32.0f, metaSc), buf, metaCol, metaSc, metaSc);
 
-        snprintf(buf, sizeof(buf), "Chain %u", static_cast<unsigned>(st.streak));
-        float stkW = gfx::textWidth(buf, txtSc);
-        float stkX = rx - bestW - ui::style::kFibGap * xs - stkW;
-        if (stkX > curX + ui::style::kFibPad * xs)
-        {
-            drawShadowText(stkX, rowY, buf, st.streak > 0 ? kHudGreen : ui::style::kLabMutedText, txtSc);
-        }
+        gfx::Rgba cTop = !timed ? 0x7CF4E0FFu : (urgent ? 0xFF8892FFu : 0xFFFFFFFFu);
+        gfx::Rgba cBot = !timed ? 0x14B8A6FFu : (urgent ? 0xDC2626FFu : 0xB8CEE2FFu);
+        if (!timed || st.finished) strcpy(buf, timed ? "TIME UP!" : "INFINITE");
+        else snprintf(buf, sizeof(buf), "%u:%02u", secs / 60u, secs % 60u);
+        drawArcadeNum(rx, timed ? (topY + 2.5f) : (topY + 6.5f), buf, cTop, cBot, timed ? 19.5f : 14.0f, 1.0f, 2);
+
+        snprintf(buf, sizeof(buf), timed ? "%u TARGETS" : "FREE PLAY", static_cast<unsigned>(st.breaks));
+        drawOutlinedText(rx - gfx::textWidth(buf, metaSc), ui::style::textYForCap(topY + 30.0f, metaSc), buf,
+                         0xDCE8F4FFu, metaSc, metaSc);
 #if TM_TEST_TELEMETRY
         net->debug.draw2dCalls++;
 #endif

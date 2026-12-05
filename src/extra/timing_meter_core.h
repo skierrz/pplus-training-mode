@@ -278,7 +278,7 @@ namespace extra {
                     }
                     else if (in.autoLCancel == 0)
                     {
-                        tmStartHold(st, kTmKindLCancel, kTmOutcomeMiss, 0, 0.0f, kTmColRed, kTmHoldFrames, 0);
+                        tmStartHold(st, kTmKindLCancel, kTmOutcomeMiss, 0, 1.0f, kTmColRed, kTmHoldFrames, 0);
                     }
                     st.lcInAerial = 0;
                     st.lcPressed = 0;

@@ -1,7 +1,10 @@
 #include "extra/combo_trainer.h"
 
 #include <GX/GXTypes.h>
+#include <cstdio>
 #include <ft/fighter.h>
+#include <gf/gf_camera.h>
+#include <mt/mt_vector.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <string.h>
@@ -20,10 +23,13 @@
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/gfx/draw.h"
+#include "main/gfx/text.h"
 #include "main/savestate/savestate.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
+#include "main/ui/hud_layout.h"
 #include "main/ui/state_colors.h"
+#include "main/ui/style.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -88,6 +94,8 @@ namespace extra {
         ComboMeterValues meters[game::kMaxFighters];
         bool meterValid[game::kMaxFighters];
         HmnAnchor hmnAnchors[game::kMaxFighters];
+        float smoothY[game::kMaxFighters];
+        u8 smoothValid[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         ComboDebugBlock debug;
 #endif
@@ -583,105 +591,172 @@ namespace extra {
         }
     }
 
-    // Draws a world-space horizontal bar unified with Overhead Timing Bar styling.
-    static void drawBar(float cx, float cy, float w, float h, float ratio, gfx::Rgba fillColor)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void drawFudgeBar2d(float cx, float cy, float w, float h, float xs, float ratio, gfx::Rgba fillCol,
+                               int frames, bool actTag)
     {
-        float x0 = cx - w * 0.5f;
-        float y0 = cy - h * 0.5f;
-        // Crisp dark navy-obsidian outer border + matte slate backing matching timing_meter.cpp.
-        gfx::fillRect(x0 - 0.65f, y0 - 0.65f, w + 1.30f, h + 1.30f, 0x060C12E8u);
-        gfx::fillRect(x0, y0, w, h, 0x121C26DCu);
+        float x0 = i2f(f2i(cx - w * 0.5f + 0.5f));
+        float y0 = i2f(f2i(cy - h * 0.5f + 0.5f));
+        static const float kPad[3] = {2.0f, 1.0f, 0.0f};
+        static const gfx::Rgba kRim[3] = {0xFFFFFFFFu, 0x06090EFFu, 0x101620E8u};
+        for (int k = 0; k < 3; k++)
+        {
+            float p = kPad[k];
+            gfx::fillRect(x0 - p * xs, y0 - p, w + 2.0f * p * xs, h + 2.0f * p, kRim[k]);
+        }
         if (ratio > 0.0f)
         {
             float fw = w * (ratio > 1.0f ? 1.0f : ratio);
-            gfx::fillRect(x0, y0, fw, h, fillColor);
+            if (fw < 1.5f * xs) fw = 1.5f * xs;
+            gfx::fillRect(x0, y0, fw, h, fillCol);
         }
+        char tag[10];
+        if (actTag) strcpy(tag, "ACT");
+        else snprintf(tag, sizeof(tag), "%df", frames);
+        const float sc = ui::style::scaleForCap(8.5f);
+        drawOutlinedText(x0 + w + 5.0f * xs, ui::style::textYForCap(y0 + (h - 8.5f) * 0.5f, sc), tag, 0xF4F8FCFFu,
+                         sc, sc);
     }
 
-    // Draws a minimal neutral world-space DI stick ring centred on (cx, cy).
-    static void drawDiRing(float cx, float cy, float r, float dx, float dy)
+    // Fudgepop signature filled #CCCCCC DI stick circle: white outer + black inner rim,
+    // black stem, white center pivot dot, and black-outlined #FF8800 orange tip dot.
+    static void drawFudgeDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy)
     {
-        gfx::lineBegin(GX_LINESTRIP, 17, 10);
-        for (int i = 0; i < 17; i++)
+        static const float kDr[3] = {2.0f, 1.0f, 0.0f};
+        static const gfx::Rgba kDc[3] = {0xFFFFFFFFu, 0x06090EFFu, 0xCCCCCCFFu};
+        for (int k = 0; k < 3; k++)
         {
-            float ux, uy;
-            unitPoint16(i, ux, uy);
-            gfx::vertex(cx + ux * r, cy + uy * r, 0xD8D8D8CC);
+            float rr = r + kDr[k];
+            gfx::fillEllipse(cx, cy, rr * xs, rr, kDc[k]);
         }
-        gfx::lineBegin(GX_LINES, 2, 16);
-        gfx::vertex(cx, cy, 0xFFFFFFFF);
-        gfx::vertex(cx + dx * r, cy + dy * r, 0xFF9830FF);
+        float tx = cx + dx * r * 0.84f * xs;
+        float ty = cy - dy * r * 0.84f;
+        gfx::lineBegin(GX_LINES, 2, 12);
+        gfx::vertex(cx, cy, 0x101010FFu);
+        gfx::vertex(tx, ty, 0x101010FFu);
+        gfx::fillEllipse(cx, cy, 2.0f * xs, 2.0f, 0xFFFFFFFFu);
+        gfx::fillEllipse(tx, ty, 3.0f * xs, 3.0f, 0x06090EFFu);
+        gfx::fillEllipse(tx, ty, 1.9f * xs, 1.9f, 0xFF8800FFu);
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     void comboTrainerDraw(const game::MatchState& match)
     {
+        (void)match;
+    }
+
+    void comboTrainerDraw2d(const game::MatchState& match)
+    {
         ComboNet* net = s_net;
         const main::ComboTrainerSettings& cfg = main::settings().comboTrainer;
-        if (net == NULL || !match.running || match.paused || cfg.enabledMeters == 0)
+        gfCameraManager* camMgr = gfCameraManager::getManager();
+        if (net == NULL || !match.running || match.paused || cfg.enabledMeters == 0
+            || gfx::lineHeight(0.5f) <= 0.0f || !game::isRam(camMgr))
         {
             return;
         }
+        const float xs = ui::layout::xsOf(gfx::widescreen());
+        const u8 cbMode = ui::activeColorblindMode();
+        const bool cb = (cbMode != main::kColorblindOff);
+
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         const bool cpuStandby = drillPracticeCpuInStandby();
+        float usedX[game::kMaxFighters];
+        float usedTopY[game::kMaxFighters];
+        int usedCount = 0;
         for (int i = 0; i < n; i++)
         {
-            if (cpuStandby && refs[i].cpu)
-            {
-                continue;
-            }
+            if (cpuStandby && refs[i].cpu) continue;
             int p = refs[i].playerNo;
-            if (p < 0 || p >= game::kMaxFighters || !net->meterValid[p])
-            {
-                continue;
-            }
+            if (p < 0 || p >= game::kMaxFighters || !net->meterValid[p]) continue;
             const ComboMeterValues& mv = net->meters[p];
-            if (mv.activeMask == 0)
-            {
-                continue;
-            }
+            if (mv.activeMask == 0) { net->smoothValid[p] = 0u; continue; }
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
-            if (m == NULL || !game::isRam(m->m_groundModule))
-            {
-                continue;
-            }
-            Vec2f top = m->m_groundModule->getUpPos(0);
-            float cx = top.m_x;
-            float cy = top.m_y + 10.5f;
+            if (m == NULL || !game::isRam(m->m_groundModule)) continue;
 
-            // Main state bar (priority: shieldstun > hitlag > hitstun > timeUntilIASA).
-            // Unified Layer 2 valence palette: Hot Amber-Orange for Stun/Hitlag, Emerald for IASA.
-            u8 cbMode = ui::activeColorblindMode();
-            static const u8 kMainBit[4] = {
-                main::kMeterShieldstun, main::kMeterHitlag, main::kMeterHitstun, main::kMeterIasa
-            };
-            static const u8 kMainState[4] = {
-                ui::kStateColorStun, ui::kStateColorStun, ui::kStateColorStun, ui::kStateColorActionable
-            };
-            const float ratios[4] = {mv.shieldStunRatio, mv.hitlagRatio, mv.hitstunRatio, mv.iasaRatio};
-            for (int mi = 0; mi < 4; mi++)
+            Vec2f top = m->m_groundModule->getUpPos(0);
+            Vec3f wp(top.m_x, top.m_y + 8.5f, 0.0f);
+            Vec2f sp(0.0f, 0.0f);
+            camMgr->m_cameras[0].calcProjection3Dto2D(&wp, &sp);
+            float sx = clampf(sp.m_x, 54.0f, 566.0f);
+            float rawY = clampf(sp.m_y - 12.0f, 44.0f, 392.0f);
+            float dy = rawY - net->smoothY[p];
+            if (net->smoothValid[p] == 0u) { net->smoothY[p] = rawY; net->smoothValid[p] = 1u; }
+            else if (dy > 18.0f || dy < -18.0f) net->smoothY[p] += dy * 0.45f;
+            else if (dy > 1.5f || dy < -1.5f) net->smoothY[p] += dy * 0.22f;
+
+            float cx = i2f(f2i(sx + 0.5f));
+            float cy = i2f(f2i(net->smoothY[p] + 0.5f));
+            // De-overlap vertically when fighters stand on top of each other (shield pressure/grab/hitlag).
+            for (int u = 0; u < usedCount; u++)
             {
-                if ((mv.activeMask & kMainBit[mi]) != 0)
+                float dxu = cx - usedX[u];
+                if (dxu > -98.0f * xs && dxu < 98.0f * xs && cy > usedTopY[u] - 22.0f && cy < usedTopY[u] + 22.0f)
                 {
-                    drawBar(cx, cy, 16.0f, 2.6f, ratios[mi], ui::stateColor(kMainState[mi], cbMode));
-                    cy += 4.2f;
-                    break;
+                    cy = usedTopY[u] - 22.0f;
+                    if (cy < 42.0f) cy = 42.0f;
                 }
             }
 
-            // Invincibility / Ledge Invincibility bar (Bright Ice-Aqua).
+            // 1. Main state bar (priority: Shieldstun > Hitlag fill-up > Hitstun > IASA 2-phase).
+            float r = -1.0f;
+            int frms = 0;
+            bool act = false;
+            gfx::Rgba col = 0u;
+            u8 cbSt = ui::kStateColorStun;
+            if ((mv.activeMask & main::kMeterShieldstun) != 0)
+            {
+                r = mv.shieldStunRatio; frms = mv.shieldStunFrames; col = 0x0088FFFFu; cbSt = ui::kStateColorStartup;
+            }
+            else if ((mv.activeMask & main::kMeterHitlag) != 0)
+            {
+                frms = mv.hitlagFrames;
+                r = frms <= 1 ? 1.0f : clampf(1.0f - mv.hitlagRatio, 0.14f, 0.94f);
+                col = 0x00CC00FFu; cbSt = ui::kStateColorActionable;
+            }
+            else if ((mv.activeMask & main::kMeterHitstun) != 0)
+            {
+                r = mv.hitstunRatio; frms = mv.hitstunFrames; col = 0xFF8800FFu;
+            }
+            else if ((mv.activeMask & main::kMeterIasa) != 0)
+            {
+                frms = mv.iasaFrames; act = (frms <= 1);
+                r = act ? 1.0f : mv.iasaRatio;
+                col = act ? 0x00CC00FFu : 0xCCFF00FFu; cbSt = ui::kStateColorActionable;
+            }
+            if (r >= 0.0f)
+            {
+                drawFudgeBar2d(cx, cy, 64.0f * xs, 8.0f, xs, r, cb ? ui::stateColor(cbSt, cbMode) : col, frms, act);
+                cy -= 14.0f;
+            }
+
+            // 2. Secondary Intangibility / Ledge Invincibility bar.
             if ((mv.activeMask & (main::kMeterLedgeIntang | main::kMeterIntang)) != 0)
             {
                 bool ledge = (mv.activeMask & main::kMeterLedgeIntang) != 0;
-                float ratio = ledge ? mv.ledgeIntangRatio : mv.intangRatio;
-                drawBar(cx, cy, 12.0f, 2.0f, ratio, ui::stateColor(ui::kStateColorGalint, cbMode));
-                cy += 3.4f;
+                drawFudgeBar2d(cx, cy, 52.0f * xs, 6.0f, xs, ledge ? mv.ledgeIntangRatio : mv.intangRatio,
+                               cb ? ui::stateColor(ui::kStateColorGalint, cbMode)
+                                  : (ledge ? 0x00CC00FFu : 0x0088DDFFu),
+                               ledge ? mv.ledgeIntangFrames : mv.intangFrames, false);
+                cy -= 12.0f;
             }
 
-            // DI stick indicator ring.
+            // 3. Fudgepop signature filled DI stick circle.
             if ((mv.activeMask & main::kMeterDi) != 0)
             {
-                drawDiRing(cx, cy + 2.2f, 2.8f, mv.diX, mv.diY);
+                drawFudgeDiCircle2d(cx, cy - 8.0f, 10.0f, xs, mv.diX, mv.diY);
+                cy -= 22.0f;
+            }
+            if (usedCount < game::kMaxFighters)
+            {
+                usedX[usedCount] = cx;
+                usedTopY[usedCount] = cy;
+                usedCount++;
             }
         }
     }
