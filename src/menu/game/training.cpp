@@ -76,17 +76,17 @@ namespace training {
         bool ptr;
     };
     static const Word kStartPath[] = {
-        {0x806F1550, 0x3BC00001, false}, // li r30,1
-        {0x806F1554, 0x39C00007, false}, // li r14,7
-        {0x806F167C, 0x80110284, false}, // lwz r0,0x284(r17)    state 6: the exit code
-        {0x806F1680, 0x2C000002, false}, // cmpwi r0,2
-        {0x806F16C0, 0x93CF0008, false}, // stw r30,0x8(r15)     next state 1
-        {0x806F16C4, 0x7DE37B78, false}, // mr r3,r15
-        {0x806F16C8, 0x91CF000C, false}, // stw r14,0xC(r15)     then 7, the match
-        {0x806F16CC, 0x9ACF0010, false}, // stb r22,0x10(r15)
-        {0x806F16D0, 0x48000279, false}, // bl setupTraining
-        {0x807038C4, 0x806F1628, true},  // jump table, state 4
-        {0x807038CC, 0x806F167C, true}   // jump table, state 6
+        {addrs::rel::kSqTrainingLiR30, 0x3BC00001, false},                       // li r30,1
+        {addrs::rel::kSqTrainingLiR14, 0x39C00007, false},                       // li r14,7
+        {addrs::rel::kSqTrainingState6, 0x80110284, false},                      // lwz r0,0x284(r17)    state 6: the exit code
+        {addrs::rel::kSqTrainingState6Cmp, 0x2C000002, false},                   // cmpwi r0,2
+        {addrs::rel::kSqTrainingNextState1, 0x93CF0008, false},                  // stw r30,0x8(r15)     next state 1
+        {addrs::rel::kSqTrainingMrR3R15, 0x7DE37B78, false},                     // mr r3,r15
+        {addrs::rel::kSqTrainingNextState7, 0x91CF000C, false},                  // stw r14,0xC(r15)     then 7, the match
+        {addrs::rel::kSqTrainingStbR22, 0x9ACF0010, false},                      // stb r22,0x10(r15)
+        {addrs::rel::kSqTrainingBlSetup, 0x48000279, false},                     // bl setupTraining
+        {addrs::rel::kSqTrainingJmpState4, addrs::rel::kSqTrainingState4, true}, // jump table, state 4
+        {addrs::rel::kSqTrainingJmpState6, addrs::rel::kSqTrainingState6, true}  // jump table, state 6
     };
 
     static u8* at(void* base, u32 offset)
