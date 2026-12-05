@@ -237,6 +237,36 @@ def judge_part(t, only):
     e.h.call("frame_advance", n=2)
     r.inp.stop()
     e.h.call("resume")
+    if not only or "judge-multi-cpu" in only:
+        t.step = "judge-multi-cpu"
+        nav.set_training_cpus(e, 3)
+        e.wait_for("4 G&W fighters", lambda: all(r.f.by_player(p) is not None for p in range(4)), 180, every=4)
+        e.advance(8)
+        e.h.call("pause")
+        entries = [r.f.by_player(p) for p in range(4)]
+        if any(ft is None for ft in entries):
+            raise RngError(f"judge-multi-cpu: expected 4 fighters, got {[bool(ft) for ft in entries]}")
+        mods4 = [r.f.modules(ft) for ft in entries]
+
+        def read_gw4():
+            res = []
+            for m in mods4:
+                gi = e.ptr(u32(m, MOD_WORK) + WORK_INSTANCE)
+                base = e.u32(gi + 0xC)
+                res.append((s32(e.read(base + 67 * 4, 4), 0), s32(e.read(base + 68 * 4, 4), 0)))
+            return res
+
+        r.set(S_HAMMER, 9)
+        e.h.call("frame_advance", n=4)
+        got9 = read_gw4()
+        t.check(got9 == [(8, 0)] * 4, "judge-multi-cpu 9", f"4P G&W (LA[67],LA[68]) = {got9}")
+        r.set(S_HAMMER, 5)
+        e.h.call("frame_advance", n=4)
+        got5 = read_gw4()
+        t.check(got5 == [(4, 5)] * 4, "judge-multi-cpu 5", f"4P G&W (LA[67],LA[68]) = {got5}")
+        r.set(S_HAMMER, 0)
+        e.h.call("frame_advance", n=2)
+        e.h.call("resume")
     nav.finish_training(e)
 
 
@@ -247,7 +277,7 @@ def judge_part(t, only):
 # (FitLuigi.pac 0x8958), so it is written once the side special has started.
 S_MISFIRE = 295
 MISFIRE_VALUES = ["Default", "Always Misfire", "Never Misfire"]
-MISFIRE_SCENARIOS = ["misfire-default", "misfire-always", "misfire-never"]
+MISFIRE_SCENARIOS = ["misfire-default", "misfire-always", "misfire-never", "misfire-multi-cpu"]
 WORK_INTS = 0xC
 MOTION_KIND = 0x58  # the motion module's subaction (scripts/cpu_tests.py reads it the same way)
 LA_COUNT, LA_DAMAGE, RA_MISFIRE = 91, 92, 18
@@ -349,7 +379,7 @@ def misfire_part(t, only):
     e.h.call("frame_advance", n=30)
     idle = os.path.join(os.path.dirname(t.idle), "rng-luigi.sav")
     e.h.call("save_state", path=idle)
-    for value, name in enumerate(MISFIRE_SCENARIOS):
+    for value, name in enumerate(MISFIRE_SCENARIOS[:3]):
         if only and name not in only:
             continue
         t.step = name
@@ -372,6 +402,49 @@ def misfire_part(t, only):
     e.h.call("frame_advance", n=2)
     r.inp.stop()
     e.h.call("resume")
+    if not only or "misfire-multi-cpu" in only:
+        t.step = "misfire-multi-cpu"
+        nav.set_training_cpus(e, 3)
+        e.wait_for("4 Luigi fighters", lambda: all(r.f.by_player(p) is not None for p in range(4)), 180, every=4)
+        e.wait_for("CPU2/3 Luigi idle",
+                   lambda: all(Luigi(e, r.f, r.f.by_player(p), f"P{p + 1}").p.status() == ST_WAIT for p in (2, 3)),
+                   180, every=4)
+        e.h.call("pause")
+        entries = [r.f.by_player(p) for p in range(4)]
+        extra_luigis = [Luigi(e, r.f, entries[2], "CPU2"), Luigi(e, r.f, entries[3], "CPU3")]
+        idle4 = os.path.join(os.path.dirname(t.idle), "rng-luigi-4p.sav")
+        e.h.call("save_state", path=idle4)
+        for mode_val, label_m, write_c, want_misfire in ((1, "always", 0, True), (2, "never", 7, False)):
+            e.h.call("load_state", path=idle4)
+            e.h.call("pause")
+            e.h.call("frame_advance", n=1)
+            r.set(S_MISFIRE, mode_val)
+            e.h.call("frame_advance", n=1)
+
+            def each4(i, c=write_c):
+                if i == WRITE_AT:
+                    for g in extra_luigis:
+                        g.set_count(c)
+
+            scripts4 = {2: frames_to_steps(press(1, B_SPECIAL, -1.0, 0.0), MISFIRE_FRAMES),
+                        3: frames_to_steps(press(1, B_SPECIAL, 1.0, 0.0), MISFIRE_FRAMES)}
+            rows4 = r.inp.run(scripts4, read=lambda i: [g.row() for g in extra_luigis], each=each4)
+            r.inp.stop()
+            for k, g in enumerate(extra_luigis):
+                mine = [row[k] for row in rows4]
+                at = next((i for i, x in enumerate(mine) if x[0] == ST_SIDE_LAUNCH), None)
+                if at is None:
+                    raise RngError(f"misfire-multi-cpu {label_m} {g.name}: never entered launch (statuses {[x[0] for x in mine]})")
+                launch = [x for x in mine[at:] if x[0] == ST_SIDE_LAUNCH]
+                flags = {x[1] for x in launch}
+                subs = {x[2] for x in launch}
+                want_sub = SUB_MISFIRE if want_misfire else SUB_NORMAL
+                t.check(flags == {want_misfire} and subs == {want_sub},
+                        f"misfire-multi-cpu {label_m} {g.name}",
+                        f"4P {g.name} count={write_c} -> flag={flags}, sub={sorted(hex(s) for s in subs)}")
+        r.set(S_MISFIRE, 0)
+        e.h.call("frame_advance", n=2)
+        e.h.call("resume")
     nav.finish_training(e)
 
 
@@ -964,6 +1037,34 @@ class Tester:
                        f"set through the lab menu ({TURNIP_VALUES[turnip]}, {SMASH_VALUES[smash]}): smash "
                        f"{SMASH_VALUES[w[0]]}, pull {'face ' + str(t[0]) if t else kind}")
 
+    def sc_multi_cpu(self):
+        e, r = self.emu, self.r
+        self.load(0x8888)
+        e.h.call("resume")
+        nav.set_training_cpus(e, 3)
+        e.wait_for("4 Peach fighters", lambda: all(r.f.by_player(p) is not None for p in range(4)), 180, every=4)
+        e.advance(8)
+        e.h.call("pause")
+        entries = [r.f.by_player(p) for p in range(4)]
+        if any(ft is None for ft in entries):
+            raise RngError(f"peach-multi-cpu: expected 4 fighters, got {[bool(ft) for ft in entries]}")
+        peaches4 = [Peach(e, r.f, ft, f"P{p + 1}") for p, ft in enumerate(entries)]
+        r.set(S_TURNIP, TURNIP_VALUES.index("Stitch Face Turnip"))
+        r.set(S_SMASH, SMASH_VALUES.index("Frying Pan"))
+        e.h.call("frame_advance", n=4)
+        flags_pan = [p.flag_word() & 0x700 for p in peaches4]
+        odds_val = peaches4[0].odds()
+        self.check(flags_pan == [0x100] * 4 and odds_val == ODDS_NEVER, "peach-multi-cpu pan",
+                   f"4P Peach smash flags={[hex(x) for x in flags_pan]}, odds={odds_val}")
+        r.set(S_SMASH, SMASH_VALUES.index("Tennis Racket"))
+        e.h.call("frame_advance", n=4)
+        flags_racket = [p.flag_word() & 0x700 for p in peaches4]
+        self.check(flags_racket == [0x200] * 4, "peach-multi-cpu racket",
+                   f"4P Peach smash flags={[hex(x) for x in flags_racket]}")
+        r.set(S_TURNIP, 0)
+        r.set(S_SMASH, 0)
+        e.h.call("frame_advance", n=2)
+
 
 def scenarios(t):
     return [
@@ -982,6 +1083,7 @@ def scenarios(t):
         ("record-turnip", t.sc_record_turnip),
         ("record-smash", t.sc_record_smash),
         ("menu", t.sc_menu),
+        ("peach-multi-cpu", t.sc_multi_cpu),
     ]
 
 
@@ -995,7 +1097,7 @@ class JudgeOnly(Exception):
     """--only names Judge scenarios alone: the Peach boot is skipped."""
 
 
-JUDGE_SCENARIOS = ["judge-default"] + [f"judge-{v}" for v in range(1, 10)]
+JUDGE_SCENARIOS = ["judge-default"] + [f"judge-{v}" for v in range(1, 10)] + ["judge-multi-cpu"]
 
 
 def cmd_test_rng(rest):

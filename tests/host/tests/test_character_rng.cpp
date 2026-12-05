@@ -343,3 +343,55 @@ TEST(character_rng, unattached_apply_never_mutates_persistent_peach_tables)
     CHECK(!extra::characterRng(main::kRngApply));
     CHECK_EQ(80, peachPac->odds);
 }
+
+TEST(character_rng, multi_cpu_4p_applies_across_all_human_and_cpu_fighters)
+{
+    setupRngWorld();
+    PeachDataBlock* peachPac = makePeachData(80);
+    g_ftCommonDataAccesser.setData(Fighter_Peach, peachPac->header);
+
+    ftEntry* p1Peach = addEntry(0, 0, 0x10000, Fighter_Peach, 80);
+    ftEntry* cpu1Peach = addEntry(1, 1, 0x20001, Fighter_Peach, 80);
+    s_lastFake->isCpu = true;
+    ftEntry* cpu2Gnw = addEntry(2, 2, 0x30002, extra::kFtGameWatch, 0);
+    s_lastFake->isCpu = true;
+    ftEntry* cpu3Luigi = addEntry(3, 3, 0x40003, extra::kFtLuigi, 0);
+    s_lastFake->isCpu = true;
+
+    soWorkManageModule* wP1 = p1Peach->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
+    soWorkManageModule* wC1 = cpu1Peach->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
+    soWorkManageModule* wC2 = cpu2Gnw->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
+    soWorkManageModule* wC3 = cpu3Luigi->m_instances[0].m_fighter->m_moduleAccesser->m_enumerationStart->m_workManageModule;
+    wC3->setInt(0, extra::kMisfireCount);
+
+    main::settings().characterRng.peachTurnip = main::kTurnipStitchFace;
+    main::settings().characterRng.peachSmash = main::kSmashFryingPan;
+    main::settings().characterRng.gnwHammer = 9;
+    main::settings().characterRng.luigiMisfire = main::kMisfireAlways;
+
+    CHECK(extra::characterRng(main::kRngPeach));
+    CHECK(extra::characterRng(main::kRngGameWatch));
+    CHECK(extra::characterRng(main::kRngLuigi));
+    CHECK(extra::characterRng(main::kRngAny));
+    CHECK(extra::characterRng(main::kRngApply));
+
+    CHECK_EQ(-1, peachPac->odds);
+    CHECK(wP1->isFlag(extra::kFlagGolfClub));
+    CHECK(!wP1->isFlag(extra::kFlagFryingPan));
+    CHECK(wC1->isFlag(extra::kFlagGolfClub));
+    CHECK(!wC1->isFlag(extra::kFlagFryingPan));
+    CHECK_EQ(8, wC2->getInt(extra::kJudgeNext));
+    CHECK_EQ(0, wC2->getInt(extra::kJudgeBefore));
+    CHECK_EQ(static_cast<int>(extra::kMisfireAt), wC3->getInt(extra::kMisfireCount));
+
+    // Switch Luigi to Never Misfire and G&W to Judge 5; verify all 3 CPUs update.
+    main::settings().characterRng.gnwHammer = 5;
+    main::settings().characterRng.luigiMisfire = main::kMisfireNever;
+    CHECK(extra::characterRng(main::kRngApply));
+    CHECK_EQ(4, wC2->getInt(extra::kJudgeNext));
+    CHECK_EQ(5, wC2->getInt(extra::kJudgeBefore));
+    CHECK_EQ(static_cast<int>(extra::kMisfireAt - 1), wC3->getInt(extra::kMisfireCount));
+
+    extra::characterRngDetach();
+    CHECK_EQ(80, peachPac->odds);
+}
