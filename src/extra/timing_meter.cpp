@@ -272,10 +272,9 @@ namespace extra {
         if (alpha <= 0.02f) return;
 
         const u8 cbMode = ui::activeColorblindMode();
-        const bool cb = (cbMode != main::kColorblindOff);
-        const gfx::Rgba cRed = cb ? ui::gradeColor(ui::kGradeBad, cbMode) : 0xF05E64FFu;
-        const gfx::Rgba cGrn = cb ? ui::gradeColor(ui::kGradeGood, cbMode) : 0x8AF09AFFu;
-        const gfx::Rgba cAmb = cb ? ui::gradeColor(ui::kGradeOkay, cbMode) : 0xD8BC4CFFu;
+        const gfx::Rgba cRed = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
+        const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
+        const gfx::Rgba cAmb = ui::timingTerrainColor(ui::kTimingMid, cbMode);
 
         gfx::Rgba cells[21];
         int count = 12;
@@ -373,10 +372,6 @@ namespace extra {
         else if (v.kind == kTmKindWavedash)
         {
             // Always-lit 15-cell Wavedash bar: 7 coral-red Early (jumpsquat) | 8 smooth Mint -> Yellow -> Warm-Orange Late.
-            static const gfx::Rgba kWdGrad[8] = {
-                0x8AF09AFFu, 0xA8EA7EFFu, 0xC8E064FFu, 0xE2D052FFu,
-                0xF0BC46FFu, 0xF6A442FFu, 0xF48A48FFu, 0xF06E54FFu
-            };
             count = 15;
             leftLbl = "Early";
             rightLbl = "Late";
@@ -384,7 +379,7 @@ namespace extra {
             for (int i = 0; i < 7; i++) cells[i] = cRed;
             for (int i = 0; i < 8; i++)
             {
-                cells[7 + i] = cb ? (i == 0 ? cGrn : (i <= 2 ? cAmb : cRed)) : kWdGrad[i];
+                cells[7 + i] = ui::timingWavedashColor(i, cbMode);
             }
             if (!isHold)
             {

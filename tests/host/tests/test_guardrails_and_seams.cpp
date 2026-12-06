@@ -144,7 +144,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.display.grabVisualizer <= 3u);
         CHECK(s.display.psaInspector < main::kPsaTargetCount);
         CHECK(s.display.inputViewer <= 3u);
-        CHECK(s.display.diVectorMode < main::kDiVectorModeCount);
+        CHECK(s.display.diVectorMode < main::kDiGuideModeCount);
 
         // Area 4 & 5: Info
         for (int side = 0; side < 2; side++)
@@ -220,6 +220,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.comboTrainer.resetDelay < main::kComboDelayCount);
         CHECK(s.comboTrainer.postHitstunEscape < main::kComboEscapeCount);
         CHECK(s.comboTrainer.recoveryMixup < main::kRecMixupCount);
+        CHECK(s.comboTrainer.meterNumbers < main::kStudyModeCount);
 
         // Area 16: Fighter Mechanics (including Olimar bitpacks)
         CHECK(s.fighterMechanics.olimarPikmin < main::kOlimarPikminCount);
@@ -232,6 +233,8 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         // Area 19: Input Viewer Options
         CHECK(s.inputViewerOpts.mode < main::kViewerModeCount);
         CHECK(s.inputViewerOpts.labels <= 1u);
+        CHECK(s.inputViewerOpts.moveFrameData < main::kStudyModeCount);
+        CHECK(s.inputViewerOpts.hitboxArrows < main::kStudyModeCount);
     }
     main::resetSettings();
 }
@@ -604,7 +607,7 @@ TEST(fuzz, nan_inf_and_extreme_coords_in_geom_di_and_heatmap)
     const float kHuge = 1e30f;
     const float kWeird[] = {kNan, kPosInf, kNegInf, kHuge, -kHuge, 0.0f, -0.0f, 1e-30f};
 
-    // 1. di_picker_core: diPickerSqrt, diNormalizeUnit, resolveDiVector
+    // 1. di_picker_core: diPickerSqrt, diNormalizeUnit, resolveSurvivalDi, resolveMaxComboDi, diQuantizeCoord
     for (u32 i = 0; i < sizeof(kWeird) / sizeof(kWeird[0]); i++)
     {
         float sq = extra::diPickerSqrt(kWeird[i]);
@@ -612,11 +615,12 @@ TEST(fuzz, nan_inf_and_extreme_coords_in_geom_di_and_heatmap)
         float nx = kWeird[i];
         float ny = kWeird[(i + 3) % 8];
         extra::diNormalizeUnit(nx, ny);
-        for (u8 mode = 0; mode <= main::kDiVectorModeCount + 2; mode++)
-        {
-            extra::DiVectorResult r = extra::resolveDiVector(mode, kWeird[i], ny, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-            (void)r;
-        }
+        extra::DiVectorResult rs = extra::resolveSurvivalDi(kWeird[i], ny, 0.0f, 0.0f, 1.0f);
+        extra::DiVectorResult rc = extra::resolveMaxComboDi(kWeird[i], ny, 0.0f, 0.0f, 1.0f);
+        s16 q = extra::diQuantizeCoord(kWeird[i]);
+        (void)rs;
+        (void)rc;
+        (void)q;
     }
 
     // 2. hitbox_heatmap_core: NaN/Inf capsules and bounds clamping

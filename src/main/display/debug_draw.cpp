@@ -4,6 +4,7 @@
 
 #include "main/extra.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/code_probe.h"
@@ -184,11 +185,18 @@ namespace display {
         }
         if (attack != NULL && slotOf(attack, 0, kSlotAttack) == attackDraw)
         {
-            bool colored = main::settings().display.hitboxColorMode != main::kHitboxColorDefault
-                           && main::extraDrawColoredHitboxes(fighter);
+            const main::Settings& set = main::settings();
+            bool wantColored = set.display.hitboxColorMode != main::kHitboxColorDefault;
+            bool inFrameAdv = game::frozen() || set.general.frameAdvance != 0u;
+            bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
+            bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
             if (!colored)
             {
                 callWithR31(attack, accesser, attackDraw);
+                if (wantArrows)
+                {
+                    main::extraDrawColoredHitboxes(fighter);
+                }
             }
         }
     }

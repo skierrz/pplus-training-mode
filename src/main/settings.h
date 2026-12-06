@@ -113,29 +113,34 @@ namespace main {
     enum DpadUp { kUpTaunt = 0, kUpNone };
     enum DpadDown { kDownNone = 0, kDownFrameAdvance };
 
-    // Display > Hitbox Colors.
+    // Study-mode telemetry visibility (Paused / Frame-Advance study loop gating).
+    enum StudyDisplayMode {
+        kStudyOff = 0,
+        kStudyFrameAdv = 1,
+        kStudyAlways = 2,
+        kStudyModeCount = 3
+    };
+
+    inline bool studyDisplayActive(u8 mode, bool inFrameAdv)
+    {
+        return mode == kStudyAlways || (mode == kStudyFrameAdv && inFrameAdv);
+    }
+
+    // Display > Hitbox Colors (colors only; launch arrows live in inputViewerOpts.hitboxArrows).
     enum HitboxColorMode {
         kHitboxColorDefault = 0,
         kHitboxColorProperty,
         kHitboxColorPriority,
-        kHitboxColorPropArrows,
-        kHitboxColorPrioArrows,
         kHitboxColorModeCount
     };
 
-    // Display > DI Vector.
-    enum DiVectorMode {
-        kDiVectorLive = 0,
-        kDiVectorNone,
-        kDiVectorIn,
-        kDiVectorOut,
-        kDiVectorUpIn,
-        kDiVectorUpOut,
-        kDiVectorDownIn,
-        kDiVectorDownOut,
-        kDiVectorSurvival,
-        kDiVectorFan,
-        kDiVectorModeCount
+    // Display > DI Guides (opt-in background trajectory guides behind slim Live DI).
+    enum DiGuideMode {
+        kDiGuideOff = 0,           // Pure 1-line slim Live DI only (default)
+        kDiGuideSurvival = 1,      // + Survival DI guide
+        kDiGuideSurvivalCombo = 2, // + Survival & Combo DI guides
+        kDiGuideAll = 3,           // + Survival, Combo, & No-DI guides
+        kDiGuideModeCount = 4
     };
 
     // Display > Advanced / Debug > PSA Debugger.
@@ -162,7 +167,7 @@ namespace main {
         u8 grabVisualizer;     // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
         u8 inputViewer;        // display::Who (0 Off, 1 P1, 2 CPU, 3 Both)
         u8 hitboxColorMode;    // HitboxColorMode (0 Default, 1 Property, 2 Priority)
-        u8 diVectorMode;       // DiVectorMode (0 Live Stick, 1..8 presets)
+        u8 diVectorMode;       // DiGuideMode (0 Off, 1 Survival, 2 Surv+Combo, 3 All+NoDI)
         u8 psaInspector;       // PsaInspectorTarget (0 Off, 1 P1, 2 CPU)
     };
 
@@ -480,7 +485,7 @@ namespace main {
         u8 reserved[10];
     };
 
-    // Combo Trainer floating meter bitmask (8 bits).
+    // Combo Trainer floating meter bitmask (7 bits).
     enum ComboMeterBit {
         kMeterHitlag = 1 << 0,
         kMeterHitstun = 1 << 1,
@@ -489,8 +494,7 @@ namespace main {
         kMeterIasa = 1 << 4,
         kMeterLedgeIntang = 1 << 5,
         kMeterIntang = 1 << 6,
-        kMeterNumbers = 1 << 7,
-        kMeterAll = 0xFF
+        kMeterAll = 0x7F
     };
 
     // Combo Trainer non-random reset damage source.
@@ -553,7 +557,7 @@ namespace main {
         u8 resetDelay;           // ComboResetDelay (default 2 = 30f)
         u8 postHitstunEscape;    // ComboPostEscape (default 0 = Dodge)
         u8 recoveryMixup;        // RecoveryMixup (default 0 = Mixed)
-        u8 reserved;             // spare byte for future Combo Trainer settings
+        u8 meterNumbers;         // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always)
     };
 
     // Fighter Mechanics (extra/fighter_mechanics.*): per-fighter charge,
@@ -668,9 +672,11 @@ namespace main {
     };
 
     struct InputViewerSettings {
-        u8 mode;   // InputViewerMode (0 Actions, 1 Raw Pad)
-        u8 labels; // 0 Off (shapes and colors only), 1 On (button letters)
-        u8 reserved[6];
+        u8 mode;          // InputViewerMode (0 Actions, 1 Raw Pad)
+        u8 labels;        // 0 Off (shapes and colors only), 1 On (button letters)
+        u8 moveFrameData; // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Frame Meter Move Data
+        u8 hitboxArrows;  // StudyDisplayMode (0 Off, 1 Frame Adv, 2 Always) for Hitbox Launch Arrows
+        u8 reserved[4];
     };
 
     struct Settings {

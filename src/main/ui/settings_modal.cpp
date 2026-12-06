@@ -23,6 +23,9 @@ namespace ui {
     static u8 s_dirHeld = 0;
     static ModalAnim s_anim;
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void settingsModalAttach()
     {
         s_cursor = 0;
@@ -175,5 +178,8 @@ namespace ui {
         // Subtle 2px top inner bevel matching existing modal framing.
         gfx::fillRect(cx(inL43), inTop, w(inR43 - inL43), kFibHair, kLabDivider);
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

@@ -18,6 +18,7 @@
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
 #include "main/game/body.h"
+#include "main/game/freeze.h"
 #include "main/game/motion.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -425,7 +426,9 @@ namespace extra {
         // dark trough holds both rows cleanly; in solo standby modes (BTT, Ledgedash, etc.),
         // collapses to a compact right-anchored 1-row P1 strip with no dead CPU row or "--".
         const bool solo = drillPracticeCpuInStandby();
-        const bool hasCard = net->moveCard.valid != 0u;
+        const bool inFrameAdv = game::frozen() || main::settings().general.frameAdvance != 0u;
+        const bool hasCard = net->moveCard.valid != 0u
+                             && main::studyDisplayActive(main::settings().inputViewerOpts.moveFrameData, inFrameAdv);
         const int rowCount = solo ? 1 : 2;
         const float rowH = hasCard ? 8.5f : 9.5f;
         const float rowGap = 2.0f;

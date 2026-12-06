@@ -1323,10 +1323,6 @@ namespace ui {
         {
             return v != cpu::kTdiNone;
         }
-        if (o.offset == static_cast<u16>(offsetof(main::Settings, display.diVectorMode)))
-        {
-            return v != main::kDiVectorNone;
-        }
         static const u16 kActiveAidOffs[] = {
             static_cast<u16>(offsetof(main::Settings, general.playerInfiniteShields)),
             static_cast<u16>(offsetof(main::Settings, general.ledgeHud)),

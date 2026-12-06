@@ -21,19 +21,20 @@ namespace pages {
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors)
-        TM_L("Default") TM_L("Property") TM_L("Priority") TM_L("Prop + Arrows") TM_L("Prio + Arrows")
+        TM_L("Default") TM_L("Property") TM_L("Priority")
     TM_LABELS_END
     TM_LABELS_BEGIN(kDiDisplayChoices)
-        TM_L("Off") TM_L("Live Stick") TM_L("No DI") TM_L("In") TM_L("Out") TM_L("Up-In")
-        TM_L("Up-Out") TM_L("Down-In") TM_L("Down-Out") TM_L("Survival") TM_L("Full Fan")
+        TM_L("Off") TM_L("Live DI") TM_L("Survival Guide") TM_L("Surv + Combo") TM_L("All (+ No DI)")
     TM_LABELS_END
+    TM_LABELS_BEGIN(kStudyModes) TM_L("Off") TM_L("Frame Adv") TM_L("Always") TM_LABELS_END
     TM_LABELS_ASSERT(kDisplayPresets, kDispPresetCount, tm_disp_presets_match);
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
-    TM_LABELS_ASSERT(kHitboxColors, 5, tm_disp_hbcol_match);
-    TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiVectorModeCount + 1, tm_disp_di_match);
+    TM_LABELS_ASSERT(kHitboxColors, main::kHitboxColorModeCount, tm_disp_hbcol_match);
+    TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
+    TM_LABELS_ASSERT(kStudyModes, main::kStudyModeCount, tm_disp_study_match);
 #endif
 
     static bool isSoloDisplayScope()
@@ -160,7 +161,7 @@ namespace pages {
     {
         const main::Settings& s = main::settings();
         u8 v = s.general.diDisplay != 0
-                   ? static_cast<u8>((s.display.diVectorMode < main::kDiVectorModeCount ? s.display.diVectorMode : 0) + 1)
+                   ? static_cast<u8>((s.display.diVectorMode < main::kDiGuideModeCount ? s.display.diVectorMode : 0) + 1)
                    : 0u;
         menuScratch()[kDiDisplayScratchOffset] = v;
         return main::extraDiRow();
@@ -178,7 +179,7 @@ namespace pages {
         else
         {
             s.general.diDisplay = 1;
-            s.display.diVectorMode = static_cast<u8>(v - 1 < main::kDiVectorModeCount ? v - 1 : 0);
+            s.display.diVectorMode = static_cast<u8>(v - 1 < main::kDiGuideModeCount ? v - 1 : 0);
         }
     }
 
@@ -203,9 +204,9 @@ namespace pages {
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
         TM_TOGGLE("Combo Counter HUD", general.comboCounter, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, syncDisplayPresetScratch),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), 5, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), main::kHitboxColorModeCount, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiVectorModeCount + 1, 0,
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiGuideModeCount + 1, 0,
                         "DI Display", kDiDisplayChoices, diDisplayRowChanged, diDisplayRowGate),
         TM_MENU("Boxes & Heatmap", P_COLLISION),
         TM_MENU("HUD & Meters", P_HUD_OVERLAYS),
@@ -247,7 +248,8 @@ namespace pages {
         TM_METER_BIT("IASA Meter", main::kMeterIasa),
         TM_METER_BIT("Ledge Invincibility", main::kMeterLedgeIntang),
         TM_METER_BIT("Invincibility Meter", main::kMeterIntang),
-        TM_METER_BIT("Meter Numbers", main::kMeterNumbers)
+        TM_ROW_CHOICE_P(0, TM_FIELD(comboTrainer.meterNumbers), main::kStudyModeCount, main::kStudyOff,
+                        "Meter Numbers", kStudyModes, NULL, main::extraLoaded)
     };
 
     static const Option kSceneVisRows[] = {

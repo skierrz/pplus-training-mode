@@ -395,6 +395,9 @@ namespace ui {
     }
 #endif
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void showMatchTimer(s32 frames)
     {
         s_wantTimer = true;
@@ -548,5 +551,8 @@ namespace ui {
         s_wantCounter = false;
         s_wantHideMask = 0;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

@@ -862,8 +862,14 @@ TEST(wii_lab, sanitize_settings_clamps_hitbox_di_and_accent_enums)
     s.display.hitboxColorMode = 99;
     s.display.diVectorMode = 99;
     s.osd.menuAccent = 99;
+    s.comboTrainer.meterNumbers = 99;
+    s.inputViewerOpts.moveFrameData = 99;
+    s.inputViewerOpts.hitboxArrows = 99;
     main::sanitizeSettings(s);
     CHECK_EQ(main::kHitboxColorModeCount - 1, static_cast<int>(s.display.hitboxColorMode));
-    CHECK_EQ(main::kDiVectorModeCount - 1, static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(main::kDiGuideModeCount - 1, static_cast<int>(s.display.diVectorMode));
     CHECK_EQ(main::kMenuAccentCount - 1, static_cast<int>(s.osd.menuAccent));
+    CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.comboTrainer.meterNumbers));
+    CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.inputViewerOpts.moveFrameData));
+    CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.inputViewerOpts.hitboxArrows));
 }

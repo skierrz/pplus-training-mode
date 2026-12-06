@@ -814,7 +814,7 @@ AREA_DEFS = [
         "name": "combo_trainer",
         "gen": 3,
         "offset": 416,
-        "used": 15,
+        "used": 16,
         "size": 16,
         "fields": [
             ("enabled", 0, "B", 1),
@@ -831,6 +831,7 @@ AREA_DEFS = [
             ("resetDelay", 12, "B", 1),
             ("postHitstunEscape", 13, "B", 1),
             ("recoveryMixup", 14, "B", 1),
+            ("meterNumbers", 15, "B", 1),
         ],
     },
     {
@@ -903,11 +904,13 @@ AREA_DEFS = [
         "name": "input_viewer",
         "gen": 1,
         "offset": 704,
-        "used": 2,
+        "used": 4,
         "size": 8,
         "fields": [
             ("mode", 0, "B", 1),
             ("labels", 1, "B", 1),
+            ("moveFrameData", 2, "B", 1),
+            ("hitboxArrows", 3, "B", 1),
         ],
     },
 ]

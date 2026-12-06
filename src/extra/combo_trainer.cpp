@@ -21,6 +21,7 @@
 #include "main/cpu/view.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/game/status_ids.h"
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
@@ -677,7 +678,8 @@ namespace extra {
         }
         const float xs = ui::layout::xsOf(gfx::widescreen());
         const u8 cbMode = ui::activeColorblindMode();
-        const bool showNums = (cfg.enabledMeters & main::kMeterNumbers) != 0u;
+        const bool inFrameAdv = game::frozen() || main::settings().general.frameAdvance != 0u;
+        const bool showNums = main::studyDisplayActive(cfg.meterNumbers, inFrameAdv);
 
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);

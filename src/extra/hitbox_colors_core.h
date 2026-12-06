@@ -119,14 +119,9 @@ namespace extra {
         return kPalette[idx];
     }
 
-    inline bool hitboxColorUsesArrows(u8 mode)
-    {
-        return mode == main::kHitboxColorPropArrows || mode == main::kHitboxColorPrioArrows;
-    }
-
     inline bool hitboxColorIsPriority(u8 mode)
     {
-        return mode == main::kHitboxColorPriority || mode == main::kHitboxColorPrioArrows;
+        return mode == main::kHitboxColorPriority;
     }
 
     inline u32 hitboxColorForMode(u8 mode, int id, const HitboxPartProps& props, s32 minPower, s32 maxPower)
@@ -192,6 +187,9 @@ namespace extra {
         outCos = signCos * (1.0f - r2 * (0.5f - r2 * (0.04166667f - r2 * 0.00138889f)));
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     // Computes world-space 3D launch-angle arrow geometry for one active hitbox part.
     static inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius)
     {
@@ -247,6 +245,76 @@ namespace extra {
         sp.b2Y = sp.tipY + (-ux * kS + uy * kC) * headLen;
         return sp;
     }
+
+    struct HitboxArrowCandidate {
+        int id;
+        s32 power;
+        s32 rawAngle;
+        float cx;
+        float cy;
+        float radius;
+    };
+
+    inline s32 normalizeHitboxArrowAngleKey(s32 rawAngle)
+    {
+        if (rawAngle >= 362) return 362;
+        if (rawAngle == 361) return 361;
+        return rawAngle >= 0 ? (rawAngle % 360) : 0;
+    }
+
+    // Deduplicates active attack hitboxes into 1 launch arrow per distinct angle group,
+    // preferring the highest-power (sweetspot) bubble in each group (tie-break: lowest id).
+    static inline int selectDedupedHitboxArrows(const HitboxArrowCandidate* cands, int candCount, float lrSign,
+                                                HitboxArrowSpec* outArrows, int maxOut)
+    {
+        if (cands == NULL || outArrows == NULL || candCount <= 0 || maxOut <= 0)
+        {
+            return 0;
+        }
+        int cap = maxOut > 16 ? 16 : maxOut;
+        s32 keys[16];
+        int bestIdx[16];
+        int groupCount = 0;
+        for (int i = 0; i < candCount; i++)
+        {
+            s32 key = normalizeHitboxArrowAngleKey(cands[i].rawAngle);
+            int found = -1;
+            for (int g = 0; g < groupCount; g++)
+            {
+                if (keys[g] == key)
+                {
+                    found = g;
+                    break;
+                }
+            }
+            if (found < 0)
+            {
+                if (groupCount < cap)
+                {
+                    keys[groupCount] = key;
+                    bestIdx[groupCount] = i;
+                    groupCount++;
+                }
+            }
+            else
+            {
+                const HitboxArrowCandidate& prev = cands[bestIdx[found]];
+                if (cands[i].power > prev.power || (cands[i].power == prev.power && cands[i].id < prev.id))
+                {
+                    bestIdx[found] = i;
+                }
+            }
+        }
+        for (int g = 0; g < groupCount; g++)
+        {
+            const HitboxArrowCandidate& b = cands[bestIdx[g]];
+            outArrows[g] = computeHitboxLaunchArrow(b.rawAngle, lrSign, b.cx, b.cy, b.radius);
+        }
+        return groupCount;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     inline u32 hitboxShadeColor(u32 rgba)
     {
