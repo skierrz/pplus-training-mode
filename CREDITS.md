@@ -30,6 +30,10 @@ For the exact file-by-file attribution table and license texts, see [THIRD_PARTY
 
 ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially Invisible Techs" script (GameBanana script 12025).
 
+## ilikepizza107
+
+**ilikepizza107** created the Project+ Training Mode Mod logo artwork (`docs/assets/logo.png`), in addition to the "Partially Invisible Techs" script (GameBanana script 12025) adapted through ProjectPunch. Thanks, pizza!
+
 ## lil klon
 
 **lil klon**, a ProjectPunch contributor, built recording, playback, and reversal tools for ProjectPunch's training dummy and shared his source and Project+ 3.2.1 research notes with permission to adapt with credit.
