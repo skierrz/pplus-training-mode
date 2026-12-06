@@ -13,6 +13,7 @@
 #include "main/game/tech_frames.h"
 #include "main/game/techniques.h"
 #include "main/game/tracker.h"
+#include "main/ui/state_colors.h"
 #ifdef TM_MODULE_EXTRA
 #include "extra/net_alloc.h"
 #endif
@@ -79,21 +80,19 @@ namespace game {
 #endif
     }
 
-    // High-contrast P+ state-overlay tint palette (RGBA).
-    static const GXColor kColors[kOverlayChoiceCount] = {
-        {0, 0, 0, 0},
-        {230, 55, 70, 175},
-        {45, 210, 115, 175},
-        {65, 130, 245, 175},
-        {245, 205, 50, 175},
-        {235, 240, 248, 175},
-        {32, 36, 44, 185},
-        {45, 215, 225, 175},
-        {245, 130, 45, 175},
-        {0, 0, 0, 0},
-        {0, 0, 0, 0},
-        {0, 0, 0, 0},
-        {0, 0, 0, 0}};
+    static GXColor overlayGxColor(u8 choice)
+    {
+        gfx::Rgba rgba = ui::overlayTintRgba(choice, ui::activeColorblindMode());
+        GXColor col = {
+            static_cast<u8>((rgba >> 24) & 0xFFu),
+            static_cast<u8>((rgba >> 16) & 0xFFu),
+            static_cast<u8>((rgba >> 8) & 0xFFu),
+            static_cast<u8>(rgba & 0xFFu)
+        };
+        return col;
+    }
+
+    static const GXColor kClearColor = {0, 0, 0, 0};
 
     static soColorBlendModule* colorModule(Fighter* f)
     {
@@ -178,7 +177,7 @@ namespace game {
             soColorBlendModule* c = colorModule(a.fighter);
             if (c != NULL)
             {
-                c->setSubColor(kColors[kOverlayNone], 0);
+                c->setSubColor(kClearColor, 0);
             }
         }
         restoreVisibility(a);
@@ -384,14 +383,14 @@ namespace game {
             {
                 if (choice >= kOverlayRed && choice <= kOverlayOrange)
                 {
-                    c->setSubColor(kColors[choice], 1);
+                    c->setSubColor(overlayGxColor(static_cast<u8>(choice)), 1);
                     a.colored = true;
                 }
                 // Show Collision and Remove clear any active sub-colour; a
                 // Play Sound group clears only a colour we set.
                 else if (choice == kOverlayRemove || choice == kOverlayCollision || a.colored)
                 {
-                    c->setSubColor(kColors[kOverlayNone], 0);
+                    c->setSubColor(kClearColor, 0);
                     a.colored = false;
                 }
             }

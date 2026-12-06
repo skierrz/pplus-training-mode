@@ -39,7 +39,7 @@ namespace storage {
         {kAreaCharacterRng, 1, offsetof(Settings, characterRng), sizeof(main::CharacterRngSettings),
          sizeof(main::CharacterRngSettings)},
         TM_AREA(kAreaStageOptions, stageOptions, StageOptionsSettings),
-        {kAreaComboTrainer, 3, offsetof(Settings, comboTrainer), offsetof(main::ComboTrainerSettings, reserved),
+        {kAreaComboTrainer, 3, offsetof(Settings, comboTrainer), sizeof(main::ComboTrainerSettings),
          sizeof(main::ComboTrainerSettings)},
         {kAreaFighterMechanics, 1, offsetof(Settings, fighterMechanics), sizeof(main::FighterMechanicsSettings),
          sizeof(main::FighterMechanicsSettings)},

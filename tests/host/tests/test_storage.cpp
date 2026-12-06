@@ -1135,33 +1135,38 @@ TEST(settings_file, combo_meters_corrupt_bit7_is_masked_on_load_and_round_trips)
     u8* metersByte = host::card::data(kFileA) + comboArea->offset
                      + offsetof(main::ComboTrainerSettings, enabledMeters);
 
-    // Bit 7 (kMeterNumbers) persists cleanly alongside sibling meter bits.
-    *metersByte = static_cast<u8>(main::kMeterNumbers | subset);
+    // Corrupt bit 7 is masked off cleanly (kMeterAll == 0x7F) alongside sibling meter bits.
+    *metersByte = static_cast<u8>(0x80u | subset);
     reseal(kFileA);
     boot();
-    CHECK_EQ(static_cast<int>(main::kMeterNumbers | subset),
-             static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(static_cast<int>(subset), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     storage::detach();
 
-    // Only kMeterNumbers set: loads cleanly as kMeterNumbers.
-    *metersByte = main::kMeterNumbers;
+    // Only corrupt bit 7 set: loads cleanly as 0.
+    *metersByte = 0x80u;
     reseal(kFileA);
     boot();
-    CHECK_EQ(static_cast<int>(main::kMeterNumbers), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(0, static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
-    // Round-trip a clean mask across save and reboot.
+    // Round-trip a clean mask + StudyDisplayMode fields across save and reboot.
     const u8 nextMask = main::kMeterHitstun | main::kMeterLedgeIntang;
     main::settings().comboTrainer.enabledMeters = nextMask;
+    main::settings().comboTrainer.meterNumbers = main::kStudyFrameAdv;
+    main::settings().inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+    main::settings().inputViewerOpts.hitboxArrows = main::kStudyAlways;
     closeMenu();
     storage::detach();
     boot();
     CHECK_EQ(static_cast<int>(nextMask), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+    CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
 
-    // Full 8-bit mask round-trips cleanly through loadSettings().
+    // Corrupt bit 7 is also masked through loadSettings().
     u8* block = host::fakes::block();
-    main::settings().comboTrainer.enabledMeters = static_cast<u8>(main::kMeterNumbers | main::kMeterShieldstun);
+    main::settings().comboTrainer.enabledMeters = static_cast<u8>(0x80u | main::kMeterShieldstun);
     CHECK(!main::loadSettings(block));
-    CHECK_EQ(static_cast<int>(main::kMeterNumbers | main::kMeterShieldstun),
+    CHECK_EQ(static_cast<int>(main::kMeterShieldstun),
              static_cast<int>(main::settings().comboTrainer.enabledMeters));
     storage::detach();
 }

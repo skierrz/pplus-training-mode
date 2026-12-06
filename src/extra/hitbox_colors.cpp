@@ -12,6 +12,7 @@
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/mem.h"
@@ -47,7 +48,7 @@ namespace extra {
 #endif
         bool s_shapeOk = false;
         bool s_bubbleOk = false;
-        HitboxArrowSpec s_arrows[16];
+        HitboxArrowSpec s_arrows[8];
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
                               bool& drewBubble, const void** outShape = NULL)
@@ -143,9 +144,13 @@ namespace extra {
 
     bool drawColoredHitboxes(Fighter* fighter)
     {
-        const main::DisplaySettings& d = main::settings().display;
-        u8 mode = d.hitboxColorMode;
-        if (mode == main::kHitboxColorDefault || !s_shapeOk || !s_bubbleOk)
+        const main::Settings& set = main::settings();
+        const main::DisplaySettings& d = set.display;
+        const u8 mode = d.hitboxColorMode;
+        const bool inFrameAdv = game::frozen() || set.general.frameAdvance != 0u;
+        const bool wantBubbles = mode != main::kHitboxColorDefault;
+        const bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
+        if ((!wantBubbles && !wantArrows) || !s_shapeOk || (wantBubbles && !s_bubbleOk))
         {
             return false;
         }
@@ -166,10 +171,10 @@ namespace extra {
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
 
         bool drewBubble = false;
-        bool wantArrows = hitboxColorUsesArrows(mode);
-        bool isProp = !hitboxColorIsPriority(mode);
+        bool isProp = wantBubbles && !hitboxColorIsPriority(mode);
         float lrSign = (game::isRam(m->m_postureModule) && m->m_postureModule->getLr() < 0.0f) ? -1.0f : 1.0f;
-        int arrowCount = 0;
+        HitboxArrowCandidate cands[16];
+        int candCount = 0;
 #if TM_TEST_TELEMETRY
         s_debug.lastMode = mode;
         s_debug.lastParts = 0;
@@ -198,31 +203,54 @@ namespace extra {
                     static_cast<s32>(game::wordAt(part, kPartPower)),
                     static_cast<s32>(game::wordAt(part, kPartVector)),
                     game::wordAt(part, kPartFlags38));
-                u32 color = hitboxColorForMode(mode, id, props, minP, maxP);
                 const void* shape = NULL;
-                if (emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
-                                     drewBubble, &shape))
+                bool ok = false;
+                u32 color = 0u;
+                if (wantBubbles)
                 {
-                    if (wantArrows && arrowCount < 16 && game::isRam(shape))
+                    color = hitboxColorForMode(mode, id, props, minP, maxP);
+                    ok = emitColoredShape(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup), color, viewMtx,
+                                          drewBubble, &shape);
+                }
+                else
+                {
+                    shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup));
+                    if (game::isRam(shape) && game::byteAt(shape, kCollShapeActive) == 1)
                     {
-                        float cx = collFloatAt(shape, 0);
-                        float cy = collFloatAt(shape, 4);
                         float r = collFloatAt(shape, kCollShapeRadius);
-                        s_arrows[arrowCount++] = computeHitboxLaunchArrow(props.angle, lrSign, cx, cy, r);
+                        float sx = collFloatAt(shape, 0);
+                        float sy = collFloatAt(shape, 4);
+                        ok = (r > 0.0f && r < 500.0f) && (sx == sx) && (sy == sy);
+                    }
+                }
+                if (ok)
+                {
+                    if (wantArrows && candCount < 16 && game::isRam(shape))
+                    {
+                        HitboxArrowCandidate& c = cands[candCount++];
+                        c.id = id;
+                        c.power = props.power;
+                        c.rawAngle = props.angle;
+                        c.cx = collFloatAt(shape, 0);
+                        c.cy = collFloatAt(shape, 4);
+                        c.radius = collFloatAt(shape, kCollShapeRadius);
                     }
 #if TM_TEST_TELEMETRY
-                    if (s_debug.lastParts < 8)
+                    if (wantBubbles)
                     {
-                        s_debug.lastColors[s_debug.lastParts] = color;
+                        if (s_debug.lastParts < 8)
+                        {
+                            s_debug.lastColors[s_debug.lastParts] = color;
+                        }
+                        s_debug.lastParts++;
+                        s_debug.totalParts++;
                     }
-                    s_debug.lastParts++;
-                    s_debug.totalParts++;
 #endif
                 }
             }
         }
 
-        // In Property modes, draw emerald grabboxes when Grab Visualizer is Off.
+        // In Property mode, draw emerald grabboxes when Grab Visualizer is Off.
         if (isProp && d.grabVisualizer == display::kWhoNone
             && collOpenModule(m->m_collisionCatchModule, kCollModCatch, cur))
         {
@@ -244,11 +272,12 @@ namespace extra {
         {
             endWorld3dPass(camMgr, true);
         }
+        int arrowCount = selectDedupedHitboxArrows(cands, candCount, lrSign, s_arrows, 8);
         if (arrowCount > 0)
         {
             drawLaunchArrows3d(s_arrows, arrowCount);
         }
-        return true;
+        return wantBubbles;
     }
 }
 }

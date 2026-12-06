@@ -10,10 +10,12 @@
 //   - Layer 1 (Timing / Grading feedback): Good / Okay / Bad / Neutral / Muted
 //     used by OSDs, Drill Results, Streak Pips, and Frame Advantage readouts.
 //   - Layer 2 (Action-State valence palette): coordinated across Frame Meter,
-//     Ledgedash HUD, Drill HUD, and Floating Overhead Meters, with Flat Matte
-//     Dead Ash-Slate (zero sheen) for unactionable lag/recovery/landing and
-//     Hot Amber-Orange for stun/hitlag.
-// Both layers route cleanly through Display > Theme > Colorblind Mode
+//     Ledgedash HUD, Drill HUD, and Fighter Bars, with Flat Matte Dead Ash-Slate
+//     (zero sheen) for unactionable lag/recovery/landing and Hot Amber-Orange
+//     for stun.
+//   - Layer 3 (World & Overlay semantic visualizers): DI trajectories, always-lit
+//     Input Timing Bar terrain, and character Action Overlays.
+// Every layer routes cleanly through Display > Theme > Colorblind Mode
 // (Off / Deuteran / Protan / Tritan) with zero extra draw calls.
 namespace tm {
 namespace ui {
@@ -41,6 +43,25 @@ namespace ui {
         kStateColorCount
     };
 
+    enum DiLineKind {
+        kDiLineLive = 0,     // Primary Live DI arc (Electric Sky-Blue -> Crisp White in CB modes)
+        kDiLineSurvival = 1, // Whisper-thin Survival DI guide (~47% alpha, routes through kGradeGood)
+        kDiLineCombo = 2,    // Whisper-thin Combo DI guide (~47% alpha, routes through kGradeBad)
+        kDiLineNoDi = 3,     // Whisper-thin No-DI guide (Neutral Cool Gray ~38% alpha)
+        kDiLineBlast = 4,    // Blastzone KO danger tint
+        kDiLineSdiA = 5,     // Alternating SDI hitlag shift tick A
+        kDiLineSdiB = 6,     // Alternating SDI hitlag shift tick B
+        kDiLineCount
+    };
+
+    enum TimingTerrainKind {
+        kTimingEarlyLate = 0, // Always-lit Early/Late red zone (or CB Bad)
+        kTimingWindow = 1,    // Always-lit active success window (Mint-Green or CB Good)
+        kTimingMid = 2,       // Warm Gold mid-grade (or CB Okay)
+        kTimingHitlag = 3,    // Crisp icy-white hitlag freeze underline
+        kTimingTerrainCount
+    };
+
     static inline u8 clampColorblindMode(u8 mode)
     {
         return mode < main::kColorblindCount ? mode : static_cast<u8>(main::kColorblindOff);
@@ -50,6 +71,10 @@ namespace ui {
     gfx::Rgba gradeColor(u8 grade, u8 mode);
     gfx::Rgba remapGradeColor(gfx::Rgba c, u8 mode);
     gfx::Rgba stateColor(u8 state, u8 mode);
+    gfx::Rgba diLineColor(u8 kind, u8 mode);
+    gfx::Rgba timingTerrainColor(u8 kind, u8 mode);
+    gfx::Rgba timingWavedashColor(int lateIdx, u8 mode);
+    gfx::Rgba overlayTintRgba(u8 choice, u8 mode);
 #else
 #ifdef TM_DEFINE_STATE_COLORS_EXTRA
 #define TM_STATE_COLOR_FN
@@ -135,6 +160,109 @@ namespace ui {
         u8 m = clampColorblindMode(mode);
         u8 s = state < kStateColorCount ? state : static_cast<u8>(kStateColorEmpty);
         return kState[m][s];
+    }
+
+    TM_STATE_COLOR_FN gfx::Rgba diLineColor(u8 kind, u8 mode)
+    {
+        u8 m = clampColorblindMode(mode);
+        if (kind == kDiLineLive)
+        {
+            // Electric Sky-Blue in Standard; Crisp White in all CB modes so it never
+            // collides with Sky-Cyan / Teal Survival guides.
+            return m == main::kColorblindOff ? 0x1E96FFFFu : 0xF8FAFCFFu;
+        }
+        if (kind == kDiLineSurvival)
+        {
+            return (gradeColor(kGradeGood, m) & 0xFFFFFF00u) | 0x94u;
+        }
+        if (kind == kDiLineCombo)
+        {
+            // High-luminance translucent guides so Deuteran/Protan/Tritan stay crisp over
+            // dark stages (FD) AND 480i CRT without overpowering 100%-opaque Live DI.
+            static const gfx::Rgba kCombo[main::kColorblindCount] = {
+                0xFF948A9Cu, // Off: bright coral-red (~61% alpha)
+                0xFF66B29Cu, // Deuteran: bright vivid rose-magenta (~61% alpha)
+                0xFFA0389Cu, // Protan: bright luminous amber-orange (~61% alpha)
+                0xFF64709Cu  // Tritan: bright vivid crimson-coral (~61% alpha)
+            };
+            return kCombo[m];
+        }
+        if (kind == kDiLineNoDi)
+        {
+            return 0xC8D2DC78u;
+        }
+        if (kind == kDiLineBlast)
+        {
+            static const gfx::Rgba kBlast[main::kColorblindCount] = {
+                0xFF2020FFu, 0xE82A74FFu, 0xFF801CFFu, 0xF22E3EFFu
+            };
+            return kBlast[m];
+        }
+        if (kind == kDiLineSdiA)
+        {
+            return m == main::kColorblindTritan ? 0x14E6DCFFu : 0x38E8FFFFu;
+        }
+        if (kind == kDiLineSdiB)
+        {
+            return m == main::kColorblindProtan ? 0xFFF05AFFu : 0xB878FFFFu;
+        }
+        return 0xF8FAFCFFu;
+    }
+
+    TM_STATE_COLOR_FN gfx::Rgba timingTerrainColor(u8 kind, u8 mode)
+    {
+        u8 m = clampColorblindMode(mode);
+        if (kind == kTimingHitlag)
+        {
+            return 0xF4FAFFFFu;
+        }
+        if (m != main::kColorblindOff)
+        {
+            if (kind == kTimingWindow) return gradeColor(kGradeGood, m);
+            if (kind == kTimingMid) return gradeColor(kGradeOkay, m);
+            return gradeColor(kGradeBad, m);
+        }
+        if (kind == kTimingWindow) return 0x8AF09AFFu;
+        if (kind == kTimingMid) return 0xD8BC4CFFu;
+        return 0xF05E64FFu;
+    }
+
+    TM_STATE_COLOR_FN gfx::Rgba timingWavedashColor(int lateIdx, u8 mode)
+    {
+        int idx = lateIdx < 0 ? 0 : (lateIdx > 7 ? 7 : lateIdx);
+        u8 m = clampColorblindMode(mode);
+        if (m != main::kColorblindOff)
+        {
+            u8 g = static_cast<u8>(idx == 0 ? kGradeGood : (idx <= 2 ? kGradeOkay : kGradeBad));
+            return gradeColor(g, m);
+        }
+        static const gfx::Rgba kWdGrad[8] = {
+            0x8AF09AFFu, 0xA8EA7EFFu, 0xC8E064FFu, 0xE2D052FFu,
+            0xF0BC46FFu, 0xF6A442FFu, 0xF48A48FFu, 0xF06E54FFu
+        };
+        return kWdGrad[idx];
+    }
+
+    // Character Action Overlay sub-color tint (choice = game::OverlayChoice 1..8 = Red..Orange).
+    // Standard mode preserves the exact locked Brawl/P+ tint table; Colorblind modes remap
+    // Red/Green/Yellow/Cyan/Orange cleanly for accessible fighter-state flashes.
+    TM_STATE_COLOR_FN gfx::Rgba overlayTintRgba(u8 choice, u8 mode)
+    {
+        if (choice < 1u || choice > 8u)
+        {
+            return 0u;
+        }
+        static const gfx::Rgba kTint[main::kColorblindCount][8] = {
+            // Off: Red, Green, Blue, Yellow, White, Black, Cyan, Orange
+            {0xE63746AFu, 0x2DD273AFu, 0x4182F5AFu, 0xF5CD32AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x2DD7E1AFu, 0xF5822DAFu},
+            // Deuteran (M-cone): Red->Magenta, Green->Sky-Cyan, Yellow->Bright Gold, Orange->Deep Amber
+            {0xE82A74AFu, 0x33C4FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xEBF0F8AFu, 0x20242CB9u, 0xC4FFFFAFu, 0xF59E0BAFu},
+            // Protan (L-cone): Red->Vivid Orange, Green->Sky-Cyan, Yellow->Lemon Gold, Orange->Magenta
+            {0xFF801CAFu, 0x38D0FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xEBF0F8AFu, 0x20242CB9u, 0xDCFFFFAFu, 0xE860C8AFu},
+            // Tritan (S-cone): Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Orange->Coral
+            {0xF22E3EAFu, 0x14E6DCAFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x8EF8F0AFu, 0xFF7868AFu}
+        };
+        return kTint[clampColorblindMode(mode)][choice - 1u];
     }
 #undef TM_STATE_COLOR_FN
 #endif

@@ -32,12 +32,15 @@
 #include "main/display/display.h"
 #include "main/display/input_display.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/gfx/draw.h"
 #include "shared/game/code_probe.h"
+#include "shared/game/frame.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/menu.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
 #include "shared/game/pad_bits.h"
@@ -112,18 +115,15 @@ namespace extra {
         kLogSdiMul = 0x30,
         kMaxFrames = 150,
         kTrail = 9,
-        kWidthMain = 30,
-        kWidthThin = 12,
+        kWidthMain = 16,  // ~2.67 Wii px: crisp slim primary Live DI arc
+        kWidthGuide = 11, // ~1.83 Wii px: translucent background guide (solid on 480i CRT)
+        kGuideSlots = 3,  // 0: Survival, 1: Combo, 2: No-DI
+        kGuideMaxPts = 152,
         kChord = 4,
         kGroundBrake = 3004, // the fighter's Ground_Brake
         kRayFighter = 1 // stRayCheck's target mask: the lines fighters touch
     };
 
-    static const gfx::Rgba kBlue = 0x008AFFFF;
-    static const gfx::Rgba kGrey = 0xC8C8C8B0;
-    static const gfx::Rgba kFanSurv = 0x3CE890E8;
-    static const gfx::Rgba kFanCombo = 0xFF6B58E8;
-    static const gfx::Rgba kRed = 0xFF2020FF;
     static const gfx::Rgba kLand = 0xFFFFFFFF;
     static const gfx::Rgba kHit = 0xFFE040FF;
     static const float kMark = 6.0f;
@@ -175,11 +175,33 @@ namespace extra {
         float left, right, top, bottom;
     };
 
+    // Compact 612-byte quantized polyline for one cached background DI guide.
+    struct CachedGuidePoly {
+        u16 count;
+        u8 kind; // ui::DiLineKind
+        u8 valid;
+        s16 xy[kGuideMaxPts][2];
+    };
+
+    // Per-fighter hitstun-cached background DI guides (~1.85 KiB/fighter in Network heap).
+    struct FighterGuideCache {
+        s32 entryId;
+        u32 lastFrame;
+        int initialHitstun;
+        int lastHitstun;
+        u8 active;
+        u8 fadeTicks;
+        u8 launchedGrounded;
+        u8 guideMask;
+        CachedGuidePoly poly[kGuideSlots];
+    };
+
     struct DiBody {
         float x, y, lift;
         float down, up, half, mid;
         float brake; // knockback lost per frame on the ground
         int frames;
+        gfx::Rgba blastCol;
         bool ground, floor;
 #if TM_TEST_TELEMETRY
         bool trace;
@@ -189,6 +211,7 @@ namespace extra {
     struct DiNet {
         Trail trails[game::kMaxFighters];
         CStickTrack cstick[game::kMaxFighters];
+        FighterGuideCache guides[game::kMaxFighters];
 #if TM_TEST_TELEMETRY
         DiPickerDebugBlock pickerDebug;
 #endif
@@ -226,12 +249,6 @@ namespace extra {
     static bool within(float v, float lo, float hi)
     {
         return v >= lo && v <= hi;
-    }
-
-    static DiVectorResult resolveDi(u8 mode, float kx, float ky, float posX, float stageCenterX, float facing,
-                                    float liveX, float liveY)
-    {
-        return resolveDiVector(mode, kx, ky, posX, stageCenterX, facing, liveX, liveY);
     }
 
     static float root(float v)
@@ -421,7 +438,7 @@ namespace extra {
     {
         const DiEnv& env = s_net->env;
         bool out = s.x < env.left || s.x > env.right || s.y > env.top || s.y < env.bottom;
-        return out ? kRed : colour;
+        return out ? s_net->body.blastCol : colour;
     }
 
     // One frame of flight.
@@ -623,7 +640,7 @@ namespace extra {
                     float ex = d.x + dx * b;
                     float ey = d.y + dy * b;
                     bool out = ex < env.left || ex > env.right || ey > env.top || ey < env.bottom;
-                    gfx::Rgba c = out ? kRed : d.colour;
+                    gfx::Rgba c = out ? s_net->body.blastCol : d.colour;
                     gfx::vertex(d.x + dx * a, d.y + dy * a + lift, c);
                     gfx::vertex(ex, ey + lift, c);
                 }
@@ -842,6 +859,9 @@ namespace extra {
     // hitstun ends or the fighter meets the stage, then what follows if it
     // does not tech, dashed and thinner; logs it while traced. On the
     // ground a knockback that does not lift the fighter only slides it.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void drawPath(const Flight& start, u8 width, gfx::Rgba colour, char tag)
     {
         const DiBody& body = s_net->body;
@@ -900,21 +920,143 @@ namespace extra {
 #endif
     }
 
-    // Alternating cyan and violet segments for smash DI shifts during hitlag.
-    static void drawTrail(const Trail& t, float lift)
+    // Alternating SDI shift ticks during hitlag (anchored to exact hitlag ECB Y).
+    static void drawTrail(const Trail& t, u8 cbMode)
     {
         if (t.n < 2)
         {
             return;
         }
+        gfx::Rgba cA = ui::diLineColor(ui::kDiLineSdiA, cbMode);
+        gfx::Rgba cB = ui::diLineColor(ui::kDiLineSdiB, cbMode);
         gfx::lineBegin(GX_LINES, 2 * (t.n - 1), kWidthMain);
         for (int k = 1; k < t.n; k++)
         {
-            gfx::Rgba c = (k & 1) ? 0x38E8FFFF : 0xB878FFFF;
-            gfx::vertex(t.xy[k - 1][0], t.xy[k - 1][1] + lift, c);
-            gfx::vertex(t.xy[k][0], t.xy[k][1] + lift, c);
+            gfx::Rgba c = (k & 1) ? cA : cB;
+            gfx::vertex(t.xy[k - 1][0], t.xy[k - 1][1], c);
+            gfx::vertex(t.xy[k][0], t.xy[k][1], c);
         }
     }
+
+    static void clearGuideCache(FighterGuideCache& gc)
+    {
+        gc.lastFrame = 0u;
+        gc.active = 0u;
+        gc.fadeTicks = 0u;
+        gc.initialHitstun = 0;
+        gc.lastHitstun = 0;
+        gc.launchedGrounded = 0u;
+        gc.guideMask = 0u;
+        for (int k = 0; k < kGuideSlots; k++)
+        {
+            gc.poly[k].valid = 0u;
+            gc.poly[k].count = 0u;
+        }
+    }
+
+    // Replays one cached whisper-thin background guide (~10 us on Wii GX, zero raycasts).
+    static void drawCachedGuidePoly(const CachedGuidePoly& poly, gfx::Rgba colour)
+    {
+        if (poly.valid == 0u || poly.count < 2u || (colour & 0xFFu) < 4u)
+        {
+            return;
+        }
+        gfx::lineBegin(GX_LINESTRIP, poly.count, kWidthGuide);
+        for (u16 i = 0; i < poly.count; i++)
+        {
+            gfx::vertex(diDequantizeCoord(poly.xy[i][0]), diDequantizeCoord(poly.xy[i][1]), colour);
+        }
+    }
+
+    // Replays all valid cached guides in hitlag paint order (No-DI -> Combo -> Survival)
+    // so Survival always sits above No-DI and Combo when overlapping.
+    static void drawCachedGuides(const FighterGuideCache& gc, int hitstun, u8 cbMode)
+    {
+        float aScale = diGuideAlphaScale(hitstun, gc.initialHitstun, gc.active != 0u, gc.fadeTicks);
+        if (aScale <= 0.02f)
+        {
+            return;
+        }
+        for (int k = kGuideSlots - 1; k >= 0; k--)
+        {
+            if (gc.poly[k].valid == 0u) continue;
+            gfx::Rgba base = ui::diLineColor(gc.poly[k].kind, cbMode);
+            drawCachedGuidePoly(gc.poly[k], ui::style::scaleAlpha(base, aScale));
+        }
+    }
+
+    // Computes, draws, and optionally caches one whisper-thin background DI guide
+    // radiating from the exact SDI/ASDI-shifted launch origin `start`.
+    static void drawAndCacheGuide(const Flight& start, u8 lineKind, gfx::Rgba colour, CachedGuidePoly* dst)
+    {
+        const DiBody& body = s_net->body;
+        Flight s = start;
+        const float lift = body.lift;
+        if (dst != NULL)
+        {
+            dst->valid = 0u;
+            dst->count = 0u;
+            dst->kind = lineKind;
+        }
+        if (body.floor && s.vy <= 0.0f)
+        {
+            return;
+        }
+        Contact c;
+        int end = firstContact(s, body.frames, c);
+        int n = end != 0 ? end : body.frames;
+        if (n < 1)
+        {
+            return;
+        }
+        if (n > kGuideMaxPts - 1) n = kGuideMaxPts - 1;
+        u16 maxPts = static_cast<u16>(n + 1);
+        gfx::lineBegin(GX_LINESTRIP, maxPts, kWidthGuide);
+        float px = s.x;
+        float py = s.y + lift;
+        gfx::vertex(px, py, colour);
+        u16 written = 0u;
+        if (dst != NULL)
+        {
+            dst->xy[written][0] = diQuantizeCoord(px);
+            dst->xy[written][1] = diQuantizeCoord(py);
+            written++;
+        }
+        for (int i = 1; i <= n; i++)
+        {
+            step(s);
+            px = (i == end) ? c.x : s.x;
+            py = ((i == end) ? c.y : s.y) + lift;
+            gfx::vertex(px, py, colour);
+            if (dst != NULL && written < kGuideMaxPts)
+            {
+                dst->xy[written][0] = diQuantizeCoord(px);
+                dst->xy[written][1] = diQuantizeCoord(py);
+                written++;
+            }
+        }
+        if (dst != NULL && written >= 2u)
+        {
+            dst->count = written;
+            dst->valid = 1u;
+        }
+    }
+
+    static void emitDiGuide(const Flight& origin, float sink, float dx, float dy, bool applyVec, u8 lineKind,
+                            u8 cbMode, CachedGuidePoly* dst)
+    {
+        const DiBody& body = s_net->body;
+        Flight f = origin;
+        if (applyVec)
+        {
+            applyDi(f, dx, dy);
+        }
+        applyHitlagGroundSlideClamp(body.floor, sink, body.y, f.accel, f.vy, f.y);
+        drawAndCacheGuide(f, lineKind, ui::diLineColor(lineKind, cbMode), dst);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static bool readEnv()
     {
@@ -941,7 +1083,8 @@ namespace extra {
         return env.left < env.right && env.bottom < env.top;
     }
 
-    static void fighter(const game::FighterRef& ref, Fighter* f, bool partner, Trail* t)
+    static void fighter(const game::FighterRef& ref, Fighter* f, bool partner, Trail* t, FighterGuideCache* gc,
+                        bool simPaused, u32 curFrame)
     {
         DiNet* const net = s_net;
         const soModuleEnumeration* m = game::fighterModules(f);
@@ -954,20 +1097,25 @@ namespace extra {
         const void* damage = energy(m, kEnergyDamage, 4);
         int hitlag = static_cast<soStopModuleImpl*>(m->m_stopModule)->getHitStopRealFrame();
         int hitstun = game::fighterHitstun(m);
+        const u8 cbMode = ui::activeColorblindMode();
+        const u8 diGuides = main::settings().display.diVectorMode;
         Flight s;
         s.x = floatAt(m->m_postureModule, 0xC);
         s.y = floatAt(m->m_postureModule, 0x10);
+        float rawLift = m->m_groundModule->getCenterPos(0).m_y - s.y;
+        float ecbLift = within(rawLift, 0.0f, 40.0f) ? rawLift : 0.0f;
         if (t != NULL)
         {
-            if (t->entryId != ref.entryId || (hitlag <= 0 && hitstun <= 0))
+            if (t->entryId != ref.entryId || hitlag <= 0)
             {
                 t->entryId = ref.entryId;
                 t->n = 0;
             }
-            if (hitlag > 0 && t->n < kTrail && (t->n == 0 || t->xy[t->n - 1][0] != s.x || t->xy[t->n - 1][1] != s.y))
+            float wy = s.y + ecbLift;
+            if (hitlag > 0 && t->n < kTrail && (t->n == 0 || t->xy[t->n - 1][0] != s.x || t->xy[t->n - 1][1] != wy))
             {
                 t->xy[t->n][0] = s.x;
-                t->xy[t->n][1] = s.y;
+                t->xy[t->n][1] = wy;
                 t->n++;
             }
         }
@@ -983,8 +1131,39 @@ namespace extra {
                 ct.valid = false;
             }
         }
+        if (gc != NULL)
+        {
+            bool gapReset = !simPaused && gc->lastFrame != 0u && curFrame > gc->lastFrame + 2u;
+            if (gc->entryId != ref.entryId || diGuides == main::kDiGuideOff || gc->guideMask != diGuides || gapReset)
+            {
+                gc->entryId = ref.entryId;
+                clearGuideCache(*gc);
+            }
+            if (gc->active != 0u || gc->fadeTicks > 0u)
+            {
+                gc->lastFrame = curFrame;
+            }
+        }
         if (hitstun <= 0 || gravity == NULL || damage == NULL)
         {
+            // Hitstun just ended: run brief 6f quick-fade on any cached guides, then clear.
+            if (gc != NULL && (gc->active != 0u || gc->fadeTicks > 0u))
+            {
+                if (gc->active != 0u)
+                {
+                    gc->active = 0u;
+                    gc->fadeTicks = kDiGuideFadeFrames;
+                }
+                drawCachedGuides(*gc, 0, cbMode);
+                if (!simPaused && gc->fadeTicks > 0u)
+                {
+                    gc->fadeTicks--;
+                }
+                if (gc->fadeTicks == 0u)
+                {
+                    clearGuideCache(*gc);
+                }
+            }
             return;
         }
         s.vx = floatAt(damage, kSpeed);
@@ -1002,9 +1181,9 @@ namespace extra {
         body.frames = hitstun < kMaxFrames ? hitstun : kMaxFrames;
         body.x = s.x;
         body.y = s.y;
+        body.blastCol = ui::diLineColor(ui::kDiLineBlast, cbMode);
         // Draw trajectories from the fighter's ECB centre.
-        float lift = m->m_groundModule->getCenterPos(0).m_y - s.y;
-        body.lift = within(lift, 0.0f, 40.0f) ? lift : 0.0f;
+        body.lift = ecbLift;
         soGroundModule* ground = m->m_groundModule;
         Vec2f left = ground->getLeftPos(0);
         body.down = ground->getDownPos(0).m_y - s.y;
@@ -1021,9 +1200,9 @@ namespace extra {
             // after the launch); in tumble it rises (see the flight notes at the top).
             body.down = kTumbleBottom * (body.up - body.down);
         }
-        if (t != NULL)
+        if (t != NULL && hitlag > 0)
         {
-            drawTrail(*t, body.lift);
+            drawTrail(*t, cbMode);
         }
         // In hitlag a fighter hit on the ground can already be in the air
         // situation (its smash DI then moves it down in full); for staying
@@ -1034,10 +1213,10 @@ namespace extra {
         Stick st;
         memset(&st, 0, sizeof(st));
         st.cstickMode = kCStickNone;
-        u8 diMode = main::settings().display.diVectorMode;
         bool own = hitlag > 0 && readStick(ref, partner, hitlag, st);
         float stageCenterX = (env.left + env.right) * 0.5f;
         float facing = s.vx >= 0.0f ? 1.0f : -1.0f;
+        const gfx::Rgba liveCol = ui::diLineColor(ui::kDiLineLive, cbMode);
 #if TM_TEST_TELEMETRY
         int player = ref.playerNo + (partner ? 4 : 0);
         body.trace = g_diTrace == player + 1;
@@ -1049,72 +1228,123 @@ namespace extra {
 #endif
         if (hitlag <= 0)
         {
-            // Launched: the speeds already carry the DI.
-            drawPath(s, kWidthMain, kBlue, 'l');
-            return;
-        }
-        bool isFan = diMode == main::kDiVectorFan;
-        bool hasPreview = own || diMode != main::kDiVectorLive;
-        drawPath(s, hasPreview ? kWidthThin : kWidthMain, hasPreview ? kGrey : kBlue, 'n');
-        if (!hasPreview)
-        {
-            return;
-        }
-        if (isFan)
-        {
-            DiVectorResult surv = resolveDi(main::kDiVectorSurvival, s.vx, s.vy, s.x, stageCenterX, facing, 0.0f, 0.0f);
-            Flight sSurv = s;
-            applyDi(sSurv, surv.dx, surv.dy);
-            drawPath(sSurv, kWidthThin + 6, kFanSurv, 's');
-
-            DiVectorResult combo = resolveMaxComboDi(s.vx, s.vy, s.x, stageCenterX, facing);
-            Flight sCombo = s;
-            applyDi(sCombo, combo.dx, combo.dy);
-            drawPath(sCombo, kWidthThin + 6, kFanCombo, 'c');
-            if (!own)
+            // Launched: replay cached whisper-thin guides (~0.01ms) behind slim Live DI.
+            if (gc != NULL && (gc->active != 0u || gc->fadeTicks > 0u))
             {
-                return;
+                if (!body.ground)
+                {
+                    gc->launchedGrounded = 0u;
+                }
+                int status = game::fighterStatus(m);
+                if (gc->active != 0u
+                    && diGuideShouldTerminate(hitstun, gc->lastHitstun, body.ground, gc->launchedGrounded != 0u, status))
+                {
+                    if (gc->lastHitstun > 0 && hitstun > gc->lastHitstun)
+                    {
+                        clearGuideCache(*gc);
+                    }
+                    else
+                    {
+                        gc->active = 0u;
+                        gc->fadeTicks = kDiGuideFadeFrames;
+                    }
+                }
+                gc->lastHitstun = hitstun;
+                drawCachedGuides(*gc, hitstun, cbMode);
+                if (!simPaused && gc->active == 0u && gc->fadeTicks > 0u)
+                {
+                    gc->fadeTicks--;
+                    if (gc->fadeTicks == 0u)
+                    {
+                        clearGuideCache(*gc);
+                    }
+                }
+            }
+            // Launched: the speeds already carry the DI.
+            drawPath(s, kWidthMain, liveCol, 'l');
+            return;
+        }
+
+        // Hitlag frame: compute SDI + ASDI launch origin FIRST so Live DI and any opt-in
+        // background guides radiate honestly from the exact same launch point.
+        Flight sOrigin = s;
+        float sink = 0.0f;
+        HitlagPreviewResult preview;
+        memset(&preview, 0, sizeof(preview));
+        if (own)
+        {
+            float mul = sdiMul(m);
+            HitlagPreviewInput pin;
+            pin.hitlag = hitlag;
+            pin.mode = st.cstickMode;
+            pin.hasHumanPad = st.hasHumanPad;
+            pin.rawMainX = st.rawMainX;
+            pin.rawMainY = st.rawMainY;
+            pin.rawCx = st.rawCx;
+            pin.rawCy = st.rawCy;
+            pin.cstickWasActive = st.cstickWasActive;
+            pin.prevMainX = st.lx;
+            pin.prevMainY = st.ly;
+            pin.fallbackMainX = st.x;
+            pin.fallbackMainY = st.y;
+            pin.threshold = env.threshold;
+            preview = previewHitlagFrame(pin);
+            for (int k = 0; k < preview.sdiCount; k++)
+            {
+                shift(sOrigin, preview.sdiX[k], preview.sdiY[k], env.sdi * mul);
+            }
+            // Downward ASDI on the ground keeps the fighter there, to slide,
+            // unless the launch lifts it more than the ASDI moved it down.
+            if (preview.hasAsdi)
+            {
+                sink = body.floor && preview.asdiY < 0.0f ? -preview.asdiY * env.asdi * mul : 0.0f;
+                shift(sOrigin, preview.asdiX, preview.asdiY, env.asdi * mul);
             }
         }
-        else if (diMode != main::kDiVectorLive)
+
+        // Draw and cache any opted-in whisper-thin guides BEFORE Live DI (background layer).
+        if (diGuides != main::kDiGuideOff)
         {
-            DiVectorResult dv = resolveDi(diMode, s.vx, s.vy, s.x, stageCenterX, facing, st.x, st.y);
-            applyDi(s, dv.dx, dv.dy);
-            drawPath(s, kWidthMain, kBlue, 'p');
+            if (gc != NULL)
+            {
+                clearGuideCache(*gc);
+                gc->entryId = ref.entryId;
+                gc->lastFrame = curFrame;
+                gc->active = 1u;
+                gc->fadeTicks = 0u;
+                gc->initialHitstun = hitstun;
+                gc->lastHitstun = hitstun;
+                gc->launchedGrounded = body.ground ? 1u : 0u;
+                gc->guideMask = diGuides;
+            }
+            if (diGuideWantsNoDi(diGuides))
+            {
+                emitDiGuide(sOrigin, sink, 0.0f, 0.0f, false, ui::kDiLineNoDi, cbMode,
+                            gc != NULL ? &gc->poly[2] : NULL);
+            }
+            if (diGuideWantsCombo(diGuides))
+            {
+                DiVectorResult combo = resolveMaxComboDi(sOrigin.vx, sOrigin.vy, sOrigin.x, stageCenterX, facing);
+                emitDiGuide(sOrigin, sink, combo.dx, combo.dy, true, ui::kDiLineCombo, cbMode,
+                            gc != NULL ? &gc->poly[1] : NULL);
+            }
+            if (diGuideWantsSurvival(diGuides))
+            {
+                DiVectorResult surv = resolveSurvivalDi(sOrigin.vx, sOrigin.vy, sOrigin.x, stageCenterX, facing);
+                emitDiGuide(sOrigin, sink, surv.dx, surv.dy, true, ui::kDiLineSurvival, cbMode,
+                            gc != NULL ? &gc->poly[0] : NULL);
+            }
+        }
+
+        if (!own)
+        {
+            drawPath(s, kWidthMain, liveCol, 'n');
             return;
         }
-        float mul = sdiMul(m);
-        HitlagPreviewInput pin;
-        pin.hitlag = hitlag;
-        pin.mode = st.cstickMode;
-        pin.hasHumanPad = st.hasHumanPad;
-        pin.rawMainX = st.rawMainX;
-        pin.rawMainY = st.rawMainY;
-        pin.rawCx = st.rawCx;
-        pin.rawCy = st.rawCy;
-        pin.cstickWasActive = st.cstickWasActive;
-        pin.prevMainX = st.lx;
-        pin.prevMainY = st.ly;
-        pin.fallbackMainX = st.x;
-        pin.fallbackMainY = st.y;
-        pin.threshold = env.threshold;
-        HitlagPreviewResult preview = previewHitlagFrame(pin);
-        for (int k = 0; k < preview.sdiCount; k++)
-        {
-            shift(s, preview.sdiX[k], preview.sdiY[k], env.sdi * mul);
-        }
-        // Downward ASDI on the ground keeps the fighter there, to slide,
-        // unless the launch lifts it more than the ASDI moved it down
-        // (inferred from the measurements, rules above).
-        float sink = 0.0f;
-        if (preview.hasAsdi)
-        {
-            sink = body.floor && preview.asdiY < 0.0f ? -preview.asdiY * env.asdi * mul : 0.0f;
-            shift(s, preview.asdiX, preview.asdiY, env.asdi * mul);
-        }
-        applyDi(s, preview.tdiX, preview.tdiY);
-        applyHitlagGroundSlideClamp(body.floor, sink, body.y, s.accel, s.vy, s.y);
-        drawPath(s, kWidthMain, kBlue, 'p');
+        Flight sLive = sOrigin;
+        applyDi(sLive, preview.tdiX, preview.tdiY);
+        applyHitlagGroundSlideClamp(body.floor, sink, body.y, sLive.accel, sLive.vy, sLive.y);
+        drawPath(sLive, kWidthMain, liveCol, 'p');
     }
 
     void diDraw(const game::MatchState& m)
@@ -1127,6 +1357,8 @@ namespace extra {
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
         const bool cpuStandby = drillPracticeCpuInStandby();
+        const bool simPaused = m.paused || game::frozen() || game::categoriesPaused();
+        const u32 curFrame = game::frameCounter();
         for (int i = 0; i < n; i++)
         {
             if (cpuStandby && refs[i].cpu)
@@ -1135,10 +1367,11 @@ namespace extra {
             }
             int p = refs[i].playerNo;
             Trail* tr = (p >= 0 && p < game::kMaxFighters) ? &net->trails[p] : NULL;
-            fighter(refs[i], refs[i].fighter, false, tr);
+            FighterGuideCache* gc = (p >= 0 && p < game::kMaxFighters) ? &net->guides[p] : NULL;
+            fighter(refs[i], refs[i].fighter, false, tr, gc, simPaused, curFrame);
             if (refs[i].partner != NULL)
             {
-                fighter(refs[i], refs[i].partner, true, NULL);
+                fighter(refs[i], refs[i].partner, true, NULL, NULL, simPaused, curFrame);
             }
         }
     }
@@ -1408,6 +1641,8 @@ namespace extra {
             net->cstick[i].prevCx = 0;
             net->cstick[i].prevCy = 0;
             net->cstick[i].valid = false;
+            net->guides[i].entryId = -1;
+            clearGuideCache(net->guides[i]);
         }
     }
 

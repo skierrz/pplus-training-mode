@@ -297,6 +297,9 @@ namespace {
         // Area 19: Input Viewer Options
         s.inputViewerOpts.mode = main::kViewerModeRawPad;
         s.inputViewerOpts.labels = 1;
+        s.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+        s.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
+        s.comboTrainer.meterNumbers = main::kStudyFrameAdv;
     }
 }
 
@@ -452,14 +455,16 @@ TEST(settings_reset, reset_settings_page_resets_only_target_page)
     expected.general.ledgeGalint = defaults.general.ledgeGalint;
     expected.general.ledgePanel = defaults.general.ledgePanel;
     expected.comboTrainer.enabledMeters = 0;
+    expected.comboTrainer.meterNumbers = defaults.comboTrainer.meterNumbers;
     CHECK_BYTES("P_HUD_OVERLAYS", &expected, &main::settings(), sizeof(Settings));
 
-    // P_COMBO_TRAINER: resets its own rows without touching enabledMeters (on P_HUD_OVERLAYS) or other pages.
+    // P_COMBO_TRAINER: resets its own rows without touching enabledMeters / meterNumbers (on P_HUD_OVERLAYS) or other pages.
     main::settings() = dirty;
     CHECK(main::resetSettingsPage(ui::pages::P_COMBO_TRAINER));
     expected = dirty;
     expected.comboTrainer = defaults.comboTrainer;
     expected.comboTrainer.enabledMeters = dirty.comboTrainer.enabledMeters;
+    expected.comboTrainer.meterNumbers = dirty.comboTrainer.meterNumbers;
     expected.cpu.options.tdi = defaults.cpu.options.tdi;
     CHECK_BYTES("P_COMBO_TRAINER", &expected, &main::settings(), sizeof(Settings));
 
@@ -528,12 +533,12 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     Settings dirty = defaults;
     populateAllAreasNonDefault(dirty);
 
-    // Resetting each kFlagBit row on P_HUD_OVERLAYS (rows 7..14) restores ONLY that single bit to default 0.
-    static const u8 kBits[8] = {
+    // Resetting each kFlagBit row on P_HUD_OVERLAYS (rows 7..13) restores ONLY that single bit to default 0.
+    static const u8 kBits[7] = {
         main::kMeterHitlag, main::kMeterHitstun, main::kMeterShieldstun, main::kMeterDi,
-        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang, main::kMeterNumbers
+        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang
     };
-    for (int r = 0; r < 8; r++)
+    for (int r = 0; r < 7; r++)
     {
         main::settings() = dirty;
         main::settings().comboTrainer.enabledMeters = main::kMeterAll;
@@ -542,11 +547,18 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
         // Sibling bits already set stay set; sibling bits already clear stay clear.
-        const u8 initial = static_cast<u8>(kBits[r] | kBits[(r + 1) % 8]);
+        const u8 initial = static_cast<u8>(kBits[r] | kBits[(r + 1) % 7]);
         main::settings().comboTrainer.enabledMeters = initial;
         CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 7 + r));
-        CHECK_EQ(static_cast<int>(kBits[(r + 1) % 8]), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+        CHECK_EQ(static_cast<int>(kBits[(r + 1) % 7]), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     }
+    // Row 14 (Meter Numbers) resets comboTrainer.meterNumbers to kStudyOff without touching enabledMeters.
+    main::settings() = dirty;
+    main::settings().comboTrainer.enabledMeters = main::kMeterAll;
+    main::settings().comboTrainer.meterNumbers = main::kStudyAlways;
+    CHECK(main::resetSettingsOption(ui::pages::P_HUD_OVERLAYS, 14));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kMeterAll), static_cast<int>(main::settings().comboTrainer.enabledMeters));
 
     // Standard halfword, signed byte, choice, and toggle rows reset individually.
     main::settings() = dirty;
@@ -756,7 +768,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(0, static_cast<int>(s.display.grabVisualizer));
     CHECK_EQ(0, static_cast<int>(s.display.inputViewer));
     CHECK_EQ(static_cast<int>(main::kHitboxColorDefault), static_cast<int>(s.display.hitboxColorMode));
-    CHECK_EQ(static_cast<int>(main::kDiVectorLive), static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(s.display.diVectorMode));
     CHECK_EQ(static_cast<int>(main::kPsaOff), static_cast<int>(s.display.psaInspector));
 
     for (int side = 0; side < main::kSideCount; side++)
@@ -845,7 +857,10 @@ TEST(settings_reset, sensible_defaults_contract)
 
     // 6. Sensible defaults contract for new display / OSD / replay features:
     CHECK_EQ(static_cast<int>(main::kHitboxColorDefault), static_cast<int>(s.display.hitboxColorMode));
-    CHECK_EQ(static_cast<int>(main::kDiVectorLive), static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(s.display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(s.comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(s.inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(s.inputViewerOpts.hitboxArrows));
     CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags)); // Show CPU OSDs = Off, Misses Only = Off
     CHECK_EQ(0, static_cast<int>(s.controls.replayTakeover));
     CHECK_EQ(0, static_cast<int>(s.controls.allowCodeMenu));

@@ -23,6 +23,7 @@
 #include "main/ui/lab_menu.h"
 #include "main/ui/osd_place.h"
 #include "main/ui/pages/pages.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/watermark.h"
 #include <math.h>
 #include <string.h>
@@ -396,72 +397,76 @@ TEST(wave3_viz, hitbox_color_priority_palette_distinct_ids)
     CHECK_EQ(static_cast<u32>(kHitboxColorMeteor), hitboxColorForMode(main::kHitboxColorProperty, 2, dummy, 10, 10));
 }
 
-// ---- Tool 3: Live DI Vector Picker ----------------------------------------
+// ---- Tool 3: DI Guides, Quantization & Physics-Window Lifetime ------------
 
-TEST(wave3_viz, di_picker_all_nine_modes_and_unit_circle)
+TEST(wave3_viz, di_guide_math_quantization_and_lifetime)
 {
-    // Rightward 45-degree launch: kx = +2.0, ky = +2.0.
-    // 0: Live Stick (passes live stick clamped to unit circle).
-    DiVectorResult live = resolveDiVector(main::kDiVectorLive, 2.0f, 2.0f, 10.0f, 0.0f, 1.0f, 0.8f, 0.8f);
-    CHECK(!live.overridden);
-    CHECK_NEAR(1.0f, live.dx * live.dx + live.dy * live.dy, 0.01f);
-
-    // 1: No DI.
-    DiVectorResult none = resolveDiVector(main::kDiVectorNone, 2.0f, 2.0f, 10.0f, 0.0f, 1.0f, 1.0f, 0.0f);
-    CHECK(none.overridden);
-    CHECK_NEAR(0.0f, none.dx, kTol);
-    CHECK_NEAR(0.0f, none.dy, kTol);
-
-    // 2: In (-1, 0) for rightward launch, (+1, 0) for leftward launch.
-    DiVectorResult inR = resolveDiVector(main::kDiVectorIn, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    CHECK_NEAR(-1.0f, inR.dx, kTol);
-    CHECK_NEAR(0.0f, inR.dy, kTol);
-    DiVectorResult inL = resolveDiVector(main::kDiVectorIn, -2.0f, 2.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f);
-    CHECK_NEAR(1.0f, inL.dx, kTol);
-    CHECK_NEAR(0.0f, inL.dy, kTol);
-
-    // 3: Out (+1, 0) for rightward launch.
-    DiVectorResult outR = resolveDiVector(main::kDiVectorOut, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    CHECK_NEAR(1.0f, outR.dx, kTol);
-    CHECK_NEAR(0.0f, outR.dy, kTol);
-
-    // 4..7: Diagonals (unit circle length == 1.0).
-    DiVectorResult ui = resolveDiVector(main::kDiVectorUpIn, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    DiVectorResult uo = resolveDiVector(main::kDiVectorUpOut, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    DiVectorResult di = resolveDiVector(main::kDiVectorDownIn, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    DiVectorResult dout = resolveDiVector(main::kDiVectorDownOut, 2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    CHECK_NEAR(-0.7071f, ui.dx, 0.002f);
-    CHECK_NEAR(0.7071f, ui.dy, 0.002f);
-    CHECK_NEAR(0.7071f, uo.dx, 0.002f);
-    CHECK_NEAR(0.7071f, uo.dy, 0.002f);
-    CHECK_NEAR(-0.7071f, di.dx, 0.002f);
-    CHECK_NEAR(-0.7071f, di.dy, 0.002f);
-    CHECK_NEAR(0.7071f, dout.dx, 0.002f);
-    CHECK_NEAR(-0.7071f, dout.dy, 0.002f);
-
-    // 8: Survival DI is perpendicular to launch and rotates upward/inward.
-    DiVectorResult survR = resolveDiVector(main::kDiVectorSurvival, 3.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-    CHECK_NEAR(0.0f, 3.0f * survR.dx + 1.0f * survR.dy, 0.005f); // perpendicular
-    CHECK(survR.dx < 0.0f && survR.dy > 0.0f);                    // Up-In for rightward launch
+    // 1. Survival DI is perpendicular to launch and rotates upward/inward.
+    DiVectorResult survR = resolveSurvivalDi(3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
+    CHECK(survR.overridden);
+    CHECK_NEAR(0.0f, 3.0f * survR.dx + 1.0f * survR.dy, 0.005f);
+    CHECK(survR.dx < 0.0f && survR.dy > 0.0f);
     CHECK_NEAR(1.0f, survR.dx * survR.dx + survR.dy * survR.dy, 0.005f);
 
-    DiVectorResult survL = resolveDiVector(main::kDiVectorSurvival, -3.0f, 1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f);
+    DiVectorResult survL = resolveSurvivalDi(-3.0f, 1.0f, 0.0f, 0.0f, -1.0f);
     CHECK_NEAR(0.0f, -3.0f * survL.dx + 1.0f * survL.dy, 0.005f);
-    CHECK(survL.dx > 0.0f && survL.dy > 0.0f); // Up-In for leftward launch
+    CHECK(survL.dx > 0.0f && survL.dy > 0.0f);
 
     // Pure vertical launch from right side of stage: horizontal inward.
-    DiVectorResult survUp = resolveDiVector(main::kDiVectorSurvival, 0.0f, 4.0f, 30.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+    DiVectorResult survUp = resolveSurvivalDi(0.0f, 4.0f, 30.0f, 0.0f, 1.0f);
     CHECK_NEAR(-1.0f, survUp.dx, kTol);
     CHECK_NEAR(0.0f, survUp.dy, kTol);
 
-    // Compact readout labels for all 9 modes.
-    for (u8 m = 0; m < main::kDiVectorModeCount; m++)
+    // Max Combo DI is the exact opposite perpendicular to Survival DI.
+    DiVectorResult comboR = resolveMaxComboDi(3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
+    CHECK(comboR.overridden);
+    CHECK_NEAR(-survR.dx, comboR.dx, kTol);
+    CHECK_NEAR(-survR.dy, comboR.dy, kTol);
+
+    // 2. Opt-in guide mode bit queries (Live DI default = Off; Survival; Surv+Combo; All+NoDI).
+    CHECK(!diGuideWantsSurvival(main::kDiGuideOff));
+    CHECK(!diGuideWantsCombo(main::kDiGuideOff));
+    CHECK(!diGuideWantsNoDi(main::kDiGuideOff));
+
+    CHECK(diGuideWantsSurvival(main::kDiGuideSurvival));
+    CHECK(!diGuideWantsCombo(main::kDiGuideSurvival));
+    CHECK(!diGuideWantsNoDi(main::kDiGuideSurvival));
+
+    CHECK(diGuideWantsSurvival(main::kDiGuideSurvivalCombo));
+    CHECK(diGuideWantsCombo(main::kDiGuideSurvivalCombo));
+    CHECK(!diGuideWantsNoDi(main::kDiGuideSurvivalCombo));
+
+    CHECK(diGuideWantsSurvival(main::kDiGuideAll));
+    CHECK(diGuideWantsCombo(main::kDiGuideAll));
+    CHECK(diGuideWantsNoDi(main::kDiGuideAll));
+
+    CHECK(!diGuideWantsSurvival(main::kDiGuideModeCount));
+
+    // 3. s16 1/32-unit polyline quantization round-trips within <= 0.02 world units and clamps extremes.
+    const float kSamples[] = {-185.75f, -42.125f, -0.03125f, 0.0f, 12.64f, 240.91f};
+    for (u32 i = 0; i < sizeof(kSamples) / sizeof(kSamples[0]); i++)
     {
-        char buf[16];
-        diVectorShortLabel(m, buf);
-        CHECK(strncmp(buf, "DI: ", 4) == 0);
-        CHECK(strlen(buf) >= 6 && strlen(buf) <= 10);
+        s16 q = diQuantizeCoord(kSamples[i]);
+        CHECK_NEAR(kSamples[i], diDequantizeCoord(q), 0.02f);
     }
+    CHECK_EQ(32760, static_cast<int>(diQuantizeCoord(99999.0f)));
+    CHECK_EQ(-32760, static_cast<int>(diQuantizeCoord(-99999.0f)));
+
+    // 4. Action-terminated guide lifetime + smooth opacity decay.
+    CHECK(!diGuideShouldTerminate(20, 21, false, false, 0x45));
+    CHECK(diGuideShouldTerminate(0, 1, false, false, 0x45));     // hitstun ended
+    CHECK(diGuideShouldTerminate(25, 18, false, false, 0x45));   // new hit raised hitstun
+    CHECK(diGuideShouldTerminate(15, 16, true, false, 0x45));    // landed after aerial launch
+    CHECK(!diGuideShouldTerminate(15, 16, true, true, 0x45));    // still sliding from grounded launch
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x74));   // Cliff_Catch
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x51));   // Passive tech
+
+    CHECK_NEAR(1.0f, diGuideAlphaScale(30, 30, true, 0), 0.005f);
+    CHECK_NEAR(0.75f, diGuideAlphaScale(15, 30, true, 0), 0.005f);
+    CHECK_NEAR(0.50f, diGuideAlphaScale(0, 30, true, 0), 0.005f);
+    CHECK_NEAR(0.50f, diGuideAlphaScale(0, 30, false, kDiGuideFadeFrames), 0.005f);
+    CHECK_NEAR(0.25f, diGuideAlphaScale(0, 30, false, kDiGuideFadeFrames / 2), 0.005f);
+    CHECK_NEAR(0.0f, diGuideAlphaScale(0, 30, false, 0), 0.005f);
 }
 
 // ---- Layout: 0-Overlap & 5% CRT Safe Area in 16:9 AND 4:3 -----------------
@@ -549,7 +554,7 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     s.display.grabVisualizer = 1;
     s.display.inputViewer = 3;
     s.display.hitboxColorMode = main::kHitboxColorProperty;
-    s.display.diVectorMode = main::kDiVectorSurvival;
+    s.display.diVectorMode = main::kDiGuideSurvival;
     storage::settingsMenuClosed();
     pumpStorage();
 
@@ -558,7 +563,7 @@ TEST(wave3_viz, sd_storage_migration_from_pre_wave3_display_area_and_round_trip)
     CHECK_EQ(1, main::settings().display.grabVisualizer);
     CHECK_EQ(3, main::settings().display.inputViewer);
     CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), main::settings().display.hitboxColorMode);
-    CHECK_EQ(static_cast<int>(main::kDiVectorSurvival), main::settings().display.diVectorMode);
+    CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), main::settings().display.diVectorMode);
 
     // Simulate a pre-Wave-3 SD file where kAreaDisplay had used == 12 (before the 3 new bytes).
     const char* name = host::card::has("settings-b.bin") ? "settings-b.bin" : "settings-a.bin";
@@ -1263,25 +1268,21 @@ TEST(timing_meter, osd_menu_row_and_description)
     REQUIRE(desc != NULL && desc[0] != '\0');
 }
 
-TEST(wave3_viz, di_fan_and_hitbox_launch_arrows_math_and_bounds)
+TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
 {
-    // 1. 3-Line DI Fan: Max Combo DI is exact opposite of Survival DI; short label is "DI: Fan".
-    extra::DiVectorResult surv = extra::resolveDiVector(main::kDiVectorSurvival, 2.0f, 1.5f, 10.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+    // 1. Survival vs Max Combo DI perpendicular opposite invariant.
+    extra::DiVectorResult surv = extra::resolveSurvivalDi(2.0f, 1.5f, 10.0f, 0.0f, 1.0f);
     extra::DiVectorResult combo = extra::resolveMaxComboDi(2.0f, 1.5f, 10.0f, 0.0f, 1.0f);
     CHECK(combo.overridden);
     CHECK(std::fabs(combo.dx + surv.dx) < 0.001f);
     CHECK(std::fabs(combo.dy + surv.dy) < 0.001f);
-    char lbl[16];
-    extra::diVectorShortLabel(main::kDiVectorFan, lbl);
-    CHECK_STR("DI: Fan", lbl);
 
-    // 2. Hitbox Launch-Angle Arrows: mode flags, Sakurai (361), Meteor (270), Autolink (>= 362), 360 -> 0 deg.
-    CHECK(extra::hitboxColorUsesArrows(main::kHitboxColorPropArrows));
-    CHECK(extra::hitboxColorUsesArrows(main::kHitboxColorPrioArrows));
-    CHECK(!extra::hitboxColorUsesArrows(main::kHitboxColorProperty));
-    CHECK(extra::hitboxColorIsPriority(main::kHitboxColorPrioArrows));
-    CHECK(!extra::hitboxColorIsPriority(main::kHitboxColorPropArrows));
+    // 2. Hitbox Color Mode is cleanly decoupled from Launch Arrows (3 choices: Default / Property / Priority).
+    CHECK(!extra::hitboxColorIsPriority(main::kHitboxColorDefault));
+    CHECK(!extra::hitboxColorIsPriority(main::kHitboxColorProperty));
+    CHECK(extra::hitboxColorIsPriority(main::kHitboxColorPriority));
 
+    // 3. Hitbox Launch-Angle Arrows: Sakurai (361), Meteor (270), Autolink (>= 362), 360 -> 0 deg.
     extra::HitboxArrowSpec sak = extra::computeHitboxLaunchArrow(361, 1.0f, 0.0f, 0.0f, 4.0f);
     CHECK_EQ(static_cast<int>(extra::kHitboxArrowSakurai), static_cast<int>(sak.kind));
     CHECK_EQ(0xFACC15FFu, sak.color);
@@ -1304,6 +1305,24 @@ TEST(wave3_viz, di_fan_and_hitbox_launch_arrows_math_and_bounds)
     CHECK_EQ(static_cast<int>(extra::kHitboxArrowFixed), static_cast<int>(a360.kind));
     CHECK(a360.tipX > 3.0f && std::fabs(a360.tipY) < 0.05f);
 
+    // 4. Launch Arrow deduping: 1 arrow per distinct angle group, picking sweetspot (highest power, lowest id tie-break).
+    const extra::HitboxArrowCandidate cands[5] = {
+        {0, 12, 361, 1.0f, 2.0f, 3.5f},  // Sakurai sourspot
+        {1, 16, 361, 5.0f, 2.0f, 4.0f},  // Sakurai sweetspot (must win group 361)
+        {2, 16, 361, 9.0f, 2.0f, 4.0f},  // Sakurai tie power, higher id (loses to id 1)
+        {3, 14, 270, 3.0f, -1.0f, 3.0f}, // Meteor (distinct group 270)
+        {4, 8, 365, 2.0f, 6.0f, 3.0f}    // Autolink (distinct group 362)
+    };
+    extra::HitboxArrowSpec dedup[8];
+    int nOut = extra::selectDedupedHitboxArrows(cands, 5, 1.0f, dedup, 8);
+    CHECK_EQ(3, nOut);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowSakurai), static_cast<int>(dedup[0].kind));
+    CHECK_NEAR(5.0f, dedup[0].cx, 0.001f); // id 1 sweetspot won over id 0 and id 2
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowFixed), static_cast<int>(dedup[1].kind));
+    CHECK_NEAR(3.0f, dedup[1].cx, 0.001f);
+    CHECK_EQ(static_cast<int>(extra::kHitboxArrowAutolink), static_cast<int>(dedup[2].kind));
+    CHECK_NEAR(2.0f, dedup[2].cx, 0.001f);
+
     // Bounded O(1) hitboxSinCosDeg handles huge angles and NaN cleanly without hanging.
     float s = -1.0f, c = -1.0f;
     float nanVal = 0.0f;
@@ -1314,5 +1333,40 @@ TEST(wave3_viz, di_fan_and_hitbox_launch_arrows_math_and_bounds)
     extra::hitboxSinCosDeg(1e12f, s, c);
     CHECK_EQ(0.0f, s);
     CHECK_EQ(1.0f, c);
+
+    // 5. StudyDisplayMode gating: Off / Frame Adv / Always.
+    CHECK(!main::studyDisplayActive(main::kStudyOff, false));
+    CHECK(!main::studyDisplayActive(main::kStudyOff, true));
+    CHECK(!main::studyDisplayActive(main::kStudyFrameAdv, false));
+    CHECK(main::studyDisplayActive(main::kStudyFrameAdv, true));
+    CHECK(main::studyDisplayActive(main::kStudyAlways, false));
+    CHECK(main::studyDisplayActive(main::kStudyAlways, true));
+
+    // 6. Extended state_colors.h Layer 3: DI palette, Timing Bar terrain, Action Overlay tints (all 4 CB modes).
+    CHECK_EQ(0x1E96FFFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindOff));
+    CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindDeuteran));
+    CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindProtan));
+    CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindTritan));
+    for (u8 m = 0; m < main::kColorblindCount; m++)
+    {
+        gfx::Rgba liveCol = ui::diLineColor(ui::kDiLineLive, m);
+        gfx::Rgba survCol = ui::diLineColor(ui::kDiLineSurvival, m);
+        gfx::Rgba combCol = ui::diLineColor(ui::kDiLineCombo, m);
+        CHECK((liveCol & 0xFFFFFF00u) != (survCol & 0xFFFFFF00u));
+        CHECK((survCol & 0xFFFFFF00u) != (combCol & 0xFFFFFF00u));
+        CHECK_EQ(0x94u, static_cast<u32>(survCol & 0xFFu));
+        CHECK_EQ(0x9Cu, static_cast<u32>(combCol & 0xFFu));
+
+        // Timing Bar terrain + hitlag underline always legible & distinct.
+        CHECK_EQ(0xF4FAFFFFu, ui::timingTerrainColor(ui::kTimingHitlag, m));
+        CHECK(ui::timingTerrainColor(ui::kTimingWindow, m) != ui::timingTerrainColor(ui::kTimingEarlyLate, m));
+        CHECK(ui::timingWavedashColor(0, m) != ui::timingWavedashColor(7, m));
+
+        // Overlay tint Red != Green in every CB mode; choice 0 returns 0.
+        CHECK_EQ(0u, ui::overlayTintRgba(0, m));
+        CHECK(ui::overlayTintRgba(1, m) != ui::overlayTintRgba(2, m));
+    }
+    // Standard overlay Red preserves exact locked RGBA 0xE63746AF.
+    CHECK_EQ(0xE63746AFu, ui::overlayTintRgba(1, main::kColorblindOff));
 }
 } // namespace tmeter_unit

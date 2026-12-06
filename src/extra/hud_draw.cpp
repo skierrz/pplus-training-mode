@@ -397,12 +397,12 @@ namespace extra {
             }
         }
 
-        // Crisp vertical Landing / Release seam line on the left edge of `fx->seamCell`.
+        // Crisp flush vertical Landing / Release seam divider on the left edge of `fx->seamCell`.
         if (!repStrip && fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
         {
             float sx = i2f(f2i(bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f + 0.5f));
-            gfx::fillRect(sx - 1.5f * xs, bar.y0 - 2.0f, 3.0f * xs, bh + 4.0f, fadeRgba(0x04070CE8u, alpha));
-            gfx::fillRect(sx - 0.5f * xs, bar.y0 - 1.0f, 1.5f * xs, bh + 2.0f, fadeRgba(0xF8FCFFFFu, alpha));
+            gfx::fillRect(sx - 1.5f * xs, bar.y0, 3.0f * xs, bh, fadeRgba(0x080808E8u, alpha));
+            gfx::fillRect(sx - 0.75f * xs, cellTop, 1.5f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
         }
 
         // Slim icy-white Hitlag freeze underline beneath ONLY the frames frozen in hitlag
@@ -413,7 +413,7 @@ namespace extra {
             const float hlY = bar.y1 + 1.0f;
             const float hlH = 2.5f;
             int maxHl = fx->hitlagCount > 16u ? 16 : static_cast<int>(fx->hitlagCount);
-            gfx::Rgba hlCol = fadeRgba(0xF4FAFFFFu, alpha);
+            gfx::Rgba hlCol = fadeRgba(ui::timingTerrainColor(ui::kTimingHitlag, cbMode), alpha);
             for (int b = 0; b < maxHl; b++)
             {
                 int cellIdx = static_cast<int>(fx->hitlagEndCell) - b;
@@ -431,7 +431,7 @@ namespace extra {
         // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
         {
-            gfx::Rgba tickCol = fadeRgba(kHudGreen, alpha);
+            gfx::Rgba tickCol = fadeRgba(ui::timingTerrainColor(ui::kTimingWindow, cbMode), alpha);
             gfx::fillRect(tickEdge0, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
             gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
         }

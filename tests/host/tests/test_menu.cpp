@@ -967,12 +967,12 @@ TEST(menu, bit_flag_toggles_default_and_preserve_sibling_bits)
     }
 
     // Toggling any single bit leaves the other 6 bits intact, and clampAll preserves partial masks.
-    static const u8 kExpectedBits[8] = {
+    static const u8 kExpectedBits[7] = {
         main::kMeterHitlag, main::kMeterHitstun, main::kMeterShieldstun, main::kMeterDi,
-        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang, main::kMeterNumbers
+        main::kMeterIasa,   main::kMeterLedgeIntang, main::kMeterIntang
     };
     main::settings().comboTrainer.enabledMeters = main::kMeterAll;
-    for (int i = 0; i < 8; i++)
+    for (int i = 0; i < 7; i++)
     {
         const ui::Option& o = hudOvl.options[7 + i];
         CHECK_EQ(static_cast<int>(kExpectedBits[i]), static_cast<int>(o.min));
@@ -983,13 +983,21 @@ TEST(menu, bit_flag_toggles_default_and_preserve_sibling_bits)
         ui::clampAll(menu);
         CHECK_EQ(static_cast<int>(main::kMeterAll & ~kExpectedBits[i]),
                  static_cast<int>(main::settings().comboTrainer.enabledMeters));
-        for (int j = 0; j < 8; j++)
+        for (int j = 0; j < 7; j++)
         {
             CHECK_EQ(j == i ? 0 : 1, ui::optionValue(menu, hudOvl.options[7 + j]));
         }
         ui::setOptionValue(menu, o, 1);
         CHECK_EQ(static_cast<int>(main::kMeterAll), static_cast<int>(main::settings().comboTrainer.enabledMeters));
     }
+    // Row 14: Meter Numbers is a 3-choice StudyDisplayMode (Off / Frame Adv / Always), default Off.
+    const ui::Option& numOpt = hudOvl.options[14];
+    CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(numOpt.kind));
+    CHECK_EQ(static_cast<int>(main::kStudyModeCount - 1), static_cast<int>(numOpt.max));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), ui::optionValue(menu, numOpt));
+    ui::setOptionValue(menu, numOpt, main::kStudyFrameAdv);
+    CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+    ui::setOptionValue(menu, numOpt, main::kStudyOff);
 
     // Floating Meters are accessible from Display > HUD & Meters even with Combo Trainer Off.
     main::settings().comboTrainer.enabled = 0;
@@ -2843,7 +2851,7 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     ui::menuDraw(menu, st);
     CHECK(!hasOverrideDotAt(166.0f, dispRailY));
 
-    // 7b. Unified Display > DI Display stays neutral on Off and highlights on Live Stick / preset angles.
+    // 7b. Unified Display > DI Display stays neutral on Off and highlights on Live DI / opt-in guides.
     main::resetSettings();
     main::settings().general.diDisplay = 0;
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
@@ -2851,10 +2859,10 @@ TEST(lab_menu, active_override_highlights_x_reset_gating_and_parent_override_dot
     ui::menuDraw(menu, st);
     CHECK(!rowPillIsGreen(5)); // DI Display = Off (vis row 5 when Input Viewer & Hitboxes Off)
     main::settings().general.diDisplay = 1;
-    main::settings().display.diVectorMode = main::kDiVectorLive;
+    main::settings().display.diVectorMode = main::kDiGuideOff;
     host::canvas::clear();
     ui::menuDraw(menu, st);
-    CHECK(rowPillIsGreen(5)); // DI Display = Live Stick
+    CHECK(rowPillIsGreen(5)); // DI Display = Live DI
 
     // 8. CPU Trajectory DI (inline row 5 on P_CPU): active DI (Random/In) highlights; None is neutral; X Reset still tracks def (Random=0).
     main::resetSettings();
@@ -3151,10 +3159,10 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_CONTROLS, buf, sizeof(buf)), "Top Tabs") == 0);
     // Parent Display fields (hitboxes / diVectorMode) must NOT affect P_COLLISION.
     main::settings().display.hitboxes = 3;
-    main::settings().display.diVectorMode = main::kDiVectorNone;
+    main::settings().display.diVectorMode = main::kDiGuideSurvival;
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COLLISION, buf, sizeof(buf)), "Off") == 0);
     main::settings().display.hitboxes = 0;
-    main::settings().display.diVectorMode = main::kDiVectorLive;
+    main::settings().display.diVectorMode = main::kDiGuideOff;
     main::settings().display.heatmap = 1;
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COLLISION, buf, sizeof(buf)), "Heatmap") == 0);
     main::settings().display.grabVisualizer = 1;
@@ -4400,17 +4408,17 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     ui::MenuInput inResetOpt = {0, 0, 0, 0, false, false, false, false, true, false};
     ui::MenuInput inResetPage = {0, 0, 0, 0, false, false, false, false, false, true};
 
-    // 1. Unified Display > DI Display (row 8) maps Off/Live Stick/No DI/... cleanly into general.diDisplay + display.diVectorMode.
+    // 1. Unified Display > DI Display (row 8) maps Off/Live DI/Survival Guide/... cleanly into general.diDisplay + display.diVectorMode.
     const u8 dispPath[] = {ui::pages::P_DISPLAY};
     REQUIRE(ui::menuJump(menu, st, dispPath, 1));
     st.cursor[ui::pages::P_DISPLAY] = 8; // DI Display
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
-    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Live Stick
+    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Live DI
     CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
-    CHECK_EQ(static_cast<int>(main::kDiVectorLive), static_cast<int>(main::settings().display.diVectorMode));
-    CHECK(ui::menuStep(menu, st, inRight)); // Live Stick -> No DI
+    CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
+    CHECK(ui::menuStep(menu, st, inRight)); // Live DI -> Survival Guide
     CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
-    CHECK_EQ(static_cast<int>(main::kDiVectorNone), static_cast<int>(main::settings().display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), static_cast<int>(main::settings().display.diVectorMode));
     // X: Reset restores DI Display to Off cleanly.
     CHECK(ui::menuStep(menu, st, inResetOpt));
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
@@ -4428,7 +4436,7 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK_EQ(0, static_cast<int>(main::settings().display.stageModel));
     // 2-tap Y: Reset Page restores Display + DI Display.
     main::settings().general.diDisplay = 1;
-    main::settings().display.diVectorMode = main::kDiVectorSurvival;
+    main::settings().display.diVectorMode = main::kDiGuideSurvival;
     CHECK(ui::menuStep(menu, st, inResetPage));
     CHECK(ui::menuStep(menu, st, inResetPage));
     CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
