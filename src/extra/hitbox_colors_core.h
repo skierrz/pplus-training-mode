@@ -195,8 +195,8 @@ namespace extra {
     static inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius)
     {
         HitboxArrowSpec sp;
-        sp.cx = math::isFinitef(cx) ? cx : 0.0f;
-        sp.cy = math::isFinitef(cy) ? cy : 0.0f;
+        sp.cx = math::inCoordRange(cx) ? cx : 0.0f;
+        sp.cy = math::inCoordRange(cy) ? cy : 0.0f;
         float len = math::isFinitef(radius) ? math::clampf(radius * 1.45f, 3.2f, 9.0f) : 3.2f;
         sp.markHalf = len * 0.35f;
 
@@ -204,12 +204,12 @@ namespace extra {
         {
             sp.kind = kHitboxArrowAutolink;
             sp.color = 0x38E8FFFFu; // bright cyan autolink diamond
-            sp.tipX = cx;
-            sp.tipY = cy;
-            sp.b1X = cx;
-            sp.b1Y = cy;
-            sp.b2X = cx;
-            sp.b2Y = cy;
+            sp.tipX = sp.cx;
+            sp.tipY = sp.cy;
+            sp.b1X = sp.cx;
+            sp.b1Y = sp.cy;
+            sp.b2X = sp.cx;
+            sp.b2Y = sp.cy;
             return sp;
         }
 
@@ -226,12 +226,12 @@ namespace extra {
             sp.color = isPPlusMeteorAngle(rawAngle) ? 0xE879F9FFu : 0xF8FAFCFFu;
             deg = static_cast<float>(rawAngle >= 0 ? (rawAngle % 360) : 0);
         }
-        float worldDeg = lrSign < 0.0f ? (180.0f - deg) : deg;
+        float worldDeg = (math::isFinitef(lrSign) && lrSign < 0.0f) ? (180.0f - deg) : deg;
         float uy = 0.0f, ux = 1.0f;
         hitboxSinCosDeg(worldDeg, uy, ux);
 
-        sp.tipX = cx + ux * len;
-        sp.tipY = cy + uy * len;
+        sp.tipX = sp.cx + ux * len;
+        sp.tipY = sp.cy + uy * len;
         float headLen = len * 0.30f;
         if (headLen < 1.1f) headLen = 1.1f;
         if (headLen > 2.2f) headLen = 2.2f;

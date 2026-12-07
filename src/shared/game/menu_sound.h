@@ -1,6 +1,10 @@
 #pragma once
 
 #include <types.h>
+#if defined(__MWERKS__) && !defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_MENU)
+#include <OS/OSInterrupt.h>
+#include "shared/game/mem.h"
+#endif
 
 #include "shared/pplus_addrs.h"
 
@@ -38,6 +42,10 @@ namespace game {
         kAuxA = 0
     };
 
+#if defined(__MWERKS__) && (defined(TM_MODULE_EXTRA) || defined(TM_MODULE_MENU))
+    // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
+    int playSound(int id, bool dry);
+#else
     inline void clearReverbSend(void* system, int handle)
     {
         if (system == NULL || handle < 0)
@@ -49,14 +57,29 @@ namespace game {
         {
             return;
         }
-        u8* slot = static_cast<u8*>(system) + kSeSlotTable + idx * kSeSlotStride;
+        u32 slotOff = kSeSlotTable + idx * kSeSlotStride;
+#ifdef __MWERKS__
+        if (!game::isRamSpan(reinterpret_cast<u32>(system) + slotOff, 8u))
+        {
+            return;
+        }
+        BOOL irq = OSDisableInterrupts();
+#endif
+        u8* slot = static_cast<u8*>(system) + slotOff;
         s32 stored = *reinterpret_cast<const s32*>(slot + 4);
         void* sound = *reinterpret_cast<void* const*>(slot);
+#ifdef __MWERKS__
+        if (stored == handle && game::isRam(sound))
+#else
         if (stored == handle && sound != NULL)
+#endif
         {
             typedef void (*SetFxSendFn)(void* sound, int bus, float send);
             reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
         }
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
     }
 
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
@@ -64,7 +87,11 @@ namespace game {
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
         void* system = *reinterpret_cast<void**>(kSndSystemPointer);
+#ifdef __MWERKS__
+        if (!game::isRam(system))
+#else
         if (system == NULL)
+#endif
         {
             return -1;
         }
@@ -75,6 +102,7 @@ namespace game {
         }
         return handle;
     }
+#endif
 
     // The sound's handle, or -1 if the game did not take it.
     inline int playMenuSound(int id)

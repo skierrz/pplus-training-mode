@@ -132,15 +132,16 @@ namespace savestate {
         OSModuleInfo* m = *kModuleHead;
         for (u32 count = 0; game::isRam(m) && count < 64 && sliceCount < kMaxDataSlices; count++)
         {
-            if (!ours(m) && game::isRam(reinterpret_cast<void*>(m->sectionInfoOffset)))
+            u32 secCount = 0u;
+            const OSSectionInfo* secs = foreignModuleSections(m, secCount);
+            if (secs != NULL)
             {
-                OSSectionInfo* secs = reinterpret_cast<OSSectionInfo*>(m->sectionInfoOffset);
-                if (5 < m->numSections)
+                if (5u < secCount)
                 {
                     u32 off = secs[5].offset;
                     u32 sz = secs[5].size;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && sz >= kMinDataBaseSliceBytes && ((off | sz) & 3u) == 0u
-                        && validRamSpan(off, sz) && !overlapsExcluded(off, off + sz))
+                        && game::isRamSpan(off, sz) && !overlapsExcluded(off, off + sz))
                     {
                         u32 padded = (sz + 7u) & ~7u;
                         if (padded <= maxCap - pos)
@@ -193,7 +194,7 @@ namespace savestate {
                 u32 storedLen = head->storedLen;
                 u32 flags = head->flags;
                 if (rawLen == 0u || storedLen == 0u || storedLen > slot.hi[c] - pos - kRecordHeader
-                    || !validRamSpan(head->addr, rawLen))
+                    || !game::isRamSpan(head->addr, rawLen))
                 {
                     return false;
                 }
@@ -551,6 +552,7 @@ namespace savestate {
 #ifdef TM_PERF
         w.irqStart = OSGetTick();
 #endif
+        captureSoundState(slot);
         walked = walkAll(w, layout, archives);
         if (w.chunk < kMaxChunks)
         {

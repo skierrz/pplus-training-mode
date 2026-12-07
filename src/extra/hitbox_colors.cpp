@@ -235,12 +235,12 @@ namespace extra {
                 else
                 {
                     shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup));
-                    if (game::isRam(shape) && game::byteAt(shape, kCollShapeActive) == 1)
+                    if (game::isRamWord(shape, kCollShapeActive) && game::byteAt(shape, kCollShapeActive) == 1)
                     {
                         float r = collFloatAt(shape, kCollShapeRadius);
                         float sx = collFloatAt(shape, 0);
                         float sy = collFloatAt(shape, 4);
-                        ok = (r > 0.0f && r < 500.0f) && (sx == sx) && (sy == sy);
+                        ok = (r > 0.0f && r < 500.0f) && math::inCoordRange(sx) && math::inCoordRange(sy);
                     }
                 }
                 if (ok)

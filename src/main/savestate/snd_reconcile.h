@@ -55,6 +55,23 @@ namespace savestate {
         return count;
     }
 
+    inline int findSndEntry(const SndGroupEntry* entries, u32 claimedMask, u32 sndGroup, bool matchHandle, s32 handle)
+    {
+        for (u32 i = 0; i < kMaxSndEntries; i++)
+        {
+            if ((claimedMask & (1u << i)) != 0u)
+            {
+                continue;
+            }
+            if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
+                && entries[i].sndGroupId == sndGroup && (!matchHandle || entries[i].handle == handle))
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
     // Pre-restore verification and owner handle resolution (read-only on game RAM).
     // Returns true iff live dynamic group count matches `savedDynCount` and every
     // saved itArchive's sound group is still active, writing resolved itArchive::m_32
@@ -63,7 +80,8 @@ namespace savestate {
                                      const SavedSndArc* arcs, u8 arcCount, bool overflowed,
                                      s32* resolvedOut)
     {
-        if (entries == NULL || overflowed || arcCount > kMaxSavedSndArcs)
+        if (entries == NULL || overflowed || arcCount > kMaxSavedSndArcs
+            || (arcCount > 0u && (arcs == NULL || resolvedOut == NULL)))
         {
             return false;
         }
@@ -80,17 +98,7 @@ namespace savestate {
             const SavedSndArc& a = arcs[k];
             if (a.handle < 0)
             {
-                bool present = false;
-                for (u32 i = 0; i < kMaxSndEntries; i++)
-                {
-                    if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
-                        && entries[i].sndGroupId == a.sndGroup)
-                    {
-                        present = true;
-                        break;
-                    }
-                }
-                if (!present)
+                if (findSndEntry(entries, 0u, a.sndGroup, false, 0) < 0)
                 {
                     return false;
                 }
@@ -98,20 +106,12 @@ namespace savestate {
                 resolvedMask |= (1u << k);
                 continue;
             }
-            for (u32 i = 0; i < kMaxSndEntries; i++)
+            int pick = findSndEntry(entries, claimedMask, a.sndGroup, true, a.handle);
+            if (pick >= 0)
             {
-                if ((claimedMask & (1u << i)) != 0u)
-                {
-                    continue;
-                }
-                if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
-                    && entries[i].sndGroupId == a.sndGroup && entries[i].handle == a.handle)
-                {
-                    claimedMask |= (1u << i);
-                    resolvedOut[k] = entries[i].handle;
-                    resolvedMask |= (1u << k);
-                    break;
-                }
+                claimedMask |= (1u << static_cast<u32>(pick));
+                resolvedOut[k] = entries[pick].handle;
+                resolvedMask |= (1u << k);
             }
         }
         // Pass 2: rebind remaining moved owners to unclaimed matching group handles.
@@ -121,21 +121,7 @@ namespace savestate {
             {
                 continue;
             }
-            const SavedSndArc& a = arcs[k];
-            int pick = -1;
-            for (u32 i = 0; i < kMaxSndEntries; i++)
-            {
-                if ((claimedMask & (1u << i)) != 0u)
-                {
-                    continue;
-                }
-                if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
-                    && entries[i].sndGroupId == a.sndGroup)
-                {
-                    pick = static_cast<int>(i);
-                    break;
-                }
-            }
+            int pick = findSndEntry(entries, claimedMask, arcs[k].sndGroup, false, 0);
             if (pick < 0)
             {
                 return false;

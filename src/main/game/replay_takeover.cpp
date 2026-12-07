@@ -1,6 +1,7 @@
 #include "main/game/replay_takeover.h"
 
 #ifdef __MWERKS__
+#include <OS/OSInterrupt.h>
 #include <OS/OSTime.h>
 #include <ai/ai_mgr.h>
 #include <ft/ft_entry.h>
@@ -213,10 +214,12 @@ namespace game {
         {
             return false;
         }
+        BOOL irq = OSDisableInterrupts();
         memcpy(reinterpret_cast<void*>(addrs::pplus::kReplayModeAddr), snap.keyRecorder, kReplayKeyRecBytes);
         memcpy(reinterpret_cast<u8*>(ipSwitch) + kIpSwitchTailOff, snap.ipSwitchTail, kReplayIpSwitchTailBytes);
         memcpy(reinterpret_cast<void*>(replayEnd - kReplayScratchTailBytes), snap.replayScratch,
                kReplayScratchTailBytes);
+        OSRestoreInterrupts(irq);
         return true;
     }
 
@@ -225,7 +228,9 @@ namespace game {
         gfPadSystem* pads = g_gfPadSystem;
         if (isRam(pads))
         {
+            BOOL irq = OSDisableInterrupts();
             *reinterpret_cast<s32*>(reinterpret_cast<u32>(pads) + kPadSysFramesOff) = 0;
+            OSRestoreInterrupts(irq);
         }
     }
 

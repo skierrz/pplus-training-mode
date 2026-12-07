@@ -29,6 +29,7 @@
 #include "main/settings.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
+#include "shared/math_util.h"
 #include "shared/telemetry.h"
 
 namespace tm {
@@ -103,7 +104,7 @@ namespace extra {
             while (const void* part = collNextActivePart(cur, id))
             {
                 const void* shape = collShapeOf(cur.coll, cur.groups, id, game::wordAt(part, kPartGroup));
-                if (!game::isRam(shape) || game::byteAt(shape, kCollShapeActive) != 1)
+                if (!game::isRamWord(shape, kCollShapeBefore + 8) || game::byteAt(shape, kCollShapeActive) != 1)
                 {
                     continue;
                 }
@@ -120,6 +121,10 @@ namespace extra {
                 e.pos2[0] = collFloatAt(shape, kCollShapeBefore);
                 e.pos2[1] = collFloatAt(shape, kCollShapeBefore + 4);
                 e.pos2[2] = collFloatAt(shape, kCollShapeBefore + 8);
+                if (!math::vec3InCoordRange(e.pos1) || !math::vec3InCoordRange(e.pos2))
+                {
+                    continue;
+                }
                 e.radius = r;
                 e.playerSlot = playerSlot;
                 e.frameOffset = frameOffset;

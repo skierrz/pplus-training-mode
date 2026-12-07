@@ -1,5 +1,6 @@
 #include "main/record/record.h"
 
+#include <OS/OSInterrupt.h>
 #include <OS/OSTime.h>
 #include <gf/gf_application.h>
 #include <gf/gf_pad_status.h>
@@ -50,7 +51,9 @@ namespace record {
         gfPadSystem* pads = g_gfPadSystem;
         if (game::isRam(pads))
         {
+            BOOL irq = OSDisableInterrupts();
             *reinterpret_cast<s32*>(reinterpret_cast<u32>(pads) + kPadFrames) = 0;
+            OSRestoreInterrupts(irq);
         }
     }
 

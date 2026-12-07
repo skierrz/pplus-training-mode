@@ -715,7 +715,7 @@ namespace savestate {
         }
         u32 start = field(pool, kPoolStart);
         u32 end = field(pool, kPoolEnd);
-        if (start != pool || end <= start + kPoolObject)
+        if (start != pool || end <= start + kPoolObject || !game::isRamSpan(start, end - start))
         {
             return false;
         }
@@ -744,7 +744,12 @@ namespace savestate {
         {
             add(*w, pool, kPoolObject);
         }
-        u32 nextFree = field(field(pool, kPoolSentinel), kBlockNext);
+        u32 sentinel = field(pool, kPoolSentinel);
+        if (!game::isRamSpan(sentinel, kBlockNext + 4u))
+        {
+            return false;
+        }
+        u32 nextFree = field(sentinel, kBlockNext);
         u32 b = start + kPoolObject;
         while (b < end)
         {
@@ -761,7 +766,7 @@ namespace savestate {
                 }
                 nextFree = field(b, kBlockNext);
             }
-            else if (cls == kClassResource && field(b, kBlockHeader) == kArchiveMagic)
+            else if (cls == kClassResource && size >= kBlockHeader + 8u && field(b, kBlockHeader) == kArchiveMagic)
             {
                 if (archives != NULL)
                 {
@@ -775,29 +780,6 @@ namespace savestate {
             b += size;
         }
         return true;
-    }
-
-    static bool sectionHolds(OSModuleInfo* m, u32 address)
-    {
-        OSSectionInfo* secs = reinterpret_cast<OSSectionInfo*>(m->sectionInfoOffset);
-        for (u32 i = 0; i < m->numSections && i < 32; i++)
-        {
-            u32 lo = secs[i].offset & ~OS_SECTIONINFO_EXEC;
-            if (lo != 0 && address >= lo && address < lo + secs[i].size)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Our own modules: the stub, the module this code is in, and the extra
-    // module loaded next to it (ids follow the stub's: match, menu, extra;
-    // the Makefile's *_ID).
-    bool snap_detail::ours(OSModuleInfo* m)
-    {
-        return (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 3)
-               || sectionHolds(m, reinterpret_cast<u32>(&s_net));
     }
 
     static int findDataSlice(u32 modId, u32 addr, u32 len)
@@ -815,9 +797,33 @@ namespace savestate {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    bool snap_detail::validRamSpan(u32 addr, u32 bytes)
+    // Returns validated section table of a non-TM module (NULL for our own
+    // modules: stub/match/menu/extra IDs or any module containing &s_net).
+    const OSSectionInfo* snap_detail::foreignModuleSections(OSModuleInfo* m, u32& countOut)
     {
-        return game::isRamSpan(addr, bytes);
+        countOut = 0u;
+        if (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 3)
+        {
+            return NULL;
+        }
+        u32 count = m->numSections < 32u ? m->numSections : 32u;
+        if (count == 0u || (m->sectionInfoOffset & 3u) != 0u
+            || !game::isRamSpan(m->sectionInfoOffset, count * sizeof(OSSectionInfo)))
+        {
+            return NULL;
+        }
+        const OSSectionInfo* secs = reinterpret_cast<const OSSectionInfo*>(m->sectionInfoOffset);
+        u32 netAddr = reinterpret_cast<u32>(&s_net);
+        for (u32 i = 0; i < count; i++)
+        {
+            u32 lo = secs[i].offset & ~OS_SECTIONINFO_EXEC;
+            if (lo != 0 && secs[i].size != 0 && netAddr >= lo && netAddr - lo < secs[i].size)
+            {
+                return NULL;
+            }
+        }
+        countOut = count;
+        return secs;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -830,14 +836,15 @@ namespace savestate {
         OSModuleInfo* m = *kModuleHead;
         for (u32 count = 0; game::isRam(m) && count < 64; count++)
         {
-            if (!ours(m) && game::isRam(reinterpret_cast<void*>(m->sectionInfoOffset)))
+            u32 secCount = 0u;
+            const OSSectionInfo* secs = foreignModuleSections(m, secCount);
+            if (secs != NULL)
             {
-                OSSectionInfo* secs = reinterpret_cast<OSSectionInfo*>(m->sectionInfoOffset);
-                for (u32 i = 5; i <= 6 && i < m->numSections; i++)
+                for (u32 i = 5; i <= 6 && i < secCount; i++)
                 {
                     u32 off = secs[i].offset;
                     if ((off & OS_SECTIONINFO_EXEC) == 0 && secs[i].size != 0 &&
-                        validRamSpan(off, secs[i].size))
+                        game::isRamSpan(off, secs[i].size))
                     {
                         if (w != NULL)
                         {
@@ -1026,7 +1033,6 @@ namespace savestate {
             waitGpuIdle();
         }
         ensureDataBaseline(legacy);
-        captureSoundState(slot);
         Writer w;
         bool walked = true;
         bool ok = false;
@@ -1295,14 +1301,9 @@ namespace savestate {
             return kErrResources;
         }
         s32 resolvedHandles[kMaxSavedSndArcs];
-        if (slot.hasSndSnapshot)
+        if (!reconcileSoundHandles(slot, resolvedHandles))
         {
-            const SndGroupEntry* entries = liveSndEntries();
-            if (!resolveSndArcHandles(entries, slot.dynSndGroupCount, slot.sndArcs, slot.sndArcCount,
-                                      slot.sndArcOverflow, resolvedHandles))
-            {
-                return kErrResources;
-            }
+            return kErrResources;
         }
         u32 c0 = OSGetTick();
         u32 sum = 0;
@@ -1335,6 +1336,12 @@ namespace savestate {
         kOSDisableScheduler();
         RestoreCtx r;
         r.level = OSDisableInterrupts();
+        if (!reconcileSoundHandles(slot, resolvedHandles))
+        {
+            OSRestoreInterrupts(r.level);
+            kOSEnableScheduler();
+            return kErrResources;
+        }
         r.legacyFlush = TM_PERF_LEGACY();
         r.inAtomicTail = r.legacyFlush;
         r.irqStart = 0;

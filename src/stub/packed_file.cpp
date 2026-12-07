@@ -78,6 +78,10 @@ namespace packed {
             {
                 dropped = true;
             }
+            else if (dropped)
+            {
+                return "bad tables";
+            }
             u32 lim = dropped ? size : fix;
             if (!inside(imps[i].offset, sizeof(OSRel), lim))
             {
@@ -105,9 +109,13 @@ namespace packed {
         }
         if (header->prologSection == 0 || header->prologSection >= info.numSections
             || header->epilogSection == 0 || header->epilogSection >= info.numSections
+            || (sections[header->prologSection].offset & OS_SECTIONINFO_EXEC) == 0u
             || (sections[header->prologSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
+            || (header->prolog & 3u) != 0u
             || header->prolog >= sections[header->prologSection].size
+            || (sections[header->epilogSection].offset & OS_SECTIONINFO_EXEC) == 0u
             || (sections[header->epilogSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
+            || (header->epilog & 3u) != 0u
             || header->epilog >= sections[header->epilogSection].size)
         {
             return "no prolog or epilog";
