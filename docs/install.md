@@ -10,15 +10,36 @@ Before installing:
 
 ---
 
-## Option 1: Prebuilt Dolphin / Packed `sd.raw` (Recommended for Dolphin)
+## Option 1: On Brawlback (One-Step Game Config)
 
-1. Download the prebuilt Dolphin package (or pre-packed `sd.raw`) from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) or the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ).
-2. Extract the archive to a local folder.
-3. Open Dolphin, point it at your Super Smash Bros. Brawl (USA, `RSBE01` rev 2) disc image, and launch Project+.
+Do not replace your **Fresh Project+ SD card** under Brawlback **Settings -> Game Files**; importing a separate game config leaves your regular Project+ rollback setup untouched.
+
+### One-step import (pre-packed zip)
+
+1. Download the pre-packed Dolphin SD archive (`TrainingMode-<version>-Dolphin-sd.zip`) from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) (it includes an embedded `game.json` alongside `sd.raw`).
+2. Open Brawlback **Settings -> Configs** and drag and drop the `.zip` directly onto the window without extracting it (or click **Browse** and select the `.zip`).
+3. Wait for Brawlback to finish importing **P+ Training Mode Mod (P+TMM)**.
+4. On the **Play** screen, switch to the **Offline** tab, select **P+ Training Mode Mod (P+TMM)**, and click **Play offline**. Switch back to **Project+** on the **Netplay** tab for rollback netplay.
+
+### Using your own patched `sd.raw`
+
+1. Follow the Dolphin steps under Option 3 below on a separate copy of your Project+ v3.2.1 `sd.raw` and store it in a permanent folder outside Downloads.
+2. In Brawlback, open **Settings -> Configs** and drag and drop `TrainingMode-Brawlback-config.json` (from Releases or `TrainingMode-<version>-SD-card-files.zip`) onto the window.
+3. When Brawlback prompts for the SD card image, pick your patched `sd.raw`.
+4. Launch **P+ Training Mode Mod (P+TMM)** from the **Play -> Offline** tab.
 
 ---
 
-## Option 2: Add `TrainingMode.rel` to an Existing Project+ v3.2.1 Build
+## Option 2: Pre-Packed SD Card Image (Standalone Project+ Dolphin)
+
+1. Download the pre-packed Dolphin SD archive (`TrainingMode-<version>-Dolphin-sd.zip`) from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases) or the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ).
+2. Extract `sd.raw` to a separate local folder.
+3. In Dolphin (**Config -> Wii -> SD Card Settings**), point **SD Card Path** at that `sd.raw`, enable **Insert SD Card** and **Allow Writes to SD Card**, and uncheck **Automatically Sync with Folder**.
+4. Launch **Project+ Offline Launcher** with your Super Smash Bros. Brawl (USA, `RSBE01` rev 2) disc image.
+
+---
+
+## Option 3: Add `TrainingMode.rel` to an Existing Project+ v3.2.1 Build
 
 Download `TrainingMode.rel` from [GitHub Releases](https://github.com/skierrz/pplus-training-mode/releases).
 
@@ -50,11 +71,11 @@ Dolphin is the primary test target; Wii compatibility is actively maintained via
 
 ## Verifying the Installation
 
-1. Launch Project+. P+TMM boots directly to Training's character select with the 4-tab **Boot Menu** open (hold `X` or `Y` on a GameCube controller during boot to go to Versus instead).
-2. Choose **Training Lab** (or any Scenario or Tech Practice drill), pick fighters and a stage, and start the match.
+1. Launch Project+. P+TMM boots directly to Training's character select with the 3-tab **Boot Menu** open (`All Modes`, `Scenarios`, `Tech & Arcade`; hold `X` or `Y` on a GameCube controller during boot to go to Versus instead).
+2. Choose **Training Lab** (or any Scenario or Tech & Arcade mode), pick fighters and a stage, and start the match.
 3. Confirm the **`P+TM`** version watermark appears cleanly in the bottom-right corner.
-4. Press **Start** (`+` on Wii controllers) to open or close the in-match **Lab Menu**. Press **Z** (`ZL`/`ZR` on Classic, `-` on Sideways) inside the Lab Menu to open Brawl's Training menu, or set **Lab > Controls > Menu Open** to **Z in Pause** if you prefer keeping `Start` for Brawl's pause menu.
-5. Project+'s in-match Code Menu shortcut (`L + R + D-Pad Down`) is disabled by default in Training to prevent conflicts. Re-enable it under **Lab > Controls > P+ Code Menu Shortcut**. Main Menu access (**Versus > Codes**) and regular Versus matches are unchanged.
+4. Press **Start** (`+` on Wii controllers) to open or close the in-match **Lab Menu**. Press **Z** (`ZL`/`ZR` on Classic, `-` on Sideways) inside the Lab Menu to open Brawl's Training menu, and press the same button inside Brawl's pause menu to return to the Lab Menu.
+5. Project+'s in-match Code Menu shortcut (`L + R + D-Pad Down`) is disabled by default in Training to prevent conflicts. Re-enable it under **Controls > Allow P+ Code Menu**. Main Menu access (**Versus > Codes**) and regular Versus matches are unchanged.
 
 ### Troubleshooting
 
@@ -71,7 +92,7 @@ Delete `TrainingMode.rel` from `Project+/pf/plugins/` (and optionally `/Project+
 
 Ask in the [P+TMM Discord](https://discord.gg/WHNtJd2KAJ) or open a [GitHub Issue](https://github.com/skierrz/pplus-training-mode/issues) with:
 
-- Whether you are on Dolphin or a Wii, and which Project+ v3.2.1 download you are using.
+- Whether you are on Brawlback, Dolphin, or a Wii, and which Project+ v3.2.1 download you are using.
 - Fighter, stage, settings, and exact steps to reproduce.
 - On Dolphin, the end of **View -> Show Log** if the game froze or crashed.
 

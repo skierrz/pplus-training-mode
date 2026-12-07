@@ -2,7 +2,7 @@
 
 Project+ Training Mode Mod (P+TMM) builds on years of reverse engineering, tooling, and training-mod work by the Project+ and Brawl modding communities. This page lists every contributor and upstream project P+TMM draws on, what is used, and how.
 
-You can also view credits directly inside the mod by pressing **Z** on the CSS Boot Menu (`+` on Classic, `1` on Nunchuk, `- + 2` on Sideways Wii Remote) or selecting **Credits** at the bottom of the in-match Lab Menu's left rail.
+You can also view credits directly inside the mod by pressing **Z** on the CSS Boot Menu (`+` on Classic, `1` on Nunchuk, `- + 2` on Sideways Wii Remote) or selecting **Credits** at the bottom of the in-match Lab Menu's left sidebar.
 
 <p align="center">
   <img src="docs/assets/credits_modal.png" alt="In-Mod Credits Modal rendered natively via Wii GX" width="760" />
@@ -26,7 +26,7 @@ For the exact file-by-file attribution table and license texts, see [THIRD_PARTY
 
 [ProjectPunch](https://github.com/WispSSBM/ProjectPunch) by **Wisp** is the pioneering Project+ training plugin (MIT license). Because Project+ does not have enough memory to run both plugins simultaneously, P+TMM carries over ProjectPunch's core training tools with Wisp's blessing.
 
-- **Adapted:** Frame advance and its hold delay; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage and tolerance; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; color overlays and the **Standard (PPunch)** overlay preset; the invisible-tech trainer; and the fighter-state rows of the Info Display.
+- **Adapted:** Frame advance and hold-to-run timing; freezing game tasks during frame advance; fighter status and animation-command tracking; on-hit and on-shield frame advantage; ledgedash and wavedash tracking, GALINT, and the ledgedash frame bar; action overlays and the **Standard** overlay preset (adapted from ProjectPunch); the invisible-tech trainer; and the fighter-state rows of the Info Display.
 
 ProjectPunch's invisible-tech trainer draws on **ilikepizza107**'s "Partially Invisible Techs" script (GameBanana script 12025).
 

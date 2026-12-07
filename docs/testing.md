@@ -3,7 +3,7 @@
 Project+ Training Mode Mod (`P+TMM`) has three verification layers:
 
 1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; scrubs all four compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`) and `build/release/TrainingMode.rel`; runs `make check-host`; and verifies all generated tables (`scripts/gen_*.py --check`).
-2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~1.2 s with no emulator. `make fuzz-host` runs 6 deterministic shrinking stateful property fuzzers (`test_properties.cpp`) under ASan and MSVC `/RTCsu` (and GitHub Actions runs both Windows MSVC and Linux 32-bit GCC + ASan + UBSan on every push).
+2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~1.2 s with no emulator. `make fuzz-host` runs 28 deterministic property and shrinking stateful fuzzer tests across `test_properties.cpp` (7 shrinking fuzzers) and five `test_prop_*.cpp` suites under ASan and MSVC `/RTCsu`, plus codec parity and PPC stack analyzer checks (and GitHub Actions runs both Windows MSVC and Linux 32-bit GCC + ASan + UBSan on every push).
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
 All Dolphin tests run inside an isolated project-only Dolphin user directory protected by OS file locks (`scripts/emu.py`) so your normal Dolphin settings, saves, and SD cards are never touched. Global headless concurrency is bounded by `EMU_MAX_CONCURRENT` (default `3`), and sibling sandboxes can share CSS boot savestates safely via `EMU_CSS_CACHE_DIR`.
@@ -22,17 +22,17 @@ Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all three configurat
 
 `make check-host` runs:
 
-1. All five generator freshness checks (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`).
+1. Regenerates any stale compressed tables (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`; `make check-gen` and `make verify-release` run strict `--check` freshness verification).
 2. `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
-3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `< 1 KB` and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py` across `stub`/`main`/`menu`/`extra`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
+3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `<= 1 KiB` (`<= 512 B` `stub`, `<= 768 B` `menu`, `<= 1,024 B` `main`/`extra`) and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
 4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` (with per-mode incremental object caching) into `build/host/host_tests.exe` and runs every host test suite, plus `test_ppc_stack_and_profile.py`, `test_perf_budget.py`, and `test_tm_cli.py`.
 
 Key host coverage:
 
 - **Menu, settings, and credits:** row bounds/defaults/alignment, `Option::desc == NULL` in `main` (descriptions live in `extra/menu_descriptions.cpp`), per-option/page/area resets, session-only vs. persistent fields, clamping, disabled/hidden row skipping, scrolling, random-input fuzzing, and the shared Credits modal (`test_menu.cpp`, `test_settings_reset.cpp`, `test_credits.cpp`).
 - **Storage, bests, and recordings:** dual-slot alternation, checksum/bounds refusal, v1 -> v2 upgrade modal and silent v2 upgrades, oversized `kNewer` protection, area extension/generation resets, sequence wraparound, and `.tmr` validation (`test_storage.cpp`, `test_bests.cpp`).
-- **Layout, themes, and text fit:** 5% CRT safe-area containment across 4:3 and 16:9, HUD non-overlap, Colorblind Mode and OSD theme palettes, Frame Meter classification, and checking every drawn string literal in `src/` against Brawl's font metrics (`test_hud_layout.cpp`, `test_osd_place.cpp`, `test_osd_theme.cpp`, `test_action_log.cpp`, `test_text_fit.cpp`, `text_rules.py`).
-- **Core gameplay and extra logic:** PSA script walking and opcode decoding, overlay and tech invisibility rules, CPU actions/techs/SHFFL/reversals/Wave 2 state-machine helpers, PPlusAI recovery, Combo Trainer, Hitbox Heatmap, Grab Visualizer, Scenario Presets, Fighter Swap, Stage Options, Olimar Lab Kit, Character RNG, Fighter Mechanics, offline Versus load policy, Code Menu patching, REL loader safety, and engine bugfix regressions (`test_frame_data.cpp`, `test_psa_inspector.cpp`, `test_cpu_*.cpp`, `test_pplus_recovery.cpp`, `test_combo_trainer.cpp`, `test_olimar_lab.cpp`, `test_stage6b_vs.cpp`, `test_engine_bugfixes.cpp`, `test_loader.cpp`, `test_hook.cpp`, and more).
+- **Layout, themes, and text fit:** 5% CRT safe-area containment across 4:3 and 16:9, HUD non-overlap, Colorblind Mode and OSD theme palettes, Frame Meter classification, and checking every drawn string literal in `src/` against Brawl's font metrics (`test_hud_layout.cpp`, `test_osd_system.cpp`, `test_action_log.cpp`, `test_text_fit.cpp`, `text_rules.py`).
+- **Core gameplay and extra logic:** PSA script walking and opcode decoding, overlay and tech invisibility rules, CPU actions/techs/SHFFL/reversals and state-machine helpers, PPlusAI recovery, Combo Trainer, Hitbox Heatmap, Grab Visualizer, Scenario Presets, Fighter Swap, Stage Options, Olimar Lab Kit, Character RNG, Fighter Mechanics, offline Versus load policy, Code Menu patching, REL loader safety, and engine bugfix regressions (`test_frame_data.cpp`, `test_psa_inspector.cpp`, `test_cpu_*.cpp`, `test_pplus_recovery.cpp`, `test_combo_trainer.cpp`, `test_olimar_lab.cpp`, `test_policy_and_select.cpp`, `test_engine_bugfixes.cpp`, `test_loader.cpp`, `test_hook.cpp`, and more).
 - **4-controller support (8-port GC + Wii):** button mapping, hot-swap/disconnect recovery, slow-mo press latching, and per-controller prompts across GameCube, Classic, Nunchuk, and Sideways Wii Remote (`test_drill_list.cpp`, `test_wii_lab.cpp`, `test_wii_savestate.cpp`, `test_wii_display.cpp`).
 
 Useful flags:
@@ -76,8 +76,10 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-reject KIND=...` | Install broken plugin files (`badversion`, `corrupt`, `truncated`) and verify clean rejection |
 | `make test-big-file` | Verify ranged SD loading on a 1 MiB padded `.rel` file |
 | `make test-boot` | Boot shortcuts, multi-port Training Menu hand-over, and Versus exclusion (`BOOT_ARGS`) |
-| `make test-extra-heaps` | Verify `OverlayFighter3`/`OverlayFighter4` stay free and `AssistFigureResource` holds only `extra` (`EXTRA_HEAPS_ARGS`) |
-| `make test-fighter-sets` | Verify Code Menu 3rd- and 4th-fighter loads succeed with `extra` in `AssistFigureResource` |
+| `make test-extra-heaps` | Verify `OverlayFighter3`/`OverlayFighter4` stay free and `PokemonResource` holds only `extra` (`EXTRA_HEAPS_ARGS`) |
+| `make test-fighter-sets` | Verify Code Menu 3rd- and 4th-fighter loads succeed with `extra` in `PokemonResource` |
+| `make test-fighter-sets-no-extra` | Verify 3rd- and 4th-fighter loads work cleanly when `extra` fails verification and is skipped |
+| `make test-noninterference` | Verify zero Netplay patches, bit-exact Offline VS behavior, and curated Layer-2 Lab invariance (`NONINTERFERENCE_ARGS`) |
 | `make test-storage` | Multi-boot writable SD tests for settings persistence, bests, export/import, browser, and locked card (`STORAGE_ARGS`) |
 | `make test-card CARD=...` | Validate a ready-made `sd.raw` image end to end (`CARD_ARGS`) |
 | `make test-release-smoke` | Cold-boot the stripped `TELEMETRY=0` shipping binary (`build/release/TrainingMode.rel`) in Dolphin through Training Lab, real-controller Fighter Swap, D-pad savestates, clean exit, and Offline Versus, restoring `$(REL)` afterward |
@@ -103,12 +105,14 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-record` | Recording, playback, slot weights, mirrored playback, Alter Inputs, and Frame Rewind (`RECORD_ARGS`) |
 | `make test-rng` | Peach turnip/forward smash, Mr. Game & Watch Judge, and Luigi Misfire (`RNG_ARGS`) |
 | `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, and Nana Throw overrides (`FIGHTER_MECH_ARGS`) |
+| `make test-olimar-lab` | Olimar Pikmin pull pool, whistle lead, maturity locks, starting lineup, and D-pad presets (`OLIMAR_LAB_ARGS`) |
 | `make test-stage-options` | Live hazards, platform freeze/presets, and Fountain of Dreams heights (`STAGE_OPTIONS_ARGS`) |
 | `make test-recovery-combo` | 44-fighter PPlusAI recovery and Combo Trainer resets and floating meters (`RECOVERY_COMBO_ARGS`) |
 | `make test-scenarios` | Unified Scenario Presets, auto-resets, side flip, and SD snapshot isolation (`SCENARIOS_ARGS`) |
 | `make test-fighter-swap` | Mid-session fighter and costume swaps, cleanup barriers, and post-swap savestates (`FIGHTER_SWAP_ARGS`) |
 | `make test-match-hud` | Brawl's native match timer across lab matches, pause, HUD toggles, and savestates (`MATCH_HUD_ARGS`) |
 | `make test-code-menu` | Project+ Code Menu shortcut blocking by default and live toggling (`CODE_MENU_ARGS`) |
+| `make test-replay-takeover` | Opt-in local `sqReplay` watch, keyframe jump, and live takeover lifecycle (`REPLAY_TAKEOVER_ARGS`) |
 
 ### Visuals, Inspection, Drills, and Stage Suites
 
@@ -123,11 +127,13 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-stage5d` | Ledge 5-grab, wall info rows, and Nana Throw (`STAGE5D_ARGS`) |
 | `make test-stage4a-core` | Core movement skill drill engines (`STAGE4A_CORE_ARGS`) |
 | `make test-stage4a-hover-ps` | Float/Hover/DJC and Powershield drill engines (`STAGE4A_HOVER_PS_ARGS`) |
-| `make test-stage4a-pplus-tech` | P+ tech drill engines such as RAR and DACUS (`STAGE4A_PPLUS_TECH_ARGS`) |
+| `make test-stage4a-pplus-tech` | P+ tech tracker backend engines such as RAR and DACUS (`STAGE4A_PPLUS_TECH_ARGS`) |
+| `make test-drill-engines` | Combined skill drill backend engine verification (`DRILL_ENGINES_ARGS`) |
 | `make test-skill-drills-ui` | Boot Menu and Drill HUD visual/UI flows (`SKILL_DRILLS_UI_ARGS`) |
-| `make STAGE4C=1 test-stage4c` | Stage 4C challenges and character trainers (`STAGE4C_ARGS`, requires `STAGE4C=1`) |
+| `make STAGE4C=1 test-stage4c` | Challenge backend verification (`STAGE4C_ARGS`; `challenge_backends.cpp` is currently filtered out of `EXTRA_SRCS` in Wii builds, with pure cores tested on host via `test_challenge_drills.cpp`) |
 | `make test-rush-log` | Combo-Break Rush and Live Action Log verification (`RUSH_LOG_ARGS`) |
 | `make test-break-targets` | Break the Targets! stage targets, scoring, and aspect verification (`BREAK_TARGETS_ARGS`) |
+| `make audit-visuals` | Capture dual-aspect (`16:9` and `4:3`) UI/HUD screenshot audit matrix (`VISUAL_AUDIT_ARGS`) |
 
 ### Strict Wii Compatibility, Performance, and Torture Suites
 
@@ -137,6 +143,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make PERF=1 test-perf` | Emulated Wii per-frame CPU and render benchmarks across overlays, savestates, and recording (`PERF_ARGS`, requires `PERF=1`) |
 | `make test-torture` | 13-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..5` or `--case <name>`) |
 | `make test-roster-sweep` | Shorthand for Torture Bucket 5: full 45-fighter swap/costume sweep (`cat12`) and live `MenuDef` + `menuScratch()` disjointness guard (`cat13`) |
+| `make test-chaos-matrix` | Randomized cross-feature stress combinations (`CHAOS_ARGS`) |
 
 ## Harness Architecture Notes
 

@@ -63,19 +63,19 @@ No code is copied verbatim. These algorithms, settings, and values are adapted c
 |---|---|---|
 | `src/main/lab.cpp` | `source/pp/frame_advance.cpp` | Frame advance: single-frame press, hold past delay to run continuously, button stripped from fighter pad data |
 | `src/main/lab.cpp` | `source/pp/ui.cpp` | Per-direction menu key repeat (fire, wait, repeat) |
-| `src/main/ui/pages/controls.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | Frame Advance hold delay setting (`Hold Repeat Delay`), range 5 to 60 frames |
+| `src/main/settings.h`, `src/main/settings.cpp`, `src/main/lab.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | Frame Advance hold delay field (range 5 to 60 frames in save ABI; fixed 30-frame hold in runtime) |
 | `src/main/game/freeze.cpp` | `source/pp/main.cpp`, `source/pp/entry.cpp`, `include/pp/main.h` | Stopping game tasks via bit `0x8` of `gfTaskScheduler` byte `+0xB` |
 | `src/main/game/tracker.cpp` | `source/pp/status_change_watcher.cpp`, `source/pp/anim_cmd_watcher.cpp`, `source/pp/playerdata.cpp`, `include/pp/anim_cmd_utils.h` | Per-fighter status-change and animation-command observers; "actionable at any point this frame" tracking; interrupt-group and cancel commands |
 | `src/main/game/advantage.cpp`, `src/main/game/advantage.h` | `source/pp/main.cpp`, `source/pp/playerdata.cpp` | On-hit / on-shield frame advantage: exchange start, first actionable frames, gap tolerance, re-arming, and display limit |
-| `src/main/ui/pages/osd_menu.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `Advantage Tolerance` setting: range 0 to 5, default 1 |
+| `src/main/settings.h`, `src/main/settings.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | Internal advantage gap tolerance setting (range 0 to 5, default 1) |
 | `src/main/game/status_names.cpp` | `include/pp/actions.h` | Names of the fighter-specific status range (`SpecialN` to `Final`, compiled into `extra` via `INFO_EXTRA_SRCS`) |
 | `src/main/game/motion.cpp` | `source/pp/main.cpp` | Reading animation name and frame length |
 | `src/main/game/body.cpp` | `include/pp/common.h` | Status work RA bits for short hop (6) and landing lag (30) |
 | `src/main/game/techniques.cpp`, `src/extra/drill_ledge_core.h` | `source/pp/ledge_tech.cpp`, `source/pp/wavedash_info.cpp` | Ledgedash tracking (per-frame phase types from `CliffWait` to actionable landing, GALINT below zero, drop-off frame) and wavedash timing across jumpsquat, jump, airdodge, and special landing |
 | `src/main/ui/ledgedash_hud.cpp`, `src/main/ui/ledgedash_hud.h` | `source/pp/ledge_tech.cpp` | Ledgedash frame bar (one cell per frame, phase categories, GALINT/ledge/angle summary), rendered with P+TMM's unified action-state palette (`src/main/ui/state_colors.h`) |
-| `src/main/ui/pages/ledgedash_hud.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `Max Frames` setting: range 30 to 64, default 50 |
+| `src/main/ui/pages/display_options.cpp` | `source/pp/ui.cpp`, `source/pp/global_settings.cpp` | `Max Frames` setting: range 30 to 64, default 50 |
 | `src/main/game/overlays.cpp` | `source/pp/color_overlay.cpp`, `include/pp/color_overlay.h`, `source/pp/invis_techs.cpp` | Tinting a fighter via `soColorBlendModule::setSubColor`; tech/getup subactions and frame windows hidden by invisible techs; hiding overhead tags from `Fighter::processFixCamera` (without using ProjectPunch's code patches) |
-| `src/main/ui/pages/color_overlays.cpp` | `source/pp/color_overlay.cpp` | The `Standard (PPunch)` overlay preset (`Wait` Green, `Dash` Cyan, `Run` Blue, `IASA` Orange) |
+| `src/main/ui/pages/color_overlays.cpp` | `source/pp/color_overlay.cpp` | The `Standard` overlay preset (`Wait` Green, `Dash` Cyan, `Run` Blue, `IASA` Orange) |
 | `src/main/ui/info_display.cpp`, `src/main/ui/info_display.h`, `src/main/ui/pages/info_display.cpp` | `source/pp/playerdata.cpp`, `source/pp/main.cpp`, `include/pp/anim_cmd_utils.h` | `Subaction` and `Cancel Flags` rows and the `Frame Data` preset (short group names are P+TMM's own) |
 
 ProjectPunch's own drawing, text-printing, and vector files were ported from other projects upstream; nothing from those files is used in this repository.
@@ -113,7 +113,7 @@ SOFTWARE.
 
 ## lil klon's Dummy Tools for ProjectPunch
 
-- **Source:** Private handoff package shared by lil klon (patch against ProjectPunch `main` at `bf53bb3`, plus Project+ 3.2.1 notes), used and adapted with permission and credit.
+- **Source:** Private patch package shared by lil klon (patch against ProjectPunch `main` at `bf53bb3`, plus Project+ 3.2.1 notes), used and adapted with permission and credit.
 
 No code is copied verbatim. These behaviors are re-implemented cleanly onto Project+ 3.2.1 recording and CPU options:
 
@@ -182,10 +182,10 @@ Referenced as a git submodule (build-time headers and `RSBE01.lst` symbol list o
 - **Upstream:** https://github.com/doldecomp/brawl
 - **License:** CC0-1.0 (public domain dedication)
 
-No code is included. The 32 symbol addresses in `link/EXTRA.lst` are taken from its RSBE01 rev 2 symbol maps (`config/RSBE01_02/symbols.txt` and `config/RSBE01_02/rels/sora_melee/symbols.txt`):
+No code is included. The 38 named symbol addresses in `link/EXTRA.lst` are taken from its RSBE01 rev 2 symbol maps (`config/RSBE01_02/symbols.txt` and `config/RSBE01_02/rels/sora_melee/symbols.txt`, with GX state-restoration symbols also verified against RSBE01 rev 2 memory):
 
 - **OS & task scheduler:** `OSLinkFixed`, `OSDisableInterrupts`, `OSRestoreInterrupts`, `OSSleepTicks`, `OSTicksToCalendarTime`, `gfTaskScheduler::setPauseCategory`
 - **Brawl fighter & pad APIs:** `soAnimCmdEventObserver::addObserver`, `ftCommonDataAccesser::getData`, `g_ftCommonDataAccesser`, `ipPadConfig::getInstance`
-- **Wii GX rendering, textures, TEV & hardware scissor:** `GXDrawDone`, `GXInvalidateVtxCache`, `GXInvalidateTexAll`, `GXLoadPosMtxImm`, `GXInitTexObjCI`, `GXInitTexObjLOD`, `GXLoadTexObj`, `GXInitTlutObj`, `GXLoadTlut`, `GXSetZCompLoc`, `GXSetTevSwapMode`, `GXSetTevSwapModeTable`, `GXSetTevDirect`, `GXSetTevColorIn`, `GXSetTevAlphaIn`, `GXSetTevColorOp`, `GXSetTevAlphaOp`, `GXSetTevOrder`, `GXSetNumTevStages`, `GXGetViewportv`, `GXSetScissor`, `GXGetScissor`
+- **Wii GX rendering, textures, TEV, blend state & hardware scissor:** `GXDrawDone`, `GXInvalidateVtxCache`, `GXInvalidateTexAll`, `GXLoadPosMtxImm`, `GXInitTexObjCI`, `GXInitTexObjLOD`, `GXLoadTexObj`, `GXInitTlutObj`, `GXLoadTlut`, `GXSetZCompLoc`, `GXSetTevSwapMode`, `GXSetTevSwapModeTable`, `GXSetTevDirect`, `GXSetTevColorIn`, `GXSetTevAlphaIn`, `GXSetTevColorOp`, `GXSetTevAlphaOp`, `GXSetTevOrder`, `GXSetNumTevStages`, `GXGetViewportv`, `GXSetScissor`, `GXGetScissor`, `GXSetNumTexGens`, `GXSetTevOp`, `GXSetBlendMode`, `GXSetColorUpdate`, `GXSetAlphaUpdate`, `GXSetClipMode`
 
 Two additional symbols in `link/EXTRA.lst`, `gfFileIO::checkSDInserted` (`0x8001bcfc`) and `gfFileIO::checkSDWriteProtected` (`0x8001bcbc`), are unnamed in `doldecomp/brawl` (`fn_8001BCFC`, `fn_8001BCBC`) and were identified directly from RSBE01 rev 2 code.

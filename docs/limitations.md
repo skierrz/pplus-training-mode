@@ -4,7 +4,7 @@ This page documents what Project+ Training Mode Mod (`P+TMM`) cannot do, what is
 
 ## Platform and Compatibility
 
-- **Dolphin primary; Wii hardware testing status.** Automated testing runs in Dolphin, including a strict Wii-compatibility gate (`make test-wii-strict` with MMU enabled, Fastmem disabled, non-JIT / pure PowerPC `--interpreter` CPU core, DSP LLE, and 4-player MEM2 heap checks) alongside real-Wii safety measures (Broadway `0x93600000` MEM2 bounds checking via `game::isRamSpan`, split-stream REL loading cutting peak temp buffers to ~31.8 KiB, cache-tiled savestate restores with periodic IRQ yields and `OSDisableScheduler`, and `Heaps::Network`-allocated async SD DMA buffers). Earlier pre-releases booted, ran savestates, recorded inputs, and saved to SD on real Wii hardware, and recent builds maintain strict 60 Hz frame-budget compliance (`PERF=1 test-perf`), though physical Wii hardware re-benchmarking is still pending.
+- **Dolphin primary; Wii hardware testing status.** Automated testing runs in Dolphin, including a strict Wii-compatibility gate (`make test-wii-strict` with MMU enabled, Fastmem disabled, non-JIT / pure PowerPC `--interpreter` CPU core, DSP LLE, and 4-player MEM2 heap checks) alongside real-Wii safety measures (Broadway `0x93600000` MEM2 bounds checking via `game::isRamSpan`, split-stream REL loading cutting peak temp buffers to ~33-34 KiB, cache-tiled savestate restores with periodic IRQ yields and `OSDisableScheduler`, and `Heaps::Network`-allocated async SD DMA buffers). Earlier pre-releases booted, ran savestates, recorded inputs, and saved to SD on real Wii hardware, and recent builds maintain strict 60 Hz frame-budget compliance (`PERF=1 test-perf`), though physical Wii hardware re-benchmarking is still pending.
 - **Offline only.** `P+TMM` modifies frame-by-frame gameplay execution and must not be loaded for netplay. As a safety guard, the stub refuses to load the match or extra modules whenever Project+ Netplay (`NETBOOST.GCT` or the Netplay VSync patch) is active, and opted-in offline Versus / `sqReplay` loads bind a dedicated read-only hook table (`kVsReadOnlyHooks`) that keeps mutating Training hooks NULL.
 - **Not alongside ProjectPunch.** Project+ does not have enough free memory for both training plugins to run simultaneously. `P+TMM` folds in ProjectPunch's core training tools (with Wisp's blessing) so you only need one training plugin.
 - **Project+ v3.2.1 only.** The mod hooks and reads fixed addresses in NTSC-U Super Smash Bros. Brawl (`RSBE01` rev 2) running Project+ v3.2.1. Other Project+ versions or Brawl mods require their own build.
@@ -17,19 +17,19 @@ This page documents what Project+ Training Mode Mod (`P+TMM`) cannot do, what is
 
 ## Stage Options
 
-- **Dynamic stages only.** Live **Stage Options** (under **Stage & Cast**) appear automatically on stages with supported live hazard or moving-platform controls: Fountain of Dreams, Dream Land, Smashville, Green Hill Zone, Dead Line, Luigi's Mansion, Delfino's Secret, Yoshi's Story, Yoshi's Island (Brawl), and other stages with animated moving collision platforms. On static stages such as Final Destination, Stage Options rows stay hidden unless **Show Inactive Fighters** is toggled on.
+- **Dynamic stages only.** Live **Stage Options** (under **Stage & Cast**) appear automatically on stages with supported live hazard or moving-platform controls: Fountain of Dreams, Dream Land, Smashville, Green Hill Zone, Dead Line, Luigi's Mansion, Delfino's Secret, Yoshi's Story, Yoshi's Island (Brawl), and other stages with animated moving collision platforms. On static stages such as Final Destination, Stage Options rows stay hidden unless **Show All Stage & Cast** is toggled on.
 
 ## Savestates
 
-- **Two players at most.** Savestates work in 1v1 Training matches (Ice Climbers count as one player, so Ice Climbers vs. Ice Climbers is supported). Saving is refused when more than two fighter entries are active.
+- **Three fighters at most (1-2 CPUs).** Savestates work in 2- or 3-fighter Training matches (1 or 2 CPUs; Ice Climbers count as one fighter entry, so Ice Climbers vs. Ice Climbers is supported). Saving is refused when 4 fighter entries (3 CPUs) are active.
 - **Zelda and Sheik cannot save after transforming.** Once Zelda transforms into Sheik (or Sheik into Zelda) during a match, saving is refused while the transformed fighter is active, and any state saved before the transformation cannot be loaded again (even after transforming back). This applies to both HMN and CPU. Selecting Sheik directly on the character select screen works normally.
 - **States belong to the current match.** Savestates live in RAM, cannot carry across matches, and are not written to the SD card. Loading is refused if the game has loaded or freed an archive file since the save, because restored pointers would no longer match.
-- **Savestate feedback.** Holding D-Pad Right saves once with a confirm sound and a brief tinted flash (flash omitted during Frame Advance). Loading plays the back sound. A refused save or load plays the error sound, and structural refusals (more than one CPU, transformed fighter, no room beside a recording's state, or a file loaded since the save) also post a red OSD message.
+- **Savestate feedback.** Holding D-Pad Right saves once with a confirm sound and a brief tinted flash (flash omitted during Frame Advance). Loading plays the back sound. A refused save or load plays the error sound, and structural refusals (more than two CPUs / 4 fighters, transformed fighter, no room beside a recording's state, or a file loaded since the save) also post a red OSD message.
 - **Audio is not saved.** Music and sound effects continue from their live playback positions when a state is loaded.
 
 ## Recording
 
-- **One minute per slot.** Each of the 6 HMN slots and 6 CPU slots holds up to 3,600 frames.
+- **One minute per slot.** Each of the 12 HMN slots and 12 CPU slots holds up to 3,600 frames.
 - **Session lifetime unless exported.** Recordings clear when the match ends unless you export them to `.tmr` files on SD.
 - **Imported recordings are placement starts, not full savestates.** Importing restores both fighters' positions, facing, percent, and shield, and replays recorded inputs deterministically from that start. It does not restore the original match's RNG state, stale-move queues, items, projectiles, or fighter charges; a fighter exported in the air starts in the air and falls from there.
 
@@ -46,7 +46,7 @@ The predicted trajectory uses Project+'s own knockback, gravity, ASDI, and DI eq
 
 ## Stage & Cast (Fighter RNG and Mechanics)
 
-- **19 supported fighters.** Under **Stage & Cast**, rows for Peach, Luigi, Mr. Game & Watch, Samus, Mewtwo, Lucario, Wario, Donkey Kong, Ivysaur, R.O.B., Lucas, Squirtle, Sheik, King Dedede, Snake, Ganondorf, Ice Climbers (Nana Throw), Wolf (Wolf Flash Guide), plus the dedicated **Olimar** submenu appear automatically when that fighter is in the match. Toggle **Show Inactive Fighters** to browse all rows regardless of the current matchup.
+- **19 supported fighters.** Under **Stage & Cast**, rows for Peach, Luigi, Mr. Game & Watch, Samus, Mewtwo, Lucario, Wario, Donkey Kong, Ivysaur, R.O.B., Lucas, Squirtle, Sheik, King Dedede, Snake, Ganondorf, Ice Climbers (Nana Throw), Wolf (Wolf Flash Guide), plus the dedicated **Olimar** submenu appear automatically when that fighter is in the match. Toggle **Show All Stage & Cast** to browse all rows regardless of the current matchup.
 - **Luigi's Misfire.** Project+ tracks a counter across Side Specials: each non-misfire increments it, the seventh misfires, and standing still or misfiring re-rolls the count. `Always` and `Never` position the counter around that threshold; `Default` leaves it alone. Storing a misfire while charging still fires a normal Side Special on that release under `Always`.
 - **Mr. Game & Watch's Judge.** Project+ pre-rolls the next Judge number during the previous Judge and never repeats either of the last two numbers. Returning to `Default` leaves one queued number before normal rolls resume.
 - **Peach's Forward Smash.** Project+ cycles Golf Club, Frying Pan, and Tennis Racket deterministically rather than randomly. Returning to `Default` continues the cycle from the weapon you last forced.
@@ -59,6 +59,7 @@ The predicted trajectory uses Project+'s own knockback, gravity, ASDI, and DI eq
 ## CPU Options
 
 - **Invisible tech animations use a fixed window.** Ground techs use Project+'s per-character first distinguishable frame; get-up and slip get-up windows are adapted from ProjectPunch.
+- **Shield Counter = Grab while holding a throwable item:** In Brawl and Project+ 3.2.1, pressing Attack+Guard (including `Z`) from shield while holding a light throwable item always transitions to `Item_Throw` rather than `Catch`, so CPU Shield Counter = Grab throws the held item just as a human input does.
 - **Perfect Shield timing limits:**
   - Cannot react to true frame-1 hitboxes (such as Shine or Rest), which hit on the same frame the move begins.
   - Misses point-blank attacks whose hitbox first appears on the exact hit frame (such as a close-range jab), because it inspects already-active hitboxes.
