@@ -147,9 +147,10 @@ namespace extra {
         net->debug.p1RpsCount = net->patterns.count(p);
         net->debug.p1DominantRps = net->patterns.dominantRps(p);
         net->debug.p1Confidence = net->patterns.confidence(p);
-        net->debug.p1AttackProb = net->trackers[p].approxChance(kMovAttack);
-        net->debug.p1ShieldProb = net->trackers[p].approxChance(kMovShield);
-        net->debug.p1GrabProb = net->trackers[p].approxChance(kMovGrab);
+        net->trackers[p].ensureWeights();
+        net->debug.p1AttackProb = net->trackers[p].cachedChance(kMovAttack);
+        net->debug.p1ShieldProb = net->trackers[p].cachedChance(kMovShield);
+        net->debug.p1GrabProb = net->trackers[p].cachedChance(kMovGrab);
     }
 #endif
 

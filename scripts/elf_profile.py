@@ -58,8 +58,10 @@ KIND_NAMES = {
     0x58545241: "extra",  # "XTRA"
 }
 
+R_PPC_ADDR32 = 1
 R_PPC_ADDR16_LO = 4
 R_PPC_ADDR16_HI = 5
+R_PPC_ADDR16_HA = 6
 R_PPC_REL24 = 10
 R_DOLPHIN_NOP = 201
 R_DOLPHIN_SECTION = 202
@@ -67,6 +69,11 @@ R_DOLPHIN_END = 203
 
 STUB_BYTES = 16
 STUB_TEMPLATE = struct.pack(">4I", 0x3D800000, 0x618C0000, 0x7D8903A6, 0x4E800420)
+GOT_DISP_BYTES = 16
+GOT_DISP_TEMPLATE = struct.pack(">4I", 0x3D8C0000, 0x818C0000, 0x7D8903A6, 0x4E800420)
+GOT_STUB_BYTES = 8
+GOT_ENTRY_BYTES = 4
+GOT_PER_STUB_BYTES = GOT_STUB_BYTES + GOT_ENTRY_BYTES
 
 DEFAULT_MODULES = (
     ("stub", "TrainingModeStub.elf"),
@@ -328,7 +335,7 @@ def _target_bucket(mod_id, match_id):
 
 
 def _analyze_far_call_trampolines(rel_bytes, h, match_id, symbol_lookup):
-    """Detect 16-byte far-call trampoline stubs in a packed REL slice's .text section."""
+    """Detect far-call trampoline stubs (GOT-indexed or legacy 16-byte) in a packed REL slice's .text section."""
     if h["num_sections"] <= 1:
         return None
     t_raw, t_size = h["sections"][1]
@@ -343,50 +350,109 @@ def _analyze_far_call_trampolines(rel_bytes, h, match_id, symbol_lookup):
 
     ext_rel24 = 0
     stub_entries = {}  # stub_off -> dict
+    per_stub_bytes = STUB_BYTES
+    disp_overhead = 0
+    island_base_override = None
 
+    # Check for GOT-indexed dispatcher relocated by self-import R_PPC_ADDR16_HA + R_PPC_ADDR16_LO.
+    got_disp_off = None
+    got_table_off = None
     for mid, r_off in imps:
-        if mid == h["id"]:
+        if mid != h["id"]:
             continue
         recs = _decode_rel_relocs(rel_bytes, r_off)
-        hi_map = {}
-        lo_map = {}
-        for cur_sec, cur_off, rtype, target_sec, addend in recs:
-            if rtype == R_PPC_REL24:
-                ext_rel24 += 1
-            elif cur_sec == 1 and rtype == R_PPC_ADDR16_HI:
-                hi_map[cur_off] = (target_sec, addend)
-            elif cur_sec == 1 and rtype == R_PPC_ADDR16_LO:
-                lo_map[cur_off] = (target_sec, addend)
+        ha_map = {cur_off: (tsec, addend) for cur_sec, cur_off, rt, tsec, addend in recs if cur_sec == 1 and rt == R_PPC_ADDR16_HA}
+        lo_map = {cur_off: (tsec, addend) for cur_sec, cur_off, rt, tsec, addend in recs if cur_sec == 1 and rt == R_PPC_ADDR16_LO}
+        for ha_off, (tsec, addend) in sorted(ha_map.items()):
+            cand = ha_off - 2
+            if cand >= 0 and (cand & 3) == 0 and cand + GOT_DISP_BYTES <= t_size and tsec == 1:
+                if lo_map.get(ha_off + 4) == (1, addend) and rel_bytes[t_off + cand:t_off + cand + GOT_DISP_BYTES] == GOT_DISP_TEMPLATE:
+                    got_disp_off = cand
+                    got_table_off = addend
+                    break
 
-        bucket = _target_bucket(mid, match_id)
-        for hi_off, (target_sec, addend) in sorted(hi_map.items()):
-            stub_off = hi_off - 2
-            if stub_off < 0 or (stub_off & 3) != 0 or stub_off + STUB_BYTES > t_size:
+    if got_disp_off is not None and got_table_off is not None and got_table_off >= got_disp_off + GOT_DISP_BYTES:
+        per_stub_bytes = GOT_PER_STUB_BYTES
+        disp_overhead = GOT_DISP_BYTES
+        island_base_override = got_disp_off
+        stubs_base = got_disp_off + GOT_DISP_BYTES
+        for mid, r_off in imps:
+            if mid == h["id"]:
                 continue
-            if lo_map.get(hi_off + 4) != (target_sec, addend):
+            recs = _decode_rel_relocs(rel_bytes, r_off)
+            bucket = _target_bucket(mid, match_id)
+            for cur_sec, cur_off, rtype, target_sec, addend in recs:
+                if rtype == R_PPC_REL24:
+                    ext_rel24 += 1
+                elif cur_sec == 1 and rtype == R_PPC_ADDR32 and cur_off >= got_table_off and ((cur_off - got_table_off) & 3) == 0:
+                    stub_idx = (cur_off - got_table_off) // GOT_ENTRY_BYTES
+                    stub_off = stubs_base + stub_idx * GOT_STUB_BYTES
+                    if stub_off + GOT_STUB_BYTES > got_table_off:
+                        continue
+                    w0, w1 = struct.unpack_from(">2I", rel_bytes, t_off + stub_off)
+                    if w0 != (0x39800000 | (stub_idx * GOT_ENTRY_BYTES)):
+                        continue
+                    if (w1 >> 26) != 18 or (w1 & 3) != 0 or (stub_off + 4 + _s26(w1)) != got_disp_off:
+                        continue
+                    sym = symbol_lookup.get((mid, target_sec, addend), "") if symbol_lookup else ""
+                    if not sym:
+                        sym = f"DOL:0x{addend:08x}" if mid == 0 else f"{bucket}:sec{target_sec}+0x{addend:x}"
+                    stub_entries[stub_off] = {
+                        "stub_offset": stub_off,
+                        "target_module": bucket,
+                        "target_mod_id": mid,
+                        "target_sec": target_sec,
+                        "target_addend": addend,
+                        "symbol": sym,
+                        "display_name": demangle_mwcc(sym),
+                        "sites": 0,
+                        "bl_sites": 0,
+                        "b_sites": 0,
+                    }
+    else:
+        for mid, r_off in imps:
+            if mid == h["id"]:
                 continue
-            if rel_bytes[t_off + stub_off:t_off + stub_off + STUB_BYTES] != STUB_TEMPLATE:
-                continue
-            sym = symbol_lookup.get((mid, target_sec, addend), "") if symbol_lookup else ""
-            if not sym:
-                if mid == 0:
-                    sym = f"DOL:0x{addend:08x}"
-                else:
-                    sym = f"{bucket}:sec{target_sec}+0x{addend:x}"
-            stub_entries[stub_off] = {
-                "stub_offset": stub_off,
-                "target_module": bucket,
-                "target_mod_id": mid,
-                "target_sec": target_sec,
-                "target_addend": addend,
-                "symbol": sym,
-                "display_name": demangle_mwcc(sym),
-                "sites": 0,
-                "bl_sites": 0,
-                "b_sites": 0,
-            }
+            recs = _decode_rel_relocs(rel_bytes, r_off)
+            hi_map = {}
+            lo_map = {}
+            for cur_sec, cur_off, rtype, target_sec, addend in recs:
+                if rtype == R_PPC_REL24:
+                    ext_rel24 += 1
+                elif cur_sec == 1 and rtype == R_PPC_ADDR16_HI:
+                    hi_map[cur_off] = (target_sec, addend)
+                elif cur_sec == 1 and rtype == R_PPC_ADDR16_LO:
+                    lo_map[cur_off] = (target_sec, addend)
 
-    island_base = min(stub_entries.keys()) if stub_entries else t_size
+            bucket = _target_bucket(mid, match_id)
+            for hi_off, (target_sec, addend) in sorted(hi_map.items()):
+                stub_off = hi_off - 2
+                if stub_off < 0 or (stub_off & 3) != 0 or stub_off + STUB_BYTES > t_size:
+                    continue
+                if lo_map.get(hi_off + 4) != (target_sec, addend):
+                    continue
+                if rel_bytes[t_off + stub_off:t_off + stub_off + STUB_BYTES] != STUB_TEMPLATE:
+                    continue
+                sym = symbol_lookup.get((mid, target_sec, addend), "") if symbol_lookup else ""
+                if not sym:
+                    if mid == 0:
+                        sym = f"DOL:0x{addend:08x}"
+                    else:
+                        sym = f"{bucket}:sec{target_sec}+0x{addend:x}"
+                stub_entries[stub_off] = {
+                    "stub_offset": stub_off,
+                    "target_module": bucket,
+                    "target_mod_id": mid,
+                    "target_sec": target_sec,
+                    "target_addend": addend,
+                    "symbol": sym,
+                    "display_name": demangle_mwcc(sym),
+                    "sites": 0,
+                    "bl_sites": 0,
+                    "b_sites": 0,
+                }
+
+    island_base = island_base_override if (stub_entries and island_base_override is not None) else (min(stub_entries.keys()) if stub_entries else t_size)
     if stub_entries:
         for pc in range(0, island_base, 4):
             (w,) = struct.unpack_from(">I", rel_bytes, t_off + pc)
@@ -410,7 +476,7 @@ def _analyze_far_call_trampolines(rel_bytes, h, match_id, symbol_lookup):
             "b_sites": 0,
         })
         b["stubs"] += 1
-        b["bytes"] += STUB_BYTES
+        b["bytes"] += per_stub_bytes
         b["sites"] += st["sites"]
         b["bl_sites"] += st["bl_sites"]
         b["b_sites"] += st["b_sites"]
@@ -421,7 +487,7 @@ def _analyze_far_call_trampolines(rel_bytes, h, match_id, symbol_lookup):
     )
     return {
         "stub_count": len(stub_entries),
-        "stub_bytes": len(stub_entries) * STUB_BYTES,
+        "stub_bytes": (len(stub_entries) * per_stub_bytes + disp_overhead) if stub_entries else 0,
         "site_count": sum(s["sites"] for s in stub_entries.values()),
         "bl_sites": sum(s["bl_sites"] for s in stub_entries.values()),
         "b_sites": sum(s["b_sites"] for s in stub_entries.values()),

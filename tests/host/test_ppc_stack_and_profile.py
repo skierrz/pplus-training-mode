@@ -1105,7 +1105,7 @@ class TestRealBuildSmoke(unittest.TestCase):
             self.assertIsNotNone(fc)
             self.assertEqual(fc["ext_rel24"], 0)
             self.assertGreater(fc["stub_count"], 100)
-            self.assertEqual(fc["stub_bytes"], fc["stub_count"] * 16)
+            self.assertEqual(fc["stub_bytes"], fc["stub_count"] * 12 + 16)
             for bucket in ("main", "DOL", "sora_melee"):
                 self.assertIn(bucket, fc["by_target"])
                 self.assertGreater(fc["by_target"][bucket]["stubs"], 0)
