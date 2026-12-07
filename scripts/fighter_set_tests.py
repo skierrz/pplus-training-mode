@@ -184,8 +184,7 @@ def enable_code_menu(emu):
     lab = LT.Lab(emu, [])
     lab.find_settings()
     lab.open_menu()
-    lab.go_controls()
-    lab.down(CONTROLS_CODE_MENU)
+    lab.menu_nav_to("Controls > Allow P+ Code Menu")
     lab.toggle_on(SET_ALLOW_CODE_MENU)
     lab.close_menu()
 
