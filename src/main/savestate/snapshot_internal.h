@@ -147,8 +147,7 @@ namespace savestate {
         void copy(void* dst, const void* src, u32 n);
         bool overlapsExcluded(u32 lo, u32 hi);
         void copyYielded(Writer& w, void* dst, const void* src, u32 n);
-        bool ours(OSModuleInfo* m);
-        bool validRamSpan(u32 addr, u32 bytes);
+        const OSSectionInfo* foreignModuleSections(OSModuleInfo* m, u32& countOut);
         bool walkAll(Writer& w, u32* layout, u32* archives);
 
         // Defined in snapshot_bank.cpp:
@@ -166,6 +165,7 @@ namespace savestate {
 
         // Defined in snapshot_sound.cpp:
         const SndGroupEntry* liveSndEntries();
+        bool reconcileSoundHandles(const Slot& slot, s32* resolvedHandles);
         void captureSoundState(Slot& slot);
         u32 applySoundHandlePatches(const Slot& slot, const s32* resolvedHandles, bool legacyFlush);
         void logSoundHandlePatches(const Slot& slot, const s32* resolvedHandles, u32 patchedMask);

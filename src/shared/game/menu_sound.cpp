@@ -1,0 +1,57 @@
+#include "shared/game/menu_sound.h"
+
+#ifdef __MWERKS__
+#include <OS/OSInterrupt.h>
+#endif
+
+#include "shared/game/mem.h"
+
+namespace tm {
+namespace game {
+    static void clearReverbSendSafe(void* system, int handle)
+    {
+        if (handle < 0)
+        {
+            return;
+        }
+        u32 idx = static_cast<u32>(handle) & 0xFFu;
+        u32 slotOff = kSeSlotTable + idx * kSeSlotStride;
+        if (idx >= kSeSlotCount || !isRamSpan(reinterpret_cast<u32>(system) + slotOff, 8u))
+        {
+            return;
+        }
+#ifdef __MWERKS__
+        // Guard the slot read and BasicSound::SetFxSend against Brawl's 5 ms
+        // nw4r::snd::SoundThread reclaiming the SE slot mid-call (DSP LLE).
+        BOOL irq = OSDisableInterrupts();
+#endif
+        u8* slot = static_cast<u8*>(system) + slotOff;
+        s32 stored = *reinterpret_cast<const s32*>(slot + 4);
+        void* sound = *reinterpret_cast<void* const*>(slot);
+        if (stored == handle && isRam(sound))
+        {
+            typedef void (*SetFxSendFn)(void* sound, int bus, float send);
+            reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
+        }
+#ifdef __MWERKS__
+        OSRestoreInterrupts(irq);
+#endif
+    }
+
+    int playSound(int id, bool dry)
+    {
+        typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
+        void* system = *reinterpret_cast<void**>(kSndSystemPointer);
+        if (!isRam(system))
+        {
+            return -1;
+        }
+        int handle = reinterpret_cast<PlaySeFn>(kPlaySe)(system, id, -1, 0, 0, -1);
+        if (dry)
+        {
+            clearReverbSendSafe(system, handle);
+        }
+        return handle;
+    }
+}
+}

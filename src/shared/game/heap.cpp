@@ -1,3 +1,6 @@
+#if defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)
+#define TM_MAIN_OUTOFLINE_IMPL 1
+#endif
 #include "shared/game/heap.h"
 
 #include <gf/gf_heap_manager.h>

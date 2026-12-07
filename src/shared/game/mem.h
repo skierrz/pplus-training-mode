@@ -17,11 +17,12 @@ namespace game {
     // inside MEM1 (0x80000000..0x81800000) or Broadway-safe MEM2
     // (0x90000000..0x93600000, strictly below Starlet/IOS protected top MEM2)
     // without unsigned wraparound.
-#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)
+#if defined(__MWERKS__) && ((defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)) \
+                            || ((defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && !defined(TM_MAIN_OUTOFLINE_IMPL)))
     bool isRamSpan(u32 addr, u32 bytes);
     bool isRamWord(const void* base, u32 offset = 0u);
 #else
-#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
     bool isRamSpan(u32 addr, u32 bytes)
 #else
     inline bool isRamSpan(u32 addr, u32 bytes)
@@ -41,7 +42,7 @@ namespace game {
     // True if `base` and the 4-byte aligned word at `base + offset` lie within
     // the same valid RAM region (MEM1 or Broadway-safe MEM2) without wrapping
     // or running past the end of RAM.
-#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
     bool isRamWord(const void* base, u32 offset = 0u)
 #else
     inline bool isRamWord(const void* base, u32 offset = 0u)

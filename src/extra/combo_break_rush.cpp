@@ -209,6 +209,7 @@ namespace extra {
             {
                 DCFlushRange(chunk, kDvdChunkBytes);
                 s32 hdrRead = reinterpret_cast<ReadPrioFn>(kDvdReadPrioAddr)(&fi, chunk, 256, 0, 2);
+                DCFlushRange(chunk, 256u);
                 u32 streamOff = 0u, compSize = 0u;
                 if (hdrRead < 160)
                 {
@@ -243,8 +244,10 @@ namespace extra {
                             outFail = 12u;
                             break;
                         }
+                        DCFlushRange(chunk, rdLen);
                         s32 got = reinterpret_cast<ReadPrioFn>(kDvdReadPrioAddr)(
                             &fi, chunk, static_cast<s32>(rdLen), static_cast<s32>(curOff), 2);
+                        DCFlushRange(chunk, rdLen);
                         if (got <= 0) { outFail = 7u; break; }
                         u32 ugot = static_cast<u32>(got);
                         u32 feed = ugot < want ? ugot : want;

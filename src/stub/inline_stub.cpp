@@ -2,6 +2,7 @@
 // restore order of the 3.2.1 build's stubs.
 #include "stub/inline_stub.h"
 
+#include "shared/game/mem.h"
 #include "shared/log.h"
 #include "stub/ppc.h"
 
@@ -48,11 +49,25 @@ namespace inline_stub {
         0           // b <site + 4> (per site)
     };
 
+    static bool readableStub(const u32* stub, u32 words)
+    {
+        if (stub == NULL)
+        {
+            return false;
+        }
+#ifdef __MWERKS__
+        return game::isRamSpan(reinterpret_cast<u32>(stub), words * sizeof(u32));
+#else
+        (void)words;
+        return true;
+#endif
+    }
+
     // Structural recognition for future sy_core (> 0.6.0) inline stubs whose
     // stack size or save/restore layout differs from the 13-word 0.6.0 build.
     static bool belongsStructural(const u32* stub, u32 site, u32 original)
     {
-        if (stub[0] != original)
+        if (!readableStub(stub, kMaxStructuralWords) || stub[0] != original)
         {
             return false;
         }
@@ -105,6 +120,10 @@ namespace inline_stub {
 
     static bool matchesExact060(const u32* stub, u32 site)
     {
+        if (!readableStub(stub, kWords))
+        {
+            return false;
+        }
         if (!ppc::isBranchLink(stub[6]) || !ppc::isBranch(stub[12])
             || ppc::branchTarget(reinterpret_cast<u32>(&stub[12]), stub[12]) != site + 4)
         {
@@ -122,7 +141,7 @@ namespace inline_stub {
 
     bool belongsTo(const u32* stub, u32 site, u32 original)
     {
-        if (stub[0] != original)
+        if (!readableStub(stub, kWords) || stub[0] != original)
         {
             return false;
         }
@@ -131,6 +150,10 @@ namespace inline_stub {
 
     Result checkAndFix(u32* stub, u32 site)
     {
+        if (!readableStub(stub, kWords))
+        {
+            return kUnknown;
+        }
         TM_LOG("inline stub %08x -> %08x (w7=%08x w9=%08x)\n", site, stub, stub[7], stub[9]);
 
         if (!matchesExact060(stub, site))

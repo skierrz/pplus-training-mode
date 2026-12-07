@@ -44,7 +44,13 @@ namespace code_probe {
 
     u32 relAddr(u32 moduleId, u32 defaultBase, u32 defaultAddr)
     {
-        return moduleTextBase(moduleId, defaultBase) + (defaultAddr - defaultBase);
+        if (defaultAddr < defaultBase)
+        {
+            return 0u;
+        }
+        u32 delta = defaultAddr - defaultBase;
+        u32 base = moduleTextBase(moduleId, defaultBase);
+        return base <= 0xFFFFFFFFu - delta ? base + delta : 0u;
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset

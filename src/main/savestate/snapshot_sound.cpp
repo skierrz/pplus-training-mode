@@ -157,6 +157,16 @@ namespace savestate {
 #pragma dont_inline reset
 #endif
 
+    bool snap_detail::reconcileSoundHandles(const Slot& slot, s32* resolvedHandles)
+    {
+        if (!slot.hasSndSnapshot)
+        {
+            return true;
+        }
+        return resolveSndArcHandles(liveSndEntries(), slot.dynSndGroupCount, slot.sndArcs, slot.sndArcCount,
+                                    slot.sndArcOverflow, resolvedHandles);
+    }
+
     // Places slot `which` into the largest free gap (compacting if fragmented);
     // recording capture may evict quick slots if room is tight, while quick
 }
