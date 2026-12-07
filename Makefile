@@ -154,9 +154,10 @@ MENU_BUDGET ?= 98304
 # free, so 512 KiB leaves >120 KiB headroom for sqReplay preloaded Pokemon and
 # P+EX temp-heap fallback while AssistFigureResource stays free for Assist Trophies).
 EXTRA_BUDGET ?= 524288
-# Peak unpacked module file size during OSLinkFixed (MenuInstance holds
-# 0x79A60 = 498,272 B free at scMelee start; 484 KiB budget leaves margin).
-TEMP_BUDGET ?= 495616
+# Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
+# ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
+# regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).
+TEMP_BUDGET ?= 65536
 
 MWCC    := $(TOOLS)/MWCC4_2/mwcceppc.exe
 MWLD    := $(TOOLS)/MWCC4_2/mwldeppc.exe
