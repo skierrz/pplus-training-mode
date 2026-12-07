@@ -606,7 +606,6 @@ class Lab:
     def go_controls(self):
         """Enter top-level Controls category via live RAM label lookup."""
         self.menu_nav_to("Controls")
-        self.tap(["A"])
 
     def close_menu(self):
         """The button that opened it: Start, or Z over Training's pause (Z in
