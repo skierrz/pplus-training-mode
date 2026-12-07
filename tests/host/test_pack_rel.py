@@ -132,32 +132,39 @@ def test_trampoline_synthesis_and_nop_spacers():
     assert P.count_external_rel24(out, nh, "synth") == 0
     P.check_fixed(out, nh, "synth")
 
-    # Section 1 grew by exactly 4 * 16 = 64 bytes; .data stayed identical.
+    # Section 1 grew by exactly 16 (dispatcher) + 4 * (8 stub + 4 GOT) = 64 bytes; .data stayed identical.
     t_off, t_size = nh["sections"][1]
     assert (t_off & 1) == 1
     t_base = t_off & ~1
-    assert t_size == text_len + 4 * P.STUB_BYTES
+    assert t_size == text_len + P.DISP_BYTES + 4 * P.PER_STUB_TEXT_BYTES
     d_off, d_size = nh["sections"][2]
     assert out[d_off:d_off + d_size] == data
 
-    # Verify every stub contains lis r12,0; ori r12,r12,0; mtctr r12; bctr.
+    # Verify shared 16-byte dispatcher + 8-byte GOT-indexed stubs + zeroed 4-byte GOT slots.
+    disp_off = text_len
+    stubs_base = disp_off + P.DISP_BYTES
+    got_off = stubs_base + 4 * P.STUB_BYTES
+    assert out[t_base + disp_off:t_base + disp_off + P.DISP_BYTES] == P.DISP_TEMPLATE
     for i in range(4):
-        s_at = t_base + text_len + i * P.STUB_BYTES
-        assert out[s_at:s_at + P.STUB_BYTES] == P.STUB_TEMPLATE
+        s_off = stubs_base + i * P.STUB_BYTES
+        w0, w1 = struct.unpack_from(">2I", out, t_base + s_off)
+        assert w0 == (0x39800000 | (i * P.GOT_ENTRY_BYTES)), f"stub {i} li mismatch: 0x{w0:08x}"
+        assert (w1 >> 26) == 18 and (w1 & 3) == 0 and (s_off + 4 + signed26(w1)) == disp_off
+    assert out[t_base + got_off:t_base + got_off + 4 * P.GOT_ENTRY_BYTES] == bytes(4 * P.GOT_ENTRY_BYTES)
 
-    # Verify local branches preserve LK bit and target the right deduplicated stubs.
+    # Verify local branches preserve LK bit and target the right deduplicated 8-byte stubs.
     # Stub allocation order follows import order:
-    #   stub 0: (27, 1, 0x2000)    @ text_len + 0x00
-    #   stub 1: (21582, 1, 0x100)  @ text_len + 0x10
-    #   stub 2: (0, 0, 0x80005554) @ text_len + 0x20
-    #   stub 3: (0, 0, 0x803F12EC) @ text_len + 0x30
+    #   stub 0: (27, 1, 0x2000)    @ stubs_base + 0x00
+    #   stub 1: (21582, 1, 0x100)  @ stubs_base + 0x08
+    #   stub 2: (0, 0, 0x80005554) @ stubs_base + 0x10
+    #   stub 3: (0, 0, 0x803F12EC) @ stubs_base + 0x18
     expected_sites = [
-        (0x0020, text_len + 0x00, 1),
-        (0x0010, text_len + 0x10, 1),
-        (0x0014, text_len + 0x10, 0),
-        (0x12000, text_len + 0x20, 1),
-        (0x12004, text_len + 0x30, 0),
-        (0x21FF0, text_len + 0x20, 1),
+        (0x0020, stubs_base + 0x00, 1),
+        (0x0010, stubs_base + 0x08, 1),
+        (0x0014, stubs_base + 0x08, 0),
+        (0x12000, stubs_base + 0x10, 1),
+        (0x12004, stubs_base + 0x18, 0),
+        (0x21FF0, stubs_base + 0x10, 1),
     ]
     for site, target, expect_lk in expected_sites:
         (word,) = struct.unpack_from(">I", out, t_base + site)
@@ -165,14 +172,14 @@ def test_trampoline_synthesis_and_nop_spacers():
         assert (word & 1) == expect_lk, f"site 0x{site:x} LK mismatch"
         assert site + signed26(word) == target, f"site 0x{site:x} targets 0x{site + signed26(word):x}, want 0x{target:x}"
 
-    # Verify R_DOLPHIN_NOP spacer emission (>64 KiB jump from 0 to 0x22002) and exact HI/LO pairs.
+    # Verify R_DOLPHIN_NOP spacer emission (>64 KiB jump from 0 to got_off) and exact R_PPC_ADDR32 GOT relocs.
     imps = P.imports(out, nh)
     assert [mid for mid, _ in imps] == [27, 21582, 0, mod_id]
     # Kept imports end <= fix_size; dropped imports start >= fix_size.
     assert imps[0][1] < nh["fix_size"] and imps[1][1] < nh["fix_size"]
     assert imps[2][1] >= nh["fix_size"] and imps[3][1] >= nh["fix_size"]
 
-    # Check raw R_DOLPHIN_NOP entries exist in import 27's relocation list (0x22002 > 2 * 0xFFFF).
+    # Check raw R_DOLPHIN_NOP entries exist in import 27's relocation list (got_off > 2 * 0xFFFF).
     raw_at = imps[0][1]
     nops = 0
     while raw_at + 8 <= len(out):
@@ -183,32 +190,32 @@ def test_trampoline_synthesis_and_nop_spacers():
         if rtype == P.R_DOLPHIN_NOP:
             assert delta == 0xFFFF and sec == 0 and addend == 0
             nops += 1
-    assert nops == 2, f"expected 2 R_DOLPHIN_NOP spacers for offset 0x22002, got {nops}"
+    assert nops == 2, f"expected 2 R_DOLPHIN_NOP spacers for offset 0x{got_off:x}, got {nops}"
 
-    # Decode each import and verify HI/LO records and untouched non-REL24 records.
+    # Decode each import and verify R_PPC_ADDR32 GOT records, dispatcher self-relocs, and untouched records.
     rec_27 = P.decode_relocs(out, imps[0][1], "synth")
     assert rec_27 == [
-        (1, text_len + 0x02, P.R_PPC_ADDR16_HI, 1, 0x2000),
-        (1, text_len + 0x06, P.R_PPC_ADDR16_LO, 1, 0x2000),
+        (1, got_off + 0x00, P.R_PPC_ADDR32, 1, 0x2000),
         (2, 0x0000, 1, 4, 0x80),
     ], f"unexpected mod 27 relocs: {rec_27}"
 
     rec_main = P.decode_relocs(out, imps[1][1], "synth")
     assert rec_main == [
-        (1, text_len + 0x12, P.R_PPC_ADDR16_HI, 1, 0x100),
-        (1, text_len + 0x16, P.R_PPC_ADDR16_LO, 1, 0x100),
+        (1, got_off + 0x04, P.R_PPC_ADDR32, 1, 0x100),
     ], f"unexpected mod 21582 relocs: {rec_main}"
 
     rec_dol = P.decode_relocs(out, imps[2][1], "synth")
     assert rec_dol == [
-        (1, text_len + 0x22, P.R_PPC_ADDR16_HI, 0, 0x80005554),
-        (1, text_len + 0x26, P.R_PPC_ADDR16_LO, 0, 0x80005554),
-        (1, text_len + 0x32, P.R_PPC_ADDR16_HI, 0, 0x803F12EC),
-        (1, text_len + 0x36, P.R_PPC_ADDR16_LO, 0, 0x803F12EC),
+        (1, got_off + 0x08, P.R_PPC_ADDR32, 0, 0x80005554),
+        (1, got_off + 0x0C, P.R_PPC_ADDR32, 0, 0x803F12EC),
     ], f"unexpected DOL relocs: {rec_dol}"
 
     rec_self = P.decode_relocs(out, imps[3][1], "synth")
-    assert rec_self == [(2, 0x0004, 1, 1, 0x0010)], f"unexpected self relocs: {rec_self}"
+    assert rec_self == [
+        (1, disp_off + 2, P.R_PPC_ADDR16_HA, 1, got_off),
+        (1, disp_off + 6, P.R_PPC_ADDR16_LO, 1, got_off),
+        (2, 0x0004, 1, 1, 0x0010),
+    ], f"unexpected self relocs: {rec_self}"
 
 
 def test_temp_budget_enforcement():

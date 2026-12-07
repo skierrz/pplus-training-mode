@@ -39,7 +39,9 @@
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
+#ifdef TM_ENABLE_TMS_STREAMER
 #include "extra/tms_streamer.h"
+#endif
 #include "extra/tech_sparkle.h"
 #include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
@@ -505,6 +507,7 @@ namespace extra {
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
         }
+#ifdef TM_ENABLE_TMS_STREAMER
         else if (op == 13u && ptr != NULL)
         {
             const TmsStreamRequest* req = static_cast<const TmsStreamRequest*>(ptr);
@@ -533,6 +536,7 @@ namespace extra {
             return static_cast<u32>(
                 tmsLoadSpansFromSd(req->fileName, *req->compat, req->spans, req->spanCount, *req->hdr));
         }
+#endif
         return 0u;
     }
 
@@ -851,7 +855,9 @@ namespace extra {
         {
             demoteReplayTakeover();
             s_replaySession = false;
+#ifdef TM_ENABLE_TMS_STREAMER
             tmsStreamerDetach();
+#endif
             game::replayDetach();
             actionLogDetach();
             psaInspectorDetach();
@@ -881,7 +887,9 @@ namespace extra {
         cpu::scriptDetach();
 #endif
         storage::recordingDetach();
+#ifdef TM_ENABLE_TMS_STREAMER
         tmsStreamerDetach();
+#endif
         record::liteStartState().clear();
         record::storageFree();
         game::overlaysDetach();

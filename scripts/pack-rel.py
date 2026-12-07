@@ -34,12 +34,12 @@ before the first one from the game (module 0) or the module itself, so the
 build fails unless those come last and everything kept lies before fixSize
 (check_fixed).
 
---far-calls KIND appends a 16-byte PowerPC far-call trampoline island to KIND's
-.text section (lis r12, target@h; ori r12, r12, target@l; mtctr r12; bctr) per
-unique external R_PPC_REL24 target, rewrites each external bl/b site to branch
-locally to its stub (preserving LK bit 0), and replaces the external
-R_PPC_REL24 records with R_PPC_ADDR16_HI + R_PPC_ADDR16_LO records so a module
-loaded in MEM2 (AssistFigureResource) can call MEM1 targets (>32 MiB away).
+--far-calls KIND appends a compact GOT-indexed PowerPC far-call trampoline
+island to KIND's .text section: one shared 16-byte dispatcher
+(addis r12, r12, got@ha; lwz r12, got@l(r12); mtctr r12; bctr), one 8-byte
+stub (li r12, i*4; b disp) per unique external R_PPC_REL24 target, and a
+4-byte GOT slot patched with a single R_PPC_ADDR32 relocation so a module
+loaded in MEM2 can call MEM1 targets (>32 MiB away) without touching r11.
 
 --break writes a deliberately broken file for the loader's negative tests,
 to the first module, or to the module of kind KIND with --break-module:
@@ -64,21 +64,32 @@ KIND_NAMES = {v: k for k, v in KINDS.items()}
 MODULE_MAGIC = b"TMMD"
 REL_HEADER = struct.Struct(">12I4B6I")  # OSModuleHeader, 0x4C bytes
 
+R_PPC_ADDR32 = 1
 R_PPC_ADDR16_LO = 4
 R_PPC_ADDR16_HI = 5
+R_PPC_ADDR16_HA = 6
 R_PPC_REL24 = 10
 R_DOLPHIN_NOP = 201
 R_DOLPHIN_SECTION = 202
 R_DOLPHIN_END = 203
 
-# 16-byte MEM2 -> MEM1 far-call trampoline stub (r12 and CTR are volatile in
-# PPC EABI and untouched by _savegpr/_restgpr/_savefpr/_restfpr, which use r11):
-#   lis   r12, target@h       ; 0x3D800000 (R_PPC_ADDR16_HI at +2)
-#   ori   r12, r12, target@l  ; 0x618C0000 (R_PPC_ADDR16_LO at +6)
-#   mtctr r12                 ; 0x7D8903A6
-#   bctr                      ; 0x4E800420
-STUB_BYTES = 16
-STUB_TEMPLATE = struct.pack(">4I", 0x3D800000, 0x618C0000, 0x7D8903A6, 0x4E800420)
+# GOT-indexed MEM2 -> MEM1 far-call trampoline island (uses ONLY r12 and CTR,
+# both volatile in PPC EABI and untouched by _savegpr/_restgpr/_savefpr/_restfpr):
+#   disp:
+#     addis r12, r12, got@ha    ; 0x3D8C0000 (R_PPC_ADDR16_HA self-reloc at +2)
+#     lwz   r12, got@l(r12)     ; 0x818C0000 (R_PPC_ADDR16_LO self-reloc at +6)
+#     mtctr r12                 ; 0x7D8903A6
+#     bctr                      ; 0x4E800420
+#   stub[i]:
+#     li    r12, i * 4          ; 0x39800000 | (i * 4)
+#     b     disp                ; 0x48000000 | ((disp - (stub + 4)) & 0x03FFFFFC)
+#   got[i]:
+#     .long target              ; 0x00000000 (1x R_PPC_ADDR32 reloc)
+DISP_BYTES = 16
+DISP_TEMPLATE = struct.pack(">4I", 0x3D8C0000, 0x818C0000, 0x7D8903A6, 0x4E800420)
+STUB_BYTES = 8
+GOT_ENTRY_BYTES = 4
+PER_STUB_TEXT_BYTES = STUB_BYTES + GOT_ENTRY_BYTES
 
 
 def align(n, a=32):
@@ -171,8 +182,9 @@ def count_external_rel24(data, h, what):
 
 def synthesize_far_trampolines(data, h, what):
     """Rewrite every external R_PPC_REL24 call/tail-call in .text (section 1) to
-    branch locally to an appended 16-byte far-call trampoline stub, replacing
-    those R_PPC_REL24 records with R_PPC_ADDR16_HI + R_PPC_ADDR16_LO pairs.
+    branch locally to an appended GOT-indexed far-call trampoline island
+    (16-byte shared dispatcher + 8-byte stubs + 4-byte GOT slots with one
+    R_PPC_ADDR32 relocation each).
 
     Returns (new_rel_bytearray, new_header, stub_count, site_count).
     """
@@ -195,12 +207,16 @@ def synthesize_far_trampolines(data, h, what):
         if mid not in (0, h["id"]):
             raise SystemExit(f"error: {what}: kept import {mid} comes after dropped imports")
 
-    stub_map = {}   # (mid, target_sec, addend) -> stub_off inside .text
+    disp_off = island_base
+    stubs_base = disp_off + DISP_BYTES
+
+    stub_map = {}   # (mid, target_sec, addend) -> stub_idx
     stub_count = 0
     site_count = 0
     new_relocs = []
+    got_reloc_specs = []  # (imp_idx, stub_idx, target_sec, addend)
 
-    for mid, rel_off in entries:
+    for imp_idx, (mid, rel_off) in enumerate(entries):
         recs = decode_relocs(data, rel_off, what)
         if mid == h["id"]:
             new_relocs.append(recs)
@@ -218,13 +234,15 @@ def synthesize_far_trampolines(data, h, what):
             if (word >> 26) != 18 or (word & 2) != 0:
                 raise SystemExit(f"error: {what}: unexpected instruction 0x{word:08x} at .text+0x{cur_off:x}")
             key = (mid, target_sec, addend)
-            stub_off = stub_map.get(key)
-            if stub_off is None:
-                stub_off = island_base + stub_count * STUB_BYTES
-                stub_map[key] = stub_off
+            stub_idx = stub_map.get(key)
+            if stub_idx is None:
+                stub_idx = stub_count
+                if stub_idx * GOT_ENTRY_BYTES > 0x7FFC:
+                    raise SystemExit(f"error: {what}: too many far-call stubs ({stub_idx}) for 16-bit GOT index")
+                stub_map[key] = stub_idx
                 stub_count += 1
-                out_recs.append((text_sec, stub_off + 2, R_PPC_ADDR16_HI, target_sec, addend))
-                out_recs.append((text_sec, stub_off + 6, R_PPC_ADDR16_LO, target_sec, addend))
+                got_reloc_specs.append((imp_idx, stub_idx, target_sec, addend))
+            stub_off = stubs_base + stub_idx * STUB_BYTES
             delta = stub_off - cur_off
             if delta < -0x02000000 or delta >= 0x02000000 or (delta & 3) != 0:
                 raise SystemExit(f"error: {what}: local trampoline branch delta 0x{delta:x} out of range")
@@ -237,7 +255,29 @@ def synthesize_far_trampolines(data, h, what):
     if site_count == 0:
         return data, h, 0, 0
 
-    text_bytes += STUB_TEMPLATE * stub_count
+    got_off = stubs_base + stub_count * STUB_BYTES
+    for imp_idx, stub_idx, target_sec, addend in got_reloc_specs:
+        new_relocs[imp_idx].append((text_sec, got_off + stub_idx * GOT_ENTRY_BYTES, R_PPC_ADDR32, target_sec, addend))
+
+    # Ensure a self-import entry exists after fixSize to relocate the dispatcher's GOT base.
+    self_imp_idx = next((i for i, (mid, _) in enumerate(entries) if mid == h["id"]), None)
+    if self_imp_idx is None:
+        entries.append((h["id"], 0))
+        new_relocs.append([])
+        self_imp_idx = len(entries) - 1
+    new_relocs[self_imp_idx].append((text_sec, disp_off + 2, R_PPC_ADDR16_HA, text_sec, got_off))
+    new_relocs[self_imp_idx].append((text_sec, disp_off + 6, R_PPC_ADDR16_LO, text_sec, got_off))
+
+    text_bytes += DISP_TEMPLATE
+    for stub_idx in range(stub_count):
+        stub_off = stubs_base + stub_idx * STUB_BYTES
+        b_delta = disp_off - (stub_off + 4)
+        text_bytes += struct.pack(
+            ">2I",
+            0x39800000 | (stub_idx * GOT_ENTRY_BYTES),
+            0x48000000 | (b_delta & 0x03FFFFFC),
+        )
+    text_bytes += bytes(stub_count * GOT_ENTRY_BYTES)
 
     # Rebuild the REL cleanly: header, section table, optional name, all
     # present sections (preserving alignment <= 32), import table, kept
@@ -414,7 +454,8 @@ def cmd_pack(a):
         tramp_note = ""
         if kind in far_calls:
             rel, h, n_stubs, n_sites = synthesize_far_trampolines(rel, h, path)
-            tramp_note = f"; {n_stubs} far-call stubs ({n_stubs * STUB_BYTES} B) for {n_sites} sites, 0 external REL24"
+            island_bytes = (DISP_BYTES + n_stubs * PER_STUB_TEXT_BYTES) if n_stubs else 0
+            tramp_note = f"; {n_stubs} far-call stubs ({island_bytes} B) for {n_sites} sites, 0 external REL24"
         target = kind == a.break_module if a.break_module else i == 0
         if target and a.break_kind == "badversion":
             note = f" (interface version {skew_version(rel)} reported as one higher)"

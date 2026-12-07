@@ -176,8 +176,9 @@ STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/debug_overlay.cpp \
                    src/main/ui/menu_draw.cpp \
+                   src/main/ui/match_hud.cpp src/main/ui/settings_modal.cpp \
                    src/main/record/hud.cpp \
-                   src/main/game/code_menu.cpp src/main/game/overlays.cpp \
+                   src/main/game/code_menu.cpp src/main/game/overlays.cpp src/main/game/ready_go_skip.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/replay_takeover.cpp \
                    src/main/record/slots.cpp
@@ -191,7 +192,7 @@ MENU_SRCS   := $(sort $(call rwildcard,src/menu,*.cpp)) src/main/gfx/draw.cpp sr
 # The extra module is linked against the main module and uses its code, so
 # it compiles only its own sources, info display moved out of match for
 # headroom, and the destructor chain every module needs.
-EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp src/extra/scenario_presets_core.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
+EXTRA_SRCS  := $(filter-out $(MAIN_MOVED_SRCS) src/extra/challenge_backends.cpp src/extra/attack_editor.cpp src/extra/move_framedata.cpp src/extra/scenario_presets_core.cpp src/extra/tms_streamer.cpp,$(sort $(call rwildcard,src/extra,*.cpp))) $(INFO_EXTRA_SRCS) \
                src/shared/per_char_bests.cpp src/shared/global_chain.cpp src/shared/game/build_profile.cpp src/shared/game/menu_sound.cpp
 # Each module compiles the shared sources itself (with its own TM_MODULE_*),
 # so objects mirror the tree under $(BUILD)/stub/ and $(BUILD)/main/.

@@ -39,9 +39,6 @@ namespace game {
     static bool s_patched = false;
     static bool s_refused = false;
 
-#ifdef __MWERKS__
-#pragma force_active on
-#endif
     bool readyGoSkipAllowed(bool trainingMode, u8 settingSkipReadyGo, u8 activeDrillId)
     {
         if (!trainingMode || settingSkipReadyGo == 0)
@@ -143,8 +140,5 @@ namespace game {
         }
         return s_patched;
     }
-#ifdef __MWERKS__
-#pragma force_active reset
-#endif
 }
 }
