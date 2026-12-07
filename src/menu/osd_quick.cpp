@@ -803,9 +803,17 @@ namespace osdQuick {
                     {storage::kAreaOsd, kOsdUsed, &s_data.osd},
                     {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
                 };
+                bool preWave1a = false;
                 for (u16 i = 0; i < head->areaCount; i++)
                 {
                     const AreaEntry& e = entries[i];
+                    if ((e.id == storage::kAreaComboTrainer && e.generation == 3
+                         && e.used == offsetof(main::ComboTrainerSettings, meterNumbers))
+                        || (e.id == storage::kAreaInputViewer && e.generation == 1
+                            && e.used == offsetof(main::InputViewerSettings, moveFrameData)))
+                    {
+                        preWave1a = true;
+                    }
                     if (e.id == storage::kAreaCpu)
                     {
                         if (e.generation == kCpuAreaGen && e.used > kCpuTechOsdOff)
@@ -823,6 +831,20 @@ namespace osdQuick {
                             memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
                         }
                     }
+                }
+                if (preWave1a)
+                {
+                    static const u8 kOldTimingToNew[5] = {
+                        main::kTimingMeterOff, main::kTimingMeterAll, main::kTimingMeterLCancel,
+                        main::kTimingMeterWavedash, main::kTimingMeterActOut
+                    };
+                    if (s_data.osd.timingMeter < 5u)
+                    {
+                        s_data.osd.timingMeter = kOldTimingToNew[s_data.osd.timingMeter];
+                    }
+                    // Keep card read-only from CSS until match startup upgrades all 19 areas atomically.
+                    s_olderLayoutOnCard = true;
+                    s_statusNote = kNoteOlder;
                 }
             }
         }

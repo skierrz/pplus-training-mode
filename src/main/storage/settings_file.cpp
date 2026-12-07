@@ -215,19 +215,23 @@ namespace storage {
             const AreaEntry& e = entries[i];
             u8 id = e.id;
             u32 bit = id < 32u ? areaBit(id) : 0u;
-            if ((mask & bit) == 0u && e.generation == 1)
+            if ((mask & bit) == 0u)
             {
-                if ((id == kAreaGeneral && e.used == offsetof(main::GeneralSettings, comboCounter))
-                    || (id == kAreaOsd
-                        && (e.used == offsetof(main::OsdSettings, colorblindMode)
-                            || e.used == offsetof(main::OsdSettings, suggestedOsds)))
-                    || (id == kAreaOsdPresets
-                        && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
-                            || e.used == offsetof(main::OsdPresetsSettings, rarOsd)
-                            || e.used == offsetof(main::OsdPresetsSettings, flags)))
-                    || (id == kAreaStageOptions
-                        && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
-                            || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox))))
+                if ((e.generation == 1
+                     && ((id == kAreaGeneral && e.used == offsetof(main::GeneralSettings, comboCounter))
+                         || (id == kAreaOsd
+                             && (e.used == offsetof(main::OsdSettings, colorblindMode)
+                                 || e.used == offsetof(main::OsdSettings, suggestedOsds)))
+                         || (id == kAreaOsdPresets
+                             && (e.used == offsetof(main::OsdPresetsSettings, techSparkleStyle)
+                                 || e.used == offsetof(main::OsdPresetsSettings, rarOsd)
+                                 || e.used == offsetof(main::OsdPresetsSettings, flags)))
+                         || (id == kAreaStageOptions
+                             && (e.used == offsetof(main::StageOptionsSettings, wolfFlashGuide)
+                                 || e.used == offsetof(main::StageOptionsSettings, ledgeGrabBox)))
+                         || (id == kAreaInputViewer && e.used == offsetof(main::InputViewerSettings, moveFrameData))))
+                    || (e.generation == 3 && id == kAreaComboTrainer
+                        && e.used == offsetof(main::ComboTrainerSettings, meterNumbers)))
                 {
                     silentGrown++;
                 }
@@ -355,14 +359,65 @@ namespace storage {
             notice(kNoticeError, "Lab settings file damaged: defaults used");
             return;
         }
+        const AreaEntry* entries =
+            reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
+        bool preWave1a = false;
+        for (u16 i = 0; i < head->areaCount; i++)
+        {
+            const AreaEntry& e = entries[i];
+            if ((e.id == kAreaComboTrainer && e.generation == 3
+                 && e.used == offsetof(main::ComboTrainerSettings, meterNumbers))
+                || (e.id == kAreaInputViewer && e.generation == 1
+                    && e.used == offsetof(main::InputViewerSettings, moveFrameData)))
+            {
+                preWave1a = true;
+                break;
+            }
+        }
+        if (preWave1a)
+        {
+            // Remap pre-Wave-1A v2 enum layouts once before clamp/sanitize.
+            static const u8 kOldTimingToNew[5] = {
+                main::kTimingMeterOff, main::kTimingMeterAll, main::kTimingMeterLCancel,
+                main::kTimingMeterWavedash, main::kTimingMeterActOut
+            };
+            if (s.osd.timingMeter < 5u)
+            {
+                s.osd.timingMeter = kOldTimingToNew[s.osd.timingMeter];
+            }
+            if (s.display.hitboxColorMode == 3u)
+            {
+                s.display.hitboxColorMode = main::kHitboxColorProperty;
+                s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
+            }
+            else if (s.display.hitboxColorMode == 4u)
+            {
+                s.display.hitboxColorMode = main::kHitboxColorPriority;
+                s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
+            }
+            if (s.display.diVectorMode == 8u)
+            {
+                s.display.diVectorMode = main::kDiGuideSurvival;
+            }
+            else if (s.display.diVectorMode == 9u)
+            {
+                s.display.diVectorMode = main::kDiGuideAll;
+            }
+            else if (s.display.diVectorMode >= 1u && s.display.diVectorMode <= 7u)
+            {
+                s.display.diVectorMode = main::kDiGuideOff;
+            }
+            if ((s.comboTrainer.enabledMeters & 0x80u) != 0u)
+            {
+                s.comboTrainer.meterNumbers = main::kStudyAlways;
+            }
+        }
         copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
         TM_LOG("storage: settings loaded from %s (save %u, layout %u): %u areas, %u with new fields, %u at defaults, "
                "%u unknown\n",
                kSpec.names[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
-        const AreaEntry* entries =
-            reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
         if (isSilentForceUpgrade(head, entries, stats))
         {
             s_state->force = 1;
