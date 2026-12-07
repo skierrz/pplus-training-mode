@@ -389,6 +389,7 @@ namespace storage {
         {
             preWave1a = true;
         }
+        bool enumMigrated = false;
         if (preWave1a)
         {
             // Remap pre-Wave-1A v2 enum layouts once before clamp/sanitize.
@@ -398,33 +399,44 @@ namespace storage {
             };
             if (s.osd.timingMeter < 5u)
             {
-                s.osd.timingMeter = kOldTimingToNew[s.osd.timingMeter];
+                u8 mapped = kOldTimingToNew[s.osd.timingMeter];
+                if (mapped != s.osd.timingMeter)
+                {
+                    s.osd.timingMeter = mapped;
+                    enumMigrated = true;
+                }
             }
             if (s.display.hitboxColorMode == 3u)
             {
                 s.display.hitboxColorMode = main::kHitboxColorProperty;
                 s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
+                enumMigrated = true;
             }
             else if (s.display.hitboxColorMode == 4u)
             {
                 s.display.hitboxColorMode = main::kHitboxColorPriority;
                 s.inputViewerOpts.hitboxArrows = main::kStudyAlways;
+                enumMigrated = true;
             }
             if (s.display.diVectorMode == 8u)
             {
                 s.display.diVectorMode = main::kDiGuideSurvival;
+                enumMigrated = true;
             }
             else if (s.display.diVectorMode == 9u)
             {
                 s.display.diVectorMode = main::kDiGuideAll;
+                enumMigrated = true;
             }
             else if (s.display.diVectorMode >= 1u && s.display.diVectorMode <= 7u)
             {
                 s.display.diVectorMode = main::kDiGuideOff;
+                enumMigrated = true;
             }
             if ((s.comboTrainer.enabledMeters & 0x80u) != 0u)
             {
                 s.comboTrainer.meterNumbers = main::kStudyAlways;
+                enumMigrated = true;
             }
         }
         copySessionFields(s, s_file + kFileCap, false);
@@ -439,13 +451,13 @@ namespace storage {
         }
         else if (stats.grown + stats.reset > 0)
         {
-            if (preWave1a)
+            if (enumMigrated)
             {
                 s_state->force = 1;
             }
             notice(kNoticeWarn, "Lab settings from an older version: new ones at defaults");
         }
-        else if (preWave1a)
+        else if (enumMigrated)
         {
             s_state->force = 1;
         }
