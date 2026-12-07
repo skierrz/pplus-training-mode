@@ -59,6 +59,11 @@ def check_abi_sync(errors):
         offset_map[m.group(1)] = int(m.group(2))
 
     area_field_by_id = {
+        1: "general",
+        2: "controls",
+        3: "display",
+        4: "info",
+        6: "osd",
         7: "cpu",
         9: "overlay",
         11: "techInvis",
@@ -76,11 +81,28 @@ def check_abi_sync(errors):
             errors.append(
                 f"abi-sync: AREA_AT[{aid}] = {area_at[aid]}, but settings.h offsetof(Settings, {field}) = {offset_map[field]}"
             )
+    # Info CPU (area 5) = info + 16, Recording (area 8) = recording.randomPercent, Overlay CPU (area 10) = overlay + 20.
+    derived_areas = [
+        (5, "info", 16),
+        (8, "recording.randomPercent", 0),
+        (10, "overlay", 20),
+    ]
+    for aid, field, delta in derived_areas:
+        if field in offset_map and aid in area_at and area_at[aid] != offset_map[field] + delta:
+            errors.append(
+                f"abi-sync: AREA_AT[{aid}] = {area_at[aid]}, expected {offset_map[field] + delta} (Settings.{field} + {delta})"
+            )
 
-    # Check scripts/test_common.py SET_* constants against settings.h
+    # Check ALL scripts/test_common.py SET_* constants against settings.h
     tc_py = read_text("scripts/test_common.py")
     tc_checks = [
+        ("SET_PLAYER_PERCENT", "general", 0),
+        ("SET_LOCK_PLAYER", "general", 2),
+        ("SET_FRAME_ADVANCE", "general", 3),
+        ("SET_HMN_INFO_ROWS", "info", 2),
         ("SET_CPU_PERCENT", "cpu", 0),
+        ("SET_LOCK_CPU", "cpu", 2),
+        ("SET_CPU_OPTIONS", "cpu", 3),
         ("SET_FM", "fighterMechanics", 0),
     ]
     for const_name, field, delta in tc_checks:
@@ -100,18 +122,20 @@ def check_abi_sync(errors):
             errors.append(f"abi-sync: record_tests.py SLOT_SIZE={m_rec.group(1)}, expected 34964")
 
 
-def check_elf_stacks(errors):
+def check_elf_stacks(errors, build_dir="build", require_elfs=False):
     # Real-Wii per-function stack frame ceilings (bytes).
     specs = [
-        ("stub", "build/stub/TrainingModeStub.elf", 512),
-        ("menu", "build/menu/TrainingModeMenu.elf", 768),
-        ("main", "build/main/TrainingModeMain.elf", 1024),
-        ("extra", "build/extra/TrainingModeExtra.elf", 1024),
+        ("stub", f"{build_dir}/stub/TrainingModeStub.elf", 512),
+        ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 768),
+        ("main", f"{build_dir}/main/TrainingModeMain.elf", 1024),
+        ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 1024),
     ]
     checked = 0
     for mod, rel_elf, limit in specs:
         path = os.path.join(ROOT, rel_elf)
         if not os.path.isfile(path):
+            if require_elfs:
+                errors.append(f"stack-ceiling: missing required ELF {rel_elf}")
             continue
         checked += 1
         with open(path, "rb") as f:
@@ -136,7 +160,7 @@ def check_elf_stacks(errors):
                     max_frame = -imm
         if max_frame > limit:
             errors.append(f"stack-ceiling: {mod} ELF has stack frame {max_frame} B > ceiling {limit} B")
-    if checked > 0:
+    if checked > 0 and build_dir == "build":
         analyzer = os.path.join(ROOT, "scripts", "analyze_ppc_stack.py")
         if os.path.isfile(analyzer):
             res = subprocess.run(
@@ -153,7 +177,7 @@ def check_elf_stacks(errors):
     return checked
 
 
-def check_pragmas_and_rel24(errors):
+def check_pragmas_and_rel24(errors, build_dir="build", require_elfs=False):
     src_root = os.path.join(ROOT, "src")
     for dirpath, _, filenames in os.walk(src_root):
         for fn in filenames:
@@ -172,11 +196,14 @@ def check_pragmas_and_rel24(errors):
             if di_ons != di_resets:
                 errors.append(f"pragma-balance: {rel} has {di_ons} 'dont_inline on' vs {di_resets} 'reset'")
 
-    # Check packed extra REL inside build/TrainingMode.rel has zero external
+    # Check packed extra REL inside <build_dir>/TrainingMode.rel has zero external
     # R_PPC_REL24 relocations (type 10, imp module != self; MEM2 cannot branch
     # via REL24 to either MEM1 DOL (0) or MEM1 modules).
-    packed_rel = os.path.join(ROOT, "build/TrainingMode.rel")
-    if os.path.isfile(packed_rel):
+    packed_rel = os.path.join(ROOT, build_dir, "TrainingMode.rel")
+    if not os.path.isfile(packed_rel):
+        if require_elfs:
+            errors.append(f"rel24: missing required packed REL {build_dir}/TrainingMode.rel")
+    else:
         with open(packed_rel, "rb") as f:
             pkg = f.read()
         if len(pkg) >= 0x20:
@@ -366,38 +393,47 @@ def check_vs_readonly_hooks(errors):
         )
         return
     by_field = dict(zip(fields, vals))
-    must_be_null = (
-        "alterRow", "alterEdited", "characterRng", "stageOptions",
-        "pplusRecovery", "pplusRecoveryReset", "comboDraw",
-        "adaptiveBias", "adaptiveReset", "scenarioCall", "scenarioCpuStep",
-        "scenarioSavedView", "fighterSwapRow", "fighterSwapChanged",
-        "fighterSwapApply", "fighterSwapBusy", "reversalPick",
-        "timingMeterDraw", "drillHook", "olimarAction", "matchHud",
-        "codeMenuSync", "overlaysApply", "overlaysFixCamera",
-        "overlayShowsCollision", "recordingFile", "perCharBestsOp",
-        "liteSave", "liteRestore", "liteSet", "liteClear", "liteSaved", "litePlayers",
-    )
-    for name in must_be_null:
-        if name not in by_field:
-            errors.append(f"vs-readonly-hooks: missing expected field '{name}' in struct ExtraHooks")
-        elif by_field[name] != "NULL":
+    # Explicit read-only allowlist: every ExtraHooks slot NOT listed here MUST be NULL
+    # in kVsReadOnlyHooks so newly added training/mutating hooks fail closed by default.
+    allowed_non_null = {
+        "abiMagic", "abiVersion", "abiSize",
+        "render", "diDraw", "diReset", "diHideDrawDi", "actIn", "frameData",
+        "advantageMeasured", "shieldHoldFullMove", "comboReset",
+        "heatmapDraw", "heatmapReset", "grabVizDraw",
+        "infoWanted", "infoStep", "infoDraw", "infoReset", "infoApplyPreset",
+        "inputViewerDraw", "drawColoredHitboxes", "diCompassDraw", "psaInspectorDraw",
+        "osdTopStartY", "debugOverlay", "recordHudDraw",
+        "backendHook", "replayStepPads",
+        "recordStorageAlloc", "recordStorageFree", "recordStorageBase", "recordSlotWrite",
+        "recordSlotRead", "recordSlotDropFront",
+    }
+    for name, val in by_field.items():
+        if name not in allowed_non_null and val != "NULL":
             errors.append(
-                f"vs-readonly-hooks: kVsReadOnlyHooks.{name} is '{by_field[name]}' (must be NULL in VS/sqReplay)"
+                f"vs-readonly-hooks: kVsReadOnlyHooks.{name} is '{val}' (must be NULL in VS/sqReplay; "
+                f"update allowlist only if strictly read-only)"
             )
+    if by_field.get("backendHook") != "onVsReadOnlyBackendHook":
+        errors.append(
+            f"vs-readonly-hooks: kVsReadOnlyHooks.backendHook is '{by_field.get('backendHook')}', "
+            f"expected 'onVsReadOnlyBackendHook'"
+        )
 
 
-def check_elf_weak_locals(errors):
+def check_elf_weak_locals(errors, build_dir="build", require_elfs=False):
     """Fail if any built ELF contains STB_WEAK @LOCAL@ symbols (from function-local
     statics or floats inside non-static inline header functions)."""
     specs = (
-        ("stub", "build/stub/TrainingModeStub.elf"),
-        ("main", "build/main/TrainingModeMain.elf"),
-        ("menu", "build/menu/TrainingModeMenu.elf"),
-        ("extra", "build/extra/TrainingModeExtra.elf"),
+        ("stub", f"{build_dir}/stub/TrainingModeStub.elf"),
+        ("main", f"{build_dir}/main/TrainingModeMain.elf"),
+        ("menu", f"{build_dir}/menu/TrainingModeMenu.elf"),
+        ("extra", f"{build_dir}/extra/TrainingModeExtra.elf"),
     )
     for mod, rel_elf in specs:
         path = os.path.join(ROOT, rel_elf)
         if not os.path.isfile(path):
+            if require_elfs:
+                errors.append(f"weak-local: missing required ELF {rel_elf}")
             continue
         with open(path, "rb") as f:
             data = f.read()
@@ -544,14 +580,20 @@ def check_pplus_addrs_hygiene(errors):
 
 
 def main():
-    report_addrs = "--report-addrs" in sys.argv[1:]
+    args = sys.argv[1:]
+    report_addrs = "--report-addrs" in args
+    require_elfs = "--require-elfs" in args
+    build_dir = "build"
+    for i, a in enumerate(args):
+        if a == "--build-dir" and i + 1 < len(args):
+            build_dir = args[i + 1]
     errors = []
     check_abi_sync(errors)
-    elfs = check_elf_stacks(errors)
-    check_pragmas_and_rel24(errors)
+    elfs = check_elf_stacks(errors, build_dir=build_dir, require_elfs=require_elfs)
+    check_pragmas_and_rel24(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_fighter_table_parity(errors)
     check_vs_readonly_hooks(errors)
-    check_elf_weak_locals(errors)
+    check_elf_weak_locals(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_mem2_ceiling_regressions(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)
     if report_addrs:

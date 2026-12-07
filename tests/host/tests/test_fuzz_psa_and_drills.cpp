@@ -413,12 +413,6 @@ namespace {
             {
                 u32 head = rng.next();
                 u32 badArg = rng.coin(50u) ? 0u : pickHostilePtr(rng, arena.argCursor, arena.argCursor);
-                // Avoid unaligned arg pointers in [0x817FFFF8, 0x817FFFFF] (end-of-MEM1
-                // alignment edge); keep pointers word-aligned at the MEM1 ceiling.
-                if (badArg >= 0x817FFFF8u && badArg < 0x81800000u)
-                {
-                    badArg = 0x817FFFFCu;
-                }
                 arena.emitRaw(head, badArg);
             }
         }
@@ -2504,6 +2498,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         extra::LcCoreState lcLc;
         extra::FloatDjcSlot lcFd;
         extra::PsSlot lcPs;
+        extra::FootstoolAgtState lcFa;
         extra::RarState lcRar;
         extra::DacusState lcDacus;
         extra::BReverseState lcBrev;
@@ -2519,6 +2514,7 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         extra::lcCoreResetAll(lcLc);
         extra::floatDjcResetAll(lcFd);
         extra::psResetAll(lcPs);
+        extra::footstoolAgtReset(lcFa);
         extra::rarReset(lcRar);
         extra::dacusReset(lcDacus);
         extra::breverseReset(lcBrev);
@@ -2535,9 +2531,15 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
         feed.lc = &lcLc;
         feed.fd = &lcFd;
         feed.ps = &lcPs;
+        feed.fa = &lcFa;
 
-        for (u8 d = drills::kDrillLedgedash; d <= drills::kDrillPowershield; d++)
+        static const u8 kHudDrills[] = {
+            drills::kDrillLedgedash, drills::kDrillWavedash, drills::kDrillLCancel,
+            drills::kDrillHoverFloat, drills::kDrillPowershield, drills::kDrillFootstoolAgt
+        };
+        for (u32 di = 0u; di < sizeof(kHudDrills) / sizeof(kHudDrills[0]); di++)
         {
+            u8 d = kHudDrills[di];
             extra::DrillHudState hud;
             extra::drillHudInitMode(hud, d, static_cast<u16>(hrng.u32Range(0u, 5u)),
                                     static_cast<u8>(hrng.u32Range(0u, 5u)));
@@ -2574,6 +2576,11 @@ TEST(fuzz_challenges, all_five_challenge_cores_and_drill_hud_state_machine)
                 lcPs.stats.attempts++;
                 lcPs.last.outcome = static_cast<u8>(hrng.u32Range(1u, 5u));
                 lcPs.last.windowFrame = static_cast<s16>(hrng.intRange(1, 3));
+                lcFa.footstoolCount++;
+                lcFa.agtCount++;
+                lcFa.lockCount += hrng.coin(50u) ? 1u : 0u;
+                lcFa.lastFootstool.outcome = static_cast<u8>(hrng.u32Range(1u, 4u));
+                lcFa.lastAgt.throwFrame = static_cast<u8>(hrng.u32Range(1u, 6u));
                 lcRar.attempts++;
                 lcRar.last.outcome = static_cast<u8>(hrng.u32Range(1u, 5u));
                 lcDacus.attempts++;

@@ -442,6 +442,7 @@ namespace test {
     {
         const char* only = NULL;
         const char* dump = getenv("TM_HOST_DUMP");
+        bool fuzzOnly = false;
         bool list = false;
         for (int i = 1; i < argc; i++)
         {
@@ -453,6 +454,10 @@ namespace test {
             {
                 only = argv[++i];
             }
+            else if (strcmp(argv[i], "--fuzz") == 0)
+            {
+                fuzzOnly = true;
+            }
             else if (strcmp(argv[i], "--log") == 0)
             {
                 log::g_echo = true;
@@ -463,10 +468,11 @@ namespace test {
             }
             else
             {
-                printf("usage: host_tests [--dump PREFIX-OR-FILE] [--only TEXT] [--log] [--list]\n"
+                printf("usage: host_tests [--dump PREFIX-OR-FILE] [--only TEXT] [--fuzz] [--log] [--list]\n"
                        "  --dump  a memory dump of the running game: PREFIX of PREFIX.mem1 and PREFIX.mem2,\n"
                        "          or a file holding MEM1 alone (also taken from TM_HOST_DUMP)\n"
                        "  --only  run the tests whose group.name holds TEXT\n"
+                       "  --fuzz  run every property, fuzz, hostile, and god-mode test\n"
                        "  --log   print what the mod logs\n"
                        "  --list  print the tests' names\n");
                 return 2;
@@ -482,7 +488,7 @@ namespace test {
             return 3;
         }
 
-        int passed = 0, failed = 0, skipped = 0, bugs = 0;
+        int passed = 0, failed = 0, skipped = 0, bugs = 0, matched = 0;
         double start = seconds();
         for (Case* c = s_first; c != NULL; c = c->next)
         {
@@ -492,6 +498,12 @@ namespace test {
             {
                 continue;
             }
+            if (fuzzOnly && strstr(name, "prop_") == NULL && strstr(name, "fuzz") == NULL
+                && strstr(name, "hostile") == NULL && strstr(name, "godmode") == NULL)
+            {
+                continue;
+            }
+            matched++;
             if (list)
             {
                 printf("%s\n", name);
@@ -549,7 +561,12 @@ namespace test {
         }
         if (list)
         {
-            return 0;
+            return (matched == 0 && (only != NULL || fuzzOnly)) ? 2 : 0;
+        }
+        if (matched == 0 && (only != NULL || fuzzOnly))
+        {
+            printf("host tests: ERROR: filter matched 0 tests (refusing silent pass)\n");
+            return 2;
         }
         char known[64] = "";
         if (bugs > 0)

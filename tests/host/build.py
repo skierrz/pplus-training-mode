@@ -268,7 +268,7 @@ def _text_items_fingerprint():
     for extra in (
         os.path.join(HERE, "text_rules.py"),
         os.path.join(HERE, "text_scan.py"),
-        os.path.join(HERE, "include", "font_advances.h"),
+        os.path.join(HERE, "data", "font_advances.h"),
     ):
         sig = _stat_sig(extra)
         if sig is not None:
@@ -815,6 +815,8 @@ def run_mode(kind, compiler, env, verbose, mode, run, passed, fuzz_iters, fuzz_s
         run_env["TM_FUZZ_SEED"] = str(fuzz_seed)
     sys.stdout.flush()
     timeout_s = RUN_SECONDS * 2 if mode != "normal" else RUN_SECONDS
+    if fuzz_iters is not None and fuzz_iters >= 5000:
+        timeout_s = max(timeout_s, 600)
     try:
         status = subprocess.run([exe] + passed, cwd=ROOT, env=run_env, timeout=timeout_s).returncode
     except subprocess.TimeoutExpired:
@@ -868,12 +870,12 @@ def main(argv):
             fuzz_iters = int(argv[i + 1])
             i += 1
         elif a == "--seed" and i + 1 < len(argv):
-            fuzz_seed = int(argv[i + 1])
+            fuzz_seed = int(argv[i + 1], 0)
             i += 1
         elif a in ("--dump", "--only") and i + 1 < len(argv):
             passed += [a, argv[i + 1]]
             i += 1
-        elif a in ("--log", "--list"):
+        elif a in ("--fuzz", "--log", "--list"):
             passed.append(a)
         else:
             print(__doc__)

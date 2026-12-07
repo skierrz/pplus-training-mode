@@ -1475,7 +1475,7 @@ def sc_action_log_multihud(t):
     t.set_u8(S_ACTION_LOG, 1)
     t.set_u8(S_INPUT_VIEWER, 1)
     t.set_u8(S_DI_DISPLAY, 1)
-    t.set_u8(S_DI_VECTOR, 8)
+    t.set_u8(S_DI_VECTOR, 3)  # All + No-DI guides (0..3 valid range)
     t.set_u8(S_PSA_INSPECTOR, 1)
     t.set_u8(S_INFO_HMN_SIZE, 2)
     for r in range(6):

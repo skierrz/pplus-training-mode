@@ -739,7 +739,7 @@ def sc_challenges_hud(t):
                 break
         e.neutral(0)
         t.check(
-            saw_crouch and saw_cpu_attack,
+            saw_crouch and saw_cpu_attack and saw_hit,
             f"floorhug-live-combat-{tag}",
             f"crouch={saw_crouch} cpuAttack={saw_cpu_attack} hit={saw_hit} dmg={p1_dmg0:.1f}->{f.damage(p1):.1f}",
         )

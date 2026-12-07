@@ -247,7 +247,7 @@ def check_builds(make_cmd, env, args):
 
 
 def check_host_tests(make_cmd, env, host_dump):
-    cmd = [make_cmd, "--no-print-directory", "check-host"]
+    cmd = [make_cmd, "--no-print-directory", "check-host", "HOST_ARGS=--require-compiler"]
     if host_dump:
         cmd.append(f"HOST_DUMP={host_dump}")
     rc, out = run_cmd(cmd, env)
@@ -336,7 +336,7 @@ def _scan_elf_telemetry_leaks(elf_path):
                     hi = w & 0xFFFF
                     if hi not in (0x544D, 0x544E):
                         continue
-                    for j in range(idx + 1, min(idx + 7, len(words))):
+                    for j in range(idx + 1, min(idx + 17, len(words))):
                         w2 = words[j]
                         op2 = w2 >> 26
                         val = None
@@ -354,7 +354,7 @@ def _scan_elf_telemetry_leaks(elf_path):
                         if val is not None and val in RELEASE_PROBE_MAGICS:
                             leaks.append(f"{mod_label}:{kind}({RELEASE_PROBE_MAGICS[val]})")
                             break
-        elif name in (".rodata", ".data"):
+        elif name in (".rodata", ".data", ".sdata", ".sdata2"):
             for p in range(0, sh_size - 3, 4):
                 val = struct.unpack_from(">I", data, sh_off + p)[0]
                 if val in RELEASE_PROBE_MAGICS:
@@ -473,6 +473,16 @@ def main():
     scrub_ok, scrub_row, release_rel_info = check_release_binary()
     overall_ok = overall_ok and scrub_ok
     summary_rows.append(scrub_row)
+
+    # Verify REL24, weak-local symbols, and stack ceilings across ALL 3 built configs
+    # (Normal, PERF=1, and the actual shipping TELEMETRY=0 release binary).
+    guard_script = os.path.join(REPO_ROOT, "tests", "host", "check_guardrails.py")
+    for cfg_label, bdir in (("normal", "build"), ("perf", "build/perf"), ("release", "build/release")):
+        rc, out = run_cmd([sys.executable, guard_script, "--build-dir", bdir, "--require-elfs"], env)
+        g_ok = rc == 0
+        overall_ok = overall_ok and g_ok
+        detail = out.strip().splitlines()[-1][:140] if out.strip() else f"exit {rc}"
+        summary_rows.append((f"guardrails ({cfg_label})", "PASS" if g_ok else "FAIL", detail))
 
     if not args.skip_host:
         host_ok, host_row = check_host_tests(make_cmd, env, args.host_dump)

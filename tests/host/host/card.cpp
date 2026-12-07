@@ -43,6 +43,8 @@ namespace card {
     static Request s_requests[kMaxRequests];
     static int s_delay = 0;
     static bool s_locked = false;
+    static bool s_preflightInserted = true;
+    static bool s_preflightLocked = false;
     static bool s_full = false;
     static bool s_folder = false;
     static int s_shortRead = 0;
@@ -69,6 +71,8 @@ namespace card {
         memset(s_requests, 0, sizeof(s_requests));
         s_delay = 0;
         s_locked = s_full = s_folder = false;
+        s_preflightInserted = true;
+        s_preflightLocked = false;
         s_shortRead = 0;
         s_failRead = 0;
         s_failStatus = 0;
@@ -88,6 +92,16 @@ namespace card {
     void setLocked(bool locked)
     {
         s_locked = locked;
+    }
+
+    void setPreflightInserted(bool inserted)
+    {
+        s_preflightInserted = inserted;
+    }
+
+    void setPreflightLocked(bool locked)
+    {
+        s_preflightLocked = locked;
     }
 
     void setFull(bool full)
@@ -449,12 +463,12 @@ void gfFileIOHandle::release()
 
 bool gfFileIO::checkSDInserted()
 {
-    return true;
+    return host::card::s_preflightInserted;
 }
 
 bool gfFileIO::checkSDWriteProtected()
 {
-    return false;
+    return host::card::s_preflightLocked;
 }
 
 extern "C" int FAFstat(const char* filepath, FAStat* st)

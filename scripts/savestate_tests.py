@@ -1078,13 +1078,17 @@ def cpu_replays(r, name, title, values, distinct, pools=None):
             attack += [P(["A"])] + [N] * 11
         n = r.opts.cycles or 6
         fails, first_text, texts = replays(pl, name, attack + [N] * 30, n)
+        if pools is not None:
+            # Random CPU pools intentionally diverge across loads; drop ONLY the
+            # expected replay-frame divergence lines while preserving restored-row
+            # mismatches and all precondition checks below.
+            fails = [f for f in fails if "frames differ from the first pass" not in f]
         firsts = CPU_COUNTER.findall(first_text)
         guards = sum(1 for s in statuses(parse_rows(first_text), 2) if ST_GUARD_FIRST <= s <= ST_GUARD_LAST)
         if len(set(firsts)) < distinct or not guards:
             fails.append(f"the CPU options did not act in the first pass ({len(firsts)} counters, "
                          f"{len(set(firsts))} different, {guards} guard frames)")
         if pools is not None:
-            fails = []
             seen = [CPU_COUNTER.findall(t) for t in texts]
             for i, got in enumerate([firsts] + seen):
                 bad = [c for c in got if int(c[1]) not in pools.get(c[0], ())]

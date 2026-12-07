@@ -1315,9 +1315,9 @@ def sc_wave3_viz(r):
     r.set(S_HITBOX_COLORS, 0)
     di_off = r.snap("display-wave3-di-off")
     r.set(S_DI, 1)
-    r.set(S_DI_VECTOR, 1)  # No DI
+    r.set(S_DI_VECTOR, 0)  # Off (live arc only)
     di_none = r.snap("display-wave3-di-none")
-    r.set(S_DI_VECTOR, 8)  # Survival
+    r.set(S_DI_VECTOR, 3)  # All + No-DI (Survival + Combo + No-DI guides)
     e.hold(0, stick=(210, 60))
     e.advance(4)
     di_surv = r.snap("display-wave3-di-picker")

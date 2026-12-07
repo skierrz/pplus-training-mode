@@ -260,16 +260,22 @@ def run_ext_bridge(shots_dir=""):
         if "extra: replay takeover promoted" not in tail_take or "replay: takeover active" not in tail_take:
             raise ReplayTestError(f"takeover did not promote cleanly:\n{tail_take[-800:]}")
 
-        # Verify live human P1 movement after Takeover! (Mario spawns on right side facing left.)
+        # Verify live human P1 movement AND injected opponent P2 slice execution!
         g = CT.Game(emu)
         x_before = g.fighter(g.entry(0))["x"]
+        p2_before = g.fighter(g.entry(1))["x"]
         emu.hold(0, stick=(28, 128))
         emu.advance(22)
         emu.neutral(0)
         x_after = g.fighter(g.entry(0))["x"]
+        p2_after = g.fighter(g.entry(1))["x"]
         if abs(x_after - x_before) < 6.0:
             raise ReplayTestError(f"P1 did not move under live takeover control ({x_before:.2f} -> {x_after:.2f})")
-        print(f"  [5/6] Takeover promoted + live P1 control verified (x: {x_before:.2f} -> {x_after:.2f})", flush=True)
+        if p2_after >= p2_before - 2.0:
+            raise ReplayTestError(f"P2 opponent did not obey injected leftward slice ({p2_before:.2f} -> {p2_after:.2f})")
+        if "cpu: release slot 1 after 1 frames" in emu.log_text()[pos_take:]:
+            raise ReplayTestError("Lab CPU optionsClaim thrashed opponent slot during Replay Slice playback")
+        print(f"  [5/6] Takeover promoted + live P1 ({x_before:.2f}->{x_after:.2f}) & P2 slice ({p2_before:.2f}->{p2_after:.2f}) verified", flush=True)
         _capture_both_aspects(emu, shots_dir, "03-replay-active-takeover")
 
         # 5. Return to Watch via L+R+Z -> verify CMD_RETURN_TO_WATCH + demotion!
@@ -279,8 +285,25 @@ def run_ext_bridge(shots_dir=""):
         tail_ret = emu.log_text()[pos_ret:]
         if b_ret["guestCmd"] != CMD_RETURN_TO_WATCH or "extra: replay takeover demoted" not in tail_ret:
             raise ReplayTestError(f"Return-to-Watch failed: cmd={b_ret['guestCmd']} tail:\n{tail_ret[-600:]}")
-        print(f"  [6/6] Return-to-Watch verified (CMD_RETURN_TO_WATCH + demoted cleanly)", flush=True)
+        # Verify Netplay gate: clearing FLAG_NETPLAY_INACTIVE must refuse takeover!
+        b_net = dict(b_ret)
+        b_net["flags"] = flags & ~FLAG_NETPLAY_INACTIVE
+        b_net["crc"] = bridge_header_crc(b_net["flags"], SRC_BRAWL_ONLINE, total_frames)
+        write_bridge(emu, br_addr, b_net)
+        emu.advance(4)
+        pos_net = len(emu.log_text())
+        emu.press(0, ["START"], frames=3, after=10)
+        if "replay: modal opened" in emu.log_text()[pos_net:]:
+            raise ReplayTestError("Netplay gate violated: Start opened modal while FLAG_NETPLAY_INACTIVE=0")
+        print(f"  [6/6] Return-to-Watch + Netplay gate verified", flush=True)
 
+        # Exit Offline VS cleanly (vanilla pause -> L+R+A+Start No Contest) and verify heap baseline.
+        exit_pos = len(emu.log_text())
+        emu.press(0, ["L", "R", "A", "START"], frames=8, after=25)
+        emu.wait_for("exit ext-bridge VS", lambda: nav.scene(emu)[0] != "scMelee", 300, every=4)
+        emu.advance(25)
+        if "back to baseline: NO" in emu.log_text()[exit_pos:]:
+            raise ReplayTestError("ext-bridge: heap reported back to baseline: NO on exit")
         bad = L.problems(emu.log_text())
         if bad:
             raise ReplayTestError(f"log problems: {bad[:3]}")
@@ -427,7 +450,9 @@ def run_vault_sqreplay(shots_dir=""):
             raise ReplayTestError(f"expected native Pre-Roll in sqReplay:\n{tail_t[-800:]}")
         if "replay: Method B2 takeover complete" not in tail_t:
             raise ReplayTestError(f"expected Method B2 slice takeover in sqReplay:\n{tail_t[-800:]}")
-        print("  [3/6] Pre-Roll + Method B2 opponent slice capture + promotion verified", flush=True)
+        if "(0 opponent frames" in tail_t or "-> Replay Slice" not in tail_t:
+            raise ReplayTestError(f"Method B2 silently fell back to 0-frame Lab CPU instead of Replay Slice:\n{tail_t[-800:]}")
+        print("  [3/6] Pre-Roll + Method B2 opponent slice capture (>0 frames -> Replay Slice) + promotion verified", flush=True)
         _capture_both_aspects(emu, shots_dir, "05-native-sqreplay-active")
 
         # 4. Verify live P1 human control (drift left + double-jump against the replay's rightward momentum).
@@ -443,18 +468,40 @@ def run_vault_sqreplay(shots_dir=""):
             raise ReplayTestError(f"sqReplay P1 did not steer left under live takeover ({xb:.2f} -> {xa:.2f})")
         print(f"  [4/6] Live P1 human control verified (x: {xb:.2f} -> {xa:.2f})", flush=True)
 
-        # 5. Return to Watch via L+R+Z -> verify keyframe restore + demotion!
+        # 5. Return to Watch via L+R+Z -> verify keyframe restore + demotion, then repeat a 2nd
+        #    Takeover -> Return-to-Watch cycle to verify zero FighterTechqniq / slice storage leak!
         pos_r = len(emu.log_text())
         emu.press(0, ["L", "R", "Z"], frames=3, after=15)
         tail_r = emu.log_text()[pos_r:]
         if "replay: returned to passive watch" not in tail_r or "extra: replay takeover demoted" not in tail_r:
             raise ReplayTestError(f"sqReplay Return-to-Watch failed:\n{tail_r[-800:]}")
-        print("  [5/6] Return-to-Watch keyframe restore + demotion verified", flush=True)
+        # Second cycle verifies slice storage is cleanly owned & freed across repeated takeovers.
+        pos_t2 = len(emu.log_text())
+        emu.press(0, ["START"], frames=3, after=10)
+        emu.press(0, ["A"], frames=3, after=4)
+        emu.wait_for(
+            "sqReplay 2nd takeover promoted",
+            lambda: "extra: replay takeover promoted" in emu.log_text()[pos_t2:],
+            420,
+            every=5,
+        )
+        pos_r2 = len(emu.log_text())
+        emu.press(0, ["L", "R", "Z"], frames=3, after=15)
+        if "replay: returned to passive watch" not in emu.log_text()[pos_r2:]:
+            raise ReplayTestError("sqReplay 2nd Return-to-Watch failed")
+        print("  [5/6] Repeated Takeover <-> Return-to-Watch cycles + demotion verified", flush=True)
 
+        # 6. Exit sqReplay cleanly back to Replay menu and verify heap baseline!
+        exit_pos = len(emu.log_text())
+        emu.press(0, ["L", "R", "A", "START"], frames=4, after=30)
+        emu.wait_for("exit sqReplay", lambda: nav.scene(emu)[0] != "scMelee", 300, every=4)
+        emu.advance(25)
+        if "back to baseline: NO" in emu.log_text()[exit_pos:]:
+            raise ReplayTestError("sqReplay: heap reported back to baseline: NO on exit")
         bad = L.problems(emu.log_text())
         if bad:
             raise ReplayTestError(f"log problems: {bad[:3]}")
-        print("  [6/6] Clean log check passed (zero errors/leaks)", flush=True)
+        print("  [6/6] Clean sqReplay exit + heap baseline check passed (zero errors/leaks)", flush=True)
     return log_path
 
 

@@ -1200,5 +1200,40 @@ namespace extra {
         }
         NOTE("%d fighters", count);
     }
+
+    // Regressions for PSA conditional open-window reset, negative wait clamping,
+    // and NULL `how` output pointer safety in framesUntilActionable().
+    TEST(frame_data, branch_open_window_negative_wait_and_null_how)
+    {
+        // 1. Open hitbox before an If/Else, close & reopen inside branches:
+        //    branch walker clears r2, so s2.hitOpen must also reset to -1
+        //    rather than indexing into unallocated r2.hit[0] or suppressing
+        //    new windows in branches.
+        host::Script s;
+        s.cmd(kCollision, 0).integer(0)
+            .wait(2.0f)
+            .wait(-10.0f) // negative synchronous wait must be ignored (never drive t < 0)
+            .iff()
+            .cmd(kCollision, 4)
+            .wait(1.0f)
+            .cmd(kCollision, 0).integer(1)
+            .wait(2.0f)
+            .cmd(kCollision, 4)
+            .orElse()
+            .cmd(kCollision, 4)
+            .endIf()
+            .end();
+
+        Live v = liveAt(s.list(), game::kStatusEscape);
+        FrameRecord rec;
+        build(rec, v);
+        CHECK((rec.flags & kFdValid) != 0);
+        CHECK(rec.hitCount >= 1);
+        CHECK(rec.hit[0].on >= 0.0f);
+        CHECK(rec.openTime == kNoTime || rec.openTime >= 0.0f);
+
+        // 2. framesUntilActionable(NULL, NULL) must not dereference NULL `how`.
+        CHECK_EQ(-1, framesUntilActionable(NULL, NULL));
+    }
 }
 }

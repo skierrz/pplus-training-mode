@@ -186,8 +186,17 @@ def run_strict_mmu(rel, cpu_core=5):
         emu.advance(30)
         print(f"  BTT DVD stream OK (texLoaded={t_st['texLoaded']}, targets={t_st['activeTargets']})")
 
+        # Check Heaps::Network contiguous free >= MIN_COSTUME_FREE while active.
+        largest_net, total_net, _blocks, _alloc = _network_heap_stats(emu)
+        if largest_net < MIN_COSTUME_FREE:
+            raise StrictError(f"strict-mmu: Heaps::Network largest={largest_net:#x} < {MIN_COSTUME_FREE:#x}")
+        print(f"  Heaps::Network OK (largest={largest_net:#x}, free={total_net:#x})")
+
         nav.finish_training(emu)
         emu.advance(30)
+        poke_after = L.heap_table(emu).get("PokemonResource")
+        if poke_after is not None and poke_after[2] != 0:
+            raise StrictError(f"strict-mmu: PokemonResource leaked after exit: {poke_after}")
         _assert_clean_unload(emu, match_pos, "strict-mmu")
     print("strict-mmu: PASS")
 
@@ -208,6 +217,10 @@ def run_strict_dsp_lle(rel, cpu_core=5):
         nav.start_training_match(emu, "mario", "fox", stage="final_destination", seed_rng=True)
         emu.advance(45)
 
+        poke = L.heap_table(emu).get("PokemonResource")
+        if poke is None or poke[2] < 1:
+            raise StrictError(f"strict-dsp-lle: PokemonResource missing extra module ({poke})")
+
         slot, err = FS.dpad_save(emu)
         if err is not None:
             raise StrictError(f"strict-dsp-lle: D-pad save failed: {err}")
@@ -219,10 +232,16 @@ def run_strict_dsp_lle(rel, cpu_core=5):
         gf_after = nav.game_frame(emu)
         if gf_after <= gf_loaded + 20:
             raise StrictError(f"strict-dsp-lle: match hung after LLE savestate restore ({gf_loaded} -> {gf_after})")
-        print(f"  DSP LLE savestate restore OK (slot {slot}, frame {gf_loaded} -> {gf_after})")
+        largest_net, total_net, _blocks, _alloc = _network_heap_stats(emu)
+        if largest_net < MIN_COSTUME_FREE:
+            raise StrictError(f"strict-dsp-lle: Heaps::Network largest={largest_net:#x} < {MIN_COSTUME_FREE:#x}")
+        print(f"  DSP LLE savestate restore OK (slot {slot}, frame {gf_loaded} -> {gf_after}, netFree={largest_net:#x})")
 
         nav.finish_training(emu)
         emu.advance(30)
+        poke_after = L.heap_table(emu).get("PokemonResource")
+        if poke_after is not None and poke_after[2] != 0:
+            raise StrictError(f"strict-dsp-lle: PokemonResource leaked after exit: {poke_after}")
         _assert_clean_unload(emu, match_pos, "strict-dsp-lle")
     print("strict-dsp-lle: PASS")
 
@@ -387,7 +406,8 @@ def run_strict_ps_zoom(rel, take_shots=False):
         print(f"  Powershield Projectile restore OK (laserFrames={lasers2})")
         emu.h.call("resume")
         nav.finish_training(emu)
-        emu.advance(15)
+        emu.advance(20)
+        _assert_clean_unload(emu, 0, "strict-ps-zoom-powershield")
 
         # 2. soloZoomCam check across Final Destination, Battlefield, and Yoshi's Story.
         import drill_tests as DT
@@ -413,7 +433,11 @@ def run_strict_ps_zoom(rel, take_shots=False):
                 emu.screenshot(f"strict-solocam-{s_name}")
             print(f"  soloZoomCam {s_name}: camera target=({tx:.1f},{ty:.1f},{tz:.1f}) eye=({cx:.1f},{cy:.1f},{cz:.1f})")
             nav.finish_training(emu)
-            emu.advance(15)
+            emu.advance(20)
+            _assert_clean_unload(emu, mpos, f"strict-ps-zoom-{s_name}")
+        bad_all = L.problems(emu.log_text())
+        if bad_all:
+            raise StrictError(f"strict-ps-zoom: log problems: {bad_all[:3]}")
     print("strict-ps-zoom: PASS")
 
 

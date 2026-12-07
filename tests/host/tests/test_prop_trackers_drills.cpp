@@ -69,7 +69,7 @@ TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
         char lbl[extra::kActionLogLabelSize];
         memset(lbl, 0x7F, sizeof(lbl));
         extra::actionLogShortLabel(st, NULL, NULL, lbl);
-        CHECK_EQ('\0', lbl[extra::kActionLogLabelSize - 1] == '\0' ? '\0' : lbl[strlen(lbl)]);
+        CHECK(memchr(lbl, '\0', sizeof(lbl)) != NULL);
         CHECK(strlen(lbl) < extra::kActionLogLabelSize);
     }
 
@@ -83,7 +83,7 @@ TEST(prop_trackers, sf6_action_log_exhaustive_status_and_ring_wrap)
     s32 frame = 10;
     for (int step = 0; step < 300; step++)
     {
-        bool dup = rng.coin(15u);
+        bool dup = (step > 0) && rng.coin(15u);
         if (!dup)
         {
             frame++;
