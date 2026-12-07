@@ -678,7 +678,7 @@ namespace extra {
         }
         const float xs = ui::layout::xsOf(gfx::widescreen());
         const u8 cbMode = ui::activeColorblindMode();
-        const bool inFrameAdv = game::frozen() || main::settings().general.frameAdvance != 0u;
+        const bool inFrameAdv = match.training && (main::settings().general.frameAdvance != 0u || game::heldByOthers());
         const bool showNums = main::studyDisplayActive(cfg.meterNumbers, inFrameAdv);
 
         game::FighterRef refs[game::kMaxFighters];

@@ -4,6 +4,7 @@
 
 #include "main/game/match.h"
 #include "main/settings.h"
+#include "shared/game/status_ids.h"
 #ifdef __MWERKS__
 #include "shared/game/stick.h"
 #endif
@@ -141,10 +142,14 @@ namespace extra {
         if (hitstun <= 0) return true;
         if (lastHitstun > 0 && hitstun > lastHitstun) return true;
         if (grounded && !launchedGrounded) return true;
-        // Cliff_Catch (0x74), Cliff_Wait (0x75), Cliff_Attack (0x76)
-        if (status >= 0x74 && status <= 0x76) return true;
-        // Down (0x4A) and Passive tech states (0x51..0x53)
-        if (status == 0x4A || (status >= 0x51 && status <= 0x53)) return true;
+        // Cliff_Catch_Move (0x73), Cliff_Catch (0x74), Cliff_Wait (0x75), Cliff_Attack (0x76)
+        if (status >= game::kStatusCliffCatchMove && status <= game::kStatusCliffAttack) return true;
+        // Down / DownStand (0x4A..0x53) and Passive tech states (0x60..0x64)
+        if ((status >= game::kStatusDown && status <= game::kStatusDownStandAttack)
+            || (status >= game::kStatusPassive && status <= game::kStatusPassiveCeil))
+        {
+            return true;
+        }
         return false;
     }
 

@@ -693,11 +693,12 @@ namespace extra {
                 if (lg != NULL && lg->seq > 0u)
                 {
                     const LedgeResult& r = lg->last;
+                    const main::GeneralSettings& gen = main::settings().general;
                     if (r.cellCount > 0u)
                     {
-                        int gal = !r.noXlu && r.galint > 0 ? r.galint : 0;
+                        int gal = (gen.ledgeGalint != 0 && !r.noXlu && r.galint > 0) ? r.galint : 0;
                         int frames = r.cellCount;
-                        int maxC = 54;
+                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 54 ? 54 : gen.ledgeMaxFrames);
                         int first = 0;
                         if (frames + gal > maxC)
                         {
@@ -935,15 +936,24 @@ namespace extra {
                 hudAlpha = ui::style::easeOutCubic(i2f(s_rt.hudFade) * 0.2f);
             }
 
-            drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
-                          legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
+            const bool ledgeBarOff = (d == drills::kDrillLedgedash && main::settings().general.ledgeHud == 0);
+            const bool ledgePlateOff = ledgeBarOff
+                                       || (d == drills::kDrillLedgedash && main::settings().general.ledgePanel == 0);
+            if (!ledgeBarOff)
+            {
+                drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
+                              legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
+            }
 
             // Zone 2: Panel B Right-Margin Quiet Translucent Stat Plate stacked cleanly under Option A GC controller.
-            StatPlateRow rows[3];
-            rows[0].label = lbl0; rows[0].value = v0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
-            rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = kHudTextValue;
-            rows[2].label = lbl2; rows[2].value = v2; rows[2].valueColor = kHudTextValue;
-            drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide, hudAlpha);
+            if (!ledgePlateOff)
+            {
+                StatPlateRow rows[3];
+                rows[0].label = lbl0; rows[0].value = v0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
+                rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = kHudTextValue;
+                rows[2].label = lbl2; rows[2].value = v2; rows[2].valueColor = kHudTextValue;
+                drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide, hudAlpha);
+            }
 
             // Floating 2D TARGET label above the Wavedash floor target zone (de-boxed outlined text).
             if (wdTargetCue)
@@ -1278,6 +1288,10 @@ namespace extra {
             ui::menuScratch()[ui::kPsMoveScratchOffset] = defCfg.psMovement;
             drillPracticeApplyMenu();
             curatedIsolationResetLayer2(s);
+            if (cur == drills::kDrillLedgedash)
+            {
+                s.general.ledgeHud = 1;
+            }
             s.general.gameSpeed = 0;
             s.general.frameAdvance = 0;
             main::extraStageOptionsChanged();
@@ -1321,6 +1335,10 @@ namespace extra {
                 }
                 savestate::setModeBlocked(true);
                 bool newly = curatedMenuInstall(cm, &kDrillCuratedCbs);
+                if (newly && drillId == drills::kDrillLedgedash)
+                {
+                    main::settings().general.ledgeHud = 1;
+                }
                 curatedMenuSyncDynamic();
                 if (newly)
                 {
@@ -1561,7 +1579,9 @@ namespace extra {
         {
             bool active = isValidSkillDrill(st.activeDrill);
             bool tc = scenarioPresetsWantsTopBand(game::matchState());
-            bool topHud = active || tc;
+            const main::GeneralSettings& gen = main::settings().general;
+            bool ledgeDrillHudOff = active && st.activeDrill == drills::kDrillLedgedash && gen.ledgeHud == 0;
+            bool topHud = (active && !ledgeDrillHudOff) || tc;
             if (phase == 2u && topHud)
             {
                 bool wide = gfx::widescreen();
@@ -1569,15 +1589,18 @@ namespace extra {
                 if (active && st.activeDrill == drills::kDrillLedgedash)
                 {
                     int cells = 16;
+                    int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 54 ? 54 : gen.ledgeMaxFrames);
                     int slot = primaryTrackedSlot();
                     const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
                     if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
                     {
-                        int gal = !lg->last.noXlu && lg->last.galint > 0 ? lg->last.galint : 0;
+                        int gal = (gen.ledgeGalint != 0 && !lg->last.noXlu && lg->last.galint > 0)
+                                      ? lg->last.galint
+                                      : 0;
                         cells = static_cast<int>(lg->last.cellCount) + gal;
-                        if (cells > 54)
+                        if (cells > maxC)
                         {
-                            cells = 54;
+                            cells = maxC;
                         }
                         if (cells < 1)
                         {

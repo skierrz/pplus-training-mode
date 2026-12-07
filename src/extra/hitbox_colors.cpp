@@ -147,10 +147,10 @@ namespace extra {
         const main::Settings& set = main::settings();
         const main::DisplaySettings& d = set.display;
         const u8 mode = d.hitboxColorMode;
-        const bool inFrameAdv = game::frozen() || set.general.frameAdvance != 0u;
-        const bool wantBubbles = mode != main::kHitboxColorDefault;
+        const bool inFrameAdv = game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers());
+        const bool wantBubbles = mode != main::kHitboxColorDefault && s_bubbleOk;
         const bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
-        if ((!wantBubbles && !wantArrows) || !s_shapeOk || (wantBubbles && !s_bubbleOk))
+        if ((!wantBubbles && !wantArrows) || !s_shapeOk)
         {
             return false;
         }

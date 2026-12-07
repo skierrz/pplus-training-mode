@@ -5,6 +5,7 @@
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
+#include "main/game/match.h"
 #include "main/gfx/draw.h"
 #include "main/settings.h"
 #include "shared/game/code_probe.h"
@@ -187,13 +188,13 @@ namespace display {
         {
             const main::Settings& set = main::settings();
             bool wantColored = set.display.hitboxColorMode != main::kHitboxColorDefault;
-            bool inFrameAdv = game::frozen() || set.general.frameAdvance != 0u;
+            bool inFrameAdv = game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers());
             bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
             bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
             if (!colored)
             {
                 callWithR31(attack, accesser, attackDraw);
-                if (wantArrows)
+                if (wantArrows && !wantColored)
                 {
                     main::extraDrawColoredHitboxes(fighter);
                 }

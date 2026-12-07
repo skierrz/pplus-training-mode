@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "extra/curated_isolation_core.h"
 #include "extra/fighter_mechanics_logic.h"
 #include "extra/ledge_pocket_draw.h"
 #include "extra/scenario_presets_core.h"
@@ -3413,4 +3414,59 @@ TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
     stepScenarioCpu(ci, cs, co);
     stepScenarioCpu(ci, cs, co);
     CHECK_EQ(static_cast<u32>(cpu::button::kAttack), co.buttons);
+}
+
+TEST(scenario_presets, curated_layer1_study_prefs_and_tech_osd_survive_all_10_scenarios)
+{
+    for (int preset = kScenarioComboLab; preset <= kScenarioGrabEscape; preset++)
+    {
+        main::Settings live;
+        memset(&live, 0, sizeof(live));
+        live.general.moveStaling = 1;
+        live.display.hitboxes = display::kWhoHuman;
+        live.comboTrainer.meterNumbers = main::kStudyOff;
+        live.inputViewerOpts.moveFrameData = main::kStudyOff;
+        live.inputViewerOpts.hitboxArrows = main::kStudyOff;
+        live.cpu.options.techTrackerOsd = 0;
+
+        CuratedIsolationState iso;
+        curatedIsolationReset(iso);
+        curatedIsolationEnter(iso, live, kCuratedAllowCpuOptions | kCuratedAllowComboTrainer | kCuratedResetLayer2);
+
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(preset);
+        CHECK(applyScenarioConfig(st, cfg, live));
+
+        // Player edits Layer-1 prefs inside the curated scenario.
+        live.comboTrainer.meterNumbers = main::kStudyAlways;
+        live.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+        live.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
+        live.cpu.options.techTrackerOsd = 1;
+
+        // 1. SD savedView projection (module.cpp order: scenarioPresetsSavedView BEFORE curatedIsolationSavedView).
+        main::Settings saved;
+        memcpy(&saved, &live, sizeof(saved));
+        projectScenarioSavedView(st, saved);
+        curatedIsolationProjectSavedView(iso, saved);
+        CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(saved.comboTrainer.meterNumbers));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(saved.inputViewerOpts.moveFrameData));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(saved.inputViewerOpts.hitboxArrows));
+        CHECK_EQ(1, static_cast<int>(saved.cpu.options.techTrackerOsd));
+        CHECK_EQ(static_cast<int>(display::kWhoHuman), static_cast<int>(saved.display.hitboxes));
+
+        // 2. Scenario knob reapply (simulates editing a scenario option or resetting scenario settings).
+        reapplyActiveScenarioOverrides(st, cfg, live);
+        CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.comboTrainer.meterNumbers));
+        CHECK_EQ(1, static_cast<int>(live.cpu.options.techTrackerOsd));
+
+        // 3. Match exit detach order (scenarioPresetsDetach BEFORE curatedIsolationDetach).
+        CHECK(applyScenarioConfig(st, makeCfg(kScenarioOff), live));
+        curatedIsolationExit(iso, live);
+        CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.comboTrainer.meterNumbers));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(live.inputViewerOpts.moveFrameData));
+        CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(live.inputViewerOpts.hitboxArrows));
+        CHECK_EQ(1, static_cast<int>(live.cpu.options.techTrackerOsd));
+        CHECK_EQ(static_cast<int>(display::kWhoHuman), static_cast<int>(live.display.hitboxes));
+    }
 }
