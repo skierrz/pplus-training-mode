@@ -72,6 +72,9 @@ namespace savestate {
             return false;
         }
         u32 claimedMask = 0u;
+        u32 resolvedMask = 0u;
+        // Pass 1: verify non-owner references and lock exact handle matches so
+        // an earlier moved owner never steals another owner's exact live handle.
         for (u8 k = 0; k < arcCount; k++)
         {
             const SavedSndArc& a = arcs[k];
@@ -92,10 +95,34 @@ namespace savestate {
                     return false;
                 }
                 resolvedOut[k] = -1;
+                resolvedMask |= (1u << k);
                 continue;
             }
-            int exactIdx = -1;
-            int fallbackIdx = -1;
+            for (u32 i = 0; i < kMaxSndEntries; i++)
+            {
+                if ((claimedMask & (1u << i)) != 0u)
+                {
+                    continue;
+                }
+                if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
+                    && entries[i].sndGroupId == a.sndGroup && entries[i].handle == a.handle)
+                {
+                    claimedMask |= (1u << i);
+                    resolvedOut[k] = entries[i].handle;
+                    resolvedMask |= (1u << k);
+                    break;
+                }
+            }
+        }
+        // Pass 2: rebind remaining moved owners to unclaimed matching group handles.
+        for (u8 k = 0; k < arcCount; k++)
+        {
+            if ((resolvedMask & (1u << k)) != 0u)
+            {
+                continue;
+            }
+            const SavedSndArc& a = arcs[k];
+            int pick = -1;
             for (u32 i = 0; i < kMaxSndEntries; i++)
             {
                 if ((claimedMask & (1u << i)) != 0u)
@@ -105,18 +132,10 @@ namespace savestate {
                 if (entries[i].inUse != 0u && entries[i].heapIdx < kMaxSndHeaps
                     && entries[i].sndGroupId == a.sndGroup)
                 {
-                    if (entries[i].handle == a.handle)
-                    {
-                        exactIdx = static_cast<int>(i);
-                        break;
-                    }
-                    if (fallbackIdx < 0)
-                    {
-                        fallbackIdx = static_cast<int>(i);
-                    }
+                    pick = static_cast<int>(i);
+                    break;
                 }
             }
-            int pick = exactIdx >= 0 ? exactIdx : fallbackIdx;
             if (pick < 0)
             {
                 return false;

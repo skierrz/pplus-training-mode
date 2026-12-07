@@ -147,8 +147,9 @@ namespace extra {
             if (need == 0u) return NULL;
             game::HeapUsage u;
             u.largest = 0u;
-            if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve
-                || u.largest - kCostumeReserve < need)
+            static const u32 kBlockHeader = 0x20u;
+            if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve + kBlockHeader
+                || u.largest - kCostumeReserve - kBlockHeader < need)
             {
                 return NULL;
             }

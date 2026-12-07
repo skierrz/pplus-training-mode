@@ -312,9 +312,11 @@ TEST(savestate_rle, sound_group_reconciliation_handles_respawn_eviction_and_uniq
     arcs[1].sndGroup = 0xA1;
     arcs[1].handle = 0x00010302;
     CHECK(!resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
-    // With two live entries for 0xA1, each owner gets a distinct handle (preferring exact match).
+    // With two live entries for 0xA1, each owner gets a distinct handle (preferring exact match
+    // even when the second owner's exact handle appears first in the live table).
+    live[1].handle = 0x00010302;
     live[2].sndGroupId = 0xA1;
-    live[2].handle = 0x00010302;
+    live[2].handle = 0x00020301;
     CHECK(resolveSndArcHandles(live, 2, arcs, 2, false, resolved));
     CHECK_EQ(0x00020301, resolved[0]);
     CHECK_EQ(0x00010302, resolved[1]);

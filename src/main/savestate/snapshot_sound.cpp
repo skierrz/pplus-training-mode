@@ -42,12 +42,14 @@ namespace savestate {
     const SndGroupEntry* snap_detail::liveSndEntries()
     {
         const void* sys = *reinterpret_cast<const void* const*>(addrs::dol::kSndSystemPtr);
-        if (!game::isRam(sys))
+        if (!game::isRamWord(sys, 0x2D0u))
         {
             return NULL;
         }
-        const SndGroupEntry* entries = reinterpret_cast<const SndGroupEntry*>(game::wordAt(sys, 0x2D0));
-        return game::isRam(entries) ? entries : NULL;
+        u32 entriesAddr = game::wordAt(sys, 0x2D0u);
+        return game::isRamSpan(entriesAddr, kMaxSndEntries * sizeof(SndGroupEntry))
+                   ? reinterpret_cast<const SndGroupEntry*>(entriesAddr)
+                   : NULL;
     }
 
     void snap_detail::captureSoundState(Slot& slot)
@@ -117,7 +119,7 @@ namespace savestate {
             {
                 continue;
             }
-            if (!game::isRam(reinterpret_cast<void*>(a.arcAddr)))
+            if (!game::isRamWord(reinterpret_cast<void*>(a.arcAddr), 0x20u))
             {
                 continue;
             }

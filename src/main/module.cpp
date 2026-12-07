@@ -230,6 +230,7 @@ namespace main {
         }
         if (game::codeMenuOpen())
         {
+            display::clearPendingPads();
             if (phase == iface::kPadsSystem && lab::menuOpen())
             {
                 lab::closeMenu();

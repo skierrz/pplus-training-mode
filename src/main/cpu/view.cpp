@@ -741,18 +741,19 @@ namespace cpu {
         // / BaseItem vtables keep StageObject::processAnim at +0x10.
         const soModuleEnumeration* modulesOf(const void* stageObject)
         {
-            if (!game::isRam(stageObject))
+            if (!game::isRamWord(stageObject, kAccesser))
             {
                 return NULL;
             }
             const void* vt = reinterpret_cast<const void*>(game::wordAt(stageObject, kStageObjVptr));
-            if (!game::isRam(vt) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
+            if (!game::isRamWord(vt, kSlotProcessAnim) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
             {
                 return NULL;
             }
             const soModuleAccesser* accesser =
                 reinterpret_cast<const soModuleAccesser*>(game::wordAt(stageObject, kAccesser));
-            if (!game::isRam(accesser) || !game::isRam(accesser->m_enumerationStart))
+            if (!game::isRamWord(accesser, sizeof(*accesser) - 4u)
+                || !game::isRamWord(accesser->m_enumerationStart, sizeof(*accesser->m_enumerationStart) - 4u))
             {
                 return NULL;
             }
@@ -1258,7 +1259,7 @@ namespace cpu {
         {
             const void* task = reinterpret_cast<const void*>(
                 game::wordAt(scheduler, kCategoryLists + 4 * gfTask::Category_Weapon));
-            for (int w = 0; w < kMaxWeaponTasks && game::isRam(task); w++)
+            for (int w = 0; w < kMaxWeaponTasks && game::isRamWord(task, kTaskFlags); w++)
             {
                 if ((game::wordAt(task, kTaskFlags) & kTaskAlive) != 0
                     && objectThreatens(modulesOf(task), selfMod, defColl, bubble, true))

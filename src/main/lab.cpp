@@ -1005,6 +1005,7 @@ namespace lab {
                 game::setFrozen(true);
             }
             hideAll(pads);
+            display::clearPendingPads();
             if (confirmed)
             {
                 detail::latchReleaseWaits();
@@ -1015,6 +1016,7 @@ namespace lab {
         }
         if (!net.vsReadOnly && !st.exiting && !st.open && main::extraDrill(phase, pads) != 0u)
         {
+            display::clearPendingPads();
             return;
         }
         if (phase == iface::kPadsSystem)

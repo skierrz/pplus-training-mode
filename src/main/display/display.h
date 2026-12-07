@@ -50,6 +50,9 @@ namespace display {
     // game step has run, unless allowSlowLatch is false because the match is
     // paused, in the Lab Menu, or exiting: display.cpp).
     void systemPads(gfPadStatus* pads, bool allowSlowLatch = true);
+    // Clears any slow-mo sub-frame button latches (called when an external
+    // modal/menu early-returns before systemPads/capturePads).
+    void clearPendingPads();
 
     // Once per game step, before its tasks run (staling, speed, camera).
     void step(const game::MatchState& m, bool menuOpen);
