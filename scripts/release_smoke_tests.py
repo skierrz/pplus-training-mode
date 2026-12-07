@@ -155,7 +155,9 @@ def cmd_test_release_smoke(rest):
     ap.add_argument("--restore", default="", help="REL to re-install in the sandbox after finishing")
     ap.add_argument("--keep-installed", action="store_true", help="do not restore --restore REL afterward")
     ap.add_argument("--strict-mmu", action="store_true",
-                    help="run under Cached Interpreter with MMU=True, Fastmem=False, PageTableFastmem=False")
+                    help="run under Cached Interpreter with MMU=True, Fastmem=False, PageTableFastmem=False, AccurateCPUCache=True")
+    ap.add_argument("--strict-wii", action="store_true",
+                    help="run under full real-Wii profile (strict MMU + AccurateCPUCache + synchronous DSP LLE + real disc speed)")
     opts = ap.parse_args(rest)
 
     label = "test-release-smoke"
@@ -177,12 +179,24 @@ def cmd_test_release_smoke(rest):
         step = "cold-boot-and-training"
         # Use 2 pads so the Versus hop at the end can join P1 + P2 cleanly.
         run_args = E.DETERMINISTIC_ARGS + ["-C", "Dolphin.Core.SIDevice1=6"]
-        if opts.strict_mmu:
+        if opts.strict_mmu or opts.strict_wii:
             run_args += [
                 "-C", "Dolphin.Core.CPUCore=5",
                 "-C", "Dolphin.Core.MMU=True",
                 "-C", "Dolphin.Core.Fastmem=False",
                 "-C", "Dolphin.Core.PageTableFastmem=False",
+                "-C", "Dolphin.Core.AccurateCPUCache=True",
+                "-C", "Dolphin.Core.LowDCBZHack=False",
+                "-C", "Dolphin.Core.FPRF=True",
+                "-C", "Dolphin.Core.AccurateNaNs=True",
+                "-C", "Dolphin.Core.RAMOverrideEnable=False",
+            ]
+        if opts.strict_wii:
+            run_args += [
+                "-a", "LLE",
+                "-C", "Dolphin.Core.DSPHLE=False",
+                "-C", "Dolphin.Core.DSPThread=False",
+                "-C", "Dolphin.Core.FastDiscSpeed=False",
             ]
         with E.harness_run(E.headless_backend(), run_args, allow_null=True, css_cache=False) as (_proc, emu):
             log_path = emu.log_path

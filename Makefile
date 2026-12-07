@@ -269,7 +269,8 @@ endif
 
 .PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
         test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra test-stage4c \
-        test-perf test-big-file match-baseline match-compare check-host fuzz-host fuzz-deep fuzz-godmode verify-release
+        test-wii-torture test-perf test-big-file match-baseline match-compare check-host fuzz-host \
+        fuzz-deep fuzz-godmode verify-release
 
 GEN_DIR := build/gen
 GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
@@ -634,6 +635,12 @@ RELEASE_REL ?= build/release/$(TARGET).rel
 RELEASE_SMOKE_ARGS ?=
 test-release-smoke: $(if $(filter $(BUILT_REL),$(REL)),$(BUILT_REL))
 	$(Q)$(EMU) test-release-smoke "$(RELEASE_REL)" --restore "$(REL)" $(RELEASE_SMOKE_ARGS)
+
+# Full 8-scenario real-Wii hardware-accuracy torture gauntlet (MMU + AccurateCPUCache +
+# synchronous DSP LLE + real D3D SyncGPU + multi-slot/Zelda-Sheik + Replay Takeover + Wiimote).
+WII_TORTURE_ARGS ?=
+test-wii-torture: install
+	$(Q)$(EMU) test-wii-strict $(REL) --tier all $(WII_TORTURE_ARGS)
 
 # STAGE4C_ARGS, e.g. STAGE4C_ARGS="--only cancel-sprint flow-course snake-recovery". Needs STAGE4C=1.
 test-stage4c: install

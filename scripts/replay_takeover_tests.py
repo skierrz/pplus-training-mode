@@ -135,10 +135,11 @@ def _capture_both_aspects(emu, out_dir, stem):
     emu.advance(2)
 
 
-def run_ext_bridge(shots_dir=""):
+def run_ext_bridge(shots_dir="", extra_args=None):
     print("=== [ext-bridge] Unified Replay Takeover + TMRB Brawl Online Bridge ===", flush=True)
     backend = "D3D" if shots_dir else E.headless_backend()
-    run_args = E.DETERMINISTIC_ARGS + ["-C", "Dolphin.Core.SIDevice1=6"]
+    run_args = (list(extra_args) if extra_args is not None
+                else (E.DETERMINISTIC_ARGS + ["-C", "Dolphin.Core.SIDevice1=6"]))
     with E.harness_run(backend, run_args, allow_null=not bool(shots_dir), css_cache=False) as (_proc, emu):
         log_path = emu.log_path
         # 1. Discover resident settings block base via a quick Training CSS -> match entry.
