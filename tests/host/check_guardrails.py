@@ -11,6 +11,12 @@
   4. kVsReadOnlyHooks safety: every training-only mutating hook must stay NULL.
   5. Zero STB_WEAK @LOCAL@ header constant/table symbols in built ELFs.
   6. Zero Starlet MEM2 ceiling (0x93800000) regressions in src/.
+  7. Broadway PowerPC ELF hygiene: zero trapping/privileged opcodes (dcbz,
+     lwarx/stwcx., lsw/stsw, sc, rfi, mtmsr, tlbie, eciwx/ecowx, stwux r1,
+     unaligned-8 stwu r1, un-allowlisted raw cache ops), zero .sdata/.sbss,
+     REL relocation type allowlist ({1,4,5,6,10}), and tight .ctors ceilings.
+  8. Wii source hygiene: ICInvalidateRange paired with DCFlushRange, unsigned
+     OSGetTick() wraparound discipline, and GX_TEXMAP0 cache invalidation.
 """
 import ast
 import json
@@ -160,11 +166,11 @@ def check_elf_stacks(errors, build_dir="build", require_elfs=False):
                     max_frame = -imm
         if max_frame > limit:
             errors.append(f"stack-ceiling: {mod} ELF has stack frame {max_frame} B > ceiling {limit} B")
-    if checked > 0 and build_dir == "build":
+    if checked > 0:
         analyzer = os.path.join(ROOT, "scripts", "analyze_ppc_stack.py")
         if os.path.isfile(analyzer):
             res = subprocess.run(
-                [sys.executable, analyzer, "--check", "--json"],
+                [sys.executable, analyzer, "--build-dir", build_dir, "--check", "--json"],
                 cwd=ROOT, capture_output=True, text=True,
             )
             if res.returncode != 0:
@@ -481,6 +487,187 @@ def check_mem2_ceiling_regressions(errors):
                         )
 
 
+def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False):
+    """Scan built stub/main/menu/extra PowerPC ELFs for real-Wii Broadway
+    trapping/privileged opcodes, EABI 8-byte stack alignment violations,
+    un-allowlisted raw cache instructions, non-empty .sdata/.sbss sections,
+    unsupported REL relocation types, and excessive .ctors entries."""
+    specs = (
+        ("stub", f"{build_dir}/stub/TrainingModeStub.elf", 4),
+        ("main", f"{build_dir}/main/TrainingModeMain.elf", 32),
+        ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 20),
+        ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 16),
+    )
+    allowed_relocs = {1, 4, 5, 6, 10}
+    kept_reloc_secs = {".init", ".text", ".ctors", ".dtors", ".rodata", ".data"}
+    forbidden_sdata = {".sdata", ".sdata2", ".sbss", ".sbss2"}
+    checked = 0
+
+    for mod, rel_elf, max_ctors_bytes in specs:
+        path = os.path.join(ROOT, rel_elf)
+        if not os.path.isfile(path):
+            if require_elfs:
+                errors.append(f"ppc-broadway: missing required ELF {rel_elf}")
+            continue
+        checked += 1
+        with open(path, "rb") as f:
+            data = f.read()
+        e_shoff = struct.unpack_from(">I", data, 32)[0]
+        e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(">HHH", data, 46)
+        secs = [struct.unpack_from(">10I", data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+        shstr = data[secs[e_shstrndx][4]:secs[e_shstrndx][4] + secs[e_shstrndx][5]]
+
+        def sec_name(idx):
+            o = secs[idx][0]
+            return shstr[o:shstr.index(b"\x00", o)].decode("ascii", "replace")
+
+        sec_names = [sec_name(i) for i in range(e_shnum)]
+
+        # Build per-section symbol tables to attribute instructions cleanly.
+        syms_by_sec = {}
+        for s in secs:
+            if s[1] != 2:  # SHT_SYMTAB
+                continue
+            strtab = secs[s[6]]
+            st = data[strtab[4]:strtab[4] + strtab[5]]
+            off, sz, entsz = s[4], s[5], s[9]
+            for pos in range(off, off + sz, entsz):
+                nm_i, val, ssz, _info, _oth, shndx = struct.unpack_from(">3I2BH", data, pos)
+                if shndx == 0 or shndx >= e_shnum:
+                    continue
+                nm = st[nm_i:st.index(b"\x00", nm_i)].decode("ascii", "replace")
+                if nm:
+                    syms_by_sec.setdefault(shndx, []).append((val, ssz, nm))
+        for lst in syms_by_sec.values():
+            lst.sort(key=lambda x: x[0])
+
+        def sym_at(shndx, pc):
+            lst = syms_by_sec.get(shndx, ())
+            best = f"offset+0x{pc:x}"
+            for val, ssz, nm in lst:
+                if val <= pc and (ssz == 0 or pc < val + ssz):
+                    best = nm
+                elif val > pc:
+                    break
+            return best
+
+        ctors_bytes = 0
+        for idx, s in enumerate(secs):
+            nm = sec_names[idx]
+            sh_type, sh_off, sh_size, sh_info = s[1], s[4], s[5], s[7]
+            if nm in forbidden_sdata and sh_size > 0:
+                errors.append(f"elf-sdata: {mod} ELF has non-empty {nm} ({sh_size} B); RELs must compile with -sdata 0 -sdata2 0")
+            if nm == ".ctors":
+                ctors_bytes += sh_size
+            if sh_type in (4, 9) and sh_info < e_shnum and sec_names[sh_info] in kept_reloc_secs:
+                step = 12 if sh_type == 4 else 8
+                bad_types = set()
+                for pos in range(sh_off, sh_off + sh_size, step):
+                    rtype = struct.unpack_from(">I", data, pos + 4)[0] & 0xFF
+                    if rtype not in allowed_relocs:
+                        bad_types.add(rtype)
+                if bad_types:
+                    errors.append(
+                        f"elf-reloc: {mod} ELF {nm} -> {sec_names[sh_info]} has unsupported reloc type(s) {sorted(bad_types)}"
+                    )
+            if nm not in (".text", ".init") or sh_size == 0:
+                continue
+            bad_ops = []
+            for pc in range(0, sh_size, 4):
+                w = struct.unpack_from(">I", data, sh_off + pc)[0]
+                op = w >> 26
+                xo = (w >> 1) & 0x3FF
+                reason = None
+                if op == 31 and xo == 1014:
+                    reason = "dcbz"
+                elif op == 4 and xo == 1014:
+                    reason = "dcbz_l"
+                elif op == 31 and xo == 20:
+                    reason = "lwarx"
+                elif op == 31 and xo == 150 and (w & 1) == 1:
+                    reason = "stwcx."
+                elif op == 31 and xo in (533, 597, 661, 725):
+                    reason = f"string-mem(xo={xo})"
+                elif op == 17:
+                    reason = "sc"
+                elif w == 0x4C000064:
+                    reason = "rfi"
+                elif op == 31 and xo == 146:
+                    reason = "mtmsr"
+                elif op == 31 and xo == 306:
+                    reason = "tlbie"
+                elif op == 31 and xo in (310, 438):
+                    reason = f"external-ctrl(xo={xo})"
+                elif op == 31 and xo == 183 and (((w >> 16) & 31) == 1 or ((w >> 21) & 31) == 1):
+                    reason = "stwux r1"
+                elif (w & 0xFFFF0000) == 0x94210000:
+                    imm = struct.unpack(">h", struct.pack(">H", w & 0xFFFF))[0]
+                    if imm < 0 and ((-imm) & 7) != 0:
+                        reason = f"unaligned-8 stwu r1,{imm}(r1)"
+                elif op == 31 and xo in (54, 86, 982):
+                    who = sym_at(idx, pc)
+                    if not (xo == 54 and "storeCacheRangeNoSync" in who):
+                        op_lbl = {54: "dcbst", 86: "dcbf", 982: "icbi"}[xo]
+                        reason = f"raw {op_lbl}"
+                if reason is not None:
+                    bad_ops.append(f"{reason} @ {sym_at(idx, pc)}+0x{pc:x} (0x{w:08x})")
+                    if len(bad_ops) >= 5:
+                        break
+            if bad_ops:
+                errors.append(f"ppc-broadway: {mod} ELF {nm} forbidden PPC opcode(s): {', '.join(bad_ops)}")
+        if ctors_bytes > max_ctors_bytes:
+            errors.append(f"elf-ctors: {mod} ELF .ctors is {ctors_bytes} B > ceiling {max_ctors_bytes} B")
+    return checked
+
+
+def check_wii_source_hygiene(errors):
+    """Static source-level Wii hardware guardrails:
+      - ICInvalidateRange must be preceded by DCFlushRange (or storeCacheRangeNoSync)
+        in the same function so Broadway's split L1 D-cache/I-cache never fetches stale instructions.
+      - OSGetTick() must never be stored in signed int/s32 or compared directly with < / >
+        without wrap-safe unsigned subtraction.
+      - GXLoadTexObj(..., GX_TEXMAP0) must update/invalidate kCharWriterTexCache nearby.
+    """
+    src_root = os.path.join(ROOT, "src")
+    re_ic = re.compile(r"\bICInvalidateRange\s*\(")
+    re_dc = re.compile(r"\b(?:DCFlushRange|storeCacheRangeNoSync)\s*\(")
+    re_tick_signed = re.compile(r"\b(?:int|s32|long)\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*OSGetTick\s*\(")
+    re_tick_cmp_rhs = re.compile(r"\bOSGetTick\s*\(\s*\)\s*(?:<=|>=|<|>)\s*(?!0[uUlL]*\b)")
+    re_tick_cmp_lhs = re.compile(r"(?:<=|>=|<|>)\s*OSGetTick\s*\(\s*\)")
+    re_tex0 = re.compile(r"\bGXLoadTexObj\s*\([^;]*\bGX_TEXMAP0\b")
+
+    for dirpath, _, filenames in os.walk(src_root):
+        for fn in sorted(filenames):
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT).replace("\\", "/")
+            with open(full, encoding="utf-8", errors="ignore") as f:
+                lines = [line.split("//", 1)[0] for line in f]
+            for i, code in enumerate(lines):
+                lineno = i + 1
+                if re_ic.search(code):
+                    window = "\n".join(lines[max(0, i - 16):i + 1])
+                    if not re_dc.search(window):
+                        errors.append(
+                            f"wii-source: {rel}:{lineno} calls ICInvalidateRange without a preceding DCFlushRange"
+                        )
+                if re_tick_signed.search(code):
+                    errors.append(
+                        f"wii-source: {rel}:{lineno} stores OSGetTick() in a signed type (use u32 for 70.7s wraparound)"
+                    )
+                if re_tick_cmp_rhs.search(code) or re_tick_cmp_lhs.search(code):
+                    errors.append(
+                        f"wii-source: {rel}:{lineno} compares OSGetTick() directly instead of unsigned (now - start)"
+                    )
+                if re_tex0.search(code):
+                    window = "\n".join(lines[max(0, i - 10):min(len(lines), i + 11)])
+                    if "kCharWriterTexCache" not in window:
+                        errors.append(
+                            f"wii-source: {rel}:{lineno} calls GXLoadTexObj(..., GX_TEXMAP0) without invalidating kCharWriterTexCache"
+                        )
+
+
 GUARDRAIL_HINTS = {
     "abi-sync": "Update matching offsets/counts in scripts/storage_tests.py, scripts/test_common.py, or scripts/record_tests.py to match C++ headers.",
     "stack-ceiling": "Move large locals off the stack or mark cold helpers #pragma dont_inline on (see scripts/analyze_ppc_stack.py).",
@@ -492,6 +679,11 @@ GUARDRAIL_HINTS = {
     "weak-local": "Mark header helper functions `static inline` or hoist static/float constants inside member functions to namespace-scope `static const`.",
     "mem2-ceiling": "Broadway MEM2 ends at 0x93600000 (0x93600000..0x93FFFFFF is Starlet IOP); use game::isRam / game::isRamSpan.",
     "pplus-addrs": "Reference the existing canonical constant in src/shared/pplus_addrs.h instead of duplicating raw RAM hex literals.",
+    "ppc-broadway": "Avoid trapping/privileged Broadway opcodes, dynamic stack allocs, unaligned-8 stack frames, and unbarriered raw cache instructions.",
+    "elf-sdata": "Keep -sdata 0 -sdata2 0 on all REL compilation units so relocatable modules never reference DOL SDA anchors.",
+    "elf-reloc": "Use only standard PPC REL relocation types {1, 4, 5, 6, 10} supported by elf2rel and OSLinkFixed.",
+    "elf-ctors": "Avoid non-trivial global C++ constructors in REL modules; initialize lazily inside attach().",
+    "wii-source": "Pair ICInvalidateRange with DCFlushRange, use unsigned (u32)(now - start) for OSGetTick(), and invalidate kCharWriterTexCache after GX_TEXMAP0 loads.",
 }
 
 
@@ -595,6 +787,8 @@ def main():
     check_vs_readonly_hooks(errors)
     check_elf_weak_locals(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_mem2_ceiling_regressions(errors)
+    broadway_elfs = check_ppc_broadway_elf_hygiene(errors, build_dir=build_dir, require_elfs=require_elfs)
+    check_wii_source_hygiene(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)
     if report_addrs:
         print(f"guardrails: INFO: {raw_addrs} raw RAM literal(s) outside pplus_addrs.h ({dup_addrs} duplicate canonical)")
@@ -608,9 +802,9 @@ def main():
                 print(f"  hint ({cat}): {GUARDRAIL_HINTS[cat]}")
         return 1
     print(
-        f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, pragmas balanced, "
-        f"0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, MEM2 ceiling ok, "
-        f"0 raw / 0 dup pplus_addrs)"
+        f"guardrails: PASS (ABI sync ok, {elfs} ELF(s) <= stack ceiling, {broadway_elfs} Broadway PPC ELF(s) clean, "
+        f"pragmas balanced, 0 ext REL24, fighter parity ok, VS hooks read-only, 0 weak-locals, "
+        f"MEM2 ceiling ok, Wii source hygiene ok, 0 raw / 0 dup pplus_addrs)"
     )
     return 0
 
