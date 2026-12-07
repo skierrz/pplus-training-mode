@@ -483,6 +483,10 @@ namespace extra {
     u8 gradeGrabThrowDi(float kbVx, float kbVy, float stickX, float stickY, float hmnX, float cpuX,
                         float stageCenterX, float hmnPct, u8 goal)
     {
+        if (!math::isFinitef(kbVx) || !math::isFinitef(kbVy) || !math::isFinitef(stickX) || !math::isFinitef(stickY))
+        {
+            return kGrabDiNone;
+        }
         float len = scenarioSdiDist(kbVx, kbVy);
         if (len < 0.05f) return kGrabDiNone;
         float ux = kbVx / len;
@@ -1002,8 +1006,8 @@ namespace extra {
     static unsigned sdiDistTenths(const ScenarioState& st)
     {
         float dist = scenarioSdiDist(st.sdiDispX, st.sdiDispY);
-        float clamped = dist > 99.9f ? 99.9f : dist;
-        return static_cast<unsigned>(clamped * 10.0f + 0.5f);
+        float clamped = math::clampf(dist, 0.0f, 99.9f);
+        return static_cast<unsigned>(math::clampFloatToS32(clamped * 10.0f + 0.5f, 0, 999));
     }
 #pragma dont_inline reset
 
@@ -1111,7 +1115,7 @@ namespace extra {
             if (st.slidePunishFrames > 0u) fmtRow1(out.rows[1], 11, 55, kScenarioPlateGold, st.slidePunishFrames);
             else if (st.hasPlatform)
             {
-                int ed = static_cast<int>(st.slideEdgeDist + 0.5f);
+                int ed = math::clampFloatToS32(st.slideEdgeDist + 0.5f, 0, 999);
                 fmtRow2(out.rows[1], 12, 56, kScenarioPlateWhite, static_cast<unsigned>(ed < 1 ? 9 : ed),
                         st.resolvedPlatformSlot + 1u);
             }

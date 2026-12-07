@@ -200,6 +200,10 @@ namespace extra {
         {
             return 0u;
         }
+        if (damage >= 600)
+        {
+            return 255u;
+        }
         s32 eff = (2 * (damage * 100 + 445)) / 447 + 1;
         return eff > 255 ? static_cast<u8>(255u) : static_cast<u8>(eff);
     }
@@ -449,7 +453,8 @@ namespace extra {
                 {
                     if (((st.hitboxActiveMask >> i) & 1u) != 0u && p.hitboxes[i].id == id)
                     {
-                        s32 nextRaw = (ty == 0x01u) ? val : (static_cast<s32>(st.hitboxRawDmg[i]) + val);
+                        s32 delta = math::clampi(val, -32768, 32767);
+                        s32 nextRaw = (ty == 0x01u) ? delta : (static_cast<s32>(st.hitboxRawDmg[i]) + delta);
                         st.hitboxRawDmg[i] = moveClampS16(nextRaw);
                         p.hitboxes[i].damage = moveApplyDamageMul(nextRaw, st.powerMulFixed);
                     }
@@ -661,7 +666,7 @@ namespace extra {
         {
             animLength = kMoveMaxFrames;
         }
-        s32 rate = initialRateFixed > 0 ? initialRateFixed : kMoveScalarScale;
+        s32 rate = initialRateFixed > 0 ? math::clampi(initialRateFixed, 1, 1200000) : kMoveScalarScale;
         const s32 endTarget = static_cast<s32>(animLength) * kMoveScalarScale;
         if (scriptAddr == 0u)
         {

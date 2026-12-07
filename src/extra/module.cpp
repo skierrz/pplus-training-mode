@@ -536,6 +536,18 @@ namespace extra {
         return 0u;
     }
 
+    // Read-only VS / passive Replay Watch backend hook: ONLY exposes replay
+    // lifecycle queries (ops 6..12) and rejects all training-only damage,
+    // controller suppression, script claim, and TMS SD streaming ops.
+    static u32 onVsReadOnlyBackendHook(u32 op, u32 arg, const void* ptr)
+    {
+        if (op >= 6u && op <= 12u)
+        {
+            return onBackendHook(op, arg, ptr);
+        }
+        return 0u;
+    }
+
     static void onPerCharBestsOp(u32 op, u32 arg)
     {
         drills::Session* sess = drills::sessionIn(main::services().settings());
@@ -616,7 +628,7 @@ namespace extra {
         NULL,              NULL,               ui::drawDebugOverlay,
         record::hudDraw,   NULL,               NULL,
         NULL,              NULL,               NULL,
-        NULL,              onBackendHook,      game::replayStepPads,
+        NULL,              onVsReadOnlyBackendHook, game::replayStepPads,
         NULL,              NULL,               NULL,               NULL,
         NULL,              NULL,               NULL,               record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
@@ -675,18 +687,29 @@ namespace extra {
         record::slotDropFront, onMenuDraw,     NULL
     };
 
-    static void demoteReplayTakeover()
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void detachReplaySubsystems()
     {
-        if (!s_replayPromoted)
-        {
-            return;
-        }
         storage::recordingDetach();
         record::liteStartState().clear();
         game::overlaysDetach();
         adaptiveCpuDetach();
         reversalSlotsReset();
         pplusRecoveryDetach();
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    static void demoteReplayTakeover()
+    {
+        if (!s_replayPromoted)
+        {
+            return;
+        }
+        detachReplaySubsystems();
         s_replayPromoted = false;
         main::setExtraHooks(&kVsReadOnlyHooks);
         TM_LOG("extra: replay takeover demoted to passive watch\n");
@@ -707,6 +730,10 @@ namespace extra {
             {
                 s_replayPromoted = true;
                 TM_LOG("extra: replay takeover promoted\n");
+            }
+            else
+            {
+                detachReplaySubsystems();
             }
         }
         else if (!want && s_replayPromoted)

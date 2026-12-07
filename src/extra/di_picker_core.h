@@ -5,9 +5,8 @@
 #include "main/game/match.h"
 #include "main/settings.h"
 #include "shared/game/status_ids.h"
-#ifdef __MWERKS__
 #include "shared/game/stick.h"
-#endif
+#include "shared/math_util.h"
 
 // Pure DI guide vector solvers, quantization helpers, and physics-window
 // guide lifetime logic. Header-only and free of double-quoted string literals
@@ -22,75 +21,68 @@ namespace extra {
 
     inline float diPickerSqrt(float v)
     {
-#ifdef __MWERKS__
         return game::stickRoot(v);
-#else
-        if (v <= 0.0f)
-        {
-            return 0.0f;
-        }
-        float x = v > 1.0f ? v : 1.0f;
-        for (int i = 0; i < 5; i++)
-        {
-            x = 0.5f * (x + v / x);
-        }
-        return x;
-#endif
     }
 
+    inline void diClampRadius(float& x, float& y, float radius)
+    {
+        game::clampVec2(x, y, radius);
+    }
+
+    inline void diNormalizeUnit(float& x, float& y)
+    {
+        game::clampVec2(x, y, 1.0f);
+    }
+
+    // Max Survival DI: exact perpendicular turning the launch upward and inward.
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    inline void diNormalizeUnit(float& x, float& y)
-    {
-        float sq = x * x + y * y;
-        if (sq > 1.0f)
-        {
-            float inv = 1.0f / diPickerSqrt(sq);
-            x *= inv;
-            y *= inv;
-        }
-    }
-#ifdef __MWERKS__
-#pragma dont_inline reset
-#endif
-
-    // Max Survival DI: exact perpendicular turning the launch upward and inward.
-    static inline DiVectorResult resolveSurvivalDi(float kx, float ky, float posX, float stageCenterX, float facing)
+    inline DiVectorResult resolveSurvivalDi(float kx, float ky, float posX, float stageCenterX, float facing)
     {
         static const float kDiag = 0.70710678f;
+        float nx = 0.0f;
+        float ny = 0.0f;
+        float len = game::unitVec2(kx, ky, nx, ny);
+        if (len == 0.0f)
+        {
+            kx = 0.0f;
+            ky = 0.0f;
+        }
         float away = (kx > 0.01f) ? 1.0f : (kx < -0.01f) ? -1.0f
-                   : (posX != stageCenterX) ? (posX > stageCenterX ? 1.0f : -1.0f)
-                   : (facing >= 0.0f ? 1.0f : -1.0f);
+                   : (math::isFinitef(posX) && math::isFinitef(stageCenterX) && posX != stageCenterX)
+                         ? (posX > stageCenterX ? 1.0f : -1.0f)
+                         : (facing < 0.0f ? -1.0f : 1.0f);
         DiVectorResult r = {0.0f, 0.0f, true};
-        float len = diPickerSqrt(kx * kx + ky * ky);
-        if (len < 0.0001f)
+        if (len >= 0.0f && len < 0.0001f)
         {
             r.dx = -away * kDiag;
             r.dy = kDiag;
         }
         else if (kx > 0.001f)
         {
-            r.dx = -ky / len;
-            r.dy = kx / len;
+            r.dx = -ny;
+            r.dy = nx;
         }
         else if (kx < -0.001f)
         {
-            r.dx = ky / len;
-            r.dy = -kx / len;
+            r.dx = ny;
+            r.dy = -nx;
         }
         else
         {
             r.dx = -away;
             r.dy = 0.0f;
         }
-        diNormalizeUnit(r.dx, r.dy);
         return r;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Max Combo DI: exact opposite perpendicular to Survival DI (turns launch
     // downward and outward).
-    static inline DiVectorResult resolveMaxComboDi(float kx, float ky, float posX, float stageCenterX, float facing)
+    inline DiVectorResult resolveMaxComboDi(float kx, float ky, float posX, float stageCenterX, float facing)
     {
         DiVectorResult surv = resolveSurvivalDi(kx, ky, posX, stageCenterX, facing);
         DiVectorResult r;
@@ -123,10 +115,12 @@ namespace extra {
 
     inline s16 diQuantizeCoord(float v)
     {
+        if (!(v == v))
+        {
+            return 0;
+        }
         float s = v * static_cast<float>(kDiGuideQuantScale);
-        if (s > 32760.0f) return 32760;
-        if (s < -32760.0f) return -32760;
-        return static_cast<s16>(s >= 0.0f ? (s + 0.5f) : (s - 0.5f));
+        return static_cast<s16>(math::clampFloatToS32(s >= 0.0f ? (s + 0.5f) : (s - 0.5f), -32760, 32760));
     }
 
     inline float diDequantizeCoord(s16 q)

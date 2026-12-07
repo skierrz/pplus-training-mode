@@ -82,10 +82,10 @@ namespace extra {
             }
             const u8* mngr = *reinterpret_cast<const u8* const*>(kIfMngrAddr);
             const u8* brres = NULL;
-            if (game::isRam(mngr))
+            if (game::isRamWord(mngr, kIfMngrBrresOff))
             {
                 const u8* candidate = reinterpret_cast<const u8*>(game::wordAt(mngr, kIfMngrBrresOff));
-                if (game::isRam(candidate) && game::wordAt(candidate, 0) == kBrresMagic)
+                if (game::isRamWord(candidate, 0x08) && game::wordAt(candidate, 0) == kBrresMagic)
                 {
                     brres = candidate;
                 }
@@ -101,7 +101,8 @@ namespace extra {
                 return;
             }
             u32 fileSize = math::be32(brres + 0x08);
-            if (fileSize < 0x30u || fileSize > kBrresMaxFileSize || !game::isRam(brres + fileSize - 1))
+            if (fileSize < 0x30u || fileSize > kBrresMaxFileSize
+                || !game::isRamSpan(reinterpret_cast<u32>(brres), fileSize))
             {
                 return;
             }
@@ -138,17 +139,18 @@ namespace extra {
                 return false;
             }
             const u8* req = *reinterpret_cast<const u8* const*>(handleAddr);
-            if (!game::isRam(req))
+            if (!game::isRamWord(req, kFileReqSizeOff) || !game::isRamWord(req, kFileReqBufOff))
             {
                 return false;
             }
             u32 sizeBytes = game::wordAt(req, kFileReqSizeOff);
             const u8* brres = reinterpret_cast<const u8*>(game::wordAt(req, kFileReqBufOff));
-            if (!game::isRam(brres) || sizeBytes < 0x30u || sizeBytes > kBrresMaxFileSize)
+            if (sizeBytes < 0x30u || sizeBytes > kBrresMaxFileSize || !game::isRamWord(brres, 0)
+                || !game::isRamSpan(reinterpret_cast<u32>(brres), sizeBytes))
             {
                 return false;
             }
-            if (!game::isRam(brres + sizeBytes - 1) || game::wordAt(brres, 0) != kBrresMagic)
+            if (game::wordAt(brres, 0) != kBrresMagic)
             {
                 return false;
             }
@@ -197,18 +199,24 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        void setupTexturedQuadGx()
+        bool setupTexturedQuadGx()
         {
+            gfCameraManager* camMgr = gfCameraManager::getManager();
+            if (!game::isRam(camMgr))
+            {
+                return false;
+            }
             gfDrawSetVtxPosColorTexPrimEnvironment();
             GXSetCullMode(GX_CULL_NONE);
             GXLoadPosMtxImm(
-                *reinterpret_cast<const Mtx*>(&gfCameraManager::getManager()->m_cameras[k2dCameraIndex]),
+                *reinterpret_cast<const Mtx*>(&camMgr->m_cameras[k2dCameraIndex]),
                 GX_PNMTX0);
             GXSetZMode(FALSE, GX_ALWAYS, FALSE);
             GXSetZCompLoc(FALSE);
             GXSetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_ALWAYS, 0);
             GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
             GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+            return true;
         }
 
         void drawBoundCiQuad(const CiAsset& asset, GXTexFilter filter, float x, float y, float w, float h, u32 rgba,
@@ -292,7 +300,10 @@ namespace extra {
         {
             return false;
         }
-        setupTexturedQuadGx();
+        if (!setupTexturedQuadGx())
+        {
+            return false;
+        }
         drawBoundCiQuad(sheet, GX_LINEAR, x, y, w, h, rgba, uv);
         gfx::forgetState();
         return true;
@@ -374,7 +385,10 @@ namespace extra {
         float iconW = ui::style::w(32.0f);
         float iconH = 32.0f;
         float iconY = topY + (tileH - iconH) * 0.5f;
-        setupTexturedQuadGx();
+        if (!setupTexturedQuadGx())
+        {
+            return;
+        }
         for (int s = 0; s < sides; s++)
         {
             if (assets[s] != NULL)

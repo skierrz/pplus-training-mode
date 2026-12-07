@@ -410,6 +410,8 @@ namespace cpu {
         resetActionState(state, shieldKind, powershield, playSlot, nextState);
         script = NULL;
         pending = NULL;
+        revPicked = false;
+        actionable = 0;
     }
 
     bool Brain::pickMultiRev(int trigger, int entryId)
@@ -1721,8 +1723,9 @@ namespace cpu {
 
     void optionsClaim(const Owner& who)
     {
-        bool replayLab = game::replayIsLabCpu(who.playerNo);
-        if (who.slot < 0 || who.slot >= kMaxSlots || (!replayLab && opts().control != kControlLab))
+        bool inReplay = game::replaySession();
+        bool replayLab = inReplay && game::replayIsLabCpu(who.playerNo);
+        if (who.slot < 0 || who.slot >= kMaxSlots || (inReplay ? !replayLab : opts().control != kControlLab))
         {
             return;
         }

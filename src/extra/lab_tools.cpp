@@ -10,6 +10,7 @@
 #include "main/settings.h"
 #include "main/ui/pages/alter_inputs.h"
 #include "shared/log.h"
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
@@ -46,7 +47,11 @@ namespace extra {
     static int shown(const float* axes, int k)
     {
         float v = axes[k] * kScale[k];
-        return static_cast<int>(v < 0.0f ? v - 0.5f : v + 0.5f);
+        if (!math::isFinitef(v))
+        {
+            return 0;
+        }
+        return math::clampFloatToS32(v < 0.0f ? v - 0.5f : v + 0.5f, -1000, 1000);
     }
 
     // A frame as playback gives it: the stored one, or no input before the

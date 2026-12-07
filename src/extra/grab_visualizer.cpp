@@ -156,7 +156,8 @@ namespace extra {
             }
             const void* areaMod = m->m_areaModule;
             const void* vt = reinterpret_cast<const void*>(game::wordAt(areaMod, 0));
-            if (!game::isRamWord(vt, kAreaSlotSetup) || game::wordAt(vt, kAreaSlotSetup) != kAreaSetup)
+            if (!game::isRamWord(vt, kAreaSlotSetup)
+                || game::wordAt(vt, kAreaSlotSetup) != kAreaSetup + collMeleeDelta())
             {
                 return;
             }

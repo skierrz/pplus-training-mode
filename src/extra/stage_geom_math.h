@@ -277,12 +277,35 @@ namespace extra {
         return true;
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool geomStageOk(const StageGeometry& g, bool needLedges)
+    {
+        if (!g.floor.valid || !g.blast.valid
+            || !math::inCoordRange(g.blast.left) || !math::inCoordRange(g.blast.right) || !(g.blast.right > g.blast.left)
+            || !math::inCoordRange(g.blast.bottom) || !math::inCoordRange(g.blast.top) || !(g.blast.top > g.blast.bottom))
+        {
+            return false;
+        }
+        if (!needLedges)
+        {
+            return math::inCoordRange(g.floor.leftX) && math::inCoordRange(g.floor.rightX)
+                   && g.floor.rightX > g.floor.leftX && math::inCoordRange(g.floor.centerY);
+        }
+        return g.hasLedges && math::inCoordRange(g.leftLedge.x) && math::inCoordRange(g.leftLedge.y)
+               && math::inCoordRange(g.rightLedge.x) && math::inCoordRange(g.rightLedge.y);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     // Generates one candidate point inside the live stage's floor and blast
     // zones (never hardcoded to any single stage). Callers on the console
     // verify the point with downward and upward stRayCheck calls.
     TM_GEOM_FN bool sampleSafeCandidate(const StageGeometry& g, u32& rng, bool onGround, float& outX, float& outY)
     {
-        if (!g.floor.valid || !g.blast.valid)
+        if (!geomStageOk(g, false))
         {
             return false;
         }
@@ -296,16 +319,17 @@ namespace extra {
         outX = geomRandRange(rng, loX, hiX);
         if (onGround)
         {
-            outY = g.floor.centerY + 45.0f;
+            outY = minf(g.floor.centerY + 45.0f, g.blast.top - 4.0f);
             return true;
         }
         float loY = maxf(g.blast.bottom + 35.0f, g.floor.centerY + 8.0f);
         float hiY = minf(g.blast.top - 30.0f, g.floor.centerY + 75.0f);
         if (hiY <= loY)
         {
-            hiY = loY + 10.0f;
+            loY = g.blast.bottom + (g.blast.top - g.blast.bottom) * 0.25f;
+            hiY = g.blast.bottom + (g.blast.top - g.blast.bottom) * 0.75f;
         }
-        outY = geomRandRange(rng, loY, hiY);
+        outY = clampf(geomRandRange(rng, loY, hiY), g.blast.bottom, g.blast.top);
         return true;
     }
 
@@ -314,7 +338,7 @@ namespace extra {
     TM_GEOM_FN bool sampleOffstageMode(const StageGeometry& g, int sideChoice, u8 mode, u32& rng, float& outX,
                                        float& outY)
     {
-        if (!g.floor.valid || !g.blast.valid || !g.hasLedges)
+        if (!geomStageOk(g, true))
         {
             return false;
         }
@@ -346,8 +370,12 @@ namespace extra {
 
         float loY = maxf(g.blast.bottom + 38.0f, ledge.y + b[2]);
         float hiY = minf(g.blast.top - 32.0f, ledge.y + b[3]);
-        if (hiY <= loY) hiY = loY + 4.0f;
-        outY = geomRandRange(rng, loY, hiY);
+        if (hiY <= loY)
+        {
+            loY = g.blast.bottom + (g.blast.top - g.blast.bottom) * 0.25f;
+            hiY = g.blast.bottom + (g.blast.top - g.blast.bottom) * 0.75f;
+        }
+        outY = clampf(geomRandRange(rng, loY, hiY), g.blast.bottom, g.blast.top);
         return true;
     }
 

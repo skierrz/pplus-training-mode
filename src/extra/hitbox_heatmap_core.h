@@ -167,7 +167,9 @@ namespace extra {
     inline bool boundsAccumulateCapsule(HitboxBounds& b, float originX, float originY, const float pos1[3],
                                         const float pos2[3], float radius)
     {
-        if (!(radius > 0.0f))
+        if (!(radius > 0.0f && radius < 10000.0f)
+            || !math::inCoordRange(originX) || !math::inCoordRange(originY)
+            || !math::vec3InCoordRange(pos1) || !math::vec3InCoordRange(pos2))
         {
             return false;
         }
@@ -185,11 +187,17 @@ namespace extra {
         if (!hit && ((pos1[2] < 0.0f && pos2[2] > 0.0f) || (pos1[2] > 0.0f && pos2[2] < 0.0f)))
         {
             float dz = pos2[2] - pos1[2];
-            float t = -pos1[2] / dz;
-            float ix = pos1[0] + t * (pos2[0] - pos1[0]);
-            float iy = pos1[1] + t * (pos2[1] - pos1[1]);
-            boundsExpandPoint(b, originX, originY, ix, iy, radius);
-            hit = true;
+            if (math::absf(dz) > 1.0e-9f)
+            {
+                float t = -pos1[2] / dz;
+                float ix = pos1[0] + t * (pos2[0] - pos1[0]);
+                float iy = pos1[1] + t * (pos2[1] - pos1[1]);
+                if (math::inCoordRange(ix) && math::inCoordRange(iy))
+                {
+                    boundsExpandPoint(b, originX, originY, ix, iy, radius);
+                    hit = true;
+                }
+            }
         }
         return hit;
     }

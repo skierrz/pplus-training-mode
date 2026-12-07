@@ -162,6 +162,10 @@ namespace extra {
 
     static inline void drillHudFormatHighlight(const DrillHudState& st, char* out, int outSize)
     {
+        if (out == NULL || outSize <= 0)
+        {
+            return;
+        }
         size_t sz = static_cast<size_t>(outSize);
         u8 d = st.activeDrill;
         u8 target = drillModeTargetReps(st.mode);
@@ -720,7 +724,8 @@ namespace extra {
 
         if (useWdAngle)
         {
-            float ang = static_cast<int>(wdAngle * 10.0f) / 10.0f;
+            float clampedAng = math::clampf(wdAngle, 0.0f, 360.0f);
+            float ang = static_cast<int>(clampedAng * 10.0f) / 10.0f;
             if (wdPerfect)
             {
                 snprintf(st.lastFeedback, sizeof(st.lastFeedback), "PERFECT f1 %.1f", ang);

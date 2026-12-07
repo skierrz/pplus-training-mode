@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string.h>
 #include <types.h>
 
 #include "shared/math_util.h"
@@ -24,14 +25,93 @@ namespace game {
         return math::clampf(v, -1.0f, 1.0f);
     }
 
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)
+    float stickRoot(float v);
+    float unitVec2(float x, float y, float& nx, float& ny);
+    void clampVec2(float& x, float& y, float radius);
+#else
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    float stickRoot(float v)
+#else
     inline float stickRoot(float v)
+#endif
     {
-        float r = v > 1.0f ? v * 0.5f : 1.0f;
-        for (int i = 0; i < 24; i++)
+        if (!(v > 0.0f) || ((v - v) != 0.0f))
+        {
+            return 0.0f;
+        }
+        union {
+            float f;
+            u32 u;
+        } conv;
+        conv.f = v;
+        conv.u = (conv.u + 0x3F800000u) >> 1;
+        float r = conv.f;
+        for (int i = 0; i < 4; i++)
         {
             r = 0.5f * (r + v / r);
         }
         return r;
+    }
+
+    // Overflow-safe, NaN/Inf-safe 2D unit direction + length helper.
+    // Returns > 0 (finite length) when finite non-zero, -1.0f when unit vector
+    // is valid but length overflows float, or 0.0f on zero/NaN/Inf input.
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    float unitVec2(float x, float y, float& nx, float& ny)
+#else
+    inline float unitVec2(float x, float y, float& nx, float& ny)
+#endif
+    {
+        nx = 0.0f;
+        ny = 0.0f;
+        if (((x - x) != 0.0f) || ((y - y) != 0.0f))
+        {
+            return 0.0f;
+        }
+        float m = math::maxf(math::absf(x), math::absf(y));
+        if (!(m > 0.0f))
+        {
+            return 0.0f;
+        }
+        float sx = x / m;
+        float sy = y / m;
+        float sLen = stickRoot(sx * sx + sy * sy);
+        nx = sx / sLen;
+        ny = sy / sLen;
+        float res = m * sLen;
+        return ((res - res) == 0.0f) ? res : -1.0f;
+    }
+
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    void clampVec2(float& x, float& y, float radius)
+#else
+    inline void clampVec2(float& x, float& y, float radius)
+#endif
+    {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        float len = (radius >= 0.0f && ((radius - radius) == 0.0f)) ? unitVec2(x, y, nx, ny) : 0.0f;
+        if (len == 0.0f)
+        {
+            x = 0.0f;
+            y = 0.0f;
+        }
+        else if (len < 0.0f || len > radius)
+        {
+            x = nx * radius;
+            y = ny * radius;
+        }
+    }
+#endif
+
+    // Overflow-safe, NaN/Inf-safe 2D Euclidean length (returns 0 on non-finite or overflow).
+    inline float vec2Len(float x, float y)
+    {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        float len = unitVec2(x, y, nx, ny);
+        return len > 0.0f ? len : 0.0f;
     }
 
     inline void mainStick(s8 px, s8 py, float* x, float* y)

@@ -249,7 +249,7 @@ namespace extra {
         const bool inHitlag = in.prevHitlag > 0 && in.curHitlag > 0;
 
         // P+ RSBE01.TXT:793-796: PS counter does not decrement in hitlag.
-        if (st.guardArmed && !inHitlag)
+        if (st.guardArmed && !inHitlag && st.guardFrames < 0xFFFFu)
         {
             st.guardFrames++;
         }

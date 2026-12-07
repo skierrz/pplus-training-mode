@@ -77,6 +77,7 @@ namespace extra {
 
     const void* collShapeOf(const void* coll, int gCount, int id, u32 group);
     bool collShapeIsCapsule(const void* shape);
+    u32 collMeleeDelta();
 
     void collIdentityMatrix34(float m[3][4]);
 

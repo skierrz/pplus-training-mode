@@ -7,6 +7,7 @@
 
 #include "main/game/status_ids.h"
 #include "main/ui/state_colors.h"
+#include "shared/math_util.h"
 #include "shared/version.h"
 
 // Pure host-testable Live State Strip (Action Log) ring buffer, state-class
@@ -654,8 +655,8 @@ namespace extra {
                                    const u8* hitKind, int bodyCount, const float* bodyOn, const float* bodyOff,
                                    float openTime)
     {
-        bool hasHit = hitCount > 0;
-        bool hasBody = bodyCount > 0;
+        bool hasHit = hitCount > 0 && hitOn != NULL && hitOff != NULL;
+        bool hasBody = bodyCount > 0 && bodyOn != NULL && bodyOff != NULL;
         if (!moveCardInterestingStatus(status) && !hasHit && !hasBody)
         {
             return false;
@@ -669,10 +670,11 @@ namespace extra {
         u8 startup = 0u;
         u8 activeEnd = 0u;
         u8 isGrab = 0u;
-        for (int i = 0; i < hitCount; i++)
+        for (int i = 0; hasHit && i < hitCount; i++)
         {
-            int s = static_cast<int>(hitOn[i] + 0.5f) + 1;
-            int e = hitOff[i] >= 0.0f ? static_cast<int>(hitOff[i] + 0.5f) : (animLength > 0 ? animLength : s);
+            int s = math::clampFloatToS32(hitOn[i] + 0.5f, 0, 254) + 1;
+            int e = hitOff[i] >= 0.0f ? math::clampFloatToS32(hitOff[i] + 0.5f, 0, 255)
+                                      : (animLength > 0 ? animLength : s);
             if (e < s) e = s;
             u8 su = moveCardClampU8(s);
             u8 eu = moveCardClampU8(e);
@@ -689,10 +691,11 @@ namespace extra {
 
         u8 xluStart = 0u;
         u8 xluEnd = 0u;
-        for (int i = 0; i < bodyCount; i++)
+        for (int i = 0; hasBody && i < bodyCount; i++)
         {
-            int s = static_cast<int>(bodyOn[i] + 0.5f) + 1;
-            int e = bodyOff[i] >= 0.0f ? static_cast<int>(bodyOff[i] + 0.5f) : (animLength > 0 ? animLength : s);
+            int s = math::clampFloatToS32(bodyOn[i] + 0.5f, 0, 254) + 1;
+            int e = bodyOff[i] >= 0.0f ? math::clampFloatToS32(bodyOff[i] + 0.5f, 0, 255)
+                                       : (animLength > 0 ? animLength : s);
             if (e < s) e = s;
             u8 su = moveCardClampU8(s);
             u8 eu = moveCardClampU8(e);
@@ -700,7 +703,7 @@ namespace extra {
             if (eu > xluEnd) xluEnd = eu;
         }
 
-        u8 iasa = openTime >= 0.0f ? moveCardClampU8(static_cast<int>(openTime + 0.5f) + 1) : 0u;
+        u8 iasa = openTime >= 0.0f ? moveCardClampU8(math::clampFloatToS32(openTime + 0.5f, 0, 254) + 1) : 0u;
         u8 total = animLength > 0 ? moveCardClampU8(animLength) : 0u;
         if (startup == 0u && xluStart == 0u && iasa == 0u && total == 0u)
         {

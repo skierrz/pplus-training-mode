@@ -90,9 +90,15 @@ namespace game {
             return NULL;
         }
         const void* w = work(m, kWorkInstance);
-        const u32* ints = w != NULL ? reinterpret_cast<const u32*>(wordAt(w, kWorkInts)) : NULL;
-        const void* p = isRam(ints) ? reinterpret_cast<const void*>(ints[kExtraInfoInt]) : NULL;
-        return (isRam(p) && wordAt(p, 0) == addrs::pplus::kAisTag) ? p : NULL;
+        if (w == NULL || static_cast<u32>(kExtraInfoInt) >= wordAt(w, kWorkIntCount))
+        {
+            return NULL;
+        }
+        const u32* ints = reinterpret_cast<const u32*>(wordAt(w, kWorkInts));
+        const void* p = isRamWord(ints, static_cast<u32>(kExtraInfoInt) * 4u)
+                            ? reinterpret_cast<const void*>(ints[kExtraInfoInt])
+                            : NULL;
+        return (isRamWord(p, 0) && wordAt(p, 0) == addrs::pplus::kAisTag) ? p : NULL;
     }
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset

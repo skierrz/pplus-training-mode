@@ -74,6 +74,10 @@ namespace extra {
         }
         // ftData+0x00 subactionFlags: 8 bytes/entry (+0x00 flags, +0x04 const char* name).
         const u32* entry = net->boundSubFlags + static_cast<u32>(subId) * 2u;
+        if (!game::isRamWord(entry, 4u))
+        {
+            return NULL;
+        }
         const char* name = reinterpret_cast<const char*>(entry[1]);
         return game::isRam(name) ? name : NULL;
     }
@@ -119,7 +123,7 @@ namespace extra {
 
     bool attackEditorBindFighter(int kind, int motionNumHint)
     {
-        if (s_net == NULL || kind < 0)
+        if (s_net == NULL || kind < 0 || kind >= 64)
         {
             return false;
         }
@@ -215,6 +219,11 @@ namespace extra {
             clearBinding(*s_net);
             return kAtkErrNotResident;
         }
+        if (!game::isRamWord(ref.cmd, 4u)
+            || !game::isRamSpan(reinterpret_cast<u32>(ref.cmd->args), 13u * sizeof(PsaRawArg)))
+        {
+            return kAtkErrInvalidArg;
+        }
         return atkPatchFieldInt(s_net->core, ref.cmd, ref.subId, ref.cmdIdx, field, value, allowOverrideVar, flushArg);
     }
 
@@ -228,6 +237,11 @@ namespace extra {
         {
             clearBinding(*s_net);
             return kAtkErrNotResident;
+        }
+        if (!game::isRamWord(ref.cmd, 4u)
+            || !game::isRamSpan(reinterpret_cast<u32>(ref.cmd->args), 13u * sizeof(PsaRawArg)))
+        {
+            return kAtkErrInvalidArg;
         }
         return atkPatchFieldFloat(s_net->core, ref.cmd, ref.subId, ref.cmdIdx, field, value, allowOverrideVar,
                                   flushArg);

@@ -951,7 +951,11 @@ namespace extra {
     // relaxed 1v1 without Din's Fire camera whip.
     static inline void stepSmoothCameraAnchor(float goalX, float goalY, bool& valid, float& curX, float& curY)
     {
-        if (!valid)
+        if (!math::isFinitef(goalX) || !math::isFinitef(goalY))
+        {
+            return;
+        }
+        if (!valid || !math::isFinitef(curX) || !math::isFinitef(curY))
         {
             curX = goalX;
             curY = goalY;

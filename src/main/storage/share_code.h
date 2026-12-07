@@ -4,6 +4,7 @@
 #include <types.h>
 
 #include "main/cpu/actions.h"
+#include "main/savestate/settings.h"
 #include "main/settings.h"
 #include "main/storage/areas.h"
 #include "main/ui/info_display.h"
@@ -582,8 +583,8 @@ namespace storage {
         }
         o.techTrackerOsd = shareClampU8(o.techTrackerOsd, 0u, 1u);
 
-        s.recording.randomPercent[0] = shareClampU8(s.recording.randomPercent[0], 0u, 99u);
-        s.recording.randomPercent[1] = shareClampU8(s.recording.randomPercent[1], 0u, 99u);
+        s.recording.randomPercent[0] = shareClampU8(s.recording.randomPercent[0], 0u, savestate::kMaxRandomPercent);
+        s.recording.randomPercent[1] = shareClampU8(s.recording.randomPercent[1], 0u, savestate::kMaxRandomPercent);
         s.recording.hmnMode = shareClampU8(s.recording.hmnMode, 0u, 3u);
         s.recording.hmnSlot = shareClampU8(s.recording.hmnSlot, 0u, 12u);
         s.recording.cpuMode = shareClampU8(s.recording.cpuMode, 0u, 4u);
@@ -929,20 +930,26 @@ namespace storage {
                 continue;
             }
             u16 copyLen = static_cast<u16>(len) < curUsed ? static_cast<u16>(len) : curUsed;
-            memcpy(dst + offset, data, copyLen);
-            shareSwapAreaEndianIfLE(id, dst + offset, copyLen);
             if (static_cast<u16>(len) < curUsed)
             {
-                u16 tail = static_cast<u16>(curUsed - len);
                 if (defBytes != NULL)
                 {
-                    memcpy(dst + offset + len, defBytes + offset + len, tail);
+                    memcpy(dst + offset, defBytes + offset, curUsed);
+                    // Put defaults in wire (big-endian) order before overlaying truncated wire bytes.
+                    shareSwapAreaEndianIfLE(id, dst + offset, curUsed);
                 }
                 else
                 {
-                    memset(dst + offset + len, 0, tail);
+                    memset(dst + offset, 0, curUsed);
                 }
+                memcpy(dst + offset, data, copyLen);
+                shareSwapAreaEndianIfLE(id, dst + offset, curUsed);
                 grownAreas++;
+            }
+            else
+            {
+                memcpy(dst + offset, data, copyLen);
+                shareSwapAreaEndianIfLE(id, dst + offset, copyLen);
             }
             appliedMask |= bit;
         }

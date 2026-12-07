@@ -17,21 +17,32 @@ namespace extra {
     using namespace savestate;
 
 #ifdef __MWERKS__
-    // Transient 32-byte DMA-aligned header + 4 KiB I/O bounce buffers live in
-    // Heaps::Network only during active SD streaming (0 B permanent extra .bss,
-    // 0 B stack, guaranteed 32-byte SDIO alignment via allocNetZero).
+    // Transient 32-byte DMA-aligned header + 4 KiB I/O bounce buffers and the
+    // async mkdir Job live in Heaps::Network (0 B permanent extra .bss, 0 B
+    // stack, guaranteed 32-byte SDIO alignment, and zero UAF if extra.rel
+    // unloads while a slow/corrupt SD mkdir is still pending on Brawl's file
+    // thread).
     enum { kTmsBounceBytes = 4096u };
     TM_STATIC_ASSERT((kTmsHeaderBytes & 31u) == 0u, tm_tms_header_dma_aligned);
-    static storage::Job s_tmsMkJob;
+    static storage::Job* s_tmsMkJob = NULL;
 #endif
 
     void tmsStreamerDetach()
     {
 #ifdef __MWERKS__
-        if (s_tmsMkJob.busy())
+        if (s_tmsMkJob != NULL)
         {
             int st = 0;
-            s_tmsMkJob.wait(1000, st);
+            int r = s_tmsMkJob->busy() ? s_tmsMkJob->wait(1000, st) : storage::kOk;
+            if (r != storage::kBusy)
+            {
+                freeNetPtr(s_tmsMkJob);
+            }
+            else
+            {
+                // Never free memory Brawl's async file thread may still touch.
+                s_tmsMkJob = NULL;
+            }
         }
 #endif
     }
@@ -53,20 +64,27 @@ namespace extra {
         }
         // Ensure /Project+/tm/ exists on fresh SD cards; abort cleanly if an
         // async folder request times out so we never race Brawl's file thread.
-        if (s_tmsMkJob.busy())
+        if (s_tmsMkJob == NULL)
         {
-            int st = 0;
-            if (s_tmsMkJob.wait(1000, st) == storage::kBusy)
-            {
-                return kTmsErrIoOpen;
-            }
+            s_tmsMkJob = static_cast<storage::Job*>(allocNetTransientZero(sizeof(storage::Job)));
         }
-        if (s_tmsMkJob.makeFolder())
+        if (s_tmsMkJob != NULL)
         {
-            int mkStatus = 0;
-            if (s_tmsMkJob.wait(1000, mkStatus) == storage::kBusy)
+            if (s_tmsMkJob->busy())
             {
-                return kTmsErrIoOpen;
+                int st = 0;
+                if (s_tmsMkJob->wait(1000, st) == storage::kBusy)
+                {
+                    return kTmsErrIoOpen;
+                }
+            }
+            if (s_tmsMkJob->makeFolder())
+            {
+                int mkStatus = 0;
+                if (s_tmsMkJob->wait(1000, mkStatus) == storage::kBusy)
+                {
+                    return kTmsErrIoOpen;
+                }
             }
         }
         char path[storage::kPathMax];

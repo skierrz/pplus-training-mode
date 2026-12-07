@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/settings.h"
+#include "shared/math_util.h"
 
 // Pure P+ 3.2.1 Hitbox Property and Priority Color classifier.
 // Verified against P+ 3.2.1 soCollisionAttackPart (0x90 B) and Constants.asm:
@@ -194,11 +195,9 @@ namespace extra {
     static inline HitboxArrowSpec computeHitboxLaunchArrow(s32 rawAngle, float lrSign, float cx, float cy, float radius)
     {
         HitboxArrowSpec sp;
-        sp.cx = cx;
-        sp.cy = cy;
-        float len = radius * 1.45f;
-        if (len < 3.2f) len = 3.2f;
-        if (len > 9.0f) len = 9.0f;
+        sp.cx = math::isFinitef(cx) ? cx : 0.0f;
+        sp.cy = math::isFinitef(cy) ? cy : 0.0f;
+        float len = math::isFinitef(radius) ? math::clampf(radius * 1.45f, 3.2f, 9.0f) : 3.2f;
         sp.markHalf = len * 0.35f;
 
         if (rawAngle >= 362)

@@ -467,6 +467,7 @@ namespace extra {
             return;
         }
         u8 clean = clampPracticeDrillId(drillId);
+        bool wantStandby = shouldSoloCpuStandby(clean, net->cfg, net->externalStandby != 0u);
         if (clean != net->activeDrill)
         {
             net->activeDrill = clean;
@@ -474,9 +475,13 @@ namespace extra {
             net->debug.activeDrill = clean;
 #endif
             ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
-            resetSubsystems(clean == kPracticeDrillNone);
+            resetSubsystems(clean == kPracticeDrillNone || !wantStandby);
         }
-        if (shouldSoloCpuStandby(net->activeDrill, net->cfg, net->externalStandby != 0u))
+        else if (!wantStandby && (net->flags & kFlagStandby) != 0u)
+        {
+            resetSubsystems(true);
+        }
+        if (wantStandby)
         {
             net->flags |= kFlagStandby;
         }

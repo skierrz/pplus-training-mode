@@ -8,6 +8,7 @@
 #include <wn/weapon.h>
 
 #include "extra/net_alloc.h"
+#include "extra/pplus_collision.h"
 #include "extra/pplus_recovery_core.h"
 #include "extra/stage_geom.h"
 #include "main/cpu/driver.h"
@@ -143,7 +144,8 @@ namespace extra {
             if ((game::wordAt(task, kTaskFlags) & kTaskAlive) != 0)
             {
                 const void* vt = reinterpret_cast<const void*>(game::wordAt(task, kStageObjVptr));
-                if (game::isRamWord(vt, kSlotProcessAnim) && game::wordAt(vt, kSlotProcessAnim) == kStageObjProcessAnim)
+                if (game::isRamWord(vt, kSlotProcessAnim)
+                    && game::wordAt(vt, kSlotProcessAnim) == kStageObjProcessAnim + collMeleeDelta())
                 {
                     StageObject* obj = reinterpret_cast<StageObject*>(task);
                     if (obj->soGetKind() == StageObject_Weapon)

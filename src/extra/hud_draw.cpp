@@ -391,8 +391,7 @@ namespace extra {
             }
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
-                u32 fa = static_cast<u32>(fx->flashAlpha * 185.0f * alpha);
-                if (fa > 220u) fa = 220u;
+                u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
                 gfx::fillRect(cx, cellTop, cellW, cellH, 0xFFF29A00u | fa);
             }
         }
@@ -452,9 +451,7 @@ namespace extra {
                 int ec = fx->extraPtrCount > 3u ? 3 : static_cast<int>(fx->extraPtrCount);
                 for (int e = 0; e < ec; e++)
                 {
-                    float eIdx = fx->extraPtrPos[e];
-                    if (eIdx < 0.0f) eIdx = 0.0f;
-                    if (eIdx > i2f(n - 1)) eIdx = i2f(n - 1);
+                    float eIdx = math::clampf(fx->extraPtrPos[e], 0.0f, i2f(n - 1));
                     float ex = bar.x0 + innerPadX + eIdx * (cellW + gap) + cellW * 0.5f;
                     if (ex - halfBase - outPad < bar.x0) ex = bar.x0 + halfBase + outPad;
                     if (ex + halfBase + outPad > bar.x1) ex = bar.x1 - halfBase - outPad;

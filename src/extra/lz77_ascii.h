@@ -110,7 +110,7 @@ namespace extra {
                     }
                     dist = ((2u + static_cast<u32>(sl & 1)) << eb) + 1u + ex;
                 }
-                if (dist == 0u || dist > out || out + ln > rawLen)
+                if (dist == 0u || dist > out || ln > rawLen - out)
                 {
                     return false;
                 }

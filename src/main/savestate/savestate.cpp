@@ -1000,6 +1000,15 @@ namespace savestate {
         {
             return false;
         }
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (transformed(refs[i]))
+            {
+                return false;
+            }
+        }
         u32 prevLoads = s_loads;
         s_feedback = kQuiet;
         doLoad(slot, true);
