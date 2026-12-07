@@ -2319,18 +2319,19 @@ def run_cat11(rel):
                 ST.wait_line(emu, f"11a choice {choice} saved", r"storage: settings saved to \S+", apos, 300)
                 lab = LT.Lab(emu, [])
                 base = lab.find_settings()
-                cam = u8(emu, base + S_CAMERA)          # unchanged Area 1: v1 had 1 (Zoom), default 0
-                staling = u8(emu, base + 18)            # unchanged Area 1: v1 had 0, default 1
+                ledge = u8(emu, base + 12)              # unchanged Area 1 (persisted): v1 had 1, default 0
+                cam = u8(emu, base + S_CAMERA)          # session-only Area 1 field: stays 0 across v1 load
+                staling = u8(emu, base + 18)            # unchanged Area 1 (persisted): v1 had 0, default 1
                 wd = u8(emu, base + 92)                 # affected Area 6: v1 had 1 (On), v2 default 0 (All Off)
                 if choice == 0:
-                    if cam != 0 or staling != 1 or wd != 0:
-                        raise TortureError(f"11a choice 0 expected v2 defaults (0,1,0), got ({cam},{staling},{wd})")
+                    if ledge != 0 or cam != 0 or staling != 1 or wd != 0:
+                        raise TortureError(f"11a choice 0 expected v2 defaults (0,0,1,0), got ({ledge},{cam},{staling},{wd})")
                 elif choice == 1:
-                    if cam != 1 or staling != 0 or wd != 0:
-                        raise TortureError(f"11a choice 1 expected unchanged kept & affected reset (1,0,0), got ({cam},{staling},{wd})")
+                    if ledge != 1 or cam != 0 or staling != 0 or wd != 0:
+                        raise TortureError(f"11a choice 1 expected unchanged kept & affected reset (1,0,0,0), got ({ledge},{cam},{staling},{wd})")
                 else:
-                    if cam != 1 or staling != 0 or wd != 1:
-                        raise TortureError(f"11a choice 2 expected all compatible kept (1,0,1), got ({cam},{staling},{wd})")
+                    if ledge != 1 or cam != 0 or staling != 0 or wd != 1:
+                        raise TortureError(f"11a choice 2 expected all compatible kept (1,0,0,1), got ({ledge},{cam},{staling},{wd})")
                 nav.finish_training(emu)
                 emu.advance(20)
                 check_no_problems(emu, pos0, f"cat11a-choice-{choice}")
