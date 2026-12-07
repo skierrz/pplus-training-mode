@@ -119,7 +119,7 @@ ST_GUARD_FIRST, ST_GUARD_LAST, ST_CATCH = 0x1A, 0x1D, 0x34
 PR_HELD, DPAD_LEFT, DPAD_RIGHT = 0x18, 0x1, 0x2
 # Lab menu rows (src/main/ui/pages/): Recording > Save State, Load State,
 # State; Controls > DPad Left.
-CONTROLS_DPAD_LEFT = 5
+CONTROLS_DPAD_LEFT = 4
 
 # Pads: (buttons, main stick, C-stick).
 N = ((), (128, 128), (128, 128))
