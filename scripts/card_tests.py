@@ -47,13 +47,15 @@ from harness import HarnessError, Timeout
 PLUGIN_DIR = "/Project+/pf/plugins"
 
 # main::Settings offsets read from memory and from parsed settings files.
-SET = dict(ST.SET, startOpensMenu=LT.SET_START_OPENS, techInvisMode=288, techInvisDelay=289)
+SET = dict(ST.SET, startOpensMenu=LT.SET_START_OPENS, playerInfiniteShields=20,
+           techInvisMode=288, techInvisDelay=289)
 
 # Persisted settings changed through the lab menu in the fresh-card scenario.
-FRESH_CHANGES = {"cameraMode": 1, "moveStaling": 0}
+# (Camera is session-only since v2 storage; P1 Infinite Shield and Move Staling persist in Area 1.)
+FRESH_CHANGES = {"playerInfiniteShields": 2, "moveStaling": 0}
 
 # Lab page rows (src/main/ui/pages/general.cpp).
-GEN_CAMERA = LT.GEN_CAMERA
+GEN_PLAYER_SHIELDS = LT.GEN_PLAYER_SHIELDS
 GEN_MOVE_STALING = LT.GEN_STALING
 
 Result = C.Result
@@ -386,11 +388,14 @@ def s_play(emu, ctx):
     res.row("lab menu opens with Start", "Start", opened.group("how"), opened.group("how") == "Start")
 
     # open_menu() focuses the Category Rail on row 0 (Lab); A enters Lab
-    # (Camera -> Zoom, Move Staling -> Off).
+    # (P1 Infinite Shield -> On, Move Staling -> Off).
     lab.tap(["A"])
-    lab.down(GEN_CAMERA)
-    ST.tap_until(lab, "cameraMode", base, FRESH_CHANGES["cameraMode"], LT.RIGHT)
-    lab.down(GEN_MOVE_STALING - GEN_CAMERA)
+    lab.down(GEN_PLAYER_SHIELDS)
+    for _ in range(8):
+        if emu.u8(base + SET["playerInfiniteShields"]) == FRESH_CHANGES["playerInfiniteShields"]:
+            break
+        lab.tap(stick=LT.RIGHT)
+    lab.down(GEN_MOVE_STALING - GEN_PLAYER_SHIELDS)
     lab.toggle_off(SET["moveStaling"])
     lab.back_to_main(1)
     pos = lab.log_pos()
