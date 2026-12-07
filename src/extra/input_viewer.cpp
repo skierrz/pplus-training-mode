@@ -202,38 +202,13 @@ namespace extra {
             return true;
         }
 
+        void unitPoint72(int idx, float& ox, float& oy);
+
         // 24-segment unit circle starting at North (0, +1) clockwise (15 deg/step).
-        // Stride 1 = smooth 24-gon circle; stride 3 = exact 8-notch GC octagon.
+        // Delegates to unitPoint72 (0 = East CCW, 5 deg/step) to avoid a second table.
         void unitPoint24(int idx, float& ox, float& oy)
         {
-            static const float kSin7[7] = {0.0f, 0.258819f, 0.500000f, 0.707107f, 0.866025f, 0.965926f, 1.0f};
-            int i = idx % 24;
-            if (i < 0)
-            {
-                i += 24;
-            }
-            int q = i / 6;
-            int k = i % 6;
-            if (q == 0)
-            {
-                ox = kSin7[k];
-                oy = kSin7[6 - k];
-            }
-            else if (q == 1)
-            {
-                ox = kSin7[6 - k];
-                oy = -kSin7[k];
-            }
-            else if (q == 2)
-            {
-                ox = -kSin7[k];
-                oy = -kSin7[6 - k];
-            }
-            else
-            {
-                ox = -kSin7[6 - k];
-                oy = kSin7[k];
-            }
+            unitPoint72(18 - idx * 3, ox, oy);
         }
 
         // Sub-pixel Gouraud alpha-feathered AA skirt widths (in 480p scanlines) for

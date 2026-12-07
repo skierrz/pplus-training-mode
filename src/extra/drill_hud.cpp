@@ -21,6 +21,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
+#include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
@@ -131,6 +132,9 @@ namespace extra {
 
         const char* liveStr(int idx)
         {
+#ifdef TM_MODULE_EXTRA
+            return extraString(kExtraStrDrillLive, static_cast<u8>(idx));
+#else
             static const char kLiveStr[] =
                 "Result\0"       // 0
                 "Streak\0"       // 1
@@ -192,6 +196,7 @@ namespace extra {
                 "HC\0"           // 57
                 "FC";            // 58
             return drillNthStr(kLiveStr, idx);
+#endif
         }
 
         const char* formatAngleDeg(char* buf, size_t sz, float deg)

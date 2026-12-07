@@ -108,15 +108,24 @@ TEST(combo_trainer, combo_timer_adjustment_negative_and_positive)
     CHECK(act.doWarp);
     CHECK_EQ(1u, st.resetCount);
 
-    // Positive adjustment (+3): delays reset 3 frames AFTER hitstun drops to 0.
+    // Positive adjustment (+3): delays reset 3 frames AFTER CPU escapes onstage.
     cfg.comboTimerAdjustment = 3;
     comboSlotReset(st);
     in.hitstun = 1;
     stepComboTrainer(cfg, in, st, act); // eff = 4 -> comboTimer = 4
     CHECK(!act.doWarp);
 
+    // Mid-air non-escaping Fall must wait for escape before ticking reset delay.
     in.hitstun = 0;
     in.status = 0x0E;
+    in.air = true;
+    for (int f = 0; f < 5; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+    // Escapes via airdodge XLU -> ticks full 3f delay then warps!
+    in.bodyIntangible = true;
     for (int f = 0; f < 3; f++)
     {
         stepComboTrainer(cfg, in, st, act);
@@ -263,9 +272,10 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     stepComboTrainer(cfg, in, st, act);
     CHECK(st.wasInHitstun && !act.doWarp);
 
-    // Hitstun ends: must NOT warp on frame 0; counts down 30f delay.
+    // Hitstun ends and CPU lands safely onstage: must NOT warp on frame 0; counts down 30f delay.
     in.status = 0x00;
     in.hitstun = 0;
+    in.landedSafeOnStage = true;
     for (int f = 0; f < 10; f++)
     {
         stepComboTrainer(cfg, in, st, act);
@@ -275,13 +285,15 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     // Frame-trap hit during the 30f window cancels the timer and continues the string!
     in.status = 0x45;
     in.hitstun = 8;
+    in.landedSafeOnStage = false;
     stepComboTrainer(cfg, in, st, act);
     CHECK(!act.doWarp);
     CHECK(st.wasInHitstun);
 
-    // Hitstun ends again: wait full 30f delay -> warps on frame 31 with resetP1 = true.
+    // Hitstun ends again and CPU lands safe: wait full 30f delay -> warps on frame 31 with resetP1 = true.
     in.status = 0x00;
     in.hitstun = 0;
+    in.landedSafeOnStage = true;
     for (int f = 0; f < 30; f++)
     {
         stepComboTrainer(cfg, in, st, act);
@@ -295,6 +307,7 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     // KO (Rebirth 0xBE) bypasses the 30f delay and resets immediately!
     in.status = 0x45;
     in.hitstun = 12;
+    in.landedSafeOnStage = false;
     stepComboTrainer(cfg, in, st, act);
     in.status = 0xBE; // Rebirth
     in.hitstun = 0;
@@ -673,4 +686,137 @@ TEST(combo_trainer, meter_toggle_off_clears_ledge_intang_and_peaks)
     CHECK((mv.activeMask & main::kMeterLedgeIntang) == 0);
     CHECK((mv.activeMask & main::kMeterIntang) != 0);
     CHECK_EQ(60, static_cast<int>(mv.intangFrames));
+}
+
+TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_and_ko_beat)
+{
+    main::ComboTrainerSettings cfg = defaultCfg();
+    cfg.fixPosition = 1;
+    cfg.resetTarget = main::kComboResetBoth;
+    cfg.resetDelay = main::kComboDelay15; // 15f escape window
+
+    ComboSlotState st;
+    comboSlotReset(st);
+    ComboStepAction act;
+    ComboStepInput in = baseInput();
+    stepComboTrainer(cfg, in, st, act);
+
+    // Enter hitstun.
+    in.status = 0x45;
+    in.hitstun = 8;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(st.wasInHitstun);
+
+    // Every P+ combo-extension state must pause reset completely (zero countdown).
+    static const int kExtStatuses[] = {
+        0x3E, // CaptureWait
+        0x4A, // Down
+        0x5A, // FuraFura (ShieldBreak)
+        0x5D, // DamageSong (Sleep)
+        0x5F, // Bind (Paralyze)
+        0x61, // PassiveFb (Tech)
+        0x6E, // TreadDamage (Footstool)
+        0x71, // TreadFall (Footstool fall)
+        0x7E, // MissFoot
+        0x89, // Slip (Trip)
+        0xC7, // Bury
+        0xCA, // Ice (Freeze)
+        0xD0, // Command grab
+        0x108 // Yoshi capture
+    };
+    in.hitstun = 0;
+    for (u32 i = 0; i < sizeof(kExtStatuses) / sizeof(kExtStatuses[0]); i++)
+    {
+        CHECK(isComboExtensionStatus(kExtStatuses[i]));
+        in.status = kExtStatuses[i];
+        in.landedSafeOnStage = true; // even if grounded, extension state pauses reset
+        for (int f = 0; f < 25; f++)
+        {
+            stepComboTrainer(cfg, in, st, act);
+            CHECK(!act.doWarp);
+        }
+    }
+
+    // Offstage and P+ recovery states (Tether, Glide, Wall-Cling, Ledge) pause reset too!
+    static const int kOffstageStatuses[] = { 0x68, 0x75, 0x80, 0x85 };
+    in.landedSafeOnStage = false;
+    for (u32 i = 0; i < sizeof(kOffstageStatuses) / sizeof(kOffstageStatuses[0]); i++)
+    {
+        CHECK(isOffstageRecoveryStatus(kOffstageStatuses[i]));
+        in.status = kOffstageStatuses[i];
+        in.hasActiveHitbox = true; // even hitbox during glide/wall/ledge pauses offstage edgeguard
+        for (int f = 0; f < 25; f++)
+        {
+            stepComboTrainer(cfg, in, st, act);
+            CHECK(!act.doWarp);
+        }
+    }
+    in.status = 0x0E;
+    in.offstage = true;
+    in.hasActiveHitbox = true;
+    for (int f = 0; f < 25; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+
+    // Onstage landing lag (0x16..0x19) and tumble (0x49) pause reset.
+    in.offstage = false;
+    in.hasActiveHitbox = false;
+    in.status = 0x18; // LandingAttackAir
+    for (int f = 0; f < 25; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+
+    // Active hitbox onstage triggers escape countdown (and persists even after hitbox ends!).
+    in.status = 0x24; // Attack
+    in.hasActiveHitbox = true;
+    stepComboTrainer(cfg, in, st, act); // arms postResetTimer=15 -> decrements to 14
+    CHECK(st.postResetArmed);
+    CHECK(!act.doWarp);
+    in.hasActiveHitbox = false;
+    for (int f = 0; f < 14; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.doWarp);
+    CHECK_EQ(1u, st.resetCount);
+
+    // Super armor onstage triggers escape countdown.
+    in = baseInput();
+    in.status = 0x45;
+    in.hitstun = 6;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x112;
+    in.hitstun = 0;
+    in.hasSuperArmor = true;
+    for (int f = 0; f < 15; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.doWarp);
+    CHECK_EQ(2u, st.resetCount);
+
+    // KO (0xBD Dead, outOfPlay=true) holds a brief 15f celebratory beat, then resets cleanly.
+    in = baseInput();
+    in.status = 0x45;
+    in.hitstun = 10;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0xBD;
+    in.hitstun = 0;
+    in.outOfPlay = true;
+    for (int f = 0; f < kComboKoResetFrames - 1; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+    stepComboTrainer(cfg, in, st, act);
+    CHECK(act.doWarp);
+    CHECK_EQ(3u, st.resetCount);
 }

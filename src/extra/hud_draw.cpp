@@ -10,6 +10,7 @@
 #include "extra/di_cstick_core.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
 #include "main/cpu/cpu_settings.h"
@@ -606,6 +607,7 @@ namespace extra {
         {
             return NULL;
         }
+#ifndef TM_MODULE_EXTRA
         static const char kCpuLbl[] =
             "CPU: Port 1\0"     // 0
             "CPU: Port 2\0"     // 1
@@ -632,6 +634,7 @@ namespace extra {
             "CPU: Mash\0"       // 22
             "CPU: Inf Shield\0" // 23
             "CPU: Stand";       // 24
+#endif
         static const u8 kTdiLbl[cpu::kTdiCount] = {0, 17, 18, 14, 0, 15, 16, 18, 18, 19};
         int idx = 24;
         if (o.control == cpu::kControlTraining) idx = 4;
@@ -650,7 +653,11 @@ namespace extra {
         else if (o.grabEscape != cpu::kMashNone || o.clatterEscape != cpu::kMashNone) idx = 22;
         else if (o.infiniteShields == cpu::kShieldsOn) idx = 23;
         else if (o.tdi == cpu::kTdiRandom) idx = 16;
+#ifdef TM_MODULE_EXTRA
+        return extraString(kExtraStrHudCpu, static_cast<u8>(idx));
+#else
         return hudNthStr(kCpuLbl, idx);
+#endif
     }
 
     void drawCpuStatusTag(const game::MatchState& match, bool menuOpen)
@@ -974,6 +981,7 @@ namespace extra {
 
     const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
     {
+#ifndef TM_MODULE_EXTRA
         static const char kHints[] =
             "D-Left: Reset   L+Up: Mode\0"             // 0
             "D-Left: Reset   D-Down: Move CPU\0"       // 1
@@ -987,6 +995,7 @@ namespace extra {
             "D-Left/Right: Edge Dist\0"                // 9
             "D-Left: Reset\0"                          // 10
             "L+Left: Reset   L+Up: Mode";              // 11
+#endif
         int idx = -1;
         if (activeDrill != 0)
         {
@@ -1014,7 +1023,11 @@ namespace extra {
                  || (activeScenario == ui::pages::kPresetShieldPressure && shieldRole == 1)) idx = 8;
         else if (activeScenario == ui::pages::kPresetSlideOff) idx = 9;
         else if (activeScenario >= ui::pages::kPresetEdgeguard && activeScenario <= ui::pages::kPresetFloorhug) idx = 10;
+#ifdef TM_MODULE_EXTRA
+        return idx >= 0 ? extraString(kExtraStrHudHints, static_cast<u8>(idx)) : NULL;
+#else
         return idx >= 0 ? hudNthStr(kHints, idx) : NULL;
+#endif
     }
 
     void drawShortcutHint(const char* text, u16 framesLeft, bool wide)

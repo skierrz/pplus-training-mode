@@ -5,6 +5,8 @@
 #include <ft/fighter.h>
 #include <gf/gf_camera.h>
 #include <mt/mt_vector.h>
+#include <so/collision/so_collision_attack_module_impl.h>
+#include <so/damage/so_damage_module_impl.h>
 #include <so/ground/so_ground_module_impl.h>
 #include <so/so_module_accesser.h>
 #include <string.h>
@@ -104,6 +106,53 @@ namespace extra {
 
     static ComboNet* s_net = NULL;
     static u32 s_rng = 0x51A7F3C9u;
+
+    static bool hasFighterActiveHitbox(const soModuleEnumeration* m)
+    {
+        if (m == NULL || !game::isRam(m->m_collisionAttackModule))
+        {
+            return false;
+        }
+        soCollisionAttackModule* atk = m->m_collisionAttackModule;
+        u32 n = atk->getPartSize();
+        if (n > 32u)
+        {
+            n = 32u;
+        }
+        for (u32 i = 0; i < n; i++)
+        {
+            if (atk->isAttack(i, false))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool hasFighterSuperArmor(const soModuleEnumeration* m)
+    {
+        if (m == NULL || !game::isRam(m->m_damageModule) || m->m_damageModule->isNull())
+        {
+            return false;
+        }
+        soDamageModule* dm = m->m_damageModule;
+        if (dm->isNoReactionModePerfect())
+        {
+            return true;
+        }
+        const soDamageModuleImpl* impl = static_cast<const soDamageModuleImpl*>(dm);
+        const u8* nr = reinterpret_cast<const u8*>(&impl->m_noReactionModule);
+        if (!game::isRamSpan(reinterpret_cast<u32>(nr), static_cast<u32>(sizeof(soDamageNoReactionModule))))
+        {
+            return false;
+        }
+        // Never mistake Lab's own CPU "No Knockback" mode (m_isModeAlways at +0x1C) for move super armor.
+        if (nr[0x1C] != 0)
+        {
+            return false;
+        }
+        return game::wordAt(nr, 0x00) != 0u || game::wordAt(nr, 0x04) != 0u || game::wordAt(nr, 0x10) != 0u;
+    }
 
     void comboTrainerSetAnchors(float hmnX, float hmnY, float hmnLr, float cpuX, float cpuY)
     {
@@ -463,9 +512,15 @@ namespace extra {
             in.y = fs.y;
             in.stickX = haveBody ? body.stickX : 0.0f;
             in.stickY = haveBody ? body.stickY : 0.0f;
+            if (ref.cpu && trainerOn && cfg.fixPosition && !cfg.recoveryTrainer)
+            {
+                in.hasActiveHitbox = hasFighterActiveHitbox(m);
+                in.hasSuperArmor = hasFighterSuperArmor(m);
+            }
 
             if (haveGeom && geom.floor.valid)
             {
+                in.offstage = isOffstageGeom(geom, fs.x, fs.y, 0.0f);
                 float lowY = maxf(geom.blast.bottom + 24.0f, stageLowestFloorY(geom) - 95.0f);
                 bool below = fs.y < lowY;
                 if (!below && geom.blast.valid && cfg.recoveryTrainer && net->slots[p].recoveryAirFrames >= 2)
@@ -480,7 +535,7 @@ namespace extra {
                 }
                 in.belowRecoveryReset = below;
                 bool actionable = false;
-                if (ref.cpu && cfg.recoveryTrainer && !in.air && in.hitstun == 0 && in.hitlag == 0)
+                if (ref.cpu && (cfg.recoveryTrainer || cfg.fixPosition) && !in.air && in.hitstun == 0 && in.hitlag == 0)
                 {
                     cpu::View cv;
                     actionable = cpu::readView(ref.fighter, cv) && cpu::canAct(cv);

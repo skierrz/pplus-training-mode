@@ -10,6 +10,9 @@
 #include "extra/drill_ledge_core.h"
 #include "extra/drill_powershield_core.h"
 #include "extra/drill_wavedash_core.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/menu_descriptions.h"
+#endif
 #include "shared/drill_session.h"
 
 // Pure host-testable Tech Practice & Challenge HUD state machine.
@@ -409,6 +412,7 @@ namespace extra {
             return false;
         }
 
+#ifndef TM_MODULE_EXTRA
         // Single packed NUL-separated feedback string table (shared phrases reused across drills).
         static const char kMsg[] =
             "GALINT +%df INVULN\0"    // 0
@@ -451,6 +455,7 @@ namespace extra {
             "TAUNT LOCKOUT %df\0"     // 37
             "AGT f%d\0"               // 38
             "GLIDE TOSS f%d";         // 39
+#endif
 
         int msg = -1;
         int arg = 0;
@@ -714,7 +719,11 @@ namespace extra {
         {
             st.alcNotice = 1;
             st.lastGrade = kDrillGradeWarn;
+#ifdef TM_MODULE_EXTRA
+            snprintf(st.lastFeedback, sizeof(st.lastFeedback), "%s", extraString(kExtraStrDrillMsg, 31));
+#else
             snprintf(st.lastFeedback, sizeof(st.lastFeedback), "%s", drillNthStr(kMsg, 31));
+#endif
             return false;
         }
         if (syncOnly || ev == 0 || msg < 0)
@@ -737,7 +746,12 @@ namespace extra {
         }
         else
         {
+#ifdef TM_MODULE_EXTRA
+            snprintf(st.lastFeedback, sizeof(st.lastFeedback), extraString(kExtraStrDrillMsg, static_cast<u8>(msg)),
+                     arg);
+#else
             snprintf(st.lastFeedback, sizeof(st.lastFeedback), drillNthStr(kMsg, msg), arg);
+#endif
         }
         drillHudCommitRep(st, ev, mop, arg);
         return true;

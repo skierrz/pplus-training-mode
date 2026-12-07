@@ -19,6 +19,7 @@ namespace pages {
     TM_LABELS_BEGIN(kWho) TM_L("Off") TM_L("P1") TM_L("CPU") TM_L("Both") TM_LABELS_END
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
+    TM_LABELS_BEGIN(kComboCounterModes) TM_L("Off") TM_L("True") TM_L("String (45f)") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors)
         TM_L("Classic") TM_L("Sweetspots") TM_L("Priority")
@@ -39,6 +40,7 @@ namespace pages {
     TM_LABELS_ASSERT(kWho, 4, tm_disp_who_match);
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
+    TM_LABELS_ASSERT(kComboCounterModes, main::kComboCounterModeCount, tm_disp_combo_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
     TM_LABELS_ASSERT(kHitboxColors, main::kHitboxColorModeCount, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
@@ -226,7 +228,7 @@ namespace pages {
                         "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
                "Button Labels", NULL, NULL, inputViewerChildEnabled),
-        TM_TOGGLE("Combo Counter", general.comboCounter, 0, NULL),
+        TM_CHOICE_P("Combo Counter", general.comboCounter, kComboCounterModes, main::kComboCounterModeCount, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, syncDisplayPresetScratch),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), main::kHitboxColorModeCount, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),

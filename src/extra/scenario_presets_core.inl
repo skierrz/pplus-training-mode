@@ -5,6 +5,9 @@
 #include <string.h>
 
 #include "extra/net_alloc.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/menu_descriptions.h"
+#endif
 #include "main/cpu/fighter_input.h"
 #include "shared/game/status_ids.h"
 #include "shared/math_util.h"
@@ -143,7 +146,10 @@ namespace extra {
                 {
                     comboCfg.enabledMeters = main::kMeterHitstun | main::kMeterDi;
                 }
-                s.general.comboCounter = 1;
+                if (s.general.comboCounter == main::kComboCounterOff)
+                {
+                    s.general.comboCounter = main::kComboCounterTrue;
+                }
                 cpuOpts.tdi = cpu::kTdiRandom;
                 cpuOpts.tech = cpu::kTechRandom;
                 cpuOpts.counterGround = 0;
@@ -463,6 +469,7 @@ namespace extra {
 
     const char* scenarioRepeatTipText(u8 failReason)
     {
+#ifndef TM_MODULE_EXTRA
         static const char kTips[] =
             "Tap stick during hitlag - holding only ASDI\0"
             "Quarter-circle roll stick for 2+ SDI inputs\0"
@@ -478,6 +485,11 @@ namespace extra {
             "Buffer OoS on last frame of shieldstun before flash\0"
             "Hold perpendicular to the throw launch vector";
         return (failReason >= 1u && failReason <= 13u) ? nulIdxStr(kTips, static_cast<int>(failReason) - 1) : NULL;
+#else
+        return (failReason >= 1u && failReason <= 13u)
+                   ? extraString(kExtraStrScenTips, static_cast<u8>(failReason - 1u))
+                   : NULL;
+#endif
     }
 
     u8 gradeGrabThrowDi(float kbVx, float kbVy, float stickX, float stickY, float hmnX, float cpuX,
@@ -948,6 +960,7 @@ namespace extra {
 
 
 #pragma dont_inline on
+#ifndef TM_MODULE_EXTRA
     static const char kPlateStr[] =
         // 0..22: labels
         "Cleared\0Mode\0Side\0OoS\0CPU\0Role\0Hits\0Exit\0Method\0Plat\0Result\0Punish\0Edge\0"
@@ -960,30 +973,40 @@ namespace extra {
         "%u / %u\0%s / %s\0%uf Late\0%u\0Drop f%u\0Plat %u\0%uf Shield\0%du  P%u\0"
         "Frame %u/20\0%u / %uf\0%uf Out\0%u%%\0%uf Held\0%u Hits\0Hit 2 (%u/%u)\0"
         "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early";
+#endif
+
+    static const char* plateStr(int idx)
+    {
+#ifdef TM_MODULE_EXTRA
+        return extraString(kExtraStrScenPlate, static_cast<u8>(idx));
+#else
+        return nulIdxStr(kPlateStr, idx);
+#endif
+    }
 
     static void setRowS(ScenarioHudRow& row, u8 lblIdx, const char* val, u32 col)
     {
-        row.label = nulIdxStr(kPlateStr, lblIdx);
+        row.label = plateStr(lblIdx);
         snprintf(row.value, sizeof(row.value), "%s", val);
         row.valueColor = col;
     }
 
     static void setRowI(ScenarioHudRow& row, u8 lblIdx, u8 valIdx, u32 col)
     {
-        setRowS(row, lblIdx, nulIdxStr(kPlateStr, valIdx), col);
+        setRowS(row, lblIdx, plateStr(valIdx), col);
     }
 
     static void fmtRow1(ScenarioHudRow& row, u8 lblIdx, u8 fmtIdx, u32 col, unsigned a)
     {
-        row.label = nulIdxStr(kPlateStr, lblIdx);
-        snprintf(row.value, sizeof(row.value), nulIdxStr(kPlateStr, fmtIdx), a);
+        row.label = plateStr(lblIdx);
+        snprintf(row.value, sizeof(row.value), plateStr(fmtIdx), a);
         row.valueColor = col;
     }
 
     static void fmtRow2(ScenarioHudRow& row, u8 lblIdx, u8 fmtIdx, u32 col, unsigned a, unsigned b)
     {
-        row.label = nulIdxStr(kPlateStr, lblIdx);
-        snprintf(row.value, sizeof(row.value), nulIdxStr(kPlateStr, fmtIdx), a, b);
+        row.label = plateStr(lblIdx);
+        snprintf(row.value, sizeof(row.value), plateStr(fmtIdx), a, b);
         row.valueColor = col;
     }
 
@@ -1036,8 +1059,8 @@ namespace extra {
             }
             else
             {
-                out.rows[0].label = nulIdxStr(kPlateStr, 1);
-                snprintf(out.rows[0].value, sizeof(out.rows[0].value), nulIdxStr(kPlateStr, 50),
+                out.rows[0].label = plateStr(1);
+                snprintf(out.rows[0].value, sizeof(out.rows[0].value), plateStr(50),
                          nulIdxStr(kEgDists, cfg.edgeguardDist), nulIdxStr(kEgDjs, cfg.edgeguardDj));
                 out.rows[0].valueColor = kScenarioPlateWhite;
             }
@@ -1152,7 +1175,7 @@ namespace extra {
                 if (cfg.ledgetechMode == kLtModeOffstageSpike)
                 {
                     setRowS(out.rows[1], 14,
-                            cfg.ledgetechPreset < 3 ? nulIdxStr(kSpikeLabels, cfg.ledgetechPreset) : nulIdxStr(kPlateStr, 43),
+                            cfg.ledgetechPreset < 3 ? nulIdxStr(kSpikeLabels, cfg.ledgetechPreset) : plateStr(43),
                             kScenarioPlateWhite);
                 }
                 else if (cfg.ledgetechPreset < 4)
@@ -1232,7 +1255,7 @@ namespace extra {
             }
             else if (st.sdiHitRecCount >= 2u && outCode != kSdiOutKo && outCode != kSdiOutSurvived)
             {
-                out.rows[1].label = nulIdxStr(kPlateStr, 20);
+                out.rows[1].label = plateStr(20);
                 snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u/%u",
                          static_cast<unsigned>(st.sdiHits[0].inputs), static_cast<unsigned>(st.sdiHits[0].possible),
                          static_cast<unsigned>(st.sdiHits[1].inputs), static_cast<unsigned>(st.sdiHits[1].possible));
@@ -1241,7 +1264,7 @@ namespace extra {
             else if (st.sdiTotalPossible > 0u)
             {
                 unsigned t10 = sdiDistTenths(st);
-                out.rows[1].label = nulIdxStr(kPlateStr, 20);
+                out.rows[1].label = plateStr(20);
                 snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u/%u  %u.%uu",
                          static_cast<unsigned>(st.sdiTotalInputs), static_cast<unsigned>(st.sdiTotalPossible),
                          t10 / 10u, t10 % 10u);
@@ -1250,7 +1273,7 @@ namespace extra {
             else if (st.sdiHitCount > 0u || st.sdiHitlagFrames > 0u)
             {
                 unsigned t10 = sdiDistTenths(st);
-                out.rows[1].label = nulIdxStr(kPlateStr, 20);
+                out.rows[1].label = plateStr(20);
                 snprintf(out.rows[1].value, sizeof(out.rows[1].value), "%u.%u u", t10 / 10u, t10 % 10u);
                 out.rows[1].valueColor = t10 >= 5u ? kScenarioPlateWhite : kScenarioPlateMuted;
             }

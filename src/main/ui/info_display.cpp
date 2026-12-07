@@ -22,6 +22,7 @@
 #if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #include "extra/drill_practice_driver.h"
 #include "extra/frame_data.h"
+#include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #endif
 #include "main/game/body.h"
@@ -348,6 +349,9 @@ namespace ui {
 #endif
     static const char* infoFmt(int idx)
     {
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        return extra::extraString(extra::kExtraStrInfoFmts, static_cast<u8>(idx));
+#else
         static const char kFmts[] =
             "%s: %.0f\0"                    // 0
             "%s: (%+.2f,%+.2f)\0"           // 1
@@ -386,6 +390,7 @@ namespace ui {
             " shld\0"                       // 34
             "";                             // 35
         return infoNthStr(kFmts, idx);
+#endif
     }
 
     // Formats direct game-module values; returns false if unhandled or unreadable.

@@ -104,6 +104,7 @@ namespace game {
     void techniquesFrame() {}
     int comboDisplayCount(int) { return 0; }
     void resetComboDisplay() {}
+    void setComboStringMode(bool) {}
     void overlaysApply(bool, const OverlayConfig&) {}
     void overlaysClear() {}
     bool overlayShowsCollision(const Fighter*) { return false; }

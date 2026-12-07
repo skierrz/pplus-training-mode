@@ -119,7 +119,9 @@ namespace {
 #define techniqueState galint_techniqueState
 #define comboDisplayCount galint_comboDisplayCount
 #define resetComboDisplay galint_resetComboDisplay
+#define setComboStringMode galint_setComboStringMode
 #include "main/game/techniques.cpp"
+#undef setComboStringMode
 #undef resetComboDisplay
 #undef comboDisplayCount
 #undef techniqueState
@@ -1310,6 +1312,143 @@ TEST(galint_waveland, combo_display_count_holds_resets_on_new_combo_and_clears_o
     game::galint_techniquesReset(recordTechnique);
     CHECK_EQ(0, game::galint_comboDisplayCount(1));
 
+    teardownWorld();
+}
+
+TEST(galint_waveland, honest_true_vs_string_45f_combo_tracking_and_cutoffs)
+{
+    TestUnit p1 = setupWorld();
+    TestUnit p2 = addSecondUnit();
+
+    s_testDamage[0] = 0.0f;
+    finishAndStep(NULL);
+
+    // 1. Footstool TreadFall (0x71) remains combo-vulnerable in strict True mode.
+    game::galint_setComboStringMode(false);
+    p1.ff->statusModule->m_groups = 0;
+    s_testDamage[0] = 10.0f;
+    p1.ff->hitstun = 6;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 1u << game::kGroupAirAttack;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusTreadFall, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(0, s_sinkLog.comboCount);
+
+    s_testDamage[0] = 22.0f;
+    p1.ff->hitstun = 10;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusTreadFall, game::kStatusDamageAir, Situation_Air);
+    finishAndStep(NULL);
+    CHECK_EQ(1, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagLive), static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+
+    // Break cleanly.
+    p1.ff->hitstun = 0;
+    fireStatusChange(p1, game::kStatusDamageAir, game::kStatusWait, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(2, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagEnded), static_cast<int>(s_sinkLog.lastCombo.flag));
+
+    // 2. String (45f) mode: True hits stay unmarked; +8f gap marks kComboFlagString with frame==8!
+    game::galint_setComboStringMode(true);
+    s_testDamage[0] = 30.0f;
+    p1.ff->hitstun = 8;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(1, game::galint_comboDisplayCount(1));
+
+    // Defender becomes actionable in Wait for 8 frames (within 45f window).
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 1u << game::kGroupGroundAttack;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusWait, Situation_Ground);
+    for (int f = 0; f < 8; f++)
+    {
+        finishAndStep(NULL);
+    }
+    // Hit 2 bridges the 8f gap -> emitted with kComboFlagString and frame == 8!
+    s_testDamage[0] = 44.0f;
+    p1.ff->hitstun = 10;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(3, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagString), static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(8, static_cast<int>(s_sinkLog.lastCombo.frame));
+    CHECK_EQ(2, static_cast<int>(s_sinkLog.lastCombo.a));
+    CHECK_EQ(22, static_cast<int>(s_sinkLog.lastCombo.b));
+    CHECK_EQ(2, game::galint_comboDisplayCount(1));
+
+    // Defender blocks a hit on shield -> cuts off string immediately!
+    p1.ff->hitstun = 0;
+    p1.ff->shieldStun = 6;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusGuardDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(4, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagEnded | game::kComboFlagString),
+             static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(8, static_cast<int>(s_sinkLog.lastCombo.frame));
+
+    // 3. Gap exceeding 45f breaks the string cleanly (and True 2-hit with no follow-up stays True!).
+    p1.ff->shieldStun = 0;
+    s_testDamage[0] = 50.0f;
+    p1.ff->hitstun = 8;
+    fireStatusChange(p1, game::kStatusGuardDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    s_testDamage[0] = 60.0f;
+    p1.ff->hitstun = 8;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(5, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagLive), static_cast<int>(s_sinkLog.lastCombo.flag));
+
+    // 45 actionable frames: still open; 46th frame breaks as a True combo (NOT falsely String!).
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 1u << game::kGroupGroundAttack;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusWait, Situation_Ground);
+    for (int f = 0; f < 45; f++)
+    {
+        finishAndStep(NULL);
+        CHECK_EQ(5, s_sinkLog.comboCount);
+    }
+    finishAndStep(NULL);
+    CHECK_EQ(6, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagEnded), static_cast<int>(s_sinkLog.lastCombo.flag));
+    CHECK_EQ(static_cast<int>(game::kNoValue), static_cast<int>(s_sinkLog.lastCombo.frame));
+
+    // 4. Defender landing a counter-hit cuts off an open string immediately.
+    s_testDamage[0] = 70.0f;
+    p1.ff->hitstun = 6;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    p1.ff->hitstun = 0;
+    p1.ff->statusModule->m_groups = 1u << game::kGroupGroundAttack;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusWait, Situation_Ground);
+    finishAndStep(NULL); // 1f gap
+    s_testDamage[0] = 80.0f;
+    p1.ff->hitstun = 6;
+    p1.ff->statusModule->m_groups = 0;
+    fireStatusChange(p1, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL); // live 2-hit String (+1f)
+    CHECK_EQ(7, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagString), static_cast<int>(s_sinkLog.lastCombo.flag));
+    // P1 escapes and hits P2!
+    p1.ff->hitstun = 0;
+    p2.ff->hitstun = 10;
+    fireStatusChange(p1, game::kStatusDamage, game::kStatusAttack, Situation_Ground);
+    fireStatusChange(p2, game::kStatusWait, game::kStatusDamage, Situation_Ground);
+    finishAndStep(NULL);
+    CHECK_EQ(8, s_sinkLog.comboCount);
+    CHECK_EQ(static_cast<int>(game::kComboFlagEnded | game::kComboFlagString),
+             static_cast<int>(s_sinkLog.lastCombo.flag));
+
+    game::galint_setComboStringMode(false);
     teardownWorld();
 }
 

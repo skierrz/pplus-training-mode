@@ -58,6 +58,14 @@ namespace main {
         kActionLogTargetCount
     };
 
+    // Display > Combo Counter (native HUD + OSD True vs. String mode).
+    enum ComboCounterMode {
+        kComboCounterOff = 0,
+        kComboCounterTrue = 1,
+        kComboCounterString = 2,
+        kComboCounterModeCount = 3
+    };
+
     // General page and its Ledgedash HUD page.
     struct GeneralSettings {
         u16 playerPercent;        // 0-999
@@ -74,7 +82,7 @@ namespace main {
         u8 playerInfiniteShields; // cpu::InfiniteShields (Off / On Until Hit / On)
         u8 offlineVersus;         // 0/1: opt-in read-only displays in local offline Versus
         u8 actionLog;             // ActionLogTarget (0 Off, 1 P1, 2 CPU)
-        u8 comboCounter;          // 0/1: native top-left combo counter HUD (default 0 in Lab, 1 in Combo Lab)
+        u8 comboCounter;          // ComboCounterMode (0 Off, 1 True, 2 String (45f); default 0 in Lab, 1 in Combo Lab)
     };
 
     // Controls > Menu Style.

@@ -308,7 +308,11 @@ $(GEN_DIR)/.page_strings.stamp: scripts/gen_page_strings.py scripts/gen_codec.py
 $(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_specs_gen.h: $(GEN_DIR)/.page_strings.stamp
 	@test -f $@ || $(PYTHON) scripts/gen_page_strings.py
 
-$(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py
+EXTRA_STR_INPUTS := src/extra/btt_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
+                    src/extra/hud_draw.cpp src/extra/menu_summaries.cpp src/main/ui/info_display.cpp \
+                    src/extra/scenario_presets_core.inl
+
+$(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py $(EXTRA_STR_INPUTS)
 	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py
 	@touch $@
 $(GEN_DIR)/menu_descriptions_data.inc: $(GEN_DIR)/.menu_descriptions.stamp
