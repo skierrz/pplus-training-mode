@@ -2777,11 +2777,10 @@ def run_cat13(rel):
         scratch_base = sb.scratch - swap_off
         sentinel = bytes([(0xA0 + i * 7) & 0xFF for i in range(guard_len)])
         poison = b"\xEE" * 16
-        wbytes(emu, scratch_base + guard_off, sentinel)
-        wbytes(emu, scratch_base + olimar_off, poison)
-
         lab.open_menu()
         lab.menu_nav_to("Stage & Cast > Olimar")
+        wbytes(emu, scratch_base + guard_off, sentinel)
+        wbytes(emu, scratch_base + olimar_off, poison)
         lab.tap(["A"])  # Enter P_OLIMAR so pages::olimarSyncFromSettings() populates menuScratch[104..119].
         emu.advance(6)
         got_guard = emu.read(scratch_base + guard_off, guard_len)
