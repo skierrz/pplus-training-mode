@@ -375,7 +375,8 @@ namespace storage {
                 || (e.id == kAreaOsdPresets && e.generation == 1 && e.used < sizeof(main::OsdPresetsSettings))
                 || (e.id == kAreaStageOptions && e.generation == 1
                     && e.used < offsetof(main::StageOptionsSettings, reserved))
-                || (e.id == kAreaComboTrainer && (e.generation < 3 || e.used < sizeof(main::ComboTrainerSettings)))
+                || (e.id == kAreaComboTrainer
+                    && (e.generation < 3 || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
                 || (e.id == kAreaInputViewer && e.generation == 1
                     && e.used < offsetof(main::InputViewerSettings, reserved)))
             {

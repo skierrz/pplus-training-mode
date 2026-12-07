@@ -1279,7 +1279,7 @@ namespace cpu {
             for (int i = 0; i < count && i < kMaxItemUnits; i++)
             {
                 BaseItem* item = list.at(i);
-                if (game::isRamWord(item) && (game::wordAt(item, kTaskFlags) & kTaskAlive) != 0
+                if (game::isRamWord(item, kTaskFlags) && (game::wordAt(item, kTaskFlags) & kTaskAlive) != 0
                     && objectThreatens(modulesOf(item), selfMod, defColl, bubble, true))
                 {
                     return kHitItem;

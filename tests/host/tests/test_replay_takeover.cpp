@@ -484,4 +484,6 @@ TEST(replay_takeover, gf_slice_translation_and_footstool_best_slot)
     CHECK(game::replayShouldClampFastForward(4u, true, false, 500u, 0u));
     CHECK(!game::replayShouldClampFastForward(4u, true, true, 939u, 1000u));
     CHECK(game::replayShouldClampFastForward(4u, true, true, 940u, 1000u));
+    CHECK(game::replayShouldClampFastForward(4u, true, true, 10u, 60u));
+    CHECK(game::replayShouldClampFastForward(4u, true, true, 0xFFFFFFF0u, 1000u));
 }

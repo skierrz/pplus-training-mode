@@ -1313,7 +1313,7 @@ namespace game {
             if (sceneIs(sc, "scMelee"))
             {
                 const u8* rule = reinterpret_cast<const u8*>(wordAt(sc, kSceneRuleOff));
-                if (isRamWord(rule))
+                if (isRamWord(rule, 0x40u))
                 {
                     ruleRunning = (rule[0x40u] == 1u);
                 }
