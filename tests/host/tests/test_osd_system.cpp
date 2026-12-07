@@ -737,8 +737,10 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(0xF59824FFu, ui::stateColor(ui::kStateColorStun, main::kColorblindOff));
     CHECK_EQ(0xCC4CF5FFu, ui::stateColor(ui::kStateColorGrab, main::kColorblindOff));
     CHECK_EQ(0x6EF8F2FFu, ui::stateColor(ui::kStateColorGalint, main::kColorblindOff));
-    // Off remaps to exact identity; Deuteran remaps green/red to cyan/magenta.
-    CHECK_EQ(0x4ADE80FFu, ui::remapGradeColor(0x4ADE80FFu, main::kColorblindOff));
+    // Off remaps to exact identity; Deuteran remaps both new bold and legacy green/red to cyan/magenta.
+    CHECK_EQ(0x2CE872FFu, ui::remapGradeColor(0x2CE872FFu, main::kColorblindOff));
+    CHECK_EQ(0x33C4FFFFu, ui::remapGradeColor(0x2CE872FFu, main::kColorblindDeuteran));
+    CHECK_EQ(0xE82A74FFu, ui::remapGradeColor(0xFF4250FFu, main::kColorblindDeuteran));
     CHECK_EQ(0x33C4FFFFu, ui::remapGradeColor(0x4ADE80FFu, main::kColorblindDeuteran));
     CHECK_EQ(0xE82A74FFu, ui::remapGradeColor(0xFF948AFFu, main::kColorblindDeuteran));
 }

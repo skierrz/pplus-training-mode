@@ -49,11 +49,11 @@ namespace osd {
         kIdBReverse
     };
 
-    // Neutral P+ status colours: neutral, positive, negative, caution.
+    // Bold arcade P+ status colours: neutral, positive, negative, caution.
     static const gfx::Rgba kWhite = 0xF1F5F9FF;
-    static const gfx::Rgba kGreen = 0x4ADE80FF;
-    static const gfx::Rgba kRed = 0xFF948AFF;
-    static const gfx::Rgba kYellow = 0xFACC15FF;
+    static const gfx::Rgba kGreen = 0x2CE872FF;
+    static const gfx::Rgba kRed = 0xFF4250FF;
+    static const gfx::Rgba kYellow = 0xFFD426FF;
 
     // Sign-based frame advantage colour: positive green, zero neutral, negative red.
     inline gfx::Rgba frameAdvantageColor(int value)

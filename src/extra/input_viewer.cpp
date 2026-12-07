@@ -62,7 +62,7 @@ namespace extra {
         static const gfx::Rgba kColTrigTick = 0xDCE8F4B0u;
         static const gfx::Rgba kColStemWhite = 0xF4F8FC88u;
         static const gfx::Rgba kColStemYellow = 0xFFE01A88u;
-        static const gfx::Rgba kColTagP1 = 0xFF9494FFu;
+        static const gfx::Rgba kColTagP1 = 0xFF424EFFu;
         static const gfx::Rgba kColTagCpu = 0x7CE6FFFFu;
 
 #if TM_TEST_TELEMETRY
@@ -770,7 +770,7 @@ namespace extra {
 
             float nx, ny;
             viewerStickNorm(rawX, rawY, nx, ny);
-            float travel = r * 0.74f;
+            float travel = (r - rim) - dotR;
             float tx = cx + nx * travel * xs;
             float ty = cy - ny * travel;
             if (nx != 0.0f || ny != 0.0f)

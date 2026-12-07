@@ -44,10 +44,10 @@ namespace ui {
     };
 
     enum DiLineKind {
-        kDiLineLive = 0,     // Primary Live DI arc (Electric Sky-Blue -> Crisp White in CB modes)
-        kDiLineSurvival = 1, // Whisper-thin Survival DI guide (~47% alpha, routes through kGradeGood)
-        kDiLineCombo = 2,    // Whisper-thin Combo DI guide (~47% alpha, routes through kGradeBad)
-        kDiLineNoDi = 3,     // Whisper-thin No-DI guide (Neutral Cool Gray ~38% alpha)
+        kDiLineLive = 0,     // Primary Live DI arc (Solar Gold #FFD400 -> Crisp White in CB modes)
+        kDiLineSurvival = 1, // Bold single-pass Survival DI guide (~80% alpha, routes through kGradeGood in CB)
+        kDiLineCombo = 2,    // Bold single-pass Combo DI guide (~82% alpha)
+        kDiLineNoDi = 3,     // Whisper-thin No-DI guide (Neutral Cool Gray ~47% alpha)
         kDiLineBlast = 4,    // Blastzone KO danger tint
         kDiLineSdiA = 5,     // Alternating SDI hitlag shift tick A
         kDiLineSdiB = 6,     // Alternating SDI hitlag shift tick B
@@ -84,8 +84,8 @@ namespace ui {
     TM_STATE_COLOR_FN gfx::Rgba gradeColor(u8 grade, u8 mode)
     {
         static const gfx::Rgba kGrade[main::kColorblindCount][kGradeCount] = {
-            // Off (Standard locked palette; exact match to osd::kGreen/kYellow/kRed/kWhite)
-            {0x4ADE80FFu, 0xFACC15FFu, 0xFF948AFFu, 0xF1F5F9FFu, 0x8C96A4FFu},
+            // Off (Bold arcade palette; exact match to osd::kGreen/kYellow/kRed/kWhite)
+            {0x2CE872FFu, 0xFFD426FFu, 0xFF4250FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
             // Deuteran (M-cone / green-weak)
             {0x33C4FFFFu, 0xFFE044FFu, 0xE82A74FFu, 0xF1F5F9FFu, 0x8C96A4FFu},
             // Protan (L-cone / red-weak)
@@ -107,17 +107,17 @@ namespace ui {
         {
             return c;
         }
-        static const u32 kSrc[13] = {
-            0x4ADE8000u, 0x4CE68800u, 0x3CE89000u, 0x22C55E00u,
-            0xFACC1500u, 0xFFE24A00u, 0xFFD30000u, 0xFFB84800u, 0xF59E0B00u,
-            0xFF948A00u, 0xFF665800u, 0xEF444400u, 0xDC444400u
+        static const u32 kSrc[16] = {
+            0x2CE87200u, 0x4ADE8000u, 0x4CE68800u, 0x3CE89000u, 0x22C55E00u,
+            0xFFD42600u, 0xFACC1500u, 0xFFE24A00u, 0xFFD30000u, 0xFFB84800u, 0xF59E0B00u,
+            0xFF425000u, 0xFF948A00u, 0xFF665800u, 0xEF444400u, 0xDC444400u
         };
         u32 rgb = c & 0xFFFFFF00u;
-        for (int i = 0; i < 13; i++)
+        for (int i = 0; i < 16; i++)
         {
             if (rgb == kSrc[i])
             {
-                u8 g = static_cast<u8>(i < 4 ? kGradeGood : (i < 9 ? kGradeOkay : kGradeBad));
+                u8 g = static_cast<u8>(i < 5 ? kGradeGood : (i < 11 ? kGradeOkay : kGradeBad));
                 return (gradeColor(g, m) & 0xFFFFFF00u) | (c & 0xFFu);
             }
         }
@@ -143,18 +143,18 @@ namespace ui {
             },
             // Deuteran (M-cone / green-weak)
             {
-                0x18202ADCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x2563EBFFu, 0xE82A74FFu,
-                0xFF99F0FFu, 0x464A56FFu, 0xFFE044FFu, 0x8C96A4FFu, 0xF5E8B0FFu, 0x4F46E5FFu
+                0x18202ADCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x1D64F0FFu, 0xE82A74FFu,
+                0xFF99F0FFu, 0x464A56FFu, 0xFFE044FFu, 0x8C96A4FFu, 0xF5E8B0FFu, 0xB06CFFFFu
             },
             // Protan (L-cone / red-weak)
             {
-                0x18202ADCu, 0x38D0FFFFu, 0xDCFFFFFFu, 0x245CE6FFu, 0xFF801CFFu,
-                0xE8D8FFFFu, 0x424652FFu, 0xFFF05AFFu, 0x8C96A4FFu, 0xE8DC9CFFu, 0x5B82FFFFu
+                0x18202ADCu, 0x20C4FFFFu, 0xDCFFFFFFu, 0x245CE6FFu, 0xFF801CFFu,
+                0xE85CE0FFu, 0x424652FFu, 0xFFF05AFFu, 0x8C96A4FFu, 0xE8DC9CFFu, 0x5B82FFFFu
             },
             // Tritan (S-cone / blue-yellow weak)
             {
                 0x18202ADCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0E8FA8FFu, 0xF22E3EFFu,
-                0xFF8CC8FFu, 0x464A56FFu, 0xFF7868FFu, 0x8C96A4FFu, 0xC2DCE0FFu, 0x1A627AFFu
+                0xFF8CC8FFu, 0x464A56FFu, 0xFF7868FFu, 0x8C96A4FFu, 0xFF96A8FFu, 0x1A627AFFu
             }
         };
         u8 m = clampColorblindMode(mode);
@@ -167,23 +167,27 @@ namespace ui {
         u8 m = clampColorblindMode(mode);
         if (kind == kDiLineLive)
         {
-            // Electric Sky-Blue in Standard; Crisp White in all CB modes so it never
-            // collides with Sky-Cyan / Teal Survival guides.
-            return m == main::kColorblindOff ? 0x1E96FFFFu : 0xF8FAFCFFu;
+            // Solar Gold (#FFD400) in Standard: zero clash with blue skies, green grass,
+            // red hitboxes, or Survival/Combo guides. Crisp White in all CB modes.
+            return m == main::kColorblindOff ? 0xFFD400FFu : 0xF8FAFCFFu;
         }
         if (kind == kDiLineSurvival)
         {
-            return (gradeColor(kGradeGood, m) & 0xFFFFFF00u) | 0x94u;
+            if (m == main::kColorblindOff)
+            {
+                return 0x00E858CCu; // Bold emerald (~80% alpha, single-pass zero casing)
+            }
+            return (gradeColor(kGradeGood, m) & 0xFFFFFF00u) | 0xCCu;
         }
         if (kind == kDiLineCombo)
         {
-            // High-luminance translucent guides so Deuteran/Protan/Tritan stay crisp over
-            // dark stages (FD) AND 480i CRT without overpowering 100%-opaque Live DI.
+            // Bold single-pass guides (~82% alpha) so bright stages and 480i CRT stay crisp
+            // without adding dark ink-casing bloat over active hurtboxes.
             static const gfx::Rgba kCombo[main::kColorblindCount] = {
-                0xFF948A9Cu, // Off: bright coral-red (~61% alpha)
-                0xFF66B29Cu, // Deuteran: bright vivid rose-magenta (~61% alpha)
-                0xFFA0389Cu, // Protan: bright luminous amber-orange (~61% alpha)
-                0xFF64709Cu  // Tritan: bright vivid crimson-coral (~61% alpha)
+                0xFF1E32D2u, // Off: bold crimson (~82% alpha)
+                0xFF66B2D2u, // Deuteran: vivid rose-magenta (~82% alpha)
+                0xFFA038D2u, // Protan: luminous amber-orange (~82% alpha)
+                0xFF6470D2u  // Tritan: vivid crimson-coral (~82% alpha)
             };
             return kCombo[m];
         }
@@ -222,9 +226,9 @@ namespace ui {
             if (kind == kTimingMid) return gradeColor(kGradeOkay, m);
             return gradeColor(kGradeBad, m);
         }
-        if (kind == kTimingWindow) return 0x8AF09AFFu;
-        if (kind == kTimingMid) return 0xD8BC4CFFu;
-        return 0xF05E64FFu;
+        if (kind == kTimingWindow) return 0x24E46CFFu;
+        if (kind == kTimingMid) return 0xF7C828FFu;
+        return 0xE82C3CFFu;
     }
 
     TM_STATE_COLOR_FN gfx::Rgba timingWavedashColor(int lateIdx, u8 mode)
@@ -237,8 +241,8 @@ namespace ui {
             return gradeColor(g, m);
         }
         static const gfx::Rgba kWdGrad[8] = {
-            0x8AF09AFFu, 0xA8EA7EFFu, 0xC8E064FFu, 0xE2D052FFu,
-            0xF0BC46FFu, 0xF6A442FFu, 0xF48A48FFu, 0xF06E54FFu
+            0x24E46CFFu, 0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu,
+            0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
         };
         return kWdGrad[idx];
     }
@@ -255,12 +259,12 @@ namespace ui {
         static const gfx::Rgba kTint[main::kColorblindCount][8] = {
             // Off: Red, Green, Blue, Yellow, White, Black, Cyan, Orange
             {0xE63746AFu, 0x2DD273AFu, 0x4182F5AFu, 0xF5CD32AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x2DD7E1AFu, 0xF5822DAFu},
-            // Deuteran (M-cone): Red->Magenta, Green->Sky-Cyan, Yellow->Bright Gold, Orange->Deep Amber
-            {0xE82A74AFu, 0x33C4FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xEBF0F8AFu, 0x20242CB9u, 0xC4FFFFAFu, 0xF59E0BAFu},
-            // Protan (L-cone): Red->Vivid Orange, Green->Sky-Cyan, Yellow->Lemon Gold, Orange->Magenta
-            {0xFF801CAFu, 0x38D0FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xEBF0F8AFu, 0x20242CB9u, 0xDCFFFFAFu, 0xE860C8AFu},
-            // Tritan (S-cone): Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Orange->Coral
-            {0xF22E3EAFu, 0x14E6DCAFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x8EF8F0AFu, 0xFF7868AFu}
+            // Deuteran (M-cone): Red->Magenta, Green->Sky-Cyan, Yellow->Bright Gold, Cyan->Vivid Aqua, Orange->Deep Amber
+            {0xE82A74AFu, 0x33C4FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00C8E8AFu, 0xF59E0BAFu},
+            // Protan (L-cone): Red->Vivid Orange, Green->Sky-Cyan, Yellow->Lemon Gold, Cyan->Vivid Aqua, Orange->Magenta
+            {0xFF801CAFu, 0x38D0FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00C8E8AFu, 0xE860C8AFu},
+            // Tritan (S-cone): Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Vivid Seafoam, Orange->Coral
+            {0xF22E3EAFu, 0x14E6DCAFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00D8C8AFu, 0xFF7868AFu}
         };
         return kTint[clampColorblindMode(mode)][choice - 1u];
     }

@@ -36,8 +36,8 @@ namespace record {
     static const gfx::Rgba kKnob = 0xF4F8FCFF;
     static const gfx::Rgba kShadow = 0x000000D4;
     static const gfx::Rgba kWhite = 0xF1F5F9FF;
-    static const gfx::Rgba kWarn = 0xFACC15FF; // >= 80% capacity
-    static const gfx::Rgba kFull = 0xFF948AFF; // full
+    static const gfx::Rgba kWarn = 0xFFD426FF; // >= 80% capacity
+    static const gfx::Rgba kFull = 0xFF4250FF; // full
     static const gfx::Rgba kMessageBox = 0x0B1018D8;
 
     enum { kSlotMessage = gfx::kTextSlots - 4 };

@@ -103,7 +103,7 @@ namespace common {
     static const float kCreditsMaxScroll = 132.0f;
 
     static const float kCreditsTitleCap = ui::style::kTypeBody;
-    static const float kCreditsSubCap = ui::style::kTypeMeta;
+    static const float kCreditsSubCap = 10.0f;
     static const float kCreditsNameCap = ui::style::kTypeBody;
     static const float kCreditsRoleCap = ui::style::kTypeMeta;
     static const float kCreditsLicCap = ui::style::kTypeMeta;
@@ -299,8 +299,42 @@ namespace common {
 
         float subScale = scaleForCap(kCreditsSubCap);
         float metaMid = (kCreditsMetaTop + kCreditsMetaBot) * 0.5f + dy;
+        float metaY = textYForCap(metaMid - kCreditsSubCap * 0.5f, subScale);
         float metaMaxW = w(496.0f);
-        drawFitText(padX, textYForCap(metaMid - kCreditsSubCap * 0.5f, subScale), subStr, mutedCol, subScale, metaMaxW);
+        const char* sep = NULL;
+        for (const char* p = subStr; p != NULL && p[0] != '\0'; p++)
+        {
+            if (p[0] == ' ' && p[1] == '-' && p[2] == ' ')
+            {
+                sep = p;
+                break;
+            }
+        }
+        if (sep != NULL)
+        {
+            char verBuf[32];
+            int verLen = static_cast<int>(sep - subStr);
+            if (verLen >= static_cast<int>(sizeof(verBuf)))
+            {
+                verLen = static_cast<int>(sizeof(verBuf)) - 1;
+            }
+            for (int i = 0; i < verLen; i++)
+            {
+                verBuf[i] = subStr[i];
+            }
+            verBuf[verLen] = '\0';
+            const char* urlStr = sep + 3;
+            float halfW = w(236.0f);
+            drawFitText(padX, metaY, verBuf, descCol, subScale, halfW);
+            float urlW = gfx::textWidth(urlStr, subScale);
+            float urlDrawW = urlW > halfW ? halfW : urlW;
+            drawFitText(cx(kCreditsInR43 - kFibPad) - urlDrawW, metaY, urlStr, scaleAlpha(0x7CE4D6FFu, pa),
+                        subScale, halfW);
+        }
+        else
+        {
+            drawFitText(padX, metaY, subStr, mutedCol, subScale, metaMaxW);
+        }
 
         // 4. Hardware scissor-clipped open typographic credits list (batched: pass 0 rules, pass 1 text).
         float viewTop = kCreditsViewTopY + dy;
@@ -384,8 +418,9 @@ namespace common {
                            static_cast<int>(kCreditsViewBotY - kCreditsViewTopY), divCol, cols[9], cols[10]);
 
         // 6. License strip + unified glossy vector footer badges (matching Lab Menu, Quick Setup & Settings Modal).
+        float licScale = scaleForCap(kCreditsLicCap);
         float licMid = (kCreditsViewBotY + kFibHair + kCreditsFootTop) * 0.5f + dy;
-        drawFitText(padX, textYForCap(licMid - kCreditsLicCap * 0.5f, subScale), licStr, descCol, subScale, metaMaxW);
+        drawFitText(padX, textYForCap(licMid - kCreditsLicCap * 0.5f, licScale), licStr, descCol, licScale, metaMaxW);
 
         float footMid = (kCreditsFootTop + kFibHair + (kCreditsBotY - kLabBorder)) * 0.5f + dy;
         const char* closeBtn = st.ctrlType == gfPadType::WIIMOTE ? TM_CREDITS_BTN_1 : TM_CREDITS_BTN_B;

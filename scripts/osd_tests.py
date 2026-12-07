@@ -86,7 +86,7 @@ ID_CLIFFWAIT, ID_ACT_OOHITSTUN, ID_FRAME_ADV_HIT, ID_GALINT = 17, 18, 19, 20
 
 OSD = re.compile(r"osd: P(\d) id (\d+): ([^\r\n]*)")
 LEDGE = re.compile(r"ledgedash: P(\d) galint (-?\d+) ledge (\d+) angle (-?[\d.]+)")
-GREEN, RED, WHITE, YELLOW = (74, 222, 128), (255, 148, 138), (241, 245, 249), (250, 204, 21)
+GREEN, RED, WHITE, YELLOW = (44, 232, 114), (255, 66, 80), (241, 245, 249), (255, 212, 38)
 SHOT_DELAY = 10
 # No speed limit (emu.speed_args): every wait here is counted in game frames.
 # A message is photographed SHOT_DELAY frames after it was posted plus the

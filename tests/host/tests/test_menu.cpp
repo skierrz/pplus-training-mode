@@ -3164,6 +3164,15 @@ TEST(menu_summaries, real_extra_submenu_summaries_fit_and_track_state)
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_TECH_WEIGHTS, buf, sizeof(buf)), "Default") == 0);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COMBO_METERS, buf, sizeof(buf)), "All Off") == 0);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OLIMAR, buf, sizeof(buf)), "Default") == 0);
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COMBO_TRAINER, buf, sizeof(buf)), "Off") == 0);
+
+    // P_COMBO_TRAINER labels fixPosition == 1 as "Fixed" (not "Default") and extra overrides as "Custom".
+    main::settings().comboTrainer.fixPosition = 1;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COMBO_TRAINER, buf, sizeof(buf)), "Fixed") == 0);
+    main::settings().comboTrainer.randomizePosition = 1;
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_COMBO_TRAINER, buf, sizeof(buf)), "Custom") == 0);
+    main::settings().comboTrainer.randomizePosition = 0;
+    main::settings().comboTrainer.fixPosition = 0;
 
     // P_SCENE_VIS tracks hidden models/stage/FX/HUD cleanly.
     main::settings().display.stageModel = 0;

@@ -39,6 +39,7 @@
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/menu.h"
+#include "main/ui/osd.h"
 #include "main/ui/suggested_osds.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/state_colors.h"
@@ -381,6 +382,7 @@ namespace extra {
             const char* lbl1 = liveStr(1);
             const char* lbl2 = liveStr(2);
             gfx::Rgba col0 = gradeLut[g];
+            gfx::Rgba col1 = kHudTextValue;
 
             const char* fb = st.lastFeedback;
             bool wdTargetCue = (d == drills::kDrillWavedash && drillPracticeConfig().wdTargetZone != 0u);
@@ -438,11 +440,11 @@ namespace extra {
 
             if (d == drills::kDrillWavedash)
             {
-                // Symmetric 15-cell Wavedash bar: 7 Early (red->coral) | center cell 7 = Perfect f1 | 7 Late (lime->gold->red).
+                // Symmetric 15-cell Wavedash bar: 7 Early (bold crimson) | center cell 7 = Perfect f1 | 7 Late (bold emerald->gold->crimson).
                 static const gfx::Rgba kWdCells[15] = {
-                    0xD43E44FFu, 0xD84440FFu, 0xDC4C3CFFu, 0xE05A38FFu, 0xE66E36FFu, 0xEC8434FFu, 0xF09C36FFu,
-                    0x3CE890FFu,
-                    0x88E260FFu, 0xBCE048FFu, 0xE8D43CFFu, 0xF2B236FFu, 0xEC8434FFu, 0xE25E3AFFu, 0xD43E44FFu
+                    0xE82C3CFFu, 0xE82C3CFFu, 0xE82C3CFFu, 0xEC3838FFu, 0xF04834FFu, 0xF45A30FFu, 0xF66E2CFFu,
+                    0x24E46CFFu,
+                    0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu, 0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
                 };
                 memcpy(cells, kWdCells, sizeof(kWdCells));
                 cellCount = 15;
@@ -513,6 +515,10 @@ namespace extra {
                         v0 = liveStr(20);
                     }
                     v1 = formatAngleDeg(val1, sizeof(val1), r.angleDeg);
+                    if (r.angleDeg > 0.0f && math::isFinitef(r.angleDeg))
+                    {
+                        col1 = osd::wavedashAngleColor(r.angleDeg);
+                    }
                 }
                 else
                 {
@@ -951,7 +957,7 @@ namespace extra {
             {
                 StatPlateRow rows[3];
                 rows[0].label = lbl0; rows[0].value = v0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
-                rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = kHudTextValue;
+                rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = ui::remapGradeColor(col1, cbMode);
                 rows[2].label = lbl2; rows[2].value = v2; rows[2].valueColor = kHudTextValue;
                 drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide, hudAlpha);
             }
