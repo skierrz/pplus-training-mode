@@ -149,6 +149,7 @@ namespace lab {
             st.releaseMask[i] = st.sys[i].held;
         }
         st.stickWaitMask = 0xFF;
+        st.stickWaitTicks = 60u;
     }
 
     static void closeByButton()

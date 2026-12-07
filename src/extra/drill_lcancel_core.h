@@ -278,6 +278,16 @@ namespace extra {
             }
             else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
             {
+                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E Fall): never grade as a missed L-cancel.
+                if (e.lCancel <= 0 && in.autoLCancelActive == 0 && in.status == game::kStatusFall)
+                {
+                    st.inAerial = 0;
+                    st.pressedInAerial = 0;
+                    st.pressInputKind = kLcInputNone;
+                    st.lateWatchActive = 0;
+                    aerial = false;
+                    continue;
+                }
                 // Only treat a landing-frame trigKind as an in-aerial press when
                 // e.lCancel > 0; a landing-frame trigger with e.lCancel <= 0 is
                 // late (not an early in-air press).

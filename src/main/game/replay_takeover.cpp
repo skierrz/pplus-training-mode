@@ -1307,6 +1307,12 @@ namespace game {
                     core.keyframes.lastCaptureFrame = curFrame;
                 }
             }
+            if (core.sourceKind == kReplaySrcSqReplay && core.fastForwardMult > 1u
+                && core.totalFrames > 60u && curFrame + 60u >= core.totalFrames)
+            {
+                // Stop fast-forward 1s before match end so replays never overshoot into exit.
+                core.fastForwardMult = 1u;
+            }
             if (core.sourceKind == kReplaySrcSqReplay && core.fastForwardMult > 1u)
             {
                 u32 steps = replayComputeFastForwardSteps(core.fastForwardMult, s_avgSimUs);
