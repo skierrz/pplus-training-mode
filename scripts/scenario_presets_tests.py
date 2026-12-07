@@ -254,7 +254,8 @@ def wait_settled_grounded(r, max_frames=120):
 
 
 def scenario_off_snapshot_restore(r, sb):
-    """Verify Off default, General > Scenarios menu entry (row 12), and exact snapshot restore."""
+    """Verify Off default, 7-category Lab separation (Scenarios moved to Mode Select),
+    active-preset menu-close non-leak, and exact snapshot restore."""
     res = CT.Result("off-snapshot-restore")
     sb.set_menu(SCEN_OFF, auto_reset=1, side=SIDE_RIGHT, move=MH_UP_AIR)
     r.emu.advance(6)
@@ -263,17 +264,24 @@ def scenario_off_snapshot_restore(r, sb):
             f"preset={d0['activePreset']} snap={d0['snapshotActive']}",
             d0["activePreset"] == SCEN_OFF and d0["snapshotActive"] == 0)
 
+    # General Lab keeps 7 categories with Scenarios separated into Boot Mode Select.
+    lab = LT.Lab(r.emu, [])
+    lab.find_settings()
+    mdef = lab.read_menu_def()
+    cat_titles = [lab.read_page(pid, mdef)["title"] for pid in mdef["cat_pages"]]
+    res.row("General Lab keeps 7 categories without Scenarios", "7 cats, no Scenarios",
+            f"{mdef['cat_count']} cats: {cat_titles}",
+            mdef["cat_count"] == 7 and "Scenarios" not in cat_titles)
+
     # Verify closing the Lab menu while a preset is active does NOT treat the
     # preset's temporary cpu.options / comboTrainer overrides as persisted changes
     # (no save attempt / no write-protect save error on the locked card).
-    log_before_menu = r.emu.log_text()
-    r.emu.press(0, ["START"], frames=2, after=6)           # Master-Detail opens inside Lab pane
-    r.emu.press(0, ["B"], frames=2, after=4)               # Focus Draft C rail (0 = Lab)
-    r.emu.press(0, [], stick=LT.DOWN, frames=2, after=4)   # Rail 1 = Scenarios
-    r.emu.press(0, ["A"], frames=2, after=6)               # Scenarios page (row 0 = Preset)
-    r.emu.press(0, [], stick=LT.RIGHT, frames=2, after=6)  # Combo Lab
+    sb.set_menu(SCEN_COMBO_LAB)
+    r.emu.advance(4)
     d_menu_combo = sb.read()
-    r.emu.press(0, ["START"], frames=2, after=10)  # Close menu while Combo Lab is active
+    log_before_menu = r.emu.log_text()
+    r.emu.press(0, ["START"], frames=2, after=8)   # Open Lab Menu while Combo Lab active
+    r.emu.press(0, ["START"], frames=2, after=10)  # Close menu while Combo Lab active
     d_closed_combo = sb.read()
     combo_fix_live = read_combo_cfg(r.emu, r.opt.base)[2]
     menu_close_log = r.emu.log_text()[len(log_before_menu):]
@@ -284,16 +292,13 @@ def scenario_off_snapshot_restore(r, sb):
             f"preset={d_closed_combo['activePreset']} fix={combo_fix_live} leaked={leaked_save}",
             d_closed_combo["activePreset"] == SCEN_COMBO_LAB and combo_fix_live == 1 and not leaked_save)
 
-    # Re-open menu (Lab menu remembers the Scenarios page and row 0 cursor),
-    # switch to Techchase, then back to Off and close.
-    r.emu.press(0, ["START"], frames=2, after=6)
-    r.emu.press(0, [], stick=LT.RIGHT, frames=2, after=6)  # Techchase
+    # Switch Combo Lab -> Techchase -> Off and verify preset transitions cleanly.
+    sb.set_menu(SCEN_TECHCHASE)
+    r.emu.advance(4)
     d_menu_tech = sb.read()
-    r.emu.press(0, [], stick=LT.LEFT, frames=2, after=4)
-    r.emu.press(0, [], stick=LT.LEFT, frames=2, after=6)   # Back to Off
-    r.emu.press(0, ["START"], frames=2, after=6)           # Close menu
-
-    res.row("Menu row 12 entered Scenarios & switched", "combo=1 tech=2",
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(4)
+    res.row("Preset switches Combo Lab -> Techchase cleanly", "combo=1 tech=2",
             f"combo={d_menu_combo['activePreset']} tech={d_menu_tech['activePreset']}",
             d_menu_combo["activePreset"] == SCEN_COMBO_LAB and d_menu_tech["activePreset"] == SCEN_TECHCHASE)
 
