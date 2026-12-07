@@ -458,8 +458,13 @@ TEST(wave3_viz, di_guide_math_quantization_and_lifetime)
     CHECK(diGuideShouldTerminate(25, 18, false, false, 0x45));   // new hit raised hitstun
     CHECK(diGuideShouldTerminate(15, 16, true, false, 0x45));    // landed after aerial launch
     CHECK(!diGuideShouldTerminate(15, 16, true, true, 0x45));    // still sliding from grounded launch
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x73));   // Cliff_Catch_Move
     CHECK(diGuideShouldTerminate(12, 13, false, false, 0x74));   // Cliff_Catch
-    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x51));   // Passive tech
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x4A));   // Down
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x51));   // DownStand
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x60));   // Passive tech
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x62));   // PassiveWall tech
+    CHECK(diGuideShouldTerminate(12, 13, false, false, 0x64));   // PassiveCeil tech
 
     CHECK_NEAR(1.0f, diGuideAlphaScale(30, 30, true, 0), 0.005f);
     CHECK_NEAR(0.75f, diGuideAlphaScale(15, 30, true, 0), 0.005f);

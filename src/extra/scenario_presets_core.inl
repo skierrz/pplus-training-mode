@@ -37,8 +37,12 @@ namespace extra {
         {
             if (toSettings)
             {
+                u8 savedTechOsd = s.cpu.options.techTrackerOsd;
+                u8 savedMeterNums = s.comboTrainer.meterNumbers;
                 memcpy(&s.cpu.options, &st.snapshotCpu, sizeof(s.cpu.options));
                 memcpy(&s.comboTrainer, &st.snapshotCombo, sizeof(s.comboTrainer));
+                s.cpu.options.techTrackerOsd = savedTechOsd;
+                s.comboTrainer.meterNumbers = savedMeterNums;
                 s.general.playerPercent = st.snapshotPlayerPercent;
                 s.general.lockPlayerPercent = st.snapshotLockPlayerPercent;
                 s.general.playerInfiniteShields = st.snapshotPlayerInfShields;
