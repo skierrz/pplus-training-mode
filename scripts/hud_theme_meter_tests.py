@@ -374,7 +374,7 @@ def enable_multi_hud(emu, settings):
     emu.h.call("write_mem", addr=settings + S_CPU_INFO_ROWS, hex="0203040500000000")
     emu.h.call("write_mem", addr=settings + S_INPUT_VIEWER, hex="03")
     emu.h.call("write_mem", addr=settings + S_DI_DISPLAY, hex="01")
-    emu.h.call("write_mem", addr=settings + S_DI_VECTOR_MODE, hex="08")
+    emu.h.call("write_mem", addr=settings + S_DI_VECTOR_MODE, hex="03")  # All + No-DI guides
     emu.h.call("write_mem", addr=settings + S_OSD_POSITION, hex="01")  # Sides
     emu.h.call("write_mem", addr=settings + S_OSD_WAVEDASH, hex="01")
     emu.h.call("write_mem", addr=settings + S_OSD_LEDGEDASH, hex="01")

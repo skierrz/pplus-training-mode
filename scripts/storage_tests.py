@@ -944,7 +944,7 @@ def s_errors(emu, ctx):
             w is None and unchanged)
     lab.open_menu(keep=True)
     lab.menu_nav_to("OSDs > Individual OSDs > Wavedash")
-    lab.toggle_off(SET["wavedash"])
+    lab.toggle_on(SET["wavedash"])
     pos = lab.log_pos()
     lab.close_menu()
     emu.advance(60)
@@ -953,7 +953,9 @@ def s_errors(emu, ctx):
     skipped = "storage: settings not saved: newer format on the card" in log_after
     res.row("a change, menu closed", "not saved (newer format on card); change kept in RAM",
             f"{w.group(0) if w else 'no write'}, skipped={skipped}, wavedash={emu.u8(base + SET['wavedash'])}",
-            w is None and skipped and emu.u8(base + SET["wavedash"]) == 0)
+            w is None and skipped and emu.u8(base + SET["wavedash"]) == 1)
+    nav.finish_training(emu)
+    emu.advance(20)
     return res
 
 

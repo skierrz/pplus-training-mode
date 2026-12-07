@@ -469,6 +469,35 @@ TEST(prop_storage, dual_slot_state_machine_and_detach_flush)
     tickMatch(6);
     CHECK_EQ(writesAtBusy + 2, host::card::writes());
     storage::detach();
+
+    // Deterministic regression (caught by seed 0x1337C0DE): valid slot A (seq >= 1)
+    // + corrupt slot B (e.g. SD full torn write), then transient read error on slot A
+    // at boot, followed by a clean save -> must overwrite unread slot A so stale A
+    // cannot shadow the new sequence-1 save on the next clean reboot.
+    host::mem::clearArena();
+    host::fakes::reset();
+    host::card::reset();
+    drainAllDrivers();
+    bootMatchFresh();
+    main::settings().controls.advanceDelay = 17;
+    storage::settingsMenuClosed();
+    storage::detach();
+    host::card::setFull(true);
+    bootMatchFresh();
+    main::settings().controls.advanceDelay = 19;
+    storage::settingsMenuClosed();
+    storage::detach(); // leaves torn/corrupt settings-b.bin while settings-a.bin holds seq 1 (delay 17)
+    cleanCardFlags();
+    host::card::setReadStatus(1, 2, true); // transient read failure on settings-a.bin
+    bootMatchFresh();
+    cleanCardFlags();
+    main::settings().controls.advanceDelay = 23;
+    storage::settingsMenuClosed();
+    storage::detach();
+    bootMatchFresh();
+    CHECK_EQ(23, static_cast<int>(main::settings().controls.advanceDelay));
+    storage::detach();
+
     host::mem::clearArena();
     host::fakes::reset();
     host::card::reset();

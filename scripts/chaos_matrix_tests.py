@@ -35,7 +35,7 @@ import wii_strict_tests as WS  # noqa: E402
 from harness import HarnessError, Timeout  # noqa: E402
 
 # (cell_id, all_modes_row, solo, p1, cpu, stage, action_kind)
-# Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 1..16).
+# Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 1..17).
 MATRIX = [
     ("01-combolab-squirtle",     1,  False, "squirtle",     "bowser",       "yoshis_story",      "combat"),
     ("02-techchase-sheik-ic",    2,  False, "sheik",        "ice_climbers", "battlefield",       "combat"),
@@ -53,6 +53,7 @@ MATRIX = [
     ("14-sdi-yoshi",             14, False, "yoshi",        "fox",          "yoshis_story",      "combat"),
     ("15-floorhug-olimar",       15, False, "olimar",       "fox",          "battlefield",       "olimar"),
     ("16-floathover-peach",      16, True,  "peach",        "fox",          "final_destination", "float"),
+    ("17-footstool-falco",       17, False, "falco",        "fox",          "battlefield",       "combat"),
 ]
 
 CELL_NAMES = [c[0] for c in MATRIX]
@@ -203,7 +204,7 @@ def cmd_test_chaos_matrix(rest):
             "-C", "Dolphin.Core.PageTableFastmem=False",
         ]
     mode_tag = "JIT" if opts.jit else "Strict-MMU (CPUCore=5, MMU=True, Fastmem=False)"
-    print(f"=== [{label}] {len(selected)}/16 curated-mode cells | {mode_tag} ===")
+    print(f"=== [{label}] {len(selected)}/{len(MATRIX)} curated-mode cells | {mode_tag} ===")
 
     results = []
     failures = []
@@ -227,6 +228,13 @@ def cmd_test_chaos_matrix(rest):
                     poke = table.get("PokemonResource")
                     if poke is None or poke[2] < 1:
                         raise ChaosError(f"extra missing from PokemonResource ({poke})")
+
+                    # Verify curated mode actually armed (not silently dropped back to Freeplay Lab).
+                    cell_log = emu.log_text()[cell_pos:]
+                    if not re.search(r"curated:|drills:.*armed|scenario_presets:|drill_practice:|combo_break_rush:", cell_log):
+                        raise ChaosError("curated mode did not emit arm/attach confirmation in log")
+                    if "main: attached in scMelee" not in cell_log:
+                        raise ChaosError("match module did not attach cleanly")
 
                     gf0 = nav.game_frame(emu)
                     en_before, f_before = _check_fighters_finite(emu, solo)

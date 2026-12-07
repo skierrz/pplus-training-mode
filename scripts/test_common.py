@@ -142,7 +142,8 @@ _NAME = None
 PROBLEMS = [
     r"\[{name}\] modules?( \w+)?: (not loaded|refused|still loaded|heap has|temp heap|scene hooks)",
     r"\[{name}\] hook [\w ]+: (stub check: unrecognised|.*not installing|removed again)",
-    r"Can't Alloc|has allocated block|OSPanic|Invalid read|Invalid write",
+    r"Can't Alloc|has allocated block|OSPanic|Invalid read|Invalid write|back to baseline: NO",
+    r"DSI exception|ISI exception|Machine Check|Data TLB|Program exception",
 ]
 
 
@@ -658,8 +659,8 @@ def run_scenario_suite(
                     nav.finish_training(emu)
                     if finish_advance > 0:
                         emu.advance(finish_advance)
-                except (Timeout, nav.NavError, HarnessError):
-                    pass
+                except (Timeout, nav.NavError, HarnessError) as exc:
+                    failed.append(("finish_training", [f"{type(exc).__name__}: {exc}"]))
     except (OSError, HarnessError, Timeout, nav.NavError) as exc:
         why = f"boot: {type(exc).__name__}: {exc}"
 

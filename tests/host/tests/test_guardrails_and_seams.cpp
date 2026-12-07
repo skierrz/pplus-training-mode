@@ -611,28 +611,36 @@ TEST(fuzz, nan_inf_and_extreme_coords_in_geom_di_and_heatmap)
     for (u32 i = 0; i < sizeof(kWeird) / sizeof(kWeird[0]); i++)
     {
         float sq = extra::diPickerSqrt(kWeird[i]);
-        CHECK(sq >= 0.0f || sq != sq); // never negative
+        CHECK(math::isFinitef(sq) && sq >= 0.0f);
         float nx = kWeird[i];
         float ny = kWeird[(i + 3) % 8];
         extra::diNormalizeUnit(nx, ny);
+        CHECK(math::isFinitef(nx) && math::isFinitef(ny));
         extra::DiVectorResult rs = extra::resolveSurvivalDi(kWeird[i], ny, 0.0f, 0.0f, 1.0f);
         extra::DiVectorResult rc = extra::resolveMaxComboDi(kWeird[i], ny, 0.0f, 0.0f, 1.0f);
+        CHECK(math::isFinitef(rs.dx) && math::isFinitef(rs.dy));
+        CHECK(math::isFinitef(rc.dx) && math::isFinitef(rc.dy));
         s16 q = extra::diQuantizeCoord(kWeird[i]);
-        (void)rs;
-        (void)rc;
-        (void)q;
+        CHECK(q >= -32760 && q <= 32760);
     }
 
-    // 2. hitbox_heatmap_core: NaN/Inf capsules and bounds clamping
+    // 2. hitbox_heatmap_core: NaN/Inf capsules and bounds clamping must NEVER poison HitboxBounds
     extra::HitboxBounds b;
     extra::boundsReset(b);
     for (u32 i = 0; i < sizeof(kWeird) / sizeof(kWeird[0]); i++)
     {
         float p1[3] = {kWeird[i], kWeird[(i + 1) % 8], 0.0f};
         float p2[3] = {kWeird[(i + 2) % 8], kWeird[(i + 3) % 8], 0.0f};
-        (void)extra::boundsAccumulateCapsule(b, 0.0f, 0.0f, p1, p2, kWeird[(i + 4) % 8]);
-        (void)extra::heatmapColor(static_cast<u8>(i * 37), static_cast<u8>(i == 0 ? 0 : i),
-                                  extra::opacityPercentToAlpha(static_cast<u8>(i * 40)));
+        bool hit = extra::boundsAccumulateCapsule(b, 0.0f, 0.0f, p1, p2, kWeird[(i + 4) % 8]);
+        if (hit)
+        {
+            CHECK(math::isFinitef(b.worldXMin) && math::isFinitef(b.worldXMax));
+            CHECK(math::isFinitef(b.worldYMin) && math::isFinitef(b.worldYMax));
+            CHECK(math::isFinitef(b.width) && math::isFinitef(b.height));
+        }
+        u32 hc = extra::heatmapColor(static_cast<u8>(i * 37), static_cast<u8>(i == 0 ? 0 : i),
+                                     extra::opacityPercentToAlpha(static_cast<u8>(i * 40)));
+        CHECK(hc != 0u || extra::opacityPercentToAlpha(static_cast<u8>(i * 40)) == 0u);
     }
     // Valid finite capsule still succeeds cleanly.
     extra::boundsReset(b);

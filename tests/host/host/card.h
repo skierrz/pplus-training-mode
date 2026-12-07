@@ -25,6 +25,9 @@ namespace card {
     void setDelay(int polls);
     // The write-protect switch: folder, write and delete requests fail.
     void setLocked(bool locked);
+    // Pre-flight SD hardware checks returned by gfFileIO::checkSDInserted / checkSDWriteProtected.
+    void setPreflightInserted(bool inserted);
+    void setPreflightLocked(bool locked);
     // No room: a write stores half of what was sent and ends "short".
     void setFull(bool full);
     // Fault injection: the Nth read from now (1 = next read, 0 = off) hits a

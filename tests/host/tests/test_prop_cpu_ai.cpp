@@ -420,8 +420,9 @@ TEST(prop_cpu, auto_lcancel_shffl_shield_timing_tdi_pretech)
         }
     }
 
-    // 3. Full Move Shield Timing across 800 random states + NaN distSq (B18, B28).
-    for (int trial = 0; trial < 800; trial++)
+    // 3. Full Move Shield Timing across randomized states + NaN / Inf / negative distSq (B18, B28).
+    const int shieldTrials = host::prop::envFuzzIters(800);
+    for (int trial = 0; trial < shieldTrials; trial++)
     {
         cpu::ShieldHoldInput in;
         in.shieldTiming = static_cast<u8>(rng.coin(80u) ? cpu::kShieldTimingFullMove : rng.u32Range(0u, 3u));
@@ -432,12 +433,13 @@ TEST(prop_cpu, auto_lcancel_shffl_shield_timing_tdi_pretech)
         in.attackerDamageHitlag = rng.coin(20u);
         in.attackerCanAct = rng.coin(20u);
         in.attackerHasMoreHits = rng.coin(75u);
-        in.distSq = rng.coin(10u) ? makeNaN() : rng.floatRange(0.0f, 3000.0f);
+        in.distSq = rng.coin(15u) ? rng.hostileFloat() : rng.floatRange(0.0f, 3000.0f);
         in.holdFrames = static_cast<u8>(rng.u32Range(0u, 80u));
 
         bool hold = cpu::shouldHoldFullMoveShield(in);
         if (in.shieldTiming != cpu::kShieldTimingFullMove || !in.attackerReadable || in.latchedStatus < 0
-            || in.holdFrames >= cpu::kFullMoveMaxHold || in.distSq > cpu::kFullMoveMaxDistSq
+            || in.holdFrames >= cpu::kFullMoveMaxHold
+            || !(in.distSq >= 0.0f && in.distSq <= cpu::kFullMoveMaxDistSq)
             || in.attackerStatus != in.latchedStatus || !cpu::isAttackerMoveStatus(in.attackerStatus)
             || in.attackerHitstun > 0 || in.attackerDamageHitlag || in.attackerCanAct || !in.attackerHasMoreHits)
         {

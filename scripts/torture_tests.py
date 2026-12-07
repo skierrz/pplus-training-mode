@@ -126,6 +126,7 @@ S_CAMERA = 16
 S_DI_DISPLAY = 19
 S_OFFLINE_VS = 21
 S_ACTION_LOG = 22
+S_COMBO_CTR = 23
 S_HUD = 41
 S_HITBOXES = 42
 S_MODELS = 43
@@ -136,6 +137,7 @@ S_HEATMAP = 47
 S_HEATMAP_BOUNDS = 48
 S_GRAB_VIZ = 51
 S_INPUT_VIEWER = 52
+S_HITBOX_COLOR = 53
 S_DI_VECTOR = 54
 S_PSA = 55
 S_HMN_INFO_SIZE = 57
@@ -161,6 +163,14 @@ S_CPU_ADAPTIVE = 165
 S_CPU_TECH_OSD = 182
 S_REC_START_PAUSED = 194
 S_OSD_CUSTOM_MASKS = 464
+S_STAGE_WOLF_FLASH = 404
+S_STAGE_LEDGE_GRAB = 405
+S_COMBO_METER_NUMS = 431
+S_OSD_RAR = 477
+S_OSD_BREVERSE = 478
+S_OSD_FLAGS = 479
+S_IV_MOVE_FD = 706
+S_IV_HITBOX_ARROWS = 707
 
 # ActionLogDebugBlock ("TMAL", src/extra/action_log_core.h).
 TMAL_MAGIC = 0x544D414C
@@ -187,6 +197,7 @@ BUCKETS = {
         "cat7-freeze-fa-modal-race",
         "cat8-4ctrl-hybrid-port-control",
         "cat9-extreme-stage-camera-gx-d3d",
+        "cat14-regressions-fa-standby",
     ],
     4: [
         "cat2-4p-maxload-heap-display",
@@ -262,9 +273,12 @@ def enable_all_overlays_and_osds(emu, settings_addr, *, psa=1, frame_meter=1, co
     w8(emu, settings_addr + S_LEDGE_GALINT, 1)
     w8(emu, settings_addr + S_LEDGE_PANEL, 1)
     w8(emu, settings_addr + S_DI_DISPLAY, 1)
+    w8(emu, settings_addr + S_DI_VECTOR, 3)      # All + No-DI guides (0..3)
     w8(emu, settings_addr + S_ACTION_LOG, frame_meter)
+    w8(emu, settings_addr + S_COMBO_CTR, 1)
     w8(emu, settings_addr + S_HUD, 1)
     w8(emu, settings_addr + S_HITBOXES, 3)       # Both
+    w8(emu, settings_addr + S_HITBOX_COLOR, 1)   # Property colors
     w8(emu, settings_addr + S_MODELS, 3)         # Both
     w8(emu, settings_addr + S_ENV_COLL, 1)
     w8(emu, settings_addr + S_STAGE_MODEL, 1)
@@ -274,18 +288,26 @@ def enable_all_overlays_and_osds(emu, settings_addr, *, psa=1, frame_meter=1, co
     w8(emu, settings_addr + S_GRAB_VIZ, 3)       # Both
     w8(emu, settings_addr + S_INPUT_VIEWER, 3)   # Both
     w8(emu, settings_addr + S_PSA, psa)
+    w8(emu, settings_addr + S_STAGE_WOLF_FLASH, 2)
+    w8(emu, settings_addr + S_STAGE_LEDGE_GRAB, 3)
+    w8(emu, settings_addr + S_COMBO_METER_NUMS, 2)
+    w8(emu, settings_addr + S_IV_MOVE_FD, 2)
+    w8(emu, settings_addr + S_IV_HITBOX_ARROWS, 2)
     # P1 & CPU Info Display: all 8 rows populated.
     w8(emu, settings_addr + S_HMN_INFO_SIZE, 0)
     wbytes(emu, settings_addr + S_HMN_INFO_ROWS, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
     w8(emu, settings_addr + S_CPU_INFO_SIZE, 0)
     wbytes(emu, settings_addr + S_CPU_INFO_ROWS, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
-    # All 19 main OSD toggles + maxMessages=6 + Timing Meter All + Tech Sparkle Both + P+ Tech OSD.
+    # All 19 main OSD toggles + RAR/B-Reverse + Show CPU OSDs + maxMessages=6 + Timing Meter All + Tech Sparkle Both.
     w8(emu, settings_addr + S_OSD_FA_SHIELD, 1)
     w8(emu, settings_addr + S_OSD_FA_HIT, 1)
     wbytes(emu, settings_addr + S_OSD_WAVEDASH, bytes([1] * (S_OSD_ITEM_THROW - S_OSD_WAVEDASH + 1)))
     w8(emu, settings_addr + S_OSD_MAX_MSGS, 6)
     w8(emu, settings_addr + S_OSD_TIMING_METER, 4)  # All
     w8(emu, settings_addr + S_OSD_SPARKLE, 3)
+    w8(emu, settings_addr + S_OSD_RAR, 1)
+    w8(emu, settings_addr + S_OSD_BREVERSE, 1)
+    w8(emu, settings_addr + S_OSD_FLAGS, 1)      # kOsdFlagShowCpu
     w8(emu, settings_addr + S_CPU_TECH_OSD, 1)
     # Combo Trainer floating meters (all 7).
     RC.write_combo_settings(emu, settings_addr, enabled=combo_enabled, enabled_meters=RC.METER_ALL)
@@ -505,7 +527,7 @@ def run_cat1(rel):
     with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True) as (_proc, emu):
         pos0 = len(emu.log_text())
         nav.boot_to_training_css(emu)
-        nav.start_quick_match(emu, stage=STAGE_BF, p1=FSW.ROSTER_INFO["Ice Climbers"],
+        nav.start_quick_match(emu, stage=STAGE_FD, p1=FSW.ROSTER_INFO["Ice Climbers"],
                               cpu=FSW.ROSTER_INFO["Fox"], seed_rng=True)
         emu.advance(30)
 
@@ -524,21 +546,65 @@ def run_cat1(rel):
         total_cycles = 0
 
         # Phase A: Ice Climbers mid-hitlag, mid-grab, mid-shieldstun rapid save/load (20 cycles).
-        # Walk close to Fox CPU.
-        g = CT.Game(emu)
-        for _ in range(90):
-            dx = g.fighter(g.entry(1))["x"] - g.fighter(g.entry(0))["x"]
-            if abs(dx) < 10.0:
-                break
-            emu.hold(0, stick=(228 if dx > 0 else 28, 128))
-            emu.advance(2)
-        emu.neutral(0)
-        emu.advance(6)
+        def approach_and_face(max_dist):
+            def wait_idle(limit=35):
+                for _ in range(limit):
+                    if g.fighter(g.entry(0))["status"] == 0:
+                        break
+                    emu.advance(1)
 
-        # Mid-attack / hitlag save + 7 rapid load/re-save cycles.
-        emu.hold(0, buttons=["A"], stick=(228 if g.fighter(g.entry(1))["x"] > g.fighter(g.entry(0))["x"] else 28, 128))
-        emu.advance(8)
+            for _pass in range(3):
+                for _ in range(90):
+                    f0 = g.fighter(g.entry(0))
+                    f1 = g.fighter(g.entry(1))
+                    dx = f1["x"] - f0["x"]
+                    if abs(dx) < max_dist:
+                        break
+                    spd = 228 if abs(dx) > 22.0 else 172
+                    emu.hold(0, stick=(spd if dx > 0 else 256 - spd, 128))
+                    emu.advance(2)
+                emu.neutral(0)
+                wait_idle(35)
+                f0 = g.fighter(g.entry(0))
+                f1 = g.fighter(g.entry(1))
+                dx = f1["x"] - f0["x"]
+                if abs(dx) <= max_dist + 0.5:
+                    break
+            f0 = g.fighter(g.entry(0))
+            f1 = g.fighter(g.entry(1))
+            dx = f1["x"] - f0["x"]
+            if (dx > 0 and f0["lr"] < 0) or (dx < 0 and f0["lr"] > 0):
+                emu.hold(0, stick=(168 if dx > 0 else 88, 128))
+                emu.advance(3)
+                emu.neutral(0)
+                wait_idle(20)
+
+        g = CT.Game(emu)
+        approach_and_face(7.5)
+
+        # Mid-attack / hitlag save + 7 rapid load/re-save cycles (tap A for Jab/F-Smash swing, verify real hitlag/hit!).
+        cpu_dmg0 = g.fighter(g.entry(1))["damage"]
+        saw_hitlag = False
+        for step in range(24):
+            if step < 3:
+                emu.hold(0, buttons=["A"])
+            elif step == 3:
+                emu.neutral(0)
+            emu.advance(1)
+            f1_now = g.fighter(g.entry(1))
+            if f1_now["hitlag"] > 0 or f1_now["damage"] > cpu_dmg0 + 0.1:
+                saw_hitlag = True
+                break
         emu.neutral(0)
+        if not saw_hitlag:
+            f0_d = g.fighter(g.entry(0))
+            f1_d = g.fighter(g.entry(1))
+            raise TortureError(
+                f"cat1 IC attack never connected for hitlag precondition "
+                f"(dmg={cpu_dmg0:.1f}->{f1_d['damage']:.1f}, "
+                f"p1=({f0_d['x']:.1f},{f0_d['y']:.1f},lr={f0_d['lr']:.0f},st={f0_d['status']:#x}), "
+                f"cpu=({f1_d['x']:.1f},{f1_d['y']:.1f},st={f1_d['status']:#x}))"
+            )
         kind, _ = ss_cmd(emu, ss_addr, 1)
         if kind != "saved":
             raise TortureError(f"cat1 IC hitlag initial save failed: {kind}")
@@ -553,10 +619,24 @@ def run_cat1(rel):
                 raise TortureError(f"cat1 IC hitlag resave #{i} failed: {k1}")
             total_cycles += 1
 
-        # Mid-grab save/load (7 cycles).
-        emu.hold(0, buttons=["Z"])
-        emu.advance(5)
+        # Mid-grab save/load (7 cycles) - walk back into grab range, face CPU, and verify real grab/capture status!
+        emu.advance(25)
+        approach_and_face(6.8)
+        saw_grab = False
+        for step in range(18):
+            if step < 3:
+                emu.hold(0, buttons=["Z"])
+            elif step == 3:
+                emu.neutral(0)
+            emu.advance(1)
+            st0 = g.fighter(g.entry(0))["status"]
+            st1 = g.fighter(g.entry(1))["status"]
+            if (0x34 <= st0 <= 0x3C) or (0x3D <= st1 <= 0x3F):
+                saw_grab = True
+                break
         emu.neutral(0)
+        if not saw_grab:
+            raise TortureError(f"cat1 IC grab precondition never entered grab status (p1={g.fighter(g.entry(0))['status']:#x}, cpu={g.fighter(g.entry(1))['status']:#x})")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat1 IC grab initial save failed")
         for i in range(7):
@@ -565,12 +645,29 @@ def run_cat1(rel):
                 raise TortureError(f"cat1 IC grab load #{i} failed")
             total_cycles += 1
 
-        # Mid-shieldstun save/load (6 cycles): CPU shields, P1 attacks shield.
+        # Mid-shieldstun save/load (6 cycles): throw inward (never offstage), wait for CPU Guard, jab shield!
+        f1_pre_throw = g.fighter(g.entry(1))
+        emu.press(0, [], stick=(28 if f1_pre_throw["x"] > 0 else 228, 128), frames=6, after=25)
         w8(emu, settings + S_CPU_BEHAVIOR, CT.BEHAVIOR["Shield"])
-        emu.advance(12)
-        emu.hold(0, buttons=["A"])
-        emu.advance(5)
+        for _ in range(120):
+            if 0x1A <= g.fighter(g.entry(1))["status"] <= 0x1E:
+                break
+            emu.advance(2)
+        approach_and_face(7.5)
+        saw_guard = False
+        for step in range(20):
+            if step < 3:
+                emu.hold(0, buttons=["A"])
+            elif step == 3:
+                emu.neutral(0)
+            emu.advance(1)
+            st1 = g.fighter(g.entry(1))["status"]
+            if st1 == 0x1D or (0x1A <= st1 <= 0x1E and g.fighter(g.entry(1))["hitlag"] > 0):
+                saw_guard = True
+                break
         emu.neutral(0)
+        if not saw_guard:
+            raise TortureError(f"cat1 IC shieldstun precondition never hit CPU shield (cpu status={g.fighter(g.entry(1))['status']:#x})")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat1 IC shieldstun initial save failed")
         for i in range(6):
@@ -639,19 +736,18 @@ def run_cat1(rel):
         emu.advance(8)
         check_network_heap(emu, "cat1-post-ic-record")
 
-        # Phase C: Swap to Olimar -> pluck 6 Pikmin -> 12 rapid save/load cycles.
+        # Phase C: Swap to Olimar -> pluck full 4-Pikmin P+ squad via Neutral-B (NOT Down-B Whistle!) -> 12 rapid save/load cycles.
         apply_swap_live(emu, lab, sb, "Olimar", 1, "Fox", 0)
-        # Re-read settings overlays intact and pluck 6 Pikmin via Down-B.
-        for _ in range(7):
-            emu.hold(0, buttons=["B"], stick=(128, 28))
-            emu.advance(6)
+        for _ in range(5):
+            emu.hold(0, buttons=["B"], stick=(128, 128))
+            emu.advance(5)
             emu.neutral(0)
-            emu.advance(22)
+            emu.advance(24)
         fv_oli = CHG.FighterView(emu, 0)
         piks = OL.pikmin_color_and_maturity(emu, fv_oli)
         print(f"  cat1 Olimar active Pikmin count={len(piks)}")
-        if len(piks) < 3:
-            raise TortureError(f"cat1 Olimar expected >=3 Pikmin plucked, got {len(piks)}")
+        if len(piks) < 4:
+            raise TortureError(f"cat1 Olimar expected full 4-Pikmin P+ squad via Neutral-B, got {len(piks)}")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat1 Olimar save failed")
         for i in range(12):
@@ -1034,8 +1130,8 @@ def run_cat6(rel):
         emu.advance(20)
         check_no_problems(emu, mpos, "cat6b-ic")
 
-        # ---- 6c. Olimar 6-Pikmin pluck/whistle/D-Pad presets + swaps + savestates ----
-        print("  [6c] Olimar 6-Pikmin pluck/whistle/D-Pad presets + swaps + savestates")
+        # ---- 6c. Olimar 4-Pikmin (P+ max) pluck/whistle/D-Pad presets + swaps + savestates ----
+        print("  [6c] Olimar 4-Pikmin pluck/whistle/D-Pad presets + swaps + savestates")
         mpos = len(emu.log_text())
         nav.start_quick_match(emu, stage=STAGE_FD, p1=FSW.ROSTER_INFO["Olimar"],
                               cpu=FSW.ROSTER_INFO["Fox"], seed_rng=True)
@@ -1048,11 +1144,11 @@ def run_cat6(rel):
         w16(emu, settings + OL.S_OLI_CMAT_MODE, 0x0800)
         w16(emu, settings + OL.S_OLI_PRESETS, 0x1234)
         emu.advance(4)
-        for _ in range(7):
-            emu.hold(0, buttons=["B"], stick=(128, 28))
+        for _ in range(5):
+            emu.hold(0, buttons=["B"], stick=(128, 128))  # Neutral-B Pluck (NOT Down-B Whistle)
             emu.advance(5)
             emu.neutral(0)
-            emu.advance(20)
+            emu.advance(24)
         # Whistle (Down-B when full / or trigger D-Pad Preset).
         emu.press(0, ["DUP"], frames=3, after=12)
         emu.press(0, ["DRIGHT"], frames=3, after=12)
@@ -1062,8 +1158,8 @@ def run_cat6(rel):
         emu.advance(18)
         fv_oli6 = CHG.FighterView(emu, 0)
         piks_pre = OL.pikmin_color_and_maturity(emu, fv_oli6)
-        if len(piks_pre) < 3:
-            raise TortureError(f"cat6c Olimar expected >=3 Pikmin before save, got {len(piks_pre)}")
+        if len(piks_pre) < 4:
+            raise TortureError(f"cat6c Olimar expected full 4-Pikmin P+ squad before save, got {len(piks_pre)}")
         if ss_cmd(emu, ss_addr, 1)[0] != "saved":
             raise TortureError("cat6c Olimar save failed")
         emu.advance(10)
@@ -1677,19 +1773,43 @@ def run_cat7(rel):
         g = CT.Game(emu)
         for _ in range(80):
             dx = g.fighter(g.entry(1))["x"] - g.fighter(g.entry(0))["x"]
-            if abs(dx) < 9.5:
+            if abs(dx) < 8.0:
                 break
-            emu.hold(0, stick=(228 if dx > 0 else 28, 128))
+            emu.hold(0, stick=(190 if dx > 0 else 66, 128))
             emu.advance(2)
         emu.neutral(0)
-        # Trigger Mario F-Smash hitlag -> open/close Lab + Credits + savestate mid-hitlag!
-        emu.hold(0, buttons=["A"], stick=(228 if g.fighter(g.entry(1))["x"] > g.fighter(g.entry(0))["x"] else 28, 128))
-        emu.advance(12)
+        emu.advance(8)
+        f0_7c = g.fighter(g.entry(0))
+        dx_7c = g.fighter(g.entry(1))["x"] - f0_7c["x"]
+        if (dx_7c > 0 and f0_7c["lr"] < 0) or (dx_7c < 0 and f0_7c["lr"] > 0):
+            emu.hold(0, stick=(170 if dx_7c > 0 else 86, 128))
+            emu.advance(4)
+            emu.neutral(0)
+            emu.advance(6)
+        # Trigger Mario Jab/F-Smash hitlag -> verify contact -> open/close Lab + savestate mid-hitlag!
+        dmg0_7c = g.fighter(g.entry(1))["damage"]
+        saw_7c_hit = False
+        for step in range(24):
+            if step < 3:
+                emu.hold(0, buttons=["A"])
+            elif step == 3:
+                emu.neutral(0)
+            emu.advance(1)
+            f1_7c = g.fighter(g.entry(1))
+            if f1_7c["hitlag"] > 0 or f1_7c["damage"] > dmg0_7c + 0.1:
+                saw_7c_hit = True
+                break
         emu.neutral(0)
-        ss_cmd(emu, ss_addr, 1)
+        if not saw_7c_hit:
+            raise TortureError("cat7c Mario attack never connected for hitlag race precondition")
+        k7s, d7s = ss_cmd(emu, ss_addr, 1)
+        if k7s != "saved":
+            raise TortureError(f"cat7c mid-hitlag save failed: {k7s} ({d7s})")
         lab.open_menu()
         lab.close_menu()
-        ss_cmd(emu, ss_addr, 2)
+        k7l, d7l = ss_cmd(emu, ss_addr, 2)
+        if k7l != "loaded":
+            raise TortureError(f"cat7c mid-hitlag load failed: {k7l} ({d7l})")
         # Rapidly flood OSDs (wavedash / shorthop / fastfall) and race Lab Menu + Brawl Pause mid-eviction!
         for _ in range(4):
             emu.hold(0, buttons=["X"])
@@ -2530,8 +2650,8 @@ def run_cat11(rel):
                 lab.menu_nav_to(cat_label)
                 test_page_double_y(mdef["cat_pages"][cat_i], cat_label)
             print(f"    double-Y reset verified across {len(visited_pages)} reachable Lab pages/subpages ({mutated_pages} mutated & restored)!")
-            if len(visited_pages) < 15 or mutated_pages < 10:
-                raise TortureError(f"11d only visited {len(visited_pages)} pages ({mutated_pages} mutated), expected >=15 / >=10")
+            if len(visited_pages) < 18 or mutated_pages < 12:
+                raise TortureError(f"11d only visited {len(visited_pages)} pages ({mutated_pages} mutated), expected >=18 / >=12")
 
             # 11d-2: Save all 3 Custom 1..3 OSD slots with 3 distinct masks via real Lab Menu!
             # Slot 0 (Custom 1): Essentials (1), Slot 1 (Custom 2): Movement (2), Slot 2 (Custom 3): Defense (3).
@@ -2816,6 +2936,94 @@ def run_cat13(rel):
           f"menuScratch[{guard_off}..{olimar_off - 1}] intact & [{olimar_off}..{olimar_off + 15}] live-synced")
 
 
+# ============================================================================
+# CATEGORY 14: Freeplay FA-Rewind soft-lock & Solo Standby drill-switch regressions
+# ============================================================================
+def run_cat14(rel):
+    print("\n=== [cat14] Freeplay Frame-Advance Rewind & Solo CPU Standby drill-switch regressions ===")
+    with E.harness_run(E.headless_backend(), E.DETERMINISTIC_ARGS, allow_null=True, css_cache=True) as (_proc, emu):
+        # 14a. Freeplay Frame-Advance Rewind with NO saved recording positions (record.cpp:1590 regression).
+        #      Previously left match permanently frozen after releasing Frame Advance!
+        mpos = len(emu.log_text())
+        nav.boot_to_training_css(emu, drill_list="close")
+        nav.start_training_match(emu, "mario", "fox", stage="final_destination", seed_rng=True)
+        emu.advance(25)
+        lab = LT.Lab(emu, [])
+        settings = lab.find_settings()
+        rec = RT.Rec(emu)
+        rec.find()
+        # Wait for storage ready, WITHOUT calling rec.request("save") (positionsSaved() == false!).
+        for _ in range(40):
+            if S3D.read_rec_block(emu, rec.addr)["flags"] & RT.FLAG_STORAGE:
+                break
+            emu.advance(2)
+        w8(emu, settings + RT.SET_DECREMENT, RT.DECREMENT_X)
+        w8(emu, settings + LT.SET_FRAME_ADVANCE, 1)
+        emu.advance(6)
+        # Step 6 frames forward with L while holding Right so rewind has non-trivial delta.
+        emu.hold(0, stick=(228, 128))
+        for _ in range(6):
+            emu.press(0, ["L"], frames=2, after=4)
+        emu.neutral(0)
+        rw0 = rec.rewind_status()
+        emu.press(0, ["X"], frames=2, after=2)
+        emu.wait_for(
+            "cat14a Freeplay Frame Decrement rewind",
+            lambda: rec.rewind_status()["rewound"] > rw0["rewound"],
+            240,
+            every=2,
+        )
+        rw1 = rec.rewind_status()
+        if rw1["rewinds"] < rw0["rewinds"] + 1:
+            raise TortureError(f"cat14a Freeplay rewind did not increment: {rw0} -> {rw1}")
+        # Release Frame Advance: match MUST unfreeze and advance smoothly!
+        w8(emu, settings + LT.SET_FRAME_ADVANCE, 0)
+        w8(emu, settings + RT.SET_DECREMENT, 0)
+        emu.advance(12)
+        if scheduler_frozen(emu):
+            raise TortureError("cat14a match stayed permanently frozen after Freeplay FA Rewind!")
+        assert_clock_advances(emu, "cat14a-post-freeplay-fa-rewind", 25)
+        check_network_heap(emu, "cat14a-freeplay-fa-rewind")
+        print(f"  [14a] Freeplay FA-Rewind OK (rewinds {rw0['rewinds']}->{rw1['rewinds']}, clock resumed cleanly)")
+        nav.finish_training(emu)
+        emu.advance(20)
+        check_no_problems(emu, mpos, "cat14a-exit")
+
+        # 14b. Solo CPU Standby direct drill switch: Wavedash (Standby) -> Powershield (Active CPU)
+        #      verifies CPU visibility, grabbability, and cpuInStandby == 0!
+        sd = SD.Runner(emu)
+        mpos2 = len(emu.log_text())
+        sd.ensure_page_open("Tech & Arcade")
+        _p1, _cpu, _tmdh = sd.arm_skill_drill_and_enter(1, 2, "fox", "mario", aspect="16:9", freeze_cpu=False)
+        emu.advance(20)
+        pd_solo = SD.read_tmpd(emu, sd.tmpd)
+        if pd_solo["activeDrill"] != 2 or pd_solo["cpuInStandby"] != 1:
+            raise TortureError(f"cat14b expected Wavedash cpuInStandby=1, got {pd_solo}")
+        # Switch directly to Powershield (drill 5) via TMPD/Lab Menu -> verify CPU wakes out of standby!
+        lab2 = LT.Lab(emu, [])
+        lab2.find_settings()
+        lab2.open_menu()
+        lab2.menu_nav_to("Return to CSS")
+        lab2.tap(["A"])
+        emu.wait_for("cat14b CSS", lambda: nav.scene(emu)[0] == "scSelctCharacter", 400, every=4)
+        emu.advance(15)
+        sd.ensure_page_open("Tech & Arcade")
+        _p1_b, cpu_b, _tmdh_b = sd.arm_skill_drill_and_enter(3, 5, "mario", "fox", aspect="16:9", freeze_cpu=False)
+        emu.advance(30)
+        pd_ps = SD.read_tmpd(emu, sd.tmpd)
+        cf_ps = CT.Game(emu).fighter(CT.Game(emu).entry(1))
+        if pd_ps["activeDrill"] != 5 or pd_ps["cpuInStandby"] != 0:
+            raise TortureError(f"cat14b expected Powershield cpuInStandby=0, got {pd_ps}")
+        if cf_ps["status"] == 0x10B or abs(cf_ps["x"]) > 500.0:
+            raise TortureError(f"cat14b CPU stranded after Solo Standby transition: {cf_ps}")
+        check_network_heap(emu, "cat14b-standby-switch")
+        print(f"  [14b] Solo Standby -> Active CPU OK (cpuInStandby 1->0, cpu status={cf_ps['status']:#x} x={cf_ps['x']:.1f})")
+        nav.finish_training(emu)
+        emu.advance(20)
+        check_no_problems(emu, mpos2, "cat14b-exit")
+    print("  cat14 PASS")
+
+
 # ---- dispatch --------------------------------------------------------------
 
 RUNNERS = {
@@ -2832,6 +3040,7 @@ RUNNERS = {
     "cat11-schema-migration-every-reset": run_cat11,
     "cat12-roster-45-swap-costume-sweep": run_cat12,
     "cat13-lab-structural-and-scratch-guard": run_cat13,
+    "cat14-regressions-fa-standby": run_cat14,
 }
 
 

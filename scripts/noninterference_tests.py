@@ -44,26 +44,28 @@ RNG_SEED_ADDR = 0x805A00BC
 SETTINGS_SIZE = 712  # sizeof(main::Settings)
 SCENARIOS = ["vs-bit-exact", "lab-isolation"]
 
-# Layer-2 Lab areas that curated modes MUST leave untouched on General Lab return:
-# (name, start_offset, byte_len) matching src/main/settings.h.
+# Layer-2/3 Home Lab areas that curated modes MUST restore byte-for-byte on
+# General Lab return (matching src/extra/curated_isolation_core.h & settings.h).
+# Layer-1 Global Personal Setup prefs (osd toggles/presets, overlay_hmn,
+# hitboxColorMode, inputViewer P1 bit, comboTrainer.meterNumbers,
+# inputViewerOpts) are intentionally preserved across modes and verified
+# separately below.
 LAYER2_LAB_RANGES = [
-    ("general_lab_core",  8,  13),  # playerPercent..playerInfiniteShields (skipping offlineVersus/global prefs)
+    ("general_lab_core",  8,  13),  # playerPercent..playerInfiniteShields (skipping offlineVersus)
     ("general_lab_tail", 22,   2),  # actionLog, comboCounter
-    ("display",          40,  16),
+    ("display_l2_head",  40,  12),  # debugOverlay..grabVisualizer (52 inputViewer P1 bit & 53 hitboxColorMode are Layer-1)
+    ("display_l2_tail",  54,   2),  # diVectorMode, psaInspector
     ("info_hmn",         56,  10),
     ("info_cpu",         72,  10),
-    ("osd_toggles",      89,  21),  # frameAdvantage..maxMessages
     ("cpu",             120,  64),
     ("recording",       184,  40),
-    ("overlay_hmn",     248,  18),
     ("overlay_cpu",     268,  18),
     ("tech_invis",      288,   3),
     ("character_rng",   292,   4),
     ("cpu_tables",      296,  98),
     ("stage_options",   400,   6),
-    ("combo_trainer",   416,  15),
+    ("combo_trainer_l2",416,  15),  # excludes meterNumbers at 431 (Layer-1)
     ("fighter_mech",    432,  32),
-    ("input_viewer",    704,   2),
 ]
 
 
@@ -157,6 +159,14 @@ def _enter_seeded_vs_match(emu, displays_on):
         emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_HIT, hex="01")
         emu.h.call("write_mem", addr=cfg + TT.S_OSD_WAVEDASH, hex="01")
         emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_SIZE, hex="01")
+        emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_ROWS, hex="0102030405060708")
+        emu.h.call("write_mem", addr=cfg + TT.S_HITBOXES, hex="03")
+        emu.h.call("write_mem", addr=cfg + TT.S_DI_DISPLAY, hex="01")
+        emu.h.call("write_mem", addr=cfg + TT.S_DI_VECTOR, hex="03")
+        emu.h.call("write_mem", addr=cfg + TT.S_HEATMAP, hex="03")
+        emu.h.call("write_mem", addr=cfg + TT.S_GRAB_VIZ, hex="03")
+        emu.h.call("write_mem", addr=cfg + TT.S_INPUT_VIEWER, hex="03")
+        emu.h.call("write_mem", addr=cfg + TT.S_ACTION_LOG, hex="01")
         emu.h.call("write_mem", addr=cfg + TT.S_PSA, hex="01")
     emu.advance(4)
     nav.finish_training(emu)
@@ -236,32 +246,56 @@ def run_lab_isolation():
             (LT.SET_CPU_PERCENT, "004d"),     # 77%
             (LT.SET_LOCK_CPU, "01"),
             (TT.S_ACTION_LOG, "02"),
+            (TT.S_COMBO_CTR, "01"),
+            (TT.S_DI_DISPLAY, "01"),
             (TT.S_HITBOXES, "03"),
-            (TT.S_INPUT_VIEWER, "01"),
+            (TT.S_ENV_COLL, "01"),
+            (TT.S_HEATMAP, "03"),
+            (TT.S_GRAB_VIZ, "03"),
+            (TT.S_INPUT_VIEWER, "01"),        # P1 only (CPU bit=0; CPU bit is Layer-2)
+            (TT.S_DI_VECTOR, "03"),
+            (TT.S_PSA, "01"),
             (TT.S_OSD_FA_SHIELD, "01"),
             (TT.S_OSD_WAVEDASH, "01"),
             (TT.S_CPU_TDI, "03"),             # Survival DI
             (TT.S_CPU_ADAPTIVE, "01"),
             (400, "01"),                      # stageOptions.hazards
             (416, "01"),                      # comboTrainer.enabled
+            (426, "15"),                      # comboTrainer.enabledMeters (Layer-2)
+            (431, "02"),                      # comboTrainer.meterNumbers (Layer-1)
+            (115, "04"),                      # osd.timingMeter (Layer-1)
+            (477, "01"),                      # osdPresets.rarOsd (Layer-1)
+            (478, "01"),                      # osdPresets.bReverseOsd (Layer-1)
+            (479, "01"),                      # osdPresets.flags (Layer-1)
+            (706, "02"),                      # inputViewerOpts.moveFrameData (Layer-1)
+            (707, "02"),                      # inputViewerOpts.hitboxArrows (Layer-1)
         ]
         for off, hx in mutations:
             emu.h.call("write_mem", addr=cfg + off, hex=hx)
         emu.advance(6)
         baseline = emu.read(cfg, SETTINGS_SIZE)
 
-        # Exit General Lab -> cycle through 8 diverse Curated Modes across all
-        # curated families (Scenarios, Skill Drills, Break the Targets!) -> return to General Lab.
-        # Row indices match kAllModesIndices in src/menu/drill_list.cpp.
+        # Exit General Lab -> cycle through all 17 Curated Modes across every
+        # curated family (Scenarios, Skill Drills, Break the Targets!) -> return to General Lab.
+        # Row indices match kAllModesIndices in src/menu/drill_list.cpp (rows 1..17).
         curated_rows = [
             ("Combo Lab",          1,  False, "mario",  "fox",    "battlefield"),
             ("Techchase",          2,  False, "sheik",  "fox",    "battlefield"),
+            ("Edgeguard",          3,  False, "marth",  "fox",    "final_destination"),
+            ("Shield Pressure",    4,  False, "fox",    "mario",  "battlefield"),
             ("L-Cancel",           5,  False, "fox",    "bowser", "battlefield"),
             ("Wavedash",           6,  True,  "luigi",  "fox",    "pokemon_stadium_2"),
             ("Ledgedash",          7,  True,  "fox",    "fox",    "final_destination"),
+            ("Powershield",        8,  False, "mario",  "fox",    "final_destination"),
             ("Break the Targets!", 9,  True,  "mewtwo", "fox",    "final_destination"),
             ("Shield Drop",        10, False, "marth",  "fox",    "battlefield"),
+            ("Ledgetech",          11, False, "fox",    "marth",  "final_destination"),
+            ("Slide-Off",          12, False, "marth",  "fox",    "battlefield"),
+            ("Grab Defense",       13, False, "mario",  "fox",    "final_destination"),
+            ("Multi-Hit SDI",      14, False, "fox",    "mario",  "yoshis_story"),
             ("Crouch Cancelling",  15, False, "falco",  "fox",    "final_destination"),
+            ("Float / Hover",      16, True,  "peach",  "fox",    "final_destination"),
+            ("Footstool",          17, False, "falco",  "fox",    "battlefield"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)
@@ -291,6 +325,28 @@ def run_lab_isolation():
             if "lab: menu opened" not in emu.log_text()[mpos:]:
                 raise NoninterferenceError(f"{title}: START did not open curated pause menu")
             emu.press(0, [], stick=(228, 128), frames=3, after=10)
+            # Mutate Layer-2 Display/Stage/Combo bytes (including CPU bit of
+            # inputViewer) inside the curated session to prove bidirectional
+            # isolation: Layer-2 curated edits MUST NOT leak back into Home Lab.
+            cur_cfg = lab.find_settings()
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_HITBOXES, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_ENV_COLL, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_HEATMAP, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_GRAB_VIZ, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_INPUT_VIEWER, hex="03")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_DI_VECTOR, hex="01")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_PSA, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_ACTION_LOG, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_COMBO_CTR, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + TT.S_DI_DISPLAY, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + 400, hex="00")
+            emu.h.call("write_mem", addr=cur_cfg + 426, hex="00")
+            # On the final curated mode, intentionally edit 3 Layer-1 Global
+            # Personal Setup prefs to verify they DO persist back to Home Lab.
+            if row_idx == curated_rows[-1][1]:
+                emu.h.call("write_mem", addr=cur_cfg + 431, hex="01")  # meterNumbers: 2 -> 1
+                emu.h.call("write_mem", addr=cur_cfg + 477, hex="00")  # rarOsd: 1 -> 0
+                emu.h.call("write_mem", addr=cur_cfg + 706, hex="01")  # moveFrameData: 2 -> 1
             emu.press(0, ["Z"], frames=3, after=20)
             if "lab: menu closed" not in emu.log_text()[mpos:]:
                 raise NoninterferenceError(f"{title}: Z quick-reset did not close curated pause menu")
@@ -327,14 +383,33 @@ def run_lab_isolation():
             b1 = after[off:off + ln]
             if b0 != b1:
                 diffs.append(f"{area_name}[{off}..{off+ln}]: {b0.hex()} != {b1.hex()}")
+        # Bit 1 (CPU bit) of display.inputViewer (offset 52) is Layer-2; bit 0 (P1) is Layer-1.
+        if (baseline[TT.S_INPUT_VIEWER] & ~1) != (after[TT.S_INPUT_VIEWER] & ~1):
+            diffs.append(f"display.inputViewer CPU bit: {baseline[TT.S_INPUT_VIEWER]:#x} != {after[TT.S_INPUT_VIEWER]:#x}")
         if diffs:
-            raise NoninterferenceError("General Lab Layer-2 settings mutated after curated modes:\n  " + "\n  ".join(diffs))
+            raise NoninterferenceError("General Lab Layer-2/3 settings mutated after curated modes:\n  " + "\n  ".join(diffs))
+
+        # Verify Layer-1 Global Personal Setup persistence (edited prefs persisted, untouched prefs preserved).
+        l1_expected = [
+            ("comboTrainer.meterNumbers", 431, 0x01),
+            ("osdPresets.rarOsd",         477, 0x00),
+            ("inputViewerOpts.moveFD",    706, 0x01),
+            ("osd.timingMeter",           115, 0x04),
+            ("osdPresets.bReverseOsd",    478, 0x01),
+            ("osdPresets.flags",          479, 0x01),
+            ("inputViewerOpts.arrows",    707, 0x02),
+            ("display.inputViewer P1",    TT.S_INPUT_VIEWER, 0x01),
+        ]
+        l1_diffs = [f"{name}[{off}]: got {after[off]:#x}, want {want:#x}"
+                    for name, off, want in l1_expected if after[off] != want]
+        if l1_diffs:
+            raise NoninterferenceError("Layer-1 Global Personal Setup prefs failed to persist:\n  " + "\n  ".join(l1_diffs))
         nav.finish_training(emu)
         emu.advance(30)
         bad = L.problems(emu.log_text())
         if bad:
             raise NoninterferenceError(f"lab-isolation log problems: {bad[:3]}")
-        print(f"  [PASS] lab-isolation: all {len(LAYER2_LAB_RANGES)} Layer-2 Lab setting areas preserved byte-for-byte across {len(curated_rows)} curated modes + Start->Z resets")
+        print(f"  [PASS] lab-isolation: all {len(LAYER2_LAB_RANGES)} Layer-2/3 Lab areas preserved byte-for-byte + {len(l1_expected)} Layer-1 Global prefs verified across {len(curated_rows)} curated modes + Start->Z resets")
         return log_path
 
 
