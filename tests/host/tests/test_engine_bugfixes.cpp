@@ -108,7 +108,9 @@ namespace {
 #define techniqueState eb_techniqueState
 #define comboDisplayCount eb_comboDisplayCount
 #define resetComboDisplay eb_resetComboDisplay
+#define setComboStringMode eb_setComboStringMode
 #include "main/game/techniques.cpp"
+#undef setComboStringMode
 #undef resetComboDisplay
 #undef comboDisplayCount
 #undef techniqueState

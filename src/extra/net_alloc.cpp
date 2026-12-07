@@ -32,7 +32,7 @@ namespace extra {
         // (eliminates ~20 separate pool headers and prevents fragmenting
         // Heaps::Network against P+'s 0x10BA20 costume decompression buffer).
         enum {
-            kArenaCap = 104 * 1024,
+            kArenaCap = 120 * 1024,
             kCostumeReserve = 0x110000
         };
 
@@ -40,6 +40,7 @@ namespace extra {
         u32 s_arenaUsed = 0;
         u32 s_arenaCap = 0;
         u32 s_arenaRefs = 0;
+        char* s_logBuf = NULL;
     }
 
     void logf(const char* fmt, ...)
@@ -47,13 +48,28 @@ namespace extra {
 #ifdef TM_PERF
         perf::add(perf::kCountLogs, 1);
 #endif
-        // Single-threaded main game loop; keep 256 B buffer off the Wii PPC stack.
-        static char buf[256];
+        char fallback[96];
+        char* buf = s_logBuf;
+        u32 cap = 256u;
+        if (buf == NULL)
+        {
+            if (s_arena != NULL && s_arenaCap - s_arenaUsed >= 256u)
+            {
+                s_logBuf = reinterpret_cast<char*>(s_arena + s_arenaUsed);
+                s_arenaUsed += 256u;
+                buf = s_logBuf;
+            }
+            else
+            {
+                buf = fallback;
+                cap = sizeof(fallback);
+            }
+        }
         va_list args;
         va_start(args, fmt);
-        vsnprintf(buf, sizeof(buf), fmt, args);
+        vsnprintf(buf, cap, fmt, args);
         va_end(args);
-        buf[sizeof(buf) - 1] = '\0';
+        buf[cap - 1u] = '\0';
         main::services().log("[" TM_PLUGIN_NAME "] %s", buf);
     }
 
@@ -137,6 +153,7 @@ namespace extra {
                     s_arena = NULL;
                     s_arenaUsed = 0;
                     s_arenaCap = 0;
+                    s_logBuf = NULL;
                 }
                 return;
             }

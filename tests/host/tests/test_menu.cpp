@@ -601,7 +601,8 @@ TEST(lab_menu, seven_top_level_categories_and_subpage_placement)
     CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[5].kind));
     CHECK_EQ(0, static_cast<int>(disp.options[5].def));
     CHECK(strcmp(disp.options[6].name, "Combo Counter") == 0);
-    CHECK_EQ(ui::kKindToggle, static_cast<int>(disp.options[6].kind));
+    CHECK_EQ(ui::kKindChoice, static_cast<int>(disp.options[6].kind));
+    CHECK_EQ(static_cast<int>(main::kComboCounterModeCount - 1), disp.options[6].max);
     CHECK_EQ(0, static_cast<int>(disp.options[6].def));
     CHECK(strcmp(disp.options[7].name, "Hitboxes") == 0);
     CHECK(strcmp(disp.options[8].name, "Hitbox Colors") == 0);

@@ -33,6 +33,7 @@
 #include "extra/drill_core_engines.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud.h"
+#include "extra/menu_descriptions.h"
 #include "extra/drill_pplus_tech_engines.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/fighter_mechanics.h"

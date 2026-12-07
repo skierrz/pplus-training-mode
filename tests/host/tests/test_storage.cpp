@@ -900,7 +900,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
     CHECK_EQ(1, static_cast<int>(main::settings().general.comboCounter));
     main::settings().general.comboCounter = 7;
     main::sanitizeSettings(main::settings());
-    CHECK_EQ(1, static_cast<int>(main::settings().general.comboCounter));
+    CHECK_EQ(static_cast<int>(main::kComboCounterModeCount - 1), static_cast<int>(main::settings().general.comboCounter));
     storage::detach();
 
     // 2. Truncate kAreaGeneral.used to 15 (pre-comboCounter): upgrades silently (no notice, force = 1).

@@ -73,6 +73,8 @@ namespace game {
         float grabStart;
         // Combo (as the defender).
         u8 comboHits;
+        u8 comboGapFrames;
+        u8 comboMaxGap;
         s8 comboAttacker;
         s8 comboMoveSlot;
         s32 comboEntryId;
@@ -98,6 +100,7 @@ namespace game {
 
     static TechniqueNet* s_net = NULL;
     static TechniqueSink s_sink = NULL;
+    static bool s_comboStringMode = false;
 
     static void clearWatch(Watch& w)
     {
@@ -193,6 +196,8 @@ namespace game {
         {
             Watch& w = s_net->watch[i];
             w.comboHits = 0;
+            w.comboGapFrames = 0;
+            w.comboMaxGap = 0;
             w.comboAttacker = -1;
             w.comboMoveSlot = -1;
             w.comboEntryId = -1;
@@ -204,6 +209,11 @@ namespace game {
             w.comboStart = 0.0f;
             w.comboGrabStart = 0.0f;
         }
+    }
+
+    void setComboStringMode(bool allowStrings)
+    {
+        s_comboStringMode = allowStrings;
     }
 
 #ifdef __MWERKS__
@@ -711,10 +721,10 @@ namespace game {
         // Pairs of [lo, hi] Fighter::Status::Kind values in which a defender
         // remains in an active combo sequence even when hitstun/hitlag is 0:
         // grab hold (0x3D..0x3F), thrown/damage/down/getup/stun/tech (0x42..0x64),
-        // footstool/missfoot/slip (0x6E..0x70, 0x7E, 0x89..0x91),
+        // footstool/missfoot/slip (0x6E..0x71, 0x7E, 0x89..0x91),
         // bury/ice/command grabs/special throws (0xC7..0xD4, 0xD6..0xDB, 0xE6..0xEC, 0xEE, 0xF1).
         static const u8 kRanges[] = {
-            0x3D, 0x3F, 0x42, 0x64, 0x6E, 0x70, 0x7E, 0x7E, 0x89, 0x91,
+            0x3D, 0x3F, 0x42, 0x64, 0x6E, 0x71, 0x7E, 0x7E, 0x89, 0x91,
             0xC7, 0xD4, 0xD6, 0xDB, 0xE6, 0xEC, 0xEE, 0xEE, 0xF1, 0xF1
         };
         for (u32 k = 0; k < sizeof(kRanges); k += 2)
@@ -801,7 +811,7 @@ namespace game {
         return true;
     }
 
-    static void emitCombo(int attacker, u8 hits, float startDmg, float endDmg, int flag)
+    static void emitCombo(int attacker, u8 hits, float startDmg, float endDmg, int flag, s16 maxGap)
     {
         if (hits < 2)
         {
@@ -817,25 +827,69 @@ namespace game {
         {
             dealt = 0;
         }
-        emit(kTechCombo, *a, attacker, kNoValue, flag, hits, dealt, 0.0f);
+        emit(kTechCombo, *a, attacker, maxGap > 0 ? maxGap : kNoValue, flag, hits, dealt, 0.0f);
     }
 
     static void combo(Watch& w, const Tracked& t)
     {
         bool dead = outOfPlay(t.cur.status, true);
         bool vuln = !dead && (t.cur.hitstun > 0 || t.cur.hitlag > 0 || comboVulnerableStatus(t.cur.status));
-        if (!w.comboBroken && (dead || (!vuln && t.cur.actionable != 0)))
+        if (!w.comboBroken)
         {
-            emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.damage, 1);
-            w.comboBroken = true;
-            w.comboHits = 0;
-            w.comboAttacker = -1;
-            w.comboEntryId = -1;
-            clearComboMove(w);
+            bool allowString = s_comboStringMode;
+            bool shielded = t.cur.shieldReceived != 0;
+            bool counterHit = !vuln && t.lastDealt.frame == t.cur.frame && t.lastDealt.other >= 0;
+            bool broke = false;
+            if (dead || shielded || counterHit)
+            {
+                broke = true;
+            }
+            else if (!vuln)
+            {
+                if (!allowString)
+                {
+                    if (t.cur.actionable != 0 || w.comboGapFrames > 0)
+                    {
+                        broke = true;
+                    }
+                }
+                else if (t.cur.actionable != 0 || w.comboGapFrames > 0)
+                {
+                    if (w.comboGapFrames < 255)
+                    {
+                        w.comboGapFrames++;
+                    }
+                    if (w.comboGapFrames > kComboStringWindow)
+                    {
+                        broke = true;
+                    }
+                }
+            }
+            if (broke)
+            {
+                int endFlag = kComboFlagEnded | (w.comboMaxGap > 0 ? kComboFlagString : 0);
+                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.damage,
+                          endFlag, static_cast<s16>(w.comboMaxGap));
+                w.comboBroken = true;
+                w.comboHits = 0;
+                w.comboGapFrames = 0;
+                w.comboMaxGap = 0;
+                w.comboAttacker = -1;
+                w.comboEntryId = -1;
+                clearComboMove(w);
+            }
         }
         bool inGrab = comboGrabHoldStatus(t.cur.status);
         if (inGrab && !w.comboInGrab)
         {
+            if (!w.comboBroken && w.comboGapFrames > 0)
+            {
+                if (w.comboGapFrames > w.comboMaxGap)
+                {
+                    w.comboMaxGap = w.comboGapFrames;
+                }
+                w.comboGapFrames = 0;
+            }
             w.comboInGrab = true;
             w.comboGrabStart = w.prevDamage;
         }
@@ -863,7 +917,8 @@ namespace game {
         {
             if (!w.comboBroken && sameComboPlayer(attacker, w) && w.damage > w.prevDamage)
             {
-                emitCombo(attacker, w.comboHits, w.comboStart, w.damage, 0);
+                int liveFlag = w.comboMaxGap > 0 ? kComboFlagString : kComboFlagLive;
+                emitCombo(attacker, w.comboHits, w.comboStart, w.damage, liveFlag, static_cast<s16>(w.comboMaxGap));
             }
             return;
         }
@@ -871,20 +926,35 @@ namespace game {
         {
             if (!w.comboBroken)
             {
-                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.prevDamage, 1);
+                int endFlag = kComboFlagEnded | (w.comboMaxGap > 0 ? kComboFlagString : 0);
+                emitCombo(resolveComboSlot(w.comboAttacker, w.comboEntryId), w.comboHits, w.comboStart, w.prevDamage,
+                          endFlag, static_cast<s16>(w.comboMaxGap));
             }
             w.comboHits = 0;
+            w.comboGapFrames = 0;
+            w.comboMaxGap = 0;
             w.comboStart = w.comboInGrab ? w.comboGrabStart : w.prevDamage;
             w.comboAttacker = static_cast<s8>(attacker);
             w.comboEntryId = a != NULL ? a->entryId : -1;
             clearComboMove(w);
         }
-        else if (a != NULL)
+        else
         {
-            const Tracked* cur = tracked(w.comboAttacker);
-            if (cur == NULL || (cur->partner && !a->partner))
+            if (w.comboGapFrames > 0)
             {
-                w.comboAttacker = static_cast<s8>(attacker);
+                if (w.comboGapFrames > w.comboMaxGap)
+                {
+                    w.comboMaxGap = w.comboGapFrames;
+                }
+                w.comboGapFrames = 0;
+            }
+            if (a != NULL)
+            {
+                const Tracked* cur = tracked(w.comboAttacker);
+                if (cur == NULL || (cur->partner && !a->partner))
+                {
+                    w.comboAttacker = static_cast<s8>(attacker);
+                }
             }
         }
         w.comboInGrab = false;
@@ -931,7 +1001,8 @@ namespace game {
         }
         if (!sameMove || w.damage > w.prevDamage)
         {
-            emitCombo(attacker, w.comboHits, w.comboStart, w.damage, 0);
+            int liveFlag = w.comboMaxGap > 0 ? kComboFlagString : kComboFlagLive;
+            emitCombo(attacker, w.comboHits, w.comboStart, w.damage, liveFlag, static_cast<s16>(w.comboMaxGap));
         }
     }
 #ifdef __MWERKS__

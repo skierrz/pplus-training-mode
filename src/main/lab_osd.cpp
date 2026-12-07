@@ -84,7 +84,8 @@ namespace lab {
     // Technique OSD messages for the fighter they describe (human or CPU).
     void detail::onTechnique(const game::Technique& t)
     {
-        if (t.kind == game::kTechCombo && game::humanPlayer(t.player) && t.a > 0 && game::trainingGameMode())
+        if (t.kind == game::kTechCombo && (t.flag & game::kComboFlagString) == 0 && game::humanPlayer(t.player)
+            && t.a > 0 && game::trainingGameMode())
         {
             int hits = static_cast<int>(t.a);
             main::extraRecordMaxComboBest(static_cast<u16>(hits > 65535 ? 65535 : hits));
@@ -142,8 +143,16 @@ namespace lab {
             postTechFrame(t, osd::kIdFastfall, osd::kWhite, "Fastfall", first ? osd::kGreen : osd::kWhite);
             break;
         case game::kTechCombo:
-            osd::post(t.player, osd::kIdCombo, t.flag != 0 ? osd::kGreen : osd::kWhite, "Combo\n%d Hits (%d%%)",
-                      t.a, t.b);
+            if ((t.flag & game::kComboFlagString) != 0)
+            {
+                osd::post(t.player, osd::kIdCombo, osd::kYellow, "String (+%df gap)\n%d Hits (%d%%)",
+                          t.frame > 0 ? static_cast<int>(t.frame) : 1, t.a, t.b);
+            }
+            else
+            {
+                osd::post(t.player, osd::kIdCombo, (t.flag & game::kComboFlagEnded) != 0 ? osd::kGreen : osd::kWhite,
+                          "Combo\n%d Hits (%d%%)", t.a, t.b);
+            }
             break;
         case game::kTechSdi:
             osd::post(t.player, osd::kIdSdi, t.a > 0 ? osd::kGreen : osd::kRed, "SDI\n%d/%d Shifts", t.a, t.b);
@@ -262,6 +271,7 @@ namespace lab {
         }
         {
             TM_PERF_SCOPE(kTechniques);
+            game::setComboStringMode(settings().general.comboCounter == main::kComboCounterString);
             game::techniquesFrame();
         }
         if (detail::s_net != NULL && !detail::s_net->vsReadOnly)

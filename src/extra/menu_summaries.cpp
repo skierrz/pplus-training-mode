@@ -3,6 +3,9 @@
 #include <cstdio>
 
 #include "extra/btt_menu.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/menu_descriptions.h"
+#endif
 #include "extra/olimar_pikmin_logic.h"
 #include "main/cpu/actions.h"
 #include "main/cpu/view.h"
@@ -92,19 +95,25 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+#ifndef TM_MODULE_EXTRA
         static const char kSumStr[] =
             "Off\0Custom\0On\0Default\0Standard\0All Off\0Per-Hit\0Active\0Adaptive\0Reversals\0" // 0..9
             "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"                     // 10..15
             "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0All On\0"                                   // 16..20
             "SDI + ASDI\0SDI\0DI + SDI\0ASDI\0Invis\0Until Hit\0Infinite\0No KB\0"               // 21..28
             "Empty\0Mirrored\0Recovery\0D-Pad Pluck\0Presets\0Fixed";                             // 29..34
+#endif
 
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
         const char* sumStr(int idx)
         {
+#ifdef TM_MODULE_EXTRA
+            return extraString(kExtraStrSummaries, static_cast<u8>(idx));
+#else
             return nthStr(kSumStr, idx);
+#endif
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset

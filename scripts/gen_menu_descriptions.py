@@ -6,6 +6,7 @@ Usage:
   python scripts/gen_menu_descriptions.py --check  # verify file is up to date
 """
 import pathlib
+import re
 import sys
 
 _SCRIPT_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -154,7 +155,7 @@ TABLES = {
         "Show live multi-controller sticks, triggers, and buttons.",
         "Show Action maps custom controls to GCC; Show Button shows physical buttons.",
         "Show button letters inside shapes, or Off for shape and color only.",
-        "Show Brawl's top-left combo hit counter (default On in Combo Lab).",
+        "Combo hit counter: Off, True (0f gap), or String (up to 45f gap).",
         "Draw active attack hitboxes and hurtboxes on P1, CPU, or Both.",
         "Sweetspots (gold/blue/purple/cyan/green) or Priority (hitbox ID order).",
         "Draw slim live DI launch arc with optional hitstun-cached guides.",
@@ -196,7 +197,7 @@ TABLES = {
         "Smash DI shifts completed during each hitlag window.",
         "Alerts when an early tech press triggers the tech lockout timer.",
         "Grab breakout timer and mash speed per frame.",
-        "Hit count and total damage when a true combo finishes.",
+        "Hit count and damage for true combos (and strings in String mode).",
     ],
     "kComboMetersDesc": [
         "Overhead bar showing remaining hitlag freeze frames.",
@@ -616,7 +617,86 @@ PAGE_TABLES = [
 ]
 
 
-def generate_inc():
+# Canonical NUL-separated string tables scraped directly from extra sources
+# (single source of truth; order matches ExtraStrTable in extra/menu_descriptions.h).
+EXTRA_STR_TABLES = [
+    ("kExtraStrCurStrings", "src/extra/btt_menu.cpp", "kCurStrings"),
+    ("kExtraStrDrillLive", "src/extra/drill_hud.cpp", "kLiveStr"),
+    ("kExtraStrDrillMsg", "src/extra/drill_hud_core.h", "kMsg"),
+    ("kExtraStrHudCpu", "src/extra/hud_draw.cpp", "kCpuLbl"),
+    ("kExtraStrHudHints", "src/extra/hud_draw.cpp", "kHints"),
+    ("kExtraStrSummaries", "src/extra/menu_summaries.cpp", "kSumStr"),
+    ("kExtraStrInfoFmts", "src/main/ui/info_display.cpp", "kFmts"),
+    ("kExtraStrScenTips", "src/extra/scenario_presets_core.inl", "kTips"),
+    ("kExtraStrScenPlate", "src/extra/scenario_presets_core.inl", "kPlateStr"),
+]
+
+
+def _extract_nul_table(root: pathlib.Path, rel_path: str, var_name: str) -> list[str]:
+    text = (root / rel_path).read_text(encoding="utf-8")
+    m = re.search(rf"\bstatic\s+const\s+char\s+{re.escape(var_name)}\s*\[\s*\]\s*=", text)
+    if not m:
+        raise ValueError(f"Could not find {var_name}[] in {rel_path}")
+    i = m.end()
+    n = len(text)
+    chunks = []
+    while i < n:
+        ch = text[i]
+        if ch == ";":
+            break
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        if ch == '"':
+            i += 1
+            buf = []
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    nxt = text[i + 1]
+                    if nxt == "0":
+                        buf.append("\x00")
+                        i += 2
+                    elif nxt == "n":
+                        buf.append("\n")
+                        i += 2
+                    elif nxt == '"':
+                        buf.append('"')
+                        i += 2
+                    elif nxt == "\\":
+                        buf.append("\\")
+                        i += 2
+                    else:
+                        raise ValueError(f"Unsupported escape \\{nxt} in {rel_path}:{var_name}")
+                else:
+                    buf.append(text[i])
+                    i += 1
+            if i >= n or text[i] != '"':
+                raise ValueError(f"Unterminated string literal in {rel_path}:{var_name}")
+            chunks.append("".join(buf))
+            i += 1
+            continue
+        i += 1
+    if not chunks:
+        raise ValueError(f"Empty string table {var_name} in {rel_path}")
+    joined = "".join(chunks)
+    items = joined.split("\x00")
+    for s in items:
+        for ch in s:
+            b = ord(ch)
+            if b < 0x20 or b >= 0x7F:
+                raise ValueError(f"Non-printable ASCII byte {b:#x} in {rel_path}:{var_name} ({s!r})")
+    return items
+
+
+def generate_inc(root: pathlib.Path):
     uniq_tables = []
     for t, _ in PAGE_TABLES:
         if t not in uniq_tables:
@@ -634,6 +714,13 @@ def generate_inc():
             row_strings.append(s)
         table_span[t] = (start, len(TABLES[t]))
 
+    extra_spans = []
+    for enum_name, rel_path, var_name in EXTRA_STR_TABLES:
+        items = _extract_nul_table(root, rel_path, var_name)
+        start = len(row_strings)
+        row_strings.extend(items)
+        extra_spans.append((enum_name, start, len(items)))
+
     raw = b"".join(s.encode("ascii") + b"\x00" for s in row_strings)
     if len(raw) > 65535:
         raise ValueError(f"Raw stream {len(raw)} exceeds u16 offset range")
@@ -647,6 +734,11 @@ def generate_inc():
         comma = "," if idx + 1 < len(PAGE_TABLES) else " "
         page_rows.append(f"        {{{start:3d}, {count:2d}}}{comma} // {cmt}")
 
+    extra_rows = []
+    for idx, (enum_name, start, count) in enumerate(extra_spans):
+        comma = "," if idx + 1 < len(extra_spans) else " "
+        extra_rows.append(f"        {{{start:3d}, {count:2d}}}{comma} // {enum_name}")
+
     inc = f"""// Generated by scripts/gen_menu_descriptions.py - do not edit by hand.
 // Included inside namespace tm::extra by src/extra/menu_descriptions.cpp.
     enum {{
@@ -655,7 +747,7 @@ def generate_inc():
         kCompBytes = {len(comp)}
     }};
 
-    // Canonical Huffman + LZSS packed NUL-terminated description strings ({len(comp)} B vs {len(raw)} B raw).
+    // Canonical Huffman + LZSS packed NUL-terminated description & UI strings ({len(comp)} B vs {len(raw)} B raw).
     static const u8 kDescComp[kCompBytes] = {{
 {format_u8_array(comp)}
     }};
@@ -664,6 +756,11 @@ def generate_inc():
     static const DescSpan kTables[P_COUNT + 2] = {{
 {chr(10).join(page_rows)}
     }};
+
+    // Indexed by ExtraStrTable (extra/menu_descriptions.h).
+    static const DescSpan kExtraTables[kExtraStrTableCount] = {{
+{chr(10).join(extra_rows)}
+    }};
 """
     return inc
 
@@ -671,7 +768,7 @@ def generate_inc():
 def main():
     root = pathlib.Path(__file__).resolve().parent.parent
     out_path = root / "build" / "gen" / "menu_descriptions_data.inc"
-    inc = generate_inc()
+    inc = generate_inc(root)
     return check_or_write(
         [(out_path, inc)],
         check="--check" in sys.argv[1:],

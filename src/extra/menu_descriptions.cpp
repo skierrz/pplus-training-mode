@@ -86,5 +86,25 @@ namespace extra {
         }
         return s_net->text + s_net->offsets[t.start + row];
     }
+
+    const char* extraString(u8 tableId, u8 idx)
+    {
+#ifndef __MWERKS__
+        if (s_net == NULL)
+        {
+            menuDescAttach();
+        }
+#endif
+        if (tableId >= kExtraStrTableCount)
+        {
+            return "";
+        }
+        const DescSpan& t = kExtraTables[tableId];
+        if (s_net == NULL || idx >= t.count)
+        {
+            return "";
+        }
+        return s_net->text + s_net->offsets[t.start + idx];
+    }
 }
 }

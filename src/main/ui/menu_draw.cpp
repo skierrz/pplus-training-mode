@@ -6,6 +6,11 @@
 
 #include "main/cpu/options.h"
 #include "main/extra.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/menu_descriptions.h"
+#include "extra/menu_summaries.h"
+#include "extra/ui_assets.h"
+#endif
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/lab.h"
@@ -340,7 +345,11 @@ namespace ui {
                         descRow = railUtils[u].descRow;
                     }
                 }
+#ifdef TM_MODULE_EXTRA
+                desc = extra::optionDesc(def.pageCount, descRow);
+#else
                 desc = main::extraOptionDesc(def.pageCount, descRow);
+#endif
             }
         }
         else if (p.count > 0 && cur < p.count)
@@ -351,7 +360,11 @@ namespace ui {
             }
             if (desc == NULL)
             {
+#ifdef TM_MODULE_EXTRA
+                desc = extra::optionDesc(pageId, static_cast<u8>(cur));
+#else
                 desc = main::extraOptionDesc(pageId, static_cast<u8>(cur));
+#endif
             }
 #ifndef __MWERKS__
             if (desc == NULL)
@@ -896,7 +909,11 @@ namespace ui {
             }
             else if (o.kind == kKindMenu)
             {
-                const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
+        #ifdef TM_MODULE_EXTRA
+        const char* sum = extra::menuSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
+#else
+        const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
+#endif
                 if (sum != NULL && sum[0] != '\0')
                 {
                     bool hasOv = pageHasOverride(def, o.max);
@@ -1085,7 +1102,11 @@ namespace ui {
                 g_menuCore.anim.lastDepth = state.depth;
                 barGliding = (g_menuCore.anim.barY < targetY - 0.25f || g_menuCore.anim.barY > targetY + 0.25f);
                 barDrawY = (barGliding ? g_menuCore.anim.barY : snapPx(targetY)) + openDy;
+#ifdef TM_MODULE_EXTRA
+                stripeR = (so.kind == kKindMenu)
+#else
                 stripeR = (so.kind == kKindMenu && main::extraLoaded())
+#endif
                               ? 0.0f
                               : (selHasVal ? (pilL + 4.5f) : (hlR - 18.0f));
             }
@@ -1151,7 +1172,11 @@ namespace ui {
             drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
 
             // 4. Optional page-specific overlay from extra (e.g. Fighter Swap stock icon).
+#ifdef TM_MODULE_EXTRA
+            extra::uiAssetsDrawPageOverlay(pageId, railMode);
+#else
             main::extraDrawPageOverlay(pageId, railMode);
+#endif
         }
 
         // 5. Shared 1-line description strip, unified vector button footer, and bottom inner shadow.

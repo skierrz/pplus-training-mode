@@ -16,7 +16,8 @@ namespace extra {
         kCorrectNone = 0,            // soGroundShapeImpl::Correct_None
         kCorrectGroundCliffStop = 2, // soGroundShapeImpl::Correct_Ground_Cliff_Stop
         kCorrectAir = 5,             // soGroundShapeImpl::Correct_Air
-        kRecoveryGraceFrames = 28    // grace delay after actionable onstage / ledge / KO before next rep
+        kRecoveryGraceFrames = 28,   // grace delay after actionable onstage / ledge / KO before next rep
+        kComboKoResetFrames = 15     // brief 0.25s celebratory beat after KO (0xBD Dead) before Combo Lab reset
     };
 
     // True only when grounded on the main stage floor AND truly actionable in a
@@ -58,6 +59,7 @@ namespace extra {
         int postResetTimer;
         int recoveryAirFrames;
         u8 recoveryGraceFrames; // countdown before next recovery rep warps
+        u8 koResetTimer;        // brief celebratory beat on KO (0xBD Dead) before Combo Lab reset
         int maxHitlag;
         int maxHitstun;
         int maxShieldStun;
@@ -82,6 +84,9 @@ namespace extra {
         int invFrames;       // game::Body::invFrames
         bool bodyIntangible; // game::Body::intangible (spotdodge, roll, airdodge, invincible moves)
         bool onLedge;          // CliffCatch / CliffWait / Cliff*
+        bool offstage;         // outside main stage floor bounds or below floor plane
+        bool hasActiveHitbox;  // defender currently has an active attack hitbox (universal escape)
+        bool hasSuperArmor;    // defender has active move super armor (excluding Lab's m_isModeAlways)
         bool ignoreLedgeReset; // Edgeguard Stage Safe: let CPU hang/getup for ledge-trap continuity
         bool air;
         bool outOfPlay;
@@ -189,6 +194,7 @@ namespace extra {
         st.postResetArmed = false;
         st.comboTimer = 0;
         st.postResetTimer = 0;
+        st.koResetTimer = 0;
         if (isRecovery)
         {
             st.recoveryResets++;
@@ -241,12 +247,37 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    // P+ combo-extension / vulnerable states in which Combo Lab must NEVER reset:
+    // Grab/Capture (0x3D..0x42), Down/Knockdown/ShieldBreak/Sleep/Bind/Tech (0x4A..0x64),
+    // Wall/Ceil Bonk (0x65..0x66), Footstool (0x6E..0x71) & MissFoot (0x7E),
+    // Trip/Slip (0x89..0x91), Bury/Freeze (0xC7..0xCB), Command Grabs & Special Throws
+    // (0xCC..0xDB, 0xE6..0xEC, 0xEE, 0xF1), and Yoshi Capture (0x107..0x10A).
+    inline bool isComboExtensionStatus(int status)
+    {
+        return (status >= 0x3D && status <= 0x42)
+               || (status >= 0x4A && status <= 0x66)
+               || (status >= 0x6E && status <= 0x71)
+               || status == 0x7E
+               || (status >= 0x89 && status <= 0x91)
+               || (status >= 0xC7 && status <= 0xDB)
+               || (status >= 0xE6 && status <= 0xEC)
+               || status == 0xEE || status == 0xF1
+               || (status >= 0x107 && status <= 0x10A);
+    }
+
     inline bool isDownOrGrabStatus(int status)
     {
-        // Down..Tech (0x4A..0x64), CapturePulled..CaptureThrown (0x3D..0x42),
-        // and Yoshi Capture (0x107..0x10A).
-        return (status >= 0x4A && status <= 0x64) || (status >= 0x3D && status <= 0x42)
-               || (status >= 0x107 && status <= 0x10A);
+        return isComboExtensionStatus(status);
+    }
+
+    // Offstage / ledge / recovery-positioning states where Combo Lab pauses reset
+    // so edgeguards and ledge traps play out without premature interruption:
+    // Wall-Cling/Jump (0x67..0x6C), Ledge (0x73..0x7B), Tether (0x7F..0x83), Glide (0x84..0x88).
+    inline bool isOffstageRecoveryStatus(int status)
+    {
+        return (status >= 0x67 && status <= 0x6C)
+               || (status >= 0x73 && status <= 0x7B)
+               || (status >= 0x7F && status <= 0x88);
     }
 
     // Updates peak denominators and computes all 7 floating state meters gated
@@ -344,15 +375,24 @@ namespace extra {
                 st.postResetTimer = 0;
                 st.recoveryAirFrames = 0;
                 st.recoveryGraceFrames = 0;
+                st.koResetTimer = 0;
             }
             else if (cfg.recoveryTrainer && in.status == 0xBE)
             {
                 if (tickRecoveryGrace(st, 2)) emitComboWarp(cfg, st, act, true, false);
             }
-            else if (cfg.fixPosition && !cfg.recoveryTrainer && in.status == 0xBE
-                     && (st.wasInHitstun || st.postResetArmed))
+            else if (cfg.fixPosition && !cfg.recoveryTrainer && (st.wasInHitstun || st.postResetArmed))
             {
-                emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
+                if (in.status == 0xBD)
+                {
+                    if (st.koResetTimer == 0) st.koResetTimer = kComboKoResetFrames;
+                    if (st.koResetTimer > 1) st.koResetTimer--;
+                    else emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
+                }
+                else if (in.status == 0xBE)
+                {
+                    emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
+                }
             }
             return;
         }
@@ -393,15 +433,25 @@ namespace extra {
             return;
         }
 
-        // 2. Hitstun-drop auto-reset (fixPosition) with configurable Reset Delay
-        //    and frame-trap / dodge-read hit continuation.
+        // 2. Hitstun-drop auto-reset (fixPosition) with P+ first-class escape-triggered
+        //    reset (pauses on Footstool/Trip/Bury/Freeze/Paralyze/Sleep/ShieldBreak/Down/
+        //    Tech/Grab and offstage/Tether/Glide/Wall-Cling/Ledge; triggers on universal
+        //    hitbox/XLU/super-armor/safe-stage escape) plus instant-mode support.
         if (cfg.fixPosition)
         {
+            if (in.status == 0xBD && (st.wasInHitstun || st.postResetArmed))
+            {
+                if (st.koResetTimer == 0) st.koResetTimer = kComboKoResetFrames;
+                if (st.koResetTimer > 1) st.koResetTimer--;
+                else emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
+                return;
+            }
             if (in.status == 0xBE && (st.wasInHitstun || st.postResetArmed))
             {
                 emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                 return;
             }
+            st.koResetTimer = 0;
             int totalDelay = comboResetDelayFrames(cfg.resetDelay) + static_cast<int>(cfg.comboTimerAdjustment);
             if (in.hitstun > 0)
             {
@@ -417,7 +467,7 @@ namespace extra {
             }
             if (st.wasInHitstun)
             {
-                if (isDownOrGrabStatus(in.status))
+                if (in.hitlag > 0 || isComboExtensionStatus(in.status))
                 {
                     st.postResetArmed = false;
                     st.postResetTimer = 0;
@@ -425,8 +475,23 @@ namespace extra {
                 }
                 if (in.hitstun == 0 && totalDelay > 0)
                 {
+                    if (in.offstage || isOffstageRecoveryStatus(in.status)
+                        || (in.status >= 0x16 && in.status <= 0x19) || in.status == 0x49)
+                    {
+                        st.postResetArmed = false;
+                        st.postResetTimer = 0;
+                        return;
+                    }
                     if (!st.postResetArmed)
                     {
+                        const bool escapedIntang = !in.onLedge
+                                                   && (in.bodyIntangible || in.xluFrames > 0 || in.invFrames > 0);
+                        const bool escaped = in.hasActiveHitbox || in.hasSuperArmor || escapedIntang
+                                             || in.landedSafeOnStage;
+                        if (!escaped)
+                        {
+                            return;
+                        }
                         st.postResetArmed = true;
                         st.postResetTimer = totalDelay;
                     }

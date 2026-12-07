@@ -678,70 +678,27 @@ namespace extra {
                 len = 0;
             }
         }
-        void putNum(s32 v, bool frac3);
-        void putCoord(float v);
         void addPoint(char tag, bool plus, int frame, float x, float y);
     };
 
 #pragma dont_inline on
-    void TraceBuf::putNum(s32 v, bool frac3)
-    {
-        u32 a;
-        if (v < 0)
-        {
-            data[len++] = '-';
-            a = static_cast<u32>(-(v + 1)) + 1u;
-        }
-        else
-        {
-            a = static_cast<u32>(v);
-        }
-        char tmp[12];
-        int n = 0;
-        do
-        {
-            tmp[n++] = static_cast<char>('0' + (a % 10u));
-            a /= 10u;
-        } while (a != 0u || (frac3 && n < 4));
-        while (n > 0)
-        {
-            if (frac3 && n == 3)
-            {
-                data[len++] = '.';
-            }
-            data[len++] = tmp[--n];
-        }
-    }
-#pragma dont_inline reset
-
-    void TraceBuf::putCoord(float v)
-    {
-        data[len++] = ' ';
-        v = within(v, -100000.0f, 100000.0f) ? v : 0.0f;
-        putNum(f2i(v >= 0.0f ? (v * 1000.0f + 0.5f) : (v * 1000.0f - 0.5f)), true);
-    }
-
     void TraceBuf::addPoint(char tag, bool plus, int frame, float x, float y)
     {
         if (len > static_cast<int>(sizeof(data)) - 48)
         {
             flush();
         }
-        data[len++] = 'd';
-        data[len++] = 'i';
-        data[len++] = ':';
-        data[len++] = ' ';
-        data[len++] = tag;
-        if (plus)
+        float cx = within(x, -100000.0f, 100000.0f) ? x : 0.0f;
+        float cy = within(y, -100000.0f, 100000.0f) ? y : 0.0f;
+        int n = snprintf(data + len, static_cast<size_t>(sizeof(data) - static_cast<size_t>(len)),
+                         plus ? "di: %c+ %d %.3f %.3f\n" : "di: %c %d %.3f %.3f\n", tag, frame, cx, cy);
+        if (n > 0)
         {
-            data[len++] = '+';
+            int rem = static_cast<int>(sizeof(data)) - 1 - len;
+            len += n < rem ? n : rem;
         }
-        data[len++] = ' ';
-        putNum(frame, false);
-        putCoord(x);
-        putCoord(y);
-        data[len++] = '\n';
     }
+#pragma dont_inline reset
 #endif
 
     // What follows a contact without a tech (rules above): the slide after

@@ -122,6 +122,7 @@ namespace extra {
 
         TM_STATIC_ASSERT(sizeof(CuratedModeDesc) == 48, tm_curated_mode_desc_48b);
 
+#ifndef TM_MODULE_EXTRA
         // Single packed NUL-separated string table for tab/page/action labels (0 pointer relocs).
         static const char kCurStrings[] =
             "\0"                         // 0: empty
@@ -182,6 +183,7 @@ namespace extra {
             "Reset Drop Settings\0"      // 55
             "Reset Shield Settings\0"    // 56
             "Reset Grab Settings";       // 57
+#endif
 
         const char* curDesc(int idx)
         {
@@ -203,7 +205,11 @@ namespace extra {
 
         const char* curStr(int idx)
         {
+#ifdef TM_MODULE_EXTRA
+            return extraString(kExtraStrCurStrings, static_cast<u8>(idx));
+#else
             return nulStrAt(kCurStrings, idx);
+#endif
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset

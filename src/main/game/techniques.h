@@ -57,6 +57,13 @@ namespace game {
     enum { kPowershieldEarly = 0, kPowershieldDone = 1, kPowershieldBuffered = 2 };
     enum { kLCancelMissed = 0, kLCancelHit = 1, kLCancelAuto = 2 };
     enum { kBoostGrabDone = 0, kDacusSuccess = 1, kDacusGatling = 2, kDacusFailed = 3 };
+    // Combo (flag): bit 0 = ended, bit 1 = non-true punish string (max gap in frame, 1..45f).
+    enum {
+        kComboFlagLive = 0,
+        kComboFlagEnded = 1,
+        kComboFlagString = 2,
+        kComboStringWindow = 45
+    };
 
     struct Technique {
         u8 kind;    // TechniqueKind
@@ -161,6 +168,8 @@ namespace game {
     int comboDisplayCount(int player);
     // Clears held combo counts and breaks active combo tracking.
     void resetComboDisplay();
+    // Enables or disables 45f-gap Punish String tracking (Display > Combo Counter: String (45f)).
+    void setComboStringMode(bool allowStrings);
 
     // Maps a fighter status kind to its Ledgedash HUD cell type.
     // Includes kStatusFly (0x0D) alongside kStatusJumpAerial (0x0C) for

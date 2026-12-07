@@ -129,7 +129,7 @@ namespace main {
         static const U8Clamp kClamps[] = {
             TM_CLAMP(general.diDisplay, 0, 1),
             TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
-            TM_CLAMP(general.comboCounter, 0, 1),
+            TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
             TM_CLAMP(controls.advanceDelay, 5, 60),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
             TM_CLAMP(display.heatmap, 0, 3),

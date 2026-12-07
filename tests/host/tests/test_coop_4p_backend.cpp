@@ -115,7 +115,9 @@ namespace {
 #define techniqueState c4_techniqueState
 #define comboDisplayCount c4_comboDisplayCount
 #define resetComboDisplay c4_resetComboDisplay
+#define setComboStringMode c4_setComboStringMode
 #include "main/game/techniques.cpp"
+#undef setComboStringMode
 #undef resetComboDisplay
 #undef comboDisplayCount
 #undef techniqueState
