@@ -43,7 +43,7 @@
 #define TM_CREDITS_R3B "& P+ 3.2.1 notes (with permission)"
 
 #define TM_CREDITS_N4 "ilikepizza107"
-#define TM_CREDITS_R4A "Partially Invisible Techs"
+#define TM_CREDITS_R4A "P+TMM Logo & Partially Invisible Techs"
 
 #define TM_CREDITS_N5 "Project+ Dev Team & PMDT"
 #define TM_CREDITS_R5A "Eon, QuickLava, Magus, DukeItOut,"
