@@ -852,7 +852,7 @@ def s_migrate(emu, ctx):
             bool(re.search(r"notice: Lab settings from an older version", log)))
     lab = LT.Lab(emu, [])
     base = lab.find_settings()
-    want = {"ledgeHud": 1, "cameraMode": DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
+    want = {"ledgeHud": 1, "cameraMode": SESSION_DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
             "wavedash": DEFAULTS["wavedash"], "lCancel": DEFAULTS["lCancel"],
             "advanceButton": DEFAULTS["advanceButton"], "decrementButton": DEFAULTS["decrementButton"]}
     got = read_settings(emu, base, want)
