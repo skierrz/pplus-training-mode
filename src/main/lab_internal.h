@@ -75,6 +75,7 @@ namespace lab {
         u16 hold;
         u16 decrementHold;
         u8 stickWaitMask; // bit i: sticks hidden on port i until back to neutral
+        u8 stickWaitTicks; // 60f failsafe so analog stick drift cannot lock out inputs forever
         s8 owner;
         s8 pausePort;
         u8 startState;

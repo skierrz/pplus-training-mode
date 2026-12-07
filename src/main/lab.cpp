@@ -474,6 +474,17 @@ namespace lab {
     static void updateReleaseWaits(const gfPadStatus* pads)
     {
         MatchPadState& st = detail::s_net->st;
+        if (st.stickWaitMask != 0u)
+        {
+            if (st.stickWaitTicks > 0u)
+            {
+                st.stickWaitTicks--;
+            }
+            else
+            {
+                st.stickWaitMask = 0u;
+            }
+        }
         for (int i = 0; i < kPorts; i++)
         {
             st.releaseMask[i] &= st.sys[i].held;

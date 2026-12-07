@@ -1,5 +1,6 @@
 // Visual overlay core tests (Input Viewer, Hitbox Colors, DI Picker, Grab Viz, Hitbox Heatmap, Timing Meter).
 #include "extra/di_picker_core.h"
+#include "extra/drill_lcancel_core.h"
 #include "extra/grab_visualizer_core.h"
 #include "extra/hitbox_colors_core.h"
 #include "extra/hitbox_heatmap_core.h"
@@ -1373,5 +1374,152 @@ TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
     }
     // Standard overlay Red preserves exact locked RGBA 0xE63746AF.
     CHECK_EQ(0xE63746AFu, ui::overlayTintRgba(1, main::kColorblindOff));
+}
+
+TEST(timing_meter, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)
+{
+    // 1. Timing Bar: 0x33 -> 0x18 -> 0x0E Fall on the same frame with no trigger does not fire Miss.
+    TimingSlotState tmSlot;
+    tmResetSlot(tmSlot);
+    TimingStepInput ti = makeInput(100, game::kStatusAttackAir, game::kStatusJumpAerial, kTmModeLCancel);
+    addEv(ti, game::kStatusAttackAir, game::kStatusJumpAerial, 0);
+    tmStepSlot(tmSlot, ti);
+
+    TimingStepInput ti2 = makeInput(101, game::kStatusFall, game::kStatusAttackAir, kTmModeLCancel);
+    addEv(ti2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
+    addEv(ti2, game::kStatusFall, game::kStatusLandingAttackAir, 0);
+    tmStepSlot(tmSlot, ti2);
+    CHECK_EQ(static_cast<int>(kTmKindNone), static_cast<int>(tmSlot.holdKind));
+
+    // 2. Primary L-Cancel core engine: same-frame edge-cancel increments neither total nor misses.
+    extra::LcCoreState lc;
+    extra::lcCoreResetAll(lc);
+    extra::LcFrameInput li;
+    memset(&li, 0, sizeof(li));
+    li.frame = 100;
+    li.status = game::kStatusAttackAir;
+    li.prevStatus = game::kStatusJumpAerial;
+    li.eventCount = 1;
+    li.events[0].status = game::kStatusAttackAir;
+    li.events[0].prev = game::kStatusJumpAerial;
+    extra::lcCoreStep(lc, li, NULL);
+
+    memset(&li, 0, sizeof(li));
+    li.frame = 101;
+    li.status = game::kStatusFall;
+    li.prevStatus = game::kStatusAttackAir;
+    li.eventCount = 2;
+    li.events[0].status = game::kStatusLandingAttackAir;
+    li.events[0].prev = game::kStatusAttackAir;
+    li.events[0].lCancel = 0;
+    li.events[1].status = game::kStatusFall;
+    li.events[1].prev = game::kStatusLandingAttackAir;
+    CHECK(!extra::lcCoreStep(lc, li, NULL));
+    CHECK_EQ(0u, lc.stats.total);
+    CHECK_EQ(0u, lc.seq);
+}
+
+// Programmatic Deuteran/Protan/Tritan perceptual color-distance audit across state_colors.h (0 B on Wii).
+static double srgbToLin(u8 c)
+{
+    double v = static_cast<double>(c) / 255.0;
+    return v <= 0.04045 ? (v / 12.92) : pow((v + 0.055) / 1.055, 2.4);
+}
+
+static void simCvdLinear(u8 cbMode, double r, double g, double b, double& outR, double& outG, double& outB)
+{
+    // Vienot / Machado linear-RGB dichromacy simulation matrices (Off = identity).
+    if (cbMode == main::kColorblindDeuteran)
+    {
+        outR = 0.29031 * r + 0.70969 * g + 0.00000 * b;
+        outG = 0.29031 * r + 0.70969 * g + 0.00000 * b;
+        outB = -0.02197 * r + 0.02197 * g + 1.00000 * b;
+    }
+    else if (cbMode == main::kColorblindProtan)
+    {
+        outR = 0.10889 * r + 0.89111 * g + 0.00000 * b;
+        outG = 0.10889 * r + 0.89111 * g + 0.00000 * b;
+        outB = 0.00447 * r - 0.00447 * g + 1.00000 * b;
+    }
+    else if (cbMode == main::kColorblindTritan)
+    {
+        outR = 1.00000 * r + 0.15236 * g - 0.15236 * b;
+        outG = 0.00000 * r + 0.86717 * g + 0.13283 * b;
+        outB = 0.00000 * r + 0.86717 * g + 0.13283 * b;
+    }
+    else
+    {
+        outR = r; outG = g; outB = b;
+    }
+    if (outR < 0.0) outR = 0.0; else if (outR > 1.0) outR = 1.0;
+    if (outG < 0.0) outG = 0.0; else if (outG > 1.0) outG = 1.0;
+    if (outB < 0.0) outB = 0.0; else if (outB > 1.0) outB = 1.0;
+}
+
+static double labF(double t)
+{
+    return t > 0.008856 ? cbrt(t) : (7.787 * t + 16.0 / 116.0);
+}
+
+static void rgbaToSimulatedLab(gfx::Rgba c, u8 cbMode, double& L, double& A, double& B)
+{
+    double r = srgbToLin(static_cast<u8>((c >> 24) & 0xFFu));
+    double g = srgbToLin(static_cast<u8>((c >> 16) & 0xFFu));
+    double b = srgbToLin(static_cast<u8>((c >> 8) & 0xFFu));
+    double sr, sg, sb;
+    simCvdLinear(cbMode, r, g, b, sr, sg, sb);
+    double x = (0.4124564 * sr + 0.3575761 * sg + 0.1804375 * sb) / 0.95047;
+    double y = (0.2126729 * sr + 0.7151522 * sg + 0.0721750 * sb) / 1.00000;
+    double z = (0.0193339 * sr + 0.1191920 * sg + 0.9503041 * sb) / 1.08883;
+    double fx = labF(x), fy = labF(y), fz = labF(z);
+    L = 116.0 * fy - 16.0;
+    A = 500.0 * (fx - fy);
+    B = 200.0 * (fy - fz);
+}
+
+static double cvdDeltaE(gfx::Rgba c1, gfx::Rgba c2, u8 cbMode)
+{
+    double l1, a1, b1, l2, a2, b2;
+    rgbaToSimulatedLab(c1, cbMode, l1, a1, b1);
+    rgbaToSimulatedLab(c2, cbMode, l2, a2, b2);
+    double dl = l1 - l2, da = a1 - a2, db = b1 - b2;
+    return sqrt(dl * dl + da * da + db * db);
+}
+
+TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
+{
+    for (u8 m = 0; m < main::kColorblindCount; m++)
+    {
+        // Layer 1: Good / Okay / Bad grading hues must stay unmistakably separable under target vision.
+        gfx::Rgba good = ui::gradeColor(ui::kGradeGood, m);
+        gfx::Rgba okay = ui::gradeColor(ui::kGradeOkay, m);
+        gfx::Rgba bad  = ui::gradeColor(ui::kGradeBad, m);
+        CHECK(cvdDeltaE(good, bad, m)  >= 28.0);
+        CHECK(cvdDeltaE(good, okay, m) >= 22.0);
+        CHECK(cvdDeltaE(okay, bad, m)  >= 22.0);
+
+        // Layer 2: Core Action-State valence pairs (Actionable vs Strike vs Lag vs Stun).
+        gfx::Rgba act  = ui::stateColor(ui::kStateColorActionable, m);
+        gfx::Rgba stk  = ui::stateColor(ui::kStateColorStrike, m);
+        gfx::Rgba lag  = ui::stateColor(ui::kStateColorLag, m);
+        gfx::Rgba stun = ui::stateColor(ui::kStateColorStun, m);
+        CHECK(cvdDeltaE(act, stk, m)  >= 28.0);
+        CHECK(cvdDeltaE(act, lag, m)  >= 28.0);
+        CHECK(cvdDeltaE(stk, lag, m)  >= 28.0);
+        CHECK(cvdDeltaE(stun, lag, m) >= 28.0);
+        CHECK(cvdDeltaE(act, stun, m) >= 22.0);
+
+        // Layer 3: DI trajectory guides & Timing Bar terrain.
+        gfx::Rgba liveDi = ui::diLineColor(ui::kDiLineLive, m);
+        gfx::Rgba survDi = ui::diLineColor(ui::kDiLineSurvival, m);
+        gfx::Rgba combDi = ui::diLineColor(ui::kDiLineCombo, m);
+        CHECK(cvdDeltaE(liveDi, survDi, m) >= 18.0);
+        CHECK(cvdDeltaE(liveDi, combDi, m) >= 24.0);
+        CHECK(cvdDeltaE(survDi, combDi, m) >= 28.0);
+
+        gfx::Rgba tmWin  = ui::timingTerrainColor(ui::kTimingWindow, m);
+        gfx::Rgba tmMiss = ui::timingTerrainColor(ui::kTimingEarlyLate, m);
+        CHECK(cvdDeltaE(tmWin, tmMiss, m) >= 28.0);
+    }
 }
 } // namespace tmeter_unit
