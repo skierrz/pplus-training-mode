@@ -1,12 +1,23 @@
 # Testing
 
-Project+ Training Mode Mod (`P+TMM`) has three verification layers:
+Project+ Training Mode Mod (`P+TMM`) has three verification layers organized into four execution tiers so day-to-day commits stay fast while deep fuzzing and release gates catch subtle bugs:
 
-1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; scrubs all four compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`) and `build/release/TrainingMode.rel`; runs `make check-host`; and verifies all generated tables (`scripts/gen_*.py --check`).
-2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~1.2 s with no emulator. `make fuzz-host` runs 28 deterministic property and shrinking stateful fuzzer tests across `test_properties.cpp` (7 shrinking fuzzers) and five `test_prop_*.cpp` suites under ASan and MSVC `/RTCsu`, plus codec parity and PPC stack analyzer checks (and GitHub Actions runs both Windows MSVC and Linux 32-bit GCC + ASan + UBSan on every push).
+1. **Release readiness gate (`make verify-release`):** builds all three configurations (`Normal`, `PERF=1`, `TELEMETRY=0`) enforcing zero warnings, every memory budget (including `PERF=1` `main` headroom `>= 512 B`), and PowerPC stack ceilings (`analyze_ppc_stack.py --check`) on every build; runs `check_guardrails.py --require-elfs` on `build`, `build/perf`, and `build/release`; scrubs all four compiled `TELEMETRY=0` ELFs (`.symtab` mangled symbols + `.text` PPC `lis`/`addi`/`ori` immediates + `.rodata`/`.data`/`.sdata`/`.sdata2`) and `build/release/TrainingMode.rel`; runs `make check-host HOST_ARGS="--require-compiler"`; and verifies all five generated tables (`make check-gen`).
+2. **Host tests & fuzzers (`make check-host`, `make fuzz-host`, `make fuzz-deep`, `make fuzz-godmode`):** compiles pure logic, UI, storage, layout, and text-fit modules natively as 32-bit C++ using Visual Studio (`cl`, Windows) or `g++ -m32` / `clang++ -m32` (Linux, with `--asan`, `--ubsan`, and `--asan-ubsan` sanitizer modes) and incremental dependency caching, executing in ~2 s with no emulator. `make fuzz-host` runs all 64 property, shrinking, and adversarial fuzz tests (`--fuzz`) under ASan and MSVC `/RTCsu` (ASan only on Linux, where `/RTCsu` is MSVC-only) plus hostile CLI codec fuzzing (`test_tm_cli_fuzz.py`), codec parity (`verify_codecs.py`), and PPC stack/profile analyzer checks. GitHub Actions (`.github/workflows/ci.yml`) runs both Windows MSVC (ASan + `/RTCsu`) and Linux 32-bit GCC (ASan + UBSan) on pushes to `main`, `dev`, `wii-hardening`, `feat/**`, and `fix/**` and on pull requests to `main` and `dev`.
 3. **Dolphin integration tests (`make test-*`):** runs Project+ v3.2.1 in Brawl Online's Dolphin build via its automation harness, driving menus and matches with scripted inputs and checking RAM, OSReport logs, and screenshots.
 
 All Dolphin tests run inside an isolated project-only Dolphin user directory protected by OS file locks (`scripts/emu.py`) so your normal Dolphin settings, saves, and SD cards are never touched. Global headless concurrency is bounded by `EMU_MAX_CONCURRENT` (default `3`), and sibling sandboxes can share CSS boot savestates safely via `EMU_CSS_CACHE_DIR`.
+
+## Verification Tiers (Size Verification to Blast Radius)
+
+| Tier | When to Run | Commands | Target Time |
+|------|-------------|----------|-------------|
+| **Tier 0: Fast Commit Loop** | Every local commit or code edit | `make -j4 && make check-host` | ~3-5 s |
+| **Tier 1: PR / Feature CI** | Push to feature branch / PR (automated in `.github/workflows/ci.yml`) | Full host suite + 64 `--fuzz` tests under ASan / `/RTCsu` (Windows) and ASan+UBSan (Linux) + `test_tm_cli_fuzz.py` + `make check-gen` + `tm_doctor.py --host-only` + `emu.py self-check` (locally: `make fuzz-host`) | ~30-90 s |
+| **Tier 2: Pre-Merge Deep Verification** | Before merging feature work into `dev` | `make fuzz-deep` (2 seeds x 10,000 iterations ASan+RTC + 2,000-iter CLI fuzz) + affected Dolphin suites + `make test-wii-strict` + `make test-noninterference` | ~5-15 min |
+| **Tier 3: Release / Stress Gate** | Before cutting a release or after core engine / savestate / allocator changes | `make verify-release VERIFY_RELEASE_ARGS="--clean"`, `make fuzz-godmode` (3 seeds x 50,000 iterations), `make test-torture`, `make test-chaos-matrix`, `make test-replay-takeover`, `make test-storage`, `make test-savestate`, `make PERF=1 test-perf`, `make test-release-smoke`, `make TELEMETRY=0 test-card CARD=<path>` | ~25-45 min |
+
+Rule of thumb: keep Tier 0 fast so local iteration stays effortless, run Tier 2 Dolphin suites proportional to the files you changed, and reserve Tier 3 for pre-release sign-off or high-risk core changes (savestates, heaps, hooks, storage formats, or module packing).
 
 ## Release Readiness Gate
 
@@ -20,16 +31,20 @@ Pass `VERIFY_RELEASE_ARGS="--clean"` for a clean rebuild of all three configurat
 
 ## Host Tests (`make check-host`)
 
-`make check-host` runs:
+`make check-host` invokes `tests/host/build.py`, which runs in order:
 
 1. Regenerates any stale compressed tables (`gen_psa_opcodes.py`, `gen_page_strings.py`, `gen_menu_descriptions.py`, `gen_status_names.py`, `gen_menu_strings.py` into `build/gen/`; `make check-gen` and `make verify-release` run strict `--check` freshness verification).
-2. `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
-3. `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `<= 1 KiB` (`<= 512 B` `stub`, `<= 768 B` `menu`, `<= 1,024 B` `main`/`extra`) and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
-4. `tests/host/build.py`, which compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` with 32-bit `cl` (with per-mode incremental object caching) into `build/host/host_tests.exe` and runs every host test suite, plus `test_ppc_stack_and_profile.py`, `test_perf_budget.py`, and `test_tm_cli.py`.
+2. Runs five Python verification scripts in parallel before the C++ binary:
+   - `tests/host/test_pack_rel.py` (packed `.rel` writer/reader and far-call trampoline checks).
+   - `tests/host/test_perf_budget.py` (performance benchmark parser and budget checks).
+   - `tests/host/test_ppc_stack_and_profile.py` (PowerPC stack and profile analyzer unit checks).
+   - `tests/host/test_tm_cli.py` (CLI codec, `.tmc` / `.tmr` / `.tms`, and doctor checks).
+   - `tests/host/check_guardrails.py` (static CI guardrails: Python/C++ settings & area ABI sync, `ExtraHooks` ABI sync and `kVsReadOnlyHooks` read-only NULL checks across `extra.h` and `extra/module.cpp`, PowerPC ELF stack-frame ceilings `<= 1 KiB` (`<= 512 B` `stub`, `<= 768 B` `menu`, `<= 1,024 B` `main`/`extra`) and cross-module call-graph ceilings via `scripts/analyze_ppc_stack.py`, balanced `#pragma force_active` / `dont_inline` pairs, zero `STB_WEAK @LOCAL@` ELF symbols, Broadway `0x93600000` MEM2 ceiling check, MWCC/host fighter-table parity, and zero external `R_PPC_REL24` calls in the packed `XTRA` block).
+3. Compiles `MOD_SOURCES` plus `tests/host/host/*.cpp` and `tests/host/tests/*.cpp` as 32-bit C++ (`cl` on Windows -> `build/host/host_tests.exe`, or `g++ -m32` / `clang++ -m32` on Linux -> `build/host/host_tests`, with per-mode incremental object caching) and executes every C++ host test suite.
 
 Key host coverage:
 
-- **Menu, settings, and credits:** row bounds/defaults/alignment, `Option::desc == NULL` in `main` (descriptions live in `extra/menu_descriptions.cpp`), per-option/page/area resets, session-only vs. persistent fields, clamping, disabled/hidden row skipping, scrolling, random-input fuzzing, and the shared Credits modal (`test_menu.cpp`, `test_settings_reset.cpp`, `test_credits.cpp`).
+- **Menu, settings, and credits:** row bounds/defaults/alignment, `Option::desc == NULL` in `main` (descriptions live in `extra/menu_descriptions.cpp`), per-option/page/area resets, match-only vs. persistent fields, clamping, disabled/hidden row skipping, scrolling, random-input fuzzing, and the shared Credits modal (`test_menu.cpp`, `test_settings_reset.cpp`, `test_credits.cpp`).
 - **Storage, bests, and recordings:** dual-slot alternation, checksum/bounds refusal, v1 -> v2 upgrade modal and silent v2 upgrades, oversized `kNewer` protection, area extension/generation resets, sequence wraparound, and `.tmr` validation (`test_storage.cpp`, `test_bests.cpp`).
 - **Layout, themes, and text fit:** 5% CRT safe-area containment across 4:3 and 16:9, HUD non-overlap, Colorblind Mode and OSD theme palettes, Frame Meter classification, and checking every drawn string literal in `src/` against Brawl's font metrics (`test_hud_layout.cpp`, `test_osd_system.cpp`, `test_action_log.cpp`, `test_text_fit.cpp`, `text_rules.py`).
 - **Core gameplay and extra logic:** PSA script walking and opcode decoding, overlay and tech invisibility rules, CPU actions/techs/SHFFL/reversals and state-machine helpers, PPlusAI recovery, Combo Trainer, Hitbox Heatmap, Grab Visualizer, Scenario Presets, Fighter Swap, Stage Options, Olimar Lab Kit, Character RNG, Fighter Mechanics, offline Versus load policy, Code Menu patching, REL loader safety, and engine bugfix regressions (`test_frame_data.cpp`, `test_psa_inspector.cpp`, `test_cpu_*.cpp`, `test_pplus_recovery.cpp`, `test_combo_trainer.cpp`, `test_olimar_lab.cpp`, `test_policy_and_select.cpp`, `test_engine_bugfixes.cpp`, `test_loader.cpp`, `test_hook.cpp`, and more).
@@ -71,7 +86,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make install` | Build and copy `TrainingMode.rel` into `SD_FOLDER`'s `pf/plugins/` |
 | `make run` | Install and launch Dolphin interactively on a writable SD copy (`sd-run.raw`) |
 | `make test-load` | Unattended boot: stub loads, hooks install, packed modules verify, no match module loaded |
-| `make test-match` | Enter and exit a Training match: match/extra load, watermark draws, clean unload back to heap baseline |
+| `make test-match` | Enter and exit a Training match: match/extra load, watermark draws, clean unload back to heap baseline (`MATCH_ARGS`) |
 | `make test-stress` | Back-to-back Training matches across characters checking heap baselines and tracker observers (`STRESS_ARGS`) |
 | `make test-reject KIND=...` | Install broken plugin files (`badversion`, `corrupt`, `truncated`) and verify clean rejection |
 | `make test-big-file` | Verify ranged SD loading on a 1 MiB padded `.rel` file |
@@ -79,10 +94,10 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-extra-heaps` | Verify `OverlayFighter3`/`OverlayFighter4` stay free and `PokemonResource` holds only `extra` (`EXTRA_HEAPS_ARGS`) |
 | `make test-fighter-sets` | Verify Code Menu 3rd- and 4th-fighter loads succeed with `extra` in `PokemonResource` |
 | `make test-fighter-sets-no-extra` | Verify 3rd- and 4th-fighter loads work cleanly when `extra` fails verification and is skipped |
-| `make test-noninterference` | Verify zero Netplay patches, bit-exact Offline VS behavior, and curated Layer-2 Lab invariance (`NONINTERFERENCE_ARGS`) |
+| `make test-noninterference` | Verify bit-exact Offline VS noninterference (`vs-bit-exact`) and curated Layer-2/3 Lab invariance + Layer-1 persistence (`lab-isolation`) (`NONINTERFERENCE_ARGS`) |
 | `make test-storage` | Multi-boot writable SD tests for settings persistence, bests, export/import, browser, and locked card (`STORAGE_ARGS`) |
 | `make test-card CARD=...` | Validate a ready-made `sd.raw` image end to end (`CARD_ARGS`) |
-| `make test-release-smoke` | Cold-boot the stripped `TELEMETRY=0` shipping binary (`build/release/TrainingMode.rel`) in Dolphin through Training Lab, real-controller Fighter Swap, D-pad savestates, clean exit, and Offline Versus, restoring `$(REL)` afterward |
+| `make test-release-smoke` | Cold-boot the stripped `TELEMETRY=0` shipping binary (`build/release/TrainingMode.rel`) in Dolphin through Training Lab, real-controller Fighter Swap, D-pad savestates, clean exit, and Offline Versus, restoring `$(REL)` afterward (`RELEASE_SMOKE_ARGS`) |
 | `make test-sounds` | Verify menu sound requests across Boot Menu, Recordings browser, and Lab Menu |
 | `make test-harness` | Verify batched harness reads equal unbatched reads (`HARNESS_ARGS`) |
 | `make match-compare` | Pixel-compare a default plugin match against a plugin-free baseline outside overlay regions |
@@ -104,15 +119,15 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-charges` | Verify fighter charge and resource preservation across savestates (`CHARGES_ARGS`) |
 | `make test-record` | Recording, playback, slot weights, mirrored playback, Alter Inputs, and Frame Rewind (`RECORD_ARGS`) |
 | `make test-rng` | Peach turnip/forward smash, Mr. Game & Watch Judge, and Luigi Misfire (`RNG_ARGS`) |
-| `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, and Nana Throw overrides (`FIGHTER_MECH_ARGS`) |
+| `make test-fighter-mechanics` | Per-fighter charge, resource, float, Waddle Toss, Olimar Lab, and Wolf Flash overrides (`FIGHTER_MECH_ARGS`) |
 | `make test-olimar-lab` | Olimar Pikmin pull pool, whistle lead, maturity locks, starting lineup, and D-pad presets (`OLIMAR_LAB_ARGS`) |
 | `make test-stage-options` | Live hazards, platform freeze/presets, and Fountain of Dreams heights (`STAGE_OPTIONS_ARGS`) |
 | `make test-recovery-combo` | 44-fighter PPlusAI recovery and Combo Trainer resets and floating meters (`RECOVERY_COMBO_ARGS`) |
-| `make test-scenarios` | Unified Scenario Presets, auto-resets, side flip, and SD snapshot isolation (`SCENARIOS_ARGS`) |
-| `make test-fighter-swap` | Mid-session fighter and costume swaps, cleanup barriers, and post-swap savestates (`FIGHTER_SWAP_ARGS`) |
+| `make test-scenarios` | Unified Scenario Presets, auto-resets, left/right side spawns, and SD snapshot isolation (`SCENARIOS_ARGS`) |
+| `make test-fighter-swap` | Mid-match fighter and costume swaps, cleanup barriers, and post-swap savestates (`FIGHTER_SWAP_ARGS`) |
 | `make test-match-hud` | Brawl's native match timer across lab matches, pause, HUD toggles, and savestates (`MATCH_HUD_ARGS`) |
 | `make test-code-menu` | Project+ Code Menu shortcut blocking by default and live toggling (`CODE_MENU_ARGS`) |
-| `make test-replay-takeover` | Opt-in local `sqReplay` watch, keyframe jump, and live takeover lifecycle (`REPLAY_TAKEOVER_ARGS`) |
+| `make test-replay-takeover` | External bridge + Netplay gate (`ext-bridge`) and opt-in local Vault `sqReplay` rolling keyframe capture, Start modal, live takeover, and Return-to-Watch restore (`vault-sqreplay`) (`REPLAY_TAKEOVER_ARGS`) |
 
 ### Visuals, Inspection, Drills, and Stage Suites
 
@@ -121,7 +136,7 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 | `make test-display` | Display Options (HUD, Hitboxes, Models, Stage Collision, Stage Model, Effects) and General Camera/Speed/Staling (`DISPLAY_ARGS`) |
 | `make test-grab-visualizer` | 3D grab, search/tether, and item-pickup collision overlays (`GRAB_VIZ_ARGS`) |
 | `make test-psa-inspector` | Live PSA AnimCmd 11-thread & FSM Inspector in 16:9 and 4:3 (`PSA_ARGS`) |
-| `make test-hud-theme-meter` | Unified Frame Meter, Colorblind Mode, HUD themes, and v2 settings persistence (`HUD_THEME_METER_ARGS`) |
+| `make test-hud-theme-meter` | Theme v2 (Menu Accent + Info Background/Opacity) SD persistence, Overhead Timing Helper Meter (`TMTM`), and 16:9 / 4:3 multi-HUD stress layouts (`HUD_THEME_METER_ARGS`) |
 | `make test-stage3d` | Start On Input, CC hitstun, and Hitbox Heatmap (`STAGE3D_ARGS`) |
 | `make test-stage3f` | On-Ledge options, clatter escape, and Adaptive CPU (`STAGE3F_ARGS`) |
 | `make test-stage5d` | Ledge 5-grab, wall info rows, and Nana Throw (`STAGE5D_ARGS`) |
@@ -141,12 +156,12 @@ Most suites accept a per-target `*_ARGS` variable (shown in parentheses below) s
 |---------|--------|
 | `make test-wii-strict` | Strict Wii-compatibility checks: MMU enabled, Fastmem off, non-JIT CPU core (plus `--interpreter` pure PowerPC interpreter mode), DSP LLE, and 4-player MEM2 heap checks (`WII_STRICT_ARGS`) |
 | `make PERF=1 test-perf` | Emulated Wii per-frame CPU and render benchmarks across overlays, savestates, and recording (`PERF_ARGS`, requires `PERF=1`) |
-| `make test-torture` | 13-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..5` or `--case <name>`) |
-| `make test-roster-sweep` | Shorthand for Torture Bucket 5: full 45-fighter swap/costume sweep (`cat12`) and live `MenuDef` + `menuScratch()` disjointness guard (`cat13`) |
-| `make test-chaos-matrix` | Randomized cross-feature stress combinations (`CHAOS_ARGS`) |
+| `make test-torture` | 14-category live Dolphin stress and torture suite (`TORTURE_ARGS`, e.g. `--bucket 1..5` or `--case <name>`) |
+| `make test-roster-sweep` | Shorthand for Torture Bucket 5: full 45-fighter swap/costume sweep (`cat12`) and live `MenuDef` + `menuScratch()` disjointness guard (`cat13`) (`ROSTER_SWEEP_ARGS`) |
+| `make test-chaos-matrix` | All 17 curated modes x complex fighter archetypes under Strict Wii MMU (`CHAOS_ARGS`) |
 
 ## Harness Architecture Notes
 
 - **Fast in-place SD patching, OS locks & launch guards (`scripts/emu.py`):** By default (`EMU_FAST_SD_PATCH=1`), `make install` and `scripts/emu.py` patch `TrainingMode.rel` directly inside `sd.raw` via `scripts/fatimage.py` (with full readback verification) instead of repacking the full 2 GiB FAT32 image, cutting installs to roughly 0.05 s; set `EMU_FAST_SD_PATCH=0` to force a full folder repack. Cross-platform OS file locks protect `.sandbox.lock`, `.sd.lock`, `.css-cache.lock`, and the global Dolphin slot pool (`EMU_MAX_CONCURRENT`, default `3`), while writable card copies use PID-scoped filenames with live-PID orphan sweeps. Up to 6 CSS boot savestates are cached per sandbox (`CSS_CACHE_MAX_PER_SANDBOX = 6`), or up to 16 distinct builds across sandboxes via `EMU_CSS_CACHE_DIR`. Pre-launch host guards check free RAM (`EMU_MIN_FREE_MB`, default `1500`) and sandbox disk headroom (`EMU_MIN_FREE_DISK_MB`, default `1000` or `6000` when copying an image).
-- **Frame-exact scripted input (`scripts/plugin_input.py`):** Harness pad injection has roughly 1 frame of latency. Timing-sensitive tests write frame-exact scripts directly into the match module's script control block (`src/main/cpu/script_source.*`) so an input scheduled for frame `N` executes on exact game frame `N`.
+- **Frame-exact scripted input (`scripts/plugin_input.py`):** Harness pad injection has roughly 1 frame of latency. Timing-sensitive tests write frame-exact scripts directly into the extra module's script control block (`src/main/cpu/script_source.*`, linked into `extra` via `INFO_EXTRA_SRCS`) so an input scheduled for frame `N` executes on exact game frame `N`.
 - **Batched reads (`scripts/harness.py`):** Dolphin's automation harness processes pipelined requests in order on a paused frame. `Emu.watch()`, `Emu.step()`, `Emu.trace()`, and `Emu.advance_until()` batch memory reads alongside `frame_advance` to keep frame-by-frame tests fast and deterministic.

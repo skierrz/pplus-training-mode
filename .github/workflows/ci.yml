@@ -2,7 +2,7 @@ name: Host Tests & Guardrails
 
 on:
   push:
-    branches: [main, dev, wii-hardening]
+    branches: [main, dev, wii-hardening, "feat/**", "fix/**"]
   pull_request:
     branches: [main, dev]
 
@@ -24,7 +24,7 @@ jobs:
       - name: Environment diagnostic
         run: python scripts/tm_doctor.py --host-only
 
-      - name: Run host unit tests and static guardrails
+      - name: Run full host test suite and static guardrails
         run: python tests/host/build.py --require-compiler
 
       - name: Verify generated table determinism
@@ -35,12 +35,23 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Run all property suites and shrinking fuzzers (ASan + MSVC /RTCsu)
+      - name: Run full host suite under 32-bit ASan and MSVC /RTCsu
         shell: pwsh
         run: |
-          python tests/host/build.py --require-compiler --asan --only-cpp --only prop_ --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --asan --only-cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/host/build.py --require-compiler --rtc --only-cpp --only prop_ --fuzz-iters 1000
+          python tests/host/build.py --require-compiler --rtc --only-cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run all property, shrinking, and god-mode fuzzers (ASan + MSVC /RTCsu)
+        shell: pwsh
+        run: |
+          python tests/host/build.py --require-compiler --asan --only-cpp --fuzz --fuzz-iters 1000
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/host/build.py --require-compiler --rtc --only-cpp --fuzz --fuzz-iters 1000
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TM_FUZZ_ITERS = "1000"
+          python tests/host/test_tm_cli_fuzz.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run codec parity and PPC stack analyzer unit tests
@@ -76,14 +87,22 @@ jobs:
       - name: Environment diagnostic
         run: python3 scripts/tm_doctor.py --host-only
 
-      - name: Run host unit tests and static guardrails (g++ -m32)
+      - name: Run full host test suite and static guardrails (g++ -m32)
         run: python3 tests/host/build.py --require-compiler
 
-      - name: Run all host unit tests under 32-bit ASan + UBSan
+      - name: Verify generated table determinism
+        run: |
+          for g in gen_psa_opcodes.py gen_page_strings.py gen_menu_descriptions.py gen_status_names.py gen_menu_strings.py; do
+            python3 "scripts/$g" --check
+          done
+
+      - name: Run full host unit test suite under 32-bit ASan + UBSan
         run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp
 
-      - name: Run all property suites and shrinking fuzzers under 32-bit ASan + UBSan
-        run: python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp --only prop_ --fuzz-iters 1000
+      - name: Run all property, shrinking, and god-mode fuzzers under 32-bit ASan + UBSan
+        run: |
+          python3 tests/host/build.py --require-compiler --asan-ubsan --only-cpp --fuzz --fuzz-iters 1000
+          TM_FUZZ_ITERS=1000 python3 tests/host/test_tm_cli_fuzz.py
 
       - name: Run codec parity and PPC stack analyzer unit tests
         run: |

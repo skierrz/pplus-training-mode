@@ -268,7 +268,7 @@ endif
 
 .PHONY: all gen check-gen clean tools negative sd-folder install run test-load \
         test-reject test-storage test-card test-release-smoke test-fighter-sets-no-extra test-stage4c \
-        test-perf test-big-file match-baseline match-compare check-host verify-release
+        test-perf test-big-file match-baseline match-compare check-host fuzz-host fuzz-deep fuzz-godmode verify-release
 
 GEN_DIR := build/gen
 GEN_SCRIPTS := scripts/gen_psa_opcodes.py scripts/gen_page_strings.py scripts/gen_menu_descriptions.py scripts/gen_status_names.py scripts/gen_menu_strings.py
@@ -494,9 +494,30 @@ check-host:
 	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py $(HOST_ARGS)
 
 FUZZ_ITERS ?= 1000
+FUZZ_SEED ?=
 FUZZ_ARGS ?=
 fuzz-host:
-	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --only prop_ --fuzz-iters $(FUZZ_ITERS) $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters $(FUZZ_ITERS) $(if $(FUZZ_SEED),--seed $(FUZZ_SEED)) $(FUZZ_ARGS)
+	$(Q)TM_FUZZ_ITERS=$(FUZZ_ITERS) MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_tm_cli_fuzz.py
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tools/lab_studio/verify_codecs.py
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_ppc_stack_and_profile.py
+
+# Tier 2 (Pre-merge deep fuzz): 2-seed x 10,000 iterations across all 64 property,
+# shrinking, and god-mode fuzzers under ASan + RTC, plus 2,000-iteration CLI codec fuzzing.
+fuzz-deep:
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters 10000 --seed 0x544D465A $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters 10000 --seed 0x1337C0DE $(FUZZ_ARGS)
+	$(Q)TM_FUZZ_ITERS=2000 MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_tm_cli_fuzz.py
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tools/lab_studio/verify_codecs.py
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_ppc_stack_and_profile.py
+
+# Tier 3 (Release heavy fuzz): 3-seed x 50,000 iterations across all fuzzers under
+# ASan + RTC plus 5,000-iteration hostile CLI codec fuzzing.
+fuzz-godmode:
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters 50000 --seed 0x544D465A $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters 50000 --seed 0x1337C0DE $(FUZZ_ARGS)
+	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/build.py --only-cpp --asan --rtc --fuzz --fuzz-iters 50000 --seed 0xDEADBEEF $(FUZZ_ARGS)
+	$(Q)TM_FUZZ_ITERS=5000 MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_tm_cli_fuzz.py
 	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tools/lab_studio/verify_codecs.py
 	$(Q)MSYS2_ARG_CONV_EXCL='*' $(PYTHON) tests/host/test_ppc_stack_and_profile.py
 
