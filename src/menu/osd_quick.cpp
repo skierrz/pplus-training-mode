@@ -818,7 +818,8 @@ namespace osdQuick {
                         || (e.id == storage::kAreaStageOptions && e.generation == 1
                             && e.used < offsetof(main::StageOptionsSettings, reserved))
                         || (e.id == storage::kAreaComboTrainer
-                            && (e.generation < 3 || e.used < sizeof(main::ComboTrainerSettings)))
+                            && (e.generation < 3
+                                || (e.generation == 3 && e.used < sizeof(main::ComboTrainerSettings))))
                         || (e.id == storage::kAreaInputViewer && e.generation == 1
                             && e.used < offsetof(main::InputViewerSettings, reserved)))
                     {
@@ -1155,8 +1156,9 @@ namespace osdQuick {
             return;
         }
         s_resetArmed = 0;
-        if (idx == 0u && (s_newerOnCard || s_olderLayoutOnCard))
+        if ((idx == 0u || idx == 2u) && (s_newerOnCard || s_olderLayoutOnCard))
         {
+            s_statusNote = s_newerOnCard ? kNoteNewer : kNoteOlder;
             sound(game::kSoundError);
             return;
         }

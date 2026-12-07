@@ -973,7 +973,7 @@ namespace game {
         {
             return true;
         }
-        return totalFrames > 60u && curFrame + 60u >= totalFrames;
+        return totalFrames > 0u && (totalFrames <= 60u || curFrame >= totalFrames - 60u);
     }
 
     static inline bool replayCheckTriggerChord(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],

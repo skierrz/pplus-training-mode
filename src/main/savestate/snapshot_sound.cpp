@@ -77,7 +77,7 @@ namespace savestate {
                         continue;
                     }
                     itArchive* arc = units[i].m_element;
-                    if (!game::isRamWord(arc))
+                    if (!game::isRamWord(arc, 0x20u))
                     {
                         continue;
                     }

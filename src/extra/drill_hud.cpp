@@ -1585,34 +1585,41 @@ namespace extra {
             const main::GeneralSettings& gen = main::settings().general;
             bool ledgeDrillHudOff = active && st.activeDrill == drills::kDrillLedgedash && gen.ledgeHud == 0;
             bool topHud = active || tc;
-            if (phase == 2u && topHud && !ledgeDrillHudOff)
+            if (phase == 2u && topHud)
             {
-                bool wide = gfx::widescreen();
-                ui::layout::Box b = ui::layout::drillHudBox(wide);
-                if (active && st.activeDrill == drills::kDrillLedgedash)
+                if (ledgeDrillHudOff)
                 {
-                    int cells = 16;
-                    int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
-                    int slot = primaryTrackedSlot();
-                    const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
-                    if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
-                    {
-                        int gal = (gen.ledgeGalint != 0 && !lg->last.noXlu && lg->last.galint > 0)
-                                      ? lg->last.galint
-                                      : 0;
-                        cells = static_cast<int>(lg->last.cellCount) + gal;
-                        if (cells > maxC)
-                        {
-                            cells = maxC;
-                        }
-                        if (cells < 1)
-                        {
-                            cells = 1;
-                        }
-                    }
-                    b = ui::layout::drillLedgedashBand(cells, wide);
+                    ui::layout::setLabBand(ui::layout::none());
                 }
-                ui::layout::setLabBand(b);
+                else
+                {
+                    bool wide = gfx::widescreen();
+                    ui::layout::Box b = ui::layout::drillHudBox(wide);
+                    if (active && st.activeDrill == drills::kDrillLedgedash)
+                    {
+                        int cells = 16;
+                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
+                        int slot = primaryTrackedSlot();
+                        const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
+                        if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)
+                        {
+                            int gal = (gen.ledgeGalint != 0 && !lg->last.noXlu && lg->last.galint > 0)
+                                          ? lg->last.galint
+                                          : 0;
+                            cells = static_cast<int>(lg->last.cellCount) + gal;
+                            if (cells > maxC)
+                            {
+                                cells = maxC;
+                            }
+                            if (cells < 1)
+                            {
+                                cells = 1;
+                            }
+                        }
+                        b = ui::layout::drillLedgedashBand(cells, wide);
+                    }
+                    ui::layout::setLabBand(b);
+                }
             }
             const WdZoneState* wz = drillPracticeWdZone();
             bool wdZone = active && st.activeDrill == drills::kDrillWavedash && drillPracticeConfig().wdTargetZone != 0u
