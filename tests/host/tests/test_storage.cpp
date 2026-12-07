@@ -3879,3 +3879,225 @@ TEST(recording_file, v2_high_slots_rle_roundtrip_and_corrupt_rejection)
     record::storageFree();
     CHECK_EQ(0, host::fakes::heapBlocks(Heaps::Network));
 }
+
+// Loading an exact v1.0.1-pre3 (layout 1, 16-area) SD file cleanly migrates/defaults
+// without corrupting P1 Infinite Shield, DI Display, Input Timing Bar, Movement FX,
+// Off/Frame Adv/Always study prefs, or Individual OSDs across all 3 upgrade choices.
+TEST(settings_file, pre3_layout1_upgrade_contract_all_three_choices)
+{
+    u8 raw[storage::kSettingsFileCap];
+    memset(raw, 0, sizeof(raw));
+
+    // Exact v1.0.1-pre3 (628d3e9) area payloads: 16 areas, layout = 1.
+    main::Settings src;
+    memset(&src, 0, sizeof(src));
+    src.general.diDisplay = 1;
+    src.general.playerInfiniteShields = 2; // On
+    src.controls.advanceDelay = 12;
+    src.controls.startOpensMenu = 0;       // legacy Z-in-pause value (must sanitize to 1)
+    src.display.hitboxes = 1; // P1
+    src.osd.position = 2;                  // Top Left
+    src.osd.wavedash = 1;
+    src.osd.lCancel = 1;
+    src.osd.maxMessages = 5;
+
+    struct Pre3Area {
+        u8 id;
+        u8 gen;
+        u16 off;
+        u8 used;
+    };
+    const Pre3Area kPre3[16] = {
+        {storage::kAreaGeneral, 1, offsetof(main::Settings, general), 13},
+        {storage::kAreaControls, 1, offsetof(main::Settings, controls), 9},
+        {storage::kAreaDisplay, 1, offsetof(main::Settings, display), 12},
+        {storage::kAreaInfoHmn, 1, offsetof(main::Settings, info[0]), 10},
+        {storage::kAreaInfoCpu, 1, offsetof(main::Settings, info[1]), 10},
+        {storage::kAreaOsd, 1, offsetof(main::Settings, osd), 22},
+        {storage::kAreaCpu, 1, offsetof(main::Settings, cpu), 64},
+        {storage::kAreaRecording, 1, offsetof(main::Settings, recording), 28},
+        {storage::kAreaOverlayHmn, 1, offsetof(main::Settings, overlay[0]), 18},
+        {storage::kAreaOverlayCpu, 1, offsetof(main::Settings, overlay[1]), 18},
+        {storage::kAreaTechInvis, 1, offsetof(main::Settings, techInvis), 2},
+        {storage::kAreaCpuTables, 1, offsetof(main::Settings, cpuTables), 100},
+        {storage::kAreaCharacterRng, 1, offsetof(main::Settings, characterRng), 4},
+        {storage::kAreaStageOptions, 1, offsetof(main::Settings, stageOptions), 4},
+        {storage::kAreaComboTrainer, 1, offsetof(main::Settings, comboTrainer), 12},
+        {storage::kAreaFighterMechanics, 1, offsetof(main::Settings, fighterMechanics), 24},
+    };
+    u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+    storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+    u32 at = tableOff + 16u * sizeof(storage::AreaEntry);
+    for (int i = 0; i < 16; i++)
+    {
+        u32 room = (kPre3[i].used + 3u) & ~3u;
+        ent[i].id = kPre3[i].id;
+        ent[i].generation = kPre3[i].gen;
+        ent[i].used = kPre3[i].used;
+        ent[i].offset = at;
+        memcpy(raw + at, reinterpret_cast<const u8*>(&src) + kPre3[i].off, kPre3[i].used);
+        at += room;
+    }
+    storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+    storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+    sh->areaCount = 16;
+    sh->layout = 1; // pre3 v1 layout
+    fh->magic = storage::kSettingsMagic;
+    fh->format = storage::kSettingsFormat;
+    fh->headerSize = sizeof(storage::FileHeader);
+    fh->size = at;
+    fh->sequence = 7;
+    fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+    // Choice 1: Reset All -> all pre4 defaults (P1 Infinite Shield = Until Hit, study prefs = Off, timing/FX = Off).
+    host::card::reset();
+    host::card::put(kFileA, raw, fh->size);
+    boot();
+    REQUIRE(storage::settingsUpgradePending());
+    storage::settingsUpgradeApply(storage::kUpgradeResetAll);
+    frames();
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(0, static_cast<int>(main::settings().general.diDisplay));
+    CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+    CHECK_EQ(1, static_cast<int>(main::settings().controls.startOpensMenu));
+    storage::detach();
+
+    // Choice 2: Reset Affected -> grown/bumped areas (General, Display, OSD, Controls) reset to pre4 defaults cleanly.
+    host::card::reset();
+    host::card::put(kFileA, raw, fh->size);
+    boot();
+    REQUIRE(storage::settingsUpgradePending());
+    storage::settingsUpgradeApply(storage::kUpgradeResetAffected);
+    frames();
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
+    storage::detach();
+
+    // Choice 3: Keep My Settings -> compatible pre3 fields kept, new pre4 fields default cleanly, no corruption.
+    host::card::reset();
+    host::card::put(kFileA, raw, fh->size);
+    boot();
+    REQUIRE(storage::settingsUpgradePending());
+    storage::settingsUpgradeApply(storage::kUpgradeKeepMine);
+    frames();
+    CHECK_EQ(1, static_cast<int>(main::settings().general.diDisplay));
+    CHECK_EQ(2, static_cast<int>(main::settings().general.playerInfiniteShields));
+    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(static_cast<int>(main::kDiGuideOff), static_cast<int>(main::settings().display.diVectorMode));
+    CHECK_EQ(2, static_cast<int>(main::settings().osd.position));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
+    CHECK_EQ(5, static_cast<int>(main::settings().osd.maxMessages));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(main::settings().osd.techSparkle));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.suggestedOsds));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kStudyOff), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+    CHECK_EQ(1, static_cast<int>(main::settings().controls.startOpensMenu));
+    storage::detach();
+}
+
+// Pre-Wave-1A v2 SD saves (ComboTrainer used=15, InputViewer used=2) silently remap
+// reordered TimingMeterMode, HitboxColorMode + Launch Arrows, DiGuideMode, and kMeterNumbers bit 7
+// without spamming an older-version warning banner, and rewrite cleanly on save.
+TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
+{
+    struct Case {
+        u8 oldTiming;
+        u8 newTiming;
+        u8 oldHbColor;
+        u8 newHbColor;
+        u8 newArrows;
+        u8 oldDi;
+        u8 newDi;
+        u8 oldMeters;
+        u8 newMeterNums;
+    };
+    const Case kCases[] = {
+        {1, main::kTimingMeterAll,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
+        {2, main::kTimingMeterLCancel,  4, main::kHitboxColorPriority, main::kStudyAlways, 9, main::kDiGuideAll,      0x03, main::kStudyOff},
+        {3, main::kTimingMeterWavedash, 1, main::kHitboxColorProperty, main::kStudyOff,    3, main::kDiGuideOff,      0x01, main::kStudyOff},
+        {4, main::kTimingMeterActOut,   2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
+    };
+    for (u32 ci = 0; ci < sizeof(kCases) / sizeof(kCases[0]); ci++)
+    {
+        const Case& tc = kCases[ci];
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+
+        chosen.osd.timingMeter = tc.oldTiming;
+        chosen.display.hitboxColorMode = tc.oldHbColor;
+        chosen.display.diVectorMode = tc.oldDi;
+        chosen.comboTrainer.enabledMeters = tc.oldMeters;
+        chosen.comboTrainer.meterNumbers = 0;
+        chosen.inputViewerOpts.hitboxArrows = 0;
+        chosen.inputViewerOpts.moveFrameData = 0;
+
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 19);
+        // Shrink kAreaComboTrainer (used 16 -> 15) and kAreaInputViewer (used 4 -> 2) to match pre-Wave-1A saves.
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaComboTrainer)
+            {
+                ent[i].used = offsetof(main::ComboTrainerSettings, meterNumbers);
+            }
+            else if (ent[i].id == storage::kAreaInputViewer)
+            {
+                ent[i].used = offsetof(main::InputViewerSettings, moveFrameData);
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 10;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        u8* blk = boot();
+        CHECK(!storage::settingsUpgradePending());
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blk)->force));
+        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(tc.newHbColor), static_cast<int>(main::settings().display.hitboxColorMode));
+        CHECK_EQ(static_cast<int>(tc.newArrows), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+        CHECK_EQ(static_cast<int>(tc.newDi), static_cast<int>(main::settings().display.diVectorMode));
+        CHECK_EQ(static_cast<int>(tc.oldMeters & main::kMeterAll), static_cast<int>(main::settings().comboTrainer.enabledMeters));
+        CHECK_EQ(static_cast<int>(tc.newMeterNums), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+
+        // Closing menu writes upgraded pre4 areas; reloading must NOT migrate a second time.
+        closeMenu();
+        REQUIRE(host::card::has(kFileB));
+        storage::detach();
+
+        u8* blk2 = boot();
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(0, static_cast<int>(storage::blockState(blk2)->force));
+        CHECK_EQ(static_cast<int>(tc.newTiming), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(tc.newHbColor), static_cast<int>(main::settings().display.hitboxColorMode));
+        CHECK_EQ(static_cast<int>(tc.newArrows), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+        CHECK_EQ(static_cast<int>(tc.newDi), static_cast<int>(main::settings().display.diVectorMode));
+        CHECK_EQ(static_cast<int>(tc.newMeterNums), static_cast<int>(main::settings().comboTrainer.meterNumbers));
+        storage::detach();
+    }
+}
