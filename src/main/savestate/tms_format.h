@@ -292,7 +292,9 @@ namespace savestate {
 
         if (out.storedBytes == 0u || out.storedBytes > kTmsMaxPayloadBytes || out.rawBytes == 0u
             || (out.storedBytes & 7u) != 0u || out.segmentCount == 0u || out.fighterCount < 2u
-            || out.fighterCount > 4u || out.chunkCount == 0u || out.chunkCount > kTmsMaxChunks)
+            || out.fighterCount > 4u || out.slotEncoding > 2u || out.chunkCount == 0u
+            || out.chunkCount > kTmsMaxChunks || out.maxChunkBytes == 0u
+            || ((out.storedBytes - 1u) / out.chunkCount) >= out.maxChunkBytes)
         {
             return kTmsErrTooBig;
         }
@@ -369,7 +371,7 @@ namespace savestate {
     {
         outPtr = NULL;
         outBytes = 0u;
-        if (plan.doneBytes >= plan.totalBytes || maxStepBytes == 0u)
+        if (spans == NULL || spanCount == 0u || plan.doneBytes >= plan.totalBytes || maxStepBytes == 0u)
         {
             return false;
         }

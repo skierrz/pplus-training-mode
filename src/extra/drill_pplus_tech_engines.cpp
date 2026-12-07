@@ -389,9 +389,8 @@ namespace extra {
             if (rarStep(e.rar, rarIn) && !t.partner && postRarOsd)
             {
                 const RarResult& r = e.rar.last;
-                int pct = static_cast<int>(r.momentumRetained * 100.0f + 0.5f);
-                if (pct < 0) pct = 0;
-                if (pct > 150) pct = 150;
+                float rawPct = r.momentumRetained * 100.0f + 0.5f;
+                int pct = (rawPct > 0.0f) ? (rawPct >= 150.0f ? 150 : static_cast<int>(rawPct)) : 0;
                 osd::Message* msg = NULL;
                 const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0;
                 if (r.outcome == kRarSuccessBair && !missesOnly)
@@ -474,9 +473,8 @@ namespace extra {
                 osd::Message* msg = NULL;
                 if (brevDone)
                 {
-                    int pct = static_cast<int>(br.momentumRatio * 100.0f + 0.5f);
-                    if (pct < 0) pct = 0;
-                    if (pct > 150) pct = 150;
+                    float rawPct = br.momentumRatio * 100.0f + 0.5f;
+                    int pct = (rawPct > 0.0f) ? (rawPct >= 150.0f ? 150 : static_cast<int>(rawPct)) : 0;
                     const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0;
                     if (br.outcome == kBRevWavebounce && !missesOnly)
                     {

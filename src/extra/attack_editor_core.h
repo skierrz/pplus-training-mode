@@ -805,7 +805,7 @@ namespace extra {
 
     inline int atkAppendStr(char* out, int outSize, int pos, const char* text)
     {
-        if (out == NULL || outSize <= 0 || text == NULL)
+        if (out == NULL || outSize <= 0 || text == NULL || pos < 0 || pos >= outSize)
         {
             return pos;
         }
@@ -846,6 +846,10 @@ namespace extra {
             }
             u32 curType = pe.addr[0];
             u32 curData = pe.addr[1];
+            if (curType == pe.origType && curData == pe.origData)
+            {
+                continue;
+            }
             const char* subName = subNameFn != NULL ? subNameFn(ctx, pe.subId) : NULL;
             char head[72];
             if (subName != NULL && subName[0] != '\0')

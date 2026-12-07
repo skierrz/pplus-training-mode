@@ -119,6 +119,10 @@ namespace extra {
     template <typename T>
     inline T* allocNetArray(u32 count)
     {
+        if (count == 0u || count > (0xFFFFFFFFu / static_cast<u32>(sizeof(T))))
+        {
+            return NULL;
+        }
         return static_cast<T*>(allocNetZero(static_cast<u32>(sizeof(T)) * count));
     }
 

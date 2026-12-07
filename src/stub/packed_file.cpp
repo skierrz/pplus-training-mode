@@ -23,7 +23,7 @@ namespace packed {
 
     static bool alignmentOk(u32 align)
     {
-        return align <= kMaxAlign && (align & (align - 1)) == 0;
+        return align != 0u && align <= kMaxAlign && (align & (align - 1u)) == 0u;
     }
 
 #ifdef __MWERKS__
@@ -63,7 +63,7 @@ namespace packed {
         {
             return "bad fixSize";
         }
-        if (info.numSections == 0 || info.numSections > kMaxSections
+        if (info.numSections == 0 || info.numSections > kMaxSections || (info.sectionInfoOffset & 3u) != 0u
             || !inside(info.sectionInfoOffset, secBytes, fix))
         {
             return "bad section table";
@@ -94,7 +94,8 @@ namespace packed {
                 return "bad fixSize";
             }
         }
-        if (!alignmentOk(header->align) || !alignmentOk(header->bssAlign))
+        if (!alignmentOk(header->align)
+            || (header->bssSize != 0u ? !alignmentOk(header->bssAlign) : header->bssAlign > kMaxAlign))
         {
             return "alignment above 32";
         }
@@ -103,7 +104,11 @@ namespace packed {
             return "bss too big";
         }
         if (header->prologSection == 0 || header->prologSection >= info.numSections
-            || header->epilogSection == 0 || header->epilogSection >= info.numSections)
+            || header->epilogSection == 0 || header->epilogSection >= info.numSections
+            || (sections[header->prologSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
+            || header->prolog >= sections[header->prologSection].size
+            || (sections[header->epilogSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
+            || header->epilog >= sections[header->epilogSection].size)
         {
             return "no prolog or epilog";
         }

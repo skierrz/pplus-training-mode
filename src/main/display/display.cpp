@@ -322,6 +322,9 @@ namespace display {
             *reinterpret_cast<u32*>(reinterpret_cast<u32>(menu) + kTrainingCamera) = 0;
         }
         rt.camera = kCameraNormal;
+        rt.layersOk = false;
+        rt.staleOk = false;
+        rt.cameraOk = false;
     }
 
     void capturePads(const gfPadStatus* pads)

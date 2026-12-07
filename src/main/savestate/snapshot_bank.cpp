@@ -661,76 +661,94 @@ namespace savestate {
                 orderLin[pos] = fl;
             }
         }
+        // Pass 0 dry-runs every surviving slot's records and destination bounds
+        // before pass 1 moves any bytes so a corrupt record cannot leave the
+        // bank half-compacted.
         u32 dstC = 0;
         u32 dstPos = s_baseEndPos;
-        for (u32 idx = 0; idx < count; idx++)
+        for (int pass = 0; pass < 2; pass++)
         {
-            Slot& slot = s_net->slot[order[idx]];
-            u32 newLo[kMaxChunks];
-            u32 newHi[kMaxChunks];
-            for (u32 c = 0; c < kMaxChunks; c++)
+            bool apply = (pass != 0);
+            dstC = 0;
+            dstPos = s_baseEndPos;
+            for (u32 idx = 0; idx < count; idx++)
             {
-                newLo[c] = 0;
-                newHi[c] = 0;
-            }
-            u32 newTailChunk = kMaxChunks;
-            u32 newTailPos = 0;
-            bool started = false;
-            for (u32 srcC = 0; srcC < s_chunkCount; srcC++)
-            {
-                u32 srcPos = slot.lo[srcC];
-                while (srcPos + kRecordHeader <= slot.hi[srcC])
+                Slot& slot = s_net->slot[order[idx]];
+                u32 newLo[kMaxChunks];
+                u32 newHi[kMaxChunks];
+                if (apply)
                 {
-                    const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
-                    u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
-                    u32 aligned = (head->storedLen + 7u) & ~7u;
-                    if (head->storedLen > avail || aligned > avail)
+                    memset(newLo, 0, sizeof(newLo));
+                    memset(newHi, 0, sizeof(newHi));
+                }
+                u32 newTailChunk = kMaxChunks;
+                u32 newTailPos = 0;
+                bool started = false;
+                for (u32 srcC = 0; srcC < s_chunkCount; srcC++)
+                {
+                    u32 srcPos = slot.lo[srcC];
+                    while (srcPos + kRecordHeader <= slot.hi[srcC])
                     {
-                        return false;
-                    }
-                    u32 recTotal = kRecordHeader + aligned;
-                    while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
-                    {
-                        dstC++;
-                        dstPos = 0;
-                    }
-                    if (dstC >= s_chunkCount)
-                    {
-                        return false;
-                    }
-                    if (!started || newHi[dstC] == 0)
-                    {
-                        newLo[dstC] = dstPos;
-                        started = true;
-                    }
-                    if (newTailChunk == kMaxChunks
-                        && (srcC > slot.tailChunk || (srcC == slot.tailChunk && srcPos >= slot.tailPos)))
-                    {
-                        newTailChunk = dstC;
-                        newTailPos = dstPos;
-                    }
-                    if (dstC != srcC || dstPos != srcPos)
-                    {
-                        u32* d = reinterpret_cast<u32*>(s_chunks[dstC].addr + dstPos);
-                        const u32* s = reinterpret_cast<const u32*>(s_chunks[srcC].addr + srcPos);
-                        u32 words = recTotal >> 2;
-                        for (u32 wi = 0; wi < words; wi++)
+                        const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
+                        u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
+                        u32 aligned = (head->storedLen + 7u) & ~7u;
+                        if (head->storedLen > avail || aligned > avail)
                         {
-                            d[wi] = s[wi];
+                            return false;
                         }
+                        u32 recTotal = kRecordHeader + aligned;
+                        while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
+                        {
+                            dstC++;
+                            dstPos = 0;
+                        }
+                        if (dstC >= s_chunkCount)
+                        {
+                            return false;
+                        }
+                        if (apply)
+                        {
+                            if (!started || newHi[dstC] == 0)
+                            {
+                                newLo[dstC] = dstPos;
+                                started = true;
+                            }
+                            if (newTailChunk == kMaxChunks
+                                && (srcC > slot.tailChunk || (srcC == slot.tailChunk && srcPos >= slot.tailPos)))
+                            {
+                                newTailChunk = dstC;
+                                newTailPos = dstPos;
+                            }
+                            if (dstC != srcC || dstPos != srcPos)
+                            {
+                                u32* d = reinterpret_cast<u32*>(s_chunks[dstC].addr + dstPos);
+                                const u32* s = reinterpret_cast<const u32*>(s_chunks[srcC].addr + srcPos);
+                                u32 words = recTotal >> 2;
+                                for (u32 wi = 0; wi < words; wi++)
+                                {
+                                    d[wi] = s[wi];
+                                }
+                            }
+                        }
+                        dstPos += recTotal;
+                        if (apply)
+                        {
+                            newHi[dstC] = dstPos;
+                        }
+                        srcPos += recTotal;
                     }
-                    dstPos += recTotal;
-                    newHi[dstC] = dstPos;
-                    srcPos += recTotal;
+                }
+                if (apply)
+                {
+                    for (u32 c = 0; c < kMaxChunks; c++)
+                    {
+                        slot.lo[c] = newLo[c];
+                        slot.hi[c] = newHi[c];
+                    }
+                    slot.tailChunk = newTailChunk;
+                    slot.tailPos = newTailPos;
                 }
             }
-            for (u32 c = 0; c < kMaxChunks; c++)
-            {
-                slot.lo[c] = newLo[c];
-                slot.hi[c] = newHi[c];
-            }
-            slot.tailChunk = newTailChunk;
-            slot.tailPos = newTailPos;
         }
         if (dstC < s_chunkCount && dstPos + kMinRoom > s_chunks[dstC].len && dstC + 1 < s_chunkCount)
         {
@@ -851,9 +869,23 @@ namespace savestate {
                 invalidate(victim);
                 s_droppedMask |= static_cast<u8>(1u << victim);
                 u32 tc = 0, tp = s_baseEndPos;
-                if (anyValidSlot())
+                if (anyValidSlot() && !compactSlots(tc, tp))
                 {
-                    compactSlots(tc, tp);
+                    // Compaction failed (corrupt slot metadata): clear all
+                    // remaining slots so write() never overwrites live slots.
+                    for (int s = 0; s < kSlotCount; s++)
+                    {
+                        if (s != which && s_net->slot[s].valid)
+                        {
+                            invalidate(s);
+                            if (s < kMaxQuickSlots)
+                            {
+                                s_droppedMask |= static_cast<u8>(1u << s);
+                            }
+                        }
+                    }
+                    tc = 0;
+                    tp = s_baseEndPos;
                 }
                 ok = write(slot, tc, tp, endChunk, endPos, legacy, w, walked, legacy ? NULL : layout,
                            legacy ? NULL : archives);

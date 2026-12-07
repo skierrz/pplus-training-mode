@@ -195,11 +195,12 @@ namespace extra {
 
         const char* formatAngleDeg(char* buf, size_t sz, float deg)
         {
-            if (deg <= 0.0f)
+            if (!(deg > 0.0f) || !math::isFinitef(deg))
             {
                 return liveStr(22);
             }
-            float ang = static_cast<int>(deg * 10.0f) * 0.1f;
+            float clamped = math::clampf(deg, 0.0f, 360.0f);
+            float ang = static_cast<int>(clamped * 10.0f) * 0.1f;
             snprintf(buf, sz, "%.1f deg", static_cast<double>(ang));
             return buf;
         }

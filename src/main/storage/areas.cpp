@@ -186,7 +186,8 @@ namespace storage {
 
     bool validAreas(const u8* file, u32 size, u32 table, u16 count)
     {
-        if (file == NULL || table > size || count > kMaxAreas || table + count * sizeof(AreaEntry) > size)
+        if (file == NULL || table > size || count > kMaxAreas
+            || static_cast<u32>(count) * sizeof(AreaEntry) > size - table)
         {
             return false;
         }

@@ -1,3 +1,4 @@
+#define TM_EXTRA_OUTOFLINE_IMPL 1
 #include "extra/net_alloc.h"
 
 #include <cstdarg>
@@ -16,7 +17,9 @@
 #include "main/services.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
+#include "shared/game/stick.h"
 #include "shared/log.h"
+#include "shared/math_util.h"
 #include "shared/version.h"
 #ifdef TM_PERF
 #include "shared/perf.h"
@@ -44,8 +47,8 @@ namespace extra {
 #ifdef TM_PERF
         perf::add(perf::kCountLogs, 1);
 #endif
-        // Single-threaded main game loop; keep 512 B buffer off the Wii PPC stack.
-        static char buf[512];
+        // Single-threaded main game loop; keep 256 B buffer off the Wii PPC stack.
+        static char buf[256];
         va_list args;
         va_start(args, fmt);
         vsnprintf(buf, sizeof(buf), fmt, args);

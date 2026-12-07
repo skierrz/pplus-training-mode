@@ -878,6 +878,9 @@ namespace extra {
             memcpy(&s2, &st, sizeof(s2));
             s2.sawEffect = false;
             s2.hadOpen = st.hadOpen || rec.openTime >= 0.0f;
+            s2.hitOpen = -1;
+            s2.catchOpen = -1;
+            s2.bodyOpen = -1;
             clearRecord(r2);
             bool ended = true;
             if (alts[i].start != NULL)
@@ -1046,7 +1049,7 @@ namespace extra {
             }
             else if (type == 0x1)
             {
-                if (have && kind == 1)
+                if (have && kind == 1 && value > 0)
                 {
                     st.t = st.t + scalar(value);
                 }
@@ -1765,7 +1768,10 @@ namespace extra {
     int framesUntilActionable(Fighter* fighter, int* how)
     {
         ActIn a = frameDataActIn(fighter);
-        *how = a.how;
+        if (how != NULL)
+        {
+            *how = a.how;
+        }
         return a.certain ? a.frames : -1;
     }
 

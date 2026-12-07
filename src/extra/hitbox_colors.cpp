@@ -9,6 +9,7 @@
 
 #include "extra/hitbox_colors_core.h"
 #include "extra/hud_draw.h"
+#include "extra/net_alloc.h"
 #include "extra/pplus_collision.h"
 #include "main/display/display.h"
 #include "main/game/fighters.h"
@@ -49,7 +50,7 @@ namespace extra {
         bool s_shapeOk = false;
         bool s_bubbleOk = false;
         bool s_deferArrows = false;
-        HitboxArrowSpec s_arrows[8];
+        HitboxArrowSpec* s_arrows = NULL;
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
                               bool& drewBubble, const void** outShape = NULL)
@@ -80,34 +81,27 @@ namespace extra {
             for (int i = 0; i < count; i++)
             {
                 const HitboxArrowSpec& a = arrows[i];
-                if (a.kind == kHitboxArrowAutolink)
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    float h = a.markHalf;
-                    gfx::lineBegin(GX_LINES, 8, 20);
-                    emitLine3d(a.cx, a.cy + h, a.cx + h, a.cy, kOutline);
-                    emitLine3d(a.cx + h, a.cy, a.cx, a.cy - h, kOutline);
-                    emitLine3d(a.cx, a.cy - h, a.cx - h, a.cy, kOutline);
-                    emitLine3d(a.cx - h, a.cy, a.cx, a.cy + h, kOutline);
-                    GXEnd();
-                    gfx::lineBegin(GX_LINES, 8, 12);
-                    emitLine3d(a.cx, a.cy + h, a.cx + h, a.cy, a.color);
-                    emitLine3d(a.cx + h, a.cy, a.cx, a.cy - h, a.color);
-                    emitLine3d(a.cx, a.cy - h, a.cx - h, a.cy, a.color);
-                    emitLine3d(a.cx - h, a.cy, a.cx, a.cy + h, a.color);
-                    GXEnd();
-                }
-                else
-                {
-                    gfx::lineBegin(GX_LINES, 6, 22);
-                    emitLine3d(a.cx, a.cy, a.tipX, a.tipY, kOutline);
-                    emitLine3d(a.tipX, a.tipY, a.b1X, a.b1Y, kOutline);
-                    emitLine3d(a.tipX, a.tipY, a.b2X, a.b2Y, kOutline);
-                    GXEnd();
-                    gfx::lineBegin(GX_LINES, 6, 12);
-                    emitLine3d(a.cx, a.cy, a.tipX, a.tipY, a.color);
-                    emitLine3d(a.tipX, a.tipY, a.b1X, a.b1Y, a.color);
-                    emitLine3d(a.tipX, a.tipY, a.b2X, a.b2Y, a.color);
-                    GXEnd();
+                    gfx::Rgba col = pass == 0 ? kOutline : a.color;
+                    if (a.kind == kHitboxArrowAutolink)
+                    {
+                        float h = a.markHalf;
+                        gfx::lineBegin(GX_LINES, 8, pass == 0 ? 20 : 12);
+                        emitLine3d(a.cx, a.cy + h, a.cx + h, a.cy, col);
+                        emitLine3d(a.cx + h, a.cy, a.cx, a.cy - h, col);
+                        emitLine3d(a.cx, a.cy - h, a.cx - h, a.cy, col);
+                        emitLine3d(a.cx - h, a.cy, a.cx, a.cy + h, col);
+                        GXEnd();
+                    }
+                    else
+                    {
+                        gfx::lineBegin(GX_LINES, 6, pass == 0 ? 22 : 12);
+                        emitLine3d(a.cx, a.cy, a.tipX, a.tipY, col);
+                        emitLine3d(a.tipX, a.tipY, a.b1X, a.b1Y, col);
+                        emitLine3d(a.tipX, a.tipY, a.b2X, a.b2Y, col);
+                        GXEnd();
+                    }
                 }
             }
             endWorld3dPass(camMgr, true);
@@ -119,6 +113,8 @@ namespace extra {
 
     void hitboxColorsAttach()
     {
+        freeNetPtr(s_arrows);
+        s_arrows = allocNetArray<HitboxArrowSpec>(8);
         bool shapeOk = collShapeSupported();
         bool bubbleOk = collBubbleSupported();
         s_shapeOk = shapeOk;
@@ -136,6 +132,7 @@ namespace extra {
 
     void hitboxColorsDetach()
     {
+        freeNetPtr(s_arrows);
         s_shapeOk = false;
         s_bubbleOk = false;
         s_deferArrows = false;
@@ -159,6 +156,21 @@ namespace extra {
             s_deferArrows = false;
             return false;
         }
+        const soModuleEnumeration* m = game::fighterModules(fighter);
+        gfCameraManager* camMgr = gfCameraManager::getManager();
+        if (m == NULL || !game::isRam(m->m_collisionAttackModule) || !game::isRam(camMgr))
+        {
+            s_deferArrows = false;
+            return false;
+        }
+        const void* attack = m->m_collisionAttackModule;
+        const void* vt = reinterpret_cast<const void*>(game::wordAt(attack, 0));
+        if (!game::isRamWord(vt, kCollAttackSlotRenderDebug)
+            || game::wordAt(vt, kCollAttackSlotRenderDebug) != kCollAttackRenderDebug + collMeleeDelta())
+        {
+            s_deferArrows = false;
+            return false;
+        }
         // When colored bubbles fall back to stock attackDraw (!s_bubbleOk), defer
         // 3D launch arrows until the post-attackDraw pass so arrows draw on top.
         if (mode != main::kHitboxColorDefault && !s_bubbleOk)
@@ -173,18 +185,6 @@ namespace extra {
         else
         {
             s_deferArrows = false;
-        }
-        const soModuleEnumeration* m = game::fighterModules(fighter);
-        gfCameraManager* camMgr = gfCameraManager::getManager();
-        if (m == NULL || !game::isRam(m->m_collisionAttackModule) || !game::isRam(camMgr))
-        {
-            return false;
-        }
-        const void* attack = m->m_collisionAttackModule;
-        const void* vt = reinterpret_cast<const void*>(game::wordAt(attack, 0));
-        if (!game::isRam(vt) || game::wordAt(vt, kCollAttackSlotRenderDebug) != kCollAttackRenderDebug)
-        {
-            return false;
         }
 
         float viewMtx[3][4];
@@ -292,10 +292,13 @@ namespace extra {
         {
             endWorld3dPass(camMgr, true);
         }
-        int arrowCount = selectDedupedHitboxArrows(cands, candCount, lrSign, s_arrows, 8);
-        if (arrowCount > 0)
+        if (s_arrows != NULL)
         {
-            drawLaunchArrows3d(s_arrows, arrowCount);
+            int arrowCount = selectDedupedHitboxArrows(cands, candCount, lrSign, s_arrows, 8);
+            if (arrowCount > 0)
+            {
+                drawLaunchArrows3d(s_arrows, arrowCount);
+            }
         }
         return wantBubbles;
     }

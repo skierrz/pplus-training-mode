@@ -9,6 +9,7 @@
 #include "main/cpu/actions.h"
 #include "main/cpu/cpu_settings.h"
 #include "main/settings.h"
+#include "shared/game/stick.h"
 #include "shared/per_char_bests.h"
 
 // Pure host-testable Unified P+ Lab Scenario Preset engine (zero Brawl
@@ -1206,17 +1207,8 @@ namespace extra {
 #endif
     inline float scenarioSdiDist(float dx, float dy)
     {
-        float sq = dx * dx + dy * dy;
-        if (sq <= 0.0001f)
-        {
-            return 0.0f;
-        }
-        float r = (dx < 0.0f ? -dx : dx) + (dy < 0.0f ? -dy : dy);
-        for (int i = 0; i < 4; i++)
-        {
-            r = 0.5f * (r + sq / r);
-        }
-        return r;
+        float res = game::vec2Len(dx, dy);
+        return res > 0.01f ? res : 0.0f;
     }
 
     bool formatScenarioStatPlate(const ScenarioState& st, const ScenarioConfig& rawCfg, ScenarioHudPlate& out);

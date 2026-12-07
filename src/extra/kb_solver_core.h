@@ -451,27 +451,61 @@ namespace extra {
     {
         x = kbSanitize(x, 0.0f);
         y = kbSanitize(y, 0.0f);
-        float len = kbSqrt(x * x + y * y);
-        if (len > radius && len > 0.0f)
+        if (!kbIsFinite(radius) || radius <= 0.0f)
         {
-            float s = radius / len;
-            x *= s;
-            y *= s;
+            x = 0.0f;
+            y = 0.0f;
+            return;
+        }
+        float ax = math::absf(x);
+        float ay = math::absf(y);
+        float m = ax > ay ? ax : ay;
+        if (m > 0.0f)
+        {
+            float sx = x / m;
+            float sy = y / m;
+            float sLen = kbSqrt(sx * sx + sy * sy);
+            float len = m * sLen;
+            if (!kbIsFinite(len))
+            {
+                if (sLen > 0.0f)
+                {
+                    x = (sx / sLen) * radius;
+                    y = (sy / sLen) * radius;
+                }
+            }
+            else if (len > radius && len > 0.0f)
+            {
+                float s = radius / len;
+                x *= s;
+                y *= s;
+            }
         }
     }
 
     // Exact P+ 3.2.1 trajectory DI rotation matching src/extra/di_display.cpp.
     inline void kbApplyDi(float& vx, float& vy, float sx, float sy)
     {
+        vx = kbSanitize(vx, 0.0f);
+        vy = kbSanitize(vy, 0.0f);
         sx = kbSanitize(sx, 0.0f);
         sy = kbSanitize(sy, 0.0f);
-        float len = kbSqrt(vx * vx + vy * vy);
-        if (len < 0.00001f)
+        float ax = math::absf(vx);
+        float ay = math::absf(vy);
+        float m = ax > ay ? ax : ay;
+        if (m < 0.00001f)
+        {
+            return;
+        }
+        float ux = vx / m;
+        float uy = vy / m;
+        float uLen = kbSqrt(ux * ux + uy * uy);
+        if (uLen < 0.00001f)
         {
             return;
         }
         kbClampCircle(sx, sy, kKbDiStickCircle);
-        float c = (vx * sy - vy * sx) / len;
+        float c = (ux * sy - uy * sx) / uLen;
         c = math::clampf(c, -1.0f, 1.0f);
         float a = kKbMaxDiRad * c * (c < 0.0f ? -c : c);
         float a2 = a * a;
@@ -661,8 +695,8 @@ namespace extra {
         {
             float sx = kbSanitize(di.sdiX, 0.0f);
             float sy = kbSanitize(di.sdiY, 0.0f);
-            float sdiSq = sx * sx + sy * sy;
-            if (sdiSq >= kKbStickThreshold * kKbStickThreshold)
+            float am = math::maxf(math::absf(sx), math::absf(sy));
+            if (am >= kKbStickThreshold || (sx * sx + sy * sy) >= kKbStickThreshold * kKbStickThreshold)
             {
                 kbClampCircle(sx, sy, 1.0f);
                 float dist = math::maxf(kbSanitize(def.sdiDist, kKbSdiDistDefault), 0.0f) * sdiMul;
@@ -678,8 +712,8 @@ namespace extra {
         {
             float ax = kbSanitize(di.asdiX, 0.0f);
             float ay = kbSanitize(di.asdiY, 0.0f);
-            float asdiSq = ax * ax + ay * ay;
-            if (asdiSq >= kKbStickThreshold * kKbStickThreshold)
+            float am = math::maxf(math::absf(ax), math::absf(ay));
+            if (am >= kKbStickThreshold || (ax * ax + ay * ay) >= kKbStickThreshold * kKbStickThreshold)
             {
                 kbClampCircle(ax, ay, 1.0f);
                 float dist = math::maxf(kbSanitize(def.asdiDist, kKbAsdiDistDefault), 0.0f) * sdiMul;

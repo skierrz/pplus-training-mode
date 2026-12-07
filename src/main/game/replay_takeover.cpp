@@ -82,7 +82,25 @@ namespace game {
     static u32 s_startPrevMask = 0u;
     static u32 s_closeReleaseMask[iface::kPadCount];
     static bool s_vanillaPauseInjectGame = false;
+#endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void resetCore(bool inSession, ReplaySourceKind src)
+    {
+        replayCoreReset(s_core, inSession, src);
+    }
+
+    static void returnToWatch(u32 frame)
+    {
+        replayCoreReturnToWatch(s_core, frame);
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+#ifdef __MWERKS__
     static void setModalFreeze(bool frozen)
     {
         setFrozen(frozen);
@@ -288,7 +306,7 @@ namespace game {
             }
         }
 #endif
-        replayCoreReset(s_core, inSession, src);
+        resetCore(inSession, src);
 #ifdef __MWERKS__
         if (inSession && src == kReplaySrcExternalBridge)
         {
@@ -308,13 +326,25 @@ namespace game {
 #endif
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+    static void closeActiveReplay()
+    {
+        if (s_core.modal.open != 0u)
+        {
+            s_core.modal.open = 0u;
+            setModalFreeze(false);
+        }
+        restorePadConfigIfSaved();
+        releaseSliceStorageIfMine();
+        resetCore(false, kReplaySrcNone);
+    }
+#pragma dont_inline reset
+#endif
+
     void replayDetach()
     {
 #ifdef __MWERKS__
-        if (s_core.modal.open != 0u)
-        {
-            setModalFreeze(false);
-        }
         memset(s_closeReleaseMask, 0, sizeof(s_closeReleaseMask));
         s_startPrevMask = 0u;
         replay::ExternalReplayBridge* ext = activeBridge();
@@ -324,16 +354,20 @@ namespace game {
             ext->sliceCapacity = 0u;
             ext->guestCmd = static_cast<u8>(replay::kCmdNone);
         }
-        restorePadConfigIfSaved();
-        releaseSliceStorageIfMine();
-        extra::freeNetPtr(s_watchCursor);
-        extra::freeNetPtr(s_extSliceBuf);
-#endif
         if (s_core.phase != kReplayOff)
         {
             TM_LOG("replay: detached (phase=%u)\n", static_cast<unsigned>(s_core.phase));
         }
-        replayCoreReset(s_core, false, kReplaySrcNone);
+        closeActiveReplay();
+        extra::freeNetPtr(s_watchCursor);
+        extra::freeNetPtr(s_extSliceBuf);
+#else
+        if (s_core.phase != kReplayOff)
+        {
+            TM_LOG("replay: detached (phase=%u)\n", static_cast<unsigned>(s_core.phase));
+        }
+        resetCore(false, kReplaySrcNone);
+#endif
     }
 
     bool replaySession()
@@ -535,7 +569,10 @@ namespace game {
         {
             return false;
         }
-        s_sliceStorageMine = !hadStorage;
+        if (!hadStorage)
+        {
+            s_sliceStorageMine = true;
+        }
         if (!savestate::captureDirect(savestate::kSlotRecording))
         {
             releaseSliceStorageIfMine();
@@ -576,7 +613,8 @@ namespace game {
         }
         else
         {
-            replayCoreReturnToWatch(core, core.watchFrame);
+            releaseSliceStorageIfMine();
+            returnToWatch(core.watchFrame);
         }
     }
 
@@ -599,7 +637,10 @@ namespace game {
             core.slice.capturedFrames = 0u;
             return;
         }
-        s_sliceStorageMine = !hadStorage;
+        if (!hadStorage)
+        {
+            s_sliceStorageMine = true;
+        }
         record::runLogClear(1);
         for (u16 i = 0u; i < count; i++)
         {
@@ -639,8 +680,8 @@ namespace game {
             }
             releaseSliceStorageIfMine();
             restorePadConfigIfSaved();
-            replayCoreReturnToWatch(core, core.watchFrame);
-            TM_LOG("replay: external bridge return-to-watch requested\n");
+            returnToWatch(core.watchFrame);
+            TM_LOG("replay: ext return-to-watch\n");
             return true;
         }
         if (s_watchCursor == NULL || s_lastWatchCursorIdx < 0 || s_lastWatchCursorIdx >= kReplayKeyframeCount)
@@ -667,7 +708,7 @@ namespace game {
             return false;
         }
         restorePadConfigIfSaved();
-        replayCoreReturnToWatch(core, kf.frame);
+        returnToWatch(kf.frame);
         TM_LOG("replay: returned to passive watch at frame %u (slot %u)\n", kf.frame,
                static_cast<unsigned>(kf.savestateSlot));
         return true;
@@ -676,6 +717,10 @@ namespace game {
     static bool engageTakeoverNow(int targetPlayer, int livePort, ReplayOpponentMode oppMode, int fighterCount,
                                   int opponentPlayer)
     {
+        if (targetPlayer < 0 || targetPlayer >= kReplayMaxPlayers || livePort < 0 || livePort >= kReplayMaxPorts)
+        {
+            return false;
+        }
         ReplayTakeoverCore& core = s_core;
         if (core.sourceKind == kReplaySrcSqReplay && oppMode == kReplayOppReplaySlice && fighterCount == 2
             && opponentPlayer >= 0 && core.phase != kReplayActive
@@ -725,28 +770,30 @@ namespace game {
         const char* why = NULL;
         if (!record::liteStartState().save(who, why))
         {
-            replaySetNotice(s_core, kReplayNoticeExportFail);
-            TM_LOG("replay: export moment failed (%s)\n", why != NULL ? why : "save");
-            return false;
+            why = (why != NULL) ? why : "save";
         }
-        if (s_core.slice.capturedFrames > 0u)
+        else
         {
-            const record::Slot* src = record::runLogSlot(1);
-            record::Slot* dst = record::slotAt(1, 0);
-            if (src != NULL && dst != NULL && !record::slotEmpty(*src))
+            if (s_core.slice.capturedFrames > 0u)
             {
-                record::slotCopy(*dst, *src);
+                const record::Slot* src = record::runLogSlot(1);
+                record::Slot* dst = record::slotAt(1, 0);
+                if (src != NULL && dst != NULL && !record::slotEmpty(*src))
+                {
+                    record::slotCopy(*dst, *src);
+                }
             }
+            if (storage::exportRecording())
+            {
+                replaySetNotice(s_core, kReplayNoticeExported);
+                TM_LOG("replay: exported moment (.tmr)\n");
+                return true;
+            }
+            why = "storage";
         }
-        if (!storage::exportRecording())
-        {
-            replaySetNotice(s_core, kReplayNoticeExportFail);
-            TM_LOG("replay: export moment failed (storage unavailable)\n");
-            return false;
-        }
-        replaySetNotice(s_core, kReplayNoticeExported);
-        TM_LOG("replay: exported moment (.tmr)\n");
-        return true;
+        replaySetNotice(s_core, kReplayNoticeExportFail);
+        TM_LOG("replay: export moment failed (%s)\n", why);
+        return false;
 #else
         return false;
 #endif
@@ -910,6 +957,7 @@ namespace game {
         replay::ExternalReplayBridge* ext = activeBridge();
         if (ext == NULL)
         {
+            closeActiveReplay();
             return;
         }
         core.watchFrame = ext->curFrame;
@@ -941,13 +989,13 @@ namespace game {
         else if (ext->hostCmd == replay::kAckRefused)
         {
             replaySetNotice(core, kReplayNoticeNoKeyframe);
-            TM_LOG("replay: external bridge refused takeover request\n");
+            TM_LOG("replay: ext refused\n");
         }
         else if (ext->hostCmd == replay::kAckWatching && core.phase == kReplayActive)
         {
             releaseSliceStorageIfMine();
             restorePadConfigIfSaved();
-            replayCoreReturnToWatch(core, ext->curFrame);
+            returnToWatch(ext->curFrame);
         }
         (void)match;
     }
@@ -1250,7 +1298,7 @@ namespace game {
             bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
             if (!stillPlaying)
             {
-                replayCoreReturnToWatch(core, core.watchFrame);
+                returnToWatch(core.watchFrame);
                 return;
             }
             if (!match.running || match.paused)
@@ -1271,7 +1319,16 @@ namespace game {
         if (core.phase == kReplayCaptureSlice)
         {
             bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
-            if (core.slice.capturing != 0u && stillPlaying && match.running && !match.paused)
+            if (!stillPlaying)
+            {
+                finishMethodB2SliceCapture(fighterCount);
+                return;
+            }
+            if (!match.running || match.paused)
+            {
+                return;
+            }
+            if (core.slice.capturing != 0u)
             {
                 u32 rem = static_cast<u32>(core.slice.maxFrames - core.slice.capturedFrames);
                 u32 burstN = rem < 30u ? rem : 30u;

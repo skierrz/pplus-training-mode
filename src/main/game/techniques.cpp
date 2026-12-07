@@ -276,12 +276,17 @@ namespace game {
     // One of 8 directions, or -1 inside the dead zone.
     static int stickRegion(float x, float y)
     {
-        if (x * x + y * y < 0.49f)
+        float r2 = x * x + y * y;
+        if (!(r2 >= 0.49f && r2 <= 4.0f))
         {
             return -1;
         }
         float a = static_cast<float>(atan2(y, x) * 57.29577951308232) + 360.0f + 22.5f;
-        return game::f2i(a * (1.0f / 45.0f)) % 8;
+        if (!(a >= 0.0f && a <= 1080.0f))
+        {
+            return -1;
+        }
+        return game::f2i(a * (1.0f / 45.0f)) & 7;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -682,7 +687,10 @@ namespace game {
             w.grabFrames = 0;
             w.grabStart = b.clatter;
         }
-        w.grabFrames++;
+        if (w.grabFrames < 0xFFFFu)
+        {
+            w.grabFrames++;
+        }
         emit(kTechGrabBreakout, t, i, kNoValue, 0, game::f2i(b.clatter + 0.5f), 0,
              (w.grabStart - b.clatter) / game::i2f(static_cast<int>(w.grabFrames)));
     }

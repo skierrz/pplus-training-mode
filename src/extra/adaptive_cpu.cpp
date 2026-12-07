@@ -73,7 +73,7 @@ namespace extra {
 #endif
     static u8 clampU8Float(float v)
     {
-        return math::clampU8(f2i(v));
+        return static_cast<u8>(math::clampFloatToS32(v, 0, 255));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

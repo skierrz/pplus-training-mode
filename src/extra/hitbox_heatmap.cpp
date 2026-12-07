@@ -127,7 +127,7 @@ namespace extra {
                 e.active = 1;
 
                 float effectiveR = r;
-                if (game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable)
+                if (collShapeIsCapsule(shape) && game::isRamWord(shape, kCollCapsuleScale))
                 {
                     memcpy(e.scaleMatrix, reinterpret_cast<const void*>(reinterpret_cast<u32>(shape) + kCollCapsuleMatrix),
                            sizeof(e.scaleMatrix));
@@ -169,18 +169,28 @@ namespace extra {
         void visitCategoryTask(const soModuleEnumeration* m, int slot, void* user)
         {
             const CategoryWalkCtx* ctx = static_cast<const CategoryWalkCtx*>(user);
+            u8 pslot = kUnownedSlot;
+            u8 foff = 0;
+            bool upd = false;
+            float ox = 0.0f;
+            float oy = 0.0f;
             if (slot >= 0)
             {
-                if (ctx->slots[slot].wanted && s_net != NULL)
+                if (!ctx->slots[slot].wanted || s_net == NULL)
                 {
-                    sampleAttackModule(m, static_cast<u8>(slot), s_net->framesAfterActionable[slot], true,
-                                       ctx->slots[slot].originX, ctx->slots[slot].originY);
+                    return;
                 }
+                pslot = static_cast<u8>(slot);
+                foff = s_net->framesAfterActionable[slot];
+                upd = true;
+                ox = ctx->slots[slot].originX;
+                oy = ctx->slots[slot].originY;
             }
-            else if (ctx->heatmapWho == display::kWhoBoth)
+            else if (ctx->heatmapWho != display::kWhoBoth)
             {
-                sampleAttackModule(m, kUnownedSlot, 0, false, 0.0f, 0.0f);
+                return;
             }
+            sampleAttackModule(m, pslot, foff, upd, ox, oy);
         }
 
         void sampleCategoryTasks(gfTask::Category category, soKind expectedKind, u8 heatmapWho,

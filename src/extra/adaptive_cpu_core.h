@@ -418,13 +418,13 @@ namespace extra {
                     startTracker--;
                 }
                 int offsetTracker = offsets[i] - 1;
+                if (offsetTracker < 0) offsetTracker = kMovHistoryLen - 1;
                 int looked = 0;
                 float scoreMult = 1.0f;
 
                 while (offsetTracker != static_cast<int>(idx_) && looked < kMovLookBack)
                 {
                     if (startTracker < 0) startTracker = kMovHistoryLen - 1;
-                    if (offsetTracker < 0) offsetTracker = kMovHistoryLen - 1;
                     if (action_[offsetTracker] == kMovNone) break;
 
                     float toAdd = i2fScale(200 - categoryWeight(action_[offsetTracker]), 0.01f) * scoreMult;
@@ -450,6 +450,7 @@ namespace extra {
                     scoreMult = i2fScale(kMovLookBack - looked, kMovInvLookBack);
                     startTracker--;
                     offsetTracker--;
+                    if (offsetTracker < 0) offsetTracker = kMovHistoryLen - 1;
                 }
             }
 
@@ -618,7 +619,7 @@ namespace extra {
 #endif
     inline u8 chooseAdaptiveBias(u8 adaptiveMode, u8 dominantRps, float confidence, bool inShield, u32 mixCounter)
     {
-        if (adaptiveMode != cpu::kAdaptiveActive || confidence < kAdaptiveConfidenceThreshold)
+        if (adaptiveMode != cpu::kAdaptiveActive || !(confidence >= kAdaptiveConfidenceThreshold))
         {
             return kBiasNone;
         }
@@ -677,7 +678,7 @@ namespace extra {
         }
         if (!inCounter)
         {
-            if (inGuard || neutralCooldown > 0 || opponentDist > engageRange)
+            if (inGuard || neutralCooldown > 0 || !(opponentDist >= 0.0f && opponentDist <= engageRange))
             {
                 return -1;
             }

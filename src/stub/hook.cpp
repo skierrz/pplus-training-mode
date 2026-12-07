@@ -21,7 +21,7 @@ namespace hook {
             return NULL;
         }
         u32 target = ppc::branchTarget(site.address, word);
-        if (target < 0x80000000 || target > 0x817FFFFF - 13 * 4)
+        if (target < 0x80000000 || target > 0x81800000u - 20u * 4u)
         {
             return NULL;
         }
@@ -65,8 +65,8 @@ namespace hook {
             return false;
         }
         // sy_core only invalidates the instruction cache at the hooked word;
-        // flush both the whole 13-word trampoline and the patched branch.
-        ppc::flushCode(stub, 13 * sizeof(u32));
+        // flush both the full trampoline window (up to 20 structural words) and the patched branch.
+        ppc::flushCode(stub, 20 * sizeof(u32));
         ppc::flushCode(words(site.address), sizeof(u32));
         TM_LOG("hook %s: installed at %08x\n", site.name, site.address);
         return true;

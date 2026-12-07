@@ -251,34 +251,28 @@ namespace extra {
         return v >= lo && v <= hi;
     }
 
-    static float root(float v)
+    static inline float root(float v)
     {
         return game::stickRoot(v);
     }
 
     // Scales (x, y) back onto a circle of `radius` if it is longer.
-    static void clampLength(float& x, float& y, float radius)
+    static inline void clampLength(float& x, float& y, float radius)
     {
-        float len = root(x * x + y * y);
-        if (len > radius)
-        {
-            x *= radius / len;
-            y *= radius / len;
-        }
+        game::clampVec2(x, y, radius);
     }
-#pragma dont_inline reset
 
     // The energy with `id` at its place in the kinetic module's list; NULL
     // if the list is not as measured.
     static const void* energy(const soModuleEnumeration* m, u32 at, u32 id)
     {
         const void* kinetic = m->m_kineticModule;
-        if (!game::isRam(kinetic) || game::wordAt(kinetic, at + 4) != id)
+        if (!game::isRamWord(kinetic, at + 4) || game::wordAt(kinetic, at + 4) != id)
         {
             return NULL;
         }
         const void* e = reinterpret_cast<const void*>(game::wordAt(kinetic, at));
-        return game::isRam(e) ? e : NULL;
+        return game::isRamWord(e, kMaxFall) ? e : NULL;
     }
 
     // The hit's smash DI multiplier from the damage log, where the game's
@@ -287,15 +281,21 @@ namespace extra {
     static float sdiMul(const soModuleEnumeration* m)
     {
         const void* damage = m->m_damageModule;
-        const void* vtable = game::isRam(damage) ? reinterpret_cast<const void*>(game::wordAt(damage, 8)) : NULL;
-        const u32* fn = game::isRam(vtable) ? reinterpret_cast<const u32*>(game::wordAt(vtable, kDamageLog)) : NULL;
-        if (!game::isRam(fn) || (fn[0] & 0xFFFF0000) != 0x38630000 || fn[1] != 0x4E800020)
+        const void* vtable = game::isRamWord(damage, 8) ? reinterpret_cast<const void*>(game::wordAt(damage, 8)) : NULL;
+        const u32* fn = game::isRamWord(vtable, kDamageLog) ? reinterpret_cast<const u32*>(game::wordAt(vtable, kDamageLog)) : NULL;
+        if (!game::isRamWord(fn, 4) || (fn[0] & 0xFFFF0000) != 0x38630000 || fn[1] != 0x4E800020)
         {
             return 1.0f;
         }
-        float v = floatAt(damage, (fn[0] & 0xFFFF) + kLogSdiMul);
+        s32 off = static_cast<s32>(static_cast<s16>(fn[0] & 0xFFFF)) + static_cast<s32>(kLogSdiMul);
+        if (off < 0 || !game::isRamWord(damage, static_cast<u32>(off)))
+        {
+            return 1.0f;
+        }
+        float v = floatAt(damage, static_cast<u32>(off));
         return within(v, 0.0f, 10.0f) ? v : 1.0f;
     }
+#pragma dont_inline reset
 
     struct Stick {
         float x, y;   // main stick now
@@ -330,8 +330,11 @@ namespace extra {
         {
             return false;
         }
-        const void* input = reinterpret_cast<const void*>(game::wordAt(entry->m_input, partner ? 0x10 : 0xC));
-        if (game::isRam(input))
+        u32 inOff = partner ? 0x10u : 0xCu;
+        const void* input = game::isRamWord(entry->m_input, inOff)
+                                ? reinterpret_cast<const void*>(game::wordAt(entry->m_input, inOff))
+                                : NULL;
+        if (game::isRamWord(input, 0x14u))
         {
             out.lx = out.x = floatAt(input, 0x10);
             out.ly = out.y = floatAt(input, 0x14);
@@ -480,9 +483,14 @@ namespace extra {
         {
             return;
         }
-        float f = ((hit.m_x - ox) * dx + (hit.m_y - oy) * dy) / (dx * dx + dy * dy);
+        float denom = dx * dx + dy * dy;
+        if (!(denom > 1.0e-12f))
+        {
+            return;
+        }
+        float f = ((hit.m_x - ox) * dx + (hit.m_y - oy) * dy) / denom;
         bool floor = normal.m_y > 0.5f;
-        if (f < t && !(side && floor))
+        if (f >= 0.0f && f < t && !(side && floor))
         {
             t = f;
             c.sx = hit.m_x;
@@ -715,7 +723,7 @@ namespace extra {
 
     void TraceBuf::addPoint(char tag, bool plus, int frame, float x, float y)
     {
-        if (len > static_cast<int>(sizeof(data)) - 42)
+        if (len > static_cast<int>(sizeof(data)) - 48)
         {
             flush();
         }
@@ -1102,6 +1110,10 @@ namespace extra {
         Flight s;
         s.x = floatAt(m->m_postureModule, 0xC);
         s.y = floatAt(m->m_postureModule, 0x10);
+        if (!math::inCoordRange(s.x) || !math::inCoordRange(s.y))
+        {
+            return;
+        }
         float rawLift = m->m_groundModule->getCenterPos(0).m_y - s.y;
         float ecbLift = within(rawLift, 0.0f, 40.0f) ? rawLift : 0.0f;
         if (t != NULL)
@@ -1188,9 +1200,13 @@ namespace extra {
         Vec2f left = ground->getLeftPos(0);
         body.down = ground->getDownPos(0).m_y - s.y;
         body.up = ground->getUpPos(0).m_y - s.y;
-        body.half = ground->getRightPos(0).m_x - left.m_x;
-        body.half *= 0.5f;
+        body.half = (ground->getRightPos(0).m_x - left.m_x) * 0.5f;
         body.mid = left.m_y - s.y;
+        if (!math::inCoordRange(body.down) || !math::inCoordRange(body.up)
+            || !math::inCoordRange(body.half) || !math::inCoordRange(body.mid))
+        {
+            return;
+        }
         soModuleAccesser* accesser = reinterpret_cast<soModuleAccesser*>(game::wordAt(f, 0x60));
         body.brake = extraConstFloat(accesser, kGroundBrake) * env.groundMul;
         body.brake = within(body.brake, 0.0f, 1.0f) ? body.brake : 0.0f;
@@ -1322,17 +1338,19 @@ namespace extra {
                 emitDiGuide(sOrigin, sink, 0.0f, 0.0f, false, ui::kDiLineNoDi, cbMode,
                             gc != NULL ? &gc->poly[2] : NULL);
             }
-            if (diGuideWantsCombo(diGuides))
-            {
-                DiVectorResult combo = resolveMaxComboDi(sOrigin.vx, sOrigin.vy, sOrigin.x, stageCenterX, facing);
-                emitDiGuide(sOrigin, sink, combo.dx, combo.dy, true, ui::kDiLineCombo, cbMode,
-                            gc != NULL ? &gc->poly[1] : NULL);
-            }
-            if (diGuideWantsSurvival(diGuides))
+            if (diGuideWantsCombo(diGuides) || diGuideWantsSurvival(diGuides))
             {
                 DiVectorResult surv = resolveSurvivalDi(sOrigin.vx, sOrigin.vy, sOrigin.x, stageCenterX, facing);
-                emitDiGuide(sOrigin, sink, surv.dx, surv.dy, true, ui::kDiLineSurvival, cbMode,
-                            gc != NULL ? &gc->poly[0] : NULL);
+                if (diGuideWantsCombo(diGuides))
+                {
+                    emitDiGuide(sOrigin, sink, -surv.dx, -surv.dy, true, ui::kDiLineCombo, cbMode,
+                                gc != NULL ? &gc->poly[1] : NULL);
+                }
+                if (diGuideWantsSurvival(diGuides))
+                {
+                    emitDiGuide(sOrigin, sink, surv.dx, surv.dy, true, ui::kDiLineSurvival, cbMode,
+                                gc != NULL ? &gc->poly[0] : NULL);
+                }
             }
         }
 

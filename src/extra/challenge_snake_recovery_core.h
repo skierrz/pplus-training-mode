@@ -157,8 +157,10 @@ namespace extra {
             st.out.altitudeRecovered = alt;
         }
 
-        float dmgDelta = st.hasPrevDamage ? (in.damage - st.prevDamage) : 0.0f;
-        int dm = dmgDelta > 0.0f ? static_cast<int>(dmgDelta) : 0;
+        float dmgDelta = (st.hasPrevDamage && math::isFinitef(in.damage) && math::isFinitef(st.prevDamage))
+                             ? (in.damage - st.prevDamage)
+                             : 0.0f;
+        int dm = (math::isFinitef(dmgDelta) && dmgDelta > 0.0f) ? math::clampFloatToS32(dmgDelta, 0, 9999) : 0;
         // Require flinch/hitstun AND cleared LA-Bit[61] so non-flinching damage
         // (lasers, heavy-armor hits <10%, menu percent edits) cannot count.
         if (in.airborne && !grabbed && !in.opponentDealtHit
@@ -167,22 +169,26 @@ namespace extra {
             && (st.prevLockout || st.out.cypherStacks || st.out.offstage))
         {
             u8 kind = kSnakeSelfHitOther;
-            if ((st.lastC4DetonateFrame != kChallengeNoFrame && in.frame - st.lastC4DetonateFrame <= kSnkDetonateWindow)
-                || chInRange(static_cast<s16>(dm), 14, 17))
+            bool c4Win = st.lastC4DetonateFrame != kChallengeNoFrame && in.frame >= st.lastC4DetonateFrame
+                         && (static_cast<u32>(in.frame) - static_cast<u32>(st.lastC4DetonateFrame))
+                                <= static_cast<u32>(kSnkDetonateWindow);
+            bool grWin = st.lastGrenadeFrame != kChallengeNoFrame && in.frame >= st.lastGrenadeFrame
+                         && (static_cast<u32>(in.frame) - static_cast<u32>(st.lastGrenadeFrame))
+                                <= static_cast<u32>(kSnkGrenadeWindow);
+            if (c4Win || (dm >= 14 && dm <= 17))
             {
                 kind = kSnakeSelfHitC4;
             }
-            else if ((st.lastGrenadeFrame != kChallengeNoFrame && in.frame - st.lastGrenadeFrame <= kSnkGrenadeWindow)
-                     || chInRange(static_cast<s16>(dm), 10, 13))
+            else if (grWin || (dm >= 10 && dm <= 13))
             {
                 kind = kSnakeSelfHitGrenade;
             }
             st.out.refreshCount++;
             chBumpStreak(st.out.loopChain, st.out.bestLoopChain);
             st.out.lastSelfHitKind = kind;
-            st.out.lastSelfHitDamage = dm > 0 ? dmgDelta : 0.0f;
+            st.out.lastSelfHitDamage = (dm > 0 && math::isFinitef(dmgDelta)) ? math::clampf(dmgDelta, 0.0f, 999.0f) : 0.0f;
             st.out.totalSelfDamage += st.out.lastSelfHitDamage;
-            st.selfHitStartY = in.y;
+            st.selfHitStartY = math::isFinitef(in.y) ? in.y : 0.0f;
             st.refreshedThisFrame = 1;
         }
 

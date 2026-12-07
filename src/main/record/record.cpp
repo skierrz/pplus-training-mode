@@ -1587,7 +1587,7 @@ namespace record {
             return;
         }
         const bool ssBusy = lab::savestateBusy();
-        if (s_restorePending && !s_exact)
+        if (s_restorePending && !s_exact && !(s_faAnchor && !positionsSaved()))
         {
             if (!ssBusy)
             {

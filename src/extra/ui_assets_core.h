@@ -231,7 +231,7 @@ namespace extra {
             return false;
         }
         u32 minBytes = ciTexMinBytes(width, height, gxFmt);
-        if (minBytes > blockSize - static_cast<u32>(ofsData))
+        if (minBytes == 0u || minBytes > blockSize - static_cast<u32>(ofsData))
         {
             return false;
         }

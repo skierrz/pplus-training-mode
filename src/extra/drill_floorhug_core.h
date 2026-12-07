@@ -141,6 +141,10 @@ namespace extra {
 
     inline s32 fhFloorInt(float v)
     {
+        if (!(v >= -1000000.0f && v <= 1000000.0f))
+        {
+            return v > 0.0f ? 1000000 : (v < 0.0f ? -1000000 : 0);
+        }
         s32 i = static_cast<s32>(v);
         return (v < 0.0f && static_cast<float>(i) != v) ? (i - 1) : i;
     }

@@ -6,6 +6,41 @@
 // stub, main, menu, extra, and host unit tests.
 namespace tm {
 namespace math {
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)
+    bool isFinitef(float v);
+    bool inCoordRange(float v);
+    bool vec3InCoordRange(const float p[3]);
+#else
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    bool isFinitef(float v)
+#else
+    inline bool isFinitef(float v)
+#endif
+    {
+        return (v - v) == 0.0f;
+    }
+
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    bool inCoordRange(float v)
+#else
+    inline bool inCoordRange(float v)
+#endif
+    {
+        return v >= -1.0e6f && v <= 1.0e6f;
+    }
+
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    bool vec3InCoordRange(const float p[3])
+#else
+    inline bool vec3InCoordRange(const float p[3])
+#endif
+    {
+        return p[0] >= -1.0e6f && p[0] <= 1.0e6f
+               && p[1] >= -1.0e6f && p[1] <= 1.0e6f
+               && p[2] >= -1.0e6f && p[2] <= 1.0e6f;
+    }
+#endif
+
     inline float absf(float v)
     {
         return v < 0.0f ? -v : v;
@@ -28,12 +63,41 @@ namespace math {
 
     inline float clampf(float v, float lo, float hi)
     {
-        return v < lo ? lo : (v > hi ? hi : v);
+        if (!(v > lo))
+        {
+            return lo;
+        }
+        return v > hi ? hi : v;
     }
+
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)
+    s32 clampFloatToS32(float v, s32 lo, s32 hi);
+#else
+#if defined(__MWERKS__) && defined(TM_EXTRA_OUTOFLINE_IMPL)
+    s32 clampFloatToS32(float v, s32 lo, s32 hi)
+#else
+    inline s32 clampFloatToS32(float v, s32 lo, s32 hi)
+#endif
+    {
+        if (!(v > static_cast<float>(lo)))
+        {
+            return lo;
+        }
+        if (v >= static_cast<float>(hi))
+        {
+            return hi;
+        }
+        return static_cast<s32>(v);
+    }
+#endif
 
     inline int absi(int v)
     {
-        return v < 0 ? -v : v;
+        if (v < 0)
+        {
+            return v == (-2147483647 - 1) ? 2147483647 : -v;
+        }
+        return v;
     }
 
     inline int mini(int a, int b)

@@ -607,10 +607,6 @@ namespace extra {
             v.hasZone = 1;
             v.zoneStart = 0.62f;
             v.zoneEnd = 0.82f;
-            if (st.wdPhase >= 1 && st.wdPhase <= 3 && in.guardEdge != 0u && st.wdPressCount < 4u)
-            {
-                st.wdPressFrames[st.wdPressCount++] = in.frame;
-            }
             if (st.wdPhase == 1)
             {
                 float denom = st.wdSquatLen > 0 ? i2f(st.wdSquatLen) : 4.0f;

@@ -719,13 +719,18 @@ namespace storage {
             s->lossy = sh->lossy;
         }
         // The Recording, CPU Options and CPU tables areas (kRecordingAreas;
-        // the CPU's damage and lock stay).
+        // the CPU's damage and lock stay). Reset kRecordingAreas to defaults
+        // first so missing, shorter, or generation-mismatched areas never
+        // inherit stale bytes from a prior match.
         Settings& s = main::settings();
         u16 percent = s.cpu.percent;
         u8 lock = s.cpu.lockPercent;
+        main::resetSettingsAreas(kRecordingAreas);
         AreaStats stats;
         if (!readAreas(f, size, table, head->areaCount, reinterpret_cast<u8*>(&s), kRecordingAreas, stats))
         {
+            s.cpu.percent = percent;
+            s.cpu.lockPercent = lock;
             return "the file is damaged";
         }
         s.cpu.percent = percent;
@@ -818,7 +823,8 @@ namespace storage {
         else
         {
             int r = checkRecordingHeader(s_buffer, s_size, true);
-            why = r != kOk ? resultText(r) : applyImport(s_buffer, s_size);
+            u32 checkedSize = r == kOk ? reinterpret_cast<const FileHeader*>(s_buffer)->size : s_size;
+            why = r != kOk ? resultText(r) : applyImport(s_buffer, checkedSize);
         }
         freeReadBuffer(s_buffer, result, status);
         s_phase = kIdle;
@@ -930,7 +936,7 @@ namespace storage {
             int r = s_job.wait(kWaitMs, status);
             if (s_phase == kExportFolder && r != kBusy)
             {
-                r = s_job.write(s_name, s_buffer, s_size) ? s_job.wait(kWaitMs, status) : kBusy;
+                r = s_job.write(s_name, s_buffer, s_size) ? s_job.wait(kWaitMs, status) : kWriteFailed;
             }
             if (r == kBusy)
             {

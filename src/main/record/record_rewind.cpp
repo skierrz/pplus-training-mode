@@ -56,6 +56,10 @@ namespace record {
 
     void rec_detail::burst()
     {
+        if (s_t >= s_rewindTarget)
+        {
+            return;
+        }
         u32 left = s_rewindTarget - s_t;
         gfApplication* app = g_gfApplication;
 #if TM_TEST_TELEMETRY
@@ -159,6 +163,8 @@ namespace record {
             clearFaAnchor(true);
             if (hadFa && !positionsSaved())
             {
+                s_rewind = kRewindNone;
+                s_restorePending = false;
                 savestate::dropRecordingState();
                 if (!s_import.pending)
                 {

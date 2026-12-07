@@ -763,15 +763,16 @@ namespace extra {
         bool guardNow = ((in.hmnButtons | in.hmnTriggerButtons) & kGuardBit) != 0u;
         if (guardNow && !st.ltPrevGuardHeld)
         {
-            if (st.ltLastGuardTick != 0u && (st.ltTick - st.ltLastGuardTick) < kTechLockoutFrames)
+            u16 guardDelta = static_cast<u16>(st.ltTick - st.ltLastGuardTick);
+            if (st.ltLastGuardTick != 0u && guardDelta < kTechLockoutFrames)
             {
-                st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - (st.ltTick - st.ltLastGuardTick));
+                st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - guardDelta);
                 st.ltPrevGuardTick = st.ltLastGuardTick;
             }
             else
             {
                 st.ltPrevGuardTick = st.ltLastGuardTick;
-                st.ltLastGuardTick = st.ltTick;
+                st.ltLastGuardTick = st.ltTick != 0u ? st.ltTick : 1u;
                 st.ltLockoutLeft = 0u;
             }
         }
@@ -850,7 +851,7 @@ namespace extra {
             recordRepTip(st, false, kFailLtMissedWall);
         }
         else if (!st.ltRepGraded && st.ltHitActive
-                 && (hmnDanger || (st.ltLaunchTick > 0u && (st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
+                 && (hmnDanger || (st.ltLaunchTick > 0u && static_cast<u16>(st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
         {
             st.ltRepGraded = true;
             st.ltOutcome = kLtOutNoTech;
@@ -1416,15 +1417,16 @@ namespace extra {
                 st.grabDone = true;
                 u32 x = st.activeGrabFrames > 0 ? st.activeGrabFrames : 1u;
                 st.grabEscapeFrames = x;
-                float perF = in.hmnClatterPerFrame >= 0.1f ? in.hmnClatterPerFrame : 1.0f;
-                float perM = in.hmnClatterPerMash >= 0.5f ? in.hmnClatterPerMash : 8.0f;
+                float perF = in.hmnClatterPerFrame >= 0.1f ? math::clampf(in.hmnClatterPerFrame, 0.1f, 100.0f) : 1.0f;
+                float perM = in.hmnClatterPerMash >= 0.5f ? math::clampf(in.hmnClatterPerMash, 0.5f, 100.0f) : 8.0f;
                 float rate = perF + 2.0f * perM;
-                int opt = st.grabStartClatter > 0.1f
-                              ? (static_cast<int>((st.grabStartClatter + rate - 0.001f) / rate) + 1)
+                float startC = st.grabStartClatter > 0.1f ? math::clampf(st.grabStartClatter, 0.0f, 10000.0f) : 0.0f;
+                int opt = startC > 0.1f
+                              ? (math::clampFloatToS32((startC + rate - 0.001f) / rate, 0, 9999) + 1)
                               : 1;
                 if (opt < 1) opt = 1;
                 st.grabOptFrames = static_cast<u16>(opt);
-                int sp = (opt * 100) / static_cast<int>(x);
+                int sp = x > 0u ? static_cast<int>((static_cast<u32>(opt) * 100u) / x) : 100;
                 if (sp < 1) sp = 1;
                 if (sp > 100) sp = 100;
                 st.grabSpeedPct = static_cast<u8>(sp);
@@ -1613,7 +1615,10 @@ namespace extra {
             return;
         }
 
-        st.sinceResetFrames++;
+        if (st.sinceResetFrames < 0xFFFFu)
+        {
+            st.sinceResetFrames++;
+        }
         if (st.tipTimer > 0u)
         {
             st.tipTimer--;

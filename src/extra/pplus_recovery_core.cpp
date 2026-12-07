@@ -5,10 +5,8 @@
 #include "extra/net_alloc.h"
 #include "extra/stage_geom_math.h"
 #include "shared/game/status_ids.h"
-#include "shared/math_util.h"
-#ifdef __MWERKS__
 #include "shared/game/stick.h"
-#endif
+#include "shared/math_util.h"
 
 namespace tm {
 namespace extra {
@@ -21,26 +19,10 @@ namespace extra {
     };
 
     // Portable fast square root (zero libm dependency for MWCC and MSVC).
-#ifdef __MWERKS__
     static inline float recSqrt(float s)
     {
         return game::stickRoot(s);
     }
-#else
-    static float recSqrt(float s)
-    {
-        if (s <= 0.0f)
-        {
-            return 0.0f;
-        }
-        float g = s > 1.0f ? s * 0.5f : 1.0f;
-        for (int i = 0; i < 8; i++)
-        {
-            g = 0.5f * (g + s / g);
-        }
-        return g;
-    }
-#endif
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -52,7 +34,12 @@ namespace extra {
 
     static int to16(float v)
     {
-        return f2i(v * 16.0f);
+        float s = v * 16.0f;
+        if (!(s >= -1000000.0f && s <= 1000000.0f))
+        {
+            return s > 0.0f ? 1000000 : (s < 0.0f ? -1000000 : 0);
+        }
+        return static_cast<int>(s);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -72,7 +59,7 @@ namespace extra {
 
     void WeightedDie::add(int option, float weight)
     {
-        if (weight <= 0.0f)
+        if (!(weight > 0.0f) || !math::isFinitef(weight))
         {
             return;
         }
@@ -268,8 +255,10 @@ namespace extra {
     // Aim normalized vector from fighter toward (dx, dy) with optional PPlusAI notch clamp.
     static void aim360(float dx, float dy, float& outX, float& outY, bool clampNotch = true)
     {
-        float len = dist2D(dx, dy);
-        if (len < 0.001f)
+        float nx = 0.0f;
+        float ny = 0.0f;
+        float len = game::unitVec2(dx, dy, nx, ny);
+        if (len >= 0.0f && len < 0.001f)
         {
             if (clampNotch)
             {
@@ -278,8 +267,6 @@ namespace extra {
             }
             return;
         }
-        float nx = dx / len;
-        float ny = dy / len;
         if (clampNotch)
         {
             clampAimNotches(nx, ny);
@@ -1038,7 +1025,7 @@ namespace extra {
                         out.stickY = 0.0f;
                         out.buttons = 0;
                     }
-                    else
+                    else if (ch < 4u)
                     {
                         static const u8 kCliffBtn[4] = {0, kRecBtnGuard, kRecBtnJump, kRecBtnAttack};
                         if (kCliffBtn[ch] != 0) pressBtn(out, kCliffBtn[ch], in.lastButtons);

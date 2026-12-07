@@ -111,6 +111,8 @@ namespace lab {
         bool prevRan;
         bool fightersLogged;
         bool vsReadOnly;
+        bool displayAttached;
+        bool prevReplayAct;
         u8 comboResetGen;
         u32 systemCalls;
         u32 gameCalls;

@@ -205,7 +205,9 @@ namespace extra {
             }
             if (!onPlat)
             {
-                targetX = clampf(targetX, geom.floor.leftX + 6.0f, geom.floor.rightX - 6.0f);
+                float lo = geom.floor.leftX + 6.0f;
+                float hi = geom.floor.rightX - 6.0f;
+                targetX = lo <= hi ? clampf(targetX, lo, hi) : (geom.floor.leftX + geom.floor.rightX) * 0.5f;
             }
         }
         int p = cpuRef.playerNo;

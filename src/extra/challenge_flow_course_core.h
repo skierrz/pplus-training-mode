@@ -108,7 +108,8 @@ namespace extra {
         const float lx = g.floor.leftX;
         const float rx = g.floor.rightX;
         const float span = rx - lx;
-        if (!g.floor.valid || span <= 10.0f)
+        if (!g.floor.valid || !math::isFinitef(lx) || !math::isFinitef(rx) || !math::isFinitef(g.floor.centerY)
+            || !math::isFinitef(span) || !(span > 10.0f))
         {
             return;
         }
@@ -278,7 +279,8 @@ namespace extra {
             st.sawEscapeAir = 0;
         }
 
-        const u8 g = st.out.activeGate;
+        const u8 g = static_cast<u8>(st.out.activeGate & 3u);
+        st.out.activeGate = g;
         const FlowGate& gate = st.gates[g];
         float dy = in.y - gate.y;
         bool hit = false;

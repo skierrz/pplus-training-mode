@@ -217,14 +217,11 @@ namespace extra {
 
     inline s8 viewerFloatToStick(float v)
     {
-        if (v > 1.0f)
+        if (!math::isFinitef(v))
         {
-            v = 1.0f;
+            return 0;
         }
-        else if (v < -1.0f)
-        {
-            v = -1.0f;
-        }
+        v = math::clampf(v, -1.0f, 1.0f);
         int iv = static_cast<int>(v >= 0.0f ? (v * 80.0f + 0.5f) : (v * 80.0f - 0.5f));
         return static_cast<s8>(iv > 80 ? 80 : (iv < -80 ? -80 : iv));
     }
@@ -289,13 +286,11 @@ namespace extra {
         }
         if (lTrig > 0.02f)
         {
-            int lv = static_cast<int>(lTrig * 150.0f);
-            out.lTrig = static_cast<u8>(lv > 150 ? 150 : lv);
+            out.lTrig = static_cast<u8>(math::clampFloatToS32(lTrig * 150.0f, 0, 150));
         }
         if (rTrig > 0.02f)
         {
-            int rv = static_cast<int>(rTrig * 150.0f);
-            out.rTrig = static_cast<u8>(rv > 150 ? 150 : rv);
+            out.rTrig = static_cast<u8>(math::clampFloatToS32(rTrig * 150.0f, 0, 150));
         }
     }
 
@@ -435,12 +430,7 @@ namespace extra {
 
         if (lr > 0.02f)
         {
-            int lv = static_cast<int>(lr * 150.0f + 0.5f);
-            if (lv > 150)
-            {
-                lv = 150;
-            }
-            u8 v = static_cast<u8>(lv);
+            u8 v = static_cast<u8>(math::clampFloatToS32(lr * 150.0f + 0.5f, 0, 150));
             if (rawAnaL || rawAnaR)
             {
                 if (rawAnaL && out.lTrig < normL)

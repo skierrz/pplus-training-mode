@@ -206,12 +206,22 @@ namespace extra {
         {
             return;
         }
-        st.ring[st.ringHead] = frames;
-        if (++st.ringHead >= st.ringCap)
+        u16 cap = st.ringCap > kReactionRingCap ? static_cast<u16>(kReactionRingCap) : st.ringCap;
+        st.ringCap = cap;
+        if (st.ringHead >= cap)
         {
             st.ringHead = 0;
         }
-        if (st.out.rlRingCount < st.ringCap)
+        st.ring[st.ringHead] = frames;
+        if (++st.ringHead >= cap)
+        {
+            st.ringHead = 0;
+        }
+        if (st.out.rlRingCount > cap)
+        {
+            st.out.rlRingCount = static_cast<u8>(cap);
+        }
+        else if (st.out.rlRingCount < cap)
         {
             st.out.rlRingCount++;
         }
@@ -241,6 +251,10 @@ namespace extra {
     {
         st.sampledThisFrame = 0;
         st.tcCompletedThisFrame = 0;
+        if (frames == NULL || count <= 0 || selfIdx < 0 || selfIdx >= count)
+        {
+            return;
+        }
         const ChallengeFrame& in = frames[selfIdx];
         if (in.outOfPlay)
         {
@@ -285,7 +299,7 @@ namespace extra {
 
             if (st.out.rlCueActive)
             {
-                if (in.frame - st.cueFrame > kReactionTimeoutFrames)
+                if (in.frame < st.cueFrame || (static_cast<u32>(in.frame) - static_cast<u32>(st.cueFrame)) > static_cast<u32>(kReactionTimeoutFrames))
                 {
                     st.out.rlCueActive = 0;
                 }
@@ -372,7 +386,10 @@ namespace extra {
             }
             if (!caught && tool != kTcToolNone)
             {
-                u16 tf = math::clampU16(in.frame - st.firstActionableFrame, 0);
+                u32 diff = in.frame >= st.firstActionableFrame
+                               ? (static_cast<u32>(in.frame) - static_cast<u32>(st.firstActionableFrame))
+                               : 0u;
+                u16 tf = diff > 65535u ? static_cast<u16>(65535) : static_cast<u16>(diff);
                 st.out.tcEscapes++;
                 if (tf == 0)
                 {
@@ -389,7 +406,8 @@ namespace extra {
                 st.out.tcPhase = kTcPhaseIdle;
                 st.tcCompletedThisFrame = 1;
             }
-            else if (caught || in.frame - st.firstActionableFrame >= kTcEscapeTimeoutFrames)
+            else if (caught || in.frame < st.firstActionableFrame
+                     || (static_cast<u32>(in.frame) - static_cast<u32>(st.firstActionableFrame)) >= static_cast<u32>(kTcEscapeTimeoutFrames))
             {
                 st.out.tcCaughtCount++;
                 st.out.tcStreak = 0;

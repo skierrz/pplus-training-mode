@@ -191,7 +191,7 @@ namespace cpu {
         {
             return false;
         }
-        if (in.holdFrames >= kFullMoveMaxHold || in.distSq > kFullMoveMaxDistSq)
+        if (in.holdFrames >= kFullMoveMaxHold || !(in.distSq >= 0.0f && in.distSq <= kFullMoveMaxDistSq))
         {
             return false;
         }

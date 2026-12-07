@@ -192,11 +192,15 @@ namespace extra {
 
     inline float wolfSqrtf(float x)
     {
-        if (x <= 0.0f)
+        if (!(x > 0.0f) || !math::isFinitef(x))
         {
             return 0.0f;
         }
-        float g = x > 1.0f ? x * 0.5f : 1.0f;
+        u32 bits = 0u;
+        memcpy(&bits, &x, sizeof(bits));
+        bits = (bits + 0x3F800000u) >> 1;
+        float g = 0.0f;
+        memcpy(&g, &bits, sizeof(g));
         for (int i = 0; i < 6; i++)
         {
             g = 0.5f * (g + x / g);

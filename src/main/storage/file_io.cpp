@@ -140,22 +140,30 @@ namespace storage {
 
     bool cardInserted()
     {
+#ifdef __MWERKS__
         bool (*fn)() = &gfFileIO::checkSDInserted;
         if (!codeIs(reinterpret_cast<const void*>(fn), kInsertedCode, 2))
         {
             return true; // unknown code: let the request itself fail
         }
         return fn();
+#else
+        return gfFileIO::checkSDInserted();
+#endif
     }
 
     bool cardLocked()
     {
+#ifdef __MWERKS__
         bool (*fn)() = &gfFileIO::checkSDWriteProtected;
         if (!codeIs(reinterpret_cast<const void*>(fn), kLockedCode, sizeof(kLockedCode) / sizeof(kLockedCode[0])))
         {
             return false;
         }
         return fn();
+#else
+        return gfFileIO::checkSDWriteProtected();
+#endif
     }
 
     int writable()
@@ -635,8 +643,19 @@ namespace storage {
             out.format = h->format;
             out.size = h->size;
         }
-        bool onlyBDamaged = out.results[1] == kCorrupt && out.results[0] != kCorrupt;
-        out.nextSlot = static_cast<u8>(out.best >= 0 ? out.best : (onlyBDamaged ? 0 : 1));
+        bool preferWriteB = false;
+        if (out.best < 0)
+        {
+            bool exists[2];
+            for (int i = 0; i < 2; i++)
+            {
+                exists[i] = out.results[i] == kCorrupt || fileSize(spec.names[i]) >= 0;
+            }
+            // Write B when B is the only file on card, or when A is corrupt while
+            // B still exists unread (so a higher-sequence B cannot shadow seq 1).
+            preferWriteB = exists[1] && (!exists[0] || (out.results[0] == kCorrupt && out.results[1] != kCorrupt));
+        }
+        out.nextSlot = static_cast<u8>(out.best >= 0 ? out.best : (preferWriteB ? 0 : 1));
         out.sequence = out.best >= 0 ? out.seqs[out.best] : 0;
         out.newer = out.best >= 0 && out.results[out.best] == kNewer;
     }
@@ -726,7 +745,7 @@ namespace storage {
         if (m_phase == kFolder && r != kBusy && m_buf != NULL)
         {
             m_phase = kWrite;
-            r = m_job.write(m_name, m_buf, m_size) ? m_job.wait(kDualSlotWaitMs, status) : kBusy;
+            r = m_job.write(m_name, m_buf, m_size) ? m_job.wait(kDualSlotWaitMs, status) : kWriteFailed;
         }
         if (r == kBusy)
         {

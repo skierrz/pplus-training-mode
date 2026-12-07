@@ -1147,6 +1147,12 @@ namespace lab {
         if (m.running)
         {
             const bool replayAct = game::replayActive();
+            if (net.prevReplayAct && !replayAct && net.displayAttached)
+            {
+                display::detach();
+                display::attach();
+            }
+            net.prevReplayAct = replayAct;
             if (!ro || replayAct)
             {
                 {
@@ -1340,9 +1346,10 @@ namespace lab {
         gfx::textAttach();
         osd::attach();
         osdSettingsChanged();
-        if (!net.vsReadOnly)
+        if (!net.vsReadOnly || game::replaySession())
         {
             display::attach();
+            net.displayAttached = true;
         }
         bool wide = game::widescreen();
         gfx::setWidescreen(wide);
@@ -1367,9 +1374,10 @@ namespace lab {
         }
         LabNet& net = *detail::s_net;
         bool ro = net.vsReadOnly;
-        if (!ro)
+        if (net.displayAttached)
         {
             display::detach();
+            net.displayAttached = false;
         }
         osd::detach();
         gfx::textDetach();

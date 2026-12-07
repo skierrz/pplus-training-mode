@@ -13,6 +13,7 @@
 
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/math_util.h"
 #include "shared/pplus_addrs.h"
 
 namespace tm {
@@ -49,17 +50,17 @@ namespace extra {
         typedef void (*BubbleFn)(double radius, const float scaleMatrix[3][4], const float pos1[3],
                                  const float pos2[3], const u32* color1, const u32* color2,
                                  const float viewMatrix[3][4]);
+    }
 
-        u32 meleeDelta()
-        {
-            return game::code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
-                   - addrs::rel::kSoraMeleeText;
-        }
+    u32 collMeleeDelta()
+    {
+        return game::code_probe::moduleTextBase(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText)
+               - addrs::rel::kSoraMeleeText;
     }
 
     bool collShapeSupported()
     {
-        return game::code_probe::matchWords(kShapeOfAddr + meleeDelta(), kGetShapeWords,
+        return game::code_probe::matchWords(kShapeOfAddr + collMeleeDelta(), kGetShapeWords,
                                             static_cast<u32>(sizeof(kGetShapeWords) / 4u));
     }
 
@@ -137,7 +138,7 @@ namespace extra {
         }
         const ModSpec& sp = kSpecs[kind];
         const void* vt = reinterpret_cast<const void*>(game::wordAt(mod, 0));
-        if (!game::isRam(vt) || game::wordAt(vt, sp.slotOff) != sp.renderFn + meleeDelta())
+        if (!game::isRam(vt) || game::wordAt(vt, sp.slotOff) != sp.renderFn + collMeleeDelta())
         {
             return false;
         }
@@ -178,12 +179,12 @@ namespace extra {
         {
             return NULL;
         }
-        return reinterpret_cast<ShapeOfFn>(kShapeOfAddr + meleeDelta())(coll, id, group);
+        return reinterpret_cast<ShapeOfFn>(kShapeOfAddr + collMeleeDelta())(coll, id, group);
     }
 
     bool collShapeIsCapsule(const void* shape)
     {
-        return game::isRam(shape) && game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + meleeDelta();
+        return game::isRam(shape) && game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + collMeleeDelta();
     }
 
     void collIdentityMatrix34(float m[3][4])
@@ -203,7 +204,7 @@ namespace extra {
     bool collEmitShapeBubble(const void* shape, u32 c1, u32 c2, const float viewMtx[3][4],
                              bool& drewBubble)
     {
-        if (!game::isRam(shape) || game::byteAt(shape, kCollShapeActive) != 1)
+        if (!game::isRamWord(shape, kCollShapeBefore + 8) || game::byteAt(shape, kCollShapeActive) != 1)
         {
             return false;
         }
@@ -215,8 +216,12 @@ namespace extra {
         float pos1[3] = {collFloatAt(shape, 0), collFloatAt(shape, 4), collFloatAt(shape, 8)};
         float pos2[3] = {collFloatAt(shape, kCollShapeBefore), collFloatAt(shape, kCollShapeBefore + 4),
                          collFloatAt(shape, kCollShapeBefore + 8)};
+        if (!math::vec3InCoordRange(pos1) || !math::vec3InCoordRange(pos2))
+        {
+            return false;
+        }
         float scaleMtx[3][4];
-        if (game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + meleeDelta())
+        if (collShapeIsCapsule(shape) && game::isRamWord(shape, kCollCapsuleMatrix + sizeof(scaleMtx) - 4))
         {
             memcpy(scaleMtx, reinterpret_cast<const void*>(reinterpret_cast<u32>(shape) + kCollCapsuleMatrix),
                    sizeof(scaleMtx));
@@ -248,7 +253,7 @@ namespace extra {
         }
         const void* vt = reinterpret_cast<const void*>(game::wordAt(task, kStageObjVptr));
         if (!game::isRamWord(vt, kSlotProcessAnim)
-            || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim + meleeDelta())
+            || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim + collMeleeDelta())
         {
             return NULL;
         }
