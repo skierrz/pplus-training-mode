@@ -131,10 +131,9 @@ def leave_css_to_versus_menu(emu):
 
 
 def set_allow_code_menu(lab, want_on, shot_name=None, shots=None):
-    """Toggle Lab > Controls > P+ Code Menu Shortcut through the real lab menu."""
+    """Toggle Controls > Allow P+ Code Menu through the real lab menu."""
     lab.open_menu()
-    lab.go_controls()
-    lab.down(CONTROLS_CODE_MENU)
+    lab.menu_nav_to("Controls > Allow P+ Code Menu")
     if shot_name is not None and shots is not None:
         shots.append(lab.emu.screenshot(shot_name))
     if want_on:
@@ -299,11 +298,8 @@ def scenario_hide_hud(emu, aspect, notes, shots, ref_holder):
     # HUD/OSD/watermark and 3D GX overlays are actively drawn right before
     # opening Code Menu.
     lab.open_menu()
-    lab.main_to(LT.MAIN_DISPLAY)
-    lab.tap(["A"])
-    lab.down(3)  # Hitboxes: Off -> P1
+    lab.menu_nav_to("Display > Hitboxes")
     lab.tap(stick=LT.RIGHT)
-    lab.back_to_main(1)
     lab.close_menu()
     emu.h.call("write_mem", addr=lab.settings + LT.SET_OSD_POSITION + 4, hex="01")
     emu.advance(5)
