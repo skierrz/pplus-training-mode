@@ -362,17 +362,31 @@ namespace storage {
         const AreaEntry* entries =
             reinterpret_cast<const AreaEntry*>(s_file + sizeof(FileHeader) + sizeof(SettingsHead));
         bool preWave1a = false;
+        u32 areaMask = 0u;
         for (u16 i = 0; i < head->areaCount; i++)
         {
             const AreaEntry& e = entries[i];
-            if ((e.id == kAreaComboTrainer && e.generation == 3
-                 && e.used == offsetof(main::ComboTrainerSettings, meterNumbers))
+            if (e.id < 32u)
+            {
+                areaMask |= areaBit(e.id);
+            }
+            if ((e.id == kAreaGeneral && e.generation == 1 && e.used < sizeof(main::GeneralSettings))
+                || (e.id == kAreaOsd && e.generation == 1 && e.used < sizeof(main::OsdSettings))
+                || (e.id == kAreaOsdPresets && e.generation == 1 && e.used < sizeof(main::OsdPresetsSettings))
+                || (e.id == kAreaStageOptions && e.generation == 1
+                    && e.used < offsetof(main::StageOptionsSettings, reserved))
+                || (e.id == kAreaComboTrainer && (e.generation < 3 || e.used < sizeof(main::ComboTrainerSettings)))
                 || (e.id == kAreaInputViewer && e.generation == 1
-                    && e.used == offsetof(main::InputViewerSettings, moveFrameData)))
+                    && e.used < offsetof(main::InputViewerSettings, reserved)))
             {
                 preWave1a = true;
-                break;
             }
+        }
+        if ((head->areaCount > 5 && (areaMask & areaBit(kAreaInputViewer)) == 0u)
+            || s.display.hitboxColorMode == 3u || s.display.hitboxColorMode == 4u
+            || (s.display.diVectorMode >= 4u && s.display.diVectorMode <= 9u))
+        {
+            preWave1a = true;
         }
         if (preWave1a)
         {
@@ -424,7 +438,15 @@ namespace storage {
         }
         else if (stats.grown + stats.reset > 0)
         {
+            if (preWave1a)
+            {
+                s_state->force = 1;
+            }
             notice(kNoticeWarn, "Lab settings from an older version: new ones at defaults");
+        }
+        else if (preWave1a)
+        {
+            s_state->force = 1;
         }
     }
 

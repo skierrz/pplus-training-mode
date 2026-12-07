@@ -804,13 +804,23 @@ namespace osdQuick {
                     {storage::kAreaOsdPresets, kOsdPresetsUsed, &s_osdPresets}
                 };
                 bool preWave1a = false;
+                u32 areaMask = 0u;
                 for (u16 i = 0; i < head->areaCount; i++)
                 {
                     const AreaEntry& e = entries[i];
-                    if ((e.id == storage::kAreaComboTrainer && e.generation == 3
-                         && e.used == offsetof(main::ComboTrainerSettings, meterNumbers))
+                    if (e.id < 32u)
+                    {
+                        areaMask |= storage::areaBit(e.id);
+                    }
+                    if ((e.id == storage::kAreaGeneral && e.generation == 1 && e.used < kGeneralUsed)
+                        || (e.id == storage::kAreaOsd && e.generation == 1 && e.used < kOsdUsed)
+                        || (e.id == storage::kAreaOsdPresets && e.generation == 1 && e.used < kOsdPresetsUsed)
+                        || (e.id == storage::kAreaStageOptions && e.generation == 1
+                            && e.used < offsetof(main::StageOptionsSettings, reserved))
+                        || (e.id == storage::kAreaComboTrainer
+                            && (e.generation < 3 || e.used < sizeof(main::ComboTrainerSettings)))
                         || (e.id == storage::kAreaInputViewer && e.generation == 1
-                            && e.used == offsetof(main::InputViewerSettings, moveFrameData)))
+                            && e.used < offsetof(main::InputViewerSettings, reserved)))
                     {
                         preWave1a = true;
                     }
@@ -831,6 +841,12 @@ namespace osdQuick {
                             memcpy(dsts[k].dst, s_cardBuf + e.offset, n);
                         }
                     }
+                }
+                if ((head->areaCount > 5 && (areaMask & storage::areaBit(storage::kAreaInputViewer)) == 0u)
+                    || s_data.display.hitboxColorMode == 3u || s_data.display.hitboxColorMode == 4u
+                    || (s_data.display.diVectorMode >= 4u && s_data.display.diVectorMode <= 9u))
+                {
+                    preWave1a = true;
                 }
                 if (preWave1a)
                 {

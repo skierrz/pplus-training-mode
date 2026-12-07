@@ -334,6 +334,8 @@ namespace display {
     void clearPendingPads()
     {
         memset(s_rt.pending, 0, sizeof(s_rt.pending));
+        memset(s_rt.heldBefore, 0, sizeof(s_rt.heldBefore));
+        s_rt.connBefore = 0;
     }
 
     void systemPads(gfPadStatus* pads, bool allowSlowLatch)

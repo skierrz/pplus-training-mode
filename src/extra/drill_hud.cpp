@@ -685,7 +685,7 @@ namespace extra {
                     legend[i].swatch = ui::stateColor(kLegSt[i], cbMode);
                     legend[i].label = liveStr(41 + i);
                 }
-                legendCount = 6;
+                legendCount = (main::settings().general.ledgePanel != 0) ? 6 : 0;
                 lbl0 = liveStr(46);
                 lbl1 = liveStr(47);
                 lbl2 = liveStr(12);
@@ -698,7 +698,7 @@ namespace extra {
                     {
                         int gal = (gen.ledgeGalint != 0 && !r.noXlu && r.galint > 0) ? r.galint : 0;
                         int frames = r.cellCount;
-                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 54 ? 54 : gen.ledgeMaxFrames);
+                        int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
                         int first = 0;
                         if (frames + gal > maxC)
                         {
@@ -1291,6 +1291,9 @@ namespace extra {
             if (cur == drills::kDrillLedgedash)
             {
                 s.general.ledgeHud = 1;
+                s.general.ledgeMaxFrames = 50;
+                s.general.ledgeGalint = 1;
+                s.general.ledgePanel = 1;
             }
             s.general.gameSpeed = 0;
             s.general.frameAdvance = 0;
@@ -1335,7 +1338,7 @@ namespace extra {
                 }
                 savestate::setModeBlocked(true);
                 bool newly = curatedMenuInstall(cm, &kDrillCuratedCbs);
-                if (newly && drillId == drills::kDrillLedgedash)
+                if (newly && isoOk && drillId == drills::kDrillLedgedash)
                 {
                     main::settings().general.ledgeHud = 1;
                 }
@@ -1581,15 +1584,15 @@ namespace extra {
             bool tc = scenarioPresetsWantsTopBand(game::matchState());
             const main::GeneralSettings& gen = main::settings().general;
             bool ledgeDrillHudOff = active && st.activeDrill == drills::kDrillLedgedash && gen.ledgeHud == 0;
-            bool topHud = (active && !ledgeDrillHudOff) || tc;
-            if (phase == 2u && topHud)
+            bool topHud = active || tc;
+            if (phase == 2u && topHud && !ledgeDrillHudOff)
             {
                 bool wide = gfx::widescreen();
                 ui::layout::Box b = ui::layout::drillHudBox(wide);
                 if (active && st.activeDrill == drills::kDrillLedgedash)
                 {
                     int cells = 16;
-                    int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 54 ? 54 : gen.ledgeMaxFrames);
+                    int maxC = gen.ledgeMaxFrames < 30 ? 30 : (gen.ledgeMaxFrames > 64 ? 64 : gen.ledgeMaxFrames);
                     int slot = primaryTrackedSlot();
                     const LedgeCoreState* lg = slot >= 0 ? coreDrillLedgeState(slot) : NULL;
                     if (lg != NULL && lg->seq > 0u && lg->last.cellCount > 0u)

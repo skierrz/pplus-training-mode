@@ -1307,13 +1307,25 @@ namespace game {
                     core.keyframes.lastCaptureFrame = curFrame;
                 }
             }
-            if (core.sourceKind == kReplaySrcSqReplay && core.fastForwardMult > 1u
-                && core.totalFrames > 60u && curFrame + 60u >= core.totalFrames)
+            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            bool ruleRunning = true;
+            gfScene* sc = currentScene();
+            if (sceneIs(sc, "scMelee"))
             {
-                // Stop fast-forward 1s before match end so replays never overshoot into exit.
+                const u8* rule = reinterpret_cast<const u8*>(wordAt(sc, kSceneRuleOff));
+                if (isRamWord(rule))
+                {
+                    ruleRunning = (rule[0x40u] == 1u);
+                }
+            }
+            if (core.sourceKind == kReplaySrcSqReplay
+                && replayShouldClampFastForward(core.fastForwardMult, stillPlaying, ruleRunning, curFrame,
+                                                core.totalFrames))
+            {
+                // Drop back to 1x once playback ends, match-end triggers, or within 1s of known end.
                 core.fastForwardMult = 1u;
             }
-            if (core.sourceKind == kReplaySrcSqReplay && core.fastForwardMult > 1u)
+            if (core.sourceKind == kReplaySrcSqReplay && core.fastForwardMult > 1u && stillPlaying && ruleRunning)
             {
                 u32 steps = replayComputeFastForwardSteps(core.fastForwardMult, s_avgSimUs);
                 forgetPadFrames();

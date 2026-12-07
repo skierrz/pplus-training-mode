@@ -188,13 +188,14 @@ namespace display {
         {
             const main::Settings& set = main::settings();
             bool wantColored = set.display.hitboxColorMode != main::kHitboxColorDefault;
-            bool inFrameAdv = game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers());
+            bool inFrameAdv =
+                game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u);
             bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
             bool colored = wantColored && main::extraDrawColoredHitboxes(fighter);
             if (!colored)
             {
                 callWithR31(attack, accesser, attackDraw);
-                if (wantArrows && !wantColored)
+                if (wantArrows)
                 {
                     main::extraDrawColoredHitboxes(fighter);
                 }

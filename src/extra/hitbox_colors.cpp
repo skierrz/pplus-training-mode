@@ -48,6 +48,7 @@ namespace extra {
 #endif
         bool s_shapeOk = false;
         bool s_bubbleOk = false;
+        bool s_deferArrows = false;
         HitboxArrowSpec s_arrows[8];
 
         bool emitColoredShape(const void* coll, int gCount, int id, u32 group, u32 c1, const float viewMtx[3][4],
@@ -122,6 +123,7 @@ namespace extra {
         bool bubbleOk = collBubbleSupported();
         s_shapeOk = shapeOk;
         s_bubbleOk = bubbleOk;
+        s_deferArrows = false;
 #if TM_TEST_TELEMETRY
         memset(&s_debug, 0, sizeof(s_debug));
         s_debug.magic = kDebugMagic;
@@ -136,6 +138,7 @@ namespace extra {
     {
         s_shapeOk = false;
         s_bubbleOk = false;
+        s_deferArrows = false;
 #if TM_TEST_TELEMETRY
         s_debug.lastParts = 0;
         s_debug.lastGrabParts = 0;
@@ -147,12 +150,29 @@ namespace extra {
         const main::Settings& set = main::settings();
         const main::DisplaySettings& d = set.display;
         const u8 mode = d.hitboxColorMode;
-        const bool inFrameAdv = game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers());
+        const bool inFrameAdv =
+            game::matchState().training && (set.general.frameAdvance != 0u || game::heldByOthers() || game::otherStopBits() != 0u);
         const bool wantBubbles = mode != main::kHitboxColorDefault && s_bubbleOk;
         const bool wantArrows = main::studyDisplayActive(set.inputViewerOpts.hitboxArrows, inFrameAdv);
         if ((!wantBubbles && !wantArrows) || !s_shapeOk)
         {
+            s_deferArrows = false;
             return false;
+        }
+        // When colored bubbles fall back to stock attackDraw (!s_bubbleOk), defer
+        // 3D launch arrows until the post-attackDraw pass so arrows draw on top.
+        if (mode != main::kHitboxColorDefault && !s_bubbleOk)
+        {
+            if (!s_deferArrows)
+            {
+                s_deferArrows = true;
+                return false;
+            }
+            s_deferArrows = false;
+        }
+        else
+        {
+            s_deferArrows = false;
         }
         const soModuleEnumeration* m = game::fighterModules(fighter);
         gfCameraManager* camMgr = gfCameraManager::getManager();

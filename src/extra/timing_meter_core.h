@@ -269,8 +269,8 @@ namespace extra {
                 }
                 else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
                 {
-                    // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E Fall): never flash a missed L-cancel.
-                    if (e.lCancel <= 0 && in.autoLCancel == 0 && in.status == game::kStatusFall)
+                    // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E Fall): never flash a missed/early L-cancel.
+                    if (e.lCancel <= 0 && in.status == game::kStatusFall)
                     {
                         st.lcInAerial = 0;
                         st.lcPressed = 0;

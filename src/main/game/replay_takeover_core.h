@@ -960,6 +960,22 @@ namespace game {
         return action;
     }
 
+    // Clamp fast-forward back to 1x when playback ends, match-end triggers
+    // (ruleState != 1), or a known total frame count is within 60f of the end.
+    static inline bool replayShouldClampFastForward(u8 fastForwardMult, bool playbackActive,
+                                                    bool matchRunningState, u32 curFrame, u32 totalFrames)
+    {
+        if (fastForwardMult <= 1u)
+        {
+            return false;
+        }
+        if (!playbackActive || !matchRunningState)
+        {
+            return true;
+        }
+        return totalFrames > 60u && curFrame + 60u >= totalFrames;
+    }
+
     static inline bool replayCheckTriggerChord(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
                                                const bool portConnected[kReplayMaxPorts], int& outTargetPlayer,
                                                int& outLivePort)

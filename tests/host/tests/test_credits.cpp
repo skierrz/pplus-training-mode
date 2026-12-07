@@ -120,7 +120,7 @@ TEST(credits, verbatim_attributions)
     CHECK(std::strstr(all, "lil klon") != NULL);
     CHECK(std::strstr(all, "Start On Input, On-Ledge reversals & P+ 3.2.1 notes (with permission)") != NULL);
     CHECK(std::strstr(all, "ilikepizza107") != NULL);
-    CHECK(std::strstr(all, "Partially Invisible Techs") != NULL);
+    CHECK(std::strstr(all, "P+TMM Logo & Partially Invisible Techs") != NULL);
     CHECK(std::strstr(all, "Project+ Dev Team & PMDT") != NULL);
     CHECK(std::strstr(all, "Eon, QuickLava, Magus, DukeItOut, Fracture17, Kapedani & contributors") != NULL);
     CHECK(std::strstr(all, "Sammi Husky") != NULL);
