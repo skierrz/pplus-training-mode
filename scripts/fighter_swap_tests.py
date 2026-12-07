@@ -213,8 +213,8 @@ def open_fighters_page(emu, fresh=True):
     """Open Stage & Cast > Fighter Swap (row 0) through the real controller path."""
     emu.press(0, ["START"], frames=2, after=6)
     if fresh:
-        emu.press(0, ["L"], frames=2, after=6)  # Wrap category 0 (Lab) -> 7 (Controls)
-        emu.press(0, ["L"], frames=2, after=6)  # Step 7 (Controls) -> 6 (Stage & Cast), row 0 = Fighter Swap
+        emu.press(0, ["L"], frames=2, after=6)  # Wrap category 0 (Lab) -> 6 (Controls)
+        emu.press(0, ["L"], frames=2, after=6)  # Step 6 (Controls) -> 5 (Stage & Cast), row 0 = Fighter Swap
         emu.press(0, ["A"], frames=2, after=6)  # Fighter Swap page, row 0
 
 

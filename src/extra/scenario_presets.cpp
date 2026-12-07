@@ -288,13 +288,17 @@ namespace extra {
         scenarioPresetsCall(main::kScenarioResetScenarioSettings);
         if (cur == kScenarioComboLab)
         {
+            // Keep comboTrainer.enabled = 1 (Advanced Reset Options stays live) and preserve
+            // Layer-1 Global Pref comboTrainer.meterNumbers (Fighter Bars > Frame Numbers).
             s.general.comboCounter = 1;
-            memset(&s.comboTrainer, 0, sizeof(s.comboTrainer));
+            s.comboTrainer.enabled = 1;
+            s.comboTrainer.fixPosition = 1;
             s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
             s.comboTrainer.resetDelay = main::kComboDelay30;
             s.comboTrainer.resetTarget = main::kComboResetBoth;
+            s.comboTrainer.enabledMeters = main::kMeterHitstun | main::kMeterDi;
             s.general.cameraMode = 0;
-            s.general.moveStaling = 0;
+            s.general.moveStaling = 1;
         }
         s.general.gameSpeed = 0;
         s.general.frameAdvance = 0;

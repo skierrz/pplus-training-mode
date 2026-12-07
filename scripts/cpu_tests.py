@@ -2320,7 +2320,7 @@ def o_menu(r):
     # scenario before left on the CPU the frames to end.
     nav.pause_training(emu)
     lab.open_menu()
-    lab.menu_nav_to("CPU > CPU AI")
+    lab.menu_nav_to("CPU > CPU Behavior")
     lab.tap(stick=LT.RIGHT)
     control = r.opt.get("control")
     lab.menu_select_row("CPU Stance")
@@ -4605,7 +4605,7 @@ def o_advanced(r):
         r.opt.set(counterGround=1)
         lab.menu_select_row("Per-Hit Counters")
         lab.tap(["A"])
-        lab.menu_select_row("Hit Rule")
+        lab.menu_select_row("Hit Number")
         lab.set_choice(SET_CPU + CPU_FIELDS["advLogic"], 2)
         lab.menu_select_row("Ground Action")
         lab.set_choice(SET_CPU + CPU_FIELDS["advGround"], 8)
@@ -4636,7 +4636,7 @@ def o_advanced(r):
 
     def to_disable(lab):
         # adv-near already has hit 1 Custom, so Counter Mode derives Per-Hit (4).
-        lab.menu_nav_to("CPU > Counters & Reversals > Per-Hit Counters > Hit Rule")
+        lab.menu_nav_to("CPU > Counters & Reversals > Per-Hit Counters > Hit Number")
         lab.set_choice(SET_CPU + CPU_FIELDS["advLogic"], 1)
     r.load("adv-near", {"control": LAB})
     emu.h.call("resume")

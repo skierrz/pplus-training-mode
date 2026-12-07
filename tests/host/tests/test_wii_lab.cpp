@@ -629,10 +629,10 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     }
     CHECK(!sawBottomWatermark);
 
-    // Sideways A (kPadWiiA) cycles through all 8 tabs and wraps back to Lab without
+    // Sideways A (kPadWiiA) cycles through all 7 tabs and wraps back to Lab without
     // toggling Frame Advance (row 0).
     u8 catCount = ui::labMenu().categoryCount;
-    CHECK_EQ(8, static_cast<int>(catCount));
+    CHECK_EQ(7, static_cast<int>(catCount));
     for (int step = 1; step <= catCount; step++)
     {
         setPad(pads[4], 0);

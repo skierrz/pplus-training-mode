@@ -5,20 +5,20 @@
 #include "main/settings.h"
 #include "main/ui/menu.h"
 
-// Lab menu pages grouped under 8 top-level categories; registry.cpp lists them
+// Lab menu pages grouped under 7 top-level categories; registry.cpp lists them
 // in PageId order.
 namespace tm {
 namespace ui {
 namespace pages {
     enum PageId {
         P_GENERAL = 0, // Category 0: Lab
-        P_SCENARIOS,   // Category 1: Scenarios
-        P_CPU,         // Category 2: CPU
-        P_RECORDING,   // Category 3: Recording
-        P_DISPLAY,     // Category 4: Display
-        P_OSD_MENU,    // Category 5: OSDs
-        P_STAGE_CAST,  // Category 6: Stage & Cast
-        P_CONTROLS,    // Category 7: Controls
+        P_CPU,         // Category 1: CPU
+        P_RECORDING,   // Category 2: Recording
+        P_DISPLAY,     // Category 3: Display
+        P_OSD_MENU,    // Category 4: OSDs
+        P_STAGE_CAST,  // Category 5: Stage & Cast
+        P_CONTROLS,    // Category 6: Controls
+        P_SCENARIOS,   // Internal backing page for curated modes (Mode Select)
         P_DEBUG,
         P_SCENE_VIS,
         P_COMBO_TRAINER,
@@ -40,12 +40,12 @@ namespace pages {
         P_OLIMAR,
         P_OSD_INDIVIDUAL,
         P_TECH_WEIGHTS,
-        P_COLLISION,
+        P_COMBO_METERS,
         P_HUD_OVERLAYS,
         P_RESET_DATA,
         P_COUNT
     };
-    enum { kCategoryCount = 8 };
+    enum { kCategoryCount = 7 };
     TM_STATIC_ASSERT(P_COUNT == 32, tm_pages_fit_32bit_mask);
     TM_STATIC_ASSERT(P_COUNT <= kMaxPages, tm_pages_fit_menu_state);
 
@@ -84,7 +84,7 @@ namespace pages {
     extern TM_PAGE_QUAL Page kOlimar;
     extern TM_PAGE_QUAL Page kOsdIndividual;
     extern TM_PAGE_QUAL Page kTechWeights;
-    extern TM_PAGE_QUAL Page kCollision;
+    extern TM_PAGE_QUAL Page kComboMeters;
     extern TM_PAGE_QUAL Page kHudOverlays;
     extern TM_PAGE_QUAL Page kResetData;
 

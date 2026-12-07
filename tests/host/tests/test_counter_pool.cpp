@@ -116,8 +116,8 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK(rowVisible(ctr.options[3]));
     CHECK(rowVisible(ctr.options[6]));
 
-    // Switching Counter Mode right to Custom Pool (2) sets all 3 to Custom Pool,
-    // AND STILL keeps Ground/Air/Shield visible so any trigger can be tweaked individually!
+    // Switching Counter Mode right to Custom Pool (2) sets all 3 to Custom Pool
+    // and hides the 3 redundant Ground/Air/Shield single-counter rows while keeping Custom Pools visible.
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
     ui::menuStep(menu, st, inRight);
@@ -125,9 +125,9 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK_EQ(cpu::customPoolIndex(cpu::kListGround), static_cast<int>(co.counterGround));
     CHECK_EQ(cpu::customPoolIndex(cpu::kListAir), static_cast<int>(co.counterAir));
     CHECK_EQ(cpu::customPoolIndex(cpu::kListShield), static_cast<int>(co.counterShield));
-    CHECK(rowVisible(ctr.options[1]));
-    CHECK(rowVisible(ctr.options[2]));
-    CHECK(rowVisible(ctr.options[3]));
+    CHECK(!rowVisible(ctr.options[1]));
+    CHECK(!rowVisible(ctr.options[2]));
+    CHECK(!rowVisible(ctr.options[3]));
     CHECK(rowVisible(ctr.options[6]));
 
     // Tweaking Ground back to None while in Custom Pool mode leaves Air/Shield on Custom Pool without lockout.
@@ -412,8 +412,10 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
     CHECK(!rowVisible(scen.options[editShieldRow]));
 
     // Start Category scratch on Ground (0); pressing A on Edit Air Pool pre-switches to Air (1).
-    const u8 scenPath[] = {ui::pages::P_SCENARIOS};
-    REQUIRE(ui::menuJump(menu, st, scenPath, 1));
+    // P_SCENARIOS is an internal backing page (not a General Lab category), so enter it directly.
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = ui::pages::P_SCENARIOS;
     ui::menuScratch()[34] = 0; // Ground
     st.cursor[ui::pages::P_SCENARIOS] = static_cast<u8>(editAirRow);
     ui::menuStep(menu, st, inA);

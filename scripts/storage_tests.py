@@ -81,21 +81,21 @@ def combo_best_at(base):
 # main::Settings offsets (src/main/settings.h).
 SET = {"playerPercent": 8, "lockPlayerPercent": 10, "frameAdvance": 11, "ledgeHud": 12,
        "cameraMode": 16, "gameSpeed": 17, "moveStaling": 18, "diDisplay": 19,
-       "advanceButton": 24, "advanceDelay": 25, "hitboxes": 42,
+       "advanceButton": 24, "advanceDelay": 25, "decrementButton": 29, "hitboxes": 42,
        "wavedash": 92, "lCancel": 93, "actOos": 94, "cpuPercent": 120, "cpuLock": 122,
        "cpuControl": 123, "shieldHealth": 133, "hmnMode": 186}
 # What the first boot sets through the menu, and what the next boot must find.
 # Under v2 All Off Lab OSD defaults, save turns Wavedash & L-Cancel On (1)
 # and keeps Act OoS Off (0) to verify persisted On/Off states round-trip.
 PERSISTED = {"moveStaling": 0, "wavedash": 1, "lCancel": 1, "actOos": 0,
-             "advanceButton": 2, "advanceDelay": 40}
+             "advanceButton": 2, "decrementButton": 1}
 SESSION_SET = {"frameAdvance": 1, "playerPercent": 5, "lockPlayerPercent": 1, "gameSpeed": 1,
                "cameraMode": 1, "cpuControl": 1}
 # CPU Control starts on Lab (1); the file holds 0 for it, which a load must not take.
 SESSION_DEFAULTS = {"frameAdvance": 0, "playerPercent": 0, "lockPlayerPercent": 0, "gameSpeed": 0,
                     "cameraMode": 0, "cpuControl": 1}
 DEFAULTS = {"moveStaling": 1, "wavedash": 0, "lCancel": 0,
-            "advanceButton": 0, "advanceDelay": 30, "ledgeHud": 0}
+            "advanceButton": 0, "decrementButton": 0, "ledgeHud": 0}
 HALF = {"playerPercent", "cpuPercent"}
 # Areas (src/main/storage/areas.h) and where they start in main::Settings.
 AREA_AT = {1: 8, 2: 24, 3: 40, 4: 56, 5: 72, 6: 88, 7: 120, 8: 184, 9: 248, 10: 268, 11: 288, 12: 296, 13: 292,
@@ -408,8 +408,8 @@ def menu_changes(emu, lab, base, res, ctx):
     lab.toggle_off(SET["actOos"])
     lab.menu_nav_to("Controls > Frame Advance Button")
     tap_until(lab, "advanceButton", base, PERSISTED["advanceButton"], LT.RIGHT)
-    lab.menu_select_row("Frame Advance Delay")
-    tap_until(lab, "advanceDelay", base, PERSISTED["advanceDelay"], LT.RIGHT)
+    lab.menu_select_row("Frame Rewind Button")
+    tap_until(lab, "decrementButton", base, PERSISTED["decrementButton"], LT.RIGHT)
     # CPU Control (CPU Options' row) is written directly: its page
     # belongs to the CPU code.
     emu.h.call("write_mem", addr=base + SET["cpuControl"], hex="01")
@@ -854,22 +854,22 @@ def s_migrate(emu, ctx):
     base = lab.find_settings()
     want = {"ledgeHud": 1, "cameraMode": DEFAULTS["cameraMode"], "moveStaling": DEFAULTS["moveStaling"],
             "wavedash": DEFAULTS["wavedash"], "lCancel": DEFAULTS["lCancel"],
-            "advanceButton": DEFAULTS["advanceButton"], "advanceDelay": DEFAULTS["advanceDelay"]}
+            "advanceButton": DEFAULTS["advanceButton"], "decrementButton": DEFAULTS["decrementButton"]}
     got = read_settings(emu, base, want)
     res.row("fields: kept / new in General / OSD and Controls at defaults", want, got, got == want)
     migrated = read_settings(emu, base, DEFAULTS)
-    migrated["advanceDelay"] += 1
+    migrated["decrementButton"] += 1
     ctx["migrated"] = migrated
     emu.advance(30)
     ctx["shots"].append(emu.screenshot("storage-migrated-notice")[0])
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Controls > Frame Advance Delay")
+    lab.menu_nav_to("Controls > Frame Rewind Button")
     pos = lab.log_pos()
     lab.tap(stick=LT.RIGHT)
     lab.close_menu()
     m = wait_line(emu, "the change's write", r"storage: settings saved to (\S+) \(save (\d+)", pos, 300)
-    res.row("Frame Advance Hold Delay +1, menu closed", "the migrated settings written to settings-a.bin, save 7",
+    res.row("Frame Rewind Button +1, menu closed", "the migrated settings written to settings-a.bin, save 7",
             m.group(0), m.group(1) == "settings-a.bin" and m.group(2) == "7")
     return res
 

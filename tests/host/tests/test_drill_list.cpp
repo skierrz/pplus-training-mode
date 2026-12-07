@@ -1013,7 +1013,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK_EQ(9, static_cast<int>(menu::session().pendingScenario));
     CHECK(host::log::contains("drills: scenario 9 (SDI Training) armed"));
 
-    // Reopen, select bottom row 9 (CC / ASDI-Down, kScenarioFloorhug = 10) -> verify row 9 arms scenario 10.
+    // Reopen, select bottom row 9 (Crouch Cancelling, kScenarioFloorhug = 10) -> verify row 9 arms scenario 10.
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1022,7 +1022,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: row 9 CC / ASDI-Down"));
+    CHECK(host::log::contains("drills: row 9 Crouch Cancelling"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], kButtonA);
@@ -1030,8 +1030,8 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK_EQ(0, static_cast<int>(menu::session().drill));
     CHECK_EQ(10, static_cast<int>(menu::session().pendingScenario));
 
-    // Reopen, cycle R -> Tech Practice (Page 2) -> Minigames & Tech (Page 3)
-    // -> Quick Start (Page 0), select row 0 (Training Lab) -> clears drill & pendingScenario!
+    // Reopen, cycle R -> Tech & Arcade (Page 2) -> All Modes (Page 0),
+    // select row 0 (Training Lab) -> clears drill & pendingScenario!
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1040,12 +1040,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], game::kPadR);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: page Tech Practice"));
-    setPadInput(pads[0], 0);
-    stepFrame(pads);
-    setPadInput(pads[0], game::kPadR);
-    stepFrame(pads);
-    CHECK(host::log::contains("drills: page Minigames & Tech"));
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], game::kPadR);
@@ -1112,7 +1107,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
 
         setPadInput(pads[4], kWiiCycles[c].nextBtn);
         stepFrame(pads);
-        CHECK(host::log::contains("drills: page Tech Practice"));
+        CHECK(host::log::contains("drills: page Tech & Arcade"));
         setPadInput(pads[4], 0);
         stepFrame(pads);
 
@@ -1137,7 +1132,7 @@ TEST(drill_list, skill_drills_section_arms_drill_and_shows_personal_best)
     menu::list::attach();
     stepFrame(pads);
 
-    // 2x R from Quick Start reaches Page 2 (Tech Practice, 7 zero-scroll rows).
+    // 2x R from All Modes reaches Page 2 (Tech & Arcade, 7 zero-scroll rows).
     for (int p = 0; p < 2; p++)
     {
         setPadInput(pads[0], game::kPadR);
@@ -1145,12 +1140,12 @@ TEST(drill_list, skill_drills_section_arms_drill_and_shows_personal_best)
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
-    CHECK(host::log::contains("drills: page Tech Practice"));
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
 
     // Details card shows Best Streak placeholder when best == 0.
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("Tech Practice"));
+    CHECK(canvasDrew("Tech & Arcade"));
     CHECK(canvasDrew("L-Cancel"));
     CHECK(canvasDrew("Best Streak"));
     CHECK(canvasDrew("--"));
@@ -1762,65 +1757,78 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     menu::list::attach();
     stepFrame(pads);
 
-    // L from Quick Start wraps directly to Page 3 (Minigames & Tech: 3 default rows).
+    // L from All Modes wraps directly to Page 2 (Tech & Arcade: 7 rows).
+    // Row 4 = Float / Hover & DJC, Row 5 = Footstool, Row 6 = Break the Targets!
     setPadInput(pads[0], game::kPadL);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: page Minigames & Tech"));
+    CHECK(host::log::contains("drills: page Tech & Arcade"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
     menu::session().best[drills::kDrillComboBreakRush] = drills::packBreakTargetsBest(72800u);
+    for (int step = 0; step < 6; step++)
+    {
+        setPadInput(pads[0], kDpadDown);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+    }
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("Minigames & Tech"));
+    CHECK(canvasDrew("Tech & Arcade"));
     CHECK(canvasDrew("Break the Targets!"));
     CHECK(canvasDrew("Target Chains"));
     CHECK(canvasDrew("Personal Best"));
     CHECK(canvasDrew("72800"));
 
-    static const u8 kExpectedMinigames[2] = {
-        drills::kDrillComboBreakRush, drills::kDrillHoverFloat
-    };
-    for (int r = 0; r < 2; r++)
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK_EQ(static_cast<int>(drills::kDrillComboBreakRush), static_cast<int>(menu::session().drill));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+
+    // Reopen, move up 2 rows to Row 4 (Float / Hover & DJC) and select it.
+    setPadInput(pads[0], game::kPadL | game::kPadR);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    for (int step = 0; step < 2; step++)
     {
-        if (r > 0)
-        {
-            setPadInput(pads[0], game::kPadL | game::kPadR);
-            stepFrame(pads);
-            setPadInput(pads[0], 0);
-            stepFrame(pads);
-            setPadInput(pads[0], kDpadDown);
-            stepFrame(pads);
-            setPadInput(pads[0], 0);
-            stepFrame(pads);
-        }
-        if (r == 1)
-        {
-            host::canvas::clear();
-            menu::list::onRender(0);
-            CHECK(canvasDrew("Float / Hover & DJC"));
-            CHECK(canvasDrew("6 Float / DJC Cast"));
-        }
-        setPadInput(pads[0], kButtonA);
+        setPadInput(pads[0], game::kPadDUp);
         stepFrame(pads);
-        CHECK_EQ(static_cast<int>(kExpectedMinigames[r]), static_cast<int>(menu::session().drill));
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
+    host::canvas::clear();
+    menu::list::onRender(0);
+    CHECK(canvasDrew("Float / Hover & DJC"));
+    CHECK(canvasDrew("6 Float / DJC Cast"));
+    setPadInput(pads[0], kButtonA);
+    stepFrame(pads);
+    CHECK_EQ(static_cast<int>(drills::kDrillHoverFloat), static_cast<int>(menu::session().drill));
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
 
     host::canvas::clear();
     menu::list::onRender(0);
     CHECK(canvasDrew("FLOAT / HOVER"));
 
-    // Verify Minigames & Tech clamps at row 1 (2 rows: Break the Targets! and Float / Hover & DJC).
+    // Verify Tech & Arcade clamps at row 6 (7 rows total).
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);
     stepFrame(pads);
+    for (int step = 0; step < 3; step++)
+    {
+        setPadInput(pads[0], kDpadDown);
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
+    }
     host::log::clear();
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
-    CHECK(!host::log::contains("drills: row 8 "));
+    CHECK(!host::log::contains("drills: row 7 "));
     menu::list::detach();
 }
 

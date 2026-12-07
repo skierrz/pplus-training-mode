@@ -47,10 +47,10 @@ namespace extra {
         kTmLcWindowFrames = 7,
         kTmMaxEvents = 8,
         kTmModeOff = 0,
-        kTmModeAll = 1,
-        kTmModeLCancel = 2,
-        kTmModeWavedash = 3,
-        kTmModeActOut = 4
+        kTmModeLCancel = 1,
+        kTmModeWavedash = 2,
+        kTmModeActOut = 3,
+        kTmModeAll = 4
 
         // Common Brawl/P+ fighter statuses (ft/fighter.h).
     };
@@ -217,7 +217,7 @@ namespace extra {
     inline void tmStepSlot(TimingSlotState& st, const TimingStepInput& in)
     {
         memset(&st.view, 0, sizeof(st.view));
-        if (in.mode == kTmModeOff || in.mode > kTmModeActOut)
+        if (in.mode == kTmModeOff || in.mode > kTmModeAll)
         {
             st.lcInAerial = 0;
             st.wdPhase = 0;

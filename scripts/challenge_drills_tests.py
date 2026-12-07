@@ -819,21 +819,6 @@ class BreakTargetsRunner:
             raise Stream3Error("fighters not found after match start")
         return p1_ref, cpu_ref
 
-    def open_and_apply_scenario(self, preset_id=1):
-        e = self.e
-        e.h.call("resume")
-        e.neutral(0)
-        lab = LT.Lab(e, [])
-        lab.open_menu()
-        lab.main_to(LT.MAIN_SCENARIOS)
-        lab.tap(["A"])
-        for _ in range(max(1, int(preset_id))):
-            lab.tap(stick=LT.RIGHT)
-        lab.close_menu()
-        e.advance(14)
-        e.h.call("pause")
-        TC.step(e, 4)
-
     def toggle_wd_target_zone_via_menu(self):
         e = self.e
         e.h.call("resume")
@@ -1064,7 +1049,7 @@ def run_wavedash_zone_and_shield(t, aspect):
     e = t.e
     tag_name = "4x3" if aspect == "4:3" else "16x9"
     sd = SD.Runner(e)
-    sd.ensure_page_open("Tech Practice")
+    sd.ensure_page_open("Tech & Arcade")
     p1, cpu, _tmdh = sd.arm_skill_drill_and_enter(1, 2, "fox", "mario", aspect=aspect)
     t.settings = sd.settings
     t.tmpd = sd.tmpd
@@ -1108,7 +1093,7 @@ def run_wavedash_zone_and_shield(t, aspect):
 def run_lcancel_shield(t):
     e = t.e
     sd = SD.Runner(e)
-    sd.ensure_page_open("Tech Practice")
+    sd.ensure_page_open("Tech & Arcade")
     p1, _cpu, tmdh = sd.arm_skill_drill_and_enter(0, 3, "mario", "fox", aspect="16:9")
     t.settings = sd.settings
     t.tmpd = sd.tmpd
@@ -1169,7 +1154,7 @@ def run_lcancel_shield(t):
 def run_ledgedash_standby(t):
     e = t.e
     sd = SD.Runner(e)
-    sd.ensure_page_open("Tech Practice")
+    sd.ensure_page_open("Tech & Arcade")
     _p1, cpu, _tmdh = sd.arm_skill_drill_and_enter(2, 1, "fox", "mario", aspect="16:9")
     t.settings = sd.settings
     t.tmpd = sd.tmpd

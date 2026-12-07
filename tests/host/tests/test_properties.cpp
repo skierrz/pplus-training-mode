@@ -187,7 +187,7 @@ namespace {
             // Seed distinctive Home Lab baseline across all 3 layers.
             live.osd.menuAccent = main::kMenuAccentCrimson;
             live.osd.preset = 2;
-            live.osd.advantageTolerance = 3;
+            live.comboTrainer.meterNumbers = main::kStudyFrameAdv;
             live.controls.menuStyle = main::kMenuStyleRail;
             live.controls.skipReadyGo = 1;
             live.controls.replayTakeover = 1;
@@ -311,12 +311,12 @@ namespace {
                     u8 hbCol = static_cast<u8>((op.c >> 4) & 3u);
                     u8 p1Iv = static_cast<u8>((op.c >> 6) & 1u) ? static_cast<u8>(display::kWhoHuman) : 0u;
                     u8 osdPre = static_cast<u8>(op.a % 5u);
-                    u8 advTol = static_cast<u8>(op.b % 6u);
+                    u8 meterNum = static_cast<u8>(op.b % main::kStudyModeCount);
                     u8 dpadUp = static_cast<u8>(op.a % 5u);
 
                     live.osd.menuAccent = accent;
                     live.osd.preset = osdPre;
-                    live.osd.advantageTolerance = advTol;
+                    live.comboTrainer.meterNumbers = meterNum;
                     live.controls.menuStyle = style;
                     live.controls.skipReadyGo = skipRg;
                     live.controls.replayTakeover = repTk;
@@ -328,7 +328,7 @@ namespace {
 
                     expectedHome.osd.menuAccent = accent;
                     expectedHome.osd.preset = osdPre;
-                    expectedHome.osd.advantageTolerance = advTol;
+                    expectedHome.comboTrainer.meterNumbers = meterNum;
                     expectedHome.controls.menuStyle = style;
                     expectedHome.controls.skipReadyGo = skipRg;
                     expectedHome.controls.replayTakeover = repTk;

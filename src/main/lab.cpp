@@ -631,11 +631,12 @@ namespace lab {
             }
         }
         // Frame Decrement: in frame advance a press steps back one frame; held
-        // past the hold delay, repeats once per pass after the last arrives.
+        // past the fixed 30f hold delay, repeats once per pass after the last arrives.
+        static const u16 kFrameAdvanceHoldFrames = 30;
         int dec = scanFa(st.sys, true);
         bool hold = frameAdvanceOn(m) && !m.paused && !st.open && st.startState == kStartIdle && st.catchUp == 0;
         st.decrementHold = hold && (dec & 1) ? static_cast<u16>(st.decrementHold + 1) : 0;
-        if (hold && ((dec & 2) || st.decrementHold > cfg.controls.advanceDelay))
+        if (hold && ((dec & 2) || st.decrementHold > kFrameAdvanceHoldFrames))
         {
             record::rewindRequest((dec & 2) != 0);
         }
@@ -890,9 +891,10 @@ namespace lab {
             // A press runs one step, holding past the hold delay runs the game:
             // adapted from ProjectPunch's frame_advance.cpp (MIT; see
             // THIRD_PARTY_NOTICES.md).
+            static const u16 kFrameAdvanceHoldFrames = 30;
             int adv = scanFa(st.game, false);
             st.hold = (adv & 1) ? static_cast<u16>(st.hold + 1) : 0;
-            run = (adv & 2) != 0 || st.hold > settings().controls.advanceDelay;
+            run = (adv & 2) != 0 || st.hold > kFrameAdvanceHoldFrames;
             if (run)
             {
                 net.advancedSteps++;

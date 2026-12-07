@@ -17,9 +17,10 @@
 //     overrides so Home Lab state cannot silently bleed into curated modes.
 //  2. Projecting SD saves (`curatedIsolationProjectSavedView`) writes Home
 //     Lab's snapshot plus ONLY Layer-1 Global Personal Setup prefs (`Theme`,
-//     `Colorblind`, `Menu Style`, `Controls`, `OSD Position/Max`, 20 OSD
-//     toggles, `Overhead Timing Bar`, `Tech Sparkle`, bit-safe P1 `Input
-//     Viewer` + mapping/labels, `P1 Overlays`, `drillOsds`, `osdPresets`,
+//     `Colorblind`, `Menu Style`, `Controls`, `OSD Position/Max`, 22 OSD
+//     toggles, `Input Timing Bar`, `Movement FX`, bit-safe P1 `Input Viewer`
+//     + mapping/labels, `Move Frame Data`, `Fighter Bar Frame Numbers`,
+//     `Launch-Angle Arrows`, `P1 Action Overlays`, `drillOsds`, `osdPresets`,
 //     `offlineVersus`), so tweaking Layer-2/3 mode-local options never
 //     clobbers Home Lab's SD config or CPU visual bits.
 //  3. Exiting a curated mode restores Home Lab bit-for-bit while retaining any
@@ -192,7 +193,7 @@ namespace extra {
         u8 osdTimingMeter;
         u8 osdTechSparkle;
         u8 osdPreset;
-        u8 osdAdvantageTolerance;
+        u8 comboMeterNumbers;
         u8 hitboxColorMode;
         u8 inputViewerP1;
         u8 offlineVersus;
@@ -229,7 +230,7 @@ namespace extra {
         dst.osdTimingMeter = src.osd.timingMeter;
         dst.osdTechSparkle = src.osd.techSparkle;
         dst.osdPreset = src.osd.preset;
-        dst.osdAdvantageTolerance = src.osd.advantageTolerance;
+        dst.comboMeterNumbers = src.comboTrainer.meterNumbers;
         dst.hitboxColorMode = src.display.hitboxColorMode;
         dst.inputViewerP1 = static_cast<u8>(src.display.inputViewer & display::kWhoHuman);
         dst.offlineVersus = src.general.offlineVersus;
@@ -266,7 +267,7 @@ namespace extra {
         dst.osd.timingMeter = src.osdTimingMeter;
         dst.osd.techSparkle = src.osdTechSparkle;
         dst.osd.preset = src.osdPreset;
-        dst.osd.advantageTolerance = src.osdAdvantageTolerance;
+        dst.comboTrainer.meterNumbers = src.comboMeterNumbers;
         dst.display.hitboxColorMode = src.hitboxColorMode;
         dst.display.inputViewer = static_cast<u8>((dst.display.inputViewer & ~display::kWhoHuman)
                                                   | (src.inputViewerP1 & display::kWhoHuman));

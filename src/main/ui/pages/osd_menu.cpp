@@ -18,10 +18,6 @@ namespace pages {
     TM_LABELS_BEGIN(kPosition) TM_L("HUD") TM_L("Sides") TM_L("Top Left") TM_L("Top Right") TM_LABELS_END
     TM_LABELS_ASSERT(kPosition, osd::kPositionCount, tm_osd_positions_match);
 
-    // In main::TimingMeterMode order (main/settings.h).
-    TM_LABELS_BEGIN(kTimingMeter) TM_L("Off") TM_L("All") TM_L("L-Cancel") TM_L("Wavedash") TM_L("Actionable") TM_LABELS_END
-    TM_LABELS_ASSERT(kTimingMeter, main::kTimingMeterCount, tm_timing_meter_labels_match);
-
     // In main::OsdPreset order (main/settings.h).
     TM_LABELS_BEGIN(kOsdPresets) TM_L("Custom") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("All Off") TM_L("Custom 1") TM_L("Custom 2") TM_L("Custom 3") TM_LABELS_END
     TM_LABELS_ASSERT(kOsdPresets, main::kOsdPresetCount, tm_osd_presets_match);
@@ -29,16 +25,6 @@ namespace pages {
     // In Custom 1..3 save target order.
     TM_LABELS_BEGIN(kOsdSaveTargets) TM_L("Custom 1") TM_L("Custom 2") TM_L("Custom 3") TM_LABELS_END
     TM_LABELS_ASSERT(kOsdSaveTargets, main::kOsdCustomSlotCount, tm_osd_save_targets_match);
-
-    // In main::TechSparkleMode order (main/settings.h).
-    TM_LABELS_BEGIN(kTechSparkle) TM_L("Off") TM_L("Perfect Wavedash") TM_L("Short Hop") TM_L("Both") TM_LABELS_END
-    TM_LABELS_ASSERT(kTechSparkle, main::kTechSparkleCount, tm_tech_sparkle_labels_match);
-
-    // In main::TechSparkleStyle order (main/settings.h).
-    TM_LABELS_BEGIN(kSparkleStyle)
-        TM_L("Flash") TM_L("Starlight") TM_L("Blossom (Small)") TM_L("Blossom") TM_L("Warp Star")
-    TM_LABELS_END
-    TM_LABELS_ASSERT(kSparkleStyle, main::kSparkleStyleCount, tm_tech_sparkle_style_labels_match);
 #endif
 
     static char s_osdSaveLabel[12] = "Empty";
@@ -147,11 +133,6 @@ namespace pages {
         osdApplyPreset();
     }
 
-    static bool techSparkleStyleEnabled()
-    {
-        return main::extraLoaded() && main::settings().osd.techSparkle != main::kTechSparkleOff;
-    }
-
     static char s_fighterTechRowName[24];
 #ifdef __MWERKS__
     static Option* s_osdIndivRows = NULL;
@@ -163,9 +144,7 @@ namespace pages {
     static const Option kRows[] = {
         TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
                     osdPresetChanged),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, ui::kOsdSaveSlotScratchOffset, main::kOsdCustomSlotCount, 0,
-                        "Save Target", kOsdSaveTargets, osdSyncSaveLabel, NULL),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Current OSDs", s_osdSaveLabel, osdSavePressed, NULL),
+        TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL),
         TM_CHOICE_P("OSD Position", osd.position, kPosition, osd::kPositionCount, osd::kPositionSides,
                     lab::osdSettingsChanged),
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 4, "%d", NULL),
@@ -173,45 +152,41 @@ namespace pages {
                "Show CPU OSDs", NULL, NULL, NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
                "Only Missed Techs", NULL, NULL, NULL),
-        TM_ROW_CHOICE_P(0, TM_FIELD(osd.timingMeter), main::kTimingMeterCount, main::kTimingMeterOff,
-                        "Overhead Timing Bar", kTimingMeter, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(0, TM_FIELD(osd.techSparkle), main::kTechSparkleCount, main::kTechSparkleOff,
-                        "Tech Sparkle", kTechSparkle, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(osdPresets.techSparkleStyle),
-                        main::kSparkleStyleCount, main::kSparkleStyleFlash, "Sparkle Style", kSparkleStyle, NULL,
-                        techSparkleStyleEnabled),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Auto Mode OSDs", NULL, NULL,
                main::extraLoaded),
-        TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL)
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, ui::kOsdSaveSlotScratchOffset, main::kOsdCustomSlotCount, 0,
+                        "Save Preset Slot", kOsdSaveTargets, osdSyncSaveLabel, NULL),
+        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Current OSDs", s_osdSaveLabel, osdSavePressed, NULL)
     };
 
     static Option kIndivRows[] = {
-        // Competitive OSDs (Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Suggested OSDs).
+        // Top Competitive (0..6): Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Suggested OSDs.
         TM_TOGGLE("Wavedash", osd.wavedash, 0, osdRowEdited),
         TM_TOGGLE("L-Cancel", osd.lCancel, 0, osdRowEdited),
-        TM_TOGGLE("Ledgedash Info", osd.ledgedashInfo, 0, osdRowEdited),
+        TM_TOGGLE("Ledgedash", osd.ledgedashInfo, 0, osdRowEdited),
         TM_TOGGLE("Act OoS", osd.actOos, 0, osdRowEdited),
         TM_TOGGLE("Shield Advantage", osd.frameAdvantage, 0, osdRowEdited),
         TM_TOGGLE("Hit Advantage", osd.frameAdvantageOnHit, 0, osdRowEdited),
-        // Remaining universal technique & defensive OSDs.
-        TM_TOGGLE("Dashback", osd.dashback, 0, osdRowEdited),
-        TM_TOGGLE("Powershield", osd.powershield, 0, osdRowEdited),
-        TM_TOGGLE("Act OoLag", osd.actOoLag, 0, osdRowEdited),
-        TM_TOGGLE("Act OoAirborne", osd.actOoAirborne, 0, osdRowEdited),
-        TM_TOGGLE("Act OoHitstun", osd.actOoHitstun, 0, osdRowEdited),
-        TM_TOGGLE("Jump Cancel", osd.jumpCancel, 0, osdRowEdited),
-        TM_TOGGLE("Fastfall Timing", osd.fastfall, 0, osdRowEdited),
-        TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
-        TM_TOGGLE("SDI Inputs", osd.sdi, 0, osdRowEdited),
-        TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
-        TM_TOGGLE("Combo Counter Popup", osd.comboCounter, 0, osdRowEdited),
-        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
-        TM_TOGGLE("Item Throw", osd.itemThrow, 0, osdRowEdited),
         TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "Fighter Tech", NULL, osdRowEdited,
                fighterTechRowEnabled),
+        // Movement & Tech (7..14).
+        TM_TOGGLE("Powershield", osd.powershield, 0, osdRowEdited),
+        TM_TOGGLE("Dashback", osd.dashback, 0, osdRowEdited),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.rarOsd), 0, 1, 0, "RAR", NULL, osdRowEdited, main::extraLoaded),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
-               main::extraLoaded)
+               main::extraLoaded),
+        TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
+        TM_TOGGLE("Jump Cancel", osd.jumpCancel, 0, osdRowEdited),
+        TM_TOGGLE("Fastfall", osd.fastfall, 0, osdRowEdited),
+        TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited),
+        // Timing & Defense (15..21).
+        TM_TOGGLE("Act Out of Lag", osd.actOoLag, 0, osdRowEdited),
+        TM_TOGGLE("Act Out of Air", osd.actOoAirborne, 0, osdRowEdited),
+        TM_TOGGLE("Act Out of Hitstun", osd.actOoHitstun, 0, osdRowEdited),
+        TM_TOGGLE("SDI", osd.sdi, 0, osdRowEdited),
+        TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
+        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
+        TM_TOGGLE("Combo Summary", osd.comboCounter, 0, osdRowEdited)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);
 
@@ -231,7 +206,7 @@ namespace pages {
             snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
             name = s_fighterTechRowName;
         }
-        kIndivRows[19].name = name != NULL ? name : "Fighter Tech";
+        kIndivRows[6].name = name != NULL ? name : "Fighter Tech";
         return true;
     }
 #else
@@ -250,7 +225,7 @@ namespace pages {
         }
         if (s_osdIndivRows != NULL)
         {
-            s_osdIndivRows[19].name = name != NULL ? name : s_fighterTechDefName;
+            s_osdIndivRows[6].name = name != NULL ? name : s_fighterTechDefName;
         }
         return true;
     }

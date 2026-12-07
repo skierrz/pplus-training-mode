@@ -261,7 +261,7 @@ def run_lab_isolation():
             ("Ledgedash",          7,  True,  "fox",    "fox",    "final_destination"),
             ("Break the Targets!", 9,  True,  "mewtwo", "fox",    "final_destination"),
             ("Shield Drop",        10, False, "marth",  "fox",    "battlefield"),
-            ("CC / ASDI-Down",     15, False, "falco",  "fox",    "final_destination"),
+            ("Crouch Cancelling",  15, False, "falco",  "fox",    "final_destination"),
         ]
         for title, row_idx, _solo, p1, cpu, stage in curated_rows:
             nav.finish_training(emu)

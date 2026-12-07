@@ -88,7 +88,8 @@ namespace ui {
         if (off == static_cast<u16>(offsetof(main::Settings, display.inputViewer))
             || off == static_cast<u16>(offsetof(main::Settings, display.hitboxes))
             || off == static_cast<u16>(offsetof(main::Settings, display.heatmap))
-            || off == static_cast<u16>(offsetof(main::Settings, display.grabVisualizer)))
+            || off == static_cast<u16>(offsetof(main::Settings, display.grabVisualizer))
+            || off == static_cast<u16>(offsetof(main::Settings, stageOptions.ledgeGrabBox)))
         {
             return kSoloWho;
         }
@@ -834,11 +835,11 @@ namespace ui {
             s.onSelect = a.onSelect;
             s.isCredits = labDef && a.onSelect == lab::openCreditsModal;
             s.isExit = labDef && a.onSelect == lab::exitMatch;
-            if (a.onSelect == lab::resetAllPressed) s.descRow = 8u;
-            else if (a.onSelect == lab::openTrainingMenu) s.descRow = 9u;
-            else if (a.onSelect == lab::exitMatch) s.descRow = 10u;
-            else if (a.onSelect == lab::openCreditsModal) s.descRow = 11u;
-            else s.descRow = static_cast<u8>(8 + i);
+            if (a.onSelect == lab::resetAllPressed) s.descRow = 7u;
+            else if (a.onSelect == lab::openTrainingMenu) s.descRow = 8u;
+            else if (a.onSelect == lab::exitMatch) s.descRow = 9u;
+            else if (a.onSelect == lab::openCreditsModal) s.descRow = 10u;
+            else s.descRow = static_cast<u8>(7 + i);
 
             if (s.isExit && !hasExit)
             {
@@ -862,7 +863,7 @@ namespace ui {
                 c.name = "Credits";
                 c.label = NULL;
                 c.onSelect = lab::openCreditsModal;
-                c.descRow = 11u;
+                c.descRow = 10u;
                 c.isCredits = true;
                 c.isExit = false;
             }
@@ -1063,14 +1064,12 @@ namespace ui {
                 resetDrillOsdSlot(main::settings(), dr, sc);
                 if (targetPg == pages::P_OSD_MENU)
                 {
-                    // Reset only global display prefs on P_OSD_MENU; never wipe Home Lab's 20 OSDs.
+                    // Reset only global OSD popup prefs on P_OSD_MENU; never wipe Home Lab's 22 OSDs
+                    // or Overlays & Bars visual tools (Input Timing Bar / Movement FX).
                     main::OsdSettings& osd = main::settings().osd;
                     osd.position = 1; // osd::kPositionSides
                     osd.maxMessages = 4;
-                    osd.timingMeter = main::kTimingMeterOff;
-                    osd.techSparkle = main::kTechSparkleOff;
                     osd.suggestedOsds = 1;
-                    main::settings().osdPresets.techSparkleStyle = main::kSparkleStyleFlash;
                     main::settings().osdPresets.flags = 0;
                 }
                 lab::osdSettingsChanged();
@@ -1124,17 +1123,18 @@ namespace ui {
                 u8 page;
                 u8 act;
             };
-            static const ResetMap kMap[15] = {
+            static const ResetMap kMap[16] = {
                 {pages::P_GENERAL, 1}, {pages::P_CONTROLS, 2}, {pages::P_CPU, 3},
                 {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
                 {pages::P_OSD_MENU, 6}, {pages::P_OSD_INDIVIDUAL, 6},
                 {pages::P_STAGE_CAST, 7}, {pages::P_OLIMAR, 8},
                 {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10},
                 {pages::P_HMN_CHANCES, 11}, {pages::P_CPU_CHANCES, 12},
-                {pages::P_DISPLAY, 13}, {pages::P_SCENE_VIS, 13}
+                {pages::P_DISPLAY, 13}, {pages::P_SCENE_VIS, 13},
+                {pages::P_DEBUG, 13}
             };
             u8 act = 0;
-            for (int k = 0; k < 15; k++)
+            for (int k = 0; k < 16; k++)
             {
                 if (kMap[k].page == targetPg)
                 {
@@ -1299,7 +1299,7 @@ namespace ui {
         {
             return (pageId == pages::P_CPU_COUNTERS && o.offset == kCounterModeScratchOffset) ? (v != 0) : (v != o.def);
         }
-        if ((pageId == pages::P_OSD_MENU || pageId == pages::P_OSD_INDIVIDUAL || pageId == pages::P_COUNTER_POOL)
+        if ((pageId == pages::P_OSD_INDIVIDUAL || pageId == pages::P_COUNTER_POOL)
             && o.kind == kKindToggle)
         {
             u8 dr = 0, sc = 0;

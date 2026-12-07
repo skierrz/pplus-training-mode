@@ -445,7 +445,9 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     live.controls.dpadRight = 1;
     live.controls.skipReadyGo = 1;
     live.controls.replayTakeover = 1;
-    live.osd.advantageTolerance = 4;
+    live.comboTrainer.meterNumbers = main::kStudyFrameAdv;
+    live.inputViewerOpts.moveFrameData = main::kStudyFrameAdv;
+    live.inputViewerOpts.hitboxArrows = main::kStudyFrameAdv;
 
     extra::CuratedIsolationState iso;
     extra::curatedIsolationReset(iso);
@@ -465,7 +467,9 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     live.controls.dpadRight = 0;
     live.controls.skipReadyGo = 0;
     live.controls.replayTakeover = 0;
-    live.osd.advantageTolerance = 2;
+    live.comboTrainer.meterNumbers = main::kStudyAlways;
+    live.inputViewerOpts.moveFrameData = main::kStudyAlways;
+    live.inputViewerOpts.hitboxArrows = main::kStudyAlways;
 
     // Exit restores Home Lab cpuTables & diVectorMode while keeping Tier-1 pref edits.
     extra::curatedIsolationExit(iso, live);
@@ -480,5 +484,7 @@ TEST(curated_isolation, clears_cpu_tables_resets_di_vector_and_preserves_all_tie
     CHECK_EQ(0, static_cast<int>(live.controls.dpadRight));
     CHECK_EQ(0, static_cast<int>(live.controls.skipReadyGo));
     CHECK_EQ(0, static_cast<int>(live.controls.replayTakeover));
-    CHECK_EQ(2, static_cast<int>(live.osd.advantageTolerance));
+    CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.comboTrainer.meterNumbers));
+    CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.inputViewerOpts.moveFrameData));
+    CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(live.inputViewerOpts.hitboxArrows));
 }

@@ -1651,7 +1651,7 @@ def s_edit(r):
     lab.find_settings()
     emu.h.call("resume")
     rec_menu_open(lab)
-    lab.menu_nav_to("Recording > Slot Management & Chances > Edit Frame Inputs > Frame")
+    lab.menu_nav_to("Recording > Recording Slots > Edit Frame Inputs > Frame")
     pos = len(emu.log_text())
     for _ in range(EDIT_JUMP_T):
         lab.tap(stick=LT.RIGHT)
@@ -1976,7 +1976,7 @@ def rec_menu_open(lab):
 def set_cpu_control_menu(lab, target):
     """Set CPU Options > CPU Control (0 Training, 1 Lab) through the lab menu."""
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > CPU AI")
+    lab.menu_nav_to("CPU > CPU Behavior")
     lab.set_choice(SET_CPU_CONTROL, target)
     lab.close_menu()
 
@@ -3258,7 +3258,7 @@ def s_ctrl_one_pad_leak(r):
     emu.advance(10)
 
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > CPU AI")
+    lab.menu_nav_to("CPU > CPU Behavior")
     lab.set_choice(SET_CPU_CONTROL, 1)
     lab.menu_nav_to("Recording > CPU Mode")
     lab.set_choice(SET_REC + REC["cpuMode"], CPU_MODE["Control"])

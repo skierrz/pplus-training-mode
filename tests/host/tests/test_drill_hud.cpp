@@ -458,14 +458,15 @@ TEST(drill_hud, wavedash_timing_bar_pointer_mapping)
 
 TEST(drill_hud, title_case_names_and_mode_labels)
 {
-    CHECK(strcmp(drillHudTitle(drills::kDrillNone), "Tech Practice") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillNone), "Tech & Arcade") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillLedgedash), "Ledgedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillWavedash), "Wavedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillLCancel), "L-Cancel") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillHoverFloat), "Float / Hover") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillPowershield), "Powershield") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "CC / ASDI-Down") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancelling") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillComboBreakRush), "Break the Targets!") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillFootstoolAgt), "Footstool") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-Rep") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet20), "20-Rep") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeTimed60), "60s") == 0);

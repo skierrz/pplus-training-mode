@@ -88,7 +88,6 @@ namespace pages {
 
     static const Option kRows[] = {
         TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, NULL),
-        TM_INT("Frame Advance Delay", controls.advanceDelay, 5, 60, 30, "%df", NULL),
         TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, NULL),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, 2, main::kDownNone, NULL),
@@ -98,6 +97,7 @@ namespace pages {
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 0, NULL),
+        TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),
         TM_MENU("Reset Data", P_RESET_DATA)
     };
 

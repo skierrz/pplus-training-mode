@@ -153,8 +153,8 @@ def shot(emu, taken, name):
 
 
 def check_list_screens(emu, taken, notes):
-    """4-tab boot menu (All Modes: 17 curated rows with scrolling, Scenarios: 10 rows,
-    Tech Practice: 4 rows, Minigames & Tech: 2 rows), section switching,
+    """3-tab boot menu (All Modes: 18 curated rows with scrolling, Scenarios: 10 rows,
+    Tech & Arcade: 7 rows), section switching,
     Recordings browser (X), Quick Setup (Y), and the character select left
     alone under it."""
     emu.advance(40)
@@ -166,7 +166,7 @@ def check_list_screens(emu, taken, notes):
         raise nav.NavError(f"the highlight is not on Training Lab alone (row 0 {c0}, row 1 {c1})")
 
     before = css_snapshot(emu)
-    # On All Modes (Page 0, 17 rows), step down to row 1 (Combo Lab).
+    # On All Modes (Page 0, 18 rows), step down to row 1 (Combo Lab).
     n = count(emu, r"\] drills: row ")
     emu.press(0, ["DDOWN"], frames=4, after=10)
     wait_count(emu, "row 1 (Combo Lab)", r"\] drills: row ", n + 1, 90)
@@ -178,7 +178,7 @@ def check_list_screens(emu, taken, notes):
     if hi0 or not hi1:
         raise nav.NavError(f"the highlight is not on Combo Lab alone (row 0 {c0}, row 1 {c1})")
 
-    # Hold Down with key repeat to bottom of All Modes (row 17: Footstool & AGT) and verify clamp.
+    # Hold Down with key repeat to bottom of All Modes (row 17: Footstool) and verify clamp.
     emu.hold(0, stick=DOWN)
     emu.advance(200)
     emu.neutral(0)
@@ -197,7 +197,7 @@ def check_list_screens(emu, taken, notes):
     if not hi9 or hi8:
         raise nav.NavError(f"the highlight is not on bottom visible All Modes slot 9 alone (slot 8 {c8}, slot 9 {c9})")
 
-    # Switch to Scenarios (Page 1, 10 rows: Combo Lab .. CC / ASDI-Down), check top and bottom clamp.
+    # Switch to Scenarios (Page 1, 10 rows: Combo Lab .. Crouch Cancelling), check top and bottom clamp.
     go_to_page(emu, "Scenarios", "R")
     emu.advance(10)
     path = shot(emu, taken, "drills-list-scenarios-top")
@@ -223,35 +223,20 @@ def check_list_screens(emu, taken, notes):
     if not hi9 or hi8:
         raise nav.NavError(f"the highlight is not on Scenarios row 9 alone (row 8 {c8}, row 9 {c9})")
 
-    # Switch to Tech Practice (Page 2, 5 zero-scroll rows: L-Cancel .. Footstool & AGT).
-    go_to_page(emu, "Tech Practice", "R")
+    # Switch to Tech & Arcade (Page 2, 7 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
+    go_to_page(emu, "Tech & Arcade", "R")
     emu.advance(10)
-    path = shot(emu, taken, "drills-list-tech-practice")
+    path = shot(emu, taken, "drills-list-tech-arcade")
     hi0, c0 = row_highlighted(path, 0)
     hi1, c1 = row_highlighted(path, 1)
     if not hi0 or hi1:
-        raise nav.NavError(f"the highlight is not on Tech Practice row 0 alone (row 0 {c0}, row 1 {c1})")
+        raise nav.NavError(f"the highlight is not on Tech & Arcade row 0 alone (row 0 {c0}, row 1 {c1})")
     emu.hold(0, stick=DOWN)
-    emu.advance(70)
+    emu.advance(90)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 4:
-        raise nav.NavError(f"Down repeat did not reach bottom Tech Practice row 4, at {last_row(emu)}")
-
-    # Switch to Minigames & Tech (Page 3, 2 rows: Break the Targets!, Float / Hover & DJC), then wrap to All Modes.
-    go_to_page(emu, "Minigames & Tech", "R")
-    emu.advance(10)
-    path = shot(emu, taken, "drills-list-minigames")
-    hi0, c0 = row_highlighted(path, 0)
-    hi1, c1 = row_highlighted(path, 1)
-    if not hi0 or hi1:
-        raise nav.NavError(f"the highlight is not on Minigames & Tech row 0 alone (row 0 {c0}, row 1 {c1})")
-    emu.hold(0, stick=DOWN)
-    emu.advance(40)
-    emu.neutral(0)
-    emu.advance(10)
-    if last_row(emu) != 1:
-        raise nav.NavError(f"Down repeat did not reach bottom Minigames & Tech row 1, at {last_row(emu)}")
+    if last_row(emu) != 6:
+        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 6, at {last_row(emu)}")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 

@@ -109,9 +109,9 @@ namespace list {
                 "data, hitboxes, and recordings.",
                 "Any Fighter", "Any Stage", ""),
         TM_LROW(LCancel, "L-Cancel", kRowSkillDrill, drills::kDrillLCancel,
-                "Hit P+'s 7-frame L-cancel window",
-                "on whiff, hit, or shield. Flags",
-                "ALC Rule On when active.",
+                "Drill L-cancels on whiff, hit,",
+                "and shield against a standing,",
+                "shielding, or moving CPU.",
                 "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(Wavedash, "Wavedash / Waveland", kRowSkillDrill, drills::kDrillWavedash,
                 "Practice frame-1 wavedashes and",
@@ -119,9 +119,9 @@ namespace list {
                 "slide, and miss timing feedback.",
                 "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(Ledgedash, "Ledgedash", kRowSkillDrill, drills::kDrillLedgedash,
-                "GALINT = Grounded Actionable",
-                "Ledge Intangibility (invincible",
-                "frames left onstage).",
+                "Practice fast, invincible",
+                "ledgedashes from either ledge",
+                "and track safe frames onstage.",
                 "Any Fighter", "Free Practice", "L + D-Pad Up: Mode - D-Pad Right: Side"),
         TM_LROW(ComboLab, "Combo Lab", kRowScenario, extra::kScenarioComboLab,
                 "Practice follow-ups with random",
@@ -144,9 +144,9 @@ namespace list {
                 "via Role: Offense / Defense.",
                 "Any Fighter", "Offense / Defense", "Press Start in-match to configure"),
         TM_LROW(Powershield, "Powershield", kRowSkillDrill, drills::kDrillPowershield,
-                "Land P+'s 2f powershield or",
-                "Light->Hard (f1 light, f2 hard",
-                "for f2-3) & 5f PS-Drop punishes.",
+                "Practice powershielding",
+                "projectiles and attacks, then",
+                "punishing out of shield.",
                 "Any Fighter", "Projectile CPU", "In-match L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(ShieldDrop, "Shield Drop", kRowScenario, extra::kScenarioShieldDrop,
                 "Start on a side platform above",
@@ -178,27 +178,25 @@ namespace list {
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
                 "6 Float / DJC Cast", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(Floorhug, "CC / ASDI-Down", kRowScenario, extra::kScenarioFloorhug,
-                "Crouch Cancel (CC) & Auto Smash",
-                "DI Down (ASDI-Down): hold down",
-                "on grounded pokes to counter.",
+        TM_LROW(Floorhug, "Crouch Cancelling", kRowScenario, extra::kScenarioFloorhug,
+                "Hold down through grounded",
+                "pokes and punish back with",
+                "fast reversals.",
                 "Any Fighter", "Any Stage", "Press Start in-match to configure"),
         TM_LROW(ComboBreakRush, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
                 "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart"),
-        TM_LROW(FootstoolAgt, "Footstool & AGT", kRowSkillDrill, drills::kDrillFootstoolAgt,
-                "Drill footstools, lock follow-ups,",
-                "and Aerial Glide Toss (AGT) item",
-                "chains with frame-exact timing.",
-                "Any Fighter", "Free Practice", "L + D-Up: Mode - L + D-Left: Reset")
+        TM_LROW(FootstoolAgt, "Footstool", kRowSkillDrill, drills::kDrillFootstoolAgt,
+                "Practice footstool setups and",
+                "jab-lock follow-ups on any",
+                "fighter.",
+                "Any Fighter", "Free Practice", "L + D-Pad Up: Mode - L + D-Pad Left: Reset")
     };
 #undef TM_LROW
 
-    // Boot Menu Option 4: Tab 1 is curated All Modes (top 10 visible rows are
-    // the flagship spread, scrolling smoothly into the remaining focused modes),
-    // with L/R switching into category tabs (Scenarios / Tech Practice / Minigames & Tech).
+    // 3 clean Boot Menu tabs: All Modes (18) | Scenarios (10) | Tech & Arcade (7).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
         kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
@@ -209,12 +207,9 @@ namespace list {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
         kIdxLedgetech, kIdxSlideOff,    kIdxGrabDefense, kIdxMultiHitSdi,  kIdxFloorhug
     };
-    static const u8 kTechPracticeIndices[] = {
-        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFootstoolAgt
-    };
-    static const u8 kMinigamesTechIndices[] = {
-        kIdxComboBreakRush,
-        kIdxFloatHover
+    static const u8 kTechArcadeIndices[] = {
+        kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatHover, kIdxFootstoolAgt,
+        kIdxComboBreakRush
     };
 
 #ifdef __MWERKS__
@@ -235,8 +230,7 @@ namespace list {
     static const LauncherSection kSections[] = {
         TM_LSEC("All Modes", kAllModesIndices),
         TM_LSEC("Scenarios", kScenariosIndices),
-        TM_LSEC("Tech Practice", kTechPracticeIndices),
-        TM_LSEC("Minigames & Tech", kMinigamesTechIndices)
+        TM_LSEC("Tech & Arcade", kTechArcadeIndices)
     };
 #undef TM_LSEC
     enum { kSectionCount = static_cast<int>(sizeof(kSections) / sizeof(kSections[0])) };
@@ -1227,9 +1221,13 @@ namespace list {
         }
 
         int bestSlot = -1;
-        if (row.kind == kRowSkillDrill && row.targetId > 0 && row.targetId < drills::kBestSlots)
+        if (row.kind == kRowSkillDrill && row.targetId > 0)
         {
-            bestSlot = row.targetId;
+            int mapped = drills::drillBestSlot(row.targetId);
+            if (mapped > 0 && mapped < drills::kBestSlots)
+            {
+                bestSlot = mapped;
+            }
         }
         else if (row.kind == kRowScenario)
         {
@@ -1411,7 +1409,7 @@ namespace list {
             static const char* const kScenTags[extra::kScenarioCount] = {
                 "TRAINING LAB", "COMBO LAB", "TECHCHASE", "EDGEGUARD", "SHIELD PRESSURE",
                 "SHIELD DROP",  "LEDGETECH", "SLIDE-OFF", "GRAB DEFENSE", "SDI TRAINING",
-                "CC / ASDI-DOWN"
+                "CROUCH CANCELLING"
             };
             return kScenTags[sc];
 #endif
@@ -1426,8 +1424,8 @@ namespace list {
                 "TRAINING LAB",      "LEDGEDASH",         "WAVEDASH",      "L-CANCEL",
                 "FLOAT / HOVER",     "POWERSHIELD",       "RAR",           "DACUS",
                 "B-REVERSE",         "CANCEL PRACTICE: ENDURANCE", "MOVEMENT FLOW COURSE", "REACTION LAB",
-                "TECHCHASE ESCAPE",  "RECOVERY SWEETSPOT","CC / ASDI-DOWN","SNAKE C4 RECOVERY",
-                "TRAINING LAB",      "BREAK THE TARGETS!"
+                "TECHCHASE ESCAPE",  "RECOVERY SWEETSPOT","CROUCH CANCELLING","SNAKE C4 RECOVERY",
+                "TRAINING LAB",      "BREAK THE TARGETS!","FOOTSTOOL"
             };
             return kDrillTags[dr];
 #endif

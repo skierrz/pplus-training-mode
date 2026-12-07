@@ -140,9 +140,10 @@ namespace extra {
             int n = 0;
             if (countOverlayActive(s.overlay[0]) > 0) n++;
             if (countOverlayActive(s.overlay[1]) > 0) n++;
+            if (s.osd.timingMeter != main::kTimingMeterOff) n++;
+            if (s.osd.techSparkle != main::kTechSparkleOff) n++;
             if ((s.comboTrainer.enabledMeters & main::kMeterAll) != 0) n++;
             if (s.general.ledgeHud != 0) n++;
-            if (s.general.offlineVersus != 0) n++;
             return activeOrOff(buf, cap, n, sumStr(5));
         }
 
@@ -227,15 +228,33 @@ namespace extra {
             }
             else if (targetPageId == ui::pages::P_DEBUG)
             {
-                if (s.display.psaInspector == main::kPsaP1) lit = sumStr(16);
-                else if (s.display.psaInspector == main::kPsaCpu) lit = sumStr(17);
-                else if (countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0) lit = sumStr(18);
-                else if (s.display.debugOverlay != 0) lit = sumStr(19);
+                bool arrows = s.inputViewerOpts.hitboxArrows != main::kStudyOff;
+                bool heat = s.display.heatmap != 0;
+                bool grab = s.display.grabVisualizer != 0;
+                bool ledge = s.stageOptions.ledgeGrabBox != 0;
+                bool env = s.display.envCollision != 0;
+                bool psa = s.display.psaInspector != 0;
+                bool info = countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0;
+                bool dbg = s.display.debugOverlay != 0;
+                int n = (arrows ? 1 : 0) + (heat ? 1 : 0) + (grab ? 1 : 0) + (ledge ? 1 : 0)
+                        + (env ? 1 : 0) + (psa ? 1 : 0) + (info ? 1 : 0) + (dbg ? 1 : 0);
+                if (n > 1) return activeOrOff(buf, cap, n, sumStr(0));
+                if (psa) lit = sumStr(s.display.psaInspector == main::kPsaP1 ? 16 : 17);
+                else if (info) lit = sumStr(18);
+                else if (dbg) lit = sumStr(19);
+                else if (heat) lit = sumStr(12);
+                else if (grab) lit = sumStr(13);
+                else if (ledge) lit = sumStr(14);
+                else if (env) lit = sumStr(15);
+                else if (arrows) lit = sumStr(7);
                 else lit = sumStr(0);
             }
             else if (targetPageId == ui::pages::P_COMBO_TRAINER)
             {
-                lit = sumStr(s.comboTrainer.enabled == 0 ? 0 : (s.comboTrainer.recoveryTrainer != 0 ? 31 : 2));
+                const main::ComboTrainerSettings& ct = s.comboTrainer;
+                bool custom = ct.randomizePosition != 0 || ct.randomizeDamage != 0
+                              || ct.fixedDamageMode != main::kComboDmgCpu || ct.comboTimerAdjustment != 0;
+                lit = sumStr(custom ? 1 : (ct.fixPosition != 0 ? 3 : 0));
             }
             else if (targetPageId == ui::pages::P_TECH)
             {
@@ -357,15 +376,10 @@ namespace extra {
             {
                 lit = sumStr(techWeightsCustom(c) ? 1 : 3);
             }
-            else if (targetPageId == ui::pages::P_COLLISION)
+            else if (targetPageId == ui::pages::P_COMBO_METERS)
             {
-                bool heat = s.display.heatmap != 0;
-                bool grab = s.display.grabVisualizer != 0;
-                bool ledge = s.stageOptions.ledgeGrabBox != 0;
-                bool env = s.display.envCollision != 0;
-                int n = (heat ? 1 : 0) + (grab ? 1 : 0) + (ledge ? 1 : 0) + (env ? 1 : 0);
-                if (n > 1) return activeOrOff(buf, cap, n, sumStr(0));
-                lit = sumStr(heat ? 12 : (grab ? 13 : (ledge ? 14 : (env ? 15 : 0))));
+                int n = countBits32(static_cast<u32>(s.comboTrainer.enabledMeters & main::kMeterAll));
+                return activeOrOff(buf, cap, n, sumStr(5));
             }
             else if (targetPageId == ui::pages::P_HUD_OVERLAYS)
             {

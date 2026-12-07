@@ -1257,14 +1257,14 @@ TEST(timing_meter, osd_menu_row_and_description)
     memset(block, 0, iface::kSettingsBlockSize);
     main::loadSettings(block);
     const ui::MenuDef& menu = ui::labMenu();
-    const ui::Page& osdPage = *menu.pages[ui::pages::P_OSD_MENU];
-    const int meterRow = 7;
-    CHECK_STR("Overhead Timing Bar", osdPage.options[meterRow].name);
-    CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(osdPage.options[meterRow].kind));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterCount - 1), static_cast<int>(osdPage.options[meterRow].max));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(osdPage.options[meterRow].def));
-    CHECK(osdPage.options[meterRow].enabled != NULL);
-    const char* desc = extra::optionDesc(ui::pages::P_OSD_MENU, static_cast<u8>(meterRow));
+    const ui::Page& ovlPage = *menu.pages[ui::pages::P_HUD_OVERLAYS];
+    const int meterRow = 2;
+    CHECK_STR("Input Timing Bar", ovlPage.options[meterRow].name);
+    CHECK_EQ(static_cast<int>(ui::kKindChoice), static_cast<int>(ovlPage.options[meterRow].kind));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterCount - 1), static_cast<int>(ovlPage.options[meterRow].max));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(ovlPage.options[meterRow].def));
+    CHECK(ovlPage.options[meterRow].enabled != NULL);
+    const char* desc = extra::optionDesc(ui::pages::P_HUD_OVERLAYS, static_cast<u8>(meterRow));
     REQUIRE(desc != NULL && desc[0] != '\0');
 }
 

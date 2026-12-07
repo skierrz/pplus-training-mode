@@ -208,15 +208,15 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(strcmp(gen.options[9].name, "Credits") == 0);
     CHECK(strcmp(gen.options[10].name, "Return to Mode Select") == 0);
 
-    const ui::Page& ovl = ui::pages::kHudOverlays;
-    REQUIRE(ovl.count == 15);
-    CHECK(strcmp(ovl.options[2].name, "Offline VS Displays") == 0);
-    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ovl.options[2].kind));
-    CHECK_EQ(0, static_cast<int>(ovl.options[2].def));
-    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ovl.options[2].offset);
-    CHECK((ovl.options[2].flags & ui::kFlagTabsOnly) == 0);
+    const ui::Page& ctrls = ui::pages::kControls;
+    REQUIRE(ctrls.count == 12);
+    CHECK(strcmp(ctrls.options[10].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[10].kind));
+    CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[10].offset);
+    CHECK((ctrls.options[10].flags & ui::kFlagTabsOnly) == 0);
 
-    const char* desc = extra::optionDesc(ui::pages::P_HUD_OVERLAYS, 2);
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 10);
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
 }

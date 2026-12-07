@@ -329,7 +329,7 @@ namespace pages {
             return false;
         }
         u8 m = activeCounterMode();
-        return m == kCtrModeSingle || m == kCtrModePool || m == kCtrModeReversals || m == kCtrModeAdaptive;
+        return m == kCtrModeSingle || m == kCtrModeReversals || m == kCtrModeAdaptive;
     }
 
     static bool counterNonOff()
@@ -443,9 +443,9 @@ namespace pages {
     static const Option kRows[] = {
         TM_INT("CPU Damage", cpu.percent, 0, 999, 0, "%d%%", cpuPercent),
         TM_TOGGLE("Lock CPU Damage", cpu.lockPercent, 0, cpuPercent),
-        TM_INT("Random % on Load", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
+        TM_INT("Random % on State Load", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
         TM_CHOICE_P("CPU AI", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
-        TM_CPU_CHOICE_P("CPU Stance", cpu.options.behavior, kBehavior, 5, 0),
+        TM_CPU_CHOICE_P("CPU Behavior", cpu.options.behavior, kBehavior, 5, 0),
         TM_CPU_CHOICE_P("DI", cpu.options.tdi, kTdiLabels, cpu::kTdiCount, 0),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Pick DI Angle",
                lab::g_diPickLabel, lab::toggleDiStickPicker, cpuCustomDiActive),
@@ -462,8 +462,8 @@ namespace pages {
                "Shield Health", "%d", NULL, cpuShieldHealthActive),
         TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
         TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
-        TM_CPU_CHOICE_P("CPU Mashing", cpu.options.grabEscape, kGrabEscape, 4, 0),
-        TM_CPU_CHOICE_P("Grab Release Type", cpu.options.grabRelease, kGrabRelease, 2, 0),
+        TM_CPU_CHOICE_P("Grab Escape", cpu.options.grabEscape, kGrabEscape, 4, 0),
+        TM_CPU_CHOICE_P("Grab Release", cpu.options.grabRelease, kGrabRelease, 2, 0),
         TM_CPU_CHOICE_P("Bury / Stun Mash", cpu.options.clatterEscape, kGrabEscape, 4, cpu::kMashNone),
         TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
         TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),

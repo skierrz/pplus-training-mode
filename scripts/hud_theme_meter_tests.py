@@ -153,9 +153,9 @@ def shot_while_paused(emu, name):
 
 
 def open_theme_page(emu, lab):
-    """Opens the Lab Menu with Start and navigates to Display > Theme."""
+    """Opens the Lab Menu with Start and navigates to Display > Theme > Menu Accent."""
     tap(emu, ["Start"], hold=3, settle=12)
-    lab.menu_nav_to("Display > Theme > OSD Background")
+    lab.menu_nav_to("Display > Theme > Menu Accent")
 
 
 def sample_header_rgb(png_path):
@@ -213,9 +213,8 @@ def run_theme_v2_persist(rel, backend, notes, shots_taken):
             emu.advance(8)
 
             open_theme_page(emu, lab)
-            # Row 0: OSD Background, Row 1: OSD Opacity, Row 2: Menu Accent, Row 3: Info Background, Row 4: Info Opacity.
-            tap(emu, ["DDOWN"], hold=2, settle=6)
-            tap(emu, ["DDOWN"], hold=2, settle=6)
+            # Row 0: Menu Accent, Row 1: Colorblind Mode, Row 2: OSD Background, Row 3: OSD Opacity,
+            # Row 4: Info Background, Row 5: Info Opacity.
 
             # Menu Accent = 1 (Brawl Navy).
             tap(emu, ["DRIGHT"], hold=2, settle=10)
@@ -232,13 +231,13 @@ def run_theme_v2_persist(rel, backend, notes, shots_taken):
             p_crimson = emu.screenshot("theme-menu-crimson-steel-16x9")[0]
             shots_taken.append(p_crimson)
 
-            # Row 3: Info Background -> 2 (Brawl Navy).
-            tap(emu, ["DDOWN"], hold=2, settle=6)
+            # Row 4: Info Background -> 2 (Brawl Navy).
+            lab.menu_select_row("Info Background")
             tap(emu, ["DRIGHT"], hold=2, settle=6)
             tap(emu, ["DRIGHT"], hold=2, settle=6)
 
-            # Row 4: Info Opacity -> 2 (20% with drop-shadow).
-            tap(emu, ["DDOWN"], hold=2, settle=6)
+            # Row 5: Info Opacity -> 2 (20% with drop-shadow).
+            lab.menu_select_row("Info Opacity")
             tap(emu, ["DRIGHT"], hold=2, settle=6)
             tap(emu, ["DRIGHT"], hold=2, settle=6)
 
@@ -368,7 +367,7 @@ def enable_multi_hud(emu, settings):
     emu.h.call("write_mem", addr=settings + S_LEDGE_HUD, hex="01")
     emu.h.call("write_mem", addr=settings + S_LEDGE_GALINT, hex="01")
     emu.h.call("write_mem", addr=settings + S_LEDGE_PANEL, hex="01")
-    emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="01")
+    emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")  # All
     emu.h.call("write_mem", addr=settings + S_HMN_INFO_SIZE, hex="01")
     emu.h.call("write_mem", addr=settings + S_HMN_INFO_ROWS, hex="0203040506070000")
     emu.h.call("write_mem", addr=settings + S_CPU_INFO_SIZE, hex="01")
@@ -391,8 +390,8 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         if blk0["magic"] != TMTM_MAGIC or blk0["version"] != TMTM_VERSION:
             fails.append(f"TMTM header mismatch: magic={blk0['magic']:#x} ver={blk0['version']}")
 
-        # Enable Overhead Timing Bar = All (1).
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="01")
+        # Enable Input Timing Bar = All (4).
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
 
@@ -410,9 +409,9 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         emu.h.call("frame_advance", n=1)
         shots_taken.append(shot_while_paused(emu, "timing-meter-wavedash-16x9"))
 
-        # Wait for hold to finish, then test Act-Out mode (4) with a grounded spotdodge / roll.
+        # Wait for hold to finish, then test Act-Out mode (3) with a grounded spotdodge / roll.
         emu.h.call("frame_advance", n=35)
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="03")
         emu.hold(0, ["R"], stick=(128, 28))
         emu.h.call("frame_advance", n=4)
         emu.neutral(0)
@@ -441,7 +440,7 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         # 3. L-Cancel (hit + miss) on Mario vs Fox (16:9).
         _lab, settings, p1, _cpu = start_match(emu, "mario", "fox", notes=notes)
         tmtm = find_tmtm(emu)
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="02")  # L-Cancel mode
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="01")  # L-Cancel mode
         emu.h.call("write_mem", addr=settings + S_OSD_LCANCEL, hex="01")
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
@@ -481,7 +480,7 @@ def run_hud_and_meter_4x3(backend, notes, shots_taken):
             fails.append("4:3 screen mode did not engage (missing 'lab: screen 4:3;')")
 
         tmtm = find_tmtm(emu)
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="01")
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")  # All
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
 

@@ -330,7 +330,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
             pass
 
         t = Helper(emu)
-        t.ensure_page_open("Tech Practice")
+        t.ensure_page_open("Tech & Arcade")
         _p1, cpu, _tmdh = t.arm_skill_drill_and_enter(3, 5, "mario", "fox", aspect="16:9", freeze_cpu=False)
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
@@ -392,7 +392,7 @@ def run_strict_ps_zoom(rel, take_shots=False):
         # 2. soloZoomCam check across Final Destination, Battlefield, and Yoshi's Story.
         import drill_tests as DT
         for s_name in ("final_destination", "battlefield", "yoshis_story"):
-            t.ensure_page_open("Tech Practice")
+            t.ensure_page_open("Tech & Arcade")
             DT.go_to_row(emu, 1)
             emu.advance(4)
             emu.press(0, ["A"], frames=4, after=8)

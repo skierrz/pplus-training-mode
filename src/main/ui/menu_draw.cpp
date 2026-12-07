@@ -633,17 +633,17 @@ namespace ui {
 
     void computeTabWidths(const MenuDef& def, float* outWidths)
     {
-        // Standard 8-tab Home Lab widths spanning x 76..564 (sum 453 + 7*5 gaps = 488).
-        static const float kTabWidths[8] = {38.0f, 70.0f, 38.0f, 72.0f, 56.0f, 42.0f, 75.0f, 62.0f};
+        // Standard 7-tab Home Lab widths spanning x 76..564 (sum 458 + 6*5 gaps = 488).
+        static const float kTabWidths[7] = {44.0f, 44.0f, 82.0f, 66.0f, 52.0f, 96.0f, 74.0f};
         u8 n = def.categoryCount > 8 ? 8 : def.categoryCount;
         if (n == 0)
         {
             return;
         }
-        if (n == 8 && def.categoryPages != NULL && def.categoryPages[0] == pages::P_GENERAL
-            && def.categoryPages[7] == pages::P_CONTROLS)
+        if (n == 7 && def.categoryPages != NULL && def.categoryPages[0] == pages::P_GENERAL
+            && def.categoryPages[6] == pages::P_CONTROLS)
         {
-            for (u8 i = 0; i < 8; i++)
+            for (u8 i = 0; i < 7; i++)
             {
                 outWidths[i] = kTabWidths[i];
             }
@@ -654,7 +654,7 @@ namespace ui {
         for (u8 i = 0; i < n; i++)
         {
             u8 pg = def.categoryPages != NULL ? def.categoryPages[i] : i;
-            weights[i] = pg < 8 ? kTabWidths[pg] : 64.0f;
+            weights[i] = pg < 7 ? kTabWidths[pg] : 64.0f;
             totalWeight += weights[i];
         }
         float avail = 488.0f - static_cast<float>(n - 1) * kFibTight;

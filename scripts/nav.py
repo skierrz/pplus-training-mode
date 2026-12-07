@@ -1158,7 +1158,7 @@ def _curated_mode_in_match(emu):
     Drill, or Boot-Menu-launched Scenario) where Brawl Training pause is intentionally
     blocked and exit goes through Return to Mode Select."""
     def_ptr, _state_ptr = _latest_menu_ptrs(emu)
-    if def_ptr is not None and emu.u8(def_ptr + 0x0C) != 8:
+    if def_ptr is not None and emu.u8(def_ptr + 0x0C) != 7:
         return True
     text = emu.log_text()
     last_attach = 0

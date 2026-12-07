@@ -130,6 +130,7 @@ namespace main {
             TM_CLAMP(general.diDisplay, 0, 1),
             TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
             TM_CLAMP(general.comboCounter, 0, 1),
+            TM_CLAMP(controls.advanceDelay, 5, 60),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
             TM_CLAMP(display.heatmap, 0, 3),
             TM_CLAMP(display.heatmapBounds, 0, 1),
@@ -150,6 +151,7 @@ namespace main {
             TM_CLAMP(stageOptions.ledgeGrabBox, 0, 3),
             TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
             TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
+            TM_CLAMP(osd.timingMeter, 0, kTimingMeterCount - 1),
             TM_CLAMP(osd.techSparkle, 0, kTechSparkleCount - 1),
             TM_CLAMP(osdPresets.techSparkleStyle, 0, kSparkleStyleCount - 1),
             TM_CLAMP(osdPresets.rarOsd, 0, 1),
@@ -158,10 +160,12 @@ namespace main {
             TM_CLAMP(osd.suggestedOsds, 0, 1),
             TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),
             TM_CLAMP(cpu.options.shieldTiming, 0, cpu::kShieldTimingCount - 1),
+            TM_CLAMP(comboTrainer.enabled, 0, 1),
             TM_CLAMP(comboTrainer.resetTarget, 0, kComboResetTargetCount - 1),
             TM_CLAMP(comboTrainer.fixedDamageMode, 0, kComboDmgModeCount - 1),
             TM_CLAMP(comboTrainer.resetDelay, 0, kComboDelayCount - 1),
             TM_CLAMP(comboTrainer.postHitstunEscape, 0, kComboEscapeCount - 1),
+            TM_CLAMP(comboTrainer.recoveryTrainer, 0, 1),
             TM_CLAMP(comboTrainer.recoveryMixup, 0, kRecMixupCount - 1),
             TM_CLAMP(comboTrainer.meterNumbers, 0, kStudyModeCount - 1),
             TM_CLAMP(techInvis.mode, 0, kTechInvisCount - 1),
@@ -222,6 +226,7 @@ namespace main {
         // Every value a menu row shows takes that row's default.
         ui::applyMenuDefaults();
         s.osd.advantageTolerance = 1;
+        s.controls.advanceDelay = 30;
         s.controls.startOpensMenu = kDefaultStartOpensMenu;
         cpu::tablesDefaults(s.cpuTables);
     }
@@ -262,6 +267,10 @@ namespace main {
             cpu::tablesDefaults(s.cpuTables);
         }
         finishReset(done != 0);
+        if ((areaMask & (1u << storage::kAreaControls)) != 0)
+        {
+            s.controls.advanceDelay = 30;
+        }
         if ((areaMask & (1u << storage::kAreaOsd)) != 0)
         {
             s.osd.advantageTolerance = 1;

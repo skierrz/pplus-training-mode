@@ -711,7 +711,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(static_cast<int>(kSlideStartKnockdown), static_cast<int>(clean.slideOffStart));
     CHECK_EQ(static_cast<int>(kEgResetStageSafe), static_cast<int>(clean.edgeguardReset));
 
-    // Lab (kGeneral) has 11 rows (Controls promoted to top-level category 7).
+    // Lab (kGeneral) has 11 rows (Controls is top-level category 6 of 7).
     const ui::Page& gen = ui::pages::kGeneral;
     REQUIRE(gen.count == 11);
     CHECK(strcmp(gen.options[7].name, "Move Staling") == 0);
@@ -719,22 +719,26 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     REQUIRE(disp.count == 14);
     CHECK(strcmp(disp.options[0].name, "Display Preset") == 0);
     CHECK(strcmp(disp.options[1].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[5].name, "Combo Counter HUD") == 0);
-    CHECK(strcmp(disp.options[9].name, "Boxes & Heatmap") == 0);
-    CHECK_EQ(ui::pages::P_COLLISION, disp.options[9].max);
-    CHECK(strcmp(disp.options[10].name, "HUD & Meters") == 0);
+    CHECK(strcmp(disp.options[2].name, "Move Frame Data") == 0);
+    CHECK(strcmp(disp.options[6].name, "Combo Counter") == 0);
+    CHECK(strcmp(disp.options[10].name, "Overlays & Bars") == 0);
     CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[10].max);
-    CHECK(strcmp(disp.options[11].name, "Scene Visibility") == 0);
+    CHECK(strcmp(disp.options[11].name, "Models & Stage") == 0);
     CHECK_EQ(ui::pages::P_SCENE_VIS, disp.options[11].max);
-    CHECK(strcmp(disp.options[13].name, "Lab Debug") == 0);
+    CHECK(strcmp(disp.options[13].name, "Debug & Collision") == 0);
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[13].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;
-    REQUIRE(hudOvl.count == 15);
-    CHECK(strcmp(hudOvl.options[2].name, "Offline VS Displays") == 0);
-    CHECK(strcmp(hudOvl.options[3].name, "Ledgedash HUD") == 0);
-    CHECK(strcmp(hudOvl.options[7].name, "Hitlag Meter") == 0);
+    REQUIRE(hudOvl.count == 10);
+    CHECK(strcmp(hudOvl.options[2].name, "Input Timing Bar") == 0);
+    CHECK(strcmp(hudOvl.options[3].name, "Movement FX") == 0);
+    CHECK(strcmp(hudOvl.options[5].name, "Fighter Bars") == 0);
+    CHECK(strcmp(hudOvl.options[6].name, "Ledgedash HUD") == 0);
+    const ui::Page& bars = ui::pages::kComboMeters;
+    REQUIRE(bars.count == 8);
+    CHECK(strcmp(bars.options[0].name, "Hitlag Bar") == 0);
+    CHECK(strcmp(bars.options[7].name, "Frame Numbers") == 0);
     const ui::Page& scen = ui::pages::kScenarios;
-    REQUIRE(scen.count == 59);
+    REQUIRE(scen.count == 58);
     CHECK(strcmp(scen.options[0].name, "Preset") == 0);
     CHECK_EQ(kScenarioCount - 1, scen.options[0].max);
     CHECK(strcmp(scen.options[2].name, "Side") == 0);
@@ -747,7 +751,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[6].name, "Reset Delay") == 0);
     CHECK(strcmp(scen.options[7].name, "DI") == 0);
     CHECK(strcmp(scen.options[8].name, "Tech Option") == 0);
-    CHECK(strcmp(scen.options[9].name, "Reset Target") == 0);
+    CHECK(strcmp(scen.options[9].name, "Combo Reset") == 0);
     CHECK(strcmp(scen.options[10].name, "Setup") == 0);
     CHECK(strcmp(scen.options[11].name, "Position") == 0);
     CHECK(strcmp(scen.options[12].name, "Escape") == 0);
@@ -759,7 +763,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK_EQ(ui::pages::P_COUNTER_POOL, scen.options[27].max);
     CHECK(strcmp(scen.options[28].name, "CPU Attack") == 0);
     CHECK(strcmp(scen.options[29].name, "Start") == 0);
-    CHECK(strcmp(scen.options[30].name, "Timing") == 0);
+    CHECK(strcmp(scen.options[30].name, "CPU Swing") == 0);
     CHECK(strcmp(scen.options[31].name, "Spawn Position") == 0);
     CHECK(strcmp(scen.options[32].name, "P1 Double Jump") == 0);
     CHECK(strcmp(scen.options[33].name, "CPU Edgeguard") == 0);
@@ -777,11 +781,10 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
     CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
     CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);
-    CHECK(strcmp(scen.options[55].name, "More Combo Options") == 0);
+    CHECK(strcmp(scen.options[55].name, "Advanced Reset Options") == 0);
     CHECK_EQ(ui::pages::P_COMBO_TRAINER, scen.options[55].max);
-    CHECK(strcmp(scen.options[56].name, "Float / Hover & DJC") == 0);
-    CHECK(strcmp(scen.options[57].name, "Reset Drill Settings") == 0);
-    CHECK(strcmp(scen.options[58].name, "Exit Drill") == 0);
+    CHECK(strcmp(scen.options[56].name, "Reset Drill Settings") == 0);
+    CHECK(strcmp(scen.options[57].name, "Exit Drill") == 0);
 
     // Auto-Mirror (Alternate) side flips cleanly Right -> Left -> Right and resets on preset switch.
     u8 toggle = 0u;

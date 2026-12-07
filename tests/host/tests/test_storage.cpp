@@ -837,7 +837,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     CHECK_EQ(16u, sizeof(main::GeneralSettings));
     Settings defaults, chosen;
     saveChosen(defaults, chosen);
-    CHECK_EQ(static_cast<int>(cpu::kShieldsOff), static_cast<int>(defaults.general.playerInfiniteShields));
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit), static_cast<int>(defaults.general.playerInfiniteShields));
 
     // Round-trip Until Hit (1).
     main::settings().general.playerInfiniteShields = cpu::kShieldsUntilHit;
@@ -855,7 +855,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
     storage::detach();
 
     // Truncate kAreaGeneral.used to before playerInfiniteShields (12 bytes):
-    // loading must preserve the default Off (0).
+    // loading must preserve the default Until Hit (1).
     const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
     storage::AreaEntry* area = areaEntry(newest, storage::kAreaGeneral);
     REQUIRE(area != NULL);
@@ -866,7 +866,7 @@ TEST(settings_file, general_area_without_player_infinite_shields_defaults_to_unt
 
     boot();
     CHECK_LOG("19 areas, 1 with new fields, 0 at defaults, 0 unknown");
-    CHECK_EQ(static_cast<int>(cpu::kShieldsOff),
+    CHECK_EQ(static_cast<int>(cpu::kShieldsUntilHit),
              static_cast<int>(main::settings().general.playerInfiniteShields));
     storage::detach();
 }

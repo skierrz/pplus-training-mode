@@ -70,12 +70,12 @@ OSD_ROWS = {"wavedash": 6, "lcancel": 7, "ledgedash": 8, "actoos": 9,
             "actoohitstun": 17, "jumpcancel": 18, "fastfall": 19, "boostgrab": 20,
             "sdi": 21, "lockout": 22, "combo": 23, "grabbreakout": 24, "itemthrow": 25}
 OSD_LABELS = {
-    "wavedash": "Wavedash", "lcancel": "L-Cancel", "ledgedash": "Ledgedash Info",
+    "wavedash": "Wavedash", "lcancel": "L-Cancel", "ledgedash": "Ledgedash",
     "actoos": "Act OoS", "dashback": "Dashback", "powershield": "Powershield",
-    "actoolag": "Act OoLag", "actooairborne": "Act OoAirborne", "actoohitstun": "Act OoHitstun",
-    "jumpcancel": "Jump Cancel", "fastfall": "Fastfall Timing", "boostgrab": "Boost Grab / DACUS",
-    "sdi": "SDI Inputs", "lockout": "Tech Lockout", "combo": "Combo Counter Popup",
-    "grabbreakout": "Mash Out", "itemthrow": "Item Throw",
+    "actoolag": "Act Out of Lag", "actooairborne": "Act Out of Air", "actoohitstun": "Act Out of Hitstun",
+    "jumpcancel": "Jump Cancel", "fastfall": "Fastfall", "boostgrab": "Boost Grab / DACUS",
+    "sdi": "SDI", "lockout": "Tech Lockout", "combo": "Combo Summary",
+    "grabbreakout": "Mash Out", "itemthrow": "Glide Toss / Items",
 }
 
 # Sequential osd::Id values (src/main/ui/osd.h).
@@ -2449,13 +2449,13 @@ def menu_setup(r):
         lab.menu_select_row(OSD_LABELS[key])
         lab.toggle_on(S_OSD[key])
     r.shots.append(emu.screenshot("osds-menu-osd"))
-    lab.menu_nav_to("Display > HUD & Meters > Ledgedash HUD")
+    lab.menu_nav_to("Display > Overlays & Bars > Ledgedash HUD")
     lab.toggle_on(S_LEDGE_HUD)
     for offset, want in ((S_LEDGE_MAX, 50), (S_LEDGE_GALINT, 1), (S_LEDGE_PANEL, 1)):
         if lab.setting(offset) != want:
             raise OsdError(f"Ledgedash HUD default at +{offset}: {lab.setting(offset)}, wanted {want}")
     r.shots.append(emu.screenshot("osds-menu-ledgedash-hud"))
-    lab.menu_nav_to("Display > HUD & Meters > P1 Overlays > Preset")
+    lab.menu_nav_to("Display > Overlays & Bars > P1 Action Overlays > Preset")
     lab.set_choice(S_OVERLAY[0], 1)
     groups = [lab.setting(S_OVERLAY[0] + 1 + g) for g in range(17)]
     want = [0] * 17
