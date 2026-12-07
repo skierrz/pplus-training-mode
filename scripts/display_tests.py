@@ -373,13 +373,15 @@ class Runner:
         if lab.setting(SET_OSD_POSITION) != 1:
             raise DisplayError(f"OSD Position is {lab.setting(SET_OSD_POSITION)}, wanted the default Sides")
         self.shots.append(emu.screenshot("displays-menu-osds"))
+        lab.menu_select_row("Show CPU OSDs")
+        lab.tap(["A"])  # enable CPU OSDs so cpu-jab-on-human posts P2 Hit Advantage
         lab.menu_nav_to("OSDs > Individual OSDs > Shield Advantage")
         lab.toggle_on(SET_ON_SHIELD)
         lab.menu_select_row("Hit Advantage")
         lab.toggle_on(SET_ON_HIT)
         if lab.setting(SET_TOLERANCE) != 1:
             raise DisplayError(f"Advantage Tolerance is {lab.setting(SET_TOLERANCE)}, wanted the default 1")
-        lab.menu_nav_to("Display > Lab Debug > Debug Overlay")
+        lab.menu_nav_to("Display > Debug & Collision > Debug Overlay")
         lab.toggle_on(LT.SET_OVERLAY)
         lab.close_menu()
 

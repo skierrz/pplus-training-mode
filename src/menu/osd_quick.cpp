@@ -86,7 +86,7 @@ namespace osdQuick {
     static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
     static const char* const kWho[] = {"Off", "P1", "CPU", "Both"};
     static const char* const kFrameMeter[] = {"Off", "P1 Top", "CPU Top"};
-    static const char* const kTiming[] = {"Off", "All", "L-Cancel", "Wavedash", "Actionable"};
+    static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash", "Actionable", "All"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
     static const char* const kStatusNotes[] = {
         "Saves to SD on exit",
@@ -98,7 +98,7 @@ namespace osdQuick {
         "Personal Bests cleared (recordings kept).",
         "Settings & Personal Bests reset."
     };
-    static const char kSubHelp[] = "Toggle individual OSDs, Max OSDs, or Tolerance.";
+    static const char kSubHelp[] = "Toggle individual OSDs or set Max OSDs.";
     TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
     TM_STATIC_ASSERT(sizeof(kFrameMeter) / sizeof(kFrameMeter[0]) == main::kActionLogTargetCount,
@@ -145,37 +145,37 @@ namespace osdQuick {
         TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
         TM_QROW("Frame Meter",         kKindChoice, kSrcGeneral, TM_GOFF(actionLog),     0, main::kActionLogTargetCount - 1, kLblFrameMeter, kFrameMeter),
         TM_QROW("Hitboxes",            kKindChoice, kSrcDisplay, TM_DOFF(hitboxes),      0, 3,                              kLblWho,        kWho),
-        TM_QROW("Overhead Timing Bar", kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
-        TM_QROW("Tech Sparkle",        kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
+        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
+        TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
         TM_QROW("Auto Mode OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              kLblNone,       NULL),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
     };
 
     static const QuickRow kSubRows[] = {
-        TM_QROW("P+ Tech OSD",         kKindToggle, kSrcTechOsd, 0,                              0, 1,              kLblNone, NULL),
         TM_QROW("Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              kLblNone, NULL),
         TM_QROW("L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              kLblNone, NULL),
-        TM_QROW("Ledgedash Info",      kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              kLblNone, NULL),
+        TM_QROW("Ledgedash",           kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              kLblNone, NULL),
         TM_QROW("Act OoS",             kKindToggle, kSrcOsd,     TM_QOFF(actOos),                0, 1,              kLblNone, NULL),
         TM_QROW("Shield Advantage",    kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantage),        0, 1,              kLblNone, NULL),
         TM_QROW("Hit Advantage",       kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantageOnHit),   0, 1,              kLblNone, NULL),
-        TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
+        TM_QROW("Fighter Tech",        kKindToggle, kSrcTechOsd, 0,                              0, 1,              kLblNone, NULL),
         TM_QROW("Powershield",         kKindToggle, kSrcOsd,     TM_QOFF(powershield),           0, 1,              kLblNone, NULL),
-        TM_QROW("Act OoLag",           kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
-        TM_QROW("Act OoAirborne",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              kLblNone, NULL),
-        TM_QROW("Act OoHitstun",       kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
-        TM_QROW("Jump Cancel",         kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
-        TM_QROW("Fastfall Timing",     kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
+        TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
+        TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                             0, 1,              kLblNone, NULL),
+        TM_QROW("B-Reverse / Wavebounce", kKindToggle, kSrcExtraOsd, 1,                          0, 1,              kLblNone, NULL),
         TM_QROW("Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
-        TM_QROW("SDI Inputs",          kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
+        TM_QROW("Jump Cancel",         kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
+        TM_QROW("Fastfall",            kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
+        TM_QROW("Glide Toss / Items",  kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Lag",      kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Air",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Hitstun",  kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
+        TM_QROW("SDI",                 kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
         TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
-        TM_QROW("Combo Counter Popup", kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
-        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,      TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
-        TM_QROW("Item Throw",          kKindToggle, kSrcOsd,      TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
-        TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                              0, 1,              kLblNone, NULL),
-        TM_QROW("B-Reverse / Wavebounce", kKindToggle, kSrcExtraOsd, 1,                           0, 1,              kLblNone, NULL),
-        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,      TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
+        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
+        TM_QROW("Combo Summary",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
+        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
     };
 
 #ifndef __MWERKS__
@@ -185,8 +185,8 @@ namespace osdQuick {
         "Live GameCube stick and button overlays.",
         "Live startup, active, and lag frame strip.",
         "Draw attack, grab, shield, and hurtbox bubbles.",
-        "Floating timing bar above fighters.",
-        "Visual flash on Frame-1 Wavedash or Short Hop.",
+        "Top timing strip showing L-Cancel, Wavedash, or Actionable timing.",
+        "Sparkle flash on frame-1 wavedash or short hop.",
         "Auto-show relevant OSDs in drills without changing Lab OSDs.",
         "Open all 22 individual OSDs and Max OSDs.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely."
@@ -356,7 +356,7 @@ namespace osdQuick {
         out.general.ledgeGalint = 1;
         out.general.ledgePanel = 1;
         out.general.ledgeMaxFrames = 50;
-        out.general.playerInfiniteShields = cpu::kShieldsOff;
+        out.general.playerInfiniteShields = cpu::kShieldsUntilHit;
         out.display.hud = 1;
         out.display.models = 3;
         out.display.stageModel = 1;
@@ -1175,15 +1175,7 @@ namespace osdQuick {
         {
             return false;
         }
-        const u8* raw = reinterpret_cast<const u8*>(&s_data.osd);
-        int active = s_data.techTrackerOsd > 0 ? 1 : 0;
-        for (int i = 0; i < 19; i++)
-        {
-            if (raw[kPresetOffsets[i]] != 0)
-            {
-                active++;
-            }
-        }
+        int active = activeIndividualOsdCount();
         if (active == 0)
         {
             snprintf(buf, cap, "%s", presetLabel(main::kOsdPresetAllOff));

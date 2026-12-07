@@ -139,11 +139,11 @@ namespace pages {
 
     // Indexed by PageId.
     extern const Page* const kPages[P_COUNT] = {
-        &kGeneral,         &kScenarios,    &kCpuOptions,     &kRecording,    &kDisplayOptions, &kOsdMenu,
-        &kStageCast,       &kControls,     &kDebug,          &kSceneVis,     &kComboTrainer,   &kTechOptions,
-        &kAdvancedCounter, &kSlotManagement, &kAlterInputs,  &kHmnChances,   &kCpuChances,     &kHmnOverlays,
-        &kCpuOverlays,     &kHmnInfo,      &kCpuInfo,        &kFighterSwap,  &kTheme,          &kReversalSlots,
-        &kCpuCounters,     &kCounterPool,  &kOlimar,         &kOsdIndividual,&kTechWeights,    &kCollision,
+        &kGeneral,         &kCpuOptions,   &kRecording,      &kDisplayOptions, &kOsdMenu,        &kStageCast,
+        &kControls,        &kScenarios,    &kDebug,          &kSceneVis,       &kComboTrainer,   &kTechOptions,
+        &kAdvancedCounter, &kSlotManagement, &kAlterInputs,  &kHmnChances,     &kCpuChances,     &kHmnOverlays,
+        &kCpuOverlays,     &kHmnInfo,      &kCpuInfo,        &kFighterSwap,    &kTheme,          &kReversalSlots,
+        &kCpuCounters,     &kCounterPool,  &kOlimar,         &kOsdIndividual,  &kTechWeights,    &kComboMeters,
         &kHudOverlays,     &kResetData
     };
 }

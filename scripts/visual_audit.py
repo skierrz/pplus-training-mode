@@ -193,7 +193,7 @@ def _capture_aspect_pass(emu, aspect, out_dir, records):
     emu.h.call("write_mem", addr=cfg + TT.S_INPUT_VIEWER, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_HMN_INFO_SIZE, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_CPU_INFO_SIZE, hex="01")
-    emu.h.call("write_mem", addr=cfg + TT.S_OSD_TIMING_METER, hex="01")
+    emu.h.call("write_mem", addr=cfg + TT.S_OSD_TIMING_METER, hex="04")  # All
     emu.h.call("write_mem", addr=cfg + TT.S_OSD_WAVEDASH, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_OSD_FA_SHIELD, hex="01")
     emu.h.call("write_mem", addr=cfg + TT.S_DI_DISPLAY, hex="01")

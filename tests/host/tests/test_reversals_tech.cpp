@@ -463,7 +463,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     // and P+ Tech OSD at row 5.
     const ui::Page& cpuPage = ui::pages::kCpuOptions;
     REQUIRE(cpuPage.count == 25);
-    CHECK(strcmp(cpuPage.options[2].name, "Random % on Load") == 0);
+    CHECK(strcmp(cpuPage.options[2].name, "Random % on State Load") == 0);
     CHECK(strcmp(cpuPage.options[11].name, "Counters & Reversals") == 0);
     CHECK_EQ(static_cast<int>(ui::pages::P_CPU_COUNTERS), static_cast<int>(cpuPage.options[11].max));
 
@@ -480,24 +480,25 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[11].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 12);
-    CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
+    REQUIRE(osdPage.count == 9);
+    CHECK(strcmp(osdPage.options[4].name, "Show CPU OSDs") == 0);
+    CHECK_EQ(0, static_cast<int>(osdPage.options[4].def));
+    CHECK(strcmp(osdPage.options[5].name, "Only Missed Techs") == 0);
     CHECK_EQ(0, static_cast<int>(osdPage.options[5].def));
-    CHECK(strcmp(osdPage.options[6].name, "Only Missed Techs") == 0);
-    CHECK_EQ(0, static_cast<int>(osdPage.options[6].def));
-    CHECK(strcmp(osdPage.options[8].name, "Tech Sparkle") == 0);
-    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(osdPage.options[8].def));
-    CHECK(strcmp(osdPage.options[9].name, "Sparkle Style") == 0);
-    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(osdPage.options[9].def));
-    CHECK(strcmp(osdPage.options[10].name, "Auto Mode OSDs") == 0);
-    CHECK_EQ(1, static_cast<int>(osdPage.options[10].def));
+    CHECK(strcmp(osdPage.options[6].name, "Auto Mode OSDs") == 0);
+    CHECK_EQ(1, static_cast<int>(osdPage.options[6].def));
+    const ui::Page& ovlPage = ui::pages::kHudOverlays;
+    CHECK(strcmp(ovlPage.options[3].name, "Movement FX") == 0);
+    CHECK_EQ(static_cast<int>(main::kTechSparkleOff), static_cast<int>(ovlPage.options[3].def));
+    CHECK(strcmp(ovlPage.options[4].name, "Effect Style") == 0);
+    CHECK_EQ(static_cast<int>(main::kSparkleStyleFlash), static_cast<int>(ovlPage.options[4].def));
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 22);
-    CHECK(strcmp(osdIndiv.options[19].name, "Fighter Tech") == 0);
-    CHECK_EQ(ui::kKindToggle, osdIndiv.options[19].kind);
-    CHECK_EQ(0, osdIndiv.options[19].def);
-    CHECK(strcmp(osdIndiv.options[20].name, "RAR") == 0);
-    CHECK(strcmp(osdIndiv.options[21].name, "B-Reverse / Wavebounce") == 0);
+    CHECK(strcmp(osdIndiv.options[6].name, "Fighter Tech") == 0);
+    CHECK_EQ(ui::kKindToggle, osdIndiv.options[6].kind);
+    CHECK_EQ(0, osdIndiv.options[6].def);
+    CHECK(strcmp(osdIndiv.options[9].name, "RAR") == 0);
+    CHECK(strcmp(osdIndiv.options[10].name, "B-Reverse / Wavebounce") == 0);
 
     // P_REVERSALS has 14 rows (redundant Enabled row cut; live Slot 1 primary readout intact).
     const ui::Page& revPage = ui::pages::kReversalSlots;

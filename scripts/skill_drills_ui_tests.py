@@ -239,7 +239,7 @@ class Runner:
         e.h.call("write_mem", addr=self.settings + LT.SET_FRAME_ADVANCE, hex="00")
         e.h.call("frame_advance", n=1)
 
-    def ensure_page_open(self, page_name="Tech Practice"):
+    def ensure_page_open(self, page_name="Tech & Arcade"):
         e = self.e
         e.neutral(0)
         if nav.scene(e)[0] == "scMelee":
@@ -260,9 +260,8 @@ class Runner:
         pages = re.findall(r"\] drills: page ([^\r\n]+)", tail)
         page_patterns = {
             "All Modes": r"(?:Training Lab|Combo Lab|Techchase|Edgeguard|Shield Pressure|L-Cancel|Wavedash|Ledgedash|Powershield|Break the Targets!)",
-            "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|SDI Training|CC / ASDI-Down)",
-            "Tech Practice": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield)",
-            "Minigames & Tech": r"(?:Break the Targets!|Float / Hover)",
+            "Scenarios": r"(?:Combo Lab|Techchase|Edgeguard|Shield Pressure|Shield Drop|Ledgetech|Slide-Off|Grab Defense|SDI Training|Crouch Cancelling)",
+            "Tech & Arcade": r"(?:L-Cancel|Wavedash|Ledgedash|Powershield|Float / Hover|Footstool|Break the Targets!)",
         }
         pat = page_patterns.get(page_name, "")
         already = (pages and pages[-1].strip() == page_name) or (
@@ -275,10 +274,10 @@ class Runner:
         e.advance(6)
 
     def ensure_skill_drills_open(self):
-        self.ensure_page_open("Tech Practice")
+        self.ensure_page_open("Tech & Arcade")
 
     def arm_skill_drill_and_enter(
-        self, row_idx, drill_id, p1_name, cpu_name="fox", aspect="16:9", freeze_cpu=True, page_name="Tech Practice"
+        self, row_idx, drill_id, p1_name, cpu_name="fox", aspect="16:9", freeze_cpu=True, page_name="Tech & Arcade"
     ):
         e = self.e
         self.ensure_page_open(page_name)
@@ -338,9 +337,9 @@ def sc_boot_menu(t):
     t.ensure_skill_drills_open()
     e.advance(10)
 
-    # Walk all 4 Tech Practice rows (0..3) and back to 0 (L-Cancel).
-    DT.go_to_row(e, 3)
-    t.check(DT.last_row(e) == 3, "boot-tech-practice-4-rows", f"reached row {DT.last_row(e)} on Tech Practice")
+    # Walk all 7 Tech & Arcade rows (0..6) and back to 0 (L-Cancel).
+    DT.go_to_row(e, 6)
+    t.check(DT.last_row(e) == 6, "boot-tech-arcade-7-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
     DT.go_to_row(e, 0)
     e.advance(10)
     t.snap("boot-skill-drills-16x9")
@@ -653,7 +652,7 @@ def sc_challenges_hud(t):
     def run_hover_float(aspect):
         tag = "16x9" if aspect == "16:9" else "4x3"
         p1, _cpu, tmdh = t.arm_skill_drill_and_enter(
-            1, 4, "peach", "fox", aspect=aspect, page_name="Minigames & Tech"
+            4, 4, "peach", "fox", aspect=aspect, page_name="Tech & Arcade"
         )
         p1_ptr = p1["fighter"]
         e.h.call("pause")
@@ -749,11 +748,11 @@ def sc_challenges_hud(t):
         e.h.call("resume")
         nav.finish_training(e)
 
-    # 1. Boot Menu Minigames & Tech (2 rows) & Scenarios row 9 (CC / ASDI-Down) in 16:9.
+    # 1. Boot Menu Tech & Arcade (7 rows) & Scenarios row 9 (Crouch Cancelling) in 16:9.
     LT.set_aspect(e, "16:9", lambda _m: None)
-    t.ensure_page_open("Minigames & Tech")
-    DT.go_to_row(e, 1)
-    t.check(DT.last_row(e) == 1, "boot-minigames-2-rows", f"reached row {DT.last_row(e)} on Minigames & Tech")
+    t.ensure_page_open("Tech & Arcade")
+    DT.go_to_row(e, 6)
+    t.check(DT.last_row(e) == 6, "boot-tech-arcade-7-rows", f"reached row {DT.last_row(e)} on Tech & Arcade")
     e.advance(8)
     t.snap("boot-minigames-tech-16x9")
 
@@ -763,15 +762,15 @@ def sc_challenges_hud(t):
     e.advance(8)
     t.snap("boot-scenarios-cc-16x9")
 
-    # 2. Live 16:9 runs: Float / Hover & DJC, CC / ASDI-Down (Scenario 10).
+    # 2. Live 16:9 runs: Float / Hover & DJC, Crouch Cancelling (Scenario 10).
     run_hover_float("16:9")
     run_floorhug_metaknight("16:9")
 
     # 3. Genuine 4:3 Boot Menu + Live HUD checks.
     LT.set_aspect(e, "4:3", lambda _m: None)
     run_hover_float("4:3")
-    t.ensure_page_open("Minigames & Tech")
-    DT.go_to_row(e, 1)
+    t.ensure_page_open("Tech & Arcade")
+    DT.go_to_row(e, 6)
     e.advance(8)
     t.snap("boot-minigames-tech-4x3")
     t.ensure_page_open("Scenarios")

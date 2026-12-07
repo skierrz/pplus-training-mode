@@ -238,13 +238,13 @@ namespace main {
         kColorblindCount
     };
 
-    // OSDs > Overhead Timing Bar mode.
+    // Display > Overlays & Bars > Input Timing Bar mode (specific-first order).
     enum TimingMeterMode {
         kTimingMeterOff = 0,
-        kTimingMeterAll,
         kTimingMeterLCancel,
         kTimingMeterWavedash,
         kTimingMeterActOut,
+        kTimingMeterAll,
         kTimingMeterCount
     };
 

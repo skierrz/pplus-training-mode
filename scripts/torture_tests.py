@@ -284,7 +284,7 @@ def enable_all_overlays_and_osds(emu, settings_addr, *, psa=1, frame_meter=1, co
     w8(emu, settings_addr + S_OSD_FA_HIT, 1)
     wbytes(emu, settings_addr + S_OSD_WAVEDASH, bytes([1] * (S_OSD_ITEM_THROW - S_OSD_WAVEDASH + 1)))
     w8(emu, settings_addr + S_OSD_MAX_MSGS, 6)
-    w8(emu, settings_addr + S_OSD_TIMING_METER, 1)
+    w8(emu, settings_addr + S_OSD_TIMING_METER, 4)  # All
     w8(emu, settings_addr + S_OSD_SPARKLE, 3)
     w8(emu, settings_addr + S_CPU_TECH_OSD, 1)
     # Combo Trainer floating meters (all 7).
@@ -1241,8 +1241,8 @@ def run_cat4(rel):
         emu.wait_for("Boot Menu open", lambda: nav.drill_list_state(emu) == "open", 600, every=5)
 
         def hop_boot_modals(aspect_tag):
-            # Hop all 4 Boot tabs -> wrap around.
-            for tab in ("Scenarios", "Tech Practice", "Minigames & Tech", "All Modes"):
+            # Hop all 3 Boot tabs -> wrap around.
+            for tab in ("Scenarios", "Tech & Arcade", "All Modes"):
                 DT.go_to_page(emu, tab, "R")
             # Z: Credits modal (open, scroll down & up, close).
             cpos = len(emu.log_text())
@@ -1321,12 +1321,12 @@ def run_cat4(rel):
         emu.advance(20)
         check_no_problems(emu, mpos, "cat4-16x9-scenario")
 
-        # 2. Tech Practice (Wavedash) -> BTT -> Float/Hover & DJC -> Exit Drill!
+        # 2. Tech & Arcade (Wavedash) -> BTT -> Float/Hover & DJC -> Exit Drill!
         sd_runner = SD.Runner(emu)
         drill_hops = [
-            ("Tech Practice", 1, 2, "fox", "mario"),           # Wavedash
-            ("Minigames & Tech", 0, 17, "mario", "fox"),       # Break the Targets!
-            ("Minigames & Tech", 1, 4, "peach", "fox"),        # Float / Hover & DJC
+            ("Tech & Arcade", 1, 2, "fox", "mario"),           # Wavedash
+            ("Tech & Arcade", 6, 17, "mario", "fox"),          # Break the Targets!
+            ("Tech & Arcade", 4, 4, "peach", "fox"),           # Float / Hover & DJC
         ]
         for page_name, row_idx, drill_id, p1n, cpun in drill_hops:
             print(f"  [cat4] 16:9 drill hop: {page_name} row {row_idx} (id={drill_id}, {p1n})")
@@ -1718,7 +1718,7 @@ def run_cat7(rel):
         sd_runner = SD.Runner(emu)
         mpos = len(emu.log_text())
         _p1, _cpu, tmdh = sd_runner.arm_skill_drill_and_enter(
-            2, 1, "mario", "fox", aspect="16:9", freeze_cpu=True, page_name="Tech Practice"
+            2, 1, "mario", "fox", aspect="16:9", freeze_cpu=True, page_name="Tech & Arcade"
         )
         # Turn Frame Advance ON, arm End-of-Set completion, and step frames with L so
         # drillHudFrame() completes mid-Frame-Advance and opens the End-of-Set modal!
@@ -1752,7 +1752,7 @@ def run_cat7(rel):
         # Trigger End-of-Set modal WITH Frame Advance ON -> step with L -> press B (Return to CSS)
         # while Frame Advance is STILL ON -> must exit cleanly and NOT stick freeze bit!
         _p1, _cpu, tmdh2 = sd_runner.arm_skill_drill_and_enter(
-            1, 2, "fox", "mario", aspect="16:9", freeze_cpu=True, page_name="Tech Practice"
+            1, 2, "fox", "mario", aspect="16:9", freeze_cpu=True, page_name="Tech & Arcade"
         )
         w8(emu, sd_runner.settings + LT.SET_FRAME_ADVANCE, 1)
         emu.advance(6)
@@ -2538,8 +2538,8 @@ def run_cat11(rel):
                 lab.menu_nav_to("OSDs > OSD Preset")
                 while u8(emu, base + S_OSD_PRESET) != preset_val:
                     lab.tap(stick=LT.RIGHT if u8(emu, base + S_OSD_PRESET) < preset_val else LT.LEFT)
-                lab.menu_select_row("Save Target")
-                # Step Save Target (0=Custom 1, 1=Custom 2, 2=Custom 3) via Left to 0 then Right slot_idx times.
+                lab.menu_select_row("Save Preset Slot")
+                # Step Save Preset Slot (0=Custom 1, 1=Custom 2, 2=Custom 3) via Left to 0 then Right slot_idx times.
                 lab.tap(stick=LT.LEFT)
                 lab.tap(stick=LT.LEFT)
                 for _ in range(slot_idx):

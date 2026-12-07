@@ -1141,7 +1141,7 @@ namespace {
                 extra::tmStepSlot(st, in);
                 const extra::TimingBarView& v = st.view;
 
-                if (in.mode == extra::kTmModeOff || in.mode > extra::kTmModeActOut)
+                if (in.mode == extra::kTmModeOff || in.mode > extra::kTmModeAll)
                 {
                     if (v.phase != extra::kTmPhaseHidden || st.holdFrames != 0)
                     {

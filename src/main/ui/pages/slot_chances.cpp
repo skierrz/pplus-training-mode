@@ -58,8 +58,8 @@ namespace pages {
 #undef TM_CHANCE
     TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kSlotChancesRowCount, slot_chances_row_count);
 
-    extern const Page kHmnChances = TM_PAGE("P1 Slot Chances", kHmnRows);
-    extern const Page kCpuChances = TM_PAGE("CPU Slot Chances", kCpuRows);
+    extern const Page kHmnChances = TM_PAGE("P1 Random Odds", kHmnRows);
+    extern const Page kCpuChances = TM_PAGE("CPU Random Odds", kCpuRows);
 #else
 #define TM_PAGE_GEN_SLOT_CHANCES
 #include "page_specs_gen.h"

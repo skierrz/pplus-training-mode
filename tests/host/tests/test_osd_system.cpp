@@ -407,15 +407,15 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(displayPage.options[themeRow].kind));
     CHECK_EQ(static_cast<int>(ui::pages::P_THEME), static_cast<int>(displayPage.options[themeRow].max));
 
-    // Theme page has 6 choice rows with expected defaults (Theme v2 + Colorblind Mode).
+    // Theme page has 6 choice rows with Menu Accent & Colorblind Mode at rows 0-1.
     CHECK_STR("Theme", themePage.title);
     CHECK_EQ(6, static_cast<int>(themePage.count));
-    CHECK_STR("OSD Background", themePage.options[0].name);
-    CHECK_STR("OSD Opacity", themePage.options[1].name);
-    CHECK_STR("Menu Accent", themePage.options[2].name);
-    CHECK_STR("Info Background", themePage.options[3].name);
-    CHECK_STR("Info Opacity", themePage.options[4].name);
-    CHECK_STR("Colorblind Mode", themePage.options[5].name);
+    CHECK_STR("Menu Accent", themePage.options[0].name);
+    CHECK_STR("Colorblind Mode", themePage.options[1].name);
+    CHECK_STR("OSD Background", themePage.options[2].name);
+    CHECK_STR("OSD Opacity", themePage.options[3].name);
+    CHECK_STR("Info Background", themePage.options[4].name);
+    CHECK_STR("Info Opacity", themePage.options[5].name);
     CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
@@ -423,7 +423,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(static_cast<int>(main::kInfoAlphaDefault), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
 
-    // Descriptions exist for Display > Theme and all 5 Theme rows.
+    // Descriptions exist for Display > Theme and all 6 Theme rows.
     const char* displayThemeDesc = extra::optionDesc(ui::pages::P_DISPLAY, themeRow);
     REQUIRE(displayThemeDesc != NULL && displayThemeDesc[0] != '\0');
     for (u8 r = 0; r < themePage.count; r++)
@@ -435,7 +435,7 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     // Navigate from Display into Theme, change rows, and back out with B.
     ui::MenuState state;
     ui::menuReset(menu, state);
-    state.category = 4; // Display
+    state.category = 3; // Display
     state.railFocus = false;
     state.depth = 0;
     state.stack[0] = ui::pages::P_DISPLAY;
@@ -446,35 +446,41 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(1, static_cast<int>(state.depth));
     CHECK_EQ(0, static_cast<int>(state.cursor[ui::pages::P_THEME]));
 
-    // Step Right once on OSD Background: Dark Slate (1) -> Brawl Navy (2).
+    // Row 0: Menu Accent -> Brawl Navy (1) -> Subspace Violet (2).
+    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
+    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
+    CHECK_EQ(static_cast<int>(main::kMenuAccentViolet), static_cast<int>(main::settings().osd.menuAccent));
+
+    // Row 1: Colorblind Mode -> Deuteran (1).
+    CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
+    CHECK_EQ(1, static_cast<int>(state.cursor[ui::pages::P_THEME]));
+    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
+    CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
+
+    // Row 2: OSD Background -> Dark Slate (1) -> Brawl Navy (2).
+    CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
+    CHECK_EQ(2, static_cast<int>(state.cursor[ui::pages::P_THEME]));
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kOsdBgBrawlNavy), static_cast<int>(main::settings().osd.bgColor));
 
-    // Move Down to OSD Opacity and step Left 8 times: 80% (8) -> 0% (0).
+    // Row 3: OSD Opacity -> step Left 8 times: 80% (8) -> 0% (0).
     CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
-    CHECK_EQ(1, static_cast<int>(state.cursor[ui::pages::P_THEME]));
+    CHECK_EQ(3, static_cast<int>(state.cursor[ui::pages::P_THEME]));
     for (int i = 0; i < main::kDefaultOsdAlpha; i++)
     {
         CHECK(ui::menuStep(menu, state, makeInput(0, 0, 1, 0, false, false)));
     }
     CHECK_EQ(0, static_cast<int>(main::settings().osd.bgAlpha));
 
-    // Move Down to Menu Accent -> Brawl Navy (1) -> Subspace Violet (2).
+    // Row 4: Info Background -> P+ Teal (1).
     CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
-    CHECK_EQ(2, static_cast<int>(state.cursor[ui::pages::P_THEME]));
-    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
-    CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
-    CHECK_EQ(static_cast<int>(main::kMenuAccentViolet), static_cast<int>(main::settings().osd.menuAccent));
-
-    // Move Down to Info Background -> P+ Teal (1).
-    CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
-    CHECK_EQ(3, static_cast<int>(state.cursor[ui::pages::P_THEME]));
+    CHECK_EQ(4, static_cast<int>(state.cursor[ui::pages::P_THEME]));
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kInfoBgTeal), static_cast<int>(main::settings().osd.infoBgColor));
 
-    // Move Down to Info Opacity -> 0% (1) -> 20% (2).
+    // Row 5: Info Opacity -> 0% (1) -> 20% (2).
     CHECK(ui::menuStep(menu, state, makeInput(0, 1, 0, 0, false, false)));
-    CHECK_EQ(4, static_cast<int>(state.cursor[ui::pages::P_THEME]));
+    CHECK_EQ(5, static_cast<int>(state.cursor[ui::pages::P_THEME]));
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kInfoAlpha20), static_cast<int>(main::settings().osd.infoBgAlpha));
@@ -709,7 +715,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     CHECK_EQ(static_cast<int>(main::kMenuAccentCrimson), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgCrimson), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlpha100), static_cast<int>(main::settings().osd.infoBgAlpha));
-    CHECK_EQ(static_cast<int>(main::kTimingMeterActOut), static_cast<int>(main::settings().osd.timingMeter));
+    CHECK_EQ(static_cast<int>(main::kTimingMeterAll), static_cast<int>(main::settings().osd.timingMeter));
     storage::detach();
 
     // Verify Layer 1 & Layer 2 Colorblind Mode palettes are distinct across all 4 modes.
@@ -857,7 +863,7 @@ TEST(drill_osds, slot_mapping_covers_drills_scenarios_and_lab)
     CHECK_EQ(-1, ui::drillOsdSlot(drills::kDrillNone, ui::pages::kPresetOff));
     CHECK_EQ(27, ui::drillOsdSlot(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
     CHECK_EQ(-1, ui::drillOsdSlot(19, ui::pages::kPresetOff));
-    CHECK_EQ(ui::kSugItemThrow | ui::kSugLockoutTimers,
+    CHECK_EQ(ui::kSugLockoutTimers,
              ui::suggestedOsdMask(drills::kDrillFootstoolAgt, ui::pages::kPresetOff));
     CHECK_EQ(26, ui::drillOsdSlot(0, 10));
     CHECK_EQ(-1, ui::drillOsdSlot(0, 11));

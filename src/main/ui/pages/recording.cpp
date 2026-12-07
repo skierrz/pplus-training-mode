@@ -60,7 +60,7 @@ namespace pages {
         TM_REC_TOP_CHOICE("CPU Record Slot", recording.cpuSlot, kSlot, 13, 1, record::slotChanged, record::cpuRowsAvailable),
         TM_REC_TOP_TOGGLE("Loop Playback", recording.loop, 0, record::loopRowsAvailable),
         TM_REC_TOP_CHOICE("Auto Restore", recording.autoRestore, kAutoRestore, 3, 0, NULL, record::loopRowsAvailable),
-        TM_REC_TOP_MENU("Slot Management & Chances", P_SLOTS, record::positionsSaved),
+        TM_REC_TOP_MENU("Recording Slots", P_SLOTS, record::positionsSaved),
         TM_REC_CHOICE("Mirrored Playback", recording.mirrored, kMirrored, 3, 0, record::mirroredChanged,
                       record::mirrorRowAvailable),
         TM_REC_CHOICE("CPU Counter", recording.cpuCounter, kCpuCounter, 5, 1, NULL, record::cpuRowsAvailable),

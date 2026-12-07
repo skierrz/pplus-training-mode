@@ -79,10 +79,10 @@ CPU_SHIELD = 6
 STATUS_GUARD_DAMAGE = 0x1D
 
 # Lab menu categories and Sidebar utility indices (src/main/ui/pages/):
-# Rail items 0..7 are the 8 top-level categories; 8..11 are pinned utilities.
-MAIN_GENERAL, MAIN_SCENARIOS, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST, MAIN_CONTROLS = range(8)
-MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 8, 9, 10, 11
-MAIN_DISABLED, MAIN_ROWS = (), 12
+# Rail items 0..6 are the 7 top-level categories; 7..10 are pinned utilities.
+MAIN_GENERAL, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST, MAIN_CONTROLS = range(7)
+MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9, 10
+MAIN_DISABLED, MAIN_ROWS = (), 11
 GEN_FRAME_ADVANCE, GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND = 0, 1, 2, 3
 GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING = 4, 5, 6, 7
 GEN_RAIL_ROWS, GEN_TABS_ROWS = 8, 11
@@ -90,12 +90,12 @@ GEN_ROWS = GEN_RAIL_ROWS
 CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
 CPU_SHIELD_HEALTH_ROW = 14
 INFO_PRESET, INFO_SIZE = 0, 1
-CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 7, 8
+CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 6, 7
 OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs
-OSD_ROWS = 22         # Individual OSDs rows (Wavedash .. B-Reverse / Wavebounce)
-DISPLAY_DEBUG = 10    # visible Display row at default (Lab Debug is last visible row)
-DISPLAY_ROWS = 11     # visible Display rows at default (Display Preset .. Lab Debug)
-DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 0, 1, 3  # Display > Lab Debug: P1 Info, CPU Info, PSA, Debug Overlay
+OSD_ROWS = 22         # Individual OSDs rows (Wavedash .. Combo Summary)
+DISPLAY_DEBUG = 9     # visible Display row at default (Debug & Collision is last visible row)
+DISPLAY_ROWS = 10     # visible Display rows at default (Display Preset .. Debug & Collision)
+DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 6, 7, 8  # Display > Debug & Collision visible rows at default
 PRESETS = {"none": 0, "state": 1, "ledge": 2, "damage": 3, "debug": 4}
 SIZES = {"small": 0, "medium": 1, "large": 2}
 # main::Settings offsets (src/main/settings.h; the module checks them at build time).
@@ -1228,8 +1228,8 @@ def player_infinite_shields(emu, lab, human, cpu, note, shot):
     when CPU Infinite Shields Health is lowered), drains on a CPU hit in
     GuardDamage, and refills to 60.0 after dropping shield; On holds 60.0 even
     through CPU hits."""
-    if lab.setting(SET_PLAYER_SHIELDS) != 0:
-        raise LabError(f"Player Infinite Shields starts at {lab.setting(SET_PLAYER_SHIELDS)}, not 0 (Off)")
+    if lab.setting(SET_PLAYER_SHIELDS) != 1:
+        raise LabError(f"Player Infinite Shields starts at {lab.setting(SET_PLAYER_SHIELDS)}, not 1 (Until Hit)")
 
     saved = {off: lab.setting(off) for off in (
         SET_CPU_CONTROL, SET_CPU_BEHAVIOR, SET_CPU_TDI,
@@ -1347,7 +1347,7 @@ def player_infinite_shields(emu, lab, human, cpu, note, shot):
              f"(CPU health=30), hit -> {after_u:.2f}, drop -> {refilled:.2f}; On hit -> {after_on:.2f}")
     finally:
         emu.neutral(0)
-        write_u8(emu, lab, SET_PLAYER_SHIELDS, 0)
+        write_u8(emu, lab, SET_PLAYER_SHIELDS, 1)
         for off, val in saved.items():
             write_u8(emu, lab, off, val)
         emu.advance(10)
@@ -2040,7 +2040,7 @@ def cmd_test_lab(rest):
                              rf"lab: Player percent {PLAYER_PERCENT} applied to entry {human['entry']:x} \(P1\), damage now {PLAYER_PERCENT}\.0",
                              pos)
                 shot("lab-menu-general")
-                lab.menu_nav_to("Display > Lab Debug > Debug Overlay")
+                lab.menu_nav_to("Display > Debug & Collision > Debug Overlay")
                 lab.toggle_on(SET_OVERLAY)
 
                 step = "CPU Options: CPU Percent, key repeat, lock"
@@ -2105,7 +2105,7 @@ def cmd_test_lab(rest):
                 step = "Info displays: presets and sizes"
                 nav.pause_training(emu)
                 lab.open_menu(keep=True)
-                lab.menu_nav_to("Display > Lab Debug > P1 Info Display > Preset")
+                lab.menu_nav_to("Display > Debug & Collision > P1 Info Display > Preset")
                 lab.set_choice(SET_HMN_INFO, PRESETS["state"])
                 lab.menu_select_row("Size")
                 lab.set_choice(SET_HMN_INFO + 1, SIZES["small"])
@@ -2215,7 +2215,7 @@ def cmd_test_lab(rest):
                 moves = len(re.findall(r"\] ui: sound 0 ", emu.synced_log_text()[pos:]))
                 shot("lab-display-last-row")
                 note(f"Display Options: {DISPLAY_ROWS + 2} downs from the top moved the cursor {moves} rows "
-                     f"(to Lab Debug, the last)")
+                     f"(to Debug & Collision, the last)")
                 if moves != DISPLAY_ROWS - 1:
                     raise LabError(f"down moved {moves} rows on Display Options, want {DISPLAY_ROWS - 1} "
                                    "(stopping on the last row)")
@@ -2403,12 +2403,12 @@ def cmd_test_lab(rest):
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
                 # Scroll to the last row of Individual OSDs (OSD_ROWS = 22 > VISIBLE_ROWS = 10).
-                # Visible row 3 (Tech Lockout) has no descenders for glyph measurement.
-                lab.menu_select_row("B-Reverse / Wavebounce")
+                # Visible row 7 (Tech Lockout) has no descenders for glyph measurement.
+                lab.menu_select_row("Combo Summary")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
                            cursor_row=shots.VISIBLE_ROWS - 1, count=OSD_ROWS,
-                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=3,
+                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=7,
                            subpage=True)
                 c0 = sim_clock(lab, human) + sim_clock(lab, cpu)
                 emu.advance(40)

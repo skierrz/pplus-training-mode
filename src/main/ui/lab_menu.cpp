@@ -15,11 +15,11 @@ namespace ui {
     }
 
     static const u8 kCategoryPages[kCategoryCount] = {
-        P_GENERAL, P_SCENARIOS, P_CPU, P_RECORDING, P_DISPLAY, P_OSD_MENU, P_STAGE_CAST, P_CONTROLS
+        P_GENERAL, P_CPU, P_RECORDING, P_DISPLAY, P_OSD_MENU, P_STAGE_CAST, P_CONTROLS
     };
 
     static const char* const kTabLabels[kCategoryCount] = {
-        "Lab", "Scenarios", "CPU", "Recording", "Display", "OSDs", "Stage/Cast", "Controls"
+        "Lab", "CPU", "Recording", "Display", "OSDs", "Stage & Cast", "Controls"
     };
 
     static const MenuAction kRailUtilities[] = {

@@ -1000,11 +1000,17 @@ def _emit_osd_menu(
             f"                o.enabled = {g_fn};",
             "            }",
         ]
+    ft_idx = next(
+        (idx for idx, r in enumerate(indiv_rows) if r.enabled == "fighterTechRowEnabled"),
+        None,
+    )
+    if ft_idx is None:
+        raise ValueError("osd_menu.cpp: fighterTechRowEnabled row not found in kIndivRows")
     lines += [
         "            while (*nm++ != '\\0') {}",
         "        }",
         "        s_osdIndivRows = ibuf;",
-        "        s_fighterTechDefName = ibuf[19].name;",
+        f"        s_fighterTechDefName = ibuf[{ft_idx}].name;",
         "        kOsdIndividual.options = ibuf;",
         f"        kOsdIndividual.count = {len(indiv_rows)};",
         "        osdSyncSaveLabel();",

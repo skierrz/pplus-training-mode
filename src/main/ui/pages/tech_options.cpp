@@ -13,7 +13,7 @@ namespace pages {
     TM_LABELS_BEGIN(kTech) TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_LABELS_END
     TM_LABELS_BEGIN(kGetUp) TM_L("Random") TM_L("Stand") TM_L("Roll Away") TM_L("Roll Toward") TM_L("Attack") TM_LABELS_END
     TM_LABELS_BEGIN(kTechTrap) TM_L("Off") TM_L("Early") TM_L("Late") TM_LABELS_END
-    TM_LABELS_BEGIN(kLockout) TM_L("Early") TM_L("Late") TM_LABELS_END
+    TM_LABELS_BEGIN(kLockout) TM_L("Min") TM_L("Max") TM_LABELS_END
     TM_LABELS_ASSERT(kTechInvisLabels, 4, tm_tech_invis_match);
     TM_LABELS_ASSERT(kPreTechDriftLabels, 6, tm_pre_drift_match);
     TM_LABELS_ASSERT(kTech, 5, tm_tech_match);
@@ -67,8 +67,8 @@ namespace pages {
                "Invisibility Delay", "%df", NULL, techInvisActive),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL, NULL,
                techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Tech Trap Window", kTechTrap, NULL, techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Window", kLockout, NULL, techNotMiss),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Simulate Tech Trap", kTechTrap, NULL, techNotMiss),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Lockout", kLockout, NULL, techNotMiss),
         TM_CPU_CHOICE_P("Tumble Drift", techInvis.preTechDrift, kPreTechDriftLabels, 6, 0),
         TM_MENU_IF("Mixup Weights", P_TECH_WEIGHTS, cpuLabControl)
     };

@@ -145,12 +145,6 @@ namespace pages {
     static bool practiceFloatActive() { return practiceDrillIs(4); }
     static bool practicePsActive() { return practiceDrillIs(5); }
     static bool practicePsProjActive() { return practiceDrillIs(5) && practiceMenuState()->psAttackMode == 0; }
-    static bool scenarioFloatDjcVisible()
-    {
-        return main::extraLoaded() && practiceMenuState()->activeDrill == 0 && activePreset() == kPresetOff
-               && main::extraFloatDjcP1();
-    }
-    static void startFloatDjcDrill() { main::extraScenarioCall(main::kScenarioStartFloatDjcDrill); }
     static void stopPracticeDrill() { main::extraScenarioCall(main::kScenarioStopDrill); }
     static void resetScenarioSettings() { main::extraScenarioCall(main::kScenarioResetScenarioSettings); }
     static void resetDrillSettings() { main::extraScenarioCall(main::kScenarioResetDrillSettings); }
@@ -159,7 +153,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPresets)
         TM_L("Off") TM_L("Combo Lab") TM_L("Techchase") TM_L("Edgeguard") TM_L("Shield Pressure / OoS")
         TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense / Throw DI")
-        TM_L("SDI Training") TM_L("CC / ASDI-Down")
+        TM_L("SDI Training") TM_L("Crouch Cancelling")
     TM_LABELS_END
     TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_L("Alternate") TM_LABELS_END
     TM_LABELS_BEGIN(kVariances) TM_L("Off") TM_L("Low") TM_L("Med") TM_L("High") TM_LABELS_END
@@ -181,7 +175,7 @@ namespace pages {
         TM_L("SHFFL Nair") TM_L("SHFFL Dair") TM_L("SHFFL Bair") TM_L("Dash Attack") TM_L("Getup Attack") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kLtStarts) TM_L("Revival Platform") TM_L("Instant Drop") TM_LABELS_END
-    TM_LABELS_BEGIN(kLtTimings) TM_L("Hold Active") TM_L("Timed Swing") TM_LABELS_END
+    TM_LABELS_BEGIN(kLtTimings) TM_L("Always Active") TM_L("Timed") TM_LABELS_END
     TM_LABELS_BEGIN(kLedgetechSpawns)
         TM_L("Close Low") TM_L("Deep Low") TM_L("Far Out") TM_L("High") TM_L("Random")
     TM_LABELS_END
@@ -214,7 +208,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPracticeTargets) TM_L("Off") TM_L("Stationary CPU") TM_L("Shielding CPU") TM_L("Moving CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kComboPostEscapes) TM_L("Dodge") TM_L("Jump Out") TM_L("Counter") TM_L("Custom Pool") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kComboResetDelays) TM_L("Instant") TM_L("15f") TM_L("30f") TM_L("45f") TM_L("60f") TM_LABELS_END
-    TM_LABELS_BEGIN(kComboResetTargets) TM_L("P1 + CPU") TM_L("CPU Only") TM_L("Savestate") TM_LABELS_END
+    TM_LABELS_BEGIN(kComboResetTargets) TM_L("Both Fighters") TM_L("CPU Only") TM_L("Load State") TM_LABELS_END
     TM_LABELS_BEGIN(kComboTechLabels) TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_LABELS_END
 
 #define TM_SCEN_OFF(f) static_cast<u16>(kScenarioScratchOffset + offsetof(ScenarioMenuState, f))
@@ -249,14 +243,14 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.tech), 5, 0,
                         "Tech Option", kComboTechLabels, NULL, scenarioComboLabActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetTarget),
-                        main::kComboResetTargetCount, main::kComboResetBoth, "Reset Target", kComboResetTargets, NULL,
+                        main::kComboResetTargetCount, main::kComboResetBoth, "Combo Reset", kComboResetTargets, NULL,
                         scenarioComboLabActive),
         // Techchase inline rows
         TM_SCEN_CHOICE("Setup", techSetup, kTechSetups, 2, 0, scenarioTechchaseActive),
         TM_SCEN_CHOICE("Position", techPosition, kTechPositions, 5, 0, scenarioTechchaseActive),
         TM_SCEN_CHOICE("Escape", techEscape, kTechEscapes, 7, 0, scenarioTechchaseActive),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
-               TM_SCEN_OFF(techShowReaction), 0, 1, 0, "Reaction Frame", NULL, main::extraScenarioChanged,
+               TM_SCEN_OFF(techShowReaction), 0, 1, 0, "Reaction Timer", NULL, main::extraScenarioChanged,
                scenarioTechchaseActive),
         TM_SCEN_CHOICE("Tech Invisibility", techInvisMode, kTechInvisLabels, 4, 0, scenarioTechchaseActive),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
@@ -282,7 +276,7 @@ namespace pages {
         TM_SCEN_CHOICE("CPU Attack", shieldDefAttack, kShieldDefAttacks, 6, 0, scenarioShieldDefenseActive),
         // Ledgetech rows
         TM_SCEN_CHOICE("Start", ledgetechStart, kLtStarts, 2, 0, scenarioLedgetechActive),
-        TM_SCEN_CHOICE("Timing", ledgetechTiming, kLtTimings, 2, 0, scenarioLedgetechActive),
+        TM_SCEN_CHOICE("CPU Swing", ledgetechTiming, kLtTimings, 2, 0, scenarioLedgetechActive),
         TM_SCEN_CHOICE("Spawn Position", ledgetechSpawn, kLedgetechSpawns, 5, 0, scenarioLedgetechActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
                         TM_SCEN_OFF(ledgetechDj), 2, 0, "P1 Double Jump", kEdgeDjs, main::extraScenarioChanged,
@@ -310,16 +304,14 @@ namespace pages {
         TM_PRAC_CHOICE("Attack Mode", psAttackMode, kPsAtkModes, 2, 0, practicePsActive),
         TM_PRAC_CHOICE("Shot Height", psHeight, kPsHeights, 5, 0, practicePsProjActive),
         TM_PRAC_CHOICE("Cadence", psCadence, kPsCadences, 4, 1, practicePsActive),
-        TM_PRAC_CHOICE("Reset Ledge", ledgeResetSide, kLedgeSides, 3, 0, practiceLedgeActive),
+        TM_PRAC_CHOICE("Ledge Side", ledgeResetSide, kLedgeSides, 3, 0, practiceLedgeActive),
         TM_PRAC_TOGGLE("Ledge Auto-Reset", ledgeAutoReset, 1, practiceLedgeActive),
         TM_PRAC_CHOICE("Ledgegrab Limit", ledgeInvulnLimit, kLedgeInvulns, 2, 0, practiceLedgeActive),
         TM_PRAC_CHOICE("Practice Dummy", lcancelTarget, kPracticeTargets, 4, 1, practiceLcActive),
         TM_PRAC_CHOICE("Practice Dummy", floatDjcTarget, kPracticeTargets, 4, 0, practiceFloatActive),
         TM_PRAC_TOGGLE("Target Zone", wdTargetZone, 0, practiceWdActive),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COMBO_TRAINER, 0, "More Combo Options",
+        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COMBO_TRAINER, 0, "Advanced Reset Options",
                NULL, NULL, comboTrainerRowVisible),
-        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Float / Hover & DJC",
-               NULL, startFloatDjcDrill, scenarioFloatDjcVisible),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Drill Settings",
                NULL, resetDrillSettings, practiceActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Exit Drill",

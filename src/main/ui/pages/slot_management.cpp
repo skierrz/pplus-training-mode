@@ -54,12 +54,12 @@ namespace pages {
                record::deleteManagedSlotPressed, hasInputs),
         TM_CHOICE("Copy Slot To", recording.manageCopyTo, kSlot, 0, NULL),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Copy Slot", NULL, record::copyManagedSlot, canCopySlot),
-        TM_MENU_IF("P1 Slot Chances", P_HMN_CHANCES, hasAnyHmnSlot),
-        TM_MENU_IF("CPU Slot Chances", P_CPU_CHANCES, hasAnyCpuSlot)
+        TM_MENU_IF("P1 Random Odds", P_HMN_CHANCES, hasAnyHmnSlot),
+        TM_MENU_IF("CPU Random Odds", P_CPU_CHANCES, hasAnyCpuSlot)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
 
-    extern const Page kSlotManagement = TM_PAGE("Slot Management", kRows);
+    extern const Page kSlotManagement = TM_PAGE("Recording Slots", kRows);
 #else
 #define TM_PAGE_GEN_SLOT_MANAGEMENT
 #include "page_specs_gen.h"
