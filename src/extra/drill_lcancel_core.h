@@ -278,8 +278,8 @@ namespace extra {
             }
             else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
             {
-                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E Fall): never grade as a missed L-cancel.
-                if (e.lCancel <= 0 && in.autoLCancelActive == 0 && in.status == game::kStatusFall)
+                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E Fall): never grade as a missed/auto L-cancel.
+                if (e.lCancel <= 0 && in.status == game::kStatusFall)
                 {
                     st.inAerial = 0;
                     st.pressedInAerial = 0;

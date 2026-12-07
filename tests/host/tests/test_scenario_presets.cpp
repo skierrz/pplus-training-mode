@@ -3418,7 +3418,7 @@ TEST(scenario_presets, m4_grab_defense_clatter_speed_mixup_and_throw_di_grading)
 
 TEST(scenario_presets, curated_layer1_study_prefs_and_tech_osd_survive_all_10_scenarios)
 {
-    for (int preset = kScenarioComboLab; preset <= kScenarioGrabEscape; preset++)
+    for (int preset = kScenarioComboLab; preset < kScenarioCount; preset++)
     {
         main::Settings live;
         memset(&live, 0, sizeof(live));

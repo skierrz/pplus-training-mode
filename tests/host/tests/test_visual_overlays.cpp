@@ -1417,6 +1417,45 @@ TEST(timing_meter, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)
     CHECK(!extra::lcCoreStep(lc, li, NULL));
     CHECK_EQ(0u, lc.stats.total);
     CHECK_EQ(0u, lc.seq);
+
+    // 3. Auto L-Cancel ON + early L press: same-frame edge-cancel still exempt (neither Auto hit nor amber Early).
+    tmResetSlot(tmSlot);
+    ti = makeInput(200, game::kStatusAttackAir, game::kStatusJumpAerial, kTmModeLCancel);
+    ti.autoLCancel = 1;
+    ti.guardEdge = 1;
+    addEv(ti, game::kStatusAttackAir, game::kStatusJumpAerial, 0);
+    tmStepSlot(tmSlot, ti);
+    ti2 = makeInput(201, game::kStatusFall, game::kStatusAttackAir, kTmModeLCancel);
+    ti2.autoLCancel = 1;
+    addEv(ti2, game::kStatusLandingAttackAir, game::kStatusAttackAir, 0);
+    addEv(ti2, game::kStatusFall, game::kStatusLandingAttackAir, 0);
+    tmStepSlot(tmSlot, ti2);
+    CHECK_EQ(static_cast<int>(kTmKindNone), static_cast<int>(tmSlot.holdKind));
+
+    extra::lcCoreResetAll(lc);
+    memset(&li, 0, sizeof(li));
+    li.frame = 200;
+    li.autoLCancelActive = 1;
+    li.status = game::kStatusAttackAir;
+    li.prevStatus = game::kStatusJumpAerial;
+    li.eventCount = 1;
+    li.events[0].status = game::kStatusAttackAir;
+    li.events[0].prev = game::kStatusJumpAerial;
+    extra::lcCoreStep(lc, li, NULL);
+    memset(&li, 0, sizeof(li));
+    li.frame = 201;
+    li.autoLCancelActive = 1;
+    li.status = game::kStatusFall;
+    li.prevStatus = game::kStatusAttackAir;
+    li.eventCount = 2;
+    li.events[0].status = game::kStatusLandingAttackAir;
+    li.events[0].prev = game::kStatusAttackAir;
+    li.events[0].lCancel = 0;
+    li.events[1].status = game::kStatusFall;
+    li.events[1].prev = game::kStatusLandingAttackAir;
+    CHECK(!extra::lcCoreStep(lc, li, NULL));
+    CHECK_EQ(0u, lc.stats.total);
+    CHECK_EQ(0u, lc.stats.autoSuccesses);
 }
 
 // Programmatic Deuteran/Protan/Tritan perceptual color-distance audit across state_colors.h (0 B on Wii).

@@ -4100,4 +4100,74 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         CHECK_EQ(static_cast<int>(tc.newMeterNums), static_cast<int>(main::settings().comboTrainer.meterNumbers));
         storage::detach();
     }
+
+    // Broadened pre-Wave-1A detection: 3-area Quick Setup save with legacy hitboxColorMode=3 / diVectorMode=8
+    // migrates cleanly and sets force=1 so match save upgrades SD atomically.
+    {
+        host::card::reset();
+        menu::osdQuick::QuickSetupData qd;
+        menu::osdQuick::defaultQuickSetupData(qd);
+        qd.osd.timingMeter = 1;           // old All -> new 4
+        qd.display.hitboxColorMode = 3;   // old Property+Arrows -> Property + hitboxArrows=Always
+        qd.display.diVectorMode = 8;      // old Survival -> kDiGuideSurvival (1)
+        u8 qfile[storage::kSettingsFileCap];
+        u32 qsz = 0;
+        REQUIRE(menu::osdQuick::patchQuickSetupAreasInFile(NULL, 0, qd, qfile, sizeof(qfile), 12, qsz));
+        host::card::put(kFileA, qfile, qsz);
+        storage::noticeClear();
+        u8* blkQ = boot();
+        CHECK(!storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blkQ)->force));
+        CHECK_EQ(static_cast<int>(main::kTimingMeterAll), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), static_cast<int>(main::settings().display.hitboxColorMode));
+        CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
+        CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), static_cast<int>(main::settings().display.diVectorMode));
+        storage::detach();
+    }
+
+    // Full pre-Wave-1A save with a non-whitelisted grown area (older kAreaControls) still sets force=1
+    // alongside the older-version warning notice so closing the menu writes the migrated save.
+    {
+        Settings defaults, chosen;
+        saveChosen(defaults, chosen);
+        storage::detach();
+        chosen.osd.timingMeter = 2; // old L-Cancel -> new 1
+        u8 raw[storage::kSettingsFileCap];
+        memset(raw, 0, sizeof(raw));
+        u32 tableOff = sizeof(storage::FileHeader) + sizeof(storage::SettingsHead);
+        u16 count = 0;
+        u32 body = storage::writeAreas(raw + tableOff, sizeof(raw) - tableOff, tableOff,
+                                       reinterpret_cast<const u8*>(&chosen), storage::kAllAreas, count);
+        REQUIRE(body > 0 && count == 19);
+        storage::AreaEntry* ent = reinterpret_cast<storage::AreaEntry*>(raw + tableOff);
+        for (u16 i = 0; i < count; i++)
+        {
+            if (ent[i].id == storage::kAreaComboTrainer)
+            {
+                ent[i].used = offsetof(main::ComboTrainerSettings, meterNumbers);
+            }
+            else if (ent[i].id == storage::kAreaControls)
+            {
+                ent[i].used = 4; // older Controls area outside silent-upgrade whitelist
+            }
+        }
+        storage::FileHeader* fh = reinterpret_cast<storage::FileHeader*>(raw);
+        storage::SettingsHead* sh = reinterpret_cast<storage::SettingsHead*>(raw + sizeof(storage::FileHeader));
+        sh->areaCount = count;
+        sh->layout = main::kSettingsVersion;
+        fh->magic = storage::kSettingsMagic;
+        fh->format = storage::kSettingsFormat;
+        fh->headerSize = sizeof(storage::FileHeader);
+        fh->size = tableOff + body;
+        fh->sequence = 14;
+        fh->checksum = storage::checksum(raw + storage::kChecksumFrom, fh->size - storage::kChecksumFrom);
+        host::card::reset();
+        host::card::put(kFileA, raw, fh->size);
+        storage::noticeClear();
+        u8* blkC = boot();
+        CHECK(storage::noticeActive());
+        CHECK_EQ(1, static_cast<int>(storage::blockState(blkC)->force));
+        CHECK_EQ(static_cast<int>(main::kTimingMeterLCancel), static_cast<int>(main::settings().osd.timingMeter));
+        storage::detach();
+    }
 }
