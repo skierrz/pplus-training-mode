@@ -1198,7 +1198,7 @@ def line_both_sides(pictures):
                 continue
             if a[0] > 235 and a[1] > 235 and a[2] > 235:
                 white.append(x)
-            elif a[2] > 90 and a[2] > a[0] + 50 and a[2] >= a[1]:
+            elif a[0] > 180 and a[1] > 140 and a[2] < 90 and a[0] >= a[1]:
                 blue.append(x)
     if not white:
         return 0, 0, 0
@@ -1464,7 +1464,7 @@ def sc_frozen(t):
             f"largest error {err:.4f} over {n} frames ({why})")
 
 
-LINE_BLUE = lambda p: p[2] > 200 and 100 < p[1] < 175 and p[0] < 60  # noqa: E731
+LINE_BLUE = lambda p: p[0] > 215 and p[1] > 175 and p[2] < 70  # Solar Gold (#FFD400) Live DI  # noqa: E731
 
 
 def pixels(shot, test):

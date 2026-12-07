@@ -97,7 +97,7 @@ namespace extra {
             "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"                     // 10..15
             "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0All On\0"                                   // 16..20
             "SDI + ASDI\0SDI\0DI + SDI\0ASDI\0Invis\0Until Hit\0Infinite\0No KB\0"               // 21..28
-            "Empty\0Mirrored\0Recovery\0D-Pad Pluck\0Presets";                                   // 29..33
+            "Empty\0Mirrored\0Recovery\0D-Pad Pluck\0Presets\0Fixed";                             // 29..34
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -254,7 +254,7 @@ namespace extra {
                 const main::ComboTrainerSettings& ct = s.comboTrainer;
                 bool custom = ct.randomizePosition != 0 || ct.randomizeDamage != 0
                               || ct.fixedDamageMode != main::kComboDmgCpu || ct.comboTimerAdjustment != 0;
-                lit = sumStr(custom ? 1 : (ct.fixPosition != 0 ? 3 : 0));
+                lit = sumStr(custom ? 1 : (ct.fixPosition != 0 ? 34 : 0));
             }
             else if (targetPageId == ui::pages::P_TECH)
             {

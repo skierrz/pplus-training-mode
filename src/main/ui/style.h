@@ -220,7 +220,7 @@ namespace style {
     static const gfx::Rgba kLabCardBorderIn = 0x2A3544FF;
     static const gfx::Rgba kLabRowEdge = 0x26303EFF;
     static const gfx::Rgba kLabConfirmInkOnGold = 0x7A0C00FF;
-    static const gfx::Rgba kLabErrorText = 0xFF8C8CFF;
+    static const gfx::Rgba kLabErrorText = 0xFF424EFF;
     static const gfx::Rgba kLabAlertFillTop = 0x341016F0;
     static const gfx::Rgba kLabAlertFillBot = 0x20080DF0;
     static const gfx::Rgba kLabBadgeImportTop = 0xD6E0E6FF;

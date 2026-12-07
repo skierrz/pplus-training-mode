@@ -1348,8 +1348,8 @@ TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
     CHECK(main::studyDisplayActive(main::kStudyAlways, false));
     CHECK(main::studyDisplayActive(main::kStudyAlways, true));
 
-    // 6. Extended state_colors.h Layer 3: DI palette, Timing Bar terrain, Action Overlay tints (all 4 CB modes).
-    CHECK_EQ(0x1E96FFFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindOff));
+    // 6. Extended state_colors.h Layer 3: Option B Solar Gold DI palette, Timing Bar terrain, Action Overlay tints (all 4 CB modes).
+    CHECK_EQ(0xFFD400FFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindOff));
     CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindDeuteran));
     CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindProtan));
     CHECK_EQ(0xF8FAFCFFu, ui::diLineColor(ui::kDiLineLive, main::kColorblindTritan));
@@ -1360,8 +1360,8 @@ TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
         gfx::Rgba combCol = ui::diLineColor(ui::kDiLineCombo, m);
         CHECK((liveCol & 0xFFFFFF00u) != (survCol & 0xFFFFFF00u));
         CHECK((survCol & 0xFFFFFF00u) != (combCol & 0xFFFFFF00u));
-        CHECK_EQ(0x94u, static_cast<u32>(survCol & 0xFFu));
-        CHECK_EQ(0x9Cu, static_cast<u32>(combCol & 0xFFu));
+        CHECK_EQ(0xCCu, static_cast<u32>(survCol & 0xFFu));
+        CHECK_EQ(0xD2u, static_cast<u32>(combCol & 0xFFu));
 
         // Timing Bar terrain + hitlag underline always legible & distinct.
         CHECK_EQ(0xF4FAFFFFu, ui::timingTerrainColor(ui::kTimingHitlag, m));
@@ -1559,6 +1559,21 @@ TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
         gfx::Rgba tmWin  = ui::timingTerrainColor(ui::kTimingWindow, m);
         gfx::Rgba tmMiss = ui::timingTerrainColor(ui::kTimingEarlyLate, m);
         CHECK(cvdDeltaE(tmWin, tmMiss, m) >= 28.0);
+    }
+
+    // Secondary CVD pairs: every critical secondary pair must clear CIE76 Lab dE >= 20.
+    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorStartup, main::kColorblindDeuteran),
+                    ui::stateColor(ui::kStateColorDodge, main::kColorblindDeuteran),
+                    main::kColorblindDeuteran) >= 20.0);
+    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorActionable, main::kColorblindProtan),
+                    ui::stateColor(ui::kStateColorGrab, main::kColorblindProtan),
+                    main::kColorblindProtan) >= 20.0);
+    CHECK(cvdDeltaE(ui::stateColor(ui::kStateColorGalint, main::kColorblindTritan),
+                    ui::stateColor(ui::kStateColorDrop, main::kColorblindTritan),
+                    main::kColorblindTritan) >= 20.0);
+    for (u8 m = 1; m < main::kColorblindCount; m++)
+    {
+        CHECK(cvdDeltaE(ui::overlayTintRgba(5, m), ui::overlayTintRgba(7, m), m) >= 20.0);
     }
 }
 } // namespace tmeter_unit
