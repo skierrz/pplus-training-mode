@@ -311,7 +311,7 @@ namespace extra {
         }
         const void* task = reinterpret_cast<const void*>(
             game::wordAt(scheduler, kCategoryLists + 4u * static_cast<u32>(category)));
-        for (int n = 0; n < kMaxCategoryTasks && game::isRam(task); n++)
+        for (int n = 0; n < kMaxCategoryTasks && game::isRamWord(task, kTaskNext); n++)
         {
             StageObject* obj = NULL;
             const soModuleEnumeration* m = collVerifiedTaskModules(task, expectedKind, requireWork, obj);

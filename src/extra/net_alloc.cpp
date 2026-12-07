@@ -63,8 +63,9 @@ namespace extra {
         }
         game::HeapUsage u;
         u.largest = 0;
-        if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve
-            || u.largest - kCostumeReserve < need)
+        static const u32 kBlockHeader = 0x20u;
+        if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve + kBlockHeader
+            || u.largest - kCostumeReserve - kBlockHeader < need)
         {
             TM_LOG("extra: net_alloc refused %u B (largest %x, reserve %x)\n", need, u.largest,
                    static_cast<unsigned>(kCostumeReserve));
@@ -92,7 +93,7 @@ namespace extra {
             game::HeapUsage u;
             u.largest = 0;
             u32 cap = kArenaCap;
-            if (game::heapUsage(Heaps::Network, u) && u.largest >= cap + kCostumeReserve)
+            if (game::heapUsage(Heaps::Network, u) && u.largest >= cap + kCostumeReserve + 0x20u)
             {
                 void* slab = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), cap, 32);
                 if (game::isRam(slab))

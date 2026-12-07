@@ -331,6 +331,11 @@ namespace display {
         memset(s_rt.pending, 0, sizeof(s_rt.pending));
     }
 
+    void clearPendingPads()
+    {
+        memset(s_rt.pending, 0, sizeof(s_rt.pending));
+    }
+
     void systemPads(gfPadStatus* pads, bool allowSlowLatch)
     {
         DisplayRt& rt = s_rt;

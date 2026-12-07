@@ -143,12 +143,13 @@ namespace game {
     {
         // Always keep 0x110000 B (1,088 KiB) contiguous in Heaps::Network so P+'s
         // costume decompression (FitSamus27.pac = 0x10BA20 B) and Wii HOME Menu
-        // never fragment or fail.
+        // never fragment or fail (accounting for gfMemoryPool's 0x20 B header).
         static const u32 kCostumeReserve = 0x110000u;
+        static const u32 kBlockHeader = 0x20u;
         u32 need = (bytes + 31u) & ~31u;
         HeapUsage u;
-        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= kCostumeReserve
-            && u.largest - kCostumeReserve >= need)
+        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= kCostumeReserve + kBlockHeader
+            && u.largest - kCostumeReserve - kBlockHeader >= need)
         {
             void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
             if (isRam(p))
