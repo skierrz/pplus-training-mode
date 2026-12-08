@@ -11,6 +11,7 @@
 #include "shared/telemetry.h"
 
 class Fighter;
+class Stage;
 
 namespace tm {
 namespace extra {
@@ -104,6 +105,11 @@ namespace extra {
         u16 shortcutHintTimer;
         u32 hintArmResetCount;
         u32 hintArmCompletions;
+        // Techchase custom spot placement mode (0 = none, 1 = Move CPU, 2 = Move HMN).
+        u8 tcPlaceMode;
+        u8 tcPlaceGuard;
+        u32 tcPrevButtons;
+        Stage* tcCustomStage;
     };
 
     enum RestoreRuntimeMode {
@@ -128,6 +134,8 @@ namespace extra {
         void syncScenarioGuards(const ScenarioNet* net, u8 preset);
         void applyConfigAndPercents(ScenarioState& st, const ScenarioConfig* optCfg);
         void restoreRuntimeMods(int mode = kRestoreNormal);
+        void clearTechchaseCustom(ScenarioNet* net, bool resetPosToGround);
+        bool pinTechchaseSpot(ScenarioNet* net, u8 whichSide); // 0 = both, 1 = CPU only, 2 = HMN only
         const char* spStr(int idx);
     }
 }

@@ -23,6 +23,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPlatHorizontal) TM_L("Cycle") TM_L("Freeze") TM_L("Center") TM_L("Left") TM_L("Right") TM_LABELS_END
     TM_LABELS_BEGIN(kPlatDeadLine) TM_L("Cycle") TM_L("Freeze") TM_L("Close") TM_L("Far") TM_L("Mid") TM_LABELS_END
     TM_LABELS_BEGIN(kPlatRandall) TM_L("Cycle") TM_L("Freeze") TM_L("Left Out") TM_L("Right Out") TM_L("Hidden") TM_LABELS_END
+    TM_LABELS_BEGIN(kPlatWhispy) TM_L("Normal") TM_L("Off") TM_L("Blow Left") TM_L("Blow Right") TM_LABELS_END
 
     TM_LABELS_ASSERT(kHazards, main::kStageHazardCount, tm_stage_hazards_labels_match);
     TM_LABELS_ASSERT(kFodHeight, main::kFodHeightCount, tm_fod_height_labels_match);
@@ -149,18 +150,18 @@ namespace main {
         ui::Option& row = kRows[2];
 #endif
 #ifdef __MWERKS__
-        static const u16 kOffs[7] = {
+        static const u16 kOffs[8] = {
             kPs_cast_kPlatDefault, kPs_cast_kPlatGeneric, kPs_cast_kPlatLuigisMansion,
             kPs_cast_kPlatDelfino, kPs_cast_kPlatHorizontal, kPs_cast_kPlatDeadLine,
-            kPs_cast_kPlatRandall
+            kPs_cast_kPlatRandall, kPs_cast_kPlatWhispy
         };
 #else
-        static const char* const* const kTbls[7] = {
+        static const char* const* const kTbls[8] = {
             kPlatDefault, kPlatGeneric, kPlatLuigisMansion, kPlatDelfino, kPlatHorizontal,
-            kPlatDeadLine, kPlatRandall
+            kPlatDeadLine, kPlatRandall, kPlatWhispy
         };
 #endif
-        static const u8 kMaxs[7] = {4, 1, 3, 3, 4, 4, 4};
+        static const u8 kMaxs[8] = {4, 1, 3, 3, 4, 4, 4, 3};
         int idx = 0;
         switch (preset)
         {
@@ -172,6 +173,7 @@ namespace main {
         case extra::kPresetDeadLine: idx = 5; break;
         case extra::kPresetYoshisStory:
         case extra::kPresetYoshisIsland: idx = 6; break;
+        case extra::kPresetDreamLand: idx = 7; break;
         default: break;
         }
 #ifdef __MWERKS__
@@ -179,6 +181,7 @@ namespace main {
 #else
         row.data = kTbls[idx];
 #endif
+        row.name = (preset == extra::kPresetDreamLand) ? "Whispy Wind" : "Platforms";
         row.max = kMaxs[idx];
     }
 #pragma force_active reset

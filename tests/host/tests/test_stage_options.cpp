@@ -46,15 +46,21 @@ TEST(stage_options, dynamic_stage_classification_and_visibility)
     CHECK(!extra::presetHasPlatforms(p));
     CHECK(extra::presetHasFod(p));
 
-    // Dream Land (and alts sharing st_dreamland64_ht.rel).
+    // Dream Land (and alts sharing st_dreamland64_ht.rel): reuses row 2 as Whispy Wind.
     extra::StageDetectInput dl = empty;
     dl.modDreamLand = true;
     dl.hasWhispy2 = true;
     p = extra::classifyStagePreset(dl);
     CHECK_EQ(extra::kPresetDreamLand, p);
     CHECK(extra::presetHasHazards(p));
-    CHECK(!extra::presetHasPlatforms(p));
+    CHECK(extra::presetHasPlatforms(p));
+    CHECK_EQ(3, extra::presetPlatformMax(p));
     CHECK(!extra::presetHasFod(p));
+    main::setStagePlatformRowPreset(p);
+    CHECK(strcmp(ui::pages::kStageCast.options[2].name, "Whispy Wind") == 0);
+    CHECK_EQ(3, ui::pages::kStageCast.options[2].max);
+    main::setStagePlatformRowPreset(extra::kPresetSmashville);
+    CHECK(strcmp(ui::pages::kStageCast.options[2].name, "Platforms") == 0);
 
     // Smashville (and alts sharing st_smashville_ht.rel).
     extra::StageDetectInput sv = empty;

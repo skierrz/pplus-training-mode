@@ -29,7 +29,7 @@ namespace extra {
             kCurMaxMain = 14,
             kCurMaxVis = 14,
             kCurMaxPref = 13,
-            kCurMaxSub = 16,
+            kCurMaxSub = 18,
             kBttModeScratchTimed60 = 1,  // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
             kBttModeScratchInfinite = 2,
             kSynthPage = 0xFEu
@@ -86,7 +86,9 @@ namespace extra {
             kSynthItemFocus = 22,
             kSynthItemChoice = 23,
             kSynthItemRefill = 24,
-            kSynthItemDummy = 25
+            kSynthItemDummy = 25,
+            kSynthTcMoveCpu = 26,
+            kSynthTcMoveHmn = 27
         };
 
         struct RowRef {
@@ -331,9 +333,11 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [73..87] Techchase Subpage "Tech Options" (15 rows)
+            // [73..89] Techchase Subpage "Tech Options" (17 rows)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 2},   // Side
+            {kSynthPage, kSynthTcMoveCpu}, // Move CPU
+            {kSynthPage, kSynthTcMoveHmn}, // Move HMN
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
             {ui::pages::P_SCENARIOS, 13},  // Reaction Timer
             {ui::pages::P_SCENARIOS, 14},  // Tech Invisibility
@@ -498,7 +502,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
             {kSynthPage, kSynthSubMenu}     // More Setup >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 208, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 210, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -624,7 +628,7 @@ namespace extra {
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
              66, 73,
-             kCurModeTechchase, kCurVisFocused, 7, 15,
+             kCurModeTechchase, kCurVisFocused, 7, 17,
              21, 21, 22, 23, 8, 20, 23, 24, 32, 0},
 
             // 9: Edgeguard
@@ -634,7 +638,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             88, 98,
+             90, 100,
              kCurModeEdgeguard, kCurVisFocused, 10, 10,
              24, 24, 25, 26, 8, 21, 23, 24, 32, 0},
 
@@ -644,7 +648,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             108, 117,
+             110, 119,
              kCurModeSdi, kCurVisFocused, 9, 7,
              35, 36, 25, 37, 8, 30, 23, 24, 32, 0},
 
@@ -654,7 +658,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             124, 135,
+             126, 137,
              kCurModeLedgetech, kCurVisFocused, 11, 8,
              38, 39, 25, 51, 8, 31, 23, 24, 32, 0},
 
@@ -664,7 +668,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             143, 150,
+             145, 152,
              kCurModeSlideOff, kCurVisFocused, 7, 9,
              40, 40, 25, 52, 8, 39, 23, 24, 32, 0},
 
@@ -674,7 +678,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             164, 159,
+             166, 161,
              kCurModeCc, kCurVisFocused, 9, 5,
              41, 42, 25, 53, 8, 40, 23, 24, 32, 0},
 
@@ -684,7 +688,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             173, 151,
+             175, 153,
              kCurModeShieldDrop, kCurVisNoDi, 7, 8,
              43, 43, 25, 54, 8, 41, 23, 24, 32, 0},
 
@@ -694,7 +698,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             180, 159,
+             182, 161,
              kCurModeShieldPressure, kCurVisNoDi, 8, 5,
              44, 45, 25, 55, 8, 42, 23, 24, 32, 0},
 
@@ -704,7 +708,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             188, 159,
+             190, 161,
              kCurModeGrabDefense, kCurVisFocused, 8, 5,
              46, 47, 25, 56, 8, 43, 23, 24, 32, 0},
 
@@ -713,7 +717,7 @@ namespace extra {
              kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             196, 6,
+             198, 6,
              kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 8, 50, 22, 24, 12, 0},
 
@@ -724,7 +728,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             201, 0,
+             203, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
              57, 57, 25, 59, 8, 54, 22, 24, 58, 0}
         };
@@ -1034,6 +1038,18 @@ namespace extra {
             main::extraScenarioCall(main::kScenarioPracticeChanged);
         }
 
+        void tcMoveCpuPressed()
+        {
+            lab::closeMenu();
+            main::extraScenarioCall(main::kScenarioTechchaseMoveCpu);
+        }
+
+        void tcMoveHmnPressed()
+        {
+            lab::closeMenu();
+            main::extraScenarioCall(main::kScenarioTechchaseMoveHmn);
+        }
+
         void invokeRestart()
         {
             if (s_activeMode == kCurModeBtt)
@@ -1090,6 +1106,7 @@ namespace extra {
             }
         }
 
+#if !(defined(TM_MODULE_EXTRA) && defined(__MWERKS__))
         TM_LABELS_BEGIN(kSynthChoiceBlob)
             TM_L("Timed 30s") TM_L("Timed 60s") TM_L("Infinite")
             TM_L("Targets") TM_L("Follow P1")
@@ -1117,13 +1134,25 @@ namespace extra {
             TM_L("Off") TM_L("Stand") TM_L("Shield") TM_L("Juggle CPU")
         TM_LABELS_END
         TM_LABELS_ASSERT(kSynthChoiceBlob, 75, tm_synth_choice_blob_count);
+#endif
+#ifndef TM_MODULE_EXTRA
+        static const char kSynthNames[] =
+            "Mode\0Camera\0CPU Movement\0Difficulty\0Preset\0Lucas Setup\0"
+            "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
+            "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move HMN";
+#endif
+
+        const char* synthName(u8 idx)
+        {
+#ifdef TM_MODULE_EXTRA
+            return extraString(kExtraStrSynthNames, idx);
+#else
+            return nulStrAt(kSynthNames, idx);
+#endif
+        }
 
         ui::Option buildSynthOption(u8 synthId, const CuratedModeDesc& d)
         {
-            static const char kSynthNames[] =
-                "Mode\0Camera\0CPU Movement\0Difficulty\0Preset\0Lucas Setup\0"
-                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
-                "Focus\0Item\0Auto-Refill\0Practice Dummy";
             struct ChoiceDesc {
                 u8 synthId, flags, off, count, def, nameIdx, cbIdx, enIdx, lblIdx;
             };
@@ -1171,8 +1200,10 @@ namespace extra {
                     o.min = TM_CHOICE_LO;
                     o.max = static_cast<s16>(kChoices[i].count - 1);
                     o.def = kChoices[i].def;
-                    o.name = nulStrAt(kSynthNames, kChoices[i].nameIdx);
-#ifdef __MWERKS__
+                    o.name = synthName(kChoices[i].nameIdx);
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+                    o.data = extraString(kExtraStrSynthChoices, kChoices[i].lblIdx);
+#elif defined(__MWERKS__)
                     o.data = nulStrAt(kSynthChoiceBlob, kChoices[i].lblIdx);
 #else
                     o.data = &kSynthChoiceBlob[kChoices[i].lblIdx];
@@ -1187,7 +1218,7 @@ namespace extra {
             case kSynthSwapCpu:
                 o.kind = ui::kKindFunc;
                 o.flags = ui::kFlagHideWhenDisabled;
-                o.name = nulStrAt(kSynthNames, 10);
+                o.name = synthName(10);
                 o.data = s_swapCpuLabel;
                 o.onChange = swapCanonicalCpuPressed;
                 o.enabled = swapCpuEnabled;
@@ -1220,6 +1251,16 @@ namespace extra {
                 o.name = curStr(d.resetLblStrIdx);
                 o.data = s_resetLabel;
                 o.onChange = resetSettingsPressed;
+                break;
+            case kSynthTcMoveCpu:
+                o.kind = ui::kKindFunc;
+                o.name = synthName(15);
+                o.onChange = tcMoveCpuPressed;
+                break;
+            case kSynthTcMoveHmn:
+                o.kind = ui::kKindFunc;
+                o.name = synthName(16);
+                o.onChange = tcMoveHmnPressed;
                 break;
             default:
                 break;
@@ -1590,11 +1631,11 @@ namespace extra {
                                           || s_activeMode == kCurModeItemTraining);
                     return curDesc(isDrill ? 51 : 27);
                 }
-                static const u8 kSynthDesc[26] = {
+                static const u8 kSynthDesc[28] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58
+                    55, 56, 57, 58, 60, 61
                 };
-                if (ref.row >= 26) return NULL;
+                if (ref.row >= 28) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

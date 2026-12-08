@@ -228,7 +228,10 @@ namespace main {
         kScenarioStopDrill,
         kScenarioResetScenarioSettings,
         kScenarioResetDrillSettings,
-        kScenarioSwapCanonicalCpu
+        kScenarioSwapCanonicalCpu,
+        kScenarioTechchasePinSpot,
+        kScenarioTechchaseMoveCpu,
+        kScenarioTechchaseMoveHmn
     };
 
     // What the match module asks of the Character RNG / Fighter Mechanics code.

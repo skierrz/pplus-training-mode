@@ -311,7 +311,7 @@ $(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_
 EXTRA_STR_INPUTS := src/extra/btt_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
                     src/extra/hud_draw.cpp src/extra/menu_summaries.cpp src/main/ui/info_display.cpp \
                     src/extra/scenario_presets_core.inl src/extra/fighter_swap.cpp src/extra/replay_hud.cpp \
-                    src/common/credits_modal.h
+                    src/extra/pplus_tech_tracker.cpp src/extra/fighter_tech_eval.h src/common/credits_modal.h
 
 $(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py $(EXTRA_STR_INPUTS)
 	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py

@@ -511,6 +511,7 @@ namespace extra {
         net->pendingDownWaitMask = 0u;
         net->cpuHoldActiveFrames = 0u;
         net->ledgetechWallWarned = false;
+        clearTechchaseCustom(net, true);
         resetPlacedGlobals();
         syncDebugBlock(NULL, NULL);
         if (wasActive)
@@ -596,6 +597,94 @@ namespace extra {
     }
 
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    void scen_detail::clearTechchaseCustom(ScenarioNet* net, bool resetPosToGround)
+    {
+        if (net == NULL)
+        {
+            return;
+        }
+        if (net->tcPlaceMode == 1u && cpu::moveCpuActive())
+        {
+            cpu::moveCpuToggle();
+        }
+        net->tcPlaceMode = 0u;
+        net->tcPlaceGuard = 0u;
+        net->tcPrevButtons = 0u;
+        net->state.techCustom.valid = false;
+        net->tcCustomStage = NULL;
+        if (resetPosToGround)
+        {
+            ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+            if (m != NULL && m->techPosition == kTechPosCustom)
+            {
+                m->techPosition = 0u;
+                net->state.lastCfg.techPosition = 0u;
+            }
+        }
+    }
+
+    bool scen_detail::pinTechchaseSpot(ScenarioNet* net, u8 whichSide)
+    {
+        if (net == NULL)
+        {
+            return false;
+        }
+        ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        if (m == NULL || (net->state.activePreset != kScenarioTechchase && m->preset != kScenarioTechchase))
+        {
+            return false;
+        }
+        game::FighterRef hmnRef, cpuRef;
+        if (!game::findFighter(false, hmnRef) || !game::findFighter(true, cpuRef))
+        {
+            return false;
+        }
+        game::FighterState hmnFs, cpuFs;
+        if (!game::readState(hmnRef, hmnFs) || !game::readState(cpuRef, cpuFs))
+        {
+            return false;
+        }
+        StageGeometry geom;
+        liveGeometry(geom, true, true);
+        float hx = 0.0f, hy = 0.0f, cx = 0.0f, cy = 0.0f;
+        if (!snapTechCustomAnchor(geom, hmnFs.x, hmnFs.y, hx, hy)
+            || !snapTechCustomAnchor(geom, cpuFs.x, cpuFs.y, cx, cy))
+        {
+            return false;
+        }
+        const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
+        float hlr = (hm != NULL && game::isRam(hm->m_postureModule)) ? hm->m_postureModule->getLr()
+                                                                     : (cx >= hx ? 1.0f : -1.0f);
+        TechCustomSpot& tc = net->state.techCustom;
+        if (whichSide != 1u || !tc.valid)
+        {
+            tc.hmnX = hx;
+            tc.hmnY = hy;
+            tc.hmnLr = hlr < 0.0f ? -1.0f : 1.0f;
+        }
+        if (whichSide != 2u || !tc.valid)
+        {
+            tc.cpuX = cx;
+            tc.cpuY = cy;
+        }
+        tc.valid = true;
+        net->tcCustomStage = extraStage();
+        if (net->tcPlaceMode == 1u && cpu::moveCpuActive())
+        {
+            cpu::moveCpuToggle();
+        }
+        net->tcPlaceMode = 0u;
+        net->tcPlaceGuard = 0u;
+        m->techPosition = kTechPosCustom;
+        net->state.lastCfg.techPosition = kTechPosCustom;
+        resetScenarioAndCpu(net);
+        storage::notice(storage::kNoticeOk, "Techchase: Spot Pinned");
+        return true;
+    }
+
     static void stepTechchasePosition(ScenarioNet* net, int delta)
     {
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
@@ -608,6 +697,7 @@ namespace extra {
         StagePlatform sortedPlats[kMaxStagePlatforms];
         int nPlats = sortPlatformsLowestLeftToRight(geom, sortedPlats);
         u8 nextPos = stepTechPosition(m->techPosition, nPlats, delta);
+        clearTechchaseCustom(net, false);
         m->techPosition = nextPos;
         net->state.lastCfg.techPosition = nextPos;
         resetScenarioAndCpu(net);
@@ -620,6 +710,9 @@ namespace extra {
             storage::notice(storage::kNoticeOk, "Techchase: Platform %u", static_cast<unsigned>(nextPos));
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void adjustScenarioSpacing(ScenarioNet* net, int delta)
     {
@@ -714,6 +807,14 @@ namespace extra {
                 }
             }
             applyConfigAndPercents(s_state, NULL);
+            if (s_state.activePreset != kScenarioTechchase)
+            {
+                clearTechchaseCustom(net, false);
+            }
+            else if (ui::pages::scenarioMenuState()->techPosition == kTechPosCustom && !s_state.techCustom.valid)
+            {
+                pinTechchaseSpot(net, 0u);
+            }
             if (s_state.activePreset == kScenarioOff)
             {
                 net->fromBootMenu = false;
@@ -740,6 +841,7 @@ namespace extra {
         {
             dismissLedgedashHud();
             resetComboCounterHud();
+            clearTechchaseCustom(net, false);
             discardScenarioSnapshot(s_state);
             initScratchDefaults();
             net->fromBootMenu = false;
@@ -752,6 +854,32 @@ namespace extra {
         else if (call == main::kScenarioComboReposition) comboTrainerRepositionCpu();
         else if (call == main::kScenarioStepPosUp) stepTechchasePosition(net, 1);
         else if (call == main::kScenarioStepPosDown) stepTechchasePosition(net, -1);
+        else if (call == main::kScenarioTechchasePinSpot)
+        {
+            pinTechchaseSpot(net, net->tcPlaceMode);
+        }
+        else if (call == main::kScenarioTechchaseMoveCpu)
+        {
+            if (s_state.activePreset == kScenarioTechchase)
+            {
+                if (!cpu::moveCpuActive()) cpu::moveCpuToggle();
+                net->tcPlaceMode = 1u;
+                net->tcPlaceGuard = 12u;
+                net->tcPrevButtons = 0xFFFFFFFFu;
+                storage::notice(storage::kNoticeOk, "Move CPU: A/D-Right Pin, B Cancel");
+            }
+        }
+        else if (call == main::kScenarioTechchaseMoveHmn)
+        {
+            if (s_state.activePreset == kScenarioTechchase)
+            {
+                if (cpu::moveCpuActive()) cpu::moveCpuToggle();
+                net->tcPlaceMode = 2u;
+                net->tcPlaceGuard = 12u;
+                net->tcPrevButtons = 0xFFFFFFFFu;
+                storage::notice(storage::kNoticeOk, "Move HMN: A/D-Right Pin, B Cancel");
+            }
+        }
         else if (call == main::kScenarioSpacingCloser) adjustScenarioSpacing(net, -2);
         else if (call == main::kScenarioSpacingFarther) adjustScenarioSpacing(net, 2);
         else if (call == main::kScenarioPracticeChanged)
@@ -790,6 +918,7 @@ namespace extra {
         }
         else if (call == main::kScenarioResetScenarioSettings)
         {
+            clearTechchaseCustom(net, false);
             u8 cur = ui::pages::scenarioMenuState()->preset;
             if (cur != kScenarioOff && cur < kScenarioCount)
             {

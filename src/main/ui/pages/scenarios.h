@@ -42,7 +42,7 @@ namespace pages {
         u8 grabPctMode;       // 0 = Random 0-79%, 1 = Current P1 %
         // Techchase
         u8 techSetup;         // 0 = Tumble Drop [def], 1 = Free Hit
-        u8 techPosition;      // 0 = Ground [def], 1..4 = Platform 1..4
+        u8 techPosition;      // 0 = Ground [def], 1..4 = Platform 1..4, 5 = Custom
         u8 techEscape;        // 0 = Intang Flash [def], 1 = Spotdodge, 2 = Jab, 3 = Jump, 4 = Shield, 5 = Roll, 6 = None
         u8 techInvisMode;     // 0 = Off, 1 = CPU, 2 = All, 3 = Flash
         u8 techInvisDelay;    // 0..15f

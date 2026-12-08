@@ -249,6 +249,13 @@ namespace extra {
         const ScenarioState& st = net->state;
         bool wide = gfx::widescreen();
         const ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
+        if (net->tcPlaceMode != 0u && !lab::menuOpen())
+        {
+            const char* pTxt = net->tcPlaceMode == 1u ? "MOVE CPU: A / D-Right Pin   B Cancel"
+                                                      : "MOVE HMN: A / D-Right Pin   B Cancel";
+            drawShortcutHint(pTxt, kShortcutHintFrames - 6, wide);
+            return;
+        }
         tickAndDrawScenarioHint(net, st, m->shieldRole, wide);
         if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
         {

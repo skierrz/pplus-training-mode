@@ -1602,14 +1602,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (60 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 60; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (62 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 62; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 60) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 62) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -4740,7 +4740,7 @@ TEST(menu, wave2e_fast_step_page_jump_and_curated_z_reset_parity)
     CHECK(ui::menuStep(kDef, st, inPageUp)); // At top edge: menu stays open, no wrap, stays at 0
     CHECK_EQ(0, static_cast<int>(st.cursor[0]));
 
-    // 3. All 18 Curated Modes wire Z: Reset / Restart cleanly.
+    // 3. All 18 Curated Modes wire Z: Reset / Restart cleanly; Techchase Tech Options exposes Move CPU / Move HMN.
     bootLab();
     for (u8 mode = extra::kCurModeBtt; mode < extra::kCurModeCount; mode++)
     {
@@ -4749,6 +4749,13 @@ TEST(menu, wave2e_fast_step_page_jump_and_curated_z_reset_parity)
         REQUIRE(sc != NULL);
         CHECK(sc->onZAction != NULL);
         CHECK(sc->zActionLabel != NULL && sc->zActionLabel[0] != '\0');
+        if (mode == extra::kCurModeTechchase)
+        {
+            const ui::Page* sub = ui::labMenu().pages[extra::kCurPageSub];
+            REQUIRE(sub != NULL && sub->count == 17);
+            CHECK(strcmp(sub->options[2].name, "Move CPU") == 0);
+            CHECK(strcmp(sub->options[3].name, "Move HMN") == 0);
+        }
     }
     CHECK(extra::curatedMenuUninstall());
     storage::detach();

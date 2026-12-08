@@ -7,6 +7,7 @@
 
 #include "extra/drill_frame_snapshot.h"
 #include "extra/fighter_tech_eval.h"
+#include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/slideoff_grab_eval.h"
 #include "main/game/tracker.h"
@@ -80,38 +81,37 @@ namespace extra {
             }
         }
 
+#ifndef TM_MODULE_EXTRA
+        static const char kTechMenuNames[] =
+            "\0JC Shine\0Float Cancel\0Hover / TP\0DJC / Parry\0DJC / PSI\0Shellshift\0"
+            "Beam / Tether\0SWD / Zair\0Bomb AGT\0Banana AGT\0Gyro AGT\0Zair / Tether\0"
+            "ASC\0Quick Draw JC\0Glide Cancel\0Wall Climb\0Needle / Trans\0IC Desync\0"
+            "Tipper\0Sweetspot\0Sweet Knee\0Rest\0Misfire\0Cypher Cancel\0Judge\0Spin Dash JC";
+#endif
+
         const char* uniqueFighterMenuLabel(int ftKind)
         {
-            switch (ftKind)
+            static const u8 kIdx[50] = {
+                0,  0,  9,  8,  4,  0,  1,  0,  23, 21, // 0x00..0x09 (Link=9, Samus=8, Yoshi=4, Fox=1, Luigi=23, Falcon=21)
+                5,  0,  2,  17, 17, 18, 18, 19, 25, 1,  // 0x0A..0x13 (Ness=5, Peach=2, Zelda/Sheik=17, ICs=18, Marth=19, G&W=25, Falco=1)
+                2,  0,  15, 15, 12, 0,  5,  10, 0,  15, // 0x14..0x1D (Ganon=2, MK=15, Pit=15, ZSS=12, Lucas=5, Diddy=10, Charizard=15)
+                6,  7,  0,  13, 14, 11, 0,  22, 3,  20, // 0x1E..0x27 (Squirtle=6, Ivy=7, Lucario=13, Ike=14, ROB=11, Puff=22, Mewtwo=3, Roy=20)
+                0,  9,  0,  0,  1,  16, 24, 26, 0,  0   // 0x28..0x31 (TL=9, Wolf=1, Knux=16, Snake=24, Sonic=26)
+            };
+            if (ftKind < 0 || ftKind >= 50 || kIdx[ftKind] == 0)
             {
-                case kFtEvalFox: case kFtEvalFalco: case kFtEvalWolf: return "JC Shine";
-                case kFtEvalPeach: case kFtEvalGanondorf: return "Float Cancel";
-                case kFtEvalMewtwo: return "Hover / TP";
-                case kFtEvalYoshi: return "DJC / Parry";
-                case kFtEvalNess: case kFtEvalLucas: return "DJC / PSI";
-                case kFtEvalSquirtle: return "Shellshift";
-                case kFtEvalSamus: return "SWD / Zair";
-                case kFtEvalLink: case kFtEvalToonLink: return "Bomb AGT";
-                case kFtEvalDiddy: return "Banana AGT";
-                case kFtEvalRob: return "Gyro AGT";
-                case kFtEvalIvysaur: return "Beam / Tether";
-                case kFtEvalZss: return "Zair / Tether";
-                case kFtEvalLucario: return "ASC";
-                case kFtEvalIke: return "Quick Draw JC";
-                case kFtEvalSonic: return "Spin Dash JC";
-                case kFtEvalCharizard: case kFtEvalMetaKnight: case kFtEvalPit: return "Glide Cancel";
-                case kFtEvalKnuckles: return "Wall Climb";
-                case kFtEvalZelda: case kFtEvalSheik: return "Needle / Trans";
-                case kFtEvalPopo: case kFtEvalNana: return "IC Desync";
-                case kFtEvalMarth: return "Tipper";
-                case kFtEvalRoy: return "Sweetspot";
-                case kFtEvalFalcon: return "Sweet Knee";
-                case kFtEvalJigglypuff: return "Rest";
-                case kFtEvalLuigi: return "Misfire";
-                case kFtEvalSnake: return "Cypher Cancel";
-                case kFtEvalGameWatch: return "Judge";
-                default: return NULL;
+                return NULL;
             }
+#ifdef TM_MODULE_EXTRA
+            return extraString(kExtraStrTechNames, kIdx[ftKind]);
+#else
+            const char* p = kTechMenuNames;
+            for (u8 n = kIdx[ftKind]; n > 0; n--)
+            {
+                while (*p++ != '\0') {}
+            }
+            return p;
+#endif
         }
 
         gfx::Rgba gradeToOsdColor(u8 grade)
@@ -283,25 +283,36 @@ namespace extra {
             }
             if (ss.work != NULL)
             {
-                if (ftKind == kFtEvalPeach) in.workBit = ss.work->isFlag(0x12000000u | 62u) ? 1 : 0;
-                else if (ftKind == kFtEvalMewtwo) in.workBit = ss.work->isFlag(0x12000000u | 97u) ? 1 : 0;
-                else if (ftKind == kFtEvalYoshi || ftKind == kFtEvalNess || ftKind == kFtEvalLucas)
+                // Compact 44 B lookup replaces a 168 B MWCC .data jump table over sparse ftKind IDs.
+                // mode: 0=LA-Bit, 1=RA-Bit, 2=LA-Basic, 3=LA-Float
+                static const struct { u8 kind; u8 mode; u8 idx; } kWorkSpec[] = {
+                    { kFtEvalPeach,     0u, 62u  },
+                    { kFtEvalMewtwo,    0u, 97u  },
+                    { kFtEvalYoshi,     1u, 33u  },
+                    { kFtEvalNess,      1u, 33u  },
+                    { kFtEvalLucas,     1u, 33u  },
+                    { kFtEvalLuigi,     0u, 113u },
+                    { kFtEvalLuigi,     2u, 91u  },
+                    { kFtEvalLink,      2u, 81u  },
+                    { kFtEvalToonLink,  2u, 81u  },
+                    { kFtEvalDiddy,     2u, 81u  },
+                    { kFtEvalRob,       2u, 81u  },
+                    { kFtEvalSheik,     2u, 64u  },
+                    { kFtEvalGameWatch, 2u, 68u  },
+                    { kFtEvalIvysaur,   3u, 27u  }
+                };
+                for (u32 w = 0; w < sizeof(kWorkSpec) / sizeof(kWorkSpec[0]); w++)
                 {
-                    in.workBit = ss.work->isFlag(0x22000000u | 33u) ? 1 : 0;
+                    if (ftKind != static_cast<int>(kWorkSpec[w].kind))
+                    {
+                        continue;
+                    }
+                    const u32 idx = kWorkSpec[w].idx;
+                    if (kWorkSpec[w].mode == 0u) in.workBit = ss.work->isFlag(0x12000000u | idx) ? 1 : 0;
+                    else if (kWorkSpec[w].mode == 1u) in.workBit = ss.work->isFlag(0x22000000u | idx) ? 1 : 0;
+                    else if (kWorkSpec[w].mode == 2u) in.workInt = ss.work->getInt(0x10000000u | idx);
+                    else in.workFloat = ss.work->getFloat(0x11000000u | idx);
                 }
-                else if (ftKind == kFtEvalLuigi)
-                {
-                    in.workBit = ss.work->isFlag(0x12000000u | 113u) ? 1 : 0;
-                    in.workInt = ss.work->getInt(0x10000000u | 91u);
-                }
-                else if (ftKind == kFtEvalLink || ftKind == kFtEvalToonLink || ftKind == kFtEvalDiddy
-                         || ftKind == kFtEvalRob)
-                {
-                    in.workInt = ss.work->getInt(0x10000000u | 81u);
-                }
-                else if (ftKind == kFtEvalSheik) in.workInt = ss.work->getInt(0x10000000u | 64u);
-                else if (ftKind == kFtEvalGameWatch) in.workInt = ss.work->getInt(0x10000000u | 68u);
-                else if (ftKind == kFtEvalIvysaur) in.workFloat = ss.work->getFloat(0x11000000u | 27u);
             }
             if (ftKind == kFtEvalPopo || ftKind == kFtEvalNana)
             {

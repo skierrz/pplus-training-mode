@@ -549,6 +549,10 @@ namespace extra {
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta)
     {
         int maxPos = platformCount > kTechPosMax ? kTechPosMax : (platformCount > 0 ? platformCount : 0);
+        if (currentPos >= kTechPosCustom)
+        {
+            return delta < 0 ? static_cast<u8>(maxPos) : 0u;
+        }
         int total = maxPos + 1;
         int cur = currentPos <= maxPos ? static_cast<int>(currentPos) : 0;
         int next = (cur + delta) % total;
@@ -557,6 +561,48 @@ namespace extra {
             next += total;
         }
         return static_cast<u8>(next);
+    }
+
+    bool snapTechCustomAnchor(const StageGeometry& geom, float rawX, float rawY, float& outX, float& outY)
+    {
+        if (!geom.floor.valid || !math::isFinitef(rawX) || !math::isFinitef(rawY))
+        {
+            return false;
+        }
+        float bestL = geom.floor.leftX;
+        float bestR = geom.floor.rightX;
+        float bestY = geom.floor.centerY;
+        int nPlats = geom.platformCount < kMaxStagePlatforms ? geom.platformCount : static_cast<int>(kMaxStagePlatforms);
+        for (int i = 0; i < nPlats; i++)
+        {
+            const StagePlatform& p = geom.platforms[i];
+            if (!p.valid || p.rightX <= p.leftX)
+            {
+                continue;
+            }
+            if (rawX >= p.leftX - 3.0f && rawX <= p.rightX + 3.0f && rawY >= p.y - 4.0f && rawY <= p.y + 36.0f
+                && p.y > bestY)
+            {
+                bestL = p.leftX;
+                bestR = p.rightX;
+                bestY = p.y;
+            }
+        }
+        float pad = 3.0f;
+        float x = (bestR - bestL > 2.0f * pad) ? clampf(rawX, bestL + pad, bestR - pad) : (0.5f * (bestL + bestR));
+        float y = bestY;
+        if (geom.blast.valid)
+        {
+            float loX = geom.blast.left + 8.0f;
+            float hiX = geom.blast.right - 8.0f;
+            if (loX <= hiX) x = clampf(x, loX, hiX);
+            float loY = geom.blast.bottom + 10.0f;
+            float hiY = geom.blast.top - 24.0f;
+            if (loY <= hiY) y = clampf(y, loY, hiY);
+        }
+        outX = x;
+        outY = y;
+        return true;
     }
 
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
@@ -711,7 +757,7 @@ namespace extra {
         static const u8 kLim[36] = {
             kScenarioCount, kScenarioSideCount, kScenarioSideCount, kMultiHitMoveCount, kOosCount,
             kLtSpawnCount, kLtDjCount, kLtAtkCount, kSdPlatCount, kSdSpaceCount,
-            kSdFaceCount, kGrabActCount, kGrabPctCount, kTechSetupCount, kTechPosMax + 1,
+            kSdFaceCount, kGrabActCount, kGrabPctCount, kTechSetupCount, kTechPosCount,
             kTechEscCount, main::kTechInvisCount, 16, 2, main::kPreTechDriftCount,
             kTechTdiCount, 2, kEgSetupCount, kEgStrCount, kEgDistCount,
             kEgDjCount, main::kRecMixupCount, kLtStartCount, kLtTimeCount, kShieldRoleCount,
@@ -982,7 +1028,31 @@ namespace extra {
         "%u / %u\0%s / %s\0%uf Late\0%u\0Drop f%u\0Plat %u\0%uf Shield\0%du  P%u\0"
         "Frame %u/20\0%u / %uf\0%uf Out\0%u%%\0%uf Held\0%u Hits\0Hit 2 (%u/%u)\0"
         "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early\0"
-        "f1 Perfect\0+%uf Late";
+        "f1 Perfect\0+%uf Late\0"
+        // 72..77: shield defense attacks
+        "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Atk\0Getup Atk\0Random\0"
+        // 78..83: shield drop fail labels
+        "Spot Dodge\0Roll\0Jump\0Shield Off\0Grab\0Slid Off\0"
+        // 84..86: shield drop method labels
+        "Base\0Axe / UCF\0Shai\0"
+        // 87..90: slide-off outcome labels
+        "Slid Off\0Tech Roll\0Launched\0Stuck\0"
+        // 91..98: ledgetech attack labels
+        "D-Tilt\0F-Tilt\0F-Smash\0D-Smash\0D-Air\0Neutral B\0Side B\0Random\0"
+        // 99..102: ledgetech below presets
+        "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm\0"
+        // 103..105: ledgetech spike presets
+        "Falco D-Air\0DK D-Air\0Ganon D-Air\0"
+        // 106..108: ledgetech pass labels
+        "Wall Tech\0Walljump Tech\0Ceiling Tech\0"
+        // 109..112: grab DI goals
+        "Auto\0Survival\0Away\0In\0"
+        // 113..115: grab DI grades
+        "Good DI\0Weak DI\0Bad DI\0"
+        // 116..122: SDI outcome labels
+        "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0Whiffed\0"
+        // 123..128: Floorhug / CC labels
+        "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down";
 #endif
 
     static const char* plateStr(int idx)
@@ -1067,7 +1137,6 @@ namespace extra {
         }
         else if (p == kScenarioShieldPressure)
         {
-            static const char kDefNames[] = "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Atk\0Getup Atk\0Random";
             if (cfg.shieldRole == kShieldRoleDefense)
             {
                 if (st.oosLastResult == kOosOutPunished) setRowI(out.rows[0], 3, 29, kScenarioPlateGreen);
@@ -1076,7 +1145,7 @@ namespace extra {
                 else setRowI(out.rows[0], 3, 23, kScenarioPlateMuted);
                 u8 atk = (cfg.shieldDefAttack == kShieldDefRandom && st.resetCount > 0u) ? st.resolvedShieldDefAtk
                                                                                          : cfg.shieldDefAttack;
-                setRowS(out.rows[1], 4, nulIdxStr(kDefNames, atk < kShieldDefCount ? atk : 0), kScenarioPlateWhite);
+                setRowI(out.rows[1], 4, static_cast<u8>(72u + (atk < kShieldDefCount ? atk : 0u)), kScenarioPlateWhite);
                 formatStreakRow(st, out.rows[2]);
             }
             else
@@ -1089,13 +1158,11 @@ namespace extra {
         }
         else if (p == kScenarioShieldDrop)
         {
-            static const char kSdFailLbl[] = "Spot Dodge\0Roll\0Jump\0Shield Off\0Grab\0Slid Off";
-            static const char kSdMethLbl[] = "Base\0Axe / UCF\0Shai";
             formatStreakRow(st, out.rows[2]);
             if (st.sdExitKind == kSdExitPass)
             {
                 fmtRow1(out.rows[0], 7, 53, kScenarioPlateGreen, st.sdDropFrames > 0u ? st.sdDropFrames : 1u);
-                setRowS(out.rows[1], 8, nulIdxStr(kSdMethLbl, st.sdMethod < 3u ? st.sdMethod : 0u), kScenarioPlateWhite);
+                setRowI(out.rows[1], 8, static_cast<u8>(84u + (st.sdMethod < 3u ? st.sdMethod : 0u)), kScenarioPlateWhite);
             }
             else if (st.sdExitKind == kSdExitLate)
             {
@@ -1106,7 +1173,7 @@ namespace extra {
             {
                 bool slid = st.sdExitKind == kSdExitSlidOff;
                 u32 col = slid ? kScenarioPlateMuted : kScenarioPlateRed;
-                setRowS(out.rows[0], 7, nulIdxStr(kSdFailLbl, st.sdExitKind - kSdExitSpotDodge), col);
+                setRowI(out.rows[0], 7, static_cast<u8>(78u + (st.sdExitKind - kSdExitSpotDodge)), col);
                 setRowI(out.rows[1], 8, slid ? 33 : 34, col);
             }
             else
@@ -1119,11 +1186,10 @@ namespace extra {
         }
         else if (p == kScenarioSlideOff)
         {
-            static const char kSlideLbl[] = "Slid Off\0Tech Roll\0Launched\0Stuck";
             formatStreakRow(st, out.rows[2]);
             if (st.slideOutcome >= kSlideOutPass && st.slideOutcome <= kSlideOutStuck)
             {
-                setRowS(out.rows[0], 10, nulIdxStr(kSlideLbl, st.slideOutcome - 1u),
+                setRowI(out.rows[0], 10, static_cast<u8>(87u + (st.slideOutcome - 1u)),
                         st.slideOutcome == kSlideOutPass ? kScenarioPlateGreen : kScenarioPlateRed);
             }
             else
@@ -1151,15 +1217,11 @@ namespace extra {
         }
         else if (p == kScenarioLedgetech)
         {
-            static const char kLtNames[] = "D-Tilt\0F-Tilt\0F-Smash\0D-Smash\0D-Air\0Neutral B\0Side B\0Random";
-            static const char kBelowLabels[] = "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm";
-            static const char kSpikeLabels[] = "Falco D-Air\0DK D-Air\0Ganon D-Air";
-            static const char kPassLbl[] = "Wall Tech\0Walljump Tech\0Ceiling Tech";
             formatStreakRow(st, out.rows[2]);
 
             if (st.ltOutcome >= kLtOutWallTech && st.ltOutcome <= kLtOutCeilTech)
             {
-                setRowS(out.rows[0], 10, nulIdxStr(kPassLbl, st.ltOutcome - kLtOutWallTech), kScenarioPlateGreen);
+                setRowI(out.rows[0], 10, static_cast<u8>(106u + (st.ltOutcome - kLtOutWallTech)), kScenarioPlateGreen);
                 fmtRow1(out.rows[1], 13, 57, kScenarioPlateWhite, st.ltFrameInWin > 0u ? st.ltFrameInWin : 1u);
             }
             else if (st.ltOutcome == kLtOutWallBounce || st.ltOutcome == kLtOutNoTech)
@@ -1179,27 +1241,25 @@ namespace extra {
                         st.sawWallTech ? kScenarioPlateGreen : kScenarioPlateMuted);
                 if (cfg.ledgetechMode == kLtModeOffstageSpike)
                 {
-                    setRowS(out.rows[1], 14,
-                            cfg.ledgetechPreset < 3 ? nulIdxStr(kSpikeLabels, cfg.ledgetechPreset) : plateStr(43),
+                    setRowI(out.rows[1], 14,
+                            cfg.ledgetechPreset < 3 ? static_cast<u8>(103u + cfg.ledgetechPreset) : static_cast<u8>(43u),
                             kScenarioPlateWhite);
                 }
                 else if (cfg.ledgetechPreset < 4)
                 {
-                    setRowS(out.rows[1], 15, nulIdxStr(kBelowLabels, cfg.ledgetechPreset), kScenarioPlateWhite);
+                    setRowI(out.rows[1], 15, static_cast<u8>(99u + cfg.ledgetechPreset), kScenarioPlateWhite);
                 }
                 else
                 {
                     u8 atk = (cfg.ledgetechAttack == kLtAtkRandom && st.resetCount > 0u) ? st.resolvedLedgetechAttack
                                                                                          : cfg.ledgetechAttack;
-                    setRowS(out.rows[1], 15, nulIdxStr(kLtNames, atk < kLtAtkCount ? atk : kLtAtkDsmash),
+                    setRowI(out.rows[1], 15, static_cast<u8>(91u + (atk < kLtAtkCount ? atk : kLtAtkDsmash)),
                             kScenarioPlateWhite);
                 }
             }
         }
         else if (p == kScenarioGrabEscape)
         {
-            static const char kDiGoals[] = "Auto\0Survival\0Away\0In";
-            static const char kDiGrades[] = "Good DI\0Weak DI\0Bad DI";
             formatStreakRow(st, out.rows[2]);
             if (cfg.grabAction >= kGrabActRandThrow && cfg.grabAction <= kGrabActDThrow)
             {
@@ -1208,10 +1268,10 @@ namespace extra {
                     u32 col = st.grabDiGrade == kGrabDiGood
                                   ? kScenarioPlateGreen
                                   : (st.grabDiGrade == kGrabDiWeak ? kScenarioPlateAmber : kScenarioPlateRed);
-                    setRowS(out.rows[0], 16, nulIdxStr(kDiGrades, st.grabDiGrade - 1u), col);
+                    setRowI(out.rows[0], 16, static_cast<u8>(113u + (st.grabDiGrade - 1u)), col);
                 }
                 else setRowI(out.rows[0], 16, 23, kScenarioPlateMuted);
-                setRowS(out.rows[1], 17, nulIdxStr(kDiGoals, cfg.grabDiGoal < 4u ? cfg.grabDiGoal : 0u),
+                setRowI(out.rows[1], 17, static_cast<u8>(109u + (cfg.grabDiGoal < 4u ? cfg.grabDiGoal : 0u)),
                         kScenarioPlateWhite);
             }
             else if (st.sawGrabEscape)
@@ -1234,7 +1294,6 @@ namespace extra {
         }
         else if (p == kScenarioMultiHitSdi)
         {
-            static const char kSdiLbl[] = "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0Whiffed";
             formatStreakRow(st, out.rows[2]);
             u8 outCode = st.sdiOutcome;
             if (outCode == kSdiOutNone && st.sdiEscaped) outCode = kSdiOutEscaped;
@@ -1243,7 +1302,7 @@ namespace extra {
                 u32 col = outCode <= kSdiOutSurvived
                               ? kScenarioPlateGreen
                               : (outCode == kSdiOutWhiffed ? kScenarioPlateMuted : kScenarioPlateRed);
-                setRowS(out.rows[0], 10, nulIdxStr(kSdiLbl, outCode - 1u), col);
+                setRowI(out.rows[0], 10, static_cast<u8>(116u + (outCode - 1u)), col);
             }
             else if (st.sdiHitCount == 1u) setRowI(out.rows[0], 10, 46, kScenarioPlateGold);
             else if (st.sdiHitCount > 1u) fmtRow1(out.rows[0], 10, 62, kScenarioPlateGold, st.sdiHitCount);
@@ -1286,7 +1345,6 @@ namespace extra {
         }
         else if (p == kScenarioFloorhug)
         {
-            static const char kFhLbl[] = "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down";
             formatStreakRow(st, out.rows[2]);
             if (st.ccOutcome == kCcOutPunished) setRowI(out.rows[0], 10, 29, kScenarioPlateGreen);
             else if (st.ccOutcome == kCcOutLate)
@@ -1295,7 +1353,7 @@ namespace extra {
             }
             else if (st.fhLastOutcome >= 1u && st.fhLastOutcome <= 6u)
             {
-                setRowS(out.rows[0], 10, nulIdxStr(kFhLbl, st.fhLastOutcome - 1u),
+                setRowI(out.rows[0], 10, static_cast<u8>(123u + (st.fhLastOutcome - 1u)),
                         st.fhLastOutcome <= 4u ? kScenarioPlateGreen : kScenarioPlateAmber);
             }
             else setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);

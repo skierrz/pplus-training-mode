@@ -499,7 +499,7 @@ namespace extra {
             stage->updateStagePositions();
         }
 
-        static void applyDreamLand(const LiveStage& live, bool hazardOff, bool hazardChanged, bool force)
+        static void applyDreamLand(const LiveStage& live, bool hazardOff, u8 platMode, bool hazardChanged, bool force)
         {
             Ground* whispy = live.whispy;
             Stage* stage = extraStage();
@@ -524,51 +524,58 @@ namespace extra {
             u32* timerBits = reinterpret_cast<u32*>(wb + kWhispyTimerOffset);
             u8* state = wb + kWhispyStateOffset;
             u8* subState = wb + kWhispySubStateOffset;
+            WhispyLockDecision d = resolveWhispyLock(platMode, *state, hazardOff);
 
-            if (hazardOff)
+            if (d.clearActiveWind)
             {
-                // Hold Whispy's wind cooldown at quiet NaN (identical to STDT[21]).
-                *timerBits = kQuietNaN;
-                // Blow states 4 and 5 own active wind trigger, quake(1), and effect.
-                if (*state == 4 || *state == 5)
+                stTrigger* trig = *reinterpret_cast<stTrigger**>(wb + kWhispyTriggerOffset);
+                if (game::isRam(trig))
                 {
-                    stTrigger* trig = *reinterpret_cast<stTrigger**>(wb + kWhispyTriggerOffset);
-                    if (game::isRam(trig))
-                    {
-                        trig->setAreaSleep(true);
-                    }
-                    CmRemoveQuakeFn removeQuake = reinterpret_cast<CmRemoveQuakeFn>(kCmRemoveQuakeAddr);
-                    removeQuake(1);
-                    u32* efIdPtr = reinterpret_cast<u32*>(wb + kWhispyEfIdOffset);
-                    u32 efId = *efIdPtr;
-                    void* ecMgr = reinterpret_cast<void*>(game::wordAt(reinterpret_cast<void*>(kEcMgrPtrAddr), 0));
-                    if (efId != 0 && game::isRam(ecMgr))
-                    {
-                        EcEndEffectFn endEf = reinterpret_cast<EcEndEffectFn>(kEcEndEffectAddr);
-                        endEf(ecMgr, efId);
-                    }
-                    *efIdPtr = 0;
+                    trig->setAreaSleep(true);
                 }
-                // Abort wind prep/blow/end/shake states (2..8) back to idle anim 0.
-                if (*state >= 2 && *state <= 8)
+                CmRemoveQuakeFn removeQuake = reinterpret_cast<CmRemoveQuakeFn>(kCmRemoveQuakeAddr);
+                removeQuake(1);
+                u32* efIdPtr = reinterpret_cast<u32*>(wb + kWhispyEfIdOffset);
+                u32 efId = *efIdPtr;
+                void* ecMgr = reinterpret_cast<void*>(game::wordAt(reinterpret_cast<void*>(kEcMgrPtrAddr), 0));
+                if (efId != 0 && game::isRam(ecMgr))
                 {
-                    VWhispyAnim setAnim = reinterpret_cast<VWhispyAnim>(vtableSlot(whispy, 0x1D0));
-                    if (setAnim != NULL)
-                    {
-                        setAnim(whispy, 0, 0, 1, wb + kWhispyAnimWorkOffset);
-                    }
-                    *subState = 0;
-                    *state = 0;
+                    EcEndEffectFn endEf = reinterpret_cast<EcEndEffectFn>(kEcEndEffectAddr);
+                    endEf(ecMgr, efId);
                 }
+                *efIdPtr = 0;
             }
-            else
+            if (d.forceAbort)
             {
-                // Re-enable wind: if timer is NaN (from HazOff) or transitioning OFF -> ON,
-                // set state = 11 so grDxGreensWhispy::update cleanly re-seeds [800, 1800].
-                bool isNaN = ((*timerBits & 0x7F800000u) == 0x7F800000u) && ((*timerBits & 0x007FFFFFu) != 0);
-                if (hazardChanged || isNaN)
+                VWhispyAnim setAnim = reinterpret_cast<VWhispyAnim>(vtableSlot(whispy, 0x1D0));
+                if (setAnim != NULL)
                 {
-                    *state = 11;
+                    setAnim(whispy, 0, 0, 1, wb + kWhispyAnimWorkOffset);
+                }
+                *subState = 0;
+                *state = kWhispyStateWait0;
+            }
+            if (d.holdQuietNaN)
+            {
+                *timerBits = d.timerBits;
+            }
+            else if (d.triggerBlow)
+            {
+                *reinterpret_cast<float*>(wb + kWhispyTimerOffset) = d.timerValue;
+                *subState = 0;
+                *state = d.targetState;
+            }
+            else if (d.keepBlowing)
+            {
+                // Keep Whispy blowing indefinitely while locked to Blow Left / Blow Right.
+                *(wb + kWhispyOffBlowLoops) = static_cast<u8>(kWhispyBlowLoopsMin);
+            }
+            else if (!d.overrideActive)
+            {
+                // Re-enable natural wind cycle when returning to Normal from HazOff or Off.
+                if (hazardChanged || whispyTimerIsNaN(*timerBits))
+                {
+                    *state = kWhispyStateReseed;
                     *subState = 0;
                 }
             }
@@ -839,7 +846,7 @@ namespace extra {
                 applyFodSpout(live, 1, so.fodRight, wantHazardOff, forceNow || hazardChanged);
                 break;
             case kPresetDreamLand:
-                applyDreamLand(live, wantHazardOff, hazardChanged, forceNow);
+                applyDreamLand(live, wantHazardOff, platMode, hazardChanged, forceNow);
                 break;
             case kPresetSmashville:
                 applySmashville(live, wantHazardOff, platMode, forceNow || hazardChanged);
@@ -932,6 +939,48 @@ namespace extra {
             return presetHasFod(live.preset);
         default:
             return false;
+        }
+    }
+
+    void stageOptionsDiState(DiStageLiveState& out)
+    {
+        memset(&out, 0, sizeof(out));
+        if (s_live == NULL || !s_live->initialized)
+        {
+            return;
+        }
+        if (s_live->preset == kPresetDreamLand && !s_live->appliedHazardOff && game::isRam(s_live->whispy))
+        {
+            u8 st = *(reinterpret_cast<const u8*>(s_live->whispy) + kWhispyStateOffset);
+            if (st == kWhispyStateBlowRight || st == kWhispyStateBlowLeft)
+            {
+                out.whispyState = st;
+            }
+        }
+        else if (s_live->preset == kPresetSmashville && s_live->appliedPlatformMode == 0u && game::isRam(s_live->ashiba[0]))
+        {
+            out.svMoving = 1u;
+            out.svHazardOff = s_live->appliedHazardOff ? 1u : 0u;
+            out.svPhase = s_live->ashiba[0]->getMotionFrame(0);
+        }
+        else if (s_live->preset == kPresetFod && !s_live->appliedHazardOff)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                Ground* sp = s_live->spout[side];
+                if (!game::isRam(sp) || s_live->appliedFod[side] != main::kFodDefault)
+                {
+                    continue;
+                }
+                float curY = fodWorldYForFrame(sp->getMotionFrame(0));
+                float tgtY = fodWorldYForFrame(*reinterpret_cast<const float*>(reinterpret_cast<const u8*>(sp) + kSpoutTargetFrameOffset));
+                if (math::absf(tgtY - curY) > 0.25f)
+                {
+                    out.fodMovingMask |= static_cast<u8>(1u << side);
+                    out.fodCurY[side] = curY;
+                    out.fodTgtY[side] = tgtY;
+                }
+            }
         }
     }
 }

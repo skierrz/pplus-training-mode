@@ -26,6 +26,10 @@ namespace extra {
         kExtraStrScenPlate,
         kExtraStrRosterNames,
         kExtraStrReplayHud,
+        kExtraStrSynthNames,
+        kExtraStrSynthChoices,
+        kExtraStrTechNames,
+        kExtraStrFighterTech,
         kExtraStrCredits,
         kExtraStrTableCount
     };

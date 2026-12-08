@@ -1028,8 +1028,8 @@ namespace extra {
             "D-Left/Right: Snap Ledge   L+Up: Mode\0"  // 2
             "L+D-Pad: CPU %\0"                         // 3
             "L+D-Pad: CPU %   D-Down: Move CPU\0"      // 4
-            "D-Up: Platform   D-Left: Reset\0"         // 5
-            "D-Up/Down: Platform   D-Left: Reset\0"    // 6
+            "D-Up: Plat   D-Right: Pin Spot   D-Left: Reset\0"    // 5
+            "D-Up/Dn: Plat   D-Right: Pin Spot   D-Left: Reset\0" // 6
             "D-Up: Platform   D-Left/Right: Spacing\0" // 7
             "D-Left/Right: Spacing\0"                  // 8
             "D-Left/Right: Edge Dist\0"                // 9
