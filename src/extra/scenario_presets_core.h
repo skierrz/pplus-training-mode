@@ -323,7 +323,19 @@ namespace extra {
 
     enum {
         kTechPosMax = 4,
+        kTechPosCustom = 5,
+        kTechPosCount = 6,
         kTechBestSlot = 16 // unused slot in drills::Session::best[32]
+    };
+
+    struct TechCustomSpot {
+        bool valid;
+        u8 pad[3];
+        float hmnX;
+        float hmnY;
+        float hmnLr;
+        float cpuX;
+        float cpuY;
     };
 
     enum LedgetechSpawn {
@@ -745,6 +757,8 @@ namespace extra {
         u8 consecutiveSameFail;
         u8 activeTipReason;
         u16 tipTimer;
+        // Session-only Techchase custom pin anchor (persists across reps; never saved to SD).
+        TechCustomSpot techCustom;
 
         // Previous-frame snapshots (preserved across cycle reset until havePrev is set).
         int prevHmnStatus;
@@ -963,6 +977,9 @@ namespace extra {
     u8 gradeGrabThrowDi(float kbVx, float kbVy, float stickX, float stickY, float hmnX, float cpuX,
                         float stageCenterX, float hmnPct, u8 goal);
     u8 stepTechPosition(u8 currentPos, int platformCount, int delta);
+    // Snaps a live (rawX, rawY) Techchase anchor onto the nearest supporting
+    // ground or platform surface strictly inside stage bounds & blastzones.
+    bool snapTechCustomAnchor(const StageGeometry& geom, float rawX, float rawY, float& outX, float& outY);
     void computeEdgeguardLaunch(u8 strengthMode, const LedgeInfo& ledge, float outward, u32& rng,
                                 EdgeguardLaunchParams& out);
     void clampEdgeguardLaunchToBlast(const StageGeometry& geom, float outward, EdgeguardLaunchParams& lp);
@@ -1021,7 +1038,7 @@ namespace extra {
 
     // Computes live stage-geometry spawns for any preset with full option support.
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out);
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL);
 
     // Convenience overload preserving simple 5-arg call sites.
     inline void computeScenarioSpawns(u8 preset, u8 side, u8 multiHitMove, const StageGeometry& geom,

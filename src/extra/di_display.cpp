@@ -9,9 +9,11 @@
 #include "extra/di_display.h"
 #include "extra/di_cstick_core.h"
 #include "extra/di_picker_core.h"
+#include "extra/di_stage_physics_core.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
+#include "extra/stage_options.h"
 
 #include <GX/GXTypes.h>
 #include <ft/ft_entry.h>
@@ -203,6 +205,10 @@ namespace extra {
         int frames;
         gfx::Rgba blastCol;
         bool ground, floor;
+        bool hasWind;
+        int movingPlatCount;
+        DiWhispyWind wind;
+        DiMovingPlat movingPlats[2];
 #if TM_TEST_TELEMETRY
         bool trace;
 #endif
@@ -237,6 +243,7 @@ namespace extra {
         float g;      // gravity speed (y)
         float accel;  // fall acceleration (negative)
         float maxFall;
+        float wx;     // accumulated Dream Land Whispy horizontal wind velocity
     };
 
     // stRayCheck's first words as read on this setup (its fifth word, a
@@ -454,7 +461,11 @@ namespace extra {
         s.vy *= k;
         s.g += s.accel;
         s.g = s.g < -s.maxFall ? -s.maxFall : s.g;
-        s.x += s.vx;
+        if (s_net->body.hasWind)
+        {
+            diStepWhispyWindX(s_net->body.wind, s.x, s.y, s.wx);
+        }
+        s.x += s.vx + s.wx;
         s.y += s.vy + s.g;
     }
 #pragma dont_inline reset
@@ -474,6 +485,9 @@ namespace extra {
     // nearer than the fraction `t` of the way. Only the ECB's bottom lands:
     // a floor met from a side point (one at the height of a platform, say)
     // does not count.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void ray(float ox, float oy, float dx, float dy, float& t, Contact& c, bool side)
     {
         Vec3f pos(ox, oy, 0.0f);
@@ -501,9 +515,9 @@ namespace extra {
         }
     }
 
-    // Whether the fighter's ECB meets the stage on its way from a to b: a
-    // ray from its bottom or top point, and one from the side it moves to.
-    static bool touches(const Flight& a, const Flight& b, Contact& c)
+    // Whether the fighter's ECB meets the stage (or a swept moving platform)
+    // on its way from a to b over [tStart, tEnd].
+    static bool touches(const Flight& a, const Flight& b, float tStart, float tEnd, Contact& c)
     {
         const DiBody& body = s_net->body;
         float dx = b.x - a.x;
@@ -516,6 +530,24 @@ namespace extra {
         if (dx != 0.0f)
         {
             ray(a.x + (dx < 0.0f ? -body.half : body.half), a.y + body.mid, dx, dy, t, c, true);
+        }
+        if (body.movingPlatCount > 0 && dy <= 0.0f)
+        {
+            for (int p = 0; p < body.movingPlatCount; p++)
+            {
+                DiPlatHit hit;
+                if (intersectSweptMovingPlat(body.movingPlats[p], tStart, tEnd, a.x, a.y + body.down, b.x,
+                                             b.y + body.down, hit)
+                    && hit.u < t)
+                {
+                    t = hit.u;
+                    c.sx = hit.x;
+                    c.sy = hit.y;
+                    c.nx = 0.0f;
+                    c.ny = 1.0f;
+                    c.land = true;
+                }
+            }
         }
         if (t > 1.0f)
         {
@@ -535,7 +567,7 @@ namespace extra {
     // c.frame; 0 if it does not within the frames drawn. One pair of rays
     // covers kChord frames; only a chord that meets the stage is cast again
     // frame by frame.
-    static int firstContact(const Flight& start, int frames, Contact& c)
+    static int firstContact(const Flight& start, int frames, Contact& c, int baseFrame = 0)
     {
         if (!s_rays)
         {
@@ -550,14 +582,15 @@ namespace extra {
             {
                 step(b);
             }
-            if (touches(a, b, c))
+            if (touches(a, b, static_cast<float>(baseFrame + i), static_cast<float>(baseFrame + i + k), c))
             {
                 Flight p = a;
                 for (int j = 1; j <= k; j++)
                 {
                     Flight q = p;
                     step(q);
-                    if (touches(p, q, c))
+                    if (touches(p, q, static_cast<float>(baseFrame + i + j - 1),
+                                static_cast<float>(baseFrame + i + j), c))
                     {
                         return c.frame = i + j;
                     }
@@ -569,6 +602,9 @@ namespace extra {
         }
         return 0;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // "Lands here": a line down to the floor and a bar along it. "Hits the
     // stage here": a line to the point touched and a cross on it.
@@ -706,6 +742,9 @@ namespace extra {
     // from the contact frame's flight `at` for at most `left` frames, dashed
     // into `d`. Stops where the fighter stops, leaves the floor or meets the
     // stage again.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void follow(const Flight& at, const Contact& c, int left, Dash& d, char tag)
     {
         const DiBody& body = s_net->body;
@@ -754,57 +793,73 @@ namespace extra {
 #endif
             return;
         }
-        // Bounce (rules above): faster than Damage_Fly_Reflect_Speed into
-        // the line.
-        float dot = s.vx * c.nx + s.vy * c.ny;
-        if (-dot <= env.reflectSpeed)
+        // Slope, corner, and multi-bounce reflection (up to kDiExtDefaultMaxBounces = 4).
+        DiBounceChain chain;
+        initDiBounceChain(chain, kDiExtDefaultMaxBounces);
+        Contact curC = c;
+        int rem = left;
+        int elapsed = c.frame;
+        while (rem > 0 && !curC.land && chain.count < chain.maxBounces)
         {
-            return;
-        }
-        // Only off an upright wall or level ceiling, the same line on both
-        // sides of the point: on a slope the game pushes the ECB along the
-        // line by up to 7 units (measured), and near a corner it can meet
-        // another line or be pushed over it; the bounce would go elsewhere.
-        if (c.nx * c.nx < kUpright && c.ny * c.ny < kUpright)
-        {
-            return;
-        }
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Contact o;
-            float t = 2.0f;
-            float px = c.sx + kProbe * (c.nx - side * c.ny);
-            float py = c.sy + kProbe * (c.ny + side * c.nx);
-            ray(px, py, -2.0f * kProbe * c.nx, -2.0f * kProbe * c.ny, t, o, false);
-            if (t > 1.0f || o.nx * c.nx + o.ny * c.ny < kSameLine)
+            bool hasCorner = false;
+            float nbNx = 0.0f, nbNy = 0.0f;
+            for (int side = -1; side <= 1; side += 2)
             {
-                return;
+                Contact o;
+                float t = 2.0f;
+                float px = curC.sx + kProbe * (curC.nx - side * curC.ny);
+                float py = curC.sy + kProbe * (curC.ny + side * curC.nx);
+                ray(px, py, -2.0f * kProbe * curC.nx, -2.0f * kProbe * curC.ny, t, o, false);
+                if (t <= 1.0f && o.nx * curC.nx + o.ny * curC.ny < kSameLine)
+                {
+                    hasCorner = true;
+                    nbNx = o.nx;
+                    nbNy = o.ny;
+                    break;
+                }
             }
-        }
-        float along = (1.0f - c.t) * (c.dx * c.ny - c.dy * c.nx);
-        s.x += along * c.ny;
-        s.y -= along * c.nx;
-        s.vx = (s.vx - 2.0f * dot * c.nx) * env.reflectMul;
-        s.vy = (s.vy - 2.0f * dot * c.ny) * env.reflectMul;
-        s.g = 0.0f;
-        Contact again;
-        int end = firstContact(s, left, again);
-        n = end != 0 ? end - 1 : left;
-        for (int i = 0; i <= n; i++)
-        {
-            dashTo(d, s.x, s.y);
+            float effG = 0.0f; // Match DamageFlyReflect impact check on knockback speed.
+            DiBounceStep bStep;
+            if (!diStepMultiBounce(chain, s.vx, s.vy, effG, curC.nx, curC.ny, hasCorner, nbNx, nbNy, env.reflectMul,
+                                   env.reflectMul, env.reflectSpeed, bStep))
+            {
+                break;
+            }
+            float along = (1.0f - curC.t) * (curC.dx * curC.ny - curC.dy * curC.nx);
+            s.x += along * curC.ny + bStep.nx * kDiStageSkinEps;
+            s.y -= along * curC.nx - bStep.ny * kDiStageSkinEps;
+            s.g = 0.0f;
+            Contact again;
+            int end = firstContact(s, rem, again, elapsed);
+            int seg = end != 0 ? end - 1 : rem;
+            for (int i = 0; i <= seg; i++)
+            {
+                dashTo(d, s.x, s.y);
 #if TM_TEST_TELEMETRY
-            if (d.draw && body.trace)
-            {
-                tb.addPoint(tag, true, c.frame + i, s.x, s.y);
-            }
+                if (d.draw && body.trace)
+                {
+                    tb.addPoint(tag, true, elapsed + i, s.x, s.y);
+                }
 #endif
-            step(s);
+                step(s);
+            }
+            if (end == 0 || again.land)
+            {
+                break;
+            }
+            elapsed += end;
+            rem -= end;
+            curC = again;
+            s.x = curC.x;
+            s.y = curC.y;
         }
 #if TM_TEST_TELEMETRY
         tb.flush();
 #endif
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // The continuation from (x, y), dashed, two thirds of `width`.
     static void drawFollow(const Flight& at, const Contact& c, int left, float x, float y, u8 width,
@@ -1140,6 +1195,7 @@ namespace extra {
         s.g = floatAt(gravity, kSpeed + 4);
         s.accel = floatAt(gravity, kAccel);
         s.maxFall = floatAt(gravity, kMaxFall);
+        s.wx = 0.0f;
         if (!within(s.vx, -1000.0f, 1000.0f) || !within(s.vy, -1000.0f, 1000.0f) || !within(s.g, -1000.0f, 1000.0f)
             || !within(s.accel, -2.0f, 0.0f) || !within(s.maxFall, 0.0f, 20.0f))
         {
@@ -1334,6 +1390,49 @@ namespace extra {
         const bool cpuStandby = drillPracticeCpuInStandby();
         const bool simPaused = m.paused || game::frozen() || game::categoriesPaused();
         const u32 curFrame = game::frameCounter();
+        DiStageLiveState stLive;
+        stageOptionsDiState(stLive);
+        net->body.hasWind = stLive.whispyState != 0u;
+        if (net->body.hasWind)
+        {
+            initDiWhispyWind(net->body.wind, stLive.whispyState, false);
+        }
+        int mCnt = 0;
+        if (stLive.svMoving != 0u)
+        {
+            DiMovingPlat& mp = net->body.movingPlats[mCnt++];
+            initDiMovingPlat(mp);
+            mp.mode = kDiPlatOscillate;
+            mp.active = true;
+            mp.centerX = stLive.svHazardOff != 0u ? 0.0f : 1.585f;
+            mp.centerY = 28.86f;
+            mp.halfWidth = 21.1f;
+            mp.ampX = stLive.svHazardOff != 0u ? 68.0f : 104.15f;
+            mp.periodFrames = 1200.0f;
+            mp.phaseFrames = stLive.svPhase;
+        }
+        else if (stLive.fodMovingMask != 0u)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                if ((stLive.fodMovingMask & (1u << side)) != 0u)
+                {
+                    DiMovingPlat& mp = net->body.movingPlats[mCnt++];
+                    initDiMovingPlat(mp);
+                    mp.mode = kDiPlatLinear;
+                    mp.active = true;
+                    mp.useTarget = true;
+                    mp.disableBelowY = true;
+                    mp.centerX = side == 1 ? 36.5f : -36.5f;
+                    mp.centerY = stLive.fodCurY[side];
+                    mp.halfWidth = 19.0f;
+                    mp.velY = stLive.fodTgtY[side] > stLive.fodCurY[side] ? 0.375f : -0.375f;
+                    mp.targetX = mp.centerX;
+                    mp.targetY = stLive.fodTgtY[side];
+                }
+            }
+        }
+        net->body.movingPlatCount = mCnt;
         for (int i = 0; i < n; i++)
         {
             if (cpuStandby && refs[i].cpu)

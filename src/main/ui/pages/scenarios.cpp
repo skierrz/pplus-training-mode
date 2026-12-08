@@ -180,7 +180,9 @@ namespace pages {
     TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_L("Alternate") TM_LABELS_END
     TM_LABELS_BEGIN(kVariances) TM_L("Off") TM_L("Low") TM_L("Med") TM_L("High") TM_LABELS_END
     TM_LABELS_BEGIN(kTechSetups) TM_L("Tumble Drop") TM_L("Free Hit") TM_LABELS_END
-    TM_LABELS_BEGIN(kTechPositions) TM_L("Ground") TM_L("Platform 1") TM_L("Platform 2") TM_L("Platform 3") TM_L("Platform 4") TM_LABELS_END
+    TM_LABELS_BEGIN(kTechPositions)
+        TM_L("Ground") TM_L("Platform 1") TM_L("Platform 2") TM_L("Platform 3") TM_L("Platform 4") TM_L("Custom")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kTechEscapes) TM_L("Flash on Miss") TM_L("Spotdodge") TM_L("Jab") TM_L("Jump") TM_L("Shield") TM_L("Roll") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kTechTdis) TM_L("Random") TM_L("None") TM_L("Away") TM_L("Toward") TM_L("Survival") TM_LABELS_END
     TM_LABELS_BEGIN(kEdgeSetups) TM_L("Knockback Launch") TM_L("Offstage Spawn") TM_LABELS_END
@@ -269,7 +271,7 @@ namespace pages {
                         scenarioComboLabActive),
         // Techchase inline rows
         TM_SCEN_CHOICE("Setup", techSetup, kTechSetups, 2, 0, scenarioTechchaseActive),
-        TM_SCEN_CHOICE("Position", techPosition, kTechPositions, 5, 0, scenarioTechchaseActive),
+        TM_SCEN_CHOICE("Position", techPosition, kTechPositions, 6, 0, scenarioTechchaseActive),
         TM_SCEN_CHOICE("Escape", techEscape, kTechEscapes, 7, 0, scenarioTechchaseActive),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
                TM_SCEN_OFF(techShowReaction), 0, 1, 0, "Reaction Timer", NULL, main::extraScenarioChanged,

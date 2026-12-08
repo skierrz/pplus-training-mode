@@ -3531,3 +3531,59 @@ TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
         CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(s.cpu.options.shieldTiming));
     }
 }
+
+TEST(scenario_presets, wave2e_techchase_custom_pin_anchor_clamp_and_step)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    // 1. Asymmetric snap: HMN directly under left platform stays on main floor,
+    //    CPU above left platform snaps cleanly to left platform surface.
+    float hx = 0.0f, hy = 0.0f, cx = 0.0f, cy = 0.0f;
+    CHECK(snapTechCustomAnchor(bf, -38.0f, 1.0f, hx, hy));
+    CHECK_NEAR(-38.0f, hx, 0.01f);
+    CHECK_NEAR(bf.floor.centerY, hy, 0.01f);
+
+    CHECK(snapTechCustomAnchor(bf, -38.0f, bf.platforms[0].y + 8.0f, cx, cy));
+    CHECK_NEAR(-38.0f, cx, 0.01f);
+    CHECK_NEAR(bf.platforms[0].y, cy, 0.01f);
+
+    // 2. Corner clamp: raw X far beyond right ledge clamps safely inside stage edge & blastzones.
+    float rx = 0.0f, ry = 0.0f;
+    CHECK(snapTechCustomAnchor(bf, bf.floor.rightX + 50.0f, 0.0f, rx, ry));
+    CHECK(rx <= bf.floor.rightX - 2.9f);
+    CHECK(rx >= bf.floor.leftX + 2.9f);
+
+    // 3. computeScenarioSpawnsEx honors TechCustomSpot in both Tumble Drop (+18y) and Free Hit (exact y).
+    TechCustomSpot spot;
+    memset(&spot, 0, sizeof(spot));
+    spot.valid = true;
+    spot.hmnX = hx;
+    spot.hmnY = hy;
+    spot.hmnLr = -1.0f;
+    spot.cpuX = cx;
+    spot.cpuY = cy;
+
+    ScenarioConfig cfg = makeCfg(kScenarioTechchase);
+    cfg.techPosition = kTechPosCustom;
+    cfg.techSetup = kTechSetupTumbleDrop;
+    ScenarioSpawns sp;
+    u32 rng = 123u;
+    computeScenarioSpawnsEx(cfg, -1, rng, bf, sp, &spot);
+    CHECK(sp.valid);
+    CHECK_EQ(static_cast<int>(kTechPosCustom), static_cast<int>(sp.resolvedTechPos));
+    CHECK_NEAR(hx, sp.hmnX, 0.01f);
+    CHECK_NEAR(hy, sp.hmnY, 0.01f);
+    CHECK_NEAR(-1.0f, sp.hmnLr, 0.01f);
+    CHECK_NEAR(cx, sp.cpuX, 0.01f);
+    CHECK_NEAR(cy + 18.0f, sp.cpuY, 0.01f);
+    CHECK(sp.cpuFalling && sp.cpuTumbleDrop);
+
+    cfg.techSetup = kTechSetupFreeHit;
+    computeScenarioSpawnsEx(cfg, -1, rng, bf, sp, &spot);
+    CHECK_NEAR(cy, sp.cpuY, 0.01f);
+    CHECK(!sp.cpuFalling);
+
+    // 4. D-Up / D-Down exits Custom (5) cleanly back to Ground (0) / Platform N.
+    CHECK_EQ(0, static_cast<int>(stepTechPosition(kTechPosCustom, 3, 1)));
+    CHECK_EQ(3, static_cast<int>(stepTechPosition(kTechPosCustom, 3, -1)));
+    CHECK_EQ(0, static_cast<int>(stepTechPosition(kTechPosCustom, 0, -1)));
+}

@@ -601,6 +601,8 @@ FILE_RULES = {
         Rule(lambda l: l.func in ("spStr", "scen_detail::spStr") and "\0" in l.text,
              emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(13.0), 0, 108.0, 0.0)
                                 for part in l.text.split("\0") if part]),
+        _fit_rule(lambda l: l.func == "scenarioPresetsDraw" and ("pTxt" in l.stmt or "MOVE CPU:" in l.text or "MOVE HMN:" in l.text),
+                  8.5, 420.0),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and l.name == "snprintf" and l.arg == 2,
                       13.0, 108.0, buf=24.0, expand=2),
         _squeeze_rule(lambda l: l.func == "scenarioPresetsDraw" and (not l.calls or l.name == "drawTimingBar"),
@@ -657,12 +659,18 @@ FILE_RULES = {
         _fit_rule(lambda l: True, 9.0, 140.0, buf=12.0),
     ],
     "extra/fighter_tech_eval.h": [
+        Rule(lambda l: l.var == "kFteStr" or "\0" in l.text,
+             emit=lambda c, l: [
+                 (c.item("osd", l, part), c.buffer(l, part, 24.0))
+                 for part in l.text.split("\0") if part.strip()]),
         Rule(lambda l: True, kind="osd", buf=24.0),
     ],
     "extra/slideoff_grab_eval.h": [
         Rule(lambda l: True, kind="osd", buf=24.0),
     ],
     "extra/pplus_tech_tracker.cpp": [
+        Rule(lambda l: l.var == "kTechMenuNames" or "\0" in l.text,
+             emit=lambda c, l: [c.item("menu-name", l, part) for part in l.text.split("\0") if part]),
         Rule(lambda l: l.func == "uniqueFighterMenuLabel", kind="menu-name"),
         _take_rule(lambda l: l.func == "techTrackerHumanFighterLabel" and l.text == ""),
     ],
@@ -804,7 +812,20 @@ def drill_hud_core_h(c, src):
     for lit in src.literals:
         if c.taken(lit):
             continue
-        if lit.func == "drillHudTitle":
+        if lit.var == "kMsg" or "kMsg" in lit.stmt:
+            parts = lit.text.split("\0")
+            for idx, part in enumerate(parts):
+                if idx < 40:
+                    for t in expand_part(part):
+                        c.item("squeeze", lit, t, scale_for_cap(8.0), 0, 168.0, 0.0)
+                        c.buffer(lit, t, 28.0)
+                elif idx < 44:
+                    c.item("fit", lit, part, scale_for_cap(7.2), 0, 56.0, 0.0)
+                elif idx < 55:
+                    c.item("fit", lit, part, scale_for_cap(8.5), 0, 146.0, 0.0)
+                else:
+                    c.item("fit", lit, part, scale_for_cap(10.0), 0, 185.0, 0.0)
+        elif lit.func == "drillHudTitle":
             for part in lit.text.split("\0"):
                 c.item("fit", lit, part, scale_for_cap(8.5), 0, 146.0, 0.0)
         elif lit.func == "drillModeLabel":

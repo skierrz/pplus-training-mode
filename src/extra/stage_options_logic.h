@@ -100,9 +100,9 @@ namespace extra {
 
     inline bool presetHasPlatforms(int preset)
     {
-        return preset == kPresetSmashville || preset == kPresetGreenHill || preset == kPresetDeadLine
-               || preset == kPresetLuigisMansion || preset == kPresetDelfinoSecret || preset == kPresetYoshisStory
-               || preset == kPresetGenericMoving || preset == kPresetYoshisIsland;
+        return preset == kPresetDreamLand || preset == kPresetSmashville || preset == kPresetGreenHill
+               || preset == kPresetDeadLine || preset == kPresetLuigisMansion || preset == kPresetDelfinoSecret
+               || preset == kPresetYoshisStory || preset == kPresetGenericMoving || preset == kPresetYoshisIsland;
     }
 
     inline bool presetHasFod(int preset)
@@ -122,6 +122,8 @@ namespace extra {
         {
         case kPresetGenericMoving:
             return 1; // Cycle, Freeze
+        case kPresetDreamLand:
+            return 3; // Normal, Off, Blow Left, Blow Right
         case kPresetLuigisMansion:
             return 3; // Cycle, Freeze, Split, Combined
         case kPresetDelfinoSecret:

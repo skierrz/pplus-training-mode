@@ -137,32 +137,87 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+#ifndef TM_MODULE_EXTRA
+    // Single packed NUL-separated string table (feedback + mode/title/highlight labels; scraped into kDescComp).
+    static const char kMsg[] =
+        "GALINT +%df INVULN\0"    // 0
+        "GRAB %d/5 (NO INVULN)\0" // 1
+        "GALINT %df (VULN)\0"     // 2
+        "TOURNEY WINNER\0"        // 3
+        "SD\0"                    // 4
+        "NO AIRDODGE\0"           // 5
+        "LEDGE GETUP\0"           // 6
+        "PERFECT f1\0"            // 7
+        "WAVEDASH f%d\0"          // 8
+        "WAVELAND f%d\0"          // 9
+        "LATE AIRDODGE\0"         // 10
+        "UPWARD DODGE\0"          // 11
+        "ZAIR / TETHER\0"         // 12
+        "L-CANCEL f%d/7\0"        // 13
+        "ALC RULE ON\0"           // 14
+        "AUTOCANCELED\0"          // 15
+        "EARLY -%df\0"            // 16
+        "LATE +%df\0"             // 17
+        "MISSED L-CANCEL\0"       // 18
+        "FLOAT CANCEL\0"          // 19
+        "HOVER CANCEL\0"          // 20
+        "DROPPED FLOAT\0"         // 21
+        "INSTANT DJC f%d\0"       // 22
+        "LOW DJC f%d\0"           // 23
+        "LATE DJC f%d\0"          // 24
+        "POWERSHIELD f%d\0"       // 25
+        "PS REFLECT f%d\0"        // 26
+        "PS-DROP f%d\0"           // 27
+        "BUFFERED PS\0"           // 28
+        "EARLY PS %df\0"          // 29
+        "LATE PS +%df\0"          // 30
+        "PICK FLOAT / DJC CAST\0" // 31
+        "ZONE SHORT\0"            // 32
+        "ZONE OVERSHOOT\0"        // 33
+        "FOOTSTOOL LOCK!\0"       // 34
+        "AIR FOOTSTOOL\0"         // 35
+        "FOOTSTOOL\0"             // 36
+        "TAUNT LOCKOUT %df\0"     // 37
+        "AGT f%d\0"               // 38
+        "GLIDE TOSS f%d\0"        // 39
+        // 40..43: mode labels
+        "Free\0" "10-Rep\0" "20-Rep\0" "60s\0"
+        // 44..54: drill titles
+        "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
+        "Powershield\0Crouch Cancelling\0Techchase\0Break the Targets!\0Footstool\0Item Training\0"
+        // 55..62: highlight labels
+        "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
+        "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain";
+#endif
+
+    static inline const char* drillMsgStr(u8 idx)
+    {
+#ifdef TM_MODULE_EXTRA
+        return extraString(kExtraStrDrillMsg, idx);
+#else
+        return drillNthStr(kMsg, idx);
+#endif
+    }
+
     static inline const char* drillModeLabel(u8 mode)
     {
-        static const char kLabels[] = "Free\0" "10-Rep\0" "20-Rep\0" "60s";
-        return drillNthStr(kLabels, mode < kDrillModeCount ? mode : 0);
+        return drillMsgStr(static_cast<u8>(40u + (mode < kDrillModeCount ? mode : 0u)));
     }
 
     static inline const char* drillHudTitle(u8 drillId)
     {
-        static const char kNames[] =
-            "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
-            "Powershield\0Crouch Cancelling\0Techchase\0Break the Targets!\0Footstool\0Item Training";
         int idx = drillId <= 5u ? static_cast<int>(drillId)
                                 : (drillId == 14u ? 6 : (drillId == 16u ? 7
                                     : (drillId == 17u ? 8 : (drillId == 18u ? 9
                                         : (drillId == 19u ? 10 : 0)))));
-        return drillNthStr(kNames, idx);
+        return drillMsgStr(static_cast<u8>(44 + idx));
     }
 
     static inline const char* drillHighlightLabel(u8 drillId)
     {
-        static const char kLabels[] =
-            "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
-            "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain";
         int idx = drillId <= 5u ? static_cast<int>(drillId)
                                 : ((drillId == 17u || drillId == 19u) ? 6 : (drillId == 18u ? 7 : 0));
-        return drillNthStr(kLabels, idx);
+        return drillMsgStr(static_cast<u8>(55 + idx));
     }
 
     static inline void drillHudFormatHighlight(const DrillHudState& st, char* out, int outSize)
@@ -413,51 +468,6 @@ namespace extra {
         {
             return false;
         }
-
-#ifndef TM_MODULE_EXTRA
-        // Single packed NUL-separated feedback string table (shared phrases reused across drills).
-        static const char kMsg[] =
-            "GALINT +%df INVULN\0"    // 0
-            "GRAB %d/5 (NO INVULN)\0" // 1
-            "GALINT %df (VULN)\0"     // 2
-            "TOURNEY WINNER\0"        // 3
-            "SD\0"                    // 4
-            "NO AIRDODGE\0"           // 5
-            "LEDGE GETUP\0"           // 6
-            "PERFECT f1\0"            // 7
-            "WAVEDASH f%d\0"          // 8
-            "WAVELAND f%d\0"          // 9
-            "LATE AIRDODGE\0"         // 10
-            "UPWARD DODGE\0"          // 11
-            "ZAIR / TETHER\0"         // 12
-            "L-CANCEL f%d/7\0"        // 13
-            "ALC RULE ON\0"           // 14
-            "AUTOCANCELED\0"          // 15
-            "EARLY -%df\0"            // 16
-            "LATE +%df\0"             // 17
-            "MISSED L-CANCEL\0"       // 18
-            "FLOAT CANCEL\0"          // 19
-            "HOVER CANCEL\0"          // 20
-            "DROPPED FLOAT\0"         // 21
-            "INSTANT DJC f%d\0"       // 22
-            "LOW DJC f%d\0"           // 23
-            "LATE DJC f%d\0"          // 24
-            "POWERSHIELD f%d\0"       // 25
-            "PS REFLECT f%d\0"        // 26
-            "PS-DROP f%d\0"           // 27
-            "BUFFERED PS\0"           // 28
-            "EARLY PS %df\0"          // 29
-            "LATE PS +%df\0"          // 30
-            "PICK FLOAT / DJC CAST\0" // 31
-            "ZONE SHORT\0"            // 32
-            "ZONE OVERSHOOT\0"        // 33
-            "FOOTSTOOL LOCK!\0"       // 34
-            "AIR FOOTSTOOL\0"         // 35
-            "FOOTSTOOL\0"             // 36
-            "TAUNT LOCKOUT %df\0"     // 37
-            "AGT f%d\0"               // 38
-            "GLIDE TOSS f%d";         // 39
-#endif
 
         int msg = -1;
         int arg = 0;

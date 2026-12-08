@@ -136,7 +136,7 @@ namespace extra {
                                    ScenarioSpawns& out);
 
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out)
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot)
     {
         memset(&out, 0, sizeof(out));
         if (!geom.floor.valid)
@@ -173,7 +173,18 @@ namespace extra {
             StagePlatform sortedPlats[kMaxStagePlatforms];
             int nPlats = sortPlatformsLowestLeftToRight(geom, sortedPlats);
             bool tumbleDrop = cfg.techSetup == kTechSetupTumbleDrop;
-            if (cfg.techPosition >= 1 && nPlats > 0)
+            if (cfg.techPosition == kTechPosCustom && customSpot != NULL && customSpot->valid)
+            {
+                float hx = centerX, hy = floorY, cx = centerX, cy = floorY;
+                snapTechCustomAnchor(geom, customSpot->hmnX, customSpot->hmnY, hx, hy);
+                snapTechCustomAnchor(geom, customSpot->cpuX, customSpot->cpuY, cx, cy);
+                float hlr = customSpot->hmnLr < 0.0f ? -1.0f : 1.0f;
+                float clr = cx >= hx ? -1.0f : 1.0f;
+                out.hasPlatform = (cy > floorY + 2.0f);
+                out.resolvedTechPos = kTechPosCustom;
+                setSpawnPair(out, hx, hy, hlr, cx, tumbleDrop ? (cy + 18.0f) : cy, clr);
+            }
+            else if (cfg.techPosition >= 1 && cfg.techPosition <= kTechPosMax && nPlats > 0)
             {
                 int idx = static_cast<int>(cfg.techPosition) - 1;
                 if (idx >= nPlats) idx = nPlats - 1;
@@ -538,7 +549,7 @@ namespace extra {
         resolvedCfg.shieldDropAttack = st.resolvedShieldDropAtk;
         resolvedCfg.slideOffAttack = st.resolvedSlideOffAtk;
         ScenarioSpawns sp;
-        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp);
+        computeScenarioSpawnsEx(resolvedCfg, cpuFtKind, st.rng, geom, sp, &st.techCustom);
         if (!sp.valid)
         {
             return;

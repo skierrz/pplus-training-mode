@@ -45,6 +45,7 @@
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
+#include "main/display/input_display.h"
 #include "main/extra.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
@@ -64,6 +65,7 @@
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
+#include "shared/game/pad_bits.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
 #include "shared/telemetry.h"
@@ -868,6 +870,45 @@ namespace extra {
         if (cfg.preset != prevPreset)
         {
             scenarioFlushPerCharBests(s_state, prevPreset, sess, gmKind);
+        }
+        if (s_state.techCustom.valid && net->tcCustomStage != NULL && extraStage() != net->tcCustomStage)
+        {
+            clearTechchaseCustom(net, true);
+        }
+        if (net->tcPlaceMode != 0u)
+        {
+            if (s_state.activePreset != kScenarioTechchase)
+            {
+                clearTechchaseCustom(net, false);
+            }
+            else
+            {
+                s_state.pendingReset = false;
+                if (net->tcPlaceGuard > 0u)
+                {
+                    net->tcPlaceGuard--;
+                }
+                display::ViewerPad pad;
+                int pPort = extraHumanPort(hmnRef);
+                u32 curBtn = (pPort >= 0 && display::inputViewerPad(pPort, pad) && pad.connected != 0) ? pad.buttons : 0u;
+                u32 fresh = curBtn & ~net->tcPrevButtons;
+                net->tcPrevButtons = curBtn;
+                if (net->tcPlaceGuard == 0u)
+                {
+                    if ((fresh & (game::kPadA | game::kPadDRight)) != 0u)
+                    {
+                        pinTechchaseSpot(net, net->tcPlaceMode);
+                    }
+                    else if ((fresh & game::kPadB) != 0u)
+                    {
+                        if (net->tcPlaceMode == 1u && cpu::moveCpuActive()) cpu::moveCpuToggle();
+                        net->tcPlaceMode = 0u;
+                        storage::notice(storage::kNoticeOk, "Techchase: Move Cancelled");
+                    }
+                }
+                syncDebugBlock(hmnRef.fighter, cpuRef.fighter);
+                return;
+            }
         }
         ScenarioStepAction& act = net->scratchAct;
         main::Settings& s = main::settings();

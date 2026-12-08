@@ -148,6 +148,48 @@ namespace extra {
         return kSoKindNone;
     }
 
+    TM_SOG_FN void sogEmitSlideOff(SlideOffTimingResult& last, u8 viaMf, s8 sDir, float exitSpd, s32 soFrame,
+                                   u8 outcome, u8 counterKind, u8 cFrame, u8 wasted, s32 frame)
+    {
+        memset(&last, 0, sizeof(last));
+        last.fired = true;
+        last.outcome = outcome;
+        last.counterKind = counterKind;
+        last.counterFrame = cFrame;
+        last.wastedFrames = wasted;
+        last.viaMissFoot = viaMf;
+        last.slideDir = sDir;
+        last.exitSpeed = exitSpd;
+        last.slideOffFrame = soFrame;
+        last.frame = frame;
+
+        const char* kindName = "Slide-Off";
+        if (counterKind == kSoKindWaveland) kindName = "Slide-Off WL";
+        else if (counterKind == kSoKindAerial) kindName = "Slide-Off Air";
+        else if (counterKind == kSoKindJump) kindName = "Slide-Off Jump";
+        else if (counterKind == kSoKindSpecial) kindName = "Slide-Off Spec";
+        else if (counterKind == kSoKindAirdodge) kindName = "Slide-Off AD";
+        sogCopy(last.title, 0, kSogTextLen, kindName);
+
+        if (outcome == kSoEvalPerfect)
+        {
+            last.grade = kSogGradeEmerald;
+            sogCopy(last.detail, 0, kSogTextLen, "f1 Perfect");
+        }
+        else if (outcome == kSoEvalLate)
+        {
+            last.grade = (wasted <= 3) ? static_cast<u8>(kSogGradeGold) : static_cast<u8>(kSogGradeRed);
+            int p = sogCopy(last.detail, 0, kSogTextLen, "+");
+            p = sogAppendUint(last.detail, p, kSogTextLen, wasted);
+            sogCopy(last.detail, p, kSogTextLen, "f Late");
+        }
+        else
+        {
+            last.grade = kSogGradeRed;
+            sogCopy(last.detail, 0, kSogTextLen, "No Counter");
+        }
+    }
+
     struct SlideOffTimingEval {
         u8 phase; // 0 idle, 1 platformHit, 2 airWatch, 3 wavelandConfirm
         u8 prevOnPlatform;
@@ -173,50 +215,16 @@ namespace extra {
             last.frame = kSogNoFrame;
         }
 
+        inline void emit(u8 outcome, u8 counterKind, u8 cFrame, u8 wasted, s32 frame)
+        {
+            sogEmitSlideOff(last, viaMissFoot, slideDir, exitSpeed, slideOffFrame,
+                            outcome, counterKind, cFrame, wasted, frame);
+            phase = 0;
+        }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        inline void emit(u8 outcome, u8 counterKind, u8 cFrame, u8 wasted, s32 frame)
-        {
-            memset(&last, 0, sizeof(last));
-            last.fired = true;
-            last.outcome = outcome;
-            last.counterKind = counterKind;
-            last.counterFrame = cFrame;
-            last.wastedFrames = wasted;
-            last.viaMissFoot = viaMissFoot;
-            last.slideDir = slideDir;
-            last.exitSpeed = exitSpeed;
-            last.slideOffFrame = slideOffFrame;
-            last.frame = frame;
-
-            const char* kindName = "Slide-Off";
-            if (counterKind == kSoKindWaveland) kindName = "Slide-Off WL";
-            else if (counterKind == kSoKindAerial) kindName = "Slide-Off Air";
-            else if (counterKind == kSoKindJump) kindName = "Slide-Off Jump";
-            else if (counterKind == kSoKindSpecial) kindName = "Slide-Off Spec";
-            else if (counterKind == kSoKindAirdodge) kindName = "Slide-Off AD";
-            sogCopy(last.title, 0, kSogTextLen, kindName);
-
-            if (outcome == kSoEvalPerfect)
-            {
-                last.grade = kSogGradeEmerald;
-                sogCopy(last.detail, 0, kSogTextLen, "f1 Perfect");
-            }
-            else if (outcome == kSoEvalLate)
-            {
-                last.grade = (wasted <= 3) ? static_cast<u8>(kSogGradeGold) : static_cast<u8>(kSogGradeRed);
-                int p = sogCopy(last.detail, 0, kSogTextLen, "+");
-                p = sogAppendUint(last.detail, p, kSogTextLen, wasted);
-                sogCopy(last.detail, p, kSogTextLen, "f Late");
-            }
-            else
-            {
-                last.grade = kSogGradeRed;
-                sogCopy(last.detail, 0, kSogTextLen, "No Counter");
-            }
-            phase = 0;
-        }
 
         inline bool step(const SlideOffTimingInput& in)
         {
@@ -403,6 +411,42 @@ namespace extra {
         char detail[kSogTextLen];
     };
 
+    TM_SOG_FN void sogEmitPivotGrab(PivotGrabResult& last, u8 outcome, u8 pf, bool reversed, bool usedTurn, s32 frame)
+    {
+        memset(&last, 0, sizeof(last));
+        last.fired = true;
+        last.outcome = outcome;
+        last.pivotFrame = pf;
+        last.facingReversed = static_cast<u8>(reversed ? 1 : 0);
+        last.usedCatchTurn = static_cast<u8>(usedTurn ? 1 : 0);
+        last.frame = frame;
+
+        if (outcome == kPgEvalPivotPerfect || outcome == kPgEvalPivotGood)
+        {
+            last.grade = (outcome == kPgEvalPivotPerfect) ? static_cast<u8>(kSogGradeEmerald)
+                                                          : static_cast<u8>(kSogGradeGold);
+            sogCopy(last.title, 0, kSogTextLen, "Pivot Grab");
+            int p = sogCopy(last.detail, 0, kSogTextLen, "f");
+            p = sogAppendUint(last.detail, p, kSogTextLen, pf);
+            sogCopy(last.detail, p, kSogTextLen,
+                    outcome == kPgEvalPivotPerfect ? "/4 Perfect" : "/4 Good");
+        }
+        else if (outcome == kPgEvalJcGrab)
+        {
+            last.grade = (pf <= 1) ? static_cast<u8>(kSogGradeEmerald) : static_cast<u8>(kSogGradeGold);
+            sogCopy(last.title, 0, kSogTextLen, "JC Grab");
+            int p = sogCopy(last.detail, 0, kSogTextLen, "f");
+            p = sogAppendUint(last.detail, p, kSogTextLen, pf);
+            sogCopy(last.detail, p, kSogTextLen, " Cancel");
+        }
+        else
+        {
+            last.grade = kSogGradeRed;
+            sogCopy(last.title, 0, kSogTextLen, "Dash Grab");
+            sogCopy(last.detail, 0, kSogTextLen, "Missed Pivot");
+        }
+    }
+
     struct PivotGrabEval {
         u8 dashActive;
         u8 turnActive;
@@ -431,44 +475,14 @@ namespace extra {
             last.frame = kSogNoFrame;
         }
 
+        inline void emit(u8 outcome, u8 pf, bool reversed, bool usedTurn, s32 frame)
+        {
+            sogEmitPivotGrab(last, outcome, pf, reversed, usedTurn, frame);
+        }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-        inline void emit(u8 outcome, u8 pf, bool reversed, bool usedTurn, s32 frame)
-        {
-            memset(&last, 0, sizeof(last));
-            last.fired = true;
-            last.outcome = outcome;
-            last.pivotFrame = pf;
-            last.facingReversed = static_cast<u8>(reversed ? 1 : 0);
-            last.usedCatchTurn = static_cast<u8>(usedTurn ? 1 : 0);
-            last.frame = frame;
-
-            if (outcome == kPgEvalPivotPerfect || outcome == kPgEvalPivotGood)
-            {
-                last.grade = (outcome == kPgEvalPivotPerfect) ? static_cast<u8>(kSogGradeEmerald)
-                                                              : static_cast<u8>(kSogGradeGold);
-                sogCopy(last.title, 0, kSogTextLen, "Pivot Grab");
-                int p = sogCopy(last.detail, 0, kSogTextLen, "f");
-                p = sogAppendUint(last.detail, p, kSogTextLen, pf);
-                sogCopy(last.detail, p, kSogTextLen,
-                        outcome == kPgEvalPivotPerfect ? "/4 Perfect" : "/4 Good");
-            }
-            else if (outcome == kPgEvalJcGrab)
-            {
-                last.grade = (pf <= 1) ? static_cast<u8>(kSogGradeEmerald) : static_cast<u8>(kSogGradeGold);
-                sogCopy(last.title, 0, kSogTextLen, "JC Grab");
-                int p = sogCopy(last.detail, 0, kSogTextLen, "f");
-                p = sogAppendUint(last.detail, p, kSogTextLen, pf);
-                sogCopy(last.detail, p, kSogTextLen, " Cancel");
-            }
-            else
-            {
-                last.grade = kSogGradeRed;
-                sogCopy(last.title, 0, kSogTextLen, "Dash Grab");
-                sogCopy(last.detail, 0, kSogTextLen, "Missed Pivot");
-            }
-        }
 
         inline bool step(const PivotGrabInput& in)
         {

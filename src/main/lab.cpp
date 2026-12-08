@@ -330,7 +330,8 @@ namespace lab {
         bool comboOn = comboShortcutActive();
         u8 preset = detail::activeScenarioPreset();
         bool spaceOn = spacingShortcutActive(preset);
-        u32 dMask = spaceOn ? (kDpadLeft | kDpadRight) : (resetLeftPreset(preset) ? kDpadLeft : 0u);
+        bool rightBound = spaceOn || preset == ui::pages::kPresetTechchase;
+        u32 dMask = rightBound ? (kDpadLeft | kDpadRight) : (resetLeftPreset(preset) ? kDpadLeft : 0u);
         // Frozen Frame-Advance CPU micro-positioning: B+D-pad (or bare D-pad while Move CPU is active)
         // claims D-pad cleanly so savestates never fire during precision spacing nudges.
         if (frameAdvanceOn(m) && !comboOn && !olimarDpadActive(m))
@@ -376,7 +377,7 @@ namespace lab {
                 }
             }
             bool dpadOk = game::dpadModifierReady(type, cur, !minusBoundToFrameAdvance(m));
-            if (dpadOk && (anyD & dMask) != 0 && (spaceOn || (anyD & kDpadRight) == 0))
+            if (dpadOk && (anyD & dMask) != 0 && (rightBound || (anyD & kDpadRight) == 0))
             {
                 return true;
             }
@@ -421,7 +422,7 @@ namespace lab {
                        ? kDpadDown
                        : 0;
         u32 left = (spaceOn || resetLeftPreset(p)) ? kDpadLeft : 0;
-        u32 right = spaceOn ? kDpadRight : 0;
+        u32 right = (spaceOn || p == ui::pages::kPresetTechchase) ? kDpadRight : 0;
         return up | down | left | right;
     }
 
@@ -741,6 +742,10 @@ namespace lab {
                         {
                             if ((dp & kDpadLeft) != 0) call = main::kScenarioSpacingCloser;
                             else if ((dp & kDpadRight) != 0) call = main::kScenarioSpacingFarther;
+                        }
+                        else if (p == ui::pages::kPresetTechchase && (dp & kDpadRight) != 0)
+                        {
+                            call = main::kScenarioTechchasePinSpot;
                         }
                         else if (resetLeftPreset(p) && (dp & kDpadLeft) != 0)
                         {

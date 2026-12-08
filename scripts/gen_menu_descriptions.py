@@ -514,6 +514,9 @@ TABLES = {
         "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
         "Park the CPU offstage or spawn a standing, shielding, or juggle dummy.",
         "Hand a fresh item immediately and reset active streaks (or press D-Right).",
+        # 60..61: Techchase custom spot independent placement rows
+        "Move the CPU freely to pin a custom Techchase knockdown spot (A/D-Right).",
+        "Move P1 freely to pin a custom Techchase start spot (A/D-Right).",
     ],
 }
 
@@ -565,6 +568,10 @@ EXTRA_STR_TABLES = [
     ("kExtraStrScenPlate", "src/extra/scenario_presets_core.inl", "kPlateStr"),
     ("kExtraStrRosterNames", "src/extra/fighter_swap.cpp", "kRosterNames"),
     ("kExtraStrReplayHud", "src/extra/replay_hud.cpp", "kReplayHudStr"),
+    ("kExtraStrSynthNames", "src/extra/btt_menu.cpp", "kSynthNames"),
+    ("kExtraStrSynthChoices", "src/extra/btt_menu.cpp", "TM_LABELS:kSynthChoiceBlob"),
+    ("kExtraStrTechNames", "src/extra/pplus_tech_tracker.cpp", "kTechMenuNames"),
+    ("kExtraStrFighterTech", "src/extra/fighter_tech_eval.h", "kFteStr"),
 ]
 
 # Exact Credits string order matching src/common/credits_modal.h and scripts/gen_menu_strings.py.
@@ -664,6 +671,22 @@ def _extract_nul_table(root: pathlib.Path, rel_path: str, var_name: str) -> list
     return items
 
 
+def _extract_tm_labels(root: pathlib.Path, rel_path: str, var_name: str) -> list[str]:
+    text = (root / rel_path).read_text(encoding="utf-8")
+    m = re.search(rf"TM_LABELS_BEGIN\(\s*{re.escape(var_name)}\s*\)(.*?)TM_LABELS_END", text, re.DOTALL)
+    if not m:
+        raise ValueError(f"Could not find TM_LABELS_BEGIN({var_name}) in {rel_path}")
+    items = re.findall(r'TM_L\(\s*"((?:\\.|[^"\\])*)"\s*\)', m.group(1))
+    if not items:
+        raise ValueError(f"Empty TM_LABELS block {var_name} in {rel_path}")
+    for s in items:
+        for ch in s:
+            b = ord(ch)
+            if b < 0x20 or b >= 0x7F:
+                raise ValueError(f"Non-printable ASCII byte {b:#x} in {rel_path}:{var_name} ({s!r})")
+    return items
+
+
 def generate_inc(root: pathlib.Path):
     uniq_tables = []
     for t, _ in PAGE_TABLES:
@@ -684,7 +707,10 @@ def generate_inc(root: pathlib.Path):
 
     extra_spans = []
     for enum_name, rel_path, var_name in EXTRA_STR_TABLES:
-        items = _extract_nul_table(root, rel_path, var_name)
+        if var_name.startswith("TM_LABELS:"):
+            items = _extract_tm_labels(root, rel_path, var_name[len("TM_LABELS:"):])
+        else:
+            items = _extract_nul_table(root, rel_path, var_name)
         start = len(row_strings)
         row_strings.extend(items)
         extra_spans.append((enum_name, start, len(items)))
