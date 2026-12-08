@@ -255,5 +255,150 @@ namespace extra {
             return -1.0f;
         }
     }
+
+    // ---- Dream Land Whispy Wind Lock (P+ 3.2.1b st_dreamland64_ht.rel) ------
+    // Verified against STGDREAMLAND.pac STDT[20] (HazOn) / STDT[21] (HazOff)
+    // and grDxGreensWhispy::update / setWind (.text + 0xAEA0..0xBCAA).
+    enum WhispyWindMode {
+        kWhispyNormal = 0,
+        kWhispyOff = 1,
+        kWhispyBlowLeft = 2,
+        kWhispyBlowRight = 3,
+        kWhispyModeCount
+    };
+
+    enum WhispyState {
+        kWhispyStateWait0 = 0,     // Wait0 (100f)
+        kWhispyStateWait1 = 1,     // Wait1 (100f)
+        kWhispyStatePrepRight = 2, // TurnBlowL (111f), turns to blow +X (10 deg)
+        kWhispyStatePrepLeft = 3,  // TurnBlowR (111f), turns to blow -X (170 deg)
+        kWhispyStateBlowRight = 4, // BlowL1 (10f loop), active wind +X
+        kWhispyStateBlowLeft = 5,  // BlowR1 (10f loop), active wind -X
+        kWhispyStateEndRight = 6,  // BlowTurnL (65f)
+        kWhispyStateEndLeft = 7,   // BlowTurnR (65f)
+        kWhispyStateShake = 8,     // ShakeOff (49f)
+        kWhispyStateReseed = 11    // > 10 branch: resets to idle & reseeds [800, 1800]
+    };
+
+    enum WhispyStructOffset {
+        kWhispyOffSubState = 0x150,  // u8
+        kWhispyOffTimer = 0x154,     // f32 (STDT[20] [800, 1800], STDT[21] quiet NaN)
+        kWhispyOffEfId = 0x158,      // u32
+        kWhispyOffState = 0x15C,     // u8 (WhispyState)
+        kWhispyOffPrevFrame = 0x160, // f32 (blow loop wrap tracker)
+        kWhispyOffAnimWork = 0x164,  // f32 (anim end frame)
+        kWhispyOffBlowLoops = 0x168, // u8 (STDT[20] [35, 70] loops of 10f)
+        kWhispyOffTrigger = 0x16C    // stTrigger*
+    };
+
+    static const u32 kWhispyQuietNaNBits = 0x7FC00000u;
+    static const float kWhispyCooldownMin = 800.0f;
+    static const float kWhispyCooldownMax = 1800.0f;
+    static const float kWhispyWindForce = 0.07f;      // STDT[20] +0x38 (0.0 in STDT[21])
+    static const float kWhispyAngleRightDeg = 10.0f;  // st_dreamland64_ht.rel sec[4] +0x70
+    static const float kWhispyAngleLeftDeg = 170.0f;  // st_dreamland64_ht.rel sec[4] +0x74
+    static const float kWhispyWindSpanX = 76.0f;      // STDT[20] +0x40 (X box [0, +76] / [-76, 0])
+    static const float kWhispyWindMinY = -10.0f;      // STDT[20] +0x48
+    static const float kWhispyWindMaxY = 40.0f;       // STDT[20] +0x44
+    static const float kWhispyWindMaxSpeed = 1.8f;    // st_dreamland64_ht.rel sec[4] +0x7C
+    static const int kWhispyPrepFrames = 111;
+    static const int kWhispyBlowLoopFrames = 10;
+    static const int kWhispyBlowLoopsMin = 35;
+    static const int kWhispyBlowLoopsMax = 70;
+    static const int kWhispyRecoverFrames = 65;
+
+    inline bool presetHasWhispy(int preset)
+    {
+        return preset == kPresetDreamLand;
+    }
+
+    inline int clampWhispyMode(int mode)
+    {
+        if (mode < 0 || mode >= kWhispyModeCount)
+        {
+            return kWhispyNormal;
+        }
+        return mode;
+    }
+
+    inline bool whispyTimerIsNaN(u32 timerBits)
+    {
+        return ((timerBits & 0x7F800000u) == 0x7F800000u) && ((timerBits & 0x007FFFFFu) != 0u);
+    }
+
+    struct WhispyLockDecision {
+        bool overrideActive;  // True whenever Whispy state/timer should be driven
+        bool holdQuietNaN;    // Write kWhispyQuietNaNBits to +0x154
+        bool writeTimer;      // Write timerValue to +0x154
+        bool forceAbort;      // Abort current wind prep/blow/end/shake anim
+        bool clearActiveWind; // Sleep wind trigger, remove quake(1), end effect
+        bool triggerBlow;     // Transition into targetState (PrepLeft / PrepRight)
+        bool keepBlowing;     // Refresh blowLoopCount while locked in BlowLeft / BlowRight
+        u8 targetState;       // Desired WhispyState
+        s8 blowDir;           // -1 = BlowLeft (-X), 0 = none, +1 = BlowRight (+X)
+        u32 timerBits;        // Quiet NaN bit pattern when holdQuietNaN is true
+        float timerValue;     // Float timer value when writeTimer is true
+    };
+
+    inline WhispyLockDecision resolveWhispyLock(int mode, u8 curState, bool hazardOff = false)
+    {
+        WhispyLockDecision d;
+        d.overrideActive = false;
+        d.holdQuietNaN = false;
+        d.writeTimer = false;
+        d.forceAbort = false;
+        d.clearActiveWind = false;
+        d.triggerBlow = false;
+        d.keepBlowing = false;
+        d.targetState = curState;
+        d.blowDir = 0;
+        d.timerBits = 0u;
+        d.timerValue = 0.0f;
+
+        int effMode = hazardOff ? static_cast<int>(kWhispyOff) : clampWhispyMode(mode);
+        if (effMode == kWhispyNormal)
+        {
+            return d;
+        }
+
+        d.overrideActive = true;
+        const bool isBlowing = (curState == kWhispyStateBlowRight || curState == kWhispyStateBlowLeft);
+        const bool isBusy = (curState >= kWhispyStatePrepRight && curState <= kWhispyStateShake);
+
+        if (effMode == kWhispyOff)
+        {
+            d.holdQuietNaN = true;
+            d.timerBits = kWhispyQuietNaNBits;
+            d.clearActiveWind = isBlowing;
+            d.forceAbort = isBusy;
+            d.targetState = kWhispyStateWait0;
+            return d;
+        }
+
+        const bool wantLeft = (effMode == kWhispyBlowLeft);
+        const u8 wantPrep = wantLeft ? static_cast<u8>(kWhispyStatePrepLeft)
+                                     : static_cast<u8>(kWhispyStatePrepRight);
+        const u8 wantBlow = wantLeft ? static_cast<u8>(kWhispyStateBlowLeft)
+                                     : static_cast<u8>(kWhispyStateBlowRight);
+        d.blowDir = wantLeft ? static_cast<s8>(-1) : static_cast<s8>(1);
+
+        if (curState == wantPrep || curState == wantBlow)
+        {
+            d.keepBlowing = (curState == wantBlow);
+            d.targetState = curState;
+            return d;
+        }
+
+        if (isBusy)
+        {
+            d.forceAbort = true;
+            d.clearActiveWind = isBlowing;
+        }
+        d.writeTimer = true;
+        d.timerValue = 0.0f;
+        d.triggerBlow = true;
+        d.targetState = wantPrep;
+        return d;
+    }
 }
 }
