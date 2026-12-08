@@ -6,6 +6,7 @@
 #include <GX/GXTev.h>
 #include <GX/GXTexture.h>
 #include <GX/GXTransform.h>
+#include <cstdio>
 #include <gf/gf_camera.h>
 #include <gf/gf_draw.h>
 #include <mu/menu.h>
@@ -13,7 +14,9 @@
 
 #include "extra/di_display.h"
 #include "extra/drill_practice_driver.h"
+#include "extra/fighter_swap.h"
 #include "extra/fighter_swap_core.h"
+#include "extra/mini_css_core.h"
 #include "extra/net_alloc.h"
 #include "extra/ui_assets_core.h"
 #include "main/gfx/draw.h"
@@ -60,6 +63,7 @@ namespace extra {
             const u8* infoBrres;
             CiAsset sheets[kUiSheetCount];
             StockSlotCache stockCache[2];
+            StockSlotCache gridCache[kMiniCssCount];
         };
 
         UiAssetsNet* s_net = NULL;
@@ -158,13 +162,8 @@ namespace extra {
         }
 
         // Resolves (with per-slot caching) a fighter's stock icon from StockFaceTex.brres.
-        const CiAsset* resolveStockIcon(int slot, const BrresView& view, u8 gmKind, u8 costumeIdx)
+        const CiAsset* resolveStockIconEntry(StockSlotCache& cache, const BrresView& view, u8 gmKind, u8 costumeIdx)
         {
-            if (s_net == NULL)
-            {
-                return NULL;
-            }
-            StockSlotCache& cache = s_net->stockCache[slot];
             if (cache.resolved && cache.brres == view.base && cache.gmKind == gmKind
                 && cache.costumeIdx == costumeIdx)
             {
@@ -192,6 +191,11 @@ namespace extra {
                 cache.asset.valid = false;
             }
             return cache.asset.valid ? &cache.asset : NULL;
+        }
+
+        const CiAsset* resolveStockIcon(int slot, const BrresView& view, u8 gmKind, u8 costumeIdx)
+        {
+            return s_net != NULL ? resolveStockIconEntry(s_net->stockCache[slot], view, gmKind, costumeIdx) : NULL;
         }
 
         // Exact GX state for CI8/CI4 textured quads inside a 2D pass (including
@@ -253,6 +257,145 @@ namespace extra {
         // Clean Brawl Lab card frame: crisp obsidian outer border + subtle vertical
         // bevel gradient on the port-colored 4-sided frame + inner dark lip + lifted
         // mid-dark slate gradient so dark stock icons (Mr. G&W, Meta Knight) pop cleanly.
+        // Interactive 8x6 Mini-CSS Stock-Icon Grid in our P+ Menu palette
+        // (deep kLab* slate, P+ Teal header strip, Solo-Gold P1 / bold Crimson CPU cursor ring,
+        // and ~30% dimmed ineligible icons under curated cast filters).
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+        void drawMiniCssGrid(bool railMode, const ui::pages::FighterSwapMenuState& st)
+        {
+            const MiniCssLayout lo = miniCssLayout(railMode);
+            const bool isP1 = (st.gridOpen == 1u);
+            const int side = isP1 ? 0 : 1;
+            const u8 curCell = st.gridCursor < kMiniCssCount ? st.gridCursor : 0u;
+            const u8 targetCostume = isP1 ? st.p1Costume : st.cpuCostume;
+            const u8 maxCostume = fighterSwapMaxCostume(side);
+            const bool solo = drillPracticeCpuInStandby();
+            const int p1Cell = static_cast<int>(miniCssCellForRoster(st.p1Fighter));
+            const int cpuCell = solo ? -1 : static_cast<int>(miniCssCellForRoster(st.cpuFighter));
+
+            const float px = ui::style::cx(lo.panelL);
+            const float py = lo.panelT;
+            const float pw = ui::style::w(lo.panelR - lo.panelL);
+            const float ph = lo.panelB - lo.panelT;
+            const float px1 = ui::style::w(1.0f);
+            const float px2 = ui::style::w(2.0f);
+
+            // 1. Batched panel frame + P+ Teal header strip + 45 cells.
+            gfx::fillRect(px - px1, py - 1.0f, pw + 2.0f * px1, ph + 2.0f, 0x05080DF8u);
+            gfx::fillGradV(px, py, pw, ph, 0x131B26F8u, 0x0C111AF8u);
+            // P+ Teal header accent strip & bottom header rule.
+            gfx::fillGradV(px, py, pw, lo.hdrH, 0x1A293AF8u, 0x121D2BF8u);
+            gfx::fillRect(px, py, pw, 2.5f, 0x00B8D4FFu);
+            gfx::fillRect(px, py + lo.hdrH - 1.0f, pw, 1.0f, 0x2C4056FFu);
+
+            // Side badge pill (Solo-Gold P1 vs bold Crimson CPU).
+            const float badgeW = ui::style::w(32.0f);
+            const float badgeH = 16.0f;
+            const float badgeX = px + ui::style::w(8.0f);
+            const float badgeY = py + 3.0f + (lo.hdrH - 4.0f - badgeH) * 0.5f;
+            const gfx::Rgba cursorCol = isP1 ? 0xFFD400FFu : 0xFF424EFFu;
+            const gfx::Rgba badgeBot = isP1 ? 0xC89E00FFu : 0xC4202CFFu;
+            gfx::fillGradV(badgeX, badgeY, badgeW, badgeH, cursorCol, badgeBot);
+
+            const float cw = ui::style::w(lo.cellW);
+            const float ch = lo.cellH;
+            const float insetX = ui::style::w(2.0f);
+            const u8* gmKinds = miniCssGmKinds();
+            for (int c = 0; c < kMiniCssCount; c++)
+            {
+                float vx = 0.0f, vy = 0.0f;
+                miniCssCellRect(lo, c, vx, vy);
+                float cx0 = ui::style::cx(vx);
+                const bool focused = (c == static_cast<int>(curCell));
+                const bool elig = fighterSwapCellEligible(side, gmKinds[c]);
+                gfx::Rgba border = focused ? cursorCol : (elig ? 0x2C3E52FFu : 0x1A222ECCu);
+                gfx::Rgba fillTop = focused ? 0x2A394BF4u : (elig ? 0x1A2432ECu : 0x10151EE0u);
+                gfx::Rgba fillBot = focused ? 0x1B2635F4u : (elig ? 0x111924ECu : 0x0A0E14E0u);
+                gfx::fillRect(cx0, vy, cw, ch, border);
+                gfx::fillGradV(cx0 + insetX, vy + 2.0f, cw - 2.0f * insetX, ch - 4.0f, fillTop, fillBot);
+                if (focused)
+                {
+                    gfx::fillRect(cx0 + insetX, vy + 2.0f, cw - 2.0f * insetX, 2.0f,
+                                  isP1 ? 0xFFF39AFFu : 0xFF8A92FFu);
+                }
+                if (c == p1Cell)
+                {
+                    gfx::fillRect(cx0 + insetX, vy + 2.0f, ui::style::w(9.0f), 4.0f, 0xFFD400FFu);
+                }
+                if (c == cpuCell)
+                {
+                    gfx::fillRect(cx0 + cw - insetX - ui::style::w(9.0f), vy + 2.0f, ui::style::w(9.0f), 4.0f,
+                                  0xFF424EFFu);
+                }
+            }
+
+            // 2. Batched live stock icons from permanent MEM2 StockFaceTex.brres.
+            BrresView stockView;
+            bool hasBrres = openStockBrres(stockView);
+            if (hasBrres && s_net != NULL)
+            {
+                const float iw = ui::style::w(lo.iconSize);
+                const float ih = lo.iconSize;
+                setupTexturedQuadGx();
+                for (int c = 0; c < kMiniCssCount; c++)
+                {
+                    u8 cosIdx = (c == static_cast<int>(curCell)) ? targetCostume : 0u;
+                    const CiAsset* asset = resolveStockIconEntry(s_net->gridCache[c], stockView, gmKinds[c], cosIdx);
+                    if (asset == NULL)
+                    {
+                        continue;
+                    }
+                    float vx = 0.0f, vy = 0.0f;
+                    miniCssCellRect(lo, c, vx, vy);
+                    float cx0 = ui::style::cx(vx);
+                    u32 tint = fighterSwapCellEligible(side, gmKinds[c]) ? 0xFFFFFFFFu : 0xFFFFFF4Du;
+                    drawBoundCiQuad(*asset, GX_NEAR, cx0 + (cw - iw) * 0.5f, vy + (ch - ih) * 0.5f, iw, ih, tint,
+                                    kFullQuadUv);
+                }
+                gfx::forgetState();
+            }
+
+            // 3. Header typography: side tag, fighter name, cast-filter tag or "Costume N / M" pill.
+            const float ms = ui::style::menuScale();
+            float badgeScale = ui::style::scaleForCap(8.5f);
+            float badgeTy = ui::style::textYForCap(badgeY + (badgeH - 8.5f) * 0.5f, badgeScale);
+            const char* sideLbl = isP1 ? "P1" : "CPU";
+            float sideW = gfx::textWidth(sideLbl, badgeScale) * ms;
+            gfx::text(badgeX + (badgeW - sideW) * 0.5f, badgeTy, sideLbl, isP1 ? 0x10141CFFu : 0xFFFFFFFFu,
+                      badgeScale * ms, badgeScale);
+
+            const FighterSwapEntry* curEntry = fighterSwapAt(miniCssRosterIndex(curCell));
+            const char* fName = (curEntry != NULL && curEntry->name != NULL) ? curEntry->name : "";
+            const bool curElig = curEntry == NULL || fighterSwapCellEligible(side, curEntry->gmKind);
+            float nameScale = ui::style::scaleForCap(10.5f);
+            float nameTy = ui::style::textYForCap(py + 3.0f + (lo.hdrH - 4.0f - 10.5f) * 0.5f, nameScale);
+            gfx::text(badgeX + badgeW + ui::style::w(8.0f), nameTy, fName,
+                      curElig ? 0xF4F8FCFFu : 0x8C9AB0FFu, nameScale * ms, nameScale);
+
+            char rightBuf[28];
+            gfx::Rgba rightCol = maxCostume > 0 ? 0xFFD400FFu : 0xA8B6C8FFu;
+            if (!curElig)
+            {
+                strcpy(rightBuf, "Not eligible in this mode");
+                rightCol = 0xFF6B6BFFu;
+            }
+            else
+            {
+                snprintf(rightBuf, sizeof(rightBuf), "Costume %u / %u", static_cast<unsigned>(targetCostume + 1u),
+                         static_cast<unsigned>(maxCostume + 1u));
+            }
+            float cosScale = ui::style::scaleForCap(8.5f);
+            float cosTy = ui::style::textYForCap(py + 3.0f + (lo.hdrH - 4.0f - 8.5f) * 0.5f, cosScale);
+            float cosW = gfx::textWidth(rightBuf, cosScale) * ms;
+            gfx::text(ui::style::cx(lo.panelR - 8.0f) - cosW, cosTy, rightBuf, rightCol, cosScale * ms, cosScale);
+            (void)px2;
+        }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
         void drawStockCard(float x, float y, float tw, float th, gfx::Rgba frameTop, gfx::Rgba frameBot)
         {
             float px2 = ui::style::w(2.0f);
@@ -323,6 +466,11 @@ namespace extra {
         const ui::pages::FighterSwapMenuState* st = ui::pages::fighterSwapMenuState();
         if (st == NULL)
         {
+            return;
+        }
+        if (st->gridOpen != 0)
+        {
+            drawMiniCssGrid(railMode, *st);
             return;
         }
         const FighterSwapEntry* entries[2] = {fighterSwapAt(st->p1Fighter), fighterSwapAt(st->cpuFighter)};

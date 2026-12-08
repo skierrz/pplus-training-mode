@@ -72,6 +72,7 @@ namespace lab {
         u32 releaseMask[kPorts]; // buttons hidden until released
         const char* lastHint;
         Repeat repeat[4];
+        Repeat cRepeat[2];
         u16 hold;
         u16 decrementHold;
         u8 stickWaitMask; // bit i: sticks hidden on port i until back to neutral

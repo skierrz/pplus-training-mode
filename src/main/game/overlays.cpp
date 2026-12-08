@@ -447,10 +447,5 @@ namespace game {
         }
         s_colorChecked = s_visChecked = false;
     }
-
-    bool overlayShowsCollision(const Fighter*)
-    {
-        return false;
-    }
 }
 }

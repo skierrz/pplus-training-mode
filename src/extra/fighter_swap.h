@@ -10,6 +10,9 @@
 // AltZ/AltR), and lets Brawl's stLoaderPlayer + stOperatorFighterChange
 // execute the async remove/load/spawn pipeline.
 namespace tm {
+namespace main {
+    struct MenuPad;
+}
 namespace extra {
     void fighterSwapAttach();
     void fighterSwapDetach();
@@ -20,6 +23,9 @@ namespace extra {
     void fighterSwapChanged();
     void fighterSwapApply();
     bool fighterSwapBusy();
+    u32 fighterSwapGrid(u32 op, const main::MenuPad* pad);
+    u8 fighterSwapMaxCostume(int side);
+    bool fighterSwapCellEligible(int side, u8 gmKind);
 
     // Inactive cast-restriction predicate seam for curated modes (NULL = allow all).
     void fighterSwapSetCastFilter(FighterSwapAllowFn filter);

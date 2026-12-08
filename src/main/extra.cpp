@@ -503,16 +503,9 @@ namespace main {
 #endif
     }
 
-    bool extraOverlayShowsCollision(const Fighter* fighter)
-    {
 #ifdef __MWERKS__
-        return game::overlayShowsCollision(fighter);
-#else
-        (void)fighter;
-        return false;
+#pragma dont_inline on
 #endif
-    }
-
     static u32 callRecordingFile(u32 op)
     {
         if (s_hooks != NULL && s_hooks->recordingFile != NULL)
@@ -536,16 +529,20 @@ namespace main {
         return 0u;
     }
 
-    void extraRecordingUpdate() { callRecordingFile(0u); }
-    void extraExportRecording() { callRecordingFile(1u); }
-    bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
-
     static u32 callBackend(u32 op, u32 arg, const void* ptr)
     {
         return (s_hooks != NULL && s_hooks->backendHook != NULL) ? s_hooks->backendHook(op, arg, ptr) : 0u;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    void extraRecordingUpdate() { callRecordingFile(0u); }
+    void extraExportRecording() { callRecordingFile(1u); }
+    bool extraExportAvailable() { return callRecordingFile(2u) != 0u; }
 
     void extraScriptClaim(const cpu::Owner& who) { callBackend(5u, 0u, &who); }
+    u32 extraFighterSwapGrid(u32 op, const MenuPad* pad) { return callBackend(16u, op, pad); }
 
     void extraRecordMaxComboBest(u16 hits)
     {
@@ -640,12 +637,14 @@ namespace game {
 }
 
 namespace record {
+#pragma dont_inline on
     static Slot* storageBase()
     {
         return (main::s_hooks != NULL && main::s_hooks->recordStorageBase != NULL)
                    ? main::s_hooks->recordStorageBase()
                    : NULL;
     }
+#pragma dont_inline reset
 
     u32 storageBytes()
     {

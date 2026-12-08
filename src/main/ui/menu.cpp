@@ -1779,15 +1779,53 @@ namespace ui {
                 int n = nextRow(p, cur, 1);
                 cur = static_cast<u8>(n >= 0 ? n : cur);
             }
+            bool pageWallHit = false;
+            s8 pageWallDir = 0;
+            if (in.pageStep != 0 && !in.up && !in.down)
+            {
+                int dir = in.pageStep > 0 ? 1 : -1;
+                int pos = cur;
+                int moved = 0;
+                for (int s = 0; s < 5; s++)
+                {
+                    int cand = pos + dir;
+                    while (cand >= 0 && cand < p.count && !selectable(p.options[cand]))
+                    {
+                        cand += dir;
+                    }
+                    if (cand < 0 || cand >= p.count)
+                    {
+                        break;
+                    }
+                    pos = cand;
+                    moved++;
+                }
+                if (moved > 0)
+                {
+                    cur = static_cast<u8>(pos);
+                }
+                else
+                {
+                    pageWallHit = true;
+                    pageWallDir = static_cast<s8>(dir);
+                }
+            }
             const Option& o = p.options[cur];
             bool on = active(o);
             int delta = in.right - in.left;
+            int stepDelta = delta;
+            if (delta != 0 && on && o.kind == kKindInt && in.fastStep && (o.max - o.min) >= 30)
+            {
+                int curV = optionValue(def, o);
+                int mod = ((curV % 10) + 10) % 10;
+                stepDelta = delta > 0 ? (10 - mod) : -(mod == 0 ? 10 : mod);
+            }
             if (delta != 0 && on && hasValue(o))
             {
                 g_menuCore.activeRow = cur;
             }
             g_menuCore.audioAuditioned = false;
-            bool valChanged = delta != 0 && on && hasValue(o) && change(def, o, delta);
+            bool valChanged = delta != 0 && on && hasValue(o) && change(def, o, stepDelta);
             if (cur != from || valChanged)
             {
                 if (valChanged)
@@ -1803,10 +1841,10 @@ namespace ui {
                     sound = game::kSoundMove;
                 }
             }
-            else if (delta != 0 && on && hasValue(o) && o.kind == kKindInt)
+            else if (pageWallHit || (delta != 0 && on && hasValue(o) && o.kind == kKindInt))
             {
                 g_menuCore.anim.wallTapTick = 5;
-                g_menuCore.anim.wallDir = delta > 0 ? 1 : -1;
+                g_menuCore.anim.wallDir = pageWallHit ? pageWallDir : (delta > 0 ? 1 : -1);
                 g_menuCore.anim.wallFlashTick = 7;
                 if (!g_menuQuiet)
                 {

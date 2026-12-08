@@ -4666,3 +4666,90 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     main::setExtraHooks(NULL);
     storage::detach();
 }
+
+TEST(menu, wave2e_fast_step_page_jump_and_curated_z_reset_parity)
+{
+    // 1. Coarse +/-10 stepping on wide kKindInt (max - min >= 30) and +/-1 on narrow kKindInt.
+    static u16 vals[2] = {0, 0};
+    struct FastVals {
+        static u8* ptr() { return reinterpret_cast<u8*>(vals); }
+    };
+    static const ui::Option kRows[] = {
+        {ui::kKindInt, ui::kFlagHalf, 0, 0, 999, 0, 0, "Damage", "%d%%", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Narrow", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 2", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 3", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 4", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 5", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 6", "%d", NULL, NULL, NULL},
+        {ui::kKindInt, ui::kFlagHalf, 2, 0, 20, 0, 0, "Row 7", "%d", NULL, NULL, NULL},
+    };
+    static const ui::Page kPage = {"Fast", kRows, 8, {0, 0, 0}};
+    static const ui::Page* const kPages[] = {&kPage};
+    static const ui::MenuDef kDef = {kPages, 1, FastVals::ptr};
+
+    ui::MenuState st;
+    ui::menuReset(kDef, st);
+    vals[0] = 3;
+    vals[1] = 5;
+
+    ui::MenuInput inFastRight;
+    memset(&inFastRight, 0, sizeof(inFastRight));
+    inFastRight.right = 1;
+    inFastRight.fastStep = true;
+    ui::MenuInput inFastLeft;
+    memset(&inFastLeft, 0, sizeof(inFastLeft));
+    inFastLeft.left = 1;
+    inFastLeft.fastStep = true;
+    // Wide row (span 999 >= 30): 3 -> 10 -> 20, and 995 -> 999 clamp, and 20 -> 10 -> 0.
+    CHECK(ui::menuStep(kDef, st, inFastRight));
+    CHECK_EQ(10, static_cast<int>(vals[0]));
+    CHECK(ui::menuStep(kDef, st, inFastRight));
+    CHECK_EQ(20, static_cast<int>(vals[0]));
+    vals[0] = 995;
+    CHECK(ui::menuStep(kDef, st, inFastRight));
+    CHECK_EQ(999, static_cast<int>(vals[0]));
+    CHECK(ui::menuStep(kDef, st, inFastLeft));
+    CHECK_EQ(990, static_cast<int>(vals[0]));
+
+    // Narrow row (span 20 < 30): fastStep stays +/-1.
+    st.cursor[0] = 1;
+    CHECK(ui::menuStep(kDef, st, inFastRight));
+    CHECK_EQ(6, static_cast<int>(vals[1]));
+    CHECK(ui::menuStep(kDef, st, inFastLeft));
+    CHECK_EQ(5, static_cast<int>(vals[1]));
+
+    // 2. C-Stick 5-row page jump clamps at bounds and fires wall-tap sound at edges.
+    st.cursor[0] = 0;
+    ui::MenuInput inPageDown;
+    memset(&inPageDown, 0, sizeof(inPageDown));
+    inPageDown.pageStep = 1;
+    ui::MenuInput inPageUp;
+    memset(&inPageUp, 0, sizeof(inPageUp));
+    inPageUp.pageStep = -1;
+    CHECK(ui::menuStep(kDef, st, inPageDown));
+    CHECK_EQ(5, static_cast<int>(st.cursor[0]));
+    CHECK(ui::menuStep(kDef, st, inPageDown));
+    CHECK_EQ(7, static_cast<int>(st.cursor[0]));
+    CHECK(ui::menuStep(kDef, st, inPageDown)); // At bottom edge: menu stays open, no wrap, stays at 7
+    CHECK_EQ(7, static_cast<int>(st.cursor[0]));
+    CHECK(ui::menuStep(kDef, st, inPageUp));
+    CHECK_EQ(2, static_cast<int>(st.cursor[0]));
+    CHECK(ui::menuStep(kDef, st, inPageUp));
+    CHECK_EQ(0, static_cast<int>(st.cursor[0]));
+    CHECK(ui::menuStep(kDef, st, inPageUp)); // At top edge: menu stays open, no wrap, stays at 0
+    CHECK_EQ(0, static_cast<int>(st.cursor[0]));
+
+    // 3. All 18 Curated Modes wire Z: Reset / Restart cleanly.
+    bootLab();
+    for (u8 mode = extra::kCurModeBtt; mode < extra::kCurModeCount; mode++)
+    {
+        CHECK(extra::curatedMenuInstall(mode, NULL));
+        const ui::MenuScope* sc = ui::menuScope();
+        REQUIRE(sc != NULL);
+        CHECK(sc->onZAction != NULL);
+        CHECK(sc->zActionLabel != NULL && sc->zActionLabel[0] != '\0');
+    }
+    CHECK(extra::curatedMenuUninstall());
+    storage::detach();
+}
