@@ -1,10 +1,14 @@
 // The plugin's setup, run once from _prolog: installs the render, pad,
 // fighter input, set guard, boot target and scene hooks, then reads the
 // appended modules (only if the scene hooks are in place).
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <OS/OSError.h>
 #include <sy_core.h>
 
 #include "shared/game/heap.h"
+#include "shared/game/mem.h"
 #include "shared/log.h"
 #include "shared/pplus_addrs.h"
 #include "shared/replay_bridge.h"
@@ -46,8 +50,22 @@ namespace stub {
         NULL     // PLUGIN_MAIN: unused; _prolog does the plugin's setup
     };
 
+#if defined(__MWERKS__) && (!defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0))
+    void logf(const char* fmt, ...)
+    {
+        char buf[192];
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(buf, sizeof(buf), fmt, args);
+        va_end(args);
+        buf[sizeof(buf) - 1] = '\0';
+        OSReport("[" TM_PLUGIN_NAME "] %s", buf);
+    }
+#endif
+
     const Syringe::PluginMeta* init(CoreApi* api)
     {
+        game::initMem2End();
         const Syringe::PluginMeta* meta = reinterpret_cast<const Syringe::PluginMeta*>(&kMetaPod);
         replay::BootToken* bootTok = reinterpret_cast<replay::BootToken*>(addrs::os::kExternalReplayBootToken);
         bool extPlaybackBoot = replay::bridgeBootTokenValid(bootTok);
@@ -64,23 +82,22 @@ namespace stub {
             bootTok->bridgePtr = bridgeAddr;
         }
         TM_LOG("v" TM_VERSION " loaded%s (TMRB %08x)\n", extPlaybackBoot ? " [ext-playback]" : "", bridgeAddr);
-        game::logHeap(Heaps::Syringe);
-        installRenderHook(api);
-        installPadHooks(api);
-        installInputHook(api);
-        installCursorHook(api);
-        if (!extPlaybackBoot)
+        bool renderOk = installRenderHook(api);
+        bool padsOk = installPadHooks(api);
+        if (renderOk && padsOk && installSceneHooks(api))
         {
-            installSetGuard(api);
-            installBootTarget(api);
-        }
-        if (installSceneHooks(api))
-        {
+            installInputHook(api);
+            installCursorHook(api);
+            if (!extPlaybackBoot)
+            {
+                installSetGuard(api);
+                installBootTarget(api);
+            }
             loader::init();
         }
         else
         {
-            TM_LOG("modules: scene hooks missing; none will be loaded\n");
+            TM_LOG("modules: scene hooks missing\n");
         }
         return meta;
     }

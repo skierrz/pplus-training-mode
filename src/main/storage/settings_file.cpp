@@ -98,7 +98,11 @@ namespace storage {
             return;
         }
 #ifdef __MWERKS__
-        s_file = static_cast<u8*>(game::allocNetworkZero(static_cast<u32>(kFileCap + kV1SessionCap)));
+        // Standalone Heaps::Network block (outside main's s_netSlab) so an
+        // async SDIO kBusy timeout at detach can drop s_file without pinning
+        // the entire main slab.
+        s_file = static_cast<u8*>(
+            game::allocNetworkReserve(static_cast<u32>(kFileCap + kV1SessionCap), game::kCostumeReserve, true));
         if (s_file == NULL)
         {
             TM_LOG("storage: settings file buffer alloc failed (%u B in Network)\n",
@@ -718,17 +722,7 @@ namespace storage {
         }
         s_again = false;
 #ifdef __MWERKS__
-        if (s_file != NULL)
-        {
-            if (r != kBusy)
-            {
-                game::freeNetworkSlot(reinterpret_cast<void**>(&s_file));
-            }
-            else
-            {
-                s_file = NULL;
-            }
-        }
+        freeWriteBuffer(s_file, s_driver.stale() ? kBusy : r);
 #endif
     }
 }

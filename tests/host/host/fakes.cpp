@@ -718,6 +718,26 @@ namespace game {
         return NULL;
     }
 
+    void* allocCssNetwork(u32 bytes, bool zero)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        const u32 floor = kCssNetworkReserve + kPoolBlockHeader;
+        HeapUsage u;
+        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= floor && u.largest - floor >= need)
+        {
+            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
+            if (isRam(p))
+            {
+                if (zero)
+                {
+                    memset(p, 0, need);
+                }
+                return p;
+            }
+        }
+        return NULL;
+    }
+
     // src/main/game/freeze.cpp.
     bool frozen()
     {

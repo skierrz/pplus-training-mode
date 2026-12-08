@@ -250,7 +250,14 @@ namespace lab {
 
     static bool startOpensMenu()
     {
+#ifdef __MWERKS__
+        // menu_draw.cpp lives in extra; if extra failed to load (e.g. custom
+        // stage occupied both item heaps), fall through to Brawl's pause menu
+        // instead of freezing gameplay behind an invisible menu.
+        return main::extraLoaded();
+#else
         return true;
+#endif
     }
 
 #pragma dont_inline on

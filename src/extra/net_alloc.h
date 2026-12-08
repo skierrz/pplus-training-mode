@@ -20,6 +20,7 @@ class grCollision;
 namespace tm {
 namespace extra {
 #ifdef __MWERKS__
+    void setArenaHint(u32 bytes);
     void* allocNetZero(u32 bytes);
     void* allocStockOrNetZero(u32 bytes);
     void* allocNetTransientZero(u32 bytes);
@@ -61,6 +62,9 @@ namespace extra {
 #define extraRayCheck(pos, dir, hit, norm, pt, col, b2, mask) \
     stRayCheck((pos), (dir), (hit), (norm), (pt), (col), (b2), (mask))
 
+    inline void setArenaHint(u32)
+    {
+    }
     inline void* allocNetZero(u32)
     {
         return NULL;

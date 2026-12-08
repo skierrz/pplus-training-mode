@@ -248,12 +248,64 @@ TEST(code_probe, inline_stub_accepts_structural_future_sycore_trampoline)
     CHECK(!game::isRamSpan(0x90000000u, 0x80000000u));
 }
 
+TEST(code_probe, section_reloc_and_fpc_replays_probes)
+{
+    // Synthetic OSModuleInfo for sora_melee (mod 27) with shifted .data (5) and .bss (6).
+    const u32 modNode = 0x81051000u;
+    const u32 secTab = 0x81051100u;
+    host::mem::setWord(addrs::os::kModuleHead, modNode);
+    host::mem::setWord(modNode + 0x0u, 27u);
+    host::mem::setWord(modNode + 0x4u, 0u);
+    host::mem::setWord(modNode + 0xCu, 7u);
+    host::mem::setWord(modNode + 0x10u, secTab);
+    host::mem::setWord(secTab + 1u * 8u, 0x80710001u); // .text + EXEC bit
+    host::mem::setWord(secTab + 5u * 8u, 0x80AF0000u); // shifted .data
+    host::mem::setWord(secTab + 6u * 8u, 0x80B90000u); // shifted .bss
+
+    CHECK_EQ(0x80710000u, game::code_probe::moduleSectionBase(27u, 1u, 0u));
+    CHECK_EQ(0x80AF0000u, game::code_probe::moduleSectionBase(27u, 5u, 0u));
+    CHECK_EQ(0x80B90000u, game::code_probe::moduleSectionBase(27u, 6u, 0u));
+    CHECK_EQ(0x80AF0000u + (addrs::rel::kClCapsuleVtable - addrs::rel::kSoraMeleeData),
+             game::code_probe::relSectionAddr(27u, 5u, addrs::rel::kSoraMeleeData, addrs::rel::kClCapsuleVtable));
+    CHECK_EQ(0x80B90000u + 0x100u,
+             game::code_probe::relSectionAddr(27u, 6u, addrs::rel::kSoraMeleeBss, addrs::rel::kSoraMeleeBss + 0x100u));
+
+    // FPC SD read hooks + Replays hook C2 verification.
+    CHECK(!game::code_probe::hasFpcSdReadHooks());
+    CHECK(!game::code_probe::hasReplaysHook());
+
+    const u32 lenBody = 0x80570100u;
+    const u32 dstBody = 0x80570140u;
+    const u32 repBody = 0x80570180u;
+    host::mem::setWord(addrs::pplus::kFpcSdReadLenHook, makeBranch(addrs::pplus::kFpcSdReadLenHook, lenBody));
+    host::mem::setWord(addrs::pplus::kFpcSdReadDstHook, makeBranch(addrs::pplus::kFpcSdReadDstHook, dstBody));
+    host::mem::setWord(addrs::pplus::kReplaysHook, makeBranch(addrs::pplus::kReplaysHook, repBody));
+    static const u32 kLen[4] = {0x80180008u, 0x2C000000u, 0x41820008u, 0x7C1E0378u};
+    static const u32 kDst[4] = {0x2C030000u, 0x4082000Cu, 0x8078000Cu, 0x48000014u};
+    static const u32 kRep[4] = {0x38600000u, 0x3D80805Cu, 0x906C8A08u, 0x7C030378u};
+    for (u32 i = 0; i < 4; i++)
+    {
+        host::mem::setWord(lenBody + i * 4u, kLen[i]);
+        host::mem::setWord(dstBody + i * 4u, kDst[i]);
+        host::mem::setWord(repBody + i * 4u, kRep[i]);
+    }
+    CHECK(game::code_probe::hasFpcSdReadHooks());
+    CHECK(game::code_probe::hasReplaysHook());
+
+    host::mem::setWord(dstBody + 4u, 0x60000000u);
+    CHECK(!game::code_probe::hasFpcSdReadHooks());
+}
+
 TEST_DUMP(code_probe, live_pplus_321_mem1_matches_all_signatures)
 {
     CHECK_EQ(addrs::rel::kSoraSceneText, game::code_probe::moduleTextBase(1u, 0u));
     CHECK_EQ(addrs::rel::kSoraMeleeText, game::code_probe::moduleTextBase(27u, 0u));
+    CHECK_EQ(addrs::rel::kSoraMeleeData, game::code_probe::moduleSectionBase(27u, 5u, 0u));
+    CHECK_EQ(addrs::rel::kSoraMeleeBss, game::code_probe::moduleSectionBase(27u, 6u, 0u));
     CHECK(game::code_probe::hasMultiGct());
     CHECK(game::code_probe::hasCodeMenu());
+    CHECK(game::code_probe::hasFpcSdReadHooks());
+    CHECK(game::code_probe::hasReplaysHook());
     CHECK_EQ(addrs::pplus::kStock50ccHandle, game::code_probe::resolve50ccStockHandle());
     CHECK(game::code_probe::hasFpcRsbe());
     CHECK_EQ(addrs::pplus::kHoldStartScratch, game::code_probe::resolveHoldStartScratch());

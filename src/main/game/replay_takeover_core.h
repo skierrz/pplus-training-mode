@@ -113,6 +113,8 @@ namespace game {
         //   L (0x40) + R (0x20) + Z (0x10)      -> Fast-Forward (watching) / Return-to-Watch (active)
         // Avoids L+R+D-Down (P+ Code Menu).
         kReplayChordHold = 0x0060u,
+        kReplayChordHoldWiimote = 0x00080000u,  // Sideways Wiimote: Minus (-)
+        kReplayChordHoldNunchuk = 0x00080000u,  // Wiimote + Nunchuk: Minus (-) (avoids C=kPadX / Z=kPadZ)
         kReplayChordP1 = 0x0001u,
         kReplayChordP2 = 0x0002u,
         kReplayChordDUp = 0x0008u,
@@ -1133,7 +1135,8 @@ namespace game {
     // all L+R+... power chords for P1..P4 takeover, speed, opponent cycle, and Return-to-Watch.
     static inline ReplayAction replayPollChords(ReplayTakeoverCore& core, const u32 portButtons[kReplayMaxPorts],
                                                 const bool portConnected[kReplayMaxPorts], int fighterCount,
-                                                int& outTargetPlayer, int& outLivePort)
+                                                int& outTargetPlayer, int& outLivePort,
+                                                const u32 portChordHold[kReplayMaxPorts] = NULL)
     {
         ReplayAction action = kReplayActNone;
         bool anyRHeld = false;
@@ -1146,6 +1149,9 @@ namespace game {
             {
                 continue;
             }
+            u32 chordHold = (portChordHold != NULL && portChordHold[port] != 0u)
+                                ? portChordHold[port]
+                                : static_cast<u32>(kReplayChordHold);
             // Hold R (without L) while watching engages temporary 4x fast-forward.
             if (core.phase == kReplayWatching && (cur & 0x0020u) != 0u && (cur & 0x0040u) == 0u)
             {
@@ -1156,7 +1162,7 @@ namespace game {
                 continue;
             }
             u32 pressed = cur & ~prev;
-            if ((cur & kReplayChordHold) == kReplayChordHold)
+            if ((cur & chordHold) == chordHold)
             {
                 if (core.phase == kReplayWatching)
                 {
@@ -1203,7 +1209,7 @@ namespace game {
                 }
                 continue;
             }
-            if (core.phase == kReplayWatching && (cur & kReplayChordHold) == 0u)
+            if (core.phase == kReplayWatching && (cur & chordHold) == 0u)
             {
                 if ((pressed & 0x0100u) != 0u) // A -> Take over armed port
                 {

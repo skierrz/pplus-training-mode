@@ -45,7 +45,7 @@ namespace extra {
             out.subMain = NULL;
             out.subFlags = NULL;
             out.count = 0u;
-            if (kind < 0 || kind >= 64)
+            if (kind < 0 || kind >= 128)
             {
                 return false;
             }

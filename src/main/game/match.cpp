@@ -6,6 +6,7 @@
 #include <types.h>
 
 #include "main/game/freeze.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/pplus_addrs.h"
@@ -88,9 +89,13 @@ namespace game {
         {
             return kEndRefused;
         }
+        u32 infoVtable =
+            code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData, kInfoTrainingVtable);
+        u32 stateWords =
+            code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData, kStateWords);
         u8* info = reinterpret_cast<u8*>(wordAt(scene, kSceneInfoOperator));
-        if (!isRam(info) || wordAt(info, kInfoVtable) != kInfoTrainingVtable || byteAt(info, kInfoEnabled) == 0
-            || wordAt(info, kInfoState) != kStateRunning)
+        if (!isRam(info) || wordAt(info, kInfoVtable) != infoVtable || byteAt(info, kInfoEnabled) == 0
+            || wordAt(info, kInfoState) != kStateRunning || !isRamWord(reinterpret_cast<const void*>(stateWords), kStateWaitWord))
         {
             return kEndRefused;
         }
@@ -117,7 +122,7 @@ namespace game {
         // What processBegin does after Finish (0x80962BA8).
         *reinterpret_cast<u32*>(info + kInfoWait) = byteAt(condition, kConditionWait);
         *reinterpret_cast<u32*>(info + kInfoStateWord) =
-            wordAt(reinterpret_cast<const void*>(kStateWords), kStateWaitWord);
+            wordAt(reinterpret_cast<const void*>(stateWords), kStateWaitWord);
         *reinterpret_cast<u32*>(info + kInfoState) = kStateWait;
         return how;
     }
@@ -126,9 +131,24 @@ namespace game {
     bool trainingEnding()
     {
         gfScene* scene = currentScene();
-        const void* info = sceneIs(scene, "scMelee") ? reinterpret_cast<const void*>(wordAt(scene, kSceneInfoOperator))
-                                                     : NULL;
-        return isRam(info) && wordAt(info, kInfoVtable) == kInfoTrainingVtable && wordAt(info, kInfoState) == kStateWait;
+        if (!sceneIs(scene, "scMelee"))
+        {
+            return false;
+        }
+        const void* info = reinterpret_cast<const void*>(wordAt(scene, kSceneInfoOperator));
+        if (!isRam(info) || wordAt(info, kInfoState) != kStateWait)
+        {
+            return false;
+        }
+        static gfScene* s_cachedScene = NULL;
+        static u32 s_cachedInfoVtable = 0u;
+        if (scene != s_cachedScene || s_cachedInfoVtable == 0u)
+        {
+            s_cachedScene = scene;
+            s_cachedInfoVtable = code_probe::relSectionAddr(
+                addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData, kInfoTrainingVtable);
+        }
+        return wordAt(info, kInfoVtable) == s_cachedInfoVtable;
     }
 #pragma force_active reset
 

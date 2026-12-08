@@ -33,6 +33,7 @@
 #include "main/game/status_ids.h"
 #include "main/game/tracker.h"
 #include "shared/game/heap.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -306,6 +307,42 @@ namespace cpu {
                < soValueAccesser::getConstantInt(accesser, kJumpCountMax, 0);
     }
 
+    // sora_melee.rel stays pinned at one address for the entire lifetime of
+    // main.rel (loaded per scMelee match), so resolve its section bases once
+    // per match instead of walking the OS module list on every per-frame check.
+    static u32 s_meleeTextDelta = 0u;
+    static u32 s_meleeDataDelta = 0u;
+    static bool s_meleeResolved = false;
+
+    static void ensureMeleeResolved()
+    {
+#ifdef __MWERKS__
+        if (s_meleeResolved)
+        {
+            return;
+        }
+#endif
+        u32 textBase =
+            game::code_probe::moduleSectionBase(addrs::rel::kModSoraMelee, 1u, addrs::rel::kSoraMeleeText);
+        u32 dataBase =
+            game::code_probe::moduleSectionBase(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData);
+        s_meleeTextDelta = textBase - addrs::rel::kSoraMeleeText;
+        s_meleeDataDelta = dataBase - addrs::rel::kSoraMeleeData;
+        s_meleeResolved = true;
+    }
+
+    static inline u32 meleeTextAddr(u32 defAddr)
+    {
+        ensureMeleeResolved();
+        return defAddr + s_meleeTextDelta;
+    }
+
+    static inline u32 meleeDataAddr(u32 defAddr)
+    {
+        ensureMeleeResolved();
+        return defAddr + s_meleeDataDelta;
+    }
+
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -318,7 +355,9 @@ namespace cpu {
             return NULL;
         }
         soController* c = m->m_controllerModule->getController();
-        return (game::isRam(c) && game::wordAt(c, 0) == kControllerVtable) ? reinterpret_cast<u8*>(c) : NULL;
+        return (game::isRam(c) && game::wordAt(c, 0) == meleeDataAddr(kControllerVtable))
+                   ? reinterpret_cast<u8*>(c)
+                   : NULL;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -738,8 +777,11 @@ namespace cpu {
             return game::isRam(fn) ? reinterpret_cast<ArrayAtFn>(fn)(arr, index) : NULL;
         }
 
+        u32 s_shapeFn = 0u;
+        bool s_shapeChecked = false;
+
         // soCollision::getShape (0x80740A3C) indexes coll+8 via atSub (0x807575AC)
-        // with no bounds check on `group`; guard the group array and index first.
+        // with no bounds check on `group`; verify prologue and group array first.
         const void* safeShapeOf(const void* coll, int id, u32 group)
         {
             if (!game::isRam(coll))
@@ -758,7 +800,25 @@ namespace cpu {
             {
                 return NULL;
             }
-            return reinterpret_cast<ShapeOfFn>(kShapeOf)(coll, id, group);
+#ifdef __MWERKS__
+            if (!s_shapeChecked)
+#endif
+            {
+                static const u32 kShapePrologue[4] = {
+                    0x9421FFF0, // stwu r1, -0x10(r1)
+                    0x7C0802A6, // mflr r0
+                    0x80630008, // lwz r3, 0x8(r3)
+                    0x90010014  // stw r0, 0x14(r1)
+                };
+                u32 shapeAddr = meleeTextAddr(kShapeOf);
+                s_shapeFn = game::code_probe::matchWords(shapeAddr, kShapePrologue, 4u) ? shapeAddr : 0u;
+                s_shapeChecked = true;
+            }
+            if (s_shapeFn == 0u)
+            {
+                return NULL;
+            }
+            return reinterpret_cast<ShapeOfFn>(s_shapeFn)(coll, id, group);
         }
 
         // Proves a gfTask is a StageObject before reading +0x60: gfTask's vptr
@@ -771,7 +831,8 @@ namespace cpu {
                 return NULL;
             }
             const void* vt = reinterpret_cast<const void*>(game::wordAt(stageObject, kStageObjVptr));
-            if (!game::isRamWord(vt, kSlotProcessAnim) || game::wordAt(vt, kSlotProcessAnim) != kStageObjProcessAnim)
+            if (!game::isRamWord(vt, kSlotProcessAnim)
+                || game::wordAt(vt, kSlotProcessAnim) != meleeTextAddr(kStageObjProcessAnim))
             {
                 return NULL;
             }
@@ -795,25 +856,25 @@ namespace cpu {
                 return false;
             }
             u32 vt = game::wordAt(team, 0);
-            if (vt == kTeamNullVtable)
+            if (vt == meleeDataAddr(kTeamNullVtable))
             {
                 no = -1;
                 second = -1;
                 return true;
             }
-            if (vt == kTeamImplVtable)
+            if (vt == meleeDataAddr(kTeamImplVtable))
             {
                 no = static_cast<int>(game::wordAt(team, 8));
                 second = static_cast<int>(game::wordAt(team, 12));
                 return true;
             }
-            if (vt == kFtTeamVtable)
+            if (vt == meleeDataAddr(kFtTeamVtable))
             {
                 no = static_cast<int>(game::wordAt(team, 12));
                 second = static_cast<int>(game::wordAt(team, 16));
                 return true;
             }
-            if (vt == kFtTeamIndVtable)
+            if (vt == meleeDataAddr(kFtTeamIndVtable))
             {
                 int ov = static_cast<int>(game::wordAt(team, 20));
                 no = ov != -1 ? ov : static_cast<int>(game::wordAt(team, 12));
@@ -914,7 +975,7 @@ namespace cpu {
         bool segHitsHurtboxes(const soModuleEnumeration* selfMod, float ax0, float ay0, float ax1, float ay1, float ar)
         {
             if (selfMod == NULL || !game::isRam(selfMod->m_collisionHitModule)
-                || game::wordAt(selfMod->m_collisionHitModule, 0) != kHitModuleVtable)
+                || game::wordAt(selfMod->m_collisionHitModule, 0) != meleeDataAddr(kHitModuleVtable))
             {
                 return false;
             }
@@ -941,7 +1002,7 @@ namespace cpu {
                 }
                 float hx0 = floatAt(hShape, 0);
                 float hy0 = floatAt(hShape, 4);
-                if (game::wordAt(hShape, kShapeVtable) == kCapsuleVtable)
+                if (game::wordAt(hShape, kShapeVtable) == meleeDataAddr(kCapsuleVtable))
                 {
                     float sc = floatAt(hShape, kCapsuleScale);
                     if (sc > 0.0f && sc < 10.0f)
@@ -977,7 +1038,7 @@ namespace cpu {
 
             const soModuleEnumeration* m = game::fighterModules(fighter);
             if (m == NULL || !game::isRam(m->m_collisionShieldModule)
-                || game::wordAt(m->m_collisionShieldModule, 0) != kShieldModuleVtable
+                || game::wordAt(m->m_collisionShieldModule, 0) != meleeDataAddr(kShieldModuleVtable)
                 || !game::isRam(m->m_postureModule) || !game::isRam(m->m_groundModule))
             {
                 return;
@@ -1094,7 +1155,7 @@ namespace cpu {
             }
             const void* attack = m->m_collisionAttackModule;
             const void* vtable = reinterpret_cast<const void*>(game::wordAt(attack, 0));
-            if (!game::isRam(vtable) || game::wordAt(vtable, kSlotRenderDebug) != kAttackRenderDebug
+            if (!game::isRam(vtable) || game::wordAt(vtable, kSlotRenderDebug) != meleeTextAddr(kAttackRenderDebug)
                 || (game::wordAt(attack, kAttackFlags) & kAttackAsleep) != 0)
             {
                 return false;
@@ -1155,7 +1216,7 @@ namespace cpu {
                 {
                     continue;
                 }
-                bool capsule = game::wordAt(shape, kShapeVtable) == kCapsuleVtable;
+                bool capsule = game::wordAt(shape, kShapeVtable) == meleeDataAddr(kCapsuleVtable);
                 if (capsule)
                 {
                     float sc = floatAt(shape, kCapsuleScale);
@@ -1264,13 +1325,13 @@ namespace cpu {
         if (selfMod != NULL)
         {
             if (game::isRam(selfMod->m_collisionShieldModule)
-                && game::wordAt(selfMod->m_collisionShieldModule, 0) == kShieldModuleVtable)
+                && game::wordAt(selfMod->m_collisionShieldModule, 0) == meleeDataAddr(kShieldModuleVtable))
             {
                 defColl = reinterpret_cast<const void*>(
                     reinterpret_cast<u32>(selfMod->m_collisionShieldModule) + kShieldCollision);
             }
             else if (game::isRam(selfMod->m_collisionHitModule)
-                     && game::wordAt(selfMod->m_collisionHitModule, 0) == kHitModuleVtable)
+                     && game::wordAt(selfMod->m_collisionHitModule, 0) == meleeDataAddr(kHitModuleVtable))
             {
                 defColl = reinterpret_cast<const void*>(
                     reinterpret_cast<u32>(selfMod->m_collisionHitModule) + kHitCollision);

@@ -8,6 +8,10 @@ namespace tm {
 namespace extra {
     void menuDescAttach();
     void menuDescDetach();
+    // Optional caller-owned backing storage (used by Training-only extra2 .bss
+    // so MenuDescNet consumes 0 B in StockResource and 0 B in Heaps::Network).
+    bool menuDescBindBacking(void* buf, u32 bytes);
+    void menuDescUnbindBacking();
 
     // Returns a single-line ASCII description for (pageId, row), or for a
     // Category Rail entry when pageId == ui::pages::P_COUNT (row 0..9).

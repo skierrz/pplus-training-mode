@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "main/services.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/game/stick.h"
@@ -31,16 +32,42 @@ namespace extra {
         // Single contiguous Heaps::Network slab for all resident extra buffers
         // (eliminates ~20 separate pool headers and prevents fragmenting
         // Heaps::Network against P+'s 0x10BA20 costume decompression buffer).
+        // Sized per mode via setArenaHint() (60-68 KiB Training/Replay, 56-60 KiB VS).
         enum {
-            kArenaCap = 80 * 1024,
+#if TM_TEST_TELEMETRY
+            kArenaDefault = 72 * 1024,
+#else
+            kArenaDefault = 64 * 1024,
+#endif
+            kArenaMax = 80 * 1024,
             kCostumeReserve = game::kCostumeReserve
         };
 
         u8* s_arena = NULL;
         u32 s_arenaUsed = 0;
         u32 s_arenaCap = 0;
+        u32 s_arenaHint = kArenaDefault;
         u32 s_arenaRefs = 0;
+        bool s_arenaFailed = false;
         char* s_logBuf = NULL;
+    }
+
+    void setArenaHint(u32 bytes)
+    {
+        u32 cap = (bytes + 31u) & ~31u;
+        if (cap == 0u)
+        {
+            cap = kArenaDefault;
+        }
+        else if (cap > kArenaMax)
+        {
+            cap = kArenaMax;
+        }
+        s_arenaHint = cap;
+        if (s_arena == NULL)
+        {
+            s_arenaFailed = false;
+        }
     }
 
     void logf(const char* fmt, ...)
@@ -73,6 +100,17 @@ namespace extra {
         main::services().log("[" TM_PLUGIN_NAME "] %s", buf);
     }
 
+    static Heaps::HeapType selectExtraNetHeap(u32& outReserve)
+    {
+        if (game::isRam(gfHeapManager::getHeap(Heaps::Network)))
+        {
+            outReserve = static_cast<u32>(kCostumeReserve);
+            return Heaps::Network;
+        }
+        outReserve = static_cast<u32>(game::kTechqniqFallbackReserve);
+        return Heaps::FighterTechqniq;
+    }
+
     void* allocNetTransientZero(u32 bytes)
     {
         u32 need = (bytes + 31u) & ~31u;
@@ -80,17 +118,18 @@ namespace extra {
         {
             return NULL;
         }
+        u32 reserve = static_cast<u32>(kCostumeReserve);
+        Heaps::HeapType target = selectExtraNetHeap(reserve);
         game::HeapUsage u;
         u.largest = 0;
         static const u32 kBlockHeader = 0x20u;
-        if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve + kBlockHeader
-            || u.largest - kCostumeReserve - kBlockHeader < need)
+        if (!game::heapUsage(target, u) || u.largest < reserve + kBlockHeader
+            || u.largest - reserve - kBlockHeader < need)
         {
-            TM_LOG("extra: net_alloc refused %u B (largest %x, reserve %x)\n", need, u.largest,
-                   static_cast<unsigned>(kCostumeReserve));
+            TM_LOG("extra: net_alloc refused %u B (largest %x, reserve %x)\n", need, u.largest, reserve);
             return NULL;
         }
-        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
+        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(target), need, 32);
         if (!game::isRam(p))
         {
             TM_LOG("extra: net_alloc failed %u B\n", need);
@@ -107,14 +146,16 @@ namespace extra {
         {
             return NULL;
         }
-        if (s_arena == NULL && need <= kArenaCap)
+        if (s_arena == NULL && !s_arenaFailed && need <= s_arenaHint)
         {
+            u32 reserve = static_cast<u32>(kCostumeReserve);
+            Heaps::HeapType target = selectExtraNetHeap(reserve);
             game::HeapUsage u;
             u.largest = 0;
-            u32 cap = kArenaCap;
-            if (game::heapUsage(Heaps::Network, u) && u.largest >= cap + kCostumeReserve + 0x20u)
+            u32 cap = s_arenaHint;
+            if (game::heapUsage(target, u) && u.largest >= cap + reserve + 0x20u)
             {
-                void* slab = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), cap, 32);
+                void* slab = gfMemoryPool::alloc(gfHeapManager::getHeap(target), cap, 32);
                 if (game::isRam(slab))
                 {
                     s_arena = static_cast<u8*>(slab);
@@ -122,6 +163,14 @@ namespace extra {
                     s_arenaCap = cap;
                     s_arenaRefs = 0;
                 }
+                else
+                {
+                    s_arenaFailed = true;
+                }
+            }
+            else
+            {
+                s_arenaFailed = true;
             }
         }
         if (s_arena != NULL && need <= s_arenaCap - s_arenaUsed)
@@ -140,7 +189,7 @@ namespace extra {
         u32 need = (bytes + 31u) & ~31u;
         const u32 kStockFloor = game::kStockPackReserve + game::kPoolBlockHeader;
         game::HeapUsage u;
-        if (need != 0 && game::heapUsage(0x3Du, u)
+        if (need != 0 && game::code_probe::resolve50ccStockHandle() != 0u && game::heapUsage(0x3Du, u)
             && u.largest >= kStockFloor && u.largest - kStockFloor >= need)
         {
             const char* hn = game::heapName(0x3Du);
@@ -154,7 +203,9 @@ namespace extra {
                 }
             }
         }
-        return allocNetZero(need);
+        // Standalone Network block on fallback so large buffers (e.g. MenuDescNet
+        // 42.9 KiB on non-50CC or huge HD stock packs) never overflow s_arena.
+        return allocNetTransientZero(need);
     }
 
     void freeNetRaw(void* ptr)
@@ -175,6 +226,7 @@ namespace extra {
                     s_arena = NULL;
                     s_arenaUsed = 0;
                     s_arenaCap = 0;
+                    s_arenaFailed = false;
                     s_logBuf = NULL;
                 }
                 return;

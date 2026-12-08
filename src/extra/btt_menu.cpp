@@ -754,31 +754,21 @@ namespace extra {
         };
 
         static CuratedMenuNet* s_net = NULL;
-#ifndef __MWERKS__
-        static CuratedMenuNet s_hostNet;
-#endif
+        static CuratedMenuNet s_netBuf;
 
         CuratedMenuNet* ensureNet()
         {
             if (s_net == NULL)
             {
-#ifdef __MWERKS__
-                s_net = allocNetArray<CuratedMenuNet>(1);
-#else
-                memset(&s_hostNet, 0, sizeof(s_hostNet));
-                s_net = &s_hostNet;
-#endif
+                memset(&s_netBuf, 0, sizeof(s_netBuf));
+                s_net = &s_netBuf;
             }
             return s_net;
         }
 
         void releaseNet()
         {
-#ifdef __MWERKS__
-            freeNetPtr(s_net);
-#else
             s_net = NULL;
-#endif
         }
 
         // Mutable runtime storage (only 1 curated mode active at a time).

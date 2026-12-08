@@ -133,7 +133,7 @@ namespace extra {
         if ((s_state == kThemeReading || s_state == kThemeDraining) && s_job.busy())
         {
             int status = 0;
-            int res = s_job.wait(250, status);
+            int res = s_job.wait(1000, status);
             if (res != storage::kBusy)
             {
                 if (s_buf != NULL)

@@ -63,12 +63,8 @@ namespace extra {
             bool clearCpuLucasOffenseUp;
         };
 
-#ifdef __MWERKS__
-        FighterMechNet* s_net = NULL;
-#else
-        FighterMechNet s_netHost;
-        FighterMechNet* s_net = &s_netHost;
-#endif
+        FighterMechNet s_netBuf;
+        FighterMechNet* s_net = &s_netBuf;
 
 #ifdef __MWERKS__
         void resetVisualSlot(VisualSlot& v)
@@ -363,14 +359,9 @@ namespace extra {
 
     void fighterMechanicsAttach()
     {
-#ifdef __MWERKS__
-        freeNetPtr(s_net);
-        FighterMechNet* const net = allocNetArray<FighterMechNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        FighterMechNet* const net = &s_netBuf;
         s_net = net;
-#else
-        FighterMechNet* const net = &s_netHost;
-        s_net = net;
-#endif
         if (net == NULL)
         {
             return;
@@ -489,7 +480,7 @@ namespace extra {
         fighterMechanicsPrepareSwap();
         olimarLabDetach();
 #ifdef __MWERKS__
-        freeNetPtr(s_net);
+        s_net = NULL;
 #endif
     }
 }

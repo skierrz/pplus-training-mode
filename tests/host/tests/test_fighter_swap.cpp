@@ -116,7 +116,9 @@ TEST(fighter_swap, costume_clamping_and_live_index_lookup)
     CHECK_EQ(0, extra::fighterSwapClampCostume(5, 1));
     CHECK_EQ(4, extra::fighterSwapClampCostume(4, 15));
     CHECK_EQ(14, extra::fighterSwapClampCostume(20, 15));
-    CHECK_EQ(extra::kFighterSwapMaxCostume, extra::fighterSwapClampCostume(99, 50));
+    CHECK_EQ(49, static_cast<int>(extra::kFighterSwapMaxCostume));
+    CHECK_EQ(49, extra::fighterSwapClampCostume(99, 50));
+    CHECK_EQ(45, extra::fighterSwapClampCostume(45, 50));
 
     // Wario's P+ costume file table starts at file 6 (costume index 0).
     const u8 warioFiles[6] = {6, 7, 10, 8, 11, 9};

@@ -322,7 +322,8 @@ namespace savestate {
         }
         if (!exclusive)
         {
-            if (poolOf(heapId) == 0 || !game::isRam(g_HeapInfos[heapId].m_name)
+            if (game::code_probe::resolve50ccStockHandle() == 0u || poolOf(heapId) == 0
+                || !game::isRam(g_HeapInfos[heapId].m_name)
                 || fnv1aStr(g_HeapInfos[heapId].m_name) != kStockResourceHash)
             {
                 return false;

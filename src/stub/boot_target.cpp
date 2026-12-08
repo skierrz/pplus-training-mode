@@ -12,6 +12,7 @@
 #include <types.h>
 
 #include "shared/game/mem.h"
+#include "shared/game/pad_bits.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
 #include "stub/hook_entry.h"
@@ -69,14 +70,27 @@ namespace stub {
         {
             gfPadStatus status;
             pads->getSysPadStatus(i, &status);
-            if (status.m_error != gfPadError::NONE)
+            if (!game::padConnected(i, status))
             {
                 continue;
             }
-            // GameCube controllers only: the Wii pads' X/Y bits are unread.
-            if (i < 4 && (status.m_buttonsCurrentFrame.bits & kVersusHold) != 0)
+            // Hold X/Y on GameCube or Classic Controller, or Minus (-) on
+            // Wiimote/Nunchuk (enables vWii boot-to-Versus without GCC ports).
+            bool holdVs = false;
+            bool wiiMinus = false;
+            if (i < 4 || status.m_controllerType == gfPadType::WII_CLASSIC)
             {
-                TM_LOG("boot: X/Y held on pad %d, Versus\n", i);
+                holdVs = (status.m_buttonsCurrentFrame.bits & kVersusHold) != 0;
+            }
+            else if (status.m_controllerType == gfPadType::WIIMOTE || status.m_controllerType == gfPadType::NUNCHUK)
+            {
+                holdVs = (status.m_buttonsCurrentFrame.bits & game::kPadWiiMinus) != 0;
+                wiiMinus = holdVs;
+            }
+            if (holdVs)
+            {
+                (void)wiiMinus;
+                TM_STUB_LOG("boot: %s held on pad %d, Versus\n", wiiMinus ? "Minus" : "X/Y", i);
                 return;
             }
             menuPad = menuPad < 0 ? i : menuPad;
@@ -84,7 +98,7 @@ namespace stub {
         menuPad = menuPad < 0 ? 0 : menuPad;
         saved[1] = reinterpret_cast<u32>(training);
         *reinterpret_cast<s32*>(reinterpret_cast<u8*>(g_GameGlobal->m_setRule) + kMenuPad) = menuPad;
-        TM_LOG("boot: Training, menu on pad %d\n", menuPad);
+        TM_STUB_LOG("boot: Training, menu on pad %d\n", menuPad);
     }
 
     static asm void bootTargetEntry()

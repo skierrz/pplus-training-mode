@@ -21,6 +21,7 @@
 #include "main/extra.h"
 #include "main/game/fighters.h"
 #include "main/settings.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -60,12 +61,8 @@ namespace extra {
             OlimarPlayerState players[game::kMaxFighters];
         };
 
-#ifdef __MWERKS__
-        OlimarNet* s_net = NULL;
-#else
-        OlimarNet s_netHost;
-        OlimarNet* s_net = &s_netHost;
-#endif
+        OlimarNet s_netBuf;
+        OlimarNet* s_net = &s_netBuf;
 
         void clearCache(OlimarWeightCache& c)
         {
@@ -227,9 +224,11 @@ namespace extra {
             {
                 return NULL;
             }
-            if (*reinterpret_cast<const u32*>(mgr) != kOliArrayListVptr
-                || *reinterpret_cast<const u32*>(mgr + kOliMgrList1Offset) != kOliArrayListVptr
-                || *reinterpret_cast<const u32*>(mgr + kOliMgrList2Offset) != kOliArrayListVptr)
+            u32 arrVptr = game::code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData,
+                                                           kOliArrayListVptr);
+            if (*reinterpret_cast<const u32*>(mgr) != arrVptr
+                || *reinterpret_cast<const u32*>(mgr + kOliMgrList1Offset) != arrVptr
+                || *reinterpret_cast<const u32*>(mgr + kOliMgrList2Offset) != arrVptr)
             {
                 return NULL;
             }
@@ -745,12 +744,8 @@ namespace extra {
 
     void olimarLabAttach()
     {
-#ifdef __MWERKS__
-        freeNetPtr(s_net);
-        s_net = allocNetArray<OlimarNet>(1);
-#else
-        s_net = &s_netHost;
-#endif
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        s_net = &s_netBuf;
         if (s_net == NULL)
         {
             return;
@@ -1037,7 +1032,7 @@ namespace extra {
     {
         olimarLabPrepareSwap();
 #ifdef __MWERKS__
-        freeNetPtr(s_net);
+        s_net = NULL;
 #endif
     }
 }

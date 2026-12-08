@@ -43,10 +43,21 @@ TEST(replay_takeover, load_policy_opt_in_netplay_block_and_mode_gate)
     in.isNetplayGct = false;
     in.isNetplayVsync = false;
     in.replayOptInEnabled = true;
+    in.assistTrophiesEnabled = false;
+    in.pokeBallsEnabled = false;
 
     // Standard VS & Special VS replays load match (OverlayMenu) + extra (PokemonResource).
     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // Poke Balls ON + Assist Trophies OFF routes sqReplay extra to AssistFigureResource.
+    in.pokeBallsEnabled = true;
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapAssist), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    // Both ON falls back to PokemonResource (leaving >= 676 KiB alongside extra).
+    in.assistTrophiesEnabled = true;
+    CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
+    in.assistTrophiesEnabled = false;
+    in.pokeBallsEnabled = false;
     in.gameMode = policy::kSpecialMeleeGameMode;
     CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideReplayLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideReplayExtraHeap(in)));
@@ -180,6 +191,58 @@ TEST(replay_takeover, chord_trigger_is_edge_triggered_across_ports)
     CHECK(game::replayCheckTriggerChord(core, btns, conn, target, port));
     CHECK_EQ(0, target);
     CHECK_EQ(0, port);
+
+    // vWii Wiimote & Nunchuk Minus (-) custom chordHold masks fire takeover cleanly
+    // without colliding with Nunchuk live Jump (C/kPadX) + Shield (Z/kPadZ) inputs.
+    game::replayCoreReset(core, true);
+    memset(btns, 0, sizeof(btns));
+    u32 holds[game::kReplayMaxPorts];
+    for (int p = 0; p < game::kReplayMaxPorts; p++)
+    {
+        holds[p] = game::kReplayChordHold;
+    }
+    holds[4] = game::kReplayChordHoldWiimote;
+    holds[5] = game::kReplayChordHoldNunchuk;
+    conn[5] = true;
+    btns[4] = game::kReplayChordHoldWiimote | game::kReplayChordP1;
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    CHECK_EQ(0, target);
+    CHECK_EQ(4, port);
+    // Holding Nunchuk C (0x40000 | kPadX 0x400) + Z (kPadZ 0x10) while watching
+    // must NOT fire chord CycleSpeed (only normal single-button Watch actions).
+    btns[4] = 0u;
+    btns[5] = 0x00040400u;
+    CHECK_EQ(static_cast<int>(game::kReplayActJumpPrevMarker),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, holds)));
+    btns[5] = 0x00040410u;
+    CHECK_EQ(static_cast<int>(game::kReplayActTogglePlayPause),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 4, target, port, holds)));
+    btns[5] = game::kReplayChordHoldNunchuk | game::kReplayChordP2;
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    CHECK_EQ(1, target);
+    CHECK_EQ(5, port);
+
+    // During live takeover on port 5, Nunchuk Jump (C) + Shield (Z) must NOT
+    // trigger ReturnToWatch; Minus (-) + Z cleanly triggers ReturnToWatch.
+    core.phase = game::kReplayActive;
+    core.livePort = 5u;
+    btns[5] = 0u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    btns[5] = 0x00040400u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    btns[5] = 0x00040410u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    btns[5] = game::kReplayChordHoldNunchuk;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
+    btns[5] = game::kReplayChordHoldNunchuk | game::kReplayChordZ;
+    CHECK_EQ(static_cast<int>(game::kReplayActReturnToWatch),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port, holds)));
 }
 
 TEST(replay_takeover, stage2_cursor_snapshot_preroll_and_return_to_watch)

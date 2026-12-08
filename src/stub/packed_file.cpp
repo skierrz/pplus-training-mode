@@ -37,6 +37,22 @@ namespace packed {
 #pragma dont_inline reset
 #endif
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool entryOk(const OSSectionInfo* sections, u32 numSections, u8 sec, u32 off)
+    {
+        if (sec == 0u || sec >= numSections || (off & 3u) != 0u)
+        {
+            return false;
+        }
+        u32 sOff = sections[sec].offset;
+        return (sOff & OS_SECTIONINFO_EXEC) != 0u && (sOff & ~OS_SECTIONINFO_EXEC) != 0u && off < sections[sec].size;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     const char* checkHeader(const OSModuleHeader* header, u32 size, u32 moduleId)
     {
         if (size < sizeof(OSModuleHeader))
@@ -107,16 +123,8 @@ namespace packed {
         {
             return "bss too big";
         }
-        if (header->prologSection == 0 || header->prologSection >= info.numSections
-            || header->epilogSection == 0 || header->epilogSection >= info.numSections
-            || (sections[header->prologSection].offset & OS_SECTIONINFO_EXEC) == 0u
-            || (sections[header->prologSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
-            || (header->prolog & 3u) != 0u
-            || header->prolog >= sections[header->prologSection].size
-            || (sections[header->epilogSection].offset & OS_SECTIONINFO_EXEC) == 0u
-            || (sections[header->epilogSection].offset & ~OS_SECTIONINFO_EXEC) == 0u
-            || (header->epilog & 3u) != 0u
-            || header->epilog >= sections[header->epilogSection].size)
+        if (!entryOk(sections, info.numSections, header->prologSection, header->prolog)
+            || !entryOk(sections, info.numSections, header->epilogSection, header->epilog))
         {
             return "no prolog or epilog";
         }

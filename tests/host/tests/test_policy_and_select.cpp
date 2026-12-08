@@ -17,6 +17,7 @@
 #include "menu/names.h"
 #include "shared/block_layout.h"
 #include "shared/drill_session.h"
+#include "shared/game/heap.h"
 #include "shared/select_rules.h"
 #include "stub/dispatch.h"
 #include "stub/load_policy_core.h"
@@ -520,5 +521,32 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
             CHECK(drills::kindOfIcon(r->player[k]) >= 0);
         }
     }
+}
+
+TEST(select_rules, css_network_alloc_survives_post_vs_result_buffer_and_menu_desc_backing)
+{
+    // Post-VS Training CSS: P+ retains ~971 KiB scVsResult buffer in Network,
+    // leaving ~353 KiB free (< kCostumeReserve 384 KiB). allocCssNetwork uses
+    // kCssNetworkReserve (64 KiB) and succeeds where allocNetworkReserve fails.
+    host::fakes::setHeapRoom(Heaps::Network, 353u * 1024u);
+    void* blocked = game::allocNetworkReserve(16u * 1024u, game::kCostumeReserve, true);
+    CHECK(blocked == NULL);
+    void* cssBuf = game::allocCssNetwork(16u * 1024u, true);
+    REQUIRE(cssBuf != NULL);
+    free(cssBuf);
+
+    // Below 64 KiB CSS reserve, allocCssNetwork still refuses safely.
+    host::fakes::setHeapRoom(Heaps::Network, 64u * 1024u);
+    CHECK(game::allocCssNetwork(16u * 1024u, true) == NULL);
+
+    // extra2 .bss backing for menu descriptions resolves strings cleanly without
+    // allocating from StockResource or Heaps::Network.
+    static u8 s_testBacking[48 * 1024];
+    host::fakes::setHeapRoom(Heaps::Network, 0u);
+    extra::menuDescBindBacking(s_testBacking, sizeof(s_testBacking));
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 11);
+    REQUIRE(desc != NULL);
+    CHECK(desc[0] != '\0');
+    extra::menuDescUnbindBacking();
 }
 } // namespace sel_unit

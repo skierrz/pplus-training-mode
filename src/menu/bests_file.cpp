@@ -4,6 +4,7 @@
 
 #include "main/storage/file_io.h"
 #include "main/storage/format.h"
+#include "shared/game/heap.h"
 #include "shared/log.h"
 #include "shared/version.h"
 
@@ -74,9 +75,15 @@ namespace bests {
             return t;
         }
 #ifdef __MWERKS__
-        // Allocate once in Heaps::Network (32-byte aligned, zeroed); persists
-        // across CSS <-> Match <-> CSS via s.perCharPtr and is never freed on
-        // menu unload.
+        // Allocate once in boot-lifetime Heaps::Network (32-byte aligned, zeroed);
+        // persists across CSS <-> Match <-> CSS via s.perCharPtr and is never freed
+        // on menu unload. Skip on RAM-EX / Project REX builds where Heaps::Network
+        // is destroyed so an unfreed block never lands in sequence-scoped FighterTechqniq.
+        game::HeapUsage net;
+        if (!game::heapUsage(Heaps::Network, net))
+        {
+            return NULL;
+        }
         u8* mem = storage::allocWriteBuffer(static_cast<u32>(sizeof(PerCharBests)));
         if (mem == NULL)
         {

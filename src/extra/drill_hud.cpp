@@ -116,6 +116,7 @@ namespace extra {
         };
 
         static Runtime* s_rtPtr = NULL;
+        static Runtime s_rtBuf;
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -1501,8 +1502,8 @@ namespace extra {
 
     void drillHudAttach()
     {
-        freeNetPtr(s_rtPtr);
-        s_rtPtr = allocNetArray<Runtime>(1);
+        memset(&s_rtBuf, 0, sizeof(s_rtBuf));
+        s_rtPtr = &s_rtBuf;
         if (s_rtPtr == NULL)
         {
             return;
@@ -1547,7 +1548,7 @@ namespace extra {
             savestate::setModeBlocked(false);
         }
         syncDebug();
-        freeNetPtr(s_rtPtr);
+        s_rtPtr = NULL;
     }
 
     void drillHudSavestateReset()

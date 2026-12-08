@@ -162,6 +162,9 @@ namespace extra {
             u32 waitFrames;
             u32 lastGameFrame;
             u8 prevSelection[2];
+            u8 syncedCostume[2];
+            u8 userEdited[2];
+            u8 gridSavedEdited;
             u8 maxCostume[2];
             u8 gridRepeat[4];
             bool costumeHelperOk;
@@ -383,6 +386,8 @@ namespace extra {
                     *fighters[side] = 0;
                     *costumes[side] = 0;
                     net.prevSelection[side] = 0;
+                    net.syncedCostume[side] = 0;
+                    net.userEdited[side] = 0;
                     updateSideCostumeBound(side, 0, *costumes[side], false);
                     continue;
                 }
@@ -399,6 +404,8 @@ namespace extra {
                                  : 0;
                 *costumes[side] = static_cast<u8>(cosIdx);
                 net.prevSelection[side] = static_cast<u8>(idx);
+                net.syncedCostume[side] = static_cast<u8>(cosIdx);
+                net.userEdited[side] = 0;
                 updateSideCostumeBound(side, static_cast<u8>(idx), *costumes[side], false);
             }
             net.synced = true;
@@ -775,8 +782,18 @@ namespace extra {
                 }
             }
         }
+        if (st->p1Fighter != s_net->prevSelection[0] || st->p1Costume != s_net->syncedCostume[0])
+        {
+            s_net->userEdited[0] = 1;
+        }
+        if (st->cpuFighter != s_net->prevSelection[1] || st->cpuCostume != s_net->syncedCostume[1])
+        {
+            s_net->userEdited[1] = 1;
+        }
         updateSideCostumeBound(0, st->p1Fighter, st->p1Costume, true);
         updateSideCostumeBound(1, st->cpuFighter, st->cpuCostume, true);
+        s_net->syncedCostume[0] = st->p1Costume;
+        s_net->syncedCostume[1] = st->cpuCostume;
     }
 
         static bool executeSwap(FighterSwapNet& net, u8* players, const u8 targetKinds[game::kMaxFighters],
@@ -898,13 +915,19 @@ namespace extra {
                     s_pending[p].oldSelColor = sp[kPlayerColor];
                     s_pending[p].oldSelIconWord = *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p);
                     // Clear P+ AltZ/AltR word so AltCostume.asm does not overwrite
-                    // m_colorFileNo to 61/62 on the next frame.
-                    if (net.altCostumeOk)
+                    // m_colorFileNo to 61/62 on the next frame. If AltCostume.asm
+                    // was modified on a custom build, still clear value-matched
+                    // "AltR"/"AltZ"/"AltL" tags safely.
                     {
                         u32* altWord = reinterpret_cast<u32*>(sel + kSelAltCostume + p * kPlayerSize);
                         if (game::isRam(altWord))
                         {
-                            *altWord = 0;
+                            u32 curAlt = *altWord;
+                            if (net.altCostumeOk || curAlt == 0x416C7452u || curAlt == 0x416C745Au
+                                || curAlt == 0x416C744Cu)
+                            {
+                                *altWord = 0;
+                            }
                         }
                     }
                     // Keep gmSelCharData (+0xB8 players & +0x8 CSS icon words) in
@@ -1042,6 +1065,11 @@ namespace extra {
 
         for (int side = 0; side < 2; side++)
         {
+            if (!net.userEdited[side] && sideFighters[side] == net.prevSelection[side]
+                && sideCostumes[side] == net.syncedCostume[side])
+            {
+                continue;
+            }
             if (side == 1 && drillPracticeCpuInStandby())
             {
                 continue;
@@ -1203,6 +1231,7 @@ namespace extra {
                     st->cpuFighter = st->gridSavedFighter;
                     st->cpuCostume = st->gridSavedCostume;
                 }
+                s_net->userEdited[side] = s_net->gridSavedEdited;
                 fighterSwapChanged();
             }
             st->gridOpen = 0;
@@ -1233,6 +1262,7 @@ namespace extra {
             u8 curC = isP1 ? st->p1Costume : st->cpuCostume;
             st->gridSavedFighter = curF;
             st->gridSavedCostume = curC;
+            s_net->gridSavedEdited = s_net->userEdited[isP1 ? 0 : 1];
             st->gridCursor = miniCssCellForRoster(curF);
             memset(s_net->gridRepeat, 0, sizeof(s_net->gridRepeat));
             ui::menuSound(game::kSoundConfirm);
@@ -1285,7 +1315,9 @@ namespace extra {
             {
                 st->gridCursor = nextCell;
                 targetF = static_cast<u8>(miniCssRosterIndex(nextCell));
+                s_net->userEdited[side] = 1;
                 updateSideCostumeBound(side, targetF, targetC, true);
+                s_net->syncedCostume[side] = targetC;
                 ui::menuSound(game::kSoundMove);
             }
         }
@@ -1301,6 +1333,8 @@ namespace extra {
                 bool prev = (pad->pressed & prevCosMask) != 0;
                 targetC = prev ? (targetC == 0 ? maxC : static_cast<u8>(targetC - 1))
                                : (targetC >= maxC ? 0u : static_cast<u8>(targetC + 1));
+                s_net->userEdited[side] = 1;
+                s_net->syncedCostume[side] = targetC;
                 ui::menuSound(game::kSoundMove);
             }
         }
@@ -1321,7 +1355,9 @@ namespace extra {
         {
             targetF = st->gridSavedFighter;
             targetC = st->gridSavedCostume;
+            s_net->userEdited[side] = s_net->gridSavedEdited;
             updateSideCostumeBound(side, targetF, targetC, false);
+            s_net->syncedCostume[side] = targetC;
             st->gridOpen = 0;
             ui::menuSound(game::kSoundBack);
             return 1u;

@@ -26,9 +26,12 @@ namespace extra {
 
 #ifdef __MWERKS__
     static MenuDescNet* s_net = NULL;
+    static bool s_netBorrowed = false;
+    static bool s_attachTried = false;
 #else
     static MenuDescNet s_hostNet;
     static MenuDescNet* s_net = NULL;
+    static bool s_netBorrowed = false;
 #endif
 
     static bool populate(MenuDescNet* net)
@@ -44,16 +47,23 @@ namespace extra {
     void menuDescAttach()
     {
 #ifdef __MWERKS__
-        menuDescDetach();
+        if (s_net != NULL)
+        {
+            return;
+        }
+        s_attachTried = true;
         s_net = static_cast<MenuDescNet*>(allocStockOrNetZero(sizeof(MenuDescNet)));
+        s_netBorrowed = false;
         if (!populate(s_net))
         {
             menuDescDetach();
+            s_attachTried = true;
         }
 #else
         if (s_net == NULL && populate(&s_hostNet))
         {
             s_net = &s_hostNet;
+            s_netBorrowed = false;
         }
 #endif
     }
@@ -61,15 +71,68 @@ namespace extra {
     void menuDescDetach()
     {
 #ifdef __MWERKS__
-        freeNetPtr(s_net);
+        if (!s_netBorrowed)
+        {
+            freeNetPtr(s_net);
+        }
+        else
+        {
+            s_net = NULL;
+        }
+        s_netBorrowed = false;
+        s_attachTried = false;
 #else
         s_net = NULL;
+        s_netBorrowed = false;
 #endif
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool menuDescBindBacking(void* buf, u32 bytes)
+    {
+        if (buf == NULL || bytes < static_cast<u32>(sizeof(MenuDescNet)))
+        {
+            return false;
+        }
+        menuDescDetach();
+        MenuDescNet* net = static_cast<MenuDescNet*>(buf);
+        if (!populate(net))
+        {
+            return false;
+        }
+        s_net = net;
+        s_netBorrowed = true;
+#ifdef __MWERKS__
+        s_attachTried = true;
+#endif
+        return true;
+    }
+
+    void menuDescUnbindBacking()
+    {
+        if (s_netBorrowed)
+        {
+            s_net = NULL;
+            s_netBorrowed = false;
+#ifdef __MWERKS__
+            s_attachTried = false;
+#endif
+        }
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
     const char* optionDesc(u8 pageId, u8 row)
     {
-#ifndef __MWERKS__
+#ifdef __MWERKS__
+        if (s_net == NULL && !s_attachTried)
+        {
+            menuDescAttach();
+        }
+#else
         if (s_net == NULL)
         {
             menuDescAttach();
@@ -89,7 +152,12 @@ namespace extra {
 
     const char* extraString(u8 tableId, u8 idx)
     {
-#ifndef __MWERKS__
+#ifdef __MWERKS__
+        if (s_net == NULL && !s_attachTried)
+        {
+            menuDescAttach();
+        }
+#else
         if (s_net == NULL)
         {
             menuDescAttach();

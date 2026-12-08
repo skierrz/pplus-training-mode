@@ -33,7 +33,7 @@ namespace extra {
         kFighterSwapCount = 45,
         kFighterSwapMaxSets = 4,
         kFighterSwapBudgetWithExtra = 3,
-        kFighterSwapMaxCostume = 31
+        kFighterSwapMaxCostume = 49
     };
 
     // Canonical set-group IDs for the five fighter pairs that share one

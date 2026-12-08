@@ -19,7 +19,7 @@ namespace extra {
         kBrresRootMagic = 0x726F6F74, // 'root'
         kTex0Magic = 0x54455830,      // 'TEX0'
         kPlt0Magic = 0x504C5430,      // 'PLT0'
-        kBrresMaxEntries = 2048,      // StockFaceTex.brres holds 729 entries
+        kBrresMaxEntries = 8192,      // Supports stock P+ (729) and large P+EX 50CC packs
         kBrresMaxFileSize = 16 * 1024 * 1024,
         kGxTfC4 = 8,
         kGxTfC8 = 9,

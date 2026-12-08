@@ -1085,17 +1085,24 @@ def cpu_replays(r, name, title, values, distinct, pools=None):
             fails = [f for f in fails if "frames differ from the first pass" not in f]
         firsts = CPU_COUNTER.findall(first_text)
         guards = sum(1 for s in statuses(parse_rows(first_text), 2) if ST_GUARD_FIRST <= s <= ST_GUARD_LAST)
-        if len(set(firsts)) < distinct or not guards:
-            fails.append(f"the CPU options did not act in the first pass ({len(firsts)} counters, "
-                         f"{len(set(firsts))} different, {guards} guard frames)")
         if pools is not None:
             seen = [CPU_COUNTER.findall(t) for t in texts]
+            # An escape option on hit 1 (roll away/toward, wavedash away) moves
+            # the CPU clear of Mario's stationary jabs after 1 counter; require
+            # active shielding + >= 1 counter on pass 0 and >= distinct across passes.
+            all_distinct = {c for g in [firsts] + seen for c in g}
+            if not firsts or not guards or len(all_distinct) < distinct:
+                fails.append(f"the CPU options did not act in the first pass ({len(firsts)} counters, "
+                             f"{len(all_distinct)} different across passes, {guards} guard frames)")
             for i, got in enumerate([firsts] + seen):
                 bad = [c for c in got if int(c[1]) not in pools.get(c[0], ())]
                 if not got or bad:
                     fails.append(f"pass {i}: counters {got}, outside the pools {bad}")
             if all(got == firsts for got in seen):
                 fails.append(f"every load chose as the first pass did: {firsts}")
+        elif len(set(firsts)) < distinct or not guards:
+            fails.append(f"the CPU options did not act in the first pass ({len(firsts)} counters, "
+                         f"{len(set(firsts))} different, {guards} guard frames)")
         for i, t in enumerate(texts):
             if pools is None and CPU_COUNTER.findall(t) != firsts:
                 fails.append(f"load {i + 1}: counters {CPU_COUNTER.findall(t)}, first pass {firsts}")

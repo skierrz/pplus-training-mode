@@ -19,13 +19,19 @@ namespace hook {
     // True if every expected word is in place; logs the first mismatch.
     bool matches(const Site& site);
 
-    // Installs a Syriinge inline hook: `entry` runs, then the game continues
-    // after the site. Nothing is patched unless the site matches and the
-    // stub sy_core builds has a known layout. Returns true if installed.
+    // Installs an inline hook using the stub's own fixed MEM1 trampoline pool:
+    // `entry` runs, then the game continues after the site. Reuses the same
+    // slot when a module reloads (zero Syringe heap leak), and forward-chains
+    // behind another plugin's recognised Syriinge inline stub if one already
+    // occupies `site.address`. Returns true if installed.
     bool installInline(CoreApi* api, const Site& site, void (*entry)());
 
-    // True while the site still branches to the stub we installed (Gecko
-    // codes or a module load could have rewritten it since).
+    // True while the site still reaches our trampoline (directly or chained).
     bool stillInstalled(const Site& site);
+
+#ifndef __MWERKS__
+    // Resets the host test trampoline slot table between unit tests.
+    void resetPool();
+#endif
 }
 }

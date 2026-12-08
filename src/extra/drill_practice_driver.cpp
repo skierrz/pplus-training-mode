@@ -98,6 +98,7 @@ namespace extra {
         };
 
         static PracticeNet* s_net = NULL;
+        static PracticeNet s_netBuf;
 
         static u8 getTargetMode(const PracticeNet& net)
         {
@@ -392,8 +393,8 @@ namespace extra {
 
     void drillPracticeAttach()
     {
-        freeNetPtr(s_net);
-        PracticeNet* const net = allocNetArray<PracticeNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        PracticeNet* const net = &s_netBuf;
         s_net = net;
         if (net == NULL)
         {
@@ -424,7 +425,7 @@ namespace extra {
             s_net->externalStandby = 0u;
         }
         resetSubsystems(true);
-        freeNetPtr(s_net);
+        s_net = NULL;
         memset(&s_fallbackCfg, 0, sizeof(s_fallbackCfg));
         s_fallbackCfgInit = false;
     }

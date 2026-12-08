@@ -1,4 +1,4 @@
-#if defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)
+#if defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)
 #define TM_MAIN_OUTOFLINE_IMPL 1
 #endif
 #include "shared/game/heap.h"
@@ -8,6 +8,7 @@
 #include <memory.h>
 #include <string.h>
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -145,6 +146,22 @@ namespace game {
 #ifdef TM_MODULE_MAIN
 #pragma force_active on
 #endif
+    static Heaps::HeapType selectNetHeap(u32& reserve)
+    {
+        if (isRam(gfHeapManager::getHeap(Heaps::Network)))
+        {
+            return Heaps::Network;
+        }
+        // RAM-EX / Project REX builds destroy Heaps::Network and decompress
+        // costumes in-place inside FighterXResource; fall back to persistent,
+        // savestate-excluded FighterTechqniq (1.12 MiB) while leaving >= 512 KiB.
+        if (reserve > kTechqniqFallbackReserve)
+        {
+            reserve = kTechqniqFallbackReserve;
+        }
+        return Heaps::FighterTechqniq;
+    }
+
     void* allocNetworkReserve(u32 bytes, u32 reserve, bool zero)
     {
         u32 need = (bytes + 31u) & ~31u;
@@ -156,11 +173,12 @@ namespace game {
         {
             reserve = kMinTransientReserve;
         }
+        Heaps::HeapType target = selectNetHeap(reserve);
         u32 floor = reserve + kPoolBlockHeader;
         HeapUsage u;
-        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= floor && u.largest - floor >= need)
+        if (need != 0 && heapUsage(target, u) && u.largest >= floor && u.largest - floor >= need)
         {
-            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
+            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(target), need, 32);
             if (isRam(p))
             {
                 if (zero)
@@ -172,6 +190,33 @@ namespace game {
         }
         return NULL;
     }
+#ifdef TM_MODULE_MENU
+    void* allocCssNetwork(u32 bytes, bool zero)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        u32 reserve = kCssNetworkReserve;
+        Heaps::HeapType target = selectNetHeap(reserve);
+        if (target == Heaps::FighterTechqniq && reserve < kTechqniqFallbackReserve)
+        {
+            reserve = kTechqniqFallbackReserve;
+        }
+        const u32 floor = reserve + kPoolBlockHeader;
+        HeapUsage u;
+        if (need != 0 && heapUsage(target, u) && u.largest >= floor && u.largest - floor >= need)
+        {
+            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(target), need, 32);
+            if (isRam(p))
+            {
+                if (zero)
+                {
+                    memset(p, 0, need);
+                }
+                return p;
+            }
+        }
+        return NULL;
+    }
+#endif
 #ifdef TM_MODULE_MAIN
 #pragma force_active reset
 #endif
@@ -180,16 +225,40 @@ namespace game {
 
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
     namespace {
-        // Single contiguous Heaps::Network bump slab for main's ~16 match-resident
+        // Single contiguous Heaps::Network bump slab for main's match-resident
         // allocations: eliminates scattered pool headers and prevents fragmenting
         // Heaps::Network against FitSamus27.pac (0x10BA20) and Wii HOME Menu.
+        // Sized per mode via setMainSlabHint() (16 KiB Offline VS, 48 KiB
+        // Training/Replay, 72 KiB Training without StockResource).
         enum {
-            kMainSlabCap = 64 * 1024,
+            kMainSlabDefault = 48 * 1024,
+            kMainSlabMax = 72 * 1024,
             kHeapStockResource = 0x3D
         };
         u8* s_netSlab = NULL;
+        u32 s_netSlabCap = 0;
+        u32 s_netSlabHint = kMainSlabDefault;
         u32 s_netSlabUsed = 0;
         u32 s_netSlabRefs = 0;
+        bool s_netSlabFailed = false;
+    }
+
+    void setMainSlabHint(u32 bytes)
+    {
+        u32 cap = (bytes + 31u) & ~31u;
+        if (cap == 0)
+        {
+            cap = kMainSlabDefault;
+        }
+        else if (cap > kMainSlabMax)
+        {
+            cap = kMainSlabMax;
+        }
+        s_netSlabHint = cap;
+        if (s_netSlab == NULL)
+        {
+            s_netSlabFailed = false;
+        }
     }
 
 #pragma force_active on
@@ -200,13 +269,22 @@ namespace game {
         {
             return NULL;
         }
-        if (s_netSlab == NULL && need <= kMainSlabCap)
+        if (s_netSlab == NULL && !s_netSlabFailed && need <= s_netSlabHint)
         {
-            s_netSlab = static_cast<u8*>(allocNetworkReserve(kMainSlabCap, kCostumeReserve, false));
-            s_netSlabUsed = 0;
-            s_netSlabRefs = 0;
+            u32 cap = s_netSlabHint;
+            s_netSlab = static_cast<u8*>(allocNetworkReserve(cap, kCostumeReserve, false));
+            if (s_netSlab != NULL)
+            {
+                s_netSlabCap = cap;
+                s_netSlabUsed = 0;
+                s_netSlabRefs = 0;
+            }
+            else
+            {
+                s_netSlabFailed = true;
+            }
         }
-        if (s_netSlab != NULL && need <= kMainSlabCap - s_netSlabUsed)
+        if (s_netSlab != NULL && need <= s_netSlabCap - s_netSlabUsed)
         {
             void* p = s_netSlab + s_netSlabUsed;
             s_netSlabUsed += need;
@@ -222,7 +300,7 @@ namespace game {
         u32 need = (bytes + 31u) & ~31u;
         const u32 kStockFloor = kStockPackReserve + kPoolBlockHeader;
         HeapUsage u;
-        if (need != 0 && heapUsage(kHeapStockResource, u)
+        if (need != 0 && code_probe::resolve50ccStockHandle() != 0u && heapUsage(kHeapStockResource, u)
             && u.largest >= kStockFloor && u.largest - kStockFloor >= need)
         {
             const char* hn = heapName(kHeapStockResource);
@@ -252,7 +330,7 @@ namespace game {
         {
             u32 a = reinterpret_cast<u32>(ptr);
             u32 lo = reinterpret_cast<u32>(s_netSlab);
-            if (a >= lo && a < lo + kMainSlabCap)
+            if (a >= lo && a < lo + s_netSlabCap)
             {
                 if (s_netSlabRefs > 0)
                 {
@@ -262,7 +340,9 @@ namespace game {
                 {
                     free(s_netSlab);
                     s_netSlab = NULL;
+                    s_netSlabCap = 0;
                     s_netSlabUsed = 0;
+                    s_netSlabFailed = false;
                 }
                 return;
             }

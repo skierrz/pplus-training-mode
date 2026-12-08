@@ -105,6 +105,7 @@ namespace extra {
     };
 
     static ComboNet* s_net = NULL;
+    static ComboNet s_netBuf;
     static u32 s_rng = 0x51A7F3C9u;
 
     static bool hasFighterActiveHitbox(const soModuleEnumeration* m)
@@ -334,8 +335,8 @@ namespace extra {
 
     void comboTrainerAttach()
     {
-        freeNetPtr(s_net);
-        s_net = allocNetArray<ComboNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        s_net = &s_netBuf;
         s_rng = game::frameCounter() | 1u;
         if (s_net == NULL)
         {
@@ -350,7 +351,7 @@ namespace extra {
     void comboTrainerDetach()
     {
         comboTrainerReset();
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     const ComboMeterValues* comboTrainerMeters(int playerNo)

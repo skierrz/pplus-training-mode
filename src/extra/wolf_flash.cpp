@@ -57,6 +57,7 @@ namespace extra {
         };
 
         WolfFlashNet* s_net = NULL;
+        WolfFlashNet s_netBuf;
         s32 s_prevFrame = -1;
 
         void resetAll()
@@ -195,8 +196,8 @@ namespace extra {
 
     void wolfFlashAttach()
     {
-        freeNetPtr(s_net);
-        s_net = allocNetArray<WolfFlashNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        s_net = &s_netBuf;
         s_prevFrame = -1;
         if (s_net == NULL)
         {
@@ -216,7 +217,7 @@ namespace extra {
     void wolfFlashDetach()
     {
         s_prevFrame = -1;
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void wolfFlashFrame()

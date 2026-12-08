@@ -11,6 +11,7 @@
 #include "menu/session.h"
 #include "menu/sound.h"
 #include "shared/game/heap.h"
+#include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/version.h"
@@ -47,6 +48,7 @@ namespace menu {
 
     static bool attach(iface::Interface* iface)
     {
+        game::initMem2End();
         if (iface->version != iface::kVersion || iface->size != sizeof(iface::Interface))
         {
             return false;

@@ -31,6 +31,7 @@
 #include "main/services.h"
 #include "main/storage/recording_file.h"
 #include "shared/game/heap.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
@@ -424,6 +425,13 @@ namespace game {
         s_net->lastWatchCursorIdx = -1;
 
         replay::ExternalReplayBridge* ext = activeBridge();
+        if (ext == NULL && !code_probe::hasReplaysHook())
+        {
+            TM_LOG("replay: Replays.asm hook not found; native sqReplay disabled\n");
+            replayDetach();
+            resetCore(false, kReplaySrcSqReplay);
+            return;
+        }
         if (ext != NULL)
         {
             src = kReplaySrcExternalBridge;
@@ -492,6 +500,13 @@ namespace game {
     {
 #ifdef __MWERKS__
         replay::ExternalReplayBridge* ext = activeBridge();
+        if (ext == NULL && !code_probe::hasReplaysHook())
+        {
+            TM_LOG("replay: Replays.asm hook not found; native sqReplay disabled\n");
+            replayDetach();
+            resetCore(false, kReplaySrcSqReplay);
+            return;
+        }
         if (ext != NULL)
         {
             ext->sliceBufAddr = 0u;
@@ -1373,14 +1388,17 @@ namespace game {
                         continue;
                     }
                     u32 cur = pads[p].m_buttonsCurrentFrame.bits;
-                    u32 startBits = inMatchPad(pads[p].m_controllerType).start;
+                    u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                    u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                    : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                    u32 startBits = inMatchPad(ctype).start;
                     bool down = (cur & startBits) != 0u;
                     bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
                     if (down) s_net->startPrevMask |= (1u << p);
                     else s_net->startPrevMask &= ~(1u << p);
                     if (down)
                     {
-                        if ((cur & kReplayChordHold) == kReplayChordHold)
+                        if ((cur & chordHold) == chordHold)
                         {
                             if (!wasDown && modalPort < 0)
                             {
@@ -1388,7 +1406,7 @@ namespace game {
                                 anyChordStart = true;
                             }
                         }
-                        else if ((cur & kReplayChordHold) == 0u)
+                        else if ((cur & chordHold) == 0u)
                         {
                             anyBareStart = true;
                             clearPadBits(pads[p], startBits);
@@ -1419,12 +1437,15 @@ namespace game {
                     s_net->startPrevMask &= ~(1u << p);
                     continue;
                 }
-                u32 startBits = inMatchPad(pads[p].m_controllerType).start;
+                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                u32 startBits = inMatchPad(ctype).start;
                 bool down = (pads[p].m_buttonsCurrentFrame.bits & startBits) != 0u;
                 bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
                 if (down) s_net->startPrevMask |= (1u << p);
                 else s_net->startPrevMask &= ~(1u << p);
-                if (down && !wasDown && (pads[p].m_buttonsCurrentFrame.bits & kReplayChordHold) == 0u)
+                if (down && !wasDown && (pads[p].m_buttonsCurrentFrame.bits & chordHold) == 0u)
                 {
                     openPauseModal(p, startBits, pads);
                     return;
@@ -1668,8 +1689,11 @@ namespace game {
                         {
                             if (!padConnectedInMatch(p, pads[p])) continue;
                             u32 cur = pads[p].m_buttonsCurrentFrame.bits;
-                            u32 startBits = inMatchPad(pads[p].m_controllerType).start;
-                            if ((cur & startBits) != 0u && (cur & kReplayChordHold) == 0u)
+                            u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                            u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                            : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                            u32 startBits = inMatchPad(ctype).start;
+                            if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
                             {
                                 clearPadBits(pads[p], startBits);
                             }
@@ -1859,16 +1883,21 @@ namespace game {
         }
 #ifdef __MWERKS__
         u32 btns[kReplayMaxPorts];
+        u32 holds[kReplayMaxPorts];
         bool conn[kReplayMaxPorts];
         for (int p = 0; p < kReplayMaxPorts; p++)
         {
             conn[p] = (p < iface::kPadCount) && padConnectedInMatch(p, pads[p]);
             btns[p] = conn[p] ? pads[p].m_buttonsCurrentFrame.bits : 0u;
+            u32 ctype = conn[p] ? static_cast<u32>(pads[p].m_controllerType) : 0u;
+            holds[p] = ctype == gfPadType::WIIMOTE ? static_cast<u32>(kReplayChordHoldWiimote)
+                       : (ctype == gfPadType::NUNCHUK ? static_cast<u32>(kReplayChordHoldNunchuk)
+                                                      : static_cast<u32>(kReplayChordHold));
         }
         u8 prevFfHold = core.ffHoldActive;
         int target = 0;
         int port = 0;
-        ReplayAction act = replayPollChords(core, btns, conn, fighterCount, target, port);
+        ReplayAction act = replayPollChords(core, btns, conn, fighterCount, target, port, holds);
         if (core.phase == kReplayWatching)
         {
             stripWatchPads(pads);

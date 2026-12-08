@@ -5,6 +5,7 @@
 #ifdef __MWERKS__
 #include <it/it_manager.h>
 #endif
+#include <string.h>
 #include <types.h>
 
 #include "main/cpu/actions.h"
@@ -27,11 +28,15 @@
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/storage.h"
+#include "main/ui/lab_menu.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/drill_session.h"
 #include "shared/game/code_menu.h"
+#include "shared/game/code_probe.h"
+#include "shared/game/heap.h"
+#include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/perf.h"
@@ -346,6 +351,7 @@ namespace main {
 
     static bool attach(iface::Interface* iface)
     {
+        game::initMem2End();
         if (iface->version != iface::kVersion || iface->size != sizeof(iface::Interface))
         {
             return false;
@@ -360,6 +366,28 @@ namespace main {
                           || (game::sequenceIs("sqVsMelee") && replay::bridgeOfflinePlaybackArmed(block));
         s_vsReadOnly = !game::trainingGameMode() && !s_replaySession;
         s_vsPrevRan = false;
+#ifdef __MWERKS__
+        {
+            u32 slabHint = 48u * 1024u;
+            if (s_vsReadOnly)
+            {
+                slabHint = 16u * 1024u;
+            }
+            else if (!s_replaySession)
+            {
+                game::HeapUsage su;
+                const u32 kStockNeed = game::kStockPackReserve + game::kPoolBlockHeader + 24u * 1024u;
+                bool stockOk = game::code_probe::resolve50ccStockHandle() != 0u
+                               && game::heapUsage(0x3Du, su) && su.largest >= kStockNeed
+                               && strcmp(game::heapName(0x3Du), "StockResource") == 0;
+                if (!stockOk)
+                {
+                    slabHint = 72u * 1024u;
+                }
+            }
+            game::setMainSlabHint(slabHint);
+        }
+#endif
 #ifdef TM_PERF
         perf::attach();
         perf::announce("main", perf::kMainNames, perf::kMainSections);
@@ -474,6 +502,7 @@ namespace main {
         record::detach();
         cpu::moduleDetach();
         lab::detach();
+        ui::labMenuDetach();
         game::overlaysDetach();
 #ifdef __MWERKS__
         cpu::actionsDetach();

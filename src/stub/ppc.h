@@ -21,6 +21,19 @@ namespace ppc {
         return at + offset;
     }
 
+    // True if a relative I-form `b`/`bl` at `from` can reach `to` (+-32 MiB, word-aligned).
+    inline bool canBranch(u32 from, u32 to)
+    {
+        s32 delta = static_cast<s32>(to - from);
+        return (delta & 3) == 0 && delta >= -0x02000000 && delta < 0x02000000;
+    }
+
+    // Encodes a relative I-form `b` (link=false) or `bl` (link=true) from `from` to `to`.
+    inline u32 makeBranch(u32 from, u32 to, bool link)
+    {
+        return (link ? 0x48000001u : 0x48000000u) | ((to - from) & 0x03FFFFFCu);
+    }
+
     // Makes patched code visible to instruction fetch.
     inline void flushCode(void* at, u32 bytes)
     {

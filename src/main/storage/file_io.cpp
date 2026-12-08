@@ -11,6 +11,7 @@
 #include <sy_core.h>
 
 #include "main/storage/format.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
@@ -100,13 +101,43 @@ namespace storage {
     {
         u32 at = 0;
         out[0] = '\0';
-        // MOD_PATCH_DIR is the build's folder with both slashes ("/Project+/").
+        // MOD_PATCH_DIR is the build's folder ("/Project+/", or custom "/REX_/").
+        // Normalize a missing trailing '/' so custom builds work cleanly.
         if (!game::isRam(MOD_PATCH_DIR) || MOD_PATCH_DIR[0] != '/' || !terminated(MOD_PATCH_DIR, 0x18))
         {
             return false;
         }
-        return (!withDevice || append(out, at, kDevice)) && append(out, at, MOD_PATCH_DIR)
-               && append(out, at, kFolder) && append(out, at, name);
+        u32 rootStart = at;
+        if ((withDevice && !append(out, at, kDevice)) || !append(out, at, MOD_PATCH_DIR))
+        {
+            return false;
+        }
+        if (withDevice)
+        {
+            rootStart += 3;
+        }
+        // Strip trailing '/' and "/." padding (e.g. FPC REDUX "/rex_/././" -> "/rex_/").
+        while (at > rootStart + 1)
+        {
+            if (out[at - 1] == '/')
+            {
+                at--;
+            }
+            else if (out[at - 1] == '.' && out[at - 2] == '/')
+            {
+                at--;
+            }
+            else
+            {
+                break;
+            }
+        }
+        out[at] = '\0';
+        if (at > rootStart && out[at - 1] != '/' && !append(out, at, "/"))
+        {
+            return false;
+        }
+        return append(out, at, kFolder) && append(out, at, name);
     }
 
     // gfFileIO::checkSDInserted and ::checkSDWriteProtected are not named in
@@ -234,7 +265,10 @@ namespace storage {
         {
             return NULL;
         }
-        if (void* p = game::allocNetworkReserve(need, game::kCostumeReserve, false))
+#ifdef TM_MODULE_MENU
+        // Training CSS: P+ may retain a 971 KiB scVsResult buffer in Network
+        // after an Offline VS match, and no fighter costumes decompress on CSS.
+        if (void* p = game::allocCssNetwork(need, false))
         {
             return static_cast<u8*>(p);
         }
@@ -249,6 +283,13 @@ namespace storage {
             }
         }
         return NULL;
+#else
+        // scMelee (TM_MODULE_MAIN): allocate exclusively from boot-lifetime
+        // Heaps::Network so a kBusy SD timeout dropping the buffer pointer can
+        // never leave a leaked block in Heaps::MenuInstance (which Brawl
+        // destroys with PPCHalt at scMelee::exit).
+        return static_cast<u8*>(game::allocNetworkReserve(need, game::kCostumeReserve, false));
+#endif
     }
 
     static bool poolBlockLive(const void* buf)
@@ -279,7 +320,12 @@ namespace storage {
             return false;
         }
         u32 pool = *reinterpret_cast<const u32*>(block);
+        if (!game::isRam(reinterpret_cast<const void*>(pool)))
+        {
+            return false;
+        }
         return pool == reinterpret_cast<u32>(gfHeapManager::getHeap(Heaps::Network))
+               || pool == reinterpret_cast<u32>(gfHeapManager::getHeap(Heaps::FighterTechqniq))
                || pool == reinterpret_cast<u32>(gfHeapManager::getHeap(Heaps::MenuInstance));
 #else
         return host_game_block_live(buf);
@@ -308,7 +354,11 @@ namespace storage {
         {
             return NULL;
         }
+#ifdef TM_MODULE_MENU
+        return static_cast<u8*>(game::allocCssNetwork(need, true));
+#else
         return static_cast<u8*>(game::allocNetworkReserve(need, game::kCostumeReserve, true));
+#endif
     }
 
     void freeWriteBuffer(u8*& buf, int result)
@@ -381,6 +431,13 @@ namespace storage {
         {
             return false;
         }
+#ifdef __MWERKS__
+        if (!game::code_probe::hasFpcSdReadHooks())
+        {
+            m_preset = kMissing;
+            return true;
+        }
+#endif
         // Never more than the file holds: on a short FAFread the game's
         // readSDFile frees the buffer with gfHeapManager::free (0x8001CD5C,
         // 0x8001CDD4), and ours is from no heap (in Dolphin, reads and writes

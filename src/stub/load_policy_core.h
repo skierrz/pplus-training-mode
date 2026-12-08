@@ -29,6 +29,8 @@ namespace policy {
         bool isNetplayGct;
         bool isNetplayVsync;
         bool replayOptInEnabled;
+        bool assistTrophiesEnabled;
+        bool pokeBallsEnabled;
     };
 
     struct ExternalReplayGateInput {
@@ -88,12 +90,13 @@ namespace policy {
         return settingsHeaderValid(b) && b[block::kReplayTakeoverOffset] != 0;
     }
 
-    // Pure sqReplay -> scMelee load decision. Loads match in OverlayMenu and
-    // extra in PokemonResource (1,024 KiB MEM2, leaving ~614 KiB for Brawl's
-    // preloaded Pokemon while keeping AssistFigureResource and FighterTechqniq
-    // untouched) for opted-in offline VS / Special VS replays.
-    static inline MatchPlan decideReplayLoad(const ReplayGateInput& in)
+    // Pure sqReplay -> scMelee load + extra-heap decision. Prefers
+    // AssistFigureResource (leaving all 1,024 KiB of PokemonResource untouched)
+    // when Poke Balls are on and Assist Trophies are off, and otherwise loads
+    // extra into PokemonResource (leaving >= 680 KiB free alongside extra).
+    static inline MatchPlan decideReplayPlacement(const ReplayGateInput& in, ExtraHeapChoice& outExtraHeap)
     {
+        outExtraHeap = kExtraHeapNone;
         if (!in.sceneIsMelee || !in.isSqReplay || !in.replayOptInEnabled || in.isNetplayGct || in.isNetplayVsync)
         {
             return kPlanNone;
@@ -102,12 +105,21 @@ namespace policy {
         {
             return kPlanNone;
         }
+        outExtraHeap = (in.pokeBallsEnabled && !in.assistTrophiesEnabled) ? kExtraHeapAssist : kExtraHeapPokemon;
         return kPlanMatchAndExtra;
+    }
+
+    static inline MatchPlan decideReplayLoad(const ReplayGateInput& in)
+    {
+        ExtraHeapChoice extraHeap = kExtraHeapNone;
+        return decideReplayPlacement(in, extraHeap);
     }
 
     static inline ExtraHeapChoice decideReplayExtraHeap(const ReplayGateInput& in)
     {
-        return decideReplayLoad(in) == kPlanMatchAndExtra ? kExtraHeapPokemon : kExtraHeapNone;
+        ExtraHeapChoice extraHeap = kExtraHeapNone;
+        decideReplayPlacement(in, extraHeap);
+        return extraHeap;
     }
 
     // Pure external offline replay (Brawl Online .brep Playback / Brawlback)

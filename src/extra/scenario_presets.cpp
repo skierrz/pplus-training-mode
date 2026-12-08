@@ -83,6 +83,7 @@ namespace extra {
 
     namespace scen_detail {
         ScenarioNet* s_net = NULL;
+        static ScenarioNet s_netBuf;
         s8 s_placedPlayer[2] = {-1, -1};
         bool s_wasPaused = false;
         bool s_resumeFromPause = false;
@@ -376,8 +377,8 @@ namespace extra {
 
     void scenarioPresetsAttach()
     {
-        freeNetPtr(s_net);
-        ScenarioNet* net = allocNetArray<ScenarioNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        ScenarioNet* net = &s_netBuf;
         s_net = net;
         resetPlacedGlobals();
         initScratchDefaults();
@@ -437,7 +438,7 @@ namespace extra {
             net->state.activePreset = kScenarioOff;
             net->fromBootMenu = false;
             syncScenarioGuards(net, kScenarioOff);
-            freeNetPtr(s_net);
+            s_net = NULL;
         }
         resetPlacedGlobals();
     }

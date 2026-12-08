@@ -177,7 +177,7 @@ PACK    := scripts/pack-rel.py
 # Every .cpp under a folder, at any depth.
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
 SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp src/shared/game/menu_sound.cpp,$(sort $(call rwildcard,src/shared,*.cpp)))
-STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(SHARED_SRCS)
+STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/debug_overlay.cpp \
                    src/main/ui/menu_draw.cpp \
