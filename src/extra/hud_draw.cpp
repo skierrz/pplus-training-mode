@@ -1034,7 +1034,8 @@ namespace extra {
             "D-Left/Right: Spacing\0"                  // 8
             "D-Left/Right: Edge Dist\0"                // 9
             "D-Left: Reset\0"                          // 10
-            "L+Left: Reset   L+Up: Mode";              // 11
+            "L+Left: Reset   L+Up: Mode\0"             // 11
+            "L+Up: Focus   D-Right: Give Item";        // 12
 #endif
         int idx = -1;
         if (activeDrill != 0)
@@ -1050,6 +1051,10 @@ namespace extra {
             else if (activeDrill == drills::kDrillFootstoolAgt)
             {
                 idx = 11;
+            }
+            else if (activeDrill == drills::kDrillItemTraining)
+            {
+                idx = 12;
             }
             else
             {

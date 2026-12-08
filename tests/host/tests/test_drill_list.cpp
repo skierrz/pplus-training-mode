@@ -1747,8 +1747,8 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     menu::list::attach();
     stepFrame(pads);
 
-    // L from All Modes wraps directly to Page 2 (Tech & Arcade: 7 rows).
-    // Row 4 = Float / Hover & DJC, Row 5 = Footstool, Row 6 = Break the Targets!
+    // L from All Modes wraps directly to Page 2 (Tech & Arcade: 8 rows).
+    // Row 4 = Float / Hover & DJC, Row 5 = Footstool, Row 6 = Item Training, Row 7 = Break the Targets!
     setPadInput(pads[0], game::kPadL);
     stepFrame(pads);
     CHECK(host::log::contains("drills: page Tech & Arcade"));
@@ -1765,6 +1765,14 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     }
     host::canvas::clear();
     menu::list::onRender(0);
+    CHECK(canvasDrew("Item Training"));
+    CHECK(canvasDrew("5 Focuses"));
+    setPadInput(pads[0], kDpadDown);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
+    host::canvas::clear();
+    menu::list::onRender(0);
     CHECK(canvasDrew("Tech & Arcade"));
     CHECK(canvasDrew("Break the Targets!"));
     CHECK(canvasDrew("Target Chains"));
@@ -1777,12 +1785,12 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    // Reopen, move up 2 rows to Row 4 (Float / Hover & DJC) and select it.
+    // Reopen, move up 3 rows to Row 4 (Float / Hover & DJC) and select it.
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    for (int step = 0; step < 2; step++)
+    for (int step = 0; step < 3; step++)
     {
         setPadInput(pads[0], game::kPadDUp);
         stepFrame(pads);

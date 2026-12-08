@@ -1602,14 +1602,14 @@ TEST(menu, compressed_option_descriptions_decode_all_pages_and_bounds)
         CHECK(strlen(d) > 10);
     }
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT), 11u) == NULL);
-    // Curated descriptions table lives at pageId == P_COUNT + 1 (54 entries); P_COUNT + 2 is out of bounds.
-    for (int cd = 0; cd < 54; cd++)
+    // Curated descriptions table lives at pageId == P_COUNT + 1 (60 entries); P_COUNT + 2 is out of bounds.
+    for (int cd = 0; cd < 60; cd++)
     {
         const char* d = extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), static_cast<u8>(cd));
         REQUIRE(d != NULL);
         CHECK(strlen(d) > 10);
     }
-    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 54) == NULL);
+    CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 1), 60) == NULL);
     CHECK(extra::optionDesc(static_cast<u8>(ui::pages::P_COUNT + 2), 0) == NULL);
 
     // Exact verbatim spot checks across shared and unique strings.
@@ -3777,10 +3777,12 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
         NULL, "Targets", "Ledgedash", "Wavedash", "L-Cancel",
         "Float / DJC", "Powershield", "Combo", "Techchase", "Edgeguard",
         "SDI", "Ledgetech", "Slide-Off", "Crouch Cancel", "Shield Drop",
-        "Shield / OoS", "Grab / DI", "Footstool"
+        "Shield / OoS", "Grab / DI", "Footstool", "Item Training"
     };
     CHECK_EQ(static_cast<int>(extra::kCurModeFootstoolAgt),
              static_cast<int>(extra::curatedModeForDrill(drills::kDrillFootstoolAgt)));
+    CHECK_EQ(static_cast<int>(extra::kCurModeItemTraining),
+             static_cast<int>(extra::curatedModeForDrill(drills::kDrillItemTraining)));
     for (u8 m = extra::kCurModeBtt; m < extra::kCurModeCount; m++)
     {
         CHECK(extra::curatedMenuInstall(m, NULL));
@@ -3826,6 +3828,26 @@ TEST(lab_menu, curated_menu_all_nine_flagships_4_tabs_dynamic_solo_and_adv_toler
     CHECK(extra::curatedMenuBlocksSavestates(extra::kCurModeTechchase));
     CHECK(extra::curatedMenuBlocksSavestates(extra::kCurModeEdgeguard));
     CHECK((extra::curatedMenuIsolationAllow(extra::kCurModeEdgeguard, true) & extra::kCuratedAllowComboTrainer) != 0u);
+
+    // Item Training curated 4-tab layout: 7 Tab-0 rows, focus-aware Glide Toss OSD suppression,
+    // and dynamic Solo (dummy=Off) DI Display hiding.
+    ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
+    memset(im, 0, sizeof(*im));
+    CHECK(extra::curatedMenuInstall(extra::kCurModeItemTraining, NULL));
+    CHECK_EQ(7, static_cast<int>(ui::labMenu().pages[extra::kBttPageMain]->count));
+    CHECK(ui::menuScope()->soloP1Values);
+    CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) != 0u);
+    im->focus = 1; // AGT suppresses redundant Glide Toss / Items OSD
+    extra::curatedMenuSyncDynamic();
+    CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) == 0u);
+    im->focus = 2; // Grounded Glide Toss also suppresses redundant OSD
+    extra::curatedMenuSyncDynamic();
+    CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) == 0u);
+    im->focus = 0; // Free Item Lab restores Glide Toss / Items OSD
+    im->dummyMode = 1; // Stand dummy exits Solo
+    extra::curatedMenuSyncDynamic();
+    CHECK(!ui::menuScope()->soloP1Values);
+    CHECK((ui::menuScope()->allowedOsdMask & ui::kSugItemThrow) != 0u);
 
     CHECK(extra::curatedMenuUninstall());
     CHECK_EQ(static_cast<int>(extra::kCurModeNone), static_cast<int>(extra::curatedMenuActiveMode()));

@@ -95,6 +95,7 @@ namespace game {
         case kTechFastfall:
         case kTechActOoAirborne:
         case kTechActOoHitstun:
+        case kTechItemThrow:
             return t.frame == 1;
         case kTechLCancel:
             return t.flag == kLCancelHit;

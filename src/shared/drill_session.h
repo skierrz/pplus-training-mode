@@ -38,7 +38,8 @@ namespace drills {
         // Reserved enum ID for Combo-Break Rush (attached into Challenges at merge).
         kDrillComboBreakRush = 17,
         kDrillFootstoolAgt = 18,
-        kDrillIdCount = 19
+        kDrillItemTraining = 19,
+        kDrillIdCount = 20
     };
 
     // Additional stable slots in Session::best[32] / PerCharBests::val[32][56]
@@ -55,14 +56,23 @@ namespace drills {
         kBestSlotMultiHitSdi = 24,
         kBestSlotBreakTargets30 = 25,
         kBestSlotFootstoolAgt = 26,
-        kBestSlotUsedCount = 27
+        kBestSlotItemTraining = 27,
+        kBestSlotUsedCount = 28
     };
 
-    // Maps a DrillId to its persistent best slot (slot 18 is Max Combo, so
-    // Footstool & AGT stores its personal best in kBestSlotFootstoolAgt = 26).
+    // Maps a DrillId to its persistent best slot (slots 18 & 19 are Max Combo
+    // and Edgeguard, so Footstool & Item Training use slots 26 & 27).
     inline int drillBestSlot(int drill)
     {
-        return drill == kDrillFootstoolAgt ? static_cast<int>(kBestSlotFootstoolAgt) : drill;
+        if (drill == kDrillFootstoolAgt)
+        {
+            return static_cast<int>(kBestSlotFootstoolAgt);
+        }
+        if (drill == kDrillItemTraining)
+        {
+            return static_cast<int>(kBestSlotItemTraining);
+        }
+        return drill;
     }
 
     enum {

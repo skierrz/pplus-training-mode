@@ -82,7 +82,11 @@ namespace extra {
             kSynthCcPercent = 18,
             kSynthGrabDiGoal = 19,
             kSynthGrabMixup = 20,
-            kSynthCcMoveSheik = 21
+            kSynthCcMoveSheik = 21,
+            kSynthItemFocus = 22,
+            kSynthItemChoice = 23,
+            kSynthItemRefill = 24,
+            kSynthItemDummy = 25
         };
 
         struct RowRef {
@@ -177,7 +181,10 @@ namespace extra {
             "Reset CC Settings\0"        // 53
             "Reset Drop Settings\0"      // 54
             "Reset Shield Settings\0"    // 55
-            "Reset Grab Settings";       // 56
+            "Reset Grab Settings\0"      // 56
+            "Item Training\0"            // 57
+            "Give Item / Reset\0"        // 58
+            "Reset Item Settings";       // 59
 #endif
 
         const char* curDesc(int idx)
@@ -480,9 +487,18 @@ namespace extra {
             {ui::pages::P_CPU, 3},         // CPU Behavior (Stand / Shield / Crouch / Jump)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu}    // More Setup >
+            {kSynthPage, kSynthSubMenu},   // More Setup >
+
+            // [201..207] Item Training Main (7 rows)
+            {kSynthPage, kSynthItemFocus},  // Focus
+            {kSynthPage, kSynthItemChoice}, // Item
+            {kSynthPage, kSynthItemRefill}, // Auto-Refill
+            {kSynthPage, kSynthItemDummy},  // Practice Dummy
+            {kSynthPage, kSynthRestart},    // Give Item / Reset
+            {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
+            {kSynthPage, kSynthSubMenu}     // More Setup >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 201, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 208, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -699,7 +715,18 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
              196, 6,
              kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
-             50, 50, 25, 7, 8, 50, 22, 24, 12, 0}
+             50, 50, 25, 7, 8, 50, 22, 24, 12, 0},
+
+            // 18: Item Training (D-Pad Right hard-bound to Give Item -> omit kCmKeepSavestateDp;
+            // dynamic solo/dummy Visuals + focus-aware Glide Toss OSD suppression)
+            {kOsdMaskItemTraining, kOsdMaskItemTraining,
+             kDrillAllowBase | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions, 0u,
+             kHideLo2p,
+             kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
+                 | kCmHasSub | kCmSanitizeCpuInit,
+             201, 0,
+             kCurModeItemTraining, kCurVisSandbox, 7, 6,
+             57, 57, 25, 59, 8, 54, 22, 24, 58, 0}
         };
 
         // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
@@ -797,6 +824,10 @@ namespace extra {
                 if (s_activeMode == kCurModeHoverFloat)
                 {
                     return pm->floatDjcTarget == 0u;
+                }
+                if (s_activeMode == kCurModeItemTraining)
+                {
+                    return ui::pages::itemMenuState()->dummyMode == 0u;
                 }
             }
             return false;
@@ -988,6 +1019,21 @@ namespace extra {
             main::extraScenarioCall(main::kScenarioSwapCanonicalCpu);
         }
 
+        void itemFocusChanged()
+        {
+            ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
+            if (im->focus == 4u)
+            {
+                im->dummyMode = 3u; // Z-Juggling auto-enables Juggle CPU
+            }
+            main::extraScenarioCall(main::kScenarioPracticeChanged);
+        }
+
+        void itemOptionChanged()
+        {
+            main::extraScenarioCall(main::kScenarioPracticeChanged);
+        }
+
         void invokeRestart()
         {
             if (s_activeMode == kCurModeBtt)
@@ -1063,19 +1109,27 @@ namespace extra {
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
             TM_L("Instant") TM_L("Pummel") TM_L("Hold") TM_L("Random")
             TM_L("F-Tilt") TM_L("Dash Atk") TM_L("Mix")
+            TM_L("Free Item Lab") TM_L("Aerial Glide Toss") TM_L("Grounded Glide Toss")
+            TM_L("Plat Z-Drop") TM_L("Z-Juggling")
+            TM_L("Auto (Fighter)") TM_L("Banana Peel") TM_L("Home-Run Bat") TM_L("Capsule")
+            TM_L("Mr. Saturn") TM_L("Bob-omb") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
+            TM_L("On Empty") TM_L("Manual (D-Right)")
+            TM_L("Off") TM_L("Stand") TM_L("Shield") TM_L("Juggle CPU")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 55, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 75, tm_synth_choice_blob_count);
 
         ui::Option buildSynthOption(u8 synthId, const CuratedModeDesc& d)
         {
             static const char kSynthNames[] =
                 "Mode\0Camera\0CPU Movement\0Difficulty\0Preset\0Lucas Setup\0"
-                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU";
+                "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
+                "Focus\0Item\0Auto-Refill\0Practice Dummy";
             struct ChoiceDesc {
                 u8 synthId, flags, off, count, def, nameIdx, cbIdx, enIdx, lblIdx;
             };
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
-            static const ChoiceDesc kChoices[16] = {
+            static const u8 kItm = ui::kItemScratchOffset;
+            static const ChoiceDesc kChoices[20] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
@@ -1091,10 +1145,15 @@ namespace extra {
                 {kSynthCcMoveSheik, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccMove), kCcMoveCount, 0, 6, 4, 7, 52},
                 {kSynthCcPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ccPercent), kCcPctCount, 1, 7, 4, 0, 40},
                 {kSynthGrabDiGoal, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabDiGoal), kGrabDiGoalCount, 0, 8, 4, 5, 44},
-                {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 9, 4, 5, 48}
+                {kSynthGrabMixup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, grabMixup), kGrabMixCount, 0, 9, 4, 5, 48},
+                {kSynthItemFocus, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, focus), 5, 0, 11, 6, 0, 55},
+                {kSynthItemChoice, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, itemChoice), 9, 0, 12, 7, 0, 60},
+                {kSynthItemRefill, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, refillMode), 2, 0, 13, 7, 0, 69},
+                {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 7, 0, 71}
             };
-            static void (*const kCbs[6])() = {
-                NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged
+            static void (*const kCbs[8])() = {
+                NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged,
+                itemFocusChanged, itemOptionChanged
             };
             static bool (*const kEns[9])() = {
                 NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled,
@@ -1102,7 +1161,7 @@ namespace extra {
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 20; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1348,6 +1407,16 @@ namespace extra {
             bool solo = isSoloNow();
             s_scope.soloP1Values = solo;
             s_scope.allowedOsdMask = solo ? d.allowedOsdMaskSolo : d.allowedOsdMask;
+            if (s_activeMode == kCurModeItemTraining)
+            {
+                u8 focus = ui::pages::itemMenuState()->focus;
+                if (focus == 1u || focus == 2u)
+                {
+                    // Suppress redundant Glide Toss / Items OSD during AGT & Grounded Glide Toss
+                    // (already shown live on the monochrome Timing Strip + Panel B).
+                    s_scope.allowedOsdMask &= ~ui::kSugItemThrow;
+                }
+            }
             if ((d.flags & kCmBlockDpadDownAlways) != 0u)
             {
                 s_scope.blockDpadDownFa = true;
@@ -1408,6 +1477,11 @@ namespace extra {
             }
             if (pageId == kBttPageVisuals)
             {
+                if (s_activeMode == kCurModeItemTraining && solo && (o.flags & ui::kFlagScratch) != 0
+                    && o.offset == ui::kDiDisplayScratchOffset)
+                {
+                    return true;
+                }
                 return false;
             }
             if (pageId == P_HUD_OVERLAYS)
@@ -1512,15 +1586,17 @@ namespace extra {
                     const bool isDrill = (s_activeMode == kCurModeBtt || s_activeMode == kCurModeLedgedash
                                           || s_activeMode == kCurModeWavedash || s_activeMode == kCurModeLCancel
                                           || s_activeMode == kCurModeHoverFloat || s_activeMode == kCurModePowershield
-                                          || s_activeMode == kCurModeFootstoolAgt);
+                                          || s_activeMode == kCurModeFootstoolAgt
+                                          || s_activeMode == kCurModeItemTraining);
                     return curDesc(isDrill ? 51 : 27);
                 }
-                static const u8 kSynthDesc[21] = {
-                    5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49
+                static const u8 kSynthDesc[26] = {
+                    5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
+                    55, 56, 57, 58
                 };
-                if (ref.row >= 21) return NULL;
+                if (ref.row >= 26) return NULL;
                 u8 idx = kSynthDesc[ref.row];
-                if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : 25;
+                if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;
                 return curDesc(idx);
             }
@@ -1590,6 +1666,7 @@ namespace extra {
         if (drillId >= 1u && drillId <= 5u) return static_cast<u8>(kCurModeLedgedash + (drillId - 1u));
         if (drillId == drills::kDrillComboBreakRush) return static_cast<u8>(kCurModeBtt);
         if (drillId == drills::kDrillFootstoolAgt) return static_cast<u8>(kCurModeFootstoolAgt);
+        if (drillId == drills::kDrillItemTraining) return static_cast<u8>(kCurModeItemTraining);
         return static_cast<u8>(kCurModeNone);
     }
 
