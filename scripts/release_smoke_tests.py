@@ -214,8 +214,11 @@ def cmd_test_release_smoke(rest):
 
             table = L.heap_table(emu)
             poke = table.get("PokemonResource")
+            assist = table.get("AssistFigureResource")
             poke_ok = poke is not None and poke[2] == 1
-            res.row("extra module loaded in PokemonResource", "1 block", str(poke), poke_ok)
+            assist_ok = assist is not None and assist[2] == 1
+            res.row("extra/extra2 loaded in PokemonResource & AssistFigureResource",
+                    "1 block / 1 block", f"poke={poke}, assist={assist}", poke_ok and assist_ok)
 
             match_log = emu.log_text()[boot_pos:]
             telem_hits = TELEMETRY_LOG_RE.findall(match_log)
@@ -237,11 +240,12 @@ def cmd_test_release_smoke(rest):
             at_css = nav.scene(emu)[:2] == ("scSelctCharacter", "sqTraining")
             table_after = L.heap_table(emu)
             poke_after = table_after.get("PokemonResource")
-            unloaded_ok = poke_after is None or poke_after[2] == 0
+            assist_after = table_after.get("AssistFigureResource")
+            unloaded_ok = (poke_after is None or poke_after[2] == 0) and (assist_after is None or assist_after[2] == 0)
             exit_log = emu.log_text()[exit_pos:]
             baseline_ok = "back to baseline: yes" in exit_log
-            res.row("clean Training exit + extra unload", "sqTraining, baseline yes",
-                    f"{nav.scene(emu)[:2]}, poke={poke_after}, base={baseline_ok}",
+            res.row("clean Training exit + extra2/extra/match LIFO unload", "sqTraining, baseline yes",
+                    f"{nav.scene(emu)[:2]}, poke={poke_after}, assist={assist_after}, base={baseline_ok}",
                     at_css and unloaded_ok and baseline_ok)
 
             step = "versus-smoke"

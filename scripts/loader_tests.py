@@ -63,9 +63,11 @@ report = TC.report
 
 LOADED = r"\[{name}\] module MTCH: loaded v\S+ at ([0-9a-f]{{8}}) in (\w+); free (\w+) largest (\w+) blocks (\d+) -> free (\w+) largest (\w+)"
 UNLOADED = r"\[{name}\] module MTCH: unloaded at scene exit; free (\w+) largest (\w+) blocks (\d+), back to baseline: (yes|NO)"
-# The extra module, loaded right after the match module and unloaded first.
+# The extra and extra2 modules, loaded right after match and unloaded LIFO.
 EXTRA_LOADED = LOADED.replace("MTCH", "XTRA") + r"; (\d+) us"
 EXTRA_UNLOADED = UNLOADED.replace("MTCH", "XTRA")
+EXTRA2_LOADED = LOADED.replace("MTCH", "XTR2") + r"; (\d+) us"
+EXTRA2_UNLOADED = UNLOADED.replace("MTCH", "XTR2")
 # Its one log line per match: what it read and called in the match module.
 EXTRA_PROOF = r"\[{name}\] extra: match v\S+, frame (\d+), slot 0 status (-?\d+), trace (\d+) \(render call (\d+)\)"
 
@@ -98,13 +100,15 @@ MATCH_STEPS = [
     ("main module loaded", LOADED),
     ("extra registered", r"\[{name}\] main: extra module registered"),
     ("extra loaded", EXTRA_LOADED),
+    ("extra2 loaded", EXTRA2_LOADED),
     ("match started", r"\[{name}\] match: started \(Training\) at render call (\d+)"),
     ("extra drew and logged", EXTRA_PROOF),
     ("paused", r"\[{name}\] match: paused at render call (\d+)"),
     ("resumed", r"\[{name}\] match: resumed at render call (\d+)"),
     ("paused again", r"\[{name}\] match: paused at render call (\d+)"),
+    ("extra2 unloaded first", EXTRA2_UNLOADED.replace("(yes|NO)", "yes")),
     ("extra gone", r"\[{name}\] main: extra module gone"),
-    ("extra unloaded first", EXTRA_UNLOADED.replace("(yes|NO)", "yes")),
+    ("extra unloaded second", EXTRA_UNLOADED.replace("(yes|NO)", "yes")),
     ("detaching", r"\[{name}\] main: detaching"),
     ("unloaded, heap at baseline", UNLOADED.replace("(yes|NO)", "yes")),
     ("back on CSS", r"\[{name}\] scene: scSelctCharacter / sqTraining at render call (\d+)"),
@@ -823,7 +827,7 @@ def boot_offline_vs_readonly(backend):
             return f"general.offlineVersus was not 0 by default ({emu.u8(settings_addr + 21)})"
 
         # Open Lab Menu via Start (Master-Detail opens in Lab pane -> B focuses left rail), navigate to
-        # Controls (rail 6) > Offline VS Displays (row 10), and toggle ON.
+        # Controls (rail 6) > Offline VS Displays (row 11), and toggle ON.
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -833,7 +837,7 @@ def boot_offline_vs_readonly(backend):
         for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(10):
+        for _ in range(11):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["DRIGHT"], frames=2, after=6)
         if emu.u8(settings_addr + 21) != 1:
@@ -850,10 +854,10 @@ def boot_offline_vs_readonly(backend):
         if emu.u8(settings_addr + 92) != 1:
             return f"Wavedash OSD toggle did not set byte +92 to 1 (got {emu.u8(settings_addr + 92)})"
 
-        # Exit Training cleanly via Lab Menu Sidebar > Return to Mode Select (rail 10).
+        # Exit Training cleanly via Lab Menu Sidebar > Return to Mode Select (rail 9).
         emu.press(0, ["B"], frames=2, after=6)  # Individual OSDs -> OSDs
         emu.press(0, ["B"], frames=2, after=6)  # OSDs -> Sidebar (at OSDs = 4)
-        for _ in range(6):
+        for _ in range(5):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         emu.wait_for("Training CSS after Return to CSS",
@@ -917,7 +921,7 @@ def boot_offline_vs_readonly(backend):
         emu.neutral(0)
         emu.advance(30)
         vs_log = E.read_log(emu.log_path)[pos_vs:]
-        m_osd = rx(r"\[{name}\] osd: P1 id 0: (Wavedash:[^\r\n]*)").search(vs_log)
+        m_osd = rx(r"\[{name}\] osd: P1 id 0: (Wavedash[^\r\n]*)").search(vs_log)
         if m_osd is None:
             return "Wavedash OSD did not post in read-only offline Versus"
 
@@ -980,7 +984,7 @@ def boot_offline_vs_4p(backend):
         settings_addr = int(m_set.group(1), 16)
 
         # Open Lab Menu via Start (Master-Detail opens in Lab pane -> B focuses left rail), enable
-        # Controls (rail 6) > Offline VS Displays (row 10).
+        # Controls (rail 6) > Offline VS Displays (row 11).
         pos_menu = len(log)
         emu.press(0, ["START"], frames=3, after=8)
         emu.wait_for("Lab Menu open in Training",
@@ -990,7 +994,7 @@ def boot_offline_vs_4p(backend):
         for _ in range(6):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
-        for _ in range(10):
+        for _ in range(11):
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["DRIGHT"], frames=2, after=6)
         if emu.u8(settings_addr + 21) != 1:
@@ -998,7 +1002,7 @@ def boot_offline_vs_4p(backend):
 
         # Return to Training CSS -> Main Menu -> Versus -> Brawl (sqVsMelee).
         emu.press(0, ["B"], frames=2, after=6)
-        for _ in range(4):  # rail 6 (Controls) -> rail 10 (Return to Mode Select)
+        for _ in range(3):  # rail 6 (Controls) -> rail 9 (Return to Mode Select)
             emu.press(0, ["DDOWN"], frames=2, after=5)
         emu.press(0, ["A"], frames=2, after=6)
         emu.wait_for("Training CSS after Return to CSS",
@@ -1049,6 +1053,8 @@ def boot_offline_vs_4p(backend):
             return "4P VS (assist OFF): extra module did not load"
         if m_xtra.group(2) != "PokemonResource":
             return f"4P VS (items OFF): extra loaded in {m_xtra.group(2)}, expected PokemonResource"
+        if rx(EXTRA2_LOADED).search(off_log):
+            return "4P VS (items OFF): extra2 (Training-only) unexpectedly loaded in Versus"
         if not m_xtra.group(1).startswith(("92", "93")):
             return f"4P VS (items OFF): extra loaded at {m_xtra.group(1)}, expected MEM2"
         table = heap_table(emu)
@@ -1074,6 +1080,51 @@ def boot_offline_vs_4p(backend):
         bad = problems(off_log)
         if bad:
             return f"4P VS (items OFF): problem lines {bad[:3]}"
+
+        # ---- Case 1b: 4P Offline VS with Poke Balls ON + Assist Trophies OFF ----
+        # extra must fall back cleanly to AssistFigureResource (409.6 KiB) and extra2 must NOT load.
+        pos_poke = len(E.read_log(emu.log_path))
+        nav.press_until(emu, "Versus stage select (4P poke ON / assist OFF)", ["START"],
+                        lambda: nav.scene(emu)[0] == "scSelStage", 600)
+        nav.pick_stage(emu, "final_destination")
+        emu.wait_for("stage select exit before scMelee (poke fallback)",
+                     lambda: nav.scene(emu)[0] != "scSelStage", 600, every=1)
+        mode = emu.ptr(emu.ptr(nav.GAME_GLOBAL) + 0x8)
+        emu.h.call("write_mem", addr=mode + 0x16, hex="02")
+        cur_sw = emu.u8(mode + 0x37)
+        emu.h.call("write_mem", addr=mode + 0x37, hex=f"{((cur_sw | 0x04) & ~0x02) & 0xFF:02x}")
+        nav.wait_match_start(emu)
+        emu.advance(30)
+
+        poke_log = E.read_log(emu.log_path)[pos_poke:]
+        m_xtra_fb = rx(EXTRA_LOADED).search(poke_log)
+        if not rx(LOADED).search(poke_log):
+            return "4P VS (poke ON / assist OFF): match module did not load"
+        if not m_xtra_fb:
+            return "4P VS (poke ON / assist OFF): extra module did not load in AssistFigureResource fallback"
+        if m_xtra_fb.group(2) != "AssistFigureResource":
+            return f"4P VS (poke ON / assist OFF): extra loaded in {m_xtra_fb.group(2)}, expected AssistFigureResource"
+        if rx(EXTRA2_LOADED).search(poke_log):
+            return "4P VS (poke ON / assist OFF): extra2 unexpectedly loaded in Versus"
+        table_fb = heap_table(emu)
+        assist_fb = table_fb.get("AssistFigureResource")
+        if assist_fb is None or assist_fb[2] != 1:
+            return f"4P VS (poke ON / assist OFF): AssistFigureResource expected 1 block (extra), got {assist_fb}"
+
+        seen_fb = nav.finish_versus_by_falling(emu, 4)
+        if nav.scene(emu)[1] != "sqVsMelee":
+            return f"4P VS (poke ON / assist OFF): returned to {nav.scene(emu)[:2]} ({seen_fb}), not Versus CSS"
+        emu.advance(30)
+        poke_log = E.read_log(emu.log_path)[pos_poke:]
+        found_fb, ok_fb = check_sequence(poke_log, [
+            ("extra unloaded at baseline", EXTRA_UNLOADED.replace("(yes|NO)", "yes")),
+            ("match unloaded at baseline", UNLOADED.replace("(yes|NO)", "yes")),
+        ])
+        if not ok_fb:
+            return f"4P VS (poke ON / assist OFF): unload checks failed ({found_fb})"
+        bad_fb = problems(poke_log)
+        if bad_fb:
+            return f"4P VS (poke ON / assist OFF): problem lines {bad_fb[:3]}"
 
         # ---- Case 2: 4P Offline VS with Poke Balls AND Assist Trophies ON ----
         pos_on = len(E.read_log(emu.log_path))
@@ -1110,7 +1161,8 @@ def boot_offline_vs_4p(backend):
         if bad2:
             return f"4P VS (poke+assist ON): problem lines {bad2[:3]}"
         print(f"  Offline VS 4P: items OFF loaded XTRA at {m_xtra.group(1)} in PokemonResource (OF1..4=1); "
-              f"poke+assist ON loaded MTCH only (XTRA skipped); both unloaded to baseline ok")
+              f"poke ON / assist OFF loaded XTRA at {m_xtra_fb.group(1)} in AssistFigureResource; "
+              f"poke+assist ON loaded MTCH only (XTRA skipped); all unloaded to baseline ok")
     return None
 
 

@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "extra/drill_practice_core.h"
+#include "extra/extra2_bridge.h"
 #include "main/game/match.h"
 #include "shared/telemetry.h"
 
@@ -77,7 +78,11 @@ namespace extra {
 
     // Shared Solo CPU Standby coordination for external solo modes (e.g. Break the Targets!).
     void drillPracticeSetExternalStandby(bool want);
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+    inline bool drillPracticeCpuInStandby() { return extra2CpuInStandby(); }
+#else
     bool drillPracticeCpuInStandby();
+#endif
 
     const WdZoneState* drillPracticeWdZone();
 #if TM_TEST_TELEMETRY

@@ -6,16 +6,17 @@ usage: pack-rel.py pack --stub STUB.rel --module KIND:ID:FILE.rel [--module ...]
                         [--break badversion|corrupt|truncated] [--break-module KIND] [--pad BYTES]
        pack-rel.py info FILE.rel
 
-KIND is a module kind the stub knows (match, menu, extra); ID its REL module
-id. A module may import from another module in the same file (the extra
-module links against the match module); the size lines name those imports.
+KIND is a module kind the stub knows (match, menu, extra, extra2); ID its REL
+module id. A module may import from another module in the same file (extra
+links against match; extra2 links against match and extra); the size lines name
+those imports.
 
 Layout (src/stub/packed_file.h reads it; keep the two in step):
 
     [stub REL][zeros to 32][module REL, zero-padded to 32]...[table][trailer]
 
 All fields are big-endian u32. The table has one 32-byte entry per module:
-id, kind tag ("MTCH", "MENU", "XTRA"), offset, padded size, FNV-1a (32-bit) of
+id, kind tag ("MTCH", "MENU", "XTRA", "XTR2"), offset, padded size, FNV-1a (32-bit) of
 those bytes, three zero words. The trailer is 32 bytes: magic "TMPK",
 format version 2, number of entries, offset of the table, four zero words.
 
@@ -59,7 +60,7 @@ TRAILER_MAGIC = 0x544D504B  # "TMPK"
 FORMAT_VERSION = 2
 TRAILER_SIZE = 0x20
 ENTRY = struct.Struct(">8I")
-KINDS = {"match": 0x4D544348, "menu": 0x4D454E55, "extra": 0x58545241}
+KINDS = {"match": 0x4D544348, "menu": 0x4D454E55, "extra": 0x58545241, "extra2": 0x58545232}
 KIND_NAMES = {v: k for k, v in KINDS.items()}
 MODULE_MAGIC = b"TMMD"
 REL_HEADER = struct.Struct(">12I4B6I")  # OSModuleHeader, 0x4C bytes
@@ -389,9 +390,9 @@ def check_fixed(data, h, what):
             raise SystemExit(f"error: {what}: {name} ends at 0x{end:x}, past fixSize 0x{fix:x}")
 
 
-# Which kinds may import which: the stub loads an extra module only right
-# after the match module, and unloads it first.
-MAY_IMPORT = {"extra": {"match"}}
+# Which kinds may import which: the stub loads extra right after match, and
+# extra2 right after extra (Training only), unloading strictly LIFO.
+MAY_IMPORT = {"extra": {"match"}, "extra2": {"match", "extra"}}
 
 
 def code_offset(h):

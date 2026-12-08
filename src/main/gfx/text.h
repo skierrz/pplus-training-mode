@@ -24,6 +24,9 @@ namespace gfx {
     float textTabularWidth(const char* text, float scale);
     float textTabular(float x, float y, const char* text, Rgba color, float scaleX, float scaleY);
     float textTabular(float x, float y, const char* text, Rgba color, float scale);
+    // Single-pass tabular text with drop shadow and horizontal squeeze to maxW (> 0).
+    float textTabularShadowFit(float x, float y, float maxW, const char* text, Rgba color, Rgba shadowColor,
+                               float scale, float shDx, float shDy);
 
     // Height of one line of text at `scale`; 0 while the font is not usable.
     float lineHeight(float scale);

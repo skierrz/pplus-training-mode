@@ -401,6 +401,9 @@ namespace ui {
         s_frames = frames;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void showMatchCountdown(s32 framesLeft)
     {
         if (framesLeft > 0 && framesLeft <= 300)
@@ -460,6 +463,9 @@ namespace ui {
         }
 #endif
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     void showComboCounter(s32 count)
     {

@@ -32,7 +32,7 @@ namespace pages {
         {
             return;
         }
-        s_pageStrBuf = static_cast<char*>(game::allocNetworkZero(kPageStringsRawBytes));
+        s_pageStrBuf = static_cast<char*>(game::allocStockOrNetworkZero(kPageStringsRawBytes));
         if (s_pageStrBuf == NULL)
         {
             return;

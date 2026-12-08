@@ -135,6 +135,7 @@ def check_elf_stacks(errors, build_dir="build", require_elfs=False):
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 768),
         ("main", f"{build_dir}/main/TrainingModeMain.elf", 1024),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 1024),
+        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf", 1024),
     ]
     checked = 0
     for mod, rel_elf, limit in specs:
@@ -217,32 +218,37 @@ def check_pragmas_and_rel24(errors, build_dir="build", require_elfs=False):
             if magic != 0x544D504B or ver != 2:
                 errors.append(f"rel24: build/TrainingMode.rel trailer invalid (magic=0x{magic:08x}, ver={ver})")
                 return
-            xtra_slice = None
+            found_slices = {}
             for i in range(n_entries):
                 _mid, kind, off, sz = struct.unpack_from(">4I", pkg, table_off + i * 32)
                 if kind == 0x58545241:  # "XTRA"
-                    xtra_slice = pkg[off:off + sz]
-                    break
-            if xtra_slice is None or len(xtra_slice) < 0x4C:
-                errors.append("rel24: build/TrainingMode.rel missing valid XTRA module")
-                return
-            self_id = struct.unpack_from(">I", xtra_slice, 0)[0]
-            imp_off, imp_size = struct.unpack_from(">II", xtra_slice, 0x28)
-            ext_rel24 = 0
-            for pos in range(imp_off, imp_off + imp_size, 8):
-                mod_id, r_off = struct.unpack_from(">II", xtra_slice, pos)
-                if mod_id == self_id:
+                    found_slices["XTRA"] = pkg[off:off + sz]
+                elif kind == 0x58545232:  # "XTR2"
+                    found_slices["XTR2"] = pkg[off:off + sz]
+            for tag in ("XTRA", "XTR2"):
+                mod_slice = found_slices.get(tag)
+                if mod_slice is None or len(mod_slice) < 0x4C:
+                    errors.append(f"rel24: {build_dir}/TrainingMode.rel missing valid {tag} module")
                     continue
-                p = r_off
-                while p + 8 <= len(xtra_slice):
-                    _delta, r_type, _sec, _addend = struct.unpack_from(">HBBI", xtra_slice, p)
-                    p += 8
-                    if r_type == 203:  # R_DOLPHIN_END
-                        break
-                    if r_type == 10:   # R_PPC_REL24
-                        ext_rel24 += 1
-            if ext_rel24 != 0:
-                errors.append(f"rel24: packed XTRA in build/TrainingMode.rel has {ext_rel24} external R_PPC_REL24 relocs")
+                self_id = struct.unpack_from(">I", mod_slice, 0)[0]
+                imp_off, imp_size = struct.unpack_from(">II", mod_slice, 0x28)
+                ext_rel24 = 0
+                for pos in range(imp_off, imp_off + imp_size, 8):
+                    mod_id, r_off = struct.unpack_from(">II", mod_slice, pos)
+                    if mod_id == self_id:
+                        continue
+                    p = r_off
+                    while p + 8 <= len(mod_slice):
+                        _delta, r_type, _sec, _addend = struct.unpack_from(">HBBI", mod_slice, p)
+                        p += 8
+                        if r_type == 203:  # R_DOLPHIN_END
+                            break
+                        if r_type == 10:   # R_PPC_REL24
+                            ext_rel24 += 1
+                if ext_rel24 != 0:
+                    errors.append(
+                        f"rel24: packed {tag} in {build_dir}/TrainingMode.rel has {ext_rel24} external R_PPC_REL24 relocs"
+                    )
 
 
 def check_fighter_table_parity(errors):
@@ -434,6 +440,7 @@ def check_elf_weak_locals(errors, build_dir="build", require_elfs=False):
         ("main", f"{build_dir}/main/TrainingModeMain.elf"),
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf"),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf"),
+        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf"),
     )
     for mod, rel_elf in specs:
         path = os.path.join(ROOT, rel_elf)
@@ -497,6 +504,7 @@ def check_ppc_broadway_elf_hygiene(errors, build_dir="build", require_elfs=False
         ("main", f"{build_dir}/main/TrainingModeMain.elf", 32),
         ("menu", f"{build_dir}/menu/TrainingModeMenu.elf", 20),
         ("extra", f"{build_dir}/extra/TrainingModeExtra.elf", 16),
+        ("extra2", f"{build_dir}/extra2/TrainingModeExtra2.elf", 16),
     )
     allowed_relocs = {1, 4, 5, 6, 10}
     kept_reloc_secs = {".init", ".text", ".ctors", ".dtors", ".rodata", ".data"}
@@ -771,6 +779,67 @@ def check_pplus_addrs_hygiene(errors):
     return raw_count, dup_count
 
 
+def check_network_heap_guard(errors, src_root=None):
+    """Ban raw unguarded Heaps::Network allocations outside centralized allocators
+    and verify kCostumeReserve (0x110000) is enforced in both MAIN/MENU and EXTRA."""
+    allowlist = {
+        "src/shared/game/heap.cpp",
+        "src/extra/net_alloc.cpp",
+    }
+    raw_alloc_re = re.compile(r"\b(?:gfMemoryPool|gfHeapManager)::alloc\s*\(([^;]+)\)")
+    raw_get_re = re.compile(r"\bgfHeapManager::getHeap\s*\(\s*Heaps::Network\s*\)")
+    temp_net_re = re.compile(r"\bkTempHeap\s*=\s*Heaps::Network\b")
+    root_dir = src_root if src_root is not None else os.path.join(ROOT, "src")
+    for dirpath, _, filenames in os.walk(root_dir):
+        for fn in filenames:
+            if not fn.endswith((".h", ".hpp", ".cpp", ".inl")):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT if src_root is None else root_dir).replace("\\", "/")
+            if src_root is None and rel in allowlist:
+                continue
+            with open(full, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            has_temp_net = bool(temp_net_re.search(text))
+            for m in raw_alloc_re.finditer(text):
+                arg = m.group(1)
+                if "Heaps::Network" in arg or (has_temp_net and "kTempHeap" in arg):
+                    lineno = text[:m.start()].count("\n") + 1
+                    errors.append(
+                        f"network-heap: {rel}:{lineno} performs raw Heaps::Network alloc outside "
+                        f"game::allocNetworkZero/allocNetworkReserve/extra::allocNet*"
+                    )
+            for m in raw_get_re.finditer(text):
+                line_start = text.rfind("\n", 0, m.start()) + 1
+                line_end = text.find("\n", m.end())
+                line = text[line_start:(len(text) if line_end < 0 else line_end)]
+                if "==" in line and "alloc" not in line:
+                    continue
+                lineno = text[:m.start()].count("\n") + 1
+                errors.append(
+                    f"network-heap: {rel}:{lineno} fetches raw Heaps::Network pool outside "
+                    f"game::allocNetworkZero/allocNetworkReserve/extra::allocNet*"
+                )
+            if fn.endswith(".cpp") and re.search(r"\b(?:allocNetworkZero|allocStockOrNetworkZero)\s*\(", text):
+                if not re.search(r"\bfreeNetworkSlot\s*\(", text):
+                    errors.append(
+                        f"network-heap: {rel} calls allocNetworkZero/allocStockOrNetworkZero without "
+                        f"freeNetworkSlot (slab pointers cannot be passed to raw free/gfHeapManager::free)"
+                    )
+    if src_root is not None:
+        return
+    heap_h = read_text("src/shared/game/heap.h")
+    m_res = re.search(r"kCostumeReserve\s*=\s*(0x[0-9A-Fa-f]+|\d+)", heap_h)
+    if not m_res or int(m_res.group(1), 0) < 0x110000:
+        errors.append("network-heap: src/shared/game/heap.h missing kCostumeReserve >= 0x110000")
+    heap_cpp = read_text("src/shared/game/heap.cpp")
+    if "allocNetworkReserve" not in heap_cpp or "kCostumeReserve" not in heap_cpp:
+        errors.append("network-heap: src/shared/game/heap.cpp must enforce kCostumeReserve via allocNetworkReserve")
+    net_alloc = read_text("src/extra/net_alloc.cpp")
+    if "kCostumeReserve" not in net_alloc:
+        errors.append("network-heap: src/extra/net_alloc.cpp must enforce kCostumeReserve")
+
+
 def main():
     args = sys.argv[1:]
     report_addrs = "--report-addrs" in args
@@ -787,6 +856,7 @@ def main():
     check_vs_readonly_hooks(errors)
     check_elf_weak_locals(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_mem2_ceiling_regressions(errors)
+    check_network_heap_guard(errors)
     broadway_elfs = check_ppc_broadway_elf_hygiene(errors, build_dir=build_dir, require_elfs=require_elfs)
     check_wii_source_hygiene(errors)
     raw_addrs, dup_addrs = check_pplus_addrs_hygiene(errors)

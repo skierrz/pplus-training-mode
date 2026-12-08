@@ -53,9 +53,10 @@ TRAILER_SIZE = 0x20
 ENTRY_STRUCT = struct.Struct(">8I")
 REL_HEADER = struct.Struct(">12I4B6I")  # OSModuleHeader, 0x4C bytes
 KIND_NAMES = {
-    0x4D544348: "match",  # "MTCH"
-    0x4D454E55: "menu",   # "MENU"
-    0x58545241: "extra",  # "XTRA"
+    0x4D544348: "match",   # "MTCH"
+    0x4D454E55: "menu",    # "MENU"
+    0x58545241: "extra",   # "XTRA"
+    0x58545232: "extra2",  # "XTR2"
 }
 
 R_PPC_ADDR32 = 1
@@ -80,6 +81,7 @@ DEFAULT_MODULES = (
     ("main", "TrainingModeMain.elf"),
     ("menu", "TrainingModeMenu.elf"),
     ("extra", "TrainingModeExtra.elf"),
+    ("extra2", "TrainingModeExtra2.elf"),
 )
 
 
@@ -923,7 +925,7 @@ def format_profile_report(profile, top_n=15, raw_symbols=False):
             f"{'Module':<8} {'ID':>6} {'fixSize':>10} {'.bss':>9} {'Loaded':>10} {'Padded':>10} {'ExtREL24':>9} {'CRC':>6}"
         )
         lines.append("-" * 78)
-        for kind in ("stub", "match", "menu", "extra"):
+        for kind in ("stub", "match", "menu", "extra", "extra2"):
             pm = packed["modules"].get(kind)
             if pm is None:
                 continue

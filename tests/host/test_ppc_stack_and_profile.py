@@ -1069,7 +1069,7 @@ class TestRealBuildSmoke(unittest.TestCase):
         self.assertEqual(rc, 0, "real build/ ELFs must pass default stack ceilings")
         payload = json.loads(buf.getvalue())
 
-        self.assertEqual(set(payload["modules"].keys()), {"stub", "main", "menu", "extra"})
+        self.assertEqual(set(payload["modules"].keys()), {"stub", "main", "menu", "extra", "extra2"})
         for mod, rep in payload["modules"].items():
             self.assertGreater(rep["function_count"], 20, mod)
             self.assertEqual(rep["dynamic_stack"], [], f"{mod} should have zero stwux r1")
@@ -1100,7 +1100,7 @@ class TestRealBuildSmoke(unittest.TestCase):
 
             with open(snap, encoding="utf-8") as f:
                 prof = json.load(f)
-            self.assertEqual(set(prof["modules"].keys()), {"stub", "main", "menu", "extra"})
+            self.assertEqual(set(prof["modules"].keys()), {"stub", "main", "menu", "extra", "extra2"})
             fc = prof["packed_rel"]["far_calls"]
             self.assertIsNotNone(fc)
             self.assertEqual(fc["ext_rel24"], 0)
@@ -1179,6 +1179,27 @@ class TestRealBuildSmoke(unittest.TestCase):
         if all(os.path.isfile(p) for p in self.expected_elfs):
             ok, row = VR.check_telemetry_scrub_selftest()
             self.assertTrue(ok, row)
+
+    def test_check_network_heap_guard_catches_raw_alloc(self):
+        import check_guardrails as CG
+
+        with tempfile.TemporaryDirectory() as td:
+            bad_alloc = os.path.join(td, "bad_alloc.cpp")
+            with open(bad_alloc, "w", encoding="utf-8") as f:
+                f.write("void* p = gfHeapManager::alloc(Heaps::Network, 64);\n")
+            bad_get = os.path.join(td, "bad_get.cpp")
+            with open(bad_get, "w", encoding="utf-8") as f:
+                f.write("gfMemoryPool* pool = gfHeapManager::getHeap(Heaps::Network);\n")
+            good = os.path.join(td, "good.cpp")
+            with open(good, "w", encoding="utf-8") as f:
+                f.write("void* p = game::allocNetworkReserve(64, game::kCostumeReserve, true);\n")
+
+            errs = []
+            CG.check_network_heap_guard(errs, src_root=td)
+            joined = " | ".join(errs)
+            self.assertIn("bad_alloc.cpp:1", joined)
+            self.assertIn("bad_get.cpp:1", joined)
+            self.assertNotIn("good.cpp", joined)
 
     def test_cycle_frame_limit_catches_heavy_recursion(self):
         # Mutual recursion A(256) <-> B(320) = 576 B/iter must FAIL default 512 B/iter limit

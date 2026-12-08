@@ -8,6 +8,7 @@
 namespace tm {
 namespace ui {
 namespace style {
+#if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
     const gfx::Rgba kBtnTheme[6][3] = {
         {kLabBtnATop, kLabBtnABot, kLabBtnDarkText},
         {kLabBtnBTop, kLabBtnBBot, kLabWhiteText},
@@ -16,6 +17,7 @@ namespace style {
         {kLabBadgeImportTop, kLabBadgeImportBot, kLabBtnDarkText},
         {kLabBadgeOsdTop, kLabBadgeOsdBot, kLabBtnDarkText}
     };
+#endif
 
     static inline float mapX(float x43, float ms)
     {
@@ -25,6 +27,7 @@ namespace style {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+#if !defined(TM_MODULE_EXTRA) || !defined(__MWERKS__)
 #ifdef TM_MODULE_MAIN
 #pragma force_active on
 #endif
@@ -33,20 +36,56 @@ namespace style {
         return gfx::widescreen() ? 0.90f : 1.0f;
     }
 
-    float cx(float x)
-    {
-        return mapX(x, menuScale());
-    }
-
     float w(float width)
     {
         return width * menuScale();
+    }
+
+    float i2f(s32 v)
+    {
+        return static_cast<float>(v);
+    }
+
+    float easeOutCubic(float t)
+    {
+        float u = t <= 0.0f ? 1.0f : (t >= 1.0f ? 0.0f : 1.0f - t);
+        return 1.0f - u * u * u;
+    }
+
+    float snapPx(float v)
+    {
+        return i2f(static_cast<int>(v + 1024.5f) - 1024);
+    }
+
+    gfx::Rgba scaleAlpha(gfx::Rgba c, float a)
+    {
+        int m = static_cast<int>(a * 256.0f + 0.5f);
+        if (m >= 256)
+        {
+            return c;
+        }
+        return (c & 0xFFFFFF00u) | (m <= 0 ? 0u : (((c & 0xFFu) * static_cast<u32>(m)) >> 8));
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+#endif
+
+#if !defined(TM_MODULE_MAIN) || !defined(__MWERKS__)
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+#pragma force_active on
+#endif
+#if !defined(TM_MODULE_EXTRA) || !defined(__MWERKS__)
+    float cx(float x)
+    {
+        return mapX(x, menuScale());
     }
 
     float gw(float width)
     {
         return width * gfx::xScale();
     }
+#endif
 #ifndef TM_MODULE_MENU
     void drawBevelBar(float x, float y, float width, float height, gfx::Rgba topCol, gfx::Rgba botCol,
                       gfx::Rgba sheenCol, gfx::Rgba edgeCol)
@@ -228,9 +267,6 @@ namespace style {
                         3.5f * ms, kLabStripeCol);
     }
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     void drawModalFrame(const ModalFrame& f, const char* title, float dy, float alpha)
     {
         if (f.backdrop != 0)
@@ -290,13 +326,7 @@ namespace style {
         }
         gfx::fillRect(bodyX, inBot - kFibHair, bodyW, kFibHair, scaleAlpha(kLabBevelDark, pa));
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     void drawValueArrowsEx(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba leftCol,
                            gfx::Rgba rightCol, float leftShiftPx, float rightShiftPx)
     {
@@ -311,9 +341,6 @@ namespace style {
         gfx::fillTri(l + dx2, midY, l + dx8, midY - 4.0f, l + dx8, midY + 4.0f, leftCol);
         gfx::fillTri(r - dx2, midY, r - dx8, midY - 4.0f, r - dx8, midY + 4.0f, rightCol);
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 
     void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col)
     {
@@ -425,17 +452,6 @@ namespace style {
         gfx::fillGradV(left + ms, thumbY, width - 2.0f * ms, length, thumbTop, thumbBot);
     }
 
-    float i2f(s32 v)
-    {
-        return static_cast<float>(v);
-    }
-
-    float easeOutCubic(float t)
-    {
-        float u = t <= 0.0f ? 1.0f : (t >= 1.0f ? 0.0f : 1.0f - t);
-        return 1.0f - u * u * u;
-    }
-
     float easeOutQuart(float t)
     {
         float u = t <= 0.0f ? 1.0f : (t >= 1.0f ? 0.0f : 1.0f - t);
@@ -449,24 +465,6 @@ namespace style {
         return (d > -0.25f && d < 0.25f) ? target : (cur + d * alpha);
     }
 
-    float snapPx(float v)
-    {
-        return i2f(static_cast<int>(v + 1024.5f) - 1024);
-    }
-
-    gfx::Rgba scaleAlpha(gfx::Rgba c, float a)
-    {
-        int m = static_cast<int>(a * 256.0f + 0.5f);
-        if (m >= 256)
-        {
-            return c;
-        }
-        return (c & 0xFFFFFF00u) | (m <= 0 ? 0u : (((c & 0xFFu) * static_cast<u32>(m)) >> 8));
-    }
-
-#ifdef TM_MODULE_MAIN
-#pragma force_active on
-#endif
     float modalAnimStep(ModalAnim& a, float& alphaOut)
     {
         if (a.enter > 0)
@@ -491,9 +489,6 @@ namespace style {
         a.hasCursor = 1;
         return a.cursorY;
     }
-#ifdef TM_MODULE_MAIN
-#pragma force_active reset
-#endif
 
     float modalAnimScroll(ModalAnim& a, float targetY)
     {
@@ -538,8 +533,9 @@ namespace style {
             paneAlpha = 1.0f;
         }
     }
-#ifdef TM_MODULE_MAIN
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
 #pragma force_active reset
+#endif
 #endif
 #ifdef __MWERKS__
 #pragma dont_inline reset

@@ -136,7 +136,7 @@ TEST(stage6b_vs, hard_blocks_netplay_replays_and_non_vs_modes_even_when_opted_in
         in.trainingMode = true;
         in.gameMode = policy::kTrainingGameMode;
         in.isSqVsMelee = false;
-        CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+        CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndExtra2), static_cast<int>(policy::decideMeleeLoad(in)));
         in.isNetplayGct = true;
         CHECK_EQ(static_cast<int>(policy::kPlanNone), static_cast<int>(policy::decideMeleeLoad(in)));
         CHECK_EQ(static_cast<int>(policy::kExtraHeapNone), static_cast<int>(policy::decideExtraHeap(in)));
@@ -197,7 +197,7 @@ TEST(stage6b_vs, training_mode_policy_unchanged)
     in.assistTrophiesEnabled = true;
     in.pokeBallsEnabled = true;
     in.activePlayers = 4;
-    CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(policy::decideMeleeLoad(in)));
+    CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndExtra2), static_cast<int>(policy::decideMeleeLoad(in)));
     CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(policy::decideExtraHeap(in)));
 }
 

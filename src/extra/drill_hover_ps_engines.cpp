@@ -292,6 +292,9 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const FloatDjcSlot* hoverPsFloatDjcSlot(int trackedIndex)
     {
         if (s_state == NULL || trackedIndex < 0 || trackedIndex >= kHoverPsMaxSlots)
@@ -309,5 +312,8 @@ namespace extra {
         }
         return &s_state->ps[trackedIndex];
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

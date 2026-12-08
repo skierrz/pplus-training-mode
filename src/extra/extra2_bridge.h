@@ -1,0 +1,79 @@
+#pragma once
+
+#include <types.h>
+
+#include "main/extra.h"
+#include "main/ui/hud_layout.h"
+
+struct gfPadStatus;
+class Fighter;
+
+// Clean ABI-checked bridge between the core `extra` REL (Heaps::PokemonResource,
+// loaded in Training, Offline VS, and Replay Takeover) and the Training-only
+// `extra2` REL (Heaps::AssistFigureResource, loaded strictly in Training Mode
+// after `extra` and unloaded strictly LIFO before `extra`).
+namespace tm {
+namespace extra {
+    enum {
+        kExtra2BridgeMagic = 0x544D4532u, // "TME2"
+        kExtra2BridgeVersion = 1u
+    };
+
+    enum Extra2Query {
+        kE2CpuInStandby = 0u,
+        kE2RushActive = 1u,
+        kE2DrillHudId = 2u,
+        kE2ScenarioWantsDraw = 3u,
+        kE2ScenarioPlateRows = 4u
+    };
+
+    enum Extra2SwapOp {
+        kE2PrepareSwap = 0u,
+        kE2RestoreSwap = 1u,
+        kE2PostSwapDone = 2u,
+        kE2StageLayoutChanged = 3u
+    };
+
+    struct Extra2Bridge {
+        u32 abiMagic;
+        u16 abiVersion;
+        u16 abiSize;
+        // Lifecycle/frame callbacks called from extra/module.cpp:
+        void (*onPreRender)(const game::MatchState& match);
+        bool (*wantsRender2d)(const game::MatchState& match, bool modalUp, bool liveTrain);
+        void (*onRender2d)(const game::MatchState& match, bool modalUp, bool liveTrain, u32 layer);
+        void (*onFrame)();
+        void (*onComboReset)();
+        void (*onTimingAndPracticeDraw)(const game::MatchState& match);
+        u32 (*onDrillHook)(u32 phase, gfPadStatus* pads);
+        bool (*onCpuStep)(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons);
+        void (*onSavedView)(main::Settings& out);
+        void (*onSwapOp)(u32 op, const void* argA, const void* argB);
+        u32 (*query)(u32 q, const void* arg);
+        const char* (*creditsDesc)();
+        // Training-only ExtraHooks slots merged into extra's live ExtraHooks table:
+        bool (*alterRow)();
+        void (*alterEdited)();
+        bool (*characterRng)(int call);
+        void (*comboDraw)(const game::MatchState& match);
+        void (*scenarioCall)(int call);
+        void (*olimarAction)(u32 action, u32 dpadHeld, u32 dpadPressed);
+        const char* (*submenuSummary)(u8 targetPageId, char* buf, u32 cap);
+        u32 (*creditsHook)(u32 op, const main::MenuPad* pad);
+        const char* (*fighterTechName)();
+    };
+
+    // Exported from extra (called by extra2::attach / extra2::detach):
+    bool registerExtra2(const Extra2Bridge* bridge);
+
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+    // Implemented in src/extra/module.cpp when building core `extra`:
+    bool extra2CpuInStandby();
+    bool extra2RushActive();
+    int extra2DrillHudActiveId();
+    bool extra2ScenarioWantsDraw(const game::MatchState& match);
+    int extra2ScenarioPlateRows(const game::MatchState& match);
+    void extra2SwapOp(u32 op, const void* argA = NULL, const void* argB = NULL);
+#endif
+}
+}

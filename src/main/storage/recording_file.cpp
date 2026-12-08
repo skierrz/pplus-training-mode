@@ -89,19 +89,17 @@ namespace storage {
 
     static u8* allocTemp(u32 bytes, bool quiet = false)
     {
-        game::HeapUsage u;
-        if (bytes > kTempMax || !game::heapUsage(kTempHeap, u) || u.largest < bytes + kTempReserve)
+        void* p = bytes <= kTempMax ? game::allocNetworkReserve(bytes, kTempReserve, false) : NULL;
+        if (p == NULL && !quiet)
         {
-            if (quiet)
-            {
-                return NULL;
-            }
+            game::HeapUsage u;
+            u.allocated = 0;
+            u.largest = 0;
+            game::heapUsage(kTempHeap, u);
             TM_LOG("storage: no buffer of %x in %s (blocks %u, largest %x)\n", bytes, game::heapName(kTempHeap),
                    u.allocated, u.largest);
-            return NULL;
         }
-        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(static_cast<Heaps::HeapType>(kTempHeap)), bytes, 32);
-        return game::isRam(p) ? static_cast<u8*>(p) : NULL;
+        return static_cast<u8*>(p);
     }
 
     static void freeTemp()

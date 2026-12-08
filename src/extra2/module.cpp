@@ -1,0 +1,328 @@
+#include "extra2/module.h"
+
+#include <types.h>
+
+#include "extra/btt_menu.h"
+#include "extra/character_rng.h"
+#include "extra/combo_break_rush.h"
+#include "extra/combo_trainer.h"
+#include "extra/credits_modal.h"
+#include "extra/curated_isolation.h"
+#include "extra/drill_hud.h"
+#include "extra/drill_practice_driver.h"
+#include "extra/extra2_bridge.h"
+#include "extra/item_training.h"
+#include "extra/lab_tools.h"
+#include "extra/ledge_pocket_draw.h"
+#include "extra/menu_summaries.h"
+#include "extra/module.h"
+#include "extra/olimar_lab.h"
+#include "extra/pplus_tech_tracker.h"
+#include "extra/scenario_presets.h"
+#include "extra/tech_sparkle.h"
+#include "extra/timing_meter.h"
+#include "extra/wolf_flash.h"
+#include "main/extra.h"
+#include "main/gfx/draw.h"
+#include "main/module.h"
+#include "main/settings.h"
+#include "main/ui/hud_layout.h"
+#include "main/ui/pages/scenarios.h"
+#include "shared/game/scene.h"
+#include "shared/log.h"
+#include "shared/version.h"
+
+// The Training-only extra2 module (kind "XTR2", ID 21585): loaded into idle
+// Heaps::AssistFigureResource strictly in Training Mode right after `extra`,
+// linked against `match` and `extra`, and unloaded first (LIFO: extra2 ->
+// extra -> match) before scMelee::exit. Keeps core `extra` lean enough for
+// both Offline VS Poke-Ball-on fallback (AssistFigureResource) and sqReplay
+// (PokemonResource >= 636.5 KiB free floor).
+namespace tm {
+namespace extra2 {
+    using namespace extra;
+
+    static void onPreRender(const game::MatchState& match)
+    {
+        scenarioPresetsOnRender(match);
+        drillPracticeApplyHudVisibility(match);
+    }
+
+    static bool wantsRender2d(const game::MatchState& match, bool modalUp, bool liveTrain)
+    {
+        bool drawDrill = !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
+        bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
+        bool drawRush = liveTrain && comboBreakRushActive();
+        bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
+        bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
+        bool drawCredits = creditsModalVisible();
+        return drawDrill || drawScen || drawRush || drawMeters || drawTiming || drawCredits;
+    }
+
+    static void onRender2d(const game::MatchState& match, bool modalUp, bool liveTrain, u32 layer)
+    {
+        if (layer == 0u)
+        {
+            if (liveTrain && main::settings().comboTrainer.enabledMeters != 0u)
+            {
+                comboTrainerDraw2d(match);
+            }
+            if (liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff)
+            {
+                timingMeterDraw2d(match);
+            }
+            if (!modalUp && (drillHudHook(0, NULL) & 1u) != 0u)
+            {
+                drillHudDraw(match);
+            }
+            return;
+        }
+        if (layer == 1u)
+        {
+            if (liveTrain && scenarioPresetsWantsDraw(match))
+            {
+                scenarioPresetsDraw(match);
+            }
+            if (liveTrain && comboBreakRushActive())
+            {
+                comboBreakRushDraw(match);
+            }
+            return;
+        }
+        if (creditsModalVisible())
+        {
+            creditsModalDraw();
+        }
+    }
+
+    static void onFrame()
+    {
+        scenarioPresetsFrame();
+        comboTrainerFrame();
+        itemTrainingStep();
+        drillPracticeFrame();
+        drillHudFrame();
+        techTrackerFrame();
+        techSparkleFrame();
+        wolfFlashFrame();
+        timingMeterFrame();
+        comboBreakRushFrame();
+    }
+
+    static void onComboReset()
+    {
+        comboTrainerReset();
+        drillHudSavestateReset();
+        drillPracticeReset();
+        techTrackerReset();
+        techSparkleReset();
+        wolfFlashReset();
+        timingMeterReset();
+        comboBreakRushReset();
+    }
+
+    static void onTimingAndPracticeDraw(const game::MatchState& match)
+    {
+        timingMeterDraw(match);
+        wolfFlashDraw3d(match);
+        drillPracticeDraw(match);
+        comboBreakRushDraw3d(match);
+        ledgePocketDraw3d(match);
+        scenarioPresetsDraw3d(match);
+    }
+
+    static u32 onDrillHook(u32 phase, gfPadStatus* pads)
+    {
+        if (pads != NULL)
+        {
+            u32 rushBits = comboBreakRushHook(phase, pads);
+            return rushBits | drillHudHook(phase, pads);
+        }
+        u32 bits = drillHudHook(phase, pads);
+        if (scenarioPresetsWantsCpuPreempt())
+        {
+            bits |= 128u;
+        }
+        if (main::settings().stageOptions.ledgeGrabBox != 0u || scenarioPresetsWants3dDraw())
+        {
+            bits |= 8u;
+        }
+        if (comboBreakRushActive())
+        {
+            if (phase == 2u && !comboBreakRushModalOpen())
+            {
+                ui::layout::setLabBand(ui::layout::comboBreakHudBox(gfx::widescreen()));
+            }
+            bits |= 1u | 8u;
+            if (comboBreakRushModalOpen())
+            {
+                bits |= 2u;
+            }
+        }
+        return bits;
+    }
+
+    static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
+    {
+        if (drillPracticeCpuStep(who, v, f, out, lastButtons))
+        {
+            return true;
+        }
+        return scenarioPresetsCpuStep(who, v, f, out, lastButtons);
+    }
+
+    static void onSavedView(main::Settings& out)
+    {
+        scenarioPresetsSavedView(out);
+        curatedIsolationSavedView(out);
+    }
+
+    static void onSwapOp(u32 op, const void* argA, const void* argB)
+    {
+        if (op == kE2PrepareSwap)
+        {
+            scenarioPresetsPrepareSwap();
+            drillHudPrepareSwap();
+            comboBreakRushPrepareSwap();
+            comboTrainerReset();
+            characterRngPrepareSwap();
+        }
+        else if (op == kE2RestoreSwap && argA != NULL && argB != NULL)
+        {
+            scenarioPresetsRestoreAfterSwap(*static_cast<const ui::pages::ScenarioMenuState*>(argA),
+                                            *static_cast<const ui::pages::ScenarioExtMenuState*>(argB));
+        }
+        else if (op == kE2PostSwapDone)
+        {
+            if (argA != NULL)
+            {
+                drillHudOnFighterSwap();
+                comboBreakRushOnFighterSwap();
+            }
+            if (drillHudActiveId() != 0)
+            {
+                drillPracticeReset();
+            }
+        }
+        else if (op == kE2StageLayoutChanged)
+        {
+            if (comboBreakRushActive())
+            {
+                comboBreakRushOnStageLayoutChanged();
+            }
+        }
+    }
+
+    static u32 onQuery(u32 q, const void* arg)
+    {
+        if (q == kE2CpuInStandby)
+        {
+            return drillPracticeCpuInStandby() ? 1u : 0u;
+        }
+        if (q == kE2RushActive)
+        {
+            return comboBreakRushActive() ? 1u : 0u;
+        }
+        if (q == kE2DrillHudId)
+        {
+            return static_cast<u32>(drillHudActiveId());
+        }
+        if (q == kE2ScenarioWantsDraw && arg != NULL)
+        {
+            return scenarioPresetsWantsDraw(*static_cast<const game::MatchState*>(arg)) ? 1u : 0u;
+        }
+        if (q == kE2ScenarioPlateRows && arg != NULL)
+        {
+            return static_cast<u32>(scenarioPresetsPlateRows(*static_cast<const game::MatchState*>(arg)));
+        }
+        return 0u;
+    }
+
+    static const Extra2Bridge kBridge = {
+        kExtra2BridgeMagic,
+        kExtra2BridgeVersion,
+        static_cast<u16>(sizeof(Extra2Bridge)),
+        onPreRender,
+        wantsRender2d,
+        onRender2d,
+        onFrame,
+        onComboReset,
+        onTimingAndPracticeDraw,
+        onDrillHook,
+        onCpuStep,
+        onSavedView,
+        onSwapOp,
+        onQuery,
+        creditsMenuDesc,
+        alterRow,
+        alterEdited,
+        characterRng,
+        comboTrainerDraw,
+        scenarioPresetsCall,
+        olimarLabAction,
+        menuSubmenuSummary,
+        creditsModalHook,
+        techTrackerHumanFighterLabel
+    };
+
+    static void detach();
+
+    static bool attach(iface::Interface* iface)
+    {
+        if (iface->version != iface::kVersion || main::kModule.magic != iface::kModuleMagic
+            || !game::trainingGameMode())
+        {
+            return false;
+        }
+        comboTrainerAttach();
+        techTrackerAttach();
+        curatedIsolationAttach();
+        scenarioPresetsAttach();
+        characterRngAttach();
+        techSparkleAttach();
+        wolfFlashAttach();
+        timingMeterAttach();
+        itemTrainingAttach();
+        drillPracticeAttach();
+        drillHudAttach();
+        comboBreakRushAttach();
+        creditsModalAttach();
+        if (!registerExtra2(&kBridge))
+        {
+            detach();
+            return false;
+        }
+        TM_LOG("extra2: attached (Training curated modes) v%s\n", main::kModule.buildVersion);
+        return true;
+    }
+
+    static void detach()
+    {
+        registerExtra2(NULL);
+        creditsModalDetach();
+        comboBreakRushDetach();
+        drillHudDetach();
+        drillPracticeDetach();
+        itemTrainingDetach();
+        timingMeterDetach();
+        wolfFlashDetach();
+        techSparkleDetach();
+        techTrackerDetach();
+        scenarioPresetsDetach();
+        curatedMenuUninstall();
+        curatedIsolationDetach();
+        characterRngDetach();
+        comboTrainerDetach();
+        TM_LOG("extra2: detaching\n");
+    }
+
+    const iface::ModuleInfo kModule = {
+        iface::kModuleMagic,
+        iface::kVersion,
+        iface::kKindExtra2,
+        TM_VERSION,
+        attach,
+        detach
+    };
+}
+}

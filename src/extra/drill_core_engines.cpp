@@ -616,6 +616,9 @@ namespace extra {
         coreDrillEnginesFrameImpl(*net, *snap);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const LedgeCoreState* coreDrillLedgeState(int tracked)
     {
         const CoreDrillSlot* s = activeSlot(tracked);
@@ -709,6 +712,9 @@ namespace extra {
     {
         return s_net != NULL && s_net->inputBuffer3f;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static const game::Ledgedash* coreDrillLastLedgedashPtr()
     {

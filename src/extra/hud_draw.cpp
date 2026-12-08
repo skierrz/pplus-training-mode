@@ -135,11 +135,17 @@ namespace extra {
         gfx::text(x, y, text, fadeRgba(color, alpha), sx, sy);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void drawOutlinedCapCenter(float cx, float capY, const char* text, gfx::Rgba color, float cap, float maxW,
                                float alpha)
     {
         drawFitCapCenter(cx, capY, text, color, cap, maxW, alpha, kCapOutlined);
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     ui::layout::Box drawTimingBar(const gfx::Rgba* cells, int count, int pointerCell, const TimingLegendItem* legend,
                                   int legendCount, const char* caption, bool wide, const char* leftLabel,
@@ -704,8 +710,13 @@ namespace extra {
             return;
         }
         if (!match.running || !match.training || match.paused || !display::hudShown()
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+            || extra2DrillHudActiveId() != 0 || extra2RushActive() || extra2CpuInStandby()
+            || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || extra2ScenarioWantsDraw(match)
+#else
             || drillHudActiveId() != 0 || comboBreakRushActive() || drillPracticeCpuInStandby()
             || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || scenarioPresetsWantsDraw(match)
+#endif
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
             s_cpuTagTimer = 0;
@@ -1015,7 +1026,11 @@ namespace extra {
             int plateRows = 0;
             if (!vsReadOnly && training)
             {
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                plateRows = extra2DrillHudActiveId() != 0 ? 3 : extra2ScenarioPlateRows(game::matchState());
+#else
                 plateRows = drillHudActiveId() != 0 ? 3 : scenarioPresetsPlateRows(game::matchState());
+#endif
             }
             sideBot = rightColumnBottom(band, vSlots, false, false, wide, hasAdaptive, plateRows,
                                         hudTrainingSidebarShown());
@@ -1040,6 +1055,9 @@ namespace extra {
         return y > 345.0f ? 345.0f : y;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const char* shortcutHintLabel(u8 activeDrill, u8 activeScenario, u8 shieldRole, bool dpadDownIsFa)
     {
 #ifndef TM_MODULE_EXTRA
@@ -1167,5 +1185,8 @@ namespace extra {
         gfx::vertex(x0, y1, col);
         gfx::vertex(x0, y0, col);
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }
