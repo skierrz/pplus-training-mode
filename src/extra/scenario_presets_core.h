@@ -781,6 +781,8 @@ namespace extra {
         bool ltTouchedWall;
         bool sawSlideOff;
         u8 slideOutcome;
+        u8 slideEvalOutcome; // 0=none, 1=f1 Perfect, 2=+Kf Late
+        u8 slideEvalWasted;  // wasted frames (>0 when slideEvalOutcome == 2)
         bool sawGrabEscape;
         u16 grabOptFrames;
         u8 grabSpeedPct;

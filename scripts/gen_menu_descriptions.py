@@ -183,7 +183,7 @@ TABLES = {
         "Reverse Aerial Rush turn speed, B-Air delay, and momentum.",
         "Frame-5 B-Reverse and Wavebounce momentum flips.",
         "Timing for boost grabs and Dash-Attack Canceled U-Smash.",
-        "Timing for jump-canceled grabs and up-smashes.",
+        "Timing for pivot grabs, jump-canceled grabs, and JC up-smashes.",
         "Frames after jump apex when you triggered a fastfall.",
         "Timing for grounded glide tosses and aerial item throws.",
         "Frames spent waiting after landing lag or autocancels.",

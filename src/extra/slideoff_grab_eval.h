@@ -37,7 +37,13 @@ namespace extra {
         s16 prev;
     };
 
-    inline bool sogEventMatches(const SogStatusEv* evs, u8 count, s16 expectedPrev, s16 expectedStatus)
+#ifdef __MWERKS__
+#define TM_SOG_FN static
+#pragma dont_inline on
+#else
+#define TM_SOG_FN inline
+#endif
+    TM_SOG_FN bool sogEventMatches(const SogStatusEv* evs, u8 count, s16 expectedPrev, s16 expectedStatus)
     {
         const u8 n = count > kSogMaxEvents ? static_cast<u8>(kSogMaxEvents) : count;
         for (u8 i = 0; i < n; i++)
@@ -50,7 +56,7 @@ namespace extra {
         return false;
     }
 
-    inline int sogCopy(char* dst, int pos, int cap, const char* src)
+    TM_SOG_FN int sogCopy(char* dst, int pos, int cap, const char* src)
     {
         int i = 0;
         while (src[i] != '\0' && pos < cap - 1)
@@ -61,7 +67,7 @@ namespace extra {
         return pos;
     }
 
-    inline int sogAppendUint(char* dst, int pos, int cap, int v)
+    TM_SOG_FN int sogAppendUint(char* dst, int pos, int cap, int v)
     {
         if (v < 0) v = 0;
         char tmp[12];
@@ -78,6 +84,9 @@ namespace extra {
         dst[pos] = '\0';
         return pos;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // =========================================================================
     // 1. SlideOffTimingEval
@@ -130,7 +139,7 @@ namespace extra {
         char detail[kSogTextLen];
     };
 
-    inline u8 soEvalClassifyCounter(s16 s)
+    TM_SOG_FN u8 soEvalClassifyCounter(s16 s)
     {
         if (s == game::kStatusAttackAir) return kSoKindAerial;
         if (s == game::kStatusJumpAerial || s == game::kStatusFly) return kSoKindJump;
@@ -164,6 +173,9 @@ namespace extra {
             last.frame = kSogNoFrame;
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         inline void emit(u8 outcome, u8 counterKind, u8 cFrame, u8 wasted, s32 frame)
         {
             memset(&last, 0, sizeof(last));
@@ -206,9 +218,6 @@ namespace extra {
             phase = 0;
         }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
         inline bool step(const SlideOffTimingInput& in)
         {
             last.fired = false;
@@ -422,6 +431,9 @@ namespace extra {
             last.frame = kSogNoFrame;
         }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
         inline void emit(u8 outcome, u8 pf, bool reversed, bool usedTurn, s32 frame)
         {
             memset(&last, 0, sizeof(last));
@@ -458,9 +470,6 @@ namespace extra {
             }
         }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
         inline bool step(const PivotGrabInput& in)
         {
             last.fired = false;
@@ -605,5 +614,6 @@ namespace extra {
 #pragma dont_inline reset
 #endif
     };
+#undef TM_SOG_FN
 }
 }

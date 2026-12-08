@@ -4332,6 +4332,9 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     s_mockFighterTechLabel = "JC Shine";
     CHECK(ui::pages::kOsdIndividual.options[6].enabled());
     CHECK(strcmp(ui::pages::kOsdIndividual.options[6].name, "Fighter: JC Shine") == 0);
+    s_mockFighterTechLabel = "";
+    CHECK(!ui::pages::kOsdIndividual.options[6].enabled());
+    CHECK(strcmp(ui::pages::kOsdIndividual.options[6].name, "Fighter Tech: N/A") == 0);
     s_mockFighterTechLabel = NULL;
     CHECK(ui::pages::kOsdIndividual.options[6].enabled());
     CHECK(strcmp(ui::pages::kOsdIndividual.options[6].name, "Fighter Tech") == 0);

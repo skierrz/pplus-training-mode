@@ -135,7 +135,6 @@ NUMBERS = {
     ("lab_osd.cpp", "L-Cancel (%d%%)\nFrame %d/7"): ["100", "7"],
     ("lab_osd.cpp", "DACUS\nFailed (+%df)"): ["11"],
     ("lab_osd.cpp", "%s\nRate: %d%%"): [None, "100"],
-    ("pplus_tech_tracker.cpp", "%s\nCount: %u"): [None, "999"],
     ("lab_osd.cpp", "Wavedash f%d\nAngle %2.1f"): ["99", "90.0"],
     ("lab_osd.cpp", "Grab Escape\n%d / %d f"): ["999", "99"],
     ("lab_osd.cpp", "Grab Escape\nTimer: %d"): ["999"],
@@ -193,7 +192,9 @@ NUMBERS = {
     ("drill_hud.cpp", "Streak %u"): ["999"],
     ("drill_hud.cpp", "%s%s"): ["Perfect ", "f10"],
     ("drill_hud.cpp", "Gate %.3s"): ["4/4"],
-    ("drill_hud.cpp", "%s"): ["Perfect f1"],
+    ("drill_hud.cpp", "%s"): ["HITLAG OK"],
+    ("drill_hud.cpp", "%uf (+%u HL)"): ["20", "13"],
+    ("drill_hud.cpp", "7f (+%u Early)"): ["13"],
     ("action_log_core.h", "0x%02X"): ["FFFF"],
     ("action_log_core.h", "%s %uf"): [None, "999"],
     ("action_log.cpp", "+%df"): ["59"],
@@ -250,6 +251,7 @@ NUMBERS = {
     ("scenario_presets_core.inl", "%u / %uf"): ["99", "99"],
     ("scenario_presets_core.inl", "%u%%"): ["100"],
     ("scenario_presets_core.inl", "-%df Hitstun"): ["99"],
+    ("scenario_presets_core.inl", "+%uf Late"): ["99"],
     ("scenario_presets.cpp", "Edge Dist: %du"): ["14"],
 }
 
@@ -322,7 +324,11 @@ WORDS = {
     ("settings_file.cpp", "storage::resultText(s_job.result())"): file_results,
     ("settings_file.cpp", "resultText(r)"): file_results,
     ("settings_file.cpp", "resultText(s_job.result())"): file_results,
-    ("pplus_tech_tracker.cpp", "label"): array("extra/pplus_tech_tracker_core.h", "kTable"),
+    ("pplus_tech_tracker.cpp", "ev.title"): ["Multishine x99", "Roy Sweetspot", "Cypher Cancel"],
+    ("pplus_tech_tracker.cpp", "ev.detail"): ["f10 Perfect", "100% Carry", "Edge Cancel"],
+    ("pplus_tech_tracker.cpp", "pg.title"): ["Pivot Grab", "Dash Grab"],
+    ("pplus_tech_tracker.cpp", "pg.detail"): ["f4/4 Perfect", "Missed Pivot"],
+    ("drill_hud.cpp", "lcInfo.token"): ["HITLAG OK", "f7/7", "-12f", "+12f", "MISS"],
     ("fighter_swap.cpp", "refuseNoticeText(code)"): returned("extra/fighter_swap.cpp", "refuseNoticeText"),
     ("adaptive_cpu.cpp", "adaptiveBiasLabel(v.biasAction)"): returned("extra/adaptive_cpu_core.h", "adaptiveBiasLabel"),
     ("adaptive_cpu.cpp", "adaptiveRpsLabel(v.dominantRps)"): returned("extra/adaptive_cpu_core.h", "adaptiveRpsLabel"),
@@ -646,6 +652,19 @@ FILE_RULES = {
     ],
     "extra/timing_meter.cpp": [
         _fit_rule(lambda l: l.func == "timingMeterDraw2d", 9.0, 260.0, buf=36.0),
+    ],
+    "extra/lcancel_hitlag_adapter.h": [
+        _fit_rule(lambda l: True, 9.0, 140.0, buf=12.0),
+    ],
+    "extra/fighter_tech_eval.h": [
+        Rule(lambda l: True, kind="osd", buf=24.0),
+    ],
+    "extra/slideoff_grab_eval.h": [
+        Rule(lambda l: True, kind="osd", buf=24.0),
+    ],
+    "extra/pplus_tech_tracker.cpp": [
+        Rule(lambda l: l.func == "uniqueFighterMenuLabel", kind="menu-name"),
+        _take_rule(lambda l: l.func == "techTrackerHumanFighterLabel" and l.text == ""),
     ],
     "main/record/record.cpp": [
         Rule(lambda l: l.name == "message", kind="bar-message"),

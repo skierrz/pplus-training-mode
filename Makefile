@@ -151,9 +151,9 @@ MAIN_BUDGET ?= 292832
 MENU_BUDGET ?= 98304
 # The extra module (its block, as above), loaded next to the main module
 # into PokemonResource (MEM2, 1,024 KiB; empirical sqReplay floor is 636.5 KiB
-# free, so 512 KiB leaves >120 KiB headroom for sqReplay preloaded Pokemon and
+# free, so 560 KiB leaves >76 KiB headroom for sqReplay preloaded Pokemon and
 # P+EX temp-heap fallback while AssistFigureResource stays free for Assist Trophies).
-EXTRA_BUDGET ?= 524288
+EXTRA_BUDGET ?= 573440
 # Peak split-stream relocation tail buffer during OSLinkFixed (current peak is
 # ~35 KiB across Normal/PERF=1/TELEMETRY=0; 64 KiB cap catches any split-stream
 # regression well below MenuInstance's 0x79A60 = 498,272 B free ceiling).

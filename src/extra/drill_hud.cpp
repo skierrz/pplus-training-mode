@@ -162,7 +162,7 @@ namespace extra {
                 "L-Cancel\0"     // 24
                 "7f\0"           // 25
                 "1f\0"           // 26
-                "Hitlag\0"       // 27
+                "Window\0"       // 27
                 "Autocancel\0"   // 28
                 "Missed\0"       // 29
                 "0f\0"           // 30
@@ -530,77 +530,34 @@ namespace extra {
             }
             else if (d == drills::kDrillLCancel)
             {
-                // Chronological L-Cancel bar: 4 Early (red) | cyan hitlag freeze ext | 7f P+ window (green, 7f->1f) | 4 Late (red).
-                const LcCoreState* lc = slot >= 0 ? coreDrillLCancelState(slot) : NULL;
-                int hitlagExt = (lc != NULL && lc->seq > 0u && lc->last.hitlagFrames > 0) ? lc->last.hitlagFrames : 0;
-                if (hitlagExt > 6) hitlagExt = 6;
-                cellCount = 15 + hitlagExt;
-                for (int i = 0; i < cellCount; i++)
-                {
-                    if (i < 4) cells[i] = cbBad;
-                    else if (i < 4 + hitlagExt) cells[i] = ui::stateColor(ui::kStateColorStun, cbMode);
-                    else if (i < 11 + hitlagExt) cells[i] = ui::stateColor(ui::kStateColorActionable, cbMode);
-                    else cells[i] = cbBad;
-                }
+                // Unified Splice-at-K L-Cancel Hitlag bar (identical visual grammar to Lab Input Timing Bar):
+                // Emerald + crisp Ice-White frost for K<=7 hitlag, Crimson + dim frost for K>=8 hitlag, <=27 cells.
                 leftLbl = liveStr(8);
                 rightLbl = liveStr(9);
-                capStr = hitlagExt > 0 ? liveStr(23) : liveStr(24);
-                fx.tickStartCell = 4 + hitlagExt;
-                fx.tickEndCell = 10 + hitlagExt;
-                fx.tickStartLabel = liveStr(25);
-                fx.tickEndLabel = liveStr(26);
                 lbl0 = liveStr(11);
                 lbl1 = liveStr(27);
-                if (lc != NULL && lc->seq > 0u)
+                LcSpliceBarInfo lcInfo;
+                if (slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
                 {
-                    const LcResult& r = lc->last;
-                    col0 = kHudRed;
-                    if (r.outcome == kLcSuccessManual)
+                    cellCount = static_cast<int>(lcInfo.cellCount);
+                    ptrCell = static_cast<int>(lcInfo.pressCell);
+                    snprintf(caption, sizeof(caption), "%s", lcInfo.token);
+                    capStr = caption;
+                    snprintf(val0, sizeof(val0), "%s", lcInfo.token);
+                    v0 = val0;
+                    col0 = lcInfo.grade == 2u ? cbGood : (lcInfo.grade == 1u ? cbOkay : (lcInfo.grade == 3u ? 0xF4F4F4FFu : cbBad));
+                    if (lcInfo.windowHitlagFrames > 0u)
                     {
-                        int pf = r.pressFrame < 1 ? 1 : (r.pressFrame > 7 ? 7 : r.pressFrame);
-                        // pf=7 is 7f before landing (earliest valid, leftmost green);
-                        // pf=1 is 1f before landing (latest valid, rightmost green next to Late +1f).
-                        ptrCell = 4 + hitlagExt + (7 - pf);
-                        snprintf(val0, sizeof(val0), "Frame %d/7", pf);
-                        v0 = val0;
-                        col0 = kHudGreen;
-                    }
-                    else if (r.outcome == kLcMissEarly)
-                    {
-                        int ef = r.earlyFrames < 1 ? 1 : r.earlyFrames;
-                        ptrCell = 4 - ef;
-                        if (ptrCell < 0) ptrCell = 0;
-                        snprintf(val0, sizeof(val0), "Early -%df", ef);
-                        v0 = val0;
-                    }
-                    else if (r.outcome == kLcMissLate)
-                    {
-                        int lf = r.lateFrames < 1 ? 1 : r.lateFrames;
-                        ptrCell = 11 + hitlagExt + (lf - 1);
-                        if (ptrCell >= cellCount) ptrCell = cellCount - 1;
-                        snprintf(val0, sizeof(val0), "Late +%df", lf);
-                        v0 = val0;
-                    }
-                    else if (r.outcome == kLcSuccessAuto)
-                    {
-                        ptrCell = 4 + hitlagExt + 3;
-                        v0 = liveStr(5);
-                        col0 = kHudWarn;
-                    }
-                    else if (r.outcome == kLcAutoCanceled)
-                    {
-                        v0 = liveStr(28);
-                        col0 = kHudYellow;
-                    }
-                    else
-                    {
-                        ptrCell = cellCount - 1;
-                        v0 = liveStr(29);
-                    }
-                    if (r.hitlagFrames > 0)
-                    {
-                        snprintf(val1, sizeof(val1), "+%df", static_cast<int>(r.hitlagFrames));
+                        snprintf(val1, sizeof(val1), "%uf (+%u HL)", static_cast<unsigned>(lcInfo.validWindowFrames),
+                                 static_cast<unsigned>(lcInfo.windowHitlagFrames));
                         v1 = val1;
+                        col1 = cbGood;
+                    }
+                    else if (lcInfo.hitlagFrames > 0u)
+                    {
+                        snprintf(val1, sizeof(val1), "7f (+%u Early)", static_cast<unsigned>(lcInfo.hitlagFrames));
+                        v1 = val1;
+                        col1 = cbOkay;
                     }
                     else
                     {
@@ -610,6 +567,15 @@ namespace extra {
                 }
                 else
                 {
+                    // Clean 21-cell whiff bar before first aerial landing.
+                    gfx::Rgba cWin = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
+                    cellCount = 21;
+                    fx.seamCell = 14;
+                    for (int i = 0; i < 21; i++)
+                    {
+                        cells[i] = (i >= 7 && i <= 13) ? cWin : cbBad;
+                    }
+                    capStr = liveStr(24);
                     v0 = liveStr(21);
                     lbl1 = NULL;
                     v1 = NULL;

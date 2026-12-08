@@ -24,6 +24,7 @@
 #include <so/stop/so_stop_module_impl.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <st/st_utility.h>
+#include <string.h>
 
 #include "main/cpu/shield_timing_logic.h"
 #include "main/extra.h"
@@ -714,7 +715,12 @@ namespace cpu {
         const float kFallbackShieldR = 12.0f;
         // P+'s powershield reflect bubble is 0.76x the shield radius (Reflect.asm:53-59).
         const float kReflectScale = 0.76f;
-        ProjectileMotionCache s_projCache;
+#ifdef __MWERKS__
+        ProjectileMotionCache* s_projCache = NULL;
+#else
+        ProjectileMotionCache s_projCacheBuf;
+        ProjectileMotionCache* s_projCache = &s_projCacheBuf;
+#endif
 
         typedef const void* (*ShapeOfFn)(const void* collision, int id, u32 group);
         typedef int (*ArraySizeFn)(const void* array);
@@ -1174,8 +1180,16 @@ namespace cpu {
                     {
                         if (!haveProjPred)
                         {
-                            predictProjectileVelocity(s_projCache, taskId, game::trackerFrame(), objVx, objVy, projVx,
-                                                      projVy);
+                            if (s_projCache != NULL)
+                            {
+                                predictProjectileVelocity(*s_projCache, taskId, game::trackerFrame(), objVx, objVy,
+                                                          projVx, projVy);
+                            }
+                            else
+                            {
+                                projVx = objVx;
+                                projVy = objVy;
+                            }
                             haveProjPred = true;
                         }
                         stepVx = projVx;
@@ -1203,8 +1217,16 @@ namespace cpu {
                             seedVx = vx;
                             seedVy = vy;
                         }
-                        predictProjectileVelocity(s_projCache, taskId, game::trackerFrame(), seedVx, seedVy, projVx,
-                                                  projVy);
+                        if (s_projCache != NULL)
+                        {
+                            predictProjectileVelocity(*s_projCache, taskId, game::trackerFrame(), seedVx, seedVy,
+                                                      projVx, projVy);
+                        }
+                        else
+                        {
+                            projVx = seedVx;
+                            projVy = seedVy;
+                        }
                         haveProjPred = true;
                     }
                     vx = projVx;
@@ -1306,6 +1328,33 @@ namespace cpu {
             }
         }
         return kHitNone;
+    }
+
+    void viewAttach()
+    {
+#ifdef __MWERKS__
+        if (s_projCache == NULL)
+        {
+            s_projCache = static_cast<ProjectileMotionCache*>(
+                game::allocNetworkZero(static_cast<u32>(sizeof(ProjectileMotionCache))));
+        }
+#endif
+        if (s_projCache != NULL)
+        {
+            memset(s_projCache, 0, sizeof(ProjectileMotionCache));
+        }
+    }
+
+    void viewDetach()
+    {
+#ifdef __MWERKS__
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_projCache));
+#else
+        if (s_projCache != NULL)
+        {
+            memset(s_projCache, 0, sizeof(ProjectileMotionCache));
+        }
+#endif
     }
 }
 }

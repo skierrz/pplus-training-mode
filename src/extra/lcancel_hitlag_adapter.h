@@ -171,12 +171,18 @@ namespace extra {
         LcStats stats;
     };
 
-    inline bool lcAdapterIsExecStop(s16 prevHitlag)
+#ifdef __MWERKS__
+#define TM_LCA_FN static
+#pragma dont_inline on
+#else
+#define TM_LCA_FN inline
+#endif
+    TM_LCA_FN bool lcAdapterIsExecStop(s16 prevHitlag)
     {
         return prevHitlag > 1;
     }
 
-    inline u8 lcAdapterDetectTrigger(const LcHitlagInput& in)
+    TM_LCA_FN u8 lcAdapterDetectTrigger(const LcHitlagInput& in)
     {
         if (in.digitalGuardEdge != 0 && in.digitalAttackEdge != 0)
         {
@@ -193,7 +199,7 @@ namespace extra {
         return kLcInputNone;
     }
 
-    inline void lcAdapterResetActive(LcHitlagAdapterState& st)
+    TM_LCA_FN void lcAdapterResetActive(LcHitlagAdapterState& st)
     {
         st.inAerial = 0;
         st.pressedInAerial = 0;
@@ -217,7 +223,7 @@ namespace extra {
         memset(st.runs, 0, sizeof(st.runs));
     }
 
-    inline void lcAdapterResetAll(LcHitlagAdapterState& st)
+    TM_LCA_FN void lcAdapterResetAll(LcHitlagAdapterState& st)
     {
         memset(&st, 0, sizeof(st));
         lcAdapterResetActive(st);
@@ -227,19 +233,19 @@ namespace extra {
         st.last.motionKind = -1;
     }
 
-    inline void lcAdapterSetInput(LcHitlagEvalResult& r, u8 kind)
+    TM_LCA_FN void lcAdapterSetInput(LcHitlagEvalResult& r, u8 kind)
     {
         r.inputKind = kind;
         r.lightPress = static_cast<u8>(kind == kLcInputLightPress ? 1 : 0);
         r.zPress = static_cast<u8>(kind == kLcInputZPress ? 1 : 0);
     }
 
-    inline u8 lcAdapterOrDigital(u8 kind)
+    TM_LCA_FN u8 lcAdapterOrDigital(u8 kind)
     {
         return kind != kLcInputNone ? kind : static_cast<u8>(kLcInputDigital);
     }
 
-    inline void lcAdapterWriteToken(char* dst, int cap, const char* s)
+    TM_LCA_FN void lcAdapterWriteToken(char* dst, int cap, const char* s)
     {
         int i = 0;
         while (s[i] != '\0' && i < cap - 1)
@@ -250,7 +256,7 @@ namespace extra {
         dst[i] = '\0';
     }
 
-    inline int lcAdapterAppendUint(char* dst, int pos, int cap, int val)
+    TM_LCA_FN int lcAdapterAppendUint(char* dst, int pos, int cap, int val)
     {
         char tmp[12];
         int n = 0;
@@ -271,10 +277,7 @@ namespace extra {
         return pos;
     }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
-    inline void lcAdapterAdvanceAerial(LcHitlagAdapterState& st,
+    TM_LCA_FN void lcAdapterAdvanceAerial(LcHitlagAdapterState& st,
                                        const LcHitlagInput& in,
                                        s16 prevHitlag,
                                        bool isInitFrame,
@@ -446,7 +449,7 @@ namespace extra {
         st.prevWasExecStop = static_cast<u8>(wasExecStop ? 1 : 0);
     }
 
-    inline void lcAdapterFinalizeRuns(const LcHitlagAdapterState& st, LcHitlagEvalResult& r)
+    TM_LCA_FN void lcAdapterFinalizeRuns(const LcHitlagAdapterState& st, LcHitlagEvalResult& r)
     {
         r.hitlagRunCount = st.hitlagRunCount;
         s16 totalP = 0;
@@ -476,7 +479,7 @@ namespace extra {
 
     // Steps one finished game frame. Returns true when an L-cancel result is
     // emitted or upgraded (kLcMissNoPress -> kLcMissLate).
-    inline bool lcHitlagAdapterStep(LcHitlagAdapterState& st, const LcHitlagInput& in, bool* isNewLandingOut = NULL)
+    TM_LCA_FN bool lcHitlagAdapterStep(LcHitlagAdapterState& st, const LcHitlagInput& in, bool* isNewLandingOut = NULL)
     {
         if (isNewLandingOut != NULL)
         {
@@ -709,7 +712,7 @@ namespace extra {
     // Whiff (P == 0): 21 cells (7 Early | 7 Window | [Seam=14] | 7 Late).
     // Hit (P > 0): auto-trims padding 7 -> 4 when P > 4 and clamps extreme P
     // proportionally so cellCount never exceeds kLcTimelineMaxCells (27).
-    inline void lcBuildSpliceTimeline(const LcHitlagEvalResult& res, LcSpliceTimeline& tl)
+    TM_LCA_FN void lcBuildSpliceTimeline(const LcHitlagEvalResult& res, LcSpliceTimeline& tl)
     {
         memset(&tl, 0, sizeof(tl));
         tl.pressCellIndex = -1;
@@ -999,5 +1002,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+#undef TM_LCA_FN
 }
 }

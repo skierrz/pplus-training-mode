@@ -382,10 +382,12 @@ namespace cpu {
         net.keepAi = -1;
         net.holdStill = -1;
         net.attached = true;
+        viewAttach();
     }
 
     void detach()
     {
+        viewDetach();
         if (s_net == NULL)
         {
             return;
