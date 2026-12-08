@@ -32,7 +32,7 @@ namespace extra {
         // (eliminates ~20 separate pool headers and prevents fragmenting
         // Heaps::Network against P+'s 0x10BA20 costume decompression buffer).
         enum {
-            kArenaCap = 120 * 1024,
+            kArenaCap = 80 * 1024,
             kCostumeReserve = 0x110000
         };
 
@@ -133,6 +133,26 @@ namespace extra {
             return p;
         }
         return allocNetTransientZero(need);
+    }
+
+    void* allocStockOrNetZero(u32 bytes)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        game::HeapUsage u;
+        if (need != 0 && game::heapUsage(0x3Du, u) && u.largest >= need + 0x8020u)
+        {
+            const char* hn = game::heapName(0x3Du);
+            if (hn[0] == 'S' && hn[5] == 'R')
+            {
+                void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(static_cast<Heaps::HeapType>(0x3Du)), need, 32);
+                if (game::isRam(p))
+                {
+                    memset(p, 0, need);
+                    return p;
+                }
+            }
+        }
+        return allocNetZero(need);
     }
 
     void freeNetRaw(void* ptr)

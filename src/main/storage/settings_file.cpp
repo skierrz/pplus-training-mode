@@ -180,12 +180,22 @@ namespace storage {
         SettingsHead* head = reinterpret_cast<SettingsHead*>(s_file + sizeof(FileHeader));
         u32 at = sizeof(FileHeader) + sizeof(SettingsHead);
         u16 count = 0;
+        // Mask the Lab Menu open counter out of the dirty-check view so opening
+        // and closing the menu without editing a setting never triggers an SD
+        // save or locked-card toast; still persist the real bits on real saves.
+        u8 rawFlags = saved.osdPresets.flags;
+        saved.osdPresets.flags = static_cast<u8>(rawFlags & ~main::kOsdFlagOnboardMask);
         u32 n = writeAreas(s_file + at, kFileCap - at, at, reinterpret_cast<const u8*>(&saved), kAllAreas, count);
         if (n == 0)
         {
             return 0;
         }
         view = checksum(s_file + at, n);
+        if (rawFlags != saved.osdPresets.flags)
+        {
+            saved.osdPresets.flags = rawFlags;
+            writeAreas(s_file + at, kFileCap - at, at, reinterpret_cast<const u8*>(&saved), kAllAreas, count);
+        }
         head->areaCount = count;
         head->layout = main::kSettingsVersion;
         h->magic = kSettingsMagic;

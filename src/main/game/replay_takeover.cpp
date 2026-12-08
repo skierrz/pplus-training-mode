@@ -1790,6 +1790,7 @@ namespace game {
                 core.watchFrame = curFrame;
             }
             if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSqReplay && fighterCount == 2
+                && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
                 && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
                 u8 idx = core.keyframes.writeIdx % kReplayKeyframeCount;
@@ -1801,9 +1802,9 @@ namespace game {
                     replayRecordKeyframe(core.keyframes, curFrame);
                     s_net->lastWatchCursorIdx = static_cast<int>(idx);
                 }
-                else
+                else if (core.keyframes.entries[0].valid != 0u)
                 {
-                    core.keyframes.lastCaptureFrame = curFrame;
+                    core.keyframes.lastCaptureFrame = curFrame > 0u ? curFrame : 1u;
                 }
             }
             bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);

@@ -123,17 +123,11 @@ namespace ui {
         s_stopBuf->rows[0].kind = kKindFunc;
         s_stopBuf->rows[0].name = stopLabel;
         s_stopBuf->rows[0].onChange = onStopEscapeRow;
-        for (u8 i = 0; i < kGeneral.count; i++)
-        {
-            s_stopBuf->rows[i + 1] = kGeneral.options[i];
-        }
+        memcpy(&s_stopBuf->rows[1], kGeneral.options, static_cast<size_t>(kGeneral.count) * sizeof(Option));
         s_stopBuf->page.title = kGeneral.title;
         s_stopBuf->page.options = s_stopBuf->rows;
         s_stopBuf->page.count = static_cast<u8>(kGeneral.count + 1);
-        for (int i = 0; i < P_COUNT; i++)
-        {
-            s_stopBuf->pages[i] = kPages[i];
-        }
+        memcpy(s_stopBuf->pages, kPages, sizeof(s_stopBuf->pages));
         s_stopBuf->pages[P_GENERAL] = &s_stopBuf->page;
         s_labMenu.pages = s_stopBuf->pages;
         return true;

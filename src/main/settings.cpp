@@ -120,12 +120,8 @@ namespace main {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
             }
         }
-        // Upgrade legacy actionLog == CPU Top -> On, timingMeter == ActOut -> Off,
-        // legacy 0..10 OSD opacity -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
-        if (s.general.actionLog > kActionLogP1)
-        {
-            s.general.actionLog = kActionLogP1;
-        }
+        // Upgrade legacy timingMeter == ActOut -> Off, legacy 0..10 OSD opacity
+        // -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
         if (s.osd.timingMeter == kTimingMeterActOut)
         {
             s.osd.timingMeter = kTimingMeterOff;
@@ -154,12 +150,15 @@ namespace main {
         {
             s.comboTrainer.fixedDamage = 999;
         }
-        for (int i = 0; i < 6; i++)
+        u8* const chanceArrays[4] = {
+            s.recording.hmnChance, s.recording.hmnChanceExt, s.recording.cpuChance, s.recording.cpuChanceExt
+        };
+        for (int a = 0; a < 4; a++)
         {
-            s.recording.hmnChance[i] = clampU8(s.recording.hmnChance[i], 100);
-            s.recording.hmnChanceExt[i] = clampU8(s.recording.hmnChanceExt[i], 100);
-            s.recording.cpuChance[i] = clampU8(s.recording.cpuChance[i], 100);
-            s.recording.cpuChanceExt[i] = clampU8(s.recording.cpuChanceExt[i], 100);
+            for (int i = 0; i < 6; i++)
+            {
+                chanceArrays[a][i] = clampU8(chanceArrays[a][i], 100);
+            }
         }
 
         struct U8Clamp {
@@ -172,7 +171,7 @@ namespace main {
             TM_CLAMP(general.ledgeMaxFrames, 30, 64),
             TM_CLAMP(general.ledgeGalint, 0, 1),
             TM_CLAMP(general.diDisplay, 0, 1),
-            TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
+            TM_CLAMP(general.actionLog, 0, kActionLogP1),
             TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
             TM_CLAMP(controls.advanceDelay, 5, 60),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
@@ -203,7 +202,6 @@ namespace main {
             TM_CLAMP(osd.infoBgColor, 0, kInfoBgColorCount - 1),
             TM_CLAMP(osd.infoBgAlpha, 0, kInfoAlphaCount - 1),
             TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
-            TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
             TM_CLAMP(osd.timingMeter, 0, kTimingMeterCount - 1),
             TM_CLAMP(osd.techSparkle, 0, kTechSparkleCount - 1),
             TM_CLAMP(osdPresets.techSparkleStyle, 0, kSparkleStyleCount - 1),
@@ -284,40 +282,36 @@ namespace main {
 
     static void applyNonMenuAreaDefaults(Settings& s, u32 areaMask)
     {
-        if (areaMask & storage::areaBit(storage::kAreaGeneral))
+        struct AreaDef {
+            u16 offset;
+            u8 area;
+            u8 val;
+        };
+#define TM_ADEF(a, f, v) {offsetof(Settings, f), storage::a, static_cast<u8>(v)}
+        static const AreaDef kDefs[] = {
+            TM_ADEF(kAreaGeneral, general.ledgeMaxFrames, 50),
+            TM_ADEF(kAreaGeneral, general.ledgeGalint, 1),
+            TM_ADEF(kAreaControls, controls.advanceDelay, 30),
+            TM_ADEF(kAreaControls, controls.startOpensMenu, kDefaultStartOpensMenu),
+            TM_ADEF(kAreaDisplay, display.heatmapOpacity, 60),
+            TM_ADEF(kAreaDisplay, display.heatmapColorFrames, 5),
+            TM_ADEF(kAreaInfoHmn, info[kSideHuman].size, kInfoMedium),
+            TM_ADEF(kAreaInfoCpu, info[kSideCpu].size, kInfoMedium),
+            TM_ADEF(kAreaOsd, osd.advantageTolerance, 1),
+            TM_ADEF(kAreaOsd, osd.bgAlpha, kDefaultOsdAlpha),
+            TM_ADEF(kAreaOsd, osd.bgColor, kDefaultOsdBgColor),
+            TM_ADEF(kAreaOsd, osd.maxMessages, 3),
+            TM_ADEF(kAreaCpu, cpu.options.shieldHealth, cpu::kShieldFull),
+            TM_ADEF(kAreaCpu, cpu.options.autoLCancel, 1),
+        };
+#undef TM_ADEF
+        u8* raw = reinterpret_cast<u8*>(&s);
+        for (u32 i = 0; i < sizeof(kDefs) / sizeof(kDefs[0]); i++)
         {
-            s.general.ledgeMaxFrames = 50;
-            s.general.ledgeGalint = 1;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaControls))
-        {
-            s.controls.advanceDelay = 30;
-            s.controls.startOpensMenu = kDefaultStartOpensMenu;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaDisplay))
-        {
-            s.display.heatmapOpacity = 60;
-            s.display.heatmapColorFrames = 5;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaInfoHmn))
-        {
-            s.info[kSideHuman].size = kInfoMedium;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaInfoCpu))
-        {
-            s.info[kSideCpu].size = kInfoMedium;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaOsd))
-        {
-            s.osd.advantageTolerance = 1;
-            s.osd.bgAlpha = kDefaultOsdAlpha;
-            s.osd.bgColor = kDefaultOsdBgColor;
-            s.osd.maxMessages = 3;
-        }
-        if (areaMask & storage::areaBit(storage::kAreaCpu))
-        {
-            s.cpu.options.shieldHealth = cpu::kShieldFull;
-            s.cpu.options.autoLCancel = 1;
+            if (areaMask & storage::areaBit(kDefs[i].area))
+            {
+                raw[kDefs[i].offset] = kDefs[i].val;
+            }
         }
         if (areaMask & storage::areaBit(storage::kAreaCpuTables))
         {

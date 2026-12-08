@@ -793,7 +793,11 @@ namespace extra {
 #endif
             return;
         }
-        // Slope, corner, and multi-bounce reflection (up to kDiExtDefaultMaxBounces = 4).
+        // Multi-bounce reflection (up to kDiExtDefaultMaxBounces = 4) off verified
+        // Brawl bounce surfaces: upright walls and level ceilings (on sloped
+        // undersides Brawl pushes the ECB up to 7 units or triggers axis-aligned
+        // wall reflect 0x47 rather than 2D normal reflection, and near open ledge
+        // corners the fighter clears the corner with no bounce).
         DiBounceChain chain;
         initDiBounceChain(chain, kDiExtDefaultMaxBounces);
         Contact curC = c;
@@ -801,7 +805,12 @@ namespace extra {
         int elapsed = c.frame;
         while (rem > 0 && !curC.land && chain.count < chain.maxBounces)
         {
+            if (curC.nx * curC.nx < kUpright && curC.ny * curC.ny < kUpright)
+            {
+                break;
+            }
             bool hasCorner = false;
+            bool unpredictableEdge = false;
             float nbNx = 0.0f, nbNy = 0.0f;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -810,13 +819,30 @@ namespace extra {
                 float px = curC.sx + kProbe * (curC.nx - side * curC.ny);
                 float py = curC.sy + kProbe * (curC.ny + side * curC.nx);
                 ray(px, py, -2.0f * kProbe * curC.nx, -2.0f * kProbe * curC.ny, t, o, false);
-                if (t <= 1.0f && o.nx * curC.nx + o.ny * curC.ny < kSameLine)
+                if (t > 1.0f)
                 {
-                    hasCorner = true;
-                    nbNx = o.nx;
-                    nbNy = o.ny;
+                    unpredictableEdge = true;
                     break;
                 }
+                if (o.nx * curC.nx + o.ny * curC.ny < kSameLine)
+                {
+                    const bool nbAxis = (o.nx * o.nx >= kUpright || o.ny * o.ny >= kUpright);
+                    if (nbAxis && (s.vx * o.nx + s.vy * o.ny) < 0.0f)
+                    {
+                        hasCorner = true;
+                        nbNx = o.nx;
+                        nbNy = o.ny;
+                    }
+                    else
+                    {
+                        unpredictableEdge = true;
+                        break;
+                    }
+                }
+            }
+            if (unpredictableEdge)
+            {
+                break;
             }
             float effG = 0.0f; // Match DamageFlyReflect impact check on knockback speed.
             DiBounceStep bStep;

@@ -4173,7 +4173,8 @@ def o_move_freeze(r):
     emu.h.call("resume")
     lab = LT.Lab(emu, [])
     lab.find_settings()
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.LEFT))
+    # Human Controls CPU order is Off / Port 2 / Port 3 / Port 4 / Port 1 (idx 0..4).
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.LEFT) for _ in range(4)])
     emu.advance(5)
     after = emu.u8(byte)
     ran = any(s_ in ("Dash", "Run") for _, s_, _ in seen)
@@ -4206,8 +4207,8 @@ def o_controlled_by_load(r):
     ctrl0, type0, human0 = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
     res.note(f"before: controllerNo={ctrl0}, cpuType={type0}, humanFlag={human0}, aiFlag={r.g.ai_flag(1)}")
 
-    # Set CPU Options > Controlled By = Port 1 through the lab menu.
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.RIGHT))
+    # Set CPU Options > Human Controls CPU = Port 1 (idx 4) through the lab menu.
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.RIGHT) for _ in range(4)])
     if r.opt.get("controlledBy") != 1:
         raise CpuError(f"Controlled By is {r.opt.get('controlledBy')}, expected 1")
     emu.advance(20)
@@ -4225,8 +4226,8 @@ def o_controlled_by_load(r):
     ctrl_saved, type_saved = emu.u8(ctrl_byte), emu.u8(type_byte)
     res.note(f"after quick save: controllerNo={ctrl_saved}, cpuType={type_saved}")
 
-    # Set Controlled By = None through the lab menu.
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.LEFT))
+    # Set Human Controls CPU = Off (idx 0) through the lab menu.
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.LEFT) for _ in range(4)])
     if r.opt.get("controlledBy") != 0:
         raise CpuError(f"Controlled By is {r.opt.get('controlledBy')}, expected 0")
     emu.advance(15)
@@ -4310,8 +4311,8 @@ def o_controlled_by_load_on(r):
                  120, every=2)
     emu.advance(35)
 
-    # Switch Controlled By = Port 1 through the lab menu.
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.RIGHT))
+    # Switch Human Controls CPU = Port 1 (idx 4) through the lab menu.
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.RIGHT) for _ in range(4)])
     if r.opt.get("controlledBy") != 1:
         raise CpuError(f"Controlled By is {r.opt.get('controlledBy')}, expected 1")
     emu.advance(15)
@@ -4350,8 +4351,8 @@ def o_controlled_by_load_on(r):
     res.row("60f stick hold on P1 with Controlled By=Port 1 after load: CPU moves",
             "CPU |dx| > 10.0", f"CPU dx={dx_cpu:+.2f}", abs(dx_cpu) > 10.0)
 
-    # Switch Controlled By back to None and check baseline restored.
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.LEFT))
+    # Switch Human Controls CPU back to Off (idx 0) and check baseline restored.
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.LEFT) for _ in range(4)])
     emu.advance(10)
     ctrl_end, type_end, human_end = emu.u8(ctrl_byte), emu.u8(type_byte), emu.u8(human_byte)
     res.row("after Controlled By=None: controllerNo, cpuType, and humanPadFlag back to baseline",
@@ -4374,7 +4375,7 @@ def o_controlled_by_shield_cstick(r):
     m = r.g.modules(en["fighters"][en["active"]])
     human_flag_before = emu.u8(ai_inp + 0x28)
 
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.RIGHT))
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.RIGHT) for _ in range(4)])
     if r.opt.get("controlledBy") != 1:
         raise CpuError(f"Controlled By is {r.opt.get('controlledBy')}, expected 1")
     emu.advance(15)
@@ -4400,7 +4401,7 @@ def o_controlled_by_shield_cstick(r):
         prev_st = st
     emu.neutral(0)
     emu.h.call("resume")
-    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: lab_.tap(stick=LT.LEFT))
+    cpu_page(r, CPU_ROWS["controlled by"], then=lambda lab_: [lab_.tap(stick=LT.LEFT) for _ in range(4)])
     emu.advance(10)
     human_flag_after = emu.u8(ai_inp + 0x28)
     res.row("Port Control holding Shield + C-Stick Left buffers >= 2 consecutive rolls",
@@ -4597,10 +4598,10 @@ def o_advanced(r):
 
     def to_custom_usmash(lab):
         lab.menu_nav_to("CPU > Counters & Reversals > Counter Mode")
-        # Counter Mode starts at Single Action (1); step right to Per-Hit (4).
-        # Stepping through Pool -> Reversals resets counterGround to Jab (13),
-        # so restore the test's Spotdodge (1) default for hits without overrides.
-        for _ in range(3):
+        # Counter Mode starts at Single Action (1); step right to Per-Hit (3).
+        # Stepping through Pool may touch counter defaults, so restore the
+        # test's Spotdodge (1) default for hits without overrides.
+        for _ in range(2):
             lab.tap(stick=LT.RIGHT)
         r.opt.set(counterGround=1)
         lab.menu_select_row("Per-Hit Counters")

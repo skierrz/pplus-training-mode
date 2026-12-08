@@ -21,6 +21,7 @@ namespace tm {
 namespace extra {
 #ifdef __MWERKS__
     void* allocNetZero(u32 bytes);
+    void* allocStockOrNetZero(u32 bytes);
     void* allocNetTransientZero(u32 bytes);
     void freeNetRaw(void* ptr);
     void* freeNetNull(void* ptr);
@@ -61,6 +62,10 @@ namespace extra {
     stRayCheck((pos), (dir), (hit), (norm), (pt), (col), (b2), (mask))
 
     inline void* allocNetZero(u32)
+    {
+        return NULL;
+    }
+    inline void* allocStockOrNetZero(u32)
     {
         return NULL;
     }
