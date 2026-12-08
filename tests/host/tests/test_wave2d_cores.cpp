@@ -1,0 +1,936 @@
+#include <string.h>
+
+#include "extra/fighter_tech_eval.h"
+#include "extra/lcancel_hitlag_adapter.h"
+#include "extra/slideoff_grab_eval.h"
+#include "host/test.h"
+
+namespace {
+using namespace tm::extra;
+using namespace tm::game;
+
+static bool containsSubstr(const char* hay, const char* needle)
+{
+    return strstr(hay, needle) != NULL;
+}
+
+static LcHitlagInput makeLcIn(s32 frame, s16 status, s16 prevStatus, s16 hitlag, u8 digEdge = 0, u8 digHeld = 0,
+                              s32 analogState = 0, u8 dealtHit = 0)
+{
+    LcHitlagInput in;
+    memset(&in, 0, sizeof(in));
+    in.frame = frame;
+    in.status = status;
+    in.prevStatus = prevStatus;
+    in.motionKind = 0x62;
+    in.hitlag = hitlag;
+    in.digitalGuardEdge = digEdge;
+    in.digitalGuardHeld = digHeld;
+    in.analogLRState = analogState;
+    in.dealtHit = dealtHit;
+    return in;
+}
+
+static void addLcEv(LcHitlagInput& in, s16 status, s16 prev, s16 motion = 0x62, s16 lc = 0)
+{
+    if (in.eventCount < kLcCoreMaxEvents)
+    {
+        LcStatusEv& e = in.events[in.eventCount++];
+        e.status = status;
+        e.prev = prev;
+        e.motionKind = motion;
+        e.lCancel = lc;
+    }
+}
+
+static FighterTechEvalInput makeFtIn(s32 frame, int ftKind, s16 status, s16 motionKind = 0, u8 airborne = 0)
+{
+    FighterTechEvalInput in;
+    memset(&in, 0, sizeof(in));
+    in.frame = frame;
+    in.ftKind = ftKind;
+    in.status = status;
+    in.motionKind = motionKind;
+    in.airborne = airborne;
+    in.lr = 1.0f;
+    return in;
+}
+
+static void checkNoCountOrUniversal(const FighterTechEvent& ev)
+{
+    CHECK(!containsSubstr(ev.title, "Count:"));
+    CHECK(!containsSubstr(ev.detail, "Count:"));
+    CHECK(!containsSubstr(ev.title, "Wavedash"));
+    CHECK(!containsSubstr(ev.title, "RAR"));
+    CHECK(!containsSubstr(ev.title, "DACUS"));
+    CHECK(!containsSubstr(ev.title, "B-Reverse"));
+}
+
+// =============================================================================
+// 1. L-Cancel Hitlag Splice-at-K Adapter Tests
+// =============================================================================
+
+TEST(wave2d_lcancel, whiff_21_cell_layout_and_pf4_token)
+{
+    LcHitlagAdapterState st;
+    lcAdapterResetAll(st);
+
+    // 10-frame whiff aerial (frames 1..10), digital press on frame 7 (4f before landing frame 10 -> pf=4).
+    LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+    addLcEv(f1, kStatusAttackAir, kStatusFall);
+    CHECK(!lcHitlagAdapterStep(st, f1));
+
+    for (s32 f = 2; f <= 9; f++)
+    {
+        u8 edge = (f == 7) ? 1 : 0;
+        CHECK(!lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0, edge, edge)));
+    }
+    LcHitlagInput land = makeLcIn(10, kStatusLandingAttackAir, kStatusAttackAir, 0);
+    addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+    bool newLand = false;
+    CHECK(lcHitlagAdapterStep(st, land, &newLand));
+    CHECK(newLand);
+    CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
+    CHECK_EQ(4, static_cast<int>(st.last.pressFrame));
+    CHECK_EQ(0, static_cast<int>(st.last.totalPausedFrames));
+    CHECK_EQ(7, static_cast<int>(st.last.validWindowFrames));
+
+    LcSpliceTimeline tl;
+    lcBuildSpliceTimeline(st.last, tl);
+    CHECK_EQ(21, static_cast<int>(tl.cellCount));
+    CHECK_EQ(7, static_cast<int>(tl.earlyPad));
+    CHECK_EQ(7, static_cast<int>(tl.latePad));
+    CHECK_EQ(14, static_cast<int>(tl.landingSeamIndex));
+    CHECK_EQ(7, static_cast<int>(tl.validWindowFrames));
+    CHECK_EQ(0, static_cast<int>(tl.hitlagFrames));
+    CHECK_EQ(10, static_cast<int>(tl.pressCellIndex)); // 7 early + (7 - 4) = 10
+    CHECK_EQ(static_cast<int>(kLcGradeEmerald), static_cast<int>(tl.grade));
+    CHECK_STR("f4/7", tl.token);
+    for (int i = 0; i < 7; i++) CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[i]));
+    for (int i = 7; i < 14; i++) CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[i]));
+    for (int i = 14; i < 21; i++) CHECK_EQ(static_cast<int>(kLcCellLate), static_cast<int>(tl.cells[i]));
+}
+
+TEST(wave2d_lcancel, single_hit_k_le_7_extends_window_and_splices_frost_cells)
+{
+    LcHitlagAdapterState st;
+    lcAdapterResetAll(st);
+
+    // Frame 1: enter AttackAir. Frame 3: hit with N=5 (P=4 execStop frames: f4,f5,f6,f7).
+    // Frames 8,9,10,11 (landing): K = 4 non-stop frames after hitlag through L inclusive.
+    // Press physically on hitlag frame 5 (inside execStop).
+    LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+    addLcEv(f1, kStatusAttackAir, kStatusFall);
+    CHECK(!lcHitlagAdapterStep(st, f1));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 0)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 5, 0, 0, 0, 1)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 4)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(5, kStatusAttackAir, kStatusAttackAir, 3, 1, 1))); // press in hitlag!
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(6, kStatusAttackAir, kStatusAttackAir, 2)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(7, kStatusAttackAir, kStatusAttackAir, 1)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(8, kStatusAttackAir, kStatusAttackAir, 0)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(9, kStatusAttackAir, kStatusAttackAir, 0)));
+    CHECK(!lcHitlagAdapterStep(st, makeLcIn(10, kStatusAttackAir, kStatusAttackAir, 0)));
+    LcHitlagInput land = makeLcIn(11, kStatusLandingAttackAir, kStatusAttackAir, 0);
+    addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+    CHECK(lcHitlagAdapterStep(st, land));
+
+    CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
+    CHECK_EQ(static_cast<int>(kLcPhaseInHitlag), static_cast<int>(st.last.pressPhase));
+    CHECK_EQ(1, static_cast<int>(st.last.hitlagRunCount));
+    CHECK_EQ(4, static_cast<int>(st.last.runs[0].pausedFrames));
+    CHECK_EQ(4, static_cast<int>(st.last.runs[0].kAfter));
+    CHECK_EQ(1, static_cast<int>(st.last.runs[0].extendsWindow));
+    CHECK_EQ(4, static_cast<int>(st.last.windowHitlagFrames));
+    CHECK_EQ(0, static_cast<int>(st.last.earlyHitlagFrames));
+    CHECK_EQ(11, static_cast<int>(st.last.validWindowFrames)); // 7 + 4
+
+    LcSpliceTimeline tl;
+    lcBuildSpliceTimeline(st.last, tl);
+    // P == 4 (<= 4): keeps 7 pad -> 7 Early + 3 Win(pf7,6,5) + 4 WinHitlag + 4 Win(pf4,3,2,1) + 7 Late = 25 cells
+    CHECK_EQ(25, static_cast<int>(tl.cellCount));
+    CHECK(tl.cellCount <= kLcTimelineMaxCells);
+    CHECK_EQ(18, static_cast<int>(tl.landingSeamIndex));
+    CHECK_EQ(11, static_cast<int>(tl.validWindowFrames));
+    CHECK_EQ(4, static_cast<int>(tl.hitlagFrames));
+    CHECK_STR("HITLAG OK", tl.token);
+    CHECK_EQ(static_cast<int>(kLcGradeEmerald), static_cast<int>(tl.grade));
+    // Verify exact splice position: cells 10..13 are kLcCellWindowHitlag.
+    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[9]));
+    for (int i = 10; i < 14; i++) CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[i]));
+    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[14]));
+    // Press was on frame 5 (2nd hitlag frame -> index 11).
+    CHECK_EQ(11, static_cast<int>(tl.pressCellIndex));
+}
+
+TEST(wave2d_lcancel, multihit_dair_splices_both_early_and_window_hitlag_runs)
+{
+    LcHitlagAdapterState st;
+    lcAdapterResetAll(st);
+
+    // Hit 1 on frame 2 (N=3 -> P=2 on f3,f4), followed by 6 non-stop frames (f5..f10) + Hit 2 on f10 (N=3 -> P=2 on f11,f12)
+    // + 3 non-stop frames (f13,f14,f15 landing).
+    // Hit 2 kAfter = 3 (Window, +2 valid frames). Hit 1 kAfter = 6 + 3 = 9 (Early, +0 valid frames).
+    LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+    addLcEv(f1, kStatusAttackAir, kStatusFall);
+    lcHitlagAdapterStep(st, f1);
+    lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 3, 0, 0, 0, 1));
+    lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 2));
+    lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 1));
+    for (s32 f = 5; f <= 9; f++) lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0));
+    lcHitlagAdapterStep(st, makeLcIn(10, kStatusAttackAir, kStatusAttackAir, 3, 0, 0, 0, 1));
+    lcHitlagAdapterStep(st, makeLcIn(11, kStatusAttackAir, kStatusAttackAir, 2, 1, 1)); // press in Hit 2 hitlag
+    lcHitlagAdapterStep(st, makeLcIn(12, kStatusAttackAir, kStatusAttackAir, 1));
+    lcHitlagAdapterStep(st, makeLcIn(13, kStatusAttackAir, kStatusAttackAir, 0));
+    lcHitlagAdapterStep(st, makeLcIn(14, kStatusAttackAir, kStatusAttackAir, 0));
+    LcHitlagInput land = makeLcIn(15, kStatusLandingAttackAir, kStatusAttackAir, 0);
+    addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+    CHECK(lcHitlagAdapterStep(st, land));
+
+    CHECK_EQ(2, static_cast<int>(st.last.hitlagRunCount));
+    CHECK_EQ(9, static_cast<int>(st.last.runs[0].kAfter));
+    CHECK_EQ(0, static_cast<int>(st.last.runs[0].extendsWindow));
+    CHECK_EQ(3, static_cast<int>(st.last.runs[1].kAfter));
+    CHECK_EQ(1, static_cast<int>(st.last.runs[1].extendsWindow));
+    CHECK_EQ(2, static_cast<int>(st.last.earlyHitlagFrames));
+    CHECK_EQ(2, static_cast<int>(st.last.windowHitlagFrames));
+    CHECK_EQ(9, static_cast<int>(st.last.validWindowFrames)); // 7 + 2
+
+    LcSpliceTimeline tl;
+    lcBuildSpliceTimeline(st.last, tl);
+    // Total P = 4 -> pad = 7: 7 Early + 2 EarlyHitlag + 7 Win + 2 WinHitlag + 7 Late = 25 cells.
+    CHECK_EQ(25, static_cast<int>(tl.cellCount));
+    CHECK_EQ(18, static_cast<int>(tl.landingSeamIndex));
+    // Early cells: K=14,13,12,11,10 (5 cells: 0..4), then 2 EarlyHitlag (5..6), then K=9,8 (7..8).
+    CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[4]));
+    CHECK_EQ(static_cast<int>(kLcCellEarlyHitlag), static_cast<int>(tl.cells[5]));
+    CHECK_EQ(static_cast<int>(kLcCellEarlyHitlag), static_cast<int>(tl.cells[6]));
+    CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[7]));
+    // Window cells: K=7,6,5,4 (9..12), then 2 WinHitlag (13..14), then K=3,2,1 (15..17).
+    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[12]));
+    CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[13]));
+    CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[14]));
+    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[15]));
+    CHECK_EQ(13, static_cast<int>(tl.pressCellIndex)); // first frame of Hit 2 hitlag
+}
+
+TEST(wave2d_lcancel, early_hitlag_k_ge_8_adds_zero_valid_frames)
+{
+    LcHitlagAdapterState st;
+    lcAdapterResetAll(st);
+
+    // Hit on f2 (N=5 -> P=4 on f3..f6), then 9 non-stop frames (f7..f15 landing): K = 9 >= 8.
+    // Press during hitlag (f4) sets LA-Basic[90] = 8; 9 decrements -> -1 on landing -> Early -2f!
+    LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+    addLcEv(f1, kStatusAttackAir, kStatusFall);
+    lcHitlagAdapterStep(st, f1);
+    lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 5, 0, 0, 0, 1));
+    lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 4));
+    lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 3, 1, 1));
+    lcHitlagAdapterStep(st, makeLcIn(5, kStatusAttackAir, kStatusAttackAir, 2));
+    lcHitlagAdapterStep(st, makeLcIn(6, kStatusAttackAir, kStatusAttackAir, 1));
+    for (s32 f = 7; f <= 14; f++) lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0));
+    LcHitlagInput land = makeLcIn(15, kStatusLandingAttackAir, kStatusAttackAir, 0);
+    addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+    CHECK(lcHitlagAdapterStep(st, land));
+
+    CHECK_EQ(static_cast<int>(kLcMissEarly), static_cast<int>(st.last.outcome));
+    CHECK_EQ(0, static_cast<int>(st.last.windowHitlagFrames));
+    CHECK_EQ(4, static_cast<int>(st.last.earlyHitlagFrames));
+    CHECK_EQ(7, static_cast<int>(st.last.validWindowFrames));
+    CHECK_EQ(2, static_cast<int>(st.last.earlyNonHitlagFrames));
+
+    LcSpliceTimeline tl;
+    lcBuildSpliceTimeline(st.last, tl);
+    CHECK_STR("-2f", tl.token);
+    CHECK_EQ(static_cast<int>(kLcGradeRed), static_cast<int>(tl.grade));
+    CHECK_EQ(7, static_cast<int>(tl.validWindowFrames));
+}
+
+TEST(wave2d_lcancel, sticky_digital_hold_upgrades_7_to_8_while_analog_light_press_does_not)
+{
+    // Scenario: hit on frame H=2 with N=4 (P=3 on f3,f4,f5), followed by 7 non-stop frames (f6..f12 landing).
+    // Press on H=2: LA-Basic[90] = 7.
+    // Case A: Digital Guard held from H=2 into H+1=3 -> sticky upgrades 7 -> 8 -> lands at 8 - 7 = 1 (SUCCESS!).
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 4, 1, 1, 0, 1)); // digital press on H
+        lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 3, 0, 1));       // still held on H+1!
+        lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 2, 0, 0));
+        lcHitlagAdapterStep(st, makeLcIn(5, kStatusAttackAir, kStatusAttackAir, 1, 0, 0));
+        for (s32 f = 6; f <= 11; f++) lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0));
+        LcHitlagInput land = makeLcIn(12, kStatusLandingAttackAir, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+
+        CHECK_EQ(static_cast<int>(kLcSuccessManual), static_cast<int>(st.last.outcome));
+        CHECK_EQ(1, static_cast<int>(st.last.stickyBonusApplied));
+        CHECK_EQ(1, static_cast<int>(st.last.stickySavedAttempt));
+        CHECK_EQ(1, static_cast<int>(st.last.landingCounter));
+        LcSpliceTimeline tl;
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK_EQ(1, static_cast<int>(tl.stickyBonus));
+        CHECK_STR("HITLAG OK", tl.token);
+    }
+
+    // Case B: Analog light-press (LA-Basic[77] == 1 on H=2, then 2=held on H+1=3) -> NO sticky upgrade -> lands at 0 (EARLY -1f!).
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 4, 0, 0, 1, 1)); // analog pulse=1
+        lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 3, 0, 0, 2));    // analog held=2
+        lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 2, 0, 0, 2));
+        lcHitlagAdapterStep(st, makeLcIn(5, kStatusAttackAir, kStatusAttackAir, 1, 0, 0, 0));
+        for (s32 f = 6; f <= 11; f++) lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0));
+        LcHitlagInput land = makeLcIn(12, kStatusLandingAttackAir, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+
+        CHECK_EQ(static_cast<int>(kLcMissEarly), static_cast<int>(st.last.outcome));
+        CHECK_EQ(0, static_cast<int>(st.last.stickyBonusApplied));
+        CHECK_EQ(0, static_cast<int>(st.last.landingCounter));
+        CHECK_EQ(1, static_cast<int>(st.last.earlyNonHitlagFrames));
+        LcSpliceTimeline tl;
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK_STR("-1f", tl.token);
+    }
+
+    // Case C: Digital press on H=2 released on H+1=3 -> NO sticky upgrade -> lands at 0 (EARLY -1f!).
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 4, 1, 1, 0, 1));
+        lcHitlagAdapterStep(st, makeLcIn(3, kStatusAttackAir, kStatusAttackAir, 3, 0, 0)); // released!
+        lcHitlagAdapterStep(st, makeLcIn(4, kStatusAttackAir, kStatusAttackAir, 2));
+        lcHitlagAdapterStep(st, makeLcIn(5, kStatusAttackAir, kStatusAttackAir, 1));
+        for (s32 f = 6; f <= 11; f++) lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, 0));
+        LcHitlagInput land = makeLcIn(12, kStatusLandingAttackAir, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+        CHECK_EQ(static_cast<int>(kLcMissEarly), static_cast<int>(st.last.outcome));
+        CHECK_EQ(0, static_cast<int>(st.last.stickyBonusApplied));
+    }
+}
+
+TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
+{
+    // 1. Autocancel -> "AC"
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        LcHitlagInput land = makeLcIn(2, kStatusLanding, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLanding, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+        CHECK_EQ(static_cast<int>(kLcAutoCanceled), static_cast<int>(st.last.outcome));
+        LcSpliceTimeline tl;
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK_STR("AC", tl.token);
+        CHECK_EQ(static_cast<int>(kLcGradeNeutral), static_cast<int>(tl.grade));
+        CHECK_EQ(-1, static_cast<int>(tl.pressCellIndex));
+    }
+
+    // 2. P = 8 (> 4) -> auto-trims padding 7 -> 4: 4 + 7 + 8 + 4 = 23 <= 27 cells!
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 9, 0, 0, 0, 1)); // P = 8
+        for (s32 f = 3; f <= 10; f++)
+            lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, static_cast<s16>(11 - f)));
+        lcHitlagAdapterStep(st, makeLcIn(11, kStatusAttackAir, kStatusAttackAir, 0));
+        LcHitlagInput land = makeLcIn(12, kStatusLandingAttackAir, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+
+        LcSpliceTimeline tl;
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK_EQ(4, static_cast<int>(tl.earlyPad));
+        CHECK_EQ(4, static_cast<int>(tl.latePad));
+        CHECK_EQ(23, static_cast<int>(tl.cellCount));
+        CHECK(tl.cellCount <= kLcTimelineMaxCells);
+        CHECK_EQ(19, static_cast<int>(tl.landingSeamIndex));
+        CHECK_STR("MISS", tl.token);
+
+        // Late press 2 frames after landing upgrades MISS -> "+2f"
+        CHECK(!lcHitlagAdapterStep(st, makeLcIn(13, kStatusLandingAttackAir, kStatusLandingAttackAir, 0)));
+        CHECK(lcHitlagAdapterStep(st, makeLcIn(14, kStatusLandingAttackAir, kStatusLandingAttackAir, 0, 1, 1)));
+        CHECK_EQ(static_cast<int>(kLcMissLate), static_cast<int>(st.last.outcome));
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK_STR("+2f", tl.token);
+        CHECK_EQ(static_cast<int>(tl.landingSeamIndex + 1), static_cast<int>(tl.pressCellIndex));
+    }
+
+    // 3. Extreme P = 18 -> must strictly clamp cellCount <= 27 while keeping exact validWindowFrames = 25!
+    {
+        LcHitlagAdapterState st;
+        lcAdapterResetAll(st);
+        LcHitlagInput f1 = makeLcIn(1, kStatusAttackAir, kStatusFall, 0);
+        addLcEv(f1, kStatusAttackAir, kStatusFall);
+        lcHitlagAdapterStep(st, f1);
+        lcHitlagAdapterStep(st, makeLcIn(2, kStatusAttackAir, kStatusAttackAir, 19, 0, 0, 0, 1)); // P = 18
+        for (s32 f = 3; f <= 20; f++)
+            lcHitlagAdapterStep(st, makeLcIn(f, kStatusAttackAir, kStatusAttackAir, static_cast<s16>(21 - f), f == 10 ? 1 : 0, f == 10 ? 1 : 0));
+        LcHitlagInput land = makeLcIn(21, kStatusLandingAttackAir, kStatusAttackAir, 0);
+        addLcEv(land, kStatusLandingAttackAir, kStatusAttackAir);
+        CHECK(lcHitlagAdapterStep(st, land));
+
+        LcSpliceTimeline tl;
+        lcBuildSpliceTimeline(st.last, tl);
+        CHECK(tl.cellCount <= kLcTimelineMaxCells);
+        CHECK_EQ(1, static_cast<int>(tl.displayCompressed));
+        CHECK_EQ(25, static_cast<int>(tl.validWindowFrames)); // exact 7 + 18 preserved
+        CHECK_EQ(18, static_cast<int>(tl.hitlagFrames));
+        CHECK(tl.pressCellIndex >= 0 && tl.pressCellIndex < static_cast<s8>(tl.landingSeamIndex));
+    }
+}
+
+// =============================================================================
+// 2. 45-Fighter Unique Tech Evaluator Tests
+// =============================================================================
+
+TEST(wave2d_fighter_tech, fighter_has_unique_tech_honesty_and_zero_universal_leakage)
+{
+    // Exact 35 covered ftKinds (34 + Nana 0x10).
+    const int covered[] = {
+        kFtEvalLink, kFtEvalSamus, kFtEvalYoshi, kFtEvalFox, kFtEvalLuigi, kFtEvalFalcon,
+        kFtEvalNess, kFtEvalPeach, kFtEvalZelda, kFtEvalSheik, kFtEvalPopo, kFtEvalNana,
+        kFtEvalMarth, kFtEvalGameWatch, kFtEvalFalco, kFtEvalGanondorf, kFtEvalMetaKnight,
+        kFtEvalPit, kFtEvalZss, kFtEvalLucas, kFtEvalDiddy, kFtEvalCharizard, kFtEvalSquirtle,
+        kFtEvalIvysaur, kFtEvalLucario, kFtEvalIke, kFtEvalRob, kFtEvalJigglypuff, kFtEvalMewtwo,
+        kFtEvalRoy, kFtEvalToonLink, kFtEvalWolf, kFtEvalKnuckles, kFtEvalSnake, kFtEvalSonic
+    };
+    for (int i = 0; i < static_cast<int>(sizeof(covered) / sizeof(covered[0])); i++)
+    {
+        CHECK(fighterHasUniqueTech(covered[i]));
+    }
+
+    // Honest false for fighters with no unique detector in this table & invalid IDs.
+    const int uncovered[] = {
+        kFtEvalMario, kFtEvalDonkeyKong, kFtEvalKirby, kFtEvalPikachu, kFtEvalBowser,
+        kFtEvalWario, kFtEvalOlimar, kFtEvalDedede, kFtEvalGigaBowser, kFtEvalWarioMan,
+        -1, 0x1C, 0x24, 0x28, 0x2A, 0x2B, 0x32, 0x99
+    };
+    for (int i = 0; i < static_cast<int>(sizeof(uncovered) / sizeof(uncovered[0])); i++)
+    {
+        CHECK(!fighterHasUniqueTech(uncovered[i]));
+    }
+
+    // Universal techs (Wavedash, RAR, DACUS, B-Reverse) must NEVER fire for Mario OR Fox!
+    const int testKinds[2] = {kFtEvalMario, kFtEvalFox};
+    for (int k = 0; k < 2; k++)
+    {
+        FighterTechEvalState st;
+        fighterTechEvalReset(st);
+        // Wavedash: JumpSquat -> Jump -> EscapeAir -> LandingFallSpecial
+        CHECK(!fighterTechEvalStep(st, makeFtIn(1, testKinds[k], kStatusJumpSquat)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(2, testKinds[k], kStatusJump, 0, 1)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(3, testKinds[k], kStatusEscapeAir, 0, 1)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(4, testKinds[k], kStatusLandingFallSpecial)).fired);
+        // RAR: Run -> TurnRun -> JumpSquat -> AttackAir Bair
+        CHECK(!fighterTechEvalStep(st, makeFtIn(10, testKinds[k], kStatusRun)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(11, testKinds[k], kStatusTurnRun)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(12, testKinds[k], kStatusJumpSquat)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(13, testKinds[k], kStatusAttackAir, 0x64, 1)).fired);
+        // DACUS: AttackDash -> AttackHi4Start
+        CHECK(!fighterTechEvalStep(st, makeFtIn(20, testKinds[k], kStatusAttackDash)).fired);
+        CHECK(!fighterTechEvalStep(st, makeFtIn(21, testKinds[k], kStatusAttackHi4Start)).fired);
+    }
+}
+
+TEST(wave2d_fighter_tech, spacies_jc_shine_grades_and_multishine_chains)
+{
+    FighterTechEvalState st;
+    fighterTechEvalReset(st);
+
+    // Fox f1 JC Shine -> Emerald, then chain into Multishine x2 (f2 Gold), then delayed f4 Red.
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalFox, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(4, kFtEvalFox, kFteStSpacieShineLoop));
+    FighterTechEvent e1 = fighterTechEvalStep(st, makeFtIn(5, kFtEvalFox, kStatusJumpSquat));
+    CHECK(e1.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(e1.grade));
+    CHECK_STR("JC Shine", e1.title);
+    CHECK_STR("f1 Perfect", e1.detail);
+    checkNoCountOrUniversal(e1);
+
+    // Chain within <= 18f -> Multishine x2 (f2 Good -> Gold)
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalFox, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(13, kFtEvalFox, kFteStSpacieShineLoop));
+    fighterTechEvalStep(st, makeFtIn(14, kFtEvalFox, kFteStSpacieShineLoop));
+    FighterTechEvent e2 = fighterTechEvalStep(st, makeFtIn(15, kFtEvalFox, kStatusJumpSquat));
+    CHECK(e2.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeGold), static_cast<int>(e2.grade));
+    CHECK_STR("Multishine x2", e2.title);
+    CHECK_STR("f2 Good", e2.detail);
+    checkNoCountOrUniversal(e2);
+
+    // Falco f4 Late JC Shine -> Red
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalFalco, kStatusSpecialLw));
+    fighterTechEvalStep(st, makeFtIn(4, kFtEvalFalco, kStatusSpecialLw)); // window opens on f4
+    FighterTechEvent e3 = fighterTechEvalStep(st, makeFtIn(8, kFtEvalFalco, kStatusJumpSquat));
+    CHECK(e3.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(e3.grade));
+    CHECK_STR("JC Shine", e3.title);
+    CHECK_STR("f4 Late", e3.detail);
+}
+
+TEST(wave2d_fighter_tech, float_hover_and_mewtwo_teleport)
+{
+    FighterTechEvalState st;
+    fighterTechEvalReset(st);
+
+    // Peach Float Cancel -> 4f Land (Emerald) vs Missed FC (Red)
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalPeach, kFteStPeachFloat, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(2, kFtEvalPeach, kFteStPeachFloat, 0x63, 1));
+    FighterTechEvent fc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalPeach, kStatusLanding));
+    CHECK(fc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(fc.grade));
+    CHECK_STR("Float Cancel", fc.title);
+    CHECK_STR("4f Land", fc.detail);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalPeach, kFteStPeachFloat, 0x62, 1));
+    FighterTechEvent missFc = fighterTechEvalStep(st, makeFtIn(11, kFtEvalPeach, kStatusLandingAttackAir));
+    CHECK(missFc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(missFc.grade));
+    CHECK_STR("Missed FC", missFc.detail);
+
+    // Mewtwo Hover Cancel + Teleport Edge Cancel vs 28f Lag
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalMewtwo, kFteStMewtwoHover, 0x62, 1));
+    FighterTechEvent hc = fighterTechEvalStep(st, makeFtIn(2, kFtEvalMewtwo, kStatusLanding));
+    CHECK(hc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(hc.grade));
+    CHECK_STR("Hover Cancel", hc.title);
+    CHECK_STR("4f Land", hc.detail);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalMewtwo, kFteStMewtwoTpEnd));
+    FighterTechEvent ec = fighterTechEvalStep(st, makeFtIn(13, kFtEvalMewtwo, kStatusFall, 0, 1));
+    CHECK(ec.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ec.grade));
+    CHECK_STR("Teleport", ec.title);
+    CHECK_STR("Edge Cancel", ec.detail);
+
+    fighterTechEvalStep(st, makeFtIn(30, kFtEvalMewtwo, kFteStMewtwoTpEnd));
+    FighterTechEvent lag = fighterTechEvalStep(st, makeFtIn(58, kFtEvalMewtwo, kFteStMewtwoTpEnd));
+    CHECK(lag.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeRed), static_cast<int>(lag.grade));
+    CHECK_STR("28f Lag", lag.detail);
+
+    // Ganondorf Float Cancel
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalGanondorf, kStatusSpecialN, 0, 1));
+    fighterTechEvalStep(st, makeFtIn(2, kFtEvalGanondorf, kStatusAttackAir, 0x62, 1));
+    FighterTechEvent gfc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalGanondorf, kStatusLanding));
+    CHECK(gfc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gfc.grade));
+    CHECK_STR("Float Cancel", gfc.title);
+}
+
+TEST(wave2d_fighter_tech, djc_yoshi_parry_egg_cancel_and_psi_magnet_pkt2)
+{
+    FighterTechEvalState st;
+    fighterTechEvalReset(st);
+
+    // Yoshi DJC f2 Instant (Emerald)
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalYoshi, kStatusJumpAerial, 0, 1));
+    FighterTechEvent djc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalYoshi, kStatusAttackAir, 0x62, 1));
+    CHECK(djc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(djc.grade));
+    CHECK_STR("DJC Aerial", djc.title);
+    CHECK_STR("f2 Instant", djc.detail);
+
+    // Yoshi Parry f4 (Emerald)
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalYoshi, kStatusGuardOn));
+    FighterTechEvalInput parryIn = makeFtIn(13, kFtEvalYoshi, kStatusGuardOn);
+    parryIn.guardDamage = 1;
+    FighterTechEvent parry = fighterTechEvalStep(st, parryIn);
+    CHECK(parry.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(parry.grade));
+    CHECK_STR("Yoshi Parry", parry.title);
+
+    // Yoshi Egg Ledge-Cancel
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalYoshi, kStatusSpecialHi));
+    FighterTechEvent egg = fighterTechEvalStep(st, makeFtIn(32, kFtEvalYoshi, kStatusFall, 0, 1));
+    CHECK(egg.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(egg.grade));
+    CHECK_STR("Egg Ledge-Cancel", egg.title);
+
+    // Ness PSI Magnet B-Rev (within 4f) + PKT2 Sweetspot
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalNess, kStatusSpecialLw));
+    FighterTechEvalInput magRev = makeFtIn(3, kFtEvalNess, kFteStNessMagHold);
+    magRev.lr = -1.0f;
+    FighterTechEvent mag = fighterTechEvalStep(st, magRev);
+    CHECK(mag.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(mag.grade));
+    CHECK_STR("PSI Magnet", mag.title);
+    CHECK_STR("f3 B-Rev", mag.detail);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalNess, kFteStPsiPktHold, 0, 1));
+    FighterTechEvalInput pkt = makeFtIn(11, kFtEvalNess, kFteStPsiPktRocket, 0, 1);
+    pkt.x = -50.0f; pkt.y = -20.0f;
+    pkt.hasLedge = 1; pkt.ledgeX = 0.0f; pkt.ledgeY = 0.0f;
+    pkt.vx = 5.0f; pkt.vy = 1.3f;
+    FighterTechEvent pktEv = fighterTechEvalStep(st, pkt);
+    CHECK(pktEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(pktEv.grade));
+    CHECK_STR("PKT2", pktEv.title);
+    CHECK_STR("Sweetspot", pktEv.detail);
+}
+
+TEST(wave2d_fighter_tech, squirtle_and_samus_archetypes)
+{
+    FighterTechEvalState st;
+    fighterTechEvalReset(st);
+
+    // Squirtle Shellshift f2 Perfect
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSquirtle, kStatusTurnRun));
+    FighterTechEvent sh = fighterTechEvalStep(st, makeFtIn(3, kFtEvalSquirtle, kStatusGuardOn));
+    CHECK(sh.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(sh.grade));
+    CHECK_STR("Shellshift", sh.title);
+
+    // Squirtle Slingjump (100% Carry)
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalSquirtle, kStatusTurnRun));
+    fighterTechEvalStep(st, makeFtIn(12, kFtEvalSquirtle, kStatusJumpSquat));
+    FighterTechEvalInput sjIn = makeFtIn(16, kFtEvalSquirtle, kStatusJump, 0, 1);
+    sjIn.vx = 2.0f;
+    FighterTechEvent sj = fighterTechEvalStep(st, sjIn);
+    CHECK(sj.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(sj.grade));
+    CHECK_STR("Slingjump", sj.title);
+    CHECK_STR("100% Carry", sj.detail);
+
+    // Squirtle Hydroplane
+    fighterTechEvalStep(st, makeFtIn(20, kFtEvalSquirtle, kStatusTurnRun));
+    FighterTechEvalInput hyIn = makeFtIn(22, kFtEvalSquirtle, kStatusAttackHi4Start);
+    hyIn.vx = 1.45f;
+    FighterTechEvent hy = fighterTechEvalStep(st, hyIn);
+    CHECK(hy.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(hy.grade));
+    CHECK_STR("Hydroplane", hy.title);
+
+    // Squirtle Withdraw JC f1
+    fighterTechEvalStep(st, makeFtIn(30, kFtEvalSquirtle, kFteStSquirtleWithdraw));
+    FighterTechEvent wjc = fighterTechEvalStep(st, makeFtIn(31, kFtEvalSquirtle, kStatusJumpSquat));
+    CHECK(wjc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(wjc.grade));
+    CHECK_STR("Withdraw JC", wjc.title);
+
+    // Samus SWD f41/42 Perfect + Zair Tipper / 20f Lag
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 41; f++)
+    {
+        FighterTechEvalInput bi = makeFtIn(f, kFtEvalSamus, kFteStSamusBombGround);
+        if (f == 40) bi.stickX = 1.0f;
+        if (f == 41) { bi.stickX = -1.0f; bi.vx = -4.2f; }
+        FighterTechEvent ev = fighterTechEvalStep(st, bi);
+        if (f == 41)
+        {
+            CHECK(ev.fired);
+            CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ev.grade));
+            CHECK_STR("SWD", ev.title);
+        }
+    }
+    fighterTechEvalStep(st, makeFtIn(50, kFtEvalSamus, kStatusAirLasso, kFteStSamusSubAirCatch, 1));
+    FighterTechEvalInput zHit = makeFtIn(66, kFtEvalSamus, kStatusAirLasso, kFteStSamusSubAirCatch, 1);
+    zHit.hitDealt = 1; zHit.hasOpp = 1; zHit.oppX = 32.0f;
+    FighterTechEvent zEv = fighterTechEvalStep(st, zHit);
+    CHECK(zEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(zEv.grade));
+    CHECK_STR("Zair", zEv.title);
+    CHECK_STR("Tipper", zEv.detail);
+}
+
+TEST(wave2d_fighter_tech, tether_solarbeam_agt_asc_ike_sonic_glide_zs_ics_classic)
+{
+    FighterTechEvalState st;
+
+    // Ivysaur Solarbeam Sweetspot (f22) & Sourspot (f32)
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalIvysaur, kStatusSpecialN, kFteStIvySubBeamG));
+    FighterTechEvalInput sb = makeFtIn(22, kFtEvalIvysaur, kStatusSpecialN, kFteStIvySubBeamG);
+    sb.hitDealt = 1;
+    FighterTechEvent sbEv = fighterTechEvalStep(st, sb);
+    CHECK(sbEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(sbEv.grade));
+    CHECK_STR("Solarbeam", sbEv.title);
+    CHECK_STR("Sweetspot", sbEv.detail);
+
+    // Diddy Banana AGT f1 + chain x2, Link Bomb AGT, R.O.B. Gyro AGT
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalDiddy, kStatusEscapeAir, 0, 1));
+    FighterTechEvalInput agt = makeFtIn(2, kFtEvalDiddy, kStatusItemThrow, 0, 1);
+    agt.workInt = 2;
+    FighterTechEvent agtEv = fighterTechEvalStep(st, agt);
+    CHECK(agtEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(agtEv.grade));
+    CHECK_STR("Banana AGT x2", agtEv.title);
+    checkNoCountOrUniversal(agtEv);
+
+    // Lucario ASC f1 Perfect
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalLucario, kFteStLucarioCharge));
+    FighterTechEvent asc = fighterTechEvalStep(st, makeFtIn(2, kFtEvalLucario, kFteStLucarioAscCancel));
+    CHECK(asc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(asc.grade));
+    CHECK_STR("ASC", asc.title);
+    CHECK_STR("f1 Perfect", asc.detail);
+
+    // Ike Quick Draw JC f2 Perfect
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalIke, kFteStIkeQdDash));
+    FighterTechEvent qd = fighterTechEvalStep(st, makeFtIn(3, kFtEvalIke, kStatusJumpSquat));
+    CHECK(qd.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(qd.grade));
+    CHECK_STR("Quick Draw JC", qd.title);
+
+    // Sonic Spinshot Optimal
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSonic, kFteStSonicSpinRoll));
+    FighterTechEvalInput ss = makeFtIn(5, kFtEvalSonic, kFteStSonicSpinJump, 0, 1);
+    ss.vx = 3.6f;
+    FighterTechEvent ssEv = fighterTechEvalStep(st, ss);
+    CHECK(ssEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ssEv.grade));
+    CHECK_STR("Spinshot", ssEv.title);
+
+    // Knuckles Glide Cancel + Wall Climb
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalKnuckles, kStatusGlide, 0, 1));
+    FighterTechEvent gc = fighterTechEvalStep(st, makeFtIn(3, kFtEvalKnuckles, kStatusAttackAir, 0x62, 1));
+    CHECK(gc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gc.grade));
+    CHECK_STR("Glide Cancel", gc.title);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalKnuckles, kFteStKnucklesWall1, 0, 1));
+    FighterTechEvent wc = fighterTechEvalStep(st, makeFtIn(12, kFtEvalKnuckles, kStatusWallJump, 0, 1));
+    CHECK(wc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(wc.grade));
+    CHECK_STR("Wall Climb", wc.title);
+
+    // Sheik Needle Cancel f1 + Transform IASA f8
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSheik, kFteStSheikNeedleLoop));
+    FighterTechEvent nc = fighterTechEvalStep(st, makeFtIn(2, kFtEvalSheik, kFteStSheikNeedleCancel));
+    CHECK(nc.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(nc.grade));
+    CHECK_STR("Needle Cancel", nc.title);
+
+    fighterTechEvalStep(st, makeFtIn(10, kFtEvalSheik, kFteStSheikEmerge));
+    FighterTechEvent ti = fighterTechEvalStep(st, makeFtIn(17, kFtEvalSheik, kStatusWait));
+    CHECK(ti.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ti.grade));
+    CHECK_STR("Transform IASA", ti.title);
+    CHECK_STR("f8 IASA", ti.detail);
+
+    // Ice Climbers Desync + Handoff + Belay
+    fighterTechEvalReset(st);
+    for (s32 f = 1; f <= 7; f++)
+    {
+        FighterTechEvalInput ic = makeFtIn(f, kFtEvalPopo, kStatusSpecialN);
+        ic.hasPartner = 1; ic.partnerStatus = kStatusWait;
+        FighterTechEvent dEv = fighterTechEvalStep(st, ic);
+        if (f == 7)
+        {
+            CHECK(dEv.fired);
+            CHECK_STR("IC Desync", dEv.title);
+        }
+    }
+    FighterTechEvalInput g1 = makeFtIn(10, kFtEvalPopo, kStatusCatchWait);
+    g1.hasPartner = 1; g1.partnerStatus = kStatusWait;
+    fighterTechEvalStep(st, g1);
+    FighterTechEvalInput g2 = makeFtIn(25, kFtEvalPopo, kStatusWait);
+    g2.hasPartner = 1; g2.partnerStatus = kStatusCatchWait;
+    FighterTechEvent ho = fighterTechEvalStep(st, g2);
+    CHECK(ho.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(ho.grade));
+    CHECK_STR("IC Handoff", ho.title);
+
+    FighterTechEvalInput bel = makeFtIn(30, kFtEvalPopo, kStatusSpecialHi, 0, 1);
+    bel.hasPartner = 1; bel.partnerX = 20.0f; bel.partnerY = 10.0f;
+    FighterTechEvent belEv = fighterTechEvalStep(st, bel);
+    CHECK(belEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(belEv.grade));
+    CHECK_STR("Belay", belEv.title);
+
+    // Classic cast: Marth Tipper, Falcon Sweet Knee, Puff Rest, Luigi Misfire, Snake Cypher Cancel, G&W Judge 9
+    fighterTechEvalReset(st);
+    FighterTechEvalInput mt = makeFtIn(1, kFtEvalMarth, kStatusAttackS4);
+    mt.hitDealt = 1; mt.hitDamage = 20.0f;
+    FighterTechEvent mtEv = fighterTechEvalStep(st, mt);
+    CHECK(mtEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(mtEv.grade));
+    CHECK_STR("Tipper", mtEv.detail);
+
+    FighterTechEvalInput fk = makeFtIn(2, kFtEvalFalcon, kStatusAttackAir, kFtTechMotAirF, 1);
+    fk.hitDealt = 1; fk.hitDamage = 19.0f;
+    FighterTechEvent fkEv = fighterTechEvalStep(st, fk);
+    CHECK(fkEv.fired);
+    CHECK_STR("Sweet Knee", fkEv.title);
+
+    FighterTechEvalInput pr = makeFtIn(3, kFtEvalJigglypuff, kStatusSpecialLw);
+    pr.hitDealt = 1;
+    FighterTechEvent prEv = fighterTechEvalStep(st, pr);
+    CHECK(prEv.fired);
+    CHECK_STR("Rest", prEv.title);
+    CHECK_STR("Hit", prEv.detail);
+
+    FighterTechEvalInput lm = makeFtIn(4, kFtEvalLuigi, kFteStLuigiMisfireLaunch);
+    lm.workInt = 7;
+    FighterTechEvent lmEv = fighterTechEvalStep(st, lm);
+    CHECK(lmEv.fired);
+    CHECK_STR("Misfire", lmEv.title);
+
+    fighterTechEvalReset(st);
+    fighterTechEvalStep(st, makeFtIn(1, kFtEvalSnake, kFteStSnakeCypherHang, 0, 1));
+    FighterTechEvent snEv = fighterTechEvalStep(st, makeFtIn(4, kFtEvalSnake, kFteStSnakeCypherCut, 0, 1));
+    CHECK(snEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(snEv.grade));
+    CHECK_STR("Cypher Cancel", snEv.title);
+
+    FighterTechEvalInput gw = makeFtIn(5, kFtEvalGameWatch, kStatusSpecialS);
+    gw.workInt = 8; // LA-Basic[68] == 8 -> Judge 9
+    FighterTechEvent gwEv = fighterTechEvalStep(st, gw);
+    CHECK(gwEv.fired);
+    CHECK_EQ(static_cast<int>(kFtTechGradeEmerald), static_cast<int>(gwEv.grade));
+    CHECK_STR("Judge 9", gwEv.title);
+    checkNoCountOrUniversal(gwEv);
+}
+
+// =============================================================================
+// 3. Slide-Off f1 Timing & Pivot Grab (IC-Basic[23082] = 4f) Tests
+// =============================================================================
+
+TEST(wave2d_slideoff_grab, slideoff_f1_perfect_waveland_and_late_aerial)
+{
+    SlideOffTimingEval ev;
+    ev.reset();
+
+    // Case 1: 0x43 on platform -> 0x44 slide-off -> f1 Perfect Waveland (Emerald "f1 Perfect")
+    SlideOffTimingInput in;
+    memset(&in, 0, sizeof(in));
+    in.frame = 10; in.status = kStatusDamage; in.onPlatform = 1; in.hitstun = 12;
+    CHECK(!ev.step(in));
+
+    in.frame = 11; in.status = kStatusDamageAir; in.airborne = 1; in.onPlatform = 0; in.vx = 2.4f; in.hitstun = 11;
+    CHECK(!ev.step(in));
+
+    // Actionable on frame 12, immediate airdodge -> waveland on frame 13
+    in.frame = 12; in.status = kStatusEscapeAir; in.actionable = 1; in.hitstun = 0;
+    CHECK(!ev.step(in));
+    in.frame = 13; in.status = kStatusLandingFallSpecial; in.airborne = 0;
+    CHECK(ev.step(in));
+    CHECK(ev.last.fired);
+    CHECK_EQ(static_cast<int>(kSoEvalPerfect), static_cast<int>(ev.last.outcome));
+    CHECK_EQ(static_cast<int>(kSoKindWaveland), static_cast<int>(ev.last.counterKind));
+    CHECK_EQ(static_cast<int>(kSogGradeEmerald), static_cast<int>(ev.last.grade));
+    CHECK_EQ(1, static_cast<int>(ev.last.counterFrame));
+    CHECK_EQ(0, static_cast<int>(ev.last.wastedFrames));
+    CHECK_STR("Slide-Off WL", ev.last.title);
+    CHECK_STR("f1 Perfect", ev.last.detail);
+
+    // Case 2: MissFoot 0x7E -> +2f Late Aerial (Gold "+2f Late")
+    ev.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 20; in.status = kStatusDamage; in.onPlatform = 1;
+    ev.step(in);
+    in.frame = 21; in.status = kStatusMissFoot; in.airborne = 1; in.onPlatform = 0; in.actionable = 1; in.vx = -1.8f;
+    ev.step(in); // firstActionableFrame = 21
+    in.frame = 22; in.status = kStatusFall; in.actionable = 1;
+    ev.step(in);
+    in.frame = 23; in.status = kStatusAttackAir; in.actionable = 1;
+    CHECK(ev.step(in));
+    CHECK_EQ(static_cast<int>(kSoEvalLate), static_cast<int>(ev.last.outcome));
+    CHECK_EQ(static_cast<int>(kSoKindAerial), static_cast<int>(ev.last.counterKind));
+    CHECK_EQ(static_cast<int>(kSogGradeGold), static_cast<int>(ev.last.grade));
+    CHECK_EQ(3, static_cast<int>(ev.last.counterFrame));
+    CHECK_EQ(2, static_cast<int>(ev.last.wastedFrames));
+    CHECK_EQ(1, static_cast<int>(ev.last.viaMissFoot));
+    CHECK_STR("+2f Late", ev.last.detail);
+}
+
+TEST(wave2d_slideoff_grab, pivot_grab_f1_4_precision_jc_grab_and_dash_grab)
+{
+    PivotGrabEval pg;
+    pg.reset();
+
+    // Case 1: Dash -> TurnDash -> CatchTurn on f2 (Emerald "f2/4 Perfect")
+    PivotGrabInput in;
+    memset(&in, 0, sizeof(in));
+    in.frame = 1; in.status = kStatusDash; in.lr = 1.0f;
+    CHECK(!pg.step(in));
+    in.frame = 2; in.status = kStatusTurnDash; in.lr = -1.0f;
+    CHECK(!pg.step(in));
+    in.frame = 3; in.status = kStatusCatchTurn; in.lr = -1.0f;
+    CHECK(pg.step(in));
+    CHECK_EQ(static_cast<int>(kPgEvalPivotPerfect), static_cast<int>(pg.last.outcome));
+    CHECK_EQ(static_cast<int>(kSogGradeEmerald), static_cast<int>(pg.last.grade));
+    CHECK_EQ(2, static_cast<int>(pg.last.pivotFrame));
+    CHECK_STR("Pivot Grab", pg.last.title);
+    CHECK_STR("f2/4 Perfect", pg.last.detail);
+
+    // Case 2: CatchDash -> CatchTurn on f4 (IC-Basic[23082] = 4f edge -> Gold "f4/4 Good")
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 10; in.status = kStatusDash; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 11; in.status = kStatusCatchDash; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 12; in.status = kStatusCatchDash; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 13; in.status = kStatusCatchDash; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 14; in.status = kStatusCatchTurn; in.lr = -1.0f;
+    CHECK(pg.step(in));
+    CHECK_EQ(static_cast<int>(kPgEvalPivotGood), static_cast<int>(pg.last.outcome));
+    CHECK_EQ(static_cast<int>(kSogGradeGold), static_cast<int>(pg.last.grade));
+    CHECK_EQ(4, static_cast<int>(pg.last.pivotFrame));
+    CHECK_STR("f4/4 Good", pg.last.detail);
+
+    // Case 3: Dash -> JumpSquat -> Catch = JC Grab (Emerald)
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 20; in.status = kStatusDash; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 21; in.status = kStatusJumpSquat; in.lr = 1.0f;
+    pg.step(in);
+    in.frame = 21; in.status = kStatusCatch; in.lr = 1.0f;
+    CHECK(pg.step(in));
+    CHECK_EQ(static_cast<int>(kPgEvalJcGrab), static_cast<int>(pg.last.outcome));
+    CHECK_EQ(static_cast<int>(kSogGradeEmerald), static_cast<int>(pg.last.grade));
+    CHECK_STR("JC Grab", pg.last.title);
+
+    // Case 4: CatchDash held past 4f IC-Basic[23082] window -> Regular Dash Grab (Red)
+    pg.reset();
+    memset(&in, 0, sizeof(in));
+    in.frame = 30; in.status = kStatusDash; in.lr = 1.0f;
+    pg.step(in);
+    for (s32 f = 31; f <= 34; f++)
+    {
+        in.frame = f; in.status = kStatusCatchDash;
+        CHECK(!pg.step(in));
+    }
+    in.frame = 35; in.status = kStatusCatchDash; // 5th frame > 4f window
+    CHECK(pg.step(in));
+    CHECK_EQ(static_cast<int>(kPgEvalDashGrab), static_cast<int>(pg.last.outcome));
+    CHECK_EQ(static_cast<int>(kSogGradeRed), static_cast<int>(pg.last.grade));
+    CHECK_STR("Dash Grab", pg.last.title);
+}
+
+} // namespace
