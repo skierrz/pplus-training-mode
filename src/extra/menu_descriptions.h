@@ -25,6 +25,7 @@ namespace extra {
         kExtraStrScenTips,
         kExtraStrScenPlate,
         kExtraStrRosterNames,
+        kExtraStrReplayHud,
         kExtraStrCredits,
         kExtraStrTableCount
     };

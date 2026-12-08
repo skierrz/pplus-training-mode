@@ -200,10 +200,12 @@ def run_ext_bridge(shots_dir="", extra_args=None):
             raise ReplayTestError(f"TMRB slice buffer not published cleanly: {b_live}")
         print(f"  [2/6] Attached ext-replay; sliceBufAddr={b_live['sliceBufAddr']:#010x} cap={b_live['sliceCapacity']}", flush=True)
 
-        # 2. Simulate watching progress + 1-tap bookmark (bare D-Up) + 2x speed (L+R+Z).
+        # 2. Simulate watching progress + 1-tap bookmark (bare D-Right) + port arm cycle (D-Up/Dn) + 2x speed (L+R+Z).
         b_live["curFrame"] = 960
         write_bridge(emu, br_addr, b_live)
-        emu.press(0, ["DUP"], frames=3, after=10)
+        emu.press(0, ["DRIGHT"], frames=3, after=10)
+        emu.press(0, ["DDOWN"], frames=3, after=8)  # arm P2
+        emu.press(0, ["DUP"], frames=3, after=8)    # arm P1 back
         b_live = read_bridge(emu, br_addr)
         b_live["curFrame"] = 1420
         write_bridge(emu, br_addr, b_live)
@@ -211,7 +213,7 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         b_spd = read_bridge(emu, br_addr)
         if b_spd["guestCmd"] != CMD_SET_SPEED or b_spd["fastForwardMult"] != 2:
             raise ReplayTestError(f"expected L+R+Z -> CMD_SET_SPEED 2x; got {b_spd}")
-        print(f"  [3/6] Passive watch bookmark + 2x speed chip verified (guestSeq={b_spd['guestSeq']})", flush=True)
+        print(f"  [3/6] Passive watch bookmark + port cycle + 2x speed chip verified (guestSeq={b_spd['guestSeq']})", flush=True)
         _capture_both_aspects(emu, shots_dir, "01-replay-watch-hud")
 
         # 3. Open discoverable Start Takeover Pause Modal and prove clean freeze (no Brawl pause leak).

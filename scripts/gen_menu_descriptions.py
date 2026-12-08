@@ -557,6 +557,7 @@ EXTRA_STR_TABLES = [
     ("kExtraStrScenTips", "src/extra/scenario_presets_core.inl", "kTips"),
     ("kExtraStrScenPlate", "src/extra/scenario_presets_core.inl", "kPlateStr"),
     ("kExtraStrRosterNames", "src/extra/fighter_swap.cpp", "kRosterNames"),
+    ("kExtraStrReplayHud", "src/extra/replay_hud.cpp", "kReplayHudStr"),
 ]
 
 # Exact Credits string order matching src/common/credits_modal.h and scripts/gen_menu_strings.py.

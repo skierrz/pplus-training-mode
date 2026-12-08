@@ -157,22 +157,13 @@ namespace main {
         void (*matchHud)(u32 op, s32 arg, const game::MatchState* match);
         // Training Code Menu combo block sync (main/game/code_menu.cpp, linked in extra).
         void (*codeMenuSync)();
-        // Fighter colour overlays & hiding (main/game/overlays.cpp, linked in extra).
-        // config == NULL clears overlays.
-        void (*overlaysApply)(bool live, const game::OverlayConfig* config);
-        void (*overlaysFixCamera)(void* fighter);
-        bool (*overlayShowsCollision)(const Fighter* fighter);
         // Recording SD export/import (main/storage/recording_file.cpp, linked in extra).
         // op 0 = recordingUpdate, 1 = exportRecording, 2 = exportAvailable.
         u32 (*recordingFile)(u32 op);
-        // Backend helpers linked in extra (training_damage, training_controller,
-        // script_source, replay_takeover, tms_streamer).
-        // op 0 = trainingDamageStep, 1 = trainingDamageRestore,
-        // 2 = trainingControllerSuppress, 3 = trainingControllerOwners,
-        // 4 = trainingControllerRestore, 5 = cpu::scriptClaim,
-        // 6 = replayAttach, 7 = replayDetach, 8 = replaySession,
-        // 9 = replayActive, 10 = replayIsLabCpu,
-        // 12 = replayOnFighterInput, 13..15 = tms stream ops.
+        // Backend helpers linked in extra (script_source, replay_takeover, tms_streamer).
+        // op 5 = cpu::scriptClaim, 6 = replayAttach, 7 = replayDetach,
+        // 8 = replaySession, 9 = replayActive, 10 = replayIsLabCpu,
+        // 11 = replayModalOpen, 12 = replayOnFighterInput, 13..15 = tms stream ops.
         u32 (*backendHook)(u32 op, u32 arg, const void* ptr);
         // Replay pad stepping (dedicated slot so training pad paths do not
         // merge statically with replay takeover's savestate capture stack).
@@ -180,13 +171,6 @@ namespace main {
         // Per-character Personal Bests (shared/per_char_bests.cpp, linked in extra).
         // op 0 = record max combo best (arg = hits), op 1 = reset all bests.
         void (*perCharBestsOp)(u32 op, u32 arg);
-        // Lite recording start state (main/record/start_state.cpp, linked in extra).
-        bool (*liteSave)(const record::Players& who, const char*& why);
-        bool (*liteRestore)(bool mirror, const int* extra, const char*& why);
-        bool (*liteSet)(const record::Players& who, const record::LitePlacement in[2], const char*& why);
-        void (*liteClear)();
-        bool (*liteSaved)();
-        void (*litePlayers)(record::Players& out);
         // Recording slot storage and packed I/O (main/record/slots.cpp, linked in extra).
         bool (*recordStorageAlloc)(bool quiet);
         void (*recordStorageFree)();
