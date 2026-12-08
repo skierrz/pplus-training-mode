@@ -42,7 +42,11 @@ namespace extra {
     };
 
     enum {
-        kTmHoldFrames = 60,
+        kTmHoldFrames = 240,
+        kTmFullBrightFrames = 150,
+        kTmSettleFrames = 15,
+        kTmFadeOutFrames = 20,
+        kTmHitFlashFrames = 4,
         kTmActFlashFrames = 20,
         kTmLcWindowFrames = 7,
         kTmMaxEvents = 8,
@@ -203,14 +207,58 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+    inline float tmHoldAlpha(u8 holdLeft, u8 holdMax, bool frozen)
+    {
+        if (holdLeft == 0u)
+        {
+            return 0.0f;
+        }
+        if (frozen || holdMax == 0u)
+        {
+            return 1.0f;
+        }
+        // Short flashes (e.g. ActOut 14-20f): instant 1.0 snap, smooth fade over final 40%.
+        if (holdMax <= kTmFullBrightFrames)
+        {
+            u8 fade = static_cast<u8>((holdMax * 2u) / 5u);
+            if (fade < 4u)
+            {
+                fade = 4u;
+            }
+            return holdLeft >= fade ? 1.0f : (static_cast<float>(holdLeft) / static_cast<float>(fade));
+        }
+        // Calm persistence: instant 1f snap at 1.0 for 150f, settle smoothly
+        // over 15f to 60% rest, then dissolve monotonically over the final 20f.
+        if (holdLeft <= kTmFadeOutFrames)
+        {
+            return 0.60f * (static_cast<float>(holdLeft) / static_cast<float>(kTmFadeOutFrames));
+        }
+        u32 elapsed = holdLeft < holdMax ? static_cast<u32>(holdMax - holdLeft) : 0u;
+        if (elapsed < kTmFullBrightFrames)
+        {
+            return 1.0f;
+        }
+        u32 settle = elapsed - kTmFullBrightFrames;
+        if (settle < kTmSettleFrames)
+        {
+            return 1.0f - 0.40f * (static_cast<float>(settle) / static_cast<float>(kTmSettleFrames));
+        }
+        return 0.60f;
+    }
+
     inline u32 tmFadeAlpha(u32 rgba, u8 holdLeft, u8 holdMax)
     {
-        if (holdLeft >= 8 || holdMax == 0)
+        float scale = tmHoldAlpha(holdLeft, holdMax, false);
+        if (scale >= 0.999f)
         {
             return rgba;
         }
         u32 baseA = rgba & 0xFFu;
-        u32 a = (baseA * static_cast<u32>(holdLeft)) / 8u;
+        u32 a = static_cast<u32>(static_cast<float>(baseA) * scale + 0.5f);
+        if (a > baseA)
+        {
+            a = baseA;
+        }
         return (rgba & 0xFFFFFF00u) | (a & 0xFFu);
     }
 

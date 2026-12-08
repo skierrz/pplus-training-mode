@@ -82,6 +82,8 @@ namespace extra {
     bool sampleRecoveryCandidate(const StageGeometry& g, u32& rng, float& outX, float& outY, int sideChoice = 2);
     bool sampleEdgeguardSpawn(const StageGeometry& g, u8 distMode, int sideChoice, u32& rng, float& outX,
                               float& outY);
+    void computePlaceCpuTargets(float hmnX, float hmnY, float hmnLr, bool hmnAir, const StageGeometry& g,
+                                float& outX, float& outY, float& outCpuLr, float& outPartnerX);
 #else
 #ifdef __MWERKS__
 #define TM_GEOM_FN
@@ -396,6 +398,68 @@ namespace extra {
     {
         u8 mode = distMode >= 3 ? static_cast<u8>(geomNextRng(rng) % 3u) : distMode;
         return sampleOffstageMode(g, sideChoice, static_cast<u8>(mode + 1), rng, outX, outY);
+    }
+
+    // Computes grounded Place CPU coordinates ~13 units in front of P1 (on P1's
+    // current platform if grounded there, otherwise on the main stage floor),
+    // flipping inward near ledges so CPU never stacks on top of P1, facing P1,
+    // and placing an Ice Climbers partner ~6 units behind Popo on the same surface.
+    TM_GEOM_FN void computePlaceCpuTargets(float hmnX, float hmnY, float hmnLr, bool hmnAir, const StageGeometry& g,
+                                           float& outX, float& outY, float& outCpuLr, float& outPartnerX)
+    {
+        float lr = hmnLr < 0.0f ? -1.0f : 1.0f;
+        float lo = -62.0f;
+        float hi = 62.0f;
+        float targetY = hmnY;
+        if (g.floor.valid)
+        {
+            bool onPlat = false;
+            if (!hmnAir && hmnY > g.floor.centerY + 2.0f)
+            {
+                int pn = g.platformCount > kMaxStagePlatforms ? kMaxStagePlatforms : g.platformCount;
+                for (int pi = 0; pi < pn; pi++)
+                {
+                    const StagePlatform& plat = g.platforms[pi];
+                    if (!plat.valid)
+                    {
+                        continue;
+                    }
+                    float dy = hmnY - plat.y;
+                    if (dy < 0.0f) dy = -dy;
+                    if (dy <= 4.0f && hmnX >= plat.leftX - 2.0f && hmnX <= plat.rightX + 2.0f)
+                    {
+                        lo = plat.leftX + 2.0f;
+                        hi = plat.rightX - 2.0f;
+                        targetY = plat.y;
+                        onPlat = true;
+                        break;
+                    }
+                }
+            }
+            if (!onPlat)
+            {
+                lo = g.floor.leftX + 6.0f;
+                hi = g.floor.rightX - 6.0f;
+                targetY = g.floor.centerY;
+            }
+        }
+        float desiredX = hmnX + lr * 13.0f;
+        float targetX = lo <= hi ? clampf(desiredX, lo, hi) : (0.5f * (lo + hi));
+        if (lo <= hi && (hi - lo) >= 12.0f)
+        {
+            float sep = targetX - hmnX;
+            if (sep < 0.0f) sep = -sep;
+            if (sep < 5.0f)
+            {
+                targetX = clampf(hmnX - lr * 13.0f, lo, hi);
+            }
+        }
+        float cpuLr = (targetX > hmnX + 0.01f) ? -1.0f : ((targetX < hmnX - 0.01f) ? 1.0f : -lr);
+        float partnerX = lo <= hi ? clampf(targetX - cpuLr * 6.0f, lo, hi) : targetX;
+        outX = targetX;
+        outY = targetY;
+        outCpuLr = cpuLr;
+        outPartnerX = partnerX;
     }
 #undef TM_GEOM_FN
 #ifdef __MWERKS__

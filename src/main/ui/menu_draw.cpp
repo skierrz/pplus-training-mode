@@ -418,17 +418,32 @@ namespace ui {
         {
             desc = "Use D-Pad or Stick to select and adjust lab options.";
         }
-        char oddsDesc[128];
-        if (!state.railFocus && p.count > 0 && cur < p.count
-            && (pageId == pages::P_SLOT_CHANCES || pageId == pages::P_TECH_WEIGHTS))
+        char dynDesc[128];
+        if (!state.railFocus && p.count > 0 && cur < p.count)
         {
             const Option& oo = p.options[cur];
-            if (oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
+            if (oo.kind == kKindToggle && (oo.flags & kFlagScratch) == 0
+                && oo.offset == offsetof(main::Settings, general.frameAdvance))
+            {
+                static const char* const kAdvBtnNames[main::kAdvanceButtonCount] = {"L", "Z", "X", "Y", "R"};
+                u8 ab = main::settings().controls.advanceButton;
+                const char* key = kAdvBtnNames[ab < main::kAdvanceButtonCount ? ab : 0];
+                snprintf(dynDesc, sizeof(dynDesc), "Step frame-by-frame (%s to advance; rebind in Controls).", key);
+                desc = dynDesc;
+            }
+            else if (pageId == pages::P_CPU && oo.kind == kKindFunc && oo.name != NULL
+                     && strcmp(oo.name, "Move CPU") == 0
+                     && main::settings().controls.dpadDown == main::kDownPlaceCpu)
+            {
+                desc = "Position CPU freely (or tap D-Down to Place CPU in front).";
+            }
+            else if ((pageId == pages::P_SLOT_CHANCES || pageId == pages::P_TECH_WEIGHTS)
+                     && oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
             {
                 char oddsBuf[24];
                 formatPlainOdds(optionValue(def, oo), oddsBuf, sizeof(oddsBuf));
-                snprintf(oddsDesc, sizeof(oddsDesc), "%s (%s)", desc, oddsBuf);
-                desc = oddsDesc;
+                snprintf(dynDesc, sizeof(dynDesc), "%s (%s)", desc, oddsBuf);
+                desc = dynDesc;
             }
         }
         bool warnDesc = strncmp(desc, "Warning:", 8) == 0;
@@ -478,7 +493,13 @@ namespace ui {
         {
             bool showA = state.railFocus || (p.count > 0 && cur < p.count && active(p.options[cur]));
             const char* aLabel = "Select";
-            if (showA && !state.railFocus)
+            if (showA && state.railFocus && state.railCursor < def.categoryCount)
+            {
+                bool parkedSub = (state.depth > 0 && state.railCursor == state.committedCategory
+                                  && state.stack[0] == def.categoryPages[state.railCursor]);
+                aLabel = parkedSub ? "Resume" : "Open";
+            }
+            else if (showA && !state.railFocus)
             {
                 const Option& o = p.options[cur];
                 if (isDamageOption(pageId, o))
@@ -891,6 +912,7 @@ namespace ui {
         const char* rVal[kMaxVis];
         char buf[32];
         int visN = c.visN > kMaxVis ? kMaxVis : c.visN;
+        bool inactivePane = isRailStyle(def) && state.railFocus;
 
         for (int r = 0; r < visN; r++)
         {
@@ -904,17 +926,33 @@ namespace ui {
             int i = c.visIdx[r];
             const Option& o = p.options[i];
             bool selected = passMode == 2 ? true : (passMode == 0 && !state.railFocus && i == cur);
+            bool parked = inactivePane && (i == cur);
+            float rowAlpha = c.paneAlpha * (inactivePane ? (parked ? 0.92f : 0.60f) : 1.0f);
             bool on = active(o) && (!c.diPicking || (!state.railFocus && i == cur));
             bool grey = false;
             const char* value = valueText(def, o, buf, sizeof(buf), grey);
             bool hasVal = value != NULL && value[0] != '\0';
             bool isHi = hasVal && optionHighlighted(def, c.pageId, o);
             rFlags[r] = static_cast<u8>((selected ? 1u : 0u) | (on ? 2u : 0u) | (hasVal ? 4u : 0u)
-                                        | (isHi ? 8u : 0u) | (grey ? 16u : 0u));
+                                        | (isHi ? 8u : 0u) | (grey ? 16u : 0u) | (parked ? 32u : 0u));
             rVal[r] = (value == buf) ? NULL : value;
 
+            if (parked)
+            {
+                // Subliminal parked indicator: tiny clean '>' chevron tucked to the left
+                // of the parked label (zero filled box, zero tint bar, zero side strip).
+                float midY = y + kLabRowH * 0.5f;
+                float tipX = cx(g.nameX + c.sxOff - 8.5f);
+                float baseX = cx(g.nameX + c.sxOff - 13.0f);
+                gfx::fillTri(tipX, midY, baseX, midY - 3.5f, baseX, midY + 3.5f,
+                             scaleAlpha(on ? kLabWhiteText : kTextDisabled, rowAlpha));
+            }
             if (hasVal)
             {
+                if (inactivePane)
+                {
+                    setBarAlpha(rowAlpha);
+                }
                 drawValuePill(pilL, pilR, y, kLabRowH, isHi, on, selected);
                 if (selected && hasValue(o) && on)
                 {
@@ -942,16 +980,21 @@ namespace ui {
                             rightShift = c.wallTapOff;
                         }
                     }
-                    drawValueArrowsEx(pilL, pilR, y, kLabRowH, scaleAlpha(leftCol, c.paneAlpha),
-                                      scaleAlpha(rightCol, c.paneAlpha), leftShift, rightShift);
+                    drawValueArrowsEx(pilL, pilR, y, kLabRowH, scaleAlpha(leftCol, rowAlpha),
+                                      scaleAlpha(rightCol, rowAlpha), leftShift, rightShift);
                 }
             }
             else if (o.kind == kKindMenu)
             {
                 gfx::Rgba chevCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                             : (on ? pal.mutedText : kTextDisabled);
-                drawSubmenuChevron(hlR - 10.0f, y, scaleAlpha(chevCol, c.paneAlpha));
+                                             : (parked ? (on ? kLabWhiteText : kTextDisabled)
+                                                       : (on ? pal.mutedText : kTextDisabled));
+                drawSubmenuChevron(hlR - 10.0f, y, scaleAlpha(chevCol, rowAlpha));
             }
+        }
+        if (inactivePane)
+        {
+            setBarAlpha(c.paneAlpha);
         }
 
         for (int r = 0; r < visN; r++)
@@ -969,11 +1012,14 @@ namespace ui {
             bool hasVal = (rf & 4u) != 0;
             bool isHi = (rf & 8u) != 0;
             bool grey = (rf & 16u) != 0;
+            bool parked = (rf & 32u) != 0;
+            float rowAlpha = c.paneAlpha * (inactivePane ? (parked ? 0.92f : 0.60f) : 1.0f);
 
             float ty = textYForCap(y + capOffset, c.scale);
-            gfx::Rgba nameCol = scaleAlpha(selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                                    : (on ? kText : kTextDisabled),
-                                           c.paneAlpha);
+            gfx::Rgba baseNameCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
+                                             : (parked ? (on ? kLabWhiteText : kTextDisabled)
+                                                       : (on ? kText : kTextDisabled));
+            gfx::Rgba nameCol = scaleAlpha(baseNameCol, rowAlpha);
             fitText(g.nameX + c.sxOff, ty, o.name, nameCol, c.scale, g.nameMaxW, false);
             if (hasVal)
             {
@@ -993,7 +1039,7 @@ namespace ui {
                                   : ((selected && !isHi) ? kLabGoldInk : kLabWhiteText))
                         : kTextDisabled;
                 float valX = g.valCenter + c.sxOff + ((selected && i == cur) ? (c.nudgeOff + c.wallTapOff) : 0.0f);
-                fitText(valX, ty, value, scaleAlpha(valCol, c.paneAlpha), c.scale, g.valMaxW - 14.0f, true);
+                fitText(valX, ty, value, scaleAlpha(valCol, rowAlpha), c.scale, g.valMaxW - 14.0f, true);
             }
             else if (o.kind == kKindMenu)
             {
@@ -1007,7 +1053,7 @@ namespace ui {
                     gfx::Rgba sumCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
                                                 : (on ? (hasOv ? pal.accentTop : pal.mutedText) : kTextDisabled);
                     gfx::text(cx(hlR - 25.0f) - textW, textYForCap(y + (kLabRowH - kTypeMeta) * 0.5f, sumScale),
-                              sum, scaleAlpha(sumCol, c.paneAlpha), sx, sumScale);
+                              sum, scaleAlpha(sumCol, rowAlpha), sx, sumScale);
                 }
             }
         }
@@ -1235,12 +1281,13 @@ namespace ui {
                     &def, &state, &p, &g, &pal, visIdx, visOrd, visN, rowTop, drawScrollY,
                     sxOff, nudgeOff, wallTapOff, scale, paneAlpha, pageId, wallDir, wallFlash, diPicking
                 };
-                setBarAlpha(paneAlpha);
+                setBarAlpha(railMode && state.railFocus ? paneAlpha * 0.60f : paneAlpha);
                 for (int r = 0; r < visN; r++)
                 {
                     float y = rowTop + static_cast<float>(visOrd[r]) * kLabRowPitch - drawScrollY;
                     drawSlantBar(hlL, hlR, y, kLabRowH, false, kLabRowSlateTop, kLabRowSlateBot, kLabRowSlateEdge);
                 }
+                setBarAlpha(paneAlpha);
                 if (lensActive)
                 {
                     // Pass 1: unfocused rows, then gliding Gold Bar, then Pass 2 hardware scissor lens.

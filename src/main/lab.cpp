@@ -132,6 +132,43 @@ namespace lab {
         return -1;
     }
 
+    // Strict diagonal reject for D-Pad Down Place CPU so rocking from D-Left /
+    // D-Right (savestate load/save) on a worn GameCube D-pad never mis-triggers.
+    // Combine raw[i].held with savestate::rawSystemHeld(i) because savestate::onPads
+    // runs first and hides bound D-Left/D-Right bits from the live pad buffer.
+    static bool dpadDownCleanTap(const Raw* raw, const game::MatchState& m)
+    {
+        bool allowMinus = !minusBoundToFrameAdvance(m);
+        bool allowCode = settings().controls.allowCodeMenu != 0;
+        for (int i = 0; i < kPorts; i++)
+        {
+            u32 held = raw[i].held | savestate::rawSystemHeld(i);
+            if ((raw[i].pressed & kDpadDown) == 0u)
+            {
+                continue;
+            }
+            if ((held & (kDpadLeft | kDpadRight)) != 0u)
+            {
+                continue;
+            }
+            if (allowCode && game::codeMenuChordHeld(raw[i].controllerType, held))
+            {
+                continue;
+            }
+            if (game::dpadModifierReady(raw[i].controllerType, held, allowMinus))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool placeCpuActive()
+    {
+        return main::extraLoaded() && settings().controls.dpadDown == main::kDownPlaceCpu && !main::extraCpuInStandby()
+               && detail::activeScenarioPreset() != ui::pages::kPresetTechchase;
+    }
+
     static u32 dpadBits(const Raw* raw, const game::MatchState& m, bool held)
     {
         bool allowMinus = !minusBoundToFrameAdvance(m);
@@ -424,7 +461,7 @@ namespace lab {
                      ? kDpadUp
                      : 0;
         bool allowDownFa = (ui::menuScope() == NULL || !ui::menuScope()->blockDpadDownFa);
-        u32 down = ((allowDownFa && c.dpadDown != main::kDownNone) || comboShortcutActive()
+        u32 down = ((allowDownFa && c.dpadDown == main::kDownFrameAdvance) || placeCpuActive()
                     || p == ui::pages::kPresetTechchase)
                        ? kDpadDown
                        : 0;
@@ -645,7 +682,7 @@ namespace lab {
                     allowedMask = kDpadUp;
                     if (cfg.controls.dpadLeft == savestate::kLeftNone) allowedMask |= kDpadLeft;
                     if (cfg.controls.dpadRight == savestate::kRightNone) allowedMask |= kDpadRight;
-                    if (cfg.controls.dpadDown == main::kDownNone && !comboShortcutActive()
+                    if (cfg.controls.dpadDown == main::kDownNone && !placeCpuActive()
                         && detail::activeScenarioPreset() == ui::pages::kPresetOff)
                     {
                         allowedMask |= kDpadDown;
@@ -733,7 +770,7 @@ namespace lab {
                         {
                             call = main::kScenarioStepPosDown;
                         }
-                        else if (comboShortcutActive())
+                        else if (placeCpuActive() && dpadDownCleanTap(st.sys, m))
                         {
                             call = main::kScenarioComboReposition;
                         }

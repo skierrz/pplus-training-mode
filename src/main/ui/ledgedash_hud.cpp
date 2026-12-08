@@ -26,7 +26,7 @@ namespace tm {
 namespace ui {
     using main::settings;
 
-    enum { kLifetime = 150, kFadeInFrames = 5, kFadeOutFrames = 9, kMaxCells = 64, kFixedCells = 50 };
+    enum { kLifetime = 240, kFadeInFrames = 2, kFadeOutFrames = 20, kMaxCells = 64, kFixedCells = 50 };
 
     static u8 s_seenDismissGen = 0;
     static s32 s_dismissedDone = game::kNoFrame;
@@ -80,9 +80,8 @@ namespace ui {
             return false;
         }
         s32 now = game::trackerFrame();
-        s32 limit = kLifetime + (game::frozen() ? 0 : kFadeOutFrames);
         return settings().general.ledgeHud && l.done != game::kNoFrame && now >= l.done
-               && now - l.done < limit && l.count > 0;
+               && now - l.done < kLifetime && l.count > 0;
     }
 
     int ledgedashCells()
@@ -132,18 +131,19 @@ namespace ui {
                 alpha = style::easeOutCubic(static_cast<float>(age + 1) / static_cast<float>(kFadeInFrames));
 #endif
             }
-            else if (age >= kLifetime)
+            else if (age >= kLifetime - kFadeOutFrames)
             {
-#ifdef TM_MODULE_EXTRA
-                float u = 1.0f - extra::i2f(age - kLifetime + 1) / static_cast<float>(kFadeOutFrames + 1);
-#else
-                float u = 1.0f - static_cast<float>(age - kLifetime + 1) / static_cast<float>(kFadeOutFrames + 1);
-#endif
-                if (u <= 0.0f)
+                s32 rem = kLifetime - age;
+                if (rem <= 0)
                 {
                     return;
                 }
-                alpha = u * u;
+#ifdef TM_MODULE_EXTRA
+                float u = extra::i2f(rem) / static_cast<float>(kFadeOutFrames + 1);
+#else
+                float u = static_cast<float>(rem) / static_cast<float>(kFadeOutFrames + 1);
+#endif
+                alpha = u * (0.4f + 0.6f * u);
             }
         }
         bool wide = gfx::widescreen();

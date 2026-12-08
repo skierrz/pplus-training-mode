@@ -341,9 +341,11 @@ namespace browser {
         // the match's.
         training::Looks looks;
         bool sel = e.info.hasSelect != 0;
-        looks.p1ColorFile = sel ? e.info.hmnSelect[0] : e.info.hmnColorFile;
+        // gmSelCharData +0x05 holds the CSS costume slot index (gmModeMelee +0x06
+        // when hasSelect is absent), NOT the already-mapped Fit*.pac colorFileNo.
+        looks.p1ColorFile = sel ? e.info.hmnSelect[0] : e.info.hmnColor;
         looks.p1Color = sel ? e.info.hmnSelect[1] : e.info.hmnColor;
-        looks.cpuColorFile = sel ? e.info.cpuSelect[0] : e.info.cpuColorFile;
+        looks.cpuColorFile = sel ? e.info.cpuSelect[0] : e.info.cpuColor;
         looks.cpuColor = sel ? e.info.cpuSelect[1] : e.info.cpuColor;
         looks.altStage = e.info.altStage;
         looks.hazardOff = e.info.hazardOff != 0 ? 1 : 0;

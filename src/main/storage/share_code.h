@@ -471,7 +471,7 @@ namespace storage {
         s.controls.dpadRight = shareClampU8(s.controls.dpadRight, 0u, 1u);
         s.controls.decrementButton = shareClampU8(s.controls.decrementButton, 0u, main::kDecrementButtonCount - 1u);
         s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
-        s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, 1u);
+        s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, main::kDownCount - 1u);
         s.controls.allowCodeMenu = shareClampU8(s.controls.allowCodeMenu, 0u, 1u);
 
         s.display.debugOverlay = shareClampU8(s.display.debugOverlay, 0u, 1u);

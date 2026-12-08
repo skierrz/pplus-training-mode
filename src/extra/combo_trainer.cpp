@@ -193,12 +193,11 @@ namespace extra {
         }
     }
 
-    void comboTrainerRepositionCpu()
+    bool placeCpuInFrontOfP1()
     {
-        ComboNet* net = s_net;
-        if (net == NULL)
+        if (drillPracticeCpuInStandby())
         {
-            return;
+            return false;
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
@@ -208,87 +207,79 @@ namespace extra {
         bool haveCpu = false;
         if (!findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu))
         {
-            return;
+            return false;
         }
         game::FighterState hmnFs;
-        if (!game::readState(hmnRef, hmnFs))
+        if (!game::readState(hmnRef, hmnFs) || game::outOfPlay(hmnFs.status, true))
         {
-            return;
+            return false;
         }
         const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
-        if (hm == NULL || isFighterAir(hm))
+        if (hm == NULL)
         {
-            return;
+            return false;
         }
-        float lr = fighterFacing(hm);
-        float targetX = hmnFs.x + lr * 10.0f;
-        float targetY = hmnFs.y;
+        const bool hmnAir = isFighterAir(hm);
+        const float lr = fighterFacing(hm);
         StageGeometry geom;
-        if (queryStageGeometry(geom, false, true) && geom.floor.valid)
+        memset(&geom, 0, sizeof(geom));
+        queryStageGeometry(geom, false, true);
+        float targetX = 0.0f;
+        float targetY = 0.0f;
+        float cpuLr = -lr;
+        float partnerX = 0.0f;
+        computePlaceCpuTargets(hmnFs.x, hmnFs.y, lr, hmnAir, geom, targetX, targetY, cpuLr, partnerX);
+
+        const int p = cpuRef.playerNo;
+        ComboNet* net = s_net;
+        const bool comboActive = (net != NULL && main::settings().comboTrainer.enabled != 0 && drillHudActiveId() == 0);
+        if (comboActive)
         {
-            bool onPlat = false;
-            if (hmnFs.y > geom.floor.centerY + 2.0f)
+            if (p >= 0 && p < game::kMaxFighters)
             {
-                for (int pi = 0; pi < geom.platformCount; pi++)
-                {
-                    const StagePlatform& plat = geom.platforms[pi];
-                    if (!plat.valid)
-                    {
-                        continue;
-                    }
-                    float dy = hmnFs.y - plat.y;
-                    if (dy < 0.0f) dy = -dy;
-                    if (dy <= 4.0f && hmnFs.x >= plat.leftX - 2.0f && hmnFs.x <= plat.rightX + 2.0f)
-                    {
-                        float lo = plat.leftX + 2.0f;
-                        float hi = plat.rightX - 2.0f;
-                        targetX = lo <= hi ? clampf(targetX, lo, hi) : (plat.leftX + plat.rightX) * 0.5f;
-                        targetY = plat.y;
-                        onPlat = true;
-                        break;
-                    }
-                }
-                if (!onPlat)
-                {
-                    targetY = geom.floor.centerY;
-                }
+                ComboSlotState& st = net->slots[p];
+                u32 prevResets = st.resetCount;
+                u32 prevRecResets = st.recoveryResets;
+                comboSlotReset(st);
+                st.resetCount = prevResets;
+                st.recoveryResets = prevRecResets;
+                st.anchorX = targetX;
+                st.anchorY = targetY;
+                st.anchorValid = true;
+                st.restoreCorrect = true;
+                st.restoreCorrectKind = kCorrectGroundCliffStop;
+                st.lastCorrectWritten = kCorrectNone;
             }
-            if (!onPlat)
+            int hp = hmnRef.playerNo;
+            if (!hmnAir && hp >= 0 && hp < game::kMaxFighters)
             {
-                float lo = geom.floor.leftX + 6.0f;
-                float hi = geom.floor.rightX - 6.0f;
-                targetX = lo <= hi ? clampf(targetX, lo, hi) : (geom.floor.leftX + geom.floor.rightX) * 0.5f;
+                net->hmnAnchors[hp].x = hmnFs.x;
+                net->hmnAnchors[hp].y = hmnFs.y;
+                net->hmnAnchors[hp].lr = lr;
+                net->hmnAnchors[hp].valid = true;
             }
         }
-        int p = cpuRef.playerNo;
         if (p >= 0 && p < game::kMaxFighters)
         {
-            ComboSlotState& st = net->slots[p];
-            u32 prevResets = st.resetCount;
-            u32 prevRecResets = st.recoveryResets;
-            comboSlotReset(st);
-            st.resetCount = prevResets;
-            st.recoveryResets = prevRecResets;
-            st.anchorX = targetX;
-            st.anchorY = targetY;
-            st.anchorValid = true;
-            st.restoreCorrect = true;
-            st.restoreCorrectKind = kCorrectGroundCliffStop;
-            st.lastCorrectWritten = kCorrectNone;
+            drillPracticeSyncTargetAnchor(p, targetX, targetY, cpuLr);
         }
-        int hp = hmnRef.playerNo;
-        if (hp >= 0 && hp < game::kMaxFighters)
+        const float cpuDmg = comboActive ? i2f(main::settings().cpu.percent) : -1.0f;
+        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, comboActive, cpuDmg, cpuLr, true);
+        if (p >= 0 && p < game::kMaxFighters)
         {
-            net->hmnAnchors[hp].x = hmnFs.x;
-            net->hmnAnchors[hp].y = hmnFs.y;
-            net->hmnAnchors[hp].lr = lr;
-            net->hmnAnchors[hp].valid = true;
+            cpu::optionsResetSlot(p);
+            pplusRecoveryReset(p);
         }
-        float cpuDmg = i2f(main::settings().cpu.percent);
-        warpGroundClean(cpuRef, targetX, targetY, true, cpuDmg, -lr, true);
-        cpu::optionsResetSlot(p);
-        pplusRecoveryReset(p);
-        storage::notice(storage::kNoticeOk, "CPU anchor updated");
+        if (comboActive)
+        {
+            storage::notice(storage::kNoticeOk, "CPU anchor updated");
+        }
+        return true;
+    }
+
+    void comboTrainerRepositionCpu()
+    {
+        placeCpuInFrontOfP1();
     }
 
     void comboTrainerReset()

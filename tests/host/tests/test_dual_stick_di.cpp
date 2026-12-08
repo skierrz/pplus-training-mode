@@ -428,19 +428,20 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     CHECK(strcmp(cntPage.options[9].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
-    REQUIRE(osdPage.count == 9);
-    CHECK(strcmp(osdPage.options[3].name, "OSD Style") == 0);
-    CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdPage.options[6].name, "Timing OSDs") == 0);
-    CHECK(strcmp(osdPage.options[7].name, "Drill Auto OSDs") == 0);
+    REQUIRE(osdPage.count == 10);
+    CHECK(strcmp(osdPage.options[2].name, "Timing OSDs") == 0);
+    CHECK(strcmp(osdPage.options[3].name, "Show CPU OSDs") == 0);
+    CHECK(strcmp(osdPage.options[4].name, "Drill Auto OSDs") == 0);
+    CHECK(strcmp(osdPage.options[5].name, "OSD Stacking") == 0);
+    CHECK(strcmp(osdPage.options[7].name, "OSD Style") == 0);
     const ui::Page& ovlPage = ui::pages::kHudOverlays;
     CHECK(strcmp(ovlPage.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(ovlPage.options[4].name, "Effect Style") == 0);
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
     REQUIRE(osdIndiv.count == 21);
-    CHECK(strcmp(osdIndiv.options[6].name, "Fighter Tech") == 0);
-    CHECK(strcmp(osdIndiv.options[9].name, "RAR") == 0);
-    CHECK(strcmp(osdIndiv.options[10].name, "B-Reverse / Wavebounce") == 0);
+    CHECK(strcmp(osdIndiv.options[4].name, "Fighter Tech") == 0);
+    CHECK(strcmp(osdIndiv.options[16].name, "RAR") == 0);
+    CHECK(strcmp(osdIndiv.options[17].name, "B-Reverse / Wavebounce") == 0);
 
     host::card::reset();
     bootStorage();

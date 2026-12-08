@@ -391,7 +391,7 @@ namespace lab {
                     cfg.cpuTables.customDiX = aimX;
                     cfg.cpuTables.customDiY = aimY;
                     lbl = "Aiming...";
-                    if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU] == 6)
+                    if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU] == 5)
                     {
                         st.diCstickLocked = true;
                         st.diCstickLockX = aimX;

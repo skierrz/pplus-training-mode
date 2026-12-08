@@ -174,6 +174,7 @@ namespace main {
             TM_CLAMP(general.actionLog, 0, kActionLogP1),
             TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
             TM_CLAMP(controls.advanceDelay, 5, 60),
+            TM_CLAMP(controls.dpadDown, 0, kDownCount - 1),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
             TM_CLAMP(display.hud, 0, kMatchHudModeCount - 1),
             TM_CLAMP(display.heatmap, 0, 3),

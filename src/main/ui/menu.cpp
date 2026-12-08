@@ -609,8 +609,10 @@ namespace ui {
         pages::clearResetDataConfirm();
         g_showInactiveRows = false;
         state.openStart = true;
-        // Master-Detail: first open lands directly inside Category 0's options pane.
-        state.railFocus = false;
+        // Sidebar mode lands active Solo-Gold focus consistently on the Left Rail
+        // (category 0, depth 0) so Start -> Up -> A reaches Return to Mode Select
+        // deterministically; Top Tabs and plain menus focus the options pane.
+        state.railFocus = isRailStyle(def);
         state.committedCategory = 0;
         state.stack[0] = def.categoryCount > 0 ? def.categoryPages[0] : 0;
         enterPage(state, def, state.stack[0]);
@@ -680,15 +682,48 @@ namespace ui {
 
     void menuEnsurePaneFocus(const MenuDef& def, MenuState& state)
     {
-        if (state.railFocus || state.depth >= kMaxDepth || state.stack[state.depth] >= def.pageCount)
+        if (isRailStyle(def))
         {
             if (def.categoryCount > 0)
             {
                 u8 cat = state.committedCategory < def.categoryCount ? state.committedCategory : 0;
-                switchCategory(def, state, cat, false);
+                bool validParked = (state.railCursor == cat && state.category == cat && state.depth < kMaxDepth
+                                    && state.stack[0] == def.categoryPages[cat]
+                                    && state.stack[state.depth] < def.pageCount);
+                if (!validParked)
+                {
+                    switchCategory(def, state, cat, true);
+                    return;
+                }
+                // Keep parked category/submenu/row intact while landing active
+                // Solo-Gold focus cleanly on the Left Rail.
+                state.railFocus = true;
+                state.railCursor = cat;
+                state.category = cat;
+                state.resetConfirmPage = 0;
+                enterPage(state, def, state.stack[state.depth], true);
                 return;
             }
             state.railFocus = false;
+            state.depth = 0;
+            state.stack[0] = 0;
+            enterPage(state, def, 0, true);
+            return;
+        }
+        state.railFocus = false;
+        if (def.categoryCount > 0)
+        {
+            u8 cat = state.committedCategory < def.categoryCount ? state.committedCategory : 0;
+            if (state.category != cat || state.depth >= kMaxDepth || state.stack[0] != def.categoryPages[cat]
+                || state.stack[state.depth] >= def.pageCount)
+            {
+                switchCategory(def, state, cat, false);
+                return;
+            }
+            state.railCursor = cat;
+        }
+        else if (state.depth >= kMaxDepth || state.stack[state.depth] >= def.pageCount)
+        {
             state.depth = 0;
             state.stack[0] = 0;
         }
@@ -1664,18 +1699,31 @@ namespace ui {
                 {
                     state.resetConfirmPage = 0;
                 }
-                if (in.a || (in.right > 0 && state.railCursor < def.categoryCount))
+                if (in.a)
                 {
                     state.resetConfirmPage = 0;
                     clearRailWrapDetent();
                     g_menuCore.anim.valid = 0;
                     if (state.railCursor < def.categoryCount)
                     {
-                        switchCategory(def, state, state.railCursor, false);
+                        bool resumeParked = (state.railCursor == state.category
+                                             && state.railCursor == state.committedCategory
+                                             && state.depth > 0 && state.depth < kMaxDepth
+                                             && state.stack[0] == def.categoryPages[state.railCursor]
+                                             && state.stack[state.depth] < def.pageCount);
+                        if (resumeParked)
+                        {
+                            state.railFocus = false;
+                            enterPage(state, def, state.stack[state.depth], true);
+                        }
+                        else
+                        {
+                            switchCategory(def, state, state.railCursor, false);
+                        }
                         g_menuCore.anim.hasScroll = 0;
                         sound = game::kSoundConfirm;
                     }
-                    else if (in.a)
+                    else
                     {
                         int u = state.railCursor - def.categoryCount;
                         if (u >= 0 && u < uCount)

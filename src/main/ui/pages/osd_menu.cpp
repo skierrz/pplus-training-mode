@@ -28,6 +28,9 @@ namespace pages {
 
     TM_LABELS_BEGIN(kTimingOsdFilter) TM_L("All") TM_L("Misses Only") TM_LABELS_END
     TM_LABELS_ASSERT(kTimingOsdFilter, 2, tm_timing_osd_filter_match);
+
+    TM_LABELS_BEGIN(kOsdStacking) TM_L("Pinned") TM_L("Rolling") TM_LABELS_END
+    TM_LABELS_ASSERT(kOsdStacking, 2, tm_osd_stacking_match);
 #endif
 
     static void osdRowEdited()
@@ -84,47 +87,48 @@ namespace pages {
         TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
                     osdPresetChanged),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL),
+        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
+               "Timing OSDs", kTimingOsdFilter, NULL, NULL),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagShowCpu, 1, 0,
+               "Show CPU OSDs", NULL, NULL, NULL),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Drill Auto OSDs", NULL, NULL,
+               main::extraLoaded),
+        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagRolling, 1, 0,
+               "OSD Stacking", kOsdStacking, NULL, NULL),
         TM_CHOICE_P("OSD Position", osd.position, kPosition, osd::kPositionCount, osd::kPositionSides,
                     lab::osdSettingsChanged),
         TM_CHOICE_P("OSD Style", osd.bgAlpha, kOsdStyles, main::kOsdStyleCount, main::kDefaultOsdAlpha, NULL),
         TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 3, "%d", NULL),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagShowCpu, 1, 0,
-               "Show CPU OSDs", NULL, NULL, NULL),
-        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
-               "Timing OSDs", kTimingOsdFilter, NULL, NULL),
-        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Drill Auto OSDs", NULL, NULL,
-               main::extraLoaded),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagFadeOverFighters, 1,
                0, "Fade Over Fighters", NULL, NULL, NULL)
     };
 
     static Option kIndivRows[] = {
-        // Top Competitive (0..6): Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Drill Auto OSDs.
+        // Page 1 Core (0..9): top competitive training OSDs visible zero-scroll.
         TM_TOGGLE("Wavedash", osd.wavedash, 0, osdRowEdited),
         TM_TOGGLE("L-Cancel", osd.lCancel, 0, osdRowEdited),
+        TM_TOGGLE("Fastfall", osd.fastfall, 0, osdRowEdited),
         TM_TOGGLE("Ledgedash", osd.ledgedashInfo, 0, osdRowEdited),
+        TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "Fighter Tech", NULL, osdRowEdited,
+               fighterTechRowEnabled),
         TM_TOGGLE("Act OoS", osd.actOos, 0, osdRowEdited),
         TM_TOGGLE("Shield Advantage", osd.frameAdvantage, 0, osdRowEdited),
         TM_TOGGLE("Hit Advantage", osd.frameAdvantageOnHit, 0, osdRowEdited),
-        TM_ROW(kKindToggle, 0, TM_FIELD(cpu.options.techTrackerOsd), 0, 1, 0, "Fighter Tech", NULL, osdRowEdited,
-               fighterTechRowEnabled),
-        // Movement & Tech (7..14).
+        TM_TOGGLE("Act Out of Lag", osd.actOoLag, 0, osdRowEdited),
+        TM_TOGGLE("Act Out of Air", osd.actOoAirborne, 0, osdRowEdited),
+        // Defense & Advanced Tech (10..20).
         TM_TOGGLE("Powershield", osd.powershield, 0, osdRowEdited),
+        TM_TOGGLE("SDI", osd.sdi, 0, osdRowEdited),
+        TM_TOGGLE("Act Out of Hitstun", osd.actOoHitstun, 0, osdRowEdited),
+        TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
+        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
         TM_TOGGLE("Dashback", osd.dashback, 0, osdRowEdited),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.rarOsd), 0, 1, 0, "RAR", NULL, osdRowEdited, main::extraLoaded),
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
                main::extraLoaded),
-        TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
         TM_TOGGLE("JC / Pivot Grab", osd.jumpCancel, 0, osdRowEdited),
-        TM_TOGGLE("Fastfall", osd.fastfall, 0, osdRowEdited),
-        TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited),
-        // Timing & Defense (15..20; Combo Summary cut).
-        TM_TOGGLE("Act Out of Lag", osd.actOoLag, 0, osdRowEdited),
-        TM_TOGGLE("Act Out of Air", osd.actOoAirborne, 0, osdRowEdited),
-        TM_TOGGLE("Act Out of Hitstun", osd.actOoHitstun, 0, osdRowEdited),
-        TM_TOGGLE("SDI", osd.sdi, 0, osdRowEdited),
-        TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
-        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited)
+        TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
+        TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);
 
@@ -140,7 +144,7 @@ namespace pages {
         const char* tech = main::extraFighterTechName();
         if (tech != NULL && tech[0] == '\0')
         {
-            kIndivRows[6].name = "Fighter Tech: N/A";
+            kIndivRows[4].name = "Fighter Tech: N/A";
             return false;
         }
         const char* name = NULL;
@@ -149,7 +153,7 @@ namespace pages {
             snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
             name = s_fighterTechRowName;
         }
-        kIndivRows[6].name = name != NULL ? name : "Fighter Tech";
+        kIndivRows[4].name = name != NULL ? name : "Fighter Tech";
         return true;
     }
 #else
@@ -164,7 +168,7 @@ namespace pages {
         {
             if (s_osdIndivRows != NULL)
             {
-                s_osdIndivRows[6].name = "Fighter Tech: N/A";
+                s_osdIndivRows[4].name = "Fighter Tech: N/A";
             }
             return false;
         }
@@ -176,7 +180,7 @@ namespace pages {
         }
         if (s_osdIndivRows != NULL)
         {
-            s_osdIndivRows[6].name = name != NULL ? name : s_fighterTechDefName;
+            s_osdIndivRows[4].name = name != NULL ? name : s_fighterTechDefName;
         }
         return true;
     }

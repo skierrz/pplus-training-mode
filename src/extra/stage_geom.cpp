@@ -2,6 +2,7 @@
 #include "extra/stage_geom.h"
 
 #include <ft/fighter.h>
+#include <ft/ft_entry.h>
 #include <so/camera/so_camera_module_impl.h>
 #include <so/collision/so_collision_hit_module_impl.h>
 #include <so/controller/so_controller_module_impl.h>
@@ -29,7 +30,9 @@
 #include "main/game/tracker.h"
 #include "main/settings.h"
 #include "main/ui/match_hud.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
 
 namespace tm {
 namespace extra {
@@ -675,8 +678,8 @@ namespace extra {
         }
     }
 
-    static void placePair(const game::FighterRef& ref, float x, float y, bool falling, bool setNoclip, float damage,
-                          float lr)
+    static void placePairAt(const game::FighterRef& ref, float x, float y, float partnerX, float partnerY,
+                            bool falling, bool setNoclip, float damage, float lr)
     {
         for (int i = 0; i < 2; i++)
         {
@@ -685,7 +688,9 @@ namespace extra {
             {
                 continue;
             }
-            warpSingle(f, x, y, falling, setNoclip, lr);
+            float fx = (i == 0) ? x : partnerX;
+            float fy = (i == 0) ? y : partnerY;
+            warpSingle(f, fx, fy, falling, setNoclip, lr);
             if (!falling)
             {
                 refreshAirSingle(f, game::fighterKind(ref.entryId, i != 0), true, false);
@@ -705,14 +710,57 @@ namespace extra {
         }
     }
 
+    static void resetWarpAiInputs(const game::FighterRef& ref)
+    {
+        ftEntry* entry = extraEntry(ref.entryId);
+        if (!game::isRam(entry) || !game::isRam(entry->m_input))
+        {
+            return;
+        }
+        const int count = (ref.partner != NULL && ref.partner != ref.fighter) ? 2 : 1;
+        for (int k = 0; k < count; k++)
+        {
+            if (k == 0 && !ref.cpu)
+            {
+                continue;
+            }
+            u32 inOff = (k == 0) ? 0x0Cu : 0x10u;
+            if (!game::isRamWord(entry->m_input, inOff))
+            {
+                continue;
+            }
+            u8* aiIn = reinterpret_cast<u8*>(game::wordAt(entry->m_input, inOff));
+            if (!game::isRamSpan(reinterpret_cast<u32>(aiIn), 0x94u))
+            {
+                continue;
+            }
+            if (k == 1 && game::wordAt(aiIn, 0x90u) != 0u)
+            {
+                u32 resetAddr = game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText,
+                                                          addrs::rel::kAiInputReset);
+                static const u32 kPrologue[2] = {0x9421FFE0u, 0x7C0802A6u};
+                if (game::code_probe::matchWords(resetAddr, kPrologue, 2u))
+                {
+                    typedef void (*AiInputResetFn)(void*);
+                    reinterpret_cast<AiInputResetFn>(resetAddr)(aiIn);
+                }
+            }
+            *reinterpret_cast<u32*>(aiIn + 0x0Cu) = 0u;
+            *reinterpret_cast<float*>(aiIn + 0x10u) = 0.0f;
+            *reinterpret_cast<float*>(aiIn + 0x14u) = 0.0f;
+            *reinterpret_cast<float*>(aiIn + 0x20u) = 0.0f;
+            *reinterpret_cast<float*>(aiIn + 0x24u) = 0.0f;
+        }
+    }
+
     void placeStanding(const game::FighterRef& ref, float x, float y, bool setNoclip, float damage, float lr)
     {
-        placePair(ref, x, y, false, setNoclip, damage, lr);
+        placePairAt(ref, x, y, x, y, false, setNoclip, damage, lr);
     }
 
     void placeFalling(const game::FighterRef& ref, float x, float y, bool setNoclip, float damage, float lr)
     {
-        placePair(ref, x, y, true, setNoclip, damage, lr);
+        placePairAt(ref, x, y, x, y, true, setNoclip, damage, lr);
     }
 
     void setFighterFacing(const game::FighterRef& ref, float lr)
@@ -791,17 +839,33 @@ namespace extra {
         clearWarpIntang(ref);
     }
 
-    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                         bool fallIfNoGround)
+    void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, bool noclip, float dmg,
+                                float lr, bool fallIfNoGround)
     {
         float gy = y;
         if (rayCheckGround(x, y + 20.0f, 50.0f, gy, true))
         {
             y = gy;
         }
-        placeStanding(ref, x, y, noclip, dmg, lr);
+        float py = y;
+        if (ref.partner != NULL && ref.partner != ref.fighter && partnerX != x)
+        {
+            float pgy = y;
+            if (rayCheckGround(partnerX, y + 20.0f, 50.0f, pgy, true))
+            {
+                py = pgy;
+            }
+        }
+        placePairAt(ref, x, y, partnerX, py, false, noclip, dmg, lr);
         finishStandingWarp(ref, noclip, fallIfNoGround);
         clearWarpIntang(ref);
+        resetWarpAiInputs(ref);
+    }
+
+    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
+                         bool fallIfNoGround)
+    {
+        warpGroundCleanPartner(ref, x, y, x, noclip, dmg, lr, fallIfNoGround);
     }
 
     bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,

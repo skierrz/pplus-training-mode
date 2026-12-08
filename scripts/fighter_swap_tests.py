@@ -298,6 +298,8 @@ def open_fighters_page(emu, fresh=True):
         emu.press(0, ["L"], frames=2, after=6)  # Wrap category 0 (Lab) -> 6 (Controls)
         emu.press(0, ["L"], frames=2, after=6)  # Step 6 (Controls) -> 5 (Stage & Cast), row 0 = Fighter Swap
         emu.press(0, ["A"], frames=2, after=6)  # Fighter Swap page, row 0
+    else:
+        emu.press(0, ["A"], frames=2, after=6)  # Resume parked Fighter Swap submenu from Left Rail
 
 
 def wait_swap_done(emu, sb, prev_completed, max_frames=240):
@@ -415,12 +417,12 @@ def sc_p1_swap_and_costume(emu):
     f_falco = fighters.by_player(0)
     dmg = fighters.damage(f_falco) if f_falco is not None else -1.0
     auto_ok = AUTO_SAVE_RE.search(emu.log_text()[pos:]) is not None
-    res.row("P1 Falco c2 + CSS icon 0x13 + selChar colorFile sync",
-            "kind=0x15 cos=2 file!=0 selFile==file icon=0x13",
+    res.row("P1 Falco c2 + CSS icon 0x13 + selChar CSS slot sync",
+            "kind=0x15 cos=2 file!=0 selSlot==2 icon=0x13",
             f"kind={p1_info['kind']:#x} cos={p1_info['colorNo']} file={p1_info['colorFile']} "
-            f"selFile={p1_sel_file} icon={p1_icon:#x}",
+            f"selSlot={p1_sel_file} icon={p1_icon:#x}",
             p1_info["kind"] == 0x15 and p1_info["colorNo"] == 2 and p1_info["colorFile"] != 0
-            and p1_sel_file == p1_info["colorFile"] and p1_icon == 0x13)
+            and p1_sel_file == p1_info["colorNo"] and p1_icon == 0x13)
     res.row("lockPercents re-applied 42% & auto-save fired", "dmg=42 auto=True",
             f"dmg={dmg:.1f} auto={auto_ok}", abs(dmg - 42.0) < 0.5 and auto_ok)
 
@@ -790,6 +792,252 @@ def sc_r_z_l_loads(emu):
     return res
 
 
+def read_css_area(emu, area_idx):
+    """Read live muSelCharPlayerArea fields on Training CSS."""
+    mgr = emu.ptr(nav.SCENE_MANAGER)
+    if mgr is None:
+        return None
+    scene = emu.ptr(mgr + 0x04)
+    if scene is None:
+        return None
+    task = emu.ptr(scene + nav.CSS_TASK)
+    if task is None:
+        return None
+    area = emu.ptr(task + nav.CSS_AREAS + 4 * area_idx)
+    if area is None:
+        return None
+    return {
+        "icon": emu.u32(area + nav.AREA_CHARACTER),
+        "colorNo": emu.u32(area + nav.AREA_COSTUME),
+        "nameId": struct.unpack(">i", emu.read(area + 0x1C8, 4))[0],
+    }
+
+
+def read_ft_pose(emu, ft_ptr):
+    """Read (x, y, lr, air, status) directly from a live Fighter*."""
+    acc = emu.ptr(ft_ptr + 0x60)
+    mods = emu.read(emu.ptr(acc + 0xD8), 0x78)
+    posture = struct.unpack_from(">I", mods, 0x0C)[0]
+    situation = struct.unpack_from(">I", mods, 0x14)[0]
+    status_mod = struct.unpack_from(">I", mods, 0x70)[0]
+    return {
+        "x": emu.f32(posture + 0x0C),
+        "y": emu.f32(posture + 0x10),
+        "lr": emu.f32(posture + 0x40),
+        "air": emu.u32(situation + 0x2C) == 2,
+        "status": emu.u32(status_mod + 0x34),
+    }
+
+
+def sc_css_portrait_card_safety(emu):
+    """CSS Blank Portrait Card regression: mid-match Fighter Swap with non-zero
+    costumes -> return to CSS -> L+R mode switch -> assert valid gmSelCharData
+    +0x05/+0x06 and live muSelCharPlayerArea portrait fields (zero blank card)."""
+    res = CT.Result("css-portrait-card-safety")
+    match_pos = len(emu.log_text())
+    sb, _base = start_clean_match(emu, "Mario", "Fox")
+
+    # Mid-match swap P1 -> Falco c2 and CPU -> Fox c4 (both non-zero costumes).
+    apply_swap_via_menu(emu, sb, p1="Falco", p1_cos=2, cpu="Fox", cpu_cos=4, fresh=True)
+    p1_m = player_init(emu, 0)
+    cpu_m = player_init(emu, 1)
+    p1_sel5 = sel_char_color_file(emu, 0)
+    cpu_sel5 = sel_char_color_file(emu, 1)
+    res.row("in-match swap wrote CSS slot indices to gmSelCharData +0x05",
+            "p1Slot=2 cpuSlot=4",
+            f"p1(cos={p1_m['colorNo']},file={p1_m['colorFile']},sel5={p1_sel5}) "
+            f"cpu(cos={cpu_m['colorNo']},file={cpu_m['colorFile']},sel5={cpu_sel5})",
+            p1_m["kind"] == 0x15 and p1_m["colorNo"] == 2 and p1_sel5 == 2
+            and cpu_m["kind"] == 0x07 and cpu_m["colorNo"] == 4 and cpu_sel5 == 4)
+
+    # Return to CSS and dismiss Boot Launcher onto Training Lab.
+    verify_match_exit_clean(emu, match_pos, res, "css-portrait-exit")
+    emu.wait_for("CSS scene after swap exit", lambda: nav.scene(emu)[0] == "scSelctCharacter", 240, every=2)
+    emu.advance(15)
+    if nav.drill_list_state(emu) == "open":
+        emu.press(0, ["A"], frames=3, after=20)
+        emu.wait_for("boot launcher close on CSS", lambda: nav.drill_list_state(emu) == "closed", 180, every=2)
+    emu.advance(15)
+
+    a0 = read_css_area(emu, 0)
+    a1 = read_css_area(emu, 1)
+    sel5_p1 = sel_char_color_file(emu, 0)
+    sel5_cpu = sel_char_color_file(emu, 1)
+    res.row("CSS return portrait cards valid (no out-of-range costume)",
+            "a0=(icon=0x13,col=2) a1=(icon=0x07,col=4)",
+            f"a0={a0} a1={a1} sel5=({sel5_p1},{sel5_cpu})",
+            a0 is not None and a1 is not None
+            and a0["icon"] == 0x13 and a0["colorNo"] == 2 and -1 <= a0["nameId"] <= 0x78
+            and a1["icon"] == 0x07 and a1["colorNo"] == 4 and -1 <= a1["nameId"] <= 0x78
+            and sel5_p1 == 2 and sel5_cpu == 4)
+
+    # Trigger L+R mode switch on CSS to row 6 (Wavedash / Waveland, 1P Solo),
+    # which forces select::reopen() and a full scSelCharacter rebuild.
+    attach_before = len(re.findall(r"\] menu: attached", emu.synced_log_text()))
+    emu.press(0, ["L", "R"], frames=4, after=15)
+    emu.wait_for("L+R launcher reopen", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
+    emu.advance(8)
+    for _ in range(6):
+        emu.press(0, [], stick=LT.DOWN, frames=2, after=5)
+    emu.press(0, ["A"], frames=3, after=30)
+    emu.wait_for("CSS reopen for Wavedash Solo",
+                 lambda: len(re.findall(r"\] menu: attached", emu.synced_log_text())) > attach_before
+                 and nav.scene(emu)[0] == "scSelctCharacter" and nav.drill_list_state(emu) == "closed",
+                 300, every=3)
+    emu.advance(20)
+    a0_mode = read_css_area(emu, 0)
+    sel5_mode_p1 = sel_char_color_file(emu, 0)
+    res.row("L+R mode switch (select::reopen) keeps P1 CSS portrait card intact",
+            "a0 icon=0x13 colorNo=2 nameId<=0x78 sel5=2",
+            f"a0={a0_mode} sel5={sel5_mode_p1}",
+            a0_mode is not None and a0_mode["icon"] == 0x13 and a0_mode["colorNo"] == 2
+            and -1 <= a0_mode["nameId"] <= 0x78 and sel5_mode_p1 == 2)
+
+    # Switch back to Training Lab (row 0, 2-area) via L+R and verify both portrait cards stay valid.
+    attach_mid = len(re.findall(r"\] menu: attached", emu.synced_log_text()))
+    emu.press(0, ["L", "R"], frames=4, after=15)
+    emu.wait_for("L+R launcher reopen 2", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
+    emu.advance(8)
+    for _ in range(6):
+        emu.press(0, [], stick=LT.UP, frames=2, after=5)
+    emu.press(0, ["A"], frames=3, after=30)
+    emu.wait_for("CSS reopen back to Training Lab",
+                 lambda: len(re.findall(r"\] menu: attached", emu.synced_log_text())) > attach_mid
+                 and nav.scene(emu)[0] == "scSelctCharacter" and nav.drill_list_state(emu) == "closed",
+                 300, every=3)
+    emu.advance(20)
+    a0_back = read_css_area(emu, 0)
+    a1_back = read_css_area(emu, 1)
+    sel5_back = (sel_char_color_file(emu, 0), sel_char_color_file(emu, 1))
+    res.row("L+R return to Training Lab preserves P1 & CPU portrait cards",
+            "a0=(0x13,2) a1=(0x07,4) sel5=(2,4)",
+            f"a0={a0_back} a1={a1_back} sel5={sel5_back}",
+            a0_back is not None and a1_back is not None
+            and a0_back["icon"] == 0x13 and a0_back["colorNo"] == 2 and -1 <= a0_back["nameId"] <= 0x78
+            and a1_back["icon"] == 0x07 and a1_back["colorNo"] == 4 and -1 <= a1_back["nameId"] <= 0x78
+            and sel5_back == (2, 4))
+    return res
+
+
+def sc_ice_climbers_place_cpu_nana(emu):
+    """Live Ice Climbers D-Pad Down = Place CPU Nana-safety regression:
+    verifies diagonal D-Down+D-Right rejection, clean D-Down warping Popo ~13u
+    in front of P1 facing P1 and Nana ~6u behind Popo grounded on the same
+    surface, and Nana staying calmly beside Popo for 35 frames after warp."""
+    res = CT.Result("ice-climbers-place-cpu-nana")
+    match_pos = len(emu.log_text())
+    sb, base = start_clean_match(emu, "Mario", "Fox")
+
+    # Confirm D-Pad Down defaults to Place CPU (0).
+    dpad_down_val = emu.u8(base + 31)
+    res.row("D-Pad Down defaults to Place CPU (0)", "0", str(dpad_down_val), dpad_down_val == 0)
+
+    # Swap CPU to Ice Climbers (Popo + Nana).
+    apply_swap_via_menu(emu, sb, cpu="Ice Climbers", cpu_cos=0, fresh=True)
+    game = CT.Game(emu)
+    en_p1 = game.entry(0)
+    en_ic = game.entry(1)
+    p1_ptr = en_p1["fighters"][0]
+    popo_ptr = en_ic["fighters"][0]
+    nana_ptr = en_ic["fighters"][1]
+    res.row("CPU swapped to Ice Climbers with live Popo + Nana", "both non-zero",
+            f"popo={popo_ptr:#x} nana={nana_ptr:#x}",
+            emu.is_ram(popo_ptr) and emu.is_ram(nana_ptr))
+
+    # Walk P1 safely onto the center-left/right stage floor (~80u from Popo, never off-ledge).
+    popo_init = read_ft_pose(emu, popo_ptr)
+    target_x = -20.0 if popo_init["x"] >= 0.0 else 20.0
+    for _ in range(90):
+        p1_cur = read_ft_pose(emu, p1_ptr)
+        if abs(p1_cur["x"] - target_x) <= 5.0 and not p1_cur["air"]:
+            break
+        stick_move = (205, 128) if p1_cur["x"] < target_x else (50, 128)
+        emu.hold(0, stick=stick_move)
+        emu.advance(2)
+    emu.neutral(0)
+    emu.advance(18)
+
+    p1_pre = read_ft_pose(emu, p1_ptr)
+    popo_pre = read_ft_pose(emu, popo_ptr)
+    nana_pre = read_ft_pose(emu, nana_ptr)
+    res.note(f"pre-warp: P1=({p1_pre['x']:.1f},{p1_pre['y']:.1f},lr={p1_pre['lr']:+.0f}) "
+             f"Popo=({popo_pre['x']:.1f},{popo_pre['y']:.1f}) Nana=({nana_pre['x']:.1f},{nana_pre['y']:.1f})")
+
+    # Diagonal press (D-Down + D-Right) must NOT trigger Place CPU.
+    emu.hold(0, buttons=["DDOWN", "DRIGHT"])
+    emu.advance(3)
+    emu.neutral(0)
+    emu.advance(6)
+    popo_diag = read_ft_pose(emu, popo_ptr)
+    diag_moved = abs(popo_diag["x"] - popo_pre["x"])
+    res.row("diagonal D-Down+D-Right rejected (no Place CPU)", "delta < 4u",
+            f"popo x {popo_pre['x']:.1f} -> {popo_diag['x']:.1f} (delta={diag_moved:.2f})",
+            diag_moved < 4.0)
+
+    # Clean D-Pad Down tap warps Popo ~13u in front of P1 (facing P1) and Nana behind Popo grounded.
+    emu.hold(0, buttons=["DDOWN"])
+    warp_frame = None
+    popo_w = nana_w = p1_w = None
+    f_trace = []
+    for fi in range(6):
+        emu.advance(1)
+        if fi == 1:
+            emu.neutral(0)
+        pp_i = read_ft_pose(emu, popo_ptr)
+        nn_i = read_ft_pose(emu, nana_ptr)
+        f_trace.append((fi + 1, round(pp_i["x"], 2), hex(pp_i["status"]), round(nn_i["x"], 2), hex(nn_i["status"])))
+        if warp_frame is None and abs(pp_i["x"] - popo_pre["x"]) > 15.0:
+            warp_frame = fi + 1
+        elif warp_frame is not None and popo_w is None:
+            popo_w = pp_i
+            nana_w = nn_i
+            p1_w = read_ft_pose(emu, p1_ptr)
+    res.note(f"warp f1..6 (f, popoX, popoSt, nanaX, nanaSt): {f_trace}")
+    if popo_w is None:
+        popo_w = read_ft_pose(emu, popo_ptr)
+        nana_w = read_ft_pose(emu, nana_ptr)
+        p1_w = read_ft_pose(emu, p1_ptr)
+    dx_popo = popo_w["x"] - p1_w["x"]
+    dx_nana_popo = nana_w["x"] - popo_w["x"]
+    popo_faces_p1 = (dx_popo * popo_w["lr"]) < 0.0
+    nana_behind_popo = (dx_nana_popo * dx_popo) > 0.0
+    res.row("clean D-Down warps Popo ~13u ahead facing P1 & Nana behind grounded",
+            "6<=|dx_p|<=18, facesP1, 3<=|dx_n|<=12, behind, grounded",
+            f"f={warp_frame} P1.x={p1_w['x']:.1f} Popo=({popo_w['x']:.1f},{popo_w['y']:.1f},lr={popo_w['lr']:+.0f},air={popo_w['air']}) "
+            f"Nana=({nana_w['x']:.1f},{nana_w['y']:.1f},st={nana_w['status']:#x},air={nana_w['air']}) "
+            f"dxP={dx_popo:+.1f} dxNP={dx_nana_popo:+.1f}",
+            warp_frame is not None and 6.0 <= abs(dx_popo) <= 18.0 and popo_faces_p1 and not popo_w["air"]
+            and 3.0 <= abs(dx_nana_popo) <= 12.0 and nana_behind_popo and not nana_w["air"]
+            and abs(nana_w["x"] - nana_pre["x"]) > 35.0)
+
+    # Advance 35 frames and verify Nana stays grounded in Wait (0x0), never sprints back
+    # toward Popo's old pre-warp x, and converges calmly right beside Popo.
+    min_dist_to_old = 999.0
+    nana_calm = True
+    seps = []
+    samples = []
+    for step_i in range(7):
+        emu.advance(5)
+        pp = read_ft_pose(emu, popo_ptr)
+        nn = read_ft_pose(emu, nana_ptr)
+        sep = abs(nn["x"] - pp["x"])
+        d_old = abs(nn["x"] - popo_pre["x"])
+        min_dist_to_old = min(min_dist_to_old, d_old)
+        if nn["status"] != 0 or nn["air"]:
+            nana_calm = False
+        seps.append(sep)
+        samples.append((5 * (step_i + 1), round(pp["x"], 1), round(nn["x"], 1), round(sep, 1), hex(nn["status"])))
+    converging = all(seps[i + 1] <= seps[i] + 0.1 for i in range(len(seps) - 1))
+    res.note(f"post-warp 35f trace (f, popoX, nanaX, sep, nanaSt): {samples}")
+    res.row("Nana stays calmly grounded in Wait & converges beside Popo for 35f",
+            "calmWait, converging, final_sep<=6u, min_dist_to_old>35u",
+            f"calm={nana_calm} converging={converging} final_sep={seps[-1]:.2f} min_dist_to_old={min_dist_to_old:.2f}",
+            nana_calm and converging and seps[-1] <= 6.0 and min_dist_to_old > 35.0)
+
+    verify_match_exit_clean(emu, match_pos, res, "ic-place-cpu")
+    return res
+
+
 ALL_SCENARIOS = [
     ("p1-swap-and-costume", sc_p1_swap_and_costume),
     ("cpu-swap-mechanics-rng", sc_cpu_swap_mechanics_rng),
@@ -797,6 +1045,8 @@ ALL_SCENARIOS = [
     ("active-scenario-and-recording-cleanup", sc_active_scenario_and_recording_cleanup),
     ("stress-swaps", sc_stress_swaps),
     ("r-z-l-loads", sc_r_z_l_loads),
+    ("css-portrait-card-safety", sc_css_portrait_card_safety),
+    ("ice-climbers-place-cpu-nana", sc_ice_climbers_place_cpu_nana),
 ]
 
 

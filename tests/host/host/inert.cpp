@@ -239,6 +239,10 @@ namespace savestate {
         const main::ControlSettings& c = main::settings().controls;
         return (c.dpadLeft == kLeftLoadState ? 1u : 0u) | (c.dpadRight == kRightSaveState ? 2u : 0u);
     }
+    u32 rawSystemHeld(int)
+    {
+        return 0u;
+    }
     void setOwnExclusion(u32, u32)
     {
     }

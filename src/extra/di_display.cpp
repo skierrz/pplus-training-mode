@@ -118,8 +118,10 @@ namespace extra {
         kLogSdiMul = 0x30,
         kMaxFrames = 150,
         kTrail = 9,
-        kWidthMain = 16,  // ~2.67 Wii px: crisp slim primary Live DI arc
-        kWidthGuide = 11, // ~1.83 Wii px: translucent background guide (solid on 480i CRT)
+        kWidthMain = 24,         // 4.00 Wii px: Tier 1 solid Live DI arc
+        kWidthGuide = 15,        // 2.50 Wii px: Tier 2 Survival / Combo / No-DI guide arcs
+        kWidthContactMain = 16,  // 2.67 Wii px: Tier 3 crisp contact mark for Live DI
+        kWidthContactGuide = 12, // 2.00 Wii px: Tier 3 crisp contact mark for guide arcs
         kGuideSlots = 3,  // 0: Survival, 1: Combo, 2: No-DI
         kGuideMaxPts = 152,
         kChord = 4,
@@ -609,12 +611,12 @@ namespace extra {
 
     // "Lands here": a line down to the floor and a bar along it. "Hits the
     // stage here": a line to the point touched and a cross on it.
-    static void drawContact(const Contact& c, float lift)
+    static void drawContact(const Contact& c, float lift, u8 markWidth)
     {
         gfx::Rgba m = c.land ? kLand : kHit;
         float w = c.land ? kMark : kMark * 0.6f;
         float h = c.land ? 0.0f : w;
-        gfx::lineBegin(GX_LINES, c.land ? 4 : 6, kWidthMain);
+        gfx::lineBegin(GX_LINES, c.land ? 4 : 6, markWidth);
         gfx::vertex(c.x, c.y + lift, m);
         gfx::vertex(c.sx, c.sy, m);
         gfx::vertex(c.sx - w, c.sy - h, m);
@@ -957,7 +959,8 @@ namespace extra {
             return;
         }
         drawFollow(s, c, body.frames - end, c.x, c.y, width, colour, tag);
-        drawContact(c, lift);
+        u8 contactWidth = static_cast<u8>(width == kWidthMain ? kWidthContactMain : kWidthContactGuide);
+        drawContact(c, lift, contactWidth);
 #if TM_TEST_TELEMETRY
         if (body.trace)
         {

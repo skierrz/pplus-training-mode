@@ -1198,7 +1198,7 @@ def lab_menu_exit(emu, timeout_frames=60 * 30):
     # category=103, railCursor=104, railFocus=105.
     for _ in range(8):
         raw = emu.read(state_ptr, 106)
-        if raw[0] == 0 and raw[105] != 0:
+        if raw[105] != 0:
             break
         emu.press(0, ["B"], frames=2, after=4)
     for _ in range(16):

@@ -1109,11 +1109,10 @@ namespace extra {
                 }
                 else
                 {
-                    bool dpadDownIsFa = main::settings().controls.dpadDown == main::kDownFrameAdvance;
-                    bool hideMoveCpu = dpadDownIsFa
-                                       || ((d == drills::kDrillLCancel || d == drills::kDrillHoverFloat)
-                                           && activeTargetMode(d, drillPracticeConfig()) == kTargetOff);
-                    drawShortcutHint(shortcutHintLabel(d, 0, 0, hideMoveCpu), s_rt.shortcutHintTimer, wide);
+                    bool hidePlaceCpu = main::settings().controls.dpadDown != main::kDownPlaceCpu
+                                        || ((d == drills::kDrillLCancel || d == drills::kDrillHoverFloat)
+                                            && activeTargetMode(d, drillPracticeConfig()) == kTargetOff);
+                    drawShortcutHint(shortcutHintLabel(d, 0, 0, hidePlaceCpu), s_rt.shortcutHintTimer, wide);
                     if (!game::frozen())
                     {
                         s_rt.shortcutHintTimer--;

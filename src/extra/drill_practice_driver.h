@@ -72,6 +72,7 @@ namespace extra {
     bool drillPracticeOnPad(u32 phase, gfPadStatus* pads);
     bool drillPracticeClaimsDpadLR();
     bool drillPracticeClaimsDpadDown();
+    void drillPracticeSyncTargetAnchor(int playerNo, float x, float y, float lr);
     void drillPracticeSetActiveDrill(u8 drillId);
     void drillPracticeApplyMenu();
     PracticeConfig& drillPracticeConfig();

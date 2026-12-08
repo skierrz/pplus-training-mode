@@ -74,6 +74,8 @@ namespace extra {
                       bool refreshAir, bool spendDj);
     void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
                          bool fallIfNoGround = false);
+    void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, bool noclip, float dmg,
+                                float lr, bool fallIfNoGround = false);
     bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
                        bool& haveHmn, bool& haveCpu);
     int readFighterHitlag(const soModuleEnumeration* m);

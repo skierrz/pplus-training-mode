@@ -244,12 +244,12 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
             {ui::pages::P_STAGE_CAST, 4},  // Right Platform
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
 
             // [6..8] Drill "More Setup" grounded/ledge (Ledgedash, Powershield, Footstool)
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
 
             // [9..13] BTT Main (5 rows)
             {kSynthPage, kSynthBttMode},
@@ -319,10 +319,10 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 56},  // Randomize Damage
             {kSynthPage, kSynthLinkCpu},   // CPU Options > (P_CPU)
             {kSynthPage, kSynthLinkStageCast}, // Stage & Cast > (P_STAGE_CAST)
-            {ui::pages::P_GENERAL, 6},     // Camera
-            {ui::pages::P_GENERAL, 7},     // Move Staling
+            {ui::pages::P_GENERAL, 7},     // Camera
+            {ui::pages::P_GENERAL, 6},     // Move Staling
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
 
             // [66..72] Techchase Main (7 rows)
             {ui::pages::P_SCENARIOS, 10},  // Setup
@@ -346,7 +346,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 17},  // Tumble Drift
             {ui::pages::P_TECH, 7},        // Mixup Weights > (P_TECH_WEIGHTS)
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_STAGE_CAST, 2},  // Platforms
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
@@ -367,9 +367,9 @@ namespace extra {
             // [98..107] Edgeguard Subpage "More Setup" (10 rows; Wolf Flash kept here)
             {ui::pages::P_CPU, 0},         // CPU Damage
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_CPU, 20},        // Ledge Option
+            {ui::pages::P_CPU, 16},        // Ledge Option
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_STAGE_CAST, 2},  // Platforms
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
@@ -390,10 +390,10 @@ namespace extra {
             // [117..123] SDI Training Subpage "More Setup" (7 rows; grounded)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_GENERAL, 1},     // P1 Damage
-            {ui::pages::P_GENERAL, 2},     // Lock P1 Damage
+            {ui::pages::P_GENERAL, 0},     // P1 Damage
+            {ui::pages::P_GENERAL, 1},     // Lock P1 Damage
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
 
             // [124..134] Ledgetech Main (11 rows; 8-9 visible)
@@ -416,7 +416,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
 
             // [143..149] Slide-Off Main (7 rows; 6 visible)
@@ -433,7 +433,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
             {ui::pages::P_STAGE_CAST, 2},  // Platforms
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
@@ -443,7 +443,7 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
             {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
             {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 0},     // Frame Advance
+            {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
 
             // [164..172] Crouch Cancelling Main (9 rows; 8 visible)
@@ -507,44 +507,44 @@ namespace extra {
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
         static const RowRef kVisNoDiSrc[10] = {
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 1},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 2},      // Input Viewer
-            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 4},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 6},      // Hitboxes
-            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 9},      // Match HUD
-            {ui::pages::P_DISPLAY, 11},     // Overlays & Bars > (P1-scoped in Solo)
+            {ui::pages::P_DISPLAY, 0},      // Hitboxes
+            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
+            {ui::pages::P_DISPLAY, 3},      // Overlays & Bars > (P1-scoped in Solo)
+            {ui::pages::P_DISPLAY, 5},      // Input Viewer
+            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
+            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
+            {ui::pages::P_DISPLAY, 8},      // Frame Meter
+            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
+            {ui::pages::P_DISPLAY, 10},     // Match HUD
             {ui::pages::P_DISPLAY, 12}      // Debug & Collision > (single quiet Track-2 door)
         };
 
         static const RowRef kVisFocusedSrc[11] = {
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 1},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 2},      // Input Viewer
-            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 4},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 6},      // Hitboxes
-            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 8},      // DI Display
-            {ui::pages::P_DISPLAY, 9},      // Match HUD
-            {ui::pages::P_DISPLAY, 11},     // Overlays & Bars >
+            {ui::pages::P_DISPLAY, 0},      // Hitboxes
+            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
+            {ui::pages::P_DISPLAY, 2},      // DI Display
+            {ui::pages::P_DISPLAY, 3},      // Overlays & Bars >
+            {ui::pages::P_DISPLAY, 5},      // Input Viewer
+            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
+            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
+            {ui::pages::P_DISPLAY, 8},      // Frame Meter
+            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
+            {ui::pages::P_DISPLAY, 10},     // Match HUD
             {ui::pages::P_DISPLAY, 12}      // Debug & Collision >
         };
 
         static const RowRef kVisSandboxSrc[12] = {
-            {ui::pages::P_DISPLAY, 0},      // Frame Meter
-            {ui::pages::P_DISPLAY, 1},      // Move Frame Data (conditional)
-            {ui::pages::P_DISPLAY, 2},      // Input Viewer
-            {ui::pages::P_DISPLAY, 3},      // Remapped Buttons (conditional)
-            {ui::pages::P_DISPLAY, 4},      // Button Labels (conditional)
-            {ui::pages::P_DISPLAY, 5},      // Combo Counter
-            {ui::pages::P_DISPLAY, 6},      // Hitboxes
-            {ui::pages::P_DISPLAY, 7},      // Hitbox Colors (conditional)
-            {ui::pages::P_DISPLAY, 8},      // DI Display
-            {ui::pages::P_DISPLAY, 9},      // Match HUD
-            {ui::pages::P_DISPLAY, 11},     // Overlays & Bars >
+            {ui::pages::P_DISPLAY, 0},      // Hitboxes
+            {ui::pages::P_DISPLAY, 1},      // Hitbox Colors (conditional)
+            {ui::pages::P_DISPLAY, 2},      // DI Display
+            {ui::pages::P_DISPLAY, 3},      // Overlays & Bars >
+            {ui::pages::P_DISPLAY, 4},      // Combo Counter
+            {ui::pages::P_DISPLAY, 5},      // Input Viewer
+            {ui::pages::P_DISPLAY, 6},      // Remapped Buttons (conditional)
+            {ui::pages::P_DISPLAY, 7},      // Button Labels (conditional)
+            {ui::pages::P_DISPLAY, 8},      // Frame Meter
+            {ui::pages::P_DISPLAY, 9},      // Move Frame Data (conditional)
+            {ui::pages::P_DISPLAY, 10},     // Match HUD
             {ui::pages::P_DISPLAY, 12}      // Debug & Collision >
         };
 
@@ -1279,7 +1279,7 @@ namespace extra {
             {
                 RowRef rr = kRowPool[d.mainStart + i];
                 ui::Option o = resolveRowRef(base, rr, d);
-                if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 0))
+                if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 4))
                 {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
@@ -1300,12 +1300,12 @@ namespace extra {
             {
                 RowRef rr = kRowPool[d.subStart + i];
                 ui::Option o = resolveRowRef(base, rr, d);
-                if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 0))
+                if (gateSpeed && rr.page == ui::pages::P_GENERAL && (rr.row == 5 || rr.row == 4))
                 {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
                 }
-                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_CPU && rr.row == 20)
+                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_CPU && rr.row == 16)
                 {
                     o.flags |= ui::kFlagHideWhenDisabled;
                     o.enabled = edgeguardLedgeOptEnabled;
@@ -1346,9 +1346,9 @@ namespace extra {
             int pCnt = 0;
             bool gated = gateSpeed;
             const RowRef kFixedHead[3] = {
-                {ui::pages::P_CONTROLS, 7},  // Menu Style
-                {ui::pages::P_CONTROLS, 8},  // Menu Accent
-                {ui::pages::P_DISPLAY, 10}   // Colorblind Mode
+                {ui::pages::P_CONTROLS, 6},  // Menu Style
+                {ui::pages::P_CONTROLS, 7},  // Menu Accent
+                {ui::pages::P_DISPLAY, 11}   // Colorblind Mode
             };
             for (int i = 0; i < 3; i++)
             {
@@ -1588,7 +1588,7 @@ namespace extra {
                        && off != TM_FIELD(osd.maxMessages)
                        && !((off == TM_FIELD(osdPresets.flags))
                             && (o.min == main::kOsdFlagMissesOnly || o.min == main::kOsdFlagFadeOverFighters
-                                || !solo));
+                                || o.min == main::kOsdFlagRolling || !solo));
             }
             if (pageId == P_OSD_INDIVIDUAL)
             {

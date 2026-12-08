@@ -426,8 +426,10 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         emu.h.call("frame_advance", n=1)
         shots_taken.append(shot_while_paused(emu, "timing-meter-wavedash-16x9"))
 
-        # Wait for hold to finish, then test Act-Out mode (3) with a grounded spotdodge / roll.
-        emu.h.call("frame_advance", n=35)
+        # Wait for the 240f (4.0s) hold to expire, then test Act-Out mode (3) with a grounded spotdodge / roll.
+        emu.h.call("frame_advance", n=245)
+        if read_tmtm(emu, tmtm)["slots"][0]["active"] != 0:
+            fails.append(f"16:9 WD 240f hold did not expire after 245f: {read_tmtm(emu, tmtm)['slots'][0]}")
         emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="03")
         emu.hold(0, ["R"], stick=(128, 28))
         emu.h.call("frame_advance", n=4)

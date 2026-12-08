@@ -265,13 +265,7 @@ TEST(credits, lab_menu_utility_row_and_boot_menu_shortcut)
     ui::MenuState ms;
     const ui::MenuDef& def = ui::labMenu();
     ui::menuReset(def, ms);
-    // Master-Detail: first open lands in Category 0's options pane; B backs out to left rail.
-    CHECK(!ms.railFocus);
-    CHECK_EQ(0, static_cast<int>(ms.railCursor));
-    ui::MenuInput back;
-    std::memset(&back, 0, sizeof(back));
-    back.b = true;
-    CHECK(ui::menuStep(def, ms, back));
+    // Sidebar mode opens consistently on the Left Rail at Category 0.
     CHECK(ms.railFocus);
     CHECK_EQ(0, static_cast<int>(ms.railCursor));
 

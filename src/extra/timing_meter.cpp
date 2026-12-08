@@ -16,6 +16,7 @@
 #include "main/display/display.h"
 #include "main/game/body.h"
 #include "main/game/fighters.h"
+#include "main/game/freeze.h"
 #include "main/game/motion.h"
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
@@ -269,7 +270,8 @@ namespace extra {
         const TimingSlotState& st = net->slots[chosenP];
         const TimingBarView& v = st.view;
         const bool isHold = (v.phase == kTmPhaseHold);
-        float alpha = isHold ? (v.holdLeft >= 8u ? 1.0f : (i2f(v.holdLeft) * 0.125f)) : 1.0f;
+        const bool hitFlashOn = (v.holdLeft > (st.holdMax > kTmHitFlashFrames ? st.holdMax - kTmHitFlashFrames : 0u));
+        float alpha = isHold ? tmHoldAlpha(v.holdLeft, st.holdMax, game::frozen()) : 1.0f;
         if (alpha <= 0.02f) return;
 
         const u8 cbMode = ui::activeColorblindMode();
@@ -312,10 +314,10 @@ namespace extra {
                 if (lcInfo.pressCell >= 0)
                 {
                     targets[targetCount++] = i2f(lcInfo.pressCell);
-                    if (lcInfo.grade == 2u && v.holdLeft > 50u)
+                    if (lcInfo.grade == 2u && hitFlashOn)
                     {
                         fx.flashCell = static_cast<int>(lcInfo.pressCell);
-                        fx.flashAlpha = 0.75f;
+                        fx.flashAlpha = 0.35f;
                     }
                 }
                 strncpy(cap, lcInfo.token, sizeof(cap) - 1);
@@ -342,7 +344,7 @@ namespace extra {
                     int pf = st.holdDelta < 1 ? 1 : (st.holdDelta > 7 ? 7 : static_cast<int>(st.holdDelta));
                     int hitCell = 14 - pf;
                     if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
-                    if (v.holdLeft > 50u) { fx.flashCell = hitCell; fx.flashAlpha = 0.75f; }
+                    if (hitFlashOn) { fx.flashCell = hitCell; fx.flashAlpha = 0.35f; }
                     snprintf(cap, sizeof(cap), "f%d/7", pf);
                 }
                 else if (v.outcome == kTmOutcomeEarly)
@@ -397,7 +399,7 @@ namespace extra {
                 if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
                 if (d == 1 && v.outcome == kTmOutcomeHit)
                 {
-                    if (v.holdLeft > 50u) { fx.flashCell = 7; fx.flashAlpha = 0.75f; }
+                    if (hitFlashOn) { fx.flashCell = 7; fx.flashAlpha = 0.35f; }
                     strcpy(cap, "f1 OK");
                 }
                 else

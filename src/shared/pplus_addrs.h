@@ -31,6 +31,7 @@ namespace addrs {
         static const u32 kCameraGetInstance = 0x8009BE74u;      // CameraController::getInstance
         static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
         static const u32 kCameraRemoveQuake = 0x8009DD40u;      // cmRemoveQuake(int)
+        static const u32 kMuSelchToGmKind = 0x800AF80Cu;        // muMenu::exchangeMuSelchkind2GmCharacterKind
         static const u32 kSetObjScale = 0x800B6E08u;            // MuObject::setScale
         static const u32 kMuMsgAttachMuObject = 0x800B8DECu;    // MuMsg::attachMuObject
         static const u32 kMuMsgPrintf = 0x800B9230u;            // MuMsg::printf
@@ -155,6 +156,7 @@ namespace addrs {
         static const u32 kCollSearchRenderDebug = 0x807597DCu;   // soCollisionSearchModuleImpl::renderDebug
         static const u32 kSoAreaSetup = 0x807AE3F8u;             // soAreaModuleImpl::setup
         static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
+        static const u32 kAiInputReset = 0x80905768u;            // aiInput::reset (clears aiAct/target/pos history)
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
         static const u32 kHitModuleVtable = 0x80AE2B60u;         // soCollisionHitModuleImpl vtable
         static const u32 kShieldModuleVtable = 0x80AE31C0u;      // soCollisionShieldModuleImpl vtable
