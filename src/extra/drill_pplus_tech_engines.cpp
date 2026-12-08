@@ -620,6 +620,9 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     const FootstoolAgtState* pplusTechFootstoolAgt(int trackedSlot)
     {
         const SlotEngine* e = activeEngine(trackedSlot);
@@ -631,6 +634,9 @@ namespace extra {
         const SlotEngine* e = activeEngine(trackedSlot);
         return e != NULL ? &e->fh : NULL;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #if TM_TEST_TELEMETRY
     const PPlusTechDebugBlock* pplusTechDebugBlock()

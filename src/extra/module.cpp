@@ -5,20 +5,13 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
-#include "extra/btt_menu.h"
-#include "extra/character_rng.h"
-#include "extra/combo_break_rush.h"
-#include "extra/combo_trainer.h"
-#include "extra/credits_modal.h"
-#include "extra/curated_isolation.h"
 #include "extra/di_display.h"
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
 #include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hover_ps_engines.h"
-#include "extra/drill_hud.h"
 #include "extra/drill_pplus_tech_engines.h"
-#include "extra/drill_practice_driver.h"
+#include "extra/extra2_bridge.h"
 #include "extra/fighter_swap.h"
 #include "extra/frame_data.h"
 #include "extra/grab_visualizer.h"
@@ -26,27 +19,17 @@
 #include "extra/hitbox_heatmap.h"
 #include "extra/hud_draw.h"
 #include "extra/input_viewer.h"
-#include "extra/item_training.h"
-#include "extra/lab_tools.h"
-#include "extra/ledge_pocket_draw.h"
 #include "extra/menu_descriptions.h"
-#include "extra/menu_summaries.h"
 #include "extra/net_alloc.h"
-#include "extra/olimar_lab.h"
 #include "extra/pplus_recovery.h"
-#include "extra/pplus_tech_tracker.h"
 #include "extra/psa_inspector.h"
 #include "extra/replay_hud.h"
-#include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
 #ifdef TM_ENABLE_TMS_STREAMER
 #include "extra/tms_streamer.h"
 #endif
-#include "extra/tech_sparkle.h"
-#include "extra/timing_meter.h"
 #include "extra/ui_assets.h"
-#include "extra/wolf_flash.h"
 #include "main/cpu/script_source.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
@@ -98,7 +81,44 @@ namespace extra {
     static bool s_replaySession = false;
     static bool s_replayPromoted = false;
     static main::ExtraHooks* s_dynHooks = NULL;
+    static const Extra2Bridge* s_extra2 = NULL;
+    static main::ExtraHooks s_trainHooks;
     static void syncReplayPromotion();
+
+    bool extra2CpuInStandby()
+    {
+        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2CpuInStandby, NULL) != 0u;
+    }
+
+    bool extra2RushActive()
+    {
+        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2RushActive, NULL) != 0u;
+    }
+
+    int extra2DrillHudActiveId()
+    {
+        return (s_extra2 != NULL && s_extra2->query != NULL) ? static_cast<int>(s_extra2->query(kE2DrillHudId, NULL)) : 0;
+    }
+
+    bool extra2ScenarioWantsDraw(const game::MatchState& match)
+    {
+        return s_extra2 != NULL && s_extra2->query != NULL && s_extra2->query(kE2ScenarioWantsDraw, &match) != 0u;
+    }
+
+    int extra2ScenarioPlateRows(const game::MatchState& match)
+    {
+        return (s_extra2 != NULL && s_extra2->query != NULL)
+                   ? static_cast<int>(s_extra2->query(kE2ScenarioPlateRows, &match))
+                   : 0;
+    }
+
+    void extra2SwapOp(u32 op, const void* argA, const void* argB)
+    {
+        if (s_extra2 != NULL && s_extra2->onSwapOp != NULL)
+        {
+            s_extra2->onSwapOp(op, argA, argB);
+        }
+    }
 
     // The match module's version and interface version (its data), the
     // tracker's frame and slot 0's status (its functions), and the trace
@@ -125,8 +145,10 @@ namespace extra {
         if (!s_vsReadOnly)
         {
             fighterSwapTick(match);
-            scenarioPresetsOnRender(match);
-            drillPracticeApplyHudVisibility(match);
+            if (s_extra2 != NULL && s_extra2->onPreRender != NULL)
+            {
+                s_extra2->onPreRender(match);
+            }
         }
         if (!match.running)
         {
@@ -144,45 +166,28 @@ namespace extra {
         const bool replayModal = s_replaySession && game::replayModalOpen();
         const bool liveHud = !modalUp && !match.paused && !lab::menuOpen() && !replayModal;
         const bool liveTrain = !vsRo && liveHud;
-        bool drawDrill = !vsRo && !modalUp && (drillHudHook(0, NULL) & 1u) != 0u;
-        bool drawAdap = (liveTrain || (s_replayPromoted && liveHud)) && !drillPracticeCpuInStandby()
+        bool drawExtra2 = !vsRo && s_extra2 != NULL && s_extra2->wantsRender2d != NULL
+                          && s_extra2->wantsRender2d(match, modalUp, liveTrain);
+        bool drawAdap = (liveTrain || (s_replayPromoted && liveHud)) && !extra2CpuInStandby()
                         && main::settings().cpu.options.control == cpu::kControlLab
                         && main::settings().cpu.options.adaptiveMode != cpu::kAdaptiveOff;
-        bool drawScen = liveTrain && scenarioPresetsWantsDraw(match);
-        bool drawRush = liveTrain && comboBreakRushActive();
-        bool drawMeters = liveTrain && main::settings().comboTrainer.enabledMeters != 0u;
-        bool drawTiming = liveTrain && main::settings().osd.timingMeter != main::kTimingMeterOff;
         bool drawLog = liveHud && main::settings().general.actionLog != main::kActionLogOff;
         bool drawCpuTag = liveTrain && match.training;
-        bool drawCredits = creditsModalVisible();
         bool drawReplay = s_replaySession && replayHudWantsDraw(match);
-        if (drawDrill || drawAdap || drawScen || drawRush || drawMeters || drawTiming || drawLog || drawCpuTag
-            || drawCredits || drawReplay)
+        if (drawExtra2 || drawAdap || drawLog || drawCpuTag || drawReplay)
         {
             gfx::begin();
-            if (drawMeters)
+            if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
-                comboTrainerDraw2d(match);
-            }
-            if (drawTiming)
-            {
-                timingMeterDraw2d(match);
-            }
-            if (drawDrill)
-            {
-                drillHudDraw(match);
+                s_extra2->onRender2d(match, modalUp, liveTrain, 0u);
             }
             if (drawAdap)
             {
                 adaptiveCpuDraw(match);
             }
-            if (drawScen)
+            if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
-                scenarioPresetsDraw(match);
-            }
-            if (drawRush)
-            {
-                comboBreakRushDraw(match);
+                s_extra2->onRender2d(match, modalUp, liveTrain, 1u);
             }
             if (drawLog)
             {
@@ -192,9 +197,9 @@ namespace extra {
             {
                 drawCpuStatusTag(match, lab::menuOpen());
             }
-            if (drawCredits)
+            if (drawExtra2 && s_extra2->onRender2d != NULL)
             {
-                creditsModalDraw();
+                s_extra2->onRender2d(match, modalUp, liveTrain, 2u);
             }
             if (drawReplay)
             {
@@ -229,22 +234,16 @@ namespace extra {
         }
         fighterSwapTick(game::matchState());
         frameDataFrame();
-        scenarioPresetsFrame();
-        comboTrainerFrame();
         extraFrameSnapshotCapture();
         coreDrillEnginesFrame();
         hoverPsFrame();
         pplusTechFrame();
-        itemTrainingStep();
-        drillPracticeFrame();
-        drillHudFrame();
-        techTrackerFrame();
-        techSparkleFrame();
-        wolfFlashFrame();
-        timingMeterFrame();
+        if (s_extra2 != NULL && s_extra2->onFrame != NULL)
+        {
+            s_extra2->onFrame();
+        }
         heatmapTick();
         adaptiveCpuFrame();
-        comboBreakRushFrame();
         actionLogFrame();
     }
 
@@ -263,17 +262,13 @@ namespace extra {
         extraFrameSnapshotReset();
         frameDataReset();
         pplusRecoveryReset(-1);
-        comboTrainerReset();
         coreDrillEnginesSavestateReset();
         hoverPsResetTransient();
         pplusTechReset();
-        drillHudSavestateReset();
-        drillPracticeReset();
-        techTrackerReset();
-        techSparkleReset();
-        wolfFlashReset();
-        timingMeterReset();
-        comboBreakRushReset();
+        if (s_extra2 != NULL && s_extra2->onComboReset != NULL)
+        {
+            s_extra2->onComboReset();
+        }
         actionLogReset();
     }
 
@@ -284,51 +279,28 @@ namespace extra {
 
     static bool onCpuStep(const cpu::Owner& who, const cpu::View& v, Fighter* f, cpu::Frame& out, u32 lastButtons)
     {
-        if (drillPracticeCpuStep(who, v, f, out, lastButtons))
+        if (s_extra2 != NULL && s_extra2->onCpuStep != NULL)
         {
-            return true;
+            return s_extra2->onCpuStep(who, v, f, out, lastButtons);
         }
-        return scenarioPresetsCpuStep(who, v, f, out, lastButtons);
+        return false;
     }
 
     static void onTimingAndPracticeDraw(const game::MatchState& match)
     {
-        timingMeterDraw(match);
-        wolfFlashDraw3d(match);
-        drillPracticeDraw(match);
-        comboBreakRushDraw3d(match);
-        ledgePocketDraw3d(match);
-        scenarioPresetsDraw3d(match);
+        if (s_extra2 != NULL && s_extra2->onTimingAndPracticeDraw != NULL)
+        {
+            s_extra2->onTimingAndPracticeDraw(match);
+        }
     }
 
     static u32 onDrillHook(u32 phase, gfPadStatus* pads)
     {
         if (pads != NULL)
         {
-            u32 rushBits = comboBreakRushHook(phase, pads);
-            return rushBits | drillHudHook(phase, pads);
+            return (s_extra2 != NULL && s_extra2->onDrillHook != NULL) ? s_extra2->onDrillHook(phase, pads) : 0u;
         }
-        u32 bits = drillHudHook(phase, pads);
-        if (scenarioPresetsWantsCpuPreempt())
-        {
-            bits |= 128u;
-        }
-        if (main::settings().stageOptions.ledgeGrabBox != 0u || scenarioPresetsWants3dDraw())
-        {
-            bits |= 8u;
-        }
-        if (comboBreakRushActive())
-        {
-            if (phase == 2u && !comboBreakRushModalOpen())
-            {
-                ui::layout::setLabBand(ui::layout::comboBreakHudBox(gfx::widescreen()));
-            }
-            bits |= 1u | 8u;
-            if (comboBreakRushModalOpen())
-            {
-                bits |= 2u;
-            }
-        }
+        u32 bits = (s_extra2 != NULL && s_extra2->onDrillHook != NULL) ? s_extra2->onDrillHook(phase, pads) : 0u;
         if (pads == NULL && phase == 2u && main::settings().general.actionLog != main::kActionLogOff)
         {
             int maxP = 2;
@@ -366,9 +338,9 @@ namespace extra {
 
     static const char* onOptionDesc(u8 pageId, u8 row)
     {
-        if (pageId == ui::pages::P_COUNT && row == 11u)
+        if (pageId == ui::pages::P_COUNT && row == 11u && s_extra2 != NULL && s_extra2->creditsDesc != NULL)
         {
-            return creditsMenuDesc();
+            return s_extra2->creditsDesc();
         }
         return optionDesc(pageId, row);
     }
@@ -398,8 +370,10 @@ namespace extra {
 
     static void onSavedView(main::Settings& out)
     {
-        scenarioPresetsSavedView(out);
-        curatedIsolationSavedView(out);
+        if (s_extra2 != NULL && s_extra2->onSavedView != NULL)
+        {
+            s_extra2->onSavedView(out);
+        }
     }
 
     static void onMatchHud(u32 op, s32 arg, const game::MatchState* match)
@@ -588,25 +562,69 @@ namespace extra {
 
     static const main::ExtraHooks kHooks = {
         main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
-        onRender,          alterRow,           alterEdited,        diDraw,
+        onRender,          NULL,               NULL,               diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
-        frameDataMeasured, frameDataShieldHoldFullMove, characterRng, stageOptions,
-        pplusRecoveryStep, pplusRecoveryReset, comboTrainerDraw,   onComboReset,
+        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      stageOptions,
+        pplusRecoveryStep, pplusRecoveryReset, NULL,               onComboReset,
         heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
-        scenarioPresetsCall, onCpuStep,        onSavedView,        grabVizDraw,
+        NULL,              onCpuStep,          onSavedView,        grabVizDraw,
         fighterSwapRow,    fighterSwapChanged, fighterSwapApply,   fighterSwapBusy,
         onOptionDesc,      uiAssetsDrawPageOverlay,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
-        osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
+        osdTopStartYHook,  NULL,               NULL,               NULL,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
         onRecordingFile,   onBackendHook,      game::replayStepPads,
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw,     techTrackerHumanFighterLabel
+        record::slotDropFront, onMenuDraw,     NULL
     };
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool registerExtra2(const Extra2Bridge* bridge)
+    {
+        if (s_vsReadOnly)
+        {
+            return false;
+        }
+        if (bridge == NULL)
+        {
+            fighterSwapSetCastFilter(NULL);
+            s_extra2 = NULL;
+            s_trainHooks = kHooks;
+            main::setExtra2Exclusion(false);
+            TM_LOG("extra: extra2 detached\n");
+            return true;
+        }
+        if (bridge->abiMagic != kExtra2BridgeMagic || bridge->abiVersion != kExtra2BridgeVersion
+            || bridge->abiSize != static_cast<u16>(sizeof(Extra2Bridge)))
+        {
+            TM_LOG("extra: extra2 ABI mismatch (%08x/%u/%u)\n", bridge->abiMagic,
+                   static_cast<u32>(bridge->abiVersion), static_cast<u32>(bridge->abiSize));
+            return false;
+        }
+        s_extra2 = bridge;
+        s_trainHooks = kHooks;
+        s_trainHooks.alterRow = bridge->alterRow;
+        s_trainHooks.alterEdited = bridge->alterEdited;
+        s_trainHooks.characterRng = bridge->characterRng;
+        s_trainHooks.comboDraw = bridge->comboDraw;
+        s_trainHooks.scenarioCall = bridge->scenarioCall;
+        s_trainHooks.olimarAction = bridge->olimarAction;
+        s_trainHooks.submenuSummary = bridge->submenuSummary;
+        s_trainHooks.creditsHook = bridge->creditsHook;
+        s_trainHooks.fighterTechName = bridge->fighterTechName;
+        main::setExtra2Exclusion(true);
+        TM_LOG("extra: extra2 registered\n");
+        return true;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static void fillReplayPromotedHooks(main::ExtraHooks& dst)
     {
@@ -730,22 +748,18 @@ namespace extra {
                    isExtReplay ? "ext-replay" : (isSqReplay ? "sqReplay" : "read-only VS"), main::kModule.buildVersion);
             return true;
         }
+        s_extra2 = NULL;
         game::statusNamesAttach();
         extraFrameSnapshotAttach();
         menuDescAttach();
         stageGeomAttach();
         pplusRecoveryAttach();
-        comboTrainerAttach();
         coreDrillEnginesAttach();
         hoverPsAttach();
         pplusTechAttach();
-        techTrackerAttach();
         adaptiveCpuAttach();
-        curatedIsolationAttach();
-        scenarioPresetsAttach();
         diAttach();
         frameDataAttach();
-        characterRngAttach();
         stageOptionsAttach();
         heatmapAttach();
         grabVizAttach();
@@ -753,16 +767,8 @@ namespace extra {
         uiAssetsAttach();
         inputViewerAttach();
         hitboxColorsAttach();
-        techSparkleAttach();
-        wolfFlashAttach();
         psaInspectorAttach();
-        timingMeterAttach();
-        itemTrainingAttach();
-        drillPracticeAttach();
-        drillHudAttach();
-        comboBreakRushAttach();
         actionLogAttach();
-        creditsModalAttach();
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
         record::liteStartState().clear();
@@ -773,7 +779,8 @@ namespace extra {
 #if TM_TEST_TELEMETRY
         cpu::scriptAttach();
 #endif
-        if (!main::setExtraHooks(&kHooks))
+        s_trainHooks = kHooks;
+        if (!main::setExtraHooks(&s_trainHooks))
         {
             detach();
             return false;
@@ -815,6 +822,8 @@ namespace extra {
             TM_LOG("extra: detaching\n");
             return;
         }
+        s_extra2 = NULL;
+        main::setExtra2Exclusion(false);
         game::readyGoSkipRestore();
 #if TM_TEST_TELEMETRY
         cpu::scriptDetach();
@@ -826,40 +835,23 @@ namespace extra {
         record::liteStartState().clear();
         record::storageFree();
         game::codeMenuMatchDetach();
-        creditsModalDetach();
         actionLogDetach();
-        comboBreakRushDetach();
-        drillHudDetach();
-        drillPracticeDetach();
-        itemTrainingDetach();
-        timingMeterDetach();
         psaInspectorDetach();
-        wolfFlashDetach();
-        techSparkleDetach();
         hitboxColorsDetach();
         inputViewerDetach();
         uiAssetsDetach();
-        techTrackerDetach();
         pplusTechDetach();
         fighterSwapDetach();
-        // Restore any active Scenario Preset settings snapshot before unloading,
-        // then uninstall any curated menu buffer and restore Home Lab on top.
-        scenarioPresetsDetach();
-        curatedMenuUninstall();
-        curatedIsolationDetach();
         // Project+'s own Draw DI is put back as it was.
         diHideDrawDi(false);
         diDetach();
         frameDataDetach();
-        // Peach's item odds go back to the file's value.
-        characterRngDetach();
         stageOptionsDetach();
         heatmapDetach();
         grabVizDetach();
         adaptiveCpuDetach();
         coreDrillEnginesDetach();
         hoverPsDetach();
-        comboTrainerDetach();
         pplusRecoveryDetach();
         stageGeomDetach();
         menuDescDetach();

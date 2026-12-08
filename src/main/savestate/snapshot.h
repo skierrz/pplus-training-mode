@@ -64,7 +64,9 @@ namespace savestate {
     // Bitmask (bits 0..kMaxQuickSlots-1) of quick slots evicted on the last capture.
     u8 droppedQuickMask();
     // Frees the slot buffers (match end, or the fighters' heaps are needed).
-    void release();
+    // Pass freeNet = true only on final detach to release SnapshotNet back to
+    // the shared Heaps::Network slab.
+    void release(bool freeNet = false);
     bool holdingBuffers();
     // True if any held chunk lives in Fighter3Resource or Fighter3Resource2
     // (must release when raising CPUs 1 -> 2 before Fighter 3 loads).

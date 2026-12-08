@@ -85,6 +85,7 @@ namespace extra {
 #else
 #ifdef __MWERKS__
 #define TM_GEOM_FN
+#pragma force_active on
 #else
 #define TM_GEOM_FN inline
 #endif
@@ -397,6 +398,9 @@ namespace extra {
         return sampleOffstageMode(g, sideChoice, static_cast<u8>(mode + 1), rng, outX, outY);
     }
 #undef TM_GEOM_FN
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 #endif
 }
 }

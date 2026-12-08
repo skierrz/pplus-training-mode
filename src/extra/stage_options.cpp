@@ -1,5 +1,7 @@
 #include "extra/stage_options.h"
 
+#include "extra/extra2_bridge.h"
+
 #include <math.h>
 #include <string.h>
 #include <gf/gf_archive.h>
@@ -913,10 +915,14 @@ namespace extra {
             if (call == main::kStageChanged && layoutChanged)
             {
                 stageGeomReset();
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                extra2SwapOp(kE2StageLayoutChanged, NULL, NULL);
+#else
                 if (comboBreakRushActive())
                 {
                     comboBreakRushOnStageLayoutChanged();
                 }
+#endif
                 u8 preset = ui::pages::scenarioMenuState()->preset;
                 if (preset == ui::pages::kPresetShieldDrop || preset == ui::pages::kPresetSlideOff
                     || preset == ui::pages::kPresetTechchase)

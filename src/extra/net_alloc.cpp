@@ -33,7 +33,7 @@ namespace extra {
         // Heaps::Network against P+'s 0x10BA20 costume decompression buffer).
         enum {
             kArenaCap = 80 * 1024,
-            kCostumeReserve = 0x110000
+            kCostumeReserve = game::kCostumeReserve
         };
 
         u8* s_arena = NULL;
@@ -138,11 +138,13 @@ namespace extra {
     void* allocStockOrNetZero(u32 bytes)
     {
         u32 need = (bytes + 31u) & ~31u;
+        const u32 kStockFloor = game::kStockPackReserve + game::kPoolBlockHeader;
         game::HeapUsage u;
-        if (need != 0 && game::heapUsage(0x3Du, u) && u.largest >= need + 0x8020u)
+        if (need != 0 && game::heapUsage(0x3Du, u)
+            && u.largest >= kStockFloor && u.largest - kStockFloor >= need)
         {
             const char* hn = game::heapName(0x3Du);
-            if (hn[0] == 'S' && hn[5] == 'R')
+            if (strcmp(hn, "StockResource") == 0)
             {
                 void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(static_cast<Heaps::HeapType>(0x3Du)), need, 32);
                 if (game::isRam(p))
@@ -202,6 +204,9 @@ namespace extra {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     Stage* extraStage()
     {
         return g_Stage;
@@ -294,5 +299,8 @@ namespace extra {
         const u32* words = reinterpret_cast<const u32*>(game::wordAt(w, 0x1C));
         return game::isRam(words) && ((words[wordIdx] >> (index & 31u)) & 1u) != 0u;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

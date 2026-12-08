@@ -440,7 +440,11 @@ namespace extra {
         {
             game::MatchState m = game::matchState();
             return s_net != NULL && m.running && m.training
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                   && (!drillActive() || extra2RushActive() || extra2DrillHudActiveId() != 0)
+#else
                    && (!drillActive() || comboBreakRushActive() || drillHudActiveId() != 0)
+#endif
                    && !s_net->swapInProgress && !savestate::loadingFiles();
         }
 #ifndef TM_MODULE_EXTRA
@@ -659,8 +663,17 @@ namespace extra {
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                    extra2SwapOp(kE2RestoreSwap, &net.savedScenarioMenu, &net.savedScenarioExt);
+#else
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
+#endif
                 }
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                bool didP1 = net.p1Swapped;
+                net.p1Swapped = false;
+                extra2SwapOp(kE2PostSwapDone, didP1 ? &net : NULL, NULL);
+#else
                 if (net.p1Swapped)
                 {
                     net.p1Swapped = false;
@@ -671,6 +684,7 @@ namespace extra {
                 {
                     drillPracticeReset();
                 }
+#endif
             }
         }
         else
@@ -712,7 +726,11 @@ namespace extra {
                 if (net.hadActiveScenario)
                 {
                     net.hadActiveScenario = false;
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+                    extra2SwapOp(kE2RestoreSwap, &net.savedScenarioMenu, &net.savedScenarioExt);
+#else
                     scenarioPresetsRestoreAfterSwap(net.savedScenarioMenu, net.savedScenarioExt);
+#endif
                 }
                 net.p1Swapped = false;
                 memset(net.pending, 0, sizeof(net.pending));
@@ -808,15 +826,21 @@ namespace extra {
                 net.savedScenarioMenu = *curScen;
                 net.savedScenarioExt = *curExt;
             }
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+            extra2SwapOp(kE2PrepareSwap, NULL, NULL);
+#else
             scenarioPresetsPrepareSwap();
             drillHudPrepareSwap();
             comboBreakRushPrepareSwap();
+#endif
             record::prepareSwap();
             savestate::resetForSwap();
             cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
             lab::prepareSwap();
             diReset();
+#if !(defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2))
             comboTrainerReset();
+#endif
             coreDrillEnginesSavestateReset();
             hoverPsResetTransient();
             pplusTechReset();
@@ -829,7 +853,9 @@ namespace extra {
             }
             // Detach/restore Peach FitPeach.pac odds and Dedede FitDedede.pac Waddle
             // weights BEFORE stLoaderPlayer frees the outgoing fighter's .pac files.
+#if !(defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2))
             characterRngPrepareSwap();
+#endif
 
             // ---- 2. Write gmPlayerInitData / gmSelCharData for every changed player ----
             memset(net.pending, 0, sizeof(net.pending));
@@ -931,7 +957,11 @@ namespace extra {
                                      u8 targetIcons[game::kMaxFighters], bool active[game::kMaxFighters],
                                      bool wantChange[game::kMaxFighters], int& p1Slot, int& cpuSlot)
         {
+#if defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2)
+            if (drillActive() && !extra2RushActive() && extra2DrillHudActiveId() == 0)
+#else
             if (drillActive() && !comboBreakRushActive() && drillHudActiveId() == 0)
+#endif
             {
                 recordRefusal(kRefuseDrill, "drill active");
                 return NULL;
@@ -1060,6 +1090,9 @@ namespace extra {
                     p1Slot, cpuSlot, cpuChanged, newCpuKind, true);
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool fighterSwapRequestCpu(u8 gmKind, bool closeMenu)
     {
         if (s_net == NULL || drillPracticeCpuInStandby())
@@ -1109,6 +1142,9 @@ namespace extra {
     {
         s_castFilter = filter;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     FighterSwapAllowFn fighterSwapCastFilter()
     {

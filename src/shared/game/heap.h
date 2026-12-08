@@ -30,10 +30,30 @@ namespace game {
     // Logs one heap's size, free bytes, free-block count and largest block.
     void logHeap(Heaps::HeapType heap);
 
+    enum {
+        // Reserve 0x110000 B (1,088 KiB) contiguous in Heaps::Network so P+'s
+        // costume decompression (FitSamus27.pac = 0x10BA20 B) and Wii HOME Menu
+        // (~949 KiB) never fragment or fail.
+        kCostumeReserve = 0x110000u,
+        // Minimum reserve for strictly transient pause/CSS-only recording I/O
+        // buffers (<= 192 KiB) freed before gameplay or fighter loads resume.
+        kMinTransientReserve = 0x80000u,
+        kPoolBlockHeader = 0x20u,
+        // Custom HD stock-icon pack margin inside Heaps::StockResource (0x3D).
+        kStockPackReserve = 0x8000u
+    };
+
+    // Centralized guarded Heaps::Network allocator (compiled into MAIN and MENU;
+    // exported from MAIN for EXTRA/EXTRA2; implemented in host fakes on PC).
+    // Enforces `reserve >= kMinTransientReserve` plus pool block header overhead
+    // against Heaps::Network largest free block.
+    void* allocNetworkReserve(u32 bytes, u32 reserve, bool zero);
+
 #ifdef __MWERKS__
-    // Shared MAIN-resident Heaps::Network allocator and compact FP/mem helpers
-    // (exported from MAIN; stub/menu do not link these).
+    // Shared MAIN-resident Heaps::Network pooled allocator (kCostumeReserve)
+    // and StockResource fallback, plus compact FP/mem helpers.
     void* allocNetworkZero(u32 bytes);
+    void* allocStockOrNetworkZero(u32 bytes);
     void freeNetworkSlot(void** slot);
     float i2f(s32 v);
     float u2f(u32 v);

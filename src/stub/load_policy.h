@@ -7,7 +7,7 @@ class gfScene;
 
 namespace tm {
 namespace policy {
-    enum { kMaxPlacements = 2 };
+    enum { kMaxPlacements = 3 };
 
     // Which module kind to load, and into which heap.
     struct Placement {

@@ -33,6 +33,9 @@
 
 namespace tm {
 namespace extra {
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     enum {
         kRayFighterMask = 1,
         kCacheFrames = 15,
@@ -933,5 +936,8 @@ namespace extra {
             }
         }
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

@@ -252,10 +252,103 @@ def test_temp_budget_enforcement():
         assert os.path.exists(out_path)
 
 
+def test_extra2_imports_and_far_calls():
+    with tempfile.TemporaryDirectory() as td:
+        stub_path = os.path.join(td, "stub.rel")
+        match_path = os.path.join(td, "match.rel")
+        extra_path = os.path.join(td, "extra.rel")
+        extra2_path = os.path.join(td, "extra2.rel")
+        bad_extra_path = os.path.join(td, "bad_extra.rel")
+        out_path = os.path.join(td, "out.rel")
+
+        stub_rel = build_synthetic_rel(21581, b"\x4E\x80\x00\x20" * 16, b"\x00" * 16, 0x20, [(0, [])])
+        match_rel = build_synthetic_rel(21582, b"\x4E\x80\x00\x20" * 32, b"\x00" * 16, 0x20, [(0, [])])
+
+        # extra imports match (21582) and DOL (0).
+        t_extra = bytearray(b"\x60\x00\x00\x00" * 32)
+        struct.pack_into(">I", t_extra, 0x10, 0x48000001)
+        struct.pack_into(">I", t_extra, 0x14, 0x48000001)
+        extra_rel = build_synthetic_rel(
+            21584, t_extra, b"\x00" * 16, 0x20,
+            [(21582, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
+             (0, [(1, 0x14, P.R_PPC_REL24, 0, 0x80004000)])],
+        )
+
+        # extra2 imports BOTH match (21582) AND extra (21584) plus DOL (0).
+        t_extra2 = bytearray(b"\x60\x00\x00\x00" * 32)
+        struct.pack_into(">I", t_extra2, 0x10, 0x48000001)
+        struct.pack_into(">I", t_extra2, 0x14, 0x48000001)
+        struct.pack_into(">I", t_extra2, 0x18, 0x48000001)
+        extra2_rel = build_synthetic_rel(
+            21585, t_extra2, b"\x00" * 16, 0x20,
+            [(21582, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
+             (21584, [(1, 0x14, P.R_PPC_REL24, 1, 0x80)]),
+             (0, [(1, 0x18, P.R_PPC_REL24, 0, 0x80004000)])],
+        )
+
+        # Disallowed reverse edge: extra importing extra2 must fail MAY_IMPORT.
+        bad_extra_rel = build_synthetic_rel(
+            21584, t_extra, b"\x00" * 16, 0x20,
+            [(21585, [(1, 0x10, P.R_PPC_REL24, 1, 0x40)]),
+             (0, [(1, 0x14, P.R_PPC_REL24, 0, 0x80004000)])],
+        )
+
+        open(stub_path, "wb").write(stub_rel)
+        open(match_path, "wb").write(match_rel)
+        open(extra_path, "wb").write(extra_rel)
+        open(extra2_path, "wb").write(extra2_rel)
+        open(bad_extra_path, "wb").write(bad_extra_rel)
+
+        class GoodArgs:
+            stub = stub_path
+            module = [
+                f"match:21582:{match_path}",
+                f"extra:21584:{extra_path}",
+                f"extra2:21585:{extra2_path}",
+            ]
+            stub_budget = 20480
+            temp_budget = 65536
+            budget = ["match=292832", "extra=393216", "extra2=393216"]
+            far_calls = ["extra", "extra2"]
+            break_kind = None
+            break_module = ""
+            pad = 0
+            output = out_path
+
+        assert P.cmd_pack(GoodArgs) == 0, "expected match + extra + extra2 pack with far-calls to succeed"
+        pkg = open(out_path, "rb").read()
+        magic, ver, count, tbl_off = struct.unpack_from(">4I", pkg, len(pkg) - 32)
+        assert magic == P.TRAILER_MAGIC and ver == P.FORMAT_VERSION and count == 3
+        found_xtr2 = False
+        for i in range(count):
+            mid, kind, off, sz, _ = struct.unpack_from(">5I", pkg, tbl_off + i * 32)
+            if kind == P.KINDS["extra2"]:
+                found_xtr2 = True
+                assert mid == 21585
+                sl = pkg[off:off + sz]
+                h = P.rel_header(sl, "extra2")
+                assert P.count_external_rel24(sl, h, "extra2") == 0
+        assert found_xtr2, "extra2 entry missing from TMPK trailer"
+
+        GoodArgs.module = [
+            f"match:21582:{match_path}",
+            f"extra:21584:{bad_extra_path}",
+            f"extra2:21585:{extra2_path}",
+        ]
+        GoodArgs.output = os.path.join(td, "bad.rel")
+        try:
+            bad_rc = P.cmd_pack(GoodArgs)
+        except SystemExit as exc:
+            bad_rc = exc.code
+        assert bad_rc != 0, "extra importing extra2 must fail MAY_IMPORT"
+        assert not os.path.exists(GoodArgs.output)
+
+
 def main():
     test_trampoline_synthesis_and_nop_spacers()
     test_temp_budget_enforcement()
-    print("test_pack_rel: 2/2 PASS")
+    test_extra2_imports_and_far_calls()
+    print("test_pack_rel: 3/3 PASS")
     return 0
 
 

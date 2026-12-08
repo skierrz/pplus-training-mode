@@ -366,7 +366,10 @@ namespace record {
         s.end = static_cast<u16>(s.end - frames);
     }
 
-    // Alter Inputs frame editor (called directly inside extra by lab_tools.cpp).
+    // Alter Inputs frame editor (called directly from extra2 by lab_tools.cpp).
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool slotEdit(Slot& s, int t, const Input& in)
     {
         if (s.end > kMaxFrames || t < s.start || t >= s.end)
@@ -377,5 +380,8 @@ namespace record {
         pack(s, t, in);
         return s.lossy == lossy;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 }
 }

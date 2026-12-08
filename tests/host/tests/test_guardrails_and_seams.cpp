@@ -2,6 +2,7 @@
 // seam unit tests (scope-aware Reset Page, fighterSwap cast filter), and
 // adversarial host fuzzing (high-latency SD, binary parsers, CuratedIsolation
 // state-machine fuzzing, 4-controller chord fuzzing, and NaN/Inf math fuzzing).
+#include <gf/gf_memory_pool.h>
 #include <math.h>
 #include <string.h>
 
@@ -33,6 +34,7 @@
 #include "menu/session.h"
 #include "shared/brres_dict.h"
 #include "shared/drill_session.h"
+#include "shared/game/heap.h"
 
 namespace guardrails_unit {
 using namespace tm;
@@ -660,5 +662,42 @@ TEST(fuzz, nan_inf_and_extreme_coords_in_geom_di_and_heatmap)
     CHECK(extra::isOffstageGeom(g, kHuge, 0.0f));
     CHECK(extra::isOffstageGeom(g, -kHuge, 0.0f));
     CHECK(!extra::isOffstageGeom(g, 0.0f, 10.0f));
+}
+
+TEST(guardrails, network_heap_reserve_enforces_costume_floor_and_fails_closed)
+{
+    // Exact boundary: kCostumeReserve (0x110000) + kPoolBlockHeader (0x20) + 64 bytes.
+    const u32 kNeed = 64u;
+    const u32 kMinRoom = game::kCostumeReserve + game::kPoolBlockHeader + kNeed;
+
+    // 1 byte short of costume reserve + header + request must fail closed (NULL).
+    host::fakes::setHeapRoom(Heaps::Network, kMinRoom - 1u);
+    CHECK(game::allocNetworkReserve(kNeed, game::kCostumeReserve, true) == NULL);
+
+    // Exact boundary must succeed and zero the returned payload.
+    host::fakes::setHeapRoom(Heaps::Network, kMinRoom);
+    u8* p = static_cast<u8*>(game::allocNetworkReserve(kNeed, game::kCostumeReserve, true));
+    REQUIRE(p != NULL);
+    for (u32 i = 0; i < kNeed; i++)
+    {
+        CHECK_EQ(0u, static_cast<u32>(p[i]));
+    }
+    // Second alloc with no remaining headroom above kCostumeReserve must fail closed.
+    CHECK(game::allocNetworkReserve(32u, game::kCostumeReserve, true) == NULL);
+    free(p);
+
+    // Zero-size and u32-wraparound reserve/size requests always fail closed (NULL).
+    CHECK(game::allocNetworkReserve(0u, game::kCostumeReserve, true) == NULL);
+    CHECK(game::allocNetworkReserve(64u, 0xFFFFFFFFu, true) == NULL);
+    CHECK(game::allocNetworkReserve(64u, 0xFFFFFFFFu - game::kPoolBlockHeader + 1u, true) == NULL);
+    CHECK(game::allocNetworkReserve(0xFFFFFFFFu, game::kCostumeReserve, true) == NULL);
+
+    // Custom lower transient reserve (e.g. kMinTransientReserve) cannot dip below kMinTransientReserve.
+    host::fakes::setHeapRoom(Heaps::Network, game::kMinTransientReserve + game::kPoolBlockHeader + 31u);
+    CHECK(game::allocNetworkReserve(32u, 0u, false) == NULL);
+    host::fakes::setHeapRoom(Heaps::Network, game::kMinTransientReserve + game::kPoolBlockHeader + 32u);
+    void* t = game::allocNetworkReserve(32u, 0u, false);
+    REQUIRE(t != NULL);
+    free(t);
 }
 }

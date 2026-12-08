@@ -802,7 +802,7 @@ namespace savestate {
     const OSSectionInfo* snap_detail::foreignModuleSections(OSModuleInfo* m, u32& countOut)
     {
         countOut = 0u;
-        if (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 3)
+        if (m->id >= TM_STUB_MODULE_ID && m->id <= TM_STUB_MODULE_ID + 4)
         {
             return NULL;
         }
@@ -1418,7 +1418,7 @@ namespace savestate {
         return kOk;
     }
 
-    void release()
+    void release(bool freeNet)
     {
         for (u32 i = 0; i < s_chunkCount; i++)
         {
@@ -1442,8 +1442,14 @@ namespace savestate {
         s_droppedMask = 0;
         if (s_net != NULL)
         {
-            gfHeapManager::free(s_net);
-            s_net = NULL;
+            if (freeNet)
+            {
+                game::freeNetworkSlot(reinterpret_cast<void**>(&s_net));
+            }
+            else
+            {
+                memset(s_net, 0, sizeof(SnapshotNet));
+            }
         }
     }
 

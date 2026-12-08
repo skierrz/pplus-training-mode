@@ -1080,11 +1080,7 @@ namespace game {
         }
         unregisterRemoveWatch("match ending", true);
 #ifdef __MWERKS__
-        if (s_slots != NULL)
-        {
-            free(s_slots);
-            s_slots = NULL;
-        }
+        freeNetworkSlot(reinterpret_cast<void**>(&s_slots));
 #endif
         countOwed();
         TM_LOG("tracker: %u registrations, %u removals, %u lost, %u moved, %d frames, %u with changes not kept\n",

@@ -72,7 +72,7 @@ namespace pages {
         }
         if (s_dynRows == NULL)
         {
-            s_dynRows = static_cast<Option*>(game::allocNetworkZero(static_cast<u32>(sizeof(Option) * kDynRowTotal)));
+            s_dynRows = static_cast<Option*>(game::allocStockOrNetworkZero(static_cast<u32>(sizeof(Option) * kDynRowTotal)));
         }
         if (s_dynRows == NULL)
         {

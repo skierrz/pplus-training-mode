@@ -524,7 +524,7 @@ TEST(prop_ui, olimar_bitpack_colorblind_vs_policy_and_select_rules)
             }
             else if (in.trainingMode)
             {
-                CHECK_EQ(static_cast<int>(policy::kPlanMatchAndExtra), static_cast<int>(plan));
+                CHECK_EQ(static_cast<int>(policy::kPlanMatchExtraAndExtra2), static_cast<int>(plan));
                 CHECK_EQ(static_cast<int>(policy::kExtraHeapPokemon), static_cast<int>(heap));
             }
             else

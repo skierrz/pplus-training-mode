@@ -134,6 +134,12 @@ namespace policy {
             {
                 out[1].heap = Heaps::AssistFigureResource;
             }
+            if (plan == kPlanMatchExtraAndExtra2)
+            {
+                out[2].kind = iface::kKindExtra2;
+                out[2].heap = Heaps::AssistFigureResource;
+                out[2].onlyIfEmpty = true;
+            }
             return plan;
         }
         if (!netplay && game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))

@@ -7,6 +7,9 @@
 #include <string.h>
 
 #include "main/cpu/driver.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/net_alloc.h"
+#endif
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
@@ -76,8 +79,12 @@ namespace cpu {
     {
         if (s_blocks == NULL)
         {
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+            s_blocks = extra::allocNetArray<ScriptBlock>(kScriptBlocks);
+#else
             s_blocks = static_cast<ScriptBlock*>(
                 game::allocNetworkZero(static_cast<u32>(sizeof(ScriptBlock) * kScriptBlocks)));
+#endif
         }
         if (s_blocks == NULL)
         {
@@ -107,7 +114,11 @@ namespace cpu {
             s_sources[i].generation = 0;
             s_sources[i].framesLeft = 0;
         }
+#if defined(TM_MODULE_EXTRA) && defined(__MWERKS__)
+        extra::freeNetPtr(s_blocks);
+#else
         game::freeNetworkSlot(reinterpret_cast<void**>(&s_blocks));
+#endif
     }
 
     void scriptClaim(const Owner& who)

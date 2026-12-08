@@ -253,9 +253,12 @@ def run_strict_mmu(rel, cpu_core=5):
 
         table = L.heap_table(emu)
         poke = table.get("PokemonResource")
-        if poke is None or poke[2] < 1:
-            raise StrictError(f"strict-mmu: PokemonResource missing extra module ({poke})")
-        print(f"  extra MEM2 loaded OK: PokemonResource={poke}")
+        assist = table.get("AssistFigureResource")
+        if poke is None or poke[2] != 1:
+            raise StrictError(f"strict-mmu: PokemonResource expected 1 block (extra), got {poke}")
+        if assist is None or assist[2] != 1:
+            raise StrictError(f"strict-mmu: AssistFigureResource expected 1 block (extra2), got {assist}")
+        print(f"  extra/extra2 MEM2 loaded OK: PokemonResource={poke}, AssistFigureResource={assist}")
 
         # Save + load savestate via real controller D-pad path under strict MMU + AccurateCPUCache.
         gf0 = nav.game_frame(emu)
@@ -301,9 +304,13 @@ def run_strict_mmu(rel, cpu_core=5):
 
         nav.finish_training(emu)
         emu.advance(30)
-        poke_after = L.heap_table(emu).get("PokemonResource")
+        after_tbl = L.heap_table(emu)
+        poke_after = after_tbl.get("PokemonResource")
+        assist_after = after_tbl.get("AssistFigureResource")
         if poke_after is not None and poke_after[2] != 0:
             raise StrictError(f"strict-mmu: PokemonResource leaked after exit: {poke_after}")
+        if assist_after is not None and assist_after[2] != 0:
+            raise StrictError(f"strict-mmu: AssistFigureResource leaked after exit: {assist_after}")
         _assert_clean_unload(emu, match_pos, "strict-mmu")
     print("strict-mmu: PASS")
 
@@ -317,9 +324,13 @@ def run_strict_dsp_lle(rel, cpu_core=5):
         nav.start_training_match(emu, "mario", "fox", stage="final_destination", seed_rng=True)
         emu.advance(45)
 
-        poke = L.heap_table(emu).get("PokemonResource")
-        if poke is None or poke[2] < 1:
-            raise StrictError(f"strict-dsp-lle: PokemonResource missing extra module ({poke})")
+        lle_tbl = L.heap_table(emu)
+        poke = lle_tbl.get("PokemonResource")
+        assist = lle_tbl.get("AssistFigureResource")
+        if poke is None or poke[2] != 1:
+            raise StrictError(f"strict-dsp-lle: PokemonResource expected 1 block (extra), got {poke}")
+        if assist is None or assist[2] != 1:
+            raise StrictError(f"strict-dsp-lle: AssistFigureResource expected 1 block (extra2), got {assist}")
 
         # Exercise Lab Menu navigation sounds under synchronous DSP LLE (clearReverbSend IRQ lock).
         lab = LT.Lab(emu, [])
@@ -353,9 +364,13 @@ def run_strict_dsp_lle(rel, cpu_core=5):
 
         nav.finish_training(emu)
         emu.advance(30)
-        poke_after = L.heap_table(emu).get("PokemonResource")
+        lle_after = L.heap_table(emu)
+        poke_after = lle_after.get("PokemonResource")
+        assist_after = lle_after.get("AssistFigureResource")
         if poke_after is not None and poke_after[2] != 0:
             raise StrictError(f"strict-dsp-lle: PokemonResource leaked after exit: {poke_after}")
+        if assist_after is not None and assist_after[2] != 0:
+            raise StrictError(f"strict-dsp-lle: AssistFigureResource leaked after exit: {assist_after}")
         _assert_clean_unload(emu, match_pos, "strict-dsp-lle")
     print("strict-dsp-lle: PASS")
 

@@ -1172,7 +1172,7 @@ namespace savestate {
     {
         s_modeBlocked = false;
         bool held = holdingBuffers();
-        release();
+        release(true);
         TM_LOG("savestate: %u saves, %u loads, %u refused; slot %s\n", s_saves, s_loads, s_refusals,
                held ? "freed" : "never taken");
     }

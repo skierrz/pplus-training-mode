@@ -888,6 +888,10 @@ namespace ui {
         float inset = 7.0f * xs;
         float maxW = width - 2.0f * inset;
         float capTop = top + 6.0f;
+        float tx = left + inset;
+        gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, occ);
+        gfx::Rgba fgBuilt = style::scaleAlpha(style::kText, occ);
+        gfx::Rgba fgDisabled = style::scaleAlpha(style::kTextDisabled, occ);
         char buf[64];
         for (int r = 0; r < rows; r++)
         {
@@ -901,14 +905,8 @@ namespace ui {
                     TM_LOG("info P%d: %s\n", ref.playerNo + 1, buf);
                 }
 #endif
-                float tx = left + inset;
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
-                float tw = gfx::textTabularWidth(buf, scale);
-                float sx = (tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
-                gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, occ);
-                gfx::Rgba fgCol = style::scaleAlpha(built ? style::kText : style::kTextDisabled, occ);
-                gfx::textTabular(tx + xs, ty + 1.0f, buf, shCol, sx, scale);
-                gfx::textTabular(tx, ty, buf, fgCol, sx, scale);
+                gfx::textTabularShadowFit(tx, ty, maxW, buf, built ? fgBuilt : fgDisabled, shCol, scale, xs, 1.0f);
             }
         }
         return top + height;

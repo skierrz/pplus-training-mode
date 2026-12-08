@@ -102,6 +102,7 @@ namespace gfx {
         u32 dispResource;
         u32 glyphMinF;
         u32 glyphMagF;
+        u8 digitMaxAdv;
     };
     static GlyphCache* s_glyphCache = NULL;
 
@@ -123,6 +124,7 @@ namespace gfx {
                 c->haveGlyph[i] = 0;
             }
             c->sheetCount = 0;
+            c->digitMaxAdv = 0;
             c->glyphResource = resource;
             c->glyphMinF = minF;
             c->glyphMagF = magF;
@@ -272,22 +274,51 @@ namespace gfx {
         WGPIPE.us = g.v1;
     }
 
-    static float drawBatched(ms::CharWriter& w, float x, float y, const char* str, Rgba color, float sx, float sy)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static float drawBatched(ms::CharWriter& w, float x, float y, const char* str, Rgba color, float sx, float sy,
+                             bool tabular = false, bool draw = true, float maxW = 0.0f, Rgba shadowColor = 0u,
+                             float shDx = 0.0f, float shDy = 0.0f)
     {
         syncGlyphCache(w);
         float mx = w.m_104;
         float mw = w.m_unknownFontWidthModifier;
+        float cellW = 0.0f;
+        if (tabular)
+        {
+            u8 maxAdv = s_glyphCache->digitMaxAdv;
+            if (maxAdv == 0)
+            {
+                for (u8 d = '0'; d <= '9'; d++)
+                {
+                    ensureGlyph(d);
+                    s8 adv = s_glyphCache->glyphs[d - kGlyphFirst].advance;
+                    if (adv > 0 && static_cast<u8>(adv) > maxAdv)
+                    {
+                        maxAdv = static_cast<u8>(adv);
+                    }
+                }
+                s_glyphCache->digitMaxAdv = maxAdv;
+            }
+            cellW = mw * (sx * (static_cast<float>(maxAdv) * mx));
+        }
         float curX = x;
         const char* p = str;
+        bool firstChunk = true;
         while (*p != '\0')
         {
             if (static_cast<u32>(static_cast<u8>(*p) - kGlyphFirst) >= kGlyphCodes)
             {
-                w.SetTextColor(nw4r::ut::Color(color));
-                w.SetScale(sx, sy);
-                w.SetCursor(curX, y, 0.0f);
-                w.Print(static_cast<u8>(*p));
-                curX = w.GetCursorX();
+                if (draw)
+                {
+                    w.SetTextColor(nw4r::ut::Color(color));
+                    w.SetScale(sx, sy);
+                    w.SetCursor(curX, y, 0.0f);
+                    w.Print(static_cast<u8>(*p));
+                    curX = w.GetCursorX();
+                }
+                firstChunk = false;
                 p++;
                 continue;
             }
@@ -308,7 +339,19 @@ namespace gfx {
                 u8 idx = static_cast<u8>(c - kGlyphFirst);
                 ensureGlyph(c);
                 const Glyph& g = s_glyphCache->glyphs[idx];
-                if (g.width != 0)
+                bool isPct = tabular && c == '%';
+                float adv = mw * ((isPct ? (sx * 0.8f) : sx) * (static_cast<float>(g.advance) * mx));
+                float gx = curX;
+                if (tabular && c >= '0' && c <= '9')
+                {
+                    float off = (cellW - adv) * 0.5f;
+                    if (off > 0.0f)
+                    {
+                        gx += off;
+                    }
+                    adv = cellW;
+                }
+                if (draw && g.width != 0)
                 {
                     int sh = g.sheetIdx;
                     if (sh < 0)
@@ -320,13 +363,17 @@ namespace gfx {
                         sheetMask |= (1u << sh);
                         sheetCounts[sh] = 0;
                     }
-                    xs[count] = curX;
-                    codes[count] = idx;
+                    xs[count] = gx;
+                    codes[count] = isPct ? static_cast<u8>(idx | 0x80u) : idx;
                     sheetCounts[sh]++;
                     count++;
                 }
-                curX += mw * (sx * (static_cast<float>(g.advance) * mx));
+                curX += adv;
                 p++;
+            }
+            if (!draw)
+            {
+                continue;
             }
             if (count == 0)
             {
@@ -340,7 +387,23 @@ namespace gfx {
                     curX = w.GetCursorX();
                     p++;
                 }
+                firstChunk = false;
                 continue;
+            }
+            float drawSx = sx;
+            if (firstChunk && maxW > 0.0f && *p == '\0')
+            {
+                float measuredW = curX - x;
+                if (measuredW > maxW && measuredW > 0.0f)
+                {
+                    float ratio = maxW / measuredW;
+                    drawSx = sx * ratio;
+                    for (int i = 0; i < count; i++)
+                    {
+                        xs[i] = x + (xs[i] - x) * ratio;
+                    }
+                    curX = x + maxW;
+                }
             }
             // Draw the currently loaded sheet first (if present) to skip a GXLoadTexObj.
             volatile u32* loaded = reinterpret_cast<volatile u32*>(addrs::dol::kCharWriterTexCache);
@@ -358,32 +421,65 @@ namespace gfx {
                     }
                 }
             }
-            for (int pass = 0; sheetMask != 0; pass++)
+            bool hasShadow = shadowColor != 0u;
+            bool splitPasses = hasShadow && (sheetMask & (sheetMask - 1u)) != 0u;
+            int phases = splitPasses ? 2 : 1;
+            u32 allSheets = sheetMask;
+            for (int phase = 0; phase < phases; phase++)
             {
-                int sh = firstSheet;
-                if (pass > 0 || sh < 0)
+                u32 rem = allSheets;
+                bool emitSh = hasShadow && (!splitPasses || phase == 0);
+                bool emitFg = !splitPasses || phase == 1;
+                u16 vertsPerGlyph = static_cast<u16>((emitSh && emitFg) ? 8u : 4u);
+                for (int pass = 0; rem != 0; pass++)
                 {
-                    sh = 0;
-                    while ((sheetMask & (1u << sh)) == 0)
+                    int sh = (phase == 0 && pass == 0) ? firstSheet : -1;
+                    if (sh < 0 || (rem & (1u << sh)) == 0)
                     {
-                        sh++;
+                        sh = 0;
+                        while ((rem & (1u << sh)) == 0)
+                        {
+                            sh++;
+                        }
                     }
-                }
-                sheetMask &= ~(1u << sh);
-                bindSheet(sh);
-                GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(sheetCounts[sh] * 4));
-                for (int i = 0; i < count; i++)
-                {
-                    const Glyph& g = s_glyphCache->glyphs[codes[i]];
-                    if (g.sheetIdx == sh)
+                    rem &= ~(1u << sh);
+                    bindSheet(sh);
+                    GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(sheetCounts[sh] * vertsPerGlyph));
+                    if (emitSh)
                     {
-                        emitGlyphQuad(g, xs[i], y, color, sx, sy, mx, mw);
+                        for (int i = 0; i < count; i++)
+                        {
+                            bool isPct = (codes[i] & 0x80u) != 0u;
+                            const Glyph& g = s_glyphCache->glyphs[codes[i] & 0x7Fu];
+                            if (g.sheetIdx == sh)
+                            {
+                                emitGlyphQuad(g, xs[i] + shDx, (isPct ? (y + 4.0f * sy) : y) + shDy, shadowColor,
+                                              isPct ? (drawSx * 0.8f) : drawSx, isPct ? (sy * 0.8f) : sy, mx, mw);
+                            }
+                        }
+                    }
+                    if (emitFg)
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            bool isPct = (codes[i] & 0x80u) != 0u;
+                            const Glyph& g = s_glyphCache->glyphs[codes[i] & 0x7Fu];
+                            if (g.sheetIdx == sh)
+                            {
+                                emitGlyphQuad(g, xs[i], isPct ? (y + 4.0f * sy) : y, color,
+                                              isPct ? (drawSx * 0.8f) : drawSx, isPct ? (sy * 0.8f) : sy, mx, mw);
+                            }
+                        }
                     }
                 }
             }
+            firstChunk = false;
         }
         return curX;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 #else
     // The menu module and PC host tests hand characters to CharWriter::Print.
     static void print(ms::CharWriter& w, u8 code)
@@ -431,6 +527,24 @@ namespace gfx {
 #endif
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static void ensureTextGx(ms::CharWriter& w)
+    {
+        if (!textStateKept() || TM_PERF_LEGACY())
+        {
+            prepare();
+            w.SetupGX();
+            GXSetZMode(false, GX_ALWAYS, false);
+            applyCrispTextTev();
+            keepTextState();
+        }
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
     float text(float x, float y, const char* text, Rgba color, float scaleX, float scaleY)
     {
         if (!fontLoaded())
@@ -442,14 +556,7 @@ namespace gfx {
         // The writer's setup covers the TEV stages, blending and its vertex
         // format; the rest (matrix, culling, alpha test) comes from ours.
         // Texts drawn one after another share it.
-        if (!textStateKept() || TM_PERF_LEGACY())
-        {
-            prepare();
-            w.SetupGX();
-            GXSetZMode(false, GX_ALWAYS, false);
-            applyCrispTextTev();
-            keepTextState();
-        }
+        ensureTextGx(w);
 #ifdef TM_MODULE_MAIN
         TM_PERF_COUNT(kCountTexts, 1);
         const char* first = text;
@@ -505,9 +612,35 @@ namespace gfx {
         {
             return draw ? x : 0.0f;
         }
+#ifdef __MWERKS__
+        ms::CharWriter& w = writer();
+        w.m_font = kSystemFont;
+        if (s_glyphCache != NULL && !w.m_isFixedWidth && w._76[0] == 0 && w.m_edgeWidth == 0.0f && !TM_PERF_LEGACY())
+        {
+            bool allAscii = true;
+            u32 len = 0;
+            for (const char* q = str; *q != '\0'; q++, len++)
+            {
+                if (static_cast<u32>(static_cast<u8>(*q) - kGlyphFirst) >= kGlyphCodes)
+                {
+                    allAscii = false;
+                }
+            }
+            if (draw || allAscii)
+            {
+                if (draw)
+                {
+                    ensureTextGx(w);
+                    TM_PERF_COUNT(kCountTexts, 1);
+                    TM_PERF_COUNT(kCountChars, len);
+                }
+                return drawBatched(w, draw ? x : 0.0f, y, str, color, scaleX * xScale(), scaleY, true, draw);
+            }
+        }
+        return draw ? text(x, y, str, color, scaleX, scaleY) : textWidth(str, scaleX);
+#else
         char one[2] = {0, 0};
         float cellW = 0.0f;
-#ifndef __MWERKS__
         bool needsTab = false;
         for (const char* q = str; *q != '\0'; q++)
         {
@@ -564,49 +697,22 @@ namespace gfx {
             }
             return curX;
         }
-#endif
-        float curX = draw ? x : 0.0f;
+        float curX = 0.0f;
         for (const char* p = str; *p != '\0'; p++)
         {
             char c = *p;
             one[0] = c;
-            float sx = scaleX, sy = scaleY, dx = 0.0f, dy = 0.0f, adv;
             if (c >= '0' && c <= '9')
             {
-                if (cellW == 0.0f)
-                {
-                    for (char d = '0'; d <= '9'; d++)
-                    {
-                        one[0] = d;
-                        float w = textWidth(one, scaleX);
-                        if (w > cellW) cellW = w;
-                    }
-                    one[0] = c;
-                }
-                if (draw)
-                {
-                    float off = (cellW - textWidth(one, scaleX)) * 0.5f;
-                    if (off > 0.0f) dx = off;
-                }
-                adv = cellW;
+                curX += cellW;
             }
             else
             {
-                if (c == '%')
-                {
-                    sx *= 0.8f;
-                    sy *= 0.8f;
-                    dy = 4.0f * scaleY;
-                }
-                adv = textWidth(one, sx);
+                curX += textWidth(one, c == '%' ? (scaleX * 0.8f) : scaleX);
             }
-            if (draw)
-            {
-                text(curX + dx, y + dy, one, color, sx, sy);
-            }
-            curX += adv;
         }
         return curX;
+#endif
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -625,6 +731,47 @@ namespace gfx {
     float textTabular(float x, float y, const char* str, Rgba color, float scale)
     {
         return tabularPass(x, y, str, color, scale, scale, true);
+    }
+
+    float textTabularShadowFit(float x, float y, float maxW, const char* str, Rgba color, Rgba shadowColor,
+                               float scale, float shDx, float shDy)
+    {
+        if (!fontLoaded() || str == NULL || *str == '\0')
+        {
+            return x;
+        }
+#ifdef __MWERKS__
+        ms::CharWriter& w = writer();
+        w.m_font = kSystemFont;
+        if (s_glyphCache != NULL && !w.m_isFixedWidth && w._76[0] == 0 && w.m_edgeWidth == 0.0f && !TM_PERF_LEGACY())
+        {
+            bool allAscii = true;
+            u32 len = 0;
+            for (const char* q = str; *q != '\0'; q++, len++)
+            {
+                if (static_cast<u32>(static_cast<u8>(*q) - kGlyphFirst) >= kGlyphCodes)
+                {
+                    allAscii = false;
+                    break;
+                }
+            }
+            if (allAscii && len <= kBatchChars)
+            {
+                ensureTextGx(w);
+                TM_PERF_COUNT(kCountTexts, shadowColor != 0u ? 2u : 1u);
+                TM_PERF_COUNT(kCountChars, len * (shadowColor != 0u ? 2u : 1u));
+                return drawBatched(w, x, y, str, color, scale * xScale(), scale, true, true, maxW, shadowColor, shDx,
+                                   shDy);
+            }
+        }
+#endif
+        float tw = maxW > 0.0f ? textTabularWidth(str, scale) : 0.0f;
+        float sx = (maxW > 0.0f && tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
+        if (shadowColor != 0u)
+        {
+            textTabular(x + shDx, y + shDy, str, shadowColor, sx, scale);
+        }
+        return textTabular(x, y, str, color, sx, scale);
     }
 #pragma force_active reset
 #endif
@@ -702,14 +849,7 @@ namespace gfx {
         }
         endX = curX;
 
-        if (!textStateKept())
-        {
-            prepare();
-            w.SetupGX();
-            GXSetZMode(false, GX_ALWAYS, false);
-            applyCrispTextTev();
-            keepTextState();
-        }
+        ensureTextGx(w);
 
         // Pass 1: all 4 outline offsets before any fill pass (exact painter's order).
         for (int phase = 0; phase < 2; phase++)

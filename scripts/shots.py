@@ -87,9 +87,9 @@ WATERMARK_RECT = (470 / 640, 436 / 480, 1.0, 468 / 480)
 
 
 def watermark_score(path):
-    """Fraction of light text pixels and of dark shadow/background pixels in
-    the watermark's rectangle: native single-strike light-slate text
-    (0xF1F5F9FF) with a drop shadow gives ~2% bright pixels vs 0% hidden."""
+    """Fraction of neutral-gray text pixels and of dark shadow/background pixels in
+    the watermark's rectangle: whisper-quiet 41%-alpha neutral text (0xD8D8D868)
+    with a drop shadow gives ~5% neutral-gray pixels vs ~0% hidden."""
     width, height, channels, rows = read_png(path)
     x0, y0, x1, y1 = (int(WATERMARK_RECT[0] * width), int(WATERMARK_RECT[1] * height),
                       int(WATERMARK_RECT[2] * width), int(WATERMARK_RECT[3] * height))
@@ -99,7 +99,7 @@ def watermark_score(path):
         for x in range(x0, x1):
             p = x * channels
             lo, hi = min(row[p:p + 3]), max(row[p:p + 3])
-            white += lo > 200
+            white += lo > 80 and (hi - lo) < 28
             dark += hi < 16
             total += 1
     return white / total, dark / total

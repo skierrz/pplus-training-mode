@@ -140,37 +140,134 @@ namespace game {
                usage.freeBlocks, usage.largest);
     }
 
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#if (defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && defined(__MWERKS__)
+#pragma dont_inline on
+#ifdef TM_MODULE_MAIN
 #pragma force_active on
-    void* allocNetworkZero(u32 bytes)
+#endif
+    void* allocNetworkReserve(u32 bytes, u32 reserve, bool zero)
     {
-        // Always keep 0x110000 B (1,088 KiB) contiguous in Heaps::Network so P+'s
-        // costume decompression (FitSamus27.pac = 0x10BA20 B) and Wii HOME Menu
-        // never fragment or fail (accounting for gfMemoryPool's 0x20 B header).
-        static const u32 kCostumeReserve = 0x110000u;
-        static const u32 kBlockHeader = 0x20u;
         u32 need = (bytes + 31u) & ~31u;
+        if (reserve > 0xFFFFFFFFu - kPoolBlockHeader)
+        {
+            return NULL;
+        }
+        if (reserve < kMinTransientReserve)
+        {
+            reserve = kMinTransientReserve;
+        }
+        u32 floor = reserve + kPoolBlockHeader;
         HeapUsage u;
-        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= kCostumeReserve + kBlockHeader
-            && u.largest - kCostumeReserve - kBlockHeader >= need)
+        if (need != 0 && heapUsage(Heaps::Network, u) && u.largest >= floor && u.largest - floor >= need)
         {
             void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
             if (isRam(p))
             {
-                memset(p, 0, need);
+                if (zero)
+                {
+                    memset(p, 0, need);
+                }
                 return p;
             }
         }
         return NULL;
     }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+#pragma dont_inline reset
+#endif
+
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+    namespace {
+        // Single contiguous Heaps::Network bump slab for main's ~16 match-resident
+        // allocations: eliminates scattered pool headers and prevents fragmenting
+        // Heaps::Network against FitSamus27.pac (0x10BA20) and Wii HOME Menu.
+        enum {
+            kMainSlabCap = 64 * 1024,
+            kHeapStockResource = 0x3D
+        };
+        u8* s_netSlab = NULL;
+        u32 s_netSlabUsed = 0;
+        u32 s_netSlabRefs = 0;
+    }
+
+#pragma force_active on
+    void* allocNetworkZero(u32 bytes)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        if (need == 0)
+        {
+            return NULL;
+        }
+        if (s_netSlab == NULL && need <= kMainSlabCap)
+        {
+            s_netSlab = static_cast<u8*>(allocNetworkReserve(kMainSlabCap, kCostumeReserve, false));
+            s_netSlabUsed = 0;
+            s_netSlabRefs = 0;
+        }
+        if (s_netSlab != NULL && need <= kMainSlabCap - s_netSlabUsed)
+        {
+            void* p = s_netSlab + s_netSlabUsed;
+            s_netSlabUsed += need;
+            s_netSlabRefs++;
+            memset(p, 0, need);
+            return p;
+        }
+        return allocNetworkReserve(need, kCostumeReserve, true);
+    }
+
+    void* allocStockOrNetworkZero(u32 bytes)
+    {
+        u32 need = (bytes + 31u) & ~31u;
+        const u32 kStockFloor = kStockPackReserve + kPoolBlockHeader;
+        HeapUsage u;
+        if (need != 0 && heapUsage(kHeapStockResource, u)
+            && u.largest >= kStockFloor && u.largest - kStockFloor >= need)
+        {
+            const char* hn = heapName(kHeapStockResource);
+            if (strcmp(hn, "StockResource") == 0)
+            {
+                void* p = gfMemoryPool::alloc(
+                    gfHeapManager::getHeap(static_cast<Heaps::HeapType>(kHeapStockResource)), need, 32);
+                if (isRam(p))
+                {
+                    memset(p, 0, need);
+                    return p;
+                }
+            }
+        }
+        return allocNetworkZero(need);
+    }
 
     void freeNetworkSlot(void** slot)
     {
-        if (slot != NULL && *slot != NULL)
+        if (slot == NULL || *slot == NULL)
         {
-            free(*slot);
-            *slot = NULL;
+            return;
         }
+        void* ptr = *slot;
+        *slot = NULL;
+        if (s_netSlab != NULL)
+        {
+            u32 a = reinterpret_cast<u32>(ptr);
+            u32 lo = reinterpret_cast<u32>(s_netSlab);
+            if (a >= lo && a < lo + kMainSlabCap)
+            {
+                if (s_netSlabRefs > 0)
+                {
+                    s_netSlabRefs--;
+                }
+                if (s_netSlabRefs == 0)
+                {
+                    free(s_netSlab);
+                    s_netSlab = NULL;
+                    s_netSlabUsed = 0;
+                }
+                return;
+            }
+        }
+        free(ptr);
     }
 
     float i2f(s32 v) { return static_cast<float>(v); }

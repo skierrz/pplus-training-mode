@@ -229,23 +229,23 @@ namespace storage {
 
     u8* allocReadBuffer(u32 bytes)
     {
-        static const Heaps::HeapType kHeaps[2] = {Heaps::Network, Heaps::MenuInstance};
         u32 need = padded(bytes);
         if (need == 0)
         {
             return NULL;
         }
-        for (int i = 0; i < 2; i++)
+        if (void* p = game::allocNetworkReserve(need, game::kCostumeReserve, false))
         {
-            game::HeapUsage u;
-            u.largest = 0;
-            if (game::heapUsage(kHeaps[i], u) && u.largest >= need)
+            return static_cast<u8*>(p);
+        }
+        game::HeapUsage u;
+        u.largest = 0;
+        if (game::heapUsage(Heaps::MenuInstance, u) && u.largest >= need)
+        {
+            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::MenuInstance), need, 32);
+            if (game::isRam(p))
             {
-                void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(kHeaps[i]), need, 32);
-                if (game::isRam(p))
-                {
-                    return static_cast<u8*>(p);
-                }
+                return static_cast<u8*>(p);
             }
         }
         return NULL;
@@ -304,19 +304,11 @@ namespace storage {
     u8* allocWriteBuffer(u32 bytes)
     {
         u32 need = padded(bytes);
-        game::HeapUsage u;
-        u.largest = 0;
-        if (need == 0 || !game::heapUsage(Heaps::Network, u) || u.largest < need)
+        if (need == 0)
         {
             return NULL;
         }
-        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
-        if (!game::isRam(p))
-        {
-            return NULL;
-        }
-        memset(p, 0, need);
-        return static_cast<u8*>(p);
+        return static_cast<u8*>(game::allocNetworkReserve(need, game::kCostumeReserve, true));
     }
 
     void freeWriteBuffer(u8*& buf, int result)

@@ -722,9 +722,12 @@ namespace storage {
         {
             if (r != kBusy)
             {
-                free(s_file);
+                game::freeNetworkSlot(reinterpret_cast<void**>(&s_file));
             }
-            s_file = NULL;
+            else
+            {
+                s_file = NULL;
+            }
         }
 #endif
     }

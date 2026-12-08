@@ -1636,8 +1636,7 @@ namespace cpu {
         clearTools(false);
         if (s_heap != NULL)
         {
-            free(s_heap);
-            s_heap = NULL;
+            game::freeNetworkSlot(reinterpret_cast<void**>(&s_heap));
             s_brains = NULL;
             s_saved = NULL;
             s_aux = NULL;

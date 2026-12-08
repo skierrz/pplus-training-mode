@@ -122,7 +122,7 @@ namespace savestate {
     }
     bool droppedOther() { return s_ss.droppedMask != 0u; }
     u8 droppedQuickMask() { return s_ss.droppedMask; }
-    void release()
+    void release(bool)
     {
         s_ss.buffersHeld = false;
         for (int i = 0; i < kSlotCount; i++)

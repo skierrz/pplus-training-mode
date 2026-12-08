@@ -276,6 +276,8 @@ namespace main {
     // stay valid until they are replaced. Returns false and clears active
     // hooks if a non-NULL table fails the ABI handshake.
     bool setExtraHooks(const ExtraHooks* hooks);
+    // Registers/clears savestate exclusion slot 2 for the Training-only extra2 module.
+    void setExtra2Exclusion(bool present);
 
     // From the match module's render callback.
     void extraRender(u32 renderCall, const game::MatchState& match);

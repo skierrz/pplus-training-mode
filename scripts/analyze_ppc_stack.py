@@ -74,6 +74,7 @@ DEFAULT_MODULES = (
     ("main", "main/TrainingModeMain.elf"),
     ("menu", "menu/TrainingModeMenu.elf"),
     ("extra", "extra/TrainingModeExtra.elf"),
+    ("extra2", "extra2/TrainingModeExtra2.elf"),
 )
 
 # Per-function ceilings match tests/host/check_guardrails.py.
@@ -82,6 +83,7 @@ DEFAULT_FUNC_LIMITS = {
     "menu": 768,
     "main": 1024,
     "extra": 1024,
+    "extra2": 1024,
     "default": 1024,
 }
 
@@ -91,6 +93,7 @@ DEFAULT_CUM_LIMITS = {
     "menu": 2048,
     "main": 3072,
     "extra": 3072,
+    "extra2": 3072,
     "default": 3072,
 }
 
@@ -143,13 +146,67 @@ KNOWN_DISPATCH_EDGES = (
     ("stub", "onSceneStart__Q22tm6loaderFv",
      "extra", "attach__Q22tm5extraFPQ32tm5iface9Interface", "module.attach"),
     ("stub", "onSceneStart__Q22tm6loaderFv",
+     "extra2", "attach__Q22tm6extra2FPQ32tm5iface9Interface", "module.attach"),
+    ("stub", "onSceneStart__Q22tm6loaderFv",
      "menu", "attach__Q22tm4menuFPQ32tm5iface9Interface", "module.attach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "main", "detach__Q22tm4mainFv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
      "extra", "detach__Q22tm5extraFv", "module.detach"),
     ("stub", "unload__Q22tm6loaderFPCc",
+     "extra2", "detach__Q22tm6extra2Fv", "module.detach"),
+    ("stub", "unload__Q22tm6loaderFPCc",
      "menu", "detach__Q22tm4menuFv", "module.detach"),
+    # Extra -> Extra2 bridge dispatch (src/extra/module.cpp -> src/extra2/module.cpp).
+    ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+     "extra2", "onPreRender__Q22tm6extra2FRCQ32tm4game10MatchState", "extra2.onPreRender"),
+    ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+     "extra2", "wantsRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebb", "extra2.wantsRender2d"),
+    ("extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState",
+     "extra2", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", "extra2.onRender2d"),
+    ("extra", "onFrame__Q22tm5extraFv",
+     "extra2", "onFrame__Q22tm6extra2Fv", "extra2.onFrame"),
+    ("extra", "onComboReset__Q22tm5extraFv",
+     "extra2", "onComboReset__Q22tm6extra2Fv", "extra2.onComboReset"),
+    ("extra", "onTimingAndPracticeDraw__Q22tm5extraFRCQ32tm4game10MatchState",
+     "extra2", "onTimingAndPracticeDraw__Q22tm6extra2FRCQ32tm4game10MatchState", "extra2.onTimingAndPracticeDraw"),
+    ("extra", "onDrillHook__Q22tm5extraFUlP11gfPadStatus",
+     "extra2", "onDrillHook__Q22tm6extra2FUlP11gfPadStatus", "extra2.onDrillHook"),
+    ("extra", "onCpuStep__Q22tm5extraFRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl",
+     "extra2", "onCpuStep__Q22tm6extra2FRCQ32tm3cpu5OwnerRCQ32tm3cpu4ViewP7FighterRQ32tm3cpu5FrameUl", "extra2.onCpuStep"),
+    ("extra", "onSavedView__Q22tm5extraFRQ32tm4main8Settings",
+     "extra2", "onSavedView__Q22tm6extra2FRQ32tm4main8Settings", "extra2.onSavedView"),
+    ("extra", "extra2SwapOp__Q22tm5extraFUlPCvPCv",
+     "extra2", "onSwapOp__Q22tm6extra2FUlPCvPCv", "extra2.onSwapOp"),
+    ("extra", "extra2CpuInStandby__Q22tm5extraFv",
+     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
+    ("extra", "extra2RushActive__Q22tm5extraFv",
+     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
+    ("extra", "extra2DrillHudActiveId__Q22tm5extraFv",
+     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
+    ("extra", "extra2ScenarioWantsDraw__Q22tm5extraFRCQ32tm4game10MatchState",
+     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
+    ("extra", "extra2ScenarioPlateRows__Q22tm5extraFRCQ32tm4game10MatchState",
+     "extra2", "onQuery__Q22tm6extra2FUlPCv", "extra2.onQuery"),
+    # Main -> Extra2 Training-only merged s_trainHooks dispatch (src/main/extra.cpp -> src/extra2/*).
+    ("main", "extraAlterRow__Q22tm4mainFv",
+     "extra2", "alterRow__Q22tm5extraFv", "trainHooks.alterRow"),
+    ("main", "extraAlterEdited__Q22tm4mainFv",
+     "extra2", "alterEdited__Q22tm5extraFv", "trainHooks.alterEdited"),
+    ("main", "extraCharacterRng__Q22tm4mainFv",
+     "extra2", "characterRng__Q22tm5extraFi", "trainHooks.characterRng"),
+    ("main", "extraComboDraw__Q22tm4mainFRCQ32tm4game10MatchState",
+     "extra2", "comboTrainerDraw__Q22tm5extraFRCQ32tm4game10MatchState", "trainHooks.comboDraw"),
+    ("main", "extraScenarioCall__Q22tm4mainFi",
+     "extra2", "scenarioPresetsCall__Q22tm5extraFi", "trainHooks.scenarioCall"),
+    ("main", "extraOlimarAction__Q22tm4mainFUlUlUl",
+     "extra2", "olimarLabAction__Q22tm5extraFUlUlUl", "trainHooks.olimarAction"),
+    ("main", "extraSubmenuSummary__Q22tm4mainFUcPcUl",
+     "extra2", "menuSubmenuSummary__Q22tm5extraFUcPcUl", "trainHooks.submenuSummary"),
+    ("main", "extraCredits__Q22tm4mainFUlPCQ32tm4main7MenuPad",
+     "extra2", "creditsModalHook__Q22tm5extraFUlPCQ32tm4main7MenuPad", "trainHooks.creditsHook"),
+    ("main", "extraFighterTechName__Q22tm4mainFv",
+     "extra2", "techTrackerHumanFighterLabel__Q22tm5extraFv", "trainHooks.fighterTechName"),
 )
 
 # Runtime entry points reported in cross-module and per-module summaries.
@@ -172,6 +229,8 @@ KNOWN_ENTRY_POINTS = (
     ("menu::onPads", "menu", "onPads__Q32tm4menu4listFUlP11gfPadStatus", False),
     ("extra::onRender", "extra", "onRender__Q22tm5extraFUlRCQ32tm4game10MatchState", False),
     ("extra::onFrame", "extra", "onFrame__Q22tm5extraFv", False),
+    ("extra2::onRender2d", "extra2", "onRender2d__Q22tm6extra2FRCQ32tm4game10MatchStatebbUl", False),
+    ("extra2::onFrame", "extra2", "onFrame__Q22tm6extra2Fv", False),
 )
 
 
@@ -1124,31 +1183,39 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
         })
         return True
 
-    # 1. extra -> main via exports.lst (with fallback to global symbol name match in main).
+    # 1. extra/extra2 -> main (and extra2 -> extra) via exports.lst / global symbols.
     exports = parse_exports_lst(exports_path) if exports_path else {}
-    if "extra" in modules and "main" in modules:
-        main_mod = modules["main"]
-        extra_mod = modules["extra"]
-        for addr in extra_mod["sorted_addrs"]:
-            fn = extra_mod["functions"][addr]
-            src_uid = ("extra", addr)
+    for src_name in ("extra", "extra2"):
+        if src_name not in modules:
+            continue
+        src_mod = modules[src_name]
+        targets = []
+        if "main" in modules:
+            targets.append(("main", modules["main"], exports))
+        if src_name == "extra2" and "extra" in modules:
+            targets.append(("extra", modules["extra"], {}))
+        for addr in src_mod["sorted_addrs"]:
+            fn = src_mod["functions"][addr]
+            src_uid = (src_name, addr)
             for ext in fn["external_calls"]:
                 sym_name = ext["symbol"]
-                target_addr = None
-                if sym_name in exports:
-                    _mid, sec, off = exports[sym_name]
-                    if sec == main_mod["text_idx"] and off in main_mod["functions"]:
-                        target_addr = off
-                elif sym_name in main_mod["name_to_addrs"]:
-                    cands = [
-                        a for a in main_mod["name_to_addrs"][sym_name]
-                        if main_mod["functions"][a]["bind"] in (STB_GLOBAL, STB_WEAK)
-                    ]
-                    if cands:
-                        target_addr = cands[0]
-                if target_addr is not None:
-                    if add_edge(src_uid, ("main", target_addr), "cross_" + ext["kind"], ext["caller_live_frame"]):
-                        edge_summary["extra_to_main"] += 1
+                for dst_name, dst_mod, dst_exports in targets:
+                    target_addr = None
+                    if sym_name in dst_exports:
+                        _mid, sec, off = dst_exports[sym_name]
+                        if sec == dst_mod["text_idx"] and off in dst_mod["functions"]:
+                            target_addr = off
+                    elif sym_name in dst_mod["name_to_addrs"]:
+                        cands = [
+                            a for a in dst_mod["name_to_addrs"][sym_name]
+                            if dst_mod["functions"][a]["bind"] in (STB_GLOBAL, STB_WEAK)
+                        ]
+                        if cands:
+                            target_addr = cands[0]
+                    if target_addr is not None:
+                        if add_edge(src_uid, (dst_name, target_addr), "cross_" + ext["kind"], ext["caller_live_frame"]):
+                            edge_summary["extra_to_main"] += 1
+                        break
 
     # 2. main -> extra via ExtraHooks / s_hooks discovery.
     if "main" in modules and "extra" in modules:

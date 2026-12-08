@@ -972,11 +972,7 @@ namespace ui {
             }
             else if (o.kind == kKindMenu)
             {
-        #ifdef TM_MODULE_EXTRA
-        const char* sum = extra::menuSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
-#else
-        const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
-#endif
+                const char* sum = main::extraSubmenuSummary(static_cast<u8>(o.max), buf, sizeof(buf));
                 if (sum != NULL && sum[0] != '\0')
                 {
                     bool hasOv = pageHasOverride(def, o.max);

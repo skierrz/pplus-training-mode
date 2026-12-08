@@ -36,7 +36,6 @@ namespace browser {
         // A whole file is checked in one block of the Network heap, leaving
         // kTempReserve (512 KiB) free so costume decompression and any
         // transient SD buffers coexist cleanly.
-        kTempHeap = Heaps::Network,
         kTempMax = 0x30000,
         kTempReserve = 0x80000,
         // Text slots after the training menu's.
@@ -296,14 +295,7 @@ namespace browser {
 
     static u8* allocTemp(u32 bytes)
     {
-        game::HeapUsage u;
-        u.largest = 0;
-        if (bytes > kTempMax || !game::heapUsage(kTempHeap, u) || u.largest < bytes + kTempReserve)
-        {
-            return NULL;
-        }
-        void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(static_cast<Heaps::HeapType>(kTempHeap)), bytes, 32);
-        return game::isRam(p) ? static_cast<u8*>(p) : NULL;
+        return bytes <= kTempMax ? static_cast<u8*>(game::allocNetworkReserve(bytes, kTempReserve, false)) : NULL;
     }
 
     static void startVerify(int row)

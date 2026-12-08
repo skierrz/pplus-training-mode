@@ -1,6 +1,6 @@
-// Local PowerPC EABI GPR/FPR save/restore ladders for the extra module.
+// Local PowerPC EABI GPR/FPR save/restore ladders for MEM2 modules (extra / extra2).
 //
-// Extra runs in MEM2 (AssistFigureResource), >32 MiB from the game's DOL in
+// Extra and extra2 run in MEM2 (PokemonResource / AssistFigureResource), >32 MiB from the game's DOL in
 // MEM1. Without local definitions, MWCC emits external calls to Brawl's
 // _savegpr_*/_restgpr_*/_savefpr_*/_restfpr_* runtime helpers, each of which
 // requires a 16-byte MEM2->MEM1 far-call trampoline stub and an indirect bctr
