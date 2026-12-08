@@ -491,7 +491,7 @@ namespace storage {
             {
                 s.info[side].rows[r] = shareClampU8(s.info[side].rows[r], 0u, ui::kInfoValueCount - 1u);
             }
-            s.overlay[side].preset = shareClampU8(s.overlay[side].preset, 0u, 1u);
+            s.overlay[side].preset = shareClampU8(s.overlay[side].preset, 0u, 4u);
         }
 
         s.osd.position = shareClampU8(s.osd.position, 0u, 3u);

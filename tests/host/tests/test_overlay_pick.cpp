@@ -91,6 +91,50 @@ TEST(overlay_pick, a_sound_group_under_a_more_specific_one_is_silent)
     CHECK(step(group, bit(kGroupActionable)));
 }
 
+TEST(overlay_pick, per_group_rising_edge_sound_three_pitch_and_color_coexistence)
+{
+    clearGroups();
+    // Simultaneous visual color tint + Play Sound groups must NEVER clobber each other.
+    s_groups[kGroupActionable] = kOverlayGreen;
+    s_groups[kGroupCanFastfall] = kOverlaySound;
+    s_groups[kGroupIasa] = kOverlaySound;
+    s_groups[kGroupMissedLCancel] = kOverlaySound;
+    s_groups[kGroupLedgeActionable] = kOverlaySound;
+
+    // Color picker skips Play Sound groups so Actionable Green stays lit during Can Fastfall sound.
+    u32 act = bit(kGroupActionable) | bit(kGroupCanFastfall);
+    CHECK_EQ(static_cast<int>(kGroupActionable), overlayColorGroup(s_groups, act));
+
+    // Per-group rising-edge audio mask: fires only on 0 -> 1 transitions per group.
+    u32 prev = 0u;
+    u32 cur = overlaySoundMask(s_groups, act);
+    CHECK_EQ(bit(kGroupCanFastfall), overlaySoundDueMask(prev, s_groups, act));
+    prev = cur;
+
+    // Staying in Can Fastfall while entering IASA fires ONLY IASA (not Can Fastfall again).
+    u32 act2 = act | bit(kGroupIasa);
+    CHECK_EQ(bit(kGroupIasa), overlaySoundDueMask(prev, s_groups, act2));
+    prev = overlaySoundMask(s_groups, act2);
+
+    // Exiting Can Fastfall while IASA stays active must NOT falsely re-trigger IASA!
+    u32 act3 = bit(kGroupActionable) | bit(kGroupIasa);
+    CHECK_EQ(0u, overlaySoundDueMask(prev, s_groups, act3));
+    prev = overlaySoundMask(s_groups, act3);
+
+    // Re-entering Can Fastfall later fires cleanly again.
+    CHECK_EQ(bit(kGroupCanFastfall), overlaySoundDueMask(prev, s_groups, act2));
+
+    // Distinct 3-pitch dry Brawl SE mapping (kSoundBack=2, kSoundConfirm=1, kSoundMove=0).
+    CHECK_EQ(2, overlaySoundForGroup(kGroupMissedLCancel));
+    CHECK_EQ(1, overlaySoundForGroup(kGroupIasa));
+    CHECK_EQ(1, overlaySoundForGroup(kGroupLedgeActionable));
+    CHECK_EQ(1, overlaySoundForGroup(kGroupAutocancel));
+    CHECK_EQ(1, overlaySoundForGroup(kGroupInvincible));
+    CHECK_EQ(0, overlaySoundForGroup(kGroupCanFastfall));
+    CHECK_EQ(0, overlaySoundForGroup(kGroupActionable));
+    CHECK_EQ(0, overlaySoundForGroup(kGroupWait));
+}
+
 TEST(tech_frames, distinguishable_table_and_bounds)
 {
     CHECK_EQ(8, techDistinguishable(0x00));  // Mario

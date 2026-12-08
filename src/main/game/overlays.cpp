@@ -42,8 +42,8 @@ namespace game {
     struct Applied {
         Fighter* fighter;
         int entryId;
+        u32 prevSoundMask; // per-group Play Sound active mask from last live step (persists across pauses)
         u8 choice;
-        s8 group; // the group that applied on the last live step, -1 none
         bool colored;
         bool hidden;
         u8 savedWhole;
@@ -222,7 +222,7 @@ namespace game {
         a.hidden = false;
         a.cursorSaved = false;
         a.choice = kOverlayNone;
-        a.group = -1;
+        a.prevSoundMask = 0u;
     }
 
     // Ground tech subactions (Passive, Passive_Stand_F, Passive_Stand_B) use
@@ -360,22 +360,32 @@ namespace game {
             }
             if (a.fighter != t->fighter)
             {
-                a.group = -1;
+                a.prevSoundMask = 0u;
             }
             a.fighter = t->fighter;
             a.entryId = t->entryId;
             const u8* groups = config.groups[t->cpu ? 1 : 0];
-            int group = overlayGroup(groups, activeGroups(*t, *st));
-            int choice = group >= 0 ? groups[group] : kOverlayNone;
-            // Play Sound cues once on entering a Play Sound group using the
-            // menu cursor sound (game::kSoundMove). `a.group` persists across
-            // pauses so resuming inside the same state stays silent.
-            if (overlaySoundDue(a.group, group, groups) && !config.quiet)
+            u32 active = activeGroups(*t, *st);
+            // Per-group rising-edge Play Sound cues with 3-pitch dry Brawl SEs.
+            // `a.prevSoundMask` persists across pauses so resuming inside an
+            // already-active state stays silent, and Play Sound never clobbers
+            // a simultaneous visual colour tint.
+            u32 curSound = overlaySoundMask(groups, active);
+            u32 due = curSound & ~a.prevSoundMask;
+            if (due != 0u && !config.quiet)
             {
-                TM_LOG("overlays: P%d play sound, group %d (handle %d)\n", t->playerNo + 1, group,
-                       playMenuSound(kSoundMove));
+                for (int g = 0; g < kOverlayGroupCount; g++)
+                {
+                    if ((due & (1u << g)) != 0u)
+                    {
+                        TM_LOG("overlays: P%d play sound, group %d (handle %d)\n", t->playerNo + 1, g,
+                               playMenuSound(overlaySoundForGroup(g)));
+                    }
+                }
             }
-            a.group = static_cast<s8>(group);
+            a.prevSoundMask = curSound;
+            int colorGrp = overlayColorGroup(groups, active);
+            int choice = colorGrp >= 0 ? groups[colorGrp] : kOverlayNone;
             bool hidden = techHidden(i, config)
                           || (t->playerNo >= 0 && (config.hideModels & (1 << t->playerNo)) != 0);
             soColorBlendModule* c = colorModule(t->fighter);

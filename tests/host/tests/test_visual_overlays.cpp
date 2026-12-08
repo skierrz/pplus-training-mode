@@ -1576,5 +1576,19 @@ TEST(wave3_viz, state_colors_colorblind_perceptual_distance_audit)
     {
         CHECK(cvdDeltaE(ui::overlayTintRgba(5, m), ui::overlayTintRgba(7, m), m) >= 20.0);
     }
+    // Action Overlays "Actionable" preset uses 4 distinct tints (Red=2, Green=3, Cyan=8, Orange=9):
+    // every pair must clear CIE76 Lab dE >= 20 across Standard, Deuteran, Protan, and Tritan.
+    static const u8 kActTints[4] = {2u, 3u, 8u, 9u};
+    for (u8 m = 0; m < main::kColorblindCount; m++)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = i + 1; j < 4; j++)
+            {
+                CHECK(cvdDeltaE(ui::overlayTintRgba(kActTints[i], m),
+                                ui::overlayTintRgba(kActTints[j], m), m) >= 20.0);
+            }
+        }
+    }
 }
 } // namespace tmeter_unit

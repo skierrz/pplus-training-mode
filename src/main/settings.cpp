@@ -114,7 +114,7 @@ namespace main {
         // Group kGroupJumps is marked unavailable in the menu, so clampAll skips it.
         for (int side = 0; side < kSideCount; side++)
         {
-            s.overlay[side].preset = clampU8(s.overlay[side].preset, 2);
+            s.overlay[side].preset = clampU8(s.overlay[side].preset, 4);
             for (int g = 0; g < kOverlayGroups; g++)
             {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
