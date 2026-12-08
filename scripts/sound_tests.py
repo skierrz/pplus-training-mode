@@ -181,26 +181,27 @@ def run(emu, s, state):
     s.expect("ui", "lab menu: Z enters Training's pause", lambda: tap(["Z"]), [CLOSE])
     emu.wait_for("Training's pause after Z (2)", lambda: nav.training_paused(emu), 60, every=2)
     emu.advance(20)
-    # Master-Detail opens directly inside Lab options pane; B focuses Sidebar (Lab highlighted);
+    # Left-Rail opens directly focused on the rail (Lab highlighted);
     # Up wraps to Return to Mode Select, Down wraps back to Lab.
     s.expect("ui", "lab menu: Z opens it", lambda: tap(["Z"]), [OPEN])
-    s.expect("ui", "lab menu: B backs out to Sidebar rail", lambda: tap(["B"]), [MOVE])
     s.expect("ui", "lab menu: stick up wraps from first rail row", lambda: tap(stick=UP), [MOVE])
     s.expect("ui", "lab menu: stick down wraps back to Lab", lambda: tap(stick=DOWN), [MOVE])
-    s.expect("ui", "lab menu: down to Scenarios on rail", lambda: tap(stick=DOWN), [MOVE])
+    s.expect("ui", "lab menu: down to CPU on rail", lambda: tap(stick=DOWN), [MOVE])
     s.expect("ui", "lab menu: back up to Lab on rail", lambda: tap(stick=UP), [MOVE])
     s.expect("ui", "lab menu: A enters Lab", lambda: tap(["A"]), [CONFIRM])
-    s.expect("ui", "lab menu: A turns Frame Advance on", lambda: tap(["A"]), [MOVE])
-    s.expect("ui", "lab menu: A turns it off", lambda: tap(["A"]), [MOVE])
-    if lab.setting(S_FRAME_ADVANCE) != 0:
-        raise SoundError("Frame Advance is still on")
-    s.expect("ui", "lab menu: down to P1 Damage", lambda: tap(stick=DOWN), [MOVE])
+    # Row 0 of Lab is P1 Damage (clamped at 0); row 4 (LT.GEN_FRAME_ADVANCE) is Frame Advance.
     s.expect("ui", "lab menu: Left at the lowest value", lambda: tap(stick=LEFT), [])
     s.expect("ui", "lab menu: Right changes the value", lambda: tap(stick=RIGHT), [MOVE])
     s.expect("ui", "lab menu: Left changes it back", lambda: tap(stick=LEFT), [MOVE])
     if lab.setting(S_PLAYER_PERCENT, half=True) != 0:
         raise SoundError("P1 Damage is not back at 0")
-    s.expect("ui", "lab menu: B returns to Draft C rail", lambda: tap(["B"]), [MOVE])
+    s.moves("ui", "lab menu: down to Frame Advance", lambda: lab.down(LT.GEN_FRAME_ADVANCE),
+            lambda pos: LT.GEN_FRAME_ADVANCE)
+    s.expect("ui", "lab menu: A turns Frame Advance on", lambda: tap(["A"]), [MOVE])
+    s.expect("ui", "lab menu: A turns it off", lambda: tap(["A"]), [MOVE])
+    if lab.setting(S_FRAME_ADVANCE) != 0:
+        raise SoundError("Frame Advance is still on")
+    s.expect("ui", "lab menu: B returns to Left Rail", lambda: tap(["B"]), [MOVE])
     s.moves("ui", "lab menu: down to Display on rail", lambda: lab.main_to(LT.MAIN_DISPLAY),
             lambda pos: sum(1 for r in range(1, LT.MAIN_DISPLAY + 1) if r not in LT.MAIN_DISABLED))
     s.expect("ui", "lab menu: A enters Display", lambda: tap(["A"]), [CONFIRM])
@@ -208,13 +209,11 @@ def run(emu, s, state):
             lambda pos: DISPLAY_ROWS - 1)
     s.expect("ui", "lab menu: stick down on last row of Display", lambda: tap(stick=DOWN), [])
     s.expect("ui", "lab menu: Z closes it from Display", lambda: tap(["Z"]), [CLOSE])
-    # Reopens where it was left: on Display; B returns to rail (Display), second B closes.
-    s.expect("ui", "lab menu: Z opens it again", lambda: tap(["Z"]), [OPEN])
-    s.expect("ui", "lab menu: B back to Draft C rail", lambda: tap(["B"]), [MOVE])
+    # Reopens focused on Left Rail (Display highlighted, right pane parked): B on rail closes it.
+    s.expect("ui", "lab menu: Z opens it again on rail", lambda: tap(["Z"]), [OPEN])
     s.expect("ui", "lab menu: B on the rail closes it", lambda: tap(["B"]), [CLOSE])
-    # Reopens directly inside committed Display pane (never stranded on rail); B enters rail on Display.
-    s.expect("ui", "lab menu: Z opens it again in Display", lambda: tap(["Z"]), [OPEN])
-    s.expect("ui", "lab menu: B back to Draft C rail from Display", lambda: tap(["B"]), [MOVE])
+    # Reopens focused on Left Rail (Display highlighted); step down to Return to Mode Select.
+    s.expect("ui", "lab menu: Z opens it again on Display rail", lambda: tap(["Z"]), [OPEN])
     s.moves("ui", "lab menu: down to Return to CSS on rail", lambda: lab.main_to(LT.MAIN_EXIT, LT.MAIN_DISPLAY),
             lambda pos: sum(1 for r in range(LT.MAIN_DISPLAY + 1, LT.MAIN_EXIT + 1) if r not in LT.MAIN_DISABLED))
     pos = len(emu.log_text())

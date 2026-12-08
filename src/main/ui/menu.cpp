@@ -125,8 +125,7 @@ namespace ui {
         g_menuCore.audioAuditioned = true;
         if (!g_menuQuiet)
         {
-            TM_LOG("ui: sound %d (handle %d)\n", soundId,
-                   game::playSoundStyled(soundId, game::kDryMenuSounds != 0, 1.0f, 1.12f));
+            TM_LOG("ui: sound %d (handle %d)\n", soundId, game::playMenuSound(soundId));
         }
     }
 
