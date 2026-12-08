@@ -1360,15 +1360,15 @@ namespace extra {
             const float ribY = 144.0f, ribH = 176.0f, statTop = ribY + 104.0f;
             const float colSpan = 360.0f * xs, colLeft = 320.0f - colSpan * 0.5f, colW = colSpan / 3.0f;
 
-            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, brAlpha(0x0509109Cu, alpha));
-            gfx::fillGradV(0.0f, ribY, 640.0f, ribH, brAlpha(0x0A121EE8u, alpha), brAlpha(0x060A12F0u, alpha));
-            gfx::Rgba edgeCol = brAlpha(0xDCE8F448u, alpha);
-            gfx::fillRect(0.0f, ribY, 640.0f, 1.0f, edgeCol);
-            gfx::fillRect(0.0f, ribY + ribH - 1.0f, 640.0f, 1.0f, edgeCol);
-            gfx::Rgba ruleCol = brAlpha(0xDCE8F434u, alpha);
-            gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 1.0f, ruleCol);
-            gfx::fillRect(colLeft + colW, statTop + 2.0f, xs, 30.0f, ruleCol);
-            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, xs, 30.0f, ruleCol);
+            gfx::fillRect(0.0f, 0.0f, 640.0f, 480.0f, brAlpha(0x0606069Cu, alpha));
+            gfx::fillGradV(0.0f, ribY, 640.0f, ribH, brAlpha(0x101010E8u, alpha), brAlpha(0x080808F0u, alpha));
+            gfx::Rgba edgeCol = brAlpha(0xCCCCCC48u, alpha);
+            gfx::fillRect(0.0f, ribY, 640.0f, 2.0f, edgeCol);
+            gfx::fillRect(0.0f, ribY + ribH - 2.0f, 640.0f, 2.0f, edgeCol);
+            gfx::Rgba ruleCol = brAlpha(0xCCCCCC34u, alpha);
+            gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 2.0f, ruleCol);
+            gfx::fillRect(colLeft + colW, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
+            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, 2.0f * xs, 30.0f, ruleCol);
 
             char buf[32];
             drawOutlinedCapCenter(320.0f, ribY + 14.0f,
@@ -1450,15 +1450,14 @@ namespace extra {
         const float scoreRight = 320.0f - 82.0f * xs;
         const float topY = 41.0f;
 
-        // Pass 1: compact 3px monochrome-framed chain decay bar tucked right under score/multiplier,
-        // bottom-aligned with Brawl's native InfTime_TopN digits (y = 41..64).
+        // Pass 1: compact 3px monochrome-framed chain decay bar (hidden cleanly when chain == 0).
         const float chainW = 86.0f * xs;
         const float chainX = scoreRight - chainW;
         const float chainY = topY + 19.0f;
-        gfx::fillRect(chainX - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.0f, 0x080808D8u);
-        gfx::fillRect(chainX, chainY, chainW, 3.0f, 0x282828B4u);
         if (st.chainFrames > 0)
         {
+            gfx::fillRect(chainX - xs, chainY - 1.0f, chainW + 2.0f * xs, 5.0f, 0x080808D8u);
+            gfx::fillRect(chainX, chainY, chainW, 3.0f, 0x242424B4u);
             float fw = chainW * i2f(st.chainFrames) / i2f(kRushChainMaxFrames);
             gfx::Rgba fillCol = st.multiplier >= 7 ? kHudRed : (st.multiplier >= 4 ? kHudGold : kHudGreen);
             gfx::fillRect(chainX, chainY, fw, 3.0f, fillCol);
@@ -1472,33 +1471,38 @@ namespace extra {
         char scoreBuf[16];
         char multBuf[8];
         char metaBuf[32];
-        snprintf(scoreBuf, sizeof(scoreBuf), "%u", static_cast<unsigned>(st.score));
-        snprintf(multBuf, sizeof(multBuf), "x%u", static_cast<unsigned>(st.multiplier));
-        float multSc = ui::style::displayScaleForCap(10.5f);
-        float multW = gfx::displayTextWidth(multBuf, multSc);
-        int tier = st.multiplier >= 7 ? 3 : (st.multiplier >= 4 ? 2 : (st.multiplier >= 2 ? 1 : 0));
-        static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
-        static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
-        drawArcadeNum(scoreRight, topY + 4.5f, multBuf, kMultTop[tier], kMultBot[tier], 10.5f, 1.0f, 2);
-        drawArcadeNum(scoreRight - multW - 5.0f * xs, topY, scoreBuf,
-                      st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
-                      st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 15.0f, 1.0f, 2);
+        const bool showScore = timed || st.breaks > 0u || st.score > 0u;
+        if (showScore)
+        {
+            snprintf(scoreBuf, sizeof(scoreBuf), "%u", static_cast<unsigned>(st.score));
+            snprintf(multBuf, sizeof(multBuf), "x%u", static_cast<unsigned>(st.multiplier));
+            float multSc = ui::style::displayScaleForCap(10.5f);
+            float multW = gfx::displayTextWidth(multBuf, multSc);
+            int tier = st.multiplier >= 7 ? 3 : (st.multiplier >= 4 ? 2 : (st.multiplier >= 2 ? 1 : 0));
+            static const gfx::Rgba kMultTop[4] = {0xB8C6D6FFu, 0x7CF4A8FFu, 0xFFF090FFu, 0xFF7B85FFu};
+            static const gfx::Rgba kMultBot[4] = {0x7A8CA0FFu, 0x16A34AFFu, 0xEA8C00FFu, 0xDC2626FFu};
+            drawArcadeNum(scoreRight, topY + 4.5f, multBuf, kMultTop[tier], kMultBot[tier], 10.5f, 1.0f, 2);
+            drawArcadeNum(scoreRight - multW - 5.0f * xs, topY, scoreBuf,
+                          st.newBest != 0u ? 0xFFF090FFu : 0xFFFFFFFFu,
+                          st.newBest != 0u ? 0xF59E0BFFu : 0xB8CEE2FFu, 15.0f, 1.0f, 2);
+        }
 
         const float metaCap = 8.5f;
         const float metaY = topY + 28.0f;
-        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xF0F4F8FFu;
-        const char* leftFmt = !timed ? "BREAKS %u"
-                                     : (st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u" : "BEST --"));
-        u32 arg1 = !timed ? st.breaks : st.bestScore;
-        snprintf(metaBuf, sizeof(metaBuf), leftFmt, static_cast<unsigned>(arg1));
-        drawShadowCapText(scoreRight, metaY, metaBuf, metaCol, metaCap, true);
-
-        if (!timed)
+        gfx::Rgba metaCol = st.newBest != 0u ? kHudGold : 0xF4F4F4FFu;
+        if (timed)
         {
-            drawArcadeNum(320.0f, topY + 3.0f, "INFINITE", 0x7CF4E0FFu, 0x14B8A6FFu, 14.0f, 1.0f, 1);
+            const char* leftFmt = st.newBest != 0u ? "NEW BEST %u" : (st.bestScore > 0u ? "BEST %u" : "BEST --");
+            snprintf(metaBuf, sizeof(metaBuf), leftFmt, static_cast<unsigned>(st.bestScore));
+            drawShadowCapText(scoreRight, metaY, metaBuf, metaCol, metaCap, true);
+            snprintf(metaBuf, sizeof(metaBuf), "%u TARGETS", static_cast<unsigned>(st.breaks));
+            drawShadowCapText(timerLeft, metaY, metaBuf, 0xF4F4F4FFu, metaCap, false);
         }
-        snprintf(metaBuf, sizeof(metaBuf), timed ? "%u TARGETS" : "FREE PLAY", static_cast<unsigned>(st.breaks));
-        drawShadowCapText(timerLeft, metaY, metaBuf, 0xF0F4F8FFu, metaCap, false);
+        else
+        {
+            snprintf(metaBuf, sizeof(metaBuf), "BREAKS %u", static_cast<unsigned>(st.breaks));
+            drawShadowCapText(320.0f, topY + 6.0f, metaBuf, 0xF4F4F4FFu, 10.0f, false);
+        }
 #if TM_TEST_TELEMETRY
         net->debug.draw2dCalls++;
 #endif

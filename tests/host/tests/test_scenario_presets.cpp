@@ -1865,9 +1865,9 @@ TEST(scenario_presets, edgeguard_ledgetech_shield_defense_shield_drop_and_underp
 }
 
 namespace {
-    void checkPlateAsciiAndBounds(const ScenarioHudPlate& plate)
+    void checkPlateAsciiAndBounds(const ScenarioHudPlate& plate, int expectedCount = 3)
     {
-        CHECK_EQ(3, plate.count);
+        CHECK_EQ(expectedCount, plate.count);
         for (int i = 0; i < plate.count; i++)
         {
             REQUIRE(plate.rows[i].label != NULL);
@@ -1917,7 +1917,7 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
         CHECK_EQ(0, plate.count);
     }
 
-    // 1. Edgeguard: Launch vs Offstage Spawn (Dist / DJ), Side, Cleared.
+    // 1. Edgeguard: compact 1-row live plate (Cleared only; Mode/Side static echoes pruned).
     scenarioStateInit(st);
     st.activePreset = kScenarioEdgeguard;
     st.resetCount = 1;
@@ -1925,11 +1925,9 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     ScenarioConfig egCfg = makeCfg(kScenarioEdgeguard);
     egCfg.edgeguardSetup = kEgSetupLaunch;
     CHECK(formatScenarioStatPlate(st, egCfg, plate));
-    checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].label, "Mode") == 0 && strcmp(plate.rows[0].value, "Launch") == 0);
-    CHECK(strcmp(plate.rows[1].label, "Side") == 0 && strcmp(plate.rows[1].value, "Right") == 0);
-    CHECK(strcmp(plate.rows[2].label, "Cleared") == 0 && strcmp(plate.rows[2].value, "0 / 1") == 0);
-    CHECK_EQ(kScenarioPlateWhite, plate.rows[2].valueColor);
+    checkPlateAsciiAndBounds(plate, 1);
+    CHECK(strcmp(plate.rows[0].label, "Cleared") == 0 && strcmp(plate.rows[0].value, "0 / 1") == 0);
+    CHECK_EQ(kScenarioPlateWhite, plate.rows[0].valueColor);
 
     egCfg.edgeguardSetup = kEgSetupSpawn;
     egCfg.edgeguardDist = kEgDistDeep;
@@ -1938,32 +1936,27 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     st.completionCount = 2;
     st.resetCount = 3;
     CHECK(formatScenarioStatPlate(st, egCfg, plate));
-    checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].value, "Deep / NoDJ") == 0);
-    CHECK(strcmp(plate.rows[1].value, "Left") == 0);
-    CHECK(strcmp(plate.rows[2].value, "2 / 3") == 0);
-    CHECK_EQ(kScenarioPlateGreen, plate.rows[2].valueColor);
+    checkPlateAsciiAndBounds(plate, 1);
+    CHECK(strcmp(plate.rows[0].label, "Cleared") == 0 && strcmp(plate.rows[0].value, "2 / 3") == 0);
+    CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
 
-    // 2. Shield Pressure / OoS: Offense OoS labels, Defense attacks (including Random), Hits.
+    // 2. Shield Pressure / OoS: Offense uses compact 1-row Hits plate; Defense keeps 3-row OoS plate.
     scenarioStateInit(st);
     st.activePreset = kScenarioShieldPressure;
     ScenarioConfig spCfg = makeCfg(kScenarioShieldPressure);
     spCfg.shieldRole = kShieldRoleOffense;
     spCfg.oosAction = kOosWavedash;
     CHECK(formatScenarioStatPlate(st, spCfg, plate));
-    checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[0].label, "Role") == 0 && strcmp(plate.rows[0].value, "Offense") == 0);
-    CHECK(strcmp(plate.rows[1].label, "CPU") == 0 && strcmp(plate.rows[1].value, "Wavedash") == 0);
-    CHECK(strcmp(plate.rows[2].label, "Hits") == 0 && strcmp(plate.rows[2].value, "0") == 0);
-    CHECK_EQ(kScenarioPlateWhite, plate.rows[2].valueColor);
+    checkPlateAsciiAndBounds(plate, 1);
+    CHECK(strcmp(plate.rows[0].label, "Hits") == 0 && strcmp(plate.rows[0].value, "0") == 0);
+    CHECK_EQ(kScenarioPlateWhite, plate.rows[0].valueColor);
 
     spCfg.oosAction = kOosCustomPool;
     st.shieldHitCount = 7;
     CHECK(formatScenarioStatPlate(st, spCfg, plate));
-    checkPlateAsciiAndBounds(plate);
-    CHECK(strcmp(plate.rows[1].value, "Custom") == 0);
-    CHECK(strcmp(plate.rows[2].value, "7") == 0);
-    CHECK_EQ(kScenarioPlateGreen, plate.rows[2].valueColor);
+    checkPlateAsciiAndBounds(plate, 1);
+    CHECK(strcmp(plate.rows[0].label, "Hits") == 0 && strcmp(plate.rows[0].value, "7") == 0);
+    CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
 
     spCfg.shieldRole = kShieldRoleDefense;
     spCfg.shieldDefAttack = kShieldDefRandom;

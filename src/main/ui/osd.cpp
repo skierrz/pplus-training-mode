@@ -28,10 +28,9 @@
 #include "shared/log.h"
 
 // Per-player OSD stacks using per-ID replace-and-promote with unidirectional
-// lockstep motion (instant in-place slot-0 update; SDI stays append-only FIFO),
-// crisp 1px drop-shadow text over high-contrast dark slate (default 80%),
-// 3px bottom lifetime countdown bar, easeOutCubic glide, and 4-frame fade exit.
-// Placement geometry lives in osd_place.h.
+// lockstep motion (instant in-place slot-0 update), crisp 1px drop-shadow text
+// over smoked obsidian plates, final-15f fade-out, easeOutCubic glide, and
+// 4-frame fade exit. Placement geometry lives in osd_place.h.
 namespace tm {
 namespace osd {
     enum {
@@ -44,7 +43,6 @@ namespace osd {
     static const float kLinePitch = 13.5f;
     // 5 px margin each side inside the 114 px card; wider lines scale down.
     static const float kTextWidth = 104.0f;
-    static const gfx::Rgba kBar = ui::style::kLabTealTop;
     static const gfx::Rgba kShadow = 0x000000E0u;
 
     static int s_position = kPositionSides;
@@ -206,12 +204,8 @@ namespace osd {
         bool frozen = game::frozen();
         restack(player, now);
         // Per-ID replace-and-promote with unidirectional lockstep motion:
-        //  - kIdSdi stays append-only FIFO so consecutive SDI inputs stack.
-        //  - Every other ID replaces any active card of the same ID:
-        //      * slot 0 -> instant in-place update (zero slide, zero fade).
-        //      * slot k > 0 -> retire old slot k; cards 0..k-1 glide upward +1,
-        //        cards > k stay still, and the new card enters upward at slot 0.
-        bool dedupe = (id != kIdSdi);
+        // every ID (including kIdSdi) replaces any active card of the same ID
+        // so multi-hit moves update cleanly in place instead of flooding the stack.
         int replacedSlot = -1;
         Message* oldest = NULL;
         Message* oldestExiting = NULL;
@@ -235,7 +229,7 @@ namespace osd {
             }
             if (m.player == player)
             {
-                if (dedupe && m.id == id)
+                if (m.id == id)
                 {
                     if (replacedSlot < 0 || m.slot < replacedSlot)
                     {
@@ -380,6 +374,12 @@ namespace osd {
             alpha = u * u;
             exitSlide = (1.0f - alpha) * 6.0f;
         }
+        else if (!frozen && age >= kLifetime - 15)
+        {
+            // Clean final-15f fade replaces the distracting animated countdown bar.
+            float u = static_cast<float>(kLifetime - age) / 15.0f;
+            alpha = 0.25f + 0.75f * u;
+        }
         else if (!frozen && m.from < 0.0f && age < kEnterFrames)
         {
             alpha = ui::style::easeOutCubic(static_cast<float>(age + 1) / kEnterFrames);
@@ -430,33 +430,20 @@ namespace osd {
                 hasPrevBot = true;
             }
         }
-        float barY = top + h - kStrip;
         if (t.bodyColor != 0)
         {
-            gfx::fillRect(left, top, w, h - kStrip, fadeA(t.bodyColor, a256));
-            gfx::fillRect(left, barY, w, kStrip, fadeA(t.trackColor, a256));
-        }
-        u8 cbMode = ui::activeColorblindMode();
-        float life = age < kLifetime ? 1.0f - static_cast<float>(age) / kLifetime : 0.0f;
-        if (life > 0.0f)
-        {
-            float barW = w * life;
-            if (t.bodyColor == 0)
-            {
-                gfx::fillRect(left + xs, barY + 1.0f, barW, kStrip, fadeA(kShadow, a256));
-            }
-            gfx::Rgba barCol = cbMode == main::kColorblindOff ? kBar : ui::gradeColor(ui::kGradeGood, cbMode);
-            gfx::fillRect(left, barY, barW, kStrip, fadeA(barCol, a256));
+            gfx::fillRect(left, top, w, h, fadeA(t.bodyColor, a256));
         }
         gfx::Rgba shadowCol = fadeA(kShadow, a256);
-        // Centre the lines' capital-height block vertically inside the card body (above the 3px timer bar).
+        u8 cbMode = ui::activeColorblindMode();
+        // Centre the lines' capital-height block vertically inside the card body.
         float block = (m.lines - 1) * kLinePitch + kTextCap;
-        float capTop = top + (h - kStrip - block) * 0.5f;
+        float capTop = top + (h - block) * 0.5f;
         float y = ui::style::textYForCap(capTop, scale);
         for (int i = 0; i < m.lines; i++)
         {
             float lineCapTop = capTop + i * kLinePitch;
-            if (h < kBoxHeight - 0.5f && (lineCapTop < top + 1.0f || lineCapTop + kTextCap > barY - 1.0f))
+            if (h < kBoxHeight - 0.5f && (lineCapTop < top + 1.0f || lineCapTop + kTextCap > bottom - 1.0f))
             {
                 y += kLinePitch;
                 continue;

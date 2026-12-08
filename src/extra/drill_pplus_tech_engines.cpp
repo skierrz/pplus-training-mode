@@ -397,19 +397,17 @@ namespace extra {
                 {
                     if (r.bairDelay > 1u)
                     {
-                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\nTurn %uf | B-Air f%u",
+                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\nTurn %uf (f%u)",
                                         static_cast<unsigned>(r.turnRunFrames), static_cast<unsigned>(r.bairDelay));
                     }
                     else
                     {
-                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\nTurn %uf | %d%%",
-                                        static_cast<unsigned>(r.turnRunFrames), pct);
+                        msg = osd::post(t.playerNo, osd::kIdRar, osd::kGreen, "RAR B-Air\n%d%% Speed", pct);
                     }
                 }
                 else if (r.outcome == kRarSuccessJumpOnly)
                 {
-                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kYellow, "RAR Jump\nTurn %uf | %d%%",
-                                    static_cast<unsigned>(r.turnRunFrames), pct);
+                    msg = osd::post(t.playerNo, osd::kIdRar, osd::kYellow, "RAR Jump\n%d%% Speed", pct);
                 }
                 else if (r.outcome == kRarFailWrongAerial)
                 {

@@ -136,9 +136,9 @@ NUMBERS = {
     ("lab_osd.cpp", "DACUS\nFailed (+%df)"): ["11"],
     ("lab_osd.cpp", "%s\nRate: %d%%"): [None, "100"],
     ("pplus_tech_tracker.cpp", "%s\nCount: %u"): [None, "999"],
-    ("lab_osd.cpp", "Wavedash: f%d\nAngle: %2.1f\n%s (%df)"): ["99", "90.0", None, "99"],
-    ("lab_osd.cpp", "Grab Escape\nTimer: %d\n%.1f / frame"): ["999", "9.9"],
-    ("lab_osd.cpp", "Grab Escape\nFrames %d / %d\n%.1f / frame"): ["999", "99", "17.0"],
+    ("lab_osd.cpp", "Wavedash f%d\nAngle %2.1f"): ["99", "90.0"],
+    ("lab_osd.cpp", "Grab Escape\n%d / %d f"): ["999", "99"],
+    ("lab_osd.cpp", "Grab Escape\nTimer: %d"): ["999"],
     ("lab.cpp", "CPU Damage: %d%%"): ["999"],
     ("wall_info_core.h", "Can Walljump: CD %df"): ["99"],
     ("psa_inspector_core.h", "PSA P%d"): ["4"],
@@ -848,22 +848,32 @@ def drill_hud_cpp(c, src):
         elif lit.func == "drawEndModal":
             if lit.name == "snprintf" and lit.arg == 2:
                 is_score = "%%" in lit.text
-                is_title = any(k in lit.text for k in ("PRACTICE", "Practice", "SET COMPLETE", "Set Complete"))
-                cap = 21.0 if is_score else (13.0 if is_title else 10.5)
-                room = 351.0 if (is_score or is_title) else 160.0
-                buf = 28.0 if (is_score or is_title) else 24.0
-                expanded = (["%s Practice" % t for t in (
+                is_title = "REP SET" in lit.text or any(k in lit.text for k in ("PRACTICE", "Practice", "SET COMPLETE", "Set Complete"))
+                cap = 21.0 if is_score else (10.5 if is_title else 12.0)
+                room = 420.0 if (is_score or is_title) else 112.0
+                buf = 36.0 if is_title else (28.0 if is_score else 24.0)
+                drill_titles = (
                     "Ledgedash", "Wavedash", "L-Cancel", "Float / Hover", "Powershield",
                     "RAR", "DACUS", "B-Reverse", "Cancel Endurance", "Movement Flow",
                     "Reaction Lab", "Techchase Escape", "Recovery Sweetspot",
-                    "CC / ASDI-Down", "Snake C4 Recovery", "Break the Targets!")]
-                            if lit.text == "%s Practice"
-                            else (["20-Rep Set Complete"] if lit.text == "%u-Rep Set Complete" else c.expand(lit, 2)))
+                    "CC / ASDI-Down", "Snake C4 Recovery", "Break the Targets!")
+                if lit.text == "%s  %u-REP SET":
+                    expanded = ["%s  20-REP SET" % t for t in drill_titles]
+                elif lit.text == "%s Practice":
+                    expanded = ["%s Practice" % t for t in drill_titles]
+                elif lit.text == "%u-Rep Set Complete":
+                    expanded = ["20-Rep Set Complete"]
+                else:
+                    expanded = c.expand(lit, 2)
                 for t in expanded:
                     c.item("fit", lit, t, scale_for_cap(cap), 0, room, 0.0)
                     c.buffer(lit, t, buf)
             else:
-                c.item("fit", lit, lit.text, scale_for_cap(10.5), 0, 185.0, 0.0)
+                is_footer = "Retry Set" in lit.text
+                is_banner = "NEW PERSONAL BEST" in lit.text
+                cap = 8.5 if is_footer else (10.0 if is_banner else 8.5)
+                room = 420.0 if (is_footer or is_banner) else 112.0
+                c.item("fit", lit, lit.text, scale_for_cap(cap), 0, room, 0.0)
         else:
             continue
         c.take(lit)

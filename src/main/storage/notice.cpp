@@ -11,10 +11,11 @@
 namespace tm {
 namespace storage {
     enum {
-        kFrames = 240,
+        kFrames = 105,
+        kFadeFrames = 15,
         kSlot = gfx::kTextSlots - 6
     };
-    static const gfx::Rgba kBox = 0x0B1018D8;
+    static const gfx::Rgba kBox = 0x101010B8;
 
     static char s_text[64];
     static gfx::Rgba s_color = kNoticeOk;
@@ -69,7 +70,10 @@ namespace storage {
                     }
                 }
             }
-            gfx::textBox(kSlot, cx, y, s_text, s_color, kBox, scale, true);
+            float alpha = s_timer < kFadeFrames ? static_cast<float>(s_timer + 1) / static_cast<float>(kFadeFrames + 1)
+                                                : 1.0f;
+            gfx::textBox(kSlot, cx, y, s_text, ui::style::scaleAlpha(s_color, alpha),
+                         ui::style::scaleAlpha(kBox, alpha), scale, true);
         }
     }
 }

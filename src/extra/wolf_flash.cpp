@@ -385,17 +385,7 @@ namespace extra {
             float originY = (showActive && slot.dashStarted) ? slot.dashStartY : ss.body.y;
             u8 selAngle = (showActive && slot.dashStarted) ? slot.angle : wolfFlashSelectAngle(ss.body.stickY);
 
-            // Draw the 2 dim unselected angle rays first, then the active highlighted ray on top.
-            for (u8 a = 0; a < kWolfAngleCount; a++)
-            {
-                if (a == selAngle)
-                {
-                    continue;
-                }
-                WolfFlashRay ray;
-                computeWolfFlashRay(originX, originY, ss.lrSign, a, ray);
-                drawRayPreview(ray, false, showActive, hasOpp, ox, oy);
-            }
+            // Show only the active selected angle beam (no 3-beam neutral clutter).
             WolfFlashRay selRay;
             computeWolfFlashRay(originX, originY, ss.lrSign, selAngle, selRay);
             drawRayPreview(selRay, true, showActive, hasOpp, ox, oy);

@@ -35,12 +35,12 @@
 namespace tm {
 namespace extra {
     namespace {
-        // Razor-sharp 90-degree SF6-style precision frame rail (zero rounded web-pill corners).
+        // Razor-sharp 90-degree SF6-style monochrome frame rail (zero blue-slate tint).
         void drawSharpFrameRail(float x, float y, float w, float h, float xs)
         {
-            gfx::fillRect(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, 0x04070CE8u);
-            gfx::fillRect(x, y, w, h, 0xDCE8F446u);
-            gfx::fillRect(x + xs, y + 1.0f, w - 2.0f * xs, h - 2.0f, 0x060A10F0u);
+            gfx::fillRect(x - xs, y - 1.0f, w + 2.0f * xs, h + 2.0f, 0x080808E8u);
+            gfx::fillRect(x, y, w, h, 0xCCCCCC44u);
+            gfx::fillRect(x + xs, y + 1.0f, w - 2.0f * xs, h - 2.0f, 0x0A0A0AF0u);
         }
 
         // Single-pass A1 Gouraud luminance lift / shade for live raised cells.
@@ -479,7 +479,7 @@ namespace extra {
         if (!solo)
         {
             // Subtle 1px horizontal seam rule aligning P1 & CPU columns cleanly.
-            gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xDCE8F428u);
+            gfx::fillRect(troughX + xs, rowY[0] + rowH + 0.5f, troughW - 2.0f * xs, 1.0f, 0xCCCCCC24u);
         }
 
         for (int r = 0; r < rowCount; r++)
@@ -519,37 +519,30 @@ namespace extra {
             drawShadowCapText(tagRight, capTop, rowTags[r], tagCols[r], tagCap, true);
         }
 
-        if (!solo)
+        if (!solo && sf.hasAdvantage)
         {
-            // Proportional Brawl Display Font (15 scanlines, matches +0f sign of Frame Advantage OSD).
+            // Proportional Brawl Display Font (15 scanlines; hidden cleanly when idle, no "--" clutter).
             char advBuf[12];
             gfx::Rgba topCol = kHudTextValue;
             gfx::Rgba botCol = kHudTextLabel;
-            if (sf.hasAdvantage)
+            int adv = static_cast<int>(sf.advantage);
+            if (adv > 0)
             {
-                int adv = static_cast<int>(sf.advantage);
-                if (adv > 0)
-                {
-                    snprintf(advBuf, sizeof(advBuf), "+%df", adv);
-                    topCol = ui::gradeColor(ui::kGradeGood, cbMode);
-                    botCol = cbMode == main::kColorblindOff ? 0x24C068FFu : topCol;
-                }
-                else if (adv < 0)
-                {
-                    snprintf(advBuf, sizeof(advBuf), "%df", adv);
-                    topCol = ui::gradeColor(ui::kGradeBad, cbMode);
-                    botCol = cbMode == main::kColorblindOff ? 0xD83232FFu : topCol;
-                }
-                else
-                {
-                    strcpy(advBuf, "+0f");
-                    topCol = ui::gradeColor(ui::kGradeOkay, cbMode);
-                    botCol = cbMode == main::kColorblindOff ? 0xD89B00FFu : topCol;
-                }
+                snprintf(advBuf, sizeof(advBuf), "+%df", adv);
+                topCol = ui::gradeColor(ui::kGradeGood, cbMode);
+                botCol = cbMode == main::kColorblindOff ? 0x24C068FFu : topCol;
+            }
+            else if (adv < 0)
+            {
+                snprintf(advBuf, sizeof(advBuf), "%df", adv);
+                topCol = ui::gradeColor(ui::kGradeBad, cbMode);
+                botCol = cbMode == main::kColorblindOff ? 0xD83232FFu : topCol;
             }
             else
             {
-                strcpy(advBuf, "--");
+                strcpy(advBuf, "+0f");
+                topCol = ui::gradeColor(ui::kGradeOkay, cbMode);
+                botCol = cbMode == main::kColorblindOff ? 0xD89B00FFu : topCol;
             }
             const float advCap = 15.0f;
             float advSc = ui::style::displayScaleForCap(advCap);
@@ -577,8 +570,8 @@ namespace extra {
                 float tw = gfx::textWidth(cardBuf, cardSc);
                 float sx = (tw > maxW && tw > 0.0f) ? (cardSc * maxW / tw) : cardSc;
                 float cardY = ui::style::textYForCap(troughY + troughH + 2.5f, cardSc);
-                gfx::text(troughX + xs, cardY + 1.0f, cardBuf, 0x05080DE8u, sx, cardSc);
-                gfx::text(troughX, cardY, cardBuf, 0xE6F2FAFFu, sx, cardSc);
+                gfx::text(troughX + xs, cardY + 1.0f, cardBuf, 0x080808E8u, sx, cardSc);
+                gfx::text(troughX, cardY, cardBuf, 0xF4F4F4FFu, sx, cardSc);
             }
         }
 

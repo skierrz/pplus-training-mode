@@ -383,8 +383,9 @@ namespace extra {
         float viewMtx[3][4];
         memcpy(viewMtx, &camMgr->m_cameras[0], sizeof(viewMtx));
 
-        u8 alpha = opacityPercentToAlpha(d.heatmapOpacity);
-        u8 step = clampColorFrames(d.heatmapColorFrames);
+        // Fixed calibrated opacity & color step (60% / 5f).
+        u8 alpha = opacityPercentToAlpha(60);
+        u8 step = clampColorFrames(5);
 
         if (net->bubbleOk && net->ring.count > 0)
         {

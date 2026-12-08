@@ -679,9 +679,7 @@ namespace extra {
                                     bool showNums, const char* numTag)
     {
         gfx::fillRect(x0 - xs, y0 - 1.0f, w + 2.0f * xs, h + 2.0f, 0x080808D8u);
-        gfx::fillRect(x0, y0, w, h, 0x282828B4u);
-        gfx::fillRect(x0, y0, w, 1.0f, 0x8E8E8E44u);
-        gfx::fillRect(x0, y0 + h - 1.0f, w, 1.0f, 0x8E8E8E30u);
+        gfx::fillRect(x0, y0, w, h, 0x242424B4u);
 
         if (ratio > 0.0f)
         {
@@ -700,17 +698,17 @@ namespace extra {
         }
     }
 
-    // Compact filled #CCCCCC DI stick circle with thin pure-black rim ONLY (zero white halo).
+    // Compact dark translucent DI stick circle (#0A0A0AB0) with crisp white vector and amber tip.
     static void drawInlineDiCircle2d(float cx, float cy, float r, float xs, float dx, float dy)
     {
         gfx::fillEllipse(cx, cy, (r + 1.0f) * xs, r + 1.0f, 0x080808E8u);
-        gfx::fillEllipse(cx, cy, r * xs, r, 0xCCCCCCFFu);
+        gfx::fillEllipse(cx, cy, r * xs, r, 0x0A0A0AB0u);
         float tx = cx + dx * r * 0.84f * xs;
         float ty = cy - dy * r * 0.84f;
         gfx::lineBegin(GX_LINES, 2, 10);
-        gfx::vertex(cx, cy, 0x101010FFu);
-        gfx::vertex(tx, ty, 0x101010FFu);
-        gfx::fillEllipse(cx, cy, 1.6f * xs, 1.6f, 0xFFFFFFFFu);
+        gfx::vertex(cx, cy, 0xF4F4F4E8u);
+        gfx::vertex(tx, ty, 0xF4F4F4E8u);
+        gfx::fillEllipse(cx, cy, 1.4f * xs, 1.4f, 0xCCCCCCFFu);
         gfx::fillEllipse(tx, ty, 2.5f * xs, 2.5f, 0x080808FFu);
         gfx::fillEllipse(tx, ty, 1.6f * xs, 1.6f, 0xF59824FFu);
     }
@@ -758,11 +756,25 @@ namespace extra {
             const soModuleEnumeration* m = game::fighterModules(refs[i].fighter);
             if (m == NULL || !game::isRam(m->m_groundModule)) continue;
 
-            // Tight world-space crown height (top + 7.5 world units), zero Y-damping
-            // lag, and camera-proportional width rendered crisp pixel-snapped in 2D.
+            // Stabilized world-space crown height: suppress subtle 1-2px ECB breathing jitter
+            // while tracking real jumps/launches immediately.
+            static float s_stableTopY[game::kMaxFighters] = {0.0f, 0.0f, 0.0f, 0.0f};
+            static u8 s_stableValid[game::kMaxFighters] = {0u, 0u, 0u, 0u};
             Vec2f top = m->m_groundModule->getUpPos(0);
-            Vec3f wp0(top.m_x, top.m_y + 7.5f, 0.0f);
-            Vec3f wp1(top.m_x + 15.0f, top.m_y + 7.5f, 0.0f);
+            float drawTopY = top.m_y;
+            if (s_stableValid[p] != 0u)
+            {
+                float dy = top.m_y - s_stableTopY[p];
+                if (dy > -1.6f && dy < 1.6f) drawTopY = s_stableTopY[p];
+                else s_stableTopY[p] = top.m_y;
+            }
+            else
+            {
+                s_stableTopY[p] = top.m_y;
+                s_stableValid[p] = 1u;
+            }
+            Vec3f wp0(top.m_x, drawTopY + 7.5f, 0.0f);
+            Vec3f wp1(top.m_x + 15.0f, drawTopY + 7.5f, 0.0f);
             Vec2f sp0(0.0f, 0.0f);
             Vec2f sp1(0.0f, 0.0f);
             camMgr->m_cameras[0].calcProjection3Dto2D(&wp0, &sp0);
@@ -838,7 +850,7 @@ namespace extra {
                     {
                         strcpy(tag, "ACT");
                     }
-                    else
+                    else if (frms > 1)
                     {
                         snprintf(tag, sizeof(tag), "%df", frms);
                     }

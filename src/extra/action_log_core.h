@@ -225,6 +225,8 @@ namespace extra {
 
     static inline u32 sf6CellColor(u8 rawCell, u8 cbMode = 0)
     {
+        // 6 unmistakable SF6 valence buckets (Startup Blue, Active Crimson/Magenta,
+        // Stun Amber, Actionable/Gap Emerald, Galint Ice-Aqua, Unactionable Lag Matte Ash).
         static const u8 kMap[kSf6CellKindCount] = {
             ui::kStateColorEmpty,      // kSf6Empty
             ui::kStateColorStartup,    // kSf6Startup
@@ -234,9 +236,9 @@ namespace extra {
             ui::kStateColorActionable, // kSf6Gap (Emerald Green)
             ui::kStateColorGrab,       // kSf6Grab (Vivid Magenta-Purple)
             ui::kStateColorGalint,     // kSf6Galint (Bright Ice-Aqua)
-            ui::kStateColorLedge,      // kSf6Ledge (Neutral Stone Gray)
-            ui::kStateColorDrop,       // kSf6LedgeDrop (Warm Sand)
-            ui::kStateColorDodge,      // kSf6Dodge (Indigo-Violet)
+            ui::kStateColorLag,        // kSf6Ledge (collapsed into neutral lag valence)
+            ui::kStateColorLag,        // kSf6LedgeDrop (collapsed into neutral lag valence)
+            ui::kStateColorLag,        // kSf6Dodge (collapsed into neutral lag valence)
             ui::kStateColorActionable  // kSf6Jump (Emerald Green)
         };
         u8 kind = sf6CellKind(rawCell);
@@ -513,7 +515,7 @@ namespace extra {
         }
         if (status >= game::kStatusSpecialN && status <= 0x115)
         {
-            static const char kSpec[4][7] = {"SpecN", "SpecS", "SpecHi", "SpecLw"};
+            static const char kSpec[4][7] = {"Neut-B", "Side-B", "Up-B", "Down-B"};
             actionLogCopyLabel(out, kSpec[status - game::kStatusSpecialN]);
             return;
         }
@@ -526,14 +528,14 @@ namespace extra {
             };
             static const ByteRange kMap[] = {
                 {0x00, 0x00, "Wait"},  {0x01, 0x02, "Walk"},  {0x03, 0x03, "Dash"},
-                {0x04, 0x05, "Run"},   {0x06, 0x09, "Turn"},  {0x0A, 0x0A, "JmpSq"},
+                {0x04, 0x05, "Run"},   {0x06, 0x09, "Turn"},  {0x0A, 0x0A, "Jump"},
                 {0x0B, 0x0B, "Jump"},  {0x0C, 0x0D, "DJump"}, {0x0E, 0x10, "Fall"},
-                {0x11, 0x15, "Squat"}, {0x16, 0x17, "Land"},  {0x18, 0x18, "LandA"},
+                {0x11, 0x15, "Crouch"}, {0x16, 0x17, "Land"}, {0x18, 0x18, "LandA"},
                 {0x19, 0x19, "LandS"}, {0x1A, 0x1C, "Shield"}, {0x1D, 0x1D, "ShStn"},
                 {0x1E, 0x1E, "Dodge"}, {0x1F, 0x1F, "RollF"}, {0x20, 0x20, "RollB"},
-                {0x21, 0x21, "AirDg"}, {0x24, 0x25, "Jab"},   {0x26, 0x26, "DashA"},
+                {0x21, 0x21, "ADodge"}, {0x24, 0x25, "Jab"},  {0x26, 0x26, "D-Atk"},
                 {0x27, 0x27, "F-Tilt"}, {0x28, 0x28, "U-Tilt"}, {0x29, 0x29, "D-Tilt"},
-                {0x2A, 0x2C, "FSmsh"}, {0x2D, 0x2F, "DSmsh"}, {0x30, 0x32, "USmsh"},
+                {0x2A, 0x2C, "F-Smsh"}, {0x2D, 0x2F, "D-Smsh"}, {0x30, 0x32, "U-Smsh"},
                 {0x34, 0x3B, "Grab"},  {0x3C, 0x3C, "Throw"}, {0x3D, 0x42, "Grabd"},
                 {0x43, 0x48, "Hitst"}, {0x49, 0x49, "Tumbl"}, {0x4A, 0x55, "Down"},
                 {0x56, 0x5F, "Hitst"}, {0x60, 0x64, "Tech"},  {0x72, 0x72, "Pass"},

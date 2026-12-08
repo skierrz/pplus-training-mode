@@ -16,6 +16,7 @@
 #include "main/cpu/cpu_settings.h"
 #include "main/display/display.h"
 #include "main/display/input_display.h"
+#include "main/game/freeze.h"
 #include "main/game/match.h"
 #include "main/gfx/text.h"
 #include "main/settings.h"
@@ -113,7 +114,7 @@ namespace extra {
         float inset = 8.0f * xs;
         if (w > 2.0f * inset)
         {
-            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, fadeRgba(0xDCE8F428u, alpha));
+            gfx::fillRect(x + inset, y, w - 2.0f * inset, 2.0f, fadeRgba(0xCCCCCC2Cu, alpha));
         }
     }
 
@@ -370,28 +371,17 @@ namespace extra {
             }
         }
 
-        // Single matte dark recessed trough (zero background top sheen colliding with raised pips/cells).
-        u8 cbMode = ui::activeColorblindMode();
-        u32 lagRgb = ui::stateColor(ui::kStateColorLag, cbMode) & 0xFFFFFF00u;
+        // Single matte neutral obsidian trough with clean matte cells (no 2px top sheen or empty-pip glint).
         gfx::fillRect(bar.x0, bar.y0, bw, bh, troughCol);
         for (int k = 0; k < n; k++)
         {
             gfx::Rgba rawCol = (cells != NULL && k < count) ? cells[k] : kHudCellEmpty;
             bool isEmpty = (cells == NULL || k >= count
                             || (rawCol & 0xFFFFFF00u) == (kHudCellEmpty & 0xFFFFFF00u));
-            bool isMatteLag = !isEmpty && (rawCol & 0xFFFFFF00u) == lagRgb;
             gfx::Rgba col = fadeRgba(isEmpty ? rawCol : (rawCol | 0xFFu), alpha);
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
-            gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x283848D4u, alpha) : col;
+            gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x262626D0u, alpha) : col;
             gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
-            if (!isEmpty && !isMatteLag)
-            {
-                gfx::fillRect(cx, cellTop, cellW, 2.0f, sheenCol);
-            }
-            else if (repStrip && isEmpty)
-            {
-                gfx::fillRect(cx, cellTop, cellW, 1.0f, fadeRgba(0xDCE8F424u, alpha));
-            }
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
                 u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
@@ -415,7 +405,7 @@ namespace extra {
             const float hlY = bar.y1 + 1.0f;
             const float hlH = 2.5f;
             int maxHl = fx->hitlagCount > 16u ? 16 : static_cast<int>(fx->hitlagCount);
-            gfx::Rgba hlCol = fadeRgba(ui::timingTerrainColor(ui::kTimingHitlag, cbMode), alpha);
+            gfx::Rgba hlCol = fadeRgba(ui::timingTerrainColor(ui::kTimingHitlag, ui::activeColorblindMode()), alpha);
             for (int b = 0; b < maxHl; b++)
             {
                 int cellIdx = static_cast<int>(fx->hitlagEndCell) - b;
@@ -433,7 +423,7 @@ namespace extra {
         // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
         {
-            gfx::Rgba tickCol = fadeRgba(ui::timingTerrainColor(ui::kTimingWindow, cbMode), alpha);
+            gfx::Rgba tickCol = fadeRgba(ui::timingTerrainColor(ui::kTimingWindow, ui::activeColorblindMode()), alpha);
             gfx::fillRect(tickEdge0, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
             gfx::fillRect(tickEdge1 - 2.0f * xs, bar.y1 - 2.0f, 2.0f * xs, 3.0f, tickCol);
         }
@@ -544,7 +534,7 @@ namespace extra {
 
         // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);
-        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x0B101890u, alpha));
+        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x10101090u, alpha));
         for (int i = 1; i < count; i++)
         {
             float seamY = b.y0 + i2f(i) * cellH;
@@ -562,7 +552,7 @@ namespace extra {
             float blockTop = cellTop + (cellH - kBlockH) * 0.5f;
             if (rows[i].label != NULL && rows[i].label[0] != '\0')
             {
-                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xB8C8D8FFu, kLabelCap, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xCCCCCCFFu, kLabelCap, maxW, alpha);
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
@@ -670,19 +660,48 @@ namespace extra {
 #endif
     }
 
+    static u16 s_cpuTagTimer = 0;
+    static const char* s_cpuTagLastLabel = NULL;
+    static bool s_cpuTagWasMenu = false;
+
     void drawCpuStatusTag(const game::MatchState& match, bool menuOpen)
     {
-        if (!match.running || !match.training || match.paused || menuOpen || !display::hudShown()
+        if (menuOpen)
+        {
+            s_cpuTagWasMenu = true;
+            return;
+        }
+        if (!match.running || !match.training || match.paused || !display::hudShown()
             || drillHudActiveId() != 0 || comboBreakRushActive() || drillPracticeCpuInStandby()
             || ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff || scenarioPresetsWantsDraw(match)
             || gfx::lineHeight(0.5f) <= 0.0f)
         {
+            s_cpuTagTimer = 0;
+            s_cpuTagLastLabel = NULL;
             return;
         }
         const char* label = cpuStatusLabel(main::settings().cpu.options);
         if (label == NULL)
         {
+            s_cpuTagTimer = 0;
+            s_cpuTagLastLabel = NULL;
+            s_cpuTagWasMenu = false;
             return;
+        }
+        if (s_cpuTagWasMenu || label != s_cpuTagLastLabel)
+        {
+            s_cpuTagTimer = 150u; // ~2.5s whisper confirmation after menu close or setting change
+            s_cpuTagLastLabel = label;
+            s_cpuTagWasMenu = false;
+        }
+        if (s_cpuTagTimer == 0u)
+        {
+            return;
+        }
+        float alpha = s_cpuTagTimer < 20u ? (i2f(s_cpuTagTimer) / 20.0f) : 1.0f;
+        if (!game::frozen())
+        {
+            s_cpuTagTimer--;
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
@@ -711,11 +730,11 @@ namespace extra {
         float tw = gfx::textWidth(label, sc);
         float sx = (tw > maxW && tw > 0.0f) ? (sc * maxW / tw) : sc;
         float drawW = tw > maxW ? maxW : tw;
-        // Clean floating 1px-shadowed tag above the CPU portrait (unified with floating HUD text).
+        // Clean floating 1px-shadowed tag above the CPU portrait (auto-fades after 2.5s).
         float tx = (b.x0 + b.x1) * 0.5f - drawW * 0.5f;
         float ty = ui::style::textYForCap(b.y0 + (bh - cap) * 0.5f, sc);
-        gfx::text(tx + xs, ty + 1.0f, label, 0x000000E4u, sx, sc);
-        gfx::text(tx, ty, label, kHudTextPrimary, sx, sc);
+        gfx::text(tx + xs, ty + 1.0f, label, fadeRgba(0x000000E4u, alpha), sx, sc);
+        gfx::text(tx, ty, label, fadeRgba(kHudTextPrimary, alpha), sx, sc);
     }
 
     void drawDialRayDot(float cx, float cy, float rx, float ry, float vx, float vy, float rayScale, float dotR,
@@ -729,7 +748,7 @@ namespace extra {
             gfx::vertex(cx, cy, rayCol);
             gfx::vertex(tx, ty, rayCol);
         }
-        gfx::fillEllipse(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 0x050C12E8u);
+        gfx::fillEllipse(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 0x080808E8u);
         gfx::fillEllipse(tx, ty, dotR * xs, dotR, dotCol);
     }
 

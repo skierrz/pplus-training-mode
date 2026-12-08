@@ -74,8 +74,8 @@ namespace extra {
             kClamp168 = 1 << 7
         };
 
-        const u32 kGradeCols[5] = {0xA0BCC4FFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
-        const u32 kPipCols[5] = {0x20343EFFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
+        const u32 kGradeCols[5] = {0xCCCCCCFFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
+        const u32 kPipCols[5] = {0x242424FFu, kHudGold, kHudGreen, kHudRed, kHudWarn};
         const float kScales[5] = {
             ui::style::kTypeMicro / ui::style::kCapHeight,
             ui::style::kTypeBody / ui::style::kCapHeight,
@@ -83,7 +83,6 @@ namespace extra {
             ui::style::kTypeHeading / ui::style::kDisplayCapHeight,
             ui::style::kTypeHero / ui::style::kDisplayCapHeight
         };
-        const char kPromptLabels[] = "Retry\0Mode Select";
 
         // Single consolidated runtime block avoids per-static PowerPC -sdata 0 address loads.
         // Motion state (ptrVisual, hitFlashTimer, modalAnim, modalNewBestPop, prevMotionDrill)
@@ -445,14 +444,12 @@ namespace extra {
 
             if (d == drills::kDrillWavedash)
             {
-                // Symmetric 15-cell Wavedash bar: 7 Early (bold crimson) | center cell 7 = Perfect f1 | 7 Late (bold emerald->gold->crimson).
-                static const gfx::Rgba kWdCells[15] = {
-                    0xE82C3CFFu, 0xE82C3CFFu, 0xE82C3CFFu, 0xEC3838FFu, 0xF04834FFu, 0xF45A30FFu, 0xF66E2CFFu,
-                    0x24E46CFFu,
-                    0x5EE854FFu, 0xA4E832FFu, 0xE8DC24FFu, 0xF7C01CFFu, 0xFA961CFFu, 0xF66428FFu, 0xE82C3CFFu
-                };
-                memcpy(cells, kWdCells, sizeof(kWdCells));
+                // Unified 15-cell Wavedash bar routed through state_colors.h (matches Lab Input Timing Bar).
+                gfx::Rgba cEarly = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
+                for (int i = 0; i < 7; i++) cells[i] = cEarly;
+                for (int i = 0; i < 8; i++) cells[7 + i] = ui::timingWavedashColor(i, cbMode);
                 cellCount = 15;
+                fx.seamCell = 7;
                 leftLbl = liveStr(8);
                 rightLbl = liveStr(9);
                 capStr = liveStr(10);
@@ -607,25 +604,27 @@ namespace extra {
                     }
                     else
                     {
-                        v1 = liveStr(30);
+                        lbl1 = NULL;
+                        v1 = NULL;
                     }
                 }
                 else
                 {
                     v0 = liveStr(21);
-                    v1 = liveStr(30);
+                    lbl1 = NULL;
+                    v1 = NULL;
                 }
             }
             else if (d == drills::kDrillPowershield)
             {
-                // Chronological 14-cell Powershield bar:
-                // 6 Early Shield (amber/gold) | centered 2f P+ PS (cyan-emerald, f2/f3 left, f1 right) | 6 Late Hit (crimson).
-                static const gfx::Rgba kPsCells[14] = {
-                    0xD88228FFu, 0xDF8E2CFFu, 0xE59B30FFu, 0xEAA834FFu, 0xEEB436FFu, 0xF0BE38FFu,
-                    0x2EE8C8FFu, 0x2EE8C8FFu,
-                    0xEC624CFFu, 0xE85446FFu, 0xE24A42FFu, 0xDC4444FFu, 0xD43E44FFu, 0xC83640FFu
-                };
-                memcpy(cells, kPsCells, sizeof(kPsCells));
+                // Unified 14-cell Powershield bar routed through state_colors.h (CVD-safe).
+                gfx::Rgba cPsEarly = ui::gradeColor(ui::kGradeOkay, cbMode);
+                gfx::Rgba cPsWin = ui::stateColor(ui::kStateColorGalint, cbMode);
+                gfx::Rgba cPsLate = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
+                for (int i = 0; i < 6; i++) cells[i] = cPsEarly;
+                cells[6] = cPsWin;
+                cells[7] = cPsWin;
+                for (int i = 8; i < 14; i++) cells[i] = cPsLate;
                 cellCount = 14;
                 leftLbl = liveStr(8);
                 rightLbl = liveStr(9);
@@ -957,33 +956,29 @@ namespace extra {
                               legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
             }
 
-            // Zone 2: Panel B Right-Margin Quiet Translucent Stat Plate stacked cleanly under Option A GC controller.
+            // Zone 2: Panel B Right-Margin Quiet Translucent Stat Plate (shrink cleanly to active rows).
             if (!ledgePlateOff)
             {
                 StatPlateRow rows[3];
-                rows[0].label = lbl0; rows[0].value = v0; rows[0].valueColor = ui::remapGradeColor(col0, cbMode);
-                rows[1].label = lbl1; rows[1].value = v1; rows[1].valueColor = ui::remapGradeColor(col1, cbMode);
-                rows[2].label = lbl2; rows[2].value = v2; rows[2].valueColor = kHudTextValue;
-                drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide, hudAlpha);
-            }
-
-            // Floating 2D TARGET label above the Wavedash floor target zone (de-boxed outlined text).
-            if (wdTargetCue)
-            {
-                const WdZoneState* wz = drillPracticeWdZone();
-                gfCameraManager* camMgr = gfCameraManager::getManager();
-                if (wz != NULL && wz->active != 0u && game::isRam(camMgr))
+                int rc = 0;
+                if (lbl0 != NULL && v0 != NULL)
                 {
-                    Vec3f wp(0.5f * (wz->minX + wz->maxX), wz->y + 10.5f, 0.0f);
-                    Vec2f sp(0.0f, 0.0f);
-                    camMgr->m_cameras[0].calcProjection3Dto2D(&wp, &sp);
-                    float sx = sp.m_x;
-                    float sy = sp.m_y;
-                    if (sx >= 48.0f && sx <= 592.0f && sy >= 74.0f && sy <= 376.0f)
-                    {
-                        drawOutlinedCapCenter(sx, sy - 4.0f, liveStr(56), 0xFFD300FFu, ui::style::kTypeMicro, 0.0f,
-                                              hudAlpha);
-                    }
+                    rows[rc].label = lbl0; rows[rc].value = v0; rows[rc].valueColor = ui::remapGradeColor(col0, cbMode);
+                    rc++;
+                }
+                if (lbl1 != NULL && v1 != NULL)
+                {
+                    rows[rc].label = lbl1; rows[rc].value = v1; rows[rc].valueColor = ui::remapGradeColor(col1, cbMode);
+                    rc++;
+                }
+                if (lbl2 != NULL && v2 != NULL)
+                {
+                    rows[rc].label = lbl2; rows[rc].value = v2; rows[rc].valueColor = kHudTextValue;
+                    rc++;
+                }
+                if (rc > 0)
+                {
+                    drawStatPlate(rows, rc, hudViewerColumnBottom(wide), wide, hudAlpha);
                 }
             }
 
@@ -1008,29 +1003,6 @@ namespace extra {
             }
         }
 
-        void drawSlantGoldBadge(float cx, float y, float w, float h, float xs, float alpha)
-        {
-            float slant = h * 0.445f * xs;
-            float x0 = cx - w * 0.5f;
-            float x1 = cx + w * 0.5f;
-            gfx::Rgba edge = ui::style::scaleAlpha(ui::style::kLabGoldEdge, alpha);
-            gfx::Rgba topC = ui::style::scaleAlpha(ui::style::kLabGoldTop, alpha);
-            gfx::Rgba botC = ui::style::scaleAlpha(ui::style::kLabGoldBot, alpha);
-            gfx::prepare();
-            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-            gfx::vertex(x0 + slant, y, edge);
-            gfx::vertex(x1, y, edge);
-            gfx::vertex(x1 - slant, y + h, edge);
-            gfx::vertex(x0, y + h, edge);
-            float bx = 2.0f * xs;
-            float dyS = 2.0f * 0.445f * xs;
-            GXBegin(GX_QUADS, GX_VTXFMT1, 4);
-            gfx::vertex(x0 + slant - dyS + bx, y + 2.0f, topC);
-            gfx::vertex(x1 - dyS - bx, y + 2.0f, topC);
-            gfx::vertex(x1 - slant + dyS - bx, y + h - 2.0f, botC);
-            gfx::vertex(x0 + dyS + bx, y + h - 2.0f, botC);
-        }
-
         void drawEndModal(float animT, const DrillHudState& st, bool exiting)
         {
             using namespace ui::style;
@@ -1039,153 +1011,69 @@ namespace extra {
             float eased = exiting ? (1.0f - easeOutCubic(1.0f - animT)) : easeOutCubic(animT);
             float alpha = (animT >= 0.99f) ? 1.0f : (exiting ? eased : (0.15f + 0.85f * eased));
             float yOff = (animT >= 0.99f) ? 0.0f : i2f(f2i(6.0f * (1.0f - eased) + 0.5f));
-            float modalW = ui::layout::kDrillModalWidth; // 377.0f (F14)
-            float modalTop = ui::layout::kDrillModalTop + yOff; // 113.0f at rest
-            float modalH = ui::layout::kDrillModalHeight; // 254.0f
-            float ox = 320.0f - (modalW * 0.5f) * xs;
-            float inTop = modalTop + kLabBorder;
-            float inBot = modalTop + modalH - kLabBorder;
             u8 target = drillModeTargetReps(st.mode);
             if (target == 0)
             {
                 target = kDrillSetReps10;
             }
 
-            // Authentic Brawl modal frame with slanted cyan header ribbon + diagonal stripes
-            // (matches Settings Upgrade, Quick Setup, and Recordings Browser; zero gold top bar).
-            static const ModalFrame kFrame = {
-                320.0f - ui::layout::kDrillModalWidth * 0.5f,
-                320.0f + ui::layout::kDrillModalWidth * 0.5f,
-                ui::layout::kDrillModalTop,
-                ui::layout::kDrillModalTop + ui::layout::kDrillModalHeight,
-                ui::layout::kDrillModalTop + kLabBorder + kFibBandH,
-                0.0f,
-                ui::layout::kDrillModalTop + ui::layout::kDrillModalHeight - kLabBorder - kFibBandH - kFibHair,
-                422.0f,
-                0x070B12B8u
-            };
-            char titleBuf[28];
-            snprintf(titleBuf, sizeof(titleBuf), "%s Practice", drillHudTitle(st.activeDrill));
-            drawModalFrame(kFrame, titleBuf, yOff, alpha);
+            // Frameless Stadium Scoreboard Ribbon matching BTT Results (2px CRT-safe rules, zero menu chrome).
+            const float ribY = 138.0f + yOff;
+            const float ribH = 188.0f;
+            const float statTop = ribY + 114.0f;
+            const float colSpan = 360.0f * xs;
+            const float colLeft = 320.0f - colSpan * 0.5f;
+            const float colW = colSpan / 3.0f;
 
-            // Pass 1: badge/pips, stat row slabs, and footer badges before body/footer text.
-            float bodyY = inTop + kFibBandH + kFibHair;
-            float subY = bodyY + 6.0f;
-            float scoreY = subY + 14.0f;
-            float badgeY = scoreY + kTypeHero + 6.0f;
-            if (st.newBest)
-            {
-                float pop = 0.0f;
-                if (s_rt.st.modalOpen && s_rt.modalNewBestPop > 0u)
-                {
-                    float u = i2f(s_rt.modalNewBestPop) / 6.0f;
-                    pop = 4.0f * u * (1.0f - u);
-                    s_rt.modalNewBestPop--;
-                }
-                float pw = 114.0f * (1.0f + 0.06f * pop) * xs;
-                float extraH = pop > 0.01f ? i2f(f2i(2.0f * pop + 0.5f)) : 0.0f;
-                float topShift = i2f(f2i(extraH * 0.5f));
-                drawSlantGoldBadge(320.0f, badgeY - topShift, pw, 20.0f + extraH, xs, alpha);
-            }
-            else
+            fillRectA(0.0f, 0.0f, 640.0f, 480.0f, 0x0606069Cu, alpha);
+            fillGradVA(0.0f, ribY, 640.0f, ribH, 0x101010E8u, 0x080808F0u, alpha);
+            gfx::Rgba edgeCol = scaleAlpha(0xCCCCCC48u, alpha);
+            gfx::fillRect(0.0f, ribY, 640.0f, 2.0f, edgeCol);
+            gfx::fillRect(0.0f, ribY + ribH - 2.0f, 640.0f, 2.0f, edgeCol);
+            gfx::Rgba ruleCol = scaleAlpha(0xCCCCCC34u, alpha);
+            gfx::fillRect(colLeft, statTop - 6.0f, colSpan, 2.0f, ruleCol);
+            gfx::fillRect(colLeft + colW, statTop + 2.0f, 2.0f * xs, 34.0f, ruleCol);
+            gfx::fillRect(colLeft + colW * 2.0f, statTop + 2.0f, 2.0f * xs, 34.0f, ruleCol);
+
+            float pipsY = ribY + 84.0f;
+            if (!st.newBest)
             {
                 float pw = 220.0f * xs;
-                drawPips(320.0f - pw * 0.5f, badgeY + 7.0f, pw, 6.0f, static_cast<int>(target),
-                         st.repPips, alpha);
+                drawPips(320.0f - pw * 0.5f, pipsY + 4.0f, pw, 6.0f, static_cast<int>(target), st.repPips, alpha);
             }
 
-            float rowPad = kFibPad + kLabBorder;
-            float rowX = ox + rowPad * xs;
-            float rowW = (modalW - 2.0f * rowPad) * xs;
-            float lx = rowX + kFibPad * xs;
-            float rx = rowX + rowW - kFibPad * xs;
-            float ry0 = badgeY + 20.0f + 9.0f;
-            for (int r = 0; r < 3; r++)
-            {
-                float ry = ry0 + i2f(r) * (24.0f + kFibTight);
-                fillGradVA(rowX, ry, rowW, 24.0f, kLabRowSlateTop, kLabRowSlateBot, alpha);
-                fillRectA(rowX, ry + 22.0f, rowW, kFibHair, kLabRowSlateEdge, alpha);
-            }
-
-            float footTop = inBot - kFibBandH - kFibHair;
-            u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
-            bool sideways = (ct == gfPadType::WIIMOTE);
-            const char* glyphs[2] = {
-                sideways ? "2" : "A",
-                sideways ? "1" : "B"
-            };
-            static const gfx::Rgba kBadgeCols[2][3] = {
-                {kLabBtnATop, kLabBtnABot, kLabActiveTabText},
-                {kLabBtnBTop, kLabBtnBBot, kLabWhiteText}
-            };
-            float footMid = footTop + kFibHair + kFibBandH * 0.5f;
-            float bh = 17.0f;
-            float gScale = scaleForCap(kTypeMicro);
-            float gCapY = footMid - kTypeMicro * 0.5f;
-            float lScale = scaleForCap(kTypeBody);
-            float lCapY = footMid - kTypeBody * 0.5f;
-            float itemGap = 24.0f * xs;
-            float badgeW[2];
-            float itemW[2];
-            float totalW = 0.0f;
-            for (int p = 0; p < 2; p++)
-            {
-                float bw = bh * xs;
-                badgeW[p] = bw;
-                float lw = gfx::textWidth(drillNthStr(kPromptLabels, p), lScale);
-                itemW[p] = bw + kFibTight * xs + lw;
-                totalW += itemW[p];
-            }
-            totalW += itemGap;
-            float footStartX = 320.0f - totalW * 0.5f;
-            float px = footStartX;
-            for (int p = 0; p < 2; p++)
-            {
-                drawGlossyPillBadge(px, footMid - bh * 0.5f, badgeW[p], bh, scaleAlpha(kBadgeCols[p][0], alpha),
-                                    scaleAlpha(kBadgeCols[p][1], alpha));
-                px += itemW[p] + itemGap;
-            }
-
-            // Pass 2: batched body & footer text.
-            char buf[28];
-            snprintf(buf, sizeof(buf), "%u-Rep Set Complete", static_cast<unsigned>(target));
-            label(320.0f, subY, buf, kLabDescText, kAlignCenter, alpha);
+            char titleBuf[36];
+            snprintf(titleBuf, sizeof(titleBuf), "%s  %u-REP SET", drillHudTitle(st.activeDrill),
+                     static_cast<unsigned>(target));
+            drawOutlinedCapCenter(320.0f, ribY + 14.0f, titleBuf, 0x1AD2B4FFu, 10.5f, 0.0f, alpha);
 
             unsigned denom = static_cast<unsigned>(target);
             unsigned hits = st.totalHit < target ? static_cast<unsigned>(st.totalHit) : denom;
             unsigned pct = (hits * 100u) / denom;
+            char buf[28];
             snprintf(buf, sizeof(buf), "%u / %u  (%u%%)", hits, denom, pct);
             u8 scFl = kAlignCenter | kSzDisp20 | (pct >= 80u ? kDispGold : (pct < 50u ? kDispRed : 0));
-            label(320.0f, scoreY, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
+            label(320.0f, ribY + 38.0f, buf, pct >= 80u ? 0xFFE866FFu : (pct >= 50u ? 0xFFFFFFFFu : 0xFF9E92FFu),
                   scFl, alpha);
 
             if (st.newBest)
             {
-                label(320.0f, badgeY + (20.0f - kTypeMicro) * 0.5f, "New Best!", kLabGoldInk, kAlignCenter, alpha);
+                drawOutlinedCapCenter(320.0f, pipsY, "NEW PERSONAL BEST!", kHudGold, 10.0f, 0.0f, alpha);
             }
 
-            for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
             {
-                float ry = ry0 + i2f(r) * (24.0f + kFibTight);
-                const char* lbl = r == 0 ? "Personal Best" : (r == 1 ? "Best Streak" : drillHighlightLabel(st.activeDrill));
+                float cx = colLeft + (i2f(c) + 0.5f) * colW;
+                const char* lbl = c == 0 ? "PERSONAL BEST" : (c == 1 ? "BEST STREAK" : drillHighlightLabel(st.activeDrill));
                 const char* val = buf;
-                u32 vc = 0xF0F4F8FFu;
-                if (r == 0)
+                u32 vc = 0xF4F4F4FFu;
+                if (c == 0)
                 {
-                    if (st.sessionBest)
-                    {
-                        snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.sessionBest));
-                    }
-                    else
-                    {
-                        val = liveStr(22);
-                    }
-                    if (st.newBest)
-                    {
-                        vc = kLabFocusGold;
-                    }
+                    if (st.sessionBest) snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.sessionBest));
+                    else val = liveStr(22);
+                    if (st.newBest) vc = kHudGold;
                 }
-                else if (r == 1)
+                else if (c == 1)
                 {
                     snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(st.bestStreakFull));
                 }
@@ -1194,21 +1082,14 @@ namespace extra {
                     drillHudFormatHighlight(st, buf, sizeof(buf));
                     vc = 0x6EEAE0FFu;
                 }
-                label(lx, ry + (24.0f - kTypeBody) * 0.5f, lbl, kGradeCols[0], kSz10, alpha);
-                label(rx, ry + (24.0f - kTypeBody) * 0.5f, val, vc, kSz10 | kAlignRight, alpha);
+                drawOutlinedCapCenter(cx, statTop + 2.0f, lbl, kHudTextLabel, 8.5f, colW - 8.0f * xs, alpha);
+                drawOutlinedCapCenter(cx, statTop + 18.0f, val, vc, 12.0f, colW - 8.0f * xs, alpha);
             }
 
-            px = footStartX;
-            for (int p = 0; p < 2; p++)
-            {
-                float bw = badgeW[p];
-                float gw = gfx::textWidth(glyphs[p], gScale);
-                gfx::text(px + (bw - gw) * 0.5f, textYForCap(gCapY, gScale), glyphs[p],
-                          scaleAlpha(kBadgeCols[p][2], alpha), gScale);
-                gfx::text(px + bw + kFibTight * xs, textYForCap(lCapY, lScale), drillNthStr(kPromptLabels, p),
-                          scaleAlpha(0xF0F4F8FFu, alpha), lScale);
-                px += itemW[p] + itemGap;
-            }
+            u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
+            const char* foot = (ct == gfPadType::WIIMOTE) ? "2 Retry Set   1 Free Practice"
+                                                          : "A Retry Set   B Free Practice";
+            drawOutlinedCapCenter(320.0f, ribY + ribH + 14.0f, foot, kHudTextValue, kTypeMeta, 0.0f, alpha);
         }
         // Float / Hover & DJC P1 cast filter: Peach, Yoshi, Ness, Ganondorf, Lucas, Mewtwo.
         // CPU slot stays unrestricted when Target != Off.

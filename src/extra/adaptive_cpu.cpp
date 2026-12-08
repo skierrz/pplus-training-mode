@@ -15,6 +15,7 @@
 #include "main/lab.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/style.h"
 #include "shared/log.h"
 #include "shared/math_util.h"
@@ -351,73 +352,35 @@ namespace extra {
         float x = b.x0;
         float y = b.y0;
         float bw = b.x1 - b.x0;
-        float bh = b.y1 - b.y0;
         bool activeMode = mode == cpu::kAdaptiveActive;
 
-        drawSmokedPlate(x, y, bw, bh);
-        drawPlateDivider(x, y + 14.0f, bw, xs);
-
-        float lx = x + 6.0f * xs;
-        float rx = x + bw - 6.0f * xs;
-        drawShadowCapText(lx, y + 3.5f, activeMode ? "Adaptive" : "Habit Read",
-                          activeMode ? 0xFFE24AFFu : 0xF1F5F9FFu, 8.2f);
-
-        char badge[16];
-        if (v.rpsCount > 0)
-        {
-            snprintf(badge, sizeof(badge), "%u%%", static_cast<unsigned>(v.confidencePct));
-        }
-        else
-        {
-            strcpy(badge, "--");
-        }
-        gfx::Rgba badgeCol = v.confident ? 0xFFD300FFu : (v.rpsCount > 0 ? 0xC6D8E4FFu : 0x8094A4FFu);
-        drawShadowCapText(rx, y + 3.5f, badge, badgeCol, 8.2f, true);
-
-        static const char kBarLabels[3][4] = {"ATK", "GRB", "DEF"};
-        static const gfx::Rgba kBarCols[3] = {0xFF6B54FFu, 0xFFD300FFu, 0x5A96C8FFu};
-        const u8 pcts[3] = {v.atkPct, v.grabPct, v.defPct};
-        float barX = x + 32.0f * xs;
-        float barW = 42.0f * xs;
-        for (int r = 0; r < 3; r++)
-        {
-            float ry = y + 16.5f + i2fScale(r, 9.0f);
-            drawShadowCapText(lx, ry, kBarLabels[r], 0xC6D4E0FFu, 8.5f);
-            gfx::fillRect(barX, ry + 1.2f, barW, 5.5f, 0x0A141CC8u);
-            if (pcts[r] > 0)
-            {
-                float fw = barW * i2fScale(pcts[r], 0.01f);
-                gfx::fillRect(barX, ry + 1.2f, fw, 5.5f, kBarCols[r]);
-            }
-            char pctBuf[8];
-            snprintf(pctBuf, sizeof(pctBuf), "%u%%", static_cast<unsigned>(pcts[r]));
-            drawShadowCapText(rx, ry, pctBuf, 0xF1F5F9FFu, 8.5f, true);
-        }
-
-        char foot[28];
-        gfx::Rgba footCol = 0xC6D4E0FFu;
+        // Whisper-quiet 1-line threshold cue during live 60 fps play (replaces 6-number micro-dashboard).
+        char cue[28];
+        gfx::Rgba cueCol = 0xCCCCCCFFu;
         if (activeMode)
         {
             if (v.confident && v.biasAction != kBiasNone)
             {
-                snprintf(foot, sizeof(foot), "Bias: %s", adaptiveBiasLabel(v.biasAction));
-                footCol = 0xFFE24AFFu;
+                snprintf(cue, sizeof(cue), "CPU Read: %s", adaptiveBiasLabel(v.biasAction));
+                cueCol = ui::gradeColor(ui::kGradeOkay, ui::activeColorblindMode());
             }
             else
             {
-                strcpy(foot, "Sampling");
+                return;
             }
         }
-        else if (v.rpsCount > 0)
+        else if (v.confident && v.rpsCount > 0)
         {
-            snprintf(foot, sizeof(foot), "Read: %s", adaptiveRpsLabel(v.dominantRps));
-            footCol = v.confident ? 0x7CE6E0FFu : 0xD8E6F0FFu;
+            snprintf(cue, sizeof(cue), "Read: %s", adaptiveRpsLabel(v.dominantRps));
+            cueCol = 0xF4F4F4FFu;
         }
         else
         {
-            strcpy(foot, "Ready");
+            return;
         }
-        drawShadowCapCenter(x + bw * 0.5f, y + 44.0f, foot, footCol, 8.2f, bw - 10.0f * xs);
+        const float plateH = 16.0f;
+        drawSmokedPlate(x, y, bw, plateH, 0x10101090u);
+        drawShadowCapCenter(x + bw * 0.5f, y + 4.0f, cue, cueCol, 8.2f, bw - 8.0f * xs);
 #if TM_TEST_TELEMETRY
         net->debug.hudDraws++;
 #endif

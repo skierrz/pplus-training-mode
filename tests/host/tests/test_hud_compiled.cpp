@@ -123,11 +123,11 @@ TEST(hud_compiled, ledgedash_hud_worst_case_values_and_clamping)
     g.ledgeGalint = 1;
     g.ledgePanel = 1;
 
-    // Clamping bounds of ledgedashCells(): [30..64].
+    // ledgedashCells() is locked at 50 frames (pruned redundant setting).
     g.ledgeMaxFrames = 5;
-    CHECK_EQ(30, ui::ledgedashCells());
+    CHECK_EQ(50, ui::ledgedashCells());
     g.ledgeMaxFrames = 120;
-    CHECK_EQ(64, ui::ledgedashCells());
+    CHECK_EQ(50, ui::ledgedashCells());
 
     struct Case {
         s8 galint;

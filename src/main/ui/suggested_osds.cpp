@@ -18,11 +18,11 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillIdCount == 19, tm_sug_drill_count_19);
         static const u32 kDrillMasks[drills::kDrillIdCount] = {
             0u,                                 // kDrillNone (0)
-            kSugLedgedashInfo,                  // kDrillLedgedash (1)
-            kSugWavedash,                       // kDrillWavedash (2)
-            kSugLCancel,                        // kDrillLCancel (3)
+            0u,                                 // kDrillLedgedash (1): Top Bar + Panel B already show GALINT/Hang
+            0u,                                 // kDrillWavedash (2): Top Bar + Panel B already show Timing/Angle
+            0u,                                 // kDrillLCancel (3): Top Bar + Panel B already show Timing/Window
             kSugActOoLag | kSugActOoAirborne,   // kDrillHoverFloat (4)
-            kSugPowershield,                    // kDrillPowershield (5)
+            0u,                                 // kDrillPowershield (5): Top Bar + Panel B already show PS timing
             0u,                                 // reserved (6)
             0u,                                 // reserved (7)
             0u,                                 // reserved (8)
@@ -49,11 +49,11 @@ namespace ui {
             0u,                                 // kPresetEdgeguard (3)
             kSugFrameAdvantage | kSugActOos,    // kPresetShieldPressure (4)
             kSugActOos,                         // kPresetShieldDrop (5)
-            kSugSdi | kSugLockoutTimers,        // kPresetLedgetech (6)
-            kSugSdi | kSugActOoHitstun,         // kPresetSlideOff (7)
+            kSugLockoutTimers,                  // kPresetLedgetech (6)
+            kSugActOoHitstun,                   // kPresetSlideOff (7)
             kSugGrabBreakout,                   // kPresetGrabEscape (8)
-            kSugSdi | kSugActOoHitstun,         // kPresetMultiHitSdi (9)
-            kSugSdi | kSugActOoHitstun          // kPresetFloorhug (10)
+            kSugActOoHitstun,                   // kPresetMultiHitSdi (9): Panel B already tracks SDI shifts/dist
+            kSugActOoHitstun                    // kPresetFloorhug (10)
         };
         TM_STATIC_ASSERT(sizeof(kScenMasks) / sizeof(kScenMasks[0]) == main::kDrillOsdScenarioCount + 1,
                          tm_sug_scen_masks_count);

@@ -47,7 +47,7 @@ TEST(action_log, ring_buffer_accumulates_durations_and_wraps_at_eight)
     CHECK_EQ(12, static_cast<int>(e0->frames));
     CHECK_EQ(static_cast<int>(kStateNeutral), static_cast<int>(e0->stateClass));
 
-    CHECK(strcmp(e1->label, "JmpSq") == 0);
+    CHECK(strcmp(e1->label, "Jump") == 0);
     CHECK_EQ(3, static_cast<int>(e1->frames));
     CHECK_EQ(static_cast<int>(kStateLedgeAir), static_cast<int>(e1->stateClass));
 
@@ -79,7 +79,7 @@ TEST(action_log, ring_buffer_accumulates_durations_and_wraps_at_eight)
     CHECK_EQ(static_cast<int>(kStateHitstun), static_cast<int>(actionLogAt(st, 5)->stateClass));
     CHECK(strcmp(actionLogAt(st, 6)->label, "Ledge") == 0);
     CHECK_EQ(static_cast<int>(kStateLedgeAir), static_cast<int>(actionLogAt(st, 6)->stateClass));
-    CHECK(strcmp(actionLogAt(st, 7)->label, "SpecN") == 0);
+    CHECK(strcmp(actionLogAt(st, 7)->label, "Neut-B") == 0);
     CHECK_EQ(static_cast<int>(kStateAttack), static_cast<int>(actionLogAt(st, 7)->stateClass));
 }
 
@@ -90,11 +90,11 @@ TEST(action_log, verified_brawl_status_labels_and_classes)
 
     // Down Smash (0x2D..0x2F) vs Up Smash (0x30..0x32).
     actionLogShortLabel(0x2F, NULL, NULL, out);
-    CHECK(strcmp(out, "DSmsh") == 0);
+    CHECK(strcmp(out, "D-Smsh") == 0);
     CHECK_EQ(static_cast<int>(kStateAttack), static_cast<int>(actionLogClassify(0x2F, false)));
 
     actionLogShortLabel(0x32, NULL, NULL, out);
-    CHECK(strcmp(out, "USmsh") == 0);
+    CHECK(strcmp(out, "U-Smsh") == 0);
     CHECK_EQ(static_cast<int>(kStateAttack), static_cast<int>(actionLogClassify(0x32, false)));
 
     // Platform drop (Pass 0x72), Ledge grab (Cliff_Catch_Move 0x73, Cliff_Catch 0x74).

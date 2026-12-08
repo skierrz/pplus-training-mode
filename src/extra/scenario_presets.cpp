@@ -61,6 +61,7 @@
 #include "main/storage/notice.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/state_colors.h"
 #include "main/ui/suggested_osds.h"
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
