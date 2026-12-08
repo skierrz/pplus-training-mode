@@ -24,6 +24,15 @@ Scenarios:
      characters (Kirby, Ice Climbers, Zelda, Sheik, Samus, Zero Suit Samus,
      Peach, Snake, Wario, Charizard, Roy, Mewtwo), checking heap stability,
      post-stress savestate save & load, and clean match exit.
+  6. r-z-l-loads: real-controller P+ CSS shoulder-button holds into Training:
+     - R-load (Link + hold R -> FitLinkAltR.pac, 1,061 KiB, colorFile 61),
+     - Z-load (Ganondorf + hold Z -> FitGanonAltZ.pac + EtcAltZ, colorFile 62),
+     - L-load (Bowser + hold L -> Giga Bowser 0x2C Special Fighter).
+     Verifies Heaps::Network largest contiguous free >= 0x110000, PokemonResource
+     / AssistFigureResource module blocks, D-pad savestate save & load on the
+     alt-loaded fighter, Fighter Swap out (clearing gmSelCharData+0x43AD8 so
+     AltCostume.asm never re-latches 61/62), post-swap savestate, and clean LIFO
+     exit back to CSS.
 """
 import argparse
 import re
@@ -106,10 +115,12 @@ SWAP_SIZE = 0x20
 # General page row 13 is Fighters (src/main/ui/pages/general.cpp).
 GENERAL_FIGHTERS_ROW = 13
 
-# gmSelCharData offsets (src/menu/game/training.cpp).
+# gmSelCharData offsets (src/menu/game/training.cpp & src/extra/fighter_swap.cpp).
 SEL_ICONS = 0x08
 SEL_PLAYERS = 0xB8
+SEL_ALT_COSTUME = 0x43AD8
 PLAYER_SIZE = 0x5C
+MIN_NETWORK_FREE = 0x110000  # game::kCostumeReserve (FitSamus27.pac + Wii HOME Menu)
 
 # Dedede common data (ftKind 0x20, FitDedede.pac data+0x80 -> weights at +0x18).
 FT_COMMON_DATA = 0x80B87FD0
@@ -194,6 +205,77 @@ def sel_char_color_file(emu, player):
     if not emu.is_ram(sel):
         return -1
     return emu.u8(sel + 0xB8 + player * PLAYER_SIZE + 5)
+
+
+def sel_char_alt_word(emu, player):
+    g = emu.u32(nav.GAME_GLOBAL)
+    sel = emu.u32(g + 0x10)
+    if not emu.is_ram(sel):
+        return -1
+    return emu.u32(sel + SEL_ALT_COSTUME + player * PLAYER_SIZE)
+
+
+def _network_largest_free(emu):
+    import memdump
+    _name_p, pool, _size, _ = struct.unpack(">IIII", emu.read(memdump.HEAP_INFOS + 16 * 6, 16))
+    if not emu.is_ram(pool):
+        return 0, 0
+    h = emu.read(pool, 0x24)
+    start, end = struct.unpack_from(">II", h, 4)
+    sentinel = struct.unpack_from(">I", h, 0x20)[0]
+    block = emu.u32(sentinel + 8)
+    sizes = []
+    for _ in range(512):
+        if not start <= block < end:
+            break
+        sz = emu.u32(block + 4)
+        if sz < 0x20:
+            break
+        sizes.append(sz - 0x20)
+        nxt = emu.u32(block + 8)
+        if nxt <= block:
+            break
+        block = nxt
+    return (max(sizes) if sizes else 0), len(sizes)
+
+
+def _start_training_with_css_hold(emu, p1, cpu, hold_btn, stage="final_destination"):
+    """Select P1/CPU on Training CSS, then hold `hold_btn` ('R', 'Z', or 'L')
+    across CSS -> Stage Select confirmation (where P+ AltCostume.asm / CSS.asm
+    samples pads at 0x8068478C / 0x8068480C), pick stage, and enter match."""
+    if nav.scene(emu)[0] == "scMelee":
+        nav.finish_training(emu)
+        emu.advance(45)
+    nav.choose_on_css(emu, p1, cpu, p1_costume=0)
+    emu.hold(0, buttons=[hold_btn])
+    emu.advance(6)
+    start_poll = emu.polls()
+    next_tap = start_poll
+    while emu.polls() - start_poll < 600:
+        if nav.scene(emu)[0] == "scSelStage":
+            break
+        if emu.polls() >= next_tap:
+            emu.hold(0, buttons=[hold_btn, "START"])
+            emu.advance(4)
+            emu.hold(0, buttons=[hold_btn])
+            next_tap = emu.polls() + 45
+        else:
+            emu.advance(2)
+    else:
+        emu.neutral(0)
+        raise SwapError(f"CSS did not reach scSelStage while holding {hold_btn}")
+    # Keep holding through the first few stage-select frames, then release before
+    # stage pick (critical for Z so it does not toggle hazards on SSS).
+    emu.advance(4)
+    emu.neutral(0)
+    emu.advance(6)
+    nav.pick_stage(emu, stage)
+    nav.seed_match_rng(emu)
+    nav.wait_match_start(emu)
+    emu.advance(45)
+    sb = SwapBlock(emu)
+    sb.find()
+    return sb
 
 
 def player_init(emu, player):
@@ -630,12 +712,91 @@ def sc_stress_swaps(emu):
     return res
 
 
+def sc_r_z_l_loads(emu):
+    """Real-controller P+ CSS R-load (AltR), Z-load (AltZ), and L-load (Special
+    Fighter) verification: entry load, Heaps::Network reserve, D-pad savestate,
+    Fighter Swap out (clearing AltCostume.asm latch), post-swap savestate, and
+    clean LIFO unload."""
+    res = CT.Result("r-z-l-loads")
+
+    cases = [
+        # (tag, css_p1, hold_btn, want_kind, want_color_file, want_alt_word, swap_to)
+        ("R-load Link (FitLinkAltR)", "link", "R", 0x02, 61, 2, "Mario"),
+        ("Z-load Ganondorf (FitGanonAltZ)", "ganondorf", "Z", 0x16, 62, 1, "Peach"),
+        ("L-load Bowser -> Giga Bowser", "bowser", "L", 0x2C, None, 0, "Sopo"),
+    ]
+
+    for tag, css_p1, hold_btn, want_kind, want_cf, want_alt, swap_to in cases:
+        match_pos = len(emu.log_text())
+        sb = _start_training_with_css_hold(emu, css_p1, "fox", hold_btn)
+        p1 = player_init(emu, 0)
+        alt_before = sel_char_alt_word(emu, 0)
+        net_largest, net_blocks = _network_largest_free(emu)
+        tbl = L.heap_table(emu)
+        poke = tbl.get("PokemonResource")
+        assist = tbl.get("AssistFigureResource")
+
+        cf_ok = (want_cf is None) or (p1["colorFile"] == want_cf)
+        alt_ok = (alt_before == want_alt)
+        res.row(f"{tag}: CSS hold loaded expected fighter/costume",
+                f"kind={want_kind:#x} cf={want_cf} altWord={want_alt}",
+                f"kind={p1['kind']:#x} cf={p1['colorFile']} altWord={alt_before}",
+                p1["kind"] == want_kind and cf_ok and alt_ok)
+        res.row(f"{tag}: Heaps::Network reserve + extra/extra2 MEM2 heaps",
+                f"net>={MIN_NETWORK_FREE:#x} (1 blk), poke=1, assist=1",
+                f"net={net_largest:#x} ({net_blocks} blk), poke={poke[2] if poke else None}, assist={assist[2] if assist else None}",
+                net_largest >= MIN_NETWORK_FREE and net_blocks == 1
+                and poke is not None and poke[2] == 1 and assist is not None and assist[2] == 1)
+
+        # D-pad savestate save & load on the R/Z/L-loaded fighter.
+        sf1, se1 = FS.dpad_save(emu)
+        emu.advance(15)
+        lf1, le1 = FS.dpad_load(emu)
+        res.row(f"{tag}: D-pad savestate save & load", "saved & loaded",
+                f"saved={sf1}({se1}) loaded={lf1}({le1})", sf1 is not None and lf1 == sf1)
+
+        # Fighter Swap out of the R/Z/L-loaded fighter and verify AltCostume.asm
+        # word clears so m_colorFileNo never gets overwritten back to 61/62.
+        d = apply_swap_via_menu(emu, sb, p1=swap_to, p1_cos=0, fresh=True)
+        emu.advance(12)
+        p1_after = player_init(emu, 0)
+        alt_after = sel_char_alt_word(emu, 0)
+        want_swap_kind = ROSTER_INFO[swap_to][0]
+        res.row(f"{tag}: Fighter Swap -> {swap_to} clears AltCostume latch",
+                f"kind={want_swap_kind:#x} cf!=61/62 altWord=0",
+                f"kind={p1_after['kind']:#x} cf={p1_after['colorFile']} altWord={alt_after} comp={d['completedCount']}",
+                p1_after["kind"] == want_swap_kind and p1_after["colorFile"] not in (61, 62) and alt_after == 0)
+
+        # For Giga Bowser L-load, also chain Special -> standard fighter swap (Sopo -> Mario).
+        if swap_to == "Sopo":
+            d2 = apply_swap_via_menu(emu, sb, p1="Mario", p1_cos=0, fresh=False)
+            p1_m = player_init(emu, 0)
+            res.row(f"{tag}: chained swap Sopo -> Mario", "kind=0x0",
+                    f"kind={p1_m['kind']:#x} comp={d2['completedCount']}", p1_m["kind"] == 0x00)
+
+        # Post-swap D-pad savestate save & load.
+        sf2, se2 = FS.dpad_save(emu)
+        emu.advance(15)
+        lf2, le2 = FS.dpad_load(emu)
+        res.row(f"{tag}: post-swap D-pad savestate", "saved & loaded",
+                f"saved={sf2}({se2}) loaded={lf2}({le2})", sf2 is not None and lf2 == sf2)
+
+        verify_match_exit_clean(emu, match_pos, res, tag)
+        css_heaps = FS.fighter_heaps_snapshot(emu)
+        leaked = {k: v for k, v in css_heaps.items()
+                  if not re.fullmatch(r"Fighter[1-4]Resoruce", k) and v[2] != 0}
+        res.row(f"{tag}: zero leaked fighter heaps on CSS", "0 leaked", f"{leaked}", len(leaked) == 0)
+
+    return res
+
+
 ALL_SCENARIOS = [
     ("p1-swap-and-costume", sc_p1_swap_and_costume),
     ("cpu-swap-mechanics-rng", sc_cpu_swap_mechanics_rng),
     ("simultaneous-swap", sc_simultaneous_swap),
     ("active-scenario-and-recording-cleanup", sc_active_scenario_and_recording_cleanup),
     ("stress-swaps", sc_stress_swaps),
+    ("r-z-l-loads", sc_r_z_l_loads),
 ]
 
 
