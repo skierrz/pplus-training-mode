@@ -15,9 +15,9 @@ namespace pages {
 
     TM_STATIC_ASSERT(
         kCpuAllRowCount + kOverlayRowCount + kInfoRowCount + kStageCastRowCount
-            + kScenariosRowCount + kDisplayRowCount + kOsdMenuRowCount + kComboTrainerRowCount
+            + kScenariosRowCount + kDisplayRowCount + kOsdMenuRowCount
             + kTechOptionsRowCount + kRecordingRowCount + kGeneralRowCount + kControlsRowCount
-            + kThemeRowCount + kAlterInputsRowCount + kSlotManagementRowCount + kSlotChancesRowCount
+            + kAlterInputsRowCount + kSlotManagementRowCount + kSlotChancesRowCount
             + kAdvCounterRowCount + kOlimarRowCount
             == kDynRowTotal,
         tm_dyn_row_total_matches_page_sum);
@@ -97,12 +97,10 @@ namespace pages {
         p = initScenariosPage(p);
         p = initDisplayPages(p);
         p = initOsdMenuPage(p);
-        p = initComboTrainerPages(p);
         p = initTechOptionsPage(p);
         p = initRecordingPage(p);
         p = initGeneralPage(p);
         p = initControlsPage(p);
-        p = initThemePage(p);
         p = initAlterInputsPage(p);
         p = initSlotManagementPage(p);
         p = initSlotChancesPages(p);
@@ -122,6 +120,7 @@ namespace pages {
         detachRecordingPage();
         detachOsdMenuPage();
         detachAlterInputsPage();
+        detachSlotChancesPage();
         game::freeNetworkSlot(reinterpret_cast<void**>(&s_dynRows));
         pageStringsDetach();
         for (int i = 0; i < P_COUNT; i++)
@@ -140,11 +139,10 @@ namespace pages {
     // Indexed by PageId.
     extern const Page* const kPages[P_COUNT] = {
         &kGeneral,         &kCpuOptions,   &kRecording,      &kDisplayOptions, &kOsdMenu,        &kStageCast,
-        &kControls,        &kScenarios,    &kDebug,          &kSceneVis,       &kComboTrainer,   &kTechOptions,
-        &kAdvancedCounter, &kSlotManagement, &kAlterInputs,  &kHmnChances,     &kCpuChances,     &kHmnOverlays,
-        &kCpuOverlays,     &kHmnInfo,      &kCpuInfo,        &kFighterSwap,    &kTheme,          &kReversalSlots,
-        &kCpuCounters,     &kCounterPool,  &kOlimar,         &kOsdIndividual,  &kTechWeights,    &kComboMeters,
-        &kHudOverlays,     &kResetData
+        &kControls,        &kScenarios,    &kDebug,          &kTechOptions,    &kAdvancedCounter, &kSlotManagement,
+        &kAlterInputs,     &kSlotChances,  &kHmnOverlays,    &kCpuOverlays,    &kHmnInfo,        &kCpuInfo,
+        &kFighterSwap,     &kCpuCounters,  &kCounterPool,    &kOlimar,         &kOsdIndividual,  &kTechWeights,
+        &kComboMeters,     &kHudOverlays,  &kResetData
     };
 }
 }

@@ -864,17 +864,13 @@ namespace ui {
             return top;
         }
         const main::InfoSettings& s = settings().info[side];
-        int size = s.size < main::kInfoSizeCount ? s.size : main::kInfoMedium;
+        const int size = main::kInfoMedium;
         bool wide = gfx::widescreen();
         float xs = layout::xsOf(wide);
         float height = layout::infoHeight(rows, size);
         float left = layout::infoLeft(wide);
-        const main::Settings& all = settings();
-        u8 bgId = all.size ? all.osd.infoBgColor : static_cast<u8>(main::kInfoBgDefault);
-        u8 alphaId = all.size ? all.osd.infoBgAlpha : static_cast<u8>(main::kInfoAlphaDefault);
-        InfoThemeColors theme = resolveInfoTheme(bgId, alphaId);
         float occ = osd::fighterOcclusionAlpha(left, top, left + width, top + height);
-        gfx::Rgba fillCol = style::scaleAlpha(theme.fillColor, occ);
+        gfx::Rgba fillCol = style::scaleAlpha(0x1010106Cu, occ);
         // Quiet borderless Panel B smoked plate (zero outer wireframe border, zero title tab).
         if (fillCol != 0)
         {
@@ -909,7 +905,7 @@ namespace ui {
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
                 float tw = gfx::textTabularWidth(buf, scale);
                 float sx = (tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
-                gfx::Rgba shCol = style::scaleAlpha(theme.shadowColor != 0 ? theme.shadowColor : 0x000000D4u, occ);
+                gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, occ);
                 gfx::Rgba fgCol = style::scaleAlpha(built ? style::kText : style::kTextDisabled, occ);
                 gfx::textTabular(tx + xs, ty + 1.0f, buf, shCol, sx, scale);
                 gfx::textTabular(tx, ty, buf, fgCol, sx, scale);
@@ -932,8 +928,7 @@ namespace ui {
         float width = 0.0f;
         for (int side = 0; side < main::kSideCount; side++)
         {
-            const main::InfoSettings& s = settings().info[side];
-            float w = rowCount(side) > 0 ? layout::infoWidth(s.size, wide) : 0.0f;
+            float w = rowCount(side) > 0 ? layout::infoWidth(main::kInfoMedium, wide) : 0.0f;
             width = w > width ? w : width;
         }
         if (width > 0.0f && settings().display.psaInspector != main::kPsaOff)

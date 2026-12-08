@@ -426,17 +426,11 @@ namespace cpu {
         actionable = 0;
     }
 
-    bool Brain::pickMultiRev(int trigger, int entryId)
+    bool Brain::pickMultiRev(int, int)
     {
         revAction = 0;
-        int ra, rd;
-        if (opts().multiReversal == 0 || !main::extraReversalPick(trigger, fighterKind(entryId), cpuRnd(), ra, rd))
-        {
-            return false;
-        }
-        revAction = static_cast<u8>(ra);
-        revDelay = static_cast<u8>(rd);
-        return true;
+        revDelay = 0;
+        return false;
     }
 
     bool Brain::held(Frame& out, const Owner& who)

@@ -128,7 +128,7 @@ namespace {
         s.osd.techSparkle = main::kTechSparkleBoth;
         s.recording.randomPercent[1] = 25;
         s.overlay[1].groups[4] = 1;
-        s.techInvis.mode = main::kTechInvisAll;
+        s.techInvis.mode = main::kTechInvisCpu;
         s.techInvis.delay = 4;
         s.characterRng.peachTurnip = main::kTurnipStitchFace;
         s.characterRng.peachSmash = main::kSmashFryingPan;
@@ -494,7 +494,7 @@ TEST(settings_file, layout_1_auto_upgrades_to_v2_defaults_and_newer_layout_is_re
     // Verify fresh v2 out-of-the-box defaults.
     CHECK_EQ(2, static_cast<int>(main::kSettingsVersion));
     CHECK_EQ(static_cast<int>(main::kOsdPresetAllOff), static_cast<int>(defaults.osd.preset));
-    CHECK_EQ(4, static_cast<int>(defaults.osd.maxMessages));
+    CHECK_EQ(3, static_cast<int>(defaults.osd.maxMessages));
     CHECK_EQ(1, static_cast<int>(defaults.osd.suggestedOsds));
     CHECK_EQ(0, static_cast<int>(defaults.osd.wavedash));
     CHECK_EQ(0, static_cast<int>(defaults.osd.lCancel));
@@ -920,7 +920,7 @@ TEST(settings_file, general_area_15_bytes_upgrades_silently_with_combo_counter_d
              static_cast<int>(main::settings().general.ledgeMaxFrames));
     CHECK_EQ(static_cast<int>(chosen.general.diDisplay), static_cast<int>(main::settings().general.diDisplay));
     CHECK_EQ(static_cast<int>(cpu::kShieldsOn), static_cast<int>(main::settings().general.playerInfiniteShields));
-    CHECK_EQ(static_cast<int>(main::kActionLogCpu), static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(static_cast<int>(main::kActionLogP1), static_cast<int>(main::settings().general.actionLog));
     storage::detach();
 
     // 3. Combined silent growth (kAreaGeneral.used == 15 + kAreaOsd.used == 30) also upgrades silently.
@@ -2867,7 +2867,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     host::card::reset();
     menu::osdQuick::QuickSetupData qd;
     menu::osdQuick::defaultQuickSetupData(qd);
-    qd.general.actionLog = 2;
+    qd.general.actionLog = 1;
     qd.display.inputViewer = 1;
     qd.display.hitboxes = 3;
     qd.osd.timingMeter = 2;
@@ -2881,7 +2881,7 @@ TEST(settings_file, quick_setup_partial_file_boots_silently_without_notice)
     boot();
     CHECK(!storage::noticeActive());
     CHECK_LOG("3 areas, 0 with new fields");
-    CHECK_EQ(2, static_cast<int>(main::settings().general.actionLog));
+    CHECK_EQ(1, static_cast<int>(main::settings().general.actionLog));
     CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
     CHECK_EQ(2, static_cast<int>(main::settings().osd.timingMeter));
@@ -3278,9 +3278,9 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     REQUIRE(menu::osdQuick::isOpen());
     writes = host::card::writes();
     // Attempt to adjust row 0 (OSD Preset) and exit with B: must stay read-only and never write.
-    menu::osdQuick::Input pressRight = {game::kPadDRight, game::kPadDRight, 0, 0, static_cast<u32>(gfPadType::GCC)};
+    menu::osdQuick::Input pressLeft = {game::kPadDLeft, game::kPadDLeft, 0, 0, static_cast<u32>(gfPadType::GCC)};
     menu::osdQuick::Input pressB = {game::kPadB, game::kPadB, 0, 0, static_cast<u32>(gfPadType::GCC)};
-    menu::osdQuick::step(0, pressRight);
+    menu::osdQuick::step(0, pressLeft);
     menu::osdQuick::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
@@ -3301,7 +3301,7 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::step(0, pressRight);
+    menu::osdQuick::step(0, pressLeft);
     menu::osdQuick::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
@@ -3322,7 +3322,7 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::step(0, pressRight);
+    menu::osdQuick::step(0, pressLeft);
     menu::osdQuick::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
@@ -4024,7 +4024,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         {1, main::kTimingMeterAll,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
         {2, main::kTimingMeterLCancel,  4, main::kHitboxColorPriority, main::kStudyAlways, 9, main::kDiGuideAll,      0x03, main::kStudyOff},
         {3, main::kTimingMeterWavedash, 1, main::kHitboxColorProperty, main::kStudyOff,    3, main::kDiGuideOff,      0x01, main::kStudyOff},
-        {4, main::kTimingMeterActOut,   2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
+        {4, main::kTimingMeterOff,      2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
     };
     for (u32 ci = 0; ci < sizeof(kCases) / sizeof(kCases[0]); ci++)
     {

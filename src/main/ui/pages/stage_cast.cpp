@@ -4,25 +4,17 @@
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 
-// Combined Stage & Cast category page. Inactive stage and fighter rows are
-// compacted out of view unless the session-only Show Inactive toggle is On.
+// Combined Stage & Cast category page. Only active stage and fighter rows
+// appear during live play.
 namespace tm {
 namespace ui {
 namespace pages {
-    TM_STATIC_ASSERT(kShowInactiveScratchOffset >= kFighterSwapScratchOffset + sizeof(FighterSwapMenuState),
-                     tm_show_inactive_scratch_after_fighter_swap);
-    TM_STATIC_ASSERT(kShowInactiveScratchOffset + 1 <= kScratchBytes, tm_show_inactive_scratch_fits);
-
-    static void showInactiveChanged()
-    {
-        g_showInactiveRows = menuScratch()[kShowInactiveScratchOffset] != 0;
-    }
-
 #ifndef __MWERKS__
+#define NA TM_UNAVAILABLE_LABEL
     // Stage Options choice tables.
     TM_LABELS_BEGIN(kHazards) TM_L("Default") TM_L("On") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kFodHeight)
-        TM_L("Default") TM_L("Hidden") TM_L("Lowest") TM_L("Left Def") TM_L("Average") TM_L("Right Def") TM_L("Highest")
+        TM_L("Default") TM_L("Hidden") TM_L("Low") TM_L(NA "Left Def") TM_L("Mid") TM_L(NA "Right Def") TM_L("High")
     TM_LABELS_END
     TM_LABELS_BEGIN(kPlatDefault) TM_L("Cycle") TM_L("Freeze") TM_L("Preset 1") TM_L("Preset 2") TM_L("Preset 3") TM_LABELS_END
     TM_LABELS_BEGIN(kPlatGeneric) TM_L("Cycle") TM_L("Freeze") TM_LABELS_END
@@ -38,9 +30,10 @@ namespace pages {
 
     // Fighter RNG and Mechanics choice tables.
     TM_LABELS_BEGIN(kTurnip)
-        TM_L("Default") TM_L("Smile") TM_L("T-Eyes") TM_L("Line Eyes") TM_L("Circle Eyes")
-        TM_L("Arch Eyes") TM_L("Winky") TM_L("Dot Eyes") TM_L("Stitch") TM_L("Mr. Saturn")
+        TM_L("Default") TM_L("Normal") TM_L(NA "T-Eyes") TM_L(NA "Line Eyes") TM_L(NA "Circle Eyes")
+        TM_L(NA "Arch Eyes") TM_L("Winky") TM_L("Dot Eyes") TM_L("Stitch") TM_L("Mr. Saturn")
     TM_LABELS_END
+#undef NA
     TM_LABELS_BEGIN(kPeachSmash) TM_L("Default") TM_L("Golf Club") TM_L("Frying Pan") TM_L("Tennis Racket") TM_LABELS_END
     TM_LABELS_BEGIN(kMisfire) TM_L("Default") TM_L("Always") TM_L("Never") TM_LABELS_END
     TM_LABELS_BEGIN(kHammer) TM_L("Default") TM_L("1") TM_L("2") TM_L("3") TM_L("4") TM_L("5") TM_L("6") TM_L("7") TM_L("8") TM_L("9") TM_LABELS_END
@@ -81,12 +74,10 @@ namespace pages {
     TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(field), count, 0,                                \
                     name, labels, main::extraCharacterRng, gate)
 
-    // Non-const so extra/stage_options.cpp can swap row 3 (Platforms) labels
+    // Non-const so extra/stage_options.cpp can swap row 2 (Platforms) labels
     // and max index to match the active stage.
     static Option kRows[] = {
         TM_MENU_IF("Fighter Swap", P_FIGHTER_SWAP, main::extraFighterSwapRow),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch, kShowInactiveScratchOffset, 0, 1, 0,
-               "Show All Stage & Cast", NULL, showInactiveChanged, NULL),
         TM_SROW_P(stageOptions.hazards, kHazards, main::kStageHazardCount, "Hazards", main::extraStageHazardsRow),
         TM_SROW_P(stageOptions.platformMode, kPlatDefault, main::kStagePlatMaxChoices, "Platforms", main::extraStagePlatformsRow),
         TM_SROW_P(stageOptions.fodLeft, kFodHeight, main::kFodHeightCount, "Left Platform", main::extraStageFodRow),
@@ -153,9 +144,9 @@ namespace main {
         {
             return;
         }
-        ui::Option& row = s_stageCastRows[3];
+        ui::Option& row = s_stageCastRows[2];
 #else
-        ui::Option& row = kRows[3];
+        ui::Option& row = kRows[2];
 #endif
 #ifdef __MWERKS__
         static const u16 kOffs[7] = {

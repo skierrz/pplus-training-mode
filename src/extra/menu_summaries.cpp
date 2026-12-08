@@ -97,11 +97,10 @@ namespace extra {
 
 #ifndef TM_MODULE_EXTRA
         static const char kSumStr[] =
-            "Off\0Custom\0On\0Default\0Standard\0All Off\0Per-Hit\0Active\0Adaptive\0Reversals\0" // 0..9
-            "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"                     // 10..15
-            "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0All On\0"                                   // 16..20
-            "SDI + ASDI\0SDI\0DI + SDI\0ASDI\0Invis\0Until Hit\0Infinite\0No KB\0"               // 21..28
-            "Empty\0Mirrored\0Recovery\0D-Pad Pluck\0Presets\0Fixed";                             // 29..34
+            "Off\0Custom\0On\0Default\0Standard\0All Off\0Per-Hit\0Active\0Adaptive\0" // 0..8
+            "Top Tabs\0Sidebar\0Heatmap\0Grab Boxes\0Ledge Box\0Stage Coll\0"         // 9..14
+            "PSA: P1\0PSA: CPU\0Info HUD\0Debug HUD\0"                                // 15..18
+            "Invis\0Empty\0D-Pad Pluck\0Presets";                                     // 19..22
 #endif
 
 #ifdef __MWERKS__
@@ -172,15 +171,17 @@ namespace extra {
             const cpu::CpuTables& t = s.cpuTables;
             int idx = -1;
             if (c.adaptiveMode != cpu::kAdaptiveOff) idx = 8;
-            else if (c.multiReversal != 0) idx = 9;
             else
             {
-                for (int h = 0; h < cpu::kAdvancedHits; h++)
+                if (c.multiReversal == 0)
                 {
-                    if (t.hits[h].logic != cpu::kLogicDefault)
+                    for (int h = 0; h < cpu::kAdvancedHits; h++)
                     {
-                        idx = 6;
-                        break;
+                        if (t.hits[h].logic != cpu::kLogicDefault)
+                        {
+                            idx = 6;
+                            break;
+                        }
                     }
                 }
                 if (idx < 0)
@@ -233,7 +234,7 @@ namespace extra {
             const char* lit = NULL;
             if (targetPageId == ui::pages::P_CONTROLS)
             {
-                lit = sumStr(s.controls.menuStyle == main::kMenuStyleTabs ? 10 : 11);
+                lit = sumStr(s.controls.menuStyle == main::kMenuStyleTabs ? 9 : 10);
             }
             else if (targetPageId == ui::pages::P_DEBUG)
             {
@@ -245,39 +246,32 @@ namespace extra {
                 bool psa = s.display.psaInspector != 0;
                 bool info = countInfoRows(s.info[0]) > 0 || countInfoRows(s.info[1]) > 0;
                 bool dbg = s.display.debugOverlay != 0;
+                bool hid = s.display.models != display::kWhoBoth || s.display.stageModel == 0 || s.display.effects == 0;
                 int n = (arrows ? 1 : 0) + (heat ? 1 : 0) + (grab ? 1 : 0) + (ledge ? 1 : 0)
-                        + (env ? 1 : 0) + (psa ? 1 : 0) + (info ? 1 : 0) + (dbg ? 1 : 0);
+                        + (env ? 1 : 0) + (psa ? 1 : 0) + (info ? 1 : 0) + (dbg ? 1 : 0) + (hid ? 1 : 0);
                 if (n > 1) return activeOrOff(buf, cap, n, sumStr(0));
-                if (psa) lit = sumStr(s.display.psaInspector == main::kPsaP1 ? 16 : 17);
-                else if (info) lit = sumStr(18);
-                else if (dbg) lit = sumStr(19);
-                else if (heat) lit = sumStr(12);
-                else if (grab) lit = sumStr(13);
-                else if (ledge) lit = sumStr(14);
-                else if (env) lit = sumStr(15);
-                else if (arrows) lit = sumStr(7);
+                if (psa) lit = sumStr(s.display.psaInspector == main::kPsaP1 ? 15 : 16);
+                else if (info) lit = sumStr(17);
+                else if (dbg) lit = sumStr(18);
+                else if (heat) lit = sumStr(11);
+                else if (grab) lit = sumStr(12);
+                else if (ledge) lit = sumStr(13);
+                else if (env) lit = sumStr(14);
+                else if (arrows || hid) lit = sumStr(7);
                 else lit = sumStr(0);
-            }
-            else if (targetPageId == ui::pages::P_COMBO_TRAINER)
-            {
-                const main::ComboTrainerSettings& ct = s.comboTrainer;
-                bool custom = ct.randomizePosition != 0 || ct.randomizeDamage != 0
-                              || ct.fixedDamageMode != main::kComboDmgCpu || ct.comboTimerAdjustment != 0;
-                lit = sumStr(custom ? 1 : (ct.fixPosition != 0 ? 34 : 0));
             }
             else if (targetPageId == ui::pages::P_TECH)
             {
-                static const char kTech[] = "Random\0In Place\0Away\0Toward\0Miss";
-                u8 t = c.tech < 5 ? c.tech : 0;
+                static const char kTech[] = "Random\0In Place\0Away\0Toward\0Miss\0To Center\0To Ledge";
+                u8 t = c.tech < cpu::kTechCount ? c.tech : 0;
                 bool extras = c.getup != cpu::kGetupRandom || s.techInvis.mode != 0 || c.techSound != 0
-                              || c.techTrap != cpu::kTrapOff || c.techLockout != cpu::kLockoutEarliest
-                              || s.techInvis.preTechDrift != 0 || techWeightsCustom(c);
+                              || c.techTrap != cpu::kTrapOff || s.techInvis.preTechDrift != 0 || techWeightsCustom(c);
                 if (t == cpu::kTechRandom && extras)
                 {
                     lit = sumStr((s.techInvis.mode != 0 && c.getup == cpu::kGetupRandom && c.techSound == 0
-                                  && c.techTrap == cpu::kTrapOff && c.techLockout == cpu::kLockoutEarliest
-                                  && s.techInvis.preTechDrift == 0 && !techWeightsCustom(c))
-                                     ? 25
+                                  && c.techTrap == cpu::kTrapOff && s.techInvis.preTechDrift == 0
+                                  && !techWeightsCustom(c))
+                                     ? 19
                                      : 1);
                 }
                 else
@@ -306,52 +300,13 @@ namespace extra {
                 }
                 if (used <= 0)
                 {
-                    lit = sumStr(29);
+                    lit = sumStr(20);
                 }
                 else
                 {
                     snprintf(buf, cap, "%d Saved", used);
                     return buf;
                 }
-            }
-            return lit != NULL ? copyStr(buf, cap, lit) : NULL;
-        }
-
-        const char* summarizeLatePageA(u8 targetPageId, const main::Settings& s, char* buf, u32 cap)
-        {
-            const cpu::CpuOptions& c = s.cpu.options;
-            const char* lit = NULL;
-            if (targetPageId == ui::pages::P_THEME)
-            {
-                if (s.osd.bgColor == main::kDefaultOsdBgColor && s.osd.bgAlpha == main::kDefaultOsdAlpha
-                    && s.osd.menuAccent == main::kMenuAccentTeal && s.osd.infoBgColor == main::kInfoBgDefault
-                    && s.osd.infoBgAlpha == main::kInfoAlphaDefault
-                    && s.osd.colorblindMode == main::kColorblindOff)
-                {
-                    lit = sumStr(3);
-                }
-                else if (s.osd.menuAccent == main::kMenuAccentTeal)
-                {
-                    lit = sumStr(1);
-                }
-                else
-                {
-                    static const char kAccents[] = "P+ Teal\0Brawl Navy\0Violet\0Crimson";
-                    u8 acc = s.osd.menuAccent < main::kMenuAccentCount ? s.osd.menuAccent : 0;
-                    lit = nthStr(kAccents, acc);
-                }
-            }
-            else if (targetPageId == ui::pages::P_REVERSALS)
-            {
-                lit = sumStr(c.multiReversal != 0 ? 2 : 0);
-            }
-            else if (targetPageId == ui::pages::P_CPU_COUNTERS)
-            {
-                return summarizeCounters(s, buf, cap);
-            }
-            else if (targetPageId == ui::pages::P_COUNTER_POOL)
-            {
-                return summarizePool(s, buf, cap);
             }
             return lit != NULL ? copyStr(buf, cap, lit) : NULL;
         }
@@ -364,8 +319,8 @@ namespace extra {
             {
                 const main::FighterMechanicsSettings& fm = s.fighterMechanics;
                 u8 mode = olimarDpadMode(fm);
-                if (mode == main::kOlimarDpadPluck) lit = sumStr(32);
-                else if (mode == main::kOlimarDpadPresets) lit = sumStr(33);
+                if (mode == main::kOlimarDpadPluck) lit = sumStr(21);
+                else if (mode == main::kOlimarDpadPresets) lit = sumStr(22);
                 else if (olimarEffectivePullMask(fm) != main::kOlimarPullPoolAll || olimarWhistleColor(fm) != 0u
                          || fm.olimarMaturity != 0 || (fm.olimarColorMatAndMode & 0x03FFu) != 0u
                          || (fm.olimarStartLineup & 0x0FFFu) != 0u)
@@ -410,24 +365,6 @@ namespace extra {
         buf[0] = '\0';
         const main::Settings& s = main::settings();
 
-        if (targetPageId == ui::pages::P_SCENE_VIS)
-        {
-            const ui::MenuScope* sc = ui::menuScope();
-            bool solo = (sc != NULL && sc->soloP1Values);
-            int hid = 0;
-            bool mdlHid = solo ? ((s.display.models & display::kWhoHuman) == 0)
-                               : (s.display.models != display::kWhoBoth);
-            if (mdlHid) hid++;
-            if (s.display.stageModel == 0) hid++;
-            if (s.display.effects == 0) hid++;
-            if (s.display.hud == 0) hid++;
-            if (hid <= 0)
-            {
-                return copyStr(buf, cap, sumStr(3));
-            }
-            snprintf(buf, cap, "%d Hidden", hid);
-            return buf;
-        }
         if (targetPageId >= ui::pages::P_CONTROLS && targetPageId <= ui::pages::P_SLOTS)
         {
             return summarizeEarlyPage(targetPageId, s, buf, cap);
@@ -440,9 +377,13 @@ namespace extra {
         {
             return summarizeInfo(s.info[targetPageId - ui::pages::P_HMN_INFO], buf, cap);
         }
-        if (targetPageId >= ui::pages::P_THEME && targetPageId <= ui::pages::P_COUNTER_POOL)
+        if (targetPageId == ui::pages::P_CPU_COUNTERS)
         {
-            return summarizeLatePageA(targetPageId, s, buf, cap);
+            return summarizeCounters(s, buf, cap);
+        }
+        if (targetPageId == ui::pages::P_COUNTER_POOL)
+        {
+            return summarizePool(s, buf, cap);
         }
         if (targetPageId >= ui::pages::P_OLIMAR && targetPageId <= ui::pages::P_HUD_OVERLAYS)
         {

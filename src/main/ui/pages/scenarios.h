@@ -6,7 +6,7 @@
 #include "main/ui/menu.h"
 
 // Session-only Scenario Preset menu values, stored in ui::menuScratch() past
-// kShowInactiveScratchOffset / kRevTriggerScratchOffset so they are never
+// kPoolCatScratchOffset / kDiDisplayScratchOffset so they are never
 // persisted to the SD card and never auto-warp fighters on boot.
 namespace tm {
 namespace ui {
@@ -76,7 +76,7 @@ namespace pages {
         }
     };
 
-    TM_STATIC_ASSERT(kScenarioScratchOffset > kShowInactiveScratchOffset + 2,
+    TM_STATIC_ASSERT(kScenarioScratchOffset > kDiDisplayScratchOffset,
                      tm_scenario_scratch_after_flags);
     TM_STATIC_ASSERT(kScenarioScratchOffset + sizeof(ScenarioMenuState) <= kScratchBytes,
                      tm_scenario_scratch_fits_menu_scratch);
@@ -108,8 +108,8 @@ namespace pages {
 
     TM_STATIC_ASSERT(kPracticeScratchOffset >= kScenarioScratchOffset + sizeof(ScenarioMenuState),
                      tm_practice_scratch_after_scenarios);
-    TM_STATIC_ASSERT(kPracticeScratchOffset + sizeof(PracticeMenuState) <= kOsdSaveSlotScratchOffset,
-                     tm_practice_scratch_before_osd_save);
+    TM_STATIC_ASSERT(kPracticeScratchOffset + sizeof(PracticeMenuState) <= kRecAfterPlayScratchOffset,
+                     tm_practice_scratch_before_rec_after);
     TM_STATIC_ASSERT(kPracticeScratchOffset + sizeof(PracticeMenuState) <= kScratchBytes,
                      tm_practice_scratch_fits_menu_scratch);
 

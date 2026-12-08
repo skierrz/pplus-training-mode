@@ -81,13 +81,13 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     const ui::Page& ctr = ui::pages::kCpuCounters;
     const u8 ctrPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS};
 
-    // Default Single Action (1): Ground/Air/Shield AND Custom Pools are all visible.
+    // Default Single Action (1): Ground/Air/Shield visible, Custom Pools hidden until Counter Mode == Custom Pool.
     REQUIRE(ui::menuJump(menu, st, ctrPath, 2));
     CHECK_EQ(1, ui::optionValue(menu, ctr.options[0]));
     CHECK(rowVisible(ctr.options[1])); // Ground Counter
     CHECK(rowVisible(ctr.options[2])); // Air Counter
     CHECK(rowVisible(ctr.options[3])); // Shield Counter
-    CHECK(rowVisible(ctr.options[6])); // Custom Pools
+    CHECK(!rowVisible(ctr.options[6])); // Custom Pools gated on Counter Mode == Custom Pool
 
     // Set mixed Ground = None (0), Air = Custom Pool, Shield = Grab (1).
     cpu::CpuOptions& co = main::settings().cpu.options;
@@ -97,12 +97,12 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
 
     ui::MenuInput noop = {0, 0, 0, 0, false, false, false, false};
     ui::menuStep(menu, st, noop);
-    // Must stay in Single Action (1), NOT flip to Custom Pool (2), and keep all 3 rows + Custom Pools visible.
+    // Must stay in Single Action (1), NOT flip to Custom Pool (2), and keep all 3 single rows visible.
     CHECK_EQ(1, ui::optionValue(menu, ctr.options[0]));
     CHECK(rowVisible(ctr.options[1]));
     CHECK(rowVisible(ctr.options[2]));
     CHECK(rowVisible(ctr.options[3]));
-    CHECK(rowVisible(ctr.options[6]));
+    CHECK(!rowVisible(ctr.options[6]));
 
     // Close and reopen menu (simulating pause/unpause): mixed settings persist untouched.
     ui::menuReset(menu, st);
@@ -114,10 +114,10 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK(rowVisible(ctr.options[1]));
     CHECK(rowVisible(ctr.options[2]));
     CHECK(rowVisible(ctr.options[3]));
-    CHECK(rowVisible(ctr.options[6]));
+    CHECK(!rowVisible(ctr.options[6]));
 
-    // Switching Counter Mode right to Custom Pool (2) sets all 3 to Custom Pool
-    // and hides the 3 redundant Ground/Air/Shield single-counter rows while keeping Custom Pools visible.
+    // Switching Counter Mode right to Custom Pool (2) sets all 3 to Custom Pool,
+    // hides the 3 redundant Ground/Air/Shield single-counter rows, and reveals Custom Pools.
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
     ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
     ui::menuStep(menu, st, inRight);
@@ -130,7 +130,7 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK(!rowVisible(ctr.options[3]));
     CHECK(rowVisible(ctr.options[6]));
 
-    // Tweaking Ground back to None while in Custom Pool mode leaves Air/Shield on Custom Pool without lockout.
+    // Tweaking Ground back to None while in Custom Pool mode returns Counter Mode to Single Action.
     co.counterGround = 0;
     co.counterShield = 1;
     ui::menuStep(menu, st, noop);
@@ -139,7 +139,7 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK_EQ(cpu::customPoolIndex(cpu::kListAir), static_cast<int>(co.counterAir));
     CHECK_EQ(1, static_cast<int>(co.counterShield));
 
-    // Switching Counter Mode -> Off hides Custom Pools; stepping back -> Single Action restores defaults and reveals Custom Pools.
+    // Switching Counter Mode -> Off clears counters; stepping back -> Single Action restores defaults.
     ui::menuStep(menu, st, inLeft);
     CHECK_EQ(0, ui::optionValue(menu, ctr.options[0]));
     CHECK(!rowVisible(ctr.options[6]));
@@ -148,40 +148,31 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     CHECK_EQ(1, static_cast<int>(co.counterGround));
     CHECK_EQ(4, static_cast<int>(co.counterAir));
     CHECK_EQ(1, static_cast<int>(co.counterShield));
-    CHECK(rowVisible(ctr.options[6]));
+    CHECK(!rowVisible(ctr.options[6]));
 
     // Intentional mixed single actions (Ground = None, Air = Custom Pool, Shield = Grab) are NOT clobbered
-    // when switching through Per-Hit (4) -> Single Action (1) via restoreDefaultSingleCounters.
+    // when switching through Per-Hit (3) -> Custom Pool (2), and Per-Hit rules stay paused instead of wiped!
     co.counterGround = 0;
     co.counterAir = static_cast<u8>(cpu::customPoolIndex(cpu::kListAir));
     co.counterShield = 1;
+    co.multiReversal = 0;
     main::settings().cpuTables.hits[0].logic = cpu::kLogicCustom;
     ui::menuStep(menu, st, noop);
-    CHECK_EQ(4, ui::optionValue(menu, ctr.options[0]));
-    CHECK(rowVisible(ctr.options[6])); // Custom Pools accessible in Per-Hit too!
-    ui::menuStep(menu, st, inLeft);    // 3 = Reversal Slots (keeps mixed single counters!)
-    CHECK_EQ(3, ui::optionValue(menu, ctr.options[0]));
-    CHECK(rowVisible(ctr.options[6])); // Custom Pools accessible in Reversal Slots too!
-    CHECK_EQ(0, static_cast<int>(co.counterGround));
-    CHECK_EQ(cpu::customPoolIndex(cpu::kListAir), static_cast<int>(co.counterAir));
-    CHECK_EQ(1, static_cast<int>(co.counterShield));
+    CHECK_EQ(3, ui::optionValue(menu, ctr.options[0])); // Per-Hit
+    ui::menuStep(menu, st, inLeft);                     // -> Custom Pool (2)
+    CHECK_EQ(2, ui::optionValue(menu, ctr.options[0]));
+    CHECK(rowVisible(ctr.options[6]));
+    CHECK_EQ(1, static_cast<int>(co.multiReversal));    // Per-Hit paused non-destructively
+    CHECK_EQ(static_cast<int>(cpu::kLogicCustom), static_cast<int>(main::settings().cpuTables.hits[0].logic));
 
-    // Pool Status row in P_COUNTER_POOL shows "A: Use Pool" when inactive, and pressing A activates ONLY that category.
+    // Jumping into P_COUNTER_POOL shows Category, Reset Pool, Clear Pool (Pool Status cut).
     const u8 poolPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS, ui::pages::P_COUNTER_POOL};
     REQUIRE(ui::menuJump(menu, st, poolPath, 3));
     const ui::Page& pool = ui::pages::kCounterPool;
     ui::menuStep(menu, st, noop);
     CHECK_EQ(0, ui::optionValue(menu, pool.options[0])); // Ground
-    CHECK(strcmp(static_cast<const char*>(pool.options[1].data), "A: Use Pool") == 0);
-    ui::MenuInput inDown = {0, 1, 0, 0, false, false, false, false};
-    ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
-    ui::menuStep(menu, st, inDown);
-    CHECK_EQ(1, static_cast<int>(st.cursor[ui::pages::P_COUNTER_POOL]));
-    ui::menuStep(menu, st, inA);
-    CHECK_EQ(cpu::customPoolIndex(cpu::kListGround), static_cast<int>(co.counterGround));
-    CHECK_EQ(1, static_cast<int>(co.counterShield)); // Shield untouched!
-    ui::menuStep(menu, st, noop);
-    CHECK(strcmp(static_cast<const char*>(pool.options[1].data), "Active") == 0);
+    CHECK(strcmp(pool.options[1].name, "Reset Pool") == 0);
+    CHECK(strcmp(pool.options[2].name, "Clear Pool") == 0);
 
     main::setExtraHooks(NULL);
     storage::detach();
@@ -196,8 +187,8 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     memset(ui::menuScratch(), 0, ui::kScratchBytes);
 
     const ui::Page& pool = ui::pages::kCounterPool;
-    // 4 head + 59 Ground + 35 Air + 49 Shield = 147 rows, all with descriptions.
-    REQUIRE(pool.count == 147);
+    // 3 head + 58 Ground + 35 Air + 48 Shield = 144 rows, all with descriptions.
+    REQUIRE(pool.count == 144);
     for (int r = 0; r < pool.count; r++)
     {
         const char* desc = extra::optionDesc(ui::pages::P_COUNTER_POOL, static_cast<u8>(r));
@@ -209,7 +200,7 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     u8 seen[3][8];
     memset(seen, 0, sizeof(seen));
     const u16 baseOff = static_cast<u16>(offsetof(main::Settings, cpuTables.poolBits));
-    for (int r = 4; r < pool.count; r++)
+    for (int r = 3; r < pool.count; r++)
     {
         const ui::Option& o = pool.options[r];
         REQUIRE(o.kind == ui::kKindToggle);
@@ -258,7 +249,8 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
             REQUIRE(lbl != NULL && lbl[0] != '\0');
             CHECK(lbl[0] != '\002'); // No legacy DROPPED markers anywhere
             int ak = cpu::actionKind(cat, idx);
-            bool want = (ak == cpu::kActionScript || ak == cpu::kActionPlaySlot);
+            bool isRollRandom = (cat == 0 && idx == 33) || (cat == 2 && idx == 28);
+            bool want = !isRollRandom && (ak == cpu::kActionScript || ak == cpu::kActionPlaySlot);
             CHECK_EQ(want, bitSet(seen[cat], idx));
         }
     }
@@ -363,7 +355,9 @@ TEST(counter_pool, all_legal_moves_exposed_nothing_bit0_and_slot_dispatch)
     main::settings().cpu.options.counterAir = static_cast<u8>(cpu::customPoolIndex(cpu::kListAir));
     memset(main::settings().cpuTables.poolBits[cpu::kListAir], 0, 8);
     setBit(main::settings().cpuTables.poolBits[cpu::kListAir], cpu::kAirFflNair); // FFL Nair
-    CHECK(rowVisible(ui::pages::kCpuCounters.options[11]));                       // SHFFL Timing
+    int shfflRow = findRowByName(ui::pages::kCpuCounters, "SHFFL Timing");
+    REQUIRE(shfflRow >= 0);
+    CHECK(rowVisible(ui::pages::kCpuCounters.options[shfflRow]));                 // SHFFL Timing
 
     storage::detach();
 }
@@ -384,7 +378,7 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
     const ui::Page& pool = ui::pages::kCounterPool;
 
     int postHitstunRow = findRowByName(scen, "Combo Escape");
-    int editAirRow = findRowByName(scen, "Edit Air Pool");
+    int editAirRow = findRowByName(scen, "Edit Escape Pool");
     int cpuOosRow = findRowByName(scen, "CPU OoS");
     int editShieldRow = findRowByName(scen, "Edit Shield Pool");
     REQUIRE(postHitstunRow >= 0 && editAirRow == postHitstunRow + 1);
@@ -456,6 +450,9 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
     sm->preset = ui::pages::kPresetComboLab;
     main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeCustomPool;
     CHECK(rowVisible(scen.options[editAirRow])); // primes Air (1)
+    main::settings().cpu.options.counterGround = cpu::kGroundCustomPool;
+    main::settings().cpu.options.counterAir = cpu::kAirCustomPool;
+    main::settings().cpu.options.counterShield = cpu::kShieldCustomPool;
     ui::menuScratch()[34] = 0;                   // user last browsed Ground (0)
     const u8 cpuPoolPath[] = {ui::pages::P_CPU, ui::pages::P_CPU_COUNTERS, ui::pages::P_COUNTER_POOL};
     REQUIRE(ui::menuJump(menu, st, cpuPoolPath, 3));

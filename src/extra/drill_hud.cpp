@@ -1451,7 +1451,6 @@ namespace extra {
         if (wasActive && !bttMenuInstalled() && ui::pages::scenarioMenuState()->preset == ui::pages::kPresetOff)
         {
             syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
-            curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
         }
         syncDebug();
@@ -1928,7 +1927,6 @@ namespace extra {
         if (wasDrillActive)
         {
             syncDrillCuratedMenu(static_cast<u8>(drills::kDrillNone), static_cast<u8>(kDrillModeFree));
-            curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
         }
         syncDebug();

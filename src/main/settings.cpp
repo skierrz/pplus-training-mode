@@ -114,10 +114,52 @@ namespace main {
         // Group kGroupJumps is marked unavailable in the menu, so clampAll skips it.
         for (int side = 0; side < kSideCount; side++)
         {
+            s.overlay[side].preset = clampU8(s.overlay[side].preset, 2);
             for (int g = 0; g < kOverlayGroups; g++)
             {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
             }
+        }
+        // Upgrade legacy actionLog == CPU Top -> On, timingMeter == ActOut -> Off,
+        // legacy 0..10 OSD opacity -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
+        if (s.general.actionLog > kActionLogP1)
+        {
+            s.general.actionLog = kActionLogP1;
+        }
+        if (s.osd.timingMeter == kTimingMeterActOut)
+        {
+            s.osd.timingMeter = kTimingMeterOff;
+        }
+        if (s.osd.bgAlpha > kOsdStyleSolid)
+        {
+            s.osd.bgAlpha = kOsdStyleSmoked;
+        }
+        if (s.osd.preset >= kOsdPresetCount)
+        {
+            s.osd.preset = kOsdPresetCustom;
+        }
+        if (s.techInvis.mode == kTechInvisAll)
+        {
+            s.techInvis.mode = kTechInvisCpu;
+        }
+        if (s.comboTrainer.comboTimerAdjustment < -60)
+        {
+            s.comboTrainer.comboTimerAdjustment = -60;
+        }
+        else if (s.comboTrainer.comboTimerAdjustment > 60)
+        {
+            s.comboTrainer.comboTimerAdjustment = 60;
+        }
+        if (s.comboTrainer.fixedDamage > 999)
+        {
+            s.comboTrainer.fixedDamage = 999;
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            s.recording.hmnChance[i] = clampU8(s.recording.hmnChance[i], 100);
+            s.recording.hmnChanceExt[i] = clampU8(s.recording.hmnChanceExt[i], 100);
+            s.recording.cpuChance[i] = clampU8(s.recording.cpuChance[i], 100);
+            s.recording.cpuChanceExt[i] = clampU8(s.recording.cpuChanceExt[i], 100);
         }
 
         struct U8Clamp {
@@ -127,6 +169,8 @@ namespace main {
         };
 #define TM_CLAMP(f, lo, hi) {offsetof(Settings, f), lo, hi}
         static const U8Clamp kClamps[] = {
+            TM_CLAMP(general.ledgeMaxFrames, 30, 64),
+            TM_CLAMP(general.ledgeGalint, 0, 1),
             TM_CLAMP(general.diDisplay, 0, 1),
             TM_CLAMP(general.actionLog, 0, kActionLogTargetCount - 1),
             TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
@@ -143,6 +187,10 @@ namespace main {
             TM_CLAMP(controls.skipReadyGo, 0, 1),
             TM_CLAMP(controls.replayTakeover, 0, 1),
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
+            TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),
+            TM_CLAMP(info[1].size, 0, kInfoSizeCount - 1),
+            TM_CLAMP(recording.loop, 0, 1),
+            TM_CLAMP(recording.autoRestore, 0, 1),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
             TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),
             TM_CLAMP(stageOptions.platformMode, 0, kStagePlatMaxChoices - 1),
@@ -150,6 +198,10 @@ namespace main {
             TM_CLAMP(stageOptions.fodRight, 0, kFodHeightCount - 1),
             TM_CLAMP(stageOptions.wolfFlashGuide, 0, kWolfFlashCount - 1),
             TM_CLAMP(stageOptions.ledgeGrabBox, 0, 3),
+            TM_CLAMP(osd.comboCounter, 0, 1),
+            TM_CLAMP(osd.bgColor, 0, kOsdBgColorCount - 1),
+            TM_CLAMP(osd.infoBgColor, 0, kInfoBgColorCount - 1),
+            TM_CLAMP(osd.infoBgAlpha, 0, kInfoAlphaCount - 1),
             TM_CLAMP(osd.menuAccent, 0, kMenuAccentCount - 1),
             TM_CLAMP(osd.preset, 0, kOsdPresetCount - 1),
             TM_CLAMP(osd.timingMeter, 0, kTimingMeterCount - 1),
@@ -162,8 +214,15 @@ namespace main {
             TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),
             TM_CLAMP(cpu.options.tech, 0, cpu::kTechCount - 1),
             TM_CLAMP(cpu.options.getup, 0, cpu::kGetupCount - 1),
+            TM_CLAMP(cpu.options.shieldHealth, 0, cpu::kShieldFull),
+            TM_CLAMP(cpu.options.controlledBy, 0, 4),
+            TM_CLAMP(cpu.options.clatterEscape, 0, 3),
+            TM_CLAMP(cpu.options.techLockout, 0, 1),
             TM_CLAMP(cpu.options.shieldTiming, 0, cpu::kShieldTimingCount - 1),
+            TM_CLAMP(cpu.options.autoLCancel, 0, 1),
             TM_CLAMP(comboTrainer.enabled, 0, 1),
+            TM_CLAMP(comboTrainer.fixPosition, 0, 1),
+            TM_CLAMP(comboTrainer.randOnGround, 0, 1),
             TM_CLAMP(comboTrainer.resetTarget, 0, kComboResetTargetCount - 1),
             TM_CLAMP(comboTrainer.fixedDamageMode, 0, kComboDmgModeCount - 1),
             TM_CLAMP(comboTrainer.resetDelay, 0, kComboDelayCount - 1),
@@ -223,6 +282,49 @@ namespace main {
 #endif
     }
 
+    static void applyNonMenuAreaDefaults(Settings& s, u32 areaMask)
+    {
+        if (areaMask & storage::areaBit(storage::kAreaGeneral))
+        {
+            s.general.ledgeMaxFrames = 50;
+            s.general.ledgeGalint = 1;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaControls))
+        {
+            s.controls.advanceDelay = 30;
+            s.controls.startOpensMenu = kDefaultStartOpensMenu;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaDisplay))
+        {
+            s.display.heatmapOpacity = 60;
+            s.display.heatmapColorFrames = 5;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaInfoHmn))
+        {
+            s.info[kSideHuman].size = kInfoMedium;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaInfoCpu))
+        {
+            s.info[kSideCpu].size = kInfoMedium;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaOsd))
+        {
+            s.osd.advantageTolerance = 1;
+            s.osd.bgAlpha = kDefaultOsdAlpha;
+            s.osd.bgColor = kDefaultOsdBgColor;
+            s.osd.maxMessages = 3;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaCpu))
+        {
+            s.cpu.options.shieldHealth = cpu::kShieldFull;
+            s.cpu.options.autoLCancel = 1;
+        }
+        if (areaMask & storage::areaBit(storage::kAreaCpuTables))
+        {
+            cpu::tablesDefaults(s.cpuTables);
+        }
+    }
+
     void resetSettings()
     {
         Settings& s = settings();
@@ -232,10 +334,7 @@ namespace main {
         s.size = sizeof(Settings);
         // Every value a menu row shows takes that row's default.
         ui::applyMenuDefaults();
-        s.osd.advantageTolerance = 1;
-        s.controls.advanceDelay = 30;
-        s.controls.startOpensMenu = kDefaultStartOpensMenu;
-        cpu::tablesDefaults(s.cpuTables);
+        applyNonMenuAreaDefaults(s, storage::kAllAreas);
     }
 
 #pragma dont_inline on
@@ -269,19 +368,8 @@ namespace main {
             ui::applyMenuDefaultRange(off, sz);
             done |= bit;
         }
-        if (done & storage::areaBit(storage::kAreaCpuTables))
-        {
-            cpu::tablesDefaults(s.cpuTables);
-        }
+        applyNonMenuAreaDefaults(s, done);
         finishReset(done != 0);
-        if ((areaMask & (1u << storage::kAreaControls)) != 0)
-        {
-            s.controls.advanceDelay = 30;
-        }
-        if ((areaMask & (1u << storage::kAreaOsd)) != 0)
-        {
-            s.osd.advantageTolerance = 1;
-        }
         return done;
     }
 

@@ -404,17 +404,6 @@ namespace display {
 
     static bool anyOverlayCollisionConfigured()
     {
-        for (int side = 0; side < main::kSideCount; side++)
-        {
-            const u8* grp = settings().overlay[side].groups;
-            for (int g = 0; g < game::kOverlayGroupCount; g++)
-            {
-                if (grp[g] == game::kOverlayCollision)
-                {
-                    return true;
-                }
-            }
-        }
         return false;
     }
 

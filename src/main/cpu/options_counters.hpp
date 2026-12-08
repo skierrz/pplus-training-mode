@@ -207,7 +207,7 @@ namespace cpu {
     {
         index = list == kListShield ? c.counterShield : (list == kListAir ? c.counterAir : c.counterGround);
         delay = c.counterDelay;
-        if (hits < 1 || hits > kAdvancedHits || actionKind(list, index) == kActionRandomAdvanced)
+        if (c.multiReversal != 0 || hits < 1 || hits > kAdvancedHits || actionKind(list, index) == kActionRandomAdvanced)
         {
             return true;
         }
@@ -373,7 +373,8 @@ namespace cpu {
     {
         u32 btn = 0;
         float sx = 0.0f, sy = 0.0f;
-        if (stepClatterMash(c.clatterEscape, v.status, v.hitlag, prevBtns, cpuRndBelow(100), mashFlip, btn,
+        u8 mash = c.clatterEscape != kMashNone ? c.clatterEscape : c.grabEscape;
+        if (stepClatterMash(mash, v.status, v.hitlag, prevBtns, cpuRndBelow(100), mashFlip, btn,
                             sx, sy, 0))
         {
             out.buttons = btn;

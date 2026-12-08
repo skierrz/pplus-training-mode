@@ -35,7 +35,6 @@
 #include "extra/pplus_tech_tracker.h"
 #include "extra/psa_inspector.h"
 #include "extra/replay_hud.h"
-#include "extra/reversal_slots.h"
 #include "extra/scenario_presets.h"
 #include "extra/stage_geom.h"
 #include "extra/stage_options.h"
@@ -634,7 +633,7 @@ namespace extra {
         NULL,              NULL,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
-        NULL,              psaInspectorDraw,   NULL,               NULL,
+        psaInspectorDraw,   NULL,               NULL,
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
         record::hudDraw,   NULL,               NULL,
@@ -658,7 +657,7 @@ namespace extra {
         onOptionDesc,      uiAssetsDrawPageOverlay,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
-        reversalSlotsPick, psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
+        psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
@@ -686,7 +685,7 @@ namespace extra {
         NULL,              NULL,
         ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
-        reversalSlotsPick, psaInspectorDraw,   NULL,               NULL,
+        psaInspectorDraw,   NULL,               NULL,
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
         record::hudDraw,   NULL,               NULL,
@@ -707,7 +706,6 @@ namespace extra {
         record::liteStartState().clear();
         game::overlaysDetach();
         adaptiveCpuDetach();
-        reversalSlotsReset();
         pplusRecoveryDetach();
     }
 #ifdef __MWERKS__
@@ -732,7 +730,6 @@ namespace extra {
         if (want && !s_replayPromoted)
         {
             pplusRecoveryAttach();
-            reversalSlotsAttach();
             adaptiveCpuAttach();
             game::overlaysAttach();
             record::liteStartState().clear();
@@ -826,7 +823,6 @@ namespace extra {
         uiAssetsAttach();
         inputViewerAttach();
         hitboxColorsAttach();
-        reversalSlotsAttach();
         techSparkleAttach();
         wolfFlashAttach();
         psaInspectorAttach();
@@ -910,7 +906,6 @@ namespace extra {
         psaInspectorDetach();
         wolfFlashDetach();
         techSparkleDetach();
-        reversalSlotsReset();
         hitboxColorsDetach();
         inputViewerDetach();
         uiAssetsDetach();

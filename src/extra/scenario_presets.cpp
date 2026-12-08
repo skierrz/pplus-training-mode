@@ -333,7 +333,6 @@ namespace extra {
                     lab::resetMenuState();
                 }
             }
-            curatedGuardSet(false, false, false);
             savestate::setModeBlocked(false);
             return;
         }
@@ -370,10 +369,6 @@ namespace extra {
                 {
                     lab::resetMenuState();
                 }
-            }
-            else
-            {
-                curatedGuardSet(true, true, false);
             }
         }
     }

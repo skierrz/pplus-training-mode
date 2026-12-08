@@ -40,17 +40,10 @@ namespace pages {
         TM_AXIS("Stick Y", 1, -80),
         TM_AXIS("C-Stick X", 2, -80),
         TM_AXIS("C-Stick Y", 3, -80),
-        TM_AXIS("Analog L", 4, 0),
-        TM_AXIS("Analog R", 5, 0),
         TM_BUTTON("Attack", 0),
         TM_BUTTON("Special", 1),
         TM_BUTTON("Jump", 2),
-        TM_BUTTON("Shield", 3),
-        TM_BUTTON("Smash", 4),
-        TM_BUTTON("C-Stick", 5),
-        TM_BUTTON("Up Taunt", 6),
-        TM_BUTTON("Side Taunt", 7),
-        TM_BUTTON("Down Taunt", 8)
+        TM_BUTTON("Shield", 3)
     };
 #undef TM_BUTTON
 #undef TM_AXIS
@@ -61,7 +54,7 @@ namespace pages {
         return &kRows[0];
     }
 
-    extern const Page kAlterInputs = TM_PAGE("Alter Inputs", kRows);
+    extern const Page kAlterInputs = TM_PAGE("Edit Frame Inputs", kRows);
 #else
     static Option* s_alterRows = NULL;
 

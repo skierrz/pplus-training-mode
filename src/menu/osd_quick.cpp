@@ -62,8 +62,8 @@ namespace osdQuick {
         kLblNone = 0,
         kLblPresets = 1,
         kLblPositions = 2,
-        kLblWho = 3,
-        kLblFrameMeter = 4,
+        kLblStyles = 3,
+        kLblWho = 4,
         kLblTiming = 5,
         kLblSparkle = 6
     };
@@ -72,38 +72,35 @@ namespace osdQuick {
         kNoteDefault = 0,
         kNoteNewer = 1,
         kNoteOlder = 2,
-        kNoteCustomEmpty = 3,
-        kNoteConfirmReset = 4,
-        kNoteResetSettings = 5,
-        kNoteResetBests = 6,
-        kNoteResetAll = 7
+        kNoteConfirmReset = 3,
+        kNoteResetSettings = 4,
+        kNoteResetBests = 5,
+        kNoteResetAll = 6
     };
 
 #ifndef __MWERKS__
     static const char* const kPresets[] = {
-        "Custom", "Essentials", "Movement", "Defense", "All Off", "Custom 1", "Custom 2", "Custom 3"
+        "Custom", "Essentials", "Movement", "Defense", "All Off"
     };
     static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
+    static const char* const kStyles[] = {"Bare Text", "Smoked", "Solid"};
     static const char* const kWho[] = {"Off", "P1", "CPU", "Both"};
-    static const char* const kFrameMeter[] = {"Off", "P1 Top", "CPU Top"};
-    static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash", "Actionable", "All"};
+    static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash", "Both"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
     static const char* const kStatusNotes[] = {
         "Saves to SD on exit",
         "Newer save on SD: read-only",
         "Older save on SD: upgrade in match",
-        "Custom slot empty (save in Lab Menu > OSDs).",
         "Press again to confirm reset.",
         "Settings reset (PBs & recordings kept).",
         "Personal Bests cleared (recordings kept).",
         "Settings & Personal Bests reset."
     };
-    static const char kSubHelp[] = "Toggle individual OSDs or set Max OSDs.";
+    static const char kSubHelp[] = "Toggle Drill Auto OSDs, Max OSDs, or individual Lab OSDs.";
     TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
-    TM_STATIC_ASSERT(sizeof(kFrameMeter) / sizeof(kFrameMeter[0]) == main::kActionLogTargetCount,
-                     tm_osd_quick_frame_meter_len);
-    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
+    TM_STATIC_ASSERT(sizeof(kStyles) / sizeof(kStyles[0]) == main::kOsdStyleCount, tm_osd_quick_styles_len);
+    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == 4, tm_osd_quick_timing_len);
     TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kTechSparkleCount, tm_osd_quick_sparkle_len);
 #endif
 
@@ -138,21 +135,21 @@ namespace osdQuick {
 #define TM_DOFF(f) static_cast<u8>(offsetof(DisplaySettings, f))
 #define TM_GOFF(f) static_cast<u8>(offsetof(GeneralSettings, f))
 
-    // Quick Setup main view (9 daily controls + Reset Data tucked at the very bottom).
+    // Quick Setup main view (8 zero-scroll controls; Frame Meter & Hitboxes stay in-match only).
     static const QuickRow kMainRows[] = {
         TM_QROW("OSD Preset",          kKindChoice, kSrcOsd,     TM_QOFF(preset),        0, main::kOsdPresetCount - 1,      kLblPresets,    kPresets),
         TM_QROW("OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kLblPositions,  kPositions),
+        TM_QROW("OSD Style",           kKindChoice, kSrcOsd,     TM_QOFF(bgAlpha),       0, main::kOsdStyleCount - 1,       kLblStyles,     kStyles),
         TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
-        TM_QROW("Frame Meter",         kKindChoice, kSrcGeneral, TM_GOFF(actionLog),     0, main::kActionLogTargetCount - 1, kLblFrameMeter, kFrameMeter),
-        TM_QROW("Hitboxes",            kKindChoice, kSrcDisplay, TM_DOFF(hitboxes),      0, 3,                              kLblWho,        kWho),
-        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
+        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, 3,                              kLblTiming,     kTiming),
         TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
-        TM_QROW("Auto Mode OSDs",      kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds), 0, 1,                              kLblNone,       NULL),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
     };
 
     static const QuickRow kSubRows[] = {
+        TM_QROW("Drill Auto OSDs",     kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds),         0, 1,              kLblNone, NULL),
+        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL),
         TM_QROW("Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              kLblNone, NULL),
         TM_QROW("L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              kLblNone, NULL),
         TM_QROW("Ledgedash",           kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              kLblNone, NULL),
@@ -173,22 +170,18 @@ namespace osdQuick {
         TM_QROW("Act Out of Hitstun",  kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
         TM_QROW("SDI",                 kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
         TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
-        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
-        TM_QROW("Combo Summary",       kKindToggle, kSrcOsd,     TM_QOFF(comboCounter),          0, 1,              kLblNone, NULL),
-        TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL)
+        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL)
     };
 
 #ifndef __MWERKS__
     static const char* const kMainHelp[] = {
-        "Apply Essentials, Movement, Defense, or Custom 1-3.",
+        "Apply Essentials, Movement, Defense, or All Off.",
         "Where OSD notifications appear during matches.",
-        "Live GameCube stick and button overlays.",
-        "Live startup, active, and lag frame strip.",
-        "Draw attack, grab, shield, and hurtbox bubbles.",
-        "Top timing strip showing L-Cancel, Wavedash, or Actionable timing.",
+        "OSD card plate style: Bare Text, Smoked, or Solid.",
+        "Live controller stick and button overlays.",
+        "Top timing strip showing L-Cancel or Wavedash timing.",
         "Sparkle flash on frame-1 wavedash or short hop.",
-        "Auto-show relevant OSDs in drills without changing Lab OSDs.",
-        "Open all 22 individual OSDs and Max OSDs.",
+        "Open Drill Auto OSDs, Max OSDs, and all 21 Lab OSDs.",
         "Reset Lab settings, Personal Bests, or all P+TMM data safely."
     };
 #endif
@@ -230,7 +223,7 @@ namespace osdQuick {
     {
 #ifdef __MWERKS__
         static const u16 kLblOffs[7] = {
-            0, kMs_oq_presets, kMs_oq_positions, kMs_oq_who, kMs_oq_frameMeter, kMs_oq_timing, kMs_oq_sparkle
+            0, kMs_oq_presets, kMs_oq_positions, kMs_oq_styles, kMs_oq_who, kMs_oq_timing, kMs_oq_sparkle
         };
         return (v <= r.maxVal && r.labels > 0 && r.labels < 7) ? menuStrNth(kLblOffs[r.labels], v) : "?";
 #else
@@ -311,7 +304,7 @@ namespace osdQuick {
         memset(&out, 0, sizeof(out));
         out.position = osd::kPositionSides;
         out.advantageTolerance = 1;
-        out.maxMessages = 4;
+        out.maxMessages = 3;
         out.bgColor = main::kDefaultOsdBgColor;
         out.bgAlpha = main::kDefaultOsdAlpha;
         out.menuAccent = main::kMenuAccentTeal;
@@ -337,7 +330,6 @@ namespace osdQuick {
         {
             out.options.techChance[i] = 25;
             out.options.getupChance[i] = 25;
-            out.options.revSlot2Weight[i] = 50;
         }
         out.options.advHit = 1;
         out.options.advGround = cpu::kGroundSpotdodge;
@@ -660,22 +652,7 @@ namespace osdQuick {
         {
             return;
         }
-        u32 mask = 0u;
-        if (preset >= main::kOsdPresetCustom1)
-        {
-            u32 slot = static_cast<u32>(preset - main::kOsdPresetCustom1);
-            if (slot >= main::kOsdCustomSlotCount) return;
-            u32 saved = s_osdPresets.customMask[slot];
-            if ((saved & main::kOsdCustomSavedBit) == 0u)
-            {
-                return;
-            }
-            mask = saved & 0x3FFFFFu;
-        }
-        else
-        {
-            mask = kPresetMasks[preset - 1];
-        }
+        u32 mask = kPresetMasks[preset - 1];
         u8* raw = reinterpret_cast<u8*>(&s_data.osd);
         for (int i = 0; i < 19; i++)
         {
@@ -877,6 +854,15 @@ namespace osdQuick {
         }
         s_data.rarOsd = s_osdPresets.rarOsd != 0 ? 1 : 0;
         s_data.bReverseOsd = s_osdPresets.bReverseOsd != 0 ? 1 : 0;
+        if (s_data.osd.bgAlpha >= main::kOsdStyleCount)
+        {
+            s_data.osd.bgAlpha = main::kDefaultOsdAlpha;
+        }
+        if (s_data.osd.timingMeter == main::kTimingMeterActOut)
+        {
+            s_data.osd.timingMeter = main::kTimingMeterOff;
+        }
+        s_data.osd.comboCounter = 0;
         clampRows(kMainRows, kMainCount);
         clampRows(kSubRows, kSubCount);
     }
@@ -988,6 +974,11 @@ namespace osdQuick {
         {
             return 0;
         }
+        if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, timingMeter))
+        {
+            if (*p == main::kTimingMeterAll) return 3;
+            return (*p <= main::kTimingMeterWavedash) ? *p : 0;
+        }
         return r.source == kSrcTechOsd ? (*p ? 1 : 0) : *p;
     }
 
@@ -996,6 +987,11 @@ namespace osdQuick {
         u8* p = rowValuePtr(r);
         if (p != NULL)
         {
+            if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, timingMeter))
+            {
+                *p = (v == 3) ? static_cast<u8>(main::kTimingMeterAll) : v;
+                return;
+            }
             *p = r.source == kSrcTechOsd ? (v ? 1 : 0) : v;
         }
     }
@@ -1006,7 +1002,7 @@ namespace osdQuick {
         const u8* raw = reinterpret_cast<const u8*>(&s_data.osd);
         for (int i = 0; i < 19; i++)
         {
-            if (raw[kPresetOffsets[i]] != 0) n++;
+            if (i != 16 && raw[kPresetOffsets[i]] != 0) n++;
         }
         return n;
     }
@@ -1022,7 +1018,8 @@ namespace osdQuick {
         {
             if (r.offset == offsetof(OsdSettings, preset)) return v != main::kOsdPresetAllOff;
             if (r.offset == offsetof(OsdSettings, position)) return v != osd::kPositionSides;
-            if (r.offset == offsetof(OsdSettings, maxMessages)) return v != 4;
+            if (r.offset == offsetof(OsdSettings, bgAlpha)) return v != main::kDefaultOsdAlpha;
+            if (r.offset == offsetof(OsdSettings, maxMessages)) return v != 3;
         }
         return v != 0;
     }
@@ -1065,14 +1062,7 @@ namespace osdQuick {
         if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, preset))
         {
             applyPresetMask(static_cast<u8>(next));
-            if (next >= main::kOsdPresetCustom1)
-            {
-                u32 slot = static_cast<u32>(next - main::kOsdPresetCustom1);
-                bool empty = slot >= main::kOsdCustomSlotCount
-                             || (s_osdPresets.customMask[slot] & main::kOsdCustomSavedBit) == 0u;
-                s_statusNote = empty ? kNoteCustomEmpty : kNoteDefault;
-            }
-            else if (!s_newerOnCard && !s_olderLayoutOnCard)
+            if (!s_newerOnCard && !s_olderLayoutOnCard)
             {
                 s_statusNote = kNoteDefault;
             }
@@ -1489,13 +1479,6 @@ namespace osdQuick {
                 else if (row.kind == kKindInt)
                 {
                     snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(v));
-                }
-                else if (row.source == kSrcOsd && row.offset == offsetof(OsdSettings, preset)
-                         && v >= main::kOsdPresetCustom1 && v < main::kOsdPresetCount
-                         && (s_osdPresets.customMask[v - main::kOsdPresetCustom1] & main::kOsdCustomSavedBit) == 0u)
-                {
-                    snprintf(buf, sizeof(buf), "Custom %u (Empty)",
-                             static_cast<unsigned>(v - main::kOsdPresetCustom1 + 1u));
                 }
                 else
                 {

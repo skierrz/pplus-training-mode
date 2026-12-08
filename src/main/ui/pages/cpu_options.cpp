@@ -74,7 +74,7 @@ namespace pages {
         TM_L("Dash Attack") TM_L("Short Hop") TM_L("Full Hop") TM_L("Wavedash Away") TM_L("Wavedash Toward")
         TM_L("Wavedash Down") TM_L("Dashback") TM_L("Dash Through") TM_PLAY_SLOT_LABELS_P TM_L("Side B Away")
         TM_L("Roll Random") TM_L("SH Nair") TM_L("SH Fair") TM_L("SH Bair") TM_L("SH Uair") TM_L("SH Dair")
-        TM_L("Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
+        TM_L(NA "Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
         TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     };
     TM_LABELS_EXTERN_BEGIN(kCounterAir, kCounterAirSize)
@@ -82,7 +82,7 @@ namespace pages {
         TM_L("Up B Away") TM_L("Up B Toward") TM_L("Neutral B") TM_L("Side B Away") TM_L("Side B Toward")
         TM_L("Down B") TM_L("Nair") TM_L("Fair") TM_L("Bair") TM_L("Uair") TM_L("Dair")
         TM_L("Tumble Fastfall") TM_L("Wiggle Fastfall")
-        TM_PLAY_SLOT_LABELS_P TM_L("Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
+        TM_PLAY_SLOT_LABELS_P TM_L(NA "Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     TM_LABELS_END
     TM_LABELS_ASSERT(kCounterAir, kCounterAirSize, tm_counter_air_match);
     extern const char* kCounterShield[kCounterShieldSize] = {
@@ -92,7 +92,7 @@ namespace pages {
         TM_L("SH Nair") TM_L("SH Fair") TM_L("SH Bair") TM_L("SH Uair")
         TM_L("SH Dair") TM_L("Wavedash Away")
         TM_PLAY_SLOT_LABELS_P TM_L("Wavedash Toward") TM_L("Wavedash Down") TM_L("Roll Random")
-        TM_L("Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
+        TM_L(NA "Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
         TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
     };
 #undef DJC_M
@@ -159,19 +159,21 @@ namespace pages {
 
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kInfiniteShields) TM_L("Off") TM_L("Until Hit") TM_L("On") TM_LABELS_END
+    TM_LABELS_BEGIN(kShieldSizes) TM_L("Full") TM_L("75%") TM_L("50%") TM_L("25%") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldAngle) TM_L("Neutral") TM_L("Up") TM_L("Toward") TM_L("Down") TM_L("Away") TM_LABELS_END
     TM_LABELS_BEGIN(kGrabEscape) TM_L("None") TM_L("Medium") TM_L("High") TM_L("Max") TM_LABELS_END
     TM_LABELS_BEGIN(kGrabRelease) TM_L("Grounded") TM_L("Airborne") TM_LABELS_END
-    TM_LABELS_BEGIN(kControlledBy) TM_L("Off") TM_L("Port 1") TM_L("Port 2") TM_L("Port 3") TM_L("Port 4") TM_LABELS_END
+    TM_LABELS_BEGIN(kControlledBy) TM_L("Off") TM_L("Port 2") TM_L("Port 3") TM_L("Port 4") TM_L("Port 1") TM_LABELS_END
     TM_LABELS_BEGIN(kRecovery) TM_L("Game AI") TM_L("P+ AI") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kLedgeOption) TM_L("Default") TM_L("Neutral") TM_L("Roll") TM_L("Attack") TM_L("Jump") TM_L("Drop") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kAdaptiveMode) TM_L(TM_UNAVAILABLE_LABEL "Off") TM_L("Track") TM_L("Adaptive") TM_LABELS_END
     TM_LABELS_BEGIN(kShfflTiming) TM_L("Frame-Perfect") TM_L("Early") TM_L("Normal") TM_L("Late") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldTiming) TM_L("First Gap") TM_L("Full Move") TM_LABELS_END
     TM_LABELS_BEGIN(kCounterModes)
-        TM_L("Off") TM_L("Single Action") TM_L("Custom Pool") TM_L("Reversal Slots") TM_L("Per-Hit") TM_L("Adaptive")
+        TM_L("Off") TM_L("Single Action") TM_L("Custom Pool") TM_L("Per-Hit") TM_L("Adaptive")
     TM_LABELS_END
     TM_LABELS_ASSERT(kInfiniteShields, 3, tm_inf_sh_match);
+    TM_LABELS_ASSERT(kShieldSizes, 4, tm_sh_size_match);
     TM_LABELS_ASSERT(kShieldAngle, 5, tm_sh_ang_match);
     TM_LABELS_ASSERT(kGrabEscape, 4, tm_grab_esc_match);
     TM_LABELS_ASSERT(kGrabRelease, 2, tm_grab_rel_match);
@@ -181,17 +183,16 @@ namespace pages {
     TM_LABELS_ASSERT(kAdaptiveMode, 3, tm_adapt_match);
     TM_LABELS_ASSERT(kShfflTiming, 5, tm_shffl_match);
     TM_LABELS_ASSERT(kShieldTiming, 2, tm_sh_time_match);
-    TM_LABELS_ASSERT(kCounterModes, 6, tm_ctr_mode_match);
+    TM_LABELS_ASSERT(kCounterModes, 5, tm_ctr_mode_match);
 #endif
 
     enum CounterMode {
         kCtrModeOff = 0,
         kCtrModeSingle = 1,
         kCtrModePool = 2,
-        kCtrModeReversals = 3,
-        kCtrModePerHit = 4,
-        kCtrModeAdaptive = 5,
-        kCtrModeCount = 6
+        kCtrModePerHit = 3,
+        kCtrModeAdaptive = 4,
+        kCtrModeCount = 5
     };
     TM_STATIC_ASSERT(kCounterModeScratchOffset < kScratchBytes, tm_counter_mode_scratch_fits);
     static u8 s_lastDerivedCtrMode = 0xFFu;
@@ -199,6 +200,18 @@ namespace pages {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    static bool hasAnyPerHitRule(const cpu::CpuTables& t)
+    {
+        for (int h = 0; h < cpu::kAdvancedHits; h++)
+        {
+            if (t.hits[h].logic != cpu::kLogicDefault)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static u8 deriveCounterMode()
     {
         const cpu::CpuOptions& c = main::settings().cpu.options;
@@ -207,16 +220,10 @@ namespace pages {
         {
             return kCtrModeAdaptive;
         }
-        if (c.multiReversal != 0)
+        // multiReversal byte acts as perHitPaused (0 = active, 1 = bypassed without wiping hits[]).
+        if (c.multiReversal == 0 && hasAnyPerHitRule(t))
         {
-            return kCtrModeReversals;
-        }
-        for (int h = 0; h < cpu::kAdvancedHits; h++)
-        {
-            if (t.hits[h].logic != cpu::kLogicDefault)
-            {
-                return kCtrModePerHit;
-            }
+            return kCtrModePerHit;
         }
         if (cpu::actionKind(cpu::kListGround, c.counterGround) == cpu::kActionCustomPool
             && cpu::actionKind(cpu::kListAir, c.counterAir) == cpu::kActionCustomPool
@@ -235,7 +242,12 @@ namespace pages {
     {
         u8 derived = deriveCounterMode();
         u8& slot = menuScratch()[kCounterModeScratchOffset];
-        if (s_lastDerivedCtrMode != derived || slot >= kCtrModeCount)
+        // The only legitimate transient scratch divergence from derived is when the user
+        // selects Per-Hit before adding their first hit rule (multiReversal == 0).
+        bool pendingEmptyPerHit =
+            slot == kCtrModePerHit && main::settings().cpu.options.multiReversal == 0
+            && !hasAnyPerHitRule(main::settings().cpuTables) && derived != kCtrModeAdaptive;
+        if (!pendingEmptyPerHit && (s_lastDerivedCtrMode != derived || slot != derived))
         {
             slot = derived;
             s_lastDerivedCtrMode = derived;
@@ -260,25 +272,12 @@ namespace pages {
         }
     }
 
-    static void clearPerHitCounters(cpu::CpuOptions& c, cpu::CpuTables& t)
-    {
-        for (int h = 0; h < cpu::kAdvancedHits; h++)
-        {
-            t.hits[h].logic = cpu::kLogicDefault;
-        }
-        c.advLogic = cpu::kLogicDefault;
-    }
-
     static void counterModeChanged()
     {
         u8 mode = menuScratch()[kCounterModeScratchOffset];
         cpu::CpuOptions& c = main::settings().cpu.options;
-        cpu::CpuTables& t = main::settings().cpuTables;
-        if (mode != kCtrModePerHit)
-        {
-            clearPerHitCounters(c, t);
-        }
-        c.multiReversal = (mode == kCtrModeReversals) ? 1 : 0;
+        // Never wipe Per-Hit rules when switching away; pause them via multiReversal instead.
+        c.multiReversal = (mode == kCtrModePerHit) ? 0 : 1;
         if (mode != kCtrModeAdaptive)
         {
             c.adaptiveMode = cpu::kAdaptiveOff;
@@ -297,7 +296,7 @@ namespace pages {
             c.counterAir = cpu::kAirCustomPool;
             c.counterShield = cpu::kShieldCustomPool;
         }
-        else if (mode == kCtrModeSingle || mode == kCtrModeReversals || mode == kCtrModeAdaptive)
+        else if (mode == kCtrModeSingle || mode == kCtrModeAdaptive)
         {
             restoreDefaultSingleCounters(c);
         }
@@ -329,7 +328,7 @@ namespace pages {
             return false;
         }
         u8 m = activeCounterMode();
-        return m == kCtrModeSingle || m == kCtrModeReversals || m == kCtrModeAdaptive;
+        return m == kCtrModeSingle || m == kCtrModeAdaptive;
     }
 
     static bool counterNonOff()
@@ -337,19 +336,27 @@ namespace pages {
         return cpuLabControl() && activeCounterMode() != kCtrModeOff;
     }
 
+    static bool counterPoolRow()
+    {
+        return cpuLabControl() && activeCounterMode() == kCtrModePool;
+    }
+
     static bool counterPerHitRow()
     {
         return cpuLabControl() && activeCounterMode() == kCtrModePerHit;
     }
 
-    static bool counterReversalRow()
-    {
-        return cpuExtraAvailable() && activeCounterMode() == kCtrModeReversals;
-    }
-
     static bool counterAdaptiveRow()
     {
-        return cpuExtraAvailable() && activeCounterMode() == kCtrModeAdaptive;
+        if (!cpuExtraAvailable() || activeCounterMode() != kCtrModeAdaptive)
+        {
+            return false;
+        }
+        if (main::settings().cpu.options.adaptiveMode == cpu::kAdaptiveOff)
+        {
+            main::settings().cpu.options.adaptiveMode = cpu::kAdaptiveActive;
+        }
+        return true;
     }
 
     static bool cpuSdiActive()
@@ -359,7 +366,39 @@ namespace pages {
 
     static bool cpuShieldHealthActive()
     {
-        return cpuLabControl() && main::settings().cpu.options.infiniteShields != cpu::kShieldsOff;
+        const cpu::CpuOptions& c = main::settings().cpu.options;
+        u8 sz = c.shieldHealth >= 53 ? 0 : (c.shieldHealth >= 38 ? 1 : (c.shieldHealth >= 23 ? 2 : 3));
+        menuScratch()[kShieldSizeScratchOffset] = sz;
+        return cpuLabControl() && c.infiniteShields != cpu::kShieldsOff;
+    }
+
+    static void shieldSizeChanged()
+    {
+        static const u8 kHealth[4] = {60, 45, 30, 15};
+        u8 sz = menuScratch()[kShieldSizeScratchOffset];
+        main::settings().cpu.options.shieldHealth = kHealth[sz < 4 ? sz : 0];
+    }
+
+    static void mashOutChanged()
+    {
+        cpu::CpuOptions& c = main::settings().cpu.options;
+        c.clatterEscape = c.grabEscape;
+    }
+
+    static bool ctrlByGate()
+    {
+        static const u8 kPortToIdx[5] = {0, 4, 1, 2, 3};
+        u8 cb = main::settings().cpu.options.controlledBy;
+        menuScratch()[kCtrlByScratchOffset] = cb < 5 ? kPortToIdx[cb] : 0;
+        return cpuLabControl();
+    }
+
+    static void ctrlByScratchChanged()
+    {
+        static const u8 kIdxToPort[5] = {0, 2, 3, 4, 1};
+        u8 idx = menuScratch()[kCtrlByScratchOffset];
+        main::settings().cpu.options.controlledBy = kIdxToPort[idx < 5 ? idx : 0];
+        cpu::controlledByChanged();
     }
 
 #ifdef __MWERKS__
@@ -404,21 +443,18 @@ namespace pages {
                 return true;
             }
         }
-        if (c.multiReversal != 0
-            && (isShfflAction(cpu::kListGround, c.revSlot2Action[cpu::kRevOnHit])
-                || isShfflAction(cpu::kListShield, c.revSlot2Action[cpu::kRevOnShield])))
+        if (c.multiReversal == 0)
         {
-            return true;
-        }
-        for (int h = 0; h < cpu::kAdvancedHits; h++)
-        {
-            if (t.hits[h].logic == cpu::kLogicCustom)
+            for (int h = 0; h < cpu::kAdvancedHits; h++)
             {
-                for (int list = 0; list < 3; list++)
+                if (t.hits[h].logic == cpu::kLogicCustom)
                 {
-                    if (isShfflAction(list, t.hits[h].action[list]))
+                    for (int list = 0; list < 3; list++)
                     {
-                        return true;
+                        if (isShfflAction(list, t.hits[h].action[list]))
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -444,7 +480,6 @@ namespace pages {
         TM_INT("CPU Damage", cpu.percent, 0, 999, 0, "%d%%", cpuPercent),
         TM_TOGGLE("Lock CPU Damage", cpu.lockPercent, 0, cpuPercent),
         TM_INT("Random % on State Load", recording.randomPercent[1], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
-        TM_CHOICE_P("CPU AI", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
         TM_CPU_CHOICE_P("CPU Behavior", cpu.options.behavior, kBehavior, 5, 0),
         TM_CPU_CHOICE_P("DI", cpu.options.tdi, kTdiLabels, cpu::kTdiCount, 0),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Pick DI Angle",
@@ -457,20 +492,21 @@ namespace pages {
         TM_CPU_CHOICE_P("ASDI Direction", cpu.options.asdi, kAsdi, 7, 0),
         TM_MENU_IF("Counters & Reversals", P_CPU_COUNTERS, cpuLabControl),
         TM_MENU_IF("Tech & Getup", P_TECH, cpuLabControl),
-        TM_CPU_CHOICE_P("Infinite Shield", cpu.options.infiniteShields, kInfiniteShields, 3, 1),
-        TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shieldHealth), 0, 60, 60,
-               "Shield Health", "%d", NULL, cpuShieldHealthActive),
-        TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
-        TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
-        TM_CPU_CHOICE_P("Grab Escape", cpu.options.grabEscape, kGrabEscape, 4, 0),
-        TM_CPU_CHOICE_P("Grab Release", cpu.options.grabRelease, kGrabRelease, 2, 0),
-        TM_CPU_CHOICE_P("Bury / Stun Mash", cpu.options.clatterEscape, kGrabEscape, 4, cpu::kMashNone),
-        TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
-        TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),
         TM_CPU_FUNC("Move CPU", cpu::moveCpuToggle, cpu::g_moveCpuLabel),
         TM_CPU_FUNC("Freeze CPU", cpu::freezeCpuToggle, cpu::g_freezeCpuLabel),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.controlledBy), 5, 0, "Human Controls CPU", kControlledBy,
-                        cpu::controlledByChanged, cpuLabControl)
+        TM_CPU_CHOICE_P("Infinite Shield", cpu.options.infiniteShields, kInfiniteShields, 3, 1),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, kShieldSizeScratchOffset, 4, 0,
+                        "Shield Size", kShieldSizes, shieldSizeChanged, cpuShieldHealthActive),
+        TM_CPU_CHOICE_P("Shield Tilt", cpu.options.shieldAngle, kShieldAngle, 5, 0),
+        TM_CPU_TOGGLE("No Knockback", cpu.options.intangible, 0),
+        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.grabEscape), 4, 0, "Mash Out", kGrabEscape, mashOutChanged,
+                        cpuLabControl),
+        TM_CPU_CHOICE_P("Recovery", cpu.options.recovery, kRecovery, 3, cpu::kRecoveryPPlusAi),
+        TM_CPU_CHOICE_P("Ledge Option", cpu.options.ledgeOption, kLedgeOption, 7, cpu::kLedgeDefault),
+        TM_CPU_CHOICE_P("Grab Release", cpu.options.grabRelease, kGrabRelease, 2, 0),
+        TM_CHOICE_P("CPU AI", cpu.options.control, kControl, 2, cpu::kControlLab, NULL),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kCtrlByScratchOffset, 5, 0, "Human Controls CPU", kControlledBy,
+                        ctrlByScratchChanged, ctrlByGate)
     };
 
     // CPU > Counters & Reversals (P_CPU_COUNTERS)
@@ -490,15 +526,11 @@ namespace pages {
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
                "Counter Delay", "%df", NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Custom Pools",
-               NULL, NULL, counterNonOff),
+               NULL, NULL, counterPoolRow),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_ADVANCED_COUNTER, 0, "Per-Hit Counters",
                NULL, NULL, counterPerHitRow),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_REVERSALS, 0, "Reversal Slots",
-               NULL, NULL, counterReversalRow),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.adaptiveMode), 3, cpu::kAdaptiveOff,
                         "Adaptive CPU", kAdaptiveMode, NULL, counterAdaptiveRow),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.autoLCancel), 0, 1, 1,
-               "Auto L-Cancel", NULL, NULL, cpuLabControl),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.shfflTiming), 5, cpu::kShfflFramePerfect,
                         "SHFFL Timing", kShfflTiming, NULL, cpuShfflActive)
     };
@@ -509,23 +541,6 @@ namespace pages {
     extern const Page kCpuOptions = TM_PAGE("CPU", kRows);
     extern const Page kCpuCounters = TM_PAGE("Counters & Reversals", kCounterRows);
 #endif
-
-    // CPU > Counters & Reversals > Reversal Slots (P_REVERSALS)
-    TM_STATIC_ASSERT(kRevTriggerScratchOffset > kShowInactiveScratchOffset
-                         && kRevTriggerScratchOffset < kScratchBytes,
-                     tm_reversal_trigger_scratch_fits);
-
-#ifndef __MWERKS__
-    TM_LABELS_BEGIN(kRevTriggers) TM_L("On-Hit") TM_L("On-Shield") TM_L("On-Getup") TM_L("On-Ledge") TM_LABELS_END
-    TM_LABELS_BEGIN(kRevGetup) TM_L("None") TM_L("Stand") TM_L("Away") TM_L("Toward") TM_L("Attack") TM_LABELS_END
-    TM_LABELS_BEGIN(kRevSlot1Getup) TM_L("Random") TM_L("Stand") TM_L("Away") TM_L("Toward") TM_L("Attack") TM_LABELS_END
-    TM_LABELS_BEGIN(kRevLedge) TM_L("None") TM_L("Neutral") TM_L("Roll") TM_L("Attack") TM_L("Jump") TM_L("Drop") TM_LABELS_END
-    TM_LABELS_ASSERT(kRevTriggers, 4, tm_rev_trig_match);
-    TM_LABELS_ASSERT(kRevGetup, 5, tm_rev_getup_match);
-    TM_LABELS_ASSERT(kRevSlot1Getup, 5, tm_rev_s1_getup_match);
-    TM_LABELS_ASSERT(kRevLedge, 6, tm_rev_ledge_match);
-#endif
-    static char s_revSlot1Label[28] = "Spotdodge";
 
     static const char* stripMarker(const char* s)
     {
@@ -540,100 +555,12 @@ namespace pages {
         return s != NULL ? s : "None";
     }
 
-    static bool revEnabled()
-    {
-        if (!cpuExtraAvailable() || main::settings().cpu.options.multiReversal == 0)
-        {
-            return false;
-        }
-        const cpu::CpuOptions& c = main::settings().cpu.options;
-        u8 trig = menuScratch()[kRevTriggerScratchOffset];
-        const char* src = "None";
-        if (trig == cpu::kRevOnHit && c.counterGround < kCounterGroundSize)
-        {
-            src = stripMarker(packedLabelAt(kCounterGround, c.counterGround));
-        }
-        else if (trig == cpu::kRevOnShield && c.counterShield < kCounterShieldSize)
-        {
-            src = stripMarker(packedLabelAt(kCounterShield, c.counterShield));
-        }
-        else if (trig == cpu::kRevOnGetup && c.getup < 5)
-        {
-#ifdef __MWERKS__
-            src = pageStringsReady() ? packedLabelAt(pageStr(kPs_cpu_kRevSlot1Getup), c.getup) : "None";
-#else
-            src = packedLabelAt(kRevSlot1Getup, c.getup);
-#endif
-        }
-        else if (trig == cpu::kRevOnLedge && c.ledgeOption < 7)
-        {
-#ifdef __MWERKS__
-            src = pageStringsReady() ? packedLabelAt(pageStr(kPs_cpu_kLedgeOption), c.ledgeOption) : "None";
-#else
-            src = packedLabelAt(kLedgeOption, c.ledgeOption);
-#endif
-        }
-        strncpy(s_revSlot1Label, src, sizeof(s_revSlot1Label) - 1);
-        s_revSlot1Label[sizeof(s_revSlot1Label) - 1] = '\0';
-        return true;
-    }
-
-#pragma dont_inline on
-    static bool revTrig(int t)
-    {
-        return revEnabled() && menuScratch()[kRevTriggerScratchOffset] == t;
-    }
-#pragma dont_inline reset
-
-    static bool revTrig0() { return revTrig(cpu::kRevOnHit); }
-    static bool revTrig1() { return revTrig(cpu::kRevOnShield); }
-    static bool revTrig2() { return revTrig(cpu::kRevOnGetup); }
-    static bool revTrig3() { return revTrig(cpu::kRevOnLedge); }
-
-#ifndef __MWERKS__
-#define TM_REV_ACT_P(idx, labels, count, gate)                                                                   \
-    TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.revSlot2Action[idx]), count, 0,        \
-                    "Slot 2 Action", labels, NULL, gate)
-#define TM_REV_DELAY(idx, gate)                                                                              \
-    TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.revSlot2Delay[idx]), 0, \
-           30, 0, "Slot 2 Delay", "%df", NULL, gate)
-#define TM_REV_WEIGHT(idx, gate)                                                                              \
-    TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.revSlot2Weight[idx]), 0, \
-           100, 50, "Slot 2 Chance", "%d%%", NULL, gate)
-
-    static const Option kRevRows[] = {
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
-                        kRevTriggerScratchOffset, 4, 0, "Trigger", kRevTriggers, NULL, revEnabled),
-        TM_ROW(::tm::ui::kKindInfo, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Slot 1 (Primary)", s_revSlot1Label,
-               NULL, revEnabled),
-        TM_REV_ACT_P(cpu::kRevOnHit, kCounterGround, kCounterGroundSize, revTrig0),
-        TM_REV_DELAY(cpu::kRevOnHit, revTrig0),
-        TM_REV_WEIGHT(cpu::kRevOnHit, revTrig0),
-        TM_REV_ACT_P(cpu::kRevOnShield, kCounterShield, kCounterShieldSize, revTrig1),
-        TM_REV_DELAY(cpu::kRevOnShield, revTrig1),
-        TM_REV_WEIGHT(cpu::kRevOnShield, revTrig1),
-        TM_REV_ACT_P(cpu::kRevOnGetup, kRevGetup, 5, revTrig2),
-        TM_REV_DELAY(cpu::kRevOnGetup, revTrig2),
-        TM_REV_WEIGHT(cpu::kRevOnGetup, revTrig2),
-        TM_REV_ACT_P(cpu::kRevOnLedge, kRevLedge, 6, revTrig3),
-        TM_REV_DELAY(cpu::kRevOnLedge, revTrig3),
-        TM_REV_WEIGHT(cpu::kRevOnLedge, revTrig3)
-    };
-
-#undef TM_REV_ACT_P
-#undef TM_REV_DELAY
-#undef TM_REV_WEIGHT
-
-    extern const Page kReversalSlots = TM_PAGE("Reversal Slots", kRevRows);
-#endif
-
     // CPU > Counters & Reversals > Custom Pools (P_COUNTER_POOL)
-    TM_STATIC_ASSERT(kPoolCatScratchOffset > kRevTriggerScratchOffset && kPoolCatScratchOffset < kScratchBytes,
+    TM_STATIC_ASSERT(kPoolCatScratchOffset > kCtrlByScratchOffset && kPoolCatScratchOffset < kScratchBytes,
                      tm_pool_cat_scratch_fits);
 
     static char s_poolCatBuf[3][20] = {"Ground (12 On)", "Air (8 On)", "Shield (10 On)"};
     static const char* const s_poolCatPtrs[3] = {s_poolCatBuf[0], s_poolCatBuf[1], s_poolCatBuf[2]};
-    static char s_poolStatusLabel[20] = "A: Use Pool";
     static u8 s_pendingPoolCat = 0xFFu;
 
     void primePoolCategory(u8 cat)
@@ -692,36 +619,7 @@ namespace pages {
         {
             snprintf(s_poolCatBuf[c], sizeof(s_poolCatBuf[c]), "%s (%d On)", kPoolNames[c], countPoolBits(c));
         }
-        int cat = activePoolCat();
-        const cpu::CpuOptions& co = main::settings().cpu.options;
-        const main::ComboTrainerSettings& ct = main::settings().comboTrainer;
-        u8 cur = cat == cpu::kListGround ? co.counterGround : (cat == cpu::kListAir ? co.counterAir : co.counterShield);
-        bool comboPool = cat != cpu::kListShield && ct.enabled != 0 && ct.fixPosition != 0 && ct.recoveryTrainer == 0
-                         && ct.postHitstunEscape == main::kComboEscapeCustomPool;
-        bool live = cpu::actionKind(cat, cur) == cpu::kActionCustomPool || comboPool;
-        snprintf(s_poolStatusLabel, sizeof(s_poolStatusLabel), "%s", live ? "Active" : "A: Use Pool");
         return true;
-    }
-
-    static void activateActivePool()
-    {
-        int cat = activePoolCat();
-        cpu::CpuOptions& c = main::settings().cpu.options;
-        u8 idx = static_cast<u8>(cpu::customPoolIndex(cat));
-        if (cat == cpu::kListGround)
-        {
-            c.counterGround = idx;
-        }
-        else if (cat == cpu::kListAir)
-        {
-            c.counterAir = idx;
-        }
-        else
-        {
-            c.counterShield = idx;
-        }
-        s_lastDerivedCtrMode = deriveCounterMode();
-        menuScratch()[kCounterModeScratchOffset] = s_lastDerivedCtrMode;
     }
 
     static void resetActivePool()
@@ -761,10 +659,9 @@ namespace pages {
     static const Option kPoolRows[] = {
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, kPoolCatScratchOffset, 0, 2, 0,
                "Category", s_poolCatPtrs, NULL, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Pool Status", s_poolStatusLabel, activateActivePool, poolPageActive),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Pool", "Reset", resetActivePool, poolPageActive),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Pool", "Clear", clearActivePool, poolPageActive),
-        // Ground Pool (53 entries; indices match kGround in actions.cpp)
+        // Ground Pool (52 entries; indices match kGround in actions.cpp)
         TM_POOL_BIT(0, 0, 0, "Do Nothing", poolCat0),
         TM_POOL_BIT(0, 1, 1, "Spotdodge", poolCat0),
         TM_POOL_BIT(0, 2, 1, "Shield", poolCat0),
@@ -779,7 +676,6 @@ namespace pages {
         TM_POOL_BIT(0, 10, 0, "F-Smash", poolCat0),
         TM_POOL_BIT(0, 11, 1, "Roll Away", poolCat0),
         TM_POOL_BIT(0, 12, 1, "Roll Toward", poolCat0),
-        TM_POOL_BIT(0, 33, 0, "Roll Random", poolCat0),
         TM_POOL_BIT(0, 13, 1, "Jab", poolCat0),
         TM_POOL_BIT(0, 14, 1, "F-Tilt", poolCat0),
         TM_POOL_BIT(0, 15, 1, "U-Tilt", poolCat0),
@@ -868,7 +764,6 @@ namespace pages {
         TM_POOL_BIT(2, 4, 1, "Spotdodge", poolCat2),
         TM_POOL_BIT(2, 5, 1, "Roll Away", poolCat2),
         TM_POOL_BIT(2, 6, 1, "Roll Toward", poolCat2),
-        TM_POOL_BIT(2, 28, 0, "Roll Random", poolCat2),
         TM_POOL_BIT(2, 7, 1, "Up B", poolCat2),
         TM_POOL_BIT(2, 8, 0, "Side B Away", poolCat2),
         TM_POOL_BIT(2, 9, 0, "Side B Toward", poolCat2),
@@ -912,7 +807,7 @@ namespace pages {
         TM_POOL_BIT(2, 52, 0, "Slot 12", poolCat2)
     };
 #undef TM_POOL_BIT
-    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCounterRows) + TM_COUNT(kRevRows) + TM_COUNT(kPoolRows)
+    TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kCounterRows) + TM_COUNT(kPoolRows)
                          == kCpuAllRowCount,
                      cpu_all_row_count);
 

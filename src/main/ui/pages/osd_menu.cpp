@@ -19,68 +19,20 @@ namespace pages {
     TM_LABELS_ASSERT(kPosition, osd::kPositionCount, tm_osd_positions_match);
 
     // In main::OsdPreset order (main/settings.h).
-    TM_LABELS_BEGIN(kOsdPresets) TM_L("Custom") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("All Off") TM_L("Custom 1") TM_L("Custom 2") TM_L("Custom 3") TM_LABELS_END
+    TM_LABELS_BEGIN(kOsdPresets) TM_L("Custom") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("All Off") TM_LABELS_END
     TM_LABELS_ASSERT(kOsdPresets, main::kOsdPresetCount, tm_osd_presets_match);
 
-    // In Custom 1..3 save target order.
-    TM_LABELS_BEGIN(kOsdSaveTargets) TM_L("Custom 1") TM_L("Custom 2") TM_L("Custom 3") TM_LABELS_END
-    TM_LABELS_ASSERT(kOsdSaveTargets, main::kOsdCustomSlotCount, tm_osd_save_targets_match);
-#endif
+    // In main::OsdStyle order (main/settings.h).
+    TM_LABELS_BEGIN(kOsdStyles) TM_L("Bare Text") TM_L("Smoked") TM_L("Solid") TM_LABELS_END
+    TM_LABELS_ASSERT(kOsdStyles, main::kOsdStyleCount, tm_osd_styles_match);
 
-    static char s_osdSaveLabel[12] = "Empty";
+    TM_LABELS_BEGIN(kTimingOsdFilter) TM_L("All") TM_L("Misses Only") TM_LABELS_END
+    TM_LABELS_ASSERT(kTimingOsdFilter, 2, tm_timing_osd_filter_match);
+#endif
 
     static void osdRowEdited()
     {
         main::settings().osd.preset = main::kOsdPresetCustom;
-    }
-
-    static u8& osdSaveSlot()
-    {
-        u8& slot = ui::menuScratch()[ui::kOsdSaveSlotScratchOffset];
-        if (slot >= main::kOsdCustomSlotCount)
-        {
-            slot = 0;
-        }
-        return slot;
-    }
-
-    void osdSyncSaveLabel()
-    {
-        u32 saved = main::settings().osdPresets.customMask[osdSaveSlot()];
-        if ((saved & main::kOsdCustomSavedBit) == 0u)
-        {
-            strcpy(s_osdSaveLabel, "Empty");
-            return;
-        }
-        int n = 0;
-        u32 m = saved & ui::kOsdMaskAll;
-        for (int i = 0; i < ui::kOsdToggleCount; i++)
-        {
-            n += static_cast<int>((m >> i) & 1u);
-        }
-        snprintf(s_osdSaveLabel, sizeof(s_osdSaveLabel), "%d OSDs", n);
-    }
-
-    static void osdSavePressed()
-    {
-        u8 slot = osdSaveSlot();
-        main::Settings& s = main::settings();
-        bool extraReady = main::extraLoaded();
-        u8 activeDrill = extraReady ? practiceMenuState()->activeDrill : 0;
-        u8 activeScenario = extraReady ? scenarioMenuState()->preset : 0;
-        u32 mask = ui::effectiveOsdMask(s, activeDrill, activeScenario);
-        int count = 0;
-        for (int i = 0; i < ui::kOsdToggleCount; i++)
-        {
-            count += static_cast<int>((mask >> i) & 1u);
-        }
-        s.osdPresets.customMask[slot] = main::kOsdCustomSavedBit | mask;
-        if (ui::drillOsdSlot(activeDrill, activeScenario) < 0)
-        {
-            s.osd.preset = static_cast<u8>(main::kOsdPresetCustom1 + slot);
-        }
-        osdSyncSaveLabel();
-        storage::notice(storage::kNoticeOk, "Saved %d OSDs to Custom %d", count, slot + 1);
     }
 
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario)
@@ -89,18 +41,10 @@ namespace pages {
         {
             return false;
         }
-        if (preset >= main::kOsdPresetCustom1)
-        {
-            u8 slot = static_cast<u8>(preset - main::kOsdPresetCustom1);
-            ui::menuScratch()[ui::kOsdSaveSlotScratchOffset] = slot;
-            osdSyncSaveLabel();
-        }
         bool valid = false;
         u32 mask = ui::osdPresetMask(preset, main::settings().osdPresets, &valid);
         if (!valid)
         {
-            u8 slot = static_cast<u8>(preset - main::kOsdPresetCustom1);
-            storage::notice(storage::kNoticeWarn, "Custom %d is empty: press Save Current OSDs", slot + 1);
             return false;
         }
         if (const ui::MenuScope* sc = ui::menuScope())
@@ -120,12 +64,7 @@ namespace pages {
         bool extraReady = main::extraLoaded();
         u8 activeDrill = extraReady ? practiceMenuState()->activeDrill : 0;
         u8 activeScenario = extraReady ? scenarioMenuState()->preset : 0;
-        if (!osdApplyPresetToScope(s.osd.preset, activeDrill, activeScenario)
-            && s.osd.preset >= main::kOsdPresetCustom1)
-        {
-            s.osd.preset = ui::matchOsdPresetForMask(ui::effectiveOsdMask(s, activeDrill, activeScenario),
-                                                     s.osdPresets);
-        }
+        osdApplyPresetToScope(s.osd.preset, activeDrill, activeScenario);
     }
 
     static void osdPresetChanged()
@@ -147,20 +86,20 @@ namespace pages {
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL),
         TM_CHOICE_P("OSD Position", osd.position, kPosition, osd::kPositionCount, osd::kPositionSides,
                     lab::osdSettingsChanged),
-        TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 4, "%d", NULL),
+        TM_CHOICE_P("OSD Style", osd.bgAlpha, kOsdStyles, main::kOsdStyleCount, main::kDefaultOsdAlpha, NULL),
+        TM_INT("Max OSDs", osd.maxMessages, 1, osd::kPerPlayer, 3, "%d", NULL),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagShowCpu, 1, 0,
                "Show CPU OSDs", NULL, NULL, NULL),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
-               "Only Missed Techs", NULL, NULL, NULL),
-        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Auto Mode OSDs", NULL, NULL,
+        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,
+               "Timing OSDs", kTimingOsdFilter, NULL, NULL),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(osd.suggestedOsds), 0, 1, 1, "Drill Auto OSDs", NULL, NULL,
                main::extraLoaded),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, ui::kOsdSaveSlotScratchOffset, main::kOsdCustomSlotCount, 0,
-                        "Save Preset Slot", kOsdSaveTargets, osdSyncSaveLabel, NULL),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Save Current OSDs", s_osdSaveLabel, osdSavePressed, NULL)
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagFadeOverFighters, 1,
+               0, "Fade Over Fighters", NULL, NULL, NULL)
     };
 
     static Option kIndivRows[] = {
-        // Top Competitive (0..6): Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Suggested OSDs.
+        // Top Competitive (0..6): Lab defaults All Off; dedicated modes auto-enable relevant OSDs via Drill Auto OSDs.
         TM_TOGGLE("Wavedash", osd.wavedash, 0, osdRowEdited),
         TM_TOGGLE("L-Cancel", osd.lCancel, 0, osdRowEdited),
         TM_TOGGLE("Ledgedash", osd.ledgedashInfo, 0, osdRowEdited),
@@ -179,14 +118,13 @@ namespace pages {
         TM_TOGGLE("Jump Cancel", osd.jumpCancel, 0, osdRowEdited),
         TM_TOGGLE("Fastfall", osd.fastfall, 0, osdRowEdited),
         TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited),
-        // Timing & Defense (15..21).
+        // Timing & Defense (15..20; Combo Summary cut).
         TM_TOGGLE("Act Out of Lag", osd.actOoLag, 0, osdRowEdited),
         TM_TOGGLE("Act Out of Air", osd.actOoAirborne, 0, osdRowEdited),
         TM_TOGGLE("Act Out of Hitstun", osd.actOoHitstun, 0, osdRowEdited),
         TM_TOGGLE("SDI", osd.sdi, 0, osdRowEdited),
         TM_TOGGLE("Tech Lockout", osd.lockoutTimers, 0, osdRowEdited),
-        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited),
-        TM_TOGGLE("Combo Summary", osd.comboCounter, 0, osdRowEdited)
+        TM_TOGGLE("Mash Out", osd.grabBreakout, 0, osdRowEdited)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kIndivRows) == kOsdMenuRowCount, osd_menu_row_count);
 

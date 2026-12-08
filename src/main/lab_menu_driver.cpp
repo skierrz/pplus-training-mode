@@ -565,8 +565,6 @@ namespace lab {
     {
         main::resetSettings();
         storage::settingsReset();
-        ui::menuScratch()[ui::kOsdSaveSlotScratchOffset] = 0;
-        ui::pages::osdSyncSaveLabel();
         detail::onSettingsUpgraded();
         main::extraScenarioCall(main::kScenarioSettingsReset);
         if (detail::s_net != NULL)

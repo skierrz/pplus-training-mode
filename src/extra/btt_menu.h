@@ -20,8 +20,7 @@ namespace extra {
         kBttPageVisuals = ui::pages::P_COUNT + 1,
         kBttPagePrefs = ui::pages::P_COUNT + 2,
         kCurPageSub = ui::pages::P_COUNT + 3,
-        kBttPageCount = ui::pages::P_COUNT + 4,
-        kBttPageScene = ui::pages::P_SCENE_VIS
+        kBttPageCount = ui::pages::P_COUNT + 4
     };
 
     TM_STATIC_ASSERT(kBttPageCount <= ui::kMaxPages, tm_btt_pages_fit_menu_state);
@@ -48,35 +47,58 @@ namespace extra {
         kCurModeCount = 18
     };
 
-    // 1-click visual inspection presets on curated Visuals tab.
-    enum BttDisplayPreset {
-        kBttDispDefault = 0,
-        kBttDispHitboxes = 1,
-        kBttDispEnvironment = 2,
-        kBttDispCustom = 3,
-        kBttDispPresetCount = 4
-    };
-
-    // 22-bit allowed OSD masks per curated mode class:
-    //  - Solo (14 OSDs): movement & tech OSDs only (all 8 opponent OSDs masked)
-    //  - Dynamic 2P (17 OSDs): Solo14 + Shield Advantage, Hit Advantage, Combo Counter
-    //  - 2P Non-Grab (21 OSDs): all 22 except Mash Out (bit 17)
-    //  - All 22 OSDs (Combo Lab): 0x3FFFFFu
+    // Tight per-mode allowed OSD bitmasks (Combo Summary bit 16 excluded everywhere).
     enum {
-        kBttAllowedOsdMask =
-            ui::kSugWavedash | ui::kSugLCancel | ui::kSugLedgedashInfo | ui::kSugActOos
-            | ui::kSugDashback | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugJumpCancel
-            | ui::kSugFastfall | ui::kSugBoostGrab | ui::kSugItemThrow | ui::kSugTechTracker
-            | ui::kSugRar | ui::kSugBReverse,
-        kCurOsdMaskDyn2p =
-            kBttAllowedOsdMask | ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit | ui::kSugComboCounter,
-        kCurOsdMask2pNoGrab = ui::kOsdMaskAll & ~ui::kSugGrabBreakout,
-        kCurOsdMaskAll = ui::kOsdMaskAll
+        kOsdMaskBtt =
+            ui::kSugWavedash | ui::kSugLCancel | ui::kSugLedgedashInfo | ui::kSugDashback
+            | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugJumpCancel | ui::kSugFastfall
+            | ui::kSugBoostGrab | ui::kSugTechTracker | ui::kSugRar | ui::kSugBReverse,
+        kBttAllowedOsdMask = kOsdMaskBtt,
+        kOsdMaskLedgedash =
+            ui::kSugLedgedashInfo | ui::kSugWavedash | ui::kSugActOoLag | ui::kSugActOoAirborne
+            | ui::kSugFastfall | ui::kSugTechTracker,
+        kOsdMaskWavedash =
+            ui::kSugWavedash | ui::kSugDashback | ui::kSugActOoLag | ui::kSugActOoAirborne
+            | ui::kSugJumpCancel | ui::kSugFastfall | ui::kSugRar | ui::kSugTechTracker,
+        kOsdMaskLCancelSolo =
+            ui::kSugLCancel | ui::kSugFastfall | ui::kSugActOoLag | ui::kSugActOoAirborne
+            | ui::kSugWavedash | ui::kSugTechTracker,
+        kOsdMaskLCancel2p = kOsdMaskLCancelSolo | ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit,
+        kOsdMaskPowershield =
+            ui::kSugPowershield | ui::kSugActOos | ui::kSugFrameAdvantage | ui::kSugWavedash
+            | ui::kSugJumpCancel | ui::kSugActOoLag | ui::kSugTechTracker,
+        kOsdMaskFootstool =
+            ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugFastfall | ui::kSugWavedash
+            | ui::kSugJumpCancel | ui::kSugTechTracker,
+        kOsdMaskTechchase =
+            ui::kSugLockoutTimers | ui::kSugDashback | ui::kSugWavedash | ui::kSugLCancel
+            | ui::kSugActOoLag | ui::kSugFrameAdvantageHit | ui::kSugJumpCancel | ui::kSugRar
+            | ui::kSugTechTracker,
+        kOsdMaskEdgeguard =
+            ui::kSugLedgedashInfo | ui::kSugLCancel | ui::kSugWavedash | ui::kSugFastfall
+            | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugFrameAdvantageHit | ui::kSugTechTracker,
+        kOsdMaskSdi =
+            ui::kSugSdi | ui::kSugActOoHitstun | ui::kSugLockoutTimers | ui::kSugActOoLag,
+        kOsdMaskLedgetech =
+            ui::kSugSdi | ui::kSugLockoutTimers | ui::kSugActOoHitstun | ui::kSugLedgedashInfo
+            | ui::kSugActOoLag,
+        kOsdMaskSlideOff =
+            ui::kSugSdi | ui::kSugActOoHitstun | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugWavedash,
+        kOsdMaskCc =
+            ui::kSugSdi | ui::kSugActOoHitstun | ui::kSugActOoLag | ui::kSugFrameAdvantageHit
+            | ui::kSugFrameAdvantage | ui::kSugWavedash,
+        kOsdMaskShieldDrop =
+            ui::kSugActOos | ui::kSugFrameAdvantage | ui::kSugLCancel | ui::kSugFastfall
+            | ui::kSugWavedash | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugTechTracker,
+        kOsdMaskShieldPressure =
+            ui::kSugFrameAdvantage | ui::kSugFrameAdvantageHit | ui::kSugActOos | ui::kSugLCancel
+            | ui::kSugFastfall | ui::kSugWavedash | ui::kSugPowershield | ui::kSugActOoLag
+            | ui::kSugTechTracker,
+        kOsdMaskGrabDefense =
+            ui::kSugGrabBreakout | ui::kSugSdi | ui::kSugActOoHitstun | ui::kSugActOoLag
+            | ui::kSugJumpCancel | ui::kSugBoostGrab,
+        kCurOsdMaskAll = ui::kOsdMaskAll & ~ui::kSugComboCounter
     };
-
-    TM_STATIC_ASSERT(kBttAllowedOsdMask == 0x3C3B4Fu, tm_btt_allowed_osd_mask_exact);
-    TM_STATIC_ASSERT(kCurOsdMaskDyn2p == 0x3D3B7Fu, tm_cur_osd_mask_dyn2p_exact);
-    TM_STATIC_ASSERT(kCurOsdMask2pNoGrab == 0x3DFFFFu, tm_cur_osd_mask_2p_nograb_exact);
 
     struct BttMenuCallbacks {
         void (*onModeChanged)(u8 rushMode);   // 1 = Timed 30s, 2 = Timed 60s, 3 = Infinite
@@ -100,8 +122,7 @@ namespace extra {
     // if a curated mode currently owns it. Returns true if uninstalled.
     bool curatedMenuUninstall();
 
-    // Re-syncs dynamic solo/2P flags, OSD mask, D-Pad Down FA guard, and
-    // Display Preset scratch for the active curated mode.
+    // Re-syncs dynamic solo/2P flags, OSD mask, and D-Pad Down FA guard for the active curated mode.
     void curatedMenuSyncDynamic();
 
     // Returns the active CuratedModeId (kCurModeNone when Home Lab is active).
@@ -116,10 +137,6 @@ namespace extra {
     u8 curatedModeForDrill(u8 drillId);
     u8 curatedModeForScenario(u8 scenarioId);
 
-    // Pure preset matcher for live Settings (solo P1 or 2P bit-safe).
-    u8 curatedMatchDisplayPreset(const main::Settings& s, bool solo);
-    u8 bttMatchDisplayPreset(const main::Settings& s);
-
     // Break the Targets! compatibility wrappers (hosted on the shared engine).
     bool bttMenuInstall(const BttMenuCallbacks* callbacks, u8 rushMode, u8 camMode);
     bool bttMenuUninstall();
@@ -127,10 +144,5 @@ namespace extra {
     bool bttMenuInstalled();
     const ui::MenuScope& bttMenuScope();
     void bttMenuClearResetConfirm();
-
-    // Shared curated-mode boundary guard for scenarios without bespoke 4-tab menus yet.
-    // Never overrides an active bespoke curated menu scope.
-    void curatedGuardSet(bool active, bool hidePresetRow, bool blockDpadDownFa);
-    bool curatedGuardActive();
 }
 }

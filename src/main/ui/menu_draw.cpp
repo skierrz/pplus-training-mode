@@ -389,8 +389,7 @@ namespace ui {
         }
         char oddsDesc[128];
         if (!state.railFocus && p.count > 0 && cur < p.count
-            && (pageId == pages::P_HMN_CHANCES || pageId == pages::P_CPU_CHANCES
-                || pageId == pages::P_TECH_WEIGHTS || pageId == pages::P_REVERSALS))
+            && (pageId == pages::P_SLOT_CHANCES || pageId == pages::P_TECH_WEIGHTS))
         {
             const Option& oo = p.options[cur];
             if (oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)

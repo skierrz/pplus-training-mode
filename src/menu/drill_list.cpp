@@ -56,7 +56,6 @@ namespace list {
     enum LauncherRowKind {
         kRowLab,
         kRowScenario,
-        kRowRecordings,
         kRowSkillDrill
     };
 
@@ -107,92 +106,92 @@ namespace list {
                 "Open practice on any stage with",
                 "savestates, CPU controls, frame",
                 "data, hitboxes, and recordings.",
-                "Any Fighter", "Any Stage", ""),
+                "Free Lab", "All Tools", ""),
         TM_LROW(LCancel, "L-Cancel", kRowSkillDrill, drills::kDrillLCancel,
                 "Drill L-cancels on whiff, hit,",
                 "and shield against a standing,",
                 "shielding, or moving CPU.",
-                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
+                "1P / Dummy", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(Wavedash, "Wavedash / Waveland", kRowSkillDrill, drills::kDrillWavedash,
                 "Practice frame-1 wavedashes and",
                 "platform wavelands with angle,",
                 "slide, and miss timing feedback.",
-                "Any Fighter", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
+                "1P Solo", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(Ledgedash, "Ledgedash", kRowSkillDrill, drills::kDrillLedgedash,
                 "Practice fast, invincible",
                 "ledgedashes from either ledge",
                 "and track safe frames onstage.",
-                "Any Fighter", "Free Practice", "L + D-Pad Up: Mode - D-Pad Right: Side"),
+                "1P Solo", "Free / 10 / 20", "D-Pad Left / Right: Ledge Side"),
         TM_LROW(ComboLab, "Combo Lab", kRowScenario, extra::kScenarioComboLab,
                 "Practice follow-ups with random",
                 "DI (Directional Influence), techs,",
                 "and P+ AI recovery auto-resets.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "Savestates On", "Auto-Reset", "D-Pad L/R: Load / Save State"),
         TM_LROW(Techchase, "Techchase", kRowScenario, extra::kScenarioTechchase,
                 "React to random tech rolls and",
                 "getup options after knockdowns.",
                 "Tracks cover streak & reaction.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "2P Drill", "Mixup Weights", "D-Pad Up / Down: Position"),
         TM_LROW(Edgeguard, "Edgeguard", kRowScenario, extra::kScenarioEdgeguard,
                 "CPU recovers from offstage with",
                 "P+ AI mixups and survival DI.",
                 "Resets after KO or safe land.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "2P Drill", "P+ Recovery AI", "D-Pad Left / Right: Side"),
         TM_LROW(ShieldPressure, "Shield Pressure / OoS", kRowScenario, extra::kScenarioShieldPressure,
                 "Attack a shielding CPU armed",
                 "with OoS counters, or defend",
                 "via Role: Offense / Defense.",
-                "Any Fighter", "Offense / Defense", "Press Start in-match to configure"),
+                "2P Drill", "Offense / Defense", "D-Pad Left / Right: Spacing"),
         TM_LROW(Powershield, "Powershield", kRowSkillDrill, drills::kDrillPowershield,
                 "Practice powershielding",
                 "projectiles and attacks, then",
                 "punishing out of shield.",
-                "Any Fighter", "Projectile CPU", "In-match L + D-Pad Up: Free / 10 / 20"),
+                "Projectile CPU", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(ShieldDrop, "Shield Drop", kRowScenario, extra::kScenarioShieldDrop,
                 "Start on a side platform above",
                 "the CPU to drill shield drops.",
                 "Uses the floor on flat stages.",
-                "Any Fighter", "Platform Stage", "Press Start in-match to configure"),
+                "Platform Stage", "2P Drill", "D-Pad Up: Cycle Platform"),
         TM_LROW(Ledgetech, "Ledgetech", kRowScenario, extra::kScenarioLedgetech,
                 "Recover into the CPU's edgeguard",
                 "attack to drill wall techs and",
                 "consistent ledge timing.",
-                "Any Fighter", "Wall Stage", "Press Start in-match to configure"),
+                "Wall Stage", "Presets", "D-Pad Left / Right: Side"),
         TM_LROW(SlideOff, "Slide-Off", kRowScenario, extra::kScenarioSlideOff,
                 "Start near a platform edge as",
                 "the CPU attacks from below.",
                 "DI off the edge to act sooner.",
-                "Any Fighter", "Platform Stage / PS2", "Press Start in-match to configure"),
+                "Platform Stage", "Presets", "D-Pad Left / Right: Side"),
         TM_LROW(GrabEscape, "Grab Defense / Throw DI", kRowScenario, extra::kScenarioGrabEscape,
                 "Mash out of CPU grabs with live",
                 "efficiency or drill throw DI",
                 "and your own throw timings.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "2P Drill", "Mash / Throw DI", "D-Pad Left / Right: Side"),
         TM_LROW(MultiHitSdi, "SDI Training", kRowScenario, extra::kScenarioMultiHitSdi,
                 "Drill Smash DI (SDI) escapes and",
                 "survival setups against iconic",
                 "P+ combos and kill confirms.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "2P Drill", "Presets", "D-Pad Left / Right: Side"),
         TM_LROW(HoverFloat, "Float / Hover & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
-                "6 Float / DJC Cast", "Free Practice", "In-match L + D-Pad Up: Free / 10 / 20"),
+                "6 Float / DJC Cast", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
         TM_LROW(Floorhug, "Crouch Cancelling", kRowScenario, extra::kScenarioFloorhug,
                 "Hold down through grounded",
                 "pokes and punish back with",
                 "fast reversals.",
-                "Any Fighter", "Any Stage", "Press Start in-match to configure"),
+                "2P Drill", "Presets", "D-Pad Left / Right: Side"),
         TM_LROW(ComboBreakRush, "Break the Targets!", kRowSkillDrill, drills::kDrillComboBreakRush,
                 "Break targets across the stage",
                 "for x1-x8 chains in Timed or",
                 "Free Practice mode.",
-                "Any Fighter", "Target Chains", "Start: Mode, Camera & Restart"),
+                "1P Solo", "Target Chains", "Start: Mode, Camera & Restart"),
         TM_LROW(FootstoolAgt, "Footstool", kRowSkillDrill, drills::kDrillFootstoolAgt,
                 "Practice footstool setups and",
                 "jab-lock follow-ups on any",
                 "fighter.",
-                "Any Fighter", "Free Practice", "L + D-Pad Up: Mode - L + D-Pad Left: Reset")
+                "2P Drill", "Free / 10 / 20", "L + D-Pad Up: Mode - L + Left: Reset")
     };
 #undef TM_LROW
 
@@ -554,7 +553,7 @@ namespace list {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
-    static void selectRow(u32 controllerType)
+    static void selectRow(u32)
     {
         const LauncherRow& r = current();
         if (r.kind == kRowLab)
@@ -590,12 +589,6 @@ namespace list {
             sound(game::kSoundConfirm);
             select::refreshPill();
             rebuildIfNeeded();
-            return;
-        }
-        if (r.kind == kRowRecordings)
-        {
-            sound(game::kSoundConfirm);
-            browser::open(s_owner, controllerType);
             return;
         }
         sound(game::kSoundError);
@@ -1310,13 +1303,12 @@ namespace list {
 
         BtnGlyphs g = btnGlyphs(type);
         const u8 kDense = kBadgeMicro | kBadgeTightGap;
-        const FooterBadgeItem items[6] = {
+        const FooterBadgeItem items[5] = {
             {g.ok, "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
             {g.back, "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
             {g.alt, "Recordings", kBtnAmber, static_cast<u8>(kBadgeRound | kDense), kText},
             {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnTeal,
              static_cast<u8>((type != gfPadType::WIIMOTE ? kBadgeRound : 0) | kDense), kText},
-            {g.pagePair, "Section", kBtnLight, kDense, kText},
             {type == gfPadType::WIIMOTE ? "-+2"
                                         : (type == gfPadType::NUNCHUK ? "1"
                                                                       : (type == gfPadType::WII_CLASSIC ? "+" : "Z")),
@@ -1325,7 +1317,7 @@ namespace list {
                              | kDense),
              kText}
         };
-        drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 6);
+        drawFooterBadges(cx(kColLeft), kStripCenterY, 16.0f, items, 5);
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -1395,14 +1387,9 @@ namespace list {
 
     static const char* activeModeTag()
     {
-        u8 rawSc = session().pendingScenario;
-        u8 sc = static_cast<u8>(rawSc & 0x7Fu);
+        u8 sc = static_cast<u8>(session().pendingScenario & 0x7Fu);
         if (sc > 0 && sc < extra::kScenarioCount)
         {
-            if (sc == extra::kScenarioShieldPressure && (rawSc & 0x80u) != 0u)
-            {
-                return "OOS REVERSAL";
-            }
 #ifdef __MWERKS__
             return menuStrNth(kMs_scenTags, sc);
 #else
@@ -1421,11 +1408,9 @@ namespace list {
             return menuStrNth(kMs_drillTags, dr);
 #else
             static const char* const kDrillTags[drills::kDrillIdCount] = {
-                "TRAINING LAB",      "LEDGEDASH",         "WAVEDASH",      "L-CANCEL",
-                "FLOAT / HOVER",     "POWERSHIELD",       "RAR",           "DACUS",
-                "B-REVERSE",         "CANCEL PRACTICE: ENDURANCE", "MOVEMENT FLOW COURSE", "REACTION LAB",
-                "TECHCHASE ESCAPE",  "RECOVERY SWEETSPOT","CROUCH CANCELLING","SNAKE C4 RECOVERY",
-                "TRAINING LAB",      "BREAK THE TARGETS!","FOOTSTOOL"
+                "TRAINING LAB", "LEDGEDASH", "WAVEDASH", "L-CANCEL", "FLOAT / HOVER", "POWERSHIELD",
+                "", "", "", "", "", "", "", "", "", "", "",
+                "BREAK THE TARGETS!", "FOOTSTOOL"
             };
             return kDrillTags[dr];
 #endif

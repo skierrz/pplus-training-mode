@@ -412,32 +412,32 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     // Dual-Stick SDI lives inline on P_CPU (row 9); counters live on P_CPU_COUNTERS;
     // Tech Sparkle lives on P_OSD_MENU (row 7); Fighter Tech lives on P_OSD_INDIVIDUAL (row 19).
     const ui::Page& cpuPage = ui::pages::kCpuOptions;
-    REQUIRE(cpuPage.count == 25);
-    CHECK(strcmp(cpuPage.options[9].name, "Dual-Stick SDI") == 0);
-    CHECK_EQ(ui::kKindToggle, cpuPage.options[9].kind);
-    CHECK_EQ(0, cpuPage.options[9].def);
-    CHECK(strcmp(cpuPage.options[10].name, "ASDI Direction") == 0);
+    REQUIRE(cpuPage.count == 24);
+    CHECK(strcmp(cpuPage.options[8].name, "Dual-Stick SDI") == 0);
+    CHECK_EQ(ui::kKindToggle, cpuPage.options[8].kind);
+    CHECK_EQ(0, cpuPage.options[8].def);
+    CHECK(strcmp(cpuPage.options[9].name, "ASDI Direction") == 0);
 
     const ui::Page& cntPage = ui::pages::kCpuCounters;
-    REQUIRE(cntPage.count == 12);
+    REQUIRE(cntPage.count == 10);
     CHECK(strcmp(cntPage.options[0].name, "Counter Mode") == 0);
     CHECK(strcmp(cntPage.options[4].name, "OoS Counter Timing") == 0);
     CHECK(strcmp(cntPage.options[6].name, "Custom Pools") == 0);
-    CHECK(strcmp(cntPage.options[8].name, "Reversal Slots") == 0);
-    CHECK(strcmp(cntPage.options[9].name, "Adaptive CPU") == 0);
-    CHECK(strcmp(cntPage.options[10].name, "Auto L-Cancel") == 0);
-    CHECK(strcmp(cntPage.options[11].name, "SHFFL Timing") == 0);
+    CHECK(strcmp(cntPage.options[7].name, "Per-Hit Counters") == 0);
+    CHECK(strcmp(cntPage.options[8].name, "Adaptive CPU") == 0);
+    CHECK(strcmp(cntPage.options[9].name, "SHFFL Timing") == 0);
 
     const ui::Page& osdPage = ui::pages::kOsdMenu;
     REQUIRE(osdPage.count == 9);
-    CHECK(strcmp(osdPage.options[4].name, "Show CPU OSDs") == 0);
-    CHECK(strcmp(osdPage.options[5].name, "Only Missed Techs") == 0);
-    CHECK(strcmp(osdPage.options[6].name, "Auto Mode OSDs") == 0);
+    CHECK(strcmp(osdPage.options[3].name, "OSD Style") == 0);
+    CHECK(strcmp(osdPage.options[5].name, "Show CPU OSDs") == 0);
+    CHECK(strcmp(osdPage.options[6].name, "Timing OSDs") == 0);
+    CHECK(strcmp(osdPage.options[7].name, "Drill Auto OSDs") == 0);
     const ui::Page& ovlPage = ui::pages::kHudOverlays;
     CHECK(strcmp(ovlPage.options[3].name, "Movement FX") == 0);
     CHECK(strcmp(ovlPage.options[4].name, "Effect Style") == 0);
     const ui::Page& osdIndiv = ui::pages::kOsdIndividual;
-    REQUIRE(osdIndiv.count == 22);
+    REQUIRE(osdIndiv.count == 21);
     CHECK(strcmp(osdIndiv.options[6].name, "Fighter Tech") == 0);
     CHECK(strcmp(osdIndiv.options[9].name, "RAR") == 0);
     CHECK(strcmp(osdIndiv.options[10].name, "B-Reverse / Wavebounce") == 0);

@@ -211,6 +211,7 @@ namespace record {
             clampRecordSlot(side);
             r.loop = 0;
             r.autoRestore = kAutoOff;
+            r.mirrored = kMirrorOff;
             resolveSlots();
         }
         s_side[side].cancelled = false;
@@ -290,17 +291,22 @@ namespace record {
 
     bool modeRowsAvailable()
     {
-        return positionsSaved() && settings().recording.mirrored == kMirrorOff;
+        return positionsSaved();
     }
 
     bool cpuRowsAvailable()
     {
-        return modeRowsAvailable() && settings().cpu.options.control == cpu::kControlLab;
+        return positionsSaved() && settings().cpu.options.control == cpu::kControlLab;
     }
 
     bool loopRowsAvailable()
     {
         return positionsSaved() && !recordingMode(sideMode(kHmn)) && !recordingMode(sideMode(kCpu));
+    }
+
+    bool recordingModeActive()
+    {
+        return positionsSaved() && (recordingMode(sideMode(kHmn)) || recordingMode(sideMode(kCpu)));
     }
 
     bool mirrorRowAvailable()

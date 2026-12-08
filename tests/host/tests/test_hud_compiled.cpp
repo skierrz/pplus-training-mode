@@ -271,7 +271,7 @@ TEST(hud_compiled, info_display_all_values_presets_and_clock)
                 main::settings().info[main::kSideCpu].rows[k] = ui::kInfoNone;
             }
             float left = ui::layout::infoLeft(wide);
-            float right = left + ui::layout::infoWidth(sz, wide);
+            float right = left + ui::layout::infoWidth(main::kInfoMedium, wide);
             for (int base = 1; base < ui::kInfoValueCount; base += main::kInfoRows)
             {
                 for (int r = 0; r < main::kInfoRows; r++)

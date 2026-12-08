@@ -58,7 +58,6 @@ MOD_SOURCES = [
     "extra/olimar_lab.cpp",
     "extra/pplus_recovery_core.cpp",
     "extra/psa_opcodes.cpp",
-    "extra/reversal_slots.cpp",
     "extra/scenario_presets_core.cpp",
     "main/cpu/actions.cpp",
     "main/cpu/lab_data.cpp",

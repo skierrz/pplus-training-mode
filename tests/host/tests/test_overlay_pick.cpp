@@ -40,12 +40,12 @@ TEST(overlay_pick, the_last_active_group_with_a_choice_applies)
     clearGroups();
     CHECK_EQ(-1, overlayGroup(s_groups, 0xFFFFFFFFu));
     s_groups[kGroupActionable] = kOverlayRed;
-    s_groups[kGroupWait] = kOverlayCollision;
+    s_groups[kGroupWait] = kOverlayBlue;
     s_groups[kGroupIasa] = kOverlayNone;
     CHECK_EQ((int)kGroupWait, overlayGroup(s_groups, bit(kGroupActionable) | bit(kGroupWait) | bit(kGroupIasa)));
     CHECK_EQ((int)kGroupActionable, overlayGroup(s_groups, bit(kGroupActionable) | bit(kGroupIasa)));
     CHECK_EQ(-1, overlayGroup(s_groups, bit(kGroupIasa)));
-    // Show Collision and Play Sound win like any other non-None value.
+    // Play Sound (index 1) wins like any other non-None value.
     s_groups[kGroupShieldStun] = kOverlaySound;
     CHECK_EQ((int)kGroupShieldStun, overlayGroup(s_groups, bit(kGroupWait) | bit(kGroupShieldStun)));
     // A value past the table is ignored.

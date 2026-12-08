@@ -331,9 +331,7 @@ namespace extra {
 
         u8 readTimeUpAction()
         {
-            return ui::menuScratch()[ui::kBttTimeUpActionScratchOffset] != 0u
-                       ? static_cast<u8>(kRushTimeUpModeSelect)
-                       : static_cast<u8>(kRushTimeUpResults);
+            return static_cast<u8>(kRushTimeUpResults);
         }
 
         void clearTimeUpState(RushNet& net)
@@ -782,7 +780,6 @@ namespace extra {
                 return;
             }
             net->cameraMode = 0u;
-            ui::menuScratch()[ui::kBttTimeUpActionScratchOffset] = static_cast<u8>(kRushTimeUpResults);
             curatedIsolationResetLayer2(main::settings());
             main::settings().general.gameSpeed = 0;
             main::settings().general.frameAdvance = 0;

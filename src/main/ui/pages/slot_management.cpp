@@ -42,20 +42,29 @@ namespace pages {
         return false;
     }
 
-    static bool hasAnyHmnSlot() { return hasAnySlot(main::kSideHuman); }
-    static bool hasAnyCpuSlot() { return hasAnySlot(main::kSideCpu); }
+    static bool hasAnyManagedSlot()
+    {
+        return hasAnySlot(main::settings().recording.manageSide);
+    }
+
+    static void manageSideChanged()
+    {
+        record::clearDeleteConfirm();
+        syncSlotChancesSide();
+    }
 
 #ifndef __MWERKS__
     static const Option kRows[] = {
-        TM_CHOICE("Player", recording.manageSide, kPlayer, 0, record::clearDeleteConfirm),
+        TM_CHOICE("Player", recording.manageSide, kPlayer, 0, manageSideChanged),
         TM_CHOICE("Slot", recording.manageSlot, kSlot, 0, record::clearDeleteConfirm),
         TM_MENU_IF("Edit Frame Inputs", P_ALTER_INPUTS, hasInputs),
         TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Delete Slot", record::g_deleteSlotLabel,
                record::deleteManagedSlotPressed, hasInputs),
-        TM_CHOICE("Copy Slot To", recording.manageCopyTo, kSlot, 0, NULL),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Copy Slot", NULL, record::copyManagedSlot, canCopySlot),
-        TM_MENU_IF("P1 Random Odds", P_HMN_CHANCES, hasAnyHmnSlot),
-        TM_MENU_IF("CPU Random Odds", P_CPU_CHANCES, hasAnyCpuSlot)
+        TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(recording.manageCopyTo), 0,
+               TM_COUNT(kSlot) - 1, 0, "Copy Slot To", kSlot, NULL, hasInputs),
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Copy Slot", NULL,
+               record::copyManagedSlot, canCopySlot),
+        TM_MENU_IF("Random Slot Odds", P_SLOT_CHANCES, hasAnyManagedSlot)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotManagementRowCount, slot_management_row_count);
 

@@ -205,7 +205,14 @@ namespace main {
         u8 reserved[6];
     };
 
-    // Display > Theme: OSD background color presets and opacity steps (0..10 = 0%..100%).
+    // Display > Theme: OSD card style (stored in OsdSettings::bgAlpha; 0=Bare Text, 1=Smoked ~55%, 2=Solid ~88%).
+    enum OsdStyle {
+        kOsdStyleBare = 0,
+        kOsdStyleSmoked = 1,
+        kOsdStyleSolid = 2,
+        kOsdStyleCount = 3
+    };
+    // Legacy enum retained for SD storage constants; OSD chrome is pure neutral monochrome.
     enum OsdBgColor {
         kOsdBgTeal = 0,
         kOsdBgDarkSlate,
@@ -217,9 +224,9 @@ namespace main {
         kOsdBgColorCount
     };
     enum {
-        kOsdAlphaMax = 10,
-        kDefaultOsdAlpha = 8,
-        kDefaultOsdBgColor = kOsdBgDarkSlate
+        kOsdAlphaMax = kOsdStyleCount - 1,
+        kDefaultOsdAlpha = kOsdStyleSmoked,
+        kDefaultOsdBgColor = kOsdBgCharcoal
     };
 
     // Display > Theme: Lab Menu accent palette presets.
@@ -274,16 +281,13 @@ namespace main {
         kTimingMeterCount
     };
 
-    // OSDs > OSD Preset (1-click competitive toggle bundles).
+    // OSDs > OSD Preset (1-click competitive toggle bundles; Custom 1..3 retired).
     enum OsdPreset {
         kOsdPresetCustom = 0,
         kOsdPresetEssentials,
         kOsdPresetMovement,
         kOsdPresetDefense,
         kOsdPresetAllOff,
-        kOsdPresetCustom1,
-        kOsdPresetCustom2,
-        kOsdPresetCustom3,
         kOsdPresetCount
     };
 

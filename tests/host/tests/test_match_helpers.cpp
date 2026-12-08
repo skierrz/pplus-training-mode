@@ -540,15 +540,15 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     CHECK_STR("Training Lab", menu::menuStr(menu::kMs_row_Lab));
     CHECK_STR("", menu::menuStrNth(menu::kMs_row_Lab, 6));
     CHECK_STR("Crouch Cancelling", menu::menuStr(menu::kMs_row_Floorhug));
-    CHECK_STR("Any Fighter", menu::menuStrNth(menu::kMs_row_Floorhug, 4));
+    CHECK_STR("2P Drill", menu::menuStrNth(menu::kMs_row_Floorhug, 4));
     CHECK_STR("Tech & Arcade", menu::menuStrNth(menu::kMs_sections, 2));
     CHECK_STR("TRAINING LAB", menu::menuStr(menu::kMs_scenTags));
     CHECK_STR("BREAK THE TARGETS!", menu::menuStrNth(menu::kMs_drillTags, 17));
     CHECK_STR("FOOTSTOOL", menu::menuStrNth(menu::kMs_drillTags, 18));
     CHECK_STR("All Off", menu::menuStrNth(menu::kMs_oq_presets, 4));
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
-    CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 7));
-    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 22));
+    CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 6));
+    CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 1));
     CHECK_STR("Still reading the card...", menu::menuStrNth(menu::kMs_browser, 0));
     CHECK_STR("No recordings found on the SD card.", menu::menuStrNth(menu::kMs_browser, 8));
     CHECK_STR("Slots: P1 %s  CPU %s", menu::menuStrNth(menu::kMs_browser, 16));
@@ -743,17 +743,17 @@ TEST(stage5d, nana_throw_menu_row_and_storage_compat)
     CHECK_EQ(32u, sizeof(main::FighterMechanicsSettings));
     CHECK_EQ(712u, sizeof(main::Settings));
 
-    // Nana Throw is at index 32 (after Ganon Float at 31); Wolf Flash Guide at 33; Olimar submenu follows at 34.
+    // Nana Throw is at index 31 (after Ganon Float at 30); Wolf Flash Guide at 32; Olimar submenu follows at 33.
     const ui::Page* page = ui::labMenu().pages[ui::pages::P_STAGE_CAST];
     REQUIRE(page != NULL);
-    CHECK_EQ(35, page->count);
-    CHECK(strcmp(page->options[31].name, "Ganon Float") == 0);
-    CHECK(strcmp(page->options[32].name, "Nana Throw") == 0);
-    CHECK(strcmp(page->options[33].name, "Wolf Flash Guide") == 0);
-    CHECK(strcmp(page->options[34].name, "Olimar") == 0);
-    CHECK_EQ(main::kNanaThrowCount - 1, static_cast<int>(page->options[32].max));
-    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[34].kind));
-    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[34].max));
+    CHECK_EQ(34, page->count);
+    CHECK(strcmp(page->options[30].name, "Ganon Float") == 0);
+    CHECK(strcmp(page->options[31].name, "Nana Throw") == 0);
+    CHECK(strcmp(page->options[32].name, "Wolf Flash Guide") == 0);
+    CHECK(strcmp(page->options[33].name, "Olimar") == 0);
+    CHECK_EQ(main::kNanaThrowCount - 1, static_cast<int>(page->options[31].max));
+    CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(page->options[33].kind));
+    CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), static_cast<int>(page->options[33].max));
 
     // Storage round-trip and backwards compatibility with pre-nanaThrow area length (22 bytes).
     storage::detach();
