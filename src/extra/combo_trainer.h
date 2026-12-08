@@ -16,6 +16,7 @@ namespace extra {
     void comboTrainerDraw(const game::MatchState& match);
     void comboTrainerDraw2d(const game::MatchState& match);
     void comboTrainerSetAnchors(float hmnX, float hmnY, float hmnLr, float cpuX, float cpuY);
+    bool placeCpuInFrontOfP1();
     void comboTrainerRepositionCpu();
 
     // Latest meter readings for playerNo (0..3), or NULL if invalid.

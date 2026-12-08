@@ -274,14 +274,13 @@ def sc_shortcuts(r, c):
     r.resume()
     e.advance(30)
 
-    # Start mode: the menu opens over the running match (Master-Detail opens inside Lab pane).
+    # Start mode: the menu opens over the running match focused on the Left Rail.
     pos = lab.log_pos()
     e.press(0, ["START"], frames=3, after=10)
     lab.wait_log("the lab menu to open with Start", r"lab: menu opened by port 1 \(Start\)", pos)
-    # Back out to left rail and move to a utility row (Reset Settings) so holding DRIGHT
-    # does not enter a category pane and let DLEFT toggle Frame Advance on.
-    lab.tap(["B"])
-    lab.down(LT.MAIN_RESET)
+    # Move to a utility row (Brawl Training) on Left Rail while verifying D-pad Left/Right
+    # stay isolated from savestates even when held past the save-hold threshold.
+    lab.down(LT.MAIN_TRAINING)
     pos = lab.log_pos()
     # D-pad left and right are the savestate bindings in a running match
     # (DPad Left = Load State, DPad Right = Save State, the defaults): with

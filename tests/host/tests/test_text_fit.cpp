@@ -2385,64 +2385,76 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     CHECK_EQ(0xFFu, freshLc->color & 0xFFu);
     CHECK(fabsf(topAfterSlot0->y - topYBefore) <= 0.01f);
 
-    // 3b. Promote slot 1 (kIdWavedash) -> old slot 1 retires, slot 0 (Fresh LC) glides UPWARD
-    //     into slot 1, slot 2 (Top Card) stays COMPLETELY STILL, new Wave enters UPWARD at slot 0.
+    // 3b. Pinned default (kOsdFlagRolling == 0): reposting kIdWavedash refreshes slot 1 IN-PLACE
+    //     without swapping slots or budging Fresh LC (slot 0) or Top Card (slot 2), and snaps the
+    //     3px bottom lifetime bar back to full width (zero left/right vertical color strips).
+    const canvas::Run* oldWaveBefore = runOf("Old");
+    REQUIRE(oldWaveBefore != NULL);
+    float oldWaveY = oldWaveBefore->y;
     host::fakes::setTrackerFrame(125);
-    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "New\nWave") != NULL);
-    // Mid-glide (frame 2 of 7): slot 1 is still moving upward, slot 0 emerges cleanly below it.
+    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kGreen, "New\nWave") != NULL);
     host::fakes::setTrackerFrame(127);
     canvas::clear();
     osd_real::draw();
-    const canvas::Run* newWaveMid = runOf("New");
-    const canvas::Run* lcGliding = runOf("Fresh");
+    const canvas::Run* newWavePinned = runOf("New");
+    const canvas::Run* lcPinned = runOf("Fresh");
     const canvas::Run* topStill = runOf("Top");
-    REQUIRE(newWaveMid != NULL && lcGliding != NULL && topStill != NULL);
+    REQUIRE(newWavePinned != NULL && lcPinned != NULL && topStill != NULL);
     CHECK(runOf("Old") == NULL);
-    // Slot 2 (Top Card) did not budge by even 0.01 px.
     CHECK(fabsf(topStill->y - topYBefore) <= 0.01f);
-    // Slot 0 (Fresh LC) is gliding upward (smaller y than midYBefore) and stays strictly above New Wave.
-    CHECK(lcGliding->y < midYBefore - 1.0f);
-    CHECK(newWaveMid->y > lcGliding->y + 10.0f);
-    // Once settled, exactly 3 cards remain: slot 0 = New Wave, slot 1 = Fresh LC, slot 2 = Top Card.
-    host::fakes::setTrackerFrame(135);
-    canvas::clear();
-    osd_real::draw();
-    int fullBodies = 0;
+    CHECK(fabsf(lcPinned->y - midYBefore) <= 0.01f);
+    CHECK(fabsf(newWavePinned->y - oldWaveY) <= 0.01f);
+    // Verify 3px bottom bar exists on each card and ZERO left/right vertical strips exist.
+    int bottomBars3px = 0;
+    int vertStrips = 0;
     for (int i = 0; i < canvas::rects(); i++)
     {
-        if (canvas::rect(i).height > 40.0f)
-        {
-            fullBodies++;
-        }
+        const canvas::Rect& rc = canvas::rect(i);
+        if (fabsf(rc.height - 3.0f) <= 0.05f && rc.width > 40.0f) bottomBars3px++;
+        if (rc.width <= 5.0f && rc.height >= 20.0f) vertStrips++;
     }
-    CHECK_EQ(3, fullBodies);
-    CHECK(runOf("New") != NULL);
-    CHECK(runOf("Fresh") != NULL);
-    CHECK(runOf("Top") != NULL);
-    CHECK(runOf("Old") == NULL);
+    CHECK(bottomBars3px >= 3);
+    CHECK_EQ(0, vertStrips);
 
-    // 3c. kIdSdi dedupes in place so multi-hit moves never flood the OSD stack.
+    // 3c. Rolling FIFO mode (kOsdFlagRolling == 1): each rep stacks newest at slot 0, pushing older
+    //     reps cleanly upward, while multi-hit kIdSdi coalesces within 20f so multihits never flood.
+    main::settings().osdPresets.flags |= main::kOsdFlagRolling;
     osd_real::reset();
+    host::fakes::setTrackerFrame(140);
+    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kGreen, "Rep\nOne") != NULL);
     host::fakes::setTrackerFrame(150);
+    REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kGreen, "Rep\nTwo") != NULL);
+    host::fakes::setTrackerFrame(160);
+    canvas::clear();
+    osd_real::draw();
+    const canvas::Run* rep1 = runOf("One");
+    const canvas::Run* rep2 = runOf("Two");
+    REQUIRE(rep1 != NULL && rep2 != NULL);
+    CHECK(rep1->y < rep2->y - 10.0f); // older Rep One pushed strictly above newest Rep Two
+
+    osd_real::reset();
+    host::fakes::setTrackerFrame(170);
     REQUIRE(osd_real::post(0, osd_real::kIdSdi, osd_real::kGreen, "SDI\n1/1 Shifts") != NULL);
-    host::fakes::setTrackerFrame(155);
+    host::fakes::setTrackerFrame(175); // within 20f window -> coalesces in place
     REQUIRE(osd_real::post(0, osd_real::kIdSdi, osd_real::kGreen, "SDI\n2/2 Shifts") != NULL);
-    host::fakes::setTrackerFrame(165);
+    host::fakes::setTrackerFrame(185);
     canvas::clear();
     osd_real::draw();
     CHECK(runOf("1/1 Shifts") == NULL);
     CHECK(runOf("2/2 Shifts") != NULL);
+    main::settings().osdPresets.flags &= ~main::kOsdFlagRolling;
 
-    // 4. 4f alpha + gentle slide exit renders across all 4 frames (f=0..3) with monotonically
-    //    decreasing alpha, preserves scaleY, and clears cleanly on f=4.
+    // 4. Unified 20f monotonic fade-out (age = kLifetime - 20 .. kLifetime - 1) dissolves smoothly
+    //    to 0 with ZERO upward alpha jump and clears cleanly at age == kLifetime (240f = 4.0s).
     osd_real::reset();
+    CHECK_EQ(240, static_cast<int>(osd_real::kLifetime));
     host::fakes::setTrackerFrame(200);
     REQUIRE(osd_real::post(0, osd_real::kIdWavedash, osd_real::kWhite, "Exit\nCheck") != NULL);
     float expectedSy = ui::style::scaleForCap(9.0f);
     u32 prevAlpha = 0x100u;
-    for (int f = 0; f < 4; f++)
+    for (int f = 0; f < 20; f++)
     {
-        host::fakes::setTrackerFrame(200 + osd_real::kLifetime + f);
+        host::fakes::setTrackerFrame(200 + (osd_real::kLifetime - 20) + f);
         canvas::clear();
         osd_real::draw();
         int exitFg = 0;
@@ -2454,22 +2466,20 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
             {
                 CHECK(fabsf(r.scaleY - expectedSy) <= 0.001f);
                 u32 a = r.color & 0xFFu;
-                CHECK(a > 0u && a < prevAlpha);
+                CHECK(a > 0u && a <= prevAlpha);
                 frameAlpha = a;
                 exitFg++;
             }
         }
         CHECK_EQ(2, exitFg);
+        if (f > 0) CHECK(frameAlpha < prevAlpha);
         prevAlpha = frameAlpha;
     }
-    host::fakes::setTrackerFrame(200 + osd_real::kLifetime + 4);
+    host::fakes::setTrackerFrame(200 + osd_real::kLifetime);
     CHECK(!osd_real::visible());
     osd_real::reset();
 
-    // 5. kIdCombo updates cleanly with the same replace-and-promote rule:
-    //    - Live white updates and final green replace slot 0 instantly in place.
-    //    - If another OSD fires between hits (pushing Combo to slot 1), the next hit promotes
-    //      unidirectionally (Combo enters upward at slot 0, other OSD glides upward 0 -> 1) without crossing.
+    // 5. kIdCombo updates cleanly in place across both Pinned and Rolling modes without slot jumping.
     host::fakes::setTrackerFrame(400);
     osd_real::Message* c1 = osd_real::post(0, osd_real::kIdCombo, osd_real::kWhite, "Combo\n2 Hits (8%%)");
     REQUIRE(c1 != NULL);
@@ -2482,19 +2492,21 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     canvas::clear();
     osd_real::draw();
     const canvas::Run* betweenBefore = runOf("Between");
-    REQUIRE(betweenBefore != NULL);
+    const canvas::Run* comboBefore = runOf("3 Hits (14%)");
+    REQUIRE(betweenBefore != NULL && comboBefore != NULL);
     float betweenY = betweenBefore->y;
-    // Final green Combo promotes cleanly from slot 1 -> slot 0 while Between glides upward 0 -> 1.
+    float comboY = comboBefore->y;
+    // Pinned mode: final green Combo updates in place at its pinned slot; Between stays completely still.
     REQUIRE(osd_real::post(0, osd_real::kIdCombo, osd_real::kGreen, "Combo\n4 Hits (21%%)") != NULL);
     host::fakes::setTrackerFrame(427);
     canvas::clear();
     osd_real::draw();
     const canvas::Run* comboFinal = runOf("4 Hits (21%)");
-    const canvas::Run* betweenGliding = runOf("Between");
-    REQUIRE(comboFinal != NULL && betweenGliding != NULL);
+    const canvas::Run* betweenAfter = runOf("Between");
+    REQUIRE(comboFinal != NULL && betweenAfter != NULL);
     CHECK(runOf("3 Hits (14%)") == NULL);
-    CHECK(betweenGliding->y < betweenY - 1.0f);
-    CHECK(comboFinal->y > betweenGliding->y + 10.0f);
+    CHECK(fabsf(betweenAfter->y - betweenY) <= 0.01f);
+    CHECK(fabsf(comboFinal->y - comboY) <= 0.01f);
 
     // 6. Show CPU OSDs defaults Off (0 = P1 Only): CPU posts (player 1) drop while P1 (player 0) posts cleanly.
     main::resetSettings();

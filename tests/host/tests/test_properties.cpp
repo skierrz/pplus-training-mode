@@ -1805,7 +1805,7 @@ namespace {
         const ui::MenuDef& def = ui::labMenu();
         ui::MenuState ms;
         ui::menuReset(def, ms);
-        if (ms.railFocus || ms.committedCategory != 0u || ms.category != 0u)
+        if (!ms.railFocus || ms.committedCategory != 0u || ms.category != 0u)
         {
             return false;
         }
@@ -1834,11 +1834,14 @@ namespace {
                 memset(&in, 0, sizeof(in));
                 if (op.kind == 0u)
                 {
-                    // Close & reopen: must NEVER strand on left rail or uncommitted category.
+                    // Close & reopen: Sidebar always lands cleanly on Left Rail at committedCategory
+                    // (Top Tabs always lands in pane); never stranded on an uncommitted preview or utility row.
                     u8 wantCommit = ms.committedCategory < def.categoryCount ? ms.committedCategory : 0u;
+                    bool wantRail = (cfg.controls.menuStyle == main::kMenuStyleRail && def.categoryCount > 0);
                     ui::menuEnsurePaneFocus(def, ms);
                     ui::menuEnsurePaneFocus(def, ms);
-                    if (ms.railFocus || ms.category != wantCommit || ms.committedCategory != wantCommit)
+                    if (ms.railFocus != wantRail || ms.category != wantCommit || ms.committedCategory != wantCommit
+                        || ms.railCursor != wantCommit)
                     {
                         return false;
                     }
@@ -1847,11 +1850,12 @@ namespace {
                 }
                 else if (op.kind == 1u)
                 {
-                    // Toggle Left Rail <-> Top Tabs and verify pane focus invariant.
+                    // Toggle Left Rail <-> Top Tabs and verify focus invariant.
                     cfg.controls.menuStyle =
                         (cfg.controls.menuStyle == main::kMenuStyleRail) ? main::kMenuStyleTabs : main::kMenuStyleRail;
+                    bool wantRail = (cfg.controls.menuStyle == main::kMenuStyleRail && def.categoryCount > 0);
                     ui::menuEnsurePaneFocus(def, ms);
-                    if (ms.railFocus)
+                    if (ms.railFocus != wantRail)
                     {
                         return false;
                     }
@@ -1886,14 +1890,22 @@ namespace {
                     }
                     else
                     {
-                        // B on committed rail item closes menu and restores pane focus for next open.
-                        if (keepOpen || ms.railFocus)
+                        // B on committed rail item closes menu and keeps Left Rail ready for next open.
+                        if (keepOpen || !ms.railFocus)
                         {
                             return false;
                         }
                     }
                 }
-                if (wasRail && (in.a || in.right > 0) && preRailCur < def.categoryCount
+                if (wasRail && in.right > 0 && !in.a && cfg.controls.menuStyle == main::kMenuStyleRail)
+                {
+                    // Right on Left Rail is strictly blocked (A-only rail entry).
+                    if (!ms.railFocus)
+                    {
+                        return false;
+                    }
+                }
+                if (wasRail && in.a && preRailCur < def.categoryCount
                     && cfg.controls.menuStyle == main::kMenuStyleRail)
                 {
                     if (ms.railFocus || ms.committedCategory != preRailCur || ms.category != preRailCur)
@@ -1908,8 +1920,9 @@ namespace {
                 }
                 if (!keepOpen)
                 {
+                    bool wantRail = (cfg.controls.menuStyle == main::kMenuStyleRail && def.categoryCount > 0);
                     ui::menuEnsurePaneFocus(def, ms);
-                    if (ms.railFocus)
+                    if (ms.railFocus != wantRail)
                     {
                         return false;
                     }

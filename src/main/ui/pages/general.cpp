@@ -21,14 +21,14 @@ namespace pages {
     TM_LABELS_ASSERT(kGameSpeed, 5, tm_gen_speed_match);
 
     static const Option kRows[] = {
-        TM_TOGGLE("Frame Advance", general.frameAdvance, 0, lab::frameAdvanceChanged),
         TM_INT("P1 Damage", general.playerPercent, 0, 999, 0, "%d%%", humanPercent),
         TM_TOGGLE("Lock P1 Damage", general.lockPlayerPercent, 0, humanPercent),
         TM_INT("Random % on State Load", recording.randomPercent[0], 0, savestate::kMaxRandomPercent, 0, "%d%%", NULL),
         TM_CHOICE_P("P1 Infinite Shield", general.playerInfiniteShields, kInfiniteShields, 3, cpu::kShieldsUntilHit, NULL),
+        TM_TOGGLE("Frame Advance", general.frameAdvance, 0, lab::frameAdvanceChanged),
         TM_CHOICE_P("Game Speed", general.gameSpeed, kGameSpeed, 5, 0, NULL),
-        TM_CHOICE_P("Camera", general.cameraMode, kCamera, 3, 0, NULL),
         TM_TOGGLE("Move Staling", general.moveStaling, 1, NULL),
+        TM_CHOICE_P("Camera", general.cameraMode, kCamera, 3, 0, NULL),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly, 0, 0, 0, 0, "Brawl Training", NULL,
                lab::openTrainingMenu, NULL),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagTabsOnly | ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Credits",

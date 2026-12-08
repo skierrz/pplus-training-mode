@@ -111,7 +111,7 @@ namespace pages {
     TM_LABELS_BEGIN(kAdvanceButton) TM_L("L") TM_L("Z") TM_L("X") TM_L("Y") TM_L("R") TM_LABELS_END
     TM_LABELS_BEGIN(kDecrementButton) TM_L("None") TM_L("Z") TM_L("L") TM_L("R") TM_L("X") TM_L("Y") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadUp) TM_L("Taunt") TM_L("None") TM_LABELS_END
-    TM_LABELS_BEGIN(kDpadDown) TM_L("None") TM_L("Frame Advance") TM_LABELS_END
+    TM_LABELS_BEGIN(kDpadDown) TM_L("Place CPU") TM_L("Frame Advance") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadLeft) TM_L("Load State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Sidebar") TM_L("Top Tabs") TM_LABELS_END
@@ -120,6 +120,7 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);
+    TM_LABELS_ASSERT(kDpadDown, main::kDownCount, tm_dpad_down_labels_match);
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
     TM_LABELS_ASSERT(kMenuAccentLabels, main::kMenuAccentCount, tm_menu_accent_labels_match);
 
@@ -127,15 +128,15 @@ namespace pages {
         TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, advanceButtonChanged),
         TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, decrementButtonChanged),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
-        TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, 2, main::kDownNone, NULL),
+        TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, main::kDownCount, main::kDownPlaceCpu, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
-        TM_TOGGLE("Allow P+ Code Menu", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_CHOICE_P("Menu Accent", osd.menuAccent, kMenuAccentLabels, main::kMenuAccentCount, main::kMenuAccentTeal, NULL),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 0, NULL),
         TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),
+        TM_TOGGLE("Allow P+ Code Menu", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_MENU("Reset Data", P_RESET_DATA)
     };
 

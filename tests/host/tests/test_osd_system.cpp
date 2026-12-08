@@ -364,12 +364,12 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     const ui::Page& osdPage = *menu.pages[ui::pages::P_OSD_MENU];
     const ui::Page& ctrlPage = *menu.pages[ui::pages::P_CONTROLS];
 
-    // Theme page was dissolved: Colorblind Mode lives on Display row 10,
-    // OSD Style & Fade Over Fighters live on OSDs rows 3 & 8, Menu Accent lives on Controls row 8.
-    CHECK_STR("Colorblind Mode", displayPage.options[10].name);
-    CHECK_STR("OSD Style", osdPage.options[3].name);
-    CHECK_STR("Fade Over Fighters", osdPage.options[8].name);
-    CHECK_STR("Menu Accent", ctrlPage.options[8].name);
+    // Colorblind Mode lives on Display row 11, OSD Style & Fade Over Fighters live on OSDs rows 7 & 9,
+    // Menu Accent lives on Controls row 7.
+    CHECK_STR("Colorblind Mode", displayPage.options[11].name);
+    CHECK_STR("OSD Style", osdPage.options[7].name);
+    CHECK_STR("Fade Over Fighters", osdPage.options[9].name);
+    CHECK_STR("Menu Accent", ctrlPage.options[7].name);
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kColorblindOff), static_cast<int>(main::settings().osd.colorblindMode));
@@ -391,25 +391,25 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
         REQUIRE(desc != NULL && desc[0] != '\0');
     }
 
-    // Edit Menu Accent on Controls row 8, Colorblind Mode on Display row 10, OSD Style on OSDs row 3.
+    // Edit Menu Accent on Controls row 7, Colorblind Mode on Display row 11, OSD Style on OSDs row 7.
     ui::MenuState state;
     ui::menuReset(menu, state);
     state.category = 6;
     state.railFocus = false;
     state.depth = 0;
     state.stack[0] = ui::pages::P_CONTROLS;
-    state.cursor[ui::pages::P_CONTROLS] = 8;
+    state.cursor[ui::pages::P_CONTROLS] = 7;
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kMenuAccentViolet), static_cast<int>(main::settings().osd.menuAccent));
 
     state.stack[0] = ui::pages::P_DISPLAY;
-    state.cursor[ui::pages::P_DISPLAY] = 10;
+    state.cursor[ui::pages::P_DISPLAY] = 11;
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 0, 1, false, false)));
     CHECK_EQ(static_cast<int>(main::kColorblindDeuteran), static_cast<int>(main::settings().osd.colorblindMode));
 
     state.stack[0] = ui::pages::P_OSD_MENU;
-    state.cursor[ui::pages::P_OSD_MENU] = 3;
+    state.cursor[ui::pages::P_OSD_MENU] = 7;
     CHECK(ui::menuStep(menu, state, makeInput(0, 0, 1, 0, false, false)));
     CHECK_EQ(static_cast<int>(main::kOsdStyleBare), static_cast<int>(main::settings().osd.bgAlpha));
     storage::detach();
@@ -1125,7 +1125,8 @@ TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1
     Settings s = freshDefaults();
     CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags));
     CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly
-                                   | main::kOsdFlagFadeOverFighters | main::kOsdFlagOnboardMask),
+                                   | main::kOsdFlagFadeOverFighters | main::kOsdFlagOnboardMask
+                                   | main::kOsdFlagRolling),
              static_cast<unsigned>(main::kOsdFlagsAll));
 }
 

@@ -556,7 +556,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
 
     // Standard halfword, choice, and toggle rows reset individually.
     main::settings() = dirty;
-    CHECK(main::resetSettingsOption(ui::pages::P_GENERAL, 1)); // P1 Damage (u16)
+    CHECK(main::resetSettingsOption(ui::pages::P_GENERAL, 0)); // P1 Damage (u16)
     Settings expected = dirty;
     expected.general.playerPercent = defaults.general.playerPercent;
     CHECK_BYTES("single u16 option", &expected, &main::settings(), sizeof(Settings));
@@ -568,7 +568,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
     CHECK_BYTES("single choice option", &expected, &main::settings(), sizeof(Settings));
 
     main::settings() = dirty;
-    CHECK(main::resetSettingsOption(ui::pages::P_DISPLAY, 9)); // Match HUD (choice in Display)
+    CHECK(main::resetSettingsOption(ui::pages::P_DISPLAY, 10)); // Match HUD (choice in Display)
     expected = dirty;
     expected.display.hud = defaults.display.hud;
     CHECK_BYTES("single display choice option", &expected, &main::settings(), sizeof(Settings));
@@ -583,7 +583,7 @@ TEST(settings_reset, reset_settings_option_resets_single_row_and_preserves_sibli
 
     CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 8));    // Brawl Training (kKindFunc)
     CHECK(!main::resetSettingsOption(ui::pages::P_GENERAL, 10));   // Return to Mode Select (kKindFunc)
-    CHECK(!main::resetSettingsOption(ui::pages::P_DISPLAY, 8));    // DI Display (kFlagScratch)
+    CHECK(!main::resetSettingsOption(ui::pages::P_DISPLAY, 2));    // DI Display (kFlagScratch)
     CHECK(!main::resetSettingsOption(ui::pages::P_SCENARIOS, 0));  // kFlagScratch
     CHECK(!main::resetSettingsOption(ui::pages::P_ALTER_INPUTS, 0));
     CHECK(!main::resetSettingsOption(ui::pages::P_FIGHTER_SWAP, 0));

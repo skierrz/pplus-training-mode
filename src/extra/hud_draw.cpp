@@ -1063,10 +1063,10 @@ namespace extra {
 #ifndef TM_MODULE_EXTRA
         static const char kHints[] =
             "D-Left: Reset   L+Up: Mode\0"             // 0
-            "D-Left: Reset   D-Down: Move CPU\0"       // 1
+            "D-Left: Reset   D-Down: Place CPU\0"      // 1
             "D-Left/Right: Snap Ledge   L+Up: Mode\0"  // 2
             "L+D-Pad: CPU %\0"                         // 3
-            "L+D-Pad: CPU %   D-Down: Move CPU\0"      // 4
+            "L+D-Pad: CPU %   D-Down: Place CPU\0"     // 4
             "D-Up: Plat   D-Right: Pin Spot   D-Left: Reset\0"    // 5
             "D-Up/Dn: Plat   D-Right: Pin Spot   D-Left: Reset\0" // 6
             "D-Up: Platform   D-Left/Right: Spacing\0" // 7

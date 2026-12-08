@@ -47,6 +47,8 @@ namespace select {
         kPlayerColorFile = 0x5,
         kPlayerColor = 0x6,
         kPlayerController = 0x7,
+        kPlayerNameId = 0x18,
+        kNoNameId = 0x78,
         kStateCpu = 1,
         kStateNone = 3,
         kAreaHuman = 0,
@@ -621,6 +623,67 @@ namespace select {
         return sel[kSelIcons + 4 * i + 2];
     }
 
+    typedef int (*GetNumCharColorFn)(int selch);
+    typedef int (*SelchToGmKindFn)(int selch);
+
+    static int numCharColors(int icon)
+    {
+        if (icon < 0 || icon == 40 || icon == 41 || icon >= 128)
+        {
+            return 0;
+        }
+        u32 fn = addrs::pplus::kAltCostumeCheck; // muMenu::getNumCharColor (0x800AF8D0)
+        if (!game::code_probe::inMem1Code(fn, 16u))
+        {
+            return 0;
+        }
+        // Stock P+ 3.2.1 indexes 0x80585B00 (57 entries); verify its pointer slot
+        // before calling so out-of-range icons never dereference NULL.
+        if (codeAt(fn) == 0x3C808058u)
+        {
+            if (icon > 56)
+            {
+                return 0;
+            }
+            const void* entry = reinterpret_cast<const void*>(
+                addrs::pplus::kCssCostumeTable + static_cast<u32>(icon) * 16u);
+            if (!isRam(reinterpret_cast<const void*>(game::wordAt(entry, 8))))
+            {
+                return 0;
+            }
+        }
+        int n = reinterpret_cast<GetNumCharColorFn>(fn)(icon);
+        return (n > 0 && n <= 64) ? n : 0;
+    }
+
+    // Defense-in-depth: clamp every active player's gmSelCharData +0x05 costume
+    // index against muMenu::getNumCharColor(icon) so scSelCharacter::initPlayerArea
+    // (0x80685BE8) can never produce a blank CSS portrait card from any entry path.
+    static void sanitizeCostumes(u8* sel)
+    {
+        if (sel == NULL || !sel[kSelHasChoice])
+        {
+            return;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            u8* sp = player(sel, i);
+            if (sp[kPlayerState] == kStateNone)
+            {
+                continue;
+            }
+            int icon = iconOf(sel, i);
+            int maxColors = numCharColors(icon);
+            if (maxColors > 0 && sp[kPlayerColorFile] >= static_cast<u8>(maxColors))
+            {
+                TM_LOG("select: clamped P%d icon %d costume %u -> 0 (max %d)\n", i + 1, icon,
+                       static_cast<unsigned>(sp[kPlayerColorFile]), maxColors);
+                sp[kPlayerColorFile] = 0;
+                sp[kPlayerColor] = 0;
+            }
+        }
+    }
+
     // Puts player `i`'s coin on `icon` when the select is built. Changing the
     // icon resets its costume: initPlayerArea (0x80685BE8) restores +5 with no
     // bound check against the character's costume count (muMenu::getNumCharColor,
@@ -875,6 +938,7 @@ namespace select {
                 TM_LOG("select: soft CPU icon %d for drill %d / scenario %u (P1 icon %d)\n", softCpu, activeDrill,
                        static_cast<unsigned>(session().pendingScenario), iconOf(sel, 0));
             }
+            sanitizeCostumes(sel);
             return;
         }
         applySet(sel, kAreaHuman, r->player);
@@ -886,6 +950,7 @@ namespace select {
         {
             applySet(sel, kAreaCpu, r->cpu);
         }
+        sanitizeCostumes(sel);
         if (tmSelectLockMask != 0 && !lockHooksInstalled())
         {
             tmSelectLockMask = 0;
@@ -952,6 +1017,9 @@ namespace select {
         kAreaCoin = 0x1AC,
         kAreaIndex = 0x1B0,
         kAreaPlayerKind = 0x1B4,
+        kAreaCharKind = 0x1B8,
+        kAreaCharColorNo = 0x1BC,
+        kAreaNameId = 0x1C8,
         kAreaControllerNo = 0x1DC,
         kHandCoin = 0xA0,
         kHandMode = 0xA4,
@@ -1226,9 +1294,92 @@ namespace select {
         {
             return "the character select is not running";
         }
+        // Flush live muSelCharPlayerArea selections (icon, kind, costume index, tag)
+        // back to gmSelCharData before tearing down scSelCharacter so L+R mode
+        // switches never discard unsaved CSS edits or reload stale +0x05 bytes.
+        gfSceneManager* m = gfSceneManager::getInstance();
+        u8* sel = selData();
+        u8* task = (isRam(m) && isRam(m->m_currentScene))
+                       ? reinterpret_cast<u8*>(game::wordAt(m->m_currentScene, kSceneTask))
+                       : NULL;
+        if (sel != NULL && isRam(task))
+        {
+            bool hadChoice = (sel[kSelHasChoice] != 0);
+            u32 areaCount = game::wordAt(task, kTaskAreaCount);
+            if (areaCount > 2u)
+            {
+                areaCount = 2u;
+            }
+            bool flushedAny = false;
+            for (u32 i = 0; i < areaCount; i++)
+            {
+                u8* area = areaAt(task, static_cast<int>(i));
+                if (area == NULL || game::wordAt(area, 0) == 2u)
+                {
+                    continue;
+                }
+                int icon = static_cast<int>(game::wordAt(area, kAreaCharKind));
+                if (icon < 0 || icon >= 128 || icon == 40)
+                {
+                    continue;
+                }
+                u8* sp = player(sel, static_cast<int>(i));
+                sel[kSelIcons + 4 * i + 2] = static_cast<u8>(icon);
+                if (icon != 41)
+                {
+                    int gmKind = drills::cssIconToGmKind(icon);
+                    if (gmKind < 0 && game::code_probe::inMem1Code(addrs::dol::kMuSelchToGmKind, 4u))
+                    {
+                        gmKind = reinterpret_cast<SelchToGmKindFn>(addrs::dol::kMuSelchToGmKind)(icon);
+                    }
+                    if (gmKind >= 0 && gmKind < 128)
+                    {
+                        sp[kPlayerKind] = static_cast<u8>(gmKind);
+                    }
+                }
+                int colorNo = static_cast<int>(game::wordAt(area, kAreaCharColorNo));
+                int maxColors = numCharColors(icon);
+                if (colorNo < 0 || (maxColors > 0 && colorNo >= maxColors))
+                {
+                    colorNo = 0;
+                }
+                sp[kPlayerColorFile] = static_cast<u8>(colorNo);
+                sp[kPlayerColor] = static_cast<u8>(colorNo);
+                s32 nameId = static_cast<s32>(game::wordAt(area, kAreaNameId));
+                sp[kPlayerNameId] = static_cast<u8>(nameId >= 0 && nameId < kNoNameId ? nameId : kNoNameId);
+                if (!hadChoice || sp[kPlayerState] == kStateNone)
+                {
+                    u32 pk = game::wordAt(area, kAreaPlayerKind);
+                    sp[kPlayerState] = static_cast<u8>(pk == 1u ? kStateCpu : 0u);
+                    if (sp[kPlayerStocks] == 0)
+                    {
+                        sp[kPlayerStocks] = 4;
+                    }
+                    if (pk == 0u)
+                    {
+                        s32 ctrl = static_cast<s32>(game::wordAt(area, kAreaControllerNo));
+                        sp[kPlayerController] = static_cast<u8>(ctrl >= 0 && ctrl < 4 ? ctrl + 1 : 1);
+                    }
+                    else
+                    {
+                        sp[kPlayerController] = 0;
+                    }
+                }
+                flushedAny = true;
+            }
+            if (flushedAny)
+            {
+                if (!hadChoice && areaCount < 2u)
+                {
+                    sel[kSelIcons + 4 * kAreaCpu + 2] = 0x28;
+                    player(sel, kAreaCpu)[kPlayerState] = kStateCpu;
+                }
+                sel[kSelHasChoice] = 1;
+            }
+            sanitizeCostumes(sel);
+        }
         // As training::startMatch leaves the select, with state 3 next. Exit
         // code 1: detach keeps the active session selection.
-        gfSceneManager* m = gfSceneManager::getInstance();
         *reinterpret_cast<u32*>(reinterpret_cast<u8*>(m->m_currentSequence) + 0x8) = 3;
         m->unk1 = 1;
         m->processStep = 2;

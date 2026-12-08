@@ -27,16 +27,19 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 
-// Per-player OSD stacks using per-ID replace-and-promote with unidirectional
-// lockstep motion (instant in-place slot-0 update), crisp 1px drop-shadow text
-// over smoked obsidian plates, final-15f fade-out, easeOutCubic glide, and
-// 4-frame fade exit. Placement geometry lives in osd_place.h.
+// Per-player OSD stacks supporting Pinned (default: stable per-tech slots with
+// instant in-place refresh) and Rolling (chronological FIFO with same-hitlag
+// multihit SDI coalescing). Smoked obsidian plates + crisp 1px drop-shadow text
+// + clean 3px bottom countdown strip (zero vertical side bars), <=2f entry, and
+// monotonic final-20f dissolve. Placement geometry lives in osd_place.h.
 namespace tm {
 namespace osd {
     enum {
-        kEnterFrames = 7,
+        kEnterFrames = 2,
         kGlideFrames = 7,
-        kExitFrames = 4
+        kFadeFrames = 20,
+        kExitFrames = 4,
+        kSdiCoalesceFrames = 20
     };
     static const float kStrip = 3.0f;
     static const float kTextCap = 9.0f;
@@ -53,12 +56,17 @@ namespace osd {
         s8 player;
         u8 lines;
         u8 measured; // bit per line: width known
+        u8 evicted;  // 1 while fading out due to capacity eviction
+        u8 pad;
         s16 id;
-        s16 slot;     // place in the stack, 0 = newest
-        s32 born;     // tracker frame
-        s32 moved;    // tracker frame the glide to `slot` began
-        u32 seq;      // monotonic post order tie-breaker on same-frame posts
-        float from;   // stack place the glide started from (kEnterFrom = below)
+        s16 slot;        // place in the stack, 0 = newest
+        s32 born;        // tracker frame (snaps to now on Pinned in-place refresh)
+        s32 moved;       // tracker frame the glide to `slot` began
+        s32 evictFrame;  // tracker frame capacity eviction began
+        u32 seq;         // monotonic post order tie-breaker
+        u32 pinSeq;      // creation order key kept stable across Pinned refreshes
+        float from;      // stack place the glide started from (kEnterFrom = below)
+        float evictAlpha;// alpha sampled at capacity eviction so exit never jumps up
         float width[kMaxLines];
         gfx::Rgba color[kMaxLines];
         char text[kMaxLines][kLineChars + 1];
@@ -125,14 +133,42 @@ namespace osd {
 
     static bool expired(const Message& m, s32 now)
     {
-        return now < m.born || now - m.born >= kLifetime + (game::frozen() ? 0 : kExitFrames);
+        if (m.evicted != 0u)
+        {
+            return now < m.evictFrame || now - m.evictFrame >= (game::frozen() ? 0 : kExitFrames);
+        }
+        return now < m.born || now - m.born >= kLifetime;
+    }
+
+    // Single monotonic opacity curve for normal-lifetime cards: crisp <=2f entry,
+    // calm 1.0 hold, and smooth monotonic final-20f dissolve (1.0 -> 0.0, zero jump).
+    static float normalAlpha(int age, bool frozen, float from)
+    {
+        if (age < 0 || age >= kLifetime)
+        {
+            return 0.0f;
+        }
+        if (frozen)
+        {
+            return 1.0f;
+        }
+        if (age >= kLifetime - kFadeFrames)
+        {
+            float u = static_cast<float>(kLifetime - age) / static_cast<float>(kFadeFrames + 1);
+            return u * (0.4f + 0.6f * u);
+        }
+        if (from < 0.0f && age < kEnterFrames)
+        {
+            return ui::style::easeOutCubic(static_cast<float>(age + 1) / static_cast<float>(kEnterFrames));
+        }
+        return 1.0f;
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
 
-    // Drops expired messages and gives active messages of `player`'s stack their
-    // places by age, starting a 7f easeOutCubic glide for every shifted card.
+    // Drops expired messages and assigns active messages of `player`'s stack their
+    // places (stable pinSeq order in Pinned mode; chronological FIFO in Rolling mode).
     static void restack(int player, s32 now)
     {
         if (s_messages == NULL)
@@ -140,6 +176,7 @@ namespace osd {
             return;
         }
         bool frozen = game::frozen();
+        bool rolling = (main::settings().osdPresets.flags & main::kOsdFlagRolling) != 0u;
         Message* order[kPerPlayer];
         int n = 0;
         for (int i = 0; i < kPlayers * kPerPlayer; i++)
@@ -154,16 +191,22 @@ namespace osd {
                 m.used = false;
                 continue;
             }
-            // Already-exiting cards stay at their final slot while fading out.
-            if (now - m.born >= kLifetime || n >= kPerPlayer)
+            // Already-evicted cards stay at their final slot while fading out.
+            if (m.evicted != 0u || n >= kPerPlayer)
             {
                 continue;
             }
             int j = n++;
-            while (j > 0
-                   && (order[j - 1]->born < m.born
-                       || (order[j - 1]->born == m.born && order[j - 1]->seq < m.seq)))
+            while (j > 0)
             {
+                const Message* prev = order[j - 1];
+                bool before = rolling
+                                  ? (prev->born < m.born || (prev->born == m.born && prev->seq < m.seq))
+                                  : (prev->pinSeq < m.pinSeq);
+                if (!before)
+                {
+                    break;
+                }
                 order[j] = order[j - 1];
                 j--;
             }
@@ -189,6 +232,32 @@ namespace osd {
         }
     }
 
+    static void fillMessageLines(Message& m, const char* buf, gfx::Rgba color)
+    {
+        m.measured = 0;
+        m.lines = 0;
+        const char* p = buf;
+        while (m.lines < kMaxLines)
+        {
+            const char* end = p;
+            while (*end != '\0' && *end != '\n')
+            {
+                end++;
+            }
+            u32 len = static_cast<u32>(end - p);
+            len = len > kLineChars ? kLineChars : len;
+            memcpy(m.text[m.lines], p, len);
+            m.text[m.lines][len] = '\0';
+            m.color[m.lines] = color;
+            m.lines++;
+            if (*end == '\0')
+            {
+                break;
+            }
+            p = end + 1;
+        }
+    }
+
     Message* post(int player, int id, gfx::Rgba color, const char* format, ...)
     {
         if (s_messages == NULL || player < 0 || player >= kPlayers)
@@ -202,11 +271,16 @@ namespace osd {
         }
         s32 now = game::trackerFrame();
         bool frozen = game::frozen();
+        bool rolling = (st.osdPresets.flags & main::kOsdFlagRolling) != 0u;
         restack(player, now);
-        // Per-ID replace-and-promote with unidirectional lockstep motion:
-        // every ID (including kIdSdi) replaces any active card of the same ID
-        // so multi-hit moves update cleanly in place instead of flooding the stack.
-        int replacedSlot = -1;
+
+        char buf[kMaxLines * (kLineChars + 1)];
+        va_list args;
+        va_start(args, format);
+        vsnprintf(buf, sizeof(buf), format, args);
+        va_end(args);
+
+        Message* inPlace = NULL;
         Message* oldest = NULL;
         Message* oldestExiting = NULL;
         Message* free = NULL;
@@ -219,9 +293,9 @@ namespace osd {
                 free = free == NULL ? &m : free;
                 continue;
             }
-            if (now - m.born >= kLifetime)
+            if (m.evicted != 0u)
             {
-                if (oldestExiting == NULL || m.born < oldestExiting->born)
+                if (oldestExiting == NULL || m.evictFrame < oldestExiting->evictFrame)
                 {
                     oldestExiting = &m;
                 }
@@ -229,15 +303,17 @@ namespace osd {
             }
             if (m.player == player)
             {
-                if (m.id == id)
+                // Pinned (default): every active tech refreshes in its exact slot
+                // (zero musical-chairs swapping; bottom bar snaps back to 100%).
+                // Rolling: push fresh FIFO cards per rep, coalescing live kIdCombo
+                // and same-hitlag multi-hit kIdSdi (<= 20f).
+                bool coalesce = !rolling
+                                    ? (m.id == id)
+                                    : (m.id == id
+                                       && (id == kIdCombo || (id == kIdSdi && now - m.born <= kSdiCoalesceFrames)));
+                if (coalesce && (inPlace == NULL || m.born > inPlace->born || (m.born == inPlace->born && m.seq > inPlace->seq)))
                 {
-                    if (replacedSlot < 0 || m.slot < replacedSlot)
-                    {
-                        replacedSlot = m.slot;
-                    }
-                    m.used = false;
-                    free = free == NULL ? &m : free;
-                    continue;
+                    inPlace = &m;
                 }
                 count++;
                 oldest = oldest == NULL || m.born < oldest->born
@@ -246,6 +322,18 @@ namespace osd {
                              : oldest;
             }
         }
+        if (inPlace != NULL)
+        {
+            inPlace->born = now;
+            inPlace->seq = ++s_seq;
+            inPlace->from = static_cast<float>(inPlace->slot);
+            inPlace->moved = now - kGlideFrames;
+            fillMessageLines(*inPlace, buf, color);
+            TM_LOG("osd: P%d id %d: %s%s%s%s%s\n", player + 1, id, inPlace->text[0], inPlace->lines > 1 ? " | " : "",
+                   inPlace->lines > 1 ? inPlace->text[1] : "", inPlace->lines > 2 ? " | " : "",
+                   inPlace->lines > 2 ? inPlace->text[2] : "");
+            return inPlace;
+        }
         int limit = main::settings().osd.maxMessages;
         limit = limit < 1 || limit > kPerPlayer ? kPerPlayer : limit;
         Message* m = free != NULL ? free : oldestExiting;
@@ -253,8 +341,10 @@ namespace osd {
         {
             if (!frozen && m != NULL)
             {
-                // Smoothly evict oldest card over kExitFrames while reusing a free/exiting slot.
-                oldest->born = now - kLifetime;
+                // Smoothly evict oldest card over kExitFrames from its current alpha.
+                oldest->evictAlpha = normalAlpha(now - oldest->born, false, oldest->from);
+                oldest->evicted = 1u;
+                oldest->evictFrame = now;
             }
             else
             {
@@ -265,45 +355,22 @@ namespace osd {
         {
             return NULL;
         }
-        char buf[kMaxLines * (kLineChars + 1)];
-        va_list args;
-        va_start(args, format);
-        vsnprintf(buf, sizeof(buf), format, args);
-        va_end(args);
 
         m->used = true;
         m->player = static_cast<s8>(player);
+        m->evicted = 0u;
+        m->pad = 0u;
         m->id = static_cast<s16>(id);
         m->born = now;
+        m->evictFrame = 0;
+        m->evictAlpha = 1.0f;
         m->seq = ++s_seq;
-        m->measured = 0;
-        m->lines = 0;
-        const char* p = buf;
-        while (m->lines < kMaxLines)
-        {
-            const char* end = p;
-            while (*end != '\0' && *end != '\n')
-            {
-                end++;
-            }
-            u32 len = static_cast<u32>(end - p);
-            len = len > kLineChars ? kLineChars : len;
-            memcpy(m->text[m->lines], p, len);
-            m->text[m->lines][len] = '\0';
-            m->color[m->lines] = color;
-            m->lines++;
-            if (*end == '\0')
-            {
-                break;
-            }
-            p = end + 1;
-        }
+        m->pinSeq = m->seq;
+        fillMessageLines(*m, buf, color);
         m->slot = -1;
         restack(player, now);
-        if (frozen || replacedSlot == 0)
+        if (frozen)
         {
-            // Instant in-place settle for Frame Advance or slot-0 same-ID refresh:
-            // zero slide and zero entrance alpha fade.
             m->from = static_cast<float>(m->slot);
             m->moved = now - kGlideFrames;
         }
@@ -364,25 +431,23 @@ namespace osd {
         int age = now - m.born;
         float alpha = 1.0f;
         float exitSlide = 0.0f;
-        if (age >= kLifetime)
+        if (m.evicted != 0u)
         {
-            float u = 1.0f - static_cast<float>(age - kLifetime + 1) / static_cast<float>(kExitFrames + 1);
+            float u = 1.0f - static_cast<float>(now - m.evictFrame + 1) / static_cast<float>(kExitFrames + 1);
             if (u <= 0.0f)
             {
                 return;
             }
-            alpha = u * u;
-            exitSlide = (1.0f - alpha) * 6.0f;
+            alpha = m.evictAlpha * u * u;
+            exitSlide = (1.0f - u * u) * 6.0f;
         }
-        else if (!frozen && age >= kLifetime - 15)
+        else
         {
-            // Clean final-15f fade replaces the distracting animated countdown bar.
-            float u = static_cast<float>(kLifetime - age) / 15.0f;
-            alpha = 0.25f + 0.75f * u;
-        }
-        else if (!frozen && m.from < 0.0f && age < kEnterFrames)
-        {
-            alpha = ui::style::easeOutCubic(static_cast<float>(age + 1) / kEnterFrames);
+            alpha = normalAlpha(age, frozen, m.from);
+            if (alpha <= 0.0f)
+            {
+                return;
+            }
         }
 
         float xs = gfx::xScale();
@@ -398,7 +463,7 @@ namespace osd {
             if (at.dy < 0.0f) cy -= exitSlide;
             else if (at.dx != 0.0f) cx += at.dx > 0.0f ? exitSlide : -exitSlide;
         }
-        bool atRest = frozen || (now - m.moved + 1 >= kGlideFrames && age < kLifetime);
+        bool atRest = frozen || (now - m.moved + 1 >= kGlideFrames && m.evicted == 0u);
         float left = cx - w * 0.5f;
         float top = cy - h * 0.5f;
         if (atRest)
@@ -412,7 +477,7 @@ namespace osd {
         u32 a256 = alpha >= 0.999f ? 256u : static_cast<u32>(alpha * 256.0f);
         // Prevent overlap while an older card glides up above an entering card:
         // keep bottom anchored and reveal the entering card cleanly below prevBot.
-        if (at.dy < 0.0f && age < kLifetime)
+        if (at.dy < 0.0f && m.evicted == 0u)
         {
             float minTop = prevBot + ((-at.dy) - kBoxHeight);
             if (hasPrevBot && top < minTop && m.from < static_cast<float>(m.slot))
@@ -434,16 +499,36 @@ namespace osd {
         {
             gfx::fillRect(left, top, w, h, fadeA(t.bodyColor, a256));
         }
-        gfx::Rgba shadowCol = fadeA(kShadow, a256);
         u8 cbMode = ui::activeColorblindMode();
-        // Centre the lines' capital-height block vertically inside the card body.
+        // Clean 3px bottom time-to-disappear bar (snaps to 100% on refresh; strictly zero side strips).
+        if (h > kStrip + 1.0f)
+        {
+            float barY = bottom - kStrip;
+            if (t.trackColor != 0)
+            {
+                gfx::fillRect(left, barY, w, kStrip, fadeA(t.trackColor, a256));
+            }
+            if (m.evicted == 0u && age < kLifetime)
+            {
+                float remFrac = static_cast<float>(kLifetime - age) / static_cast<float>(kLifetime);
+                float fillW = w * remFrac;
+                if (fillW > 0.5f)
+                {
+                    gfx::Rgba barCol = ui::remapGradeColor(m.color[0], cbMode);
+                    gfx::fillRect(left, barY, fillW, kStrip, fadeA(barCol, a256));
+                }
+            }
+        }
+        gfx::Rgba shadowCol = fadeA(kShadow, a256);
+        // Centre the lines' capital-height block vertically inside the card body above the 3px bar.
+        float bodyH = h - kStrip;
         float block = (m.lines - 1) * kLinePitch + kTextCap;
-        float capTop = top + (h - block) * 0.5f;
+        float capTop = top + (bodyH - block) * 0.5f;
         float y = ui::style::textYForCap(capTop, scale);
         for (int i = 0; i < m.lines; i++)
         {
             float lineCapTop = capTop + i * kLinePitch;
-            if (h < kBoxHeight - 0.5f && (lineCapTop < top + 1.0f || lineCapTop + kTextCap > bottom - 1.0f))
+            if (h < kBoxHeight - 0.5f && (lineCapTop < top + 1.0f || lineCapTop + kTextCap > bottom - kStrip - 1.0f))
             {
                 y += kLinePitch;
                 continue;

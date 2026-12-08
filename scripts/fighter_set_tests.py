@@ -60,8 +60,8 @@ CM_LINES = {1: 0x804E0F34, 2: 0x804E1410, 3: 0x804E1674, 4: 0x804E18D8}
 CM_FLAG = 0x804E0034
 CM_OPEN = 4
 CM_ACTIVATION_VAL = 0x804E0C2C  # 0 Default, 1 PM 3.6, 2 OFF
-# Controls > P+ Code Menu Shortcut (src/main/ui/pages/controls.cpp, row 8, settings +32).
-CONTROLS_CODE_MENU = 6
+# Controls > Allow P+ Code Menu (src/main/ui/pages/controls.cpp, row 11, settings +32).
+CONTROLS_CODE_MENU = 11
 SET_ALLOW_CODE_MENU = 32
 # Character kinds as the match setup holds them (byte 0 of a player entry).
 MARIO, FOX, LUIGI, PEACH, FALCO, JIGGLYPUFF = 0x00, 0x07, 0x09, 0x0D, 0x15, 0x27

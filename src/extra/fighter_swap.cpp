@@ -931,9 +931,13 @@ namespace extra {
                         }
                     }
                     // Keep gmSelCharData (+0xB8 players & +0x8 CSS icon words) in
-                    // sync for recording exports and returning to CSS.
+                    // sync for recording exports and returning to CSS. Match
+                    // muSelCharTask::setToGlobal (0x806846E0): +0x05 holds the
+                    // CSS costume slot index (NOT the Fit*.pac file ID) so
+                    // scSelCharacter::initPlayerArea (0x80685BE8) does not
+                    // double-map non-contiguous P+ costumes out of bounds.
                     sp[kPlayerKind] = targetKinds[p];
-                    sp[kPlayerColorFile] = targetColorFiles[p];
+                    sp[kPlayerColorFile] = targetCostumes[p];
                     sp[kPlayerColor] = targetCostumes[p];
                     *reinterpret_cast<u32*>(sel + kSelIcons + 4 * p) = static_cast<u32>(targetIcons[p]) << 8;
                     sel[kSelHasChoice] = 1;

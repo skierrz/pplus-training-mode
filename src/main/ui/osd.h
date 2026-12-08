@@ -16,7 +16,7 @@ namespace osd {
         kPerPlayer = 6,
         kMaxLines = 3,
         kLineChars = 32,
-        kLifetime = 150, // game frames (2.5 s)
+        kLifetime = 240, // game frames (4.0 s calm persistence)
         kAnimFrames = 5
     };
 

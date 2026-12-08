@@ -39,6 +39,8 @@ namespace savestate {
     bool slotHasState(int slot);
     // D-pad bits currently bound to Load State / Save State (0 when menu/drill active).
     u32 boundBits();
+    // Raw unhidden system-pad held bits captured before savestate::hide() strips D-Left/D-Right.
+    u32 rawSystemHeld(int port);
     // Inactive opt-in seam for curated modes that disallow quick savestate
     // save/load during an active run (false by default; reset on attach/detach).
     void setModeBlocked(bool blocked);

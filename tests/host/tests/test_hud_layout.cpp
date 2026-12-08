@@ -608,23 +608,23 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
     host::fakes::setTrackerFrame(220);
     CHECK(ui::ledgedashHudVisible());
 
-    // Smooth 5f fade-in, 150f hold, and 9f fade-out (respecting game::frozen()).
+    // Smooth 2f fade-in, 240f total lifetime (4.0s), and monotonic final-20f dissolve (respecting game::frozen()).
     gfx::setWidescreen(true);
     gfx::forgetWidths();
     canvas::clear();
     ui::drawLedgedashHud();
     u32 alphaIn0 = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
-    host::fakes::setTrackerFrame(224);
+    host::fakes::setTrackerFrame(222);
     canvas::clear();
     ui::drawLedgedashHud();
     u32 alphaFull = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK(alphaIn0 > 0u && alphaIn0 < alphaFull);
 
-    // Fade-out spans frames 150..158 with monotonically decreasing alpha, then hides on frame 159.
+    // Final-20f dissolve spans frames 220..239 with monotonically decreasing alpha, then hides at 240.
     u32 prevOut = alphaFull + 1u;
-    for (int f = 0; f < 9; f++)
+    for (int f = 0; f < 20; f++)
     {
-        host::fakes::setTrackerFrame(220 + 150 + f);
+        host::fakes::setTrackerFrame(220 + 220 + f);
         CHECK(ui::ledgedashHudVisible());
         canvas::clear();
         ui::drawLedgedashHud();
@@ -633,17 +633,17 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
         CHECK(a > 0u && a < prevOut);
         prevOut = a;
     }
-    host::fakes::setTrackerFrame(220 + 159);
+    host::fakes::setTrackerFrame(220 + 240);
     CHECK(!ui::ledgedashHudVisible());
 
-    // During Frame Advance (game::frozen()), fade-in snaps to full alpha immediately and ends cleanly at kLifetime (150).
+    // During Frame Advance (game::frozen()), fade-in snaps to full alpha immediately and ends cleanly at kLifetime (240).
     host::fakes::setFrozen(true);
     host::fakes::setTrackerFrame(220);
     canvas::clear();
     ui::drawLedgedashHud();
     u32 alphaFrozen = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK_EQ(alphaFull, alphaFrozen);
-    host::fakes::setTrackerFrame(220 + 150);
+    host::fakes::setTrackerFrame(220 + 240);
     CHECK(!ui::ledgedashHudVisible());
     host::fakes::setFrozen(false);
 }

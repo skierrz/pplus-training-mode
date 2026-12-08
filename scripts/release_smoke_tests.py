@@ -119,10 +119,9 @@ def _real_fighter_swap_mario_to_peach(emu):
     if sched is None or (emu.u8(sched + nav.SCHEDULER_FLAGS) & nav.SCHEDULER_STOP_TASKS) == 0:
         raise ReleaseSmokeError("gameplay tasks were not held frozen while Lab Menu open")
 
-    # Master-Detail opens inside Lab options pane: B focuses Category Rail (0 = Lab),
-    # Down x6 -> Stage & Cast (6), A -> enters Stage & Cast on row 0 (Fighter Swap),
+    # Left-Rail opens directly focused on the Left Rail (0 = Lab):
+    # Down x5 -> Stage & Cast (5), A -> enters Stage & Cast on row 0 (Fighter Swap),
     # A -> enters Fighter Swap on row 0 (P1 Fighter).
-    emu.press(0, ["B"], frames=2, after=5)
     for _ in range(LT.MAIN_STAGE_CAST):
         emu.press(0, [], stick=LT.DOWN, frames=2, after=4)
     emu.press(0, ["A"], frames=3, after=6)

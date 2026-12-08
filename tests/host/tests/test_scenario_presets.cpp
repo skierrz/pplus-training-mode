@@ -715,16 +715,18 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     // Lab (kGeneral) has 11 rows (Controls is top-level category 6 of 7).
     const ui::Page& gen = ui::pages::kGeneral;
     REQUIRE(gen.count == 11);
-    CHECK(strcmp(gen.options[7].name, "Move Staling") == 0);
+    CHECK(strcmp(gen.options[6].name, "Move Staling") == 0);
     const ui::Page& disp = ui::pages::kDisplayOptions;
     REQUIRE(disp.count == 13);
-    CHECK(strcmp(disp.options[0].name, "Frame Meter") == 0);
-    CHECK(strcmp(disp.options[1].name, "Move Frame Data") == 0);
-    CHECK(strcmp(disp.options[5].name, "Combo Counter") == 0);
-    CHECK(strcmp(disp.options[9].name, "Match HUD") == 0);
-    CHECK(strcmp(disp.options[10].name, "Colorblind Mode") == 0);
-    CHECK(strcmp(disp.options[11].name, "Overlays & Bars") == 0);
-    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[11].max);
+    CHECK(strcmp(disp.options[0].name, "Hitboxes") == 0);
+    CHECK(strcmp(disp.options[1].name, "Hitbox Colors") == 0);
+    CHECK(strcmp(disp.options[3].name, "Overlays & Bars") == 0);
+    CHECK_EQ(ui::pages::P_HUD_OVERLAYS, disp.options[3].max);
+    CHECK(strcmp(disp.options[4].name, "Combo Counter") == 0);
+    CHECK(strcmp(disp.options[8].name, "Frame Meter") == 0);
+    CHECK(strcmp(disp.options[9].name, "Move Frame Data") == 0);
+    CHECK(strcmp(disp.options[10].name, "Match HUD") == 0);
+    CHECK(strcmp(disp.options[11].name, "Colorblind Mode") == 0);
     CHECK(strcmp(disp.options[12].name, "Debug & Collision") == 0);
     CHECK_EQ(ui::pages::P_DEBUG, disp.options[12].max);
     const ui::Page& hudOvl = ui::pages::kHudOverlays;

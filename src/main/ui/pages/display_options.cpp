@@ -161,25 +161,25 @@ namespace pages {
            name, NULL, cb, main::extraLoaded)
 
     static const Option kRows[] = {
-        TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 2, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.moveFrameData),
-                        main::kStudyModeCount, main::kStudyOff, "Move Frame Data", kStudyModes, NULL,
-                        frameMeterChildEnabled),
-        TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
-        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
-                        "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
-        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
-               "Button Labels", NULL, NULL, inputViewerChildEnabled),
-        TM_CHOICE_P("Combo Counter", general.comboCounter, kComboCounterModes, main::kComboCounterModeCount, 0, NULL),
         TM_CHOICE_P("Hitboxes", display.hitboxes, kWho, 4, 0, NULL),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(display.hitboxColorMode), main::kHitboxColorModeCount, 0,
                         "Hitbox Colors", kHitboxColors, NULL, hitboxColorsEnabled),
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch, kDiDisplayScratchOffset, main::kDiGuideModeCount + 1, 0,
                         "DI Display", kDiDisplayChoices, diDisplayRowChanged, diDisplayRowGate),
+        TM_MENU("Overlays & Bars", P_HUD_OVERLAYS),
+        TM_CHOICE_P("Combo Counter", general.comboCounter, kComboCounterModes, main::kComboCounterModeCount, 0, NULL),
+        TM_ROW_CHOICE_P(0, TM_FIELD(display.inputViewer), 4, 0, "Input Viewer", kWho, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.mode), 2, 0,
+                        "Remapped Buttons", kViewerModes, NULL, inputViewerChildEnabled),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.labels), 0, 1, 0,
+               "Button Labels", NULL, NULL, inputViewerChildEnabled),
+        TM_ROW_CHOICE_P(0, TM_FIELD(general.actionLog), 2, 0, "Frame Meter", kFrameMeterModes, NULL, main::extraLoaded),
+        TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(inputViewerOpts.moveFrameData),
+                        main::kStudyModeCount, main::kStudyOff, "Move Frame Data", kStudyModes, NULL,
+                        frameMeterChildEnabled),
         TM_CHOICE_P("Match HUD", display.hud, kMatchHudModes, main::kMatchHudModeCount, main::kMatchHudOn, NULL),
         TM_CHOICE_P("Colorblind Mode", osd.colorblindMode, kColorblindLabels, main::kColorblindCount,
                     main::kColorblindOff, NULL),
-        TM_MENU("Overlays & Bars", P_HUD_OVERLAYS),
         TM_MENU("Debug & Collision", P_DEBUG)
     };
 

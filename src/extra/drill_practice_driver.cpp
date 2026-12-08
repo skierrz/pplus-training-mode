@@ -550,15 +550,19 @@ namespace extra {
     }
 
     bool drillPracticeClaimsDpadLR() { return s_net != NULL && s_net->activeDrill == kPracticeDrillLedgedash; }
-    bool drillPracticeClaimsDpadDown()
+    bool drillPracticeClaimsDpadDown() { return false; }
+
+    void drillPracticeSyncTargetAnchor(int playerNo, float x, float y, float lr)
     {
-        if (s_net == NULL)
+        if (s_net == NULL || playerNo < 0 || playerNo >= game::kMaxFighters)
         {
-            return false;
+            return;
         }
-        const u8 tMode = getTargetMode(*s_net);
-        return (tMode == kTargetStationary || tMode == kTargetShielding)
-               && main::settings().controls.dpadDown != main::kDownFrameAdvance;
+        TargetCpuState& ts = s_net->sub.target[playerNo];
+        ts.anchorX = x;
+        ts.anchorY = y;
+        ts.anchorLr = lr != 0.0f ? lr : -1.0f;
+        ts.anchorValid = true;
     }
     const WdZoneState* drillPracticeWdZone() { return s_net != NULL ? &s_net->sub.wdZone : NULL; }
 #if TM_TEST_TELEMETRY
@@ -583,13 +587,7 @@ namespace extra {
             }
             return false;
         }
-        const u8 tMode = getTargetMode(net);
         u32 mask = (net.activeDrill == kPracticeDrillLedgedash) ? (game::kPadDLeft | game::kPadDRight) : 0u;
-        if ((tMode == kTargetStationary || tMode == kTargetShielding)
-            && main::settings().controls.dpadDown != main::kDownFrameAdvance)
-        {
-            mask |= game::kPadDDown;
-        }
         if (mask == 0u)
         {
             return false;
@@ -904,9 +902,6 @@ namespace extra {
         // ---- 5. L-Cancel & Float/Hover/DJC: Target Management ---------------
         else if (tMode != kTargetOff)
         {
-            bool hmnAir = isFighterAir(hm);
-            bool doRepos = ((net.pendingDpad & 4u) != 0u) && !hmnAir
-                           && (tMode == kTargetStationary || tMode == kTargetShielding);
             net.pendingDpad &= static_cast<u8>(~4u);
 
             for (int i = 0; i < n; i++)
@@ -926,7 +921,7 @@ namespace extra {
                     setNoReactPair(refs[i], true);
                     net.flags |= kFlagNoReact;
                 }
-                bool needPlace = doRepos || !ts.anchorValid;
+                bool needPlace = !ts.anchorValid;
                 if (needPlace)
                 {
                     computeTargetAnchor(hmnFs.x, fighterFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);
@@ -940,7 +935,7 @@ namespace extra {
                 }
                 if (needPlace)
                 {
-                    placeCpuStanding(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, doRepos);
+                    placeCpuStanding(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, false);
                 }
             }
         }

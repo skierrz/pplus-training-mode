@@ -119,7 +119,8 @@ namespace main {
         kDecrementButtonCount
     };
     enum DpadUp { kUpTaunt = 0, kUpNone };
-    enum DpadDown { kDownNone = 0, kDownFrameAdvance };
+    // Value 1 stays Frame Advance so existing SD saves keep their FA bind; 0 is the new Place CPU default.
+    enum DpadDown { kDownPlaceCpu = 0, kDownFrameAdvance = 1, kDownNone = 2, kDownCount = 3 };
 
     // Controls > Frame Advance / Frame Rewind conflict check (shared by Controls UI & sanitizeSettings).
     static inline bool frameAdvRewindConflict(u8 advanceBtn, u8 decrementBtn)
@@ -315,7 +316,9 @@ namespace main {
         kOsdFlagOnboardShift = 3,
         kOsdFlagOnboardMask = 3 << 3,      // 2-bit Lab Menu open count (0..3; 3 = graduated forever)
         kOsdOnboardGraduated = 3,
+        kOsdFlagRolling = 1 << 5,          // 0 = Pinned (default), 1 = Rolling FIFO OSD stack
         kOsdFlagsAll = kOsdFlagShowCpu | kOsdFlagMissesOnly | kOsdFlagFadeOverFighters | kOsdFlagOnboardMask
+                       | kOsdFlagRolling
     };
 
     struct OsdPresetsSettings {

@@ -715,6 +715,11 @@ namespace savestate {
         return bits;
     }
 
+    u32 rawSystemHeld(int port)
+    {
+        return (port >= 0 && port < kPorts) ? s_prevHeld[port] : 0u;
+    }
+
     static void hide(gfPadStatus* pads, u32 mask, const game::MatchState& m)
     {
         if (mask == 0)

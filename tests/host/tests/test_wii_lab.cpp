@@ -14,6 +14,7 @@
 #include <ip/ip_padconfig.h>
 #include <string.h>
 
+#include "extra/stage_geom_math.h"
 #include "host/canvas.h"
 #include "host/fakes.h"
 #include "host/log.h"
@@ -381,14 +382,10 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     setPad(pads[4], game::kPadL);
     stepBoth(pads);
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
-    // R held with Right direction fast-repeats P1 Damage and MUST NOT switch category on release.
+    // R held with Right direction fast-repeats P1 Damage (row 0) and MUST NOT switch category on release.
     setPad(pads[4], 0);
     stepBoth(pads);
-    setPad(pads[4], game::kPadDDown); // row 0 (Frame Advance) -> row 1 (P1 Damage)
-    stepBoth(pads);
-    CHECK_EQ(1, static_cast<int>(lab_uut::s_menu.cursor[ui::pages::P_GENERAL]));
-    setPad(pads[4], 0);
-    stepBoth(pads);
+    CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.cursor[ui::pages::P_GENERAL]));
     for (int f = 0; f < 6; f++)
     {
         setPad(pads[4], game::kPadR, 80, 0);
@@ -644,7 +641,8 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     }
     CHECK_EQ(0, static_cast<int>(main::settings().general.frameAdvance));
 
-    // Sideways 2 (kPadA | kPadWii2) still confirms and toggles Frame Advance on row 0.
+    // Sideways 2 (kPadA | kPadWii2) confirms and toggles Frame Advance on row 4.
+    lab_uut::s_menu.cursor[ui::pages::P_GENERAL] = 4;
     setPad(pads[4], 0);
     stepBoth(pads);
     setPad(pads[4], game::kPadA | game::kPadWii2);
@@ -873,4 +871,106 @@ TEST(wii_lab, sanitize_settings_clamps_hitbox_di_and_accent_enums)
     CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.comboTrainer.meterNumbers));
     CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.inputViewerOpts.moveFrameData));
     CHECK_EQ(main::kStudyModeCount - 1, static_cast<int>(s.inputViewerOpts.hitboxArrows));
+}
+
+namespace {
+    static int s_placeCpuCalls = 0;
+    static void countPlaceCpuCall(int call)
+    {
+        if (call == main::kScenarioComboReposition)
+        {
+            s_placeCpuCalls++;
+        }
+    }
+}
+
+TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
+{
+    setupLab();
+    s_placeCpuCalls = 0;
+    main::ExtraHooks hooks;
+    main::initExtraHooks(hooks);
+    hooks.scenarioCall = countPlaceCpuCall;
+    main::setExtraHooks(&hooks);
+
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    stepBoth(pads);
+
+    // 1. Default D-Pad Down == Place CPU: clean tap fires kScenarioComboReposition immediately.
+    CHECK_EQ(static_cast<int>(main::kDownPlaceCpu), static_cast<int>(main::settings().controls.dpadDown));
+    setPad(pads[0], game::kPadDDown);
+    stepBoth(pads);
+    CHECK_EQ(1, s_placeCpuCalls);
+    CHECK_EQ(0u, pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown); // hidden from fighter down-taunt
+
+    // 2. Strict diagonal reject: same-frame D-Down+D-Left and rocking from held D-Right into D-Down both rejected.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadDDown | game::kPadDLeft);
+    stepBoth(pads);
+    CHECK_EQ(1, s_placeCpuCalls);
+
+    setPad(pads[0], game::kPadDRight);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadDRight | game::kPadDDown);
+    stepBoth(pads);
+    CHECK_EQ(1, s_placeCpuCalls);
+
+    // 3. Rebind to Frame Advance: toggles FA, never calls Place CPU.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadDown = main::kDownFrameAdvance;
+    setPad(pads[0], game::kPadDDown);
+    stepBoth(pads);
+    CHECK_EQ(1, s_placeCpuCalls);
+    CHECK_EQ(1, static_cast<int>(main::settings().general.frameAdvance));
+
+    // 4. Rebind to None: neither toggles FA nor calls Place CPU, and leaves D-Down unhidden for down-taunt.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    main::settings().controls.dpadDown = main::kDownNone;
+    setPad(pads[0], game::kPadDDown);
+    stepBoth(pads);
+    CHECK_EQ(1, s_placeCpuCalls);
+    CHECK_EQ(1, static_cast<int>(main::settings().general.frameAdvance));
+    CHECK((pads[0].m_buttonsCurrentFrame.bits & game::kPadDDown) != 0u);
+
+    // 5. Pure placement geometry + Nana partner offset & ledge inward-flip.
+    extra::StageGeometry g;
+    memset(&g, 0, sizeof(g));
+    g.floor.leftX = -68.0f;
+    g.floor.rightX = 68.0f;
+    g.floor.centerY = 0.0f;
+    g.floor.valid = true;
+    g.platformCount = 1;
+    g.platforms[0].leftX = -35.0f;
+    g.platforms[0].rightX = -15.0f;
+    g.platforms[0].y = 27.0f;
+    g.platforms[0].valid = true;
+
+    float tx = 0.0f, ty = 0.0f, cpuLr = 0.0f, nanaX = 0.0f;
+    // Center stage facing right -> Popo at +13 facing left, Nana 6 units behind Popo at +19.
+    extra::computePlaceCpuTargets(0.0f, 0.0f, 1.0f, false, g, tx, ty, cpuLr, nanaX);
+    CHECK_NEAR(13.0f, tx, 0.05f);
+    CHECK_NEAR(0.0f, ty, 0.05f);
+    CHECK_NEAR(-1.0f, cpuLr, 0.01f);
+    CHECK_NEAR(19.0f, nanaX, 0.05f);
+
+    // Right ledge facing offstage -> flips inward to +48 facing right, Nana behind at +42 (both safely on stage).
+    extra::computePlaceCpuTargets(61.0f, 0.0f, 1.0f, false, g, tx, ty, cpuLr, nanaX);
+    CHECK_NEAR(48.0f, tx, 0.05f);
+    CHECK_NEAR(1.0f, cpuLr, 0.01f);
+    CHECK_NEAR(42.0f, nanaX, 0.05f);
+    CHECK(nanaX >= g.floor.leftX + 6.0f && nanaX <= g.floor.rightX - 6.0f);
+
+    // Grounded on BF left platform -> both Popo and Nana stay clamped on that platform at y = 27.
+    extra::computePlaceCpuTargets(-30.0f, 27.0f, 1.0f, false, g, tx, ty, cpuLr, nanaX);
+    CHECK_NEAR(27.0f, ty, 0.05f);
+    CHECK(tx >= -33.0f && tx <= -17.0f);
+    CHECK(nanaX >= -33.0f && nanaX <= -17.0f);
+
+    main::setExtraHooks(NULL);
+    teardownLab();
 }

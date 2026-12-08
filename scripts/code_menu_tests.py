@@ -59,7 +59,7 @@ CM_RUNTIME_SYNC_BYTES = frozenset(
 
 # Settings offsets (src/main/settings.h) and Controls page row index.
 SET_ALLOW_CODE_MENU = 32
-CONTROLS_CODE_MENU = 6  # Controls page row index of "Allow P+ Code Menu"
+CONTROLS_CODE_MENU = 11  # Controls page row index of "Allow P+ Code Menu"
 
 # Log lines from stub/render_hook.cpp and main/record/record.cpp.
 RX_DRAW_SKIP = re.compile(r"render hook: code menu open, draw skipped")
@@ -144,9 +144,9 @@ def set_allow_code_menu(lab, want_on, shot_name=None, shots=None):
 
 
 def reset_all_settings(lab):
-    """Run Reset Settings (double A on Draft C rail) through the real menu."""
+    """Run Controls > Reset Data > Reset Settings (double A) through the real menu."""
     lab.open_menu()
-    lab.main_to(LT.MAIN_RESET)
+    lab.menu_nav_to("Controls > Reset Data > Reset Settings")
     lab.tap(["A"])
     lab.tap(["A"])
     lab.close_menu()
@@ -384,9 +384,8 @@ def scenario_hide_hud(emu, aspect, notes, shots, ref_holder):
 
     # Frame Advance held across Code Menu open/close stays frozen on same frame.
     lab.open_menu()
-    lab.main_to(LT.MAIN_GENERAL)
-    lab.tap(["A"])
-    lab.tap(["A"])  # General > Frame Advance: Off -> On
+    lab.menu_nav_to("Lab > Frame Advance")
+    lab.tap(["A"])  # Lab > Frame Advance: Off -> On
     lab.back_to_main(1)
     lab.close_menu()
     if lab.setting(LT.SET_FRAME_ADVANCE) != 1:
@@ -409,9 +408,8 @@ def scenario_hide_hud(emu, aspect, notes, shots, ref_holder):
     if fa_anim1 != fa_anim0 or (fa_stop & 0x8) == 0:
         raise CodeMenuError(f"Frame Advance state lost across Code Menu (anim {fa_anim0}->{fa_anim1}, stop={fa_stop:#x})")
     lab.open_menu()
-    lab.main_to(LT.MAIN_GENERAL)
-    lab.tap(["A"])
-    lab.tap(["A"])  # General > Frame Advance: On -> Off
+    lab.menu_nav_to("Lab > Frame Advance")
+    lab.tap(["A"])  # Lab > Frame Advance: On -> Off
     lab.back_to_main(1)
     lab.close_menu()
     emu.advance(10)

@@ -83,16 +83,16 @@ STATUS_GUARD_DAMAGE = 0x1D
 MAIN_GENERAL, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST, MAIN_CONTROLS = range(7)
 MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9
 MAIN_DISABLED, MAIN_ROWS = (), 10
-GEN_FRAME_ADVANCE, GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND = 0, 1, 2, 3
-GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING = 4, 5, 6, 7
+GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND, GEN_PLAYER_SHIELDS = 0, 1, 2, 3
+GEN_FRAME_ADVANCE, GEN_GAME_SPEED, GEN_STALING, GEN_CAMERA = 4, 5, 6, 7
 GEN_RAIL_ROWS, GEN_TABS_ROWS = 8, 11
 GEN_ROWS = GEN_RAIL_ROWS
 CPU_PERCENT_ROW, CPU_LOCK_ROW = 0, 1
-CPU_SHIELD_HEALTH_ROW = 14
+CPU_SHIELD_HEALTH_ROW = 13
 INFO_PRESET, INFO_SIZE = 0, 1
-CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 6, 7
-OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs
-OSD_ROWS = 21         # Individual OSDs rows (Wavedash .. Mash Out)
+CONTROLS_MENU_STYLE, CONTROLS_CODE_MENU = 6, 11
+OSD_POWERSHIELD = 10  # visible row in OSDs > Individual OSDs
+OSD_ROWS = 21         # Individual OSDs rows (Wavedash .. Glide Toss / Items)
 DISPLAY_DEBUG = 8     # visible Display row at default (Debug & Collision is last visible row)
 DISPLAY_ROWS = 9      # visible Display rows at default (Frame Meter .. Debug & Collision)
 DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 6, 7, 8  # Display > Debug & Collision visible rows at default
@@ -415,7 +415,11 @@ class Lab:
             self.tap(["B"])
             st = self.read_menu_state()
 
-        # Rewind any open subpages back to depth 0.
+        # Rewind any open subpages back to depth 0 (if parked on the left rail
+        # inside a submenu, resume once with A so B backs out instead of closing).
+        if st["rail_focus"] and st["depth"] > 0:
+            self.tap(["A"])
+            st = self.read_menu_state()
         for _ in range(8):
             if st["depth"] == 0:
                 break
@@ -594,12 +598,18 @@ class Lab:
         return m
 
     def to_main_top(self, m):
-        """From where the open line `m` says the menu opened: B once per
-        subpage, once more to focus the Draft C left rail if in an options
-        pane, then up to rail index 0 (Lab)."""
-        for _ in range(int(m.group("depth"))):
+        """From where the open line `m` says the menu opened: if focused on the
+        left rail with a parked submenu, resume once with A so B backs out
+        instead of closing; then B once per subpage, once more to focus the
+        left rail if in an options pane, and up to rail index 0 (Lab)."""
+        depth = int(m.group("depth"))
+        rail = int(m.group("rail") or 0)
+        if rail != 0 and depth > 0:
+            self.tap(["A"])
+            rail = 0
+        for _ in range(depth):
             self.tap(["B"])
-        if int(m.group("rail") or 0) == 0:
+        if rail == 0:
             self.tap(["B"])
         self.up(int(m.group("main")))
 
@@ -1113,10 +1123,10 @@ def key_repeat(emu, lab, note):
 
 # Controls page (src/main/ui/pages/controls.cpp): Frame Decrement Button,
 # DPad Up and DPad Down rows, and their settings (main::Settings +29..31).
-CONTROLS_DPAD_UP, CONTROLS_DPAD_DOWN = 3, 4
+CONTROLS_DPAD_UP, CONTROLS_DPAD_DOWN = 2, 3
 SET_DECREMENT, SET_DPAD_UP, SET_DPAD_DOWN = 29, 30, 31
 UP_TAUNT, UP_NONE = 0, 1
-DOWN_NONE, DOWN_FRAME_ADVANCE = 0, 1
+DOWN_PLACE_CPU, DOWN_FRAME_ADVANCE, DOWN_NONE = 0, 1, 2
 STATUS_APPEAL = 0x10C  # every taunt (lib/BrawlHeaders ft/fighter.h)
 
 
@@ -1152,15 +1162,26 @@ def taunts(emu, lab, f, button):
 
 
 def dpad_bindings(emu, lab, human, cpu, note):
-    """Choices for D-pad up (Taunt, None) and down (None, Frame Advance),
-    each tried in the match."""
+    """Choices for D-pad up (Taunt, None) and down (Place CPU, Frame Advance,
+    None), each tried in the match."""
     defaults = [lab.setting(o) for o in (SET_DECREMENT, SET_DPAD_UP, SET_DPAD_DOWN)]
-    if defaults != [0, UP_TAUNT, DOWN_NONE]:
-        raise LabError(f"Frame Rewind, D-Pad Up, D-Pad Down start at {defaults}, not None, Taunt, None")
+    if defaults != [0, UP_TAUNT, DOWN_PLACE_CPU]:
+        raise LabError(f"Frame Rewind, D-Pad Up, D-Pad Down start at {defaults}, not None, Taunt, Place CPU")
     wait_standing(emu, lab, cpu, "the CPU")
     wait_standing(emu, lab, human, "P1")
     if not taunts(emu, lab, human, "DUP"):
         raise LabError("DPad Up = Taunt: D-pad up did not taunt")
+    # Default DPad Down = Place CPU: clean tap warps CPU ~13u in front of P1 without taunting.
+    p1_x0 = lab.f.state(human)["x"]
+    p1_lr0 = facing(lab, human)
+    hold_steps(emu, [({"buttons": ["DDOWN"]}, 2), ({}, 12)])
+    p1_st_after = lab.f.state(human)
+    cpu_st_after = lab.f.state(cpu)
+    dx_place = cpu_st_after["x"] - p1_st_after["x"]
+    note(f"DPad Down = Place CPU: P1 x={p1_x0:.1f} lr={p1_lr0:+.0f}, CPU x={cpu_st_after['x']:.1f} "
+         f"(dx={dx_place:+.1f}), P1 status={p1_st_after['status']:#x}")
+    if p1_st_after["status"] == STATUS_APPEAL or not (4.0 <= abs(dx_place) <= 20.0):
+        raise LabError(f"DPad Down = Place CPU failed (P1 status={p1_st_after['status']:#x}, dx={dx_place:+.1f})")
     set_dpad(emu, lab, UP_NONE, DOWN_NONE)
     up, down = taunts(emu, lab, human, "DUP"), taunts(emu, lab, human, "DDOWN")
     note(f"DPad Up = Taunt: taunt; DPad Up = None: taunt {up}; DPad Down = None: taunt {down}")
@@ -1181,7 +1202,7 @@ def dpad_bindings(emu, lab, human, cpu, note):
     note(f"DPad Down = Frame Advance: on {on}, game held {held}, off again {off == 0}")
     if on != 1 or not held or off != 0 or lab.f.state(human)["status"] == STATUS_APPEAL:
         raise LabError("DPad Down = Frame Advance did not turn frame advance on and off")
-    set_dpad(emu, lab, UP_TAUNT, DOWN_NONE)
+    set_dpad(emu, lab, UP_TAUNT, DOWN_PLACE_CPU)
 
 
 def write_u8(emu, lab, offset, value):
@@ -2219,13 +2240,13 @@ def cmd_test_lab(rest):
                 lab.back_to_main()
                 lab.close_menu()
                 nav.resume_training(emu)
-                # Let earlier Hit/Shield Adv. 150f OSDs finish expiring before Frame Advance freezes game::frozen().
-                emu.advance(115)
+                # Let earlier Hit/Shield Adv. 240f OSDs finish expiring before Frame Advance freezes game::frozen().
+                emu.advance(220)
 
                 step = "frame advance on"
                 nav.pause_training(emu)
                 lab.open_menu()
-                lab.tap(["A"])  # General; the menu opens on Main Menu, row 0
+                lab.menu_nav_to("Lab > Frame Advance")
                 lab.toggle_on(SET_FRAME_ADVANCE)
                 if lab.setting(SET_ADVANCE_BUTTON) != ADVANCE_L or lab.setting(SET_ADVANCE_DELAY) != 30:
                     raise LabError("Frame Advance Button is not L (the default), or the hold delay not 30")
@@ -2333,15 +2354,16 @@ def cmd_test_lab(rest):
                 m = lab.wait_log("the lab menu to open with Start", MENU_OPENED, pos)
                 if nav.training_paused(emu):
                     raise LabError("Start opened Training's pause as well as the lab menu")
-                # The menu opens again where it was left: here the
-                # Controls page, on Menu Style, where Start closed it.
+                # Reopening Left-Rail starts focused on Left Rail with the last
+                # page (Controls, Menu Style) parked on the right pane.
                 emu.advance(4)
                 shot("lab-reopen-controls")
-                note(f"reopened on page {m.group('title')!r} row {m.group('row')} (depth {m.group('depth')}), "
-                     f"where it was closed")
-                if m.group("title") != "Controls" or int(m.group("row")) != CONTROLS_MENU_STYLE:
-                    raise LabError(f"the menu reopened on {m.group('title')!r} row {m.group('row')}, not where it "
-                                   f"was left (Controls, row {CONTROLS_MENU_STYLE})")
+                note(f"reopened on page {m.group('title')!r} row {m.group('row')} (depth {m.group('depth')}, "
+                     f"rail {m.group('rail')}), parked where it was closed")
+                if (m.group("title") != "Controls" or int(m.group("row")) != CONTROLS_MENU_STYLE
+                        or int(m.group("rail") or 0) != 1):
+                    raise LabError(f"the menu reopened on {m.group('title')!r} row {m.group('row')} "
+                                   f"rail {m.group('rail')}, expected Controls row {CONTROLS_MENU_STYLE} on rail")
                 lab.to_main_top(m)
                 try:
                     emu.wait_for("HUD layer hidden while menu open", lambda: not hud_layer_shown(emu), 30, every=1)
@@ -2358,31 +2380,38 @@ def cmd_test_lab(rest):
                 if hud_layer_shown(emu) or hud_diff < 5.0:
                     raise LabError(f"the damage HUD still shows under the open menu (layer shown "
                                    f"{hud_layer_shown(emu)}, difference {hud_diff:.1f})")
-                lab.tap(["A"])  # Re-enter Lab (Master-Detail preserves cursor on Controls row 8)
-                lab.up(GEN_RAIL_ROWS - 1)  # Move to row 0: Frame Advance On, highlighted
+                lab.tap(["A"])  # Enter Lab pane from Left Rail
+                lab.menu_select_row("Frame Advance")
                 opened = shot("restyle-general")
                 shot("restyle-toggle-on")
-                menu_check(note, closed, opened, xscale, "Lab (Frame Advance On, highlighted)", cursor_row=0,
-                           count=GEN_RAIL_ROWS, on_box_row=0, off_box_row=GEN_LOCK_PLAYER)
-                lab.down(GEN_LOCK_PLAYER)
+                menu_check(note, closed, opened, xscale, "Lab (Frame Advance On, highlighted)",
+                           cursor_row=GEN_FRAME_ADVANCE, count=GEN_RAIL_ROWS,
+                           on_box_row=GEN_FRAME_ADVANCE, off_box_row=GEN_LOCK_PLAYER,
+                           name_row=GEN_PLAYER_SHIELDS)
+                lab.menu_select_row("Lock P1 Damage")
                 opened = shot("restyle-toggle-off")
                 menu_check(note, closed, opened, xscale, "Lab (Lock P1 Damage Off, highlighted)",
-                           cursor_row=GEN_LOCK_PLAYER, count=GEN_RAIL_ROWS, on_box_row=0, off_box_row=GEN_LOCK_PLAYER)
-                lab.up(GEN_LOCK_PLAYER)
+                           cursor_row=GEN_LOCK_PLAYER, count=GEN_RAIL_ROWS,
+                           on_box_row=GEN_FRAME_ADVANCE, off_box_row=GEN_LOCK_PLAYER,
+                           name_row=GEN_PLAYER_SHIELDS)
+                lab.menu_select_row("Frame Advance")
                 lab.tap(["A"])  # Frame Advance back Off via Lab menu
                 if lab.setting(SET_FRAME_ADVANCE) != 0:
                     raise LabError("A on Lab > Frame Advance did not turn frame advance off")
                 n_close = len(re.findall(r"lab: menu closed", emu.synced_log_text()))
-                lab.tap(["B"])  # focus Draft C left rail
+                lab.tap(["B"])  # focus Left Rail
                 if len(re.findall(r"lab: menu closed", emu.synced_log_text())) != n_close:
                     raise LabError("first B in options pane closed the lab menu instead of focusing left rail")
                 lab.tap(["B"])  # B on rail closes the lab menu cleanly
                 if len(re.findall(r"lab: menu closed", emu.synced_log_text())) != n_close + 1:
                     raise LabError("B on left rail did not close the lab menu")
                 note("Start mode: B focuses left rail, second B on rail closes the menu")
-                m_reopen = lab.open_menu(keep=True)  # Master-Detail reopens inside committed Lab pane (not rail!)
-                if int(m_reopen.group("rail") or 0) != 0:
-                    raise LabError("Master-Detail reopen after B-close on rail left player stranded on left rail")
+                m_reopen = lab.open_menu(keep=True)  # Always reopens focused on Left Rail (parked preview on right)
+                if int(m_reopen.group("rail") or 0) != 1:
+                    raise LabError("Left-Rail reopen did not start focused on Left Rail")
+                lab.tap(stick=RIGHT)  # Right on Left Rail must not enter the right pane
+                if not lab.read_menu_state()["rail_focus"]:
+                    raise LabError("Right on Left Rail entered the right pane (should require A)")
                 lab.to_main_top(m_reopen)
 
                 step = "Start mode: OSD Menu scroll and toggle"
@@ -2400,8 +2429,8 @@ def cmd_test_lab(rest):
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
                 # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > VISIBLE_ROWS = 10).
-                # Visible row 8 (Tech Lockout) has no descenders for glyph measurement.
-                lab.menu_select_row("Mash Out")
+                # Visible row 8 (Boost Grab / DACUS) has no descenders for glyph measurement.
+                lab.menu_select_row("Glide Toss / Items")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
                            cursor_row=shots.VISIBLE_ROWS - 1, count=OSD_ROWS,
