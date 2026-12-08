@@ -106,6 +106,7 @@ NOT_DRAWN_FILES = [
 WALKED_FILES = {
     "main/ui/menu.cpp",
     "main/ui/menu_draw.cpp",
+    "main/ui/menu_theme_core.h",
     "main/ui/lab_menu.cpp",
     "main/ui/info_display.cpp",
     "main/ui/ledgedash_hud.cpp",

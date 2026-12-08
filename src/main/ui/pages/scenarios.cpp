@@ -148,6 +148,14 @@ namespace pages {
     static void stopPracticeDrill() { main::extraScenarioCall(main::kScenarioStopDrill); }
     static void resetScenarioSettings() { main::extraScenarioCall(main::kScenarioResetScenarioSettings); }
     static void resetDrillSettings() { main::extraScenarioCall(main::kScenarioResetDrillSettings); }
+    static void scenarioTechSoundChanged()
+    {
+        if (scenarioMenuState()->techSound != 0)
+        {
+            ui::auditionAudioCue();
+        }
+        main::extraScenarioChanged();
+    }
 
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kPresets)
@@ -257,7 +265,7 @@ namespace pages {
                TM_SCEN_OFF(techInvisDelay), 0, 15, 0, "Invisibility Delay", "%df", main::extraScenarioChanged,
                scenarioTechInvisDelayActive),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
-               TM_SCEN_OFF(techSound), 0, 1, 0, "Tech Sound Cue", NULL, main::extraScenarioChanged,
+               TM_SCEN_OFF(techSound), 0, 1, 0, "Tech Sound Cue", NULL, scenarioTechSoundChanged,
                scenarioTechchaseActive),
         TM_SCEN_CHOICE("Tumble Drift", techPreDrift, kPreTechDriftLabels, 6, 0, scenarioTechchaseActive),
         TM_SCEN_CHOICE("DI", techTdi, kTechTdis, 5, 0, scenarioTechchaseActive),

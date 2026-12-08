@@ -17,6 +17,21 @@ namespace cpu {
         gy = gy + accel < -maxFall ? -maxFall : gy + accel;
     }
 
+    static float cpuStageCenterX()
+    {
+        void* camera = display::cameraController();
+        if (camera != NULL)
+        {
+            const float* z = reinterpret_cast<const float*>(reinterpret_cast<u32>(camera) + 0x158u);
+            if (game::isRamSpan(reinterpret_cast<u32>(z), 8u) && z[0] < z[1]
+                && z[0] > -2000.0f && z[1] < 2000.0f)
+            {
+                return 0.5f * (z[0] + z[1]);
+            }
+        }
+        return 0.0f;
+    }
+
     static const u8 kTechFromRandom[4] = {kTechInPlace, kTechAway, kTechTowards, kTechNone};
 
     inline void Brain::chooseTech(const Owner& who)
@@ -186,15 +201,16 @@ namespace cpu {
             // (Term_Passive_Fb 0x80FAB024, Passive_Fb entry 0x80FB563C). Wait
             // until within kTechRollLead frames of impact so the CPU does not
             // drift in tumble before landing unless Pre-Tech Drift is active.
-            if (techPressed && v.hitlag == 0 && (tech == kTechAway || tech == kTechTowards))
+            if (techPressed && v.hitlag == 0
+                && (tech == kTechAway || tech == kTechTowards || tech == kTechToCenter || tech == kTechToLedge))
             {
                 if (!checkedLand)
                 {
                     nLand = slipping ? framesToSlipTech(v.motionFrame, v.motionRate) : framesToLand(kTechRollLead, lift);
                     checkedLand = true;
                 }
-                float rx = techRollStickX(tech, toward, nLand, true, 0, allowStick, param(kParamRollStick, 0.2f),
-                                          param(kParamWiggleStick, 0.75f));
+                float rx = techRollStickXStage(tech, toward, v.x, cpuStageCenterX(), nLand, true, 0, allowStick,
+                                               param(kParamRollStick, 0.2f), param(kParamWiggleStick, 0.75f));
                 if (rx != 0.0f)
                 {
                     out.x = rx;
@@ -211,7 +227,14 @@ namespace cpu {
                 {
                     nLand = framesToLand(kTechRollLead, lift);
                 }
-                float dx = preTechDriftStickX(driftMode, tech, toward, preTechRoll, nLand, 0, true,
+                int driftTech = tech;
+                float driftToward = toward;
+                if (tech == kTechToCenter || tech == kTechToLedge)
+                {
+                    driftTech = kTechTowards;
+                    driftToward = stageRelativeDir(v.x, cpuStageCenterX(), tech == kTechToCenter, toward);
+                }
+                float dx = preTechDriftStickX(driftMode, driftTech, driftToward, preTechRoll, nLand, 0, true,
                                               param(kParamWiggleStick, 0.75f));
                 if (dx != 0.0f)
                 {
@@ -280,6 +303,12 @@ namespace cpu {
             break;
         case kGetupTowards:
             out.x = toward;
+            break;
+        case kGetupToCenter:
+            out.x = stageRelativeDir(v.x, cpuStageCenterX(), true, toward);
+            break;
+        case kGetupToLedge:
+            out.x = stageRelativeDir(v.x, cpuStageCenterX(), false, toward);
             break;
         default:
             out.buttons = kAttack;

@@ -295,7 +295,7 @@ TABLES = {
         "Show or hide 3D character models for P1, CPU, or Both.",
         "Toggle rendering of the 3D stage background and geometry.",
         "Show or hide hit sparks, smoke, and visual particle effects.",
-        "Show or hide Brawl's match timer, damage percents, and tags.",
+        "Show full Brawl HUD (On), top Timer Only (hides fighter plates), or Off.",
     ],
     "kComboTrainerDesc": [
         "Return the CPU to its anchor point when hitstun ends.",
@@ -307,8 +307,8 @@ TABLES = {
         "Fine-tune frames added to the post-hitstun reset window.",
     ],
     "kTechDesc": [
-        "Choose how the CPU techs knockdowns (or Random weights).",
-        "Choose the CPU wakeup action after a missed tech.",
+        "Choose how the CPU techs knockdowns (including To Center / To Ledge).",
+        "Choose the CPU wakeup action (including roll To Center / To Ledge).",
         DESC_TECH_INVIS,
         DESC_TECH_DELAY,
         DESC_TECH_SOUND,
@@ -425,6 +425,7 @@ TABLES = {
         "Adjust OSD card opacity from 0% (transparent) to 100% (solid).",
         "Background color preset for Info Display panels.",
         "Adjust Info Display opacity (adds drop shadow at low values).",
+        "Dim peripheral HUD panels to 32% opacity whenever a fighter passes behind them.",
     ],
     "kReversalDesc": [
         "Choose On-Hit, On-Shield, On-Getup, or On-Ledge slots to edit.",
@@ -629,7 +630,40 @@ EXTRA_STR_TABLES = [
     ("kExtraStrInfoFmts", "src/main/ui/info_display.cpp", "kFmts"),
     ("kExtraStrScenTips", "src/extra/scenario_presets_core.inl", "kTips"),
     ("kExtraStrScenPlate", "src/extra/scenario_presets_core.inl", "kPlateStr"),
+    ("kExtraStrRosterNames", "src/extra/fighter_swap.cpp", "kRosterNames"),
 ]
+
+# Exact Credits string order matching src/common/credits_modal.h and scripts/gen_menu_strings.py.
+CREDITS_MACROS = [
+    "TM_CREDITS_TITLE",
+    "TM_CREDITS_SUBTITLE",
+    "TM_CREDITS_LICENSE",
+    "TM_CREDITS_N0", "TM_CREDITS_R0A", "TM_CREDITS_R0B",
+    "TM_CREDITS_N1", "TM_CREDITS_R1A", None,
+    "TM_CREDITS_N2", "TM_CREDITS_R2A", None,
+    "TM_CREDITS_N3", "TM_CREDITS_R3A", "TM_CREDITS_R3B",
+    "TM_CREDITS_N4", "TM_CREDITS_R4A", None,
+    "TM_CREDITS_N5", "TM_CREDITS_R5A", "TM_CREDITS_R5B",
+    "TM_CREDITS_N6", "TM_CREDITS_R6A", None,
+    "TM_CREDITS_N7", "TM_CREDITS_R7A", None,
+    "TM_CREDITS_N8", "TM_CREDITS_R8A", None,
+]
+
+
+def _extract_credits_table(root: pathlib.Path) -> list[str]:
+    text = (root / "src/common/credits_modal.h").read_text(encoding="utf-8")
+    defs = {}
+    for m in re.finditer(r'^\s*#define\s+(TM_CREDITS_\w+)\s+"((?:\\.|[^"\\])*)"', text, re.MULTILINE):
+        defs[m.group(1)] = m.group(2)
+    items = []
+    for name in CREDITS_MACROS:
+        if name is None:
+            items.append("")
+        else:
+            if name not in defs:
+                raise ValueError(f"Missing {name} in src/common/credits_modal.h")
+            items.append(defs[name])
+    return items
 
 
 def _extract_nul_table(root: pathlib.Path, rel_path: str, var_name: str) -> list[str]:
@@ -720,6 +754,9 @@ def generate_inc(root: pathlib.Path):
         start = len(row_strings)
         row_strings.extend(items)
         extra_spans.append((enum_name, start, len(items)))
+    cred_items = _extract_credits_table(root)
+    extra_spans.append(("kExtraStrCredits", len(row_strings), len(cred_items)))
+    row_strings.extend(cred_items)
 
     raw = b"".join(s.encode("ascii") + b"\x00" for s in row_strings)
     if len(raw) > 65535:

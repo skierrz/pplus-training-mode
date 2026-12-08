@@ -15,6 +15,7 @@
 #include "main/settings.h"
 #include "main/storage/settings_file.h"
 #include "main/ui/info_display.h"
+#include "main/ui/osd.h"
 #include "menu/game/training.h"
 #include "menu/sound.h"
 #include "shared/game/pad_map.h"
@@ -106,8 +107,21 @@ namespace cpu {
     }
     void freezeCpuToggle()
     {
+        g_freezeCpuLabel[0] = g_freezeCpuLabel[0] ? '\0' : 'F';
     }
     void moveCpuToggle()
+    {
+        g_moveCpuLabel[0] = g_moveCpuLabel[0] ? '\0' : 'M';
+    }
+    bool freezeCpuActive()
+    {
+        return g_freezeCpuLabel[0] != '\0';
+    }
+    bool moveCpuActive()
+    {
+        return g_moveCpuLabel[0] != '\0';
+    }
+    void nudgePos(Fighter*, float, float)
     {
     }
     // src/main/cpu/driver.cpp, view.cpp.
@@ -182,6 +196,20 @@ namespace record {
     }
     void slotChanged()
     {
+    }
+    bool playbackActive()
+    {
+        return false;
+    }
+    void stopPlayback()
+    {
+    }
+}
+
+namespace osd {
+    float fighterOcclusionAlpha(float, float, float, float)
+    {
+        return 1.0f;
     }
 }
 

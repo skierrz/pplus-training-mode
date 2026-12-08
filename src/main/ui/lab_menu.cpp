@@ -1,9 +1,16 @@
 #include "main/ui/lab_menu.h"
 
+#include <string.h>
+
+#include "main/cpu/options.h"
 #include "main/lab.h"
 #include "main/record/record.h"
 #include "main/settings.h"
+#include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
+#ifdef __MWERKS__
+#include "shared/game/heap.h"
+#endif
 
 namespace tm {
 namespace ui {
@@ -35,12 +42,104 @@ namespace ui {
         static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0])), kRailUtilities
     };
 
+    struct StopEscapeBuf {
+        Option rows[kGeneralRowCount + 1];
+        Page page;
+        const Page* pages[P_COUNT];
+    };
+#ifdef __MWERKS__
+    static StopEscapeBuf* s_stopBuf = NULL;
+#else
+    static StopEscapeBuf s_stopBufStatic;
+    static StopEscapeBuf* s_stopBuf = &s_stopBufStatic;
+#endif
+
+    static void onStopEscapeRow()
+    {
+        if (cpu::moveCpuActive())
+        {
+            cpu::moveCpuToggle();
+        }
+        else if (cpu::freezeCpuActive())
+        {
+            cpu::freezeCpuToggle();
+        }
+        else if (record::playbackActive())
+        {
+            record::stopPlayback();
+        }
+        syncStopEscapeRow();
+    }
+
     const MenuDef& labMenu()
     {
         return s_labMenu;
     }
 
 #pragma force_active on
+    bool hasStopEscapeRow()
+    {
+        return s_stopBuf != NULL && s_labMenu.pages == s_stopBuf->pages;
+    }
+
+    bool syncStopEscapeRow()
+    {
+        if (s_labMenu.pages != kPages && !hasStopEscapeRow())
+        {
+            return false;
+        }
+        const char* stopLabel = NULL;
+        if (cpu::moveCpuActive())
+        {
+            stopLabel = "Stop Move CPU";
+        }
+        else if (cpu::freezeCpuActive())
+        {
+            stopLabel = "Stop Freeze CPU";
+        }
+        else if (record::playbackActive())
+        {
+            stopLabel = "Stop Playback";
+        }
+        if (stopLabel == NULL || kGeneral.options == NULL || kGeneral.count == 0
+            || kGeneral.count > kGeneralRowCount)
+        {
+            if (hasStopEscapeRow())
+            {
+                s_labMenu.pages = kPages;
+            }
+            return false;
+        }
+#ifdef __MWERKS__
+        if (s_stopBuf == NULL)
+        {
+            s_stopBuf = static_cast<StopEscapeBuf*>(game::allocNetworkZero(static_cast<u32>(sizeof(StopEscapeBuf))));
+            if (s_stopBuf == NULL)
+            {
+                return false;
+            }
+        }
+#endif
+        memset(&s_stopBuf->rows[0], 0, sizeof(Option));
+        s_stopBuf->rows[0].kind = kKindFunc;
+        s_stopBuf->rows[0].name = stopLabel;
+        s_stopBuf->rows[0].onChange = onStopEscapeRow;
+        for (u8 i = 0; i < kGeneral.count; i++)
+        {
+            s_stopBuf->rows[i + 1] = kGeneral.options[i];
+        }
+        s_stopBuf->page.title = kGeneral.title;
+        s_stopBuf->page.options = s_stopBuf->rows;
+        s_stopBuf->page.count = static_cast<u8>(kGeneral.count + 1);
+        for (int i = 0; i < P_COUNT; i++)
+        {
+            s_stopBuf->pages[i] = kPages[i];
+        }
+        s_stopBuf->pages[P_GENERAL] = &s_stopBuf->page;
+        s_labMenu.pages = s_stopBuf->pages;
+        return true;
+    }
+
     void setLabMenuPages(const Page* const* pages, u8 pageCount)
     {
         if (pages != NULL && pageCount > 0 && pageCount <= kMaxPages)
@@ -68,6 +167,9 @@ namespace ui {
     void resetLabMenuLayout()
     {
         s_labMenu.pages = kPages;
+#ifdef __MWERKS__
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_stopBuf));
+#endif
         s_labMenu.pageCount = P_COUNT;
         s_labMenu.categoryCount = kCategoryCount;
         s_labMenu.categoryPages = kCategoryPages;

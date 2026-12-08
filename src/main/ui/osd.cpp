@@ -4,9 +4,11 @@
 #include <cstdio>
 #include <string.h>
 #ifdef __MWERKS__
+#include <gf/gf_camera.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <memory.h>
+#include "shared/game/frame.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #endif
@@ -382,7 +384,6 @@ namespace osd {
         {
             alpha = ui::style::easeOutCubic(static_cast<float>(age + 1) / kEnterFrames);
         }
-        u32 a256 = alpha >= 0.999f ? 256u : static_cast<u32>(alpha * 256.0f);
 
         float xs = gfx::xScale();
         float ws = widthScale(xs);
@@ -407,6 +408,8 @@ namespace osd {
             cx = left + w * 0.5f;
         }
         float bottom = top + h;
+        alpha *= fighterOcclusionAlpha(left, top, left + w, bottom);
+        u32 a256 = alpha >= 0.999f ? 256u : static_cast<u32>(alpha * 256.0f);
         // Prevent overlap while an older card glides up above an entering card:
         // keep bottom anchored and reveal the entering card cleanly below prevBot.
         if (at.dy < 0.0f && age < kLifetime)
@@ -564,5 +567,62 @@ namespace osd {
             }
         }
     }
+
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
+    float fighterOcclusionAlpha(float x0, float y0, float x1, float y1)
+    {
+        if ((main::settings().osdPresets.flags & main::kOsdFlagFadeOverFighters) == 0u)
+        {
+            return 1.0f;
+        }
+#ifdef __MWERKS__
+        static u32 s_occFrame = 0xFFFFFFFFu;
+        static int s_occCount = 0;
+        static float s_occX[game::kMaxFighters];
+        static float s_occY[game::kMaxFighters];
+        u32 frame = game::frameCounter();
+        if (frame != s_occFrame)
+        {
+            s_occFrame = frame;
+            s_occCount = 0;
+            gfCameraManager* camMgr = gfCameraManager::getManager();
+            if (game::isRam(camMgr))
+            {
+                game::FighterRef refs[game::kMaxFighters];
+                int n = game::listFighters(refs, game::kMaxFighters);
+                for (int i = 0; i < n && s_occCount < game::kMaxFighters; i++)
+                {
+                    game::FighterState st;
+                    if (!game::readState(refs[i], st))
+                    {
+                        continue;
+                    }
+                    Vec3f wp(st.x, st.y + 8.0f, 0.0f);
+                    Vec2f sp(0.0f, 0.0f);
+                    camMgr->m_cameras[0].calcProjection3Dto2D(&wp, &sp);
+                    if (sp.m_x >= -64.0f && sp.m_x <= 704.0f && sp.m_y >= -64.0f && sp.m_y <= 544.0f)
+                    {
+                        s_occX[s_occCount] = sp.m_x;
+                        s_occY[s_occCount] = sp.m_y;
+                        s_occCount++;
+                    }
+                }
+            }
+        }
+        return ui::layout::fighterOcclusionScale(true, x0, y0, x1, y1, s_occX, s_occY, s_occCount,
+                                                 36.0f * gfx::xScale(), 36.0f);
+#else
+        (void)x0;
+        (void)y0;
+        (void)x1;
+        (void)y1;
+        return 1.0f;
+#endif
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
 }
 }

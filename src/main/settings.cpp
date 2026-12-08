@@ -132,6 +132,7 @@ namespace main {
             TM_CLAMP(general.comboCounter, 0, kComboCounterModeCount - 1),
             TM_CLAMP(controls.advanceDelay, 5, 60),
             TM_CLAMP(controls.menuStyle, 0, kMenuStyleCount - 1),
+            TM_CLAMP(display.hud, 0, kMatchHudModeCount - 1),
             TM_CLAMP(display.heatmap, 0, 3),
             TM_CLAMP(display.heatmapBounds, 0, 1),
             TM_CLAMP(display.heatmapOpacity, 20, 100),
@@ -159,6 +160,8 @@ namespace main {
             TM_CLAMP(osd.colorblindMode, 0, kColorblindCount - 1),
             TM_CLAMP(osd.suggestedOsds, 0, 1),
             TM_CLAMP(cpu.options.tdi, 0, cpu::kTdiCount - 1),
+            TM_CLAMP(cpu.options.tech, 0, cpu::kTechCount - 1),
+            TM_CLAMP(cpu.options.getup, 0, cpu::kGetupCount - 1),
             TM_CLAMP(cpu.options.shieldTiming, 0, cpu::kShieldTimingCount - 1),
             TM_CLAMP(comboTrainer.enabled, 0, 1),
             TM_CLAMP(comboTrainer.resetTarget, 0, kComboResetTargetCount - 1),
@@ -192,6 +195,10 @@ namespace main {
 
         s.comboTrainer.enabledMeters &= kMeterAll;
         s.osdPresets.flags &= kOsdFlagsAll;
+        if (frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton))
+        {
+            s.controls.decrementButton = kDecrementNone;
+        }
         s.osd.advantageTolerance = clampU8(s.osd.advantageTolerance, 5);
         for (int i = 0; i < kOsdCustomSlotCount; i++)
         {

@@ -59,6 +59,39 @@ namespace pages {
     }
 #pragma dont_inline reset
 
+    static void advanceButtonChanged()
+    {
+        main::ControlSettings& c = main::settings().controls;
+        if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
+        {
+            c.decrementButton = main::kDecrementNone;
+            storage::notice(storage::kNoticeOk, "Frame Rewind cleared (same button)");
+        }
+    }
+
+    static u8 s_prevDecrement = main::kDecrementNone;
+
+    static void decrementButtonChanged()
+    {
+        main::ControlSettings& c = main::settings().controls;
+        if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
+        {
+            int dir = (c.decrementButton > s_prevDecrement
+                       && !(s_prevDecrement == 0 && c.decrementButton == main::kDecrementButtonCount - 1))
+                          || (s_prevDecrement == main::kDecrementButtonCount - 1 && c.decrementButton == 0)
+                          ? 1
+                          : -1;
+            int next = (static_cast<int>(c.decrementButton) + dir + main::kDecrementButtonCount)
+                       % main::kDecrementButtonCount;
+            c.decrementButton = static_cast<u8>(next);
+            if (main::frameAdvRewindConflict(c.advanceButton, c.decrementButton))
+            {
+                c.decrementButton = main::kDecrementNone;
+            }
+        }
+        s_prevDecrement = c.decrementButton;
+    }
+
     static void resetSettingsOnlyPressed()
     {
         runResetDataAction(0);
@@ -87,8 +120,8 @@ namespace pages {
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
 
     static const Option kRows[] = {
-        TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, NULL),
-        TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, NULL),
+        TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, advanceButtonChanged),
+        TM_CHOICE_P("Frame Rewind Button", controls.decrementButton, kDecrementButton, main::kDecrementButtonCount, main::kDecrementNone, decrementButtonChanged),
         TM_CHOICE_P("D-Pad Up", controls.dpadUp, kDpadUp, 2, main::kUpTaunt, NULL),
         TM_CHOICE_P("D-Pad Down", controls.dpadDown, kDpadDown, 2, main::kDownNone, NULL),
         TM_CHOICE_P("D-Pad Left", controls.dpadLeft, kDpadLeft, 2, savestate::kLeftLoadState, NULL),

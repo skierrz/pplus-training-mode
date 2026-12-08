@@ -94,6 +94,8 @@ namespace cpu {
     void setMotionRate(Fighter* fighter, float rate);
     // Stops every kinetic energy first.
     void placeAt(Fighter* fighter, float x, float y);
+    // Nudges fighter X/Y by (dx, dy) while syncing prev_pos = cur_pos (preserves velocity).
+    void nudgePos(Fighter* fighter, float dx, float dy);
     void requestStatus(Fighter* fighter, int status);
 
     // soSoundModule::playSE; its handle, negative if none.

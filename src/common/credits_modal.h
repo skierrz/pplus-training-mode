@@ -8,6 +8,8 @@
 #include "main/ui/style.h"
 #if defined(__MWERKS__) && defined(TM_MODULE_MENU)
 #include "menu/menu_strings.h"
+#elif defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+#include "extra/menu_descriptions.h"
 #endif
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
@@ -284,6 +286,10 @@ namespace common {
         const char* titleStr = menu::menuStrNth(menu::kMs_credits, 0u);
         const char* subStr = menu::menuStrNth(menu::kMs_credits, 1u);
         const char* licStr = menu::menuStrNth(menu::kMs_credits, 2u);
+#elif defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+        const char* titleStr = extra::extraString(extra::kExtraStrCredits, 0u);
+        const char* subStr = extra::extraString(extra::kExtraStrCredits, 1u);
+        const char* licStr = extra::extraString(extra::kExtraStrCredits, 2u);
 #else
         const char* titleStr = TM_CREDITS_TITLE;
         const char* subStr = TM_CREDITS_SUBTITLE;
@@ -345,7 +351,7 @@ namespace common {
         gfx::ScissorState sc;
         if (gfx::pushScissor(bodyX, viewTop, cx(kCreditsScrollL43 - 2.0f), viewBot, sc))
         {
-#if !defined(__MWERKS__) || !defined(TM_MODULE_MENU)
+#if !defined(__MWERKS__) || (!defined(TM_MODULE_MENU) && !defined(TM_MODULE_EXTRA))
             const CreditsEntry* entries = creditsEntries();
 #endif
             float tx = cx(kCreditsTextX43);
@@ -382,6 +388,13 @@ namespace common {
                             menu::menuStrNth(menu::kMs_credits, base),
                             menu::menuStrNth(menu::kMs_credits, base + 1u),
                             twoLine ? menu::menuStrNth(menu::kMs_credits, base + 2u) : NULL
+                        };
+#elif defined(__MWERKS__) && defined(TM_MODULE_EXTRA)
+                        u8 base = static_cast<u8>(3 + i * 3);
+                        const char* lines[3] = {
+                            extra::extraString(extra::kExtraStrCredits, base),
+                            extra::extraString(extra::kExtraStrCredits, static_cast<u8>(base + 1u)),
+                            twoLine ? extra::extraString(extra::kExtraStrCredits, static_cast<u8>(base + 2u)) : NULL
                         };
 #else
                         const char* lines[3] = {entries[i].name, entries[i].role1, entries[i].role2};

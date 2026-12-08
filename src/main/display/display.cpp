@@ -159,7 +159,7 @@ namespace display {
     static void applyLayers(const game::MatchState& m)
     {
         const main::DisplaySettings& d = settings().display;
-        setLayer(kLayerHud, (!d.hud || lab::menuOpen()) && !m.paused);
+        setLayer(kLayerHud, (d.hud == main::kMatchHudOff || lab::menuOpen()) && !m.paused);
         setLayer(kLayerStage, !d.stageModel);
         setLayer(kLayerEffect, !d.effects);
         setLayer(kLayerEffectFighter, !d.effects);

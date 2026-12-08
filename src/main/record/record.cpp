@@ -1850,6 +1850,25 @@ namespace record {
                                                                        || sideMode(kCpu) != kModeOff)));
     }
 
+    bool playbackActive()
+    {
+        return s_active && (playingMode(mode(kHmn)) || playingMode(mode(kCpu)));
+    }
+
+    void stopPlayback()
+    {
+        if (settings().recording.hmnMode != 0)
+        {
+            settings().recording.hmnMode = 0;
+            hmnModeChanged();
+        }
+        if (settings().recording.cpuMode != 0)
+        {
+            settings().recording.cpuMode = 0;
+            cpuModeChanged();
+        }
+    }
+
     void drawHud()
     {
         HudInfo info;

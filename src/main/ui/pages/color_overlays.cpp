@@ -49,15 +49,31 @@ namespace pages {
         applyPreset(main::kSideCpu);
     }
 
-    // Changing a group by hand switches the preset back to Custom.
+    // Changing a group by hand switches the preset back to Custom and auditions
+    // the cue when switching to Play Sound.
+    static void groupChanged(int side)
+    {
+        main::OverlaySettings& o = main::settings().overlay[side];
+        o.preset = 0;
+        int r = ui::activeRow();
+        if (r >= 1 && r <= 16)
+        {
+            int g = r <= 12 ? (r - 1) : r;
+            if (g < main::kOverlayGroups && o.groups[g] == game::kOverlaySound)
+            {
+                ui::auditionAudioCue();
+            }
+        }
+    }
+
     static void hmnGroup()
     {
-        main::settings().overlay[main::kSideHuman].preset = 0;
+        groupChanged(main::kSideHuman);
     }
 
     static void cpuGroup()
     {
-        main::settings().overlay[main::kSideCpu].preset = 0;
+        groupChanged(main::kSideCpu);
     }
 
 #ifndef __MWERKS__

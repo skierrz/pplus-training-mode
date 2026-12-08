@@ -35,6 +35,8 @@ namespace record {
     // Draws the HUD inside a gfx::begin()/end() pass.
     void drawHud();
     bool hudVisible();
+    bool playbackActive();
+    void stopPlayback();
 
     // ---- menu ----
     bool positionsSaved();

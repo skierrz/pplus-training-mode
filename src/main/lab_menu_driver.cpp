@@ -116,6 +116,19 @@ namespace lab {
         st.owner = port;
         st.nextCatHold = 0;
         st.nextCatUsedFast = false;
+        if (!net.vsReadOnly)
+        {
+            u8 cnt = static_cast<u8>((settings().osdPresets.flags & main::kOsdFlagOnboardMask)
+                                     >> main::kOsdFlagOnboardShift);
+            if (cnt < main::kOsdOnboardGraduated)
+            {
+                cnt++;
+                settings().osdPresets.flags = static_cast<u8>(
+                    (settings().osdPresets.flags & ~main::kOsdFlagOnboardMask)
+                    | (cnt << main::kOsdFlagOnboardShift));
+            }
+        }
+        bool stopRow = ui::syncStopEscapeRow();
         if (net.menuFresh)
         {
             ui::menuReset(ui::labMenu(), net.menu);
@@ -124,6 +137,17 @@ namespace lab {
         else
         {
             ui::menuEnsurePaneFocus(ui::labMenu(), net.menu);
+        }
+        if (stopRow && !net.vsReadOnly)
+        {
+            net.menu.depth = 0;
+            net.menu.category = 0;
+            net.menu.committedCategory = 0;
+            net.menu.railCursor = 0;
+            net.menu.railFocus = false;
+            net.menu.stack[0] = ui::pages::P_GENERAL;
+            net.menu.cursor[ui::pages::P_GENERAL] = 0;
+            net.menu.scroll[ui::pages::P_GENERAL] = 0;
         }
         net.menu.openStart = start;
         net.menu.controllerType = st.sys[port].controllerType;

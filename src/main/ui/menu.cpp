@@ -120,6 +120,16 @@ namespace ui {
         }
     }
 
+    void auditionAudioCue(int soundId)
+    {
+        g_menuCore.audioAuditioned = true;
+        if (!g_menuQuiet)
+        {
+            TM_LOG("ui: sound %d (handle %d)\n", soundId,
+                   game::playSoundStyled(soundId, game::kDryMenuSounds != 0, 1.0f, 1.12f));
+        }
+    }
+
     // Only the extra module calls it: kept from the linker's stripping.
 #pragma force_active on
     u8* menuScratch()
@@ -1711,6 +1721,7 @@ namespace ui {
             {
                 g_menuCore.activeRow = cur;
             }
+            g_menuCore.audioAuditioned = false;
             bool valChanged = delta != 0 && on && hasValue(o) && change(def, o, delta);
             if (cur != from || valChanged)
             {
@@ -1718,9 +1729,24 @@ namespace ui {
                 {
                     g_menuCore.anim.nudgeTick = 4;
                     g_menuCore.anim.nudgeDir = delta > 0 ? 1 : -1;
+                    g_menuCore.anim.wallTapTick = 0;
+                    g_menuCore.anim.wallFlashTick = 0;
                     g_menuCore.anim.valid = 0;
                 }
-                sound = game::kSoundMove;
+                if (!(valChanged && cur == from && g_menuCore.audioAuditioned))
+                {
+                    sound = game::kSoundMove;
+                }
+            }
+            else if (delta != 0 && on && hasValue(o) && o.kind == kKindInt)
+            {
+                g_menuCore.anim.wallTapTick = 5;
+                g_menuCore.anim.wallDir = delta > 0 ? 1 : -1;
+                g_menuCore.anim.wallFlashTick = 7;
+                if (!g_menuQuiet)
+                {
+                    TM_LOG("ui: walltap (handle %d)\n", game::playMenuWallTap());
+                }
             }
             if (in.a && !on)
             {
@@ -1747,7 +1773,8 @@ namespace ui {
                 else if (o.kind == kKindToggle || o.kind == kKindChoice)
                 {
                     g_menuCore.activeRow = cur;
-                    if (change(def, o, 1, o.kind == kKindChoice))
+                    g_menuCore.audioAuditioned = false;
+                    if (change(def, o, 1, o.kind == kKindChoice) && !g_menuCore.audioAuditioned)
                     {
                         sound = game::kSoundMove;
                     }

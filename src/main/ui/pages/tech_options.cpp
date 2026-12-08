@@ -10,14 +10,18 @@ namespace pages {
     TM_LABELS_EXTERN_BEGIN(kPreTechDriftLabels, 6)
         TM_L("Off") TM_L("Random") TM_L("In") TM_L("Out") TM_L("Toward Tech") TM_L("Away From Tech")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kTech) TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_LABELS_END
-    TM_LABELS_BEGIN(kGetUp) TM_L("Random") TM_L("Stand") TM_L("Roll Away") TM_L("Roll Toward") TM_L("Attack") TM_LABELS_END
+    TM_LABELS_BEGIN(kTech)
+        TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_L("To Center") TM_L("To Ledge")
+    TM_LABELS_END
+    TM_LABELS_BEGIN(kGetUp)
+        TM_L("Random") TM_L("Stand") TM_L("Roll Away") TM_L("Roll Toward") TM_L("Attack") TM_L("To Center") TM_L("To Ledge")
+    TM_LABELS_END
     TM_LABELS_BEGIN(kTechTrap) TM_L("Off") TM_L("Early") TM_L("Late") TM_LABELS_END
     TM_LABELS_BEGIN(kLockout) TM_L("Min") TM_L("Max") TM_LABELS_END
     TM_LABELS_ASSERT(kTechInvisLabels, 4, tm_tech_invis_match);
     TM_LABELS_ASSERT(kPreTechDriftLabels, 6, tm_pre_drift_match);
-    TM_LABELS_ASSERT(kTech, 5, tm_tech_match);
-    TM_LABELS_ASSERT(kGetUp, 5, tm_getup_match);
+    TM_LABELS_ASSERT(kTech, cpu::kTechCount, tm_tech_match);
+    TM_LABELS_ASSERT(kGetUp, cpu::kGetupCount, tm_getup_match);
     TM_LABELS_ASSERT(kTechTrap, 3, tm_tech_trap_match);
     TM_LABELS_ASSERT(kLockout, 2, tm_lockout_match);
 #endif
@@ -42,6 +46,14 @@ namespace pages {
         return cpuLabControl() && main::settings().cpu.options.getup == cpu::kGetupRandom;
     }
 
+    static void techSoundChanged()
+    {
+        if (main::settings().cpu.options.techSound != 0)
+        {
+            ui::auditionAudioCue();
+        }
+    }
+
     static void rebalanceRow()
     {
         int r = ui::activeRow();
@@ -60,13 +72,13 @@ namespace pages {
     TM_ROW(::tm::ui::kKindInt, 0, TM_FIELD(f), 0, 100, 25, name, "%d%%", onChange, enabled)
 
     static const Option kRows[] = {
-        TM_CPU_CHOICE_P("Tech", cpu.options.tech, kTech, 5, 0),
-        TM_CPU_CHOICE_P("Getup", cpu.options.getup, kGetUp, 5, 0),
+        TM_CPU_CHOICE_P("Tech", cpu.options.tech, kTech, cpu::kTechCount, 0),
+        TM_CPU_CHOICE_P("Getup", cpu.options.getup, kGetUp, cpu::kGetupCount, 0),
         TM_CHOICE_P("Tech Invisibility", techInvis.mode, kTechInvisLabels, 4, 0, NULL),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(techInvis.delay), 0, 15, 0,
                "Invisibility Delay", "%df", NULL, techInvisActive),
-        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL, NULL,
-               techNotMiss),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL,
+               techSoundChanged, techNotMiss),
         TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Simulate Tech Trap", kTechTrap, NULL, techNotMiss),
         TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Lockout", kLockout, NULL, techNotMiss),
         TM_CPU_CHOICE_P("Tumble Drift", techInvis.preTechDrift, kPreTechDriftLabels, 6, 0),

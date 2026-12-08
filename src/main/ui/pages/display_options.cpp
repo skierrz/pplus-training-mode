@@ -20,6 +20,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("P1 Top") TM_L("CPU Top") TM_LABELS_END
     TM_LABELS_BEGIN(kComboCounterModes) TM_L("Off") TM_L("True") TM_L("String (45f)") TM_LABELS_END
+    TM_LABELS_BEGIN(kMatchHudModes) TM_L("Off") TM_L("On") TM_L("Timer Only") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors)
         TM_L("Classic") TM_L("Sweetspots") TM_L("Priority")
@@ -41,6 +42,7 @@ namespace pages {
     TM_LABELS_ASSERT(kPsaTargets, 3, tm_disp_psa_match);
     TM_LABELS_ASSERT(kFrameMeterModes, 3, tm_disp_fm_match);
     TM_LABELS_ASSERT(kComboCounterModes, main::kComboCounterModeCount, tm_disp_combo_match);
+    TM_LABELS_ASSERT(kMatchHudModes, main::kMatchHudModeCount, tm_disp_hud_match);
     TM_LABELS_ASSERT(kViewerModes, 2, tm_disp_ivmode_match);
     TM_LABELS_ASSERT(kHitboxColors, main::kHitboxColorModeCount, tm_disp_hbcol_match);
     TM_LABELS_ASSERT(kDiDisplayChoices, main::kDiGuideModeCount + 1, tm_disp_di_match);
@@ -65,7 +67,7 @@ namespace pages {
         bool mdlOff = solo ? ((s.display.models & display::kWhoHuman) == 0) : (s.display.models == 0);
         bool stg = s.display.stageModel != 0;
         bool fx = s.display.effects != 0;
-        bool hud = s.display.hud != 0;
+        bool hud = s.display.hud == main::kMatchHudOn;
         if (hbOff && !env && mdl && stg && fx && hud)
         {
             return static_cast<u8>(kDispPresetDefault);
@@ -276,7 +278,8 @@ namespace pages {
         TM_CHOICE_P("Fighter Models", display.models, kWho, 4, 3, syncDisplayPresetScratch),
         TM_TOGGLE("Stage Model", display.stageModel, 1, syncDisplayPresetScratch),
         TM_TOGGLE("Effects", display.effects, 1, syncDisplayPresetScratch),
-        TM_TOGGLE("Match HUD", display.hud, 1, syncDisplayPresetScratch)
+        TM_CHOICE_P("Match HUD", display.hud, kMatchHudModes, main::kMatchHudModeCount, main::kMatchHudOn,
+                    syncDisplayPresetScratch)
     };
 
     static const Option kDebugRows[] = {

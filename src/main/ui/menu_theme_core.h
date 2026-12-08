@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdio>
 #include <types.h>
 
 #include "main/gfx/draw.h"
@@ -148,6 +149,49 @@ namespace ui {
         out.fillColor = a != 0 ? ((infoBgRgb(bgColor) << 8) | a) : 0u;
         out.shadowColor = infoDropShadowColor(bgAlpha);
         return out;
+    }
+
+    // Plain-English odds suffix for percentage weight rows (footer description strip).
+    static inline void formatPlainOdds(int pct, char* buf, u32 cap)
+    {
+        if (buf == NULL || cap == 0u)
+        {
+            return;
+        }
+        if (pct <= 0)
+        {
+            snprintf(buf, cap, "never");
+            return;
+        }
+        if (pct >= 100)
+        {
+            snprintf(buf, cap, "always");
+            return;
+        }
+        if (pct <= 7)
+        {
+            snprintf(buf, cap, "~1 in 20");
+            return;
+        }
+        int bestA = 1;
+        int bestB = 2;
+        int bestErr = 10000;
+        for (int b = 2; b <= 10; b++)
+        {
+            int a = (pct * b + 50) / 100;
+            if (a < 1) a = 1;
+            if (a >= b) a = b - 1;
+            int err = pct * b - a * 100;
+            if (err < 0) err = -err;
+            // Compare err/b < bestErr/bestB via cross-multiplication so smaller b wins exact ties.
+            if (err * bestB < bestErr * b)
+            {
+                bestErr = err;
+                bestA = a;
+                bestB = b;
+            }
+        }
+        snprintf(buf, cap, bestErr == 0 ? "%d in %d" : "~%d in %d", bestA, bestB);
     }
 }
 }

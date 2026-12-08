@@ -36,6 +36,7 @@
 #include "main/ui/hud_layout.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/menu_theme_core.h"
+#include "main/ui/osd.h"
 #include "main/ui/style.h"
 #include "main/ui/wall_info_core.h"
 #include "shared/game/heap.h"
@@ -872,7 +873,8 @@ namespace ui {
         u8 bgId = all.size ? all.osd.infoBgColor : static_cast<u8>(main::kInfoBgDefault);
         u8 alphaId = all.size ? all.osd.infoBgAlpha : static_cast<u8>(main::kInfoAlphaDefault);
         InfoThemeColors theme = resolveInfoTheme(bgId, alphaId);
-        gfx::Rgba fillCol = theme.fillColor;
+        float occ = osd::fighterOcclusionAlpha(left, top, left + width, top + height);
+        gfx::Rgba fillCol = style::scaleAlpha(theme.fillColor, occ);
         // Quiet borderless Panel B smoked plate (zero outer wireframe border, zero title tab).
         if (fillCol != 0)
         {
@@ -881,7 +883,8 @@ namespace ui {
         if (drawTopDivider)
         {
             float divInset = 8.0f * xs;
-            gfx::fillRect(left + divInset, top - 1.0f, width - 2.0f * divInset, 2.0f, 0xFFFFFF38u);
+            gfx::fillRect(left + divInset, top - 1.0f, width - 2.0f * divInset, 2.0f,
+                          style::scaleAlpha(0xFFFFFF38u, occ));
         }
 
         const game::Tracked* t = game::trackedEntry(ref.entryId);
@@ -904,11 +907,12 @@ namespace ui {
 #endif
                 float tx = left + inset;
                 float ty = style::textYForCap(capTop + r * kPitch[size], scale);
-                float tw = gfx::textWidth(buf, scale);
+                float tw = gfx::textTabularWidth(buf, scale);
                 float sx = (tw > maxW && tw > 0.0f) ? (scale * maxW / tw) : scale;
-                gfx::Rgba shCol = theme.shadowColor != 0 ? theme.shadowColor : 0x000000D4u;
-                gfx::text(tx + xs, ty + 1.0f, buf, shCol, sx, scale);
-                gfx::text(tx, ty, buf, built ? style::kText : style::kTextDisabled, sx, scale);
+                gfx::Rgba shCol = style::scaleAlpha(theme.shadowColor != 0 ? theme.shadowColor : 0x000000D4u, occ);
+                gfx::Rgba fgCol = style::scaleAlpha(built ? style::kText : style::kTextDisabled, occ);
+                gfx::textTabular(tx + xs, ty + 1.0f, buf, shCol, sx, scale);
+                gfx::textTabular(tx, ty, buf, fgCol, sx, scale);
             }
         }
         return top + height;

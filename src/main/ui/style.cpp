@@ -294,18 +294,30 @@ namespace style {
 #pragma force_active reset
 #endif
 
-    void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col)
+#ifdef TM_MODULE_MAIN
+#pragma force_active on
+#endif
+    void drawValueArrowsEx(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba leftCol,
+                           gfx::Rgba rightCol, float leftShiftPx, float rightShiftPx)
     {
         float ms = menuScale();
         float xs = gfx::xScale();
         float midY = rowY + rowH * 0.5f;
         float midSlant = rowH * kStyleSlantTan * 0.5f;
-        float l = mapX(pillLeft43 + midSlant + 4.0f, ms);
-        float r = mapX(pillRight43 - midSlant - 4.0f, ms);
+        float l = mapX(pillLeft43 + midSlant + 4.0f, ms) + leftShiftPx * xs;
+        float r = mapX(pillRight43 - midSlant - 4.0f, ms) + rightShiftPx * xs;
         float dx2 = 2.0f * xs;
         float dx8 = 8.0f * xs;
-        gfx::fillTri(l + dx2, midY, l + dx8, midY - 4.0f, l + dx8, midY + 4.0f, col);
-        gfx::fillTri(r - dx2, midY, r - dx8, midY - 4.0f, r - dx8, midY + 4.0f, col);
+        gfx::fillTri(l + dx2, midY, l + dx8, midY - 4.0f, l + dx8, midY + 4.0f, leftCol);
+        gfx::fillTri(r - dx2, midY, r - dx8, midY - 4.0f, r - dx8, midY + 4.0f, rightCol);
+    }
+#ifdef TM_MODULE_MAIN
+#pragma force_active reset
+#endif
+
+    void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col)
+    {
+        drawValueArrowsEx(pillLeft43, pillRight43, rowY, rowH, col, col, 0.0f, 0.0f);
     }
 
     float drawFooterBadge(float x, float cy, float badgeH, const char* glyph, const char* label, u8 theme, u8 flags,

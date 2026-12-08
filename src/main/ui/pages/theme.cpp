@@ -48,7 +48,9 @@ namespace pages {
         TM_CHOICE_P("OSD Background", osd.bgColor, kOsdBgLabels, main::kOsdBgColorCount, main::kDefaultOsdBgColor, NULL),
         TM_CHOICE_P("OSD Opacity", osd.bgAlpha, kOsdAlphaLabels, main::kOsdAlphaMax + 1, main::kDefaultOsdAlpha, NULL),
         TM_CHOICE_P("Info Background", osd.infoBgColor, kInfoBgLabels, main::kInfoBgColorCount, main::kInfoBgDefault, NULL),
-        TM_CHOICE_P("Info Opacity", osd.infoBgAlpha, kInfoAlphaLabels, main::kInfoAlphaCount, main::kInfoAlphaDefault, NULL)
+        TM_CHOICE_P("Info Opacity", osd.infoBgAlpha, kInfoAlphaLabels, main::kInfoAlphaCount, main::kInfoAlphaDefault, NULL),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagFadeOverFighters, 1,
+               0, "Fade Over Fighters", NULL, NULL, NULL)
     };
     TM_STATIC_ASSERT(TM_COUNT(kRows) == kThemeRowCount, theme_row_count);
 

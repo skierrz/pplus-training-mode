@@ -223,6 +223,9 @@ namespace ui {
     // unavailable row), not menuJump or the value setters, so only a button
     // press does. Silent while g_menuQuiet is set (Frame Decrement's replay).
     void menuSound(int id);
+    // Plays a crisp 1-shot full-volume audio cue audition from a row's onChange
+    // callback and suppresses the duplicate kSoundMove tick for that step.
+    void auditionAudioCue(int soundId = 0);
     extern bool g_menuQuiet;
 
     // The page shown and the option under the cursor (NULL on an empty page).

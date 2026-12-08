@@ -165,8 +165,10 @@ namespace extra {
             }
             char timeBuf[20];
             formatFrameTime(curF, timeBuf, sizeof(timeBuf));
-            float tw = gfx::textWidth(timeBuf, scMeta);
-            shadowText(x0, textYForCap(trackY - 1.0f, scMeta), timeBuf, kColTextBright, scMeta);
+            float tw = gfx::textTabularWidth(timeBuf, scMeta);
+            float ty = textYForCap(trackY - 1.0f, scMeta);
+            gfx::textTabular(x0 + xs, ty + 1.0f, timeBuf, kColShadow, scMeta);
+            gfx::textTabular(x0, ty, timeBuf, kColTextBright, scMeta);
 
             float railX = x0 + tw + 8.0f * xs;
             float railW = x1 - railX;

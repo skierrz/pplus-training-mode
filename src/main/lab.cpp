@@ -26,6 +26,7 @@
 #include "main/gfx/text.h"
 #include "main/record/record.h"
 #include "main/savestate/savestate.h"
+#include "main/savestate/settings.h"
 #include "main/services.h"
 #include "main/settings.h"
 #include "main/storage/notice.h"
@@ -330,6 +331,29 @@ namespace lab {
         u8 preset = detail::activeScenarioPreset();
         bool spaceOn = spacingShortcutActive(preset);
         u32 dMask = spaceOn ? (kDpadLeft | kDpadRight) : (resetLeftPreset(preset) ? kDpadLeft : 0u);
+        // Frozen Frame-Advance CPU micro-positioning: B+D-pad (or bare D-pad while Move CPU is active)
+        // claims D-pad cleanly so savestates never fire during precision spacing nudges.
+        if (frameAdvanceOn(m) && !comboOn && !olimarDpadActive(m))
+        {
+            const bool moveActive = cpu::moveCpuActive();
+            for (int i = 0; i < kPorts; i++)
+            {
+                if (!game::padConnectedInMatch(i, pads[i]))
+                {
+                    continue;
+                }
+                u32 cur = pads[i].m_buttonsCurrentFrame.bits;
+                u32 anyD = cur | pads[i].m_buttonsPressedThisFrame.bits;
+                if ((anyD & kDpadAll) == 0u)
+                {
+                    continue;
+                }
+                if (moveActive || (cur & kButtonB) != 0u)
+                {
+                    return true;
+                }
+            }
+        }
         if (!comboOn && dMask == 0)
         {
             return false;
@@ -587,7 +611,96 @@ namespace lab {
         // D-Pad shortcuts when menu is closed in active training match.
         if (!comboL && !st.open && inMatch)
         {
-            if (olimarDpadActive(m))
+            bool handledFaNudge = false;
+            if (frameAdvanceOn(m) && st.startState == kStartIdle && st.catchUp == 0 && !olimarDpadActive(m))
+            {
+                u32 heldB = 0u;
+                u32 dpHeld = 0u;
+                u32 dpEdge = 0u;
+                for (int i = 0; i < kPorts; i++)
+                {
+                    if (!st.sys[i].connected)
+                    {
+                        continue;
+                    }
+                    if ((st.sys[i].held & kButtonB) != 0u)
+                    {
+                        heldB = 1u;
+                    }
+                    dpHeld |= st.sys[i].held & kDpadAll;
+                    dpEdge |= st.sys[i].pressed & kDpadAll;
+                }
+                const bool fullNudge = heldB != 0u || cpu::moveCpuActive();
+                u32 allowedMask = kDpadAll;
+                if (!fullNudge)
+                {
+                    allowedMask = kDpadUp;
+                    if (cfg.controls.dpadLeft == savestate::kLeftNone) allowedMask |= kDpadLeft;
+                    if (cfg.controls.dpadRight == savestate::kRightNone) allowedMask |= kDpadRight;
+                    if (cfg.controls.dpadDown == main::kDownNone && !comboShortcutActive()
+                        && detail::activeScenarioPreset() == ui::pages::kPresetOff)
+                    {
+                        allowedMask |= kDpadDown;
+                    }
+                    if (detail::activeScenarioPreset() == ui::pages::kPresetShieldDrop
+                        || detail::activeScenarioPreset() == ui::pages::kPresetTechchase)
+                    {
+                        allowedMask &= ~kDpadUp;
+                    }
+                }
+                u32 activeDir = dpHeld & allowedMask;
+                if (activeDir != 0u)
+                {
+                    bool fire = (dpEdge & allowedMask) != 0u || (activeDir != st.faNudgePrev);
+                    if (fire)
+                    {
+                        st.faNudgeHold = 0u;
+                    }
+                    else
+                    {
+                        if (st.faNudgeHold < 255u) st.faNudgeHold++;
+                        if (st.faNudgeHold >= 12u && ((st.faNudgeHold - 12u) % 3u) == 0u)
+                        {
+                            fire = true;
+                        }
+                    }
+                    st.faNudgePrev = static_cast<u8>(activeDir);
+                    if (fire)
+                    {
+                        float dx = ((activeDir & kDpadRight) ? 1.5f : 0.0f) - ((activeDir & kDpadLeft) ? 1.5f : 0.0f);
+                        float dy = ((activeDir & kDpadUp) ? 1.5f : 0.0f) - ((activeDir & kDpadDown) ? 1.5f : 0.0f);
+                        game::FighterRef refs[game::kMaxFighters];
+                        int fn = game::listFighters(refs, game::kMaxFighters);
+                        for (int fi = 0; fi < fn; fi++)
+                        {
+                            if (refs[fi].cpu)
+                            {
+                                cpu::nudgePos(refs[fi].fighter, dx, dy);
+                                if (refs[fi].partner != NULL)
+                                {
+                                    cpu::nudgePos(refs[fi].partner, dx, dy);
+                                }
+                            }
+                        }
+                    }
+                    handledFaNudge = fullNudge || ((dpEdge & allowedMask) != 0u);
+                }
+                else
+                {
+                    st.faNudgeHold = 0u;
+                    st.faNudgePrev = 0u;
+                }
+            }
+            else
+            {
+                st.faNudgeHold = 0u;
+                st.faNudgePrev = 0u;
+            }
+            if (handledFaNudge)
+            {
+                // Consumed by frozen Frame-Advance CPU micro-positioning.
+            }
+            else if (olimarDpadActive(m))
             {
                 u32 dpHeld = dpadBits(st.sys, m, true);
                 u32 dpPressed = dpadBits(st.sys, m, false);
@@ -1144,6 +1257,10 @@ namespace lab {
             int comboPlayer = game::findFighter(false, hmn) ? hmn.playerNo : 0;
             main::extraMatchHud(1u, game::comboDisplayCount(comboPlayer), NULL);
         }
+        if (!ro && !modal && m.running && hud && cfg.display.hud == main::kMatchHudTimerOnly && !m.paused)
+        {
+            main::extraMatchHud(4u, 0, NULL);
+        }
         if (m.running)
         {
             const bool replayAct = game::replayActive();
@@ -1235,6 +1352,20 @@ namespace lab {
                     {
                         TM_PERF_SCOPE(kWatermark);
                         ui::drawWatermark();
+                    }
+                    if (!ro && m.running && m.training && !m.paused && !st.open && !modal && !drillHud
+                        && detail::activeScenarioPreset() == ui::pages::kPresetOff)
+                    {
+                        u8 ob = static_cast<u8>((cfg.osdPresets.flags & main::kOsdFlagOnboardMask)
+                                                >> main::kOsdFlagOnboardShift);
+                        if (ob < main::kOsdOnboardGraduated && net.onboardFrames < 660u)
+                        {
+                            ui::drawOnboardHint(net.onboardFrames);
+                            if (!game::frozen())
+                            {
+                                net.onboardFrames++;
+                            }
+                        }
                     }
                 }
                 gfx::end();

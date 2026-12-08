@@ -14,6 +14,9 @@
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <memory.h>
+#ifdef __MWERKS__
+#include <OS/OSTime.h>
+#endif
 #include <string.h>
 
 #include "main/cpu/sdi_logic.h"
@@ -111,6 +114,18 @@ namespace cpu {
     };
 
     static Mover s_mover;
+    static bool s_freezeRequest = false;
+    static u32 s_freezeGen = 0;
+
+    bool moveCpuActive()
+    {
+        return s_moving;
+    }
+
+    bool freezeCpuActive()
+    {
+        return s_freezeRequest;
+    }
 
     void moveCpuToggle()
     {
@@ -120,9 +135,6 @@ namespace cpu {
         strcpy(g_moveCpuLabel, s_moving ? "Finish" : "");
         TM_LOG("cpu: move CPU %s\n", s_moving ? "on" : "off");
     }
-
-    static bool s_freezeRequest = false;
-    static u32 s_freezeGen = 0;
 
     void freezeCpuToggle()
     {
@@ -843,10 +855,11 @@ namespace cpu {
         do
         {
             // Cleanly drop off the respawn halo (Rebirth = 0xBE) instead of waiting
-            // out the full platform timer.
+            // out the full platform timer. Alternate neutral/down so both hold-down
+            // and flick-down checks drop immediately once the halo settles.
             if (v.status == game::kStatusRebirth && !held(out, who))
             {
-                out.y = -1.0f;
+                out.y = (frameOf(slot) & 1u) != 0u ? -1.0f : 0.0f;
                 break;
             }
             const bool isGrabbed = grabbedStatus(v.status);
@@ -1420,7 +1433,18 @@ namespace cpu {
         }
         const Saved& c = s_saved[which];
         const s32 delta = nextStepFrame() - c.savedFrame;
-        s_rng = c.rng;
+        // Keep Lab CPU mixup RNG varied across savestate reloads while Brawl's
+        // 4 native RNG states in snapshot.cpp stay deterministic.
+#ifdef __MWERKS__
+        s_rng ^= static_cast<u32>(OSGetTick()) ^ 0x9E3779B9u;
+#else
+        s_rng ^= 0x9E3779B9u;
+#endif
+        s_rng = s_rng * 1664525u + 1013904223u;
+        if (s_rng == 0u)
+        {
+            s_rng = 0x6D2B79F5u;
+        }
         s_moving = c.moving;
         s_mover.playerNo = c.moverPlayer;
         s_freezeRequest = c.freezeRequest;

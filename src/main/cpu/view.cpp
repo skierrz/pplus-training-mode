@@ -541,6 +541,25 @@ namespace cpu {
         pos[1] = prev[1] = y;
     }
 
+    void nudgePos(Fighter* fighter, float dx, float dy)
+    {
+        const soModuleEnumeration* m = game::fighterModules(fighter);
+        if (m == NULL || !game::isRam(m->m_postureModule))
+        {
+            return;
+        }
+        float* pos = reinterpret_cast<float*>(reinterpret_cast<u32>(m->m_postureModule) + kPosturePos);
+        float* prev = reinterpret_cast<float*>(reinterpret_cast<u32>(m->m_postureModule) + kPosturePrevPos);
+        float nx = pos[0] + dx;
+        float ny = pos[1] + dy;
+        if (nx < -250.0f) nx = -250.0f;
+        else if (nx > 250.0f) nx = 250.0f;
+        if (ny < -150.0f) ny = -150.0f;
+        else if (ny > 250.0f) ny = 250.0f;
+        pos[0] = prev[0] = nx;
+        pos[1] = prev[1] = ny;
+    }
+
     void requestStatus(Fighter* fighter, int status)
     {
         const soModuleEnumeration* m = game::fighterModules(fighter);

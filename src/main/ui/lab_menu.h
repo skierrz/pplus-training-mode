@@ -14,6 +14,11 @@ namespace ui {
     void setLabMenuLayout(u8 categoryCount, const u8* categoryPages, const char* const* tabLabels, u8 utilityCount,
                           const MenuAction* utilities);
     void resetLabMenuLayout();
+    // Prepends Row 0 ("Stop Move CPU" / "Stop Freeze CPU" / "Stop Playback") on
+    // P_GENERAL only while an override loop is active; restores exact kGeneral
+    // indices 0..10 otherwise. Returns true when the stop row is active.
+    bool syncStopEscapeRow();
+    bool hasStopEscapeRow();
 
     void clampSettings();
     // Sets every setting a menu row shows to that row's default.

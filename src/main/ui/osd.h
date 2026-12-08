@@ -92,5 +92,9 @@ namespace osd {
     bool visible();
     // Inside a gfx::begin()/end() pass.
     void draw();
+
+    // Returns 0.32f when Display > Theme > Fade Over Fighters is On and any live
+    // fighter's projected screen center overlaps [x0..x1, y0..y1], else 1.0f.
+    float fighterOcclusionAlpha(float x0, float y0, float x1, float y1);
 }
 }
