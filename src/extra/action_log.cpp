@@ -451,8 +451,8 @@ namespace extra {
         const char* topTag = (!solo && net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
         const char* botTag = net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
         const char* const rowTags[2] = {topTag, botTag};
-        const gfx::Rgba tagCols[2] = {(!solo && net->topIsCpu) ? 0x9CE8FFFFu : 0xFFB8B8FFu,
-                                      net->botIsCpu ? 0x9CE8FFFFu : 0xFFB8B8FFu};
+        const gfx::Rgba tagCols[2] = {(!solo && net->topIsCpu) ? 0x9CE8FFFFu : 0xFF444CFFu,
+                                      net->botIsCpu ? 0x9CE8FFFFu : 0xFF444CFFu};
 
         const Sf6StripState& sf = net->sf6;
         int filled = static_cast<int>(sf.filled);

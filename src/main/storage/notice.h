@@ -11,7 +11,7 @@ namespace tm {
 namespace storage {
     static const gfx::Rgba kNoticeOk = 0x8DFF6EFF;
     static const gfx::Rgba kNoticeWarn = 0xFFF000FF;
-    static const gfx::Rgba kNoticeError = 0xFFA2BAFF;
+    static const gfx::Rgba kNoticeError = 0xFF5A5EFF;
 
     void notice(gfx::Rgba color, const char* format, ...);
     void noticeClear();

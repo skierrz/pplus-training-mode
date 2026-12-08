@@ -951,6 +951,16 @@ namespace ui {
                 top = cY1 + layout::kStepGap;
             }
         }
+        // In 4:3, keep Info Display below the top-center Timing Bar / Ledgedash bar
+        // so wide value rows never collide with or get overwritten by top-center cells.
+        if (!wide && (settings().osd.timingMeter != main::kTimingMeterOff || settings().general.ledgeHud != 0))
+        {
+            const float kTimingFloorY = 122.0f;
+            if (top < kTimingFloorY)
+            {
+                top = kTimingFloorY;
+            }
+        }
         float bottom = drawSide(main::kSideHuman, top, width, false);
         bool hasBoth = bottom > top && rowCount(main::kSideCpu) > 0;
         drawSide(main::kSideCpu, hasBoth ? bottom : top, width, hasBoth);
