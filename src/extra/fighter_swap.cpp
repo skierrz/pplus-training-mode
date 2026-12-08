@@ -22,6 +22,7 @@
 #include "extra/fighter_swap_core.h"
 #include "extra/frame_data.h"
 #include "extra/hitbox_heatmap.h"
+#include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets.h"
@@ -434,12 +435,14 @@ namespace extra {
                    && (!drillActive() || comboBreakRushActive() || drillHudActiveId() != 0)
                    && !s_net->swapInProgress && !savestate::loadingFiles();
         }
+#ifndef TM_MODULE_EXTRA
         static const char kRosterNames[] =
             "Bowser\0Captain Falcon\0Charizard\0Dedede\0Diddy Kong\0Donkey Kong\0Falco\0Fox\0Ganondorf\0"
             "Giga Bowser\0Ice Climbers\0Ike\0Ivysaur\0Jigglypuff\0Kirby\0Knuckles\0Link\0Lucario\0Lucas\0"
             "Luigi\0Mario\0Marth\0Meta Knight\0Mewtwo\0Mr. Game & Watch\0Ness\0Olimar\0Peach\0Pikachu\0Pit\0"
             "R.O.B.\0Roy\0Samus\0Sheik\0Snake\0Sonic\0Sopo\0Squirtle\0Toon Link\0Wario\0Wario-Man\0Wolf\0"
             "Yoshi\0Zelda\0Zero Suit Samus\0";
+#endif
         static const u8 kRosterKinds[kFighterSwapCount] = {
             0x0C, 0x0A, 0x1E, 0x23, 0x1C, 0x01, 0x15, 0x07, 0x16, 0x2C, 0x10, 0x25, 0x22, 0x27, 0x06,
             0x35, 0x02, 0x24, 0x1B, 0x09, 0x00, 0x13, 0x18, 0x33, 0x14, 0x0B, 0x1A, 0x0D, 0x08, 0x19,
@@ -453,16 +456,23 @@ namespace extra {
 
         void initRoster(FighterSwapNet& net)
         {
+#ifndef TM_MODULE_EXTRA
             const char* p = kRosterNames;
+#endif
             for (int i = 0; i < kFighterSwapCount; i++)
             {
+#ifdef TM_MODULE_EXTRA
+                const char* name = extraString(kExtraStrRosterNames, static_cast<u8>(i));
+#else
+                const char* name = p;
+                while (*p++ != '\0') {}
+#endif
                 u8 k = kRosterKinds[i];
-                net.roster[i].name = p;
+                net.roster[i].name = name;
                 net.roster[i].gmKind = k;
                 net.roster[i].cssIcon = kRosterIcons[i];
                 net.roster[i].setGroup = fighterSwapSetGroup(k);
-                net.rosterNames[i] = p;
-                while (*p++ != '\0') {}
+                net.rosterNames[i] = name;
             }
         }
     }

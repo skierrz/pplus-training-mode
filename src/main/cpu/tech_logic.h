@@ -130,6 +130,16 @@ namespace cpu {
         return !waiting;
     }
 
+    // Resolves a stage-relative horizontal direction (+1 right, -1 left) from
+    // fighter X and stage center X. At exact center (|dx| <= 0.01f), falls back
+    // to fallbackDir.
+    inline float stageRelativeDir(float x, float stageCenterX, bool toCenter, float fallbackDir)
+    {
+        float dx = stageCenterX - x;
+        float dir = dx > 0.01f ? 1.0f : (dx < -0.01f ? -1.0f : (fallbackDir < 0.0f ? -1.0f : 1.0f));
+        return toCenter ? dir : -dir;
+    }
+
     // Roll stick X to apply for a ground or slip tech, or 0 if stick should
     // stay untouched. Applied only once a tech guard window is open, outside
     // hitlag, within kTechRollLead frames of the tech frame, and either when
@@ -148,6 +158,19 @@ namespace cpu {
         }
         float side = tech == kTechAway ? -toward : toward;
         return side * 0.5f * (rollParam + wiggleParam);
+    }
+
+    // Stage-aware wrapper handling kTechToCenter and kTechToLedge alongside
+    // opponent-relative kTechAway / kTechTowards.
+    inline float techRollStickXStage(int tech, float toward, float x, float stageCenterX, int nLand, bool techPressed,
+                                     int hitlag, bool allowStick, float rollParam, float wiggleParam)
+    {
+        if (tech == kTechToCenter || tech == kTechToLedge)
+        {
+            float dir = stageRelativeDir(x, stageCenterX, tech == kTechToCenter, toward);
+            return techRollStickX(kTechTowards, dir, nLand, techPressed, hitlag, allowStick, rollParam, wiggleParam);
+        }
+        return techRollStickX(tech, toward, nLand, techPressed, hitlag, allowStick, rollParam, wiggleParam);
     }
 
     // Matches main::PreTechDrift in main/settings.h.

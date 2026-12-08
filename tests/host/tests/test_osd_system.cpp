@@ -407,15 +407,16 @@ TEST(osd_theme, display_theme_menu_navigation_and_descriptions)
     CHECK_EQ(static_cast<int>(ui::kKindMenu), static_cast<int>(displayPage.options[themeRow].kind));
     CHECK_EQ(static_cast<int>(ui::pages::P_THEME), static_cast<int>(displayPage.options[themeRow].max));
 
-    // Theme page has 6 choice rows with Menu Accent & Colorblind Mode at rows 0-1.
+    // Theme page has 7 rows with Menu Accent & Colorblind Mode at rows 0-1 and Fade Over Fighters at row 6.
     CHECK_STR("Theme", themePage.title);
-    CHECK_EQ(6, static_cast<int>(themePage.count));
+    CHECK_EQ(7, static_cast<int>(themePage.count));
     CHECK_STR("Menu Accent", themePage.options[0].name);
     CHECK_STR("Colorblind Mode", themePage.options[1].name);
     CHECK_STR("OSD Background", themePage.options[2].name);
     CHECK_STR("OSD Opacity", themePage.options[3].name);
     CHECK_STR("Info Background", themePage.options[4].name);
     CHECK_STR("Info Opacity", themePage.options[5].name);
+    CHECK_STR("Fade Over Fighters", themePage.options[6].name);
     CHECK_EQ(static_cast<int>(main::kDefaultOsdBgColor), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kDefaultOsdAlpha), static_cast<int>(main::settings().osd.bgAlpha));
     CHECK_EQ(static_cast<int>(main::kMenuAccentTeal), static_cast<int>(main::settings().osd.menuAccent));
@@ -1238,10 +1239,11 @@ TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1
     t.kind = game::kTechTechLockout; t.frame = 1;
     CHECK(!game::techniqueIsCleanSuccess(t));
 
-    // Default osdPresets.flags has both Show CPU OSDs (bit 0) and Misses Only (bit 1) cleared.
+    // Default osdPresets.flags has all flags (Show CPU, Misses Only, Fade Over Fighters, Onboard count) cleared.
     Settings s = freshDefaults();
     CHECK_EQ(0u, static_cast<unsigned>(s.osdPresets.flags));
-    CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly),
+    CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly
+                                   | main::kOsdFlagFadeOverFighters | main::kOsdFlagOnboardMask),
              static_cast<unsigned>(main::kOsdFlagsAll));
 }
 } // namespace drill_osds_unit

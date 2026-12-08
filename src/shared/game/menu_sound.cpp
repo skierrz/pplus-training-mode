@@ -8,7 +8,7 @@
 
 namespace tm {
 namespace game {
-    static void clearReverbSendSafe(void* system, int handle)
+    static void applySoundStyleSafe(void* system, int handle, bool dry, float vol, float pitch)
     {
         if (handle < 0)
         {
@@ -21,7 +21,7 @@ namespace game {
             return;
         }
 #ifdef __MWERKS__
-        // Guard the slot read and BasicSound::SetFxSend against Brawl's 5 ms
+        // Guard the slot read and BasicSound setters against Brawl's 5 ms
         // nw4r::snd::SoundThread reclaiming the SE slot mid-call (DSP LLE).
         BOOL irq = OSDisableInterrupts();
 #endif
@@ -30,15 +30,28 @@ namespace game {
         void* sound = *reinterpret_cast<void* const*>(slot);
         if (stored == handle && isRam(sound))
         {
-            typedef void (*SetFxSendFn)(void* sound, int bus, float send);
-            reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
+            if (dry)
+            {
+                typedef void (*SetFxSendFn)(void* sound, int bus, float send);
+                reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
+            }
+            if (vol < 0.99f)
+            {
+                typedef void (*SetVolumeFn)(void* sound, float v, int frames);
+                reinterpret_cast<SetVolumeFn>(kBasicSoundSetVolume)(sound, vol, 0);
+            }
+            if (pitch != 1.0f)
+            {
+                typedef void (*SetPitchFn)(void* sound, float p);
+                reinterpret_cast<SetPitchFn>(kBasicSoundSetPitch)(sound, pitch);
+            }
         }
 #ifdef __MWERKS__
         OSRestoreInterrupts(irq);
 #endif
     }
 
-    int playSound(int id, bool dry)
+    int playSoundStyled(int id, bool dry, float vol, float pitch)
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
         void* system = *reinterpret_cast<void**>(kSndSystemPointer);
@@ -47,9 +60,9 @@ namespace game {
             return -1;
         }
         int handle = reinterpret_cast<PlaySeFn>(kPlaySe)(system, id, -1, 0, 0, -1);
-        if (dry)
+        if (dry || vol < 0.99f || pitch != 1.0f)
         {
-            clearReverbSendSafe(system, handle);
+            applySoundStyleSafe(system, handle, dry, vol, pitch);
         }
         return handle;
     }

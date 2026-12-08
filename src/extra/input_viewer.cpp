@@ -22,6 +22,7 @@
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
+#include "main/ui/osd.h"
 #include "main/ui/style.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
@@ -64,6 +65,17 @@ namespace extra {
         static const gfx::Rgba kColStemYellow = 0xFFE01A88u;
         static const gfx::Rgba kColTagP1 = 0xFF424EFFu;
         static const gfx::Rgba kColTagCpu = 0x7CE6FFFFu;
+
+        bool s_cardDim = false;
+
+        gfx::Rgba cardCol(gfx::Rgba c)
+        {
+            if (!s_cardDim)
+            {
+                return c;
+            }
+            return (c & 0xFFFFFF00u) | (((c & 0xFFu) * 82u) >> 8);
+        }
 
 #if TM_TEST_TELEMETRY
         struct InputViewerDebugBlock {
@@ -122,7 +134,7 @@ namespace extra {
                     float tw = gfx::textWidth(q.text, sc);
                     float dx = q.cx - tw * 0.5f;
                     float dy = ui::style::textYForCap(q.cy - q.cap * 0.5f, sc);
-                    gfx::text(dx, dy, q.text, q.col, sc, sc);
+                    gfx::text(dx, dy, q.text, cardCol(q.col), sc, sc);
                 }
             }
         };
@@ -219,6 +231,7 @@ namespace extra {
         // Single-pass convex regular polygon (segs = 8 or 24): zero overlapping alpha.
         void fillPoly(float cx, float cy, float rx, float ry, int segs, gfx::Rgba col)
         {
+            col = cardCol(col);
             int stride = 24 / segs;
             gfx::prepare();
             GXBegin(GX_TRIANGLEFAN, GX_VTXFMT1, static_cast<u16>(segs + 2));
@@ -235,6 +248,8 @@ namespace extra {
         void drawPolyRingGrad(float cx, float cy, float outRx, float outRy, float inRx, float inRy, int segs,
                               gfx::Rgba outCol, gfx::Rgba inCol)
         {
+            outCol = cardCol(outCol);
+            inCol = cardCol(inCol);
             int stride = 24 / segs;
             gfx::prepare();
             GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT1, static_cast<u16>((segs + 1) * 2));
@@ -330,6 +345,7 @@ namespace extra {
             {
                 return;
             }
+            col = cardCol(col);
             float px[kStadiumPts], py[kStadiumPts];
             stadiumPerimeter(x, y, w, h, xs, px, py);
             gfx::prepare();
@@ -354,6 +370,8 @@ namespace extra {
                 fillStadium(x, y, w, h, xs, inCol);
                 return;
             }
+            outCol = cardCol(outCol);
+            inCol = cardCol(inCol);
             float ox[kStadiumPts], oy[kStadiumPts];
             float ix[kStadiumPts], iy[kStadiumPts];
             stadiumPerimeter(x, y, w, h, xs, ox, oy);
@@ -505,6 +523,7 @@ namespace extra {
         // Zero-overlap fill of a rounded annular kidney-bean (curved strip + 2 disjoint end-cap fans).
         void fillBean(float acx, float acy, float arcR, float halfT, float xs, int idx0, int idx1, gfx::Rgba col)
         {
+            col = cardCol(col);
             int steps = idx1 - idx0 + 1;
             float rOut = arcR + halfT;
             float rIn = arcR - halfT;
@@ -543,6 +562,8 @@ namespace extra {
         void drawBeanRingGrad(float acx, float acy, float arcR, float outT, float inT, float xs, int idx0, int idx1,
                               gfx::Rgba outCol, gfx::Rgba inCol)
         {
+            outCol = cardCol(outCol);
+            inCol = cardCol(inCol);
             float ox[36], oy[36], ix[36], iy[36];
             int n = beanPerimeter(acx, acy, arcR, outT, xs, idx0, idx1, ox, oy);
             beanPerimeter(acx, acy, arcR, inT, xs, idx0, idx1, ix, iy);
@@ -635,6 +656,7 @@ namespace extra {
             float ry = ih * 0.5f;
             float rx = ry * xs;
             float cy = iy + ry;
+            col = cardCol(col);
             if (fw <= rx)
             {
                 // Very light analog pull: stay strictly inside the semicircular outer tip.
@@ -718,7 +740,7 @@ namespace extra {
             }
 
             // Crisp vertical digital-click divider tick.
-            gfx::fillRect(divX - 0.45f * xs, iy + 0.25f, 0.9f * xs, ih - 0.5f, kColTrigTick);
+            gfx::fillRect(divX - 0.45f * xs, iy + 0.25f, 0.9f * xs, ih - 0.5f, cardCol(kColTrigTick));
             // Outer white stadium ring drawn on top so ends stay mathematically crisp.
             drawStadiumRingAA(x, y, w, h, xs, rim, kColWhiteDim, true);
         }
@@ -737,11 +759,12 @@ namespace extra {
             // Subtle cardinal reference crosshairs inside gate.
             float crx = rx * 0.72f;
             float cry = r * 0.72f;
+            gfx::Rgba chCol = cardCol(kColCrosshair);
             gfx::lineBegin(GX_LINES, 4, 6);
-            gfx::vertex(cx - crx, cy, kColCrosshair);
-            gfx::vertex(cx + crx, cy, kColCrosshair);
-            gfx::vertex(cx, cy - cry, kColCrosshair);
-            gfx::vertex(cx, cy + cry, kColCrosshair);
+            gfx::vertex(cx - crx, cy, chCol);
+            gfx::vertex(cx + crx, cy, chCol);
+            gfx::vertex(cx, cy - cry, chCol);
+            gfx::vertex(cx, cy + cry, chCol);
 
             float nx, ny;
             viewerStickNorm(rawX, rawY, nx, ny);
@@ -750,9 +773,10 @@ namespace extra {
             float ty = cy - ny * travel;
             if (nx != 0.0f || ny != 0.0f)
             {
+                gfx::Rgba stCol = cardCol(stemCol);
                 gfx::lineBegin(GX_LINES, 2, 10);
-                gfx::vertex(cx, cy, stemCol);
-                gfx::vertex(tx, ty, stemCol);
+                gfx::vertex(cx, cy, stCol);
+                gfx::vertex(tx, ty, stCol);
             }
             // Dark-rimmed stick cap stays readable even when resting over the white/yellow gate rim.
             fillPolyAA(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 24, xs, 0x060A10E8u);
@@ -779,20 +803,23 @@ namespace extra {
             float oh = 1.0f;
             float ohx = oh * xs;
             // Center + 4 outer-halo rects (strictly non-overlapping!)
-            gfx::fillRect(cx - hTx - ohx, cy - hT - oh, 2.0f * (hTx + ohx), 2.0f * (hT + oh), kColHalo);
-            gfx::fillRect(cx - hTx - ohx, cy - hA - oh, 2.0f * (hTx + ohx), stub, kColHalo);
-            gfx::fillRect(cx - hTx - ohx, cy + hT + oh, 2.0f * (hTx + ohx), stub, kColHalo);
-            gfx::fillRect(cx - hAx - ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), kColHalo);
-            gfx::fillRect(cx + hTx + ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), kColHalo);
+            gfx::Rgba haloCol = cardCol(kColHalo);
+            gfx::fillRect(cx - hTx - ohx, cy - hT - oh, 2.0f * (hTx + ohx), 2.0f * (hT + oh), haloCol);
+            gfx::fillRect(cx - hTx - ohx, cy - hA - oh, 2.0f * (hTx + ohx), stub, haloCol);
+            gfx::fillRect(cx - hTx - ohx, cy + hT + oh, 2.0f * (hTx + ohx), stub, haloCol);
+            gfx::fillRect(cx - hAx - ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), haloCol);
+            gfx::fillRect(cx + hTx + ohx, cy - hT - oh, stubX, 2.0f * (hT + oh), haloCol);
 
             // Pass 2: 5 strictly disjoint interior regions (center + U/D/L/R arms).
             // Keep center dark so only the active directional arm(s) pop crisp white.
             bool any = (dx != 0 || dy != 0);
-            gfx::Rgba cCol = kColInterior;
-            gfx::Rgba uCol = (dy > 0) ? kColWhite : kColInterior;
-            gfx::Rgba dCol = (dy < 0) ? kColWhite : kColInterior;
-            gfx::Rgba lCol = (dx < 0) ? kColWhite : kColInterior;
-            gfx::Rgba rCol = (dx > 0) ? kColWhite : kColInterior;
+            gfx::Rgba intCol = cardCol(kColInterior);
+            gfx::Rgba actCol = cardCol(kColWhite);
+            gfx::Rgba cCol = intCol;
+            gfx::Rgba uCol = (dy > 0) ? actCol : intCol;
+            gfx::Rgba dCol = (dy < 0) ? actCol : intCol;
+            gfx::Rgba lCol = (dx < 0) ? actCol : intCol;
+            gfx::Rgba rCol = (dx > 0) ? actCol : intCol;
 
             gfx::fillRect(cx - hTx, cy - hT, 2.0f * hTx, 2.0f * hT, cCol);
             gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, stub, uCol);
@@ -801,7 +828,7 @@ namespace extra {
             gfx::fillRect(cx + hTx, cy - hT, stubX, 2.0f * hT, rCol);
 
             // Pass 3: crisp outer perimeter rim around the 12-edge cross silhouette (zero internal cross lines!).
-            gfx::Rgba rim = any ? kColWhite : kColDpadIdle;
+            gfx::Rgba rim = cardCol(any ? kColWhite : kColDpadIdle);
             // Top cap + left/right sides of top arm
             gfx::fillRect(cx - hTx, cy - hA, 2.0f * hTx, b, rim);
             gfx::fillRect(cx - hTx, cy - hA + b, bx, stub - b, rim);
@@ -824,7 +851,7 @@ namespace extra {
         {
             char tag[8];
             viewerTagText(playerNo, cpu, tag);
-            drawShadowCapCenter(cx, y, tag, cpu ? kColTagCpu : kColTagP1, 7.2f);
+            drawShadowCapCenter(cx, y, tag, cardCol(cpu ? kColTagCpu : kColTagP1), 7.2f);
         }
 
 #ifdef __MWERKS__
@@ -997,6 +1024,7 @@ namespace extra {
         void drawCard(const ui::layout::Box& b, int playerNo, bool cpu, bool showTag, bool showLabels,
                       const ViewerLayout& layout, const display::ViewerPad& pad)
         {
+            s_cardDim = osd::fighterOcclusionAlpha(b.x0, b.y0, b.x1, b.y1) < 0.99f;
             if (layout.kind == kViewerClassic)
             {
                 drawClassicViewer(b, playerNo, cpu, showTag, showLabels, pad);
@@ -1013,6 +1041,7 @@ namespace extra {
             {
                 drawGccViewer(b, playerNo, cpu, showTag, showLabels, pad);
             }
+            s_cardDim = false;
         }
     }
 

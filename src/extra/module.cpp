@@ -420,6 +420,13 @@ namespace extra {
         {
             ui::matchHudApply(*match);
         }
+        else if (op == 4u)
+        {
+            for (int p = 0; p < 4; p++)
+            {
+                ui::hidePlayerDamageHud(p);
+            }
+        }
     }
 
     static void onOverlaysApply(bool live, const game::OverlayConfig* config)

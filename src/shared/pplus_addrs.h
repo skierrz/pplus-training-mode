@@ -27,6 +27,7 @@ namespace addrs {
         static const u32 kEcEndEffect = 0x80060C54u;            // ecMgr::endEffect(u32)
         static const u32 kSndThreadIdle = 0x80073D00u;          // sndSystem sound-thread idle check
         static const u32 kSndPlaySe = 0x800742B0u;              // sndSystem::playSE
+        static const u32 kSndSetSeVol = 0x800770CCu;            // sndSystem::setSeVol(bool, float)
         static const u32 kCameraGetInstance = 0x8009BE74u;      // CameraController::getInstance
         static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
         static const u32 kCameraRemoveQuake = 0x8009DD40u;      // cmRemoveQuake(int)
@@ -48,6 +49,8 @@ namespace addrs {
         static const u32 kChanGetter = 0x801AFFDCu;             // nw4r::g3d::ResMatChan getter
         static const u32 kMatAccessCtor = 0x801B0520u;          // nw4r::g3d::ResMat accessor ctor
         static const u32 kScnMdlConstruct = 0x801B4AF4u;        // nw4r::g3d::ScnMdl::Construct
+        static const u32 kSndBasicSetVolume = 0x801BD368u;      // nw4r::snd::BasicSound::SetVolume
+        static const u32 kSndBasicSetPitch = 0x801BD40Cu;       // nw4r::snd::BasicSound::SetPitch
         static const u32 kSndBasicSetFxSend = 0x801BD4A4u;      // nw4r::snd::BasicSound::SetFxSend
         static const u32 kGxInitTexObj = 0x801F28F0u;
         static const u32 kDvdConvertPathToEntrynum = 0x801F5F08u;

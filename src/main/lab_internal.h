@@ -83,6 +83,8 @@ namespace lab {
         u8 startTimer;
         u8 catchUp;
         u8 nextCatHold;
+        u8 faNudgeHold;
+        u8 faNudgePrev;
         bool nextCatUsedFast;
         bool open;
         // Opened with Start in the match (Start closes, B steps back on
@@ -114,6 +116,7 @@ namespace lab {
         bool displayAttached;
         bool prevReplayAct;
         u8 comboResetGen;
+        u16 onboardFrames;
         u32 systemCalls;
         u32 gameCalls;
         u32 frozenGameCalls;

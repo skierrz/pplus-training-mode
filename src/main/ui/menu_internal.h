@@ -18,8 +18,9 @@ namespace menu_detail {
         kSoloP1Target
     };
 
-    // Budgeted 24-byte lab menu motion state (<= 28 B): 8f open, 4f non-blocking
-    // exit, chase60 gold bar glide & list scroll, 7f enter / 5f exit lateral slide + fade, 4f L/R nudge.
+    // Budgeted 28-byte lab menu motion state (<= 28 B): 8f open, 4f non-blocking
+    // exit, chase60 gold bar glide & list scroll, 7f enter / 5f exit lateral slide + fade,
+    // 4f L/R nudge, plus P+TMM Crisp Wall-Tap (5f +2px->0px dead-stop + 7f amber arrow flash).
     struct MenuAnim {
         float barY;
         float scrollY;
@@ -35,7 +36,12 @@ namespace menu_detail {
         u8 lastRail;
         u8 valid;
         u8 hasScroll;
+        u8 wallTapTick;
+        s8 wallDir;
+        u8 wallFlashTick;
+        u8 animPad;
     };
+    TM_STATIC_ASSERT(sizeof(MenuAnim) <= 28, tm_menu_anim_within_28b);
 
     struct RailUtilSlot {
         const char* name;
@@ -59,6 +65,7 @@ namespace menu_detail {
         u8 pageId;
         bool rail;
         bool allowShowInactive;
+        bool audioAuditioned;
     };
 
     extern MenuCoreState g_menuCore;

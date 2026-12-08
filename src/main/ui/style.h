@@ -449,6 +449,8 @@ namespace style {
 
     // Left/right adjustment triangles inside a focused value pill.
     void drawValueArrows(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba col);
+    void drawValueArrowsEx(float pillLeft43, float pillRight43, float rowY, float rowH, gfx::Rgba leftCol,
+                           gfx::Rgba rightCol, float leftShiftPx, float rightShiftPx);
 
     // Twin P+ "//" diagonal stripes inside a slanted bar ending at `rightTopX`.
     void drawDiagStripes(float rightTopX, float y0, float y1, float slantPx, float stripeW, float gap,

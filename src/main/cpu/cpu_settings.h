@@ -36,8 +36,26 @@ namespace cpu {
     // Smash DI direction; Auto follows the trajectory DI.
     enum SdiDir { kSdiAuto, kSdiRandom, kSdiAway, kSdiTowards, kSdiLeft, kSdiRight, kSdiUp, kSdiDown };
 
-    enum Tech { kTechRandom, kTechInPlace, kTechAway, kTechTowards, kTechNone };
-    enum Getup { kGetupRandom, kGetupStand, kGetupAway, kGetupTowards, kGetupAttack };
+    enum Tech {
+        kTechRandom = 0,
+        kTechInPlace,
+        kTechAway,
+        kTechTowards,
+        kTechNone,
+        kTechToCenter,
+        kTechToLedge,
+        kTechCount
+    };
+    enum Getup {
+        kGetupRandom = 0,
+        kGetupStand,
+        kGetupAway,
+        kGetupTowards,
+        kGetupAttack,
+        kGetupToCenter,
+        kGetupToLedge,
+        kGetupCount
+    };
     enum InfiniteShields { kShieldsOff, kShieldsUntilHit, kShieldsOn };
     enum Asdi { kAsdiAuto, kAsdiAway, kAsdiTowards, kAsdiLeft, kAsdiRight, kAsdiUp, kAsdiDown };
     enum ShieldAngle { kAngleNeutral, kAngleUp, kAngleTowards, kAngleDown, kAngleAway };

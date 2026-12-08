@@ -20,6 +20,7 @@
 #include "main/gfx/text.h"
 #include "main/settings.h"
 #include "main/ui/match_hud.h"
+#include "main/ui/osd.h"
 #include "main/ui/pages/scenarios.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
@@ -148,6 +149,7 @@ namespace extra {
         float barScale = wide ? 0.90f : 1.0f;
         int n = count > 0 ? count : 1;
         Box bar = frameBarBox(n, wide);
+        alpha *= osd::fighterOcclusionAlpha(bar.x0, kKeyY, bar.x1, bar.y1 + 11.0f);
         float yOff = fx != NULL ? fx->yOffset : 0.0f;
         bar.y0 += yOff;
         bar.y1 += yOff;
@@ -534,6 +536,7 @@ namespace extra {
         using namespace ui::layout;
         float xs = xsOf(wide);
         Box b = drillStatPlateBox(count, aboveBottom, wide, hudTrainingSidebarShown());
+        alpha *= osd::fighterOcclusionAlpha(b.x0, b.y0, b.x1, b.y1);
         float bw = b.x1 - b.x0;
         float bh = b.y1 - b.y0;
         float cx = (b.x0 + b.x1) * 0.5f;
@@ -564,8 +567,15 @@ namespace extra {
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
                 gfx::Rgba vc = rows[i].valueColor != 0u ? rows[i].valueColor : kHudTextValue;
-                drawShadowCapCenterAlpha(cx, blockTop + kLabelCap + kInnerGap, rows[i].value, vc, kValueCap, maxW,
-                                         alpha);
+                const char* val = rows[i].value;
+                float sc = ui::style::scaleForCap(kValueCap);
+                float tw = gfx::textTabularWidth(val, sc);
+                float sx = (maxW > 0.0f && tw > maxW && tw > 0.0f) ? (sc * maxW / tw) : sc;
+                float drawW = (maxW > 0.0f && tw > maxW) ? maxW : tw;
+                float dx = cx - drawW * 0.5f;
+                float dy = ui::style::textYForCap(blockTop + kLabelCap + kInnerGap, sc);
+                gfx::textTabular(dx + xs, dy + 1.0f, val, fadeRgba(0x000000D4u, alpha), sx, sc);
+                gfx::textTabular(dx, dy, val, fadeRgba(vc, alpha), sx, sc);
             }
         }
     }

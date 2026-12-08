@@ -134,7 +134,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.display.envCollision <= 1u);
         CHECK(s.display.stageModel <= 1u);
         CHECK(s.display.effects <= 1u);
-        CHECK(s.display.hud <= 1u);
+        CHECK(s.display.hud < main::kMatchHudModeCount);
         CHECK(s.display.models <= 3u);
         CHECK(s.display.debugOverlay <= 1u);
         CHECK(s.display.heatmap <= 3u);

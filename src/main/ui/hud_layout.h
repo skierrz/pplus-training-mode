@@ -18,6 +18,28 @@ namespace layout {
         return b;
     }
 
+    inline bool boxOverlapsPoint(float x0, float y0, float x1, float y1, float px, float py, float rx, float ry)
+    {
+        return px + rx >= x0 && px - rx <= x1 && py + ry >= y0 && py - ry <= y1;
+    }
+
+    inline float fighterOcclusionScale(bool enabled, float x0, float y0, float x1, float y1, const float* xs,
+                                       const float* ys, int count, float rx, float ry)
+    {
+        if (!enabled || count <= 0 || xs == NULL || ys == NULL)
+        {
+            return 1.0f;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            if (boxOverlapsPoint(x0, y0, x1, y1, xs[i], ys[i], rx, ry))
+            {
+                return 0.32f;
+            }
+        }
+        return 1.0f;
+    }
+
     inline float xsOf(bool wide)
     {
         return wide ? 0.75f : 1.0f;

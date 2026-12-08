@@ -18,6 +18,12 @@ namespace gfx {
     // The width `text` would take at `scale`, measured by printing it
     // transparent off screen; 0 while the font is not usable.
     float textWidth(const char* text, float scale);
+    // Tabular fixed-cell numeric text: digits '0'..'9' occupy a uniform cell
+    // width (max advance across '0'..'9') centered in-cell so ticking timers
+    // and counters never jitter horizontally; '%' renders at 0.8x baseline.
+    float textTabularWidth(const char* text, float scale);
+    float textTabular(float x, float y, const char* text, Rgba color, float scaleX, float scaleY);
+    float textTabular(float x, float y, const char* text, Rgba color, float scale);
 
     // Height of one line of text at `scale`; 0 while the font is not usable.
     float lineHeight(float scale);

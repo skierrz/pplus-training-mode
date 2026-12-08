@@ -496,6 +496,127 @@ namespace gfx {
         return text(x, y, str, color, scale, scale);
     }
 #ifdef TM_MODULE_MAIN
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static float tabularPass(float x, float y, const char* str, Rgba color, float scaleX, float scaleY, bool draw)
+    {
+        if (!fontLoaded() || str == NULL || *str == '\0')
+        {
+            return draw ? x : 0.0f;
+        }
+        bool needsTab = false;
+        for (const char* q = str; *q != '\0'; q++)
+        {
+            if ((*q >= '0' && *q <= '9') || *q == '%')
+            {
+                needsTab = true;
+                break;
+            }
+        }
+        if (!needsTab)
+        {
+            return draw ? text(x, y, str, color, scaleX, scaleY) : textWidth(str, scaleX);
+        }
+        char one[2] = {0, 0};
+        float cellW = 0.0f;
+        for (char d = '0'; d <= '9'; d++)
+        {
+            one[0] = d;
+            float w = textWidth(one, scaleX);
+            if (w > cellW) cellW = w;
+        }
+#ifndef __MWERKS__
+        if (draw)
+        {
+            ms::CharWriter& w = writer();
+            w.m_font = kSystemFont;
+            w.SetTextColor(nw4r::ut::Color(color));
+            w.SetScale(scaleX * xScale(), scaleY);
+            w.SetCursor(x, y, 0.0f);
+            float curX = x;
+            for (const char* p = str; *p != '\0'; p++)
+            {
+                char c = *p;
+                if (c >= '0' && c <= '9')
+                {
+                    bool known = false;
+                    float adv = host::canvas::advance(static_cast<unsigned char>(c), known) * (scaleX * xScale());
+                    float target = curX + cellW;
+                    w.m_xPos = target - adv;
+                    w.Print(static_cast<u8>(c));
+                    curX = target;
+                }
+                else if (c == '%')
+                {
+                    w.m_xPos = curX;
+                    w.SetScale(scaleX * 0.8f * xScale(), scaleY * 0.8f);
+                    w.Print(static_cast<u8>(c));
+                    curX = w.GetCursorX();
+                    w.SetScale(scaleX * xScale(), scaleY);
+                }
+                else
+                {
+                    w.m_xPos = curX;
+                    w.Print(static_cast<u8>(c));
+                    curX = w.GetCursorX();
+                }
+            }
+            return curX;
+        }
+#endif
+        float curX = draw ? x : 0.0f;
+        for (const char* p = str; *p != '\0'; p++)
+        {
+            char c = *p;
+            one[0] = c;
+            if (c >= '0' && c <= '9')
+            {
+                if (draw)
+                {
+                    float off = (cellW - textWidth(one, scaleX)) * 0.5f;
+                    text(curX + (off > 0.0f ? off : 0.0f), y, one, color, scaleX, scaleY);
+                }
+                curX += cellW;
+            }
+            else if (c == '%')
+            {
+                float pctSx = scaleX * 0.8f;
+                if (draw)
+                {
+                    text(curX, y + 4.0f * scaleY, one, color, pctSx, scaleY * 0.8f);
+                }
+                curX += textWidth(one, pctSx);
+            }
+            else
+            {
+                if (draw)
+                {
+                    text(curX, y, one, color, scaleX, scaleY);
+                }
+                curX += textWidth(one, scaleX);
+            }
+        }
+        return curX;
+    }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
+
+    float textTabularWidth(const char* str, float scale)
+    {
+        return tabularPass(0.0f, 0.0f, str, 0u, scale, scale, false);
+    }
+
+    float textTabular(float x, float y, const char* str, Rgba color, float scaleX, float scaleY)
+    {
+        return tabularPass(x, y, str, color, scaleX, scaleY, true);
+    }
+
+    float textTabular(float x, float y, const char* str, Rgba color, float scale)
+    {
+        return tabularPass(x, y, str, color, scale, scale, true);
+    }
 #pragma force_active reset
 #endif
 

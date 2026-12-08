@@ -15,6 +15,7 @@
 #include "main/gfx/text.h"
 #include "main/lab.h"
 #include "main/settings.h"
+#include "main/ui/lab_menu.h"
 #include "main/ui/menu_theme_core.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
@@ -354,28 +355,51 @@ namespace ui {
         }
         else if (p.count > 0 && cur < p.count)
         {
-            if (g_menuCore.scope != NULL && g_menuCore.scope->optionDesc != NULL)
+            bool stopRow = (pageId == pages::P_GENERAL && ui::hasStopEscapeRow());
+            if (stopRow && cur == 0)
             {
-                desc = g_menuCore.scope->optionDesc(pageId, static_cast<u8>(cur), &p.options[cur]);
+                desc = "Stops the active Move CPU, Freeze CPU, or Recording Playback loop.";
             }
-            if (desc == NULL)
+            else
             {
+                u8 descIdx = static_cast<u8>(stopRow ? (cur - 1) : cur);
+                if (g_menuCore.scope != NULL && g_menuCore.scope->optionDesc != NULL)
+                {
+                    desc = g_menuCore.scope->optionDesc(pageId, descIdx, &p.options[cur]);
+                }
+                if (desc == NULL)
+                {
 #ifdef TM_MODULE_EXTRA
-                desc = extra::optionDesc(pageId, static_cast<u8>(cur));
+                    desc = extra::optionDesc(pageId, descIdx);
 #else
-                desc = main::extraOptionDesc(pageId, static_cast<u8>(cur));
+                    desc = main::extraOptionDesc(pageId, descIdx);
 #endif
-            }
+                }
 #ifndef __MWERKS__
-            if (desc == NULL)
-            {
-                desc = p.options[cur].desc;
-            }
+                if (desc == NULL)
+                {
+                    desc = p.options[cur].desc;
+                }
 #endif
+            }
         }
         if (desc == NULL || desc[0] == '\0')
         {
             desc = "Use D-Pad or Stick to select and adjust lab options.";
+        }
+        char oddsDesc[128];
+        if (!state.railFocus && p.count > 0 && cur < p.count
+            && (pageId == pages::P_HMN_CHANCES || pageId == pages::P_CPU_CHANCES
+                || pageId == pages::P_TECH_WEIGHTS || pageId == pages::P_REVERSALS))
+        {
+            const Option& oo = p.options[cur];
+            if (oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)
+            {
+                char oddsBuf[24];
+                formatPlainOdds(optionValue(def, oo), oddsBuf, sizeof(oddsBuf));
+                snprintf(oddsDesc, sizeof(oddsDesc), "%s (%s)", desc, oddsBuf);
+                desc = oddsDesc;
+            }
         }
         bool warnDesc = strncmp(desc, "Warning:", 8) == 0;
         fitText(kLabInnerLeft + kFibPad, y, desc, warnDesc ? kLabFocusGold : pal.descText, scale, 536.0f, false);
@@ -798,9 +822,12 @@ namespace ui {
         float scrollY;
         float sxOff;
         float nudgeOff;
+        float wallTapOff;
         float scale;
         float paneAlpha;
         u8 pageId;
+        s8 wallDir;
+        bool wallFlash;
         bool diPicking;
     };
 
@@ -855,7 +882,30 @@ namespace ui {
                 {
                     bool nudged = (i == cur && c.nudgeOff != 0.0f);
                     gfx::Rgba arrCol = nudged ? kLabWhiteText : (isHi ? kLabFocusGold : kLabGoldInk);
-                    drawValueArrows(pilL, pilR, y, kLabRowH, scaleAlpha(arrCol, c.paneAlpha));
+                    bool isInt = o.kind == kKindInt;
+                    int curVal = isInt ? optionValue(def, o) : 0;
+                    int loVal = isInt ? ((o.flags & kFlagSigned) ? static_cast<s8>(o.min) : o.min) : 0;
+                    bool atMin = isInt && curVal <= loVal;
+                    bool atMax = isInt && curVal >= o.max;
+                    gfx::Rgba leftCol = atMin ? scaleAlpha(arrCol, 0.25f) : arrCol;
+                    gfx::Rgba rightCol = atMax ? scaleAlpha(arrCol, 0.25f) : arrCol;
+                    float leftShift = 0.0f;
+                    float rightShift = 0.0f;
+                    if (i == cur && c.wallFlash)
+                    {
+                        if (c.wallDir < 0 && atMin)
+                        {
+                            leftCol = 0xF0A830FFu;
+                            leftShift = c.wallTapOff;
+                        }
+                        else if (c.wallDir > 0 && atMax)
+                        {
+                            rightCol = 0xF0A830FFu;
+                            rightShift = c.wallTapOff;
+                        }
+                    }
+                    drawValueArrowsEx(pilL, pilR, y, kLabRowH, scaleAlpha(leftCol, c.paneAlpha),
+                                      scaleAlpha(rightCol, c.paneAlpha), leftShift, rightShift);
                 }
             }
             else if (o.kind == kKindMenu)
@@ -904,7 +954,7 @@ namespace ui {
                         ? (isAuto ? (selected ? kLabGoldInk : pal.accentTop)
                                   : ((selected && !isHi) ? kLabGoldInk : kLabWhiteText))
                         : kTextDisabled;
-                float valX = g.valCenter + c.sxOff + ((selected && i == cur) ? c.nudgeOff : 0.0f);
+                float valX = g.valCenter + c.sxOff + ((selected && i == cur) ? (c.nudgeOff + c.wallTapOff) : 0.0f);
                 fitText(valX, ty, value, scaleAlpha(valCol, c.paneAlpha), c.scale, g.valMaxW - 14.0f, true);
             }
             else if (o.kind == kKindMenu)
@@ -978,6 +1028,19 @@ namespace ui {
             float nt = 1.0f - easeOutQuart(static_cast<float>(5 - g_menuCore.anim.nudgeTick) / 4.0f);
             nudgeOff = static_cast<float>(g_menuCore.anim.nudgeDir) * nt * 3.0f;
             g_menuCore.anim.nudgeTick--;
+        }
+        float wallTapOff = 0.0f;
+        s8 wallDir = g_menuCore.anim.wallDir;
+        bool wallFlash = g_menuCore.anim.wallFlashTick > 0;
+        if (g_menuCore.anim.wallTapTick > 0)
+        {
+            float wt = 1.0f - easeOutQuart(static_cast<float>(6 - g_menuCore.anim.wallTapTick) / 5.0f);
+            wallTapOff = static_cast<float>(wallDir) * wt * 2.0f;
+            g_menuCore.anim.wallTapTick--;
+        }
+        if (g_menuCore.anim.wallFlashTick > 0)
+        {
+            g_menuCore.anim.wallFlashTick--;
         }
         float baseRowTop = state.depth > 0 ? g.subRowTop : g.rowTop;
         float rowTop = baseRowTop + openDy;
@@ -1134,7 +1197,7 @@ namespace ui {
             {
                 LabRowsCtx rctx = {
                     &def, &state, &p, &g, &pal, visIdx, visOrd, visN, rowTop, drawScrollY,
-                    sxOff, nudgeOff, scale, paneAlpha, pageId, diPicking
+                    sxOff, nudgeOff, wallTapOff, scale, paneAlpha, pageId, wallDir, wallFlash, diPicking
                 };
                 setBarAlpha(paneAlpha);
                 for (int r = 0; r < visN; r++)

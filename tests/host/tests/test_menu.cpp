@@ -19,6 +19,7 @@
 #include "host/test.h"
 #include "main/cpu/lab_data.h"
 #include "main/cpu/options.h"
+#include "main/cpu/tech_logic.h"
 #include "main/display/display.h"
 #include "main/extra.h"
 #include "main/gfx/text.h"
@@ -26,8 +27,11 @@
 #include "main/settings.h"
 #include "main/storage/storage.h"
 #include "main/storage/settings_file.h"
+#include "main/ui/hud_layout.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
+#include "main/ui/menu_internal.h"
+#include "main/ui/menu_theme_core.h"
 #include "main/ui/osd.h"
 #include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
@@ -4568,5 +4572,106 @@ TEST(lab_menu, phase4_general_lab_reorg_and_audit_contracts)
     CHECK(extra::curatedMenuUninstall());
 
     main::setExtraHooks(NULL);
+    storage::detach();
+}
+
+TEST(menu, stream_c_lab_cpu_menu_craft_and_guards)
+{
+    bootLab();
+
+    // 1. Stage-relative tech / getup direction helpers (To Center / To Ledge).
+    CHECK_EQ(1.0f, cpu::stageRelativeDir(-25.0f, 0.0f, true, 1.0f));
+    CHECK_EQ(-1.0f, cpu::stageRelativeDir(-25.0f, 0.0f, false, 1.0f));
+    CHECK_EQ(-1.0f, cpu::stageRelativeDir(25.0f, 0.0f, true, 1.0f));
+    CHECK_EQ(1.0f, cpu::stageRelativeDir(25.0f, 0.0f, false, 1.0f));
+    CHECK(cpu::techRollStickXStage(cpu::kTechToCenter, 1.0f, -30.0f, 0.0f, 0, true, 0, true, 0.2f, 0.75f) > 0.0f);
+    CHECK(cpu::techRollStickXStage(cpu::kTechToLedge, 1.0f, -30.0f, 0.0f, 0, true, 0, true, 0.2f, 0.75f) < 0.0f);
+    CHECK(cpu::techRollStickXStage(cpu::kTechToCenter, 1.0f, 30.0f, 0.0f, 0, true, 0, true, 0.2f, 0.75f) < 0.0f);
+    CHECK(cpu::techRollStickXStage(cpu::kTechToLedge, 1.0f, 30.0f, 0.0f, 0, true, 0, true, 0.2f, 0.75f) > 0.0f);
+    CHECK_EQ(7, static_cast<int>(cpu::kTechCount));
+    CHECK_EQ(7, static_cast<int>(cpu::kGetupCount));
+
+    // 2. Frame Advance / Frame Rewind conflict detection + sanitizeSettings cleanup.
+    CHECK(main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementL));
+    CHECK(main::frameAdvRewindConflict(main::kAdvanceZ, main::kDecrementZ));
+    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementZ));
+    CHECK(!main::frameAdvRewindConflict(main::kAdvanceL, main::kDecrementNone));
+    Settings& s = main::settings();
+    s.controls.advanceButton = main::kAdvanceR;
+    s.controls.decrementButton = main::kDecrementR;
+    s.display.hud = 99;
+    main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<int>(main::kDecrementNone), static_cast<int>(s.controls.decrementButton));
+    CHECK_EQ(static_cast<int>(main::kMatchHudTimerOnly), static_cast<int>(s.display.hud));
+    s.display.hud = main::kMatchHudOn;
+    main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(s.display.hud));
+
+    // 3. Plain-English odds formatter for percentage footer hints.
+    char odds[24];
+    ui::formatPlainOdds(0, odds, sizeof(odds));
+    CHECK_STR("never", odds);
+    ui::formatPlainOdds(100, odds, sizeof(odds));
+    CHECK_STR("always", odds);
+    ui::formatPlainOdds(5, odds, sizeof(odds));
+    CHECK_STR("~1 in 20", odds);
+    ui::formatPlainOdds(25, odds, sizeof(odds));
+    CHECK_STR("1 in 4", odds);
+    ui::formatPlainOdds(50, odds, sizeof(odds));
+    CHECK_STR("1 in 2", odds);
+    ui::formatPlainOdds(33, odds, sizeof(odds));
+    CHECK_STR("~1 in 3", odds);
+    ui::formatPlainOdds(75, odds, sizeof(odds));
+    CHECK_STR("3 in 4", odds);
+
+    // 4. P+TMM Crisp Wall-Tap on clamped kKindInt bounds (logs walltap, keeps sound 0 count unchanged).
+    ui::MenuState st;
+    ui::menuReset(ui::labMenu(), st);
+    st.depth = 0;
+    st.railFocus = false;
+    st.stack[0] = ui::pages::P_GENERAL;
+    st.cursor[ui::pages::P_GENERAL] = 1; // P1 Damage (0..999)
+    s.general.playerPercent = 0;
+    host::log::clear();
+    ui::MenuInput leftIn = {0, 0, 1, 0, false, false, false, false, false, false, false, false};
+    ui::menuStep(ui::labMenu(), st, leftIn);
+    CHECK_EQ(5, static_cast<int>(ui::menu_detail::g_menuCore.anim.wallTapTick));
+    CHECK_EQ(-1, static_cast<int>(ui::menu_detail::g_menuCore.anim.wallDir));
+    CHECK_EQ(7, static_cast<int>(ui::menu_detail::g_menuCore.anim.wallFlashTick));
+    CHECK_EQ(1, host::log::count("ui: walltap "));
+    CHECK_EQ(0, sounds(game::kSoundMove));
+
+    // 5. Dynamic Row-0 "Stop Move CPU" / "Stop Freeze CPU" escape hatch without shifting idle indices.
+    CHECK(!ui::syncStopEscapeRow());
+    CHECK(!ui::hasStopEscapeRow());
+    CHECK_STR("Frame Advance", ui::labMenu().pages[ui::pages::P_GENERAL]->options[0].name);
+    cpu::moveCpuToggle();
+    CHECK(ui::syncStopEscapeRow());
+    CHECK(ui::hasStopEscapeRow());
+    CHECK_STR("Stop Move CPU", ui::labMenu().pages[ui::pages::P_GENERAL]->options[0].name);
+    CHECK_STR("Frame Advance", ui::labMenu().pages[ui::pages::P_GENERAL]->options[1].name);
+    st.cursor[ui::pages::P_GENERAL] = 0;
+    ui::MenuInput aIn = {0, 0, 0, 0, true, false, false, false, false, false, false, false};
+    ui::menuStep(ui::labMenu(), st, aIn);
+    CHECK(!cpu::moveCpuActive());
+    CHECK(!ui::hasStopEscapeRow());
+    CHECK_STR("Frame Advance", ui::labMenu().pages[ui::pages::P_GENERAL]->options[0].name);
+
+    // 6. Fade Over Fighters pure occlusion geometry + Tabular fixed-cell digit widths.
+    const float fx[2] = {100.0f, 500.0f};
+    const float fy[2] = {100.0f, 200.0f};
+    CHECK_EQ(1.0f, ui::layout::fighterOcclusionScale(false, 80.0f, 80.0f, 150.0f, 130.0f, fx, fy, 2, 36.0f, 36.0f));
+    CHECK_EQ(0.32f, ui::layout::fighterOcclusionScale(true, 80.0f, 80.0f, 150.0f, 130.0f, fx, fy, 2, 36.0f, 36.0f));
+    CHECK_EQ(1.0f, ui::layout::fighterOcclusionScale(true, 260.0f, 260.0f, 320.0f, 300.0f, fx, fy, 2, 36.0f, 36.0f));
+
+    host::canvas::clear();
+    float w111 = gfx::textTabularWidth("111", 0.7f);
+    float w888 = gfx::textTabularWidth("888", 0.7f);
+    CHECK(w111 > 0.0f);
+    CHECK_EQ(w111, w888);
+    float wPctTab = gfx::textTabularWidth("95%", 0.7f);
+    float wPctRaw = gfx::textWidth("95%", 0.7f);
+    CHECK(wPctTab > 0.0f && wPctRaw > 0.0f);
+
     storage::detach();
 }

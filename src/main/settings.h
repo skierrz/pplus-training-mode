@@ -121,6 +121,24 @@ namespace main {
     enum DpadUp { kUpTaunt = 0, kUpNone };
     enum DpadDown { kDownNone = 0, kDownFrameAdvance };
 
+    // Controls > Frame Advance / Frame Rewind conflict check (shared by Controls UI & sanitizeSettings).
+    static inline bool frameAdvRewindConflict(u8 advanceBtn, u8 decrementBtn)
+    {
+        static const u8 kDecToAdv[kDecrementButtonCount] = {
+            0xFF, kAdvanceZ, kAdvanceL, kAdvanceR, kAdvanceX, kAdvanceY
+        };
+        return decrementBtn != kDecrementNone && decrementBtn < kDecrementButtonCount
+               && kDecToAdv[decrementBtn] == advanceBtn;
+    }
+
+    // Display > Models & Stage > Match HUD.
+    enum MatchHudMode {
+        kMatchHudOff = 0,
+        kMatchHudOn = 1,
+        kMatchHudTimerOnly = 2,
+        kMatchHudModeCount = 3
+    };
+
     // Study-mode telemetry visibility (Paused / Frame-Advance study loop gating).
     enum StudyDisplayMode {
         kStudyOff = 0,
@@ -162,7 +180,7 @@ namespace main {
     // Display Options page and the Debug page.
     struct DisplaySettings {
         u8 debugOverlay; // 0/1
-        u8 hud;          // 0/1
+        u8 hud;          // MatchHudMode (0 Off, 1 On, 2 Timer Only)
         u8 hitboxes;     // display::Who
         u8 models;       // display::Who: whose models are shown
         u8 envCollision; // 0/1
@@ -286,9 +304,13 @@ namespace main {
 
     // Bitmask flags in OsdPresetsSettings::flags (byte 479).
     enum OsdFlag {
-        kOsdFlagShowCpu = 1 << 0,    // 0 = P1 Only (default), 1 = P1 + CPU OSDs
-        kOsdFlagMissesOnly = 1 << 1, // 1 = suppress green/hit timing OSDs, show misses only
-        kOsdFlagsAll = kOsdFlagShowCpu | kOsdFlagMissesOnly
+        kOsdFlagShowCpu = 1 << 0,          // 0 = P1 Only (default), 1 = P1 + CPU OSDs
+        kOsdFlagMissesOnly = 1 << 1,       // 1 = suppress green/hit timing OSDs, show misses only
+        kOsdFlagFadeOverFighters = 1 << 2, // 1 = Display > Theme > Fade Over Fighters: On
+        kOsdFlagOnboardShift = 3,
+        kOsdFlagOnboardMask = 3 << 3,      // 2-bit Lab Menu open count (0..3; 3 = graduated forever)
+        kOsdOnboardGraduated = 3,
+        kOsdFlagsAll = kOsdFlagShowCpu | kOsdFlagMissesOnly | kOsdFlagFadeOverFighters | kOsdFlagOnboardMask
     };
 
     struct OsdPresetsSettings {

@@ -35,6 +35,8 @@ namespace game {
     enum {
         kSndSystemPointer = addrs::dol::kSndSystemPtr,
         kPlaySe = addrs::dol::kSndPlaySe,
+        kBasicSoundSetVolume = addrs::dol::kSndBasicSetVolume,
+        kBasicSoundSetPitch = addrs::dol::kSndBasicSetPitch,
         kBasicSoundSetFxSend = addrs::dol::kSndBasicSetFxSend,
         kSeSlotTable = 724,  // g_sndSystem + 0x2D4 (32 slots, 0x20 each)
         kSeSlotStride = 32,  // +0x00 BasicSound*, +0x04 handle (0x80077DB0)
@@ -44,9 +46,13 @@ namespace game {
 
 #if defined(__MWERKS__) && (defined(TM_MODULE_EXTRA) || defined(TM_MODULE_MENU))
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
-    int playSound(int id, bool dry);
+    int playSoundStyled(int id, bool dry, float vol, float pitch);
+    inline int playSound(int id, bool dry)
+    {
+        return playSoundStyled(id, dry, 1.0f, 1.0f);
+    }
 #else
-    inline void clearReverbSend(void* system, int handle)
+    inline void applySoundStyle(void* system, int handle, bool dry, float vol, float pitch)
     {
         if (system == NULL || handle < 0)
         {
@@ -74,8 +80,21 @@ namespace game {
         if (stored == handle && sound != NULL)
 #endif
         {
-            typedef void (*SetFxSendFn)(void* sound, int bus, float send);
-            reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
+            if (dry)
+            {
+                typedef void (*SetFxSendFn)(void* sound, int bus, float send);
+                reinterpret_cast<SetFxSendFn>(kBasicSoundSetFxSend)(sound, kAuxA, 0.0f);
+            }
+            if (vol < 0.99f)
+            {
+                typedef void (*SetVolumeFn)(void* sound, float v, int frames);
+                reinterpret_cast<SetVolumeFn>(kBasicSoundSetVolume)(sound, vol, 0);
+            }
+            if (pitch != 1.0f)
+            {
+                typedef void (*SetPitchFn)(void* sound, float p);
+                reinterpret_cast<SetPitchFn>(kBasicSoundSetPitch)(sound, pitch);
+            }
         }
 #ifdef __MWERKS__
         OSRestoreInterrupts(irq);
@@ -83,7 +102,7 @@ namespace game {
     }
 
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
-    inline int playSound(int id, bool dry)
+    inline int playSoundStyled(int id, bool dry, float vol, float pitch)
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
         void* system = *reinterpret_cast<void**>(kSndSystemPointer);
@@ -96,18 +115,46 @@ namespace game {
             return -1;
         }
         int handle = reinterpret_cast<PlaySeFn>(kPlaySe)(system, id, -1, 0, 0, -1);
-        if (dry)
+        if (dry || vol < 0.99f || pitch != 1.0f)
         {
-            clearReverbSend(system, handle);
+            applySoundStyle(system, handle, dry, vol, pitch);
         }
         return handle;
     }
+
+    inline int playSound(int id, bool dry)
+    {
+        return playSoundStyled(id, dry, 1.0f, 1.0f);
+    }
 #endif
 
-    // The sound's handle, or -1 if the game did not take it.
+    // Clean dry 3-pitch UI feedback quieter than live gameplay audio cues.
     inline int playMenuSound(int id)
     {
-        return playSound(id, kDryMenuSounds != 0);
+        float vol = 0.80f;
+        float pitch = 1.00f;
+        if (id == kSoundMove)
+        {
+            vol = 0.72f;
+            pitch = 1.00f;
+        }
+        else if (id == kSoundConfirm)
+        {
+            vol = 0.80f;
+            pitch = 1.04f;
+        }
+        else if (id == kSoundBack)
+        {
+            vol = 0.75f;
+            pitch = 0.94f;
+        }
+        return playSoundStyled(id, kDryMenuSounds != 0, vol, pitch);
+    }
+
+    // Quiet muted dry boundary tick for P+TMM Crisp Wall-Tap on clamped min/max.
+    inline int playMenuWallTap()
+    {
+        return playSoundStyled(kSoundMove, kDryMenuSounds != 0, 0.42f, 0.82f);
     }
 }
 }

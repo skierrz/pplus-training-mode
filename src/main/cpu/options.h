@@ -43,6 +43,8 @@ namespace cpu {
     // Menu actions (CPU Options page); the labels are the rows' values.
     extern char g_moveCpuLabel[];
     extern char g_freezeCpuLabel[];
+    bool moveCpuActive();
+    bool freezeCpuActive();
     void moveCpuToggle();
     void freezeCpuToggle();
     void controlledByChanged();
