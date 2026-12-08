@@ -116,7 +116,7 @@ namespace pages {
     TM_LABELS_BEGIN(kDpadRight) TM_L("Save State") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuStyle) TM_L("Sidebar") TM_L("Top Tabs") TM_LABELS_END
     TM_LABELS_BEGIN(kMenuAccentLabels)
-        TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel")
+        TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel") TM_L("SD Custom")
     TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);

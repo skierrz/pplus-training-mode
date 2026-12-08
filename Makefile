@@ -205,8 +205,8 @@ EXTRA2_CORE_SRCS := src/extra/btt_menu.cpp src/extra/character_rng.cpp \
                     src/extra/lab_tools.cpp src/extra/ledge_pocket_draw.cpp \
                     src/extra/menu_summaries.cpp src/extra/olimar_lab.cpp \
                     src/extra/pplus_tech_tracker.cpp src/extra/scenario_presets.cpp \
-                    src/extra/tech_sparkle.cpp src/extra/timing_meter.cpp \
-                    src/extra/wolf_flash.cpp
+                    src/extra/tech_sparkle.cpp src/extra/theme_ini.cpp \
+                    src/extra/timing_meter.cpp src/extra/wolf_flash.cpp
 # The extra module is linked against the main module and uses its code, so
 # it compiles core HUD/DI/Overlays/Replay/VS sources, info/menu display moved
 # out of match for headroom, and the destructor chain every module needs.

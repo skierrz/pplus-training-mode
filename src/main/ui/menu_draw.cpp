@@ -90,6 +90,31 @@ namespace ui {
         gfx::Rgba top, bot, sheen, edge;
     };
 
+    static MenuPalette s_customMenuPalette;
+    static bool s_hasCustomMenuPalette = false;
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    const MenuPalette* customMenuPaletteOverride()
+    {
+        return s_hasCustomMenuPalette ? &s_customMenuPalette : NULL;
+    }
+
+    void setCustomMenuPalette(const MenuPalette& pal)
+    {
+        s_customMenuPalette = pal;
+        s_hasCustomMenuPalette = true;
+    }
+
+    void resetCustomMenuPalette()
+    {
+        s_hasCustomMenuPalette = false;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
     static const MenuPalette& activePalette()
     {
         const main::Settings& s = main::settings();

@@ -255,7 +255,7 @@ TABLES = {
         "Hold D-Pad Right (0.2s) to save a quick savestate, or Off.",
         "Allow L+R+D-Pad Down to open the P+ Code Menu in Training.",
         "Switch live between Sidebar and Top Tabs layout.",
-        "Choose the menu highlight color for the in-match Training Lab.",
+        "Choose the Lab Menu palette, or load /Project+/tm/themes/custom.ini.",
         "Jump straight into control when entering Training.",
         "Take over fighters live inside Brawl's local Replay Vault.",
         "Show read-only OSDs, Info, Ledgedash HUD, and PSA in Offline VS.",

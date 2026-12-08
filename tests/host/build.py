@@ -59,6 +59,7 @@ MOD_SOURCES = [
     "extra/pplus_recovery_core.cpp",
     "extra/psa_opcodes.cpp",
     "extra/scenario_presets_core.cpp",
+    "extra/theme_ini.cpp",
     "main/cpu/actions.cpp",
     "main/cpu/lab_data.cpp",
     "main/extra.cpp",

@@ -1,6 +1,8 @@
 // OSD placement, theming, and per-drill OSD delta tests.
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/theme_ini.h"
+#include "extra/theme_ini_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
 #include "host/log.h"
@@ -611,7 +613,7 @@ TEST(osd_theme, sd_migration_from_22_byte_pre3_osd_area_and_round_trip)
     bootStorage();
     CHECK_EQ(static_cast<int>(main::kOsdBgViolet), static_cast<int>(main::settings().osd.bgColor));
     CHECK_EQ(static_cast<int>(main::kOsdStyleSolid), static_cast<int>(main::settings().osd.bgAlpha));
-    CHECK_EQ(static_cast<int>(main::kMenuAccentCrimson), static_cast<int>(main::settings().osd.menuAccent));
+    CHECK_EQ(static_cast<int>(main::kMenuAccentCustom), static_cast<int>(main::settings().osd.menuAccent));
     CHECK_EQ(static_cast<int>(main::kInfoBgCrimson), static_cast<int>(main::settings().osd.infoBgColor));
     CHECK_EQ(static_cast<int>(main::kInfoAlpha100), static_cast<int>(main::settings().osd.infoBgAlpha));
     CHECK_EQ(static_cast<int>(main::kTimingMeterAll), static_cast<int>(main::settings().osd.timingMeter));
@@ -1125,5 +1127,98 @@ TEST(drill_osds, misses_only_filter_classifies_clean_successes_and_persists_bit1
     CHECK_EQ(static_cast<unsigned>(main::kOsdFlagShowCpu | main::kOsdFlagMissesOnly
                                    | main::kOsdFlagFadeOverFighters | main::kOsdFlagOnboardMask),
              static_cast<unsigned>(main::kOsdFlagsAll));
+}
+
+TEST(osd_theme, sd_custom_theme_ini_parser_and_palette_override)
+{
+    ui::resetCustomMenuPalette();
+    // Fallback SD Custom preset is distinct from Teal/Navy/Violet/Crimson.
+    const ui::MenuPalette fallback = ui::menuPalette(main::kMenuAccentCustom);
+    CHECK(fallback.accentTop != ui::menuPalette(main::kMenuAccentTeal).accentTop);
+    CHECK(fallback.accentTop != ui::menuPalette(main::kMenuAccentCrimson).accentTop);
+
+    // Minimal .ini with accent= auto-derives bottom, sheen, and edge shades.
+    static const char kMinimal[] =
+        "; P+TMM Custom Theme\r\n"
+        "[theme]\r\n"
+        "name = Cyber Mint\r\n"
+        "accent = #30E0A0 ; neon mint\r\n"
+        "divider = 0x406050FF # inline comment\r\n"
+        "bogus_key = #123456\r\n"
+        "header_top = not_a_color\r\n";
+    extra::ThemeIniResult r;
+    REQUIRE(extra::themeIniParse(kMinimal, static_cast<u32>(strlen(kMinimal)), r));
+    CHECK(strcmp(r.name, "Cyber Mint") == 0);
+    CHECK_EQ(2u, r.keysApplied);
+    CHECK_EQ(0x30E0A0FFu, r.palette.accentTop);
+    CHECK(r.palette.accentBot != ui::menuPalette(main::kMenuAccentTeal).accentBot);
+    CHECK(r.palette.accentSheen != ui::menuPalette(main::kMenuAccentTeal).accentSheen);
+    CHECK_EQ(0x406050FFu, r.palette.divider);
+    // Unspecified chrome inherits P+ Teal safely.
+    CHECK_EQ(ui::menuPalette(main::kMenuAccentTeal).headerTop, r.palette.headerTop);
+
+    // name= alone does not count as a valid color key.
+    static const char kNameOnly[] = "name = EmptyTheme\n";
+    extra::ThemeIniResult nameOnly;
+    CHECK(!extra::themeIniParse(kNameOnly, static_cast<u32>(strlen(kNameOnly)), nameOnly));
+    CHECK_EQ(0u, nameOnly.keysApplied);
+
+    // themeIniDeriveColor clamps out-of-range alpha overrides instead of masking with & 0xFF.
+    CHECK_EQ(0xFFu, extra::themeIniDeriveColor(0x80808040u, 256, 0, 300) & 0xFFu);
+    CHECK_EQ(0xFFu, extra::themeIniDeriveColor(0x80808040u, 256, 0, 256) & 0xFFu);
+    CHECK_EQ(0x00u, extra::themeIniDeriveColor(0x80808040u, 256, 0, 0) & 0xFFu);
+    CHECK_EQ(0x40u, extra::themeIniDeriveColor(0x80808040u, 256, 0, -1) & 0xFFu);
+
+    // Live palette override applies only to kMenuAccentCustom and resets cleanly.
+    ui::setCustomMenuPalette(r.palette);
+    CHECK_EQ(0x30E0A0FFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+    CHECK_EQ(ui::style::kLabTealTop, ui::menuPalette(main::kMenuAccentTeal).accentTop);
+    ui::resetCustomMenuPalette();
+    CHECK_EQ(fallback.accentTop, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+
+    // Empty or garbage input returns false cleanly.
+    extra::ThemeIniResult bad;
+    CHECK(!extra::themeIniParse("", 0u, bad));
+    static const char kGarbage[] = "# comment only\nno_equals_here\naccent = #ZZZZZZ\n";
+    CHECK(!extra::themeIniParse(kGarbage, static_cast<u32>(strlen(kGarbage)), bad));
+}
+
+TEST(theme_ini, loads_fallback_and_recovers_after_kbusy_detach_timeout)
+{
+    // Fallback path /Project+/tm/theme.ini works when themes/custom.ini is absent.
+    host::card::reset();
+    static const char kFallbackTheme[] = "name = Emerald\naccent = #18D878\nheader_top = #103824F2\n";
+    host::card::put("theme.ini", kFallbackTheme, static_cast<u32>(strlen(kFallbackTheme)));
+    extra::themeIniAttach();
+    for (int i = 0; i < 8; i++)
+    {
+        extra::themeIniStep();
+    }
+    CHECK_EQ(0x18D878FFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+    CHECK_EQ(0x103824F2u, ui::menuPalette(main::kMenuAccentCustom).headerTop);
+    extra::themeIniDetach();
+
+    // Primary path themes/custom.ini takes priority and recovers cleanly after a kBusy detach timeout.
+    host::card::reset();
+    static const char kTheme[] = "name = Neon\naccent = #22CCEE\n";
+    host::card::put("themes/custom.ini", kTheme, static_cast<u32>(strlen(kTheme)));
+    // Delay > 250 poll steps so themeIniDetach()'s 250ms wait times out with kBusy.
+    host::card::setDelay(300);
+
+    extra::themeIniAttach();
+    extra::themeIniStep();
+    // Detach times out while the async read is still in flight.
+    extra::themeIniDetach();
+
+    // Next match attaches while s_job is still draining; once it drains, it starts a fresh read and loads cleanly.
+    extra::themeIniAttach();
+    for (int i = 0; i < 700; i++)
+    {
+        extra::themeIniStep();
+    }
+    CHECK_EQ(0x22CCEEFFu, ui::menuPalette(main::kMenuAccentCustom).accentTop);
+
+    extra::themeIniDetach();
+    host::card::reset();
 }
 } // namespace drill_osds_unit
