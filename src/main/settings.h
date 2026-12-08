@@ -229,12 +229,13 @@ namespace main {
         kDefaultOsdBgColor = kOsdBgCharcoal
     };
 
-    // Display > Theme: Lab Menu accent palette presets.
+    // Controls > Menu Accent: Lab Menu accent palette presets.
     enum MenuAccent {
         kMenuAccentTeal = 0, // P+ Teal (default)
         kMenuAccentNavy,     // Brawl Navy
         kMenuAccentViolet,   // Subspace Violet
         kMenuAccentCrimson,  // Crimson Steel
+        kMenuAccentCustom,   // SD Custom (/Project+/tm/themes/custom.ini)
         kMenuAccentCount
     };
 

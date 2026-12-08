@@ -20,6 +20,7 @@
 #include "extra/pplus_tech_tracker.h"
 #include "extra/scenario_presets.h"
 #include "extra/tech_sparkle.h"
+#include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
@@ -44,6 +45,7 @@ namespace extra2 {
 
     static void onPreRender(const game::MatchState& match)
     {
+        themeIniStep();
         scenarioPresetsOnRender(match);
         drillPracticeApplyHudVisibility(match);
     }
@@ -280,6 +282,7 @@ namespace extra2 {
         scenarioPresetsAttach();
         characterRngAttach();
         techSparkleAttach();
+        themeIniAttach();
         wolfFlashAttach();
         timingMeterAttach();
         itemTrainingAttach();
@@ -306,6 +309,7 @@ namespace extra2 {
         itemTrainingDetach();
         timingMeterDetach();
         wolfFlashDetach();
+        themeIniDetach();
         techSparkleDetach();
         techTrackerDetach();
         scenarioPresetsDetach();

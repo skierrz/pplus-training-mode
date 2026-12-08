@@ -1,7 +1,7 @@
-"""Emulator tests for Theme v2, multi-HUD layout, and overhead timing meter:
-  - Theme v2: Display > Theme Menu Accent presets (P+ Teal / Brawl Navy /
-    Subspace Violet / Crimson Steel) and Info Display Background + Opacity
-    with drop shadow, verified visually in D3D and across SD round-trip.
+"""Emulator tests for Theme v2, Custom SD .ini Themes, multi-HUD layout, and overhead timing meter:
+  - Theme v2: Controls > Menu Accent presets (P+ Teal / Brawl Navy /
+    Subspace Violet / Crimson Steel / SD Custom via /Project+/tm/themes/custom.ini),
+    verified visually in D3D and across SD round-trip.
   - Overhead Timing Helper Meter ("TMTM" RAM debug block): real P+ 3.2.1
     L-Cancel (hit + miss), Wavedash (frame-1 hit), and Act-Out countdown/flash.
   - Multi-HUD 4:3 and 16:9 stress layouts (Info Display + Input Viewer + DI
@@ -20,6 +20,7 @@ sys.dont_write_bytecode = True
 
 import charge_tests as CT  # noqa: E402
 import emu as E  # noqa: E402
+import fatimage  # noqa: E402
 import lab_tests as LT  # noqa: E402
 import loader_tests as L  # noqa: E402
 import nav  # noqa: E402
@@ -153,9 +154,9 @@ def shot_while_paused(emu, name):
 
 
 def open_theme_page(emu, lab):
-    """Opens the Lab Menu with Start and navigates to Display > Theme > Menu Accent."""
+    """Opens the Lab Menu with Start and navigates to Controls > Menu Accent."""
     tap(emu, ["Start"], hold=3, settle=12)
-    lab.menu_nav_to("Display > Theme > Menu Accent")
+    lab.menu_nav_to("Controls > Menu Accent")
 
 
 def sample_header_rgb(png_path):
@@ -201,20 +202,31 @@ def start_match(emu, p1_name="fox", cpu_name="mario", aspect=None, notes=None):
 def run_theme_v2_persist(rel, backend, notes, shots_taken):
     fails = []
     img = E.storage_image(rel)
+    custom_ini = (
+        b"; Custom SD Theme test\n"
+        b"[theme]\n"
+        b"name = Emerald Lab\n"
+        b"accent = #20E860\n"
+        b"header_top = #106028F2\n"
+        b"header_bot = #083814F2\n"
+    )
+    w = fatimage.FatWriter(img)
     try:
-        # Boot 1: drive Display > Theme via controller, capture Menu Accents + translucent Info, save to SD.
+        w.put("/Project+/tm/themes/custom.ini", custom_ini)
+    finally:
+        w.close()
+    try:
+        # Boot 1: drive Controls > Menu Accent via controller, capture built-in + SD Custom accents, save to SD.
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, writable_image=img, locked=False, allow_null=False) as (
             _proc, emu
         ):
             lab, settings, _p1, _cpu = start_match(emu, "mario", "fox", notes=notes)
-            # Enable HMN Info Display rows (State, Frame, Actionable, ActIn) so we can photograph translucent Info.
+            # Enable HMN Info Display rows (State, Frame, Actionable, ActIn) for live HUD capture.
             emu.h.call("write_mem", addr=settings + S_HMN_INFO_SIZE, hex="01")
             emu.h.call("write_mem", addr=settings + S_HMN_INFO_ROWS, hex="0203040500000000")
             emu.advance(8)
 
             open_theme_page(emu, lab)
-            # Row 0: Menu Accent, Row 1: Colorblind Mode, Row 2: OSD Background, Row 3: OSD Opacity,
-            # Row 4: Info Background, Row 5: Info Opacity.
 
             # Menu Accent = 1 (Brawl Navy).
             tap(emu, ["DRIGHT"], hold=2, settle=10)
@@ -231,24 +243,17 @@ def run_theme_v2_persist(rel, backend, notes, shots_taken):
             p_crimson = emu.screenshot("theme-menu-crimson-steel-16x9")[0]
             shots_taken.append(p_crimson)
 
-            # Row 4: Info Background -> 2 (Brawl Navy).
-            lab.menu_select_row("Info Background")
-            tap(emu, ["DRIGHT"], hold=2, settle=6)
-            tap(emu, ["DRIGHT"], hold=2, settle=6)
-
-            # Row 5: Info Opacity -> 2 (20% with drop-shadow).
-            lab.menu_select_row("Info Opacity")
-            tap(emu, ["DRIGHT"], hold=2, settle=6)
-            tap(emu, ["DRIGHT"], hold=2, settle=6)
+            # Menu Accent = 4 (SD Custom loaded from /Project+/tm/themes/custom.ini).
+            tap(emu, ["DRIGHT"], hold=2, settle=10)
+            p_custom = emu.screenshot("theme-menu-sd-custom-16x9")[0]
+            shots_taken.append(p_custom)
 
             accent_val = emu.u8(settings + S_MENU_ACCENT)
-            info_bg_val = emu.u8(settings + S_INFO_BG_COLOR)
-            info_alpha_val = emu.u8(settings + S_INFO_BG_ALPHA)
-            notes.append(f"theme-v2 boot1 menu values: accent={accent_val} infoBg={info_bg_val} infoAlpha={info_alpha_val}")
-            if (accent_val, info_bg_val, info_alpha_val) != (3, 2, 2):
-                fails.append(f"Theme v2 menu nav mismatch: got {(accent_val, info_bg_val, info_alpha_val)}, want (3, 2, 2)")
+            notes.append(f"theme-v2 boot1 menu accent={accent_val}")
+            if accent_val != 4:
+                fails.append(f"Theme v2 menu nav mismatch: got accent={accent_val}, want 4 (SD Custom)")
 
-            # Close menu -> triggers SD settings save; wait for save + photograph translucent Info Display.
+            # Close menu -> triggers SD settings save; wait for save + photograph Info Display.
             tap(emu, ["Start"], hold=3, settle=30)
             p_info = emu.screenshot("theme-info-translucent-16x9")[0]
             shots_taken.append(p_info)
@@ -257,29 +262,41 @@ def run_theme_v2_persist(rel, backend, notes, shots_taken):
             rgb_navy = sample_header_rgb(p_navy)
             rgb_violet = sample_header_rgb(p_violet)
             rgb_crimson = sample_header_rgb(p_crimson)
-            notes.append(f"header RGBs: navy={rgb_navy} violet={rgb_violet} crimson={rgb_crimson}")
-            if rgb_navy == rgb_violet or rgb_violet == rgb_crimson or rgb_navy == rgb_crimson:
-                fails.append(f"Menu Accent presets did not change rendered header RGBs: {rgb_navy}, {rgb_violet}, {rgb_crimson}")
-            # Crimson header should have higher R than B; Navy header should have higher B than R.
+            rgb_custom = sample_header_rgb(p_custom)
+            notes.append(
+                f"header RGBs: navy={rgb_navy} violet={rgb_violet} crimson={rgb_crimson} custom={rgb_custom}"
+            )
+            if len({rgb_navy, rgb_violet, rgb_crimson, rgb_custom}) < 4:
+                fails.append(
+                    f"Menu Accent presets did not produce 4 distinct header RGBs: "
+                    f"{rgb_navy}, {rgb_violet}, {rgb_crimson}, {rgb_custom}"
+                )
+            # Navy header: B > R; Crimson header: R > B; Emerald SD Custom header: G > R and G > B.
             if not (rgb_navy[2] > rgb_navy[0] and rgb_crimson[0] > rgb_crimson[2]):
                 fails.append(f"Menu Accent header hue check failed: navy={rgb_navy} crimson={rgb_crimson}")
+            if not (rgb_custom[1] > rgb_custom[0] and rgb_custom[1] > rgb_custom[2]):
+                fails.append(f"SD Custom .ini header hue check failed: custom={rgb_custom} (expected green-dominant)")
 
-            bad = L.problems(E.read_log(emu.log_path))
+            log_text = E.read_log(emu.log_path)
+            if "theme: loaded themes/custom.ini (Emerald Lab, 3 keys)" not in log_text:
+                fails.append("boot1 log missing 'theme: loaded themes/custom.ini (Emerald Lab, 3 keys)'")
+            bad = L.problems(log_text)
             if bad:
                 fails.append(f"boot1 problem lines: {bad[:3]}")
 
-        # Boot 2: verify Theme v2 settings persisted across SD card round-trip!
+        # Boot 2: verify SD Custom menuAccent (4) persisted across SD card round-trip and custom.ini reloads!
         with E.harness_run(backend, E.DETERMINISTIC_ARGS, writable_image=img, locked=False, allow_null=False) as (
             _proc, emu
         ):
             _lab, settings, _p1, _cpu = start_match(emu, "mario", "fox", notes=notes)
             accent_val = emu.u8(settings + S_MENU_ACCENT)
-            info_bg_val = emu.u8(settings + S_INFO_BG_COLOR)
-            info_alpha_val = emu.u8(settings + S_INFO_BG_ALPHA)
-            notes.append(f"theme-v2 boot2 persisted: accent={accent_val} infoBg={info_bg_val} infoAlpha={info_alpha_val}")
-            if (accent_val, info_bg_val, info_alpha_val) != (3, 2, 2):
-                fails.append(f"Theme v2 SD persistence mismatch: got {(accent_val, info_bg_val, info_alpha_val)}, want (3, 2, 2)")
-            bad = L.problems(E.read_log(emu.log_path))
+            notes.append(f"theme-v2 boot2 persisted: accent={accent_val}")
+            if accent_val != 4:
+                fails.append(f"Theme v2 SD persistence mismatch: got accent={accent_val}, want 4")
+            log_text = E.read_log(emu.log_path)
+            if "theme: loaded themes/custom.ini (Emerald Lab, 3 keys)" not in log_text:
+                fails.append("boot2 log missing 'theme: loaded themes/custom.ini (Emerald Lab, 3 keys)'")
+            bad = L.problems(log_text)
             if bad:
                 fails.append(f"boot2 problem lines: {bad[:3]}")
     finally:

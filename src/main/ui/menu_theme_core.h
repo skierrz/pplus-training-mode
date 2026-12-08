@@ -36,6 +36,10 @@ namespace ui {
         gfx::Rgba descText;
     };
 
+    const MenuPalette* customMenuPaletteOverride();
+    void setCustomMenuPalette(const MenuPalette& pal);
+    void resetCustomMenuPalette();
+
     static inline u8 clampMenuAccent(u8 raw)
     {
         return raw >= main::kMenuAccentCount ? static_cast<u8>(main::kMenuAccentTeal) : raw;
@@ -74,9 +78,25 @@ namespace ui {
                 0x221318E6u, 0x150B0FE6u, 0x1E1116F5u, 0x120A0DF5u, 0x4C2630FFu, 0xE25C6EFFu,
                 0xAC2C3EFFu, 0xFFACB670u, 0x5A1620FFu, 0x20050AFFu, 0x3B2028FFu, 0x26141AFFu,
                 0xE0C6CCFFu, 0xC09EA6FFu, 0xECD2D8FFu
+            },
+            // 4: SD Custom (built-in Obsidian Gold fallback when no /Project+/tm/themes/custom.ini exists)
+            {
+                0x4A422CA0u, 0x080704FFu, 0x1B1914F2u, 0x11100CF2u, 0x16140FF2u, 0x0D0C09F2u,
+                0x171510E6u, 0x0E0D0AE6u, 0x14120EF5u, 0x0B0A08F5u, 0x443B24FFu, 0xE8B430FFu,
+                0xB48018FFu, 0xFFE89070u, 0x62440AFFu, 0x1A1204FFu, 0x2D281EFFu, 0x1E1A13FFu,
+                0xDED4C0FFu, 0xB8AD98FFu, 0xEAE0CCFFu
             }
         };
-        return kMenuPalettes[clampMenuAccent(accent)];
+        u8 idx = clampMenuAccent(accent);
+        if (idx == main::kMenuAccentCustom)
+        {
+            const MenuPalette* ov = customMenuPaletteOverride();
+            if (ov != NULL)
+            {
+                return *ov;
+            }
+        }
+        return kMenuPalettes[idx];
     }
 
     // ---- Info Display background color and opacity ----
