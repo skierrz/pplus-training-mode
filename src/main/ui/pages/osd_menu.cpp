@@ -115,7 +115,7 @@ namespace pages {
         TM_ROW(kKindToggle, 0, TM_FIELD(osdPresets.bReverseOsd), 0, 1, 0, "B-Reverse / Wavebounce", NULL, osdRowEdited,
                main::extraLoaded),
         TM_TOGGLE("Boost Grab / DACUS", osd.boostGrab, 0, osdRowEdited),
-        TM_TOGGLE("Jump Cancel", osd.jumpCancel, 0, osdRowEdited),
+        TM_TOGGLE("JC / Pivot Grab", osd.jumpCancel, 0, osdRowEdited),
         TM_TOGGLE("Fastfall", osd.fastfall, 0, osdRowEdited),
         TM_TOGGLE("Glide Toss / Items", osd.itemThrow, 0, osdRowEdited),
         // Timing & Defense (15..20; Combo Summary cut).
@@ -138,8 +138,13 @@ namespace pages {
             return false;
         }
         const char* tech = main::extraFighterTechName();
+        if (tech != NULL && tech[0] == '\0')
+        {
+            kIndivRows[6].name = "Fighter Tech: N/A";
+            return false;
+        }
         const char* name = NULL;
-        if (tech != NULL && tech[0] != '\0')
+        if (tech != NULL)
         {
             snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
             name = s_fighterTechRowName;
@@ -155,8 +160,16 @@ namespace pages {
             return false;
         }
         const char* tech = main::extraFighterTechName();
+        if (tech != NULL && tech[0] == '\0')
+        {
+            if (s_osdIndivRows != NULL)
+            {
+                s_osdIndivRows[6].name = "Fighter Tech: N/A";
+            }
+            return false;
+        }
         const char* name = NULL;
-        if (tech != NULL && tech[0] != '\0')
+        if (tech != NULL)
         {
             snprintf(s_fighterTechRowName, sizeof(s_fighterTechRowName), "Fighter: %s", tech);
             name = s_fighterTechRowName;

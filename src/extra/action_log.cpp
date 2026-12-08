@@ -63,12 +63,13 @@ namespace extra {
 #endif
 
         struct ActionLogNet {
-            ActionLogState st;
-            Sf6StripState sf6;
-            MoveFrameCard moveCard;
 #if TM_TEST_TELEMETRY
+            ActionLogState st;
             ActionLogDebugBlock debug;
 #endif
+            Sf6StripState sf6;
+            MoveFrameCard moveCard;
+            u8 activeTarget;
             u8 topIsCpu;
             u8 botIsCpu;
         };
@@ -272,7 +273,10 @@ namespace extra {
         {
             return;
         }
+#if TM_TEST_TELEMETRY
         actionLogResetState(net->st);
+#endif
+        net->activeTarget = main::kActionLogOff;
         sf6ResetState(net->sf6);
         memset(&net->moveCard, 0, sizeof(net->moveCard));
         syncDebug(*net, main::settings().general.actionLog, 0xFF);
@@ -291,7 +295,10 @@ namespace extra {
         ActionLogNet* const net = s_net;
         if (net != NULL)
         {
+#if TM_TEST_TELEMETRY
             actionLogResetState(net->st);
+#endif
+            net->activeTarget = main::kActionLogOff;
             sf6ResetState(net->sf6);
             memset(&net->moveCard, 0, sizeof(net->moveCard));
             syncDebug(*net, main::settings().general.actionLog, 0xFF);
@@ -306,13 +313,16 @@ namespace extra {
             return;
         }
         u8 mode = main::settings().general.actionLog;
-        bool changed = (mode != net->st.activeTarget);
+        bool changed = (mode != net->activeTarget);
         if (changed)
         {
+#if TM_TEST_TELEMETRY
             actionLogResetState(net->st);
+            net->st.activeTarget = mode;
+#endif
+            net->activeTarget = mode;
             sf6ResetState(net->sf6);
             memset(&net->moveCard, 0, sizeof(net->moveCard));
-            net->st.activeTarget = mode;
         }
         if (mode == main::kActionLogOff)
         {
@@ -344,11 +354,13 @@ namespace extra {
             if (slot == 0xFF && t->cpu == wantCpu)
             {
                 slot = static_cast<u8>(i);
+#if TM_TEST_TELEMETRY
                 int status = static_cast<int>(t->cur.status);
                 game::MotionInfo mi;
                 bool gotM = (t->fighter != NULL && game::readMotion(t->fighter, mi));
                 actionLogPushFrame(net->st, game::trackerFrame(), status, gotM ? mi.kind : -1,
                                    t->cur.airborne != 0, NULL, gotM ? mi.name : NULL);
+#endif
             }
         }
         if (p1 == NULL && p2 != NULL)

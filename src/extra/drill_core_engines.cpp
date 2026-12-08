@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "extra/drill_frame_snapshot.h"
+#include "extra/hud_draw.h"
+#include "extra/lcancel_hitlag_adapter.h"
 #include "extra/net_alloc.h"
 #include "extra/stage_geom.h"
 #include "extra/tech_osd_bridge.h"
@@ -13,6 +15,7 @@
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
 #include "main/game/techniques.h"
+#include "main/ui/state_colors.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/log.h"
@@ -40,6 +43,9 @@ namespace extra {
             LedgeCoreState ledge;
             WdCoreState wd;
             LcCoreState lc;
+            LcHitlagAdapterState lcHitlag;
+            LcSpliceTimeline lcTimeline;
+            u32 lcTimelineSeq;
         };
 
         struct CoreDrillNet {
@@ -118,6 +124,9 @@ namespace extra {
             ledgeCoreResetAll(slot.ledge);
             wdCoreResetAll(slot.wd);
             lcCoreResetAll(slot.lc);
+            lcAdapterResetAll(slot.lcHitlag);
+            memset(&slot.lcTimeline, 0, sizeof(slot.lcTimeline));
+            slot.lcTimelineSeq = 0u;
         }
 
         static void resetSlotTransient(CoreDrillSlot& slot)
@@ -128,6 +137,9 @@ namespace extra {
             ledgeCoreResetTransient(slot.ledge);
             wdCoreResetTransient(slot.wd);
             lcCoreResetTransient(slot.lc);
+            lcAdapterResetActive(slot.lcHitlag);
+            slot.lcHitlag.lateWatchActive = 0;
+            slot.lcHitlag.hasPrevFrame = 0;
         }
 
         static void resetOsdState(CoreDrillNet& net)
@@ -439,6 +451,34 @@ namespace extra {
             }
             bool lcNewLanding = false;
             lcCoreStep(slot.lc, ci, &lcNewLanding);
+            LcHitlagInput hi;
+            memset(&hi, 0, sizeof(hi));
+            hi.frame = ci.frame;
+            hi.status = ci.status;
+            hi.prevStatus = ci.prevStatus;
+            hi.motionKind = ci.motionKind;
+            hi.hitlag = ci.hitlag;
+            hi.lCancelCounter = ci.lCancelCounter;
+            hi.analogLRState = ci.analogLRState;
+            hi.digitalGuardEdge = ci.digitalGuardEdge;
+            hi.digitalGuardHeld = (body.buttons & game::kButtonGuard) != 0 ? 1 : 0;
+            hi.digitalAttackEdge = ci.digitalAttackEdge;
+            hi.hasLiveCounter = 1;
+            hi.attackActive = ci.attackActive;
+            hi.dealtHit = ci.dealtHit;
+            hi.dealtShield = ci.dealtShield;
+            hi.autoLCancelActive = ci.autoLCancelActive;
+            hi.eventCount = ci.eventCount;
+            for (u8 k = 0; k < ci.eventCount; k++)
+            {
+                hi.events[k] = ci.events[k];
+            }
+            lcHitlagAdapterStep(slot.lcHitlag, hi);
+            if (slot.lcHitlag.seq != slot.lcTimelineSeq)
+            {
+                lcBuildSpliceTimeline(slot.lcHitlag.last, slot.lcTimeline);
+                slot.lcTimelineSeq = slot.lcHitlag.seq;
+            }
             if (!t->partner && t->playerNo >= 0 && t->playerNo < game::kMaxFighters)
             {
                 game::Technique tech;
@@ -592,6 +632,72 @@ namespace extra {
     {
         const CoreDrillSlot* s = activeSlot(tracked);
         return s != NULL ? &s->lc : NULL;
+    }
+
+    bool coreDrillFillLcSpliceBar(int trackedOrPlayer, bool byPlayer, u8 cbMode, u32* cells,
+                                  TimingBarFx& fx, LcSpliceBarInfo& out)
+    {
+        memset(&out, 0, sizeof(out));
+        out.pressCell = -1;
+        out.doneFrame = kLcCoreNoFrame;
+        if (s_net == NULL || cells == NULL)
+        {
+            return false;
+        }
+        int slotIdx = -1;
+        if (byPlayer)
+        {
+            for (int i = 0; i < game::kMaxTracked; i++)
+            {
+                const game::Tracked* t = game::tracked(i);
+                if (t != NULL && t->used && !t->partner && t->playerNo == trackedOrPlayer)
+                {
+                    slotIdx = i;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            slotIdx = trackedOrPlayer;
+        }
+        const CoreDrillSlot* s = activeSlot(slotIdx);
+        if (s == NULL || s->lcTimelineSeq == 0u || s->lcTimeline.cellCount == 0u)
+        {
+            return false;
+        }
+        const LcSpliceTimeline& tl = s->lcTimeline;
+        const gfx::Rgba cRed = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
+        const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
+        u8 n = tl.cellCount <= kLcTimelineMaxCells ? tl.cellCount : static_cast<u8>(kLcTimelineMaxCells);
+        fx.frostMask = 0u;
+        fx.dimFrostMask = 0u;
+        fx.seamCell = static_cast<int>(tl.landingSeamIndex);
+        for (u8 i = 0; i < n; i++)
+        {
+            const u8 k = tl.cells[i];
+            if (k == kLcCellWindow || k == kLcCellWindowHitlag)
+            {
+                cells[i] = cGrn;
+                if (k == kLcCellWindowHitlag) fx.frostMask |= (1u << i);
+            }
+            else
+            {
+                cells[i] = cRed;
+                if (k == kLcCellEarlyHitlag) fx.dimFrostMask |= (1u << i);
+            }
+        }
+        out.cellCount = n;
+        out.pressCell = tl.pressCellIndex;
+        out.landingSeam = tl.landingSeamIndex;
+        out.validWindowFrames = tl.validWindowFrames;
+        out.hitlagFrames = tl.hitlagFrames;
+        out.windowHitlagFrames = tl.windowHitlagFrames;
+        out.grade = tl.grade;
+        out.doneFrame = s->lcHitlag.last.doneFrame;
+        out.seq = s->lcTimelineSeq;
+        memcpy(out.token, tl.token, sizeof(out.token));
+        return true;
     }
 
     bool coreDrillAutoLCancelActive()

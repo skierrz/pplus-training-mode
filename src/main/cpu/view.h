@@ -118,6 +118,8 @@ namespace cpu {
     bool justReflected(Fighter* fighter);
 
     // What triggered incomingHit().
+    void viewAttach();
+    void viewDetach();
     enum IncomingKind { kHitNone = 0, kHitFighter = 1, kHitWeapon = 2, kHitItem = 3 };
 
     // True if any live hitbox of another fighter (or partner), weapon, or

@@ -382,6 +382,17 @@ namespace extra {
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
             gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x262626D0u, alpha) : col;
             gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
+            if (!repStrip && fx != NULL && k < 32)
+            {
+                const u32 fbit = 1u << k;
+                if ((fx->frostMask & fbit) != 0u || (fx->dimFrostMask & fbit) != 0u)
+                {
+                    // 2px top & bottom Ice-White frost caps (480i CRT-safe, luminance+shape CVD-proof).
+                    gfx::Rgba fc = fadeRgba((fx->frostMask & fbit) != 0u ? 0xF4FAFFFFu : 0xF4FAFF70u, alpha);
+                    gfx::fillRect(cx, cellTop, cellW, 2.0f, fc);
+                    gfx::fillRect(cx, cellTop + cellH - 2.0f, cellW, 2.0f, fc);
+                }
+            }
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
                 u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));

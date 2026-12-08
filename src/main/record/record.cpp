@@ -27,6 +27,7 @@
 #include "main/savestate/snapshot.h"
 #include "main/settings.h"
 #include "shared/game/frame.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/game/pad_bits.h"
@@ -110,10 +111,19 @@ namespace record {
         bool holding;
         bool recArmed;
     };
-    static QuickMark s_quick[savestate::kMaxQuickSlots];
+#ifdef __MWERKS__
+    static QuickMark* s_quick = NULL;
+#else
+    static QuickMark s_quickBuf[savestate::kMaxQuickSlots];
+    static QuickMark* s_quick = s_quickBuf;
+#endif
 
     void rec_detail::clearQuickMarks()
     {
+        if (s_quick == NULL)
+        {
+            return;
+        }
         for (int i = 0; i < savestate::kMaxQuickSlots; i++)
         {
             s_quick[i].valid = false;
@@ -1290,7 +1300,7 @@ namespace record {
         clearFaAnchor(false);
         s_rewind = kRewindNone;
         s_restorePending = false;
-        if (!positionsSaved() || slot < 0 || slot >= savestate::kMaxQuickSlots)
+        if (!positionsSaved() || s_quick == NULL || slot < 0 || slot >= savestate::kMaxQuickSlots)
         {
             return;
         }
@@ -1388,7 +1398,7 @@ namespace record {
         }
         if (slot != savestate::kSlotRecording)
         {
-            if (event == savestate::kEventSaved && slot >= 0 && slot < savestate::kMaxQuickSlots)
+            if (event == savestate::kEventSaved && s_quick != NULL && slot >= 0 && slot < savestate::kMaxQuickSlots)
             {
                 QuickMark& qm = s_quick[slot];
                 qm.valid = true;
@@ -1413,12 +1423,15 @@ namespace record {
         }
         if (event == savestate::kEventSaved)
         {
-            u8 dm = savestate::droppedQuickMask();
-            for (int s = 0; s < savestate::kMaxQuickSlots; s++)
+            if (s_quick != NULL)
             {
-                if ((dm & (1u << s)) != 0u)
+                u8 dm = savestate::droppedQuickMask();
+                for (int s = 0; s < savestate::kMaxQuickSlots; s++)
                 {
-                    s_quick[s].valid = false;
+                    if ((dm & (1u << s)) != 0u)
+                    {
+                        s_quick[s].valid = false;
+                    }
                 }
             }
             if (s_faAnchorPending && !positionsSaved() && s_savePending == kSaveNone)
@@ -1969,6 +1982,13 @@ namespace record {
         clearFaAnchor(true);
         s_gen = 0;
         s_runId = 0;
+#ifdef __MWERKS__
+        if (s_quick == NULL)
+        {
+            s_quick = static_cast<QuickMark*>(
+                game::allocNetworkZero(static_cast<u32>(sizeof(QuickMark) * savestate::kMaxQuickSlots)));
+        }
+#endif
         clearQuickMarks();
         s_import.pending = false;
         resetRun();
@@ -2000,6 +2020,9 @@ namespace record {
         clearFaAnchor(true);
         s_start->clear();
         storageFree();
+#ifdef __MWERKS__
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_quick));
+#endif
         s_active = false;
 #if TM_TEST_TELEMETRY
         TM_LOG("record: detached after %u steps, %u restores, %u loops\n", s_test.steps, s_test.restores,

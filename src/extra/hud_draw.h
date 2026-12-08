@@ -103,6 +103,8 @@ namespace extra {
         u16 hitlagBits;     // pre-landing hitlag bitmask (bit 0 = frame just before landing)
         u8 hitlagEndCell;   // cell index corresponding to bit 0 of hitlagBits
         u8 hitlagCount;     // max hitlag cells to inspect (<= 16)
+        u32 frostMask;      // bit k: crisp 2px top/bottom Ice-White frost caps (valid window hitlag)
+        u32 dimFrostMask;   // bit k: dim 2px top/bottom Ice-White frost caps (too-early hitlag)
     };
 
     // Unified Zone 1 Top-Center Timing / State Bar:

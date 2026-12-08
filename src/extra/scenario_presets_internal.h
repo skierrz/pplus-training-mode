@@ -5,6 +5,7 @@
 
 #include "extra/scenario_presets.h"
 #include "extra/scenario_presets_core.h"
+#include "extra/slideoff_grab_eval.h"
 #include "main/game/fighters.h"
 #include "main/ui/pages/scenarios.h"
 #include "shared/telemetry.h"
@@ -70,6 +71,7 @@ namespace extra {
     struct ScenarioNet {
         ScenarioState state;
         ScenarioCpuState cpuState;
+        SlideOffTimingEval slideEval;
         ScenarioStepInput scratchIn;
         ScenarioStepAction scratchAct;
 #if TM_TEST_TELEMETRY

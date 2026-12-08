@@ -131,10 +131,28 @@ namespace extra {
     void coreDrillEnginesSavestateReset();
     void coreDrillEnginesRepReset();
 
+    struct TimingBarFx;
+
+    // Compact summary of the unified Splice-at-K L-Cancel Hitlag bar (<= 27 cells).
+    struct LcSpliceBarInfo {
+        u8 cellCount;
+        s8 pressCell;
+        u8 landingSeam;
+        u8 validWindowFrames;
+        u8 hitlagFrames;
+        u8 windowHitlagFrames;
+        u8 grade; // 0=Red, 1=Gold, 2=Emerald, 3=Neutral
+        s32 doneFrame;
+        u32 seq;
+        char token[12];
+    };
+
     // Read-only accessors for downstream drill orchestrators / UIs.
     const LedgeCoreState* coreDrillLedgeState(int tracked);
     const WdCoreState* coreDrillWavedashState(int tracked);
     const LcCoreState* coreDrillLCancelState(int tracked);
+    bool coreDrillFillLcSpliceBar(int trackedOrPlayer, bool byPlayer, u8 cbMode, u32* cells,
+                                  TimingBarFx& fx, LcSpliceBarInfo& out);
     bool coreDrillAutoLCancelActive();
     bool coreDrillInputBuffer3fActive();
 }

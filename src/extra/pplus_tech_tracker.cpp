@@ -4,7 +4,9 @@
 #include <string.h>
 
 #include "extra/drill_frame_snapshot.h"
+#include "extra/fighter_tech_eval.h"
 #include "extra/net_alloc.h"
+#include "extra/slideoff_grab_eval.h"
 #include "main/game/tracker.h"
 #include "main/settings.h"
 #include "main/ui/osd.h"
@@ -20,7 +22,9 @@ namespace extra {
 #else
             TechSlotStats slots[kTechTrackerMaxPlayers];
 #endif
-            TechWatch watches[game::kMaxTracked];
+            FighterTechEvalState eval[game::kMaxTracked];
+            PivotGrabEval pivotGrab[game::kMaxTracked];
+            float prevDamage[game::kMaxTracked];
 #if TM_TEST_TELEMETRY
             u32 resetCount;
 #endif
@@ -45,7 +49,9 @@ namespace extra {
             }
             for (int i = 0; i < game::kMaxTracked; i++)
             {
-                techWatchReset(net->watches[i]);
+                fighterTechEvalReset(net->eval[i]);
+                net->pivotGrab[i].reset();
+                net->prevDamage[i] = 0.0f;
             }
 #if TM_TEST_TELEMETRY
             if (countReset)
@@ -65,6 +71,45 @@ namespace extra {
             {
                 techSlotStatsReset(slots[p]);
             }
+        }
+
+        const char* uniqueFighterMenuLabel(int ftKind)
+        {
+            switch (ftKind)
+            {
+                case kFtEvalFox: case kFtEvalFalco: case kFtEvalWolf: return "JC Shine";
+                case kFtEvalPeach: case kFtEvalGanondorf: return "Float Cancel";
+                case kFtEvalMewtwo: return "Hover / TP";
+                case kFtEvalYoshi: return "DJC / Parry";
+                case kFtEvalNess: case kFtEvalLucas: return "DJC / PSI";
+                case kFtEvalSquirtle: return "Shellshift";
+                case kFtEvalSamus: return "SWD / Zair";
+                case kFtEvalLink: case kFtEvalToonLink: return "Bomb AGT";
+                case kFtEvalDiddy: return "Banana AGT";
+                case kFtEvalRob: return "Gyro AGT";
+                case kFtEvalIvysaur: return "Beam / Tether";
+                case kFtEvalZss: return "Zair / Tether";
+                case kFtEvalLucario: return "ASC";
+                case kFtEvalIke: return "Quick Draw JC";
+                case kFtEvalSonic: return "Spin Dash JC";
+                case kFtEvalCharizard: case kFtEvalMetaKnight: case kFtEvalPit: return "Glide Cancel";
+                case kFtEvalKnuckles: return "Wall Climb";
+                case kFtEvalZelda: case kFtEvalSheik: return "Needle / Trans";
+                case kFtEvalPopo: case kFtEvalNana: return "IC Desync";
+                case kFtEvalMarth: return "Tipper";
+                case kFtEvalRoy: return "Sweetspot";
+                case kFtEvalFalcon: return "Sweet Knee";
+                case kFtEvalJigglypuff: return "Rest";
+                case kFtEvalLuigi: return "Misfire";
+                case kFtEvalSnake: return "Cypher Cancel";
+                case kFtEvalGameWatch: return "Judge";
+                default: return NULL;
+            }
+        }
+
+        gfx::Rgba gradeToOsdColor(u8 grade)
+        {
+            return grade == kFtTechGradeEmerald ? osd::kGreen : (grade == kFtTechGradeGold ? osd::kYellow : osd::kRed);
         }
     }
 
@@ -112,7 +157,9 @@ namespace extra {
 #endif
 
         const u32 effOsdMask = ui::activeEffectiveOsdMask(main::settings());
-        const bool postOsd = (effOsdMask & ui::kSugTechTracker) != 0u;
+        const bool postTechOsd = (effOsdMask & ui::kSugTechTracker) != 0u;
+        const bool postJcPivotOsd = (effOsdMask & ui::kSugJumpCancel) != 0u;
+        const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0u;
 
         for (int i = 0; i < game::kMaxTracked; i++)
         {
@@ -126,48 +173,153 @@ namespace extra {
             {
                 continue;
             }
+
+            // Pillar 3: Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).
+            if (postJcPivotOsd)
+            {
+                PivotGrabInput pgi;
+                memset(&pgi, 0, sizeof(pgi));
+                pgi.frame = f;
+                pgi.status = t->cur.status;
+                pgi.outOfPlay = ss.outOfPlay;
+                pgi.lr = ss.lrSign;
+                u8 evN = t->eventCount < kSogMaxEvents ? static_cast<u8>(t->eventCount) : static_cast<u8>(kSogMaxEvents);
+                pgi.eventCount = evN;
+                for (u8 k = 0; k < evN; k++)
+                {
+                    pgi.events[k].status = t->events[k].status;
+                    pgi.events[k].prev = t->events[k].prev;
+                }
+                if (net->pivotGrab[i].step(pgi))
+                {
+                    const PivotGrabResult& pg = net->pivotGrab[i].last;
+                    // JC Grab is already posted by main/lab_osd.cpp; post Pivot Grab and Dash Grab miss here.
+                    if (pg.outcome != kPgEvalJcGrab
+                        && !(missesOnly && pg.grade == kSogGradeEmerald))
+                    {
+                        osd::post(t->playerNo, osd::kIdJumpCancel, gradeToOsdColor(pg.grade), "%s\n%s",
+                                  pg.title, pg.detail);
+                    }
+                }
+            }
+
+            // Pillar 2: True multi-tech 45-fighter character-specific OSD (zero "Count:" / zero fake universal techs).
             const int ftKind = ss.ftKind;
-            const FighterTechDef* def = NULL;
-            const u32 techId = findFighterTechDef(ftKind, def);
-            if (techId == 0 || def == NULL)
+            if (!fighterHasUniqueTech(ftKind))
             {
                 continue;
             }
 
-            TechFrameInput in;
+            FighterTechEvalInput in;
             memset(&in, 0, sizeof(in));
             in.frame = f;
             in.ftKind = ftKind;
             in.status = t->cur.status;
             in.motionKind = ss.hasBody ? static_cast<s16>(ss.body.motionKind) : -1;
+            in.hitlag = t->cur.hitlag;
             in.hitstun = t->cur.hitstun;
             in.airborne = t->cur.airborne;
+            in.actionable = t->cur.actionable;
             in.outOfPlay = ss.outOfPlay;
-            in.lr = ss.lrSign;
-            in.laBasic55 = ss.laBasic55;
-            if (def->laBit != 0 && ss.work != NULL)
+            const bool dealt = (ss.hitDealt != 0) || (t->lastDealt.frame == f);
+            in.hitDealt = dealt ? 1 : 0;
+            if (dealt)
             {
-                in.laBitActive = ss.work->isFlag(0x12000000u | def->laBit) ? 1 : 0;
-            }
-            in.eventCount = copyMotionStatusEvents(*t, &in.events[0].status, kTechTrackerMaxEvents);
-
-            const char* label = NULL;
-            TechSlotStats& stats = netSlots(*net)[t->playerNo];
-            if (stepFighterTechDef(in, techId, def, net->watches[i], stats, label) && postOsd && label != NULL)
-            {
-                // Suppress duplicate OSD posts for universal techs when their dedicated OSD is also active.
-                u32 dupBit = 0u;
-                if (def->techKind == kTechWaveland) dupBit = ui::kSugWavedash;
-                else if (def->techKind == kTechRar) dupBit = ui::kSugRar;
-                else if (def->techKind == kTechBReverse) dupBit = ui::kSugBReverse;
-                else if (def->techKind == kTechDacus) dupBit = ui::kSugBoostGrab;
-                if ((dupBit == 0u || (effOsdMask & dupBit) == 0u)
-                    && (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) == 0u)
+                const s8 tgt = ss.hitDealtTarget >= 0 ? ss.hitDealtTarget : t->lastDealt.other;
+                if (tgt >= 0 && tgt < game::kMaxTracked && snap->slots[tgt].valid)
                 {
-                    osd::post(t->playerNo, osd::kIdPPlusTech, osd::kGreen, "%s\nCount: %u", label, stats.successes);
+                    const float dd = snap->slots[tgt].damage - net->prevDamage[tgt];
+                    if (dd > 0.0f)
+                    {
+                        in.hitDamage = dd;
+                    }
+                }
+            }
+            in.guardDamage = (t->cur.status == game::kStatusGuardDamage) ? 1 : 0;
+            in.lr = ss.lrSign;
+            in.vx = ss.vx;
+            if (ss.hasBody)
+            {
+                in.x = ss.body.x;
+                in.y = ss.body.y;
+                in.vy = ss.body.vy;
+                in.stickX = ss.body.stickX;
+                in.stickY = ss.body.stickY;
+            }
+            if (ss.work != NULL)
+            {
+                if (ftKind == kFtEvalPeach) in.workBit = ss.work->isFlag(0x12000000u | 62u) ? 1 : 0;
+                else if (ftKind == kFtEvalMewtwo) in.workBit = ss.work->isFlag(0x12000000u | 97u) ? 1 : 0;
+                else if (ftKind == kFtEvalYoshi || ftKind == kFtEvalNess || ftKind == kFtEvalLucas)
+                {
+                    in.workBit = ss.work->isFlag(0x22000000u | 33u) ? 1 : 0;
+                }
+                else if (ftKind == kFtEvalLuigi)
+                {
+                    in.workBit = ss.work->isFlag(0x12000000u | 113u) ? 1 : 0;
+                    in.workInt = ss.work->getInt(0x10000000u | 91u);
+                }
+                else if (ftKind == kFtEvalLink || ftKind == kFtEvalToonLink || ftKind == kFtEvalDiddy
+                         || ftKind == kFtEvalRob)
+                {
+                    in.workInt = ss.work->getInt(0x10000000u | 81u);
+                }
+                else if (ftKind == kFtEvalSheik) in.workInt = ss.work->getInt(0x10000000u | 64u);
+                else if (ftKind == kFtEvalGameWatch) in.workInt = ss.work->getInt(0x10000000u | 68u);
+                else if (ftKind == kFtEvalIvysaur) in.workFloat = ss.work->getFloat(0x11000000u | 27u);
+            }
+            if (ftKind == kFtEvalPopo || ftKind == kFtEvalNana)
+            {
+                for (int j = 0; j < game::kMaxTracked; j++)
+                {
+                    const ExtraSlotSnap& ps = snap->slots[j];
+                    if (ps.valid && ps.tracked != NULL && ps.tracked->playerNo == t->playerNo && ps.tracked->partner)
+                    {
+                        in.hasPartner = 1;
+                        in.partnerStatus = ps.tracked->cur.status;
+                        in.partnerGrabbed = (ps.tracked->cur.status == game::kStatusCatchPull
+                                             || ps.tracked->cur.status == game::kStatusCatchWait
+                                             || ps.tracked->cur.status == game::kStatusThrow) ? 1 : 0;
+                        if (ps.hasBody)
+                        {
+                            in.partnerX = ps.body.x;
+                            in.partnerY = ps.body.y;
+                        }
+                        break;
+                    }
+                }
+            }
+            u8 evN = t->eventCount < kFtTechMaxEvents ? static_cast<u8>(t->eventCount)
+                                                      : static_cast<u8>(kFtTechMaxEvents);
+            in.eventCount = evN;
+            for (u8 k = 0; k < evN; k++)
+            {
+                in.events[k].status = t->events[k].status;
+                in.events[k].prev = t->events[k].prev;
+                in.events[k].motionKind = t->events[k].motionKind;
+            }
+
+            FighterTechEvent ev = fighterTechEvalStep(net->eval[i], in);
+            if (ev.fired)
+            {
+                TechSlotStats& stats = netSlots(*net)[t->playerNo];
+                stats.ftKind = static_cast<u8>(ftKind);
+                stats.lastFrame = f;
+                if (ev.grade != kFtTechGradeRed)
+                {
+                    stats.successes++;
+                }
+                if (postTechOsd && !(missesOnly && ev.grade == kFtTechGradeEmerald))
+                {
+                    osd::post(t->playerNo, osd::kIdPPlusTech, gradeToOsdColor(ev.grade), "%s\n%s",
+                              ev.title, ev.detail);
                     stats.osdPosted++;
                 }
             }
+        }
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            net->prevDamage[i] = snap->slots[i].valid ? snap->slots[i].damage : 0.0f;
         }
     }
 
@@ -185,12 +337,8 @@ namespace extra {
             {
                 continue;
             }
-            const FighterTechDef* def = NULL;
-            if (findFighterTechDef(ss.ftKind, def) != 0u && def != NULL && isCharacterSpecificTech(def->techKind))
-            {
-                return def->label;
-            }
-            return NULL;
+            const char* lbl = uniqueFighterMenuLabel(ss.ftKind);
+            return lbl != NULL ? lbl : "";
         }
         return NULL;
     }

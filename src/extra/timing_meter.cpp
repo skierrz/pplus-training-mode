@@ -276,7 +276,7 @@ namespace extra {
         const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
         const gfx::Rgba cAmb = ui::timingTerrainColor(ui::kTimingMid, cbMode);
 
-        gfx::Rgba cells[21];
+        gfx::Rgba cells[27];
         int count = 12;
         int ptr = -1;
         char cap[36];
@@ -294,33 +294,43 @@ namespace extra {
 
         if (v.kind == kTmKindLCancel)
         {
-            // Always-lit 21-cell L-Cancel bar (7 Early | 7 Mint-Green Window | 7 Late)
-            // + crisp vertical Landing seam (cell 14) + icy-white Hitlag underline + gliding multi-press arrows.
-            count = 21;
+            // Unified Splice-at-K L-Cancel Hitlag bar (<= 27 cells, Emerald + Ice-White frost on K<=7 hitlag,
+            // Crimson + dim frost on K>=8 hitlag; 21-cell whiff bar fallback).
             leftLbl = "Early";
             rightLbl = "Late";
-            fx.seamCell = 14;
-            for (int i = 0; i < 21; i++)
-            {
-                cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
-            }
             if (!isHold)
             {
                 // Keep live mid-air bar silent (no unreadable ticking countdown before landing).
                 return;
             }
+            LcSpliceBarInfo lcInfo;
+            if (coreDrillFillLcSpliceBar(chosenP, true, cbMode, cells, fx, lcInfo)
+                && lcInfo.doneFrame >= st.lcLandFrame - 12 && lcInfo.doneFrame <= st.lcLandFrame + 12)
+            {
+                count = static_cast<int>(lcInfo.cellCount);
+                if (lcInfo.pressCell >= 0)
+                {
+                    targets[targetCount++] = i2f(lcInfo.pressCell);
+                    if (lcInfo.grade == 2u && v.holdLeft > 50u)
+                    {
+                        fx.flashCell = static_cast<int>(lcInfo.pressCell);
+                        fx.flashAlpha = 0.75f;
+                    }
+                }
+                strncpy(cap, lcInfo.token, sizeof(cap) - 1);
+                cap[sizeof(cap) - 1] = '\0';
+            }
             else
             {
-                if (st.lcHoldHitlagLog != 0u)
+                count = 21;
+                fx.seamCell = 14;
+                for (int i = 0; i < 21; i++)
                 {
-                    fx.hitlagBits = st.lcHoldHitlagLog;
-                    fx.hitlagEndCell = 13u;
-                    fx.hitlagCount = 14u;
+                    cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
                 }
                 for (int pi = 0; pi < static_cast<int>(st.lcHoldPressCount) && targetCount < 4; pi++)
                 {
                     int rel = static_cast<int>(st.lcHoldPressFrames[pi] - st.lcLandFrame);
-                    // Landing frame = 0 -> cell 13 (1f before/on land); -6 -> cell 7 (7f window start); +1 -> cell 14 (1f late).
                     int cell = 13 + rel;
                     if (cell < 0) cell = 0;
                     if (cell > 20) cell = 20;
@@ -350,7 +360,6 @@ namespace extra {
                 }
                 else
                 {
-                    // Truly missed with no press: crisp 1-token caption, zero misleading arrow.
                     strcpy(cap, "MISS");
                 }
             }

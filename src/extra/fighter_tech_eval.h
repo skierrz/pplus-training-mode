@@ -117,17 +117,26 @@ namespace extra {
                           | (1u << (kFtEvalSnake - 32)) | (1u << (kFtEvalSonic - 32))
     };
 
+#ifdef __MWERKS__
+#define TM_FTE_FN static
+#else
+#define TM_FTE_FN inline
+#endif
+
     // Returns true ONLY for fighters with a real character-specific detector.
     // Returns false honestly for Mario, DK, Kirby, Pikachu, Bowser, Wario,
     // Olimar, Dedede, Giga Bowser, Wario-Man, and non-playable IDs.
-    inline bool fighterHasUniqueTech(int ftKind)
+    TM_FTE_FN bool fighterHasUniqueTech(int ftKind)
     {
         if (ftKind < 0 || ftKind > 0x31) return false;
         return (ftKind < 32) ? ((static_cast<u32>(kFtUniqueMaskLo) & (1u << ftKind)) != 0u)
                              : ((static_cast<u32>(kFtUniqueMaskHi) & (1u << (ftKind - 32))) != 0u);
     }
 
-    inline void fighterTechEvalReset(FighterTechEvalState& st)
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    TM_FTE_FN void fighterTechEvalReset(FighterTechEvalState& st)
     {
         memset(&st, 0, sizeof(st));
         st.lastFtKind = -1;
@@ -136,7 +145,7 @@ namespace extra {
         st.auxFrame = kFtTechNoFrame;
     }
 
-    inline int fteCopy(char* dst, int pos, int cap, const char* src)
+    TM_FTE_FN int fteCopy(char* dst, int pos, int cap, const char* src)
     {
         int i = 0;
         while (src[i] != '\0' && pos < cap - 1) dst[pos++] = src[i++];
@@ -144,7 +153,7 @@ namespace extra {
         return pos;
     }
 
-    inline int fteAppendInt(char* dst, int pos, int cap, int v)
+    TM_FTE_FN int fteAppendInt(char* dst, int pos, int cap, int v)
     {
         if (v < 0 && pos < cap - 1) { dst[pos++] = '-'; v = -v; }
         char tmp[12];
@@ -155,13 +164,13 @@ namespace extra {
         return pos;
     }
 
-    inline u8 fteGrade3(int f, int perfMax, int goodMax)
+    TM_FTE_FN u8 fteGrade3(int f, int perfMax, int goodMax)
     {
         return f <= perfMax ? static_cast<u8>(kFtTechGradeEmerald)
                             : (f <= goodMax ? static_cast<u8>(kFtTechGradeGold) : static_cast<u8>(kFtTechGradeRed));
     }
 
-    inline void fteEmit(FighterTechEvent& ev, u8 grade, const char* title, const char* detail)
+    TM_FTE_FN void fteEmit(FighterTechEvent& ev, u8 grade, const char* title, const char* detail)
     {
         ev.fired = true;
         ev.grade = grade;
@@ -169,7 +178,7 @@ namespace extra {
         fteCopy(ev.detail, 0, kFtTechTextLen, detail);
     }
 
-    inline void fteEmitFrame(FighterTechEvent& ev, u8 grade, const char* title, int f, const char* suffix)
+    TM_FTE_FN void fteEmitFrame(FighterTechEvent& ev, u8 grade, const char* title, int f, const char* suffix)
     {
         ev.fired = true;
         ev.grade = grade;
@@ -179,14 +188,14 @@ namespace extra {
         if (suffix != NULL && suffix[0] != '\0') { p = fteCopy(ev.detail, p, kFtTechTextLen, " "); fteCopy(ev.detail, p, kFtTechTextLen, suffix); }
     }
 
-    inline void fteEmitGraded(FighterTechEvent& ev, const char* title, int f, int perfMax, int goodMax,
-                              const char* perfWord = "Perfect")
+    TM_FTE_FN void fteEmitGraded(FighterTechEvent& ev, const char* title, int f, int perfMax, int goodMax,
+                                 const char* perfWord = "Perfect")
     {
         const u8 g = fteGrade3(f, perfMax, goodMax);
         fteEmitFrame(ev, g, title, f, g == kFtTechGradeEmerald ? perfWord : (g == kFtTechGradeGold ? "Good" : "Late"));
     }
 
-    inline void fteEmitPct(FighterTechEvent& ev, u8 grade, const char* title, int pct, const char* suffix)
+    TM_FTE_FN void fteEmitPct(FighterTechEvent& ev, u8 grade, const char* title, int pct, const char* suffix)
     {
         char d[kFtTechTextLen];
         int p = fteAppendInt(d, 0, kFtTechTextLen, pct);
@@ -194,31 +203,28 @@ namespace extra {
         fteEmit(ev, grade, title, d);
     }
 
-    inline bool fteHasEv(const FighterTechEvalInput& in, s16 status)
+    TM_FTE_FN bool fteHasEv(const FighterTechEvalInput& in, s16 status)
     {
         const u8 n = in.eventCount < kFtTechMaxEvents ? in.eventCount : static_cast<u8>(kFtTechMaxEvents);
         for (u8 i = 0; i < n; i++) { if (in.events[i].status == status) return true; }
         return false;
     }
 
-    inline bool fteIsJump(s16 s) { return s == game::kStatusJumpSquat || s == game::kStatusJump || s == game::kStatusJumpAerial; }
-    inline bool fteIsAerialSub(s16 mk) { return mk >= kFtTechMotAirN && mk <= kFtTechMotAirLw; }
-    inline bool fteIsAttackStatus(s16 s)
+    TM_FTE_FN bool fteIsJump(s16 s) { return s == game::kStatusJumpSquat || s == game::kStatusJump || s == game::kStatusJumpAerial; }
+    TM_FTE_FN bool fteIsAerialSub(s16 mk) { return mk >= kFtTechMotAirN && mk <= kFtTechMotAirLw; }
+    TM_FTE_FN bool fteIsAttackStatus(s16 s)
     {
         return (s >= game::kStatusAttack && s <= game::kStatusAttackAir)
                || (s >= game::kStatusSpecialN && s <= game::kStatusSpecialLw);
     }
-    inline bool fteIsGrabStatus(s16 s)
+    TM_FTE_FN bool fteIsGrabStatus(s16 s)
     {
         return s == game::kStatusCatchPull || s == game::kStatusCatchDashPull
                || s == game::kStatusCatchWait || s == game::kStatusThrow;
     }
 
-#ifdef __MWERKS__
-#pragma dont_inline on
-#endif
     // 1. Spacies (Fox 0x06, Falco 0x13, Wolf 0x2C): JC Shine & Multishine xN.
-    inline void fteEvalSpacie(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalSpacie(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isFalco = (in.ftKind == kFtEvalFalco);
         const bool inShine = (in.status == game::kStatusSpecialLw)
@@ -259,7 +265,7 @@ namespace extra {
     }
 
     // 2. Float / Hover & Teleport (Peach 0x0C, Mewtwo 0x26, Ganondorf 0x14).
-    inline void fteEvalFloatHover(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalFloatHover(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isMewtwo = (in.ftKind == kFtEvalMewtwo);
         const bool isGanon = (in.ftKind == kFtEvalGanondorf);
@@ -305,7 +311,7 @@ namespace extra {
     }
 
     // 3. DJC & PSI (Yoshi 0x04, Ness 0x0A, Lucas 0x1A).
-    inline void fteEvalDjcPsi(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalDjcPsi(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isYoshi = (in.ftKind == kFtEvalYoshi);
         const bool isNess = (in.ftKind == kFtEvalNess);
@@ -392,7 +398,7 @@ namespace extra {
     }
 
     // 4. Squirtle (0x1E): Shellshift, Slingjump, Hydroplane, Withdraw JC.
-    inline void fteEvalSquirtle(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalSquirtle(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.status == game::kStatusSpecialS || in.status == kFteStSquirtleWithdraw) {
             if (st.subPhase != 2) { st.subPhase = 2; st.auxFrame = in.frame; }
@@ -443,7 +449,7 @@ namespace extra {
     }
 
     // 5. Samus (0x03): Super Wavedash (SWD f41/42) & Zair (Tipper/Inner/20f Lag).
-    inline void fteEvalSamus(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalSamus(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.status == kFteStSamusBombGround) {
             if (st.phase != 1) { st.phase = 1; st.startFrame = in.frame; st.dirSign = 0; st.flags = 0; }
@@ -491,7 +497,7 @@ namespace extra {
     }
 
     // 6. Tether / Solarbeam / AGT (Ivysaur 0x1F, ZSS 0x18, Link 0x02, Toon Link 0x29, Diddy 0x1B, R.O.B. 0x23).
-    inline void fteEvalTetherAgt(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalTetherAgt(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isIvy = (in.ftKind == kFtEvalIvysaur);
         const bool isAgt = (in.ftKind == kFtEvalLink || in.ftKind == kFtEvalToonLink
@@ -564,7 +570,7 @@ namespace extra {
     }
 
     // 7. Lucario (0x21), Ike (0x22), Sonic (0x2F), Glide Cast (0x16/0x17/0x1D/0x2D).
-    inline void fteEvalCancelMobility(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalCancelMobility(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.ftKind == kFtEvalLucario) {
             if (in.status == kFteStLucarioCharge || in.status == kFteStLucarioChargeMax) {
@@ -632,7 +638,7 @@ namespace extra {
     }
 
     // 8. Zelda / Sheik (0x0D / 0x0E): Needle Cancel & Transform IASA (f8).
-    inline void fteEvalZeldaSheik(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalZeldaSheik(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         const bool isSheik = (in.ftKind == kFtEvalSheik);
         const s16 emergeSt = isSheik ? static_cast<s16>(kFteStSheikEmerge) : static_cast<s16>(kFteStZeldaEmerge);
@@ -658,7 +664,7 @@ namespace extra {
     }
 
     // 9. Ice Climbers (Popo 0x0F, Nana 0x10): Desync, Handoff, Belay.
-    inline void fteEvalIceClimbers(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalIceClimbers(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         if (in.status == game::kStatusSpecialHi && st.prevStatus != game::kStatusSpecialHi) {
             if (in.hasPartner != 0) {
@@ -695,7 +701,7 @@ namespace extra {
     }
 
     // 10. Classic Cast Sweetspot / Signature Table: Marth, Roy, Falcon, Puff, Luigi, Snake, G&W.
-    inline void fteEvalClassicSignature(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
+    TM_FTE_FN void fteEvalClassicSignature(FighterTechEvalState& st, const FighterTechEvalInput& in, FighterTechEvent& ev)
     {
         switch (in.ftKind) {
             case kFtEvalMarth:
@@ -770,7 +776,7 @@ namespace extra {
 
     // Main per-frame step evaluator. Returns a structured 2-line OSD event.
     // Never emits universal techs (Wavedash, RAR, DACUS, B-Reverse) or "Count:".
-    inline FighterTechEvent fighterTechEvalStep(FighterTechEvalState& st, const FighterTechEvalInput& in)
+    TM_FTE_FN FighterTechEvent fighterTechEvalStep(FighterTechEvalState& st, const FighterTechEvalInput& in)
     {
         FighterTechEvent ev;
         memset(&ev, 0, sizeof(ev));
@@ -808,5 +814,6 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline reset
 #endif
+#undef TM_FTE_FN
 }
 }

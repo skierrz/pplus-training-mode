@@ -73,7 +73,7 @@ All intermediates (`.o`, `.dep`, `.elf`, `.map`, per-module `.rel`) live under `
 | `STUB_BUDGET` | `20,480 B` (`20 KiB`) normal / `TELEMETRY=0`; `24,576 B` (`24 KiB`) with `PERF=1` | 64 KiB Syriinge heap shared with `sy_core` and other P+ plugins (~50 KiB free before our stub) |
 | `MAIN_BUDGET` | `292,832 B` | `OverlayMenu` permanent block for `match` (`main`) module |
 | `MENU_BUDGET` | `98,304 B` (`96 KiB`) | `OverlayMenu` permanent block for `menu` module on Training CSS |
-| `EXTRA_BUDGET` | `524,288 B` (`512 KiB`) | MEM2 `PokemonResource` (`1,024 KiB`; empirical `sqReplay` floor is `636.5 KiB` free, leaving `>120 KiB` margin, with `AssistFigureResource` fallback in opted-in offline Versus when Poke Balls are on and Assist Trophies are off) |
+| `EXTRA_BUDGET` | `573,440 B` (`560 KiB`) | MEM2 `PokemonResource` (`1,024 KiB`; empirical `sqReplay` floor is `636.5 KiB` free, leaving `>76 KiB` margin, with `AssistFigureResource` fallback in opted-in offline Versus when Poke Balls are on and Assist Trophies are off) |
 | `TEMP_BUDGET` | `495,616 B` (`484 KiB`) | Peak split-stream temporary relocation tail buffer during `OSLinkFixed` inside `MenuInstance` (typically `~33-34 KiB` with split-stream loading) |
 
 Code-size optimization details in `Makefile`:

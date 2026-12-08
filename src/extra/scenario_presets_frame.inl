@@ -872,6 +872,50 @@ namespace extra {
         ScenarioStepAction& act = net->scratchAct;
         main::Settings& s = main::settings();
         stepScenario(s_state, cfg, in, s, act);
+        if (s_state.activePreset == kScenarioSlideOff)
+        {
+            if (prevPreset != kScenarioSlideOff || s_state.resetCount != prevResets)
+            {
+                net->slideEval.reset();
+            }
+            else
+            {
+                SlideOffTimingInput soi;
+                memset(&soi, 0, sizeof(soi));
+                soi.frame = game::trackerFrame();
+                soi.status = static_cast<s16>(in.hmnStatus);
+                soi.hitlag = static_cast<s16>(in.hmnHitlag);
+                soi.hitstun = static_cast<s16>(in.hmnHitstun);
+                soi.airborne = in.hmnAir ? 1 : 0;
+                soi.onPlatform = (s_state.hasPlatform && !in.hmnAir
+                                  && math::absf(in.hmnY - s_state.slideTargetPlatY) <= 4.0f) ? 1 : 0;
+                soi.actionable = in.hmnActionable ? 1 : 0;
+                soi.outOfPlay = in.hmnOutOfPlay ? 1 : 0;
+                soi.vx = in.hmnVx;
+                soi.vy = in.hmnVy;
+                const game::Tracked* ht = game::trackedEntry(hmnRef.entryId);
+                if (ht != NULL)
+                {
+                    u8 evN = ht->eventCount < kSogMaxEvents ? static_cast<u8>(ht->eventCount)
+                                                            : static_cast<u8>(kSogMaxEvents);
+                    soi.eventCount = evN;
+                    for (u8 k = 0; k < evN; k++)
+                    {
+                        soi.events[k].status = ht->events[k].status;
+                        soi.events[k].prev = ht->events[k].prev;
+                    }
+                }
+                if (net->slideEval.step(soi))
+                {
+                    const SlideOffTimingResult& sr = net->slideEval.last;
+                    if (sr.outcome == kSoEvalPerfect || sr.outcome == kSoEvalLate)
+                    {
+                        s_state.slideEvalOutcome = sr.outcome;
+                        s_state.slideEvalWasted = sr.wastedFrames;
+                    }
+                }
+            }
+        }
         if ((prevPreset != kScenarioOff && s_state.activePreset == kScenarioOff)
             || (net->pendingRevivalExit && s_state.activePreset == kScenarioOff))
         {

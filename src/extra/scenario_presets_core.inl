@@ -981,7 +981,8 @@ namespace extra {
         // 49..69: snprintf formats
         "%u / %u\0%s / %s\0%uf Late\0%u\0Drop f%u\0Plat %u\0%uf Shield\0%du  P%u\0"
         "Frame %u/20\0%u / %uf\0%uf Out\0%u%%\0%uf Held\0%u Hits\0Hit 2 (%u/%u)\0"
-        "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early";
+        "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early\0"
+        "f1 Perfect\0+%uf Late";
 #endif
 
     static const char* plateStr(int idx)
@@ -1130,7 +1131,16 @@ namespace extra {
                 setRowI(out.rows[0], 10, st.sawSlideOff ? 37 : 23,
                         st.sawSlideOff ? kScenarioPlateGreen : kScenarioPlateMuted);
             }
-            if (st.slidePunishFrames > 0u) fmtRow1(out.rows[1], 11, 55, kScenarioPlateGold, st.slidePunishFrames);
+            if (st.slideEvalOutcome == 1u)
+            {
+                setRowI(out.rows[1], 13, 70, kScenarioPlateGreen);
+            }
+            else if (st.slideEvalOutcome == 2u)
+            {
+                u32 tCol = st.slideEvalWasted <= 3u ? kScenarioPlateGold : kScenarioPlateRed;
+                fmtRow1(out.rows[1], 13, 71, tCol, st.slideEvalWasted > 0u ? st.slideEvalWasted : 1u);
+            }
+            else if (st.slidePunishFrames > 0u) fmtRow1(out.rows[1], 11, 55, kScenarioPlateGold, st.slidePunishFrames);
             else if (st.hasPlatform)
             {
                 int ed = math::clampFloatToS32(st.slideEdgeDist + 0.5f, 0, 999);
