@@ -44,6 +44,7 @@ namespace extra {
     void drillHudStartDrill(u8 drillId);
     void drillHudSetMode(u8 mode);
     void drillHudDisable();
+    void drillHudSyncItemConfig();
     void drillHudPrepareSwap();
     void drillHudOnFighterSwap();
 

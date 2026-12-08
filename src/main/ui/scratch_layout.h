@@ -30,6 +30,7 @@ namespace ui {
         kScenarioExtScratchOffsetBase = 92,   // [92..102] ScenarioExtMenuState (11 B)
         kSlotChancesScratchBase = 103,        // [103]     Reserved
         kOlimarScratchOffset = 104,           // [104..119] OlimarMenuState (16 B)
+        kItemScratchOffset = 120,             // [120..123] ItemMenuState (4 B)
         kScratchBytes = 128
     };
 
@@ -47,7 +48,9 @@ namespace ui {
                      tm_scratch_scen_ext_after_ps_move);
     TM_STATIC_ASSERT(kOlimarScratchOffset >= kScenarioExtScratchOffsetBase + 11,
                      tm_scratch_olimar_after_scen_ext);
-    TM_STATIC_ASSERT(kOlimarScratchOffset + 16 <= kScratchBytes,
-                     tm_scratch_olimar_fits);
+    TM_STATIC_ASSERT(kOlimarScratchOffset + 16 <= kItemScratchOffset,
+                     tm_scratch_item_after_olimar);
+    TM_STATIC_ASSERT(kItemScratchOffset + 4 <= kScratchBytes,
+                     tm_scratch_item_fits);
 }
 }

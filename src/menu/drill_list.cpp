@@ -98,7 +98,8 @@ namespace list {
         kIdxFloatHover,
         kIdxFloorhug,
         kIdxComboBreakRush,
-        kIdxFootstoolAgt
+        kIdxFootstoolAgt,
+        kIdxItemTraining
     };
 
     static const LauncherRow kAllRows[] = {
@@ -191,16 +192,21 @@ namespace list {
                 "Practice footstool setups and",
                 "jab-lock follow-ups on any",
                 "fighter.",
-                "2P Drill", "Free / 10 / 20", "L + D-Pad Up: Mode - L + Left: Reset")
+                "2P Drill", "Free / 10 / 20", "L + D-Pad Up: Mode - L + Left: Reset"),
+        TM_LROW(ItemTraining, "Item Training", kRowSkillDrill, drills::kDrillItemTraining,
+                "Practice glide tosses, AGT,",
+                "platform Z-drops, Z-catches,",
+                "and item juggling with any fighter.",
+                "1P / Dummy", "5 Focuses", "L + D-Pad Up: Focus - D-Pad Right: Give Item")
     };
 #undef TM_LROW
 
-    // 3 clean Boot Menu tabs: All Modes (18) | Scenarios (10) | Tech & Arcade (7).
+    // 3 clean Boot Menu tabs: All Modes (19) | Scenarios (10) | Tech & Arcade (8).
     static const u8 kAllModesIndices[] = {
         kIdxLab,         kIdxComboLab,       kIdxTechchase,   kIdxEdgeguard,     kIdxShieldPressure,
         kIdxLCancel,     kIdxWavedash,       kIdxLedgedash,   kIdxPowershield,   kIdxComboBreakRush,
         kIdxShieldDrop,  kIdxLedgetech,      kIdxSlideOff,    kIdxGrabDefense,   kIdxMultiHitSdi,
-        kIdxFloorhug,    kIdxFloatHover,     kIdxFootstoolAgt
+        kIdxFloorhug,    kIdxFloatHover,     kIdxFootstoolAgt, kIdxItemTraining
     };
     static const u8 kScenariosIndices[] = {
         kIdxComboLab,  kIdxTechchase,   kIdxEdgeguard, kIdxShieldPressure, kIdxShieldDrop,
@@ -208,7 +214,7 @@ namespace list {
     };
     static const u8 kTechArcadeIndices[] = {
         kIdxLCancel, kIdxWavedash, kIdxLedgedash, kIdxPowershield, kIdxFloatHover, kIdxFootstoolAgt,
-        kIdxComboBreakRush
+        kIdxItemTraining, kIdxComboBreakRush
     };
 
 #ifdef __MWERKS__

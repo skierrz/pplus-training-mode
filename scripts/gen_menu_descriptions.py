@@ -507,6 +507,13 @@ TABLES = {
         "Stage hazards, platforms, Game Speed, and Frame Advance.",
         "Auto-reset, side, jitter, CPU/stage setup, camera, staling, and speed.",
         "Auto-reset, side, jitter, reaction timer, tech cues, drift, and weights.",
+        # 54..59: Item Training Tab-0 & synthetic row descs
+        "Practice focus, item choice, auto-refill, dummy, swap, and More Setup.",
+        "Choose Free Item Lab, AGT, Grounded Glide Toss, Plat Z-Drop, or Z-Juggling.",
+        "Auto uses your fighter's signature item or hands a Banana Peel.",
+        "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
+        "Park the CPU offstage or spawn a standing, shielding, or juggle dummy.",
+        "Hand a fresh item immediately and reset active streaks (or press D-Right).",
     ],
 }
 

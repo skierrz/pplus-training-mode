@@ -26,6 +26,7 @@
 #include "extra/hitbox_heatmap.h"
 #include "extra/hud_draw.h"
 #include "extra/input_viewer.h"
+#include "extra/item_training.h"
 #include "extra/lab_tools.h"
 #include "extra/ledge_pocket_draw.h"
 #include "extra/menu_descriptions.h"
@@ -234,6 +235,7 @@ namespace extra {
         coreDrillEnginesFrame();
         hoverPsFrame();
         pplusTechFrame();
+        itemTrainingStep();
         drillPracticeFrame();
         drillHudFrame();
         techTrackerFrame();
@@ -750,6 +752,7 @@ namespace extra {
         wolfFlashAttach();
         psaInspectorAttach();
         timingMeterAttach();
+        itemTrainingAttach();
         drillPracticeAttach();
         drillHudAttach();
         comboBreakRushAttach();
@@ -822,6 +825,7 @@ namespace extra {
         comboBreakRushDetach();
         drillHudDetach();
         drillPracticeDetach();
+        itemTrainingDetach();
         timingMeterDetach();
         psaInspectorDetach();
         wolfFlashDetach();

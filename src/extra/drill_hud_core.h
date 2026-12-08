@@ -106,7 +106,7 @@ namespace extra {
     inline bool isValidSkillDrill(u8 drillId)
     {
         return (drillId >= drills::kDrillLedgedash && drillId <= drills::kDrillPowershield)
-               || drillId == drills::kDrillFootstoolAgt;
+               || drillId == drills::kDrillFootstoolAgt || drillId == drills::kDrillItemTraining;
     }
 
 #ifdef __MWERKS__
@@ -147,10 +147,11 @@ namespace extra {
     {
         static const char kNames[] =
             "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
-            "Powershield\0Crouch Cancelling\0Techchase\0Break the Targets!\0Footstool";
+            "Powershield\0Crouch Cancelling\0Techchase\0Break the Targets!\0Footstool\0Item Training";
         int idx = drillId <= 5u ? static_cast<int>(drillId)
                                 : (drillId == 14u ? 6 : (drillId == 16u ? 7
-                                    : (drillId == 17u ? 8 : (drillId == 18u ? 9 : 0))));
+                                    : (drillId == 17u ? 8 : (drillId == 18u ? 9
+                                        : (drillId == 19u ? 10 : 0)))));
         return drillNthStr(kNames, idx);
     }
 
@@ -159,7 +160,8 @@ namespace extra {
         static const char kLabels[] =
             "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
             "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain";
-        int idx = drillId <= 5u ? static_cast<int>(drillId) : (drillId == 17u ? 6 : (drillId == 18u ? 7 : 0));
+        int idx = drillId <= 5u ? static_cast<int>(drillId)
+                                : ((drillId == 17u || drillId == 19u) ? 6 : (drillId == 18u ? 7 : 0));
         return drillNthStr(kLabels, idx);
     }
 
@@ -187,7 +189,7 @@ namespace extra {
         static const char kFmt[] =
             "--\0None\0%+df\0%d\0Frame %d/7\0%d clean";
         static const u8 kRule[drills::kDrillIdCount] = {
-            0, 0x82, 3, 0x84, 0x85, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3
+            0, 0x82, 3, 0x84, 0x85, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3
         };
         u8 r = d < drills::kDrillIdCount ? kRule[d] : 0u;
         int fi = r & 0x7Fu;

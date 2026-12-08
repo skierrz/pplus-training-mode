@@ -44,8 +44,10 @@ TEST(drill_hud, session_ids_and_layout_stable)
     CHECK_EQ(15, static_cast<int>(drills::kDrillSnakeRecovery));
     CHECK_EQ(17, static_cast<int>(drills::kDrillComboBreakRush));
     CHECK_EQ(18, static_cast<int>(drills::kDrillFootstoolAgt));
-    CHECK_EQ(19, static_cast<int>(drills::kDrillIdCount));
+    CHECK_EQ(19, static_cast<int>(drills::kDrillItemTraining));
+    CHECK_EQ(20, static_cast<int>(drills::kDrillIdCount));
     CHECK_EQ(26, drills::drillBestSlot(drills::kDrillFootstoolAgt));
+    CHECK_EQ(27, drills::drillBestSlot(drills::kDrillItemTraining));
     CHECK(static_cast<int>(drills::kDrillIdCount) <= static_cast<int>(drills::kBestSlots));
     CHECK_EQ(100u, static_cast<unsigned>(sizeof(drills::Session)));
     CHECK_EQ(6, static_cast<int>(drills::kSessionVersion));

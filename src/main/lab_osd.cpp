@@ -221,8 +221,11 @@ namespace lab {
             osd::post(t.player, osd::kIdLockout, osd::kRed, "Tech Lockout\n%df Left", t.frame);
             break;
         case game::kTechItemThrow:
-            postTechFrame(t, osd::kIdItemThrow, osd::kWhite, t.flag ? "Air Item Throw" : "Glide Toss");
+        {
+            gfx::Rgba col = t.frame <= 1 ? osd::kGreen : (t.frame == 2 ? osd::kYellow : 0xFA961CFFu);
+            postTechFrame(t, osd::kIdItemThrow, col, t.flag ? "Air Item Throw" : "Glide Toss");
             break;
+        }
         case game::kTechBoostGrab:
             if (t.flag == game::kBoostGrabDone)
             {

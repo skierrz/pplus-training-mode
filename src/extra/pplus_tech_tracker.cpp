@@ -1,5 +1,7 @@
 #include "extra/pplus_tech_tracker.h"
 
+#include <so/item/so_item_manage_module_impl.h>
+#include <so/so_module_accesser.h>
 #include <so/work/so_work_manage_module_impl.h>
 #include <string.h>
 
@@ -11,6 +13,7 @@
 #include "main/settings.h"
 #include "main/ui/osd.h"
 #include "main/ui/suggested_osds.h"
+#include "shared/game/mem.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -25,6 +28,8 @@ namespace extra {
             FighterTechEvalState eval[game::kMaxTracked];
             PivotGrabEval pivotGrab[game::kMaxTracked];
             float prevDamage[game::kMaxTracked];
+            u8 prevHadItem[game::kMaxTracked];
+            s32 itemReleaseFrame[game::kMaxTracked];
 #if TM_TEST_TELEMETRY
             u32 resetCount;
 #endif
@@ -52,6 +57,8 @@ namespace extra {
                 fighterTechEvalReset(net->eval[i]);
                 net->pivotGrab[i].reset();
                 net->prevDamage[i] = 0.0f;
+                net->prevHadItem[i] = 0u;
+                net->itemReleaseFrame[i] = game::kNoFrame;
             }
 #if TM_TEST_TELEMETRY
             if (countReset)
@@ -159,6 +166,7 @@ namespace extra {
         const u32 effOsdMask = ui::activeEffectiveOsdMask(main::settings());
         const bool postTechOsd = (effOsdMask & ui::kSugTechTracker) != 0u;
         const bool postJcPivotOsd = (effOsdMask & ui::kSugJumpCancel) != 0u;
+        const bool postItemOsd = (effOsdMask & ui::kSugItemThrow) != 0u;
         const bool missesOnly = (main::settings().osdPresets.flags & main::kOsdFlagMissesOnly) != 0u;
 
         for (int i = 0; i < game::kMaxTracked; i++)
@@ -172,6 +180,33 @@ namespace extra {
             if (!techTrackerEligibleSlot(t->used, t->partner, t->playerNo))
             {
                 continue;
+            }
+
+            // General Lab + Curated Z-Catch OSD ("Z-Catch\n%df") inside existing Glide Toss / Items slot.
+            {
+                u8 hasItem = 0u;
+                if (ss.modules != NULL && game::isRam(ss.modules->m_itemManageModule))
+                {
+                    hasItem = ss.modules->m_itemManageModule->isHaveItem(0u) ? 1u : 0u;
+                }
+                if (net->prevHadItem[i] != 0u && hasItem == 0u)
+                {
+                    net->itemReleaseFrame[i] = f;
+                }
+                else if (net->prevHadItem[i] == 0u && hasItem != 0u && postItemOsd && !missesOnly)
+                {
+                    const bool recatchWindow = (net->itemReleaseFrame[i] != game::kNoFrame
+                                                && (f - net->itemReleaseFrame[i]) >= 1
+                                                && (f - net->itemReleaseFrame[i]) <= 60);
+                    if (recatchWindow && t->cur.airborne != 0
+                        && (t->cur.status < game::kStatusSpecialN || t->cur.status > game::kStatusSpecialLw))
+                    {
+                        int cf = static_cast<int>(f - net->itemReleaseFrame[i]);
+                        osd::post(t->playerNo, osd::kIdItemThrow, osd::kGreen, "Z-Catch\n%df", cf);
+                        net->itemReleaseFrame[i] = game::kNoFrame;
+                    }
+                }
+                net->prevHadItem[i] = hasItem;
             }
 
             // Pillar 3: Pivot Grab precision inside existing JC / Pivot Grab OSD slot (0 new rows).

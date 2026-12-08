@@ -21,6 +21,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/fighter_swap.h"
 #include "extra/hud_draw.h"
+#include "extra/item_training.h"
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets.h"
@@ -193,7 +194,18 @@ namespace extra {
                 "Dropped\0"      // 55
                 "TARGET\0"       // 56
                 "HC\0"           // 57
-                "FC";            // 58
+                "FC\0"           // 58
+                "AGT Frame\0"    // 59
+                "Chain\0"        // 60
+                "Glide\0"        // 61
+                "Streak\0"       // 62
+                "Last Tech\0"    // 63
+                "Recatch\0"      // 64
+                "Juggle\0"       // 65
+                "Best\0"         // 66
+                "AGT\0"          // 67
+                "Glide Toss\0"   // 68
+                "Drop OK";       // 69
             return drillNthStr(kLiveStr, idx);
 #endif
         }
@@ -750,6 +762,142 @@ namespace extra {
                     v2 = liveStr(22);
                 }
             }
+            else if (d == drills::kDrillItemTraining)
+            {
+                const ItemHudView* iv = itemTrainingHudView();
+                u8 focus = iv != NULL ? iv->focus : ui::pages::itemMenuState()->focus;
+                if (focus == kItemFocusAgt || focus == kItemFocusGlideToss)
+                {
+                    // Unified monochrome-trough 4-cell Timing Strip (f1 Emerald, f2 Gold, f3 Amber, Miss Crimson).
+                    cells[0] = cbGood;
+                    cells[1] = cbOkay;
+                    cells[2] = ui::remapGradeColor(0xFA961CFFu, cbMode);
+                    cells[3] = cbBad;
+                    cellCount = 4;
+                    fx.seamCell = 3;
+                    leftLbl = liveStr(8);
+                    rightLbl = liveStr(9);
+                    capStr = focus == kItemFocusAgt ? liveStr(67) : liveStr(68);
+                    lbl0 = focus == kItemFocusAgt ? liveStr(59) : liveStr(61);
+                    lbl1 = focus == kItemFocusAgt ? liveStr(60) : liveStr(62);
+                    if (iv != NULL && iv->stats.lastGrade != kItemGradeNone)
+                    {
+                        if (iv->stats.lastGrade == kItemGradeMiss)
+                        {
+                            ptrCell = 3;
+                            v0 = liveStr(29);
+                            col0 = cbBad;
+                        }
+                        else
+                        {
+                            int tf = iv->stats.lastTiming < 1 ? 1 : (iv->stats.lastTiming > 3 ? 3 : static_cast<int>(iv->stats.lastTiming));
+                            ptrCell = tf - 1;
+                            snprintf(val0, sizeof(val0), "f%d", tf);
+                            v0 = val0;
+                            col0 = tf == 1 ? cbGood : (tf == 2 ? cbOkay : ui::remapGradeColor(0xFA961CFFu, cbMode));
+                        }
+                    }
+                    else
+                    {
+                        v0 = liveStr(21);
+                    }
+                    u16 cur = iv != NULL ? (focus == kItemFocusAgt ? iv->stats.chain : iv->stats.streak) : 0u;
+                    u16 best = iv != NULL ? (focus == kItemFocusAgt ? iv->stats.bestChain : iv->stats.bestStreak) : 0u;
+                    snprintf(val1, sizeof(val1), "%u (Best %u)", static_cast<unsigned>(cur), static_cast<unsigned>(best));
+                    v1 = val1;
+                }
+                else if (focus == kItemFocusPlatZDrop)
+                {
+                    lbl0 = liveStr(64);
+                    lbl1 = liveStr(62);
+                    if (iv != NULL && iv->stats.lastGrade != kItemGradeNone)
+                    {
+                        if (iv->stats.lastGrade == kItemGradeMiss)
+                        {
+                            v0 = liveStr(29);
+                            col0 = cbBad;
+                        }
+                        else if (iv->stats.lastTiming > 0u)
+                        {
+                            snprintf(val0, sizeof(val0), "%uf", static_cast<unsigned>(iv->stats.lastTiming));
+                            v0 = val0;
+                            col0 = iv->stats.lastGrade == kItemGradeEmerald
+                                       ? cbGood
+                                       : (iv->stats.lastGrade == kItemGradeGold ? cbOkay : ui::remapGradeColor(0xFA961CFFu, cbMode));
+                        }
+                        else
+                        {
+                            v0 = liveStr(69);
+                            col0 = cbGood;
+                        }
+                    }
+                    else
+                    {
+                        v0 = liveStr(21);
+                    }
+                    u16 cur = iv != NULL ? iv->stats.streak : 0u;
+                    u16 best = iv != NULL ? iv->stats.bestStreak : 0u;
+                    snprintf(val1, sizeof(val1), "%u (Best %u)", static_cast<unsigned>(cur), static_cast<unsigned>(best));
+                    v1 = val1;
+                }
+                else if (focus == kItemFocusZJuggle)
+                {
+                    lbl0 = liveStr(65);
+                    lbl1 = liveStr(66);
+                    u16 hits = iv != NULL ? iv->stats.chain : 0u;
+                    u16 best = iv != NULL ? iv->stats.bestChain : 0u;
+                    snprintf(val0, sizeof(val0), "%u Hits", static_cast<unsigned>(hits));
+                    v0 = val0;
+                    col0 = hits >= 2u ? cbGood : (hits == 1u ? cbOkay : kHudTextValue);
+                    snprintf(val1, sizeof(val1), "%u Hits", static_cast<unsigned>(best));
+                    v1 = val1;
+                }
+                else
+                {
+                    // Free Item Lab: open sky + quiet 2-row Panel B (Last Tech + Streak).
+                    lbl0 = liveStr(63);
+                    lbl1 = liveStr(62);
+                    if (iv != NULL && iv->stats.lastGrade != kItemGradeNone)
+                    {
+                        u8 lt = iv->stats.lastTech;
+                        u8 tm = iv->stats.lastTiming;
+                        if (lt == kItemTechAgt)
+                        {
+                            snprintf(val0, sizeof(val0), "AGT f%u", static_cast<unsigned>(tm));
+                        }
+                        else if (lt == kItemTechGlideToss)
+                        {
+                            snprintf(val0, sizeof(val0), "Glide f%u", static_cast<unsigned>(tm));
+                        }
+                        else if (lt == kItemTechPlatZDrop)
+                        {
+                            snprintf(val0, sizeof(val0), "Z-Drop %uf", static_cast<unsigned>(tm));
+                        }
+                        else if (lt == kItemTechZJuggle)
+                        {
+                            snprintf(val0, sizeof(val0), "Juggle x%u", static_cast<unsigned>(tm));
+                        }
+                        else
+                        {
+                            snprintf(val0, sizeof(val0), "%s", liveStr(21));
+                        }
+                        v0 = val0;
+                        col0 = iv->stats.lastGrade == kItemGradeEmerald
+                                   ? cbGood
+                                   : (iv->stats.lastGrade == kItemGradeGold
+                                          ? cbOkay
+                                          : (iv->stats.lastGrade == kItemGradeMiss ? cbBad : ui::remapGradeColor(0xFA961CFFu, cbMode)));
+                    }
+                    else
+                    {
+                        v0 = liveStr(21);
+                    }
+                    u16 cur = iv != NULL ? iv->stats.streak : 0u;
+                    u16 best = iv != NULL ? iv->stats.bestStreak : 0u;
+                    snprintf(val1, sizeof(val1), "%u (Best %u)", static_cast<unsigned>(cur), static_cast<unsigned>(best));
+                    v1 = val1;
+                }
+            }
             else
             {
                 // Distinct discrete streak/rep pip strip (no timing pointer, no Early/Late framing).
@@ -914,9 +1062,12 @@ namespace extra {
             }
 
             const bool ledgeBarOff = (d == drills::kDrillLedgedash && main::settings().general.ledgeHud == 0);
+            const bool itemBarOff = (d == drills::kDrillItemTraining
+                                     && ui::pages::itemMenuState()->focus != kItemFocusAgt
+                                     && ui::pages::itemMenuState()->focus != kItemFocusGlideToss);
             const bool ledgePlateOff = ledgeBarOff
                                        || (d == drills::kDrillLedgedash && main::settings().general.ledgePanel == 0);
-            if (!ledgeBarOff)
+            if (!ledgeBarOff && !itemBarOff)
             {
                 drawTimingBar(cells, cellCount, ptrCell, legendCount > 0 ? legend : NULL, legendCount,
                               legendCount == 0 ? capStr : NULL, wide, leftLbl, rightLbl, &fx, hudAlpha);
@@ -1104,12 +1255,80 @@ namespace extra {
 #pragma dont_inline reset
 #endif
 
+        void syncItemTrainingRuntime(bool active)
+        {
+            if (!active)
+            {
+                ItemTrainingConfig off;
+                memset(&off, 0, sizeof(off));
+                itemTrainingSetConfig(off);
+                drillPracticeSetExternalStandby(false);
+                return;
+            }
+            ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
+            if (im->focus >= kItemFocusCount) im->focus = 0u;
+            if (im->itemChoice >= kItemChoiceCount) im->itemChoice = 0u;
+            if (im->refillMode >= kRefillModeCount) im->refillMode = 0u;
+            if (im->dummyMode >= 4u) im->dummyMode = 0u;
+
+            ItemTrainingConfig cfg;
+            cfg.enabled = 1u;
+            cfg.focus = im->focus;
+            cfg.itemChoice = im->itemChoice;
+            cfg.refillMode = im->refillMode;
+            itemTrainingSetConfig(cfg);
+
+            main::Settings& s = main::settings();
+            if (im->dummyMode == 0u)
+            {
+                drillPracticeSetExternalStandby(true);
+            }
+            else
+            {
+                drillPracticeSetExternalStandby(false);
+                s.cpu.options.control = cpu::kControlLab;
+                if (im->dummyMode == 2u)
+                {
+                    s.cpu.options.behavior = cpu::kBehaviorShield;
+                    s.cpu.options.tdi = cpu::kTdiNone;
+                    s.cpu.options.tech = cpu::kTechNone;
+                    s.comboTrainer.enabled = 0u;
+                    s.comboTrainer.fixPosition = 0u;
+                }
+                else if (im->dummyMode == 3u)
+                {
+                    s.cpu.options.behavior = cpu::kBehaviorStand;
+                    s.cpu.options.recovery = cpu::kRecoveryPPlusAi;
+                    s.comboTrainer.enabled = 1u;
+                    s.comboTrainer.fixPosition = 1u;
+                    s.comboTrainer.postHitstunEscape = main::kComboEscapeDodge;
+                    s.comboTrainer.resetDelay = main::kComboDelay30;
+                    s.comboTrainer.resetTarget = main::kComboResetBoth;
+                }
+                else
+                {
+                    s.cpu.options.behavior = cpu::kBehaviorStand;
+                    s.cpu.options.tdi = cpu::kTdiNone;
+                    s.cpu.options.tech = cpu::kTechNone;
+                    s.cpu.options.recovery = cpu::kRecoveryPPlusAi;
+                    s.comboTrainer.enabled = 0u;
+                    s.comboTrainer.fixPosition = 0u;
+                }
+            }
+            curatedMenuSyncDynamic();
+        }
+
         void resetDrillRunRuntime(Runtime& s_rt, bool warpHuman)
         {
             coreDrillEnginesRepReset();
             hoverPsResetTransient();
             pplusTechReset();
             drillPracticeReset();
+            if (s_rt.st.activeDrill == drills::kDrillItemTraining)
+            {
+                itemTrainingReset();
+                itemTrainingRequestRefill();
+            }
             if (warpHuman)
             {
                 warpDrillHumanClean(s_rt.st.activeDrill);
@@ -1154,6 +1373,11 @@ namespace extra {
                 s.general.ledgeGalint = 1;
                 s.general.ledgePanel = 1;
             }
+            if (cur == drills::kDrillItemTraining)
+            {
+                memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                syncItemTrainingRuntime(true);
+            }
             s.general.gameSpeed = 0;
             s.general.frameAdvance = 0;
             main::extraStageOptionsChanged();
@@ -1191,7 +1415,8 @@ namespace extra {
                 // while keeping all other Home Lab CPU counters/DI/reversals zeroed.
                 if (isoOk
                     && (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
-                        || drillId == drills::kDrillPowershield || drillId == drills::kDrillFootstoolAgt))
+                        || drillId == drills::kDrillPowershield || drillId == drills::kDrillFootstoolAgt
+                        || drillId == drills::kDrillItemTraining))
                 {
                     main::settings().cpu.options.control = cpu::kControlLab;
                 }
@@ -1207,6 +1432,18 @@ namespace extra {
                     main::settings().cpu.options.tech = cpu::kTechNone;
                     main::settings().cpu.options.recovery = cpu::kRecoveryPPlusAi;
                 }
+                if (drillId == drills::kDrillItemTraining)
+                {
+                    if (newly)
+                    {
+                        memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                    }
+                    syncItemTrainingRuntime(true);
+                }
+                else
+                {
+                    syncItemTrainingRuntime(false);
+                }
                 curatedMenuSyncDynamic();
                 if (newly)
                 {
@@ -1215,8 +1452,10 @@ namespace extra {
                 lab::frameAdvanceChanged();
             }
             else if ((curatedMenuActiveMode() >= kCurModeLedgedash && curatedMenuActiveMode() <= kCurModePowershield)
-                     || curatedMenuActiveMode() == kCurModeFootstoolAgt)
+                     || curatedMenuActiveMode() == kCurModeFootstoolAgt
+                     || curatedMenuActiveMode() == kCurModeItemTraining)
             {
+                syncItemTrainingRuntime(false);
                 fighterSwapSetCastFilter(NULL);
                 bool was = curatedMenuUninstall();
                 savestate::setModeBlocked(false);
@@ -1352,6 +1591,38 @@ namespace extra {
         {
             st.sessionBest = 0u;
             st.newBest = 0u;
+        }
+        if (d == drills::kDrillItemTraining)
+        {
+            const ItemHudView* iv = itemTrainingHudView();
+            if (iv != NULL)
+            {
+                u8 seq = iv->lastEventSeq;
+                if (s_rt.synced && seq != static_cast<u8>(st.prev[0]))
+                {
+                    st.totalAtt = iv->attempts;
+                    if (!game::frozen()
+                        && (iv->stats.lastGrade == kItemGradeEmerald || iv->stats.lastGrade == kItemGradeGold))
+                    {
+                        s_rt.hitFlashTimer = 5u;
+                    }
+                    u16 cand = iv->stats.bestChain > iv->stats.bestStreak ? iv->stats.bestChain : iv->stats.bestStreak;
+                    if (cand > st.sessionBest)
+                    {
+                        st.sessionBest = cand;
+                        st.newBest = 1u;
+                        saveBest = true;
+                    }
+                }
+                st.prev[0] = seq;
+                s_rt.synced = 1;
+            }
+            if (saveBest && s_rt.sess)
+            {
+                drills::recordPerCharBest(s_rt.sess, drills::drillBestSlot(d), gmKind, st.sessionBest);
+            }
+            syncDebug();
+            return;
         }
         int slot = primaryTrackedSlot();
         if (slot >= 0)
@@ -1555,13 +1826,37 @@ namespace extra {
                     u32 modBit = game::hotkeyModifierBit(ct);
                     if (game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u && (held & modBit) != 0u)
                     {
-                        drillHudCycleMode(st);
-                        resetDrillRunRuntime(s_rt, true);
-                        ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
-                        syncDrillCuratedMenu(st.activeDrill, st.mode);
+                        if (st.activeDrill == drills::kDrillItemTraining)
+                        {
+                            ui::pages::ItemMenuState* im = ui::pages::itemMenuState();
+                            im->focus = static_cast<u8>((im->focus + 1u) % kItemFocusCount);
+                            if (im->focus == kItemFocusZJuggle)
+                            {
+                                im->dummyMode = 3u;
+                            }
+                            syncItemTrainingRuntime(true);
+                        }
+                        else
+                        {
+                            drillHudCycleMode(st);
+                            resetDrillRunRuntime(s_rt, true);
+                            ui::pages::practiceMenuState()->mode = st.mode < 3u ? st.mode : 0u;
+                            syncDrillCuratedMenu(st.activeDrill, st.mode);
+                        }
                         s_rt.releaseMask[i] |= game::kPadDUp;
                         ui::menuSound(game::kSoundMove);
                         syncDebug();
+                    }
+                }
+                else if (!st.modalOpen && liveMatch && st.activeDrill == drills::kDrillItemTraining
+                         && (pr & game::kPadDRight) != 0)
+                {
+                    bool allowMinus = !lab::minusBoundToFrameAdvance(m);
+                    if (!game::bareDpadBlockedByModifier(ct, held) && game::dpadModifierReady(ct, held, allowMinus))
+                    {
+                        itemTrainingRequestRefill();
+                        s_rt.releaseMask[i] |= game::kPadDRight;
+                        ui::menuSound(game::kSoundMove);
                     }
                 }
                 else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)
@@ -1570,9 +1865,9 @@ namespace extra {
                     bool allowMinus = !lab::minusBoundToFrameAdvance(m);
                     u32 modBit = game::hotkeyModifierBit(ct);
                     bool wantReset = false;
-                    if (st.activeDrill == drills::kDrillFootstoolAgt)
+                    if (st.activeDrill == drills::kDrillFootstoolAgt || st.activeDrill == drills::kDrillItemTraining)
                     {
-                        // Footstool uses bare D-Pad taunt directions in P+, so require L+D-Left here.
+                        // Footstool & Item Training require L+D-Left for full reset.
                         wantReset = game::dpadModifierReady(ct, held, allowMinus) && modBit != 0u
                                     && (held & modBit) != 0u;
                     }
@@ -1785,6 +2080,14 @@ namespace extra {
         syncDebug();
     }
 
+    void drillHudSyncItemConfig()
+    {
+        if (s_rtPtr != NULL && s_rtPtr->st.activeDrill == drills::kDrillItemTraining)
+        {
+            syncItemTrainingRuntime(true);
+        }
+    }
+
     void drillHudPrepareSwap()
     {
         if (s_rtPtr == NULL || !isValidSkillDrill(s_rtPtr->st.activeDrill))
@@ -1792,6 +2095,10 @@ namespace extra {
             return;
         }
         Runtime& s_rt = *s_rtPtr;
+        if (s_rt.st.activeDrill == drills::kDrillItemTraining)
+        {
+            itemTrainingReset();
+        }
         if (s_rt.sess != NULL && s_rt.st.sessionBest > 0u)
         {
             drills::recordPerCharBest(s_rt.sess, drills::drillBestSlot(s_rt.st.activeDrill),

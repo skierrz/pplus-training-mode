@@ -162,6 +162,22 @@ namespace pages {
     {
         return reinterpret_cast<ScenarioExtMenuState*>(menuScratch() + kScenarioExtScratchOffset);
     }
+
+    // Session-only Item Training curated pause menu options (4 B at kItemScratchOffset).
+    struct ItemMenuState {
+        u8 focus;      // 0=Free Item Lab, 1=AGT, 2=Grounded Glide Toss, 3=Plat Z-Drop, 4=Z-Juggling
+        u8 itemChoice; // 0=Auto (Fighter), 1..8 Stage-0 verified items
+        u8 refillMode; // 0=On Empty, 1=Manual (D-Right)
+        u8 dummyMode;  // 0=Off, 1=Stand, 2=Shield, 3=Juggle CPU
+    };
+
+    TM_STATIC_ASSERT(kItemScratchOffset + sizeof(ItemMenuState) <= kScratchBytes,
+                     tm_item_scratch_fits_menu_scratch);
+
+    inline ItemMenuState* itemMenuState()
+    {
+        return reinterpret_cast<ItemMenuState*>(menuScratch() + kItemScratchOffset);
+    }
 }
 }
 }

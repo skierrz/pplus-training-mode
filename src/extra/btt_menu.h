@@ -44,7 +44,8 @@ namespace extra {
         kCurModeShieldPressure = 15,
         kCurModeGrabDefense = 16,
         kCurModeFootstoolAgt = 17,
-        kCurModeCount = 18
+        kCurModeItemTraining = 18,
+        kCurModeCount = 19
     };
 
     // Tight per-mode allowed OSD bitmasks (Combo Summary bit 16 excluded everywhere).
@@ -70,6 +71,9 @@ namespace extra {
         kOsdMaskFootstool =
             ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugFastfall | ui::kSugWavedash
             | ui::kSugJumpCancel | ui::kSugTechTracker,
+        kOsdMaskItemTraining =
+            ui::kSugItemThrow | ui::kSugWavedash | ui::kSugLCancel | ui::kSugFastfall
+            | ui::kSugActOoLag | ui::kSugActOoAirborne | ui::kSugTechTracker,
         kOsdMaskTechchase =
             ui::kSugLockoutTimers | ui::kSugDashback | ui::kSugWavedash | ui::kSugLCancel
             | ui::kSugActOoLag | ui::kSugFrameAdvantageHit | ui::kSugJumpCancel | ui::kSugRar

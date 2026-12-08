@@ -763,6 +763,10 @@ namespace extra {
             {
                 drillHudSetMode(ui::pages::practiceMenuState()->mode);
             }
+            else if (ui::pages::practiceMenuState()->activeDrill == drills::kDrillItemTraining)
+            {
+                drillHudSyncItemConfig();
+            }
             curatedMenuSyncDynamic();
         }
         else if (call == main::kScenarioStartFloatDjcDrill)
@@ -828,6 +832,11 @@ namespace extra {
                 if ((cur >= 1u && cur <= 8u) || cur == drills::kDrillFootstoolAgt)
                 {
                     drillHudSetMode(0u);
+                }
+                else if (cur == drills::kDrillItemTraining)
+                {
+                    memset(ui::pages::itemMenuState(), 0, sizeof(ui::pages::ItemMenuState));
+                    drillHudSyncItemConfig();
                 }
                 storage::notice(storage::kNoticeOk, "Drill settings reset");
             }
