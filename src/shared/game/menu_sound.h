@@ -128,27 +128,10 @@ namespace game {
     }
 #endif
 
-    // Clean dry 3-pitch UI feedback quieter than live gameplay audio cues.
+    // Native Brawl/P+ pitch (1.00) and volume (1.00), dry only (AUX_A cleared).
     inline int playMenuSound(int id)
     {
-        float vol = 0.80f;
-        float pitch = 1.00f;
-        if (id == kSoundMove)
-        {
-            vol = 0.72f;
-            pitch = 1.00f;
-        }
-        else if (id == kSoundConfirm)
-        {
-            vol = 0.80f;
-            pitch = 1.04f;
-        }
-        else if (id == kSoundBack)
-        {
-            vol = 0.75f;
-            pitch = 0.94f;
-        }
-        return playSoundStyled(id, kDryMenuSounds != 0, vol, pitch);
+        return playSound(id, kDryMenuSounds != 0);
     }
 
     // Quiet muted dry boundary tick for P+TMM Crisp Wall-Tap on clamped min/max.
