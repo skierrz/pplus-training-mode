@@ -13,22 +13,19 @@
 // applies, when the match pauses, and when the module detaches.
 namespace tm {
 namespace game {
-    // Choices of an overlay group, in the menu's order.
+    // Choices of an overlay group, in the menu's order (Play Sound promoted to index 1).
     enum OverlayChoice {
         kOverlayNone = 0,
-        kOverlayRed,
-        kOverlayGreen,
-        kOverlayBlue,
-        kOverlayYellow,
-        kOverlayWhite,
-        kOverlayBlack,
-        kOverlayCyan,
-        kOverlayOrange,
-        kOverlayRemove,
-        kOverlayCollision, // the fighter's hitboxes and hurtboxes drawn, no colour
-        kOverlayInvisible,
-        kOverlaySound,     // a sound as the group starts to apply, no colour
-        kOverlayChoiceCount
+        kOverlaySound = 1, // a sound as the group starts to apply, no colour
+        kOverlayRed = 2,
+        kOverlayGreen = 3,
+        kOverlayBlue = 4,
+        kOverlayYellow = 5,
+        kOverlayWhite = 6,
+        kOverlayBlack = 7,
+        kOverlayCyan = 8,
+        kOverlayOrange = 9,
+        kOverlayChoiceCount = 10
     };
 
     // State groups, in the menu's order (the last that applies wins).

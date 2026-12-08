@@ -264,7 +264,7 @@ TEST(curated_isolation, runtime_bridge_sd_round_trip_blocks_clobber_and_persists
     CHECK_EQ(2, static_cast<int>(reloaded.stageOptions.hazards));
     CHECK_EQ(1, static_cast<int>(reloaded.fighterMechanics.peachFloat));
     CHECK_EQ(main::kTurnipStitchFace, static_cast<int>(reloaded.characterRng.peachTurnip));
-    CHECK_EQ(main::kTechInvisAll, static_cast<int>(reloaded.techInvis.mode));
+    CHECK_EQ(main::kTechInvisCpu, static_cast<int>(reloaded.techInvis.mode));
     CHECK_EQ(main::kMenuAccentCrimson, static_cast<int>(reloaded.osd.menuAccent));
     CHECK_EQ(main::kColorblindProtan, static_cast<int>(reloaded.osd.colorblindMode));
     CHECK_EQ(main::kMenuStyleRail, static_cast<int>(reloaded.controls.menuStyle));

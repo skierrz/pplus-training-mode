@@ -24,9 +24,7 @@ namespace pages {
 
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kPresets) TM_L("None") TM_L("Basic") TM_L("Ledge") TM_L("Combat") TM_L("Frame Data") TM_LABELS_END
-    TM_LABELS_BEGIN(kSizes) TM_L("Small") TM_L("Medium") TM_L("Large") TM_LABELS_END
     TM_LABELS_ASSERT(kPresets, kInfoPresetCount, tm_info_presets_match);
-    TM_LABELS_ASSERT(kSizes, main::kInfoSizeCount, tm_info_sizes_match);
 #endif
 
     static void hmnPreset()
@@ -49,42 +47,17 @@ namespace pages {
         main::settings().info[main::kSideCpu].preset = kInfoPresetNone;
     }
 
-    static bool infoHasRows(int side)
-    {
-        const u8* rows = main::settings().info[side].rows;
-        for (int i = 0; i < main::kInfoRows; i++)
-        {
-            if (rows[i] != kInfoNone)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static bool hmnHasRows()
-    {
-        return infoHasRows(main::kSideHuman);
-    }
-
-    static bool cpuHasRows()
-    {
-        return infoHasRows(main::kSideCpu);
-    }
-
 #ifndef __MWERKS__
 #define TM_INFO_ROW(side, n, name, onEdit) TM_CHOICE_P(name, info[side].rows[n], kValues, kInfoValueCount, kInfoNone, onEdit)
-#define TM_INFO_PAGE(side, onPreset, onEdit, hasRows)                                                         \
+#define TM_INFO_PAGE(side, onPreset, onEdit)                                                                  \
     TM_CHOICE_P("Preset", info[side].preset, kPresets, kInfoPresetCount, kInfoPresetNone, onPreset),          \
-        TM_ROW_CHOICE_P(0, TM_FIELD(info[side].size), main::kInfoSizeCount, main::kInfoMedium,                \
-                        "Size", kSizes, NULL, hasRows),                                                       \
         TM_INFO_ROW(side, 0, "Row 1", onEdit), TM_INFO_ROW(side, 1, "Row 2", onEdit),                         \
         TM_INFO_ROW(side, 2, "Row 3", onEdit), TM_INFO_ROW(side, 3, "Row 4", onEdit),                         \
         TM_INFO_ROW(side, 4, "Row 5", onEdit), TM_INFO_ROW(side, 5, "Row 6", onEdit),                         \
         TM_INFO_ROW(side, 6, "Row 7", onEdit), TM_INFO_ROW(side, 7, "Row 8", onEdit)
 
-    static const Option kHmnRows[] = {TM_INFO_PAGE(0, hmnPreset, hmnRowEdited, hmnHasRows)};
-    static const Option kCpuRows[] = {TM_INFO_PAGE(1, cpuPreset, cpuRowEdited, cpuHasRows)};
+    static const Option kHmnRows[] = {TM_INFO_PAGE(0, hmnPreset, hmnRowEdited)};
+    static const Option kCpuRows[] = {TM_INFO_PAGE(1, cpuPreset, cpuRowEdited)};
     TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kInfoRowCount, info_row_count);
 
     extern const Page kHmnInfo = TM_PAGE("P1 Info Display", kHmnRows);

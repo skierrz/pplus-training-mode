@@ -376,7 +376,7 @@ namespace game {
                        playMenuSound(kSoundMove));
             }
             a.group = static_cast<s8>(group);
-            bool hidden = choice == kOverlayInvisible || techHidden(i, config)
+            bool hidden = techHidden(i, config)
                           || (t->playerNo >= 0 && (config.hideModels & (1 << t->playerNo)) != 0);
             soColorBlendModule* c = colorModule(t->fighter);
             if (c != NULL)
@@ -386,9 +386,7 @@ namespace game {
                     c->setSubColor(overlayGxColor(static_cast<u8>(choice)), 1);
                     a.colored = true;
                 }
-                // Show Collision and Remove clear any active sub-colour; a
-                // Play Sound group clears only a colour we set.
-                else if (choice == kOverlayRemove || choice == kOverlayCollision || a.colored)
+                else if (a.colored)
                 {
                     c->setSubColor(kClearColor, 0);
                     a.colored = false;
@@ -440,19 +438,8 @@ namespace game {
         s_colorChecked = s_visChecked = false;
     }
 
-    bool overlayShowsCollision(const Fighter* f)
+    bool overlayShowsCollision(const Fighter*)
     {
-        if (s_applied == NULL || f == NULL)
-        {
-            return false;
-        }
-        for (int i = 0; i < kMaxTracked; i++)
-        {
-            if (s_applied[i].fighter == f && s_applied[i].choice == kOverlayCollision)
-            {
-                return true;
-            }
-        }
         return false;
     }
 }

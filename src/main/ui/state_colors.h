@@ -247,12 +247,12 @@ namespace ui {
         return kWdGrad[idx];
     }
 
-    // Character Action Overlay sub-color tint (choice = game::OverlayChoice 1..8 = Red..Orange).
+    // Character Action Overlay sub-color tint (choice = game::OverlayChoice 2..9 = Red..Orange).
     // Standard mode preserves the exact locked Brawl/P+ tint table; Colorblind modes remap
     // Red/Green/Yellow/Cyan/Orange cleanly for accessible fighter-state flashes.
     TM_STATE_COLOR_FN gfx::Rgba overlayTintRgba(u8 choice, u8 mode)
     {
-        if (choice < 1u || choice > 8u)
+        if (choice < 2u || choice > 9u)
         {
             return 0u;
         }
@@ -266,7 +266,7 @@ namespace ui {
             // Tritan (S-cone): Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Vivid Seafoam, Orange->Coral
             {0xF22E3EAFu, 0x14E6DCAFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00D8C8AFu, 0xFF7868AFu}
         };
-        return kTint[clampColorblindMode(mode)][choice - 1u];
+        return kTint[clampColorblindMode(mode)][choice - 2u];
     }
 #undef TM_STATE_COLOR_FN
 #endif

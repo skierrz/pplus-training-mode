@@ -1368,12 +1368,13 @@ TEST(wave3_viz, di_guides_deduped_arrows_study_gate_and_state_colors)
         CHECK(ui::timingTerrainColor(ui::kTimingWindow, m) != ui::timingTerrainColor(ui::kTimingEarlyLate, m));
         CHECK(ui::timingWavedashColor(0, m) != ui::timingWavedashColor(7, m));
 
-        // Overlay tint Red != Green in every CB mode; choice 0 returns 0.
+        // Overlay tint Red (2) != Green (3) in every CB mode; choice 0 (None) and 1 (Play Sound) return 0.
         CHECK_EQ(0u, ui::overlayTintRgba(0, m));
-        CHECK(ui::overlayTintRgba(1, m) != ui::overlayTintRgba(2, m));
+        CHECK_EQ(0u, ui::overlayTintRgba(1, m));
+        CHECK(ui::overlayTintRgba(2, m) != ui::overlayTintRgba(3, m));
     }
-    // Standard overlay Red preserves exact locked RGBA 0xE63746AF.
-    CHECK_EQ(0xE63746AFu, ui::overlayTintRgba(1, main::kColorblindOff));
+    // Standard overlay Red (index 2 after Play Sound promoted to 1) preserves exact locked RGBA 0xE63746AF.
+    CHECK_EQ(0xE63746AFu, ui::overlayTintRgba(2, main::kColorblindOff));
 }
 
 TEST(timing_meter, same_frame_aerial_edge_cancel_exempt_from_missed_lcancel)

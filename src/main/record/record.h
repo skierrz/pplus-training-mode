@@ -64,8 +64,9 @@ namespace record {
     void prepareSwap();
     // Rows available now.
     bool cpuRowsAvailable();    // positions saved and CPU Control is Lab
-    bool modeRowsAvailable();   // positions saved, not mirrored
+    bool modeRowsAvailable();   // positions saved
     bool loopRowsAvailable();   // positions saved, nothing recording
+    bool recordingModeActive(); // positions saved, a side in Record or Re-Record
     bool mirrorRowAvailable();  // positions saved, a side playing back, nothing recording
     bool slotHasInputs(int side, int slot);
     // Slot chances: slot `slot` of `side` changed; the others are rebalanced to 100.

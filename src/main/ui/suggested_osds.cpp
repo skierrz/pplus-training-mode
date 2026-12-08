@@ -173,38 +173,18 @@ namespace ui {
         case main::kOsdPresetAllOff:
             if (validCustom != NULL) *validCustom = true;
             return 0x00000u;
-        case main::kOsdPresetCustom1:
-        case main::kOsdPresetCustom2:
-        case main::kOsdPresetCustom3:
-        {
-            u32 saved = presets.customMask[preset - main::kOsdPresetCustom1];
-            if ((saved & main::kOsdCustomSavedBit) != 0u)
-            {
-                if (validCustom != NULL) *validCustom = true;
-                return saved & kOsdMaskAll;
-            }
-            return 0u;
-        }
         default:
             return 0u;
         }
     }
 
-    u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings& presets)
+    u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings&)
     {
         mask &= kOsdMaskAll;
         if (mask == 0x00000u) return main::kOsdPresetAllOff;
         if (mask == 0x0003Fu) return main::kOsdPresetEssentials;
         if (mask == 0x83B47u) return main::kOsdPresetMovement;
         if (mask == 0x2C498u) return main::kOsdPresetDefense;
-        for (int i = 0; i < main::kOsdCustomSlotCount; i++)
-        {
-            u32 saved = presets.customMask[i];
-            if ((saved & main::kOsdCustomSavedBit) != 0u && (saved & kOsdMaskAll) == mask)
-            {
-                return static_cast<u8>(main::kOsdPresetCustom1 + i);
-            }
-        }
         return main::kOsdPresetCustom;
     }
 

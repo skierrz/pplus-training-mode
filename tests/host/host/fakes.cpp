@@ -805,6 +805,11 @@ namespace record {
         return host::fakes::s_recording.rows;
     }
 
+    bool recordingModeActive()
+    {
+        return host::fakes::s_recording.rows;
+    }
+
     bool slotHasInputs(int, int)
     {
         return host::fakes::s_recording.rows;

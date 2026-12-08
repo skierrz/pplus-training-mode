@@ -393,15 +393,6 @@ namespace main {
         callMatchBool(offsetof(ExtraHooks, diCompassDraw), match, menuOpen);
     }
 
-    bool extraReversalPick(int trigger, int fighterKind, u32 roll, int& outAction, int& outDelay)
-    {
-        if (s_hooks != NULL && s_hooks->reversalPick != NULL)
-        {
-            return s_hooks->reversalPick(trigger, fighterKind, roll, outAction, outDelay);
-        }
-        return false;
-    }
-
     void extraPsaInspectorDraw(const game::MatchState& match, bool menuOpen)
     {
         callMatchBool(offsetof(ExtraHooks, psaInspectorDraw), match, menuOpen);

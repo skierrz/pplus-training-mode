@@ -663,10 +663,10 @@ TEST(drill_list, draw_pending_shows_css_mode_pill_and_reopen_works)
     CHECK(strcmp(menu::list::reopenHint(), "L+R = Training Menu") == 0);
 
     // Armed tech practice shows its own name in the CSS mode pill.
-    menu::session().drill = drills::kDrillDacus;
+    menu::session().drill = drills::kDrillWavedash;
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("DACUS"));
+    CHECK(canvasDrew("WAVEDASH"));
     menu::session().drill = drills::kDrillNone;
 
     // L+R+D-Down must NOT reopen (never collides with P+ Code Menu).
@@ -840,8 +840,6 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("Recordings"));
     CHECK(canvasDrew("Y"));
     CHECK(canvasDrew("Quick Setup"));
-    CHECK(canvasDrew("L/R"));
-    CHECK(canvasDrew("Section"));
 
     // Sideways Wii Remote takes over -> draws Sideways footer & -/+ banner pills immediately.
     setPadInput(pads[4], game::kPadWiiA);
@@ -855,7 +853,6 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("1"));
     CHECK(canvasDrew("A"));
-    CHECK(canvasDrew("-/+"));
 
     // Open recordings browser on Sideways -> Sideways badges, page pills, delete confirm.
     setPadInput(pads[4], game::kPadWiiA);
@@ -919,7 +916,6 @@ TEST(drill_list, per_controller_footer_and_browser_labels)
     CHECK(canvasDrew("A"));
     CHECK(canvasDrew("B"));
     CHECK(canvasDrew("C"));
-    CHECK(canvasDrew("-/+"));
     menu::list::detach();
 }
 
@@ -1253,7 +1249,7 @@ TEST(drill_list, tech_practice_eight_rows_and_recommendation_badges)
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
-    static const char* const kDefenseBadges[3] = {"Platform Stage", "Wall Stage", "Platform Stage / PS2"};
+    static const char* const kDefenseBadges[3] = {"Platform Stage", "Wall Stage", "Platform Stage"};
     for (int i = 0; i < 3; i++)
     {
         host::canvas::clear();
@@ -1404,8 +1400,8 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    // Edit main-view row 4 (Hitboxes: 0 -> 1), then enter All OSDs > (row 8), move to bottom (Max OSDs: 4 -> 5), back out and save.
-    for (int i = 0; i < 4; i++)
+    // Edit main-view row 3 (Input Viewer: 0 -> 1), then enter All OSDs > (row 6), move to row 1 (Max OSDs: 4 -> 5), back out and save.
+    for (int i = 0; i < 3; i++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -1414,11 +1410,11 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     }
     setPadInput(pads[0], game::kPadDRight);
     stepFrame(pads);
-    CHECK_EQ(3, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 3; i++)
     {
         setPadInput(pads[0], kDpadDown);
         stepFrame(pads);
@@ -1430,13 +1426,11 @@ TEST(drill_list, y_quick_osds_patches_osd_area_in_place_without_clobbering_other
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
-    for (int i = 0; i < 23; i++)
-    {
-        setPadInput(pads[0], kDpadDown);
-        stepFrame(pads);
-        setPadInput(pads[0], 0);
-        stepFrame(pads);
-    }
+    // Row 0 = Drill Auto OSDs, Row 1 = Max OSDs (moved to top of All OSDs).
+    setPadInput(pads[0], kDpadDown);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
     setPadInput(pads[0], game::kPadDRight);
     stepFrame(pads);
     CHECK_EQ(5, static_cast<int>(main::settings().osd.maxMessages));
@@ -1517,8 +1511,8 @@ TEST(drill_list, y_quick_osds_blocks_edits_on_v1_and_newer_saves)
         CHECK(canvasDrew("Back"));
         CHECK(!canvasDrew("Back & Save"));
 
-        // Attempting to edit row 4 (Hitboxes) with Right or A, or Max OSDs in All OSDs, must not mutate live settings.
-        for (int i = 0; i < 4; i++)
+        // Attempting to edit row 3 (Input Viewer) with Right or A, or Max OSDs (row 1) in All OSDs, must not mutate live settings.
+        for (int i = 0; i < 3; i++)
         {
             setPadInput(pads[0], kDpadDown);
             stepFrame(pads);
@@ -1527,27 +1521,24 @@ TEST(drill_list, y_quick_osds_blocks_edits_on_v1_and_newer_saves)
         }
         setPadInput(pads[0], game::kPadDRight);
         stepFrame(pads);
-        CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
+        CHECK_EQ(0, static_cast<int>(main::settings().display.inputViewer));
         setPadInput(pads[0], 0);
         stepFrame(pads);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 3; i++)
         {
             setPadInput(pads[0], kDpadDown);
             stepFrame(pads);
             setPadInput(pads[0], 0);
             stepFrame(pads);
         }
-        setPadInput(pads[0], kButtonA); // Enter All OSDs sub-view
+        setPadInput(pads[0], kButtonA); // Enter All OSDs sub-view (row 6)
         stepFrame(pads);
         setPadInput(pads[0], 0);
         stepFrame(pads);
-        for (int i = 0; i < 21; i++)
-        {
-            setPadInput(pads[0], kDpadDown);
-            stepFrame(pads);
-            setPadInput(pads[0], 0);
-            stepFrame(pads);
-        }
+        setPadInput(pads[0], kDpadDown); // Row 1 = Max OSDs
+        stepFrame(pads);
+        setPadInput(pads[0], 0);
+        stepFrame(pads);
         setPadInput(pads[0], game::kPadDRight);
         stepFrame(pads);
         CHECK_EQ(4, static_cast<int>(main::settings().osd.maxMessages));
@@ -1652,14 +1643,13 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.techTrackerOsd));
     CHECK_EQ(main::settings().osdPresets.customMask[0], (1u << 19) | (1u << 7) | main::kOsdCustomSavedBit);
 
-    // 3. Selecting Custom 1 in Y: Quick Setup applies customMask[0] (Powershield + P+ Tech OSD).
+    // 3. Selecting Essentials in Y: Quick Setup applies Essentials OSD mask without touching Home Lab custom slots.
     host::fakes::reset();
     host::card::reset();
     main::loadSettings(host::fakes::block());
-    main::settings().osdPresets.customMask[0] = (1u << 19) | (1u << 7) | main::kOsdCustomSavedBit;
-    main::settings().osd.wavedash = 1;
-    main::settings().osd.powershield = 0;
-    main::settings().cpu.options.techTrackerOsd = 0;
+    main::settings().osd.preset = main::kOsdPresetAllOff;
+    main::settings().osd.wavedash = 0;
+    main::settings().osd.lCancel = 0;
     gfPadStatus pads[iface::kPadCount];
     initPads(pads, 1u << 0);
     host::fakes::setMenuPort(0);
@@ -1671,17 +1661,17 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     REQUIRE(menu::osdQuick::isOpen());
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    for (int i = main::kOsdPresetAllOff; i < main::kOsdPresetCustom1; i++)
+    // Cycle Preset Left from All Off -> Defense -> Movement -> Essentials.
+    for (int i = 0; i < 3; i++)
     {
-        setPadInput(pads[0], game::kPadDRight);
+        setPadInput(pads[0], game::kPadDLeft);
         stepFrame(pads);
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
-    CHECK_EQ(static_cast<int>(main::kOsdPresetCustom1), static_cast<int>(main::settings().osd.preset));
-    CHECK_EQ(0, static_cast<int>(main::settings().osd.wavedash));
-    CHECK_EQ(1, static_cast<int>(main::settings().osd.powershield));
-    CHECK_EQ(1, static_cast<int>(main::settings().cpu.options.techTrackerOsd));
+    CHECK_EQ(static_cast<int>(main::kOsdPresetEssentials), static_cast<int>(main::settings().osd.preset));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
+    CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
     setPadInput(pads[0], kButtonB);
     stepFrame(pads);
     menu::list::detach();

@@ -41,11 +41,6 @@ namespace pages {
     }
 #pragma dont_inline reset
 
-    static bool comboTrainerAvailable()
-    {
-        return cpuLabControl() && main::extraLoaded();
-    }
-
 #pragma dont_inline on
     static bool presetRowVisible()
     {
@@ -67,13 +62,6 @@ namespace pages {
     }
 #pragma dont_inline reset
 
-    static bool comboTrainerRowVisible()
-    {
-        u8 p = activePreset();
-        return comboTrainerAvailable() && practiceMenuState()->activeDrill == 0
-               && (p == kPresetOff || p == kPresetComboLab);
-    }
-
     static bool scenarioActive()
     {
         return activePreset() != kPresetOff;
@@ -94,7 +82,7 @@ namespace pages {
     static bool scenarioTechchaseActive() { return presetIs(kPresetTechchase); }
     static bool scenarioTechInvisDelayActive()
     {
-        return presetFieldEq(kPresetTechchase, offsetof(ScenarioMenuState, techInvisMode), 0, false);
+        return presetFieldEq(kPresetTechchase, offsetof(ScenarioMenuState, techInvisMode), main::kTechInvisCpu, true);
     }
     static bool scenarioEdgeguardActive() { return presetIs(kPresetEdgeguard); }
     static bool scenarioEdgeguardLaunchActive()
@@ -242,7 +230,7 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.postHitstunEscape),
                         main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes, NULL,
                         scenarioComboLabActive),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Air Pool", NULL,
+        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Escape Pool", NULL,
                NULL, scenarioEditAirPoolActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetDelay), main::kComboDelayCount,
                         main::kComboDelay30, "Reset Delay", kComboResetDelays, NULL, scenarioComboLabActive),
@@ -318,8 +306,10 @@ namespace pages {
         TM_PRAC_CHOICE("Practice Dummy", lcancelTarget, kPracticeTargets, 4, 1, practiceLcActive),
         TM_PRAC_CHOICE("Practice Dummy", floatDjcTarget, kPracticeTargets, 4, 0, practiceFloatActive),
         TM_PRAC_TOGGLE("Target Zone", wdTargetZone, 0, practiceWdActive),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COMBO_TRAINER, 0, "Advanced Reset Options",
-               NULL, NULL, comboTrainerRowVisible),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.randomizePosition), 0, 1,
+               0, "Randomize Position", NULL, NULL, scenarioComboLabActive),
+        TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.randomizeDamage), 0, 1, 0,
+               "Randomize Damage", NULL, NULL, scenarioComboLabActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Drill Settings",
                NULL, resetDrillSettings, practiceActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Exit Drill",

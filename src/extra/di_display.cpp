@@ -1575,11 +1575,11 @@ namespace extra {
         // Pass 2: batched text (>= 8.0 px 480i cap floor on every row, controller-accurate glyphs).
         float tx = cardX + ui::style::w(98.0f);
         float textMaxW = (cardX + cardW - ui::style::w(8.0f)) - tx;
-        float rowStep = compact ? 22.0f : 24.0f;
-        float row0 = topY + (compact ? 13.0f : 14.0f);
+        float rowStep = compact ? 26.0f : 28.0f;
+        float row0 = topY + (compact ? 18.0f : 20.0f);
         drawPickerFitLine(tx, row0, picking ? "Aiming DI Angle" : "Custom DI Angle", ui::style::kLabFocusGold,
                           ui::style::kTypeMeta, textMaxW);
-        char line[40];
+        char line[32];
         if (hasVec)
         {
             int deg = atan2Deg360(vx, vy);
@@ -1587,17 +1587,14 @@ namespace extra {
             {
                 deg -= 360;
             }
-            snprintf(line, sizeof(line), "%+d deg  (X %+d%%  Y %+d%%)", deg,
-                     static_cast<int>(set.cpuTables.customDiX), static_cast<int>(set.cpuTables.customDiY));
+            snprintf(line, sizeof(line), "%+d deg", deg);
         }
         else
         {
-            snprintf(line, sizeof(line), "0 deg  (Neutral)");
+            snprintf(line, sizeof(line), "Neutral (0 deg)");
         }
-        drawPickerFitLine(tx, row0 + rowStep, line, kHudTextValue, 8.5f, textMaxW);
-        drawPickerFitLine(tx, row0 + rowStep * 2.0f, "Orientation: Screen X / Y", ui::style::kLabMutedText,
-                          ui::style::kTypeMicro, textMaxW);
-        drawPickerFitLine(tx, row0 + rowStep * 3.0f, diPickerPromptText(padType, picking),
+        drawPickerFitLine(tx, row0 + rowStep, line, kHudTextValue, 9.5f, textMaxW);
+        drawPickerFitLine(tx, row0 + rowStep * 2.0f, diPickerPromptText(padType, picking),
                           picking ? ui::style::kLabFocusGold : kHudTextLabel, ui::style::kTypeMicro, textMaxW);
     }
 

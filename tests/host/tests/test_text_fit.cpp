@@ -847,9 +847,10 @@ TEST(text_fit, lab_menu_pages)
                 }
             }
         }
-        // Check all 10 Draft C rail item descriptions too.
+        // Check all rail item descriptions (7 categories + 2 non-Credits utilities when credits hook unset).
         main::settings().controls.menuStyle = main::kMenuStyleRail;
-        for (u8 rc = 0; rc < menu.categoryCount + menu.utilityCount; rc++)
+        static const u8 kRailDescRows[] = {0, 1, 2, 3, 4, 5, 6, 8, 9};
+        for (u8 rc = 0; rc < sizeof(kRailDescRows); rc++)
         {
             ui::MenuState state;
             memset(&state, 0, sizeof(state));
@@ -858,7 +859,7 @@ TEST(text_fit, lab_menu_pages)
             canvas::clear();
             ui::menuDraw(menu, state);
             s_checked++;
-            const char* expected = extra::optionDesc(menu.pageCount, rc);
+            const char* expected = extra::optionDesc(menu.pageCount, kRailDescRows[rc]);
             REQUIRE(expected != NULL);
             const canvas::Run* r = runOf(expected);
             if (r == NULL)
@@ -1143,12 +1144,11 @@ TEST(text_fit, drill_list)
             const char* closeGlyph;
             const char* importGlyph;
             const char* osdGlyph;
-            const char* sectionGlyph;
         } kFooterCases[] = {
-            {0, gfPadType::GCC, "A", "B", "X", "Y", "L/R"},
-            {4, gfPadType::WII_CLASSIC, "A", "B", "X", "Y", "L/R"},
-            {4, gfPadType::WIIMOTE, "2", "1", "A", "-+A", "-/+"},
-            {4, gfPadType::NUNCHUK, "A", "B", "C", "Z", "-/+"},
+            {0, gfPadType::GCC, "A", "B", "X", "Y"},
+            {4, gfPadType::WII_CLASSIC, "A", "B", "X", "Y"},
+            {4, gfPadType::WIIMOTE, "2", "1", "A", "-+A"},
+            {4, gfPadType::NUNCHUK, "A", "B", "C", "Z"},
         };
         for (u32 c = 0; c < sizeof(kFooterCases) / sizeof(kFooterCases[0]); c++)
         {
@@ -1165,12 +1165,10 @@ TEST(text_fit, drill_list)
             REQUIRE(runOf(kFooterCases[c].closeGlyph) != NULL);
             REQUIRE(runOf(kFooterCases[c].importGlyph) != NULL);
             REQUIRE(runOf(kFooterCases[c].osdGlyph) != NULL);
-            REQUIRE(runOf(kFooterCases[c].sectionGlyph) != NULL);
             REQUIRE(runOf("Select") != NULL);
             REQUIRE(runOf("Close") != NULL);
             REQUIRE(runOf("Recordings") != NULL);
             REQUIRE(runOf("Quick Setup") != NULL);
-            REQUIRE(runOf("Section") != NULL);
             for (int k = 0; k < canvas::runs(); k++)
             {
                 const canvas::Run& run = canvas::run(k);
@@ -1292,7 +1290,7 @@ TEST(text_fit, drill_list)
                         in.held = 0;
                         menu::osdQuick::step(0, in);
                     }
-                    // Step down to Frame Meter (row 3) and cycle to "CPU Top", then down to row 7.
+                    // Step down to Input Viewer (row 3) and cycle right.
                     for (int s = 0; s < 3; s++)
                     {
                         in.held = pmap.down;
@@ -1307,9 +1305,9 @@ TEST(text_fit, drill_list)
                 }
                 else if (view == 2)
                 {
-                    // Navigate down to row 8 (All OSDs) and open sub-view.
+                    // Navigate down from row 3 to row 6 (All OSDs) and open sub-view.
                     menu::osdQuick::Input in = {0, 0, 0, 0, kOsdCtrlTypes[ct]};
-                    for (int s = 0; s < 5; s++)
+                    for (int s = 0; s < 3; s++)
                     {
                         in.held = pmap.down;
                         menu::osdQuick::step(0, in);

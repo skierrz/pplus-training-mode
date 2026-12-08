@@ -216,7 +216,7 @@ def _parse_osd_quick(path: pathlib.Path) -> list[tuple[str, bytes]]:
         ("oq_presets", "kPresets"),
         ("oq_positions", "kPositions"),
         ("oq_who", "kWho"),
-        ("oq_frameMeter", "kFrameMeter"),
+        ("oq_styles", "kStyles"),
         ("oq_timing", "kTiming"),
         ("oq_sparkle", "kSparkle"),
         ("oq_statusNotes", "kStatusNotes"),

@@ -76,37 +76,13 @@ namespace pages {
         main::extraCharacterRng();
     }
 
-    static void olimarColorMatChanged()
-    {
-        main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
-        OlimarMenuState* st = olimarMenuState();
-        u8 first = st->colorMat[0] < main::kOlimarMaturityCount ? st->colorMat[0] : 0u;
-        bool allSame = true;
-        for (int c = 0; c < extra::kOliColorCount; c++)
-        {
-            u8 v = st->colorMat[c] < main::kOlimarMaturityCount ? st->colorMat[c] : 0u;
-            extra::olimarSetColorMaturityRaw(fm, c, v);
-            if (v != first)
-            {
-                allSame = false;
-            }
-        }
-        fm.olimarMaturity = allSame ? first : 0u;
-        st->allMaturity = fm.olimarMaturity;
-        main::extraCharacterRng();
-    }
-
-    static void olimarMoveLeadPressed()
-    {
-        main::extraOlimarAction(main::kOlimarMoveLead, 0u, 0u);
-    }
-
     static bool olimarDpadPresets()
     {
         return olimarMenuState()->dpadMode == main::kOlimarDpadPresets;
     }
 
 #ifndef __MWERKS__
+#define NA TM_UNAVAILABLE_LABEL
     TM_LABELS_BEGIN(kOlimarDpadMode) TM_L("Off") TM_L("B+D-Pad Pluck") TM_L("Lineup Presets") TM_LABELS_END
     TM_LABELS_BEGIN(kOlimarColor)
         TM_L("Default") TM_L("Red") TM_L("Yellow") TM_L("Blue") TM_L("White") TM_L("Purple")
@@ -117,10 +93,11 @@ namespace pages {
     TM_LABELS_END
     TM_LABELS_BEGIN(kOlimarPresets)
         TM_L("Start Lineup") TM_L("4 Red") TM_L("4 Yellow") TM_L("4 Blue")
-        TM_L("4 White") TM_L("4 Purple") TM_L("2Y + 2P") TM_L("2P + 2W")
-        TM_L("2R + 2P") TM_L("2B + 2P") TM_L("P+Y+W+R") TM_L("Y+P+B+R")
-        TM_L("Y + P") TM_L("P + W") TM_L("1 Purple") TM_L("1 Yellow")
+        TM_L("4 White") TM_L("4 Purple") TM_L("2Y + 2P") TM_L(NA "2P + 2W")
+        TM_L(NA "2R + 2P") TM_L(NA "2B + 2P") TM_L("P+Y+W+R") TM_L(NA "Y+P+B+R")
+        TM_L(NA "Y + P") TM_L(NA "P + W") TM_L(NA "1 Purple") TM_L(NA "1 Yellow")
     TM_LABELS_END
+#undef NA
 
     TM_LABELS_ASSERT(kOlimarDpadMode, main::kOlimarDpadModeCount, tm_olimar_dpad_mode_labels_match);
     TM_LABELS_ASSERT(kOlimarColor, main::kOlimarPikminCount, tm_olimar_color_labels_match);
@@ -145,13 +122,7 @@ namespace pages {
         TM_OLI_BIT("Pull: White", 0x08),
         TM_OLI_BIT("Pull: Purple", 0x10),
         TM_OLI_SCR_CHOICE("Whistle / Lead", TM_OLI_SCR(whistleColor), kOlimarColor, main::kOlimarPikminCount, olimarScratchChanged),
-        TM_FUNC("Put Lead Pikmin First", olimarMoveLeadPressed),
-        TM_OLI_SCR_CHOICE("All Maturity", TM_OLI_SCR(allMaturity), kOlimarMaturity, main::kOlimarMaturityCount, olimarAllMatChanged),
-        TM_OLI_SCR_CHOICE("Red Maturity", TM_OLI_SCR(colorMat) + 0, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
-        TM_OLI_SCR_CHOICE("Yellow Maturity", TM_OLI_SCR(colorMat) + 1, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
-        TM_OLI_SCR_CHOICE("Blue Maturity", TM_OLI_SCR(colorMat) + 2, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
-        TM_OLI_SCR_CHOICE("White Maturity", TM_OLI_SCR(colorMat) + 3, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
-        TM_OLI_SCR_CHOICE("Purple Maturity", TM_OLI_SCR(colorMat) + 4, kOlimarMaturity, main::kOlimarMaturityCount, olimarColorMatChanged),
+        TM_OLI_SCR_CHOICE("Pikmin Maturity", TM_OLI_SCR(allMaturity), kOlimarMaturity, main::kOlimarMaturityCount, olimarAllMatChanged),
         TM_OLI_SCR_CHOICE("Start Slot 1", TM_OLI_SCR(startSlot) + 0, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
         TM_OLI_SCR_CHOICE("Start Slot 2", TM_OLI_SCR(startSlot) + 1, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),
         TM_OLI_SCR_CHOICE("Start Slot 3", TM_OLI_SCR(startSlot) + 2, kOlimarStartSlot, main::kOlimarStartSlotCount, olimarScratchChanged),

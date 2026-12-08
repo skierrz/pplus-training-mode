@@ -30,7 +30,6 @@ namespace ui {
     };
 
     static const MenuAction kRailUtilities[] = {
-        {"Reset Settings", lab::g_resetLabel, lab::resetAllPressed},
         {"Brawl Training", NULL, lab::openTrainingMenu},
         {"Credits", NULL, lab::openCreditsModal},
         {"Return to Mode Select", NULL, lab::exitMatch}

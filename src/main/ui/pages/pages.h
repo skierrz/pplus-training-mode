@@ -20,21 +20,16 @@ namespace pages {
         P_CONTROLS,    // Category 6: Controls
         P_SCENARIOS,   // Internal backing page for curated modes (Mode Select)
         P_DEBUG,
-        P_SCENE_VIS,
-        P_COMBO_TRAINER,
         P_TECH,
         P_ADVANCED_COUNTER,
         P_SLOTS,
         P_ALTER_INPUTS,
-        P_HMN_CHANCES,
-        P_CPU_CHANCES,
+        P_SLOT_CHANCES,
         P_HMN_OVERLAYS,
         P_CPU_OVERLAYS,
         P_HMN_INFO,
         P_CPU_INFO,
         P_FIGHTER_SWAP,
-        P_THEME,
-        P_REVERSALS,
         P_CPU_COUNTERS,
         P_COUNTER_POOL,
         P_OLIMAR,
@@ -46,7 +41,7 @@ namespace pages {
         P_COUNT
     };
     enum { kCategoryCount = 7 };
-    TM_STATIC_ASSERT(P_COUNT == 32, tm_pages_fit_32bit_mask);
+    TM_STATIC_ASSERT(P_COUNT <= 32, tm_pages_fit_32bit_mask);
     TM_STATIC_ASSERT(P_COUNT <= kMaxPages, tm_pages_fit_menu_state);
 
 #ifdef __MWERKS__
@@ -64,21 +59,16 @@ namespace pages {
     extern TM_PAGE_QUAL Page kStageCast;
     extern TM_PAGE_QUAL Page kControls;
     extern TM_PAGE_QUAL Page kDebug;
-    extern TM_PAGE_QUAL Page kSceneVis;
-    extern TM_PAGE_QUAL Page kComboTrainer;
     extern TM_PAGE_QUAL Page kTechOptions;
     extern TM_PAGE_QUAL Page kAdvancedCounter;
     extern TM_PAGE_QUAL Page kSlotManagement;
     extern TM_PAGE_QUAL Page kAlterInputs;
-    extern TM_PAGE_QUAL Page kHmnChances;
-    extern TM_PAGE_QUAL Page kCpuChances;
+    extern TM_PAGE_QUAL Page kSlotChances;
     extern TM_PAGE_QUAL Page kHmnOverlays;
     extern TM_PAGE_QUAL Page kCpuOverlays;
     extern TM_PAGE_QUAL Page kHmnInfo;
     extern TM_PAGE_QUAL Page kCpuInfo;
     extern const Page kFighterSwap;
-    extern TM_PAGE_QUAL Page kTheme;
-    extern TM_PAGE_QUAL Page kReversalSlots;
     extern TM_PAGE_QUAL Page kCpuCounters;
     extern TM_PAGE_QUAL Page kCounterPool;
     extern TM_PAGE_QUAL Page kOlimar;
@@ -88,13 +78,10 @@ namespace pages {
     extern TM_PAGE_QUAL Page kHudOverlays;
     extern TM_PAGE_QUAL Page kResetData;
 
-    void osdSyncSaveLabel();
     void osdApplyPreset();
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario);
     void clearResetDataConfirm();
-    u8 matchDisplayPreset(const main::Settings& s, bool solo);
-    void applyDisplayPreset(main::Settings& s, u8 preset, bool solo);
-    void syncDisplayPresetScratch();
+    void syncSlotChancesSide();
 
 #ifdef __MWERKS__
     struct RowSpec {
@@ -127,17 +114,16 @@ namespace pages {
     Option* initDisplayPages(Option* buf);
     Option* initOsdMenuPage(Option* buf);
     void detachOsdMenuPage();
-    Option* initComboTrainerPages(Option* buf);
     Option* initTechOptionsPage(Option* buf);
     Option* initRecordingPage(Option* buf);
     void detachRecordingPage();
     Option* initGeneralPage(Option* buf);
     Option* initControlsPage(Option* buf);
-    Option* initThemePage(Option* buf);
     Option* initAlterInputsPage(Option* buf);
     void detachAlterInputsPage();
     Option* initSlotManagementPage(Option* buf);
     Option* initSlotChancesPages(Option* buf);
+    void detachSlotChancesPage();
     Option* initOlimarPage(Option* buf);
 #endif
 

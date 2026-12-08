@@ -8,24 +8,32 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
-    TM_LABELS_BEGIN(kPreset) TM_L("Custom") TM_L("Standard") TM_LABELS_END
-    // In game::OverlayChoice order.
+    TM_LABELS_BEGIN(kPreset) TM_L("Off") TM_L("Standard") TM_L("Custom") TM_LABELS_END
+    // In game::OverlayChoice order (Play Sound promoted to index 1).
     TM_LABELS_BEGIN(kColor)
-        TM_L("None") TM_L("Red") TM_L("Green") TM_L("Blue")
-        TM_L("Yellow") TM_L("White") TM_L("Black") TM_L("Cyan")
-        TM_L("Orange") TM_L("Clear Tint") TM_L("Show Collision") TM_L("Invisible")
-        TM_L("Play Sound")
+        TM_L("None") TM_L("Play Sound") TM_L("Red") TM_L("Green") TM_L("Blue")
+        TM_L("Yellow") TM_L("White") TM_L("Black") TM_L("Cyan") TM_L("Orange")
     TM_LABELS_END
-    TM_LABELS_ASSERT(kPreset, 2, tm_overlay_preset_match);
+    TM_LABELS_ASSERT(kPreset, 3, tm_overlay_preset_match);
     TM_LABELS_ASSERT(kColor, game::kOverlayChoiceCount, tm_overlay_choices_match);
 #endif
 
-    // ProjectPunch's overlays as a preset (color_overlay.cpp, MIT; see
+    // Display row index (1..16) -> internal OverlayGroup index (top 9 competitive states first).
+    static const u8 kRowToGroup[16] = {
+        game::kGroupActionable, game::kGroupIasa, game::kGroupHitstun, game::kGroupShieldStun,
+        game::kGroupInvincible, game::kGroupLedgeActionable, game::kGroupMissedLCancel,
+        game::kGroupCanFastfall, game::kGroupAutocancel,
+        game::kGroupWait, game::kGroupCrouch, game::kGroupWalk, game::kGroupDash,
+        game::kGroupRun, game::kGroupFullHop, game::kGroupShortHop
+    };
+
+    // ProjectPunch's overlays as Standard preset (color_overlay.cpp, MIT; see
     // THIRD_PARTY_NOTICES.md): waiting green, dash cyan, run blue, IASA orange.
+    // Off (0) cleanly clears all 16 overlay groups.
     static void applyPreset(int side)
     {
         main::OverlaySettings& o = main::settings().overlay[side];
-        if (o.preset != 1)
+        if (o.preset == 2)
         {
             return;
         }
@@ -33,10 +41,13 @@ namespace pages {
         {
             o.groups[g] = game::kOverlayNone;
         }
-        o.groups[game::kGroupWait] = game::kOverlayGreen;
-        o.groups[game::kGroupDash] = game::kOverlayCyan;
-        o.groups[game::kGroupRun] = game::kOverlayBlue;
-        o.groups[game::kGroupIasa] = game::kOverlayOrange;
+        if (o.preset == 1)
+        {
+            o.groups[game::kGroupWait] = game::kOverlayGreen;
+            o.groups[game::kGroupDash] = game::kOverlayCyan;
+            o.groups[game::kGroupRun] = game::kOverlayBlue;
+            o.groups[game::kGroupIasa] = game::kOverlayOrange;
+        }
     }
 
     static void hmnPreset()
@@ -49,16 +60,25 @@ namespace pages {
         applyPreset(main::kSideCpu);
     }
 
-    // Changing a group by hand switches the preset back to Custom and auditions
-    // the cue when switching to Play Sound.
+    // Changing a group by hand switches the preset to Custom (or Off if all clear)
+    // and auditions the cue when switching to Play Sound.
     static void groupChanged(int side)
     {
         main::OverlaySettings& o = main::settings().overlay[side];
-        o.preset = 0;
+        bool any = false;
+        for (int g = 0; g < main::kOverlayGroups; g++)
+        {
+            if (o.groups[g] != game::kOverlayNone)
+            {
+                any = true;
+                break;
+            }
+        }
+        o.preset = any ? 2 : 0;
         int r = ui::activeRow();
         if (r >= 1 && r <= 16)
         {
-            int g = r <= 12 ? (r - 1) : r;
+            int g = kRowToGroup[r - 1];
             if (g < main::kOverlayGroups && o.groups[g] == game::kOverlaySound)
             {
                 ui::auditionAudioCue();
@@ -79,15 +99,16 @@ namespace pages {
 #ifndef __MWERKS__
 #define TM_GROUP(side, g, name, onGroup) TM_CHOICE_P(name, overlay[side].groups[g], kColor, game::kOverlayChoiceCount, 0, onGroup)
 #define TM_OVERLAY_PAGE(side, onPreset, onGroup)                                                                     \
-    TM_CHOICE_P("Preset", overlay[side].preset, kPreset, 2, 0, onPreset),                                            \
-        TM_GROUP(side, 0, "Actionable", onGroup), TM_GROUP(side, 1, "Hitstun", onGroup),                             \
+    TM_CHOICE_P("Preset", overlay[side].preset, kPreset, 3, 0, onPreset),                                            \
+        TM_GROUP(side, 0, "Actionable", onGroup), TM_GROUP(side, 15, "IASA", onGroup),                               \
+        TM_GROUP(side, 1, "Hitstun", onGroup), TM_GROUP(side, 16, "Shieldstun", onGroup),                            \
         TM_GROUP(side, 2, "Invincible", onGroup), TM_GROUP(side, 3, "Ledge Actionable", onGroup),                    \
         TM_GROUP(side, 4, "Missed L-Cancel", onGroup), TM_GROUP(side, 5, "Can Fastfall", onGroup),                   \
-        TM_GROUP(side, 6, "Autocancel", onGroup), TM_GROUP(side, 7, "Crouch", onGroup),                              \
-        TM_GROUP(side, 8, "Wait", onGroup), TM_GROUP(side, 9, "Walk", onGroup), TM_GROUP(side, 10, "Dash", onGroup), \
+        TM_GROUP(side, 6, "Autocancel", onGroup),                                                                    \
+        TM_GROUP(side, 8, "Wait", onGroup), TM_GROUP(side, 7, "Crouch", onGroup),                                    \
+        TM_GROUP(side, 9, "Walk", onGroup), TM_GROUP(side, 10, "Dash", onGroup),                                     \
         TM_GROUP(side, 11, "Run", onGroup), TM_GROUP(side, 13, "Full Hop", onGroup),                                 \
-        TM_GROUP(side, 14, "Short Hop", onGroup), TM_GROUP(side, 15, "IASA", onGroup),                               \
-        TM_GROUP(side, 16, "Shieldstun", onGroup)
+        TM_GROUP(side, 14, "Short Hop", onGroup)
 
     static const Option kHmnRows[] = {TM_OVERLAY_PAGE(0, hmnPreset, hmnGroup)};
     static const Option kCpuRows[] = {TM_OVERLAY_PAGE(1, cpuPreset, cpuGroup)};

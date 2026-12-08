@@ -465,18 +465,18 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     const u8 oliPath[2] = {ui::pages::P_STAGE_CAST, ui::pages::P_OLIMAR};
     CHECK(!ui::menuJump(menu, st, oliPath, 2));
 
-    // With Olimar in match, P_OLIMAR opens cleanly and syncs scratch defaults.
+    // With Olimar in match, P_OLIMAR opens cleanly and syncs scratch defaults (16 rows after pruning).
     s_fakeOlimarInMatch = true;
     REQUIRE(ui::menuJump(menu, st, oliPath, 2));
     CHECK_EQ(static_cast<int>(ui::pages::P_OLIMAR), ui::currentPage(st));
-    CHECK_EQ(22, static_cast<int>(menu.pages[ui::pages::P_OLIMAR]->count));
+    CHECK_EQ(16, static_cast<int>(menu.pages[ui::pages::P_OLIMAR]->count));
 
     // Edit D-Pad Mode (row 0) -> B+D-Pad Pluck (1), toggle Pull: Red Off (row 1),
-    // set Whistle / Lead (row 6) -> Purple (5), press Move Lead Now (row 7),
-    // set All Maturity (row 8) -> Flower (3), then override Blue Maturity (row 11) -> Leaf (1),
-    // set Start Slot 1 (row 14) -> Purple (5), set Preset D-Up (row 18) -> 2Y + 2P (6).
+    // set Whistle / Lead (row 6) -> Purple (5), set Pikmin Maturity (row 7) -> Flower (3),
+    // set Start Slot 1 (row 8) -> Purple (5), set Preset D-Up (row 12) -> 2Y + 2P (6).
     const ui::Page& oli = *menu.pages[ui::pages::P_OLIMAR];
     ui::MenuInput inRight = {0, 0, 0, 1, false, false, false, false};
+    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
     ui::MenuInput inA = {0, 0, 0, 0, true, false, false, false};
 
     st.cursor[ui::pages::P_OLIMAR] = 0; // D-Pad Mode -> 1
@@ -493,44 +493,32 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(static_cast<int>(main::kPikminPurple),
              static_cast<int>(extra::olimarWhistleColor(main::settings().fighterMechanics)));
 
-    st.cursor[ui::pages::P_OLIMAR] = 7; // Move Lead Now
-    ui::menuStep(menu, st, inA);
-    CHECK_EQ(1, s_fakeActionCalls);
-    CHECK_EQ(static_cast<u32>(main::kOlimarMoveLead), s_fakeLastAction);
-
-    st.cursor[ui::pages::P_OLIMAR] = 8; // All Maturity -> Flower (3)
+    st.cursor[ui::pages::P_OLIMAR] = 7; // Pikmin Maturity -> Flower (3)
     for (int k = 0; k < 3; k++) ui::menuStep(menu, st, inRight);
     for (int c = 0; c < 5; c++)
     {
         CHECK_EQ(2, extra::olimarResolvedMaturityTarget(main::settings().fighterMechanics, c));
     }
-    st.cursor[ui::pages::P_OLIMAR] = 11; // Blue Maturity -> Leaf (1): step left twice from 3 -> 1
-    ui::MenuInput inLeft = {0, 0, 1, 0, false, false, false, false};
-    ui::menuStep(menu, st, inLeft);
-    ui::menuStep(menu, st, inLeft);
-    CHECK_EQ(0, extra::olimarResolvedMaturityTarget(main::settings().fighterMechanics, extra::kOliColorBlue));
-    CHECK_EQ(2, extra::olimarResolvedMaturityTarget(main::settings().fighterMechanics, extra::kOliColorRed));
-    CHECK_EQ(0, static_cast<int>(main::settings().fighterMechanics.olimarMaturity)); // mixed -> global 0
 
-    st.cursor[ui::pages::P_OLIMAR] = 14; // Start Slot 1 -> Purple (5)
+    st.cursor[ui::pages::P_OLIMAR] = 8; // Start Slot 1 -> Purple (5)
     for (int k = 0; k < 5; k++) ui::menuStep(menu, st, inRight);
     CHECK_EQ(static_cast<int>(main::kStartSlotPurple),
              static_cast<int>(extra::olimarStartSlot(main::settings().fighterMechanics, 0)));
 
-    // Preset D-Up..Right (rows 18..21) stay hidden while D-Pad Mode != Lineup Presets (2).
-    CHECK((oli.options[18].flags & ui::kFlagHideWhenDisabled) != 0);
-    CHECK(oli.options[18].enabled != NULL && !oli.options[18].enabled());
+    // Preset D-Up..Right (rows 12..15) stay hidden while D-Pad Mode != Lineup Presets (2).
+    CHECK((oli.options[12].flags & ui::kFlagHideWhenDisabled) != 0);
+    CHECK(oli.options[12].enabled != NULL && !oli.options[12].enabled());
     st.cursor[ui::pages::P_OLIMAR] = 0; // Switch D-Pad Mode 1 -> 2 (Lineup Presets)
     ui::menuStep(menu, st, inRight);
     CHECK_EQ(static_cast<int>(main::kOlimarDpadPresets),
              static_cast<int>(extra::olimarDpadMode(main::settings().fighterMechanics)));
-    CHECK(oli.options[18].enabled());
-    st.cursor[ui::pages::P_OLIMAR] = 18; // Preset D-Up -> 6 (2Y + 2P)
+    CHECK(oli.options[12].enabled());
+    st.cursor[ui::pages::P_OLIMAR] = 12; // Preset D-Up -> 6 (2Y + 2P)
     for (int k = 0; k < 6; k++) ui::menuStep(menu, st, inRight);
     CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(main::settings().fighterMechanics, extra::kOliDirUp)));
     st.cursor[ui::pages::P_OLIMAR] = 0; // Switch back to B+D-Pad Pluck (1); preset values persist
     ui::menuStep(menu, st, inLeft);
-    CHECK(!oli.options[18].enabled());
+    CHECK(!oli.options[12].enabled());
 
     // Persist to SD card and reload from scratch on a clean boot.
     storage::settingsMenuClosed();
@@ -548,19 +536,17 @@ TEST(olimar_lab, menu_submenu_visibility_scratch_sync_and_storage_roundtrip)
     CHECK_EQ(static_cast<int>(main::kOlimarDpadPluck), static_cast<int>(extra::olimarDpadMode(loaded)));
     CHECK_EQ(0x1Eu, static_cast<u32>(extra::olimarEffectivePullMask(loaded)));
     CHECK_EQ(static_cast<int>(main::kPikminPurple), static_cast<int>(extra::olimarWhistleColor(loaded)));
-    CHECK_EQ(0, extra::olimarResolvedMaturityTarget(loaded, extra::kOliColorBlue));
     CHECK_EQ(2, extra::olimarResolvedMaturityTarget(loaded, extra::kOliColorRed));
     CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(extra::olimarStartSlot(loaded, 0)));
     CHECK_EQ(6, static_cast<int>(extra::olimarDpadPreset(loaded, extra::kOliDirUp)));
-    CHECK_EQ(static_cast<int>(oli.count), 22);
+    CHECK_EQ(static_cast<int>(oli.count), 16);
 
     // Re-entering P_OLIMAR re-syncs scratch mirrors from persisted bit-packed Settings.
     REQUIRE(ui::menuJump(menu, st, oliPath, 2));
     const ui::pages::OlimarMenuState* oms = ui::pages::olimarMenuState();
     CHECK_EQ(static_cast<int>(main::kOlimarDpadPluck), static_cast<int>(oms->dpadMode));
     CHECK_EQ(static_cast<int>(main::kPikminPurple), static_cast<int>(oms->whistleColor));
-    CHECK_EQ(static_cast<int>(main::kPikminLeaf), static_cast<int>(oms->colorMat[extra::kOliColorBlue]));
-    CHECK_EQ(static_cast<int>(main::kPikminFlower), static_cast<int>(oms->colorMat[extra::kOliColorRed]));
+    CHECK_EQ(static_cast<int>(main::kPikminFlower), static_cast<int>(oms->allMaturity));
     CHECK_EQ(static_cast<int>(main::kStartSlotPurple), static_cast<int>(oms->startSlot[0]));
     CHECK_EQ(6, static_cast<int>(oms->dpadPreset[0]));
 
@@ -665,17 +651,17 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
     const Region regions[] = {
         {"AlterCopy", 0u, static_cast<u32>(sizeof(ui::pages::AlterCopy))},
         {"FighterSwap", ui::pages::kFighterSwapScratchOffset, static_cast<u32>(sizeof(ui::pages::FighterSwapMenuState))},
-        {"ShowInactive", ui::kShowInactiveScratchOffset, 1u},
+        {"ShieldSize", ui::kShieldSizeScratchOffset, 1u},
+        {"CtrlBy", ui::kCtrlByScratchOffset, 1u},
         {"Scenario", ui::pages::kScenarioScratchOffset, static_cast<u32>(sizeof(ui::pages::ScenarioMenuState))},
         {"Practice", ui::pages::kPracticeScratchOffset, static_cast<u32>(sizeof(ui::pages::PracticeMenuState))},
-        {"OsdSaveSlot", ui::kOsdSaveSlotScratchOffset, 1u},
         {"LedgeDismiss", ui::kLedgeDismissScratchOffset, 1u},
         {"DiPickActive", ui::kDiPickActiveScratchOffset, 1u},
         {"CounterMode", ui::kCounterModeScratchOffset, 1u},
         {"ComboReset", ui::kComboResetScratchOffset, 1u},
         {"BttMode", ui::kBttModeScratchOffset, 1u},
         {"BttCamera", ui::kBttCameraScratchOffset, 1u},
-        {"BttDispPreset", ui::kBttDispPresetScratchOffset, 1u},
+        {"RecAfterPlay", ui::kRecAfterPlayScratchOffset, 1u},
         {"PsMove", ui::kPsMoveScratchOffset, 1u},
         {"ScenarioExt", ui::pages::kScenarioExtScratchOffset, static_cast<u32>(sizeof(ui::pages::ScenarioExtMenuState))},
         {"Olimar", ui::kOlimarScratchOffset, static_cast<u32>(sizeof(ui::pages::OlimarMenuState))},
@@ -698,7 +684,7 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
     memset(scratch, 0, ui::kScratchBytes);
     scratch[ui::kBttModeScratchOffset] = 2u;
     scratch[ui::kBttCameraScratchOffset] = 1u;
-    scratch[ui::kBttDispPresetScratchOffset] = 3u;
+    scratch[ui::kRecAfterPlayScratchOffset] = 3u;
     scratch[ui::kPsMoveScratchOffset] = 1u;
     ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
     ext->leniency = 2u;
@@ -717,7 +703,7 @@ TEST(olimar_lab, menu_scratch_regions_are_disjoint_and_olimar_preserves_btt_and_
 
     CHECK_EQ(2u, static_cast<u32>(scratch[ui::kBttModeScratchOffset]));
     CHECK_EQ(1u, static_cast<u32>(scratch[ui::kBttCameraScratchOffset]));
-    CHECK_EQ(3u, static_cast<u32>(scratch[ui::kBttDispPresetScratchOffset]));
+    CHECK_EQ(3u, static_cast<u32>(scratch[ui::kRecAfterPlayScratchOffset]));
     CHECK_EQ(1u, static_cast<u32>(scratch[ui::kPsMoveScratchOffset]));
     CHECK_EQ(2u, static_cast<u32>(ext->leniency));
     CHECK_EQ(4u, static_cast<u32>(ext->sdiPreset));

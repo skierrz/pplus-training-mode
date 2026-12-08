@@ -174,7 +174,7 @@ TEST(action_log, aerial_subactions_and_settings_layout_round_trip)
     memset(&s, 0, sizeof(s));
     s.general.actionLog = 99;
     tm::main::sanitizeSettings(s);
-    CHECK_EQ(static_cast<int>(tm::main::kActionLogCpu), static_cast<int>(s.general.actionLog));
+    CHECK_EQ(static_cast<int>(tm::main::kActionLogP1), static_cast<int>(s.general.actionLog));
 }
 
 TEST(action_log, sf6_dual_strip_phase_classification_advantage_and_ring_wrap)

@@ -6,7 +6,9 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
-    TM_LABELS_EXTERN_BEGIN(kTechInvisLabels, 4) TM_L("Off") TM_L("CPU") TM_L("All") TM_L("Flash") TM_LABELS_END
+    TM_LABELS_EXTERN_BEGIN(kTechInvisLabels, 4)
+        TM_L("Off") TM_L("Hide CPU") TM_L(TM_UNAVAILABLE_LABEL "All") TM_L("Flash")
+    TM_LABELS_END
     TM_LABELS_EXTERN_BEGIN(kPreTechDriftLabels, 6)
         TM_L("Off") TM_L("Random") TM_L("In") TM_L("Out") TM_L("Toward Tech") TM_L("Away From Tech")
     TM_LABELS_END
@@ -16,19 +18,15 @@ namespace pages {
     TM_LABELS_BEGIN(kGetUp)
         TM_L("Random") TM_L("Stand") TM_L("Roll Away") TM_L("Roll Toward") TM_L("Attack") TM_L("To Center") TM_L("To Ledge")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kTechTrap) TM_L("Off") TM_L("Early") TM_L("Late") TM_LABELS_END
-    TM_LABELS_BEGIN(kLockout) TM_L("Min") TM_L("Max") TM_LABELS_END
     TM_LABELS_ASSERT(kTechInvisLabels, 4, tm_tech_invis_match);
     TM_LABELS_ASSERT(kPreTechDriftLabels, 6, tm_pre_drift_match);
     TM_LABELS_ASSERT(kTech, cpu::kTechCount, tm_tech_match);
     TM_LABELS_ASSERT(kGetUp, cpu::kGetupCount, tm_getup_match);
-    TM_LABELS_ASSERT(kTechTrap, 3, tm_tech_trap_match);
-    TM_LABELS_ASSERT(kLockout, 2, tm_lockout_match);
 #endif
 
-    static bool techInvisActive()
+    static bool techInvisDelayActive()
     {
-        return main::settings().techInvis.mode != 0;
+        return main::settings().techInvis.mode == main::kTechInvisCpu;
     }
 
     static bool techNotMiss()
@@ -61,9 +59,9 @@ namespace pages {
         {
             main::rebalanceWeights(main::settings().cpu.options.techChance, 4, 0xFu, r);
         }
-        else if (r >= 5 && r < 9)
+        else if (r >= 4 && r < 8)
         {
-            main::rebalanceWeights(main::settings().cpu.options.getupChance, 4, 0xFu, r - 5);
+            main::rebalanceWeights(main::settings().cpu.options.getupChance, 4, 0xFu, r - 4);
         }
     }
 
@@ -76,11 +74,11 @@ namespace pages {
         TM_CPU_CHOICE_P("Getup", cpu.options.getup, kGetUp, cpu::kGetupCount, 0),
         TM_CHOICE_P("Tech Invisibility", techInvis.mode, kTechInvisLabels, 4, 0, NULL),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(techInvis.delay), 0, 15, 0,
-               "Invisibility Delay", "%df", NULL, techInvisActive),
+               "Invisibility Delay", "%df", NULL, techInvisDelayActive),
         TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techSound), 0, 1, 0, "Tech Sound Cue", NULL,
                techSoundChanged, techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techTrap), 3, 0, "Simulate Tech Trap", kTechTrap, NULL, techNotMiss),
-        TM_ROW_CHOICE_P(0, TM_FIELD(cpu.options.techLockout), 2, 0, "Tech Lockout", kLockout, NULL, techNotMiss),
+        TM_ROW(::tm::ui::kKindToggle, 0, TM_FIELD(cpu.options.techTrap), 0, 1, 0, "Simulate Tech Trap", NULL, NULL,
+               techNotMiss),
         TM_CPU_CHOICE_P("Tumble Drift", techInvis.preTechDrift, kPreTechDriftLabels, 6, 0),
         TM_MENU_IF("Mixup Weights", P_TECH_WEIGHTS, cpuLabControl)
     };
@@ -90,11 +88,11 @@ namespace pages {
         TM_CHANCE("Tech Away %", cpu.options.techChance[1], rebalanceRow, techRandom),
         TM_CHANCE("Tech Toward %", cpu.options.techChance[2], rebalanceRow, techRandom),
         TM_CHANCE("Miss Tech %", cpu.options.techChance[3], rebalanceRow, techRandom),
-        TM_CPU_INT("Knockdown Wait %", cpu.options.missTechWait, 0, 100, 0, "%d%%"),
         TM_CHANCE("Stand %", cpu.options.getupChance[0], rebalanceRow, getupRandom),
         TM_CHANCE("Roll Away %", cpu.options.getupChance[1], rebalanceRow, getupRandom),
         TM_CHANCE("Roll Toward %", cpu.options.getupChance[2], rebalanceRow, getupRandom),
-        TM_CHANCE("Getup Attack %", cpu.options.getupChance[3], rebalanceRow, getupRandom)
+        TM_CHANCE("Getup Attack %", cpu.options.getupChance[3], rebalanceRow, getupRandom),
+        TM_CPU_INT("Knockdown Wait %", cpu.options.missTechWait, 0, 100, 0, "%d%%")
     };
 #undef TM_CHANCE
     TM_STATIC_ASSERT(TM_COUNT(kRows) + TM_COUNT(kWeightRows) == kTechOptionsRowCount, tech_options_row_count);

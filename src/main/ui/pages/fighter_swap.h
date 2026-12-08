@@ -24,8 +24,8 @@ namespace pages {
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffset >= sizeof(AlterCopy),
                      tm_fighter_swap_scratch_after_alter_copy);
-    TM_STATIC_ASSERT(kFighterSwapScratchOffset + sizeof(FighterSwapMenuState) <= kShowInactiveScratchOffset,
-                     tm_fighter_swap_scratch_before_show_inactive);
+    TM_STATIC_ASSERT(kFighterSwapScratchOffset + sizeof(FighterSwapMenuState) <= kShieldSizeScratchOffset,
+                     tm_fighter_swap_scratch_before_shield_size);
 
     inline FighterSwapMenuState* fighterSwapMenuState()
     {

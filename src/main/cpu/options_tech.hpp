@@ -318,7 +318,7 @@ namespace cpu {
 
     inline bool Brain::stepLedge(Frame& out, const Owner& who, const CpuOptions& c, bool busy)
     {
-        u8 base = busy ? 0 : (c.ledgeOption ? c.ledgeOption : (c.multiReversal ? c.revSlot2Action[kRevOnLedge] : 0));
+        u8 base = busy ? 0 : c.ledgeOption;
         bool hold = false;
         if (!base || (!(hold = isCliffHoldStatus(v.status)) && !isCliffGetupStatus(v.status)))
         {

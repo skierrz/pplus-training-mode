@@ -230,34 +230,34 @@ TEST(stage_options, restore_global_hazard_off_guard)
 TEST(stage_options, platform_row_swaps_choices_and_restores_defaults)
 {
     const ui::Page& page = *ui::labMenu().pages[ui::pages::P_STAGE_CAST];
-    CHECK_EQ(35, page.count);
-    CHECK(strcmp(page.options[3].name, "Platforms") == 0);
+    CHECK_EQ(34, page.count);
+    CHECK(strcmp(page.options[2].name, "Platforms") == 0);
 
     main::setStagePlatformRowPreset(extra::kPresetYoshisIsland);
-    CHECK_EQ(4, page.options[3].max);
-    const char* const* yi = static_cast<const char* const*>(page.options[3].data);
+    CHECK_EQ(4, page.options[2].max);
+    const char* const* yi = static_cast<const char* const*>(page.options[2].data);
     CHECK(strcmp(yi[2], "Left Out") == 0);
     CHECK(strcmp(yi[3], "Right Out") == 0);
     CHECK(strcmp(yi[4], "Hidden") == 0);
 
     main::setStagePlatformRowPreset(extra::kPresetLuigisMansion);
-    CHECK_EQ(3, page.options[3].max);
-    const char* const* lm = static_cast<const char* const*>(page.options[3].data);
+    CHECK_EQ(3, page.options[2].max);
+    const char* const* lm = static_cast<const char* const*>(page.options[2].data);
     CHECK(strcmp(lm[2], "Split") == 0);
     CHECK(strcmp(lm[3], "Combined") == 0);
 
     main::setStagePlatformRowPreset(extra::kPresetGenericMoving);
-    CHECK_EQ(1, page.options[3].max);
+    CHECK_EQ(1, page.options[2].max);
 
     main::setStagePlatformRowPreset(extra::kPresetDelfinoSecret);
-    CHECK_EQ(3, page.options[3].max);
-    const char* const* del = static_cast<const char* const*>(page.options[3].data);
+    CHECK_EQ(3, page.options[2].max);
+    const char* const* del = static_cast<const char* const*>(page.options[2].data);
     CHECK(strcmp(del[2], "Tri-Plat") == 0);
     CHECK(strcmp(del[3], "Two-Plat") == 0);
 
     // Restore default row table so subsequent menu tests see the full 0..4 range.
     main::setStagePlatformRowPreset(extra::kPresetNone);
-    CHECK_EQ(main::kStagePlatMaxChoices - 1, page.options[3].max);
+    CHECK_EQ(main::kStagePlatMaxChoices - 1, page.options[2].max);
 }
 
 TEST(stage_options, settings_storage_round_trip_and_sanitization)

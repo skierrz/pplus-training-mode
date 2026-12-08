@@ -1,5 +1,7 @@
 #include "main/ui/debug_overlay.h"
 
+#include "shared/telemetry.h"
+#if TM_TEST_TELEMETRY
 #include <cstdio>
 
 #include "main/game/advantage.h"
@@ -10,9 +12,11 @@
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/version.h"
+#endif
 
 namespace tm {
 namespace ui {
+#if TM_TEST_TELEMETRY
     static const float kLeft = 36.0f;
     static const float kTop = 28.0f;
     static const float kPadding = 4.0f;
@@ -37,9 +41,11 @@ namespace ui {
         }
         return match.paused ? " - Training match, paused" : " - Training match";
     }
+#endif
 
     void drawDebugOverlay(u32 call, const game::MatchState& match)
     {
+#if TM_TEST_TELEMETRY
         char frame[24];
         char scene[80];
         snprintf(frame, sizeof(frame), "frame %u", game::frameCounter());
@@ -83,6 +89,10 @@ namespace ui {
             }
         }
         gfx::end();
+#else
+        (void)call;
+        (void)match;
+#endif
     }
 }
 }

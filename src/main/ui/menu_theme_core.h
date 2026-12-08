@@ -142,12 +142,11 @@ namespace ui {
         return 0u;
     }
 
-    static inline InfoThemeColors resolveInfoTheme(u8 bgColor, u8 bgAlpha)
+    static inline InfoThemeColors resolveInfoTheme(u8 /*bgColor*/, u8 /*bgAlpha*/)
     {
         InfoThemeColors out;
-        u8 a = infoAlphaByte(bgAlpha);
-        out.fillColor = a != 0 ? ((infoBgRgb(bgColor) << 8) | a) : 0u;
-        out.shadowColor = infoDropShadowColor(bgAlpha);
+        out.fillColor = 0x1010106Cu;
+        out.shadowColor = 0u;
         return out;
     }
 

@@ -6,64 +6,96 @@
 namespace tm {
 namespace ui {
 namespace pages {
-    // One row per recording slot (available once it holds inputs; changing one
-    // rebalances the active slots to 100%) plus Random Percent added on load.
-#define TM_CHANCE_FNS(side, n)                 \
-    static void chance##side##n()              \
-    {                                          \
-        record::chanceChanged(side, n);        \
-    }                                          \
-    static bool has##side##n()                 \
-    {                                          \
-        return record::slotHasInputs(side, n); \
+    // Unified 12-row Random Slot Odds page driven by Recording Slots > Player
+    // (recording.manageSide). Each row's offset points directly at either
+    // hmnChance/hmnChanceExt or cpuChance/cpuChanceExt so native resets,
+    // clamping, highlights, and percentage bars work without scratch copies.
+    static void chanceEdited()
+    {
+        int row = ui::activeRow();
+        if (row >= 0 && row < 12)
+        {
+            record::chanceChanged(main::settings().recording.manageSide, row);
+        }
     }
-    TM_CHANCE_FNS(0, 0)
-    TM_CHANCE_FNS(0, 1)
-    TM_CHANCE_FNS(0, 2)
-    TM_CHANCE_FNS(0, 3)
-    TM_CHANCE_FNS(0, 4)
-    TM_CHANCE_FNS(0, 5)
-    TM_CHANCE_FNS(0, 6)
-    TM_CHANCE_FNS(0, 7)
-    TM_CHANCE_FNS(0, 8)
-    TM_CHANCE_FNS(0, 9)
-    TM_CHANCE_FNS(0, 10)
-    TM_CHANCE_FNS(0, 11)
-    TM_CHANCE_FNS(1, 0)
-    TM_CHANCE_FNS(1, 1)
-    TM_CHANCE_FNS(1, 2)
-    TM_CHANCE_FNS(1, 3)
-    TM_CHANCE_FNS(1, 4)
-    TM_CHANCE_FNS(1, 5)
-    TM_CHANCE_FNS(1, 6)
-    TM_CHANCE_FNS(1, 7)
-    TM_CHANCE_FNS(1, 8)
-    TM_CHANCE_FNS(1, 9)
-    TM_CHANCE_FNS(1, 10)
-    TM_CHANCE_FNS(1, 11)
-#undef TM_CHANCE_FNS
+
+#define TM_HAS_FN(n)                                                               \
+    static bool hasSlot##n()                                                       \
+    {                                                                              \
+        return record::slotHasInputs(main::settings().recording.manageSide, n);    \
+    }
+    TM_HAS_FN(0)
+    TM_HAS_FN(1)
+    TM_HAS_FN(2)
+    TM_HAS_FN(3)
+    TM_HAS_FN(4)
+    TM_HAS_FN(5)
+    TM_HAS_FN(6)
+    TM_HAS_FN(7)
+    TM_HAS_FN(8)
+    TM_HAS_FN(9)
+    TM_HAS_FN(10)
+    TM_HAS_FN(11)
+#undef TM_HAS_FN
+
+    static void applySideOffsets(Option* rows)
+    {
+        if (rows == NULL)
+        {
+            return;
+        }
+        bool cpuSide = main::settings().recording.manageSide != 0;
+        u16 baseOff = cpuSide ? TM_FIELD(recording.cpuChance[0]) : TM_FIELD(recording.hmnChance[0]);
+        u16 extOff = cpuSide ? TM_FIELD(recording.cpuChanceExt[0]) : TM_FIELD(recording.hmnChanceExt[0]);
+        for (int i = 0; i < 12; i++)
+        {
+            rows[i].offset = i < 6 ? static_cast<u16>(baseOff + i) : static_cast<u16>(extOff + (i - 6));
+        }
+    }
 
 #ifndef __MWERKS__
-#define TM_CHANCE(name, side, f, idx, n) \
-    TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(f[idx]), 0, 100, 0, name, "%d%%", chance##side##n, has##side##n)
-#define TM_CHANCES(side, f, fext)                                                                               \
-    {TM_CHANCE("Slot 1", side, f, 0, 0), TM_CHANCE("Slot 2", side, f, 1, 1), TM_CHANCE("Slot 3", side, f, 2, 2), \
-     TM_CHANCE("Slot 4", side, f, 3, 3), TM_CHANCE("Slot 5", side, f, 4, 4), TM_CHANCE("Slot 6", side, f, 5, 5), \
-     TM_CHANCE("Slot 7", side, fext, 0, 6), TM_CHANCE("Slot 8", side, fext, 1, 7), TM_CHANCE("Slot 9", side, fext, 2, 8), \
-     TM_CHANCE("Slot 10", side, fext, 3, 9), TM_CHANCE("Slot 11", side, fext, 4, 10), TM_CHANCE("Slot 12", side, fext, 5, 11)}
+#define TM_CHANCE(name, f, idx, n) \
+    TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(f[idx]), 0, 100, 0, name, "%d%%", chanceEdited, hasSlot##n)
 
-    static const Option kHmnRows[] = TM_CHANCES(0, recording.hmnChance, recording.hmnChanceExt);
-    static const Option kCpuRows[] = TM_CHANCES(1, recording.cpuChance, recording.cpuChanceExt);
-#undef TM_CHANCES
+    static Option kRows[] = {
+        TM_CHANCE("Slot 1", recording.hmnChance, 0, 0),
+        TM_CHANCE("Slot 2", recording.hmnChance, 1, 1),
+        TM_CHANCE("Slot 3", recording.hmnChance, 2, 2),
+        TM_CHANCE("Slot 4", recording.hmnChance, 3, 3),
+        TM_CHANCE("Slot 5", recording.hmnChance, 4, 4),
+        TM_CHANCE("Slot 6", recording.hmnChance, 5, 5),
+        TM_CHANCE("Slot 7", recording.hmnChanceExt, 0, 6),
+        TM_CHANCE("Slot 8", recording.hmnChanceExt, 1, 7),
+        TM_CHANCE("Slot 9", recording.hmnChanceExt, 2, 8),
+        TM_CHANCE("Slot 10", recording.hmnChanceExt, 3, 9),
+        TM_CHANCE("Slot 11", recording.hmnChanceExt, 4, 10),
+        TM_CHANCE("Slot 12", recording.hmnChanceExt, 5, 11)
+    };
 #undef TM_CHANCE
-    TM_STATIC_ASSERT(TM_COUNT(kHmnRows) + TM_COUNT(kCpuRows) == kSlotChancesRowCount, slot_chances_row_count);
+    TM_STATIC_ASSERT(TM_COUNT(kRows) == kSlotChancesRowCount, slot_chances_row_count);
 
-    extern const Page kHmnChances = TM_PAGE("P1 Random Odds", kHmnRows);
-    extern const Page kCpuChances = TM_PAGE("CPU Random Odds", kCpuRows);
+    void syncSlotChancesSide()
+    {
+        applySideOffsets(kRows);
+    }
+
+    extern const Page kSlotChances = TM_PAGE("Random Slot Odds", kRows);
 #else
+    static Option* s_slotChanceRows = NULL;
+
+    void syncSlotChancesSide()
+    {
+        applySideOffsets(s_slotChanceRows);
+    }
+
 #define TM_PAGE_GEN_SLOT_CHANCES
 #include "page_specs_gen.h"
 #undef TM_PAGE_GEN_SLOT_CHANCES
+
+    void detachSlotChancesPage()
+    {
+        s_slotChanceRows = NULL;
+    }
 #endif
 }
 }

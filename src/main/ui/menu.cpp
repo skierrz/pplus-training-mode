@@ -280,7 +280,6 @@ namespace ui {
     {
         forEachStored(def, true);
         g_showInactiveRows = false;
-        g_menuCore.scratchBuf.bytes[kShowInactiveScratchOffset] = 0;
     }
 
     static bool hiddenByScope(int pageId, const Option& o)
@@ -538,9 +537,9 @@ namespace ui {
         {
             pages::olimarSyncFromSettings();
         }
-        else if (id == pages::P_OSD_MENU)
+        else if (id == pages::P_SLOT_CHANCES)
         {
-            pages::osdSyncSaveLabel();
+            pages::syncSlotChancesSide();
         }
         g_menuCore.rail = isRailStyle(def);
         g_menuCore.pageId = static_cast<u8>(id);
@@ -609,7 +608,6 @@ namespace ui {
         memset(&state, 0, sizeof(state));
         pages::clearResetDataConfirm();
         g_showInactiveRows = false;
-        g_menuCore.scratchBuf.bytes[kShowInactiveScratchOffset] = 0;
         state.openStart = true;
         // Master-Detail: first open lands directly inside Category 0's options pane.
         state.railFocus = false;
@@ -777,7 +775,11 @@ namespace ui {
         }
         if ((o.flags & kFlagScratch) != 0)
         {
-            return o.offset == kDiDisplayScratchOffset && optionValue(def, o) != clampTo(o, o.def);
+            bool resettableScratch = o.offset == kDiDisplayScratchOffset
+                                     || o.offset == kShieldSizeScratchOffset
+                                     || o.offset == kCtrlByScratchOffset
+                                     || o.offset == kRecAfterPlayScratchOffset;
+            return resettableScratch && optionValue(def, o) != clampTo(o, o.def);
         }
         u8 dr = 0, sc = 0;
         int bit = -1;
@@ -906,14 +908,14 @@ namespace ui {
         }
         if ((o.flags & kFlagScratch) != 0)
         {
-            if (o.offset == kDiDisplayScratchOffset)
+            if (o.offset == kDiDisplayScratchOffset || o.offset == kShieldSizeScratchOffset
+                || o.offset == kCtrlByScratchOffset || o.offset == kRecAfterPlayScratchOffset)
             {
                 return true;
             }
             // Curated mode pages (pageId >= P_COUNT) allow Y: Reset Page on their
-            // scratch controls (Mode, Camera, Scenario Presets, etc.) while keeping
-            // derived Display Preset scratch synced via onPageReset().
-            return g_menuCore.pageId >= pages::P_COUNT && o.offset != kBttDispPresetScratchOffset;
+            // scratch controls (Mode, Camera, Scenario Presets, etc.).
+            return g_menuCore.pageId >= pages::P_COUNT;
         }
         return true;
     }
@@ -1078,12 +1080,11 @@ namespace ui {
                     // or Overlays & Bars visual tools (Input Timing Bar / Movement FX).
                     main::OsdSettings& osd = main::settings().osd;
                     osd.position = 1; // osd::kPositionSides
-                    osd.maxMessages = 4;
+                    osd.maxMessages = 3;
                     osd.suggestedOsds = 1;
                     main::settings().osdPresets.flags = 0;
                 }
                 lab::osdSettingsChanged();
-                pages::osdSyncSaveLabel();
                 return game::kSoundConfirm;
             }
             // Direct-global curated OSD page (e.g. Break the Targets!): reset ONLY
@@ -1093,7 +1094,6 @@ namespace ui {
             {
                 main::resetSettingsPage(targetPg);
                 lab::osdSettingsChanged();
-                pages::osdSyncSaveLabel();
                 return game::kSoundConfirm;
             }
             if (!main::resetSettingsPage(targetPg))
@@ -1108,7 +1108,7 @@ namespace ui {
                 for (int i = 0; i < p.count; i++)
                 {
                     const Option& o = p.options[i];
-                    if ((o.flags & kFlagScratch) == 0 || !stored(o) || o.offset == kBttDispPresetScratchOffset)
+                    if ((o.flags & kFlagScratch) == 0 || !stored(o))
                     {
                         continue;
                     }
@@ -1133,18 +1133,17 @@ namespace ui {
                 u8 page;
                 u8 act;
             };
-            static const ResetMap kMap[16] = {
+            static const ResetMap kMap[14] = {
                 {pages::P_GENERAL, 1}, {pages::P_CONTROLS, 2}, {pages::P_CPU, 3},
                 {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
                 {pages::P_OSD_MENU, 6}, {pages::P_OSD_INDIVIDUAL, 6},
                 {pages::P_STAGE_CAST, 7}, {pages::P_OLIMAR, 8},
                 {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10},
-                {pages::P_HMN_CHANCES, 11}, {pages::P_CPU_CHANCES, 12},
-                {pages::P_DISPLAY, 13}, {pages::P_SCENE_VIS, 13},
-                {pages::P_DEBUG, 13}
+                {pages::P_SLOT_CHANCES, 11},
+                {pages::P_DISPLAY, 13}, {pages::P_DEBUG, 13}
             };
             u8 act = 0;
-            for (int k = 0; k < 16; k++)
+            for (int k = 0; k < 14; k++)
             {
                 if (kMap[k].page == targetPg)
                 {
@@ -1163,6 +1162,11 @@ namespace ui {
             }
             else if (act == 3)
             {
+                main::settings().cpu.options.shieldHealth = cpu::kShieldFull;
+                main::settings().cpu.options.controlledBy = 0;
+                main::settings().cpu.options.clatterEscape = cpu::kMashNone;
+                g_menuCore.scratchBuf.bytes[kShieldSizeScratchOffset] = 0;
+                g_menuCore.scratchBuf.bytes[kCtrlByScratchOffset] = 0;
                 lab::applyPercent(main::kSideCpu);
                 cpu::controlledByChanged();
                 main::settings().cpuTables.customDiX = 100;
@@ -1173,6 +1177,7 @@ namespace ui {
                 if (act == 4)
                 {
                     main::settings().cpu.options.multiReversal = 0;
+                    main::settings().cpu.options.adaptiveMode = cpu::kAdaptiveOff;
                     g_menuCore.scratchBuf.bytes[kCounterModeScratchOffset] = 0xFFu;
                 }
                 cpu::advancedHitsDefaults(main::settings().cpuTables);
@@ -1192,7 +1197,6 @@ namespace ui {
                     }
                 }
                 lab::osdSettingsChanged();
-                pages::osdSyncSaveLabel();
             }
             else if (targetPg >= pages::P_COUNT)
             {
@@ -1221,6 +1225,12 @@ namespace ui {
             }
             else if (act == 9 || act == 10)
             {
+                if (act == 9)
+                {
+                    main::settings().recording.loop = 0;
+                    main::settings().recording.autoRestore = 0;
+                    g_menuCore.scratchBuf.bytes[kRecAfterPlayScratchOffset] = 0;
+                }
                 if (record::positionsSaved() && act == 9)
                 {
                     record::hmnModeChanged();
@@ -1229,9 +1239,9 @@ namespace ui {
                 }
                 record::clearDeleteConfirm();
             }
-            else if (act == 11 || act == 12)
+            else if (act == 11)
             {
-                record::chanceChanged(act == 11 ? main::kSideHuman : main::kSideCpu, -1);
+                record::chanceChanged(main::settings().recording.manageSide, -1);
             }
             else if (act == 13)
             {
@@ -1241,7 +1251,6 @@ namespace ui {
                     main::settings().display.diVectorMode = 0;
                     g_menuCore.scratchBuf.bytes[kDiDisplayScratchOffset] = 0;
                 }
-                pages::syncDisplayPresetScratch();
             }
             if (g_menuCore.scope != NULL && g_menuCore.scope->onPageReset != NULL)
             {
@@ -1375,6 +1384,64 @@ namespace ui {
         return s[0] == TM_UNAVAILABLE_LABEL[0];
     }
 
+    static int counterWheelList(const MenuDef& def, const Option& o)
+    {
+        if (!isLabMenu(def) || o.kind != kKindChoice || (o.flags & kFlagScratch) != 0)
+        {
+            return -1;
+        }
+        u16 off = o.offset;
+        if (off == static_cast<u16>(offsetof(main::Settings, cpu.options.counterGround))
+            || off == static_cast<u16>(offsetof(main::Settings, cpu.options.advGround)))
+        {
+            return cpu::kListGround;
+        }
+        if (off == static_cast<u16>(offsetof(main::Settings, cpu.options.counterAir))
+            || off == static_cast<u16>(offsetof(main::Settings, cpu.options.advAir)))
+        {
+            return cpu::kListAir;
+        }
+        if (off == static_cast<u16>(offsetof(main::Settings, cpu.options.counterShield))
+            || off == static_cast<u16>(offsetof(main::Settings, cpu.options.advShield)))
+        {
+            return cpu::kListShield;
+        }
+        return -1;
+    }
+
+    static bool choiceSkipped(const MenuDef& def, const Option& o, int idx)
+    {
+        const char* lbl = choiceLabel(o, idx);
+        if (lbl == NULL || unavailableLabel(lbl))
+        {
+            return true;
+        }
+        int list = counterWheelList(def, o);
+        if (list < 0)
+        {
+            return false;
+        }
+        int kind = cpu::actionKind(list, idx);
+        if (kind == cpu::kActionPlaySlot)
+        {
+            const cpu::Action* a = cpu::action(list, idx);
+            return a != NULL && a->playSlot >= 1 && a->playSlot <= 12
+                   && !record::slotHasInputs(main::kSideCpu, a->playSlot - 1);
+        }
+        if (kind == cpu::kActionPlayRandomSlot)
+        {
+            for (int sl = 0; sl < 12; sl++)
+            {
+                if (record::slotHasInputs(main::kSideCpu, sl))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     // True if the value changed. When `wrap` is true on kKindChoice, cycles
     // forward wrapping back to 0 while skipping dropped/unavailable choices.
     static bool change(const MenuDef& def, const Option& o, int delta, bool wrap = false)
@@ -1453,8 +1520,7 @@ namespace ui {
                     for (int s = 1; s < count; s++)
                     {
                         int cand = (base + s) % count;
-                        const char* lbl = choiceLabel(o, cand);
-                        if (!unavailableLabel(lbl))
+                        if (!choiceSkipped(def, o, cand))
                         {
                             next = cand;
                             break;
@@ -1464,10 +1530,9 @@ namespace ui {
             }
             else
             {
-                // Step over unavailable choices.
+                // Step over unavailable choices and empty recording slots on counter wheels.
                 int step = delta > 0 ? 1 : -1;
-                const char* lbl;
-                while (next != v && (lbl = choiceLabel(o, next)) != NULL && unavailableLabel(lbl))
+                while (next != v && choiceSkipped(def, o, next))
                 {
                     int further = clampTo(o, next + step);
                     next = further == next ? v : further;

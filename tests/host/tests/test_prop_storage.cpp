@@ -1297,14 +1297,14 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 
     u8* block = bootMatchFresh();
     main::settings().general.moveStaling = 0;
-    main::settings().display.hitboxes = 0;
+    main::settings().display.inputViewer = 0;
     storage::settingsMenuClosed();
     tickMatch(6);
     storage::detach();
 
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 3; i++)
     {
         menu::osdQuick::step(0, pressDown);
         menu::osdQuick::step(0, none);
@@ -1317,19 +1317,19 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 
     main::loadSettings(block);
     storage::attach(block);
-    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
 
-    main::settings().display.hitboxes = 0;
+    main::settings().display.inputViewer = 0;
     storage::settingsMenuClosed();
     tickMatch(6);
     storage::detach();
 
     bootMatchFresh();
-    CHECK_EQ(0, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(0, static_cast<int>(main::settings().display.inputViewer));
     CHECK_EQ(0, static_cast<int>(main::settings().general.moveStaling));
     storage::detach();
 
-    // ---- S2: Quick Setup Reset Lab Settings (in-flight async write) -> immediate Hitboxes edit -> detach ----
+    // ---- S2: Quick Setup Reset Lab Settings (in-flight async write) -> immediate Input Viewer edit -> detach ----
     host::mem::clearArena();
     host::fakes::reset();
     host::card::reset();
@@ -1340,7 +1340,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     host::card::setDelay(3);
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
-    for (int i = 0; i < 9; i++)
+    for (int i = 0; i < 7; i++)
     {
         menu::osdQuick::step(0, pressDown);
         menu::osdQuick::step(0, none);
@@ -1353,7 +1353,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
     menu::osdQuick::step(0, none);
     menu::osdQuick::step(0, pressB);
     menu::osdQuick::step(0, none);
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 4; i++)
     {
         menu::osdQuick::step(0, pressUp);
         menu::osdQuick::step(0, none);
@@ -1365,7 +1365,7 @@ TEST(prop_storage, quick_setup_baseline_revert_and_post_reset_inflight_edit)
 
     host::card::setDelay(0);
     bootMatchFresh();
-    CHECK_EQ(1, static_cast<int>(main::settings().display.hitboxes));
+    CHECK_EQ(1, static_cast<int>(main::settings().display.inputViewer));
     storage::detach();
 
     // ---- S3: Incomplete PerCharBests load (OOM on initial load) must never overwrite v2 card ----
