@@ -4529,16 +4529,35 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     CHECK(ui::menuStep(menu, st, inRight));
     CHECK_EQ(40, static_cast<int>(main::settings().cpu.options.counterGround)); // Random (40), skipped Random Custom (39)
 
-    // 3. Action Overlays: Preset 0=Off clears all groups when stepped from 1=Standard; Play Sound is at index 1.
+    // 3. Action Overlays: 5-choice Preset (0=Off, 1=Actionable, 2=Audio Cues, 3=Movement, 4=Custom).
     const u8 ovPath[] = {ui::pages::P_DISPLAY, ui::pages::P_HUD_OVERLAYS, ui::pages::P_HMN_OVERLAYS};
     REQUIRE(ui::menuJump(menu, st, ovPath, 3));
     st.cursor[ui::pages::P_HMN_OVERLAYS] = 0; // Preset
     main::settings().overlay[0].preset = 0;
-    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Standard (1)
+    CHECK(ui::menuStep(menu, st, inRight)); // Off -> Actionable (1)
     CHECK_EQ(1, static_cast<int>(main::settings().overlay[0].preset));
+    CHECK_EQ(static_cast<int>(game::kOverlayGreen), static_cast<int>(main::settings().overlay[0].groups[game::kGroupActionable]));
+    CHECK_EQ(static_cast<int>(game::kOverlayCyan), static_cast<int>(main::settings().overlay[0].groups[game::kGroupIasa]));
+    CHECK_EQ(static_cast<int>(game::kOverlayRed), static_cast<int>(main::settings().overlay[0].groups[game::kGroupHitstun]));
+    CHECK_EQ(static_cast<int>(game::kOverlayOrange), static_cast<int>(main::settings().overlay[0].groups[game::kGroupShieldStun]));
+    CHECK_EQ(static_cast<int>(game::kOverlayRed), static_cast<int>(main::settings().overlay[0].groups[game::kGroupMissedLCancel]));
+    CHECK(ui::menuStep(menu, st, inRight)); // Actionable -> Audio Cues (2)
+    CHECK_EQ(2, static_cast<int>(main::settings().overlay[0].preset));
+    CHECK_EQ(static_cast<int>(game::kOverlayNone), static_cast<int>(main::settings().overlay[0].groups[game::kGroupActionable]));
+    CHECK_EQ(static_cast<int>(game::kOverlaySound), static_cast<int>(main::settings().overlay[0].groups[game::kGroupIasa]));
+    CHECK_EQ(static_cast<int>(game::kOverlaySound), static_cast<int>(main::settings().overlay[0].groups[game::kGroupCanFastfall]));
+    CHECK_EQ(static_cast<int>(game::kOverlaySound), static_cast<int>(main::settings().overlay[0].groups[game::kGroupMissedLCancel]));
+    CHECK_EQ(static_cast<int>(game::kOverlaySound), static_cast<int>(main::settings().overlay[0].groups[game::kGroupLedgeActionable]));
+    CHECK(ui::menuStep(menu, st, inRight)); // Audio Cues -> Movement (3)
+    CHECK_EQ(3, static_cast<int>(main::settings().overlay[0].preset));
     CHECK_EQ(static_cast<int>(game::kOverlayGreen), static_cast<int>(main::settings().overlay[0].groups[game::kGroupWait]));
+    CHECK_EQ(static_cast<int>(game::kOverlayCyan), static_cast<int>(main::settings().overlay[0].groups[game::kGroupDash]));
+    CHECK_EQ(static_cast<int>(game::kOverlayBlue), static_cast<int>(main::settings().overlay[0].groups[game::kGroupRun]));
     CHECK_EQ(static_cast<int>(game::kOverlayOrange), static_cast<int>(main::settings().overlay[0].groups[game::kGroupIasa]));
-    CHECK(ui::menuStep(menu, st, inLeft)); // Standard -> Off (0) clears groups!
+    // Step back to Off (0) clears all 16 groups cleanly.
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK(ui::menuStep(menu, st, inLeft));
+    CHECK(ui::menuStep(menu, st, inLeft));
     CHECK_EQ(0, static_cast<int>(main::settings().overlay[0].preset));
     for (int g = 0; g < main::kOverlayGroups; g++)
     {

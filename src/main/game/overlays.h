@@ -58,9 +58,23 @@ namespace game {
         bool quiet;          // no Play Sound (the lab replaying frames on its own)
     };
 
-    // The group that applies to a fighter: among active groups (bit g of
-    // `active`) with a choice other than None, the last in menu order; -1 if
-    // none.
+    // The visual colour tint group that applies to a fighter: among active
+    // groups with a colour choice (Red..Orange), the last in enum order; -1 if
+    // none. Skips Play Sound so audio cues never erase a simultaneous tint.
+    inline int overlayColorGroup(const u8* groups, u32 active)
+    {
+        for (int g = kOverlayGroupCount - 1; g >= 0; g--)
+        {
+            int c = groups[g];
+            if (c >= kOverlayRed && c <= kOverlayOrange && (active & (1u << g)) != 0)
+            {
+                return g;
+            }
+        }
+        return -1;
+    }
+
+    // Legacy precedence helper: highest-priority active group with any non-None choice.
     inline int overlayGroup(const u8* groups, u32 active)
     {
         for (int g = kOverlayGroupCount - 1; g >= 0; g--)
@@ -74,8 +88,46 @@ namespace game {
         return -1;
     }
 
-    // Whether Play Sound fires on this step: the active group is set to Play
-    // Sound and differs from the group that applied on the previous step.
+    // Bitmask of all currently active groups configured to Play Sound.
+    inline u32 overlaySoundMask(const u8* groups, u32 active)
+    {
+        u32 mask = 0u;
+        for (int g = 0; g < kOverlayGroupCount; g++)
+        {
+            u32 bit = 1u << g;
+            if ((active & bit) != 0u && groups[g] == kOverlaySound)
+            {
+                mask |= bit;
+            }
+        }
+        return mask;
+    }
+
+    // Rising-edge bitmask of Play Sound groups that just became active on this step.
+    inline u32 overlaySoundDueMask(u32 prevSoundMask, const u8* groups, u32 active)
+    {
+        return overlaySoundMask(groups, active) & ~prevSoundMask;
+    }
+
+    // Distinct 3-pitch dry Brawl menu SE mapping per state group:
+    //   Error / Miss (Missed L-Cancel) -> kSoundBack (2, falling dry tone)
+    //   Window Open / Ready (IASA, Ledge Actionable, Autocancel, Invincible) -> kSoundConfirm (1, rising chime)
+    //   Rhythm / Apex / Movement (Can Fastfall, Actionable, others) -> kSoundMove (0, soft neutral pip)
+    inline int overlaySoundForGroup(int group)
+    {
+        if (group == kGroupMissedLCancel)
+        {
+            return 2; // game::kSoundBack
+        }
+        if (group == kGroupIasa || group == kGroupLedgeActionable
+            || group == kGroupAutocancel || group == kGroupInvincible)
+        {
+            return 1; // game::kSoundConfirm
+        }
+        return 0; // game::kSoundMove
+    }
+
+    // Compatibility single-group helper kept for legacy callers.
     inline bool overlaySoundDue(int before, int group, const u8* groups)
     {
         return group >= 0 && group != before && groups[group] == kOverlaySound;

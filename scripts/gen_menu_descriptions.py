@@ -347,7 +347,7 @@ TABLES = {
         "Playback weight for Slot 12 when Random Slot is active.",
     ],
     "kOverlaysDesc": [
-        "Off, Standard, or Custom colors (lower rows override upper rows).",
+        "Off, Actionable, Audio Cues, Movement, or Custom overlay preset.",
         "Overlay color or sound while free to act.",
         "Overlay color or sound once a move reaches IASA frames.",
         "Overlay color or sound while in hitstun.",

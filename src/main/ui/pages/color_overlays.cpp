@@ -8,13 +8,15 @@ namespace tm {
 namespace ui {
 namespace pages {
 #ifndef __MWERKS__
-    TM_LABELS_BEGIN(kPreset) TM_L("Off") TM_L("Standard") TM_L("Custom") TM_LABELS_END
+    TM_LABELS_BEGIN(kPreset)
+        TM_L("Off") TM_L("Actionable") TM_L("Audio Cues") TM_L("Movement") TM_L("Custom")
+    TM_LABELS_END
     // In game::OverlayChoice order (Play Sound promoted to index 1).
     TM_LABELS_BEGIN(kColor)
         TM_L("None") TM_L("Play Sound") TM_L("Red") TM_L("Green") TM_L("Blue")
         TM_L("Yellow") TM_L("White") TM_L("Black") TM_L("Cyan") TM_L("Orange")
     TM_LABELS_END
-    TM_LABELS_ASSERT(kPreset, 3, tm_overlay_preset_match);
+    TM_LABELS_ASSERT(kPreset, 5, tm_overlay_preset_match);
     TM_LABELS_ASSERT(kColor, game::kOverlayChoiceCount, tm_overlay_choices_match);
 #endif
 
@@ -27,13 +29,16 @@ namespace pages {
         game::kGroupRun, game::kGroupFullHop, game::kGroupShortHop
     };
 
-    // ProjectPunch's overlays as Standard preset (color_overlay.cpp, MIT; see
-    // THIRD_PARTY_NOTICES.md): waiting green, dash cyan, run blue, IASA orange.
-    // Off (0) cleanly clears all 16 overlay groups.
+    // Pro Action Overlay presets:
+    //   0 = Off (clears all 16 groups)
+    //   1 = Actionable (Actionable Green, IASA Cyan, Hitstun Red, Shieldstun Orange, Missed L-Cancel Red)
+    //   2 = Audio Cues (zero-pixel 60 fps rhythm: IASA, Can Fastfall, Missed L-Cancel, Ledge Actionable)
+    //   3 = Movement (Wait Green, Dash Cyan, Run Blue, IASA Orange; classic ProjectPunch layout)
+    //   4 = Custom (manual edits preserved)
     static void applyPreset(int side)
     {
         main::OverlaySettings& o = main::settings().overlay[side];
-        if (o.preset == 2)
+        if (o.preset == 4)
         {
             return;
         }
@@ -42,6 +47,21 @@ namespace pages {
             o.groups[g] = game::kOverlayNone;
         }
         if (o.preset == 1)
+        {
+            o.groups[game::kGroupActionable] = game::kOverlayGreen;
+            o.groups[game::kGroupIasa] = game::kOverlayCyan;
+            o.groups[game::kGroupHitstun] = game::kOverlayRed;
+            o.groups[game::kGroupShieldStun] = game::kOverlayOrange;
+            o.groups[game::kGroupMissedLCancel] = game::kOverlayRed;
+        }
+        else if (o.preset == 2)
+        {
+            o.groups[game::kGroupIasa] = game::kOverlaySound;
+            o.groups[game::kGroupCanFastfall] = game::kOverlaySound;
+            o.groups[game::kGroupMissedLCancel] = game::kOverlaySound;
+            o.groups[game::kGroupLedgeActionable] = game::kOverlaySound;
+        }
+        else if (o.preset == 3)
         {
             o.groups[game::kGroupWait] = game::kOverlayGreen;
             o.groups[game::kGroupDash] = game::kOverlayCyan;
@@ -74,14 +94,14 @@ namespace pages {
                 break;
             }
         }
-        o.preset = any ? 2 : 0;
+        o.preset = any ? 4 : 0;
         int r = ui::activeRow();
         if (r >= 1 && r <= 16)
         {
             int g = kRowToGroup[r - 1];
             if (g < main::kOverlayGroups && o.groups[g] == game::kOverlaySound)
             {
-                ui::auditionAudioCue();
+                ui::auditionAudioCue(game::overlaySoundForGroup(g));
             }
         }
     }
@@ -99,7 +119,7 @@ namespace pages {
 #ifndef __MWERKS__
 #define TM_GROUP(side, g, name, onGroup) TM_CHOICE_P(name, overlay[side].groups[g], kColor, game::kOverlayChoiceCount, 0, onGroup)
 #define TM_OVERLAY_PAGE(side, onPreset, onGroup)                                                                     \
-    TM_CHOICE_P("Preset", overlay[side].preset, kPreset, 3, 0, onPreset),                                            \
+    TM_CHOICE_P("Preset", overlay[side].preset, kPreset, 5, 0, onPreset),                                            \
         TM_GROUP(side, 0, "Actionable", onGroup), TM_GROUP(side, 15, "IASA", onGroup),                               \
         TM_GROUP(side, 1, "Hitstun", onGroup), TM_GROUP(side, 16, "Shieldstun", onGroup),                            \
         TM_GROUP(side, 2, "Invincible", onGroup), TM_GROUP(side, 3, "Ledge Actionable", onGroup),                    \

@@ -259,12 +259,12 @@ namespace ui {
         static const gfx::Rgba kTint[main::kColorblindCount][8] = {
             // Off: Red, Green, Blue, Yellow, White, Black, Cyan, Orange
             {0xE63746AFu, 0x2DD273AFu, 0x4182F5AFu, 0xF5CD32AFu, 0xEBF0F8AFu, 0x20242CB9u, 0x2DD7E1AFu, 0xF5822DAFu},
-            // Deuteran (M-cone): Red->Magenta, Green->Sky-Cyan, Yellow->Bright Gold, Cyan->Vivid Aqua, Orange->Deep Amber
-            {0xE82A74AFu, 0x33C4FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00C8E8AFu, 0xF59E0BAFu},
-            // Protan (L-cone): Red->Vivid Orange, Green->Sky-Cyan, Yellow->Lemon Gold, Cyan->Vivid Aqua, Orange->Magenta
-            {0xFF801CAFu, 0x38D0FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00C8E8AFu, 0xE860C8AFu},
-            // Tritan (S-cone): Red->Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Vivid Seafoam, Orange->Coral
-            {0xF22E3EAFu, 0x14E6DCAFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0x00D8C8AFu, 0xFF7868AFu}
+            // Deuteran (M-cone): Red->Magenta, Green->Deep Sky, Yellow->Gold, Cyan->Ice Aqua, Orange->Amber
+            {0xE82A74AFu, 0x2090FFAFu, 0x2563EBAFu, 0xFFE044AFu, 0xF4F7FCAFu, 0x20242CB9u, 0xDCF8FFAFu, 0xF59E0BAFu},
+            // Protan (L-cone): Red->Deep Burnt Amber, Green->Deep Sky, Yellow->Lemon, Cyan->Ice Aqua, Orange->Bright Gold
+            {0xC84A00AFu, 0x1888FFAFu, 0x245CE6AFu, 0xFFF05AAFu, 0xF4F7FCAFu, 0x20242CB9u, 0xDCFAFFAFu, 0xFFE848AFu},
+            // Tritan (S-cone): Red->Deep Crimson, Green->Teal, Blue->Deep Ocean, Yellow->Pink, Cyan->Ice Mist, Orange->Warm Coral
+            {0xD81828AFu, 0x10B8B0AFu, 0x0E8FA8AFu, 0xFF9EC8AFu, 0xF4F7FCAFu, 0x20242CB9u, 0xE8FAFFAFu, 0xFFA290AFu}
         };
         return kTint[clampColorblindMode(mode)][choice - 2u];
     }
