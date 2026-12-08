@@ -669,7 +669,6 @@ namespace extra {
             {
                 u32 fs = f.fa->footstoolCount;
                 u32 lk = f.fa->lockCount;
-                u32 agt = f.fa->agtCount + f.fa->groundedGlideTossCount;
                 u32 fail = f.fa->failLockoutCount;
                 u32 packedFsLk = (fs & 0xFFFFu) | ((lk & 0xFFFFu) << 16);
                 if (!syncOnly)
@@ -678,18 +677,6 @@ namespace extra {
                     {
                         ev = 4;
                         msg = 34;
-                    }
-                    else if (agt != st.prev[1])
-                    {
-                        const AgtResult& ar = f.fa->lastAgt;
-                        arg = ar.throwFrame > 0 ? static_cast<int>(ar.throwFrame) : 1;
-                        ev = (ar.isAerial && ar.throwFrame <= 1) ? 4 : 3;
-                        msg = ar.isAerial ? 38 : 39;
-                        if (ar.agtChainCount > st.bestMetric)
-                        {
-                            st.bestMetric = ar.agtChainCount;
-                            st.hasBestMetric = 1;
-                        }
                     }
                     else if (fs != (st.prev[0] & 0xFFFFu))
                     {
@@ -707,7 +694,6 @@ namespace extra {
                     }
                 }
                 st.prev[0] = packedFsLk;
-                st.prev[1] = agt;
                 st.prev[2] = fail;
             }
             break;

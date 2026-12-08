@@ -189,6 +189,7 @@ namespace extra {
                 comboCfg.recoveryTrainer = 1;
                 comboCfg.fixPosition = 0;
                 comboCfg.recoveryMixup = cfg.edgeguardMixup;
+                s.cpu.lockPercent = 0;
                 cpuOpts.tdi = cpu::kTdiSurvival;
                 break;
 
@@ -206,6 +207,7 @@ namespace extra {
                     cpuOpts.behavior = cpu::kBehaviorShield;
                     cpuOpts.infiniteShields = cpu::kShieldsOn;
                     cpuOpts.shieldHealth = cpu::kShieldFull;
+                    cpuOpts.shieldTiming = cpu::kShieldTimingFullMove;
                     cpuOpts.counterShield = resolveOosCounterShield(cfg.oosAction);
                     cpuOpts.counterGround = kCounterGroundJab;
                     cpuOpts.counterAir = kCounterAirJumpNeutral;
@@ -268,16 +270,23 @@ namespace extra {
                 {
                     s.general.diDisplay = 1;
                 }
-                break;
-
-            case kScenarioFloorhug:
-                if (cfg.ccPercent < kCcPctCurrent)
+                if (cfg.grabAction != kGrabActStand && cfg.grabPctMode >= kGrabPctLow20
+                    && cfg.grabPctMode < kGrabPctCount)
                 {
-                    static const u8 kCcPcts[3] = {0, 15, 30};
-                    s.general.playerPercent = kCcPcts[cfg.ccPercent];
+                    static const u8 kGrabTierPcts[3] = {20, 65, 110};
+                    s.general.playerPercent = kGrabTierPcts[cfg.grabPctMode - 1u];
                     s.general.lockPlayerPercent = 1;
                 }
                 break;
+
+            case kScenarioFloorhug:
+            {
+                static const u8 kCcPcts[4] = {0, 15, 30, 50};
+                u8 ci = cfg.ccPercent < 4u ? cfg.ccPercent : 1u;
+                s.general.playerPercent = kCcPcts[ci];
+                s.general.lockPlayerPercent = 1;
+                break;
+            }
 
             default:
                 break;

@@ -4556,5 +4556,69 @@ TEST(lab_menu, wave2b_menu_consolidation_empty_slot_skip_and_overlay_reset)
     ui::pages::syncSlotChancesSide();
     CHECK_EQ(25, ui::optionValue(menu, ui::pages::kSlotChances.options[0]));
 
+    // 5. Wave 2B Bucket 1 menu gates:
+    //    (a) Combo Lab: switching Combo Escape -> Counter seeds non-zero default counters when all 3 were 0.
+    main::setExtraHooks(&kNoHooks);
+    ui::pages::ScenarioMenuState* sm = ui::pages::scenarioMenuState();
+    memset(sm, 0, sizeof(*sm));
+    sm->preset = ui::pages::kPresetComboLab;
+    main::settings().cpu.options.counterGround = 0;
+    main::settings().cpu.options.counterAir = 0;
+    main::settings().cpu.options.counterShield = 0;
+    main::settings().comboTrainer.postHitstunEscape = main::kComboEscapeJumpInvuln;
+    st.railFocus = false;
+    st.depth = 0;
+    st.stack[0] = ui::pages::P_SCENARIOS;
+    st.cursor[ui::pages::P_SCENARIOS] = 4; // Combo Escape
+    CHECK(ui::menuStep(menu, st, inRight)); // Jump Out -> Counter
+    CHECK_EQ(static_cast<int>(main::kComboEscapeCounter), static_cast<int>(main::settings().comboTrainer.postHitstunEscape));
+    CHECK(main::settings().cpu.options.counterGround != 0);
+    CHECK(main::settings().cpu.options.counterAir != 0);
+    CHECK(main::settings().cpu.options.counterShield != 0);
+
+    //    (b) Shield Drop: On-Plat hides both CPU Spacing (36) and CPU Facing (37); Off hides CPU Facing only.
+    sm->preset = ui::pages::kPresetShieldDrop;
+    sm->shieldDropAttack = 0; // Full-Hop U-Air
+    CHECK(ui::pages::kScenarios.options[36].enabled());
+    CHECK(ui::pages::kScenarios.options[37].enabled());
+    sm->shieldDropAttack = 2; // On-Plat
+    CHECK(!ui::pages::kScenarios.options[36].enabled());
+    CHECK(!ui::pages::kScenarios.options[37].enabled());
+    sm->shieldDropAttack = 4; // Off
+    CHECK(ui::pages::kScenarios.options[36].enabled());
+    CHECK(!ui::pages::kScenarios.options[37].enabled());
+
+    //    (c) Grab Defense: Stand (P1 Grabs) hides P1 Damage (41).
+    sm->preset = ui::pages::kPresetGrabEscape;
+    sm->grabAction = 1; // Random Throw
+    CHECK(ui::pages::kScenarios.options[41].enabled());
+    sm->grabAction = 6; // Stand (P1 Grabs)
+    CHECK(!ui::pages::kScenarios.options[41].enabled());
+
+    //    (d) Ledgetech: Difficulty hides in Below-Ledge + Always Active, shows in Timed or Offstage Spike.
+    sm->preset = ui::pages::kPresetLedgetech;
+    sm->ledgetechTiming = 0; // Always Active
+    ui::pages::ScenarioExtMenuState* ext = ui::pages::scenarioExtMenuState();
+    memset(ext, 0, sizeof(*ext));
+    ext->ledgetechMode = 0; // Below-Ledge
+    CHECK(extra::curatedMenuInstall(extra::kCurModeLedgetech, NULL));
+    const ui::Page* ltMain = ui::labMenu().pages[extra::kBttPageMain];
+    REQUIRE(ltMain != NULL);
+    int diffRow = -1;
+    for (int r = 0; r < ltMain->count; r++)
+    {
+        if (ltMain->options[r].name != NULL && strcmp(ltMain->options[r].name, "Difficulty") == 0) diffRow = r;
+    }
+    REQUIRE(diffRow >= 0 && ltMain->options[diffRow].enabled != NULL);
+    CHECK(!ltMain->options[diffRow].enabled()); // Below-Ledge + Always Active -> hidden!
+    sm->ledgetechTiming = 1; // Timed
+    CHECK(ltMain->options[diffRow].enabled());
+    sm->ledgetechTiming = 0;
+    ext->ledgetechMode = 1; // Offstage Spike
+    CHECK(ltMain->options[diffRow].enabled());
+    CHECK(extra::curatedMenuUninstall());
+
+    sm->preset = ui::pages::kPresetOff;
+    main::setExtraHooks(NULL);
     storage::detach();
 }

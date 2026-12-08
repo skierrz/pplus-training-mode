@@ -74,6 +74,19 @@ namespace pages {
     }
 
     static bool scenarioComboLabActive() { return presetIs(kPresetComboLab); }
+    static void comboEscapeChanged()
+    {
+        if (main::settings().comboTrainer.postHitstunEscape == main::kComboEscapeCounter)
+        {
+            cpu::CpuOptions& c = main::settings().cpu.options;
+            if (c.counterGround == 0 && c.counterAir == 0 && c.counterShield == 0)
+            {
+                c.counterGround = cpu::kGroundSpotdodge;
+                c.counterAir = cpu::kAirJumpNeutral;
+                c.counterShield = cpu::kShieldGrab;
+            }
+        }
+    }
     static bool scenarioEditAirPoolActive()
     {
         return editPoolActive(kPresetComboLab, cpu::kListAir,
@@ -109,9 +122,22 @@ namespace pages {
         return presetFieldEq(kPresetShieldPressure, offsetof(ScenarioMenuState, shieldRole), 1, true);
     }
     static bool scenarioShieldDropActive() { return presetIs(kPresetShieldDrop); }
+    static bool scenarioSdSpacingActive()
+    {
+        return scenarioShieldDropActive() && scenarioMenuState()->shieldDropAttack != 2;
+    }
+    static bool scenarioSdFacingActive()
+    {
+        u8 atk = scenarioMenuState()->shieldDropAttack;
+        return scenarioShieldDropActive() && atk != 2 && atk != 4;
+    }
     static bool scenarioLedgetechActive() { return presetIs(kPresetLedgetech); }
     static bool scenarioSlideOffActive() { return presetIs(kPresetSlideOff); }
     static bool scenarioGrabActive() { return presetIs(kPresetGrabEscape); }
+    static bool scenarioGrabDmgActive()
+    {
+        return scenarioGrabActive() && scenarioMenuState()->grabAction != 6;
+    }
     static bool scenarioMultiHitActive() { return presetIs(kPresetMultiHitSdi); }
 
     static void practiceChanged() { main::extraScenarioCall(main::kScenarioPracticeChanged); }
@@ -191,7 +217,7 @@ namespace pages {
     TM_LABELS_BEGIN(kGrabActions)
         TM_L("Hold (Mash Out)") TM_L("Random Throw") TM_L("F-Throw") TM_L("B-Throw") TM_L("U-Throw") TM_L("D-Throw") TM_L("Stand (P1 Grabs)")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kGrabPctModes) TM_L("Random 0-79%") TM_L("Current P1 %") TM_LABELS_END
+    TM_LABELS_BEGIN(kGrabPctModes) TM_L("Random 0-79%") TM_L("Low 20%") TM_L("Mid 65%") TM_L("Kill 110%") TM_LABELS_END
     TM_LABELS_BEGIN(kMultiHitMoves)
         TM_L("Auto (Best)") TM_L("Nair") TM_L("Fair") TM_L("Uair") TM_L("Dair") TM_L("Rapid Jab") TM_L("Up B") TM_L("Side B") TM_L("Down B")
     TM_LABELS_END
@@ -228,8 +254,8 @@ namespace pages {
         TM_SCEN_CHOICE("Spacing & % Jitter", variance, kVariances, 4, 0, scenarioActive),
         // Combo Lab inline quick-knobs
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.postHitstunEscape),
-                        main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes, NULL,
-                        scenarioComboLabActive),
+                        main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes,
+                        comboEscapeChanged, scenarioComboLabActive),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Escape Pool", NULL,
                NULL, scenarioEditAirPoolActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetDelay), main::kComboDelayCount,
@@ -281,14 +307,14 @@ namespace pages {
         // Shield Drop rows
         TM_SCEN_CHOICE("Platform", shieldDropPlat, kShieldDropPlats, 4, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 5, 0, scenarioShieldDropActive),
-        TM_SCEN_CHOICE("CPU Spacing", shieldDropSpacing, kShieldDropSpacing, 4, 0, scenarioShieldDropActive),
-        TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioShieldDropActive),
+        TM_SCEN_CHOICE("CPU Spacing", shieldDropSpacing, kShieldDropSpacing, 4, 0, scenarioSdSpacingActive),
+        TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioSdFacingActive),
         // Slide-Off rows
         TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 2, scenarioSlideOffActive),
         TM_SCEN_CHOICE("CPU Attack", slideOffAttack, kSlideOffAttacks, 5, 0, scenarioSlideOffActive),
         // Grab Defense rows
         TM_SCEN_CHOICE("CPU Action", grabAction, kGrabActions, 7, 0, scenarioGrabActive),
-        TM_SCEN_CHOICE("P1 Damage", grabPctMode, kGrabPctModes, 2, 0, scenarioGrabActive),
+        TM_SCEN_CHOICE("P1 Damage", grabPctMode, kGrabPctModes, 4, 0, scenarioGrabDmgActive),
         // Multi-Hit SDI rows
         TM_SCEN_CHOICE("Multi-Hit Move", multiHitMove, kMultiHitMoves, 9, 0, scenarioMultiHitActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Now", NULL,

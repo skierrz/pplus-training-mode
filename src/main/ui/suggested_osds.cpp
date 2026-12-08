@@ -35,7 +35,7 @@ namespace ui {
             0u,                                 // reserved (15)
             0u,                                 // reserved (16)
             0u,                                 // kDrillComboBreakRush (17)
-            kSugLockoutTimers                   // kDrillFootstoolAgt (18)
+            0u                                  // kDrillFootstoolAgt (18)
         };
         return activeDrill < drills::kDrillIdCount ? kDrillMasks[activeDrill] : 0u;
     }
