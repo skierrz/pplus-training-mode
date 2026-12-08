@@ -76,6 +76,7 @@ namespace extra {
     };
 
     static TimingMeterNet* s_net = NULL;
+    static TimingMeterNet s_netBuf;
 
 #if TM_TEST_TELEMETRY
     static void syncDebugSlot(TimingMeterNet& net, int p, s16 actIn)
@@ -122,8 +123,8 @@ namespace extra {
 
     void timingMeterAttach()
     {
-        freeNetPtr(s_net);
-        TimingMeterNet* const net = allocNetArray<TimingMeterNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        TimingMeterNet* const net = &s_netBuf;
         s_net = net;
         if (net == NULL)
         {
@@ -138,7 +139,7 @@ namespace extra {
     void timingMeterDetach()
     {
         timingMeterReset();
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void timingMeterFrame()

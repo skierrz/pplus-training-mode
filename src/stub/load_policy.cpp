@@ -2,6 +2,7 @@
 #include "stub/load_policy.h"
 
 #include <gm/gm_global.h>
+#include <string.h>
 
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
@@ -54,6 +55,16 @@ namespace policy {
         return game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T';
     }
 
+    static void setExtraFallback(Placement& p)
+    {
+        p.hasFallback = true;
+        p.fallbackHeap = Heaps::AssistFigureResource;
+        p.fallbackOnlyIfEmpty = true;
+    }
+
+    // Matches the pure host-tested decision contract in load_policy_core.h
+    // (decideExternalReplayLoad / decideReplayPlacement / decideMeleePlacement)
+    // without allocating three gate-input structs on the stub's stack.
     u32 forSceneStart(const gfScene* scene, Placement out[kMaxPlacements])
     {
         const u8* block = dispatch::table().services.settings();
@@ -63,86 +74,96 @@ namespace policy {
         {
             return kPlanNone;
         }
+        memset(out, 0, sizeof(Placement) * kMaxPlacements);
         out[0].heap = kOverlayMenu;
-        out[0].onlyIfEmpty = false;
+        const char* seq = game::sequenceName();
         if (game::sceneIs(scene, "scMelee"))
         {
-            out[0].kind = iface::kKindMatch;
-            out[1].kind = iface::kKindExtra;
-            out[1].heap = Heaps::PokemonResource;
-            out[1].onlyIfEmpty = true;
             if (!game::isRam(g_GameGlobal) || !game::isRam(g_GameGlobal->m_modeMelee))
             {
                 return kPlanNone;
             }
+            out[0].kind = iface::kKindMatch;
+            out[1].kind = iface::kKindExtra;
+            out[1].heap = Heaps::PokemonResource;
+            out[1].onlyIfEmpty = true;
             const u8* mode = reinterpret_cast<const u8*>(g_GameGlobal->m_modeMelee);
             int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
-            if (extBridgeArmed && game::sequenceIs("sqVsMelee"))
+            bool vsMode = (gm == kMeleeGameMode || gm == kSpecialMeleeGameMode);
+            bool isVsSeq = strcmp(seq, "sqVsMelee") == 0;
+            if (extBridgeArmed && isVsSeq)
             {
-                ExternalReplayGateInput ein;
-                ein.sceneIsMelee = true;
-                ein.isSqVsMelee = true;
-                ein.gameMode = gm;
-                ein.bridgeArmed = true;
-                MatchPlan plan = decideExternalReplayLoad(ein);
-                if (plan == kPlanNone)
+                if (!vsMode)
                 {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
                 out[1].onlyIfEmpty = false;
-                return plan;
+                setExtraFallback(out[1]);
+                return kPlanMatchAndExtra;
             }
             if (netplay)
             {
                 return kPlanNone;
             }
-            if (game::sequenceIs("sqReplay"))
+            bool itemsOn = mode[kItemFrequencyOffset] != 0;
+            u8 itemBits = mode[kItemSwitchLowByte];
+            bool assistOn = itemsOn && (itemBits & kAssistTrophyMask) != 0;
+            bool pokeOn = itemsOn && (itemBits & kPokeBallMask) != 0;
+            bool setOk = settingsHeaderValid(block);
+            if (strcmp(seq, "sqReplay") == 0)
             {
-                ReplayGateInput rin;
-                rin.sceneIsMelee = true;
-                rin.isSqReplay = true;
-                rin.gameMode = gm;
-                rin.isNetplayGct = false;
-                rin.isNetplayVsync = false;
-                rin.replayOptInEnabled = replayTakeoverOptIn(block);
-                MatchPlan plan = decideReplayLoad(rin);
-                if (plan == kPlanNone)
+                if (!vsMode || !setOk || block[block::kReplayTakeoverOffset] == 0)
                 {
                     return kPlanNone;
                 }
                 out[0].onlyIfEmpty = true;
-                out[1].onlyIfEmpty = false;
-                return plan;
+                if (pokeOn && !assistOn)
+                {
+                    out[1].heap = Heaps::AssistFigureResource;
+                }
+                else
+                {
+                    out[1].onlyIfEmpty = false;
+                    if (!assistOn)
+                    {
+                        setExtraFallback(out[1]);
+                    }
+                }
+                return kPlanMatchAndExtra;
             }
-            bool itemsOn = mode[kItemFrequencyOffset] != 0;
-            SceneGateInput sin;
-            sin.sceneIsMelee = true;
-            sin.trainingMode = gm == kTrainingGameMode;
-            sin.isSqVsMelee = game::sequenceIs("sqVsMelee");
-            sin.gameMode = gm;
-            sin.isNetplayGct = false;
-            sin.isNetplayVsync = false;
-            sin.isReplayFlag = *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u;
-            sin.optInEnabled = offlineVersusOptIn(block);
-            sin.assistTrophiesEnabled = itemsOn && (mode[kItemSwitchLowByte] & kAssistTrophyMask) != 0;
-            sin.pokeBallsEnabled = itemsOn && (mode[kItemSwitchLowByte] & kPokeBallMask) != 0;
-            sin.activePlayers = 0u;
-            ExtraHeapChoice extraHeap = kExtraHeapNone;
-            MatchPlan plan = decideMeleePlacement(sin, extraHeap);
-            if (extraHeap == kExtraHeapAssist)
+            if (game::code_probe::hasReplaysHook() && *reinterpret_cast<const u32*>(kReplayFlagAddr) == 1u)
             {
-                out[1].heap = Heaps::AssistFigureResource;
+                return kPlanNone;
             }
-            if (plan == kPlanMatchExtraAndExtra2)
+            if (gm == kTrainingGameMode)
             {
+                setExtraFallback(out[1]);
                 out[2].kind = iface::kKindExtra2;
                 out[2].heap = Heaps::AssistFigureResource;
                 out[2].onlyIfEmpty = true;
+                return kPlanMatchExtraAndExtra2;
             }
-            return plan;
+            if (gm != kMeleeGameMode || !isVsSeq || !setOk || block[block::kOfflineVersusOffset] == 0)
+            {
+                return kPlanNone;
+            }
+            if (!pokeOn)
+            {
+                if (!assistOn)
+                {
+                    setExtraFallback(out[1]);
+                }
+                return kPlanMatchAndExtra;
+            }
+            if (!assistOn)
+            {
+                out[1].heap = Heaps::AssistFigureResource;
+                return kPlanMatchAndExtra;
+            }
+            return kPlanMatchOnly;
         }
-        if (!netplay && game::sceneIs(scene, "scSelctCharacter") && game::sequenceIs("sqTraining"))
+        if (!netplay && game::sceneIs(scene, "scSelctCharacter") && strcmp(seq, "sqTraining") == 0)
         {
             out[0].kind = iface::kKindMenu;
             return 1;

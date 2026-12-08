@@ -14,6 +14,7 @@
 #include "extra/item_training.h"
 #include "extra/lab_tools.h"
 #include "extra/ledge_pocket_draw.h"
+#include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
 #include "extra/module.h"
 #include "extra/olimar_lab.h"
@@ -267,6 +268,11 @@ namespace extra2 {
         techTrackerHumanFighterLabel
     };
 
+    // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle
+    // AssistFigureResource .bss (already excluded from savestates by Slot 2),
+    // keeping StockResource and Heaps::Network completely free of menu strings.
+    static u32 s_menuDescBacking[(48 * 1024) / 4];
+
     static void detach();
 
     static bool attach(iface::Interface* iface)
@@ -276,6 +282,7 @@ namespace extra2 {
         {
             return false;
         }
+        menuDescBindBacking(reinterpret_cast<u8*>(s_menuDescBacking), static_cast<u32>(sizeof(s_menuDescBacking)));
         comboTrainerAttach();
         techTrackerAttach();
         curatedIsolationAttach();
@@ -317,6 +324,7 @@ namespace extra2 {
         curatedIsolationDetach();
         characterRngDetach();
         comboTrainerDetach();
+        menuDescUnbindBacking();
         TM_LOG("extra2: detaching\n");
     }
 

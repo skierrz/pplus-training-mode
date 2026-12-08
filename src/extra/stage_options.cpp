@@ -585,6 +585,10 @@ namespace extra {
 
         static bool swapGroundAnim(Ground* g, u8 wantAnim)
         {
+            if (g == NULL || wantAnim >= g->m_modelAnimNum)
+            {
+                return false;
+            }
             VSetAnim4 setAnim = reinterpret_cast<VSetAnim4>(vtableSlot(g, 0x1E0));
             if (setAnim == NULL)
             {

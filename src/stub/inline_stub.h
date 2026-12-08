@@ -20,6 +20,9 @@ namespace inline_stub {
     // True if `stub` looks like the stub for `site` whose first word is `original`.
     bool belongsTo(const u32* stub, u32 site, u32 original);
 
+    // Index of the tail `b <site + 4>` word in a recognised stub, or -1.
+    int tailBranchIndex(const u32* stub, u32 site);
+
     const char* describe(Result result);
 }
 }

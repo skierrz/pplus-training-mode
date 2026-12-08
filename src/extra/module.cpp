@@ -57,6 +57,7 @@
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/drill_session.h"
+#include "shared/game/mem.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
@@ -80,7 +81,7 @@ namespace extra {
     static bool s_vsReadOnly = false;
     static bool s_replaySession = false;
     static bool s_replayPromoted = false;
-    static main::ExtraHooks* s_dynHooks = NULL;
+    static bool s_replaySubsAttached = false;
     static const Extra2Bridge* s_extra2 = NULL;
     static main::ExtraHooks s_trainHooks;
     static void syncReplayPromotion();
@@ -641,12 +642,24 @@ namespace extra {
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
+    static void resetReplaySubsystems()
+    {
+        storage::recordingDetach();
+        record::liteStartState().clear();
+        adaptiveCpuReset();
+        pplusRecoveryReset(-1);
+    }
+
     static void detachReplaySubsystems()
     {
         storage::recordingDetach();
         record::liteStartState().clear();
-        adaptiveCpuDetach();
-        pplusRecoveryDetach();
+        if (s_replaySubsAttached)
+        {
+            adaptiveCpuDetach();
+            pplusRecoveryDetach();
+            s_replaySubsAttached = false;
+        }
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -658,10 +671,9 @@ namespace extra {
         {
             return;
         }
-        detachReplaySubsystems();
+        resetReplaySubsystems();
         s_replayPromoted = false;
         main::setExtraHooks(&kVsReadOnlyHooks);
-        freeNetPtr(s_dynHooks);
         TM_LOG("extra: replay takeover demoted to passive watch\n");
     }
 
@@ -670,25 +682,28 @@ namespace extra {
         bool want = s_replaySession && game::replayActive();
         if (want && !s_replayPromoted)
         {
-            s_dynHooks = allocNetArray<main::ExtraHooks>(1u);
-            if (s_dynHooks == NULL)
+            if (!s_replaySubsAttached)
             {
-                return;
+                pplusRecoveryAttach();
+                adaptiveCpuAttach();
+                s_replaySubsAttached = true;
             }
-            pplusRecoveryAttach();
-            adaptiveCpuAttach();
+            else
+            {
+                pplusRecoveryReset(-1);
+                adaptiveCpuReset();
+            }
             record::liteStartState().clear();
             storage::recordingAttach(main::services().settings());
-            fillReplayPromotedHooks(*s_dynHooks);
-            if (main::setExtraHooks(s_dynHooks))
+            fillReplayPromotedHooks(s_trainHooks);
+            if (main::setExtraHooks(&s_trainHooks))
             {
                 s_replayPromoted = true;
                 TM_LOG("extra: replay takeover promoted\n");
             }
             else
             {
-                detachReplaySubsystems();
-                freeNetPtr(s_dynHooks);
+                resetReplaySubsystems();
             }
         }
         else if (!want && s_replayPromoted)
@@ -701,6 +716,7 @@ namespace extra {
 
     static bool attach(iface::Interface* iface)
     {
+        game::initMem2End();
         if (iface->version != iface::kVersion || main::kModule.magic != iface::kModuleMagic)
         {
             return false;
@@ -710,6 +726,7 @@ namespace extra {
         s_vsReadOnly = !game::trainingGameMode();
         s_replaySession = false;
         s_replayPromoted = false;
+        s_replaySubsAttached = false;
         if (s_vsReadOnly)
         {
             bool isSqReplay = game::sequenceIs("sqReplay");
@@ -717,6 +734,11 @@ namespace extra {
                                && replay::bridgeOfflinePlaybackArmed(main::services().settings());
             bool isReplay = isSqReplay || isExtReplay;
             s_replaySession = isReplay;
+#if TM_TEST_TELEMETRY
+            setArenaHint(isReplay ? (72u * 1024u) : (60u * 1024u));
+#else
+            setArenaHint(isReplay ? (64u * 1024u) : (56u * 1024u));
+#endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();
             extraFrameSnapshotAttach();
@@ -749,9 +771,16 @@ namespace extra {
             return true;
         }
         s_extra2 = NULL;
+#if TM_TEST_TELEMETRY
+        setArenaHint(68u * 1024u);
+#else
+        setArenaHint(60u * 1024u);
+#endif
         game::statusNamesAttach();
         extraFrameSnapshotAttach();
-        menuDescAttach();
+        // In Training Mode, extra2 binds its idle AssistFigureResource .bss for
+        // MenuDescNet right after extra attaches (0 B in StockResource/Network).
+        // If extra2 does not load, optionDesc()/extraString() attach lazily.
         stageGeomAttach();
         pplusRecoveryAttach();
         coreDrillEnginesAttach();
@@ -794,6 +823,7 @@ namespace extra {
         if (s_vsReadOnly)
         {
             demoteReplayTakeover();
+            detachReplaySubsystems();
             s_replaySession = false;
 #ifdef TM_ENABLE_TMS_STREAMER
             tmsStreamerDetach();
@@ -817,7 +847,6 @@ namespace extra {
             extraFrameSnapshotDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
-            freeNetPtr(s_dynHooks);
             s_vsReadOnly = false;
             TM_LOG("extra: detaching\n");
             return;

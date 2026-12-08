@@ -175,7 +175,8 @@ namespace display {
             void* pattern = reinterpret_cast<void*>(reinterpret_cast<u32>(data) + kStalePattern);
             if (game::isRam(reinterpret_cast<const void*>(game::wordAt(pattern, 0))))
             {
-                reinterpret_cast<ClearPatternFn>(kClearPattern)(pattern);
+                u32 fn = game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, kClearPattern);
+                reinterpret_cast<ClearPatternFn>(fn)(pattern);
             }
         }
     }
@@ -294,7 +295,8 @@ namespace display {
         memset(&rt, 0, sizeof(rt));
         rt.rateSaved = kNormalRate;
         rt.layersOk = codeIs(kSetLayer, kSetLayerWords, 6);
-        rt.staleOk = codeIs(kClearPattern, kClearPatternWords, 4);
+        rt.staleOk = codeIs(game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, kClearPattern),
+                            kClearPatternWords, 4);
         rt.cameraOk = codeIs(kCameraGetInstance, kGetInstanceWords, 2)
                       && codeIs(kCameraChangeInput, kChangeInputWords, 8)
                       && codeIs(kSetCameraType, kSetCameraTypeWords, 8);

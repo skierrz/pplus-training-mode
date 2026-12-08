@@ -133,6 +133,7 @@ namespace extra {
         };
 
         static RushNet* s_net = NULL;
+        static RushNet s_netBuf;
 
         // Smooth periodic approximation for gentle 3D target yaw/shatter spin (zero libm relocs).
         void unitWave16(float phase, float& outSin, float& outCos)
@@ -815,10 +816,9 @@ namespace extra {
     {
         TM_STATIC_ASSERT(kRushBestSlot == drills::kDrillComboBreakRush, tm_rush_best_slot_matches_drill_id);
         TM_STATIC_ASSERT(kRushBestSlot30 == drills::kBestSlotBreakTargets30, tm_rush_best_slot30_matches);
-        freeNetPtr(s_net);
-        RushNet* const net = allocNetArray<RushNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        RushNet* const net = &s_netBuf;
         s_net = net;
-        if (net == NULL) return;
         net->sess = drills::sessionIn(main::services().settings());
         net->shapeOk = collShapeSupported() ? 1 : 0;
         net->padFresh = 1u;
@@ -864,7 +864,7 @@ namespace extra {
             }
             releaseTargetTex(*net);
         }
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void comboBreakRushReset()

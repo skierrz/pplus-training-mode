@@ -32,7 +32,22 @@ namespace main {
 #elif defined(TM_MODULE_MENU)
 #include "menu/services.h"
 #define TM_LOG(...) ::tm::menu::services().log("[" TM_PLUGIN_NAME "] " __VA_ARGS__)
+#elif defined(TM_MODULE_STUB) && defined(__MWERKS__) && (!defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0))
+namespace tm {
+namespace stub {
+    void logf(const char* fmt, ...);
+}
+}
+#define TM_LOG(...) ::tm::stub::logf(__VA_ARGS__)
 #else
 #include <OS/OSError.h>
 #define TM_LOG(...) OSReport("[" TM_PLUGIN_NAME "] " __VA_ARGS__)
+#endif
+
+// Diagnostic stub logs compiled out in shipping TELEMETRY=0 builds to keep
+// Heaps::Syringe footprint minimal alongside heavy modpack plugins.
+#if defined(TM_MODULE_STUB) && defined(TM_TEST_TELEMETRY) && (TM_TEST_TELEMETRY == 0)
+#define TM_STUB_LOG(...) ((void)0)
+#else
+#define TM_STUB_LOG(...) TM_LOG(__VA_ARGS__)
 #endif

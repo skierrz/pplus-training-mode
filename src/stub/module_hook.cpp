@@ -17,7 +17,7 @@ namespace hook {
         void (*entry)();
         u32 address; // where it was installed on the last load, or 0
     };
-    enum { kMaxModuleHooks = 5 };
+    enum { kMaxModuleHooks = 4 };
     static PendingModuleHook s_moduleHooks[kMaxModuleHooks];
     static u32 s_moduleHookCount = 0;
     static CoreApi* s_api = NULL;
@@ -37,9 +37,13 @@ namespace hook {
                 continue;
             }
             u32 text = header->getTextSectionAddr();
+            if (text < 0x80000000u || text >= 0x81800000u || pending.site->offset >= 0x81800000u - text)
+            {
+                pending.address = 0;
+                continue;
+            }
             const Site site = {pending.site->name, text + pending.site->offset, pending.site->expected,
                                pending.site->count};
-            TM_LOG("hook %s: module %u loaded, .text at %08x\n", site.name, header->info.id, text);
             pending.address = installInline(s_api, site, pending.entry) ? site.address : 0;
         }
     }
@@ -48,7 +52,6 @@ namespace hook {
     {
         if (s_moduleHookCount == kMaxModuleHooks)
         {
-            TM_LOG("hook %s: no slot left for a module hook\n", site.name);
             return false;
         }
         if (s_api == NULL)
@@ -60,7 +63,6 @@ namespace hook {
         pending.site = &site;
         pending.entry = entry;
         pending.address = 0;
-        TM_LOG("hook %s: waiting for module %u (.text+%x)\n", site.name, site.moduleId, site.offset);
         return true;
     }
 

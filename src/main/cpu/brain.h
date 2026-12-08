@@ -201,6 +201,7 @@ namespace cpu {
 #include "main/settings.h"
 #include "shared/game/frame.h"
 #include "shared/game/heap.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/status_ids.h"
 #include "shared/game/stick.h"
@@ -264,7 +265,13 @@ namespace cpu {
 
     static float param(int id, float fallback)
     {
-        float v = *reinterpret_cast<const float*>(kParams + 4 * id);
+        u32 base = game::code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 6u, addrs::rel::kSoraMeleeBss, kParams);
+        u32 addr = base + static_cast<u32>(4 * id);
+        if (base == 0u || !game::isRamWord(reinterpret_cast<const void*>(addr)))
+        {
+            return fallback;
+        }
+        float v = *reinterpret_cast<const float*>(addr);
         return v > 0.0f && v < 2.0f ? v : fallback;
     }
 

@@ -19,6 +19,7 @@ public:
     bool isReady() const;
     int getReturnStatus() const;
     void release();
+    bool cancelRequest() { return false; }
     bool createDirRequest(const char* filepath);
     bool readRequestNoSync(const char* filepath, void* addr, int length, int offset);
     bool del(const char* filepath);

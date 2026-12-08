@@ -7,6 +7,7 @@
 #include "main/savestate/rle_codec.h"
 #include "main/savestate/snapshot.h"
 #include "main/savestate/snd_reconcile.h"
+#include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -27,8 +28,7 @@ namespace savestate {
         kNoExclSlot = 0xFF,
         kHeapStockResource = 0x3D,
         kStockResourceHash = 0xF13B4205u,
-        kStockReserve = 16384u,
-        kTechqniqReserve = 0x2000u,
+        kStockReserve = game::kStockPackReserve,
         kMinCompactThreshold = 1572864u,
         kMaxDataSlices = 16,
         kMaxDataBaseBytes = 917504u,

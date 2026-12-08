@@ -37,6 +37,7 @@ namespace extra {
         };
 
         TechTrackerNet* s_net = NULL;
+        TechTrackerNet s_netBuf;
 
         inline TechSlotStats* netSlots(TechTrackerNet& net)
         {
@@ -122,8 +123,8 @@ namespace extra {
 
     void techTrackerAttach()
     {
-        freeNetPtr(s_net);
-        TechTrackerNet* const net = allocNetArray<TechTrackerNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        TechTrackerNet* const net = &s_netBuf;
         s_net = net;
         if (net == NULL)
         {
@@ -138,7 +139,7 @@ namespace extra {
     void techTrackerDetach()
     {
         resetAll(s_net, false);
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void techTrackerReset()

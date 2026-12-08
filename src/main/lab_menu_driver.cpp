@@ -106,6 +106,12 @@ namespace lab {
 
     void detail::openMenu(int port, bool start)
     {
+#ifdef __MWERKS__
+        if (!main::extraLoaded())
+        {
+            return;
+        }
+#endif
         LabNet& net = *detail::s_net;
         MatchPadState& st = net.st;
         st.open = true;

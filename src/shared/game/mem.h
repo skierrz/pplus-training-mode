@@ -5,23 +5,53 @@
 // Checks for reading game structures that may not exist yet.
 namespace tm {
 namespace game {
-    // True if `p` points into MEM1 (0x80000000..0x817FFFFF) or Broadway-safe
-    // MEM2 (0x90000000..0x935FFFFF, staying below IOS/Starlet top MEM2).
-    inline bool isRam(const void* p)
-    {
-        u32 hi = reinterpret_cast<u32>(p) >> 16;
-        return (hi ^ 0x8000u) < 0x0180u || (hi ^ 0x9000u) < 0x0360u;
-    }
-
-    // True if the non-empty byte span [addr, addr + bytes) lies completely
-    // inside MEM1 (0x80000000..0x81800000) or Broadway-safe MEM2
-    // (0x90000000..0x93600000, strictly below Starlet/IOS protected top MEM2)
-    // without unsigned wraparound.
-#if defined(__MWERKS__) && ((defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)) \
-                            || ((defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && !defined(TM_MAIN_OUTOFLINE_IMPL)))
+    // Broadway-accessible MEM2 upper bound from Revolution OS low-memory
+    // OS_MEM2_END (0x80003120), clamped to [0x93000000, 0x93600000] so real
+    // Wiis running 52 MiB or 54 MiB IOS never dereference Starlet-protected RAM.
+    // g_mem2EndHi caches (mem2End() - 0x90000000) >> 16 once at module init so
+    // hot-path isRam()/isRamWord() stay 5 instructions with zero volatile loads.
+#if defined(__MWERKS__) \
+    && ((defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)) \
+        || ((defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)) \
+            && !defined(TM_MAIN_OUTOFLINE_IMPL)))
+    extern u32 g_mem2EndHi;
+    u32 mem2End();
+    void initMem2End();
     bool isRamSpan(u32 addr, u32 bytes);
     bool isRamWord(const void* base, u32 offset = 0u);
 #else
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
+    u32 g_mem2EndHi = 0x0360u;
+    u32 mem2End()
+#else
+    inline u32 mem2End()
+#endif
+    {
+#ifdef __MWERKS__
+        u32 end = *reinterpret_cast<const volatile u32*>(0x80003120u);
+        if (end >= 0x93000000u && end <= 0x93600000u)
+        {
+            return end;
+        }
+#endif
+        return 0x93600000u;
+    }
+
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
+    void initMem2End()
+    {
+        g_mem2EndHi = (mem2End() - 0x90000000u) >> 16;
+    }
+#else
+    inline void initMem2End()
+    {
+    }
+#endif
+
+    // True if the non-empty byte span [addr, addr + bytes) lies completely
+    // inside MEM1 (0x80000000..0x81800000) or Broadway-safe MEM2
+    // (0x90000000..mem2End(), strictly below Starlet/IOS protected top MEM2)
+    // without unsigned wraparound.
 #if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
     bool isRamSpan(u32 addr, u32 bytes)
 #else
@@ -36,7 +66,8 @@ namespace game {
         {
             return true;
         }
-        return bytes <= 0x03600000u && addr >= 0x90000000u && addr <= 0x93600000u - bytes;
+        u32 m2End = mem2End();
+        return bytes <= (m2End - 0x90000000u) && addr >= 0x90000000u && addr <= m2End - bytes;
     }
 
     // True if `base` and the 4-byte aligned word at `base + offset` lie within
@@ -56,8 +87,37 @@ namespace game {
         }
         u32 hiB = b >> 16;
         u32 hiA = a >> 16;
+#if defined(__MWERKS__) && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
+        u32 m2Hi = g_mem2EndHi;
+#else
+        u32 m2Hi = (mem2End() - 0x90000000u) >> 16;
+#endif
         return ((hiB ^ 0x8000u) < 0x0180u && (hiA ^ 0x8000u) < 0x0180u)
-               || ((hiB ^ 0x9000u) < 0x0360u && (hiA ^ 0x9000u) < 0x0360u);
+               || ((hiB ^ 0x9000u) < m2Hi && (hiA ^ 0x9000u) < m2Hi);
+    }
+#endif
+
+    // True if `p` points into MEM1 (0x80000000..0x817FFFFF) or Broadway-safe
+    // MEM2 (0x90000000..mem2End()-1, staying below IOS/Starlet top MEM2).
+#if defined(__MWERKS__) \
+    && ((defined(TM_MODULE_EXTRA) && !defined(TM_EXTRA_OUTOFLINE_IMPL)) \
+        || ((defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB)) && !defined(TM_MAIN_OUTOFLINE_IMPL)))
+    bool isRam(const void* p);
+#else
+#if defined(__MWERKS__) && !defined(TM_MODULE_MAIN) \
+    && (defined(TM_EXTRA_OUTOFLINE_IMPL) || defined(TM_MAIN_OUTOFLINE_IMPL))
+    bool isRam(const void* p)
+#else
+    inline bool isRam(const void* p)
+#endif
+    {
+        u32 hi = reinterpret_cast<u32>(p) >> 16;
+#if defined(__MWERKS__) \
+    && (defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU) || defined(TM_MODULE_STUB) || defined(TM_MODULE_EXTRA))
+        return (hi ^ 0x8000u) < 0x0180u || (hi ^ 0x9000u) < g_mem2EndHi;
+#else
+        return (hi ^ 0x8000u) < 0x0180u || (hi ^ 0x9000u) < ((mem2End() - 0x90000000u) >> 16);
+#endif
     }
 #endif
 

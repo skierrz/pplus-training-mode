@@ -50,6 +50,7 @@ namespace extra {
         };
 
         TechSparkleNet* s_net = NULL;
+        TechSparkleNet s_netBuf;
         s32 s_prevFrame = kTsNoFrame;
 
         // Spawns a strictly non-looping (emitLife != 0xFFFF) native ef_common burst
@@ -114,8 +115,8 @@ namespace extra {
 
     void techSparkleAttach()
     {
-        freeNetPtr(s_net);
-        TechSparkleNet* const net = allocNetArray<TechSparkleNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        TechSparkleNet* const net = &s_netBuf;
         s_net = net;
         s_prevFrame = kTsNoFrame;
         if (net == NULL)
@@ -137,7 +138,7 @@ namespace extra {
     void techSparkleDetach()
     {
         s_prevFrame = kTsNoFrame;
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void techSparkleFrame()

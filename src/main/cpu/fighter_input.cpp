@@ -9,6 +9,7 @@
 
 #include "main/cpu/view.h"
 #include "main/game/fighters.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 
@@ -112,7 +113,9 @@ namespace cpu {
         // at +0x30): the one update() fills from the fighter's input.
         soControllerImpl* c =
             reinterpret_cast<soControllerImpl*>(game::wordAt(m->m_controllerModule, kModuleController));
-        if (!game::isRam(c) || game::wordAt(c, 0) != kControllerVtable)
+        u32 ctrlVtable =
+            game::code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData, kControllerVtable);
+        if (!game::isRam(c) || game::wordAt(c, 0) != ctrlVtable)
         {
             return false;
         }

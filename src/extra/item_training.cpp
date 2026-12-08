@@ -53,6 +53,7 @@ namespace extra {
         };
 
         static ItemTrainingNet* s_net = NULL;
+        static ItemTrainingNet s_netBuf;
         static ItemTrainingConfig s_fallbackCfg = { 0, kItemFocusFreeLab, kItemAuto, kRefillOnEmpty };
 
 #ifdef __MWERKS__
@@ -314,8 +315,8 @@ namespace extra {
 
     void itemTrainingAttach()
     {
-        freeNetPtr(s_net);
-        s_net = allocNetArray<ItemTrainingNet>(1);
+        memset(&s_netBuf, 0, sizeof(s_netBuf));
+        s_net = &s_netBuf;
         if (s_net == NULL)
         {
             return;
@@ -342,7 +343,7 @@ namespace extra {
             itemTrainingCoreNotifyRemoved(s_net->core);
             markTrackedTempArchive(*s_net, kItemKindNone);
         }
-        freeNetPtr(s_net);
+        s_net = NULL;
     }
 
     void itemTrainingReset()

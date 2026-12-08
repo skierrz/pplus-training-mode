@@ -160,15 +160,20 @@ namespace ui {
     void resetLabMenuLayout()
     {
         s_labMenu.pages = kPages;
-#ifdef __MWERKS__
-        game::freeNetworkSlot(reinterpret_cast<void**>(&s_stopBuf));
-#endif
         s_labMenu.pageCount = P_COUNT;
         s_labMenu.categoryCount = kCategoryCount;
         s_labMenu.categoryPages = kCategoryPages;
         s_labMenu.tabLabels = kTabLabels;
         s_labMenu.utilityCount = static_cast<u8>(sizeof(kRailUtilities) / sizeof(kRailUtilities[0]));
         s_labMenu.utilities = kRailUtilities;
+    }
+
+    void labMenuDetach()
+    {
+        resetLabMenuLayout();
+#ifdef __MWERKS__
+        game::freeNetworkSlot(reinterpret_cast<void**>(&s_stopBuf));
+#endif
     }
 #pragma force_active reset
 

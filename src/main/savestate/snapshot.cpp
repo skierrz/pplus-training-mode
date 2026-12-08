@@ -170,23 +170,20 @@ namespace savestate {
         0x8, 0x8, 0x4, 0xC, 0x8, 0x4, 0x3C0, 0x20, 0x8, 0x8, 0xC, 0x40, 0x30, 0x5068,
         0x60, 0x20, 0x40, 0x20, 0x20, 0x20, 0x40, 0x20, 0x20, 0x20, 0x20, 0x40, 0xB20,
         0x40, 0x40, 0x2E0, 0x140, 0x100, 0x20, 0x40, 0x80, 0x80, 0x40, 0x40, 0x40, 0x40,
-        0x140, 0x740, 0x280, 0x80, 0x20, 0x2000, 0x2000
+        0x140, 0x740, 0x280, 0x80, 0x20, 0x20, 0x2200
     };
     enum { kFixedCount = sizeof(kFixedAddr) / sizeof(kFixedAddr[0]) };
     TM_STATIC_ASSERT(kFixedCount == sizeof(kFixedLen) / sizeof(kFixedLen[0]), tm_fixed_lens_match);
 
     // Inside the ranges above but never copied: the four ranges the newest
-    // of Brawl Online's lists (gp-v29.json) excludes, plus Project+ 3.2.1's
-    // SD stream / soundbank / SDHC state inside 0x805A7400..0x805A9400
-    // (FilePatchCode.asm:21,221-649,721-732,801-807;
-    // ReplacementSoundbankEngine.asm:26-33,79-81,245-350,447-489).
+    // of Brawl Online's lists (gp-v29.json) excludes. kIdleAudioScratch is
+    // capped at 0x20 B (IdleAudioFade.asm uses 0x805A7400..0x805A7414 only),
+    // leaving 0x805A7420..0x805A9400 (FPC/RSBE/SDHC/community scratch) untouched.
     static const Range kExcluded[] = {
         {addrs::dol::kGxFifoTail, 0x20},        // GX FIFO ring tail
         {addrs::dol::kThreadStackBottom, 0x20}, // a thread stack's bottom
         {addrs::dol::kNw4rEfStrategies, 0x578}, // nw4r::ef draw strategies
-        {addrs::dol::kFbSlotBookkeeping, 0x20}, // frame buffer slot bookkeeping
-        {addrs::pplus::kFpcRsbeExclude, 0x900}, // P+ STREAM_FILES, SDStream*/THP* code, FPC_PATH, RSBE soundbank state
-        {addrs::pplus::kSdhcFlagExclude, 0x4}    // P+ SDHC/SDXC/SDUC extension flag
+        {addrs::dol::kFbSlotBookkeeping, 0x20}  // frame buffer slot bookkeeping
     };
     TM_STATIC_ASSERT(sizeof(kExcluded) / sizeof(kExcluded[0]) <= kMaxExcluded, tm_excluded_fit);
 
@@ -756,6 +753,19 @@ namespace savestate {
             u32 size = field(b, kBlockSize);
             if (size < kBlockHeader || (size & 0x1F) != 0 || size > end - b)
             {
+                // Some community modpacks (e.g. Project REX's expanded SFX
+                // table in Heaps::System) slightly overrun a permanent boot
+                // allocation into an adjacent never-freed header. For gameplay
+                // heaps (<= 1 MiB tail), fall back to copying [b, end) whole;
+                // resource heaps still fail closed so archive hashes stay exact.
+                if (cls == kClassGameplay && end - b <= 0x100000u)
+                {
+                    if (w != NULL)
+                    {
+                        add(*w, b, end - b);
+                    }
+                    return true;
+                }
                 return false;
             }
             if (b == nextFree)

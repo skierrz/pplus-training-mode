@@ -2,6 +2,7 @@
 
 #include <gf/gf_scene.h>
 #include <gm/gm_global.h>
+#include <string.h>
 
 #include "shared/game/mem.h"
 
@@ -13,20 +14,27 @@ namespace game {
         kGameModeTraining = 0xD
     };
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static gfSceneManager* sceneMgr()
+    {
+        gfSceneManager* m = gfSceneManager::getInstance();
+        return isRam(m) ? m : NULL;
+    }
+
     static const char* nameOr(const char* const* name)
     {
         return isRam(name) && isRam(*name) ? *name : "?";
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     gfScene* currentScene()
     {
-        gfSceneManager* manager = gfSceneManager::getInstance();
-        if (!isRam(manager))
-        {
-            return NULL;
-        }
-        gfScene* scene = manager->m_currentScene;
-        return isRam(scene) ? scene : NULL;
+        gfSceneManager* m = sceneMgr();
+        return (m != NULL && isRam(m->m_currentScene)) ? m->m_currentScene : NULL;
     }
 
     const char* sceneName()
@@ -37,23 +45,18 @@ namespace game {
 
     const char* sequenceName()
     {
-        gfSceneManager* manager = gfSceneManager::getInstance();
-        if (!isRam(manager))
-        {
-            return "?";
-        }
-        gfSequence* sequence = manager->m_currentSequence;
-        return isRam(sequence) ? nameOr(&sequence->m_sequenceName) : "?";
+        gfSceneManager* m = sceneMgr();
+        return (m != NULL && isRam(m->m_currentSequence)) ? nameOr(&m->m_currentSequence->m_sequenceName) : "?";
     }
 
     bool sceneIs(const gfScene* scene, const char* name)
     {
-        return isRam(scene) && isRam(scene->m_sceneName) && sameString(scene->m_sceneName, name);
+        return isRam(scene) && isRam(scene->m_sceneName) && strcmp(scene->m_sceneName, name) == 0;
     }
 
     bool sequenceIs(const char* name)
     {
-        return sameString(sequenceName(), name);
+        return strcmp(sequenceName(), name) == 0;
     }
 
 #ifdef TM_MODULE_MAIN

@@ -16,6 +16,11 @@ namespace policy {
         // Load only if the heap holds no block (the game's own use of it
         // would collide with ours).
         bool onlyIfEmpty;
+        // Optional fallback heap tried if `heap` is occupied or too small
+        // (e.g., extra falling back from PokemonResource to AssistFigureResource).
+        bool hasFallback;
+        Heaps::HeapType fallbackHeap;
+        bool fallbackOnlyIfEmpty;
     };
 
     // True when P+ Netplay GCT/vsync markers are active (0x80550000 "NET*"

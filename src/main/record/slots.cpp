@@ -104,7 +104,12 @@ namespace record {
             TM_LOG("record: no storage: heap %s not there\n", game::heapName(kHeap));
             return false;
         }
-        if (u.allocated != 0 || u.largest < bytes)
+        // Require FighterTechqniq empty on standard builds; on RAM-EX / Project REX
+        // builds where Heaps::Network is destroyed and our own slabs share
+        // FighterTechqniq, proceed whenever contiguous free space covers `bytes`.
+        game::HeapUsage net;
+        bool needEmpty = game::heapUsage(Heaps::Network, net);
+        if ((needEmpty && u.allocated != 0) || u.largest < bytes)
         {
             if (quiet)
             {

@@ -180,6 +180,7 @@ namespace {
         loader::s_otherAllocationLogged = false;
         host::fakes::setHeapRoom(Heaps::MenuInstance, 0x00400000u);
         host::fakes::setHeapRoom(Heaps::OverlayMenu, 0x00400000u);
+        host::fakes::setHeapRoom(Heaps::PokemonResource, 0x00400000u);
         host::fakes::setHeapRoom(Heaps::AssistFigureResource, 0x00400000u);
         host::fakes::setHeapRoom(Heaps::OverlayFighter4, 0x00400000u);
         host::fakes::clearCacheOps();
@@ -481,11 +482,12 @@ TEST(loader, failure_paths_free_both_buffers_without_leaks)
     s_placements[0].onlyIfEmpty = false;
     s_placementCount = 1;
 
-    // 1a. Both MenuInstance and PokemonResource temp heaps smaller than tailSize.
+    // 1a. All temp heaps (MenuInstance, PokemonResource, AssistFigureResource) smaller than tailSize.
     const u32 tailBytes = kRelSize - (kFixSize & ~31u);
     resetLoader(img);
     host::fakes::setHeapRoom(Heaps::MenuInstance, tailBytes - 1);
     host::fakes::setHeapRoom(Heaps::PokemonResource, tailBytes - 1);
+    host::fakes::setHeapRoom(Heaps::AssistFigureResource, tailBytes - 1);
     loader::onSceneStart();
     CHECK_EQ(0, s_trace.linkCalls);
     CHECK_LOG("temp needs");
@@ -676,4 +678,61 @@ TEST(loader, split_stream_handles_unaligned_fixsize_and_rejects_kept_imp_past_fi
     h->info.sectionInfoOffset = 0u;
     h->info.numSections = 2u;
     CHECK_STR("bad fixSize", packed::checkHeader(h, kRelSize, kModuleId));
+}
+
+TEST(loader, fallback_heap_loads_extra_into_assist_when_pokemon_occupied)
+{
+    PackedImage img;
+    const u32 kinds[2] = {iface::kKindMatch, iface::kKindExtra};
+    const u32 ids[2] = {kModuleId, kExtraId};
+    packPlugin(img, 2, kinds, ids);
+    resetLoader(img);
+
+    // Occupy PokemonResource so extra's primary heap fails onlyIfEmpty.
+    void* blocker = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::PokemonResource), 0x80, 32);
+    REQUIRE(blocker != NULL);
+
+    iface::ModuleInfo* bad = host::mem::make<iface::ModuleInfo>();
+    bad->magic = iface::kModuleMagic;
+    bad->version = iface::kVersion + 1;
+    bad->kind = iface::kKindExtra;
+    s_trace.prologReturn = bad;
+
+    memset(s_placements, 0, sizeof(s_placements));
+    s_placements[0].kind = iface::kKindExtra;
+    s_placements[0].heap = Heaps::PokemonResource;
+    s_placements[0].onlyIfEmpty = true;
+    s_placements[0].hasFallback = true;
+    s_placements[0].fallbackHeap = Heaps::AssistFigureResource;
+    s_placements[0].fallbackOnlyIfEmpty = true;
+    s_placementCount = 1;
+
+    loader::onSceneStart();
+    // Fell back to AssistFigureResource, linked cleanly, ran prolog, and unlinked cleanly.
+    CHECK_EQ(1, s_trace.linkCalls);
+    CHECK_LOG("heap fallback");
+    CHECK_EQ(0, host::fakes::heapBlocks(Heaps::AssistFigureResource));
+    CHECK_EQ(1, host::fakes::heapBlocks(Heaps::PokemonResource));
+    free(blocker);
+    memset(s_placements, 0, sizeof(s_placements));
+}
+
+TEST(loader, sd_path_normalizes_missing_trailing_slash_in_mod_patch_dir)
+{
+    char saved[sizeof(MOD_PATCH_DIR)];
+    memcpy(saved, MOD_PATCH_DIR, sizeof(saved));
+    char path[loader::kSdPathMax];
+
+    memcpy(MOD_PATCH_DIR, "/REX_\0\0\0\0\0\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    CHECK(loader::sdPath(path));
+    CHECK_STR("sd:/REX_/pf/plugins/" TM_PLUGIN_NAME ".rel", path);
+
+    memcpy(MOD_PATCH_DIR, "/rex_/././\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    CHECK(loader::sdPath(path));
+    CHECK_STR("sd:/rex_/pf/plugins/" TM_PLUGIN_NAME ".rel", path);
+
+    memcpy(MOD_PATCH_DIR, "no-slash\0\0\0\0\0\0\0", sizeof(MOD_PATCH_DIR));
+    CHECK(!loader::sdPath(path));
+
+    memcpy(MOD_PATCH_DIR, saved, sizeof(saved));
 }

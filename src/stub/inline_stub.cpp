@@ -49,7 +49,7 @@ namespace inline_stub {
         0           // b <site + 4> (per site)
     };
 
-    static bool readableStub(const u32* stub, u32 words)
+    static inline bool readableStub(const u32* stub, u32 words)
     {
         if (stub == NULL)
         {
@@ -63,13 +63,18 @@ namespace inline_stub {
 #endif
     }
 
+#ifndef __MWERKS__
     // Structural recognition for future sy_core (> 0.6.0) inline stubs whose
     // stack size or save/restore layout differs from the 13-word 0.6.0 build.
-    static bool belongsStructural(const u32* stub, u32 site, u32 original)
+    // Returns the index of the tail `b <site + 4>` instruction, or -1.
+    // Compiled on host for unit/fuzz coverage; on Wii our own hooks use our
+    // self-owned trampoline pool and upstream chaining only chains verified
+    // sy_core 0.6.0 stubs.
+    static int structuralTailIndex(const u32* stub, u32 site, u32 original)
     {
         if (!readableStub(stub, kMaxStructuralWords) || stub[0] != original)
         {
-            return false;
+            return -1;
         }
         int frameBytes = 0;
         int blIdx = -1;
@@ -80,11 +85,11 @@ namespace inline_stub {
             u32 w = stub[i];
             if (w == 0u)
             {
-                return false;
+                return -1;
             }
             if (epilogueIdx >= 0)
             {
-                return ppc::isBranch(w) && ppc::branchTarget(reinterpret_cast<u32>(&stub[i]), w) == site + 4;
+                return (ppc::isBranch(w) && ppc::branchTarget(reinterpret_cast<u32>(&stub[i]), w) == site + 4) ? i : -1;
             }
             if (frameBytes == 0 && (w & 0xFFFF0000u) == 0x94210000u)
             {
@@ -112,11 +117,12 @@ namespace inline_stub {
             }
             else if (ppc::isBranch(w))
             {
-                return false;
+                return -1;
             }
         }
-        return false;
+        return -1;
     }
+#endif
 
     static bool matchesExact060(const u32* stub, u32 site)
     {
@@ -139,13 +145,32 @@ namespace inline_stub {
         return true;
     }
 
+    int tailBranchIndex(const u32* stub, u32 site)
+    {
+        if (matchesExact060(stub, site))
+        {
+            return kWords - 1;
+        }
+#ifndef __MWERKS__
+        if (readableStub(stub, kWords))
+        {
+            return structuralTailIndex(stub, site, stub[0]);
+        }
+#endif
+        return -1;
+    }
+
     bool belongsTo(const u32* stub, u32 site, u32 original)
     {
         if (!readableStub(stub, kWords) || stub[0] != original)
         {
             return false;
         }
-        return matchesExact060(stub, site) || belongsStructural(stub, site, original);
+#ifndef __MWERKS__
+        return matchesExact060(stub, site) || structuralTailIndex(stub, site, original) >= 0;
+#else
+        return matchesExact060(stub, site);
+#endif
     }
 
     Result checkAndFix(u32* stub, u32 site)
@@ -154,11 +179,13 @@ namespace inline_stub {
         {
             return kUnknown;
         }
-        TM_LOG("inline stub %08x -> %08x (w7=%08x w9=%08x)\n", site, stub, stub[7], stub[9]);
-
         if (!matchesExact060(stub, site))
         {
-            return belongsStructural(stub, site, stub[0]) ? kCorrect : kUnknown;
+#ifndef __MWERKS__
+            return structuralTailIndex(stub, site, stub[0]) >= 0 ? kCorrect : kUnknown;
+#else
+            return kUnknown;
+#endif
         }
         if (stub[7] == kLoadSavedLr && stub[9] == kLoadSavedR0)
         {
@@ -182,11 +209,11 @@ namespace inline_stub {
         switch (result)
         {
         case kCorrect:
-            return "restore order correct, no fix needed";
+            return "ok";
         case kFixed:
-            return "swapped r0/LR restore found and fixed";
+            return "fixed";
         default:
-            return "unrecognised layout";
+            return "unrecognised";
         }
     }
 }

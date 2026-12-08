@@ -58,6 +58,12 @@ namespace extra {
                - addrs::rel::kSoraMeleeText;
     }
 
+    static u32 collMeleeDataDelta()
+    {
+        return game::code_probe::moduleSectionBase(addrs::rel::kModSoraMelee, 5u, addrs::rel::kSoraMeleeData)
+               - addrs::rel::kSoraMeleeData;
+    }
+
     bool collShapeSupported()
     {
         return game::code_probe::matchWords(kShapeOfAddr + collMeleeDelta(), kGetShapeWords,
@@ -184,7 +190,8 @@ namespace extra {
 
     bool collShapeIsCapsule(const void* shape)
     {
-        return game::isRam(shape) && game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + collMeleeDelta();
+        return game::isRam(shape)
+               && game::wordAt(shape, kCollShapeVtable) == kCollCapsuleVtable + collMeleeDataDelta();
     }
 
     void collIdentityMatrix34(float m[3][4])

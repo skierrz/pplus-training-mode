@@ -72,10 +72,12 @@ namespace stub {
 
     extern "C" void tmDrillGuardBody(const u8* loader, u8* player)
     {
+#ifndef __MWERKS__
         if (!game::trainingGameMode())
         {
             return;
         }
+#endif
         if (loader::extraHeap() < 0 || !game::isRam(loader) || !game::isRam(player) || player[1] == kAbsent)
         {
             return;
@@ -91,7 +93,15 @@ namespace stub {
         {
             return;
         }
-        s32 self = playerIndex(player, playerEntries());
+        u8* entries = playerEntries();
+#ifdef __MWERKS__
+        // modeMelee+0x8 top 6 bits == 0xD (Training); avoids pulling trainingGameMode() into stub.
+        if (entries == NULL || ((entries - kPlayers)[8] >> 2) != 0xD)
+        {
+            return;
+        }
+#endif
+        s32 self = playerIndex(player, entries);
         if (self >= 0 && self < 4 && (s->swapAllowMask & static_cast<u8>(1u << self)) != 0u)
         {
             return;
@@ -107,8 +117,8 @@ namespace stub {
         {
             player[kPlayerColorFile] = loader[kLoaderCostume] & 0x7F;
         }
-        TM_LOG("fighter sets: player %d's change to character %u refused: drill %u active; keeps character %u\n",
-               self + 1, wanted, s->drill, current);
+        TM_STUB_LOG("fighter sets: player %d's change to character %u refused: drill %u active; keeps character %u\n",
+                    self + 1, wanted, s->drill, current);
     }
 
 #ifndef TM_HOST_TEST

@@ -42,26 +42,13 @@ namespace stub {
         kAiIndex = 0x42  // u8
     };
 
-    static bool s_seen = false; // a call reached the module since it attached
-
     extern "C" void tmFighterInputBody(void* input)
     {
         TM_PERF_SCOPE(kStubFighterInput);
         void (*callback)(const iface::FighterInput*) = dispatch::table().callbacks.fighterInput;
-        if (callback == NULL || perfBypassed())
-        {
-            s_seen = false;
-            return;
-        }
-        if (!game::isRam(input))
+        if (callback == NULL || perfBypassed() || !game::isRam(input))
         {
             return;
-        }
-        if (!s_seen)
-        {
-            s_seen = true;
-            TM_LOG("hook fighter input: first call with a module attached; site still ours: %s\n",
-                   hook::moduleSiteInstalled(kSite) ? "yes" : "no");
         }
         iface::FighterInput call;
         call.input = input;

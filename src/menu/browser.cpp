@@ -295,7 +295,7 @@ namespace browser {
 
     static u8* allocTemp(u32 bytes)
     {
-        return bytes <= kTempMax ? static_cast<u8*>(game::allocNetworkReserve(bytes, kTempReserve, false)) : NULL;
+        return bytes <= kTempMax ? static_cast<u8*>(game::allocCssNetwork(bytes, false)) : NULL;
     }
 
     static void startVerify(int row)

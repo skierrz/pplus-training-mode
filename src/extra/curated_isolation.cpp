@@ -7,9 +7,7 @@
 namespace tm {
 namespace extra {
     static CuratedIsolationState* s_iso = NULL;
-#ifndef __MWERKS__
-    static CuratedIsolationState s_isoStatic;
-#endif
+    static CuratedIsolationState s_isoBuf;
 
     static CuratedIsolationState* allocIsoState()
     {
@@ -17,31 +15,18 @@ namespace extra {
         {
             return s_iso;
         }
-#ifdef __MWERKS__
-        s_iso = allocNetArray<CuratedIsolationState>(1u);
-        if (s_iso == NULL)
-        {
-            TM_LOG("extra: curated isolation alloc failed (%u B in Network)\n",
-                   static_cast<unsigned>(sizeof(CuratedIsolationState)));
-        }
-#else
-        curatedIsolationReset(s_isoStatic);
-        s_iso = &s_isoStatic;
-#endif
+        curatedIsolationReset(s_isoBuf);
+        s_iso = &s_isoBuf;
         return s_iso;
     }
 
     static void freeIsoState()
     {
-#ifdef __MWERKS__
-        freeNetPtr(s_iso);
-#else
         if (s_iso != NULL)
         {
             curatedIsolationReset(*s_iso);
             s_iso = NULL;
         }
-#endif
     }
 
     void curatedIsolationAttach()

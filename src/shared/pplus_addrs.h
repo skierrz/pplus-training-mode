@@ -145,7 +145,9 @@ namespace addrs {
         static const u32 kSqTrainingJmpState3 = 0x807038C0u;     // sqTraining::setNext jump table state 3
         static const u32 kSqTrainingJmpState4 = 0x807038C4u;     // sqTraining::setNext jump table state 4
         static const u32 kSqTrainingJmpState6 = 0x807038CCu;     // sqTraining::setNext jump table state 6
-        static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base
+        static const u32 kSoraMeleeText = 0x8070AA14u;           // mod 27 (sora_melee) .text base (sec 1)
+        static const u32 kSoraMeleeData = 0x80ADEEA0u;           // mod 27 (sora_melee) .data base (sec 5)
+        static const u32 kSoraMeleeBss = 0x80B84DC0u;            // mod 27 (sora_melee) .bss base (sec 6)
         static const u32 kSoraMeleeEnd = 0x80A00000u;            // sora_melee .text upper search bound
         static const u32 kStageObjectProcessAnim = 0x8070F444u;  // StageObject::processAnim
         static const u32 kSoCollisionGetShape = 0x80740A3Cu;     // soCollision::getShape
@@ -189,6 +191,7 @@ namespace addrs {
         static const u32 kMultiGctHook = 0x8002D500u;
         static const u32 kMultiGctFilenamePtr = 0x80550000u; // "BOOST.GCT" vs "NETBOOST.GCT"
         static const u32 kNetplayVsyncAddr = 0x80023B88u;    // Extras/Netplay.asm (NOP = 0x60000000)
+        static const u32 kReplaysHook = 0x8004ACC8u;         // LegacyTE/Replays.asm C2 hook
         static const u32 kReplayModeAddr = 0x805BBFC0u;      // ipKeyRecorder::m_mode (1 = viewing replay)
 
         // Stage ASL, MusicSelect, and 50CC StockResource.
@@ -204,6 +207,8 @@ namespace addrs {
 
         // Savestate P+ scratch, exclusions, TRISS, FPC/RSBE, and AIS.
         static const u32 kFpcHook = 0x8001BF38u;             // Project+/FilePatchCode.asm
+        static const u32 kFpcSdReadLenHook = 0x8001CCB8u;    // FilePatchCode.asm ReadSD length fix
+        static const u32 kFpcSdReadDstHook = 0x8001CD0Cu;    // FilePatchCode.asm ReadSD dest addr fix
         static const u32 kRsbeHook = 0x801C81B8u;            // ReplacementSoundbankEngine.asm
         static const u32 kHoldStartHook = 0x801E6D24u;       // RSBE01.TXT hold-to-pause
         static const u32 kHoldStartScratch = 0x80584080u;

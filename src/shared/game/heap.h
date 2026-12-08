@@ -38,6 +38,13 @@ namespace game {
         // Minimum reserve for strictly transient pause/CSS-only recording I/O
         // buffers (<= 192 KiB) freed before gameplay or fighter loads resume.
         kMinTransientReserve = 0x80000u,
+        // Reserve enforced in Heaps::FighterTechqniq (MEM2, 1.12 MiB, excluded
+        // from savestates) when RAM-EX / Project REX builds destroy Heaps::Network.
+        kTechqniqFallbackReserve = 0x80000u,
+        // Reserve enforced on Training CSS (TM_MODULE_MENU) where P+ 3.2.1 can
+        // retain a 971 KiB scVsResult buffer in Heaps::Network (~353 KiB free)
+        // and no fighter costumes are decompressing.
+        kCssNetworkReserve = 0x10000u,
         kPoolBlockHeader = 0x20u,
         // Custom HD stock-icon pack margin inside Heaps::StockResource (0x3D).
         kStockPackReserve = 0x8000u
@@ -49,9 +56,15 @@ namespace game {
     // against Heaps::Network largest free block.
     void* allocNetworkReserve(u32 bytes, u32 reserve, bool zero);
 
+    // Training CSS-only guarded Heaps::Network allocator (enforces kCssNetworkReserve).
+    // Only compiled into TM_MODULE_MENU on Wii so match-time code cannot bypass
+    // kCostumeReserve / kMinTransientReserve.
+    void* allocCssNetwork(u32 bytes, bool zero);
+
 #ifdef __MWERKS__
     // Shared MAIN-resident Heaps::Network pooled allocator (kCostumeReserve)
     // and StockResource fallback, plus compact FP/mem helpers.
+    void setMainSlabHint(u32 bytes);
     void* allocNetworkZero(u32 bytes);
     void* allocStockOrNetworkZero(u32 bytes);
     void freeNetworkSlot(void** slot);

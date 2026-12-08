@@ -13,7 +13,7 @@ namespace code_probe {
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active on
 #endif
-    u32 moduleTextBase(u32 moduleId, u32 fallback)
+    u32 moduleSectionBase(u32 moduleId, u32 sectionIdx, u32 fallback)
     {
         u32 cur = readWord(addrs::os::kModuleHead);
         for (u32 steps = 0u; steps < 64u && inAnyCode(cur, 0x20u); steps++)
@@ -22,12 +22,12 @@ namespace code_probe {
             {
                 u32 numSec = readWord(cur + 0xCu);
                 u32 secOff = readWord(cur + 0x10u);
-                if (numSec > 1u && inAnyCode(secOff, 0x10u))
+                if (sectionIdx < numSec && inAnyCode(secOff, (sectionIdx + 1u) * 8u))
                 {
-                    u32 textAddr = readWord(secOff + 0x8u) & ~1u;
-                    if (inAnyCode(textAddr, 4u))
+                    u32 secAddr = readWord(secOff + sectionIdx * 8u) & ~1u;
+                    if (inAnyCode(secAddr, 4u))
                     {
-                        return textAddr;
+                        return secAddr;
                     }
                 }
                 break;
@@ -42,15 +42,25 @@ namespace code_probe {
         return fallback;
     }
 
-    u32 relAddr(u32 moduleId, u32 defaultBase, u32 defaultAddr)
+    u32 relSectionAddr(u32 moduleId, u32 sectionIdx, u32 defaultBase, u32 defaultAddr)
     {
         if (defaultAddr < defaultBase)
         {
             return 0u;
         }
         u32 delta = defaultAddr - defaultBase;
-        u32 base = moduleTextBase(moduleId, defaultBase);
+        u32 base = moduleSectionBase(moduleId, sectionIdx, defaultBase);
         return base <= 0xFFFFFFFFu - delta ? base + delta : 0u;
+    }
+
+    u32 moduleTextBase(u32 moduleId, u32 fallback)
+    {
+        return moduleSectionBase(moduleId, 1u, fallback);
+    }
+
+    u32 relAddr(u32 moduleId, u32 defaultBase, u32 defaultAddr)
+    {
+        return relSectionAddr(moduleId, 1u, defaultBase, defaultAddr);
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset
@@ -83,6 +93,7 @@ namespace code_probe {
 #pragma force_active reset
 #endif
 
+#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     static bool matchWordsHi16Mask(u32 addr, const u32* pattern, u32 hi16Bits, u32 count)
     {
         if (count == 0u || count > 16u || !inMem1Code(addr, count * 4u))
@@ -109,6 +120,7 @@ namespace code_probe {
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset
+#endif
 #endif
 
 #if !defined(__MWERKS__)
@@ -141,16 +153,37 @@ namespace code_probe {
     }
 #endif
 
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#if defined(__MWERKS__)
+#pragma dont_inline on
+#if defined(TM_MODULE_MAIN)
 #pragma force_active on
+#endif
 #endif
     bool matchC2(u32 site, const u32* expectedBody, u32 count)
     {
         u32 target = followC2(site);
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+        if (target == 0u || !inMem1Code(target, count * 4u))
+        {
+            return false;
+        }
+        for (u32 i = 0u; i < count; i++)
+        {
+            if (readWord(target + i * 4u) != expectedBody[i])
+            {
+                return false;
+            }
+        }
+        return true;
+#else
         return target != 0u && matchWordsHi16Mask(target, expectedBody, 0u, count);
+#endif
     }
-#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#if defined(__MWERKS__)
+#if defined(TM_MODULE_MAIN)
 #pragma force_active reset
+#endif
+#pragma dont_inline reset
 #endif
 
 #if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
@@ -244,6 +277,26 @@ namespace code_probe {
 #endif
 #endif
 
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active on
+#endif
+    bool hasFpcSdReadHooks()
+    {
+        static const u32 kLenBody[4] = {0x80180008u, 0x2C000000u, 0x41820008u, 0x7C1E0378u};
+        static const u32 kDstBody[4] = {0x2C030000u, 0x4082000Cu, 0x8078000Cu, 0x48000014u};
+        return matchC2(addrs::pplus::kFpcSdReadLenHook, kLenBody, 4u)
+               && matchC2(addrs::pplus::kFpcSdReadDstHook, kDstBody, 4u);
+    }
+
+    bool hasReplaysHook()
+    {
+        static const u32 kRepBody[4] = {0x38600000u, 0x3D80805Cu, 0x906C8A08u, 0x7C030378u};
+        return matchC2(addrs::pplus::kReplaysHook, kRepBody, 4u);
+    }
+#if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
+#pragma force_active reset
+#endif
+
 #if !defined(__MWERKS__) || defined(TM_MODULE_MAIN)
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active on
@@ -319,7 +372,7 @@ namespace code_probe {
             return 0u;
         }
         u32 addr = resolveC2Lis(addrs::pplus::kAisAllocHook, kAllocPat, 0x18u, 5u, 12u, true);
-        return ((addr & 0x1Fu) == 0u && validDataRam(addr, 0x2000u)) ? addr : 0u;
+        return ((addr & 0x1Fu) == 0u && validDataRam(addr, 0x2200u)) ? addr : 0u;
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset

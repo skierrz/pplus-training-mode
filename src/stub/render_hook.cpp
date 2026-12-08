@@ -34,7 +34,9 @@ namespace stub {
     static u32 s_calls = 0;
     static const char* s_lastScene = NULL;
     static bool s_codeMenuOpen = false;
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
     static u32 s_codeMenuSkipped = 0;
+#endif
 
     extern "C" void tmRenderHookBody()
     {
@@ -42,13 +44,6 @@ namespace stub {
         u32 perfStart = perfRenderEnter();
 #endif
         s_calls++;
-        if (s_calls == 1)
-        {
-            TM_LOG("render hook: call 1, frame counter %u, site still hooked: %s\n",
-                   game::frameCounter(), hook::stillInstalled(kRenderSite) ? "yes" : "no");
-            // Every plugin has been loaded by now: this is the real budget.
-            game::logHeap(Heaps::Syringe);
-        }
         const char* scene = game::sceneName();
         if (scene != s_lastScene)
         {
@@ -63,38 +58,46 @@ namespace stub {
             if (cmOpen && !s_codeMenuOpen)
             {
                 s_codeMenuOpen = true;
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
                 s_codeMenuSkipped = 0;
+#endif
                 if (render != NULL)
                 {
-                    TM_LOG("render hook: code menu open, draw skipped\n");
+                    TM_STUB_LOG("render hook: code menu open, draw skipped\n");
                 }
             }
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
             if (render != NULL)
             {
                 s_codeMenuSkipped++;
             }
+#endif
             if (!cmOpen)
             {
                 // The first render pass after state leaves 4 is Print Code
                 // Menu's restore frame (savedFov != 0, CodeMenu.asm:273-292):
                 // it drew a black quad and skipped gfTaskScheduler::render.
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
                 if (s_codeMenuSkipped > 0)
                 {
-                    TM_LOG("render hook: code menu closed, %u draw(s) skipped\n", s_codeMenuSkipped);
+                    TM_STUB_LOG("render hook: code menu closed, %u draw(s) skipped\n", s_codeMenuSkipped);
                 }
-                s_codeMenuOpen = false;
                 s_codeMenuSkipped = 0;
+#endif
+                s_codeMenuOpen = false;
             }
         }
         else if (render != NULL && !perfBypassed())
         {
             render(s_calls);
         }
+#if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         if (s_calls == 120)
         {
             TM_LOG("render hook: call 120, frame counter %u, scene %s\n",
                    game::frameCounter(), game::sceneName());
         }
+#endif
 #ifdef TM_PERF
         perfRenderExit(perfStart);
 #endif

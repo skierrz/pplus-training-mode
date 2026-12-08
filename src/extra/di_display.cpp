@@ -44,6 +44,7 @@
 #include "main/ui/menu.h"
 #include "main/ui/state_colors.h"
 #include "main/ui/style.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/game/pad_bits.h"
 #include "shared/pplus_addrs.h"
@@ -1110,7 +1111,12 @@ namespace extra {
         float* v = &env.threshold;
         for (int i = 0; i < 7; i++)
         {
-            v[i] = *reinterpret_cast<const float*>(kEnvAt[i]);
+            u32 addr = game::code_probe::relSectionAddr(addrs::rel::kModSoraMelee, 6u, addrs::rel::kSoraMeleeBss, kEnvAt[i]);
+            if (!game::isRamWord(reinterpret_cast<const void*>(addr)))
+            {
+                return false;
+            }
+            v[i] = *reinterpret_cast<const float*>(addr);
             if (!within(v[i], 0.0f, kEnvMax[i]))
             {
                 return false;

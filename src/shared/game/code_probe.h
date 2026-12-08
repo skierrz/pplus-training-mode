@@ -33,6 +33,8 @@ namespace code_probe {
         return wordAt(reinterpret_cast<const void*>(addr), 0);
     }
 
+    u32 moduleSectionBase(u32 moduleId, u32 sectionIdx, u32 fallback);
+    u32 relSectionAddr(u32 moduleId, u32 sectionIdx, u32 defaultBase, u32 defaultAddr);
     u32 moduleTextBase(u32 moduleId, u32 fallback);
     u32 relAddr(u32 moduleId, u32 defaultBase, u32 defaultAddr);
     u32 followC2(u32 site);
@@ -45,6 +47,8 @@ namespace code_probe {
     bool validDataRam(u32 addr, u32 bytes);
 
     bool hasMultiGct();
+    bool hasFpcSdReadHooks();
+    bool hasReplaysHook();
     bool hasCodeMenu();
     u32 resolve50ccStockHandle();
     bool has50cc();

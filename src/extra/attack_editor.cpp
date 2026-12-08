@@ -123,7 +123,7 @@ namespace extra {
 
     bool attackEditorBindFighter(int kind, int motionNumHint)
     {
-        if (s_net == NULL || kind < 0 || kind >= 64)
+        if (s_net == NULL || kind < 0 || kind >= 128)
         {
             return false;
         }
