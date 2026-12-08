@@ -285,9 +285,9 @@ namespace extra {
             // 1. Batched panel frame + P+ Teal header strip + 45 cells.
             gfx::fillRect(px - px1, py - 1.0f, pw + 2.0f * px1, ph + 2.0f, 0x05080DF8u);
             gfx::fillGradV(px, py, pw, ph, 0x131B26F8u, 0x0C111AF8u);
-            // P+ Teal header accent strip & bottom header rule.
+            // P+ Lab slate header strip & clean 1px border (no glowing cyan stripe).
             gfx::fillGradV(px, py, pw, lo.hdrH, 0x1A293AF8u, 0x121D2BF8u);
-            gfx::fillRect(px, py, pw, 2.5f, 0x00B8D4FFu);
+            gfx::fillRect(px, py, pw, 1.0f, 0x2C4056FFu);
             gfx::fillRect(px, py + lo.hdrH - 1.0f, pw, 1.0f, 0x2C4056FFu);
 
             // Side badge pill (Solo-Gold P1 vs bold Crimson CPU).

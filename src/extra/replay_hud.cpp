@@ -268,27 +268,6 @@ namespace extra {
             gfx::displayText(tx, ty, "YOU", inkCol, inkCol, dScale, dScale, 0.0f, 0u);
         }
 
-        // Subtle Solo-Gold corner bracket highlighting the armed/active fighter's bottom % portrait (2P only).
-        void drawPortraitBracket(int playerNo, int fighterCount, bool wide)
-        {
-            if (fighterCount != 2 || (playerNo != 0 && playerNo != 1))
-            {
-                return;
-            }
-            float xs = gfx::xScale();
-            float x0 = wide ? (playerNo == 0 ? 194.0f : 400.0f) : (playerNo == 0 ? 156.0f : 424.0f);
-            float bw = wide ? 44.0f : 58.0f;
-            float y0 = 395.0f;
-            float bh = 42.0f;
-            float t = 2.0f;
-            float tx = t * xs;
-            gfx::Rgba col = scaleAlpha(kColSoloGold, 0.88f);
-            gfx::fillRect(x0, y0, bw, t, col);
-            gfx::fillRect(x0, y0 + bh - t, bw, t, col);
-            gfx::fillRect(x0, y0, tx, bh, col);
-            gfx::fillRect(x0 + bw - tx, y0, tx, bh, col);
-        }
-
         // Projects the armed/active fighter and draws the 18f contracting locator ring + Brawl-official YOU emblem
         // cleanly ABOVE Brawl's native P1-P4 / nametag marker (never overwriting native Brawl tags!).
         void drawOverheadPointer(const game::ReplayTakeoverCore& core, int activePlayer,
@@ -430,12 +409,8 @@ namespace extra {
             // Resolve canonical fighter name for active port via zero-alloc fighterNameForPlayer().
             const char* fighterName = fighterNameForPlayer(activePlayer);
 
-            // 1. Peripheral-first overhead locator ring + Brawl-official YOU emblem + subtle 2P portrait bracket.
+            // 1. Peripheral-first overhead locator ring + Brawl-official YOU emblem.
             drawOverheadPointer(core, activePlayer, refs, fighterCount);
-            if (core.phase == game::kReplayWatching || isLive)
-            {
-                drawPortraitBracket(activePlayer, fighterCount, wide);
-            }
 
             // 2. TOP-LEFT: 100% FRAMELESS outlined/shadowed status (ZERO wash per locked v3.1!).
             const float tlX = ui::layout::kSafeMarginX;
@@ -486,25 +461,28 @@ namespace extra {
                 }
             }
 
-            // Top-right transient notice toast (frameless outlined gold, fades over last 20f).
-            const char* note = core.modal.noticeTimer > 0u ? noticeLabel(core.modal.noticeKind) : NULL;
+            // Top-right transient notice toast (frameless outlined gold, fades over last 20f;
+            // suppress redundant "Takeover Active" while top-left already shows LIVE).
+            const bool suppressLiveEcho = isLive && core.modal.noticeKind == game::kReplayNoticeTakeover;
+            const char* note = (!suppressLiveEcho && core.modal.noticeTimer > 0u) ? noticeLabel(core.modal.noticeKind) : NULL;
             if (note != NULL)
             {
                 float a = core.modal.noticeTimer >= 20u ? 1.0f : (static_cast<float>(core.modal.noticeTimer) / 20.0f);
                 float nw = gfx::textWidth(note, scLead);
-                outlinedText(608.0f - nw, textYForCap(tlCapY + 1.0f, scLead), note, scaleAlpha(kColSoloGold, a),
+                float noteY = isLive ? (tlCapY + 26.0f) : (tlCapY + 1.0f);
+                outlinedText(608.0f - nw, textYForCap(noteY, scLead), note, scaleAlpha(kColSoloGold, a),
                              scaleAlpha(kColOutline, a), scLead, xs);
             }
 
-            // 3. BOTTOM-ONLY 3-SEGMENT FEATHERED DARK WASH (0% -> 74% -> 74% -> 0%, inside 5% CRT safe y <= 456).
-            float stripW = isLive ? (wide ? 310.0f : 340.0f) : (wide ? 548.0f : 560.0f);
-            float stripX = 320.0f - stripW * 0.5f;
-            float stripH = isLive ? 30.0f : 44.0f;
-            float stripTop = 456.0f - stripH;
-            drawFeatheredWash(stripX, stripTop, stripW, stripH, kColWash);
-
             if (!isLive)
             {
+                // 3. WATCH 3-SEGMENT FEATHERED DARK WASH positioned cleanly ABOVE bottom P1-P4 portraits (y=346..390).
+                float stripW = wide ? 548.0f : 560.0f;
+                float stripX = 320.0f - stripW * 0.5f;
+                float stripH = 44.0f;
+                float stripTop = 346.0f;
+                drawFeatheredWash(stripX, stripTop, stripW, stripH, kColWash);
+
                 // Upper row: tabular fixed-cell timestamp + 3px hairline seekbar + P1/P2/Gold/Cyan ticks + playhead dot.
                 const float ty = stripTop + 12.0f;
                 const float scTime = scaleForCap(kTypeMicro);
@@ -564,7 +542,7 @@ namespace extra {
                 int nItems = 0;
                 items[nItems].glyph = "A"; items[nItems].label = takeLbl; items[nItems].theme = kBtnA;
                 items[nItems].flags = kBadgeRound | kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
-                items[nItems].glyph = "D-U/D"; items[nItems].label = "Port"; items[nItems].theme = kBtnLight;
+                items[nItems].glyph = "D-Pad"; items[nItems].label = "Port"; items[nItems].theme = kBtnLight;
                 items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
                 items[nItems].glyph = "X/Y"; items[nItems].label = "Stock"; items[nItems].theme = kBtnLight;
                 items[nItems].flags = kBadgeTightGap | kBadgeDense; items[nItems].labelCol = kColTextBright; nItems++;
@@ -587,22 +565,23 @@ namespace extra {
             }
             else
             {
-                // Live Takeover compact bottom strip: [START] Retry   [START] Hold: Back to Replay + 3px Gold progress bar.
-                FooterBadgeItem liveItems[2] = {
-                    {"START", "Retry", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright},
-                    {"START", "Hold: Back to Replay", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright}
+                // Live Takeover frameless top-right hint (zero scrim box, single START pill + outlined label,
+                // razor-sharp on bright stages like Yoshi's Story and zero bottom portrait overlap).
+                FooterBadgeItem liveItem = {
+                    "START", "", kBtnLight, kBadgeTightGap | kBadgeDense, kColTextBright
                 };
-                float startX = wide ? 212.0f : 186.0f;
-                drawFooterBadges(startX, stripTop + 13.0f, 14.0f, liveItems, 2);
+                float startX = wide ? 454.0f : 422.0f;
+                float lblX = drawFooterBadges(startX, tlCapY + 5.0f, 14.0f, &liveItem, 1);
+                outlinedText(lblX - 2.0f * xs, textYForCap(tlCapY + 1.0f, scLead), "Retry / Hold: Back", kColTextBright,
+                             kColOutline, scLead, xs);
                 if (core.holdStartTicks > 0u)
                 {
                     float prog = static_cast<float>(core.holdStartTicks) / static_cast<float>(game::kReplayHoldStartFrames);
                     if (prog > 1.0f) prog = 1.0f;
-                    float barX = wide ? 286.0f : 276.0f;
-                    float barW = wide ? 140.0f : 172.0f;
-                    float barY = stripTop + 23.0f;
-                    gfx::fillRect(barX, barY, barW, 4.0f, 0x05080DD8u);
-                    gfx::fillRect(barX, barY + 0.5f, barW * prog, 3.0f, kColSoloGold);
+                    float barW = 608.0f - startX;
+                    float barY = tlCapY + 15.0f;
+                    gfx::fillRect(startX, barY, barW, 3.0f, 0x05080DD8u);
+                    gfx::fillRect(startX, barY + 0.5f, barW * prog, 2.0f, kColSoloGold);
                 }
             }
         }
@@ -610,7 +589,7 @@ namespace extra {
         void drawPauseModal(const game::ReplayTakeoverCore& core)
         {
             static const ModalFrame kFrame = {
-                128.0f, 512.0f, 54.0f, 426.0f, 90.0f, 344.0f, 384.0f, 372.0f, kLabModalBackdropHeavy
+                128.0f, 512.0f, 68.0f, 440.0f, 104.0f, 358.0f, 398.0f, 386.0f, kLabModalBackdropHeavy
             };
             drawModalFrame(kFrame, "Replay Takeover", 0.0f, 1.0f);
 
@@ -618,7 +597,7 @@ namespace extra {
             const float rowRight = 496.0f;
             const float pillLeft = 374.0f;
             const float pillRight = 496.0f;
-            const float rowTop = 100.0f;
+            const float rowTop = 114.0f;
             const float rowH = 20.0f;
             const float rowPitch = 23.8f;
             const float scRow = scaleForCap(kTypeBody);
@@ -654,7 +633,7 @@ namespace extra {
                 {
                     label = rhStr(32u);
                     val = oppModeLabel(core.opponentMode);
-                    valActive = (core.opponentMode != game::kReplayOppStand);
+                    valActive = (core.opponentMode != game::kReplayOppReplaySlice);
                 }
                 else if (i == game::kReplayRowPreroll)
                 {
@@ -664,8 +643,8 @@ namespace extra {
                     {
                         snprintf(valBuf, sizeof(valBuf), "%uf", static_cast<unsigned>(core.keyframes.prerollFrames));
                         val = valBuf;
-                        valActive = true;
                     }
+                    valActive = (core.keyframes.prerollFrames != 30u);
                 }
                 else if (i == game::kReplayRowTryEnds)
                 {
@@ -703,13 +682,14 @@ namespace extra {
                     label = rhStr(39u);
                 }
 
-                gfx::Rgba lCol = !en ? kTextDisabled : (sel ? kLabBtnDarkText : kText);
+                static const gfx::Rgba kModalDisabled = 0x8A98AAFFu;
+                gfx::Rgba lCol = !en ? kModalDisabled : (sel ? kLabBtnDarkText : kText);
                 drawFitText(cx(rowLeft + 24.0f), textYForCap(y + 4.5f, scRow), label, lCol, scRow, w(200.0f), false);
 
                 if (val != NULL)
                 {
                     drawValuePill(pillLeft, pillRight, y, rowH, valActive, en, sel);
-                    gfx::Rgba vCol = !en ? kTextDisabled : (valActive ? kText : (sel ? kLabBtnDarkText : kText));
+                    gfx::Rgba vCol = !en ? kModalDisabled : (valActive ? kText : (sel ? kLabBtnDarkText : kText));
                     drawFitText(cx((pillLeft + pillRight) * 0.5f), textYForCap(y + 5.0f, scVal), val, vCol, scVal,
                                 w(100.0f), true);
                 }
@@ -720,7 +700,7 @@ namespace extra {
                                    : "";
             if (desc[0] != '\0')
             {
-                drawFitText(cx(320.0f), textYForCap(358.0f, scVal), desc, kLabDescText, scVal, w(356.0f), true);
+                drawFitText(cx(320.0f), textYForCap(372.0f, scVal), desc, kLabDescText, scVal, w(356.0f), true);
             }
 
             static const FooterBadgeItem kFooter[3] = {
@@ -728,7 +708,7 @@ namespace extra {
                 {"D-Pad", "Adjust", kBtnLight, kBadgeTightGap, kText},
                 {"B", "Resume", kBtnB, kBadgeRound | kBadgeTightGap, kText}
             };
-            drawFooterBadges(cx(148.0f), 403.0f, 16.0f, kFooter, 3);
+            drawFooterBadges(cx(148.0f), 417.0f, 16.0f, kFooter, 3);
         }
     }
 

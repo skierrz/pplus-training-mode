@@ -221,6 +221,7 @@ TEST(fighter_swap, mini_css_8x6_grid_bijection_navigation_and_layout)
     {
         extra::MiniCssLayout lo = extra::miniCssLayout(m == 0);
         CHECK(lo.panelL < lo.panelR);
+        CHECK(lo.panelB <= 362.0f);
         CHECK(lo.panelT + lo.hdrH < lo.gridY);
         for (int c = 0; c < extra::kMiniCssCount; c++)
         {

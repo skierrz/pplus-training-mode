@@ -190,9 +190,30 @@ namespace extra {
             cw = (caption != NULL && caption[0] != '\0') ? gfx::textWidth(caption, sc) : 0.0f;
             rw = (rightLabel != NULL && rightLabel[0] != '\0') ? gfx::textWidth(rightLabel, sc) : 0.0f;
             float padX = 6.0f * xs;
-            float innerW = bw - 2.0f * padX;
-            float minGap = 8.0f * xs;
+            float minGap = 14.0f * xs;
             float need = lw + cw + rw + (lw > 0.0f ? minGap : 0.0f) + (rw > 0.0f ? minGap : 0.0f);
+            float hdrSpan = bw;
+            if (need + 2.0f * padX > hdrSpan)
+            {
+                hdrSpan = need + 2.0f * padX;
+            }
+            float avail = maxRight - kSafeMarginX;
+            if (hdrSpan > avail)
+            {
+                hdrSpan = avail;
+            }
+            pillX0 = barCx - hdrSpan * 0.5f;
+            pillX1 = barCx + hdrSpan * 0.5f;
+            if (pillX1 > maxRight)
+            {
+                pillX0 -= (pillX1 - maxRight);
+                pillX1 = maxRight;
+            }
+            if (pillX0 < kSafeMarginX)
+            {
+                pillX0 = kSafeMarginX;
+            }
+            float innerW = (pillX1 - pillX0) - 2.0f * padX;
             hdrSx = (need > innerW && need > 0.0f) ? (sc * innerW / need) : sc;
             hdrRatio = sc > 0.0f ? (hdrSx / sc) : 1.0f;
         }
@@ -476,7 +497,7 @@ namespace extra {
             float padX = 6.0f * xs;
             if (lw > 0.0f)
             {
-                drawOutlinedText(bar.x0 + padX, ty, leftLabel, kHudTextPrimary, hdrSx, sc, alpha);
+                drawOutlinedText(pillX0 + padX, ty, leftLabel, kHudTextPrimary, hdrSx, sc, alpha);
             }
             if (cw > 0.0f)
             {
@@ -484,7 +505,7 @@ namespace extra {
             }
             if (rw > 0.0f)
             {
-                drawOutlinedText(bar.x1 - padX - rw * hdrRatio, ty, rightLabel, kHudTextPrimary, hdrSx, sc, alpha);
+                drawOutlinedText(pillX1 - padX - rw * hdrRatio, ty, rightLabel, kHudTextPrimary, hdrSx, sc, alpha);
             }
         }
         else if (hasRepHdr)

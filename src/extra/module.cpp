@@ -718,6 +718,7 @@ namespace extra {
             ui::infoReset();
             if (isReplay)
             {
+                menuDescAttach();
                 game::replayAttach(true);
             }
             if (!main::setExtraHooks(&kVsReadOnlyHooks))
@@ -791,6 +792,7 @@ namespace extra {
             tmsStreamerDetach();
 #endif
             game::replayDetach();
+            menuDescDetach();
             actionLogDetach();
             psaInspectorDetach();
             hitboxColorsDetach();

@@ -674,7 +674,8 @@ namespace extra {
                     legend[i].swatch = ui::stateColor(kLegSt[i], cbMode);
                     legend[i].label = liveStr(41 + i);
                 }
-                legendCount = (main::settings().general.ledgePanel != 0) ? 6 : 0;
+                const main::GeneralSettings& lgen = main::settings().general;
+                legendCount = (lgen.ledgePanel != 0 && (game::frozen() || lgen.frameAdvance != 0)) ? 6 : 0;
                 lbl0 = liveStr(46);
                 lbl1 = liveStr(47);
                 lbl2 = liveStr(12);

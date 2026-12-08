@@ -610,14 +610,6 @@ namespace ui {
         gradBox(kRailPaneLeft, kRailBodyTop, paneW, bodyH, pal.baseTop, pal.baseBot);
         fillBox(kLabInnerLeft + kFibGap, kRailUtilDivY, railW - 2.0f * kFibGap, kFibHair, pal.divider);
 
-        for (int u = 0; u < uCount; u++)
-        {
-            if (utils[u].isExit && (!state.railFocus || state.railCursor != def.categoryCount + u))
-            {
-                fillBox(kLabInnerLeft, kRailUtilTop + u * 19.0f + 3.0f, 3.0f, 12.0f, kRailExitPip);
-            }
-        }
-
         // Flush vertical left edge on top emerald-teal header ribbon + // stripes.
         // On subpages, widen the ribbon and draw the breadcrumb inline.
         const char* scopeTag = !utilFoc ? osdScopeSubtitle(def, state.stack[state.depth]) : NULL;

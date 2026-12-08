@@ -127,14 +127,14 @@ namespace extra {
         MiniCssLayout lo;
         lo.panelL = railMode ? 202.0f : 72.0f;
         lo.panelR = railMode ? 582.0f : 558.0f;
-        lo.panelT = railMode ? 74.0f : 86.0f;
-        lo.panelB = 386.0f;
-        lo.hdrH = 34.0f;
+        lo.panelT = railMode ? 74.0f : 84.0f;
+        lo.panelB = 360.0f; // 6 px clean margin above kLabDescTop (366.0)
+        lo.hdrH = 30.0f;
         lo.gapX = 4.0f;
-        lo.gapY = 4.0f;
+        lo.gapY = 3.0f;
         float padX = 10.0f;
-        float padTop = 6.0f;
-        float padBot = 8.0f;
+        float padTop = 5.0f;
+        float padBot = 5.0f;
         float innerW = (lo.panelR - lo.panelL) - 2.0f * padX;
         float innerH = (lo.panelB - (lo.panelT + lo.hdrH)) - padTop - padBot;
         lo.cellW = (innerW - lo.gapX * static_cast<float>(kMiniCssCols - 1)) / static_cast<float>(kMiniCssCols);

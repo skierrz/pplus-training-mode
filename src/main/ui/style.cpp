@@ -184,7 +184,7 @@ namespace style {
     {
         float xs = gfx::xScale();
         float bx = 1.2f * xs;
-        float a = static_cast<float>(botCol & 0xFFu) / 255.0f;
+        float a = i2f(static_cast<s32>(botCol & 0xFFu)) * (1.0f / 255.0f);
         fillStadium(x - bx, y - 1.0f, width + 2.0f * bx, height + 2.0f, scaleAlpha(0x05080CFFu, a));
         fillStadium(x, y, width, height, botCol);
         fillStadium(x + 0.8f * xs, y + 0.5f, width - 1.6f * xs, height * 0.72f, topCol);
@@ -354,7 +354,7 @@ namespace style {
             float gwPx = gfx::textWidth(it.glyph, scale);
             float lwPx = gfx::textWidth(it.label, scale);
             bool round = (it.flags & kBadgeRound) != 0;
-            float bw = round ? (badgeH * xs) : (gwPx + (dense ? 6.0f : 10.0f) * xs);
+            float bw = round ? (badgeH * xs) : (gwPx + (dense ? 12.0f : 18.0f) * xs);
             float minW = (round ? badgeH : (badgeH + (micro ? 4.0f : 3.0f))) * xs;
             if (bw < minW) bw = minW;
             float gap = (dense ? 3.5f : ((it.flags & kBadgeTightGap) ? kFibTight : kFibGap)) * xs;
