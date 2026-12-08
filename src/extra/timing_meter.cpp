@@ -306,22 +306,8 @@ namespace extra {
             }
             if (!isHold)
             {
-                if (st.lcPressed != 0 && st.lcEarlyExpired == 0)
-                {
-                    int w = st.lcWindowLeft < 1 ? 1 : (st.lcWindowLeft > 7 ? 7 : static_cast<int>(st.lcWindowLeft));
-                    targets[targetCount++] = i2f(14 - w);
-                    snprintf(cap, sizeof(cap), "L-CANCEL (%df LEFT)", w);
-                }
-                else if (st.lcEarlyExpired != 0)
-                {
-                    int ef = st.lcEarlyFrames < 1 ? 1 : (st.lcEarlyFrames > 7 ? 7 : static_cast<int>(st.lcEarlyFrames));
-                    targets[targetCount++] = i2f(7 - ef);
-                    strcpy(cap, "L-CANCEL: EARLY");
-                }
-                else
-                {
-                    strcpy(cap, "L-CANCEL");
-                }
+                // Keep live mid-air bar silent (no unreadable ticking countdown before landing).
+                return;
             }
             else
             {
@@ -346,7 +332,7 @@ namespace extra {
                     int hitCell = 14 - pf;
                     if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
                     if (v.holdLeft > 50u) { fx.flashCell = hitCell; fx.flashAlpha = 0.75f; }
-                    snprintf(cap, sizeof(cap), "L-CANCEL: HIT %d/7f", pf);
+                    snprintf(cap, sizeof(cap), "f%d/7", pf);
                 }
                 else if (v.outcome == kTmOutcomeEarly)
                 {
@@ -356,22 +342,22 @@ namespace extra {
                         int ec = ef >= 7 ? 0 : (7 - ef);
                         targets[targetCount++] = i2f(ec);
                     }
-                    snprintf(cap, sizeof(cap), "L-CANCEL: %df EARLY", ef);
+                    snprintf(cap, sizeof(cap), "-%df", ef);
                 }
                 else if (st.lcHoldLate > 0)
                 {
-                    snprintf(cap, sizeof(cap), "L-CANCEL: %df LATE", static_cast<int>(st.lcHoldLate));
+                    snprintf(cap, sizeof(cap), "+%df", static_cast<int>(st.lcHoldLate));
                 }
                 else
                 {
-                    // Truly missed with no press: keep bar clean with zero misleading arrow.
-                    strcpy(cap, "L-CANCEL: MISSED (NO PRESS)");
+                    // Truly missed with no press: crisp 1-token caption, zero misleading arrow.
+                    strcpy(cap, "MISS");
                 }
             }
         }
         else if (v.kind == kTmKindWavedash)
         {
-            // Always-lit 15-cell Wavedash bar: 7 coral-red Early (jumpsquat) | 8 smooth Mint -> Yellow -> Warm-Orange Late.
+            // Always-lit 15-cell Wavedash bar: 7 Early | 8 Mint -> Gold -> Crimson Late.
             count = 15;
             leftLbl = "Early";
             rightLbl = "Late";
@@ -383,7 +369,7 @@ namespace extra {
             }
             if (!isHold)
             {
-                strcpy(cap, "WAVEDASH");
+                return;
             }
             else
             {
@@ -402,38 +388,17 @@ namespace extra {
                 if (d == 1 && v.outcome == kTmOutcomeHit)
                 {
                     if (v.holdLeft > 50u) { fx.flashCell = 7; fx.flashAlpha = 0.75f; }
-                    strcpy(cap, "WAVEDASH: PERFECT");
+                    strcpy(cap, "f1 OK");
                 }
                 else
                 {
-                    snprintf(cap, sizeof(cap), "WAVEDASH: %df LATE", d - 1);
+                    snprintf(cap, sizeof(cap), "+%df", d - 1);
                 }
             }
         }
         else
         {
-            // Act-Out: clean burning-fuse drain (amber-gold shrinking -> crisp emerald ACTIONABLE! flash).
-            const bool fls = isHold && v.isFlash != 0;
-            const float xs = ui::layout::xsOf(gfx::widescreen());
-            const float bw = 136.0f * xs;
-            const float bh = 10.0f;
-            const float bx = i2f(f2i(320.0f - bw * 0.5f + 0.5f));
-            const float by = ui::layout::kBarTop + fx.yOffset + 2.0f;
-            gfx::fillRect(bx - xs, by - 1.0f, bw + 2.0f * xs, bh + 2.0f, ui::style::scaleAlpha(0x080808D8u, alpha));
-            gfx::fillRect(bx, by, bw, bh, ui::style::scaleAlpha(0x282828B4u, alpha));
-            float fw = fls ? bw : (bw * clampf(v.ratio, 0.0f, 1.0f));
-            if (fw > 0.0f)
-            {
-                gfx::fillRect(bx, by, fw, bh, ui::style::scaleAlpha(fls ? cGrn : cAmb, alpha));
-            }
-            snprintf(cap, sizeof(cap), fls ? "ACT-OUT: ACTIONABLE!" : "ACT-OUT: %df LAG", static_cast<int>(st.actLast));
-            drawOutlinedCapCenter(320.0f, ui::layout::kKeyLabelTop + fx.yOffset, cap, kHudTextPrimary,
-                                  ui::layout::kKeyCap, 0.0f, alpha);
-#if TM_TEST_TELEMETRY
-            net->debug.slots[chosenP].worldX = 320.0f;
-            net->debug.slots[chosenP].worldY = by;
-            net->debug.slots[chosenP].drawCount++;
-#endif
+            // Actionable fuse mode retired in favor of Fighter Bars > Actionable (IASA).
             return;
         }
 

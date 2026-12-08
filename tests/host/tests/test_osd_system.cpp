@@ -649,21 +649,17 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
     // Training Lab (neither drill nor scenario active) gets zero suggested OSDs.
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetOff));
 
-    // Dedicated Skill Drills enable only their relevant OSDs.
-    CHECK_EQ(static_cast<u32>(ui::kSugLedgedashInfo),
-             ui::suggestedOsdMask(drills::kDrillLedgedash, ui::pages::kPresetOff));
-    CHECK_EQ(static_cast<u32>(ui::kSugWavedash),
-             ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetOff));
-    CHECK_EQ(static_cast<u32>(ui::kSugLCancel),
-             ui::suggestedOsdMask(drills::kDrillLCancel, ui::pages::kPresetOff));
-    CHECK_EQ(static_cast<u32>(ui::kSugPowershield),
-             ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
+    // Dedicated Skill Drills with their own Timing Bar + Panel B suppress redundant auto-OSDs.
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillLedgedash, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillLCancel, ui::pages::kPresetOff));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillPowershield, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillDacus, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillFloorhug, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillComboBreakRush, ui::pages::kPresetOff));
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillSnakeRecovery, ui::pages::kPresetOff));
 
-    // Dedicated Scenarios enable only their relevant OSDs.
+    // Dedicated Scenarios enable only non-redundant relevant OSDs (Panel B already reports SDI).
     CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetComboLab));
     CHECK_EQ(static_cast<u32>(ui::kSugLockoutTimers),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetTechchase));
@@ -672,20 +668,19 @@ TEST(osd_theme, suggested_osds_mask_non_destructive_across_drills_and_scenarios)
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetShieldPressure));
     CHECK_EQ(static_cast<u32>(ui::kSugActOos),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetShieldDrop));
-    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugLockoutTimers),
+    CHECK_EQ(static_cast<u32>(ui::kSugLockoutTimers),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetLedgetech));
-    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+    CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetSlideOff));
     CHECK_EQ(static_cast<u32>(ui::kSugGrabBreakout),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetGrabEscape));
-    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+    CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetMultiHitSdi));
-    CHECK_EQ(static_cast<u32>(ui::kSugSdi | ui::kSugActOoHitstun),
+    CHECK_EQ(static_cast<u32>(ui::kSugActOoHitstun),
              ui::suggestedOsdMask(drills::kDrillNone, ui::pages::kPresetFloorhug));
 
     // Active drill takes precedence over any stale scenario value.
-    CHECK_EQ(static_cast<u32>(ui::kSugWavedash),
-             ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetShieldPressure));
+    CHECK_EQ(0u, ui::suggestedOsdMask(drills::kDrillWavedash, ui::pages::kPresetShieldPressure));
 
     // Menu row description exists and Suggested OSDs is enabled by default without enabling Lab OSDs.
     const char* desc = extra::optionDesc(ui::pages::P_OSD_MENU, 7);
@@ -840,87 +835,90 @@ TEST(drill_osds, home_lab_mask_offsets_and_preset_matching)
 TEST(drill_osds, effective_mask_display_states_and_toggling)
 {
     Settings s = freshDefaults();
-    // Home Lab has L-Cancel (bit 1) On; Wavedash drill suggests Wavedash (bit 0).
+    // Home Lab has L-Cancel (bit 1) On; Shield Drop scenario suggests Act OoS (bit 3).
     s.osd.lCancel = 1;
     CHECK_EQ(ui::kSugLCancel, ui::effectiveOsdMask(s, drills::kDrillNone, ui::pages::kPresetOff));
     CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, drills::kDrillNone, ui::pages::kPresetOff, 1));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, ui::pages::kPresetOff, 0));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, ui::pages::kPresetOff, 3));
     CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, ui::pages::kPresetOff, -1));
     CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, ui::pages::kPresetOff, 20));
 
-    // In Wavedash drill: Wavedash is Auto, L-Cancel is On (from Home Lab), Fastfall (bit 12) is Off.
-    const u8 wd = drills::kDrillWavedash;
-    const u8 noSc = ui::pages::kPresetOff;
-    CHECK_EQ(ui::kSugWavedash | ui::kSugLCancel, ui::effectiveOsdMask(s, wd, noSc));
-    CHECK_EQ(ui::kOsdDispAuto, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, wd, noSc, 1));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 12));
+    // In Shield Drop scenario: Act OoS (bit 3) is Auto, L-Cancel (bit 1) is On (from Home Lab), Fastfall (bit 12) is Off.
+    const u8 noDr = drills::kDrillNone;
+    const u8 sd = ui::pages::kPresetShieldDrop;
+    const int sdSlot = ui::drillOsdSlot(noDr, sd);
+    REQUIRE(sdSlot == 21); // 17 + 5 - 1
+    CHECK_EQ(ui::kSugActOos | ui::kSugLCancel, ui::effectiveOsdMask(s, noDr, sd));
+    CHECK_EQ(ui::kOsdDispAuto, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, noDr, sd, 1));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 12));
 
-    // 1. Toggle suggested Wavedash (Auto -> Off): sets mutedMask bit 0, leaves Home Lab untouched.
-    ui::toggleOsdBit(s, wd, noSc, 0);
-    CHECK_EQ(ui::kSugLCancel, ui::effectiveOsdMask(s, wd, noSc));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(0u, s.drillOsds.slots[0].addedMask);
-    CHECK_EQ(ui::kSugWavedash, s.drillOsds.slots[1].mutedMask); // slot 1 == kDrillWavedash - 1
-    CHECK_EQ(0, static_cast<int>(s.osd.wavedash));
+    // 1. Toggle suggested Act OoS (Auto -> Off): sets mutedMask bit 3, leaves Home Lab untouched.
+    ui::toggleOsdBit(s, noDr, sd, 3);
+    CHECK_EQ(ui::kSugLCancel, ui::effectiveOsdMask(s, noDr, sd));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(0u, s.drillOsds.slots[sdSlot].addedMask);
+    CHECK_EQ(ui::kSugActOos, s.drillOsds.slots[sdSlot].mutedMask);
+    CHECK_EQ(0, static_cast<int>(s.osd.actOos));
 
-    // Toggle Wavedash again (Off -> Auto): clears mutedMask cleanly back to zero delta.
-    ui::toggleOsdBit(s, wd, noSc, 0);
-    CHECK_EQ(ui::kOsdDispAuto, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(0u, s.drillOsds.slots[1].addedMask);
-    CHECK_EQ(0u, s.drillOsds.slots[1].mutedMask);
+    // Toggle Act OoS again (Off -> Auto): clears mutedMask cleanly back to zero delta.
+    ui::toggleOsdBit(s, noDr, sd, 3);
+    CHECK_EQ(ui::kOsdDispAuto, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(0u, s.drillOsds.slots[sdSlot].addedMask);
+    CHECK_EQ(0u, s.drillOsds.slots[sdSlot].mutedMask);
 
-    // 2. Toggle Home Lab L-Cancel off inside Wavedash drill: mutes in drill, keeps Home Lab On!
-    ui::toggleOsdBit(s, wd, noSc, 1);
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 1));
-    CHECK_EQ(ui::kSugWavedash, ui::effectiveOsdMask(s, wd, noSc));
+    // 2. Toggle Home Lab L-Cancel off inside Shield Drop: mutes in scenario, keeps Home Lab On!
+    ui::toggleOsdBit(s, noDr, sd, 1);
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 1));
+    CHECK_EQ(ui::kSugActOos, ui::effectiveOsdMask(s, noDr, sd));
     CHECK_EQ(1, static_cast<int>(s.osd.lCancel));
-    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, drills::kDrillNone, noSc, 1));
+    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, noDr, ui::pages::kPresetOff, 1));
 
-    // 3. Toggle Fastfall (bit 12) on inside Wavedash drill: sets addedMask, keeps Home Lab Off!
-    ui::toggleOsdBit(s, wd, noSc, 12);
-    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, wd, noSc, 12));
-    CHECK_EQ(ui::kSugWavedash | ui::kSugFastfall, ui::effectiveOsdMask(s, wd, noSc));
+    // 3. Toggle Fastfall (bit 12) on inside Shield Drop: sets addedMask, keeps Home Lab Off!
+    ui::toggleOsdBit(s, noDr, sd, 12);
+    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, noDr, sd, 12));
+    CHECK_EQ(ui::kSugActOos | ui::kSugFastfall, ui::effectiveOsdMask(s, noDr, sd));
     CHECK_EQ(0, static_cast<int>(s.osd.fastfall));
-    CHECK_EQ(ui::kSugFastfall, s.drillOsds.slots[1].addedMask);
-    CHECK_EQ(ui::kSugLCancel, s.drillOsds.slots[1].mutedMask);
-    CHECK_EQ(0u, s.drillOsds.slots[1].addedMask & s.drillOsds.slots[1].mutedMask);
+    CHECK_EQ(ui::kSugFastfall, s.drillOsds.slots[sdSlot].addedMask);
+    CHECK_EQ(ui::kSugLCancel, s.drillOsds.slots[sdSlot].mutedMask);
+    CHECK_EQ(0u, s.drillOsds.slots[sdSlot].addedMask & s.drillOsds.slots[sdSlot].mutedMask);
 
-    // 4. Turning suggestedOsds globally Off hides Auto suggested bits while preserving per-drill additions & mutes.
+    // 4. Turning suggestedOsds globally Off hides Auto suggested bits while preserving per-mode additions & mutes.
     s.osd.suggestedOsds = 0;
-    CHECK_EQ(ui::kSugFastfall, ui::effectiveOsdMask(s, wd, noSc));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 1));
-    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, wd, noSc, 12));
+    CHECK_EQ(ui::kSugFastfall, ui::effectiveOsdMask(s, noDr, sd));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 1));
+    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, noDr, sd, 12));
     s.osd.suggestedOsds = 1;
 
-    // 5. Re-enabling a muted OSD in General Lab clears its muted bit across all drills!
-    // First mute Wavedash in Wavedash drill and L-Cancel in Shield Pressure scenario.
-    ui::toggleOsdBit(s, wd, noSc, 0); // mute Wavedash in drill 2
+    // 5. Re-enabling a muted OSD in General Lab clears its muted bit across all modes!
+    // First mute Act OoS in Shield Drop and Shield Advantage in Shield Pressure.
+    ui::toggleOsdBit(s, noDr, sd, 3);
     const u8 sp = ui::pages::kPresetShieldPressure;
-    ui::toggleOsdBit(s, drills::kDrillNone, sp, 4); // mute Shield Advantage in Shield Pressure
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, sp, 4));
+    ui::toggleOsdBit(s, noDr, sp, 4); // mute Shield Advantage in Shield Pressure
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sp, 4));
 
-    // In General Lab, turn Wavedash (bit 0) ON -> sets preset Custom and unmutes Wavedash everywhere,
+    // In General Lab, turn Act OoS (bit 3) ON -> sets preset Custom and unmutes Act OoS everywhere,
     // without disturbing Shield Pressure's mute on Shield Advantage (bit 4).
     s.osd.preset = main::kOsdPresetEssentials;
-    ui::toggleOsdBit(s, drills::kDrillNone, noSc, 0);
-    CHECK_EQ(1, static_cast<int>(s.osd.wavedash));
+    ui::toggleOsdBit(s, noDr, ui::pages::kPresetOff, 3);
+    CHECK_EQ(1, static_cast<int>(s.osd.actOos));
     CHECK_EQ(static_cast<int>(main::kOsdPresetCustom), static_cast<int>(s.osd.preset));
-    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, drills::kDrillNone, sp, 4));
+    CHECK_EQ(ui::kOsdDispOn, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sp, 4));
 
-    // Turning a bit OFF in General Lab must NOT unmute suggested bits muted inside drills,
-    // while clearing dangling mutes on drills that do not suggest that bit.
-    ui::toggleOsdBit(s, wd, noSc, 0); // mute Wavedash in Wavedash drill (suggested!)
-    ui::toggleOsdBit(s, drills::kDrillNone, sp, 0); // mute Wavedash in Shield Pressure (not suggested)
-    int spSlot = ui::drillOsdSlot(drills::kDrillNone, sp);
-    CHECK((s.drillOsds.slots[spSlot].mutedMask & 1u) != 0u);
-    ui::toggleOsdBit(s, drills::kDrillNone, noSc, 0); // turn Wavedash OFF in Lab
-    CHECK_EQ(0, static_cast<int>(s.osd.wavedash));
-    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, wd, noSc, 0));
-    CHECK_EQ(0u, s.drillOsds.slots[spSlot].mutedMask & 1u);
+    // Turning a bit OFF in General Lab must NOT unmute suggested bits muted inside modes,
+    // while clearing dangling mutes on modes that do not suggest that bit.
+    const u8 ge = ui::pages::kPresetGrabEscape; // does NOT suggest Act OoS (bit 3)
+    ui::toggleOsdBit(s, noDr, sd, 3); // mute Act OoS in Shield Drop (suggested!)
+    ui::toggleOsdBit(s, noDr, ge, 3); // mute Act OoS in Grab Escape (not suggested)
+    int geSlot = ui::drillOsdSlot(noDr, ge);
+    CHECK((s.drillOsds.slots[geSlot].mutedMask & ui::kSugActOos) != 0u);
+    ui::toggleOsdBit(s, noDr, ui::pages::kPresetOff, 3); // turn Act OoS OFF in Lab
+    CHECK_EQ(0, static_cast<int>(s.osd.actOos));
+    CHECK_EQ(ui::kOsdDispOff, ui::osdDisplayState(s, noDr, sd, 3));
+    CHECK_EQ(0u, s.drillOsds.slots[geSlot].mutedMask & ui::kSugActOos);
 }
 
 TEST(drill_osds, apply_scope_mask_and_reset_helpers)
@@ -954,7 +952,7 @@ TEST(drill_osds, apply_scope_mask_and_reset_helpers)
     ui::resetDrillOsdSlot(s, drills::kDrillNone, ui::pages::kPresetOff); // no-op in Lab
     CHECK_EQ(0u, ui::effectiveOsdMask(s, drills::kDrillLedgedash, ui::pages::kPresetOff));
     ui::resetDrillOsdSlot(s, drills::kDrillLedgedash, ui::pages::kPresetOff);
-    CHECK_EQ(0x2C498u | ui::kSugLedgedashInfo, ui::effectiveOsdMask(s, drills::kDrillLedgedash, ui::pages::kPresetOff));
+    CHECK_EQ(0x2C498u, ui::effectiveOsdMask(s, drills::kDrillLedgedash, ui::pages::kPresetOff));
     // Shield Pressure slot still has its own delta until resetAllDrillOsds.
     CHECK(s.drillOsds.slots[spSlot].addedMask != 0u);
     ui::resetAllDrillOsds(s);
@@ -991,15 +989,15 @@ TEST(drill_osds, active_effective_mask_and_individual_osd_summary)
     ui::toggleOsdBit(s, drills::kDrillNone, ui::pages::kPresetShieldPressure, 19);
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OSD_INDIVIDUAL, buf, sizeof(buf)), "3 Active") == 0);
 
-    // Switch to Wavedash drill (takes precedence over scenario): suggests Wavedash = 1 Active.
+    // Switch to Wavedash drill (takes precedence over scenario; dedicated timing bar suppresses auto-OSDs): All Off.
     ui::pages::practiceMenuState()->activeDrill = drills::kDrillWavedash;
-    CHECK_EQ(ui::kSugWavedash, ui::activeEffectiveOsdMask(s, true));
-    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OSD_INDIVIDUAL, buf, sizeof(buf)), "1 Active") == 0);
-
-    // Mute Wavedash in Wavedash drill -> All Off!
-    ui::toggleOsdBit(s, drills::kDrillWavedash, ui::pages::kPresetShieldPressure, 0);
     CHECK_EQ(0u, ui::activeEffectiveOsdMask(s, true));
     CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OSD_INDIVIDUAL, buf, sizeof(buf)), "All Off") == 0);
+
+    // Manually add Wavedash OSD in Wavedash drill -> 1 Active!
+    ui::toggleOsdBit(s, drills::kDrillWavedash, ui::pages::kPresetShieldPressure, 0);
+    CHECK_EQ(ui::kSugWavedash, ui::activeEffectiveOsdMask(s, true));
+    CHECK(strcmp(extra::menuSubmenuSummary(ui::pages::P_OSD_INDIVIDUAL, buf, sizeof(buf)), "1 Active") == 0);
 
     // Return to General Lab -> Home Lab still All Off.
     ui::pages::practiceMenuState()->activeDrill = drills::kDrillNone;
@@ -1016,8 +1014,8 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
 
     // Populate drill and scenario deltas and persist to SD.
     main::settings().osd.lCancel = 1;
-    ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 0);  // mute Wavedash
-    ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 14); // add SDI
+    ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 1);  // mute Home L-Cancel in drill
+    ui::toggleOsdBit(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff, 14); // add SDI in drill
     ui::applyOsdMaskToScope(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabEscape,
                             ui::kSugGrabBreakout | ui::kSugTechTracker);
     closeAndFlush();
@@ -1029,7 +1027,7 @@ TEST(drill_osds, storage_round_trip_sanitization_and_partial_reset)
     CHECK(!storage::noticeActive());
     CHECK_LOG("19 areas, 0 with new fields, 0 at defaults, 0 unknown");
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
-    CHECK_EQ(ui::kSugLCancel | ui::kSugSdi,
+    CHECK_EQ(ui::kSugSdi,
              ui::effectiveOsdMask(main::settings(), drills::kDrillWavedash, ui::pages::kPresetOff));
     CHECK_EQ(ui::kSugGrabBreakout | ui::kSugTechTracker,
              ui::effectiveOsdMask(main::settings(), drills::kDrillNone, ui::pages::kPresetGrabEscape));

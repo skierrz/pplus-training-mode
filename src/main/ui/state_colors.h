@@ -129,7 +129,7 @@ namespace ui {
         static const gfx::Rgba kState[main::kColorblindCount][kStateColorCount] = {
             // Off (Standard locked action-state valence palette)
             {
-                0x18202ADCu, // Empty / Idle trough
+                0x181818DCu, // Empty / Idle trough (neutral charcoal)
                 0x3CE072FFu, // Actionable / Control / Jump (Emerald Green)
                 0x6EF8F2FFu, // Intangible / GALINT (Bright Ice-Aqua)
                 0x3B8BFFFFu, // Startup (Cobalt Sky-Blue)
@@ -143,17 +143,17 @@ namespace ui {
             },
             // Deuteran (M-cone / green-weak)
             {
-                0x18202ADCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x1D64F0FFu, 0xE82A74FFu,
+                0x181818DCu, 0x33C4FFFFu, 0xC4FFFFFFu, 0x1D64F0FFu, 0xE82A74FFu,
                 0xFF99F0FFu, 0x464A56FFu, 0xFFE044FFu, 0x8C96A4FFu, 0xF5E8B0FFu, 0xB06CFFFFu
             },
             // Protan (L-cone / red-weak)
             {
-                0x18202ADCu, 0x20C4FFFFu, 0xDCFFFFFFu, 0x245CE6FFu, 0xFF801CFFu,
+                0x181818DCu, 0x20C4FFFFu, 0xDCFFFFFFu, 0x245CE6FFu, 0xFF801CFFu,
                 0xE85CE0FFu, 0x424652FFu, 0xFFF05AFFu, 0x8C96A4FFu, 0xE8DC9CFFu, 0x5B82FFFFu
             },
             // Tritan (S-cone / blue-yellow weak)
             {
-                0x18202ADCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0E8FA8FFu, 0xF22E3EFFu,
+                0x181818DCu, 0x14E6DCFFu, 0xF4FAFFFFu, 0x0E8FA8FFu, 0xF22E3EFFu,
                 0xFF8CC8FFu, 0x464A56FFu, 0xFF7868FFu, 0x8C96A4FFu, 0xFF96A8FFu, 0x1A627AFFu
             }
         };

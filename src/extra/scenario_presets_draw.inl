@@ -282,21 +282,25 @@ namespace extra {
             return;
         }
 
-        // Zone 1: Calm 3-zone symmetric timing bar (Early | Techchase | Late) with ^ pointer.
-        static const gfx::Rgba kTcCells[11] = {
-            0xDC4444E8u, 0xDC4444E8u, 0xDC4444E8u, 0xF0B838E8u,
-            0x3CE890FFu, 0x3CE890FFu, 0x3CE890FFu,
-            0xF0B838E8u, 0xDC4444E8u, 0xDC4444E8u, 0xDC4444E8u
-        };
+        // Zone 1: Unified 3-zone symmetric timing bar routed through state_colors.h (CVD-safe).
+        u8 cbMode = ui::activeColorblindMode();
+        gfx::Rgba cBad = ui::gradeColor(ui::kGradeBad, cbMode);
+        gfx::Rgba cMid = ui::gradeColor(ui::kGradeOkay, cbMode);
+        gfx::Rgba cGood = ui::gradeColor(ui::kGradeGood, cbMode);
+        gfx::Rgba tcCells[11];
+        for (int i = 0; i < 11; i++)
+        {
+            tcCells[i] = (i >= 4 && i <= 6) ? cGood : ((i == 3 || i == 7) ? cMid : cBad);
+        }
         int ptrCell = -1;
 
         char resBuf[24];
         const char* resStr = spStr(0);
-        gfx::Rgba resCol = 0xC6D4E0FFu;
+        gfx::Rgba resCol = 0xCCCCCCFFu;
         if (st.techResult == kTechResCover)
         {
             ptrCell = 5;
-            resCol = 0x4CE688FFu;
+            resCol = cGood;
             if (m->techShowReaction != 0 && st.techReactionFrames >= 0)
             {
                 snprintf(resBuf, sizeof(resBuf), "%df React", static_cast<int>(st.techReactionFrames));
@@ -315,20 +319,13 @@ namespace extra {
             ptrCell = early ? (4 - d) : (6 + d);
             if (ptrCell < 0) ptrCell = 0;
             if (ptrCell > 10) ptrCell = 10;
-            resCol = early ? 0xFFB848FFu : 0xFF6658FFu;
+            resCol = early ? cMid : cBad;
             snprintf(resBuf, sizeof(resBuf), early ? "%df Early" : "%df Late", d);
             resStr = resBuf;
         }
-        drawTimingBar(kTcCells, 11, ptrCell, NULL, 0, spStr(2), wide, spStr(3), spStr(4));
+        drawTimingBar(tcCells, 11, ptrCell, NULL, 0, spStr(2), wide, spStr(3), spStr(4));
 
-        // Zone 2: Panel B Right-Margin Quiet Smoked Stat Plate under Option A GC controller.
-        char posBuf[16];
-        const char* posStr = spStr(5);
-        if (st.resolvedTechPos != 0)
-        {
-            snprintf(posBuf, sizeof(posBuf), "Plat %u", static_cast<unsigned>(st.resolvedTechPos));
-            posStr = posBuf;
-        }
+        // Zone 2: Panel B Right-Margin Quiet Smoked Stat Plate (2 live dynamic rows: Result + Streak).
         char streakBuf[20];
         if (st.techBest > 0)
         {
@@ -339,11 +336,10 @@ namespace extra {
         {
             snprintf(streakBuf, sizeof(streakBuf), "%u", static_cast<unsigned>(st.techStreak));
         }
-        StatPlateRow rows[3];
+        StatPlateRow rows[2];
         rows[0].label = spStr(6); rows[0].value = resStr;    rows[0].valueColor = resCol;
-        rows[1].label = spStr(7); rows[1].value = posStr;    rows[1].valueColor = 0xF4F8FCFFu;
-        rows[2].label = spStr(8); rows[2].value = streakBuf; rows[2].valueColor = 0xFFD300FFu;
-        drawStatPlate(rows, 3, hudViewerColumnBottom(wide), wide);
+        rows[1].label = spStr(8); rows[1].value = streakBuf; rows[1].valueColor = ui::gradeColor(ui::kGradeOkay, cbMode);
+        drawStatPlate(rows, 2, hudViewerColumnBottom(wide), wide);
     }
 
 }

@@ -2421,7 +2421,7 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     CHECK(runOf("Top") != NULL);
     CHECK(runOf("Old") == NULL);
 
-    // 3c. kIdSdi stays append-only FIFO: consecutive SDI cards stack without overwriting.
+    // 3c. kIdSdi dedupes in place so multi-hit moves never flood the OSD stack.
     osd_real::reset();
     host::fakes::setTrackerFrame(150);
     REQUIRE(osd_real::post(0, osd_real::kIdSdi, osd_real::kGreen, "SDI\n1/1 Shifts") != NULL);
@@ -2430,7 +2430,7 @@ TEST(text_fit, osd_continuity_same_id_glide_and_exit)
     host::fakes::setTrackerFrame(165);
     canvas::clear();
     osd_real::draw();
-    CHECK(runOf("1/1 Shifts") != NULL);
+    CHECK(runOf("1/1 Shifts") == NULL);
     CHECK(runOf("2/2 Shifts") != NULL);
 
     // 4. 4f alpha + gentle slide exit renders across all 4 frames (f=0..3) with monotonically

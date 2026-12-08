@@ -237,7 +237,18 @@ namespace {
         seedLedgedash(cells, false);
         canvas::clear();
         ui::drawLedgedashHud();
-        return drawnBox();
+        float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(gfx::widescreen()) - 2.0f;
+        Box out = layout::none();
+        for (int i = 0; i < canvas::rects(); i++)
+        {
+            const canvas::Rect& r = canvas::rect(i);
+            if (r.y >= layout::kBarTop - 0.5f && r.x < plateSplit)
+            {
+                Box rb = {r.x, r.y, r.x + r.width, r.y + r.height};
+                out = layout::unite(out, rb);
+            }
+        }
+        return out;
     }
 
     Box drawnLedgedashHeader(int cells, bool noXlu = false)
@@ -245,14 +256,17 @@ namespace {
         seedLedgedash(cells, true, noXlu);
         canvas::clear();
         ui::drawLedgedashHud();
-        // Top-center calm white swatch-legend row sits in y < kBarTop, left of the right column.
+        // Top-center live GALINT caption (live play) or 6-swatch legend (Frame Advance) sits in y < kBarTop.
         float plateSplit = layout::kViewerRight - layout::kRightColWidth * layout::xsOf(gfx::widescreen()) - 2.0f;
         Box out = layout::none();
-        for (int i = 0; i < 6 && i < canvas::rects(); i++)
+        for (int i = 0; i < canvas::rects(); i++)
         {
             const canvas::Rect& r = canvas::rect(i);
-            Box rb = {r.x, r.y, r.x + r.width, r.y + r.height};
-            out = layout::unite(out, rb);
+            if (r.y + r.height <= layout::kBarTop + 0.5f && r.x < plateSplit)
+            {
+                Box rb = {r.x, r.y, r.x + r.width, r.y + r.height};
+                out = layout::unite(out, rb);
+            }
         }
         for (int i = 0; i < canvas::runs(); i++)
         {
@@ -540,33 +554,37 @@ namespace {
 
 TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
 {
-    static const int kCellCounts[2] = {30, 64};
+    const int cells = ui::ledgedashCells(); // Fixed 50-cell timeline
+    CHECK_EQ(50, cells);
     for (int a = 0; a < 2; a++)
     {
         bool wide = a == 1;
         gfx::setWidescreen(wide);
         gfx::forgetWidths();
         Box safe = layout::safeArea(wide);
-        for (int ci = 0; ci < 2; ci++)
-        {
-            int cells = kCellCounts[ci];
-            layout::setLabBand(layout::labBand(true, cells, wide));
-            Box barDrawn = drawnLedgedashBar(cells);
-            Box barBox = layout::frameBarBox(cells, wide);
-            Box barWithPointer = layout::unite(barBox, layout::ledgeLegendBox(wide));
-            CHECK_NEAR(barBox.x0, barDrawn.x0, 0.05);
-            CHECK_NEAR(barBox.x1, barDrawn.x1, 0.05);
-            CHECK_NEAR(barBox.y0, barDrawn.y0, 0.05);
-            CHECK(barDrawn.y1 <= barWithPointer.y1 + 0.05f);
-            CHECK(inside(barDrawn, layout::topBand()));
+        layout::setLabBand(layout::labBand(true, cells, wide));
+        Box barDrawn = drawnLedgedashBar(cells);
+        Box barBox = layout::frameBarBox(cells, wide);
+        Box barWithPointer = layout::unite(barBox, layout::ledgeLegendBox(wide));
+        CHECK_NEAR(barBox.x0, barDrawn.x0, 0.05);
+        CHECK_NEAR(barBox.x1, barDrawn.x1, 0.05);
+        CHECK_NEAR(barBox.y0, barDrawn.y0, 0.05);
+        CHECK(barDrawn.y1 <= barWithPointer.y1 + 0.05f);
+        CHECK(inside(barDrawn, layout::topBand()));
 
+        // Verify both live 60 fps caption (frozen = false) and Frame Advance 6-swatch legend (frozen = true).
+        for (int frozen = 0; frozen <= 1; frozen++)
+        {
+            host::fakes::setFrozen(frozen != 0);
             for (int noXlu = 0; noXlu <= 1; noXlu++)
             {
                 Box hdrDrawn = drawnLedgedashHeader(cells, noXlu != 0);
                 Box hdrRoom = layout::ledgeHeaderBox(wide);
+                CHECK(!layout::empty(hdrDrawn));
                 CHECK(inside(hdrDrawn, hdrRoom));
                 CHECK(inside(hdrDrawn, layout::topBand()));
                 CHECK(inside(hdrDrawn, safe));
+                CHECK(!layout::meets(hdrDrawn, barBox));
 
                 Box plateDrawn = drawnLedgedashPlate(cells, noXlu != 0);
                 CHECK(inside(plateDrawn, safe));
@@ -574,12 +592,13 @@ TEST(hud_layout, the_ledgedash_hud_is_where_the_layout_says)
                 CHECK(!layout::meets(plateDrawn, barBox));
             }
         }
+        host::fakes::setFrozen(false);
     }
 }
 
 TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
 {
-    seedLedgedash(30, true, false);
+    seedLedgedash(50, true, false);
     CHECK(ui::ledgedashHudVisible());
     // Mode switch or scenario reset bumps the dismissal counter: stale bar hides immediately.
     ui::menuScratch()[ui::kLedgeDismissScratchOffset]++;
@@ -589,7 +608,7 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
     host::fakes::setTrackerFrame(220);
     CHECK(ui::ledgedashHudVisible());
 
-    // Smooth 5f fade-in, hold, and 9f fade-out (respecting game::frozen()).
+    // Smooth 5f fade-in, 150f hold, and 9f fade-out (respecting game::frozen()).
     gfx::setWidescreen(true);
     gfx::forgetWidths();
     canvas::clear();
@@ -601,11 +620,11 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
     u32 alphaFull = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK(alphaIn0 > 0u && alphaIn0 < alphaFull);
 
-    // Fade-out spans frames 300..308 with monotonically decreasing alpha, then hides on frame 309.
+    // Fade-out spans frames 150..158 with monotonically decreasing alpha, then hides on frame 159.
     u32 prevOut = alphaFull + 1u;
     for (int f = 0; f < 9; f++)
     {
-        host::fakes::setTrackerFrame(220 + 300 + f);
+        host::fakes::setTrackerFrame(220 + 150 + f);
         CHECK(ui::ledgedashHudVisible());
         canvas::clear();
         ui::drawLedgedashHud();
@@ -614,17 +633,17 @@ TEST(hud_layout, ledgedash_hud_dismisses_on_mode_switch_until_new_attempt)
         CHECK(a > 0u && a < prevOut);
         prevOut = a;
     }
-    host::fakes::setTrackerFrame(220 + 309);
+    host::fakes::setTrackerFrame(220 + 159);
     CHECK(!ui::ledgedashHudVisible());
 
-    // During Frame Advance (game::frozen()), fade-in snaps to full alpha immediately and ends cleanly at kLifetime.
+    // During Frame Advance (game::frozen()), fade-in snaps to full alpha immediately and ends cleanly at kLifetime (150).
     host::fakes::setFrozen(true);
     host::fakes::setTrackerFrame(220);
     canvas::clear();
     ui::drawLedgedashHud();
     u32 alphaFrozen = canvas::rects() > 0 ? (canvas::rect(0).color & 0xFFu) : 0u;
     CHECK_EQ(alphaFull, alphaFrozen);
-    host::fakes::setTrackerFrame(220 + 300);
+    host::fakes::setTrackerFrame(220 + 150);
     CHECK(!ui::ledgedashHudVisible());
     host::fakes::setFrozen(false);
 }

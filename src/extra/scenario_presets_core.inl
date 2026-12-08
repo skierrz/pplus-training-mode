@@ -1060,26 +1060,12 @@ namespace extra {
 
         if (p == kScenarioEdgeguard)
         {
-            static const char kEgDists[] = "Mid\0Deep\0High\0Rand";
-            static const char kEgDjs[] = "DJ\0NoDJ\0Rnd";
-            if (cfg.edgeguardSetup == kEgSetupLaunch)
-            {
-                setRowI(out.rows[0], 1, 25, kScenarioPlateWhite);
-            }
-            else
-            {
-                out.rows[0].label = plateStr(1);
-                snprintf(out.rows[0].value, sizeof(out.rows[0].value), plateStr(50),
-                         nulIdxStr(kEgDists, cfg.edgeguardDist), nulIdxStr(kEgDjs, cfg.edgeguardDj));
-                out.rows[0].valueColor = kScenarioPlateWhite;
-            }
-            u8 effSide = st.resetCount > 0u ? st.resolvedSide : cfg.side;
-            setRowI(out.rows[1], 2, effSide == kScenarioSideLeft ? 26 : (effSide == kScenarioSideRandom ? 28 : 27),
-                    kScenarioPlateWhite);
+            // Shrink cleanly to live dynamic row only (no static Setup / Side menu echoes).
+            out.rows[0] = out.rows[2];
+            out.count = 1;
         }
         else if (p == kScenarioShieldPressure)
         {
-            static const char kOosNames[] = "Grab\0Up B\0Spotdodge\0Roll Away\0SH Nair\0Wavedash\0Random\0Custom";
             static const char kDefNames[] = "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Atk\0Getup Atk\0Random";
             if (cfg.shieldRole == kShieldRoleDefense)
             {
@@ -1094,10 +1080,10 @@ namespace extra {
             }
             else
             {
-                setRowI(out.rows[0], 5, 31, kScenarioPlateWhite);
-                setRowS(out.rows[1], 4, nulIdxStr(kOosNames, cfg.oosAction), kScenarioPlateWhite);
-                fmtRow1(out.rows[2], 6, 52, st.shieldHitCount > 0u ? kScenarioPlateGreen : kScenarioPlateWhite,
+                // Shrink cleanly to live Shield Hits row (no static Role / CPU OoS menu echoes).
+                fmtRow1(out.rows[0], 6, 52, st.shieldHitCount > 0u ? kScenarioPlateGreen : kScenarioPlateWhite,
                         st.shieldHitCount);
+                out.count = 1;
             }
         }
         else if (p == kScenarioShieldDrop)

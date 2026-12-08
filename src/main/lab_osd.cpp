@@ -105,11 +105,9 @@ namespace lab {
         case game::kTechWavedash:
         {
             float angle = game::i2fScale(game::f2i(t.angle * 10.0f), 0.1f);
-            m = osd::post(t.player, osd::kIdWavedash, osd::kWhite, "Wavedash: f%d\nAngle: %2.1f\n%s (%df)",
-                          t.frame, angle, t.flag ? "SH" : "FH", t.a);
+            m = osd::post(t.player, osd::kIdWavedash, osd::kWhite, "Wavedash f%d\nAngle %2.1f", t.frame, angle);
             osd::lineColor(m, 0, first ? osd::kGreen : osd::kWhite);
             osd::lineColor(m, 1, osd::wavedashAngleColor(angle));
-            osd::lineColor(m, 2, t.flag ? osd::kGreen : osd::kWhite);
             break;
         }
         case game::kTechLCancel:
@@ -133,8 +131,8 @@ namespace lab {
             postTechFrame(t, osd::kIdActOos, first ? osd::kGreen : osd::kWhite, "Act OoS");
             break;
         case game::kTechActOoLag:
-            postTechFrame(t, osd::kIdActOoLag, osd::kWhite, t.flag ? "Act OoAutocancel" : "Act OoWait",
-                          first ? osd::kGreen : osd::kRed);
+            postTechFrame(t, osd::kIdActOoLag, osd::kWhite, t.flag ? "Act OoAC" : "Act OoLag",
+                          first ? osd::kGreen : (t.frame <= 3 ? osd::kYellow : osd::kRed));
             break;
         case game::kTechJumpCancel:
             postTechFrame(t, osd::kIdJumpCancel, first ? osd::kGreen : osd::kRed, "Jump Cancel");
@@ -143,46 +141,47 @@ namespace lab {
             postTechFrame(t, osd::kIdFastfall, osd::kWhite, "Fastfall", first ? osd::kGreen : osd::kWhite);
             break;
         case game::kTechCombo:
-            if ((t.flag & game::kComboFlagString) != 0)
-            {
-                osd::post(t.player, osd::kIdCombo, osd::kYellow, "String (+%df gap)\n%d Hits (%d%%)",
-                          t.frame > 0 ? static_cast<int>(t.frame) : 1, t.a, t.b);
-            }
-            else
-            {
-                osd::post(t.player, osd::kIdCombo, (t.flag & game::kComboFlagEnded) != 0 ? osd::kGreen : osd::kWhite,
-                          "Combo\n%d Hits (%d%%)", t.a, t.b);
-            }
+            // Superseded by the live True/String Combo Counter (Max Combo PB still recorded above).
             break;
         case game::kTechSdi:
             osd::post(t.player, osd::kIdSdi, t.a > 0 ? osd::kGreen : osd::kRed, "SDI\n%d/%d Shifts", t.a, t.b);
             break;
         case game::kTechCliffwait:
+            // Suppress redundant Ledgedash text OSD when the dedicated Ledgedash HUD is active,
+            // and consolidate onto single kIdGalint slot so 1 ledgedash never consumes 2 cards.
+            if (settings().general.ledgeHud != 0)
+            {
+                break;
+            }
             if (t.frame == game::kNoValue && t.b > 5)
             {
-                osd::post(t.player, osd::kIdGalint, osd::kRed, "Ledgegrab Limit\nGrab %d/5", t.b);
+                osd::post(t.player, osd::kIdGalint, osd::kRed, "Ledgedash\nGrab %d/5", t.b);
             }
             else
             {
-                osd::post(t.player, osd::kIdCliffwait, t.flag ? osd::kGreen : osd::kRed, "Ledge Hang\n%df", t.frame);
+                osd::post(t.player, osd::kIdGalint, t.flag ? osd::kGreen : osd::kYellow, "Ledgedash\nHang %df",
+                          t.frame);
             }
             break;
         case game::kTechGalint:
-            // A hang with no intangibility (P+'s 5-ledge-grab limit) has no
-            // GALINT: frames would count from an earlier grab.
+            if (settings().general.ledgeHud != 0)
+            {
+                break;
+            }
             if (t.flag)
             {
                 osd::post(t.player, osd::kIdGalint, osd::kRed,
-                          t.b > 5 ? "GALINT\nNone (Grab %d/5)" : "GALINT\nNone (Limit)", t.b);
+                          t.b > 5 ? "Ledgedash\nLimit %d/5" : "Ledgedash\nNo GALINT", t.b);
             }
             else if (t.frame >= -24)
             {
-                osd::post(t.player, osd::kIdGalint, t.frame > 0 ? osd::kGreen : osd::kRed, "GALINT\n%+df", t.frame);
+                osd::post(t.player, osd::kIdGalint, t.frame > 0 ? osd::kGreen : osd::kRed, "Ledgedash\nGALINT %+df",
+                          t.frame);
             }
             break;
         case game::kTechActOoAirborne:
         {
-            // A double jump out of a jump uses its own id so both can show.
+            // Single card ID (kIdActOoAirborne) and honest grading (f1 Emerald, f2+ neutral White).
             static const char* const kFrom[] = {"", "Jump", "DJ", "Fall", "Drop"};
             int from = t.flag & game::kAirFromMask;
             if (from > game::kAirDrop)
@@ -190,9 +189,8 @@ namespace lab {
                 break;
             }
             bool dj = (t.flag & game::kAirToJump) != 0;
-            osd::post(t.player, dj ? osd::kIdMiscellaneous : osd::kIdActOoAirborne, first ? osd::kGreen : osd::kRed,
-                      "%s (%s)\nFrame %d", dj ? "DJ" : (t.flag & game::kAirSpecial) != 0 ? "Special" : "Aerial",
-                      kFrom[from], t.frame);
+            osd::post(t.player, osd::kIdActOoAirborne, first ? osd::kGreen : osd::kWhite, "%s (%s)\nFrame %d",
+                      dj ? "DJ" : (t.flag & game::kAirSpecial) != 0 ? "Special" : "Aerial", kFrom[from], t.frame);
             break;
         }
         case game::kTechDashback:
@@ -244,11 +242,11 @@ namespace lab {
             if (t.flag != 0)
             {
                 osd::post(t.player, osd::kIdGrabBreakout, t.frame <= t.a + 3 ? osd::kGreen : osd::kWhite,
-                          "Mash Out\n%d/%df (%.1f/f)", t.frame, t.a, t.angle);
+                          "Mash Out\n%d/%df", t.frame, t.a);
             }
             else
             {
-                osd::post(t.player, osd::kIdGrabBreakout, osd::kWhite, "Mash Out\n%df (%.1f/f)", t.a, t.angle);
+                osd::post(t.player, osd::kIdGrabBreakout, osd::kWhite, "Mash Out\n%df", t.a);
             }
             break;
         case game::kTechActOoHitstun:

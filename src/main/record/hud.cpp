@@ -26,19 +26,19 @@ namespace record {
     static const float kNumberCap = 10.5f;
     static const float kNumberMaxW = 42.0f;
 
-    // Sleek smoked dark-slate seekbar palette (lifted future-track contrast over busy stages).
-    static const gfx::Rgba kBar = 0x090E16DC;
-    static const gfx::Rgba kTrack = 0x526680EC;
+    // Frameless monochrome thin seekbar rail (pure charcoal chrome over live 60 fps play).
+    static const gfx::Rgba kBar = 0x08080874;
+    static const gfx::Rgba kTrack = 0x525252DC;
     static const gfx::Rgba kRecFill = 0xEE3E48FF;
     static const gfx::Rgba kRecDot = 0xF43B46FF;
-    static const gfx::Rgba kRecDotRing = 0x05080DE4;
+    static const gfx::Rgba kRecDotRing = 0x080808E4;
     static const gfx::Rgba kPlayFill = 0x44C4F8DC;
-    static const gfx::Rgba kKnob = 0xF4F8FCFF;
+    static const gfx::Rgba kKnob = 0xF4F4F4FF;
     static const gfx::Rgba kShadow = 0x000000D4;
-    static const gfx::Rgba kWhite = 0xF1F5F9FF;
+    static const gfx::Rgba kWhite = 0xF4F4F4FF;
     static const gfx::Rgba kWarn = 0xFFD426FF; // >= 80% capacity
     static const gfx::Rgba kFull = 0xFF4250FF; // full
-    static const gfx::Rgba kMessageBox = 0x0B1018D8;
+    static const gfx::Rgba kMessageBox = 0x101010C8;
 
     enum { kSlotMessage = gfx::kTextSlots - 4 };
 

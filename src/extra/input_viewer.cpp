@@ -727,11 +727,9 @@ namespace extra {
 
             fillStadium(ix, iy, iw, ih, xs, kColInterior);
 
-            // Analog zone (84%) + inner digital-click zone (16%), separated by a crisp tick.
+            // Analog zone (84%) + inner digital-click zone (16%).
             const float kAnalogFrac = 0.84f;
             float analogW = iw * kAnalogFrac;
-            float clickW = iw - analogW;
-            float divX = fillRightToLeft ? (ix + clickW) : (ix + analogW);
 
             float aFrac = viewerTriggerFill(analog, false, controllerType);
             if (aFrac > 0.01f)
@@ -739,8 +737,6 @@ namespace extra {
                 fillHalfRoundedBar(ix, iy, iw, ih, analogW * aFrac, xs, fillRightToLeft, kColTrigAnalog);
             }
 
-            // Crisp vertical digital-click divider tick.
-            gfx::fillRect(divX - 0.45f * xs, iy + 0.25f, 0.9f * xs, ih - 0.5f, cardCol(kColTrigTick));
             // Outer white stadium ring drawn on top so ends stay mathematically crisp.
             drawStadiumRingAA(x, y, w, h, xs, rim, kColWhiteDim, true);
         }
@@ -756,16 +752,6 @@ namespace extra {
             fillPoly(cx, cy, rx - (rim - 0.25f) * xs, r - (rim - 0.25f), segs, kColInterior);
             drawPolyRingAA(cx, cy, rx, r, rx - rim * xs, r - rim, segs, xs, rimCol, true);
 
-            // Subtle cardinal reference crosshairs inside gate.
-            float crx = rx * 0.72f;
-            float cry = r * 0.72f;
-            gfx::Rgba chCol = cardCol(kColCrosshair);
-            gfx::lineBegin(GX_LINES, 4, 6);
-            gfx::vertex(cx - crx, cy, chCol);
-            gfx::vertex(cx + crx, cy, chCol);
-            gfx::vertex(cx, cy - cry, chCol);
-            gfx::vertex(cx, cy + cry, chCol);
-
             float nx, ny;
             viewerStickNorm(rawX, rawY, nx, ny);
             float travel = (r - rim) - dotR;
@@ -779,7 +765,7 @@ namespace extra {
                 gfx::vertex(tx, ty, stCol);
             }
             // Dark-rimmed stick cap stays readable even when resting over the white/yellow gate rim.
-            fillPolyAA(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 24, xs, 0x060A10E8u);
+            fillPolyAA(tx, ty, (dotR + 0.9f) * xs, dotR + 0.9f, 24, xs, 0x080808E8u);
             fillPolyAA(tx, ty, dotR * xs, dotR, 24, xs, dotCol);
         }
 

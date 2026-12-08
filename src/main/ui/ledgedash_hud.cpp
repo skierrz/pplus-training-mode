@@ -26,7 +26,7 @@ namespace tm {
 namespace ui {
     using main::settings;
 
-    enum { kLifetime = 300, kFadeInFrames = 5, kFadeOutFrames = 9, kMaxCells = 64 };
+    enum { kLifetime = 150, kFadeInFrames = 5, kFadeOutFrames = 9, kMaxCells = 64, kFixedCells = 50 };
 
     static u8 s_seenDismissGen = 0;
     static s32 s_dismissedDone = game::kNoFrame;
@@ -87,8 +87,7 @@ namespace ui {
 
     int ledgedashCells()
     {
-        int max = settings().general.ledgeMaxFrames < 30 ? 30 : settings().general.ledgeMaxFrames;
-        return max > kMaxCells ? kMaxCells : max;
+        return kFixedCells;
     }
 
     void drawLedgedashHud()
@@ -100,7 +99,7 @@ namespace ui {
         }
         const game::Ledgedash& l = *lp;
         const main::GeneralSettings& g = settings().general;
-        int galint = g.ledgeGalint && !l.noXlu && l.galint > 0 ? l.galint : 0;
+        int galint = !l.noXlu && l.galint > 0 ? l.galint : 0;
         int max = ledgedashCells();
         int frames = l.count;
         int first = 0;
@@ -158,8 +157,10 @@ namespace ui {
             cells[k] = stateColor(stCol, cbMode);
         }
         int ptrCell = frames < n ? frames : (n - 1);
+        const bool showLegend = g.ledgePanel != 0 && (game::frozen() || g.frameAdvance != 0);
         extra::TimingLegendItem leg[6];
-        if (g.ledgePanel)
+        char capBuf[20];
+        if (showLegend)
         {
             static const char kLegNames[] = "Ledge\0Drop\0Jump\0Dodge\0Land\0GALINT";
             static const u8 kLegCells[6] = {
@@ -174,8 +175,21 @@ namespace ui {
                 while (*p++ != '\0') {}
             }
         }
-        extra::drawTimingBar(cells, n, ptrCell, g.ledgePanel ? leg : NULL, g.ledgePanel ? 6 : 0, NULL, wide, NULL, NULL,
-                             NULL, alpha);
+        else if (l.noXlu)
+        {
+            if (l.grabCount > 5) snprintf(capBuf, sizeof(capBuf), "LIMIT %d/5", l.grabCount);
+            else snprintf(capBuf, sizeof(capBuf), "NO GALINT");
+        }
+        else if (l.galint > 0)
+        {
+            snprintf(capBuf, sizeof(capBuf), "GALINT +%df", l.galint);
+        }
+        else
+        {
+            snprintf(capBuf, sizeof(capBuf), "NO GALINT");
+        }
+        extra::drawTimingBar(cells, n, ptrCell, showLegend ? leg : NULL, showLegend ? 6 : 0,
+                             showLegend ? NULL : capBuf, wide, NULL, NULL, NULL, alpha);
         if (g.ledgePanel)
         {
             char galintBuf[20];
@@ -226,8 +240,8 @@ namespace ui {
         gfx::Rgba primCol = style::scaleAlpha(style::kHudTextPrimary, alpha);
         gfx::Rgba sheenCol = style::scaleAlpha(style::kHudCellSheen, alpha);
 
-        // Zone 1: Bold calm-white swatch-legend row directly above bar (09-calm-ledgedash).
-        if (g.ledgePanel)
+        // Zone 1: 6-swatch legend only during Frame Advance; crisp GALINT token during live 60 fps play.
+        if (g.ledgePanel && (game::frozen() || g.frameAdvance != 0))
         {
             static const char* const kLegNames[6] = {"Ledge", "Drop", "Jump", "Dodge", "Land", "GALINT"};
             static const u8 kLegCells[6] = {
@@ -277,6 +291,34 @@ namespace ui {
                 curX += (swW + swGap + lWidths[i] + itemGap) * ratio;
             }
         }
+        else
+        {
+            char capBuf[20];
+            if (l.noXlu)
+            {
+                if (l.grabCount > 5) snprintf(capBuf, sizeof(capBuf), "LIMIT %d/5", l.grabCount);
+                else snprintf(capBuf, sizeof(capBuf), "NO GALINT");
+            }
+            else if (l.galint > 0)
+            {
+                snprintf(capBuf, sizeof(capBuf), "GALINT +%df", l.galint);
+            }
+            else
+            {
+                snprintf(capBuf, sizeof(capBuf), "NO GALINT");
+            }
+            float cScale = style::scaleForCap(layout::kKeyCap);
+            float cw = gfx::textWidth(capBuf, cScale);
+            layout::Box hdrBox = layout::ledgeHeaderBox(wide);
+            float availW = (hdrBox.x1 - hdrBox.x0) - 4.0f * xs;
+            float sx = (cw > availW && cw > 0.0f) ? (cScale * availW / cw) : cScale;
+            float drawW = cw > availW ? availW : cw;
+            float cx = barCx - drawW * 0.5f;
+            if (cx + drawW > hdrBox.x1 - 2.0f * xs) cx = hdrBox.x1 - 2.0f * xs - drawW;
+            if (cx < hdrBox.x0 + 2.0f * xs) cx = hdrBox.x0 + 2.0f * xs;
+            float cy = style::textYForCap(layout::kKeyLabelTop, cScale);
+            drawOutlined(cx, cy, capBuf, primCol, outCol, sx, cScale, xs);
+        }
 
         // Chunky individually dark-outlined chronological frame cells in a matte dark trough.
         float barScale = wide ? 0.90f : 1.0f;
@@ -297,11 +339,6 @@ namespace ui {
             gfx::Rgba col = style::scaleAlpha(stateColor(stCol, cbMode), alpha);
             float cx = bar.x0 + innerPadX + k * (cellW + gap);
             gfx::fillRect(cx, bar.y0 + 2.0f, cellW, cellH, col);
-            // Physical lighting rule: landing lag stays flat matte; raised live cells get subtle top specular.
-            if (stCol != kStateColorLag)
-            {
-                gfx::fillRect(cx, bar.y0 + 2.0f, cellW, 2.0f, sheenCol);
-            }
         }
 
         // Bold black-outlined white upward pointer arrow (^) at first actionable frame.
@@ -381,9 +418,9 @@ namespace ui {
             float ph = plate.y1 - plate.y0;
             float pcx = (plate.x0 + plate.x1) * 0.5f;
             float maxW = pw - 2.0f * style::kFibTight * xs;
-            // Pass 1: lean airy smoked slate plate + subtle dividers batched before text pass.
-            gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(0x0B101890u, alpha));
-            gfx::Rgba divCol = style::scaleAlpha(0xDCE8F428u, alpha);
+            // Pass 1: lean monochrome smoked plate + subtle neutral dividers batched before text pass.
+            gfx::fillRect(plate.x0, plate.y0, pw, ph, style::scaleAlpha(0x10101090u, alpha));
+            gfx::Rgba divCol = style::scaleAlpha(0xCCCCCC2Cu, alpha);
             for (int r = 1; r < 3; r++)
             {
                 float ry = plate.y0 + 3.0f + r * layout::kDrillPlateRowH;
@@ -396,7 +433,7 @@ namespace ui {
             const gfx::Rgba rowCols[3] = {galintCol, style::kHudTextValue, style::kHudTextValue};
             float lblSc = style::scaleForCap(style::kTypeMicro);
             float valSc = style::scaleForCap(12.0f);
-            gfx::Rgba lblCol = style::scaleAlpha(0xB8C8D8FFu, alpha);
+            gfx::Rgba lblCol = style::scaleAlpha(0xCCCCCCFFu, alpha);
             gfx::Rgba shCol = style::scaleAlpha(0x000000D4u, alpha);
             for (int r = 0; r < 3; r++)
             {
