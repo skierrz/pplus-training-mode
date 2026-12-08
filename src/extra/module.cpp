@@ -30,6 +30,7 @@
 #include "extra/ledge_pocket_draw.h"
 #include "extra/menu_descriptions.h"
 #include "extra/menu_summaries.h"
+#include "extra/net_alloc.h"
 #include "extra/olimar_lab.h"
 #include "extra/pplus_recovery.h"
 #include "extra/pplus_tech_tracker.h"
@@ -50,13 +51,10 @@
 #include "main/game/code_menu.h"
 #include "shared/game/build_profile.h"
 #include "main/game/match.h"
-#include "main/game/overlays.h"
 #include "main/game/ready_go_skip.h"
 #include "main/game/replay_takeover.h"
 #include "main/game/status_names.h"
 #include "main/game/tracker.h"
-#include "main/game/training_controller.h"
-#include "main/game/training_damage.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
 #include "main/module.h"
@@ -98,6 +96,7 @@ namespace extra {
     static bool s_vsReadOnly = false;
     static bool s_replaySession = false;
     static bool s_replayPromoted = false;
+    static main::ExtraHooks* s_dynHooks = NULL;
     static void syncReplayPromotion();
 
     // The match module's version and interface version (its data), the
@@ -428,18 +427,6 @@ namespace extra {
         }
     }
 
-    static void onOverlaysApply(bool live, const game::OverlayConfig* config)
-    {
-        if (config == NULL)
-        {
-            game::overlaysClear();
-        }
-        else
-        {
-            game::overlaysApply(live, *config);
-        }
-    }
-
     static u32 onRecordingFile(u32 op)
     {
         if (op == 0u)
@@ -459,33 +446,7 @@ namespace extra {
 
     static u32 onBackendHook(u32 op, u32 arg, const void* ptr)
     {
-        if (op == 0u && ptr != NULL)
-        {
-            game::trainingDamageStep(*static_cast<const game::MatchState*>(ptr));
-        }
-        else if (op == 1u)
-        {
-            game::trainingDamageRestore();
-        }
-        else if (op == 2u)
-        {
-            game::trainingControllerSuppress(arg, ptr != NULL);
-        }
-        else if (op == 3u)
-        {
-            return game::trainingControllerOwners();
-        }
-        else if (op == 4u)
-        {
-            game::trainingControllerRestore();
-        }
-#if TM_TEST_TELEMETRY
-        else if (op == 5u && ptr != NULL)
-        {
-            cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
-        }
-#endif
-        else if (op == 6u)
+        if (op == 6u)
         {
             game::replayAttach(arg != 0u);
         }
@@ -513,6 +474,12 @@ namespace extra {
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
         }
+#if TM_TEST_TELEMETRY
+        else if (op == 5u && ptr != NULL)
+        {
+            cpu::scriptClaim(*static_cast<const cpu::Owner*>(ptr));
+        }
+#endif
 #ifdef TM_ENABLE_TMS_STREAMER
         else if (op == 13u && ptr != NULL)
         {
@@ -547,8 +514,7 @@ namespace extra {
     }
 
     // Read-only VS / passive Replay Watch backend hook: ONLY exposes replay
-    // lifecycle queries (ops 6..12) and rejects all training-only damage,
-    // controller suppression, script claim, and TMS SD streaming ops.
+    // lifecycle queries (ops 6..12) and rejects all training-only ops.
     static u32 onVsReadOnlyBackendHook(u32 op, u32 arg, const void* ptr)
     {
         if (op >= 6u && op <= 12u)
@@ -575,31 +541,6 @@ namespace extra {
         }
     }
 
-    static bool onLiteSave(const record::Players& who, const char*& why)
-    {
-        return record::liteStartState().save(who, why);
-    }
-
-    static bool onLiteRestore(bool mirror, const int* extra, const char*& why)
-    {
-        return record::liteStartState().restore(mirror, extra, why);
-    }
-
-    static void onLiteClear()
-    {
-        record::liteStartState().clear();
-    }
-
-    static bool onLiteSaved()
-    {
-        return record::liteStartState().saved();
-    }
-
-    static void onLitePlayers(record::Players& out)
-    {
-        out = record::liteStartState().players();
-    }
-
     static record::Slot* onRecordStorageBase()
     {
         return const_cast<record::Slot*>(static_cast<const record::Slot*>(record::storageAddress()));
@@ -617,10 +558,6 @@ namespace extra {
         }
     }
 
-    // Dedicated read-only / sqReplay hook table: leaves every mutating
-    // training-only hook (characterRng, stageOptions, scenario, fighterSwap,
-    // drill, olimar, etc.) NULL so read-only VS and sqReplay savestate loads
-    // can never mutate persistent ItmCommonParam.pac or unattached subsystems.
     static const main::ExtraHooks kVsReadOnlyHooks = {
         main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          NULL,               NULL,               diDraw,
@@ -637,10 +574,8 @@ namespace extra {
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
         record::hudDraw,   NULL,               NULL,
-        NULL,              NULL,               NULL,
         NULL,              onVsReadOnlyBackendHook, game::replayStepPads,
-        NULL,              NULL,               NULL,               NULL,
-        NULL,              NULL,               NULL,               record::storageAllocate,
+        NULL,              record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
         record::slotDropFront, NULL, NULL
     };
@@ -661,41 +596,23 @@ namespace extra {
         osdTopStartYHook,  olimarLabAction,    menuSubmenuSummary, creditsModalHook,
         onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
         record::hudDraw,   onMatchHud,         game::codeMenuSync,
-        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
         onRecordingFile,   onBackendHook,      game::replayStepPads,
-        onPerCharBestsOp,  onLiteSave,         onLiteRestore,      record::liteSet,
-        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
+        onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
         record::slotDropFront, onMenuDraw,     techTrackerHumanFighterLabel
     };
 
-    // Two-phase promoted hook table for Active Replay Takeover: unlocks
-    // Lab CPU recovery/adaptive/reversals, fighter overlays, and moment export
-    // while keeping persistent-ROM mutators (characterRng, stageOptions,
-    // scenario, fighterSwap, drill, olimar, perCharBests) strictly NULL.
-    static const main::ExtraHooks kReplayActiveHooks = {
-        main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
-        onRender,          NULL,               NULL,               diDraw,
-        diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
-        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
-        pplusRecoveryStep, pplusRecoveryReset, NULL,               onVsReadOnlyReset,
-        heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
-        NULL,              NULL,               NULL,               grabVizDraw,
-        NULL,              NULL,               NULL,               NULL,
-        NULL,              NULL,
-        ui::infoWanted,    ui::infoStep,       ui::drawInfo,       ui::infoReset,
-        ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
-        psaInspectorDraw,   NULL,               NULL,
-        osdTopStartYHook,  NULL,               NULL,               NULL,
-        NULL,              NULL,               ui::drawDebugOverlay,
-        record::hudDraw,   NULL,               NULL,
-        onOverlaysApply,   game::overlaysFixCamera, game::overlayShowsCollision,
-        onRecordingFile,   onBackendHook,      game::replayStepPads,
-        NULL,              onLiteSave,         onLiteRestore,      record::liteSet,
-        onLiteClear,       onLiteSaved,        onLitePlayers,      record::storageAllocate,
-        record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw,     NULL
-    };
+    static void fillReplayPromotedHooks(main::ExtraHooks& dst)
+    {
+        dst = kVsReadOnlyHooks;
+        dst.pplusRecovery = pplusRecoveryStep;
+        dst.pplusRecoveryReset = pplusRecoveryReset;
+        dst.adaptiveBias = adaptiveCpuBias;
+        dst.adaptiveReset = adaptiveCpuReset;
+        dst.recordingFile = onRecordingFile;
+        dst.backendHook = onBackendHook;
+        dst.menuDraw = onMenuDraw;
+    }
 
 #ifdef __MWERKS__
 #pragma dont_inline on
@@ -704,7 +621,6 @@ namespace extra {
     {
         storage::recordingDetach();
         record::liteStartState().clear();
-        game::overlaysDetach();
         adaptiveCpuDetach();
         pplusRecoveryDetach();
     }
@@ -721,6 +637,7 @@ namespace extra {
         detachReplaySubsystems();
         s_replayPromoted = false;
         main::setExtraHooks(&kVsReadOnlyHooks);
+        freeNetPtr(s_dynHooks);
         TM_LOG("extra: replay takeover demoted to passive watch\n");
     }
 
@@ -729,12 +646,17 @@ namespace extra {
         bool want = s_replaySession && game::replayActive();
         if (want && !s_replayPromoted)
         {
+            s_dynHooks = allocNetArray<main::ExtraHooks>(1u);
+            if (s_dynHooks == NULL)
+            {
+                return;
+            }
             pplusRecoveryAttach();
             adaptiveCpuAttach();
-            game::overlaysAttach();
             record::liteStartState().clear();
             storage::recordingAttach(main::services().settings());
-            if (main::setExtraHooks(&kReplayActiveHooks))
+            fillReplayPromotedHooks(*s_dynHooks);
+            if (main::setExtraHooks(s_dynHooks))
             {
                 s_replayPromoted = true;
                 TM_LOG("extra: replay takeover promoted\n");
@@ -742,6 +664,7 @@ namespace extra {
             else
             {
                 detachReplaySubsystems();
+                freeNetPtr(s_dynHooks);
             }
         }
         else if (!want && s_replayPromoted)
@@ -834,7 +757,6 @@ namespace extra {
         creditsModalAttach();
         ui::settingsModalAttach();
         game::codeMenuMatchAttach();
-        game::overlaysAttach();
         record::liteStartState().clear();
         const drills::Session* ds = drills::sessionIn(main::services().settings());
         game::readyGoSkipApply(game::readyGoSkipAllowed(true, main::settings().controls.skipReadyGo,
@@ -879,13 +801,12 @@ namespace extra {
             extraFrameSnapshotDetach();
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
+            freeNetPtr(s_dynHooks);
             s_vsReadOnly = false;
             TM_LOG("extra: detaching\n");
             return;
         }
         game::readyGoSkipRestore();
-        game::trainingDamageRestore();
-        game::trainingControllerRestore();
 #if TM_TEST_TELEMETRY
         cpu::scriptDetach();
 #endif
@@ -895,7 +816,6 @@ namespace extra {
 #endif
         record::liteStartState().clear();
         record::storageFree();
-        game::overlaysDetach();
         game::codeMenuMatchDetach();
         creditsModalDetach();
         actionLogDetach();

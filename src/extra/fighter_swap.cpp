@@ -477,6 +477,33 @@ namespace extra {
         }
     }
 
+    const char* fighterNameForKind(u8 gmKind)
+    {
+        for (int i = 0; i < kFighterSwapCount; i++)
+        {
+            if (kRosterKinds[i] == gmKind)
+            {
+#ifdef TM_MODULE_EXTRA
+                return extraString(kExtraStrRosterNames, static_cast<u8>(i));
+#else
+                const FighterSwapEntry* r = fighterSwapAt(i);
+                return (r != NULL && r->name != NULL) ? r->name : "Fighter";
+#endif
+            }
+        }
+        return "Fighter";
+    }
+
+    const char* fighterNameForPlayer(int playerNo)
+    {
+        if (playerNo < 0 || playerNo >= game::kMaxFighters)
+        {
+            return "Fighter";
+        }
+        u8* players = modePlayers();
+        return players != NULL ? fighterNameForKind(players[playerNo * kPlayerSize + kPlayerKind]) : "Fighter";
+    }
+
 #ifdef __MWERKS__
     const FighterSwapEntry* fighterSwapRoster()
     {

@@ -610,6 +610,9 @@ FILE_RULES = {
         _fit_rule(lambda l: True, 7.5, 120.0),
     ],
     "extra/replay_hud.cpp": [
+        Rule(lambda l: "kReplayHudStr" in l.stmt or "\0" in l.text,
+             emit=lambda c, l: [c.item("squeeze", l, part, scale_for_cap(8.5), 0, 356.0, 0.0)
+                                for part in l.text.split("\0") if part]),
         _squeeze_rule(lambda l: l.func == "modalRowDesc", 8.5, 356.0),
         _fit_rule(lambda l: l.func == "drawPauseModal", 10.0, 200.0),
         _fit_rule(lambda l: True, 8.0, 180.0),

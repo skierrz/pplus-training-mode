@@ -106,6 +106,7 @@ The [Brawl decompilation](https://github.com/doldecomp/brawl) (CC0) and [BrawlHe
 
 ## Other Community References
 
+- **[Ethical Melee Unlocked](https://github.com/0xburn/ethical-melee-unlocked)** by **0xburn** (GPL-2.0-or-later, **adapted**): Borderless bottom feathered replay timeline layout (`0% -> 74% -> 0%` dark wash, hairline seekbar with objective stock/bookmark ticks, frameless top-left takeover readout, and watch/live ergonomics including `X`/`Y` `-1s` marker jumping with 4-second prev-rule behavior and hold-to-exit progress indicator), re-implemented onto Wii GX and Project+ 3.2.1 in `src/extra/replay_hud.cpp` and `src/main/game/replay_takeover_core.h`.
 - **[ProjectMCodes](https://github.com/Fracture17/ProjectMCodes)** by **Fracture17** (**learned from**): Brawl function-name maps studied while researching DI, menus, and CPU control (SuperTraining algorithms by **fudgepop01** are credited above).
 - **[BrawlRE](https://github.com/BrawlRE/BrawlRE.github.io)** (MIT, **learned from**): Brawl item kind and Peach turnip parameter tables.
 - **[PowerPC-Assembly-Functions](https://github.com/QuickLava/PowerPC-Assembly-Functions)** by **QuickLava** (**learned from**): Code Menu and Draw DI reference checked against DI Display.

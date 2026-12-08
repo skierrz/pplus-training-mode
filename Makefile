@@ -178,7 +178,7 @@ INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp s
                    src/main/ui/menu_draw.cpp \
                    src/main/ui/match_hud.cpp src/main/ui/settings_modal.cpp \
                    src/main/record/hud.cpp \
-                   src/main/game/code_menu.cpp src/main/game/overlays.cpp src/main/game/ready_go_skip.cpp \
+                   src/main/game/code_menu.cpp src/main/game/ready_go_skip.cpp \
                    src/main/storage/recording_file.cpp src/main/cpu/script_source.cpp \
                    src/main/game/replay_takeover.cpp \
                    src/main/record/slots.cpp
@@ -310,7 +310,8 @@ $(GEN_DIR)/page_strings_offs.h $(GEN_DIR)/page_strings_data.inc $(GEN_DIR)/page_
 
 EXTRA_STR_INPUTS := src/extra/btt_menu.cpp src/extra/drill_hud.cpp src/extra/drill_hud_core.h \
                     src/extra/hud_draw.cpp src/extra/menu_summaries.cpp src/main/ui/info_display.cpp \
-                    src/extra/scenario_presets_core.inl src/extra/fighter_swap.cpp src/common/credits_modal.h
+                    src/extra/scenario_presets_core.inl src/extra/fighter_swap.cpp src/extra/replay_hud.cpp \
+                    src/common/credits_modal.h
 
 $(GEN_DIR)/.menu_descriptions.stamp: scripts/gen_menu_descriptions.py scripts/gen_codec.py $(EXTRA_STR_INPUTS)
 	$(Q)$(PYTHON) scripts/gen_menu_descriptions.py

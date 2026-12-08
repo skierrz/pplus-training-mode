@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <string.h>
 
+#ifdef __MWERKS__
+#include "main/game/overlays.h"
+#endif
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
 #include "main/savestate/snapshot.h"
@@ -476,35 +479,38 @@ namespace main {
 
     void extraOverlaysApply(bool live, const game::OverlayConfig& config)
     {
-        if (s_hooks != NULL && s_hooks->overlaysApply != NULL)
-        {
-            s_hooks->overlaysApply(live, &config);
-        }
+#ifdef __MWERKS__
+        game::overlaysApply(live, config);
+#else
+        (void)live;
+        (void)config;
+#endif
     }
 
     void extraOverlaysClear()
     {
-        if (s_hooks != NULL && s_hooks->overlaysApply != NULL)
-        {
-            s_hooks->overlaysApply(false, NULL);
-        }
+#ifdef __MWERKS__
+        game::overlaysClear();
+#endif
     }
 
     void extraOverlaysFixCamera(void* fighter)
     {
-        if (s_hooks != NULL && s_hooks->overlaysFixCamera != NULL)
-        {
-            s_hooks->overlaysFixCamera(fighter);
-        }
+#ifdef __MWERKS__
+        game::overlaysFixCamera(fighter);
+#else
+        (void)fighter;
+#endif
     }
 
     bool extraOverlayShowsCollision(const Fighter* fighter)
     {
-        if (s_hooks != NULL && s_hooks->overlayShowsCollision != NULL)
-        {
-            return s_hooks->overlayShowsCollision(fighter);
-        }
+#ifdef __MWERKS__
+        return game::overlayShowsCollision(fighter);
+#else
+        (void)fighter;
         return false;
+#endif
     }
 
     static u32 callRecordingFile(u32 op)

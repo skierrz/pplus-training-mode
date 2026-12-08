@@ -140,6 +140,19 @@ No code is copied verbatim. All algorithms and per-fighter tables are cleanly re
 | `src/extra/adaptive_cpu_core.h`, `src/extra/adaptive_cpu.h`, `src/extra/adaptive_cpu.cpp` | `Codes/SuperTraining/MovementTracker.h`, `Codes/SuperTraining/MovementTracker.cpp`, `Codes/SuperTraining/PatternManager.h` | 128-entry static circular `MovementTracker` with similarity-weighted Markov probabilities (`approxChance`, `approxCommit`) and 15-entry weighted `PatternManager` RPS habit tracker (with wrap-around and start-index fixes) |
 | `src/extra/psa_inspector_core.h`, `src/extra/psa_inspector.h`, `src/extra/psa_inspector.cpp`, `src/extra/psa_opcodes.h`, `src/extra/psa_opcodes.cpp` | `Codes/SuperTraining/` (`PSADataPage` / `PSAScriptPage` specification) | Read-only PSA AnimCmd 11-Thread & FSM Inspector layout, frame speed modifier readout, AnimCmd module prefixes, opcode names, and typed argument decoding specification |
 
+## Ethical Melee Unlocked
+
+- **Upstream:** https://github.com/0xburn/ethical-melee-unlocked
+- **Commit:** `7a7af397eba9d89c66b5ef5d300e07927008f436`
+- **License:** GPL-2.0-or-later (compatible with P+TMM's GPL-3.0-or-later license)
+
+No code is copied verbatim. The replay HUD visual composition and playback ergonomics were re-implemented cleanly for Wii GX and Project+ 3.2.1:
+
+| File | Upstream file | What |
+|---|---|---|
+| `src/extra/replay_hud.cpp` | `port/runtime/gx/replay_hud.cpp` | Frameless top-left watch/live readout, bottom-only 3-segment feathered dark wash (`0% -> 74% -> 74% -> 0%`), hairline seekbar with stock/bookmark/pending-seek ticks, hidden-HUD 2-second whisper, and slim hold-to-exit progress bar |
+| `src/main/game/replay_takeover_core.h`, `src/main/game/replay_takeover.cpp` | `port/runtime/gx/replay_hud.cpp` | Watch/live ergonomics (`-60f` marker jump lead with 4-second previous-marker rule, `Tap Start` retry vs `Hold Start` return-to-watch, `B` HUD hide toggle, hold `R` `4x` fast-forward, and optional auto-retry `Try Ends` trigger) |
+
 ## Brawl Online
 
 - **Upstream:** https://github.com/sarahkittyy/brawlonline.net (https://brawlonline.net)

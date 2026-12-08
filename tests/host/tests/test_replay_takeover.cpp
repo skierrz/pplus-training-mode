@@ -412,7 +412,7 @@ TEST(replay_takeover, preroll_events_bookmarks_and_pause_modal_state_machine)
     CHECK_EQ(2u, core.markers.count);
     CHECK_EQ(static_cast<u8>(game::kReplayMarkStock), core.markers.items[1].kind);
 
-    // Bare D-Up tap while watching emits kReplayActBookmark.
+    // Bare D-Up tap while watching cycles armed port; D-Right emits 1-tap bookmark.
     u32 btns[game::kReplayMaxPorts];
     bool conn[game::kReplayMaxPorts];
     memset(btns, 0, sizeof(btns));
@@ -420,6 +420,10 @@ TEST(replay_takeover, preroll_events_bookmarks_and_pause_modal_state_machine)
     conn[0] = true;
     btns[0] = game::kReplayChordDUp;
     int target = -1, port = -1;
+    CHECK_EQ(static_cast<int>(game::kReplayActCyclePort),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(-1, target);
+    btns[0] = 0x0002u; // D-Right
     CHECK_EQ(static_cast<int>(game::kReplayActBookmark),
              static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
 
@@ -486,4 +490,145 @@ TEST(replay_takeover, gf_slice_translation_and_footstool_best_slot)
     CHECK(game::replayShouldClampFastForward(4u, true, true, 940u, 1000u));
     CHECK(game::replayShouldClampFastForward(4u, true, true, 10u, 60u));
     CHECK(game::replayShouldClampFastForward(4u, true, true, 0xFFFFFFF0u, 1000u));
+}
+
+TEST(replay_takeover, stream_d_ergonomics_markers_divergence_and_live_start)
+{
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true);
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[0] = true;
+    int target = -1, port = -1;
+
+    // Watch 1-button ergonomics: A takes over armed port, D-Down cycles forward,
+    // X/Y jump markers, Z toggles pause, B hides HUD, hold R sets ffHoldActive.
+    core.armedPlayer = 1u;
+    btns[0] = 0x0100u; // A
+    CHECK_EQ(static_cast<int>(game::kReplayActTakeover),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(1, target);
+    CHECK_EQ(0, port);
+
+    btns[0] = 0x0004u; // D-Down
+    CHECK_EQ(static_cast<int>(game::kReplayActCyclePort),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(1, target);
+
+    btns[0] = 0x0400u; // X
+    CHECK_EQ(static_cast<int>(game::kReplayActJumpPrevMarker),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    btns[0] = 0x0800u; // Y
+    CHECK_EQ(static_cast<int>(game::kReplayActJumpNextMarker),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    btns[0] = 0x0010u; // Z
+    CHECK_EQ(static_cast<int>(game::kReplayActTogglePlayPause),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    btns[0] = 0x0200u; // B
+    CHECK_EQ(static_cast<int>(game::kReplayActToggleHud),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+
+    // Hold R without L engages temporary 4x fast-forward; releasing clears it.
+    btns[0] = 0x0020u; // R
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(1u, core.ffHoldActive);
+    btns[0] = 0u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(0u, core.ffHoldActive);
+
+    // Marker jump planner: -60f lead + 4s (240f) music-player Prev rule + wrap.
+    game::ReplayMarkerRing ring;
+    memset(&ring, 0, sizeof(ring));
+    u32 jumpTarget = 0u;
+    CHECK(!game::replayPlanMarkerJump(ring, 500u, 1, jumpTarget));
+    game::replayRecordMarker(ring, 600u, game::kReplayMarkStock, 0u);    // lead 540
+    game::replayRecordMarker(ring, 300u, game::kReplayMarkBookmark, 0u); // lead 240 (unsorted input)
+    game::replayRecordMarker(ring, 450u, game::kReplayMarkStock, 1u);    // lead 390
+    game::replayRecordMarker(ring, 350u, game::kReplayMarkHeavyHit, 0u); // ignored by X/Y
+
+    CHECK(game::replayPlanMarkerJump(ring, 100u, 1, jumpTarget));
+    CHECK_EQ(240u, jumpTarget);
+    CHECK(game::replayPlanMarkerJump(ring, 240u, 1, jumpTarget));
+    CHECK_EQ(390u, jumpTarget);
+    CHECK(game::replayPlanMarkerJump(ring, 540u, 1, jumpTarget));
+    CHECK_EQ(240u, jumpTarget); // wraps to first
+
+    // Prev (>4s past lead 540 -> restart 540; <=4s at/after 540 -> jump back to 390).
+    CHECK(game::replayPlanMarkerJump(ring, 900u, -1, jumpTarget));
+    CHECK_EQ(540u, jumpTarget);
+    CHECK(game::replayPlanMarkerJump(ring, 540u, -1, jumpTarget));
+    CHECK_EQ(390u, jumpTarget);
+    CHECK(game::replayPlanMarkerJump(ring, 420u, -1, jumpTarget));
+    CHECK_EQ(240u, jumpTarget);
+    CHECK(game::replayPlanMarkerJump(ring, 250u, -1, jumpTarget));
+    CHECK_EQ(540u, jumpTarget); // wraps to last
+
+    // 2-frame divergence defense: >0.5u position drift or status mismatch on 2 consecutive frames.
+    u8 divF = 0u;
+    CHECK(!game::replayCheckSliceDivergence(divF, 0.3f, 0.3f, 10, 10)); // dist^2=0.18 <= 0.25
+    CHECK_EQ(0u, divF);
+    CHECK(!game::replayCheckSliceDivergence(divF, 0.6f, 0.0f, 10, 10)); // 1st diverged frame
+    CHECK_EQ(1u, divF);
+    CHECK(!game::replayCheckSliceDivergence(divF, 0.0f, 0.0f, 10, 10)); // recovers -> resets
+    CHECK_EQ(0u, divF);
+    CHECK(!game::replayCheckSliceDivergence(divF, 0.0f, 0.0f, 11, 10)); // status mismatch #1
+    CHECK(game::replayCheckSliceDivergence(divF, 0.0f, 0.0f, 11, 10));  // status mismatch #2 -> handoff!
+
+    // Try Ends auto-retry trigger & modal row cycling.
+    CHECK_EQ(static_cast<u8>(game::kReplayTryComboDrops), game::replayCycleTryEnd(game::kReplayTryManual, 1));
+    CHECK_EQ(static_cast<u8>(game::kReplayTry20s), game::replayCycleTryEnd(game::kReplayTryManual, -1));
+    u8 wasInCombo = 0u;
+    CHECK(!game::replayTryEndTriggered(game::kReplayTryManual, 5000u, false, wasInCombo));
+    CHECK(!game::replayTryEndTriggered(game::kReplayTryComboDrops, 10u, false, wasInCombo));
+    CHECK(!game::replayTryEndTriggered(game::kReplayTryComboDrops, 10u, true, wasInCombo));
+    CHECK_EQ(1u, wasInCombo);
+    CHECK(!game::replayTryEndTriggered(game::kReplayTryComboDrops, 14u, false, wasInCombo));
+    CHECK(game::replayTryEndTriggered(game::kReplayTryComboDrops, 15u, false, wasInCombo));
+    CHECK(!game::replayTryEndTriggered(game::kReplayTry10s, 599u, false, wasInCombo));
+    CHECK(game::replayTryEndTriggered(game::kReplayTry10s, 600u, false, wasInCombo));
+    CHECK(!game::replayTryEndTriggered(game::kReplayTry20s, 1199u, false, wasInCombo));
+    CHECK(game::replayTryEndTriggered(game::kReplayTry20s, 1200u, false, wasInCombo));
+
+    // Live Takeover Start tap (<36f) -> Retry; Hold Start (>=36f) -> Return to Watch; B never triggers anything.
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppLabCpu, 500u, 2));
+    CHECK_EQ(static_cast<u8>(game::kReplayLockRingFrames), core.lockRingTimer);
+    CHECK_EQ(static_cast<u8>(game::kReplayBodyFlashFrames), core.bodyFlashTimer);
+    CHECK_EQ(static_cast<u8>(game::kReplayYouBeaconFrames), core.youTagTimer);
+    game::replayTickVisualTimers(core);
+    CHECK_EQ(static_cast<u8>(game::kReplayLockRingFrames - 1u), core.lockRingTimer);
+
+    // Quick Start tap (5 frames then release) -> Retry.
+    for (int f = 0; f < 5; f++)
+    {
+        CHECK_EQ(static_cast<int>(game::kReplayActNone),
+                 static_cast<int>(game::replayLiveStartStep(core, true, false)));
+    }
+    CHECK_EQ(static_cast<int>(game::kReplayActRetry),
+             static_cast<int>(game::replayLiveStartStep(core, false, false)));
+
+    // Holding Start for 36 frames -> Return to Watch.
+    for (int f = 0; f < static_cast<int>(game::kReplayHoldStartFrames) - 1; f++)
+    {
+        CHECK_EQ(static_cast<int>(game::kReplayActNone),
+                 static_cast<int>(game::replayLiveStartStep(core, true, false)));
+    }
+    CHECK_EQ(static_cast<int>(game::kReplayActReturnToWatch),
+             static_cast<int>(game::replayLiveStartStep(core, true, false)));
+
+    // Modal Try Ends row cycles via Left/Right and A.
+    core.modal.open = 1u;
+    core.modal.cursor = static_cast<u8>(game::kReplayRowTryEnds);
+    CHECK_EQ(static_cast<int>(game::kReplayModalCmdNone),
+             static_cast<int>(game::replayModalStep(core, false, false, false, true, false, false, 2)));
+    CHECK_EQ(static_cast<u8>(game::kReplayTryComboDrops), core.tryEndMode);
+
+    // Hide Short Games (<30s = 1800f) browser filter; unknown length (0) always shown.
+    CHECK(game::replayShouldShowInBrowser(0u, true));
+    CHECK(game::replayShouldShowInBrowser(600u, false));
+    CHECK(!game::replayShouldShowInBrowser(1799u, true));
+    CHECK(game::replayShouldShowInBrowser(1800u, true));
 }

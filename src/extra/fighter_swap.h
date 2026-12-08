@@ -27,5 +27,8 @@ namespace extra {
     // Requests a live CPU-only swap to the canonical fighter `gmKind`.
     // Returns true if already on `gmKind` or if the async swap was queued.
     bool fighterSwapRequestCpu(u8 gmKind, bool closeMenu = true);
+    // Zero-alloc canonical fighter display name lookup for gmCharacterKind or match slot (or "Fighter").
+    const char* fighterNameForKind(u8 gmKind);
+    const char* fighterNameForPlayer(int playerNo);
 }
 }
