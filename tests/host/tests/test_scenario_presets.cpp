@@ -300,7 +300,7 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(cpu::kTdiRandom, cpuOpts.tdi);
     CHECK_EQ(origCpu.recovery, cpuOpts.recovery); // not leaked from Combo Lab
 
-    // 3. Edgeguard (seeds CPU 70% when < 60%)
+    // 3. Edgeguard (seeds CPU 70% when < 60%, leaving lockPercent = 0 so hits accumulate)
     applyScenarioConfig(st, makeCfg(kScenarioEdgeguard), cpuOpts, comboCfg, &gen, &cpuSet);
     CHECK_EQ(1, comboCfg.enabled);
     CHECK_EQ(1, comboCfg.recoveryTrainer);
@@ -308,7 +308,7 @@ TEST(scenario_presets, all_nine_presets_map_settings_and_snapshot_restores_clean
     CHECK_EQ(cpu::kRecoveryPPlusAi, cpuOpts.recovery);
     CHECK_EQ(cpu::kTdiSurvival, cpuOpts.tdi);
     CHECK_EQ(70, static_cast<int>(cpuSet.percent));
-    CHECK_EQ(1, static_cast<int>(cpuSet.lockPercent));
+    CHECK_EQ(0, static_cast<int>(cpuSet.lockPercent));
 
     // 4. Unified Shield Pressure / OoS (CPU OoS defaults to Grab, updates live on change)
     ScenarioConfig spCfg = makeCfg(kScenarioShieldPressure);
@@ -3467,5 +3467,74 @@ TEST(scenario_presets, curated_layer1_study_prefs_and_tech_osd_survive_all_10_sc
         CHECK_EQ(static_cast<int>(main::kStudyFrameAdv), static_cast<int>(live.inputViewerOpts.hitboxArrows));
         CHECK_EQ(1, static_cast<int>(live.cpu.options.techTrackerOsd));
         CHECK_EQ(static_cast<int>(display::kWhoHuman), static_cast<int>(live.display.hitboxes));
+    }
+}
+
+TEST(scenario_presets, wave2b_bucket1_silent_bug_fixes)
+{
+    StageGeometry fd = makeFdGeometry();
+    u32 rng = 77u;
+
+    // 1. Offstage Spike spawn coordinates honestly match Close Low / Deep Low / Far Out / High.
+    ScenarioSpawns sp[4];
+    for (u8 i = 0; i < 4u; i++)
+    {
+        ScenarioConfig cfg = makeCfg(kScenarioLedgetech);
+        cfg.ledgetechMode = kLtModeOffstageSpike;
+        cfg.ledgetechSpawn = i;
+        cfg.side = kScenarioSideRight;
+        computeScenarioSpawnsEx(cfg, 0x13, rng, fd, sp[i]);
+    }
+    CHECK(sp[1].hmnY < sp[0].hmnY); // Deep Low is strictly lower than Close Low
+    CHECK(sp[2].hmnX > sp[3].hmnX); // Far Out is strictly farther out than High
+    CHECK(sp[2].hmnX > sp[1].hmnX && sp[1].hmnX > sp[0].hmnX);
+    CHECK(sp[3].hmnY > fd.rightLedge.y); // High is strictly above the ledge
+
+    // 2. Crouch Cancelling 4 concrete tiers (0% / 15% / 30% / 50%).
+    static const u16 kWantCc[4] = {0u, 15u, 30u, 50u};
+    for (u8 i = 0; i < 4u; i++)
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioFloorhug);
+        cfg.ccPercent = i;
+        CHECK(applyScenarioConfig(st, cfg, s));
+        CHECK_EQ(kWantCc[i], s.general.playerPercent);
+        CHECK_EQ(1, static_cast<int>(s.general.lockPlayerPercent));
+    }
+
+    // 3. Grab Defense 4 concrete tiers (Random 0-79% / Low 20% / Mid 65% / Kill 110%).
+    static const float kWantGrab[3] = {20.0f, 65.0f, 110.0f};
+    for (u8 m = 1u; m <= 3u; m++)
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioGrabEscape);
+        cfg.grabAction = kGrabActRandThrow;
+        cfg.grabPctMode = m;
+        CHECK(applyScenarioConfig(st, cfg, s));
+        CHECK_EQ(static_cast<u16>(kWantGrab[m - 1u]), s.general.playerPercent);
+        ScenarioStepInput in = makeIdleInput(fd);
+        ScenarioStepAction act;
+        stepScenario(st, cfg, in, s, act);
+        CHECK(act.useExplicitHmnDmg);
+        CHECK_EQ(kWantGrab[m - 1u], act.hmnDmg);
+    }
+
+    // 4. Shield Pressure Offense restores kShieldTimingFullMove even after zeroing shieldTiming.
+    {
+        main::Settings s;
+        memset(&s, 0, sizeof(s));
+        s.cpu.options.shieldTiming = cpu::kShieldTimingFirstGap;
+        ScenarioState st;
+        scenarioStateInit(st);
+        ScenarioConfig cfg = makeCfg(kScenarioShieldPressure);
+        cfg.shieldRole = kShieldRoleOffense;
+        CHECK(applyScenarioConfig(st, cfg, s));
+        CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(s.cpu.options.shieldTiming));
     }
 }

@@ -241,7 +241,8 @@ namespace extra {
         kCcPct0 = 0,
         kCcPct15 = 1,
         kCcPct30 = 2,
-        kCcPctCurrent = 3,
+        kCcPct50 = 3,
+        kCcPctCurrent = 3, // legacy enum alias
         kCcPctCount = 4
     };
 
@@ -388,8 +389,10 @@ namespace extra {
 
     enum GrabPctMode {
         kGrabPctRandom = 0,
-        kGrabPctCurrent = 1,
-        kGrabPctCount = 2
+        kGrabPctLow20 = 1,
+        kGrabPctMid65 = 2,
+        kGrabPctKill110 = 3,
+        kGrabPctCount = 4
     };
 
     enum MultiHitMove {

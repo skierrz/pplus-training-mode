@@ -808,7 +808,9 @@ namespace extra {
             if (geom.hasLedges && lact.doSnap)
             {
                 const LedgeInfo& clg = (ldg.activeSide == 0u) ? geom.leftLedge : geom.rightLedge;
-                snapHumanToLedge(*hmn, clg, net.cfg.ledgeInvulnLimit == kLedgeInvulnUnlimited);
+                // Every auto-reset or D-Pad snap begins a fresh rep with 0 ledge grabs;
+                // manual in-rep regrabs still obey P+ 5-Grab Limit unless Unlimited is set.
+                snapHumanToLedge(*hmn, clg, true);
             }
         }
         // ---- 3. Wavedash / Waveland: GX Target Zone & Native Target Subject -

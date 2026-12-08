@@ -1344,7 +1344,7 @@ namespace extra {
                 // while keeping all other Home Lab CPU counters/DI/reversals zeroed.
                 if (isoOk
                     && (drillId == drills::kDrillLCancel || drillId == drills::kDrillHoverFloat
-                        || drillId == drills::kDrillPowershield))
+                        || drillId == drills::kDrillPowershield || drillId == drills::kDrillFootstoolAgt))
                 {
                     main::settings().cpu.options.control = cpu::kControlLab;
                 }
@@ -1353,6 +1353,12 @@ namespace extra {
                 if (newly && isoOk && drillId == drills::kDrillLedgedash)
                 {
                     main::settings().general.ledgeHud = 1;
+                }
+                if (newly && isoOk && drillId == drills::kDrillFootstoolAgt)
+                {
+                    main::settings().cpu.options.behavior = cpu::kBehaviorStand;
+                    main::settings().cpu.options.tech = cpu::kTechNone;
+                    main::settings().cpu.options.recovery = cpu::kRecoveryPPlusAi;
                 }
                 curatedMenuSyncDynamic();
                 if (newly)

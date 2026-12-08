@@ -292,7 +292,8 @@ namespace extra {
                                                                 : cfg.ledgetechSpawn;
             if (cfg.ledgetechMode == kLtModeOffstageSpike)
             {
-                static const s8 kSpkPos[4][2] = {{10, -14}, {14, -6}, {18, 6}, {34, -8}};
+                // Close Low, Deep Low, Far Out, High (aligned honestly to kLedgetechSpawns labels).
+                static const s8 kSpkPos[4][2] = {{10, -10}, {14, -24}, {28, -6}, {18, 10}};
                 float wantOut = i2f(kSpkPos[spawnMode][0]);
                 float outDist = maxOut >= 6.0f ? clampf(wantOut, 6.0f, maxOut) : maxOut;
                 float hx = ledge.x + outward * outDist;
@@ -593,11 +594,24 @@ namespace extra {
             act.setNoclip[0] = true;
             act.refreshHmnAir = sp.hmnFalling;
             act.hmnSpendDj = cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent;
-            if (cfg.preset == kScenarioGrabEscape && cfg.grabAction != kGrabActStand
-                && cfg.grabPctMode == kGrabPctRandom)
+            if (cfg.preset == kScenarioGrabEscape && cfg.grabAction != kGrabActStand)
             {
                 act.useExplicitHmnDmg = true;
-                act.hmnDmg = static_cast<float>(geomNextRng(st.rng) % 80u);
+                if (cfg.grabPctMode == kGrabPctRandom)
+                {
+                    act.hmnDmg = static_cast<float>(geomNextRng(st.rng) % 80u);
+                }
+                else
+                {
+                    static const u8 kGrabTierPcts[3] = {20, 65, 110};
+                    u8 ti = (cfg.grabPctMode >= kGrabPctLow20 && cfg.grabPctMode < kGrabPctCount)
+                                ? static_cast<u8>(cfg.grabPctMode - 1u)
+                                : 0u;
+                    float base = i2f(kGrabTierPcts[ti]);
+                    act.hmnDmg = cfg.variance != kScenarioVarOff
+                                     ? applyScenarioPercentVariance(cfg.variance, base, st.rng)
+                                     : base;
+                }
             }
             else if (cfg.variance != kScenarioVarOff && !varCpu)
             {

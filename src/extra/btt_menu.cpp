@@ -5,15 +5,18 @@
 #include <string.h>
 
 #include "extra/curated_isolation_core.h"
+#include "extra/drill_practice_core.h"
 #include "extra/menu_descriptions.h"
 #include "extra/net_alloc.h"
 #include "extra/scenario_presets_core.h"
 #include "main/display/display.h"
 #include "main/extra.h"
+#include "main/game/fighters.h"
 #include "main/game/overlays.h"
 #include "main/lab.h"
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
+#include "main/ui/pages/cpu_rows.h"
 #include "main/ui/pages/scenarios.h"
 #include "shared/drill_session.h"
 
@@ -472,13 +475,14 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [196..199] Footstool Main (4 rows)
+            // [196..200] Footstool Main (5 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
+            {ui::pages::P_CPU, 3},         // CPU Behavior (Stand / Shield / Crouch / Jump)
             {kSynthPage, kSynthRestart},   // Reset / Restart
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
             {kSynthPage, kSynthSubMenu}    // More Setup >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 200, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 201, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -688,13 +692,13 @@ namespace extra {
              kCurModeGrabDefense, kCurVisFocused, 8, 5,
              46, 47, 25, 56, 8, 43, 23, 24, 32, 0},
 
-            // 17: Footstool (D-Pad Up hard-bound to footstool -> drop kCmKeepDpadUp)
-            {kOsdMaskFootstool, kOsdMaskFootstool, kDrillAllowBase, kCuratedAllowGameSpeed,
+            // 17: Footstool (D-Pad Up hard-bound to footstool -> drop kCmKeepDpadUp; Lab CPU control)
+            {kOsdMaskFootstool, kOsdMaskFootstool, kDrillAllowBase | kCuratedAllowCpuOptions, kCuratedAllowGameSpeed,
              kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
-                 | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub,
+                 | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
              196, 6,
-             kCurModeFootstoolAgt, kCurVisNoDi, 4, 3,
+             kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 8, 50, 22, 24, 12, 0}
         };
 
@@ -798,9 +802,52 @@ namespace extra {
             return false;
         }
 
+        int liveCpuFighterKind()
+        {
+            game::FighterRef ref;
+            return game::findFighter(true, ref) ? game::fighterKind(ref.entryId, false) : -1;
+        }
+
         bool psMoveEnabled()
         {
-            return ui::pages::practiceMenuState()->psAttackMode == 0u; // Projectile only
+            if (ui::pages::practiceMenuState()->psAttackMode != 0u)
+            {
+                return false;
+            }
+            int k = liveCpuFighterKind();
+            return k < 0 || findProjectileProfile(k) != NULL;
+        }
+
+        bool psShotHeightEnabled()
+        {
+            if (ui::pages::practiceMenuState()->psAttackMode != 0u)
+            {
+                return false;
+            }
+            int k = liveCpuFighterKind();
+            if (k < 0)
+            {
+                return true;
+            }
+            const ProjectileProfile* p = findProjectileProfile(k);
+            return p != NULL && !psMustGroundFire(*p);
+        }
+
+        bool leniencyEnabled()
+        {
+            if (s_activeMode == kCurModeLedgetech
+                && ui::pages::scenarioExtMenuState()->ledgetechMode == kLtModeBelowLedge
+                && ui::pages::scenarioMenuState()->ledgetechTiming == kLtTimeHoldActive)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        bool edgeguardLedgeOptEnabled()
+        {
+            return ui::pages::cpuLabControl()
+                   && ui::pages::scenarioMenuState()->edgeguardReset != kEgResetLedgeGrab;
         }
 
         bool subMenuHasEnabledRow()
@@ -1032,7 +1079,7 @@ namespace extra {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
-                {kSynthLeniency, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 3, 4, 0, 7},
+                {kSynthLeniency, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, leniency), 3, 1, 3, 4, 8, 7},
                 {kSynthSdiPreset, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiPreset), kSdiPresetCount, 0, 4, 4, 0, 10},
                 {kSynthSdiLucasSetup, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, sdiLucasSetup), kSdiLucasSetupCount, 0, 5, 4, 2, 16},
                 {kSynthLtMode, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, ledgetechMode), kLtModeCount, 0, 0, 5, 0, 18},
@@ -1049,9 +1096,9 @@ namespace extra {
             static void (*const kCbs[6])() = {
                 NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged
             };
-            static bool (*const kEns[8])() = {
+            static bool (*const kEns[9])() = {
                 NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled,
-                ccMoveStandardEnabled, ccMoveSheikEnabled
+                ccMoveStandardEnabled, ccMoveSheikEnabled, leniencyEnabled
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
@@ -1147,6 +1194,10 @@ namespace extra {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
                 }
+                if (s_activeMode == kCurModePowershield && rr.page == ui::pages::P_SCENARIOS && rr.row == 47)
+                {
+                    o.enabled = psShotHeightEnabled;
+                }
                 net.mainOpts[i] = o;
             }
             net.mainPage.title = curStr(d.titleStrIdx);
@@ -1163,6 +1214,11 @@ namespace extra {
                 {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
+                }
+                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_CPU && rr.row == 20)
+                {
+                    o.flags |= ui::kFlagHideWhenDisabled;
+                    o.enabled = edgeguardLedgeOptEnabled;
                 }
                 net.subOpts[i] = o;
             }
