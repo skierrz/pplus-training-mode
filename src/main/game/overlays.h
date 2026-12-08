@@ -191,10 +191,6 @@ namespace game {
     void overlaysFixCamera(void* fighter);
     void overlaysClear();
 
-    // Whether the fighter's overlay on the last step was Show Collision (its
-    // hitboxes and hurtboxes are then drawn whatever Display Options >
-    // Hitboxes says; display.cpp). False while the match is paused.
-    bool overlayShowsCollision(const Fighter* fighter);
     // Whether the tech invisibility applies to the tracked fighter's
     // current animation (shared with the tests through the log).
     bool techHidden(int tracked, const OverlayConfig& config);

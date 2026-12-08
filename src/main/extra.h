@@ -431,7 +431,6 @@ namespace main {
     void extraOverlaysApply(bool live, const game::OverlayConfig& config);
     void extraOverlaysClear();
     void extraOverlaysFixCamera(void* fighter);
-    bool extraOverlayShowsCollision(const Fighter* fighter);
     // Recording SD export/import (linked in extra).
     void extraRecordingUpdate();
     void extraExportRecording();
@@ -445,5 +444,14 @@ namespace main {
     void extraMenuDraw(const ui::MenuDef* def, ui::MenuState* state);
     // Active P1 fighter-specific tech label (NULL when universal-only or extra absent).
     const char* extraFighterTechName();
+    // Interactive 8x6 Mini-CSS Stock-Icon Grid dispatch (routed via backendHook op 16).
+    enum SwapGridOp {
+        kSwapGridForceClose = 0,
+        kSwapGridOpenP1 = 1,
+        kSwapGridOpenCpu = 2,
+        kSwapGridStep = 3
+    };
+    // Returns 1 while grid stays open, 2 when confirmed in Solo mode (snap to Apply Swap), 0 closed.
+    u32 extraFighterSwapGrid(u32 op, const MenuPad* pad);
 }
 }

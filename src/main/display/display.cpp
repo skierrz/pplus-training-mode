@@ -12,6 +12,7 @@
 #include "main/game/pad_inmatch.h"
 #include "main/lab.h"
 #include "main/settings.h"
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
 #include "shared/interface.h"
@@ -84,16 +85,9 @@ namespace display {
     };
     static DisplayRt s_rt;
 
-    static bool codeIs(u32 address, const u32* words, int count)
+    static inline bool codeIs(u32 address, const u32* words, int count)
     {
-        for (int i = 0; i < count; i++)
-        {
-            if (reinterpret_cast<const u32*>(address)[i] != words[i])
-            {
-                return false;
-            }
-        }
-        return true;
+        return game::code_probe::matchWords(address, words, static_cast<u32>(count));
     }
 
     // ---- layers ---------------------------------------------------------------
@@ -395,30 +389,6 @@ namespace display {
         return (who & (cpu ? kWhoCpu : kWhoHuman)) != 0;
     }
 
-    // Hitboxes and hurtboxes for `f`: Display Options > Hitboxes for its
-    // side, or a colour overlay group set to Show Collision applying to it.
-    static bool boxesFor(const Fighter* f, int who, bool cpu)
-    {
-        return shows(who, cpu) || main::extraOverlayShowsCollision(f);
-    }
-
-    static bool anyOverlayCollisionConfigured()
-    {
-        return false;
-    }
-
-    static bool anyCollisionOverlay(const game::FighterRef* refs, int n)
-    {
-        for (int i = 0; i < n; i++)
-        {
-            if (main::extraOverlayShowsCollision(refs[i].fighter) || main::extraOverlayShowsCollision(refs[i].partner))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     void render3d(const game::MatchState& m)
     {
         applyLayers(m);
@@ -434,18 +404,12 @@ namespace display {
                            && (settings().osd.timingMeter != main::kTimingMeterOff
                                || settings().stageOptions.wolfFlashGuide != main::kWolfFlashOff
                                || (main::extraDrill(0, NULL) & 8u) != 0u);
-        bool overlayCol = anyOverlayCollisionConfigured();
-        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter && !overlayCol)
+        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter)
         {
             return;
         }
         game::FighterRef refs[game::kMaxFighters];
         int n = game::listFighters(refs, game::kMaxFighters);
-        if (d.hitboxes == kWhoNone && !d.envCollision && !di && !heatmap && !grabViz && !timingMeter
-            && !anyCollisionOverlay(refs, n))
-        {
-            return;
-        }
         debugDrawBegin();
         bool cpuStandby = main::extraCpuInStandby();
         if (d.envCollision)
@@ -464,20 +428,23 @@ namespace display {
                 }
             }
         }
-        for (int i = 0; i < n; i++)
+        if (d.hitboxes != kWhoNone)
         {
-            bool cpu = cpuPlayer(refs[i]);
-            if (cpuStandby && cpu)
+            for (int i = 0; i < n; i++)
             {
-                continue;
-            }
-            if (boxesFor(refs[i].fighter, d.hitboxes, cpu))
-            {
-                drawBoxes(refs[i].fighter);
-            }
-            if (refs[i].partner != NULL && boxesFor(refs[i].partner, d.hitboxes, cpu))
-            {
-                drawBoxes(refs[i].partner);
+                bool cpu = cpuPlayer(refs[i]);
+                if (cpuStandby && cpu)
+                {
+                    continue;
+                }
+                if (shows(d.hitboxes, cpu))
+                {
+                    drawBoxes(refs[i].fighter);
+                    if (refs[i].partner != NULL)
+                    {
+                        drawBoxes(refs[i].partner);
+                    }
+                }
             }
         }
         if (heatmap)

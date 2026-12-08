@@ -17,6 +17,7 @@
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu_theme_core.h"
+#include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/style.h"
 #include "main/ui/suggested_osds.h"
@@ -192,7 +193,7 @@ namespace ui {
     }
 
     struct FooterList {
-        FooterBadgeItem it[7];
+        FooterBadgeItem it[8];
         int n;
         gfx::Rgba col;
     };
@@ -325,6 +326,11 @@ namespace ui {
                      cs.txtA, cs.txtB);
             desc = diBuf;
         }
+        else if (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
+                 && pages::fighterSwapMenuState()->gridOpen != 0)
+        {
+            desc = "Move to pick fighter, L/R or X/Y for costume, A to select, B to cancel.";
+        }
         else if (isRailStyle(def) && state.railFocus)
         {
             if (g_menuCore.scope != NULL && g_menuCore.scope->optionDesc != NULL)
@@ -418,6 +424,8 @@ namespace ui {
         g_menuCore.pageId = pageId;
         g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
         bool diPicking = diPickerActiveFor(pageId, state);
+        bool swapGridOpen = (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
+                             && pages::fighterSwapMenuState()->gridOpen != 0);
 
         FooterList fl;
         fl.n = 0;
@@ -426,6 +434,12 @@ namespace ui {
         {
             pushFooter(fl, 0x80u, cs.txtA, "Lock Angle");
             pushFooter(fl, 0x81u, cs.txtB, "Cancel");
+        }
+        else if (swapGridOpen)
+        {
+            pushFooter(fl, 0x80u, cs.txtA, "Select");
+            pushFooter(fl, 0x81u, cs.txtB, "Cancel");
+            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Costume");
         }
         else if (state.resetConfirmPage != 0)
         {
@@ -522,6 +536,14 @@ namespace ui {
                 if (cs.txtResetPage != NULL && pageHasResettableOptions(def, pageId))
                 {
                     pushFooter(fl, resetStyle, cs.txtResetPage, "Reset Page");
+                }
+                if (p.count > 0 && cur < p.count && active(p.options[cur]) && p.options[cur].kind == kKindInt
+                    && (p.options[cur].max - p.options[cur].min) >= 30 && fl.n < 8)
+                {
+                    const char* fastKey = state.controllerType == gfPadType::WIIMOTE
+                                              ? "B"
+                                              : (state.controllerType == gfPadType::NUNCHUK ? "1" : "R");
+                    pushFooter(fl, 2u, fastKey, "+/-10");
                 }
             }
         }
@@ -1192,7 +1214,9 @@ namespace ui {
                 listVisible = listClipped;
             }
 
-            if (listVisible)
+            bool swapGridOpen = (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
+                                 && pages::fighterSwapMenuState()->gridOpen != 0);
+            if (listVisible && !swapGridOpen)
             {
                 LabRowsCtx rctx = {
                     &def, &state, &p, &g, &pal, visIdx, visOrd, visN, rowTop, drawScrollY,
@@ -1231,7 +1255,10 @@ namespace ui {
             {
                 gfx::popScissor(listSc);
             }
-            drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
+            if (!swapGridOpen)
+            {
+                drawLabScrollBar(totalVis, drawScrollY / kLabRowPitch, visRows, rowTop, scrollH, pal);
+            }
 
             // 4. Optional page-specific overlay from extra (e.g. Fighter Swap stock icon).
 #ifdef TM_MODULE_EXTRA

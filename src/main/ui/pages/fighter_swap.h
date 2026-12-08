@@ -16,10 +16,14 @@ namespace pages {
     };
 
     struct FighterSwapMenuState {
-        u8 p1Fighter;  // 0..kFighterSwapCount-1
-        u8 p1Costume;  // 0..numColors-1
-        u8 cpuFighter; // 0..kFighterSwapCount-1
-        u8 cpuCostume; // 0..numColors-1
+        u8 p1Fighter;        // 0..kFighterSwapCount-1
+        u8 p1Costume;        // 0..numColors-1
+        u8 cpuFighter;       // 0..kFighterSwapCount-1
+        u8 cpuCostume;       // 0..numColors-1
+        u8 gridOpen;         // 0 = closed, 1 = picking P1, 2 = picking CPU
+        u8 gridCursor;       // 0..44 cell index in 8x6 Mini-CSS order
+        u8 gridSavedFighter; // previous fighter index for B-cancel restore
+        u8 gridSavedCostume; // previous costume index for B-cancel restore
     };
 
     TM_STATIC_ASSERT(kFighterSwapScratchOffset >= sizeof(AlterCopy),

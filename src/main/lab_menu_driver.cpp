@@ -13,6 +13,7 @@
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu.h"
 #include "main/ui/osd.h"
+#include "main/ui/pages/fighter_swap.h"
 #include "main/ui/pages/olimar.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/pages/scenarios.h"
@@ -153,6 +154,8 @@ namespace lab {
         net.menu.controllerType = st.sys[port].controllerType;
         net.menu.resetConfirmPage = 0;
         memset(st.repeat, 0, sizeof(st.repeat));
+        memset(st.cRepeat, 0, sizeof(st.cRepeat));
+        main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
         int shown = ui::currentPage(net.menu);
         if (shown == ui::pages::P_OLIMAR)
         {
@@ -213,6 +216,7 @@ namespace lab {
             return;
         }
         main::extraCredits(main::kCreditsForceClose);
+        main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
         MatchPadState& st = detail::s_net->st;
         st.open = false;
         detail::s_net->menu.resetConfirmPage = 0;
@@ -413,6 +417,28 @@ namespace lab {
         {
             st.diCstickLocked = false;
         }
+        if (!net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_FIGHTER_SWAP)
+        {
+            const ui::pages::FighterSwapMenuState* fsw = ui::pages::fighterSwapMenuState();
+            if (fsw->gridOpen != 0)
+            {
+                u32 res = main::extraFighterSwapGrid(main::kSwapGridStep, &in);
+                if (res == 2u)
+                {
+                    net.menu.cursor[ui::pages::P_FIGHTER_SWAP] = 4u; // Solo: snap directly to Apply Swap
+                }
+                return;
+            }
+            if ((in.pressed & kButtonA) != 0)
+            {
+                u8 row = net.menu.cursor[ui::pages::P_FIGHTER_SWAP];
+                if ((row == 0 || row == 2)
+                    && main::extraFighterSwapGrid(row == 0 ? main::kSwapGridOpenP1 : main::kSwapGridOpenCpu, NULL) != 0u)
+                {
+                    return;
+                }
+            }
+        }
         ui::MenuInput mi;
         bool up = (in.held & kDpadUp) || in.stickY > kStickDeadZone;
         bool down = (in.held & kDpadDown) || in.stickY < -kStickDeadZone;
@@ -433,6 +459,12 @@ namespace lab {
         mi.resetPage = (in.pressed & map.resetPage) != 0;
         mi.upHeld = up && !down;
         mi.downHeld = down && !up;
+        mi.fastStep = fast;
+        bool cUp = !onCustomDi && in.cStickY > kStickDeadZone;
+        bool cDown = !onCustomDi && in.cStickY < -kStickDeadZone;
+        int pUp = repeat(st.cRepeat[0], cUp && !cDown, false);
+        int pDown = repeat(st.cRepeat[1], cDown && !cUp, false);
+        mi.pageStep = static_cast<s8>(pDown - pUp);
         if (map.nextCat != 0)
         {
             if ((map.nextCat & map.fastRepeat) == 0)

@@ -95,6 +95,8 @@ namespace ui {
         bool resetPage;        // 2-tap reset current page to defaults
         bool upHeld;           // true while Up direction is held (post-wrap repeat detent)
         bool downHeld;         // true while Down direction is held (post-wrap repeat detent)
+        bool fastStep;         // R-hold coarse +/-10 stepping on wide kKindInt rows (span >= 30)
+        s8 pageStep;           // C-Stick Up (-1) / Down (+1) 5-row page jump
     };
 
     // Pinned left-rail utility action (Category Rail bottom section).

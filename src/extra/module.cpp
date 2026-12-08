@@ -476,6 +476,10 @@ namespace extra {
         {
             game::replayOnFighterInput(static_cast<const iface::FighterInput*>(ptr));
         }
+        else if (op == 16u)
+        {
+            return fighterSwapGrid(arg, static_cast<const main::MenuPad*>(ptr));
+        }
 #if TM_TEST_TELEMETRY
         else if (op == 5u && ptr != NULL)
         {
