@@ -947,17 +947,18 @@ def test_final_destination(t):
     t.check(preset == 0, "fd-detect-none", f"detected preset {preset} (want 0)")
 
     # Verify via real controller input that Stage & Cast compacts away all stage
-    # rows on FD (Mario/Fox), leaving only row 0 (Fighter Swap) and row 1 (Show Inactive).
+    # Stage & Cast hides all stage/fighter rows on FD (Mario/Fox), leaving only
+    # row 0 (Fighter Swap), so pressing Down 3 times must stay on row 0.
     e.h.call("resume")
     e.advance(4)
     pos = len(e.log_text())
     e.press(0, ["START"])
     e.wait_for("lab menu open", lambda: "lab: menu opened" in e.log_text()[pos:], 60)
-    e.press(0, ["L"], frames=2, after=6)  # Wrap Lab (0) -> Controls (7)
-    e.press(0, ["L"], frames=2, after=6)  # Step Controls (7) -> Stage & Cast (6)
+    e.press(0, ["L"], frames=2, after=6)  # Wrap Lab (0) -> Controls (6)
+    e.press(0, ["L"], frames=2, after=6)  # Step Controls (6) -> Stage & Cast (5)
     for _ in range(3):
         e.press(0, [], stick=LT.DOWN, frames=2, after=4)
-    # Close & reopen with Start; log prints "on page 6 (Stage & Cast) row 1".
+    # Close & reopen with Start; log prints "on page 5 (Stage & Cast) row 0".
     e.press(0, ["START"], frames=2, after=6)
     e.wait_for("lab menu close", lambda: "lab: menu closed" in e.log_text()[pos:], 60)
     pos2 = len(e.log_text())
@@ -966,7 +967,7 @@ def test_final_destination(t):
     tail2 = e.log_text()[pos2:]
     e.press(0, ["START"], frames=2, after=6)
     e.wait_for("lab menu close 2", lambda: "lab: menu closed" in e.log_text()[pos2:], 60)
-    t.check("(Stage & Cast) row 1" in tail2,
+    t.check("(Stage & Cast) row 0" in tail2,
             "fd-stage-row-disabled", f"reopen log: {tail2.strip().splitlines()[-1] if tail2.strip() else 'none'}")
 
     e.h.call("pause")

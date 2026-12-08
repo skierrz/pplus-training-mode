@@ -505,6 +505,9 @@ namespace gfx {
         {
             return draw ? x : 0.0f;
         }
+        char one[2] = {0, 0};
+        float cellW = 0.0f;
+#ifndef __MWERKS__
         bool needsTab = false;
         for (const char* q = str; *q != '\0'; q++)
         {
@@ -518,15 +521,12 @@ namespace gfx {
         {
             return draw ? text(x, y, str, color, scaleX, scaleY) : textWidth(str, scaleX);
         }
-        char one[2] = {0, 0};
-        float cellW = 0.0f;
         for (char d = '0'; d <= '9'; d++)
         {
             one[0] = d;
             float w = textWidth(one, scaleX);
             if (w > cellW) cellW = w;
         }
-#ifndef __MWERKS__
         if (draw)
         {
             ms::CharWriter& w = writer();
@@ -570,32 +570,41 @@ namespace gfx {
         {
             char c = *p;
             one[0] = c;
+            float sx = scaleX, sy = scaleY, dx = 0.0f, dy = 0.0f, adv;
             if (c >= '0' && c <= '9')
             {
+                if (cellW == 0.0f)
+                {
+                    for (char d = '0'; d <= '9'; d++)
+                    {
+                        one[0] = d;
+                        float w = textWidth(one, scaleX);
+                        if (w > cellW) cellW = w;
+                    }
+                    one[0] = c;
+                }
                 if (draw)
                 {
                     float off = (cellW - textWidth(one, scaleX)) * 0.5f;
-                    text(curX + (off > 0.0f ? off : 0.0f), y, one, color, scaleX, scaleY);
+                    if (off > 0.0f) dx = off;
                 }
-                curX += cellW;
-            }
-            else if (c == '%')
-            {
-                float pctSx = scaleX * 0.8f;
-                if (draw)
-                {
-                    text(curX, y + 4.0f * scaleY, one, color, pctSx, scaleY * 0.8f);
-                }
-                curX += textWidth(one, pctSx);
+                adv = cellW;
             }
             else
             {
-                if (draw)
+                if (c == '%')
                 {
-                    text(curX, y, one, color, scaleX, scaleY);
+                    sx *= 0.8f;
+                    sy *= 0.8f;
+                    dy = 4.0f * scaleY;
                 }
-                curX += textWidth(one, scaleX);
+                adv = textWidth(one, sx);
             }
+            if (draw)
+            {
+                text(curX + dx, y + dy, one, color, sx, sy);
+            }
+            curX += adv;
         }
         return curX;
     }

@@ -44,11 +44,11 @@ namespace extra {
     void menuDescAttach()
     {
 #ifdef __MWERKS__
-        freeNetPtr(s_net);
-        s_net = allocNetArray<MenuDescNet>(1);
+        menuDescDetach();
+        s_net = static_cast<MenuDescNet*>(allocStockOrNetZero(sizeof(MenuDescNet)));
         if (!populate(s_net))
         {
-            freeNetPtr(s_net);
+            menuDescDetach();
         }
 #else
         if (s_net == NULL && populate(&s_hostNet))

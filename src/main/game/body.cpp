@@ -90,10 +90,13 @@ namespace game {
             return NULL;
         }
         const void* w = work(m, kWorkInstance);
-        if (w == NULL || static_cast<u32>(kExtraInfoInt) >= wordAt(w, kWorkIntCount))
+        if (w == NULL)
         {
             return NULL;
         }
+        // P+'s AIS extra-info pointer sits at LA-Basic ints +0x2D0 (index 180),
+        // intentionally past Brawl's m_intWorkSize (kWorkIntCount); guard the
+        // address itself via isRamWord + kAisTag after code_probe::hasAis().
         const u32* ints = reinterpret_cast<const u32*>(wordAt(w, kWorkInts));
         const void* p = isRamWord(ints, static_cast<u32>(kExtraInfoInt) * 4u)
                             ? reinterpret_cast<const void*>(ints[kExtraInfoInt])

@@ -1464,7 +1464,7 @@ def sc_frozen(t):
             f"largest error {err:.4f} over {n} frames ({why})")
 
 
-LINE_BLUE = lambda p: p[0] > 215 and p[1] > 175 and p[2] < 70  # Solar Gold (#FFD400) Live DI  # noqa: E731
+LINE_BLUE = lambda p: p[0] >= 245 and 195 <= p[1] <= 225 and p[2] < 70  # Solar Gold (#FFD400) Live DI  # noqa: E731
 
 
 def pixels(shot, test):

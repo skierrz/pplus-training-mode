@@ -347,13 +347,17 @@ def _ensure_vault_replay(emu):
             break
         emu.advance(50)
     emu.wait_for("scVsResult", lambda: nav.scene(emu)[0] == "scVsResult", 600, every=5)
-    emu.advance(200)  # let Results screen finish fanfare so Z Save Replay prompt is active
+    emu.advance(360)  # let Results screen finish victory fanfare so Z Save Replay prompt is active
     # Press Z -> A on Results screen to save native replay to Wii VF (/rp/rp_*.bin).
     pos_s = len(emu.log_text())
-    emu.press(0, ["Z"], frames=4, after=45)
-    emu.press(0, ["A"], frames=4, after=120)
-    if "File Write (VF): /rp/" not in emu.log_text()[pos_s:]:
+    for _attempt in range(3):
+        emu.press(0, ["Z"], frames=4, after=45)
         emu.press(0, ["A"], frames=4, after=120)
+        if "File Write (VF): /rp/" in emu.log_text()[pos_s:]:
+            break
+        emu.press(0, ["A"], frames=4, after=90)
+        if "File Write (VF): /rp/" in emu.log_text()[pos_s:]:
+            break
     if "File Write (VF): /rp/" not in emu.log_text()[pos_s:]:
         raise ReplayTestError("failed to save native Vault replay via Results Z -> A")
     emu.advance(30)
@@ -415,7 +419,11 @@ def run_vault_sqreplay(shots_dir=""):
             emu.press(0, ["A"], frames=3, after=45)
         emu.wait_for("scMelee sqReplay", lambda: nav.scene(emu)[0] == "scMelee", 600, every=5)
         nav.wait_match_start(emu)
-        emu.advance(30)
+        try:
+            emu.wait_for("rolling keyframe in sqReplay",
+                         lambda: "savestate: saved frame" in emu.log_text()[pos:], 150, every=5)
+        except Timeout:
+            pass
         tail = emu.log_text()[pos:]
         if "extra: attached (sqReplay)" not in tail:
             raise ReplayTestError(f"expected `extra: attached (sqReplay)` in log:\n{tail[-800:]}")

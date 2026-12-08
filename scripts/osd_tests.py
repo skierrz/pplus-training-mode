@@ -60,21 +60,22 @@ S_OVERLAY = (248, 268)  # preset, then 17 groups
 S_TECH_INVIS, S_TECH_DELAY = 288, 289
 S_OSD_PRESETS_FLAGS = 479  # OsdPresetsSettings::flags (bit 0 = Show CPU OSDs)
 FOX_DISTINGUISHABLE = 4  # src/main/game/tech_frames.cpp
-GROUP_WAIT, GROUP_DASH, GROUP_RUN, GROUP_IASA = 8, 10, 11, 15
-COLOR_NONE, COLOR_RED, COLOR_GREEN, COLOR_BLUE, COLOR_CYAN, COLOR_ORANGE, COLOR_INVISIBLE = 0, 1, 2, 3, 7, 8, 11
+GROUP_ACTIONABLE, GROUP_HITSTUN, GROUP_LEDGE_ACT, GROUP_MISSED_LC, GROUP_CAN_FF = 0, 1, 3, 4, 5
+GROUP_WAIT, GROUP_DASH, GROUP_RUN, GROUP_IASA, GROUP_SHIELDSTUN = 8, 10, 11, 15, 16
+COLOR_NONE, COLOR_SOUND, COLOR_RED, COLOR_GREEN, COLOR_BLUE, COLOR_CYAN, COLOR_ORANGE = 0, 1, 2, 3, 4, 8, 9
 
 # Lab menu row count constants for screenshot box assertions + live RAM labels.
 DISPLAY_HMN_OVERLAYS, DISPLAY_LEDGE_HUD, DISPLAY_THEME = 7, 10, 11
 OSD_ROWS = {"wavedash": 6, "lcancel": 7, "ledgedash": 8, "actoos": 9,
             "dashback": 13, "powershield": 14, "actoolag": 15, "actooairborne": 16,
             "actoohitstun": 17, "jumpcancel": 18, "fastfall": 19, "boostgrab": 20,
-            "sdi": 21, "lockout": 22, "combo": 23, "grabbreakout": 24, "itemthrow": 25}
+            "sdi": 21, "lockout": 22, "grabbreakout": 24, "itemthrow": 25}
 OSD_LABELS = {
     "wavedash": "Wavedash", "lcancel": "L-Cancel", "ledgedash": "Ledgedash",
     "actoos": "Act OoS", "dashback": "Dashback", "powershield": "Powershield",
     "actoolag": "Act Out of Lag", "actooairborne": "Act Out of Air", "actoohitstun": "Act Out of Hitstun",
-    "jumpcancel": "Jump Cancel", "fastfall": "Fastfall", "boostgrab": "Boost Grab / DACUS",
-    "sdi": "SDI", "lockout": "Tech Lockout", "combo": "Combo Summary",
+    "jumpcancel": "JC / Pivot Grab", "fastfall": "Fastfall", "boostgrab": "Boost Grab / DACUS",
+    "sdi": "SDI", "lockout": "Tech Lockout",
     "grabbreakout": "Mash Out", "itemthrow": "Glide Toss / Items",
 }
 
@@ -321,15 +322,15 @@ class Runner:
     def messages(text, player, wid):
         return [g[2].split(" | ") for g in OSD.findall(text) if int(g[0]) == player and int(g[1]) == wid]
 
-    def expect_osd(self, name, text, player, wid, want):
+    def expect_osd(self, name, text, player, wid, want, index=0):
         got = self.messages(text, player, wid)
-        if not got:
-            raise OsdError(f"{name}: no OSD id {wid} for P{player}; log has {OSD.findall(text)}")
-        if got[0] != want:
-            raise OsdError(f"{name}: OSD {got[0]}, expected {want}")
-        self.results.append((name, " / ".join(want), " / ".join(got[0])))
-        self.note(f"{name}: expected {want}, shown {got[0]}")
-        return got[0]
+        if len(got) <= index:
+            raise OsdError(f"{name}: no OSD id {wid} [{index}] for P{player}; log has {OSD.findall(text)}")
+        if got[index] != want:
+            raise OsdError(f"{name}: OSD[{index}] {got[index]}, expected {want}")
+        self.results.append((name, " / ".join(want), " / ".join(got[index])))
+        self.note(f"{name}: expected {want}, shown {got[index]}")
+        return got[index]
 
     @staticmethod
     def colour_in_box(shot, cx, cy, colour):
@@ -407,10 +408,10 @@ def sc_wavedash(r, delay, name):
     got = r.messages(text, 1, 0)
     if not got:
         raise OsdError(f"{name}: no wavedash message: {OSD.findall(text)}")
-    shown = float(got[0][1].split(": ")[1])
+    shown = float(got[0][1].split(" ")[1])
     if abs(shown - angle) > 2.0:
         raise OsdError(f"{name}: angle {shown}, stick gives {angle:.1f}")
-    want = [f"Wavedash: f{frame}", got[0][1], "SH (2f)"]
+    want = [f"Wavedash f{frame}", got[0][1]]
     r.expect_osd(name, text, 1, ID_WAVEDASH, want)
     r.note(f"{name}: angle {shown} (stick {angle:.1f})")
     r.check_color(r.shots[-1], 1, GREEN if frame == 1 else WHITE, name)
@@ -474,7 +475,7 @@ def sc_lcancel(r, press, name):
         e = land + earliest_jump(r, fr, probe_land, ("lag", "nair-lc" if ok else "nair")) - probe_land
         n = jab - e + 1
         if n <= ACT_OOLAG_SHOWN:
-            r.expect_osd(name + "-actoolag", text, 1, ID_ACT_OOLAG, ["Act OoWait", f"Frame {n}"])
+            r.expect_osd(name + "-actoolag", text, 1, ID_ACT_OOLAG, ["Act OoLag", f"Frame {n}"])
         else:
             no_osd(r, name + "-actoolag", text, 1, ID_ACT_OOLAG, f"a jab on frame {n} after the landing")
     return ok, lag
@@ -827,7 +828,8 @@ def sc_ledgedash(r, wait, name):
             r.emu.hold(1, ["R"], stick=(40, 50))
         elif "dodge" in ctx and i == ctx["dodge"] + 3:
             r.emu.neutral(1)
-    rows, text = r.run(r.states["control"], 200, inputs, shot="osds-" + name, osd_player=2, stop_after_osd=False)
+    rows, text = r.run(r.states["control"], 200, inputs,
+                       settings=[(S_LEDGE_HUD, "00")], shot="osds-" + name, osd_player=2, stop_after_osd=False)
     w0 = entered(rows, "c", CLIFF_WAIT)
     left = first(rows, (w0 or 0) + 1, lambda x: x["c"]["status"] != CLIFF_WAIT) if w0 else None
     if left is None:
@@ -843,11 +845,13 @@ def sc_ledgedash(r, wait, name):
         last = max(k for k in range(landed) if rows[k]["c"]["xlu"] > 0)
         galint = -(landed - last)  # the first vulnerable frame counts 1
     ledge_frame = left - w0 + 1
+    galint_idx = 0
     if ledge_frame <= 24:
-        r.expect_osd(name + "-cliffwait", text, 2, ID_CLIFFWAIT, ["Ledge Hang", f"{ledge_frame}f"])
+        r.expect_osd(name + "-cliffwait", text, 2, ID_GALINT, ["Ledgedash", f"Hang {ledge_frame}f"], index=0)
+        galint_idx = 1
     if galint >= -24:
-        r.expect_osd(name, text, 2, ID_GALINT, ["GALINT", f"{galint:+d}f"])
-    else:
+        r.expect_osd(name, text, 2, ID_GALINT, ["Ledgedash", f"GALINT {galint:+d}f"], index=galint_idx)
+    elif galint_idx == 0:
         no_osd(r, name, text, 2, ID_GALINT, "over 24 vulnerable frames (no OSD shown)")
     m = LEDGE.findall(text)
     if not m or int(m[0][1]) != galint:
@@ -1125,8 +1129,7 @@ def sc_wavedash_exact(r, who, k, full, name, shot=False, state=None, position=PO
     if LANDING_SPECIAL not in st[dodge:]:
         raise OsdError(f"{name}: the airdodge did not land in LandingFallSpecial")
     frame = dodge - air + 1
-    held = js if full else 1
-    want = [f"Wavedash: f{frame}", "Angle: 45.0", f"{'FH' if full else 'SH'} ({held}f)"]
+    want = [f"Wavedash f{frame}", "Angle 45.0"]
     r.expect_osd(name, text, player, ID_WAVEDASH, want)
     trace = events_by_frame(text, player)
     land = next((f for f in sorted(trace) if any(e.endswith("->19") for e in trace[f])), None)
@@ -1168,8 +1171,8 @@ def sc_wavedash_angle(r, stick, name):
     got = r.messages(text, 1, ID_WAVEDASH)
     if not got:
         raise OsdError(f"{name}: no wavedash message: {OSD.findall(text)}")
-    m = re.match(r"Angle: (\d+\.\d)$", got[0][1])
-    if got[0][0] != "Wavedash: f2" or m is None:
+    m = re.match(r"Angle (\d+\.\d)$", got[0][1])
+    if got[0][0] != "Wavedash f2" or m is None:
         raise OsdError(f"{name}: shown {got[0]}")
     angle = float(m.group(1))
     want = math.floor(math.degrees(math.atan2(abs(stick[1]), abs(stick[0]))) * 10) / 10
@@ -1339,46 +1342,44 @@ def sc_tech_sparkle(r, name):
 
 
 def sc_osd_theme(r, name):
-    """Display > Theme navigated through the lab menu, then live frame-1
-    wavedash OSDs photographed across default Teal 50%, low-opacity 20% and
-    0% (drop-shadow), Brawl Navy 50%, and Crimson 60%."""
+    """OSDs > OSD Style navigated through the lab menu, then live frame-1
+    wavedash OSDs photographed across Bare Text (0), Smoked (1, default),
+    and Solid (2), verifying monochrome neutral plates with distinct opacity."""
     lab, emu = r.lab, r.emu
     emu.h.call("load_state", path=r.states["control"])
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Display > Theme > OSD Background")
-    if lab.setting(S_OSD_BG_COLOR) != 1 or lab.setting(S_OSD_BG_ALPHA) != 8:
-        raise OsdError(f"{name}: Theme defaults ({lab.setting(S_OSD_BG_COLOR)}, {lab.setting(S_OSD_BG_ALPHA)}), "
-                       f"wanted (1, 8)")
+    lab.menu_nav_to("OSDs > OSD Style")
+    if lab.setting(S_OSD_BG_ALPHA) != 1:
+        raise OsdError(f"{name}: OSD Style default ({lab.setting(S_OSD_BG_ALPHA)}), wanted 1 (Smoked)")
     r.shots.append(emu.screenshot("osds-menu-theme"))
-    lab.set_choice(S_OSD_BG_COLOR, 2)
-    lab.menu_select_row("OSD Opacity")
     lab.set_choice(S_OSD_BG_ALPHA, 0)
-    if lab.setting(S_OSD_BG_COLOR) != 2 or lab.setting(S_OSD_BG_ALPHA) != 0:
-        raise OsdError(f"{name}: Theme menu change gave ({lab.setting(S_OSD_BG_COLOR)}, "
-                       f"{lab.setting(S_OSD_BG_ALPHA)}), wanted (2, 0)")
+    if lab.setting(S_OSD_BG_ALPHA) != 0:
+        raise OsdError(f"{name}: OSD Style menu change gave {lab.setting(S_OSD_BG_ALPHA)}, wanted 0 (Bare Text)")
+    lab.set_choice(S_OSD_BG_ALPHA, 2)
+    if lab.setting(S_OSD_BG_ALPHA) != 2:
+        raise OsdError(f"{name}: OSD Style menu change gave {lab.setting(S_OSD_BG_ALPHA)}, wanted 2 (Solid)")
+    lab.set_choice(S_OSD_BG_ALPHA, 1)
     lab.close_menu()
 
     js = jump_squat(r, 0)
     fr = {1: (J, 0.0, 0.0), js + 1: (B_GUARD, *DOWN_RIGHT), js + 2: (0, *DOWN_RIGHT)}
     means = {}
-    for tag, bg, alpha in (("teal-50", 0, 5), ("teal-20", 0, 2), ("teal-0", 0, 0),
-                           ("navy-50", 2, 5), ("crimson-60", 5, 6)):
+    for tag, style in (("bare", 0), ("smoked", 1), ("solid", 2)):
         _, text = r.play(r.states["control"], {0: (fr, js + 2)}, extra=40,
-                         settings=[(S_OSD_BG_COLOR, f"{bg:02x}"), (S_OSD_BG_ALPHA, f"{alpha:02x}")],
+                         settings=[(S_OSD_BG_ALPHA, f"{style:02x}")],
                          shot=f"osds-theme-{tag}", osd_player=1)
-        r.expect_osd(f"{name}-{tag}", text, 1, ID_WAVEDASH, ["Wavedash: f1", "Angle: 45.0", "SH (1f)"])
+        r.expect_osd(f"{name}-{tag}", text, 1, ID_WAVEDASH, ["Wavedash f1", "Angle 45.0"])
         r.check_color(r.shots[-1], 1, GREEN, f"{name}-{tag}")
         means[tag] = osd_body_mean_rgb(r.shots[-1], 1)
         r.note(f"{name}-{tag}: card corner RGB ({means[tag][0]:.1f}, {means[tag][1]:.1f}, {means[tag][2]:.1f})")
-    crim_rb = means["crimson-60"][0] - means["crimson-60"][2]
-    navy_rb = means["navy-50"][0] - means["navy-50"][2]
-    if crim_rb <= navy_rb + 4.0:
-        raise OsdError(f"{name}: Crimson (R-B={crim_rb:.1f}) did not shift warmer than Brawl Navy (R-B={navy_rb:.1f})")
-    diff_0_50 = sum(abs(a - b) for a, b in zip(means["teal-50"], means["teal-0"]))
-    if diff_0_50 < 4.0:
-        raise OsdError(f"{name}: 50% and 0% OSD card bodies look identical (L1 RGB diff {diff_0_50:.1f})")
-    r.results.append((name, "Theme menu + 5 presets/alphas",
-                      f"crimson-navy R-B delta {crim_rb - navy_rb:.1f}, 50%-0% diff {diff_0_50:.1f}"))
+    solid_spread = max(means["solid"]) - min(means["solid"])
+    if solid_spread > 20.0:
+        raise OsdError(f"{name}: Solid OSD plate is tinted, not monochrome neutral (RGB={means['solid']})")
+    diff_bare_solid = sum(abs(a - b) for a, b in zip(means["solid"], means["bare"]))
+    if diff_bare_solid < 4.0:
+        raise OsdError(f"{name}: Solid and Bare Text OSD card bodies look identical (L1 RGB diff {diff_bare_solid:.1f})")
+    r.results.append((name, "OSD Style menu + Bare/Smoked/Solid monochrome",
+                      f"solid RGB spread {solid_spread:.1f}, solid-bare diff {diff_bare_solid:.1f}"))
 
 
 def green_box(shot):
@@ -1442,7 +1443,7 @@ def sc_lcancel_exact(r, before, name, act_after=None):
     if jab != e + act_after:
         raise OsdError(f"{name}: jab on {jab}, scripted on {e + act_after} (earliest jump {e}, landing status "
                        f"left on {out})")
-    r.expect_osd(name + "-actoolag", text, 1, ID_ACT_OOLAG, ["Act OoWait", f"Frame {jab - e + 1}"])
+    r.expect_osd(name + "-actoolag", text, 1, ID_ACT_OOLAG, ["Act OoLag", f"Frame {jab - e + 1}"])
     r.note(f"{name}: landing on {land}, earliest jump {e}, landing status left on {out}")
     return lc > 0, lag
 
@@ -1603,10 +1604,10 @@ def sc_actoolag(r, kind, delay, name, shot=False, turn=False, from_wait=False):
     if not shown:
         no_osd(r, name, text, 1, ID_ACT_OOLAG, f"{kind} landing ({status:#x} from {before:#x}), jump on frame {n}")
         return n
-    head = "Act OoAutocancel" if kind == "autocancel" else "Act OoWait"
+    head = "Act OoAC" if kind == "autocancel" else "Act OoLag"
     r.expect_osd(name, text, 1, ID_ACT_OOLAG, [head, f"Frame {n}"])
     if shot:
-        r.check_color(r.shots[-1], 1, GREEN if n == 1 else RED, name)
+        r.check_color(r.shots[-1], 1, GREEN if n == 1 else (YELLOW if n <= 3 else RED), name)
     return n
 
 
@@ -1844,7 +1845,8 @@ def sc_ledgedash_perfect(r, name):
     if chosen is None:
         raise OsdError(f"{name}: no airdodge after the jump landed on the stage")
     fr, n = ledgedash_script(wait, 3, chosen)
-    rows, text = r.play(r.states["control"], {0: ds, 1: (fr, n)}, extra=60, shot="osds-" + name, osd_player=2,
+    rows, text = r.play(r.states["control"], {0: ds, 1: (fr, n)}, extra=60,
+                        settings=[(S_LEDGE_HUD, "00")], shot="osds-" + name, osd_player=2,
                         stop_after_osd=False)
     left = first(rows, wait, lambda x: x["c"]["status"] != CLIFF_WAIT)
     landed = first(rows, left, lambda x: not x["c"]["air"] and x["c"]["status"] in FREE) if left else None
@@ -1852,11 +1854,9 @@ def sc_ledgedash_perfect(r, name):
         raise OsdError(f"{name}: left CliffWait on {left}, actionable on the ground {landed}")
     xlu = rows[landed]["c"]["xlu"]
     galint = xlu if xlu > 0 else -(landed - max(k for k in range(landed) if rows[k]["c"]["xlu"] > 0))
-    r.expect_osd(name + "-cliffwait", text, 2, ID_CLIFFWAIT, ["Ledge Hang", "3f"])
+    r.expect_osd(name + "-cliffwait", text, 2, ID_GALINT, ["Ledgedash", "Hang 3f"], index=0)
     if galint >= -24:
-        r.expect_osd(name, text, 2, ID_GALINT, ["GALINT", f"{galint:+d}f"])
-    else:
-        no_osd(r, name, text, 2, ID_GALINT, "over 24 vulnerable frames (no OSD shown)")
+        r.expect_osd(name, text, 2, ID_GALINT, ["Ledgedash", f"GALINT {galint:+d}f"], index=1)
     m = LEDGE.findall(text)
     cells = re.findall(r"ledgedash: P2 .* airdodge (\d) cells (\d+)", text)
     dodge = wait + 3 + chosen
@@ -1903,7 +1903,7 @@ def sc_airborne_jump(r, at, special, name, off=False):
         return no_osd(r, name, text, 1, ID_ACT_OOAIRBORNE)
     n = act - js
     r.expect_osd(name, text, 1, ID_ACT_OOAIRBORNE, [f"{'Special' if special else 'Aerial'} (Jump)", f"Frame {n}"])
-    r.check_color(r.shots[-1], 1, GREEN if n == 1 else RED, name)
+    r.check_color(r.shots[-1], 1, GREEN if n == 1 else WHITE, name)
     return n
 
 
@@ -1918,8 +1918,8 @@ def sc_dbljump(r, at, after, name):
     st = [x["m"]["status"] for x in rows]
     if st[dj] != JUMP_AERIAL or st[dj + after] != ATTACK_AIR or any(v != JUMP for v in st[js + 1:dj]):
         raise OsdError(f"{name}: statuses from the jump squat {[hex(v) for v in st[js:dj + after + 1]]}")
-    r.expect_osd(name, text, 1, ID_MISC, ["DJ (Jump)", f"Frame {dj - js}"])
-    r.expect_osd(name + "-aerial", text, 1, ID_ACT_OOAIRBORNE, ["Aerial (DJ)", f"Frame {after}"])
+    r.expect_osd(name, text, 1, ID_ACT_OOAIRBORNE, ["DJ (Jump)", f"Frame {dj - js}"], index=0)
+    r.expect_osd(name + "-aerial", text, 1, ID_ACT_OOAIRBORNE, ["Aerial (DJ)", f"Frame {after}"], index=1)
     return dj - js
 
 
@@ -2258,10 +2258,10 @@ def sc_grab(r, mash, name, off=False):
     want = []
     for k, n in enumerate(held, 1):
         c = rows[n]["c"]["clatter"]
-        want.append(["Mash Out", f"{int(f32(c + 0.5))}f ({f32(f32(start - c) / k):.1f}/f)"])
+        want.append(["Mash Out", f"{int(f32(c + 0.5))}f"])
     if start > 0.0:
         optimal = max(1, int(f32(f32(start + 16.999) / 17.0)))
-        want.append(["Mash Out", f"{len(held)}/{optimal}f ({f32(start / len(held)):.1f}/f)"])
+        want.append(["Mash Out", f"{len(held)}/{optimal}f"])
     got = r.messages(text, 2, ID_GRAB_BREAKOUT)
     if got != want:
         bad = next((k for k in range(min(len(got), len(want))) if got[k] != want[k]), min(len(got), len(want)))
@@ -2458,11 +2458,30 @@ def menu_setup(r):
     lab.menu_nav_to("Display > Overlays & Bars > P1 Action Overlays > Preset")
     lab.set_choice(S_OVERLAY[0], 1)
     groups = [lab.setting(S_OVERLAY[0] + 1 + g) for g in range(17)]
+    want_act = [0] * 17
+    want_act[GROUP_ACTIONABLE] = COLOR_GREEN
+    want_act[GROUP_IASA] = COLOR_CYAN
+    want_act[GROUP_HITSTUN] = COLOR_RED
+    want_act[GROUP_SHIELDSTUN] = COLOR_ORANGE
+    want_act[GROUP_MISSED_LC] = COLOR_RED
+    if groups != want_act:
+        raise OsdError(f"Actionable preset set {groups}, wanted {want_act}")
+    lab.set_choice(S_OVERLAY[0], 2)
+    groups = [lab.setting(S_OVERLAY[0] + 1 + g) for g in range(17)]
+    want_aud = [0] * 17
+    want_aud[GROUP_IASA] = COLOR_SOUND
+    want_aud[GROUP_CAN_FF] = COLOR_SOUND
+    want_aud[GROUP_MISSED_LC] = COLOR_SOUND
+    want_aud[GROUP_LEDGE_ACT] = COLOR_SOUND
+    if groups != want_aud:
+        raise OsdError(f"Audio Cues preset set {groups}, wanted {want_aud}")
+    lab.set_choice(S_OVERLAY[0], 3)
+    groups = [lab.setting(S_OVERLAY[0] + 1 + g) for g in range(17)]
     want = [0] * 17
     want[GROUP_WAIT], want[GROUP_DASH], want[GROUP_RUN], want[GROUP_IASA] = COLOR_GREEN, COLOR_CYAN, COLOR_BLUE, \
         COLOR_ORANGE
     if groups != want:
-        raise OsdError(f"ProjectPunch preset set {groups}, wanted {want}")
+        raise OsdError(f"Movement preset set {groups}, wanted {want}")
     r.shots.append(emu.screenshot("osds-menu-hmn-overlays"))
     lab.close_menu()
 
@@ -2618,8 +2637,6 @@ def cmd_test_osds(rest):
                         ("jumpcancel-last", lambda: sc_jumpcancel_exact(r, None, False, "jumpcancel-last")),
                         ("jumpcancel-upsmash-1", lambda: sc_jumpcancel_exact(r, 2, True, "jumpcancel-upsmash-1")),
                         ("jumpcancel-pad", lambda: sc_jumpcancel(r, 1, "jumpcancel-pad")),
-                        ("combo", lambda: sc_combo(r, "combo")),
-                        ("combo-hits", lambda: sc_combo_hits(r, "combo-hits")),
                         ("actoohitstun-1", lambda: sc_actoohitstun_exact(r, 0, "actoohitstun-1")),
                         ("actoohitstun-3", lambda: sc_actoohitstun_exact(r, 2, "actoohitstun-3")),
                         ("actoohitstun-pad", lambda: sc_actoohitstun(r, "actoohitstun-pad")),
@@ -2630,7 +2647,6 @@ def cmd_test_osds(rest):
                         ("ledgedash-late", lambda: sc_ledgedash(r, 30, "ledgedash-late")),
                         ("ledgedash-hud-cpu", lambda: sc_ledgedash_hud_cpu(r, "ledgedash-hud-cpu")),
                         ("overlay", lambda: sc_overlay(r, "overlay")),
-                        ("overlay-invisible", lambda: sc_invisible_overlay(r, "overlay-invisible")),
                         ("tech-invisible", lambda: sc_tech(r, "tech-invisible")),
                         ("tech-invisible-delay", lambda: sc_tech(r, "tech-invisible-delay", delay=3))):
                     if want(name):

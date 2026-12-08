@@ -96,7 +96,7 @@ S_CPU_CONTROL, S_CPU_BEHAVIOR, S_CPU_TDI, S_CPU_SDI = 123, 124, 125, 126  # cpu:
 # groups), its Wait row, and Display page row indices (src/main/ui/pages/display_options.cpp).
 S_OVERLAY_HMN, GROUP_WAIT = 248, 8
 DISPLAY_HMN_OVERLAYS, DISPLAY_DEBUG, DEBUG_MODELS = 7, 12, 5
-SHOW_COLLISION, PLAY_SOUND = 10, 12
+PLAY_SOUND = 1
 OVERLAY_SOUND = re.compile(r"overlays: P(\d) play sound, group (\d+) \(handle (-?\d+)\)")
 WAIT, JUMP_SQUAT = 0x0, 0xA
 DEFAULTS = {S_CAMERA: 0, S_SPEED: 0, S_STALING: 1, S_HUD: 1, S_HITBOXES: 0,
@@ -687,10 +687,10 @@ DEAD, REBIRTH, STANDBY = 0xBD, 0xBE, 0x10B
 
 
 def set_models_menu(r, value):
-    """Set Display > Models & Stage > Fighter Models through the lab menu (controller path)."""
+    """Set Display > Debug & Collision > Fighter Models through the lab menu (controller path)."""
     lab = r.lab
     lab.open_menu(keep=True)
-    lab.menu_nav_to("Display > Models & Stage > Fighter Models")
+    lab.menu_nav_to("Display > Debug & Collision > Fighter Models")
     lab.set_choice(S_MODELS, value)
     lab.close_menu()
 
@@ -1355,7 +1355,7 @@ def sc_wave3_viz(r):
             f"drawn={dp_drawn}, compass_px={compass_px}, arc_px={arc_px}, picker_px={picker_px}")
 
 
-SCENARIOS = ["layers", "effects", "hitboxes", "overlay-collision", "overlay-sound", "collision", "models",
+SCENARIOS = ["layers", "effects", "hitboxes", "overlay-sound", "collision", "models",
              "staling", "speed", "camera", "wave3-viz", "together", "four", "restore"]
 
 
@@ -1409,7 +1409,7 @@ def cmd_test_display(rest):
     os.makedirs(states, exist_ok=True)
     r = None
     fns = {"layers": sc_layers, "effects": sc_effects, "hitboxes": sc_hitboxes,
-           "overlay-collision": sc_overlay_collision, "overlay-sound": sc_overlay_sound, "collision": sc_collision,
+           "overlay-sound": sc_overlay_sound, "collision": sc_collision,
            "models": sc_models, "staling": sc_staling, "speed": sc_speed, "camera": sc_camera,
            "wave3-viz": sc_wave3_viz, "together": sc_together, "four": sc_four, "restore": sc_restore}
     try:

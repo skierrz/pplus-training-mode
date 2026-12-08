@@ -98,16 +98,20 @@ class Run:
         seen = ""
         if shot is not None:
             path = self.shot(shot)[0]
-            px = {}
-            for piece, want in (("timer", timer), ("counter", counter)):
-                if want is None:
-                    continue
-                px[piece] = shots.match_hud_pixels(path, aspect(self.emu), piece)
-                if px[piece] is None:
-                    continue
-                if (want and px[piece] < SHOWN) or (not want and px[piece] > HIDDEN):
-                    problems.append(f"{piece} {'not ' if want else ''}on the picture ({px[piece]} pixels)")
-            seen = f"; on {os.path.basename(path)}: {px}"
+            self.emu.h.call("pause")
+            try:
+                px = {}
+                for piece, want in (("timer", timer), ("counter", counter)):
+                    if want is None:
+                        continue
+                    px[piece] = shots.match_hud_pixels(path, aspect(self.emu), piece)
+                    if px[piece] is None:
+                        continue
+                    if (want and px[piece] < SHOWN) or (not want and px[piece] > HIDDEN):
+                        problems.append(f"{piece} {'not ' if want else ''}on the picture ({px[piece]} pixels)")
+                seen = f"; on {os.path.basename(path)}: {px}"
+            finally:
+                self.emu.h.call("resume")
         self.note(f"{what}: {fmt(h)}{seen}")
         if problems:
             raise HudError(f"{what}: {problems} ({fmt(h)})")
@@ -122,15 +126,19 @@ def counting(run, what, frames=30, still=False):
     emu.advance(frames)
     b = hud(emu)["time"]
     pb = run.shot("match-hud-count-b")[0]
-    sa, sb = shots.Shot(pa, 1.0), shots.Shot(pb, 1.0)
-    rect = shots.MATCH_HUD_RECTS.get(aspect(emu), {}).get("timer")
-    if rect is None:
-        run.note(f"{what}: time {a} -> {b} in {frames} frames; the picture not checked ({aspect(emu)})")
-        if not frames - 2 <= b - a <= frames + 2 and not still:
-            raise HudError(f"{what}: the time went {a} -> {b} in {frames} frames")
-        return
-    # the stage's background moves behind it: only its near-white digits count
-    changed = sum(1 for x, y in sa.area(*rect) if (min(sa.px(x, y)) >= 200) != (min(sb.px(x, y)) >= 200))
+    emu.h.call("pause")
+    try:
+        sa, sb = shots.Shot(pa, 1.0), shots.Shot(pb, 1.0)
+        rect = shots.MATCH_HUD_RECTS.get(aspect(emu), {}).get("timer")
+        if rect is None:
+            run.note(f"{what}: time {a} -> {b} in {frames} frames; the picture not checked ({aspect(emu)})")
+            if not frames - 2 <= b - a <= frames + 2 and not still:
+                raise HudError(f"{what}: the time went {a} -> {b} in {frames} frames")
+            return
+        # the stage's background moves behind it: only its near-white digits count
+        changed = sum(1 for x, y in sa.area(*rect) if (min(sa.px(x, y)) >= 200) != (min(sb.px(x, y)) >= 200))
+    finally:
+        emu.h.call("resume")
     run.note(f"{what}: time {a} -> {b} in {frames} frames; {changed} near-white pixels changed in the timer's "
              "place")
     if still and (a != b or changed > 0):

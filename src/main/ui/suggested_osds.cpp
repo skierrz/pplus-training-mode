@@ -1,6 +1,7 @@
 #include "main/ui/suggested_osds.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "main/ui/menu.h"
 
@@ -16,29 +17,15 @@ namespace ui {
         TM_STATIC_ASSERT(drills::kDrillRecoverySweetspot == 13, tm_sug_drill_recovery_13);
         TM_STATIC_ASSERT(drills::kDrillFloorhug == 14, tm_sug_drill_floorhug_14);
         TM_STATIC_ASSERT(drills::kDrillIdCount == 20, tm_sug_drill_count_20);
-        static const u32 kDrillMasks[drills::kDrillIdCount] = {
-            0u,                                 // kDrillNone (0)
-            0u,                                 // kDrillLedgedash (1): Top Bar + Panel B already show GALINT/Hang
-            0u,                                 // kDrillWavedash (2): Top Bar + Panel B already show Timing/Angle
-            0u,                                 // kDrillLCancel (3): Top Bar + Panel B already show Timing/Window
-            kSugActOoLag | kSugActOoAirborne,   // kDrillHoverFloat (4)
-            0u,                                 // kDrillPowershield (5): Top Bar + Panel B already show PS timing
-            0u,                                 // reserved (6)
-            0u,                                 // reserved (7)
-            0u,                                 // reserved (8)
-            0u,                                 // reserved (9)
-            0u,                                 // reserved (10)
-            0u,                                 // reserved (11)
-            0u,                                 // reserved (12)
-            0u,                                 // reserved (13)
-            0u,                                 // reserved (14 - promoted to Scenario 10)
-            0u,                                 // reserved (15)
-            0u,                                 // reserved (16)
-            0u,                                 // kDrillComboBreakRush (17)
-            0u,                                 // kDrillFootstoolAgt (18)
-            kSugItemThrow                       // kDrillItemTraining (19; masked out on AGT/Glide Toss focuses)
-        };
-        return activeDrill < drills::kDrillIdCount ? kDrillMasks[activeDrill] : 0u;
+        if (activeDrill == drills::kDrillHoverFloat)
+        {
+            return kSugActOoLag | kSugActOoAirborne;
+        }
+        if (activeDrill == drills::kDrillItemTraining)
+        {
+            return kSugItemThrow;
+        }
+        return 0u;
     }
 
     u32 suggestedOsdMaskForScenario(u8 activeScenario)
@@ -158,38 +145,34 @@ namespace ui {
         }
     }
 
-    u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings& presets, bool* validCustom)
+    static const u32 kPresetMasks[main::kOsdPresetCount] = {
+        0u,       // kOsdPresetCustom (unused)
+        0x0003Fu, // kOsdPresetEssentials
+        0x83B47u, // kOsdPresetMovement
+        0x2C498u, // kOsdPresetDefense
+        0x00000u  // kOsdPresetAllOff
+    };
+
+    u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings&, bool* validCustom)
     {
+        bool ok = preset >= main::kOsdPresetEssentials && preset < main::kOsdPresetCount;
         if (validCustom != NULL)
         {
-            *validCustom = false;
+            *validCustom = ok;
         }
-        switch (preset)
-        {
-        case main::kOsdPresetEssentials:
-            if (validCustom != NULL) *validCustom = true;
-            return 0x0003Fu;
-        case main::kOsdPresetMovement:
-            if (validCustom != NULL) *validCustom = true;
-            return 0x83B47u;
-        case main::kOsdPresetDefense:
-            if (validCustom != NULL) *validCustom = true;
-            return 0x2C498u;
-        case main::kOsdPresetAllOff:
-            if (validCustom != NULL) *validCustom = true;
-            return 0x00000u;
-        default:
-            return 0u;
-        }
+        return ok ? kPresetMasks[preset] : 0u;
     }
 
     u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings&)
     {
         mask &= kOsdMaskAll;
-        if (mask == 0x00000u) return main::kOsdPresetAllOff;
-        if (mask == 0x0003Fu) return main::kOsdPresetEssentials;
-        if (mask == 0x83B47u) return main::kOsdPresetMovement;
-        if (mask == 0x2C498u) return main::kOsdPresetDefense;
+        for (u8 p = main::kOsdPresetEssentials; p < main::kOsdPresetCount; p++)
+        {
+            if (mask == kPresetMasks[p])
+            {
+                return p;
+            }
+        }
         return main::kOsdPresetCustom;
     }
 
@@ -277,30 +260,9 @@ namespace ui {
         u32 eff = effectiveOsdMask(s, activeDrill, activeScenario);
         u32 base = homeLabOsdMask(s) | (s.osd.suggestedOsds != 0 ? suggestedOsdMask(activeDrill, activeScenario) : 0u);
         main::DrillOsdSlot& d = s.drillOsds.slots[slot];
-        if ((eff & b) != 0u)
-        {
-            d.addedMask &= ~b;
-            if ((base & b) != 0u)
-            {
-                d.mutedMask |= b;
-            }
-            else
-            {
-                d.mutedMask &= ~b;
-            }
-        }
-        else
-        {
-            d.mutedMask &= ~b;
-            if ((base & b) == 0u)
-            {
-                d.addedMask |= b;
-            }
-            else
-            {
-                d.addedMask &= ~b;
-            }
-        }
+        bool turningOff = (eff & b) != 0u;
+        d.addedMask = (d.addedMask & ~b) | ((!turningOff && (base & b) == 0u) ? b : 0u);
+        d.mutedMask = (d.mutedMask & ~b) | ((turningOff && (base & b) != 0u) ? b : 0u);
     }
 
     void applyOsdMaskToScope(main::Settings& s, u8 activeDrill, u8 activeScenario, u32 targetMask)
@@ -350,11 +312,7 @@ namespace ui {
 
     void resetAllDrillOsds(main::Settings& s)
     {
-        for (int i = 0; i < main::kDrillOsdSlotCount; i++)
-        {
-            s.drillOsds.slots[i].addedMask = 0u;
-            s.drillOsds.slots[i].mutedMask = 0u;
-        }
+        memset(s.drillOsds.slots, 0, sizeof(s.drillOsds.slots));
     }
 #ifdef __MWERKS__
 #pragma dont_inline reset

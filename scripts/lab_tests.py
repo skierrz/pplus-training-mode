@@ -79,10 +79,10 @@ CPU_SHIELD = 6
 STATUS_GUARD_DAMAGE = 0x1D
 
 # Lab menu categories and Sidebar utility indices (src/main/ui/pages/):
-# Rail items 0..6 are the 7 top-level categories; 7..10 are pinned utilities.
+# Rail items 0..6 are the 7 top-level categories; 7..9 are pinned utilities.
 MAIN_GENERAL, MAIN_CPU, MAIN_RECORDING, MAIN_DISPLAY, MAIN_OSD, MAIN_STAGE_CAST, MAIN_CONTROLS = range(7)
-MAIN_RESET, MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9, 10
-MAIN_DISABLED, MAIN_ROWS = (), 11
+MAIN_TRAINING, MAIN_CREDITS, MAIN_EXIT = 7, 8, 9
+MAIN_DISABLED, MAIN_ROWS = (), 10
 GEN_FRAME_ADVANCE, GEN_PLAYER_PERCENT, GEN_LOCK_PLAYER, GEN_PLAYER_RAND = 0, 1, 2, 3
 GEN_PLAYER_SHIELDS, GEN_GAME_SPEED, GEN_CAMERA, GEN_STALING = 4, 5, 6, 7
 GEN_RAIL_ROWS, GEN_TABS_ROWS = 8, 11
@@ -92,9 +92,9 @@ CPU_SHIELD_HEALTH_ROW = 14
 INFO_PRESET, INFO_SIZE = 0, 1
 CONTROLS_CODE_MENU, CONTROLS_MENU_STYLE = 6, 7
 OSD_POWERSHIELD = 7   # visible row in OSDs > Individual OSDs
-OSD_ROWS = 22         # Individual OSDs rows (Wavedash .. Combo Summary)
-DISPLAY_DEBUG = 9     # visible Display row at default (Debug & Collision is last visible row)
-DISPLAY_ROWS = 10     # visible Display rows at default (Display Preset .. Debug & Collision)
+OSD_ROWS = 21         # Individual OSDs rows (Wavedash .. Mash Out)
+DISPLAY_DEBUG = 8     # visible Display row at default (Debug & Collision is last visible row)
+DISPLAY_ROWS = 9      # visible Display rows at default (Frame Meter .. Debug & Collision)
 DEBUG_HMN_INFO, DEBUG_CPU_INFO, DEBUG_OVERLAY_ROW = 6, 7, 8  # Display > Debug & Collision visible rows at default
 PRESETS = {"none": 0, "state": 1, "ledge": 2, "damage": 3, "debug": 4}
 SIZES = {"small": 0, "medium": 1, "large": 2}
@@ -616,16 +616,18 @@ class Lab:
         self.wait_log("the lab menu to close", r"lab: menu closed", pos)
 
     def set_int(self, offset, target, limit=80):
-        """Left/Right to `target`: held with R (fast repeat, a step every 2
-        frames) while far, then single taps."""
+        """Left/Right to `target`: held with R (fast repeat: snaps/steps by 10
+        every 2 frames on ranges >= 30, or by 1 on narrower ranges) while far,
+        then single taps."""
         for _ in range(limit):
             v = self.setting(offset, half=True)
             if v == target:
                 return v
             diff = target - v
             stick = RIGHT if diff > 0 else LEFT
-            if abs(diff) > 8:
-                self.emu.press(0, ["R"], frames=2 * (abs(diff) - 4), after=4, stick=stick)
+            if abs(diff) >= 15:
+                steps10 = max(1, (abs(diff) // 10) - 1)
+                self.emu.press(0, ["R"], frames=2 * steps10, after=4, stick=stick)
             else:
                 self.tap(stick=stick)
         raise LabError(f"value at +{offset:#x} stuck at {self.setting(offset, True)}, wanted {target}")
@@ -1097,16 +1099,16 @@ def set_aspect(emu, aspect, note):
 
 
 def key_repeat(emu, lab, note):
-    """On CPU Percent (at 0): held Right moves it on the press, after 15
-    frames, then every 5; with R held, every 2."""
+    """On CPU Percent (at 0): held Right moves it by 1 on the press, after 15
+    frames, then every 5; with R held, snaps/steps by 10 every 2 frames."""
     hold_steps(emu, [({"stick": RIGHT}, 40), ({}, 6)])
     slow = lab.setting(SET_CPU_PERCENT, half=True)
     hold_steps(emu, [({"buttons": ["R"], "stick": RIGHT}, 40), ({}, 6)])
     fast = lab.setting(SET_CPU_PERCENT, half=True) - slow
     note(f"key repeat: Right held 40 frames moved CPU Percent {slow} steps (expected 6), "
-         f"with R {fast} (expected 20)")
-    if not 5 <= slow <= 7 or not 18 <= fast <= 21:
-        raise LabError(f"key repeat moved {slow} steps in 40 frames ({fast} with R)")
+         f"with R +{fast} (expected ~194 from ~20 x10 ticks)")
+    if not 5 <= slow <= 7 or not 170 <= fast <= 215:
+        raise LabError(f"key repeat moved {slow} in 40 frames (+{fast} with R)")
 
 
 # Controls page (src/main/ui/pages/controls.cpp): Frame Decrement Button,
@@ -1187,9 +1189,9 @@ def write_u8(emu, lab, offset, value):
 
 
 def infinite_shields(emu, lab, cpu, note, shot):
-    """CPU Options > Infinite Shields Health: range 0-60 and default
-    60 (P+'s full shield is 60). Through the menu: Right at 60 stays, Left
-    gives 59, and with Infinite Shields On the CPU's shield holds 59."""
+    """CPU > Shield Size (Full=60 / 75%=45 / 50%=30 / 25%=15, default Full 60).
+    Through the menu: Left at Full stays 60, Right gives 75% (45), and with
+    Infinite Shield On the CPU's shield holds 45."""
     if lab.setting(SET_SHIELD_HEALTH) != 60:
         raise LabError(f"Infinite Shields Health starts at {lab.setting(SET_SHIELD_HEALTH)}, not 60")
     control, shields = lab.setting(SET_CPU_CONTROL), lab.setting(SET_INFINITE_SHIELDS)
@@ -1197,28 +1199,28 @@ def infinite_shields(emu, lab, cpu, note, shot):
     write_u8(emu, lab, SET_INFINITE_SHIELDS, 2)  # On
     nav.pause_training(emu)
     lab.open_menu(keep=True)
-    lab.menu_nav_to("CPU > Shield Health")
+    lab.menu_nav_to("CPU > Shield Size")
     emu.advance(4)
     shot("lab-cpu-shields-60")
-    lab.tap(stick=RIGHT)
-    top = lab.setting(SET_SHIELD_HEALTH)
     lab.tap(stick=LEFT)
+    top = lab.setting(SET_SHIELD_HEALTH)
+    lab.tap(stick=RIGHT)
     one_less = lab.setting(SET_SHIELD_HEALTH)
     lab.close_menu()
     nav.resume_training(emu)
     try:
-        emu.wait_for("CPU shield health to hold 59", lambda: abs(lab.f.shield(cpu) - 59.0) <= 0.01, 60, every=1)
+        emu.wait_for("CPU shield health to hold 45", lambda: abs(lab.f.shield(cpu) - 45.0) <= 0.01, 60, every=1)
     except Timeout:
         pass
     held = lab.f.shield(cpu)
-    note(f"Infinite Shields Health: default 60, Right at 60 -> {top}, Left -> {one_less}; the CPU's shield "
-         f"with Infinite Shields On: {held:.2f}")
+    note(f"Shield Size: default 60 (Full), Left at Full -> {top}, Right (75%) -> {one_less}; the CPU's shield "
+         f"with Infinite Shield On: {held:.2f}")
     write_u8(emu, lab, SET_SHIELD_HEALTH, 60)
     write_u8(emu, lab, SET_CPU_CONTROL, control)
     write_u8(emu, lab, SET_INFINITE_SHIELDS, shields)
     emu.advance(10)
-    if top != 60 or one_less != 59 or abs(held - 59.0) > 0.01:
-        raise LabError(f"Infinite Shields Health: Right at 60 gave {top}, Left {one_less}, CPU shield {held}")
+    if top != 60 or one_less != 45 or abs(held - 45.0) > 0.01:
+        raise LabError(f"Shield Size: Left at Full gave {top}, Right (75%) {one_less}, CPU shield {held}")
 
 
 def player_infinite_shields(emu, lab, human, cpu, note, shot):
@@ -2101,13 +2103,11 @@ def cmd_test_lab(rest):
                     raise LabError(f"debug overlay turned on but not visible (score {score:.3f})")
                 note(f"debug overlay visible after turning it on (score {score:.3f})")
 
-                step = "Info displays: presets and sizes"
+                step = "Info displays: presets"
                 nav.pause_training(emu)
                 lab.open_menu(keep=True)
                 lab.menu_nav_to("Display > Debug & Collision > P1 Info Display > Preset")
                 lab.set_choice(SET_HMN_INFO, PRESETS["state"])
-                lab.menu_select_row("Size")
-                lab.set_choice(SET_HMN_INFO + 1, SIZES["small"])
                 rows = list(emu.read(lab.settings + SET_HMN_INFO + 2, 8))
                 if rows[:4] != [2, 3, 32, 35]:
                     raise LabError(f"Basic preset set the rows to {rows}")
@@ -2117,8 +2117,6 @@ def cmd_test_lab(rest):
                 lab.tap(["A"])
                 lab.menu_select_row("Preset")
                 lab.set_choice(SET_CPU_INFO, PRESETS["damage"])
-                lab.menu_select_row("Size")
-                lab.set_choice(SET_CPU_INFO + 1, SIZES["large"])
                 # Row 1: unavailable choices (Engine CStick = 9) are skipped.
                 lab.menu_select_row("Row 1")
                 row1 = lab.setting(SET_CPU_INFO + 2)
@@ -2401,13 +2399,13 @@ def cmd_test_lab(rest):
                         f"menu_nav_to OSDs > Individual OSDs > Powershield landed on row {ps_row}, "
                         f"A set Powershield to {on}")
                 note(f"OSDs: live RAM nav landed on Powershield (row {ps_row})")
-                # Scroll to the last row of Individual OSDs (OSD_ROWS = 22 > VISIBLE_ROWS = 10).
-                # Visible row 7 (Tech Lockout) has no descenders for glyph measurement.
-                lab.menu_select_row("Combo Summary")
+                # Scroll to the last row of Individual OSDs (OSD_ROWS = 21 > VISIBLE_ROWS = 10).
+                # Visible row 8 (Tech Lockout) has no descenders for glyph measurement.
+                lab.menu_select_row("Mash Out")
                 opened = shot("restyle-scrolled")
                 menu_check(note, closed, opened, xscale, "OSDs scrolled to bottom",
                            cursor_row=shots.VISIBLE_ROWS - 1, count=OSD_ROWS,
-                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=7,
+                           scroll=OSD_ROWS - shots.VISIBLE_ROWS, cursor_box=True, name_row=8,
                            subpage=True)
                 c0 = sim_clock(lab, human) + sim_clock(lab, cpu)
                 emu.advance(40)

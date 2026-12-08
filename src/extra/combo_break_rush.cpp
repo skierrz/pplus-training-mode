@@ -14,11 +14,8 @@
 #include <ft/fighter.h>
 #include <gf/gf_camera.h>
 #include <gf/gf_draw.h>
-#include <gf/gf_heap_manager.h>
-#include <gf/gf_memory_pool.h>
 #include <gf/gf_pad_status.h>
 #include <gf/gf_task.h>
-#include <memory.h>
 #include <mt/mt_vector.h>
 #include <so/posture/so_posture_module_impl.h>
 #include <so/so_kind.h>
@@ -85,7 +82,6 @@ namespace extra {
             kDvdChunkBytes = 4096,       // 4 KiB read chunk (~16 sync DVD calls vs ~61)
             kDvdScratchBytes = kDvdChunkBytes + kRushLzRingSize, // 8 KiB temporary pool scratch
             kDvdMaxCompRead = 80 * 1024, // STGTARGETLv5 mip1 needs ~61 KiB, Lv1 needs ~55 KiB
-            kCostumeReserve = 0x110000,
             // Brawl Heap-0 resident SFX IDs (snd/snd_id.h):
             kSfxCountdownPip = 0x000A,    // snd_se_common_Countdown
             kSfxCapsuleBreak = 0x1F7A,    // snd_se_item_Capsule_break
@@ -137,34 +133,6 @@ namespace extra {
         };
 
         static RushNet* s_net = NULL;
-
-        // Direct 32-byte-aligned Heaps::Network pool alloc/free (bypasses extra's s_arena
-        // bump slab so repeated mid-match OFF->ON toggles never burn arena headroom, while
-        // still enforcing P+'s 0x110000 costume decompression reserve).
-        u8* allocNetPool32(u32 bytes)
-        {
-            u32 need = (bytes + 31u) & ~31u;
-            if (need == 0u) return NULL;
-            game::HeapUsage u;
-            u.largest = 0u;
-            static const u32 kBlockHeader = 0x20u;
-            if (!game::heapUsage(Heaps::Network, u) || u.largest < kCostumeReserve + kBlockHeader
-                || u.largest - kCostumeReserve - kBlockHeader < need)
-            {
-                return NULL;
-            }
-            void* p = gfMemoryPool::alloc(gfHeapManager::getHeap(Heaps::Network), need, 32);
-            return game::isRam(p) ? static_cast<u8*>(p) : NULL;
-        }
-
-        void freeNetPool32(u8*& ptr)
-        {
-            if (game::isRam(ptr))
-            {
-                free(ptr);
-            }
-            ptr = NULL;
-        }
 
         // Smooth periodic approximation for gentle 3D target yaw/shatter spin (zero libm relocs).
         void unitWave16(float phase, float& outSin, float& outCos)
@@ -270,7 +238,7 @@ namespace extra {
 
         void releaseTargetTex(RushNet& net)
         {
-            freeNetPool32(net.targetTex);
+            freeNetPtr(net.targetTex);
             net.texTried = 0u;
         }
 
@@ -278,17 +246,17 @@ namespace extra {
         {
             if (net.targetTex != NULL || net.texTried != 0u) return;
             net.texTried = 1u;
-            u8* tex = allocNetPool32(kRushTexMip1Bytes);
+            u8* tex = static_cast<u8*>(allocNetTransientZero(kRushTexMip1Bytes));
             if (tex == NULL)
             {
                 TM_LOG("combo_break_rush: tex alloc failed (8 KiB)\n");
                 return;
             }
-            u8* scratch = allocNetPool32(kDvdScratchBytes);
+            u8* scratch = static_cast<u8*>(allocNetTransientZero(kDvdScratchBytes));
             if (scratch == NULL)
             {
                 TM_LOG("combo_break_rush: scratch alloc failed (8 KiB)\n");
-                freeNetPool32(tex);
+                freeNetPtr(tex);
                 return;
             }
             u8* chunk = scratch;
@@ -296,11 +264,11 @@ namespace extra {
             u32 fail1 = 0u, fail2 = 0u;
             bool ok = tryLoadDiscTargetTex("/stage/melee/STGTARGETLv5.PAC", tex, chunk, ring, fail1)
                       || tryLoadDiscTargetTex("/stage/melee/STGTARGETLV1.PAC", tex, chunk, ring, fail2);
-            freeNetPool32(scratch);
+            freeNetPtr(scratch);
             if (!ok)
             {
                 TM_LOG("combo_break_rush: disc target tex fallback (f1=%u f2=%u)\n", fail1, fail2);
-                freeNetPool32(tex);
+                freeNetPtr(tex);
                 return;
             }
             DCFlushRange(tex, kRushTexMip1Bytes);
