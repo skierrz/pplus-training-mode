@@ -294,14 +294,20 @@ def update_ini(path, values):
         f.write("\n".join(out) + "\n")
 
 
-def low_priority():
+def low_priority(minimized=True):
     """Popen arguments that start an unattended Dolphin below normal CPU
-    priority, so it yields to anything interactive on the machine (the waits
-    are counted in game frames, with wall-clock limits generous enough for a
-    busy machine). `make run` keeps normal priority."""
+    priority without stealing foreground window focus, so it yields to
+    anything interactive on the machine (the waits are counted in game
+    frames, with wall-clock limits generous enough for a busy machine).
+    `make run` keeps normal priority."""
     flag = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", None)
     if os.name == "nt" and flag is not None:
-        return {"creationflags": flag}
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        # SW_SHOWMINNOACTIVE (7) keeps unattended Dolphin minimized without
+        # stealing focus or pad input; SW_SHOWNOACTIVATE (4) if not minimized.
+        si.wShowWindow = 7 if minimized else 4
+        return {"creationflags": flag, "startupinfo": si}
     if hasattr(os, "nice"):
         return {"preexec_fn": lambda: os.nice(10)}
     return {}
@@ -1463,7 +1469,7 @@ def harness_run(backend, extra_args=(), writable_image=None, locked=False, speed
         check_pads(os.path.join(user, "Config", "Dolphin.ini"), cmd)
         print("launching:", subprocess.list2cmdline(cmd))
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, **low_priority())
+                                stderr=subprocess.DEVNULL, **low_priority(minimized=True))
         print(f"Dolphin pid {proc.pid}")
         harness = Harness(port)
         emu = None
@@ -1598,7 +1604,7 @@ def cmd_test_load(rel):
         print("launching:", subprocess.list2cmdline(cmd))
         t0 = time.monotonic()
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, **low_priority())
+                                stderr=subprocess.DEVNULL, **low_priority(minimized=True))
         print(f"Dolphin pid {proc.pid}; waiting for the plugin to load (gives up after {timeout:.0f}s "
               f"without a new log line, {LOAD_CEILING_S}s in all)")
         why, log = "timed out", ""
