@@ -216,12 +216,12 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         print(f"  [3/6] Passive watch bookmark + port cycle + 2x speed chip verified (guestSeq={b_spd['guestSeq']})", flush=True)
         _capture_both_aspects(emu, shots_dir, "01-replay-watch-hud")
 
-        # 3. Open discoverable Start Takeover Pause Modal and prove clean freeze (no Brawl pause leak).
+        # 3. Open discoverable Start 3-Tab Replay Pause Menu and prove clean freeze (no Brawl pause leak).
         pos_mod = len(emu.log_text())
         emu.press(0, ["START"], frames=3, after=10)
         tail_mod = emu.log_text()[pos_mod:]
-        if "replay: modal opened" not in tail_mod:
-            raise ReplayTestError(f"Start did not open Replay Takeover Modal:\n{tail_mod[-400:]}")
+        if "replay: 3-tab menu opened" not in tail_mod:
+            raise ReplayTestError(f"Start did not open 3-Tab Replay Menu:\n{tail_mod[-400:]}")
         g = CT.Game(emu)
         x0_frz = g.fighter(g.entry(0))["x"]
         emu.hold(0, stick=(228, 128))
@@ -229,19 +229,20 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         emu.neutral(0)
         x1_frz = g.fighter(g.entry(0))["x"]
         if abs(x1_frz - x0_frz) > 0.01:
-            raise ReplayTestError(f"Start Pause Modal failed to freeze fighter simulation ({x0_frz:.2f} -> {x1_frz:.2f})")
+            raise ReplayTestError(f"3-Tab Replay Menu failed to freeze fighter simulation ({x0_frz:.2f} -> {x1_frz:.2f})")
         if nav.scene(emu)[0] != "scMelee":
             raise ReplayTestError(f"Start leaked out of scMelee into {nav.scene(emu)}")
-        print(f"  [4/6] Start Takeover Pause Modal opened & froze cleanly (fighter x={x0_frz:.2f} held)", flush=True)
-        _capture_both_aspects(emu, shots_dir, "02-replay-pause-modal")
+        print(f"  [4/6] Start 3-Tab Replay Menu opened & froze cleanly (fighter x={x0_frz:.2f} held)", flush=True)
+        _capture_both_aspects(emu, shots_dir, "02-replay-pause-menu")
 
-        # 4. Trigger Take Over P1 from Modal row 0 -> host writes .brep SliceFrame[120] + acks!
+        # 4. Enter Replay tab (Left Rail -> A) and trigger Take Over P1 (Row 0 -> A) -> host writes .brep SliceFrame[120] + acks!
         pre_seq = read_bridge(emu, br_addr)["guestSeq"]
         pos_take = len(emu.log_text())
-        emu.press(0, ["A"], frames=3, after=8)
+        emu.press(0, ["A"], frames=3, after=8)  # Left Rail Replay tab -> content pane (Row 0 = Take Over)
+        emu.press(0, ["A"], frames=3, after=8)  # Row 0 Take Over P1 -> engage
         b_req = read_bridge(emu, br_addr)
         if b_req["guestCmd"] != CMD_TAKEOVER or b_req["guestSeq"] <= pre_seq or b_req["targetPlayer"] != 0:
-            raise ReplayTestError(f"Modal Take Over P1 did not emit CMD_TAKEOVER: {b_req}")
+            raise ReplayTestError(f"3-Tab Menu Take Over P1 did not emit CMD_TAKEOVER: {b_req}")
 
         # Emulate Brawl Online host filling sliceBufAddr with 120 frames of opponent Fox moving left + jumping.
         slice_frames = bytearray()
@@ -296,8 +297,8 @@ def run_ext_bridge(shots_dir="", extra_args=None):
         emu.advance(4)
         pos_net = len(emu.log_text())
         emu.press(0, ["START"], frames=3, after=10)
-        if "replay: modal opened" in emu.log_text()[pos_net:]:
-            raise ReplayTestError("Netplay gate violated: Start opened modal while FLAG_NETPLAY_INACTIVE=0")
+        if "replay: 3-tab menu opened" in emu.log_text()[pos_net:]:
+            raise ReplayTestError("Netplay gate violated: Start opened 3-tab menu while FLAG_NETPLAY_INACTIVE=0")
         print(f"  [6/6] Return-to-Watch + Netplay gate verified", flush=True)
 
         # Exit Offline VS cleanly (vanilla pause -> L+R+A+Start No Contest) and verify heap baseline.
@@ -386,13 +387,15 @@ def run_vault_sqreplay(shots_dir=""):
 
     with E.harness_run(backend, run_args, allow_null=not bool(shots_dir), css_cache=True) as (_proc, emu):
         log_path = emu.log_path
-        # 1. Enable controls.replayTakeover=1 (offset 35), then navigate Training CSS -> muMenuMain -> Vault -> Replays.
+        # 1. Verify controls.replayTakeover defaults to 1 (On!), then navigate to Vault -> Replays.
         nav.boot_to_training_css(emu, drill_list="close")
         nav.start_training_match(emu, "mario", "fox", stage="final_destination", seed_rng=True)
         emu.advance(20)
         lab = LT.Lab(emu, [])
         cfg = lab.find_settings()
-        emu.h.call("write_mem", addr=cfg + 35, hex="01")  # controls.replayTakeover = 1
+        tk_default = emu.read(cfg + 35, 1)[0]
+        if tk_default != 1:
+            raise ReplayTestError(f"expected controls.replayTakeover default On (1); got {tk_default}")
         nav.finish_training(emu)
         emu.advance(25)
 
@@ -432,23 +435,44 @@ def run_vault_sqreplay(shots_dir=""):
         print("  [1/6] Entered native Vault sqReplay; attached + rolling keyframe captured", flush=True)
         _capture_both_aspects(emu, shots_dir, "04-native-sqreplay-watch")
 
-        # 2. Open Start Takeover Pause Modal and prove clean freeze.
+        # 2. Advance past READY... GO! until P1 is actively running in the replay, then verify Watch-paused Z + R (+1f)
+        #    frame advance (freeze + 1-frame step + re-freeze), then open Start 3-Tab Replay Menu.
+        g = CT.Game(emu)
+        emu.wait_for("sqReplay P1 moving", lambda: g.fighter(g.entry(0))["x"] > -58.0, 180, every=2)
+        emu.press(0, ["Z"], frames=3, after=10)
+        x_p0 = g.fighter(g.entry(0))["x"]
+        emu.advance(10)
+        x_p1 = g.fighter(g.entry(0))["x"]
+        if abs(x_p1 - x_p0) > 0.001:
+            raise ReplayTestError(f"Watch Z pause did not freeze fighter simulation ({x_p0:.3f} -> {x_p1:.3f})")
+        # Tap R (+1f) three times while paused and prove fighter steps cleanly and re-freezes after each tap.
+        for _ in range(3):
+            emu.press(0, ["R"], frames=2, after=6)
+        x_p2 = g.fighter(g.entry(0))["x"]
+        emu.advance(8)
+        x_p3 = g.fighter(g.entry(0))["x"]
+        if abs(x_p2 - x_p1) < 0.05:
+            raise ReplayTestError(f"Watch paused R (+1f) did not step fighter simulation ({x_p1:.3f} -> {x_p2:.3f})")
+        if abs(x_p3 - x_p2) > 0.001:
+            raise ReplayTestError(f"Watch paused R (+1f) failed to re-freeze after step ({x_p2:.3f} -> {x_p3:.3f})")
+        emu.press(0, ["Z"], frames=3, after=8)  # resume Watch
+
         pos_m = len(emu.log_text())
         emu.press(0, ["START"], frames=3, after=12)
-        if "replay: modal opened" not in emu.log_text()[pos_m:]:
-            raise ReplayTestError("Start did not open Replay Takeover Modal in sqReplay")
-        g = CT.Game(emu)
+        if "replay: 3-tab menu opened" not in emu.log_text()[pos_m:]:
+            raise ReplayTestError("Start did not open 3-Tab Replay Menu in sqReplay")
         x0 = g.fighter(g.entry(0))["x"]
         emu.hold(0, stick=(228, 128))
         emu.advance(14)
         emu.neutral(0)
         x1 = g.fighter(g.entry(0))["x"]
         if abs(x1 - x0) > 0.01:
-            raise ReplayTestError(f"sqReplay Start Modal failed to freeze ({x0:.2f} -> {x1:.2f})")
-        print(f"  [2/6] Start Takeover Pause Modal opened & froze cleanly (x={x0:.2f})", flush=True)
+            raise ReplayTestError(f"sqReplay 3-Tab Menu failed to freeze ({x0:.2f} -> {x1:.2f})")
+        print(f"  [2/6] Watch Z+R (+1f: x={x_p1:.2f}->{x_p2:.2f} held) & 3-Tab Replay Menu opened + froze cleanly (x={x0:.2f})", flush=True)
 
-        # 3. Take Over P1 -> Pre-Roll -> Method B2 180f opponent slice -> Active Takeover!
+        # 3. Take Over P1 (Left Rail A -> Row 0 A) -> Pre-Roll -> Method B2 180f opponent slice -> Active Takeover!
         pos_t = len(emu.log_text())
+        emu.press(0, ["A"], frames=3, after=8)
         emu.press(0, ["A"], frames=3, after=4)
         emu.wait_for(
             "sqReplay takeover promoted",
@@ -479,6 +503,17 @@ def run_vault_sqreplay(shots_dir=""):
             raise ReplayTestError(f"sqReplay P1 did not steer left under live takeover ({xb:.2f} -> {xa:.2f})")
         print(f"  [4/6] Live P1 human control verified (x: {xb:.2f} -> {xa:.2f})", flush=True)
 
+        # 4b. Verify Live Takeover D-Pad Left Instant Retry AND Start -> Z Quick-Retry!
+        pos_rt = len(emu.log_text())
+        emu.press(0, ["DLEFT"], frames=3, after=16)
+        if "replay: instant retry" not in emu.log_text()[pos_rt:]:
+            raise ReplayTestError("Live Takeover bare D-Pad Left did not trigger instant retry")
+        pos_rz = len(emu.log_text())
+        emu.press(0, ["START"], frames=3, after=10)
+        emu.press(0, ["Z"], frames=3, after=16)
+        if "replay: instant retry" not in emu.log_text()[pos_rz:]:
+            raise ReplayTestError("Live Takeover Start -> Z did not trigger instant retry")
+
         # 5. Return to Watch via L+R+Z -> verify keyframe restore + demotion, then repeat a 2nd
         #    Takeover -> Return-to-Watch cycle to verify zero FighterTechqniq / slice storage leak!
         pos_r = len(emu.log_text())
@@ -489,6 +524,7 @@ def run_vault_sqreplay(shots_dir=""):
         # Second cycle verifies slice storage is cleanly owned & freed across repeated takeovers.
         pos_t2 = len(emu.log_text())
         emu.press(0, ["START"], frames=3, after=10)
+        emu.press(0, ["A"], frames=3, after=8)
         emu.press(0, ["A"], frames=3, after=4)
         emu.wait_for(
             "sqReplay 2nd takeover promoted",
