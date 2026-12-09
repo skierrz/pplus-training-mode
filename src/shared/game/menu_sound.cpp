@@ -8,7 +8,7 @@
 
 namespace tm {
 namespace game {
-    static void applySoundStyleSafe(void* system, int handle, bool dry, float vol, float pitch)
+    static void applySoundStyleSafe(void* system, int handle, bool dry, float vol, float pitch, int autoStopFrames)
     {
         if (handle < 0)
         {
@@ -45,13 +45,18 @@ namespace game {
                 typedef void (*SetPitchFn)(void* sound, float p);
                 reinterpret_cast<SetPitchFn>(kBasicSoundSetPitch)(sound, pitch);
             }
+            if (autoStopFrames > 0)
+            {
+                typedef void (*SetAutoStopFn)(void* sound, int frames);
+                reinterpret_cast<SetAutoStopFn>(kBasicSoundSetAutoStop)(sound, autoStopFrames);
+            }
         }
 #ifdef __MWERKS__
         OSRestoreInterrupts(irq);
 #endif
     }
 
-    int playSoundStyled(int id, bool dry, float vol, float pitch)
+    int playSoundStyled(int id, bool dry, float vol, float pitch, int autoStopFrames)
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
         void* system = *reinterpret_cast<void**>(kSndSystemPointer);
@@ -60,9 +65,9 @@ namespace game {
             return -1;
         }
         int handle = reinterpret_cast<PlaySeFn>(kPlaySe)(system, id, -1, 0, 0, -1);
-        if (dry || vol < 0.99f || pitch != 1.0f)
+        if (dry || vol < 0.99f || pitch != 1.0f || autoStopFrames > 0)
         {
-            applySoundStyleSafe(system, handle, dry, vol, pitch);
+            applySoundStyleSafe(system, handle, dry, vol, pitch, autoStopFrames);
         }
         return handle;
     }

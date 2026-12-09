@@ -168,6 +168,10 @@ namespace extra {
     // was shown; a different one is then posted as "Measured: n Frames".
     bool frameDataMeasured(const game::Advantage& r);
 
+    // Latest active grounded shield advantage prediction for `attackerPlayer`,
+    // matching the exact hit/range criteria posted to the Shield Adv. OSD.
+    bool frameDataLastShieldPrediction(s8 attackerPlayer, s16& valueOut, s32& hitFrameOut);
+
 #if TM_TEST_TELEMETRY
     // Writing 1 here (the harness does) logs every tracked fighter's
     // reading each frame and every walk.

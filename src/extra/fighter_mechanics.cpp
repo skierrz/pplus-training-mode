@@ -475,6 +475,20 @@ namespace extra {
 #endif
     }
 
+    void fighterMechanicsOnSavestateLoad()
+    {
+        FighterMechNet* const net = s_net;
+        if (net == NULL)
+        {
+            return;
+        }
+        net->forceCpuLucasOffenseUp = false;
+        net->clearCpuLucasOffenseUp = false;
+#ifdef __MWERKS__
+        clearVisualSlots(*net);
+#endif
+    }
+
     void fighterMechanicsDetach()
     {
         fighterMechanicsPrepareSwap();

@@ -439,6 +439,21 @@ namespace savestate {
         game::trackerResume(false);
         if (r != kOk)
         {
+            if (droppedOther())
+            {
+                u8 mask = droppedQuickMask();
+                for (int s = 0; s < kMaxQuickSlots; s++)
+                {
+                    if ((mask & static_cast<u8>(1u << s)) != 0u)
+                    {
+                        s_slotManual[s] = false;
+                        if (s == kSlotQuick)
+                        {
+                            s_autoHeld = false;
+                        }
+                    }
+                }
+            }
             s_refusals++;
             TM_LOG("savestate: %ssave refused: %s\n", isRec ? "recording state " : "", resultText(r));
             if (!direct && !isRec && !(slot == kSlotQuick && s_autoHeld))
@@ -979,7 +994,8 @@ namespace savestate {
 
     bool captureDirect(int slot)
     {
-        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy())
+        game::MatchState m = game::matchState();
+        if (!m.running || !s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy())
         {
             return false;
         }
@@ -1001,7 +1017,9 @@ namespace savestate {
 
     bool restoreDirect(int slot)
     {
-        if (!s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy() || !slotInfo(slot).valid)
+        game::MatchState m = game::matchState();
+        if (!m.running || !s_known || slot < 0 || slot >= kSlotCount || loadingFiles() || soundThreadBusy()
+            || !slotInfo(slot).valid)
         {
             return false;
         }

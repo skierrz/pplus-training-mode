@@ -107,11 +107,17 @@ namespace lab {
     void detail::openMenu(int port, bool start)
     {
 #ifdef __MWERKS__
-        if (!main::extraLoaded())
+        if (!main::extraLoaded() || !ui::pages::pageStringsReady())
         {
             return;
         }
 #endif
+        const ui::MenuDef& menuDef = ui::labMenu();
+        if (menuDef.pageCount == 0 || menuDef.pages == NULL || menuDef.pages[0] == NULL
+            || menuDef.pages[0]->options == NULL)
+        {
+            return;
+        }
         LabNet& net = *detail::s_net;
         MatchPadState& st = net.st;
         st.open = true;
@@ -211,6 +217,32 @@ namespace lab {
             if (game::padConnectedInMatch(i, pads[i]))
             {
                 st.releaseMask[i] |= pads[i].m_buttonsCurrentFrame.bits;
+            }
+        }
+    }
+
+    void latchResetActionGuard(int port)
+    {
+        if (detail::s_net == NULL)
+        {
+            return;
+        }
+        MatchPadState& st = detail::s_net->st;
+        int first = (port >= 0 && port < kPorts) ? port : 0;
+        int last = (port >= 0 && port < kPorts) ? (port + 1) : kPorts;
+        for (int i = first; i < last; i++)
+        {
+            if (!st.sys[i].connected)
+            {
+                continue;
+            }
+            u32 actMask = game::resetActionButtonsMask(st.sys[i].controllerType);
+            st.releaseMask[i] |= (st.sys[i].held & actMask);
+            if (st.sys[i].cStickX > kStickDeadZone || st.sys[i].cStickX < -kStickDeadZone
+                || st.sys[i].cStickY > kStickDeadZone || st.sys[i].cStickY < -kStickDeadZone)
+            {
+                st.cStickWaitMask |= static_cast<u8>(1u << i);
+                st.cStickWaitTicks = kStickWaitMax;
             }
         }
     }
@@ -622,6 +654,14 @@ namespace lab {
         MatchPadState& st = detail::s_net->st;
         bool start = st.openStart;
         int port = st.owner;
+        if (static_cast<u32>(port) >= kPorts || !st.sys[port].connected)
+        {
+            int hp = game::primaryHumanPort();
+            if (static_cast<u32>(hp) < kPorts && st.sys[hp].connected)
+            {
+                port = hp;
+            }
+        }
         closeMenu();
         if (start && static_cast<u32>(port) < kPorts)
         {

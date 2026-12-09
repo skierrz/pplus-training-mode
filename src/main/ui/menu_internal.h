@@ -109,6 +109,7 @@ namespace menu_detail {
     int collectRailUtils(const MenuDef& def, RailUtilSlot* out);
     bool resettableOption(const Option& o);
     bool optionHighlighted(const MenuDef& def, int pageId, const Option& o);
+    void optionAtEdges(const MenuDef& def, const Option& o, bool& atMin, bool& atMax);
     bool pageHasResettableOptions(const MenuDef& def, int pageId);
     bool pageHasOverride(const MenuDef& def, int pageId);
     bool unavailableLabel(const char* s);

@@ -484,7 +484,7 @@ class TestCrossParityWithCppHeaders(unittest.TestCase):
 
         expected_offsets = {
             1: ("general", 8, 16, 16, 1),
-            2: ("controls", 24, 12, 16, 1),
+            2: ("controls", 24, 14, 16, 1),
             3: ("display", 40, 16, 16, 1),
             4: ("info_hmn", 56, 10, 16, 1),
             5: ("info_cpu", 72, 10, 16, 1),

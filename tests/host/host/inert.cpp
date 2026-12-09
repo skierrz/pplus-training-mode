@@ -275,6 +275,10 @@ namespace select {
     {
         return false;
     }
+    int humanControllerPort()
+    {
+        return -1;
+    }
     const char* reopen()
     {
         return "not rebuilt on the PC";

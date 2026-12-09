@@ -48,7 +48,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(kLedgeSideSame), cfg.ledgeResetSide);
     CHECK_EQ(static_cast<u8>(1), cfg.ledgeAutoReset);
     CHECK_EQ(static_cast<u8>(kLedgeInvulnPPlus5), cfg.ledgeInvulnLimit);
-    CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.lcancelTarget);
+    CHECK_EQ(static_cast<u8>(kTargetOff), cfg.lcancelTarget);
     CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(0), cfg.wdTargetZone);
     CHECK_EQ(static_cast<u8>(kPsMoveStill), cfg.psMovement);
@@ -72,7 +72,7 @@ TEST(tech_practice, config_defaults_and_sanitization)
     CHECK_EQ(static_cast<u8>(kLedgeSideSame), cfg.ledgeResetSide);
     CHECK_EQ(static_cast<u8>(1), cfg.ledgeAutoReset);
     CHECK_EQ(static_cast<u8>(kLedgeInvulnPPlus5), cfg.ledgeInvulnLimit);
-    CHECK_EQ(static_cast<u8>(kTargetStationary), cfg.lcancelTarget);
+    CHECK_EQ(static_cast<u8>(kTargetOff), cfg.lcancelTarget);
     CHECK_EQ(static_cast<u8>(kTargetOff), cfg.floatDjcTarget);
     CHECK_EQ(static_cast<u8>(1), cfg.wdTargetZone);
     CHECK_EQ(static_cast<u8>(kPsMovePace), cfg.psMovement);
@@ -411,7 +411,7 @@ TEST(tech_practice, lcancel_and_float_target_driver_modes)
     StageGeometry geom = mkBattlefieldGeom();
     PracticeConfig cfg;
     practiceConfigDefaults(cfg);
-    CHECK_EQ(static_cast<u8>(kTargetStationary), activeTargetMode(kPracticeDrillLCancel, cfg));
+    CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillLCancel, cfg));
     CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillHoverFloat, cfg));
     CHECK_EQ(static_cast<u8>(kTargetOff), activeTargetMode(kPracticeDrillWavedash, cfg));
 
@@ -579,14 +579,16 @@ TEST(tech_practice, solo_cpu_standby_rules_and_transitions)
     CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(16)));
     CHECK_EQ(static_cast<int>(kPracticeDrillNone), static_cast<int>(clampPracticeDrillId(17)));
 
-    // L-Cancel defaults Stationary (no standby), Float/Hover/DJC defaults Off (solo standby).
-    CHECK(!shouldCpuStandby(kPracticeDrillLCancel, cfg));
-    CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
-    cfg.lcancelTarget = kTargetOff;
-    cfg.floatDjcTarget = kTargetStationary;
+    // Both L-Cancel and Float/Hover/DJC default Off (solo standby); enabling a dummy exits standby.
     CHECK(shouldCpuStandby(kPracticeDrillLCancel, cfg));
+    CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    cfg.lcancelTarget = kTargetStationary;
+    cfg.floatDjcTarget = kTargetStationary;
+    CHECK(!shouldCpuStandby(kPracticeDrillLCancel, cfg));
     CHECK(!shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
+    cfg.lcancelTarget = kTargetOff;
     cfg.floatDjcTarget = kTargetOff;
+    CHECK(shouldCpuStandby(kPracticeDrillLCancel, cfg));
     CHECK(shouldCpuStandby(kPracticeDrillHoverFloat, cfg));
 
     // State transitions: Noop -> Enter -> Hold -> Exit -> Noop.

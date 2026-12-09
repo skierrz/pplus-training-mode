@@ -278,9 +278,9 @@ namespace extra {
                 else
                 {
                     u8 spaceMode = cfg.shieldDropSpacing == kSdSpaceRandom
-                                       ? static_cast<u8>(1u + (geomNextRng(rng) % 3u))
+                                       ? static_cast<u8>(geomNextRng(rng) % 3u)
                                        : cfg.shieldDropSpacing;
-                    static const u8 kSdOff[4] = {0, 6, 0, 14};
+                    static const u8 kSdOff[4] = {6, 0, 14, 0};
                     float cx = clampFloorX(
                         geom, platMid + inward * i2f((spaceMode < 4 ? kSdOff[spaceMode] : 0) + cfg.spacingOffset),
                         10.0f);
@@ -600,9 +600,10 @@ namespace extra {
         act.warpCpu = warpCpu;
         act.resetComboTrainer = warpCpu || cfg.preset != kScenarioEdgeguard;
         bool varCpu = scenarioVarianceTargetsCpu(cfg.preset, cfg.shieldRole, cfg.grabAction);
+        bool allowRandPct = cfg.randomPercent != kScenarioVarOff
+                            && cfg.preset != kScenarioShieldPressure && cfg.preset != kScenarioShieldDrop;
         if (warpHmn)
         {
-            act.setNoclip[0] = true;
             act.refreshHmnAir = sp.hmnFalling;
             act.hmnSpendDj = cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent;
             if (cfg.preset == kScenarioGrabEscape && cfg.grabAction != kGrabActStand)
@@ -619,34 +620,29 @@ namespace extra {
                                 ? static_cast<u8>(cfg.grabPctMode - 1u)
                                 : 0u;
                     float base = i2f(kGrabTierPcts[ti]);
-                    act.hmnDmg = cfg.variance != kScenarioVarOff
-                                     ? applyScenarioPercentVariance(cfg.variance, base, st.rng)
+                    act.hmnDmg = allowRandPct
+                                     ? applyScenarioPercentVariance(cfg.randomPercent, base, st.rng)
                                      : base;
                 }
             }
-            else if (cfg.variance != kScenarioVarOff && !varCpu)
+            else if (allowRandPct && !varCpu)
             {
                 act.useExplicitHmnDmg = true;
-                act.hmnDmg = applyScenarioPercentVariance(cfg.variance, i2f(s.general.playerPercent), st.rng);
+                act.hmnDmg = applyScenarioPercentVariance(cfg.randomPercent, i2f(s.general.playerPercent), st.rng);
             }
-            st.restoreCorrect[0] = true;
-            st.restoreCorrectKind[0] = sp.hmnFalling ? kCorrectAir : kCorrectGroundCliffStop;
-            st.lastCorrectWritten[0] = kCorrectNone;
+            st.lastCorrectWritten[0] = sp.hmnFalling ? kCorrectAir : kCorrectGroundCliffStop;
         }
         if (warpCpu)
         {
-            act.setNoclip[1] = true;
             act.refreshCpuAir = sp.cpuFalling;
             act.edgeguardLaunchCpu = cfg.preset == kScenarioEdgeguard && cfg.edgeguardSetup == kEgSetupLaunch;
             act.cpuDownWait = sp.cpuDownWait;
-            if (cfg.variance != kScenarioVarOff && varCpu)
+            if (allowRandPct && varCpu)
             {
                 act.useExplicitCpuDmg = true;
-                act.cpuDmg = applyScenarioPercentVariance(cfg.variance, i2f(s.cpu.percent), st.rng);
+                act.cpuDmg = applyScenarioPercentVariance(cfg.randomPercent, i2f(s.cpu.percent), st.rng);
             }
-            st.restoreCorrect[1] = true;
-            st.restoreCorrectKind[1] = sp.cpuFalling ? kCorrectAir : kCorrectGroundCliffStop;
-            st.lastCorrectWritten[1] = kCorrectNone;
+            st.lastCorrectWritten[1] = sp.cpuFalling ? kCorrectAir : kCorrectGroundCliffStop;
         }
     }
 #pragma dont_inline reset
@@ -700,15 +696,15 @@ namespace extra {
 
     static u8 classifyLtFailDiagnostic(ScenarioState& st, bool noWallCase)
     {
-        u16 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltLaunchTick;
+        u32 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltLaunchTick;
         if (contact == 0u) contact = st.ltTick;
-        u16 press = st.ltLastGuardTick;
+        u32 press = st.ltLastGuardTick;
         st.ltFrameInWin = 0u;
         st.ltDeltaFrames = 0;
         if (noWallCase && !st.ltTouchedWall && press != 0u && contact >= press
             && (contact - press) <= kTechWindowFrames && st.ltLockoutLeft == 0u)
         {
-            u16 d = static_cast<u16>(contact - press);
+            u32 d = contact - press;
             st.ltFrameInWin = static_cast<u8>(d == 0u ? 1u : (d > kTechWindowFrames ? kTechWindowFrames : d));
             return kFailLtNoWall;
         }
@@ -735,11 +731,11 @@ namespace extra {
 
     static void computeLtSuccessFrame(ScenarioState& st)
     {
-        u16 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltTick;
-        u16 press = st.ltLastGuardTick;
+        u32 contact = st.ltWallContactTick != 0u ? st.ltWallContactTick : st.ltTick;
+        u32 press = st.ltLastGuardTick;
         if (press != 0u && contact >= press)
         {
-            u16 d = static_cast<u16>(contact - press);
+            u32 d = contact - press;
             if (d < 1u) d = 1u;
             if (d > kTechWindowFrames) d = kTechWindowFrames;
             st.ltFrameInWin = static_cast<u8>(d);
@@ -752,19 +748,18 @@ namespace extra {
 
     static void finishLtPass(ScenarioState& st, u8 outcome, u8 jumpWatch)
     {
-        st.ltRepGraded = true;
+        st.ltPhase = kLtGradedPass;
         st.ltOutcome = outcome;
         st.ltJumpWatch = jumpWatch;
         computeLtSuccessFrame(st);
         if (!st.sawWallTech) { st.sawWallTech = true; st.completionCount++; }
-        st.ledgetechDone = true;
         st.graceFrames = 0;
         recordRepTip(st, true, kFailNone);
     }
 
     static void finishSdiRep(ScenarioState& st, u8 outcome, bool pass, u8 failReason)
     {
-        st.sdiRepGraded = true;
+        st.sdiPhase = kSdiGraded;
         st.sdiOutcome = outcome;
         if (pass)
         {
@@ -788,7 +783,7 @@ namespace extra {
         bool guardNow = ((in.hmnButtons | in.hmnTriggerButtons) & kGuardBit) != 0u;
         if (guardNow && !st.ltPrevGuardHeld)
         {
-            u16 guardDelta = static_cast<u16>(st.ltTick - st.ltLastGuardTick);
+            u32 guardDelta = st.ltTick - st.ltLastGuardTick;
             if (st.ltLastGuardTick != 0u && guardDelta < kTechLockoutFrames)
             {
                 st.ltLockoutLeft = static_cast<u8>(kTechLockoutFrames - guardDelta);
@@ -804,13 +799,14 @@ namespace extra {
         st.ltPrevGuardHeld = guardNow;
 
         bool hmnInDamageLag = in.hmnHitlag > 0 && in.hmnDamageHitlag;
-        if (hmnInDamageLag && !st.ltHitActive)
+        if (hmnInDamageLag && st.ltPhase != kLtHitTaken && st.ltPhase != kLtGradedPass && st.ltPhase != kLtGradedFail)
         {
-            st.ltHitActive = true;
+            st.ltPhase = kLtHitTaken;
             st.ltHitStartTick = st.ltTick;
             st.ltTouchedWall = false;
             st.ltWallContactTick = 0u;
             st.ltLaunchTick = 0u;
+            st.repNoContest = false;
         }
         bool leftSide = st.resolvedSide == kScenarioSideLeft;
         const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
@@ -826,90 +822,119 @@ namespace extra {
                 st.ltTouchedWall = true;
             }
         }
-        if (st.ltHitActive && st.prevHmnHitlag > 0 && in.hmnHitlag == 0 && st.ltLaunchTick == 0u)
+        if (st.ltPhase == kLtHitTaken && st.prevHmnHitlag > 0 && in.hmnHitlag == 0 && st.ltLaunchTick == 0u)
         {
             st.ltLaunchTick = st.ltTick;
         }
-        if (st.ltHitActive && in.hmnTouchWall && !st.ltTouchedWall)
+        if (st.ltPhase == kLtHitTaken && in.hmnTouchWall && !st.ltTouchedWall)
         {
             st.ltWallContactTick = st.ltTick;
             st.ltTouchedWall = true;
         }
 
+        const bool graded = st.ltPhase == kLtGradedPass || st.ltPhase == kLtGradedFail;
         if (in.hmnStatus == game::kStatusPassiveWallJump)
         {
-            if (st.ltRepGraded && st.ltOutcome == kLtOutWallTech && st.ltJumpWatch > 0u)
+            if (st.ltPhase == kLtGradedPass && st.ltOutcome == kLtOutWallTech && st.ltJumpWatch > 0u)
             {
                 st.ltOutcome = kLtOutWallJumpTech;
                 st.ltJumpWatch = 0u;
             }
-            else if (!st.ltRepGraded)
+            else if (!graded)
             {
                 finishLtPass(st, kLtOutWallJumpTech, 0u);
             }
         }
         else if (in.hmnStatus == game::kStatusPassiveWall)
         {
-            if (!st.ltRepGraded) finishLtPass(st, kLtOutWallTech, kWallJumpWatchFrames);
+            if (!graded) finishLtPass(st, kLtOutWallTech, kWallJumpWatchFrames);
         }
         else if (in.hmnStatus == game::kStatusPassiveCeil)
         {
-            if (!st.ltRepGraded) finishLtPass(st, kLtOutCeilTech, 0u);
+            if (!graded) finishLtPass(st, kLtOutCeilTech, 0u);
         }
-        else if (!st.ltRepGraded && in.hmnStatus == game::kStatusDamageFlyReflectLr)
+        else if (!graded && in.hmnStatus == game::kStatusDamageFlyReflectLr)
         {
-            st.ltRepGraded = true;
+            st.ltPhase = kLtGradedFail;
             if (st.ltWallContactTick == 0u) st.ltWallContactTick = st.ltTick;
             st.ltTouchedWall = true;
             st.ltOutcome = kLtOutWallBounce;
-            st.ledgetechDone = true;
             st.graceFrames = 0;
             recordRepTip(st, false, classifyLtFailDiagnostic(st, false));
         }
-        else if (!st.ltRepGraded && st.ltHitActive
+        else if (!graded && st.ltPhase == kLtHitTaken
                  && (in.hmnStatus == game::kStatusPassive || in.hmnStatus == game::kStatusPassiveFb))
         {
-            st.ltRepGraded = true;
+            st.ltPhase = kLtGradedFail;
             st.ltOutcome = kLtOutGroundTech;
-            st.ledgetechDone = true;
             st.graceFrames = 0;
             recordRepTip(st, false, kFailLtMissedWall);
         }
-        else if (!st.ltRepGraded && st.ltHitActive
-                 && (hmnDanger || (st.ltLaunchTick > 0u && static_cast<u16>(st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
+        else if (!graded && st.ltPhase == kLtHitTaken
+                 && (hmnDanger || (st.ltLaunchTick > 0u && (st.ltTick - st.ltLaunchTick) >= kNoTechTimeoutFrames)))
         {
-            st.ltRepGraded = true;
+            st.ltPhase = kLtGradedFail;
             st.ltOutcome = kLtOutNoTech;
-            st.ledgetechDone = true;
             st.graceFrames = 0;
             recordRepTip(st, false, classifyLtFailDiagnostic(st, true));
         }
 
         bool hmnOnStage = st.sinceResetFrames > 6u && !in.hmnAir && in.geom.floor.valid
                           && in.hmnX >= in.geom.floor.leftX && in.hmnX <= in.geom.floor.rightX && hmnFree;
-        if (st.ltRepGraded && st.ltOutcome >= kLtOutWallTech && st.ltOutcome <= kLtOutCeilTech)
+        if (st.ltPhase == kLtGradedPass)
         {
             if (isLedgeStatus(in.hmnStatus) || (hmnOnStage && in.hmnActionable))
             {
-                if (++st.ltRecoveryHold >= kLedgetechEarlyRecoveryHold && autoReset) wantReset = true;
+                if (++st.ltRecoveryHold >= kLedgetechEarlyRecoveryHold)
+                {
+                    if (autoReset) wantReset = true;
+                    else { st.ltPhase = kLtApproach; st.ltRecoveryHold = 0u; st.graceFrames = 0; st.sawWallTech = false; }
+                }
             }
             else st.ltRecoveryHold = 0u;
-            if (!wantReset)
+            if (!wantReset && st.ltPhase == kLtGradedPass)
             {
                 if (hmnDanger && autoReset) wantReset = true;
-                else graceLim = kLedgetechRecoveryFollowThrough;
+                else
+                {
+                    graceLim = kLedgetechRecoveryFollowThrough;
+                    if (!autoReset && st.graceFrames + 1u >= graceLim)
+                    {
+                        st.ltPhase = kLtApproach;
+                        st.graceFrames = 0;
+                        st.sawWallTech = false;
+                        graceLim = 0;
+                    }
+                }
             }
         }
-        else if (st.ltRepGraded)
+        else if (st.ltPhase == kLtGradedFail)
         {
             if (hmnDanger && autoReset) wantReset = true;
-            else graceLim = kLedgetechFailGraceFrames;
+            else
+            {
+                graceLim = kLedgetechFailGraceFrames;
+                if (!autoReset && st.graceFrames + 1u >= graceLim)
+                {
+                    st.ltPhase = kLtApproach;
+                    st.graceFrames = 0;
+                    graceLim = 0;
+                }
+            }
         }
         else if (isLedgeStatus(in.hmnStatus) || hmnOnStage)
         {
+            st.ltPhase = kLtNoContest;
+            st.repNoContest = true;
             st.sdiNoContest = true;
-            st.ledgetechDone = true;
             graceLim = specGrace;
+            if (!autoReset && st.graceFrames + 1u >= graceLim)
+            {
+                st.ltPhase = kLtApproach;
+                st.repNoContest = false;
+                st.graceFrames = 0;
+                graceLim = 0;
+            }
         }
         else if (autoReset && (hmnDanger || (cfg.ledgetechMode == kLtModeBelowLedge && cpuDanger)))
         {
@@ -925,8 +950,14 @@ namespace extra {
         bool newHit = hmnInDamageLag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag);
         if (newHit)
         {
-            if (st.sdiLatchedReset) { clearEventTelemetry(st); st.sdiLatchedReset = false; }
-            st.sdiSequenceActive = true;
+            if (st.sdiPhase != kSdiTracking)
+            {
+                clearEventTelemetry(st);
+                st.sdiWhiffFrames = 0u;
+                st.repNoContest = false;
+                st.sdiNoContest = false;
+                st.sdiPhase = kSdiTracking;
+            }
             st.sdiHitCount++;
             st.sdiHitlagFrames++;
             u8 poss = in.hmnHitlag > 1 ? static_cast<u8>(in.hmnHitlag - 1) : 0u;
@@ -988,7 +1019,8 @@ namespace extra {
             st.sdiPrevY = in.hmnY;
         }
 
-        if (!st.sdiRepGraded && !hmnInDamageLag)
+        const bool sdiDone = st.sdiPhase == kSdiGraded || st.sdiPhase == kSdiWhiffed;
+        if (!sdiDone && !hmnInDamageLag)
         {
             u8 minIn = sdiMinInputsFor(cfg.sdiPreset, cfg.leniency);
             if (cfg.sdiPreset == kSdiPresetFoxUthrow)
@@ -1012,8 +1044,9 @@ namespace extra {
                 else if (st.sinceResetFrames > 25u && in.cpuStatus == game::kStatusAttackAir) st.sdiWhiffFrames = 1u;
                 else if (st.sdiWhiffFrames > 0u && in.cpuStatus != game::kStatusAttackAir && ++st.sdiWhiffFrames >= 16u)
                 {
-                    st.sdiRepGraded = true;
+                    st.sdiPhase = kSdiWhiffed;
                     st.sdiOutcome = kSdiOutWhiffed;
+                    st.repNoContest = true;
                     st.sdiNoContest = true;
                     graceLim = 18u;
                 }
@@ -1070,7 +1103,7 @@ namespace extra {
                     }
                 }
             }
-            else if (st.sdiSequenceActive)
+            else if (st.sdiPhase == kSdiTracking)
             {
                 if (hmnDanger)
                 {
@@ -1090,10 +1123,20 @@ namespace extra {
                 }
             }
         }
-        else if (st.sdiRepGraded)
+        else if (sdiDone)
         {
             if (hmnDanger && autoReset) wantReset = true;
-            else graceLim = (st.sdiOutcome == kSdiOutWhiffed) ? 18u : specGrace;
+            else
+            {
+                graceLim = (st.sdiPhase == kSdiWhiffed) ? 18u : specGrace;
+                if (!autoReset && st.graceFrames + 1u >= graceLim)
+                {
+                    st.sdiPhase = kSdiWaitHit;
+                    st.sdiWhiffFrames = 0u;
+                    st.graceFrames = 0;
+                    graceLim = 0;
+                }
+            }
         }
         if (!wantReset && autoReset && (hmnDanger || cpuDanger)) wantReset = true;
     }
@@ -1112,6 +1155,23 @@ namespace extra {
                || (in.cpuStatus >= game::kStatusDamage && in.cpuStatus <= game::kStatusDamageFall);
     }
 
+    static bool hmnHitOrGrabbed(const ScenarioStepInput& in)
+    {
+        return in.hmnHitstun > 0 || (in.hmnDamageHitlag && in.hmnHitlag > 0)
+               || isCaptureHoldStatus(in.hmnStatus)
+               || (in.hmnStatus >= game::kStatusDamage && in.hmnStatus <= game::kStatusDamageFall);
+    }
+
+    static bool isCatchStatus(int s)
+    {
+        return s >= game::kStatusCatch && s <= game::kStatusCatchTurn;
+    }
+
+    static bool isDefensiveOosStatus(int s)
+    {
+        return (s >= 0x1E && s <= 0x21) || s == game::kStatusLandingFallSpecial;
+    }
+
     static bool tickPunishFlash(const ScenarioStepInput& in, u8& actFrames, bool& flashed, ScenarioStepAction& act)
     {
         if (!cpuPostAttackGrounded(in)) return false;
@@ -1124,131 +1184,450 @@ namespace extra {
         return true;
     }
 
-    static void stepShieldPressureCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
-                                       bool hmnFree, bool cpuFree, bool autoReset, u16 specGrace,
-                                       u16& graceLim, bool& wantReset, ScenarioStepAction& act)
+    static void freezeOffenseSnapshot(ScenarioState& st, u8 outcome, u8 gapVal, bool hasGap, u8 feelBeat)
     {
-        bool activeExchange = !hmnFree || !cpuFree || isAttackOrSpecial(in.cpuStatus) || isAttackOrSpecial(in.hmnStatus);
-        bool isDef = cfg.shieldRole == kShieldRoleDefense;
-        bool blocked = isDef ? (in.hmnStatus == game::kStatusGuardDamage || in.hmnShieldStun > 0)
-                             : (in.cpuStatus == game::kStatusGuardDamage || in.cpuShieldStun > 0);
-        if (blocked && !st.prevCpuGuardDamage)
+        st.spOffPhase = kSpOffResolved;
+        st.spOffResolveTimer = feelBeat;
+        st.spOffResult = outcome;
+        st.spOffDispGap = gapVal;
+        st.spOffDispHasGap = hasGap;
+        st.spOffDispAdv = st.spOffLastAdv;
+        st.spOffDispHasAdv = st.spOffHasAdv;
+        st.spOffDispString = st.spOffStringHits;
+        if (st.spOffStringHits > st.spOffBestString)
         {
-            st.shieldHitCount++;
-            if (!isDef) st.completionCount++;
+            st.spOffBestString = st.spOffStringHits;
+        }
+    }
+
+    static void stepShieldPressureOffense(ScenarioState& st, const ScenarioStepInput& in,
+                                          bool hmnFree, bool cpuFree, bool autoReset, bool& wantReset)
+    {
+        const bool cpuBlocked = in.cpuStatus == game::kStatusGuardDamage || in.cpuShieldStun > 0;
+        const bool risingBlock = cpuBlocked && !st.prevCpuGuardDamage;
+        st.prevCpuGuardDamage = cpuBlocked;
+
+        switch (st.spOffPhase)
+        {
+        case kSpOffReady:
+            if (risingBlock)
+            {
+                st.shieldHitCount++;
+                st.spOffPhase = kSpOffPressure;
+                st.spOffStringHits = 1u;
+                st.spOffCpuGapFrames = 0u;
+                st.spOffLastGap = 0u;
+                st.spOffHasGap = false;
+                st.spOffLastAdv = 0;
+                st.spOffHasAdv = false;
+                st.spOffInStun = true;
+                st.spOffCpuActedOos = false;
+                st.spOffCpuDefOos = false;
+                st.spOffIdleFrames = 0u;
+                st.spOffResolveTimer = 0u;
+                if (in.lastAdvShield != 0u && in.lastAdvFrame != st.spOffSeenAdvFrame)
+                {
+                    st.spOffSeenAdvFrame = in.lastAdvFrame;
+                    st.spOffLastAdv = in.lastAdvValue;
+                    st.spOffHasAdv = true;
+                }
+            }
+            else if (in.lastAdvShield != 0u)
+            {
+                // Ignore stale pre-rep advantage from a previous exchange.
+                st.spOffSeenAdvFrame = in.lastAdvFrame;
+            }
+            break;
+
+        case kSpOffPressure:
+        {
+            if (in.lastAdvShield != 0u
+                && (in.lastAdvFrame != st.spOffSeenAdvFrame
+                    || (st.spOffHasAdv && in.lastAdvValue != st.spOffLastAdv)))
+            {
+                st.spOffSeenAdvFrame = in.lastAdvFrame;
+                st.spOffLastAdv = in.lastAdvValue;
+                st.spOffHasAdv = true;
+            }
+            if (risingBlock)
+            {
+                st.shieldHitCount++;
+                if (st.spOffStringHits < 65535u) st.spOffStringHits++;
+                if (!st.spOffInStun)
+                {
+                    st.spOffLastGap = st.spOffCpuGapFrames;
+                    st.spOffHasGap = true;
+                }
+                st.spOffCpuGapFrames = 0u;
+                st.spOffInStun = true;
+                st.spOffIdleFrames = 0u;
+            }
+            else if (cpuBlocked)
+            {
+                st.spOffInStun = true;
+                st.spOffIdleFrames = 0u;
+            }
             else
             {
-                st.shieldDefBlocked = true;
-                if (st.oosLastResult == kOosOutNone) st.oosLastResult = kOosOutBlocked;
-            }
-            st.shieldEngaged = true;
-            st.graceFrames = 0;
-        }
-        st.prevCpuGuardDamage = blocked;
-        if (isDef)
-        {
-            if (isAttackOrSpecial(in.cpuStatus) || in.cpuStatus == game::kStatusDownStandAttack)
-            {
-                st.shieldDefSwung = true;
-                st.shieldEngaged = true;
-            }
-            if (blocked || !cpuFree) { st.shieldEngaged = true; st.graceFrames = 0; }
-            if (st.shieldDefSwung && !st.shieldDefPunished)
-            {
-                if (st.shieldDefBlocked && !st.shieldDefFlashed && cpuHitOrGrabbed(in))
+                if (st.spOffInStun)
                 {
-                    st.shieldDefPunished = true;
-                    st.oosPunishCount++;
-                    st.completionCount++;
-                    st.oosLastResult = kOosOutPunished;
-                    if (st.scenarioStreak < 65535u) st.scenarioStreak++;
-                    if (st.scenarioStreak > st.scenarioBest) st.scenarioBest = st.scenarioStreak;
-                    recordRepTip(st, true, kFailNone);
-                    st.graceFrames = 0;
+                    st.spOffInStun = false;
+                    st.spOffCpuGapFrames = 0u;
                 }
-                else if (tickPunishFlash(in, st.shieldDefActFrames, st.shieldDefFlashed, act))
+                bool cpuOosOffensive = isAttackOrSpecial(in.cpuStatus) || isCatchStatus(in.cpuStatus);
+                bool cpuOosDefensive = isDefensiveOosStatus(in.cpuStatus);
+                if (cpuOosOffensive)
                 {
-                    bool hmnSwung = isAttackOrSpecial(in.hmnStatus) || in.hmnStatus == game::kStatusCatch;
-                    if (st.shieldDefFlashed && st.shieldDefBlocked && hmnSwung && st.oosLastResult != kOosOutLate)
+                    st.spOffCpuActedOos = true;
+                    st.spOffCpuDefOos = false;
+                }
+                else if (cpuOosDefensive && !st.spOffCpuActedOos)
+                {
+                    st.spOffCpuDefOos = true;
+                }
+                else if (!st.spOffCpuActedOos
+                         && (in.cpuStatus == game::kStatusJumpSquat || in.cpuStatus == game::kStatusJump))
+                {
+                    // Jump out of shield may transition into SH Nair/Bair (offensive) or wavedash/jump-out (defensive).
+                    st.spOffCpuDefOos = true;
+                }
+                if (in.cpuActionable || cpuOosOffensive || cpuOosDefensive
+                    || in.cpuStatus == game::kStatusJumpSquat || in.cpuStatus == game::kStatusJump
+                    || in.cpuStatus == game::kStatusGuardOff)
+                {
+                    if (st.spOffCpuGapFrames < 99u) st.spOffCpuGapFrames++;
+                }
+            }
+
+            // Hard terminal transitions into kSpOffResolved (strict bounded feel beat -> reset,
+            // ignoring extra follow-up combo/knockdown drag-out!).
+            if (isShieldBreakStatus(in.cpuStatus))
+            {
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
+                freezeOffenseSnapshot(st, kSpOffOutShieldBreak, st.spOffLastGap, st.spOffHasGap, 30u);
+                break;
+            }
+            if (cpuHitOrGrabbed(in))
+            {
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
+                freezeOffenseSnapshot(st, kSpOffOutStuffed, st.spOffLastGap, st.spOffHasGap, 22u);
+                break;
+            }
+            if (hmnHitOrGrabbed(in))
+            {
+                st.oosPunishCount++;
+                bool hasLethalGap = !st.spOffInStun || st.spOffHasGap;
+                u8 lethalGap = !st.spOffInStun ? st.spOffCpuGapFrames : st.spOffLastGap;
+                freezeOffenseSnapshot(st, kSpOffOutPunished, lethalGap, hasLethalGap, 26u);
+                break;
+            }
+
+            bool cpuOosBusy = isAttackOrSpecial(in.cpuStatus) || isCatchStatus(in.cpuStatus)
+                              || isDefensiveOosStatus(in.cpuStatus)
+                              || in.cpuStatus == game::kStatusJumpSquat || in.cpuStatus == game::kStatusJump
+                              || in.cpuStatus == game::kStatusLandingAttackAir;
+            if (!cpuBlocked && !cpuOosBusy && cpuFree)
+            {
+                if (st.spOffIdleFrames < 255u) st.spOffIdleFrames++;
+            }
+            else
+            {
+                st.spOffIdleFrames = 0u;
+            }
+
+            if (st.spOffCpuActedOos && !cpuOosBusy && cpuFree && st.spOffIdleFrames >= 6u)
+            {
+                bool crossedUp = ((in.hmnX - in.cpuX) * in.cpuLr) < 0.0f;
+                st.completionCount++;
+                recordRepTip(st, true, kFailNone);
+                freezeOffenseSnapshot(st, crossedUp ? kSpOffOutCrossUp : kSpOffOutSafe,
+                                      st.spOffLastGap, st.spOffHasGap, 18u);
+                break;
+            }
+            if (st.spOffCpuDefOos && !st.spOffCpuActedOos && !cpuOosBusy && cpuFree && st.spOffIdleFrames >= 6u)
+            {
+                freezeOffenseSnapshot(st, kSpOffOutEscaped, st.spOffLastGap, st.spOffHasGap, 18u);
+                break;
+            }
+            if (!cpuBlocked && hmnFree && cpuFree && st.spOffIdleFrames >= 35u)
+            {
+                freezeOffenseSnapshot(st, kSpOffOutDisengaged, st.spOffLastGap, st.spOffHasGap, 18u);
+                break;
+            }
+            break;
+        }
+
+        case kSpOffResolved:
+            if (in.lastAdvShield != 0u
+                && (in.lastAdvFrame != st.spOffSeenAdvFrame
+                    || (st.spOffHasAdv && in.lastAdvValue != st.spOffLastAdv)))
+            {
+                bool sameHit = (in.lastAdvFrame == st.spOffSeenAdvFrame);
+                st.spOffSeenAdvFrame = in.lastAdvFrame;
+                st.spOffLastAdv = in.lastAdvValue;
+                st.spOffHasAdv = true;
+                if (!st.spOffDispHasAdv || sameHit)
+                {
+                    st.spOffDispAdv = in.lastAdvValue;
+                    st.spOffDispHasAdv = true;
+                }
+            }
+            if (st.spOffResolveTimer > 0u)
+            {
+                st.spOffResolveTimer--;
+            }
+            if (st.spOffResolveTimer == 0u)
+            {
+                if (autoReset)
+                {
+                    wantReset = true;
+                }
+                else
+                {
+                    st.spOffPhase = kSpOffReady;
+                }
+            }
+            break;
+
+        default:
+            st.spOffPhase = kSpOffReady;
+            break;
+        }
+    }
+
+    static void stepShieldPressureDefense(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                          bool hmnFree, bool cpuFree, bool autoReset, bool& wantReset,
+                                          ScenarioStepAction& act)
+    {
+        const bool hmnHoldingShield = in.hmnStatus == game::kStatusGuardOn || in.hmnStatus == game::kStatusGuard
+                                      || in.hmnStatus == game::kStatusGuardDamage;
+        const bool hmnBlocked = in.hmnStatus == game::kStatusGuardDamage || in.hmnShieldStun > 0;
+        const bool risingBlock = hmnBlocked && !st.prevCpuGuardDamage;
+        st.prevCpuGuardDamage = hmnBlocked;
+
+        switch (st.spDefPhase)
+        {
+        case kSpDefWaitShield:
+            st.spDefFlashed = false;
+            st.spDefCpuActFrames = 0u;
+            if (hmnHoldingShield)
+            {
+                st.spDefPhase = kSpDefWindup;
+                st.spDefTimer = cfg.shieldDefRandomDelay != 0u
+                                    ? static_cast<u8>(8u + (geomNextRng(st.rng) % 29u))
+                                    : 10u;
+            }
+            break;
+
+        case kSpDefWindup:
+            if (!hmnHoldingShield)
+            {
+                st.spDefPhase = kSpDefWaitShield;
+                st.spDefTimer = 0u;
+                break;
+            }
+            if (st.spDefTimer > 0u)
+            {
+                st.spDefTimer--;
+            }
+            if (st.spDefTimer == 0u)
+            {
+                st.spDefPhase = kSpDefAttack;
+                st.spDefTimer = 0u;
+            }
+            break;
+
+        case kSpDefAttack:
+            if (risingBlock || hmnBlocked)
+            {
+                st.shieldHitCount++;
+                st.oosLastResult = kOosOutBlocked;
+                st.spDefPhase = kSpDefPunishWin;
+                st.spDefActOosFrames = 0u;
+                st.spDefActedFrame = 0u;
+                st.spDefStunEnded = false;
+                st.spDefFlashed = false;
+                st.spDefCpuActFrames = 0u;
+                st.spDefTimer = 0u;
+                break;
+            }
+            if (hmnHitOrGrabbed(in))
+            {
+                st.oosLastResult = kOosOutHit;
+                st.scenarioStreak = 0;
+                st.spDefPhase = kSpDefResolved;
+                st.spDefTimer = 24u;
+                break;
+            }
+            if (st.spDefTimer < 255u) st.spDefTimer++;
+            if (st.spDefTimer >= 110u && cpuFree && hmnFree && !isAttackOrSpecial(in.cpuStatus))
+            {
+                if (autoReset) wantReset = true;
+                else { st.spDefPhase = kSpDefWaitShield; st.spDefTimer = 0u; }
+            }
+            break;
+
+        case kSpDefPunishWin:
+        {
+            if (hmnHitOrGrabbed(in) || isShieldBreakStatus(in.hmnStatus))
+            {
+                st.oosLastResult = kOosOutHit;
+                st.scenarioStreak = 0;
+                st.spDefPhase = kSpDefResolved;
+                st.spDefTimer = 24u;
+                break;
+            }
+            if (hmnBlocked)
+            {
+                st.spDefStunEnded = false;
+                st.spDefActOosFrames = 0u;
+                st.spDefActedFrame = 0u;
+            }
+            else
+            {
+                st.spDefStunEnded = true;
+                if (st.spDefActedFrame == 0u)
+                {
+                    if (st.spDefActOosFrames < 99u) st.spDefActOosFrames++;
+                    if (!isGuardStatus(in.hmnStatus))
                     {
-                        st.oosLastResult = kOosOutLate;
-                        st.oosLateFrames = st.shieldDefActFrames;
-                        st.scenarioStreak = 0;
-                        recordRepTip(st, false, kFailOosLate);
+                        st.spDefActedFrame = st.spDefActOosFrames;
                     }
                 }
             }
-            if (st.shieldEngaged && st.shieldDefSwung)
+
+            if (!st.spDefFlashed && cpuHitOrGrabbed(in))
             {
-                if (activeExchange || blocked) st.graceFrames = 0;
-                else if (++st.graceFrames >= specGrace)
+                st.oosPunishCount++;
+                st.completionCount++;
+                st.oosLastResult = kOosOutPunished;
+                st.oosActFrame = st.spDefActedFrame > 0u ? st.spDefActedFrame : 1u;
+                if (st.scenarioStreak < 65535u) st.scenarioStreak++;
+                if (st.scenarioStreak > st.scenarioBest) st.scenarioBest = st.scenarioStreak;
+                recordRepTip(st, true, kFailNone);
+                st.spDefPhase = kSpDefResolved;
+                st.spDefTimer = 20u;
+                break;
+            }
+
+            if (tickPunishFlash(in, st.spDefCpuActFrames, st.spDefFlashed, act))
+            {
+                bool hmnSwung = isAttackOrSpecial(in.hmnStatus) || isCatchStatus(in.hmnStatus);
+                if (st.spDefFlashed && hmnSwung)
                 {
-                    if (st.shieldDefBlocked && !st.shieldDefPunished && st.oosLastResult != kOosOutLate)
-                    {
-                        st.scenarioStreak = 0;
-                    }
-                    st.shieldDefSwung = false;
-                    if (autoReset) wantReset = true;
+                    st.oosLastResult = kOosOutLate;
+                    st.oosLateFrames = st.spDefCpuActFrames > 0u ? st.spDefCpuActFrames : 1u;
+                    st.scenarioStreak = 0;
+                    recordRepTip(st, false, kFailOosLate);
+                    st.spDefPhase = kSpDefResolved;
+                    st.spDefTimer = 22u;
+                    break;
+                }
+                if (st.spDefFlashed && st.spDefCpuActFrames >= 24u)
+                {
+                    st.oosLastResult = kOosOutBlocked;
+                    st.scenarioStreak = 0;
+                    st.spDefPhase = kSpDefResolved;
+                    st.spDefTimer = 15u;
+                    break;
                 }
             }
-            return;
+            break;
         }
-        if (in.cpuHitstun > 0) { st.shieldEngaged = true; st.graceFrames = 0; }
-        if (isShieldBreakStatus(in.cpuStatus)) { st.shieldEngaged = true; graceLim = 12; }
-        else if (st.shieldEngaged)
+
+        case kSpDefResolved:
+            if (st.spDefTimer > 0u)
+            {
+                st.spDefTimer--;
+            }
+            if (st.spDefTimer == 0u)
+            {
+                st.spDefFlashed = false;
+                st.spDefCpuActFrames = 0u;
+                if (autoReset)
+                {
+                    wantReset = true;
+                }
+                else
+                {
+                    st.spDefPhase = kSpDefWaitShield;
+                }
+            }
+            break;
+
+        default:
+            st.spDefPhase = kSpDefWaitShield;
+            break;
+        }
+    }
+
+    static void stepShieldPressureCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
+                                       bool hmnFree, bool cpuFree, bool autoReset, bool& wantReset,
+                                       ScenarioStepAction& act)
+    {
+        if (cfg.shieldRole == kShieldRoleDefense)
         {
-            if (isAttackOrSpecial(in.cpuStatus) || in.cpuStatus == game::kStatusGuardOff
-                || (in.cpuStatus >= 0x1E && in.cpuStatus <= 0x20)
-                || in.cpuStatus == game::kStatusJumpSquat || in.cpuStatus == game::kStatusJump)
-            {
-                st.oosCountered = true;
-            }
-            if (activeExchange || blocked) st.graceFrames = 0;
-            else if (st.oosCountered || !isGuardStatus(in.cpuStatus) || in.cpuStatus == game::kStatusGuardOff)
-            {
-                graceLim = specGrace;
-            }
-            else st.graceFrames = 0;
+            stepShieldPressureDefense(st, cfg, in, hmnFree, cpuFree, autoReset, wantReset, act);
+        }
+        else
+        {
+            stepShieldPressureOffense(st, in, hmnFree, cpuFree, autoReset, wantReset);
         }
     }
 
     static void stepShieldDropCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
-                                   bool hmnFree, u16 specGrace, u16& graceLim, ScenarioStepAction& act)
+                                   bool hmnFree, bool autoReset, u16 specGrace, u16& graceLim,
+                                   ScenarioStepAction& act)
     {
         bool blocked = in.hmnStatus == game::kStatusGuardDamage || in.hmnShieldStun > 0;
-        if (isAttackOrSpecial(in.cpuStatus)) st.sdCpuSwung = true;
         if (blocked) { st.sdBlockedHit = true; st.sdSinceStunFrames = 0; }
-        else if (st.sdBlockedHit && !st.shieldDropDone && st.sdSinceStunFrames < 99u) st.sdSinceStunFrames++;
+        else if (st.sdBlockedHit && st.sdPhase == kSdWaitShield && st.sdSinceStunFrames < 99u) st.sdSinceStunFrames++;
 
-        // Track CPU post-landing shield punish window (24f), then flash intangible.
-        if (st.sdCpuSwung && cfg.shieldDropAttack != kSdAtkOff)
+        // Explicit CPU post-landing shield punish phase machine (24f window -> flash intangible).
+        if (cfg.shieldDropAttack != kSdAtkOff)
         {
-            if (!st.sdPunished && cpuHitOrGrabbed(in))
+            if (st.sdCpuPunishPhase == kSdCpuIdle && isAttackOrSpecial(in.cpuStatus))
             {
-                st.sdPunished = true;
-                st.sdPunishFrames = 0;
+                st.sdCpuPunishPhase = kSdCpuSwung;
             }
-            if (!st.sdCpuLanded && cpuPostAttackGrounded(in))
+            if (st.sdCpuPunishPhase != kSdCpuIdle && st.sdCpuPunishPhase != kSdCpuPunished && cpuHitOrGrabbed(in))
             {
-                st.sdCpuLanded = true;
+                st.sdCpuPunishPhase = kSdCpuPunished;
+                st.sdPunishFrames = 0u;
+            }
+            else if (st.sdCpuPunishPhase == kSdCpuSwung && cpuPostAttackGrounded(in))
+            {
+                st.sdCpuPunishPhase = kSdCpuWindow;
                 st.sdPunishFrames = 24u;
             }
-            if (st.sdCpuLanded && !st.sdPunished)
+            else if (st.sdCpuPunishPhase == kSdCpuWindow)
             {
                 if (st.sdPunishFrames > 0u) st.sdPunishFrames--;
-                else tickPunishFlash(in, st.sdCpuActFrames, st.sdFlashed, act);
+                else
+                {
+                    bool flashed = false;
+                    tickPunishFlash(in, st.sdCpuActFrames, flashed, act);
+                    if (flashed) st.sdCpuPunishPhase = kSdCpuFlashed;
+                }
+            }
+            else if (st.sdCpuPunishPhase == kSdCpuFlashed)
+            {
+                bool flashed = true;
+                tickPunishFlash(in, st.sdCpuActFrames, flashed, act);
             }
         }
 
         bool passNow = in.hmnStatus == game::kStatusPass || in.hmnEnteredPass || in.sdDroppedNow;
         bool wasGuard = isGuardStatus(st.prevHmnStatus) || isGuardStatus(in.hmnStatus) || st.sdBlockedHit;
-        if (!st.shieldDropDone && wasGuard)
+        if (st.sdPhase == kSdWaitShield && wasGuard)
         {
             if (passNow)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.graceFrames = 0;
-                if (st.sdFlashed && cfg.shieldDropAttack != kSdAtkOff)
+                if (st.sdCpuPunishPhase == kSdCpuFlashed && cfg.shieldDropAttack != kSdAtkOff)
                 {
                     st.sdExitKind = kSdExitLate;
                     st.sdLateFrames = st.sdCpuActFrames > 0u ? st.sdCpuActFrames : 1u;
@@ -1266,35 +1645,35 @@ namespace extra {
             }
             else if (in.hmnStatus == game::kStatusEscape)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitSpotDodge;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailSdSpotDodge);
             }
             else if (in.hmnStatus == game::kStatusEscapeF || in.hmnStatus == game::kStatusEscapeB)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitRoll;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailNone);
             }
             else if (in.hmnStatus == game::kStatusJumpSquat)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitJump;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailNone);
             }
             else if (in.hmnStatus == game::kStatusGuardOff && st.sdBlockedHit)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitGuardOff;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailNone);
             }
             else if (in.hmnStatus == game::kStatusCatch)
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitGrab;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailNone);
@@ -1302,18 +1681,34 @@ namespace extra {
             else if (in.hmnStatus == game::kStatusMissFoot || in.hmnEnteredMissFoot
                      || (in.hmnStatus == game::kStatusFall && !passNow && isGuardStatus(st.prevHmnStatus)))
             {
-                st.shieldDropDone = true;
+                st.sdPhase = kSdResolved;
                 st.sdExitKind = kSdExitSlidOff;
+                st.repNoContest = true;
                 st.sdiNoContest = true; // Unscored: preserves streak!
                 st.graceFrames = 0;
             }
         }
-        else if (st.shieldDropDone)
+        else if (st.sdPhase == kSdResolved)
         {
             bool settled = (!in.hmnAir && (in.hmnY <= in.geom.floor.centerY + 4.0f || st.sdExitKind != kSdExitPass)
                             && hmnFree && in.hmnActionable)
                            || st.graceFrames > 0;
-            if (settled) graceLim = (st.sdExitKind == kSdExitPass) ? specGrace : 18u;
+            if (settled)
+            {
+                graceLim = (st.sdExitKind == kSdExitPass) ? specGrace : 18u;
+                if (!autoReset && st.graceFrames + 1u >= graceLim)
+                {
+                    st.sdPhase = kSdWaitShield;
+                    st.sdCpuPunishPhase = kSdCpuIdle;
+                    st.sdBlockedHit = false;
+                    st.sdSinceStunFrames = 0u;
+                    st.sdPunishFrames = 0u;
+                    st.sdCpuActFrames = 0u;
+                    st.repNoContest = false;
+                    st.graceFrames = 0;
+                    graceLim = 0;
+                }
+            }
         }
     }
 
@@ -1323,18 +1718,20 @@ namespace extra {
                || s == game::kStatusLanding || s == game::kStatusLandingLight;
     }
 
-    static void stepSlideOffCase(ScenarioState& st, const ScenarioStepInput& in, bool hmnFree,
+    static void stepSlideOffCase(ScenarioState& st, const ScenarioStepInput& in, bool hmnFree, bool autoReset,
                                  u16 specGrace, u16& graceLim)
     {
         bool newHit = in.hmnHitThisFrame
                       || (in.hmnDamageHitlag && (!st.prevInDamageHitlag || in.hmnHitlag > st.prevHmnHitlag))
-                      || (!st.slideExchangeActive && in.hmnHitstun > 0);
+                      || (st.slidePhase == kSlideWaitHit && in.hmnHitstun > 0);
         if (newHit)
         {
-            // Multi-hit aerial re-open: keep tracking until final hit resolves.
-            st.slideExchangeActive = true;
+            // Multi-hit aerial / Auto-Reset: Off re-open cleanly into kSlideHitstun and clear stale eval overlay.
+            st.slidePhase = kSlideHitstun;
             st.slideFailTimer = 0;
-            if (st.slideOutcome != kSlideOutPass) st.slideOffDone = false;
+            st.slidePunishFrames = 0u;
+            st.slideEvalOutcome = 0u;
+            st.slideEvalWasted = 0u;
             st.graceFrames = 0;
         }
         if (in.hmnY <= st.slideTargetPlatY + 4.0f
@@ -1343,7 +1740,7 @@ namespace extra {
             st.slideSawSlideState = true;
         }
 
-        if (st.slideExchangeActive && !st.slideOffDone)
+        if (st.slidePhase == kSlideHitstun)
         {
             bool crossedLip = !st.hasPlatform || ((in.hmnX - st.slideTargetEdgeX) * st.slideOutDir > 0.0f);
             bool fallNow = in.hmnEnteredFall || in.hmnStatus == game::kStatusFall;
@@ -1355,7 +1752,7 @@ namespace extra {
             {
                 st.slideOutcome = kSlideOutPass;
                 st.sawSlideOff = true;
-                st.slideOffDone = true;
+                st.slidePhase = kSlidePunishWin;
                 st.completionCount++;
                 st.slidePunishFrames = 45u;
                 st.graceFrames = 0;
@@ -1364,7 +1761,7 @@ namespace extra {
             else if (techRollNow)
             {
                 st.slideOutcome = kSlideOutTechRoll;
-                st.slideOffDone = true;
+                st.slidePhase = kSlideResolved;
                 st.graceFrames = 0;
                 recordRepTip(st, false, kFailSlideTechRoll);
             }
@@ -1373,7 +1770,7 @@ namespace extra {
                 if (++st.slideFailTimer >= 15u)
                 {
                     st.slideOutcome = kSlideOutLaunched;
-                    st.slideOffDone = true;
+                    st.slidePhase = kSlideResolved;
                     st.graceFrames = 0;
                     recordRepTip(st, false, kFailNone);
                 }
@@ -1385,7 +1782,7 @@ namespace extra {
                 if (++st.slideFailTimer >= 15u)
                 {
                     st.slideOutcome = kSlideOutStuck;
-                    st.slideOffDone = true;
+                    st.slidePhase = kSlideResolved;
                     st.graceFrames = 0;
                     recordRepTip(st, false, kFailNone);
                 }
@@ -1395,51 +1792,73 @@ namespace extra {
                 st.slideFailTimer = 0;
             }
         }
-        else if (st.slideOffDone)
+        else if (st.slidePhase == kSlidePunishWin)
         {
             if (st.slidePunishFrames > 0u)
             {
                 if (cpuHitOrGrabbed(in))
                 {
                     st.slidePunishFrames = 0u;
+                    st.slidePhase = kSlideResolved;
                     st.graceFrames = 0;
                 }
                 else if (!in.cpuAir)
                 {
                     st.slidePunishFrames--;
+                    if (st.slidePunishFrames == 0u) st.slidePhase = kSlideResolved;
                 }
             }
             else
             {
-                bool settled = st.slideOutcome != kSlideOutPass
-                               || ((!in.hmnAir || (in.geom.floor.valid && in.hmnY > in.geom.floor.centerY + 80.0f))
-                                   && hmnFree
-                                   && (in.hmnActionable || isDownOrTechStatus(in.hmnStatus) || isTumbleStatus(in.hmnStatus)))
-                               || st.graceFrames > 0;
-                if (settled) graceLim = (st.slideOutcome == kSlideOutPass) ? specGrace : 15u;
+                st.slidePhase = kSlideResolved;
+            }
+        }
+        else if (st.slidePhase == kSlideResolved)
+        {
+            bool settled = st.slideOutcome != kSlideOutPass
+                           || ((!in.hmnAir || (in.geom.floor.valid && in.hmnY > in.geom.floor.centerY + 80.0f))
+                               && hmnFree
+                               && (in.hmnActionable || isDownOrTechStatus(in.hmnStatus) || isTumbleStatus(in.hmnStatus)))
+                           || st.graceFrames > 0;
+            if (settled)
+            {
+                graceLim = (st.slideOutcome == kSlideOutPass) ? specGrace : 15u;
+                if (!autoReset && st.graceFrames + 1u >= graceLim)
+                {
+                    st.slidePhase = kSlideWaitHit;
+                    st.slideFailTimer = 0;
+                    st.graceFrames = 0;
+                    graceLim = 0;
+                }
             }
         }
     }
 
     static void stepGrabEscapeCase(ScenarioState& st, const ScenarioConfig& cfg, const ScenarioStepInput& in,
-                                   const main::Settings& s, bool hmnFree, bool cpuFree, u16 specGrace, u16& graceLim)
+                                   const main::Settings& s, bool hmnFree, bool cpuFree, bool autoReset,
+                                   u16 specGrace, u16& graceLim)
     {
         bool anyHeld = isCaptureHoldStatus(in.hmnStatus) || isCaptureHoldStatus(in.cpuStatus);
         bool anyEscaped = isCaptureEscapeStatus(in.hmnStatus) || isCaptureEscapeStatus(in.cpuStatus);
         bool anyThrown = in.hmnStatus == game::kStatusCaptureThrown || in.cpuStatus == game::kStatusCaptureThrown;
         if (anyHeld)
         {
-            if (!st.grabActive) { st.grabActive = true; st.activeGrabFrames = 0; st.grabStartClatter = 0.0f; }
+            if (st.gdPhase != kGdHeld)
+            {
+                st.gdPhase = kGdHeld;
+                st.activeGrabFrames = 0;
+                st.grabStartClatter = 0.0f;
+            }
             if (in.hmnClatter > st.grabStartClatter) st.grabStartClatter = in.hmnClatter;
             st.grabEscapeFrames = ++st.activeGrabFrames;
             st.graceFrames = 0;
         }
-        else if (anyEscaped || (st.grabActive && !anyThrown && !st.grabDone))
+        else if (anyEscaped || (st.gdPhase == kGdHeld && !anyThrown))
         {
-            if (!st.grabDone)
+            if (st.gdPhase != kGdResolved)
             {
                 st.sawGrabEscape = true;
-                st.grabDone = true;
+                st.gdPhase = kGdResolved;
                 u32 x = st.activeGrabFrames > 0 ? st.activeGrabFrames : 1u;
                 st.grabEscapeFrames = x;
                 float perF = in.hmnClatterPerFrame >= 0.1f ? math::clampf(in.hmnClatterPerFrame, 0.1f, 100.0f) : 1.0f;
@@ -1459,17 +1878,15 @@ namespace extra {
                 st.graceFrames = anyEscaped ? 0 : 1;
                 recordRepTip(st, true, kFailNone);
             }
-            st.grabActive = false;
         }
         else if (anyThrown)
         {
-            st.grabActive = false;
-            st.grabWasThrown = true;
+            st.gdPhase = kGdThrownEval;
             st.grabSavedStickX = in.hmnStickX;
             st.grabSavedStickY = in.hmnStickY;
             st.graceFrames = 0;
         }
-        else if (st.grabWasThrown && !st.grabDiCaptured)
+        else if (st.gdPhase == kGdThrownEval)
         {
             if (in.hmnDamageHitlag)
             {
@@ -1485,8 +1902,7 @@ namespace extra {
                 u8 grade = gradeGrabThrowDi(kx, ky, st.grabSavedStickX, st.grabSavedStickY, in.hmnX, in.cpuX,
                                             cx, i2f(s.general.playerPercent), cfg.grabDiGoal);
                 st.grabDiGrade = grade;
-                st.grabDiCaptured = true;
-                st.grabDone = true;
+                st.gdPhase = kGdResolved;
                 if (grade == kGrabDiGood)
                 {
                     st.completionCount++;
@@ -1500,19 +1916,24 @@ namespace extra {
             }
             else if (hmnFree && !in.hmnAir)
             {
-                st.grabDone = true;
+                st.gdPhase = kGdResolved;
             }
         }
-        else if (st.grabDone && ((hmnFree && cpuFree && !in.hmnAir && !in.cpuAir) || st.graceFrames > 0))
+        else if (st.gdPhase == kGdResolved && ((hmnFree && cpuFree && !in.hmnAir && !in.cpuAir) || st.graceFrames > 0))
         {
             graceLim = specGrace;
+            if (!autoReset && st.graceFrames + 1u >= graceLim)
+            {
+                st.gdPhase = kGdWaitGrab;
+                st.graceFrames = 0;
+                graceLim = 0;
+            }
         }
     }
 
-    static void stepFloorhugCase(ScenarioState& st, const ScenarioStepInput& in, u16 specGrace,
+    static void stepFloorhugCase(ScenarioState& st, const ScenarioStepInput& in, bool autoReset, u16 specGrace,
                                  u16& graceLim, ScenarioStepAction& act)
     {
-        if (isAttackOrSpecial(in.cpuStatus)) st.ccCpuSwung = true;
         if (!st.fhSyncReady)
         {
             st.fhSeenHitCount = in.fhHitCount;
@@ -1520,15 +1941,14 @@ namespace extra {
         }
         else if (in.fhHitCount != st.fhSeenHitCount)
         {
-            st.ccCpuSwung = true;
-            st.fhGradedThisRep = true;
             st.fhSeenHitCount = in.fhHitCount;
             st.fhLastOutcome = in.fhLastOutcome;
             st.fhLastSaved = in.fhLastSaved;
+            st.ccCpuActFrames = 0u;
             bool passed = (in.fhLastOutcome >= 1u && in.fhLastOutcome <= 4u);
-            st.fhRepPassed = passed;
             if (passed)
             {
+                st.ccPhase = kCcFloorhugged;
                 st.completionCount++;
                 st.ccOutcome = in.fhLastOutcome == 3u
                                    ? static_cast<u8>(kCcOutCc)
@@ -1538,34 +1958,54 @@ namespace extra {
             }
             else
             {
+                st.ccPhase = kCcMissed;
                 st.ccOutcome = in.fhLastOutcome == 5u ? static_cast<u8>(kCcOutTooHigh) : static_cast<u8>(kCcOutNoDown);
             }
             st.graceFrames = 0;
         }
-        if (st.fhRepPassed && st.ccCpuSwung)
+        else if (st.ccPhase == kCcFloorhugged)
         {
-            if (!st.ccFlashed && !st.ccPunished && cpuHitOrGrabbed(in))
+            if (cpuHitOrGrabbed(in))
             {
-                st.ccPunished = true;
+                st.ccPhase = kCcPunished;
                 st.ccOutcome = kCcOutPunished;
                 st.graceFrames = 0;
             }
-            else if (!st.ccPunished && tickPunishFlash(in, st.ccCpuActFrames, st.ccFlashed, act))
+            else
             {
-                bool hmnSwung = isAttackOrSpecial(in.hmnStatus) || in.hmnStatus == game::kStatusCatch;
-                if (st.ccFlashed && hmnSwung && st.ccOutcome != kCcOutLate)
+                bool flashed = false;
+                if (tickPunishFlash(in, st.ccCpuActFrames, flashed, act) && flashed)
                 {
-                    st.ccOutcome = kCcOutLate;
-                    st.ccLateFrames = st.ccCpuActFrames;
+                    st.ccPhase = kCcLateFlashed;
                 }
             }
         }
-        if (st.fhGradedThisRep && st.sinceResetFrames > 6u
+        else if (st.ccPhase == kCcLateFlashed)
+        {
+            bool flashed = true;
+            if (tickPunishFlash(in, st.ccCpuActFrames, flashed, act))
+            {
+                bool hmnSwung = isAttackOrSpecial(in.hmnStatus) || isCatchStatus(in.hmnStatus);
+                if (hmnSwung && st.ccOutcome != kCcOutLate)
+                {
+                    st.ccOutcome = kCcOutLate;
+                    st.ccLateFrames = st.ccCpuActFrames > 0u ? st.ccCpuActFrames : 1u;
+                }
+            }
+        }
+        if (st.ccPhase != kCcWaitHit && st.sinceResetFrames > 6u
             && ((in.hmnHitstun == 0 && in.hmnActionable && in.cpuActionable
-                 && (!st.fhRepPassed || st.ccPunished || st.ccCpuActFrames >= 18u))
+                 && (st.ccPhase == kCcMissed || st.ccPhase == kCcPunished || st.ccCpuActFrames >= 18u))
                 || st.graceFrames > 0))
         {
             graceLim = specGrace;
+            if (!autoReset && st.graceFrames + 1u >= graceLim)
+            {
+                st.ccPhase = kCcWaitHit;
+                st.ccCpuActFrames = 0u;
+                st.graceFrames = 0;
+                graceLim = 0;
+            }
         }
     }
 
@@ -1575,7 +2015,7 @@ namespace extra {
         return autoReset && st.graceFrames >= limit;
     }
 
-    static void resetTechCounters(ScenarioState& st, bool clearFlags)
+    static void resetTechCounters(ScenarioState& st)
     {
         st.techFrames = 0;
         st.techWasPassive = false;
@@ -1583,11 +2023,6 @@ namespace extra {
         st.techEarlyFrames = 0;
         st.techEarlyCounting = false;
         st.graceFrames = 0;
-        if (clearFlags)
-        {
-            st.techCoveredThisRep = false;
-            st.techLateRecorded = false;
-        }
     }
 #pragma dont_inline reset
 
@@ -1595,19 +2030,6 @@ namespace extra {
                       ScenarioStepAction& act)
     {
         memset(&act, 0, sizeof(act));
-        act.restoreCorrectKind[0] = kCorrectGroundCliffStop;
-        act.restoreCorrectKind[1] = kCorrectGroundCliffStop;
-
-        for (int slot = 0; slot < 2; slot++)
-        {
-            if (st.restoreCorrect[slot])
-            {
-                act.restoreCorrect[slot] = true;
-                act.restoreCorrectKind[slot] = st.restoreCorrectKind[slot];
-                st.restoreCorrect[slot] = false;
-                st.lastCorrectWritten[slot] = st.restoreCorrectKind[slot];
-            }
-        }
 
         u8 prevPreset = st.activePreset;
         u16 prevPct = s.general.playerPercent;
@@ -1693,11 +2115,11 @@ namespace extra {
             bool cpuStruck = !cpuFree || isCaptureHoldStatus(in.cpuStatus) || in.cpuStatus == game::kStatusCaptureThrown;
             bool hmnSwungNow = isAttackOrSpecial(in.hmnStatus) && !isAttackOrSpecial(st.prevHmnStatus);
 
-            if (st.techEngaged && cpuStruck)
+            if (st.tcPhase != kTcWaitDrop && cpuStruck)
             {
-                if (!st.techCoveredThisRep && st.techFrames > 0)
+                if (st.tcPhase == kTcTechWindow && st.techFrames > 0)
                 {
-                    st.techCoveredThisRep = true;
+                    st.tcPhase = kTcCovered;
                     st.techResult = kTechResCover;
                     st.techDeltaFrames = 0;
                     st.techReactionFrames =
@@ -1707,14 +2129,13 @@ namespace extra {
                     if (st.techStreak < 65535u) st.techStreak++;
                     if (st.techStreak > st.techBest) st.techBest = st.techStreak;
                 }
-                resetTechCounters(st, false);
+                resetTechCounters(st);
             }
             else if (inTechOrDown)
             {
-                st.techEngaged = true;
+                if (st.tcPhase != kTcCovered) st.tcPhase = kTcTechWindow;
                 st.graceFrames = 0;
                 st.techActFrames = 0;
-                st.techLateRecorded = false;
                 if (inPassiveTech)
                 {
                     if (!st.techWasPassive) { st.techFrames = 0; st.techWasPassive = true; }
@@ -1752,12 +2173,15 @@ namespace extra {
             }
             else if (inTumble)
             {
-                if (!st.techEngaged || !isTumbleStatus(st.prevCpuStatus)) resetTechCounters(st, true);
-                st.techEngaged = true;
+                if (st.tcPhase == kTcWaitDrop || !isTumbleStatus(st.prevCpuStatus))
+                {
+                    resetTechCounters(st);
+                    st.tcPhase = kTcAirborne;
+                }
                 st.graceFrames = 0;
                 st.techActFrames = 0;
             }
-            else if (st.techEngaged)
+            else if (st.tcPhase != kTcWaitDrop)
             {
                 st.techEarlyCounting = false;
                 bool groundedSettled = isNeutralGrounded(in.cpuStatus, in.cpuAir, in.cpuHitstun, in.cpuHitlag)
@@ -1767,13 +2191,13 @@ namespace extra {
                 if (groundedSettled || airEscaped)
                 {
                     if (st.techActFrames < 600) st.techActFrames++;
-                    if (st.techActFrames == 1 && !st.techCoveredThisRep && cfg.techEscape == kTechEscIntangFlash)
+                    if (st.techActFrames == 1 && st.tcPhase != kTcCovered && cfg.techEscape == kTechEscIntangFlash)
                     {
                         act.techFlashCpu = true;
                     }
-                    if (!st.techCoveredThisRep && !st.techLateRecorded && hmnSwungNow)
+                    if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed && hmnSwungNow)
                     {
-                        st.techLateRecorded = true;
+                        st.tcPhase = kTcMissed;
                         st.techResult = kTechResLate;
                         st.techDeltaFrames = static_cast<u8>(st.techActFrames > 99 ? 99 : st.techActFrames);
                         st.techReactionFrames = -1;
@@ -1782,7 +2206,7 @@ namespace extra {
                     if (st.graceFrames == 0) st.completionCount++;
                     if (tickGrace(st, autoReset, specGrace))
                     {
-                        if (!st.techCoveredThisRep && !st.techLateRecorded)
+                        if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed)
                         {
                             if (st.techEarlyFrames > 0)
                             {
@@ -1800,22 +2224,26 @@ namespace extra {
                         }
                         wantReset = true;
                     }
-                    else if (!autoReset && st.graceFrames == specGrace && !st.techCoveredThisRep
-                             && !st.techLateRecorded)
+                    else if (!autoReset && st.graceFrames >= specGrace)
                     {
-                        if (st.techEarlyFrames > 0)
+                        if (st.tcPhase != kTcCovered && st.tcPhase != kTcMissed)
                         {
-                            st.techResult = kTechResEarly;
-                            st.techDeltaFrames = st.techEarlyFrames;
-                            st.techReactionFrames = -1;
+                            if (st.techEarlyFrames > 0)
+                            {
+                                st.techResult = kTechResEarly;
+                                st.techDeltaFrames = st.techEarlyFrames;
+                                st.techReactionFrames = -1;
+                            }
+                            else
+                            {
+                                st.techResult = kTechResNone;
+                                st.techDeltaFrames = 0;
+                                st.techReactionFrames = -1;
+                            }
+                            st.techStreak = 0;
                         }
-                        else
-                        {
-                            st.techResult = kTechResNone;
-                            st.techDeltaFrames = 0;
-                            st.techReactionFrames = -1;
-                        }
-                        st.techStreak = 0;
+                        st.tcPhase = kTcWaitDrop;
+                        resetTechCounters(st);
                     }
                 }
             }
@@ -1827,11 +2255,11 @@ namespace extra {
             break;
 
         case kScenarioShieldPressure:
-            stepShieldPressureCase(st, cfg, in, hmnFree, cpuFree, autoReset, specGrace, graceLim, wantReset, act);
+            stepShieldPressureCase(st, cfg, in, hmnFree, cpuFree, autoReset, wantReset, act);
             break;
 
         case kScenarioShieldDrop:
-            stepShieldDropCase(st, cfg, in, hmnFree, specGrace, graceLim, act);
+            stepShieldDropCase(st, cfg, in, hmnFree, autoReset, specGrace, graceLim, act);
             break;
 
         case kScenarioLedgetech:
@@ -1839,11 +2267,11 @@ namespace extra {
             break;
 
         case kScenarioSlideOff:
-            stepSlideOffCase(st, in, hmnFree, specGrace, graceLim);
+            stepSlideOffCase(st, in, hmnFree, autoReset, specGrace, graceLim);
             break;
 
         case kScenarioGrabEscape:
-            stepGrabEscapeCase(st, cfg, in, s, hmnFree, cpuFree, specGrace, graceLim);
+            stepGrabEscapeCase(st, cfg, in, s, hmnFree, cpuFree, autoReset, specGrace, graceLim);
             break;
 
         case kScenarioMultiHitSdi:
@@ -1851,7 +2279,7 @@ namespace extra {
             break;
 
         case kScenarioFloorhug:
-            stepFloorhugCase(st, in, specGrace, graceLim, act);
+            stepFloorhugCase(st, in, autoReset, specGrace, graceLim, act);
             break;
 
         default:

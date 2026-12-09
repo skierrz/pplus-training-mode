@@ -138,6 +138,16 @@ namespace training {
         return -1;
     }
 
+    void setControllingPort(int port)
+    {
+        GameGlobal* global = g_GameGlobal;
+        if (port < 0 || port >= iface::kPadCount || !isRam(global) || !isRam(global->m_setRule))
+        {
+            return;
+        }
+        word(global->m_setRule, kRulePort) = static_cast<u32>(port);
+    }
+
     static gfSceneManager* manager()
     {
         gfSceneManager* m = gfSceneManager::getInstance();
@@ -225,6 +235,7 @@ namespace training {
         {
             port = 0;
         }
+        setControllingPort(port);
         u8* sel = reinterpret_cast<u8*>(global->m_selCharData);
         writePlayer(sel + kSelPlayers, setup.p1Kind, kStateHuman, static_cast<u8>(port + 1));
         writePlayer(sel + kSelPlayers + kPlayerSize, setup.cpuKind, kStateCpu, 0);

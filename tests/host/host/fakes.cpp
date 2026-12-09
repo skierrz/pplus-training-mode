@@ -572,6 +572,26 @@ namespace game {
         return false;
     }
 
+    int primaryHumanPlayer(int fallback)
+    {
+        FighterRef ref;
+        if (findFighter(false, ref))
+        {
+            return ref.playerNo;
+        }
+        return fallback;
+    }
+
+    int primaryHumanPort()
+    {
+        FighterRef ref;
+        if (findFighter(false, ref) && ref.port >= 0 && ref.port < 8)
+        {
+            return ref.port;
+        }
+        return playerPort(0);
+    }
+
     bool readState(const FighterRef& ref, FighterState& out)
     {
         host::fakes::FakeFighter* f = host::fakes::byFighter(ref.fighter);

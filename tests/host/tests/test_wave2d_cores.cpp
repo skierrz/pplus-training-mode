@@ -147,20 +147,17 @@ TEST(wave2d_lcancel, single_hit_k_le_7_extends_window_and_splices_frost_cells)
 
     LcSpliceTimeline tl;
     lcBuildSpliceTimeline(st.last, tl);
-    // P == 4 (<= 4): keeps 7 pad -> 7 Early + 3 Win(pf7,6,5) + 4 WinHitlag + 4 Win(pf4,3,2,1) + 7 Late = 25 cells
-    CHECK_EQ(25, static_cast<int>(tl.cellCount));
-    CHECK(tl.cellCount <= kLcTimelineMaxCells);
-    CHECK_EQ(18, static_cast<int>(tl.landingSeamIndex));
+    // Fixed 21-cell bar ALWAYS (zero morphing, zero frost cells), truthful non-hitlag press cell in Green [7..13]!
+    CHECK_EQ(21, static_cast<int>(tl.cellCount));
+    CHECK_EQ(14, static_cast<int>(tl.landingSeamIndex));
     CHECK_EQ(11, static_cast<int>(tl.validWindowFrames));
     CHECK_EQ(4, static_cast<int>(tl.hitlagFrames));
-    CHECK_STR("HITLAG OK", tl.token);
+    CHECK_STR("f4/7", tl.token);
     CHECK_EQ(static_cast<int>(kLcGradeEmerald), static_cast<int>(tl.grade));
-    // Verify exact splice position: cells 10..13 are kLcCellWindowHitlag.
-    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[9]));
-    for (int i = 10; i < 14; i++) CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[i]));
-    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[14]));
-    // Press was on frame 5 (2nd hitlag frame -> index 11).
-    CHECK_EQ(11, static_cast<int>(tl.pressCellIndex));
+    for (int i = 0; i < 7; i++) CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[i]));
+    for (int i = 7; i < 14; i++) CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[i]));
+    for (int i = 14; i < 21; i++) CHECK_EQ(static_cast<int>(kLcCellLate), static_cast<int>(tl.cells[i]));
+    CHECK_EQ(10, static_cast<int>(tl.pressCellIndex)); // 14 - pf(4) = 10 (Green Window!)
 }
 
 TEST(wave2d_lcancel, multihit_dair_splices_both_early_and_window_hitlag_runs)
@@ -198,20 +195,13 @@ TEST(wave2d_lcancel, multihit_dair_splices_both_early_and_window_hitlag_runs)
 
     LcSpliceTimeline tl;
     lcBuildSpliceTimeline(st.last, tl);
-    // Total P = 4 -> pad = 7: 7 Early + 2 EarlyHitlag + 7 Win + 2 WinHitlag + 7 Late = 25 cells.
-    CHECK_EQ(25, static_cast<int>(tl.cellCount));
-    CHECK_EQ(18, static_cast<int>(tl.landingSeamIndex));
-    // Early cells: K=14,13,12,11,10 (5 cells: 0..4), then 2 EarlyHitlag (5..6), then K=9,8 (7..8).
-    CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[4]));
-    CHECK_EQ(static_cast<int>(kLcCellEarlyHitlag), static_cast<int>(tl.cells[5]));
-    CHECK_EQ(static_cast<int>(kLcCellEarlyHitlag), static_cast<int>(tl.cells[6]));
-    CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[7]));
-    // Window cells: K=7,6,5,4 (9..12), then 2 WinHitlag (13..14), then K=3,2,1 (15..17).
-    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[12]));
-    CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[13]));
-    CHECK_EQ(static_cast<int>(kLcCellWindowHitlag), static_cast<int>(tl.cells[14]));
-    CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[15]));
-    CHECK_EQ(13, static_cast<int>(tl.pressCellIndex)); // first frame of Hit 2 hitlag
+    // Fixed 21-cell bar ALWAYS (zero morphing, zero frost cells); press maps into Green [7..13].
+    CHECK_EQ(21, static_cast<int>(tl.cellCount));
+    CHECK_EQ(14, static_cast<int>(tl.landingSeamIndex));
+    for (int i = 0; i < 7; i++) CHECK_EQ(static_cast<int>(kLcCellEarly), static_cast<int>(tl.cells[i]));
+    for (int i = 7; i < 14; i++) CHECK_EQ(static_cast<int>(kLcCellWindow), static_cast<int>(tl.cells[i]));
+    for (int i = 14; i < 21; i++) CHECK_EQ(static_cast<int>(kLcCellLate), static_cast<int>(tl.cells[i]));
+    CHECK_EQ(11, static_cast<int>(tl.pressCellIndex)); // 14 - pf(3) = 11 (Green Window!)
 }
 
 TEST(wave2d_lcancel, early_hitlag_k_ge_8_adds_zero_valid_frames)
@@ -274,7 +264,8 @@ TEST(wave2d_lcancel, sticky_digital_hold_upgrades_7_to_8_while_analog_light_pres
         LcSpliceTimeline tl;
         lcBuildSpliceTimeline(st.last, tl);
         CHECK_EQ(1, static_cast<int>(tl.stickyBonus));
-        CHECK_STR("HITLAG OK", tl.token);
+        CHECK_STR("f7/7", tl.token);
+        CHECK_EQ(7, static_cast<int>(tl.pressCellIndex));
     }
 
     // Case B: Analog light-press (LA-Basic[77] == 1 on H=2, then 2=held on H+1=3) -> NO sticky upgrade -> lands at 0 (EARLY -1f!).
@@ -359,11 +350,10 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 
         LcSpliceTimeline tl;
         lcBuildSpliceTimeline(st.last, tl);
-        CHECK_EQ(4, static_cast<int>(tl.earlyPad));
-        CHECK_EQ(4, static_cast<int>(tl.latePad));
-        CHECK_EQ(23, static_cast<int>(tl.cellCount));
-        CHECK(tl.cellCount <= kLcTimelineMaxCells);
-        CHECK_EQ(19, static_cast<int>(tl.landingSeamIndex));
+        CHECK_EQ(7, static_cast<int>(tl.earlyPad));
+        CHECK_EQ(7, static_cast<int>(tl.latePad));
+        CHECK_EQ(21, static_cast<int>(tl.cellCount));
+        CHECK_EQ(14, static_cast<int>(tl.landingSeamIndex));
         CHECK_STR("MISS", tl.token);
 
         // Late press 2 frames after landing upgrades MISS -> "+2f"
@@ -372,10 +362,10 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
         CHECK_EQ(static_cast<int>(kLcMissLate), static_cast<int>(st.last.outcome));
         lcBuildSpliceTimeline(st.last, tl);
         CHECK_STR("+2f", tl.token);
-        CHECK_EQ(static_cast<int>(tl.landingSeamIndex + 1), static_cast<int>(tl.pressCellIndex));
+        CHECK_EQ(15, static_cast<int>(tl.pressCellIndex));
     }
 
-    // 3. Extreme P = 18 -> must strictly clamp cellCount <= 27 while keeping exact validWindowFrames = 25!
+    // 3. Extreme P = 18 -> stays fixed 21 cells while keeping exact validWindowFrames = 25!
     {
         LcHitlagAdapterState st;
         lcAdapterResetAll(st);
@@ -391,11 +381,11 @@ TEST(wave2d_lcancel, autocancel_late_miss_and_p_gt_4_auto_trim_clamp_le_27)
 
         LcSpliceTimeline tl;
         lcBuildSpliceTimeline(st.last, tl);
-        CHECK(tl.cellCount <= kLcTimelineMaxCells);
-        CHECK_EQ(1, static_cast<int>(tl.displayCompressed));
+        CHECK_EQ(21, static_cast<int>(tl.cellCount));
+        CHECK_EQ(14, static_cast<int>(tl.landingSeamIndex));
         CHECK_EQ(25, static_cast<int>(tl.validWindowFrames)); // exact 7 + 18 preserved
         CHECK_EQ(18, static_cast<int>(tl.hitlagFrames));
-        CHECK(tl.pressCellIndex >= 0 && tl.pressCellIndex < static_cast<s8>(tl.landingSeamIndex));
+        CHECK(tl.pressCellIndex >= 7 && tl.pressCellIndex <= 13);
     }
 }
 

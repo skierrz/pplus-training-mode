@@ -8,6 +8,7 @@
 #include "main/settings.h"
 #include "main/storage/areas.h"
 #include "main/ui/info_display.h"
+#include "shared/game/menu_sound.h"
 
 // Composable, CRC-16 protected, Crockford Base32 shareable lab state codec.
 // Encodes any non-empty subset of main::Settings storage areas into a compact,
@@ -473,9 +474,11 @@ namespace storage {
         s.controls.dpadUp = shareClampU8(s.controls.dpadUp, 0u, 1u);
         s.controls.dpadDown = shareClampU8(s.controls.dpadDown, 0u, main::kDownCount - 1u);
         s.controls.allowCodeMenu = shareClampU8(s.controls.allowCodeMenu, 0u, 1u);
+        s.controls.drillSuccessSound = shareClampU8(s.controls.drillSuccessSound, 0u, game::kDrillSfxSuccessCount - 1u);
+        s.controls.drillMissSound = shareClampU8(s.controls.drillMissSound, 0u, game::kDrillSfxMissCount - 1u);
 
         s.display.debugOverlay = shareClampU8(s.display.debugOverlay, 0u, 1u);
-        s.display.hud = shareClampU8(s.display.hud, 0u, 1u);
+        s.display.hud = shareClampU8(s.display.hud, 0u, main::kMatchHudModeCount - 1u);
         s.display.hitboxes = shareClampU8(s.display.hitboxes, 0u, 3u);
         s.display.models = shareClampU8(s.display.models, 0u, 3u);
         s.display.envCollision = shareClampU8(s.display.envCollision, 0u, 1u);
@@ -520,6 +523,10 @@ namespace storage {
         s.osd.bgAlpha = shareClampU8(s.osd.bgAlpha, 0u, main::kOsdAlphaMax);
         s.osd.infoBgColor = shareClampU8(s.osd.infoBgColor, 0u, main::kInfoBgColorCount - 1u);
         s.osd.infoBgAlpha = shareClampU8(s.osd.infoBgAlpha, 0u, main::kInfoAlphaCount - 1u);
+        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        {
+            s.osd.timingMeter = main::kTimingMeterOff;
+        }
         s.osd.timingMeter = shareClampU8(s.osd.timingMeter, 0u, main::kTimingMeterCount - 1u);
         s.osdPresets.rarOsd = shareClampU8(s.osdPresets.rarOsd, 0u, 1u);
         s.osdPresets.bReverseOsd = shareClampU8(s.osdPresets.bReverseOsd, 0u, 1u);

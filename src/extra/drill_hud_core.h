@@ -171,7 +171,7 @@ namespace extra {
         "BUFFERED PS\0"           // 28
         "EARLY PS %df\0"          // 29
         "LATE PS +%df\0"          // 30
-        "PICK FLOAT / DJC CAST\0" // 31
+        "PICK FLOAT & DJC CAST\0" // 31
         "ZONE SHORT\0"            // 32
         "ZONE OVERSHOOT\0"        // 33
         "FOOTSTOOL LOCK!\0"       // 34
@@ -183,8 +183,8 @@ namespace extra {
         // 40..43: mode labels
         "Free\0" "10-Rep\0" "20-Rep\0" "60s\0"
         // 44..54: drill titles
-        "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float / Hover\0"
-        "Powershield\0Crouch Cancelling\0Techchase\0Break the Targets!\0Footstool\0Item Training\0"
+        "Tech & Arcade\0Ledgedash\0Wavedash\0L-Cancel\0Float & DJC\0"
+        "Powershield\0Crouch Cancel\0Techchase\0Break the Targets!\0Footstool\0Item Training\0"
         // 55..62: highlight labels
         "Highlight\0Peak GALINT\0Frame-1 Perfect\0"
         "Fastest Window\0Best Act / Instant\0PS-Drop / Reflect\0Best Chain\0Best Lock Chain";

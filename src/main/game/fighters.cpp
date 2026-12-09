@@ -81,6 +81,10 @@ namespace game {
         {
             return false;
         }
+        if (entry->m_playerNo < 0 || entry->m_playerNo >= kMaxFighters)
+        {
+            return false;
+        }
         ref.entryId = entryId;
         ref.playerNo = entry->m_playerNo;
         ref.cpu = cpuPlayer(ref.playerNo, manager->getFighterOperationType(entryId) != 0);
@@ -203,6 +207,34 @@ namespace game {
             }
         }
         return false;
+    }
+
+    int primaryHumanPlayer(int fallback)
+    {
+        FighterRef ref;
+        if (findFighter(false, ref))
+        {
+            return ref.playerNo;
+        }
+        for (int p = 0; p < kMaxFighters; p++)
+        {
+            if (humanPlayer(p))
+            {
+                return p;
+            }
+        }
+        return fallback;
+    }
+
+    int primaryHumanPort()
+    {
+        FighterRef ref;
+        if (findFighter(false, ref) && ref.port >= 0 && ref.port < 8)
+        {
+            return ref.port;
+        }
+        int p = primaryHumanPlayer(-1);
+        return p >= 0 ? playerPort(p) : -1;
     }
 #ifdef __MWERKS__
 #pragma force_active reset

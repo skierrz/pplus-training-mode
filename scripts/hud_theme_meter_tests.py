@@ -384,7 +384,7 @@ def enable_multi_hud(emu, settings):
     emu.h.call("write_mem", addr=settings + S_LEDGE_HUD, hex="01")
     emu.h.call("write_mem", addr=settings + S_LEDGE_GALINT, hex="01")
     emu.h.call("write_mem", addr=settings + S_LEDGE_PANEL, hex="01")
-    emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")  # All
+    emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="02")  # Wavedash
     emu.h.call("write_mem", addr=settings + S_HMN_INFO_SIZE, hex="01")
     emu.h.call("write_mem", addr=settings + S_HMN_INFO_ROWS, hex="0203040506070000")
     emu.h.call("write_mem", addr=settings + S_CPU_INFO_SIZE, hex="01")
@@ -407,8 +407,8 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         if blk0["magic"] != TMTM_MAGIC or blk0["version"] != TMTM_VERSION:
             fails.append(f"TMTM header mismatch: magic={blk0['magic']:#x} ver={blk0['version']}")
 
-        # Enable Input Timing Bar = All (4).
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")
+        # Enable Input Timing Bar = Wavedash (2).
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="02")
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
 
@@ -426,7 +426,7 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         emu.h.call("frame_advance", n=1)
         shots_taken.append(shot_while_paused(emu, "timing-meter-wavedash-16x9"))
 
-        # Wait for the 240f (4.0s) hold to expire, then test Act-Out mode (3) with a grounded spotdodge / roll.
+        # Wait for the 240f (4.0s) hold to expire, then verify retired modes (3 / 4) stay cleanly inactive.
         emu.h.call("frame_advance", n=245)
         if read_tmtm(emu, tmtm)["slots"][0]["active"] != 0:
             fails.append(f"16:9 WD 240f hold did not expire after 245f: {read_tmtm(emu, tmtm)['slots'][0]}")
@@ -434,21 +434,11 @@ def run_timing_meter_and_hud_16x9(backend, notes, shots_taken):
         emu.hold(0, ["R"], stick=(128, 28))
         emu.h.call("frame_advance", n=4)
         emu.neutral(0)
-        saw_countdown = False
-        saw_flash = False
-        for _ in range(45):
-            emu.h.call("frame_advance", n=1)
-            b = read_tmtm(emu, tmtm)["slots"][0]
-            if b["active"] == 1 and b["kind"] == TM_KIND_ACTOUT and b["actInFrames"] > 0:
-                saw_countdown = True
-            if b["actOutFlashes"] >= 1 and b["kind"] == TM_KIND_ACTOUT:
-                saw_flash = True
-                shots_taken.append(shot_while_paused(emu, "timing-meter-actout-16x9"))
-                break
-        b_act = read_tmtm(emu, tmtm)["slots"][0]
-        notes.append(f"16:9 Act-Out TMTM: countdown={saw_countdown} flash={saw_flash} flashes={b_act['actOutFlashes']}")
-        if not saw_countdown or not saw_flash:
-            fails.append(f"16:9 Act-Out TMTM failed: countdown={saw_countdown} flash={saw_flash} slot={b_act}")
+        emu.h.call("frame_advance", n=36)
+        b_ret = read_tmtm(emu, tmtm)["slots"][0]
+        notes.append(f"16:9 Retired mode 3 TMTM: active={b_ret['active']} kind={b_ret['kind']}")
+        if b_ret["active"] != 0:
+            fails.append(f"16:9 Retired mode 3 unexpectedly activated: {b_ret}")
 
         # 2. Multi-HUD stress layout (16:9): Ledgedash HUD + Info Display (HMN+CPU) + Input Viewer (Both) + DI Compass + OSD.
         enable_multi_hud(emu, settings)
@@ -499,7 +489,7 @@ def run_hud_and_meter_4x3(backend, notes, shots_taken):
             fails.append("4:3 screen mode did not engage (missing 'lab: screen 4:3;')")
 
         tmtm = find_tmtm(emu)
-        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="04")  # All
+        emu.h.call("write_mem", addr=settings + S_TIMING_METER, hex="02")  # Wavedash
         emu.h.call("pause")
         emu.h.call("frame_advance", n=2)
 

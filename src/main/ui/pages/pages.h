@@ -101,6 +101,7 @@ namespace pages {
     Option* fillPageRows(Page& page, Option* buf, int count, const RowSpec* specs, u16 namesOff,
                          const u16* strOffs, const void* const* extraData,
                          void (*const* cbTbl)(), bool (*const* gateTbl)());
+    bool pageStringsReady();
     void pagesAttach();
     void pagesDetach();
     Option* initCpuPages(Option* buf);
@@ -133,7 +134,7 @@ namespace pages {
 #ifdef __MWERKS__
     static inline const char* packedLabelAt(const char* p, int idx)
     {
-        if (p == NULL)
+        if (p == NULL || !pageStringsReady())
         {
             static const char kEmpty[1] = {0};
             return kEmpty;

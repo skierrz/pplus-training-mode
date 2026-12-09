@@ -938,7 +938,7 @@ namespace ui {
             }
         }
         float top = layout::infoTop(layout::topBand(), width, wide);
-        if (game::trainingGameMode() && settings().display.hud != 0
+        if (game::trainingGameMode() && settings().display.hud != main::kMatchHudOff
             && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown()))
         {
             float cX0 = wide ? 106.0f : 31.0f;

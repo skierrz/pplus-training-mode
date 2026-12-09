@@ -43,14 +43,15 @@ namespace extra {
     // and upward (0, +150) stRayCheck probes.
     bool findSafeRandomPoint(const StageGeometry& g, u32& rng, bool onGround, float& outX, float& outY);
 
-    // Cleanly warps a fighter (and Ice Climbers partner if present), cancelling
-    // hitstop, hitstun, and knockback velocity, optionally setting Correct_None
-    // for noclip placement, applying damage if damage >= 0, and setting facing
-    // if lr != 0.
-    void placeStanding(const game::FighterRef& ref, float x, float y, bool setNoclip, float damage = -1.0f,
-                       float lr = 0.0f);
-    void placeFalling(const game::FighterRef& ref, float x, float y, bool setNoclip, float damage = -1.0f,
-                      float lr = 0.0f);
+    // Cleanly warps a fighter (and Ice Climbers partner if present) using the
+    // unified Brawl-native Fighter::warp() sequence: pre-warp hitstop/hitstun/
+    // intang clean, atomic warp + updateRotYLr, single ground attach (grounded),
+    // single changeStatusForce, velocity/knockback/shield/controller reset,
+    // single-pass air resource refresh, and cross-mode reset input hygiene.
+    void placeStanding(const game::FighterRef& ref, float x, float y, float damage = -1.0f, float lr = 0.0f,
+                       bool fallIfNoGround = false, int targetStatus = -1);
+    void placeFalling(const game::FighterRef& ref, float x, float y, float damage = -1.0f, float lr = 0.0f,
+                      bool refreshAir = false, bool spendDj = false, int targetStatus = -1);
 
     // Refreshes common and per-fighter P+ 3.2.1 once-per-airtime resources
     // (VariableSet.asm + Fit*.pac) after an airborne warp so double jumps,
@@ -69,13 +70,12 @@ namespace extra {
 
     // Shared fighter warp cleanups, module state queries, and CPU standby/placement.
     void clearWarpIntang(const game::FighterRef& ref);
-    void finishStandingWarp(const game::FighterRef& ref, bool setNoclip, bool fallIfNoGround = false);
-    void warpAirClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                      bool refreshAir, bool spendDj);
-    void warpGroundClean(const game::FighterRef& ref, float x, float y, bool noclip, float dmg, float lr,
-                         bool fallIfNoGround = false);
-    void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, bool noclip, float dmg,
-                                float lr, bool fallIfNoGround = false);
+    void warpAirClean(const game::FighterRef& ref, float x, float y, float dmg, float lr, bool refreshAir,
+                      bool spendDj, int targetStatus = -1);
+    void warpGroundClean(const game::FighterRef& ref, float x, float y, float dmg, float lr,
+                         bool fallIfNoGround = false, int targetStatus = -1);
+    void warpGroundCleanPartner(const game::FighterRef& ref, float x, float y, float partnerX, float dmg, float lr,
+                                bool fallIfNoGround = false, int targetStatus = -1);
     bool findHmnAndCpu(const game::FighterRef* refs, int n, game::FighterRef& hmnRef, game::FighterRef& cpuRef,
                        bool& haveHmn, bool& haveCpu);
     int readFighterHitlag(const soModuleEnumeration* m);
@@ -84,6 +84,6 @@ namespace extra {
     void setNoReactPair(const game::FighterRef& ref, bool on);
     void placeCpuStanding(const game::FighterRef& ref, float x, float y, float lr, bool resetSlot);
     void putCpuStandby(const game::FighterRef* refs, int n, bool want, const StageGeometry& geom,
-                       bool keepPrimaryCam = false);
+                       bool keepPrimaryCam = false, bool placeOnStage = true);
 }
 }

@@ -19,7 +19,7 @@ namespace pages {
     TM_LABELS_ASSERT(kPosition, osd::kPositionCount, tm_osd_positions_match);
 
     // In main::OsdPreset order (main/settings.h).
-    TM_LABELS_BEGIN(kOsdPresets) TM_L("Custom") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("All Off") TM_LABELS_END
+    TM_LABELS_BEGIN(kOsdPresets) TM_L("Off") TM_L("Essentials") TM_L("Movement") TM_L("Defense") TM_L("Custom") TM_LABELS_END
     TM_LABELS_ASSERT(kOsdPresets, main::kOsdPresetCount, tm_osd_presets_match);
 
     // In main::OsdStyle order (main/settings.h).
@@ -35,7 +35,8 @@ namespace pages {
 
     static void osdRowEdited()
     {
-        main::settings().osd.preset = main::kOsdPresetCustom;
+        main::Settings& s = main::settings();
+        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
     }
 
     bool osdApplyPresetToScope(u8 preset, u8 activeDrill, u8 activeScenario)
@@ -84,7 +85,7 @@ namespace pages {
 
 #ifndef __MWERKS__
     static const Option kRows[] = {
-        TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetAllOff,
+        TM_CHOICE_P("OSD Preset", osd.preset, kOsdPresets, main::kOsdPresetCount, main::kOsdPresetOff,
                     osdPresetChanged),
         TM_MENU("Individual OSDs", P_OSD_INDIVIDUAL),
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagBit, TM_FIELD(osdPresets.flags), main::kOsdFlagMissesOnly, 1, 0,

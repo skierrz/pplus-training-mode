@@ -87,13 +87,16 @@ namespace extra {
     enum ScenarioOosAction {
         kOosGrab = 0,
         kOosUpB = 1,
-        kOosSpotdodge = 2,
-        kOosRollAway = 3,
-        kOosShNair = 4,
-        kOosWavedash = 5,
-        kOosRandom = 6,
-        kOosCustomPool = 7,
-        kOosCount = 8
+        kOosUpSmash = 2,
+        kOosDownB = 3,
+        kOosSpotdodge = 4,
+        kOosRollAway = 5,
+        kOosShNair = 6,
+        kOosShBair = 7,
+        kOosWavedash = 8,
+        kOosRandom = 9,
+        kOosCustomPool = 10,
+        kOosCount = 11
     };
 
     enum TechchaseSetup {
@@ -279,7 +282,92 @@ namespace extra {
         kOosOutNone = 0,
         kOosOutBlocked = 1,
         kOosOutPunished = 2,
-        kOosOutLate = 3
+        kOosOutLate = 3,
+        kOosOutHit = 4
+    };
+
+    enum ShieldOffOutcome {
+        kSpOffOutNone = 0,
+        kSpOffOutStuffed = 1,
+        kSpOffOutShieldBreak = 2,
+        kSpOffOutPunished = 3,
+        kSpOffOutCrossUp = 4,
+        kSpOffOutSafe = 5,
+        kSpOffOutEscaped = 6,
+        kSpOffOutDisengaged = 7
+    };
+
+    // Explicit finite state machine phase enums for every scenario preset.
+    enum ShieldOffPhase {
+        kSpOffReady = 0,
+        kSpOffPressure = 1,
+        kSpOffResolved = 2
+    };
+
+    enum ShieldDefPhase {
+        kSpDefWaitShield = 0,
+        kSpDefWindup = 1,
+        kSpDefAttack = 2,
+        kSpDefPunishWin = 3,
+        kSpDefResolved = 4
+    };
+
+    enum CcPhase {
+        kCcWaitHit = 0,
+        kCcFloorhugged = 1,
+        kCcPunished = 2,
+        kCcLateFlashed = 3,
+        kCcMissed = 4
+    };
+
+    enum SdPhase {
+        kSdWaitShield = 0,
+        kSdResolved = 1
+    };
+
+    enum SdCpuPunishPhase {
+        kSdCpuIdle = 0,
+        kSdCpuSwung = 1,
+        kSdCpuWindow = 2,
+        kSdCpuFlashed = 3,
+        kSdCpuPunished = 4
+    };
+
+    enum SlidePhase {
+        kSlideWaitHit = 0,
+        kSlideHitstun = 1,
+        kSlidePunishWin = 2,
+        kSlideResolved = 3
+    };
+
+    enum GrabDefPhase {
+        kGdWaitGrab = 0,
+        kGdHeld = 1,
+        kGdThrownEval = 2,
+        kGdResolved = 3
+    };
+
+    enum LtPhase {
+        kLtApproach = 0,
+        kLtHitTaken = 1,
+        kLtGradedPass = 2,
+        kLtGradedFail = 3,
+        kLtNoContest = 4
+    };
+
+    enum SdiPhase {
+        kSdiWaitHit = 0,
+        kSdiTracking = 1,
+        kSdiGraded = 2,
+        kSdiWhiffed = 3
+    };
+
+    enum TcPhase {
+        kTcWaitDrop = 0,
+        kTcAirborne = 1,
+        kTcTechWindow = 2,
+        kTcCovered = 3,
+        kTcMissed = 4
     };
 
     enum GrabDiGoal {
@@ -315,9 +403,9 @@ namespace extra {
     };
 
     enum SlideOffStart {
-        kSlideStartKnockdown = 0,
-        kSlideStartTumble = 1,
-        kSlideStartStanding = 2,
+        kSlideStartStanding = 0,
+        kSlideStartKnockdown = 1,
+        kSlideStartTumble = 2,
         kSlideStartCount = 3
     };
 
@@ -354,10 +442,10 @@ namespace extra {
     };
 
     enum LedgetechAttack {
-        kLtAtkDtilt = 0,
-        kLtAtkFtilt = 1,
-        kLtAtkFsmash = 2,
-        kLtAtkDsmash = 3,
+        kLtAtkDsmash = 0,
+        kLtAtkDtilt = 1,
+        kLtAtkFtilt = 2,
+        kLtAtkFsmash = 3,
         kLtAtkDair = 4,
         kLtAtkNeutralB = 5,
         kLtAtkSideB = 6,
@@ -374,10 +462,10 @@ namespace extra {
     };
 
     enum ShieldDropSpacing {
-        kSdSpaceRandom = 0,
-        kSdSpaceClose = 1,
-        kSdSpaceUnder = 2,
-        kSdSpaceFar = 3,
+        kSdSpaceClose = 0,
+        kSdSpaceUnder = 1,
+        kSdSpaceFar = 2,
+        kSdSpaceRandom = 3,
         kSdSpaceCount = 4
     };
 
@@ -514,7 +602,10 @@ namespace extra {
         kCounterShieldSpotdodge = cpu::kShieldSpotdodge,
         kCounterShieldRollAway = cpu::kShieldRollAway,
         kCounterShieldUpB = cpu::kShieldUpB,
+        kCounterShieldDownB = cpu::kShieldDownB,
+        kCounterShieldUSmash = cpu::kShieldUSmash,
         kCounterShieldShNair = cpu::kShieldShNair,
+        kCounterShieldShBair = cpu::kShieldShBair,
         kCounterShieldWavedashAway = cpu::kShieldWavedashAway,
         kCounterShieldRandom = cpu::kShieldRandom,
         kCounterShieldCustomPool = cpu::kShieldCustomPool
@@ -568,8 +659,10 @@ namespace extra {
         u8 ccPreset;          // 0 = Fox, 1 = Marth, 2 = Sheik, 3 = Custom
         u8 ccMove;            // 0 = Jab .. 4 = Random
         u8 ccPercent;         // 0 = 0%, 1 = 15%, 2 = 30%, 3 = Current
-        u8 grabDiGoal;        // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
-        u8 grabMixup;         // 0 = Instant, 1 = Pummel, 2 = Hold
+        u8 grabDiGoal;           // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
+        u8 grabMixup;            // 0 = Instant, 1 = Pummel, 2 = Hold
+        u8 randomPercent;        // ScenarioVariance (Off / +-6% / +-14% / +-25%)
+        u8 shieldDefRandomDelay; // 0 = Off (fixed 10f), 1 = On (8..36f random)
     };
 
     struct ScenarioSpawns {
@@ -657,10 +750,16 @@ namespace extra {
         float cpuX;
         float cpuY;
         float cpuVy;
+        float cpuLr;
         bool cpuAir;
         bool cpuOutOfPlay;
         bool cpuActionable;
         bool cpuIntangible;
+
+        // Settled frame advantage feed for Shield Pressure Offense (advantage.cpp)
+        s16 lastAdvValue;
+        u8 lastAdvShield;
+        s32 lastAdvFrame;
 
         // Stage geometry for current frame
         StageGeometry geom;
@@ -669,9 +768,6 @@ namespace extra {
     struct ScenarioStepAction {
         bool warpHmn;
         bool warpCpu;
-        bool setNoclip[2];      // [0] HMN, [1] CPU
-        bool restoreCorrect[2]; // [0] HMN, [1] CPU
-        u8 restoreCorrectKind[2];
         ScenarioSpawns spawns;
         bool resetComboTrainer;
         bool applyHmnPercent;
@@ -707,8 +803,6 @@ namespace extra {
 
         bool pendingReset;
         bool hasPlatform;
-        bool restoreCorrect[2];
-        u8 restoreCorrectKind[2];
         u8 lastCorrectWritten[2];
 
         u32 rng;
@@ -767,11 +861,10 @@ namespace extra {
         float prevHmnX;
         float prevHmnY;
         int prevCpuStatus;
-        bool prevCpuGuardDamage;
-        bool sdiLatchedReset;
-        bool sdiNoContest;
+        bool sdiNoContest; // mirrored from repNoContest for streak preservation across warp
 
-        // Contiguous event telemetry block (cleared together by clearEventTelemetry).
+        // Contiguous event telemetry / frozen Panel B display block
+        // (cleared together by clearEventTelemetry on preset/role switch; persists across rep warps).
         u32 sdiHitCount;
         u32 sdiHitlagFrames;
         float sdiDispX;
@@ -807,81 +900,92 @@ namespace extra {
         u8 sdLateFrames;
         u8 oosLastResult;
         u8 oosLateFrames;
+        u8 oosActFrame;      // human Act OoS frame (f1, f2...) on Defense Punished
+        u8 spOffResult;      // ShieldOffOutcome frozen snapshot
+        u8 spOffDispGap;     // frozen Gap (frames)
+        bool spOffDispHasGap;
+        s16 spOffDispAdv;    // frozen Hit-1 Adv (frames)
+        bool spOffDispHasAdv;
+        u16 spOffDispString; // frozen String count (never zeroed on fail)
+        u16 spOffBestString; // best String count across reps in session
+        s32 spOffSeenAdvFrame;
         u8 ccOutcome;
         u8 ccLateFrames;
         u8 fhLastOutcome;
         s16 fhLastSaved;
-        bool fhRepPassed;
 
-        // Contiguous per-cycle tracker block (cleared together by clearCycleTrackers).
+        // Contiguous per-cycle tracker & explicit FSM state block
+        // (cleared together by clearCycleTrackers on every warp).
         bool havePrev;
         bool idleGatePending;
         u8 idleGateFrames;
+        bool prevCpuGuardDamage;
+        bool repNoContest;
         float sdiPrevX;
         float sdiPrevY;
         bool prevInDamageHitlag;
-        bool sdiRepGraded;
+        u8 sdiPhase;       // SdiPhase
         u8 sdiWhiffFrames;
-        u16 ltTick;
-        u16 ltLastGuardTick;
-        u16 ltPrevGuardTick;
-        u16 ltHitStartTick;
-        u16 ltWallContactTick;
-        u16 ltLaunchTick;
+        u32 ltTick;
+        u32 ltLastGuardTick;
+        u32 ltPrevGuardTick;
+        u32 ltHitStartTick;
+        u32 ltWallContactTick;
+        u32 ltLaunchTick;
+        u8 ltPhase;        // LtPhase
         u8 ltJumpWatch;
         u8 ltRecoveryHold;
-        bool ltHitActive;
         bool ltPrevGuardHeld;
-        bool ltRepGraded;
-        bool slideExchangeActive;
+        u8 slidePhase;     // SlidePhase
         bool slideSawSlideState;
         u8 slideFailTimer;
         u8 slidePunishFrames;
-        bool ccCpuSwung;
-        bool ccPunished;
-        bool ccFlashed;
+        u8 ccPhase;        // CcPhase
         u8 ccCpuActFrames;
+        u8 sdPhase;        // SdPhase
+        u8 sdCpuPunishPhase; // SdCpuPunishPhase
         bool sdBlockedHit;
-        bool sdCpuSwung;
-        bool sdCpuLanded;
-        bool sdPunished;
-        bool sdFlashed;
         u8 sdSinceStunFrames;
         u8 sdPunishFrames;
         u8 sdCpuActFrames;
-        bool shieldDefBlocked;
-        bool shieldDefPunished;
-        bool shieldDefFlashed;
-        u8 shieldDefActFrames;
+        // Shield Pressure Offense & Defense explicit FSM cycle state
+        u8 spOffPhase;        // ShieldOffPhase
+        u8 spOffResolveTimer;
+        u8 spOffCpuGapFrames;
+        u8 spOffLastGap;
+        bool spOffHasGap;
+        s16 spOffLastAdv;
+        bool spOffHasAdv;
+        u16 spOffStringHits;
+        bool spOffInStun;
+        bool spOffCpuActedOos;
+        bool spOffCpuDefOos;
+        u8 spOffIdleFrames;
+        u8 spDefPhase;        // ShieldDefPhase
+        u8 spDefTimer;
+        u8 spDefActOosFrames;
+        u8 spDefActedFrame;
+        bool spDefStunEnded;
+        bool spDefFlashed;
+        u8 spDefCpuActFrames;
+        // Grab Defense explicit FSM cycle state
+        u8 gdPhase;           // GrabDefPhase
         float grabStartClatter;
         float grabSavedStickX;
         float grabSavedStickY;
-        bool grabDiCaptured;
-        bool grabWasThrown;
+        u32 activeGrabFrames;
+        // Floorhug sync
         u32 fhSeenHitCount;
         bool fhSyncReady;
-        bool fhGradedThisRep;
+        // Techchase explicit FSM cycle state
+        u8 tcPhase;           // TcPhase
         u16 techFrames;
         u16 techActFrames;
         u8 techEarlyFrames;
         bool techEarlyCounting;
         bool techWasPassive;
         bool prevHmnAttackActive;
-        bool techCoveredThisRep;
-        bool techLateRecorded;
-        bool sdiSequenceActive;
         u8 hmnGuardWindow;
-        bool techEngaged;
-        bool shieldEngaged;
-        bool oosCountered;
-        bool shieldDefSwung;
-        bool shieldDropDone;
-        bool ledgetechDone;
-        bool slideOffArmed;
-        bool slideOffDone;
-        bool grabActive;
-        bool grabDone;
-        u32 activeGrabFrames;
         u16 graceFrames;
         u16 sinceResetFrames;
     };
@@ -893,8 +997,9 @@ namespace extra {
         u8 multiHitMove;     // MultiHitMove (Auto resolved via cpuFtKind)
         u8 ledgetechAttack;  // Resolved LedgetechAttack (0..6)
         u8 ledgetechTiming;  // LedgetechTiming (Hold Active / Timed Swing)
-        u8 shieldRole;       // ShieldRole (Offense / Defense)
-        u8 shieldDefAttack;  // Resolved ShieldDefAttack (0..4)
+        u8 shieldRole;          // ShieldRole (Offense / Defense)
+        u8 shieldDefAttack;     // Resolved ShieldDefAttack (0..4)
+        bool shieldDefCpuCanAct; // true ONLY in Defense FSM kSpDefAttack phase
         u8 shieldDropAttack; // ShieldDropAttack (0..3)
         u8 slideOffAttack;   // SlideOffAttack (0..3)
         u8 grabAction;       // GrabAction

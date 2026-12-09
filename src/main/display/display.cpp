@@ -480,7 +480,7 @@ namespace display {
 
     bool hudShown()
     {
-        return settings().display.hud != 0;
+        return settings().display.hud != main::kMatchHudOff;
     }
 
     u8 hiddenModels()

@@ -104,9 +104,11 @@ namespace main {
         u8 dpadDown;       // DpadDown
         u8 allowCodeMenu;  // 0: blocked in Training (default); 1: L+R+D-pad Down allowed
         u8 menuStyle;      // MenuStyle (0: Category Rail, 1: Top Tabs)
-        u8 skipReadyGo;    // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
-        u8 replayTakeover; // 0: Off (default); 1: Opt-in Replay Takeover in local sqReplay
-        u8 reserved[4];
+        u8 skipReadyGo;       // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
+        u8 replayTakeover;    // 0: Off (default); 1: Opt-in Replay Takeover in local sqReplay
+        u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
+        u8 drillMissSound;    // game::DrillMissCue (0 Off, 1 Beep [def], 2 Tick, 3 Buzz)
+        u8 reserved[2];
     };
 
     enum DecrementButton {
@@ -132,11 +134,11 @@ namespace main {
                && kDecToAdv[decrementBtn] == advanceBtn;
     }
 
-    // Display > Models & Stage > Match HUD.
+    // Display > Match HUD (leftmost default On = 0; session-only, zero SD break).
     enum MatchHudMode {
-        kMatchHudOff = 0,
-        kMatchHudOn = 1,
-        kMatchHudTimerOnly = 2,
+        kMatchHudOn = 0,
+        kMatchHudTimerOnly = 1,
+        kMatchHudOff = 2,
         kMatchHudModeCount = 3
     };
 
@@ -273,24 +275,23 @@ namespace main {
         kColorblindCount
     };
 
-    // Display > Overlays & Bars > Input Timing Bar mode (specific-first order).
+    // Display > Overlays & Bars > Input Timing Bar mode (single-focus only).
     enum TimingMeterMode {
         kTimingMeterOff = 0,
         kTimingMeterLCancel,
         kTimingMeterWavedash,
-        kTimingMeterActOut,
-        kTimingMeterAll,
         kTimingMeterCount
     };
 
-    // OSDs > OSD Preset (1-click competitive toggle bundles; Custom 1..3 retired).
+    // OSDs > OSD Preset (leftmost default Off = 0; Custom = 4 display-only).
     enum OsdPreset {
-        kOsdPresetCustom = 0,
+        kOsdPresetOff = 0,
         kOsdPresetEssentials,
         kOsdPresetMovement,
         kOsdPresetDefense,
-        kOsdPresetAllOff,
-        kOsdPresetCount
+        kOsdPresetCustom,
+        kOsdPresetCount,
+        kOsdPresetAllOff = kOsdPresetOff
     };
 
     enum {
@@ -368,7 +369,7 @@ namespace main {
         u8 menuAccent;  // MenuAccent (0..3, default kMenuAccentTeal)
         u8 infoBgColor; // InfoBgColor (0..6, default kInfoBgDefault)
         u8 infoBgAlpha; // InfoAlpha (0..6, default kInfoAlphaDefault = 40%)
-        u8 timingMeter;    // TimingMeterMode (0..4, default kTimingMeterOff)
+        u8 timingMeter;    // TimingMeterMode (0..2, default kTimingMeterOff)
         u8 preset;         // OsdPreset (0..7, default kOsdPresetAllOff)
         u8 techSparkle;    // TechSparkleMode (0..3, default kTechSparkleOff)
         u8 colorblindMode; // ColorblindMode (0..3, default kColorblindOff)

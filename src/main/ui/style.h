@@ -240,7 +240,7 @@ namespace style {
     static const gfx::Rgba kHudTextPrimary = 0xF5F5F5FFu;
     static const gfx::Rgba kHudTextLabel = 0xCCCCCCFFu;
     static const gfx::Rgba kHudTextValue = 0xF4F4F4FFu;
-    static const gfx::Rgba kHudTroughBg = 0x080808A8u;
+    static const gfx::Rgba kHudTroughBg = 0x080808E4u;
     static const gfx::Rgba kHudCellEmpty = 0x303640D8u;
     static const gfx::Rgba kHudCellSheen = 0xFFFFFF3Cu;
     static const gfx::Rgba kHudGold = 0xFFD300FFu;

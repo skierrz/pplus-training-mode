@@ -129,6 +129,7 @@ namespace extra {
     inline bool themeIniParse(const char* text, u32 bytes, ThemeIniResult& out)
     {
         out.palette = ui::menuPalette(main::kMenuAccentTeal);
+        memset(out.name, 0, sizeof(out.name));
         strcpy(out.name, "SD Custom");
         out.keysApplied = 0u;
         out.hasExplicitBot = false;

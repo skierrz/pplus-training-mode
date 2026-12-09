@@ -75,14 +75,14 @@ namespace pages {
         TM_L("Wavedash Down") TM_L("Dashback") TM_L("Dash Through") TM_PLAY_SLOT_LABELS_P TM_L("Side B Away")
         TM_L("Roll Random") TM_L("SH Nair") TM_L("SH Fair") TM_L("SH Bair") TM_L("SH Uair") TM_L("SH Dair")
         TM_L(NA "Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
-        TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
+        TM_L("Custom Mix") TM_PLAY_SLOT_EXT_P
     };
     TM_LABELS_EXTERN_BEGIN(kCounterAir, kCounterAirSize)
         TM_L("None") TM_L("Airdodge") TM_L("Jump Away") TM_L("Jump Toward") TM_L("Jump Neutral")
         TM_L("Up B Away") TM_L("Up B Toward") TM_L("Neutral B") TM_L("Side B Away") TM_L("Side B Toward")
         TM_L("Down B") TM_L("Nair") TM_L("Fair") TM_L("Bair") TM_L("Uair") TM_L("Dair")
         TM_L("Tumble Fastfall") TM_L("Wiggle Fastfall")
-        TM_PLAY_SLOT_LABELS_P TM_L(NA "Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
+        TM_PLAY_SLOT_LABELS_P TM_L(NA "Random Custom") TM_L("Random") TM_FFL_LABELS_P TM_L("Custom Mix") TM_PLAY_SLOT_EXT_P
     TM_LABELS_END
     TM_LABELS_ASSERT(kCounterAir, kCounterAirSize, tm_counter_air_match);
     extern const char* kCounterShield[kCounterShieldSize] = {
@@ -93,7 +93,7 @@ namespace pages {
         TM_L("SH Dair") TM_L("Wavedash Away")
         TM_PLAY_SLOT_LABELS_P TM_L("Wavedash Toward") TM_L("Wavedash Down") TM_L("Roll Random")
         TM_L(NA "Random Custom") TM_L("Random") TM_DJC_LABELS_P TM_FLOAT_LABELS_P TM_SHFFL_LABELS_P
-        TM_L("Custom Pool") TM_PLAY_SLOT_EXT_P
+        TM_L("Custom Mix") TM_PLAY_SLOT_EXT_P
     };
 #undef DJC_M
 #undef FLT_M
@@ -170,7 +170,7 @@ namespace pages {
     TM_LABELS_BEGIN(kShfflTiming) TM_L("Frame-Perfect") TM_L("Early") TM_L("Normal") TM_L("Late") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldTiming) TM_L("First Gap") TM_L("Full Move") TM_LABELS_END
     TM_LABELS_BEGIN(kCounterModes)
-        TM_L("Off") TM_L("Single Action") TM_L("Custom Pool") TM_L("Per-Hit") TM_L("Adaptive")
+        TM_L("Off") TM_L("Single Action") TM_L("Custom Mix") TM_L("Per-Hit") TM_L("Adaptive")
     TM_LABELS_END
     TM_LABELS_ASSERT(kInfiniteShields, 3, tm_inf_sh_match);
     TM_LABELS_ASSERT(kShieldSizes, 4, tm_sh_size_match);
@@ -525,7 +525,7 @@ namespace pages {
                         cpu::kShieldTimingFullMove, "OoS Counter Timing", kShieldTiming, NULL, counterNonOff),
         TM_ROW(::tm::ui::kKindInt, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(cpu.options.counterDelay), 0, 99, 0,
                "Counter Delay", "%df", NULL, counterNonOff),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Custom Pools",
+        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Counter Mix",
                NULL, NULL, counterPoolRow),
         TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_ADVANCED_COUNTER, 0, "Per-Hit Counters",
                NULL, NULL, counterPerHitRow),
@@ -659,8 +659,8 @@ namespace pages {
     static const Option kPoolRows[] = {
         TM_ROW(::tm::ui::kKindChoice, ::tm::ui::kFlagScratch, kPoolCatScratchOffset, 0, 2, 0,
                "Category", s_poolCatPtrs, NULL, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Pool", "Reset", resetActivePool, poolPageActive),
-        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Pool", "Clear", clearActivePool, poolPageActive),
+        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Reset Mix", "Reset", resetActivePool, poolPageActive),
+        TM_ROW(::tm::ui::kKindFunc, 0, 0, 0, 0, 0, "Clear Mix", "Clear", clearActivePool, poolPageActive),
         // Ground Pool (52 entries; indices match kGround in actions.cpp)
         TM_POOL_BIT(0, 0, 0, "Do Nothing", poolCat0),
         TM_POOL_BIT(0, 1, 1, "Spotdodge", poolCat0),
@@ -811,7 +811,7 @@ namespace pages {
                          == kCpuAllRowCount,
                      cpu_all_row_count);
 
-    extern const Page kCounterPool = TM_PAGE("Custom Pools", kPoolRows);
+    extern const Page kCounterPool = TM_PAGE("Custom Mix", kPoolRows);
 #else
 #define TM_PAGE_GEN_CPU_OPTIONS
 #include "page_specs_gen.h"

@@ -1452,6 +1452,7 @@ namespace cpu {
             copyBrainState(s_brains[i], c.brains[i]);
             rebaseFrame(s_brains[i].lastPress, delta);
             rebaseFrame(s_brains[i].techFrom, delta);
+            clearAuxSlot(i);
             Cue& q = s_aux->cues[i];
             rebaseCueFrames(q.state, q.frame, q.start, delta);
             s_portChanged[i] = false;

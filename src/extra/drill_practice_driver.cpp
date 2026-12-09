@@ -222,6 +222,92 @@ namespace extra {
             net.camPrevY = net.camAnchorY;
         }
 
+        // Silicon-verified P+ 3.2.1 soJostleModuleImpl ABI (0x80AF6950 / 0x80AF6948):
+        //   *(j + 0x00) = soNullable vtable (+0x08 isNull()),
+        //   *(j + 0x08) = soJostleModule vtable (+0x24 setFix(bool), +0x2C sleep(bool));
+        //   r3 `this` is `j` (+0x00). Excludes stationary dummy from soJostleManager
+        //   so aerials never shove the dummy across stage.
+        static void setFighterJostleDisabled(Fighter* f, bool disable)
+        {
+            const soModuleEnumeration* m = game::fighterModules(f);
+            if (m == NULL || !game::isRam(m->m_jostleModule))
+            {
+                return;
+            }
+            void* j = m->m_jostleModule;
+            const u32* vtNull = reinterpret_cast<const u32*>(game::wordAt(j, 0x00));
+            const u32* vtJostle = reinterpret_cast<const u32*>(game::wordAt(j, 0x08));
+            if (!game::isRam(vtNull) || !game::isRam(vtJostle))
+            {
+                return;
+            }
+            const u32 isNullAddr = vtNull[0x08 / 4];
+            if (!game::isRam(reinterpret_cast<const void*>(isNullAddr)))
+            {
+                return;
+            }
+            typedef bool (*IsNullFn)(void*);
+            if (reinterpret_cast<IsNullFn>(isNullAddr)(j))
+            {
+                return;
+            }
+            typedef void (*BoolFn)(void*, bool);
+            const u32 setFixAddr = vtJostle[0x24 / 4];
+            const u32 sleepAddr = vtJostle[0x2C / 4];
+            if (game::isRam(reinterpret_cast<const void*>(setFixAddr)))
+            {
+                reinterpret_cast<BoolFn>(setFixAddr)(j, disable);
+            }
+            if (game::isRam(reinterpret_cast<const void*>(sleepAddr)))
+            {
+                reinterpret_cast<BoolFn>(sleepAddr)(j, disable);
+            }
+        }
+
+        // Native Brawl white intangibility flash (FitFighter.pac common effect 0):
+        // pure-white 6f blink on m_colorBlend1.m_flash while keeping hurtboxes 100%
+        // hittable (coexists cleanly with overlays.cpp's m_subColor).
+        static void setFighterDummyFlash(Fighter* f, bool on)
+        {
+            const soModuleEnumeration* m = game::fighterModules(f);
+            if (m == NULL)
+            {
+                return;
+            }
+            if (game::isRam(m->m_effectModule) && !m->m_effectModule->isNull())
+            {
+                if (on)
+                {
+                    if (!m->m_effectModule->isExistCommon(0))
+                    {
+                        m->m_effectModule->reqCommon(0.0f, 0);
+                    }
+                }
+                else
+                {
+                    m->m_effectModule->removeCommon(0);
+                }
+            }
+            if (!on && game::isRam(m->m_colorBlendModule) && !m->m_colorBlendModule->isNull())
+            {
+                m->m_colorBlendModule->offFlash(false);
+            }
+        }
+
+        static void setStationaryDummyPair(const game::FighterRef& ref, bool on)
+        {
+            setNoReactPair(ref, on);
+            Fighter* fs[2] = {ref.fighter, (ref.partner != ref.fighter) ? ref.partner : NULL};
+            for (int k = 0; k < 2; k++)
+            {
+                if (game::isRam(fs[k]))
+                {
+                    setFighterJostleDisabled(fs[k], on);
+                    setFighterDummyFlash(fs[k], on);
+                }
+            }
+        }
+
         static void clearTransient(PracticeNet& net, const game::FighterRef* refs, int n, u8 mask)
         {
             u8 todo = static_cast<u8>(net.flags & mask);
@@ -246,25 +332,29 @@ namespace extra {
                 }
                 if ((todo & kFlagNoReact) != 0u)
                 {
-                    setNoReactPair(refs[i], false);
+                    setStationaryDummyPair(refs[i], false);
                 }
             }
             net.flags &= static_cast<u8>(~todo);
         }
 
         static void updateStandby(PracticeNet& net, bool want, const game::FighterRef* refs, int n,
-                                  const StageGeometry& geom, bool keepPrimaryCam = false)
+                                  const StageGeometry& geom, bool keepPrimaryCam = false, bool placeOnStage = true)
         {
             if (!want && (net.flags & kFlagStandby) == 0u)
             {
                 return;
             }
-            if (!want)
+            if (want)
+            {
+                clearTransient(net, refs, n, kFlagNoReact);
+            }
+            else
             {
                 releaseTargetCameraSubject(net, refs, n);
             }
             net.flags = want ? static_cast<u8>(net.flags | kFlagStandby) : static_cast<u8>(net.flags & ~kFlagStandby);
-            putCpuStandby(refs, n, want, geom, keepPrimaryCam);
+            putCpuStandby(refs, n, want, geom, keepPrimaryCam, placeOnStage);
         }
 
         static void snapHumanToLedge(const game::FighterRef& hmn, const LedgeInfo& ledge, bool zeroGrabs)
@@ -307,9 +397,7 @@ namespace extra {
 
             float sx, sy;
             computeCliffSnapSpawn(ledge.x, ledge.y, ledge.dir, box, sx, sy);
-            placeFalling(hmn, sx, sy, false, i2f(main::settings().general.playerPercent), ledge.dir);
-            clearWarpIntang(hmn);
-            refreshAirResources(hmn, false); // clears LA-Basic[2] and zeroes LA-Basic[79]
+            placeFalling(hmn, sx, sy, i2f(main::settings().general.playerPercent), ledge.dir, true, false);
 
             for (int k = 0; k < 2; k++)
             {
@@ -669,7 +757,8 @@ namespace extra {
 
         bool wantStandby = shouldSoloCpuStandby(d, net.cfg, net.externalStandby != 0u);
         bool keepTargetCam = wantStandby && ((net.flags & kFlagTargetCam) != 0u);
-        updateStandby(net, wantStandby, refs, n, geom, keepTargetCam);
+        bool placeOnExit = (tMode == kTargetOff && d != kPracticeDrillPowershield);
+        updateStandby(net, wantStandby, refs, n, geom, keepTargetCam, placeOnExit);
 
         const game::FighterRef* hmn = NULL;
         bool anyProj = false;
@@ -918,10 +1007,11 @@ namespace extra {
                 }
                 else if (tMode == kTargetStationary)
                 {
-                    setNoReactPair(refs[i], true);
+                    setStationaryDummyPair(refs[i], true);
                     net.flags |= kFlagNoReact;
                 }
                 bool needPlace = !ts.anchorValid;
+                bool resetSlot = needPlace;
                 if (needPlace)
                 {
                     computeTargetAnchor(hmnFs.x, fighterFacing(hm), 12.0f, geom, ts.anchorX, ts.anchorY, ts.anchorLr);
@@ -935,7 +1025,7 @@ namespace extra {
                 }
                 if (needPlace)
                 {
-                    placeCpuStanding(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, false);
+                    placeCpuStanding(refs[i], ts.anchorX, ts.anchorY, ts.anchorLr, resetSlot);
                 }
             }
         }

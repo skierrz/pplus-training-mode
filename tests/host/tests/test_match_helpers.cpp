@@ -539,13 +539,15 @@ TEST(names, menu_strings_roundtrip_and_detached_safety)
     // Spot-check drill_list rows, sections, tags, and osd_quick tables.
     CHECK_STR("Training Lab", menu::menuStr(menu::kMs_row_Lab));
     CHECK_STR("", menu::menuStrNth(menu::kMs_row_Lab, 6));
-    CHECK_STR("Crouch Cancelling", menu::menuStr(menu::kMs_row_Floorhug));
+    CHECK_STR("Crouch Cancel", menu::menuStr(menu::kMs_row_Floorhug));
     CHECK_STR("2P Drill", menu::menuStrNth(menu::kMs_row_Floorhug, 4));
     CHECK_STR("Tech & Arcade", menu::menuStrNth(menu::kMs_sections, 2));
     CHECK_STR("TRAINING LAB", menu::menuStr(menu::kMs_scenTags));
     CHECK_STR("BREAK THE TARGETS!", menu::menuStrNth(menu::kMs_drillTags, 17));
     CHECK_STR("FOOTSTOOL", menu::menuStrNth(menu::kMs_drillTags, 18));
-    CHECK_STR("All Off", menu::menuStrNth(menu::kMs_oq_presets, 4));
+    CHECK_STR("ITEM TRAINING", menu::menuStrNth(menu::kMs_drillTags, 19));
+    CHECK_STR("Off", menu::menuStrNth(menu::kMs_oq_presets, 0));
+    CHECK_STR("Custom", menu::menuStrNth(menu::kMs_oq_presets, 4));
     CHECK_STR("Saves to SD on exit", menu::menuStr(menu::kMs_oq_statusNotes));
     CHECK_STR("Settings & Personal Bests reset.", menu::menuStrNth(menu::kMs_oq_statusNotes, 6));
     CHECK_STR("Max OSDs", menu::menuStrNth(menu::kMs_oq_subNames, 1));

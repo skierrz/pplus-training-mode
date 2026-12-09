@@ -19,6 +19,7 @@
 #include "host/fixtures.h"
 #include "host/test.h"
 #include "main/game/pad_inmatch.h"
+#include "main/savestate/settings.h"
 #include "main/settings.h"
 #include "main/storage/areas.h"
 #include "main/storage/format.h"
@@ -33,6 +34,7 @@
 #include "menu/osd_quick.h"
 #include "menu/session.h"
 #include "shared/brres_dict.h"
+#include "shared/game/menu_sound.h"
 #include "shared/drill_session.h"
 #include "shared/game/heap.h"
 
@@ -129,6 +131,11 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.controls.dpadDown < main::kDownCount);
         CHECK(s.controls.allowCodeMenu <= 1u);
         CHECK(s.controls.menuStyle < main::kMenuStyleCount);
+        CHECK(s.controls.skipReadyGo <= 1u);
+        CHECK(s.controls.replayTakeover <= 1u);
+        CHECK(s.controls.drillSuccessSound < game::kDrillSfxSuccessCount);
+        CHECK(s.controls.drillMissSound < game::kDrillSfxMissCount);
+        CHECK(!main::frameAdvRewindConflict(s.controls.advanceButton, s.controls.decrementButton));
 
         // Area 3: Display
         CHECK(s.display.hitboxes <= 3u);
@@ -160,6 +167,26 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
 
         // Area 6: OSD
         CHECK(s.osd.position < osd::kPositionCount);
+        CHECK(s.osd.frameAdvantage <= 1u);
+        CHECK(s.osd.frameAdvantageOnHit <= 1u);
+        CHECK(s.osd.advantageTolerance <= 5u);
+        CHECK(s.osd.wavedash <= 1u);
+        CHECK(s.osd.lCancel <= 1u);
+        CHECK(s.osd.actOos <= 1u);
+        CHECK(s.osd.actOoLag <= 1u);
+        CHECK(s.osd.jumpCancel <= 1u);
+        CHECK(s.osd.fastfall <= 1u);
+        CHECK(s.osd.comboCounter <= 1u);
+        CHECK(s.osd.sdi <= 1u);
+        CHECK(s.osd.ledgedashInfo <= 1u);
+        CHECK(s.osd.actOoHitstun <= 1u);
+        CHECK(s.osd.actOoAirborne <= 1u);
+        CHECK(s.osd.dashback <= 1u);
+        CHECK(s.osd.powershield <= 1u);
+        CHECK(s.osd.lockoutTimers <= 1u);
+        CHECK(s.osd.boostGrab <= 1u);
+        CHECK(s.osd.grabBreakout <= 1u);
+        CHECK(s.osd.itemThrow <= 1u);
         CHECK(s.osd.maxMessages >= 1u && s.osd.maxMessages <= 6u);
         CHECK(s.osd.bgColor < main::kOsdBgColorCount);
         CHECK(s.osd.bgAlpha <= main::kOsdAlphaMax);
@@ -176,9 +203,39 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.cpu.percent <= 999u);
         CHECK(s.cpu.lockPercent <= 1u);
         CHECK(s.cpu.options.control <= 1u);
+        CHECK(s.cpu.options.behavior <= cpu::kBehaviorPerfectShield);
+        CHECK(s.cpu.options.tdi < cpu::kTdiCount);
+        CHECK(s.cpu.options.sdiAmount <= 7u);
+        CHECK(s.cpu.options.sdiDir <= cpu::kSdiDown);
         CHECK(s.cpu.options.infiniteShields <= 2u);
         CHECK(s.cpu.options.shieldHealth <= 60u);
+        CHECK(s.cpu.options.intangible <= cpu::kIntangiblePassThrough);
+        CHECK(s.cpu.options.tech < cpu::kTechCount);
+        CHECK(s.cpu.options.getup < cpu::kGetupCount);
+        CHECK(s.cpu.options.asdi <= cpu::kAsdiDown);
+        CHECK(s.cpu.options.shieldAngle <= cpu::kAngleAway);
+        CHECK(s.cpu.options.grabEscape <= cpu::kMashPerfect);
+        CHECK(s.cpu.options.grabRelease <= cpu::kReleaseAirborne);
+        CHECK(s.cpu.options.controlledBy <= 4u);
+        CHECK(s.cpu.options.techSound <= 1u);
+        CHECK(s.cpu.options.techTrap <= cpu::kTrapLatest);
+        CHECK(s.cpu.options.techLockout <= cpu::kLockoutLatest);
+        CHECK(s.cpu.options.missTechWait <= 100u);
+        CHECK(s.cpu.options.recovery < cpu::kRecoveryCount);
+        CHECK(s.cpu.options.ledgeOption < cpu::kLedgeOptionCount);
+        CHECK(s.cpu.options.clatterEscape <= 3u);
+        CHECK(s.cpu.options.adaptiveMode < cpu::kAdaptiveModeCount);
+        CHECK(s.cpu.options.dualStickSdi <= 1u);
+        CHECK(s.cpu.options.autoLCancel <= 1u);
         CHECK(s.cpu.options.shfflTiming < cpu::kShfflTimingCount);
+        CHECK(s.cpu.options.multiReversal <= 1u);
+        for (int t = 0; t < cpu::kRevTriggerCount; t++)
+        {
+            CHECK(s.cpu.options.revSlot2Delay[t] <= 30u);
+            CHECK(s.cpu.options.revSlot2Weight[t] <= 100u);
+        }
+        CHECK(s.cpu.options.techTrackerOsd <= 1u);
+        CHECK(s.cpu.options.shieldTiming < cpu::kShieldTimingCount);
         CHECK(s.cpuTables.ready <= 1u);
         for (int h = 0; h < cpu::kAdvancedHits; h++)
         {
@@ -190,16 +247,38 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         }
 
         // Area 8: Recording
+        CHECK(s.recording.randomPercent[0] <= savestate::kMaxRandomPercent);
+        CHECK(s.recording.randomPercent[1] <= savestate::kMaxRandomPercent);
+        CHECK(s.recording.hmnMode <= 3u);
         CHECK(s.recording.hmnSlot <= 12u);
+        CHECK(s.recording.cpuMode <= 4u);
         CHECK(s.recording.cpuSlot <= 12u);
+        CHECK(s.recording.mirrored <= 2u);
+        CHECK(s.recording.cpuCounter <= 4u);
+        CHECK(s.recording.loop <= 1u);
+        CHECK(s.recording.autoRestore <= 2u);
+        CHECK(s.recording.startPaused <= 1u);
+        CHECK(s.recording.takeover <= 2u);
+        CHECK(s.recording.manageSide <= 1u);
         CHECK(s.recording.manageSlot <= 11u);
         CHECK(s.recording.manageCopyTo <= 11u);
         CHECK(s.recording.startOnFirstInput <= 1u);
         for (int i = 0; i < 6; i++)
         {
+            CHECK(s.recording.hmnChance[i] <= 100u);
+            CHECK(s.recording.cpuChance[i] <= 100u);
             CHECK(s.recording.hmnChanceExt[i] <= 100u);
             CHECK(s.recording.cpuChanceExt[i] <= 100u);
         }
+
+        // Area 10 & 11: Tech Invisibility & Character RNG
+        CHECK(s.techInvis.mode < main::kTechInvisCount);
+        CHECK(s.techInvis.delay <= 15u);
+        CHECK(s.techInvis.preTechDrift < main::kPreTechDriftCount);
+        CHECK(s.characterRng.peachTurnip < main::kPeachTurnipCount);
+        CHECK(s.characterRng.peachSmash < main::kPeachSmashCount);
+        CHECK(s.characterRng.gnwHammer < main::kGnwHammerCount);
+        CHECK(s.characterRng.luigiMisfire < main::kLuigiMisfireCount);
 
         // Area 14: Stage Options
         CHECK(s.stageOptions.hazards < main::kStageHazardCount);
@@ -207,6 +286,7 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.stageOptions.fodLeft < main::kFodHeightCount);
         CHECK(s.stageOptions.fodRight < main::kFodHeightCount);
         CHECK(s.stageOptions.wolfFlashGuide < main::kWolfFlashCount);
+        CHECK(s.stageOptions.ledgeGrabBox <= 3u);
 
         // Area 15: Combo Trainer
         CHECK(s.comboTrainer.enabled <= 1u);
@@ -229,8 +309,18 @@ TEST(guardrails, total_settings_clamp_exhaustiveness_across_all_19_areas)
         CHECK(s.fighterMechanics.olimarMaturity < main::kOlimarMaturityCount);
         CHECK(s.fighterMechanics.nanaThrow < main::kNanaThrowCount);
 
-        // Area 17: OSD Presets
+        // Area 17 & 18: OSD Presets & Drill OSDs
         CHECK(s.osdPresets.techSparkleStyle < main::kSparkleStyleCount);
+        CHECK(s.osdPresets.rarOsd <= 1u);
+        CHECK(s.osdPresets.bReverseOsd <= 1u);
+        CHECK((s.osdPresets.flags & ~main::kOsdFlagsAll) == 0u);
+        CHECK((s.comboTrainer.enabledMeters & ~main::kMeterAll) == 0u);
+        for (int i = 0; i < main::kDrillOsdSlotCount; i++)
+        {
+            CHECK((s.drillOsds.slots[i].addedMask & ~0x3FFFFFu) == 0u);
+            CHECK((s.drillOsds.slots[i].mutedMask & ~0x3FFFFFu) == 0u);
+            CHECK((s.drillOsds.slots[i].addedMask & s.drillOsds.slots[i].mutedMask) == 0u);
+        }
 
         // Area 19: Input Viewer Options
         CHECK(s.inputViewerOpts.mode < main::kViewerModeCount);

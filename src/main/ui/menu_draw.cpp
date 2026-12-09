@@ -623,8 +623,10 @@ namespace ui {
             bool focused = (mode == 2) || (mode == 0 && state.railFocus && state.railCursor == i);
             bool activeCat = (mode == 0) && !state.railFocus && state.category == i;
             gfx::Rgba col = focused ? kLabGoldInk : (activeCat ? pal.activeTabText : pal.tabInactiveText);
-            fitDisplay(kRailTextX, y + capOff, pageTitle(def, def.categoryPages[i]), col, kRailCap,
-                       kRailTextMaxW - 22.0f, 0);
+            const char* railLbl = (def.tabLabels != NULL && def.tabLabels[i] != NULL)
+                                      ? def.tabLabels[i]
+                                      : pageTitle(def, def.categoryPages[i]);
+            fitDisplay(kRailTextX, y + capOff, railLbl, col, kRailCap, kRailTextMaxW - 22.0f, 0);
         }
         float uScale = scaleForCap(kTypeMeta);
         for (int u = 0; u < uCount; u++)
@@ -926,27 +928,16 @@ namespace ui {
             int i = c.visIdx[r];
             const Option& o = p.options[i];
             bool selected = passMode == 2 ? true : (passMode == 0 && !state.railFocus && i == cur);
-            bool parked = inactivePane && (i == cur);
-            float rowAlpha = c.paneAlpha * (inactivePane ? (parked ? 0.92f : 0.60f) : 1.0f);
+            float rowAlpha = c.paneAlpha * (inactivePane ? 0.76f : 1.0f);
             bool on = active(o) && (!c.diPicking || (!state.railFocus && i == cur));
             bool grey = false;
             const char* value = valueText(def, o, buf, sizeof(buf), grey);
             bool hasVal = value != NULL && value[0] != '\0';
             bool isHi = hasVal && optionHighlighted(def, c.pageId, o);
             rFlags[r] = static_cast<u8>((selected ? 1u : 0u) | (on ? 2u : 0u) | (hasVal ? 4u : 0u)
-                                        | (isHi ? 8u : 0u) | (grey ? 16u : 0u) | (parked ? 32u : 0u));
+                                        | (isHi ? 8u : 0u) | (grey ? 16u : 0u));
             rVal[r] = (value == buf) ? NULL : value;
 
-            if (parked)
-            {
-                // Subliminal parked indicator: tiny clean '>' chevron tucked to the left
-                // of the parked label (zero filled box, zero tint bar, zero side strip).
-                float midY = y + kLabRowH * 0.5f;
-                float tipX = cx(g.nameX + c.sxOff - 8.5f);
-                float baseX = cx(g.nameX + c.sxOff - 13.0f);
-                gfx::fillTri(tipX, midY, baseX, midY - 3.5f, baseX, midY + 3.5f,
-                             scaleAlpha(on ? kLabWhiteText : kTextDisabled, rowAlpha));
-            }
             if (hasVal)
             {
                 if (inactivePane)
@@ -958,11 +949,9 @@ namespace ui {
                 {
                     bool nudged = (i == cur && c.nudgeOff != 0.0f);
                     gfx::Rgba arrCol = nudged ? kLabWhiteText : (isHi ? kLabFocusGold : kLabGoldInk);
-                    bool isInt = o.kind == kKindInt;
-                    int curVal = isInt ? optionValue(def, o) : 0;
-                    int loVal = isInt ? ((o.flags & kFlagSigned) ? static_cast<s8>(o.min) : o.min) : 0;
-                    bool atMin = isInt && curVal <= loVal;
-                    bool atMax = isInt && curVal >= o.max;
+                    bool atMin = false;
+                    bool atMax = false;
+                    optionAtEdges(def, o, atMin, atMax);
                     gfx::Rgba leftCol = atMin ? scaleAlpha(arrCol, 0.25f) : arrCol;
                     gfx::Rgba rightCol = atMax ? scaleAlpha(arrCol, 0.25f) : arrCol;
                     float leftShift = 0.0f;
@@ -987,8 +976,7 @@ namespace ui {
             else if (o.kind == kKindMenu)
             {
                 gfx::Rgba chevCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                             : (parked ? (on ? kLabWhiteText : kTextDisabled)
-                                                       : (on ? pal.mutedText : kTextDisabled));
+                                             : (on ? pal.mutedText : kTextDisabled);
                 drawSubmenuChevron(hlR - 10.0f, y, scaleAlpha(chevCol, rowAlpha));
             }
         }
@@ -1012,13 +1000,11 @@ namespace ui {
             bool hasVal = (rf & 4u) != 0;
             bool isHi = (rf & 8u) != 0;
             bool grey = (rf & 16u) != 0;
-            bool parked = (rf & 32u) != 0;
-            float rowAlpha = c.paneAlpha * (inactivePane ? (parked ? 0.92f : 0.60f) : 1.0f);
+            float rowAlpha = c.paneAlpha * (inactivePane ? 0.76f : 1.0f);
 
             float ty = textYForCap(y + capOffset, c.scale);
             gfx::Rgba baseNameCol = selected ? (on ? kLabGoldInk : kLabGoldInkMuted)
-                                             : (parked ? (on ? kLabWhiteText : kTextDisabled)
-                                                       : (on ? kText : kTextDisabled));
+                                             : (on ? kText : kTextDisabled);
             gfx::Rgba nameCol = scaleAlpha(baseNameCol, rowAlpha);
             fitText(g.nameX + c.sxOff, ty, o.name, nameCol, c.scale, g.nameMaxW, false);
             if (hasVal)

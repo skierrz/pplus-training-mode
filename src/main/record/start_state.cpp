@@ -15,6 +15,7 @@
 #include "main/game/body.h"
 #include "main/game/fighters.h"
 #include "main/game/status_ids.h"
+#include "main/lab.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 
@@ -110,7 +111,7 @@ namespace record {
     // Warp, update facing, conditionally attach ground, force status/correct,
     // restore jump/air transition groups, clear velocity/knockback/controller,
     // and restore shield health.
-    static bool place(Fighter* f, const Saved& s, bool mirror)
+    static bool place(Fighter* f, const Saved& s, bool mirror, bool isCpu)
     {
         soModuleEnumeration* m = const_cast<soModuleEnumeration*>(game::fighterModules(f));
         if (m == NULL || !game::isRam(m->m_postureModule) || !game::isRam(m->m_statusModule)
@@ -154,10 +155,19 @@ namespace record {
         cpu::clearKnockback(f);
         if (game::isRam(m->m_controllerModule))
         {
-            m->m_controllerModule->resetButton();
+            // Never call resetButton/resetMainStick/resetSubStick on a human
+            // fighter: zeroing held state in soControllerModule synthesizes
+            // fake rising button edges (e.g. held L/R shield -> airdodge) and
+            // fake stick flicks on frame 1 (sora_melee.rel 0x80764BA4..4F98).
+            if (isCpu)
+            {
+                m->m_controllerModule->resetButton();
+                m->m_controllerModule->resetMainStick();
+                m->m_controllerModule->resetSubStick();
+            }
             m->m_controllerModule->resetTrigger();
-            m->m_controllerModule->resetMainStick();
-            m->m_controllerModule->resetSubStick();
+            m->m_controllerModule->resetFlickX();
+            m->m_controllerModule->resetFlickY();
         }
         if (s.haveShield)
         {
@@ -166,28 +176,19 @@ namespace record {
         return true;
     }
 
-    bool placeStanding(Fighter* f, float x, float y, float lr)
-    {
-        Saved s;
-        s.x = x;
-        s.y = y;
-        s.z = 0.0f;
-        s.lr = lr;
-        s.haveShield = false;
-        s.air = false;
-        s.jumpsUsed = 0;
-        return place(f, s, false);
-    }
-
     static bool restoreOne(const game::FighterRef& ref, const Saved& s, bool mirror, const int* extra, int sideIdx)
     {
-        if (!place(ref.fighter, s, mirror))
+        if (!place(ref.fighter, s, mirror, ref.cpu))
         {
             return false;
         }
         if (ref.partner != NULL)
         {
-            place(ref.partner, s, mirror);
+            place(ref.partner, s, mirror, true);
+        }
+        if (!ref.cpu)
+        {
+            lab::latchResetActionGuard(ref.port);
         }
         if (extra != NULL)
         {

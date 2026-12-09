@@ -672,27 +672,14 @@ namespace extra {
         const LcSpliceTimeline& tl = s->lcTimeline;
         const gfx::Rgba cRed = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
         const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
-        u8 n = tl.cellCount <= kLcTimelineMaxCells ? tl.cellCount : static_cast<u8>(kLcTimelineMaxCells);
-        fx.frostMask = 0u;
-        fx.dimFrostMask = 0u;
-        fx.seamCell = static_cast<int>(tl.landingSeamIndex);
-        for (u8 i = 0; i < n; i++)
+        fx.seamCell = 14;
+        for (int i = 0; i < 21; i++)
         {
-            const u8 k = tl.cells[i];
-            if (k == kLcCellWindow || k == kLcCellWindowHitlag)
-            {
-                cells[i] = cGrn;
-                if (k == kLcCellWindowHitlag) fx.frostMask |= (1u << i);
-            }
-            else
-            {
-                cells[i] = cRed;
-                if (k == kLcCellEarlyHitlag) fx.dimFrostMask |= (1u << i);
-            }
+            cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
         }
-        out.cellCount = n;
+        out.cellCount = 21u;
         out.pressCell = tl.pressCellIndex;
-        out.landingSeam = tl.landingSeamIndex;
+        out.landingSeam = 14u;
         out.validWindowFrames = tl.validWindowFrames;
         out.hitlagFrames = tl.hitlagFrames;
         out.windowHitlagFrames = tl.windowHitlagFrames;

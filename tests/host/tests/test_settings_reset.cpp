@@ -743,7 +743,7 @@ TEST(settings_reset, sensible_defaults_contract)
     CHECK_EQ(0, static_cast<int>(s.general.comboCounter));
 
     CHECK_EQ(0, static_cast<int>(s.display.debugOverlay));
-    CHECK_EQ(1, static_cast<int>(s.display.hud));
+    CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(s.display.hud));
     CHECK_EQ(0, static_cast<int>(s.display.hitboxes));
     CHECK_EQ(3, static_cast<int>(s.display.models));
     CHECK_EQ(0, static_cast<int>(s.display.envCollision));

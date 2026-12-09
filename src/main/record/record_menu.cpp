@@ -163,7 +163,10 @@ namespace record {
     {
         clearFaAnchor(true);
         clearDeleteConfirm();
-        s_start->clear();
+        if (s_start != NULL)
+        {
+            s_start->clear();
+        }
         savestate::dropRecordingState();
         s_exact = false;
         s_savePending = kSaveNone;

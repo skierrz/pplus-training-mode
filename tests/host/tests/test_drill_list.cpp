@@ -549,14 +549,20 @@ TEST(drill_list, reopen_hint_prefers_gc_then_present_wii_type)
     stepFrame(pads);
     CHECK(strcmp(menu::list::reopenHint(), "L+R = Training Menu") == 0);
 
-    // Sideways Wii Remote + GC pad together: GameCube hint wins.
+    // Active owner is Wii port 4 (sideways): plugging an idle GC pad keeps the owner's hint.
     setPadType(pads, 4, gfPadType::WIIMOTE);
     pads[0].m_error = gfPadError::NONE;
     host::fakes::setPadConnected(0, true);
     stepFrame(pads);
+    CHECK(strcmp(menu::list::reopenHint(), "- + B = Training Menu") == 0);
+
+    // Once GC port 0 takes ownership (e.g. via nav or menu port transfer), hint reflects GC.
+    setPadInput(pads[0], game::kPadDDown);
+    stepFrame(pads);
     CHECK(strcmp(menu::list::reopenHint(), "L+R = Training Menu") == 0);
 
     // Unplug GC pad: back to sideways hint.
+    setPadInput(pads[0], 0u);
     pads[0].m_error = gfPadError::NO_CONTROLLER;
     host::fakes::setPadConnected(0, false);
     stepFrame(pads);
@@ -941,9 +947,9 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     CHECK(host::log::contains("drills: row 1 Combo Lab"));
     CHECK(host::log::contains("drills: row 2 Techchase"));
     CHECK(host::log::contains("drills: row 3 Edgeguard"));
-    CHECK(host::log::contains("drills: row 4 Shield Pressure / OoS"));
+    CHECK(host::log::contains("drills: row 4 Shield Pressure"));
     CHECK(host::log::contains("drills: row 5 L-Cancel"));
-    CHECK(host::log::contains("drills: row 6 Wavedash / Waveland"));
+    CHECK(host::log::contains("drills: row 6 Wavedash"));
     CHECK(host::log::contains("drills: row 7 Ledgedash"));
     CHECK(host::log::contains("drills: row 8 Powershield"));
     CHECK(host::log::contains("drills: row 9 Break the Targets!"));
@@ -976,11 +982,11 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
         setPadInput(pads[0], 0);
         stepFrame(pads);
     }
-    CHECK(host::log::contains("drills: row 3 Shield Pressure / OoS"));
+    CHECK(host::log::contains("drills: row 3 Shield Pressure"));
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: scenario 4 (Shield Pressure / OoS) armed"));
-    CHECK(host::log::contains("drills: list closed (Shield Pressure / OoS)"));
+    CHECK(host::log::contains("drills: scenario 4 (Shield Pressure) armed"));
+    CHECK(host::log::contains("drills: list closed (Shield Pressure)"));
     CHECK_EQ(4, static_cast<int>(menu::session().pendingScenario));
     CHECK_EQ(1, static_cast<int>(menu::session().page));
     CHECK_EQ(3, static_cast<int>(menu::session().row));
@@ -991,7 +997,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], game::kPadL | game::kPadR);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: list opened (L+R) for port 1, row 3 Shield Pressure / OoS"));
+    CHECK(host::log::contains("drills: list opened (L+R) for port 1, row 3 Shield Pressure"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
 
@@ -1018,7 +1024,7 @@ TEST(drill_list, scenarios_page_navigation_pending_handoff_and_section_cycling)
     stepFrame(pads);
     setPadInput(pads[0], kDpadDown);
     stepFrame(pads);
-    CHECK(host::log::contains("drills: row 9 Crouch Cancelling"));
+    CHECK(host::log::contains("drills: row 9 Crouch Cancel"));
     setPadInput(pads[0], 0);
     stepFrame(pads);
     setPadInput(pads[0], kButtonA);
@@ -1661,14 +1667,11 @@ TEST(drill_list, y_quick_setup_partial_save_and_custom_presets)
     REQUIRE(menu::osdQuick::isOpen());
     setPadInput(pads[0], 0);
     stepFrame(pads);
-    // Cycle Preset Left from All Off -> Defense -> Movement -> Essentials.
-    for (int i = 0; i < 3; i++)
-    {
-        setPadInput(pads[0], game::kPadDLeft);
-        stepFrame(pads);
-        setPadInput(pads[0], 0);
-        stepFrame(pads);
-    }
+    // Step Preset Right from Off (0) -> Essentials (1).
+    setPadInput(pads[0], game::kPadDRight);
+    stepFrame(pads);
+    setPadInput(pads[0], 0);
+    stepFrame(pads);
     CHECK_EQ(static_cast<int>(main::kOsdPresetEssentials), static_cast<int>(main::settings().osd.preset));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.wavedash));
     CHECK_EQ(1, static_cast<int>(main::settings().osd.lCancel));
@@ -1799,7 +1802,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
     }
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("Float / Hover & DJC"));
+    CHECK(canvasDrew("Float & DJC"));
     CHECK(canvasDrew("6 Float / DJC Cast"));
     setPadInput(pads[0], kButtonA);
     stepFrame(pads);
@@ -1809,7 +1812,7 @@ TEST(drill_list, minigames_and_tech_tab_and_locked_flags)
 
     host::canvas::clear();
     menu::list::onRender(0);
-    CHECK(canvasDrew("FLOAT / HOVER"));
+    CHECK(canvasDrew("FLOAT & DJC"));
 
     // Verify Tech & Arcade clamps at row 6 (7 rows total).
     setPadInput(pads[0], game::kPadL | game::kPadR);
@@ -1996,5 +1999,30 @@ TEST(drill_list, all_modes_scroll_down_and_up_preserves_margin_and_clean_bounds)
         menu::list::onRender(0);
     }
     gfx::setWidescreen(false);
+    menu::list::detach();
+}
+
+TEST(drill_list, any_port_takeover_updates_controlling_port_and_rebuilds_css)
+{
+    gfPadStatus pads[iface::kPadCount];
+    // Connect GC Port 1 (idx 0) and GC Port 3 (idx 2); start with Port 1 owning CSS.
+    initPads(pads, (1u << 0) | (1u << 2));
+    host::fakes::setMenuPort(0);
+    host::fakes::setTrainingSelectRunning(true);
+    menu::list::attach();
+    stepFrame(pads);
+    CHECK_EQ(0, menu::training::controllingPort());
+
+    // Port 3 presses D-Down in the launcher -> takes ownership and updates controllingPort.
+    setPadInput(pads[2], game::kPadDDown);
+    stepFrame(pads);
+    CHECK_EQ(2, menu::training::controllingPort());
+
+    // Port 3 presses A to launch Training Lab -> controllingPort stays 2 for CSS & match.
+    setPadInput(pads[2], 0u);
+    stepFrame(pads);
+    setPadInput(pads[2], game::kPadA);
+    stepFrame(pads);
+    CHECK_EQ(2, menu::training::controllingPort());
     menu::list::detach();
 }

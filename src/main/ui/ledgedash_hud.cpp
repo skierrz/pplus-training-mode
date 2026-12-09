@@ -398,7 +398,7 @@ namespace ui {
             }
 
             int vSlots = layout::inputViewerSlotCount(settings().display.inputViewer);
-            bool sidebar = game::trainingGameMode() && settings().display.hud != 0 && ui::matchHudCounterShown();
+            bool sidebar = game::trainingGameMode() && settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
             float aboveBot = sidebar ? layout::trainingSidebarRoom(wide).y1 : 0.0f;
             float sbLeft = sidebar ? layout::trainingSidebarRoom(wide).x0 : 0.0f;
             if (vSlots > 0)

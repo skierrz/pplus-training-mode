@@ -9,12 +9,14 @@
 #include <sr/sr_common.h>
 #include <string.h>
 
+#include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
 #include "extra/character_rng.h"
 #include "extra/combo_break_rush.h"
 #include "extra/combo_trainer.h"
 #include "extra/di_display.h"
 #include "extra/drill_core_engines.h"
+#include "extra/drill_frame_snapshot.h"
 #include "extra/drill_hover_ps_engines.h"
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
@@ -854,6 +856,8 @@ namespace extra {
             savestate::resetForSwap();
             cpu::optionsPrepareSwap(cpuChanged, cpuChanged ? fighterSwapCounterFtKind(newCpuKind) : -1);
             lab::prepareSwap();
+            extraFrameSnapshotReset();
+            actionLogReset();
             diReset();
 #if !(defined(__MWERKS__) && defined(TM_MODULE_EXTRA) && !defined(TM_MODULE_EXTRA2))
             comboTrainerReset();

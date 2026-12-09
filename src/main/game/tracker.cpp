@@ -298,6 +298,15 @@ namespace game {
         return static_cast<int>(capacity ? manager->getObserverCapacity(unit) : manager->getObserverSize(unit));
     }
 
+    static inline bool eventSystemLive(const soEventSystem* sys)
+    {
+#ifdef __MWERKS__
+        return isRam(sys);
+#else
+        return sys != NULL;
+#endif
+    }
+
     static bool registerSlot(Slot& s, Fighter* f)
     {
         soEventManageModule* em = eventModule(f);
@@ -318,7 +327,16 @@ namespace game {
                    fa->m_sendID);
             return false;
         }
-        soEventManager* manager = soEventSystem::getInstance()->getManager(manageId);
+        soEventSystem* system = soEventSystem::getInstance();
+        if (!eventSystemLive(system) || !system->getInstanceManager().isContain(manageId))
+        {
+            return false;
+        }
+        soEventManager* manager = system->getManager(manageId);
+        if (!isRam(manager))
+        {
+            return false;
+        }
         int statusBefore = unitCall(manager, fs->m_unitID, true);
         int animBefore = unitCall(manager, fa->m_unitID, true);
         s.status.slot = &s;
@@ -366,7 +384,7 @@ namespace game {
     static bool managerAlive(const Slot& s)
     {
         soEventSystem* system = soEventSystem::getInstance();
-        if (s.manageId < 0 || !system->getInstanceManager().isContain(s.manageId)
+        if (!eventSystemLive(system) || s.manageId < 0 || !system->getInstanceManager().isContain(s.manageId)
             || system->getManager(s.manageId) != s.manager)
         {
             return false;
@@ -416,7 +434,7 @@ namespace game {
         s16 manageId = fm->m_eventManageModule.getManageId();
         ftOutsideEventObserver* fo = static_cast<ftOutsideEventObserver*>(fm);
         soEventSystem* system = soEventSystem::getInstance();
-        if (manageId < 0 || fo->m_manageID != manageId || fo->m_unitID < 0
+        if (!eventSystemLive(system) || manageId < 0 || fo->m_manageID != manageId || fo->m_unitID < 0
             || !system->getInstanceManager().isContain(manageId))
         {
             return;
@@ -446,7 +464,8 @@ namespace game {
             return;
         }
         soEventSystem* system = soEventSystem::getInstance();
-        bool alive = s_removeManageId >= 0 && system->getInstanceManager().isContain(s_removeManageId)
+        bool alive = eventSystemLive(system) && s_removeManageId >= 0
+                     && system->getInstanceManager().isContain(s_removeManageId)
                      && system->getManager(s_removeManageId) == s_removeManager && isRam(g_ftManager)
                      && g_ftManager->m_eventManageModule.getManageId() == s_removeManageId;
         if (alive && s_removeWatch.m_sendID >= 0)

@@ -1422,15 +1422,15 @@ def lab_timer(emu, lab, note, shot, xscale):
         finally:
             emu.h.call("resume")
         b = state("lab-timer-later", True)
-        write_u8(emu, lab, SET_HUD, 0)
+        write_u8(emu, lab, SET_HUD, 2)
         off = state("lab-timer-hud-off", False)
-        write_u8(emu, lab, SET_HUD, 1)
+        write_u8(emu, lab, SET_HUD, 0)
         write_u8(emu, lab, SET_FRAME_ADVANCE, 1)
         h1 = state("lab-timer-frame-advance", True, frozen=True)
         emu.advance(30)
         h2 = state("lab-timer-frame-advance-later", True, frozen=True)
     finally:
-        write_u8(emu, lab, SET_HUD, 1)
+        write_u8(emu, lab, SET_HUD, 0)
         write_u8(emu, lab, SET_FRAME_ADVANCE, 0)
         write_u8(emu, lab, SET_STAGE_MODEL, stage_was)
         if stage_was:

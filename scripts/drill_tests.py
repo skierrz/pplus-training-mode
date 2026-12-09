@@ -178,19 +178,19 @@ def check_list_screens(emu, taken, notes):
     if hi0 or not hi1:
         raise nav.NavError(f"the highlight is not on Combo Lab alone (row 0 {c0}, row 1 {c1})")
 
-    # Hold Down with key repeat to bottom of All Modes (row 17: Footstool) and verify clamp.
+    # Hold Down with key repeat to bottom of All Modes (row 18: Item Training) and verify clamp.
     emu.hold(0, stick=DOWN)
     emu.advance(200)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 17:
-        raise nav.NavError(f"Down repeat did not reach bottom All Modes row 17, at {last_row(emu)}")
+    if last_row(emu) != 18:
+        raise nav.NavError(f"Down repeat did not reach bottom All Modes row 18, at {last_row(emu)}")
     emu.hold(0, stick=DOWN)
     emu.advance(20)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 17:
-        raise nav.NavError(f"Down at bottom row moved off row 17 to {last_row(emu)}")
+    if last_row(emu) != 18:
+        raise nav.NavError(f"Down at bottom row moved off row 18 to {last_row(emu)}")
     path = shot(emu, taken, "drills-list-all-bottom")
     hi9, c9 = row_highlighted(path, 9)
     hi8, c8 = row_highlighted(path, 8)
@@ -223,7 +223,7 @@ def check_list_screens(emu, taken, notes):
     if not hi9 or hi8:
         raise nav.NavError(f"the highlight is not on Scenarios row 9 alone (row 8 {c8}, row 9 {c9})")
 
-    # Switch to Tech & Arcade (Page 2, 7 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
+    # Switch to Tech & Arcade (Page 2, 8 zero-scroll rows: L-Cancel .. Break the Targets!), then wrap to All Modes.
     go_to_page(emu, "Tech & Arcade", "R")
     emu.advance(10)
     path = shot(emu, taken, "drills-list-tech-arcade")
@@ -235,8 +235,8 @@ def check_list_screens(emu, taken, notes):
     emu.advance(90)
     emu.neutral(0)
     emu.advance(10)
-    if last_row(emu) != 6:
-        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 6, at {last_row(emu)}")
+    if last_row(emu) != 7:
+        raise nav.NavError(f"Down repeat did not reach bottom Tech & Arcade row 7, at {last_row(emu)}")
     go_to_page(emu, "All Modes", "R")
     emu.advance(10)
 
@@ -390,16 +390,16 @@ def run(emu, opts, taken, notes, state):
     wait_count(emu, "L+R on CSS to reopen Boot Menu", r"\] drills: list opened \(L\+R\) for port 1", 2, 120)
     emu.advance(10)
 
-    # Arm a Scenario (Shield Pressure / OoS, preset 4) from Scenarios, verify backing
+    # Arm a Scenario (Shield Pressure, preset 4) from Scenarios, verify backing
     # out of Stage Select with B keeps the list closed and preserves the armed
     # scenario, then start the match and confirm extra/scenario_presets.cpp
     # auto-activates it on match load.
-    state["step"] = "Scenario auto-activation from boot menu (Shield Pressure / OoS)"
+    state["step"] = "Scenario auto-activation from boot menu (Shield Pressure)"
     go_to_page(emu, "Scenarios", "R")
     go_to_row(emu, 3)
-    n_armed = count(emu, r"\] drills: scenario 4 \(Shield Pressure / OoS\) armed")
+    n_armed = count(emu, r"\] drills: scenario 4 \(Shield Pressure\) armed")
     emu.press(0, ["A"], frames=4, after=10)
-    wait_count(emu, "Shield Pressure / OoS armed", r"\] drills: scenario 4 \(Shield Pressure / OoS\) armed", n_armed + 1, 120)
+    wait_count(emu, "Shield Pressure armed", r"\] drills: scenario 4 \(Shield Pressure\) armed", n_armed + 1, 120)
     # Stage Select -> B -> CSS must NOT reopen the boot list.
     state["step"] = "Stage Select back to CSS keeps boot list closed"
     nav.choose_on_css(emu, "mario", "fox")
@@ -427,11 +427,11 @@ def run(emu, opts, taken, notes, state):
     reset_count = emu.u32(sb_addr + 0x0C)
     if active_preset != 4 or reset_count < 1:
         raise nav.NavError(f"boot menu Scenario did not auto-activate (activePreset={active_preset}, resets={reset_count})")
-    notes.append(f"Scenario handoff ok: Shield Pressure / OoS (preset={active_preset}, resets={reset_count})")
+    notes.append(f"Scenario handoff ok: Shield Pressure (preset={active_preset}, resets={reset_count})")
     nav.finish_training(emu)
     state["visits"] += 1
-    wait_count(emu, "the list to reopen on remembered Shield Pressure / OoS row after scenario match",
-               r"\] drills: list opened \(auto\) for port 1, row 3 Shield Pressure / OoS", 1, 300)
+    wait_count(emu, "the list to reopen on remembered Shield Pressure row after scenario match",
+               r"\] drills: list opened \(auto\) for port 1, row 3 Shield Pressure", 1, 300)
     emu.advance(10)
     n_all = count(emu, r"\] drills: page All Modes")
     emu.press(0, ["L"], frames=4, after=10)
@@ -1186,8 +1186,12 @@ def run_wii_inmatch(emu, notes, state, taken):
         if label == "classic":
             emu.advance(8)
             taken.append(emu.screenshot("wii-lab-menu-classic"))
-            # Master-Detail fresh open already starts directly inside Lab row 0 (Frame Advance).
-        # Toggle Frame Advance (Lab row 0) on then off without leaving Lab.
+        # Menu opens on the left Category Rail; enter Lab right pane (and on first open move to row 4 = Frame Advance).
+        wii_press(emu, ctrl["confirm"], frames=10, after=12)
+        if label == "classic":
+            for _ in range(4):
+                wii_press(emu, ctrl["down"], frames=8, after=10)
+        # Toggle Frame Advance (Lab row 4) on then off without leaving Lab.
         n_fa_on = count(emu, r"\] lab: frame advance on")
         wii_press(emu, ctrl["confirm"], frames=10, after=12)
         wait_count(emu, f"wii-inmatch: {label} toggles FA on", r"\] lab: frame advance on", n_fa_on + 1, 120)
@@ -1239,7 +1243,8 @@ def run_wii_inmatch(emu, notes, state, taken):
     state["step"] = "wii-inmatch: Frame Advance on Sideways, Nunchuk, Classic"
     wii_set_extension(emu, "none", PAD_TYPE_WIIMOTE)
     wii_menu_open(emu, sideways, "wii-inmatch: Sideways open for Frame Advance")
-    # Master-Detail reopens directly inside Lab row 0 (Frame Advance); single confirm toggles FA on.
+    # Step 2 closed via Back (returning focus to rail), so confirm enters Lab pane (remembered row 4 = Frame Advance).
+    wii_press(emu, sideways["confirm"], frames=10, after=12)
     n_fa_on = count(emu, r"\] lab: frame advance on")
     wii_press(emu, sideways["confirm"], frames=10, after=12)
     wait_count(emu, "wii-inmatch: Sideways FA on", r"\] lab: frame advance on", n_fa_on + 1, 120)
@@ -1285,8 +1290,9 @@ def run_wii_inmatch(emu, notes, state, taken):
     if fighters.state(p1)["la78"] != f_cls + 1:
         raise nav.NavError(f"wii-inmatch: Classic 'L' expected +1 frame ({f_cls} -> {fighters.state(p1)['la78']})")
 
-    # Turn Frame Advance back off (menu reopens directly on Lab row 0 Frame Advance).
+    # Turn Frame Advance back off (menu opens on left rail with remembered Lab row 4 Frame Advance).
     wii_menu_open(emu, classic, "wii-inmatch: Classic open to turn FA off")
+    wii_press(emu, classic["confirm"], frames=10, after=12)
     n_fa_off = count(emu, r"\] lab: frame advance off")
     wii_press(emu, classic["confirm"], frames=10, after=12)
     wait_count(emu, "wii-inmatch: Classic FA off", r"\] lab: frame advance off", n_fa_off + 1, 120)
@@ -1351,9 +1357,7 @@ def run_wii_inmatch(emu, notes, state, taken):
     state["step"] = "wii-inmatch: leave Training Lab via Lab Menu Return to CSS (Sideways)"
     n_paused = count(emu, r"\] match: paused")
     wii_menu_open(emu, sideways, "wii-inmatch: Sideways open Lab Menu for Return to CSS")
-    # Lab cursor was left on row 0 (Frame Advance): Back (1) focuses Draft C rail
-    # at index 0 (Lab), then LT.MAIN_EXIT (9) Downs reach Return to CSS.
-    wii_press(emu, sideways["back"], frames=9, after=10)
+    # Menu opens directly on the left Category Rail at index 0 (Lab); LT.MAIN_EXIT (9) Downs reach Return to CSS.
     for _ in range(LT.MAIN_EXIT):
         wii_press(emu, sideways["down"], frames=9, after=10)
     wii_press(emu, sideways["confirm"], frames=10, after=12)

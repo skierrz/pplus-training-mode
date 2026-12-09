@@ -358,6 +358,32 @@ namespace extra {
         s_net->geomValid = 0;
     }
 
+    void itemTrainingPrepareSwap()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        removeItemInstanceClean(*s_net, s_net->core.trackedInstanceId);
+        itemTrainingCoreNotifyRemoved(s_net->core);
+        markTrackedTempArchive(*s_net, kItemKindNone);
+        s_net->lastPreloadKind = kItemKindNone;
+        s_net->lastItemStatus = -1;
+        itemTrainingReset();
+    }
+
+    void itemTrainingOnSavestateLoad()
+    {
+        if (s_net == NULL)
+        {
+            return;
+        }
+        // Restored snapshot owns live Brawl items; clear our cached tracking state
+        // without mutating restored itManager archives.
+        s_net->lastItemStatus = -1;
+        itemTrainingReset();
+    }
+
     void itemTrainingRequestRefill()
     {
         if (s_net != NULL)

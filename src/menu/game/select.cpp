@@ -1277,6 +1277,25 @@ namespace select {
         {addrs::rel::kSqTrainingNextState4, 0x932F0008, false}                   // stw r25,0x8(r15)     next state 4
     };
 
+    int humanControllerPort()
+    {
+        gfSceneManager* m = gfSceneManager::getInstance();
+        u8* task = (isRam(m) && isRam(m->m_currentScene))
+                       ? reinterpret_cast<u8*>(game::wordAt(m->m_currentScene, kSceneTask))
+                       : NULL;
+        if (!isRam(task) || game::wordAt(task, kTaskAreaCount) == 0u)
+        {
+            return -1;
+        }
+        u8* area = areaAt(task, 0);
+        if (area == NULL || game::wordAt(area, 0) == 2u)
+        {
+            return -1;
+        }
+        s32 ctrl = static_cast<s32>(game::wordAt(area, kAreaControllerNo));
+        return (ctrl >= 0 && ctrl < iface::kPadCount) ? static_cast<int>(ctrl) : -1;
+    }
+
     const char* reopen()
     {
         u32 sceneDelta = game::code_probe::moduleTextBase(addrs::rel::kModSoraScene, addrs::rel::kSoraSceneText)
@@ -1347,23 +1366,26 @@ namespace select {
                 sp[kPlayerColor] = static_cast<u8>(colorNo);
                 s32 nameId = static_cast<s32>(game::wordAt(area, kAreaNameId));
                 sp[kPlayerNameId] = static_cast<u8>(nameId >= 0 && nameId < kNoNameId ? nameId : kNoNameId);
+                u32 pk = game::wordAt(area, kAreaPlayerKind);
                 if (!hadChoice || sp[kPlayerState] == kStateNone)
                 {
-                    u32 pk = game::wordAt(area, kAreaPlayerKind);
                     sp[kPlayerState] = static_cast<u8>(pk == 1u ? kStateCpu : 0u);
                     if (sp[kPlayerStocks] == 0)
                     {
                         sp[kPlayerStocks] = 4;
                     }
-                    if (pk == 0u)
-                    {
-                        s32 ctrl = static_cast<s32>(game::wordAt(area, kAreaControllerNo));
-                        sp[kPlayerController] = static_cast<u8>(ctrl >= 0 && ctrl < 4 ? ctrl + 1 : 1);
-                    }
-                    else
-                    {
-                        sp[kPlayerController] = 0;
-                    }
+                }
+                if (pk == 0u)
+                {
+                    int wantPort = training::controllingPort();
+                    s32 ctrl = (wantPort >= 0 && wantPort < iface::kPadCount)
+                                   ? static_cast<s32>(wantPort)
+                                   : static_cast<s32>(game::wordAt(area, kAreaControllerNo));
+                    sp[kPlayerController] = static_cast<u8>(ctrl >= 0 && ctrl < iface::kPadCount ? ctrl + 1 : 1);
+                }
+                else if (!hadChoice || sp[kPlayerState] == kStateNone)
+                {
+                    sp[kPlayerController] = 0;
                 }
                 flushedAny = true;
             }

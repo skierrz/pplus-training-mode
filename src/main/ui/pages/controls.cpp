@@ -7,6 +7,7 @@
 #include "main/storage/notice.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
+#include "shared/game/menu_sound.h"
 
 namespace tm {
 namespace ui {
@@ -92,6 +93,26 @@ namespace pages {
         s_prevDecrement = c.decrementButton;
     }
 
+    static void drillSuccessSoundChanged()
+    {
+        int id = -1;
+        float vol = 1.0f;
+        if (game::drillSuccessCueSpec(main::settings().controls.drillSuccessSound, id, vol))
+        {
+            ui::auditionAudioCueStyled(id, vol, 0);
+        }
+    }
+
+    static void drillMissSoundChanged()
+    {
+        int id = -1;
+        int autoStop = 0;
+        if (game::drillMissCueSpec(main::settings().controls.drillMissSound, id, autoStop))
+        {
+            ui::auditionAudioCueStyled(id, 1.0f, autoStop);
+        }
+    }
+
     static void resetSettingsOnlyPressed()
     {
         runResetDataAction(0);
@@ -118,11 +139,19 @@ namespace pages {
     TM_LABELS_BEGIN(kMenuAccentLabels)
         TM_L("P+ Teal") TM_L("Brawl Navy") TM_L("Subspace Violet") TM_L("Crimson Steel") TM_L("SD Custom")
     TM_LABELS_END
+    TM_LABELS_BEGIN(kDrillSuccessSfx)
+        TM_L("Off") TM_L("Coin") TM_L("Chime") TM_L("Confirm") TM_L("Impact")
+    TM_LABELS_END
+    TM_LABELS_BEGIN(kDrillMissSfx)
+        TM_L("Off") TM_L("Beep") TM_L("Tick") TM_L("Buzz")
+    TM_LABELS_END
     TM_LABELS_ASSERT(kAdvanceButton, main::kAdvanceButtonCount, tm_adv_btn_labels_match);
     TM_LABELS_ASSERT(kDecrementButton, main::kDecrementButtonCount, tm_dec_btn_labels_match);
     TM_LABELS_ASSERT(kDpadDown, main::kDownCount, tm_dpad_down_labels_match);
     TM_LABELS_ASSERT(kMenuStyle, main::kMenuStyleCount, tm_menu_style_labels_match);
     TM_LABELS_ASSERT(kMenuAccentLabels, main::kMenuAccentCount, tm_menu_accent_labels_match);
+    TM_LABELS_ASSERT(kDrillSuccessSfx, game::kDrillSfxSuccessCount, tm_drill_succ_sfx_labels_match);
+    TM_LABELS_ASSERT(kDrillMissSfx, game::kDrillSfxMissCount, tm_drill_miss_sfx_labels_match);
 
     static const Option kRows[] = {
         TM_CHOICE_P("Frame Advance Button", controls.advanceButton, kAdvanceButton, main::kAdvanceButtonCount, main::kAdvanceL, advanceButtonChanged),
@@ -133,6 +162,8 @@ namespace pages {
         TM_CHOICE_P("D-Pad Right", controls.dpadRight, kDpadRight, 2, savestate::kRightSaveState, NULL),
         TM_CHOICE_P("Menu Style", controls.menuStyle, kMenuStyle, main::kMenuStyleCount, main::kMenuStyleRail, NULL),
         TM_CHOICE_P("Menu Accent", osd.menuAccent, kMenuAccentLabels, main::kMenuAccentCount, main::kMenuAccentTeal, NULL),
+        TM_CHOICE_P("Drill Success Sound", controls.drillSuccessSound, kDrillSuccessSfx, game::kDrillSfxSuccessCount, game::kDrillSfxSuccessCoin, drillSuccessSoundChanged),
+        TM_CHOICE_P("Drill Miss Sound", controls.drillMissSound, kDrillMissSfx, game::kDrillSfxMissCount, game::kDrillSfxMissBeep, drillMissSoundChanged),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
         TM_TOGGLE("Replay Takeover", controls.replayTakeover, 0, NULL),
         TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),

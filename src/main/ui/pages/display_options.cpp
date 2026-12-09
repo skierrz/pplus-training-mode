@@ -11,7 +11,7 @@ namespace pages {
     TM_LABELS_BEGIN(kPsaTargets) TM_L("Off") TM_L("P1") TM_L("CPU") TM_LABELS_END
     TM_LABELS_BEGIN(kFrameMeterModes) TM_L("Off") TM_L("On") TM_LABELS_END
     TM_LABELS_BEGIN(kComboCounterModes) TM_L("Off") TM_L("True") TM_L("String (45f)") TM_LABELS_END
-    TM_LABELS_BEGIN(kMatchHudModes) TM_L("Off") TM_L("On") TM_L("Timer Only") TM_LABELS_END
+    TM_LABELS_BEGIN(kMatchHudModes) TM_L("On") TM_L("Timer Only") TM_L("Off") TM_LABELS_END
     TM_LABELS_BEGIN(kViewerModes) TM_L("Show Action") TM_L("Show Button") TM_LABELS_END
     TM_LABELS_BEGIN(kHitboxColors)
         TM_L("Classic") TM_L("Sweetspots") TM_L("Priority")
@@ -20,9 +20,9 @@ namespace pages {
         TM_L("Off") TM_L("Live DI") TM_L("Survival Guide") TM_L("Surv + Combo") TM_L("All (+ No DI)")
     TM_LABELS_END
     TM_LABELS_BEGIN(kStudyModes) TM_L("Off") TM_L("Frame Adv") TM_L("Always") TM_LABELS_END
-    // In main::TimingMeterMode order (main/settings.h); ActOut (3) retired via NA, index 4 = Both.
+    // In main::TimingMeterMode order (main/settings.h).
     TM_LABELS_BEGIN(kTimingMeter)
-        TM_L("Off") TM_L("L-Cancel") TM_L("Wavedash") TM_L(TM_UNAVAILABLE_LABEL "Actionable") TM_L("Both")
+        TM_L("Off") TM_L("L-Cancel") TM_L("Wavedash")
     TM_LABELS_END
     // In main::TechSparkleMode order (main/settings.h).
     TM_LABELS_BEGIN(kTechSparkle) TM_L("Off") TM_L("Perfect Wavedash") TM_L("Short Hop") TM_L("Both") TM_LABELS_END

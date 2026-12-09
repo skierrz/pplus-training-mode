@@ -981,7 +981,7 @@ def _emit_osd_menu(
             f"                sp.data = {sp_data};",
             f"                sp.onChange = {sp.on_change};",
             f"                sp.enabled = {sp.enabled};",
-            "                while (*nm++ != '\\0') {}",
+            "                if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
             "            }",
         ]
     lines += [
@@ -1007,7 +1007,7 @@ def _emit_osd_menu(
     if ft_idx is None:
         raise ValueError("osd_menu.cpp: fighterTechRowEnabled row not found in kIndivRows")
     lines += [
-        "            while (*nm++ != '\\0') {}",
+        "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
         "        s_osdIndivRows = ibuf;",
         f"        s_fighterTechDefName = ibuf[{ft_idx}].name;",
@@ -1129,7 +1129,7 @@ def _emit_stage_cast(
         "            o.data = pageStr(kCastLblOffs[sp.labelIdx]);",
         "            o.onChange = sp.isStage ? main::extraStageOptionsChanged : main::extraCharacterRng;",
         "            o.enabled = kCastGates[sp.gateIdx];",
-        "            while (*nm++ != '\\0') {}",
+        "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
     ]
     for tidx, tr in enumerate(tail_rows):
@@ -1147,7 +1147,7 @@ def _emit_stage_cast(
             f"            o.data = {tr.data};",
             f"            o.onChange = {tr.on_change};",
             f"            o.enabled = {tr.enabled};",
-            "            while (*nm++ != '\\0') {}",
+            "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
             "        }",
         ]
     lines += [
@@ -1231,7 +1231,7 @@ def _emit_color_overlays(
         "            c = h;",
         "            c.offset = static_cast<u16>(h.offset + delta);",
         f"            c.onChange = i == 0 ? {cpu[0].on_change} : {cpu[1].on_change};",
-        "            while (*nm++ != '\\0') {}",
+        "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
         "        kHmnOverlays.options = buf;",
         f"        kHmnOverlays.count = {n};",
@@ -1297,7 +1297,7 @@ def _emit_info_display(
         "            c.offset = static_cast<u16>(h.offset + delta);",
         f"            c.onChange = i == 0 ? {cpu[0].on_change} : {cpu[1].on_change};",
         "            c.enabled = NULL;",
-        "            while (*nm++ != '\\0') {}",
+        "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
         "        kHmnInfo.options = buf;",
         f"        kHmnInfo.count = {n};",
@@ -1348,7 +1348,7 @@ def _emit_slot_chances(
         "            o.data = pct;",
         f"            o.onChange = {rows[0].on_change};",
         "            o.enabled = kGates[i];",
-        "            while (*nm++ != '\\0') {}",
+        "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
         "        s_slotChanceRows = buf;",
         "        syncSlotChancesSide();",
@@ -1481,7 +1481,7 @@ def _emit_cpu_options(
         "            }",
         "            u8 idx = static_cast<u8>(kSpec[i] & 0x7Fu);",
         "            s8 def = static_cast<s8>(kSpec[i] >> 7);",
-        "            const char* raw = idx == 0 ? pageStr(kPs_pool_nothing) : packedLabelAt(kLists[cat], idx);",
+        "            const char* raw = (idx == 0 || !pageStringsReady()) ? pageStr(kPs_pool_nothing) : packedLabelAt(kLists[cat], idx);",
         "            u8 gateIdx = static_cast<u8>(cat);",
         "            if (raw[0] == TM_DJC_LABEL[0])",
         "            {",

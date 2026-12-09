@@ -115,7 +115,7 @@ namespace pages {
     {
         return editPoolActive(kPresetShieldPressure, cpu::kListShield,
                               scenarioShieldOffenseActive()
-                                  && presetFieldEq(kPresetShieldPressure, offsetof(ScenarioMenuState, oosAction), 7, true));
+                                  && presetFieldEq(kPresetShieldPressure, offsetof(ScenarioMenuState, oosAction), 10, true));
     }
     static bool scenarioShieldDefenseActive()
     {
@@ -173,12 +173,12 @@ namespace pages {
 
 #ifndef __MWERKS__
     TM_LABELS_BEGIN(kPresets)
-        TM_L("Off") TM_L("Combo Lab") TM_L("Techchase") TM_L("Edgeguard") TM_L("Shield Pressure / OoS")
-        TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense / Throw DI")
-        TM_L("SDI Training") TM_L("Crouch Cancelling")
+        TM_L("Off") TM_L("Combo Lab") TM_L("Techchase") TM_L("Edgeguard") TM_L("Shield Pressure")
+        TM_L("Shield Drop") TM_L("Ledgetech") TM_L("Slide-Off") TM_L("Grab Defense")
+        TM_L("SDI Training") TM_L("Crouch Cancel")
     TM_LABELS_END
     TM_LABELS_BEGIN(kSides) TM_L("Right") TM_L("Left") TM_L("Random") TM_L("Alternate") TM_LABELS_END
-    TM_LABELS_BEGIN(kVariances) TM_L("Off") TM_L("Low") TM_L("Med") TM_L("High") TM_LABELS_END
+    TM_LABELS_BEGIN(kVariances) TM_L("Off") TM_L("Low") TM_L("Medium") TM_L("High") TM_LABELS_END
     TM_LABELS_BEGIN(kTechSetups) TM_L("Tumble Drop") TM_L("Free Hit") TM_LABELS_END
     TM_LABELS_BEGIN(kTechPositions)
         TM_L("Ground") TM_L("Platform 1") TM_L("Platform 2") TM_L("Platform 3") TM_L("Platform 4") TM_L("Custom")
@@ -193,7 +193,8 @@ namespace pages {
     TM_LABELS_BEGIN(kEdgeResets) TM_L("Stage Safe") TM_L("Ledge Grab") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldRoles) TM_L("Offense") TM_L("Defense") TM_LABELS_END
     TM_LABELS_BEGIN(kOosActions)
-        TM_L("Grab") TM_L("Up B") TM_L("Spotdodge") TM_L("Roll Away") TM_L("SH Nair") TM_L("Wavedash") TM_L("Random") TM_L("Custom Pool")
+        TM_L("Grab") TM_L("Up B") TM_L("Up Smash") TM_L("Down B") TM_L("Spotdodge") TM_L("Roll Away")
+        TM_L("SH Nair") TM_L("SH Bair") TM_L("Wavedash Away") TM_L("Random") TM_L("Custom Mix")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDefAttacks)
         TM_L("SHFFL Nair") TM_L("SHFFL Dair") TM_L("SHFFL Bair") TM_L("Dash Attack") TM_L("Getup Attack") TM_L("Random")
@@ -204,15 +205,15 @@ namespace pages {
         TM_L("Close Low") TM_L("Deep Low") TM_L("Far Out") TM_L("High") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kLedgetechAttacks)
-        TM_L("D-Tilt") TM_L("F-Tilt") TM_L("F-Smash") TM_L("D-Smash") TM_L("Dair") TM_L("Neutral B") TM_L("Side B") TM_L("Random")
+        TM_L("D-Smash") TM_L("D-Tilt") TM_L("F-Tilt") TM_L("F-Smash") TM_L("Dair") TM_L("Neutral B") TM_L("Side B") TM_L("Random")
     TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropPlats) TM_L("Left") TM_L("Right") TM_L("Top") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropAttacks)
-        TM_L("Full-Hop U-Air") TM_L("SHFFL Aerial") TM_L("On-Plat") TM_L("Random") TM_L("Off")
+        TM_L("Full Hop Uair") TM_L("SHFFL Aerial") TM_L("On-Plat") TM_L("Random") TM_L("Off")
     TM_LABELS_END
-    TM_LABELS_BEGIN(kShieldDropSpacing) TM_L("Random") TM_L("Close") TM_L("Under") TM_L("Far") TM_LABELS_END
+    TM_LABELS_BEGIN(kShieldDropSpacing) TM_L("Close") TM_L("Under") TM_L("Far") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kShieldDropFacing) TM_L("Toward") TM_L("Away") TM_L("Random") TM_LABELS_END
-    TM_LABELS_BEGIN(kSlideOffStarts) TM_L("Knockdown") TM_L("Tumble") TM_L("Standing") TM_LABELS_END
+    TM_LABELS_BEGIN(kSlideOffStarts) TM_L("Standing") TM_L("Knockdown") TM_L("Tumble") TM_LABELS_END
     TM_LABELS_BEGIN(kSlideOffAttacks)
         TM_L("Under Uair") TM_L("Under Fair") TM_L("Under Nair") TM_L("On-Plat F-Tilt") TM_L("Random")
     TM_LABELS_END
@@ -230,7 +231,7 @@ namespace pages {
     TM_LABELS_BEGIN(kLedgeSides) TM_L("Same Side") TM_L("Opposite") TM_L("Random") TM_LABELS_END
     TM_LABELS_BEGIN(kLedgeInvulns) TM_L("P+ 5-Grab Limit") TM_L("Unlimited") TM_LABELS_END
     TM_LABELS_BEGIN(kPracticeTargets) TM_L("Off") TM_L("Stationary CPU") TM_L("Shielding CPU") TM_L("Moving CPU") TM_LABELS_END
-    TM_LABELS_BEGIN(kComboPostEscapes) TM_L("Dodge") TM_L("Jump Out") TM_L("Counter") TM_L("Custom Pool") TM_L("None") TM_LABELS_END
+    TM_LABELS_BEGIN(kComboPostEscapes) TM_L("Dodge") TM_L("Jump Out") TM_L("Counter") TM_L("Custom Mix") TM_L("None") TM_LABELS_END
     TM_LABELS_BEGIN(kComboResetDelays) TM_L("Instant") TM_L("15f") TM_L("30f") TM_L("45f") TM_L("60f") TM_LABELS_END
     TM_LABELS_BEGIN(kComboResetTargets) TM_L("Both Fighters") TM_L("CPU Only") TM_L("Load State") TM_LABELS_END
     TM_LABELS_BEGIN(kComboTechLabels) TM_L("Random") TM_L("In Place") TM_L("Away") TM_L("Toward") TM_L("Miss") TM_LABELS_END
@@ -253,12 +254,12 @@ namespace pages {
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled, TM_SCEN_OFF(autoReset),
                0, 1, 1, "Auto-Reset", NULL, main::extraScenarioChanged, scenarioActive),
         TM_SCEN_CHOICE("Side", side, kSides, 4, 0, scenarioSideActive),
-        TM_SCEN_CHOICE("Spacing & % Jitter", variance, kVariances, 4, 0, scenarioActive),
+        TM_SCEN_CHOICE("Random Spacing", variance, kVariances, 4, 0, scenarioActive),
         // Combo Lab inline quick-knobs
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.postHitstunEscape),
                         main::kComboEscapeCount, main::kComboEscapeDodge, "Combo Escape", kComboPostEscapes,
                         comboEscapeChanged, scenarioComboLabActive),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Escape Pool", NULL,
+        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Escape Mix", NULL,
                NULL, scenarioEditAirPoolActive),
         TM_ROW_CHOICE_P(::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.resetDelay), main::kComboDelayCount,
                         main::kComboDelay30, "Reset Delay", kComboResetDelays, NULL, scenarioComboLabActive),
@@ -292,10 +293,10 @@ namespace pages {
         TM_SCEN_CHOICE("CPU Double Jump", edgeguardDj, kEdgeDjs, 3, 0, scenarioEdgeguardSpawnActive),
         TM_SCEN_CHOICE("Recovery Mixup", edgeguardMixup, kEdgeMixups, 4, 0, scenarioEdgeguardActive),
         TM_SCEN_CHOICE("Reset On", edgeguardReset, kEdgeResets, 2, 0, scenarioEdgeguardActive),
-        // Shield Pressure / OoS rows
+        // Shield Pressure rows
         TM_SCEN_CHOICE("Role", shieldRole, kShieldRoles, 2, 0, scenarioShieldPressureActive),
-        TM_SCEN_CHOICE("CPU OoS", oosAction, kOosActions, 8, 0, scenarioShieldOffenseActive),
-        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit Shield Pool", NULL,
+        TM_SCEN_CHOICE("CPU OoS", oosAction, kOosActions, 11, 0, scenarioShieldOffenseActive),
+        TM_ROW(::tm::ui::kKindMenu, ::tm::ui::kFlagHideWhenDisabled, 0, 0, P_COUNTER_POOL, 0, "Edit OoS Mix", NULL,
                NULL, scenarioEditShieldPoolActive),
         TM_SCEN_CHOICE("CPU Attack", shieldDefAttack, kShieldDefAttacks, 6, 0, scenarioShieldDefenseActive),
         // Ledgetech rows
@@ -305,14 +306,14 @@ namespace pages {
         TM_ROW_CHOICE_P(::tm::ui::kFlagScratch | ::tm::ui::kFlagHideWhenDisabled,
                         TM_SCEN_OFF(ledgetechDj), 2, 0, "P1 Double Jump", kEdgeDjs, main::extraScenarioChanged,
                         scenarioLedgetechActive),
-        TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 8, 3, scenarioLedgetechActive),
+        TM_SCEN_CHOICE("CPU Edgeguard", ledgetechAttack, kLedgetechAttacks, 8, 0, scenarioLedgetechActive),
         // Shield Drop rows
         TM_SCEN_CHOICE("Platform", shieldDropPlat, kShieldDropPlats, 4, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Attack", shieldDropAttack, kShieldDropAttacks, 5, 0, scenarioShieldDropActive),
         TM_SCEN_CHOICE("CPU Spacing", shieldDropSpacing, kShieldDropSpacing, 4, 0, scenarioSdSpacingActive),
         TM_SCEN_CHOICE("CPU Facing", shieldDropFacing, kShieldDropFacing, 3, 0, scenarioSdFacingActive),
         // Slide-Off rows
-        TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 2, scenarioSlideOffActive),
+        TM_SCEN_CHOICE("P1 Start", slideOffStart, kSlideOffStarts, 3, 0, scenarioSlideOffActive),
         TM_SCEN_CHOICE("CPU Attack", slideOffAttack, kSlideOffAttacks, 5, 0, scenarioSlideOffActive),
         // Grab Defense rows
         TM_SCEN_CHOICE("CPU Action", grabAction, kGrabActions, 7, 0, scenarioGrabActive),
@@ -331,7 +332,7 @@ namespace pages {
         TM_PRAC_CHOICE("Ledge Side", ledgeResetSide, kLedgeSides, 3, 0, practiceLedgeActive),
         TM_PRAC_TOGGLE("Ledge Auto-Reset", ledgeAutoReset, 1, practiceLedgeActive),
         TM_PRAC_CHOICE("Ledgegrab Limit", ledgeInvulnLimit, kLedgeInvulns, 2, 0, practiceLedgeActive),
-        TM_PRAC_CHOICE("Practice Dummy", lcancelTarget, kPracticeTargets, 4, 1, practiceLcActive),
+        TM_PRAC_CHOICE("Practice Dummy", lcancelTarget, kPracticeTargets, 4, 0, practiceLcActive),
         TM_PRAC_CHOICE("Practice Dummy", floatDjcTarget, kPracticeTargets, 4, 0, practiceFloatActive),
         TM_PRAC_TOGGLE("Target Zone", wdTargetZone, 0, practiceWdActive),
         TM_ROW(::tm::ui::kKindToggle, ::tm::ui::kFlagHideWhenDisabled, TM_FIELD(comboTrainer.randomizePosition), 0, 1,

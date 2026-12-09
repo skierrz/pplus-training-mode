@@ -171,8 +171,8 @@ TEST(counter_pool, mix_and_match_never_locks_out_single_rows_or_hides_custom_poo
     const ui::Page& pool = ui::pages::kCounterPool;
     ui::menuStep(menu, st, noop);
     CHECK_EQ(0, ui::optionValue(menu, pool.options[0])); // Ground
-    CHECK(strcmp(pool.options[1].name, "Reset Pool") == 0);
-    CHECK(strcmp(pool.options[2].name, "Clear Pool") == 0);
+    CHECK(strcmp(pool.options[1].name, "Reset Mix") == 0);
+    CHECK(strcmp(pool.options[2].name, "Clear Mix") == 0);
 
     main::setExtraHooks(NULL);
     storage::detach();
@@ -378,9 +378,9 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
     const ui::Page& pool = ui::pages::kCounterPool;
 
     int postHitstunRow = findRowByName(scen, "Combo Escape");
-    int editAirRow = findRowByName(scen, "Edit Escape Pool");
+    int editAirRow = findRowByName(scen, "Edit Escape Mix");
     int cpuOosRow = findRowByName(scen, "CPU OoS");
-    int editShieldRow = findRowByName(scen, "Edit Shield Pool");
+    int editShieldRow = findRowByName(scen, "Edit OoS Mix");
     REQUIRE(postHitstunRow >= 0 && editAirRow == postHitstunRow + 1);
     REQUIRE(cpuOosRow >= 0 && editShieldRow == cpuOosRow + 1);
     CHECK_EQ(ui::kKindMenu, static_cast<int>(scen.options[editAirRow].kind));
@@ -424,16 +424,16 @@ TEST(counter_pool, scenarios_one_click_edit_air_and_shield_pool_jumps)
     ui::menuStep(menu, st, inB);
     CHECK_EQ(ui::pages::P_SCENARIOS, ui::currentPage(st));
 
-    // 2. Shield Pressure - Offense: Edit Shield Pool hidden unless Role == Offense (0) && CPU OoS == Custom Pool (7).
+    // 2. Shield Pressure - Offense: Edit OoS Mix hidden unless Role == Offense (0) && CPU OoS == Custom Mix (10).
     sm->preset = ui::pages::kPresetShieldPressure;
     sm->shieldRole = 0;
     sm->oosAction = 0; // Grab
     CHECK(!rowVisible(scen.options[editShieldRow]));
     sm->shieldRole = 1; // Defense
-    sm->oosAction = 7;
+    sm->oosAction = 10;
     CHECK(!rowVisible(scen.options[editShieldRow]));
     sm->shieldRole = 0; // Offense
-    sm->oosAction = 7;  // Custom Pool
+    sm->oosAction = 10; // Custom Mix
     CHECK(rowVisible(scen.options[editShieldRow]));
     CHECK(!rowVisible(scen.options[editAirRow]));
 

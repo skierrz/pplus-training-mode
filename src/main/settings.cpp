@@ -9,6 +9,7 @@
 #include "main/storage/areas.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/pages/cpu_rows.h"
+#include "shared/game/menu_sound.h"
 
 namespace tm {
 namespace main {
@@ -120,9 +121,9 @@ namespace main {
                 s.overlay[side].groups[g] = clampU8(s.overlay[side].groups[g], game::kOverlayChoiceCount - 1);
             }
         }
-        // Upgrade legacy timingMeter == ActOut -> Off, legacy 0..10 OSD opacity
-        // -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
-        if (s.osd.timingMeter == kTimingMeterActOut)
+        // Upgrade legacy timingMeter >= kTimingMeterCount (retired ActOut/Both) -> Off,
+        // legacy 0..10 OSD opacity -> 3-choice OSD Style, and deprecated TechInvis All -> Hide CPU.
+        if (s.osd.timingMeter >= kTimingMeterCount)
         {
             s.osd.timingMeter = kTimingMeterOff;
         }
@@ -186,6 +187,8 @@ namespace main {
             TM_CLAMP(display.diVectorMode, 0, kDiGuideModeCount - 1),
             TM_CLAMP(controls.skipReadyGo, 0, 1),
             TM_CLAMP(controls.replayTakeover, 0, 1),
+            TM_CLAMP(controls.drillSuccessSound, 0, game::kDrillSfxSuccessCount - 1),
+            TM_CLAMP(controls.drillMissSound, 0, game::kDrillSfxMissCount - 1),
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
             TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),
             TM_CLAMP(info[1].size, 0, kInfoSizeCount - 1),
@@ -219,6 +222,15 @@ namespace main {
             TM_CLAMP(cpu.options.techLockout, 0, 1),
             TM_CLAMP(cpu.options.shieldTiming, 0, cpu::kShieldTimingCount - 1),
             TM_CLAMP(cpu.options.autoLCancel, 0, 1),
+            TM_CLAMP(cpu.options.multiReversal, 0, 1),
+            TM_CLAMP(cpu.options.revSlot2Delay[0], 0, 30),
+            TM_CLAMP(cpu.options.revSlot2Delay[1], 0, 30),
+            TM_CLAMP(cpu.options.revSlot2Delay[2], 0, 30),
+            TM_CLAMP(cpu.options.revSlot2Delay[3], 0, 30),
+            TM_CLAMP(cpu.options.revSlot2Weight[0], 0, 100),
+            TM_CLAMP(cpu.options.revSlot2Weight[1], 0, 100),
+            TM_CLAMP(cpu.options.revSlot2Weight[2], 0, 100),
+            TM_CLAMP(cpu.options.revSlot2Weight[3], 0, 100),
             TM_CLAMP(comboTrainer.enabled, 0, 1),
             TM_CLAMP(comboTrainer.fixPosition, 0, 1),
             TM_CLAMP(comboTrainer.randOnGround, 0, 1),

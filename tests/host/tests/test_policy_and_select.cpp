@@ -210,14 +210,14 @@ TEST(stage6b_vs, hud_overlays_page_appends_offline_vs_row_and_description)
     CHECK(strcmp(gen.options[10].name, "Return to Mode Select") == 0);
 
     const ui::Page& ctrls = ui::pages::kControls;
-    REQUIRE(ctrls.count == 13);
-    CHECK(strcmp(ctrls.options[10].name, "Offline VS Displays") == 0);
-    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[10].kind));
-    CHECK_EQ(0, static_cast<int>(ctrls.options[10].def));
-    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[10].offset);
-    CHECK((ctrls.options[10].flags & ui::kFlagTabsOnly) == 0);
+    REQUIRE(ctrls.count == 15);
+    CHECK(strcmp(ctrls.options[12].name, "Offline VS Displays") == 0);
+    CHECK_EQ(static_cast<int>(ui::kKindToggle), static_cast<int>(ctrls.options[12].kind));
+    CHECK_EQ(0, static_cast<int>(ctrls.options[12].def));
+    CHECK_EQ(static_cast<u16>(offsetof(Settings, general.offlineVersus)), ctrls.options[12].offset);
+    CHECK((ctrls.options[12].flags & ui::kFlagTabsOnly) == 0);
 
-    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 10);
+    const char* desc = extra::optionDesc(ui::pages::P_CONTROLS, 12);
     REQUIRE(desc != NULL);
     CHECK(desc[0] != '\0');
 }
@@ -458,6 +458,7 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
     static const int kSoloAny[] = {
         drills::kDrillLedgedash,
         drills::kDrillWavedash,
+        drills::kDrillLCancel,
         drills::kDrillComboBreakRush
     };
     for (u32 i = 0; i < sizeof(kSoloAny) / sizeof(kSoloAny[0]); i++)
@@ -473,10 +474,9 @@ TEST(select_rules, strictly_solo_and_2p_drill_classification_is_complete)
         CHECK(r == drills::selectRuleOf(kSoloAny[i]));
     }
 
-    // 2P unrestricted modes return NULL (L-Cancel supports Target = CPU).
+    // 2P unrestricted modes return NULL.
     static const int kTwoPlayer[] = {
         drills::kDrillNone,
-        drills::kDrillLCancel,
         drills::kDrillPowershield,
         drills::kDrillRar,
         drills::kDrillDacus,

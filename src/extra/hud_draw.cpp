@@ -409,17 +409,6 @@ namespace extra {
             float cx = bar.x0 + innerPadX + i2f(k) * (cellW + gap);
             gfx::Rgba fillCol = (repStrip && isEmpty) ? fadeRgba(0x262626D0u, alpha) : col;
             gfx::fillRect(cx, cellTop, cellW, cellH, fillCol);
-            if (!repStrip && fx != NULL && k < 32)
-            {
-                const u32 fbit = 1u << k;
-                if ((fx->frostMask & fbit) != 0u || (fx->dimFrostMask & fbit) != 0u)
-                {
-                    // 2px top & bottom Ice-White frost caps (480i CRT-safe, luminance+shape CVD-proof).
-                    gfx::Rgba fc = fadeRgba((fx->frostMask & fbit) != 0u ? 0xF4FAFFFFu : 0xF4FAFF70u, alpha);
-                    gfx::fillRect(cx, cellTop, cellW, 2.0f, fc);
-                    gfx::fillRect(cx, cellTop + cellH - 2.0f, cellW, 2.0f, fc);
-                }
-            }
             if (!repStrip && fx != NULL && fx->flashCell == k && fx->flashAlpha > 0.01f)
             {
                 u32 fa = static_cast<u32>(math::clampFloatToS32(fx->flashAlpha * 185.0f * alpha, 0, 220));
@@ -427,36 +416,15 @@ namespace extra {
             }
         }
 
-        // Crisp flush vertical Landing / Release seam divider on the left edge of `fx->seamCell`.
+        // Crisp flush vertical Landing / Release seam divider centered on the cell gap.
         if (!repStrip && fx != NULL && fx->seamCell > 0 && fx->seamCell < n)
         {
-            float sx = i2f(f2i(bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f + 0.5f));
-            gfx::fillRect(sx - 1.5f * xs, bar.y0, 3.0f * xs, bh, fadeRgba(0x080808E8u, alpha));
-            gfx::fillRect(sx - 0.75f * xs, cellTop, 1.5f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
+            float sx = bar.x0 + innerPadX + i2f(fx->seamCell) * (cellW + gap) - gap * 0.5f;
+            gfx::fillRect(sx - 1.1f * xs, bar.y0, 2.2f * xs, bh, fadeRgba(0x080808F0u, alpha));
+            gfx::fillRect(sx - 0.6f * xs, cellTop, 1.2f * xs, cellH, fadeRgba(0xF8FCFFFFu, alpha));
         }
 
-        // Slim icy-white Hitlag freeze underline beneath ONLY the frames frozen in hitlag
-        // (distinct from red/green Early/Window colors so there is zero double-bar confusion).
-        float subBarBot = bar.y1;
-        if (!repStrip && fx != NULL && fx->hitlagBits != 0u && fx->hitlagCount > 0u)
-        {
-            const float hlY = bar.y1 + 1.0f;
-            const float hlH = 2.5f;
-            int maxHl = fx->hitlagCount > 16u ? 16 : static_cast<int>(fx->hitlagCount);
-            gfx::Rgba hlCol = fadeRgba(ui::timingTerrainColor(ui::kTimingHitlag, ui::activeColorblindMode()), alpha);
-            for (int b = 0; b < maxHl; b++)
-            {
-                int cellIdx = static_cast<int>(fx->hitlagEndCell) - b;
-                if (cellIdx < 0 || cellIdx >= n) break;
-                if ((fx->hitlagBits & (1u << b)) != 0u)
-                {
-                    float hx = bar.x0 + innerPadX + i2f(cellIdx) * (cellW + gap);
-                    gfx::fillRect(hx - 0.5f * xs, hlY - 0.5f, cellW + xs, hlH + 1.0f, troughCol);
-                    gfx::fillRect(hx, hlY, cellW, hlH, hlCol);
-                }
-            }
-            subBarBot = hlY + hlH;
-        }
+        const float subBarBot = bar.y1;
 
         // Crisp boundary ticks for green-window end markers ("7f" ... "1f") with floating outlined labels.
         if (hasTicks)
@@ -552,7 +520,7 @@ namespace extra {
 
     static bool hudTrainingSidebarShown()
     {
-        return game::trainingGameMode() && main::settings().display.hud != 0 && ui::matchHudCounterShown();
+        return game::trainingGameMode() && main::settings().display.hud != main::kMatchHudOff && ui::matchHudCounterShown();
     }
 
     void drawStatPlate(const StatPlateRow* rows, int count, float aboveBottom, bool wide, float alpha)
@@ -572,7 +540,7 @@ namespace extra {
 
         // Pass 1: all quads (equal cell heights bh / count, seam-centered 2px dividers).
         const float cellH = bh / i2f(count);
-        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x10101090u, alpha));
+        drawSmokedPlate(b.x0, b.y0, bw, bh, fadeRgba(0x0C0E14D8u, alpha));
         for (int i = 1; i < count; i++)
         {
             float seamY = b.y0 + i2f(i) * cellH;
@@ -590,7 +558,7 @@ namespace extra {
             float blockTop = cellTop + (cellH - kBlockH) * 0.5f;
             if (rows[i].label != NULL && rows[i].label[0] != '\0')
             {
-                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xCCCCCCFFu, kLabelCap, maxW, alpha);
+                drawShadowCapCenterAlpha(cx, blockTop, rows[i].label, 0xD8DCE4FFu, kLabelCap, maxW, alpha);
             }
             if (rows[i].value != NULL && rows[i].value[0] != '\0')
             {
@@ -935,7 +903,7 @@ namespace extra {
         float wH = hr > 0 ? infoWidth(s.info[0].size, wide) : 0.0f;
         float wC = cr > 0 ? infoWidth(s.info[1].size, wide) : 0.0f;
         float w = wH > wC ? wH : wC;
-        bool counter = game::trainingGameMode() && s.display.hud != 0
+        bool counter = game::trainingGameMode() && s.display.hud != main::kMatchHudOff
                        && (ui::matchHudCounterShown() || ui::matchHudComboCounterShown());
         Box band = topBand();
         float top = infoTop(band, w, wide);
@@ -1062,19 +1030,19 @@ namespace extra {
     {
 #ifndef TM_MODULE_EXTRA
         static const char kHints[] =
-            "D-Left: Reset   L+Up: Mode\0"             // 0
-            "D-Left: Reset   D-Down: Place CPU\0"      // 1
-            "D-Left/Right: Snap Ledge   L+Up: Mode\0"  // 2
-            "L+D-Pad: CPU %\0"                         // 3
-            "L+D-Pad: CPU %   D-Down: Place CPU\0"     // 4
-            "D-Up: Plat   D-Right: Pin Spot   D-Left: Reset\0"    // 5
-            "D-Up/Dn: Plat   D-Right: Pin Spot   D-Left: Reset\0" // 6
-            "D-Up: Platform   D-Left/Right: Spacing\0" // 7
-            "D-Left/Right: Spacing\0"                  // 8
-            "D-Left/Right: Edge Dist\0"                // 9
-            "D-Left: Reset\0"                          // 10
-            "L+Left: Reset   L+Up: Mode\0"             // 11
-            "L+Up: Focus   D-Right: Give Item";        // 12
+            "D-Left: Reset | L+D-Up: Mode\0"                     // 0
+            "D-Left: Reset | D-Down: Place CPU\0"                // 1
+            "D-Left/Right: Snap Ledge | L+D-Up: Mode\0"          // 2
+            "L+D-Pad: CPU %\0"                                   // 3
+            "L+D-Pad: CPU % | D-Down: Place CPU\0"               // 4
+            "D-Up: Plat | D-Right: Pin Spot | D-Left: Reset\0"   // 5
+            "D-Up/Dn: Plat | D-Right: Pin Spot | D-Left: Reset\0"// 6
+            "D-Up: Platform | D-Left/Right: Spacing\0"           // 7
+            "D-Left/Right: Spacing\0"                            // 8
+            "D-Left/Right: Edge Dist\0"                          // 9
+            "D-Left: Reset\0"                                    // 10
+            "L+D-Left: Reset | L+D-Up: Mode\0"                   // 11
+            "L+D-Up: Focus | D-Right: Give Item";                // 12
 #endif
         int idx = -1;
         if (activeDrill != 0)
@@ -1135,8 +1103,8 @@ namespace extra {
         {
             return;
         }
-        drawFitCapCenter(320.0f, 78.0f, text, 0xDCE6F0FFu, 8.5f, 420.0f * ui::layout::xsOf(wide), alpha,
-                         kCapShadowSnap);
+        drawFitCapCenter(320.0f, 78.0f, text, kHudTextPrimary, 8.5f, 420.0f * ui::layout::xsOf(wide), alpha,
+                         kCapOutlined);
     }
 
     gfCameraManager* beginWorld3dPass()

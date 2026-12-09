@@ -32,6 +32,9 @@ namespace select {
     // The select was built for another rule than `drill`'s.
     bool needsRebuild(int drill);
 
+    // Live controller port (0-7) bound to CSS player area 0, or -1 if unreadable.
+    int humanControllerPort();
+
     // Leaves the select and builds it again (sqTraining's state 3, which
     // opened it). NULL on success, else why not (nothing was changed).
     const char* reopen();

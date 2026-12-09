@@ -141,8 +141,10 @@ namespace pages {
         u8 ccPreset;        // 0 = Fox, 1 = Marth, 2 = Sheik, 3 = Custom
         u8 ccMove;          // 0 = Jab, 1 = D-Tilt, 2 = F-Tilt, 3 = Dash Attack, 4 = Random
         u8 ccPercent;       // 0 = 0%, 1 = 15%, 2 = 30%, 3 = Current %
-        u8 grabDiGoal;      // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
-        u8 grabMixup;       // 0 = Instant, 1 = Pummel Mixup, 2 = Hold Mixup
+        u8 grabDiGoal;           // 0 = Auto, 1 = Survival, 2 = Away, 3 = In
+        u8 grabMixup;            // 0 = Instant, 1 = Pummel Mixup, 2 = Hold Mixup
+        u8 randomPercent;        // 0 = Off, 1 = +-6%, 2 = +-14%, 3 = +-25%
+        u8 shieldDefRandomDelay; // 0 = Off (fixed 10f beat), 1 = On (8..36f random)
 
         ScenarioExtMenuState& operator=(const ScenarioExtMenuState& o)
         {

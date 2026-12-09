@@ -17,6 +17,7 @@
 #include "main/storage/format.h"
 #include "main/storage/notice.h"
 #include "main/ui/lab_menu.h"
+#include "main/ui/suggested_osds.h"
 #include "shared/log.h"
 
 namespace tm {
@@ -233,6 +234,7 @@ namespace storage {
             {
                 if ((e.generation == 1
                      && ((id == kAreaGeneral && e.used == offsetof(main::GeneralSettings, comboCounter))
+                         || (id == kAreaControls && e.used == offsetof(main::ControlSettings, drillSuccessSound))
                          || (id == kAreaOsd
                              && (e.used == offsetof(main::OsdSettings, colorblindMode)
                                  || e.used == offsetof(main::OsdSettings, suggestedOsds)))
@@ -408,8 +410,8 @@ namespace storage {
         {
             // Remap pre-Wave-1A v2 enum layouts once before clamp/sanitize.
             static const u8 kOldTimingToNew[5] = {
-                main::kTimingMeterOff, main::kTimingMeterAll, main::kTimingMeterLCancel,
-                main::kTimingMeterWavedash, main::kTimingMeterActOut
+                main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
+                main::kTimingMeterWavedash, main::kTimingMeterOff
             };
             if (s.osd.timingMeter < 5u)
             {
@@ -453,9 +455,19 @@ namespace storage {
                 enumMigrated = true;
             }
         }
+        // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
+        // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).
+        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        {
+            s.osd.timingMeter = main::kTimingMeterOff;
+            enumMigrated = true;
+        }
         copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
+        // Losslessly recompute OSD Preset from the 22 saved individual OSD toggle
+        // bytes so pre-Pass-C SD cards align to Off(0)..Defense(3), Custom(4).
+        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
         TM_LOG("storage: settings loaded from %s (save %u, layout %u): %u areas, %u with new fields, %u at defaults, "
                "%u unknown\n",
                kSpec.names[best], h->sequence, head->layout, stats.copied, stats.grown, stats.reset, stats.skipped);
@@ -552,9 +564,16 @@ namespace storage {
                 main::resetSettings();
             }
         }
+        // Migrate retired TimingMeterMode values (ActOut=3, Both=4) -> Off BEFORE
+        // ui::clampSettings() can clamp them down to kTimingMeterWavedash (2).
+        if (s.osd.timingMeter >= main::kTimingMeterCount)
+        {
+            s.osd.timingMeter = main::kTimingMeterOff;
+        }
         copySessionFields(s, s_file + kFileCap, false);
         ui::clampSettings();
         main::sanitizeSettings(s);
+        s.osd.preset = ui::matchOsdPresetForMask(ui::homeLabOsdMask(s), s.osdPresets);
 
         clearV1();
 

@@ -330,13 +330,6 @@ namespace loader {
 #endif
     static u8* allocAndRead(const char* path, u32 off, u32 readLen, Heaps::HeapType heap, u32 allocBytes, u32 kind)
     {
-#ifdef __MWERKS__
-        if (!game::code_probe::hasFpcSdReadHooks())
-        {
-            TM_NOT_LOADED(kind, "no FPC SD hooks");
-            return NULL;
-        }
-#endif
         u8* dest = static_cast<u8*>(gfMemoryPool::alloc(gfHeapManager::getHeap(heap), allocBytes, 32));
         if (!game::isRam(dest))
         {
@@ -597,7 +590,6 @@ namespace loader {
             const Loaded& mod = s_mods[--s_loadedCount];
             mod.info->detach();
             unlinkAndFree(mod.header, mod.block);
-
             game::HeapUsage after;
             bool exists = game::heapUsage(mod.heap, after);
             const game::HeapUsage& b = mod.before;

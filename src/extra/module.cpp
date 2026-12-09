@@ -54,6 +54,7 @@
 #include "main/ui/ledgedash_hud.h"
 #include "main/ui/match_hud.h"
 #include "main/ui/menu.h"
+#include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
 #include "main/ui/settings_modal.h"
 #include "shared/drill_session.h"
@@ -636,7 +637,7 @@ namespace extra {
         dst.adaptiveReset = adaptiveCpuReset;
         dst.recordingFile = onRecordingFile;
         dst.backendHook = onBackendHook;
-        dst.menuDraw = onMenuDraw;
+        dst.menuDraw = NULL;
     }
 
 #ifdef __MWERKS__
@@ -777,6 +778,9 @@ namespace extra {
         setArenaHint(60u * 1024u);
 #endif
         game::statusNamesAttach();
+#ifdef __MWERKS__
+        ui::pages::pageStringsAttach();
+#endif
         extraFrameSnapshotAttach();
         // In Training Mode, extra2 binds its idle AssistFigureResource .bss for
         // MenuDescNet right after extra attaches (0 B in StockResource/Network).
@@ -885,6 +889,9 @@ namespace extra {
         stageGeomDetach();
         menuDescDetach();
         extraFrameSnapshotDetach();
+#ifdef __MWERKS__
+        ui::pages::pageStringsDetach();
+#endif
         game::statusNamesDetach();
         main::setExtraHooks(NULL);
         TM_LOG("extra: detaching\n");

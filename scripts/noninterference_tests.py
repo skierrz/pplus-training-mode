@@ -245,7 +245,7 @@ def run_lab_isolation():
             (LT.SET_LOCK_PLAYER, "01"),
             (LT.SET_CPU_PERCENT, "004d"),     # 77%
             (LT.SET_LOCK_CPU, "01"),
-            (TT.S_ACTION_LOG, "02"),
+            (TT.S_ACTION_LOG, "01"),
             (TT.S_COMBO_CTR, "01"),
             (TT.S_DI_DISPLAY, "01"),
             (TT.S_HITBOXES, "03"),
@@ -263,7 +263,7 @@ def run_lab_isolation():
             (416, "01"),                      # comboTrainer.enabled
             (426, "15"),                      # comboTrainer.enabledMeters (Layer-2)
             (431, "02"),                      # comboTrainer.meterNumbers (Layer-1)
-            (115, "04"),                      # osd.timingMeter (Layer-1)
+            (115, "02"),                      # osd.timingMeter (Layer-1)
             (477, "01"),                      # osdPresets.rarOsd (Layer-1)
             (478, "01"),                      # osdPresets.bReverseOsd (Layer-1)
             (479, "01"),                      # osdPresets.flags (Layer-1)
@@ -394,9 +394,10 @@ def run_lab_isolation():
             ("comboTrainer.meterNumbers", 431, 0x01),
             ("osdPresets.rarOsd",         477, 0x00),
             ("inputViewerOpts.moveFD",    706, 0x01),
-            ("osd.timingMeter",           115, 0x04),
+            ("osd.timingMeter",           115, 0x02),
             ("osdPresets.bReverseOsd",    478, 0x01),
-            ("osdPresets.flags",          479, 0x01),
+            # 0x01 (kOsdFlagShowCpu) | 0x18 (kOsdOnboardGraduated=3 after curated menu opens)
+            ("osdPresets.flags",          479, 0x19),
             ("inputViewerOpts.arrows",    707, 0x02),
             ("display.inputViewer P1",    TT.S_INPUT_VIEWER, 0x01),
         ]

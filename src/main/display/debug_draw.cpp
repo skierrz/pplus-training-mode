@@ -148,14 +148,22 @@ namespace display {
 
     void debugDrawBegin()
     {
-        gfCameraManager::getManager()->m_cameras[0].setGX();
+        gfCameraManager* cam = gfCameraManager::getManager();
+        if (game::isRam(cam))
+        {
+            cam->m_cameras[0].setGX();
+        }
     }
 
     void debugDrawEnd()
     {
         gfx::restoreGxDefaults();
         gfx::forgetState();
-        gfCameraManager::getManager()->m_cameras[0].setGX();
+        gfCameraManager* cam = gfCameraManager::getManager();
+        if (game::isRam(cam))
+        {
+            cam->m_cameras[0].setGX();
+        }
     }
 
     void drawBoxes(Fighter* fighter)

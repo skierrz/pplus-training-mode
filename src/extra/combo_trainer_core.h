@@ -47,15 +47,17 @@ namespace extra {
                || status == 0x1A || status == 0x1B;
     }
 
+    enum ComboResetPhase {
+        kCrIdle = 0,
+        kCrInCombo = 1,
+        kCrEscapeWait = 2
+    };
+
     struct ComboSlotState {
         float anchorX;
         float anchorY;
         bool anchorValid;
-        bool wasInHitstun;
-        bool postResetArmed;
-        bool restoreCorrect;    // explicit 1-frame flag: restores ground/air correct on next frame
-        u8 restoreCorrectKind;  // kCorrectGroundCliffStop (grounded) or kCorrectAir (airborne)
-        int comboTimer;
+        u8 comboPhase;          // ComboResetPhase
         int postResetTimer;
         int recoveryAirFrames;
         u8 recoveryGraceFrames; // countdown before next recovery rep warps
@@ -98,9 +100,6 @@ namespace extra {
     };
 
     struct ComboStepAction {
-        bool setCorrectNone;
-        bool restoreCorrect;
-        u8 restoreCorrectKind;
         bool doWarp;
         bool warpFalling;
         bool resetP1;
@@ -137,7 +136,6 @@ namespace extra {
     inline void comboSlotReset(ComboSlotState& st)
     {
         memset(&st, 0, sizeof(st));
-        st.restoreCorrectKind = kCorrectAir;
         st.lastCorrectWritten = 0xFF;
     }
 
@@ -190,9 +188,7 @@ namespace extra {
     inline void emitComboWarp(const main::ComboTrainerSettings& cfg, ComboSlotState& st, ComboStepAction& act,
                               bool isRecovery, bool hasQuickSavestate)
     {
-        st.wasInHitstun = false;
-        st.postResetArmed = false;
-        st.comboTimer = 0;
+        st.comboPhase = kCrIdle;
         st.postResetTimer = 0;
         st.koResetTimer = 0;
         if (isRecovery)
@@ -217,12 +213,7 @@ namespace extra {
             act.warpFalling = cfg.randomizePosition ? (cfg.randOnGround == 0) : false;
             act.pickRandomPos = cfg.randomizePosition != 0;
         }
-        // Always perform a clean 1-frame Correct_None collision bypass on warps
-        // so fighters never snag on stage geometry, restoring ground/air next frame.
-        act.setCorrectNone = true;
-        st.restoreCorrect = true;
-        st.restoreCorrectKind = act.warpFalling ? kCorrectAir : kCorrectGroundCliffStop;
-        st.lastCorrectWritten = kCorrectNone;
+        st.lastCorrectWritten = act.warpFalling ? kCorrectAir : kCorrectGroundCliffStop;
         if (cfg.randomizeDamage)
         {
             act.pickRandomDamage = true;
@@ -352,26 +343,12 @@ namespace extra {
                                  ComboStepAction& act)
     {
         memset(&act, 0, sizeof(act));
-        act.restoreCorrectKind = kCorrectAir;
-
-        // Explicit 1-frame restoreCorrect check: restores Correct_Ground_Cliff_Stop
-        // after a grounded reset or Correct_Air after an airborne reset on the
-        // frame immediately following noclip.
-        if (st.restoreCorrect)
-        {
-            act.restoreCorrect = true;
-            act.restoreCorrectKind = st.restoreCorrectKind;
-            st.restoreCorrect = false;
-            st.lastCorrectWritten = st.restoreCorrectKind;
-        }
 
         if (!cfg.enabled || in.outOfPlay)
         {
             if (!cfg.enabled)
             {
-                st.wasInHitstun = false;
-                st.postResetArmed = false;
-                st.comboTimer = 0;
+                st.comboPhase = kCrIdle;
                 st.postResetTimer = 0;
                 st.recoveryAirFrames = 0;
                 st.recoveryGraceFrames = 0;
@@ -381,7 +358,7 @@ namespace extra {
             {
                 if (tickRecoveryGrace(st, 2)) emitComboWarp(cfg, st, act, true, false);
             }
-            else if (cfg.fixPosition && !cfg.recoveryTrainer && (st.wasInHitstun || st.postResetArmed))
+            else if (cfg.fixPosition && !cfg.recoveryTrainer && st.comboPhase != kCrIdle)
             {
                 if (in.status == 0xBD)
                 {
@@ -439,14 +416,14 @@ namespace extra {
         //    hitbox/XLU/super-armor/safe-stage escape) plus instant-mode support.
         if (cfg.fixPosition)
         {
-            if (in.status == 0xBD && (st.wasInHitstun || st.postResetArmed))
+            if (in.status == 0xBD && st.comboPhase != kCrIdle)
             {
                 if (st.koResetTimer == 0) st.koResetTimer = kComboKoResetFrames;
                 if (st.koResetTimer > 1) st.koResetTimer--;
                 else emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                 return;
             }
-            if (in.status == 0xBE && (st.wasInHitstun || st.postResetArmed))
+            if (in.status == 0xBE && st.comboPhase != kCrIdle)
             {
                 emitComboWarp(cfg, st, act, false, in.hasQuickSavestate);
                 return;
@@ -458,18 +435,16 @@ namespace extra {
                 int eff = in.hitstun + totalDelay;
                 if (eff > 0)
                 {
-                    st.wasInHitstun = true;
-                    st.postResetArmed = false;
+                    st.comboPhase = kCrInCombo;
                     st.postResetTimer = 0;
-                    st.comboTimer = eff;
                     return;
                 }
             }
-            if (st.wasInHitstun)
+            if (st.comboPhase != kCrIdle)
             {
                 if (in.hitlag > 0 || isComboExtensionStatus(in.status))
                 {
-                    st.postResetArmed = false;
+                    st.comboPhase = kCrInCombo;
                     st.postResetTimer = 0;
                     return;
                 }
@@ -478,11 +453,11 @@ namespace extra {
                     if (in.offstage || isOffstageRecoveryStatus(in.status)
                         || (in.status >= 0x16 && in.status <= 0x19) || in.status == 0x49)
                     {
-                        st.postResetArmed = false;
+                        st.comboPhase = kCrInCombo;
                         st.postResetTimer = 0;
                         return;
                     }
-                    if (!st.postResetArmed)
+                    if (st.comboPhase == kCrInCombo)
                     {
                         const bool escapedIntang = !in.onLedge
                                                    && (in.bodyIntangible || in.xluFrames > 0 || in.invFrames > 0);
@@ -492,7 +467,7 @@ namespace extra {
                         {
                             return;
                         }
-                        st.postResetArmed = true;
+                        st.comboPhase = kCrEscapeWait;
                         st.postResetTimer = totalDelay;
                     }
                     if (st.postResetTimer > 0)

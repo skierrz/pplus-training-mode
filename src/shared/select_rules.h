@@ -41,6 +41,7 @@ namespace drills {
             // Strictly solo modes: 1P select, any fighter.
             {kDrillLedgedash, 1, {kIconEnd}, {kIconEnd}},
             {kDrillWavedash, 1, {kIconEnd}, {kIconEnd}},
+            {kDrillLCancel, 1, {kIconEnd}, {kIconEnd}},
             {kDrillComboBreakRush, 1, {kIconEnd}, {kIconEnd}},
             // Float / Hover & DJC: 1P solo CSS trimming to 6 hover/DJC fighters.
             {kDrillHoverFloat,

@@ -65,7 +65,7 @@ METER_LEDGE_INTANG = 1 << 5
 METER_INTANG = 1 << 6
 METER_ALL = 0x7F
 
-CORRECT_NONE, CORRECT_GROUND_CLIFF_STOP, CORRECT_AIR = 0, 2, 5
+CORRECT_NONE, CORRECT_GROUND_CLIFF_STOP, CORRECT_AIR, CORRECT_GROUND_CLIFF_STOP_FRONT = 0, 2, 5, 8
 FD_EDGE_X = 85.5
 
 
@@ -392,17 +392,18 @@ def scenario_combo_reset_noclip(r, cb):
     res.row("auto-reset fired after hitstun drop", "resetCount+1",
             f"fired={reset_frame_slot is not None}", reset_frame_slot is not None)
     if reset_frame_slot is not None and next_frame_slot is not None:
-        res.row("reset frame noclip Correct_None", "last=0 obs=0 pend=1",
+        valid_ground_obs = (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP_FRONT)
+        res.row("reset frame unified warp (no Correct_None)", "last=2 obs in {2,8} pend=0",
                 f"last={reset_frame_slot['lastCorrectWritten']} obs={reset_frame_slot['observedCorrect']} "
                 f"pend={reset_frame_slot['restorePending']}",
-                reset_frame_slot["lastCorrectWritten"] == CORRECT_NONE
-                and reset_frame_slot["observedCorrect"] == CORRECT_NONE
-                and reset_frame_slot["restorePending"] == 1)
-        res.row("next frame restores Correct_Ground_Cliff_Stop", "last=2 obs=2 pend=0",
+                reset_frame_slot["lastCorrectWritten"] == CORRECT_GROUND_CLIFF_STOP
+                and reset_frame_slot["observedCorrect"] in valid_ground_obs
+                and reset_frame_slot["restorePending"] == 0)
+        res.row("next frame stays native ground collision", "last=2 obs in {2,8} pend=0",
                 f"last={next_frame_slot['lastCorrectWritten']} obs={next_frame_slot['observedCorrect']} "
                 f"pend={next_frame_slot['restorePending']}",
                 next_frame_slot["lastCorrectWritten"] == CORRECT_GROUND_CLIFF_STOP
-                and next_frame_slot["observedCorrect"] == CORRECT_GROUND_CLIFF_STOP
+                and next_frame_slot["observedCorrect"] in valid_ground_obs
                 and next_frame_slot["restorePending"] == 0)
         dx = abs(post_cpu["x"] - anchor_x)
         dy = abs(post_cpu["y"] - anchor_y)
@@ -566,7 +567,7 @@ def scenario_combo_recovery_trainer(r, cb):
     start_rec = cb.slot(CT.CPU)["recoveryResets"]
     saw_offstage = False
     saw_correct_none = False
-    saw_correct_air_after = False
+    saw_correct_air = False
     ai_silenced = True
 
     for _ in range(600):
@@ -579,9 +580,9 @@ def scenario_combo_recovery_trainer(r, cb):
             saw_offstage = True
         if s["observedCorrect"] == CORRECT_NONE:
             saw_correct_none = True
-        elif saw_correct_none and s["observedCorrect"] == CORRECT_AIR:
-            saw_correct_air_after = True
-        if s["recoveryResets"] >= start_rec + 2 and saw_correct_air_after:
+        if s["observedCorrect"] == CORRECT_AIR:
+            saw_correct_air = True
+        if s["recoveryResets"] >= start_rec + 2 and saw_correct_air:
             break
 
     end_rec = cb.slot(CT.CPU)["recoveryResets"]
@@ -589,9 +590,9 @@ def scenario_combo_recovery_trainer(r, cb):
             end_rec >= start_rec + 2)
     res.row("CPU warped offstage", "True", str(saw_offstage), saw_offstage)
     res.row("PPlusAI kept game AI silenced", "0", "0" if ai_silenced else "nonzero", ai_silenced)
-    res.row("noclip restored Correct_Air", "0->5",
-            f"none={saw_correct_none} air={saw_correct_air_after}",
-            saw_correct_none and saw_correct_air_after)
+    res.row("unified warp uses Correct_Air directly (never Correct_None)", "none=False air=True",
+            f"none={saw_correct_none} air={saw_correct_air}",
+            (not saw_correct_none) and saw_correct_air)
     return res
 
 

@@ -113,7 +113,7 @@ namespace list {
                 "and shield against a standing,",
                 "shielding, or moving CPU.",
                 "1P / Dummy", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(Wavedash, "Wavedash / Waveland", kRowSkillDrill, drills::kDrillWavedash,
+        TM_LROW(Wavedash, "Wavedash", kRowSkillDrill, drills::kDrillWavedash,
                 "Practice frame-1 wavedashes and",
                 "platform wavelands with angle,",
                 "slide, and miss timing feedback.",
@@ -138,7 +138,7 @@ namespace list {
                 "P+ AI mixups and survival DI.",
                 "Resets after KO or safe land.",
                 "2P Drill", "P+ Recovery AI", "D-Pad Left / Right: Side"),
-        TM_LROW(ShieldPressure, "Shield Pressure / OoS", kRowScenario, extra::kScenarioShieldPressure,
+        TM_LROW(ShieldPressure, "Shield Pressure", kRowScenario, extra::kScenarioShieldPressure,
                 "Attack a shielding CPU armed",
                 "with OoS counters, or defend",
                 "via Role: Offense / Defense.",
@@ -163,7 +163,7 @@ namespace list {
                 "the CPU attacks from below.",
                 "DI off the edge to act sooner.",
                 "Platform Stage", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(GrabEscape, "Grab Defense / Throw DI", kRowScenario, extra::kScenarioGrabEscape,
+        TM_LROW(GrabEscape, "Grab Defense", kRowScenario, extra::kScenarioGrabEscape,
                 "Mash out of CPU grabs with live",
                 "efficiency or drill throw DI",
                 "and your own throw timings.",
@@ -173,12 +173,12 @@ namespace list {
                 "survival setups against iconic",
                 "P+ combos and kill confirms.",
                 "2P Drill", "Presets", "D-Pad Left / Right: Side"),
-        TM_LROW(HoverFloat, "Float / Hover & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
+        TM_LROW(HoverFloat, "Float & DJC", kRowSkillDrill, drills::kDrillHoverFloat,
                 "Practice Peach & Ganon Floats,",
                 "Mewtwo Hovers, and Double-Jump",
                 "Cancels (DJC).",
                 "6 Float / DJC Cast", "Free / 10 / 20", "L + D-Pad Up: Free / 10 / 20"),
-        TM_LROW(Floorhug, "Crouch Cancelling", kRowScenario, extra::kScenarioFloorhug,
+        TM_LROW(Floorhug, "Crouch Cancel", kRowScenario, extra::kScenarioFloorhug,
                 "Hold down through grounded",
                 "pokes and punish back with",
                 "fast reversals.",
@@ -479,7 +479,9 @@ namespace list {
 
     static void rebuildIfNeeded()
     {
-        if (!select::needsRebuild(drills::kDrillNone))
+        int livePort = select::humanControllerPort();
+        bool portChanged = (livePort >= 0 && s_owner >= 0 && s_owner < kPorts && livePort != s_owner);
+        if (!select::needsRebuild(drills::kDrillNone) && !portChanged)
         {
             return;
         }
@@ -545,6 +547,7 @@ namespace list {
 
     static void close(const char* why)
     {
+        training::setControllingPort(s_owner);
         s_open = false;
         s_bHold = 0;
         s_anim.openTick = 0;
@@ -693,6 +696,7 @@ namespace list {
                 }
                 u32 oldType = activeType();
                 s_owner = i;
+                training::setControllingPort(s_owner);
                 s_bHold = 0;
                 s_waitRelease[s_owner] = true;
                 s_repeat[0].held = s_repeat[1].held = 0;
@@ -815,6 +819,7 @@ namespace list {
             // Tap B (< kBHoldFrames, released) on Boot Menu root: cleanly close to CSS.
             close(map.backName);
             sound(game::kSoundBack);
+            rebuildIfNeeded();
             return;
         }
         if (osdQuickPressed(in))
@@ -1313,7 +1318,7 @@ namespace list {
             {g.ok, "Select", kBtnA, static_cast<u8>(kBadgeRound | kDense), kText},
             {g.back, "Close", kBtnB, static_cast<u8>(kBadgeRound | kDense), kText},
             {g.alt, "Recordings", kBtnAmber, static_cast<u8>(kBadgeRound | kDense), kText},
-            {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnTeal,
+            {type == gfPadType::WIIMOTE ? "-+A" : (type == gfPadType::NUNCHUK ? "Z" : "Y"), "Quick Setup", kBtnLight,
              static_cast<u8>((type != gfPadType::WIIMOTE ? kBadgeRound : 0) | kDense), kText},
             {type == gfPadType::WIIMOTE ? "-+2"
                                         : (type == gfPadType::NUNCHUK ? "1"
@@ -1365,16 +1370,16 @@ namespace list {
 
     static u32 preferredPadType()
     {
+        if (s_owner >= 0 && s_owner < kPorts && s_sys[s_owner].connected)
+        {
+            return s_sys[s_owner].type;
+        }
         for (int i = 0; i < 4; i++)
         {
             if (s_sys[i].connected)
             {
                 return gfPadType::GCC;
             }
-        }
-        if (s_owner >= 0 && s_owner < kPorts && s_sys[s_owner].connected)
-        {
-            return s_sys[s_owner].type;
         }
         for (int i = 4; i < kPorts; i++)
         {
@@ -1402,7 +1407,7 @@ namespace list {
             static const char* const kScenTags[extra::kScenarioCount] = {
                 "TRAINING LAB", "COMBO LAB", "TECHCHASE", "EDGEGUARD", "SHIELD PRESSURE",
                 "SHIELD DROP",  "LEDGETECH", "SLIDE-OFF", "GRAB DEFENSE", "SDI TRAINING",
-                "CROUCH CANCELLING"
+                "CROUCH CANCEL"
             };
             return kScenTags[sc];
 #endif
@@ -1414,9 +1419,9 @@ namespace list {
             return menuStrNth(kMs_drillTags, dr);
 #else
             static const char* const kDrillTags[drills::kDrillIdCount] = {
-                "TRAINING LAB", "LEDGEDASH", "WAVEDASH", "L-CANCEL", "FLOAT / HOVER", "POWERSHIELD",
+                "TRAINING LAB", "LEDGEDASH", "WAVEDASH", "L-CANCEL", "FLOAT & DJC", "POWERSHIELD",
                 "", "", "", "", "", "", "", "", "", "", "",
-                "BREAK THE TARGETS!", "FOOTSTOOL"
+                "BREAK THE TARGETS!", "FOOTSTOOL", "ITEM TRAINING"
             };
             return kDrillTags[dr];
 #endif
