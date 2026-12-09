@@ -1054,9 +1054,10 @@ namespace cpu {
             int wallLead = techLeadForLockout(c.techLockout, kTechLead, kTechLeadEarly);
             bool wallTechSoon = state == kTechFall && c.tech != kTechNone && isAirTumble
                                 && framesToWall(wallLead, ecbLift()) >= 0;
-            bool activeCounterWork = state == kCounter && (!v.air || script != NULL || pending != NULL || playSlot >= 0);
+            bool activeCounterWork = cpuCounterActiveWork(state == kCounter, v.air, v.hitlag, v.hitstun,
+                                                          script != NULL, pending != NULL, playSlot);
             bool busyWithLab = state == kHit || state == kGrabbed || state == kClatter || state == kShieldStun
-                               || state == kDown || activeCounterWork || wallTechSoon
+                               || state == kDown || v.hitlag > 0 || v.hitstun > 0 || activeCounterWork || wallTechSoon
                                || v.status == game::kStatusCaptureThrown || isDown
                                || (state == kTechFall && (isSlip || !v.air)) || q.state != kCueNone || q.hold
                                || (state == kAfter && (script != NULL || pending != NULL || playSlot >= 0));
