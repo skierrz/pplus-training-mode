@@ -535,7 +535,7 @@ TEST(controller_remap, lab_analog_fast_repeat_code_menu_chord_and_sideways_di_pi
     lab_crm_uut::s_net->menu.railFocus = false;
     lab_crm_uut::s_net->menu.depth = 0;
     lab_crm_uut::s_net->menu.stack[0] = ui::pages::P_CPU;
-    lab_crm_uut::s_net->menu.cursor[ui::pages::P_CPU] = 6; // Pick DI Angle row
+    lab_crm_uut::s_net->menu.cursor[ui::pages::P_CPU] = 5; // Pick DI Angle row
     main::settings().cpuTables.customDiX = 0;
     main::settings().cpuTables.customDiY = 0;
     lab_crm_uut::s_net->st.diPickActive = true;
@@ -644,8 +644,10 @@ TEST(controller_remap, frame_advance_chords_and_custom_remaps_all_four_controlle
             }
         }
 
-        // Verify Start during Frame Advance opens Lab menu on port, and pressing pauseLab
-        // (Z / ZL / -) injects the controller-specific Start/+ bits cleanly to enter Brawl pause.
+        // Verify Start during Frame Advance opens Lab menu on port, Start -> pauseLab
+        // stays inside General Lab (no accidental Brawl Training jump), and invoking the
+        // Left-Rail Brawl Training action (openTrainingMenu()) enters kStartInject and
+        // injects the controller-specific Start/+ bits cleanly onto both pad passes.
         main::settings().controls.advanceButton = 0;
         u32 startBits = game::inMatchPad(ct).start;
         u32 pauseLabBits = game::inMatchPad(ct).pauseLab;
@@ -655,17 +657,24 @@ TEST(controller_remap, frame_advance_chords_and_custom_remaps_all_four_controlle
         stepLab(pads);
         CHECK(lab_crm_uut::s_net->st.open);
         CHECK_EQ(static_cast<int>(port), static_cast<int>(lab_crm_uut::s_net->st.owner));
-        // Release Start, then press pauseLab to invoke openTrainingMenu() -> kStartInject,
-        // injecting Start/+ onto BOTH system and game pad passes on that frame.
+        // Release Start, press pauseLab: General Lab ignores Z when Start-opened.
         setPadState(pads[port], 0u);
         stepLab(pads);
         setPadState(pads[port], pauseLabBits);
-        gfPadStatus sysCheck[iface::kPadCount];
-        memcpy(sysCheck, pads, sizeof(sysCheck));
-        lab_crm_uut::onPads(iface::kPadsSystem, sysCheck);
+        stepLab(pads);
+        CHECK(lab_crm_uut::s_net->st.open);
+        CHECK_EQ(0, static_cast<int>(lab_crm_uut::s_net->st.startState));
+        // Release pauseLab, then trigger Brawl Training row -> kStartInject injects
+        // Start/+ onto BOTH system and game pad passes on the next frame.
+        setPadState(pads[port], 0u);
+        stepLab(pads);
+        lab_crm_uut::openTrainingMenu();
         CHECK(!lab_crm_uut::s_net->st.open);
         CHECK_EQ(static_cast<int>(port), static_cast<int>(lab_crm_uut::s_net->st.startPort));
         CHECK(lab_crm_uut::s_net->st.startState != 0);
+        gfPadStatus sysCheck[iface::kPadCount];
+        memcpy(sysCheck, pads, sizeof(sysCheck));
+        lab_crm_uut::onPads(iface::kPadsSystem, sysCheck);
         CHECK_EQ(startBits, sysCheck[port].m_buttonsPressedThisFrame.bits & startBits);
         lab_crm_uut::onPads(iface::kPadsGame, pads);
         CHECK_EQ(startBits, pads[port].m_buttonsPressedThisFrame.bits & startBits);

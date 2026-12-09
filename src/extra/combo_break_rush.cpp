@@ -738,7 +738,7 @@ namespace extra {
         {
             if (s_net != NULL && s_net->st.mode != kRushOff)
             {
-                rushRestartRun(*s_net, s_net->st.mode, true);
+                rushRestartRun(*s_net, s_net->st.mode, false);
             }
         }
 

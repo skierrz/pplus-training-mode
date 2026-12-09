@@ -182,7 +182,7 @@ namespace ui {
     }
 
     struct CtrlSpec {
-        u8 roundBits; // bit 0:start, 1:z, 2:cat, 3:tabR, 4:zPurple, 5:resetRound
+        u8 roundBits; // bit 0:start, 1:z, 2:cat, 3:tabR, 4:zPurple, 5:costumeRound
         const char* txtA;
         const char* txtB;
         const char* txtStart;
@@ -190,17 +190,16 @@ namespace ui {
         const char* txtCat;
         const char* txtTabL;
         const char* txtTabR;
-        const char* txtResetOpt;
-        const char* txtResetPage;
+        const char* txtCostume;
     };
 
     static const CtrlSpec& ctrlSpec(u8 ct)
     {
         static const CtrlSpec kSpecs[4] = {
-            {0x30, "A", "B", "START", "Z", "L/R", "L", "R", "X", "Y"},
-            {0x0F, "2", "1", "+", "-", "A", NULL, "A", NULL, NULL},
-            {0x29, "A", "B", "+", "Z", "C/2", "C", "2", "-", NULL},
-            {0x21, "A", "B", "+", "ZL/ZR", "L/R", "L", "R", "X", "Y"}
+            {0x30, "A", "B", "START", "Z", "L/R", "L", "R", "X/Y"},
+            {0x0F, "2", "1", "+", "-", "A", NULL, "A", "A"},
+            {0x29, "A", "B", "+", "Z", "C/2", "C", "2", "C/2"},
+            {0x21, "A", "B", "+", "ZL/ZR", "L/R", "L", "R", "X/Y"}
         };
         if (ct == gfPadType::WIIMOTE)
         {
@@ -307,9 +306,9 @@ namespace ui {
         gfx::fillTri(r - gw(5.0f), midY, r - gw(11.0f), midY - 4.0f, r - gw(11.0f), midY + 4.0f, color);
     }
 
-    static bool diPickerActiveFor(u8 pageId, const MenuState& state)
+    static bool diPickerActiveFor(u8, const MenuState& state)
     {
-        return pageId == pages::P_CPU && !state.railFocus && g_menuCore.scratchBuf.bytes[kDiPickActiveScratchOffset] != 0;
+        return !state.railFocus && g_menuCore.scratchBuf.bytes[kDiPickActiveScratchOffset] != 0;
     }
 
     static void drawDescStrip(const MenuDef& def, const MenuState& state, u8 pageId, int cur, const Page& p,
@@ -322,25 +321,6 @@ namespace ui {
 
         float scale = scaleForCap(kLabDescCap);
         float y = textYForCap(kLabDescTop + 2.0f + (kLabFooterTop - kLabDescTop - 2.0f - kLabDescCap) * 0.5f, scale);
-        if (state.resetConfirmPage != 0)
-        {
-            u8 confirmPg = static_cast<u8>((state.resetConfirmPage & 0x7Fu) - 1);
-            if (confirmPg < def.pageCount)
-            {
-                const CtrlSpec& cs = ctrlSpec(state.controllerType);
-                bool byOpt = (state.resetConfirmPage & 0x80u) != 0;
-                const char* btn = (byOpt || cs.txtResetPage == NULL) ? cs.txtResetOpt : cs.txtResetPage;
-                if (btn == NULL)
-                {
-                    btn = "Y";
-                }
-                char confirmBuf[96];
-                snprintf(confirmBuf, sizeof(confirmBuf), "Press %s again to reset %s to defaults.", btn,
-                         pageTitle(def, confirmPg));
-                fitText(kLabInnerLeft + kFibPad, y, confirmBuf, kLabFocusGold, scale, 536.0f, false);
-                return;
-            }
-        }
 
         const char* desc = NULL;
         char diBuf[96];
@@ -354,7 +334,10 @@ namespace ui {
         else if (pageId == pages::P_FIGHTER_SWAP && !state.railFocus
                  && pages::fighterSwapMenuState()->gridOpen != 0)
         {
-            desc = "Move to pick fighter, L/R or X/Y for costume, A to select, B to cancel.";
+            const CtrlSpec& cs = ctrlSpec(state.controllerType);
+            snprintf(diBuf, sizeof(diBuf), "Move to pick fighter, %s for costume, %s to select, %s to cancel.",
+                     cs.txtCostume, cs.txtA, cs.txtB);
+            desc = diBuf;
         }
         else if (isRailStyle(def) && state.railFocus)
         {
@@ -479,15 +462,7 @@ namespace ui {
         {
             pushFooter(fl, 0x80u, cs.txtA, "Select");
             pushFooter(fl, 0x81u, cs.txtB, "Cancel");
-            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Costume");
-        }
-        else if (state.resetConfirmPage != 0)
-        {
-            bool byOpt = (state.resetConfirmPage & 0x80u) != 0;
-            const char* txt = (byOpt || cs.txtResetPage == NULL) ? cs.txtResetOpt : cs.txtResetPage;
-            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 0x20) ? 0x80u : 0u)), txt != NULL ? txt : "Y",
-                       "Confirm Reset");
-            pushFooter(fl, 0x81u, cs.txtB, "Cancel");
+            pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCostume, "Costume");
         }
         else
         {
@@ -554,43 +529,17 @@ namespace ui {
             {
                 pushFooter(fl, zStyle, cs.txtZ, g_menuCore.scope->zActionLabel);
             }
-            else if (g_menuCore.scope == NULL || !g_menuCore.scope->hideBrawlTraining)
-            {
-                pushFooter(fl, zStyle, cs.txtZ, "Brawl Training");
-            }
             if (def.categoryCount > 1 && isTabsStyle(def))
             {
                 pushFooter(fl, static_cast<u8>(2u | ((cs.roundBits & 4) ? 0x80u : 0u)), cs.txtCat, "Tab");
             }
-            u8 resetStyle = static_cast<u8>(2u | ((cs.roundBits & 0x20) ? 0x80u : 0u));
-            if (railMode && state.railFocus)
+            if (!(railMode && state.railFocus) && p.count > 0 && cur < p.count && active(p.options[cur])
+                && p.options[cur].kind == kKindInt && (p.options[cur].max - p.options[cur].min) >= 30 && fl.n < 8)
             {
-                const char* railResetTxt = cs.txtResetPage != NULL ? cs.txtResetPage : cs.txtResetOpt;
-                if (state.railCursor < def.categoryCount && railResetTxt != NULL
-                    && pageHasResettableOptions(def, def.categoryPages[state.railCursor]))
-                {
-                    pushFooter(fl, resetStyle, railResetTxt, "Reset Page");
-                }
-            }
-            else
-            {
-                if (cs.txtResetOpt != NULL && p.count > 0 && cur < p.count && resettableOption(p.options[cur])
-                    && optionCanReset(def, p.options[cur]))
-                {
-                    pushFooter(fl, resetStyle, cs.txtResetOpt, "Reset");
-                }
-                if (cs.txtResetPage != NULL && pageHasResettableOptions(def, pageId))
-                {
-                    pushFooter(fl, resetStyle, cs.txtResetPage, "Reset Page");
-                }
-                if (p.count > 0 && cur < p.count && active(p.options[cur]) && p.options[cur].kind == kKindInt
-                    && (p.options[cur].max - p.options[cur].min) >= 30 && fl.n < 8)
-                {
-                    const char* fastKey = state.controllerType == gfPadType::WIIMOTE
-                                              ? "B"
-                                              : (state.controllerType == gfPadType::NUNCHUK ? "1" : "R");
-                    pushFooter(fl, 2u, fastKey, "+/-10");
-                }
+                const char* fastKey = state.controllerType == gfPadType::WIIMOTE
+                                          ? "B"
+                                          : (state.controllerType == gfPadType::NUNCHUK ? "1" : "R");
+                pushFooter(fl, 2u, fastKey, "+/-10");
             }
         }
 

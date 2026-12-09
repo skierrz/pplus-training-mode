@@ -689,7 +689,6 @@ namespace ui {
         state.stack[0] = pageId;
         state.railCursor = cat;
         state.railFocus = keepRailFocus;
-        state.resetConfirmPage = 0;
         enterPage(state, def, pageId, sameCommitted);
     }
 
@@ -713,7 +712,6 @@ namespace ui {
                 state.railFocus = true;
                 state.railCursor = cat;
                 state.category = cat;
-                state.resetConfirmPage = 0;
                 enterPage(state, def, state.stack[state.depth], true);
                 return;
             }
@@ -815,43 +813,6 @@ namespace ui {
     }
 #pragma force_active reset
 
-    bool menu_detail::optionCanReset(const MenuDef& def, const Option& o)
-    {
-        if (!stored(o))
-        {
-            return false;
-        }
-        if ((o.flags & kFlagScratch) != 0)
-        {
-            bool resettableScratch = o.offset == kDiDisplayScratchOffset
-                                     || o.offset == kShieldSizeScratchOffset
-                                     || o.offset == kCtrlByScratchOffset
-                                     || o.offset == kRecAfterPlayScratchOffset;
-            return resettableScratch && optionValue(def, o) != clampTo(o, o.def);
-        }
-        u8 dr = 0, sc = 0;
-        int bit = -1;
-        if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
-        {
-            int slot = drillOsdSlot(dr, sc);
-            const main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
-            return ((d.addedMask | d.mutedMask) & (1u << bit)) != 0u;
-        }
-        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
-        {
-            int slot = drillOsdSlot(dr, sc);
-            const main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
-            return (d.addedMask | d.mutedMask) != 0u;
-        }
-        SoloChoiceKind sk = soloChoiceKind(def, o);
-        if (sk != kSoloNone)
-        {
-            bool on = soloValueOn(sk, optionValue(def, o));
-            return sk == kSoloModels ? !on : on;
-        }
-        return optionValue(def, o) != o.def;
-    }
-
 #ifdef __MWERKS__
 #pragma dont_inline on
 #endif
@@ -948,389 +909,68 @@ namespace ui {
 #pragma dont_inline reset
 #endif
 
-    bool menu_detail::resettableOption(const Option& o)
-    {
-        if (!stored(o) || !active(o))
-        {
-            return false;
-        }
-        if ((o.flags & kFlagScratch) != 0)
-        {
-            if (o.offset == kDiDisplayScratchOffset || o.offset == kShieldSizeScratchOffset
-                || o.offset == kCtrlByScratchOffset || o.offset == kRecAfterPlayScratchOffset)
-            {
-                return true;
-            }
-            // Curated mode pages (pageId >= P_COUNT) allow Y: Reset Page on their
-            // scratch controls (Mode, Camera, Scenario Presets, etc.).
-            return g_menuCore.pageId >= pages::P_COUNT;
-        }
-        return true;
-    }
-
-
-
 #pragma dont_inline on
-    static bool scanPage(const MenuDef& def, int pageId, bool overrides, u8 depth)
+    static bool scanPageOverrides(const MenuDef& def, int rootPageId)
     {
-        if (static_cast<u32>(pageId) >= def.pageCount || depth >= 3)
+        if (static_cast<u32>(rootPageId) >= def.pageCount)
         {
             return false;
-        }
-        if (!overrides && pageId == pages::P_CPU_COUNTERS && isLabMenu(def)
-            && main::settings().cpu.options.control == cpu::kControlLab)
-        {
-            return true;
         }
         bool savedRail = g_menuCore.rail;
         bool savedAllow = g_menuCore.allowShowInactive;
         u8 savedPageId = g_menuCore.pageId;
         g_menuCore.rail = isRailStyle(def);
-        g_menuCore.pageId = static_cast<u8>(pageId);
-        g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
-        const Page& p = pageAt(def, pageId);
+
+        // Iterative bounded DFS (max depth 2) avoids PPC call-stack recursion.
+        enum { kMaxScanStack = 16 };
+        u8 stackPg[kMaxScanStack];
+        u8 stackDep[kMaxScanStack];
+        int sp = 0;
+        stackPg[sp] = static_cast<u8>(rootPageId);
+        stackDep[sp] = 0;
+        sp++;
+
         bool found = false;
-        for (int i = 0; i < p.count; i++)
+        while (sp > 0 && !found)
         {
-            const Option& o = p.options[i];
-            if (overrides)
+            sp--;
+            u8 pageId = stackPg[sp];
+            u8 depth = stackDep[sp];
+            if (pageId >= def.pageCount || depth >= 3)
             {
+                continue;
+            }
+            g_menuCore.pageId = pageId;
+            g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
+            const Page& p = pageAt(def, pageId);
+            for (int i = 0; i < p.count; i++)
+            {
+                const Option& o = p.options[i];
                 if (!active(o))
                 {
                     continue;
                 }
-                if (o.kind == kKindMenu ? (o.max != pageId && o.max != pages::P_FIGHTER_SWAP
-                                           && scanPage(def, o.max, true, static_cast<u8>(depth + 1)))
-                                        : optionHighlighted(def, pageId, o))
+                if (o.kind == kKindMenu)
+                {
+                    if (o.max != pageId && o.max != pages::P_FIGHTER_SWAP && o.max >= 0
+                        && static_cast<u32>(o.max) < def.pageCount && depth + 1 < 3 && sp < kMaxScanStack)
+                    {
+                        stackPg[sp] = static_cast<u8>(o.max);
+                        stackDep[sp] = static_cast<u8>(depth + 1);
+                        sp++;
+                    }
+                }
+                else if (optionHighlighted(def, pageId, o))
                 {
                     found = true;
                     break;
                 }
-            }
-            else if (!hiddenByScope(pageId, o) && resettableOption(o))
-            {
-                found = true;
-                break;
             }
         }
         g_menuCore.rail = savedRail;
         g_menuCore.allowShowInactive = savedAllow;
         g_menuCore.pageId = savedPageId;
         return found;
-    }
-
-    bool menu_detail::pageHasResettableOptions(const MenuDef& def, int pageId)
-    {
-        return scanPage(def, pageId, false, 0);
-    }
-
-    static bool resetMenuOption(const MenuDef& def, int pageId, int row)
-    {
-        const Page& p = pageAt(def, pageId);
-        if (row < 0 || row >= p.count)
-        {
-            return false;
-        }
-        const Option& o = p.options[row];
-        if (!resettableOption(o))
-        {
-            return false;
-        }
-        u8 dr = 0, sc = 0;
-        int bit = -1;
-        if (isOsdToggleOption(def, o, bit) && scopedOsdMode(dr, sc))
-        {
-            int slot = drillOsdSlot(dr, sc);
-            u32 b = 1u << bit;
-            main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
-            if (((d.addedMask | d.mutedMask) & b) == 0u)
-            {
-                return false;
-            }
-            d.addedMask &= ~b;
-            d.mutedMask &= ~b;
-            return true;
-        }
-        if (isOsdPresetOption(def, o) && scopedOsdMode(dr, sc))
-        {
-            int slot = drillOsdSlot(dr, sc);
-            main::DrillOsdSlot& d = main::settings().drillOsds.slots[slot];
-            if ((d.addedMask | d.mutedMask) == 0u)
-            {
-                return false;
-            }
-            resetDrillOsdSlot(main::settings(), dr, sc);
-            return true;
-        }
-        SoloChoiceKind sk = soloChoiceKind(def, o);
-        if (sk != kSoloNone)
-        {
-            int v = optionValue(def, o);
-            int next = (sk == kSoloModels) ? (v | 1) : (sk == kSoloWho ? (v & ~1) : 0);
-            if (next == v)
-            {
-                return false;
-            }
-            setOptionValue(def, o, next);
-            if (o.onChange != NULL)
-            {
-                g_menuCore.activeRow = row;
-                o.onChange();
-            }
-            return true;
-        }
-        if ((o.flags & kFlagScratch) != 0)
-        {
-            int defVal = clampTo(o, o.def);
-            if (optionValue(def, o) == defVal)
-            {
-                return false;
-            }
-            setOptionValue(def, o, defVal);
-            if (o.onChange != NULL)
-            {
-                g_menuCore.activeRow = row;
-                o.onChange();
-            }
-            return true;
-        }
-        bool ok = isLabMenu(def) ? main::resetSettingsOption(pageId, row) : defaultOption(def, o);
-        if (ok && o.onChange != NULL)
-        {
-            g_menuCore.activeRow = row;
-            o.onChange();
-        }
-        return ok;
-    }
-
-    static int stepPageReset(const MenuDef& def, MenuState& state, u8 targetPg, bool byOpt)
-    {
-        if (!pageHasResettableOptions(def, targetPg))
-        {
-            state.resetConfirmPage = 0;
-            return -1;
-        }
-        if ((state.resetConfirmPage & 0x7Fu) != static_cast<u8>(targetPg + 1))
-        {
-            state.resetConfirmPage = static_cast<u8>((targetPg + 1) | (byOpt ? 0x80u : 0u));
-            return game::kSoundMove;
-        }
-        state.resetConfirmPage = 0;
-        if (isLabMenu(def))
-        {
-            u8 dr = 0, sc = 0;
-            if ((targetPg == pages::P_OSD_INDIVIDUAL || targetPg == pages::P_OSD_MENU) && scopedOsdMode(dr, sc))
-            {
-                resetDrillOsdSlot(main::settings(), dr, sc);
-                if (targetPg == pages::P_OSD_MENU)
-                {
-                    // Reset only global OSD popup prefs on P_OSD_MENU; never wipe Home Lab's 22 OSDs
-                    // or Overlays & Bars visual tools (Input Timing Bar / Movement FX).
-                    main::OsdSettings& osd = main::settings().osd;
-                    osd.position = 1; // osd::kPositionSides
-                    osd.maxMessages = 3;
-                    osd.suggestedOsds = 1;
-                    main::settings().osdPresets.flags = 0;
-                }
-                lab::osdSettingsChanged();
-                return game::kSoundConfirm;
-            }
-            // Direct-global curated OSD page (e.g. Break the Targets!): reset ONLY
-            // visible/allowed OSDs on this page; never wipe hidden opponent/Lab OSDs.
-            if ((targetPg == pages::P_OSD_INDIVIDUAL || targetPg == pages::P_OSD_MENU)
-                && g_menuCore.scope != NULL && g_menuCore.scope->allowedOsdMask != 0u)
-            {
-                main::resetSettingsPage(targetPg);
-                lab::osdSettingsChanged();
-                return game::kSoundConfirm;
-            }
-            if (!main::resetSettingsPage(targetPg))
-            {
-                return -1;
-            }
-            // On curated composed pages (pageId >= P_COUNT), also reset visible
-            // scratch controls to their declared defaults and invoke their callbacks.
-            if (targetPg >= pages::P_COUNT && static_cast<u32>(targetPg) < def.pageCount)
-            {
-                const Page& p = *def.pages[targetPg];
-                for (int i = 0; i < p.count; i++)
-                {
-                    const Option& o = p.options[i];
-                    if ((o.flags & kFlagScratch) == 0 || !stored(o))
-                    {
-                        continue;
-                    }
-                    if (hiddenByScope(targetPg, o)
-                        || ((o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled()))
-                    {
-                        continue;
-                    }
-                    int defVal = clampTo(o, o.def);
-                    if (optionValue(def, o) != defVal)
-                    {
-                        setOptionValue(def, o, defVal);
-                        if (o.onChange != NULL)
-                        {
-                            g_menuCore.activeRow = i;
-                            o.onChange();
-                        }
-                    }
-                }
-            }
-            struct ResetMap {
-                u8 page;
-                u8 act;
-            };
-            static const ResetMap kMap[14] = {
-                {pages::P_GENERAL, 1}, {pages::P_CONTROLS, 2}, {pages::P_CPU, 3},
-                {pages::P_CPU_COUNTERS, 4}, {pages::P_ADVANCED_COUNTER, 5},
-                {pages::P_OSD_MENU, 6}, {pages::P_OSD_INDIVIDUAL, 6},
-                {pages::P_STAGE_CAST, 7}, {pages::P_OLIMAR, 8},
-                {pages::P_RECORDING, 9}, {pages::P_SLOTS, 10},
-                {pages::P_SLOT_CHANCES, 11},
-                {pages::P_DISPLAY, 13}, {pages::P_DEBUG, 13}
-            };
-            u8 act = 0;
-            for (int k = 0; k < 14; k++)
-            {
-                if (kMap[k].page == targetPg)
-                {
-                    act = kMap[k].act;
-                    break;
-                }
-            }
-            if (act == 1)
-            {
-                lab::frameAdvanceChanged();
-                lab::applyPercent(main::kSideHuman);
-            }
-            else if (act == 2)
-            {
-                main::extraCodeMenuSync();
-            }
-            else if (act == 3)
-            {
-                main::settings().cpu.options.shieldHealth = cpu::kShieldFull;
-                main::settings().cpu.options.controlledBy = 0;
-                main::settings().cpu.options.clatterEscape = cpu::kMashNone;
-                g_menuCore.scratchBuf.bytes[kShieldSizeScratchOffset] = 0;
-                g_menuCore.scratchBuf.bytes[kCtrlByScratchOffset] = 0;
-                lab::applyPercent(main::kSideCpu);
-                cpu::controlledByChanged();
-                main::settings().cpuTables.customDiX = 100;
-                main::settings().cpuTables.customDiY = 0;
-            }
-            else if (act == 4 || act == 5)
-            {
-                if (act == 4)
-                {
-                    main::settings().cpu.options.multiReversal = 0;
-                    main::settings().cpu.options.adaptiveMode = cpu::kAdaptiveOff;
-                    g_menuCore.scratchBuf.bytes[kCounterModeScratchOffset] = 0xFFu;
-                }
-                cpu::advancedHitsDefaults(main::settings().cpuTables);
-                cpu::advancedHitChanged();
-            }
-            if (act == 6)
-            {
-                if (g_menuCore.scope == NULL || g_menuCore.scope->allowedOsdMask == 0u)
-                {
-                    if (targetPg == pages::P_OSD_MENU)
-                    {
-                        pages::osdApplyPreset();
-                    }
-                    else
-                    {
-                        main::settings().osd.preset = main::kOsdPresetAllOff;
-                    }
-                }
-                lab::osdSettingsChanged();
-            }
-            else if (targetPg >= pages::P_COUNT)
-            {
-                lab::frameAdvanceChanged();
-                main::extraStageOptionsChanged();
-                main::extraCharacterRng();
-            }
-            else if (act == 7 || act == 8)
-            {
-                if (act == 8)
-                {
-                    main::FighterMechanicsSettings& fm = main::settings().fighterMechanics;
-                    fm.olimarPikmin = 0;
-                    fm.olimarMaturity = 0;
-                    fm.olimarPullAndWhistle = main::kOlimarPullPoolAll;
-                    fm.olimarColorMatAndMode = 0;
-                    fm.olimarStartLineup = 0;
-                    fm.olimarDpadPresets = 0;
-                    pages::olimarSyncFromSettings();
-                }
-                else
-                {
-                    main::extraStageOptionsChanged();
-                }
-                main::extraCharacterRng();
-            }
-            else if (act == 9 || act == 10)
-            {
-                if (act == 9)
-                {
-                    main::settings().recording.loop = 0;
-                    main::settings().recording.autoRestore = 0;
-                    g_menuCore.scratchBuf.bytes[kRecAfterPlayScratchOffset] = 0;
-                }
-                if (record::positionsSaved() && act == 9)
-                {
-                    record::hmnModeChanged();
-                    record::cpuModeChanged();
-                    record::mirroredChanged();
-                }
-                record::clearDeleteConfirm();
-            }
-            else if (act == 11)
-            {
-                record::chanceChanged(main::settings().recording.manageSide, -1);
-            }
-            else if (act == 13)
-            {
-                if (targetPg == pages::P_DISPLAY)
-                {
-                    main::settings().general.diDisplay = 0;
-                    main::settings().display.diVectorMode = 0;
-                    g_menuCore.scratchBuf.bytes[kDiDisplayScratchOffset] = 0;
-                }
-            }
-            if (g_menuCore.scope != NULL && g_menuCore.scope->onPageReset != NULL)
-            {
-                g_menuCore.scope->onPageReset(targetPg);
-            }
-            return game::kSoundConfirm;
-        }
-#ifndef __MWERKS__
-        const Page& p = pageAt(def, targetPg);
-        bool any = false;
-        for (int i = 0; i < p.count; i++)
-        {
-            const Option& o = p.options[i];
-            if (!stored(o) || (o.flags & kFlagScratch) != 0)
-            {
-                continue;
-            }
-            int before = optionValue(def, o);
-            if (defaultOption(def, o))
-            {
-                any = true;
-                if (o.onChange != NULL && optionValue(def, o) != before)
-                {
-                    g_menuCore.activeRow = i;
-                    o.onChange();
-                }
-            }
-        }
-        return any ? game::kSoundConfirm : -1;
-#else
-        return -1;
-#endif
     }
 #pragma dont_inline reset
 
@@ -1414,7 +1054,7 @@ namespace ui {
 #pragma force_active on
     bool menu_detail::pageHasOverride(const MenuDef& def, int pageId)
     {
-        return scanPage(def, pageId, true, 0);
+        return scanPageOverrides(def, pageId);
     }
 #pragma force_active reset
 #pragma dont_inline reset
@@ -1700,8 +1340,8 @@ namespace ui {
     {
         int sound = -1;
         g_menuCore.rail = isRailStyle(def);
-        // L / R category or tab switch.
-        if (def.categoryCount > 1 && (in.prevCat || in.nextCat))
+        // L / R tab switch (Top Tabs layout only; Sidebar uses rail navigation and keeps Hold R pure +/-10).
+        if (isTabsStyle(def) && def.categoryCount > 1 && (in.prevCat || in.nextCat))
         {
             u8 cat = state.category;
             if (in.prevCat)
@@ -1723,12 +1363,6 @@ namespace ui {
         // Left Sidebar navigation (A/B only; wrap-around with 24f post-wrap hold-repeat detent).
         if (g_menuCore.rail && state.railFocus)
         {
-            if (state.resetConfirmPage != 0 && in.b)
-            {
-                state.resetConfirmPage = 0;
-                menuSound(game::kSoundMove);
-                return true;
-            }
             if ((s_railWrapDir < 0 && !in.upHeld) || (s_railWrapDir > 0 && !in.downHeld))
             {
                 clearRailWrapDetent();
@@ -1794,7 +1428,6 @@ namespace ui {
                 }
                 if (state.railCursor != from)
                 {
-                    state.resetConfirmPage = 0;
                     if (wrapped)
                     {
                         g_menuCore.anim.valid = 0;
@@ -1806,13 +1439,8 @@ namespace ui {
                         g_menuCore.anim.hasScroll = 0;
                     }
                 }
-                else if (in.up || in.down)
-                {
-                    state.resetConfirmPage = 0;
-                }
                 if (in.a)
                 {
-                    state.resetConfirmPage = 0;
                     clearRailWrapDetent();
                     g_menuCore.anim.valid = 0;
                     if (state.railCursor < def.categoryCount)
@@ -1852,20 +1480,6 @@ namespace ui {
                         }
                     }
                 }
-                else if ((in.resetOpt || in.resetPage) && !in.up && !in.down)
-                {
-                    bool hasPageBtn =
-                        state.controllerType == gfPadType::GCC || state.controllerType == gfPadType::WII_CLASSIC;
-                    bool fireReset = hasPageBtn ? in.resetPage : (in.resetPage || in.resetOpt);
-                    if (fireReset && state.railCursor < def.categoryCount)
-                    {
-                        sound = stepPageReset(def, state, def.categoryPages[state.railCursor], !hasPageBtn);
-                    }
-                    else
-                    {
-                        state.resetConfirmPage = 0;
-                    }
-                }
             }
             if (in.b)
             {
@@ -1900,13 +1514,6 @@ namespace ui {
             state.railFocus = false;
         }
 
-        if (state.resetConfirmPage != 0 && in.b)
-        {
-            state.resetConfirmPage = 0;
-            menuSound(game::kSoundMove);
-            return true;
-        }
-
         u8 pageId = state.stack[state.depth];
         if (pageId != pages::P_RESET_DATA || in.up != 0 || in.down != 0 || in.b)
         {
@@ -1916,11 +1523,6 @@ namespace ui {
         g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
         const Page& p = pageAt(def, pageId);
         u8& cur = state.cursor[pageId];
-        bool otherInput = in.up != 0 || in.down != 0 || in.left != 0 || in.right != 0 || in.a;
-        if (otherInput)
-        {
-            state.resetConfirmPage = 0;
-        }
         if (p.count > 0)
         {
             if (cur >= p.count || !selectable(p.options[cur]))
@@ -2051,22 +1653,6 @@ namespace ui {
                     sound = game::kSoundConfirm;
                 }
             }
-            else if (!otherInput && !in.b)
-            {
-                if (in.resetOpt)
-                {
-                    state.resetConfirmPage = 0;
-                    if (optionCanReset(def, o) && resetMenuOption(def, pageId, cur))
-                    {
-                        g_menuCore.anim.valid = 0;
-                        sound = game::kSoundConfirm;
-                    }
-                }
-                else if (in.resetPage)
-                {
-                    sound = stepPageReset(def, state, pageId, false);
-                }
-            }
             g_menuCore.rail = isRailStyle(def);
             g_menuCore.pageId = pageId;
             g_menuCore.allowShowInactive = allowShowInactive(def, pageId);
@@ -2127,7 +1713,6 @@ namespace ui {
         g_menuCore.rail = isRailStyle(def);
         next.depth = 0;
         next.railFocus = false;
-        next.resetConfirmPage = 0;
         int start = 0;
         if (def.categoryCount > 0)
         {

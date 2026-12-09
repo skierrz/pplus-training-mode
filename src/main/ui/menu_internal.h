@@ -89,8 +89,10 @@ namespace menu_detail {
     static inline bool isDamageOption(int pageId, const Option& o)
     {
         return o.kind == kKindInt && (o.flags & kFlagScratch) == 0
-               && ((pageId == pages::P_GENERAL && o.offset == offsetof(main::Settings, general.playerPercent))
-                   || (pageId == pages::P_CPU && o.offset == offsetof(main::Settings, cpu.percent)));
+               && (((pageId == pages::P_GENERAL || pageId >= pages::P_COUNT)
+                    && o.offset == offsetof(main::Settings, general.playerPercent))
+                   || ((pageId == pages::P_CPU || pageId >= pages::P_COUNT)
+                       && o.offset == offsetof(main::Settings, cpu.percent)));
     }
 
     SoloChoiceKind soloChoiceKind(const MenuDef& def, const Option& o);
@@ -105,12 +107,9 @@ namespace menu_detail {
     bool isOsdToggleOption(const MenuDef& def, const Option& o, int& bit);
     bool isOsdPresetOption(const MenuDef& def, const Option& o);
     const char* osdScopeSubtitle(const MenuDef& def, u8 pageId);
-    bool optionCanReset(const MenuDef& def, const Option& o);
     int collectRailUtils(const MenuDef& def, RailUtilSlot* out);
-    bool resettableOption(const Option& o);
     bool optionHighlighted(const MenuDef& def, int pageId, const Option& o);
     void optionAtEdges(const MenuDef& def, const Option& o, bool& atMin, bool& atMax);
-    bool pageHasResettableOptions(const MenuDef& def, int pageId);
     bool pageHasOverride(const MenuDef& def, int pageId);
     bool unavailableLabel(const char* s);
 }

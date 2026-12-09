@@ -109,7 +109,6 @@ DEFAULT_CYCLE_FRAME_LIMIT = 512
 ALLOWED_CYCLES = frozenset({
     ("main", ("tm::cpu::Brain::counter", "tm::cpu::Brain::enterCounter",
               "tm::cpu::Brain::enterIdle", "tm::cpu::Brain::idle")),
-    ("main", ("tm::ui::scanPage",)),
     ("extra", ("tm::extra::conditional", "tm::extra::walk")),
     ("extra", ("tm::extra::walk",)),
     ("extra", ("tm::extra::scan",)),

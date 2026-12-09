@@ -475,7 +475,7 @@ TABLES = {
         "Reset scenario options, stage, and visuals (keeps Lab & PBs).",
         "Warning: Swapping characters resets your current run.",
         # 25..29: Synthetic row descs
-        "Reset positions and current rep streak immediately (or press Z).",
+        "Restart the drill, positions, and active set immediately (or press Z).",
         "Still stands at spacing; Pace walks between projectile shots.",
         "Auto-reset, spacing, Random %, hazards, platforms, and speed.",
         "CPU options: DI, counters, tech weights, recovery, and ledge.",
@@ -516,7 +516,7 @@ TABLES = {
         "Auto uses your fighter's signature item or hands a Banana Peel.",
         "On Empty refills 20f after an item despawns; Manual uses D-Pad Right.",
         "Park the CPU offstage or spawn a standing, shielding, or juggle dummy.",
-        "Hand a fresh item immediately and reset active streaks (or press D-Right).",
+        "Reset positions, streaks, and hand a fresh item (Z: Restart; D-Right: Give Item).",
         # 60..61: Techchase custom spot independent placement rows
         "Move the CPU freely to pin a custom Techchase knockdown spot (A/D-Right).",
         "Move P1 freely to pin a custom Techchase start spot (A/D-Right).",

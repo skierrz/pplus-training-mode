@@ -133,15 +133,15 @@ namespace extra {
             "Targets\0"                  // 1
             "Break the Targets\0"        // 2
             "Reset BTT Settings\0"       // 3
-            "Restart\0"                  // 4
+            "Restart Run\0"              // 4
             "Restart Run\0"              // 5
             "Ledgedash\0"                // 6
             "Reset Drill Settings\0"     // 7
-            "Reset\0"                    // 8
-            "Reset to Ledge\0"           // 9
+            "Reset Rep\0"                // 8
+            "Restart Drill\0"            // 9
             "Wavedash\0"                 // 10
             "Wavedash\0"                 // 11
-            "Reset Run\0"                // 12
+            "Restart Drill\0"            // 12
             "L-Cancel\0"                 // 13
             "Float & DJC\0"              // 14
             "Float & DJC\0"              // 15
@@ -161,7 +161,7 @@ namespace extra {
             "Preferences\0"              // 29
             "Credits\0"                  // 30
             "Return to Mode Select\0"    // 31
-            "Reset Now\0"                // 32
+            "Reset Rep\0"                // 32
             "CPU Options\0"              // 33
             "Stage & Cast\0"             // 34
             "SDI\0"                      // 35
@@ -187,7 +187,7 @@ namespace extra {
             "Reset Shield Settings\0"    // 55
             "Reset Grab Settings\0"      // 56
             "Item Training\0"            // 57
-            "Give Item\0"                // 58
+            "Restart Drill\0"            // 58
             "Reset Item Settings\0"      // 59
             "Stage & Rules";             // 60
 #endif
@@ -596,7 +596,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub | kCmAllowLedgeHud,
              14, 6,
              kCurModeLedgedash, kCurVisNoDi, 7, 3,
-             6, 6, 25, 7, 8, 14, 22, 24, 9, 0},
+             6, 6, 25, 7, 9, 14, 22, 24, 9, 0},
 
             // 3: Wavedash / Waveland
             {kOsdMaskWavedash, kOsdMaskWavedash, kDrillAllowBase, kCuratedAllowGameSpeed,
@@ -605,7 +605,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
              21, 0,
              kCurModeWavedash, kCurVisNoDi, 5, 6,
-             10, 11, 25, 7, 8, 15, 22, 24, 12, 0},
+             10, 11, 25, 7, 9, 15, 22, 24, 9, 0},
 
             // 4: L-Cancel
             {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase, kCuratedAllowGameSpeed,
@@ -614,7 +614,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
              26, 0,
              kCurModeLCancel, kCurVisNoDi, 5, 6,
-             13, 13, 25, 7, 8, 16, 22, 24, 12, 0},
+             13, 13, 25, 7, 9, 16, 22, 24, 9, 0},
 
             // 5: Float / Hover & DJC
             {kOsdMaskLCancel2p, kOsdMaskLCancelSolo, kDrillAllowBase, kCuratedAllowGameSpeed,
@@ -623,7 +623,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
              31, 0,
              kCurModeHoverFloat, kCurVisNoDi, 5, 6,
-             14, 15, 25, 7, 8, 17, 22, 24, 12, 0},
+             14, 15, 25, 7, 9, 17, 22, 24, 9, 0},
 
             // 6: Powershield
             {kOsdMaskPowershield, kOsdMaskPowershield, kDrillAllowBase, kCuratedAllowGameSpeed,
@@ -632,7 +632,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadUp | kCmKeepDpadDown | kCmHasSub,
              36, 6,
              kCurModePowershield, kCurVisNoDi, 8, 3,
-             16, 16, 25, 7, 8, 18, 22, 24, 12, 0},
+             16, 16, 25, 7, 9, 18, 22, 24, 9, 0},
 
             // 7: Combo Lab
             {kCurOsdMaskAll, kCurOsdMaskAll,
@@ -745,7 +745,7 @@ namespace extra {
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
              217, 6,
              kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
-             50, 50, 25, 7, 8, 50, 22, 24, 12, 0},
+             50, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
             // 18: Item Training (D-Pad Right hard-bound to Give Item -> omit kCmKeepSavestateDp;
             // dynamic solo/dummy Visuals + focus-aware Glide Toss OSD suppression)
@@ -756,7 +756,7 @@ namespace extra {
                  | kCmHasSub | kCmSanitizeCpuInit,
              222, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
-             57, 57, 25, 59, 8, 54, 22, 24, 58, 0}
+             57, 57, 25, 59, 9, 54, 22, 24, 9, 0}
         };
 
         // Dynamic runtime page/option buffers hosted in Heaps::Network on Wii
@@ -1718,16 +1718,6 @@ namespace extra {
             if (pageId == kBttPagePrefs && row < s_net->prefCount) return descForRowRef(s_net->prefSrcActive[row], d);
             return NULL;
         }
-
-        void curatedOnPageReset(u8 pageId)
-        {
-            if (pageId == kBttPageMain && (activeDesc().flags & kCmIsScenario) != 0u
-                && ui::pages::scenarioMenuState()->preset != ui::pages::kPresetOff)
-            {
-                main::extraScenarioCall(main::kScenarioResetScenarioSettings);
-            }
-            syncDynamicScope();
-        }
     }
 
     u32 curatedMenuIsolationAllow(u8 modeId, bool freeMode)
@@ -1824,7 +1814,6 @@ namespace extra {
         s_scope.onZAction = restartFromZ;
         s_scope.optionDesc = curatedOptionDesc;
         s_scope.clearCustomConfirm = clearResetConfirm;
-        s_scope.onPageReset = curatedOnPageReset;
         s_scope.hideBrawlTraining = true;
         s_scope.hideCredits = false;
         s_scope.hideResetSettings = true;

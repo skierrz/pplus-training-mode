@@ -320,7 +320,7 @@ namespace pages {
         TM_SCEN_CHOICE("P1 Damage", grabPctMode, kGrabPctModes, 4, 0, scenarioGrabDmgActive),
         // Multi-Hit SDI rows
         TM_SCEN_CHOICE("Multi-Hit Move", multiHitMove, kMultiHitMoves, 9, 0, scenarioMultiHitActive),
-        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Now", NULL,
+        TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Rep", NULL,
                main::extraScenarioResetNow, scenarioActive),
         TM_ROW(::tm::ui::kKindFunc, ::tm::ui::kFlagHideWhenDisabled, 0, 0, 0, 0, "Reset Scenario Settings", NULL,
                resetScenarioSettings, scenarioActive),

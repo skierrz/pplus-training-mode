@@ -164,7 +164,6 @@ namespace lab {
         }
         net.menu.openStart = start;
         net.menu.controllerType = st.sys[port].controllerType;
-        net.menu.resetConfirmPage = 0;
         memset(st.repeat, 0, sizeof(st.repeat));
         memset(st.cRepeat, 0, sizeof(st.cRepeat));
         main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
@@ -257,7 +256,6 @@ namespace lab {
         main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
         MatchPadState& st = detail::s_net->st;
         st.open = false;
-        detail::s_net->menu.resetConfirmPage = 0;
         if (!detail::s_net->menuFresh)
         {
             ui::menuEnsurePaneFocus(ui::labMenu(), detail::s_net->menu);
@@ -339,30 +337,54 @@ namespace lab {
         const Raw& in = st.sys[st.owner];
         net.menu.controllerType = in.controllerType;
         const game::InMatchPad& map = game::inMatchPad(in.controllerType);
-        // Z (Classic ZL/ZR, sideways -) jumps to Training's pause menu either
-        // way: from over it, by closing; opened with Start, via openTrainingMenu
-        // (unless the active MenuScope disables Brawl Training).
-        if ((in.pressed & map.pauseLab) != 0)
+        main::Settings& cfg = settings();
+        // Gate C-Stick live Custom DI aiming strictly to the highlighted Pick DI Angle row
+        // (supports both P_CPU and Combo Lab Tab 0 without stealing C-Stick scroll elsewhere).
+        const ui::MenuDef& mdef = ui::labMenu();
+        u8 curPg = ui::currentPage(net.menu);
+        bool onPickDiRow = false;
+        if (!net.menu.railFocus && curPg < mdef.pageCount && mdef.pages[curPg] != NULL)
+        {
+            const ui::Page& pg = *mdef.pages[curPg];
+            u8 curRow = net.menu.cursor[curPg];
+            const ui::Page* cpuPg = ui::pages::kPages[ui::pages::P_CPU];
+            if (curRow < pg.count && pg.options[curRow].onChange != NULL
+                && (pg.options[curRow].onChange == lab::toggleDiStickPicker
+                    || (cpuPg != NULL && cpuPg->options != NULL && cpuPg->count > 5
+                        && pg.options[curRow].onChange == cpuPg->options[5].onChange)))
+            {
+                onPickDiRow = true;
+            }
+        }
+        bool onCustomDi = onPickDiRow && cfg.cpu.options.control == cpu::kControlLab
+                          && cfg.cpu.options.tdi == cpu::kTdiCustom;
+        bool swapGridOpen = (!net.menu.railFocus && curPg == ui::pages::P_FIGHTER_SWAP
+                             && ui::pages::fighterSwapMenuState()->gridOpen != 0);
+        // Z in Pause closes back to Brawl Pause; Start -> Z fires unified curated
+        // Quick-Retry (kSoundConfirm) when bound; unbound in General Lab; swallowed
+        // while Fighter Swap Mini-CSS Grid or DI Picker modal is active.
+        if ((in.pressed & map.pauseLab) != 0 && !swapGridOpen && !st.diPickActive)
         {
             const ui::MenuScope* sc = ui::menuScope();
-            if (st.openStart && sc != NULL && sc->onZAction != NULL)
+            if (st.openStart)
             {
-                closeMenu();
-                sc->onZAction();
-                return;
+                if (sc != NULL && sc->onZAction != NULL)
+                {
+                    ui::menuSound(game::kSoundConfirm);
+                    closeMenu();
+                    sc->onZAction();
+                    return;
+                }
             }
-            if (!(st.openStart && sc != NULL && sc->hideBrawlTraining))
+            else
             {
                 ui::menuSound(game::kSoundClose);
                 openTrainingMenu();
                 return;
             }
         }
-        main::Settings& cfg = settings();
-        // Live 2D stick capture for CPU > Pick DI Angle:
+        // Live 2D stick capture for Pick DI Angle:
         // Control-Stick modal fallback when A is pressed, plus non-modal C-Stick live aiming.
-        bool onCustomDi = !net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_CPU
-                          && cfg.cpu.options.control == cpu::kControlLab && cfg.cpu.options.tdi == cpu::kTdiCustom;
         if (st.diPickActive)
         {
             if (!onCustomDi)
@@ -423,7 +445,7 @@ namespace lab {
                     cfg.cpuTables.customDiX = aimX;
                     cfg.cpuTables.customDiY = aimY;
                     lbl = "Aiming...";
-                    if ((in.pressed & kButtonA) != 0 && net.menu.cursor[ui::pages::P_CPU] == 5)
+                    if ((in.pressed & kButtonA) != 0)
                     {
                         st.diCstickLocked = true;
                         st.diCstickLockX = aimX;
@@ -455,10 +477,9 @@ namespace lab {
         {
             st.diCstickLocked = false;
         }
-        if (!net.menu.railFocus && ui::currentPage(net.menu) == ui::pages::P_FIGHTER_SWAP)
+        if (!net.menu.railFocus && curPg == ui::pages::P_FIGHTER_SWAP)
         {
-            const ui::pages::FighterSwapMenuState* fsw = ui::pages::fighterSwapMenuState();
-            if (fsw->gridOpen != 0)
+            if (swapGridOpen)
             {
                 u32 res = main::extraFighterSwapGrid(main::kSwapGridStep, &in);
                 if (res == 2u)
@@ -485,16 +506,15 @@ namespace lab {
         bool anyDir = up || down || left || right;
         bool fast = (in.held & map.fastRepeat) != 0
                     || game::analogTriggerHeld(in.controllerType, in.rAnalog);
+        bool tabsLayout = (cfg.controls.menuStyle == main::kMenuStyleTabs);
         mi.up = repeat(st.repeat[0], up && !down, fast);
         mi.down = repeat(st.repeat[1], down && !up, fast);
         mi.left = repeat(st.repeat[2], left && !right, fast);
         mi.right = repeat(st.repeat[3], right && !left, fast);
         mi.a = (in.pressed & kButtonA) != 0;
         mi.b = (in.pressed & kButtonB) != 0;
-        mi.prevCat = (in.pressed & map.prevCat) != 0;
+        mi.prevCat = tabsLayout && (in.pressed & map.prevCat) != 0;
         mi.nextCat = false;
-        mi.resetOpt = (in.pressed & map.resetOpt) != 0;
-        mi.resetPage = (in.pressed & map.resetPage) != 0;
         mi.upHeld = up && !down;
         mi.downHeld = down && !up;
         mi.fastStep = fast;
@@ -503,7 +523,7 @@ namespace lab {
         int pUp = repeat(st.cRepeat[0], cUp && !cDown, false);
         int pDown = repeat(st.cRepeat[1], cDown && !cUp, false);
         mi.pageStep = static_cast<s8>(pDown - pUp);
-        if (map.nextCat != 0)
+        if (tabsLayout && map.nextCat != 0)
         {
             if ((map.nextCat & map.fastRepeat) == 0)
             {

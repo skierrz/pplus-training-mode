@@ -1391,17 +1391,19 @@ def run_cat4(rel):
             got_cb = u8(emu, settings + S_OSD_COLORBLIND)
             if got_cb != want_cb:
                 raise TortureError(f"cat4 16:9 Colorblind expected {want_cb}, got {got_cb}")
-        # Double-Y reset on Theme page: mutate Menu Accent, press Y twice, assert restored to 0!
+        # Minimal alt-press grammar: Y is a safe no-op on Menu Accent (no accidental page wipe); revert via Left.
         lab.menu_select_row("Menu Accent")
         lab.tap(stick=LT.RIGHT)
-        if u8(emu, settings + 112) == 0:
-            raise TortureError("cat4 16:9 Menu Accent did not change before double-Y test")
+        accent_mut = u8(emu, settings + 112)
+        if accent_mut == 0:
+            raise TortureError("cat4 16:9 Menu Accent did not change")
         lab.tap(["Y"])
-        if lab.read_menu_state()["reset_confirm_page"] == 0:
-            raise TortureError("cat4 16:9 first Y did not arm page reset confirm")
         lab.tap(["Y"])
+        if u8(emu, settings + 112) != accent_mut:
+            raise TortureError(f"cat4 16:9 Y unexpectedly mutated Menu Accent ({accent_mut} -> {u8(emu, settings + 112)})")
+        lab.tap(stick=LT.LEFT)
         if u8(emu, settings + 112) != 0:
-            raise TortureError(f"cat4 16:9 second Y did not reset Menu Accent (got {u8(emu, settings + 112)})")
+            raise TortureError(f"cat4 16:9 Left did not restore Menu Accent (got {u8(emu, settings + 112)})")
         # Open In-Mod Credits Modal from Lab Sidebar (utility above Return to Mode Select), scroll & close!
         lab.menu_nav_to("Credits")
         cpos = len(emu.log_text())
@@ -1480,14 +1482,16 @@ def run_cat4(rel):
                 raise TortureError(f"cat4 4:3 Colorblind expected {want_cb}, got {u8(emu, s43 + S_OSD_COLORBLIND)}")
         lab43.menu_select_row("Menu Accent")
         lab43.tap(stick=LT.RIGHT)
-        if u8(emu, s43 + 112) == 0:
-            raise TortureError("cat4 4:3 Menu Accent did not change before double-Y test")
+        accent43 = u8(emu, s43 + 112)
+        if accent43 == 0:
+            raise TortureError("cat4 4:3 Menu Accent did not change")
         lab43.tap(["Y"])
-        if lab43.read_menu_state()["reset_confirm_page"] == 0:
-            raise TortureError("cat4 4:3 first Y did not arm page reset confirm")
         lab43.tap(["Y"])
+        if u8(emu, s43 + 112) != accent43:
+            raise TortureError(f"cat4 4:3 Y unexpectedly mutated Menu Accent ({accent43} -> {u8(emu, s43 + 112)})")
+        lab43.tap(stick=LT.LEFT)
         if u8(emu, s43 + 112) != 0:
-            raise TortureError(f"cat4 4:3 second Y did not reset Menu Accent (got {u8(emu, s43 + 112)})")
+            raise TortureError(f"cat4 4:3 Left did not restore Menu Accent (got {u8(emu, s43 + 112)})")
         lab43.menu_nav_to("Credits")
         cpos = len(emu.log_text())
         lab43.tap(["A"])
@@ -1702,9 +1706,10 @@ def run_cat7(rel):
         emu.advance(12)
         if not scheduler_frozen(emu):
             raise TortureError("cat7a Start Paused did not freeze match as precondition")
-        # First test: open Lab Menu while s_holding == true, press Z -> Brawl Training pause must open (not softlock)!
+        # First test: open Lab Menu while s_holding == true, select Brawl Training -> pause must open (not softlock)!
         lab.open_menu()
-        lab.tap(["Z"])
+        lab.menu_nav_to("Brawl Training")
+        lab.tap(["A"])
         emu.wait_for("cat7a Brawl Training pause from Start Paused hold", lambda: nav.training_paused(emu), 180, every=2)
         nav.resume_training(emu)
         emu.advance(10)
@@ -1750,7 +1755,8 @@ def run_cat7(rel):
                 emu.press(0, ["B"], frames=3, after=6)
                 ST.wait_line(emu, "cat7b Credits close", r"credits: closed", cpos, 120)
             if i % 3 == 1:
-                lab.tap(["Z"])
+                lab.menu_nav_to("Brawl Training")
+                lab.tap(["A"])
                 emu.wait_for("cat7b Brawl pause", lambda: nav.training_paused(emu), 120, every=2)
                 nav.resume_training(emu)
                 emu.advance(6)
@@ -2571,15 +2577,13 @@ def run_cat11(rel):
 
             mutated_pages = 0
 
-            def test_page_double_y(page_id, path_label):
+            def test_page_walk_no_xy_wipe(page_id, path_label):
                 nonlocal mutated_pages
                 if page_id in visited_pages:
                     return
                 visited_pages.add(page_id)
                 pg = lab.read_page(page_id, mdef)
-                # Find an editable non-scratch, available option (exclude kFlagUnavailable 0x04 | kFlagScratch 0x20)
-                # to mutate and verify double-Y genuinely resets it back to its default!
-                mutated_opt = None
+                # Mutate one editable non-scratch option, confirm X/Y never silently wipe it, then restore cleanly.
                 for opt in pg["options"]:
                     if opt["kind"] in (LT.KIND_TOGGLE, LT.KIND_CHOICE, LT.KIND_INT) and (opt["flags"] & 0x24) == 0:
                         if opt["name"] in ("Lab Menu Button", "Menu Style", "Controlled By", "HUD", "Stage Model", "OSD Preset"):
@@ -2587,42 +2591,29 @@ def run_cat11(rel):
                         try:
                             lab.menu_select_row(opt["name"], mdef)
                             before_val = read_opt_val(opt)
+                            moved_right = False
                             lab.tap(stick=LT.RIGHT)
                             after_val = read_opt_val(opt)
-                            if after_val == before_val:
+                            if after_val != before_val:
+                                moved_right = True
+                            else:
                                 lab.tap(stick=LT.LEFT)
                                 after_val = read_opt_val(opt)
                             if after_val != before_val:
-                                mutated_opt = (opt, before_val, after_val)
+                                lab.tap(["X"])
+                                lab.tap(["Y"])
+                                lab.tap(["Y"])
+                                after_xy = read_opt_val(opt)
+                                if after_xy != after_val:
+                                    raise TortureError(
+                                        f"11d X/Y unexpectedly mutated {opt['name']!r} on {path_label} (pg {page_id}): "
+                                        f"{after_val} -> {after_xy}"
+                                    )
+                                lab.tap(stick=LT.LEFT if moved_right else LT.RIGHT)
+                                mutated_pages += 1
                                 break
                         except LT.LabError:
                             continue
-                # Press Y once -> arms confirm; press Y twice -> resets page and restores mutated option to default!
-                lab.tap(["Y"])
-                st1 = lab.read_menu_state()
-                if mutated_opt is not None and st1["reset_confirm_page"] == 0:
-                    raise TortureError(
-                        f"11d first Y did not arm reset_confirm_page after mutating {mutated_opt[0]['name']!r} "
-                        f"on {path_label} (pg {page_id})"
-                    )
-                if st1["reset_confirm_page"] != 0:
-                    lab.tap(["Y"])
-                    st2 = lab.read_menu_state()
-                    if st2["reset_confirm_page"] != 0:
-                        raise TortureError(f"11d double-Y did not clear reset_confirm_page on {path_label} (pg {page_id})")
-                    if mutated_opt is not None:
-                        opt, _bv, av = mutated_opt
-                        fl = opt["flags"]
-                        want_def = (1 if opt["def"] else 0) if (fl & 0x10) else (
-                            opt["def"] if (fl & 0x02) else (opt["def"] & 0xFF)
-                        )
-                        got_val = read_opt_val(opt)
-                        if got_val != want_def:
-                            raise TortureError(
-                                f"11d double-Y did not restore {opt['name']!r} on {path_label} (pg {page_id}): "
-                                f"mutated={av}, got={got_val}, expected default={want_def}"
-                            )
-                        mutated_pages += 1
                 # Recurse into every reachable submenu on this page!
                 for opt in pg["options"]:
                     if opt["kind"] == LT.KIND_MENU and opt["name"]:
@@ -2636,13 +2627,13 @@ def run_cat11(rel):
                         prev_d = lab.read_menu_state()["depth"]
                         lab.tap(["A"])
                         if lab.read_menu_state()["depth"] == prev_d + 1:
-                            test_page_double_y(sub_id, f"{path_label} > {opt['name']}")
+                            test_page_walk_no_xy_wipe(sub_id, f"{path_label} > {opt['name']}")
                             lab.tap(["B"])
 
             for cat_i in range(mdef["cat_count"]):
                 cat_label = mdef["tab_labels"][cat_i] or lab.read_page(mdef["cat_pages"][cat_i], mdef)["title"]
                 lab.menu_nav_to(cat_label)
-                test_page_double_y(mdef["cat_pages"][cat_i], cat_label)
+                test_page_walk_no_xy_wipe(mdef["cat_pages"][cat_i], cat_label)
             print(f"    double-Y reset verified across {len(visited_pages)} reachable Lab pages/subpages ({mutated_pages} mutated & restored)!")
             if len(visited_pages) < 18 or mutated_pages < 12:
                 raise TortureError(f"11d only visited {len(visited_pages)} pages ({mutated_pages} mutated), expected >=18 / >=12")
@@ -2910,15 +2901,15 @@ def run_cat13(rel):
                 f"still holds 0xEE poison (page did not sync!)"
             )
 
-        # Walk all top-level categories via real R presses and verify zero crashes.
+        # Walk all top-level categories via Left Rail D-Down presses and verify zero crashes.
         lab.close_menu()
         lab.open_menu()
         visited_cats = []
         for _ in range(mdef["cat_count"]):
             st = lab.read_menu_state()
-            pg = lab.read_page(st["stack"][st["depth"]], mdef)
+            pg = lab.read_page(mdef["cat_pages"][st["rail_cursor"]], mdef)
             visited_cats.append(pg["title"])
-            emu.press(0, ["R"], frames=2, after=4)
+            emu.press(0, ["DDOWN"], frames=2, after=4)
         lab.close_menu()
         if len(set(visited_cats)) != mdef["cat_count"]:
             raise TortureError(f"cat13 expected {mdef['cat_count']} distinct categories, got {visited_cats}")

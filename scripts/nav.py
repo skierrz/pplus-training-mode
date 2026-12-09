@@ -985,11 +985,28 @@ LAB_OPENED_START = "lab: menu opened by port 1 (Start)"
 
 
 def lab_menu_to_training(emu):
-    """With the lab menu open (opened with Start): Z, once, opens Training's
-    pause in its place. One press only: Z in Training's pause would open the
-    lab menu over it."""
-    emu.press(0, ["Z"])
-    emu.wait_for("Training's pause from the lab menu's Z", lambda: training_paused(emu), 60, every=2)
+    """With the lab menu open (opened with Start): select Brawl Training from
+    the Left Rail (utility 0, right under Controls) to open Training's pause."""
+    def_ptr, state_ptr = _latest_menu_ptrs(emu)
+    if def_ptr is None or state_ptr is None:
+        raise NavError("lab_menu_to_training: no menu pointers in log")
+    cat_count = emu.u8(def_ptr + 0x0C)
+    target = cat_count  # Left Rail utility 0 = "Brawl Training"
+    # Back out to Left Rail if currently inside options/subpages.
+    for _ in range(8):
+        raw = emu.read(state_ptr, 106)
+        if raw[105] != 0:
+            break
+        emu.press(0, ["B"], frames=2, after=4)
+    # Move rail cursor to Brawl Training (cat_count) and press A.
+    for _ in range(16):
+        raw = emu.read(state_ptr, 106)
+        cur = raw[104]
+        if cur == target:
+            break
+        emu.press(0, stick=(128, 28) if target > cur else (128, 228), frames=2, after=4)
+    emu.press(0, ["A"], frames=2, after=4)
+    emu.wait_for("Training's pause from Brawl Training rail row", lambda: training_paused(emu), 90, every=2)
 
 
 def pause_training(emu):
