@@ -856,6 +856,7 @@ namespace savestate {
             pressed |= edge;
         }
         int request = kNone;
+        bool fromDpad = false;
 #if TM_TEST_TELEMETRY
         if (g_probe.request == kSave || g_probe.request == kLoad)
         {
@@ -887,6 +888,7 @@ namespace savestate {
                 else if ((bound & kDpadLeft) && (pressed & kDpadLeft))
                 {
                     request = kLoad;
+                    fromDpad = true;
                 }
             }
             if (s_recRequest != kNone)
@@ -907,7 +909,7 @@ namespace savestate {
                 feedback = kSounds;
                 fromMenu = true;
             }
-            if (request == kLoad && !fromMenu)
+            if (request == kLoad && fromDpad)
             {
                 const record::DpadLoadRoute route = record::dpadLoadAction(s_selectedSlot);
                 if (route == record::kDpadLoadRecordingExact)
