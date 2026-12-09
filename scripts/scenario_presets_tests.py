@@ -95,6 +95,8 @@ EG_SETUP_LAUNCH, EG_SETUP_SPAWN = 0, 1
 EG_STR_WEAK, EG_STR_NORMAL, EG_STR_STRONG, EG_STR_RANDOM = 0, 1, 2, 3
 EG_DIST_MID, EG_DIST_DEEP, EG_DIST_HIGH, EG_DIST_RANDOM = 0, 1, 2, 3
 EG_DJ_AVAIL, EG_DJ_SPENT, EG_DJ_RANDOM = 0, 1, 2
+EG_ROLE_OFFENSE, EG_ROLE_DEFENSE = 0, 1
+EG_CPU_MIX, EG_CPU_HOLD_LEDGE, EG_CPU_SMASH, EG_CPU_AERIAL, EG_CPU_STAGE_CTRL = 0, 1, 2, 3, 4
 LT_START_REVIVAL, LT_START_INSTANT = 0, 1
 LT_TIME_HOLD, LT_TIME_TIMED = 0, 1
 SHIELD_ROLE_OFFENSE, SHIELD_ROLE_DEFENSE = 0, 1
@@ -204,13 +206,14 @@ class ScenarioBlock:
                  lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
                  slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
                  cc_move=0, cc_pct=0, grab_di_goal=0, grab_mixup=0,
-                 random_percent=0, shield_def_delay=0):
+                 random_percent=0, shield_def_delay=0, eg_role=0, eg_cpu_guard=0):
         ext_payload = bytes([
             leniency, sdi_preset, sdi_lucas_setup,
             lt_mode, lt_preset,
             slide_preset, cc_preset, cc_move, cc_pct,
             grab_di_goal, grab_mixup,
             random_percent, shield_def_delay,
+            eg_role, eg_cpu_guard,
         ])
         self.emu.h.call("write_mem", addr=self.scratch_addr + SCENARIO_EXT_DELTA, hex=ext_payload.hex())
         payload = bytes([
@@ -1369,15 +1372,106 @@ def scenario_multihit_sdi_auto(r, sb, cpu_label, want_move):
     return res
 
 
+def scenario_edgeguard_defense(r, sb):
+    """Verify Pass D Edgeguard > Role: Defense (Recovery Practice) spawn, launch, CPU guard & stage-safe clear."""
+    res = CT.Result("edgeguard-defense")
+    h_en = r.g.entry(CT.P1)
+    c_en = r.g.entry(CT.CPU)
+
+    # 1. Knockback Launch Defense: CPU stays onshore near right ledge, P1 launches offstage right.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_LAUNCH,
+                eg_str=EG_STR_NORMAL, eg_role=EG_ROLE_DEFENSE, eg_cpu_guard=EG_CPU_SMASH)
+    r.emu.advance(6)
+    hf = r.g.fighter(h_en)
+    cf = r.g.fighter(c_en)
+    res.row("Defense Launch places CPU onshore & launches P1", "cpu onshore & hmn air/fly",
+            f"cpu=({cf['x']:.1f},{cf['y']:.1f},air={cf['air']}) hmn=({hf['x']:.1f},{hf['y']:.1f},st={hf['status']:#x})",
+            60.0 < cf["x"] < 88.0 and not cf["air"] and hf["air"] and (0x43 <= hf["status"] <= 0x49 or hf["x"] > 80.0))
+
+    # 2. Offstage Spawn Defense: P1 spawns offstage high/mid, holds left + jumps back onto stage -> completionCount >= 1 & auto-reset.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_EDGEGUARD, auto_reset=1, side=SIDE_RIGHT, eg_setup=EG_SETUP_SPAWN,
+                eg_dist=EG_DIST_HIGH, eg_dj=EG_DJ_AVAIL, eg_reset=0,
+                eg_role=EG_ROLE_DEFENSE, eg_cpu_guard=EG_CPU_STAGE_CTRL)
+    r.emu.advance(4)
+    d0 = sb.read()
+    hf0 = r.g.fighter(h_en)
+    res.row("Defense Spawn places P1 offstage right", "hmn x>85 & air",
+            f"x={hf0['x']:.1f} y={hf0['y']:.1f} air={hf0['air']}",
+            hf0["x"] > 85.0 and hf0["air"])
+
+    # Drift left back onstage and settle so Defense FSM resolves Recovered -> completionCount >= 1 & auto-reset.
+    r.emu.press(0, ["X"], stick=(20, 128), frames=6, after=0)
+    saw_clear = False
+    saw_reset = False
+    for f in range(200):
+        if f < 45:
+            r.emu.press(0, [], stick=(20, 128), frames=1, after=0)
+        else:
+            r.emu.advance(1)
+        d = sb.read()
+        if d["completionCount"] > d0["completionCount"]:
+            saw_clear = True
+        if saw_clear and d["resetCount"] > d0["resetCount"]:
+            saw_reset = True
+            break
+    res.row("Defense P1 stage recovery clears & auto-resets", "clear & reset",
+            f"clear={saw_clear} reset={saw_reset} comp={sb.read()['completionCount']}",
+            saw_clear and saw_reset)
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
+def scenario_ledgetech_djc_tether(r, sb):
+    """Verify Pass D Ledgetech wall-aware Ness DJC clearance on sloped Battlefield + Rebirth DJ hygiene."""
+    res = CT.Result("ledgetech-djc-tether")
+    h_en = r.g.entry(CT.P1)
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    # Ness on Battlefield left side, Deep Low, Instant Drop -> must spawn with >=16u wall clearance & stay recoverable.
+    sb.set_menu(SCEN_LEDGETECH, auto_reset=1, side=SIDE_LEFT, lt_spawn=1, lt_dj=LT_DJ_AVAIL,
+                lt_start=LT_START_INSTANT, lt_timing=LT_TIME_TIMED, lt_mode=LT_MODE_BELOW,
+                lt_preset=LT_BELOW_CUSTOM, lt_atk=LT_ATK_DSMASH)
+    r.emu.advance(4)
+    d = sb.read()
+    hf = r.g.fighter(h_en)
+    # Battlefield left ledge is at ~-68.4, wall slopes inward; Ness spawnX must be well left of -80.
+    res.row("Ness Deep Low spawn has wall clearance", "spawnX < -80 & air",
+            f"spawn=({d['hmnSpawnX']:.1f},{d['hmnSpawnY']:.1f}) live=({hf['x']:.1f},{hf['y']:.1f})",
+            d["hmnSpawnX"] < -80.0 and hf["air"])
+
+    # Revival Platform exit with DJ Available must cleanly exit Rebirth into airborne Fall/Jump without hanging.
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    sb.set_menu(SCEN_LEDGETECH, auto_reset=1, side=SIDE_LEFT, lt_spawn=0, lt_dj=LT_DJ_AVAIL,
+                lt_start=LT_START_REVIVAL, lt_timing=LT_TIME_TIMED, lt_mode=LT_MODE_BELOW,
+                lt_preset=LT_BELOW_CUSTOM, lt_atk=LT_ATK_DSMASH)
+    r.emu.advance(6)
+    r.emu.press(0, [], stick=(128, 20), frames=8, after=4)
+    hf2 = r.g.fighter(h_en)
+    res.row("Ness exits Revival Platform cleanly", "status != Rebirth(0xBE)",
+            f"st={hf2['status']:#x} air={hf2['air']}",
+            hf2["status"] != 0xBE and hf2["air"])
+    sb.set_menu(SCEN_OFF)
+    r.emu.advance(3)
+    return res
+
+
 ALL_SCENARIOS = [
     "off-snapshot-restore",
     "combo-lab",
     "techchase",
     "edgeguard",
+    "edgeguard-defense",
     "shield-pressure",
     "oos-reversal",
     "shield-drop-fd-fallback",
     "ledgetech",
+    "ledgetech-djc-tether",
     "slide-off-fd",
     "grab-escape",
     "multi-hit-sdi",
@@ -1464,6 +1558,7 @@ def cmd_test_scenarios(rest):
                     "combo-lab": lambda: scenario_combo_lab(r, sb, cb),
                     "techchase": lambda: scenario_techchase(r, sb),
                     "edgeguard": lambda: scenario_edgeguard(r, sb, cb),
+                    "edgeguard-defense": lambda: scenario_edgeguard_defense(r, sb),
                     "shield-pressure": lambda: scenario_shield_pressure(r, sb),
                     "oos-reversal": lambda: scenario_oos_reversal(r, sb),
                     "shield-drop-fd-fallback": lambda: scenario_shield_drop_fd(r, sb),
@@ -1523,6 +1618,11 @@ def cmd_test_scenarios(rest):
                     step = "battlefield-platforms"
                     ensure_match("battlefield", "fox")
                     run_one("battlefield-platforms", lambda: scenario_battlefield_platforms(r, sb))
+
+                if "ledgetech-djc-tether" in wanted:
+                    step = "ledgetech-djc-tether"
+                    ensure_match("battlefield", "fox", p1_name="ness")
+                    run_one("ledgetech-djc-tether", lambda: scenario_ledgetech_djc_tether(r, sb))
 
                 step = "finish"
                 emu.h.call("resume")

@@ -57,7 +57,8 @@ namespace drills {
         kBestSlotBreakTargets30 = 25,
         kBestSlotFootstoolAgt = 26,
         kBestSlotItemTraining = 27,
-        kBestSlotUsedCount = 28
+        kBestSlotRecovery = 28, // Edgeguard > Role: Defense (Recovery Practice)
+        kBestSlotUsedCount = 29
     };
 
     // Maps a DrillId to its persistent best slot (slots 18 & 19 are Max Combo

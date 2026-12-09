@@ -145,6 +145,8 @@ namespace pages {
         u8 grabMixup;            // 0 = Instant, 1 = Pummel Mixup, 2 = Hold Mixup
         u8 randomPercent;        // 0 = Off, 1 = +-6%, 2 = +-14%, 3 = +-25%
         u8 shieldDefRandomDelay; // 0 = Off (fixed 10f beat), 1 = On (8..36f random)
+        u8 edgeguardRole;        // 0 = Offense (edgeguard CPU), 1 = Defense (recover vs CPU)
+        u8 edgeguardCpuGuard;    // 0 = Mix, 1 = Hold Ledge, 2 = Smash Ledge, 3 = Offstage Aerial, 4 = Stage Control
 
         ScenarioExtMenuState& operator=(const ScenarioExtMenuState& o)
         {

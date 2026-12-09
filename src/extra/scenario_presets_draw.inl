@@ -183,7 +183,8 @@ namespace extra {
     static void tickAndDrawScenarioHint(ScenarioNet* net, const ScenarioState& st, u8 shieldRole, bool wide)
     {
         if (st.activePreset != net->prevHintPreset
-            || (st.activePreset == kScenarioShieldPressure && shieldRole != net->prevHintRole))
+            || ((st.activePreset == kScenarioShieldPressure || st.activePreset == kScenarioEdgeguard)
+                && shieldRole != net->prevHintRole))
         {
             net->prevHintPreset = st.activePreset;
             net->prevHintRole = shieldRole;
@@ -256,7 +257,10 @@ namespace extra {
             drawShortcutHint(pTxt, kShortcutHintFrames - 6, wide);
             return;
         }
-        tickAndDrawScenarioHint(net, st, m->shieldRole, wide);
+        u8 hintRole = st.activePreset == kScenarioEdgeguard
+                          ? ui::pages::scenarioExtMenuState()->edgeguardRole
+                          : m->shieldRole;
+        tickAndDrawScenarioHint(net, st, hintRole, wide);
         if (net->shortcutHintTimer == 0 && !lab::menuOpen() && st.tipTimer > 0u && st.activeTipReason != kFailNone)
         {
             const char* tip = scenarioRepeatTipText(st.activeTipReason);

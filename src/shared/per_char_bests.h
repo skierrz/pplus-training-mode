@@ -103,13 +103,17 @@ namespace drills {
     }
 
     // Maps an extra::ScenarioId (1..10) to its best-streak slot, or -1 (Shield Pressure).
-    static inline int scenarioBestSlot(u8 scenarioPreset)
+    static inline int scenarioBestSlot(u8 scenarioPreset, u8 edgeguardRole = 0u)
     {
+        if (scenarioPreset == 3u && edgeguardRole != 0u)
+        {
+            return static_cast<int>(kBestSlotRecovery);
+        }
         static const s8 kMap[11] = {
             -1,
             kBestSlotMaxCombo,    // 1: Combo Lab
             kBestSlotTechchase,   // 2: Techchase
-            kBestSlotEdgeguard,   // 3: Edgeguard
+            kBestSlotEdgeguard,   // 3: Edgeguard (Offense)
             -1,                   // 4: Shield Pressure / OoS (hidden)
             kBestSlotShieldDrop,  // 5: Shield Drop
             kBestSlotLedgetech,   // 6: Ledgetech

@@ -376,7 +376,10 @@ namespace extra {
         }
         // Reset CPU Brain AFTER launch so havePrev == false suppresses launch-hitlag DI,
         // while P1 follow-ups still get full Survival DI.
-        cpu::optionsResetSlot(ref.playerNo);
+        if (ref.cpu)
+        {
+            cpu::optionsResetSlot(ref.playerNo);
+        }
     }
 
 #pragma dont_inline on
@@ -885,6 +888,8 @@ namespace extra {
         u8 prevSpOffPhase = s_state.spOffPhase;
         u8 prevSpDefPhase = s_state.spDefPhase;
         u8 prevTcPhase = s_state.tcPhase;
+        u8 prevEgDefPhase = s_state.egDefPhase;
+        u8 prevEgRole = s_state.lastCfg.edgeguardRole;
         bool wasManualReset = s_state.pendingReset;
         if (cfg.preset != prevPreset)
         {
@@ -989,7 +994,8 @@ namespace extra {
                 warpGroundClean(hmnRef, cx, in.geom.floor.centerY, i2f(s.general.playerPercent), 1.0f);
             }
         }
-        if (s_state.activePreset != prevPreset)
+        if (s_state.activePreset != prevPreset
+            || (s_state.activePreset == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole != prevEgRole))
         {
             bool spawned = s_state.resetCount > prevResets;
             resetComboCounterHud();
@@ -1006,7 +1012,21 @@ namespace extra {
             if (!game::frozen() && s_state.activePreset != kScenarioOff && s_state.activePreset != kScenarioComboLab)
             {
                 const main::ControlSettings& cs = s.controls;
-                if (s_state.activePreset == kScenarioShieldPressure)
+                if (s_state.activePreset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense)
+                {
+                    if (prevEgDefPhase != kEgDefResolved && s_state.egDefPhase == kEgDefResolved)
+                    {
+                        if (s_state.egLastOutcome == kEgOutRecovered || s_state.egLastOutcome == kEgOutLedge)
+                        {
+                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                        }
+                        else if (s_state.egLastOutcome == kEgOutKoFail)
+                        {
+                            game::playDrillMissCue(cs.drillMissSound);
+                        }
+                    }
+                }
+                else if (s_state.activePreset == kScenarioShieldPressure)
                 {
                     if (cfg.shieldRole == kShieldRoleOffense
                         && prevSpOffPhase != kSpOffResolved && s_state.spOffPhase == kSpOffResolved)
@@ -1149,7 +1169,11 @@ namespace extra {
         }
         if (act.warpHmn)
         {
-            if (sp.hmnRevivalPlat)
+            if (act.edgeguardLaunchHmn && in.geom.hasLedges)
+            {
+                applyEdgeguardLaunch(hmnRef, in.geom, cfg.edgeguardStrength, s_state.resolvedSide, s_state.rng, hmnDmg);
+            }
+            else if (sp.hmnRevivalPlat)
             {
                 placeOnRevivalPlatform(net, hmnRef, sp.hmnX, sp.hmnY, sp.hmnLr, hmnDmg, act.hmnSpendDj);
             }
@@ -1189,7 +1213,7 @@ namespace extra {
         bool cpuLaunchedEdgeguard = false;
         if (act.warpCpu)
         {
-            if (s_state.activePreset == kScenarioEdgeguard && in.geom.hasLedges)
+            if (s_state.activePreset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleOffense && in.geom.hasLedges)
             {
                 spawnEdgeguardCpu(cpuRef, in.geom, cfg, s_state.resolvedSide, s_state.rng, cpuDmg, &sp, false);
                 cpuLaunchedEdgeguard = act.edgeguardLaunchCpu;
@@ -1246,7 +1270,8 @@ namespace extra {
         }
         ScenarioState& s_state = net->state;
         u8 p = s_state.activePreset;
-        if (p < kScenarioShieldPressure)
+        if (p < kScenarioShieldPressure
+            && !(p == kScenarioEdgeguard && s_state.lastCfg.edgeguardRole == kEgRoleDefense))
         {
             return false;
         }
@@ -1305,6 +1330,8 @@ namespace extra {
         in.ccPreset = cfg.ccPreset;
         in.ccMove = cfg.ccMove;
         in.grabMixup = cfg.grabMixup;
+        in.edgeguardRole = cfg.edgeguardRole;
+        in.edgeguardCpuGuard = s_state.egResolvedCpuGuard;
         in.targetPlatY = p == kScenarioSlideOff ? s_state.slideTargetPlatY : s_state.sdPlatY;
         in.holdShieldWin = (p == kScenarioSlideOff && s_state.slidePunishFrames > 0u)
                            || (p == kScenarioShieldDrop && s_state.sdPunishFrames > 0u);
@@ -1326,7 +1353,7 @@ namespace extra {
         in.hmnY = hmnFs.y;
         in.hmnVx = haveHmnView ? hmnView.vx : 0.0f;
         in.hmnVy = haveHmnView ? hmnView.vy : 0.0f;
-        if (p == kScenarioLedgetech)
+        if (p == kScenarioLedgetech || (p == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense))
         {
             StageGeometry geom;
             liveGeometry(geom, false, false);
@@ -1368,7 +1395,8 @@ namespace extra {
     bool scenarioPresetsEdgeguardRespawn(const game::FighterRef& ref, const StageGeometry& geom, u32& rng,
                                          float damage)
     {
-        if (s_net == NULL || s_net->state.activePreset != kScenarioEdgeguard || !geom.hasLedges)
+        if (s_net == NULL || s_net->state.activePreset != kScenarioEdgeguard
+            || s_net->state.lastCfg.edgeguardRole == kEgRoleDefense || !geom.hasLedges)
         {
             return false;
         }
@@ -1384,6 +1412,9 @@ namespace extra {
             koClear = game::outOfPlay(cpuFs.status, true) || (geom.floor.valid && cpuFs.y < lowY) || blastKo;
             if (koClear || st.sinceResetFrames >= 12u)
             {
+                bool onLedge = cpuFs.status >= game::kStatusCliffCatchMove && cpuFs.status <= game::kStatusCliffWait;
+                st.egLastOutcome = koClear ? static_cast<u8>(kEgOutKoClear)
+                                           : (onLedge ? static_cast<u8>(kEgOutLedge) : static_cast<u8>(kEgOutRecovered));
                 if (scenarioRecordEdgeguardResult(st, koClear))
                 {
                     scenarioFlushPerCharBests(st, kScenarioEdgeguard,

@@ -1933,7 +1933,7 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
         CHECK_EQ(0, plate.count);
     }
 
-    // 1. Edgeguard: compact 1-row live plate (Cleared only; Mode/Side static echoes pruned).
+    // 1. Edgeguard Offense: 3-row live plate (Result | Cleared | Streak).
     scenarioStateInit(st);
     st.activePreset = kScenarioEdgeguard;
     st.resetCount = 1;
@@ -1941,20 +1941,29 @@ TEST(scenario_presets, panel_b_stat_plates_cover_all_seven_remaining_scenarios)
     ScenarioConfig egCfg = makeCfg(kScenarioEdgeguard);
     egCfg.edgeguardSetup = kEgSetupLaunch;
     CHECK(formatScenarioStatPlate(st, egCfg, plate));
-    checkPlateAsciiAndBounds(plate, 1);
-    CHECK(strcmp(plate.rows[0].label, "Cleared") == 0 && strcmp(plate.rows[0].value, "0 / 1") == 0);
-    CHECK_EQ(kScenarioPlateWhite, plate.rows[0].valueColor);
+    checkPlateAsciiAndBounds(plate, 3);
+    CHECK(strcmp(plate.rows[0].label, "Result") == 0 && strcmp(plate.rows[0].value, "Ready") == 0);
+    CHECK_EQ(kScenarioPlateMuted, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[1].label, "Cleared") == 0 && strcmp(plate.rows[1].value, "0 / 1") == 0);
+    CHECK_EQ(kScenarioPlateWhite, plate.rows[1].valueColor);
+    CHECK(strcmp(plate.rows[2].label, "Streak") == 0 && strcmp(plate.rows[2].value, "0") == 0);
 
     egCfg.edgeguardSetup = kEgSetupSpawn;
     egCfg.edgeguardDist = kEgDistDeep;
     egCfg.edgeguardDj = kEgDjSpent;
     st.resolvedSide = kScenarioSideLeft;
+    st.egLastOutcome = kEgOutKoClear;
     st.completionCount = 2;
     st.resetCount = 3;
+    st.scenarioStreak = 2;
+    st.scenarioBest = 2;
     CHECK(formatScenarioStatPlate(st, egCfg, plate));
-    checkPlateAsciiAndBounds(plate, 1);
-    CHECK(strcmp(plate.rows[0].label, "Cleared") == 0 && strcmp(plate.rows[0].value, "2 / 3") == 0);
+    checkPlateAsciiAndBounds(plate, 3);
+    CHECK(strcmp(plate.rows[0].label, "Result") == 0 && strcmp(plate.rows[0].value, "Edgeguard!") == 0);
     CHECK_EQ(kScenarioPlateGreen, plate.rows[0].valueColor);
+    CHECK(strcmp(plate.rows[1].label, "Cleared") == 0 && strcmp(plate.rows[1].value, "2 / 3") == 0);
+    CHECK_EQ(kScenarioPlateGreen, plate.rows[1].valueColor);
+    CHECK(strcmp(plate.rows[2].label, "Streak") == 0 && strcmp(plate.rows[2].value, "2 (Best 2)") == 0);
 
     // 2. Shield Pressure: Offense uses 3-row Result | Gap/Adv | String (Best) plate; Defense uses 3-row Result | CPU | Streak plate.
     scenarioStateInit(st);
@@ -4000,12 +4009,17 @@ TEST(scenario_presets, pass_d_ledgetech_wall_geom_trigger_lockout_sdi_and_smart_
     lt.ledgetechDj = kLtDjSpent;
     u32 rng = 0x12345u;
     ScenarioSpawns sp;
-    // Ness (0x0A): >= 16u outward from wallXAt(hy), and hy clamped by wallBottomY - 8 = -28.
+    // Ness (0x0A): >= 16u outward from ledge (never pulled inward under an undercut stage lip!),
+    // and hy clamped by wallBottomY - 8 = -28.
     computeScenarioSpawnsEx(lt, 0x06, rng, sloped, sp, NULL, 0x0A);
     CHECK(sp.valid);
     CHECK(sp.hmnY >= -28.05f);
-    float wallAtNess = stageWallXAt(sloped, 0, sp.hmnY);
-    CHECK(wallAtNess - sp.hmnX >= 15.9f);
+    CHECK(sloped.leftLedge.x - sp.hmnX >= 15.9f);
+    // Outward-protruding wall pushes spawn >= 16u past the protruding wall too.
+    StageGeometry jut = sloped;
+    jut.wallXAtMid[0] = jut.leftLedge.x - 6.0f;
+    computeScenarioSpawnsEx(lt, 0x06, rng, jut, sp, NULL, 0x0A);
+    CHECK(stageWallXAt(jut, 0, sp.hmnY) - sp.hmnX >= 15.9f);
 
     // Yoshi (0x04) with DJ spent: clamped >= ledge.y - 20.0.
     computeScenarioSpawnsEx(lt, 0x06, rng, sloped, sp, NULL, 0x04);
@@ -4137,4 +4151,141 @@ TEST(scenario_presets, pass_d_ledgetech_wall_geom_trigger_lockout_sdi_and_smart_
     cin.cpuCanAct = true;
     stepScenarioCpu(cin, cst, cout);
     CHECK_EQ(0u, static_cast<unsigned>(cst.flags & (1u << 2)));
+}
+
+TEST(scenario_presets, pass_d_edgeguard_defense_fsm_overrides_5_styles_and_panel_b)
+{
+    StageGeometry bf = makeBattlefieldGeometry();
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.general.playerPercent = 20;
+    s.cpu.percent = 15;
+    ScenarioState st;
+    scenarioStateInit(st);
+
+    // 1. Overrides: Defense disables comboTrainer.recoveryTrainer, seeds P1% to 70 (not CPU%),
+    //    flips scenarioVarianceTargetsCpu to false, and maps PB slot to kBestSlotRecovery (28).
+    ScenarioConfig egDef = makeCfg(kScenarioEdgeguard);
+    egDef.edgeguardRole = kEgRoleDefense;
+    egDef.edgeguardSetup = kEgSetupSpawn;
+    egDef.edgeguardCpuGuard = kEgCpuMix;
+    egDef.edgeguardReset = kEgResetStageSafe;
+    egDef.autoReset = 1;
+    applyScenarioConfig(st, egDef, s);
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.enabled));
+    CHECK_EQ(0, static_cast<int>(s.comboTrainer.recoveryTrainer));
+    CHECK_EQ(70u, static_cast<unsigned>(s.general.playerPercent));
+    CHECK_EQ(15u, static_cast<unsigned>(s.cpu.percent));
+    CHECK(!scenarioVarianceTargetsCpu(kScenarioEdgeguard, 0, 0, kEgRoleDefense));
+    CHECK(scenarioVarianceTargetsCpu(kScenarioEdgeguard, 0, 0, kEgRoleOffense));
+    CHECK_EQ(static_cast<int>(drills::kBestSlotRecovery),
+             drills::scenarioBestSlot(kScenarioEdgeguard, kEgRoleDefense));
+    CHECK_EQ(static_cast<int>(drills::kBestSlotEdgeguard),
+             drills::scenarioBestSlot(kScenarioEdgeguard, kEgRoleOffense));
+
+    // 2. Explicit EdgeguardDefPhase FSM: Launch -> Recovering -> Stage Safe (12f) -> Resolved -> Auto-Reset.
+    ScenarioStepInput in = makeIdleInput(bf);
+    ScenarioStepAction act;
+    stepScenario(st, egDef, in, s, act); // initial warp
+    CHECK(act.warpHmn && act.warpCpu);
+    CHECK(act.spawns.hmnFalling && !act.spawns.cpuFalling);
+    CHECK_EQ(static_cast<int>(kEgDefLaunch), static_cast<int>(st.egDefPhase));
+    CHECK(st.egResolvedCpuGuard >= kEgCpuHoldLedge && st.egResolvedCpuGuard <= kEgCpuStageControl);
+
+    // Advance 12f offstage -> enters kEgDefRecovering.
+    in.hmnAir = true;
+    in.hmnX = bf.rightLedge.x + 30.0f;
+    in.hmnY = -10.0f;
+    for (int f = 0; f < 12; f++)
+    {
+        stepScenario(st, egDef, in, s, act);
+    }
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+
+    // Land onstage safely for 12f -> grades kEgOutRecovered & increments completionCount.
+    in.hmnAir = false;
+    in.hmnX = 10.0f;
+    in.hmnY = bf.floor.centerY;
+    in.hmnStatus = game::kStatusWait;
+    in.hmnActionable = true;
+    for (int f = 0; f < 12; f++)
+    {
+        stepScenario(st, egDef, in, s, act);
+    }
+    CHECK_EQ(static_cast<int>(kEgDefResolved), static_cast<int>(st.egDefPhase));
+    CHECK_EQ(static_cast<int>(kEgOutRecovered), static_cast<int>(st.egLastOutcome));
+    CHECK_EQ(1u, st.completionCount);
+
+    // Panel B Defense 3 rows: Result (Recovered), CPU (active guard style), Streak.
+    ScenarioHudPlate plate;
+    CHECK(formatScenarioStatPlate(st, egDef, plate));
+    CHECK_EQ(3, plate.count);
+    CHECK(strcmp(plate.rows[0].label, "Result") == 0 && strcmp(plate.rows[0].value, "Recovered") == 0);
+    CHECK(strcmp(plate.rows[1].label, "CPU") == 0);
+    CHECK(strcmp(plate.rows[2].label, "Streak") == 0);
+
+    // Hold beat (36f) triggers auto-reset.
+    bool autoWarped = false;
+    for (int f = 0; f < 40; f++)
+    {
+        stepScenario(st, egDef, in, s, act);
+        if (act.warpHmn) { autoWarped = true; break; }
+    }
+    CHECK(autoWarped);
+
+    // 3. Ledge Grab reset mode: occupied-edge tether hop (0x7A) does NOT count, CliffWait (0x75) for 6f DOES count.
+    egDef.edgeguardReset = kEgResetLedgeGrab;
+    in.hmnAir = true;
+    in.hmnX = bf.rightLedge.x + 25.0f;
+    in.hmnY = -10.0f;
+    for (int f = 0; f < 13; f++) stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+    in.hmnStatus = game::kStatusCliffJump2; // 0x7A tether hop must NOT grade safe ledge
+    for (int f = 0; f < 10; f++) stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefRecovering), static_cast<int>(st.egDefPhase));
+    in.hmnStatus = game::kStatusCliffWait;
+    for (int f = 0; f < 6; f++) stepScenario(st, egDef, in, s, act);
+    CHECK_EQ(static_cast<int>(kEgDefResolved), static_cast<int>(st.egDefPhase));
+    CHECK_EQ(static_cast<int>(kEgOutLedge), static_cast<int>(st.egLastOutcome));
+
+    // 4. All 4 concrete Defense CPU styles produce active edgeguard inputs and yield offstage to recovery.
+    ScenarioCpuState cst;
+    ScenarioCpuOutput cout;
+    for (u8 style = kEgCpuHoldLedge; style <= kEgCpuStageControl; style++)
+    {
+        scenarioCpuStateReset(cst);
+        ScenarioCpuInput cin;
+        memset(&cin, 0, sizeof(cin));
+        cin.preset = kScenarioEdgeguard;
+        cin.edgeguardRole = kEgRoleDefense;
+        cin.edgeguardCpuGuard = style;
+        cin.ledgeX = 68.4f;
+        cin.ledgeY = 0.0f;
+        cin.outward = 1.0f;
+        cin.cpuCanAct = true;
+        cin.cpuLr = 1.0f;
+        cin.cpuX = 60.0f;
+        cin.cpuY = 0.0f;
+        cin.hmnX = 82.0f;
+        cin.hmnY = -6.0f;
+        cin.hmnVx = -1.2f;
+        cin.hmnStatus = game::kStatusFall;
+        stepScenarioCpu(cin, cst, cout);
+        CHECK(cout.active);
+
+        // When CPU is offstage in phase 0 (or after Done), CPU yields (active == false) to extraPPlusRecovery.
+        scenarioCpuStateReset(cst);
+        cin.cpuAir = true;
+        cin.cpuX = 85.0f;
+        cin.cpuY = -12.0f;
+        stepScenarioCpu(cin, cst, cout);
+        CHECK(!cout.active);
+    }
+
+    // 5. Role flip resets telemetry and switches back cleanly to Offense Panel B.
+    egDef.edgeguardRole = kEgRoleOffense;
+    CHECK(applyScenarioConfig(st, egDef, s));
+    CHECK_EQ(1, static_cast<int>(s.comboTrainer.recoveryTrainer));
+    CHECK_EQ(static_cast<int>(kEgOutNone), static_cast<int>(st.egLastOutcome));
+    CHECK(st.pendingReset);
 }

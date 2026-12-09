@@ -121,7 +121,8 @@ namespace extra {
             {
                 raiseMinPct(s.general.playerPercent, s.general.lockPlayerPercent, spec.minPct, spec.targetPct);
             }
-            else if (spec.minPctSide == kMinPctCpu)
+            else if (spec.minPctSide == kMinPctCpu
+                     && !(cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense))
             {
                 raiseMinPct(s.cpu.percent, s.cpu.lockPercent, spec.minPct, spec.targetPct);
             }
@@ -184,12 +185,24 @@ namespace extra {
             }
 
             case kScenarioEdgeguard:
-                comboCfg.enabled = 1;
-                comboCfg.recoveryTrainer = 1;
-                comboCfg.fixPosition = 0;
-                comboCfg.recoveryMixup = cfg.edgeguardMixup;
-                s.cpu.lockPercent = 0;
-                cpuOpts.tdi = cpu::kTdiSurvival;
+                if (cfg.edgeguardRole == kEgRoleDefense)
+                {
+                    comboCfg.enabled = 0;
+                    comboCfg.recoveryTrainer = 0;
+                    comboCfg.fixPosition = 0;
+                    raiseMinPct(s.general.playerPercent, s.general.lockPlayerPercent, kEdgeguardMinCpuPercent,
+                                kEdgeguardTargetCpuPercent);
+                    s.general.lockPlayerPercent = 0;
+                }
+                else
+                {
+                    comboCfg.enabled = 1;
+                    comboCfg.recoveryTrainer = 1;
+                    comboCfg.fixPosition = 0;
+                    comboCfg.recoveryMixup = cfg.edgeguardMixup;
+                    s.cpu.lockPercent = 0;
+                    cpuOpts.tdi = cpu::kTdiSurvival;
+                }
                 break;
 
             case kScenarioShieldPressure:
@@ -750,7 +763,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 50, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 52, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -794,6 +807,8 @@ namespace extra {
         c.grabMixup = raw.grabMixup < kGrabMixCount ? raw.grabMixup : 0u;
         c.randomPercent = raw.randomPercent < kScenarioVarCount ? raw.randomPercent : 0u;
         c.shieldDefRandomDelay = raw.shieldDefRandomDelay != 0 ? 1u : 0u;
+        c.edgeguardRole = raw.edgeguardRole < kEgRoleCount ? raw.edgeguardRole : 0u;
+        c.edgeguardCpuGuard = raw.edgeguardCpuGuard < kEgCpuGuardCount ? raw.edgeguardCpuGuard : 0u;
     }
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)
@@ -824,9 +839,10 @@ namespace extra {
         return clampf(basePct + i2f(delta), 0.0f, 999.0f);
     }
 
-    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction)
+    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction, u8 edgeguardRole)
     {
-        return preset == kScenarioComboLab || preset == kScenarioTechchase || preset == kScenarioEdgeguard
+        return preset == kScenarioComboLab || preset == kScenarioTechchase
+               || (preset == kScenarioEdgeguard && edgeguardRole == kEgRoleOffense)
                || (preset == kScenarioShieldPressure && shieldRole == kShieldRoleOffense)
                || (preset == kScenarioGrabEscape && grabAction == kGrabActStand);
     }
@@ -886,7 +902,7 @@ namespace extra {
                                  && offsetof(ScenarioConfig, variance) == 35
                                  && offsetof(ScenarioConfig, spacingOffset) == 36,
                              tm_scen_nonlayout_field_offsets);
-            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, 13);
+            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, sizeof(ScenarioConfig) - offsetof(ScenarioConfig, leniency));
             if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 36) && !extChanged))
             {
                 return false;
@@ -1056,7 +1072,9 @@ namespace extra {
         "Gap\0Adv\0String\0Hold Shield\0Hit\0Stuffed!\0Shield Break\0Cross-up\0"
         "Safe\0Escaped\0Disengaged\0Pressure\0Punished (f%u)\0%uf\0+%df\0%df\0"
         // 145..149: Ledgetech Pass D labels / formats
-        "Drop Bair\0Ledge Bair\0No Contest\0f%u/20  SDI %u\0Lockout: %uf";
+        "Drop Bair\0Ledge Bair\0No Contest\0f%u/20  SDI %u\0Lockout: %uf\0"
+        // 150..158: Edgeguard Offense & Defense Panel B labels
+        "Edgeguard!\0Recovered\0Ledge Grabbed\0KO'd\0Mix\0Hold Ledge\0Smash Ledge\0Offstage Air\0Stage Ctrl";
 #endif
 
     static const char* plateStr(int idx)
@@ -1135,9 +1153,26 @@ namespace extra {
 
         if (p == kScenarioEdgeguard)
         {
-            // Shrink cleanly to live dynamic row only (no static Setup / Side menu echoes).
-            out.rows[0] = out.rows[2];
-            out.count = 1;
+            formatStreakRow(st, out.rows[2]);
+            if (cfg.edgeguardRole == kEgRoleDefense)
+            {
+                if (st.egLastOutcome == kEgOutRecovered) setRowI(out.rows[0], 10, 151, kScenarioPlateGreen);
+                else if (st.egLastOutcome == kEgOutLedge) setRowI(out.rows[0], 10, 152, kScenarioPlateGreen);
+                else if (st.egLastOutcome == kEgOutKoFail) setRowI(out.rows[0], 10, 153, kScenarioPlateRed);
+                else setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
+                u8 g = st.egLastCpuGuard != 0u ? st.egLastCpuGuard
+                                               : (st.egResolvedCpuGuard != 0u ? st.egResolvedCpuGuard : cfg.edgeguardCpuGuard);
+                setRowI(out.rows[1], 4, static_cast<u8>(154u + (g < kEgCpuGuardCount ? g : 0u)), kScenarioPlateWhite);
+            }
+            else
+            {
+                if (st.egLastOutcome == kEgOutKoClear) setRowI(out.rows[0], 10, 150, kScenarioPlateGreen);
+                else if (st.egLastOutcome == kEgOutRecovered) setRowI(out.rows[0], 10, 151, kScenarioPlateRed);
+                else if (st.egLastOutcome == kEgOutLedge) setRowI(out.rows[0], 10, 152, kScenarioPlateAmber);
+                else setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
+                fmtRow2(out.rows[1], 0, 49, st.completionCount > 0u ? kScenarioPlateGreen : kScenarioPlateWhite,
+                        st.completionCount, st.resetCount);
+            }
         }
         else if (p == kScenarioShieldPressure)
         {

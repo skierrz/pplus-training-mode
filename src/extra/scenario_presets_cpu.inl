@@ -642,6 +642,184 @@ namespace extra {
     }
 #pragma dont_inline reset
 
+    static void stepEdgeguardDefCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out,
+                                    float absDx, float toward, bool cpuGndAct)
+    {
+        if (in.edgeguardRole != kEgRoleDefense || in.outward == 0.0f) return;
+        float cpuOutFromLedge = (in.cpuX - in.ledgeX) * in.outward;
+        bool cpuOffstage = in.cpuAir && (cpuOutFromLedge > 1.0f || in.cpuY < in.ledgeY - 4.0f);
+        u8 style = in.edgeguardCpuGuard;
+        if (style < kEgCpuHoldLedge || style >= kEgCpuGuardCount) style = kEgCpuSmashLedge;
+
+        // Whenever CPU is offstage and finished (or knocked off), yield cleanly to extraPPlusRecovery.
+        if ((st.flags & kCpuFlagDone) != 0u)
+        {
+            if (cpuOffstage) return;
+            if (cpuGndAct && in.hmnHitstun == 0)
+            {
+                st.flags &= static_cast<u8>(~kCpuFlagDone);
+                cpuResetPhase(st, 16, false);
+            }
+            return;
+        }
+        if (cpuOffstage && st.phase == 0)
+        {
+            return;
+        }
+
+        if (style == kEgCpuHoldLedge)
+        {
+            // Style 1: Grab ledge to edgehog; Ledge Roll on timing when P1 nears ledge height.
+            if (st.phase == 0)
+            {
+                out.active = true;
+                if (in.cpuStatus == game::kStatusCliffCatch || in.cpuStatus == game::kStatusCliffWait)
+                {
+                    cpuSetPhase(st, 1);
+                }
+                else
+                {
+                    out.stickX = in.cpuAir ? -in.outward : in.outward;
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                if (in.cpuStatus != game::kStatusCliffCatch && in.cpuStatus != game::kStatusCliffWait)
+                {
+                    st.flags |= kCpuFlagDone;
+                    return;
+                }
+                out.active = true;
+                st.timer++;
+                bool hmnNearLedge = math::absf(in.hmnX - in.ledgeX) <= 18.0f
+                                    && in.hmnY >= in.ledgeY - 12.0f && in.hmnY <= in.ledgeY + 14.0f;
+                if (in.cpuStatus == game::kStatusCliffWait && ((st.timer >= 8 && hmnNearLedge) || st.timer >= 110))
+                {
+                    cpuEmit(out, cpu::button::kGuard, 0.0f, 0.0f);
+                    st.flags |= kCpuFlagDone;
+                }
+                return;
+            }
+            return;
+        }
+
+        if (style == kEgCpuAerial)
+        {
+            // Style 3: Run offstage when P1 approaches mid/low, throw Bair/Fair/Dair, then hand off to recovery.
+            if (st.phase == 0)
+            {
+                bool hmnInRange = math::absf(in.hmnX - in.ledgeX) <= 32.0f
+                                  && in.hmnY >= in.ledgeY - 36.0f && in.hmnY <= in.ledgeY + 18.0f;
+                if (cpuGndAct && in.hmnHitstun == 0 && hmnInRange)
+                {
+                    out.active = true;
+                    out.stickX = in.outward;
+                    cpuSetPhase(st, 1);
+                }
+                else if (cpuGndAct)
+                {
+                    float anchorX = in.ledgeX - in.outward * 8.0f;
+                    float err = anchorX - in.cpuX;
+                    if (math::absf(err) > 2.5f) { out.active = true; out.stickX = clampf(err * 0.25f, -0.65f, 0.65f); }
+                    else if (in.cpuLr * in.outward < 0.0f) { out.active = true; out.stickX = in.outward * 0.45f; }
+                }
+                return;
+            }
+            if (st.phase == 1)
+            {
+                out.active = true;
+                out.stickX = in.outward;
+                st.timer++;
+                if (in.cpuAir) cpuSetPhase(st, 2);
+                else if (st.timer >= 18) cpuResetPhase(st, 10, false);
+                return;
+            }
+            if (st.phase == 2)
+            {
+                out.active = true;
+                st.timer++;
+                if ((absDx <= 15.0f && math::absf(in.hmnY - in.cpuY) <= 18.0f) || st.timer >= 12)
+                {
+                    if (in.hmnY < in.cpuY - 8.0f) cpuCStick(out, 0.0f, -1.0f);
+                    else emitAirAtk(out, (toward * in.cpuLr < 0.0f) ? 1 : 0, in.cpuLr);
+                    st.flags |= kCpuFlagDone;
+                }
+                else
+                {
+                    out.stickX = stickDivClamp(in.hmnX - in.cpuX, 8.0f, 1.0f);
+                }
+                return;
+            }
+            return;
+        }
+
+        if (tickCooldown(st)) return;
+
+        if (style == kEgCpuStageControl)
+        {
+            // Style 4: Hold center-to-ledge spacing; punish high recovery onstage, cover low ledge re-entry.
+            bool hmnOverStage = (in.hmnX - in.ledgeX) * in.outward <= 2.0f;
+            if (cpuGndAct && in.hmnHitstun == 0)
+            {
+                if (hmnOverStage && in.hmnY > in.ledgeY + 12.0f && absDx <= 18.0f)
+                {
+                    out.active = true;
+                    cpuEmit(out, cpu::button::kJump, stickDivClamp(in.hmnX - in.cpuX, 10.0f, 0.8f), 0.0f);
+                    st.cooldown = 24;
+                    return;
+                }
+                if (absDx <= 15.0f && in.hmnY >= in.ledgeY - 8.0f && in.hmnY <= in.ledgeY + 14.0f)
+                {
+                    out.active = true;
+                    if (cpuFaceTarget(in, toward, out)) return;
+                    if (in.hmnY < in.ledgeY + 4.0f) emitScaled(out, kBtnAtk, toward, 0, -11); // D-Tilt
+                    else emitScaled(out, kBtnCStk, toward, 20, 0); // F-Smash
+                    st.cooldown = 22;
+                    return;
+                }
+                float anchorX = in.ledgeX - in.outward * 14.0f;
+                float err = anchorX - in.cpuX;
+                if (math::absf(err) > 2.5f) { out.active = true; out.stickX = clampf(err * 0.25f, -0.7f, 0.7f); }
+                else if (in.cpuLr * in.outward < 0.0f) { out.active = true; out.stickX = in.outward * 0.45f; }
+            }
+            else if (in.cpuAir && !cpuOffstage && in.cpuCanAct && in.hmnY > in.cpuY + 4.0f && absDx <= 16.0f)
+            {
+                out.active = true;
+                cpuCStick(out, 0.0f, 1.0f); // U-Air
+                st.cooldown = 18;
+            }
+            return;
+        }
+
+        // Style 2: Smash at Ledge (smart trigger: linear + tether reel-in + Up-B approach).
+        float predX = in.hmnX + in.hmnVx * 10.0f;
+        float predY = in.hmnY + in.hmnVy * 10.0f;
+        bool tetherTrig = in.hmnStatus == game::kStatusAirLassoRewind
+                          || (in.hmnStatus == game::kStatusAirLassoHang && in.hmnY >= in.ledgeY - 40.0f);
+        bool upBTrig = (in.hmnStatus == game::kStatusSpecialHi || in.hmnStatus == game::kStatusSpecialS)
+                       && math::absf(in.hmnX - in.ledgeX) <= 26.0f && in.hmnY >= in.ledgeY - 34.0f
+                       && in.hmnY <= in.ledgeY + 14.0f;
+        bool inBox = tetherTrig || upBTrig
+                     || (math::absf(predX - in.cpuX) <= 14.0f && predY >= in.cpuY - 16.0f && predY <= in.cpuY + 18.0f)
+                     || (absDx <= 13.0f && in.hmnY >= in.cpuY - 16.0f && in.hmnY <= in.cpuY + 18.0f);
+        if (cpuGndAct && inBox && in.hmnHitstun == 0)
+        {
+            out.active = true;
+            if (cpuFaceTarget(in, toward, out)) return;
+            if (in.hmnY < in.ledgeY - 4.0f) emitScaled(out, kBtnCStk, toward, 0, -20); // D-Smash
+            else emitScaled(out, kBtnCStk, toward, 20, 0); // F-Smash
+            st.cooldown = 26;
+        }
+        else if (cpuGndAct)
+        {
+            float anchorX = in.ledgeX - in.outward * 6.5f;
+            float err = anchorX - in.cpuX;
+            if (math::absf(err) > 2.5f) { out.active = true; out.stickX = clampf(err * 0.25f, -0.65f, 0.65f); }
+            else if (in.cpuLr * in.outward < 0.0f) { out.active = true; out.stickX = in.outward * 0.45f; }
+        }
+    }
+
     void stepScenarioCpu(const ScenarioCpuInput& in, ScenarioCpuState& st, ScenarioCpuOutput& out)
     {
         memset(&out, 0, sizeof(out));
@@ -660,7 +838,8 @@ namespace extra {
         // Shield Pressure Defense uses its own explicit WaitShield -> Windup -> Attack FSM
         // so holding L/R Shield across reset enters Windup immediately with zero extra stall).
         bool bypassIdleGate = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow)
-                              || (in.preset == kScenarioShieldPressure && in.shieldRole == kShieldRoleDefense);
+                              || (in.preset == kScenarioShieldPressure && in.shieldRole == kShieldRoleDefense)
+                              || (in.preset == kScenarioEdgeguard && in.edgeguardRole == kEgRoleDefense);
         if (in.idleGateActive && !bypassIdleGate)
         {
             out.active = true;
@@ -669,6 +848,10 @@ namespace extra {
 
         switch (in.preset)
         {
+        case kScenarioEdgeguard:
+            stepEdgeguardDefCpu(in, st, out, absDx, toward, cpuGndAct);
+            break;
+
         case kScenarioMultiHitSdi:
             stepSdiCpu(in, st, out, dx, absDx, toward, cpuGndAct);
             break;
