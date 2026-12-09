@@ -64,5 +64,8 @@ namespace game {
 
     // Exports the current takeover moment as a timestamped .tmr recording on SD.
     bool replayExportMoment();
+
+    // Exits the current replay cleanly back to Vault -> Replays (scReplay).
+    void replayExitToVault();
 }
 }

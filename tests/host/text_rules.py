@@ -99,6 +99,7 @@ NOT_DRAWN_FILES = [
     (r"extra/theme_ini_core\.h$", "INI key names for custom SD themes"),
     (r"extra/net_alloc\.cpp$", "logging format wrapper"),
     (r"extra/attack_editor(_core\.h|\.cpp)$", "headless [ATKDIFF] formatter and backend"),
+    (r"extra/brep_player\.cpp$", "brep chunk tags, FA mode strings, and log lines"),
     (r"extra/drill_lucario_asc_core\.h$", "pure backend ASC grade formatter"),
     (r"main/module\.cpp$", "logging format wrapper"),
     (r"main/extra\.cpp$", "log strings and fallback refusal reasons"),
@@ -729,6 +730,20 @@ FILE_RULES = {
     ],
     "menu/bests_file.cpp": [
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),
+    ],
+    "menu/replay_vault.cpp": [
+        _take_rule(lambda l: l.var in ("kSettingsSpec", "kRoots") or l.func in (
+            "scanDirFiles", "scanRoot", "scanSdReplays", "hydrateBrep", "hydrateBin", "loadTakeoverSetting",
+            "toggleTakeover", "launchBinReplay", "launchBrepReplay", "findReplayWork", "endsWithCi")
+            and l.name != "setNotice"),
+        _squeeze_rule(lambda l: l.name == "setNotice" and l.arg == 0, 8.5, 504.0, buf=96.0),
+        _squeeze_rule(lambda l: l.func == "formatMatchup", 12.0, 340.0, buf=56.0),
+        _fit_rule(lambda l: l.func == "sourceLabel", 12.0, 140.0),
+        _fit_rule(lambda l: l.func == "drawVaultRows", 12.0, 180.0),
+        _fit_rule(lambda l: l.func == "drawStockStrip", 8.5, 160.0),
+        _squeeze_rule(lambda l: l.func == "drawDrawer" and l.name == "snprintf" and l.arg == 2,
+                      8.5, 504.0, buf=96.0),
+        _squeeze_rule(lambda l: l.func == "drawDrawer", 8.5, 504.0),
     ],
 }
 

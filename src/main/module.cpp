@@ -13,6 +13,7 @@
 #include "main/display/display.h"
 #include "main/extra.h"
 #include "main/game/code_menu.h"
+#include "main/game/brep_tramp.h"
 #include "main/game/fighters.h"
 #include "main/game/freeze.h"
 #include "main/game/match_log.h"
@@ -472,6 +473,7 @@ namespace main {
         game::endFighterCache();
         if (s_sessionMode == kSessionReplay)
         {
+            game::brepRemoveAllHooks();
             game::replayDetach();
             game::overlaysDetach();
             savestate::detach();
