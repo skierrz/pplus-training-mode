@@ -586,11 +586,13 @@ namespace extra {
     {
         if (s_rm == NULL)
         {
+            TM_LOG("replay menu: open blocked (s_rm=NULL)\n");
             return false;
         }
         ensureInstalled();
         if (!s_rm->installed)
         {
+            TM_LOG("replay menu: open blocked (not installed)\n");
             return false;
         }
         syncScratchFromCore();
@@ -609,6 +611,10 @@ namespace extra {
                 if (game::padConnectedInMatch(p, pads[p]))
                 {
                     s_rm->prevHeld[p] = pads[p].m_buttonsCurrentFrame.bits;
+                    if (p == static_cast<int>(s_rm->ownerPort))
+                    {
+                        s_rm->prevHeld[p] |= game::inMatchPad(pads[p].m_controllerType).start;
+                    }
                 }
             }
             if (game::padConnectedInMatch(s_rm->ownerPort, pads[s_rm->ownerPort]))

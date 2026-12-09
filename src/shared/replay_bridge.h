@@ -224,10 +224,10 @@ namespace replay {
         u8 savedHazardByte;
         u8 savedRule[16];
         u8 savedRuleSpecial[8];
+        u8 savedMenuRec[16];
         u8 savedAspectByte;
         u8 savedAspectWide;
         u8 savedValid;
-        u8 reserved0;
         u32 savedCodeMenuCount;
         u32 savedCodeMenuAddr[kSdBrepCodeMenuMax];
         u32 savedCodeMenuVal[kSdBrepCodeMenuMax];

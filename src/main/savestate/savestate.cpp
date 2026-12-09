@@ -1093,6 +1093,14 @@ namespace savestate {
         return s_loads != prevLoads;
     }
 
+    void dropDirectSlot(int slot)
+    {
+        if (slot >= 0 && slot < kSlotCount)
+        {
+            invalidate(slot);
+        }
+    }
+
     void requestLoad()
     {
         if (!s_modeBlocked)

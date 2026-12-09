@@ -176,6 +176,7 @@ namespace extra {
     {
         if (isReplayMode())
         {
+            brepPlayerRestorePads();
             syncReplayPromotion();
         }
         if (isTrainingMode())
@@ -793,9 +794,9 @@ namespace extra {
             bool isReplay = isSqReplay || isExtReplay;
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isReplay ? (80u * 1024u) : (60u * 1024u));
+            setArenaHint(isReplay ? (112u * 1024u) : (60u * 1024u));
 #else
-            setArenaHint(isReplay ? (80u * 1024u) : (56u * 1024u));
+            setArenaHint(isReplay ? (112u * 1024u) : (56u * 1024u));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();

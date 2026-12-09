@@ -33,6 +33,7 @@ namespace addrs {
         static const u32 kIpPadConfigSetPlayer = 0x8004A2C8u;   // ipPadConfig::setPlayer(cfg, player, pad, layout)
         static const u32 kIpPadConfigRebuild = 0x8004A5D8u;     // ipPadConfig reverse port->player rebuild
         static const u32 kIpSwitchGetInstance = 0x8004A750u;    // ipSwitch::getInstance
+        static const u32 kIpSwitchAfterPads = 0x8004AB30u;      // ipSwitch::update join after 4-port getPad/convert loop
         static const u32 kIpSwitchStopPlay = 0x8004AD24u;       // ipSwitch::stopPlay()
         static const u32 kKeyRecGetModeMelee = 0x8004B0ECu;     // ipKeyRecorder::getModeMelee
         static const u32 kKeyRecGetStageEdit = 0x8004B1D0u;     // ipKeyRecorder::getStageEditData (Replays.asm hook)
@@ -82,6 +83,7 @@ namespace addrs {
         static const u32 kCharWriterTexCache = 0x80497EC8u;     // ms::CharWriter loaded GXTexMapID cache
         static const u32 kGrCollisionList = 0x8049E57Cu;        // g_grCollisionList
         static const u32 kNw4rEfStrategies = 0x804A3E90u;       // nw4r::ef draw strategies (savestate exclude)
+        static const u32 kPadRawSiButtons = 0x804DE4B0u;        // raw SI GC status (4 x 8 B, +0 u16 < 0x2000; pre-Hold-Pause)
         static const u32 kObjSerialCounter = 0x8059C668u;       // global object serial counter
         static const u32 kLibcRandSeed = 0x8059FF58u;           // libc rand() seed
         static const u32 kSceneRootPtr = 0x8059FF80u;           // gfSceneRoot*
@@ -102,6 +104,7 @@ namespace addrs {
         static const u32 kPadThreadAddr = 0x805BA108u;          // Brawl pad OSThread
         static const u32 kPadGcBuffers = 0x805BAD00u;           // 4 x 64 B GC gfPadStatus slots
         static const u32 kPadWiiBuffers = 0x805BAE00u;          // 4 x 64 B Wii gfPadStatus slots
+        static const u32 kPadSysBuffers = 0x805BAF04u;          // 8 x 64 B m_systemPads (read by ButtonPresses.asm:40)
         static const u32 kGxFifoTail = 0x80611F40u;             // GX FIFO ring tail (savestate exclude)
         static const u32 kFtEntryEntriesPtr = 0x80624780u;      // ftEntryManager entries array pointer
         static const u32 kFtEntryCountAddr = 0x80624784u;       // ftEntryManager entry count

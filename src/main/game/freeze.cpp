@@ -26,7 +26,8 @@ namespace game {
     enum {
         kSchedulerStopHalf = 0xA,
         kSchedulerStopByte = 0xB,
-        kStopBit = 0x8
+        kStopBit = 0x8,
+        kDebugStartArtifact = 0x4
     };
 
     static bool s_frozen = false;
@@ -63,16 +64,29 @@ namespace game {
             s_frozen = false;
             return;
         }
+        u16* half = reinterpret_cast<u16*>(byte - (kSchedulerStopByte - kSchedulerStopHalf));
         if (frozen)
         {
-            // Set on every call, not only on a change: it read back 0 after
-            // Start was held (measured; setup not recorded), as Debug Start
-            // Input's write to +0xA would do.
-            *byte |= kStopBit;
+            // Set on every call, not only on a change: P+'s Debug Start Input
+            // (modifiedDebug.asm, 0x801E6D1C) overwrites +0xA with 0x0004 while
+            // Start is held and +0xA is non-zero. Strip that artifact while we own
+            // the freeze so it never leaks a 1-frame stall on menu close.
+            if (s_frozen && (*half & ~static_cast<u16>(kStopBit)) == kDebugStartArtifact)
+            {
+                *half = static_cast<u16>(kStopBit);
+            }
+            else
+            {
+                *byte |= kStopBit;
+            }
         }
         else if (s_frozen)
         {
             *byte &= ~kStopBit;
+            if (*half == kDebugStartArtifact)
+            {
+                *half = 0u;
+            }
         }
         s_frozen = frozen;
     }

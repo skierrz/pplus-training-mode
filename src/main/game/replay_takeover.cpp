@@ -60,6 +60,7 @@ namespace game {
         kRuleCheckStockEndOff = 0xD1u,
         kRuleEndCheckOff = 0xD5u,
         kInfoReplayFlagOff = 0xC0u,
+        kInfoEnabledOff = 0x11Bu, // bit 0x80 running, bit 0x20 quit/No-Contest requested (scMelee 0x806D41D4)
         kAppStepBudgetOff = 0xFCu,
         kPadSysFramesOff = 0x30u,
         kFighterInputStickXOff = 0x10u,
@@ -107,7 +108,14 @@ namespace game {
         bool menuActionCloseHandled;
         u32 brepKfFileOff[kReplayKeyframeCount];
         u32 brepKfReplayIdx[kReplayKeyframeCount];
-        u8 exitVaultInjectFrames;
+        u8 exitVaultPhase;
+        u8 exitVaultTimer;
+        u8 exitVaultPort;
+        u32 exitVaultCurBits;
+        u32 exitVaultPressBits;
+        u8 pendingTakeoverTicks;
+        u8 pendingTakeoverTarget;
+        u8 pendingTakeoverPort;
         u32 desyncPrevBtns;
 #endif
     };
@@ -543,6 +551,21 @@ namespace game {
         if (s_net->core.phase != kReplayOff)
         {
             TM_LOG("replay: detached (phase=%u)\n", static_cast<unsigned>(s_net->core.phase));
+            // sqReplay::setNext (0x806F20AC..0x806F20D4) only transitions back to
+            // scMemoryChange(13) -> scReplay on return codes 1 and 3; return codes
+            // 0 and 2 (standard VS No Contest) loop infinitely in state 6.
+            if (sequenceIs("sqReplay"))
+            {
+                gfSceneManager* sm = gfSceneManager::getInstance();
+                if (isRam(sm))
+                {
+                    u32* ret = reinterpret_cast<u32*>(reinterpret_cast<u8*>(sm) + 0x284u);
+                    if (*ret != 1u && *ret != 3u)
+                    {
+                        *ret = 3u;
+                    }
+                }
+            }
         }
         closeActiveReplay();
         extra::freeNetPtr(s_net->watchCursor);
@@ -1043,6 +1066,20 @@ namespace game {
         {
             return false;
         }
+        // Free older Watch keyframe slots (keeping only the latest Return-to-Watch anchor)
+        // so Takeover's initial Retry checkpoint (slot 0) always fits inside the 12.5 MB bank.
+        for (int i = 0; i < kReplayKeyframeCount; i++)
+        {
+            if (i != s_net->lastWatchCursorIdx && core.keyframes.entries[i].valid != 0u)
+            {
+                savestate::dropDirectSlot(core.keyframes.entries[i].savestateSlot);
+                core.keyframes.entries[i].valid = 0u;
+                if (s_net->watchCursor != NULL)
+                {
+                    replayCursorReset(s_net->watchCursor[i]);
+                }
+            }
+        }
         u32 frame = (core.sourceKind == kReplaySrcExternalBridge)
                         ? core.watchFrame
                         : (core.sourceKind == kReplaySrcSdBrep
@@ -1108,6 +1145,7 @@ namespace game {
 #ifdef __MWERKS__
         if (s_net == NULL) return;
         ReplayTakeoverCore& core = s_net->core;
+        s_net->menuActionCloseHandled = true;
         core.modal.open = 0u;
         core.modal.desyncOpen = 0u;
         core.watchPaused = 0u;
@@ -1118,6 +1156,11 @@ namespace game {
             extra::brepPlayerSetWatching(false);
         }
         restorePadConfigIfSaved();
+        // Trigger scMelee's native No-Contest / quit path directly via
+        // stOperatorInfoMelee + 0x11B (clear running bit 0x80, set quit bit 0x20,
+        // handled by scMelee 0x806D41D4 -> 0x806D4540 -> sqReplay -> scReplay).
+        // Works with zero pause flash across sqReplay, SD .brep, Live Takeover,
+        // Desync Dialog, and Pause: Off (0x80584084 == 2) matches.
         gfScene* sc = currentScene();
         if (sceneIs(sc, "scMelee"))
         {
@@ -1126,8 +1169,18 @@ namespace game {
             {
                 rule[kRuleEndCheckOff] = 1u;
             }
+            u8* info = reinterpret_cast<u8*>(wordAt(sc, kSceneInfoOff));
+            if (isRam(info))
+            {
+                info[kInfoReplayFlagOff] &= static_cast<u8>(~0x80u);
+                info[kInfoEnabledOff] = static_cast<u8>((info[kInfoEnabledOff] & ~0x80u) | 0x20u);
+            }
         }
-        s_net->exitVaultInjectFrames = 8u;
+        s_net->exitVaultPhase = 1u;
+        s_net->exitVaultTimer = 0u;
+        s_net->exitVaultPort = core.modal.ownerPort < 4u ? core.modal.ownerPort : 0u;
+        s_net->exitVaultCurBits = 0u;
+        s_net->exitVaultPressBits = 0u;
         TM_LOG("replay: returning to Vault\n");
 #endif
     }
@@ -1192,6 +1245,10 @@ namespace game {
             && !replayCanSwitchTarget(core, match.running, match.paused, savestate::loadingFiles(), fighterCount,
                                       targetPlayer, livePort))
         {
+            TM_LOG("replay: takeover blocked (phase=%u run=%d pause=%d load=%d fc=%d tp=%d lp=%d stop=%x)\n",
+                   static_cast<unsigned>(core.phase), match.running ? 1 : 0, match.paused ? 1 : 0,
+                   savestate::loadingFiles() ? 1 : 0, fighterCount, targetPlayer, livePort,
+                   static_cast<unsigned>(otherStopBits()));
             return false;
         }
         bool targetPresent = false;
@@ -1375,14 +1432,15 @@ namespace game {
         return *reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u;
     }
 
-    static void openPauseModal(int port, u32 startBits, const MatchState& match, int fighterCount, gfPadStatus* pads)
+    static void openPauseModal(int port, u32 startBits, const MatchState& match, int fighterCount,
+                               const gfPadStatus* viewerPads)
     {
         ReplayTakeoverCore& core = s_net->core;
-        if (!extra::replayMenuOpen(port, pads, match, fighterCount))
+        bool opened = extra::replayMenuOpen(port, viewerPads, match, fighterCount);
+        if (!opened)
         {
             return;
         }
-        clearPadBits(pads[port], startBits);
         s_net->closeReleaseMask[port] |= startBits;
         s_net->menuActionCloseHandled = false;
         core.holdStartTicks = 0u;
@@ -1474,9 +1532,30 @@ namespace game {
         (void)match;
     }
 
-    static void stepPauseModal(gfPadStatus* pads, const MatchState& match, int fighterCount)
+    // Competitive matches & Brawl Online .brep replays have Pause: Off, so P+'s
+    // Hold-Start-to-Pause hook (RSBE01.TXT:280, HOOK @ 0x801E6D24) strips Start
+    // (0x1000) inside PADRead for 50 frames before gfPadSystem sees it. Reading
+    // the raw SI GC status buffer (0x804DE4B0 + p*8, same source as CodeMenu.asm:641)
+    // gives instant 1-tap Start for our 3-Tab Replay Pause Menu on GC ports 0..3
+    // without touching P+'s pause or simulation state.
+    static u32 rawSiStartBits(int p, u32 ctype, u32 startBits)
     {
-        if (s_net == NULL || pads == NULL)
+        if (p < 0 || p >= 4 || ctype != gfPadType::GCC)
+        {
+            return 0u;
+        }
+        u16 raw = *reinterpret_cast<const volatile u16*>(addrs::dol::kPadRawSiButtons + static_cast<u32>(p) * 8u);
+        if (raw >= 0x2000u)
+        {
+            return 0u;
+        }
+        return (static_cast<u32>(raw) & 0x1000u) != 0u ? startBits : 0u;
+    }
+
+    static void stepPauseModal(gfPadStatus* pads, const gfPadStatus* viewerPads, bool brepSwapped,
+                               const MatchState& match, int fighterCount)
+    {
+        if (s_net == NULL || pads == NULL || viewerPads == NULL)
         {
             return;
         }
@@ -1497,30 +1576,51 @@ namespace game {
         }
         if (core.modal.open == 0u)
         {
-            applyCloseReleaseWait(pads);
+            if (!brepSwapped)
+            {
+                applyCloseReleaseWait(pads);
+            }
+            else
+            {
+                // Update closeReleaseMask against live physical pads without touching .brep m_systemPads.
+                for (int p = 0; p < iface::kPadCount; p++)
+                {
+                    if (s_net->closeReleaseMask[p] == 0u) continue;
+                    if (!padConnectedInMatch(p, viewerPads[p]))
+                    {
+                        s_net->closeReleaseMask[p] = 0u;
+                        continue;
+                    }
+                    u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
+                    u32 startBits = inMatchPad(ctype).start;
+                    u32 liveCur = viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits);
+                    s_net->closeReleaseMask[p] &= liveCur;
+                }
+            }
             if (!match.running || match.paused)
             {
                 return;
             }
             for (int p = 0; p < iface::kPadCount; p++)
             {
-                if (!padConnectedInMatch(p, pads[p]))
+                if (!padConnectedInMatch(p, viewerPads[p]))
                 {
                     s_net->startPrevMask &= ~(1u << p);
                     continue;
                 }
-                u32 cur = pads[p].m_buttonsCurrentFrame.bits;
-                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                u32 ctype = static_cast<u32>(viewerPads[p].m_controllerType);
                 u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
                                 : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
                 u32 startBits = inMatchPad(ctype).start;
+                u32 cur = (viewerPads[p].m_buttonsCurrentFrame.bits | rawSiStartBits(p, ctype, startBits))
+                          & ~s_net->closeReleaseMask[p];
                 bool down = (cur & startBits) != 0u;
                 bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
                 if (down) s_net->startPrevMask |= (1u << p);
                 else s_net->startPrevMask &= ~(1u << p);
                 if (down && !wasDown && (cur & chordHold) == 0u)
                 {
-                    openPauseModal(p, startBits, match, fighterCount, pads);
+                    openPauseModal(p, startBits, match, fighterCount, viewerPads);
                     return;
                 }
             }
@@ -1536,8 +1636,11 @@ namespace game {
         {
             if (padConnectedInMatch(p, pads[p]))
             {
+                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                u32 startBits = inMatchPad(ctype).start;
+                pads[p].m_buttonsCurrentFrame.bits |= rawSiStartBits(p, ctype, startBits);
                 preBtns[p] = pads[p].m_buttonsCurrentFrame.bits;
-                if ((preBtns[p] & inMatchPad(pads[p].m_controllerType).start) != 0u)
+                if ((preBtns[p] & startBits) != 0u)
                 {
                     s_net->startPrevMask |= (1u << p);
                 }
@@ -1619,15 +1722,15 @@ namespace game {
         if (phase == iface::kPadsGame)
         {
 #ifdef __MWERKS__
-            extra::brepPlayerAfterUpdateGame();
             if (pads != NULL)
             {
-                if (s_net->exitVaultInjectFrames > 0u)
+                if (s_net->exitVaultPhase != 0u)
                 {
-                    s_net->exitVaultInjectFrames--;
-                    u32 lras = kPadL | kPadR | kPadA | kPadStart;
-                    pads[0].m_buttonsCurrentFrame.bits |= lras;
-                    pads[0].m_buttonsPressedThisFrame.bits |= lras;
+                    u8 ep = s_net->exitVaultPort < iface::kPadCount ? s_net->exitVaultPort : 0u;
+                    pads[ep].m_buttonsCurrentFrame.bits |= s_net->exitVaultCurBits;
+                    pads[ep].m_buttonsPressedThisFrame.bits |= s_net->exitVaultPressBits;
+                    if ((s_net->exitVaultCurBits & kPadL) != 0u) pads[ep].m_lTriggerAnalog = 255;
+                    if ((s_net->exitVaultCurBits & kPadR) != 0u) pads[ep].m_rTriggerAnalog = 255;
                     return;
                 }
                 if (s_net->vanillaPauseInjectGame)
@@ -1648,33 +1751,39 @@ namespace game {
                 }
                 else
                 {
-                    applyCloseReleaseWait(pads);
                     if (core.phase == kReplayWatching)
                     {
-                        if (main::settings().controls.replayTakeover != 0)
+                        // Only strip kPadsGame in native sqReplay where ipKeyRecorder feeds fighters separately.
+                        // In SD .brep and external host playback, kPadsGame holds the replay's fighter inputs!
+                        if (core.sourceKind == kReplaySrcSqReplay)
                         {
-                            stripWatchPads(pads);
-                        }
-                        else
-                        {
-                            // Even with Takeover Off, keep bare Start routed to our 3-Tab Replay Menu.
-                            for (int p = 0; p < iface::kPadCount; p++)
+                            applyCloseReleaseWait(pads);
+                            if (main::settings().controls.replayTakeover != 0)
                             {
-                                if (!padConnectedInMatch(p, pads[p])) continue;
-                                u32 cur = pads[p].m_buttonsCurrentFrame.bits;
-                                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
-                                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
-                                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
-                                u32 startBits = inMatchPad(ctype).start;
-                                if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
+                                stripWatchPads(pads);
+                            }
+                            else
+                            {
+                                // Even with Takeover Off, keep bare Start routed to our 3-Tab Replay Menu.
+                                for (int p = 0; p < iface::kPadCount; p++)
                                 {
-                                    clearPadBits(pads[p], startBits);
+                                    if (!padConnectedInMatch(p, pads[p])) continue;
+                                    u32 cur = pads[p].m_buttonsCurrentFrame.bits;
+                                    u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                                    u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                                    : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                                    u32 startBits = inMatchPad(ctype).start;
+                                    if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
+                                    {
+                                        clearPadBits(pads[p], startBits);
+                                    }
                                 }
                             }
                         }
                     }
                     else if (core.phase == kReplayActive)
                     {
+                        applyCloseReleaseWait(pads);
                         // Hide bare Start (opens 3-Tab Menu) and bare D-Pad Left on livePort (Instant Retry).
                         for (int p = 0; p < iface::kPadCount; p++)
                         {
@@ -1704,11 +1813,82 @@ namespace game {
             return;
         }
 #ifdef __MWERKS__
-        if (s_net->exitVaultInjectFrames > 0u && pads != NULL)
+        if (s_net->exitVaultPhase != 0u && pads != NULL)
         {
-            u32 lras = kPadL | kPadR | kPadA | kPadStart;
-            pads[0].m_buttonsCurrentFrame.bits |= lras;
-            pads[0].m_buttonsPressedThisFrame.bits |= lras;
+            u8 ep = s_net->exitVaultPort < iface::kPadCount ? s_net->exitVaultPort : 0u;
+            if (!padConnectedInMatch(ep, pads[ep]))
+            {
+                for (int p = 0; p < 4; p++)
+                {
+                    if (padConnectedInMatch(p, pads[p]))
+                    {
+                        ep = static_cast<u8>(p);
+                        s_net->exitVaultPort = ep;
+                        break;
+                    }
+                }
+            }
+            u32 startBits = inMatchPad(pads[ep].m_controllerType).start;
+            s_net->exitVaultCurBits = 0u;
+            s_net->exitVaultPressBits = 0u;
+            if (s_net->exitVaultPhase == 1u)
+            {
+                // Phase 1: wait cleanly for stOperatorInfoMelee + 0x11B quit (zero pause flash).
+                // Keep re-asserting the quit bit on frames 0..4 in case an async transition overwrites it.
+                if (s_net->exitVaultTimer <= 4u)
+                {
+                    gfScene* sc = currentScene();
+                    if (sceneIs(sc, "scMelee"))
+                    {
+                        u8* info = reinterpret_cast<u8*>(wordAt(sc, kSceneInfoOff));
+                        if (isRam(info))
+                        {
+                            info[kInfoEnabledOff] = static_cast<u8>((info[kInfoEnabledOff] & ~0x80u) | 0x20u);
+                        }
+                    }
+                }
+                swallowAllPads(pads);
+                s_net->exitVaultTimer++;
+                if (s_net->exitVaultTimer >= 45u)
+                {
+                    // Distant fallback: direct L+R+A+Start only if scMelee did not honor +0x11B.
+                    s_net->exitVaultPhase = 2u;
+                    s_net->exitVaultTimer = 0u;
+                }
+            }
+            else if (s_net->exitVaultPhase == 2u)
+            {
+                u32 lras = kPadL | kPadR | kPadA | startBits;
+                if (s_net->exitVaultTimer == 0u)
+                {
+                    s_net->exitVaultCurBits = lras;
+                    s_net->exitVaultPressBits = lras;
+                }
+                else if (s_net->exitVaultTimer <= 6u)
+                {
+                    s_net->exitVaultCurBits = lras;
+                }
+                s_net->exitVaultTimer++;
+                if (s_net->exitVaultTimer > 30u)
+                {
+                    s_net->exitVaultPhase = 1u;
+                    s_net->exitVaultTimer = 0u;
+                }
+            }
+            pads[ep].m_buttonsCurrentFrame.bits |= s_net->exitVaultCurBits;
+            pads[ep].m_buttonsPressedThisFrame.bits |= s_net->exitVaultPressBits;
+            if ((s_net->exitVaultCurBits & kPadL) != 0u) pads[ep].m_lTriggerAnalog = 255;
+            if ((s_net->exitVaultCurBits & kPadR) != 0u) pads[ep].m_rTriggerAnalog = 255;
+            // Mirror into m_lowPads (0x805BAD00) as well so Magus's input lag fix
+            // (getPad -> m_lowPads) and stOperatorNoContest both observe the chord.
+            if (ep < 4u && s_net->exitVaultCurBits != 0u)
+            {
+                gfPadStatus* low = reinterpret_cast<gfPadStatus*>(addrs::dol::kPadGcBuffers) + ep;
+                low->m_buttonsCurrentFrame.bits |= s_net->exitVaultCurBits;
+                low->m_buttonsPressedThisFrame.bits |= s_net->exitVaultPressBits;
+                if ((s_net->exitVaultCurBits & kPadL) != 0u) low->m_lTriggerAnalog = 255;
+                if ((s_net->exitVaultCurBits & kPadR) != 0u) low->m_rTriggerAnalog = 255;
+            }
             return;
         }
         if (core.modal.desyncOpen != 0u && pads != NULL)
@@ -1758,8 +1938,12 @@ namespace game {
         FighterRef refs[kMaxFighters];
         int fighterCount = listFighters(refs, kMaxFighters);
 
+        const gfPadStatus* brepLive = (core.sourceKind == kReplaySrcSdBrep) ? extra::brepPlayerLivePads() : NULL;
+        const gfPadStatus* viewerPads = brepLive != NULL ? brepLive : pads;
+        const bool brepSwapped = (brepLive != NULL);
+
         // Handle Start Takeover Pause Modal / Live Start Tap-vs-Hold first.
-        stepPauseModal(pads, match, fighterCount);
+        stepPauseModal(pads, viewerPads, brepSwapped, match, fighterCount);
         if (core.modal.open != 0u)
         {
             return;
@@ -1786,6 +1970,20 @@ namespace game {
             }
         }
         s_net->lastPassTick = nowTick;
+
+        // Handle queued menu Take Over deferred while async SD/DVD I/O (e.g. settings save) finishes.
+        if (s_net->pendingTakeoverTicks > 0u)
+        {
+            s_net->pendingTakeoverTicks--;
+            if (!savestate::loadingFiles())
+            {
+                u8 tp = s_net->pendingTakeoverTarget;
+                u8 lp = s_net->pendingTakeoverPort;
+                s_net->pendingTakeoverTicks = 0u;
+                replayTriggerTakeover(static_cast<int>(tp), static_cast<int>(lp),
+                                      static_cast<ReplayOpponentMode>(core.opponentMode), match);
+            }
+        }
 
         if (core.phase == kReplayPrerollBurst)
         {
@@ -1859,7 +2057,8 @@ namespace game {
 
         if (core.phase == kReplayWatching && match.running && !match.paused && !savestate::loadingFiles())
         {
-            if (core.stepOneFrame != 0u)
+            bool steppedOne = (core.stepOneFrame != 0u);
+            if (steppedOne)
             {
                 core.stepOneFrame = 0u;
                 setModalFreeze(true);
@@ -1873,9 +2072,17 @@ namespace game {
                                : *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
             if (core.sourceKind != kReplaySrcExternalBridge)
             {
-                core.watchFrame = curFrame;
+                if (core.watchPaused == 0u)
+                {
+                    core.watchFrame = curFrame;
+                }
+                else if (steppedOne)
+                {
+                    core.watchFrame++;
+                }
             }
-            if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSdBrep && fighterCount == 2
+            if (core.watchPaused == 0u && core.sourceKind == kReplaySrcSdBrep && extra::brepPlayerWatching()
+                && fighterCount == 2
                 && (core.keyframes.entries[0].valid != 0u || (curFrame & 7u) == 0u)
                 && replayShouldCaptureKeyframe(core.keyframes, curFrame, kReplayKeyframeInterval))
             {
@@ -1965,8 +2172,8 @@ namespace game {
             // Pure vanilla viewing mode while Replay Takeover is toggled Off mid-replay.
             for (int p = 0; p < kReplayMaxPorts; p++)
             {
-                core.prevButtons[p] = (p < iface::kPadCount && padConnectedInMatch(p, pads[p]))
-                                          ? pads[p].m_buttonsCurrentFrame.bits
+                core.prevButtons[p] = (p < iface::kPadCount && padConnectedInMatch(p, viewerPads[p]))
+                                          ? viewerPads[p].m_buttonsCurrentFrame.bits
                                           : 0u;
             }
             core.ffHoldActive = 0u;
@@ -1977,9 +2184,9 @@ namespace game {
         bool conn[kReplayMaxPorts];
         for (int p = 0; p < kReplayMaxPorts; p++)
         {
-            conn[p] = (p < iface::kPadCount) && padConnectedInMatch(p, pads[p]);
-            btns[p] = conn[p] ? pads[p].m_buttonsCurrentFrame.bits : 0u;
-            u32 ctype = conn[p] ? static_cast<u32>(pads[p].m_controllerType) : 0u;
+            conn[p] = (p < iface::kPadCount) && padConnectedInMatch(p, viewerPads[p]);
+            btns[p] = conn[p] ? (viewerPads[p].m_buttonsCurrentFrame.bits & ~s_net->closeReleaseMask[p]) : 0u;
+            u32 ctype = conn[p] ? static_cast<u32>(viewerPads[p].m_controllerType) : 0u;
             holds[p] = ctype == gfPadType::WIIMOTE ? static_cast<u32>(kReplayChordHoldWiimote)
                        : (ctype == gfPadType::NUNCHUK ? static_cast<u32>(kReplayChordHoldNunchuk)
                                                       : static_cast<u32>(kReplayChordHold));
@@ -1990,7 +2197,10 @@ namespace game {
         ReplayAction act = replayPollChords(core, btns, conn, fighterCount, target, port, holds);
         if (core.phase == kReplayWatching)
         {
-            stripWatchPads(pads);
+            if (!brepSwapped)
+            {
+                stripWatchPads(pads);
+            }
             if (core.sourceKind == kReplaySrcExternalBridge && core.ffHoldActive != prevFfHold)
             {
                 replay::ExternalReplayBridge* ext = activeBridge();
@@ -2099,10 +2309,22 @@ namespace game {
 #ifdef __MWERKS__
         s_net->menuActionCloseHandled = true;
         setModalFreeze(false);
-#endif
+        MatchState fresh = matchState();
+        (void)match;
+        s_net->core.modal.open = 0u;
+        if (!replayTriggerTakeover(targetPlayer, ownerPort, static_cast<ReplayOpponentMode>(s_net->core.opponentMode),
+                                   fresh)
+            && savestate::loadingFiles())
+        {
+            s_net->pendingTakeoverTicks = 60u;
+            s_net->pendingTakeoverTarget = static_cast<u8>(targetPlayer >= 0 ? targetPlayer : 0);
+            s_net->pendingTakeoverPort = static_cast<u8>(ownerPort >= 0 ? ownerPort : 0);
+        }
+#else
         s_net->core.modal.open = 0u;
         replayTriggerTakeover(targetPlayer, ownerPort, static_cast<ReplayOpponentMode>(s_net->core.opponentMode),
                               match);
+#endif
     }
 
     void replayMenuActionRetry()
