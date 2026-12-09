@@ -558,8 +558,8 @@ namespace osd {
                 tx = ui::style::snapPx(tx);
                 ty = ui::style::snapPx(ty);
             }
-            gfx::text(tx + xs, ty + 1.0f, m.text[i], shadowCol, sx, scale);
-            gfx::text(tx, ty, m.text[i], fadeA(ui::remapGradeColor(m.color[i], cbMode), a256), sx, scale);
+            gfx::textShadow(tx, ty, m.text[i], fadeA(ui::remapGradeColor(m.color[i], cbMode), a256), shadowCol,
+                            sx, scale, xs, 1.0f);
             y += kLinePitch;
         }
     }

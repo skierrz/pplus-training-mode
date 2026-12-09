@@ -15,6 +15,14 @@ namespace gfx {
     // textWidth() + 5x text() with a single glyph/sheet scan on Wii.
     float textOutlinedFit(float x, float y, float maxW, const char* text, Rgba color, Rgba outlineColor, float scale,
                           float ox, float oy);
+    float textOutlined(float x, float y, const char* text, Rgba color, Rgba outlineColor, float scaleX, float scaleY,
+                       float ox, float oy);
+    // Single-pass drop-shadow text (and fit-to-maxW variant): pixel-identical
+    // to shadow text() + foreground text() in one glyph/sheet scan on Wii.
+    float textShadow(float x, float y, const char* text, Rgba color, Rgba shadowColor, float scaleX, float scaleY,
+                     float shDx, float shDy);
+    float textShadowFit(float x, float y, float maxW, const char* text, Rgba color, Rgba shadowColor, float scale,
+                        float shDx, float shDy);
     // The width `text` would take at `scale`, measured by printing it
     // transparent off screen; 0 while the font is not usable.
     float textWidth(const char* text, float scale);

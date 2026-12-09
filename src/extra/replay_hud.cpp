@@ -74,13 +74,7 @@ namespace extra {
             {
                 return x;
             }
-            const float dx[4] = {-xs, xs, 0.0f, 0.0f};
-            const float dy[4] = {0.0f, 0.0f, -1.0f, 1.0f};
-            for (int i = 0; i < 4; i++)
-            {
-                gfx::text(x + dx[i], y + dy[i], s, outCol, scale, scale);
-            }
-            return gfx::text(x, y, s, col, scale, scale);
+            return gfx::textOutlined(x, y, s, col, outCol, scale, scale, xs, 1.0f);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
