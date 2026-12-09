@@ -21,6 +21,7 @@ namespace loader {
     // temporary buffer freed before the next module or the scene runs.
     void onSceneStart();
     void onSceneExit();
+    void onSequenceChange();
 
     // From the render hook: stops calling into a module that is still
     // loaded outside the scene it was loaded for (should never happen).

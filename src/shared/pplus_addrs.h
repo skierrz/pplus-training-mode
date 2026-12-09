@@ -85,6 +85,7 @@ namespace addrs {
         static const u32 kRenderSite = 0x8001792Cu;         // end of gfApplication frame render
         static const u32 kPadsSystemSite = 0x8002A274u;     // gfPadSystem::updateSystem
         static const u32 kPadsGameSite = 0x8002A7A8u;       // gfPadSystem::updateGame
+        static const u32 kSeqChangeSite = 0x8002D0A4u;      // gfSceneManager::changeNextScene sequence exit/swap
         static const u32 kSceneStartSite = 0x8002D248u;     // gfSceneManager::process start()
         static const u32 kSceneExitSite = 0x8002D288u;      // gfSceneManager::process exit()
         static const u32 kPadsFighterSite = 0x8004AA70u;    // ipSwitch::update

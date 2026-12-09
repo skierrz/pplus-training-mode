@@ -5,6 +5,8 @@
 #include <gm/gm_global.h>
 #include <string.h>
 
+#include "menu/session.h"
+
 #include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
@@ -318,14 +320,8 @@ namespace training {
             port = 0;
         }
         setControllingPort(port);
-#ifdef __MWERKS__
-        typedef void (*SetNextSequenceFn)(gfSceneManager*, const char*, s32);
-        if (!game::code_probe::inMem1Code(addrs::dol::kSceneMgrSetNextSeq, 4u))
-        {
-            return "setNextSequence address unavailable";
-        }
-        reinterpret_cast<SetNextSequenceFn>(addrs::dol::kSceneMgrSetNextSeq)(m, "sqReplay", 0);
-#else
+        menu::session().pendingSequence = drills::kPendingSeqReplay;
+#ifndef __MWERKS__
         m->m_nextSequence = NULL;
         for (int i = 0; i < m->m_sequenceCount && i < 50; i++)
         {

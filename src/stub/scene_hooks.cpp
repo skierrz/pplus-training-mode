@@ -1,5 +1,6 @@
 // The scene hooks: just before a scene's start() and exit(), the loader
-// loads or unloads that scene's modules.
+// loads or unloads that scene's modules, and on sequence handoff redirects
+// sqTraining -> sqReplay when requested by Boot Mode Select's Replays row.
 #include "stub/scene_hooks.h"
 
 #include <types.h>
@@ -18,7 +19,10 @@ namespace stub {
     //    scene, after the scene's modules have loaded.
     //  - 0x8002D288..90 do the same for exit() (+0x10), called once when
     //    processStep (+0x288) is 2, before changeNextScene (0x8002D020).
-    // At both sites r0 and LR are dead (r0 is reloaded before its next use,
+    //  - 0x8002D0A4..AC in changeNextScene run only when sequenceStep (+0x28C)
+    //    is 3, right after oldSeq->setNext() and before oldSeq->exit() / the
+    //    m_nextSequence (+0x14) swap.
+    // At all sites r0 and LR are dead (r0 is reloaded before its next use,
     // a bctrl follows); the hook entry preserves CR, CTR, XER and the FPRs.
     static const u32 kStartWords[] = {
         0x807F0004, // lwz r3,0x4(r31)
@@ -30,8 +34,14 @@ namespace stub {
         0x81830004, // lwz r12,0x4(r3)
         0x818C0010  // lwz r12,0x10(r12)   exit()
     };
+    static const u32 kSeqChangeWords[] = {
+        0x807C0010, // lwz r3,0x10(r28)
+        0x81830004, // lwz r12,0x4(r3)
+        0x818C0010  // lwz r12,0x10(r12)   exit()
+    };
     static const hook::Site kStartSite = {"scene start", addrs::hooks::kSceneStartSite, kStartWords, 3};
     static const hook::Site kExitSite = {"scene exit", addrs::hooks::kSceneExitSite, kExitWords, 3};
+    static const hook::Site kSeqChangeSite = {"seq change", addrs::hooks::kSeqChangeSite, kSeqChangeWords, 3};
 
     extern "C" void tmSceneStartBody()
     {
@@ -41,6 +51,11 @@ namespace stub {
     extern "C" void tmSceneExitBody()
     {
         loader::onSceneExit();
+    }
+
+    extern "C" void tmSeqChangeBody()
+    {
+        loader::onSequenceChange();
     }
 
     static asm void sceneStartEntry()
@@ -59,6 +74,14 @@ namespace stub {
         b tmPreservingCall
     }
 
+    static asm void seqChangeEntry()
+    {
+        nofralloc
+        lis r12, tmSeqChangeBody@h
+        ori r12, r12, tmSeqChangeBody@l
+        b tmPreservingCall
+    }
+
     bool installSceneHooks(CoreApi* api)
     {
         // The exit hook goes in first: without it a loaded main module could
@@ -67,6 +90,7 @@ namespace stub {
         {
             return false;
         }
+        hook::installInline(api, kSeqChangeSite, seqChangeEntry);
         return hook::installInline(api, kStartSite, sceneStartEntry);
     }
 }

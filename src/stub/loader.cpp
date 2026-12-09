@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sy_core.h>
 
+#include "shared/drill_session.h"
 #include "shared/game/code_probe.h"
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
@@ -626,6 +627,33 @@ namespace loader {
         if (s_loadedCount != 0 && game::currentScene() == s_mods[0].scene)
         {
             unload("at scene exit");
+        }
+    }
+
+    void onSequenceChange()
+    {
+        u8* block = dispatch::table().services.settings != NULL ? dispatch::table().services.settings() : NULL;
+        drills::Session* sess = drills::sessionIn(block);
+        if (sess == NULL || sess->pendingSequence != drills::kPendingSeqReplay)
+        {
+            return;
+        }
+        sess->pendingSequence = drills::kPendingSeqNone;
+        gfSceneManager* m = gfSceneManager::getInstance();
+        if (!game::isRam(m))
+        {
+            return;
+        }
+        for (int i = 0; i < m->m_sequenceCount && i < 50; i++)
+        {
+            gfSequence* seq = m->m_sequences[i];
+            if (game::isRam(seq) && game::isRam(seq->m_sequenceName)
+                && strcmp(seq->m_sequenceName, "sqReplay") == 0)
+            {
+                m->m_nextSequence = seq;
+                *reinterpret_cast<s32*>(reinterpret_cast<u8*>(m) + 0x31C) = 0;
+                return;
+            }
         }
     }
 
