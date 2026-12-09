@@ -128,6 +128,7 @@ namespace game {
 #pragma force_active reset
 #endif
 
+#if !defined(TM_MODULE_STUB)
     void logHeap(Heaps::HeapType heap)
     {
         HeapUsage usage;
@@ -140,6 +141,7 @@ namespace game {
                heapName(heap), g_HeapInfos[heap].m_size, usage.freeBytes,
                usage.freeBlocks, usage.largest);
     }
+#endif
 
 #if (defined(TM_MODULE_MAIN) || defined(TM_MODULE_MENU)) && defined(__MWERKS__)
 #pragma dont_inline on
