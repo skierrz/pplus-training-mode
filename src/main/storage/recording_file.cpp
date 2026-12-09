@@ -12,6 +12,7 @@
 #include "main/game/match.h"
 #include "main/lab.h"
 #include "main/record/record.h"
+#include "main/record/recording_fsm.h"
 #include "main/record/slots.h"
 #include "main/settings.h"
 #include "main/storage/areas.h"
@@ -203,15 +204,121 @@ namespace storage {
         return slotHeaderAndTablesBytes(s) + (useRle ? rlePay : rawPay);
     }
 
-    static void fileName(char* out, const OSCalendarTime& t)
+    static const char* shortFighterTag(u8 kind, char* fallback, u32 cap)
     {
-        char base[24];
-        snprintf(base, sizeof(base), "%02d%02d%02d-%02d%02d%02d", t.year % 100, t.month + 1, t.mday, t.hour, t.min,
-                 t.sec);
+        static const char kTags[] =
+            "Mario\0DK\0Link\0Samus\0ZSS\0Yoshi\0Kirby\0Fox\0Pika\0Luigi\0"
+            "Falcon\0Ness\0Bowser\0Peach\0Zelda\0Sheik\0ICs\0Popo\0Nana\0Marth\0"
+            "GnW\0Falco\0Ganon\0Wario\0MK\0Pit\0Olimar\0Lucas\0Diddy\0Zard\0"
+            "Zard\0Squirt\0Squirt\0Ivy\0Ivy\0Dedede\0Lucar\0Ike\0ROB\0Puff\0"
+            "TLink\0Wolf\0Snake\0Sonic\0GigaB\0WMan\0\0\0\0\0Roy\0Mewtwo\0\0Knuck\0";
+        if (kind < 54u)
+        {
+            const char* p = kTags;
+            for (u8 i = 0; i < kind; i++)
+            {
+                while (*p++ != '\0') {}
+            }
+            if (p[0] != '\0')
+            {
+                return p;
+            }
+        }
+        snprintf(fallback, cap, "F%u", static_cast<unsigned>(kind));
+        return fallback;
+    }
+
+    static const char* shortStageTag(u16 stage, char* fallback, u32 cap)
+    {
+        struct StageTag {
+            u8 kind;
+            const char* tag;
+        };
+        static const StageTag kTags[] = {
+            {0x01, "BF"},   {0x02, "FD"},    {0x03, "Delf"},  {0x04, "LM"},    {0x05, "MC"},
+            {0x06, "BC"},   {0x07, "KJ"},    {0x0D, "YI"},    {0x0E, "Halb"},  {0x13, "Lylat"},
+            {0x19, "CS"},   {0x1C, "WL"},    {0x1D, "DP"},    {0x1F, "FoD"},   {0x21, "SV"},
+            {0x23, "GHZ"},  {0x2A, "YS"},    {0x2D, "DL"},    {0x2E, "PS2"},   {0x37, "Train"},
+        };
+        for (u32 i = 0; i < sizeof(kTags) / sizeof(kTags[0]); i++)
+        {
+            if (kTags[i].kind == stage)
+            {
+                return kTags[i].tag;
+            }
+        }
+        snprintf(fallback, cap, "S%02X", static_cast<unsigned>(stage & 0xFFu));
+        return fallback;
+    }
+
+    // Coerce exported or imported Recording settings into ready-to-play Playback
+    // + Auto Restore so loading any .tmr plays cleanly on frame 1 (never dead
+    // Off or self-overwriting Record/Re-Record/Control).
+    static void coerceReadyPlayback(Settings& s, u32 hmnMask, u32 cpuMask)
+    {
+        main::RecordingSettings& r = s.recording;
+        if (hmnMask != 0u)
+        {
+            r.hmnMode = 2u; // Playback
+            if (r.hmnSlot == 0u)
+            {
+                if (record::popcount12(hmnMask) < 2)
+                {
+                    r.hmnSlot = record::firstOccupiedSlotStored(hmnMask);
+                }
+            }
+            else if (r.hmnSlot > 12u || (hmnMask & (1u << (r.hmnSlot - 1u))) == 0u)
+            {
+                r.hmnSlot = record::firstOccupiedSlotStored(hmnMask);
+            }
+        }
+        else
+        {
+            r.hmnMode = 0u;
+            r.hmnSlot = 1u;
+        }
+        if (cpuMask != 0u)
+        {
+            r.cpuMode = 3u; // Playback
+            s.cpu.options.control = cpu::kControlLab;
+            if (r.cpuSlot == 0u)
+            {
+                if (record::popcount12(cpuMask) < 2)
+                {
+                    r.cpuSlot = record::firstOccupiedSlotStored(cpuMask);
+                }
+            }
+            else if (r.cpuSlot > 12u || (cpuMask & (1u << (r.cpuSlot - 1u))) == 0u)
+            {
+                r.cpuSlot = record::firstOccupiedSlotStored(cpuMask);
+            }
+        }
+        else
+        {
+            r.cpuMode = 0u;
+            r.cpuSlot = 1u;
+        }
+        if (r.loop == 0u && r.autoRestore == 0u && (hmnMask != 0u || cpuMask != 0u))
+        {
+            r.autoRestore = 1u; // Auto Restore
+        }
+    }
+
+    static void fileName(char* out, const OSCalendarTime& t, u8 hmnKind, u8 cpuKind, u16 stage)
+    {
+        char fbH[8], fbC[8], fbS[8];
+        const char* p1 = shortFighterTag(hmnKind, fbH, sizeof(fbH));
+        const char* p2 = shortFighterTag(cpuKind, fbC, sizeof(fbC));
+        const char* st = shortStageTag(stage, fbS, sizeof(fbS));
+        // 31-char filename cap (<= 27 char stem + ".tmr", <= 24 char stem + "-99.tmr").
+        char base[28];
+        snprintf(base, sizeof(base), "%s-%s-%s-%02d%02d-%02d%02d", p1, p2, st, t.month + 1, t.mday, t.hour, t.min);
         snprintf(out, kNameMax, "%s%s", base, kRecordingSuffix);
         for (int i = 2; i < 100 && exists(out); i++)
         {
-            snprintf(out, kNameMax, "%s-%d%s", base, i, kRecordingSuffix);
+            char trimmed[25];
+            snprintf(trimmed, sizeof(trimmed), "%s", base);
+            snprintf(out, kNameMax, "%s-%d%s", trimmed, i, kRecordingSuffix);
         }
     }
 
@@ -225,7 +332,7 @@ namespace storage {
         return record::positionsSaved();
     }
 
-    bool exportRecording()
+    bool exportRecording(bool fromMatchReplay)
     {
         if (s_phase != kIdle || s_jobStale || s_job.busy())
         {
@@ -261,13 +368,15 @@ namespace storage {
         u32 rawSize = baseSize;
         u32 v2Size = baseSize;
         bool anyHighSlot = false;
+        u32 exportMask[record::kSides] = {0u, 0u};
         for (int side = 0; side < record::kSides; side++)
         {
             for (int i = 0; i < record::kSlotCount; i++)
             {
                 const record::Slot* s = record::slotAt(side, i);
-                if (s != NULL && !record::slotEmpty(*s))
+                if (s != NULL && !record::slotEmpty(*s) && s->end <= record::kMaxFrames)
                 {
+                    exportMask[side] |= (1u << i);
                     if (i >= 6)
                     {
                         anyHighSlot = true;
@@ -297,14 +406,14 @@ namespace storage {
 
         OSCalendarTime t;
         OSTicksToCalendarTime(OSGetTime(), &t);
-        fileName(s_name, t);
+        const u8* mode = reinterpret_cast<const u8*>(g->m_modeMelee);
+        u16 stage = *reinterpret_cast<const u16*>(mode + kModeStage);
+        fileName(s_name, t, hmn[kPlayerKind], cpu[kPlayerKind], stage);
         RecordingInfo* info = reinterpret_cast<RecordingInfo*>(s_buffer + sizeof(FileHeader));
         for (u32 i = 0; i + 1 < sizeof(info->name) && s_name[i] != '\0' && s_name[i] != '.'; i++)
         {
             info->name[i] = s_name[i];
         }
-        const u8* mode = reinterpret_cast<const u8*>(g->m_modeMelee);
-        u16 stage = *reinterpret_cast<const u16*>(mode + kModeStage);
         info->hmnKind = hmn[kPlayerKind];
         info->hmnColorFile = hmn[kPlayerColorFile];
         info->hmnColor = hmn[kPlayerColor];
@@ -324,13 +433,29 @@ namespace storage {
         info->hour = static_cast<u8>(t.hour);
         info->minute = static_cast<u8>(t.min);
         info->second = static_cast<u8>(t.sec);
+        info->reserved[0] = fromMatchReplay ? static_cast<u8>(kRecordingInfoFlagReplayMoment) : 0u;
+
+        Settings& cur = main::settings();
+        const u8 savedHmnMode = cur.recording.hmnMode;
+        const u8 savedHmnSlot = cur.recording.hmnSlot;
+        const u8 savedCpuMode = cur.recording.cpuMode;
+        const u8 savedCpuSlot = cur.recording.cpuSlot;
+        const u8 savedAutoRestore = cur.recording.autoRestore;
+        const u8 savedCpuCtrl = cur.cpu.options.control;
+        coerceReadyPlayback(cur, exportMask[0], exportMask[1]);
 
         u32 at = sizeof(FileHeader) + sizeof(RecordingInfo);
         RecordingHead* head = reinterpret_cast<RecordingHead*>(s_buffer + at);
         at += sizeof(RecordingHead);
         u16 areas = 0;
-        u32 n = writeAreas(s_buffer + at, areasSize, at, reinterpret_cast<const u8*>(&main::settings()),
+        u32 n = writeAreas(s_buffer + at, areasSize, at, reinterpret_cast<const u8*>(&cur),
                            kRecordingAreas, areas);
+        cur.recording.hmnMode = savedHmnMode;
+        cur.recording.hmnSlot = savedHmnSlot;
+        cur.recording.cpuMode = savedCpuMode;
+        cur.recording.cpuSlot = savedCpuSlot;
+        cur.recording.autoRestore = savedAutoRestore;
+        cur.cpu.options.control = savedCpuCtrl;
         if (n != areasSize)
         {
             freeTemp();
@@ -359,15 +484,17 @@ namespace storage {
             for (int i = 0; i < record::kSlotCount; i++)
             {
                 const record::Slot* s = record::slotAt(side, i);
-                if (s == NULL || record::slotEmpty(*s))
+                if ((exportMask[side] & (1u << i)) == 0u || s == NULL || record::slotEmpty(*s)
+                    || s->end > record::kMaxFrames)
                 {
                     continue;
                 }
                 bool slotRle = false;
                 u32 runs = 0;
-                if (useV2)
+                u32 need = useV2 ? slotBytesV2(*s, slotRle, runs) : slotBytes(*s);
+                if (at + need > size)
                 {
-                    slotBytesV2(*s, slotRle, runs);
+                    break;
                 }
                 SlotHead* sh = reinterpret_cast<SlotHead*>(s_buffer + at);
                 sh->side = static_cast<u8>(side | (slotRle ? kSlotSideRle : 0));
@@ -735,6 +862,8 @@ namespace storage {
         s.cpu.lockPercent = lock;
         ui::clampSettings();
         main::sanitizeSettings(s);
+        coerceReadyPlayback(s, recordingSlotMask(info->hmnSlots, info->hmnSlotsHi),
+                            recordingSlotMask(info->cpuSlots, info->cpuSlotsHi));
         cpu::advancedAttach();
 
         record::LitePlacement place[2];
@@ -910,7 +1039,7 @@ namespace storage {
             if (result == kOk)
             {
                 TM_LOG("storage: exported %s (%u bytes)\n", s_name, s_size);
-                notice(kNoticeOk, "Exported %s - load from Training Menu (X)", s_name);
+                notice(kNoticeOk, "Exported! Load via Mode Select -> Saved Lab Setups");
             }
             else
             {

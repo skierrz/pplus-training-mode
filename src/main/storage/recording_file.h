@@ -24,7 +24,8 @@ namespace storage {
     void recordingDetach();
 
     // The Recording page's Export row. Returns true if the async SD write started.
-    bool exportRecording();
+    // `fromMatchReplay` tags the exported setup with kRecordingInfoFlagReplayMoment.
+    bool exportRecording(bool fromMatchReplay = false);
     bool exportAvailable();
 }
 }

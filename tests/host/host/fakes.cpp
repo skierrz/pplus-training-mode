@@ -125,6 +125,7 @@ namespace fakes {
             s_heapRoom[i] = kHeapRoom;
             s_heapHandles[i] = static_cast<u32>(i);
         }
+        tm::record::storageFree();
         g_GameGlobal = mem::make<GameGlobal>();
         g_GameGlobal->m_modeMelee = mem::make<gmGlobalModeMelee>();
         g_GameGlobal->m_selCharData = mem::make<gmSelCharData>();

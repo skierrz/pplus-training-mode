@@ -64,7 +64,9 @@ namespace browser {
         kBtRowDamaged,
         kBtCostumeFmt,
         kBtDateFmt,
-        kBtSlotsFmt
+        kBtSlotsFmt,
+        kBtTitle,
+        kBtReplayTag
     };
 
 #ifndef __MWERKS__
@@ -77,15 +79,17 @@ namespace browser {
         "Made by an older version that cannot load it.",
         "This file is damaged.",
         "This cannot be undone.",
-        "No recordings found on the SD card.",
+        "No saved lab setups found on the SD card.",
         "Export one in a Training match: Lab Menu,",
         "Recording > Export Recording.",
         "Newer version",
         "Older version",
         "Damaged",
-        "%s (costume %u) vs %s (costume %u)",
+        "%s (Costume %u) vs %s (Costume %u)",
         "%s, %u-%02u-%02u %02u:%02u, %s",
-        "Slots: P1 %s  CPU %s"
+        "%u Slots  P1: %s  CPU: %s",
+        "Saved Lab Setups",
+        "  From Match Replay"
     };
 #endif
 
@@ -122,7 +126,8 @@ namespace browser {
     static bool s_waitRelease = false;
     static Repeat s_repeat[2];
     static const char* s_message = NULL;
-    static char s_messageText[64];
+    static bool s_messageError = false;
+    static char s_messageText[80];
     static int s_phase = kIdle;
     static int s_next = 0; // header to read next
     static int s_busyRow = -1;
@@ -138,10 +143,11 @@ namespace browser {
         return scaleForCap(kRowCap);
     }
 
-    static void say(const char* format, const char* detail)
+    static void say(const char* format, const char* detail, bool isError = true)
     {
         snprintf(s_messageText, sizeof(s_messageText), format, detail);
         s_message = s_messageText;
+        s_messageError = isError;
     }
 
     // ---- the list ----
@@ -185,7 +191,28 @@ namespace browser {
         return static_cast<int>(static_cast<u8>(*a)) - static_cast<int>(static_cast<u8>(*b));
     }
 
-    // Newest first: the names start with the date and time.
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
+    static bool entryNewer(const Entry& a, const Entry& b)
+    {
+        if ((a.status == kReady) != (b.status == kReady))
+        {
+            return a.status == kReady;
+        }
+        if (a.status == kReady)
+        {
+            u32 da = (static_cast<u32>(a.info.year) << 16) | (static_cast<u32>(a.info.month) << 8) | a.info.day;
+            u32 db = (static_cast<u32>(b.info.year) << 16) | (static_cast<u32>(b.info.month) << 8) | b.info.day;
+            if (da != db) return da > db;
+            u32 ta = (static_cast<u32>(a.info.hour) << 16) | (static_cast<u32>(a.info.minute) << 8) | a.info.second;
+            u32 tb = (static_cast<u32>(b.info.hour) << 16) | (static_cast<u32>(b.info.minute) << 8) | b.info.second;
+            if (ta != tb) return ta > tb;
+        }
+        return compareNames(a.file, b.file) > 0;
+    }
+
+    // Newest first: by header timestamp once headers are loaded, falling back to filename.
     static void sortEntries()
     {
         for (int i = 1; i < s_count; i++)
@@ -193,7 +220,7 @@ namespace browser {
             Entry e;
             memcpy(&e, &s_entries[i], sizeof(Entry));
             int j = i - 1;
-            while (j >= 0 && compareNames(s_entries[j].file, e.file) < 0)
+            while (j >= 0 && entryNewer(e, s_entries[j]))
             {
                 memcpy(&s_entries[j + 1], &s_entries[j], sizeof(Entry));
                 j--;
@@ -201,13 +228,15 @@ namespace browser {
             memcpy(&s_entries[j + 1], &e, sizeof(Entry));
         }
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     static void refresh()
     {
         s_count = 0;
         s_more = false;
         int n = storage::listFiles(storage::kRecordingSuffix, listed, NULL);
-        sortEntries();
         s_next = 0;
         s_phase = s_count > 0 ? kHeaders : kIdle;
         if (s_row >= s_count)
@@ -235,6 +264,7 @@ namespace browser {
         if (s_next >= s_count)
         {
             s_phase = kIdle;
+            sortEntries();
             int n[kDamaged + 1] = {0, 0, 0, 0, 0};
             for (int i = 0; i < s_count; i++)
             {
@@ -321,6 +351,7 @@ namespace browser {
         s_busyRow = row;
         s_phase = kVerify;
         s_message = "Loading...";
+        s_messageError = false;
     }
 
     static bool startMatch(const Entry& e, bool& starting)
@@ -411,6 +442,7 @@ namespace browser {
 #else
             s_message = "Still reading the card...";
 #endif
+            s_messageError = true;
             sound(game::kSoundError);
             return;
         }
@@ -423,6 +455,7 @@ namespace browser {
             else if (e.status == kOlder) s_message = "Made by an older version that cannot load it.";
             else s_message = "This file is damaged and cannot be loaded.";
 #endif
+            s_messageError = true;
         }
         if (e.status == kReady && s_phase == kHeaders && s_job.busy())
         {
@@ -431,6 +464,7 @@ namespace browser {
 #else
             s_message = "Still reading the card...";
 #endif
+            s_messageError = true;
         }
         else if (e.status == kReady)
         {
@@ -504,7 +538,7 @@ namespace browser {
         {
             s_row--;
         }
-        say("Deleted %s.", name);
+        say("Deleted %s.", name, false);
         TM_LOG("browser: deleted %s\n", name);
         s_phase = s_next < s_count ? kHeaders : kIdle;
     }
@@ -711,6 +745,32 @@ namespace browser {
             snprintf(out, size, "%s", e.file);
             return;
         }
+        bool custom = false;
+        u32 i = 0;
+        while (e.file[i] != '\0' && e.file[i] != '.' && i < sizeof(e.info.name))
+        {
+            if (e.file[i] != e.info.name[i])
+            {
+                custom = true;
+                break;
+            }
+            i++;
+        }
+        if (!custom && i < sizeof(e.info.name) && e.info.name[i] != '\0')
+        {
+            custom = true;
+        }
+        if (custom)
+        {
+            u32 n = 0;
+            while (n + 1 < size && e.file[n] != '\0' && e.file[n] != '.')
+            {
+                out[n] = e.file[n];
+                n++;
+            }
+            out[n] = '\0';
+            return;
+        }
         snprintf(out, size, "%s vs %s", characterName(e.info.hmnKind), characterName(e.info.cpuKind));
     }
 
@@ -756,7 +816,8 @@ namespace browser {
         }
         if (s_message != NULL)
         {
-            descLine(0, s_message, s_phase == kVerify ? kText : kError, dy);
+            static const gfx::Rgba kOk = 0x8DFF6EFF;
+            descLine(0, s_message, s_phase == kVerify ? kText : (s_messageError ? kError : kOk), dy);
             return;
         }
         if (s_count == 0)
@@ -776,19 +837,32 @@ namespace browser {
         else
         {
             const storage::RecordingInfo& i = e.info;
-            snprintf(line, sizeof(line), btext(kBtCostumeFmt), characterName(i.hmnKind), i.hmnColor,
-                     characterName(i.cpuKind), i.cpuColor);
+            snprintf(line, sizeof(line), btext(kBtCostumeFmt), characterName(i.hmnKind),
+                     static_cast<unsigned>(i.hmnColor) + 1u, characterName(i.cpuKind),
+                     static_cast<unsigned>(i.cpuColor) + 1u);
             descLine(0, line, kText, dy);
             char length[16];
             lengthText(length, sizeof(length), i.frames);
-            snprintf(line, sizeof(line), btext(kBtDateFmt), stageName(i.stage), i.year, i.month, i.day, i.hour,
-                     i.minute, length);
+            int nDate = snprintf(line, sizeof(line), btext(kBtDateFmt), stageName(i.stage), i.year, i.month, i.day,
+                                 i.hour, i.minute, length);
+            if ((i.reserved[0] & storage::kRecordingInfoFlagReplayMoment) != 0 && nDate > 0
+                && static_cast<u32>(nDate) + 20u < sizeof(line))
+            {
+                snprintf(line + nDate, sizeof(line) - static_cast<u32>(nDate), "%s", btext(kBtReplayTag));
+            }
             descLine(1, line, kLabDescText, dy);
+            u16 hMask = storage::recordingSlotMask(i.hmnSlots, i.hmnSlotsHi);
+            u16 cMask = storage::recordingSlotMask(i.cpuSlots, i.cpuSlotsHi);
+            u32 slotTotal = 0;
+            for (int b = 0; b < 12; b++)
+            {
+                slotTotal += ((hMask >> b) & 1u) + ((cMask >> b) & 1u);
+            }
             char hmn[24];
             char cpu[24];
-            slotsText(hmn, sizeof(hmn), storage::recordingSlotMask(i.hmnSlots, i.hmnSlotsHi));
-            slotsText(cpu, sizeof(cpu), storage::recordingSlotMask(i.cpuSlots, i.cpuSlotsHi));
-            snprintf(line, sizeof(line), btext(kBtSlotsFmt), hmn, cpu);
+            slotsText(hmn, sizeof(hmn), hMask);
+            slotsText(cpu, sizeof(cpu), cMask);
+            snprintf(line, sizeof(line), btext(kBtSlotsFmt), static_cast<unsigned>(slotTotal), hmn, cpu);
             descLine(2, line, kLabDescText, dy);
         }
         snprintf(line, sizeof(line), "File %s", e.file);
@@ -802,7 +876,7 @@ namespace browser {
             kTitleBandBottom - kFibHair, kRowsBandBottom - kFibHair, kBrowserFootTop,
             278.0f, kLabModalBackdrop
         };
-        drawModalFrame(kFrame, "Recordings", dy, alpha);
+        drawModalFrame(kFrame, btext(kBtTitle), dy, alpha);
     }
 
     struct BrowserRowsCtx {
@@ -983,6 +1057,7 @@ namespace browser {
         s_controllerType = controllerType;
         s_confirm = false;
         s_message = NULL;
+        s_messageError = false;
         s_waitRelease = true;
         s_startNow = false;
         s_busyRow = 0;

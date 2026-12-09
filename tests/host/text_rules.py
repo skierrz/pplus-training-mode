@@ -305,7 +305,7 @@ def fail_notice_reasons(sources):
     return import_reasons(sources) + literals
 
 
-RECORDING_FILE = "991231-235959-99.tmr"
+RECORDING_FILE = "Bowser-Mewtwo-Lyl-1231-2359.tmr"
 widest_status = widest(status_names)
 
 WORDS = {
@@ -721,7 +721,8 @@ FILE_RULES = {
              emit=_emit_cpu_pool),
     ],
     "main/storage/recording_file.cpp": [
-        _take_rule(lambda l: l.func in ("fileName", "applyImport") or (l.name == "failNotice" and l.arg == 1)),
+        _take_rule(lambda l: l.func in ("fileName", "shortFighterTag", "shortStageTag", "applyImport")
+                   or (l.name == "failNotice" and l.arg == 1)),
     ],
     "main/storage/settings_file.cpp": [
         _take_rule(lambda l: l.var in ("kNames", "kSpec")),

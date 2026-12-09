@@ -43,6 +43,7 @@
 #include "extra/wolf_flash_core.h"
 #include "host/card.h"
 #include "host/fakes.h"
+#include "main/record/slots.h"
 #include "host/fixtures.h"
 #include "host/prop.h"
 #include "host/test.h"
@@ -1014,6 +1015,7 @@ TEST(fuzz_godmode, storage_tmr_and_card_error_torture)
 
     storage::recordingDetach();
     storage::detach();
+    record::storageFree();
     host::card::reset();
 }
 

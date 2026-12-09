@@ -17,6 +17,7 @@ namespace storage {
         kRecordingFormat = 1,
         kRecordingFormatV2 = 2,
         kRecordingFormatMax = 2,
+        kRecordingInfoFlagReplayMoment = 0x01,
         kSlotSideRle = 0x80,
         kChecksumFrom = 16,
         kMaxAreas = 31, // ids 1..31 (matches u32 areaBit mask)
