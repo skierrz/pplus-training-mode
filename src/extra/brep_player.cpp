@@ -227,6 +227,22 @@ namespace extra {
         }
 
 #pragma dont_inline on
+        static bool decodeChunkPayload(BrepRuntime* bp, u32 flags, u32 storedLen, u32 expectedRawLen, u32& outLen)
+        {
+            outLen = 0u;
+            if ((flags & brep::kChunkFlagDeflate) != 0u)
+            {
+                return brep::zlibInflate(bp->compBuf, storedLen, bp->rawBuf, kRawBufBytes, &bp->inflateWork, outLen);
+            }
+            if (storedLen != expectedRawLen || storedLen > kRawBufBytes)
+            {
+                return false;
+            }
+            memcpy(bp->rawBuf, bp->compBuf, storedLen);
+            outLen = storedLen;
+            return true;
+        }
+
         static void applyFilteredTaskOrder(BrepRuntime* bp)
         {
             const replay::SdBrepHandoff* ho = bp->handoff;
@@ -243,14 +259,7 @@ namespace extra {
                 return;
             }
             u32 outLen = 0u;
-            bool ok = (ho->setpFlags & brep::kChunkFlagDeflate) != 0u
-                          ? brep::zlibInflate(bp->compBuf, ho->setpStoredLen, bp->rawBuf, kRawBufBytes,
-                                              &bp->inflateWork, outLen)
-                          : (ho->setpStoredLen == ho->setpRawLen
-                                 ? (memcpy(bp->rawBuf, bp->compBuf, ho->setpStoredLen), outLen = ho->setpStoredLen,
-                                    true)
-                                 : false);
-            if (!ok)
+            if (!decodeChunkPayload(bp, ho->setpFlags, ho->setpStoredLen, ho->setpRawLen, outLen))
             {
                 return;
             }
@@ -315,13 +324,7 @@ namespace extra {
                     return false;
                 }
                 u32 rawLen = 0u;
-                bool ok = (ch.flags & brep::kChunkFlagDeflate) != 0u
-                              ? brep::zlibInflate(bp->compBuf, ch.storedLen, bp->rawBuf, kRawBufBytes, &bp->inflateWork,
-                                                  rawLen)
-                              : (ch.storedLen == ch.rawLen
-                                     ? (memcpy(bp->rawBuf, bp->compBuf, ch.storedLen), rawLen = ch.storedLen, true)
-                                     : false);
-                if (!ok || rawLen < 8u)
+                if (!decodeChunkPayload(bp, ch.flags, ch.storedLen, ch.rawLen, rawLen) || rawLen < 8u)
                 {
                     return false;
                 }
@@ -828,6 +831,15 @@ namespace extra {
     {
 #ifdef __MWERKS__
         return s_bp != NULL;
+#else
+        return false;
+#endif
+    }
+
+    bool brepPlayerWatching()
+    {
+#ifdef __MWERKS__
+        return s_bp != NULL && s_bp->watching && !s_bp->eofReached;
 #else
         return false;
 #endif

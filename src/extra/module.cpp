@@ -25,8 +25,8 @@
 #include "extra/pplus_recovery.h"
 #include "extra/psa_inspector.h"
 #include "extra/replay_hud.h"
+#include "extra/replay_menu.h"
 #include "extra/stage_geom.h"
-#include "extra/stage_options.h"
 #ifdef TM_ENABLE_TMS_STREAMER
 #include "extra/tms_streamer.h"
 #endif
@@ -91,6 +91,7 @@ namespace extra {
     static bool s_replaySubsAttached = false;
     static const Extra2Bridge* s_extra2 = NULL;
     static main::ExtraHooks s_trainHooks;
+    static main::ExtraHooks s_replayWatchHooks;
     static void syncReplayPromotion();
 
     static bool isReplayMode()
@@ -144,6 +145,14 @@ namespace extra {
         if (s_extra2 != NULL && s_extra2->onSwapOp != NULL)
         {
             s_extra2->onSwapOp(op, argA, argB);
+        }
+    }
+
+    void extra2StageOptionsDiState(void* outState)
+    {
+        if (outState != NULL && s_extra2 != NULL && s_extra2->query != NULL)
+        {
+            s_extra2->query(kE2StageDiState, outState);
         }
     }
 
@@ -601,7 +610,7 @@ namespace extra {
         main::kExtraHooksMagic, main::kExtraHooksVersion, static_cast<u16>(sizeof(main::ExtraHooks)),
         onRender,          NULL,               NULL,               diDraw,
         diReset,           diHideDrawDi,       framesUntilActionable, onFrame,
-        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      stageOptions,
+        frameDataMeasured, frameDataShieldHoldFullMove, NULL,      NULL,
         pplusRecoveryStep, pplusRecoveryReset, NULL,               onComboReset,
         heatmapDraw,       heatmapReset,       adaptiveCpuBias,    adaptiveCpuReset,
         NULL,              onCpuStep,          onSavedView,        grabVizDraw,
@@ -656,6 +665,7 @@ namespace extra {
         s_trainHooks.submenuSummary = bridge->submenuSummary;
         s_trainHooks.creditsHook = bridge->creditsHook;
         s_trainHooks.fighterTechName = bridge->fighterTechName;
+        s_trainHooks.stageOptions = bridge->stageOptions;
         main::setExtra2Exclusion(true);
         TM_LOG("extra: extra2 registered\n");
         return true;
@@ -664,9 +674,18 @@ namespace extra {
 #pragma force_active reset
 #endif
 
-    static void fillReplayPromotedHooks(main::ExtraHooks& dst)
+    static void fillReplayWatchHooks(main::ExtraHooks& dst)
     {
         dst = kVsReadOnlyHooks;
+        dst.optionDesc = onOptionDesc;
+        dst.ledgeHud = onLedgeHud;
+        dst.matchHud = onMatchHud;
+        dst.menuDraw = onMenuDraw;
+    }
+
+    static void fillReplayPromotedHooks(main::ExtraHooks& dst)
+    {
+        fillReplayWatchHooks(dst);
         dst.pplusRecovery = pplusRecoveryStep;
         dst.pplusRecoveryReset = pplusRecoveryReset;
         dst.comboReset = onReplayTakeoverReset;
@@ -674,7 +693,6 @@ namespace extra {
         dst.adaptiveReset = adaptiveCpuReset;
         dst.recordingFile = onRecordingFile;
         dst.backendHook = onBackendHook;
-        dst.menuDraw = NULL;
     }
 
 #ifdef __MWERKS__
@@ -711,7 +729,7 @@ namespace extra {
         }
         resetReplaySubsystems();
         s_mode = kModeReplayWatch;
-        main::setExtraHooks(&kVsReadOnlyHooks);
+        main::setExtraHooks(&s_replayWatchHooks);
         TM_LOG("extra: replay takeover demoted to passive watch\n");
     }
 
@@ -775,12 +793,18 @@ namespace extra {
             bool isReplay = isSqReplay || isExtReplay;
             s_mode = isReplay ? kModeReplayWatch : kModeVsReadOnly;
 #if TM_TEST_TELEMETRY
-            setArenaHint(isReplay ? (72u * 1024u) : (60u * 1024u));
+            setArenaHint(isReplay ? (80u * 1024u) : (60u * 1024u));
 #else
-            setArenaHint(isReplay ? (64u * 1024u) : (56u * 1024u));
+            setArenaHint(isReplay ? (80u * 1024u) : (56u * 1024u));
 #endif
             game::readyGoSkipRestore();
             game::statusNamesAttach();
+#ifdef __MWERKS__
+            if (isReplay)
+            {
+                ui::pages::pageStringsAttach();
+            }
+#endif
             extraFrameSnapshotAttach();
             stageGeomAttach();
             coreDrillEnginesAttach();
@@ -801,9 +825,11 @@ namespace extra {
             {
                 menuDescAttach();
                 brepPlayerAttach(main::services().settings());
+                replayMenuAttach();
                 game::replayAttach(true);
+                fillReplayWatchHooks(s_replayWatchHooks);
             }
-            if (!main::setExtraHooks(&kVsReadOnlyHooks))
+            if (!main::setExtraHooks(isReplay ? &s_replayWatchHooks : &kVsReadOnlyHooks))
             {
                 detach();
                 return false;
@@ -836,7 +862,6 @@ namespace extra {
         adaptiveCpuAttach();
         diAttach();
         frameDataAttach();
-        stageOptionsAttach();
         heatmapAttach();
         grabVizAttach();
         fighterSwapAttach();
@@ -869,12 +894,14 @@ namespace extra {
     {
         if (!isTrainingMode())
         {
+            const bool wasReplay = isReplayMode();
             demoteReplayTakeover();
             detachReplaySubsystems();
 #ifdef TM_ENABLE_TMS_STREAMER
             tmsStreamerDetach();
 #endif
             game::replayDetach();
+            replayMenuDetach();
             brepPlayerDetach(main::services().settings());
             menuDescDetach();
             actionLogDetach();
@@ -892,6 +919,12 @@ namespace extra {
             coreDrillEnginesDetach();
             stageGeomDetach();
             extraFrameSnapshotDetach();
+#ifdef __MWERKS__
+            if (wasReplay)
+            {
+                ui::pages::pageStringsDetach();
+            }
+#endif
             game::statusNamesDetach();
             main::setExtraHooks(NULL);
             s_mode = kModeTraining;
@@ -923,7 +956,6 @@ namespace extra {
         diHideDrawDi(false);
         diDetach();
         frameDataDetach();
-        stageOptionsDetach();
         heatmapDetach();
         grabVizDetach();
         adaptiveCpuDetach();

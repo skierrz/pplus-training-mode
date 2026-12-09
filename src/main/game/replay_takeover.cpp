@@ -19,6 +19,7 @@
 
 #include "extra/brep_player.h"
 #include "extra/net_alloc.h"
+#include "extra/replay_menu.h"
 #include "main/cpu/driver.h"
 #include "main/cpu/fighter_input.h"
 #include "main/game/fighters.h"
@@ -30,6 +31,7 @@
 #include "main/savestate/savestate.h"
 #include "main/savestate/snapshot.h"
 #include "main/services.h"
+#include "main/settings.h"
 #include "main/storage/recording_file.h"
 #include "shared/game/heap.h"
 #include "shared/game/code_probe.h"
@@ -99,13 +101,10 @@ namespace game {
         bool sliceStorageMine;
         int lastWatchCursorIdx;
         u32 lastHostSeq;
-        u32 modalPrevBtns;
-        s8 modalHoldDir;
-        u8 modalHoldFrames;
-        s8 modalPrevHDir;
         u32 startPrevMask;
         u32 closeReleaseMask[iface::kPadCount];
         bool vanillaPauseInjectGame;
+        bool menuActionCloseHandled;
         u32 brepKfFileOff[kReplayKeyframeCount];
         u32 brepKfReplayIdx[kReplayKeyframeCount];
         u8 exitVaultInjectFrames;
@@ -236,12 +235,14 @@ namespace game {
         }
     }
 
+#pragma dont_inline on
     static void setModalFreeze(bool frozen)
     {
         setFrozen(frozen);
         setGameplayPaused(frozen);
         setCameraPaused(frozen);
     }
+#pragma dont_inline reset
 
     static int findOpponentPlayer(const FighterRef* refs, int n, int targetPlayer)
     {
@@ -472,7 +473,7 @@ namespace game {
         {
             s_net->core.extSourceSubKind = static_cast<u8>(replay::kSrcSdBrep);
             s_net->core.totalFrames = extra::brepPlayerTotalFrames();
-            if (extra::brepPlayerTakeoverAtLaunch() == 0u)
+            if (extra::brepPlayerTakeoverAtLaunch() == 0u || main::settings().controls.replayTakeover == 0)
             {
                 s_net->core.hudHidden = 1u;
             }
@@ -491,6 +492,10 @@ namespace game {
         }
         else if (inSession)
         {
+            if (main::settings().controls.replayTakeover == 0)
+            {
+                s_net->core.hudHidden = 1u;
+            }
             TM_LOG("replay: passive watch attached (sqReplay)\n");
         }
 #endif
@@ -569,8 +574,19 @@ namespace game {
 
     bool replayModalOpen()
     {
-        return s_net != NULL && s_net->core.phase != kReplayOff
-               && (s_net->core.modal.open != 0u || s_net->core.modal.desyncOpen != 0u);
+        if (s_net == NULL || s_net->core.phase == kReplayOff)
+        {
+            return false;
+        }
+        if (s_net->core.modal.open != 0u || s_net->core.modal.desyncOpen != 0u)
+        {
+            return true;
+        }
+#ifdef __MWERKS__
+        return extra::replayMenuIsOpen();
+#else
+        return false;
+#endif
     }
 
     bool replayIsLabCpu(int playerNo)
@@ -1350,23 +1366,33 @@ namespace game {
     }
 
 #ifdef __MWERKS__
-    static void openPauseModal(int port, u32 startBits, gfPadStatus* pads)
+    static bool replayPlaybackActive(const ReplayTakeoverCore& core)
+    {
+        if (core.sourceKind == kReplaySrcSdBrep)
+        {
+            return extra::brepPlayerWatching();
+        }
+        return *reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u;
+    }
+
+    static void openPauseModal(int port, u32 startBits, const MatchState& match, int fighterCount, gfPadStatus* pads)
     {
         ReplayTakeoverCore& core = s_net->core;
-        s_net->modalPrevBtns = pads[port].m_buttonsCurrentFrame.bits;
+        if (!extra::replayMenuOpen(port, pads, match, fighterCount))
+        {
+            return;
+        }
         clearPadBits(pads[port], startBits);
         s_net->closeReleaseMask[port] |= startBits;
+        s_net->menuActionCloseHandled = false;
         core.holdStartTicks = 0u;
+        core.stepOneFrame = 0u;
         core.modal.open = 1u;
         core.modal.ownerPort = static_cast<u8>(port);
         core.modal.cursor = 0u;
-        s_net->modalHoldDir = 0;
-        s_net->modalHoldFrames = 0u;
-        s_net->modalPrevHDir = 0;
         setReplaySfxMuted(false);
         setModalFreeze(true);
-        playMenuSound(kSoundOpen);
-        TM_LOG("replay: modal opened (port %d)\n", port + 1);
+        TM_LOG("replay: 3-tab menu opened (port %d)\n", port + 1);
     }
 
     static void stripWatchPads(gfPadStatus* pads)
@@ -1476,63 +1502,6 @@ namespace game {
             {
                 return;
             }
-            if (core.phase == kReplayActive)
-            {
-                // Live Takeover: bare Tap Start = instant Retry, Hold Start (0.6s) = Return to Watch,
-                // L+R+Start = Replay Pause Modal. B is NEVER touched (100% yielded to fighter).
-                bool anyBareStart = false;
-                bool anyChordStart = false;
-                int modalPort = -1;
-                for (int p = 0; p < iface::kPadCount; p++)
-                {
-                    if (!padConnectedInMatch(p, pads[p]))
-                    {
-                        s_net->startPrevMask &= ~(1u << p);
-                        continue;
-                    }
-                    u32 cur = pads[p].m_buttonsCurrentFrame.bits;
-                    u32 ctype = static_cast<u32>(pads[p].m_controllerType);
-                    u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
-                                    : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
-                    u32 startBits = inMatchPad(ctype).start;
-                    bool down = (cur & startBits) != 0u;
-                    bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
-                    if (down) s_net->startPrevMask |= (1u << p);
-                    else s_net->startPrevMask &= ~(1u << p);
-                    if (down)
-                    {
-                        if ((cur & chordHold) == chordHold)
-                        {
-                            if (!wasDown && modalPort < 0)
-                            {
-                                modalPort = p;
-                                anyChordStart = true;
-                            }
-                        }
-                        else if ((cur & chordHold) == 0u)
-                        {
-                            anyBareStart = true;
-                            clearPadBits(pads[p], startBits);
-                        }
-                    }
-                }
-                if (anyChordStart && modalPort >= 0)
-                {
-                    openPauseModal(modalPort, inMatchPad(pads[modalPort].m_controllerType).start, pads);
-                    return;
-                }
-                ReplayAction startAct = replayLiveStartStep(core, anyBareStart, anyChordStart);
-                if (startAct == kReplayActRetry)
-                {
-                    triggerInstantRetry();
-                }
-                else if (startAct == kReplayActReturnToWatch)
-                {
-                    playMenuSound(kSoundBack);
-                    tryReturnToWatch();
-                }
-                return;
-            }
             for (int p = 0; p < iface::kPadCount; p++)
             {
                 if (!padConnectedInMatch(p, pads[p]))
@@ -1540,24 +1509,25 @@ namespace game {
                     s_net->startPrevMask &= ~(1u << p);
                     continue;
                 }
+                u32 cur = pads[p].m_buttonsCurrentFrame.bits;
                 u32 ctype = static_cast<u32>(pads[p].m_controllerType);
                 u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
                                 : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
                 u32 startBits = inMatchPad(ctype).start;
-                bool down = (pads[p].m_buttonsCurrentFrame.bits & startBits) != 0u;
+                bool down = (cur & startBits) != 0u;
                 bool wasDown = (s_net->startPrevMask & (1u << p)) != 0u;
                 if (down) s_net->startPrevMask |= (1u << p);
                 else s_net->startPrevMask &= ~(1u << p);
-                if (down && !wasDown && (pads[p].m_buttonsCurrentFrame.bits & chordHold) == 0u)
+                if (down && !wasDown && (cur & chordHold) == 0u)
                 {
-                    openPauseModal(p, startBits, pads);
+                    openPauseModal(p, startBits, match, fighterCount, pads);
                     return;
                 }
             }
             return;
         }
 
-        // Modal is open: freeze simulation & camera, restore SFX, and consume all owner inputs cleanly.
+        // 3-Tab Replay Pause Menu is open: freeze simulation & camera, restore SFX, and delegate input to replay_menu.
         setReplaySfxMuted(false);
         setModalFreeze(true);
         u32 preBtns[iface::kPadCount];
@@ -1577,128 +1547,17 @@ namespace game {
                 preBtns[p] = 0u;
             }
         }
-        u8 op = core.modal.ownerPort;
-        if (op >= iface::kPadCount || !padConnectedInMatch(op, pads[op]))
+        bool stillOpen = extra::replayMenuStep(pads, match, fighterCount);
+        swallowAllPads(pads);
+        if (!stillOpen)
         {
             core.modal.open = 0u;
             latchModalCloseRelease(preBtns, pads);
-            setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
-            return;
-        }
-        u32 startBits = inMatchPad(pads[op].m_controllerType).start;
-        u32 cur = preBtns[op];
-        u32 pressed = cur & ~s_net->modalPrevBtns;
-        s_net->modalPrevBtns = cur;
-
-        s8 stickX = pads[op].m_stickX;
-        s8 stickY = pads[op].m_stickY;
-        s8 vDir = 0;
-        if ((cur & kPadDUp) != 0u || stickY > 56) vDir = -1;
-        else if ((cur & kPadDDown) != 0u || stickY < -56) vDir = 1;
-        bool stepUp = false;
-        bool stepDown = false;
-        if (vDir == 0)
-        {
-            s_net->modalHoldDir = 0;
-            s_net->modalHoldFrames = 0u;
-        }
-        else if (vDir != s_net->modalHoldDir)
-        {
-            s_net->modalHoldDir = vDir;
-            s_net->modalHoldFrames = 0u;
-            stepUp = (vDir < 0);
-            stepDown = (vDir > 0);
-        }
-        else
-        {
-            s_net->modalHoldFrames++;
-            if (s_net->modalHoldFrames >= kModalRepeatStart
-                && ((s_net->modalHoldFrames - kModalRepeatStart) % kModalRepeatEvery) == 0u)
+            if (!s_net->menuActionCloseHandled)
             {
-                stepUp = (vDir < 0);
-                stepDown = (vDir > 0);
+                setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
             }
-        }
-        s8 hDir = 0;
-        if (stickX < -64) hDir = -1;
-        else if (stickX > 64) hDir = 1;
-        bool stepLeft = (pressed & kPadDLeft) != 0u || (hDir < 0 && s_net->modalPrevHDir >= 0);
-        bool stepRight = (pressed & kPadDRight) != 0u || (hDir > 0 && s_net->modalPrevHDir <= 0);
-        s_net->modalPrevHDir = hDir;
-        bool btnA = (pressed & kPadA) != 0u;
-        bool btnB = (pressed & (kPadB | startBits)) != 0u;
-
-        swallowAllPads(pads);
-
-        if (stepUp || stepDown || stepLeft || stepRight)
-        {
-            playMenuSound(kSoundMove);
-        }
-        ReplayModalCmd cmd = replayModalStep(core, stepUp, stepDown, stepLeft, stepRight, btnA, btnB, fighterCount);
-        if (cmd == kReplayModalCmdClose)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            // Preserve Watch Play/Pause state across Replay Pause Modal!
-            setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
-            playMenuSound(kSoundBack);
-        }
-        else if (cmd == kReplayModalCmdTakeoverP1 || cmd == kReplayModalCmdTakeoverP2)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            setModalFreeze(false);
-            playMenuSound(kSoundConfirm);
-            int target = (cmd == kReplayModalCmdTakeoverP1) ? 0 : 1;
-            replayTriggerTakeover(target, static_cast<int>(op),
-                                  static_cast<ReplayOpponentMode>(core.opponentMode), match);
-        }
-        else if (cmd == kReplayModalCmdOpponentChanged)
-        {
-            syncAiFlagsForMode(core.targetPlayer, static_cast<ReplayOpponentMode>(core.opponentMode));
-            playMenuSound(kSoundConfirm);
-        }
-        else if (cmd == kReplayModalCmdSpeedChanged)
-        {
-            replay::ExternalReplayBridge* ext = activeBridge();
-            if (ext != NULL)
-            {
-                ext->fastForwardMult = core.fastForwardMult;
-                ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
-                ext->guestSeq++;
-            }
-            playMenuSound(kSoundConfirm);
-        }
-        else if (cmd == kReplayModalCmdBookmark)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            setModalFreeze(core.phase == kReplayWatching && core.watchPaused != 0u);
-            u32 f = (core.sourceKind == kReplaySrcExternalBridge)
-                        ? core.watchFrame
-                        : *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
-            replayRecordMarker(core.markers, f, kReplayMarkBookmark, core.targetPlayer);
-            replaySetNotice(core, kReplayNoticeBookmarked);
-            playMenuSound(kSoundConfirm);
-        }
-        else if (cmd == kReplayModalCmdReturnWatch)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            setModalFreeze(false);
-            playMenuSound(kSoundConfirm);
-            tryReturnToWatch();
-        }
-        else if (cmd == kReplayModalCmdExportMoment)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            setModalFreeze(false);
-            playMenuSound(kSoundConfirm);
-            replayExportMoment();
-        }
-        else if (cmd == kReplayModalCmdVanillaPause)
-        {
-            latchModalCloseRelease(preBtns, pads);
-            core.watchPaused = 0u;
-            setModalFreeze(false);
-            core.modal.vanillaPauseInject = 1u;
-            playMenuSound(kSoundConfirm);
+            s_net->menuActionCloseHandled = false;
         }
     }
 
@@ -1792,11 +1651,31 @@ namespace game {
                     applyCloseReleaseWait(pads);
                     if (core.phase == kReplayWatching)
                     {
-                        stripWatchPads(pads);
+                        if (main::settings().controls.replayTakeover != 0)
+                        {
+                            stripWatchPads(pads);
+                        }
+                        else
+                        {
+                            // Even with Takeover Off, keep bare Start routed to our 3-Tab Replay Menu.
+                            for (int p = 0; p < iface::kPadCount; p++)
+                            {
+                                if (!padConnectedInMatch(p, pads[p])) continue;
+                                u32 cur = pads[p].m_buttonsCurrentFrame.bits;
+                                u32 ctype = static_cast<u32>(pads[p].m_controllerType);
+                                u32 chordHold = ctype == gfPadType::WIIMOTE ? kReplayChordHoldWiimote
+                                                : (ctype == gfPadType::NUNCHUK ? kReplayChordHoldNunchuk : kReplayChordHold);
+                                u32 startBits = inMatchPad(ctype).start;
+                                if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
+                                {
+                                    clearPadBits(pads[p], startBits);
+                                }
+                            }
+                        }
                     }
                     else if (core.phase == kReplayActive)
                     {
-                        // Hide bare Start while holding/tapping for Retry / Hold-to-Return; leave B untouched!
+                        // Hide bare Start (opens 3-Tab Menu) and bare D-Pad Left on livePort (Instant Retry).
                         for (int p = 0; p < iface::kPadCount; p++)
                         {
                             if (!padConnectedInMatch(p, pads[p])) continue;
@@ -1808,6 +1687,10 @@ namespace game {
                             if ((cur & startBits) != 0u && (cur & chordHold) == 0u)
                             {
                                 clearPadBits(pads[p], startBits);
+                            }
+                            if (p == static_cast<int>(core.livePort) && (cur & kPadDLeft) != 0u && (cur & chordHold) == 0u)
+                            {
+                                clearPadBits(pads[p], kPadDLeft);
                             }
                         }
                     }
@@ -1906,7 +1789,7 @@ namespace game {
 
         if (core.phase == kReplayPrerollBurst)
         {
-            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            bool stillPlaying = replayPlaybackActive(core);
             if (stillPlaying && match.running && !match.paused && core.prerollBurstRemaining > 0u)
             {
                 u32 burstN = core.prerollBurstRemaining < 30u ? core.prerollBurstRemaining : 30u;
@@ -1922,7 +1805,7 @@ namespace game {
 
         if (core.phase == kReplayPrerollCountdown)
         {
-            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            bool stillPlaying = replayPlaybackActive(core);
             if (!stillPlaying)
             {
                 returnToWatch(core.watchFrame);
@@ -1945,7 +1828,7 @@ namespace game {
 
         if (core.phase == kReplayCaptureSlice)
         {
-            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            bool stillPlaying = replayPlaybackActive(core);
             if (!stillPlaying)
             {
                 finishMethodB2SliceCapture(fighterCount);
@@ -1976,7 +1859,15 @@ namespace game {
 
         if (core.phase == kReplayWatching && match.running && !match.paused && !savestate::loadingFiles())
         {
-            setModalFreeze(core.watchPaused != 0u);
+            if (core.stepOneFrame != 0u)
+            {
+                core.stepOneFrame = 0u;
+                setModalFreeze(true);
+            }
+            else
+            {
+                setModalFreeze(core.watchPaused != 0u);
+            }
             u32 curFrame = (core.sourceKind == kReplaySrcSdBrep)
                                ? extra::brepPlayerCurFrame()
                                : *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
@@ -2017,7 +1908,7 @@ namespace game {
                     core.keyframes.lastCaptureFrame = curFrame > 0u ? curFrame : 1u;
                 }
             }
-            bool stillPlaying = (*reinterpret_cast<const u32*>(addrs::pplus::kReplayModeAddr) == 1u);
+            bool stillPlaying = replayPlaybackActive(core);
             bool ruleRunning = true;
             gfScene* sc = currentScene();
             if (sceneIs(sc, "scMelee"))
@@ -2029,13 +1920,14 @@ namespace game {
                 }
             }
             u8 effMult = (core.watchPaused != 0u) ? 1u : (core.ffHoldActive != 0u ? 4u : core.fastForwardMult);
-            if (core.sourceKind == kReplaySrcSqReplay
+            bool localSource = (core.sourceKind == kReplaySrcSqReplay || core.sourceKind == kReplaySrcSdBrep);
+            if (localSource
                 && replayShouldClampFastForward(effMult, stillPlaying, ruleRunning, curFrame, core.totalFrames))
             {
                 core.fastForwardMult = 1u;
                 effMult = 1u;
             }
-            if (core.sourceKind == kReplaySrcSqReplay && effMult > 1u && stillPlaying && ruleRunning)
+            if (localSource && effMult > 1u && stillPlaying && ruleRunning)
             {
                 u32 steps = replayComputeFastForwardSteps(effMult, s_net->avgSimUs);
                 forgetPadFrames();
@@ -2068,6 +1960,18 @@ namespace game {
             return;
         }
 #ifdef __MWERKS__
+        if (core.phase == kReplayWatching && main::settings().controls.replayTakeover == 0)
+        {
+            // Pure vanilla viewing mode while Replay Takeover is toggled Off mid-replay.
+            for (int p = 0; p < kReplayMaxPorts; p++)
+            {
+                core.prevButtons[p] = (p < iface::kPadCount && padConnectedInMatch(p, pads[p]))
+                                          ? pads[p].m_buttonsCurrentFrame.bits
+                                          : 0u;
+            }
+            core.ffHoldActive = 0u;
+            return;
+        }
         u32 btns[kReplayMaxPorts];
         u32 holds[kReplayMaxPorts];
         bool conn[kReplayMaxPorts];
@@ -2098,7 +2002,20 @@ namespace game {
                 }
             }
         }
-        if (act == kReplayActTakeover)
+        if (act == kReplayActStepOneFrame && core.phase == kReplayWatching && core.watchPaused != 0u)
+        {
+            core.stepOneFrame = 1u;
+            setModalFreeze(false);
+        }
+        else if (act == kReplayActRetry && core.phase == kReplayActive)
+        {
+            if (port >= 0 && port < iface::kPadCount)
+            {
+                clearPadBits(pads[port], kPadDLeft);
+            }
+            triggerInstantRetry();
+        }
+        else if (act == kReplayActTakeover)
         {
             replayTriggerTakeover(target, port, static_cast<ReplayOpponentMode>(core.opponentMode), match);
         }
@@ -2167,6 +2084,144 @@ namespace game {
             tryReturnToWatch();
         }
 #endif
+    }
+
+    void replayMenuSetArmedPlayer(u8 playerNo)
+    {
+        if (s_net == NULL || playerNo >= kReplayMaxPlayers) return;
+        s_net->core.armedPlayer = playerNo;
+        s_net->core.switchPopTimer = static_cast<u8>(kReplaySwitchPopFrames);
+    }
+
+    void replayMenuActionTakeover(int targetPlayer, int ownerPort, const MatchState& match)
+    {
+        if (s_net == NULL) return;
+#ifdef __MWERKS__
+        s_net->menuActionCloseHandled = true;
+        setModalFreeze(false);
+#endif
+        s_net->core.modal.open = 0u;
+        replayTriggerTakeover(targetPlayer, ownerPort, static_cast<ReplayOpponentMode>(s_net->core.opponentMode),
+                              match);
+    }
+
+    void replayMenuActionRetry()
+    {
+        if (s_net == NULL) return;
+#ifdef __MWERKS__
+        s_net->menuActionCloseHandled = true;
+        setModalFreeze(false);
+        triggerInstantRetry();
+#endif
+        s_net->core.modal.open = 0u;
+    }
+
+    void replayMenuActionReturnWatch()
+    {
+        if (s_net == NULL) return;
+#ifdef __MWERKS__
+        s_net->menuActionCloseHandled = true;
+        setModalFreeze(false);
+        tryReturnToWatch();
+#endif
+        s_net->core.modal.open = 0u;
+    }
+
+    void replayMenuActionBookmark()
+    {
+        if (s_net == NULL) return;
+        ReplayTakeoverCore& core = s_net->core;
+        core.modal.open = 0u;
+#ifdef __MWERKS__
+        u32 f = (core.sourceKind == kReplaySrcExternalBridge)
+                    ? core.watchFrame
+                    : (core.sourceKind == kReplaySrcSdBrep
+                           ? extra::brepPlayerCurFrame()
+                           : *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter));
+        replayRecordMarker(core.markers, f, kReplayMarkBookmark,
+                           core.phase == kReplayActive ? core.targetPlayer : core.armedPlayer);
+        replaySetNotice(core, kReplayNoticeBookmarked);
+#endif
+    }
+
+    void replayMenuActionExport()
+    {
+        if (s_net == NULL) return;
+        s_net->core.modal.open = 0u;
+#ifdef __MWERKS__
+        s_net->menuActionCloseHandled = true;
+        setModalFreeze(false);
+#endif
+        replayExportMoment();
+    }
+
+    void replayMenuActionVanillaPause()
+    {
+        if (s_net == NULL) return;
+        ReplayTakeoverCore& core = s_net->core;
+        core.modal.open = 0u;
+        core.watchPaused = 0u;
+        core.modal.vanillaPauseInject = 1u;
+#ifdef __MWERKS__
+        s_net->menuActionCloseHandled = true;
+        setModalFreeze(false);
+#endif
+    }
+
+    void replayMenuSyncSettings(u8 oppMode, u8 prerollFrames, u8 tryEndMode, u8 ffMult, bool takeoverOn)
+    {
+        if (s_net == NULL) return;
+        ReplayTakeoverCore& core = s_net->core;
+        if (oppMode < kReplayOppModeCount && oppMode != core.opponentMode)
+        {
+            core.opponentMode = oppMode;
+            core.slice.active = (oppMode == kReplayOppReplaySlice && core.slice.capturedFrames > 0u) ? 1u : 0u;
+            if (core.slice.active != 0u)
+            {
+                core.slice.playCursor = 0u;
+            }
+#ifdef __MWERKS__
+            syncAiFlagsForMode(core.targetPlayer, static_cast<ReplayOpponentMode>(core.opponentMode));
+#endif
+        }
+        core.keyframes.prerollFrames = prerollFrames;
+        if (tryEndMode < kReplayTryEndCount)
+        {
+            core.tryEndMode = tryEndMode;
+        }
+        if (ffMult != core.fastForwardMult && (ffMult == 1u || ffMult == 2u || ffMult == 4u || ffMult == 8u))
+        {
+            core.fastForwardMult = ffMult;
+#ifdef __MWERKS__
+            replay::ExternalReplayBridge* ext = activeBridge();
+            if (ext != NULL)
+            {
+                ext->fastForwardMult = core.fastForwardMult;
+                ext->guestCmd = static_cast<u8>(replay::kCmdSetSpeed);
+                ext->guestSeq++;
+            }
+#endif
+        }
+        u8 wantTk = takeoverOn ? 1u : 0u;
+        if (main::settings().controls.replayTakeover != wantTk)
+        {
+            main::settings().controls.replayTakeover = wantTk;
+            if (wantTk == 0u)
+            {
+                core.hudHidden = 1u;
+                core.whisperTimer = 0u;
+#ifdef __MWERKS__
+                if (core.phase == kReplayActive)
+                {
+                    tryReturnToWatch();
+                }
+#endif
+            }
+            else
+            {
+                core.hudHidden = 0u;
+            }
+        }
     }
 }
 }

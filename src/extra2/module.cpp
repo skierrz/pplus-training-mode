@@ -21,6 +21,7 @@
 #include "extra/olimar_lab.h"
 #include "extra/pplus_tech_tracker.h"
 #include "extra/scenario_presets.h"
+#include "extra/stage_options.h"
 #include "extra/tech_sparkle.h"
 #include "extra/theme_ini.h"
 #include "extra/timing_meter.h"
@@ -247,6 +248,11 @@ namespace extra2 {
         {
             return static_cast<u32>(scenarioPresetsPlateRows(*static_cast<const game::MatchState*>(arg)));
         }
+        if (q == kE2StageDiState && arg != NULL)
+        {
+            stageOptionsDiState(*static_cast<DiStageLiveState*>(const_cast<void*>(arg)));
+            return 1u;
+        }
         return 0u;
     }
 
@@ -274,7 +280,8 @@ namespace extra2 {
         olimarLabAction,
         menuSubmenuSummary,
         creditsModalHook,
-        techTrackerHumanFighterLabel
+        techTrackerHumanFighterLabel,
+        stageOptions
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle
@@ -296,6 +303,7 @@ namespace extra2 {
         techTrackerAttach();
         curatedIsolationAttach();
         scenarioPresetsAttach();
+        stageOptionsAttach();
         characterRngAttach();
         techSparkleAttach();
         themeIniAttach();
@@ -332,6 +340,7 @@ namespace extra2 {
         curatedMenuUninstall();
         curatedIsolationDetach();
         characterRngDetach();
+        stageOptionsDetach();
         comboTrainerDetach();
         menuDescUnbindBacking();
         TM_LOG("extra2: detaching\n");

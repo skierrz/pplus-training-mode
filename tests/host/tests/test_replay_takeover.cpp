@@ -706,7 +706,7 @@ TEST(replay_takeover, stream_d_ergonomics_markers_divergence_and_live_start)
     CHECK(!game::replayShouldShowInBrowser(1799u, true));
     CHECK(game::replayShouldShowInBrowser(1800u, true));
 
-    // Combo extension status coverage for Auto-Retry "Combo Drops" (grabs, knockdown, bury, footstool).
+    // Combo extension status coverage for Auto-Retry "Combo Ends" (grabs, knockdown, bury, footstool).
     CHECK(game::replayIsComboExtensionStatus(0x00, 1));    // hitstun > 0
     CHECK(game::replayIsComboExtensionStatus(0x3E, 0));    // CaptureWait (grabbed)
     CHECK(game::replayIsComboExtensionStatus(0x4D, 0));    // DownWait (knockdown)
@@ -715,4 +715,49 @@ TEST(replay_takeover, stream_d_ergonomics_markers_divergence_and_live_start)
     CHECK(game::replayIsComboExtensionStatus(0x5A, 0));    // FuraFura (shield break)
     CHECK(!game::replayIsComboExtensionStatus(0x00, 0));   // Wait
     CHECK(!game::replayIsComboExtensionStatus(0x0E, 0));   // Fall
+}
+
+TEST(replay_takeover, watch_paused_step_one_frame_dpad_left_retry_and_opp_order)
+{
+    // Default Original Inputs sits leftmost (index 0) and round-trips cleanly.
+    CHECK_EQ(0u, game::replayOppModeToMenuIdx(game::kReplayOppReplaySlice));
+    CHECK_EQ(1u, game::replayOppModeToMenuIdx(game::kReplayOppLabCpu));
+    CHECK_EQ(2u, game::replayOppModeToMenuIdx(game::kReplayOppGameAi));
+    CHECK_EQ(3u, game::replayOppModeToMenuIdx(game::kReplayOppStand));
+    for (u8 idx = 0u; idx < 4u; idx++)
+    {
+        CHECK_EQ(idx, game::replayOppModeToMenuIdx(game::replayMenuIdxToOppMode(idx)));
+    }
+
+    // Watch-paused R tap steps +1f without engaging 4x fast-forward hold.
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true);
+    core.watchPaused = 1u;
+    u32 btns[game::kReplayMaxPorts];
+    bool conn[game::kReplayMaxPorts];
+    memset(btns, 0, sizeof(btns));
+    memset(conn, 0, sizeof(conn));
+    conn[0] = true;
+    int target = -1, port = -1;
+    btns[0] = 0x0020u; // R tap while paused
+    CHECK_EQ(static_cast<int>(game::kReplayActStepOneFrame),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(0u, core.ffHoldActive);
+    // Holding R while paused does not re-fire every frame.
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    btns[0] = 0u;
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+
+    // Live Takeover: bare D-Pad Left on livePort triggers Instant Retry; non-live port ignored.
+    CHECK(game::replayCoreActivate(core, 0, 0, game::kReplayOppReplaySlice, 300u, 2));
+    conn[1] = true;
+    btns[1] = 0x0001u; // D-Left on non-live port 2
+    CHECK_EQ(static_cast<int>(game::kReplayActNone),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    btns[0] = 0x0001u; // D-Left on live port 1
+    CHECK_EQ(static_cast<int>(game::kReplayActRetry),
+             static_cast<int>(game::replayPollChords(core, btns, conn, 2, target, port)));
+    CHECK_EQ(0, port);
 }

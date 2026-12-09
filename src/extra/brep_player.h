@@ -10,6 +10,7 @@ namespace extra {
     bool brepPlayerAttach(u8* settingsBlock);
     void brepPlayerDetach(u8* settingsBlock);
     bool brepPlayerActive();
+    bool brepPlayerWatching();
     void brepPlayerSetWatching(bool watching);
     void brepPlayerAfterUpdateGame();
     void brepPlayerPostStep(game::ReplayTakeoverCore& core);

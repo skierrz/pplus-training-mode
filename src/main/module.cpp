@@ -379,7 +379,7 @@ namespace main {
             {
                 slabHint = 16u * 1024u;
             }
-            else if (s_sessionMode == kSessionTraining)
+            else if (s_sessionMode == kSessionTraining || s_sessionMode == kSessionReplay)
             {
                 game::HeapUsage su;
                 const u32 kStockNeed = game::kStockPackReserve + game::kPoolBlockHeader + 24u * 1024u;
@@ -402,9 +402,11 @@ namespace main {
         if (s_sessionMode == kSessionReplay)
         {
 #ifdef __MWERKS__
+            ui::pages::pagesAttach();
             cpu::actionsAttach();
 #endif
-            sanitizeSettings(settings());
+            loadSettings(block);
+            storage::attach(block);
             game::overlaysAttach();
             game::replayAttach(true);
             lab::attach();
@@ -475,13 +477,16 @@ namespace main {
         {
             game::brepRemoveAllHooks();
             game::replayDetach();
-            game::overlaysDetach();
+            storage::detach();
             savestate::detach();
             cpu::moduleDetach();
+            lab::detach();
+            ui::labMenuDetach();
+            game::overlaysDetach();
 #ifdef __MWERKS__
             cpu::actionsDetach();
+            ui::pages::pagesDetach();
 #endif
-            lab::detach();
             TM_LOG("main: detaching\n");
 #ifdef TM_PERF
             perf::detach();

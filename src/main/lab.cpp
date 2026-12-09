@@ -1336,8 +1336,10 @@ namespace lab {
         MatchPadState& st = net.st;
         const main::Settings& cfg = settings();
         bool ro = net.vsReadOnly;
+        const bool replaySess = game::replaySession();
+        const bool replayModal = replaySess && game::replayModalOpen();
         bool modal = !ro && ui::settingsModalOpen();
-        bool liveView = m.running && !m.paused && !st.open && !modal;
+        bool liveView = m.running && !m.paused && !st.open && !modal && !replayModal;
         bool info = liveView && main::extraInfoWanted();
         bool messages = liveView && osd::visible();
         // Z / ZL / - reopens the lab menu directly from Brawl Training's pause.
@@ -1384,21 +1386,21 @@ namespace lab {
                 display::attach();
             }
             net.prevReplayAct = replayAct;
-            if (!ro || replayAct)
+            if (!ro || replaySess)
             {
                 {
                     TM_PERF_SCOPE(kRender3d);
                     display::render3d(m);
                 }
-                if (!m.paused && cfg.comboTrainer.enabledMeters != 0)
+                if (!m.paused && !replayModal && cfg.comboTrainer.enabledMeters != 0)
                 {
                     display::debugDrawBegin();
                     main::extraComboDraw(m);
                     display::debugDrawEnd();
                 }
             }
-            bool draw2d = !ro || replayAct || messages || info || ledge
-                          || (!m.paused && !st.open && cfg.display.psaInspector != 0);
+            bool draw2d = !ro || (replaySess && !m.paused && !replayModal) || messages || info || ledge
+                          || (!m.paused && !st.open && !replayModal && cfg.display.psaInspector != 0);
             if (draw2d)
             {
                 gfx::begin();
@@ -1453,9 +1455,9 @@ namespace lab {
                         }
                         main::extraSettingsModal(1u, NULL);
                     }
-                    else if (!m.paused && !st.open)
+                    else if (!m.paused && !st.open && !replayModal)
                     {
-                        if (replayAct)
+                        if (replaySess)
                         {
                             main::extraInputViewerDraw(m, false);
                             main::extraDiCompassDraw(m, false);

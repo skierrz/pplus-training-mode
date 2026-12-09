@@ -873,7 +873,7 @@ namespace ui {
             s.label = a.label;
             s.onSelect = a.onSelect;
             s.isCredits = labDef && a.onSelect == lab::openCreditsModal;
-            s.isExit = labDef && a.onSelect == lab::exitMatch;
+            s.isExit = labDef && (a.onSelect == lab::exitMatch || (a.name != NULL && strncmp(a.name, "Return ", 7) == 0));
             if (a.onSelect == lab::resetAllPressed) s.descRow = 7u;
             else if (a.onSelect == lab::openTrainingMenu) s.descRow = 8u;
             else if (a.onSelect == lab::exitMatch) s.descRow = 9u;
@@ -1022,6 +1022,10 @@ namespace ui {
         }
         if ((o.flags & kFlagScratch) != 0)
         {
+            if (o.offset == kReplayTargetScratchOffset)
+            {
+                return false;
+            }
             return (pageId == pages::P_CPU_COUNTERS && o.offset == kCounterModeScratchOffset) ? (v != 0) : (v != o.def);
         }
         if ((pageId == pages::P_OSD_INDIVIDUAL || pageId == pages::P_COUNTER_POOL)
