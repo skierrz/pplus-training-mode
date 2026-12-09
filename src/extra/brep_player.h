@@ -2,6 +2,8 @@
 
 #include <types.h>
 
+struct gfPadStatus;
+
 namespace tm {
 namespace game {
     struct ReplayTakeoverCore;
@@ -13,6 +15,8 @@ namespace extra {
     bool brepPlayerWatching();
     void brepPlayerSetWatching(bool watching);
     void brepPlayerAfterUpdateGame();
+    void brepPlayerRestorePads();
+    const gfPadStatus* brepPlayerLivePads();
     void brepPlayerPostStep(game::ReplayTakeoverCore& core);
     u32 brepPlayerCurFrame();
     u32 brepPlayerTotalFrames();

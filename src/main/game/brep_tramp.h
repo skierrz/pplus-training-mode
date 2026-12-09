@@ -12,7 +12,7 @@ namespace game {
     void brepRemoveStageCreateHook();
     u32 brepStageCreateHits();
 
-    bool brepInstallUpdateGameHook(void (*beforeFn)());
+    bool brepInstallUpdateGameHook(void (*beforeFn)(), void (*afterFn)());
     void brepRemoveUpdateGameHook();
 
     void brepRemoveAllHooks();

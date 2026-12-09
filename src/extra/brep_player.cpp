@@ -11,6 +11,7 @@
 
 #include "extra/net_alloc.h"
 #include "main/game/brep_tramp.h"
+#include "main/game/freeze.h"
 #include "main/game/replay_takeover_core.h"
 #include "main/record/slots.h"
 #include "shared/brep_core.h"
@@ -39,9 +40,15 @@ namespace extra {
             bool simStarted;
             bool eofReached;
             bool padsSwapped;
+            bool irqHeld;
             bool injectedValid;
+            bool wasFrozen;
             int savedIrq;
             u32 curReplayIdx;
+            u32 preStepFc;
+            u32 savedFc;
+            u32 savedPc;
+            u32 savedApp;
             u32 injectedReplayIdx;
             u32 injectedExpectedCrc;
             // Current decoded FRMS chunk (decoded in-place inside rawBuf).
@@ -53,6 +60,8 @@ namespace extra {
             bool chunkLoaded;
             u8 countdownPads[4][brep::kPadBytes];
             u8 savedRawPads[8 * brep::kPadBytes];
+            u8 injectedRawPads[8 * brep::kPadBytes];
+            u8 savedSysPads[8 * brep::kPadBytes];
             brep::InflateWork inflateWork;
             u8 compBuf[kCompBufBytes];
             u8 rawBuf[kRawBufBytes];
@@ -67,8 +76,10 @@ namespace extra {
                 return;
             }
             u8* mm = reinterpret_cast<u8*>(g_GameGlobal->m_modeMelee);
+            // Re-apply SETP.init at kSceneStart (before scMelee::start()) preserving
+            // exact recorded flags (incl. mm[0x0C] bit 0x80) and substage byte.
+            memcpy(mm + 0x08u, ho->init, 32u);
             mm[0x1Cu] = ho->init[0x14];
-            mm[0x0Cu] = static_cast<u8>(mm[0x0Cu] & ~0x80u);
             const u8* stex = reinterpret_cast<const u8*>(addrs::pplus::kStexMagicAddr);
             if (brep::readBe32(stex) == 0x53544558u) // "STEX"
             {
@@ -82,6 +93,22 @@ namespace extra {
                 {
                     *reinterpret_cast<u8*>(addrs::pplus::kStexPicked) = ho->init[0x14];
                 }
+            }
+        }
+
+        static void disarmKeyRecorder()
+        {
+            typedef void* (*GetSwitchFn)();
+            u8* sw = reinterpret_cast<u8*>(reinterpret_cast<GetSwitchFn>(addrs::dol::kIpSwitchGetInstance)());
+            if (!game::isRam(sw))
+            {
+                return;
+            }
+            sw[0x24u] &= static_cast<u8>(~0x80u);
+            u32* keyRec = *reinterpret_cast<u32* const*>(sw + 0x18u);
+            if (game::isRam(keyRec) && *keyRec != 0u)
+            {
+                *keyRec = 0u;
             }
         }
 
@@ -482,20 +509,20 @@ namespace extra {
                 applyFilteredTaskOrder(bp);
             }
 
-            // 4. Prime first FRMS chunk.
+            // 4. Prime first FRMS chunk & ensure stock ipKeyRecorder stays disarmed.
+            disarmKeyRecorder();
             bp->chunkLoaded = false;
             loadFrmsChunkAt(bp, ho->firstFrmsFileOff);
             setPadSystemUseQueue(false);
+            bp->wasFrozen = false;
             bp->simStarted = true;
             TM_LOG("brep: IsSimStart barrier applied (stageHits=%u, chunk0=%u..%u)\n", game::brepStageCreateHits(),
                    bp->chunkLoaded ? bp->chunkHdr.firstFrame : 0u,
                    bp->chunkLoaded ? (bp->chunkHdr.firstFrame + bp->chunkHdr.count) : 0u);
         }
 
-        static void injectFourPads(const u8 pads[4][brep::kPadBytes])
+        static void injectFourPadsTo(u8* gcBase, u8* wiiBase, const u8 pads[4][brep::kPadBytes])
         {
-            u8* gcBase = reinterpret_cast<u8*>(addrs::dol::kPadGcBuffers);
-            u8* wiiBase = reinterpret_cast<u8*>(addrs::dol::kPadWiiBuffers);
             for (int p = 0; p < 4; p++)
             {
                 u8 rec[brep::kPadBytes];
@@ -520,6 +547,71 @@ namespace extra {
             }
         }
 
+        static void injectFourPads(const u8 pads[4][brep::kPadBytes])
+        {
+            // Inject into BOTH m_lowPads (0x805BAD00, read by updateGame, Magus input lag
+            // fix 0x8002AD8C, and ButtonPresses.asm:308 analog L/R & C-Stick) AND
+            // m_systemPads (0x805BAF04, read by ButtonPresses.asm:40 Z-sync/independent
+            // button presses) so live viewer controls never bleed into fighter simulation.
+            injectFourPadsTo(reinterpret_cast<u8*>(addrs::dol::kPadGcBuffers),
+                             reinterpret_cast<u8*>(addrs::dol::kPadWiiBuffers), pads);
+            injectFourPadsTo(reinterpret_cast<u8*>(addrs::dol::kPadSysBuffers),
+                             reinterpret_cast<u8*>(addrs::dol::kPadSysBuffers + 4u * brep::kPadBytes), pads);
+        }
+
+        static void releaseIrqOnly(BrepRuntime* bp)
+        {
+            if (bp != NULL && bp->irqHeld)
+            {
+                bp->irqHeld = false;
+                OSRestoreInterrupts(bp->savedIrq);
+            }
+        }
+
+        static void restoreSwappedPads(BrepRuntime* bp)
+        {
+            if (bp == NULL)
+            {
+                return;
+            }
+            if (bp->padsSwapped)
+            {
+                int irq = bp->irqHeld ? bp->savedIrq : OSDisableInterrupts();
+                u8* rawDst = reinterpret_cast<u8*>(addrs::dol::kPadGcBuffers);
+                // Only restore raw pad slots that still hold our injected .brep bytes;
+                // if Brawl's async pad thread already wrote a fresher live physical poll
+                // into a slot, preserve that fresh poll so viewer Z/A/X/Y/D-Pad presses
+                // are never clobbered back to stale pre-step state.
+                for (int slot = 0; slot < 8; slot++)
+                {
+                    u32 off = static_cast<u32>(slot) * brep::kPadBytes;
+                    const u32* curW = reinterpret_cast<const u32*>(rawDst + off);
+                    const u32* injW = reinterpret_cast<const u32*>(bp->injectedRawPads + off);
+                    bool unchanged = true;
+                    for (u32 w = 0u; w < brep::kPadBytes / 4u; w++)
+                    {
+                        if (curW[w] != injW[w])
+                        {
+                            unchanged = false;
+                            break;
+                        }
+                    }
+                    if (unchanged)
+                    {
+                        memcpy(rawDst + off, bp->savedRawPads + off, brep::kPadBytes);
+                    }
+                }
+                memcpy(reinterpret_cast<void*>(addrs::dol::kPadSysBuffers), bp->savedSysPads, sizeof(bp->savedSysPads));
+                bp->padsSwapped = false;
+                bp->irqHeld = false;
+                OSRestoreInterrupts(irq);
+            }
+            else
+            {
+                releaseIrqOnly(bp);
+            }
+        }
+
         static void onBeforeUpdateGame()
         {
             BrepRuntime* bp = s_bp;
@@ -527,9 +619,32 @@ namespace extra {
             {
                 return;
             }
+            disarmKeyRecorder();
             if (!bp->watching)
             {
                 setPadSystemUseQueue(true);
+                return;
+            }
+            if (game::frozen() || game::otherStopBits() != 0u)
+            {
+                if (bp->simStarted)
+                {
+                    if (!bp->wasFrozen)
+                    {
+                        bp->savedFc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+                        bp->savedPc = *reinterpret_cast<const u32*>(addrs::dol::kGameFramePersist);
+                        u8* appPtr = *reinterpret_cast<u8* const*>(addrs::dol::kGfAppPtr);
+                        bp->savedApp = game::isRam(appPtr) ? *reinterpret_cast<const u32*>(appPtr + 0x100u) : 0u;
+                        bp->wasFrozen = true;
+                    }
+                    *reinterpret_cast<u32*>(addrs::dol::kGameFrameCounter) = bp->savedFc;
+                    *reinterpret_cast<u32*>(addrs::dol::kGameFramePersist) = bp->savedPc;
+                    u8* appPtr = *reinterpret_cast<u8* const*>(addrs::dol::kGfAppPtr);
+                    if (game::isRam(appPtr))
+                    {
+                        *reinterpret_cast<u32*>(appPtr + 0x100u) = bp->savedApp;
+                    }
+                }
                 return;
             }
             u32 fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
@@ -546,8 +661,22 @@ namespace extra {
                 }
             }
 
-            // Re-read fc after possible SETP.sync update.
+            // Restore frame counters once when resuming from Watch Pause / 3-Tab Menu
+            // (gfApplication::mainLoop keeps incrementing g_GameFrame while tasks are frozen).
+            if (bp->wasFrozen)
+            {
+                *reinterpret_cast<u32*>(addrs::dol::kGameFrameCounter) = bp->savedFc;
+                *reinterpret_cast<u32*>(addrs::dol::kGameFramePersist) = bp->savedPc;
+                u8* appPtr = *reinterpret_cast<u8* const*>(addrs::dol::kGfAppPtr);
+                if (game::isRam(appPtr))
+                {
+                    *reinterpret_cast<u32*>(appPtr + 0x100u) = bp->savedApp;
+                }
+                bp->wasFrozen = false;
+            }
+            // Re-read fc after possible SETP.sync or freeze restore.
             fc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+            bp->preStepFc = fc;
             u32 nextFc = fc + 1u;
             u8 framePads[4][brep::kPadBytes];
             bp->injectedValid = false;
@@ -589,11 +718,20 @@ namespace extra {
             }
 
             setPadSystemUseQueue(false);
-            bp->savedIrq = OSDisableInterrupts();
-            memcpy(bp->savedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
-                   sizeof(bp->savedRawPads));
+            int irq = OSDisableInterrupts();
+            if (!bp->padsSwapped)
+            {
+                memcpy(bp->savedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
+                       sizeof(bp->savedRawPads));
+                memcpy(bp->savedSysPads, reinterpret_cast<const void*>(addrs::dol::kPadSysBuffers),
+                       sizeof(bp->savedSysPads));
+                bp->padsSwapped = true;
+            }
+            bp->savedIrq = irq;
+            bp->irqHeld = true;
             injectFourPads(framePads);
-            bp->padsSwapped = true;
+            memcpy(bp->injectedRawPads, reinterpret_cast<const void*>(addrs::dol::kPadGcBuffers),
+                   sizeof(bp->injectedRawPads));
         }
 
         static void restoreViewerGlobals(const replay::SdBrepHandoff* ho)
@@ -622,7 +760,9 @@ namespace extra {
                 }
                 if (game::isRam(g_GameGlobal->m_record))
                 {
-                    reinterpret_cast<u8*>(g_GameGlobal->m_record)[0x838u] = ho->savedAspectByte;
+                    u8* rec = reinterpret_cast<u8*>(g_GameGlobal->m_record);
+                    memcpy(rec + 0x810u, ho->savedMenuRec, 16u);
+                    rec[0x838u] = ho->savedAspectByte;
                 }
             }
             *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = ho->savedAslButtons;
@@ -649,8 +789,11 @@ namespace extra {
             }
         }
 
-        static bool computeLiveFrameChecksum(u32& outCrc)
+        static bool computeLiveFrameChecksum(u32& outCrc, u32& outFc, u32 outRng[3], u32& outFcrc)
         {
+            outFc = 0u;
+            outRng[0] = outRng[1] = outRng[2] = 0u;
+            outFcrc = 0u;
             u32 entries = *reinterpret_cast<const u32*>(addrs::dol::kFtEntryEntriesPtr);
             u32 rawCount = *reinterpret_cast<const u32*>(addrs::dol::kFtEntryCountAddr);
             if (!game::isRam(reinterpret_cast<const void*>(entries)) || !game::isRam(g_GameGlobal)
@@ -732,6 +875,11 @@ namespace extra {
             rng[0] = *reinterpret_cast<const u32*>(addrs::dol::kRngSeed);
             rng[1] = *reinterpret_cast<const u32*>(addrs::dol::kRngOtherSeed);
             rng[2] = *reinterpret_cast<const u32*>(addrs::dol::kLibcRandSeed);
+            outFc = fc;
+            outRng[0] = rng[0];
+            outRng[1] = rng[1];
+            outRng[2] = rng[2];
+            outFcrc = brep::crc32LeWords(&f[0][0], 24u);
             outCrc = brep::computeFrameChecksum(fc, rng, f);
             return true;
         }
@@ -782,7 +930,7 @@ namespace extra {
         u32 stCtorAddr =
             game::code_probe::relAddr(addrs::rel::kModSoraMelee, addrs::rel::kSoraMeleeText, addrs::rel::kStMeleeCtorSite);
         game::brepInstallStageCreateHook(stCtorAddr, ho->matchSeeds);
-        game::brepInstallUpdateGameHook(onBeforeUpdateGame);
+        game::brepInstallUpdateGameHook(onBeforeUpdateGame, brepPlayerAfterUpdateGame);
         TM_LOG("brep: attached (%s, frames=%u, start=%u)\n", ho->path, ho->lastFrame, ho->startFrame);
         return true;
 #else
@@ -797,13 +945,7 @@ namespace extra {
         game::brepRemoveAllHooks();
         if (s_bp != NULL)
         {
-            if (s_bp->padsSwapped)
-            {
-                memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), s_bp->savedRawPads,
-                       sizeof(s_bp->savedRawPads));
-                s_bp->padsSwapped = false;
-                OSRestoreInterrupts(s_bp->savedIrq);
-            }
+            restoreSwappedPads(s_bp);
             setPadSystemUseQueue(true);
             if (s_bp->fh != NULL)
             {
@@ -852,13 +994,7 @@ namespace extra {
         s_bp->watching = watching;
         if (!watching)
         {
-            if (s_bp->padsSwapped)
-            {
-                memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), s_bp->savedRawPads,
-                       sizeof(s_bp->savedRawPads));
-                s_bp->padsSwapped = false;
-                OSRestoreInterrupts(s_bp->savedIrq);
-            }
+            restoreSwappedPads(s_bp);
             setPadSystemUseQueue(true);
             s_bp->injectedValid = false;
         }
@@ -874,21 +1010,37 @@ namespace extra {
     void brepPlayerAfterUpdateGame()
     {
 #ifdef __MWERKS__
+        releaseIrqOnly(s_bp);
+#endif
+    }
+
+    void brepPlayerRestorePads()
+    {
+#ifdef __MWERKS__
+        restoreSwappedPads(s_bp);
+#endif
+    }
+
+    const gfPadStatus* brepPlayerLivePads()
+    {
+#ifdef __MWERKS__
         if (s_bp != NULL && s_bp->padsSwapped)
         {
-            memcpy(reinterpret_cast<void*>(addrs::dol::kPadGcBuffers), s_bp->savedRawPads,
-                   sizeof(s_bp->savedRawPads));
-            s_bp->padsSwapped = false;
-            OSRestoreInterrupts(s_bp->savedIrq);
+            return reinterpret_cast<const gfPadStatus*>(s_bp->savedRawPads);
         }
 #endif
+        return NULL;
     }
 
     void brepPlayerPostStep(game::ReplayTakeoverCore& core)
     {
 #ifdef __MWERKS__
-        brepPlayerAfterUpdateGame();
-        if (s_bp == NULL || !s_bp->watching || !s_bp->injectedValid)
+        restoreSwappedPads(s_bp);
+        if (s_bp == NULL || !s_bp->watching)
+        {
+            return;
+        }
+        if (!s_bp->injectedValid)
         {
             return;
         }
@@ -897,11 +1049,17 @@ namespace extra {
         {
             return;
         }
-        u32 gotCrc = 0u;
-        if (computeLiveFrameChecksum(gotCrc) && gotCrc != s_bp->injectedExpectedCrc)
+        u32 postFc = *reinterpret_cast<const u32*>(addrs::dol::kGameFrameCounter);
+        if (postFc != s_bp->preStepFc + 1u)
         {
-            TM_LOG("brep: desync at replay frame %u (got %08x != want %08x)\n", s_bp->injectedReplayIdx, gotCrc,
-                   s_bp->injectedExpectedCrc);
+            return;
+        }
+        u32 gotCrc = 0u, gotFc = 0u, gotRng[3] = {0u, 0u, 0u}, gotFcrc = 0u;
+        if (computeLiveFrameChecksum(gotCrc, gotFc, gotRng, gotFcrc) && gotCrc != s_bp->injectedExpectedCrc)
+        {
+            TM_LOG("brep: desync at replay frame %u (got %08x != want %08x; fc=%u rng=%08x,%08x,%08x fcrc=%08x)\n",
+                   s_bp->injectedReplayIdx, gotCrc, s_bp->injectedExpectedCrc, gotFc, gotRng[0], gotRng[1], gotRng[2],
+                   gotFcrc);
             game::replayDesyncTrigger(core, s_bp->injectedReplayIdx);
             game::playMenuSound(game::kSoundError);
         }
@@ -965,6 +1123,7 @@ namespace extra {
 #ifdef __MWERKS__
         if (s_bp == NULL) return false;
         s_bp->eofReached = false;
+        s_bp->wasFrozen = false;
         s_bp->curReplayIdx = replayIdx;
         s_bp->chunkLoaded = false;
         return loadFrmsChunkAt(s_bp, fileOff) && ensureReplayIdxLoaded(s_bp, replayIdx);
