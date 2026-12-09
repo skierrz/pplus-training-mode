@@ -59,10 +59,6 @@ namespace record {
         outJumps = airborne ? (savedJumps > 0 ? savedJumps : 1) : 0;
     }
 
-    // Puts `f` standing in Wait at (x, y), facing `lr`, the way a restore of
-    // the lite start state places a fighter (DPad Down's Place CPU).
-    bool placeStanding(Fighter* f, float x, float y, float lr);
-
     // The lite start state's values for one fighter, for Export and import.
     struct LitePlacement {
         float x, y, z;

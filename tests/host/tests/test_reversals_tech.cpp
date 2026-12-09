@@ -471,7 +471,7 @@ TEST(reversals_tech, sd_migration_from_46_byte_cpu_options_and_round_trip)
     CHECK(strcmp(countersPage.options[0].name, "Counter Mode") == 0);
     CHECK(strcmp(countersPage.options[4].name, "OoS Counter Timing") == 0);
     CHECK_EQ(static_cast<int>(cpu::kShieldTimingFullMove), static_cast<int>(countersPage.options[4].def));
-    CHECK(strcmp(countersPage.options[6].name, "Custom Pools") == 0);
+    CHECK(strcmp(countersPage.options[6].name, "Edit Counter Mix") == 0);
     CHECK(strcmp(countersPage.options[7].name, "Per-Hit Counters") == 0);
     CHECK(strcmp(countersPage.options[8].name, "Adaptive CPU") == 0);
     CHECK(strcmp(countersPage.options[9].name, "SHFFL Timing") == 0);

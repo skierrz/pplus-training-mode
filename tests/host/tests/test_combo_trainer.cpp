@@ -46,44 +46,29 @@ TEST(combo_trainer, noclip_sets_correct_none_on_reset_and_restores_grounded_corr
     stepComboTrainer(cfg, in, st, act);
     CHECK(st.anchorValid);
     CHECK(!act.doWarp);
-    CHECK(!act.setCorrectNone);
-    CHECK(!act.restoreCorrect);
 
     // Frame 2: fighter enters hitstun.
     in.status = 0x45;
     in.hitstun = 10;
     in.air = true;
     stepComboTrainer(cfg, in, st, act);
-    CHECK(st.wasInHitstun);
+    CHECK_EQ(static_cast<int>(kCrInCombo), static_cast<int>(st.comboPhase));
     CHECK(!act.doWarp);
 
-    // Frame 3: hitstun drops to 0 -> triggers grounded warp + Correct_None + arms restoreCorrect.
+    // Frame 3: hitstun drops to 0 -> triggers unified grounded warp directly to Correct_Ground_Cliff_Stop (2).
     in.status = 0x0E;
     in.hitstun = 0;
     stepComboTrainer(cfg, in, st, act);
     CHECK(act.doWarp);
     CHECK(!act.warpFalling);
-    CHECK(act.setCorrectNone);
-    CHECK(!act.restoreCorrect);
     CHECK(act.applyFixedDamage);
-    CHECK(st.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.restoreCorrectKind));
-    CHECK_EQ(static_cast<int>(kCorrectNone), static_cast<int>(st.lastCorrectWritten));
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
     CHECK_EQ(1u, st.resetCount);
 
-    // Frame 4: explicit 1-frame restoreCorrect fires Correct_Ground_Cliff_Stop (2) for grounded warp!
+    // Frame 4: steady state, no extra warp or restore needed.
     stepComboTrainer(cfg, in, st, act);
     CHECK(!act.doWarp);
-    CHECK(!act.setCorrectNone);
-    CHECK(act.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(act.restoreCorrectKind));
-    CHECK(!st.restoreCorrect);
     CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
-
-    // Frame 5: steady state, neither setCorrectNone nor restoreCorrect fires.
-    stepComboTrainer(cfg, in, st, act);
-    CHECK(!act.setCorrectNone);
-    CHECK(!act.restoreCorrect);
 }
 
 TEST(combo_trainer, combo_timer_adjustment_negative_and_positive)
@@ -100,7 +85,7 @@ TEST(combo_trainer, combo_timer_adjustment_negative_and_positive)
     in.status = 0x45;
     in.hitstun = 10;
     stepComboTrainer(cfg, in, st, act); // eff = 5 -> armed
-    CHECK(st.wasInHitstun);
+    CHECK_EQ(static_cast<int>(kCrInCombo), static_cast<int>(st.comboPhase));
     CHECK(!act.doWarp);
 
     in.hitstun = 5; // eff = 0 -> triggers reset early!
@@ -154,15 +139,13 @@ TEST(combo_trainer, recovery_trainer_loops_offstage_and_restores_correct)
     CHECK(act.warpFalling);
     CHECK(act.pickOffstagePos);
     CHECK(act.pickRandomDamage);
-    CHECK(act.setCorrectNone);
+    CHECK_EQ(static_cast<int>(kCorrectAir), static_cast<int>(st.lastCorrectWritten));
     CHECK_EQ(1u, st.recoveryResets);
 
-    // Next frame airborne offstage -> restores Correct_Air (5) and does not warp.
+    // Next frame airborne offstage -> stays cleanly in Correct_Air (5) without re-warping.
     in.landedSafeOnStage = false;
     in.air = true;
     stepComboTrainer(cfg, in, st, act);
-    CHECK(act.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectAir), static_cast<int>(act.restoreCorrectKind));
     CHECK_EQ(static_cast<int>(kCorrectAir), static_cast<int>(st.lastCorrectWritten));
     CHECK(!act.doWarp);
 
@@ -270,7 +253,7 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     in.status = 0x45;
     in.hitstun = 10;
     stepComboTrainer(cfg, in, st, act);
-    CHECK(st.wasInHitstun && !act.doWarp);
+    CHECK(st.comboPhase == kCrInCombo && !act.doWarp);
 
     // Hitstun ends and CPU lands safely onstage: must NOT warp on frame 0; counts down 30f delay.
     in.status = 0x00;
@@ -288,7 +271,7 @@ TEST(combo_trainer, post_hitstun_delay_frame_trap_cancel_ko_reset_and_reset_p1)
     in.landedSafeOnStage = false;
     stepComboTrainer(cfg, in, st, act);
     CHECK(!act.doWarp);
-    CHECK(st.wasInHitstun);
+    CHECK_EQ(static_cast<int>(kCrInCombo), static_cast<int>(st.comboPhase));
 
     // Hitstun ends again and CPU lands safe: wait full 30f delay -> warps on frame 31 with resetP1 = true.
     in.status = 0x00;
@@ -516,7 +499,7 @@ TEST(combo_trainer, edgeguard_ledge_trap_continuity_waits_for_stage_safe)
 
 TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_loop)
 {
-    // 1. P1 + CPU (default = 0): warps both P1 and CPU with unconditional 1-frame Correct_None bypass.
+    // 1. P1 + CPU (default = 0): warps both P1 and CPU directly to Correct_Ground_Cliff_Stop.
     main::ComboTrainerSettings cfg = defaultCfg();
     cfg.fixPosition = 1;
     cfg.resetTarget = main::kComboResetBoth;
@@ -535,15 +518,11 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(act.doWarp);
     CHECK(act.resetP1);
     CHECK(!act.requestSavestateLoad);
-    CHECK(act.setCorrectNone);
-    CHECK(st.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.restoreCorrectKind));
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
     stepComboTrainer(cfg, in, st, act);
-    CHECK(act.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(act.restoreCorrectKind));
     CHECK(!act.doWarp);
 
-    // 2. CPU Only (1): warps CPU only (resetP1 == false) with unconditional 1-frame Correct_None bypass.
+    // 2. CPU Only (1): warps CPU only (resetP1 == false) directly to Correct_Ground_Cliff_Stop.
     cfg.resetTarget = main::kComboResetCpuOnly;
     comboSlotReset(st);
     in = baseInput();
@@ -557,13 +536,11 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(act.doWarp);
     CHECK(!act.resetP1);
     CHECK(!act.requestSavestateLoad);
-    CHECK(act.setCorrectNone);
-    CHECK(st.restoreCorrect);
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
     stepComboTrainer(cfg, in, st, act);
-    CHECK(act.restoreCorrect);
     CHECK(!act.doWarp);
 
-    // 3. Savestate (2) with hasQuickSavestate == true: requests savestate load (no warp/noclip),
+    // 3. Savestate (2) with hasQuickSavestate == true: requests savestate load (no warp),
     //    clears drop state immediately, and NEVER loops after savestate load completes.
     cfg.resetTarget = main::kComboResetSavestate;
     comboSlotReset(st);
@@ -573,17 +550,14 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     in.status = 0x45;
     in.hitstun = 8;
     stepComboTrainer(cfg, in, st, act);
-    CHECK(st.wasInHitstun);
+    CHECK_EQ(static_cast<int>(kCrInCombo), static_cast<int>(st.comboPhase));
     in.status = 0x00;
     in.hitstun = 0;
     stepComboTrainer(cfg, in, st, act);
     CHECK(act.requestSavestateLoad);
     CHECK(!act.doWarp);
     CHECK(!act.resetP1);
-    CHECK(!act.setCorrectNone);
-    CHECK(!st.restoreCorrect);
-    CHECK(!st.wasInHitstun);
-    CHECK(!st.postResetArmed);
+    CHECK_EQ(static_cast<int>(kCrIdle), static_cast<int>(st.comboPhase));
     CHECK_EQ(1u, st.resetCount);
 
     // Next frame before savestate load even finishes must NOT double-trigger.
@@ -635,11 +609,8 @@ TEST(combo_trainer, reset_target_both_cpu_only_savestate_fallback_and_no_reload_
     CHECK(!act.requestSavestateLoad);
     CHECK(act.doWarp);
     CHECK(act.resetP1);
-    CHECK(act.setCorrectNone);
-    CHECK(st.restoreCorrect);
-    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.restoreCorrectKind));
+    CHECK_EQ(static_cast<int>(kCorrectGroundCliffStop), static_cast<int>(st.lastCorrectWritten));
     stepComboTrainer(cfg, in, st, act);
-    CHECK(act.restoreCorrect);
     CHECK(!act.doWarp);
 }
 
@@ -705,7 +676,7 @@ TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_
     in.status = 0x45;
     in.hitstun = 8;
     stepComboTrainer(cfg, in, st, act);
-    CHECK(st.wasInHitstun);
+    CHECK_EQ(static_cast<int>(kCrInCombo), static_cast<int>(st.comboPhase));
 
     // Every P+ combo-extension state must pause reset completely (zero countdown).
     static const int kExtStatuses[] = {
@@ -774,7 +745,7 @@ TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_
     in.status = 0x24; // Attack
     in.hasActiveHitbox = true;
     stepComboTrainer(cfg, in, st, act); // arms postResetTimer=15 -> decrements to 14
-    CHECK(st.postResetArmed);
+    CHECK_EQ(static_cast<int>(kCrEscapeWait), static_cast<int>(st.comboPhase));
     CHECK(!act.doWarp);
     in.hasActiveHitbox = false;
     for (int f = 0; f < 14; f++)

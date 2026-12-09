@@ -500,13 +500,6 @@ namespace game {
     {
 #ifdef __MWERKS__
         replay::ExternalReplayBridge* ext = activeBridge();
-        if (ext == NULL && !code_probe::hasReplaysHook())
-        {
-            TM_LOG("replay: Replays.asm hook not found; native sqReplay disabled\n");
-            replayDetach();
-            resetCore(false, kReplaySrcSqReplay);
-            return;
-        }
         if (ext != NULL)
         {
             ext->sliceBufAddr = 0u;

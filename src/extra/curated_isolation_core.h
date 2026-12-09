@@ -59,7 +59,7 @@ namespace extra {
     inline void curatedIsolationResetLayer2(main::Settings& live)
     {
         live.display.debugOverlay = 0;
-        live.display.hud = 1;
+        live.display.hud = main::kMatchHudOn;
         live.display.hitboxes = 0;
         live.display.models = display::kWhoBoth;
         live.display.envCollision = 0;
@@ -181,6 +181,8 @@ namespace extra {
         u8 dpadRight;
         u8 skipReadyGo;
         u8 replayTakeover;
+        u8 drillSuccessSound;
+        u8 drillMissSound;
         u8 osdPosition;
         u8 osdMaxMessages;
         u8 osdBgColor;
@@ -218,6 +220,8 @@ namespace extra {
         dst.dpadRight = src.controls.dpadRight;
         dst.skipReadyGo = src.controls.skipReadyGo;
         dst.replayTakeover = src.controls.replayTakeover;
+        dst.drillSuccessSound = src.controls.drillSuccessSound;
+        dst.drillMissSound = src.controls.drillMissSound;
         dst.osdPosition = src.osd.position;
         dst.osdMaxMessages = src.osd.maxMessages;
         dst.osdBgColor = src.osd.bgColor;
@@ -255,6 +259,8 @@ namespace extra {
         dst.controls.dpadRight = src.dpadRight;
         dst.controls.skipReadyGo = src.skipReadyGo;
         dst.controls.replayTakeover = src.replayTakeover;
+        dst.controls.drillSuccessSound = src.drillSuccessSound;
+        dst.controls.drillMissSound = src.drillMissSound;
         dst.osd.position = src.osdPosition;
         dst.osd.maxMessages = src.osdMaxMessages;
         dst.osd.bgColor = src.osdBgColor;

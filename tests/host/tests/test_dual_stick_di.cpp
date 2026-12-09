@@ -422,7 +422,7 @@ TEST(dual_stick_di, settings_layout_menu_row_and_storage_round_trip)
     REQUIRE(cntPage.count == 10);
     CHECK(strcmp(cntPage.options[0].name, "Counter Mode") == 0);
     CHECK(strcmp(cntPage.options[4].name, "OoS Counter Timing") == 0);
-    CHECK(strcmp(cntPage.options[6].name, "Custom Pools") == 0);
+    CHECK(strcmp(cntPage.options[6].name, "Edit Counter Mix") == 0);
     CHECK(strcmp(cntPage.options[7].name, "Per-Hit Counters") == 0);
     CHECK(strcmp(cntPage.options[8].name, "Adaptive CPU") == 0);
     CHECK(strcmp(cntPage.options[9].name, "SHFFL Timing") == 0);

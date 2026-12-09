@@ -378,7 +378,7 @@ TEST(curated_isolation, three_layer_whitelist_and_layer2_clean_entry)
     CHECK_EQ(display::kWhoBoth, static_cast<int>(live.display.models));
     CHECK_EQ(1, static_cast<int>(live.display.stageModel));
     CHECK_EQ(1, static_cast<int>(live.display.effects));
-    CHECK_EQ(1, static_cast<int>(live.display.hud));
+    CHECK_EQ(static_cast<int>(main::kMatchHudOn), static_cast<int>(live.display.hud));
     CHECK_EQ(0, static_cast<int>(live.general.actionLog));
     CHECK_EQ(0, static_cast<int>(live.general.comboCounter));
     CHECK_EQ(0, static_cast<int>(live.general.ledgeHud));

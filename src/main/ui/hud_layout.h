@@ -122,12 +122,12 @@ namespace layout {
     // and upward pointer arrow at y 65.5..72.5.
     // Max width 450 px on 4:3 (x 32..482) clears the Top-Right Option A GC
     // controller (x 490..608) by 8 px (F6) even at 64 cells.
-    static const float kBarTop = 43.0f;
-    static const float kBarBottom = 59.0f;
+    static const float kBarTop = 44.0f;
+    static const float kBarBottom = 60.0f;
     static const float kBarMaxW = 450.0f;
-    static const float kKeyY = 25.0f;
-    static const float kKeyLabelTop = 29.0f;
-    static const float kLegendTop = 60.5f;
+    static const float kKeyY = 24.0f;
+    static const float kKeyLabelTop = 28.0f;
+    static const float kLegendTop = 61.5f;
     static const float kLegendCap = 9.0f;
 
     static const float kCellW = 11.5f;

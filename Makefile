@@ -180,7 +180,7 @@ SHARED_SRCS := $(filter-out src/shared/game/build_profile.cpp src/shared/game/me
 STUB_SRCS   := $(sort $(call rwildcard,src/stub,*.cpp)) $(filter-out src/shared/per_char_bests.cpp,$(SHARED_SRCS))
 INFO_EXTRA_SRCS := src/main/ui/info_display.cpp src/main/game/status_names.cpp src/main/ui/ledgedash_hud.cpp \
                    src/main/ui/debug_overlay.cpp \
-                   src/main/ui/menu_draw.cpp \
+                   src/main/ui/menu_draw.cpp src/main/ui/pages/page_strings.cpp \
                    src/main/ui/match_hud.cpp src/main/ui/settings_modal.cpp \
                    src/main/record/hud.cpp \
                    src/main/game/code_menu.cpp src/main/game/ready_go_skip.cpp \

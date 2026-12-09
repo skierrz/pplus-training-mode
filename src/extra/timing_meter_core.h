@@ -52,11 +52,7 @@ namespace extra {
         kTmMaxEvents = 8,
         kTmModeOff = 0,
         kTmModeLCancel = 1,
-        kTmModeWavedash = 2,
-        kTmModeActOut = 3,
-        kTmModeAll = 4
-
-        // Common Brawl/P+ fighter statuses (ft/fighter.h).
+        kTmModeWavedash = 2
     };
 
     // High-contrast RGBA palette for the 3D overhead timing bar.
@@ -265,7 +261,7 @@ namespace extra {
     inline void tmStepSlot(TimingSlotState& st, const TimingStepInput& in)
     {
         memset(&st.view, 0, sizeof(st.view));
-        if (in.mode == kTmModeOff || in.mode > kTmModeAll)
+        if (in.mode != kTmModeLCancel && in.mode != kTmModeWavedash)
         {
             st.lcInAerial = 0;
             st.wdPhase = 0;
@@ -274,9 +270,8 @@ namespace extra {
             return;
         }
 
-        const bool wantLc = (in.mode == kTmModeAll || in.mode == kTmModeLCancel);
-        const bool wantWd = (in.mode == kTmModeAll || in.mode == kTmModeWavedash);
-        const bool wantAct = (in.mode == kTmModeAll || in.mode == kTmModeActOut);
+        const bool wantLc = (in.mode == kTmModeLCancel);
+        const bool wantWd = (in.mode == kTmModeWavedash);
 
         if (st.holdFrames > 0)
         {
@@ -445,7 +440,6 @@ namespace extra {
         }
 
         // ---- 2. Wavedash tracking (JumpSquat 0x0A -> Jump 0x0B -> EscapeAir 0x21 -> 0x19) ----
-        bool wdJustTriggered = false;
         bool wdEnteredSquat = false;
         if (wantWd && !abortState)
         {
@@ -521,7 +515,6 @@ namespace extra {
                             tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed,
                                         kTmHoldFrames, 0);
                         }
-                        wdJustTriggered = true;
                     }
                     st.wdPhase = 0;
                 }
@@ -530,7 +523,6 @@ namespace extra {
                     if (e.status != game::kStatusItemThrow)
                     {
                         tmStartHold(st, kTmKindWavedash, kTmOutcomeMiss, st.wdDelay, 1.0f, kTmColRed, kTmHoldFrames, 0);
-                        wdJustTriggered = true;
                     }
                     st.wdPhase = 0;
                 }
@@ -578,103 +570,15 @@ namespace extra {
             st.wdPhase = 0;
         }
 
-        // ---- 3. Act-Out lag countdown + exact first-actionable flash ----
-        if (wantAct && !abortState)
-        {
-            if (in.actIn > 0 && in.status != game::kStatusJumpSquat)
-            {
-                if (st.actTracking == 0 || in.status != st.actStatus)
-                {
-                    st.actTracking = 1;
-                    st.actStatus = in.status;
-                    st.actPeak = in.actIn;
-                }
-                else if (in.actIn > st.actPeak)
-                {
-                    st.actPeak = in.actIn;
-                }
-                st.actLast = in.actIn;
-            }
-            else if (st.actTracking != 0)
-            {
-                if (in.actIn == 0 && st.actLast > 0)
-                {
-                    // Do not clobber a freshly triggered L-Cancel or Wavedash hold in All mode.
-                    bool keepHigher = (in.mode == kTmModeAll) && (lcJustTriggered || wdJustTriggered
-                                      || (st.holdFrames > 0
-                                          && (st.holdKind == kTmKindLCancel || st.holdKind == kTmKindWavedash)));
-                    if (!keepHigher)
-                    {
-                        tmStartHold(st, kTmKindActOut, kTmOutcomeHit, 0, 1.0f, kTmColFlashGreen, kTmActFlashFrames, 1);
-                    }
-                }
-                st.actTracking = 0;
-                st.actLast = 0;
-            }
-        }
-        else
-        {
-            st.actTracking = 0;
-        }
+        st.actTracking = 0;
 
-        // ---- 4. Resolve active render view (priority: live LC > live WD > hold > live ActOut) ----
+        // ---- 3. Resolve render view: keep kTmPhaseHold rock-steady across jumps/aerials ----
+        // Never preempt a held result with an unrendered kTmPhaseActive state; only
+        // replace the displayed bar when the next completed L-Cancel/Wavedash lands.
         TimingBarView& v = st.view;
-        if (wantLc && st.lcInAerial != 0)
-        {
-            v.phase = kTmPhaseActive;
-            v.kind = kTmKindLCancel;
-            v.hasZone = 1;
-            if (st.lcPressed != 0 && st.lcEarlyExpired == 0)
-            {
-                v.zoneStart = 0.0f;
-                v.zoneEnd = 1.0f;
-                v.ratio = clampf(i2f(st.lcWindowLeft) / static_cast<float>(kTmLcWindowFrames), 0.0f, 1.0f);
-                v.fillColor = kTmColGreen;
-            }
-            else if (st.lcEarlyExpired != 0)
-            {
-                v.zoneStart = 0.65f;
-                v.zoneEnd = 1.0f;
-                v.ratio = 1.0f;
-                v.fillColor = kTmColAmber;
-            }
-            else
-            {
-                v.zoneStart = 0.65f;
-                v.zoneEnd = 1.0f;
-                v.ratio = 0.0f;
-                v.fillColor = kTmColNeutral;
-            }
-            return;
-        }
-
-        if (wantWd && (st.wdPhase == 1 || st.wdPhase == 2))
-        {
-            v.phase = kTmPhaseActive;
-            v.kind = kTmKindWavedash;
-            v.hasZone = 1;
-            v.zoneStart = 0.62f;
-            v.zoneEnd = 0.82f;
-            if (st.wdPhase == 1)
-            {
-                float denom = st.wdSquatLen > 0 ? i2f(st.wdSquatLen) : 4.0f;
-                v.ratio = clampf((i2f(st.wdSquatFrames) / denom) * 0.62f, 0.0f, 1.0f);
-                v.fillColor = kTmColCyan;
-            }
-            else
-            {
-                u32 airDelta = in.frame >= st.wdAirStartFrame
-                                   ? (static_cast<u32>(in.frame) - static_cast<u32>(st.wdAirStartFrame))
-                                   : 0u;
-                int airElapsed = airDelta > 12u ? 13 : static_cast<int>(airDelta + 1u);
-                float t = clampf(i2f(airElapsed) / 6.0f, 0.0f, 1.0f);
-                v.ratio = clampf(0.62f + t * 0.38f, 0.0f, 1.0f);
-                v.fillColor = airElapsed <= 2 ? kTmColGreen : (airElapsed <= 4 ? kTmColGold : kTmColRed);
-            }
-            return;
-        }
-
-        if (st.holdFrames > 0)
+        const bool holdMatchesMode =
+            (wantLc && st.holdKind == kTmKindLCancel) || (wantWd && st.holdKind == kTmKindWavedash);
+        if (st.holdFrames > 0 && holdMatchesMode)
         {
             v.phase = kTmPhaseHold;
             v.kind = st.holdKind;
@@ -683,16 +587,6 @@ namespace extra {
             v.isFlash = st.holdFlash;
             v.ratio = st.holdRatio;
             v.fillColor = tmFadeAlpha(st.holdColor, st.holdFrames, st.holdMax);
-            return;
-        }
-
-        if (wantAct && st.actTracking != 0 && st.actPeak > 0 && st.actLast > 0)
-        {
-            v.phase = kTmPhaseActive;
-            v.kind = kTmKindActOut;
-            v.hasZone = 0;
-            v.ratio = clampf(i2f(st.actLast) / i2f(st.actPeak), 0.0f, 1.0f);
-            v.fillColor = st.actLast <= 3 ? kTmColGold : kTmColCyan;
         }
     }
 }

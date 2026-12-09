@@ -47,11 +47,23 @@ namespace extra {
         {
             return;
         }
-        // Reset rewind tracking without clearing prev* fighter identity so a
-        // savestate load restoring the same fighter does not spuriously trip
-        // identityChanged and wipe cumulative stats.
+        // Reset rewind tracking and clear live Fighter* pointers in slots/refs so
+        // no dangling pointers survive fighter swaps or savestate restores, while
+        // keeping prev* identity so same-fighter savestate reloads don't wipe stats.
         s_snap->prevFrame = game::kNoFrame;
         s_snap->rewound = false;
+        s_snap->refCount = 0;
+        memset(s_snap->refs, 0, sizeof(s_snap->refs));
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            ExtraSlotSnap& ss = s_snap->slots[i];
+            memset(&ss, 0, sizeof(ss));
+            ss.ftKind = -1;
+            ss.lr = 1.0f;
+            ss.lrSign = 1.0f;
+            ss.hitDealtTarget = -1;
+            ss.attackerSlot = -1;
+        }
     }
 
     void extraFrameSnapshotCapture()

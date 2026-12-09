@@ -1141,7 +1141,7 @@ namespace {
                 extra::tmStepSlot(st, in);
                 const extra::TimingBarView& v = st.view;
 
-                if (in.mode == extra::kTmModeOff || in.mode > extra::kTmModeAll)
+                if (in.mode != extra::kTmModeLCancel && in.mode != extra::kTmModeWavedash)
                 {
                     if (v.phase != extra::kTmPhaseHidden || st.holdFrames != 0)
                     {
@@ -1154,7 +1154,7 @@ namespace {
                     continue;
                 }
 
-                if (v.phase > extra::kTmPhaseHold || v.kind > extra::kTmKindActOut || v.outcome > extra::kTmOutcomeMiss)
+                if (v.phase > extra::kTmPhaseHold || v.kind > extra::kTmKindWavedash || v.outcome > extra::kTmOutcomeMiss)
                 {
                     snprintf(reason, sizeof(reason), "view enum OOB phase=%u kind=%u out=%u",
                              static_cast<unsigned>(v.phase), static_cast<unsigned>(v.kind),

@@ -236,8 +236,8 @@ TEST(code_menu, controls_row_placement_and_lab_reachability)
 
     // Check row name, wording, and placement on Controls page.
     const ui::Page& controls = ui::pages::kControls;
-    REQUIRE(controls.count > 11);
-    const ui::Option& row = controls.options[11];
+    REQUIRE(controls.count > 13);
+    const ui::Option& row = controls.options[13];
     CHECK(row.name != NULL && strcmp(row.name, "Allow P+ Code Menu") == 0);
     CHECK(row.desc == NULL);
     CHECK_EQ(ui::kKindToggle, static_cast<int>(row.kind));
@@ -253,16 +253,16 @@ TEST(code_menu, controls_row_placement_and_lab_reachability)
     ui::MenuState st;
     ui::menuReset(controlsMenu, st);
     ui::MenuInput down = {0, 1, 0, 0, false, false};
-    for (int i = 0; i < 11; i++)
+    for (int i = 0; i < 13; i++)
     {
         ui::menuStep(controlsMenu, st, down);
     }
-    CHECK_EQ(11, static_cast<int>(st.cursor[0]));
+    CHECK_EQ(13, static_cast<int>(st.cursor[0]));
     for (int i = 0; i < 6; i++)
     {
         ui::menuStep(controlsMenu, st, down);
     }
-    CHECK_EQ(12, static_cast<int>(st.cursor[0])); // clamps on Reset Data (row 12)
+    CHECK_EQ(14, static_cast<int>(st.cursor[0])); // clamps on Reset Data (row 14)
 
     game::codeMenuMatchDetach();
 }

@@ -1601,22 +1601,17 @@ namespace extra {
 
     static u8 activeHumanControllerType()
     {
-        game::FighterRef ref;
-        s8 raw[4];
-        u8 ct = kPadGcc;
-        if (game::findFighter(false, ref))
+        display::ViewerPad vp;
+        int hPort = game::primaryHumanPort();
+        if (hPort >= 0 && hPort < display::kPortPads && display::inputViewerPad(hPort, vp) && vp.connected != 0)
         {
-            int port = extraHumanPort(ref);
-            if (port >= 0 && port < display::kPortPads && display::inputStickWithType(port, raw, &ct))
-            {
-                return ct;
-            }
+            return vp.controllerType;
         }
         for (int p = 0; p < display::kPortPads; p++)
         {
-            if (display::inputStickWithType(p, raw, &ct))
+            if (display::inputViewerPad(p, vp) && vp.connected != 0)
             {
-                return ct;
+                return vp.controllerType;
             }
         }
         return kPadGcc;

@@ -25,6 +25,9 @@ namespace training {
     // gmSetRule+0x24 if connected, else the first connected port (GC 0-3
     // before Wii 4-7). Returns -1 when no controller is connected.
     int controllingPort();
+    // Updates gmSetRule+0x24 so CSS, SSS, and Training match setup follow `port`
+    // (0-3 GameCube, 4-7 Wii) after another connected port takes over Boot Menu.
+    void setControllingPort(int port);
 
     // True while Training's character select runs normally: not starting,
     // not leaving.

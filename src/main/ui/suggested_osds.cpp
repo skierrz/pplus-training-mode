@@ -146,16 +146,16 @@ namespace ui {
     }
 
     static const u32 kPresetMasks[main::kOsdPresetCount] = {
-        0u,       // kOsdPresetCustom (unused)
-        0x0003Fu, // kOsdPresetEssentials
-        0x83B47u, // kOsdPresetMovement
-        0x2C498u, // kOsdPresetDefense
-        0x00000u  // kOsdPresetAllOff
+        0x00000u, // kOsdPresetOff (0, leftmost default)
+        0x0003Fu, // kOsdPresetEssentials (1)
+        0x83B47u, // kOsdPresetMovement (2)
+        0x2C498u, // kOsdPresetDefense (3)
+        0u        // kOsdPresetCustom (4, display-only)
     };
 
     u32 osdPresetMask(u8 preset, const main::OsdPresetsSettings&, bool* validCustom)
     {
-        bool ok = preset >= main::kOsdPresetEssentials && preset < main::kOsdPresetCount;
+        bool ok = preset < main::kOsdPresetCustom;
         if (validCustom != NULL)
         {
             *validCustom = ok;
@@ -166,7 +166,7 @@ namespace ui {
     u8 matchOsdPresetForMask(u32 mask, const main::OsdPresetsSettings&)
     {
         mask &= kOsdMaskAll;
-        for (u8 p = main::kOsdPresetEssentials; p < main::kOsdPresetCount; p++)
+        for (u8 p = main::kOsdPresetOff; p < main::kOsdPresetCustom; p++)
         {
             if (mask == kPresetMasks[p])
             {
@@ -231,7 +231,7 @@ namespace ui {
         {
             u32 next = homeLabOsdMask(s) ^ b;
             writeHomeLabOsdMask(s, next);
-            s.osd.preset = main::kOsdPresetCustom;
+            s.osd.preset = matchOsdPresetForMask(next, s.osdPresets);
             if ((next & b) != 0u)
             {
                 clearMutedBitAcrossDrills(s, b);

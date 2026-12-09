@@ -277,10 +277,9 @@ namespace extra {
         const u8 cbMode = ui::activeColorblindMode();
         const gfx::Rgba cRed = ui::timingTerrainColor(ui::kTimingEarlyLate, cbMode);
         const gfx::Rgba cGrn = ui::timingTerrainColor(ui::kTimingWindow, cbMode);
-        const gfx::Rgba cAmb = ui::timingTerrainColor(ui::kTimingMid, cbMode);
 
-        gfx::Rgba cells[27];
-        int count = 12;
+        gfx::Rgba cells[21];
+        int count = 21;
         int ptr = -1;
         char cap[36];
         const char* leftLbl = NULL;
@@ -297,20 +296,18 @@ namespace extra {
 
         if (v.kind == kTmKindLCancel)
         {
-            // Unified Splice-at-K L-Cancel Hitlag bar (<= 27 cells, Emerald + Ice-White frost on K<=7 hitlag,
-            // Crimson + dim frost on K>=8 hitlag; 21-cell whiff bar fallback).
+            // Fixed 21-cell L-Cancel bar (7 Early Red | 7 Green Window | seam 14 | 7 Late Red).
             leftLbl = "Early";
             rightLbl = "Late";
             if (!isHold)
             {
-                // Keep live mid-air bar silent (no unreadable ticking countdown before landing).
                 return;
             }
             LcSpliceBarInfo lcInfo;
             if (coreDrillFillLcSpliceBar(chosenP, true, cbMode, cells, fx, lcInfo)
                 && lcInfo.doneFrame >= st.lcLandFrame - 12 && lcInfo.doneFrame <= st.lcLandFrame + 12)
             {
-                count = static_cast<int>(lcInfo.cellCount);
+                count = 21;
                 if (lcInfo.pressCell >= 0)
                 {
                     targets[targetCount++] = i2f(lcInfo.pressCell);
@@ -320,56 +317,48 @@ namespace extra {
                         fx.flashAlpha = 0.35f;
                     }
                 }
-                strncpy(cap, lcInfo.token, sizeof(cap) - 1);
-                cap[sizeof(cap) - 1] = '\0';
+                snprintf(cap, sizeof(cap), "L-Cancel  %s", lcInfo.token);
             }
             else
             {
+                // Fallback strictly uses non-hitlag LA-Basic[90] math (never wall-clock press-land delta).
                 count = 21;
                 fx.seamCell = 14;
                 for (int i = 0; i < 21; i++)
                 {
                     cells[i] = (i >= 7 && i <= 13) ? cGrn : cRed;
                 }
-                for (int pi = 0; pi < static_cast<int>(st.lcHoldPressCount) && targetCount < 4; pi++)
-                {
-                    int rel = static_cast<int>(st.lcHoldPressFrames[pi] - st.lcLandFrame);
-                    int cell = 13 + rel;
-                    if (cell < 0) cell = 0;
-                    if (cell > 20) cell = 20;
-                    targets[targetCount++] = i2f(cell);
-                }
                 if (v.outcome == kTmOutcomeHit)
                 {
                     int pf = st.holdDelta < 1 ? 1 : (st.holdDelta > 7 ? 7 : static_cast<int>(st.holdDelta));
                     int hitCell = 14 - pf;
-                    if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
+                    targets[targetCount++] = i2f(hitCell);
                     if (hitFlashOn) { fx.flashCell = hitCell; fx.flashAlpha = 0.35f; }
-                    snprintf(cap, sizeof(cap), "f%d/7", pf);
+                    snprintf(cap, sizeof(cap), "L-Cancel  f%d/7", pf);
                 }
                 else if (v.outcome == kTmOutcomeEarly)
                 {
                     int ef = st.holdDelta < 0 ? static_cast<int>(-st.holdDelta) : 1;
-                    if (targetCount == 0)
-                    {
-                        int ec = ef >= 7 ? 0 : (7 - ef);
-                        targets[targetCount++] = i2f(ec);
-                    }
-                    snprintf(cap, sizeof(cap), "-%df", ef);
+                    int ec = ef >= 7 ? 0 : (7 - ef);
+                    targets[targetCount++] = i2f(ec);
+                    snprintf(cap, sizeof(cap), "L-Cancel  -%df", ef);
                 }
                 else if (st.lcHoldLate > 0)
                 {
-                    snprintf(cap, sizeof(cap), "+%df", static_cast<int>(st.lcHoldLate));
+                    int lf = static_cast<int>(st.lcHoldLate);
+                    int lc = lf >= 7 ? 20 : (14 + lf - 1);
+                    targets[targetCount++] = i2f(lc);
+                    snprintf(cap, sizeof(cap), "L-Cancel  +%df", lf);
                 }
                 else
                 {
-                    strcpy(cap, "MISS");
+                    strcpy(cap, "L-Cancel  MISS");
                 }
             }
         }
         else if (v.kind == kTmKindWavedash)
         {
-            // Always-lit 15-cell Wavedash bar: 7 Early | 8 Mint -> Gold -> Crimson Late.
+            // Fixed 15-cell Wavedash bar: 7 Early Red | 8 Mint -> Gold -> Crimson Late.
             count = 15;
             leftLbl = "Early";
             rightLbl = "Late";
@@ -383,34 +372,30 @@ namespace extra {
             {
                 return;
             }
+            int js = st.wdSquatLen >= 2 ? static_cast<int>(st.wdSquatLen) : 4;
+            for (int pi = 0; pi < static_cast<int>(st.wdHoldPressCount) && targetCount < 4; pi++)
+            {
+                int rel = static_cast<int>(st.wdHoldPressFrames[pi] - st.wdSquatStartFrame);
+                int cell = 7 + (rel - js);
+                if (cell < 0) cell = 0;
+                if (cell > 14) cell = 14;
+                targets[targetCount++] = i2f(cell);
+            }
+            int d = st.holdDelta < 1 ? 1 : static_cast<int>(st.holdDelta);
+            int hitCell = (6 + d) > 14 ? 14 : (6 + d);
+            if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
+            if (d == 1 && v.outcome == kTmOutcomeHit)
+            {
+                if (hitFlashOn) { fx.flashCell = 7; fx.flashAlpha = 0.35f; }
+                strcpy(cap, "Wavedash  f1");
+            }
             else
             {
-                int js = st.wdSquatLen >= 2 ? static_cast<int>(st.wdSquatLen) : 4;
-                for (int pi = 0; pi < static_cast<int>(st.wdHoldPressCount) && targetCount < 4; pi++)
-                {
-                    int rel = static_cast<int>(st.wdHoldPressFrames[pi] - st.wdSquatStartFrame);
-                    int cell = 7 + (rel - js);
-                    if (cell < 0) cell = 0;
-                    if (cell > 14) cell = 14;
-                    targets[targetCount++] = i2f(cell);
-                }
-                int d = st.holdDelta < 1 ? 1 : static_cast<int>(st.holdDelta);
-                int hitCell = (6 + d) > 14 ? 14 : (6 + d);
-                if (targetCount == 0) targets[targetCount++] = i2f(hitCell);
-                if (d == 1 && v.outcome == kTmOutcomeHit)
-                {
-                    if (hitFlashOn) { fx.flashCell = 7; fx.flashAlpha = 0.35f; }
-                    strcpy(cap, "f1 OK");
-                }
-                else
-                {
-                    snprintf(cap, sizeof(cap), "+%df", d - 1);
-                }
+                snprintf(cap, sizeof(cap), "Wavedash  +%df", d - 1);
             }
         }
         else
         {
-            // Actionable fuse mode retired in favor of Fighter Bars > Actionable (IASA).
             return;
         }
 

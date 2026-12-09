@@ -103,6 +103,19 @@ DEFAULT_CROSS_LIMIT = 4096
 # Max per-iteration stack frame sum across any recursive cycle (bytes).
 DEFAULT_CYCLE_FRAME_LIMIT = 512
 
+# Audited bounded recursion cycles permitted in default built modules.
+# Any cycle outside this allowlist fails `--check` on default builds so
+# accidental infinite recursion (e.g. detach self-calls) is caught at build time.
+ALLOWED_CYCLES = frozenset({
+    ("main", ("tm::cpu::Brain::counter", "tm::cpu::Brain::enterCounter",
+              "tm::cpu::Brain::enterIdle", "tm::cpu::Brain::idle")),
+    ("main", ("tm::ui::scanPage",)),
+    ("extra", ("tm::extra::conditional", "tm::extra::walk")),
+    ("extra", ("tm::extra::walk",)),
+    ("extra", ("tm::extra::scan",)),
+    ("extra", ("tm::extra::fighterSwapGrid",)),
+})
+
 # Known dispatch edges through function pointers in stub and main.
 # Each tuple: (src_mod, src_sym, dst_mod, dst_sym, label).
 KNOWN_DISPATCH_EDGES = (
@@ -1331,6 +1344,10 @@ def analyze_cross_module(modules, exports_path=None, top_n=10):
     }
 
 
+def _cycle_key(mod, cyc):
+    return (mod, tuple(sorted({c["display_name"] for c in cyc[:-1]})))
+
+
 def check_ceilings(
     module_reports,
     cross_report,
@@ -1340,6 +1357,7 @@ def check_ceilings(
     cycle_frame_limit=DEFAULT_CYCLE_FRAME_LIMIT,
     fail_on_stwux=True,
     fail_on_cycle=False,
+    allowed_cycles=None,
 ):
     """Evaluate per-function, intra-module cumulative, cross-module, stwux, and cycle ceilings."""
     flims = dict(DEFAULT_FUNC_LIMITS)
@@ -1372,6 +1390,13 @@ def check_ceilings(
             violations.append(
                 f"{mod}: {len(rep['cycles'])} recursion cycle(s) detected"
             )
+        if allowed_cycles is not None:
+            for cyc in rep["cycles"]:
+                if _cycle_key(mod, cyc) not in allowed_cycles:
+                    c_str = " -> ".join(f"{c['display_name']}({c['local_frame']})" for c in cyc)
+                    violations.append(
+                        f"{mod}: un-allowlisted recursion cycle detected: {c_str}"
+                    )
         if cycle_frame_limit > 0:
             for cyc in rep["cycles"]:
                 iter_bytes = sum(c["local_frame"] for c in cyc[:-1])
@@ -1392,6 +1417,15 @@ def check_ceilings(
             violations.append(
                 f"cross-module: {len(cross_report['cycles'])} recursion cycle(s) detected"
             )
+        if allowed_cycles is not None:
+            for cyc in cross_report["cycles"]:
+                mods = {c["module"] for c in cyc[:-1]}
+                key = _cycle_key(next(iter(mods)), cyc) if len(mods) == 1 else _cycle_key("cross-module", cyc)
+                if key not in allowed_cycles:
+                    c_str = " -> ".join(f"{c['module']}:{c['display_name']}({c['local_frame']})" for c in cyc)
+                    violations.append(
+                        f"cross-module: un-allowlisted recursion cycle detected: {c_str}"
+                    )
         if cycle_frame_limit > 0:
             for cyc in cross_report["cycles"]:
                 iter_bytes = sum(c["local_frame"] for c in cyc[:-1])
@@ -1588,6 +1622,7 @@ def main(argv=None):
             cycle_frame_limit=args.cycle_frame_limit,
             fail_on_stwux=not args.allow_stwux,
             fail_on_cycle=args.fail_on_cycle,
+            allowed_cycles=None if args.elf else ALLOWED_CYCLES,
         )
 
     payload = {

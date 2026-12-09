@@ -204,6 +204,7 @@ namespace extra {
         bool have;
         bool shown;
         u8 shield;
+        u8 groundedShield;
         s8 attacker;
         s16 value;
         s32 hitFrame;
@@ -1965,6 +1966,7 @@ namespace extra {
         p.attacker = def->lastReceived.other;
         p.hitFrame = now;
         p.value = 0;
+        p.groundedShield = 0u;
         p.why = NULL;
         const game::Tracked* att = game::tracked(p.attacker);
         Live dv;
@@ -2003,6 +2005,7 @@ namespace extra {
         bool shownKind = p.shield && grounded;
         bool wanted = shownKind && (ui::activeEffectiveOsdMask(s) & ui::kSugFrameAdvantage) != 0u;
         bool inRange = p.value > -kShownLimit && p.value < kShownLimit;
+        p.groundedShield = (shownKind && inRange) ? 1u : 0u;
         TM_LOG("advantage predicted: P%d%s -> P%d%s on %s %+d (hit %d, attacker in %d how %d, defender in %d)%s\n",
                att->playerNo + 1, att->partner ? "b" : "", def->playerNo + 1, def->partner ? "b" : "",
                p.shield ? "shield" : "hit", p.value, now, a.frames, a.how, defender,
@@ -2034,6 +2037,7 @@ namespace extra {
         TM_LOG("advantage check: P%d -> P%d on %s predicted %+d measured %+d %s\n", r.attackerPlayer + 1,
                r.defenderPlayer + 1, r.shield ? "shield" : "hit", p.value, r.value, same ? "same" : "DIFFERENT");
         p.have = false;
+        p.groundedShield = 0u;
         if (!p.shown)
         {
             return false;
@@ -2047,6 +2051,48 @@ namespace extra {
         }
         return true;
     }
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool frameDataLastShieldPrediction(s8 attackerPlayer, s16& valueOut, s32& hitFrameOut)
+    {
+        if (s_net == NULL || attackerPlayer < 0)
+        {
+            return false;
+        }
+        bool found = false;
+        s32 bestFrame = -1;
+        s16 bestVal = 0;
+        for (int i = 0; i < game::kMaxTracked; i++)
+        {
+            const Pending& p = s_net->slots[i].pending;
+            if (!p.have || p.groundedShield == 0u || p.why != NULL)
+            {
+                continue;
+            }
+            const game::Tracked* att = game::tracked(p.attacker);
+            if (att == NULL || att->playerNo != attackerPlayer)
+            {
+                continue;
+            }
+            if (!found || p.hitFrame > bestFrame)
+            {
+                found = true;
+                bestFrame = p.hitFrame;
+                bestVal = p.value;
+            }
+        }
+        if (found)
+        {
+            valueOut = bestVal;
+            hitFrameOut = bestFrame;
+        }
+        return found;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #if TM_TEST_TELEMETRY
     // The whole-body collision state the hit module holds now (what the

@@ -10,6 +10,7 @@
 #include "main/ui/style.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
+#include "shared/game/pad_map.h"
 
 namespace tm {
 namespace ui {
@@ -76,7 +77,8 @@ namespace ui {
         {
             s_dirHeld = 0;
         }
-        if ((in.pressed & game::kPadA) != 0)
+        u32 confirmBits = game::padMap(in.controllerType).confirm | game::kPadA;
+        if ((in.pressed & confirmBits) != 0)
         {
             menuSound(game::kSoundConfirm);
             storage::settingsUpgradeApply(s_cursor);

@@ -69,6 +69,8 @@ namespace extra {
     void itemTrainingAttach();
     void itemTrainingDetach();
     void itemTrainingReset();
+    void itemTrainingPrepareSwap();
+    void itemTrainingOnSavestateLoad();
     void itemTrainingStep();
     void itemTrainingRequestRefill();
     void itemTrainingSetConfig(const ItemTrainingConfig& cfg);

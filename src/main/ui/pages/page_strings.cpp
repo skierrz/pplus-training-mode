@@ -4,7 +4,11 @@
 
 #ifdef __MWERKS__
 #include "extra/lz77_ascii.h"
+#ifdef TM_MODULE_EXTRA
+#include "extra/net_alloc.h"
+#else
 #include "shared/game/heap.h"
+#endif
 
 namespace tm {
 namespace extra {
@@ -32,7 +36,11 @@ namespace pages {
         {
             return;
         }
+#ifdef TM_MODULE_EXTRA
+        s_pageStrBuf = static_cast<char*>(extra::allocStockOrNetZero(kPageStringsRawBytes));
+#else
         s_pageStrBuf = static_cast<char*>(game::allocStockOrNetworkZero(kPageStringsRawBytes));
+#endif
         if (s_pageStrBuf == NULL)
         {
             return;
@@ -40,23 +48,19 @@ namespace pages {
         if (!extra::decompressHuffLzss(kPageStringsComp, s_pageStrBuf, kPageStringsRawBytes))
         {
             pageStringsDetach();
+            return;
         }
+        pagesBindStrings(s_pageStrBuf, kPageStringsRawBytes);
     }
 
     void pageStringsDetach()
     {
+        pagesBindStrings(NULL, 0u);
+#ifdef TM_MODULE_EXTRA
+        extra::freeNetSlot(reinterpret_cast<void**>(&s_pageStrBuf));
+#else
         game::freeNetworkSlot(reinterpret_cast<void**>(&s_pageStrBuf));
-    }
-
-    bool pageStringsReady()
-    {
-        return s_pageStrBuf != NULL;
-    }
-
-    const char* pageStr(u16 offset)
-    {
-        static const char kEmpty[1] = {0};
-        return s_pageStrBuf != NULL ? (s_pageStrBuf + offset) : kEmpty;
+#endif
     }
 }
 }

@@ -37,6 +37,7 @@
 #include "extra/drill_practice_driver.h"
 #include "extra/fighter_mechanics.h"
 #include "extra/fighter_swap.h"
+#include "extra/frame_data.h"
 #include "extra/hud_draw.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery.h"
@@ -65,6 +66,7 @@
 #include "shared/drill_session.h"
 #include "shared/game/frame.h"
 #include "shared/game/mem.h"
+#include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
@@ -261,11 +263,11 @@ namespace extra {
         return false;
     }
 
-    static void placeOnRevivalPlatform(ScenarioNet* net, const game::FighterRef& ref, float x, float y, bool setNoclip,
-                                       float lr, float dmg, bool spendDj)
+    static void placeOnRevivalPlatform(ScenarioNet* net, const game::FighterRef& ref, float x, float y, float lr,
+                                       float dmg, bool spendDj)
     {
         clearRevivalFlags(ref.fighter, true);
-        warpAirClean(ref, x, y, true, dmg, lr, true, spendDj);
+        warpAirClean(ref, x, y, dmg, lr, true, spendDj);
         const soModuleEnumeration* m = game::fighterModules(ref.fighter);
         if (m == NULL || !game::isRam(m->m_statusModule) || !game::isRam(m->m_workManageModule)
             || !game::isRam(ref.fighter->m_moduleAccesser))
@@ -307,8 +309,9 @@ namespace extra {
         }
         if (game::isRam(m->m_groundModule))
         {
-            m->m_groundModule->setCorrect(
-                setNoclip ? soGroundShapeImpl::Correct_None : soGroundShapeImpl::Correct_Air, 0);
+            Vec2f p2(x, y);
+            m->m_groundModule->relocate(&p2, 0);
+            m->m_groundModule->setShapeSafePos(&p2, 0);
         }
         clearWarpIntang(ref);
         net->revivalActive = true;
@@ -316,7 +319,7 @@ namespace extra {
     }
 
     static void applyEdgeguardLaunch(const game::FighterRef& ref, const StageGeometry& geom, u8 strengthMode,
-                                     int sideChoice, u32& rng, bool setNoclip, float damage)
+                                     int sideChoice, u32& rng, float damage)
     {
         bool leftSide = sideChoice < 2 ? (sideChoice == kScenarioSideLeft) : ((geomNextRng(rng) & 1u) != 0);
         const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
@@ -325,7 +328,7 @@ namespace extra {
         computeEdgeguardLaunch(strengthMode, ledge, outward, rng, lp);
         clampEdgeguardLaunchToBlast(geom, outward, lp);
 
-        warpAirClean(ref, lp.startX, lp.startY, setNoclip, damage, -outward, true, false);
+        warpAirClean(ref, lp.startX, lp.startY, damage, -outward, true, false);
 
         const soModuleEnumeration* m = game::fighterModules(ref.fighter);
         if (m != NULL && game::isRam(m->m_statusModule) && game::isRam(m->m_workManageModule)
@@ -439,28 +442,13 @@ namespace extra {
         return cpu::readView(f, vw) ? cpu::canAct(vw) : (hitlag == 0 && hitstun == 0);
     }
 
-    static void cancelLandingLag(const game::FighterRef& target)
-    {
-        for (int p = 0; p < 2; p++)
-        {
-            Fighter* f = pairFighter(target, p);
-            const soModuleEnumeration* tm = f != NULL ? game::fighterModules(f) : NULL;
-            int st = tm != NULL ? game::fighterStatus(tm) : -1;
-            if (st >= game::kStatusLanding && st <= game::kStatusLandingFallSpecial)
-            {
-                forceStatus(f, game::kStatusWait);
-            }
-        }
-    }
-
 #pragma dont_inline on
     static bool spawnEdgeguardCpu(const game::FighterRef& ref, const StageGeometry& geom, const ScenarioConfig& cfg,
-                                  int sideChoice, u32& rng, bool setNoclip, float damage, const ScenarioSpawns* preSp,
-                                  bool resetBrain)
+                                  int sideChoice, u32& rng, float damage, const ScenarioSpawns* preSp, bool resetBrain)
     {
         if (cfg.edgeguardSetup == kEgSetupLaunch)
         {
-            applyEdgeguardLaunch(ref, geom, cfg.edgeguardStrength, sideChoice, rng, setNoclip, damage);
+            applyEdgeguardLaunch(ref, geom, cfg.edgeguardStrength, sideChoice, rng, damage);
             return true;
         }
         float wx = 0.0f, wy = 0.0f, lr = 1.0f;
@@ -479,7 +467,7 @@ namespace extra {
             lr = wx >= 0.5f * (geom.floor.leftX + geom.floor.rightX) ? -1.0f : 1.0f;
         }
         bool spendDj = cfg.edgeguardDj == kEgDjSpent || (cfg.edgeguardDj == kEgDjRandom && (geomNextRng(rng) & 1u) != 0);
-        warpAirClean(ref, wx, wy, setNoclip, damage, lr, true, spendDj);
+        warpAirClean(ref, wx, wy, damage, lr, true, spendDj);
         if (resetBrain)
         {
             cpu::optionsResetSlot(ref.playerNo);
@@ -606,7 +594,7 @@ namespace extra {
                     if (pm >= 0.5f && pm <= 50.0f) in.hmnClatterPerMash = pm;
                 }
             }
-            if (s_state.grabWasThrown && game::isRam(hm->m_kineticModule))
+            if (s_state.gdPhase == kGdThrownEval && game::isRam(hm->m_kineticModule))
             {
                 u32 list = game::wordAt(hm->m_kineticModule, kKineticListOff);
                 if (game::isRam(reinterpret_cast<void*>(list)))
@@ -641,8 +629,7 @@ namespace extra {
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
         // Fast path when Off: zero per-frame fighter reads, writes, or overrides.
-        if (cfg.preset == kScenarioOff && s_state.activePreset == kScenarioOff && !s_state.restoreCorrect[0]
-            && !s_state.restoreCorrect[1] && !net->pendingRevivalExit)
+        if (cfg.preset == kScenarioOff && s_state.activePreset == kScenarioOff && !net->pendingRevivalExit)
         {
 #if TM_TEST_TELEMETRY
             s_debug.frame = game::frameCounter();
@@ -817,10 +804,29 @@ namespace extra {
         in.cpuX = cpuFs.x;
         in.cpuY = cpuFs.y;
         in.cpuVy = haveCpuBody ? cpuBody.vy : 0.0f;
+        in.cpuLr = fighterFacing(cm);
         in.cpuAir = isFighterAir(cm);
         in.cpuOutOfPlay = game::outOfPlay(cpuFs.status, true);
         in.cpuActionable = readCanAct(cpuRef.fighter, in.cpuHitlag, in.cpuHitstun);
         in.cpuIntangible = haveCpuBody && cpuBody.intangible != 0;
+        if (const game::Advantage* adv = game::lastAdvantage())
+        {
+            if (adv->shield != 0u && adv->attackerPlayer == hmnRef.playerNo)
+            {
+                in.lastAdvValue = adv->value;
+                in.lastAdvShield = 1u;
+                in.lastAdvFrame = adv->hitFrame;
+            }
+        }
+        s16 predAdv = 0;
+        s32 predFrame = -1;
+        if (frameDataLastShieldPrediction(hmnRef.playerNo, predAdv, predFrame)
+            && (in.lastAdvShield == 0u || predFrame > in.lastAdvFrame))
+        {
+            in.lastAdvValue = predAdv;
+            in.lastAdvShield = 1u;
+            in.lastAdvFrame = predFrame;
+        }
 
         u32 pMask = (1u << cfg.preset) | (1u << s_state.activePreset);
         bool needFreshGeom = s_state.pendingReset || cfg.preset != s_state.activePreset
@@ -867,6 +873,11 @@ namespace extra {
         u32 prevResets = s_state.resetCount;
         u16 prevTechBest = s_state.techBest;
         u16 prevScenarioBest = s_state.scenarioBest;
+        u16 prevTechStreak = s_state.techStreak;
+        u8 prevSpOffPhase = s_state.spOffPhase;
+        u8 prevSpDefPhase = s_state.spDefPhase;
+        u8 prevTcPhase = s_state.tcPhase;
+        bool wasManualReset = s_state.pendingReset;
         if (cfg.preset != prevPreset)
         {
             scenarioFlushPerCharBests(s_state, prevPreset, sess, gmKind);
@@ -967,8 +978,7 @@ namespace extra {
             if (wasRevival && in.geom.floor.valid)
             {
                 float cx = 0.5f * (in.geom.floor.leftX + in.geom.floor.rightX);
-                warpGroundClean(hmnRef, cx, in.geom.floor.centerY, false,
-                                i2f(s.general.playerPercent), 1.0f);
+                warpGroundClean(hmnRef, cx, in.geom.floor.centerY, i2f(s.general.playerPercent), 1.0f);
             }
         }
         if (s_state.activePreset != prevPreset)
@@ -983,10 +993,73 @@ namespace extra {
             scenarioLoadPerCharBests(s_state, s_state.activePreset, sess, gmKind);
             s_state.scenarioRepArmed = spawned;
         }
-        else if (scenarioSyncStreakAfterStep(s_state, prevPreset, prevCompletions, prevResets, prevTechBest,
-                                             prevScenarioBest))
+        else
         {
-            scenarioFlushPerCharBests(s_state, s_state.activePreset, sess, gmKind);
+            if (!game::frozen() && s_state.activePreset != kScenarioOff && s_state.activePreset != kScenarioComboLab)
+            {
+                const main::ControlSettings& cs = s.controls;
+                if (s_state.activePreset == kScenarioShieldPressure)
+                {
+                    if (cfg.shieldRole == kShieldRoleOffense
+                        && prevSpOffPhase != kSpOffResolved && s_state.spOffPhase == kSpOffResolved)
+                    {
+                        u8 r = s_state.spOffResult;
+                        if (r == kSpOffOutStuffed || r == kSpOffOutShieldBreak
+                            || r == kSpOffOutCrossUp || r == kSpOffOutSafe)
+                        {
+                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                        }
+                        else if (r == kSpOffOutPunished || r == kSpOffOutEscaped)
+                        {
+                            game::playDrillMissCue(cs.drillMissSound);
+                        }
+                    }
+                    else if (cfg.shieldRole == kShieldRoleDefense
+                             && prevSpDefPhase != kSpDefResolved && s_state.spDefPhase == kSpDefResolved)
+                    {
+                        u8 r = s_state.oosLastResult;
+                        if (r == kOosOutPunished)
+                        {
+                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                        }
+                        else if (r == kOosOutHit || r == kOosOutLate || r == kOosOutBlocked)
+                        {
+                            game::playDrillMissCue(cs.drillMissSound);
+                        }
+                    }
+                }
+                else if (s_state.activePreset == kScenarioTechchase)
+                {
+                    if (s_state.techStreak > prevTechStreak)
+                    {
+                        game::playDrillSuccessCue(cs.drillSuccessSound);
+                    }
+                    else if ((prevTcPhase != kTcMissed && s_state.tcPhase == kTcMissed)
+                             || (!wasManualReset && prevTcPhase != kTcCovered && prevTcPhase != kTcMissed
+                                 && prevTcPhase != kTcWaitDrop
+                                 && (s_state.resetCount > prevResets || s_state.tcPhase == kTcWaitDrop)))
+                    {
+                        game::playDrillMissCue(cs.drillMissSound);
+                    }
+                }
+                else if (scenarioUsesPassFailStreak(s_state.activePreset))
+                {
+                    if (s_state.completionCount > prevCompletions)
+                    {
+                        game::playDrillSuccessCue(cs.drillSuccessSound);
+                    }
+                    else if (!wasManualReset && s_state.resetCount > prevResets && s_state.scenarioRepArmed
+                             && !s_state.scenarioRepCleared && !s_state.sdiNoContest)
+                    {
+                        game::playDrillMissCue(cs.drillMissSound);
+                    }
+                }
+            }
+            if (scenarioSyncStreakAfterStep(s_state, prevPreset, prevCompletions, prevResets, prevTechBest,
+                                            prevScenarioBest))
+            {
+                scenarioFlushPerCharBests(s_state, s_state.activePreset, sess, gmKind);
+            }
         }
         applyBothPercents(act.applyHmnPercent, act.applyCpuPercent);
 
@@ -1003,9 +1076,10 @@ namespace extra {
         // flashed after Shield Pressure Defense, CC / ASDI-Down, or Shield Drop
         // so late punishes visibly whiff (never activates mid-air!).
         bool wantDefXlu = (s_state.activePreset == kScenarioShieldPressure && cfg.shieldRole == kShieldRoleDefense
-                           && s_state.shieldDefFlashed && !s_state.shieldDefPunished)
-                          || (s_state.activePreset == kScenarioFloorhug && s_state.ccFlashed && !s_state.ccPunished)
-                          || (s_state.activePreset == kScenarioShieldDrop && s_state.sdFlashed && !s_state.sdPunished);
+                           && s_state.spDefFlashed
+                           && (s_state.spDefPhase == kSpDefPunishWin || s_state.spDefPhase == kSpDefResolved))
+                          || (s_state.activePreset == kScenarioFloorhug && s_state.ccPhase == kCcLateFlashed)
+                          || (s_state.activePreset == kScenarioShieldDrop && s_state.sdCpuPunishPhase == kSdCpuFlashed);
         if (wantDefXlu && !in.cpuAir && in.cpuActionable && in.cpuHitstun == 0 && in.cpuHitlag == 0)
         {
             setXlu(cm, 2);
@@ -1045,91 +1119,38 @@ namespace extra {
                           && cpuDownY > s_state.slideTargetPlatY - 2.0f;
         setSlideNoPass(net, cm, wantNoPass);
 
-        // Apply 1-frame noclip restores and frames 2..3 spurious Landing lag cancellation.
-        bool wantCancelLag = !act.warpHmn && !act.warpCpu && s_state.activePreset != kScenarioOff
-                             && s_state.sinceResetFrames >= 2 && s_state.sinceResetFrames <= 3;
-        for (int slot = 0; slot < 2; slot++)
-        {
-            bool doRestore = act.restoreCorrect[slot];
-            bool doCancel = wantCancelLag && s_state.restoreCorrectKind[slot] == kCorrectGroundCliffStop;
-            if (!doRestore && !doCancel)
-            {
-                continue;
-            }
-            game::FighterRef target = slot == 0 ? hmnRef : cpuRef;
-            if (s_placedPlayer[slot] >= 0)
-            {
-                findPlayerRef(refs, n, s_placedPlayer[slot], target);
-            }
-            if (doRestore)
-            {
-                setFighterCorrect(target, act.restoreCorrectKind[slot]);
-                if (act.restoreCorrectKind[slot] == kCorrectAir)
-                {
-                    bool spendDj = slot == 0 && cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent;
-                    if (!(slot == 0 && net->revivalActive)
-                        && !(slot == 1 && s_state.activePreset == kScenarioEdgeguard
-                             && cfg.edgeguardSetup == kEgSetupSpawn && cfg.edgeguardDj != kEgDjAvail))
-                    {
-                        refreshAirResources(target, spendDj);
-                    }
-                }
-            }
-            if (doCancel)
-            {
-                cancelLandingLag(target);
-            }
-        }
-        for (int dw = 0; dw < 2; dw++)
-        {
-            u8 bit = static_cast<u8>(1u << dw);
-            bool warping = dw == 0 ? act.warpHmn : act.warpCpu;
-            if ((net->pendingDownWaitMask & bit) == 0u || warping) continue;
-            u8 wantP = dw == 0 ? static_cast<u8>(kScenarioSlideOff) : static_cast<u8>(kScenarioShieldPressure);
-            const soModuleEnumeration* mm = dw == 0 ? hm : cm;
-            if (s_state.activePreset != wantP || s_state.sinceResetFrames > 6)
-            {
-                net->pendingDownWaitMask &= static_cast<u8>(~bit);
-            }
-            else if (!isFighterAir(mm))
-            {
-                forceStatus(dw == 0 ? hmnRef.fighter : cpuRef.fighter, game::kStatusDownWait);
-                net->pendingDownWaitMask &= static_cast<u8>(~bit);
-            }
-        }
-
         const ScenarioSpawns& sp = act.spawns;
         float hmnDmg = act.useExplicitHmnDmg ? act.hmnDmg : i2f(s.general.playerPercent);
         float cpuDmg = act.useExplicitCpuDmg ? act.cpuDmg : i2f(s.cpu.percent);
         if (act.warpHmn || act.warpCpu)
         {
             restoreRuntimeMods();
+            game::advantageClearOpen();
         }
         if (act.warpHmn)
         {
-            net->pendingDownWaitMask &= static_cast<u8>(~1u);
             if (sp.hmnRevivalPlat)
             {
-                placeOnRevivalPlatform(net, hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], sp.hmnLr, hmnDmg, act.hmnSpendDj);
+                placeOnRevivalPlatform(net, hmnRef, sp.hmnX, sp.hmnY, sp.hmnLr, hmnDmg, act.hmnSpendDj);
             }
             else if (sp.hmnFalling)
             {
-                warpAirClean(hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], hmnDmg, sp.hmnLr, act.refreshHmnAir,
-                             act.hmnSpendDj);
-                if (sp.hmnTumbleDrop)
+                warpAirClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, act.refreshHmnAir, act.hmnSpendDj,
+                             sp.hmnTumbleDrop ? static_cast<int>(game::kStatusDamageFall) : -1);
+                if (s_state.activePreset == kScenarioLedgetech)
                 {
-                    forceStatus(hmnRef.fighter, game::kStatusDamageFall);
+                    // Prevent frame-1 instant ledge magnet on Instant Drop spawns near the lip.
+                    const soModuleEnumeration* hm = game::fighterModules(hmnRef.fighter);
+                    if (hm != NULL && game::isRam(hm->m_workManageModule))
+                    {
+                        hm->m_workManageModule->setInt(6, 0x10000004);
+                    }
                 }
             }
             else
             {
-                warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, act.setNoclip[0], hmnDmg, sp.hmnLr);
-                if (sp.hmnDownWait)
-                {
-                    forceStatus(hmnRef.fighter, game::kStatusDownWait);
-                    // Re-apply after 1-frame noclip restore if platform snap briefly fell on frame 0.
-                    net->pendingDownWaitMask |= 1u;
-                }
+                warpGroundClean(hmnRef, sp.hmnX, sp.hmnY, hmnDmg, sp.hmnLr, false,
+                                sp.hmnDownWait ? static_cast<int>(game::kStatusDownWait) : -1);
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
 
@@ -1151,31 +1172,25 @@ namespace extra {
         bool cpuLaunchedEdgeguard = false;
         if (act.warpCpu)
         {
-            net->pendingDownWaitMask &= static_cast<u8>(~2u);
             if (s_state.activePreset == kScenarioEdgeguard && in.geom.hasLedges)
             {
-                spawnEdgeguardCpu(cpuRef, in.geom, cfg, s_state.resolvedSide, s_state.rng, act.setNoclip[1], cpuDmg,
-                                  &sp, false);
+                spawnEdgeguardCpu(cpuRef, in.geom, cfg, s_state.resolvedSide, s_state.rng, cpuDmg, &sp, false);
                 cpuLaunchedEdgeguard = act.edgeguardLaunchCpu;
             }
             else if (sp.cpuFalling)
             {
-                warpAirClean(cpuRef, sp.cpuX, sp.cpuY, act.setNoclip[1], cpuDmg, sp.cpuLr, act.refreshCpuAir, false);
+                warpAirClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, act.refreshCpuAir, false,
+                             sp.cpuTumbleDrop ? static_cast<int>(game::kStatusDamageFall) : -1);
                 if (sp.cpuTumbleDrop)
                 {
-                    forceStatus(cpuRef.fighter, game::kStatusDamageFall);
                     setXlu(cm, 28);
                     net->dropIntangActive = true;
                 }
             }
             else
             {
-                warpGroundClean(cpuRef, sp.cpuX, sp.cpuY, act.setNoclip[1], cpuDmg, sp.cpuLr);
-                if (act.cpuDownWait)
-                {
-                    forceStatus(cpuRef.fighter, game::kStatusDownWait);
-                    net->pendingDownWaitMask |= 2u;
-                }
+                warpGroundClean(cpuRef, sp.cpuX, sp.cpuY, cpuDmg, sp.cpuLr, false,
+                                act.cpuDownWait ? static_cast<int>(game::kStatusDownWait) : -1);
             }
             s_placedPlayer[1] = static_cast<s8>(cpuRef.playerNo);
         }
@@ -1259,6 +1274,7 @@ namespace extra {
         in.ledgetechTiming = cfg.ledgetechTiming;
         in.shieldRole = cfg.shieldRole;
         in.shieldDefAttack = s_state.resolvedShieldDefAtk;
+        in.shieldDefCpuCanAct = (s_state.spDefPhase == kSpDefAttack);
         in.shieldDropAttack = s_state.resolvedShieldDropAtk;
         in.slideOffAttack = s_state.resolvedSlideOffAtk;
         in.grabAction = cfg.grabAction;
@@ -1333,7 +1349,7 @@ namespace extra {
     }
 
     bool scenarioPresetsEdgeguardRespawn(const game::FighterRef& ref, const StageGeometry& geom, u32& rng,
-                                         bool setNoclip, float damage)
+                                         float damage)
     {
         if (s_net == NULL || s_net->state.activePreset != kScenarioEdgeguard || !geom.hasLedges)
         {
@@ -1357,6 +1373,17 @@ namespace extra {
                                               drills::sessionIn(main::services().settings()),
                                               drills::liveHumanGmKind());
                 }
+                if (!game::frozen())
+                {
+                    if (koClear)
+                    {
+                        game::playDrillSuccessCue(main::settings().controls.drillSuccessSound);
+                    }
+                    else
+                    {
+                        game::playDrillMissCue(main::settings().controls.drillMissSound);
+                    }
+                }
             }
         }
         st.sinceResetFrames = 0;
@@ -1369,10 +1396,10 @@ namespace extra {
         u8 prevSide = st.resolvedSide;
         st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, rng);
         float effDmg = damage;
-        if (cfg.variance != kScenarioVarOff)
+        if (cfg.randomPercent != kScenarioVarOff)
         {
             float baseDmg = damage >= 0.0f ? damage : i2f(main::settings().cpu.percent);
-            effDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+            effDmg = applyScenarioPercentVariance(cfg.randomPercent, baseDmg, rng);
         }
         bool spawned = false;
         if (cfg.edgeguardSetup == kEgSetupSpawn && cfg.variance != kScenarioVarOff)
@@ -1384,16 +1411,16 @@ namespace extra {
             computeScenarioSpawnsEx(resolvedCfg, -1, rng, geom, sp);
             if (sp.valid)
             {
-                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, &sp, true);
+                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, effDmg, &sp, true);
             }
             else
             {
-                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, NULL, true);
+                spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, effDmg, NULL, true);
             }
         }
         else
         {
-            spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, setNoclip, effDmg, NULL, true);
+            spawned = spawnEdgeguardCpu(ref, geom, cfg, st.resolvedSide, rng, effDmg, NULL, true);
         }
         if (spawned)
         {
@@ -1417,10 +1444,8 @@ namespace extra {
                         float hx = ledge.x - outward * minf(14.0f, halfW * 0.40f);
                         float hy = ledge.y;
                         float hmnDmg = i2f(main::settings().general.playerPercent);
-                        warpGroundClean(hmnRef, hx, hy, setNoclip, hmnDmg, outward);
-                        st.restoreCorrect[0] = true;
-                        st.restoreCorrectKind[0] = kCorrectGroundCliffStop;
-                        st.lastCorrectWritten[0] = kCorrectNone;
+                        warpGroundClean(hmnRef, hx, hy, hmnDmg, outward);
+                        st.lastCorrectWritten[0] = kCorrectGroundCliffStop;
                     }
                 }
             }
@@ -1437,7 +1462,8 @@ namespace extra {
         }
         ScenarioConfig cfg;
         readMenuConfigInto(cfg);
-        if (cfg.side != kScenarioSideAlternate && cfg.side != kScenarioSideRandom && cfg.variance == kScenarioVarOff)
+        if (cfg.side != kScenarioSideAlternate && cfg.side != kScenarioSideRandom
+            && cfg.variance == kScenarioVarOff && cfg.randomPercent == kScenarioVarOff)
         {
             return false;
         }
@@ -1456,10 +1482,10 @@ namespace extra {
         hmnY = sp.hmnY;
         cpuX = sp.cpuX;
         cpuY = sp.cpuY;
-        if (cfg.variance != kScenarioVarOff)
+        if (cfg.randomPercent != kScenarioVarOff)
         {
             float baseDmg = cpuDmg >= 0.0f ? cpuDmg : i2f(main::settings().cpu.percent);
-            cpuDmg = applyScenarioPercentVariance(cfg.variance, baseDmg, rng);
+            cpuDmg = applyScenarioPercentVariance(cfg.randomPercent, baseDmg, rng);
         }
         return true;
     }

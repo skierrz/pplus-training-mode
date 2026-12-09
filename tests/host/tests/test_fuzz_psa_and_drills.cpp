@@ -23,9 +23,11 @@
 #define frameRecord fuzz_fd_frameRecord
 #define frameDataFramesUntil fuzz_fd_framesUntil
 #define frameDataMeasured fuzz_fd_measured
+#define frameDataLastShieldPrediction fuzz_fd_lastShieldPrediction
 #define g_fdTrace fuzz_fd_trace
 #include "extra/frame_data.cpp"
 #undef g_fdTrace
+#undef frameDataLastShieldPrediction
 #undef frameDataMeasured
 #undef frameDataFramesUntil
 #undef frameRecord

@@ -11,6 +11,7 @@
 #include "extra/drill_hud.h"
 #include "extra/drill_practice_driver.h"
 #include "extra/extra2_bridge.h"
+#include "extra/fighter_mechanics.h"
 #include "extra/item_training.h"
 #include "extra/lab_tools.h"
 #include "extra/ledge_pocket_draw.h"
@@ -117,6 +118,8 @@ namespace extra2 {
         comboTrainerReset();
         drillHudSavestateReset();
         drillPracticeReset();
+        itemTrainingOnSavestateLoad();
+        fighterMechanicsOnSavestateLoad();
         techTrackerReset();
         techSparkleReset();
         wolfFlashReset();
@@ -187,7 +190,13 @@ namespace extra2 {
             scenarioPresetsPrepareSwap();
             drillHudPrepareSwap();
             comboBreakRushPrepareSwap();
+            itemTrainingPrepareSwap();
             comboTrainerReset();
+            drillPracticeReset();
+            techTrackerReset();
+            techSparkleReset();
+            wolfFlashReset();
+            timingMeterReset();
             characterRngPrepareSwap();
         }
         else if (op == kE2RestoreSwap && argA != NULL && argB != NULL)

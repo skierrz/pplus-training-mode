@@ -88,6 +88,7 @@ namespace lab {
             {
                 st.releaseMask[i] = 0;
                 st.stickWaitMask &= static_cast<u8>(~(1u << i));
+                st.cStickWaitMask &= static_cast<u8>(~(1u << i));
                 if (i == st.owner)
                 {
                     st.nextCatHold = 0;
@@ -256,6 +257,12 @@ namespace lab {
         }
     }
 #pragma dont_inline reset
+
+    static bool subStickNeutral(const gfPadStatus& pad)
+    {
+        return pad.m_subStickX <= kStickDeadZone && pad.m_subStickX >= -kStickDeadZone
+               && pad.m_subStickY <= kStickDeadZone && pad.m_subStickY >= -kStickDeadZone;
+    }
 
     static bool stickNeutral(const gfPadStatus& pad)
     {
@@ -518,6 +525,11 @@ namespace lab {
             mask |= game::inMatchPad(type).start;
         }
         hide(pad, mask | st.releaseMask[port], (st.stickWaitMask & (1u << port)) != 0);
+        if ((st.cStickWaitMask & (1u << port)) != 0)
+        {
+            pad.m_subStickX = 0;
+            pad.m_subStickY = 0;
+        }
     }
 
     static void applyHiding(gfPadStatus* pads, const game::MatchState& m)
@@ -554,6 +566,17 @@ namespace lab {
                 st.stickWaitMask = 0u;
             }
         }
+        if (st.cStickWaitMask != 0u)
+        {
+            if (st.cStickWaitTicks > 0u)
+            {
+                st.cStickWaitTicks--;
+            }
+            else
+            {
+                st.cStickWaitMask = 0u;
+            }
+        }
         for (int i = 0; i < kPorts; i++)
         {
             st.releaseMask[i] &= st.sys[i].held;
@@ -561,6 +584,10 @@ namespace lab {
             if ((st.stickWaitMask & bit) && (!st.sys[i].connected || stickNeutral(pads[i])))
             {
                 st.stickWaitMask &= static_cast<u8>(~bit);
+            }
+            if ((st.cStickWaitMask & bit) && (!st.sys[i].connected || subStickNeutral(pads[i])))
+            {
+                st.cStickWaitMask &= static_cast<u8>(~bit);
             }
         }
     }
@@ -1249,7 +1276,7 @@ namespace lab {
         int p = st.pausePort;
         if (static_cast<u32>(p) >= kPorts || !st.sys[p].connected)
         {
-            p = game::playerPort(0);
+            p = game::primaryHumanPort();
             if (static_cast<u32>(p) >= kPorts || !st.sys[p].connected)
             {
                 for (p = 0; p < kPorts && !st.sys[p].connected; p++)

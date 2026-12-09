@@ -19,6 +19,7 @@ namespace extra {
     // Mid-match fighter swap: restores patched FitDedede.pac Waddle weights
     // while resident and clears the cache before stLoaderPlayer frees files.
     void fighterMechanicsPrepareSwap();
+    void fighterMechanicsOnSavestateLoad();
     void fighterMechanicsDetach();
 }
 }

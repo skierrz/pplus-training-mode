@@ -28,6 +28,7 @@ namespace lab {
         kDpadLeft = 0x1,
         kDpadAll = 0xF,
         kStickDeadZone = 40,
+        kStickWaitMax = 60,
         // Steps after Start in frame advance waiting for Training's pause.
         kStartWindow = 30,
         // Steps after Training's pause closes in frame advance with only the
@@ -77,6 +78,8 @@ namespace lab {
         u16 decrementHold;
         u8 stickWaitMask; // bit i: sticks hidden on port i until back to neutral
         u8 stickWaitTicks; // 60f failsafe so analog stick drift cannot lock out inputs forever
+        u8 cStickWaitMask; // bit i: C-stick only hidden on port i until back to neutral
+        u8 cStickWaitTicks; // 60f failsafe for auto-reset C-stick bleed guard
         s8 owner;
         s8 pausePort;
         u8 startState;

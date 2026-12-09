@@ -50,6 +50,7 @@
 #include "shared/drill_session.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
+#include "shared/game/pad_map.h"
 #include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
@@ -476,6 +477,17 @@ namespace extra {
                     col0 = kHudRed;
                     if (r.outcome == kWdOutcomeSuccess)
                     {
+                        int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
+                        if (f < 1) f = 1;
+                        if (f == 1)
+                        {
+                            snprintf(caption, sizeof(caption), "Wavedash  f1");
+                        }
+                        else
+                        {
+                            snprintf(caption, sizeof(caption), "Wavedash  +%df", f - 1);
+                        }
+                        capStr = caption;
                         const WdZoneState* wz = wdTargetCue ? drillPracticeWdZone() : NULL;
                         if (wz != NULL && wz->active != 0u && wz->attempts > 0u
                             && (wz->lastOutcome == kWdZoneShort || wz->lastOutcome == kWdZoneOvershoot))
@@ -485,8 +497,6 @@ namespace extra {
                         }
                         else
                         {
-                            int f = (r.kind == kWdKindWaveland) ? r.airdodgeAirFrames : r.jumpsquatToDodge;
-                            if (f < 1) f = 1;
                             if (f == 1)
                             {
                                 v0 = liveStr(15);
@@ -504,30 +514,38 @@ namespace extra {
                     {
                         if (r.earlyGuardFrames > 0)
                         {
+                            snprintf(caption, sizeof(caption), "Wavedash  -%df", static_cast<int>(r.earlyGuardFrames));
                             snprintf(val0, sizeof(val0), "Early -%df", static_cast<int>(r.earlyGuardFrames));
                             v0 = val0;
                         }
                         else
                         {
+                            snprintf(caption, sizeof(caption), "Wavedash  MISS");
                             v0 = r.earlyGuardInSquat != 0 ? liveStr(8) : liveStr(16);
                         }
-                    }
-                    else if (r.outcome == kWdMissLateAirdodge)
-                    {
-                        v0 = liveStr(17);
-                    }
-                    else if (r.outcome == kWdMissUpwardAirdodge)
-                    {
-                        v0 = liveStr(18);
-                    }
-                    else if (r.outcome == kWdMissZairTether)
-                    {
-                        v0 = liveStr(19);
-                        col0 = kHudWarn;
+                        capStr = caption;
                     }
                     else
                     {
-                        v0 = liveStr(20);
+                        snprintf(caption, sizeof(caption), "Wavedash  MISS");
+                        capStr = caption;
+                        if (r.outcome == kWdMissLateAirdodge)
+                        {
+                            v0 = liveStr(17);
+                        }
+                        else if (r.outcome == kWdMissUpwardAirdodge)
+                        {
+                            v0 = liveStr(18);
+                        }
+                        else if (r.outcome == kWdMissZairTether)
+                        {
+                            v0 = liveStr(19);
+                            col0 = kHudWarn;
+                        }
+                        else
+                        {
+                            v0 = liveStr(20);
+                        }
                     }
                     v1 = formatAngleDeg(val1, sizeof(val1), r.angleDeg);
                     if (r.angleDeg > 0.0f && math::isFinitef(r.angleDeg))
@@ -543,8 +561,9 @@ namespace extra {
             }
             else if (d == drills::kDrillLCancel)
             {
-                // Unified Splice-at-K L-Cancel Hitlag bar (identical visual grammar to Lab Input Timing Bar):
-                // Emerald + crisp Ice-White frost for K<=7 hitlag, Crimson + dim frost for K>=8 hitlag, <=27 cells.
+                // Fixed 21-cell L-Cancel bar (identical visual grammar to Lab Input Timing Bar:
+                // ALWAYS 7 Early Red | 7 Green Window | seam 14 | 7 Late Red; P+ hitlag forgiveness
+                // remains truthfully active via LA-Basic[90]).
                 leftLbl = liveStr(8);
                 rightLbl = liveStr(9);
                 lbl0 = liveStr(11);
@@ -552,9 +571,9 @@ namespace extra {
                 LcSpliceBarInfo lcInfo;
                 if (slot >= 0 && coreDrillFillLcSpliceBar(slot, false, cbMode, cells, fx, lcInfo))
                 {
-                    cellCount = static_cast<int>(lcInfo.cellCount);
+                    cellCount = 21;
                     ptrCell = static_cast<int>(lcInfo.pressCell);
-                    snprintf(caption, sizeof(caption), "%s", lcInfo.token);
+                    snprintf(caption, sizeof(caption), "L-Cancel  %s", lcInfo.token);
                     capStr = caption;
                     snprintf(val0, sizeof(val0), "%s", lcInfo.token);
                     v0 = val0;
@@ -1205,8 +1224,8 @@ namespace extra {
             }
 
             u8 ct = s_rt.lastPadType < 4 ? s_rt.lastPadType : 0;
-            const char* foot = (ct == gfPadType::WIIMOTE) ? "2 Retry Set   1 Free Practice"
-                                                          : "A Retry Set   B Free Practice";
+            const char* foot = (ct == gfPadType::WIIMOTE) ? "2 Retry Set   1 Exit"
+                                                          : "A Retry Set   B Exit";
             drawOutlinedCapCenter(320.0f, ribY + ribH + 14.0f, foot, kHudTextValue, kTypeMeta, 0.0f, alpha);
         }
         // Float / Hover & DJC P1 cast filter: Peach, Yoshi, Ness, Ganondorf, Lucas, Mewtwo.
@@ -1249,7 +1268,7 @@ namespace extra {
             bool haveHmn = false, haveCpu = false;
             if (findHmnAndCpu(refs, n, hmnRef, cpuRef, haveHmn, haveCpu) && haveHmn)
             {
-                warpGroundClean(hmnRef, sx, sy, false, i2f(main::settings().general.playerPercent), 1.0f, true);
+                warpGroundClean(hmnRef, sx, sy, i2f(main::settings().general.playerPercent), 1.0f, true);
             }
         }
 #ifdef __MWERKS__
@@ -1602,10 +1621,18 @@ namespace extra {
                 if (s_rt.synced && seq != static_cast<u8>(st.prev[0]))
                 {
                     st.totalAtt = iv->attempts;
-                    if (!game::frozen()
-                        && (iv->stats.lastGrade == kItemGradeEmerald || iv->stats.lastGrade == kItemGradeGold))
+                    if (!game::frozen())
                     {
-                        s_rt.hitFlashTimer = 5u;
+                        const main::ControlSettings& cs = main::settings().controls;
+                        if (iv->stats.lastGrade == kItemGradeEmerald || iv->stats.lastGrade == kItemGradeGold)
+                        {
+                            s_rt.hitFlashTimer = 5u;
+                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                        }
+                        else if (iv->stats.lastGrade == kItemGradeMiss)
+                        {
+                            game::playDrillMissCue(cs.drillMissSound);
+                        }
                     }
                     u16 cand = iv->stats.bestChain > iv->stats.bestStreak ? iv->stats.bestChain : iv->stats.bestStreak;
                     if (cand > st.sessionBest)
@@ -1681,10 +1708,49 @@ namespace extra {
             {
                 saveBest = true;
                 modalTriggered = st.modalOpen != 0;
-                if (!game::frozen() && st.totalAtt != prevAtt
-                    && (st.lastGrade == kDrillGradeGood || st.lastGrade == kDrillGradePerfect))
+                if (!game::frozen() && st.totalAtt != prevAtt)
                 {
-                    s_rt.hitFlashTimer = 5u;
+                    if (st.lastGrade == kDrillGradeGood || st.lastGrade == kDrillGradePerfect)
+                    {
+                        s_rt.hitFlashTimer = 5u;
+                    }
+                    if (!modalTriggered)
+                    {
+                        const main::ControlSettings& cs = main::settings().controls;
+                        bool isMiss = (st.lastGrade == kDrillGradeMiss
+                                       || (st.lastGrade == kDrillGradeWarn && st.alcNotice == 0));
+                        if (d == drills::kDrillWavedash)
+                        {
+                            if (feed.wdZoneActive != 0u)
+                            {
+                                if (feed.wdZoneOutcome == kWdZoneHit)
+                                {
+                                    game::playWavedashZoneHitCue();
+                                }
+                                else if (feed.wdZoneOutcome == kWdZoneShort || feed.wdZoneOutcome == kWdZoneOvershoot
+                                         || isMiss)
+                                {
+                                    game::playDrillMissCue(cs.drillMissSound);
+                                }
+                            }
+                            else if (st.lastGrade == kDrillGradePerfect)
+                            {
+                                game::playDrillSuccessCue(cs.drillSuccessSound);
+                            }
+                            else if (isMiss)
+                            {
+                                game::playDrillMissCue(cs.drillMissSound);
+                            }
+                        }
+                        else if (st.lastGrade == kDrillGradePerfect || st.lastGrade == kDrillGradeGood)
+                        {
+                            game::playDrillSuccessCue(cs.drillSuccessSound);
+                        }
+                        else if (isMiss)
+                        {
+                            game::playDrillMissCue(cs.drillMissSound);
+                        }
+                    }
                 }
             }
             if (!st.modalOpen && drillHudTickTimer(st))
@@ -1782,6 +1848,8 @@ namespace extra {
             bool liveMatch = m.running && m.training && !m.paused;
             bool anyHeld = false;
             bool sawConn = false;
+            bool sawHuman = false;
+            int hPort = game::primaryHumanPort();
             int act = 0;
             for (int i = 0; i < kPorts; i++)
             {
@@ -1807,17 +1875,23 @@ namespace extra {
                 {
                     anyHeld = true;
                 }
-                if (conn && !sawConn)
+                if (conn && i == hPort)
+                {
+                    sawHuman = true;
+                    s_rt.lastPadType = static_cast<u8>(ct);
+                }
+                else if (conn && !sawConn && !sawHuman)
                 {
                     sawConn = true;
-                    s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
+                    s_rt.lastPadType = static_cast<u8>(ct);
                 }
                 if (st.modalOpen && !s_rt.waitRelease && !act && pr)
                 {
-                    act = (pr & game::kPadA) ? 1 : (pr & game::kPadB) ? 2 : 0;
+                    const game::PadMap& pm = game::padMap(ct);
+                    act = (pr & (pm.confirm | game::kPadA)) ? 1 : (pr & (pm.back | game::kPadB)) ? 2 : 0;
                     if (act)
                     {
-                        s_rt.lastPadType = static_cast<u8>(p.m_controllerType);
+                        s_rt.lastPadType = static_cast<u8>(ct);
                     }
                 }
                 else if (!st.modalOpen && liveMatch && isValidSkillDrill(st.activeDrill)

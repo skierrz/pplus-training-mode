@@ -35,6 +35,7 @@ namespace game {
     enum {
         kSndSystemPointer = addrs::dol::kSndSystemPtr,
         kPlaySe = addrs::dol::kSndPlaySe,
+        kBasicSoundSetAutoStop = addrs::dol::kSndBasicSetAutoStop,
         kBasicSoundSetVolume = addrs::dol::kSndBasicSetVolume,
         kBasicSoundSetPitch = addrs::dol::kSndBasicSetPitch,
         kBasicSoundSetFxSend = addrs::dol::kSndBasicSetFxSend,
@@ -46,13 +47,13 @@ namespace game {
 
 #if defined(__MWERKS__) && (defined(TM_MODULE_EXTRA) || defined(TM_MODULE_MENU))
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
-    int playSoundStyled(int id, bool dry, float vol, float pitch);
+    int playSoundStyled(int id, bool dry, float vol, float pitch, int autoStopFrames = 0);
     inline int playSound(int id, bool dry)
     {
-        return playSoundStyled(id, dry, 1.0f, 1.0f);
+        return playSoundStyled(id, dry, 1.0f, 1.0f, 0);
     }
 #else
-    inline void applySoundStyle(void* system, int handle, bool dry, float vol, float pitch)
+    inline void applySoundStyle(void* system, int handle, bool dry, float vol, float pitch, int autoStopFrames)
     {
         if (system == NULL || handle < 0)
         {
@@ -95,6 +96,11 @@ namespace game {
                 typedef void (*SetPitchFn)(void* sound, float p);
                 reinterpret_cast<SetPitchFn>(kBasicSoundSetPitch)(sound, pitch);
             }
+            if (autoStopFrames > 0)
+            {
+                typedef void (*SetAutoStopFn)(void* sound, int frames);
+                reinterpret_cast<SetAutoStopFn>(kBasicSoundSetAutoStop)(sound, autoStopFrames);
+            }
         }
 #ifdef __MWERKS__
         OSRestoreInterrupts(irq);
@@ -102,7 +108,7 @@ namespace game {
     }
 
     // The sound's handle, or -1 if refused; dry clears the stage AUX_A send.
-    inline int playSoundStyled(int id, bool dry, float vol, float pitch)
+    inline int playSoundStyled(int id, bool dry, float vol, float pitch, int autoStopFrames = 0)
     {
         typedef int (*PlaySeFn)(void* system, int id, int, int, int, int);
         void* system = *reinterpret_cast<void**>(kSndSystemPointer);
@@ -115,16 +121,16 @@ namespace game {
             return -1;
         }
         int handle = reinterpret_cast<PlaySeFn>(kPlaySe)(system, id, -1, 0, 0, -1);
-        if (dry || vol < 0.99f || pitch != 1.0f)
+        if (dry || vol < 0.99f || pitch != 1.0f || autoStopFrames > 0)
         {
-            applySoundStyle(system, handle, dry, vol, pitch);
+            applySoundStyle(system, handle, dry, vol, pitch, autoStopFrames);
         }
         return handle;
     }
 
     inline int playSound(int id, bool dry)
     {
-        return playSoundStyled(id, dry, 1.0f, 1.0f);
+        return playSoundStyled(id, dry, 1.0f, 1.0f, 0);
     }
 #endif
 
@@ -137,7 +143,102 @@ namespace game {
     // Quiet muted dry boundary tick for P+TMM Crisp Wall-Tap on clamped min/max.
     inline int playMenuWallTap()
     {
-        return playSoundStyled(kSoundMove, kDryMenuSounds != 0, 0.42f, 0.82f);
+        return playSoundStyled(kSoundMove, kDryMenuSounds != 0, 0.42f, 0.82f, 0);
+    }
+
+    // Strictly permanent Heap-0 Brawl SEs (Group 0 & 213, zero cross-heap loads)
+    // for graded Curated Drills & Scenarios (silent in freeform General Lab).
+    enum DrillSuccessCue {
+        kDrillSfxSuccessOff = 0,
+        kDrillSfxSuccessCoin,    // 0x1EF7 snd_se_Watch_coin_get (dry, vol 0.80f) [default]
+        kDrillSfxSuccessChime,   // 0x1EF1
+        kDrillSfxSuccessConfirm, // 0x0013
+        kDrillSfxSuccessImpact,  // 0x000D
+        kDrillSfxSuccessCount
+    };
+
+    enum DrillMissCue {
+        kDrillSfxMissOff = 0,
+        kDrillSfxMissBeep, // 0x0003 kSoundError (dry, 180ms = 11f auto-stop) [default]
+        kDrillSfxMissTick, // 0x204D
+        kDrillSfxMissBuzz, // 0x1EF6
+        kDrillSfxMissCount
+    };
+
+    enum {
+        kDrillSfxBeepAutoStopFrames = 11 // 11f @ 60Hz ~= 183ms dry beep cut
+    };
+
+    inline bool drillSuccessCueSpec(u8 choice, int& outId, float& outVol)
+    {
+        outVol = (choice == kDrillSfxSuccessCoin) ? 0.80f : 1.0f;
+        switch (choice)
+        {
+        case kDrillSfxSuccessCoin:
+            outId = 0x1EF7;
+            return true;
+        case kDrillSfxSuccessChime:
+            outId = 0x1EF1;
+            return true;
+        case kDrillSfxSuccessConfirm:
+            outId = 0x0013;
+            return true;
+        case kDrillSfxSuccessImpact:
+            outId = 0x000D;
+            return true;
+        default:
+            outId = -1;
+            outVol = 1.0f;
+            return false;
+        }
+    }
+
+    inline bool drillMissCueSpec(u8 choice, int& outId, int& outAutoStop)
+    {
+        outAutoStop = (choice == kDrillSfxMissBeep) ? kDrillSfxBeepAutoStopFrames : 0;
+        switch (choice)
+        {
+        case kDrillSfxMissBeep:
+            outId = kSoundError;
+            return true;
+        case kDrillSfxMissTick:
+            outId = 0x204D;
+            return true;
+        case kDrillSfxMissBuzz:
+            outId = 0x1EF6;
+            return true;
+        default:
+            outId = -1;
+            outAutoStop = 0;
+            return false;
+        }
+    }
+
+    inline int playDrillSuccessCue(u8 choice)
+    {
+        int id = -1;
+        float vol = 1.0f;
+        if (!drillSuccessCueSpec(choice, id, vol))
+        {
+            return -1;
+        }
+        return playSoundStyled(id, true, vol, 1.0f, 0);
+    }
+
+    inline int playDrillMissCue(u8 choice)
+    {
+        int id = -1;
+        int autoStop = 0;
+        if (!drillMissCueSpec(choice, id, autoStop))
+        {
+            return -1;
+        }
+        return playSoundStyled(id, true, 1.0f, 1.0f, autoStop);
+    }
+
+    inline int playWavedashZoneHitCue()
+    {
+        return playSoundStyled(kSoundConfirm, true, 1.0f, 1.0f, 0);
     }
 }
 }

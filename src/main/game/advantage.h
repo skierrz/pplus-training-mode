@@ -36,6 +36,9 @@ namespace game {
     // Clears every open exchange; `sink` receives each result, those past
     // the display limit too (`hidden`).
     void advantageReset(AdvantageSink sink);
+    // Clears in-flight open exchanges (e.g. on a scenario warp) without
+    // changing the registered sink or wiping the last settled result.
+    void advantageClearOpen();
     // The result is final once the defender has stayed actionable for more
     // than this many frames (ProjectPunch's shield pressure gap tolerance):
     // a new hit within it continues the same pressure.

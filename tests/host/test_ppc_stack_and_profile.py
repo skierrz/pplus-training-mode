@@ -628,6 +628,17 @@ class TestPpcStackAnalyzer(unittest.TestCase):
             self.assertFalse(ok_strict)
             self.assertTrue(any("cycle" in v for v in viols))
 
+            # Un-allowlisted cycles fail when an allowlist is enforced; matching ones pass.
+            ok_allow_fail, viols_a = S.check_ceilings({"cycles": rep}, None, allowed_cycles=S.ALLOWED_CYCLES)
+            self.assertFalse(ok_allow_fail)
+            self.assertTrue(any("un-allowlisted" in v for v in viols_a))
+            custom_allow = frozenset({
+                ("cycles", ("ping", "pong")),
+                ("cycles", ("self_rec",)),
+            })
+            ok_allow_pass, viols_b = S.check_ceilings({"cycles": rep}, None, allowed_cycles=custom_allow)
+            self.assertTrue(ok_allow_pass, f"unexpected violations: {viols_b}")
+
     def test_stwux_dynamic_stack_and_indirect_calls(self):
         funcs = [
             {"name": "dyn_alloca", "insns": [

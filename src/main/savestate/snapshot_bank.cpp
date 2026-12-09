@@ -17,6 +17,7 @@
 #include "shared/game/heap.h"
 #include "shared/game/mem.h"
 #include "shared/pplus_addrs.h"
+#include "main/savestate/bank_plan_core.h"
 #include "main/savestate/rle_codec.h"
 #include "main/savestate/snd_reconcile.h"
 #include "main/savestate/trace.h"
@@ -499,35 +500,25 @@ namespace savestate {
     // Where a slot begins and ends, in chunk order (chunk, offset).
     bool snap_detail::firstOf(const Slot& slot, u32& chunk, u32& pos)
     {
-        for (u32 c = 0; c < s_chunkCount; c++)
-        {
-            if (slot.hi[c] > slot.lo[c])
-            {
-                chunk = c;
-                pos = slot.lo[c];
-                return true;
-            }
-        }
-        return false;
+        return bankSlotFirst(slot.lo, slot.hi, s_chunkCount, chunk, pos);
     }
 
     static bool lastOf(const Slot& slot, u32& chunk, u32& pos)
     {
-        for (u32 c = s_chunkCount; c-- > 0;)
-        {
-            if (slot.hi[c] > slot.lo[c])
-            {
-                chunk = c;
-                pos = slot.hi[c];
-                return true;
-            }
-        }
-        return false;
+        return bankSlotLast(slot.lo, slot.hi, s_chunkCount, chunk, pos);
     }
 
     static u32 lin(u32 chunk, u32 pos)
     {
-        return (chunk << 28) + pos;
+        return bankLin(chunk, pos);
+    }
+
+    static void fillChunkLens(u32* lens)
+    {
+        for (u32 c = 0; c < s_chunkCount; c++)
+        {
+            lens[c] = s_chunks[c].len;
+        }
     }
 
     // Writes the region set into `slot` from (chunk, pos), never reaching
@@ -611,30 +602,11 @@ namespace savestate {
         setOwnExclusionAt(0, addr, len);
     }
 
-    struct SlotSpan {
-        u32 sc;
-        u32 sp;
-        u32 ec;
-        u32 ep;
-        u32 bytes;
-    };
-
     static u32 spanBytes(u32 sc, u32 sp, u32 lc, u32 lp)
     {
-        if (lin(sc, sp) >= lin(lc, lp))
-        {
-            return 0u;
-        }
-        if (sc == lc)
-        {
-            return lp - sp;
-        }
-        u32 total = s_chunks[sc].len - sp;
-        for (u32 c = sc + 1; c < lc; c++)
-        {
-            total += s_chunks[c].len;
-        }
-        return total + lp;
+        u32 lens[kMaxChunks];
+        fillChunkLens(lens);
+        return bankSpanBytes(lens, s_chunkCount, sc, sp, lc, lp);
     }
 
 #ifdef __MWERKS__
@@ -667,6 +639,8 @@ namespace savestate {
         // Pass 0 dry-runs every surviving slot's records and destination bounds
         // before pass 1 moves any bytes so a corrupt record cannot leave the
         // bank half-compacted.
+        u32 chunkLens[kMaxChunks];
+        fillChunkLens(chunkLens);
         u32 dstC = 0;
         u32 dstPos = s_baseEndPos;
         for (int pass = 0; pass < 2; pass++)
@@ -694,18 +668,13 @@ namespace savestate {
                     {
                         const RecordHeader* head = reinterpret_cast<const RecordHeader*>(s_chunks[srcC].addr + srcPos);
                         u32 avail = slot.hi[srcC] - srcPos - kRecordHeader;
-                        u32 aligned = (head->storedLen + 7u) & ~7u;
-                        if (head->storedLen > avail || aligned > avail)
+                        u32 aligned = 0u;
+                        if (!bankValidateRecordSpan(head->storedLen, avail, aligned))
                         {
                             return false;
                         }
                         u32 recTotal = kRecordHeader + aligned;
-                        while (dstC < s_chunkCount && recTotal > s_chunks[dstC].len - dstPos)
-                        {
-                            dstC++;
-                            dstPos = 0;
-                        }
-                        if (dstC >= s_chunkCount)
+                        if (!bankAdvanceCompactionCursor(chunkLens, s_chunkCount, recTotal, dstC, dstPos))
                         {
                             return false;
                         }
@@ -770,8 +739,11 @@ namespace savestate {
         u32 endChunk = s_chunkCount - 1;
         u32 endPos = s_chunks[endChunk].len;
 
+        u32 chunkLens[kMaxChunks];
+        fillChunkLens(chunkLens);
+
         // Collect all other valid slot intervals sorted by start linear offset.
-        SlotSpan used[kSlotCount];
+        BankSlotSpan used[kSlotCount];
         u32 usedCount = 0;
         for (u32 k = 0; k < kSlotCount; k++)
         {
@@ -784,53 +756,21 @@ namespace savestate {
             {
                 continue;
             }
-            u32 fl = lin(fc, fp);
-            u32 ins = usedCount++;
-            while (ins > 0 && lin(used[ins - 1].sc, used[ins - 1].sp) > fl)
-            {
-                used[ins] = used[ins - 1];
-                ins--;
-            }
-            used[ins].sc = fc;
-            used[ins].sp = fp;
-            used[ins].ec = lc;
-            used[ins].ep = lp;
-            used[ins].bytes = spanBytes(fc, fp, lc, lp);
+            BankSlotSpan sp;
+            sp.sc = fc;
+            sp.sp = fp;
+            sp.ec = lc;
+            sp.ep = lp;
+            sp.bytes = bankSpanBytes(chunkLens, s_chunkCount, fc, fp, lc, lp);
+            bankInsertUsedSpan(used, usedCount, sp);
         }
 
         // Enumerate free gaps in [(0, s_baseEndPos), (endChunk, endPos)) and
         // sort descending by capacity so we probe the largest gap first.
-        SlotSpan gaps[kSlotCount + 1];
+        BankSlotSpan gaps[kSlotCount + 1];
         u32 gapCount = 0;
-        u32 totalFree = 0;
-        u32 curC = 0;
-        u32 curP = s_baseEndPos;
-        for (u32 i = 0; i <= usedCount; i++)
-        {
-            u32 limC = i < usedCount ? used[i].sc : endChunk;
-            u32 limP = i < usedCount ? used[i].sp : endPos;
-            u32 gb = spanBytes(curC, curP, limC, limP);
-            if (gb >= kMinRoom)
-            {
-                totalFree += gb;
-                u32 ins = gapCount++;
-                while (ins > 0 && gaps[ins - 1].bytes < gb)
-                {
-                    gaps[ins] = gaps[ins - 1];
-                    ins--;
-                }
-                gaps[ins].sc = curC;
-                gaps[ins].sp = curP;
-                gaps[ins].ec = limC;
-                gaps[ins].ep = limP;
-                gaps[ins].bytes = gb;
-            }
-            if (i < usedCount)
-            {
-                curC = used[i].ec;
-                curP = used[i].ep;
-            }
-        }
+        u32 totalFree = bankEnumerateGaps(chunkLens, s_chunkCount, s_baseEndPos, used, usedCount, kMinRoom, gaps,
+                                          gapCount);
 
         bool ok = false;
         for (u32 g = 0; g < gapCount && !ok && walked; g++)
@@ -853,18 +793,14 @@ namespace savestate {
             // until the recording's start state fits cleanly.
             while (!ok && walked)
             {
-                int victim = -1;
-                for (int s = 1; s < kMaxQuickSlots; s++)
+                bool qValid[kMaxQuickSlots];
+                u32 qPass[kMaxQuickSlots];
+                for (int s = 0; s < kMaxQuickSlots; s++)
                 {
-                    if (s_net->slot[s].valid && (victim < 0 || s_net->info[s].loopPass < s_net->info[victim].loopPass))
-                    {
-                        victim = s;
-                    }
+                    qValid[s] = s_net->slot[s].valid;
+                    qPass[s] = s_net->info[s].loopPass;
                 }
-                if (victim < 0 && s_net->slot[kSlotQuick].valid)
-                {
-                    victim = kSlotQuick;
-                }
+                int victim = bankPickEvictVictim(qValid, qPass, kMaxQuickSlots, kSlotQuick);
                 if (victim < 0)
                 {
                     break;

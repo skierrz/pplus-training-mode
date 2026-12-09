@@ -72,6 +72,17 @@ namespace game {
 #ifdef __MWERKS__
 #pragma force_active on
 #endif
+    void advantageClearOpen()
+    {
+        if (s_net != NULL)
+        {
+            for (int i = 0; i < kMaxTracked; i++)
+            {
+                s_net->exchanges[i].active = false;
+            }
+        }
+    }
+
     const Advantage* lastAdvantage()
     {
         return s_net != NULL && s_haveLast ? &s_net->last : NULL;

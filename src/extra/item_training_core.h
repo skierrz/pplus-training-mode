@@ -525,7 +525,18 @@ namespace extra {
             itemQueueRemove(st, action);
             st.manualSpawnQueued = 0;
             st.emptyFrames = 0;
+            st.dodgeStartFrame = -1;
+            st.dodgeStatus = -1;
+            st.dodgeHadItem = 0;
+            st.dodgeMissReported = 0;
             st.zdropPending = 0;
+            st.zdropSawPlatform = 0;
+            st.juggleActive = 0;
+            st.juggleTargetSlot = -1;
+            st.juggleHits = 0;
+            st.juggleItemHits = 0;
+            st.juggleRecatches = 0;
+            st.juggleDropFrames = 0;
             st.prevHoldingItem = in.p1HoldingItem;
             st.prevAirborne = in.p1Airborne;
             itemSyncHudView(st, in, resolved);

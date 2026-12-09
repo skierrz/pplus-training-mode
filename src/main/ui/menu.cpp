@@ -122,10 +122,16 @@ namespace ui {
 
     void auditionAudioCue(int soundId)
     {
+        auditionAudioCueStyled(soundId, 1.0f, 0);
+    }
+
+    void auditionAudioCueStyled(int soundId, float vol, int autoStopFrames)
+    {
         g_menuCore.audioAuditioned = true;
         if (!g_menuQuiet)
         {
-            TM_LOG("ui: sound %d (handle %d)\n", soundId, game::playMenuSound(soundId));
+            TM_LOG("ui: sound %d (handle %d)\n", soundId,
+                   game::playSoundStyled(soundId, game::kDryMenuSounds != 0, vol, 1.0f, autoStopFrames));
         }
     }
 
@@ -379,9 +385,17 @@ namespace ui {
 #endif
     const char* menu_detail::choiceLabel(const Option& o, int idx)
     {
+        if (o.data == NULL)
+        {
+            return "";
+        }
 #ifdef __MWERKS__
         if (o.min != 0)
         {
+            if (!pages::pageStringsReady())
+            {
+                return "";
+            }
             const char* p = static_cast<const char*>(o.data);
             while (idx > 0)
             {
@@ -1445,6 +1459,10 @@ namespace ui {
 
     static bool choiceSkipped(const MenuDef& def, const Option& o, int idx)
     {
+        if (isOsdPresetOption(def, o) && idx == main::kOsdPresetCustom)
+        {
+            return true;
+        }
         const char* lbl = choiceLabel(o, idx);
         if (lbl == NULL || unavailableLabel(lbl))
         {
@@ -1476,15 +1494,103 @@ namespace ui {
         return false;
     }
 
-    // True if the value changed. When `wrap` is true on kKindChoice, cycles
-    // forward wrapping back to 0 while skipping dropped/unavailable choices.
-    static bool change(const MenuDef& def, const Option& o, int delta, bool wrap = false)
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    void menu_detail::optionAtEdges(const MenuDef& def, const Option& o, bool& atMin, bool& atMax)
     {
+        atMin = false;
+        atMax = false;
         int bit = -1;
         if (isOsdToggleOption(def, o, bit))
         {
             u8 dr = 0, sc = 0;
             scopedOsdMode(dr, sc);
+            bool curOn = osdDisplayState(main::settings(), dr, sc, bit) != kOsdDispOff;
+            atMin = !curOn;
+            atMax = curOn;
+            return;
+        }
+        if (isOsdPresetOption(def, o))
+        {
+            u8 dr = 0, sc = 0;
+            int v = scopedOsdMode(dr, sc)
+                        ? static_cast<int>(matchOsdPresetForMask(effectiveOsdMask(main::settings(), dr, sc),
+                                                                 main::settings().osdPresets))
+                        : optionValue(def, o);
+            atMin = v <= main::kOsdPresetOff;
+            atMax = v >= main::kOsdPresetDefense;
+            return;
+        }
+        SoloChoiceKind sk = soloChoiceKind(def, o);
+        if (sk != kSoloNone)
+        {
+            bool curOn = soloValueOn(sk, optionValue(def, o));
+            atMin = !curOn;
+            atMax = curOn;
+            return;
+        }
+        int v = optionValue(def, o);
+        if (o.kind == kKindToggle)
+        {
+            atMin = (v == 0);
+            atMax = (v != 0);
+            return;
+        }
+        if (o.kind == kKindInt)
+        {
+            int loVal = (o.flags & kFlagSigned) ? static_cast<s8>(o.min) : o.min;
+            atMin = (v <= loVal);
+            atMax = (v >= o.max);
+            return;
+        }
+        if (o.kind == kKindChoice)
+        {
+            bool foundL = false;
+            for (int c = v - 1; c >= 0; c--)
+            {
+                if (!choiceSkipped(def, o, c))
+                {
+                    foundL = true;
+                    break;
+                }
+            }
+            bool foundR = false;
+            for (int c = v + 1; c <= o.max; c++)
+            {
+                if (!choiceSkipped(def, o, c))
+                {
+                    foundR = true;
+                    break;
+                }
+            }
+            atMin = !foundL;
+            atMax = !foundR;
+        }
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
+    // True if the value changed. When `wrap` is true (A button), toggles/cycles
+    // with wrap-around; when `wrap` is false (Left/Right), moves strictly
+    // directionally with no wrap so hitting either end triggers Crisp Wall-Tap.
+    static bool change(const MenuDef& def, const Option& o, int delta, bool wrap = false)
+    {
+        if (delta == 0)
+        {
+            return false;
+        }
+        int bit = -1;
+        if (isOsdToggleOption(def, o, bit))
+        {
+            u8 dr = 0, sc = 0;
+            scopedOsdMode(dr, sc);
+            bool curOn = osdDisplayState(main::settings(), dr, sc, bit) != kOsdDispOff;
+            if (!wrap && ((delta < 0 && !curOn) || (delta > 0 && curOn)))
+            {
+                return false;
+            }
             toggleOsdBit(main::settings(), dr, sc, bit);
             return true;
         }
@@ -1494,25 +1600,30 @@ namespace ui {
             main::Settings& s = main::settings();
             int v = static_cast<int>(matchOsdPresetForMask(effectiveOsdMask(s, dr, sc), s.osdPresets));
             int next = v;
-            if (delta != 0)
+            if (wrap)
             {
-                if (wrap)
+                int count = o.max + 1;
+                next = (v + 1) % count;
+                if (next == main::kOsdPresetCustom)
                 {
-                    int count = o.max + 1;
-                    next = (v + 1) % count;
-                    if (next == main::kOsdPresetCustom)
-                    {
-                        next = main::kOsdPresetEssentials;
-                    }
+                    next = main::kOsdPresetOff;
                 }
-                else
+            }
+            else if (delta < 0)
+            {
+                if (v <= main::kOsdPresetOff)
                 {
-                    next = clampTo(o, v + delta);
-                    if (next == main::kOsdPresetCustom && delta < 0)
-                    {
-                        next = v;
-                    }
+                    return false;
                 }
+                next = (v == main::kOsdPresetCustom) ? static_cast<int>(main::kOsdPresetDefense) : (v - 1);
+            }
+            else
+            {
+                if (v >= main::kOsdPresetDefense)
+                {
+                    return false;
+                }
+                next = v + 1;
             }
             if (next != v && next != main::kOsdPresetCustom)
             {
@@ -1523,12 +1634,13 @@ namespace ui {
         SoloChoiceKind sk = soloChoiceKind(def, o);
         if (sk != kSoloNone)
         {
-            if (delta == 0)
+            int v = optionValue(def, o);
+            bool curOn = soloValueOn(sk, v);
+            if (!wrap && ((delta < 0 && !curOn) || (delta > 0 && curOn)))
             {
                 return false;
             }
-            int v = optionValue(def, o);
-            int next = (sk == kSoloP1Target) ? (v == 1 ? 0 : 1) : (v ^ 1);
+            int next = (sk == kSoloP1Target) ? (curOn ? 0 : 1) : (v ^ 1);
             if (next != v)
             {
                 setOptionValue(def, o, next);
@@ -1541,8 +1653,8 @@ namespace ui {
         }
         int v = optionValue(def, o);
         int baseV = o.kind == kKindChoice ? clampTo(o, v) : v;
-        int next = o.kind == kKindToggle ? !v : clampTo(o, baseV + delta);
-        if (o.kind == kKindChoice && delta != 0)
+        int next = o.kind == kKindToggle ? (wrap ? (!v ? 1 : 0) : (delta > 0 ? 1 : 0)) : clampTo(o, baseV + delta);
+        if (o.kind == kKindChoice)
         {
             if (wrap)
             {
@@ -1888,7 +2000,7 @@ namespace ui {
                     sound = game::kSoundMove;
                 }
             }
-            else if (pageWallHit || (delta != 0 && on && hasValue(o) && o.kind == kKindInt))
+            else if (pageWallHit || (delta != 0 && on && hasValue(o)))
             {
                 g_menuCore.anim.wallTapTick = 5;
                 g_menuCore.anim.wallDir = pageWallHit ? pageWallDir : (delta > 0 ? 1 : -1);
@@ -1924,7 +2036,7 @@ namespace ui {
                 {
                     g_menuCore.activeRow = cur;
                     g_menuCore.audioAuditioned = false;
-                    if (change(def, o, 1, o.kind == kKindChoice) && !g_menuCore.audioAuditioned)
+                    if (change(def, o, 1, true) && !g_menuCore.audioAuditioned)
                     {
                         sound = game::kSoundMove;
                     }

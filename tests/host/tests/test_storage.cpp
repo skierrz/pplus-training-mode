@@ -33,6 +33,7 @@
 #include "main/storage/storage.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/osd_place.h"
+#include "shared/game/menu_sound.h"
 #include "main/ui/pages/cpu_rows.h"
 #include "main/ui/settings_modal.h"
 #include "menu/bests_file.h"
@@ -804,7 +805,7 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
     storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
     REQUIRE(controls != NULL);
     CHECK_EQ(offsetof(main::ControlSettings, reserved), controls->used);
-    CHECK_EQ(12u, controls->used);
+    CHECK_EQ(14u, controls->used);
 
     // Current file preserves menuStyle = Top Tabs across a reboot.
     boot();
@@ -826,6 +827,69 @@ TEST(settings_file, a_controls_area_without_menu_style_defaults_to_rail_c)
     CHECK_EQ(1, static_cast<int>(main::settings().controls.allowCodeMenu));
     CHECK_EQ(static_cast<int>(chosen.controls.advanceButton),
              static_cast<int>(main::settings().controls.advanceButton));
+    storage::detach();
+}
+
+// Upgrading kAreaControls from 12 bytes (pre-drill-SFX) to 14 bytes is silent
+// (no upgrade prompt), defaults Success to Coin (1) & Miss to Beep (1), and
+// maps strictly to permanent Heap-0 Brawl SEs with 0.80f Coin & 11f Beep auto-stop.
+TEST(settings_file, controls_area_drill_sfx_silent_upgrade_and_heap0_specs)
+{
+    int id = -1;
+    float vol = 0.0f;
+    int autoStop = -1;
+    CHECK(!game::drillSuccessCueSpec(game::kDrillSfxSuccessOff, id, vol));
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessCoin, id, vol));
+    CHECK_EQ(0x1EF7, id);
+    CHECK(vol > 0.79f && vol < 0.81f);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessChime, id, vol));
+    CHECK_EQ(0x1EF1, id);
+    CHECK(vol > 0.99f);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessConfirm, id, vol));
+    CHECK_EQ(0x0013, id);
+    CHECK(game::drillSuccessCueSpec(game::kDrillSfxSuccessImpact, id, vol));
+    CHECK_EQ(0x000D, id);
+
+    CHECK(!game::drillMissCueSpec(game::kDrillSfxMissOff, id, autoStop));
+    CHECK(game::drillMissCueSpec(game::kDrillSfxMissBeep, id, autoStop));
+    CHECK_EQ(0x0003, id);
+    CHECK_EQ(11, autoStop);
+    CHECK(game::drillMissCueSpec(game::kDrillSfxMissTick, id, autoStop));
+    CHECK_EQ(0x204D, id);
+    CHECK_EQ(0, autoStop);
+    CHECK(game::drillMissCueSpec(game::kDrillSfxMissBuzz, id, autoStop));
+    CHECK_EQ(0x1EF6, id);
+    CHECK_EQ(0, autoStop);
+
+    Settings defaults, chosen;
+    saveChosen(defaults, chosen);
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessCoin), static_cast<int>(defaults.controls.drillSuccessSound));
+    CHECK_EQ(static_cast<int>(game::kDrillSfxMissBeep), static_cast<int>(defaults.controls.drillMissSound));
+    main::settings().controls.drillSuccessSound = game::kDrillSfxSuccessChime;
+    main::settings().controls.drillMissSound = game::kDrillSfxMissBuzz;
+    closeMenu();
+    storage::detach();
+
+    // Round-trip non-default choices across reboot.
+    boot();
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessChime),
+             static_cast<int>(main::settings().controls.drillSuccessSound));
+    CHECK_EQ(static_cast<int>(game::kDrillSfxMissBuzz), static_cast<int>(main::settings().controls.drillMissSound));
+    storage::detach();
+
+    // Truncate kAreaControls to 12 bytes (pre-drill-SFX): silent upgrade, defaults to Coin + Beep.
+    const char* newest = header(kFileB)->sequence > header(kFileA)->sequence ? kFileB : kFileA;
+    storage::AreaEntry* controls = areaEntry(newest, storage::kAreaControls);
+    REQUIRE(controls != NULL);
+    controls->used = offsetof(main::ControlSettings, drillSuccessSound);
+    CHECK_EQ(12u, controls->used);
+    reseal(newest);
+
+    boot();
+    CHECK(!storage::settingsUpgradePending());
+    CHECK_EQ(static_cast<int>(game::kDrillSfxSuccessCoin),
+             static_cast<int>(main::settings().controls.drillSuccessSound));
+    CHECK_EQ(static_cast<int>(game::kDrillSfxMissBeep), static_cast<int>(main::settings().controls.drillMissSound));
     storage::detach();
 }
 
@@ -3301,7 +3365,8 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::step(0, pressLeft);
+    menu::osdQuick::Input pressRight = {game::kPadDRight, game::kPadDRight, 0, 0, static_cast<u32>(gfPadType::GCC)};
+    menu::osdQuick::step(0, pressRight);
     menu::osdQuick::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
@@ -3322,7 +3387,7 @@ TEST(settings_file, bests_and_osd_quick_oversized_newer_format_preserves_sequenc
     menu::osdQuick::attach();
     menu::osdQuick::open(0, gfPadType::GCC);
     writes = host::card::writes();
-    menu::osdQuick::step(0, pressLeft);
+    menu::osdQuick::step(0, pressRight);
     menu::osdQuick::step(0, pressB);
     for (int i = 0; i < 4; i++)
     {
@@ -4021,7 +4086,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         u8 newMeterNums;
     };
     const Case kCases[] = {
-        {1, main::kTimingMeterAll,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
+        {1, main::kTimingMeterOff,      3, main::kHitboxColorProperty, main::kStudyAlways, 8, main::kDiGuideSurvival, 0x83, main::kStudyAlways},
         {2, main::kTimingMeterLCancel,  4, main::kHitboxColorPriority, main::kStudyAlways, 9, main::kDiGuideAll,      0x03, main::kStudyOff},
         {3, main::kTimingMeterWavedash, 1, main::kHitboxColorProperty, main::kStudyOff,    3, main::kDiGuideOff,      0x01, main::kStudyOff},
         {4, main::kTimingMeterOff,      2, main::kHitboxColorPriority, main::kStudyOff,    0, main::kDiGuideOff,      0x80, main::kStudyAlways},
@@ -4118,7 +4183,7 @@ TEST(settings_file, pre_wave1a_v2_silent_enum_migration)
         u8* blkQ = boot();
         CHECK(!storage::noticeActive());
         CHECK_EQ(1, static_cast<int>(storage::blockState(blkQ)->force));
-        CHECK_EQ(static_cast<int>(main::kTimingMeterAll), static_cast<int>(main::settings().osd.timingMeter));
+        CHECK_EQ(static_cast<int>(main::kTimingMeterOff), static_cast<int>(main::settings().osd.timingMeter));
         CHECK_EQ(static_cast<int>(main::kHitboxColorProperty), static_cast<int>(main::settings().display.hitboxColorMode));
         CHECK_EQ(static_cast<int>(main::kStudyAlways), static_cast<int>(main::settings().inputViewerOpts.hitboxArrows));
         CHECK_EQ(static_cast<int>(main::kDiGuideSurvival), static_cast<int>(main::settings().display.diVectorMode));

@@ -80,12 +80,12 @@ namespace osdQuick {
 
 #ifndef __MWERKS__
     static const char* const kPresets[] = {
-        "Custom", "Essentials", "Movement", "Defense", "All Off"
+        "Off", "Essentials", "Movement", "Defense", "Custom"
     };
     static const char* const kPositions[] = {"HUD", "Sides", "Top Left", "Top Right"};
     static const char* const kStyles[] = {"Bare Text", "Smoked", "Solid"};
     static const char* const kWho[] = {"Off", "P1", "CPU", "Both"};
-    static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash", "Both"};
+    static const char* const kTiming[] = {"Off", "L-Cancel", "Wavedash"};
     static const char* const kSparkle[] = {"Off", "Perfect Wavedash", "Short Hop", "Both"};
     static const char* const kStatusNotes[] = {
         "Saves to SD on exit",
@@ -100,7 +100,7 @@ namespace osdQuick {
     TM_STATIC_ASSERT(sizeof(kPresets) / sizeof(kPresets[0]) == main::kOsdPresetCount, tm_osd_quick_presets_len);
     TM_STATIC_ASSERT(sizeof(kPositions) / sizeof(kPositions[0]) == osd::kPositionCount, tm_osd_quick_pos_len);
     TM_STATIC_ASSERT(sizeof(kStyles) / sizeof(kStyles[0]) == main::kOsdStyleCount, tm_osd_quick_styles_len);
-    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == 4, tm_osd_quick_timing_len);
+    TM_STATIC_ASSERT(sizeof(kTiming) / sizeof(kTiming[0]) == main::kTimingMeterCount, tm_osd_quick_timing_len);
     TM_STATIC_ASSERT(sizeof(kSparkle) / sizeof(kSparkle[0]) == main::kTechSparkleCount, tm_osd_quick_sparkle_len);
 #endif
 
@@ -141,7 +141,7 @@ namespace osdQuick {
         TM_QROW("OSD Position",        kKindChoice, kSrcOsd,     TM_QOFF(position),      0, osd::kPositionCount - 1,        kLblPositions,  kPositions),
         TM_QROW("OSD Style",           kKindChoice, kSrcOsd,     TM_QOFF(bgAlpha),       0, main::kOsdStyleCount - 1,       kLblStyles,     kStyles),
         TM_QROW("Input Viewer",        kKindChoice, kSrcDisplay, TM_DOFF(inputViewer),   0, 3,                              kLblWho,        kWho),
-        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, 3,                              kLblTiming,     kTiming),
+        TM_QROW("Input Timing Bar",    kKindChoice, kSrcOsd,     TM_QOFF(timingMeter),   0, main::kTimingMeterCount - 1,    kLblTiming,     kTiming),
         TM_QROW("Movement FX",         kKindChoice, kSrcOsd,     TM_QOFF(techSparkle),   0, main::kTechSparkleCount - 1,    kLblSparkle,    kSparkle),
         TM_QROW("All OSDs",            kKindSub,    kSrcNone,    kViewAllOsds,           0, 0,                              kLblNone,       NULL),
         TM_QROW("Reset Data",          kKindSub,    kSrcNone,    kViewResetData,         0, 0,                              kLblNone,       NULL)
@@ -150,32 +150,33 @@ namespace osdQuick {
     static const QuickRow kSubRows[] = {
         TM_QROW("Drill Auto OSDs",     kKindToggle, kSrcOsd,     TM_QOFF(suggestedOsds),         0, 1,              kLblNone, NULL),
         TM_QROW("Max OSDs",            kKindInt,    kSrcOsd,     TM_QOFF(maxMessages),           1, osd::kPerPlayer, kLblNone, NULL),
+        // Round 10 OSD order matching osd_menu.cpp:108-131 (Core 0..9, Defense & Advanced 10..20).
         TM_QROW("Wavedash",            kKindToggle, kSrcOsd,     TM_QOFF(wavedash),              0, 1,              kLblNone, NULL),
         TM_QROW("L-Cancel",            kKindToggle, kSrcOsd,     TM_QOFF(lCancel),               0, 1,              kLblNone, NULL),
+        TM_QROW("Fastfall",            kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
         TM_QROW("Ledgedash",           kKindToggle, kSrcOsd,     TM_QOFF(ledgedashInfo),         0, 1,              kLblNone, NULL),
+        TM_QROW("Fighter Tech",        kKindToggle, kSrcTechOsd, 0,                              0, 1,              kLblNone, NULL),
         TM_QROW("Act OoS",             kKindToggle, kSrcOsd,     TM_QOFF(actOos),                0, 1,              kLblNone, NULL),
         TM_QROW("Shield Advantage",    kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantage),        0, 1,              kLblNone, NULL),
         TM_QROW("Hit Advantage",       kKindToggle, kSrcOsd,     TM_QOFF(frameAdvantageOnHit),   0, 1,              kLblNone, NULL),
-        TM_QROW("Fighter Tech",        kKindToggle, kSrcTechOsd, 0,                              0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Lag",      kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Air",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              kLblNone, NULL),
         TM_QROW("Powershield",         kKindToggle, kSrcOsd,     TM_QOFF(powershield),           0, 1,              kLblNone, NULL),
+        TM_QROW("SDI",                 kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
+        TM_QROW("Act Out of Hitstun",  kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
+        TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
+        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL),
         TM_QROW("Dashback",            kKindToggle, kSrcOsd,     TM_QOFF(dashback),              0, 1,              kLblNone, NULL),
         TM_QROW("RAR",                 kKindToggle, kSrcExtraOsd, 0,                             0, 1,              kLblNone, NULL),
         TM_QROW("B-Reverse / Wavebounce", kKindToggle, kSrcExtraOsd, 1,                          0, 1,              kLblNone, NULL),
+        TM_QROW("JC / Pivot Grab",     kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
         TM_QROW("Boost Grab / DACUS",  kKindToggle, kSrcOsd,     TM_QOFF(boostGrab),             0, 1,              kLblNone, NULL),
-        TM_QROW("Jump Cancel",         kKindToggle, kSrcOsd,     TM_QOFF(jumpCancel),            0, 1,              kLblNone, NULL),
-        TM_QROW("Fastfall",            kKindToggle, kSrcOsd,     TM_QOFF(fastfall),              0, 1,              kLblNone, NULL),
-        TM_QROW("Glide Toss / Items",  kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL),
-        TM_QROW("Act Out of Lag",      kKindToggle, kSrcOsd,     TM_QOFF(actOoLag),              0, 1,              kLblNone, NULL),
-        TM_QROW("Act Out of Air",      kKindToggle, kSrcOsd,     TM_QOFF(actOoAirborne),         0, 1,              kLblNone, NULL),
-        TM_QROW("Act Out of Hitstun",  kKindToggle, kSrcOsd,     TM_QOFF(actOoHitstun),          0, 1,              kLblNone, NULL),
-        TM_QROW("SDI",                 kKindToggle, kSrcOsd,     TM_QOFF(sdi),                   0, 1,              kLblNone, NULL),
-        TM_QROW("Tech Lockout",        kKindToggle, kSrcOsd,     TM_QOFF(lockoutTimers),         0, 1,              kLblNone, NULL),
-        TM_QROW("Mash Out",            kKindToggle, kSrcOsd,     TM_QOFF(grabBreakout),          0, 1,              kLblNone, NULL)
+        TM_QROW("Glide Toss / Items",  kKindToggle, kSrcOsd,     TM_QOFF(itemThrow),             0, 1,              kLblNone, NULL)
     };
 
 #ifndef __MWERKS__
     static const char* const kMainHelp[] = {
-        "Apply Essentials, Movement, Defense, or All Off.",
+        "Apply Off, Essentials, Movement, or Defense OSD presets.",
         "Where OSD notifications appear during matches.",
         "OSD card plate style: Bare Text, Smoked, or Solid.",
         "Live controller stick and button overlays.",
@@ -293,11 +294,29 @@ namespace osdQuick {
         static_cast<u8>(offsetof(OsdSettings, itemThrow))
     };
     static const u32 kPresetMasks[4] = {
-        0x0003Fu, // Essentials
-        0x83B47u, // Movement (includes P+ Tech OSD bit 19)
-        0x2C498u, // Defense
-        0x00000u  // All Off
+        0x00000u, // Off (0, leftmost default)
+        0x0003Fu, // Essentials (1)
+        0x83B47u, // Movement (2, includes P+ Tech OSD bit 19)
+        0x2C498u  // Defense (3)
     };
+
+    static u8 recomputeQuickPreset(const QuickSetupData& d)
+    {
+        u32 mask = 0u;
+        const u8* raw = reinterpret_cast<const u8*>(&d.osd);
+        for (int i = 0; i < 19; i++)
+        {
+            if (raw[kPresetOffsets[i]] != 0) mask |= (1u << i);
+        }
+        if (d.techTrackerOsd != 0) mask |= (1u << 19);
+        if (d.rarOsd != 0) mask |= (1u << 20);
+        if (d.bReverseOsd != 0) mask |= (1u << 21);
+        for (u8 p = 0; p < 4; p++)
+        {
+            if (mask == kPresetMasks[p]) return p;
+        }
+        return main::kOsdPresetCustom;
+    }
 
     void defaultOsdSettings(OsdSettings& out)
     {
@@ -311,7 +330,7 @@ namespace osdQuick {
         out.infoBgColor = main::kInfoBgDefault;
         out.infoBgAlpha = main::kInfoAlphaDefault;
         out.timingMeter = main::kTimingMeterOff;
-        out.preset = main::kOsdPresetAllOff;
+        out.preset = main::kOsdPresetOff;
         out.techSparkle = main::kTechSparkleOff;
         out.colorblindMode = main::kColorblindOff;
         out.suggestedOsds = 1;
@@ -349,7 +368,7 @@ namespace osdQuick {
         out.general.ledgePanel = 1;
         out.general.ledgeMaxFrames = 50;
         out.general.playerInfiniteShields = cpu::kShieldsUntilHit;
-        out.display.hud = 1;
+        out.display.hud = main::kMatchHudOn;
         out.display.models = 3;
         out.display.stageModel = 1;
         out.display.effects = 1;
@@ -648,11 +667,11 @@ namespace osdQuick {
 
     static void applyPresetMask(u8 preset)
     {
-        if (preset == main::kOsdPresetCustom || preset >= main::kOsdPresetCount)
+        if (preset >= main::kOsdPresetCustom)
         {
             return;
         }
-        u32 mask = kPresetMasks[preset - 1];
+        u32 mask = kPresetMasks[preset];
         u8* raw = reinterpret_cast<u8*>(&s_data.osd);
         for (int i = 0; i < 19; i++)
         {
@@ -829,8 +848,8 @@ namespace osdQuick {
                 if (preWave1a)
                 {
                     static const u8 kOldTimingToNew[5] = {
-                        main::kTimingMeterOff, main::kTimingMeterAll, main::kTimingMeterLCancel,
-                        main::kTimingMeterWavedash, main::kTimingMeterActOut
+                        main::kTimingMeterOff, main::kTimingMeterOff, main::kTimingMeterLCancel,
+                        main::kTimingMeterWavedash, main::kTimingMeterOff
                     };
                     if (s_data.osd.timingMeter < 5u)
                     {
@@ -858,13 +877,14 @@ namespace osdQuick {
         {
             s_data.osd.bgAlpha = main::kDefaultOsdAlpha;
         }
-        if (s_data.osd.timingMeter == main::kTimingMeterActOut)
+        if (s_data.osd.timingMeter >= main::kTimingMeterCount)
         {
             s_data.osd.timingMeter = main::kTimingMeterOff;
         }
         s_data.osd.comboCounter = 0;
         clampRows(kMainRows, kMainCount);
         clampRows(kSubRows, kSubCount);
+        s_data.osd.preset = recomputeQuickPreset(s_data);
     }
 
     static void pushLive()
@@ -974,11 +994,6 @@ namespace osdQuick {
         {
             return 0;
         }
-        if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, timingMeter))
-        {
-            if (*p == main::kTimingMeterAll) return 3;
-            return (*p <= main::kTimingMeterWavedash) ? *p : 0;
-        }
         return r.source == kSrcTechOsd ? (*p ? 1 : 0) : *p;
     }
 
@@ -987,11 +1002,6 @@ namespace osdQuick {
         u8* p = rowValuePtr(r);
         if (p != NULL)
         {
-            if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, timingMeter))
-            {
-                *p = (v == 3) ? static_cast<u8>(main::kTimingMeterAll) : v;
-                return;
-            }
             *p = r.source == kSrcTechOsd ? (v ? 1 : 0) : v;
         }
     }
@@ -1028,6 +1038,9 @@ namespace osdQuick {
     static u8 s_slideTick = 0;
     static u8 s_slideMax = 0;
     static s8 s_slideDir = 0;
+    static u8 s_wallTapTick = 0;
+    static u8 s_wallFlashTick = 0;
+    static s8 s_wallDir = 0;
 
     static inline void startSlide(u8 frames, s8 dir)
     {
@@ -1036,8 +1049,21 @@ namespace osdQuick {
         s_slideDir = dir;
     }
 
+    static inline bool isQuickPresetRow(const QuickRow& r)
+    {
+        return r.source == kSrcOsd && r.offset == offsetof(OsdSettings, preset);
+    }
+
+    static void triggerQuickWallTap(s8 dir)
+    {
+        s_wallTapTick = 5;
+        s_wallFlashTick = 7;
+        s_wallDir = dir;
+        game::playMenuWallTap();
+    }
+
 #pragma dont_inline on
-    static void adjustRow(const QuickRow& r, int delta)
+    static void adjustRow(const QuickRow& r, int delta, bool wrap = false)
     {
         if (r.kind == kKindSub || r.kind == kKindAction) return;
         if (s_newerOnCard || s_olderLayoutOnCard || !rowEnabled(r))
@@ -1047,9 +1073,32 @@ namespace osdQuick {
         }
         int cur = readRowValue(r);
         int next = cur;
-        if (r.kind == kKindToggle)
+        if (isQuickPresetRow(r))
         {
-            next = cur ? 0 : 1;
+            if (wrap)
+            {
+                next = (cur + 1) % main::kOsdPresetCount;
+                if (next == main::kOsdPresetCustom) next = main::kOsdPresetOff;
+            }
+            else if (delta < 0)
+            {
+                if (cur > main::kOsdPresetOff)
+                {
+                    next = (cur == main::kOsdPresetCustom) ? static_cast<int>(main::kOsdPresetDefense) : (cur - 1);
+                }
+            }
+            else if (delta > 0)
+            {
+                if (cur < main::kOsdPresetDefense) next = cur + 1;
+            }
+        }
+        else if (r.kind == kKindToggle)
+        {
+            next = wrap ? (cur ? 0 : 1) : (delta > 0 ? 1 : (delta < 0 ? 0 : cur));
+        }
+        else if (wrap)
+        {
+            next = cur >= r.maxVal ? r.minVal : cur + 1;
         }
         else
         {
@@ -1057,9 +1106,18 @@ namespace osdQuick {
             if (next < r.minVal) next = r.minVal;
             if (next > r.maxVal) next = r.maxVal;
         }
-        if (next == cur) return;
+        if (next == cur)
+        {
+            if (!wrap && delta != 0)
+            {
+                triggerQuickWallTap(delta > 0 ? 1 : -1);
+            }
+            return;
+        }
+        s_wallTapTick = 0;
+        s_wallFlashTick = 0;
         writeRowValue(r, static_cast<u8>(next));
-        if (r.source == kSrcOsd && r.offset == offsetof(OsdSettings, preset))
+        if (isQuickPresetRow(r))
         {
             applyPresetMask(static_cast<u8>(next));
             if (!s_newerOnCard && !s_olderLayoutOnCard)
@@ -1069,7 +1127,7 @@ namespace osdQuick {
         }
         else if (r.kind == kKindToggle && !(r.source == kSrcOsd && r.offset == offsetof(OsdSettings, suggestedOsds)))
         {
-            s_data.osd.preset = main::kOsdPresetCustom;
+            s_data.osd.preset = recomputeQuickPreset(s_data);
             if (next != 0)
             {
                 Settings* live = liveSettings();
@@ -1181,6 +1239,8 @@ namespace osdQuick {
         ui::style::modalAnimReset(s_anim);
         s_slideTick = s_slideMax = 0;
         s_slideDir = 0;
+        s_wallTapTick = s_wallFlashTick = 0;
+        s_wallDir = 0;
         loadFromCardAndLive();
     }
 
@@ -1208,11 +1268,11 @@ namespace osdQuick {
         int active = activeIndividualOsdCount();
         if (active == 0)
         {
-            snprintf(buf, cap, "%s", presetLabel(main::kOsdPresetAllOff));
+            snprintf(buf, cap, "%s", presetLabel(main::kOsdPresetOff));
             return false;
         }
         u8 p = s_data.osd.preset;
-        if (p > main::kOsdPresetCustom && p < main::kOsdPresetCount && p != main::kOsdPresetAllOff)
+        if (p >= main::kOsdPresetEssentials && p < main::kOsdPresetCustom)
         {
             snprintf(buf, cap, "%s", presetLabel(p));
             return true;
@@ -1235,6 +1295,8 @@ namespace osdQuick {
         ui::style::modalAnimOpen(s_anim);
         s_slideTick = s_slideMax = 0;
         s_slideDir = 0;
+        s_wallTapTick = s_wallFlashTick = 0;
+        s_wallDir = 0;
         TM_LOG("osdquick: opened for port %d\n", port + 1);
     }
 
@@ -1306,16 +1368,7 @@ namespace osdQuick {
                 handleResetAction(curRow.offset);
                 return;
             }
-            if (curRow.kind == kKindToggle)
-            {
-                adjustRow(curRow, 1);
-            }
-            else
-            {
-                int cur = readRowValue(curRow);
-                int next = cur >= curRow.maxVal ? curRow.minVal : cur + 1;
-                adjustRow(curRow, next - cur);
-            }
+            adjustRow(curRow, 1, true);
             return;
         }
         if ((in.pressed & map.back) != 0)
@@ -1434,8 +1487,33 @@ namespace osdQuick {
                         drawValuePill(pillL43, pillR43, y, kOqRowH, isHi, on, sel);
                         if (sel && on)
                         {
-                            drawValueArrows(pillL43, pillR43, y, kOqRowH,
-                                            scaleAlpha(isHi ? kLabFocusGold : kLabGoldInk, c.paneAlpha));
+                            bool atMin = isQuickPresetRow(row) ? (v <= main::kOsdPresetOff)
+                                                               : (v <= row.minVal);
+                            bool atMax = isQuickPresetRow(row) ? (v >= main::kOsdPresetDefense)
+                                                               : (v >= row.maxVal);
+                            gfx::Rgba arrCol = isHi ? kLabFocusGold : kLabGoldInk;
+                            gfx::Rgba leftCol = atMin ? scaleAlpha(arrCol, 0.25f) : arrCol;
+                            gfx::Rgba rightCol = atMax ? scaleAlpha(arrCol, 0.25f) : arrCol;
+                            float leftShift = 0.0f;
+                            float rightShift = 0.0f;
+                            float tapOff = s_wallTapTick > 0
+                                               ? static_cast<float>(s_wallDir) * (static_cast<float>(s_wallTapTick) * 0.4f)
+                                               : 0.0f;
+                            if (s_wallFlashTick > 0)
+                            {
+                                if (s_wallDir < 0 && atMin)
+                                {
+                                    leftCol = 0xF0A830FFu;
+                                    leftShift = tapOff;
+                                }
+                                else if (s_wallDir > 0 && atMax)
+                                {
+                                    rightCol = 0xF0A830FFu;
+                                    rightShift = tapOff;
+                                }
+                            }
+                            drawValueArrowsEx(pillL43, pillR43, y, kOqRowH, scaleAlpha(leftCol, c.paneAlpha),
+                                              scaleAlpha(rightCol, c.paneAlpha), leftShift, rightShift);
                         }
                     }
                     continue;
@@ -1551,6 +1629,8 @@ namespace osdQuick {
             rowCount, cursor, s_scroll[view], dy, sxOff, stripeR, paneAlpha, 0.0f, 0, &s_anim
         };
         drawSlidingList(kListGeom, listDyn, drawQuickRowsLayer, &rowsCtx);
+        if (s_wallTapTick > 0) s_wallTapTick--;
+        if (s_wallFlashTick > 0) s_wallFlashTick--;
 
         const char* help = helpText(view, cursor);
         float hScale = scaleForCap(kTypeMeta);

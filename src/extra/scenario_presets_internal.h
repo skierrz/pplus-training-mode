@@ -96,7 +96,6 @@ namespace extra {
         bool dropIntangActive;
         bool ledgetechWallWarned;
         bool pendingRevivalExit;
-        u8 pendingDownWaitMask;
         bool fromBootMenu;
         u8 techFlashFrames;
         s8 spacingOffset;

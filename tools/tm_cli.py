@@ -528,7 +528,7 @@ AREA_DEFS = [
         "name": "controls",
         "gen": 1,
         "offset": 24,
-        "used": 12,
+        "used": 14,
         "size": 16,
         "fields": [
             ("advanceButton", 0, "B", 1),
@@ -543,6 +543,8 @@ AREA_DEFS = [
             ("menuStyle", 9, "B", 1),
             ("skipReadyGo", 10, "B", 1),
             ("replayTakeover", 11, "B", 1),
+            ("drillSuccessSound", 12, "B", 1),
+            ("drillMissSound", 13, "B", 1),
         ],
     },
     {

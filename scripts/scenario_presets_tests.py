@@ -72,14 +72,16 @@ SIDE_RIGHT, SIDE_LEFT, SIDE_RANDOM, SIDE_ALTERNATE = 0, 1, 2, 3
 VAR_OFF, VAR_LOW, VAR_MED, VAR_HIGH = 0, 1, 2, 3
 MH_AUTO, MH_NAIR, MH_FAIR, MH_UP_AIR, MH_DOWN_AIR = 0, 1, 2, 3, 4
 MH_RAPID_JAB, MH_UP_B, MH_SIDE_B, MH_DOWN_B = 5, 6, 7, 8
-OOS_GRAB, OOS_UP_B, OOS_SPOTDODGE, OOS_ROLL_AWAY, OOS_SH_NAIR, OOS_WAVEDASH, OOS_RANDOM = 0, 1, 2, 3, 4, 5, 6
+OOS_GRAB, OOS_UP_B, OOS_UPSMASH, OOS_DOWN_B, OOS_SPOTDODGE, OOS_ROLL_AWAY, OOS_SH_NAIR, OOS_SH_BAIR, OOS_WAVEDASH, OOS_RANDOM, OOS_CUSTOM = (
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+)
 LT_SPAWN_CLOSE_LOW, LT_SPAWN_DEEP_LOW, LT_SPAWN_FAR_OUT, LT_SPAWN_HIGH, LT_SPAWN_RANDOM = 0, 1, 2, 3, 4
 LT_DJ_AVAIL, LT_DJ_SPENT = 0, 1
-LT_ATK_DTILT, LT_ATK_FTILT, LT_ATK_FSMASH, LT_ATK_DSMASH, LT_ATK_DAIR, LT_ATK_NEUTRAL_B, LT_ATK_SIDE_B, LT_ATK_RANDOM = (
+LT_ATK_DSMASH, LT_ATK_DTILT, LT_ATK_FTILT, LT_ATK_FSMASH, LT_ATK_DAIR, LT_ATK_NEUTRAL_B, LT_ATK_SIDE_B, LT_ATK_RANDOM = (
     0, 1, 2, 3, 4, 5, 6, 7
 )
 SD_PLAT_LEFT, SD_PLAT_RIGHT, SD_PLAT_TOP, SD_PLAT_RANDOM = 0, 1, 2, 3
-SD_SPACE_RANDOM, SD_SPACE_CLOSE, SD_SPACE_UNDER, SD_SPACE_FAR = 0, 1, 2, 3
+SD_SPACE_CLOSE, SD_SPACE_UNDER, SD_SPACE_FAR, SD_SPACE_RANDOM = 0, 1, 2, 3
 SD_FACE_TOWARD, SD_FACE_AWAY, SD_FACE_RANDOM = 0, 1, 2
 GRAB_ACT_HOLD, GRAB_ACT_RAND_THROW, GRAB_ACT_FTHROW, GRAB_ACT_BTHROW, GRAB_ACT_UTHROW, GRAB_ACT_DTHROW, GRAB_ACT_STAND = (
     0, 1, 2, 3, 4, 5, 6
@@ -101,7 +103,7 @@ SHIELD_DEF_AERIAL, SHIELD_DEF_TILT, SHIELD_DEF_SMASH, SHIELD_DEF_DASH, SHIELD_DE
 )
 SD_ATK_SH_AERIAL, SD_ATK_TILT, SD_ATK_DSMASH, SD_ATK_OFF = 0, 1, 2, 3
 SLIDE_ATK_UNDER_UAIR, SLIDE_ATK_UNDER_FAIR, SLIDE_ATK_UNDER_NAIR, SLIDE_ATK_ON_PLAT_FTILT = 0, 1, 2, 3
-SLIDE_START_KNOCKDOWN, SLIDE_START_TUMBLE, SLIDE_START_STANDING = 0, 1, 2
+SLIDE_START_STANDING, SLIDE_START_KNOCKDOWN, SLIDE_START_TUMBLE = 0, 1, 2
 # ScenarioExtMenuState offsets and Custom preset IDs (src/main/ui/scratch_layout.h, scenarios.h).
 SCENARIO_EXT_DELTA = 92 - 36  # kScenarioExtScratchOffsetBase - kScenarioScratchOffsetBase
 SDI_PRESET_CUSTOM = 5
@@ -112,7 +114,7 @@ CC_PRESET_CUSTOM = 3
 
 DEAD_OR_STANDBY = {CT.STATUS["Dead"], CT.STATUS["Standby"]}
 
-CORRECT_NONE, CORRECT_GROUND_CLIFF_STOP, CORRECT_AIR = 0, 2, 5
+CORRECT_NONE, CORRECT_GROUND_CLIFF_STOP, CORRECT_AIR, CORRECT_GROUND_CLIFF_STOP_FRONT = 0, 2, 5, 8
 STATUS_PASS = 0x72
 STATUS_GUARD_DAMAGE = 0x1D
 STATUS_CATCH = 0x34
@@ -201,12 +203,14 @@ class ScenarioBlock:
                  leniency=1, sdi_preset=SDI_PRESET_CUSTOM, sdi_lucas_setup=0,
                  lt_mode=LT_MODE_BELOW, lt_preset=LT_BELOW_CUSTOM,
                  slide_preset=SLIDE_PRESET_CUSTOM, cc_preset=CC_PRESET_CUSTOM,
-                 cc_move=0, cc_pct=0, grab_di_goal=0, grab_mixup=0):
+                 cc_move=0, cc_pct=0, grab_di_goal=0, grab_mixup=0,
+                 random_percent=0, shield_def_delay=0):
         ext_payload = bytes([
             leniency, sdi_preset, sdi_lucas_setup,
             lt_mode, lt_preset,
             slide_preset, cc_preset, cc_move, cc_pct,
             grab_di_goal, grab_mixup,
+            random_percent, shield_def_delay,
         ])
         self.emu.h.call("write_mem", addr=self.scratch_addr + SCENARIO_EXT_DELTA, hex=ext_payload.hex())
         payload = bytes([
@@ -357,11 +361,14 @@ def scenario_combo_lab(r, sb, cb):
             f"tgt={read_combo_cfg(r.emu, r.opt.base)[1]} rec={read_cpu_opts(r.emu, r.opt.base)[39]}",
             read_combo_cfg(r.emu, r.opt.base)[0] == 1 and read_combo_cfg(r.emu, r.opt.base)[2] == 1
             and read_combo_cfg(r.emu, r.opt.base)[1] == 0 and read_cpu_opts(r.emu, r.opt.base)[39] == 1)
-    res.row("grounded 1-frame noclip 0->2 on warp", "warp=(0,0) next=(2,2)",
-            f"warp={d_warp['lastCorrectWritten']} next={d_next['lastCorrectWritten']} obs={d_next['observedCorrect']}",
-            d_warp["lastCorrectWritten"] == (CORRECT_NONE, CORRECT_NONE)
+    valid_ground_obs = (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP_FRONT)
+    res.row("grounded unified warp keeps native ground collision (no Correct_None)", "warp=(2,2) next=(2,2) obs in {2,8} pend=(0,0)",
+            f"warp={d_warp['lastCorrectWritten']} next={d_next['lastCorrectWritten']} obs={d_next['observedCorrect']} pend={d_warp['restorePending']}",
+            d_warp["lastCorrectWritten"] == (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP)
             and d_next["lastCorrectWritten"] == (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP)
-            and d_next["observedCorrect"] == (CORRECT_GROUND_CLIFF_STOP, CORRECT_GROUND_CLIFF_STOP))
+            and d_next["observedCorrect"][0] in valid_ground_obs
+            and d_next["observedCorrect"][1] in valid_ground_obs
+            and d_warp["restorePending"] == (0, 0))
 
     r.emu.advance(8)
     base_combo_resets = cb.slot(CT.CPU)["resetCount"]
@@ -589,10 +596,11 @@ def scenario_ledgetech(r, sb):
     c_en = r.g.entry(CT.CPU)
     hf = r.g.fighter(h_en)
     cf = r.g.fighter(c_en)
-    res.row("Ledgetech 1-frame noclip (HMN 0->5, CPU 0->2)", "warp=(0,0) next=(5,2)",
-            f"warp={d_warp['lastCorrectWritten']} next={d_next['lastCorrectWritten']}",
-            d_warp["lastCorrectWritten"] == (CORRECT_NONE, CORRECT_NONE)
-            and d_next["lastCorrectWritten"] == (CORRECT_AIR, CORRECT_GROUND_CLIFF_STOP))
+    res.row("Ledgetech unified warp (HMN Air=5, CPU Ground=2, no Correct_None)", "warp=(5,2) next=(5,2)",
+            f"warp={d_warp['lastCorrectWritten']} next={d_next['lastCorrectWritten']} pend={d_warp['restorePending']}",
+            d_warp["lastCorrectWritten"] == (CORRECT_AIR, CORRECT_GROUND_CLIFF_STOP)
+            and d_next["lastCorrectWritten"] == (CORRECT_AIR, CORRECT_GROUND_CLIFF_STOP)
+            and d_warp["restorePending"] == (0, 0))
     res.row("HMN Revival Platform near right ledge & CPU on lip", "hmnX in (88,104) st=0xbe",
             f"hmn=({hf['x']:.1f},{hf['y']:.1f}) st={hf['status']:#x} cpu=({cf['x']:.1f},{cf['y']:.1f})",
             88.0 < hf["x"] < 104.0 and abs(hf["y"] + 20.0) < 4.0 and hf["status"] == CT.STATUS["Rebirth"]

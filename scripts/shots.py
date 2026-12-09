@@ -534,9 +534,9 @@ def check_menu(closed_path, open_path, xscale, cursor_row, count, disabled_rows=
             add(name + " left edge", BOX_X[0], f"inside {rounded(a)} / {rounded(e_in)}, outside {rounded(b)} / {rounded(e_out)}",
                 close(a, e_in, tol_colour) and close(b, e_out, tol_colour))
         if is_off and row == cursor_row:
-            tb = dark_text_box(opened, row_rect(row, BOX_X[0] + 14, BOX_X[1] - 14, 2))
+            tb = dark_text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2))
         else:
-            tb = text_box(opened, row_rect(row, BOX_X[0] + 14, BOX_X[1] - 14, 2))
+            tb = text_box(opened, row_rect(row, BOX_X[0] + 22, BOX_X[1] - 22, 2))
         if tb:
             centre = (tb[0] + tb[2]) / 2
             add(name + " text centre", VALUE_CENTRE, round(centre, 1), abs(centre - VALUE_CENTRE) <= 3)

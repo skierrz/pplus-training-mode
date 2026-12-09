@@ -28,8 +28,8 @@ namespace extra {
             kCurUtilCount = 3,
             kCurMaxMain = 14,
             kCurMaxVis = 14,
-            kCurMaxPref = 13,
-            kCurMaxSub = 18,
+            kCurMaxPref = 16,
+            kCurMaxSub = 20,
             kBttModeScratchTimed60 = 1,  // 0 = Timed 30s, 1 = Timed 60s, 2 = Infinite
             kBttModeScratchInfinite = 2,
             kSynthPage = 0xFEu
@@ -88,7 +88,9 @@ namespace extra {
             kSynthItemRefill = 24,
             kSynthItemDummy = 25,
             kSynthTcMoveCpu = 26,
-            kSynthTcMoveHmn = 27
+            kSynthTcMoveHmn = 27,
+            kSynthRandomPercent = 28,
+            kSynthShieldDefDelay = 29
         };
 
         struct RowRef {
@@ -138,11 +140,11 @@ namespace extra {
             "Reset\0"                    // 8
             "Reset to Ledge\0"           // 9
             "Wavedash\0"                 // 10
-            "Wavedash / Waveland\0"      // 11
-            "Reset / Restart\0"          // 12
+            "Wavedash\0"                 // 11
+            "Reset Run\0"                // 12
             "L-Cancel\0"                 // 13
-            "Float / DJC\0"              // 14
-            "Float / Hover & DJC\0"      // 15
+            "Float & DJC\0"              // 14
+            "Float & DJC\0"              // 15
             "Powershield\0"              // 16
             "Combo\0"                    // 17
             "Combo Lab\0"                // 18
@@ -152,11 +154,11 @@ namespace extra {
             "Tech Options\0"             // 22
             "Reset Tech Settings\0"      // 23
             "Edgeguard\0"                // 24
-            "More Setup\0"               // 25
+            "Stage & Speed\0"            // 25
             "Reset Edge Settings\0"      // 26
             "Visuals\0"                  // 27
             "OSDs\0"                     // 28
-            "Prefs\0"                    // 29
+            "Preferences\0"              // 29
             "Credits\0"                  // 30
             "Return to Mode Select\0"    // 31
             "Reset Now\0"                // 32
@@ -166,15 +168,15 @@ namespace extra {
             "SDI Training\0"             // 36
             "Reset SDI Settings\0"       // 37
             "Ledgetech\0"                // 38
-            "Ledgetech & Walltech\0"     // 39
+            "Ledgetech\0"                // 39
             "Slide-Off\0"                // 40
             "Crouch Cancel\0"            // 41
-            "Crouch Cancelling\0"        // 42
+            "Crouch Cancel\0"            // 42
             "Shield Drop\0"              // 43
-            "Shield / OoS\0"             // 44
-            "Shield Pressure / OoS\0"    // 45
-            "Grab / DI\0"                // 46
-            "Grab Defense / Throw DI\0"  // 47
+            "Shield Pressure\0"          // 44
+            "Shield Pressure\0"          // 45
+            "Grab Defense\0"             // 46
+            "Grab Defense\0"             // 47
             "Reset Mode Settings\0"      // 48
             "Preferences\0"              // 49
             "Footstool\0"                // 50
@@ -185,8 +187,9 @@ namespace extra {
             "Reset Shield Settings\0"    // 55
             "Reset Grab Settings\0"      // 56
             "Item Training\0"            // 57
-            "Give Item / Reset\0"        // 58
-            "Reset Item Settings";       // 59
+            "Give Item\0"                // 58
+            "Reset Item Settings\0"      // 59
+            "Stage & Rules";             // 60
 #endif
 
         const char* curDesc(int idx)
@@ -311,20 +314,19 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [55..65] Combo Lab Subpage "CPU & Lab Setup" (11 rows)
-            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 2},   // Side
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_SCENARIOS, 55},  // Randomize Position
-            {ui::pages::P_SCENARIOS, 56},  // Randomize Damage
-            {kSynthPage, kSynthLinkCpu},   // CPU Options > (P_CPU)
+            // [55..64] Combo Lab Subpage "CPU & Lab Setup" (10 rows)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {kSynthPage, kSynthLinkCpu},       // CPU Options > (P_CPU)
             {kSynthPage, kSynthLinkStageCast}, // Stage & Cast > (P_STAGE_CAST)
-            {ui::pages::P_GENERAL, 7},     // Camera
-            {ui::pages::P_GENERAL, 6},     // Move Staling
-            {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 4},     // Frame Advance
+            {ui::pages::P_GENERAL, 7},         // Camera
+            {ui::pages::P_GENERAL, 6},         // Move Staling
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
 
-            // [66..72] Techchase Main (7 rows)
+            // [65..71] Techchase Main (7 rows)
             {ui::pages::P_SCENARIOS, 10},  // Setup
             {ui::pages::P_SCENARIOS, 11},  // Position
             {ui::pages::P_SCENARIOS, 12},  // Escape
@@ -333,26 +335,27 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [73..89] Techchase Subpage "Tech Options" (17 rows)
-            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 2},   // Side
-            {kSynthPage, kSynthTcMoveCpu}, // Move CPU
-            {kSynthPage, kSynthTcMoveHmn}, // Move HMN
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_SCENARIOS, 13},  // Reaction Timer
-            {ui::pages::P_SCENARIOS, 14},  // Tech Invisibility
-            {ui::pages::P_SCENARIOS, 15},  // Invisibility Delay (hidden unless Hide CPU)
-            {ui::pages::P_SCENARIOS, 16},  // Tech Sound Cue
-            {ui::pages::P_SCENARIOS, 17},  // Tumble Drift
-            {ui::pages::P_TECH, 7},        // Mixup Weights > (P_TECH_WEIGHTS)
-            {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 4},     // Frame Advance
-            {ui::pages::P_STAGE_CAST, 1},  // Hazards
-            {ui::pages::P_STAGE_CAST, 2},  // Platforms
-            {ui::pages::P_STAGE_CAST, 3},  // Left Platform
-            {ui::pages::P_STAGE_CAST, 4},  // Right Platform
+            // [72..89] Techchase Subpage "Tech Options" (18 rows)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {kSynthPage, kSynthTcMoveCpu},     // Move CPU
+            {kSynthPage, kSynthTcMoveHmn},     // Move Player
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_SCENARIOS, 13},      // Reaction Timer
+            {ui::pages::P_SCENARIOS, 14},      // Tech Invisibility
+            {ui::pages::P_SCENARIOS, 15},      // Invisibility Delay (hidden unless Hide CPU)
+            {ui::pages::P_SCENARIOS, 16},      // Tech Sound Cue
+            {ui::pages::P_SCENARIOS, 17},      // Tumble Drift
+            {ui::pages::P_TECH, 7},            // Mixup Weights > (P_TECH_WEIGHTS)
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
+            {ui::pages::P_STAGE_CAST, 2},      // Platforms
+            {ui::pages::P_STAGE_CAST, 3},      // Left Platform
+            {ui::pages::P_STAGE_CAST, 4},      // Right Platform
 
-            // [88..97] Edgeguard Main (10 rows; 7-8 visible)
+            // [90..99] Edgeguard Main (10 rows; 7-8 visible)
             {ui::pages::P_SCENARIOS, 19},  // Setup
             {ui::pages::P_SCENARIOS, 20},  // Launch Strength (Launch only)
             {ui::pages::P_SCENARIOS, 21},  // Distance (Spawn only)
@@ -360,43 +363,45 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 23},  // Recovery Mixup
             {ui::pages::P_SCENARIOS, 24},  // Reset On
             {ui::pages::P_SCENARIOS, 2},   // Side
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [98..107] Edgeguard Subpage "More Setup" (10 rows; Wolf Flash kept here)
-            {ui::pages::P_CPU, 0},         // CPU Damage
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_CPU, 16},        // Ledge Option
-            {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 4},     // Frame Advance
-            {ui::pages::P_STAGE_CAST, 1},  // Hazards
-            {ui::pages::P_STAGE_CAST, 2},  // Platforms
-            {ui::pages::P_STAGE_CAST, 3},  // Left Platform
-            {ui::pages::P_STAGE_CAST, 4},  // Right Platform
-            {ui::pages::P_STAGE_CAST, 32}, // Wolf Flash Guide
+            // [100..110] Edgeguard Subpage "Stage & Rules" (11 rows; Wolf Flash kept here)
+            {ui::pages::P_CPU, 0},             // CPU Damage
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_CPU, 16},            // Ledge Option
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
+            {ui::pages::P_STAGE_CAST, 2},      // Platforms
+            {ui::pages::P_STAGE_CAST, 3},      // Left Platform
+            {ui::pages::P_STAGE_CAST, 4},      // Right Platform
+            {ui::pages::P_STAGE_CAST, 32},     // Wolf Flash Guide
 
-            // [108..116] SDI Training Main (9 rows; 6-7 visible)
+            // [111..119] SDI Training Main (9 rows; 6-7 visible)
             {kSynthPage, kSynthSdiPreset},     // Preset
             {kSynthPage, kSynthSdiLucasSetup}, // Lucas Setup (Lucas only)
             {ui::pages::P_SCENARIOS, 42},      // Multi-Hit Move (Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
             {kSynthPage, kSynthLeniency},      // Difficulty
             {ui::pages::P_SCENARIOS, 2},       // Side
-            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [117..123] SDI Training Subpage "More Setup" (7 rows; grounded)
-            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_GENERAL, 0},     // P1 Damage
-            {ui::pages::P_GENERAL, 1},     // Lock P1 Damage
-            {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 4},     // Frame Advance
-            {ui::pages::P_STAGE_CAST, 1},  // Hazards
+            // [120..127] SDI Training Subpage "Stage & Rules" (8 rows; grounded)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_GENERAL, 0},         // P1 Damage
+            {ui::pages::P_GENERAL, 1},         // Lock P1 Damage
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
 
-            // [124..134] Ledgetech Main (11 rows; 8-9 visible)
+            // [128..138] Ledgetech Main (11 rows; 8-9 visible)
             {kSynthPage, kSynthLtMode},        // Mode
             {kSynthPage, kSynthLtBelowPreset}, // Preset (Below-Ledge)
             {kSynthPage, kSynthLtSpikePreset}, // Preset (Offstage Spike)
@@ -405,33 +410,45 @@ namespace extra {
             {ui::pages::P_SCENARIOS, 30},      // CPU Swing
             {ui::pages::P_SCENARIOS, 31},      // Spawn Position
             {kSynthPage, kSynthLeniency},      // Difficulty
-            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [135..142] Ledgetech Subpage "More Setup" (8 rows; ledge mode)
-            {ui::pages::P_SCENARIOS, 29},  // Start
-            {ui::pages::P_SCENARIOS, 32},  // P1 Double Jump
-            {ui::pages::P_SCENARIOS, 2},   // Side
-            {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
-            {ui::pages::P_GENERAL, 5},     // Game Speed
-            {ui::pages::P_GENERAL, 4},     // Frame Advance
-            {ui::pages::P_STAGE_CAST, 1},  // Hazards
+            // [139..147] Ledgetech Subpage "Stage & Rules" (9 rows; ledge mode)
+            {ui::pages::P_SCENARIOS, 29},      // Start
+            {ui::pages::P_SCENARIOS, 32},      // P1 Double Jump
+            {ui::pages::P_SCENARIOS, 2},       // Side
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
 
-            // [143..149] Slide-Off Main (7 rows; 6 visible)
+            // [148..154] Slide-Off Main (7 rows; 6 visible)
             {kSynthPage, kSynthSlidePreset},   // Preset
             {ui::pages::P_SCENARIOS, 39},      // CPU Attack (Custom only)
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
             {ui::pages::P_SCENARIOS, 2},       // Side
-            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [150..158] Slide-Off Subpage "More Setup" (9 rows; [151..158] = 8 rows shared by Shield Drop)
-            {ui::pages::P_SCENARIOS, 38},  // P1 Start
+            // [155..164] Slide-Off Subpage "Stage & Rules" (10 rows)
+            {ui::pages::P_SCENARIOS, 38},      // P1 Start
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
+            {ui::pages::P_STAGE_CAST, 2},      // Platforms
+            {ui::pages::P_STAGE_CAST, 3},      // Left Platform
+            {ui::pages::P_STAGE_CAST, 4},      // Right Platform
+
+            // [165..172] Shield Drop Subpage "Stage & Rules" (8 rows; no Random %)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
+            {ui::pages::P_SCENARIOS, 3},   // Random Spacing
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
@@ -439,70 +456,79 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},  // Left Platform
             {ui::pages::P_STAGE_CAST, 4},  // Right Platform
 
-            // [159..163] Grounded Scenario Subpage "More Setup" (5 rows: CC, Shield Pressure, Grab)
+            // [173..178] Grounded Scenario Subpage "Stage & Rules" with Random % (6 rows: CC, Grab)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset
+            {ui::pages::P_SCENARIOS, 3},       // Random Spacing
+            {kSynthPage, kSynthRandomPercent}, // Random %
+            {ui::pages::P_GENERAL, 5},         // Game Speed
+            {ui::pages::P_GENERAL, 4},         // Frame Advance
+            {ui::pages::P_STAGE_CAST, 1},      // Hazards
+
+            // [179..183] Grounded Scenario Subpage "Stage & Rules" without Random % (5 rows: Shield Pressure)
             {ui::pages::P_SCENARIOS, 1},   // Auto-Reset
-            {ui::pages::P_SCENARIOS, 3},   // Spacing & % Jitter
+            {ui::pages::P_SCENARIOS, 3},   // Random Spacing
             {ui::pages::P_GENERAL, 5},     // Game Speed
             {ui::pages::P_GENERAL, 4},     // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},  // Hazards
 
-            // [164..172] Crouch Cancelling Main (9 rows; 8 visible)
+            // [184..192] Crouch Cancel Main (9 rows; 8 visible)
             {kSynthPage, kSynthCcPreset},      // Preset
             {kSynthPage, kSynthCcMove},        // CPU Move (Fox/Marth/Custom: D-Tilt/F-Tilt/Mix)
-            {kSynthPage, kSynthCcMoveSheik},   // CPU Move (Sheik: F-Tilt/Dash Atk/Mix)
+            {kSynthPage, kSynthCcMoveSheik},   // CPU Move (Sheik: F-Tilt/Dash Attack/Mix)
             {kSynthPage, kSynthCcPercent},     // P1 Damage
             {kSynthPage, kSynthSwapCpu},       // Load Preset CPU
             {ui::pages::P_SCENARIOS, 2},       // Side
-            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [173..179] Shield Drop Main (7 rows)
+            // [193..199] Shield Drop Main (7 rows)
             {ui::pages::P_SCENARIOS, 34},  // Platform
             {ui::pages::P_SCENARIOS, 35},  // CPU Attack
             {ui::pages::P_SCENARIOS, 36},  // CPU Spacing
             {ui::pages::P_SCENARIOS, 37},  // CPU Facing
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},  // Reset Now
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
 
-            // [180..187] Shield Pressure / OoS Main (8 rows; 6-7 visible)
-            {ui::pages::P_SCENARIOS, 25},  // Role
-            {ui::pages::P_SCENARIOS, 26},  // CPU OoS (Offense)
-            {ui::pages::P_SCENARIOS, 27},  // Edit Shield Pool (Offense + Custom Pool)
-            {ui::pages::P_SCENARIOS, 28},  // CPU Attack (Defense)
-            {ui::pages::P_SCENARIOS, 2},   // Side
-            {kSynthPage, kSynthSubMenu},   // More Setup >
-            {ui::pages::P_SCENARIOS, 43},  // Reset Now
-            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            // [200..208] Shield Pressure Main (9 rows; 6-7 visible)
+            {ui::pages::P_SCENARIOS, 25},       // Role
+            {ui::pages::P_SCENARIOS, 26},       // CPU OoS (Offense)
+            {ui::pages::P_SCENARIOS, 27},       // Edit OoS Mix (Offense + Custom Mix)
+            {ui::pages::P_SCENARIOS, 28},       // CPU Attack (Defense)
+            {kSynthPage, kSynthShieldDefDelay}, // Random Delay (Defense)
+            {ui::pages::P_SCENARIOS, 2},        // Side
+            {kSynthPage, kSynthSubMenu},        // Stage & Rules >
+            {ui::pages::P_SCENARIOS, 43},       // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},       // Fighter Swap >
 
-            // [188..195] Grab Defense / Throw DI Main (8 rows; 6-8 visible)
+            // [209..216] Grab Defense Main (8 rows; 6-8 visible)
             {ui::pages::P_SCENARIOS, 40},      // CPU Action
             {kSynthPage, kSynthGrabDiGoal},    // DI Goal (Throw modes)
             {kSynthPage, kSynthGrabMixup},     // Throw Mixup (Throw modes)
             {ui::pages::P_SCENARIOS, 41},      // P1 Damage
             {ui::pages::P_SCENARIOS, 2},       // Side
-            {kSynthPage, kSynthSubMenu},       // More Setup >
+            {kSynthPage, kSynthSubMenu},       // Stage & Rules >
             {ui::pages::P_SCENARIOS, 43},      // Reset Now
             {ui::pages::P_STAGE_CAST, 0},      // Fighter Swap >
 
-            // [196..200] Footstool Main (5 rows)
+            // [217..221] Footstool Main (5 rows)
             {ui::pages::P_SCENARIOS, 45},  // Practice Mode
             {ui::pages::P_CPU, 3},         // CPU Behavior (Stand / Shield / Crouch / Jump)
-            {kSynthPage, kSynthRestart},   // Reset / Restart
+            {kSynthPage, kSynthRestart},   // Reset Run
             {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
-            {kSynthPage, kSynthSubMenu},   // More Setup >
+            {kSynthPage, kSynthSubMenu},   // Stage & Speed >
 
-            // [201..207] Item Training Main (7 rows)
+            // [222..228] Item Training Main (7 rows)
             {kSynthPage, kSynthItemFocus},  // Focus
             {kSynthPage, kSynthItemChoice}, // Item
             {kSynthPage, kSynthItemRefill}, // Auto-Refill
             {kSynthPage, kSynthItemDummy},  // Practice Dummy
-            {kSynthPage, kSynthRestart},    // Give Item / Reset
+            {kSynthPage, kSynthRestart},    // Give Item
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
-            {kSynthPage, kSynthSubMenu}     // More Setup >
+            {kSynthPage, kSynthSubMenu}     // Stage & Speed >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 210, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 229, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -617,7 +643,7 @@ namespace extra {
              kCmShowOsdPresets | kCmKeepDpadUp | kCmKeepDpadDown | kCmKeepSavestateDp
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
              44, 55,
-             kCurModeComboLab, kCurVisSandbox, 11, 11,
+             kCurModeComboLab, kCurVisSandbox, 11, 10,
              17, 18, 19, 20, 8, 19, 23, 24, 32, 0},
 
             // 8: Techchase
@@ -627,8 +653,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             66, 73,
-             kCurModeTechchase, kCurVisFocused, 7, 17,
+             65, 72,
+             kCurModeTechchase, kCurVisFocused, 7, 18,
              21, 21, 22, 23, 8, 20, 23, 24, 32, 0},
 
             // 9: Edgeguard
@@ -639,8 +665,8 @@ namespace extra {
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
              90, 100,
-             kCurModeEdgeguard, kCurVisFocused, 10, 10,
-             24, 24, 25, 26, 8, 21, 23, 24, 32, 0},
+             kCurModeEdgeguard, kCurVisFocused, 10, 11,
+             24, 24, 60, 26, 8, 21, 23, 24, 32, 0},
 
             // 10: SDI Training
             {kOsdMaskSdi, kOsdMaskSdi,
@@ -648,19 +674,19 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             110, 119,
-             kCurModeSdi, kCurVisFocused, 9, 7,
-             35, 36, 25, 37, 8, 30, 23, 24, 32, 0},
+             111, 120,
+             kCurModeSdi, kCurVisFocused, 9, 8,
+             35, 36, 60, 37, 8, 30, 23, 24, 32, 0},
 
-            // 11: Ledgetech & Walltech
+            // 11: Ledgetech
             {kOsdMaskLedgetech, kOsdMaskLedgetech,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             126, 137,
-             kCurModeLedgetech, kCurVisFocused, 11, 8,
-             38, 39, 25, 51, 8, 31, 23, 24, 32, 0},
+             128, 139,
+             kCurModeLedgetech, kCurVisFocused, 11, 9,
+             38, 39, 60, 51, 8, 31, 23, 24, 32, 0},
 
             // 12: Slide-Off
             {kOsdMaskSlideOff, kOsdMaskSlideOff,
@@ -668,19 +694,19 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             145, 152,
-             kCurModeSlideOff, kCurVisFocused, 7, 9,
-             40, 40, 25, 52, 8, 39, 23, 24, 32, 0},
+             148, 155,
+             kCurModeSlideOff, kCurVisFocused, 7, 10,
+             40, 40, 60, 52, 8, 39, 23, 24, 32, 0},
 
-            // 13: Crouch Cancelling
+            // 13: Crouch Cancel
             {kOsdMaskCc, kOsdMaskCc,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             166, 161,
-             kCurModeCc, kCurVisFocused, 9, 5,
-             41, 42, 25, 53, 8, 40, 23, 24, 32, 0},
+             184, 173,
+             kCurModeCc, kCurVisFocused, 9, 6,
+             41, 42, 60, 53, 8, 40, 23, 24, 32, 0},
 
             // 14: Shield Drop (D-Pad Up hard-bound to cycle platform -> drop kCmKeepDpadUp)
             {kOsdMaskShieldDrop, kOsdMaskShieldDrop,
@@ -688,36 +714,36 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             175, 153,
+             193, 165,
              kCurModeShieldDrop, kCurVisNoDi, 7, 8,
-             43, 43, 25, 54, 8, 41, 23, 24, 32, 0},
+             43, 43, 60, 54, 8, 41, 23, 24, 32, 0},
 
-            // 15: Shield Pressure / OoS
+            // 15: Shield Pressure
             {kOsdMaskShieldPressure, kOsdMaskShieldPressure,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedAllowCpuOptions | kCuratedResetLayer2,
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             182, 161,
-             kCurModeShieldPressure, kCurVisNoDi, 8, 5,
-             44, 45, 25, 55, 8, 42, 23, 24, 32, 0},
+             200, 179,
+             kCurModeShieldPressure, kCurVisNoDi, 9, 5,
+             44, 45, 60, 55, 8, 42, 23, 24, 32, 0},
 
-            // 16: Grab Defense / Throw DI
+            // 16: Grab Defense
             {kOsdMaskGrabDefense, kOsdMaskGrabDefense,
              kCuratedAllowStageOptions | kCuratedAllowGameSpeed | kCuratedResetLayer2,
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             190, 161,
-             kCurModeGrabDefense, kCurVisFocused, 8, 5,
-             46, 47, 25, 56, 8, 43, 23, 24, 32, 0},
+             209, 173,
+             kCurModeGrabDefense, kCurVisFocused, 8, 6,
+             46, 47, 60, 56, 8, 43, 23, 24, 32, 0},
 
             // 17: Footstool (D-Pad Up hard-bound to footstool -> drop kCmKeepDpadUp; Lab CPU control)
             {kOsdMaskFootstool, kOsdMaskFootstool, kDrillAllowBase | kCuratedAllowCpuOptions, kCuratedAllowGameSpeed,
              kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             198, 6,
+             217, 6,
              kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 8, 50, 22, 24, 12, 0},
 
@@ -728,7 +754,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             203, 0,
+             222, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
              57, 57, 25, 59, 8, 54, 22, 24, 58, 0}
         };
@@ -873,6 +899,11 @@ namespace extra {
         {
             return ui::pages::cpuLabControl()
                    && ui::pages::scenarioMenuState()->edgeguardReset != kEgResetLedgeGrab;
+        }
+
+        bool shieldDefenseEnabled()
+        {
+            return ui::pages::scenarioMenuState()->shieldRole == 1u;
         }
 
         bool subMenuHasEnabledRow()
@@ -1104,32 +1135,34 @@ namespace extra {
             TM_L("Strict") TM_L("Normal") TM_L("Forgiving")
             TM_L("Fox U-Throw") TM_L("Lucas U-Smash") TM_L("Squirtle U-Smash")
             TM_L("Sonic U-Smash") TM_L("Fox Drill") TM_L("Custom")
-            TM_L("Direct") TM_L("D-Air Confirm")
+            TM_L("Direct") TM_L("Dair Confirm")
             TM_L("Below-Ledge") TM_L("Offstage Spike")
             TM_L("Marth F-Smash") TM_L("Marth D-Tilt") TM_L("Roy F-Smash")
             TM_L("Falco D-Smash") TM_L("Custom")
-            TM_L("Falco D-Air") TM_L("DK D-Air") TM_L("Ganon D-Air") TM_L("Custom")
-            TM_L("Marth U-Air") TM_L("Roy U-Air") TM_L("Fox U-Air") TM_L("Custom")
+            TM_L("Falco Dair") TM_L("DK Dair") TM_L("Ganon Dair") TM_L("Custom")
+            TM_L("Marth Uair") TM_L("Roy Uair") TM_L("Fox Uair") TM_L("Custom")
             TM_L("Fox") TM_L("Marth") TM_L("Sheik") TM_L("Custom")
             TM_L("D-Tilt") TM_L("F-Tilt") TM_L("Mix")
             TM_L("0%") TM_L("15%") TM_L("30%") TM_L("50%")
             TM_L("Auto") TM_L("Survival") TM_L("Away") TM_L("In")
             TM_L("Instant") TM_L("Pummel") TM_L("Hold") TM_L("Random")
-            TM_L("F-Tilt") TM_L("Dash Atk") TM_L("Mix")
+            TM_L("F-Tilt") TM_L("Dash Attack") TM_L("Mix")
             TM_L("Free Item Lab") TM_L("Aerial Glide Toss") TM_L("Grounded Glide Toss")
             TM_L("Plat Z-Drop") TM_L("Z-Juggling")
             TM_L("Auto (Fighter)") TM_L("Banana Peel") TM_L("Home-Run Bat") TM_L("Capsule")
             TM_L("Mr. Saturn") TM_L("Bob-omb") TM_L("Peach Turnip") TM_L("Link Bomb") TM_L("Snake Grenade")
-            TM_L("On Empty") TM_L("Manual (D-Right)")
+            TM_L("On Empty") TM_L("Manual")
             TM_L("Off") TM_L("Stand") TM_L("Shield") TM_L("Juggle CPU")
+            TM_L("Off") TM_L("+-6%") TM_L("+-14%") TM_L("+-25%")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 75, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 79, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
             "Mode\0Camera\0CPU Movement\0Difficulty\0Preset\0Lucas Setup\0"
             "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
-            "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move HMN";
+            "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
+            "Random %\0Random Delay";
 #endif
 
         const char* synthName(u8 idx)
@@ -1148,7 +1181,7 @@ namespace extra {
             };
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
             static const u8 kItm = ui::kItemScratchOffset;
-            static const ChoiceDesc kChoices[20] = {
+            static const ChoiceDesc kChoices[21] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
@@ -1168,7 +1201,8 @@ namespace extra {
                 {kSynthItemFocus, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, focus), 5, 0, 11, 6, 0, 55},
                 {kSynthItemChoice, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, itemChoice), 9, 0, 12, 7, 0, 60},
                 {kSynthItemRefill, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, refillMode), 2, 0, 13, 7, 0, 69},
-                {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 7, 0, 71}
+                {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 7, 0, 71},
+                {kSynthRandomPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, randomPercent), 4, 0, 17, 4, 0, 75}
             };
             static void (*const kCbs[8])() = {
                 NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged,
@@ -1180,7 +1214,7 @@ namespace extra {
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 21; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1251,6 +1285,17 @@ namespace extra {
                 o.kind = ui::kKindFunc;
                 o.name = synthName(16);
                 o.onChange = tcMoveHmnPressed;
+                break;
+            case kSynthShieldDefDelay:
+                o.kind = ui::kKindToggle;
+                o.flags = ui::kFlagScratch | ui::kFlagHideWhenDisabled;
+                o.offset = static_cast<u16>(kExt + offsetof(ui::pages::ScenarioExtMenuState, shieldDefRandomDelay));
+                o.min = 0;
+                o.max = 1;
+                o.def = 0;
+                o.name = synthName(18);
+                o.onChange = scenarioExtChanged;
+                o.enabled = shieldDefenseEnabled;
                 break;
             default:
                 break;
@@ -1345,12 +1390,14 @@ namespace extra {
             // 4. Tab 3 Prefs page (dynamically composed from descriptor flags)
             int pCnt = 0;
             bool gated = gateSpeed;
-            const RowRef kFixedHead[3] = {
+            const RowRef kFixedHead[5] = {
                 {ui::pages::P_CONTROLS, 6},  // Menu Style
                 {ui::pages::P_CONTROLS, 7},  // Menu Accent
-                {ui::pages::P_DISPLAY, 11}   // Colorblind Mode
+                {ui::pages::P_DISPLAY, 11},  // Colorblind Mode
+                {ui::pages::P_CONTROLS, 8},  // Drill Success Sound
+                {ui::pages::P_CONTROLS, 9}   // Drill Miss Sound
             };
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 5; i++)
             {
                 net.prefSrcActive[pCnt] = kFixedHead[i];
                 net.prefOpts[pCnt] = base[kFixedHead[i].page]->options[kFixedHead[i].row];
@@ -1614,18 +1661,31 @@ namespace extra {
                 {
                     if (s_activeMode == kCurModeComboLab) return curDesc(52);
                     if (s_activeMode == kCurModeTechchase) return curDesc(53);
-                    const bool isDrill = (s_activeMode == kCurModeBtt || s_activeMode == kCurModeLedgedash
-                                          || s_activeMode == kCurModeWavedash || s_activeMode == kCurModeLCancel
-                                          || s_activeMode == kCurModeHoverFloat || s_activeMode == kCurModePowershield
-                                          || s_activeMode == kCurModeFootstoolAgt
-                                          || s_activeMode == kCurModeItemTraining);
-                    return curDesc(isDrill ? 51 : 27);
+                    if (s_activeMode == kCurModeLedgedash || s_activeMode == kCurModePowershield
+                        || s_activeMode == kCurModeFootstoolAgt)
+                    {
+                        return curDesc(62);
+                    }
+                    if (s_activeMode == kCurModeBtt || s_activeMode == kCurModeWavedash
+                        || s_activeMode == kCurModeLCancel || s_activeMode == kCurModeHoverFloat
+                        || s_activeMode == kCurModeItemTraining)
+                    {
+                        return curDesc(51);
+                    }
+                    if (s_activeMode == kCurModeShieldDrop) return curDesc(63);
+                    if (s_activeMode == kCurModeShieldPressure) return curDesc(65);
+                    if (s_activeMode == kCurModeSdi || s_activeMode == kCurModeLedgetech
+                        || s_activeMode == kCurModeCc || s_activeMode == kCurModeGrabDefense)
+                    {
+                        return curDesc(64);
+                    }
+                    return curDesc(27);
                 }
-                static const u8 kSynthDesc[28] = {
+                static const u8 kSynthDesc[30] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61
+                    55, 56, 57, 58, 60, 61, 66, 67
                 };
-                if (ref.row >= 28) return NULL;
+                if (ref.row >= 30) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;
@@ -1640,7 +1700,7 @@ namespace extra {
             if (pageId == 0xFFu)
             {
                 if (row == 0) return curDesc(d.mainDescIdx);
-                if (row == 1) return curDesc(s_scope.soloP1Values ? 1 : 11);
+                if (row == 1) return curDesc((s_scope.soloP1Values || d.visualsKind == kCurVisNoDi) ? 1 : 11);
                 if (row == 2) return curDesc(s_activeMode == kCurModeBtt ? 2 : 12);
                 if (row == 3) return curDesc(s_activeMode == kCurModeBtt ? 3 : 13);
                 int u = static_cast<int>(row) - kCurCatCount;

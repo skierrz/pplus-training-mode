@@ -375,11 +375,12 @@ TEST(prop_scenarios, scenario_streaks_ledgetech_combo_trainer_and_break_targets)
 
             extra::ComboStepAction act;
             extra::stepComboTrainer(cfg, in, st, act);
-            if (mustRestoreNext && !act.setCorrectNone)
+            if (act.doWarp)
             {
-                CHECK(act.restoreCorrect);
+                CHECK_EQ(static_cast<int>(act.warpFalling ? extra::kCorrectAir : extra::kCorrectGroundCliffStop),
+                         static_cast<int>(st.lastCorrectWritten));
             }
-            mustRestoreNext = act.setCorrectNone;
+            (void)mustRestoreNext;
         }
     }
 

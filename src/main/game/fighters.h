@@ -53,6 +53,9 @@ namespace game {
     bool findFighter(bool cpu, FighterRef& out);
     // The active fighter matching HUD slot `playerNo` (0-3); false if absent.
     bool findFighterByPlayer(int playerNo, FighterRef& out);
+    // Primary human fighter's HUD slot (0-3, or `fallback` if none) and controller port (0-7, or -1).
+    int primaryHumanPlayer(int fallback = -1);
+    int primaryHumanPort();
 
     bool readState(const FighterRef& ref, FighterState& out);
 

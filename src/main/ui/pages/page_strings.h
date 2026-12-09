@@ -12,6 +12,7 @@ namespace pages {
 #ifdef __MWERKS__
     void pageStringsAttach();
     void pageStringsDetach();
+    void pagesBindStrings(const char* buf, u32 rawLen);
     bool pageStringsReady();
     const char* pageStr(u16 offset);
 #endif

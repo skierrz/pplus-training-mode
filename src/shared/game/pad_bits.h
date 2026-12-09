@@ -34,6 +34,28 @@ namespace game {
         kPadCorePlus = 0x00800000u     // Classic host Wiimote +
     };
 
+    // Action buttons (Attack, Special, Jump, Grab) suppressed until release
+    // across automatic rep warps so previous-rep mashing cannot bleed into
+    // frame 1 of a fresh rep. Explicitly EXCLUDES Shield (GCC/Classic L & R,
+    // sideways Wiimote B/kPadL, Nunchuk Z) and movement (sticks / sideways D-pad)
+    // so defensive Shield holds and movement stay 0ms-responsive on reset.
+    inline u32 resetActionButtonsMask(u32 controllerType)
+    {
+        switch (controllerType)
+        {
+        case gfPadType::GCC:
+            return kPadA | kPadB | kPadX | kPadY | kPadZ;
+        case gfPadType::WII_CLASSIC:
+            return kPadA | kPadB | kPadX | kPadY | kPadZ | kPadClassicZL | kPadClassicZR;
+        case gfPadType::WIIMOTE:
+            return kPadA | kPadB | kPadWii1 | kPadWii2 | kPadWiiA;
+        case gfPadType::NUNCHUK:
+            return kPadA | kPadB | kPadX | kPadNunchukC | kPadWiiA | kPadWiiB;
+        default:
+            return kPadA | kPadB | kPadX | kPadY | kPadZ;
+        }
+    }
+
     // Matches Brawl CSS controller scan (0x806894C0-D4): Wii ports 4-7 require
     // both m_error == NONE and an identified Wii controller type (1-3).
     inline bool padConnected(int port, const gfPadStatus& pad)

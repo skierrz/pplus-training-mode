@@ -587,7 +587,7 @@ def run_strict_gx_d3d_mmu(rel, cpu_core=5):
             (SET_HITBOX_COLOR_MODE, 1),
             (SET_DI_VECTOR_MODE, 3),
             (PSA.S_PSA_INSPECTOR, 1),
-            (SET_TIMING_METER, 4),
+            (SET_TIMING_METER, 2),
             (SET_HITBOX_ARROWS, 2),
         )
         for off, val in overlay_writes:

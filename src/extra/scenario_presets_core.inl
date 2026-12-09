@@ -29,7 +29,6 @@ namespace extra {
             const char* start = reinterpret_cast<const char*>(&st.havePrev);
             const char* end = reinterpret_cast<const char*>(&st + 1);
             memset(&st.havePrev, 0, static_cast<size_t>(end - start));
-            st.sdiLatchedReset = true;
         }
 #pragma dont_inline reset
     }
@@ -343,9 +342,10 @@ namespace extra {
     u8 resolveOosCounterShield(u8 oosAction)
     {
         static const u8 kMap[kOosCount] = {
-            kCounterShieldGrab,      kCounterShieldUpB,          kCounterShieldSpotdodge,
-            kCounterShieldRollAway,  kCounterShieldShNair,       kCounterShieldWavedashAway,
-            kCounterShieldRandom,    kCounterShieldCustomPool
+            kCounterShieldGrab,         kCounterShieldUpB,          kCounterShieldUSmash,
+            kCounterShieldDownB,        kCounterShieldSpotdodge,    kCounterShieldRollAway,
+            kCounterShieldShNair,       kCounterShieldShBair,       kCounterShieldWavedashAway,
+            kCounterShieldRandom,       kCounterShieldCustomPool
         };
         return oosAction < kOosCount ? kMap[oosAction] : static_cast<u8>(kCounterShieldGrab);
     }
@@ -369,7 +369,7 @@ namespace extra {
 
     float ledgetechCpuInwardOffset(u8 atk)
     {
-        static const u8 kOffsets10[7] = {45, 50, 60, 42, 38, 65, 65};
+        static const u8 kOffsets10[7] = {42, 45, 50, 60, 38, 65, 65};
         return i2fScale(atk < 7 ? kOffsets10[atk] : 42, 0.1f);
     }
 
@@ -415,7 +415,7 @@ namespace extra {
         {
             return kBelowSt[preset];
         }
-        static const u8 kCustomSt[7] = {7, 8, 11, 8, 11, 12, 12};
+        static const u8 kCustomSt[7] = {8, 7, 8, 11, 11, 12, 12};
         return customAtk < 7 ? kCustomSt[customAtk] : 8u;
     }
 
@@ -750,7 +750,7 @@ namespace extra {
         return multiHitMove;
     }
 
-    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 48, tm_scenario_cfg_size);
+    TM_STATIC_ASSERT(sizeof(ScenarioConfig) == 50, tm_scenario_cfg_size);
 
     void sanitizeScenarioConfigInto(const ScenarioConfig& raw, ScenarioConfig& c)
     {
@@ -792,6 +792,8 @@ namespace extra {
         c.ccPercent = raw.ccPercent < kCcPctCount ? raw.ccPercent : 1u;
         c.grabDiGoal = raw.grabDiGoal < kGrabDiGoalCount ? raw.grabDiGoal : 0u;
         c.grabMixup = raw.grabMixup < kGrabMixCount ? raw.grabMixup : 0u;
+        c.randomPercent = raw.randomPercent < kScenarioVarCount ? raw.randomPercent : 0u;
+        c.shieldDefRandomDelay = raw.shieldDefRandomDelay != 0 ? 1u : 0u;
     }
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng)
@@ -837,16 +839,12 @@ namespace extra {
         st.rng = 0x51A7C0DEu;
         st.lastCorrectWritten[0] = 0xFF;
         st.lastCorrectWritten[1] = 0xFF;
-        st.restoreCorrectKind[0] = kCorrectGroundCliffStop;
-        st.restoreCorrectKind[1] = kCorrectGroundCliffStop;
         st.techReactionFrames = -1;
     }
 
     void scenarioTransientReset(ScenarioState& st)
     {
         clearCycleTrackers(st);
-        st.restoreCorrect[0] = false;
-        st.restoreCorrect[1] = false;
     }
 
     void scenarioCpuStateReset(ScenarioCpuState& st)
@@ -888,7 +886,7 @@ namespace extra {
                                  && offsetof(ScenarioConfig, variance) == 35
                                  && offsetof(ScenarioConfig, spacingOffset) == 36,
                              tm_scen_nonlayout_field_offsets);
-            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, 11);
+            bool extChanged = bytesDiffer(&prev.leniency, &cfg.leniency, 13);
             if (cfg.preset == kScenarioOff || (!bytesDiffer(&prev, &cfg, 36) && !extChanged))
             {
                 return false;
@@ -921,6 +919,7 @@ namespace extra {
             if (extChanged || (cfg.preset == kScenarioShieldPressure && cfg.shieldRole != prev.shieldRole)
                 || (cfg.preset == kScenarioGrabEscape && cfg.grabAction != prev.grabAction))
             {
+                clearEventTelemetry(st);
                 st.lastFailReason = kFailNone;
                 st.consecutiveSameFail = 0;
                 st.activeTipReason = kFailNone;
@@ -1030,7 +1029,7 @@ namespace extra {
         "No SDI (0/%u)\0-%df Hitstun\0%u (Best %u)\0%u/20 No Wall\0Lockout: %u\0%uf Early\0"
         "f1 Perfect\0+%uf Late\0"
         // 72..77: shield defense attacks
-        "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Atk\0Getup Atk\0Random\0"
+        "SHFFL Nair\0SHFFL Dair\0SHFFL Bair\0Dash Attack\0Getup Attack\0Random\0"
         // 78..83: shield drop fail labels
         "Spot Dodge\0Roll\0Jump\0Shield Off\0Grab\0Slid Off\0"
         // 84..86: shield drop method labels
@@ -1038,7 +1037,7 @@ namespace extra {
         // 87..90: slide-off outcome labels
         "Slid Off\0Tech Roll\0Launched\0Stuck\0"
         // 91..98: ledgetech attack labels
-        "D-Tilt\0F-Tilt\0F-Smash\0D-Smash\0D-Air\0Neutral B\0Side B\0Random\0"
+        "D-Smash\0D-Tilt\0F-Tilt\0F-Smash\0Dair\0Neutral B\0Side B\0Random\0"
         // 99..102: ledgetech below presets
         "Marth F-Sm\0Marth D-Tlt\0Roy F-Sm\0Falco D-Sm\0"
         // 103..105: ledgetech spike presets
@@ -1052,7 +1051,10 @@ namespace extra {
         // 116..122: SDI outcome labels
         "Escaped\0Survived\0Hit 2\0Hit Shine\0KO\0No SDI\0Whiffed\0"
         // 123..128: Floorhug / CC labels
-        "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down";
+        "Floorhug\0Floorhug\0Crouch Cancel\0ASDI-Down\0Too High %\0No Down\0"
+        // 129..144: Shield Pressure Offense & Defense FSM labels / formats
+        "Gap\0Adv\0String\0Hold Shield\0Hit\0Stuffed!\0Shield Break\0Cross-up\0"
+        "Safe\0Escaped\0Disengaged\0Pressure\0Punished (f%u)\0%uf\0+%df\0%df";
 #endif
 
     static const char* plateStr(int idx)
@@ -1139,10 +1141,26 @@ namespace extra {
         {
             if (cfg.shieldRole == kShieldRoleDefense)
             {
-                if (st.oosLastResult == kOosOutPunished) setRowI(out.rows[0], 3, 29, kScenarioPlateGreen);
-                else if (st.oosLastResult == kOosOutLate) fmtRow1(out.rows[0], 3, 51, kScenarioPlateRed, st.oosLateFrames);
-                else if (st.oosLastResult == kOosOutBlocked) setRowI(out.rows[0], 3, 30, kScenarioPlateGold);
-                else setRowI(out.rows[0], 3, 23, kScenarioPlateMuted);
+                if (st.oosLastResult == kOosOutPunished)
+                {
+                    fmtRow1(out.rows[0], 10, 141, kScenarioPlateGreen, st.oosActFrame > 0u ? st.oosActFrame : 1u);
+                }
+                else if (st.oosLastResult == kOosOutLate)
+                {
+                    fmtRow1(out.rows[0], 10, 71, kScenarioPlateRed, st.oosLateFrames > 0u ? st.oosLateFrames : 1u);
+                }
+                else if (st.oosLastResult == kOosOutHit)
+                {
+                    setRowI(out.rows[0], 10, 133, kScenarioPlateRed);
+                }
+                else if (st.oosLastResult == kOosOutBlocked)
+                {
+                    setRowI(out.rows[0], 10, 30, kScenarioPlateGold);
+                }
+                else
+                {
+                    setRowI(out.rows[0], 10, 132, kScenarioPlateMuted);
+                }
                 u8 atk = (cfg.shieldDefAttack == kShieldDefRandom && st.resetCount > 0u) ? st.resolvedShieldDefAtk
                                                                                          : cfg.shieldDefAttack;
                 setRowI(out.rows[1], 4, static_cast<u8>(72u + (atk < kShieldDefCount ? atk : 0u)), kScenarioPlateWhite);
@@ -1150,10 +1168,79 @@ namespace extra {
             }
             else
             {
-                // Shrink cleanly to live Shield Hits row (no static Role / CPU OoS menu echoes).
-                fmtRow1(out.rows[0], 6, 52, st.shieldHitCount > 0u ? kScenarioPlateGreen : kScenarioPlateWhite,
-                        st.shieldHitCount);
-                out.count = 1;
+                // Offense Panel B: Result | Gap/Adv | String (Best) - frozen across warps until next shield hit!
+                bool livePress = st.spOffPhase == kSpOffPressure;
+                u8 res = st.spOffResult;
+                if (livePress)
+                {
+                    setRowI(out.rows[0], 10, 140, kScenarioPlateGold);
+                }
+                else if (res == kSpOffOutStuffed)
+                {
+                    setRowI(out.rows[0], 10, 134, kScenarioPlateGreen);
+                }
+                else if (res == kSpOffOutShieldBreak)
+                {
+                    setRowI(out.rows[0], 10, 135, kScenarioPlateGold);
+                }
+                else if (res == kSpOffOutPunished)
+                {
+                    setRowI(out.rows[0], 10, 29, kScenarioPlateRed);
+                }
+                else if (res == kSpOffOutCrossUp)
+                {
+                    setRowI(out.rows[0], 10, 136, kScenarioPlateGreen);
+                }
+                else if (res == kSpOffOutSafe)
+                {
+                    setRowI(out.rows[0], 10, 137, kScenarioPlateGreen);
+                }
+                else if (res == kSpOffOutEscaped)
+                {
+                    setRowI(out.rows[0], 10, 138, kScenarioPlateAmber);
+                }
+                else if (res == kSpOffOutDisengaged)
+                {
+                    setRowI(out.rows[0], 10, 139, kScenarioPlateMuted);
+                }
+                else
+                {
+                    setRowI(out.rows[0], 10, 23, kScenarioPlateMuted);
+                }
+
+                // Row 1: Gap or Adv (on Cross-up / Safe show honest Adv if available so player sees frame data!).
+                bool hasGap = livePress ? st.spOffHasGap : st.spOffDispHasGap;
+                u8 gapVal = livePress ? st.spOffCpuGapFrames : st.spOffDispGap;
+                if (livePress && st.spOffHasGap && st.spOffInStun) gapVal = st.spOffLastGap;
+                bool hasAdv = livePress ? st.spOffHasAdv : st.spOffDispHasAdv;
+                s16 advVal = livePress ? st.spOffLastAdv : st.spOffDispAdv;
+                bool preferAdv = !livePress && (res == kSpOffOutCrossUp || res == kSpOffOutSafe) && hasAdv;
+                if (hasGap && !preferAdv)
+                {
+                    u32 gCol = gapVal == 0u ? kScenarioPlateGreen
+                                            : (gapVal <= 3u ? kScenarioPlateGold : kScenarioPlateRed);
+                    fmtRow1(out.rows[1], 129, 142, gCol, gapVal);
+                }
+                else if (hasAdv)
+                {
+                    u32 aCol = advVal >= 0 ? kScenarioPlateGreen
+                                           : (advVal >= -2 ? kScenarioPlateGold : kScenarioPlateRed);
+                    out.rows[1].label = plateStr(130);
+                    snprintf(out.rows[1].value, sizeof(out.rows[1].value),
+                             plateStr(advVal > 0 ? 143 : 144), static_cast<int>(advVal));
+                    out.rows[1].valueColor = aCol;
+                }
+                else
+                {
+                    setRowI(out.rows[1], 130, 24, kScenarioPlateMuted);
+                }
+
+                // Row 2: String (Best) - never zeroed on Punished/fail!
+                u16 curStr = livePress ? st.spOffStringHits : st.spOffDispString;
+                u16 bestStr = st.spOffBestString > curStr ? st.spOffBestString : curStr;
+                u32 sCol = curStr > 0u ? kScenarioPlateWhite : kScenarioPlateMuted;
+                if (bestStr > 0u) fmtRow2(out.rows[2], 131, 66, sCol, curStr, bestStr);
+                else fmtRow1(out.rows[2], 131, 52, sCol, curStr);
             }
         }
         else if (p == kScenarioShieldDrop)
@@ -1274,17 +1361,17 @@ namespace extra {
                 setRowI(out.rows[1], 17, static_cast<u8>(109u + (cfg.grabDiGoal < 4u ? cfg.grabDiGoal : 0u)),
                         kScenarioPlateWhite);
             }
+            else if (st.gdPhase == kGdHeld && st.grabEscapeFrames > 0u)
+            {
+                fmtRow1(out.rows[0], 18, 61, kScenarioPlateGold, st.grabEscapeFrames);
+                setRowI(out.rows[1], 19, 24, kScenarioPlateMuted);
+            }
             else if (st.sawGrabEscape)
             {
                 if (st.grabOptFrames > 0u) fmtRow2(out.rows[0], 18, 58, kScenarioPlateGreen, st.grabEscapeFrames, st.grabOptFrames);
                 else fmtRow1(out.rows[0], 18, 59, kScenarioPlateGreen, st.grabEscapeFrames);
                 fmtRow1(out.rows[1], 19, 60, st.grabSpeedPct >= 80u ? kScenarioPlateGreen : kScenarioPlateWhite,
                         st.grabSpeedPct > 0u ? st.grabSpeedPct : 100u);
-            }
-            else if (st.grabActive && st.grabEscapeFrames > 0u)
-            {
-                fmtRow1(out.rows[0], 18, 61, kScenarioPlateGold, st.grabEscapeFrames);
-                setRowI(out.rows[1], 19, 24, kScenarioPlateMuted);
             }
             else
             {

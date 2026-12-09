@@ -84,7 +84,7 @@ namespace extra {
     };
 
     // Optional visual extras for drawTimingBar (pointer glide, multi-press arrows,
-    // Landing/Release seam divider, P+ hitlag sub-bar, hit flash, end ticks, rep-pip mode).
+    // Landing/Release seam divider, hit flash, end ticks, rep-pip mode).
     struct TimingBarFx {
         float pointerPos; // >= 0.0f: continuous cell index for smooth pointer glide (overrides pointerCell)
         int flashCell;    // >= 0: cell index receiving landed hit flash
@@ -100,11 +100,6 @@ namespace extra {
         u8 extraPtrCount;   // 0..3 additional press pointers (for multi-press mashing)
         u8 extraPtrStack[3]; // vertical stack tier (0 or 1) when multiple presses hit the same frame
         float extraPtrPos[3];
-        u16 hitlagBits;     // pre-landing hitlag bitmask (bit 0 = frame just before landing)
-        u8 hitlagEndCell;   // cell index corresponding to bit 0 of hitlagBits
-        u8 hitlagCount;     // max hitlag cells to inspect (<= 16)
-        u32 frostMask;      // bit k: crisp 2px top/bottom Ice-White frost caps (valid window hitlag)
-        u32 dimFrostMask;   // bit k: dim 2px top/bottom Ice-White frost caps (too-early hitlag)
     };
 
     // Unified Zone 1 Top-Center Timing / State Bar:

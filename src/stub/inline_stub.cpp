@@ -2,6 +2,7 @@
 // restore order of the 3.2.1 build's stubs.
 #include "stub/inline_stub.h"
 
+#include "shared/game/code_probe.h"
 #include "shared/game/mem.h"
 #include "shared/log.h"
 #include "stub/ppc.h"
@@ -56,7 +57,7 @@ namespace inline_stub {
             return false;
         }
 #ifdef __MWERKS__
-        return game::isRamSpan(reinterpret_cast<u32>(stub), words * sizeof(u32));
+        return game::code_probe::inMem1Code(reinterpret_cast<u32>(stub), words * sizeof(u32));
 #else
         (void)words;
         return true;

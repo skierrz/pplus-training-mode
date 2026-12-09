@@ -27,10 +27,10 @@ namespace ui {
         kBttCameraScratchOffset = 89,         // [89]      BTT Camera Mode
         kSlotChanceScratchOffset = 90,        // [90]      Unified Random Slot Odds scratch base (unused; direct mirror)
         kPsMoveScratchOffset = 91,            // [91]      Powershield CPU Movement
-        kScenarioExtScratchOffsetBase = 92,   // [92..102] ScenarioExtMenuState (11 B)
-        kSlotChancesScratchBase = 103,        // [103]     Reserved
-        kOlimarScratchOffset = 104,           // [104..119] OlimarMenuState (16 B)
-        kItemScratchOffset = 120,             // [120..123] ItemMenuState (4 B)
+        kScenarioExtScratchOffsetBase = 92,   // [92..104] ScenarioExtMenuState (13 B)
+        kSlotChancesScratchBase = 105,        // [105]     Reserved
+        kOlimarScratchOffset = 106,           // [106..121] OlimarMenuState (16 B)
+        kItemScratchOffset = 122,             // [122..125] ItemMenuState (4 B)
         kScratchBytes = 128
     };
 
@@ -46,7 +46,7 @@ namespace ui {
                      tm_scratch_rec_after_practice);
     TM_STATIC_ASSERT(kScenarioExtScratchOffsetBase > kPsMoveScratchOffset,
                      tm_scratch_scen_ext_after_ps_move);
-    TM_STATIC_ASSERT(kOlimarScratchOffset >= kScenarioExtScratchOffsetBase + 11,
+    TM_STATIC_ASSERT(kOlimarScratchOffset >= kScenarioExtScratchOffsetBase + 13,
                      tm_scratch_olimar_after_scen_ext);
     TM_STATIC_ASSERT(kOlimarScratchOffset + 16 <= kItemScratchOffset,
                      tm_scratch_item_after_olimar);

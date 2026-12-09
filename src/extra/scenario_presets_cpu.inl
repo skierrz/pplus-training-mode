@@ -511,8 +511,8 @@ namespace extra {
             if (atk == kLtAtkDair) { cpuEmit(out, cpu::button::kJump, toward * 0.20f, 0.0f); cpuSetPhase(st, 1); return; }
             struct LtAtkSpec { u8 btn; s8 sx20; s8 sy20; u8 cd; };
             static const LtAtkSpec kLt[7] = {
-                {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18}, {kBtnCStk, 20, 0, 28},
-                {kBtnCStk, 0, -20, 26}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
+                {kBtnCStk, 0, -20, 26}, {kBtnAtk, 0, -11, 16}, {kBtnAtk, 11, 0, 18},
+                {kBtnCStk, 20, 0, 28}, {0, 0, 0, 0}, {kBtnSpec, 0, 0, 24}, {kBtnSpec, 20, 0, 28}
             };
             emitScaled(out, kLt[atk].btn, toward, kLt[atk].sx20, kLt[atk].sy20);
             st.cooldown = kLt[atk].cd;
@@ -534,9 +534,12 @@ namespace extra {
         const bool cpuGndAct = !in.cpuAir && in.cpuCanAct;
 
         // Idle-input reset gate: keep CPU neutral until P1 releases stick/buttons
-        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1).
-        bool allowIdleGateGrab = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow);
-        if (in.idleGateActive && !allowIdleGateGrab)
+        // (Fox U-Throw -> U-Air still grabs on Phase 0 and gates the throw in Phase 1;
+        // Shield Pressure Defense uses its own explicit WaitShield -> Windup -> Attack FSM
+        // so holding L/R Shield across reset enters Windup immediately with zero extra stall).
+        bool bypassIdleGate = (in.preset == kScenarioMultiHitSdi && in.sdiPreset == kSdiPresetFoxUthrow)
+                              || (in.preset == kScenarioShieldPressure && in.shieldRole == kShieldRoleDefense);
+        if (in.idleGateActive && !bypassIdleGate)
         {
             out.active = true;
             return;
@@ -556,12 +559,24 @@ namespace extra {
         {
             if (in.shieldRole != kShieldRoleDefense) return;
             out.active = true;
+            if (!in.shieldDefCpuCanAct)
+            {
+                // Defense FSM gates CPU execution to kSpDefAttack (calm in WaitShield / Windup / PunishWin / Resolved).
+                st.phase = 0;
+                st.timer = 0;
+                st.cooldown = 0;
+                st.delay = 0;
+                st.flags = 0;
+                return;
+            }
             u8 defAtk = in.shieldDefAttack < 5 ? in.shieldDefAttack : static_cast<u8>(kShieldDefShfflNair);
-            if (tickCooldown(st)
-                || cpuWaitDelay(st, in.rng, defAtk == kShieldDefGetup ? 8u : 15u,
-                                defAtk == kShieldDefGetup ? 12u : 21u))
+            if (tickCooldown(st))
             {
                 return;
+            }
+            if (st.phase == 0)
+            {
+                cpuSetPhase(st, 1);
             }
             if (defAtk == kShieldDefGetup)
             {

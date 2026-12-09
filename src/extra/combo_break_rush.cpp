@@ -54,6 +54,7 @@
 #include "shared/game/mem.h"
 #include "shared/game/menu_sound.h"
 #include "shared/game/pad_bits.h"
+#include "shared/game/pad_map.h"
 #include "shared/interface.h"
 #include "shared/log.h"
 #include "shared/per_char_bests.h"
@@ -655,7 +656,7 @@ namespace extra {
             {
                 // warpGroundClean already restores grounded LA-Basic[1]=0 and zeroes damage;
                 // never call airborne refreshAirResources(..., false) after a grounded warp.
-                warpGroundClean(hmnRef, sx, sy, false, 0.0f, slr, true);
+                warpGroundClean(hmnRef, sx, sy, 0.0f, slr, true);
             }
             outX = sx;
             outY = sy;
@@ -968,6 +969,8 @@ namespace extra {
         {
             bool anyHeld = false;
             bool sawConn = false;
+            bool sawHuman = false;
+            int hPort = game::primaryHumanPort();
             int act = 0;
             for (int i = 0; i < kPorts; i++)
             {
@@ -984,14 +987,20 @@ namespace extra {
                 else net->prevConn &= static_cast<u8>(~bit);
                 net->releaseMask[i] = same ? (net->releaseMask[i] & held) : 0u;
                 if (conn && held) anyHeld = true;
-                if (conn && !sawConn)
+                if (conn && i == hPort)
+                {
+                    sawHuman = true;
+                    net->lastPadType = static_cast<u8>(ct);
+                }
+                else if (conn && !sawConn && !sawHuman)
                 {
                     sawConn = true;
                     net->lastPadType = static_cast<u8>(ct);
                 }
                 if (net->timeUpPhase == 2u && !net->waitRelease && !act && pr)
                 {
-                    act = (pr & game::kPadA) ? 1 : (pr & game::kPadB) ? 2 : 0;
+                    const game::PadMap& pm = game::padMap(ct);
+                    act = (pr & (pm.confirm | game::kPadA)) ? 1 : (pr & (pm.back | game::kPadB)) ? 2 : 0;
                     if (act) net->lastPadType = static_cast<u8>(ct);
                 }
             }

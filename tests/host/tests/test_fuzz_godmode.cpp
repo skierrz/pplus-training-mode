@@ -19,20 +19,25 @@
 #include "extra/curated_isolation_core.h"
 #include "extra/di_cstick_core.h"
 #include "extra/di_picker_core.h"
+#include "extra/di_stage_physics_core.h"
 #include "extra/drill_floorhug_core.h"
 #include "extra/drill_hud_core.h"
 #include "extra/drill_powershield_core.h"
 #include "extra/drill_practice_core.h"
+#include "extra/fighter_tech_eval.h"
 #include "extra/hitbox_colors_core.h"
 #include "extra/hitbox_heatmap_core.h"
 #include "extra/input_viewer_core.h"
+#include "extra/item_training_core.h"
 #include "extra/kb_solver_core.h"
 #include "extra/lz77_ascii.h"
 #include "extra/move_framedata_core.h"
 #include "extra/net_alloc.h"
 #include "extra/pplus_recovery_core.h"
+#include "extra/pplus_tech_tracker_core.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom_math.h"
+#include "extra/theme_ini_core.h"
 #include "extra/timing_meter_core.h"
 #include "extra/ui_assets_core.h"
 #include "extra/wolf_flash_core.h"
@@ -1133,4 +1138,263 @@ TEST(fuzz_godmode, curated_isolation_replay_and_8port_fsm)
     }
     extra::curatedIsolationExit(iso, live);
     game::replayCoreReset(rep, false);
+}
+
+// =============================================================================
+// 7. Theme INI Parser, Item Training Core, Stage DI Physics, and Fighter Tech
+// =============================================================================
+TEST(fuzz_godmode, theme_ini_parser_torture)
+{
+    const int iters = envFuzzIters(160);
+    Rng rng(envFuzzSeed(0x707u));
+
+    // Boundary / NULL / empty / oversize probes.
+    extra::ThemeIniResult res;
+    CHECK(!extra::themeIniParse(NULL, 0u, res));
+    CHECK(!extra::themeIniParse("", 0u, res));
+    CHECK(!extra::themeIniParse("# comment only\n[theme]\nname = Test\n", 36u, res));
+    CHECK(extra::themeIniParse("name = SuperLongThemeNameExceedingTwentyFourBytes\naccent = #12AB34 ; ok\n", 71u, res));
+    CHECK_EQ(1u, res.keysApplied);
+    CHECK(res.name[extra::kThemeNameMax - 1] == '\0');
+
+    static const char* const kKeys[] = {
+        "name", "accent", "accent_top", "accent_bot", "accent_sheen", "accent_edge",
+        "bevel_light", "header_top", "rail_bot", "base_top", "desc_text", "unknown_key"
+    };
+    char buf[512];
+    for (int i = 0; i < iters; i++)
+    {
+        u32 len = rng.u32Range(0u, sizeof(buf));
+        if (rng.coin(50u))
+        {
+            for (u32 j = 0u; j < len; j++)
+            {
+                buf[j] = static_cast<char>(rng.next() & 0xFFu);
+            }
+        }
+        else
+        {
+            u32 pos = 0u;
+            while (pos + 40u < len)
+            {
+                const char* key = kKeys[rng.u32Range(0u, 11u)];
+                int n = snprintf(buf + pos, sizeof(buf) - pos, "%s = #%06X%s\n", key,
+                                 rng.next() & 0xFFFFFFu, rng.coin(30u) ? " ; c" : "");
+                if (n <= 0)
+                {
+                    break;
+                }
+                pos += static_cast<u32>(n);
+            }
+            len = pos;
+        }
+        extra::ThemeIniResult out;
+        bool ok = extra::themeIniParse(buf, len, out);
+        CHECK(out.name[extra::kThemeNameMax - 1] == '\0');
+        CHECK(ok == (out.keysApplied > 0u));
+    }
+}
+
+TEST(fuzz_godmode, item_training_core_fsm_torture)
+{
+    const int iters = envFuzzIters(100);
+    Rng rng(envFuzzSeed(0x808u));
+
+    for (int trial = 0; trial < iters; trial++)
+    {
+        extra::ItemTrainingCoreState st;
+        extra::itemTrainingCoreReset(st);
+        s32 frame = rng.coin(20u) ? (INT_MAX - 10) : rng.intRange(-5, 100);
+        for (int step = 0; step < 32; step++)
+        {
+            extra::ItemTrainingFrameInput in;
+            memset(&in, 0, sizeof(in));
+            in.frame = frame;
+            frame = (frame < INT_MAX - 8) ? (frame + rng.intRange(0, 4)) : 0;
+            in.active = rng.coin(85u) ? 1u : 0u;
+            in.focus = static_cast<u8>(rng.u32Range(0u, 8u));
+            in.itemChoice = static_cast<u8>(rng.u32Range(0u, 15u));
+            in.refillMode = static_cast<u8>(rng.u32Range(0u, 4u));
+            in.p1Slot = static_cast<s8>(rng.intRange(0, 3));
+            in.p1FtKind = static_cast<s16>(rng.intRange(-2, 60));
+            in.p1Status = static_cast<s16>(rng.intRange(0, 320));
+            in.p1Hitstun = static_cast<s16>(rng.intRange(-1, 30));
+            in.p1Airborne = rng.coin(50u) ? 1u : 0u;
+            in.p1OutOfPlay = rng.coin(10u) ? 1u : 0u;
+            in.p1HoldingItem = rng.coin(50u) ? 1u : 0u;
+            in.p1HeldKind = static_cast<s16>(rng.intRange(-1, 0x60));
+            in.p1LaBasic81 = rng.intRange(-2, 8);
+            in.p1EventCount = static_cast<u8>(rng.u32Range(0u, 12u));
+            for (int e = 0; e < extra::kFaMaxEvents; e++)
+            {
+                in.p1Events[e].status = static_cast<s16>(rng.intRange(0, 320));
+                in.p1Events[e].prev = static_cast<s16>(rng.intRange(0, 320));
+            }
+            in.trackedItemAlive = rng.coin(50u) ? 1u : 0u;
+            in.itemOnPlatform = rng.coin(40u) ? 1u : 0u;
+            in.itemStatus = static_cast<s8>(rng.intRange(-1, 8));
+            in.manualRefillRequested = rng.coin(20u) ? 1u : 0u;
+            in.spawnedThisFrame = rng.coin(20u) ? 1u : 0u;
+            in.opponentCount = static_cast<u8>(rng.u32Range(0u, 6u));
+            for (int o = 0; o < extra::kItemMaxOpponents; o++)
+            {
+                in.opponents[o].slot = static_cast<s8>(o + 1);
+                in.opponents[o].status = static_cast<s16>(rng.intRange(0, 320));
+                in.opponents[o].hitstun = static_cast<s16>(rng.intRange(0, 40));
+                in.opponents[o].airborne = rng.coin(50u) ? 1u : 0u;
+                in.opponents[o].actionable = rng.coin(50u) ? 1u : 0u;
+                in.opponents[o].outOfPlay = rng.coin(15u) ? 1u : 0u;
+                in.opponents[o].hitReceived = rng.coin(30u) ? 1u : 0u;
+                in.opponents[o].shieldReceived = rng.coin(15u) ? 1u : 0u;
+                in.opponents[o].hitByItem = rng.coin(30u) ? 1u : 0u;
+            }
+            extra::ItemSpawnAction act;
+            extra::itemTrainingCoreStep(st, in, act);
+            CHECK(st.hud.focus < extra::kItemFocusCount);
+            CHECK(st.hud.itemChoice < extra::kItemChoiceCount);
+            CHECK(st.hud.refillMode < extra::kRefillModeCount);
+            CHECK(st.hud.refillCountdown <= extra::kItemAutoRefillDelayFrames);
+        }
+    }
+}
+
+TEST(fuzz_godmode, di_stage_physics_core_torture)
+{
+    const int iters = envFuzzIters(150);
+    Rng rng(envFuzzSeed(0x909u));
+
+    for (int i = 0; i < iters; i++)
+    {
+        float a = rng.hostileFloat();
+        float b = rng.hostileFloat();
+        float c = rng.hostileFloat();
+        float d = rng.hostileFloat();
+
+        float nx = a, ny = b;
+        float nlen = extra::diStageNormalize2(nx, ny);
+        CHECK(isFiniteFloat(nlen) && isFiniteFloat(nx) && isFiniteFloat(ny));
+
+        float sn = 0.0f, cs = 0.0f;
+        extra::diStageSinCos(a, sn, cs);
+        CHECK(isFiniteFloat(sn) && isFiniteFloat(cs));
+        CHECK(sn >= -1.05f && sn <= 1.05f);
+        CHECK(cs >= -1.05f && cs <= 1.05f);
+
+        extra::DiWhispyWind w;
+        extra::initDiWhispyWind(w, static_cast<u8>(rng.u32Range(0u, 8u)), rng.coin(20u));
+        w.originX = a;
+        w.originY = b;
+        w.maxSpeedX = c;
+        w.decay = d;
+        float wx = rng.hostileFloat();
+        extra::diStepWhispyWindX(w, rng.hostileFloat(), rng.hostileFloat(), wx);
+        CHECK(isFiniteFloat(wx));
+
+        extra::DiMovingPlat plat = extra::makeSmashvillePlat(rng.coin(50u), a, rng.coin(20u));
+        extra::DiPlatHit hit;
+        if (extra::intersectSweptMovingPlat(plat, a, b, c, d, rng.hostileFloat(), rng.hostileFloat(), hit))
+        {
+            CHECK(isFiniteFloat(hit.u) && isFiniteFloat(hit.x) && isFiniteFloat(hit.y));
+            CHECK(hit.u >= 0.0f && hit.u <= 1.0f);
+        }
+
+        extra::DiBounceChain chain;
+        extra::initDiBounceChain(chain, rng.intRange(-2, 12));
+        float vx = a, vy = b, g = c;
+        extra::DiBounceStep bstep;
+        for (int k = 0; k < 10; k++)
+        {
+            extra::diStepMultiBounce(chain, vx, vy, g, d, rng.hostileFloat(), rng.coin(50u),
+                                     rng.hostileFloat(), rng.hostileFloat(),
+                                     rng.hostileFloat(), rng.hostileFloat(), rng.hostileFloat(), bstep);
+            CHECK(chain.count <= extra::kDiExtHardMaxBounces);
+            if (bstep.bounced)
+            {
+                CHECK(isFiniteFloat(bstep.vx) && isFiniteFloat(bstep.vy));
+                CHECK(isFiniteFloat(bstep.nx) && isFiniteFloat(bstep.ny));
+            }
+        }
+    }
+}
+
+TEST(fuzz_godmode, fighter_tech_eval_and_roster_oob_torture)
+{
+    const int iters = envFuzzIters(140);
+    Rng rng(envFuzzSeed(0xA0Au));
+
+    // Explicitly torture out-of-range ftKinds (negative and 50..255).
+    extra::FighterTechEvalState st;
+    extra::fighterTechEvalReset(st);
+    for (int ft = -10; ft <= 255; ft++)
+    {
+        extra::FighterTechEvalInput in;
+        memset(&in, 0, sizeof(in));
+        in.frame = ft + 100;
+        in.ftKind = ft;
+        in.status = game::kStatusSpecialLw;
+        in.x = makeNaN();
+        in.y = makeInf(false);
+        in.vx = makeInf(true);
+        extra::FighterTechEvent ev = extra::fighterTechEvalStep(st, in);
+        if (ft < 0 || ft >= 50)
+        {
+            CHECK(!ev.fired);
+        }
+        const extra::FighterTechDef* def = NULL;
+        u32 tid = extra::findFighterTechDef(ft, def);
+        if (ft < 0 || ft >= 50)
+        {
+            CHECK_EQ(0u, tid);
+            CHECK(def == NULL);
+        }
+    }
+
+    // Randomized multi-frame fighter tech eval across all valid + hostile ftKinds.
+    for (int trial = 0; trial < iters; trial++)
+    {
+        extra::fighterTechEvalReset(st);
+        int ft = rng.coin(75u) ? rng.intRange(0, 49) : rng.intRange(50, 255);
+        for (int step = 0; step < 24; step++)
+        {
+            extra::FighterTechEvalInput in;
+            memset(&in, 0, sizeof(in));
+            in.frame = step;
+            in.ftKind = ft;
+            in.status = static_cast<s16>(rng.intRange(0, 320));
+            in.motionKind = static_cast<s16>(rng.intRange(0, 256));
+            in.hitlag = static_cast<s16>(rng.intRange(0, 20));
+            in.hitstun = static_cast<s16>(rng.intRange(0, 10));
+            in.airborne = rng.coin(50u) ? 1u : 0u;
+            in.actionable = rng.coin(50u) ? 1u : 0u;
+            in.outOfPlay = rng.coin(10u) ? 1u : 0u;
+            in.hitDealt = rng.coin(30u) ? 1u : 0u;
+            in.hitSweetspot = rng.coin(20u) ? 1u : 0u;
+            in.guardDamage = rng.coin(20u) ? 1u : 0u;
+            in.workBit = rng.coin(50u) ? 1u : 0u;
+            in.workInt = rng.intRange(-4, 16);
+            in.workFloat = rng.hostileFloat();
+            in.x = rng.hostileFloat();
+            in.y = rng.hostileFloat();
+            in.vx = rng.hostileFloat();
+            in.vy = rng.hostileFloat();
+            in.lr = rng.coin(50u) ? 1.0f : -1.0f;
+            in.stickX = rng.hostileFloat();
+            in.stickY = rng.hostileFloat();
+            in.hitDamage = rng.hostileFloat();
+            in.eventCount = static_cast<u8>(rng.u32Range(0u, 12u));
+            for (int e = 0; e < extra::kFtTechMaxEvents; e++)
+            {
+                in.events[e].status = static_cast<s16>(rng.intRange(0, 320));
+                in.events[e].prev = static_cast<s16>(rng.intRange(0, 320));
+                in.events[e].motionKind = static_cast<s16>(rng.intRange(0, 256));
+            }
+            extra::FighterTechEvent ev = extra::fighterTechEvalStep(st, in);
+            if (ev.fired)
+            {
+                CHECK(ev.grade <= extra::kFtTechGradeEmerald);
+                CHECK(ev.title[extra::kFtTechTextLen - 1] == '\0');
+                CHECK(ev.detail[extra::kFtTechTextLen - 1] == '\0');
+            }
+        }
+    }
 }

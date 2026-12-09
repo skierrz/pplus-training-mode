@@ -150,7 +150,7 @@ namespace extra {
         static const u8 kDefs[10] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetStationary, kTargetOff, 0, kPsMoveStill
+            kTargetOff, kTargetOff, 0, kPsMoveStill
         };
         memset(&cfg, 0, sizeof(cfg));
         memcpy(&cfg.psAttackMode, kDefs, 10);
@@ -166,7 +166,7 @@ namespace extra {
         static const u8 kDef[10] = {
             kPsAtkProjectile, kPsHeightLow, kPsCadenceMedium,
             kLedgeSideSame, 1, kLedgeInvulnPPlus5,
-            kTargetStationary, kTargetOff, 0, kPsMoveStill
+            kTargetOff, kTargetOff, 0, kPsMoveStill
         };
         u8* f = &cfg.psAttackMode;
         for (int i = 0; i < 10; i++)
@@ -374,6 +374,7 @@ namespace extra {
         if (prof == NULL)
         {
             st.phase = kPsCpuIdle;
+            st.timer = 0u;
         }
         else if (st.phase == kPsCpuJumpSquat)
         {
@@ -703,7 +704,7 @@ namespace extra {
     {
         if (activeDrill == kPracticeDrillLCancel)
         {
-            return cfg.lcancelTarget < kTargetModeCount ? cfg.lcancelTarget : static_cast<u8>(kTargetStationary);
+            return cfg.lcancelTarget < kTargetModeCount ? cfg.lcancelTarget : static_cast<u8>(kTargetOff);
         }
         if (activeDrill == kPracticeDrillHoverFloat)
         {

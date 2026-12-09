@@ -540,6 +540,14 @@ namespace extra {
             }
             else if (e.status == game::kStatusLandingAttackAir && e.prev == game::kStatusAttackAir && aerial)
             {
+                // Same-frame aerial edge-cancel (0x33 -> 0x18 -> 0x0E) without L-cancel
+                // cancels landing lag immediately on slide-off: never grade as MISS.
+                if (e.lCancel <= 0 && in.status == game::kStatusFall)
+                {
+                    lcAdapterResetActive(st);
+                    aerial = false;
+                    continue;
+                }
                 if (!startedThisFrame && !advancedThisFrame)
                 {
                     lcAdapterAdvanceAerial(st, in, prevHitlag, false, true, e.lCancel, physTrig);
@@ -708,13 +716,16 @@ namespace extra {
         return emitted;
     }
 
-    // Builds the <= 27-cell Splice-at-K bar layout and compact result token.
-    // Whiff (P == 0): 21 cells (7 Early | 7 Window | [Seam=14] | 7 Late).
-    // Hit (P > 0): auto-trims padding 7 -> 4 when P > 4 and clamps extreme P
-    // proportionally so cellCount never exceeds kLcTimelineMaxCells (27).
+    // Builds the fixed 21-cell L-Cancel bar layout (ALWAYS 7 Early | 7 Window | [Seam=14] | 7 Late)
+    // and compact result token using truthful non-hitlag P+ LA-Basic[90] math (zero length morphing,
+    // zero frost caps; hitlag forgiveness remains truthfully accounted for in pressFrame & validWindowFrames).
     TM_LCA_FN void lcBuildSpliceTimeline(const LcHitlagEvalResult& res, LcSpliceTimeline& tl)
     {
         memset(&tl, 0, sizeof(tl));
+        tl.cellCount = 21;
+        tl.earlyPad = 7;
+        tl.latePad = 7;
+        tl.landingSeamIndex = 14;
         tl.pressCellIndex = -1;
         tl.validWindowFrames = static_cast<u8>(math::clampi(res.validWindowFrames > 0 ? res.validWindowFrames : 7, 7, 255));
         tl.hitlagFrames = static_cast<u8>(math::clampi(res.totalPausedFrames, 0, 255));
@@ -722,274 +733,72 @@ namespace extra {
         tl.earlyHitlagFrames = static_cast<u8>(math::clampi(res.earlyHitlagFrames, 0, 255));
         tl.stickyBonus = res.stickyBonusApplied;
 
-        const u8 runCount = static_cast<u8>(res.hitlagRunCount < kLcHitlagMaxRuns ? res.hitlagRunCount : kLcHitlagMaxRuns);
-        u8 pad = (res.totalPausedFrames > kLcTimelineTrimTrigger)
-                     ? static_cast<u8>(kLcTimelineTrimPad)
-                     : static_cast<u8>(kLcTimelineDefaultPad);
-        u8 earlyPad = pad;
-        u8 latePad = pad;
+        for (u8 i = 0; i < 7; i++) tl.cells[i] = kLcCellEarly;
+        for (u8 i = 7; i < 14; i++) tl.cells[i] = kLcCellWindow;
+        for (u8 i = 14; i < 21; i++) tl.cells[i] = kLcCellLate;
 
-        u8 dispPaused[kLcHitlagMaxRuns];
-        memset(dispPaused, 0, sizeof(dispPaused));
-
-        int visHitlag = 0;
-        for (int pass = 0; pass < 4; pass++)
-        {
-            const u16 maxK = static_cast<u16>(kLcCoreWindowFrames + earlyPad);
-            visHitlag = 0;
-            for (u8 r = 0; r < runCount; r++)
-            {
-                if (res.runs[r].pausedFrames > 0 && res.runs[r].kAfter <= maxK)
-                {
-                    dispPaused[r] = res.runs[r].pausedFrames;
-                    visHitlag += res.runs[r].pausedFrames;
-                }
-                else
-                {
-                    dispPaused[r] = 0;
-                }
-            }
-            if (static_cast<int>(earlyPad) + kLcCoreWindowFrames + visHitlag + static_cast<int>(latePad)
-                <= kLcTimelineMaxCells)
-            {
-                break;
-            }
-            if (earlyPad > 2 || latePad > 2)
-            {
-                if (earlyPad > 2) earlyPad--;
-                if (latePad > 2) latePad--;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        const int hitlagBudget = kLcTimelineMaxCells - kLcCoreWindowFrames - static_cast<int>(earlyPad)
-                                 - static_cast<int>(latePad);
-        if (visHitlag > hitlagBudget && hitlagBudget > 0)
-        {
-            tl.displayCompressed = 1;
-            int assigned = 0;
-            for (u8 r = 0; r < runCount; r++)
-            {
-                if (dispPaused[r] == 0)
-                {
-                    continue;
-                }
-                int scaled = (static_cast<int>(dispPaused[r]) * hitlagBudget) / visHitlag;
-                if (scaled < 1)
-                {
-                    scaled = 1;
-                }
-                dispPaused[r] = static_cast<u8>(scaled);
-                assigned += scaled;
-            }
-            while (assigned > hitlagBudget)
-            {
-                u8 best = 0xFF;
-                for (u8 r = 0; r < runCount; r++)
-                {
-                    if (dispPaused[r] > 1 && (best == 0xFF || dispPaused[r] > dispPaused[best]))
-                    {
-                        best = r;
-                    }
-                }
-                if (best == 0xFF)
-                {
-                    for (u8 r = 0; r < runCount; r++)
-                    {
-                        if (dispPaused[r] > 0)
-                        {
-                            best = r;
-                            break;
-                        }
-                    }
-                }
-                if (best == 0xFF)
-                {
-                    break;
-                }
-                dispPaused[best]--;
-                assigned--;
-            }
-        }
-
-        tl.earlyPad = earlyPad;
-        tl.latePad = latePad;
-
-        const u16 maxK = static_cast<u16>(kLcCoreWindowFrames + earlyPad);
-        s32 firstWallFrame = 0;
-        bool haveFirstWall = false;
-        const bool matchAirPress = (res.pressWallFrame != kLcCoreNoFrame)
-                                   && (res.outcome == kLcSuccessManual || res.outcome == kLcMissEarly
-                                       || (res.outcome == kLcSuccessAuto && res.earlyNonHitlagFrames >= 1));
-
-        for (u16 k = maxK; k >= 1; k--)
-        {
-            for (u8 r = 0; r < runCount; r++)
-            {
-                if (dispPaused[r] == 0 || res.runs[r].kAfter != k)
-                {
-                    continue;
-                }
-                const LcHitlagRun& run = res.runs[r];
-                const u8 kind = (k <= kLcCoreWindowFrames) ? static_cast<u8>(kLcCellWindowHitlag)
-                                                           : static_cast<u8>(kLcCellEarlyHitlag);
-                const u8 firstIdx = tl.cellCount;
-                for (u8 sf = 0; sf < dispPaused[r] && tl.cellCount < kLcTimelineMaxCells; sf++)
-                {
-                    tl.cells[tl.cellCount++] = kind;
-                }
-                if (!haveFirstWall)
-                {
-                    firstWallFrame = run.startWallFrame;
-                    haveFirstWall = true;
-                }
-                if (matchAirPress && res.pressWallFrame >= run.startWallFrame
-                    && res.pressWallFrame < run.startWallFrame + static_cast<s32>(run.pausedFrames))
-                {
-                    const int rel = static_cast<int>(res.pressWallFrame - run.startWallFrame);
-                    const int off = (dispPaused[r] == run.pausedFrames)
-                                        ? rel
-                                        : ((rel * static_cast<int>(dispPaused[r])) / static_cast<int>(run.pausedFrames));
-                    tl.pressCellIndex = static_cast<s8>(math::clampi(static_cast<int>(firstIdx) + off, 0,
-                                                                     static_cast<int>(tl.cellCount) - 1));
-                }
-            }
-
-            if (tl.cellCount < kLcTimelineMaxCells)
-            {
-                s32 pausedAfter = 0;
-                for (u8 r = 0; r < runCount; r++)
-                {
-                    if (res.runs[r].kAfter < k)
-                    {
-                        pausedAfter += static_cast<s32>(res.runs[r].pausedFrames);
-                    }
-                }
-                const s32 wf = res.doneFrame - static_cast<s32>(k - 1) - pausedAfter;
-                if (!haveFirstWall)
-                {
-                    firstWallFrame = wf;
-                    haveFirstWall = true;
-                }
-                const u8 idx = tl.cellCount++;
-                tl.cells[idx] = (k <= kLcCoreWindowFrames) ? static_cast<u8>(kLcCellWindow)
-                                                           : static_cast<u8>(kLcCellEarly);
-                if (matchAirPress && res.pressWallFrame == wf)
-                {
-                    tl.pressCellIndex = static_cast<s8>(idx);
-                }
-            }
-        }
-
-        // Edge case: rising platform caused landing during hitlag (kAfter == 0).
-        for (u8 r = 0; r < runCount; r++)
-        {
-            if (dispPaused[r] == 0 || res.runs[r].kAfter != 0)
-            {
-                continue;
-            }
-            const LcHitlagRun& run = res.runs[r];
-            const u8 firstIdx = tl.cellCount;
-            for (u8 sf = 0; sf < dispPaused[r] && tl.cellCount < kLcTimelineMaxCells; sf++)
-            {
-                tl.cells[tl.cellCount++] = kLcCellWindowHitlag;
-            }
-            if (matchAirPress && res.pressWallFrame >= run.startWallFrame
-                && res.pressWallFrame < run.startWallFrame + static_cast<s32>(run.pausedFrames))
-            {
-                const int rel = static_cast<int>(res.pressWallFrame - run.startWallFrame);
-                const int off = (dispPaused[r] == run.pausedFrames)
-                                    ? rel
-                                    : ((rel * static_cast<int>(dispPaused[r])) / static_cast<int>(run.pausedFrames));
-                tl.pressCellIndex = static_cast<s8>(math::clampi(static_cast<int>(firstIdx) + off, 0,
-                                                                 static_cast<int>(tl.cellCount) - 1));
-            }
-        }
-
-        tl.landingSeamIndex = tl.cellCount;
-
-        for (u8 i = 0; i < latePad && tl.cellCount < kLcTimelineMaxCells; i++)
-        {
-            tl.cells[tl.cellCount++] = kLcCellLate;
-        }
-
-        if (res.outcome == kLcMissLate && res.lateFrames >= 1 && latePad > 0)
-        {
-            const int off = math::mini(static_cast<int>(res.lateFrames) - 1, static_cast<int>(latePad) - 1);
-            tl.pressClamped = static_cast<u8>(res.lateFrames > static_cast<s16>(latePad) ? 1 : 0);
-            tl.pressCellIndex = static_cast<s8>(math::clampi(static_cast<int>(tl.landingSeamIndex) + off, 0,
-                                                             static_cast<int>(tl.cellCount) - 1));
-        }
-        else if (matchAirPress && tl.pressCellIndex < 0 && tl.landingSeamIndex > 0)
-        {
-            if (haveFirstWall && res.pressWallFrame < firstWallFrame)
-            {
-                tl.pressCellIndex = 0;
-                tl.pressClamped = 1;
-            }
-            else
-            {
-                tl.pressCellIndex = static_cast<s8>(tl.landingSeamIndex - 1);
-            }
-        }
-
-        // Format compact result token and grade.
         switch (res.outcome)
         {
             case kLcSuccessManual:
+            {
+                const int pf = math::clampi(static_cast<int>(res.pressFrame), 1, kLcCoreWindowFrames);
+                tl.pressCellIndex = static_cast<s8>(14 - pf); // 7..13 (f7/7..f1/7)
                 tl.grade = kLcGradeEmerald;
-                if (res.pressPhase == kLcPhaseInHitlag || res.pressPhase == kLcPhaseHitFrameHeld)
+                int p = 0;
+                tl.token[p++] = 'f';
+                p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, pf);
+                if (p < kLcTokenMaxLen - 2)
                 {
-                    lcAdapterWriteToken(tl.token, kLcTokenMaxLen, "HITLAG OK");
-                }
-                else
-                {
-                    int p = 0;
-                    tl.token[p++] = 'f';
-                    p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, res.pressFrame);
-                    if (p < kLcTokenMaxLen - 2)
-                    {
-                        tl.token[p++] = '/';
-                        tl.token[p++] = '7';
-                        tl.token[p] = '\0';
-                    }
+                    tl.token[p++] = '/';
+                    tl.token[p++] = '7';
+                    tl.token[p] = '\0';
                 }
                 break;
+            }
             case kLcMissEarly:
+            {
+                const int ef = res.earlyNonHitlagFrames >= 1 ? static_cast<int>(res.earlyNonHitlagFrames) : 1;
+                tl.pressClamped = static_cast<u8>(ef > 7 ? 1 : 0);
+                tl.pressCellIndex = static_cast<s8>(ef >= 7 ? 0 : (7 - ef)); // 0..6
                 tl.grade = kLcGradeRed;
+                int p = 0;
+                tl.token[p++] = '-';
+                p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, ef);
+                if (p < kLcTokenMaxLen - 1)
                 {
-                    int p = 0;
-                    tl.token[p++] = '-';
-                    p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, res.earlyNonHitlagFrames);
-                    if (p < kLcTokenMaxLen - 1)
-                    {
-                        tl.token[p++] = 'f';
-                        tl.token[p] = '\0';
-                    }
+                    tl.token[p++] = 'f';
+                    tl.token[p] = '\0';
                 }
                 break;
+            }
             case kLcMissLate:
+            {
+                const int lf = res.lateFrames >= 1 ? static_cast<int>(res.lateFrames) : 1;
+                tl.pressClamped = static_cast<u8>(lf > 7 ? 1 : 0);
+                tl.pressCellIndex = static_cast<s8>(lf >= 7 ? 20 : (14 + lf - 1)); // 14..20
                 tl.grade = kLcGradeRed;
+                int p = 0;
+                tl.token[p++] = '+';
+                p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, lf);
+                if (p < kLcTokenMaxLen - 1)
                 {
-                    int p = 0;
-                    tl.token[p++] = '+';
-                    p = lcAdapterAppendUint(tl.token, p, kLcTokenMaxLen, res.lateFrames);
-                    if (p < kLcTokenMaxLen - 1)
-                    {
-                        tl.token[p++] = 'f';
-                        tl.token[p] = '\0';
-                    }
+                    tl.token[p++] = 'f';
+                    tl.token[p] = '\0';
                 }
                 break;
+            }
             case kLcAutoCanceled:
                 tl.grade = kLcGradeNeutral;
                 lcAdapterWriteToken(tl.token, kLcTokenMaxLen, "AC");
                 break;
             case kLcSuccessAuto:
                 tl.grade = kLcGradeGold;
+                if (res.earlyNonHitlagFrames >= 1)
+                {
+                    const int ef = static_cast<int>(res.earlyNonHitlagFrames);
+                    tl.pressClamped = static_cast<u8>(ef > 7 ? 1 : 0);
+                    tl.pressCellIndex = static_cast<s8>(ef >= 7 ? 0 : (7 - ef));
+                }
                 lcAdapterWriteToken(tl.token, kLcTokenMaxLen, "ALC");
                 break;
             case kLcMissNoPress:

@@ -52,6 +52,7 @@ namespace addrs {
         static const u32 kScnMdlConstruct = 0x801B4AF4u;        // nw4r::g3d::ScnMdl::Construct
         static const u32 kSndBasicSetVolume = 0x801BD368u;      // nw4r::snd::BasicSound::SetVolume
         static const u32 kSndBasicSetPitch = 0x801BD40Cu;       // nw4r::snd::BasicSound::SetPitch
+        static const u32 kSndBasicSetAutoStop = 0x801BCAD8u;    // nw4r::snd::BasicSound::SetAutoStopCounter
         static const u32 kSndBasicSetFxSend = 0x801BD4A4u;      // nw4r::snd::BasicSound::SetFxSend
         static const u32 kGxInitTexObj = 0x801F28F0u;
         static const u32 kDvdConvertPathToEntrynum = 0x801F5F08u;

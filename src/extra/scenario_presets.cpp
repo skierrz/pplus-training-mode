@@ -43,6 +43,7 @@
 #include "extra/pplus_recovery.h"
 #include "extra/scenario_presets_core.h"
 #include "extra/stage_geom.h"
+#include "main/game/advantage.h"
 #include "main/cpu/driver.h"
 #include "main/cpu/options.h"
 #include "main/cpu/view.h"
@@ -118,7 +119,7 @@ namespace extra {
             kLtDjAvailable,      // ledgetechDj
             kLtAtkDsmash,        // ledgetechAttack
             kSdPlatLeft,         // shieldDropPlat
-            kSdSpaceRandom,      // shieldDropSpacing
+            kSdSpaceClose,       // shieldDropSpacing
             kSdFaceToward,       // shieldDropFacing
             kGrabActHold,        // grabAction
             kGrabPctRandom,      // grabPctMode
@@ -152,7 +153,9 @@ namespace extra {
             0,                          // ccMove
             1,                          // ccPercent (15%)
             0,                          // grabDiGoal
-            0                           // grabMixup
+            0,                          // grabMixup
+            kScenarioVarOff,            // randomPercent
+            0                           // shieldDefRandomDelay (Off)
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
@@ -194,8 +197,8 @@ namespace extra {
         int cObs = cpu != NULL ? getFighterCorrect(cpu) : -1;
         s_debug.observedCorrect[0] = hObs >= 0 ? static_cast<u8>(hObs) : 0xFF;
         s_debug.observedCorrect[1] = cObs >= 0 ? static_cast<u8>(cObs) : 0xFF;
-        s_debug.restorePending[0] = static_cast<u8>(s_state.restoreCorrect[0]);
-        s_debug.restorePending[1] = static_cast<u8>(s_state.restoreCorrect[1]);
+        s_debug.restorePending[0] = 0;
+        s_debug.restorePending[1] = 0;
         s_debug.sawShieldDrop = static_cast<u8>(s_state.sawShieldDrop);
         s_debug.sawWallTech = static_cast<u8>(s_state.sawWallTech);
         s_debug.sawSlideOff = static_cast<u8>(s_state.sawSlideOff);
@@ -488,28 +491,10 @@ namespace extra {
                                   drills::sessionIn(main::services().settings()), drills::liveHumanGmKind());
         ui::pages::ScenarioMenuState* m = ui::pages::scenarioMenuState();
         bool wasActive = s_state.activePreset != kScenarioOff || m->preset != kScenarioOff || s_state.snapshotActive;
-        if (s_state.restoreCorrect[0] || s_state.restoreCorrect[1])
-        {
-            game::FighterRef refs[game::kMaxFighters];
-            int n = game::listFighters(refs, game::kMaxFighters);
-            for (int slot = 0; slot < 2; slot++)
-            {
-                if (!s_state.restoreCorrect[slot])
-                {
-                    continue;
-                }
-                game::FighterRef target;
-                if (s_placedPlayer[slot] >= 0 && findPlayerRef(refs, n, s_placedPlayer[slot], target))
-                {
-                    setFighterCorrect(target, s_state.restoreCorrectKind[slot]);
-                }
-            }
-        }
         m->preset = kScenarioOff;
         applyConfigAndPercents(s_state, NULL);
         scenarioTransientReset(s_state);
         scenarioCpuStateReset(s_cpuState);
-        net->pendingDownWaitMask = 0u;
         net->cpuHoldActiveFrames = 0u;
         net->ledgetechWallWarned = false;
         clearTechchaseCustom(net, true);

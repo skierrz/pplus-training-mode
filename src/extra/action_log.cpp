@@ -72,6 +72,8 @@ namespace extra {
             u8 activeTarget;
             u8 topIsCpu;
             u8 botIsCpu;
+            u8 topPlayer;
+            u8 botPlayer;
         };
 
         static ActionLogNet* s_net = NULL;
@@ -373,6 +375,12 @@ namespace extra {
         const game::Tracked* botRow = standby ? NULL : ((wantCpu && p2 != NULL) ? p1 : p2);
         net->topIsCpu = (topRow != NULL && topRow->cpu) ? 1u : 0u;
         net->botIsCpu = (botRow != NULL && botRow->cpu) ? 1u : 0u;
+        net->topPlayer = (topRow != NULL && topRow->playerNo >= 0 && topRow->playerNo < 4)
+                             ? static_cast<u8>(topRow->playerNo)
+                             : 0u;
+        net->botPlayer = (botRow != NULL && botRow->playerNo >= 0 && botRow->playerNo < 4)
+                             ? static_cast<u8>(botRow->playerNo)
+                             : 1u;
         const game::Tracked* topS = (standby && net->topIsCpu != 0u) ? NULL : topRow;
         const game::Tracked* botS = (standby && net->botIsCpu != 0u) ? NULL : botRow;
         Sf6SideSample s0;
@@ -447,9 +455,9 @@ namespace extra {
         const float rowGap = 2.0f;
         const float rowY[2] = {solo ? (oy + (hasCard ? 7.5f : 10.5f)) : (oy + (hasCard ? 4.0f : 5.0f)),
                                oy + (hasCard ? 4.0f : 5.0f) + rowH + rowGap};
-        const bool swapCpu = (!solo && mode == main::kActionLogCpu);
-        const char* topTag = (!solo && net->topIsCpu) ? "CPU" : (swapCpu ? "P2" : "P1");
-        const char* botTag = net->botIsCpu ? "CPU" : (swapCpu ? "P1" : "P2");
+        static const char* const kPTags[4] = {"P1", "P2", "P3", "P4"};
+        const char* topTag = (!solo && net->topIsCpu) ? "CPU" : kPTags[net->topPlayer & 3u];
+        const char* botTag = net->botIsCpu ? "CPU" : kPTags[net->botPlayer & 3u];
         const char* const rowTags[2] = {topTag, botTag};
         const gfx::Rgba tagCols[2] = {(!solo && net->topIsCpu) ? 0x9CE8FFFFu : 0xFF444CFFu,
                                       net->botIsCpu ? 0x9CE8FFFFu : 0xFF444CFFu};

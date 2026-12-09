@@ -329,7 +329,7 @@ TEST(drill_hud, hover_ps_and_split_pplus_tech_drills)
     CHECK(!drillHudStep(fdHud, ff));
     CHECK_EQ(static_cast<int>(kDrillGradeWarn), static_cast<int>(fdHud.lastGrade));
     CHECK_EQ(1, static_cast<int>(fdHud.alcNotice));
-    CHECK(strcmp(fdHud.lastFeedback, "PICK FLOAT / DJC CAST") == 0);
+    CHECK(strcmp(fdHud.lastFeedback, "PICK FLOAT & DJC CAST") == 0);
     ff.ineligibleFighter = false;
 
     fd.stats.fcAttempts++;
@@ -464,9 +464,9 @@ TEST(drill_hud, title_case_names_and_mode_labels)
     CHECK(strcmp(drillHudTitle(drills::kDrillLedgedash), "Ledgedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillWavedash), "Wavedash") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillLCancel), "L-Cancel") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillHoverFloat), "Float / Hover") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillHoverFloat), "Float & DJC") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillPowershield), "Powershield") == 0);
-    CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancelling") == 0);
+    CHECK(strcmp(drillHudTitle(drills::kDrillFloorhug), "Crouch Cancel") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillComboBreakRush), "Break the Targets!") == 0);
     CHECK(strcmp(drillHudTitle(drills::kDrillFootstoolAgt), "Footstool") == 0);
     CHECK(strcmp(drillModeLabel(kDrillModeSet10), "10-Rep") == 0);

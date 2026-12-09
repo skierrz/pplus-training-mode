@@ -1931,6 +1931,9 @@ namespace record {
 
     // ---- attach ----
 
+    static bool s_savedResetti = false;
+    static bool s_origResetti = false;
+
     void attach(iface::Interface* iface)
     {
         // Mr. Resetti (itKind 0xA1) is the one preloaded item whose archives
@@ -1940,9 +1943,12 @@ namespace record {
         // Clearing his switch bit here, before scMelee::start() runs
         // itManager::setup(), keeps FighterTechqniq empty while the other
         // assist trophies and Pokemon stay on.
+        s_savedResetti = false;
         GameGlobal* g = g_GameGlobal;
         if (game::trainingGameMode() && game::isRam(g) && game::isRam(g->m_modeMelee))
         {
+            s_origResetti = g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti;
+            s_savedResetti = true;
             g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = false;
         }
 #if TM_TEST_TELEMETRY
@@ -2013,6 +2019,15 @@ namespace record {
         if (!s_active)
         {
             return;
+        }
+        if (s_savedResetti)
+        {
+            GameGlobal* g = g_GameGlobal;
+            if (game::isRam(g) && game::isRam(g->m_modeMelee))
+            {
+                g->m_modeMelee->m_meleeInitData.m_itSwitch.m_assist.m_mrResetti = s_origResetti;
+            }
+            s_savedResetti = false;
         }
         releaseAllSides(2);
         savestate::setListener(NULL);

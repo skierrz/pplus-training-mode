@@ -34,6 +34,11 @@ namespace lab {
     // P+'s onFighterPad copy) until released, preventing modal-close presses (such as
     // A on Drill Retry) from leaking into frame 1 of live gameplay.
     void latchButtonsUntilReleased(const gfPadStatus* pads);
+    // Cross-mode auto-reset bleed guard: suppresses currently held action
+    // buttons (A/B/X/Y/Z) and off-center C-stick until released, while keeping
+    // Shield (L/R/B/Z-nunchuk) and the main stick 0ms-responsive. `port < 0`
+    // latches all connected ports.
+    void latchResetActionGuard(int port = -1);
     // True when Frame Advance is active and sideways Wii Remote '-' is bound to
     // Frame Advance or Frame Decrement (gates out sideways - + D-pad chords).
     bool minusBoundToFrameAdvance(const game::MatchState& match);

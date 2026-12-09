@@ -88,8 +88,6 @@ namespace extra {
         float y;
         float lr;
         bool valid;
-        bool restoreCorrect;
-        u8 restoreCorrectKind;
     };
 
     struct ComboNet {
@@ -246,9 +244,7 @@ namespace extra {
                 st.anchorX = targetX;
                 st.anchorY = targetY;
                 st.anchorValid = true;
-                st.restoreCorrect = true;
-                st.restoreCorrectKind = kCorrectGroundCliffStop;
-                st.lastCorrectWritten = kCorrectNone;
+                st.lastCorrectWritten = kCorrectGroundCliffStop;
             }
             int hp = hmnRef.playerNo;
             if (!hmnAir && hp >= 0 && hp < game::kMaxFighters)
@@ -264,7 +260,7 @@ namespace extra {
             drillPracticeSyncTargetAnchor(p, targetX, targetY, cpuLr);
         }
         const float cpuDmg = comboActive ? i2f(main::settings().cpu.percent) : -1.0f;
-        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, comboActive, cpuDmg, cpuLr, true);
+        warpGroundCleanPartner(cpuRef, targetX, targetY, partnerX, cpuDmg, cpuLr, true);
         if (p >= 0 && p < game::kMaxFighters)
         {
             cpu::optionsResetSlot(p);
@@ -289,35 +285,11 @@ namespace extra {
         {
             return;
         }
-        game::FighterRef refs[game::kMaxFighters];
-        int n = game::listFighters(refs, game::kMaxFighters);
-        const bool cpuStandby = drillPracticeCpuInStandby();
-        for (int i = 0; i < n; i++)
-        {
-            if (cpuStandby && refs[i].cpu)
-            {
-                continue;
-            }
-            int p = refs[i].playerNo;
-            if (p >= 0 && p < game::kMaxFighters)
-            {
-                if (net->slots[p].restoreCorrect)
-                {
-                    setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
-                }
-                if (net->hmnAnchors[p].restoreCorrect)
-                {
-                    setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
-                }
-            }
-        }
         memset(net, 0, sizeof(*net));
         for (int i = 0; i < game::kMaxFighters; i++)
         {
-            net->slots[i].restoreCorrectKind = kCorrectAir;
             net->slots[i].lastCorrectWritten = 0xFF;
             net->hmnAnchors[i].lr = 1.0f;
-            net->hmnAnchors[i].restoreCorrectKind = kCorrectGroundCliffStop;
         }
 #if TM_TEST_TELEMETRY
         net->debug.magic = kComboDebugMagic;
@@ -367,7 +339,7 @@ namespace extra {
         int curCorr = getFighterCorrect(f);
         d.observedCorrect = curCorr >= 0 ? static_cast<u8>(curCorr) : 0xFF;
         d.activeMeterMask = mv.activeMask;
-        d.restorePending = st.restoreCorrect ? 1 : 0;
+        d.restorePending = 0;
         d.anchorX = st.anchorX;
         d.anchorY = st.anchorY;
         const size_t kMeterTailBytes =
@@ -394,7 +366,6 @@ namespace extra {
         const bool trainerOn = cfg.enabled != 0 && drillHudActiveId() == 0;
         if (!trainerOn && cfg.enabledMeters == 0)
         {
-            bool anyRestore = false;
             for (int p = 0; p < game::kMaxFighters; p++)
             {
                 net->hmnAnchors[p].valid = false;
@@ -406,15 +377,8 @@ namespace extra {
                     reinterpret_cast<const char*>(&d + 1) - reinterpret_cast<const char*>(&d.hitlagRatio));
                 memset(&d.hitlagRatio, 0, kMeterTailBytes);
 #endif
-                if (net->hmnAnchors[p].restoreCorrect || net->slots[p].restoreCorrect)
-                {
-                    anyRestore = true;
-                }
             }
-            if (!anyRestore)
-            {
-                return;
-            }
+            return;
         }
 
         game::FighterRef refs[game::kMaxFighters];
@@ -430,17 +394,6 @@ namespace extra {
             if (p < 0 || p >= game::kMaxFighters)
             {
                 continue;
-            }
-            if (net->hmnAnchors[p].restoreCorrect)
-            {
-                setFighterCorrect(refs[i], net->hmnAnchors[p].restoreCorrectKind);
-                net->hmnAnchors[p].restoreCorrect = false;
-            }
-            if (!trainerOn && net->slots[p].restoreCorrect)
-            {
-                setFighterCorrect(refs[i], net->slots[p].restoreCorrectKind);
-                net->slots[p].lastCorrectWritten = net->slots[p].restoreCorrectKind;
-                net->slots[p].restoreCorrect = false;
             }
             if (!trainerOn)
             {
@@ -562,10 +515,6 @@ namespace extra {
             {
                 ComboStepAction act;
                 stepComboTrainer(cfg, in, st, act);
-                if (act.restoreCorrect)
-                {
-                    setFighterCorrect(ref, act.restoreCorrectKind);
-                }
                 if (act.requestSavestateLoad)
                 {
                     savestate::requestLoad();
@@ -594,8 +543,7 @@ namespace extra {
                                                                             : main::settings().cpu.percent);
                     }
                     bool customEdgeguard = act.pickOffstagePos && haveGeom
-                                           && scenarioPresetsEdgeguardRespawn(ref, geom, s_rng, act.setCorrectNone,
-                                                                              dmg);
+                                           && scenarioPresetsEdgeguardRespawn(ref, geom, s_rng, dmg);
                     if (!customEdgeguard && !act.pickOffstagePos && !act.pickRandomPos && haveGeom)
                     {
                         for (int h = 0; h < n; h++)
@@ -619,11 +567,11 @@ namespace extra {
                     {
                         if (act.warpFalling)
                         {
-                            warpAirClean(ref, wx, wy, act.setCorrectNone, dmg, 0.0f, true, false);
+                            warpAirClean(ref, wx, wy, dmg, 0.0f, true, false);
                         }
                         else
                         {
-                            warpGroundClean(ref, wx, wy, act.setCorrectNone, dmg, 0.0f, true);
+                            warpGroundClean(ref, wx, wy, dmg, 0.0f, true);
                         }
                         cpu::optionsResetSlot(p);
                     }
@@ -642,12 +590,7 @@ namespace extra {
                             }
                             HmnAnchor& anc = net->hmnAnchors[hp];
                             float hlr = wx >= anc.x ? 1.0f : -1.0f;
-                            warpGroundClean(refs[h], anc.x, anc.y, act.setCorrectNone, hmnDmg, hlr, true);
-                            if (act.setCorrectNone)
-                            {
-                                anc.restoreCorrect = true;
-                                anc.restoreCorrectKind = kCorrectGroundCliffStop;
-                            }
+                            warpGroundClean(refs[h], anc.x, anc.y, hmnDmg, hlr, true);
                         }
                     }
                 }

@@ -99,7 +99,7 @@ DISPLAY_HMN_OVERLAYS, DISPLAY_DEBUG, DEBUG_MODELS = 7, 12, 5
 PLAY_SOUND = 1
 OVERLAY_SOUND = re.compile(r"overlays: P(\d) play sound, group (\d+) \(handle (-?\d+)\)")
 WAIT, JUMP_SQUAT = 0x0, 0xA
-DEFAULTS = {S_CAMERA: 0, S_SPEED: 0, S_STALING: 1, S_HUD: 1, S_HITBOXES: 0,
+DEFAULTS = {S_CAMERA: 0, S_SPEED: 0, S_STALING: 1, S_HUD: 0, S_HITBOXES: 0,
             S_MODELS: 3, S_ENV: 0, S_STAGE: 1, S_EFFECTS: 1, S_FRAME_ADVANCE: 0,
             S_INPUT_VIEWER: 0, S_HITBOX_COLORS: 0, S_DI_VECTOR: 0}
 # CPU Control Lab, Behavior Stand, TDI None, no SDI (cpu_settings.h).
@@ -404,7 +404,7 @@ def sc_layers(r):
     r.check(r.layers() == [1] * 9, "layers default", f"layer bits {r.layers()}")
     r.hold()
     on = r.snap("display-hud-on")
-    r.set(S_HUD, 0)
+    r.set(S_HUD, 2)
     off = r.snap("display-hud-off")
     r.check(not r.layer_on(8) and r.layers()[:8] == [1] * 8, "HUD off: layer 8", f"layer bits {r.layers()}")
     d = differing(on, off, HUD_BAND)
@@ -419,12 +419,12 @@ def sc_layers(r):
     r.resume()
     e.advance(10)
     r.check(not r.layer_on(8), "HUD off: hidden again after the pause", f"layer bits {r.layers()}")
-    r.set(S_HUD, 1)
+    r.set(S_HUD, 0)
     e.advance(5)
     r.check(r.layers() == [1] * 9, "HUD on again", f"layer bits {r.layers()}")
     # A savestate taken with the HUD off, loaded with it on (and the other
     # way round): the layer follows the setting, not the state.
-    for saved, loaded in ((0, 1), (1, 0)):
+    for saved, loaded in ((2, 0), (0, 2)):
         r.set(S_HUD, saved)
         e.advance(5)
         pos = len(e.log_text())
@@ -436,9 +436,9 @@ def sc_layers(r):
         e.press(0, ["DLEFT"], frames=20, after=10)
         e.wait_for("the load", lambda: "savestate: loaded" in e.log_text()[pos:], 120, every=2)
         e.advance(5)
-        r.check(r.layer_on(8) == bool(loaded), f"HUD {'on' if loaded else 'off'} after loading a state saved "
-                f"with it {'on' if saved else 'off'}", f"layer bits {r.layers()}")
-    r.set(S_HUD, 1)
+        r.check(r.layer_on(8) == (loaded == 0), f"HUD {'on' if loaded == 0 else 'off'} after loading a state saved "
+                f"with it {'on' if saved == 0 else 'off'}", f"layer bits {r.layers()}")
+    r.set(S_HUD, 0)
     e.advance(5)
     r.check(r.layers() == [1] * 9, "HUD on after the savestates", f"layer bits {r.layers()}")
 
@@ -984,7 +984,7 @@ def sc_restore(r):
     """Everything non-default, then Finish: menus and the next match normal."""
     e = r.emu
     r.load()
-    for offset, value in ((S_HUD, 0), (S_STAGE, 0), (S_EFFECTS, 0), (S_MODELS, 0), (S_HITBOXES, 3), (S_ENV, 1),
+    for offset, value in ((S_HUD, 2), (S_STAGE, 0), (S_EFFECTS, 0), (S_MODELS, 0), (S_HITBOXES, 3), (S_ENV, 1),
                           (S_SPEED, 3), (S_CAMERA, 2), (S_STALING, 0)):
         r.set(offset, value)
     e.advance(30)
