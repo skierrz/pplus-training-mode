@@ -3378,4 +3378,65 @@ TEST(stage4a_pplus_tech, rar_brief_run_brake_gap_allowed_and_stale_rejected)
     CHECK_EQ(1u, st.attempts);
     CHECK_EQ(1u, st.successBairCount);
 }
+
+TEST(stage4a_pplus_tech, footstool_f1_deferred_pairing_and_lcancel_edgecancel_jump_aerial)
+{
+    // 1. Airborne Footstool where attacker enters Tread_Jump on frame 10 and victim updates
+    //    to Tread_Damage_Air on frame 11: footstool completion must wait for pairing and grade Airborne!
+    FootstoolAgtState fa;
+    footstoolAgtReset(fa);
+    FootstoolAgtFrameInput f10 = makeFaFrame(10, 0, tm::game::kStatusTreadJump, 1);
+    addFaEv(f10, 0x0E, tm::game::kStatusTreadJump);
+    f10.opponentCount = 1;
+    f10.opponents[0].slot = 1;
+    f10.opponents[0].status = 0x0E; // not yet Tread_Damage_Air on F+0
+    f10.opponents[0].airborne = 1;
+    f10.opponents[0].x = 12.0f;
+    f10.opponents[0].y = 14.0f;
+    footstoolAgtStep(fa, f10);
+    CHECK_EQ(0u, fa.footstoolCount);
+
+    FootstoolAgtFrameInput f11 = makeFaFrame(11, 0, tm::game::kStatusTreadJump, 1);
+    f11.opponentCount = 1;
+    f11.opponents[0].slot = 1;
+    f11.opponents[0].status = tm::game::kStatusTreadDamageAir;
+    f11.opponents[0].airborne = 1;
+    f11.opponents[0].x = 12.0f;
+    f11.opponents[0].y = 14.0f;
+    footstoolAgtStep(fa, f11);
+    CHECK_EQ(1u, fa.footstoolCount);
+    CHECK_EQ(static_cast<int>(kFootstoolAirborne), static_cast<int>(fa.lastFootstool.outcome));
+
+    // 2. L-Cancel edge-cancel into JumpAerial (0x0C) on same frame as LandingAttackAir
+    //    must silently ignore the landing without grading a miss.
+    LcCoreState lc;
+    lcCoreResetAll(lc);
+    {
+        LcFrameInput in;
+        memset(&in, 0, sizeof(in));
+        in.frame = 1;
+        in.status = tm::game::kStatusAttackAir;
+        in.prevStatus = 0x0B;
+        in.eventCount = 1;
+        in.events[0].prev = 0x0B;
+        in.events[0].status = tm::game::kStatusAttackAir;
+        lcCoreStep(lc, in);
+    }
+    {
+        LcFrameInput in;
+        memset(&in, 0, sizeof(in));
+        in.frame = 8;
+        in.status = tm::game::kStatusJumpAerial;
+        in.prevStatus = tm::game::kStatusAttackAir;
+        in.eventCount = 2;
+        in.events[0].prev = tm::game::kStatusAttackAir;
+        in.events[0].status = tm::game::kStatusLandingAttackAir;
+        in.events[0].motionKind = 0x62;
+        in.events[1].prev = tm::game::kStatusLandingAttackAir;
+        in.events[1].status = tm::game::kStatusJumpAerial;
+        in.events[1].motionKind = 0x0C;
+        CHECK(!lcCoreStep(lc, in));
+    }
+    CHECK_EQ(0u, static_cast<unsigned>(lc.stats.total));
+}
 } // namespace s4a_pplus_unit

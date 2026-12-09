@@ -270,7 +270,18 @@ namespace extra {
                 if (!in.cpuAir)
                 {
                     cpuEmit(out, cpu::button::kJump, driftX, 0.0f);
-                    if (st.timer >= 10) cpuSetPhase(st, 3);
+                    if (st.timer >= 10)
+                    {
+                        if ((st.flags & kCpuFlagDone) != 0u)
+                        {
+                            cpuSetPhase(st, 6);
+                        }
+                        else
+                        {
+                            st.flags |= kCpuFlagDone;
+                            cpuSetPhase(st, 3);
+                        }
+                    }
                     return;
                 }
                 float dyNow = in.hmnY - in.cpuY;
@@ -638,8 +649,13 @@ namespace extra {
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 18, 22)) return;
             if (in.shieldDropAttack == kSdAtkOnPlat)
             {
-                // On-Platform Pressure: SHFFL Nair/Dair or grounded F-Tilt mix.
-                if (st.phase == 1 && (in.rng & 3u) == 0u)
+                // On-Platform Pressure: latch SHFFL Nair/Dair vs grounded F-Tilt once per rep (no frame flicker).
+                if (st.phase == 1 && (st.flags & kCpuFlagDone) == 0u)
+                {
+                    st.flags |= kCpuFlagDone;
+                    if ((in.rng & 3u) == 0u) st.flags |= kCpuFlagUsedDj;
+                }
+                if ((st.flags & kCpuFlagUsedDj) != 0u)
                 {
                     runGroundPoke(in, st, out, 1, absDx, toward);
                     return;
@@ -821,7 +837,7 @@ namespace extra {
                 }
                 return;
             }
-            if (st.phase == 2) { st.phase = 3; st.cooldown = 30; st.flags = 0; return; }
+            if (st.phase == 2) { st.phase = 0; st.delay = 0; st.cooldown = 30; st.flags = 0; return; }
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 10, 14)) return;
             if (cpuGndAct && !cpuApproachOrFace(in, absDx, toward, 7.5f, 0.65f, true, out))
             {
@@ -835,14 +851,26 @@ namespace extra {
         {
             out.active = true;
             if (tickCooldown(st) || cpuWaitDelay(st, in.rng, 16, 20)) return;
-            bool secondary = in.ccMove == kCcMoveSecondary || (in.ccMove == kCcMoveMix && (in.rng & 1u) != 0u);
+            if ((st.flags & kCpuFlagDone) == 0u)
+            {
+                st.flags |= kCpuFlagDone;
+                if (in.ccMove == kCcMoveSecondary || (in.ccMove == kCcMoveMix && (in.rng & 1u) != 0u))
+                {
+                    st.flags |= kCpuFlagUsedDj;
+                }
+            }
+            bool secondary = (st.flags & kCpuFlagUsedDj) != 0u;
             if (in.ccPreset == kCcPresetSheik && secondary)
             {
                 // Sheik Secondary = Dash Attack.
                 if (!in.cpuAir)
                 {
                     out.stickX = toward;
-                    if (absDx <= 15.0f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04)) emitAtkReset(st, out);
+                    if (absDx <= 15.0f && (in.cpuStatus == 0x03 || in.cpuStatus == 0x04))
+                    {
+                        emitAtkReset(st, out);
+                        st.flags = 0u;
+                    }
                 }
                 break;
             }
@@ -866,6 +894,7 @@ namespace extra {
                     else out.stickY = -0.7f;
                 }
                 st.cooldown = 28;
+                st.flags = 0u;
             }
             break;
         }

@@ -319,9 +319,7 @@ namespace extra {
                 st.victimWasDown = 0;
                 st.watchVictimSlot = -1;
                 st.footstoolStartFrame = in.frame;
-                st.footstoolCount++;
-                st.footstoolCompletedThisFrame = 1;
-                st.lastFootstool.outcome = kFootstoolGrounded; // refined by victim pairing below
+                st.lastFootstool.outcome = kFootstoolGrounded; // refined by victim pairing before commit
                 st.lastFootstool.shortHop =
                     ((in.statusFlags0 & kFaShortHopFlagBit) != 0 || (in.events[k].flags & kFaShortHopFlagBit) != 0)
                         ? 1
@@ -388,18 +386,30 @@ namespace extra {
             }
         }
 
+        // Frame-end dodge status reconciliation (prevents event-overflow leaks).
+        if (st.dodgeStartFrame >= 0 && in.status != game::kStatusEscapeF && in.status != game::kStatusEscapeB
+            && in.status != game::kStatusEscapeAir && in.status != game::kStatusItemThrow)
+        {
+            st.dodgeStartFrame = -1;
+            st.dodgeStatus = -1;
+        }
+
         // Latch RA-Bit[6] shorthop flag during Tread_Jump (0x6D).
         if (st.inTreadJump && in.status == game::kStatusTreadJump && (in.statusFlags0 & kFaShortHopFlagBit) != 0)
         {
             st.lastFootstool.shortHop = 1;
         }
 
-        // Pair victim on Tread_Jump entry frame or the immediately following frame.
+        // Pair victim on Tread_Jump entry frame or the immediately following frame
+        // before committing footstoolCount (prevents Airborne Footstool -> Grounded misgrade).
         if (st.victimPairPending)
         {
-            if (!faPairVictim(st, in) && (in.frame - st.footstoolStartFrame) >= 1)
+            bool paired = faPairVictim(st, in);
+            if (paired || (in.frame - st.footstoolStartFrame) >= 1)
             {
                 st.victimPairPending = 0;
+                st.footstoolCount++;
+                st.footstoolCompletedThisFrame = 1;
             }
         }
 

@@ -385,7 +385,8 @@ namespace extra {
         const int s = in.status;
         const int n = in.eventCount < kLedgeCoreMaxEvents ? static_cast<int>(in.eventCount) : kLedgeCoreMaxEvents;
 
-        bool grabbed = (s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch);
+        bool grabbed = (s == game::kStatusCliffCatchMove || s == game::kStatusCliffCatch
+                        || (s == game::kStatusCliffWait && st.phase == kLedgePhaseOff));
         bool enteredFromTether = (st.prevFrameWasTether != 0) && isLedgeHangStatus(s);
         for (int k = 0; k < n; k++)
         {
@@ -594,6 +595,13 @@ namespace extra {
         if (in.airborne)
         {
             st.ledgeAir = 1;
+        }
+        for (int k = 0; k < n && st.ledgeAir == 0; k++)
+        {
+            if (in.events[k].airborne != 0)
+            {
+                st.ledgeAir = 1;
+            }
         }
         if (s == game::kStatusFly)
         {

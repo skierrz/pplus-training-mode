@@ -791,3 +791,95 @@ TEST(combo_trainer, pplus_escape_triggered_combo_lab_pauses_extensions_offstage_
     CHECK(act.doWarp);
     CHECK_EQ(3u, st.resetCount);
 }
+
+TEST(combo_trainer, ness_high_dj_pkt2_safe_landing_and_lip_never_wedge_edgeguard)
+{
+    main::ComboTrainerSettings cfg = defaultCfg();
+    cfg.recoveryTrainer = 1;
+    ComboSlotState st;
+    comboSlotReset(st);
+    ComboStepAction act;
+
+    // Simulate Rep 0 -> Rep 1 where Ness recovers onto the 2.0u cliff lip (floorLeftX - 1.5u)
+    // in < 12 air frames with zero hits taken, then suffers a 1-frame flicker onstage.
+    ComboStepInput in = baseInput();
+    in.landedSafeOnStage = true;
+    in.air = false;
+    stepComboTrainer(cfg, in, st, act); // initial placement (recoveryResets == 1)
+    CHECK(act.doWarp);
+    CHECK_EQ(1u, st.recoveryResets);
+
+    // Rep 1: Ness lands in just 6 air frames onto ledge lip (-69.5 on -68.0 floor -> within 2.5u lip!).
+    CHECK(isLandedSafeOnStage(0x00, false, true, 0, 0, -69.5f, -68.0f, 68.0f));
+    CHECK(isLandedSafeOnStage(0x86, false, true, 0, 0, 0.0f, -68.0f, 68.0f));  // GlideLanding
+    CHECK(isLandedSafeOnStage(0x11D, false, true, 0, 0, 0.0f, -68.0f, 68.0f)); // grounded fighter-specific
+    in.air = true;
+    in.landedSafeOnStage = false;
+    for (int f = 0; f < 6; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        CHECK(!act.doWarp);
+    }
+    // Landed safely on cliff lip; even with < 12 air frames and a 1-frame unactionable flicker, MUST respawn!
+    in.air = false;
+    in.landedSafeOnStage = true;
+    bool respawned = false;
+    for (int f = 0; f < 60; f++)
+    {
+        in.landedSafeOnStage = (f != 25); // 1-frame status flicker onstage
+        stepComboTrainer(cfg, in, st, act);
+        if (act.doWarp)
+        {
+            respawned = true;
+            break;
+        }
+    }
+    CHECK(respawned);
+    CHECK_EQ(2u, st.recoveryResets);
+
+    // Unconditional 600f rep watchdog guarantees no fighter/stage combination can ever wedge Edgeguard.
+    in.air = true;
+    in.landedSafeOnStage = false;
+    in.belowRecoveryReset = false;
+    in.onLedge = false;
+    respawned = false;
+    for (int f = 0; f < kRecoveryRepWatchdog + 2; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        if (act.doWarp)
+        {
+            respawned = true;
+            break;
+        }
+    }
+    CHECK(respawned);
+
+    // Combo Lab: kCrEscapeWait MUST NOT wipe back to kCrInCombo on Landing (0x16..0x19),
+    // and idle ceiling (180f) clears ledge/lip/unresponsive stalls cleanly.
+    cfg.recoveryTrainer = 0;
+    cfg.fixPosition = 1;
+    cfg.resetDelay = main::kComboDelay15; // 15f
+    comboSlotReset(st);
+    in = baseInput();
+    in.status = 0x45;
+    in.hitstun = 10;
+    stepComboTrainer(cfg, in, st, act);
+    in.status = 0x24;
+    in.hitstun = 0;
+    in.hasActiveHitbox = true;
+    stepComboTrainer(cfg, in, st, act);
+    CHECK_EQ(static_cast<int>(kCrEscapeWait), static_cast<int>(st.comboPhase));
+    in.hasActiveHitbox = false;
+    in.status = 0x19; // LandingFallSpecial during escape wait MUST keep ticking down!
+    bool labReset = false;
+    for (int f = 0; f < 20; f++)
+    {
+        stepComboTrainer(cfg, in, st, act);
+        if (act.doWarp)
+        {
+            labReset = true;
+            break;
+        }
+    }
+    CHECK(labReset);
+}

@@ -1104,10 +1104,11 @@ namespace extra {
                         && holdDelayReady
                         && shouldHoldLedgetechActive(cfg.ledgetechTiming, hasActiveHb,
                                                      hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay);
+        bool cpuHitOrLag = in.cpuHitstun > 0 || in.cpuHitlag > 0;
         bool wantHover = s_state.activePreset == kScenarioLedgetech
-                         && ((wantHold && in.cpuAir)
+                         && ((wantHold && in.cpuAir && !cpuHitOrLag)
                              || shouldHoverLedgetechSpike(cfg.ledgetechMode, cfg.ledgetechTiming, in.cpuAir,
-                                                          hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay));
+                                                          hmnHitOrLag, hmnOnLedge, in.hmnOutOfPlay, cpuHitOrLag));
         setMotionFrozen(net, cpuRef.fighter, cm, wantHold, wantHover);
 
         // Under-Platform Slide-Off: disable CPU platform pass-through landing

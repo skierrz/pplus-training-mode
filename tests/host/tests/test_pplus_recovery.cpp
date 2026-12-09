@@ -983,7 +983,7 @@ TEST(pplus_recovery, varied_ledge_hang_timing_getups_and_non_repeating_ledge_dro
             CHECK(out.stickX > 0.5f);
             CHECK(fabsf(out.stickY) < 0.01f);
             CHECK_EQ(0u, out.buttons);
-            CHECK((st.cliffChoice & 0x80u) != 0);
+            CHECK(st.cliffDropped != 0);
             CHECK_EQ(0, static_cast<int>(st.initialized));
             // Re-entering CliffWait within the same rep must NEVER pick ledge-drop a second time.
             cliff.status = 0x74; // CliffCatch resets ledgeWaitFrames
@@ -1156,4 +1156,35 @@ TEST(pplus_recovery, pplusai_tier1_and_tier2_character_upgrades)
     peach.status = 0x11A;
     stepRecovery(peach, st, rng, out);
     CHECK(out.stickY < -0.5f);
+
+    // 11. Ness (0x0A) double-jump dip drifts inward through frame 15 without firing Up-B,
+    //     initializes st.timer when entering PK Thunder aim, and treats PKT2 bounce (0x11D) as Up-B.
+    recoveryStateReset(st);
+    RecoveryInput nessDj = offstageInput(0x0A, 110.0f, -20.0f, true);
+    nessDj.status = 0x0C; // JumpAerial
+    nessDj.vy = -0.8f;    // DJC dip phase
+    nessDj.animFrame = 10.0f;
+    stepRecovery(nessDj, st, rng, out);
+    CHECK_EQ(0u, out.buttons);
+    CHECK(out.stickX < -0.5f);
+    CHECK_EQ(static_cast<int>(kRecJumpRise), static_cast<int>(st.phase));
+
+    recoveryStateReset(st);
+    RecoveryInput nessPkt = offstageInput(0x0A, 115.0f, -35.0f, false);
+    nessPkt.status = 0x114;
+    nessPkt.hasPkt = true;
+    nessPkt.pktX = 115.0f;
+    nessPkt.pktY = -10.0f;
+    nessPkt.pktVx = 0.0f;
+    nessPkt.pktVy = 1.5f;
+    stepRecovery(nessPkt, st, rng, out);
+    CHECK_EQ(static_cast<int>(kRecPkThunderAim), static_cast<int>(st.phase));
+    CHECK(st.timer > 0);
+
+    // PKT2 wall bounce (0x11D) keeps Ness in active Up-B phase without losing control.
+    nessPkt.status = 0x11D;
+    nessPkt.hasPkt = false;
+    stepRecovery(nessPkt, st, rng, out);
+    CHECK(out.active);
+    CHECK(st.phase == kRecSpecialActive || st.phase == kRecPkThunderAim || st.phase == kRecOffstageFree);
 }

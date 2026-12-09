@@ -709,6 +709,21 @@ namespace extra {
             }
         }
 
+        // Frame-end status reconciliation: prevent event-buffer overflow (>8 changes/frame)
+        // from leaking stale float-aerial or DJC landing latches onto a future unrelated landing.
+        if (in.airborne == 0 && in.status != game::kStatusAttackAir && !isFcLandingStatus(in.status)
+            && in.status != game::kStatusLandingAttackAir)
+        {
+            if (st.floatAerialVia33 || st.droppedFloatAerial)
+            {
+                clearFloatFlight(st);
+            }
+            if (st.djcLandingArmed)
+            {
+                st.djcLandingArmed = false;
+            }
+        }
+
         // Mark first actionable frame during Landing (0x16/0x17) for actOoFcFrame.
         if (st.fcActArmed && !hit)
         {
