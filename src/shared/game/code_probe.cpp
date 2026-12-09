@@ -255,6 +255,29 @@ namespace code_probe {
     }
 #endif
 
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+    struct StubC2Sig {
+        u32 site;
+        u32 w[4];
+    };
+    static const StubC2Sig kStubC2[5] = {
+        {addrs::pplus::kMultiGctHook, {0x9421FF10u, 0x90610008u, 0x9081000Cu, 0x90A10010u}},
+        {addrs::pplus::kCodeMenuHook, {0x9421FF00u, 0x9001007Cu, 0x7C0902A6u, 0x90010080u}},
+        {addrs::pplus::kFpcSdReadLenHook, {0x80180008u, 0x2C000000u, 0x41820008u, 0x7C1E0378u}},
+        {addrs::pplus::kFpcSdReadDstHook, {0x2C030000u, 0x4082000Cu, 0x8078000Cu, 0x48000014u}},
+        {addrs::pplus::kReplaysHook, {0x38600000u, 0x3D80805Cu, 0x906C8A08u, 0x7C030378u}},
+    };
+#pragma dont_inline on
+    static bool matchStubC2(int idx)
+    {
+        return matchC2(kStubC2[idx].site, kStubC2[idx].w, 4u);
+    }
+#pragma dont_inline reset
+    bool hasMultiGct() { return matchStubC2(0); }
+    bool hasCodeMenu() { return matchStubC2(1); }
+    bool hasFpcSdReadHooks() { return matchStubC2(2) && matchStubC2(3); }
+    bool hasReplaysHook() { return matchStubC2(4); }
+#else
 #if !defined(__MWERKS__) || defined(TM_MODULE_STUB)
     bool hasMultiGct()
     {
@@ -295,6 +318,7 @@ namespace code_probe {
     }
 #if defined(TM_MODULE_MAIN) && defined(__MWERKS__)
 #pragma force_active reset
+#endif
 #endif
 
 #if !defined(__MWERKS__) || defined(TM_MODULE_MAIN)

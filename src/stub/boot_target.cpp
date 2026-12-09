@@ -76,21 +76,17 @@ namespace stub {
             }
             // Hold X/Y on GameCube or Classic Controller, or Minus (-) on
             // Wiimote/Nunchuk (enables vWii boot-to-Versus without GCC ports).
-            bool holdVs = false;
-            bool wiiMinus = false;
-            if (i < 4 || status.m_controllerType == gfPadType::WII_CLASSIC)
+            bool wiiSimple = (i >= 4
+                              && (status.m_controllerType == gfPadType::WIIMOTE
+                                  || status.m_controllerType == gfPadType::NUNCHUK));
+            u32 mask = wiiSimple ? static_cast<u32>(game::kPadWiiMinus)
+                                 : ((i < 4 || status.m_controllerType == gfPadType::WII_CLASSIC)
+                                        ? static_cast<u32>(kVersusHold)
+                                        : 0u);
+            if ((status.m_buttonsCurrentFrame.bits & mask) != 0u)
             {
-                holdVs = (status.m_buttonsCurrentFrame.bits & kVersusHold) != 0;
-            }
-            else if (status.m_controllerType == gfPadType::WIIMOTE || status.m_controllerType == gfPadType::NUNCHUK)
-            {
-                holdVs = (status.m_buttonsCurrentFrame.bits & game::kPadWiiMinus) != 0;
-                wiiMinus = holdVs;
-            }
-            if (holdVs)
-            {
-                (void)wiiMinus;
-                TM_STUB_LOG("boot: %s held on pad %d, Versus\n", wiiMinus ? "Minus" : "X/Y", i);
+                (void)wiiSimple;
+                TM_STUB_LOG("boot: %s held on pad %d, Versus\n", wiiSimple ? "Minus" : "X/Y", i);
                 return;
             }
             menuPad = menuPad < 0 ? i : menuPad;

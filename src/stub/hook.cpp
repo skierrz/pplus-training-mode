@@ -12,6 +12,17 @@
 #include "stub/ppc.h"
 
 namespace tm {
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+namespace ppc {
+#pragma dont_inline on
+    void flushCode(void* at, u32 bytes)
+    {
+        DCFlushRange(at, bytes);
+        ICInvalidateRange(at, bytes);
+    }
+#pragma dont_inline reset
+}
+#endif
 namespace hook {
     enum {
         kMaxHooks = 11,     // 7 DOL hooks + 4 module hooks (reused across reloads)
@@ -39,7 +50,9 @@ namespace hook {
     struct SlotEntry {
         u32 site;      // hooked instruction address (0 if unused)
         u32 entry;     // hook entry function address (reused on module reload)
+#ifndef __MWERKS__
         u32 chainedAt; // 0 for direct hook, or upstream tail-branch address
+#endif
     };
 
     static SlotEntry s_slots[kMaxHooks];
@@ -99,10 +112,12 @@ namespace hook {
         return true;
     }
 
+#ifndef __MWERKS__
     bool matches(const Site& site)
     {
         return matchesFrom(site, 0u);
     }
+#endif
 
     static int findSlot(u32 siteAddr, u32 entryAddr)
     {
@@ -195,7 +210,9 @@ namespace hook {
 
         s_slots[idx].site = site.address;
         s_slots[idx].entry = entryAddr;
+#ifndef __MWERKS__
         s_slots[idx].chainedAt = direct ? 0u : patchAddr;
+#endif
 
         *patchPtr = ppc::makeBranch(patchAddr, slotAddr, false);
         ppc::flushCode(direct ? patchPtr : upstream,
@@ -204,6 +221,7 @@ namespace hook {
         return true;
     }
 
+#ifndef __MWERKS__
     bool stillInstalled(const Site& site)
     {
         const u32* target = stubOf(site);
@@ -234,5 +252,6 @@ namespace hook {
         }
         return false;
     }
+#endif
 }
 }

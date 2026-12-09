@@ -14,7 +14,7 @@ namespace game {
         kGameModeTraining = 0xD
     };
 
-#ifdef __MWERKS__
+#if defined(__MWERKS__) && !defined(TM_MODULE_STUB)
 #pragma dont_inline on
 #endif
     static gfSceneManager* sceneMgr()
@@ -23,11 +23,11 @@ namespace game {
         return isRam(m) ? m : NULL;
     }
 
-    static const char* nameOr(const char* const* name)
+    static const char* nameOr(const char* name)
     {
-        return isRam(name) && isRam(*name) ? *name : "?";
+        return isRam(name) ? name : "?";
     }
-#ifdef __MWERKS__
+#if defined(__MWERKS__) && !defined(TM_MODULE_STUB)
 #pragma dont_inline reset
 #endif
 
@@ -40,13 +40,13 @@ namespace game {
     const char* sceneName()
     {
         gfScene* scene = currentScene();
-        return scene != NULL ? nameOr(&scene->m_sceneName) : "?";
+        return scene != NULL ? nameOr(scene->m_sceneName) : "?";
     }
 
     const char* sequenceName()
     {
         gfSceneManager* m = sceneMgr();
-        return (m != NULL && isRam(m->m_currentSequence)) ? nameOr(&m->m_currentSequence->m_sequenceName) : "?";
+        return (m != NULL && isRam(m->m_currentSequence)) ? nameOr(m->m_currentSequence->m_sequenceName) : "?";
     }
 
     bool sceneIs(const gfScene* scene, const char* name)
@@ -54,6 +54,7 @@ namespace game {
         return isRam(scene) && isRam(scene->m_sceneName) && strcmp(scene->m_sceneName, name) == 0;
     }
 
+#if !defined(__MWERKS__) || !defined(TM_MODULE_STUB)
     bool sequenceIs(const char* name)
     {
         return strcmp(sequenceName(), name) == 0;
@@ -78,5 +79,6 @@ namespace game {
         }
         return (byteAt(g_GameGlobal->m_modeMelee, kModeMeleeGameMode) >> 2) == kGameModeTraining;
     }
+#endif
 }
 }

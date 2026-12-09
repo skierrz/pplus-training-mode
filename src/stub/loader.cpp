@@ -77,14 +77,19 @@ namespace loader {
     typedef const iface::ModuleInfo* (*ModuleProlog)();
     typedef void (*ModuleEpilog)();
 
+    struct HeapSnap {
+        u32 freeBytes;
+        u32 largest;
+        u16 freeBlocks;
+        u16 allocated;
+    };
+
     struct Loaded {
         const packed::Image* image;
         Heaps::HeapType heap;
         u8* block;
-        const OSModuleHeader* header;
         const iface::ModuleInfo* info;
-        const gfScene* scene;
-        game::HeapUsage before;
+        HeapSnap before;
     };
 
     static packed::Image s_images[packed::kMaxModules];
@@ -93,6 +98,7 @@ namespace loader {
     // may be linked against an earlier one, so they are unloaded last first.
     static Loaded s_mods[policy::kMaxPlacements];
     static u32 s_loadedCount = 0;
+    static const gfScene* s_loadedScene = NULL;
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
     static bool s_otherAllocationLogged = false;
     static u8 s_sharedMask = 0u;
@@ -527,6 +533,11 @@ namespace loader {
                 why = "checksum mismatch";
             }
         }
+        if (why == NULL && !linkSplit(block, temp, tailStart, *image))
+        {
+            temp = NULL;
+            why = "OSLinkFixed failed";
+        }
         if (why != NULL)
         {
             if (temp != NULL)
@@ -535,11 +546,6 @@ namespace loader {
             }
             free(block);
             return TM_NOT_LOADED(kind, why);
-        }
-        if (!linkSplit(block, temp, tailStart, *image))
-        {
-            free(block);
-            return TM_NOT_LOADED(kind, "OSLinkFixed failed");
         }
 
         const OSModuleHeader* header = reinterpret_cast<const OSModuleHeader*>(block);
@@ -561,13 +567,18 @@ namespace loader {
         }
 
         Loaded& mod = s_mods[s_loadedCount++];
+        if (s_loadedCount == 1u)
+        {
+            s_loadedScene = scene;
+        }
         mod.image = image;
         mod.heap = heap;
         mod.block = block;
-        mod.header = header;
         mod.info = info;
-        mod.scene = scene;
-        mod.before = before;
+        mod.before.freeBytes = before.freeBytes;
+        mod.before.freeBlocks = static_cast<u16>(before.freeBlocks);
+        mod.before.largest = before.largest;
+        mod.before.allocated = static_cast<u16>(before.allocated);
 #if !defined(TM_TEST_TELEMETRY) || (TM_TEST_TELEMETRY != 0)
         u8 bit = static_cast<u8>(1u << (s_loadedCount - 1u));
         s_sharedMask = onlyIfEmpty ? static_cast<u8>(s_sharedMask & ~bit) : static_cast<u8>(s_sharedMask | bit);
@@ -595,10 +606,10 @@ namespace loader {
         {
             const Loaded& mod = s_mods[--s_loadedCount];
             mod.info->detach();
-            unlinkAndFree(mod.header, mod.block);
+            unlinkAndFree(reinterpret_cast<const OSModuleHeader*>(mod.block), mod.block);
             game::HeapUsage after;
             bool exists = game::heapUsage(mod.heap, after);
-            const game::HeapUsage& b = mod.before;
+            const HeapSnap& b = mod.before;
             bool baseline = exists && after.freeBytes == b.freeBytes && after.largest == b.largest
                             && after.freeBlocks == b.freeBlocks && after.allocated == b.allocated;
             TM_LOG("module " TM_KIND ": unloaded %s; free %x largest %x blocks %u, back to baseline: %s\n",
@@ -629,7 +640,7 @@ namespace loader {
 
     void onSceneExit()
     {
-        if (s_loadedCount != 0 && game::currentScene() == s_mods[0].scene)
+        if (s_loadedCount != 0 && game::currentScene() == s_loadedScene)
         {
             unload("at scene exit");
         }
@@ -637,8 +648,7 @@ namespace loader {
 
     void onSequenceChange()
     {
-        u8* block = dispatch::table().services.settings != NULL ? dispatch::table().services.settings() : NULL;
-        drills::Session* sess = drills::sessionIn(block);
+        drills::Session* sess = drills::sessionIn(dispatch::table().services.settings());
         if (sess == NULL || sess->pendingSequence != drills::kPendingSeqReplay)
         {
             return;
@@ -680,7 +690,7 @@ namespace loader {
         {
             return;
         }
-        if (game::currentScene() != s_mods[0].scene)
+        if (game::currentScene() != s_loadedScene)
         {
             // The heaps may already be gone, so nothing in them is touched.
             dispatch::clearCallbacks();

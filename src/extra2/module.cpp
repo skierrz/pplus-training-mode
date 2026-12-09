@@ -27,11 +27,14 @@
 #include "extra/timing_meter.h"
 #include "extra/wolf_flash.h"
 #include "main/extra.h"
+#include "main/game/code_menu.h"
 #include "main/gfx/draw.h"
 #include "main/module.h"
+#include "main/record/hud.h"
 #include "main/settings.h"
 #include "main/ui/hud_layout.h"
 #include "main/ui/pages/scenarios.h"
+#include "main/ui/settings_modal.h"
 #include "shared/game/scene.h"
 #include "shared/log.h"
 #include "shared/version.h"
@@ -253,6 +256,23 @@ namespace extra2 {
             stageOptionsDiState(*static_cast<DiStageLiveState*>(const_cast<void*>(arg)));
             return 1u;
         }
+        if (q == kE2SettingsModalOpen)
+        {
+            return ui::settingsModalOpen() ? 1u : 0u;
+        }
+        return 0u;
+    }
+
+    static u32 onSettingsModal(u32 op, const void* arg)
+    {
+        if (op == 0u && arg != NULL)
+        {
+            return ui::settingsModalStep(*static_cast<const ui::SettingsModalInput*>(arg)) ? 1u : 0u;
+        }
+        if (op == 1u)
+        {
+            ui::settingsModalDraw();
+        }
         return 0u;
     }
 
@@ -281,7 +301,10 @@ namespace extra2 {
         menuSubmenuSummary,
         creditsModalHook,
         techTrackerHumanFighterLabel,
-        stageOptions
+        stageOptions,
+        onSettingsModal,
+        record::hudDraw,
+        game::codeMenuSync
     };
 
     // Training-only backing buffer for MenuDescNet (~42.9 KiB) inside idle
@@ -314,6 +337,8 @@ namespace extra2 {
         drillHudAttach();
         comboBreakRushAttach();
         creditsModalAttach();
+        ui::settingsModalAttach();
+        game::codeMenuMatchAttach();
         if (!registerExtra2(&kBridge))
         {
             detach();
@@ -326,6 +351,7 @@ namespace extra2 {
     static void detach()
     {
         registerExtra2(NULL);
+        game::codeMenuMatchDetach();
         creditsModalDetach();
         comboBreakRushDetach();
         drillHudDetach();

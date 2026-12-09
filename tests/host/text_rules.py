@@ -719,6 +719,9 @@ FILE_RULES = {
     ],
     "main/lab.cpp": [
         _box_rule(lambda l: l.name == "gfx::textBox", 8.0, 520.0),
+        Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
+        Rule(lambda l: (l.name == "strcpy" and "g_diPickLabel" in l.first) or "g_diPickLabel" in l.stmt,
+             kind="menu-value", buf=16.0),
     ],
     "main/lab_menu_driver.cpp": [
         Rule(lambda l: l.name == "strcpy" and "g_resetLabel" in l.first, kind="menu-value", buf=12.0),
