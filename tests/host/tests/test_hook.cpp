@@ -194,3 +194,27 @@ TEST(hook, mismatched_site_does_not_patch_or_flush)
     CHECK_EQ(0, host::fakes::cacheOpCount());
     CHECK_EQ(kSiteWords[0], host::mem::word(kSiteAddr));
 }
+
+TEST(hook, pool_holds_all_11_stub_hooks_and_rejects_12th)
+{
+    hook::resetPool();
+    UnusedApi api;
+    // Stub installs 7 DOL hooks + 4 module hooks = 11 distinct trampoline slots.
+    for (u32 i = 0; i < 11u; i++)
+    {
+        u32 addr = kSiteAddr + i * 0x20u;
+        for (u32 w = 0; w < 3u; w++)
+        {
+            host::mem::setWord(addr + w * 4u, kSiteWords[w]);
+        }
+        const hook::Site site = {"slot test", addr, kSiteWords, 3};
+        CHECK(hook::installInline(&api, site, reinterpret_cast<void (*)()>(kEntryAddr + i * 0x10u)));
+    }
+    u32 extraAddr = kSiteAddr + 11u * 0x20u;
+    for (u32 w = 0; w < 3u; w++)
+    {
+        host::mem::setWord(extraAddr + w * 4u, kSiteWords[w]);
+    }
+    const hook::Site overflowSite = {"overflow site", extraAddr, kSiteWords, 3};
+    CHECK(!hook::installInline(&api, overflowSite, reinterpret_cast<void (*)()>(kEntryAddr + 11u * 0x10u)));
+}
