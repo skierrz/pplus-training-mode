@@ -99,7 +99,6 @@ namespace record {
     {
         if (positionsSaved())
         {
-            s_checkpointActive = false;
             requestRestore("Restore Positions");
             return;
         }
@@ -258,8 +257,8 @@ namespace record {
     // Mode changes: picking Record before saving positions auto-saves current
     // positions immediately (Zero-Lockout); recording never targets Random
     // (keeps Loop/Auto Restore/Mirrored intact for Playback while ignoring them
-    // during recording); Playback snaps off empty slots to the first occupied
-    // slot and restores saved positions cleanly.
+    // during recording); Playback preserves the player's chosen slot index so
+    // stepping past Playback toward Re-Record never hijacks an occupied slot.
     static void modeChanged(int side)
     {
         main::RecordingSettings& r = settings().recording;
@@ -295,18 +294,7 @@ namespace record {
         }
         else if (m == kModePlayback && positionsSaved())
         {
-            u32 mask = occupiedSlotMask(side);
-            if (mask != 0u)
-            {
-                u8& sl = side == kHmn ? r.hmnSlot : r.cpuSlot;
-                bool badRandom = (sl == 0 && popcount12(mask) < 2);
-                bool emptySlot = (sl >= 1 && sl <= 12 && (mask & (1u << (sl - 1))) == 0u);
-                if (badRandom || emptySlot)
-                {
-                    sl = firstOccupiedSlotStored(mask);
-                }
-                resolveSlots();
-            }
+            resolveSlots();
         }
         s_side[side].cancelled = false;
         s_side[side].takenOver = false;
