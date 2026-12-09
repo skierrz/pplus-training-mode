@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "main/record/record.h"
+#include "main/record/recording_fsm.h"
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
 #include "main/savestate/savestate.h"
@@ -10,13 +11,6 @@
 
 namespace tm {
 namespace record {
-    enum Side { kHmn = 0, kCpu = 1 };
-    enum Mode { kModeOff, kModeControl, kModeRecord, kModePlayback, kModeReRecord };
-    enum Counter { kCounterOff, kCounterEnds, kCounterCpuHit, kCounterHmnHit, kCounterAnyHit };
-    enum AutoRestore { kAutoOff, kAutoPlaybackEnds, kAutoCounter };
-    enum Takeover { kTakeHmn, kTakeCpu, kTakeNone };
-    enum Mirror { kMirrorOff, kMirrorOn, kMirrorRandom };
-
     enum {
         kAutoRestoreDelay = 24,
         kMessageFrames = 150,
@@ -138,6 +132,7 @@ namespace record {
         extern bool s_restorePending;
         extern bool s_exact;
         extern int s_savePending;
+        extern bool s_checkpointActive;
         extern bool s_detached;
         extern bool s_holding;
         extern bool s_recArmed;

@@ -69,6 +69,7 @@ namespace record {
         bool s_restorePending = false;
         bool s_exact = false;
         int s_savePending = kSaveNone;
+        bool s_checkpointActive = false;
         bool s_detached = false;
         bool s_holding = false;
         bool s_recArmed = false;
@@ -217,25 +218,26 @@ namespace record {
     }
 
     // The mode in effect: Off without positions, storage, or (CPU) Lab control
-    // when Controlled By does not own the CPU pad. A refusal is logged once per
-    // cause.
+    // when Human Controls CPU does not own the CPU pad. CPU Control works even
+    // before positions are saved. A refusal is logged once per cause.
     int rec_detail::mode(int side)
     {
         int m = sideMode(side);
         int why = 0;
         if (m != kModeOff)
         {
-            if (!s_start->saved() || !storageReady())
+            const bool needsPos = modeRequiresPositions(m);
+            if (needsPos && (!s_start->saved() || !storageReady()))
             {
                 why = 1;
             }
-            else if (s_detached)
+            else if (needsPos && s_detached)
             {
                 why = 3;
             }
             else if (side == kCpu && controlledByActive())
             {
-                // Controlled By owns the CPU pad and bypasses recording CPU mode.
+                // Human Controls CPU owns the CPU pad and bypasses recording CPU mode.
                 why = 4;
             }
             else if (side == kCpu && !(settings().cpu.options.control == cpu::kControlLab && !s_cpuTrainingControl))
@@ -248,7 +250,7 @@ namespace record {
             s_side[side].refused = why;
             if (why == 4)
             {
-                message("CPU Mode is off while Port Control is on.");
+                message("CPU Mode is off while Human Controls CPU is on.");
             }
             else if (why != 0)
             {
@@ -1191,6 +1193,11 @@ namespace record {
 
     static void pickMirror()
     {
+        if (recordingMode(mode(kHmn)) || recordingMode(mode(kCpu)) || mode(kCpu) == kModeControl)
+        {
+            s_mirrored = false;
+            return;
+        }
         int mirror = settings().recording.mirrored;
         s_mirrored = mirror == kMirrorOn || (mirror == kMirrorRandom && (rnd() & 1) != 0);
     }
@@ -1268,6 +1275,7 @@ namespace record {
             TM_LOG("record: dropped the first %d frames of every slot\n", frames);
         }
         s_gen++;
+        s_checkpointActive = false;
         s_exact = exact;
         s_mirrored = false;
 #if TM_TEST_TELEMETRY
@@ -1417,6 +1425,10 @@ namespace record {
                     qm.takenOver[side] = s_side[side].takenOver;
                     qm.counter[side] = s_side[side].counter;
                     qm.takeAt[side] = s_takeAt[side];
+                }
+                if (positionsSaved() && s_savePending == kSaveNone)
+                {
+                    s_checkpointActive = true;
                 }
             }
             return;
@@ -1855,12 +1867,53 @@ namespace record {
     }
 #endif
 
-    // ---- HUD ----
+    // ---- HUD & FSM ----
+
+    RecordingPhase currentPhase()
+    {
+        PhaseSnapshot snap;
+        snap.active = s_active;
+        snap.positionsSaved = positionsSaved();
+        snap.detached = s_detached;
+        snap.holding = s_holding;
+        snap.recArmed = s_recArmed;
+        snap.rawHmnMode = sideMode(kHmn);
+        snap.rawCpuMode = sideMode(kCpu);
+        snap.effHmnMode = s_active ? mode(kHmn) : static_cast<int>(kModeOff);
+        snap.effCpuMode = s_active ? mode(kCpu) : static_cast<int>(kModeOff);
+        snap.hmnCancelled = s_side[kHmn].cancelled;
+        snap.hmnTakenOver = s_side[kHmn].takenOver;
+        snap.cpuCancelled = s_side[kCpu].cancelled;
+        snap.cpuTakenOver = s_side[kCpu].takenOver;
+        return deriveRecordingPhase(snap);
+    }
+
+    bool barVisible()
+    {
+        return phaseShowsSeekbar(currentPhase());
+    }
+
+    DpadLoadRoute dpadLoadAction(int quickSlot)
+    {
+        const bool cpuAllowed = !controlledByActive() && settings().cpu.options.control == cpu::kControlLab
+                                && !s_cpuTrainingControl;
+        const bool anyMode = sideMode(kHmn) != kModeOff || (sideMode(kCpu) != kModeOff && cpuAllowed);
+        const bool hasCheckpoint = s_checkpointActive && s_quick != NULL && quickSlot >= 0
+                                   && quickSlot < savestate::kMaxQuickSlots && s_quick[quickSlot].valid
+                                   && s_quick[quickSlot].gen == s_gen;
+        const bool busy = s_savePending != kSaveNone || s_rewind != kRewindNone;
+        const bool exactValid = s_exact && savestate::recordingStateValid();
+        return routeDpadLoad(s_active, positionsSaved(), anyMode, hasCheckpoint, busy, exactValid);
+    }
+
+    void triggerDpadLiteRestore()
+    {
+        requestRestore("D-Pad Left");
+    }
 
     bool hudVisible()
     {
-        return s_active && (s_message != NULL || (positionsSaved() && (sideMode(kHmn) != kModeOff
-                                                                       || sideMode(kCpu) != kModeOff)));
+        return s_active && (s_message != NULL || barVisible());
     }
 
     bool playbackActive()
@@ -1985,6 +2038,7 @@ namespace record {
         s_cpuTrainingControl = false;
         s_exact = false;
         s_savePending = kSaveNone;
+        s_checkpointActive = false;
         clearFaAnchor(true);
         s_gen = 0;
         s_runId = 0;

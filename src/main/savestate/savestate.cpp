@@ -30,6 +30,7 @@
 #include "main/gfx/draw.h"
 #include "shared/pplus_addrs.h"
 #include "main/lab.h"
+#include "main/record/record.h"
 #include "main/savestate/settings.h"
 #include "main/savestate/snapshot.h"
 #include "main/savestate/trace.h"
@@ -905,6 +906,25 @@ namespace savestate {
                 request = s_menuRequest;
                 feedback = kSounds;
                 fromMenu = true;
+            }
+            if (request == kLoad && !fromMenu)
+            {
+                const record::DpadLoadRoute route = record::dpadLoadAction(s_selectedSlot);
+                if (route == record::kDpadLoadRecordingExact)
+                {
+                    run(kLoad, m, kSlotRecording, feedback);
+                    stalled = true;
+                    request = kNone;
+                }
+                else if (route == record::kDpadLoadRecordingLite)
+                {
+                    record::triggerDpadLiteRestore();
+                    request = kNone;
+                }
+                else if (route == record::kDpadLoadSkip)
+                {
+                    request = kNone;
+                }
             }
             if (request != kNone)
             {

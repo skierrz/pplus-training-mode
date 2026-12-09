@@ -2,6 +2,7 @@
 
 #include <types.h>
 
+#include "main/record/recording_fsm.h"
 #include "main/record/start_state.h"
 #include "shared/interface.h"
 
@@ -35,8 +36,14 @@ namespace record {
     // Draws the HUD inside a gfx::begin()/end() pass.
     void drawHud();
     bool hudVisible();
+    bool barVisible();
+    RecordingPhase currentPhase();
     bool playbackActive();
     void stopPlayback();
+    // Smart D-Pad Left savestate routing: redirects to kSlotRecording when a
+    // recording mode is active without a newer in-generation quick checkpoint.
+    DpadLoadRoute dpadLoadAction(int quickSlot);
+    void triggerDpadLiteRestore();
 
     // ---- menu ----
     bool positionsSaved();
