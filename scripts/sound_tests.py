@@ -172,8 +172,13 @@ def run(emu, s, state):
     if lab.setting(LT.SET_START_OPENS) != 1:
         raise SoundError("Menu Open is not Start")
     s.expect("ui", "lab menu: Start opens it", lambda: tap(["START"]), [OPEN])
-    s.expect("ui", "lab menu: Z leaves it for Training's pause", lambda: tap(["Z"]), [CLOSE])
-    emu.wait_for("Training's pause after Z", lambda: nav.training_paused(emu), 60, every=2)
+    s.expect("ui", "lab menu: Z in General Lab is silent no-op", lambda: tap(["Z"]), [])
+    # Left Rail starts on Lab (0): Up x3 wraps to Brawl Training utility row.
+    s.expect("ui", "lab menu: Up wrap to Return to Mode Select", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: Up to Credits", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: Up to Brawl Training", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: A on Brawl Training opens Training's pause", lambda: tap(["A"]), [CONFIRM])
+    emu.wait_for("Training's pause after Brawl Training row", lambda: nav.training_paused(emu), 60, every=2)
     s.expect("ui", "Training's pause: Start closes it", lambda: tap(["START"]), [])
     emu.wait_for("Training to resume", lambda: not nav.training_paused(emu), 60, every=2)
     emu.advance(20)
@@ -182,11 +187,14 @@ def run(emu, s, state):
     emu.advance(20)
 
     state["step"] = "the Draft C Rail lab menu over Training's pause"
-    # With Start always opening the lab menu, entering Training's pause opens
-    # the lab menu (OPEN) and hands off via Z (CLOSE).
+    # With Start always opening the lab menu, entering Training's pause goes
+    # through the Left Rail's Brawl Training utility row (Up x3 from Lab -> A).
     s.expect("ui", "lab menu: Start opens before Training's pause", lambda: tap(["START"]), [OPEN])
-    s.expect("ui", "lab menu: Z enters Training's pause", lambda: tap(["Z"]), [CLOSE])
-    emu.wait_for("Training's pause after Z (2)", lambda: nav.training_paused(emu), 60, every=2)
+    s.expect("ui", "lab menu: Up wrap to Return (2)", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: Up to Credits (2)", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: Up to Brawl Training (2)", lambda: tap(stick=UP), [MOVE])
+    s.expect("ui", "lab menu: A enters Training's pause", lambda: tap(["A"]), [CONFIRM])
+    emu.wait_for("Training's pause after Brawl Training row (2)", lambda: nav.training_paused(emu), 60, every=2)
     emu.advance(20)
     # Left-Rail opens directly focused on the rail (Lab highlighted);
     # Up wraps to Return to Mode Select, Down wraps back to Lab.

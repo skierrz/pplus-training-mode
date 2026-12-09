@@ -235,4 +235,26 @@ TEST(fighter_swap, mini_css_8x6_grid_bijection_navigation_and_layout)
             CHECK(y + lo.cellH <= lo.panelB - 2.0f);
         }
     }
+
+    // 4. Costume cycling matches native Brawl CSS: X/Y on GCC/Classic (L/R ignored),
+    //    A on Sideways Wiimote, and C/2 on Nunchuk.
+    u8 cos = 0;
+    CHECK(!extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadL, 5, cos));
+    CHECK(!extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadR, 5, cos));
+    CHECK(!extra::miniCssCostumeStep(game::kPadTypeClassic, game::kPadL, 5, cos));
+    CHECK(!extra::miniCssCostumeStep(game::kPadTypeClassic, game::kPadR, 5, cos));
+    CHECK_EQ(0, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadY, 5, cos));
+    CHECK_EQ(1, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeClassic, game::kPadX, 5, cos));
+    CHECK_EQ(0, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadX, 5, cos));
+    CHECK_EQ(5, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeWiimote, game::kPadWiiA, 5, cos));
+    CHECK_EQ(0, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeNunchuk, game::kPadWii2, 5, cos));
+    CHECK_EQ(1, static_cast<int>(cos));
+    CHECK(extra::miniCssCostumeStep(game::kPadTypeNunchuk, game::kPadNunchukC, 5, cos));
+    CHECK_EQ(0, static_cast<int>(cos));
+    CHECK(!extra::miniCssCostumeStep(game::kPadTypeGcc, game::kPadY, 0, cos));
 }

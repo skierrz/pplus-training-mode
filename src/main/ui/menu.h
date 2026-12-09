@@ -90,9 +90,7 @@ namespace ui {
         int left;
         int right;
         bool a, b;
-        bool prevCat, nextCat; // L / R category or tab switch
-        bool resetOpt;         // 1-tap reset highlighted option (or 2-tap rail category)
-        bool resetPage;        // 2-tap reset current page to defaults
+        bool prevCat, nextCat; // L / R tab switch (Top Tabs layout only)
         bool upHeld;           // true while Up direction is held (post-wrap repeat detent)
         bool downHeld;         // true while Down direction is held (post-wrap repeat detent)
         bool fastStep;         // R-hold coarse +/-10 stepping on wide kKindInt rows (span >= 30)
@@ -131,8 +129,6 @@ namespace ui {
         bool railFocus;       // true while Category Rail holds focus
         bool openStart;       // true when opened with Start (else Z in Pause)
         u8 controllerType;    // gfPadType::PadType of the active owner
-        // 0 = idle; else (pageId + 1) | (0x80 if armed via resetOpt on rail).
-        u8 resetConfirmPage;
         // Last committed top-level category (reopened directly in Content focus).
         u8 committedCategory;
     };
@@ -158,8 +154,6 @@ namespace ui {
         const char* (*optionDesc)(u8 pageId, u8 row, const Option* o);
         // Optional callback to disarm custom utility confirmation labels on move/close.
         void (*clearCustomConfirm)();
-        // Optional post-reset hook invoked after Y: Reset Page completes.
-        void (*onPageReset)(u8 pageId);
         // Present target-scoped display choices (Input Viewer, Hitboxes, Heatmap,
         // Grab Boxes, Fighter Models, PSA Debugger, Frame Meter) as P1-only Off/On
         // without clobbering Home Lab's CPU bit.

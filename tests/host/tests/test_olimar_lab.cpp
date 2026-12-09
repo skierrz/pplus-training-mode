@@ -587,8 +587,8 @@ TEST(olimar_lab, legacy_olimar_pikmin_migration_and_page_reset)
     CHECK_EQ(static_cast<u32>(1u << extra::kOliColorPurple), static_cast<u32>(extra::olimarRawPullMask(fm)));
     CHECK_EQ(static_cast<int>(main::kPikminDefault), static_cast<int>(fm.olimarPikmin));
 
-    // 3B: Mutate all 22 Olimar settings and verify 2-tap Y Reset Page resets all of them,
-    // re-syncs scratch mirrors, and calls extraCharacterRng().
+    // 3B: Mutate all 22 Olimar settings and verify explicit Reset All Lab Settings (main::resetSettings)
+    // resets all of them cleanly and re-syncs scratch mirrors.
     fm.olimarPikmin = main::kPikminRed;
     fm.olimarMaturity = main::kPikminFlower;
     extra::olimarSetRawPullMask(fm, 0x05u);
@@ -605,24 +605,14 @@ TEST(olimar_lab, legacy_olimar_pikmin_migration_and_page_reset)
     }
     ui::pages::olimarSyncFromSettings();
 
-    ui::MenuInput inResetPage = {0, 0, 0, 0, false, false, false, false, false, true};
-    int applyBefore = s_fakeRngApplyCalls;
-
-    // First Y tap arms confirmation without resetting yet.
-    ui::menuStep(menu, st, inResetPage);
-    CHECK(st.resetConfirmPage != 0);
-    CHECK_EQ(static_cast<int>(main::kOlimarDpadPresets), static_cast<int>(extra::olimarDpadMode(fm)));
-
-    // Second Y tap executes full Olimar page reset.
-    ui::menuStep(menu, st, inResetPage);
-    CHECK_EQ(0, static_cast<int>(st.resetConfirmPage));
+    main::resetSettings();
+    ui::pages::olimarSyncFromSettings();
     CHECK_EQ(0, static_cast<int>(fm.olimarPikmin));
     CHECK_EQ(0, static_cast<int>(fm.olimarMaturity));
     CHECK_EQ(static_cast<u32>(main::kOlimarPullPoolAll), static_cast<u32>(fm.olimarPullAndWhistle));
     CHECK_EQ(0u, static_cast<u32>(fm.olimarColorMatAndMode));
     CHECK_EQ(0u, static_cast<u32>(fm.olimarStartLineup));
     CHECK_EQ(0u, static_cast<u32>(fm.olimarDpadPresets));
-    CHECK(s_fakeRngApplyCalls > applyBefore);
 
     const ui::pages::OlimarMenuState* oms = ui::pages::olimarMenuState();
     CHECK_EQ(0, static_cast<int>(oms->dpadMode));

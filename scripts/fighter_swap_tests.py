@@ -295,9 +295,11 @@ def open_fighters_page(emu, fresh=True):
     """Open Stage & Cast > Fighter Swap (row 0) through the real controller path."""
     emu.press(0, ["START"], frames=2, after=6)
     if fresh:
-        emu.press(0, ["L"], frames=2, after=6)  # Wrap category 0 (Lab) -> 6 (Controls)
-        emu.press(0, ["L"], frames=2, after=6)  # Step 6 (Controls) -> 5 (Stage & Cast), row 0 = Fighter Swap
-        emu.press(0, ["A"], frames=2, after=6)  # Fighter Swap page, row 0
+        # Left Rail starts on Lab (0): Down x5 -> Stage & Cast (5), A -> pane, A -> Fighter Swap.
+        for _ in range(5):
+            emu.press(0, ["DDOWN"], frames=2, after=4)
+        emu.press(0, ["A"], frames=2, after=6)  # Enter Stage & Cast pane, row 0 = Fighter Swap
+        emu.press(0, ["A"], frames=2, after=6)  # Open Fighter Swap page, row 0
     else:
         emu.press(0, ["A"], frames=2, after=6)  # Resume parked Fighter Swap submenu from Left Rail
 
@@ -871,13 +873,13 @@ def sc_css_portrait_card_safety(emu):
             and a1["icon"] == 0x07 and a1["colorNo"] == 4 and -1 <= a1["nameId"] <= 0x78
             and sel5_p1 == 2 and sel5_cpu == 4)
 
-    # Trigger L+R mode switch on CSS to row 6 (Wavedash / Waveland, 1P Solo),
+    # Trigger L+R mode switch on CSS to row 7 (Wavedash, 1P Solo),
     # which forces select::reopen() and a full scSelCharacter rebuild.
     attach_before = len(re.findall(r"\] menu: attached", emu.synced_log_text()))
     emu.press(0, ["L", "R"], frames=4, after=15)
     emu.wait_for("L+R launcher reopen", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
     emu.advance(8)
-    for _ in range(6):
+    for _ in range(7):
         emu.press(0, [], stick=LT.DOWN, frames=2, after=5)
     emu.press(0, ["A"], frames=3, after=30)
     emu.wait_for("CSS reopen for Wavedash Solo",
@@ -898,7 +900,7 @@ def sc_css_portrait_card_safety(emu):
     emu.press(0, ["L", "R"], frames=4, after=15)
     emu.wait_for("L+R launcher reopen 2", lambda: nav.drill_list_state(emu) == "open", 180, every=2)
     emu.advance(8)
-    for _ in range(6):
+    for _ in range(7):
         emu.press(0, [], stick=LT.UP, frames=2, after=5)
     emu.press(0, ["A"], frames=3, after=30)
     emu.wait_for("CSS reopen back to Training Lab",

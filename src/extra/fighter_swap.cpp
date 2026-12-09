@@ -1330,21 +1330,13 @@ namespace extra {
             }
         }
 
-        const game::InMatchPad& map = game::inMatchPad(pad->controllerType);
-        u32 prevCosMask = map.prevCat | game::kPadX;
-        u32 nextCosMask = map.nextCat | game::kPadY;
-        if ((pad->pressed & (prevCosMask | nextCosMask)) != 0)
+        // Match native Brawl CSS: X/Y cycles costumes on GCC/Classic (never L/R);
+        // Wii Remote uses A and Nunchuk uses C/2.
+        if (miniCssCostumeStep(pad->controllerType, pad->pressed, s_net->maxCostume[side], targetC))
         {
-            u8 maxC = s_net->maxCostume[side];
-            if (maxC > 0)
-            {
-                bool prev = (pad->pressed & prevCosMask) != 0;
-                targetC = prev ? (targetC == 0 ? maxC : static_cast<u8>(targetC - 1))
-                               : (targetC >= maxC ? 0u : static_cast<u8>(targetC + 1));
-                s_net->userEdited[side] = 1;
-                s_net->syncedCostume[side] = targetC;
-                ui::menuSound(game::kSoundMove);
-            }
+            s_net->userEdited[side] = 1;
+            s_net->syncedCostume[side] = targetC;
+            ui::menuSound(game::kSoundMove);
         }
 
         if ((pad->pressed & game::kPadA) != 0)

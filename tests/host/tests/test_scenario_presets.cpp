@@ -772,7 +772,7 @@ TEST(scenario_presets, clamps_out_of_range_inputs_and_general_row_index_is_12)
     CHECK(strcmp(scen.options[40].name, "CPU Action") == 0);
     CHECK(strcmp(scen.options[41].name, "P1 Damage") == 0);
     CHECK(strcmp(scen.options[42].name, "Multi-Hit Move") == 0);
-    CHECK(strcmp(scen.options[43].name, "Reset Now") == 0);
+    CHECK(strcmp(scen.options[43].name, "Reset Rep") == 0);
     CHECK(strcmp(scen.options[44].name, "Reset Scenario Settings") == 0);
     CHECK(strcmp(scen.options[45].name, "Practice Mode") == 0);
     CHECK(strcmp(scen.options[54].name, "Target Zone") == 0);

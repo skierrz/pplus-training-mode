@@ -268,7 +268,7 @@ class Lab:
             "rail_focus": bool(raw[s1 + 2]),
             "open_start": bool(raw[s1 + 3]),
             "controller_type": raw[s1 + 4],
-            "reset_confirm_page": raw[s1 + 5],
+            "committed_category": raw[s1 + 5],
         }
 
     def read_menu_def(self):
@@ -410,10 +410,6 @@ class Lab:
             self.find_settings()
         mdef = self.read_menu_def()
         st = self.read_menu_state()
-
-        if st["reset_confirm_page"] != 0:
-            self.tap(["B"])
-            st = self.read_menu_state()
 
         # Rewind any open subpages back to depth 0 (if parked on the left rail
         # inside a submenu, resume once with A so B backs out instead of closing).
@@ -1497,19 +1493,24 @@ def start_menu_to_exit(emu, lab, then_exit=True):
 
 
 def z_to_training(emu, lab, f, note, label, advancing=False):
-    """Lab Menu Button = Start: Start opens the lab menu; Z closes it and
-    opens Training's pause, as Main Menu > Training Menu does; Start closes
-    that and the game goes on (held again by frame advance when `advancing`,
-    after the catch-up), and the next Start opens the lab menu again.
-    `f`: a fighter whose clock shows the game running."""
+    """Lab Menu Button = Start: Start opens the lab menu; Z in General Lab stays
+    open (minimal alt-press grammar); Left Rail Brawl Training closes it and
+    opens Training's pause; Start closes that and the game goes on (held again by
+    frame advance when `advancing`, after the catch-up), and the next Start opens
+    the lab menu again. `f`: a fighter whose clock shows the game running."""
     start_menu_to_exit(emu, lab, then_exit=False)
     pos = lab.log_pos()
-    emu.press(0, ["Z"], frames=3, after=0)
-    emu.wait_for(f"{label}: Z in the lab menu to open Training's pause", lambda: nav.training_paused(emu), 90)
+    emu.press(0, ["Z"], frames=3, after=12)
+    if "lab: menu closed" in emu.synced_log_text()[pos:] or nav.training_paused(emu):
+        raise LabError(f"{label}: Start -> Z in General Lab should be a no-op, but closed menu or paused")
+    lab.menu_nav_to("Brawl Training")
+    pos = lab.log_pos()
+    lab.tap(["A"])
+    emu.wait_for(f"{label}: Brawl Training row to open Training's pause", lambda: nav.training_paused(emu), 90)
     emu.advance(20)
     text = emu.synced_log_text()[pos:]
     if "lab: menu closed" not in text or "lab: menu opened" in text or not nav.training_paused(emu):
-        raise LabError(f"{label}: Z did not leave the lab menu for Training's pause alone (menu closed "
+        raise LabError(f"{label}: Brawl Training row did not leave the lab menu for Training's pause alone (menu closed "
                        f"{'lab: menu closed' in text}, opened again {'lab: menu opened' in text})")
     pos = lab.log_pos()
     emu.press(0, ["START"], frames=3, after=0)
@@ -1531,8 +1532,8 @@ def z_to_training(emu, lab, f, note, label, advancing=False):
         raise LabError(f"{label}: the next Start opened the lab menu by {m.group('how')!r}")
     lab.close_menu()
     emu.advance(10)
-    note(f"Start mode, {label}: Z opened Training's pause in the lab menu's place, Start closed it (game moved "
-         f"{moved} frames in 30 after), Start opened the lab menu again")
+    note(f"Start mode, {label}: Z stayed in General Lab, Brawl Training opened Training's pause, Start closed it "
+         f"(game moved {moved} frames in 30 after), Start opened the lab menu again")
 
 
 # The lab's line when Exit is chosen (src/main/lab.cpp exitMatch): the end

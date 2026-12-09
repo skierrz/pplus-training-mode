@@ -125,18 +125,6 @@ def open_all_modes_row(emu, row):
     emu.press(0, ["A"], frames=4, after=6)
 
 
-def wii_go_to_row(emu, ctrl, row, port=4):
-    """Step a Wii controller in Boot Mode Select to `row` on the active page."""
-    for _ in range(32):
-        now = last_row(emu)
-        if now == row:
-            return
-        n = count(emu, r"\] drills: row ")
-        wii_press(emu, ctrl["down"] if row > now else ctrl["up"], port=port)
-        wait_count(emu, f"wii list move toward row {row}", r"\] drills: row ", n + 1, 120)
-    raise nav.NavError(f"wii list did not reach row {row} (at {last_row(emu)})")
-
-
 def css_snapshot(emu):
     """What the character select shows: P1's hand and both tokens."""
     out = [nav.scene(emu)[:2]]
@@ -639,7 +627,7 @@ def check_wii_controller(emu, state, notes, label, ext, pad_type, controls, expe
 
     # Open and leave Saved Lab Setups browser via All Modes row 21 + confirm.
     state["step"] = f"wii ({label}): open and leave recordings browser"
-    wii_go_to_row(emu, controls, ALL_MODES_SAVED_SETUPS)
+    wii_go_to_row(emu, ALL_MODES_SAVED_SETUPS, controls)
     n_open = count(emu, r"\] browser: opened for port 5")
     wii_press(emu, controls["confirm"])
     wait_count(emu, f"{label} to open recordings browser", r"\] browser: opened for port 5", n_open + 1, 120)
@@ -647,7 +635,7 @@ def check_wii_controller(emu, state, notes, label, ext, pad_type, controls, expe
     n_bclose = count(emu, r"\] browser: closed")
     wii_press(emu, controls["back"])
     wait_count(emu, f"{label} to leave recordings browser", r"\] browser: closed", n_bclose + 1, 120)
-    wii_go_to_row(emu, controls, 0)
+    wii_go_to_row(emu, 0, controls)
 
     if css_snapshot(emu) != before:
         raise nav.NavError(f"{label}: character select changed while list/browser was open:\n"
@@ -1054,7 +1042,7 @@ def run_wii_start_paused(emu, notes, state):
 
     # Open Saved Lab Setups browser via All Modes row 21 + sideways 2, load recording with sideways 2.
     state["step"] = "wii-record: import Start Paused recording via browser"
-    wii_go_to_row(emu, sideways, ALL_MODES_SAVED_SETUPS)
+    wii_go_to_row(emu, ALL_MODES_SAVED_SETUPS, sideways)
     n_open = count(emu, r"\] browser: opened for port 5")
     wii_press(emu, sideways["confirm"])
     wait_count(emu, "browser opened (wii-record)", r"\] browser: opened for port 5", n_open + 1, 120)
@@ -1179,7 +1167,7 @@ def run_wii_inmatch(emu, notes, state, taken):
     emu.advance(12)
     taken.append(emu.screenshot("wii-list-sideways"))
 
-    wii_go_to_row(emu, sideways, ALL_MODES_SAVED_SETUPS)
+    wii_go_to_row(emu, ALL_MODES_SAVED_SETUPS, sideways)
     n_bopen = count(emu, r"\] browser: opened for port 5")
     wii_press(emu, sideways["confirm"])
     wait_count(emu, "wii-inmatch: browser open (Sideways)", r"\] browser: opened for port 5", n_bopen + 1, 120)
@@ -1188,7 +1176,7 @@ def run_wii_inmatch(emu, notes, state, taken):
     n_bclose = count(emu, r"\] browser: closed")
     wii_press(emu, sideways["back"])
     wait_count(emu, "wii-inmatch: browser close (Sideways)", r"\] browser: closed", n_bclose + 1, 120)
-    wii_go_to_row(emu, sideways, 0)
+    wii_go_to_row(emu, 0, sideways)
     emu.advance(10)
 
     # Enter Training Lab (Mario vs Fox on FD).
@@ -1224,18 +1212,27 @@ def run_wii_inmatch(emu, notes, state, taken):
         wii_press(emu, ctrl["confirm"], frames=10, after=12)
         wait_count(emu, f"wii-inmatch: {label} toggles FA off", r"\] lab: frame advance off", n_fa_off + 1, 120)
 
-        # Jump from Lab Menu directly to Brawl's Training pause, then resume with '+'.
-        wii_press(emu, pause_jump, frames=10, after=16)
-        emu.wait_for(f"wii-inmatch: {label} jumps to Brawl pause", lambda: nav.training_paused(emu), 240, every=4)
+        # In General Lab, pause_jump (ZL/Z/-) is unbound when Start-opened;
+        # Brawl Training lives as an explicit Left Rail row (B -> rail, Up x3 -> A).
+        wii_press(emu, pause_jump, frames=10, after=12)
+        if nav.training_paused(emu):
+            raise DrillError(f"wii-inmatch: {label} pause_jump unexpectedly left Start-opened General Lab")
+        wii_press(emu, ctrl["back"], frames=10, after=12)
+        for _ in range(3):
+            wii_press(emu, ctrl["up"], frames=8, after=10)
+        wii_press(emu, ctrl["confirm"], frames=10, after=16)
+        emu.wait_for(f"wii-inmatch: {label} jumps to Brawl pause via rail row", lambda: nav.training_paused(emu), 240, every=4)
         wii_pause_toggle(emu, ctrl, False, f"wii-inmatch: {label} '+' resumes Brawl pause")
         emu.advance(12)
-    notes.append("wii-inmatch: Lab Menu Start mode, Lab FA toggle, and Training pause jump ok (Classic, Nunchuk, Sideways)")
+    notes.append("wii-inmatch: Lab Menu Start mode, Lab FA toggle, and Brawl Training rail row ok (Classic, Nunchuk, Sideways)")
 
-    # 2. Pause-menu hints & Z/ZL/- reopen on all 3 Wii controller types (entered via + -> ZL).
-    state["step"] = "wii-inmatch: enter Brawl pause via Classic + -> ZL"
+    # 2. Pause-menu hints & Z/ZL/- reopen on all 3 Wii controller types (entered via + -> Brawl Training).
+    state["step"] = "wii-inmatch: enter Brawl pause via Classic + -> Brawl Training rail row"
     wii_set_extension(emu, "classic", PAD_TYPE_CLASSIC)
     wii_menu_open(emu, classic, "wii-inmatch: Classic open for Brawl pause jump")
-    wii_press(emu, classic["zl"], frames=10, after=16)
+    for _ in range(3):
+        wii_press(emu, classic["up"], frames=8, after=10)
+    wii_press(emu, classic["confirm"], frames=10, after=16)
     emu.wait_for("wii-inmatch: Classic jumps to Brawl pause", lambda: nav.training_paused(emu), 240, every=4)
     emu.advance(12)
     for label, ext, ptype, ctrl, pause_open, shot in [

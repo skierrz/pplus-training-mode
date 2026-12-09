@@ -1087,8 +1087,9 @@ def sc_olimar_lab(emu, notes):
     emu.neutral(0)
     TC.wait_game_frames(emu, 35)
     _menu_tap(emu, ["START"])
-    for _ in range(6):
-        _menu_tap(emu, ["R"])
+    for _ in range(5):
+        _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["A"])
@@ -1118,8 +1119,9 @@ def sc_olimar_lab(emu, notes):
     CT.wait_idle(emu, p1, 120)
 
     _menu_tap(emu, ["START"])
-    for _ in range(6):
-        _menu_tap(emu, ["R"])
+    for _ in range(5):
+        _menu_tap(emu, ["DDOWN"])
+    _menu_tap(emu, ["A"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["A"])
@@ -1274,8 +1276,8 @@ def sc_olimar_lab(emu, notes):
     set_u8(emu, settings, S_OLI_PULL_WHISTLE, 0x1F | (4 << 5), wait=2)
     pos_ml = len(emu.log_text())
     _menu_tap(emu, ["START"])
-    for _ in range(6):
-        _menu_tap(emu, ["R"])
+    # Reopen lands on Left Rail focused on Stage & Cast (last committed category); A enters pane.
+    _menu_tap(emu, ["A"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["DDOWN"])
     _menu_tap(emu, ["A"])

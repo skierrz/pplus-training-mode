@@ -454,7 +454,8 @@ namespace extra {
 
     void uiAssetsDrawPageOverlay(u8 pageId, bool railMode)
     {
-        if (pageId == ui::pages::P_CPU)
+        if (pageId == ui::pages::P_CPU
+            || ui::menuScratch()[ui::kDiPickActiveScratchOffset] != 0)
         {
             diDrawCustomPickerOverlay(railMode);
             return;

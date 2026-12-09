@@ -3,6 +3,7 @@
 #include <types.h>
 
 #include "extra/fighter_swap_core.h"
+#include "main/game/pad_inmatch.h"
 
 // Pure, host-testable 8x6 Mini-CSS roster grid order, navigation, and layout
 // geometry for mid-match Stage & Cast > Fighter Swap.
@@ -156,6 +157,40 @@ namespace extra {
         int col = cell % kMiniCssCols;
         outX = lo.gridX + static_cast<float>(col) * (lo.cellW + lo.gapX);
         outY = lo.gridY + static_cast<float>(row) * (lo.cellH + lo.gapY);
+    }
+
+    // Matches native Brawl CSS: X/Y cycles costumes on GCC/Classic (never L/R),
+    // Wii Remote uses A, and Nunchuk uses C/2. Returns true if costume changed.
+    static inline bool miniCssCostumeStep(u32 controllerType, u32 pressed, u8 maxCostume, u8& costume)
+    {
+        if (maxCostume == 0)
+        {
+            return false;
+        }
+        u32 prevMask = 0u;
+        u32 nextMask = 0u;
+        if (controllerType == game::kPadTypeWiimote)
+        {
+            nextMask = game::kPadWiiA;
+        }
+        else if (controllerType == game::kPadTypeNunchuk)
+        {
+            prevMask = game::kPadNunchukC;
+            nextMask = game::kPadWii2;
+        }
+        else
+        {
+            prevMask = game::kPadX;
+            nextMask = game::kPadY;
+        }
+        if ((pressed & (prevMask | nextMask)) == 0u)
+        {
+            return false;
+        }
+        bool prev = (pressed & prevMask) != 0u;
+        costume = prev ? (costume == 0 ? maxCostume : static_cast<u8>(costume - 1))
+                       : (costume >= maxCostume ? 0u : static_cast<u8>(costume + 1));
+        return true;
     }
 }
 }

@@ -256,6 +256,19 @@ namespace {
         }
         return false;
     }
+
+    bool canvasDrewInFooter(const char* text)
+    {
+        for (int i = 0; i < host::canvas::runs(); i++)
+        {
+            const host::canvas::Run& r = host::canvas::run(i);
+            if (r.y >= ui::style::kLabFooterTop && strcmp(r.text, text) == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }
 
 TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
@@ -272,14 +285,14 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0u, pads[4].m_buttonsCurrentFrame.bits); // hidden while open
 
-    // Fresh open lands directly inside Lab options pane (Master-Detail); Classic L wraps to Controls (top-level category 7).
+    // Fresh open lands on Left Rail in default Sidebar layout; Classic L/R MUST NOT jump categories behind the rail.
+    CHECK(lab_uut::s_menu.railFocus);
     setPad(pads[4], 0);
     stepBoth(pads);
     setPad(pads[4], game::kPadL);
     stepBoth(pads);
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.depth));
-    CHECK_EQ(ui::pages::P_CONTROLS, ui::currentPage(lab_uut::s_menu));
-    // Return to category 0 (Lab) via Classic R tap before closing.
+    CHECK_EQ(ui::pages::P_GENERAL, ui::currentPage(lab_uut::s_menu));
     setPad(pads[4], 0);
     stepBoth(pads);
     setPad(pads[4], game::kPadR);
@@ -361,7 +374,8 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     }
     CHECK(!lab_uut::menuOpen());
 
-    // Classic L/R category switching & R tap-vs-hold fast-repeat protection.
+    // Classic L/R tab switching (Top Tabs layout) & R tap-vs-hold fast-repeat protection.
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
     pads[4].m_controllerType = gfPadType::WII_CLASSIC;
     setPad(pads[4], 0);
     stepBoth(pads);
@@ -369,7 +383,7 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     stepBoth(pads);
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
-    // Short R tap with neutral stick switches category 0 (Lab) -> 1 (Scenarios) on release.
+    // Short R tap with neutral stick switches category 0 (Lab) -> 1 (CPU) on release in Top Tabs.
     setPad(pads[4], 0);
     stepBoth(pads);
     setPad(pads[4], game::kPadR);
@@ -378,10 +392,23 @@ TEST(wii_lab, classic_nunchuk_sideways_open_nav_close_and_pause_hints)
     setPad(pads[4], 0);
     stepBoth(pads);
     CHECK_EQ(1, static_cast<int>(lab_uut::s_menu.category));
-    // L switches back 1 (Scenarios) -> 0 (Lab) immediately on press.
+    // L switches back 1 (CPU) -> 0 (Lab) immediately on press.
     setPad(pads[4], game::kPadL);
     stepBoth(pads);
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
+    // In Sidebar mode, L/R MUST NOT switch categories (keeps Hold R pure +/-10).
+    main::settings().controls.menuStyle = main::kMenuStyleRail;
+    setPad(pads[4], 0);
+    stepBoth(pads);
+    setPad(pads[4], game::kPadR);
+    stepBoth(pads);
+    setPad(pads[4], 0);
+    stepBoth(pads);
+    CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
+    setPad(pads[4], game::kPadL);
+    stepBoth(pads);
+    CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
+    main::settings().controls.menuStyle = main::kMenuStyleTabs;
     // R held with Right direction fast-repeats P1 Damage (row 0) and MUST NOT switch category on release.
     setPad(pads[4], 0);
     stepBoth(pads);
@@ -607,15 +634,15 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     CHECK(lab_uut::menuOpen());
     CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
 
-    // Draft A Start mode at depth 0 draws [A] Tab, [+] Close, [-] Brawl Training,
-    // omits the no-op [1] Back pill, and suppresses the bottom-right watermark while open.
+    // Draft A Start mode at depth 0 draws [A] Tab, [+] Close, omits [Z] Brawl Training
+    // (Brawl Training lives as an explicit row), omits the no-op [1] Back pill, and suppresses watermark.
     host::canvas::clear();
     lab_uut::onRender(0, host::fakes::match());
     CHECK(canvasDrew("A"));
     CHECK(canvasDrew("Tab"));
     CHECK(canvasDrew("2"));
     CHECK(canvasDrew("+"));
-    CHECK(canvasDrew("Brawl Training"));
+    CHECK(!canvasDrewInFooter("Brawl Training"));
     CHECK(!canvasDrew("1"));
     bool sawBottomWatermark = false;
     for (int i = 0; i < host::canvas::runs(); i++)
@@ -649,8 +676,8 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     stepBoth(pads);
     CHECK_EQ(1, static_cast<int>(main::settings().general.frameAdvance));
 
-    // Switch to Draft C (Rail): redundant "Category" badge is omitted from the footer while
-    // [1] Categories is shown and Sideways A still switches categories.
+    // Switch to Sidebar (Rail): Tab badge is omitted from the footer while [1] Categories
+    // is shown and Sideways A no longer jumps categories behind the rail's back.
     main::settings().controls.menuStyle = main::kMenuStyleRail;
     host::canvas::clear();
     lab_uut::onRender(0, host::fakes::match());
@@ -661,7 +688,7 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     stepBoth(pads);
     setPad(pads[4], game::kPadWiiA);
     stepBoth(pads);
-    CHECK_EQ(1, static_cast<int>(lab_uut::s_menu.category));
+    CHECK_EQ(0, static_cast<int>(lab_uut::s_menu.category));
 
     // In Draft A Z-in-Pause mode, footer omits dead [+] Close, labels [-] and [1] Close,
     // and Sideways 1 closes directly (no rail focus step).
@@ -680,7 +707,7 @@ TEST(wii_lab, sideways_a_cycles_tabs_and_draws_badges)
     host::canvas::clear();
     lab_uut::onRender(0, host::fakes::match());
     CHECK(!canvasDrew("+"));
-    CHECK(!canvasDrew("Brawl Training"));
+    CHECK(!canvasDrewInFooter("Brawl Training"));
     CHECK(canvasDrew("-"));
     CHECK(canvasDrew("1"));
     CHECK(canvasDrew("Close"));
@@ -972,5 +999,97 @@ TEST(wii_lab, dpad_down_place_cpu_diagonal_reject_rebind_and_nana_targets)
     CHECK(nanaX >= -33.0f && nanaX <= -17.0f);
 
     main::setExtraHooks(NULL);
+    teardownLab();
+}
+
+static int s_zActionFired = 0;
+static void onTestZAction() { s_zActionFired++; }
+
+TEST(wii_lab, minimal_alt_press_z_action_swallow_and_cstick_custom_di_gate)
+{
+    setupLab();
+    gfPadStatus pads[iface::kPadCount];
+    initLabPads(pads, 1u << 0, gfPadType::GCC);
+    host::fakes::setPlayerPort(0, 0);
+    stepBoth(pads);
+
+    // 1. General Lab Start-opened menu: Z is unbound (does NOT jump to Brawl Training or close menu).
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadZ);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+
+    // 2. Curated scope with onZAction: Start -> Z fires onZAction(), plays kSoundConfirm once, closes menu.
+    s_zActionFired = 0;
+    ui::MenuScope sc;
+    memset(&sc, 0, sizeof(sc));
+    sc.zActionLabel = "Reset Rep";
+    sc.onZAction = onTestZAction;
+    ui::setMenuScope(&sc);
+    setPad(pads[0], 0);
+    stepBoth(pads);
+
+    // When Fighter Swap Mini-CSS Grid is open, Z MUST be swallowed (no menu close, no onZAction).
+    lab_uut::s_menu.railFocus = false;
+    lab_uut::s_menu.depth = 0;
+    lab_uut::s_menu.stack[0] = ui::pages::P_FIGHTER_SWAP;
+    ui::pages::fighterSwapMenuState()->gridOpen = 1;
+    setPad(pads[0], game::kPadZ);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    CHECK_EQ(0, s_zActionFired);
+    ui::pages::fighterSwapMenuState()->gridOpen = 0;
+
+    // Outside the grid, Z closes menu, fires onZAction, and plays kSoundConfirm.
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    host::log::clear();
+    setPad(pads[0], game::kPadZ);
+    stepBoth(pads);
+    CHECK(!lab_uut::menuOpen());
+    CHECK_EQ(1, s_zActionFired);
+    CHECK(host::log::contains("ui: sound 1"));
+    ui::setMenuScope(NULL);
+
+    // 3. C-Stick Custom DI aiming is strictly gated to the Pick DI Angle row (row 5 on P_CPU):
+    //    on row 0 (CPU Damage), C-Stick Down scrolls 5 rows WITHOUT overwriting customDiX/Y!
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    setPad(pads[0], game::kPadStart);
+    stepBoth(pads);
+    CHECK(lab_uut::menuOpen());
+    main::settings().cpu.options.control = cpu::kControlLab;
+    main::settings().cpu.options.tdi = cpu::kTdiCustom;
+    main::settings().cpuTables.customDiX = 100;
+    main::settings().cpuTables.customDiY = 0;
+    lab_uut::s_menu.railFocus = false;
+    lab_uut::s_menu.category = 1;
+    lab_uut::s_menu.depth = 0;
+    lab_uut::s_menu.stack[0] = ui::pages::P_CPU;
+    lab_uut::s_menu.cursor[ui::pages::P_CPU] = 0;
+    setPad(pads[0], 0);
+    stepBoth(pads);
+    pads[0].m_subStickX = 0;
+    pads[0].m_subStickY = -80;
+    stepBoth(pads);
+    CHECK_EQ(100, static_cast<int>(main::settings().cpuTables.customDiX));
+    CHECK_EQ(0, static_cast<int>(main::settings().cpuTables.customDiY));
+    CHECK(lab_uut::s_menu.cursor[ui::pages::P_CPU] > 0);
+
+    // Highlight Pick DI Angle (row 5): now C-Stick aims customDiX/Y live without scrolling away.
+    lab_uut::s_menu.cursor[ui::pages::P_CPU] = 5;
+    pads[0].m_subStickX = 0;
+    pads[0].m_subStickY = 0;
+    stepBoth(pads);
+    pads[0].m_subStickX = 0;
+    pads[0].m_subStickY = -80;
+    stepBoth(pads);
+    CHECK_EQ(5, static_cast<int>(lab_uut::s_menu.cursor[ui::pages::P_CPU]));
+    CHECK(main::settings().cpuTables.customDiY < -50);
+
     teardownLab();
 }

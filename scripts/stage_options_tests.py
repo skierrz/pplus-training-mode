@@ -286,10 +286,11 @@ def test_luigis_mansion(t):
     pos = len(e.log_text())
     e.press(0, ["START"])
     e.wait_for("lab menu open", lambda: "lab: menu opened" in e.log_text()[pos:], 60)
-    # Rail starts on Lab (cat 0); L x2 wraps Lab (0) -> Controls (7) -> Stage & Cast (6).
+    # Rail starts on Lab (cat 0): Down x5 -> Stage & Cast (cat 5), A enters pane.
     # On Luigi's Mansion (Mario/Fox), visible rows are 0 (Fighter Swap), 1 (Show Inactive), 3 (Platforms).
-    e.press(0, ["L"], frames=2, after=6)
-    e.press(0, ["L"], frames=2, after=6)
+    for _ in range(5):
+        e.press(0, [], stick=LT.DOWN, frames=2, after=4)
+    e.press(0, ["A"], frames=2, after=6)
     for _ in range(2):
         e.press(0, [], stick=LT.DOWN, frames=2, after=4)
     e.press(0, [], stick=LT.RIGHT, frames=2, after=4)  # Platforms: Cycle -> Freeze (1)
@@ -954,8 +955,10 @@ def test_final_destination(t):
     pos = len(e.log_text())
     e.press(0, ["START"])
     e.wait_for("lab menu open", lambda: "lab: menu opened" in e.log_text()[pos:], 60)
-    e.press(0, ["L"], frames=2, after=6)  # Wrap Lab (0) -> Controls (6)
-    e.press(0, ["L"], frames=2, after=6)  # Step Controls (6) -> Stage & Cast (5)
+    # Rail starts on Lab (cat 0): Down x5 -> Stage & Cast (cat 5), A enters pane.
+    for _ in range(5):
+        e.press(0, [], stick=LT.DOWN, frames=2, after=4)
+    e.press(0, ["A"], frames=2, after=6)
     for _ in range(3):
         e.press(0, [], stick=LT.DOWN, frames=2, after=4)
     # Close & reopen with Start; log prints "on page 5 (Stage & Cast) row 0".

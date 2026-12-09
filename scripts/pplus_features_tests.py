@@ -1635,7 +1635,7 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
     emu.h.call("resume")
     emu.advance(4)
     lab.open_menu()
-    lab.tap(["L"])
+    lab.menu_nav_to("Stage & Cast")
     lab.tap(stick=TC.DOWN)
     lab.tap(stick=TC.DOWN)
     lab.close_menu()
@@ -1663,7 +1663,7 @@ def sc_nana_throw(emu, notes, shots, has_d3d):
         fails.append(f"Nana did not enter Dead/Standby for Sopo check (status={nana_dead['status']:#x})")
     else:
         lab.open_menu()
-        lab.tap(["L"])
+        lab.menu_nav_to("Stage & Cast")
         lab.tap(stick=TC.DOWN)
         lab.tap(stick=TC.DOWN)
         lab.close_menu()

@@ -28,12 +28,10 @@ namespace game {
 
     struct InMatchPad {
         u32 start;       // Start / + (common + extended bits)
-        u32 pauseLab;    // Z in Pause / jump to Training Menu
-        u32 fastRepeat;  // Lab menu fast key repeat
-        u32 prevCat;     // Lab menu previous category / tab
-        u32 nextCat;     // Lab menu next category / tab
-        u32 resetOpt;    // Lab menu 1-tap reset highlighted option to default
-        u32 resetPage;   // Lab menu 2-tap reset current page to defaults
+        u32 pauseLab;    // Z in Pause / Start -> Z curated quick retry
+        u32 fastRepeat;  // Lab menu fast key repeat / Hold R +/-10
+        u32 prevCat;     // Top Tabs previous tab (and hotkey chord modifier)
+        u32 nextCat;     // Top Tabs next tab
         u32 advance[5];  // main::AdvanceButton: L, Z, X, Y, R
     };
 
