@@ -8,6 +8,7 @@
 
 #include "host/fakes.h"
 #include "host/test.h"
+#include "main/game/replay_takeover_core.h"
 #include "shared/brep_core.h"
 #include "shared/brep_inflate.h"
 #include "shared/replay_bin_core.h"
@@ -535,4 +536,31 @@ TEST(brep_and_bin, info_setp_json_tasks_and_sd_brep_bridge)
     replay::bridgeClearSdBrep(block);
     CHECK(!replay::bridgeSdBrepArmed(block));
     CHECK(!replay::bridgeOfflinePlaybackArmed(block));
+
+    // Native Brawl-style mid-replay desync dialog state machine.
+    game::ReplayTakeoverCore core;
+    game::replayCoreReset(core, true, game::kReplaySrcSdBrep);
+    CHECK_EQ(0u, core.modal.desyncOpen);
+    game::replayDesyncTrigger(core, 412u);
+    CHECK_EQ(1u, core.modal.desyncOpen);
+    CHECK_EQ(0u, core.modal.desyncCursor);
+    CHECK_EQ(412u, core.modal.desyncFrame);
+    // Toggle cursor -> Exit to Vault (1), then confirm -> kReplayDesyncCmdExit.
+    CHECK_EQ(static_cast<int>(game::kReplayDesyncCmdNone),
+             static_cast<int>(game::replayDesyncStep(core, false, true, false, false, false, false)));
+    CHECK_EQ(1u, core.modal.desyncCursor);
+    CHECK_EQ(static_cast<int>(game::kReplayDesyncCmdExit),
+             static_cast<int>(game::replayDesyncStep(core, false, false, false, false, true, false)));
+    CHECK_EQ(0u, core.modal.desyncOpen);
+    CHECK_EQ(0u, core.modal.desyncIgnored);
+
+    // Re-trigger and pick Continue Watching -> sets desyncIgnored and never re-pops.
+    game::replayDesyncTrigger(core, 500u);
+    CHECK_EQ(1u, core.modal.desyncOpen);
+    CHECK_EQ(static_cast<int>(game::kReplayDesyncCmdContinue),
+             static_cast<int>(game::replayDesyncStep(core, false, false, false, false, true, false)));
+    CHECK_EQ(0u, core.modal.desyncOpen);
+    CHECK_EQ(1u, core.modal.desyncIgnored);
+    game::replayDesyncTrigger(core, 600u);
+    CHECK_EQ(0u, core.modal.desyncOpen);
 }

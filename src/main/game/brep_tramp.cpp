@@ -1,0 +1,237 @@
+#include "main/game/brep_tramp.h"
+
+#ifdef __MWERKS__
+#include <OS/OSCache.h>
+#include <OS/OSInterrupt.h>
+#endif
+
+#include "shared/game/mem.h"
+#include "shared/pplus_addrs.h"
+
+namespace tm {
+namespace game {
+    namespace {
+        static u32 s_stageSite = 0u;
+        static u32 s_stageOrig = 0u;
+        static u32 s_stageData[5];
+        static u32 s_stageTramp[17];
+
+        static u32 s_updSite = 0u;
+        static u32 s_updOrig = 0u;
+        static void (*s_beforeUpdateGameFn)() = NULL;
+        static u32 s_updTramp[11];
+
+        static inline u32 ppcLwz(u32 rd, u32 ra, s32 disp)
+        {
+            return (32u << 26) | (rd << 21) | (ra << 16) | (static_cast<u32>(disp) & 0xFFFFu);
+        }
+
+        static inline u32 ppcStw(u32 rs, u32 ra, s32 disp)
+        {
+            return (36u << 26) | (rs << 21) | (ra << 16) | (static_cast<u32>(disp) & 0xFFFFu);
+        }
+
+        static bool isPpcBranch(u32 insn)
+        {
+            return (insn >> 26) == 18u;
+        }
+
+        static bool encodeBranch(u32 from, u32 to, bool link, u32& outInsn)
+        {
+            s32 delta = static_cast<s32>(to - from);
+            if (delta < -0x02000000 || delta >= 0x02000000 || (delta & 3) != 0)
+            {
+                return false;
+            }
+            outInsn = 0x48000000u | (static_cast<u32>(delta) & 0x03FFFFFCu) | (link ? 1u : 0u);
+            return true;
+        }
+
+        static void flushCodeRange(void* addr, u32 bytes)
+        {
+#ifdef __MWERKS__
+            DCFlushRange(addr, bytes);
+            ICInvalidateRange(addr, bytes);
+#else
+            (void)addr;
+            (void)bytes;
+#endif
+        }
+
+        static void writeSiteWord(u32 addr, u32 insn)
+        {
+#ifdef __MWERKS__
+            int irq = OSDisableInterrupts();
+            u32* p = reinterpret_cast<u32*>(addr);
+            *p = insn;
+            flushCodeRange(p, 4u);
+            OSRestoreInterrupts(irq);
+#else
+            (void)addr;
+            (void)insn;
+#endif
+        }
+    }
+
+    extern "C" void tmBrepInvokeBeforeUpdateGame()
+    {
+        void (*fn)() = s_beforeUpdateGameFn;
+        if (fn != NULL)
+        {
+            fn();
+        }
+    }
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    bool brepInstallStageCreateHook(u32 siteAddr, const u32 seeds[3])
+    {
+        brepRemoveStageCreateHook();
+        if (seeds == NULL || siteAddr == 0u || (siteAddr & 3u) != 0u)
+        {
+            return false;
+        }
+#ifdef __MWERKS__
+        if (!isRamSpan(siteAddr, 4u))
+        {
+            return false;
+        }
+        u32 orig = *reinterpret_cast<const u32*>(siteAddr);
+        if (isPpcBranch(orig))
+        {
+            return false;
+        }
+        u32 trampAddr = reinterpret_cast<u32>(s_stageTramp);
+        u32 bToTramp = 0u;
+        u32 bBack = 0u;
+        if (!encodeBranch(siteAddr, trampAddr, false, bToTramp)
+            || !encodeBranch(trampAddr + 16u * 4u, siteAddr + 4u, false, bBack))
+        {
+            return false;
+        }
+        s_stageData[0] = 1u;
+        s_stageData[1] = seeds[0];
+        s_stageData[2] = seeds[1];
+        s_stageData[3] = seeds[2];
+        s_stageData[4] = 0u;
+
+        u32 d = reinterpret_cast<u32>(s_stageData);
+        u32 hi = (d >> 16) & 0xFFFFu;
+        u32 lo = d & 0xFFFFu;
+        const u32 kSeedBase = addrs::dol::kRngSeed & 0xFFFF0000u;
+        s_stageTramp[0] = 0x3D600000u | hi; // lis r11, hi
+        s_stageTramp[1] = 0x616B0000u | lo; // ori r11, r11, lo
+        s_stageTramp[2] = ppcLwz(12u, 11u, 0);
+        s_stageTramp[3] = 0x2C0C0000u; // cmpwi r12, 0
+        s_stageTramp[4] = 0x4182002Cu; // beq +0x2C -> index 15 (orig)
+        s_stageTramp[5] = 0x3D400000u | ((kSeedBase >> 16) & 0xFFFFu); // lis r10, kSeedBase@h
+        s_stageTramp[6] = ppcLwz(12u, 11u, 4);
+        s_stageTramp[7] = ppcStw(12u, 10u, static_cast<s32>(addrs::dol::kRngSeed - kSeedBase));
+        s_stageTramp[8] = ppcLwz(12u, 11u, 8);
+        s_stageTramp[9] = ppcStw(12u, 10u, static_cast<s32>(addrs::dol::kRngOtherSeed - kSeedBase));
+        s_stageTramp[10] = ppcLwz(12u, 11u, 12);
+        s_stageTramp[11] = ppcStw(12u, 10u, static_cast<s32>(addrs::dol::kLibcRandSeed - kSeedBase));
+        s_stageTramp[12] = ppcLwz(12u, 11u, 16);
+        s_stageTramp[13] = 0x398C0001u; // addi r12, r12, 1
+        s_stageTramp[14] = ppcStw(12u, 11u, 16);
+        s_stageTramp[15] = orig;
+        s_stageTramp[16] = bBack;
+        flushCodeRange(s_stageTramp, sizeof(s_stageTramp));
+        s_stageSite = siteAddr;
+        s_stageOrig = orig;
+        writeSiteWord(siteAddr, bToTramp);
+        return true;
+#else
+        (void)isPpcBranch;
+        (void)encodeBranch;
+        (void)writeSiteWord;
+        return false;
+#endif
+    }
+
+    void brepRemoveStageCreateHook()
+    {
+        s_stageData[0] = 0u;
+        if (s_stageSite != 0u)
+        {
+            writeSiteWord(s_stageSite, s_stageOrig);
+            s_stageSite = 0u;
+            s_stageOrig = 0u;
+        }
+    }
+
+    u32 brepStageCreateHits()
+    {
+        return s_stageData[4];
+    }
+
+    bool brepInstallUpdateGameHook(void (*beforeFn)())
+    {
+        brepRemoveUpdateGameHook();
+        if (beforeFn == NULL)
+        {
+            return false;
+        }
+#ifdef __MWERKS__
+        u32 siteAddr = addrs::dol::kPadUpdateGameEntry;
+        u32 orig = *reinterpret_cast<const u32*>(siteAddr);
+        if (isPpcBranch(orig))
+        {
+            return false;
+        }
+        u32 trampAddr = reinterpret_cast<u32>(s_updTramp);
+        u32 helperAddr = reinterpret_cast<u32>(&tmBrepInvokeBeforeUpdateGame);
+        u32 bToTramp = 0u;
+        u32 blHelper = 0u;
+        u32 bBack = 0u;
+        if (!encodeBranch(siteAddr, trampAddr, false, bToTramp)
+            || !encodeBranch(trampAddr + 4u * 4u, helperAddr, true, blHelper)
+            || !encodeBranch(trampAddr + 10u * 4u, siteAddr + 4u, false, bBack))
+        {
+            return false;
+        }
+        s_updTramp[0] = 0x9421FFE8u; // stwu r1, -0x18(r1)
+        s_updTramp[1] = 0x7C0802A6u; // mflr r0
+        s_updTramp[2] = ppcStw(0u, 1u, 0x10);
+        s_updTramp[3] = ppcStw(3u, 1u, 0x0C);
+        s_updTramp[4] = blHelper;
+        s_updTramp[5] = ppcLwz(3u, 1u, 0x0C);
+        s_updTramp[6] = ppcLwz(0u, 1u, 0x10);
+        s_updTramp[7] = 0x7C0803A6u; // mtlr r0
+        s_updTramp[8] = 0x38210018u; // addi r1, r1, 0x18
+        s_updTramp[9] = orig;
+        s_updTramp[10] = bBack;
+        s_beforeUpdateGameFn = beforeFn;
+        flushCodeRange(s_updTramp, sizeof(s_updTramp));
+        s_updSite = siteAddr;
+        s_updOrig = orig;
+        writeSiteWord(siteAddr, bToTramp);
+        return true;
+#else
+        s_beforeUpdateGameFn = beforeFn;
+        return false;
+#endif
+    }
+
+    void brepRemoveUpdateGameHook()
+    {
+        s_beforeUpdateGameFn = NULL;
+        if (s_updSite != 0u)
+        {
+            writeSiteWord(s_updSite, s_updOrig);
+            s_updSite = 0u;
+            s_updOrig = 0u;
+        }
+    }
+
+    void brepRemoveAllHooks()
+    {
+        brepRemoveUpdateGameHook();
+        brepRemoveStageCreateHook();
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+}
+}

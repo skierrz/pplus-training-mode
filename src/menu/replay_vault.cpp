@@ -19,6 +19,7 @@
 #include "main/storage/file_io.h"
 #include "main/storage/format.h"
 #include "main/ui/style.h"
+#include "menu/game/training.h"
 #include "menu/menu_ui.h"
 #include "menu/names.h"
 #include "menu/services.h"
@@ -1507,6 +1508,7 @@ namespace replayVault {
 
     void attach()
     {
+        gfx::setWidescreen(training::widescreen());
         // Free any orphaned SdBrepHandoff if a prior launch aborted before scMelee.
         u8* block = services().settings();
         if (replay::bridgeSdBrepArmed(block))
@@ -1563,11 +1565,15 @@ namespace replayVault {
         if (s_v->drawerOpen)
         {
             hydrateStep();
+            gfx::begin();
             drawDrawer();
+            gfx::end();
         }
         else if (!stockUiBusy(work))
         {
+            gfx::begin();
             drawStockStrip();
+            gfx::end();
         }
     }
 

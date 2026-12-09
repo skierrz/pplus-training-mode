@@ -5,6 +5,7 @@
 
 #include "extra/action_log.h"
 #include "extra/adaptive_cpu.h"
+#include "extra/brep_player.h"
 #include "extra/di_display.h"
 #include "extra/di_picker_core.h"
 #include "extra/drill_core_engines.h"
@@ -799,6 +800,7 @@ namespace extra {
             if (isReplay)
             {
                 menuDescAttach();
+                brepPlayerAttach(main::services().settings());
                 game::replayAttach(true);
             }
             if (!main::setExtraHooks(&kVsReadOnlyHooks))
@@ -873,6 +875,7 @@ namespace extra {
             tmsStreamerDetach();
 #endif
             game::replayDetach();
+            brepPlayerDetach(main::services().settings());
             menuDescDetach();
             actionLogDetach();
             psaInspectorDetach();

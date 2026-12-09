@@ -13,6 +13,7 @@ namespace addrs {
         static const u32 kModuleHead = 0x800030C8u;         // OSModuleInfo* linked list head
         static const u32 kOSDisableScheduler = 0x801E0760u; // OSDisableScheduler()
         static const u32 kOSEnableScheduler = 0x801E079Cu;  // OSEnableScheduler()
+        static const u32 kOSSuspendThread = 0x801E15FCu;    // OSSuspendThread(OSThread*)
         // Unused zeroed OS globals padding (between SC_PRDINFO 0x80003800..38FF
         // and BI2/DOL start 0x80003F00) used strictly for verified 16 B offline
         // external replay playback opt-in token (0 in stock Wii & live netplay).
@@ -26,7 +27,7 @@ namespace addrs {
         static const u32 kAppLoopRateSite = 0x8001730Cu;        // gfApplication::mainLoop step rate
         static const u32 kScreenMgrGetInstance = 0x80019FA4u;   // gfScreenManager::getInstance
         static const u32 kScreenMgrSetAspect = 0x8001A108u;     // gfScreenManager::setAspectRatio
-        static const u32 kPadUpdateGameEntry = 0x8002A634u;     // gfPadSystem::updateGame entry
+        static const u32 kPadUpdateGameEntry = 0x8002A4F8u;     // gfPadSystem::updateGame entry
         static const u32 kPadUpdateLowEndSite = 0x8002BA84u;    // gfPadSystem::updateLow post-poll
         static const u32 kSceneMgrSetNextSeq = 0x8002D640u;     // gfSceneManager::setNextSequence(const char*, s32)
         static const u32 kIpPadConfigSetPlayer = 0x8004A2C8u;   // ipPadConfig::setPlayer(cfg, player, pad, layout)

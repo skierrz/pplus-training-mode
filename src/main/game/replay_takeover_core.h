@@ -24,7 +24,14 @@ namespace game {
     enum ReplaySourceKind {
         kReplaySrcNone = 0,
         kReplaySrcSqReplay = 1,
-        kReplaySrcExternalBridge = 2
+        kReplaySrcExternalBridge = 2,
+        kReplaySrcSdBrep = 3
+    };
+
+    enum ReplayDesyncCmd {
+        kReplayDesyncCmdNone = 0,
+        kReplayDesyncCmdContinue = 1,
+        kReplayDesyncCmdExit = 2
     };
 
     enum ReplayOpponentMode {
@@ -221,7 +228,11 @@ namespace game {
         u8 vanillaPauseInject;
         u8 noticeKind;
         u8 noticeTimer;
-        u8 pad[2];
+        u8 desyncOpen;
+        u8 desyncCursor;
+        u8 desyncIgnored;
+        u8 desyncPad[3];
+        u32 desyncFrame;
     };
 
     struct ReplayTakeoverCore {
@@ -1289,6 +1300,50 @@ namespace game {
         }
         core.ffHoldActive = (core.phase == kReplayWatching && anyRHeld) ? 1u : 0u;
         return action;
+    }
+
+    // Native Brawl-style mid-replay desync dialog state machine (zero permanent
+    // HUD widgets; pops only on unexpected same-build checksum divergence).
+    static inline void replayDesyncTrigger(ReplayTakeoverCore& core, u32 replayFrame)
+    {
+        if (core.modal.desyncIgnored != 0u || core.modal.desyncOpen != 0u)
+        {
+            return;
+        }
+        core.modal.open = 0u;
+        core.modal.desyncOpen = 1u;
+        core.modal.desyncCursor = 0u; // default: Continue Watching
+        core.modal.desyncFrame = replayFrame;
+    }
+
+    static inline ReplayDesyncCmd replayDesyncStep(ReplayTakeoverCore& core, bool upEdge, bool downEdge,
+                                                   bool leftEdge, bool rightEdge, bool okEdge, bool backEdge)
+    {
+        if (core.modal.desyncOpen == 0u)
+        {
+            return kReplayDesyncCmdNone;
+        }
+        if (upEdge || downEdge || leftEdge || rightEdge)
+        {
+            core.modal.desyncCursor = core.modal.desyncCursor == 0u ? 1u : 0u;
+        }
+        if (backEdge)
+        {
+            core.modal.desyncOpen = 0u;
+            core.modal.desyncIgnored = 1u;
+            return kReplayDesyncCmdContinue;
+        }
+        if (okEdge)
+        {
+            core.modal.desyncOpen = 0u;
+            if (core.modal.desyncCursor == 0u)
+            {
+                core.modal.desyncIgnored = 1u;
+                return kReplayDesyncCmdContinue;
+            }
+            return kReplayDesyncCmdExit;
+        }
+        return kReplayDesyncCmdNone;
     }
 
     // Clamp fast-forward back to 1x when playback ends, match-end triggers
