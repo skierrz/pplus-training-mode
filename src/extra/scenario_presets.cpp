@@ -155,7 +155,9 @@ namespace extra {
             0,                          // grabDiGoal
             0,                          // grabMixup
             kScenarioVarOff,            // randomPercent
-            0                           // shieldDefRandomDelay (Off)
+            0,                          // shieldDefRandomDelay (Off)
+            kEgRoleOffense,             // edgeguardRole (Offense)
+            kEgCpuMix                   // edgeguardCpuGuard (Mix)
         };
         memcpy(ui::pages::scenarioMenuState(), &kDef, sizeof(kDef));
         memcpy(ui::pages::scenarioExtMenuState(), &kExtDef, sizeof(kExtDef));
@@ -526,7 +528,10 @@ namespace extra {
 
     bool scenarioPresetsWantsCpuPreempt()
     {
-        return s_net != NULL && s_net->state.activePreset >= kScenarioShieldPressure;
+        if (s_net == NULL) return false;
+        u8 p = s_net->state.activePreset;
+        return p >= kScenarioShieldPressure
+               || (p == kScenarioEdgeguard && s_net->state.lastCfg.edgeguardRole == kEgRoleDefense);
     }
 
     u8 scenarioPresetsCanonicalCpuGmKind()

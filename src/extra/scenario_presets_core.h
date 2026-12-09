@@ -167,6 +167,36 @@ namespace extra {
         kEgResetCount = 2
     };
 
+    enum EdgeguardRole {
+        kEgRoleOffense = 0,
+        kEgRoleDefense = 1,
+        kEgRoleCount = 2
+    };
+
+    enum EdgeguardCpuGuard {
+        kEgCpuMix = 0,
+        kEgCpuHoldLedge = 1,
+        kEgCpuSmashLedge = 2,
+        kEgCpuAerial = 3,
+        kEgCpuStageControl = 4,
+        kEgCpuGuardCount = 5
+    };
+
+    enum EdgeguardDefPhase {
+        kEgDefIdle = 0,
+        kEgDefLaunch = 1,
+        kEgDefRecovering = 2,
+        kEgDefResolved = 3
+    };
+
+    enum EdgeguardOutcome {
+        kEgOutNone = 0,
+        kEgOutKoClear = 1,
+        kEgOutRecovered = 2,
+        kEgOutLedge = 3,
+        kEgOutKoFail = 4
+    };
+
     enum LedgetechStart {
         kLtStartRevival = 0,
         kLtStartInstant = 1,
@@ -665,6 +695,8 @@ namespace extra {
         u8 grabMixup;            // 0 = Instant, 1 = Pummel, 2 = Hold
         u8 randomPercent;        // ScenarioVariance (Off / +-6% / +-14% / +-25%)
         u8 shieldDefRandomDelay; // 0 = Off (fixed 10f), 1 = On (8..36f random)
+        u8 edgeguardRole;        // EdgeguardRole (0 = Offense, 1 = Defense)
+        u8 edgeguardCpuGuard;    // EdgeguardCpuGuard (0 = Mix, 1..4)
     };
 
     struct ScenarioSpawns {
@@ -786,7 +818,8 @@ namespace extra {
         bool hmnSpendDj;
         bool refreshCpuAir;
         bool techFlashCpu;       // trigger Intangible Flash cue on Techchase escape frame
-        bool edgeguardLaunchCpu; // apply DamageFly Knockback Launch on Edgeguard warp
+        bool edgeguardLaunchCpu; // apply DamageFly Knockback Launch on Edgeguard Offense warp
+        bool edgeguardLaunchHmn; // apply DamageFly Knockback Launch on Edgeguard Defense warp
         bool cpuDownWait;        // place CPU in DownWait for Getup Attack OoS Defense
     };
 
@@ -920,6 +953,9 @@ namespace extra {
         u8 ccLateFrames;
         u8 fhLastOutcome;
         s16 fhLastSaved;
+        u8 egLastOutcome;      // EdgeguardOutcome frozen snapshot (Offense & Defense Panel B)
+        u8 egLastCpuGuard;     // frozen EdgeguardCpuGuard (1..4) for Defense Panel B Row 1
+        u8 egResolvedCpuGuard; // active rep EdgeguardCpuGuard (1..4)
 
         // Contiguous per-cycle tracker & explicit FSM state block
         // (cleared together by clearCycleTrackers on every warp).
@@ -1000,6 +1036,9 @@ namespace extra {
         u8 gdResolveTimer;
         u8 ccPhaseTimer;
         u8 slidePhaseTimer;
+        u8 egDefPhase;      // EdgeguardDefPhase
+        u8 egDefTimer;      // launch settle / resolved hold beat timer
+        u8 egDefSafeFrames; // consecutive safe onstage or ledge frames
         u16 graceFrames;
         u16 sinceResetFrames;
     };
@@ -1027,6 +1066,8 @@ namespace extra {
         u8 ccPreset;         // CcPreset
         u8 ccMove;           // CcMove
         u8 grabMixup;        // GrabMixupMode
+        u8 edgeguardRole;    // EdgeguardRole
+        u8 edgeguardCpuGuard;// resolved EdgeguardCpuGuard (1..4)
         float targetPlatY;   // Shield Drop / Slide-Off target platform Y
         bool holdShieldWin;  // Slide-Off 45f / Shield Drop post-landing punish shield hold
         bool idleGateActive; // true while rep reset waits for P1 neutral input
@@ -1127,7 +1168,7 @@ namespace extra {
 
     u8 resolveScenarioSide(u8 sideMode, u8& altToggle, u32& rng);
     float applyScenarioPercentVariance(u8 varianceMode, float basePct, u32& rng);
-    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction);
+    bool scenarioVarianceTargetsCpu(u8 preset, u8 shieldRole, u8 grabAction, u8 edgeguardRole = 0u);
 
     void scenarioStateInit(ScenarioState& st);
     void scenarioTransientReset(ScenarioState& st);
@@ -1207,7 +1248,9 @@ namespace extra {
         st.scenarioRepArmed = false;
         st.scenarioRepCleared = false;
         st.techBest = drills::getPerCharBest(sess, drills::kBestSlotTechchase, gmKind);
-        int slot = scenarioUsesPassFailStreak(preset) ? drills::scenarioBestSlot(preset) : -1;
+        int slot = scenarioUsesPassFailStreak(preset)
+                       ? drills::scenarioBestSlot(preset, st.lastCfg.edgeguardRole)
+                       : -1;
         st.scenarioBest = slot >= 0 ? drills::getPerCharBest(sess, slot, gmKind) : 0u;
     }
 
@@ -1224,7 +1267,7 @@ namespace extra {
         }
         if (scenarioUsesPassFailStreak(preset) && st.scenarioBest > 0u)
         {
-            int slot = drills::scenarioBestSlot(preset);
+            int slot = drills::scenarioBestSlot(preset, st.lastCfg.edgeguardRole);
             if (slot >= 0)
             {
                 st.scenarioBest = drills::recordPerCharBest(sess, slot, gmKind, st.scenarioBest);

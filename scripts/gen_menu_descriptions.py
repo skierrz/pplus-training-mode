@@ -527,6 +527,10 @@ TABLES = {
         "Auto-reset, Random Spacing, hazards, and speed.",
         "Randomize starting damage per rep (Off, +-6%, +-14%, or +-25%).",
         "Add random 8-36f timing mixup before the CPU swings at shield.",
+        # 68..70: Edgeguard Role Offense/Defense + CPU Edgeguard + P1 Double Jump
+        "Offense practices edgeguarding the CPU; Defense practices recovering.",
+        "Pick how the CPU edgeguards your recovery, or Mix all four.",
+        "Whether P1 starts offstage with a double jump available.",
     ],
 }
 

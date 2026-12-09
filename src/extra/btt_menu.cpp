@@ -90,7 +90,10 @@ namespace extra {
             kSynthTcMoveCpu = 26,
             kSynthTcMoveHmn = 27,
             kSynthRandomPercent = 28,
-            kSynthShieldDefDelay = 29
+            kSynthShieldDefDelay = 29,
+            kSynthEgRole = 30,
+            kSynthEgCpuGuard = 31,
+            kSynthEgP1Dj = 32
         };
 
         struct RowRef {
@@ -355,23 +358,28 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 3},      // Left Platform
             {ui::pages::P_STAGE_CAST, 4},      // Right Platform
 
-            // [90..99] Edgeguard Main (10 rows; 7-8 visible)
-            {ui::pages::P_SCENARIOS, 19},  // Setup
-            {ui::pages::P_SCENARIOS, 20},  // Launch Strength (Launch only)
-            {ui::pages::P_SCENARIOS, 21},  // Distance (Spawn only)
-            {ui::pages::P_SCENARIOS, 22},  // CPU Double Jump (Spawn only)
-            {ui::pages::P_SCENARIOS, 23},  // Recovery Mixup
-            {ui::pages::P_SCENARIOS, 24},  // Reset On
-            {ui::pages::P_SCENARIOS, 2},   // Side
-            {kSynthPage, kSynthSubMenu},   // Stage & Rules >
-            {ui::pages::P_SCENARIOS, 43},  // Reset Now
-            {ui::pages::P_STAGE_CAST, 0},  // Fighter Swap >
+            // [90..102] Edgeguard Main (13 rows; 8-10 visible depending on Role & Setup)
+            {kSynthPage, kSynthEgRole},     // Role (Offense / Defense)
+            {ui::pages::P_SCENARIOS, 19},   // Setup
+            {ui::pages::P_SCENARIOS, 20},   // Launch Strength (Launch only)
+            {ui::pages::P_SCENARIOS, 21},   // Distance (Spawn only)
+            {ui::pages::P_SCENARIOS, 22},   // CPU Double Jump (Offense + Spawn only)
+            {kSynthPage, kSynthEgP1Dj},     // P1 Double Jump (Defense + Spawn only)
+            {ui::pages::P_SCENARIOS, 23},   // Recovery Mixup (Offense only)
+            {kSynthPage, kSynthEgCpuGuard}, // CPU Edgeguard (Defense only)
+            {ui::pages::P_SCENARIOS, 24},   // Reset On
+            {ui::pages::P_SCENARIOS, 2},    // Side
+            {kSynthPage, kSynthSubMenu},    // Stage & Rules >
+            {ui::pages::P_SCENARIOS, 43},   // Reset Now
+            {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
 
-            // [100..110] Edgeguard Subpage "Stage & Rules" (11 rows; Wolf Flash kept here)
-            {ui::pages::P_CPU, 0},             // CPU Damage
+            // [103..115] Edgeguard Subpage "Stage & Rules" (13 rows; Offense/Defense role-scoped)
+            {ui::pages::P_CPU, 0},             // CPU Damage (Offense only)
+            {ui::pages::P_GENERAL, 0},         // P1 Damage (Defense only)
+            {ui::pages::P_SCENARIOS, 1},       // Auto-Reset (Defense only)
             {ui::pages::P_SCENARIOS, 3},       // Random Spacing
             {kSynthPage, kSynthRandomPercent}, // Random %
-            {ui::pages::P_CPU, 16},            // Ledge Option
+            {ui::pages::P_CPU, 16},            // Ledge Option (Offense + Stage Safe only)
             {ui::pages::P_GENERAL, 5},         // Game Speed
             {ui::pages::P_GENERAL, 4},         // Frame Advance
             {ui::pages::P_STAGE_CAST, 1},      // Hazards
@@ -528,7 +536,7 @@ namespace extra {
             {ui::pages::P_STAGE_CAST, 0},   // Fighter Swap >
             {kSynthPage, kSynthSubMenu}     // Stage & Speed >
         };
-        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 229, tm_curated_row_pool_count);
+        TM_STATIC_ASSERT(sizeof(kRowPool) / sizeof(kRowPool[0]) == 234, tm_curated_row_pool_count);
 
         // Track-1 clean Visuals templates (6-8 default visible rows -> 0 default scroll;
         // Overlays & Bars and Debug & Collision scope cleanly to P1 in Solo modes).
@@ -664,8 +672,8 @@ namespace extra {
              0u, kHideLo2p,
              kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmAllowLedgeHud | kCmIsScenario,
-             90, 100,
-             kCurModeEdgeguard, kCurVisFocused, 10, 11,
+             90, 103,
+             kCurModeEdgeguard, kCurVisFocused, 13, 13,
              24, 24, 60, 26, 8, 21, 23, 24, 32, 0},
 
             // 10: SDI Training
@@ -674,7 +682,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             111, 120,
+             116, 125,
              kCurModeSdi, kCurVisFocused, 9, 8,
              35, 36, 60, 37, 8, 30, 23, 24, 32, 0},
 
@@ -684,7 +692,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             128, 139,
+             133, 144,
              kCurModeLedgetech, kCurVisFocused, 11, 9,
              38, 39, 60, 51, 8, 31, 23, 24, 32, 0},
 
@@ -694,7 +702,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             148, 155,
+             153, 160,
              kCurModeSlideOff, kCurVisFocused, 7, 10,
              40, 40, 60, 52, 8, 39, 23, 24, 32, 0},
 
@@ -704,7 +712,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             184, 173,
+             189, 178,
              kCurModeCc, kCurVisFocused, 9, 6,
              41, 42, 60, 53, 8, 40, 23, 24, 32, 0},
 
@@ -714,7 +722,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             193, 165,
+             198, 170,
              kCurModeShieldDrop, kCurVisNoDi, 7, 8,
              43, 43, 60, 54, 8, 41, 23, 24, 32, 0},
 
@@ -724,7 +732,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             200, 179,
+             205, 184,
              kCurModeShieldPressure, kCurVisNoDi, 9, 5,
              44, 45, 60, 55, 8, 42, 23, 24, 32, 0},
 
@@ -734,7 +742,7 @@ namespace extra {
              0u, kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit | kCmIsScenario,
-             209, 173,
+             214, 178,
              kCurModeGrabDefense, kCurVisFocused, 8, 6,
              46, 47, 60, 56, 8, 43, 23, 24, 32, 0},
 
@@ -743,7 +751,7 @@ namespace extra {
              kHideLo2p,
              kCmShowSuggested | kCmBlockSavestates | kCmGateSpeedByMode
                  | kCmBlockDpadDownInSet | kCmKeepDpadDown | kCmHasSub | kCmSanitizeCpuInit,
-             217, 6,
+             222, 6,
              kCurModeFootstoolAgt, kCurVisNoDi, 5, 3,
              50, 50, 25, 7, 9, 50, 22, 24, 9, 0},
 
@@ -754,7 +762,7 @@ namespace extra {
              kHideLo2p,
              kCmDynamicSolo | kCmShowSuggested | kCmBlockSavestates | kCmKeepDpadUp | kCmKeepDpadDown
                  | kCmHasSub | kCmSanitizeCpuInit,
-             222, 0,
+             227, 0,
              kCurModeItemTraining, kCurVisSandbox, 7, 6,
              57, 57, 25, 59, 9, 54, 22, 24, 9, 0}
         };
@@ -895,9 +903,29 @@ namespace extra {
             return true;
         }
 
+        bool edgeguardOffenseEnabled()
+        {
+            return ui::pages::scenarioExtMenuState()->edgeguardRole == kEgRoleOffense;
+        }
+
+        bool edgeguardDefenseEnabled()
+        {
+            return ui::pages::scenarioExtMenuState()->edgeguardRole == kEgRoleDefense;
+        }
+
+        bool edgeguardOffenseSpawnEnabled()
+        {
+            return edgeguardOffenseEnabled() && ui::pages::scenarioMenuState()->edgeguardSetup == kEgSetupSpawn;
+        }
+
+        bool edgeguardDefenseSpawnEnabled()
+        {
+            return edgeguardDefenseEnabled() && ui::pages::scenarioMenuState()->edgeguardSetup == kEgSetupSpawn;
+        }
+
         bool edgeguardLedgeOptEnabled()
         {
-            return ui::pages::cpuLabControl()
+            return edgeguardOffenseEnabled() && ui::pages::cpuLabControl()
                    && ui::pages::scenarioMenuState()->edgeguardReset != kEgResetLedgeGrab;
         }
 
@@ -1154,15 +1182,18 @@ namespace extra {
             TM_L("On Empty") TM_L("Manual")
             TM_L("Off") TM_L("Stand") TM_L("Shield") TM_L("Juggle CPU")
             TM_L("Off") TM_L("+-6%") TM_L("+-14%") TM_L("+-25%")
+            TM_L("Offense") TM_L("Defense")
+            TM_L("Mix") TM_L("Hold Ledge") TM_L("Smash Ledge") TM_L("Offstage Aerial") TM_L("Stage Control")
+            TM_L("Available") TM_L("Spent") TM_L("Random")
         TM_LABELS_END
-        TM_LABELS_ASSERT(kSynthChoiceBlob, 79, tm_synth_choice_blob_count);
+        TM_LABELS_ASSERT(kSynthChoiceBlob, 89, tm_synth_choice_blob_count);
 #endif
 #ifndef TM_MODULE_EXTRA
         static const char kSynthNames[] =
             "Mode\0Camera\0CPU Movement\0Difficulty\0Preset\0Lucas Setup\0"
             "CPU Move\0P1 Damage\0DI Goal\0Throw Mixup\0Load Preset CPU\0"
             "Focus\0Item\0Auto-Refill\0Practice Dummy\0Move CPU\0Move Player\0"
-            "Random %\0Random Delay";
+            "Random %\0Random Delay\0Role\0CPU Edgeguard\0P1 Double Jump";
 #endif
 
         const char* synthName(u8 idx)
@@ -1179,9 +1210,10 @@ namespace extra {
             struct ChoiceDesc {
                 u8 synthId, flags, off, count, def, nameIdx, cbIdx, enIdx, lblIdx;
             };
+            static const u8 kScen = ui::pages::kScenarioScratchOffset;
             static const u8 kExt = ui::pages::kScenarioExtScratchOffset;
             static const u8 kItm = ui::kItemScratchOffset;
-            static const ChoiceDesc kChoices[21] = {
+            static const ChoiceDesc kChoices[24] = {
                 {kSynthBttMode, ui::kFlagScratch, ui::kBttModeScratchOffset, 3, kBttModeScratchTimed60, 0, 1, 0, 0},
                 {kSynthBttCam, ui::kFlagScratch, ui::kBttCameraScratchOffset, 2, 0, 1, 2, 0, 3},
                 {kSynthPsMove, ui::kFlagScratch | ui::kFlagHideWhenDisabled, ui::kPsMoveScratchOffset, 2, 0, 2, 3, 1, 5},
@@ -1202,19 +1234,22 @@ namespace extra {
                 {kSynthItemChoice, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, itemChoice), 9, 0, 12, 7, 0, 60},
                 {kSynthItemRefill, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, refillMode), 2, 0, 13, 7, 0, 69},
                 {kSynthItemDummy, ui::kFlagScratch, kItm + offsetof(ui::pages::ItemMenuState, dummyMode), 4, 0, 14, 7, 0, 71},
-                {kSynthRandomPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, randomPercent), 4, 0, 17, 4, 0, 75}
+                {kSynthRandomPercent, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, randomPercent), 4, 0, 17, 4, 0, 75},
+                {kSynthEgRole, ui::kFlagScratch, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardRole), kEgRoleCount, 0, 19, 4, 0, 79},
+                {kSynthEgCpuGuard, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kExt + offsetof(ui::pages::ScenarioExtMenuState, edgeguardCpuGuard), kEgCpuGuardCount, 0, 20, 4, 9, 81},
+                {kSynthEgP1Dj, ui::kFlagScratch | ui::kFlagHideWhenDisabled, kScen + offsetof(ui::pages::ScenarioMenuState, edgeguardDj), kEgDjCount, 0, 21, 4, 10, 86}
             };
             static void (*const kCbs[8])() = {
                 NULL, bttModeChanged, bttCameraChanged, psMoveChanged, scenarioExtChanged, ltModeChanged,
                 itemFocusChanged, itemOptionChanged
             };
-            static bool (*const kEns[9])() = {
+            static bool (*const kEns[11])() = {
                 NULL, psMoveEnabled, sdiLucasSetupEnabled, ltModeBelowEnabled, ltModeSpikeEnabled, grabThrowModeEnabled,
-                ccMoveStandardEnabled, ccMoveSheikEnabled, leniencyEnabled
+                ccMoveStandardEnabled, ccMoveSheikEnabled, leniencyEnabled, edgeguardDefenseEnabled, edgeguardDefenseSpawnEnabled
             };
             ui::Option o;
             memset(&o, 0, sizeof(o));
-            for (int i = 0; i < 21; i++)
+            for (int i = 0; i < 24; i++)
             {
                 if (kChoices[i].synthId == synthId)
                 {
@@ -1333,6 +1368,19 @@ namespace extra {
                 {
                     o.enabled = psShotHeightEnabled;
                 }
+                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_SCENARIOS)
+                {
+                    if (rr.row == 22)
+                    {
+                        o.flags |= ui::kFlagHideWhenDisabled;
+                        o.enabled = edgeguardOffenseSpawnEnabled;
+                    }
+                    else if (rr.row == 23)
+                    {
+                        o.flags |= ui::kFlagHideWhenDisabled;
+                        o.enabled = edgeguardOffenseEnabled;
+                    }
+                }
                 net.mainOpts[i] = o;
             }
             net.mainPage.title = curStr(d.titleStrIdx);
@@ -1350,10 +1398,24 @@ namespace extra {
                     o.flags &= static_cast<u8>(~ui::kFlagHideWhenDisabled);
                     o.enabled = isFreeOrInfiniteMode;
                 }
-                if (s_activeMode == kCurModeEdgeguard && rr.page == ui::pages::P_CPU && rr.row == 16)
+                if (s_activeMode == kCurModeEdgeguard)
                 {
-                    o.flags |= ui::kFlagHideWhenDisabled;
-                    o.enabled = edgeguardLedgeOptEnabled;
+                    if (rr.page == ui::pages::P_CPU && rr.row == 16)
+                    {
+                        o.flags |= ui::kFlagHideWhenDisabled;
+                        o.enabled = edgeguardLedgeOptEnabled;
+                    }
+                    else if (rr.page == ui::pages::P_CPU && rr.row == 0)
+                    {
+                        o.flags |= ui::kFlagHideWhenDisabled;
+                        o.enabled = edgeguardOffenseEnabled;
+                    }
+                    else if ((rr.page == ui::pages::P_GENERAL && rr.row == 0)
+                             || (rr.page == ui::pages::P_SCENARIOS && rr.row == 1))
+                    {
+                        o.flags |= ui::kFlagHideWhenDisabled;
+                        o.enabled = edgeguardDefenseEnabled;
+                    }
                 }
                 net.subOpts[i] = o;
             }
@@ -1681,11 +1743,11 @@ namespace extra {
                     }
                     return curDesc(27);
                 }
-                static const u8 kSynthDesc[30] = {
+                static const u8 kSynthDesc[33] = {
                     5, 6, 0xFE, 26, 27, 28, 29, 0xFD, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 46,
-                    55, 56, 57, 58, 60, 61, 66, 67
+                    55, 56, 57, 58, 60, 61, 66, 67, 68, 69, 70
                 };
-                if (ref.row >= 30) return NULL;
+                if (ref.row >= 33) return NULL;
                 u8 idx = kSynthDesc[ref.row];
                 if (idx == 0xFE) idx = s_activeMode == kCurModeBtt ? 7 : (s_activeMode == kCurModeItemTraining ? 59 : 25);
                 else if (idx == 0xFD) idx = d.resetDescIdx;

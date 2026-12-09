@@ -233,12 +233,30 @@ namespace extra {
         case kScenarioEdgeguard:
         {
             const LedgeInfo& ledge = leftSide ? geom.leftLedge : geom.rightLedge;
+            int wSide = leftSide ? 0 : 1;
             float outward = leftSide ? -1.0f : 1.0f;
             float sx = ledge.x + outward * 38.0f;
             float sy = ledge.y - 10.0f;
             if (cfg.edgeguardSetup == kEgSetupSpawn)
             {
                 sampleEdgeguardSpawn(geom, cfg.edgeguardDist, effSide, rng, sx, sy);
+                if (cfg.edgeguardRole == kEgRoleDefense)
+                {
+                    if (geom.hasWall[wSide] && sy < geom.wallBottomY[wSide] - 12.0f)
+                    {
+                        sy = maxf(geom.wallBottomY[wSide] - 12.0f, geom.blast.valid ? (geom.blast.bottom + 36.0f) : -50.0f);
+                    }
+                    if (hmnFtKind == 0x04 && cfg.edgeguardDj == kEgDjSpent && sy < ledge.y - 20.0f)
+                    {
+                        sy = ledge.y - 20.0f;
+                    }
+                    if (hmnFtKind == 0x0A || hmnFtKind == 0x1A)
+                    {
+                        float wx = stageWallXAt(geom, wSide, sy);
+                        float outerX = (outward > 0.0f) ? maxf(ledge.x, wx) : minf(ledge.x, wx);
+                        if ((sx - outerX) * outward < 16.0f) sx = outerX + outward * 16.0f;
+                    }
+                }
             }
             else
             {
@@ -246,8 +264,16 @@ namespace extra {
                 sx = ledge.x + outward * (maxOut >= 4.0f ? clampf(38.0f, minf(18.0f, maxOut), maxOut) : maxOut);
                 sy = clampBlastY(geom, ledge.y - 10.0f, 40.0f, ledge.y - 40.0f);
             }
-            setSpawnPair(out, ledge.x - outward * minf(14.0f, halfW * 0.40f), ledge.y, outward, sx, sy, -outward);
-            out.cpuFalling = true;
+            if (cfg.edgeguardRole == kEgRoleDefense)
+            {
+                setSpawnPair(out, sx, sy, -outward, ledge.x - outward * minf(12.0f, halfW * 0.35f), ledge.y, outward);
+                out.hmnFalling = true;
+            }
+            else
+            {
+                setSpawnPair(out, ledge.x - outward * minf(14.0f, halfW * 0.40f), ledge.y, outward, sx, sy, -outward);
+                out.cpuFalling = true;
+            }
             break;
         }
 
@@ -329,13 +355,14 @@ namespace extra {
                 }
                 float hy = clampBlastY(geom, rawY, 36.0f, ledge.y - 44.0f);
                 float baseWallX = stageWallXAt(geom, wSide, hy);
-                float maxWallOut = leftSide ? (baseWallX - geom.blast.left - 24.0f)
-                                            : (geom.blast.right - baseWallX - 24.0f);
+                float outerRefX = (outward > 0.0f) ? maxf(ledge.x, baseWallX) : minf(ledge.x, baseWallX);
+                float maxWallOut = leftSide ? (outerRefX - geom.blast.left - 24.0f)
+                                            : (geom.blast.right - outerRefX - 24.0f);
                 if (!geom.blast.valid) maxWallOut = maxOut;
                 float wantOut = maxf(minOut, i2f(kSpkPos[spawnMode][0]));
                 float outDist = maxWallOut >= minOut ? clampf(wantOut, minOut, minf(50.0f, maxWallOut))
                                                      : maxf(0.0f, maxWallOut);
-                float hx = baseWallX + outward * outDist;
+                float hx = outerRefX + outward * outDist;
                 if (cfg.ledgetechTiming == kLtTimeHoldActive)
                 {
                     float cpuOut = clampf(8.5f + i2f(cfg.spacingOffset), 5.0f, minf(18.0f, maxOut >= 5.0f ? maxOut : 5.0f));
@@ -366,8 +393,9 @@ namespace extra {
                 }
                 float hy = clampBlastY(geom, rawY, 36.0f, ledge.y - 44.0f);
                 float baseWallX = stageWallXAt(geom, wSide, hy);
-                float maxWallOut = leftSide ? (baseWallX - geom.blast.left - 24.0f)
-                                            : (geom.blast.right - baseWallX - 24.0f);
+                float outerRefX = (outward > 0.0f) ? maxf(ledge.x, baseWallX) : minf(ledge.x, baseWallX);
+                float maxWallOut = leftSide ? (outerRefX - geom.blast.left - 24.0f)
+                                            : (geom.blast.right - outerRefX - 24.0f);
                 if (!geom.blast.valid) maxWallOut = maxOut;
                 float wantOut = maxf(minOut, i2f(kLtPos[spawnMode][0]));
                 float outDist = maxWallOut >= minOut ? clampf(wantOut, minOut, minf(50.0f, maxWallOut))
@@ -375,7 +403,7 @@ namespace extra {
                 float maxInward = minf(22.0f, halfW * 0.45f);
                 float inwardOff = clampf(ledgetechEffectiveInwardOffset(cfg) + i2f(cfg.spacingOffset), 1.8f, maxInward);
                 float cx = clampFloorX(geom, ledge.x - outward * inwardOff, 1.8f);
-                setSpawnPair(out, baseWallX + outward * outDist, hy, -outward, cx, ledge.y, outward);
+                setSpawnPair(out, outerRefX + outward * outDist, hy, -outward, cx, ledge.y, outward);
             }
             out.hmnFalling = true;
             out.hmnRevivalPlat = cfg.ledgetechStart == kLtStartRevival;
@@ -529,7 +557,7 @@ namespace extra {
             float dxOff = randSym(rng, 3.0f * sc);
             float dyOff = randSym(rng, 3.0f * sc);
             float dxOn = randSym(rng, 2.0f * sc);
-            if (cfg.preset == kScenarioEdgeguard)
+            if (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleOffense)
             {
                 float curOut = (out.cpuX - ledge.x) * outward;
                 float newOut = maxOut >= 6.0f ? clampf(curOut + dxOff, 6.0f, maxOut) : curOut;
@@ -583,6 +611,9 @@ namespace extra {
                                             ? static_cast<u8>(geomNextRng(st.rng) % 4u)
                                             : cfg.slideOffAttack);
         st.resolvedSide = resolveScenarioSide(cfg.side, st.altSideToggle, st.rng);
+        st.egResolvedCpuGuard = cfg.edgeguardCpuGuard == kEgCpuMix
+                                    ? static_cast<u8>(kEgCpuHoldLedge + (geomNextRng(st.rng) % 4u))
+                                    : cfg.edgeguardCpuGuard;
 
         ScenarioConfig resolvedCfg;
         memcpy(&resolvedCfg, &cfg, sizeof(cfg));
@@ -631,6 +662,10 @@ namespace extra {
         st.resetCount++;
         st.pendingReset = false;
         clearCycleTrackers(st);
+        if (cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense)
+        {
+            st.egDefPhase = kEgDefLaunch;
+        }
         bool activeCpuScenario = cfg.preset == kScenarioMultiHitSdi || cfg.preset == kScenarioLedgetech
                                  || cfg.preset == kScenarioSlideOff || cfg.preset == kScenarioGrabEscape
                                  || cfg.preset == kScenarioShieldDrop || cfg.preset == kScenarioFloorhug
@@ -642,13 +677,19 @@ namespace extra {
         act.warpHmn = warpHmn;
         act.warpCpu = warpCpu;
         act.resetComboTrainer = warpCpu || cfg.preset != kScenarioEdgeguard;
-        bool varCpu = scenarioVarianceTargetsCpu(cfg.preset, cfg.shieldRole, cfg.grabAction);
+        bool varCpu = scenarioVarianceTargetsCpu(cfg.preset, cfg.shieldRole, cfg.grabAction, cfg.edgeguardRole);
         bool allowRandPct = cfg.randomPercent != kScenarioVarOff
                             && cfg.preset != kScenarioShieldPressure && cfg.preset != kScenarioShieldDrop;
         if (warpHmn)
         {
             act.refreshHmnAir = sp.hmnFalling;
-            act.hmnSpendDj = cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent;
+            bool egDefSpendDj = cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense
+                                && cfg.edgeguardSetup == kEgSetupSpawn
+                                && (cfg.edgeguardDj == kEgDjSpent
+                                    || (cfg.edgeguardDj == kEgDjRandom && (geomNextRng(st.rng) & 1u) != 0u));
+            act.hmnSpendDj = (cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent) || egDefSpendDj;
+            act.edgeguardLaunchHmn = cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleDefense
+                                     && cfg.edgeguardSetup == kEgSetupLaunch;
             if (cfg.preset == kScenarioGrabEscape && cfg.grabAction != kGrabActStand)
             {
                 act.useExplicitHmnDmg = true;
@@ -678,7 +719,8 @@ namespace extra {
         if (warpCpu)
         {
             act.refreshCpuAir = sp.cpuFalling;
-            act.edgeguardLaunchCpu = cfg.preset == kScenarioEdgeguard && cfg.edgeguardSetup == kEgSetupLaunch;
+            act.edgeguardLaunchCpu = cfg.preset == kScenarioEdgeguard && cfg.edgeguardRole == kEgRoleOffense
+                                     && cfg.edgeguardSetup == kEgSetupLaunch;
             act.cpuDownWait = sp.cpuDownWait;
             if (allowRandPct && varCpu)
             {
@@ -2587,7 +2629,82 @@ namespace extra {
         }
 
         case kScenarioEdgeguard:
-            if (autoReset && hmnDanger) { wantReset = true; resetCpu = false; }
+            if (cfg.edgeguardRole == kEgRoleDefense)
+            {
+                if (st.egDefPhase == kEgDefLaunch)
+                {
+                    if (st.egDefTimer < 255u) st.egDefTimer++;
+                    if (hmnDanger || (st.egDefTimer >= 12u && in.hmnHitlag == 0))
+                    {
+                        st.egDefPhase = kEgDefRecovering;
+                        st.egDefTimer = 0u;
+                        st.egDefSafeFrames = 0u;
+                    }
+                }
+                else if (st.egDefPhase == kEgDefRecovering)
+                {
+                    bool blastKo = in.geom.blast.valid
+                                   && (in.hmnX < in.geom.blast.left + 18.0f || in.hmnX > in.geom.blast.right - 18.0f
+                                       || in.hmnY < in.geom.blast.bottom + 20.0f);
+                    if (hmnDanger || in.hmnOutOfPlay || blastKo || st.sinceResetFrames >= 600u)
+                    {
+                        st.egDefPhase = kEgDefResolved;
+                        st.egLastOutcome = kEgOutKoFail;
+                        st.egLastCpuGuard = st.egResolvedCpuGuard;
+                        st.egDefTimer = 0u;
+                    }
+                    else if (cfg.edgeguardReset == kEgResetLedgeGrab && isLedgeStatus(in.hmnStatus)
+                             && in.hmnHitstun == 0 && in.hmnHitlag == 0)
+                    {
+                        if (++st.egDefSafeFrames >= 6u)
+                        {
+                            st.egDefPhase = kEgDefResolved;
+                            st.egLastOutcome = kEgOutLedge;
+                            st.egLastCpuGuard = st.egResolvedCpuGuard;
+                            st.completionCount++;
+                            st.egDefTimer = 0u;
+                        }
+                    }
+                    else if (isOnStageSurface(in.geom, in.hmnX, in.hmnY, in.hmnAir) && hmnFree
+                             && in.hmnActionable && in.hmnHitstun == 0 && in.hmnHitlag == 0)
+                    {
+                        if (++st.egDefSafeFrames >= 12u)
+                        {
+                            st.egDefPhase = kEgDefResolved;
+                            st.egLastOutcome = kEgOutRecovered;
+                            st.egLastCpuGuard = st.egResolvedCpuGuard;
+                            st.completionCount++;
+                            st.egDefTimer = 0u;
+                        }
+                    }
+                    else if (st.egDefSafeFrames > 0u)
+                    {
+                        st.egDefSafeFrames--;
+                    }
+                }
+                else if (st.egDefPhase == kEgDefResolved)
+                {
+                    if (st.egDefTimer < 255u) st.egDefTimer++;
+                    if (autoReset)
+                    {
+                        if (st.egDefTimer >= 36u) wantReset = true;
+                    }
+                    else if (st.egDefTimer >= 36u && isOffstageGeom(in.geom, in.hmnX, in.hmnY, 6.0f))
+                    {
+                        st.egDefPhase = kEgDefRecovering;
+                        st.egDefTimer = 0u;
+                        st.egDefSafeFrames = 0u;
+                        st.egResolvedCpuGuard = cfg.edgeguardCpuGuard == kEgCpuMix
+                                                    ? static_cast<u8>(kEgCpuHoldLedge + (geomNextRng(st.rng) % 4u))
+                                                    : cfg.edgeguardCpuGuard;
+                    }
+                }
+            }
+            else if (autoReset && hmnDanger)
+            {
+                wantReset = true;
+                resetCpu = false;
+            }
             break;
 
         case kScenarioShieldPressure:
