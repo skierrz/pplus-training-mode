@@ -193,7 +193,7 @@ namespace main {
             TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),
             TM_CLAMP(info[1].size, 0, kInfoSizeCount - 1),
             TM_CLAMP(recording.loop, 0, 1),
-            TM_CLAMP(recording.autoRestore, 0, 1),
+            TM_CLAMP(recording.autoRestore, 0, 2),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
             TM_CLAMP(stageOptions.hazards, 0, kStageHazardCount - 1),
             TM_CLAMP(stageOptions.platformMode, 0, kStagePlatMaxChoices - 1),

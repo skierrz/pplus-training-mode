@@ -10,6 +10,7 @@
 #include "main/extra.h"
 #include "main/gfx/text.h"
 #include "main/record/hud.h"
+#include "main/record/recording_fsm.h"
 #include "main/record/slots.h"
 #include "main/record/start_input.h"
 #include "main/settings.h"
@@ -536,4 +537,128 @@ TEST(record_start_on_input, slot_corrupt_end_bounds_are_safe_across_read_edit_dr
     CHECK_EQ(6u, static_cast<u32>(s->end));
     REQUIRE(record::slotRead(*s, 5, out));
     CHECK_EQ(0x02u, out.buttons);
+}
+
+TEST(record_start_on_input, recording_phase_fsm_and_seekbar_visibility)
+{
+    record::PhaseSnapshot s;
+    memset(&s, 0, sizeof(s));
+
+    // Inactive -> Idle, bar hidden.
+    CHECK_EQ(static_cast<int>(record::kRecPhaseIdle), static_cast<int>(record::deriveRecordingPhase(s)));
+    CHECK(!record::phaseShowsSeekbar(record::deriveRecordingPhase(s)));
+
+    // Active, both modes Off -> Idle, bar hidden.
+    s.active = true;
+    s.positionsSaved = true;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseIdle), static_cast<int>(record::deriveRecordingPhase(s)));
+    CHECK(!record::phaseShowsSeekbar(record::deriveRecordingPhase(s)));
+
+    // CPU Control works even before positions are saved -> ControlOnly, bar visible.
+    s.positionsSaved = false;
+    s.rawCpuMode = record::kModeControl;
+    s.effCpuMode = record::kModeControl;
+    CHECK(!record::modeRequiresPositions(record::kModeControl));
+    CHECK(record::modeRequiresPositions(record::kModeRecord));
+    CHECK(record::modeRequiresPositions(record::kModePlayback));
+    CHECK(record::modeRequiresPositions(record::kModeReRecord));
+    CHECK_EQ(static_cast<int>(record::kRecPhaseControlOnly), static_cast<int>(record::deriveRecordingPhase(s)));
+    CHECK(record::phaseShowsSeekbar(record::deriveRecordingPhase(s)));
+
+    // Detached while raw mode non-Off -> Detached, bar hidden (eliminates OSD drift).
+    s.positionsSaved = true;
+    s.detached = true;
+    s.rawCpuMode = record::kModePlayback;
+    s.effCpuMode = record::kModeOff;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseDetached), static_cast<int>(record::deriveRecordingPhase(s)));
+    CHECK(!record::phaseShowsSeekbar(record::deriveRecordingPhase(s)));
+
+    // Wait on Restore (holding) takes priority over playback.
+    s.detached = false;
+    s.holding = true;
+    s.effCpuMode = record::kModePlayback;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseWaitInput), static_cast<int>(record::deriveRecordingPhase(s)));
+    CHECK(record::phaseShowsSeekbar(record::deriveRecordingPhase(s)));
+
+    // Playback active vs naturally ended vs cancelled on live input (takenOver).
+    s.holding = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhasePlayback), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.cpuCancelled = true;
+    s.cpuTakenOver = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhasePlayback), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.cpuTakenOver = true;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseLiveCancelled), static_cast<int>(record::deriveRecordingPhase(s)));
+
+    // Dual playback: if P1 is still playing while CPU was taken over, remain in Playback.
+    s.rawHmnMode = record::kModePlayback;
+    s.effHmnMode = record::kModePlayback;
+    s.hmnCancelled = false;
+    s.hmnTakenOver = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhasePlayback), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.hmnCancelled = true;
+    s.hmnTakenOver = true;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseLiveCancelled), static_cast<int>(record::deriveRecordingPhase(s)));
+
+    // Armed vs active Recording.
+    s.rawHmnMode = record::kModeOff;
+    s.effHmnMode = record::kModeOff;
+    s.hmnCancelled = false;
+    s.hmnTakenOver = false;
+    s.cpuCancelled = false;
+    s.cpuTakenOver = false;
+    s.rawCpuMode = record::kModeRecord;
+    s.effCpuMode = record::kModeRecord;
+    s.recArmed = true;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseArmed), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.recArmed = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseRecording), static_cast<int>(record::deriveRecordingPhase(s)));
+
+    // Re-Record pre-punch-in vs post-punch-in armed/recording.
+    s.rawCpuMode = record::kModeReRecord;
+    s.effCpuMode = record::kModeReRecord;
+    s.cpuCancelled = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseReRecordPlay), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.cpuCancelled = true;
+    s.recArmed = true;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseArmed), static_cast<int>(record::deriveRecordingPhase(s)));
+    s.recArmed = false;
+    CHECK_EQ(static_cast<int>(record::kRecPhaseRecording), static_cast<int>(record::deriveRecordingPhase(s)));
+}
+
+TEST(record_start_on_input, dpad_left_routing_harmony)
+{
+    // Both modes Off or no saved positions -> normal quick savestate load.
+    CHECK_EQ(static_cast<int>(record::kDpadLoadQuick),
+             static_cast<int>(record::routeDpadLoad(true, false, true, false, false, true)));
+    CHECK_EQ(static_cast<int>(record::kDpadLoadQuick),
+             static_cast<int>(record::routeDpadLoad(true, true, false, false, false, true)));
+    CHECK_EQ(static_cast<int>(record::kDpadLoadQuick),
+             static_cast<int>(record::routeDpadLoad(false, true, true, false, false, true)));
+
+    // Active mode + saved positions + no in-gen quick checkpoint -> seamless Recording Anchor restore.
+    CHECK_EQ(static_cast<int>(record::kDpadLoadRecordingExact),
+             static_cast<int>(record::routeDpadLoad(true, true, true, false, false, true)));
+    CHECK_EQ(static_cast<int>(record::kDpadLoadRecordingLite),
+             static_cast<int>(record::routeDpadLoad(true, true, true, false, false, false)));
+
+    // Active mode + valid in-gen mid-run checkpoint (D-Pad Right held mid-run) -> load that quick checkpoint.
+    CHECK_EQ(static_cast<int>(record::kDpadLoadQuick),
+             static_cast<int>(record::routeDpadLoad(true, true, true, true, false, true)));
+
+    // Save/rewind in flight -> skip D-Pad Left cleanly without clobbering.
+    CHECK_EQ(static_cast<int>(record::kDpadLoadSkip),
+             static_cast<int>(record::routeDpadLoad(true, true, true, false, true, true)));
+}
+
+TEST(record_start_on_input, sanitize_settings_preserves_auto_restore_counter)
+{
+    main::Settings s;
+    memset(&s, 0, sizeof(s));
+    s.recording.autoRestore = static_cast<u8>(record::kAutoCounter);
+    main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<u32>(record::kAutoCounter), static_cast<u32>(s.recording.autoRestore));
+
+    s.recording.autoRestore = 99;
+    main::sanitizeSettings(s);
+    CHECK_EQ(static_cast<u32>(record::kAutoCounter), static_cast<u32>(s.recording.autoRestore));
 }

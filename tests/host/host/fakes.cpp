@@ -32,6 +32,7 @@
 #include "main/game/techniques.h"
 #include "main/record/record.h"
 #include "main/services.h"
+#include "main/settings.h"
 #include "main/ui/osd.h"
 #include "menu/game/select.h"
 #include "menu/services.h"
@@ -838,6 +839,18 @@ namespace record {
     bool positionsSaved()
     {
         return host::fakes::s_recording.positions;
+    }
+
+    bool barVisible()
+    {
+        const main::Settings& s = main::settings();
+        const main::RecordingSettings& rec = s.recording;
+        if (rec.cpuMode == kModeControl && s.cpu.options.control == cpu::kControlLab)
+        {
+            return true;
+        }
+        return positionsSaved()
+               && (rec.hmnMode != 0 || (rec.cpuMode != 0 && s.cpu.options.control == cpu::kControlLab));
     }
 
     void importStart(const LitePlacement place[2])

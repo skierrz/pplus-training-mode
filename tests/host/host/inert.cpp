@@ -206,6 +206,17 @@ namespace record {
     void stopPlayback()
     {
     }
+    RecordingPhase currentPhase()
+    {
+        return kRecPhaseIdle;
+    }
+    DpadLoadRoute dpadLoadAction(int)
+    {
+        return kDpadLoadQuick;
+    }
+    void triggerDpadLiteRestore()
+    {
+    }
 }
 
 namespace osd {

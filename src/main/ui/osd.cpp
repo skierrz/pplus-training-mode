@@ -583,10 +583,7 @@ namespace osd {
         ThemeColors theme;
         resolveThemeTo(s.size ? s.osd.bgColor : static_cast<u8>(main::kDefaultOsdBgColor),
                        s.size ? s.osd.bgAlpha : static_cast<u8>(main::kDefaultOsdAlpha), theme);
-        const main::RecordingSettings& rec = s.recording;
-        bool recBar = record::positionsSaved()
-                      && (rec.hmnMode != 0
-                          || (rec.cpuMode != 0 && s.cpu.options.control == cpu::kControlLab));
+        bool recBar = record::barVisible();
         float floorY = recBar ? ui::layout::recBarOsdFloor() : 0.0f;
         if (!game::trainingGameMode())
         {

@@ -98,6 +98,7 @@ namespace record {
     {
         if (positionsSaved())
         {
+            s_checkpointActive = false;
             requestRestore("Restore Positions");
             return;
         }
@@ -170,6 +171,7 @@ namespace record {
         savestate::dropRecordingState();
         s_exact = false;
         s_savePending = kSaveNone;
+        s_checkpointActive = false;
         clearQuickMarks();
         clearSlots();
         resetRows();
@@ -196,25 +198,25 @@ namespace record {
         }
     }
 
-    // Mode changes: recording never targets Random, disables Loop and Auto
-    // Restore, and Playback / Re-Record immediately restore saved positions.
+    // Mode changes: recording never targets Random (keeps Loop/Auto Restore/
+    // Mirrored intact for Playback while ignoring them during recording), and
+    // Playback / Re-Record (or re-entering from detached state) restores saved
+    // positions cleanly.
     static void modeChanged(int side)
     {
-        main::RecordingSettings& r = settings().recording;
         int m = sideMode(side);
+        s_checkpointActive = false;
         if (side == kCpu && m != kModeOff && controlledByActive())
         {
             s_side[kCpu].refused = 4;
-            message("CPU Mode is off while Port Control is on.");
+            message("CPU Mode is off while Human Controls CPU is on.");
             TM_LOG("record: CPU mode %d\n", m);
             return;
         }
         if (recordingMode(m))
         {
             clampRecordSlot(side);
-            r.loop = 0;
-            r.autoRestore = kAutoOff;
-            r.mirrored = kMirrorOff;
+            s_mirrored = false;
             resolveSlots();
         }
         s_side[side].cancelled = false;
@@ -228,7 +230,7 @@ namespace record {
             s_t = 0;
         }
         TM_LOG("record: %s mode %d\n", side == kHmn ? "HMN" : "CPU", m);
-        if (playingMode(m))
+        if (playingMode(m) || (s_detached && m != kModeOff && m != kModeControl))
         {
             requestRestore("mode");
         }
@@ -276,6 +278,7 @@ namespace record {
 
     void slotChanged()
     {
+        s_checkpointActive = false;
         for (int side = 0; side < kSides; side++)
         {
             if (recordingMode(sideMode(side)))
@@ -289,6 +292,7 @@ namespace record {
 
     void mirroredChanged()
     {
+        s_checkpointActive = false;
         requestRestore("mirrored playback");
     }
 
