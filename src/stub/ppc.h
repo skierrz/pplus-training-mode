@@ -35,10 +35,14 @@ namespace ppc {
     }
 
     // Makes patched code visible to instruction fetch.
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+    void flushCode(void* at, u32 bytes);
+#else
     inline void flushCode(void* at, u32 bytes)
     {
         DCFlushRange(at, bytes);
         ICInvalidateRange(at, bytes);
     }
+#endif
 }
 }

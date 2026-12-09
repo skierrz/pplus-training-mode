@@ -131,13 +131,17 @@ namespace lab {
     namespace detail {
         extern LabNet* s_net;
 
+        LabNet* net();
         int firstPadPort(const Raw* raw, int which);
         u8 activeScenarioPreset();
         void onSettingsUpgraded();
+        void clearMenuConfirm();
+        void setDiPickState(MatchPadState& st, bool active, int labelKind = 0);
 
         void openMenu(int port, bool start);
         void latchReleaseWaits();
         void runMenu();
+        void stepMenuHook(int openPort, bool openStart);
 
         void onAdvantage(const game::Advantage& r);
         void onTechnique(const game::Technique& t);

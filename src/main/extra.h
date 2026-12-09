@@ -183,6 +183,8 @@ namespace main {
         void (*menuDraw)(const ui::MenuDef* def, ui::MenuState* state);
         // Active P1 fighter-specific tech label for character-aware Fighter Tech OSD.
         const char* (*fighterTechName)();
+        // Lab menu open/step driver (main/lab_menu_driver.cpp, linked in extra).
+        void (*labMenuStep)(int openPort, bool openStart);
     };
 
     static inline void initExtraHooks(ExtraHooks& hooks)
@@ -449,6 +451,8 @@ namespace main {
     void extraMenuDraw(const ui::MenuDef* def, ui::MenuState* state);
     // Active P1 fighter-specific tech label (NULL when universal-only or extra absent).
     const char* extraFighterTechName();
+    // Lab menu open/step driver (main/lab_menu_driver.cpp, linked in extra).
+    void extraLabMenuStep(int openPort, bool openStart);
     // Interactive 8x6 Mini-CSS Stock-Icon Grid dispatch (routed via backendHook op 16).
     enum SwapGridOp {
         kSwapGridForceClose = 0,

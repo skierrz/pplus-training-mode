@@ -12,6 +12,7 @@
 #include "main/savestate/snapshot.h"
 #include "main/services.h"
 #ifndef __MWERKS__
+#include "main/lab_internal.h"
 #include "main/storage/recording_file.h"
 #include "main/ui/menu.h"
 #endif
@@ -621,6 +622,14 @@ namespace main {
             return s_hooks->fighterTechName();
         }
         return NULL;
+    }
+
+    void extraLabMenuStep(int openPort, bool openStart)
+    {
+        if (s_hooks != NULL && s_hooks->labMenuStep != NULL)
+        {
+            s_hooks->labMenuStep(openPort, openStart);
+        }
     }
 }
 

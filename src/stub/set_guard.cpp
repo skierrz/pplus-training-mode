@@ -62,12 +62,17 @@ namespace stub {
 
     static s32 playerIndex(const u8* player, u8* entries)
     {
-        if (entries == NULL || player < entries)
+        if (entries != NULL)
         {
-            return -1;
+            for (s32 i = 0; i < 4; i++)
+            {
+                if (player == entries + i * kPlayerSize)
+                {
+                    return i;
+                }
+            }
         }
-        u32 offset = static_cast<u32>(player - entries);
-        return offset < 4 * kPlayerSize && offset % kPlayerSize == 0 ? static_cast<s32>(offset / kPlayerSize) : -1;
+        return -1;
     }
 
     extern "C" void tmDrillGuardBody(const u8* loader, u8* player)

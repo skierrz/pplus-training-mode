@@ -155,10 +155,16 @@ namespace ui {
 
 
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     int currentPage(const MenuState& state)
     {
         return state.stack[state.depth];
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     const Option* currentOption(const MenuDef& def, const MenuState& state)
     {
@@ -632,6 +638,9 @@ namespace ui {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     void menuReset(const MenuDef& def, MenuState& state)
     {
         memset(&g_menuCore.anim, 0, sizeof(g_menuCore.anim));
@@ -648,6 +657,9 @@ namespace ui {
         state.stack[0] = def.categoryCount > 0 ? def.categoryPages[0] : 0;
         enterPage(state, def, state.stack[0]);
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     // Keep the highlighted row at least kScrollMargin visible rows inside the
     // visible window, clamped at the top and bottom of the visible list.
@@ -836,6 +848,9 @@ namespace ui {
 #endif
 
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     int menu_detail::collectRailUtils(const MenuDef& def, RailUtilSlot* out)
     {
         const bool labDef = isLabMenu(def);
@@ -918,6 +933,9 @@ namespace ui {
         }
         return n;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static int railUtilCount(const MenuDef& def)
     {
@@ -1387,6 +1405,9 @@ namespace ui {
         return optionValue(def, o) != v;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     bool menuStep(const MenuDef& def, MenuState& state, const MenuInput& in)
     {
         int sound = -1;
@@ -1773,6 +1794,9 @@ namespace ui {
         syncCurrentScroll(def, state);
         return true;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
 #ifndef __MWERKS__
     bool menuJump(const MenuDef& def, MenuState& state, const u8* path, int count)

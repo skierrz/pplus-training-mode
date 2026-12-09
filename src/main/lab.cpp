@@ -114,6 +114,14 @@ namespace lab {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    LabNet* detail::net()
+    {
+        return detail::s_net;
+    }
+
     // which: 0 = Start pressed, 1 = Start held, 2 = pauseLab pressed.
     int detail::firstPadPort(const Raw* raw, int which)
     {
@@ -132,6 +140,9 @@ namespace lab {
         }
         return -1;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     // Strict diagonal reject for D-Pad Down Place CPU so rocking from D-Left /
     // D-Right (savestate load/save) on a worn GameCube D-pad never mis-triggers.
@@ -317,10 +328,16 @@ namespace lab {
         pad.m_buttonsReleasedThisFrame.bits &= ~bits;
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
     u8 detail::activeScenarioPreset()
     {
         return main::extraLoaded() ? ui::pages::scenarioMenuState()->preset : 0;
     }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
 
     static bool spacingShortcutActive(u8 p)
     {
@@ -620,7 +637,7 @@ namespace lab {
         }
         if (st.open)
         {
-            detail::runMenu();
+            main::extraLabMenuStep(-1, false);
         }
         else if (inPause)
         {
@@ -630,7 +647,7 @@ namespace lab {
                 int p = detail::firstPadPort(st.sys, 2);
                 if (p >= 0)
                 {
-                    detail::openMenu(p, false);
+                    main::extraLabMenuStep(p, false);
                 }
             }
         }
@@ -643,7 +660,7 @@ namespace lab {
                 {
                     if (st.startState == kStartIdle)
                     {
-                        detail::openMenu(p, true);
+                        main::extraLabMenuStep(p, true);
                     }
                 }
                 else
@@ -1649,6 +1666,260 @@ namespace lab {
 #ifdef __MWERKS__
         game::freeNetworkSlot(reinterpret_cast<void**>(&detail::s_net));
 #endif
+    }
+
+    char g_resetLabel[12];
+    char g_diPickLabel[16] = "C-Stick / A";
+
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+#pragma dont_inline on
+    void detail::clearMenuConfirm()
+    {
+        g_resetLabel[0] = 0;
+        record::clearDeleteConfirm();
+        ui::pages::clearResetDataConfirm();
+        const ui::MenuScope* sc = ui::menuScope();
+        if (sc != NULL && sc->clearCustomConfirm != NULL)
+        {
+            sc->clearCustomConfirm();
+        }
+    }
+
+    // labelKind: 0 = "C-Stick / A", 1 = "Aiming...", 2 = "Locked".
+    void detail::setDiPickState(MatchPadState& st, bool active, int labelKind)
+    {
+        st.diPickActive = active;
+        ui::menuScratch()[ui::kDiPickActiveScratchOffset] = active ? 1 : 0;
+        strcpy(g_diPickLabel, labelKind == 2 ? "Locked" : (labelKind == 1 ? "Aiming..." : "C-Stick / A"));
+    }
+
+    void detail::latchReleaseWaits()
+    {
+        MatchPadState& st = detail::s_net->st;
+        for (int i = 0; i < kPorts; i++)
+        {
+            st.releaseMask[i] = st.sys[i].held;
+        }
+        st.stickWaitMask = 0xFF;
+        st.stickWaitTicks = 60u;
+    }
+#pragma dont_inline reset
+
+    bool menuOpen()
+    {
+        return detail::s_net != NULL && detail::s_net->st.open;
+    }
+
+    void latchButtonsUntilReleased(const gfPadStatus* pads)
+    {
+        if (detail::s_net == NULL || pads == NULL)
+        {
+            return;
+        }
+        MatchPadState& st = detail::s_net->st;
+        for (int i = 0; i < kPorts; i++)
+        {
+            if (game::padConnectedInMatch(i, pads[i]))
+            {
+                st.releaseMask[i] |= pads[i].m_buttonsCurrentFrame.bits;
+            }
+        }
+    }
+
+    void latchResetActionGuard(int port)
+    {
+        if (detail::s_net == NULL)
+        {
+            return;
+        }
+        MatchPadState& st = detail::s_net->st;
+        int first = (port >= 0 && port < kPorts) ? port : 0;
+        int last = (port >= 0 && port < kPorts) ? (port + 1) : kPorts;
+        for (int i = first; i < last; i++)
+        {
+            if (!st.sys[i].connected)
+            {
+                continue;
+            }
+            u32 actMask = game::resetActionButtonsMask(st.sys[i].controllerType);
+            st.releaseMask[i] |= (st.sys[i].held & actMask);
+            if (st.sys[i].cStickX > kStickDeadZone || st.sys[i].cStickX < -kStickDeadZone
+                || st.sys[i].cStickY > kStickDeadZone || st.sys[i].cStickY < -kStickDeadZone)
+            {
+                st.cStickWaitMask |= static_cast<u8>(1u << i);
+                st.cStickWaitTicks = kStickWaitMax;
+            }
+        }
+    }
+
+    void closeMenu()
+    {
+        if (detail::s_net == NULL || !detail::s_net->st.open)
+        {
+            return;
+        }
+        main::extraCredits(main::kCreditsForceClose);
+        main::extraFighterSwapGrid(main::kSwapGridForceClose, NULL);
+        MatchPadState& st = detail::s_net->st;
+        st.open = false;
+        if (!detail::s_net->menuFresh)
+        {
+            ui::menuEnsurePaneFocus(ui::labMenu(), detail::s_net->menu);
+        }
+        if (st.diPickActive)
+        {
+            cpu::CpuTables& t = settings().cpuTables;
+            t.customDiX = st.diPickSavedX;
+            t.customDiY = st.diPickSavedY;
+        }
+        detail::setDiPickState(st, false);
+        detail::clearMenuConfirm();
+        detail::latchReleaseWaits();
+        TM_LOG("lab: menu closed\n");
+        ui::menuAnim(false);
+        storage::settingsMenuClosed();
+    }
+
+    void resetMenuState()
+    {
+        if (detail::s_net == NULL)
+        {
+            return;
+        }
+        detail::s_net->menuFresh = true;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
+    void applyPercent(int side)
+    {
+        u16 percent = main::percentSetting(side);
+        game::FighterRef refs[game::kMaxFighters];
+        int n = game::listFighters(refs, game::kMaxFighters);
+        for (int i = 0; i < n; i++)
+        {
+            if (refs[i].cpu == (side == main::kSideCpu))
+            {
+                game::setDamage(refs[i], percent);
+                TM_LOG("lab: %s percent %d applied to entry %x (P%d), damage now %.1f\n",
+                       side == main::kSideCpu ? "CPU" : "Player", percent, refs[i].entryId, refs[i].playerNo + 1,
+                       game::damage(refs[i]));
+            }
+        }
+    }
+
+    void osdSettingsChanged()
+    {
+        const main::OsdSettings& o = settings().osd;
+        game::advantageSetTolerance(1);
+        osd::setPosition(o.position);
+    }
+
+    void toggleDiStickPicker()
+    {
+        if (detail::s_net == NULL)
+        {
+            return;
+        }
+        MatchPadState& st = detail::s_net->st;
+        if (!st.diPickActive)
+        {
+            const cpu::CpuTables& t = settings().cpuTables;
+            st.diPickSavedX = t.customDiX;
+            st.diPickSavedY = t.customDiY;
+            detail::setDiPickState(st, true, 1);
+        }
+        else
+        {
+            detail::setDiPickState(st, false, 0);
+        }
+    }
+
+    void resetAllPressed()
+    {
+        if (g_resetLabel[0] == 0)
+        {
+            strcpy(g_resetLabel, "A: Confirm");
+            return;
+        }
+        g_resetLabel[0] = 0;
+        resetLabSettings();
+    }
+
+#pragma dont_inline on
+    void resetLabSettings()
+    {
+        main::resetSettings();
+        storage::settingsReset();
+        detail::onSettingsUpgraded();
+        main::extraScenarioCall(main::kScenarioSettingsReset);
+        if (detail::s_net != NULL)
+        {
+            memset(detail::s_net->playerShieldHit, 0, sizeof(detail::s_net->playerShieldHit));
+        }
+        TM_LOG("lab: settings reset to the defaults\n");
+    }
+#pragma dont_inline reset
+
+    void openTrainingMenu()
+    {
+        if (detail::s_net == NULL || (ui::menuScope() != NULL && ui::menuScope()->hideBrawlTraining))
+        {
+            return;
+        }
+        MatchPadState& st = detail::s_net->st;
+        bool start = st.openStart;
+        int port = st.owner;
+        if (static_cast<u32>(port) >= kPorts || !st.sys[port].connected)
+        {
+            int hp = game::primaryHumanPort();
+            if (static_cast<u32>(hp) < kPorts && st.sys[hp].connected)
+            {
+                port = hp;
+            }
+        }
+        closeMenu();
+        if (start && static_cast<u32>(port) < kPorts)
+        {
+            st.startState = kStartInject;
+            st.startPort = static_cast<u8>(port);
+            st.startTimer = kStartWindow;
+            st.startInjectedSystem = false;
+            st.pausePort = static_cast<s8>(port);
+        }
+    }
+
+    void openCreditsModal()
+    {
+        u8 ct = detail::s_net != NULL ? detail::s_net->menu.controllerType : 0u;
+        main::extraCredits(main::kCreditsOpen | (static_cast<u32>(ct) << 8));
+    }
+
+    bool creditsModalAvailable()
+    {
+        return main::extraCredits(main::kCreditsAvailable) != 0u;
+    }
+
+    void exitMatch()
+    {
+        closeMenu();
+        game::EndResult how = game::endTrainingMatch();
+        if (detail::s_net != NULL)
+        {
+            MatchPadState& st = detail::s_net->st;
+            st.exiting = how != game::kEndRefused;
+            if (st.exiting)
+            {
+                st.startState = kStartIdle;
+                st.catchUp = 0;
+            }
+        }
+        TM_LOG("lab: exit: %s\n", how == game::kEndFromPause ? "Training's end of match started, its pause closed"
+                                  : how == game::kEndByWait ? "Training's end of match started, no pause"
+                                                            : "refused (no running Training match, or it is ending)");
     }
 }
 }

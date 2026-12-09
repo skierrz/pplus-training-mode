@@ -55,12 +55,18 @@ namespace policy {
         return game::isRam(gct) && gct[0] == 'N' && gct[1] == 'E' && gct[2] == 'T';
     }
 
+#ifdef __MWERKS__
+#pragma dont_inline on
+#endif
     static void setExtraFallback(Placement& p)
     {
         p.hasFallback = true;
         p.fallbackHeap = Heaps::AssistFigureResource;
         p.fallbackOnlyIfEmpty = true;
     }
+#ifdef __MWERKS__
+#pragma dont_inline reset
+#endif
 
     // Matches the pure host-tested decision contract in load_policy_core.h
     // (decideExternalReplayLoad / decideReplayPlacement / decideMeleePlacement)

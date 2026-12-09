@@ -142,10 +142,23 @@ namespace stub {
 
     bool installPadHooks(CoreApi* api)
     {
-        bool system = hook::installInline(api, kSystemSite, padsSystemEntry);
-        bool game = hook::installInline(api, kGameSite, padsGameEntry);
-        bool fighter = hook::installInline(api, kFighterSite, padsFighterEntry);
-        return system && game && fighter;
+        static const struct {
+            const hook::Site* site;
+            void (*entry)();
+        } kList[3] = {
+            {&kSystemSite, padsSystemEntry},
+            {&kGameSite, padsGameEntry},
+            {&kFighterSite, padsFighterEntry},
+        };
+        bool ok = true;
+        for (int i = 0; i < 3; i++)
+        {
+            if (!hook::installInline(api, *kList[i].site, kList[i].entry))
+            {
+                ok = false;
+            }
+        }
+        return ok;
     }
 }
 }

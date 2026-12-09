@@ -25,7 +25,8 @@ namespace extra {
         kE2DrillHudId = 2u,
         kE2ScenarioWantsDraw = 3u,
         kE2ScenarioPlateRows = 4u,
-        kE2StageDiState = 5u
+        kE2StageDiState = 5u,
+        kE2SettingsModalOpen = 6u
     };
 
     enum Extra2SwapOp {
@@ -63,6 +64,9 @@ namespace extra {
         u32 (*creditsHook)(u32 op, const main::MenuPad* pad);
         const char* (*fighterTechName)();
         bool (*stageOptions)(int call);
+        u32 (*settingsModal)(u32 op, const void* arg);
+        void (*recordHudDraw)(const record::HudInfo& info);
+        void (*codeMenuSync)();
     };
 
     // Exported from extra (called by extra2::attach / extra2::detach):

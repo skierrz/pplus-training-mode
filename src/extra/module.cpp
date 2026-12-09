@@ -33,7 +33,6 @@
 #include "extra/ui_assets.h"
 #include "main/cpu/script_source.h"
 #include "main/extra.h"
-#include "main/game/code_menu.h"
 #include "shared/game/build_profile.h"
 #include "main/game/match.h"
 #include "main/game/ready_go_skip.h"
@@ -42,8 +41,8 @@
 #include "main/game/tracker.h"
 #include "main/gfx/draw.h"
 #include "main/lab.h"
+#include "main/lab_internal.h"
 #include "main/module.h"
-#include "main/record/hud.h"
 #include "main/record/slots.h"
 #include "main/record/start_state.h"
 #include "main/services.h"
@@ -57,7 +56,6 @@
 #include "main/ui/menu.h"
 #include "main/ui/pages/page_strings.h"
 #include "main/ui/pages/pages.h"
-#include "main/ui/settings_modal.h"
 #include "shared/drill_session.h"
 #include "shared/game/mem.h"
 #include "shared/game/scene.h"
@@ -200,7 +198,8 @@ namespace extra {
         }
         const bool inTraining = isTrainingMode();
         const bool inReplay = isReplayMode();
-        const bool modalUp = ui::settingsModalOpen();
+        const bool modalUp = inTraining && s_extra2 != NULL && s_extra2->query != NULL
+                             && s_extra2->query(kE2SettingsModalOpen, NULL) != 0u;
         const bool replayModal = inReplay && game::replayModalOpen();
         const bool liveHud = !modalUp && !match.paused && !lab::menuOpen() && !replayModal;
         const bool liveTrain = inTraining && liveHud;
@@ -402,19 +401,6 @@ namespace extra {
         return ui::ledgedashHudVisible() ? ui::ledgedashCells() : 0;
     }
 
-    static u32 onSettingsModal(u32 op, const void* arg)
-    {
-        if (op == 0u && arg != NULL)
-        {
-            return ui::settingsModalStep(*static_cast<const ui::SettingsModalInput*>(arg)) ? 1u : 0u;
-        }
-        if (op == 1u)
-        {
-            ui::settingsModalDraw();
-        }
-        return 0u;
-    }
-
     static void onSavedView(main::Settings& out)
     {
         if (s_extra2 != NULL && s_extra2->onSavedView != NULL)
@@ -600,11 +586,11 @@ namespace extra {
         psaInspectorDraw,   NULL,               NULL,
         osdTopStartYHook,  NULL,               NULL,               NULL,
         NULL,              NULL,               ui::drawDebugOverlay,
-        record::hudDraw,   NULL,               NULL,
+        NULL,              NULL,               NULL,
         NULL,              onVsReadOnlyBackendHook, onReplayStepPads,
         NULL,              record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, NULL, NULL
+        record::slotDropFront, NULL, NULL, NULL
     };
 
     static const main::ExtraHooks kHooks = {
@@ -621,12 +607,12 @@ namespace extra {
         ui::applyInfoPreset, inputViewerDraw,  drawColoredHitboxes, diCompassDraw,
         psaInspectorDraw,   onTimingAndPracticeDraw, onDrillHook,
         osdTopStartYHook,  NULL,               NULL,               NULL,
-        onLedgeHud,        onSettingsModal,    ui::drawDebugOverlay,
-        record::hudDraw,   onMatchHud,         game::codeMenuSync,
+        onLedgeHud,        NULL,               ui::drawDebugOverlay,
+        NULL,              onMatchHud,         NULL,
         onRecordingFile,   onBackendHook,      onReplayStepPads,
         onPerCharBestsOp,  record::storageAllocate,
         record::storageFree, onRecordStorageBase, record::slotWrite, record::slotRead,
-        record::slotDropFront, onMenuDraw,     NULL
+        record::slotDropFront, onMenuDraw,     NULL,               lab::detail::stepMenuHook
     };
 
 #ifdef __MWERKS__
@@ -667,6 +653,9 @@ namespace extra {
         s_trainHooks.creditsHook = bridge->creditsHook;
         s_trainHooks.fighterTechName = bridge->fighterTechName;
         s_trainHooks.stageOptions = bridge->stageOptions;
+        s_trainHooks.settingsModal = bridge->settingsModal;
+        s_trainHooks.recordHudDraw = bridge->recordHudDraw;
+        s_trainHooks.codeMenuSync = bridge->codeMenuSync;
         main::setExtra2Exclusion(true);
         TM_LOG("extra: extra2 registered\n");
         return true;
@@ -871,8 +860,6 @@ namespace extra {
         hitboxColorsAttach();
         psaInspectorAttach();
         actionLogAttach();
-        ui::settingsModalAttach();
-        game::codeMenuMatchAttach();
         record::liteStartState().clear();
         const drills::Session* ds = drills::sessionIn(main::services().settings());
         game::readyGoSkipApply(game::readyGoSkipAllowed(true, main::settings().controls.skipReadyGo,
@@ -945,7 +932,6 @@ namespace extra {
 #endif
         record::liteStartState().clear();
         record::storageFree();
-        game::codeMenuMatchDetach();
         actionLogDetach();
         psaInspectorDetach();
         hitboxColorsDetach();

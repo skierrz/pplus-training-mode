@@ -110,32 +110,44 @@ namespace replay {
     TM_STATIC_ASSERT(sizeof(ExternalReplayBridge) == kBridgeSize, tm_external_replay_bridge_64b);
     TM_STATIC_ASSERT(block::kReplayBridgeEnd - block::kReplayBridge >= kBridgeSize, tm_bridge_fits_block);
 
-    static inline u32 bridgeFnvWord(u32 h, u32 w)
+#if defined(__MWERKS__) && defined(TM_MODULE_STUB)
+}
+namespace packed {
+    u32 checksum(const void* data, u32 size, u32 seed = 0x811C9DC5u);
+}
+namespace replay {
+    static inline u32 bridgeFnvWords(const u32* words, u32 count)
     {
-        h = (h ^ ((w >> 24) & 0xFFu)) * 0x01000193u;
-        h = (h ^ ((w >> 16) & 0xFFu)) * 0x01000193u;
-        h = (h ^ ((w >> 8) & 0xFFu)) * 0x01000193u;
-        h = (h ^ (w & 0xFFu)) * 0x01000193u;
+        return packed::checksum(words, count * 4u);
+    }
+#else
+    static inline u32 bridgeFnvWords(const u32* words, u32 count)
+    {
+        u32 h = 0x811C9DC5u;
+        for (u32 i = 0; i < count; i++)
+        {
+            u32 w = words[i];
+            for (int shift = 24; shift >= 0; shift -= 8)
+            {
+                h = (h ^ ((w >> shift) & 0xFFu)) * 0x01000193u;
+            }
+        }
         return h;
     }
+#endif
 
     static inline u32 bridgeTokenCrc(u32 magic, u32 flags)
     {
-        u32 h = 0x811C9DC5u;
-        h = bridgeFnvWord(h, magic);
-        h = bridgeFnvWord(h, flags);
-        return h;
+        const u32 words[2] = {magic, flags};
+        return bridgeFnvWords(words, 2u);
     }
 
     static inline u32 bridgeHeaderCrc(u32 flags, u8 sourceKind, u32 totalFrames)
     {
-        u32 h = 0x811C9DC5u;
-        h = bridgeFnvWord(h, kBridgeMagic);
-        h = bridgeFnvWord(h, (kBridgeVersion << 16) | kBridgeSize);
-        h = bridgeFnvWord(h, flags);
-        h = bridgeFnvWord(h, static_cast<u32>(sourceKind));
-        h = bridgeFnvWord(h, totalFrames);
-        return h;
+        const u32 words[5] = {
+            kBridgeMagic, (kBridgeVersion << 16) | kBridgeSize, flags, static_cast<u32>(sourceKind), totalFrames
+        };
+        return bridgeFnvWords(words, 5u);
     }
 
     static inline bool bridgeBootTokenValid(const BootToken* tok)

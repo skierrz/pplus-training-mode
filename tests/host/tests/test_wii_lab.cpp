@@ -232,6 +232,7 @@ namespace {
         hooks.advantageMeasured = fakeAdv;
         hooks.characterRng = fakeRng;
         hooks.drillHook = fakeDrillHook;
+        hooks.labMenuStep = lab_uut::detail::stepMenuHook;
         main::setExtraHooks(&hooks);
         host::fakes::match().running = true;
         host::fakes::match().training = true;

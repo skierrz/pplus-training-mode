@@ -176,13 +176,13 @@ namespace inline_stub {
 
     Result checkAndFix(u32* stub, u32 site)
     {
-        if (!readableStub(stub, kWords))
-        {
-            return kUnknown;
-        }
         if (!matchesExact060(stub, site))
         {
 #ifndef __MWERKS__
+            if (!readableStub(stub, kWords))
+            {
+                return kUnknown;
+            }
             return structuralTailIndex(stub, site, stub[0]) >= 0 ? kCorrect : kUnknown;
 #else
             return kUnknown;

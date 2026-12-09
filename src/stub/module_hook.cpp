@@ -15,7 +15,9 @@ namespace hook {
     struct PendingModuleHook {
         const ModuleSite* site;
         void (*entry)();
+#ifndef __MWERKS__
         u32 address; // where it was installed on the last load, or 0
+#endif
     };
     enum { kMaxModuleHooks = 4 };
     static PendingModuleHook s_moduleHooks[kMaxModuleHooks];
@@ -39,12 +41,19 @@ namespace hook {
             u32 text = header->getTextSectionAddr();
             if (text < 0x80000000u || text >= 0x81800000u || pending.site->offset >= 0x81800000u - text)
             {
+#ifndef __MWERKS__
                 pending.address = 0;
+#endif
                 continue;
             }
             const Site site = {pending.site->name, text + pending.site->offset, pending.site->expected,
                                pending.site->count};
-            pending.address = installInline(s_api, site, pending.entry) ? site.address : 0;
+            bool ok = installInline(s_api, site, pending.entry);
+#ifndef __MWERKS__
+            pending.address = ok ? site.address : 0;
+#else
+            (void)ok;
+#endif
         }
     }
 
@@ -62,10 +71,13 @@ namespace hook {
         PendingModuleHook& pending = s_moduleHooks[s_moduleHookCount++];
         pending.site = &site;
         pending.entry = entry;
+#ifndef __MWERKS__
         pending.address = 0;
+#endif
         return true;
     }
 
+#ifndef __MWERKS__
     u32 moduleSiteAddress(const ModuleSite& site)
     {
         for (u32 i = 0; i < s_moduleHookCount; i++)
@@ -88,5 +100,6 @@ namespace hook {
         const Site live = {site.name, address, site.expected, site.count};
         return stillInstalled(live);
     }
+#endif
 }
 }
