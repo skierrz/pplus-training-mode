@@ -316,7 +316,7 @@ namespace extra {
                 popLift = 4.0f * p * (1.0f - p) * 5.0f;
             }
             float anchorX = spTop.m_x;
-            float anchorY = spTop.m_y - 26.0f - popLift;
+            float anchorY = spTop.m_y - 52.0f - popLift;
             if (anchorX >= 48.0f && anchorX <= 592.0f && anchorY >= 46.0f && anchorY <= 408.0f)
             {
                 if (core.phase == game::kReplayWatching)
@@ -516,8 +516,9 @@ namespace extra {
             }
 
             // Top-right transient notice toast (frameless outlined gold, fades over last 20f).
-            const bool suppressLiveEcho = isLive && core.modal.noticeKind == game::kReplayNoticeTakeover;
-            const char* note = (!suppressLiveEcho && core.modal.noticeTimer > 0u) ? noticeLabel(core.modal.noticeKind) : NULL;
+            const bool suppressEcho = (isLive && core.modal.noticeKind == game::kReplayNoticeTakeover)
+                                      || (core.watchPaused != 0u && core.modal.noticeKind == game::kReplayNoticePaused);
+            const char* note = (!suppressEcho && core.modal.noticeTimer > 0u) ? noticeLabel(core.modal.noticeKind) : NULL;
             if (note != NULL)
             {
                 float a = core.modal.noticeTimer >= 20u ? 1.0f : (static_cast<float>(core.modal.noticeTimer) / 20.0f);
@@ -603,22 +604,22 @@ namespace extra {
         void drawDesyncDialog(const game::ReplayTakeoverCore& core)
         {
             static const ModalFrame kFrame = {
-                160.0f, 480.0f, 146.0f, 334.0f, 182.0f, 294.0f, 296.0f, 322.0f, kLabModalBackdropHeavy
+                148.0f, 492.0f, 146.0f, 334.0f, 182.0f, 294.0f, 296.0f, 418.0f, kLabModalBackdropHeavy
             };
             drawModalFrame(kFrame, "Replay Desynced", 0.0f, 1.0f);
 
             const float scBody = scaleForCap(kTypeBody);
             const float scMeta = scaleForCap(kTypeMeta);
-            drawFitText(cx(320.0f), textYForCap(193.0f, scBody), "Replay desynced.", kText, scBody, w(280.0f), true);
-
             char subBuf[44];
             snprintf(subBuf, sizeof(subBuf), "Playback diverged at frame %u.",
                      static_cast<unsigned>(core.modal.desyncFrame));
-            drawFitText(cx(320.0f), textYForCap(211.0f, scMeta), subBuf, kLabDescText, scMeta, w(284.0f), true);
+            drawFitText(cx(320.0f), textYForCap(193.0f, scBody), subBuf, kText, scBody, w(304.0f), true);
+            drawFitText(cx(320.0f), textYForCap(211.0f, scMeta),
+                        "Playback may differ from here on.", kLabDescText, scMeta, w(304.0f), true);
 
             static const char* const kActions[2] = {"Continue Watching", "Exit to Vault"};
-            const float rowLeft = 180.0f;
-            const float rowRight = 460.0f;
+            const float rowLeft = 172.0f;
+            const float rowRight = 468.0f;
             const float rowH = 22.0f;
             const float rowY0 = 234.0f;
             const float rowPitch = 28.0f;
@@ -632,14 +633,14 @@ namespace extra {
                     drawGoldBar(rowLeft, rowRight, y, rowH, 7.0f, false, rowRight);
                 }
                 gfx::Rgba col = sel ? kLabBtnDarkText : kText;
-                drawFitText(cx(320.0f), textYForCap(y + 5.0f, scBody), kActions[i], col, scBody, w(240.0f), true);
+                drawFitText(cx(320.0f), textYForCap(y + 5.0f, scBody), kActions[i], col, scBody, w(256.0f), true);
             }
 
             static const FooterBadgeItem kFooter[2] = {
                 {"A", "Select", kBtnA, kBadgeRound | kBadgeTightGap, kText},
                 {"B", "Continue", kBtnB, kBadgeRound | kBadgeTightGap, kText}
             };
-            drawFooterBadges(cx(218.0f), 314.0f, 16.0f, kFooter, 2);
+            drawFooterBadges(cx(148.0f + kLabBorder + kFibPad), 314.0f, 16.0f, kFooter, 2);
         }
 #ifdef __MWERKS__
 #pragma dont_inline reset
@@ -670,14 +671,17 @@ namespace extra {
         {
             drawDesyncDialog(core);
         }
-        else if (core.modal.open != 0u || replayMenuWantsDraw())
+        else if (core.modal.open != 0u)
         {
             replayMenuDraw();
         }
         else
         {
             drawTimelineHud(core);
-            replayMenuDraw(); // draws 4f non-blocking exit animation when closing
+            if (replayMenuWantsDraw())
+            {
+                replayMenuDraw(); // 4f non-blocking exit animation over live HUD
+            }
         }
     }
 }

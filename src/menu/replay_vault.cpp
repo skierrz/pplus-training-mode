@@ -1047,6 +1047,7 @@ namespace replayVault {
         ho->savedSelTeams = selChar[0x33u];
         memcpy(ho->savedRule, rule, 16u);
         memcpy(ho->savedRuleSpecial, rule + 0x18u, 8u);
+        memcpy(ho->savedMenuRec, globRec + 0x810u, 16u);
         ho->savedHazardByte = selStage[0x25u];
         ho->savedAspectByte = globRec[0x838u];
         ho->savedAspectWide = (ho->savedAspectByte & 0xC0u) != 0u ? 1u : 0u;
@@ -1110,6 +1111,20 @@ namespace replayVault {
         *reinterpret_cast<u16*>(addrs::pplus::kAslButtons) = setp.aslButtons;
         memcpy(rule, setp.setupKey + skInfo.ruleOff, 16u);
         memset(rule + 0x18u, 0, 8u);
+        // Match Brawl Online's gmMenuRecord item settings so sqVsMeleeSetup and
+        // itManager do not preload Pokemon/Assist Trophies during items-off matches.
+        static const u8 kPplusItemSwitch[8] = {0x00u, 0x06u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u};
+        bool anyItemBits = false;
+        for (u32 b = 0u; b < 8u; b++)
+        {
+            if (setp.setupKey[skInfo.itemOff + b] != 0u)
+            {
+                anyItemBits = true;
+                break;
+            }
+        }
+        globRec[0x810u] = anyItemBits ? 2u : 0u;
+        memcpy(globRec + 0x818u, kPplusItemSwitch, sizeof(kPplusItemSwitch));
         selStage[0x25u] = skInfo.hazardsOff != 0u ? 1u : 0u;
 
         // Apply 16:9 screen aspect matching Brawl Online playback.
@@ -1148,8 +1163,8 @@ namespace replayVault {
         setupFn(NULL, static_cast<int>(setp.stageKind));
 
         u8* mm = reinterpret_cast<u8*>(g_GameGlobal->m_modeMelee);
+        mm[0x00u] = 0xFFu;
         memcpy(mm + 0x08u, setp.init, 32u);
-        mm[0x0Cu] = static_cast<u8>(mm[0x0Cu] & ~0x80u);
         mm[0x29u] = static_cast<u8>((mm[0x29u] & ~0x20u) | (setp.setupKey[skInfo.hazOff] & 0x20u));
         memcpy(mm + 0x30u, setp.setupKey + skInfo.itemOff, 16u);
 
@@ -1160,17 +1175,19 @@ namespace replayVault {
             const u8* kp = setp.setupKey + 0x20u + static_cast<u32>(i) * pStride;
             pl[0x00] = kp[0];
             pl[0x01] = kp[1];
+            pl[0x02] = static_cast<u8>(i);
+            pl[0x03] = static_cast<u8>(i);
             pl[0x04] = kp[2];
             pl[0x05] = kp[3];
+            pl[0x06] = 0u;
+            pl[0x0A] = 0u;
             if (skInfo.isTeams != 0u)
             {
                 pl[0x0B] = kp[4];
             }
-            if (ho->portPad[i] != 0xFFu)
-            {
-                pl[0x07] = static_cast<u8>(ho->portPad[i] + 1u);
-            }
+            pl[0x07] = (ho->portPad[i] != 0xFFu) ? static_cast<u8>(ho->portPad[i] + 1u) : 0u;
             pl[0x18] = 0x78u;
+            pl[0x1C] &= ~0x20u;
             // Write sanitized UTF-16BE tag (5 chars) from portValues or INFO tag.
             memset(pl + 0x0Cu, 0, 12u);
             const char* tagStr = e.tag[i];
@@ -1272,8 +1289,9 @@ namespace replayVault {
         const float capOffset = (kRowBoxH - kRowCap) * 0.5f;
         const float boxRight = cx(kRowBoxRight + c.sxOff) - 4.0f;
         const float nameX = cx(c.hlLeft43 + 26.0f);
+        const float srcColW = gfx::textWidth("Stock Wii SD", c.scale) + 12.0f * gfx::xScale();
         char titleBuf[56];
-        char rightBuf[36];
+        char durBuf[16];
         for (int idx = drawStart; idx < drawEnd; idx++)
         {
             float rowY = rowTop + static_cast<float>(idx) * kRowPitch - drawScrollY + c.dy;
@@ -1286,27 +1304,29 @@ namespace replayVault {
             bool playable = (e.state == kStateReady || e.state == kStateUnread);
             float y = textYForCap(rowY + capOffset, c.scale);
             formatMatchup(e, titleBuf, sizeof(titleBuf));
+            const char* srcLbl = e.state == kStateUnread ? "Reading..." : sourceLabel(e);
+            durBuf[0] = '\0';
             if (e.state == kStateReady && e.frameCount > 0u)
             {
                 u32 secs = e.frameCount / 60u;
-                snprintf(rightBuf, sizeof(rightBuf), "%u:%02u   %s", static_cast<unsigned>(secs / 60u),
-                         static_cast<unsigned>(secs % 60u), sourceLabel(e));
-            }
-            else if (e.state == kStateUnread)
-            {
-                copyShortStr(rightBuf, sizeof(rightBuf), "Reading...");
-            }
-            else
-            {
-                copyShortStr(rightBuf, sizeof(rightBuf), sourceLabel(e));
+                snprintf(durBuf, sizeof(durBuf), "%u:%02u", static_cast<unsigned>(secs / 60u),
+                         static_cast<unsigned>(secs % 60u));
             }
             gfx::Rgba nameCol = scaleAlpha(
                 selected ? (playable ? kLabGoldInk : kLabGoldInkMuted) : (playable ? kText : kTextDisabled),
                 c.paneAlpha);
             gfx::Rgba rightCol = scaleAlpha(selected ? kLabGoldInkMuted : kLabMutedText, c.paneAlpha);
-            float rw = gfx::textWidth(rightBuf, c.scale);
-            gfx::text(boxRight - rw, y, rightBuf, rightCol, c.scale);
-            float room = boxRight - rw - 10.0f - nameX;
+            float srcW = gfx::textWidth(srcLbl, c.scale);
+            float rightEdge = boxRight - srcW;
+            gfx::text(rightEdge, y, srcLbl, rightCol, c.scale);
+            if (durBuf[0] != '\0')
+            {
+                float durW = gfx::textWidth(durBuf, c.scale);
+                float durX = boxRight - srcColW - durW;
+                gfx::text(durX, y, durBuf, rightCol, c.scale);
+                rightEdge = durX;
+            }
+            float room = rightEdge - 10.0f - nameX;
             if (room > 0.0f)
             {
                 drawFitText(nameX, y, titleBuf, nameCol, c.scale, room);
@@ -1323,21 +1343,22 @@ namespace replayVault {
 #endif
     static void drawStockStrip()
     {
-        // Compact native-blending bottom-right control strip over stock scReplay
-        // (clean Brawl glossy button badges on obsidian-charcoal slanted plate;
-        // zero side-tab stripes, stays cleanly inside 5% CRT safe area in 16:9 & 4:3).
-        const float stripTop = 424.0f;
-        const float stripH = 26.0f;
-        const float right43 = 602.0f;
-        const float left43 = 312.0f;
+        // Compact native-blending bottom-right control strip tucked cleanly in the
+        // dark bottom band below Brawl's ERASE / SD CARD / SEND icons (zero overlap
+        // and cleanly inside 5% CRT safe area in both 16:9 and 4:3).
+        const float stripTop = 436.0f;
+        const float stripH = 24.0f;
+        const float right43 = 610.0f;
+        const float left43 = 358.0f;
         drawSlantBar(left43, right43, stripTop, stripH, false, 0x121822E4u, 0x0B0F16ECu, kLabBorderColor);
         const char* tkLabel = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
+        bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
         const FooterBadgeItem items[2] = {
-            {"Z", tkLabel, kBtnZ, 0, tkCol},
-            {"Y", "SD Replays", kBtnLight, 0, kText}
+            {isWiiBasic ? "-" : "Z", tkLabel, isWiiBasic ? kBtnLight : kBtnZ, isWiiBasic ? kBadgeRound : 0u, tkCol},
+            {isWiiBasic ? "+" : "Y", "SD Replays", kBtnLight, kBadgeRound, kText}
         };
-        drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 16.0f, items, 2);
+        drawFooterBadges(cx(left43 + 14.0f), stripTop + stripH * 0.5f, 15.0f, items, 2);
     }
 
     static void drawDrawer()
@@ -1372,15 +1393,25 @@ namespace replayVault {
 
         if (s_v->count > 0)
         {
-            float pillW = gw(22.0f);
-            float lPillX = cx(412.0f);
-            float rPillX = cx(inR43 - kFibPad - 22.0f);
-            drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_v->controllerType);
-            char page[20];
             int pages = (s_v->count + kPageRows - 1) / kPageRows;
-            snprintf(page, sizeof(page), "Page %d/%d", s_v->row / kPageRows + 1, pages > 0 ? pages : 1);
-            float pgW = gfx::textWidth(page, pScale);
-            gfx::text((lPillX + pillW + rPillX - pgW) * 0.5f, pTextY, page, kLabDescText, pScale);
+            if (pages > 1)
+            {
+                float pillW = gw(22.0f);
+                float lPillX = cx(412.0f);
+                float rPillX = cx(inR43 - kFibPad - 22.0f);
+                drawHeaderShoulderPills(lPillX, rPillX, hdrMid, pillW, 18.0f, s_v->controllerType);
+                char page[24];
+                snprintf(page, sizeof(page), "Page %d of %d", s_v->row / kPageRows + 1, pages);
+                float pgW = gfx::textWidth(page, pScale);
+                gfx::text((lPillX + pillW + rPillX - pgW) * 0.5f, pTextY, page, kLabDescText, pScale);
+            }
+            else
+            {
+                char cntTag[20];
+                snprintf(cntTag, sizeof(cntTag), "%d %s", s_v->count, s_v->count == 1 ? "file" : "files");
+                float cw = gfx::textWidth(cntTag, pScale);
+                gfx::text(cx(inR43 - kFibPad) - cw, pTextY, cntTag, kLabDescText, pScale);
+            }
         }
         else
         {
@@ -1434,7 +1465,7 @@ namespace replayVault {
                 {
                     if ((e.activeMask & (1u << p)) != 0u && e.tag[p][0] != '\0')
                     {
-                        int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "   " : "", p + 1,
+                        int wn = snprintf(tags + pos, sizeof(tags) - pos, "%sP%d: %s", pos > 0u ? "  " : "", p + 1,
                                           e.tag[p]);
                         if (wn > 0 && pos + static_cast<u32>(wn) < sizeof(tags))
                         {
@@ -1444,7 +1475,7 @@ namespace replayVault {
                 }
                 if (tags[0] != '\0')
                 {
-                    snprintf(line0, sizeof(line0), "%s   -   %s", stageName(e.stageKind), tags);
+                    snprintf(line0, sizeof(line0), "%s - %s", stageName(e.stageKind), tags);
                 }
                 else
                 {
@@ -1459,9 +1490,14 @@ namespace replayVault {
             {
                 copyShortStr(line0, sizeof(line0), baseNameOf(e.path));
             }
-            snprintf(line1, sizeof(line1), "%s%s%s (%s)", e.folder[0] != '\0' ? e.folder : "SD",
-                     e.folder[0] != '\0' ? "  -  " : "  -  ", baseNameOf(e.path),
-                     e.kind == kEntryBrep ? ".brep" : ".bin");
+            if (e.folder[0] != '\0')
+            {
+                snprintf(line1, sizeof(line1), "%s - %s", e.folder, baseNameOf(e.path));
+            }
+            else
+            {
+                copyShortStr(line1, sizeof(line1), baseNameOf(e.path));
+            }
             drawFitText(descX, dY0, line0, kText, pScale, descMaxW);
             drawFitText(descX, dY1, line1, kLabMutedText, pScale, descMaxW);
         }
@@ -1470,13 +1506,17 @@ namespace replayVault {
         float fy = kFootTop + dy + kFibHair + (inBot - (kFootTop + dy + kFibHair)) * 0.5f;
         float fx = cx(inL43 + kFibPad);
         BtnGlyphs g = btnGlyphs(s_v->controllerType);
+        bool isWiiBasic = (s_v->controllerType == gfPadType::WIIMOTE || s_v->controllerType == gfPadType::NUNCHUK);
+        const char* zGlyph = isWiiBasic ? "-" : "Z";
+        gfx::Rgba zCol = isWiiBasic ? kBtnLight : kBtnZ;
+        u32 zFlags = isWiiBasic ? kBadgeRound : 0u;
         const char* tkText = s_v->takeoverOn ? "Takeover: ON" : "Takeover: OFF";
         gfx::Rgba tkCol = s_v->takeoverOn ? kLabFocusGold : kLabMutedText;
         if (s_v->count > kPageRows)
         {
             const FooterBadgeItem foot[4] = {
                 {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
-                {"Z", tkText, kBtnZ, 0, tkCol},
+                {zGlyph, tkText, zCol, zFlags, tkCol},
                 {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText},
                 {g.pagePair, "Page", kBtnLight, 0, kLabMutedText}
             };
@@ -1486,7 +1526,7 @@ namespace replayVault {
         {
             const FooterBadgeItem foot[3] = {
                 {g.ok, "Play", kBtnA, kBadgeRound, kLabMutedText},
-                {"Z", tkText, kBtnZ, 0, tkCol},
+                {zGlyph, tkText, zCol, zFlags, tkCol},
                 {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
             };
             drawFooterBadges(fx, fy, 16.0f, foot, 3);
@@ -1494,7 +1534,7 @@ namespace replayVault {
         else
         {
             const FooterBadgeItem foot[2] = {
-                {"Z", tkText, kBtnZ, 0, tkCol},
+                {zGlyph, tkText, zCol, zFlags, tkCol},
                 {g.back, "Back", kBtnB, kBadgeRound, kLabMutedText}
             };
             drawFooterBadges(fx, fy, 16.0f, foot, 2);
@@ -1564,6 +1604,7 @@ namespace replayVault {
         }
         if (s_v->drawerOpen)
         {
+            gfx::setWidescreen(training::widescreen());
             hydrateStep();
             gfx::begin();
             drawDrawer();
@@ -1571,6 +1612,7 @@ namespace replayVault {
         }
         else if (!stockUiBusy(work))
         {
+            gfx::setWidescreen(training::widescreen());
             gfx::begin();
             drawStockStrip();
             gfx::end();
