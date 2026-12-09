@@ -1312,18 +1312,22 @@ def _emit_info_display(
 
 def _emit_slot_chances(
     arrays: dict[str, list[ParsedRow]],
+    local_labels: dict[str, LabelTable],
     pool: StringPool,
 ) -> tuple[list[str], int]:
     rows = arrays["kRows"]
     n = len(rows)
-    for i in range(n):
+    if n != 14:
+        raise ValueError(f"slot_chances.cpp: expected 14 rows (Player + 12 slots + Equalize), got {n}")
+    for i in range(12):
         want_h = f"TM_FIELD(recording.hmnChance[{i}])" if i < 6 else f"TM_FIELD(recording.hmnChanceExt[{i - 6}])"
-        if rows[i].offset != want_h:
-            raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch ({rows[i].offset} vs {want_h})")
+        if rows[1 + i].offset != want_h:
+            raise ValueError(f"slot_chances.cpp: slot {i} offset mismatch ({rows[1 + i].offset} vs {want_h})")
 
     pool.add("sc_names", _pack_strings([r.name for r in rows]))
-    fmt_sym = pool.intern_literal(_eval_tm_l_arg(rows[0].data))
-    gates = ", ".join(r.enabled for r in rows)
+    fmt_sym = pool.intern_literal(_eval_tm_l_arg(rows[1].data))
+    player_lbl = local_labels["kPlayer"].ps_sym
+    gates = ", ".join(r.enabled for r in rows[1:13])
 
     lines = [
         "#ifdef TM_PAGE_GEN_SLOT_CHANCES",
@@ -1331,25 +1335,46 @@ def _emit_slot_chances(
         "",
         "    Option* initSlotChancesPages(Option* buf)",
         "    {",
-        f"        static bool (*const kGates[{n}])() = {{{gates}}};",
+        "        static bool (*const kGates[12])() = {" + gates + "};",
         "        const char* nm = pageStr(kPs_sc_names);",
         f"        const char* pct = pageStr(kPs_{fmt_sym});",
-        f"        for (int i = 0; i < {n}; i++)",
+        "        buf[0].kind = kKindChoice;",
+        "        buf[0].flags = 0;",
+        "        buf[0].offset = TM_FIELD(recording.manageSide);",
+        "        buf[0].min = TM_CHOICE_LO;",
+        "        buf[0].def = 0;",
+        "        buf[0].max = 1;",
+        "        buf[0].name = nm;",
+        f"        buf[0].data = pageStr(kPs_{player_lbl});",
+        f"        buf[0].onChange = {rows[0].on_change};",
+        "        buf[0].enabled = NULL;",
+        "        if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
+        "        for (int i = 0; i < 12; i++)",
         "        {",
-        "            Option& o = buf[i];",
+        "            Option& o = buf[1 + i];",
         "            o.kind = kKindInt;",
         "            o.flags = kFlagHideWhenDisabled;",
         "            o.offset = i < 6 ? static_cast<u16>(TM_FIELD(recording.hmnChance[0]) + i)",
         "                             : static_cast<u16>(TM_FIELD(recording.hmnChanceExt[0]) + (i - 6));",
         "            o.min = 0;",
         "            o.def = 0;",
-        f"            o.max = static_cast<s16>({rows[0].hi});",
+        f"            o.max = static_cast<s16>({rows[1].hi});",
         "            o.name = nm;",
         "            o.data = pct;",
-        f"            o.onChange = {rows[0].on_change};",
+        f"            o.onChange = {rows[1].on_change};",
         "            o.enabled = kGates[i];",
         "            if (pageStringsReady()) { while (*nm++ != '\\0') {} }",
         "        }",
+        "        buf[13].kind = kKindFunc;",
+        "        buf[13].flags = kFlagHideWhenDisabled;",
+        "        buf[13].offset = 0;",
+        "        buf[13].min = 0;",
+        "        buf[13].def = 0;",
+        "        buf[13].max = 0;",
+        "        buf[13].name = nm;",
+        "        buf[13].data = NULL;",
+        f"        buf[13].onChange = {rows[13].on_change};",
+        f"        buf[13].enabled = {rows[13].enabled};",
         "        s_slotChanceRows = buf;",
         "        syncSlotChancesSide();",
         "        kSlotChances.options = buf;",
@@ -1680,7 +1705,9 @@ def generate() -> tuple[str, str, str, int, int, int]:
     row_counts.append(("kInfoRowCount", info_cnt))
     spec_blocks.append(info_lines)
 
-    sc_lines, sc_cnt = _emit_slot_chances(arrays_by_file["slot_chances.cpp"], pool)
+    sc_lines, sc_cnt = _emit_slot_chances(
+        arrays_by_file["slot_chances.cpp"], local_labels_by_file["slot_chances.cpp"], pool
+    )
     row_counts.append(("kSlotChancesRowCount", sc_cnt))
     spec_blocks.append(sc_lines)
 

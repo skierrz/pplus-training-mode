@@ -63,7 +63,7 @@ namespace ui {
         {
             cpu::freezeCpuToggle();
         }
-        else if (record::playbackActive())
+        else if (record::stopEscapeKind() != record::kStopNone)
         {
             record::stopPlayback();
         }
@@ -96,9 +96,21 @@ namespace ui {
         {
             stopLabel = "Stop Freeze CPU";
         }
-        else if (record::playbackActive())
+        else
         {
-            stopLabel = "Stop Playback";
+            int recStop = record::stopEscapeKind();
+            if (recStop == record::kStopRecording)
+            {
+                stopLabel = "Stop Recording";
+            }
+            else if (recStop == record::kStopCpuControl)
+            {
+                stopLabel = "Stop CPU Control";
+            }
+            else if (recStop == record::kStopPlayback)
+            {
+                stopLabel = "Stop Playback";
+            }
         }
         if (stopLabel == NULL || kGeneral.options == NULL || kGeneral.count == 0
             || kGeneral.count > kGeneralRowCount)

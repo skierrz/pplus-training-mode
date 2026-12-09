@@ -14,6 +14,7 @@
 #include "main/gfx/draw.h"
 #include "main/gfx/text.h"
 #include "main/lab.h"
+#include "main/record/record.h"
 #include "main/settings.h"
 #include "main/ui/lab_menu.h"
 #include "main/ui/menu_theme_core.h"
@@ -73,7 +74,54 @@ namespace ui {
             return v ? "On" : "Off";
         case kKindChoice:
         {
-            const char* label = choiceLabel(o, clampTo(o, v));
+            int idx = clampTo(o, v);
+            if (def.pages == labMenu().pages)
+            {
+                if ((o.flags & kFlagScratch) != 0
+                    && (o.offset == kRecHmnSlotScratchOffset || o.offset == kRecCpuSlotScratchOffset))
+                {
+                    int side = (o.offset == kRecHmnSlotScratchOffset) ? record::kHmn : record::kCpu;
+                    if (idx >= 12)
+                    {
+                        int cnt = record::popcount12(record::occupiedSlotMask(side));
+                        snprintf(buf, size, "Random Mix (%d)", cnt);
+                        return buf;
+                    }
+                    u32 frames = record::slotFrameCount(side, idx);
+                    if (frames == 0u)
+                    {
+                        snprintf(buf, size, "Slot %d (Empty)", idx + 1);
+                    }
+                    else
+                    {
+                        u32 tenths = (frames * 10u + 30u) / 60u;
+                        if (tenths == 0u) tenths = 1u;
+                        snprintf(buf, size, "Slot %d (%u.%us)", idx + 1, static_cast<unsigned>(tenths / 10u),
+                                 static_cast<unsigned>(tenths % 10u));
+                    }
+                    return buf;
+                }
+                if ((o.flags & kFlagScratch) == 0
+                    && (o.offset == static_cast<u16>(offsetof(main::Settings, recording.manageSlot))
+                        || o.offset == static_cast<u16>(offsetof(main::Settings, recording.manageCopyTo))))
+                {
+                    int side = main::settings().recording.manageSide != 0 ? record::kCpu : record::kHmn;
+                    u32 frames = record::slotFrameCount(side, idx);
+                    if (frames == 0u)
+                    {
+                        snprintf(buf, size, "Slot %d (Empty)", idx + 1);
+                    }
+                    else
+                    {
+                        u32 tenths = (frames * 10u + 30u) / 60u;
+                        if (tenths == 0u) tenths = 1u;
+                        snprintf(buf, size, "Slot %d (%u.%us)", idx + 1, static_cast<unsigned>(tenths / 10u),
+                                 static_cast<unsigned>(tenths % 10u));
+                    }
+                    return buf;
+                }
+            }
+            const char* label = choiceLabel(o, idx);
             greyValue = unavailableLabel(label);
             return labelText(label);
         }
@@ -372,7 +420,27 @@ namespace ui {
             bool stopRow = (pageId == pages::P_GENERAL && ui::hasStopEscapeRow());
             if (stopRow && cur == 0)
             {
-                desc = "Stops the active Move CPU, Freeze CPU, or Recording Playback loop.";
+                const char* nm = p.options[0].name;
+                if (nm != NULL && strcmp(nm, "Stop Move CPU") == 0)
+                {
+                    desc = "Stop positioning the CPU fighter and return to normal play.";
+                }
+                else if (nm != NULL && strcmp(nm, "Stop Freeze CPU") == 0)
+                {
+                    desc = "Unfreeze the CPU fighter and return to normal play.";
+                }
+                else if (nm != NULL && strcmp(nm, "Stop Recording") == 0)
+                {
+                    desc = "Stop recording inputs and return both fighters to normal play.";
+                }
+                else if (nm != NULL && strcmp(nm, "Stop CPU Control") == 0)
+                {
+                    desc = "Release direct control of the CPU and return control to P1.";
+                }
+                else
+                {
+                    desc = "Stop active input playback and return both fighters to normal play.";
+                }
             }
             else
             {
@@ -419,6 +487,10 @@ namespace ui {
                      && main::settings().controls.dpadDown == main::kDownPlaceCpu)
             {
                 desc = "Position CPU freely (or tap D-Down to Place CPU in front).";
+            }
+            else if (pageId == pages::P_RECORDING && cur == 0 && record::positionsSaved())
+            {
+                desc = "Restore saved positions (or tap D-Pad Left in-match).";
             }
             else if ((pageId == pages::P_SLOT_CHANCES || pageId == pages::P_TECH_WEIGHTS)
                      && oo.kind == kKindInt && oo.data != NULL && strcmp(static_cast<const char*>(oo.data), "%d%%") == 0)

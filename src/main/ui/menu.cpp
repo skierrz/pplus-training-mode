@@ -454,6 +454,17 @@ namespace ui {
                 }
             }
         }
+        if (g_menuCore.pageId == pages::P_RECORDING && record::positionsSaved()
+            && (o.flags & kFlagHideWhenDisabled) != 0)
+        {
+            // Keep post-save rows stable on P_RECORDING even when temporarily disabled
+            // (e.g. Trim Recording at frame 0, Random Slot Odds / Export with 0 slots).
+            if (o.onChange == record::prunePositionsPressed || o.onChange == main::extraExportRecording
+                || (o.kind == kKindMenu && o.max == pages::P_SLOT_CHANCES))
+            {
+                return false;
+            }
+        }
         return !g_menuCore.allowShowInactive && (o.flags & kFlagHideWhenDisabled) != 0 && o.enabled != NULL && !o.enabled();
     }
 
@@ -552,7 +563,14 @@ namespace ui {
         }
         else if (id == pages::P_SLOT_CHANCES)
         {
-            pages::syncSlotChancesSide();
+            if (state.depth > 0 && state.stack[state.depth - 1] == pages::P_RECORDING)
+            {
+                pages::autoSelectSlotChancesSide();
+            }
+            else
+            {
+                pages::syncSlotChancesSide();
+            }
         }
         g_menuCore.rail = isRailStyle(def);
         g_menuCore.pageId = static_cast<u8>(id);
@@ -1107,6 +1125,35 @@ namespace ui {
         if (lbl == NULL || unavailableLabel(lbl))
         {
             return true;
+        }
+        if (isLabMenu(def) && o.kind == kKindChoice)
+        {
+            if ((o.flags & kFlagScratch) == 0)
+            {
+                if (o.offset == static_cast<u16>(offsetof(main::Settings, recording.hmnMode)))
+                {
+                    if (!record::positionsSaved() && idx >= 2)
+                    {
+                        return true;
+                    }
+                }
+                else if (o.offset == static_cast<u16>(offsetof(main::Settings, recording.cpuMode)))
+                {
+                    if (!record::positionsSaved() && idx >= 3)
+                    {
+                        return true;
+                    }
+                }
+            }
+            else if (o.offset == kRecHmnSlotScratchOffset || o.offset == kRecCpuSlotScratchOffset)
+            {
+                const int side = (o.offset == kRecHmnSlotScratchOffset) ? record::kHmn : record::kCpu;
+                const main::RecordingSettings& r = main::settings().recording;
+                const int m = (side == record::kHmn)
+                                  ? (r.hmnMode == 0 ? static_cast<int>(record::kModeOff) : static_cast<int>(r.hmnMode) + 1)
+                                  : static_cast<int>(r.cpuMode);
+                return record::recSlotChoiceSkipped(m, record::occupiedSlotMask(side), idx);
+            }
         }
         int list = counterWheelList(def, o);
         if (list < 0)

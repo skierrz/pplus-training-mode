@@ -282,27 +282,41 @@ TEST(record_start_on_input, standalone_rerecord_holds_clock_and_dual_record_clea
 TEST(record_start_on_input, armed_hud_tag_fits_bar_on_both_aspects)
 {
     const float aspects[2] = {1.0f, 0.75f};
+    const record::HudInfo states[] = {
+        {record::kHudArmed, 0, 0, false, NULL, 2u, 1u},
+        {record::kHudRecord, 120, 0, false, NULL, 2u, 12u},
+        {record::kHudWaitInput, 0, 180, false, NULL, 0u, 0u},
+        {record::kHudReRecordPlay, 45, 180, false, NULL, 0u, 0u},
+        {record::kHudLiveCancelled, 45, 180, false, NULL, 0u, 0u},
+        {record::kHudControl, 0, 0, false, NULL, 0u, 0u},
+    };
+    const char* expectLabels[] = {"ARMED CPU S1", "REC CPU S12", "WAIT INPUT", "45", "LIVE", "DRIVE CPU"};
     for (int a = 0; a < 2; a++)
     {
         gfx::setXScale(aspects[a]);
-        host::canvas::clear();
-        record::HudInfo info = {record::kHudArmed, 0, 0, false, NULL};
-        record::hudDraw(info);
-        REQUIRE(host::canvas::rects() >= 2);
-        const host::canvas::Rect& bar = host::canvas::rect(0);
-        const host::canvas::Rect& track = host::canvas::rect(1);
-        bool sawArmed = false;
-        for (int i = 0; i < host::canvas::runs(); i++)
+        for (int k = 0; k < 6; k++)
         {
-            const host::canvas::Run& r = host::canvas::run(i);
-            if (strcmp(r.text, "Armed") == 0)
+            host::canvas::clear();
+            record::hudDraw(states[k]);
+            REQUIRE(host::canvas::rects() >= 2);
+            const host::canvas::Rect& bar = host::canvas::rect(0);
+            const host::canvas::Rect& track = host::canvas::rect(1);
+            bool saw = false;
+            for (int i = 0; i < host::canvas::runs(); i++)
             {
-                sawArmed = true;
-                CHECK(r.x >= track.x + track.width - 0.05f);
-                CHECK(r.right <= bar.x + bar.width + 0.05f);
+                const host::canvas::Run& r = host::canvas::run(i);
+                if (strcmp(r.text, expectLabels[k]) == 0)
+                {
+                    saw = true;
+                }
+                bool onLeft = r.right <= track.x + track.width * 0.5f;
+                float lo = onLeft ? bar.x : track.x + track.width;
+                float hi = onLeft ? track.x : bar.x + bar.width;
+                CHECK(r.x >= lo - 0.05f);
+                CHECK(r.right <= hi + 0.05f);
             }
+            CHECK(saw);
         }
-        CHECK(sawArmed);
     }
 }
 
@@ -311,11 +325,17 @@ TEST(record_start_on_input, settings_layout_and_sanitization)
     u8* block = host::fakes::block();
     memset(block, 0, iface::kSettingsBlockSize);
     main::loadSettings(block);
-    CHECK_EQ(0u, static_cast<unsigned>(main::settings().recording.startOnFirstInput));
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.startOnFirstInput));
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.hmnSlot));
+    CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.cpuSlot));
 
     main::settings().recording.startOnFirstInput = 250;
+    main::settings().recording.hmnSlot = 99;
+    main::settings().recording.cpuSlot = 99;
     main::sanitizeSettings(main::settings());
     CHECK_EQ(1u, static_cast<unsigned>(main::settings().recording.startOnFirstInput));
+    CHECK_EQ(12u, static_cast<unsigned>(main::settings().recording.hmnSlot));
+    CHECK_EQ(12u, static_cast<unsigned>(main::settings().recording.cpuSlot));
 }
 
 TEST(record_slots, packed_run_log_reclaims_ram_and_preserves_bit_exact_rewind)
@@ -661,4 +681,46 @@ TEST(record_start_on_input, sanitize_settings_preserves_auto_restore_counter)
     s.recording.autoRestore = 99;
     main::sanitizeSettings(s);
     CHECK_EQ(static_cast<u32>(record::kAutoCounter), static_cast<u32>(s.recording.autoRestore));
+}
+
+TEST(record_start_on_input, slot_wheel_ergonomics_and_stop_escape_kind)
+{
+    // Mapping: Slot 1..12 = UI 0..11, Random Mix = UI 12.
+    CHECK_EQ(0u, static_cast<unsigned>(record::slotStoredToUi(1)));
+    CHECK_EQ(11u, static_cast<unsigned>(record::slotStoredToUi(12)));
+    CHECK_EQ(12u, static_cast<unsigned>(record::slotStoredToUi(0)));
+    CHECK_EQ(1u, static_cast<unsigned>(record::slotUiToStored(0)));
+    CHECK_EQ(12u, static_cast<unsigned>(record::slotUiToStored(11)));
+    CHECK_EQ(0u, static_cast<unsigned>(record::slotUiToStored(12)));
+
+    // Record / Re-Record: Slot 1..12 reachable, Random Mix (12) strictly skipped (crisp wall-tap at Slot 12).
+    const u32 slots1to3 = (1u << 0) | (1u << 1) | (1u << 2);
+    CHECK(!record::recSlotChoiceSkipped(record::kModeRecord, slots1to3, 0));
+    CHECK(!record::recSlotChoiceSkipped(record::kModeRecord, slots1to3, 11));
+    CHECK(record::recSlotChoiceSkipped(record::kModeRecord, slots1to3, 12));
+    CHECK(record::recSlotChoiceSkipped(record::kModeReRecord, slots1to3, 12));
+
+    // Playback with Slots 1..3 filled: skips empty slots 4..12, allows Slot 1..3 and Random Mix (>= 2 filled).
+    CHECK(!record::recSlotChoiceSkipped(record::kModePlayback, slots1to3, 0));
+    CHECK(!record::recSlotChoiceSkipped(record::kModePlayback, slots1to3, 2));
+    CHECK(record::recSlotChoiceSkipped(record::kModePlayback, slots1to3, 3));
+    CHECK(record::recSlotChoiceSkipped(record::kModePlayback, slots1to3, 11));
+    CHECK(!record::recSlotChoiceSkipped(record::kModePlayback, slots1to3, 12));
+
+    // Playback with only 1 slot filled: Random Mix skipped (needs >= 2 slots).
+    const u32 slot1Only = (1u << 0);
+    CHECK(!record::recSlotChoiceSkipped(record::kModePlayback, slot1Only, 0));
+    CHECK(record::recSlotChoiceSkipped(record::kModePlayback, slot1Only, 1));
+    CHECK(record::recSlotChoiceSkipped(record::kModePlayback, slot1Only, 12));
+
+    // Start Row-0 Escape Hatch covers Recording, CPU Control, and Playback.
+    CHECK_EQ(static_cast<int>(record::kStopNone), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseIdle)));
+    CHECK_EQ(static_cast<int>(record::kStopNone), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseDetached)));
+    CHECK_EQ(static_cast<int>(record::kStopRecording), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseArmed)));
+    CHECK_EQ(static_cast<int>(record::kStopRecording), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseRecording)));
+    CHECK_EQ(static_cast<int>(record::kStopRecording), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseReRecordPlay)));
+    CHECK_EQ(static_cast<int>(record::kStopCpuControl), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseControlOnly)));
+    CHECK_EQ(static_cast<int>(record::kStopPlayback), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhasePlayback)));
+    CHECK_EQ(static_cast<int>(record::kStopPlayback), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseWaitInput)));
+    CHECK_EQ(static_cast<int>(record::kStopPlayback), static_cast<int>(record::deriveStopEscapeKind(record::kRecPhaseLiveCancelled)));
 }

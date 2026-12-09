@@ -288,7 +288,7 @@ namespace extra {
                 }
                 return activeOrOff(buf, cap, n, sumStr(0));
             }
-            else if (targetPageId == ui::pages::P_SLOTS)
+            else if (targetPageId == ui::pages::P_SLOTS || targetPageId == ui::pages::P_SLOT_CHANCES)
             {
                 int used = 0;
                 for (int side = 0; side < 2; side++)

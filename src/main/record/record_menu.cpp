@@ -6,6 +6,7 @@
 #include <gf/gf_pad_system.h>
 #include <gm/gm_global.h>
 #include <so/so_module_accesser.h>
+#include <cstdio>
 #include <string.h>
 
 #include "main/cpu/driver.h"
@@ -142,11 +143,67 @@ namespace record {
 
     char g_deletePosLabel[12];
     char g_deleteSlotLabel[12];
+    char g_resavePosLabel[12];
+    char g_copySlotLabel[16];
+    char g_trimLabel[16];
+    static bool s_trimConfirm = false;
 
     void clearDeleteConfirm()
     {
         g_deletePosLabel[0] = '\0';
         g_deleteSlotLabel[0] = '\0';
+        g_resavePosLabel[0] = '\0';
+        g_copySlotLabel[0] = '\0';
+        s_trimConfirm = false;
+        refreshTrimLabel();
+    }
+
+    void refreshTrimLabel()
+    {
+        if (s_trimConfirm)
+        {
+            strcpy(g_trimLabel, "A: Confirm");
+            return;
+        }
+        if (positionsSaved() && s_t > 0)
+        {
+            u32 f = s_t > 9999u ? 9999u : s_t;
+            snprintf(g_trimLabel, sizeof(g_trimLabel), "Cut 0-%uf", static_cast<unsigned>(f));
+            return;
+        }
+        g_trimLabel[0] = '\0';
+    }
+
+    void resavePositionsPressed()
+    {
+        if (!positionsSaved())
+        {
+            return;
+        }
+        if (anySlotHasInputs() && g_resavePosLabel[0] == '\0')
+        {
+            strcpy(g_resavePosLabel, "A: Confirm");
+            return;
+        }
+        g_resavePosLabel[0] = '\0';
+        resavePositions();
+    }
+
+    void prunePositionsPressed()
+    {
+        if (!trimRowAvailable())
+        {
+            return;
+        }
+        if (!s_trimConfirm)
+        {
+            s_trimConfirm = true;
+            refreshTrimLabel();
+            return;
+        }
+        s_trimConfirm = false;
+        refreshTrimLabel();
+        prunePositions();
     }
 
     void deletePositionsPressed()
@@ -198,12 +255,14 @@ namespace record {
         }
     }
 
-    // Mode changes: recording never targets Random (keeps Loop/Auto Restore/
-    // Mirrored intact for Playback while ignoring them during recording), and
-    // Playback / Re-Record (or re-entering from detached state) restores saved
-    // positions cleanly.
+    // Mode changes: picking Record before saving positions auto-saves current
+    // positions immediately (Zero-Lockout); recording never targets Random
+    // (keeps Loop/Auto Restore/Mirrored intact for Playback while ignoring them
+    // during recording); Playback snaps off empty slots to the first occupied
+    // slot and restores saved positions cleanly.
     static void modeChanged(int side)
     {
+        main::RecordingSettings& r = settings().recording;
         int m = sideMode(side);
         s_checkpointActive = false;
         if (side == kCpu && m != kModeOff && controlledByActive())
@@ -213,11 +272,41 @@ namespace record {
             TM_LOG("record: CPU mode %d\n", m);
             return;
         }
+        if (recordingMode(m) && !positionsSaved())
+        {
+            if (!savePositions(kSaveNew))
+            {
+                if (side == kHmn)
+                {
+                    r.hmnMode = 0;
+                }
+                else
+                {
+                    r.cpuMode = 0;
+                }
+                return;
+            }
+        }
         if (recordingMode(m))
         {
             clampRecordSlot(side);
             s_mirrored = false;
             resolveSlots();
+        }
+        else if (m == kModePlayback && positionsSaved())
+        {
+            u32 mask = occupiedSlotMask(side);
+            if (mask != 0u)
+            {
+                u8& sl = side == kHmn ? r.hmnSlot : r.cpuSlot;
+                bool badRandom = (sl == 0 && popcount12(mask) < 2);
+                bool emptySlot = (sl >= 1 && sl <= 12 && (mask & (1u << (sl - 1))) == 0u);
+                if (badRandom || emptySlot)
+                {
+                    sl = firstOccupiedSlotStored(mask);
+                }
+                resolveSlots();
+            }
         }
         s_side[side].cancelled = false;
         s_side[side].takenOver = false;
@@ -298,10 +387,15 @@ namespace record {
 
     bool modeRowsAvailable()
     {
-        return positionsSaved();
+        return true;
     }
 
     bool cpuRowsAvailable()
+    {
+        return settings().cpu.options.control == cpu::kControlLab;
+    }
+
+    bool cpuCounterRowAvailable()
     {
         return positionsSaved() && settings().cpu.options.control == cpu::kControlLab;
     }
@@ -321,6 +415,16 @@ namespace record {
         return loopRowsAvailable() && (playingMode(sideMode(kHmn)) || playingMode(sideMode(kCpu)));
     }
 
+    bool trimRowAvailable()
+    {
+        return positionsSaved() && s_t > 0;
+    }
+
+    bool anySlotHasInputs()
+    {
+        return (occupiedSlotMask(kHmn) | occupiedSlotMask(kCpu)) != 0u;
+    }
+
     bool slotHasInputs(int side, int slot)
     {
         Slot* s = slotAt(side, slot);
@@ -335,6 +439,32 @@ namespace record {
         loadChances(side, chance);
         main::rebalanceWeights(chance, kSlotCount, has, slot);
         storeChances(side, chance);
+    }
+
+    void equalizeChances(int side)
+    {
+        if (side < 0 || side >= kSides)
+        {
+            return;
+        }
+        u32 has = slotMask(side);
+        s_hadInputs[side] = has;
+        u8 chance[kSlotCount];
+        memset(chance, 0, sizeof(chance));
+        main::rebalanceWeights(chance, kSlotCount, has, -1);
+        storeChances(side, chance);
+    }
+
+    void copyManagedSlotPressed()
+    {
+        const main::RecordingSettings& r = settings().recording;
+        if (slotHasInputs(r.manageSide, r.manageCopyTo) && g_copySlotLabel[0] == '\0')
+        {
+            strcpy(g_copySlotLabel, "A: Overwrite");
+            return;
+        }
+        g_copySlotLabel[0] = '\0';
+        copyManagedSlot();
     }
 
     void deleteManagedSlotPressed()

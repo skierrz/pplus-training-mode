@@ -1916,9 +1916,14 @@ namespace record {
         return s_active && (s_message != NULL || barVisible());
     }
 
+    int stopEscapeKind()
+    {
+        return static_cast<int>(deriveStopEscapeKind(currentPhase()));
+    }
+
     bool playbackActive()
     {
-        return s_active && (playingMode(mode(kHmn)) || playingMode(mode(kCpu)));
+        return stopEscapeKind() != kStopNone;
     }
 
     void stopPlayback()
@@ -1935,6 +1940,36 @@ namespace record {
         }
     }
 
+#ifdef __MWERKS__
+#pragma force_active on
+#endif
+    u32 occupiedSlotMask(int side)
+    {
+        if (!positionsSaved() || !storageReady() || side < 0 || side >= kSides)
+        {
+            return 0u;
+        }
+        return slotMask(side);
+    }
+
+    u32 slotFrameCount(int side, int slot)
+    {
+        if (!positionsSaved() || !storageReady() || side < 0 || side >= kSides || slot < 0 || slot >= kSlotCount)
+        {
+            return 0u;
+        }
+        Slot* s = slotAt(side, slot);
+        return s != NULL && !slotEmpty(*s) ? s->end : 0u;
+    }
+
+    u32 currentFrame()
+    {
+        return s_t;
+    }
+#ifdef __MWERKS__
+#pragma force_active reset
+#endif
+
     void drawHud()
     {
         HudInfo info;
@@ -1943,15 +1978,54 @@ namespace record {
         info.random = false;
         info.frame = static_cast<int>(s_t);
         info.end = 0;
-        int hm = mode(kHmn);
-        int cm = mode(kCpu);
-        if (hm != kModeOff || cm != kModeOff)
+        info.sideMask = 0;
+        info.slotNum = 0;
+        const RecordingPhase phase = currentPhase();
+        if (phaseShowsSeekbar(phase))
         {
-            bool recording = hm == kModeRecord || cm == kModeRecord
-                             || (hm == kModeReRecord && s_side[kHmn].cancelled)
-                             || (cm == kModeReRecord && s_side[kCpu].cancelled);
-            info.mode = recording ? (s_recArmed ? kHudArmed : kHudRecord)
-                                  : (playingMode(hm) || playingMode(cm) ? kHudPlayback : kHudControl);
+            const int hm = mode(kHmn);
+            const int cm = mode(kCpu);
+            switch (phase)
+            {
+            case kRecPhaseWaitInput:
+                info.mode = kHudWaitInput;
+                break;
+            case kRecPhaseArmed:
+                info.mode = kHudArmed;
+                break;
+            case kRecPhaseRecording:
+                info.mode = kHudRecord;
+                break;
+            case kRecPhaseReRecordPlay:
+                info.mode = kHudReRecordPlay;
+                break;
+            case kRecPhaseLiveCancelled:
+                info.mode = kHudLiveCancelled;
+                break;
+            case kRecPhasePlayback:
+                info.mode = kHudPlayback;
+                break;
+            case kRecPhaseControlOnly:
+                info.mode = kHudControl;
+                break;
+            default:
+                info.mode = kHudHidden;
+                break;
+            }
+            if (phase == kRecPhaseArmed || phase == kRecPhaseRecording)
+            {
+                const bool hRec = hm == kModeRecord || (hm == kModeReRecord && s_side[kHmn].cancelled);
+                const bool cRec = cm == kModeRecord || (cm == kModeReRecord && s_side[kCpu].cancelled);
+                info.sideMask = static_cast<u8>((hRec ? 1u : 0u) | (cRec ? 2u : 0u));
+                if (info.sideMask == 1u)
+                {
+                    info.slotNum = static_cast<u8>(slotSetting(kHmn));
+                }
+                else if (info.sideMask == 2u)
+                {
+                    info.slotNum = static_cast<u8>(slotSetting(kCpu));
+                }
+            }
             for (int side = 0; side < kSides; side++)
             {
                 int m = side == kHmn ? hm : cm;

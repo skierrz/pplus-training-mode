@@ -192,6 +192,8 @@ namespace main {
             TM_CLAMP(display.psaInspector, 0, kPsaTargetCount - 1),
             TM_CLAMP(info[0].size, 0, kInfoSizeCount - 1),
             TM_CLAMP(info[1].size, 0, kInfoSizeCount - 1),
+            TM_CLAMP(recording.hmnSlot, 0, 12),
+            TM_CLAMP(recording.cpuSlot, 0, 12),
             TM_CLAMP(recording.loop, 0, 1),
             TM_CLAMP(recording.autoRestore, 0, 2),
             TM_CLAMP(recording.startOnFirstInput, 0, 1),
@@ -316,6 +318,8 @@ namespace main {
             TM_ADEF(kAreaOsd, osd.maxMessages, 3),
             TM_ADEF(kAreaCpu, cpu.options.shieldHealth, cpu::kShieldFull),
             TM_ADEF(kAreaCpu, cpu.options.autoLCancel, 1),
+            TM_ADEF(kAreaRecording, recording.hmnSlot, 1),
+            TM_ADEF(kAreaRecording, recording.cpuSlot, 1),
         };
 #undef TM_ADEF
         u8* raw = reinterpret_cast<u8*>(&s);
