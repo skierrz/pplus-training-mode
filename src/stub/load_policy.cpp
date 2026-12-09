@@ -69,8 +69,9 @@ namespace policy {
     {
         const u8* block = dispatch::table().services.settings();
         bool extBridgeArmed = replay::bridgeOfflinePlaybackArmed(block);
+        bool sdBrepArmed = extBridgeArmed && replay::bridgeIn(block)->sourceKind == replay::kSrcSdBrep;
         bool netplay = isNetplay();
-        if (netplay && !extBridgeArmed)
+        if (netplay && (!extBridgeArmed || sdBrepArmed))
         {
             return kPlanNone;
         }
@@ -91,7 +92,7 @@ namespace policy {
             int gm = static_cast<int>(mode[kModeMeleeGameMode] >> 2);
             bool vsMode = (gm == kMeleeGameMode || gm == kSpecialMeleeGameMode);
             bool isVsSeq = strcmp(seq, "sqVsMelee") == 0;
-            if (extBridgeArmed && isVsSeq)
+            if (extBridgeArmed && !sdBrepArmed && isVsSeq)
             {
                 if (!vsMode)
                 {
@@ -113,7 +114,7 @@ namespace policy {
             bool setOk = settingsHeaderValid(block);
             if (strcmp(seq, "sqReplay") == 0)
             {
-                if (!vsMode || !setOk || block[block::kReplayTakeoverOffset] == 0)
+                if (!vsMode || (!sdBrepArmed && setOk && block[block::kReplayTakeoverOffset] == 0))
                 {
                     return kPlanNone;
                 }
@@ -163,7 +164,9 @@ namespace policy {
             }
             return kPlanMatchOnly;
         }
-        if (!netplay && game::sceneIs(scene, "scSelctCharacter") && strcmp(seq, "sqTraining") == 0)
+        if (!netplay
+            && ((game::sceneIs(scene, "scSelctCharacter") && strcmp(seq, "sqTraining") == 0)
+                || game::sceneIs(scene, "scReplay")))
         {
             out[0].kind = iface::kKindMenu;
             return 1;

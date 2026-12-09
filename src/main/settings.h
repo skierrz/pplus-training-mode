@@ -105,7 +105,7 @@ namespace main {
         u8 allowCodeMenu;  // 0: blocked in Training (default); 1: L+R+D-pad Down allowed
         u8 menuStyle;      // MenuStyle (0: Category Rail, 1: Top Tabs)
         u8 skipReadyGo;       // 0: Off (default); 1: Skip 62f "READY... GO!" lockout in Training
-        u8 replayTakeover;    // 0: Off (default); 1: Opt-in Replay Takeover in local sqReplay
+        u8 replayTakeover;    // 0: Off; 1: Replay Takeover in local sqReplay (default On)
         u8 drillSuccessSound; // game::DrillSuccessCue (0 Off, 1 Coin [def], 2 Chime, 3 Confirm, 4 Impact)
         u8 drillMissSound;    // game::DrillMissCue (0 Off, 1 Beep [def], 2 Tick, 3 Buzz)
         u8 reserved[2];

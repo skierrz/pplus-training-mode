@@ -165,7 +165,7 @@ namespace pages {
         TM_CHOICE_P("Drill Success Sound", controls.drillSuccessSound, kDrillSuccessSfx, game::kDrillSfxSuccessCount, game::kDrillSfxSuccessCoin, drillSuccessSoundChanged),
         TM_CHOICE_P("Drill Miss Sound", controls.drillMissSound, kDrillMissSfx, game::kDrillSfxMissCount, game::kDrillSfxMissBeep, drillMissSoundChanged),
         TM_TOGGLE("Skip Ready... Go!", controls.skipReadyGo, 0, NULL),
-        TM_TOGGLE("Replay Takeover", controls.replayTakeover, 0, NULL),
+        TM_TOGGLE("Replay Takeover", controls.replayTakeover, 1, NULL),
         TM_TOGGLE("Offline VS Displays", general.offlineVersus, 0, NULL),
         TM_TOGGLE("Allow P+ Code Menu", controls.allowCodeMenu, 0, main::extraCodeMenuSync),
         TM_MENU("Reset Data", P_RESET_DATA)

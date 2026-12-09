@@ -26,12 +26,21 @@ namespace replay {
         kFlagSliceSupported = 1u << 3,  // host can populate sliceBufAddr from replay FRMS
         kFlagSeekSupported = 1u << 4,   // host supports kCmdSeekToFrame
         kFlagTakeoverActive = 1u << 5,  // host has un-neutralized livePort for takeover
+        kFlagSdBrep = 1u << 6,          // console-native SD .brep playback armed from scReplay
 
         // ExternalReplayBridge::sourceKind.
         kSrcNone = 0u,
         kSrcBrawlOnline = 1u,
         kSrcBrawlback = 2u,
         kSrcHarness = 3u,
+        kSrcSdBrep = 4u,
+
+        kSdBrepMagic = 0x53444252u,     // "SDBR"
+        kSdBrepPathMax = 256u,
+        kSdBrepSetupKeyMax = 640u,
+        kSdBrepCodeMenuMax = 96u,
+        kSdBrepLayoutSize = 45u,
+        kSdBrepSelCharBytes = 4u * 0x5Cu,
 
         // Guest -> Host commands (guestCmd; guest bumps guestSeq after writing).
         kCmdNone = 0u,
@@ -166,9 +175,67 @@ namespace replay {
         b->size = static_cast<u16>(kBridgeSize);
     }
 
-    // True ONLY when an external offline playback host explicitly armed the
-    // mailbox with valid magic, version, size, both offline+non-netplay flags,
-    // a valid source kind, and a matching header CRC.
+    // Console-native SD .brep launch handoff allocated in Heaps::Network by
+    // scReplay (menu) and consumed/freed by scMelee (extra). Pointer lives in
+    // ExternalReplayBridge::pad0 with pad1 == kSdBrepMagic.
+    struct SdBrepHandoff {
+        u32 magic; // kSdBrepMagic ("SDBR")
+        char path[kSdBrepPathMax];
+        u32 seed;
+        u32 matchIndex;
+        u32 matchSeeds[3];
+        u32 startFrame;
+        u32 lastFrame;
+        u32 setpFileOff;
+        u32 setpStoredLen;
+        u32 setpRawLen;
+        u32 setpFlags;
+        u32 firstFrmsFileOff;
+        u32 fileSize;
+        u16 aslButtons;
+        u16 stageKind;
+        u16 holds[4];
+        u16 setupKeyLen;
+        u16 cmOff;
+        u8 simVersion;
+        u8 ports;
+        u8 isTeams;
+        u8 isSpecial;
+        u8 hazardsOff;
+        u8 restoreActive;
+        u8 hasSync;
+        u8 hasStartPos;
+        u8 syncTaskOrder;
+        u8 takeoverAtLaunch;
+        u8 portPad[4];
+        u8 padLayouts[4][kSdBrepLayoutSize];
+        u8 init[32];
+        u8 syncGameFrame[24];
+        u32 syncApp;
+        u32 syncRng[3];
+        u32 syncSerial;
+        u32 syncStartPos[4];
+        u8 setupKey[kSdBrepSetupKeyMax];
+        // Viewer's pre-launch state restored cleanly on scMelee exit.
+        u8 savedSelChar[kSdBrepSelCharBytes];
+        u32 savedAltCostumes[4];
+        u16 savedAslButtons;
+        u8 savedSelTeams;
+        u8 savedHazardByte;
+        u8 savedRule[16];
+        u8 savedRuleSpecial[8];
+        u8 savedAspectByte;
+        u8 savedAspectWide;
+        u8 savedValid;
+        u8 reserved0;
+        u32 savedCodeMenuCount;
+        u32 savedCodeMenuAddr[kSdBrepCodeMenuMax];
+        u32 savedCodeMenuVal[kSdBrepCodeMenuMax];
+    };
+
+    // True ONLY when an external offline playback host (or native SD .brep
+    // launcher) explicitly armed the mailbox with valid magic, version, size,
+    // both offline+non-netplay flags, a valid source kind, and a matching CRC.
     static inline bool bridgeOfflinePlaybackArmed(const u8* block)
     {
         const ExternalReplayBridge* b = bridgeIn(block);
@@ -177,11 +244,48 @@ namespace replay {
             return false;
         }
         const u32 req = kFlagOfflinePlayback | kFlagNetplayInactive;
-        if ((b->flags & req) != req || b->sourceKind == kSrcNone || b->sourceKind > kSrcHarness)
+        if ((b->flags & req) != req || b->sourceKind == kSrcNone || b->sourceKind > kSrcSdBrep)
         {
             return false;
         }
         return b->headerCrc == bridgeHeaderCrc(b->flags, b->sourceKind, b->totalFrames);
+    }
+
+    // True ONLY when scReplay armed a console-native SD .brep handoff.
+    static inline bool bridgeSdBrepArmed(const u8* block)
+    {
+        if (!bridgeOfflinePlaybackArmed(block))
+        {
+            return false;
+        }
+        const ExternalReplayBridge* b = bridgeIn(block);
+        return b->sourceKind == kSrcSdBrep && (b->flags & kFlagSdBrep) != 0 && b->pad0 != 0
+               && b->pad1 == kSdBrepMagic;
+    }
+
+    static inline void bridgeArmSdBrep(ExternalReplayBridge& b, u32 handoffAddr, u32 totalFrames, u8 activePlayers)
+    {
+        memset(&b, 0, sizeof(b));
+        u32 fl = kFlagOfflinePlayback | kFlagNetplayInactive | kFlagSliceSupported | kFlagSdBrep;
+        b.magic = kBridgeMagic;
+        b.version = static_cast<u16>(kBridgeVersion);
+        b.size = static_cast<u16>(kBridgeSize);
+        b.flags = fl;
+        b.sourceKind = static_cast<u8>(kSrcSdBrep);
+        b.totalFrames = totalFrames;
+        b.activePlayers = activePlayers;
+        b.hostCmd = static_cast<u8>(kAckWatching);
+        b.pad0 = handoffAddr;
+        b.pad1 = kSdBrepMagic;
+        b.headerCrc = bridgeHeaderCrc(fl, static_cast<u8>(kSrcSdBrep), totalFrames);
+    }
+
+    static inline void bridgeClearSdBrep(u8* block)
+    {
+        if (bridgeSdBrepArmed(block))
+        {
+            bridgeInit(block);
+        }
     }
 
     // Helper for host tests & emulators to arm the bridge cleanly.

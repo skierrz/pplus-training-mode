@@ -22,12 +22,25 @@ namespace addrs {
     // Stock Brawl DOL symbols and data (RSBE01 rev 2).
     namespace dol {
         static const u32 kSetLayerDispStatus = 0x8000D234u;     // gfSceneRoot::setLayerDispStatus
+        static const u32 kAppLoopStepSite = 0x800172D0u;        // gfApplication::mainLoop step count
+        static const u32 kAppLoopRateSite = 0x8001730Cu;        // gfApplication::mainLoop step rate
+        static const u32 kScreenMgrGetInstance = 0x80019FA4u;   // gfScreenManager::getInstance
+        static const u32 kScreenMgrSetAspect = 0x8001A108u;     // gfScreenManager::setAspectRatio
+        static const u32 kPadUpdateGameEntry = 0x8002A634u;     // gfPadSystem::updateGame entry
+        static const u32 kPadUpdateLowEndSite = 0x8002BA84u;    // gfPadSystem::updateLow post-poll
         static const u32 kSceneMgrSetNextSeq = 0x8002D640u;     // gfSceneManager::setNextSequence(const char*, s32)
+        static const u32 kIpPadConfigSetPlayer = 0x8004A2C8u;   // ipPadConfig::setPlayer(cfg, player, pad, layout)
         static const u32 kIpPadConfigRebuild = 0x8004A5D8u;     // ipPadConfig reverse port->player rebuild
+        static const u32 kIpSwitchGetInstance = 0x8004A750u;    // ipSwitch::getInstance
         static const u32 kIpSwitchStopPlay = 0x8004AD24u;       // ipSwitch::stopPlay()
+        static const u32 kKeyRecGetModeMelee = 0x8004B0ECu;     // ipKeyRecorder::getModeMelee
+        static const u32 kKeyRecGetStageEdit = 0x8004B1D0u;     // ipKeyRecorder::getStageEditData (Replays.asm hook)
+        static const u32 kKeyRecLoadBuffer = 0x8004B278u;       // ipKeyRecorder::loadBuffer(keyRec, buf, size)
         static const u32 kEcEndEffect = 0x80060C54u;            // ecMgr::endEffect(u32)
         static const u32 kSndThreadIdle = 0x80073D00u;          // sndSystem sound-thread idle check
+        static const u32 kSndFadeOutBgm = 0x80073F84u;          // sndSystem::fadeOutBgm(snd, frames)
         static const u32 kSndPlaySe = 0x800742B0u;              // sndSystem::playSE
+        static const u32 kSndStopAll = 0x80076C78u;             // sndSystem::stopAll(snd)
         static const u32 kSndSetSeVol = 0x800770CCu;            // sndSystem::setSeVol(bool, float)
         static const u32 kCameraGetInstance = 0x8009BE74u;      // CameraController::getInstance
         static const u32 kCameraChangeInput = 0x8009C69Cu;      // CameraController::changeInput
@@ -60,24 +73,41 @@ namespace addrs {
         static const u32 kDvdFastOpen = 0x801F6210u;
         static const u32 kDvdClose = 0x801F6524u;
         static const u32 kDvdReadPrio = 0x801F67F0u;
+        static const u32 kCxUncompressLz = 0x80206018u;         // CXUncompressLZ
+        static const u32 kDefaultPadLayout = 0x80406938u;       // default 45 B ipPadConfig layout table
         static const u32 kKumiteTable = 0x80408658u;            // InfKumite0000/0001_TopN model table
         static const u32 kDisplayFont = 0x80497DA4u;            // Brawl 32px chunky display font
         static const u32 kSystemFont = 0x80497E44u;             // Brawl 24px resident system font
         static const u32 kCharWriterTexCache = 0x80497EC8u;     // ms::CharWriter loaded GXTexMapID cache
         static const u32 kGrCollisionList = 0x8049E57Cu;        // g_grCollisionList
         static const u32 kNw4rEfStrategies = 0x804A3E90u;       // nw4r::ef draw strategies (savestate exclude)
+        static const u32 kObjSerialCounter = 0x8059C668u;       // global object serial counter
+        static const u32 kLibcRandSeed = 0x8059FF58u;           // libc rand() seed
         static const u32 kSceneRootPtr = 0x8059FF80u;           // gfSceneRoot*
-        static const u32 kRngSeed = 0x805A00BCu;                // Brawl global RNG seed
+        static const u32 kGfAppPtr = 0x8059FFACu;               // gfApplication*
+        static const u32 kPadSystemPtr = 0x805A0040u;           // gfPadSystem*
+        static const u32 kTaskSchedulerPtr = 0x805A0068u;       // gfTaskScheduler*
+        static const u32 kRngSeed = 0x805A00BCu;                // Brawl global RNG seed (g_mtRand)
         static const u32 kIpPadConfigPtr = 0x805A00C8u;         // ipPadConfig* singleton (-0x4358(r13))
         static const u32 kIpSwitchPtr = 0x805A00D0u;            // g_ipSwitch*
         static const u32 kGameGlobalPtr = 0x805A00E0u;          // g_GameGlobal*
         static const u32 kEcMgrPtr = 0x805A0148u;               // g_ecMgr*
         static const u32 kSndSystemPtr = 0x805A01D0u;           // g_sndSystem*
         static const u32 kIfMngrPtr = 0x805A02D0u;              // g_IfMngr*
+        static const u32 kRngOtherSeed = 0x805A0424u;           // g_mtRandOther seed
         static const u32 kFbSlotBookkeeping = 0x805B5034u;      // frame buffer slot bookkeeping (savestate exclude)
+        static const u32 kPadConfigAddr = 0x805B7480u;          // g_PadConfig base
         static const u32 kThreadStackBottom = 0x805B7660u;      // OSThread stack bottom (savestate exclude)
+        static const u32 kPadThreadAddr = 0x805BA108u;          // Brawl pad OSThread
+        static const u32 kPadGcBuffers = 0x805BAD00u;           // 4 x 64 B GC gfPadStatus slots
+        static const u32 kPadWiiBuffers = 0x805BAE00u;          // 4 x 64 B Wii gfPadStatus slots
         static const u32 kGxFifoTail = 0x80611F40u;             // GX FIFO ring tail (savestate exclude)
+        static const u32 kFtEntryEntriesPtr = 0x80624780u;      // ftEntryManager entries array pointer
+        static const u32 kFtEntryCountAddr = 0x80624784u;       // ftEntryManager entry count
+        static const u32 kGameFrameBase = 0x901812A0u;          // g_GameFrame struct base (24 B)
         static const u32 kGameFrameCounter = 0x901812A4u;       // g_GameFrame + 0x4 (GameGlobal heap)
+        static const u32 kGameFrameDelta = 0x901812ACu;         // g_GameFrame + 0xC (frameDelta float)
+        static const u32 kGameFramePersist = 0x901812B4u;       // g_GameFrame + 0x14 (persistentFrameCounter)
     }
 
     // Permanent inline hook sites and reversible Training patch sites (RSBE01 rev 2).
@@ -133,6 +163,8 @@ namespace addrs {
         static const u32 kClearHighScore = 0x80692C48u;          // sora_menu_sel_char clearHighScore
         static const u32 kSelCharLayoutCounts = 0x806A0AFCu;     // sora_menu_sel_char roster layout counts
         static const u32 kSoraSceneText = 0x806BB554u;           // mod 1 (sora_scene) .text base
+        static const u32 kSqVsMeleeSetup = 0x806DCE94u;          // sqVsMelee match setup helper (sora_scene)
+        static const u32 kSqSpMeleeSetup = 0x806DEE98u;          // sqSpMelee match setup helper (sora_scene)
         static const u32 kSqTrainingLiR30 = 0x806F1550u;         // sqTraining::setNext li r30,1
         static const u32 kSqTrainingLiR14 = 0x806F1554u;         // sqTraining::setNext li r14,7
         static const u32 kSqTrainingLiR25 = 0x806F1568u;         // sqTraining::setNext li r25,4
@@ -160,6 +192,8 @@ namespace addrs {
         static const u32 kSoAreaSetup = 0x807AE3F8u;             // soAreaModuleImpl::setup
         static const u32 kClearPattern = 0x808E01E4u;            // ftLogPatternModule::clearPattern
         static const u32 kAiInputReset = 0x80905768u;            // aiInput::reset (clears aiAct/target/pos history)
+        static const u32 kStMeleeCtorSite = 0x809435F0u;         // stMelee::__ct (stage creation RNG re-seed hook)
+        static const u32 kOnStageFileLoadSite = 0x80949C20u;     // stLoaderStage::loadFile (substage/STEX pin hook)
         static const u32 kClCapsuleVtable = 0x80ADEEE8u;         // clCapsule vtable
         static const u32 kHitModuleVtable = 0x80AE2B60u;         // soCollisionHitModuleImpl vtable
         static const u32 kShieldModuleVtable = 0x80AE31C0u;      // soCollisionShieldModuleImpl vtable
@@ -179,6 +213,7 @@ namespace addrs {
         static const u32 kDiEnv4 = 0x80B8850Cu;
         static const u32 kDiEnv5 = 0x80B88510u;
         static const u32 kDiEnv6 = 0x80B88530u;
+        static const u32 kStStagePtr = 0x80B8A428u;              // active stMelee* pointer (start_pos at +0x1B4)
     }
 
     // Project+ 3.2.1 codeset hooks, scratch buffers, and data addresses.
@@ -186,6 +221,7 @@ namespace addrs {
         // Code Menu (Source/CodeMenu/CodeMenu.asm + /menu3/data.cmnu).
         static const u32 kCodeMenuHook = 0x80017928u;
         static const u32 kCodeMenuBase = 0x804E0000u;
+        static const u32 kCodeMenuSlotColourLines = 0x804E02F4u; // 4 u32 ptrs to Player 1..4 slot color lines
         static const u32 kCodeMenuRootDefault = 0x804E07D8u;
         static const u32 kCodeMenuRootMin = 0x804E0040u;
         static const u32 kCodeMenuRootMax = 0x804E1000u;
@@ -206,9 +242,17 @@ namespace addrs {
         static const u32 kMusicSelectStep = 0x80002810u;     // Community/MusicSelect.asm
         static const u32 kStageFilesHook = 0x8094A0F8u;
         static const u32 kStageFilesReadyGoPatch = 0x80951408u;
+        static const u32 kStageFilesFn = 0x8053E000u;        // Project+/StageFiles.asm stage ASL lookup
+        static const u32 kStexStage = 0x8053EF80u;           // STEX loaded stage id (u16 BE)
+        static const u32 kStexPicked = 0x8053EF82u;          // STEX selected substage byte
+        static const u32 kStageFilesAltReset = 0x8053EFB8u;  // StageFiles.asm matched alt stage reset (-1)
         static const u32 kMatchedAltStage = 0x8053EFBAu;     // Project+/StageFiles.asm matched ASL copy
+        static const u32 kStexMagicAddr = 0x8053F000u;       // STEX header / Replays.asm 'R' flag at +3
         static const u32 kStock50ccHook = 0x800E6998u;
         static const u32 kStock50ccHandle = 0x8053EEC0u;     // LegacyTE/50CC.ASM stockResourcePointer
+        static const u32 kAllStarCharTable = 0x80588000u;    // All-Star Versus character table (4 * 0xA0)
+        static const u32 kAllStarStockTable = 0x80588300u;   // All-Star Versus stock table (4 * 0x70)
+        static const u32 kAltCostumeWords = 0x901C4618u;     // LegacyTE/AltCostume.asm per-port alt words (stride 0x5C)
 
         // Savestate P+ scratch, exclusions, TRISS, FPC/RSBE, and AIS.
         static const u32 kFpcHook = 0x8001BF38u;             // Project+/FilePatchCode.asm
