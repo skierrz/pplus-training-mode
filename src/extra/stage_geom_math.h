@@ -46,9 +46,34 @@ namespace extra {
         LedgeInfo leftLedge;
         LedgeInfo rightLedge;
         bool hasLedges;
+        bool hasWall[2];      // 0 = left ledge wall, 1 = right ledge wall
+        float wallBottomY[2]; // lowest sampled wall Y below ledge (valid when hasWall[s])
+        float wallXAtMid[2];  // sampled wall X near ledge.y - 16 (fallback ledge.x)
         StagePlatform platforms[kMaxStagePlatforms];
         int platformCount;
     };
+
+    // Interpolated stage wall X at vertical height y below ledge (side: 0 = left, 1 = right).
+    inline float stageWallXAt(const StageGeometry& g, int side, float y)
+    {
+        int s = (side == 0) ? 0 : 1;
+        const LedgeInfo& ledge = (s == 0) ? g.leftLedge : g.rightLedge;
+        if (!g.hasWall[s])
+        {
+            return ledge.x;
+        }
+        float dy = ledge.y - y;
+        if (dy <= 0.0f)
+        {
+            return ledge.x;
+        }
+        float t = dy * (1.0f / 16.0f);
+        if (t > 1.75f)
+        {
+            t = 1.75f;
+        }
+        return ledge.x + (g.wallXAtMid[s] - ledge.x) * t;
+    }
 
     enum {
         kPlatSlotLeft = 0,

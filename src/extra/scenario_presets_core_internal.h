@@ -18,6 +18,7 @@ namespace scenario_detail {
         kTechLockoutFrames = 41,
         kWallJumpWatchFrames = 7,
         kNoTechTimeoutFrames = 24,
+        kNoTechMaxCapFrames = 48,
         kIdleGateMaxFrames = 45,
         kRepeatTipFrames = 180,
         kSlideOffGraceFrames = 28,

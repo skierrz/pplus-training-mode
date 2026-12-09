@@ -446,11 +446,13 @@ namespace extra {
         kLtAtkDtilt = 1,
         kLtAtkFtilt = 2,
         kLtAtkFsmash = 3,
-        kLtAtkDair = 4,
+        kLtAtkDair = 4,      // Drop-Zone Dair
         kLtAtkNeutralB = 5,
         kLtAtkSideB = 6,
-        kLtAtkRandom = 7,
-        kLtAtkCount = 8
+        kLtAtkDropBair = 7,  // Drop-Zone Bair
+        kLtAtkLedgeBair = 8, // Ledge-Drop Bair
+        kLtAtkRandom = 9,
+        kLtAtkCount = 10
     };
 
     enum ShieldDropPlat {
@@ -718,6 +720,10 @@ namespace extra {
         u8 sdiFlickY;
         u8 sdiFlickNoResetX;
         u8 sdiSampleValid;
+        int hmnFtKind;   // P+ ftKind for fighter-aware Ledgetech spawn clearance (-1 if unknown)
+        u8 hmnTechPrev;  // soControllerImpl::m_triggerData[4] prev (+96); <40 = true engine lockout
+        u8 hmnTechCount; // soControllerImpl::m_triggerData[4] count (+97); <20 = tech window open
+        u8 hmnTechValid; // 1 when hmnTechPrev/hmnTechCount came from live soControllerImpl
         bool hmnAir;
         bool hmnTouchWall;
         bool hmnOutOfPlay;
@@ -884,6 +890,7 @@ namespace extra {
         u8 ltOutcome;
         u8 ltFrameInWin;
         u8 ltLockoutLeft;
+        u8 ltDispSdiCount;
         s16 ltDeltaFrames;
         bool ltTouchedWall;
         bool sawSlideOff;
@@ -935,6 +942,8 @@ namespace extra {
         u8 ltPhase;        // LtPhase
         u8 ltJumpWatch;
         u8 ltRecoveryHold;
+        u8 ltSdiCount;
+        u8 ltPrevTechCount;
         bool ltPrevGuardHeld;
         u8 slidePhase;     // SlidePhase
         bool slideSawSlideState;
@@ -1148,7 +1157,7 @@ namespace extra {
 
     // Computes live stage-geometry spawns for any preset with full option support.
     void computeScenarioSpawnsEx(const ScenarioConfig& rawCfg, int cpuFtKind, u32& rng, const StageGeometry& geom,
-                                 ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL);
+                                 ScenarioSpawns& out, const TechCustomSpot* customSpot = NULL, int hmnFtKind = -1);
 
     // Convenience overload preserving simple 5-arg call sites.
     inline void computeScenarioSpawns(u8 preset, u8 side, u8 multiHitMove, const StageGeometry& geom,

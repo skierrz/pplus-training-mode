@@ -59,6 +59,9 @@ namespace extra {
     // Float/Hover, R.O.B. boosters, etc.) are restored. When spendDoubleJump
     // is true, sets LA-Basic[1] = IC-Basic[23003] (0 air jumps remaining).
     void refreshAirResources(const game::FighterRef& ref, bool spendDoubleJump = false);
+    // Updates ONLY LA-Basic[1] air jump count (and optional 6f cliff-catch lockout)
+    // without calling animCmd reset or wiping active Float/Hover/DJC states.
+    void setAirJumpStateOnly(const game::FighterRef& ref, bool spendDoubleJump, bool applyCliffLockout = false);
 
     // Sets fighter (and Ice Climbers partner) facing direction (+1 right, -1 left).
     void setFighterFacing(const game::FighterRef& ref, float lr);

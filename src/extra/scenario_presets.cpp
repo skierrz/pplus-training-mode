@@ -496,7 +496,7 @@ namespace extra {
         scenarioTransientReset(s_state);
         scenarioCpuStateReset(s_cpuState);
         net->cpuHoldActiveFrames = 0u;
-        net->ledgetechWallWarned = false;
+        net->ledgetechWallWarnMask = 0u;
         clearTechchaseCustom(net, true);
         resetPlacedGlobals();
         syncDebugBlock(NULL, NULL);
@@ -777,7 +777,7 @@ namespace extra {
                 || call == main::kScenarioResetScenarioSettings)
             {
                 net->spacingOffset = 0;
-                net->ledgetechWallWarned = false;
+                net->ledgetechWallWarnMask = 0u;
             }
         }
         if (call == main::kScenarioChanged)

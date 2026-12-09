@@ -698,9 +698,9 @@ namespace extra {
                 net->revivalActive = false;
                 clearRevivalFlags(hmnRef.fighter, false);
                 clearWarpIntang(hmnRef);
-                if (cfg.preset == kScenarioLedgetech && cfg.ledgetechDj == kLtDjSpent)
+                if (cfg.preset == kScenarioLedgetech)
                 {
-                    refreshAirResources(hmnRef, true);
+                    setAirJumpStateOnly(hmnRef, cfg.ledgetechDj == kLtDjSpent, true);
                 }
             }
         }
@@ -782,6 +782,14 @@ namespace extra {
                 in.sdiFlickNoResetX = smp.flickNoResetX;
                 in.sdiSampleValid = smp.valid;
             }
+        }
+        in.hmnFtKind = game::fighterKind(hmnRef.entryId, false);
+        u8 techPrev = 0u, techCount = 0u;
+        if (cpu::techTriggerState(hmnRef.fighter, techPrev, techCount))
+        {
+            in.hmnTechPrev = techPrev;
+            in.hmnTechCount = techCount;
+            in.hmnTechValid = 1u;
         }
         in.hmnAir = isFighterAir(hm);
         in.hmnTouchWall = game::isRam(hm->m_groundModule)
@@ -1089,7 +1097,7 @@ namespace extra {
         // (and suspend gravity when airborne or in Mode 1 Offstage Spike)
         // until P1 gets hit, grabs ledge, or resets.
         bool hmnHitOrLag = in.hmnHitstun > 0 || in.hmnHitlag > 0;
-        bool hmnOnLedge = hmnFs.status >= 0x73 && hmnFs.status <= 0x7B;
+        bool hmnOnLedge = hmnFs.status >= game::kStatusCliffCatchMove && hmnFs.status <= game::kStatusCliffWait;
         bool hasActiveHb = fighterHasActiveHitbox(cpuRef.fighter);
         if (!hasActiveHb || act.warpCpu)
         {
@@ -1099,7 +1107,14 @@ namespace extra {
         {
             net->cpuHoldActiveFrames++;
         }
-        bool holdDelayReady = (cpuFs.status != game::kStatusAttackS4) || (net->cpuHoldActiveFrames >= 3);
+        u8 holdMinFrames = 1u;
+        if (cpuFs.status == game::kStatusAttackS4) holdMinFrames = 3u;
+        else if (cpuFs.status == game::kStatusAttackLw4 || cpuFs.status == game::kStatusAttackLw3
+                 || cpuFs.status == game::kStatusAttackS3 || cpuFs.status == game::kStatusAttackAir)
+        {
+            holdMinFrames = 2u;
+        }
+        bool holdDelayReady = net->cpuHoldActiveFrames >= holdMinFrames;
         bool wantHold = s_state.activePreset == kScenarioLedgetech && cfg.ledgetechTiming == kLtTimeHoldActive
                         && holdDelayReady
                         && shouldHoldLedgetechActive(cfg.ledgetechTiming, hasActiveHb,
@@ -1127,6 +1142,10 @@ namespace extra {
         {
             restoreRuntimeMods();
             game::advantageClearOpen();
+            if (s_state.activePreset == kScenarioLedgetech)
+            {
+                scenarioCpuStateReset(net->cpuState);
+            }
         }
         if (act.warpHmn)
         {
@@ -1155,17 +1174,14 @@ namespace extra {
             }
             s_placedPlayer[0] = static_cast<s8>(hmnRef.playerNo);
 
-            // Non-intrusive notice if current stage lacks a vertical wall below ledge.
-            if (s_state.activePreset == kScenarioLedgetech && !net->ledgetechWallWarned && in.geom.hasLedges)
+            // Non-intrusive notice if current stage side lacks a vertical wall below ledge.
+            if (s_state.activePreset == kScenarioLedgetech && in.geom.hasLedges)
             {
-                bool leftSide = s_state.resolvedSide == kScenarioSideLeft;
-                const LedgeInfo& ledge = leftSide ? in.geom.leftLedge : in.geom.rightLedge;
-                float outward = leftSide ? -1.0f : 1.0f;
-                float wx = ledge.x + outward * 14.0f;
-                if (!rayCheckWall(wx, ledge.y - 12.0f, -outward, 24.0f)
-                    && !rayCheckWall(wx, ledge.y - 22.0f, -outward, 24.0f))
+                int wSide = s_state.resolvedSide == kScenarioSideLeft ? 0 : 1;
+                u8 sideBit = static_cast<u8>(1u << wSide);
+                if (!in.geom.hasWall[wSide] && (net->ledgetechWallWarnMask & sideBit) == 0u)
                 {
-                    net->ledgetechWallWarned = true;
+                    net->ledgetechWallWarnMask |= sideBit;
                     storage::notice(storage::kNoticeWarn, "No wall below ledge on this stage");
                 }
             }

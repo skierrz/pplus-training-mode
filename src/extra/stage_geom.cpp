@@ -377,6 +377,41 @@ namespace extra {
                 g.rightLedge.y = ry;
                 g.rightLedge.dir = -1.0f;
                 g.hasLedges = true;
+                for (int s = 0; s < 2; s++)
+                {
+                    const LedgeInfo& l = (s == 0) ? g.leftLedge : g.rightLedge;
+                    float outward = (s == 0) ? -1.0f : 1.0f;
+                    float startX = l.x + outward * 4.0f;
+                    g.hasWall[s] = false;
+                    g.wallBottomY[s] = l.y;
+                    g.wallXAtMid[s] = l.x;
+                    bool gotMid = false;
+                    static const float kWallDepths[4] = {8.0f, 16.0f, 24.0f, 36.0f};
+                    for (int di = 0; di < 4; di++)
+                    {
+                        float py = l.y - kWallDepths[di];
+                        float hitDist = 0.0f;
+                        if (rayCheckWall(startX, py, -outward, 28.0f, &hitDist))
+                        {
+                            float wx = startX - outward * hitDist;
+                            if (!g.hasWall[s])
+                            {
+                                g.hasWall[s] = true;
+                                g.wallXAtMid[s] = wx;
+                            }
+                            if (di == 1)
+                            {
+                                g.wallXAtMid[s] = wx;
+                                gotMid = true;
+                            }
+                            else if (!gotMid && di == 2)
+                            {
+                                g.wallXAtMid[s] = wx;
+                            }
+                            g.wallBottomY[s] = py;
+                        }
+                    }
+                }
                 if (includePlatforms)
                 {
                     probePassThroughPlatforms(g);
@@ -649,8 +684,9 @@ namespace extra {
             // Common airborne resets (all fighters)
             AR(0x3F, kAirRuleInt, 2, 0), AR(0x3F, kAirRuleInt, 3, 0), AR(0x3F, kAirRuleInt, 4, 0),
             AR(0x3F, kAirRuleInt, 11, 0), AR(0x3F, kAirRuleInt, 12, 0), AR(0x3F, kAirRuleInt, 62, 0),
-            AR(0x3F, kAirRuleInt, 79, 0), AR(0x3F, kAirRuleInt, 81, 0), AR(0x3F, kAirRuleBit, 22, 0),
-            AR(0x3F, kAirRuleBit, 57, 0), AR(0x3F, kAirRuleFloatZero, 0, 0),
+            AR(0x3F, kAirRuleInt, 79, 0), AR(0x3F, kAirRuleInt, 80, 0), AR(0x3F, kAirRuleInt, 81, 0),
+            AR(0x3F, kAirRuleBit, 22, 0), AR(0x3F, kAirRuleBit, 57, 0),
+            AR(0x3F, kAirRuleFloatZero, 0, 0), AR(0x3F, kAirRuleFloatZero, 7, 0),
             // Per-fighter once-per-airtime resets
             AR(0x00, kAirRuleBit, 62, 0), AR(0x00, kAirRuleBit, 113, 0), AR(0x00, kAirRuleBit, 116, 0), AR(0x00, kAirRuleBit, 118, 0),
             AR(0x01, kAirRuleBit, 70, 0),
@@ -678,7 +714,8 @@ namespace extra {
             AR(0x21, kAirRuleBit, 66, 0), AR(0x21, kAirRuleBit, 69, 0),
             AR(0x22, kAirRuleInt, 91, 1),
             AR(0x23, kAirRuleBit, 111, 0), AR(0x23, kAirRuleBit, 114, 0),
-            AR(0x26, kAirRuleBit, 114, 0), AR(0x26, kAirRuleBit, 115, 0), AR(0x26, kAirRuleBit, 117, 0), AR(0x26, kAirRuleBit, 118, 0),
+            AR(0x26, kAirRuleBit, 97, 0), AR(0x26, kAirRuleBit, 114, 0), AR(0x26, kAirRuleBit, 115, 0),
+            AR(0x26, kAirRuleBit, 117, 0), AR(0x26, kAirRuleBit, 118, 0),
             AR(0x26, kAirRuleInt, 98, 0),
             AR(0x27, kAirRuleBit, 115, 1),
             AR(0x2D, kAirRuleBit, 61, 0), AR(0x2D, kAirRuleBit, 113, 0), AR(0x2D, kAirRuleBit, 122, 0),
@@ -749,6 +786,39 @@ namespace extra {
             if (f != NULL)
             {
                 refreshAirSingle(f, game::fighterKind(ref.entryId, i != 0), false, spendDoubleJump);
+            }
+        }
+    }
+
+    void setAirJumpStateOnly(const game::FighterRef& ref, bool spendDoubleJump, bool applyCliffLockout)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Fighter* f = pairFighter(ref, i);
+            if (f == NULL) continue;
+            const soModuleEnumeration* m = game::fighterModules(f);
+            if (m == NULL || !game::isRam(m->m_workManageModule)) continue;
+            soWorkManageModule* w = m->m_workManageModule;
+            int maxJumps = 2;
+            soModuleAccesser* acc = f->m_moduleAccesser;
+            if (game::isRam(acc))
+            {
+                int v = extraConstInt(acc, kIcJumpCountMax);
+                if (v >= 2 && v <= 10) maxJumps = v;
+            }
+            if (spendDoubleJump)
+            {
+                w->setInt(maxJumps, kLaBasicBase + 1);
+            }
+            else if (w->getInt(kLaBasicBase + 1) < 1)
+            {
+                // Exiting Rebirth into Fall leaves LA-Basic[1]==0; clamp to 1 so Available gives
+                // normal single double-jump rather than an unintended bonus midair jump.
+                w->setInt(1, kLaBasicBase + 1);
+            }
+            if (applyCliffLockout)
+            {
+                w->setInt(6, kLaBasicBase + 4);
             }
         }
     }
